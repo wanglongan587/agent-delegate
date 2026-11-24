@@ -1,0 +1,8 @@
+{
+  "runner": "auto",
+  "max_parallel": 4,
+  "quota_gate": false,
+  "quota_block_percent": 95,
+  "quota_max_parallel": 4,
+  "pass_environment": []
+}

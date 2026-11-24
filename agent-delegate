@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+app_dir=$(dirname "$(readlink -f -- "$0")")
+export PATH="$app_dir/agents/node_modules/.bin:$app_dir/node/bin:$PATH"
+exec python3 "$app_dir/delegate.py" "$@"
