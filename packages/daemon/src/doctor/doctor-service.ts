@@ -70,7 +70,11 @@ export class DoctorService {
   private cached: DoctorReport | null = null;
   private cachedIncludesQuota = false;
   private inflight: Promise<DoctorReport> | null = null;
+  /** Effective probe budget (`timeoutMs`) of `inflight`; always set/cleared together with it. */
+  private inflightTimeoutMs: number | null = null;
   private quotaInflight: Promise<DoctorReport> | null = null;
+  /** Effective probe budget (`timeoutMs`) of `quotaInflight`; always set/cleared together with it. */
+  private quotaInflightTimeoutMs: number | null = null;
   private startupScanStarted = false;
 
   constructor(options: DoctorServiceOptions) {
@@ -98,52 +102,93 @@ export class DoctorService {
    * quota-less report: it waits for the in-flight base scan and then enriches it with a live
    * quota snapshot (so `POST /api/doctor/scan {includeQuota:true}` racing the fire-and-forget
    * startup scan still returns quota).
+   *
+   * A caller-specified `timeoutMs` bounds the caller's wait: an in-flight scan is joined ONLY
+   * when the caller's effective budget is >= the in-flight scan's budget. A stricter budget
+   * starts a NEW scan bounded by the caller's `timeoutMs` (the abandoned scan keeps running to
+   * its own deadline and only refreshes the cache if it is still the latest report), so e.g. a
+   * `timeoutMs: 1500` request racing the default-budget (10s) startup scan with a hung probe
+   * answers in ~1.5s instead of joining the full 10s wait.
    */
   scan(opts: DoctorScanOptions = {}): Promise<DoctorReport> {
     if (opts.includeQuota === true) {
       return this.scanWithQuota(opts);
     }
-    if (this.inflight !== null) {
+    const timeoutMs = opts.timeoutMs ?? this.defaultTimeoutMs;
+    if (
+      this.inflight !== null &&
+      this.inflightTimeoutMs !== null &&
+      timeoutMs >= this.inflightTimeoutMs
+    ) {
       return this.inflight;
     }
+    const startedAt = this.now();
     const promise = this.performScan(opts).then((report) => {
-      this.cached = report;
-      this.cachedIncludesQuota = false;
+      this.publishCacheIfNewest(report, startedAt, false);
       return report;
     });
     const tracked: Promise<DoctorReport> = promise.finally(() => {
       if (this.inflight === tracked) {
         this.inflight = null;
+        this.inflightTimeoutMs = null;
       }
     });
     this.inflight = tracked;
+    this.inflightTimeoutMs = timeoutMs;
     return tracked;
   }
 
   /**
-   * Quota-bearing scan. Single-flight among quota callers; a concurrently running base scan is
-   * awaited (never duplicated) and then enriched, so the expensive adapter probe round happens
-   * at most once even when the startup scan and a quota scan overlap.
+   * Quota-bearing scan. Single-flight among quota callers with an equal-or-looser budget; a
+   * concurrently running base scan is awaited (never duplicated) and then enriched when the
+   * caller's budget allows waiting for it, so the expensive adapter probe round happens at
+   * most once even when the startup scan and a quota scan overlap. A stricter caller budget
+   * neither joins the quota in-flight nor waits on the looser base scan — it starts a fresh
+   * base scan bounded by the caller's `timeoutMs` and enriches that.
    */
   private scanWithQuota(opts: DoctorScanOptions): Promise<DoctorReport> {
-    if (this.quotaInflight !== null) {
+    const timeoutMs = opts.timeoutMs ?? this.defaultTimeoutMs;
+    if (
+      this.quotaInflight !== null &&
+      this.quotaInflightTimeoutMs !== null &&
+      timeoutMs >= this.quotaInflightTimeoutMs
+    ) {
       return this.quotaInflight;
     }
-    const base = this.inflight ?? this.scan({ ...opts, includeQuota: false });
+    const base =
+      this.inflight !== null && this.inflightTimeoutMs !== null && timeoutMs >= this.inflightTimeoutMs
+        ? this.inflight
+        : this.scan({ ...opts, includeQuota: false });
+    const startedAt = this.now();
     const promise = base
       .then((report) => this.enrichWithQuota(report, opts))
       .then((report) => {
-        this.cached = report;
-        this.cachedIncludesQuota = true;
+        this.publishCacheIfNewest(report, startedAt, true);
         return report;
       });
     const tracked: Promise<DoctorReport> = promise.finally(() => {
       if (this.quotaInflight === tracked) {
         this.quotaInflight = null;
+        this.quotaInflightTimeoutMs = null;
       }
     });
     this.quotaInflight = tracked;
+    this.quotaInflightTimeoutMs = timeoutMs;
     return tracked;
+  }
+
+  /**
+   * Publishes a completed report to the cache unless a scan started LATER already published
+   * (or the current cache was produced by a later scan). Keeps a superseded looser-budget scan
+   * from clobbering the fresher report of the stricter-budget scan that replaced it, while
+   * preserving the plain sequential last-writer-wins behaviour.
+   */
+  private publishCacheIfNewest(report: DoctorReport, startedAt: string, includesQuota: boolean): void {
+    if (this.cached !== null && Date.parse(this.cached.scannedAt) > Date.parse(startedAt)) {
+      return;
+    }
+    this.cached = report;
+    this.cachedIncludesQuota = includesQuota;
   }
 
   private async enrichWithQuota(report: DoctorReport, opts: DoctorScanOptions): Promise<DoctorReport> {
