@@ -12,7 +12,7 @@ import type {
 import { DEFAULT_DRIVER_CAPABILITIES } from '@agent-delegate/shared';
 import type { SandboxMounter, WorkspaceBaseline } from '../../sandbox/index.js';
 import { getErrnoCode } from '../../config/index.js';
-import type { ProcessSupervisor } from '../../supervisor/process-supervisor.js';
+import type { ManagedExitResult, ProcessSupervisor } from '../../supervisor/process-supervisor.js';
 import { AsyncEventQueue, createCanonicalEvent } from '../core/event-stream.js';
 import type { PermissionBroker } from '../core/permission-broker.js';
 import {
@@ -157,7 +157,10 @@ interface TurnRuntime {
   interruptSent: boolean;
 }
 
-type TerminalOutcome = { readonly kind: 'terminal'; readonly terminal: CodexTurnTerminal } | { readonly kind: 'aborted' };
+type TerminalOutcome =
+  | { readonly kind: 'terminal'; readonly terminal: CodexTurnTerminal }
+  | { readonly kind: 'aborted' }
+  | { readonly kind: 'transport_closed'; readonly exit: ManagedExitResult | null };
 
 /** F17 — `codex` CLI driver: primary `codex app-server` stdio JSON-RPC, fallback `codex exec [resume <threadId>] --json`. */
 export class CodexDriver implements AgentDriver {
@@ -458,6 +461,9 @@ export class CodexDriver implements AgentDriver {
     let currentTurnId: string | null = null;
     let terminal: CodexTurnTerminal | null = null;
     let terminalWaiters: Array<(t: CodexTurnTerminal) => void> = [];
+    let transportClosedExit: ManagedExitResult | null = null;
+    let transportClosed = false;
+    let transportWaiters: Array<() => void> = [];
 
     const isCurrentTurn = (thread: unknown, turn: unknown): boolean => {
       if (currentThreadId === null || thread !== currentThreadId) {
@@ -476,6 +482,14 @@ export class CodexDriver implements AgentDriver {
     const waitForAbort = async (): Promise<TerminalOutcome> => {
       await abortSignalPromise(rt.abortCtl.signal);
       return { kind: 'aborted' };
+    };
+    const waitForTransportClosed = async (): Promise<TerminalOutcome> => {
+      if (!transportClosed) {
+        await new Promise<void>((resolve) => {
+          transportWaiters.push(resolve);
+        });
+      }
+      return { kind: 'transport_closed', exit: transportClosedExit };
     };
 
     const client = new CodexAppServerClient({
@@ -516,6 +530,14 @@ export class CodexDriver implements AgentDriver {
       onStderrChunk: (chunk) => {
         rt.stderrTail = (rt.stderrTail + chunk.toString('utf8')).slice(-STDERR_TAIL_BYTES);
       },
+      onTransportClosed: (exit) => {
+        transportClosedExit = exit;
+        transportClosed = true;
+        for (const w of transportWaiters) {
+          w();
+        }
+        transportWaiters = [];
+      },
     });
 
     try {
@@ -553,11 +575,40 @@ export class CodexDriver implements AgentDriver {
         timestamp: nowIso(),
       }));
 
-      outcome = await Promise.race([waitTerminal(), waitForAbort()]);
+      outcome = await Promise.race([waitTerminal(), waitForAbort(), waitForTransportClosed()]);
     } catch (err) {
       await client.kill();
       rt.exitCode = client.exit?.exitCode ?? null;
       throw err;
+    }
+
+    if (outcome.kind === 'transport_closed') {
+      // The CLI exited. Drain any in-flight notification handlers first: a
+      // terminal frame queued ahead of the exit observation still wins.
+      await client.idle();
+      await client.close(STOP_GRACE_MS);
+      rt.exitCode = client.exit?.exitCode ?? outcome.exit?.exitCode ?? null;
+      if (terminal !== null) {
+        return this.finishFromTerminal(rt, terminal, baseline);
+      }
+      if (rt.timedOut && !rt.userAborted) {
+        return this.finishTimedOut(rt);
+      }
+      if (rt.abortRequested) {
+        return this.finishAborted(rt, null);
+      }
+      // Crash: the CLI died mid-turn WITHOUT a turn/completed notification.
+      const stderr = rt.stderrTail.trim();
+      const message = stderr.length > 0 ? stderr : `codex app-server exited unexpectedly (code ${rt.exitCode ?? 'null'})`;
+      const reason = classifyTurnFailure({
+        aborted: false,
+        timedOut: false,
+        message,
+        stderr,
+        exitCode: rt.exitCode,
+      });
+      rt.stopReason = 'failed';
+      return this.finishFailed(rt, reason, message);
     }
 
     if (outcome.kind === 'aborted') {

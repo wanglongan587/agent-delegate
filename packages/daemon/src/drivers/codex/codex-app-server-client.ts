@@ -52,6 +52,13 @@ export interface CodexAppServerClientOptions {
   readonly onServerRequest: (request: CodexServerRequestMessage, frame: StdoutLineFrame) => void;
   readonly onStderrChunk?: (chunk: Buffer) => void;
   readonly onInvalidLine?: (frame: StdoutLineFrame, reason: 'empty' | 'invalid_json' | 'not_object') => void;
+  /**
+   * Called exactly once when the managed process has exited (any cause) and the
+   * correlator has been closed. Lets the driver fail a turn whose CLI died
+   * mid-turn WITHOUT a `turn/completed` notification (crash scenario) instead of
+   * waiting forever for a terminal that can never arrive.
+   */
+  readonly onTransportClosed?: (exit: ManagedExitResult | null) => void;
   readonly extraArgs?: readonly string[];
 }
 
@@ -186,6 +193,7 @@ export class CodexAppServerClient {
         // Transport is gone: reject any still-pending request immediately
         // instead of letting it wait out its full timeout.
         this.client.close();
+        this.options.onTransportClosed?.(this.exitResult);
       });
     this.exitWatch = exitWatch;
 
