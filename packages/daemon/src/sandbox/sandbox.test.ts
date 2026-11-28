@@ -2635,6 +2635,173 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       fs.rmSync(tmpBase, { recursive: true, force: true });
     }
   });
+
+  it('Iteration 8 regressions (F13): fail-closed metadata walk on resource exhaustion, non-UTF8 alternates rejection, and ADR 0004 sibling worktree branch advance isolation', async () => {
+    const tmpBase = makeTempDir('ad-m4-r8-f13-');
+    try {
+      // ------------------------------------------------------------------------
+      // 1. Resource budget that leaves entries UNEXAMINED must fail closed with an
+      //    attributable error BEFORE Git is launched, across all three public entry points.
+      //    (Exercised through the alternates sub-walk, which shares the fail-closed contract.)
+      // ------------------------------------------------------------------------
+      {
+        const deepRepo = path.join(tmpBase, 'r8-deep');
+        initGitRepo(deepRepo);
+        const altDir = path.join(tmpBase, 'r8-deep-alt');
+        const altInfo = path.join(altDir, 'info');
+        fs.mkdirSync(altInfo, { recursive: true });
+        for (let k = 1; k <= 520; k += 1) {
+          fs.writeFileSync(path.join(altInfo, `f_${String(k).padStart(4, '0')}`), '', 'utf8');
+        }
+        const altFile = path.join(deepRepo, '.git', 'objects', 'info', 'alternates');
+        fs.writeFileSync(altFile, `${altDir}\n`, 'utf8');
+
+        await assert.rejects(
+          () => captureWorkspaceBaseline(deepRepo),
+          (err: unknown) =>
+            err instanceof SandboxError &&
+            err.code === 'GIT_COMMAND_FAILED' &&
+            err.message.includes('alternates_dir_limit_exceeded'),
+          'R8: captureWorkspaceBaseline must fail closed on budget exhaustion',
+        );
+        await assert.rejects(
+          () => checkGitClean(deepRepo),
+          (err: unknown) =>
+            err instanceof SandboxError &&
+            err.code === 'GIT_COMMAND_FAILED' &&
+            err.message.includes('alternates_dir_limit_exceeded'),
+          'R8: checkGitClean must fail closed on budget exhaustion',
+        );
+
+        // From a clean baseline, verification must surface the attributable violation too.
+        fs.rmSync(altFile, { force: true });
+        const cleanBase = await captureWorkspaceBaseline(deepRepo);
+        fs.writeFileSync(altFile, `${altDir}\n`, 'utf8');
+        const budgetVerify = await verifyAllowPaths(deepRepo, cleanBase, ['src']);
+        assert.equal(budgetVerify.ok, false, 'R8: verifyAllowPaths must fail closed on budget exhaustion');
+        assert.ok(
+          budgetVerify.violations.some((v) => v.message.includes('alternates_dir_limit_exceeded')),
+          `R8: expected alternates_dir_limit_exceeded, got ${JSON.stringify(budgetVerify.violations)}`,
+        );
+      }
+
+      // ------------------------------------------------------------------------
+      // 2. Non-UTF8 alternate names: raw and octal-escaped names that cannot be represented
+      //    losslessly are rejected BEFORE Git (fail closed) with an attributable error. A
+      //    legitimate U+FFFD (valid EF BF BD) and the existing ASCII / valid UTF-8 alternates
+      //    grammar keep working.
+      // ------------------------------------------------------------------------
+      {
+        const repo = path.join(tmpBase, 'r8-alt-utf8');
+        initGitRepo(repo);
+        const altFile = path.join(repo, '.git', 'objects', 'info', 'alternates');
+        fs.mkdirSync(path.dirname(altFile), { recursive: true });
+
+        const okAlt = path.join(tmpBase, 'r8-ok-alt');
+        fs.mkdirSync(path.join(okAlt, 'info'), { recursive: true });
+        fs.writeFileSync(altFile, `${okAlt}\n`, 'utf8');
+        const okBase = await captureWorkspaceBaseline(repo);
+        assert.equal(okBase.mode, 'git');
+
+        // Raw unquoted entry containing a lone invalid byte (0xFF).
+        fs.writeFileSync(
+          altFile,
+          Buffer.concat([Buffer.from('/tmp/r8_bad_', 'utf8'), Buffer.from([0xff]), Buffer.from('\n', 'utf8')]),
+        );
+        await assert.rejects(
+          () => captureWorkspaceBaseline(repo),
+          (err: unknown) =>
+            err instanceof SandboxError &&
+            err.code === 'GIT_COMMAND_FAILED' &&
+            err.message.includes('alternates_invalid_utf8'),
+          'R8: raw non-UTF8 alternates line must fail closed',
+        );
+        const rawVerify = await verifyAllowPaths(repo, okBase, ['src']);
+        assert.ok(
+          rawVerify.ok === false &&
+            rawVerify.violations.some((v) => v.message.includes('alternates_invalid_utf8')),
+          `R8: verifyAllowPaths must report alternates_invalid_utf8 for raw bytes, got ${JSON.stringify(rawVerify.violations)}`,
+        );
+
+        // Quoted entry whose octal escape synthesises an invalid byte (\377).
+        fs.writeFileSync(altFile, '"/tmp/r8_bad_\\377"\n', 'utf8');
+        await assert.rejects(
+          () => captureWorkspaceBaseline(repo),
+          (err: unknown) =>
+            err instanceof SandboxError &&
+            err.code === 'GIT_COMMAND_FAILED' &&
+            err.message.includes('alternates_invalid_utf8'),
+          'R8: octal-escaped non-UTF8 alternates entry must fail closed',
+        );
+        await assert.rejects(
+          () => checkGitClean(repo),
+          (err: unknown) =>
+            err instanceof SandboxError &&
+            err.code === 'GIT_COMMAND_FAILED' &&
+            err.message.includes('alternates_invalid_utf8'),
+          'R8: checkGitClean must fail closed on octal-escaped non-UTF8 alternates entry',
+        );
+
+        // Legitimate U+FFFD (EF BF BD) is valid UTF-8: NOT rejected as malformed.
+        fs.writeFileSync(altFile, `${path.join(tmpBase, 'r8_ufffd_\uFFFD')}\n`, 'utf8');
+        const ufffdBase = await captureWorkspaceBaseline(repo);
+        assert.equal(ufffdBase.mode, 'git', 'R8: legitimate U+FFFD alternates entry must not be rejected');
+      }
+
+      // ------------------------------------------------------------------------
+      // 3. ADR 0004 sibling worktree branch advance must NOT be attributed to a read-only turn
+      //    in THIS worktree; the current branch, tags, and unowned refs stay protected.
+      // ------------------------------------------------------------------------
+      {
+        const mainRepo = path.join(tmpBase, 'r8-wt-main');
+        const wtRo = path.join(tmpBase, 'r8-wt-ro');
+        const wtWriter = path.join(tmpBase, 'r8-wt-writer');
+        initGitRepo(mainRepo);
+        runGit(mainRepo, ['worktree', 'add', '-b', 'ro-branch', wtRo]);
+        runGit(mainRepo, ['worktree', 'add', '-b', 'writer-branch', wtWriter]);
+
+        // Read-only baseline in wtRo, then an ORDINARY commit lands in the sibling worktree.
+        const roBase = await captureWorkspaceBaseline(wtRo);
+        fs.writeFileSync(path.join(wtWriter, 'sibling.txt'), 'sibling advance\n', 'utf8');
+        runGit(wtWriter, ['add', 'sibling.txt']);
+        runGit(wtWriter, ['commit', '-m', 'sibling advance']);
+
+        const roRes = await verifyAllowPaths(wtRo, roBase, [], { readOnly: true, allowWholeWorkspace: true });
+        assert.equal(
+          roRes.violations.some((v) => v.reason === 'read_only_violation' && v.path === '.git/refs'),
+          false,
+          `R8: sibling branch advance must not produce .git/refs read_only_violation, got ${JSON.stringify(roRes.violations)}`,
+        );
+        assert.equal(
+          roRes.ok,
+          true,
+          `R8: read-only turn must stay clean across sibling commit: ${JSON.stringify(roRes.violations)}`,
+        );
+
+        // Control: the current worktree's OWN branch mutation is still attributed.
+        const roBase2 = await captureWorkspaceBaseline(wtRo);
+        fs.writeFileSync(path.join(wtRo, 'own.txt'), 'own\n', 'utf8');
+        runGit(wtRo, ['add', 'own.txt']);
+        runGit(wtRo, ['commit', '-m', 'own advance']);
+        const ownRes = await verifyAllowPaths(wtRo, roBase2, [], { readOnly: true, allowWholeWorkspace: true });
+        assert.ok(
+          ownRes.violations.some((v) => v.reason === 'read_only_violation' && v.path === '.git/refs'),
+          `R8: own branch advance must still be attributed, got ${JSON.stringify(ownRes.violations)}`,
+        );
+
+        // Control: a new tag created during the turn is still protected (unowned ref).
+        const roBase3 = await captureWorkspaceBaseline(wtRo);
+        runGit(wtRo, ['tag', 'r8-during-turn']);
+        const tagRes = await verifyAllowPaths(wtRo, roBase3, [], { readOnly: true, allowWholeWorkspace: true });
+        assert.ok(
+          tagRes.violations.some((v) => v.reason === 'read_only_violation' && v.path === '.git/refs'),
+          `R8: tag creation must still be attributed, got ${JSON.stringify(tagRes.violations)}`,
+        );
+      }
+    } finally {
+      fs.rmSync(tmpBase, { recursive: true, force: true });
+    }
+  });
 });
 
 

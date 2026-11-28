@@ -57,7 +57,33 @@ export interface ResolvedWorkspacePath {
   readonly reason?: string;
 }
 
-function tryRealpathNearestAncestor(absPath: string): { ok: true; realPath: string } | { ok: false; reason: string } {
+const MAX_TRUST_GUARD_SYMLINK_HOPS = 40;
+
+/**
+ * Outcome of a physical path resolution. `ok: false` carries an attributable reason and MUST
+ * be treated as "cannot approve automatically" by policy callers (fail closed), never as a
+ * lexical best-effort path.
+ */
+type PhysicalResolution =
+  | { readonly ok: true; readonly realPath: string }
+  | { readonly ok: false; readonly reason: string };
+
+/**
+ * Resolves `absPath` (an absolute path) component-by-component in kernel order, so a symlink
+ * is always expanded BEFORE a trailing `..` is applied (POSIX semantics). Existing paths
+ * delegate to native `fs.realpathSync`. For an absent tail, components are retained verbatim
+ * after the first missing one; a later component that exists again below a missing ancestor is
+ * ambiguous (the kernel fails with ENOENT before reaching it) and fails closed.
+ *
+ * Fail-closed results (never a lexical fallback): ELOOP, hop budget exhaustion, readlink /
+ * lstat errors other than ENOENT/ENOTDIR, non-directory traversal (`file/child`), and
+ * `..` beneath a missing component.
+ */
+function resolvePhysicalPathErrorAware(absPath: string): PhysicalResolution {
+  if (absPath.includes('\0')) {
+    return { ok: false, reason: 'Target path contains NUL byte.' };
+  }
+
   try {
     return { ok: true, realPath: fs.realpathSync(absPath) };
   } catch (err) {
@@ -65,58 +91,120 @@ function tryRealpathNearestAncestor(absPath: string): { ok: true; realPath: stri
     if (code === 'ELOOP') {
       return { ok: false, reason: 'Symlink loop detected while resolving target path.' };
     }
-    if (code !== 'ENOENT') {
+    if (code !== 'ENOENT' && code !== 'ENOTDIR') {
       return { ok: false, reason: `Failed to resolve target path (${code ?? 'error'}).` };
     }
   }
 
-  let current = absPath;
-  for (let hop = 0; hop < 40; hop += 1) {
-    let probe = current;
-    const tail: string[] = [];
-    let expandedLink = false;
+  const root = path.parse(absPath).root;
+  const queue = absPath
+    .slice(root.length)
+    .split(/[\\/]+/)
+    .filter((seg) => seg.length > 0);
 
-    while (probe !== path.dirname(probe)) {
-      let lst: fs.Stats;
-      try {
-        lst = fs.lstatSync(probe);
-      } catch (err) {
-        if (getErrnoCode(err) === 'ENOENT') {
-          tail.unshift(path.basename(probe));
-          probe = path.dirname(probe);
-          continue;
+  let resolved = root;
+  let existingPrefix = true;
+  let hops = 0;
+  let retainedMissing = false;
+
+  while (queue.length > 0) {
+    const seg = queue.shift()!;
+    if (seg === '.') {
+      continue;
+    }
+    if (seg === '..') {
+      if (!retainedMissing) {
+        const parent = path.dirname(resolved);
+        if (parent !== resolved) {
+          resolved = parent;
         }
-        return { ok: false, reason: 'Failed to inspect target path ancestor.' };
+        existingPrefix = true;
+        continue;
       }
-
-      if (lst.isSymbolicLink()) {
-        const target = fs.readlinkSync(probe);
-        const next = path.isAbsolute(target)
-          ? path.resolve(target)
-          : path.resolve(path.dirname(probe), target);
-        current = tail.length > 0 ? path.resolve(next, ...tail) : next;
-        expandedLink = true;
-        break;
-      }
-
-      const realAncestor = fs.realpathSync(probe);
+      // `..` after a missing component: the kernel fails with ENOENT before applying it, so
+      // the eventual destination is indeterminate for the approval decision.
       return {
-        ok: true,
-        realPath: tail.length > 0 ? path.resolve(realAncestor, ...tail) : realAncestor,
+        ok: false,
+        reason: 'Target path contains a parent reference below a missing component; resolution is ambiguous.',
       };
     }
 
-    if (!expandedLink) {
-      return { ok: true, realPath: path.resolve(current) };
+    const candidate = path.join(resolved, seg);
+    let lst: fs.Stats | null = null;
+    try {
+      lst = fs.lstatSync(candidate);
+    } catch (err) {
+      const code = getErrnoCode(err);
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') {
+        return { ok: false, reason: `Failed to inspect target path ancestor (${code ?? 'error'}).` };
+      }
+    }
+
+    if (lst === null) {
+      if (retainedMissing) {
+        // Already below a missing ancestor: keep retaining the suffix verbatim.
+        resolved = candidate;
+        continue;
+      }
+      retainedMissing = true;
+      resolved = candidate;
+      continue;
+    }
+
+    if (retainedMissing) {
+      return {
+        ok: false,
+        reason: 'Target path has an existing component below a missing ancestor; resolution is ambiguous.',
+      };
+    }
+
+    if (lst.isSymbolicLink()) {
+      hops += 1;
+      if (hops > MAX_TRUST_GUARD_SYMLINK_HOPS) {
+        return { ok: false, reason: 'Symlink hop limit exceeded.' };
+      }
+      let target: string;
+      try {
+        target = fs.readlinkSync(candidate);
+      } catch (err) {
+        return { ok: false, reason: `Failed to read symlink target (${getErrnoCode(err) ?? 'error'}).` };
+      }
+      const targetParts = target.split(/[\\/]+/).filter((part) => part.length > 0);
+      resolved = path.isAbsolute(target) ? path.parse(target).root : resolved;
+      // `resolved` is the physical directory of `path.dirname(candidate)`; re-queue the link
+      // target components so nested links expand and any trailing `..` applies afterwards.
+      queue.unshift(...targetParts);
+      continue;
+    }
+
+    resolved = candidate;
+    if (!lst.isDirectory() && queue.length > 0) {
+      return { ok: false, reason: 'Target path traverses a non-directory component.' };
     }
   }
 
-  return { ok: false, reason: 'Symlink hop limit exceeded.' };
+  return { ok: true, realPath: resolved };
+}
+
+function tryRealpathNearestAncestor(absPath: string): PhysicalResolution {
+  return resolvePhysicalPathErrorAware(absPath);
+}
+
+/** Joins `base` and `relative` while preserving every `.`/`..` component verbatim. */
+function joinWithoutNormalizing(base: string, relative: string): string {
+  if (relative.length === 0) {
+    return base;
+  }
+  const sep = base.endsWith(path.sep) ? '' : path.sep;
+  return `${base}${sep}${relative}`;
 }
 
 /**
  * Resolves a tool target path relative to `cwd` with symlink-escape detection even when the
  * target file does not yet exist (e.g. creating a file through a symlinked directory).
+ * Resolution is physical and error-aware: when the destination cannot be determined
+ * unambiguously the result is `insideWorkspace: false` with an attributable `reason`
+ * (fail closed) instead of a lexical approximation.
  */
 export function resolveWorkspaceRelativePath(
   cwd: string,
@@ -161,11 +249,23 @@ export function resolveWorkspaceRelativePath(
     realCwd = path.resolve(cwd);
   }
 
-  const lexicalTarget = path.isAbsolute(trimmed)
-    ? path.resolve(trimmed)
-    : path.resolve(realCwd, trimmed);
+  // Build the absolute path WITHOUT lexical normalisation so `..` is applied by the physical
+  // walker AFTER any symlink component has been expanded (kernel order). Drive-relative or
+  // UNC inputs that `path.isAbsolute` rejects are not portable here and fail closed.
+  const absoluteTarget = path.isAbsolute(trimmed)
+    ? trimmed
+    : joinWithoutNormalizing(realCwd, trimmed);
+  if (!path.isAbsolute(absoluteTarget)) {
+    return {
+      insideWorkspace: false,
+      relativePath: null,
+      resolvedPath: null,
+      isGitMetadata: rawTargetsGit,
+      reason: 'Target path is not an absolute or workspace-relative path.',
+    };
+  }
 
-  const canonical = tryRealpathNearestAncestor(lexicalTarget);
+  const canonical = tryRealpathNearestAncestor(absoluteTarget);
   if (!canonical.ok) {
     return {
       insideWorkspace: false,
@@ -4551,6 +4651,14 @@ interface AnalysisAccumulator {
   readonly exportedEnvLatest: Map<string, ParsedAssignment>;
   readonly exportedEnvHistory: ParsedAssignment[];
   allExportEnabled: boolean;
+  /**
+   * Shared analysis budget: counts EVERY `analyzeEffectiveInvocation` entry (top-level
+   * commands AND direct nested child-argv dispatches) so nested argv processing cannot
+   * outgrow the advertised `MAX_ANALYZED_SUBCOMMANDS` limit.
+   */
+  analyzedInvocations: number;
+  /** Set once the shared budget is exhausted; every recursive entry returns immediately. */
+  budgetExhausted: boolean;
 }
 
 function applyUnwrappedDiagnostics(unwrapped: UnwrappedCommand, acc: AnalysisAccumulator): void {
@@ -5017,6 +5125,11 @@ function analyzeGitCommand(
         }
       },
     });
+    // `git send-pack` updates remote refs exactly like `git push` (SPEC sec. 3.5: sensitive
+    // network writes require approval). Apply the same baseline classification as `push`
+    // while retaining the stronger override classification above.
+    acc.isHighRisk = true;
+    acc.reasons.add('git send-pack remote ref update');
     return;
   }
 
@@ -5174,7 +5287,7 @@ function analyzeGitCommand(
           subUnwrapped.effectiveWords,
           [],
           false,
-          depth,
+          depth + 1,
           acc,
         );
       }
@@ -5229,7 +5342,7 @@ function analyzeGitCommand(
           subUnwrapped.effectiveWords,
           [],
           false,
-          depth,
+          depth + 1,
           acc,
         );
       }
@@ -5397,6 +5510,26 @@ function analyzeEffectiveInvocation(
   depth: number,
   acc: AnalysisAccumulator,
 ): void {
+  // Shared budget across queued scripts and direct nested child-argv dispatches (fail closed).
+  if (acc.budgetExhausted) {
+    return;
+  }
+  acc.analyzedInvocations += 1;
+  if (acc.analyzedInvocations > MAX_ANALYZED_SUBCOMMANDS) {
+    acc.budgetExhausted = true;
+    acc.isHighRisk = true;
+    acc.isCatastrophicOrSecretAccess = true;
+    acc.reasons.add('Shell analysis subcommand complexity limit exceeded');
+    return;
+  }
+  if (depth > MAX_SHELL_RECURSION_DEPTH) {
+    acc.budgetExhausted = true;
+    acc.isHighRisk = true;
+    acc.isCatastrophicOrSecretAccess = true;
+    acc.reasons.add('Shell analysis recursion depth limit exceeded');
+    return;
+  }
+
   // Always analyze git env vars + git subcommands.
   analyzeGitCommand(effectiveEnv, effectiveWords, depth, acc);
   // Always analyze redirects and tee.
@@ -5488,7 +5621,7 @@ function analyzeEffectiveInvocation(
             subUnwrapped.effectiveWords,
             [],
             false,
-            depth,
+            depth + 1,
             acc,
           );
         }
@@ -5583,7 +5716,7 @@ function analyzeEffectiveInvocation(
           subUnwrapped.effectiveWords,
           [],
           false,
-          depth,
+          depth + 1,
           acc,
         );
       } else {
@@ -5753,7 +5886,7 @@ function analyzeEffectiveInvocation(
           subUnwrapped.effectiveWords,
           [],
           false,
-          depth,
+          depth + 1,
           acc,
         );
       }
@@ -5841,7 +5974,7 @@ function analyzeEffectiveInvocation(
             subUnwrapped.effectiveWords,
             [],
             false,
-            depth,
+            depth + 1,
             acc,
           );
         }
@@ -6048,11 +6181,16 @@ export function detectDangerousCommand(command: string | undefined): DangerousCo
     exportedEnvLatest: new Map<string, ParsedAssignment>(),
     exportedEnvHistory: [],
     allExportEnabled: false,
+    analyzedInvocations: 0,
+    budgetExhausted: false,
   };
 
   let analyzedSubcommands = 0;
 
   while (acc.queue.length > 0) {
+    if (acc.budgetExhausted) {
+      break;
+    }
     const item = acc.queue.shift()!;
     if (item.depth > MAX_SHELL_RECURSION_DEPTH) {
       acc.isHighRisk = true;
@@ -6095,9 +6233,10 @@ export function detectDangerousCommand(command: string | undefined): DangerousCo
 
     for (const cmd of simpleCommands) {
       analyzedSubcommands += 1;
-      if (analyzedSubcommands > MAX_ANALYZED_SUBCOMMANDS) {
+      if (analyzedSubcommands > MAX_ANALYZED_SUBCOMMANDS || acc.budgetExhausted) {
         acc.isHighRisk = true;
         acc.isCatastrophicOrSecretAccess = true;
+        acc.budgetExhausted = true;
         acc.reasons.add('Shell analysis subcommand complexity limit exceeded');
         break;
       }
@@ -6187,9 +6326,12 @@ export function detectDangerousCommand(command: string | undefined): DangerousCo
         }
       }
       analyzedCmds.push({ cmd, unwrapped, isDirectShell, isShellConsumer });
+      if (acc.budgetExhausted) {
+        break;
+      }
     }
 
-    if (analyzedSubcommands > MAX_ANALYZED_SUBCOMMANDS) {
+    if (acc.budgetExhausted) {
       break;
     }
 
@@ -6473,7 +6615,9 @@ export function evaluateTrustPolicy(input: TrustPolicyInput): TrustPolicyDecisio
         !trimmedTp.startsWith('~') &&
         effectiveTargetBase !== undefined &&
         effectiveTargetBase !== ctx.cwd
-          ? path.resolve(effectiveTargetBase, trimmedTp)
+          ? // Preserve `.`/`..` components so the physical walker applies them AFTER symlink
+            // expansion (never a lexical `path.resolve` that could move `..` ahead of a link).
+            joinWithoutNormalizing(effectiveTargetBase, trimmedTp)
           : trimmedTp;
       resolvedTargets.push(resolveWorkspaceRelativePath(ctx.cwd, candidatePath));
     }

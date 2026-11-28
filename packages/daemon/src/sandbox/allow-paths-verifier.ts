@@ -481,6 +481,7 @@ type SmallRegularFileReadResult =
   | { readonly kind: 'missing' }
   | { readonly kind: 'non_regular' }
   | { readonly kind: 'too_large' }
+  | { readonly kind: 'invalid_utf8' }
   | { readonly kind: 'file'; readonly content: string }
   | { readonly kind: 'error' };
 
@@ -534,10 +535,30 @@ function readSmallRegularFileTrimmed(
       }
       offset += n;
     }
-    const rawContent = buf.subarray(0, offset).toString('utf8');
+    const rawBuf = buf.subarray(0, offset);
+    if (!trimContent) {
+      // Byte-exact mode (alternates): a lossy `toString('utf8')` would replace malformed byte
+      // sequences with U+FFFD and make the verifier inspect a different pathname than Git.
+      // Reject only genuinely malformed input; a legitimate U+FFFD (EF BF BD) round-trips fine.
+      if (!isStrictUtf8(rawBuf)) {
+        return { kind: 'invalid_utf8' };
+      }
+    }
+    const rawContent = rawBuf.toString('utf8');
     return { kind: 'file', content: trimContent ? rawContent.trim() : rawContent };
   } finally {
     fs.closeSync(fd);
+  }
+}
+
+const STRICT_UTF8_DECODER = new TextDecoder('utf-8', { fatal: true });
+
+function isStrictUtf8(buf: Uint8Array): boolean {
+  try {
+    STRICT_UTF8_DECODER.decode(buf);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -659,6 +680,7 @@ function readRegularFileSafeFollow(
 ):
   | { readonly kind: 'blocking'; readonly blockingKind: string }
   | { readonly kind: 'too_large' }
+  | { readonly kind: 'invalid_utf8' }
   | { readonly kind: 'file'; readonly realPath: string; readonly content: string }
   | { readonly kind: 'skip' } {
   const preKind = detectBlockingSpecialEntry(filePath);
@@ -681,6 +703,9 @@ function readRegularFileSafeFollow(
   }
   if (res.kind === 'too_large') {
     return { kind: 'too_large' };
+  }
+  if (res.kind === 'invalid_utf8') {
+    return { kind: 'invalid_utf8' };
   }
   return { kind: 'skip' };
 }
@@ -1231,10 +1256,16 @@ function scanGitConfigReferencedPaths(
 function parseAlternatesEntries(
   rawContent: string,
   maxEntries: number,
-): { readonly exceeded: true } | { readonly exceeded: false; readonly entries: readonly string[] } {
+):
+  | { readonly exceeded: true }
+  | { readonly invalidUtf8: true }
+  | { readonly exceeded: false; readonly invalidUtf8: false; readonly entries: readonly string[] } {
   const buf = Buffer.from(rawContent, 'utf8');
   const entries: string[] = [];
   let pos = 0;
+
+  const decodeEntryBytes = (bytes: Uint8Array): string | null =>
+    isStrictUtf8(bytes) ? Buffer.from(bytes).toString('utf8') : null;
 
   while (pos < buf.length) {
     if (buf[pos] === 0x0a /* '\n' */) {
@@ -1319,7 +1350,14 @@ function parseAlternatesEntries(
       }
 
       if (closed) {
-        entries.push(Buffer.from(outBytes).toString('utf8'));
+        // Octal escapes can synthesise byte sequences that are not valid UTF-8 (e.g. `\377`).
+        // Such a name cannot be represented losslessly, so fail closed instead of inspecting
+        // a U+FFFD-substituted pathname that differs from the one Git would open.
+        const decoded = decodeEntryBytes(Buffer.from(outBytes));
+        if (decoded === null) {
+          return { invalidUtf8: true };
+        }
+        entries.push(decoded);
         if (entries.length > maxEntries) {
           return { exceeded: true };
         }
@@ -1331,7 +1369,11 @@ function parseAlternatesEntries(
     const nlIdx = buf.indexOf(0x0a, pos);
     const end = nlIdx === -1 ? buf.length : nlIdx;
     if (end > pos && buf[pos] !== 0x23 /* '#' */) {
-      entries.push(buf.subarray(pos, end).toString('utf8'));
+      const decoded = decodeEntryBytes(buf.subarray(pos, end));
+      if (decoded === null) {
+        return { invalidUtf8: true };
+      }
+      entries.push(decoded);
       if (entries.length > maxEntries) {
         return { exceeded: true };
       }
@@ -1339,7 +1381,7 @@ function parseAlternatesEntries(
     pos = nlIdx === -1 ? buf.length : nlIdx + 1;
   }
 
-  return { exceeded: false, entries };
+  return { exceeded: false, invalidUtf8: false, entries };
 }
 
 function scanAlternateSubdirForBlocking(dirAbs: string, altDisplay: string): GitBlockingHit | null {
@@ -1391,6 +1433,9 @@ function scanAlternatesFileForBlockingEntries(
   if (readRes.kind === 'too_large') {
     return { path: altDisplay, kind: 'alternates_too_large' };
   }
+  if (readRes.kind === 'invalid_utf8') {
+    return { path: altDisplay, kind: 'alternates_invalid_utf8' };
+  }
   if (readRes.kind !== 'file') {
     return null;
   }
@@ -1401,6 +1446,9 @@ function scanAlternatesFileForBlockingEntries(
   const parsedEntries = parseAlternatesEntries(readRes.content, GIT_ALTERNATES_MAX_LINES);
   if (parsedEntries.exceeded) {
     return { path: altDisplay, kind: 'alternates_limit_exceeded' };
+  }
+  if (parsedEntries.invalidUtf8) {
+    return { path: altDisplay, kind: 'alternates_invalid_utf8' };
   }
 
   for (const line of parsedEntries.entries) {
@@ -1718,16 +1766,23 @@ function scanGitDirForBlockingEntries(
         symlinkDirsVisited += 1;
       } else {
         if (dirsVisited >= maxDirs || entriesScanned >= maxEntries) {
-          // Only break non-symlink queues; still drain any queued symlink dirs if primary hit cap.
-          if (symlinkHead < symlinkQueue.length) {
-            primaryHead = primaryQueue.length;
-            deferredHead = deferredQueue.length;
-            continue;
-          }
-          break;
+          // Primary budget exhausted: the remaining queued directories are UNEXAMINED, so a
+          // clean result would be incomplete. Fail closed with an attributable path instead of
+          // silently returning success (R8 challenger finding 1).
+          const unexamined = primaryQueue[Math.min(primaryHead, primaryQueue.length - 1)]
+            ?? deferredQueue[Math.min(deferredHead, deferredQueue.length - 1)]
+            ?? cur;
+          return {
+            path: `.git/${prefix}${unexamined.rel}`,
+            kind: 'git_dir_scan_limit_exceeded',
+          };
         }
         if (cur.depth > maxDepth) {
-          continue;
+          // Depth budget exhausted: this subtree is UNEXAMINED. Fail closed rather than skip.
+          return {
+            path: `.git/${prefix}${cur.rel}`,
+            kind: 'git_dir_depth_exceeded',
+          };
         }
         dirsVisited += 1;
       }
@@ -1735,8 +1790,18 @@ function scanGitDirForBlockingEntries(
       let dirents: fs.Dirent[];
       try {
         dirents = fs.readdirSync(cur.abs, { withFileTypes: true });
-      } catch {
-        continue;
+      } catch (err) {
+        const code = getErrnoCode(err);
+        if (code === 'ENOENT' || code === 'ENOTDIR') {
+          // Concurrently removed / not a directory: nothing left to block on (preserves the
+          // historical S.1c / BASELINE_MISMATCH behaviour when `.git` disappears mid-turn).
+          continue;
+        }
+        // Permission denied / I/O error inside the protected `.git` tree: entries are UNEXAMINED.
+        return {
+          path: `.git/${prefix}${cur.rel}`,
+          kind: 'git_dir_unreadable',
+        };
       }
 
       for (const dirent of dirents) {
@@ -1751,7 +1816,12 @@ function scanGitDirForBlockingEntries(
         } else {
           entriesScanned += 1;
           if (entriesScanned > maxEntries) {
-            break;
+            // Entry budget exhausted mid-directory: the rest of this directory and all queued
+            // directories are UNEXAMINED. Fail closed.
+            return {
+              path: `.git/${prefix}${cur.rel}`,
+              kind: 'git_dir_scan_limit_exceeded',
+            };
           }
         }
 
@@ -2679,6 +2749,184 @@ function buildGitRefsDigest(
   return hash.digest('hex');
 }
 
+/**
+ * Collects the non-`for-each-ref` pieces (loose broken refs, pseudorefs) shared by both the
+ * legacy full digest and the sibling-aware digest.
+ */
+function collectRefsDigestExtraEntries(gitDir: string, gitCommonDir: string): string[] {
+  const extraRefs: string[] = [];
+  collectSupplementalRefEntries(gitDir, '', extraRefs);
+  if (gitCommonDir !== gitDir) {
+    collectSupplementalRefEntries(gitCommonDir, 'common/', extraRefs);
+  }
+  for (const pseudo of MUTATING_PSEUDOREFS) {
+    const read = readSmallRegularFileTrimmed(path.join(gitDir, pseudo), 4096);
+    if (read.kind === 'file') {
+      extraRefs.push(`pseudo:${pseudo}\0${read.content}`);
+    } else if (read.kind === 'non_regular' || read.kind === 'too_large') {
+      extraRefs.push(`pseudo_nonreg:${pseudo}`);
+    }
+  }
+  return extraRefs;
+}
+
+/**
+ * Builds the refs digest used by baseline capture. Branch refs checked out in a DIFFERENT
+ * worktree of the same repository (ADR 0004) are excluded from the digest so their legitimate
+ * advance by the sibling's own writer is not attributed to this worktree. Every other ref
+ * (current branch, tags, remotes, notes, pseudorefs, HEAD) remains fully protected. When the
+ * worktree registry is unavailable the full digest is used (fail closed toward protection).
+ */
+async function buildGitRefsDigestExcludingSiblingWorktrees(
+  forEachRefStdout: string,
+  gitDir: string,
+  gitCommonDir: string,
+  gitTopLevel: string,
+): Promise<string> {
+  const siblingBranches = collectSiblingWorktreeBranchRefs(gitTopLevel, gitCommonDir);
+  if (siblingBranches === null) {
+    return buildGitRefsDigest(forEachRefStdout, gitDir, gitCommonDir);
+  }
+  const refEntries = parseForEachRefEntries(forEachRefStdout);
+  const extraRefs = collectRefsDigestExtraEntries(gitDir, gitCommonDir);
+  return computeRefsDigestFromPieces(refEntries, extraRefs, siblingBranches);
+}
+
+/**
+ * Parses `git for-each-ref --sort=refname --format=%(refname)%00%(objectname)%00%(symref)%00`
+ * output into a `refname -> "<objectname>|<symref>"` map. Malformed tokens (missing NUL
+ * terminators) are kept verbatim under a synthetic key so they still participate in the
+ * comparison instead of being silently dropped.
+ */
+function parseForEachRefEntries(forEachRefStdout: string): Map<string, string> {
+  const map = new Map<string, string>();
+  if (forEachRefStdout.length === 0) {
+    return map;
+  }
+  // Each record is `refname\0objectname\0symref\0\n` (trailing `%00` then newline).
+  const lines = forEachRefStdout.split('\n');
+  for (const line of lines) {
+    if (line.length === 0) {
+      continue;
+    }
+    const parts = line.split('\0');
+    const refname = parts[0] ?? '';
+    if (refname.length === 0) {
+      continue;
+    }
+    const objectname = parts[1] ?? '';
+    const symref = parts[2] ?? '';
+    // Keep a trailing marker so an unexpected extra field still changes the digest.
+    const extra = parts.length > 4 ? `|${parts.slice(3).join(',')}` : '';
+    map.set(refname, `${objectname}|${symref}${extra}`);
+  }
+  return map;
+}
+
+const REFS_HEADS_PREFIX = 'refs/heads/';
+
+/**
+ * Branch refs (`refs/heads/*`) that are checked out in ANOTHER worktree of the same
+ * repository (ADR 0004 two-tier topology). Those branches are legitimately advanced by the
+ * sibling worktree's own writer during a concurrent turn, so their drift must not be attributed
+ * to this worktree. Scope is deliberately narrow:
+ *  - only `refs/heads/*` (tags, `refs/remotes/*`, notes, stash, pseudorefs and HEAD stay protected);
+ *  - only branches reported by `git worktree list --porcelain` for a DIFFERENT worktree path
+ *    than `gitTopLevel`;
+ *  - the current worktree's own checked-out branch is NEVER excluded (it is this worktree's ref).
+ * Returns `null` when the worktree registry cannot be read, which keeps the full digest
+ * comparison (fail closed toward protecting refs).
+ */
+function collectSiblingWorktreeBranchRefs(
+  gitTopLevel: string,
+  gitCommonDir: string,
+): Set<string> | null {
+  const registryPath = path.join(gitCommonDir, 'worktrees');
+  let registryDirents: fs.Dirent[];
+  try {
+    registryDirents = fs.readdirSync(registryPath, { withFileTypes: true });
+  } catch {
+    return null;
+  }
+
+  let realTopLevel: string;
+  try {
+    realTopLevel = fs.realpathSync(gitTopLevel);
+  } catch {
+    realTopLevel = path.resolve(gitTopLevel);
+  }
+
+  const siblingBranches = new Set<string>();
+  let sawAnySibling = false;
+  for (const dirent of registryDirents) {
+    if (!dirent.isDirectory() || dirent.isSymbolicLink()) {
+      continue;
+    }
+    const wtDir = path.join(registryPath, dirent.name);
+    const gitdirRead = readSmallRegularFileTrimmed(path.join(wtDir, 'gitdir'), 4096);
+    if (gitdirRead.kind !== 'file') {
+      continue;
+    }
+    // `<worktree>/.git` -> strip the trailing `/.git` to obtain the worktree path.
+    const gitdirRaw = gitdirRead.content.trim();
+    const wtPath = /\.git$/.test(gitdirRaw) ? path.dirname(gitdirRaw) : gitdirRaw;
+    let realWtPath: string;
+    try {
+      realWtPath = fs.realpathSync(wtPath);
+    } catch {
+      realWtPath = path.resolve(wtPath);
+    }
+    if (realWtPath === realTopLevel) {
+      continue;
+    }
+    const headRead = readSmallRegularFileTrimmed(path.join(wtDir, 'HEAD'), 4096);
+    if (headRead.kind !== 'file') {
+      continue;
+    }
+    const headContent = headRead.content.trim();
+    const symrefMatch = /^ref:\s*(\S+)\s*$/.exec(headContent);
+    if (symrefMatch === null || symrefMatch[1] === undefined) {
+      continue;
+    }
+    const target = symrefMatch[1];
+    if (target.startsWith(REFS_HEADS_PREFIX)) {
+      sawAnySibling = true;
+      siblingBranches.add(target);
+    }
+  }
+
+  return sawAnySibling ? siblingBranches : null;
+}
+
+/**
+ * Computes the refs digest from already-collected pieces, excluding sibling-worktree branch
+ * refs when `excludeRefs` is provided (empty set = exclude nothing).
+ */
+function computeRefsDigestFromPieces(
+  refEntries: ReadonlyMap<string, string>,
+  extraRefs: readonly string[],
+  excludeRefs: ReadonlySet<string>,
+): string {
+  const hash = crypto.createHash('sha256');
+  const sortedNames = [...refEntries.keys()].sort();
+  for (const name of sortedNames) {
+    if (excludeRefs.size > 0 && excludeRefs.has(name)) {
+      continue;
+    }
+    hash.update(name, 'utf8');
+    hash.update('\0', 'utf8');
+    hash.update(refEntries.get(name)!, 'utf8');
+    hash.update('\0', 'utf8');
+  }
+  hash.update('\0__EXTRA_REFS__\0', 'utf8');
+  const sortedExtra = [...extraRefs].sort();
+  for (const entry of sortedExtra) {
+    hash.update(entry, 'utf8');
+    hash.update('\0', 'utf8');
+  }
+  return hash.digest('hex');
+}
+
 function captureDirectorySnapshot(
   realCwd: string,
   maxFiles: number,
@@ -3263,7 +3511,12 @@ async function captureWorkspaceBaselineInternal(
 
     const headCommit = headRes.ok && headRes.stdout.trim().length > 0 ? headRes.stdout.trim() : null;
     const headRef = readGitHeadRefRaw(gitDir);
-    const refsDigest = buildGitRefsDigest(forEachRefStdout, gitDir, gitCommonDir);
+    const refsDigest = await buildGitRefsDigestExcludingSiblingWorktrees(
+      forEachRefStdout,
+      gitDir,
+      gitCommonDir,
+      gitTopLevel,
+    );
 
     const parsedRecords = parseGitStatusPorcelainZ(statusStdout);
 
