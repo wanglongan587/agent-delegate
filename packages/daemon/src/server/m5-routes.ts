@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   AbortDriverRunResponseSchema,
   CreateDriverRunResponseSchema,
@@ -54,29 +56,132 @@ const CLIENT_SKILL_SANDBOX_CODES: ReadonlySet<SandboxErrorCode> = new Set<Sandbo
 ]);
 
 /**
- * Typed sandbox rejections of client-supplied mount inputs (skillPaths today) surface from
- * `mountSession` as `SandboxError` / `StateRootSecurityError`. They must be client errors
- * (400 INVALID_BODY naming the offending path), never unhandled 500s. Everything else —
- * including `SANDBOX_CORRUPTED`, git/baseline failures and raw filesystem errors — stays a
- * genuine internal error so real faults are not masked as 400s.
+ * Typed sandbox rejections of client-supplied mount inputs surface from `mountSession` as
+ * `SandboxError` / `StateRootSecurityError` / raw errno exceptions. The SAME codes are thrown
+ * for two different subsystems inside one `mountSession` call:
+ *
+ *   - client-supplied `skillPaths` (`sandbox/skill-mounter.ts`): `SYMLINK_REJECTED`,
+ *     `NOT_A_DIRECTORY`, `NOT_A_REGULAR_FILE`, `WRONG_OWNER` with `targetPath: <skill dir>`, and
+ *     raw `ENOTDIR` / `ENAMETOOLONG` rethrown from `lstatSync(<skill dir>)` with no `targetPath`;
+ *   - server-owned layout (`sandbox/auth-symlinks.ts` for `~/.codex`, state-root / sandbox dir
+ *     setup): the identical codes with `targetPath` under HOME or `<stateDir>`.
+ *
+ * The code alone carries no provenance, so the code is NOT what decides the HTTP status. The
+ * request's own `skillPaths` do: an error is a client error (400 INVALID_BODY naming the path)
+ * ONLY when the path it names positively matches one of the request's skill paths. Everything
+ * else — auth-symlink and state-root faults, `SANDBOX_CORRUPTED`, git/baseline failures, and any
+ * raw filesystem error that names no request path — stays a genuine internal error (500) so real
+ * server faults are neither masked as 400s nor blamed on the client.
  */
-function mapSandboxMountError(err: unknown): void {
+function tryCanonicalize(resolvedPath: string): string {
+  try {
+    return fs.realpathSync(resolvedPath);
+  } catch {
+    // The path routinely does not exist (that is the client fault being reported): keep the
+    // `path.resolve`d form so spellings still compare equal.
+    return resolvedPath;
+  }
+}
+
+/**
+ * Canonical comparison basis for a path: `path.resolve`d, and `realpath`d when it exists.
+ * Relative skill paths are resolved against `process.cwd()` because that is exactly what
+ * `sandbox/skill-mounter.ts` (`path.resolve(rawPath)`) does — comparing on any other base would
+ * make a legitimately-spelled relative skill path mismatch and turn a client fault into a 500.
+ */
+function canonicalPath(rawPath: string): string {
+  return tryCanonicalize(path.resolve(rawPath));
+}
+
+/** Both spellings a skillPaths entry may take for the mounter: the dir itself, or the dir named by a `SKILL.md` path. */
+function skillPathCandidates(rawSkillPath: string): string[] {
+  const resolved = path.resolve(rawSkillPath);
+  return path.basename(resolved) === 'SKILL.md' ? [path.dirname(resolved)] : [resolved];
+}
+
+function buildRequestSkillPathSet(skillPaths: readonly string[] | undefined): ReadonlySet<string> {
+  const set = new Set<string>();
+  for (const raw of skillPaths ?? []) {
+    for (const candidate of skillPathCandidates(raw)) {
+      set.add(canonicalPath(candidate));
+    }
+  }
+  return set;
+}
+
+/**
+ * True when `targetPath` is one of the request's skill paths on a canonical basis (`path.resolve`
+ * + `realpath` when it exists), so `./skills/../skills/foo`, `skills/foo/` and the absolute form
+ * all compare equal to what the mounter actually rejected.
+ */
+function isRequestSkillPath(targetPath: string | undefined, requestSkillPaths: ReadonlySet<string>): boolean {
+  if (targetPath === undefined || requestSkillPaths.size === 0) {
+    return false;
+  }
+  return requestSkillPaths.has(canonicalPath(targetPath));
+}
+
+function errorTargetPath(err: object): string | undefined {
+  if ('targetPath' in err && typeof err.targetPath === 'string') {
+    return err.targetPath;
+  }
+  // Raw `NodeJS.ErrnoException` populates `path` (the syscall's path) — no `targetPath`.
+  return 'path' in err && typeof err.path === 'string' ? err.path : undefined;
+}
+
+function errorStringCode(err: object): string | undefined {
+  return 'code' in err && typeof err.code === 'string' ? err.code : undefined;
+}
+
+/**
+ * A plain filesystem error from node:fs (`ENOTDIR`, `ENAMETOOLONG`, …) as opposed to a typed
+ * domain error, which also carries a string `code`.
+ */
+function isRawErrnoException(err: unknown): err is NodeJS.ErrnoException {
+  return (
+    err instanceof Error &&
+    !(err instanceof SandboxError) &&
+    !(err instanceof StateRootSecurityError) &&
+    !(err instanceof DriverRunServiceError)
+  );
+}
+
+/**
+ * Rethrows `err` as 400 INVALID_BODY when — and only when — it is a fault of the client-supplied
+ * skill specification, established by the request data: the error names a path that canonically
+ * equals one of the request's `skillPaths`. Typed rejections (`INVALID_SKILL`, `MISSING_SKILL_MD`,
+ * … always carry a skill target; `SYMLINK_REJECTED` / `NOT_A_DIRECTORY` / `NOT_A_REGULAR_FILE` /
+ * `WRONG_OWNER` / `INVALID_PATH` only with a matching `targetPath`) and raw errno
+ * `ENOTDIR` / `ENAMETOOLONG` / `ENOENT` (only with a matching `err.path`; a pathless errno is
+ * never a client error). `EACCES` is deliberately unmapped (ambiguous). Anything else is left
+ * alone so the caller rethrows it as a genuine internal error.
+ */
+function mapSandboxMountError(err: unknown, requestSkillPaths: ReadonlySet<string>): void {
   if (err instanceof SandboxError && CLIENT_SKILL_SANDBOX_CODES.has(err.code)) {
     throw invalidBody(err.message);
   }
   if (
-    err instanceof StateRootSecurityError &&
-    (err.code === 'INVALID_PATH' ||
-      err.code === 'SYMLINK_REJECTED' ||
-      err.code === 'NOT_A_DIRECTORY' ||
-      err.code === 'NOT_A_REGULAR_FILE' ||
-      err.code === 'WRONG_OWNER')
+    !(err instanceof StateRootSecurityError || isRawErrnoException(err)) ||
+    !isRequestSkillPath(errorTargetPath(err), requestSkillPaths)
+  ) {
+    return;
+  }
+  const code = errorStringCode(err);
+  if (
+    code === 'INVALID_PATH' ||
+    code === 'SYMLINK_REJECTED' ||
+    code === 'NOT_A_DIRECTORY' ||
+    code === 'NOT_A_REGULAR_FILE' ||
+    code === 'WRONG_OWNER' ||
+    code === 'ENOTDIR' ||
+    code === 'ENAMETOOLONG' ||
+    code === 'ENOENT'
   ) {
     throw invalidBody(err.message);
   }
 }
 
-function mapRunServiceError(err: unknown): never {
+function mapRunServiceError(err: unknown, requestSkillPaths: ReadonlySet<string>): never {
   if (err instanceof DriverRunServiceError) {
     switch (err.code) {
       case 'ADAPTER_UNAVAILABLE':
@@ -88,7 +193,7 @@ function mapRunServiceError(err: unknown): never {
         throw invalidBody(err.message, err.details);
     }
   }
-  mapSandboxMountError(err);
+  mapSandboxMountError(err, requestSkillPaths);
   throw err;
 }
 
@@ -133,11 +238,18 @@ function buildCreateDriverRunHandler(deps: M5RouteDeps): DaemonRouteHandler {
   const maxBytes = deps.driverRunBodyMaxBytes ?? DEFAULT_DRIVER_RUN_BODY_MAX_BYTES;
   return async (ctx) => {
     const body = await ctx.readJsonBody<unknown>({ maxBytes });
+    // Provenance for sandbox-mount error mapping comes from THIS request's `skillPaths` only
+    // (strings only; schema validation stays inside `runs.create`).
+    const requestSkillPaths = buildRequestSkillPathSet(
+      isPlainObject(body) && Array.isArray(body.skillPaths)
+        ? body.skillPaths.filter((p): p is string => typeof p === 'string')
+        : undefined,
+    );
     let created;
     try {
       created = await deps.runs.create(body);
     } catch (err) {
-      mapRunServiceError(err);
+      mapRunServiceError(err, requestSkillPaths);
     }
     ctx.sendJson(202, CreateDriverRunResponseSchema.parse(created));
   };
@@ -167,7 +279,9 @@ function buildAbortDriverRunHandler(deps: M5RouteDeps): DaemonRouteHandler {
     try {
       result = await deps.runs.abort(runId);
     } catch (err) {
-      mapRunServiceError(err);
+      // An abort request carries no skillPaths, so no sandbox error can prove client provenance
+      // here: the mapper never turns one into a 400.
+      mapRunServiceError(err, new Set<string>());
     }
     ctx.sendJson(200, AbortDriverRunResponseSchema.parse(result));
   };
