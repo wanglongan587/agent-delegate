@@ -11,11 +11,13 @@ import os from 'node:os';
 import path from 'node:path';
 import type { CanonicalAgentEvent } from '@agent-delegate/shared';
 import { fileURLToPath } from 'node:url';
-import { initializeStateRoot } from '../../config/index.js';
+import { getErrnoCode, initializeStateRoot } from '../../config/index.js';
 import { SqliteStore } from '../../db/index.js';
 import { SandboxMounter, type AllowPathsVerificationResult, type WorkspaceBaseline } from '../../sandbox/index.js';
 import {
   ProcessSupervisor,
+  isDeadProcState,
+  readProcStat,
   type ManagedProcessHandle,
   type ManagedSpawnSpec,
 } from '../../supervisor/index.js';
@@ -30,6 +32,30 @@ export const FAKE_PI = path.join(HARNESS_DIR, 'fake-pi');
 
 export const TEST_TIMEOUT_MS = 60_000;
 export const WAIT_MS = 8_000;
+
+/**
+ * Upper bound for "the supervisor reaped the escaped grandchild" polling. The teardown sequence is
+ * `grace` (drivers pass 3000 ms) plus the Tier-2 failsafe window (1500 ms) and, on Tier-1, up to two
+ * `systemctl --user` exec timeouts (3000 ms each) — i.e. ~4.5 s best-effort and ~9-10 s worst case.
+ * A 15 s budget keeps that comfortably inside `TEST_TIMEOUT_MS` while leaving enough head-room for a
+ * machine where several suites run in parallel and the event loop is starved.
+ */
+export const REAP_WAIT_MS = 15_000;
+
+/**
+ * Supervisor backend that makes process-tree reaping deterministic inside tests, or `undefined`
+ * when the platform has no explicit choice to make.
+ *
+ * - Linux: `subreaper` — spawns through the `PR_SET_CHILD_SUBREAPER` wrapper, so there is no
+ *   transient systemd unit whose name is derived from the (fixed) test `runId`. With `auto`, a unit
+ *   leaked by an earlier killed run (`agent-delegate-<runId>.service`) makes the next spawn fail with
+ *   "Unit ... was already loaded", which surfaces as a load-dependent, non-reproducible failure.
+ * - Other POSIX platforms: `process_group` — same "no systemd unit" property, and unlike `subreaper`
+ *   it does not depend on a python3 wrapper being installed.
+ * - win32: `undefined` (no POSIX backend exists; the harness keeps the platform default).
+ */
+export const DETERMINISTIC_REAP_BACKEND: 'subreaper' | 'process_group' | undefined =
+  process.platform === 'linux' ? 'subreaper' : process.platform === 'win32' ? undefined : 'process_group';
 
 export function makeTempDir(prefix: string): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -49,34 +75,81 @@ export function initGitRepo(repoDir: string): void {
   execFileSync('git', ['-C', repoDir, 'commit', '-m', 'init'], { env, stdio: 'ignore' });
 }
 
+/**
+ * Liveness for test assertions. `process.kill(pid, 0)` ALSO succeeds for an unreaped zombie, so a
+ * naive check reports a SIGKILLed-but-not-yet-`wait()`ed descendant as alive and a reap poll can time
+ * out purely because the reaper was starved of CPU. On Linux the `/proc` state is authoritative:
+ * `Z`/`X`/`x` mean the process is dead and only awaiting reaping. A `/proc` entry that disappeared
+ * between the signal and the read means the process is gone as well.
+ */
 export function isPidAlive(pid: number): boolean {
+  if (!Number.isSafeInteger(pid) || pid <= 0) {
+    return false;
+  }
   try {
     process.kill(pid, 0);
-    return true;
   } catch (err) {
-    return (err as NodeJS.ErrnoException).code !== 'ESRCH';
+    // ESRCH ⇒ gone; EPERM ⇒ exists but owned by another uid (still alive).
+    return getErrnoCode(err) !== 'ESRCH';
   }
+  if (process.platform !== 'linux') {
+    return true;
+  }
+  const stat = readProcStat(pid);
+  if (stat === null) {
+    // `readProcStat` returns null only when the entry cannot be read/parsed: the process is gone.
+    return false;
+  }
+  return !isDeadProcState(stat.state);
 }
 
 export async function waitForCondition(predicate: () => boolean | Promise<boolean>, timeoutMs = WAIT_MS): Promise<void> {
   const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
+  for (;;) {
+    // Always evaluate at least once, even when the budget is already exhausted by scheduling delay.
     if (await predicate()) {
       return;
     }
-    await new Promise((r) => setTimeout(r, 15));
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      break;
+    }
+    await new Promise((r) => setTimeout(r, Math.min(remaining, 15)));
   }
   throw new Error(`Timed out after ${timeoutMs}ms waiting for condition.`);
 }
 
-/** Records every `spawnManaged` spec so argv/env/cwd/runId/timeoutMs can be asserted exactly. */
+/**
+ * Asserts that `pid` stays alive for the WHOLE `windowMs`, polling instead of sleeping once and
+ * checking at the end. Strictly stronger than `sleep(windowMs); assert(isPidAlive(pid))`: a process
+ * that dies at any point inside the window fails immediately, and the poll never overshoots the
+ * window by a scheduling delay.
+ */
+export async function assertStaysAlive(pid: number, windowMs: number, message: string): Promise<void> {
+  const deadline = Date.now() + windowMs;
+  for (;;) {
+    if (!isPidAlive(pid)) {
+      throw new Error(`${message} (pid ${pid} died within the ${windowMs}ms observation window)`);
+    }
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      return;
+    }
+    await new Promise((r) => setTimeout(r, Math.min(remaining, 15)));
+  }
+}
+
+/** Records every `spawnManaged` spec AND handle so argv/env/cwd/runId/timeoutMs/pid can be asserted. */
 export class RecordingSupervisor {
   readonly specs: ManagedSpawnSpec[] = [];
+  readonly handles: ManagedProcessHandle[] = [];
   constructor(private readonly inner: ProcessSupervisor) {}
 
-  spawnManaged(spec: ManagedSpawnSpec): Promise<ManagedProcessHandle> {
+  async spawnManaged(spec: ManagedSpawnSpec): Promise<ManagedProcessHandle> {
     this.specs.push(spec);
-    return this.inner.spawnManaged(spec);
+    const handle = await this.inner.spawnManaged(spec);
+    this.handles.push(handle);
+    return handle;
   }
 
   shutdownAll(graceMs?: number): Promise<void> {
@@ -112,11 +185,27 @@ export interface Harness {
   readonly daemonToken: string;
   readonly env: NodeJS.ProcessEnv;
   readonly pendingIds: string[];
+  /**
+   * The backend the supervisor actually selects for this harness (same env the children get).
+   * Lets a test assert that an explicit override took effect instead of assuming it.
+   */
+  detectBackend(): ReturnType<ProcessSupervisor['detectBackend']>;
   startMcpServer(): Promise<{ server: McpPermissionServer; url: string; close(): Promise<void> }>;
   cleanup(): Promise<void>;
 }
 
-export async function createHarness(prefix: string): Promise<Harness> {
+export interface HarnessOptions {
+  /**
+   * Force the supervisor backend explicitly through the documented
+   * `AGENT_DELEGATE_SUPERVISOR_BACKEND` var (read by `ProcessSupervisor.detectBackend` from its base
+   * env). Reaping tests pass `DETERMINISTIC_REAP_BACKEND` so descendant reaping never depends on the
+   * `auto` probe order (and, on Linux, so no transient unit name is derived from a fixed test runId).
+   * Omit it to exercise the default/`auto` detection path.
+   */
+  readonly backend?: 'auto' | 'systemd' | 'subreaper' | 'process_group';
+}
+
+export async function createHarness(prefix: string, opts: HarnessOptions = {}): Promise<Harness> {
   const tmp = makeTempDir(prefix);
   fs.mkdirSync(path.join(tmp, 'home'), { recursive: true });
   fs.mkdirSync(path.join(tmp, 'tmp'), { recursive: true });
@@ -125,10 +214,14 @@ export async function createHarness(prefix: string): Promise<Harness> {
   initGitRepo(repoDir);
   const { paths, daemonToken } = initializeStateRoot(path.join(tmp, 'state'));
   const store = new SqliteStore({ dbPath: ':memory:' });
+  const env = buildIsolatedEnv(tmp);
+  if (opts.backend !== undefined) {
+    env['AGENT_DELEGATE_SUPERVISOR_BACKEND'] = opts.backend;
+  }
   const inner = new ProcessSupervisor({
     statePaths: paths,
     processRunsRepo: store.repos.processRuns,
-    env: buildIsolatedEnv(tmp),
+    env,
   });
   const supervisor = new RecordingSupervisor(inner);
   const pendingIds: string[] = [];
@@ -149,8 +242,11 @@ export async function createHarness(prefix: string): Promise<Harness> {
     broker,
     mounter,
     daemonToken,
-    env: buildIsolatedEnv(tmp),
+    // The SAME object handed to `ProcessSupervisor`, so a driver spec env is identity-equal to it
+    // (`assert.equal(spec.env, h.env)`) and the forced backend is visible to every child.
+    env,
     pendingIds,
+    detectBackend: () => inner.detectBackend(),
     async startMcpServer() {
       const server = new McpPermissionServer({ permissionBroker: broker, daemonToken });
       const httpServer = http.createServer((req, res) => {
@@ -201,6 +297,31 @@ export function killOrphans(orphans: readonly number[]): void {
       // Already reaped.
     }
   }
+}
+
+/**
+ * Mounter seam that runs `onAfterBaseline` exactly once, AFTER the real baseline capture and BEFORE
+ * the real post-turn verification. Both methods delegate to the real `SandboxMounter`, so the
+ * verification itself is unchanged — only the moment at which a simulated agent edit lands becomes
+ * deterministic (a wall-clock race against a fast fake CLI is not a product behavior).
+ */
+export function mounterWithEditAfterBaseline(
+  real: SandboxMounter,
+  onAfterBaseline: () => void,
+): Pick<SandboxMounter, 'captureWorkspaceBaseline' | 'verifyAllowPaths'> {
+  let applied = false;
+  return {
+    captureWorkspaceBaseline: async (cwd, opts) => {
+      const baseline = await real.captureWorkspaceBaseline(cwd, opts);
+      if (!applied) {
+        applied = true;
+        onAfterBaseline();
+      }
+      return baseline;
+    },
+    verifyAllowPaths: (cwd, baseline, allowPaths, opts) =>
+      real.verifyAllowPaths(cwd, baseline, allowPaths, opts),
+  };
 }
 
 /**

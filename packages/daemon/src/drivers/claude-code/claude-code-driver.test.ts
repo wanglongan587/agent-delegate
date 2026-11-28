@@ -7,12 +7,15 @@ import { SqliteStore } from '../../db/index.js';
 import { readRawLogPointerUtf8 } from '../../supervisor/index.js';
 import { InvalidSessionIdError, PermissionBroker } from '../core/index.js';
 import {
+  assertStaysAlive,
   collect,
   createHarness,
+  DETERMINISTIC_REAP_BACKEND,
   FAKE_CLAUDE,
   isPidAlive,
   killOrphans,
   outOfScopeMounterStub,
+  REAP_WAIT_MS,
   type ToolFinished,
   type ToolStarted,
   TEST_TIMEOUT_MS,
@@ -370,9 +373,13 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
   });
 
   it('orphan-grandchild: abort mid-turn → grandchild reaped (ESRCH), turn aborted', T, async () => {
-    const h = await createHarness('ad-m5-claude-');
+    const h = await createHarness('ad-m5-claude-', { backend: DETERMINISTIC_REAP_BACKEND });
     const orphans: number[] = [];
     try {
+      // Force the backend: with `auto` a Linux user bus selects Tier-1 systemd and names the
+      // transient unit after the FIXED test runId, so a unit leaked by an earlier killed run makes
+      // this spawn fail instantly. Explicit selection removes that load-dependent failure mode.
+      assert.equal(h.detectBackend(), DETERMINISTIC_REAP_BACKEND);
       const handle = makeDriver(h).startTurn(
         baseRequest(h, {
           runId: 'run_orphan_abort',
@@ -396,12 +403,11 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
       orphans.push(pid);
       assert.equal(isPidAlive(pid), true);
       process.kill(pid, 'SIGTERM');
-      await new Promise((r) => setTimeout(r, 120));
-      assert.equal(isPidAlive(pid), true, 'grandchild ignores SIGTERM');
+      await assertStaysAlive(pid, 120, 'grandchild ignores SIGTERM');
       await handle.abort();
       const result = await handle.result;
       assert.equal(result.status, 'aborted');
-      await waitForCondition(() => !isPidAlive(pid), 5000);
+      await waitForCondition(() => !isPidAlive(pid), REAP_WAIT_MS);
       assert.equal(isPidAlive(pid), false, 'ProcessSupervisor must reap the setsid grandchild');
     } finally {
       killOrphans(orphans);

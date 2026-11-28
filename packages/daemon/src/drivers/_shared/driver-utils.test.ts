@@ -1,8 +1,17 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
+import {
+  assertStaysAlive,
+  DETERMINISTIC_REAP_BACKEND,
+  isPidAlive,
+  REAP_WAIT_MS,
+  TEST_TIMEOUT_MS,
+  waitForCondition,
+} from './driver-test-harness.js';
 import {
   buildToolDescription,
   looksLikeAuthFile,
@@ -213,5 +222,122 @@ describe('drivers/_shared/driver-utils (pure helpers)', () => {
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
+  });
+});
+
+describe('drivers/_shared/driver-test-harness (anti-flake primitives)', () => {
+  it('isPidAlive: live child → true; after exit+reap → false; never-alive/invalid pids → false', { timeout: TEST_TIMEOUT_MS }, async () => {
+    assert.equal(isPidAlive(0), false);
+    assert.equal(isPidAlive(-1), false);
+    assert.equal(isPidAlive(1.5), false);
+    assert.equal(isPidAlive(Number.NaN), false);
+
+    const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000);'], { stdio: 'ignore' });
+    try {
+      const pid = child.pid;
+      assert.notEqual(pid, undefined);
+      assert.equal(isPidAlive(pid!), true);
+      const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
+      child.kill('SIGKILL');
+      await exited;
+      // `exit` fires once libuv has reaped the child, so the pid is gone for liveness purposes even
+      // if the kernel entry lingers a moment.
+      await waitForCondition(() => !isPidAlive(pid!), REAP_WAIT_MS);
+      assert.equal(isPidAlive(pid!), false);
+    } finally {
+      child.kill('SIGKILL');
+    }
+  });
+
+  it('isPidAlive: an UNREAPED zombie counts as dead on Linux (kill(pid,0) alone would say alive)', { timeout: TEST_TIMEOUT_MS }, async () => {
+    if (process.platform !== 'linux') {
+      // No /proc on this platform: the signal-0 answer is the only one available.
+      assert.equal(isPidAlive(process.pid), true);
+      return;
+    }
+    // A zombie exists only while its parent declines to waitpid(); libuv always reaps, so the
+    // forgetting parent must be outside libuv's control. A short-lived `sh` forks a child, prints
+    // its pid and exits WITHOUT waiting; the child is reparented to the WSL init (which does not
+    // reap adopted children), so it stays a zombie whose `kill(pid,0)` still succeeds.
+    const reporter = spawn('sh', ['-c', 'sleep 0 & echo $!'], { stdio: ['ignore', 'pipe', 'ignore'] });
+    const reporterExit = new Promise<void>((resolve) => reporter.once('exit', () => resolve()));
+    try {
+      const zombiePid = await new Promise<number>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('sh did not report the backgrounded pid')), REAP_WAIT_MS);
+        let out = '';
+        reporter.stdout!.on('data', (chunk: Buffer) => {
+          out += chunk.toString('utf8');
+          const m = /^(\d+)$/m.exec(out);
+          if (m?.[1]) {
+            clearTimeout(timer);
+            resolve(Number(m[1]));
+          }
+        });
+        reporter.once('error', (err) => {
+          clearTimeout(timer);
+          reject(err);
+        });
+      });
+      await reporterExit;
+      await waitForCondition(() => {
+        const raw = fs.readFileSync(`/proc/${zombiePid}/stat`, 'utf8');
+        return raw.slice(raw.lastIndexOf(')') + 2).trimStart().startsWith('Z');
+      }, REAP_WAIT_MS);
+      let signalZeroSucceeds = true;
+      try {
+        process.kill(zombiePid, 0);
+      } catch {
+        signalZeroSucceeds = false;
+      }
+      assert.equal(signalZeroSucceeds, true, 'precondition: a zombie still answers signal 0');
+      assert.equal(isPidAlive(zombiePid), false, 'a zombie is dead for liveness assertions');
+    } finally {
+      reporter.kill('SIGKILL');
+      await reporterExit;
+    }
+  });
+
+  it('waitForCondition: resolves on an already-true predicate even with a 0ms budget; rejects when it never holds', async () => {
+    await waitForCondition(() => true, 0);
+    let calls = 0;
+    await assert.rejects(
+      () => waitForCondition(() => { calls += 1; return false; }, 40),
+      /Timed out after 40ms waiting for condition\./,
+    );
+    assert.ok(calls >= 1, 'the predicate must be evaluated at least once');
+    let flips = 0;
+    await waitForCondition(() => { flips += 1; return flips >= 3; }, REAP_WAIT_MS);
+    assert.equal(flips, 3);
+  });
+
+  it('assertStaysAlive: holds for a live child across the whole window; rejects promptly when it dies', { timeout: TEST_TIMEOUT_MS }, async () => {
+    const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000);'], { stdio: 'ignore' });
+    const pid = child.pid;
+    assert.notEqual(pid, undefined);
+    try {
+      await assertStaysAlive(pid!, 60, 'child must survive the observation window');
+      const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
+      child.kill('SIGKILL');
+      await exited;
+      await assert.rejects(
+        () => assertStaysAlive(pid!, 5000, 'child must survive the observation window'),
+        /died within the 5000ms observation window/,
+      );
+    } finally {
+      child.kill('SIGKILL');
+    }
+  });
+
+  it('DETERMINISTIC_REAP_BACKEND / REAP_WAIT_MS: explicit backend per platform, budget inside the test timeout', () => {
+    if (process.platform === 'linux') {
+      assert.equal(DETERMINISTIC_REAP_BACKEND, 'subreaper');
+    } else if (process.platform === 'win32') {
+      assert.equal(DETERMINISTIC_REAP_BACKEND, undefined);
+    } else {
+      assert.equal(DETERMINISTIC_REAP_BACKEND, 'process_group');
+    }
+    // The reap budget must leave room for the abort itself inside a single test timeout.
+    assert.ok(REAP_WAIT_MS > 3000 + 1500, 'budget must cover grace + Tier-2 failsafe');
+    assert.ok(REAP_WAIT_MS < TEST_TIMEOUT_MS / 2, 'budget must stay well inside the test timeout');
   });
 });

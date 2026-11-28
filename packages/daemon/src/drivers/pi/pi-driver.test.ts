@@ -10,10 +10,13 @@ import type { DriverTurnRequest } from '../core/index.js';
 import {
   collect,
   createHarness,
+  DETERMINISTIC_REAP_BACKEND,
   FAKE_PI,
   isPidAlive,
   killOrphans,
+  mounterWithEditAfterBaseline,
   outOfScopeMounterStub,
+  REAP_WAIT_MS,
   TEST_TIMEOUT_MS,
   types,
   type ToolFinished,
@@ -289,10 +292,14 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
     }
   });
 
-  it('orphan-grandchild: abort → grandchild reaped; turn aborted', T, async () => {
-    const h = await createHarness('ad-m5-pi-');
+  it('orphan-grandchild: abort → grandchild reaped; turn aborted (backend forced, no systemd unit name)', T, async () => {
+    const h = await createHarness('ad-m5-pi-', { backend: DETERMINISTIC_REAP_BACKEND });
     const orphans: number[] = [];
     try {
+      // `auto` would pick Tier-1 systemd on a box with a user bus, naming the transient unit after
+      // the FIXED test runId — a unit leaked by an earlier killed run then makes the spawn fail
+      // instantly. Forcing the backend removes that whole class of load-dependent failure.
+      assert.equal(h.detectBackend(), DETERMINISTIC_REAP_BACKEND);
       const handle = makeDriver(h).startTurn(
         baseRequest(h, {
           runId: 'run_pi_orphan',
@@ -317,7 +324,7 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
       assert.equal(isPidAlive(pid), true);
       await handle.abort();
       assert.equal((await handle.result).status, 'aborted');
-      await waitForCondition(() => !isPidAlive(pid), 5000);
+      await waitForCondition(() => !isPidAlive(pid), REAP_WAIT_MS);
       assert.equal(isPidAlive(pid), false);
     } finally {
       killOrphans(orphans);
@@ -503,24 +510,60 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
   });
 
   it('cwd-less fallback still fails on REAL out-of-scope edits next to pi-agent/ (real mounter)', T, async () => {
-    const h = await createHarness('ad-m5-pi-');
+    const h = await createHarness('ad-m5-pi-', { backend: DETERMINISTIC_REAP_BACKEND });
     try {
-      const driver = new PiDriver({ supervisor: h.supervisor, broker: h.broker, env: h.env, mounter: h.mounter });
+      // Anti-flake: the rogue edit must land AFTER the baseline capture and BEFORE the post-turn
+      // verification. Writing it from the test body after the first `text_delta` raced the fake CLI,
+      // which emits its closing frames and exits within ~1 ms — under a full parallel suite the
+      // verifier's snapshot sometimes ran first and legitimately saw no change (`completed`).
+      // Both mounter methods stay REAL; only the moment of the simulated agent edit is pinned.
+      let edits = 0;
+      const mounter = mounterWithEditAfterBaseline(h.mounter, () => {
+        edits += 1;
+        fs.writeFileSync(path.join(h.sandboxDir, 'rogue.txt'), 'agent edit\n', 'utf8');
+      });
+      const driver = new PiDriver({ supervisor: h.supervisor, broker: h.broker, env: h.env, mounter });
       const handle = driver.startTurn(baseRequest(h, { runId: 'run_pi_sandbox_oos', cwd: undefined }));
+      const result = await handle.result;
+      assert.equal(edits, 1);
+      assert.equal(result.status, 'failed');
+      assert.equal(result.failureReason, 'error');
+      assert.deepEqual(result.outOfScopePaths, ['rogue.txt']);
+      assert.match(result.errorMessage!, /^Out-of-scope workspace edits detected: rogue\.txt$/);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('cwd-less fallback: rogue edit written while the CLI is provably still mid-turn is reported (real mounter, no seam)', T, async () => {
+    const h = await createHarness('ad-m5-pi-', { backend: DETERMINISTIC_REAP_BACKEND });
+    try {
+      // Same verdict with the mounter completely untouched: `hang` keeps the fake alive until it is
+      // signalled, so the edit provably precedes verification without any test-side ordering seam.
+      const driver = new PiDriver({ supervisor: h.supervisor, broker: h.broker, env: h.env, mounter: h.mounter });
+      const handle = driver.startTurn(
+        baseRequest(h, { runId: 'run_pi_sandbox_oos_live', cwd: undefined, prompt: '[scenario:hang] wait' }),
+      );
       const seen: string[] = [];
       void (async () => {
         for await (const ev of handle.events) {
           seen.push(ev.type);
         }
       })();
-      // A real user-file edit inside the (sandbox-as-)workspace, outside allowPaths.
       await waitForCondition(() => seen.includes('text_delta'));
+      const pid = h.supervisor.handles[0]!.pid;
+      assert.notEqual(pid, null);
+      assert.equal(isPidAlive(pid!), true, 'the turn must still be mid-flight when the edit lands');
       fs.writeFileSync(path.join(h.sandboxDir, 'rogue.txt'), 'agent edit\n', 'utf8');
+      // Signal the CLI itself (NOT handle.abort()): `abortRequested`/`stopRequested` stay false, so
+      // the driver still runs the real post-turn verification after the child exits.
+      process.kill(pid!, 'SIGTERM');
       const result = await handle.result;
       assert.equal(result.status, 'failed');
       assert.equal(result.failureReason, 'error');
       assert.deepEqual(result.outOfScopePaths, ['rogue.txt']);
       assert.match(result.errorMessage!, /^Out-of-scope workspace edits detected: rogue\.txt$/);
+      assert.equal(await checkGitClean(h.repoDir), true);
     } finally {
       await h.cleanup();
     }
