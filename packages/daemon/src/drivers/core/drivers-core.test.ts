@@ -5421,12 +5421,19 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
       requestInit: { headers: { Authorization: `Bearer ${sessionToken}` } },
     });
     await client.connect(transport);
-    const callApprove = async (input: Record<string, unknown>): Promise<Record<string, unknown>> => {
-      const res = await client.callTool({ name: PERMISSION_MCP_TOOL_NAME, arguments: { tool_name: 'Edit', input } });
-      const text = (res.content as Array<{ type: string; text: string }>)[0]!.text;
-      const sc = res.structuredContent as Record<string, unknown>;
-      assert.deepEqual(JSON.parse(text), sc, 'text and structured content must agree');
-      return sc;
+    // Outstanding in-flight callTool promises. Settled (deny) during teardown so an assertion
+    // failure mid-test never surfaces as a secondary unhandledRejection from client.close().
+    const inFlight = new Set<Promise<Record<string, unknown>>>();
+    const callApprove = (input: Record<string, unknown>): Promise<Record<string, unknown>> => {
+      const p = (async () => {
+        const res = await client.callTool({ name: PERMISSION_MCP_TOOL_NAME, arguments: { tool_name: 'Edit', input } });
+        const text = (res.content as Array<{ type: string; text: string }>)[0]!.text;
+        const sc = res.structuredContent as Record<string, unknown>;
+        assert.deepEqual(JSON.parse(text), sc, 'text and structured content must agree');
+        return sc;
+      })().finally(() => inFlight.delete(p));
+      inFlight.add(p);
+      return p;
     };
     return {
       repoDir,
@@ -5439,7 +5446,14 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
       sessionId,
       callApprove,
       close: async () => {
-        await client.close();
+        // Resolve anything still pending so no broker waiter outlives the HTTP server.
+        for (const id of [...pending]) {
+          if (broker.get(id)?.status === 'pending') {
+            void broker.resolve(id, 'deny', 'test teardown');
+          }
+        }
+        await Promise.allSettled([...inFlight]);
+        await client.close().catch(() => {});
         mcpServer.close();
         await live.close();
         store.close();
@@ -5465,10 +5479,13 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
       assert.equal(persisted.channelId, 'a_chan');
       assert.equal(fx.broker.resolve(grantId, 'allow_session').status, 'resolved');
       assert.equal((await normalPromise)['decision'], 'allow_session');
+      // No trustContext => no session cwd => the route keeps the relative spelling (never resolved
+      // against daemon process.cwd()), so the broker's grant key is built from the relative path
+      // plus the canonical rawInput digest. Compute it with the broker's own key function.
       const grantedKey = computeSessionGrantKey({
         toolName: 'Edit',
         category: 'edit',
-        targetPaths: [path.join(fx.repoDir, 'src', 'other.txt')],
+        targetPaths: ['src/other.txt'],
         rawInput: { file_path: 'src/other.txt' },
       });
       assert.equal(fx.broker.hasSessionGrant(fx.sessionId, grantedKey), true, 'allow_session must be cached for the normalized spelling');
@@ -5521,7 +5538,9 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
       assert.equal(persisted.channelId, 'b_chan');
       assert.equal(persisted.subtaskId, 'b_sub');
       assert.equal(persisted.agentId, 'b_agent');
-      assert.deepEqual(persisted.targetPaths, [canonicalizeCwdPathForGrant(path.join(fx.repoDir, 'src', 'plain.txt'))]);
+      // No trustContext => no session cwd: the relative spelling is persisted verbatim (never
+      // resolved against the daemon's process.cwd()).
+      assert.deepEqual(persisted.targetPaths, ['src/plain.txt']);
 
       // Manual approval resolves end-to-end with the ORIGINAL input echoed back.
       assert.equal(fx.broker.resolve(requestId, 'allow_once').status, 'resolved');
