@@ -103,7 +103,10 @@ describe('F17 CodexDriver — live fake-codex (app-server primary)', () => {
       assert.deepEqual(finished.output, { exitCode: 0, status: 'completed', aggregatedOutput: 'README.md\n', command: 'ls -la' });
       // Every tool event's rawPointer reads back the exact stdout line it came from.
       const toolEvents = events.filter(
-        (e): e is Extract<CanonicalAgentEvent, { type: 'tool_call_started' | 'tool_call_updated' | 'tool_call_finished' }> =>
+        (e): e is
+          | Extract<CanonicalAgentEvent, { type: 'tool_call_started' }>
+          | Extract<CanonicalAgentEvent, { type: 'tool_call_updated' }>
+          | Extract<CanonicalAgentEvent, { type: 'tool_call_finished' }> =>
           e.type === 'tool_call_started' || e.type === 'tool_call_updated' || e.type === 'tool_call_finished',
       );
       assert.equal(toolEvents.length, 3);
