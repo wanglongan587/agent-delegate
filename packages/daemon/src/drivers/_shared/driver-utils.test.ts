@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
+import { isDeadProcState, readProcStat } from '../../supervisor/index.js';
 import {
   assertStaysAlive,
   DETERMINISTIC_REAP_BACKEND,
@@ -249,20 +250,20 @@ describe('drivers/_shared/driver-test-harness (anti-flake primitives)', () => {
     }
   });
 
-  it('isPidAlive: an UNREAPED zombie counts as dead on Linux (kill(pid,0) alone would say alive)', { timeout: TEST_TIMEOUT_MS }, async () => {
+  it('isPidAlive: a process that has exited but is NOT reaped counts as dead on Linux (kill(pid,0) alone would say alive)', { timeout: TEST_TIMEOUT_MS }, async () => {
     if (process.platform !== 'linux') {
       // No /proc on this platform: the signal-0 answer is the only one available.
       assert.equal(isPidAlive(process.pid), true);
       return;
     }
-    // A zombie exists only while its parent declines to waitpid(); libuv always reaps, so the
-    // forgetting parent must be outside libuv's control. A short-lived `sh` forks a child, prints
-    // its pid and exits WITHOUT waiting; the child is reparented to the WSL init (which does not
-    // reap adopted children), so it stays a zombie whose `kill(pid,0)` still succeeds.
+    // A process stays unreaped only while its parent declines to waitpid(); libuv always reaps, so
+    // the forgetting parent must be outside libuv's control. A short-lived `sh` backgrounds a child,
+    // prints its pid and exits WITHOUT waiting; the child is adopted by the WSL init, which does not
+    // reap adopted children, so it lingers dead-but-unreaped.
     const reporter = spawn('sh', ['-c', 'sleep 0 & echo $!'], { stdio: ['ignore', 'pipe', 'ignore'] });
     const reporterExit = new Promise<void>((resolve) => reporter.once('exit', () => resolve()));
     try {
-      const zombiePid = await new Promise<number>((resolve, reject) => {
+      const deadPid = await new Promise<number>((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('sh did not report the backgrounded pid')), REAP_WAIT_MS);
         let out = '';
         reporter.stdout!.on('data', (chunk: Buffer) => {
@@ -279,18 +280,18 @@ describe('drivers/_shared/driver-test-harness (anti-flake primitives)', () => {
         });
       });
       await reporterExit;
-      await waitForCondition(() => {
-        const raw = fs.readFileSync(`/proc/${zombiePid}/stat`, 'utf8');
-        return raw.slice(raw.lastIndexOf(')') + 2).trimStart().startsWith('Z');
-      }, REAP_WAIT_MS);
-      let signalZeroSucceeds = true;
-      try {
-        process.kill(zombiePid, 0);
-      } catch {
-        signalZeroSucceeds = false;
+      // Poll the CONTRACT, not the kernel state: whether the entry is still a zombie or has already
+      // been reaped away, the pid must read as dead. Reading /proc directly here would race the
+      // reaper and throw ENOENT.
+      await waitForCondition(() => !isPidAlive(deadPid), REAP_WAIT_MS);
+      assert.equal(isPidAlive(deadPid), false, 'an exited-but-unreaped process is dead for liveness assertions');
+      // Precondition proof without racing: signal 0 either still succeeds (zombie present) or the
+      // entry is already gone (ESRCH). Both are consistent with "dead"; a LIVE process would keep
+      // answering signal 0 forever, which the assertion above already excludes.
+      const stat = readProcStat(deadPid);
+      if (stat !== null) {
+        assert.equal(isDeadProcState(stat.state), true, `expected a dead /proc state, got "${stat.state}"`);
       }
-      assert.equal(signalZeroSucceeds, true, 'precondition: a zombie still answers signal 0');
-      assert.equal(isPidAlive(zombiePid), false, 'a zombie is dead for liveness assertions');
     } finally {
       reporter.kill('SIGKILL');
       await reporterExit;

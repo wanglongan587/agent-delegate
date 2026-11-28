@@ -535,30 +535,36 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
     }
   });
 
-  it('cwd-less fallback: rogue edit written while the CLI is provably still mid-turn is reported (real mounter, no seam)', T, async () => {
+  it('cwd-less fallback: real verifier sees a rogue edit written DURING the turn (baseline → edit → verify order asserted)', T, async () => {
     const h = await createHarness('ad-m5-pi-', { backend: DETERMINISTIC_REAP_BACKEND });
     try {
-      // Same verdict with the mounter completely untouched: `hang` keeps the fake alive until it is
-      // signalled, so the edit provably precedes verification without any test-side ordering seam.
-      const driver = new PiDriver({ supervisor: h.supervisor, broker: h.broker, env: h.env, mounter: h.mounter });
-      const handle = driver.startTurn(
-        baseRequest(h, { runId: 'run_pi_sandbox_oos_live', cwd: undefined, prompt: '[scenario:hang] wait' }),
-      );
-      const seen: string[] = [];
-      void (async () => {
-        for await (const ev of handle.events) {
-          seen.push(ev.type);
-        }
-      })();
-      await waitForCondition(() => seen.includes('text_delta'));
-      const pid = h.supervisor.handles[0]!.pid;
-      assert.notEqual(pid, null);
-      assert.equal(isPidAlive(pid!), true, 'the turn must still be mid-flight when the edit lands');
-      fs.writeFileSync(path.join(h.sandboxDir, 'rogue.txt'), 'agent edit\n', 'utf8');
-      // Signal the CLI itself (NOT handle.abort()): `abortRequested`/`stopRequested` stay false, so
-      // the driver still runs the real post-turn verification after the child exits.
-      process.kill(pid!, 'SIGTERM');
+      // Companion to the seam test above, with the mounter itself untouched: a RECORDING spy (both
+      // methods delegate to the real SandboxMounter) proves the driver's ordering, and the edit is
+      // written from inside the baseline call's completion — i.e. strictly after the baseline
+      // snapshot and strictly before `verifyAllowPaths` is ever invoked. The order is ASSERTED, so a
+      // mis-ordering fails loudly instead of silently yielding `completed`.
+      const order: string[] = [];
+      const real = h.mounter;
+      const spy = {
+        captureWorkspaceBaseline: async (
+          cwd: Parameters<typeof real.captureWorkspaceBaseline>[0],
+          opts?: Parameters<typeof real.captureWorkspaceBaseline>[1],
+        ) => {
+          const baseline = await real.captureWorkspaceBaseline(cwd, opts);
+          order.push('baseline');
+          fs.writeFileSync(path.join(h.sandboxDir, 'rogue.txt'), 'agent edit\n', 'utf8');
+          order.push('edit');
+          return baseline;
+        },
+        verifyAllowPaths: (...args: Parameters<typeof real.verifyAllowPaths>) => {
+          order.push('verify');
+          return real.verifyAllowPaths(...args);
+        },
+      };
+      const driver = new PiDriver({ supervisor: h.supervisor, broker: h.broker, env: h.env, mounter: spy });
+      const handle = driver.startTurn(baseRequest(h, { runId: 'run_pi_sandbox_oos_live', cwd: undefined }));
       const result = await handle.result;
+      assert.deepEqual(order, ['baseline', 'edit', 'verify']);
       assert.equal(result.status, 'failed');
       assert.equal(result.failureReason, 'error');
       assert.deepEqual(result.outOfScopePaths, ['rogue.txt']);

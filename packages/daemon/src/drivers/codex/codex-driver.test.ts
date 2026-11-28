@@ -630,6 +630,77 @@ describe('F17 CodexDriver — exec fallback (forced and auto)', () => {
     }
   });
 
+  it('mode:"exec" crash: exit 1 + stderr fatal -> failed error exitCode 1, errorMessage includes stderr tail', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-codex-exec-crash-');
+    try {
+      const driver = makeDriver(h, { mode: 'exec' });
+      const { events, result } = await runTurn(driver, h, '[scenario:crash] hi');
+      assert.equal(result.status, 'failed');
+      assert.equal(result.failureReason, 'error');
+      assert.equal(result.exitCode, 1);
+      assert.match(result.errorMessage ?? '', /fatal/);
+      assert.equal(firstOfType(events, 'turn_failed')!.exitCode, 1);
+      assert.equal(h.spawns.length, 1);
+      assert.deepEqual(h.spawns[0]!.spec.args, ['exec', '--json', '-C', h.repoDir, '-']);
+      assert.equal(await checkGitClean(h.repoDir), true);
+      assert.equal(h.supervisor.activeCount, 0);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('mode:"exec" orphan-grandchild: natural exit reaps the detached grandchild (F6 contract); abort reaps it too', { timeout: 60_000 }, async () => {
+    // Force Tier-2 subreaper explicitly: the F6 natural-exit reap contract is
+    // guaranteed by the subreaper wrapper regardless of host auto-detection.
+    const h = createLiveHarness('ad-m5-codex-exec-orphan-', { backend: 'subreaper' });
+    try {
+      const driver = makeDriver(h, { mode: 'exec' });
+      const natural = await runTurn(driver, h, '[scenario:orphan-grandchild] spawn', { sessionId: 'sess_exorph1' });
+      assert.equal(natural.result.status, 'completed');
+      // The exec fake emits the marker in the command_execution aggregated_output
+      // AND in the final agent_message text.
+      const marker = /ORPHAN_GRANDCHILD_PID=(\d+)/.exec(natural.result.text);
+      assert.ok(marker?.[1]);
+      const orphanPid = Number(marker[1]);
+      h.orphanPids.push(orphanPid);
+      const finished = firstOfType(natural.events, 'tool_call_finished')!;
+      assert.equal(finished.isError, false);
+      assert.ok(JSON.stringify(finished.output).includes(`ORPHAN_GRANDCHILD_PID=${orphanPid}`));
+      await waitForCondition(() => !isPidAlive(orphanPid), 8000);
+      assert.equal(isPidAlive(orphanPid), false, 'supervisor must reap the orphan grandchild after natural clean exit');
+
+      // With delayMs the exec turn hangs after the tool line; abort() -> SIGTERM -> subreaper reaps the grandchild.
+      const env = { ...h.env, FAKE_CLI_SCENARIO: JSON.stringify({ scenario: 'orphan-grandchild', delayMs: 15_000, orphanTtlMs: 30_000 }) };
+      const handle = driver.startTurn({ runId: 'run_c_exorph2', sessionId: 'sess_exorph2', prompt: 'spawn worker', cwd: h.repoDir, env });
+      let observed: number | null = null;
+      const consume = (async () => {
+        for await (const ev of handle.events) {
+          if (ev.type === 'tool_call_finished') {
+            const m = /ORPHAN_GRANDCHILD_PID=(\d+)/.exec(JSON.stringify(ev.output ?? {}));
+            if (m?.[1]) {
+              observed = Number(m[1]);
+            }
+          }
+        }
+      })();
+      await waitForCondition(() => observed !== null, 8000);
+      const orphan2 = observed!;
+      h.orphanPids.push(orphan2);
+      assert.equal(isPidAlive(orphan2), true);
+      await handle.abort();
+      const result = await handle.result;
+      await consume;
+      assert.equal(result.status, 'aborted');
+      assert.equal(result.failureReason, 'aborted');
+      await waitForCondition(() => !isPidAlive(orphan2), 8000);
+      assert.equal(isPidAlive(orphan2), false, 'supervisor stop must reap the orphan grandchild');
+      assert.equal(h.supervisor.activeCount, 0);
+      assert.equal(await checkGitClean(h.repoDir), true);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
   it('auto-fallback: wrapper bin answering initialize with -32601 -> exec --json completes', { timeout: 60_000 }, async () => {
     const h = createLiveHarness('ad-m5-codex-autofb-');
     try {
