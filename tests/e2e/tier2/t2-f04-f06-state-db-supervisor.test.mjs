@@ -370,7 +370,18 @@ describe('[T2] Security, Boundary & Failure Tests for State Root, SQLite & Super
           };
 
           assert.throws(
-            () => insertWithMissingParent('channels', { id: 'ch-bad', workspace_id: 'nonexistent-ws' }),
+            () =>
+              insertWithMissingParent('channels', {
+                id: 'ch-bad',
+                workspace_id: 'nonexistent-ws',
+                // The table-level CHECK requires all four group-room fields NON-NULL for
+                // type='group'; the generic builder skips nullable columns, so supply the product
+                // repository's defaults — otherwise the CHECK fires before the FK being asserted.
+                room_mode: 'consensus',
+                max_auto_turns: 5,
+                auto_turns_remaining: 5,
+                is_paused_for_user: 0,
+              }),
             /FOREIGN KEY constraint failed/i
           );
           assert.throws(

@@ -473,6 +473,13 @@ describe('[T1] Private State Root, SQLite WAL 14-Table Schema & 3-Tier Superviso
           workspace_id: 'ws-cascade-1',
           type: 'group',
           title: 'Room 1',
+          // The table-level CHECK requires all four group-room fields to be NON-NULL for
+          // type='group' (migrations.ts CHECK); the generic builder skips nullable columns, so
+          // supply the same defaults the product repository applies (channels.ts create path).
+          room_mode: 'consensus',
+          max_auto_turns: 5,
+          auto_turns_remaining: 5,
+          is_paused_for_user: 0,
         });
 
         const msgCols = getTableColumns(copyDb, 'messages');
