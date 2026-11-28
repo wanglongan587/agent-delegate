@@ -102,24 +102,25 @@ describe('F17 CodexDriver — live fake-codex (app-server primary)', () => {
       assert.equal(finished.isError, false);
       assert.deepEqual(finished.output, { exitCode: 0, status: 'completed', aggregatedOutput: 'README.md\n', command: 'ls -la' });
       // Every tool event's rawPointer reads back the exact stdout line it came from.
-      const toolEvents = events.filter(
+      // `tool_call_updated.rawPointer` is optional in the canonical schema; `started`/`finished` require it.
+      const pointerOwners = events.filter(
         (e): e is
           | Extract<CanonicalAgentEvent, { type: 'tool_call_started' }>
-          | Extract<CanonicalAgentEvent, { type: 'tool_call_updated' }>
           | Extract<CanonicalAgentEvent, { type: 'tool_call_finished' }> =>
-          e.type === 'tool_call_started' || e.type === 'tool_call_updated' || e.type === 'tool_call_finished',
+          e.type === 'tool_call_started' || e.type === 'tool_call_finished',
       );
-      assert.equal(toolEvents.length, 3);
-      for (const ev of toolEvents) {
+      assert.equal(pointerOwners.length, 2);
+      for (const ev of pointerOwners) {
         const raw = readRawLogPointerUtf8(ev.rawPointer);
         assert.ok(raw.length > 0);
+        assert.equal(raw, raw.trimEnd());
         const parsed: unknown = JSON.parse(raw);
         assert.ok(typeof parsed === 'object' && parsed !== null);
         assert.ok(typeof (parsed as { method?: unknown }).method === 'string');
-        assert.equal(raw, raw.trimEnd());
       }
-      const startedLine = JSON.parse(readRawLogPointerUtf8(started.rawPointer)) as { method: string };
-      assert.equal(startedLine.method, 'item/started');
+      assert.ok(updated.rawPointer !== undefined);
+      assert.equal(JSON.parse(readRawLogPointerUtf8(updated.rawPointer)).method, 'item/commandExecution/outputDelta');
+      assert.equal(JSON.parse(readRawLogPointerUtf8(started.rawPointer)).method, 'item/started');
       assert.equal(JSON.parse(readRawLogPointerUtf8(finished.rawPointer)).method, 'item/completed');
       assert.equal(await checkGitClean(h.repoDir), true);
     } finally {
