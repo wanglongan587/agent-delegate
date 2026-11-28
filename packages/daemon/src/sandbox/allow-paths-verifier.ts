@@ -2402,8 +2402,18 @@ interface NestedGitScanResult {
   readonly rootDir: string;
   readonly entries: Map<string, string>;
   readonly blockingEntries: readonly WorkspaceBlockingHit[];
+  /** Fingerprint/change-attribution completeness (includes the DEFERRED `node_modules` queue). */
   readonly truncated: boolean;
   readonly nonNodeModulesTruncated: boolean;
+  /**
+   * SAFETY completeness of the pre-Git sweep: `false` only when part of the primary workspace
+   * (everything outside deferred `node_modules`) or the cwd ancestor chain could not be examined
+   * because of a budget limit or an unreadable directory. Deliberate deferral of bulky
+   * `node_modules` subtrees keeps `safetyComplete === true` while `truncated === true`.
+   */
+  readonly safetyComplete: boolean;
+  /** Attributable reason when `safetyComplete === false` (budget kind + first unexamined path). */
+  readonly safetyIncompleteReason: string | null;
 }
 
 interface BfsQueueItem {
@@ -2484,6 +2494,8 @@ function scanNestedGitEntries(
           blockingEntries,
           truncated: false,
           nonNodeModulesTruncated: false,
+          safetyComplete: true,
+          safetyIncompleteReason: null,
         };
       }
       if (probe === rootDir) {
@@ -2505,6 +2517,16 @@ function scanNestedGitEntries(
   let entriesScanned = 0;
   let truncated = false;
   let nonNodeModulesTruncated = false;
+  // Safety completeness is tracked SEPARATELY from fingerprint truncation: only an unexamined
+  // PRIMARY (non-`node_modules`) subtree makes the pre-Git sweep incomplete.
+  let safetyComplete = true;
+  let safetyIncompleteReason: string | null = null;
+  const markSafetyIncomplete = (reason: string): void => {
+    if (safetyComplete) {
+      safetyComplete = false;
+      safetyIncompleteReason = reason;
+    }
+  };
 
   while (primaryHead < primaryQueue.length || deferredHead < deferredQueue.length) {
     const fromPrimary = primaryHead < primaryQueue.length;
@@ -2514,6 +2536,9 @@ function scanNestedGitEntries(
       truncated = true;
       if (fromPrimary) {
         nonNodeModulesTruncated = true;
+        markSafetyIncomplete(
+          `workspace_scan_dir_limit_exceeded: directory budget (${opts.maxDirs}) exhausted before examining "${item.relPrefix || '.'}"`,
+        );
       }
       break;
     }
@@ -2522,6 +2547,9 @@ function scanNestedGitEntries(
       truncated = true;
       if (fromPrimary) {
         nonNodeModulesTruncated = true;
+        markSafetyIncomplete(
+          `workspace_scan_depth_exceeded: depth budget (${opts.maxDepth}) exceeded at "${item.relPrefix}"`,
+        );
       }
       continue;
     }
@@ -2531,7 +2559,12 @@ function scanNestedGitEntries(
     let dirents: fs.Dirent[];
     try {
       dirents = fs.readdirSync(item.absDir, { withFileTypes: true });
-    } catch {
+    } catch (err) {
+      const code = getErrnoCode(err);
+      if (fromPrimary && code !== 'ENOENT' && code !== 'ENOTDIR') {
+        // Permission / I/O error: the entries of this primary directory are UNEXAMINED.
+        markSafetyIncomplete(`workspace_scan_unreadable: cannot read "${item.relPrefix || '.'}" (${code ?? 'error'})`);
+      }
       continue;
     }
 
@@ -2543,6 +2576,9 @@ function scanNestedGitEntries(
         truncated = true;
         if (fromPrimary) {
           nonNodeModulesTruncated = true;
+          markSafetyIncomplete(
+            `workspace_scan_entry_limit_exceeded: entry budget (${opts.maxEntries}) exhausted before examining "${item.relPrefix || '.'}/${dirent.name}"`,
+          );
         }
         break;
       }
@@ -2660,7 +2696,15 @@ function scanNestedGitEntries(
     }
   }
 
-  return { rootDir, entries, blockingEntries, truncated, nonNodeModulesTruncated };
+  return {
+    rootDir,
+    entries,
+    blockingEntries,
+    truncated,
+    nonNodeModulesTruncated,
+    safetyComplete,
+    safetyIncompleteReason,
+  };
 }
 
 function collectSupplementalRefEntries(
@@ -2771,25 +2815,221 @@ function collectRefsDigestExtraEntries(gitDir: string, gitCommonDir: string): st
 }
 
 /**
- * Builds the refs digest used by baseline capture. Branch refs checked out in a DIFFERENT
- * worktree of the same repository (ADR 0004) are excluded from the digest so their legitimate
- * advance by the sibling's own writer is not attributed to this worktree. Every other ref
- * (current branch, tags, remotes, notes, pseudorefs, HEAD) remains fully protected. When the
- * worktree registry is unavailable the full digest is used (fail closed toward protection).
+ * Branch refs (`refs/heads/*`) checked out in ANOTHER checkout of the same repository (ADR 0004
+ * two-tier topology: the MAIN checkout plus every linked worktree). Those branches are
+ * legitimately advanced by the other checkout's own writer during a concurrent turn, so their
+ * drift must not be attributed to this worktree. Scope is deliberately narrow:
+ *  - only `refs/heads/*` (tags, `refs/remotes/*`, notes, stash, pseudorefs and HEAD stay protected);
+ *  - the current checkout is identified by the physical path of `gitTopLevel`, compared against
+ *    the MAIN checkout (the common directory's own `HEAD` + `core.worktree`, or the directory
+ *    that owns the common dir) and against each `<commonDir>/worktrees/<id>/gitdir` entry;
+ *  - the current checkout's own checked-out branch is NEVER excluded.
+ * Returns `null` only when the registry cannot be read at all (fail closed toward protection).
  */
-async function buildGitRefsDigestExcludingSiblingWorktrees(
+function collectOtherCheckoutBranchRefs(
+  gitTopLevel: string,
+  gitDir: string,
+  gitCommonDir: string,
+): Set<string> | null {
+  let realTopLevel: string;
+  try {
+    realTopLevel = fs.realpathSync.native(gitTopLevel);
+  } catch {
+    realTopLevel = path.resolve(gitTopLevel);
+  }
+
+  const excluded = new Set<string>();
+  const headSymrefOf = (headPath: string): string | null => {
+    const headRead = readSmallRegularFileTrimmed(headPath, 4096);
+    if (headRead.kind !== 'file') {
+      return null;
+    }
+    const symrefMatch = /^ref:\s*(\S+)\s*$/.exec(headRead.content.trim());
+    return symrefMatch?.[1] ?? null;
+  };
+  const physicalOf = (p: string): string => {
+    try {
+      return fs.realpathSync.native(p);
+    } catch {
+      return path.resolve(p);
+    }
+  };
+  // `<worktree>/.git` -> strip the trailing `/.git` to obtain the checkout path.
+  const checkoutPathOfGitdir = (gitdirRaw: string): string =>
+    /\.git$/.test(gitdirRaw) ? path.dirname(gitdirRaw) : gitdirRaw;
+
+  // MAIN checkout: the common directory's own HEAD. Its checkout path comes from
+  // `<commonDir>/gitdir` (bare), `core.worktree`, or the directory that owns the common dir.
+  let registryUnreadable = false;
+  const registryPath = path.join(gitCommonDir, 'worktrees');
+  let registryDirents: fs.Dirent[];
+  try {
+    registryDirents = fs.readdirSync(registryPath, { withFileTypes: true });
+  } catch (err) {
+    const code = getErrnoCode(err);
+    if (code !== 'ENOENT' && code !== 'ENOTDIR') {
+      registryUnreadable = true;
+    }
+    registryDirents = [];
+  }
+
+  if (registryUnreadable) {
+    return null;
+  }
+
+  const commonIsPrimary = physicalOf(gitCommonDir) !== physicalOf(gitDir);
+  if (commonIsPrimary) {
+    const mainHead = headSymrefOf(path.join(gitCommonDir, 'HEAD'));
+    if (mainHead !== null && mainHead.startsWith(REFS_HEADS_PREFIX)) {
+      // Identify the main checkout path to make sure it is not the current one.
+      const commonGitdirRead = readSmallRegularFileTrimmed(path.join(gitCommonDir, 'gitdir'), 4096);
+      const coreWorktree = readGitConfigFirstValue(path.join(gitCommonDir, 'config'), 'core', 'worktree');
+      const mainCandidates = [
+        coreWorktree !== null ? [coreWorktree] : [],
+        commonGitdirRead.kind === 'file' ? [checkoutPathOfGitdir(commonGitdirRead.content.trim())] : [],
+        [path.dirname(gitCommonDir)],
+      ];
+      const mainIsCurrent = mainCandidates.some((cands) =>
+        cands.some((c) => physicalOf(c) === realTopLevel),
+      );
+      if (!mainIsCurrent) {
+        excluded.add(mainHead);
+      }
+    }
+  }
+
+  // Linked worktrees registered under `<commonDir>/worktrees/<id>`.
+  for (const dirent of registryDirents) {
+    if (!dirent.isDirectory() || dirent.isSymbolicLink()) {
+      continue;
+    }
+    const wtDir = path.join(registryPath, dirent.name);
+    const gitdirRead = readSmallRegularFileTrimmed(path.join(wtDir, 'gitdir'), 4096);
+    if (gitdirRead.kind !== 'file') {
+      continue;
+    }
+    const realWtPath = physicalOf(checkoutPathOfGitdir(gitdirRead.content.trim()));
+    if (realWtPath === realTopLevel) {
+      continue;
+    }
+    const target = headSymrefOf(path.join(wtDir, 'HEAD'));
+    if (target !== null && target.startsWith(REFS_HEADS_PREFIX)) {
+      excluded.add(target);
+    }
+  }
+
+  return excluded;
+}
+
+/** Reads the first value of `[<section>] <key> = <value>` from a Git config file (no includes). */
+function readGitConfigFirstValue(configPath: string, section: string, key: string): string | null {
+  let content: string;
+  try {
+    content = fs.readFileSync(configPath, 'utf8');
+  } catch {
+    return null;
+  }
+  if (content.length > 1_048_576) {
+    return null;
+  }
+  let currentSection = '';
+  for (const rawLine of content.split('\n')) {
+    const line = rawLine.trim();
+    const sectionMatch = /^\[([^\]]+)\]$/.exec(line);
+    if (sectionMatch?.[1] !== undefined) {
+      currentSection = sectionMatch[1].trim().toLowerCase();
+      continue;
+    }
+    const kvMatch = /^([A-Za-z0-9.-]+)\s*=\s*(.*)$/.exec(line);
+    if (kvMatch?.[1] !== undefined && currentSection === section.toLowerCase() && kvMatch[1].toLowerCase() === key.toLowerCase()) {
+      const value = kvMatch[2] ?? '';
+      const hashIdx = value.indexOf(' #');
+      const trimmed = (hashIdx === -1 ? value : value.slice(0, hashIdx)).trim();
+      return trimmed.replace(/^"+|"+$/g, '');
+    }
+  }
+  return null;
+}
+
+/**
+ * Computes the refs digest from already-collected pieces, excluding the branch refs in
+ * `excludeRefs` (empty set = exclude nothing). The hash encoding is INDEPENDENT of the
+ * exclusion set size, so digests are comparable across worktree topology changes as long as
+ * they are computed with the same scope.
+ */
+function computeRefsDigestFromPieces(
+  refEntries: ReadonlyMap<string, string>,
+  extraRefs: readonly string[],
+  excludeRefs: ReadonlySet<string>,
+): string {
+  const hash = crypto.createHash('sha256');
+  const sortedNames = [...refEntries.keys()].sort();
+  for (const name of sortedNames) {
+    if (excludeRefs.has(name)) {
+      continue;
+    }
+    hash.update(name, 'utf8');
+    hash.update('\0', 'utf8');
+    hash.update(refEntries.get(name)!, 'utf8');
+    hash.update('\0', 'utf8');
+  }
+  hash.update('\0__EXTRA_REFS__\0', 'utf8');
+  const sortedExtra = [...extraRefs].sort();
+  for (const entry of sortedExtra) {
+    hash.update(entry, 'utf8');
+    hash.update('\0', 'utf8');
+  }
+  return hash.digest('hex');
+}
+
+const REFS_DIGEST_SCOPE_SEPARATOR = '#';
+
+/**
+ * Serialises a scoped refs digest: `<hex>` when nothing is excluded (byte-identical to the
+ * legacy single-hash format), otherwise `<hex>#<branch>,<branch>` so the exact exclusion scope
+ * travels with the baseline and verification recomputes LIKE-FOR-LIKE.
+ */
+function serializeScopedRefsDigest(hex: string, excludeRefs: ReadonlySet<string>): string {
+  if (excludeRefs.size === 0) {
+    return hex;
+  }
+  return `${hex}${REFS_DIGEST_SCOPE_SEPARATOR}${[...excludeRefs].sort().join(',')}`;
+}
+
+/** Parses a serialised refs digest into its hash and exclusion scope (legacy: empty scope). */
+function parseScopedRefsDigest(digest: string): { readonly hex: string; readonly excludeRefs: ReadonlySet<string> } {
+  const idx = digest.indexOf(REFS_DIGEST_SCOPE_SEPARATOR);
+  if (idx === -1) {
+    return { hex: digest, excludeRefs: new Set<string>() };
+  }
+  const scope = digest.slice(idx + 1);
+  const excludeRefs = new Set<string>(
+    scope.length === 0 ? [] : scope.split(',').filter((b) => b.startsWith(REFS_HEADS_PREFIX)),
+  );
+  return { hex: digest.slice(0, idx), excludeRefs };
+}
+
+function sameRefScope(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  return a.size === b.size && [...a].every((x) => b.has(x));
+}
+
+/**
+ * Builds the refs digest used by baseline capture: the branch refs checked out in OTHER
+ * checkouts are excluded, and the exclusion scope is serialised with the hash so a later
+ * verification recomputes the digest with the SAME scope even if worktrees were created or
+ * retired in between. When the registry is unavailable the full digest is used (fail closed).
+ */
+function buildGitRefsDigestExcludingSiblingWorktrees(
   forEachRefStdout: string,
   gitDir: string,
   gitCommonDir: string,
   gitTopLevel: string,
-): Promise<string> {
-  const siblingBranches = collectSiblingWorktreeBranchRefs(gitTopLevel, gitCommonDir);
-  if (siblingBranches === null) {
-    return buildGitRefsDigest(forEachRefStdout, gitDir, gitCommonDir);
-  }
+): string {
+  const otherCheckoutBranches = collectOtherCheckoutBranchRefs(gitTopLevel, gitDir, gitCommonDir);
+  const excludeRefs = otherCheckoutBranches ?? new Set<string>();
   const refEntries = parseForEachRefEntries(forEachRefStdout);
   const extraRefs = collectRefsDigestExtraEntries(gitDir, gitCommonDir);
-  return computeRefsDigestFromPieces(refEntries, extraRefs, siblingBranches);
+  return serializeScopedRefsDigest(computeRefsDigestFromPieces(refEntries, extraRefs, excludeRefs), excludeRefs);
 }
 
 /**
@@ -2824,108 +3064,6 @@ function parseForEachRefEntries(forEachRefStdout: string): Map<string, string> {
 }
 
 const REFS_HEADS_PREFIX = 'refs/heads/';
-
-/**
- * Branch refs (`refs/heads/*`) that are checked out in ANOTHER worktree of the same
- * repository (ADR 0004 two-tier topology). Those branches are legitimately advanced by the
- * sibling worktree's own writer during a concurrent turn, so their drift must not be attributed
- * to this worktree. Scope is deliberately narrow:
- *  - only `refs/heads/*` (tags, `refs/remotes/*`, notes, stash, pseudorefs and HEAD stay protected);
- *  - only branches reported by `git worktree list --porcelain` for a DIFFERENT worktree path
- *    than `gitTopLevel`;
- *  - the current worktree's own checked-out branch is NEVER excluded (it is this worktree's ref).
- * Returns `null` when the worktree registry cannot be read, which keeps the full digest
- * comparison (fail closed toward protecting refs).
- */
-function collectSiblingWorktreeBranchRefs(
-  gitTopLevel: string,
-  gitCommonDir: string,
-): Set<string> | null {
-  const registryPath = path.join(gitCommonDir, 'worktrees');
-  let registryDirents: fs.Dirent[];
-  try {
-    registryDirents = fs.readdirSync(registryPath, { withFileTypes: true });
-  } catch {
-    return null;
-  }
-
-  let realTopLevel: string;
-  try {
-    realTopLevel = fs.realpathSync(gitTopLevel);
-  } catch {
-    realTopLevel = path.resolve(gitTopLevel);
-  }
-
-  const siblingBranches = new Set<string>();
-  let sawAnySibling = false;
-  for (const dirent of registryDirents) {
-    if (!dirent.isDirectory() || dirent.isSymbolicLink()) {
-      continue;
-    }
-    const wtDir = path.join(registryPath, dirent.name);
-    const gitdirRead = readSmallRegularFileTrimmed(path.join(wtDir, 'gitdir'), 4096);
-    if (gitdirRead.kind !== 'file') {
-      continue;
-    }
-    // `<worktree>/.git` -> strip the trailing `/.git` to obtain the worktree path.
-    const gitdirRaw = gitdirRead.content.trim();
-    const wtPath = /\.git$/.test(gitdirRaw) ? path.dirname(gitdirRaw) : gitdirRaw;
-    let realWtPath: string;
-    try {
-      realWtPath = fs.realpathSync(wtPath);
-    } catch {
-      realWtPath = path.resolve(wtPath);
-    }
-    if (realWtPath === realTopLevel) {
-      continue;
-    }
-    const headRead = readSmallRegularFileTrimmed(path.join(wtDir, 'HEAD'), 4096);
-    if (headRead.kind !== 'file') {
-      continue;
-    }
-    const headContent = headRead.content.trim();
-    const symrefMatch = /^ref:\s*(\S+)\s*$/.exec(headContent);
-    if (symrefMatch === null || symrefMatch[1] === undefined) {
-      continue;
-    }
-    const target = symrefMatch[1];
-    if (target.startsWith(REFS_HEADS_PREFIX)) {
-      sawAnySibling = true;
-      siblingBranches.add(target);
-    }
-  }
-
-  return sawAnySibling ? siblingBranches : null;
-}
-
-/**
- * Computes the refs digest from already-collected pieces, excluding sibling-worktree branch
- * refs when `excludeRefs` is provided (empty set = exclude nothing).
- */
-function computeRefsDigestFromPieces(
-  refEntries: ReadonlyMap<string, string>,
-  extraRefs: readonly string[],
-  excludeRefs: ReadonlySet<string>,
-): string {
-  const hash = crypto.createHash('sha256');
-  const sortedNames = [...refEntries.keys()].sort();
-  for (const name of sortedNames) {
-    if (excludeRefs.size > 0 && excludeRefs.has(name)) {
-      continue;
-    }
-    hash.update(name, 'utf8');
-    hash.update('\0', 'utf8');
-    hash.update(refEntries.get(name)!, 'utf8');
-    hash.update('\0', 'utf8');
-  }
-  hash.update('\0__EXTRA_REFS__\0', 'utf8');
-  const sortedExtra = [...extraRefs].sort();
-  for (const entry of sortedExtra) {
-    hash.update(entry, 'utf8');
-    hash.update('\0', 'utf8');
-  }
-  return hash.digest('hex');
-}
 
 function captureDirectorySnapshot(
   realCwd: string,
@@ -3364,6 +3502,14 @@ export async function checkGitClean(cwd: string): Promise<boolean> {
         { targetPath: gitTopLevel },
       );
     }
+    if (!wsScan.safetyComplete) {
+      // The pre-`git status` safety sweep is incomplete: refuse to launch Git on an unexamined tree.
+      throw new SandboxError(
+        'GIT_COMMAND_FAILED',
+        `Workspace safety scan incomplete; refusing to run Git (${wsScan.safetyIncompleteReason ?? 'unknown limit'}).`,
+        { targetPath: gitTopLevel },
+      );
+    }
   }
 
   const output = await execGitOrThrow(resolved, ['status', '--porcelain=v1', '-z', '-uall']);
@@ -3498,6 +3644,14 @@ async function captureWorkspaceBaselineInternal(
         { targetPath: gitTopLevel },
       );
     }
+    if (!nestedScan.safetyComplete) {
+      // Required preflight left part of the workspace UNEXAMINED: never launch status/for-each-ref.
+      throw new SandboxError(
+        'GIT_COMMAND_FAILED',
+        `Workspace safety scan incomplete; refusing to run Git (${nestedScan.safetyIncompleteReason ?? 'unknown limit'}).`,
+        { targetPath: gitTopLevel },
+      );
+    }
 
     const [headRes, statusStdout, forEachRefStdout] = await Promise.all([
       execGitRaw(gitTopLevel, ['rev-parse', '--verify', 'HEAD']),
@@ -3511,7 +3665,7 @@ async function captureWorkspaceBaselineInternal(
 
     const headCommit = headRes.ok && headRes.stdout.trim().length > 0 ? headRes.stdout.trim() : null;
     const headRef = readGitHeadRefRaw(gitDir);
-    const refsDigest = await buildGitRefsDigestExcludingSiblingWorktrees(
+    const refsDigest = buildGitRefsDigestExcludingSiblingWorktrees(
       forEachRefStdout,
       gitDir,
       gitCommonDir,
@@ -3956,6 +4110,15 @@ export async function verifyAllowPaths(
           violations: wsViolations,
         };
       }
+      if (!precomputedWorkspaceScan.safetyComplete) {
+        // Required preflight incomplete: no Git operation that depends on the workspace scan
+        // (status / for-each-ref / diff) may run. Attributable, fail-closed, before recapture.
+        throw new SandboxError(
+          'SNAPSHOT_LIMIT_EXCEEDED',
+          `Workspace safety scan incomplete; refusing to run Git (${precomputedWorkspaceScan.safetyIncompleteReason ?? 'unknown limit'}).`,
+          { targetPath: baselineGitTopLevel },
+        );
+      }
     }
   }
 
@@ -4207,12 +4370,47 @@ export async function verifyAllowPaths(
       currentRefsDigest !== null &&
       baselineRefsDigest !== currentRefsDigest
     ) {
-      addViolation({
-        path: '.git/refs',
-        reason: 'read_only_violation',
-        message:
-          'Git refs changed (e.g. branch, tag, or update-ref mutation) while readOnly mode is enforced.',
-      });
+      // Scope-stable comparison: recompute the CURRENT refs under the BASELINE's exclusion
+      // scope so a worktree created / retired during the turn (which changes the current scope
+      // but no ref value) compares like-for-like. A legacy baseline (single hash produced by
+      // an older release from the raw `for-each-ref` output) is additionally accepted when the
+      // legacy full hash of the current state matches; such a baseline carries no scope and so
+      // cannot attribute sibling advance separately (documented limitation).
+      const baselineScope = parseScopedRefsDigest(baselineRefsDigest);
+      const currentScope = parseScopedRefsDigest(currentRefsDigest);
+      let refsMatched = false;
+      if (currentScope.hex === baselineScope.hex && sameRefScope(currentScope.excludeRefs, baselineScope.excludeRefs)) {
+        refsMatched = true;
+      } else {
+        const forEachRefNow = await execGitOrThrow(gitTopLevel, [
+          'for-each-ref',
+          '--sort=refname',
+          '--format=%(refname)%00%(objectname)%00%(symref)%00',
+        ]);
+        const gitDirNow = current.gitDir ?? baselineGitDir;
+        const commonDirNow = current.gitCommonDir ?? baselineGitCommonDir ?? gitDirNow;
+        if (gitDirNow !== null) {
+          const extraNow = collectRefsDigestExtraEntries(gitDirNow, commonDirNow);
+          const entriesNow = parseForEachRefEntries(forEachRefNow);
+          const recomputedWithBaselineScope = computeRefsDigestFromPieces(entriesNow, extraNow, baselineScope.excludeRefs);
+          if (recomputedWithBaselineScope === baselineScope.hex) {
+            refsMatched = true;
+          } else if (!baselineRefsDigest.includes(REFS_DIGEST_SCOPE_SEPARATOR)) {
+            const legacyFull = buildGitRefsDigest(forEachRefNow, gitDirNow, commonDirNow);
+            if (legacyFull === baselineScope.hex) {
+              refsMatched = true;
+            }
+          }
+        }
+      }
+      if (!refsMatched) {
+        addViolation({
+          path: '.git/refs',
+          reason: 'read_only_violation',
+          message:
+            'Git refs changed (e.g. branch, tag, or update-ref mutation) while readOnly mode is enforced.',
+        });
+      }
     }
   } else {
     // Non-Git directory snapshot diff.

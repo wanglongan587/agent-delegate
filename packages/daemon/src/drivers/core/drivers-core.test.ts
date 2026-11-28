@@ -4679,13 +4679,53 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
         assert.equal(decision.decision, 'ask', `(${trustMode}) symlink-before-.. edit must require approval`);
       }
 
-      // (d) Tool-supplied cwd rebase path: a relative target under a symlinked cwd that is
-      //     followed by `..` must be re-joined WITHOUT lexical normalisation.
-      const rebased = resolveWorkspaceRelativePath(
-        repoDir,
-        path.join(linkDir, '..', 'secret.txt').replace(/\\/g, '/'),
-      );
-      assert.equal(rebased.insideWorkspace, false);
+      // (d) Tool-supplied cwd rebase through the REAL policy entry point: the raw relative
+      //     target keeps its `..` component and is re-based onto the physical tool cwd by
+      //     policy itself (no `path.join` in the fixture). Existing leaf -> outside -> ask.
+      for (const trustMode of ['sandbox_smart', 'full_trust'] as const) {
+        const rebasedExisting = evaluateTrustPolicy({
+          toolName: 'Edit',
+          rawInput: { file_path: '../secret.txt', cwd: 'src/app/link_dir' },
+          context: { cwd: repoDir, trustMode, interactiveApproval: true },
+        });
+        assert.equal(
+          rebasedExisting.decision,
+          'ask',
+          `(${trustMode}) tool-cwd rebase link_dir/../secret.txt must require approval: ${rebasedExisting.reason}`,
+        );
+        assert.match(rebasedExisting.reason, /outside workspace/i);
+        // Absent leaf below the same re-based directory -> still outside -> ask.
+        const rebasedAbsent = evaluateTrustPolicy({
+          toolName: 'Edit',
+          rawInput: { file_path: '../brand_new.txt', cwd: 'src/app/link_dir' },
+          context: { cwd: repoDir, trustMode, interactiveApproval: true },
+        });
+        assert.equal(
+          rebasedAbsent.decision,
+          'ask',
+          `(${trustMode}) tool-cwd rebase link_dir/../brand_new.txt must require approval: ${rebasedAbsent.reason}`,
+        );
+        assert.match(rebasedAbsent.reason, /outside workspace/i);
+      }
+      // Read-only mode denies the same re-based escape.
+      const rebasedReadOnly = evaluateTrustPolicy({
+        toolName: 'Read',
+        rawInput: { file_path: '../secret.txt', cwd: 'src/app/link_dir' },
+        context: { cwd: repoDir, trustMode: 'sandbox_smart', readOnly: true, interactiveApproval: true },
+      });
+      assert.equal(rebasedReadOnly.decision, 'deny');
+
+      // (d2) POSIX component order is preserved for raw absolute input too: `.` and repeated
+      //      separators between the link and `..` do not let a lexical pass collapse the link.
+      const viaLinkDot = resolveWorkspaceRelativePath(repoDir, `${linkDir}//./../secret.txt`);
+      assert.equal(viaLinkDot.insideWorkspace, false, 'link_dir//./../secret.txt must resolve outside');
+      assert.equal(viaLinkDot.resolvedPath, path.join(outsideDir, 'secret.txt'));
+      const viaLinkDotPolicy = evaluateTrustPolicy({
+        toolName: 'Edit',
+        rawInput: { file_path: 'src/app/link_dir//./../secret.txt' },
+        context: { cwd: repoDir, trustMode: 'sandbox_smart', interactiveApproval: true },
+      });
+      assert.equal(viaLinkDotPolicy.decision, 'ask');
 
       // (e) Benign in-workspace symlink + `..` that stays inside the workspace is still allowed.
       const inLink = path.join(repoDir, 'src', 'app', 'in_link');
@@ -4699,27 +4739,74 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
         context: { cwd: repoDir, trustMode: 'sandbox_smart', interactiveApproval: true },
       });
       assert.equal(benignEdit.decision, 'allow');
+      // Same benign shape through a tool-supplied cwd.
+      const benignRebased = evaluateTrustPolicy({
+        toolName: 'Edit',
+        rawInput: { file_path: '../index.ts', cwd: 'src/app/in_link' },
+        context: { cwd: repoDir, trustMode: 'sandbox_smart', interactiveApproval: true },
+      });
+      assert.equal(benignRebased.decision, 'allow', `benign rebase must stay allowed: ${benignRebased.reason}`);
 
-      // (f) Safe creation tail: absent leaf below an existing directory resolves inside.
+      // (f) Safe creation tail: absent leaf below an existing directory resolves inside, and an
+      //     absent MULTI-component tail is a legitimate creation tail as well.
       const newFile = resolveWorkspaceRelativePath(repoDir, 'src/app/brand_new.ts');
       assert.equal(newFile.insideWorkspace, true);
       assert.equal(newFile.relativePath, 'src/app/brand_new.ts');
+      assert.equal(newFile.resolvedPath, path.join(repoDir, 'src', 'app', 'brand_new.ts'));
+      const newDeep = resolveWorkspaceRelativePath(repoDir, 'src/app/new_dir/brand_new.ts');
+      assert.equal(newDeep.insideWorkspace, true, 'absent tail below an existing dir is a creation tail');
+      assert.equal(newDeep.relativePath, 'src/app/new_dir/brand_new.ts');
+      const newDeepPolicy = evaluateTrustPolicy({
+        toolName: 'Edit',
+        rawInput: { file_path: 'src/app/new_dir/brand_new.ts' },
+        context: { cwd: repoDir, trustMode: 'sandbox_smart', interactiveApproval: true },
+      });
+      assert.equal(newDeepPolicy.decision, 'allow');
+      // Creation tail hanging off a symlink that points INSIDE the workspace.
+      const viaInLinkNew = resolveWorkspaceRelativePath(repoDir, 'src/app/in_link/new_via_link.ts');
+      assert.equal(viaInLinkNew.insideWorkspace, true);
+      assert.equal(viaInLinkNew.relativePath, 'src/app/new_via_link.ts');
 
-      // (g) Fail closed: `..` below a MISSING component is ambiguous (kernel ENOENT first).
+      // (g) Fail closed with an EXACT reason: `..` below a MISSING component is ambiguous
+      //     (kernel ENOENT first). The stated condition: `missing_dir` does not exist.
       const ambiguousParent = resolveWorkspaceRelativePath(repoDir, 'src/app/missing_dir/../secret.txt');
       assert.equal(ambiguousParent.insideWorkspace, false);
-      assert.match(ambiguousParent.reason ?? '', /ambiguous/i);
+      assert.equal(ambiguousParent.resolvedPath, null);
+      assert.equal(
+        ambiguousParent.reason,
+        'Target path contains a parent reference below a missing component; resolution is ambiguous.',
+      );
+      const ambiguousParentPolicy = evaluateTrustPolicy({
+        toolName: 'Edit',
+        rawInput: { file_path: 'src/app/missing_dir/../secret.txt' },
+        context: { cwd: repoDir, trustMode: 'sandbox_smart', interactiveApproval: true },
+      });
+      assert.equal(ambiguousParentPolicy.decision, 'ask');
+      assert.match(ambiguousParentPolicy.reason, /ambiguous/);
 
-      // (h) Fail closed: existing component below a missing ancestor.
-      const existingBelowMissing = resolveWorkspaceRelativePath(repoDir, 'missing_dir/nested');
+      // (h) Fail closed with an EXACT reason: an EXISTING component below a missing ancestor.
+      //     The fixture actually creates `existing_leaf.txt` so the condition is real.
+      fs.mkdirSync(path.join(repoDir, 'existing_below'));
+      fs.writeFileSync(path.join(repoDir, 'existing_below', 'existing_leaf.txt'), 'e', 'utf8');
+      const existingBelowMissing = resolveWorkspaceRelativePath(repoDir, 'missing_dir/existing_below/existing_leaf.txt');
       assert.equal(existingBelowMissing.insideWorkspace, false);
-      assert.match(existingBelowMissing.reason ?? '', /ambiguous/i);
+      assert.equal(existingBelowMissing.resolvedPath, null);
+      assert.equal(
+        existingBelowMissing.reason,
+        'Target path has an existing component below a missing ancestor; resolution is ambiguous.',
+      );
 
       // (i) Fail closed: non-directory traversal (`file/child`).
       fs.writeFileSync(path.join(repoDir, 'src', 'app', 'plain.txt'), 'p', 'utf8');
       const throughFile = resolveWorkspaceRelativePath(repoDir, 'src/app/plain.txt/child.ts');
       assert.equal(throughFile.insideWorkspace, false);
-      assert.match(throughFile.reason ?? '', /non-directory/i);
+      assert.equal(throughFile.reason, 'Target path traverses a non-directory component.');
+      const throughFilePolicy = evaluateTrustPolicy({
+        toolName: 'Edit',
+        rawInput: { file_path: 'src/app/plain.txt/child.ts' },
+        context: { cwd: repoDir, trustMode: 'sandbox_smart', interactiveApproval: true },
+      });
+      assert.equal(throughFilePolicy.decision, 'ask');
 
       // (j) Fail closed: symlink loop yields an attributable reason, never a lexical path.
       const loopA = path.join(repoDir, 'src', 'app', 'loop_a');
@@ -4729,67 +4816,140 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
       const looped = resolveWorkspaceRelativePath(repoDir, 'src/app/loop_a/x.ts');
       assert.equal(looped.insideWorkspace, false);
       assert.equal(looped.resolvedPath, null);
-      assert.match(looped.reason ?? '', /loop/i);
+      assert.equal(looped.reason, 'Symlink hop limit exceeded.');
 
-      // ------------------------------------------------------------------
-      // 2. Shared analysis budget across direct nested child-argv dispatches.
-      // ------------------------------------------------------------------
-      // Each `find -exec` / `xargs` child is a direct recursive analysis entry. A chain of
-      // nested wrappers must not outgrow the advertised limit; exhaustion fails closed with
-      // the same catastrophic classification as the queue-level budget.
-      const nested =
-        'find . -exec xargs find . -exec xargs find . -exec xargs rm -rf {} \\; \\; \\; \\;';
-      const deepNested = `${nested} ; ${nested} ; ${nested}`;
-      const deepAssess = detectDangerousCommand(deepNested);
-      assert.equal(deepAssess.isHighRisk, true, 'deeply nested argv must be high risk');
-      assert.equal(deepAssess.isCatastrophicOrSecretAccess, true, 'deeply nested argv must be catastrophic');
+      // (k) Dangling link resolves relative to its PHYSICAL parent (inside -> creation tail).
+      const dangling = path.join(repoDir, 'src', 'app', 'dangling_dir');
+      fs.symlinkSync(path.join(repoDir, 'src', 'gone_dir'), dangling);
+      const viaDangling = resolveWorkspaceRelativePath(repoDir, 'src/app/dangling_dir/new.ts');
+      assert.equal(viaDangling.insideWorkspace, true, `dangling in-workspace link: ${viaDangling.reason}`);
+      assert.equal(viaDangling.relativePath, 'src/gone_dir/new.ts');
+      // Dangling link pointing OUTSIDE stays outside.
+      const danglingOut = path.join(repoDir, 'src', 'app', 'dangling_out');
+      fs.symlinkSync(path.join(outsideDir, 'gone_dir'), danglingOut);
+      const viaDanglingOut = resolveWorkspaceRelativePath(repoDir, 'src/app/dangling_out/new.ts');
+      assert.equal(viaDanglingOut.insideWorkspace, false);
+      assert.equal(viaDanglingOut.resolvedPath, path.join(outsideDir, 'gone_dir', 'new.ts'));
 
-      // Deterministic exhaustion: many nested dispatches in one script trip the shared budget.
-      const manyNested = Array.from({ length: 200 }, () => 'xargs xargs echo hi').join(' ; ');
-      const exhausted = detectDangerousCommand(manyNested);
-      assert.equal(exhausted.isHighRisk, true);
-      assert.equal(
-        exhausted.reasons.some((r) => r.includes('complexity limit exceeded')),
-        true,
-        `expected complexity limit reason, got ${JSON.stringify(exhausted)}`,
-      );
+      // (l) A workspace root that cannot be physically resolved fails closed (no lexical root).
+      const badRoot = resolveWorkspaceRelativePath(path.join(repoDir, 'src', 'app', 'plain.txt', 'nope'), 'x.ts');
+      assert.equal(badRoot.insideWorkspace, false);
+      assert.match(badRoot.reason ?? '', /Workspace root could not be physically resolved/);
+      const badRootPolicy = evaluateTrustPolicy({
+        toolName: 'Edit',
+        rawInput: { file_path: 'x.ts' },
+        context: { cwd: path.join(repoDir, 'src', 'app', 'plain.txt', 'nope'), trustMode: 'sandbox_smart', interactiveApproval: true },
+      });
+      assert.equal(badRootPolicy.decision, 'ask');
+      assert.match(badRootPolicy.reason, /could not be physically resolved/);
 
-      // Benign shallow nesting retains its classification (no false positive from the budget).
-      for (const cmd of ['find src -name "*.ts" -exec wc -l {} \\;', 'echo hi | xargs cat']) {
-        const assess = detectDangerousCommand(cmd);
-        assert.equal(assess.isHighRisk, false, `${cmd}: expected benign, got ${JSON.stringify(assess)}`);
-      }
+      // (m) POSIX filename characters survive: a directory literally named `a\\b` is a single
+      //     component, not two.
+      fs.mkdirSync(path.join(repoDir, 'src', 'app', 'a\\b'), { recursive: true });
+      fs.writeFileSync(path.join(repoDir, 'src', 'app', 'a\\b', 'f.txt'), 'f', 'utf8');
+      const backslashName = resolveWorkspaceRelativePath(repoDir, 'src/app/a\\b/f.txt');
+      assert.equal(backslashName.insideWorkspace, true);
+      assert.equal(backslashName.relativePath, 'src/app/a\\b/f.txt');
+      assert.equal(backslashName.resolvedPath, path.join(repoDir, 'src', 'app', 'a\\b', 'f.txt'));
+    } finally {
+      fs.rmSync(tmpBase, { recursive: true, force: true });
+    }
+  });
 
-      // ------------------------------------------------------------------
-      // 3. `git send-pack` remote ref update == network write (same baseline as `git push`).
-      // ------------------------------------------------------------------
-      const assertHighRiskAsk = (cmd: string, label: string) => {
+  it('Iteration 8 regressions (F14 trust-guard): shared nested-argv analysis budget - depth limit', () => {
+    // One top-level command, nested `xargs` chain deeper than MAX_SHELL_RECURSION_DEPTH (8) with a
+    // benign leaf: the depth budget (not the count budget, not a hazardous leaf) fails closed.
+    const chain = (depth: number): string => `${Array.from({ length: depth }, () => 'xargs').join(' ')} echo hi`;
+    const deep = detectDangerousCommand(chain(10));
+    assert.equal(deep.isHighRisk, true, `deep nested chain must be high risk: ${JSON.stringify(deep)}`);
+    assert.equal(deep.isCatastrophicOrSecretAccess, true);
+    assert.equal(
+      deep.reasons.includes('Shell analysis recursion depth limit exceeded'),
+      true,
+      `expected depth-limit reason, got ${JSON.stringify(deep)}`,
+    );
+    assert.equal(
+      deep.reasons.includes('Shell analysis subcommand complexity limit exceeded'),
+      false,
+      `depth case must be attributable to depth alone, got ${JSON.stringify(deep)}`,
+    );
+    // Control: a chain within the depth budget with a benign leaf stays benign (no false positive).
+    const shallow = detectDangerousCommand(chain(7));
+    assert.equal(shallow.isHighRisk, false, `shallow benign chain: ${JSON.stringify(shallow)}`);
+  });
+
+  it('Iteration 8 regressions (F14 trust-guard): shared nested-argv analysis budget - invocation count limit below the top-level threshold', () => {
+    // Fewer top-level commands than the former 128-command limit, but each one dispatches nested
+    // child argv directly, so the SHARED invocation budget (top-level + nested) is crossed.
+    const perCommand = 'xargs xargs xargs xargs xargs xargs echo hi'; // 1 top-level + 6 nested
+    const topLevel = 20; // 20 top-level (< 128) -> 20 + 120 = 140 invocations (> 128)
+    const manyNested = Array.from({ length: topLevel }, () => perCommand).join(' ; ');
+    const exhausted = detectDangerousCommand(manyNested);
+    assert.equal(exhausted.isHighRisk, true, `nested count must be high risk: ${JSON.stringify(exhausted)}`);
+    assert.equal(exhausted.isCatastrophicOrSecretAccess, true);
+    assert.equal(
+      exhausted.reasons.includes('Shell analysis subcommand complexity limit exceeded'),
+      true,
+      `expected complexity-limit reason, got ${JSON.stringify(exhausted)}`,
+    );
+    assert.equal(
+      exhausted.reasons.includes('Shell analysis recursion depth limit exceeded'),
+      false,
+      `count case must be attributable to count alone, got ${JSON.stringify(exhausted)}`,
+    );
+    // Control: same nesting depth, fewer top-level commands (15 + 90 = 105 < 128) stays benign.
+    const underBudget = Array.from({ length: 15 }, () => perCommand).join(' ; ');
+    const underAssess = detectDangerousCommand(underBudget);
+    assert.equal(underAssess.isHighRisk, false, `under-budget nested chain: ${JSON.stringify(underAssess)}`);
+    // Control: identical top-level count without nesting stays far below the budget.
+    const flat = Array.from({ length: topLevel }, () => 'echo hi').join(' ; ');
+    assert.equal(detectDangerousCommand(flat).isHighRisk, false);
+  });
+
+  it('Iteration 8 regressions (F14 trust-guard): git send-pack remote ref update is a network write (same baseline as push)', () => {
+    const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-m4-r8-tg-sp-'));
+    try {
+      const repoDir = path.join(tmpBase, 'repo');
+      fs.mkdirSync(repoDir, { recursive: true });
+      const cases: ReadonlyArray<{ readonly cmd: string; readonly label: string }> = [
+        { cmd: 'git send-pack origin main', label: 'send-pack ordinary update' },
+        { cmd: 'git send-pack --force origin HEAD:refs/heads/main', label: 'send-pack forced update' },
+        { cmd: 'git push origin main', label: 'push ordinary update (baseline parity)' },
+      ];
+      for (const { cmd, label } of cases) {
         const assess = detectDangerousCommand(cmd);
         assert.equal(assess.isHighRisk, true, `${label}: expected isHighRisk=true, got ${JSON.stringify(assess)}`);
         assert.equal(assess.isCatastrophicOrSecretAccess, false, `${label}: baseline remote write is high-risk, not catastrophic`);
-        for (const interactiveApproval of [true, false] as const) {
-          const expected = interactiveApproval ? 'ask' : 'deny';
-          const decision = evaluateTrustPolicy({
-            toolName: 'Bash',
-            command: cmd,
-            context: { cwd: repoDir, trustMode: 'sandbox_smart', interactiveApproval },
-          });
-          assert.equal(decision.decision, expected, `${label} (interactive=${interactiveApproval}): expected ${expected}, got ${decision.decision}`);
-        }
+        const ask = evaluateTrustPolicy({
+          toolName: 'Bash',
+          command: cmd,
+          context: { cwd: repoDir, trustMode: 'sandbox_smart', interactiveApproval: true },
+        });
+        assert.equal(ask.decision, 'ask', `${label} (interactive): expected ask, got ${ask.decision}`);
+        const deny = evaluateTrustPolicy({
+          toolName: 'Bash',
+          command: cmd,
+          context: { cwd: repoDir, trustMode: 'sandbox_smart', interactiveApproval: false },
+        });
+        assert.equal(deny.decision, 'deny', `${label} (non-interactive): expected deny, got ${deny.decision}`);
+        assert.equal(deny.downgradedFromAsk, true);
         const fullAllow = evaluateTrustPolicy({
           toolName: 'Bash',
           command: cmd,
           context: { cwd: repoDir, trustMode: 'full_trust', interactiveApproval: true },
         });
-        assert.equal(fullAllow.decision, 'allow', `${label}: full_trust keeps baseline push-like allow`);
-      };
-      assertHighRiskAsk('git send-pack origin main', 'send-pack ordinary update');
-      assertHighRiskAsk('git send-pack --force origin HEAD:refs/heads/main', 'send-pack forced update');
-      assertHighRiskAsk('git push origin main', 'push ordinary update');
-      // The stronger override classification is retained alongside the baseline.
+        assert.equal(fullAllow.decision, 'allow', `${label}: full_trust keeps baseline push-like allow, got ${fullAllow.decision}`);
+      }
+      // The stronger executable-override classification is retained alongside the baseline.
       const overrideAssess = detectDangerousCommand("git send-pack --receive-pack='sh -c id' /tmp/r HEAD");
       assert.equal(overrideAssess.isCatastrophicOrSecretAccess, true);
       assert.equal(overrideAssess.reasons.includes('git send-pack remote ref update'), true);
+      const overridePolicy = evaluateTrustPolicy({
+        toolName: 'Bash',
+        command: "git send-pack --receive-pack='sh -c id' /tmp/r HEAD",
+        context: { cwd: repoDir, trustMode: 'full_trust', interactiveApproval: true },
+      });
+      assert.equal(overridePolicy.decision, 'ask', 'override must require approval even in full_trust');
     } finally {
       fs.rmSync(tmpBase, { recursive: true, force: true });
     }

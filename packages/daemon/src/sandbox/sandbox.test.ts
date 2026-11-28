@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -61,6 +62,63 @@ function createSkillDir(baseDir: string, name: string, body = '# Skill\n'): stri
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'SKILL.md'), body, 'utf8');
   return dir;
+}
+
+/**
+ * Prior-release (`56deee7`) refs digest recipe, reproduced verbatim so a GENUINE legacy
+ * serialized baseline can be exercised: sha256(raw `for-each-ref` output + sorted extra entries
+ * for loose non-OID ref files and existing mutating pseudorefs). No exclusion scope.
+ */
+function legacyFullRefsDigest(repoDir: string, gitDir: string, gitCommonDir: string): string {
+  const forEachRef = runGit(repoDir, ['for-each-ref', '--sort=refname', '--format=%(refname)%00%(objectname)%00%(symref)%00']);
+  const extraRefs: string[] = [];
+  const collectLoose = (dir: string, prefix: string): void => {
+    const refsAbs = path.join(dir, 'refs');
+    let st: fs.Stats;
+    try {
+      st = fs.lstatSync(refsAbs);
+    } catch {
+      return;
+    }
+    if (!st.isDirectory() || st.isSymbolicLink()) {
+      return;
+    }
+    const walk = (cur: string, relBase: string): void => {
+      for (const e of fs.readdirSync(cur, { withFileTypes: true })) {
+        const abs = path.join(cur, e.name);
+        const rel = `${relBase}/${e.name}`;
+        if (e.isDirectory() && !e.isSymbolicLink()) {
+          walk(abs, rel);
+        } else if (e.isFile() && !e.isSymbolicLink()) {
+          const content = fs.readFileSync(abs, 'utf8');
+          if (!/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i.test(content.trim())) {
+            extraRefs.push(`loose:${prefix}${rel}\0${content.trim()}`);
+          }
+        }
+      }
+    };
+    walk(refsAbs, 'refs');
+  };
+  collectLoose(gitDir, '');
+  if (gitCommonDir !== gitDir) {
+    collectLoose(gitCommonDir, 'common/');
+  }
+  for (const pseudo of ['ORIG_HEAD', 'FETCH_HEAD', 'MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'BISECT_HEAD']) {
+    try {
+      extraRefs.push(`pseudo:${pseudo}\0${fs.readFileSync(path.join(gitDir, pseudo), 'utf8').trim()}`);
+    } catch {
+      // absent pseudoref: not part of the legacy digest
+    }
+  }
+  extraRefs.sort();
+  const hash = createHash('sha256');
+  hash.update(forEachRef, 'utf8');
+  hash.update('\0__EXTRA_REFS__\0', 'utf8');
+  for (const entry of extraRefs) {
+    hash.update(entry, 'utf8');
+    hash.update('\0', 'utf8');
+  }
+  return hash.digest('hex');
 }
 
 describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifier', () => {
@@ -584,10 +642,10 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       assert.equal(baseline.gitStatusClean, false);
 
       // Write allowed file inside src/ (including UTF-8 spaces) -> untouched dirty files ignored!
-      fs.writeFileSync(path.join(repoDir, 'src', 'hello 世界.ts'), 'export const hi = 1;\n', 'utf8');
+      fs.writeFileSync(path.join(repoDir, 'src', 'hello 涓栫晫.ts'), 'export const hi = 1;\n', 'utf8');
       const okRes = await verifyAllowPaths(repoDir, baseline, ['src/']);
       assert.equal(okRes.ok, true);
-      assert.deepEqual(okRes.changedPaths, ['src/hello 世界.ts']);
+      assert.deepEqual(okRes.changedPaths, ['src/hello 涓栫晫.ts']);
 
       // Invalid allowPaths rejected upfront
       for (const badAllow of ['.git', '.GIT', '.git::$DATA', '.gi\u200ct', 'GIT~1', '../x']) {
@@ -1997,7 +2055,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       };
 
       // =========================================================================
-      // T1a: Legacy Stripped WorkspaceBaseline — Normal Repo (Reviewer 2 Blocking 1)
+      // T1a: Legacy Stripped WorkspaceBaseline 鈥?Normal Repo (Reviewer 2 Blocking 1)
       // =========================================================================
       {
         const repo = path.join(tmpBase, 't1a-repo');
@@ -2032,7 +2090,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       }
 
       // =========================================================================
-      // T1b: Legacy Stripped WorkspaceBaseline — Linked Worktree
+      // T1b: Legacy Stripped WorkspaceBaseline 鈥?Linked Worktree
       // =========================================================================
       {
         const mainRepo = path.join(tmpBase, 't1b-main');
@@ -2079,7 +2137,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       }
 
       // =========================================================================
-      // T2a: Symlinked .git/ Subdirs (R5-FAIL-3a — all 6 subdirs)
+      // T2a: Symlinked .git/ Subdirs (R5-FAIL-3a 鈥?all 6 subdirs)
       // =========================================================================
       {
         const repo = path.join(tmpBase, 't2a-repo');
@@ -2517,11 +2575,11 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         // (iii) Iteration 7 (Reviewer 1 Finding 3): objects/info/alternates C-style octal escapes
         // (\040, \141, UTF-8 \303\251), quoted trailing space & multi-entry lines, unquoted
         // trailing space (with & without final \n), and unquoted relative leading space
-        // (" alt_lead", " #notcomment") — all failing fast <500ms across captureWorkspaceBaseline,
+        // (" alt_lead", " #notcomment") 鈥?all failing fast <500ms across captureWorkspaceBaseline,
         // checkGitClean, and verifyAllowPaths from clean baseline (ZERO .git/ writes!).
         {
           const altSpace = path.join(tmpBase, 't6c alt space');
-          const altUtf8 = path.join(tmpBase, 't6c_alt_é');
+          const altUtf8 = path.join(tmpBase, 't6c_alt_茅');
           const altTrail = path.join(tmpBase, 't6c_alt_trail ');
           const altNoNl = path.join(tmpBase, 't6c_alt_nonl ');
           const altSecond = path.join(tmpBase, 't6c_alt_second');
@@ -2636,60 +2694,14 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
     }
   });
 
-  it('Iteration 8 regressions (F13): fail-closed metadata walk on resource exhaustion, non-UTF8 alternates rejection, and ADR 0004 sibling worktree branch advance isolation', async () => {
+  it('Iteration 8 regressions (F13): non-UTF8 alternates rejection before Git', async () => {
     const tmpBase = makeTempDir('ad-m4-r8-f13-');
     try {
       // ------------------------------------------------------------------------
-      // 1. Resource budget that leaves entries UNEXAMINED must fail closed with an
-      //    attributable error BEFORE Git is launched, across all three public entry points.
-      //    (Exercised through the alternates sub-walk, which shares the fail-closed contract.)
-      // ------------------------------------------------------------------------
-      {
-        const deepRepo = path.join(tmpBase, 'r8-deep');
-        initGitRepo(deepRepo);
-        const altDir = path.join(tmpBase, 'r8-deep-alt');
-        const altInfo = path.join(altDir, 'info');
-        fs.mkdirSync(altInfo, { recursive: true });
-        for (let k = 1; k <= 520; k += 1) {
-          fs.writeFileSync(path.join(altInfo, `f_${String(k).padStart(4, '0')}`), '', 'utf8');
-        }
-        const altFile = path.join(deepRepo, '.git', 'objects', 'info', 'alternates');
-        fs.writeFileSync(altFile, `${altDir}\n`, 'utf8');
-
-        await assert.rejects(
-          () => captureWorkspaceBaseline(deepRepo),
-          (err: unknown) =>
-            err instanceof SandboxError &&
-            err.code === 'GIT_COMMAND_FAILED' &&
-            err.message.includes('alternates_dir_limit_exceeded'),
-          'R8: captureWorkspaceBaseline must fail closed on budget exhaustion',
-        );
-        await assert.rejects(
-          () => checkGitClean(deepRepo),
-          (err: unknown) =>
-            err instanceof SandboxError &&
-            err.code === 'GIT_COMMAND_FAILED' &&
-            err.message.includes('alternates_dir_limit_exceeded'),
-          'R8: checkGitClean must fail closed on budget exhaustion',
-        );
-
-        // From a clean baseline, verification must surface the attributable violation too.
-        fs.rmSync(altFile, { force: true });
-        const cleanBase = await captureWorkspaceBaseline(deepRepo);
-        fs.writeFileSync(altFile, `${altDir}\n`, 'utf8');
-        const budgetVerify = await verifyAllowPaths(deepRepo, cleanBase, ['src']);
-        assert.equal(budgetVerify.ok, false, 'R8: verifyAllowPaths must fail closed on budget exhaustion');
-        assert.ok(
-          budgetVerify.violations.some((v) => v.message.includes('alternates_dir_limit_exceeded')),
-          `R8: expected alternates_dir_limit_exceeded, got ${JSON.stringify(budgetVerify.violations)}`,
-        );
-      }
-
-      // ------------------------------------------------------------------------
-      // 2. Non-UTF8 alternate names: raw and octal-escaped names that cannot be represented
-      //    losslessly are rejected BEFORE Git (fail closed) with an attributable error. A
-      //    legitimate U+FFFD (valid EF BF BD) and the existing ASCII / valid UTF-8 alternates
-      //    grammar keep working.
+      // Non-UTF8 alternate names: raw and octal-escaped names that cannot be represented
+      // losslessly are rejected BEFORE Git (fail closed) with an attributable error. A
+      // legitimate U+FFFD (valid EF BF BD) and the existing ASCII / valid UTF-8 alternates
+      // grammar keep working.
       // ------------------------------------------------------------------------
       {
         const repo = path.join(tmpBase, 'r8-alt-utf8');
@@ -2747,56 +2759,295 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         const ufffdBase = await captureWorkspaceBaseline(repo);
         assert.equal(ufffdBase.mode, 'git', 'R8: legitimate U+FFFD alternates entry must not be rejected');
       }
+    } finally {
+      fs.rmSync(tmpBase, { recursive: true, force: true });
+    }
+  });
 
-      // ------------------------------------------------------------------------
-      // 3. ADR 0004 sibling worktree branch advance must NOT be attributed to a read-only turn
-      //    in THIS worktree; the current branch, tags, and unowned refs stay protected.
-      // ------------------------------------------------------------------------
+  it('Iteration 9 regressions (F13): PRIMARY Git-metadata walk budget exhaustion fails closed before Git on all three entry points', async () => {
+    const tmpBase = makeTempDir('ad-m4-r9-f13-meta-');
+    try {
+      const expectGitCommandFailed = (kind: string) => (err: unknown) =>
+        err instanceof SandboxError && err.code === 'GIT_COMMAND_FAILED' && err.message.includes(kind);
+
+      // ---- (A) Depth budget of the primary `.git` walk (GIT_DIR_SCAN_MAX_DEPTH = 16): a benign
+      //          18-level nested directory INSIDE `.git` leaves the deeper levels unexamined.
       {
-        const mainRepo = path.join(tmpBase, 'r8-wt-main');
-        const wtRo = path.join(tmpBase, 'r8-wt-ro');
-        const wtWriter = path.join(tmpBase, 'r8-wt-writer');
+        const repo = path.join(tmpBase, 'meta-depth');
+        initGitRepo(repo);
+        // Clean control first: the unmodified repository passes all three entry points.
+        assert.equal(await checkGitClean(repo), true);
+        const cleanBase = await captureWorkspaceBaseline(repo);
+        assert.equal(cleanBase.mode, 'git');
+
+        let deep = path.join(repo, '.git');
+        for (let i = 1; i <= 18; i += 1) {
+          deep = path.join(deep, `lvl_${String(i).padStart(2, '0')}`);
+        }
+        fs.mkdirSync(deep, { recursive: true });
+
+        await assert.rejects(
+          () => captureWorkspaceBaseline(repo),
+          expectGitCommandFailed('git_dir_depth_exceeded'),
+          'R9: captureWorkspaceBaseline must fail closed on primary .git depth budget',
+        );
+        await assert.rejects(
+          () => checkGitClean(repo),
+          expectGitCommandFailed('git_dir_depth_exceeded'),
+          'R9: checkGitClean must fail closed on primary .git depth budget',
+        );
+        const verifyRes = await verifyAllowPaths(repo, cleanBase, ['src']);
+        assert.equal(verifyRes.ok, false, 'R9: verifyAllowPaths must fail closed on primary .git depth budget');
+        assert.ok(
+          verifyRes.violations.some(
+            (v) => v.reason === 'git_metadata_protected' && v.message.includes('git_dir_depth_exceeded'),
+          ),
+          `R9: expected git_dir_depth_exceeded violation, got ${JSON.stringify(verifyRes.violations)}`,
+        );
+      }
+
+      // ---- (B) Directory budget of the primary `.git` walk (GIT_DIR_SCAN_MAX_DIRS = 2000): 2001
+      //          benign sibling directories directly under `.git` (all on the primary queue).
+      {
+        const repo = path.join(tmpBase, 'meta-dirs');
+        initGitRepo(repo);
+        const cleanBase = await captureWorkspaceBaseline(repo);
+        assert.equal(cleanBase.mode, 'git');
+        for (let k = 1; k <= 2001; k += 1) {
+          fs.mkdirSync(path.join(repo, '.git', `r9_dir_${String(k).padStart(4, '0')}`));
+        }
+        await assert.rejects(
+          () => captureWorkspaceBaseline(repo),
+          expectGitCommandFailed('git_dir_scan_limit_exceeded'),
+          'R9: captureWorkspaceBaseline must fail closed on primary .git dir budget',
+        );
+        await assert.rejects(
+          () => checkGitClean(repo),
+          expectGitCommandFailed('git_dir_scan_limit_exceeded'),
+          'R9: checkGitClean must fail closed on primary .git dir budget',
+        );
+        const verifyRes = await verifyAllowPaths(repo, cleanBase, ['src']);
+        assert.equal(verifyRes.ok, false, 'R9: verifyAllowPaths must fail closed on primary .git dir budget');
+        assert.ok(
+          verifyRes.violations.some(
+            (v) => v.reason === 'git_metadata_protected' && v.message.includes('git_dir_scan_limit_exceeded'),
+          ),
+          `R9: expected git_dir_scan_limit_exceeded violation, got ${JSON.stringify(verifyRes.violations)}`,
+        );
+      }
+    } finally {
+      fs.rmSync(tmpBase, { recursive: true, force: true });
+    }
+  });
+
+  it('Iteration 9 regressions (F13): PRIMARY workspace safety-scan budget exhaustion stops required Git calls; deferred node_modules truncation keeps its deliberate behaviour', async () => {
+    const tmpBase = makeTempDir('ad-m4-r9-f13-ws-');
+    try {
+      // ---- (A) Directory budget: 6 benign top-level directories, budget 3. Root is examined,
+      //          then the remaining primary subtrees are UNEXAMINED -> no `git status` may run.
+      {
+        const repo = path.join(tmpBase, 'ws-dirs');
+        initGitRepo(repo);
+        for (let i = 1; i <= 6; i += 1) {
+          fs.mkdirSync(path.join(repo, `pkg_${i}`), { recursive: true });
+          fs.writeFileSync(path.join(repo, `pkg_${i}`, 'note.txt'), 'n\n', 'utf8');
+        }
+        const small = { maxNestedGitScanDirs: 3 };
+        // Control: the SAME repository with the default budget is clean and capturable.
+        assert.equal(await checkGitClean(repo), true);
+        const defaultBase = await captureWorkspaceBaseline(repo);
+        assert.equal(defaultBase.nestedGitScanTruncated, false);
+        assert.equal(defaultBase.nestedGitNonNodeModulesTruncated, false);
+
+        await assert.rejects(
+          () => captureWorkspaceBaseline(repo, small),
+          (err: unknown) =>
+            err instanceof SandboxError &&
+            err.code === 'GIT_COMMAND_FAILED' &&
+            err.message.includes('workspace_scan_dir_limit_exceeded'),
+          'R9: captureWorkspaceBaseline must stop before Git on primary workspace dir budget',
+        );
+        // (`checkGitClean` exposes no budget knob; its gate is proven with DEFAULT knobs in (B).)
+        void small;
+      }
+      // ---- (A2) Entry budget through verification: baseline captured with the default budget,
+      //          then verified with a tiny entry budget.
+      {
+        const repo = path.join(tmpBase, 'ws-entries');
+        initGitRepo(repo);
+        // 4 committed files at the root: the default-budget control stays clean.
+        for (let i = 1; i <= 4; i += 1) {
+          fs.writeFileSync(path.join(repo, `root_${i}.txt`), 'r\n', 'utf8');
+        }
+        runGit(repo, ['add', '.']);
+        runGit(repo, ['commit', '-m', 'root files']);
+        const cleanBase = await captureWorkspaceBaseline(repo);
+        assert.equal(cleanBase.gitStatusClean, true);
+        // Verification with a tiny entry budget: root (1 dir) + 4 files + .git(skip) + src... exceeds 3.
+        await assert.rejects(
+          () => verifyAllowPaths(repo, cleanBase, ['src'], { maxNestedGitScanEntries: 3 }),
+          (err: unknown) =>
+            err instanceof SandboxError &&
+            err.code === 'SNAPSHOT_LIMIT_EXCEEDED' &&
+            err.message.includes('workspace_scan_entry_limit_exceeded'),
+          'R9: verifyAllowPaths must stop before Git on primary workspace entry budget',
+        );
+        // Default budget: nothing changed -> clean.
+        const cleanRes = await verifyAllowPaths(repo, cleanBase, ['src']);
+        assert.equal(cleanRes.ok, true);
+      }
+
+      // ---- (B) Depth budget with DEFAULT knobs: a benign 70-level nested directory in the
+      //          workspace (DEFAULT_MAX_NESTED_GIT_SCAN_DEPTH = 64) leaves deeper levels unexamined.
+      {
+        const repo = path.join(tmpBase, 'ws-depth');
+        initGitRepo(repo);
+        let deep = repo;
+        for (let i = 1; i <= 70; i += 1) {
+          deep = path.join(deep, `d${i}`);
+        }
+        fs.mkdirSync(deep, { recursive: true });
+        fs.writeFileSync(path.join(deep, 'leaf.txt'), 'l\n', 'utf8');
+        await assert.rejects(
+          () => captureWorkspaceBaseline(repo),
+          (err: unknown) =>
+            err instanceof SandboxError &&
+            err.code === 'GIT_COMMAND_FAILED' &&
+            err.message.includes('workspace_scan_depth_exceeded'),
+          'R9: captureWorkspaceBaseline must stop before Git on primary workspace depth budget',
+        );
+        await assert.rejects(
+          () => checkGitClean(repo),
+          (err: unknown) =>
+            err instanceof SandboxError &&
+            err.code === 'GIT_COMMAND_FAILED' &&
+            err.message.includes('workspace_scan_depth_exceeded'),
+          'R9: checkGitClean must stop before Git on primary workspace depth budget',
+        );
+      }
+
+      // ---- (C) Deliberate deferral: a bulky `node_modules` tree over the directory budget keeps
+      //          `truncated === true` but is SAFETY-complete -> capture/check/verify stay clean.
+      {
+        const repo = path.join(tmpBase, 'ws-deferred');
+        initGitRepo(repo);
+        for (let i = 1; i <= 8; i += 1) {
+          fs.mkdirSync(path.join(repo, 'node_modules', `pkg-${i}`), { recursive: true });
+          fs.writeFileSync(path.join(repo, 'node_modules', `pkg-${i}`, 'index.js'), '', 'utf8');
+        }
+        const tiny = { maxNestedGitScanDirs: 4 };
+        const base = await captureWorkspaceBaseline(repo, tiny);
+        assert.equal(base.nestedGitScanTruncated, true, 'deferred node_modules still reports truncation');
+        assert.equal(base.nestedGitNonNodeModulesTruncated, false);
+        assert.equal(base.gitStatusClean, true);
+        const res = await verifyAllowPaths(repo, base, ['src'], tiny);
+        assert.equal(res.ok, true, `deferred node_modules must not fail the turn: ${JSON.stringify(res.violations)}`);
+      }
+    } finally {
+      fs.rmSync(tmpBase, { recursive: true, force: true });
+    }
+  });
+
+  it('Iteration 9 regressions (F13): ADR 0004 other-checkout branch attribution is scope-stable across topology changes and main/linked writers', async () => {
+    const tmpBase = makeTempDir('ad-m4-r9-f13-refs-');
+    try {
+      const commitIn = (wt: string, file: string, msg: string): void => {
+        fs.writeFileSync(path.join(wt, file), `${msg}\n`, 'utf8');
+        runGit(wt, ['add', file]);
+        runGit(wt, ['commit', '-m', msg]);
+      };
+      const refsViolation = (res: { readonly violations: ReadonlyArray<{ readonly reason: string; readonly path: string }> }): boolean =>
+        res.violations.some((v) => v.reason === 'read_only_violation' && v.path === '.git/refs');
+
+      // ---- (A) MAIN checkout under review, LINKED sibling advances (reviewer 2 finding 2).
+      {
+        const mainRepo = path.join(tmpBase, 'refs-main');
+        const linked = path.join(tmpBase, 'refs-linked');
         initGitRepo(mainRepo);
-        runGit(mainRepo, ['worktree', 'add', '-b', 'ro-branch', wtRo]);
-        runGit(mainRepo, ['worktree', 'add', '-b', 'writer-branch', wtWriter]);
+        runGit(mainRepo, ['worktree', 'add', '-b', 'linked-branch', linked]);
+        const mainBase = await captureWorkspaceBaseline(mainRepo);
+        assert.match(mainBase.refsDigest ?? '', /^[0-9a-f]{64}#refs\/heads\/linked-branch$/);
+        commitIn(linked, 'linked.txt', 'linked advance');
+        const res = await verifyAllowPaths(mainRepo, mainBase, [], { readOnly: true, allowWholeWorkspace: true });
+        assert.equal(refsViolation(res), false, `R9: linked advance must not be attributed to main: ${JSON.stringify(res.violations)}`);
+        assert.equal(res.ok, true, `R9: main read-only turn stays clean: ${JSON.stringify(res.violations)}`);
+        // Control: the main checkout's OWN branch advance is still attributed.
+        const mainBase2 = await captureWorkspaceBaseline(mainRepo);
+        commitIn(mainRepo, 'own.txt', 'own advance');
+        const ownRes = await verifyAllowPaths(mainRepo, mainBase2, [], { readOnly: true, allowWholeWorkspace: true });
+        assert.equal(refsViolation(ownRes), true, 'R9: own (main) branch advance must be attributed');
+        runGit(mainRepo, ['worktree', 'remove', '--force', linked]);
+      }
 
-        // Read-only baseline in wtRo, then an ORDINARY commit lands in the sibling worktree.
-        const roBase = await captureWorkspaceBaseline(wtRo);
-        fs.writeFileSync(path.join(wtWriter, 'sibling.txt'), 'sibling advance\n', 'utf8');
-        runGit(wtWriter, ['add', 'sibling.txt']);
-        runGit(wtWriter, ['commit', '-m', 'sibling advance']);
+      // ---- (B) LINKED checkout under review, MAIN checkout advances (reviewer 2 finding 2).
+      {
+        const mainRepo = path.join(tmpBase, 'refs-main2');
+        const linked = path.join(tmpBase, 'refs-linked2');
+        initGitRepo(mainRepo);
+        runGit(mainRepo, ['worktree', 'add', '-b', 'ro-branch', linked]);
+        const roBase = await captureWorkspaceBaseline(linked);
+        assert.match(roBase.refsDigest ?? '', /^[0-9a-f]{64}#refs\/heads\/main$/);
+        commitIn(mainRepo, 'main.txt', 'main advance');
+        const res = await verifyAllowPaths(linked, roBase, [], { readOnly: true, allowWholeWorkspace: true });
+        assert.equal(refsViolation(res), false, `R9: main advance must not be attributed to linked: ${JSON.stringify(res.violations)}`);
+        assert.equal(res.ok, true, `R9: linked read-only turn stays clean: ${JSON.stringify(res.violations)}`);
+      }
 
-        const roRes = await verifyAllowPaths(wtRo, roBase, [], { readOnly: true, allowWholeWorkspace: true });
-        assert.equal(
-          roRes.violations.some((v) => v.reason === 'read_only_violation' && v.path === '.git/refs'),
-          false,
-          `R8: sibling branch advance must not produce .git/refs read_only_violation, got ${JSON.stringify(roRes.violations)}`,
-        );
-        assert.equal(
-          roRes.ok,
-          true,
-          `R8: read-only turn must stay clean across sibling commit: ${JSON.stringify(roRes.violations)}`,
-        );
+      // ---- (C) Topology change DURING the turn: creation of a linked worktree (new branch) and
+      //          retirement of a linked worktree (branch kept) with NO ref value change.
+      {
+        const mainRepo = path.join(tmpBase, 'refs-topo');
+        const wtA = path.join(tmpBase, 'refs-topo-a');
+        const wtB = path.join(tmpBase, 'refs-topo-b');
+        initGitRepo(mainRepo);
+        runGit(mainRepo, ['worktree', 'add', '-b', 'topo-a', wtA]);
+        runGit(mainRepo, ['worktree', 'add', '-b', 'topo-b', wtB]);
+        // Review wtA; create a third worktree during the turn.
+        const aBase = await captureWorkspaceBaseline(wtA);
+        runGit(mainRepo, ['worktree', 'add', '-b', 'topo-c', path.join(tmpBase, 'refs-topo-c')]);
+        const createdRes = await verifyAllowPaths(wtA, aBase, [], { readOnly: true, allowWholeWorkspace: true });
+        assert.equal(refsViolation(createdRes), false, `R9: worktree creation must not be attributed: ${JSON.stringify(createdRes.violations)}`);
+        assert.equal(createdRes.ok, true);
+        // Review wtA; retire wtB during the turn (its branch `topo-b` is kept).
+        const aBase2 = await captureWorkspaceBaseline(wtA);
+        runGit(mainRepo, ['worktree', 'remove', '--force', wtB]);
+        const retiredRes = await verifyAllowPaths(wtA, aBase2, [], { readOnly: true, allowWholeWorkspace: true });
+        assert.equal(refsViolation(retiredRes), false, `R9: worktree retirement must not be attributed: ${JSON.stringify(retiredRes.violations)}`);
+        assert.equal(retiredRes.ok, true, JSON.stringify(retiredRes.violations));
+        // Control: a NEW unowned branch created by the reviewed turn is still attributed.
+        const aBase3 = await captureWorkspaceBaseline(wtA);
+        runGit(wtA, ['branch', 'unowned-new']);
+        const unownedRes = await verifyAllowPaths(wtA, aBase3, [], { readOnly: true, allowWholeWorkspace: true });
+        assert.equal(refsViolation(unownedRes), true, 'R9: unowned branch creation must be attributed');
+        runGit(wtA, ['branch', '-D', 'unowned-new']);
+        // Control: a tag created during the turn is still attributed.
+        const aBase4 = await captureWorkspaceBaseline(wtA);
+        runGit(wtA, ['tag', 'r9-during-turn']);
+        const tagRes = await verifyAllowPaths(wtA, aBase4, [], { readOnly: true, allowWholeWorkspace: true });
+        assert.equal(refsViolation(tagRes), true, 'R9: tag creation must be attributed');
+      }
 
-        // Control: the current worktree's OWN branch mutation is still attributed.
-        const roBase2 = await captureWorkspaceBaseline(wtRo);
-        fs.writeFileSync(path.join(wtRo, 'own.txt'), 'own\n', 'utf8');
-        runGit(wtRo, ['add', 'own.txt']);
-        runGit(wtRo, ['commit', '-m', 'own advance']);
-        const ownRes = await verifyAllowPaths(wtRo, roBase2, [], { readOnly: true, allowWholeWorkspace: true });
-        assert.ok(
-          ownRes.violations.some((v) => v.reason === 'read_only_violation' && v.path === '.git/refs'),
-          `R8: own branch advance must still be attributed, got ${JSON.stringify(ownRes.violations)}`,
-        );
-
-        // Control: a new tag created during the turn is still protected (unowned ref).
-        const roBase3 = await captureWorkspaceBaseline(wtRo);
-        runGit(wtRo, ['tag', 'r8-during-turn']);
-        const tagRes = await verifyAllowPaths(wtRo, roBase3, [], { readOnly: true, allowWholeWorkspace: true });
-        assert.ok(
-          tagRes.violations.some((v) => v.reason === 'read_only_violation' && v.path === '.git/refs'),
-          `R8: tag creation must still be attributed, got ${JSON.stringify(tagRes.violations)}`,
-        );
+      // ---- (D) Legacy persisted baseline: a single full hash produced by the previous release
+      //          (`56deee7` format: raw `for-each-ref` output + sorted extra loose/pseudo refs, no
+      //          scope) is still accepted on an unchanged repository, and real drift is still
+      //          attributed. The hash is generated with the prior release's exact recipe.
+      {
+        const repo = path.join(tmpBase, 'refs-legacy');
+        initGitRepo(repo);
+        const current = await captureWorkspaceBaseline(repo);
+        assert.ok(current.gitDir !== null && current.gitCommonDir !== null);
+        const legacyDigest = legacyFullRefsDigest(repo, current.gitDir, current.gitCommonDir);
+        assert.match(legacyDigest, /^[0-9a-f]{64}$/);
+        assert.notEqual(legacyDigest, current.refsDigest, 'legacy recipe must differ from the scoped encoding');
+        // Serialize the baseline the way the older release did (full hash, no scope).
+        const legacyBaseline = { ...current, refsDigest: legacyDigest };
+        const legacyRes = await verifyAllowPaths(repo, legacyBaseline, [], { readOnly: true, allowWholeWorkspace: true });
+        assert.equal(refsViolation(legacyRes), false, `R9: legacy full-hash baseline must be accepted unchanged: ${JSON.stringify(legacyRes.violations)}`);
+        assert.equal(legacyRes.ok, true);
+        // Real drift (tag) under a legacy baseline is still attributed.
+        runGit(repo, ['tag', 'legacy-drift']);
+        const legacyDriftRes = await verifyAllowPaths(repo, legacyBaseline, [], { readOnly: true, allowWholeWorkspace: true });
+        assert.equal(refsViolation(legacyDriftRes), true, 'R9: legacy baseline must still attribute real drift');
       }
     } finally {
       fs.rmSync(tmpBase, { recursive: true, force: true });

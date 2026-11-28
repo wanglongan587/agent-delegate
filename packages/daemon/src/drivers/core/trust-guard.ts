@@ -69,67 +69,92 @@ type PhysicalResolution =
   | { readonly ok: false; readonly reason: string };
 
 /**
- * Resolves `absPath` (an absolute path) component-by-component in kernel order, so a symlink
- * is always expanded BEFORE a trailing `..` is applied (POSIX semantics). Existing paths
- * delegate to native `fs.realpathSync`. For an absent tail, components are retained verbatim
- * after the first missing one; a later component that exists again below a missing ancestor is
- * ambiguous (the kernel fails with ENOENT before reaching it) and fails closed.
+ * Splits an absolute POSIX path into its root and components WITHOUT normalising: `.`/`..`
+ * components, empty components (`//`) and trailing separators are kept so the walker applies
+ * them in kernel order. Only `/` is a separator: a backslash is an ordinary POSIX filename
+ * character and is never treated as one.
+ */
+function splitPosixAbsolutePathPreservingComponents(absPath: string): {
+  readonly root: string;
+  readonly components: readonly string[];
+} {
+  if (absPath.startsWith('//') && !absPath.startsWith('///')) {
+    // POSIX leaves a leading `//` implementation-defined; keep it verbatim.
+    const rest = absPath.slice(2);
+    const idx = rest.indexOf('/');
+    return idx === -1
+      ? { root: '//', components: rest.length > 0 ? [rest] : [] }
+      : { root: '//', components: [rest.slice(0, idx), ...rest.slice(idx + 1).split('/')] };
+  }
+  return { root: '/', components: absPath.slice(1).split('/') };
+}
+
+/**
+ * Resolves `absPath` (an absolute POSIX path) component-by-component in kernel order, so a
+ * symlink is always expanded BEFORE a trailing `..` is applied (POSIX semantics) and every
+ * POSIX filename character (backslashes, repeated separators, `.`) is preserved.
+ *
+ * - When every component exists, the final spelling is canonicalised with the native
+ *   `fs.realpathSync.native` on the ORIGINAL input (platform canonicalisation), which applies
+ *   the same kernel ordering the walk just verified.
+ * - For an absent tail, components are retained verbatim after the first missing one (a safe
+ *   creation tail). A later component that exists again below a missing ancestor is ambiguous
+ *   (the kernel fails with ENOENT before reaching it) and fails closed.
  *
  * Fail-closed results (never a lexical fallback): ELOOP, hop budget exhaustion, readlink /
- * lstat errors other than ENOENT/ENOTDIR, non-directory traversal (`file/child`), and
- * `..` beneath a missing component.
+ * lstat errors other than ENOENT/ENOTDIR, non-directory traversal (`file/child`), `..` beneath
+ * a missing component, and an existing component below a missing ancestor.
  */
 function resolvePhysicalPathErrorAware(absPath: string): PhysicalResolution {
   if (absPath.includes('\0')) {
     return { ok: false, reason: 'Target path contains NUL byte.' };
   }
-
-  try {
-    return { ok: true, realPath: fs.realpathSync(absPath) };
-  } catch (err) {
-    const code = getErrnoCode(err);
-    if (code === 'ELOOP') {
-      return { ok: false, reason: 'Symlink loop detected while resolving target path.' };
-    }
-    if (code !== 'ENOENT' && code !== 'ENOTDIR') {
-      return { ok: false, reason: `Failed to resolve target path (${code ?? 'error'}).` };
-    }
+  if (!absPath.startsWith('/')) {
+    return { ok: false, reason: 'Target path is not an absolute POSIX path.' };
   }
 
-  const root = path.parse(absPath).root;
-  const queue = absPath
-    .slice(root.length)
-    .split(/[\\/]+/)
-    .filter((seg) => seg.length > 0);
+  const split = splitPosixAbsolutePathPreservingComponents(absPath);
+  const queue: string[] = [...split.components];
 
-  let resolved = root;
-  let existingPrefix = true;
+  // `resolved` is the physical (symlink-free) prefix; it always ends without a separator and is
+  // `'/'` at the root. `nonDirectoryPrefix` marks a regular file reached with components left.
+  let resolved = split.root === '/' ? '/' : `//${split.components[0] ?? ''}`;
+  if (split.root === '//' && split.components.length > 0) {
+    queue.shift();
+  }
+  let nonDirectoryPrefix = false;
   let hops = 0;
   let retainedMissing = false;
+  const missingTail: string[] = [];
 
   while (queue.length > 0) {
     const seg = queue.shift()!;
-    if (seg === '.') {
+    if (seg.length === 0 || seg === '.') {
       continue;
     }
     if (seg === '..') {
-      if (!retainedMissing) {
-        const parent = path.dirname(resolved);
-        if (parent !== resolved) {
-          resolved = parent;
-        }
-        existingPrefix = true;
-        continue;
+      if (nonDirectoryPrefix) {
+        // `file/..` is ENOTDIR in the kernel: the destination is indeterminate.
+        return { ok: false, reason: 'Target path applies a parent reference to a non-directory component.' };
       }
-      // `..` after a missing component: the kernel fails with ENOENT before applying it, so
-      // the eventual destination is indeterminate for the approval decision.
-      return {
-        ok: false,
-        reason: 'Target path contains a parent reference below a missing component; resolution is ambiguous.',
-      };
+      if (retainedMissing) {
+        // `..` after a missing component: the kernel fails with ENOENT before applying it, so
+        // the eventual destination is indeterminate for the approval decision.
+        return {
+          ok: false,
+          reason: 'Target path contains a parent reference below a missing component; resolution is ambiguous.',
+        };
+      }
+      nonDirectoryPrefix = false;
+      const slash = resolved.lastIndexOf('/');
+      resolved = slash <= 0 ? '/' : resolved.slice(0, slash);
+      continue;
+    }
+    if (nonDirectoryPrefix) {
+      return { ok: false, reason: 'Target path traverses a non-directory component.' };
     }
 
-    const candidate = path.join(resolved, seg);
+    const candidate = resolved.endsWith('/') ? `${resolved}${seg}` : `${resolved}/${seg}`;
     let lst: fs.Stats | null = null;
     try {
       lst = fs.lstatSync(candidate);
@@ -138,16 +163,9 @@ function resolvePhysicalPathErrorAware(absPath: string): PhysicalResolution {
       if (code !== 'ENOENT' && code !== 'ENOTDIR') {
         return { ok: false, reason: `Failed to inspect target path ancestor (${code ?? 'error'}).` };
       }
-    }
-
-    if (lst === null) {
-      if (retainedMissing) {
-        // Already below a missing ancestor: keep retaining the suffix verbatim.
-        resolved = candidate;
-        continue;
-      }
+      // Missing component: retain it (and everything after it) verbatim as a creation tail.
       retainedMissing = true;
-      resolved = candidate;
+      missingTail.push(seg);
       continue;
     }
 
@@ -169,34 +187,70 @@ function resolvePhysicalPathErrorAware(absPath: string): PhysicalResolution {
       } catch (err) {
         return { ok: false, reason: `Failed to read symlink target (${getErrnoCode(err) ?? 'error'}).` };
       }
-      const targetParts = target.split(/[\\/]+/).filter((part) => part.length > 0);
-      resolved = path.isAbsolute(target) ? path.parse(target).root : resolved;
-      // `resolved` is the physical directory of `path.dirname(candidate)`; re-queue the link
-      // target components so nested links expand and any trailing `..` applies afterwards.
-      queue.unshift(...targetParts);
+      if (target.includes('\0')) {
+        return { ok: false, reason: 'Symlink target contains NUL byte.' };
+      }
+      if (target.startsWith('/')) {
+        const targetSplit = splitPosixAbsolutePathPreservingComponents(target);
+        resolved = targetSplit.root;
+        if (targetSplit.root === '//' && targetSplit.components.length > 0) {
+          resolved = `//${targetSplit.components[0]}`;
+          queue.unshift(...targetSplit.components.slice(1));
+        } else {
+          queue.unshift(...targetSplit.components);
+        }
+      } else {
+        // Relative link target is evaluated against the PHYSICAL parent of the link, which is
+        // exactly `resolved` (every component of `resolved` is already real). Re-queue the
+        // target components so nested links expand and any trailing `..` applies afterwards.
+        queue.unshift(...target.split('/'));
+      }
       continue;
     }
 
     resolved = candidate;
-    if (!lst.isDirectory() && queue.length > 0) {
-      return { ok: false, reason: 'Target path traverses a non-directory component.' };
-    }
+    nonDirectoryPrefix = !lst.isDirectory();
   }
 
-  return { ok: true, realPath: resolved };
+  if (retainedMissing) {
+    const tail = missingTail.join('/');
+    return { ok: true, realPath: resolved.endsWith('/') ? `${resolved}${tail}` : `${resolved}/${tail}` };
+  }
+
+  // Every component exists: canonicalise the ORIGINAL spelling natively (platform case folds,
+  // prefix canonicalisation) - it applies the same kernel ordering the walk just verified.
+  try {
+    return { ok: true, realPath: fs.realpathSync.native(absPath) };
+  } catch (err) {
+    const code = getErrnoCode(err);
+    if (code === 'ELOOP') {
+      return { ok: false, reason: 'Symlink loop detected while resolving target path.' };
+    }
+    if (code === 'ENOENT' || code === 'ENOTDIR') {
+      // Raced with a concurrent removal/creation after the walk inspected it: indeterminate.
+      return {
+        ok: false,
+        reason: 'Target path changed while being resolved; resolution is ambiguous.',
+      };
+    }
+    return { ok: false, reason: `Failed to resolve target path (${code ?? 'error'}).` };
+  }
 }
 
 function tryRealpathNearestAncestor(absPath: string): PhysicalResolution {
   return resolvePhysicalPathErrorAware(absPath);
 }
 
-/** Joins `base` and `relative` while preserving every `.`/`..` component verbatim. */
+/**
+ * Joins `base` and `relative` while preserving every `.`/`..` component, repeated separator and
+ * trailing character of `relative` verbatim (never a lexical `path.join`/`path.resolve`, which
+ * would move `..` ahead of a symlink component). `base` must already be a physical path.
+ */
 function joinWithoutNormalizing(base: string, relative: string): string {
   if (relative.length === 0) {
     return base;
   }
-  const sep = base.endsWith(path.sep) ? '' : path.sep;
-  return `${base}${sep}${relative}`;
+  return base.endsWith('/') ? `${base}${relative}` : `${base}/${relative}`;
 }
 
 /**
@@ -242,20 +296,27 @@ export function resolveWorkspaceRelativePath(
   const rawPosix = trimmed.replace(/\\/g, '/');
   const rawTargetsGit = isGitMetadataPath(rawPosix);
 
-  let realCwd: string;
-  try {
-    realCwd = fs.realpathSync(path.resolve(cwd));
-  } catch {
-    realCwd = path.resolve(cwd);
+  // The workspace root MUST be physically resolved: a lexical fallback would make every
+  // containment decision below relative to a non-physical directory.
+  const realCwdRes = resolvePhysicalPathErrorAware(path.resolve(cwd));
+  if (!realCwdRes.ok) {
+    return {
+      insideWorkspace: false,
+      relativePath: null,
+      resolvedPath: null,
+      isGitMetadata: rawTargetsGit,
+      reason: `Workspace root could not be physically resolved: ${realCwdRes.reason}`,
+    };
   }
+  const realCwd = realCwdRes.realPath.endsWith('/') && realCwdRes.realPath.length > 1
+    ? realCwdRes.realPath.slice(0, -1)
+    : realCwdRes.realPath;
 
-  // Build the absolute path WITHOUT lexical normalisation so `..` is applied by the physical
-  // walker AFTER any symlink component has been expanded (kernel order). Drive-relative or
-  // UNC inputs that `path.isAbsolute` rejects are not portable here and fail closed.
-  const absoluteTarget = path.isAbsolute(trimmed)
-    ? trimmed
-    : joinWithoutNormalizing(realCwd, trimmed);
-  if (!path.isAbsolute(absoluteTarget)) {
+  // Build the absolute target WITHOUT lexical normalisation so `..` is applied by the physical
+  // walker AFTER any symlink component has been expanded (kernel order). The raw spelling is
+  // preserved component-for-component (no `path.join`/`path.resolve`, no separator rewriting).
+  const absoluteTarget = trimmed.startsWith('/') ? trimmed : joinWithoutNormalizing(realCwd, trimmed);
+  if (!absoluteTarget.startsWith('/')) {
     return {
       insideWorkspace: false,
       relativePath: null,
@@ -276,10 +337,10 @@ export function resolveWorkspaceRelativePath(
     };
   }
 
-  const relOs = path.relative(realCwd, canonical.realPath);
   const insideWorkspace =
-    relOs === '' ||
-    (relOs !== '..' && !relOs.startsWith(`..${path.sep}`) && !path.isAbsolute(relOs));
+    canonical.realPath === realCwd ||
+    (canonical.realPath.startsWith(`${realCwd}/`) &&
+      !(realCwd === '/' && canonical.realPath === '/'));
 
   if (!insideWorkspace) {
     return {
@@ -291,7 +352,9 @@ export function resolveWorkspaceRelativePath(
     };
   }
 
-  const relPosix = relOs === '' ? '' : relOs.split(path.sep).join('/');
+  const relPosix = canonical.realPath === realCwd
+    ? ''
+    : canonical.realPath.slice(realCwd === '/' ? 1 : realCwd.length + 1);
   const targetsGit = rawTargetsGit || isGitMetadataPath(relPosix);
 
   return {
@@ -6598,26 +6661,42 @@ export function evaluateTrustPolicy(input: TrustPolicyInput): TrustPolicyDecisio
     }
   }
 
+  // A tool-supplied cwd re-bases every relative target. Use the PHYSICALLY resolved cwd path
+  // (inside or outside the workspace) so the decision is about the real destination; join
+  // without normalising so `..` is applied after symlink expansion by the resolver. When the
+  // cwd itself cannot be resolved, relative targets are indeterminate and fail closed.
   const effectiveTargetBase =
-    resolvedCwds.length === 1 &&
-    resolvedCwds[0]!.insideWorkspace &&
-    resolvedCwds[0]!.resolvedPath !== null
+    resolvedCwds.length === 1 && resolvedCwds[0]!.resolvedPath !== null
       ? resolvedCwds[0]!.resolvedPath
       : ctx.cwd;
+  const effectiveTargetBaseUnresolved = resolvedCwds.length === 1 && resolvedCwds[0]!.resolvedPath === null;
 
   const resolvedTargets: ResolvedWorkspacePath[] = [];
   if (ctx.cwd !== undefined && targetPaths.length > 0) {
     for (const tp of targetPaths) {
       const trimmedTp = tp.trim();
+      if (
+        effectiveTargetBaseUnresolved &&
+        trimmedTp.length > 0 &&
+        !trimmedTp.startsWith('/') &&
+        !trimmedTp.startsWith('~')
+      ) {
+        resolvedTargets.push({
+          insideWorkspace: false,
+          relativePath: null,
+          resolvedPath: null,
+          isGitMetadata: isGitMetadataPath(trimmedTp.replace(/\\/g, '/')),
+          reason: 'Tool working directory could not be physically resolved; relative target is ambiguous.',
+        });
+        continue;
+      }
       const candidatePath =
         trimmedTp.length > 0 &&
-        !path.isAbsolute(trimmedTp) &&
+        !trimmedTp.startsWith('/') &&
         !trimmedTp.startsWith('~') &&
         effectiveTargetBase !== undefined &&
         effectiveTargetBase !== ctx.cwd
-          ? // Preserve `.`/`..` components so the physical walker applies them AFTER symlink
-            // expansion (never a lexical `path.resolve` that could move `..` ahead of a link).
-            joinWithoutNormalizing(effectiveTargetBase, trimmedTp)
+          ? joinWithoutNormalizing(effectiveTargetBase, trimmedTp)
           : trimmedTp;
       resolvedTargets.push(resolveWorkspaceRelativePath(ctx.cwd, candidatePath));
     }
