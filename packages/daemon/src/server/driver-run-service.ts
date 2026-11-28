@@ -56,6 +56,14 @@ export interface DriverRunServiceOptions {
   readonly userHomeDir?: string;
   readonly now?: () => string;
   readonly idGenerator?: () => string;
+  /**
+   * Keep the MCP session (and the broker's `allow_session` grants) alive after a run reaches
+   * `completed`, so a follow-up turn with the SAME `sessionId` reuses the session token and hits
+   * the session grant cache. Default `false` (revoke on every terminal status). Non-completed
+   * terminals (`failed` / `aborted` / `timed_out`) ALWAYS revoke regardless of this flag.
+   * Explicit disposal: `disposeSession(sessionId)` or `disposeAll()`.
+   */
+  readonly keepCompletedSessions?: boolean;
 }
 
 interface RunRecord {
@@ -127,8 +135,11 @@ export class DriverRunService {
   private readonly userHomeDir: string | undefined;
   private readonly now: () => string;
   private readonly idGenerator: () => string;
+  private readonly keepCompletedSessions: boolean;
 
   private readonly runs = new Map<string, RunRecord>();
+  /** Session MCP tokens kept alive across completed turns (only populated when `keepCompletedSessions`). */
+  private readonly sessionTokens = new Map<string, string>();
   private disposed = false;
 
   constructor(options: DriverRunServiceOptions) {
@@ -143,6 +154,7 @@ export class DriverRunService {
     this.userHomeDir = options.userHomeDir;
     this.now = options.now ?? (() => new Date().toISOString());
     this.idGenerator = options.idGenerator ?? randomUUID;
+    this.keepCompletedSessions = options.keepCompletedSessions === true;
   }
 
   /** Creates and starts a driver run. Throws `DriverRunServiceError('ADAPTER_UNAVAILABLE')` (503) for unknown adapters. */
@@ -172,6 +184,21 @@ export class DriverRunService {
     const channelId = req.channelId ?? null;
     const workspaceBound = req.workspaceBound !== false;
 
+    // A session that survived a previous COMPLETED turn (keepCompletedSessions) keeps its MCP
+    // token and broker allow_session grants — but only for the SAME adapter (the MCP registration
+    // pins adapterId). Reuse the token so the remounted sandbox config and the still-registered
+    // MCP session stay consistent. A different adapter must revoke first: the old token would
+    // otherwise collide in registerSession (DUPLICATE_SESSION_TOKEN).
+    const existingSession = this.mcpServer.getSession(sessionId);
+    if (existingSession !== undefined && existingSession.adapterId !== req.adapterId) {
+      this.mcpServer.revokeSession(sessionId, 'Session adapter changed; MCP token reissued.');
+      this.sessionTokens.delete(sessionId);
+    }
+    const retainedToken =
+      this.keepCompletedSessions && this.mcpServer.hasSession(sessionId)
+        ? this.sessionTokens.get(sessionId)
+        : undefined;
+
     // 1. Mount the sandbox (ALWAYS, even for --no-workspace / disableAllTools; the mounter handles disableAllTools).
     const baseUrl = this.getBaseUrl();
     const sb = await this.mounter.mountSession({
@@ -185,31 +212,46 @@ export class DriverRunService {
       ...(req.disableAllTools !== undefined ? { disableAllTools: req.disableAllTools } : {}),
       ...(workspaceId !== null ? { workspaceId } : {}),
       ...(baseUrl.length > 0 ? { mcpUrl: `${baseUrl}/mcp` } : {}),
+      ...(retainedToken !== undefined ? { sessionMcpToken: retainedToken } : {}),
       mcpServerName: 'agent-delegate',
       daemonToken: this.daemonToken,
       ...(this.env !== undefined ? { baseEnv: this.env } : {}),
       ...(this.userHomeDir !== undefined ? { userHomeDir: this.userHomeDir } : {}),
     });
 
-    // 2. Register the session with the mounter-generated token (never mint a second one).
-    this.mcpServer.registerSession({
-      sessionId,
-      runId,
-      adapterId: req.adapterId,
-      token: sb.sessionMcpToken,
-      processRunId: runId,
-      workspaceId,
-      channelId,
-      trustContext: {
-        ...(workspaceBound && req.cwd !== undefined ? { cwd: req.cwd } : {}),
-        trustMode: req.trustMode ?? 'sandbox_smart',
-        readOnly: req.readOnly === true,
-        workspaceBound,
-        disableAllTools: req.disableAllTools === true,
-        interactiveApproval: true,
-        ...(req.allowPaths !== undefined ? { allowPaths: req.allowPaths } : {}),
-      },
-    });
+    const trustContext = {
+      ...(workspaceBound && req.cwd !== undefined ? { cwd: req.cwd } : {}),
+      trustMode: req.trustMode ?? 'sandbox_smart',
+      readOnly: req.readOnly === true,
+      workspaceBound,
+      disableAllTools: req.disableAllTools === true,
+      interactiveApproval: true,
+      ...(req.allowPaths !== undefined ? { allowPaths: req.allowPaths } : {}),
+    };
+
+    // 2. Register (or retarget) the session with the mounter-provided token (never mint a second
+    //    one). A retained session is updated in place so its allow_session grants stay alive.
+    if (retainedToken !== undefined && this.mcpServer.hasSession(sessionId)) {
+      this.mcpServer.updateSessionRun(sessionId, {
+        runId,
+        processRunId: runId,
+        workspaceId,
+        channelId,
+        trustContext,
+      });
+    } else {
+      this.mcpServer.registerSession({
+        sessionId,
+        runId,
+        adapterId: req.adapterId,
+        token: sb.sessionMcpToken,
+        processRunId: runId,
+        workspaceId,
+        channelId,
+        trustContext,
+      });
+    }
+    this.sessionTokens.set(sessionId, sb.sessionMcpToken);
 
     // 3. Capture the workspace baseline before the turn so post-turn allow_paths verification works.
     const baseline =
@@ -261,7 +303,6 @@ export class DriverRunService {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.finalize(record, 'failed', message);
-      this.mcpServer.revokeSession(sessionId);
       this.permissionBroker.expirePendingForRun(runId);
       return { runId, sessionId, adapterId: req.adapterId, status: record.status };
     }
@@ -465,11 +506,18 @@ export class DriverRunService {
     record.handle = null;
     this.publishStatus(record, status);
 
-    // Terminal: revoke the MCP session and expire any pending permissions for this run.
-    try {
-      this.mcpServer.revokeSession(record.sessionId);
-    } catch {
-      // Session may already be revoked by the driver.
+    // Terminal: expire any pending permissions for this run. Revoke the MCP session UNLESS the
+    // run completed and keepCompletedSessions is on — then a follow-up turn with the same
+    // sessionId reuses the token and the broker's allow_session grants. Every non-completed
+    // terminal (failed/aborted/timed_out) always revokes.
+    const keepSession = this.keepCompletedSessions && status === 'completed';
+    if (!keepSession) {
+      try {
+        this.mcpServer.revokeSession(record.sessionId);
+      } catch {
+        // Session may already be revoked by the driver.
+      }
+      this.sessionTokens.delete(record.sessionId);
     }
     try {
       this.permissionBroker.expirePendingForRun(record.runId);
@@ -574,11 +622,37 @@ export class DriverRunService {
     return this.permissionBroker.list(filter).map(toPermissionRequestRecord);
   }
 
+  /**
+   * Explicitly disposes one driver session: aborts every non-terminal run of the session, revokes
+   * the MCP session token (which also clears the broker's `allow_session` grants), and forgets
+   * the session's run records. Idempotent; unknown sessions are a no-op. This is the sanctioned
+   * revoke path for sessions retained across completed turns (`keepCompletedSessions`).
+   */
+  async disposeSession(sessionId: string): Promise<void> {
+    const records = [...this.runs.values()].filter((r) => r.sessionId === sessionId);
+    for (const record of records) {
+      if (!isTerminalDriverRunStatus(record.status)) {
+        await this.abort(record.runId);
+      }
+      this.runs.delete(record.runId);
+    }
+    try {
+      this.mcpServer.revokeSession(sessionId, 'Session disposed.');
+    } catch {
+      // Session may already be revoked by the driver.
+    }
+    this.sessionTokens.delete(sessionId);
+    // Give every driver its documented disposal hook (aborts stray in-flight turns, releases
+    // driver-side session state). Drivers must treat unknown sessions as a no-op.
+    await this.registry.disposeSession(sessionId);
+  }
+
   /** Actively aborts every non-terminal run and clears all records. */
   async disposeAll(): Promise<void> {
     this.disposed = true;
     const active = [...this.runs.values()].filter((r) => !isTerminalDriverRunStatus(r.status));
     this.runs.clear();
+    this.sessionTokens.clear();
     await Promise.allSettled(
       active.map(async (record) => {
         if (record.timeoutTimer !== null) {

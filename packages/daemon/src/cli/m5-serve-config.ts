@@ -59,7 +59,17 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
   const registry = new DriverRegistry();
   const homeOpt = userHomeDir !== undefined ? { userHomeDir } : {};
   registry.register(
-    new ClaudeCodeDriver({ supervisor: ctx.supervisor, mounter, mcpServer, broker: permissionBroker, env, ...homeOpt }),
+    new ClaudeCodeDriver({
+      supervisor: ctx.supervisor,
+      mounter,
+      mcpServer,
+      broker: permissionBroker,
+      env,
+      // The DriverRunService owns the session lifecycle across turns (keepCompletedSessions):
+      // the driver must NOT revoke the MCP session after each turn, or allow_session grants die.
+      keepMcpSessionAcrossTurns: true,
+      ...homeOpt,
+    }),
   );
   registry.register(
     new CodexDriver({ supervisor: ctx.supervisor, mounter, broker: permissionBroker, env, ...homeOpt }),
@@ -88,6 +98,9 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     getBaseUrl: ctx.baseUrlGetter,
     daemonToken: ctx.daemonToken,
     env,
+    // Completed turns keep the session token + allow_session grants for follow-up turns with the
+    // same sessionId; failed/aborted/timed_out turns always revoke. dispose() revokes everything.
+    keepCompletedSessions: true,
     ...homeOpt,
   });
 
