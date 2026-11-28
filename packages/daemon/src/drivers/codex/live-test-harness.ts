@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initializeStateRoot } from '../../config/index.js';
 import { SqliteStore } from '../../db/index.js';
-import { SandboxMounter } from '../../sandbox/index.js';
+import { SandboxMounter, type AllowPathsVerificationResult, type SandboxMounterOptions, type VerifyAllowPathsOptions, type WorkspaceBaseline } from '../../sandbox/index.js';
 import { ProcessSupervisor, type ManagedSpawnSpec } from '../../supervisor/index.js';
 import { PermissionBroker } from '../core/permission-broker.js';
 
@@ -41,6 +41,8 @@ export interface LiveHarness {
   readonly store: SqliteStore;
   readonly supervisor: ProcessSupervisor;
   readonly mounter: SandboxMounter;
+  /** The exact options the harness mounter was constructed with (for subclass stubs). */
+  readonly mounterOptions: SandboxMounterOptions;
   readonly broker: PermissionBroker;
   readonly spawns: RecordedSpawn[];
   readonly orphanPids: number[];
@@ -141,7 +143,8 @@ export function createLiveHarness(prefix: string): LiveHarness {
       return typeof value === 'function' ? value.bind(target) : value;
     },
   }) as ProcessSupervisor;
-  const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: home });
+  const mounterOptions: SandboxMounterOptions = { statePaths: paths, daemonToken, userHomeDir: home };
+  const mounter = new SandboxMounter(mounterOptions);
   const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
   const env = buildIsolatedEnv({ tmp, home, codexHome, opencodeConfigDir });
   const orphanPids: number[] = [];
@@ -157,6 +160,7 @@ export function createLiveHarness(prefix: string): LiveHarness {
     store,
     supervisor,
     mounter,
+    mounterOptions,
     broker,
     spawns,
     orphanPids,
@@ -203,4 +207,26 @@ export async function collectEvents<T>(events: AsyncIterable<T>): Promise<T[]> {
     out.push(ev);
   }
   return out;
+}
+
+/**
+ * A real `SandboxMounter` whose post-turn `verifyAllowPaths` always reports the
+ * given result. Used by the out-of-scope tests: session mounting, env
+ * sanitization, and baseline capture stay the production code path (same
+ * construction options as the harness mounter), so no structural stub or type
+ * assertion is needed.
+ */
+export class StubVerifyMounter extends SandboxMounter {
+  constructor(options: SandboxMounterOptions, private readonly verification: AllowPathsVerificationResult) {
+    super(options);
+  }
+
+  override verifyAllowPaths(
+    _cwd: string,
+    _baseline: WorkspaceBaseline,
+    _allowPaths: readonly string[],
+    _opts?: VerifyAllowPathsOptions,
+  ): Promise<AllowPathsVerificationResult> {
+    return Promise.resolve(this.verification);
+  }
 }

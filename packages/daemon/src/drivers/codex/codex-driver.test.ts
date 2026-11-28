@@ -4,7 +4,6 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import type { CanonicalAgentEvent } from '@agent-delegate/shared';
 import { readRawLogPointerUtf8 } from '../../supervisor/index.js';
-import type { SandboxMounter } from '../../sandbox/index.js';
 import { InvalidSessionIdError } from '../core/types.js';
 import { CodexDriver, describeCodexBinaryMissing } from './codex-driver.js';
 import {
@@ -14,6 +13,7 @@ import {
   createLiveHarness,
   FAKE_CODEX,
   isPidAlive,
+  StubVerifyMounter,
   waitForCondition,
   writeFallbackWrapper,
   type LiveHarness,
@@ -483,21 +483,18 @@ describe('F17 CodexDriver — live fake-codex (app-server primary)', () => {
     }
   });
 
-  it('out-of-scope edits: structural mounter stub verification failure -> failed error + outOfScopePaths', { timeout: 60_000 }, async () => {
+  it('out-of-scope edits: real mounter subclass with forced verification failure -> failed error + outOfScopePaths', { timeout: 60_000 }, async () => {
     const h = createLiveHarness('ad-m5-codex-oos-');
     try {
-      const stubMounter = {
-        captureWorkspaceBaseline: async () => h.mounter.captureWorkspaceBaseline(h.repoDir, { requireGitRepo: false }),
-        verifyAllowPaths: async () => ({
-          ok: false,
-          mode: 'git' as const,
-          gitStatusClean: false,
-          headChanged: false,
-          changedPaths: ['evil.txt'],
-          outOfScopePaths: ['evil.txt'],
-          violations: [{ path: 'evil.txt', reason: 'outside_allow_paths' as const, message: 'outside allow paths' }],
-        }),
-      } as unknown as SandboxMounter;
+      const stubMounter = new StubVerifyMounter(h.mounterOptions, {
+        ok: false,
+        mode: 'git',
+        gitStatusClean: false,
+        headChanged: false,
+        changedPaths: ['evil.txt'],
+        outOfScopePaths: ['evil.txt'],
+        violations: [{ path: 'evil.txt', reason: 'outside_allow_paths', message: 'outside allow paths' }],
+      });
       const driver = makeDriver(h, { mounter: stubMounter });
       const { events, result } = await runTurn(driver, h, '[scenario:happy-chat] hi', { allowPaths: ['src'] });
       assert.equal(result.status, 'failed');
