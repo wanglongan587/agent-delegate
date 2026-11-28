@@ -281,13 +281,13 @@ const RAW_PATH_OPERAND_KEYS: readonly string[] = [
 const RAW_CWD_OPERAND_KEYS: readonly string[] = ['cwd', 'workdir', 'working_directory', 'workingDirectory'];
 const RAW_CHANGE_LIST_KEYS: readonly string[] = ['patch', 'diff', 'input', 'changes'];
 const RAW_CHANGE_ITEM_PATH_KEYS: readonly string[] = ['path', 'file_path', 'filePath', 'old_path', 'new_path'];
-// Patch-text header shapes recognised by the categorizer. The DELIMITER whitespace between the
-// marker and the filename (`: ` / whitespace after `+++`/`---`) and a trailing `\r` are not
-// filename characters and are stripped before the raw spelling is compared; any further
-// leading/trailing whitespace of the filename itself IS a POSIX filename character and is kept
-// for the check. A unified `---` old-file header is scanned ONLY when the very next line is the
-// matching `+++` new-file header (unified-diff grammar): inside a hunk, a deletion of the text
-// `-- x` is an ordinary content line, never a path operand.
+// Patch-text header shapes recognised by the categorizer. Only the DELIMITER whitespace between the
+// marker and the filename (`: ` after `*** Update File:`, the `[ \t]+` run after `+++`/`---`) is
+// removed; everything after it - including a whitespace-only remainder - is the raw filename
+// spelling (a valid POSIX name) and is compared verbatim. An absent name (nothing after the
+// delimiter) is not an operand. A unified `---` old-file header is scanned ONLY when the very
+// next line is the matching `+++` new-file header (unified-diff grammar): inside a hunk, a
+// deletion of the text `-- x` is an ordinary content line, never a path operand.
 const RAW_PATCH_BEGIN_FILE_HEADER_PATTERN = /^\*\*\*\s+(?:Update File|Add File|Delete File|Move to):(?: (.*))?(?:\r)?$/;
 const RAW_PATCH_UNIFIED_NEW_HEADER_PATTERN = /^\+\+\+[ \t]+(?:[ab]\/)?(.*?)(?:\r)?(?:\t.*)?$/;
 const RAW_PATCH_UNIFIED_OLD_HEADER_PATTERN = /^---[ \t]+(?:[ab]\/)?(.*?)(?:\r)?(?:\t.*)?$/;
@@ -374,15 +374,16 @@ function collectRawPathOperandSpellings(rawInput: unknown): string[] {
 
 /**
  * Raw path identity guard: the adapter receives the ORIGINAL tool input. When a path or cwd
- * operand's raw spelling has leading/trailing whitespace it names a different filesystem entry
- * than the trimmed spelling that extraction (and any normalized permission or grant key) is
- * built from. Such a request is ambiguous and MUST be denied before automatic or cached approval.
- * Empty / whitespace-only operands are not path identities and are ignored (extraction drops them).
- * Non-filesystem operands (prose, file content) are never inspected.
+ * operand's raw spelling has leading/trailing whitespace - INCLUDING a whitespace-only spelling,
+ * which is a valid POSIX filename the trimmed extraction silently drops - it names a different
+ * filesystem entry than the trimmed spelling that extraction (and any normalized permission or
+ * grant key) is built from, or no entry at all. Such a request is ambiguous and MUST be denied
+ * before automatic or cached approval. Missing (undefined / non-string) operands are not path
+ * identities. Non-filesystem operands (prose, file content) are never inspected.
  */
 function findAmbiguousRawPathOperand(rawInput: unknown): string | null {
   for (const raw of collectRawPathOperandSpellings(rawInput)) {
-    if (raw.length > 0 && raw.trim().length > 0 && raw.trim() !== raw) {
+    if (raw.trim() !== raw) {
       return raw;
     }
   }

@@ -5134,6 +5134,28 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
       assert.equal(paddedRead.decision, 'deny');
       const paddedCwd = evaluateTrustPolicy({ toolName: 'Edit', rawInput: { file_path: 'plain.txt', cwd: 'src ' }, context: benignCtx });
       assert.equal(paddedCwd.decision, 'deny', `padded cwd must be denied before approval: ${paddedCwd.reason}`);
+      // Whitespace-ONLY operands. The categorizer (tool-categorizer.ts:313-316, `trimmed.length
+      // > 0`) drops them entirely - pre-existing behaviour, unchanged here. But the adapter still
+      // receives `" "`, a valid POSIX filename that then never enters the normalised decision
+      // (no target -> `allow`). The raw-identity contract ("if normalisation would change
+      // identity, deny before any approval") therefore requires a deny for these spellings, with
+      // and without an allowPaths restriction. This is consistency with the contract, not a new
+      // policy: an ordinary EMPTY operand (`''`) carries no filesystem identity and is unchanged.
+      for (const ctx of [benignCtx, { cwd: repoDir, trustMode: 'sandbox_smart' as const, interactiveApproval: true }]) {
+        const wsOnlyFile = evaluateTrustPolicy({ toolName: 'Edit', rawInput: { file_path: ' ' }, context: ctx });
+        assert.equal(wsOnlyFile.decision, 'deny', `whitespace-only file_path must be denied: ${wsOnlyFile.reason}`);
+        assert.equal(wsOnlyFile.downgradedFromAsk, false);
+        const wsOnlyCwd = evaluateTrustPolicy({ toolName: 'Edit', rawInput: { file_path: 'src/plain.txt', cwd: '  ' }, context: ctx });
+        assert.equal(wsOnlyCwd.decision, 'deny', `whitespace-only cwd must be denied: ${wsOnlyCwd.reason}`);
+        const wsOnlyArray = evaluateTrustPolicy({ toolName: 'Edit', rawInput: { paths: ['src/plain.txt', '\t'] }, context: ctx });
+        assert.equal(wsOnlyArray.decision, 'deny', 'whitespace-only array item must be denied');
+      }
+      // Benign control: an EMPTY operand carries no filesystem identity; the ordinary decision for
+      // the remaining well-formed operand is unchanged (allow-listed -> allow).
+      const emptyOperand = evaluateTrustPolicy({ toolName: 'Edit', rawInput: { file_path: '', path: 'src/plain.txt' }, context: benignCtx });
+      assert.equal(emptyOperand.decision, 'allow', `empty operand must not affect the decision: ${emptyOperand.reason}`);
+      const emptyCwdOperand = evaluateTrustPolicy({ toolName: 'Edit', rawInput: { file_path: 'src/plain.txt', cwd: '' }, context: benignCtx });
+      assert.equal(emptyCwdOperand.decision, 'allow', `empty cwd operand must not affect the decision: ${emptyCwdOperand.reason}`);
       // Arrays and structured change lists carry raw spellings too.
       const paddedArray = evaluateTrustPolicy({ toolName: 'Edit', rawInput: { paths: ['src/plain.txt', ' src/other.txt'] }, context: benignCtx });
       assert.equal(paddedArray.decision, 'deny');
@@ -5149,7 +5171,9 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
       const benignCrlf = evaluateTrustPolicy({ toolName: 'apply_patch', rawInput: '*** Begin Patch\r\n*** Update File: src/plain.txt\r\n@@\r\n-a\r\n+b\r\n*** End Patch\r\n', context: benignCtx });
       assert.equal(benignCrlf.decision, 'allow', `CRLF patch must stay allowed: ${benignCrlf.reason}`);
       const benignEmptyName = evaluateTrustPolicy({ toolName: 'apply_patch', rawInput: '*** Begin Patch\n*** Update File: \n*** End Patch', context: benignCtx });
-      assert.notEqual(benignEmptyName.decision, 'deny', `whitespace-only name field is not a path identity: ${benignEmptyName.reason}`);
+      assert.notEqual(benignEmptyName.decision, 'deny', `absent name field is not a path identity: ${benignEmptyName.reason}`);
+      const wsOnlyHeaderName = evaluateTrustPolicy({ toolName: 'apply_patch', rawInput: '*** Begin Patch\n*** Update File:  \n*** End Patch', context: benignCtx });
+      assert.equal(wsOnlyHeaderName.decision, 'deny', 'whitespace-only name after the delimiter is a POSIX spelling and must be denied');
       const benignUnified = evaluateTrustPolicy({ toolName: 'apply_patch', rawInput: { input: '--- a/src/plain.txt\n+++ b/src/plain.txt\n@@\n-a\n+b\n' }, context: benignCtx });
       assert.equal(benignUnified.decision, 'allow', `benign unified patch must stay allowed: ${benignUnified.reason}`);
       const benignStamped = evaluateTrustPolicy({ toolName: 'apply_patch', rawInput: { input: '--- a/src/plain.txt\t2024-01-01 00:00:00.000000000 +0000\n+++ b/src/plain.txt\t2024-01-02 00:00:00.000000000 +0000\n@@\n-a\n+b\n' }, context: benignCtx });
@@ -5220,7 +5244,19 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
       const sessionToken = crypto.randomBytes(32).toString('hex');
       const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
       const trustContext = { cwd: repoDir, trustMode: 'sandbox_smart' as const, interactiveApproval: true, allowPaths: ['src/plain.txt'] };
-      mcpServer.registerSession({ sessionId: 'sess_r10_raw', runId: 'run_r10_raw', adapterId: 'claude-code', token: sessionToken, trustContext });
+      mcpServer.registerSession({
+        sessionId: 'sess_r10_raw',
+        runId: 'run_r10_raw',
+        adapterId: 'claude-code',
+        token: sessionToken,
+        trustContext,
+        // Real-shaped relationship ids carried into the persisted permission request row.
+        processRunId: 'prun_r10_raw',
+        workspaceId: 'ws_r10_raw',
+        channelId: 'chan_r10_raw',
+        subtaskId: 'sub_r10_raw',
+        agentId: 'agent_r10_raw',
+      });
       const live = await startMcpHttpServer(mcpServer);
       const client = new Client({ name: 'r10-raw-client', version: '1.0.0' });
       const transport = new StreamableHTTPClientTransport(new URL(live.url), {
@@ -5272,14 +5308,29 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
         const outsideAllow = callApprove({ file_path: 'src/other.txt' });
         await waitForCondition(() => pending.length === pendingStart + 1);
         const grantId = pending[pendingStart]!;
+        // The interactive request is a REAL persisted row carrying the session relationships.
+        const persisted = broker.get(grantId);
+        assert.ok(persisted, 'permission request must be persisted');
+        assert.equal(persisted.status, 'pending');
+        assert.equal(persisted.sessionId, 'sess_r10_raw');
+        assert.equal(persisted.runId, 'run_r10_raw');
+        assert.equal(persisted.processRunId, 'prun_r10_raw');
+        assert.equal(persisted.workspaceId, 'ws_r10_raw');
+        assert.equal(persisted.channelId, 'chan_r10_raw');
         assert.equal(broker.resolve(grantId, 'allow_session').status, 'resolved');
         const granted = await outsideAllow;
         assert.equal(granted['decision'], 'allow_session');
-        // Cache hit for the exact unpadded spelling (control proving the grant is live).
+        // The grant is LIVE in the broker's session cache for the exact unpadded spelling.
+        const grantedKey = computeSessionGrantKey({ toolName: 'Edit', category: 'edit', targetPaths: [path.join(repoDir, 'src', 'other.txt')], rawInput: { file_path: 'src/other.txt' } });
+        assert.equal(broker.hasSessionGrant('sess_r10_raw', grantedKey), true, 'allow_session must be cached for the unpadded spelling');
+        // Cache hit for the exact unpadded spelling (control proving the grant is live end-to-end).
+        const pendingBeforeHit = pending.length;
         const cached = await callApprove({ file_path: 'src/other.txt' });
         assert.equal(cached['decision'], 'allow_session', 'unpadded repeat must reuse the session grant');
-        assert.equal(pending.length, pendingStart + 1);
-        // Padded spelling of the SAME granted path: denied before the grant lookup.
+        assert.equal(pending.length, pendingBeforeHit, 'cache hit must not create a new pending request');
+        assert.equal(broker.hasSessionGrant('sess_r10_raw', grantedKey), true, 'grant must remain cached');
+        // Padded spelling of the SAME granted path: denied by raw identity BEFORE the grant lookup,
+        // while the grant is demonstrably live (so only ordering can explain the deny).
         const paddedVsGrant = await callApprove({ file_path: 'src/other.txt ' });
         assert.equal(paddedVsGrant['behavior'], 'deny', 'padded spelling must not reuse the session grant');
         assert.equal(paddedVsGrant['decision'], 'deny');
