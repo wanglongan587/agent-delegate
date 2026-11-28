@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { IncomingMessage, ServerResponse } from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { StateRootSecurityError } from '../config/index.js';
 import { SandboxError } from '../sandbox/types.js';
-import type { DaemonRequestContext, DaemonRouteDefinition } from './types.js';
-import type { DriverRunService } from './driver-run-service.js';
-import type { DoctorService } from '../doctor/doctor-service.js';
-import type { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
+import type { DaemonRequestContext, DaemonRouteDefinition, ReadJsonBodyOptions } from './types.js';
+import { createLoopbackSecurityPolicy } from '../security/headers.js';
 import { HttpRequestError } from './http-utils.js';
-import { createM5Routes } from './m5-routes.js';
+import { createM5Routes, type M5RouteDeps } from './m5-routes.js';
 import { api, cleanupDir, makeIsolatedEnv, startM5Daemon } from './m5-test-fixture.js';
 
 /**
@@ -41,34 +41,68 @@ function findRoute(routes: readonly DaemonRouteDefinition[], method: string, p: 
   return route;
 }
 
-const unusedDoctor = { getCachedReport: () => null } as unknown as DoctorService;
-const unusedMcpServer = {} as McpPermissionServer;
+/** Every unused dependency member throws so an unexpected call by the create route fails loudly. */
+function unusedMember(name: string): never {
+  throw new Error(`${name} must not be called by POST /api/driver-runs in this harness`);
+}
+
+const unusedDoctor: M5RouteDeps['doctor'] = {
+  getCachedReport: () => unusedMember('doctor.getCachedReport'),
+  getOrScan: () => unusedMember('doctor.getOrScan'),
+  scan: () => unusedMember('doctor.scan'),
+};
+
+const unusedMcpServer: M5RouteDeps['mcpServer'] = {
+  handleNodeRequest: () => unusedMember('mcpServer.handleNodeRequest'),
+};
+
+/**
+ * Real `DaemonRequestContext` built from unbound `node:http` objects (no socket is ever connected and
+ * no port is bound). The create handler only touches `readJsonBody`/`sendJson`; `req`/`res` are read
+ * exclusively by `/mcp`, which this harness never invokes.
+ */
+function buildRequestContext(body: unknown, onSendJson: (statusCode: number) => void): DaemonRequestContext {
+  const req = new IncomingMessage(new net.Socket());
+  req.method = 'POST';
+  req.url = '/api/driver-runs';
+  const res = new ServerResponse(req);
+  return {
+    req,
+    res,
+    method: 'POST',
+    pathname: '/api/driver-runs',
+    searchParams: new URLSearchParams(),
+    params: {},
+    securityPolicy: createLoopbackSecurityPolicy({ boundPort: 1, daemonToken: 'm6-provenance-harness-token' }),
+    readJsonBody: async <T = unknown>(_options?: ReadJsonBodyOptions) => body as T,
+    sendJson: (statusCode: number) => {
+      onSendJson(statusCode);
+    },
+    sendError: () => {
+      assert.fail('route must not call sendError directly');
+    },
+  };
+}
 
 async function invokeCreateRoute(
   createError: unknown,
   body: unknown,
 ): Promise<{ thrown: unknown; sentStatus: number | null }> {
-  const runs = {
+  const runs: M5RouteDeps['runs'] = {
     create: async () => {
       throw createError;
     },
-  } as unknown as DriverRunService;
+    abort: () => unusedMember('runs.abort'),
+    get: () => unusedMember('runs.get'),
+    listPermissions: () => unusedMember('runs.listPermissions'),
+    resolvePermission: () => unusedMember('runs.resolvePermission'),
+  };
   const route = findRoute(createM5Routes({ doctor: unusedDoctor, runs, mcpServer: unusedMcpServer }), 'POST', '/api/driver-runs');
   let thrown: unknown = null;
   let sentStatus: number | null = null;
-  const ctx = {
-    method: 'POST',
-    pathname: '/api/driver-runs',
-    searchParams: new URLSearchParams(),
-    params: {},
-    readJsonBody: async <T>() => body as T,
-    sendJson: (statusCode: number) => {
-      sentStatus = statusCode;
-    },
-    sendError: () => {
-      assert.fail('route must not call sendError directly');
-    },
-  } as unknown as DaemonRequestContext;
+  const ctx = buildRequestContext(body, (statusCode) => {
+    sentStatus = statusCode;
+  });
   try {
     await route.handler(ctx);
   } catch (err) {

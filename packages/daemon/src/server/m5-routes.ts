@@ -21,11 +21,16 @@ import type { DoctorService } from '../doctor/doctor-service.js';
 import type { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
 import type { DaemonRouteDefinition, DaemonRouteHandler } from './types.js';
 
+/**
+ * Structural surface the M5 route handlers actually use from the real services. Production wiring
+ * (`cli/m5-serve-config.ts`) passes the full `DoctorService` / `DriverRunService` / `McpPermissionServer`
+ * instances, which satisfy these `Pick`s by construction; tests may pass minimal structural stubs.
+ */
 export interface M5RouteDeps {
-  readonly doctor: DoctorService;
-  readonly runs: DriverRunService;
+  readonly doctor: Pick<DoctorService, 'getCachedReport' | 'getOrScan' | 'scan'>;
+  readonly runs: Pick<DriverRunService, 'abort' | 'create' | 'get' | 'listPermissions' | 'resolvePermission'>;
   /** Must be constructed with `daemonToken` so `/mcp` rejects the master token with 403 and unknown tokens with 401. */
-  readonly mcpServer: McpPermissionServer;
+  readonly mcpServer: Pick<McpPermissionServer, 'handleNodeRequest'>;
   /** Max bytes for small JSON bodies (doctor scan, permission resolve). Defaults to 4096. */
   readonly smallBodyMaxBytes?: number;
   /** Max bytes for `POST /api/driver-runs` bodies (default 1 MiB). */
