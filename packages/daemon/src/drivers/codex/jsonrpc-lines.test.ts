@@ -91,6 +91,55 @@ describe('codex jsonrpc-lines (pure)', () => {
     assert.equal(client.pendingCount, 0);
   });
 
+  it('registers the pending entry BEFORE write: a response delivered during the write await still resolves; close during write rejects the awaited request (no unhandled rejection)', async () => {
+    const client = new JsonRpcLineClient({ defaultRequestTimeoutMs: 5_000 });
+    // The transport answers synchronously while write() is still pending —
+    // the correlator must already know the id when the response line arrives.
+    const answeringWrite = async (line: string): Promise<void> => {
+      const msg = JSON.parse(line) as { id: number; method: string };
+      client.onLine({
+        line: JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { echoed: msg.method } }),
+        filePath: '/logs/run_race/agent.jsonl',
+        byteOffset: 0,
+        byteLength: 10,
+      });
+      await Promise.resolve();
+    };
+    const answered = await client.request(answeringWrite, 'initialize', {});
+    assert.deepEqual(answered, { echoed: 'initialize' });
+    assert.equal(client.pendingCount, 0);
+
+    // close() racing the write await must reject the SAME promise the caller
+    // awaits — never a detached promise that becomes an unhandledRejection.
+    const closingWrite = async (): Promise<void> => {
+      client.close();
+      await Promise.resolve();
+    };
+    await assert.rejects(
+      client.request(closingWrite, 'thread/start', {}),
+      (err: unknown) => err instanceof JsonRpcRequestError && err.code === 'TRANSPORT_CLOSED',
+    );
+    assert.equal(client.pendingCount, 0);
+  });
+
+  it('a failing write cleans up the pending entry and surfaces the transport error', async () => {
+    const client = new JsonRpcLineClient({ defaultRequestTimeoutMs: 5_000 });
+    const brokenWrite = async (): Promise<void> => {
+      throw new Error('EPIPE: stdin closed');
+    };
+    await assert.rejects(client.request(brokenWrite, 'turn/start', {}), /EPIPE/);
+    assert.equal(client.pendingCount, 0);
+    // The client stays usable for subsequent requests after a write failure.
+    const written: string[] = [];
+    const ok = client.request(async (line: string) => {
+      written.push(line);
+    }, 'turn/start', {});
+    await Promise.resolve();
+    client.onLine({ line: JSON.stringify({ jsonrpc: '2.0', id: 2, result: { turnId: 'turn_x' } }), filePath: 'f', byteOffset: 0, byteLength: 10 });
+    assert.deepEqual(await ok, { turnId: 'turn_x' });
+    assert.equal(written.length, 1);
+  });
+
   it('respond()/respondError()/notify() emit exact JSON-RPC lines; close() rejects pending with TRANSPORT_CLOSED and is idempotent', async () => {
     const written: string[] = [];
     const write = async (line: string): Promise<void> => {

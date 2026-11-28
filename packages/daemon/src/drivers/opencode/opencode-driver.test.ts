@@ -206,6 +206,31 @@ describe('F18 OpenCodeDriver — live fake-opencode (serve + SSE primary)', () =
     }
   });
 
+  it('trust policy: full_trust auto-allows (reply once), readOnly auto-denies (reply reject) — no broker rows', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-policy-');
+    try {
+      const driver = makeDriver(h);
+      const full = await runTurn(driver, h, '[scenario:permission-hang] push', { trustMode: 'full_trust', sessionId: 'sess_ofull' });
+      assert.equal(full.result.status, 'completed');
+      assert.match(full.result.text, /Approved \(once\) and executed: git push origin main/);
+      assert.ok(!full.events.some((e) => e.type === 'permission_requested'));
+      assert.ok(!full.events.some((e) => e.type === 'permission_resolved'));
+
+      const ro = await runTurn(driver, h, '[scenario:permission-hang] push', { readOnly: true, sessionId: 'sess_oro' });
+      assert.equal(ro.result.status, 'completed');
+      assert.match(ro.result.text, /Permission rejected for: git push origin main/);
+      assert.ok(!ro.events.some((e) => e.type === 'permission_requested'));
+      const finished = firstOfType(ro.events, 'tool_call_finished')!;
+      assert.equal(finished.isError, true);
+      assert.equal(finished.output, 'Permission rejected');
+      assert.equal(h.broker.pendingCount(), 0);
+      assert.equal(await checkGitClean(h.repoDir), true);
+      assert.equal(h.supervisor.activeCount, 0);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
   it('resume-memory across a NEW serve process: POST /session {id} recalls OPEN-42', { timeout: 60_000 }, async () => {
     const h = createLiveHarness('ad-m5-oc-resume-');
     try {
@@ -709,6 +734,34 @@ describe('F18 OpenCodeDriver — misc contracts', () => {
       }
       log.close();
       assert.throws(() => log.append('sse', {}), /closed/);
+      log.close();
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('DriverFrameLog.open derives <logsDir>/<runId> from the serve log basename even when logsDir contains _serve segments', async () => {
+    const h = createLiveHarness('ad-m5-oc-framelog2-');
+    try {
+      // A state root whose own path contains `_serve` must not confuse the
+      // derivation: only the BASENAME of the serve run dir is stripped.
+      const trickyLogs = path.join(h.tmp, 'state_serve', 'logs');
+      const serveDir = path.join(trickyLogs, 'run_fl2_serve');
+      fs.mkdirSync(serveDir, { recursive: true, mode: 0o700 });
+      const serveLog = path.join(serveDir, 'agent.jsonl');
+      fs.writeFileSync(serveLog, '', { mode: 0o600 });
+      const log = DriverFrameLog.open(serveLog);
+      assert.equal(log.filePath, path.join(trickyLogs, 'run_fl2', 'driver-events.jsonl'));
+      assert.ok(!log.filePath.includes('run_fl2_serve'));
+      const p = log.append('sse', { type: 'session.idle', properties: { sessionID: 'ses_x' } });
+      assert.equal(p.filePath, log.filePath);
+      assert.equal(p.byteOffset, 0);
+      const frame = JSON.parse(readDriverFrame(p)) as { seq: number; source: string; observedAt: string; event: { type: string; properties: { sessionID: string } } };
+      assert.equal(frame.seq, 1);
+      assert.equal(frame.source, 'sse');
+      assert.equal(frame.event.type, 'session.idle');
+      assert.equal(frame.event.properties.sessionID, 'ses_x');
+      assert.equal(Buffer.byteLength(readDriverFrame(p), 'utf8'), p.byteLength);
       log.close();
     } finally {
       await h.cleanup();

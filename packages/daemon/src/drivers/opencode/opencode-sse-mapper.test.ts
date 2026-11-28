@@ -75,6 +75,38 @@ describe('opencode-sse-mapper (pure)', () => {
     }
   });
 
+  it('step-finish surfaces the part reason as stopReason on the events result (no-step-finish parts carry none)', () => {
+    const withReason = mapServeEvent(
+      { type: 'message.part.updated', properties: { part: { type: 'step-finish', reason: 'stop', cost: 0.0018, tokens: { input: 105, output: 38, reasoning: 10, cache: { read: 12, write: 0 } } } } },
+      P,
+      CTX,
+    );
+    assert.equal(withReason.kind, 'events');
+    if (withReason.kind === 'events') {
+      assert.equal(withReason.stopReason, 'stop');
+      assert.equal(withReason.events[0]!.type, 'usage_updated');
+    }
+    const lengthReason = mapServeEvent(
+      { type: 'message.part.updated', properties: { part: { type: 'step-finish', reason: 'length', tokens: { input: 1, output: 2 } } } },
+      P,
+      CTX,
+    );
+    assert.equal(lengthReason.kind === 'events' ? lengthReason.stopReason : null, 'length');
+    // A step-finish without a reason must not fabricate one.
+    const noReason = mapServeEvent(
+      { type: 'message.part.updated', properties: { part: { type: 'step-finish', tokens: { input: 1, output: 2 } } } },
+      P,
+      CTX,
+    );
+    assert.equal(noReason.kind, 'events');
+    if (noReason.kind === 'events') {
+      assert.equal(noReason.stopReason, undefined);
+    }
+    // Non-step-finish parts never carry a stopReason.
+    const text = mapServeEvent({ type: 'message.part.updated', properties: { part: { type: 'text', text: 'Hello' }, delta: 'Hello' } }, P, CTX);
+    assert.equal(text.kind === 'events' ? text.stopReason : 'not-events', undefined);
+  });
+
   it('maps terminal events: session.idle, session.error (RateLimitError 429 / UnknownError), MessageAbortedError -> aborted', () => {
     assert.deepEqual(mapServeEvent({ type: 'session.idle', properties: { sessionID: 'ses_abc' } }, P, CTX), { kind: 'terminal', terminal: { kind: 'idle' } });
     const rl = mapServeEvent({ type: 'session.error', properties: { sessionID: 'ses_abc', error: { name: 'RateLimitError', data: { message: '429 Too Many Requests', statusCode: 429 } } } }, P, CTX);

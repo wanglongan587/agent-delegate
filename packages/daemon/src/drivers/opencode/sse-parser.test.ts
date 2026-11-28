@@ -66,6 +66,21 @@ describe('opencode sse-parser (pure)', () => {
     assert.deepEqual(parseSseJson({ data: '[1]' }), [1]);
   });
 
+  it('treats a colon-less line as a field with an empty value (SSE spec): data dispatches, event resets, id clears', () => {
+    const p = new SseFrameParser();
+    // `data` with no colon appends an empty data line; the frame still dispatches.
+    assert.deepEqual(p.push('data\ndata: x\n\n'), [{ data: '\nx' }]);
+    // `event` with no colon resets the event type to the empty string.
+    assert.deepEqual(p.push('event: custom\nevent\ndata: y\n\n'), [{ data: 'y', event: '' }]);
+    // `id` with no colon sets the id to the empty string.
+    assert.deepEqual(p.push('id: 7\nid\ndata: z\n\n'), [{ data: 'z', id: '' }]);
+    // An unknown colon-less field is ignored entirely (no frame on the blank line).
+    assert.deepEqual(p.push('unknownfield\n\n'), []);
+    // A lone colon-less `data` still dispatches one empty-data frame.
+    assert.deepEqual(p.push('data\n\n'), [{ data: '' }]);
+    assert.equal(p.bufferedBytes, 0);
+  });
+
   it('drops an oversized incomplete buffer instead of growing unbounded', () => {
     const p = new SseFrameParser({ maxBufferBytes: 64 });
     assert.deepEqual(p.push('x'.repeat(100)), []);
