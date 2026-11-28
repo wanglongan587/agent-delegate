@@ -616,6 +616,11 @@ export class PiDriver {
     const snapshot = parser.snapshot();
     const nativeSessionId = parser.nativeSessionId();
     const stopReason = parser.stopReason() ?? undefined;
+    // Single normalization for CLASSIFICATION only (matches classifyTurnFailure, which trims
+    // and case-folds): padded/mixed-case forms like "Length", " length ", "ERROR\n", " aborted "
+    // must hit the same failure/abort gates as their exact forms. The RAW stopReason stays in
+    // emitted result fields and diagnostic messages — nothing user-visible changes.
+    const normalizedStopReason = stopReason?.trim().toLowerCase();
     const piErrorMessage = parser.errorMessage();
     const usage = parser.usage();
     const durationMs = Date.now() - startedAtMs;
@@ -669,7 +674,7 @@ export class PiDriver {
     // limit and the answer is truncated — the requested work did NOT complete. It must fail
     // with reason 'error' (classifyTurnFailure maps a non-abort/non-429 stopReason to 'error'),
     // never `completed`. `error` / `aborted` / 429 paths are unchanged.
-    const stopIsError = stopReason === 'error' || stopReason === 'length' || piErrorMessage !== null;
+    const stopIsError = normalizedStopReason === 'error' || normalizedStopReason === 'length' || piErrorMessage !== null;
     if (stopIsError) {
       const message = piErrorMessage ?? `Pi reported stopReason "${stopReason ?? 'unknown'}".`;
       const reason = classifyTurnFailure({
@@ -714,7 +719,7 @@ export class PiDriver {
       return failed('failed', 'error', PI_MISSING_SESSION_ID_MESSAGE);
     }
 
-    const stopIsAbort = stopReason !== undefined && /^(?:aborted|cancelled|canceled)$/i.test(stopReason);
+    const stopIsAbort = normalizedStopReason !== undefined && /^(?:aborted|cancelled|canceled)$/.test(normalizedStopReason);
     if (stopIsAbort) {
       return failed('aborted', 'aborted', messageOrDefault(piErrorMessage));
     }

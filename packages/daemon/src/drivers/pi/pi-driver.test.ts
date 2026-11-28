@@ -822,6 +822,62 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
     }
   });
 
+  it('M6 P6b: padded/mixed-case stopReason variants hit the same gates (length/error ⇒ failed, abort forms ⇒ aborted, benign stop ⇒ completed)', T, async () => {
+    const h = await createHarness('ad-m6w1-pi-norm-');
+    try {
+      const cases: ReadonlyArray<{ readonly raw: string; readonly status: 'failed' | 'aborted' | 'completed'; readonly reason?: 'error' | 'aborted' }> = [
+        { raw: 'Length', status: 'failed', reason: 'error' },
+        { raw: 'LENGTH', status: 'failed', reason: 'error' },
+        { raw: ' length ', status: 'failed', reason: 'error' },
+        { raw: 'length\n', status: 'failed', reason: 'error' },
+        { raw: 'Error', status: 'failed', reason: 'error' },
+        { raw: ' error ', status: 'failed', reason: 'error' },
+        { raw: 'ERROR\n', status: 'failed', reason: 'error' },
+        { raw: ' aborted ', status: 'aborted', reason: 'aborted' },
+        { raw: 'Aborted', status: 'aborted', reason: 'aborted' },
+        { raw: ' CANCELLED ', status: 'aborted', reason: 'aborted' },
+        { raw: 'Canceled\n', status: 'aborted', reason: 'aborted' },
+        // Negative control: benign padded/mixed-case stop must STILL complete.
+        { raw: ' stop ', status: 'completed' },
+        { raw: 'Stop', status: 'completed' },
+        { raw: 'STOP\n', status: 'completed' },
+      ];
+      for (const tc of cases) {
+        const bin = path.join(h.tmp, `pi-norm-stub-${h.runId('n')}`);
+        const frames = [
+          { type: 'session', id: 'pi_norm_sess_1' },
+          { type: 'turn_start' },
+          { type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'partial' } },
+          {
+            type: 'agent_end',
+            messages: [{ role: 'assistant', stopReason: tc.raw, content: [{ type: 'text', text: 'partial' }] }],
+          },
+        ];
+        const emit = frames.map((f) => `process.stdout.write(${JSON.stringify(`${JSON.stringify(f)}\n`)});`).join('\n');
+        fs.writeFileSync(bin, `#!/usr/bin/env node\nprocess.stdin.resume();\n${emit}\nprocess.exit(0);\n`, { mode: 0o755 });
+
+        const handle = makeDriver(h).startTurn(baseRequest(h, { runId: h.runId('run_pi_norm'), binaryPath: bin }));
+        const events = await collect(handle);
+        const result = await handle.result;
+        const label = `stopReason=${JSON.stringify(tc.raw)}`;
+        assert.equal(result.status, tc.status, label);
+        if (tc.status === 'completed') {
+          assert.equal(events.some((e) => e.type === 'turn_failed'), false, `${label}: benign stop must not fail`);
+          assert.equal(events.some((e) => e.type === 'turn_completed'), true, `${label}: benign stop must complete`);
+        } else {
+          assert.equal(events.some((e) => e.type === 'turn_completed'), false, `${label}: must not complete`);
+          const failedEvents = events.filter((e) => e.type === 'turn_failed');
+          assert.equal(failedEvents.length, 1, `${label}: exactly one turn_failed`);
+          assert.equal(failedEvents[0]?.type === 'turn_failed' && failedEvents[0].reason, tc.reason, label);
+        }
+        // Raw form preserved in the emitted result (nothing user-visible changes).
+        assert.equal(result.stopReason, tc.raw, `${label}: raw stopReason preserved`);
+      }
+    } finally {
+      await h.cleanup();
+    }
+  });
+
   it('zero repo pollution invariant on a pristine harness repo', T, async () => {
     const h = await createHarness('ad-m5-pi-');
     try {
