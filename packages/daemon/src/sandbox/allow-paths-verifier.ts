@@ -1257,8 +1257,8 @@ function parseAlternatesEntries(
   rawContent: string,
   maxEntries: number,
 ):
-  | { readonly exceeded: true }
-  | { readonly invalidUtf8: true }
+  | { readonly exceeded: true; readonly invalidUtf8: false }
+  | { readonly exceeded: false; readonly invalidUtf8: true }
   | { readonly exceeded: false; readonly invalidUtf8: false; readonly entries: readonly string[] } {
   const buf = Buffer.from(rawContent, 'utf8');
   const entries: string[] = [];
@@ -1355,11 +1355,11 @@ function parseAlternatesEntries(
         // a U+FFFD-substituted pathname that differs from the one Git would open.
         const decoded = decodeEntryBytes(Buffer.from(outBytes));
         if (decoded === null) {
-          return { invalidUtf8: true };
+          return { exceeded: false, invalidUtf8: true };
         }
         entries.push(decoded);
         if (entries.length > maxEntries) {
-          return { exceeded: true };
+          return { exceeded: true, invalidUtf8: false };
         }
         pos = i < buf.length ? i + 1 : buf.length;
         continue;
@@ -1371,11 +1371,11 @@ function parseAlternatesEntries(
     if (end > pos && buf[pos] !== 0x23 /* '#' */) {
       const decoded = decodeEntryBytes(buf.subarray(pos, end));
       if (decoded === null) {
-        return { invalidUtf8: true };
+        return { exceeded: false, invalidUtf8: true };
       }
       entries.push(decoded);
       if (entries.length > maxEntries) {
-        return { exceeded: true };
+        return { exceeded: true, invalidUtf8: false };
       }
     }
     pos = nlIdx === -1 ? buf.length : nlIdx + 1;
