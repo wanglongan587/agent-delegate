@@ -18,7 +18,7 @@
 | M2 | F4–F8 | ✅ DONE |
 | M3 | F9–F12 daemon HTTP/WS 核心 + 薄 CLI | ✅ DONE（517 probes） |
 | **M4** | F13–F15 沙箱 / AgentDriver 核心 / 权限代理 MCP / Fake CLI 桩 | ✅ DONE（R11 `6d70405` 5/5 PASS，154/154） |
-| M5 | F16–F20 四个 CLI 驱动(claude-code/codex/opencode/pi)、Doctor+Codex 配额、daemon HTTP/WS//mcp+CLI 集成 | ⏳ 未开始 |
+| M5 | F16–F20 四个 CLI 驱动(claude-code/codex/opencode/pi)、Doctor+Codex 配额、daemon HTTP/WS//mcp+CLI 集成 | 🟡 IN_PROGRESS（已提交：F20 Doctor/Quota `3d6a49e`、F16+F19 `cfd02f0`、server/CLI 接线 `9e25a42`；F17/F18 codex/opencode 未提交，在 worker_2 工作区） |
 | M6 | 跑通全部 276 E2E（Tier 1–4）+ Tier 5 对抗加固 + 独立 Victory Audit | ⏳ 未开始 |
 
 ### M4 精确断点（2026-11-28 本地，M4 **DONE** @ `6d70405`）
@@ -36,6 +36,14 @@
 - 之前 F15（Fake CLI）与 PermissionBroker 已多轮 clean；剩余边界只在 `trust-guard.ts` 与 `allow-paths-verifier.ts`。
 - 子编排器 `sub_orch_m4_2_gen3`（已用 15/20 次 dispatch）；项目编排器目录 `teamwork_preview_orchestrator_m1_m2_4`。
 - **建议**：代码未变，沿用 auditor CLEAN；重跑 reviewer×2 + challenger×1~2 即可关闭 M4 → 在 `PROJECT.md` 里程碑表把 M4 标 DONE → 进入 M5。
+
+### M5 断点（2026-11-28 15:20 本地）
+- `sub_orch_m5_1`（conv `107d20ba-b409-48f4-8005-0c79a05a749a`）在 15:19–15:20 连续收到两次 HTTP 403（`Consumer is forbidden`，账号/路由额度类错误），中断前已推进：
+  - 已提交并推送：`3d6a49e`（F20 DoctorService + CodexQuotaClient）、`cfd02f0`（F16 ClaudeCodeDriver + F19 PiDriver + `drivers/_shared/`）、`9e25a42`（driver-run-service + m5-routes + CLI doctor/run/abort/approve + daemon serve 接线 + 测试）。
+  - 未提交：`packages/daemon/src/drivers/{codex,opencode}/`（worker_2 `m5_r1_worker_2` 的 F17/F18，目录在工作区）。
+  - worker_3 记录：server 8/8 单测 Windows 通过，m5-routes 7 测试 + CLI 5 测试编译通过，WSL 集成验证未跑。
+- 蓝图：`.agents/teamwork/m5_r1_explorer_{1,2,3}/handoff.md`。范围裁定：`_shared/` 纯工具 OK；`driver-events.jsonl` rawPointer 需放 `logs/<runId>/` 且偏移可切片验证；**禁止**新增 `AGENT_DELEGATE_{CODEX,OPENCODE}_MODE` 生产 env（用 wrapper bin 注入 fallback）；`probe()` 可 execFile，turn 必须 spawnManaged。
+- 续跑：若 403 持续，换新会话/账号后用第 5 节提示词 + 本节断点继续；先让 worker_2 提交 codex/opencode，再补 WSL 全套验证（基线 154/154 @ `7a99b74`，M5 新测试未计入）→ 5 路验证波。
 
 ## 3. 状态文件在哪（为什么要还原）
 - `.agents/teamwork/`（编排器/子编排器 BRIEFING、DISPATCH、DEAD_ENDS、GATE_STATUS、各 agent 的 handoff.md/progress.md、`ORIGINAL_REQUEST.md`）被 `.gitignore` 忽略（F1 测试要求它保持忽略），所以**不直接入库**。
