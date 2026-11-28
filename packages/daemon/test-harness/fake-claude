@@ -536,39 +536,43 @@ async function main() {
         // normalizer and the rawPointer slicing path to exercise. Frame shape is identical to the
         // happy-tools branch above. The malformed banner/truncated lines and the giant text_delta
         // above are unchanged, and the result/exit below are unchanged.
-        await writeJsonLine({
-          type: 'assistant',
-          session_id: sessionId,
-          message: {
-            id: `msg_malformed_tool_${Date.now()}`,
-            type: 'message',
-            role: 'assistant',
-            model: opts.model,
-            content: [
-              {
-                type: 'tool_use',
-                id: 'toolu_malformed_01',
-                name: 'Read',
-                input: { file_path: 'README.md' },
-              },
-            ],
-          },
-        });
-        await writeJsonLine({
-          type: 'user',
-          session_id: sessionId,
-          message: {
-            role: 'user',
-            content: [
-              {
-                type: 'tool_result',
-                tool_use_id: 'toolu_malformed_01',
-                content: '# README\nSimulated read output.',
-                is_error: false,
-              },
-            ],
-          },
-        });
+        // Opt-out (`emitToolFrame: false` in FAKE_CLI_SCENARIO) lets the M5 unit test pin the
+        // exact junk-only event sequence while the M6 E2E pair keeps the default-ON valid frame.
+        if (scenarioCfg.emitToolFrame !== false) {
+          await writeJsonLine({
+            type: 'assistant',
+            session_id: sessionId,
+            message: {
+              id: `msg_malformed_tool_${Date.now()}`,
+              type: 'message',
+              role: 'assistant',
+              model: opts.model,
+              content: [
+                {
+                  type: 'tool_use',
+                  id: 'toolu_malformed_01',
+                  name: 'Read',
+                  input: { file_path: 'README.md' },
+                },
+              ],
+            },
+          });
+          await writeJsonLine({
+            type: 'user',
+            session_id: sessionId,
+            message: {
+              role: 'user',
+              content: [
+                {
+                  type: 'tool_result',
+                  tool_use_id: 'toolu_malformed_01',
+                  content: '# README\nSimulated read output.',
+                  is_error: false,
+                },
+              ],
+            },
+          });
+        }
         await writeJsonLine({
           type: 'result',
           subtype: 'success',
