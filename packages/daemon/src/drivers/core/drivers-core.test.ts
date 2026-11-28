@@ -5156,11 +5156,16 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
       assert.equal(benignStamped.decision, 'allow', `timestamped unified headers must stay allowed: ${benignStamped.reason}`);
       const benignDevNull = evaluateTrustPolicy({ toolName: 'apply_patch', rawInput: { input: '--- /dev/null\n+++ b/src/plain.txt\n@@\n-a\n+b\n' }, context: benignCtx });
       assert.equal(benignDevNull.decision, 'allow', `/dev/null old header must stay allowed: ${benignDevNull.reason}`);
-      // A deletion CONTENT line that happens to start with `-- x ` is not a path operand (its
-      // next line is not a `+++` header). The categorizer may still list it as a target; the
-      // raw-identity classifier must not deny on it.
+      // A deletion CONTENT line that happens to start with `-- x ` is not a path operand for the
+      // raw-identity classifier (its next line is not a `+++` header): it is never DENIED on raw
+      // identity. (The categorizer still lists `old text` as an ordinary target, so with
+      // allowPaths active the pre-existing allowPaths `ask` applies - unchanged behaviour.)
       const dashContent = evaluateTrustPolicy({ toolName: 'apply_patch', rawInput: { input: '--- a/src/plain.txt\n+++ b/src/plain.txt\n@@\n--- old text \n++ new\n' }, context: benignCtx });
-      assert.equal(dashContent.decision, 'allow', `deletion content line must not be treated as a padded path: ${dashContent.reason}`);
+      assert.notEqual(dashContent.decision, 'deny', `deletion content line must never be a raw-identity denial: ${dashContent.reason}`);
+      assert.doesNotMatch(dashContent.reason, /leading or trailing whitespace/);
+      // Without an allowPaths restriction the same content line is an ordinary allow.
+      const dashContentNoAllow = evaluateTrustPolicy({ toolName: 'apply_patch', rawInput: { input: '--- a/src/plain.txt\n+++ b/src/plain.txt\n@@\n--- old text \n++ new\n' }, context: { cwd: repoDir, trustMode: 'sandbox_smart', interactiveApproval: true } });
+      assert.equal(dashContentNoAllow.decision, 'allow', `deletion content line without allowPaths must stay allowed: ${dashContentNoAllow.reason}`);
       // Padded filename spellings ARE path identities and are denied: begin-patch header with
       // an extra leading space, unified new header, and unified old header (true `---`/`+++` pair).
       const paddedHeader = evaluateTrustPolicy({ toolName: 'apply_patch', rawInput: '*** Begin Patch\n*** Update File:  src/plain.txt\n@@\n-a\n+b\n*** End Patch', context: benignCtx });
