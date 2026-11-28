@@ -775,7 +775,11 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
       const { daemon, world } = suiteCtl;
       const repo = world.createGitRepo({ label: 'f15-rl-repo' });
       const scenFile = world.writeScenario(
-        { scenario: 'rate-limit', usedPercent: 97 },
+        // The documented scenario contract overrides quota via the NESTED `quota` object
+        // (test-harness/scenario-controller.mjs buildCodexQuotaResult reads
+        // `scenarioConfig.quota.primary.usedPercent`); a top-level `usedPercent` is not part of
+        // that contract, so the stub correctly falls back to 100 for [scenario:rate-limit].
+        { scenario: 'rate-limit', quota: { primary: { usedPercent: 97 } } },
         'codex-rl-97.json'
       );
 
