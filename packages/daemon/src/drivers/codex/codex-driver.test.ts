@@ -742,9 +742,8 @@ describe('F17 CodexDriver — misc contracts', () => {
     try {
       const driver = makeDriver(h);
       await assert.rejects(driver.resolvePermission('perm_missing', 'allow_once'), /Unknown permission request/);
-      const outcome = await h.broker.requestApproval({ runId: 'run_c_misc', sessionId: 'sess_misc', adapterId: 'codex', toolName: 'commandExecution', category: 'bash', description: 'x', command: 'ls' });
-      const pending = h.broker.pendingCount();
-      assert.equal(pending, 1);
+      const outcome = h.broker.requestApproval({ runId: 'run_c_misc', sessionId: 'sess_misc', adapterId: 'codex', toolName: 'commandExecution', category: 'bash', description: 'x', command: 'ls' });
+      assert.equal(h.broker.pendingCount(), 1);
       await driver.disposeSession('sess_misc');
       assert.equal(h.broker.pendingCount(), 0);
       const settled = await outcome;
