@@ -198,7 +198,10 @@ export class CodexAppServerClient {
         this.options.initializeTimeoutMs,
       );
     } catch (err) {
-      await exitWatch;
+      // Do NOT wait for the child here: a live child that refuses `initialize`
+      // (e.g. -32601 from an older build) must fail the handshake immediately;
+      // reaping is the caller's `kill()`/`close()` job. The exit watch is already
+      // attached and observed, so it can never surface as an unhandled rejection.
       throw err;
     }
     if (!isRecord(result)) {
