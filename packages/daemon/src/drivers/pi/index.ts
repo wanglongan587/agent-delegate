@@ -4,11 +4,13 @@ export {
   PI_CODING_AGENT_DIR_ENV,
   PI_DRIVER_CAPABILITIES,
   PI_SESSION_FILE_NAME,
+  PI_SESSION_STATE_DIR_NAME,
   type PiDriverOptions,
   PiDriver,
   type PiSessionResolution,
   type PiTurnPlan,
   buildPiTurnPlan,
+  filterPiSessionStatePaths,
   resolvePiSessionPath,
 } from './pi-driver.js';
 export {

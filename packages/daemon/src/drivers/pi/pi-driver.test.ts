@@ -21,7 +21,7 @@ import {
   type TurnFailed,
   waitForCondition,
 } from '../_shared/driver-test-harness.js';
-import { buildPiTurnPlan, PiDriver, resolvePiSessionPath } from './pi-driver.js';
+import { buildPiTurnPlan, filterPiSessionStatePaths, PiDriver, resolvePiSessionPath } from './pi-driver.js';
 import { PI_MISSING_SESSION_ID_MESSAGE } from './pi-stream-parser.js';
 
 const T = { timeout: TEST_TIMEOUT_MS };
@@ -476,6 +476,73 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
     } finally {
       await h.cleanup();
     }
+  });
+
+  it('cwd-less request falls back to sandboxDir cwd: Pi session-state write under pi-agent/ is NOT out-of-scope (real mounter)', T, async () => {
+    const h = await createHarness('ad-m5-pi-');
+    try {
+      // Mirrors the F20 service behavior when the REST request carries no cwd: the driver
+      // falls back to `cwd = sandboxDir`, so the real verifier sees `pi-agent/session.jsonl`
+      // appear inside the verified workspace. That is Pi bookkeeping, not an agent edit.
+      const driver = new PiDriver({ supervisor: h.supervisor, broker: h.broker, env: h.env, mounter: h.mounter });
+      const handle = driver.startTurn(baseRequest(h, { runId: 'run_pi_sandbox_cwd', cwd: undefined, prompt: '[scenario:happy-tools] hello pi' }));
+      const events = await collect(handle);
+      const result = await handle.result;
+      assert.equal(result.status, 'completed', result.errorMessage ?? '');
+      assert.equal(result.outOfScopePaths, undefined);
+      assert.deepEqual(types(events).slice(-2), ['usage_updated', 'turn_completed']);
+      assert.equal(h.supervisor.specs[0]!.cwd, h.sandboxDir);
+      const sessionPath = path.join(h.sandboxDir, 'pi-agent', 'session.jsonl');
+      assert.equal(fs.existsSync(sessionPath), true);
+      assert.equal(result.nativeSessionId !== null, true);
+      // The user workspace itself stayed pristine.
+      assert.equal(await checkGitClean(h.repoDir), true);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('cwd-less fallback still fails on REAL out-of-scope edits next to pi-agent/ (real mounter)', T, async () => {
+    const h = await createHarness('ad-m5-pi-');
+    try {
+      const driver = new PiDriver({ supervisor: h.supervisor, broker: h.broker, env: h.env, mounter: h.mounter });
+      const handle = driver.startTurn(baseRequest(h, { runId: 'run_pi_sandbox_oos', cwd: undefined }));
+      const seen: string[] = [];
+      void (async () => {
+        for await (const ev of handle.events) {
+          seen.push(ev.type);
+        }
+      })();
+      // A real user-file edit inside the (sandbox-as-)workspace, outside allowPaths.
+      await waitForCondition(() => seen.includes('text_delta'));
+      fs.writeFileSync(path.join(h.sandboxDir, 'rogue.txt'), 'agent edit\n', 'utf8');
+      const result = await handle.result;
+      assert.equal(result.status, 'failed');
+      assert.equal(result.failureReason, 'error');
+      assert.deepEqual(result.outOfScopePaths, ['rogue.txt']);
+      assert.match(result.errorMessage!, /^Out-of-scope workspace edits detected: rogue\.txt$/);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('filterPiSessionStatePaths: only agent-dir-internal paths are exempt, and only when the dir is inside cwd', () => {
+    const cwd = path.resolve('/tmp/ws');
+    const inside = path.join(cwd, 'pi-agent');
+    assert.deepEqual(
+      filterPiSessionStatePaths(cwd, inside, ['pi-agent/session.jsonl', 'pi-agent/models.json', 'rogue.txt', 'pi-agentish/x']),
+      ['rogue.txt', 'pi-agentish/x'],
+    );
+    // Agent dir outside the workspace (normal sandbox layout): nothing is exempt.
+    assert.deepEqual(
+      filterPiSessionStatePaths(cwd, path.resolve('/tmp/other/pi-agent'), ['pi-agent/session.jsonl']),
+      ['pi-agent/session.jsonl'],
+    );
+    // Agent dir === cwd: no relative prefix exists → nothing is exempt (no blanket bypass).
+    assert.deepEqual(filterPiSessionStatePaths(cwd, cwd, ['session.jsonl']), ['session.jsonl']);
+    // Parent-traversal agent dir: nothing is exempt.
+    assert.deepEqual(filterPiSessionStatePaths(cwd, path.resolve('/tmp/pi-agent'), ['x']), ['x']);
+    assert.deepEqual(filterPiSessionStatePaths(cwd, inside, []), []);
   });
 
   it('signal: pre-aborted → no spawn & aborted; mid-turn abort → aborted', T, async () => {

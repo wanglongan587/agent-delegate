@@ -63,6 +63,13 @@ export const PI_CODING_AGENT_DIR_ENV = 'PI_CODING_AGENT_DIR';
 export const PI_SESSION_FILE_NAME = 'session.jsonl';
 export const PI_AGENT_DIR_NAME = 'pi-agent';
 export const DEFAULT_PI_GRACE_MS = 3000;
+/**
+ * Pi's own session bookkeeping lives inside its agent dir (`session.jsonl`, models cache, …).
+ * When the session file sits INSIDE the verified workspace (e.g. the F20 service falls back to
+ * `cwd = sandboxDir`), that subtree is driver-managed state, not a user workspace edit, and is
+ * excluded from post-turn allowPaths verification. Edits anywhere else stay fully verified.
+ */
+export const PI_SESSION_STATE_DIR_NAME = PI_AGENT_DIR_NAME;
 const ABORT_MESSAGE = 'Turn aborted by user.';
 const DEFAULT_LIST_MODELS_TIMEOUT_MS = 10_000;
 
@@ -615,7 +622,7 @@ export class PiDriver {
           readOnly: req.readOnly,
         });
         if (!verification.ok) {
-          outOfScope = verification.outOfScopePaths;
+          outOfScope = filterPiSessionStatePaths(plan.cwd, plan.agentDir, verification.outOfScopePaths);
         }
       } catch (err) {
         verifyError = err;
@@ -682,4 +689,24 @@ export class PiDriver {
 
 function messageOrDefault(message: string | null): string {
   return message !== null && message.trim().length > 0 ? message : ABORT_MESSAGE;
+}
+
+/**
+ * Removes reported out-of-scope paths that lie inside Pi's own session-state directory
+ * (`<sandboxDir>/pi-agent` by default) WHEN that directory is inside the verified workspace.
+ * The Pi CLI writes its session JSONL there on every turn; that write is driver infrastructure,
+ * not an agent workspace edit. Paths outside the agent dir are returned untouched, and nothing
+ * is filtered when the agent dir lives outside the workspace (the normal sandbox layout).
+ */
+export function filterPiSessionStatePaths(
+  cwd: string,
+  agentDir: string,
+  outOfScopePaths: readonly string[],
+): readonly string[] {
+  const rel = path.relative(path.resolve(cwd), path.resolve(agentDir));
+  if (rel.length === 0 || rel.startsWith('..') || path.isAbsolute(rel)) {
+    return outOfScopePaths;
+  }
+  const prefix = rel.split(path.sep).join('/') + '/';
+  return outOfScopePaths.filter((p) => !p.startsWith(prefix));
 }
