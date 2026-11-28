@@ -13,6 +13,8 @@ import {
 } from '@agent-delegate/shared';
 import { HttpRequestError } from './http-utils.js';
 import { DriverRunServiceError, type DriverRunService } from './driver-run-service.js';
+import { StateRootSecurityError } from '../config/index.js';
+import { SandboxError, type SandboxErrorCode } from '../sandbox/types.js';
 import type { DoctorService } from '../doctor/doctor-service.js';
 import type { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
 import type { DaemonRouteDefinition, DaemonRouteHandler } from './types.js';
@@ -38,6 +40,42 @@ function invalidBody(message: string, details?: unknown): HttpRequestError {
   return new HttpRequestError(400, 'INVALID_BODY', message, details !== undefined ? { details } : undefined);
 }
 
+/**
+ * Sandbox rejection codes that describe an invalid client-supplied skill specification
+ * (non-existent path, missing SKILL.md, unsafe name, duplicate, escape/symlink/ownership
+ * refusal). These are request problems, not daemon faults.
+ */
+const CLIENT_SKILL_SANDBOX_CODES: ReadonlySet<SandboxErrorCode> = new Set<SandboxErrorCode>([
+  'INVALID_SKILL',
+  'MISSING_SKILL_MD',
+  'INVALID_SKILL_NAME',
+  'DUPLICATE_SKILL_NAME',
+  'SKILL_PATH_ESCAPE',
+]);
+
+/**
+ * Typed sandbox rejections of client-supplied mount inputs (skillPaths today) surface from
+ * `mountSession` as `SandboxError` / `StateRootSecurityError`. They must be client errors
+ * (400 INVALID_BODY naming the offending path), never unhandled 500s. Everything else —
+ * including `SANDBOX_CORRUPTED`, git/baseline failures and raw filesystem errors — stays a
+ * genuine internal error so real faults are not masked as 400s.
+ */
+function mapSandboxMountError(err: unknown): void {
+  if (err instanceof SandboxError && CLIENT_SKILL_SANDBOX_CODES.has(err.code)) {
+    throw invalidBody(err.message);
+  }
+  if (
+    err instanceof StateRootSecurityError &&
+    (err.code === 'INVALID_PATH' ||
+      err.code === 'SYMLINK_REJECTED' ||
+      err.code === 'NOT_A_DIRECTORY' ||
+      err.code === 'NOT_A_REGULAR_FILE' ||
+      err.code === 'WRONG_OWNER')
+  ) {
+    throw invalidBody(err.message);
+  }
+}
+
 function mapRunServiceError(err: unknown): never {
   if (err instanceof DriverRunServiceError) {
     switch (err.code) {
@@ -50,6 +88,7 @@ function mapRunServiceError(err: unknown): never {
         throw invalidBody(err.message, err.details);
     }
   }
+  mapSandboxMountError(err);
   throw err;
 }
 
