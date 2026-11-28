@@ -264,7 +264,7 @@ function postMcp(body, mcpSessionId) {
       jsonrpc: '2.0',
       id: 3,
       method: 'tools/call',
-      params: { name: 'approve_tool', arguments: { tool_name: 'Edit', input: { file_path: 'allowed/b.txt' }, tool_use_id: 'tu_2' } },
+      params: { name: 'approve_tool', arguments: { tool_name: 'Edit', input: { file_path: 'allowed/a.txt' }, tool_use_id: 'tu_2' } },
     },
     mcpSessionId
   );
