@@ -121,6 +121,34 @@ function legacyFullRefsDigest(repoDir: string, gitDir: string, gitCommonDir: str
   return hash.digest('hex');
 }
 
+/** Test-side reader for the scoped refs digest encoding (`<hex>#H\0<name>\0<value>\0O\0<branch>...`). */
+function parseScopedRefsDigestForTest(digest: string): {
+  readonly hex: string;
+  readonly heads: ReadonlyMap<string, string>;
+  readonly owned: ReadonlySet<string>;
+} {
+  const idx = digest.indexOf('#');
+  if (idx === -1) {
+    return { hex: digest, heads: new Map(), owned: new Set() };
+  }
+  const tokens = digest.slice(idx + 1).split('\0');
+  const heads = new Map<string, string>();
+  const owned = new Set<string>();
+  let i = 0;
+  while (i < tokens.length) {
+    if (tokens[i] === 'H') {
+      heads.set(tokens[i + 1]!, tokens[i + 2]!);
+      i += 3;
+    } else if (tokens[i] === 'O') {
+      owned.add(tokens[i + 1]!);
+      i += 2;
+    } else {
+      throw new Error(`malformed scoped refs digest token at ${i}: ${JSON.stringify(tokens[i])}`);
+    }
+  }
+  return { hex: digest.slice(0, idx), heads, owned };
+}
+
 describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifier', () => {
   it('enforces 0700 dirs and 0600 files under umask(0000) and umask(0077) without chmodding external ancestors', () => {
     const tmpBase = makeTempDir('ad-m4-umask-');
@@ -642,10 +670,10 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       assert.equal(baseline.gitStatusClean, false);
 
       // Write allowed file inside src/ (including UTF-8 spaces) -> untouched dirty files ignored!
-      fs.writeFileSync(path.join(repoDir, 'src', 'hello 涓栫晫.ts'), 'export const hi = 1;\n', 'utf8');
+      fs.writeFileSync(path.join(repoDir, 'src', 'hello 世界.ts'), 'export const hi = 1;\n', 'utf8');
       const okRes = await verifyAllowPaths(repoDir, baseline, ['src/']);
       assert.equal(okRes.ok, true);
-      assert.deepEqual(okRes.changedPaths, ['src/hello 涓栫晫.ts']);
+      assert.deepEqual(okRes.changedPaths, ['src/hello 世界.ts']);
 
       // Invalid allowPaths rejected upfront
       for (const badAllow of ['.git', '.GIT', '.git::$DATA', '.gi\u200ct', 'GIT~1', '../x']) {
@@ -1120,6 +1148,11 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       // 1j. Deterministic Priority BFS + fail-closed truncation test (`maxNestedGitScanDirs: 5`)
       const bfsRepo = path.join(tmpBase, 'repo-bfs');
       initGitRepo(bfsRepo);
+      // The deferred `node_modules` subtree is Git-ignored, so its deliberate truncation is
+      // NOT a Git-visible blind spot (an unignored one fails closed: see R9 workspace budget test).
+      fs.writeFileSync(path.join(bfsRepo, '.gitignore'), 'node_modules/\n', 'utf8');
+      runGit(bfsRepo, ['add', '.gitignore']);
+      runGit(bfsRepo, ['commit', '-m', 'ignore node_modules']);
       for (let i = 1; i <= 6; i += 1) {
         fs.mkdirSync(path.join(bfsRepo, 'node_modules', `pkg-${i}`), { recursive: true });
       }
@@ -1360,7 +1393,9 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       const refsRepo = path.join(tmpBase, 'repo-refs');
       initGitRepo(refsRepo);
       const refsBase = await captureWorkspaceBaseline(refsRepo);
-      assert.ok(typeof refsBase.refsDigest === 'string' && refsBase.refsDigest.length === 64);
+      // Opaque digest: 64-hex digest over non-branch refs, optionally followed by `#` and the
+      // NUL-separated per-branch snapshot (plain repo: `H\0refs/heads/main\0<oid>`).
+      assert.ok(typeof refsBase.refsDigest === 'string' && /^[0-9a-f]{64}(#|$)/.test(refsBase.refsDigest), `unexpected refsDigest shape: ${refsBase.refsDigest}`);
 
       // 4a. `git branch evil-branch`
       runGit(refsRepo, ['branch', 'evil-branch']);
@@ -2055,7 +2090,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       };
 
       // =========================================================================
-      // T1a: Legacy Stripped WorkspaceBaseline 鈥?Normal Repo (Reviewer 2 Blocking 1)
+      // T1a: Legacy Stripped WorkspaceBaseline — Normal Repo (Reviewer 2 Blocking 1)
       // =========================================================================
       {
         const repo = path.join(tmpBase, 't1a-repo');
@@ -2090,7 +2125,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       }
 
       // =========================================================================
-      // T1b: Legacy Stripped WorkspaceBaseline 鈥?Linked Worktree
+      // T1b: Legacy Stripped WorkspaceBaseline — Linked Worktree
       // =========================================================================
       {
         const mainRepo = path.join(tmpBase, 't1b-main');
@@ -2137,7 +2172,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       }
 
       // =========================================================================
-      // T2a: Symlinked .git/ Subdirs (R5-FAIL-3a 鈥?all 6 subdirs)
+      // T2a: Symlinked .git/ Subdirs (R5-FAIL-3a — all 6 subdirs)
       // =========================================================================
       {
         const repo = path.join(tmpBase, 't2a-repo');
@@ -2575,11 +2610,11 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         // (iii) Iteration 7 (Reviewer 1 Finding 3): objects/info/alternates C-style octal escapes
         // (\040, \141, UTF-8 \303\251), quoted trailing space & multi-entry lines, unquoted
         // trailing space (with & without final \n), and unquoted relative leading space
-        // (" alt_lead", " #notcomment") 鈥?all failing fast <500ms across captureWorkspaceBaseline,
+        // (" alt_lead", " #notcomment") — all failing fast <500ms across captureWorkspaceBaseline,
         // checkGitClean, and verifyAllowPaths from clean baseline (ZERO .git/ writes!).
         {
           const altSpace = path.join(tmpBase, 't6c alt space');
-          const altUtf8 = path.join(tmpBase, 't6c_alt_茅');
+          const altUtf8 = path.join(tmpBase, 't6c_alt_é');
           const altTrail = path.join(tmpBase, 't6c_alt_trail ');
           const altNoNl = path.join(tmpBase, 't6c_alt_nonl ');
           const altSecond = path.join(tmpBase, 't6c_alt_second');
@@ -2759,6 +2794,41 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         const ufffdBase = await captureWorkspaceBaseline(repo);
         assert.equal(ufffdBase.mode, 'git', 'R8: legitimate U+FFFD alternates entry must not be rejected');
       }
+
+      // ------------------------------------------------------------------------
+      // Verification route: the protected root pointer `.git/objects/info/alternates` is NOT
+      // edited after the baseline (that would legitimately trip the fast metadata guard). A
+      // SUBMODULE alternates file (`.git/modules/<m>/objects/info/alternates`, swept by the
+      // structural pre-Git walk) is created during the turn instead, so the attributable
+      // encoding reason surfaces from the alternates decoder itself.
+      // ------------------------------------------------------------------------
+      {
+        const repo = path.join(tmpBase, 'r9-alt-utf8-verify');
+        initGitRepo(repo);
+        const modObjectsInfo = path.join(repo, '.git', 'modules', 'sub', 'objects', 'info');
+        fs.mkdirSync(modObjectsInfo, { recursive: true });
+        const subBase = await captureWorkspaceBaseline(repo);
+        assert.equal(subBase.mode, 'git');
+
+        const subAlt = path.join(modObjectsInfo, 'alternates');
+        fs.writeFileSync(subAlt, Buffer.concat([Buffer.from('/tmp/r9_bad_', 'utf8'), Buffer.from([0xff]), Buffer.from('\n', 'utf8')]));
+        const subRaw = await verifyAllowPaths(repo, subBase, ['src']);
+        assert.equal(subRaw.ok, false, 'R9: verify must fail closed on raw non-UTF8 submodule alternates');
+        assert.ok(
+          subRaw.violations.some(
+            (v) => v.reason === 'git_metadata_protected' && v.message.includes('alternates_invalid_utf8'),
+          ),
+          `R9: expected alternates_invalid_utf8 from the structural sweep, got ${JSON.stringify(subRaw.violations)}`,
+        );
+
+        fs.writeFileSync(subAlt, '"/tmp/r9_bad_\\377"\n', 'utf8');
+        const subOctal = await verifyAllowPaths(repo, subBase, ['src']);
+        assert.ok(
+          subOctal.ok === false &&
+            subOctal.violations.some((v) => v.message.includes('alternates_invalid_utf8')),
+          `R9: expected alternates_invalid_utf8 for octal-escaped submodule alternates, got ${JSON.stringify(subOctal.violations)}`,
+        );
+      }
     } finally {
       fs.rmSync(tmpBase, { recursive: true, force: true });
     }
@@ -2843,8 +2913,8 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
   it('Iteration 9 regressions (F13): PRIMARY workspace safety-scan budget exhaustion stops required Git calls; deferred node_modules truncation keeps its deliberate behaviour', async () => {
     const tmpBase = makeTempDir('ad-m4-r9-f13-ws-');
     try {
-      // ---- (A) Directory budget: 6 benign top-level directories, budget 3. Root is examined,
-      //          then the remaining primary subtrees are UNEXAMINED -> no `git status` may run.
+      // ---- (A) Directory budget: 6 benign COMMITTED top-level directories, budget 3. Root is
+      //          examined, then the remaining primary subtrees are UNEXAMINED -> no `git status`.
       {
         const repo = path.join(tmpBase, 'ws-dirs');
         initGitRepo(repo);
@@ -2852,6 +2922,8 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
           fs.mkdirSync(path.join(repo, `pkg_${i}`), { recursive: true });
           fs.writeFileSync(path.join(repo, `pkg_${i}`, 'note.txt'), 'n\n', 'utf8');
         }
+        runGit(repo, ['add', '.']);
+        runGit(repo, ['commit', '-m', 'packages']);
         const small = { maxNestedGitScanDirs: 3 };
         // Control: the SAME repository with the default budget is clean and capturable.
         assert.equal(await checkGitClean(repo), true);
@@ -2867,8 +2939,17 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
             err.message.includes('workspace_scan_dir_limit_exceeded'),
           'R9: captureWorkspaceBaseline must stop before Git on primary workspace dir budget',
         );
+        // Verification route for the SAME primary directory budget (baseline captured with the
+        // default budget, nothing changed in the tree): attributable, before recapture.
+        await assert.rejects(
+          () => verifyAllowPaths(repo, defaultBase, ['src'], small),
+          (err: unknown) =>
+            err instanceof SandboxError &&
+            err.code === 'SNAPSHOT_LIMIT_EXCEEDED' &&
+            err.message.includes('workspace_scan_dir_limit_exceeded'),
+          'R9: verifyAllowPaths must stop before Git on primary workspace dir budget',
+        );
         // (`checkGitClean` exposes no budget knob; its gate is proven with DEFAULT knobs in (B).)
-        void small;
       }
       // ---- (A2) Entry budget through verification: baseline captured with the default budget,
       //          then verified with a tiny entry budget.
@@ -2926,11 +3007,70 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         );
       }
 
-      // ---- (C) Deliberate deferral: a bulky `node_modules` tree over the directory budget keeps
-      //          `truncated === true` but is SAFETY-complete -> capture/check/verify stay clean.
+      // ---- (B2) cwd deeper than the pre-discovery ancestor hop budget (128) INSIDE a repository:
+      //          Git's discovery would climb through unexamined ancestors -> capture / check stop.
+      //          (The pre-discovery sweep precedes the workspace sweep, so it reports first.)
+      {
+        const repo = path.join(tmpBase, 'ws-ancestors');
+        initGitRepo(repo);
+        let deepCwd = repo;
+        for (let i = 1; i <= 130; i += 1) {
+          deepCwd = path.join(deepCwd, 'a');
+        }
+        fs.mkdirSync(deepCwd, { recursive: true });
+        await assert.rejects(
+          () => captureWorkspaceBaseline(deepCwd),
+          (err: unknown) =>
+            err instanceof SandboxError &&
+            err.code === 'GIT_COMMAND_FAILED' &&
+            err.message.includes('ancestor_scan_depth_exceeded'),
+          'R9: captureWorkspaceBaseline must stop before Git when the cwd ancestor chain is unexamined',
+        );
+        await assert.rejects(
+          () => checkGitClean(deepCwd),
+          (err: unknown) =>
+            err instanceof SandboxError &&
+            err.code === 'GIT_COMMAND_FAILED' &&
+            err.message.includes('ancestor_scan_depth_exceeded'),
+          'R9: checkGitClean must stop before Git when the cwd ancestor chain is unexamined',
+        );
+      }
+
+      // ---- (B3) Pre-discovery ancestor chain (NO repository found within 128 levels): the
+      //          remaining ancestors Git's discovery would climb are UNEXAMINED -> stop.
+      {
+        let noRepo = tmpBase;
+        for (let i = 1; i <= 130; i += 1) {
+          noRepo = path.join(noRepo, 'n');
+        }
+        fs.mkdirSync(noRepo, { recursive: true });
+        await assert.rejects(
+          () => captureWorkspaceBaseline(noRepo),
+          (err: unknown) =>
+            err instanceof SandboxError &&
+            err.code === 'GIT_COMMAND_FAILED' &&
+            err.message.includes('ancestor_scan_depth_exceeded'),
+          'R9: captureWorkspaceBaseline must stop before Git when pre-discovery ancestors are unexamined',
+        );
+        await assert.rejects(
+          () => checkGitClean(noRepo),
+          (err: unknown) =>
+            err instanceof SandboxError &&
+            err.code === 'GIT_COMMAND_FAILED' &&
+            err.message.includes('ancestor_scan_depth_exceeded'),
+          'R9: checkGitClean must stop before Git when pre-discovery ancestors are unexamined',
+        );
+      }
+
+      // ---- (C) Deliberate deferral, IGNORED: a bulky Git-ignored `node_modules` tree over the
+      //          directory budget keeps `truncated === true` but is not Git-visible ->
+      //          capture / verify stay clean.
       {
         const repo = path.join(tmpBase, 'ws-deferred');
         initGitRepo(repo);
+        fs.writeFileSync(path.join(repo, '.gitignore'), 'node_modules/\n', 'utf8');
+        runGit(repo, ['add', '.gitignore']);
+        runGit(repo, ['commit', '-m', 'ignore node_modules']);
         for (let i = 1; i <= 8; i += 1) {
           fs.mkdirSync(path.join(repo, 'node_modules', `pkg-${i}`), { recursive: true });
           fs.writeFileSync(path.join(repo, 'node_modules', `pkg-${i}`, 'index.js'), '', 'utf8');
@@ -2941,7 +3081,39 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         assert.equal(base.nestedGitNonNodeModulesTruncated, false);
         assert.equal(base.gitStatusClean, true);
         const res = await verifyAllowPaths(repo, base, ['src'], tiny);
-        assert.equal(res.ok, true, `deferred node_modules must not fail the turn: ${JSON.stringify(res.violations)}`);
+        assert.equal(res.ok, true, `ignored deferred node_modules must not fail the turn: ${JSON.stringify(res.violations)}`);
+      }
+
+      // ---- (D) Deliberate deferral, UNIGNORED: the same bulky tree is Git-visible (untracked,
+      //          not ignored) and left unexamined -> decline automatic allow before Git.
+      {
+        const repo = path.join(tmpBase, 'ws-deferred-unignored');
+        initGitRepo(repo);
+        for (let i = 1; i <= 8; i += 1) {
+          fs.mkdirSync(path.join(repo, 'node_modules', `pkg-${i}`), { recursive: true });
+          fs.writeFileSync(path.join(repo, 'node_modules', `pkg-${i}`, 'index.js'), '', 'utf8');
+        }
+        const tiny = { maxNestedGitScanDirs: 4 };
+        await assert.rejects(
+          () => captureWorkspaceBaseline(repo, tiny),
+          (err: unknown) =>
+            err instanceof SandboxError &&
+            err.code === 'GIT_COMMAND_FAILED' &&
+            err.message.includes('workspace_scan_deferred_unignored'),
+          'R9: unignored unexamined deferred subtree must stop capture before Git',
+        );
+        // With a complete scan (default budget) the same tree is fine: baseline, then verify
+        // with the tiny budget declines with the attributable reason.
+        const complete = await captureWorkspaceBaseline(repo);
+        assert.equal(complete.nestedGitScanTruncated, false);
+        await assert.rejects(
+          () => verifyAllowPaths(repo, complete, ['src'], tiny),
+          (err: unknown) =>
+            err instanceof SandboxError &&
+            err.code === 'SNAPSHOT_LIMIT_EXCEEDED' &&
+            err.message.includes('workspace_scan_deferred_unignored'),
+          'R9: unignored unexamined deferred subtree must stop verify before Git',
+        );
       }
     } finally {
       fs.rmSync(tmpBase, { recursive: true, force: true });
@@ -2966,7 +3138,10 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         initGitRepo(mainRepo);
         runGit(mainRepo, ['worktree', 'add', '-b', 'linked-branch', linked]);
         const mainBase = await captureWorkspaceBaseline(mainRepo);
-        assert.match(mainBase.refsDigest ?? '', /^[0-9a-f]{64}#refs\/heads\/linked-branch$/);
+        const mainParsed = parseScopedRefsDigestForTest(mainBase.refsDigest ?? '');
+        assert.deepEqual([...mainParsed.owned].sort(), ['refs/heads/linked-branch'], JSON.stringify(mainParsed));
+        assert.deepEqual([...mainParsed.heads.keys()].sort(), ['refs/heads/linked-branch', 'refs/heads/main'], JSON.stringify(mainParsed));
+        assert.equal(mainParsed.owned.has('refs/heads/main'), false, 'main reader must never exclude its own branch');
         commitIn(linked, 'linked.txt', 'linked advance');
         const res = await verifyAllowPaths(mainRepo, mainBase, [], { readOnly: true, allowWholeWorkspace: true });
         assert.equal(refsViolation(res), false, `R9: linked advance must not be attributed to main: ${JSON.stringify(res.violations)}`);
@@ -2986,68 +3161,119 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         initGitRepo(mainRepo);
         runGit(mainRepo, ['worktree', 'add', '-b', 'ro-branch', linked]);
         const roBase = await captureWorkspaceBaseline(linked);
-        assert.match(roBase.refsDigest ?? '', /^[0-9a-f]{64}#refs\/heads\/main$/);
+        const linkedParsed = parseScopedRefsDigestForTest(roBase.refsDigest ?? '');
+        assert.deepEqual([...linkedParsed.owned].sort(), ['refs/heads/main'], 'linked reader must mark the MAIN checkout branch as owned');
+        assert.equal(linkedParsed.owned.has('refs/heads/ro-branch'), false, 'linked reader must never exclude its own branch');
         commitIn(mainRepo, 'main.txt', 'main advance');
         const res = await verifyAllowPaths(linked, roBase, [], { readOnly: true, allowWholeWorkspace: true });
         assert.equal(refsViolation(res), false, `R9: main advance must not be attributed to linked: ${JSON.stringify(res.violations)}`);
         assert.equal(res.ok, true, `R9: linked read-only turn stays clean: ${JSON.stringify(res.violations)}`);
       }
 
-      // ---- (C) Topology change DURING the turn: creation of a linked worktree (new branch) and
-      //          retirement of a linked worktree (branch kept) with NO ref value change.
+      // ---- (C) Topology change DURING the turn in a LINKED reader (wtA): creation / retirement /
+      //          re-checkout of OTHER checkouts with no owned-ref change attributed to wtA, while
+      //          wtA's OWN branch stays protected across the same topology change.
       {
         const mainRepo = path.join(tmpBase, 'refs-topo');
         const wtA = path.join(tmpBase, 'refs-topo-a');
         const wtB = path.join(tmpBase, 'refs-topo-b');
+        const wtC = path.join(tmpBase, 'refs-topo-c');
+        const wtD = path.join(tmpBase, 'refs-topo-d');
         initGitRepo(mainRepo);
-        runGit(mainRepo, ['worktree', 'add', '-b', 'topo-a', wtA]);
+        // Legal punctuation in a branch name (comma, `#`, space-free) proves the scope encoding
+        // is invertible (NUL-separated), not a legal-separator split.
+        runGit(mainRepo, ['worktree', 'add', '-b', 'topo,a#1', wtA]);
         runGit(mainRepo, ['worktree', 'add', '-b', 'topo-b', wtB]);
-        // Review wtA; create a third worktree during the turn.
         const aBase = await captureWorkspaceBaseline(wtA);
-        runGit(mainRepo, ['worktree', 'add', '-b', 'topo-c', path.join(tmpBase, 'refs-topo-c')]);
-        const createdRes = await verifyAllowPaths(wtA, aBase, [], { readOnly: true, allowWholeWorkspace: true });
-        assert.equal(refsViolation(createdRes), false, `R9: worktree creation must not be attributed: ${JSON.stringify(createdRes.violations)}`);
-        assert.equal(createdRes.ok, true);
-        // Review wtA; retire wtB during the turn (its branch `topo-b` is kept).
+        const topoParsed = parseScopedRefsDigestForTest(aBase.refsDigest ?? '');
+        // Legal punctuation (`topo,a#1`) round-trips: the encoding is NUL-separated, not a
+        // legal-separator split.
+        assert.deepEqual(
+          [...topoParsed.owned].sort(),
+          ['refs/heads/main', 'refs/heads/topo-b'],
+          `scope must list exactly the other checkouts: ${JSON.stringify(topoParsed)}`,
+        );
+        assert.ok(topoParsed.heads.has('refs/heads/topo,a#1'), 'punctuated own branch must be snapshotted verbatim');
+
+        // (C1) Topology-only creation control: the branch is PRE-CREATED before the baseline and
+        //      the worktree is only REGISTERED during the turn (no ref value change at all).
+        runGit(mainRepo, ['branch', 'topo-c']);
+        const aBasePre = await captureWorkspaceBaseline(wtA);
+        runGit(mainRepo, ['worktree', 'add', wtC, 'topo-c']);
+        const registered = await verifyAllowPaths(wtA, aBasePre, [], { readOnly: true, allowWholeWorkspace: true });
+        assert.equal(refsViolation(registered), false, `R9: registering a worktree on a pre-existing branch must not be attributed: ${JSON.stringify(registered.violations)}`);
+
+        // (C2) Creation with a NEW branch during the turn (`worktree add -b`): the new branch is
+        //      owned by the other checkout -> tolerated (not attributed to wtA).
         const aBase2 = await captureWorkspaceBaseline(wtA);
-        runGit(mainRepo, ['worktree', 'remove', '--force', wtB]);
-        const retiredRes = await verifyAllowPaths(wtA, aBase2, [], { readOnly: true, allowWholeWorkspace: true });
-        assert.equal(refsViolation(retiredRes), false, `R9: worktree retirement must not be attributed: ${JSON.stringify(retiredRes.violations)}`);
-        assert.equal(retiredRes.ok, true, JSON.stringify(retiredRes.violations));
-        // Control: a NEW unowned branch created by the reviewed turn is still attributed.
+        runGit(mainRepo, ['worktree', 'add', '-b', 'topo-d', wtD]);
+        const created = await verifyAllowPaths(wtA, aBase2, [], { readOnly: true, allowWholeWorkspace: true });
+        assert.equal(refsViolation(created), false, `R9: worktree creation with a new branch must not be attributed: ${JSON.stringify(created.violations)}`);
+
+        // (C3) Retirement during the turn (branch kept): not attributed.
         const aBase3 = await captureWorkspaceBaseline(wtA);
+        runGit(mainRepo, ['worktree', 'remove', '--force', wtD]);
+        const retired = await verifyAllowPaths(wtA, aBase3, [], { readOnly: true, allowWholeWorkspace: true });
+        assert.equal(refsViolation(retired), false, `R9: worktree retirement must not be attributed: ${JSON.stringify(retired.violations)}`);
+        assert.equal(retired.ok, true, JSON.stringify(retired.violations));
+
+        // (C4) Existing UNOWNED branch newly checked out AND advanced by the sibling during the
+        //      turn: owned by the other checkout at verification -> not attributed.
+        runGit(mainRepo, ['branch', 'existing-unowned']);
+        const aBase4 = await captureWorkspaceBaseline(wtA);
+        runGit(mainRepo, ['worktree', 'add', wtD, 'existing-unowned']);
+        commitIn(wtD, 'newly_owned.txt', 'existing branch newly checked out and advanced');
+        const newlyOwned = await verifyAllowPaths(wtA, aBase4, [], { readOnly: true, allowWholeWorkspace: true });
+        assert.equal(refsViolation(newlyOwned), false, `R9: existing branch newly checked out by a sibling must not be attributed: ${JSON.stringify(newlyOwned.violations)}`);
+
+        // (C5) Linked reader's OWN branch across the same topology change: still attributed.
+        const aBase5 = await captureWorkspaceBaseline(wtA);
+        runGit(mainRepo, ['worktree', 'add', '-b', 'topo-e', path.join(tmpBase, 'refs-topo-e')]);
+        commitIn(wtA, 'own.txt', 'own advance across topology change');
+        const ownAcross = await verifyAllowPaths(wtA, aBase5, [], { readOnly: true, allowWholeWorkspace: true });
+        assert.equal(refsViolation(ownAcross), true, 'R9: linked reader own branch change must be attributed across a topology change');
+
+        // (C6) Control: a NEW unowned branch created by the reviewed turn is still attributed.
+        const aBase6 = await captureWorkspaceBaseline(wtA);
         runGit(wtA, ['branch', 'unowned-new']);
-        const unownedRes = await verifyAllowPaths(wtA, aBase3, [], { readOnly: true, allowWholeWorkspace: true });
+        const unownedRes = await verifyAllowPaths(wtA, aBase6, [], { readOnly: true, allowWholeWorkspace: true });
         assert.equal(refsViolation(unownedRes), true, 'R9: unowned branch creation must be attributed');
         runGit(wtA, ['branch', '-D', 'unowned-new']);
         // Control: a tag created during the turn is still attributed.
-        const aBase4 = await captureWorkspaceBaseline(wtA);
+        const aBase7 = await captureWorkspaceBaseline(wtA);
         runGit(wtA, ['tag', 'r9-during-turn']);
-        const tagRes = await verifyAllowPaths(wtA, aBase4, [], { readOnly: true, allowWholeWorkspace: true });
+        const tagRes = await verifyAllowPaths(wtA, aBase7, [], { readOnly: true, allowWholeWorkspace: true });
         assert.equal(refsViolation(tagRes), true, 'R9: tag creation must be attributed');
       }
 
       // ---- (D) Legacy persisted baseline: a single full hash produced by the previous release
       //          (`56deee7` format: raw `for-each-ref` output + sorted extra loose/pseudo refs, no
-      //          scope) is still accepted on an unchanged repository, and real drift is still
-      //          attributed. The hash is generated with the prior release's exact recipe.
+      //          scope) is still accepted on an unchanged repository (in a MAIN and in a LINKED
+      //          reader), and real drift is still attributed.
       {
-        const repo = path.join(tmpBase, 'refs-legacy');
-        initGitRepo(repo);
-        const current = await captureWorkspaceBaseline(repo);
-        assert.ok(current.gitDir !== null && current.gitCommonDir !== null);
-        const legacyDigest = legacyFullRefsDigest(repo, current.gitDir, current.gitCommonDir);
-        assert.match(legacyDigest, /^[0-9a-f]{64}$/);
-        assert.notEqual(legacyDigest, current.refsDigest, 'legacy recipe must differ from the scoped encoding');
-        // Serialize the baseline the way the older release did (full hash, no scope).
-        const legacyBaseline = { ...current, refsDigest: legacyDigest };
-        const legacyRes = await verifyAllowPaths(repo, legacyBaseline, [], { readOnly: true, allowWholeWorkspace: true });
-        assert.equal(refsViolation(legacyRes), false, `R9: legacy full-hash baseline must be accepted unchanged: ${JSON.stringify(legacyRes.violations)}`);
-        assert.equal(legacyRes.ok, true);
-        // Real drift (tag) under a legacy baseline is still attributed.
-        runGit(repo, ['tag', 'legacy-drift']);
-        const legacyDriftRes = await verifyAllowPaths(repo, legacyBaseline, [], { readOnly: true, allowWholeWorkspace: true });
-        assert.equal(refsViolation(legacyDriftRes), true, 'R9: legacy baseline must still attribute real drift');
+        for (const linkedReader of [false, true]) {
+          const mainRepo = path.join(tmpBase, linkedReader ? 'refs-legacy-main' : 'refs-legacy');
+          initGitRepo(mainRepo);
+          let reader = mainRepo;
+          if (linkedReader) {
+            reader = path.join(tmpBase, 'refs-legacy-linked');
+            runGit(mainRepo, ['worktree', 'add', '-b', 'legacy-ro', reader]);
+          }
+          const current = await captureWorkspaceBaseline(reader);
+          assert.ok(current.gitDir !== null && current.gitCommonDir !== null);
+          const legacyDigest = legacyFullRefsDigest(reader, current.gitDir, current.gitCommonDir);
+          assert.match(legacyDigest, /^[0-9a-f]{64}$/);
+          assert.notEqual(legacyDigest, current.refsDigest, 'legacy recipe must differ from the scoped encoding');
+          // Serialize the baseline the way the older release did (full hash, no scope).
+          const legacyBaseline = { ...current, refsDigest: legacyDigest };
+          const legacyRes = await verifyAllowPaths(reader, legacyBaseline, [], { readOnly: true, allowWholeWorkspace: true });
+          assert.equal(refsViolation(legacyRes), false, `R9: legacy full-hash baseline must be accepted unchanged (${linkedReader ? 'linked' : 'main'}): ${JSON.stringify(legacyRes.violations)}`);
+          assert.equal(legacyRes.ok, true);
+          // Real drift (tag) under a legacy baseline is still attributed.
+          runGit(reader, ['tag', linkedReader ? 'legacy-drift-linked' : 'legacy-drift']);
+          const legacyDriftRes = await verifyAllowPaths(reader, legacyBaseline, [], { readOnly: true, allowWholeWorkspace: true });
+          assert.equal(refsViolation(legacyDriftRes), true, 'R9: legacy baseline must still attribute real drift');
+        }
       }
     } finally {
       fs.rmSync(tmpBase, { recursive: true, force: true });

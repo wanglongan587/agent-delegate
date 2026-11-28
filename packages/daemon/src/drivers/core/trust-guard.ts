@@ -154,8 +154,16 @@ function resolvePhysicalPathErrorAware(absPath: string): PhysicalResolution {
       return { ok: false, reason: 'Target path traverses a non-directory component.' };
     }
 
+    if (retainedMissing) {
+      // Creation-tail SUFFIX rule: once a component is missing the kernel never reaches any
+      // later component, so the rest of the path is retained verbatim (only `..` is refused
+      // above). No restriction is derived from same-named entries under other parents.
+      missingTail.push(seg);
+      continue;
+    }
+
     const candidate = resolved.endsWith('/') ? `${resolved}${seg}` : `${resolved}/${seg}`;
-    let lst: fs.Stats | null = null;
+    let lst: fs.Stats;
     try {
       lst = fs.lstatSync(candidate);
     } catch (err) {
@@ -167,13 +175,6 @@ function resolvePhysicalPathErrorAware(absPath: string): PhysicalResolution {
       retainedMissing = true;
       missingTail.push(seg);
       continue;
-    }
-
-    if (retainedMissing) {
-      return {
-        ok: false,
-        reason: 'Target path has an existing component below a missing ancestor; resolution is ambiguous.',
-      };
     }
 
     if (lst.isSymbolicLink()) {
@@ -242,6 +243,32 @@ function tryRealpathNearestAncestor(absPath: string): PhysicalResolution {
 }
 
 /**
+ * Physically resolves an EXISTING directory (workspace root, tool working directory). These
+ * are never creation paths: a missing, non-directory or unresolvable input yields `null` so the
+ * caller fails closed instead of deriving decisions from a lexical or partially missing root.
+ * Trailing separators are removed (`/` itself is kept).
+ */
+function resolveExistingPhysicalDirectory(dirPath: string): string | null {
+  if (dirPath.includes('\0')) {
+    return null;
+  }
+  let real: string;
+  try {
+    real = fs.realpathSync.native(dirPath);
+  } catch {
+    return null;
+  }
+  try {
+    if (!fs.statSync(real).isDirectory()) {
+      return null;
+    }
+  } catch {
+    return null;
+  }
+  return real.length > 1 && real.endsWith('/') ? real.slice(0, -1) : real;
+}
+
+/**
  * Joins `base` and `relative` while preserving every `.`/`..` component, repeated separator and
  * trailing character of `relative` verbatim (never a lexical `path.join`/`path.resolve`, which
  * would move `..` ahead of a symlink component). `base` must already be a physical path.
@@ -296,21 +323,19 @@ export function resolveWorkspaceRelativePath(
   const rawPosix = trimmed.replace(/\\/g, '/');
   const rawTargetsGit = isGitMetadataPath(rawPosix);
 
-  // The workspace root MUST be physically resolved: a lexical fallback would make every
-  // containment decision below relative to a non-physical directory.
-  const realCwdRes = resolvePhysicalPathErrorAware(path.resolve(cwd));
-  if (!realCwdRes.ok) {
+  // The workspace root MUST be an EXISTING, physically resolved directory: it is not a
+  // creation path, and a lexical fallback would make every containment decision below
+  // relative to a non-physical directory.
+  const realCwd = resolveExistingPhysicalDirectory(path.resolve(cwd));
+  if (realCwd === null) {
     return {
       insideWorkspace: false,
       relativePath: null,
       resolvedPath: null,
       isGitMetadata: rawTargetsGit,
-      reason: `Workspace root could not be physically resolved: ${realCwdRes.reason}`,
+      reason: `Workspace root could not be physically resolved: "${cwd}" is not an existing, readable directory.`,
     };
   }
-  const realCwd = realCwdRes.realPath.endsWith('/') && realCwdRes.realPath.length > 1
-    ? realCwdRes.realPath.slice(0, -1)
-    : realCwdRes.realPath;
 
   // Build the absolute target WITHOUT lexical normalisation so `..` is applied by the physical
   // walker AFTER any symlink component has been expanded (kernel order). The raw spelling is
@@ -6647,7 +6672,20 @@ export function evaluateTrustPolicy(input: TrustPolicyInput): TrustPolicyDecisio
   const resolvedCwds: ResolvedWorkspacePath[] = [];
   if (ctx.cwd !== undefined && cwdPaths.length > 0) {
     for (const cp of cwdPaths) {
-      resolvedCwds.push(resolveWorkspaceRelativePath(ctx.cwd, cp));
+      // A tool working directory is never a creation path: it must exist and be resolvable.
+      const toolCwd = cp.trim().startsWith('/') ? cp.trim() : joinWithoutNormalizing(path.resolve(ctx.cwd), cp.trim());
+      const physicalToolCwd = resolveExistingPhysicalDirectory(toolCwd);
+      if (physicalToolCwd === null) {
+        resolvedCwds.push({
+          insideWorkspace: false,
+          relativePath: null,
+          resolvedPath: null,
+          isGitMetadata: isGitMetadataPath(cp.trim()),
+          reason: `Tool working directory "${cp.trim()}" is not an existing, physically resolvable directory; relative targets are ambiguous.`,
+        });
+        continue;
+      }
+      resolvedCwds.push(resolveWorkspaceRelativePath(ctx.cwd, physicalToolCwd));
     }
   } else if (ctx.cwd === undefined && cwdPaths.length > 0) {
     for (const cp of cwdPaths) {

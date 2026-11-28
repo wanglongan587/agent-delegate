@@ -4781,20 +4781,41 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
         rawInput: { file_path: 'src/app/missing_dir/../secret.txt' },
         context: { cwd: repoDir, trustMode: 'sandbox_smart', interactiveApproval: true },
       });
+      // Public decision-level diagnostic stays the generic outside-workspace wording; the
+      // attributable uncertainty reason is the resolver's (asserted exactly above).
       assert.equal(ambiguousParentPolicy.decision, 'ask');
-      assert.match(ambiguousParentPolicy.reason, /ambiguous/);
+      assert.equal(ambiguousParentPolicy.reason, 'Edit target resolves outside workspace; approval required.');
+      assert.deepEqual(ambiguousParentPolicy.targetPaths, ['src/app/missing_dir/../secret.txt']);
 
-      // (h) Fail closed with an EXACT reason: an EXISTING component below a missing ancestor.
-      //     The fixture actually creates `existing_leaf.txt` so the condition is real.
+      // (h) Creation-tail SUFFIX rule: after the first missing component every later component
+      //     is retained verbatim (the kernel never reaches it); nothing is inferred from
+      //     same-named entries under other parents (`existing_below/` exists as a sibling).
       fs.mkdirSync(path.join(repoDir, 'existing_below'));
       fs.writeFileSync(path.join(repoDir, 'existing_below', 'existing_leaf.txt'), 'e', 'utf8');
-      const existingBelowMissing = resolveWorkspaceRelativePath(repoDir, 'missing_dir/existing_below/existing_leaf.txt');
-      assert.equal(existingBelowMissing.insideWorkspace, false);
-      assert.equal(existingBelowMissing.resolvedPath, null);
-      assert.equal(
-        existingBelowMissing.reason,
-        'Target path has an existing component below a missing ancestor; resolution is ambiguous.',
-      );
+      const tailBelowMissing = resolveWorkspaceRelativePath(repoDir, 'missing_dir/existing_below/existing_leaf.txt');
+      assert.equal(tailBelowMissing.insideWorkspace, true, 'absent suffix below a missing component is a creation tail');
+      assert.equal(tailBelowMissing.relativePath, 'missing_dir/existing_below/existing_leaf.txt');
+      assert.equal(tailBelowMissing.resolvedPath, path.join(repoDir, 'missing_dir', 'existing_below', 'existing_leaf.txt'));
+      // The same suffix under an EXISTING directory whose sibling name matches is unaffected.
+      const existingSibling = resolveWorkspaceRelativePath(repoDir, 'existing_below/existing_leaf.txt');
+      assert.equal(existingSibling.insideWorkspace, true);
+      assert.equal(existingSibling.relativePath, 'existing_below/existing_leaf.txt');
+      // A missing tool working directory is NOT a creation path: relative targets fail closed.
+      const missingToolCwd = evaluateTrustPolicy({
+        toolName: 'Edit',
+        rawInput: { file_path: 'x.txt', cwd: 'src/app/not_a_dir' },
+        context: { cwd: repoDir, trustMode: 'sandbox_smart', interactiveApproval: true },
+      });
+      assert.equal(missingToolCwd.decision, 'ask');
+      assert.match(missingToolCwd.reason, /outside workspace/i);
+      // A missing workspace root is not a creation path either.
+      const missingRootPolicy = evaluateTrustPolicy({
+        toolName: 'Edit',
+        rawInput: { file_path: 'x.txt' },
+        context: { cwd: path.join(repoDir, 'missing_dir'), trustMode: 'sandbox_smart', interactiveApproval: true },
+      });
+      assert.equal(missingRootPolicy.decision, 'ask');
+      assert.match(missingRootPolicy.reason, /outside workspace/i);
 
       // (i) Fail closed: non-directory traversal (`file/child`).
       fs.writeFileSync(path.join(repoDir, 'src', 'app', 'plain.txt'), 'p', 'utf8');
@@ -4841,7 +4862,7 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
         context: { cwd: path.join(repoDir, 'src', 'app', 'plain.txt', 'nope'), trustMode: 'sandbox_smart', interactiveApproval: true },
       });
       assert.equal(badRootPolicy.decision, 'ask');
-      assert.match(badRootPolicy.reason, /could not be physically resolved/);
+      assert.equal(badRootPolicy.reason, 'Edit target resolves outside workspace; approval required.');
 
       // (m) POSIX filename characters survive: a directory literally named `a\\b` is a single
       //     component, not two.

@@ -41,6 +41,7 @@ const ROOT_DOT_GIT_META_KEY = '__ROOT_DOT_GIT__';
 const GIT_DIR_SCAN_MAX_DIRS = 2_000;
 const GIT_DIR_SCAN_MAX_ENTRIES = 50_000;
 const GIT_DIR_SCAN_MAX_DEPTH = 16;
+const ANCESTOR_SCAN_MAX_HOPS = 128;
 const GIT_DIR_SYMLINK_SCAN_MAX_DIRS = 256;
 const GIT_DIR_SYMLINK_SCAN_MAX_ENTRIES = 4_096;
 const GIT_DIR_SYMLINK_SCAN_MAX_DEPTH = 8;
@@ -1951,7 +1952,8 @@ function scanGitDirForBlockingEntries(
 
 function scanAncestorGitDiscoveryForBlockingEntries(realCwd: string): GitBlockingHit | null {
   let dir = realCwd;
-  for (let depth = 0; depth < 128; depth += 1) {
+  let reachedRoot = false;
+  for (let depth = 0; depth < ANCESTOR_SCAN_MAX_HOPS; depth += 1) {
     const dotGitPath = path.join(dir, '.git');
     const resolved = resolveDotGitTargetDir(dir, dotGitPath);
     if (resolved.kind === 'blocking') {
@@ -1966,7 +1968,7 @@ function scanAncestorGitDiscoveryForBlockingEntries(realCwd: string): GitBlockin
     }
     if (resolved.kind === 'invalid') {
       // Invalid `.git` stops Git discovery immediately without climbing further.
-      break;
+      return null;
     }
 
     // Bare-repo lookalike check (`<dir>/{objects, refs, HEAD=fifo}`).
@@ -1985,11 +1987,17 @@ function scanAncestorGitDiscoveryForBlockingEntries(realCwd: string): GitBlockin
 
     const parent = path.dirname(dir);
     if (parent === dir) {
+      reachedRoot = true;
       break;
     }
     dir = parent;
   }
 
+  if (!reachedRoot) {
+    // The pre-discovery ancestor chain is longer than the hop budget: the remaining ancestors
+    // (which Git's discovery would still climb through) are UNEXAMINED. Fail closed.
+    return { path: '.git', kind: 'ancestor_scan_depth_exceeded' };
+  }
   return null;
 }
 
@@ -2414,6 +2422,13 @@ interface NestedGitScanResult {
   readonly safetyComplete: boolean;
   /** Attributable reason when `safetyComplete === false` (budget kind + first unexamined path). */
   readonly safetyIncompleteReason: string | null;
+  /**
+   * Deferred (bulky `node_modules`) subtrees that were left UNEXAMINED by the fingerprint walk.
+   * Safety-wise these are only acceptable when they are NOT Git-visible (ignored): the public
+   * entry points classify that separately (`node_modules` ignored -> deliberate truncation;
+   * unignored -> incomplete safety result).
+   */
+  readonly deferredTruncatedPaths: readonly string[];
 }
 
 interface BfsQueueItem {
@@ -2450,6 +2465,27 @@ function scanNestedGitEntries(
       blockingEntries.push(hit);
     }
   };
+  const deferredTruncatedPaths: string[] = [];
+  const recordDeferredTruncation = (currentRel: string, deferredFrom = deferredHead): void => {
+    const seen = new Set(deferredTruncatedPaths);
+    for (const rel of [currentRel, ...deferredQueue.slice(deferredFrom).map((d) => d.relPrefix)]) {
+      if (!seen.has(rel)) {
+        seen.add(rel);
+        deferredTruncatedPaths.push(rel);
+      }
+    }
+  };
+  // Safety completeness is tracked SEPARATELY from fingerprint truncation: only an unexamined
+  // PRIMARY (non-`node_modules`) subtree or an exhausted cwd-ancestor chain makes the
+  // pre-Git sweep incomplete; deferred `node_modules` truncation is classified by the caller.
+  let safetyComplete = true;
+  let safetyIncompleteReason: string | null = null;
+  const markSafetyIncomplete = (reason: string): void => {
+    if (safetyComplete) {
+      safetyComplete = false;
+      safetyIncompleteReason = reason;
+    }
+  };
 
   // Pre-scan ancestor chain from `realCwd` up to `rootDir` (inclusive) so even >maxDepth cwd
   // ancestors cannot hide blocking `.gitignore`/`.gitattributes`/`.gitmodules` or nested `.git`.
@@ -2460,7 +2496,8 @@ function scanNestedGitEntries(
     isStrictlyInside(rootDir, opts.realCwdForAncestorCheck)
   ) {
     let probe = opts.realCwdForAncestorCheck;
-    for (let hop = 0; hop < 128; hop += 1) {
+    let ancestorChainComplete = false;
+    for (let hop = 0; hop < ANCESTOR_SCAN_MAX_HOPS; hop += 1) {
       for (const ctrlName of WORKSPACE_GIT_CONTROL_FILES) {
         const ctrlAbs = path.join(probe, ctrlName);
         const ctrlKind = detectBlockingSpecialEntry(ctrlAbs);
@@ -2496,16 +2533,26 @@ function scanNestedGitEntries(
           nonNodeModulesTruncated: false,
           safetyComplete: true,
           safetyIncompleteReason: null,
+          deferredTruncatedPaths,
         };
       }
       if (probe === rootDir) {
+        ancestorChainComplete = true;
         break;
       }
       const parent = path.dirname(probe);
       if (parent === probe) {
+        ancestorChainComplete = true;
         break;
       }
       probe = parent;
+    }
+    if (!ancestorChainComplete) {
+      // cwd is deeper than the ancestor hop budget: the remaining cwd ancestors up to the
+      // workspace root are UNEXAMINED before `git status` would read them.
+      markSafetyIncomplete(
+        `workspace_scan_ancestor_depth_exceeded: cwd ancestor chain exceeds ${ANCESTOR_SCAN_MAX_HOPS} hops before reaching "${toPosixRelative(rootDir, probe) || '.'}"`,
+      );
     }
   }
 
@@ -2517,16 +2564,6 @@ function scanNestedGitEntries(
   let entriesScanned = 0;
   let truncated = false;
   let nonNodeModulesTruncated = false;
-  // Safety completeness is tracked SEPARATELY from fingerprint truncation: only an unexamined
-  // PRIMARY (non-`node_modules`) subtree makes the pre-Git sweep incomplete.
-  let safetyComplete = true;
-  let safetyIncompleteReason: string | null = null;
-  const markSafetyIncomplete = (reason: string): void => {
-    if (safetyComplete) {
-      safetyComplete = false;
-      safetyIncompleteReason = reason;
-    }
-  };
 
   while (primaryHead < primaryQueue.length || deferredHead < deferredQueue.length) {
     const fromPrimary = primaryHead < primaryQueue.length;
@@ -2539,6 +2576,8 @@ function scanNestedGitEntries(
         markSafetyIncomplete(
           `workspace_scan_dir_limit_exceeded: directory budget (${opts.maxDirs}) exhausted before examining "${item.relPrefix || '.'}"`,
         );
+      } else {
+        recordDeferredTruncation(item.relPrefix, deferredHead - 1);
       }
       break;
     }
@@ -2550,6 +2589,8 @@ function scanNestedGitEntries(
         markSafetyIncomplete(
           `workspace_scan_depth_exceeded: depth budget (${opts.maxDepth}) exceeded at "${item.relPrefix}"`,
         );
+      } else {
+        recordDeferredTruncation(item.relPrefix, deferredHead - 1);
       }
       continue;
     }
@@ -2564,6 +2605,8 @@ function scanNestedGitEntries(
       if (fromPrimary && code !== 'ENOENT' && code !== 'ENOTDIR') {
         // Permission / I/O error: the entries of this primary directory are UNEXAMINED.
         markSafetyIncomplete(`workspace_scan_unreadable: cannot read "${item.relPrefix || '.'}" (${code ?? 'error'})`);
+      } else if (!fromPrimary && code !== 'ENOENT' && code !== 'ENOTDIR') {
+        recordDeferredTruncation(item.relPrefix, deferredHead - 1);
       }
       continue;
     }
@@ -2579,6 +2622,8 @@ function scanNestedGitEntries(
           markSafetyIncomplete(
             `workspace_scan_entry_limit_exceeded: entry budget (${opts.maxEntries}) exhausted before examining "${item.relPrefix || '.'}/${dirent.name}"`,
           );
+        } else {
+          recordDeferredTruncation(item.relPrefix, deferredHead - 1);
         }
         break;
       }
@@ -2704,6 +2749,7 @@ function scanNestedGitEntries(
     nonNodeModulesTruncated,
     safetyComplete,
     safetyIncompleteReason,
+    deferredTruncatedPaths,
   };
 }
 
@@ -2952,22 +2998,18 @@ function readGitConfigFirstValue(configPath: string, section: string, key: strin
 }
 
 /**
- * Computes the refs digest from already-collected pieces, excluding the branch refs in
- * `excludeRefs` (empty set = exclude nothing). The hash encoding is INDEPENDENT of the
- * exclusion set size, so digests are comparable across worktree topology changes as long as
- * they are computed with the same scope.
+ * Computes a refs digest from already-collected pieces: every entry in `refEntries` (sorted by
+ * name) followed by the sorted `extraRefs` (loose broken refs / pseudorefs). The encoding does
+ * not depend on any exclusion scope, so two digests are comparable iff computed over the same
+ * ref set.
  */
 function computeRefsDigestFromPieces(
   refEntries: ReadonlyMap<string, string>,
   extraRefs: readonly string[],
-  excludeRefs: ReadonlySet<string>,
 ): string {
   const hash = crypto.createHash('sha256');
   const sortedNames = [...refEntries.keys()].sort();
   for (const name of sortedNames) {
-    if (excludeRefs.has(name)) {
-      continue;
-    }
     hash.update(name, 'utf8');
     hash.update('\0', 'utf8');
     hash.update(refEntries.get(name)!, 'utf8');
@@ -2983,41 +3025,76 @@ function computeRefsDigestFromPieces(
 }
 
 const REFS_DIGEST_SCOPE_SEPARATOR = '#';
+const REFS_DIGEST_HEAD_TOKEN = 'H';
+const REFS_DIGEST_OWNED_TOKEN = 'O';
+
+interface ScopedRefsDigest {
+  /** Digest over every NON-`refs/heads/*` ref + extra loose/pseudo refs (topology-independent). */
+  readonly hex: string;
+  /** `refs/heads/*` values snapshot (`name -> "<objectname>|<symref>"`); `null` for a legacy digest. */
+  readonly heads: ReadonlyMap<string, string> | null;
+  /** Branch refs checked out in OTHER checkouts at capture time. */
+  readonly ownedByOtherCheckouts: ReadonlySet<string>;
+  readonly isLegacy: boolean;
+}
 
 /**
- * Serialises a scoped refs digest: `<hex>` when nothing is excluded (byte-identical to the
- * legacy single-hash format), otherwise `<hex>#<branch>,<branch>` so the exact exclusion scope
- * travels with the baseline and verification recomputes LIKE-FOR-LIKE.
+ * Serialises the scoped refs digest. NUL is the ONLY separator (it cannot occur in a ref name),
+ * so the encoding is invertible for branch names containing `,`, `#`, `=` or other legal
+ * punctuation. `<hex>` alone (legacy-compatible, 64 chars) is emitted only when the repository
+ * has no `refs/heads/*` at all (e.g. unborn); otherwise `<hex>#H\0<name>\0<value>\0...O\0<branch>\0...`.
  */
-function serializeScopedRefsDigest(hex: string, excludeRefs: ReadonlySet<string>): string {
-  if (excludeRefs.size === 0) {
+function serializeScopedRefsDigest(
+  hex: string,
+  heads: ReadonlyMap<string, string>,
+  ownedByOtherCheckouts: ReadonlySet<string>,
+): string {
+  if (heads.size === 0) {
     return hex;
   }
-  return `${hex}${REFS_DIGEST_SCOPE_SEPARATOR}${[...excludeRefs].sort().join(',')}`;
+  const tokens: string[] = [];
+  for (const name of [...heads.keys()].sort()) {
+    tokens.push(REFS_DIGEST_HEAD_TOKEN, name, heads.get(name)!);
+  }
+  for (const branch of [...ownedByOtherCheckouts].sort()) {
+    tokens.push(REFS_DIGEST_OWNED_TOKEN, branch);
+  }
+  return `${hex}${REFS_DIGEST_SCOPE_SEPARATOR}${tokens.join('\0')}`;
 }
 
-/** Parses a serialised refs digest into its hash and exclusion scope (legacy: empty scope). */
-function parseScopedRefsDigest(digest: string): { readonly hex: string; readonly excludeRefs: ReadonlySet<string> } {
+/** Parses a serialised refs digest (legacy single hash -> `isLegacy`, no heads snapshot). */
+function parseScopedRefsDigest(digest: string): ScopedRefsDigest {
   const idx = digest.indexOf(REFS_DIGEST_SCOPE_SEPARATOR);
   if (idx === -1) {
-    return { hex: digest, excludeRefs: new Set<string>() };
+    return { hex: digest, heads: null, ownedByOtherCheckouts: new Set<string>(), isLegacy: true };
   }
-  const scope = digest.slice(idx + 1);
-  const excludeRefs = new Set<string>(
-    scope.length === 0 ? [] : scope.split(',').filter((b) => b.startsWith(REFS_HEADS_PREFIX)),
-  );
-  return { hex: digest.slice(0, idx), excludeRefs };
-}
-
-function sameRefScope(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
-  return a.size === b.size && [...a].every((x) => b.has(x));
+  const heads = new Map<string, string>();
+  const ownedByOtherCheckouts = new Set<string>();
+  const tokens = digest.slice(idx + 1).split('\0');
+  let i = 0;
+  while (i < tokens.length) {
+    const kind = tokens[i];
+    if (kind === REFS_DIGEST_HEAD_TOKEN && i + 2 < tokens.length) {
+      heads.set(tokens[i + 1]!, tokens[i + 2]!);
+      i += 3;
+    } else if (kind === REFS_DIGEST_OWNED_TOKEN && i + 1 < tokens.length) {
+      ownedByOtherCheckouts.add(tokens[i + 1]!);
+      i += 2;
+    } else {
+      // Malformed token: keep the digest non-matching by poisoning the hex.
+      return { hex: `${digest.slice(0, idx)}#malformed`, heads, ownedByOtherCheckouts, isLegacy: false };
+    }
+  }
+  return { hex: digest.slice(0, idx), heads, ownedByOtherCheckouts, isLegacy: false };
 }
 
 /**
- * Builds the refs digest used by baseline capture: the branch refs checked out in OTHER
- * checkouts are excluded, and the exclusion scope is serialised with the hash so a later
- * verification recomputes the digest with the SAME scope even if worktrees were created or
- * retired in between. When the registry is unavailable the full digest is used (fail closed).
+ * Builds the refs digest used by baseline capture. Non-branch refs and pseudorefs are hashed
+ * strictly. Branch refs are snapshotted per ref together with the set of branches checked out in
+ * OTHER checkouts, so verification can attribute a change per branch: a branch owned by another
+ * checkout (at baseline OR at verification) is never attributed to this worktree, every other
+ * branch (own branch, unowned branches) is. When the worktree registry is unavailable the owned
+ * set is empty (fail closed toward protection).
  */
 function buildGitRefsDigestExcludingSiblingWorktrees(
   forEachRefStdout: string,
@@ -3025,11 +3102,23 @@ function buildGitRefsDigestExcludingSiblingWorktrees(
   gitCommonDir: string,
   gitTopLevel: string,
 ): string {
-  const otherCheckoutBranches = collectOtherCheckoutBranchRefs(gitTopLevel, gitDir, gitCommonDir);
-  const excludeRefs = otherCheckoutBranches ?? new Set<string>();
+  const ownedByOtherCheckouts = collectOtherCheckoutBranchRefs(gitTopLevel, gitDir, gitCommonDir) ?? new Set<string>();
   const refEntries = parseForEachRefEntries(forEachRefStdout);
   const extraRefs = collectRefsDigestExtraEntries(gitDir, gitCommonDir);
-  return serializeScopedRefsDigest(computeRefsDigestFromPieces(refEntries, extraRefs, excludeRefs), excludeRefs);
+  const heads = new Map<string, string>();
+  const nonHeads = new Map<string, string>();
+  for (const [name, value] of refEntries) {
+    if (name.startsWith(REFS_HEADS_PREFIX)) {
+      heads.set(name, value);
+    } else {
+      nonHeads.set(name, value);
+    }
+  }
+  return serializeScopedRefsDigest(
+    computeRefsDigestFromPieces(nonHeads, extraRefs),
+    heads,
+    ownedByOtherCheckouts,
+  );
 }
 
 /**
@@ -3457,6 +3546,39 @@ function checkSymlinkEscapeForChangedPath(params: {
 }
 
 /**
+ * Resolves the completeness of a pre-Git workspace safety sweep before any Git operation that
+ * depends on it (`status` / `for-each-ref` / `diff`):
+ *  - an incomplete PRIMARY scan (budget / unreadable / exhausted cwd-ancestor chain) throws;
+ *  - deferred (bulky `node_modules`) subtrees that were left unexamined are only acceptable when
+ *    they are NOT Git-visible: `git check-ignore` (reads ignore rules only, never the unexamined
+ *    subtree) must report every deferred path as ignored. An unignored, unexamined deferred
+ *    subtree is a Git-visible blind spot and throws.
+ */
+async function assertWorkspaceSafetyScanComplete(
+  scan: NestedGitScanResult,
+  gitTopLevel: string,
+  errorKind: 'GIT_COMMAND_FAILED' | 'SNAPSHOT_LIMIT_EXCEEDED',
+): Promise<void> {
+  if (!scan.safetyComplete) {
+    throw new SandboxError(
+      errorKind,
+      `Workspace safety scan incomplete; refusing to run Git (${scan.safetyIncompleteReason ?? 'unknown limit'}).`,
+      { targetPath: gitTopLevel },
+    );
+  }
+  for (const deferredRel of scan.deferredTruncatedPaths) {
+    const ignored = await execGitRaw(gitTopLevel, ['check-ignore', '-q', '--', deferredRel]);
+    if (!ignored.ok) {
+      throw new SandboxError(
+        errorKind,
+        `Workspace safety scan incomplete; refusing to run Git (workspace_scan_deferred_unignored: unexamined deferred subtree "${deferredRel}" is not ignored by Git).`,
+        { targetPath: gitTopLevel },
+      );
+    }
+  }
+}
+
+/**
  * Checks whether a Git repository has an empty `git status --porcelain`.
  */
 export async function checkGitClean(cwd: string): Promise<boolean> {
@@ -3502,14 +3624,7 @@ export async function checkGitClean(cwd: string): Promise<boolean> {
         { targetPath: gitTopLevel },
       );
     }
-    if (!wsScan.safetyComplete) {
-      // The pre-`git status` safety sweep is incomplete: refuse to launch Git on an unexamined tree.
-      throw new SandboxError(
-        'GIT_COMMAND_FAILED',
-        `Workspace safety scan incomplete; refusing to run Git (${wsScan.safetyIncompleteReason ?? 'unknown limit'}).`,
-        { targetPath: gitTopLevel },
-      );
-    }
+    await assertWorkspaceSafetyScanComplete(wsScan, gitTopLevel, 'GIT_COMMAND_FAILED');
   }
 
   const output = await execGitOrThrow(resolved, ['status', '--porcelain=v1', '-z', '-uall']);
@@ -3644,14 +3759,7 @@ async function captureWorkspaceBaselineInternal(
         { targetPath: gitTopLevel },
       );
     }
-    if (!nestedScan.safetyComplete) {
-      // Required preflight left part of the workspace UNEXAMINED: never launch status/for-each-ref.
-      throw new SandboxError(
-        'GIT_COMMAND_FAILED',
-        `Workspace safety scan incomplete; refusing to run Git (${nestedScan.safetyIncompleteReason ?? 'unknown limit'}).`,
-        { targetPath: gitTopLevel },
-      );
-    }
+    await assertWorkspaceSafetyScanComplete(nestedScan, gitTopLevel, 'GIT_COMMAND_FAILED');
 
     const [headRes, statusStdout, forEachRefStdout] = await Promise.all([
       execGitRaw(gitTopLevel, ['rev-parse', '--verify', 'HEAD']),
@@ -4110,14 +4218,10 @@ export async function verifyAllowPaths(
           violations: wsViolations,
         };
       }
-      if (!precomputedWorkspaceScan.safetyComplete) {
-        // Required preflight incomplete: no Git operation that depends on the workspace scan
-        // (status / for-each-ref / diff) may run. Attributable, fail-closed, before recapture.
-        throw new SandboxError(
-          'SNAPSHOT_LIMIT_EXCEEDED',
-          `Workspace safety scan incomplete; refusing to run Git (${precomputedWorkspaceScan.safetyIncompleteReason ?? 'unknown limit'}).`,
-          { targetPath: baselineGitTopLevel },
-        );
+      // Required preflight incomplete: no Git operation that depends on the workspace scan
+      // (status / for-each-ref / diff) may run. Attributable, fail-closed, before recapture.
+      if (baselineGitTopLevel !== null) {
+        await assertWorkspaceSafetyScanComplete(precomputedWorkspaceScan, baselineGitTopLevel, 'SNAPSHOT_LIMIT_EXCEEDED');
       }
     }
   }
@@ -4370,17 +4474,36 @@ export async function verifyAllowPaths(
       currentRefsDigest !== null &&
       baselineRefsDigest !== currentRefsDigest
     ) {
-      // Scope-stable comparison: recompute the CURRENT refs under the BASELINE's exclusion
-      // scope so a worktree created / retired during the turn (which changes the current scope
-      // but no ref value) compares like-for-like. A legacy baseline (single hash produced by
-      // an older release from the raw `for-each-ref` output) is additionally accepted when the
-      // legacy full hash of the current state matches; such a baseline carries no scope and so
-      // cannot attribute sibling advance separately (documented limitation).
+      // Scope-stable, per-branch comparison (ADR 0004). Non-branch refs / pseudorefs are hashed
+      // strictly. A branch ref is attributed to this worktree unless it is checked out in
+      // ANOTHER checkout at baseline OR at verification, so a worktree created / retired /
+      // switched by a sibling during the turn (topology change, possibly with a new or newly
+      // advanced branch) is never attributed, while the current worktree's OWN branch and every
+      // unowned branch stay protected. A legacy baseline (single hash from an older release,
+      // no per-branch snapshot) is accepted only when the legacy full hash of the current state
+      // matches, so a legacy baseline cannot separate sibling advance from own drift
+      // (documented limitation).
       const baselineScope = parseScopedRefsDigest(baselineRefsDigest);
       const currentScope = parseScopedRefsDigest(currentRefsDigest);
       let refsMatched = false;
-      if (currentScope.hex === baselineScope.hex && sameRefScope(currentScope.excludeRefs, baselineScope.excludeRefs)) {
-        refsMatched = true;
+      if (!baselineScope.isLegacy && currentScope.heads !== null && baselineScope.heads !== null) {
+        const ownedEitherTime = new Set([
+          ...baselineScope.ownedByOtherCheckouts,
+          ...currentScope.ownedByOtherCheckouts,
+        ]);
+        refsMatched = baselineScope.hex === currentScope.hex;
+        if (refsMatched) {
+          const allHeads = new Set([...baselineScope.heads.keys(), ...currentScope.heads.keys()]);
+          for (const head of allHeads) {
+            if (ownedEitherTime.has(head)) {
+              continue;
+            }
+            if (baselineScope.heads.get(head) !== currentScope.heads.get(head)) {
+              refsMatched = false;
+              break;
+            }
+          }
+        }
       } else {
         const forEachRefNow = await execGitOrThrow(gitTopLevel, [
           'for-each-ref',
@@ -4390,17 +4513,8 @@ export async function verifyAllowPaths(
         const gitDirNow = current.gitDir ?? baselineGitDir;
         if (gitDirNow !== null) {
           const commonDirNow = current.gitCommonDir ?? baselineGitCommonDir ?? gitDirNow;
-          const extraNow = collectRefsDigestExtraEntries(gitDirNow, commonDirNow);
-          const entriesNow = parseForEachRefEntries(forEachRefNow);
-          const recomputedWithBaselineScope = computeRefsDigestFromPieces(entriesNow, extraNow, baselineScope.excludeRefs);
-          if (recomputedWithBaselineScope === baselineScope.hex) {
-            refsMatched = true;
-          } else if (!baselineRefsDigest.includes(REFS_DIGEST_SCOPE_SEPARATOR)) {
-            const legacyFull = buildGitRefsDigest(forEachRefNow, gitDirNow, commonDirNow);
-            if (legacyFull === baselineScope.hex) {
-              refsMatched = true;
-            }
-          }
+          const legacyFull = buildGitRefsDigest(forEachRefNow, gitDirNow, commonDirNow);
+          refsMatched = legacyFull === baselineScope.hex;
         }
       }
       if (!refsMatched) {
