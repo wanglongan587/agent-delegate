@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { describe, it } from 'node:test';
@@ -39,6 +40,26 @@ async function runCliInMemory(argv: readonly string[], env: NodeJS.ProcessEnv): 
 }
 
 /**
+ * Resolves a host binary by scanning `PATH` (the CLI/daemon children run with a stripped PATH).
+ */
+function resolveHostBinary(name: string): string | null {
+  const pathValue = process.env['PATH'] ?? '';
+  for (const dir of pathValue.split(path.delimiter)) {
+    if (dir.length === 0) {
+      continue;
+    }
+    const candidate = path.join(dir, name);
+    try {
+      fs.accessSync(candidate, fs.constants.X_OK);
+      return candidate;
+    } catch {
+      // Not executable here; keep scanning.
+    }
+  }
+  return null;
+}
+
+/**
  * M6/E3 regression (F20-T2-01): `doctor [--refresh] [--json]` is a REPORTING command
  * (PROJECT.md § Interface Contracts, Thin CLI). When all four adapter CLIs are absent from
  * PATH the daemon successfully produces `ok: false` with `installed: false` entries — that
@@ -47,15 +68,25 @@ async function runCliInMemory(argv: readonly string[], env: NodeJS.ProcessEnv): 
  * invalid flag) must keep their non-zero exits.
  */
 describe('M6 E3: doctor exits 0 when it produced an ok:false report (all CLIs absent)', { timeout: 120_000 }, () => {
-  it('all 4 adapter binaries missing → ok:false report; doctor --json / --refresh / human mode all exit 0', async () => {
-    const missing = (name: string): string => path.join('/tmp', `ad-m6w2-absent-${name}`);
-    const iso = makeIsolatedEnv('ad-m6w2-doctor-absent-', {
-      AGENT_DELEGATE_CLAUDE_BIN: missing('claude'),
-      AGENT_DELEGATE_CODEX_BIN: missing('codex'),
-      AGENT_DELEGATE_OPENCODE_BIN: missing('opencode'),
-      AGENT_DELEGATE_PI_BIN: missing('pi'),
-    });
-    const handle = await startM5Daemon(iso);
+  it('all 4 adapter CLIs absent from PATH → ok:false report; doctor --json / --refresh / human mode all exit 0', async () => {
+    const iso = makeIsolatedEnv('ad-m6w2-doctor-absent-');
+    // Isolated PATH containing ONLY node + git (the daemon needs git for the doctor git probe
+    // and node for the CLI child): no claude/codex/opencode/pi anywhere.
+    const isolatedBinDir = path.join(iso.tmp, 'isolated-bin');
+    fs.mkdirSync(isolatedBinDir, { recursive: true, mode: 0o700 });
+    fs.symlinkSync(process.execPath, path.join(isolatedBinDir, 'node'));
+    const gitBin = resolveHostBinary('git');
+    assert.ok(gitBin, 'host git binary must exist');
+    fs.symlinkSync(gitBin, path.join(isolatedBinDir, 'git'));
+
+    // No AGENT_DELEGATE_*_BIN overrides: the doctor must fall back to PATH and find nothing.
+    const env: NodeJS.ProcessEnv = { ...iso.env, PATH: isolatedBinDir };
+    for (const key of ['AGENT_DELEGATE_CLAUDE_BIN', 'AGENT_DELEGATE_CODEX_BIN', 'AGENT_DELEGATE_OPENCODE_BIN', 'AGENT_DELEGATE_PI_BIN']) {
+      delete env[key];
+    }
+    const isolated = { ...iso, env };
+
+    const handle = await startM5Daemon(isolated);
     try {
       // Ground truth from the API: the scan succeeds (200) and reports ok:false, all absent.
       const scan = await api<unknown>(handle, 'POST', '/api/doctor/scan', { includeQuota: false });
@@ -71,7 +102,7 @@ describe('M6 E3: doctor exits 0 when it produced an ok:false report (all CLIs ab
       }
 
       // CLI --json: same ok:false report, but exit 0 (reporting success, not environment health).
-      const res = await runCliInMemory(['doctor', '--json', '--state-dir', handle.paths.stateDir], iso.env);
+      const res = await runCliInMemory(['doctor', '--json', '--state-dir', handle.paths.stateDir], env);
       assert.equal(res.code, 0, `doctor --json must exit 0 for a produced ok:false report; stderr: ${res.stderr}`);
       assert.equal(res.stderr, '');
       const [line] = res.stdout.split('\n').filter((l) => l.trim().length > 0);
@@ -83,7 +114,7 @@ describe('M6 E3: doctor exits 0 when it produced an ok:false report (all CLIs ab
       // --refresh (POST scan path) must behave identically.
       const refreshed = await runCliInMemory(
         ['doctor', '--refresh', '--json', '--state-dir', handle.paths.stateDir],
-        iso.env,
+        env,
       );
       assert.equal(refreshed.code, 0, refreshed.stderr);
       const refreshReport = DoctorReportSchema.parse(
@@ -92,7 +123,7 @@ describe('M6 E3: doctor exits 0 when it produced an ok:false report (all CLIs ab
       assert.equal(refreshReport.ok, false);
 
       // Human (non-JSON) mode also reports and exits 0.
-      const human = await runCliInMemory(['doctor', '--state-dir', handle.paths.stateDir], iso.env);
+      const human = await runCliInMemory(['doctor', '--state-dir', handle.paths.stateDir], env);
       assert.equal(human.code, 0, human.stderr);
       assert.match(human.stdout, /doctor ok=false/);
       assert.match(human.stdout, /claude-code: MISSING/);
