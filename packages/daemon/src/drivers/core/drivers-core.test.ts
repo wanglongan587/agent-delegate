@@ -5356,6 +5356,195 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
       fs.rmSync(tmpBase, { recursive: true, force: true });
     }
   });
+
+  // R11: live no-trustContext MCP fixture. Real FK parents (same shape as the R10 fixture above)
+  // so interactive approvals persist real permission_requests rows. The registered session has NO
+  // trustContext, so evaluateTrustPolicy is skipped and the handler goes straight to the broker.
+  async function startNoTrustContextMcpFixture(prefix: string): Promise<{
+    repoDir: string;
+    store: SqliteStore;
+    broker: PermissionBroker;
+    mcpServer: McpPermissionServer;
+    client: Client;
+    live: Awaited<ReturnType<typeof startMcpHttpServer>>;
+    pending: string[];
+    sessionId: string;
+    callApprove: (input: Record<string, unknown>) => Promise<Record<string, unknown>>;
+    close: () => Promise<void>;
+  }> {
+    const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), `ad-m4-r11-${prefix}-`));
+    const repoDir = path.join(tmpBase, 'repo');
+    fs.mkdirSync(path.join(repoDir, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(repoDir, 'src', 'plain.txt'), 'plain', 'utf8');
+    fs.writeFileSync(path.join(repoDir, 'src', 'plain.txt '), 'padded', 'utf8');
+    fs.writeFileSync(path.join(repoDir, 'src', 'other.txt'), 'other', 'utf8');
+
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const p = (suffix: string): string => `${prefix}_${suffix}`;
+    store.repos.workspaces.create({ id: p('ws'), name: 'R11 NoCtx', repoPath: repoDir, defaultBranch: 'main', linkedRepoDocPaths: [] });
+    store.repos.rosterAgents.create({ id: p('agent'), displayName: 'R11 Agent', adapterId: 'claude-code', model: 'default-model' });
+    store.repos.channels.create({ id: p('chan'), workspaceId: p('ws'), type: 'planner', title: 'R11 Planner', plannerAgentId: p('agent') });
+    store.repos.channels.create({ id: p('room'), workspaceId: p('ws'), type: 'group', title: 'R11 Room', roomMode: 'debate', maxAutoTurns: 6, autoTurnsRemaining: 4 });
+    store.repos.requirementCards.create({ id: p('card'), workspaceId: p('ws'), sourceGroupRoomId: p('room'), targetPlannerChannelId: p('chan'), sourceMessageIds: [], title: 'R11', backgroundGoal: 'No-context raw identity regression.', status: 'handed_off' });
+    store.repos.executionPlans.create({ id: p('plan'), workspaceId: p('ws'), plannerChannelId: p('chan'), requirementCardId: p('card'), plannerAgentId: p('agent'), title: 'R11 Plan', summary: 'No-context raw identity regression.', status: 'running', baselineMode: 'dirty_snapshot', dirtySnapshotCommit: 'deadbeef' });
+    store.repos.subtasks.create({ id: p('sub'), planId: p('plan'), title: 'Raw identity', prompt: 'Regression', assigneeRosterId: p('agent'), allowPaths: ['src'], status: 'running' });
+    store.repos.processRuns.create({ id: p('prun'), backend: 'subreaper', command: ['node', '-v'], cwd: repoDir, logPath: path.join(tmpBase, 'logs', p('prun'), 'agent.jsonl'), stderrPath: path.join(tmpBase, 'logs', p('prun'), 'stderr.log') });
+
+    const pending: string[] = [];
+    const broker = new PermissionBroker({
+      repository: store.repos.permissionRequests,
+      onEvent: (ev) => {
+        if (ev.type === 'permission_requested') {
+          pending.push(ev.requestId);
+        }
+      },
+    });
+    const daemonToken = crypto.randomBytes(32).toString('hex');
+    const sessionToken = crypto.randomBytes(32).toString('hex');
+    const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
+    const sessionId = p('sess');
+    mcpServer.registerSession({
+      sessionId,
+      runId: p('run'),
+      adapterId: 'claude-code',
+      token: sessionToken,
+      // Intentionally NO trustContext.
+      processRunId: p('prun'),
+      workspaceId: p('ws'),
+      channelId: p('chan'),
+      subtaskId: p('sub'),
+      agentId: p('agent'),
+    });
+    const live = await startMcpHttpServer(mcpServer);
+    const client = new Client({ name: `r11-${prefix}-client`, version: '1.0.0' });
+    const transport = new StreamableHTTPClientTransport(new URL(live.url), {
+      requestInit: { headers: { Authorization: `Bearer ${sessionToken}` } },
+    });
+    await client.connect(transport);
+    const callApprove = async (input: Record<string, unknown>): Promise<Record<string, unknown>> => {
+      const res = await client.callTool({ name: PERMISSION_MCP_TOOL_NAME, arguments: { tool_name: 'Edit', input } });
+      const text = (res.content as Array<{ type: string; text: string }>)[0]!.text;
+      const sc = res.structuredContent as Record<string, unknown>;
+      assert.deepEqual(JSON.parse(text), sc, 'text and structured content must agree');
+      return sc;
+    };
+    return {
+      repoDir,
+      store,
+      broker,
+      mcpServer,
+      client,
+      live,
+      pending,
+      sessionId,
+      callApprove,
+      close: async () => {
+        await client.close();
+        mcpServer.close();
+        await live.close();
+        store.close();
+        fs.rmSync(tmpBase, { recursive: true, force: true });
+      },
+    };
+  }
+
+  it('Iteration 11 regression (R11a): no-trustContext MCP session denies ambiguous raw path operands before approval and never reuses a live normalized session grant', async () => {
+    const fx = await startNoTrustContextMcpFixture('a');
+    try {
+      // Control: the normalized spelling goes through interactive approval and is granted for the
+      // session, producing a real persisted row with the session relationships.
+      const normalPromise = fx.callApprove({ file_path: 'src/other.txt' });
+      await waitForCondition(() => fx.pending.length === 1);
+      const grantId = fx.pending[0]!;
+      const persisted = fx.broker.get(grantId);
+      assert.ok(persisted, 'interactive permission request must be persisted');
+      assert.equal(persisted.status, 'pending');
+      assert.equal(persisted.sessionId, fx.sessionId);
+      assert.equal(persisted.processRunId, 'a_prun');
+      assert.equal(persisted.workspaceId, 'a_ws');
+      assert.equal(persisted.channelId, 'a_chan');
+      assert.equal(fx.broker.resolve(grantId, 'allow_session').status, 'resolved');
+      assert.equal((await normalPromise)['decision'], 'allow_session');
+      const grantedKey = computeSessionGrantKey({
+        toolName: 'Edit',
+        category: 'edit',
+        targetPaths: [path.join(fx.repoDir, 'src', 'other.txt')],
+        rawInput: { file_path: 'src/other.txt' },
+      });
+      assert.equal(fx.broker.hasSessionGrant(fx.sessionId, grantedKey), true, 'allow_session must be cached for the normalized spelling');
+
+      // Ambiguous raw file_path (leading + trailing whitespace) with the grant live: structured
+      // deny, identical message to the configured-session route, no new pending row, grant untouched.
+      const padded = await fx.callApprove({ file_path: ' src/other.txt ' });
+      assert.equal(padded['behavior'], 'deny');
+      assert.equal(padded['decision'], 'deny');
+      assert.equal('updatedInput' in padded, false);
+      assert.equal(
+        padded['message'],
+        'Raw tool input path operand has leading or trailing whitespace; the forwarded spelling would name a different filesystem path than the authorised one.',
+      );
+      assert.equal(fx.pending.length, 1, 'ambiguous operand must not create a pending approval request');
+      assert.equal(fx.broker.pendingCount(), 0);
+      assert.equal(fx.broker.hasSessionGrant(fx.sessionId, grantedKey), true, 'grant must remain cached (not consumed by the deny)');
+
+      // Ambiguous raw cwd with a relative target: structured deny, no pending row.
+      const paddedCwd = await fx.callApprove({ file_path: 'plain.txt', cwd: 'src ' });
+      assert.equal(paddedCwd['behavior'], 'deny');
+      assert.equal(paddedCwd['decision'], 'deny');
+      assert.match(String(paddedCwd['message']), /leading or trailing whitespace/);
+      assert.equal(fx.pending.length, 1, 'ambiguous cwd must not create a pending approval request');
+
+      // The grant is still live for the exact normalized spelling (proves the deny above was an
+      // early return, not a grant-cache eviction).
+      const cached = await fx.callApprove({ file_path: 'src/other.txt' });
+      assert.equal(cached['decision'], 'allow_session', 'normalized spelling must still reuse the session grant');
+      assert.equal(fx.pending.length, 1, 'cache hit must not create a new pending request');
+    } finally {
+      await fx.close();
+    }
+  });
+
+  it('Iteration 11 regression (R11b): no-trustContext MCP session routes benign path operands to interactive approval and approves end-to-end', async () => {
+    const fx = await startNoTrustContextMcpFixture('b');
+    try {
+      // Benign unpadded operand: reaches requestApproval and becomes a real pending row.
+      const request = fx.callApprove({ file_path: 'src/plain.txt', old_string: 'plain', new_string: 'updated' });
+      await waitForCondition(() => fx.pending.length === 1, 3000);
+      const requestId = fx.pending[0]!;
+      const persisted = fx.broker.get(requestId);
+      assert.ok(persisted, 'benign no-context request must be persisted as pending');
+      assert.equal(persisted.status, 'pending');
+      assert.equal(persisted.sessionId, fx.sessionId);
+      assert.equal(persisted.toolName, 'Edit');
+      assert.equal(persisted.processRunId, 'b_prun');
+      assert.equal(persisted.workspaceId, 'b_ws');
+      assert.equal(persisted.channelId, 'b_chan');
+      assert.equal(persisted.subtaskId, 'b_sub');
+      assert.equal(persisted.agentId, 'b_agent');
+      assert.deepEqual(persisted.targetPaths, [canonicalizeCwdPathForGrant(path.join(fx.repoDir, 'src', 'plain.txt'))]);
+
+      // Manual approval resolves end-to-end with the ORIGINAL input echoed back.
+      assert.equal(fx.broker.resolve(requestId, 'allow_once').status, 'resolved');
+      const approved = await request;
+      assert.equal(approved['behavior'], 'allow');
+      assert.equal(approved['decision'], 'allow_once');
+      assert.deepEqual(approved['updatedInput'], { file_path: 'src/plain.txt', old_string: 'plain', new_string: 'updated' });
+      assert.equal('message' in approved, false);
+      assert.equal(fx.broker.pendingCount(), 0);
+
+      // Benign relative target with an unpadded cwd (distinct from `src `) also reaches approval.
+      const viaCwd = fx.callApprove({ file_path: 'plain.txt', cwd: 'src' });
+      await waitForCondition(() => fx.pending.length === 2, 3000);
+      assert.equal(fx.broker.get(fx.pending[1]!)?.status, 'pending');
+      assert.equal(fx.broker.resolve(fx.pending[1]!, 'deny').status, 'resolved');
+      const deniedByUser = await viaCwd;
+      assert.equal(deniedByUser['behavior'], 'deny');
+      assert.equal(deniedByUser['decision'], 'deny');
+      assert.equal(fx.broker.pendingCount(), 0);
+    } finally {
+      await fx.close();
+    }
+  });
 });
 
 

@@ -26,12 +26,16 @@ import {
   type ExtractedToolTargets,
   extractToolTargets,
 } from './tool-categorizer.js';
-import { evaluateTrustPolicy, type TrustPolicyContext } from './trust-guard.js';
+import { evaluateTrustPolicy, findAmbiguousRawPathOperand, type TrustPolicyContext } from './trust-guard.js';
 import { McpAuthConfigError } from './types.js';
 
 const DEFAULT_MAX_REQUEST_BODY_SIZE = 1 * 1024 * 1024; // 1 MiB
 const BEARER_HEADER_REGEX = /^Bearer ([\x21-\x7e]+)$/;
 const PRINTABLE_ASCII_TOKEN_REGEX = /^[\x21-\x7e]{1,512}$/;
+// Byte-identical to the raw-identity deny reason in evaluateTrustPolicy (trust-guard.ts Layer 0)
+// so the no-trustContext route reports the same message as the configured-session route.
+const AMBIGUOUS_RAW_PATH_OPERAND_REASON =
+  'Raw tool input path operand has leading or trailing whitespace; the forwarded spelling would name a different filesystem path than the authorised one.';
 
 /**
  * Constant-time string equality hiding length differences via SHA-256 + `crypto.timingSafeEqual`.
@@ -516,6 +520,23 @@ export class McpPermissionServer {
               behavior: 'deny',
               decision: 'deny',
               message: policy.reason,
+            };
+            return {
+              content: [{ type: 'text' as const, text: JSON.stringify(denied) }],
+              structuredContent: denied,
+            };
+          }
+        } else {
+          // No trustContext configured: evaluateTrustPolicy is skipped, so apply its Layer 0
+          // raw-identity guard here. The broker's grant keys are trim-normalized; a padded or
+          // whitespace-bearing file_path/cwd operand would otherwise be authorized through (or
+          // create) a grant for a different spelling than the one the adapter actually receives.
+          // Benign operands are untouched and continue to interactive manual approval below.
+          if (findAmbiguousRawPathOperand(args.input) !== null) {
+            const denied: ApproveToolOutput = {
+              behavior: 'deny',
+              decision: 'deny',
+              message: AMBIGUOUS_RAW_PATH_OPERAND_REASON,
             };
             return {
               content: [{ type: 'text' as const, text: JSON.stringify(denied) }],

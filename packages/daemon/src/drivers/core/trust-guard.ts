@@ -380,8 +380,11 @@ function collectRawPathOperandSpellings(rawInput: unknown): string[] {
  * grant key) is built from, or no entry at all. Such a request is ambiguous and MUST be denied
  * before automatic or cached approval. Missing (undefined / non-string) operands are not path
  * identities. Non-filesystem operands (prose, file content) are never inspected.
+ *
+ * Exported for McpPermissionServer's no-trustContext route, which bypasses
+ * evaluateTrustPolicy but must apply the same raw-identity deny before approval.
  */
-function findAmbiguousRawPathOperand(rawInput: unknown): string | null {
+export function findAmbiguousRawPathOperand(rawInput: unknown): string | null {
   for (const raw of collectRawPathOperandSpellings(rawInput)) {
     if (raw.trim() !== raw) {
       return raw;
