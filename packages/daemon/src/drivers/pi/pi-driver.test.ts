@@ -1,0 +1,539 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, it } from 'node:test';
+import { SqliteStore } from '../../db/index.js';
+import { checkGitClean } from '../../sandbox/index.js';
+import { InvalidSessionIdError, PermissionBroker } from '../core/index.js';
+import type { DriverTurnRequest } from '../core/index.js';
+import {
+  collect,
+  createHarness,
+  FAKE_PI,
+  isPidAlive,
+  killOrphans,
+  outOfScopeMounterStub,
+  TEST_TIMEOUT_MS,
+  types,
+  type ToolFinished,
+  type ToolStarted,
+  type TurnFailed,
+  waitForCondition,
+} from '../_shared/driver-test-harness.js';
+import { buildPiTurnPlan, PiDriver, resolvePiSessionPath } from './pi-driver.js';
+import { PI_MISSING_SESSION_ID_MESSAGE } from './pi-stream-parser.js';
+
+const T = { timeout: TEST_TIMEOUT_MS };
+type Harness = Awaited<ReturnType<typeof createHarness>>;
+
+function baseRequest(h: Harness, overrides: Partial<DriverTurnRequest> = {}): DriverTurnRequest {
+  return {
+    runId: 'run_pi_base',
+    sessionId: 'sess_pi',
+    prompt: '[scenario:happy-chat] hello pi',
+    cwd: h.repoDir,
+    sandboxDir: h.sandboxDir,
+    env: h.env,
+    ...overrides,
+  };
+}
+
+function makeDriver(h: Harness): PiDriver {
+  return new PiDriver({ supervisor: h.supervisor, broker: h.broker, env: h.env });
+}
+
+describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
+  it('probe: installed/version/models superset/credentialSource; custom models.json + auth.json → authenticated', T, async () => {
+    const h = await createHarness('ad-m5-pi-');
+    try {
+      const status = await makeDriver(h).probe({ env: h.env, userHomeDir: path.join(h.tmp, 'home'), cwd: h.tmp });
+      assert.equal(status.adapterId, 'pi');
+      assert.equal(status.installed, true);
+      assert.equal(status.version, '0.35.0 (fake-pi)');
+      assert.equal(status.executablePath, FAKE_PI);
+      assert.equal(status.authStatus, 'unauthenticated');
+      assert.equal(status.credentialSource, path.join(h.tmp, 'home', '.pi', 'agent'));
+      for (const m of ['anthropic/claude-sonnet-4-5', 'openai/gpt-5-codex', 'deepseek/deepseek-chat']) {
+        assert.ok(status.availableModels.includes(m), `missing default model ${m}`);
+      }
+      assert.equal(status.capabilities.interactiveApproval, false);
+      assert.equal(makeDriver(h).adapterId, 'pi');
+      assert.equal(makeDriver(h).capabilities.mcpStreamableHttp, false);
+
+      const piAgentDir = path.join(h.tmp, 'pi-agent');
+      fs.mkdirSync(piAgentDir, { recursive: true });
+      fs.writeFileSync(path.join(piAgentDir, 'models.json'), JSON.stringify({ providers: { customprov: { models: [{ id: 'my-fast-model' }] } } }), 'utf8');
+      fs.writeFileSync(path.join(piAgentDir, 'auth.json'), '{}', 'utf8');
+      const custom = await makeDriver(h).probe({ env: { ...h.env, PI_CODING_AGENT_DIR: piAgentDir }, userHomeDir: path.join(h.tmp, 'home') });
+      assert.equal(custom.authStatus, 'authenticated');
+      assert.equal(custom.credentialSource, piAgentDir);
+      assert.ok(custom.availableModels.includes('customprov/my-fast-model'));
+      assert.ok(custom.availableModels.includes('anthropic/claude-sonnet-4-5'));
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('probe: missing binary → installed:false, null version, empty models', T, async () => {
+    const h = await createHarness('ad-m5-pi-');
+    try {
+      const status = await makeDriver(h).probe({ binaryPath: path.join(h.tmp, 'no-such-pi'), env: h.env, userHomeDir: path.join(h.tmp, 'home') });
+      assert.equal(status.installed, false);
+      assert.equal(status.version, null);
+      assert.equal(status.executablePath, null);
+      assert.deepEqual(status.availableModels, []);
+      assert.equal(status.error?.includes('ENOENT'), true);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('happy-chat: exact sequence, session file 0600 in 0700 dir, header id === nativeSessionId, argv/env exact', T, async () => {
+    const h = await createHarness('ad-m5-pi-');
+    try {
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_pi_happy' }));
+      const events = await collect(handle);
+      const result = await handle.result;
+
+      assert.deepEqual(types(events), ['turn_started', 'thinking_delta', 'text_delta', 'usage_updated', 'turn_completed']);
+      assert.equal((events[1] as { delta: string }).delta, 'Analyzing request...');
+      assert.equal((events[2] as { delta: string }).delta, 'Hello from fake-pi! Echo: hello pi');
+      const usage = events[3];
+      assert.equal(usage.type === 'usage_updated' && usage.inputTokens, 100);
+      assert.equal(usage.type === 'usage_updated' && usage.outputTokens, 36);
+      assert.equal(usage.type === 'usage_updated' && usage.cachedInputTokens, 10);
+      assert.equal(usage.type === 'usage_updated' && usage.costUsd, 0.0014);
+      const done = events[5];
+      assert.equal(done.type === 'turn_completed' && done.stopReason, 'stop');
+      assert.ok(done.type === 'turn_completed' && /^pi_sess_[0-9a-f]{12}$/.test(done.nativeSessionId));
+      assert.equal(result.status, 'completed');
+      assert.equal(result.nativeSessionId, done.type === 'turn_completed' ? done.nativeSessionId : null);
+      assert.equal(result.text, 'Hello from fake-pi! Echo: hello pi');
+      assert.equal(result.exitCode, 0);
+      assert.equal(result.stopReason, 'stop');
+      assert.deepEqual(result.usage, { inputTokens: 100, outputTokens: 36, cachedInputTokens: 10, costUsd: 0.0014 });
+
+      const sessionPath = path.join(h.sandboxDir, 'pi-agent', 'session.jsonl');
+      assert.equal(fs.existsSync(sessionPath), true);
+      assert.equal(fs.statSync(path.dirname(sessionPath)).mode & 0o777, 0o700);
+      assert.equal(fs.statSync(sessionPath).mode & 0o777, 0o600);
+      const header = JSON.parse(fs.readFileSync(sessionPath, 'utf8').split('\n')[0]!) as { type: string; id: string };
+      assert.equal(header.type, 'session');
+      assert.equal(header.id, result.nativeSessionId);
+
+      const spec = h.supervisor.specs[0]!;
+      assert.equal(spec.runId, 'run_pi_happy');
+      assert.equal(spec.command, FAKE_PI);
+      assert.equal(spec.cwd, h.repoDir);
+      assert.equal(spec.timeoutMs, undefined);
+      assert.deepEqual(spec.args, ['--mode', 'json', '--session', sessionPath, '--', '[scenario:happy-chat] hello pi']);
+      assert.equal(spec.env!.PI_CODING_AGENT_DIR, path.dirname(sessionPath));
+      assert.equal(spec.env!.HOME, path.join(h.tmp, 'home'));
+      assert.equal(spec.env!['AGENT_DELEGATE_DAEMON_TOKEN'], undefined);
+      assert.equal(await checkGitClean(h.repoDir), true);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('happy-tools (readOnly): --tools read,grep,find,ls + tool events in order with rawPointer', T, async () => {
+    const h = await createHarness('ad-m5-pi-');
+    try {
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_pi_tools', prompt: '[scenario:happy-tools] inspect', readOnly: true }));
+      const events = await collect(handle);
+      const result = await handle.result;
+      assert.deepEqual(
+        types(events),
+        ['turn_started', 'thinking_delta', 'tool_call_started', 'tool_call_updated', 'tool_call_finished', 'text_delta', 'usage_updated', 'turn_completed'],
+      );
+      const started = events[2] as ToolStarted;
+      const updated = events[3];
+      const finished = events[4] as ToolFinished;
+      assert.equal(started.toolCallId, 'call_pi_1');
+      assert.equal(started.toolName, 'read');
+      assert.equal(started.category, 'read');
+      assert.deepEqual(started.input, { path: 'README.md' });
+      assert.equal(started.rawPointer.filePath, result.logPath);
+      assert.equal(updated.type === 'tool_call_updated' && updated.outputDelta, 'Reading...');
+      assert.equal(finished.output, '# README');
+      assert.equal(finished.isError, false);
+      assert.equal(result.status, 'completed');
+      assert.equal(result.text, 'Read README.md and completed tool execution.');
+      const args = h.supervisor.specs[0]!.args!;
+      assert.deepEqual(args.slice(args.indexOf('--tools'), args.indexOf('--tools') + 2), ['--tools', 'read,grep,find,ls']);
+      assert.equal(args.at(-2), '--');
+      assert.equal(args.at(-1), '[scenario:happy-tools] inspect');
+      assert.equal(await checkGitClean(h.repoDir), true);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('disableAllTools → --no-tools, zero tool events; workspaceBound:false → --no-tools', T, async () => {
+    const h = await createHarness('ad-m5-pi-');
+    try {
+      const driver = makeDriver(h);
+      const t1 = driver.startTurn(baseRequest(h, { runId: 'run_pi_no_tools', prompt: '[scenario:happy-tools] inspect', disableAllTools: true }));
+      const [e1, r1] = await Promise.all([collect(t1), t1.result]);
+      assert.equal(r1.status, 'completed');
+      assert.equal(e1.some((e) => e.type.startsWith('tool_call')), false);
+      assert.ok(h.supervisor.specs[0]!.args!.includes('--no-tools'));
+      assert.equal(h.supervisor.specs[0]!.args!.includes('--tools'), false);
+      assert.match(r1.text, /Tools disabled/);
+
+      const t2 = driver.startTurn(baseRequest(h, { runId: 'run_pi_unbound', prompt: '[scenario:happy-tools] inspect', workspaceBound: false }));
+      assert.equal((await t2.result).status, 'completed');
+      assert.ok(h.supervisor.specs[1]!.args!.includes('--no-tools'));
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('permission-hang: Pi never suspends → no permission_requested; resolvePermission on unknown id is a no-op', T, async () => {
+    const h = await createHarness('ad-m5-pi-');
+    try {
+      const driver = makeDriver(h);
+      const handle = driver.startTurn(baseRequest(h, { runId: 'run_pi_perm', prompt: '[scenario:permission-hang] push' }));
+      const events = await collect(handle);
+      const result = await handle.result;
+      assert.equal(events.some((e) => e.type === 'permission_requested'), false);
+      assert.equal(h.broker.pendingCount(), 0);
+      assert.equal(result.status, 'completed');
+      await driver.resolvePermission('perm_unknown', 'allow_once');
+      assert.equal(h.broker.pendingCount(), 0);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('resume-memory over 3 turns: same --session path, header id stable, recall works; resume id never on argv', T, async () => {
+    const h = await createHarness('ad-m5-pi-');
+    try {
+      const driver = makeDriver(h);
+      const r1 = await driver.startTurn(baseRequest(h, { runId: 'run_pi_mem1', prompt: '[scenario:resume-memory] Remember canary is PI-GOLD-8' })).result;
+      assert.equal(r1.status, 'completed');
+      assert.match(r1.nativeSessionId!, /^pi_sess_[0-9a-f]{12}$/);
+      const r2 = await driver.startTurn(baseRequest(h, { runId: 'run_pi_mem2', prompt: 'What was my canary?' })).result;
+      assert.equal(r2.status, 'completed');
+      assert.equal(r2.nativeSessionId, r1.nativeSessionId);
+      assert.ok(r2.text.includes('PI-GOLD-8'));
+      const r3 = await driver.startTurn(baseRequest(h, { runId: 'run_pi_mem3', prompt: 'And again?' })).result;
+      assert.equal(r3.status, 'completed');
+      assert.equal(r3.nativeSessionId, r1.nativeSessionId);
+
+      const sessionPath = path.join(h.sandboxDir, 'pi-agent', 'session.jsonl');
+      assert.deepEqual(h.supervisor.specs.map((s) => s.args![s.args!.indexOf('--session') + 1]), [sessionPath, sessionPath, sessionPath]);
+      const r4 = await driver.startTurn(baseRequest(h, { runId: 'run_pi_mem4', prompt: 'x', resumeNativeSessionId: r1.nativeSessionId! })).result;
+      assert.equal(r4.status, 'completed');
+      assert.equal(r4.nativeSessionId, r1.nativeSessionId);
+      assert.equal(h.supervisor.specs[3]!.args!.includes(r1.nativeSessionId!), false);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('rate-limit → failed/rate_limited, exit 1, stopReason error', T, async () => {
+    const h = await createHarness('ad-m5-pi-');
+    try {
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_pi_rl', prompt: '[scenario:rate-limit] go' }));
+      const events = await collect(handle);
+      const result = await handle.result;
+      assert.equal(result.status, 'failed');
+      assert.equal(result.failureReason, 'rate_limited');
+      assert.equal(result.exitCode, 1);
+      assert.equal(result.errorMessage, '429 Too Many Requests: rate limit exceeded');
+      assert.equal(result.stopReason, 'error');
+      assert.equal((events.at(-1) as TurnFailed).reason, 'rate_limited');
+      assert.equal(events.some((e) => e.type === 'turn_completed'), false);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('exit0-error → failed/error with exit 0, no turn_completed, no usage event', T, async () => {
+    const h = await createHarness('ad-m5-pi-');
+    try {
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_pi_exit0', prompt: '[scenario:exit0-error] fail' }));
+      const events = await collect(handle);
+      const result = await handle.result;
+      assert.equal(result.status, 'failed');
+      assert.equal(result.failureReason, 'error');
+      assert.equal(result.exitCode, 0);
+      assert.equal(result.errorMessage, 'Simulated Pi exit-0 assistant error');
+      assert.equal(result.stopReason, 'error');
+      assert.deepEqual(result.usage, { inputTokens: 100, outputTokens: 36, cachedInputTokens: 10, costUsd: 0.0014 });
+      assert.deepEqual(types(events), ['turn_started', 'turn_failed']);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('missing/unsafe session id (pre-seeded "-bad" header) → failed/error with exact message, nativeSessionId null', T, async () => {
+    const h = await createHarness('ad-m5-pi-');
+    try {
+      const sessionPath = path.join(h.sandboxDir, 'pi-agent', 'session.jsonl');
+      fs.mkdirSync(path.dirname(sessionPath), { recursive: true });
+      fs.writeFileSync(sessionPath, `${JSON.stringify({ type: 'session', version: 3, id: '-bad', timestamp: 't', cwd: h.repoDir })}\n`, 'utf8');
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_pi_badid', prompt: '[scenario:happy-chat] x' }));
+      const events = await collect(handle);
+      const result = await handle.result;
+      assert.equal(result.status, 'failed');
+      assert.equal(result.failureReason, 'error');
+      assert.equal(result.nativeSessionId, null);
+      assert.equal(result.errorMessage, PI_MISSING_SESSION_ID_MESSAGE);
+      assert.equal((events.at(-1) as TurnFailed).message, PI_MISSING_SESSION_ID_MESSAGE);
+      assert.equal(events.some((e) => e.type === 'turn_completed'), false);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('orphan-grandchild: abort → grandchild reaped; turn aborted', T, async () => {
+    const h = await createHarness('ad-m5-pi-');
+    const orphans: number[] = [];
+    try {
+      const handle = makeDriver(h).startTurn(
+        baseRequest(h, {
+          runId: 'run_pi_orphan',
+          prompt: '[scenario:orphan-grandchild] spawn worker',
+          env: { ...h.env, FAKE_CLI_SCENARIO: JSON.stringify({ scenario: 'orphan-grandchild', delayMs: 15000, orphanTtlMs: 30000 }) },
+        }),
+      );
+      let orphanPid: number | null = null;
+      void (async () => {
+        for await (const ev of handle.events) {
+          if (ev.type === 'tool_call_finished') {
+            const m = /ORPHAN_GRANDCHILD_PID=(\d+)/.exec(String(ev.output));
+            if (m?.[1]) {
+              orphanPid = Number(m[1]);
+            }
+          }
+        }
+      })();
+      await waitForCondition(() => orphanPid !== null);
+      const pid = orphanPid!;
+      orphans.push(pid);
+      assert.equal(isPidAlive(pid), true);
+      await handle.abort();
+      assert.equal((await handle.result).status, 'aborted');
+      await waitForCondition(() => !isPidAlive(pid), 5000);
+      assert.equal(isPidAlive(pid), false);
+    } finally {
+      killOrphans(orphans);
+      await h.cleanup();
+    }
+  });
+
+  it('hang + abort → aborted', T, async () => {
+    const h = await createHarness('ad-m5-pi-');
+    try {
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_pi_hang', prompt: '[scenario:hang] wait' }));
+      const seen: string[] = [];
+      void (async () => {
+        for await (const ev of handle.events) {
+          seen.push(ev.type);
+        }
+      })();
+      await waitForCondition(() => seen.includes('text_delta'));
+      await handle.abort();
+      const result = await handle.result;
+      assert.equal(result.status, 'aborted');
+      assert.equal(result.failureReason, 'aborted');
+      assert.equal(seen.at(-1), 'turn_failed');
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('malformed-jsonl: junk → zero events; giant delta intact; types exactly [turn_started, text_delta, usage_updated, turn_completed]', T, async () => {
+    const h = await createHarness('ad-m5-pi-');
+    try {
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_pi_malformed', prompt: '[scenario:malformed-jsonl] giant' }));
+      const events = await collect(handle);
+      const result = await handle.result;
+      assert.deepEqual(types(events), ['turn_started', 'text_delta', 'usage_updated', 'turn_completed']);
+      const delta = (events[1] as { delta: string }).delta;
+      assert.ok(delta.startsWith('中文🚀_GIANT_PAYLOAD_START_') && delta.endsWith('_GIANT_PAYLOAD_END'));
+      assert.ok(Buffer.byteLength(delta, 'utf8') > 96 * 1024);
+      assert.equal(result.status, 'completed');
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('crash → failed/error exit 1 with stderr tail', T, async () => {
+    const h = await createHarness('ad-m5-pi-');
+    try {
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_pi_crash', prompt: '[scenario:crash] boom' }));
+      const events = await collect(handle);
+      const result = await handle.result;
+      assert.deepEqual(types(events), ['turn_started', 'text_delta', 'turn_failed']);
+      assert.equal(result.status, 'failed');
+      assert.equal(result.failureReason, 'error');
+      assert.equal(result.exitCode, 1);
+      assert.match(result.errorMessage!, /simulated mid-turn process crash/);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('timeout (800ms) → timed_out; timeoutMs forwarded', T, async () => {
+    const h = await createHarness('ad-m5-pi-');
+    try {
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_pi_timeout', prompt: '[scenario:hang] wait', timeoutMs: 800 }));
+      const result = await handle.result;
+      assert.equal(result.status, 'timed_out');
+      assert.equal(result.failureReason, 'error');
+      assert.equal(h.supervisor.specs[0]!.timeoutMs, 800);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('invalid ids → sync InvalidSessionIdError before spawn; no sandboxDir/env.PI_CODING_AGENT_DIR → clear Error; resolvePiSessionPath', () => {
+    let spawned = 0;
+    const supervisor = {
+      spawnManaged: () => {
+        spawned += 1;
+        return Promise.reject(new Error('must not spawn'));
+      },
+    };
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    try {
+      const driver = new PiDriver({ supervisor, broker: new PermissionBroker({ repository: store.repos.permissionRequests }) });
+      for (const value of ['-abc', '..', 'a/b', 'a b', 'x\0y']) {
+        assert.throws(
+          () => driver.startTurn({ runId: 'r', sessionId: 'sess_ok', prompt: 'x', sandboxDir: path.join(os.tmpdir(), 'sb'), resumeNativeSessionId: value }),
+          (err: unknown) => err instanceof InvalidSessionIdError && err.field === 'nativeSessionId',
+        );
+      }
+      assert.throws(
+        () => driver.startTurn({ runId: 'r', sessionId: '-sess', prompt: 'x', sandboxDir: path.join(os.tmpdir(), 'sb') }),
+        (err: unknown) => err instanceof InvalidSessionIdError && err.field === 'sessionId',
+      );
+      assert.throws(
+        () => driver.startTurn({ runId: 'r', sessionId: 'sess_ok', prompt: 'x', sandboxDir: path.join(os.tmpdir(), 'sb'), model: '--no-tools' }),
+        (err: unknown) => err instanceof InvalidSessionIdError && err.field === 'cliFlag',
+      );
+      assert.throws(
+        () => driver.startTurn({ runId: 'r', sessionId: 'sess_ok', prompt: 'x', env: { PATH: '/bin' } }),
+        (err: unknown) => err instanceof Error && /PiDriver requires req\.sandboxDir or env\.PI_CODING_AGENT_DIR/.test(err.message),
+      );
+      assert.equal(spawned, 0);
+    } finally {
+      store.close();
+    }
+    const envRes = resolvePiSessionPath({ runId: 'r', sessionId: 's', prompt: 'x', env: { PI_CODING_AGENT_DIR: '/pi/agent' } });
+    assert.equal(envRes.ok, true);
+    if (envRes.ok) {
+      assert.equal(envRes.sessionPath, path.join('/pi/agent', 'session.jsonl'));
+      assert.equal(envRes.agentDir, '/pi/agent');
+    }
+    assert.equal(resolvePiSessionPath({ runId: 'r', sessionId: 's', prompt: 'x' }).ok, false);
+  });
+
+  it('argv & env exact via buildPiTurnPlan: model / systemPrompt / tools flags / "--" positional / PI_CODING_AGENT_DIR forced', () => {
+    const env: NodeJS.ProcessEnv = { AGENT_DELEGATE_PI_BIN: '/bin/pi-x', PI_CODING_AGENT_DIR: '/stale/agent' };
+    const base = { runId: 'run_argv', sessionId: 'sess_argv', prompt: '[scenario:x] --not-a-flag', cwd: '/repo', sandboxDir: '/sb', env } as const;
+    const plan = (req: Partial<DriverTurnRequest>) => buildPiTurnPlan({ ...base, ...req } as DriverTurnRequest, { env });
+
+    const writable = plan({});
+    assert.equal(writable.binary, '/bin/pi-x');
+    const sessionPath = path.join('/sb', 'pi-agent', 'session.jsonl');
+    assert.deepEqual(writable.args, ['--mode', 'json', '--session', sessionPath, '--', '[scenario:x] --not-a-flag']);
+    assert.equal(writable.env.PI_CODING_AGENT_DIR, path.join('/sb', 'pi-agent'));
+    assert.equal(writable.policyMode, 'writable');
+
+    const full = plan({ model: 'anthropic/claude-sonnet-4-5', systemPrompt: '- be brief', readOnly: true });
+    assert.deepEqual(full.args, [
+      '--mode', 'json', '--session', sessionPath,
+      '--model', 'anthropic/claude-sonnet-4-5',
+      '--append-system-prompt', '- be brief',
+      '--tools', 'read,grep,find,ls',
+      '--', '[scenario:x] --not-a-flag',
+    ]);
+    const envDir = buildPiTurnPlan(
+      { runId: 'r', sessionId: 's', prompt: 'p', env: { PI_CODING_AGENT_DIR: '/from-env' } } as DriverTurnRequest,
+      { env: { PI_CODING_AGENT_DIR: '/from-env' } },
+    );
+    assert.equal(envDir.sessionPath, path.join('/from-env', 'session.jsonl'));
+  });
+
+  it('out-of-scope (structural mounter stub) → failed/error with outOfScopePaths', T, async () => {
+    const h = await createHarness('ad-m5-pi-');
+    try {
+      const stub = outOfScopeMounterStub(h.repoDir, ['outside.txt']);
+      const driver = new PiDriver({ supervisor: h.supervisor, broker: h.broker, env: h.env, mounter: stub });
+      const handle = driver.startTurn(baseRequest(h, { runId: 'run_pi_oos', allowPaths: ['docs/**'] }));
+      const events = await collect(handle);
+      const result = await handle.result;
+      assert.equal(result.status, 'failed');
+      assert.equal(result.failureReason, 'error');
+      assert.deepEqual(result.outOfScopePaths, ['outside.txt']);
+      assert.match(result.errorMessage!, /^Out-of-scope workspace edits detected: outside\.txt$/);
+      assert.deepEqual(types(events), ['turn_started', 'thinking_delta', 'text_delta', 'usage_updated', 'turn_failed']);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('signal: pre-aborted → no spawn & aborted; mid-turn abort → aborted', T, async () => {
+    const h = await createHarness('ad-m5-pi-');
+    try {
+      const driver = makeDriver(h);
+      const pre = new AbortController();
+      pre.abort();
+      const h1 = driver.startTurn(baseRequest(h, { runId: 'run_pi_pre', signal: pre.signal }));
+      const [e1, r1] = await Promise.all([collect(h1), h1.result]);
+      assert.equal(h.supervisor.specs.length, 0);
+      assert.deepEqual(types(e1), ['turn_started', 'turn_failed']);
+      assert.equal(r1.status, 'aborted');
+
+      const mid = new AbortController();
+      const h2 = driver.startTurn(baseRequest(h, { runId: 'run_pi_sig', prompt: '[scenario:hang] wait', signal: mid.signal }));
+      const seen: string[] = [];
+      void (async () => {
+        for await (const ev of h2.events) {
+          seen.push(ev.type);
+        }
+      })();
+      await waitForCondition(() => seen.includes('text_delta'));
+      mid.abort();
+      const r2 = await h2.result;
+      assert.equal(r2.status, 'aborted');
+      assert.equal(seen.at(-1), 'turn_failed');
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('disposeSession aborts in-flight turn', T, async () => {
+    const h = await createHarness('ad-m5-pi-');
+    try {
+      const driver = makeDriver(h);
+      const handle = driver.startTurn(baseRequest(h, { runId: 'run_pi_dispose', prompt: '[scenario:hang] wait' }));
+      const seen: string[] = [];
+      void (async () => {
+        for await (const ev of handle.events) {
+          seen.push(ev.type);
+        }
+      })();
+      await waitForCondition(() => seen.includes('text_delta'));
+      await driver.disposeSession('sess_pi');
+      assert.equal((await handle.result).status, 'aborted');
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('zero repo pollution invariant on a pristine harness repo', T, async () => {
+    const h = await createHarness('ad-m5-pi-');
+    try {
+      assert.equal(await checkGitClean(h.repoDir), true);
+      assert.equal(fs.existsSync(path.join(h.repoDir, 'session.jsonl')), false);
+    } finally {
+      await h.cleanup();
+    }
+  });
+});

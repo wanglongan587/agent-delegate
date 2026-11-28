@@ -1,0 +1,749 @@
+import os from 'node:os';
+import {
+  type AdapterDoctorStatus,
+  type CanonicalAgentEvent,
+  DEFAULT_DRIVER_CAPABILITIES,
+  type DriverCapabilities,
+  type PermissionDecision,
+  type TurnFailureReason,
+} from '@agent-delegate/shared';
+import type { SandboxMounter, WorkspaceBaseline } from '../../sandbox/index.js';
+import type { ManagedExitResult, ManagedProcessHandle, ProcessSupervisor } from '../../supervisor/index.js';
+import type { OversizedLineInfo, StdoutLineFrame } from '../../supervisor/byte-offset-streamer.js';
+import { looksLikeAuthFile, probeCliVersion, StderrTail } from '../_shared/driver-utils.js';
+import {
+  AsyncEventQueue,
+  assertSafeCliFlagValue,
+  assertSafeNativeSessionId,
+  assertSafeSessionId,
+  buildSafeResumeArgs,
+  classifyTurnFailure,
+  createCanonicalEvent,
+  type DriverProbeOptions,
+  type DriverTurnHandle,
+  type DriverTurnRequest,
+  type DriverTurnResult,
+  type DriverTurnTerminalStatus,
+  type DriverTurnUsage,
+  getStartupToolPolicy,
+  type McpPermissionServer,
+  type PermissionBroker,
+  resolveAdapterBinary,
+  type TrustPolicyContext,
+} from '../core/index.js';
+import {
+  ClaudeStreamParser,
+  claudeFailureMessage,
+  usageFromClaudeResult,
+} from './claude-stream-parser.js';
+
+export { ClaudeStreamParser } from './claude-stream-parser.js';
+
+/** Minimal mounter surface the driver consumes: baseline capture + post-turn allowPaths verification. */
+export type DriverMounter = Pick<SandboxMounter, 'captureWorkspaceBaseline' | 'verifyAllowPaths'>;
+
+/** Minimal supervisor surface the driver consumes (structural; `ProcessSupervisor` satisfies it). */
+export type DriverSupervisor = Pick<ProcessSupervisor, 'spawnManaged'>;
+
+export interface ClaudeCodeDriverOptions {
+  readonly supervisor: DriverSupervisor;
+  /** Post-turn allowPaths verification seam (SandboxMounter satisfies it; tests use structural stubs). */
+  readonly mounter?: DriverMounter;
+  readonly mcpServer?: McpPermissionServer;
+  readonly broker: PermissionBroker;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly userHomeDir?: string;
+  readonly now?: () => string;
+  /**
+   * Keep the MCP session registered (and the broker's `allow_session` grants) alive after a
+   * turn ends instead of revoking it. Default `false` (revoke after every turn — the F20
+   * orchestrator re-registers per turn). Set `true` only when the caller keeps the session
+   * token stable across turns and wants `allow_session` cache hits.
+   */
+  readonly keepMcpSessionAcrossTurns?: boolean;
+}
+
+export const CLAUDE_CODE_DRIVER_CAPABILITIES: Readonly<DriverCapabilities> =
+  DEFAULT_DRIVER_CAPABILITIES['claude-code'];
+
+/** Static model list reported by `probe()` (neither the real nor the fake CLI lists models). */
+export const CLAUDE_CODE_KNOWN_MODELS: readonly string[] = [
+  'claude-sonnet-4-5',
+  'claude-opus-4-1',
+  'claude-haiku-4-5',
+];
+
+/** Reserved daemon MCP server name written by `SandboxMounter` into `mcp-config.json`. */
+export const CLAUDE_MCP_SERVER_NAME = 'agent-delegate';
+export const CLAUDE_PERMISSION_PROMPT_TOOL = 'approve_tool';
+export const CLAUDE_TOOLLESS_DISALLOWED_TOOLS = 'Read,Edit,Write,Bash,Glob,Grep,WebFetch,Task';
+export const CLAUDE_READ_ONLY_DISALLOWED_TOOLS = 'Edit,Write,Bash,Task,WebFetch';
+export const DEFAULT_CLAUDE_GRACE_MS = 3000;
+const ABORT_MESSAGE = 'Turn aborted by user.';
+
+export interface ClaudeTurnPlan {
+  readonly binary: string;
+  readonly args: readonly string[];
+  readonly cwd: string;
+  readonly mcpEnabled: boolean;
+  readonly mcpServerName: string;
+  readonly policyMode: 'none' | 'read_only' | 'writable';
+}
+
+/**
+ * Builds the exact `claude` argv for one turn (pure; throws synchronously on unsafe input).
+ *
+ * ```
+ * claude -p --input-format stream-json --output-format stream-json --verbose
+ *        [--resume <id>] [--model <m>] [--append-system-prompt <text>]
+ *        [--mcp-config <path> --strict-mcp-config]
+ *        [--allowedTools <csv>] [--disallowedTools <csv>]
+ *        [--permission-prompt-tool mcp__<server>__approve_tool --permission-mode default]
+ * ```
+ */
+export function buildClaudeTurnPlan(
+  req: DriverTurnRequest,
+  deps: { readonly env: NodeJS.ProcessEnv; readonly hasMcpServer: boolean },
+): ClaudeTurnPlan {
+  const resolved = resolveAdapterBinary('claude-code', { binaryPath: req.binaryPath, env: deps.env });
+  const startupPolicy = getStartupToolPolicy({
+    disableAllTools: req.disableAllTools,
+    workspaceBound: req.workspaceBound,
+    readOnly: req.readOnly,
+    trustMode: req.trustMode,
+    allowPaths: req.allowPaths,
+  });
+  const mode = startupPolicy.mode;
+
+  const resumeArgs = req.resumeNativeSessionId !== undefined
+    ? buildSafeResumeArgs('claude-code', assertSafeNativeSessionId(req.resumeNativeSessionId))
+    : [];
+  const modelArgs = req.model !== undefined ? ['--model', assertSafeCliFlagValue(req.model, 'model')] : [];
+  const systemPromptArgs = req.systemPrompt !== undefined && req.systemPrompt.trim().length > 0
+    ? ['--append-system-prompt', assertSafeCliFlagValue(req.systemPrompt, 'systemPrompt', { allowLeadingDash: true })]
+    : [];
+
+  const mcpEnabled =
+    req.mcpConfigPath !== undefined &&
+    req.sessionMcpToken !== undefined &&
+    mode !== 'none' &&
+    deps.hasMcpServer;
+  const mcpServerName = CLAUDE_MCP_SERVER_NAME;
+
+  const mcpConfigArgs = req.mcpConfigPath !== undefined && mode !== 'none'
+    ? ['--mcp-config', assertSafeCliFlagValue(req.mcpConfigPath, 'mcpConfigPath'), '--strict-mcp-config']
+    : [];
+
+  const allowedTools = startupPolicy.claudeAllowedTools;
+  const allowedArgs = mode !== 'none' && allowedTools.length > 0 ? ['--allowedTools', allowedTools.join(',')] : [];
+  const noneArgs = mode === 'none' ? ['--disallowedTools', CLAUDE_TOOLLESS_DISALLOWED_TOOLS] : [];
+  const readOnlyArgs = mode !== 'none' && req.readOnly === true
+    ? ['--disallowedTools', CLAUDE_READ_ONLY_DISALLOWED_TOOLS]
+    : [];
+
+  const promptToolArgs = mcpEnabled
+    ? [
+        '--permission-prompt-tool',
+        `mcp__${mcpServerName}__${CLAUDE_PERMISSION_PROMPT_TOOL}`,
+        '--permission-mode',
+        'default',
+      ]
+    : [];
+
+  const args = [
+    '-p',
+    '--input-format',
+    'stream-json',
+    '--output-format',
+    'stream-json',
+    '--verbose',
+    ...resumeArgs,
+    ...modelArgs,
+    ...systemPromptArgs,
+    ...mcpConfigArgs,
+    ...allowedArgs,
+    ...noneArgs,
+    ...readOnlyArgs,
+    ...promptToolArgs,
+  ];
+
+  return {
+    binary: resolved.binary,
+    args,
+    cwd: req.cwd ?? req.sandboxDir ?? os.tmpdir(),
+    mcpEnabled,
+    mcpServerName,
+    policyMode: mode,
+  };
+}
+
+export class ClaudeCodeDriver {
+  readonly adapterId = 'claude-code' as const;
+  readonly capabilities: Readonly<DriverCapabilities> = CLAUDE_CODE_DRIVER_CAPABILITIES;
+
+  private readonly supervisor: DriverSupervisor;
+  private readonly mounter?: DriverMounter;
+  private readonly mcpServer?: McpPermissionServer;
+  readonly broker: PermissionBroker;
+  private readonly env: NodeJS.ProcessEnv;
+  private readonly userHomeDir: string;
+  private readonly now: () => string;
+  private readonly keepMcpSessionAcrossTurns: boolean;
+
+  private readonly inFlight = new Map<string, () => Promise<void>>();
+  /** Sessions for which THIS driver instance called `mcpServer.registerSession`. */
+  private readonly registeredMcpSessions = new Set<string>();
+
+  constructor(options: ClaudeCodeDriverOptions) {
+    this.supervisor = options.supervisor;
+    if (options.mounter !== undefined) {
+      this.mounter = options.mounter;
+    }
+    if (options.mcpServer !== undefined) {
+      this.mcpServer = options.mcpServer;
+    }
+    this.broker = options.broker;
+    this.env = options.env ?? process.env;
+    this.userHomeDir = options.userHomeDir ?? os.homedir();
+    this.now = options.now ?? (() => new Date().toISOString());
+    this.keepMcpSessionAcrossTurns = options.keepMcpSessionAcrossTurns === true;
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // probe()
+  // ---------------------------------------------------------------------------------------
+
+  async probe(opts: DriverProbeOptions = {}): Promise<AdapterDoctorStatus> {
+    const env = opts.env ?? this.env;
+    const resolved = resolveAdapterBinary('claude-code', { binaryPath: opts.binaryPath, env });
+    const probeCwd = opts.cwd ?? os.tmpdir();
+    const capabilities = this.capabilities;
+
+    const probe = await probeCliVersion({ binary: resolved.binary, env, cwd: probeCwd, timeoutMs: opts.timeoutMs });
+    if (!probe.ok) {
+      return {
+        adapterId: 'claude-code',
+        capabilities,
+        installed: false,
+        executablePath: null,
+        version: null,
+        authStatus: 'unknown',
+        availableModels: [],
+        error: probe.error,
+      };
+    }
+
+    const home = opts.userHomeDir ?? this.userHomeDir;
+    const credDir = env['CLAUDE_CONFIG_DIR'] ?? `${home}/.claude`;
+    const authStatus =
+      looksLikeAuthFile(`${credDir}/.credentials.json`) === 'authenticated' ||
+      looksLikeAuthFile(`${credDir}/credentials.json`) === 'authenticated'
+        ? 'authenticated'
+        : 'unauthenticated';
+
+    return {
+      adapterId: 'claude-code',
+      capabilities,
+      installed: true,
+      executablePath: resolved.binary,
+      version: probe.version,
+      authStatus,
+      credentialSource: credDir,
+      availableModels: [...CLAUDE_CODE_KNOWN_MODELS],
+    };
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // startTurn()
+  // ---------------------------------------------------------------------------------------
+
+  startTurn(req: DriverTurnRequest): DriverTurnHandle {
+    // Synchronous guards: unsafe ids / flag values throw BEFORE anything is spawned.
+    const sessionId = assertSafeSessionId(req.sessionId);
+    const resumeId = req.resumeNativeSessionId !== undefined
+      ? assertSafeNativeSessionId(req.resumeNativeSessionId)
+      : undefined;
+    const env = req.env ?? this.env;
+    const plan = buildClaudeTurnPlan(req, { env, hasMcpServer: this.mcpServer !== undefined });
+
+    const queue = new AsyncEventQueue<CanonicalAgentEvent>();
+    const startedAtMs = Date.now();
+    const stderrTail = new StderrTail();
+    const parser = new ClaudeStreamParser();
+    const runId = req.runId;
+
+    let resolveResult!: (result: DriverTurnResult) => void;
+    const resultPromise = new Promise<DriverTurnResult>((resolve) => {
+      resolveResult = resolve;
+    });
+    resultPromise.catch(() => {});
+
+    const eventBase = (): { runId: string; sessionId: string; timestamp: string } => ({
+      runId,
+      sessionId,
+      timestamp: this.now(),
+    });
+
+    // `turn_started` is pushed synchronously, BEFORE the process is spawned.
+    queue.push(
+      createCanonicalEvent({
+        type: 'turn_started',
+        ...eventBase(),
+        adapterId: 'claude-code',
+        ...(resumeId !== undefined ? { nativeSessionId: resumeId } : {}),
+      }),
+    );
+
+    let handleRef: ManagedProcessHandle | null = null;
+    let abortRequested = false;
+    let abortPromise: Promise<void> | null = null;
+    let registeredMcp = false;
+    let removeSignalListener: (() => void) | null = null;
+
+    const doAbort = (): Promise<void> => {
+      abortRequested = true;
+      if (abortPromise !== null) {
+        return abortPromise;
+      }
+      abortPromise = (async () => {
+        this.broker.expirePendingForRun(runId, 'Turn aborted before permission was resolved.');
+        const h = handleRef;
+        if (h === null) {
+          return;
+        }
+        try {
+          await h.writeStdin(`${JSON.stringify({ type: 'control_request', request: { subtype: 'interrupt' } })}\n`);
+        } catch {
+          // stdin may already be closed (process exited / EOF); stop() below is authoritative.
+        }
+        await h.stop(DEFAULT_CLAUDE_GRACE_MS).catch(() => {});
+      })();
+      return abortPromise;
+    };
+
+    const finish = (result: DriverTurnResult, terminal: CanonicalAgentEvent | null): void => {
+      if (terminal !== null) {
+        // Terminal event is pushed BEFORE `result` resolves.
+        queue.push(terminal);
+      }
+      this.inFlight.delete(runId);
+      removeSignalListener?.();
+      removeSignalListener = null;
+      resolveResult(result);
+      queue.complete();
+    };
+
+    const failWithError = (err: unknown, exitCode: number | null, status: DriverTurnTerminalStatus = 'failed'): void => {
+      const message = err instanceof Error ? err.message : String(err);
+      const nativeSessionId = parser.nativeSessionId();
+      const text = parser.snapshot().text;
+      finish(
+        {
+          runId,
+          sessionId,
+          adapterId: 'claude-code',
+          status,
+          nativeSessionId,
+          processRunId: handleRef?.runId ?? runId,
+          logPath: handleRef?.logPath ?? null,
+          stderrPath: handleRef?.stderrPath ?? null,
+          text,
+          durationMs: Date.now() - startedAtMs,
+          exitCode,
+          failureReason: 'error',
+          errorMessage: message,
+        },
+        createCanonicalEvent({
+          type: 'turn_failed',
+          ...eventBase(),
+          ...(nativeSessionId !== null ? { nativeSessionId } : {}),
+          reason: 'error',
+          message: message.length > 0 ? message : 'Claude Code turn failed.',
+          exitCode,
+        }),
+      );
+    };
+
+    const abortResult = (): DriverTurnResult => ({
+      runId,
+      sessionId,
+      adapterId: 'claude-code',
+      status: 'aborted',
+      nativeSessionId: resumeId ?? null,
+      processRunId: null,
+      logPath: null,
+      stderrPath: null,
+      text: '',
+      durationMs: Date.now() - startedAtMs,
+      exitCode: null,
+      failureReason: 'aborted',
+      errorMessage: ABORT_MESSAGE,
+    });
+
+    const abortTerminal = (): CanonicalAgentEvent =>
+      createCanonicalEvent({
+        type: 'turn_failed',
+        ...eventBase(),
+        ...(resumeId !== undefined ? { nativeSessionId: resumeId } : {}),
+        reason: 'aborted',
+        message: ABORT_MESSAGE,
+      });
+
+    const run = async (): Promise<void> => {
+      let baseline: WorkspaceBaseline | null = null;
+
+      // Pre-aborted signal: no spawn, resolve `aborted` immediately.
+      if (req.signal?.aborted) {
+        abortRequested = true;
+        finish(abortResult(), abortTerminal());
+        return;
+      }
+
+      try {
+        if (this.mounter !== undefined && req.workspaceBound !== false) {
+          baseline = await this.mounter.captureWorkspaceBaseline(plan.cwd, { requireGitRepo: false });
+        }
+      } catch (err) {
+        failWithError(err, null);
+        return;
+      }
+
+      // MCP session registration happens ONLY when the driver itself wired the prompt tool.
+      if (plan.mcpEnabled && this.mcpServer !== undefined && req.sessionMcpToken !== undefined) {
+        try {
+          this.mcpServer.registerSession({
+            sessionId,
+            runId,
+            adapterId: 'claude-code',
+            token: req.sessionMcpToken,
+            processRunId: runId,
+            workspaceId: req.workspaceId ?? null,
+            channelId: req.channelId ?? null,
+            subtaskId: req.subtaskId ?? null,
+            agentId: req.agentId ?? null,
+            trustContext: this.trustContextFor(req, plan.cwd),
+            onEvent: (ev) => {
+              queue.push(createCanonicalEvent(ev));
+            },
+          });
+          registeredMcp = true;
+          this.registeredMcpSessions.add(sessionId);
+        } catch (err) {
+          failWithError(err, null);
+          return;
+        }
+      }
+
+      // Late abort while we were awaiting the baseline / registration.
+      if (abortRequested || req.signal?.aborted) {
+        abortRequested = true;
+        this.finalizeMcp(runId, sessionId, registeredMcp);
+        finish(abortResult(), abortTerminal());
+        return;
+      }
+
+      let spawned: ManagedProcessHandle;
+      try {
+        spawned = await this.supervisor.spawnManaged({
+          runId,
+          command: plan.binary,
+          args: plan.args,
+          cwd: plan.cwd,
+          env,
+          graceMs: DEFAULT_CLAUDE_GRACE_MS,
+          ...(req.timeoutMs !== undefined ? { timeoutMs: req.timeoutMs } : {}),
+          onStdoutLine: (frame: StdoutLineFrame) => {
+            for (const ev of parser.ingest(frame, { runId, sessionId, timestamp: this.now() })) {
+              queue.push(createCanonicalEvent(ev));
+            }
+          },
+          onOversizedStdoutLine: (_info: OversizedLineInfo) => {
+            parser.noteOversizedLine();
+          },
+          onStderrChunk: (chunk: Buffer) => {
+            stderrTail.append(chunk);
+          },
+        });
+      } catch (err) {
+        this.finalizeMcp(runId, sessionId, registeredMcp);
+        failWithError(err, null);
+        return;
+      }
+      handleRef = spawned;
+
+      // Deliver the prompt as a single stream-json user message, then signal EOF.
+      try {
+        await spawned.writeStdin(`${JSON.stringify({ type: 'user', message: { role: 'user', content: req.prompt } })}\n`);
+        await spawned.closeStdin();
+      } catch {
+        // The process may have exited already; `wait()` below surfaces the real exit status.
+      }
+
+      try {
+        const exit = await spawned.wait();
+        const logPath = exit.logPath;
+        const stderrPath = exit.stderrPath;
+        handleRef = null;
+        this.finalizeMcp(runId, sessionId, registeredMcp);
+        const outcome = await this.resolveOutcome(
+          req,
+          sessionId,
+          plan,
+          parser,
+          queue,
+          exit,
+          logPath,
+          stderrPath,
+          startedAtMs,
+          stderrTail.value,
+          baseline,
+          abortRequested,
+        );
+        finish(outcome.result, outcome.terminal);
+      } catch (err) {
+        handleRef = null;
+        this.finalizeMcp(runId, sessionId, registeredMcp);
+        failWithError(err, null);
+      }
+    };
+
+    if (req.signal !== undefined) {
+      const signal = req.signal;
+      const onAbort = (): void => {
+        void doAbort();
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+      removeSignalListener = () => signal.removeEventListener('abort', onAbort);
+    }
+
+    const handle: DriverTurnHandle = {
+      runId,
+      sessionId,
+      adapterId: 'claude-code',
+      events: queue,
+      result: resultPromise,
+      abort: doAbort,
+    };
+    this.inFlight.set(runId, doAbort);
+    void run();
+    return handle;
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // Terminal mapping (after `wait()`)
+  // ---------------------------------------------------------------------------------------
+
+  private async resolveOutcome(
+    req: DriverTurnRequest,
+    sessionId: string,
+    plan: ClaudeTurnPlan,
+    parser: ClaudeStreamParser,
+    queue: AsyncEventQueue<CanonicalAgentEvent>,
+    exit: ManagedExitResult,
+    logPath: string,
+    stderrPath: string,
+    startedAtMs: number,
+    stderrTail: string,
+    baseline: WorkspaceBaseline | null,
+    abortRequested: boolean,
+  ): Promise<{ result: DriverTurnResult; terminal: CanonicalAgentEvent }> {
+    const runId = req.runId;
+    const snapshot = parser.snapshot();
+    const nativeSessionId = parser.nativeSessionId();
+    const resultFrame = snapshot.result;
+    const durationMs = resultFrame?.durationMs ?? Date.now() - startedAtMs;
+    const stopReason = resultFrame?.subtype || undefined;
+
+    const failed = (
+      status: DriverTurnTerminalStatus,
+      reason: TurnFailureReason,
+      message: string,
+      outOfScopePaths?: readonly string[],
+    ): { result: DriverTurnResult; terminal: CanonicalAgentEvent } => ({
+      result: {
+        runId,
+        sessionId,
+        adapterId: 'claude-code',
+        status,
+        nativeSessionId,
+        processRunId: runId,
+        logPath,
+        stderrPath,
+        text: snapshot.text,
+        ...(stopReason !== undefined ? { stopReason } : {}),
+        durationMs,
+        exitCode: exit.exitCode,
+        failureReason: reason,
+        errorMessage: message,
+        ...(outOfScopePaths !== undefined ? { outOfScopePaths } : {}),
+      },
+      terminal: createCanonicalEvent({
+        type: 'turn_failed',
+        runId,
+        sessionId,
+        timestamp: this.now(),
+        ...(nativeSessionId !== null ? { nativeSessionId } : {}),
+        reason,
+        message,
+        exitCode: exit.exitCode,
+      }),
+    });
+
+    if (exit.timedOut) {
+      return failed(
+        'timed_out',
+        'error',
+        `Claude Code turn timed out after ${req.timeoutMs ?? '?'}ms (exit ${exit.exitCode ?? 'n/a'}).`,
+      );
+    }
+    if (abortRequested || exit.stopRequested) {
+      return failed('aborted', 'aborted', ABORT_MESSAGE);
+    }
+    if (resultFrame === null) {
+      const tail = stderrTail.trim();
+      const message = tail.length > 0
+        ? tail
+        : exit.signal !== null
+          ? `Claude Code terminated by ${exit.signal} without a result frame.`
+          : `Claude Code exited with code ${exit.exitCode} without a result frame.`;
+      return failed('failed', 'error', message);
+    }
+    if (resultFrame.isError) {
+      const message = claudeFailureMessage(resultFrame, stderrTail);
+      const reason = classifyTurnFailure({
+        aborted: false,
+        stopReason: resultFrame.subtype,
+        message,
+        stderr: stderrTail,
+        exitCode: exit.exitCode,
+        signal: exit.signal,
+      });
+      return failed('failed', reason, message);
+    }
+
+    // Success: emit usage, verify post-turn allowPaths, then complete.
+    const usage: DriverTurnUsage = usageFromClaudeResult(resultFrame);
+    const usageEvent: CanonicalAgentEvent = createCanonicalEvent({
+      type: 'usage_updated',
+      runId,
+      sessionId,
+      timestamp: this.now(),
+      ...usage,
+    });
+
+    if (this.mounter !== undefined && baseline !== null && req.workspaceBound !== false) {
+      let outOfScope: readonly string[] = [];
+      let verifyError: unknown = null;
+      try {
+        const verification = await this.mounter.verifyAllowPaths(plan.cwd, baseline, req.allowPaths ?? [], {
+          readOnly: req.readOnly,
+        });
+        if (!verification.ok) {
+          outOfScope = verification.outOfScopePaths;
+        }
+      } catch (err) {
+        verifyError = err;
+      }
+      if (verifyError !== null) {
+        const message = verifyError instanceof Error ? verifyError.message : String(verifyError);
+        return failed('failed', 'error', `Post-turn workspace verification failed: ${message}`);
+      }
+      if (outOfScope.length > 0) {
+        // Usage is still reported so cost accounting stays complete on failed turns.
+        queue.push(usageEvent);
+        return failed(
+          'failed',
+          'error',
+          `Out-of-scope workspace edits detected: ${outOfScope.join(', ')}`,
+          outOfScope,
+        );
+      }
+    }
+
+    if (nativeSessionId === null) {
+      queue.push(usageEvent);
+      return failed(
+        'failed',
+        'error',
+        'Claude Code completed without reporting a valid session id.',
+      );
+    }
+
+    return {
+      result: {
+        runId,
+        sessionId,
+        adapterId: 'claude-code',
+        status: 'completed',
+        nativeSessionId,
+        processRunId: runId,
+        logPath,
+        stderrPath,
+        text: snapshot.text,
+        ...(stopReason !== undefined ? { stopReason } : {}),
+        durationMs,
+        exitCode: exit.exitCode,
+        usage,
+      },
+      terminal: createCanonicalEvent({
+        type: 'turn_completed',
+        runId,
+        sessionId,
+        timestamp: this.now(),
+        nativeSessionId,
+        ...(stopReason !== undefined ? { stopReason } : {}),
+        durationMs,
+      }),
+    };
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // Helpers
+  // ---------------------------------------------------------------------------------------
+
+  private trustContextFor(req: DriverTurnRequest, cwd: string): TrustPolicyContext {
+    return {
+      cwd,
+      trustMode: req.trustMode,
+      readOnly: req.readOnly,
+      workspaceBound: req.workspaceBound,
+      disableAllTools: req.disableAllTools,
+      interactiveApproval: true,
+      allowPaths: req.allowPaths,
+    };
+  }
+
+  /**
+   * After turn end: expire pending broker requests for the run, then revoke the MCP session
+   * ONLY when this driver instance registered it (order per F20 contract).
+   */
+  private finalizeMcp(runId: string, sessionId: string, registeredMcp: boolean): void {
+    this.broker.expirePendingForRun(runId, 'Turn finished before permission was resolved.');
+    if (registeredMcp && this.mcpServer !== undefined && !this.keepMcpSessionAcrossTurns) {
+      this.mcpServer.revokeSession(sessionId, 'Turn finished; session MCP token revoked.');
+      this.registeredMcpSessions.delete(sessionId);
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // AgentDriver: resolvePermission / disposeSession
+  // ---------------------------------------------------------------------------------------
+
+  async resolvePermission(requestId: string, decision: PermissionDecision, reason?: string): Promise<void> {
+    const res = this.broker.resolve(requestId, decision, reason);
+    if (res.status === 'not_found') {
+      throw new Error(`Unknown permission request ${requestId}`);
+    }
+  }
+
+  async disposeSession(sessionId: string): Promise<void> {
+    for (const abort of this.inFlight.values()) {
+      await abort();
+    }
+    this.broker.disposeSession(sessionId, 'Session disposed.');
+    if (this.mcpServer !== undefined && this.registeredMcpSessions.has(sessionId)) {
+      this.mcpServer.revokeSession(sessionId, 'Session disposed.');
+      this.registeredMcpSessions.delete(sessionId);
+    }
+  }
+}

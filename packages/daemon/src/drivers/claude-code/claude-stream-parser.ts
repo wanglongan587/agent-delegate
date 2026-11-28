@@ -1,0 +1,400 @@
+import type { CanonicalAgentEvent, ToolCategory } from '@agent-delegate/shared';
+import {
+  normalizeToolResultContent,
+  parseJsonlFrame,
+  toRawLogPointer,
+} from '../_shared/driver-utils.js';
+import { categorizeTool, extractToolTargets, sanitizeNativeSessionId } from '../core/tool-categorizer.js';
+import type { StdoutLineFrame } from '../../supervisor/byte-offset-streamer.js';
+
+export { toRawLogPointer };
+
+export interface ClaudeParserEmitContext {
+  readonly runId: string;
+  readonly sessionId: string;
+  readonly timestamp: string;
+}
+
+export type ClaudeParserEvent =
+  | Extract<CanonicalAgentEvent, { type: 'thinking_delta' }>
+  | Extract<CanonicalAgentEvent, { type: 'text_delta' }>
+  | Extract<CanonicalAgentEvent, { type: 'tool_call_started' }>
+  | Extract<CanonicalAgentEvent, { type: 'tool_call_finished' }>;
+
+export interface ClaudeResultFrame {
+  readonly subtype: string;
+  readonly isError: boolean;
+  readonly durationMs: number | undefined;
+  readonly result: string;
+  readonly errors: readonly string[];
+  readonly session_id: string | null;
+  readonly totalCostUsd: number | undefined;
+  readonly usage: {
+    readonly inputTokens: number | undefined;
+    readonly outputTokens: number | undefined;
+    readonly cachedInputTokens: number | undefined;
+  } | null;
+}
+
+export interface ClaudeParserSnapshot {
+  /** Lines that were not valid JSON objects (junk diagnostics, oversized lines). */
+  readonly malformedLines: number;
+  /** `session_id` from `system/init` (raw, unsanitized). */
+  readonly initSessionId: string | null;
+  /** Last `result` frame seen (Claude emits exactly one per turn in `-p` mode). */
+  readonly result: ClaudeResultFrame | null;
+  /** Concatenated `text_delta` payloads. */
+  readonly text: string;
+  /** Whether at least one `text_delta` was streamed for the current assistant message. */
+  readonly sawTextDeltaForMessage: boolean;
+  /** tool_use ids already announced via `tool_call_started`. */
+  readonly startedToolCalls: ReadonlySet<string>;
+}
+
+function asRecord(v: unknown): Record<string, unknown> | null {
+  return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+}
+
+function asString(v: unknown): string | null {
+  return typeof v === 'string' ? v : null;
+}
+
+function asNonNegNumber(v: unknown): number | undefined {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined;
+}
+
+function normalizeUsage(raw: unknown): ClaudeResultFrame['usage'] {
+  const rec = asRecord(raw);
+  if (rec === null) {
+    return null;
+  }
+  const input = rec['input_tokens'];
+  const output = rec['output_tokens'];
+  const cached = rec['cache_read_input_tokens'];
+  const toInt = (v: unknown): number | undefined =>
+    typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : typeof v === 'bigint' && v >= 0n ? Number(v) : undefined;
+  return {
+    inputTokens: toInt(input),
+    outputTokens: toInt(output),
+    cachedInputTokens: toInt(cached),
+  };
+}
+
+function parseResultFrame(value: Record<string, unknown>): ClaudeResultFrame {
+  const errorsRaw = value['errors'];
+  const errors = Array.isArray(errorsRaw)
+    ? errorsRaw.filter((e): e is string => typeof e === 'string')
+    : [];
+  return {
+    subtype: asString(value['subtype']) ?? '',
+    isError: value['is_error'] === true,
+    durationMs: asNonNegNumber(value['duration_ms']),
+    result: asString(value['result']) ?? '',
+    errors,
+    session_id: asString(value['session_id']),
+    totalCostUsd: asNonNegNumber(value['total_cost_usd']),
+    usage: normalizeUsage(value['usage']),
+  };
+}
+
+/** Builds the canonical `usage_updated` payload from a Claude `result` frame. */
+export function usageFromClaudeResult(result: ClaudeResultFrame): {
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  readonly cachedInputTokens?: number;
+  readonly costUsd?: number;
+} {
+  const usage = result.usage;
+  return {
+    inputTokens: usage?.inputTokens ?? 0,
+    outputTokens: usage?.outputTokens ?? 0,
+    ...(usage?.cachedInputTokens !== undefined ? { cachedInputTokens: usage.cachedInputTokens } : {}),
+    ...(result.totalCostUsd !== undefined ? { costUsd: result.totalCostUsd } : {}),
+  };
+}
+
+/** Human-readable diagnostic for a failed turn: `errors[]` joined, else `result`, else stderr. */
+export function claudeFailureMessage(result: ClaudeResultFrame, stderrTail: string): string {
+  const primary = result.errors.filter((e) => e.trim().length > 0).join('; ');
+  if (primary.length > 0) {
+    return primary;
+  }
+  if (result.result.trim().length > 0) {
+    return result.result;
+  }
+  return stderrTail.trim().length > 0 ? stderrTail : 'Claude Code reported an execution error.';
+}
+
+/**
+ * Pure, stateful mapper from Claude Code `--output-format stream-json --verbose` frames to
+ * canonical events. Never performs I/O; the driver feeds `StdoutLineFrame`s and pushes the
+ * returned events into its `AsyncEventQueue`.
+ *
+ * Mapping:
+ * - non-JSON / oversized            → nothing emitted, `malformedLines += 1`
+ * - `system/init`                   → nothing emitted, records `session_id`
+ * - `stream_event` thinking_delta   → `thinking_delta`
+ * - `stream_event` text_delta       → `text_delta` (appended to `text`)
+ * - `stream_event` tool_use start   → `tool_call_started` (deduped per tool id)
+ * - `assistant` tool_use            → `tool_call_started` (deduped per tool id)
+ * - `assistant` text                → nothing (already streamed); a single `text_delta` only
+ *                                     when no delta was streamed for this message
+ * - `user` tool_result              → `tool_call_finished`
+ * - `result`                        → recorded only; the driver emits terminal events after `wait()`
+ */
+export class ClaudeStreamParser {
+  private malformedLines = 0;
+  private initSessionId: string | null = null;
+  private result: ClaudeResultFrame | null = null;
+  private text = '';
+  private sawTextDeltaForMessage = false;
+  private readonly startedToolCalls = new Set<string>();
+
+  ingest(frame: StdoutLineFrame, ctx: ClaudeParserEmitContext): ClaudeParserEvent[] {
+    const parsed = parseJsonlFrame(frame);
+    if (!parsed.ok) {
+      this.malformedLines += 1;
+      return [];
+    }
+    return this.ingestValue(parsed.value, toRawLogPointer(frame), ctx);
+  }
+
+  /** Counts a line the framer dropped as oversized (> 4 MiB) without emitting anything. */
+  noteOversizedLine(): void {
+    this.malformedLines += 1;
+  }
+
+  /** Feeds an already-parsed JSON object (unit-test seam; `ingest` is the runtime path). */
+  ingestValue(value: Record<string, unknown>, rawPointer: ReturnType<typeof toRawLogPointer>, ctx: ClaudeParserEmitContext): ClaudeParserEvent[] {
+    const type = asString(value['type']);
+    if (type === 'system') {
+      const sid = asString(value['session_id']);
+      if (sid !== null) {
+        this.initSessionId = sid;
+      }
+      return [];
+    }
+
+    if (type === 'result') {
+      this.result = parseResultFrame(value);
+      return [];
+    }
+
+    if (type === 'stream_event') {
+      return this.ingestStreamEvent(asRecord(value['event']), rawPointer, ctx);
+    }
+
+    if (type === 'assistant') {
+      const message = asRecord(value['message']);
+      const content = message?.['content'];
+      if (!Array.isArray(content)) {
+        return [];
+      }
+      const events: ClaudeParserEvent[] = [];
+      let sawText = false;
+      for (const block of content) {
+        const rec = asRecord(block);
+        if (rec === null) {
+          continue;
+        }
+        if (rec['type'] === 'tool_use') {
+          const started = this.emitToolCallStarted(rec, rawPointer, ctx);
+          if (started !== null) {
+            events.push(started);
+          }
+        } else if (rec['type'] === 'text') {
+          sawText = true;
+          const text = asString(rec['text']);
+          // Real Claude Code streams text via text_delta BEFORE the assistant frame. The fake
+          // CLI does too; only a message that arrived without any delta is emitted here.
+          if (text !== null && !this.sawTextDeltaForMessage && text.length > 0) {
+            this.text += text;
+            events.push({
+              type: 'text_delta',
+              runId: ctx.runId,
+              sessionId: ctx.sessionId,
+              timestamp: ctx.timestamp,
+              delta: text,
+            });
+          }
+        }
+      }
+      if (sawText) {
+        // Next assistant message starts with a fresh delta tracker.
+        this.sawTextDeltaForMessage = false;
+      }
+      return events;
+    }
+
+    if (type === 'user') {
+      const message = asRecord(value['message']);
+      const content = message?.['content'];
+      if (!Array.isArray(content)) {
+        return [];
+      }
+      const events: ClaudeParserEvent[] = [];
+      for (const block of content) {
+        const rec = asRecord(block);
+        if (rec === null || rec['type'] !== 'tool_result') {
+          continue;
+        }
+        const toolUseId = asString(rec['tool_use_id']);
+        if (toolUseId === null || toolUseId.length === 0) {
+          continue;
+        }
+        events.push({
+          type: 'tool_call_finished',
+          runId: ctx.runId,
+          sessionId: ctx.sessionId,
+          timestamp: ctx.timestamp,
+          toolCallId: toolUseId,
+          category: this.categoryFor(toolUseId, rec['name']),
+          output: normalizeToolResultContent(rec['content']),
+          isError: rec['is_error'] === true,
+          rawPointer,
+        });
+      }
+      return events;
+    }
+
+    // Unknown frame types are ignored silently (forward compatibility).
+    return [];
+  }
+
+  private ingestStreamEvent(
+    event: Record<string, unknown> | null,
+    rawPointer: ReturnType<typeof toRawLogPointer>,
+    ctx: ClaudeParserEmitContext,
+  ): ClaudeParserEvent[] {
+    if (event === null) {
+      return [];
+    }
+    const eventType = asString(event['type']);
+    if (eventType === 'content_block_start') {
+      const block = asRecord(event['content_block']);
+      if (block !== null && block['type'] === 'tool_use') {
+        const started = this.emitToolCallStarted(block, rawPointer, ctx);
+        return started === null ? [] : [started];
+      }
+      return [];
+    }
+    if (eventType !== 'content_block_delta') {
+      return [];
+    }
+    const delta = asRecord(event['delta']);
+    if (delta === null) {
+      return [];
+    }
+    const deltaType = asString(delta['type']);
+    if (deltaType === 'thinking_delta') {
+      const thinking = asString(delta['thinking']);
+      if (thinking === null || thinking.length === 0) {
+        return [];
+      }
+      return [
+        {
+          type: 'thinking_delta',
+          runId: ctx.runId,
+          sessionId: ctx.sessionId,
+          timestamp: ctx.timestamp,
+          delta: thinking,
+        },
+      ];
+    }
+    if (deltaType === 'text_delta') {
+      const text = asString(delta['text']);
+      if (text === null || text.length === 0) {
+        return [];
+      }
+      this.text += text;
+      this.sawTextDeltaForMessage = true;
+      return [
+        {
+          type: 'text_delta',
+          runId: ctx.runId,
+          sessionId: ctx.sessionId,
+          timestamp: ctx.timestamp,
+          delta: text,
+        },
+      ];
+    }
+    return [];
+  }
+
+  private emitToolCallStarted(
+    block: Record<string, unknown>,
+    rawPointer: ReturnType<typeof toRawLogPointer>,
+    ctx: ClaudeParserEmitContext,
+  ): Extract<CanonicalAgentEvent, { type: 'tool_call_started' }> | null {
+    const id = asString(block['id']);
+    const name = asString(block['name']);
+    if (id === null || id.length === 0 || name === null || name.length === 0) {
+      return null;
+    }
+    if (this.startedToolCalls.has(id)) {
+      return null;
+    }
+    this.startedToolCalls.add(id);
+    this.toolCategories.set(id, categorizeTool(name));
+    return {
+      type: 'tool_call_started',
+      runId: ctx.runId,
+      sessionId: ctx.sessionId,
+      timestamp: ctx.timestamp,
+      toolCallId: id,
+      toolName: name,
+      category: this.toolCategories.get(id)!,
+      input: block['input'],
+      rawPointer,
+    };
+  }
+
+  private readonly toolCategories = new Map<string, ToolCategory>();
+
+  private categoryFor(toolCallId: string, fallbackName: unknown): ToolCategory {
+    const known = this.toolCategories.get(toolCallId);
+    if (known !== undefined) {
+      return known;
+    }
+    const name = asString(fallbackName);
+    return name === null ? 'other' : categorizeTool(name);
+  }
+
+  /** Raw pointer helper for callers that only hold a frame. */
+  static rawPointerOf(frame: StdoutLineFrame): ReturnType<typeof toRawLogPointer> {
+    return toRawLogPointer(frame);
+  }
+
+  snapshot(): ClaudeParserSnapshot {
+    return {
+      malformedLines: this.malformedLines,
+      initSessionId: this.initSessionId,
+      result: this.result,
+      text: this.text,
+      sawTextDeltaForMessage: this.sawTextDeltaForMessage,
+      startedToolCalls: new Set(this.startedToolCalls),
+    };
+  }
+
+  /**
+   * Best sanitized native session id observed so far: `result.session_id` first, then
+   * `system/init.session_id`; `null` when neither is present or both are unsafe.
+   */
+  nativeSessionId(): string | null {
+    const candidates = [this.result?.session_id, this.initSessionId];
+    for (const candidate of candidates) {
+      if (typeof candidate === 'string') {
+        const safe = sanitizeNativeSessionId(candidate);
+        if (safe !== null) {
+          return safe;
+        }
+      }
+    }
+    return null;
+  }
+
+  /** Targets for a tool call (used by the driver for permission descriptions). */
+  static toolTargetsOf(toolName: string, input: unknown): ReturnType<typeof extractToolTargets> {
+    return extractToolTargets(toolName, input);
+  }
+}

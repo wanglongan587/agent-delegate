@@ -1,0 +1,681 @@
+import os from 'node:os';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { ensurePrivateDirectory } from '../../config/index.js';
+import {
+  type AdapterDoctorStatus,
+  type CanonicalAgentEvent,
+  DEFAULT_DRIVER_CAPABILITIES,
+  type DriverCapabilities,
+  type PermissionDecision,
+  type TurnFailureReason,
+} from '@agent-delegate/shared';
+import type { SandboxMounter, WorkspaceBaseline } from '../../sandbox/index.js';
+import type { ManagedExitResult, ManagedProcessHandle, ProcessSupervisor } from '../../supervisor/index.js';
+import type { OversizedLineInfo, StdoutLineFrame } from '../../supervisor/byte-offset-streamer.js';
+import { looksLikeAuthFile, probeCliVersion, StderrTail } from '../_shared/driver-utils.js';
+import {
+  AsyncEventQueue,
+  assertSafeCliFlagValue,
+  assertSafeNativeSessionId,
+  assertSafeSessionId,
+  classifyTurnFailure,
+  createCanonicalEvent,
+  getStartupToolPolicy,
+  type DriverProbeOptions,
+  type DriverTurnHandle,
+  type DriverTurnRequest,
+  type DriverTurnResult,
+  type DriverTurnTerminalStatus,
+  type DriverTurnUsage,
+  type PermissionBroker,
+  resolveAdapterBinary,
+} from '../core/index.js';
+import {
+  PI_MISSING_SESSION_ID_MESSAGE,
+  PiStreamParser,
+} from './pi-stream-parser.js';
+
+export { PI_MISSING_SESSION_ID_MESSAGE, PiStreamParser } from './pi-stream-parser.js';
+export { StderrTail } from '../_shared/driver-utils.js';
+
+/** Minimal mounter surface the driver consumes: baseline capture + post-turn allowPaths verification. */
+export type DriverMounter = Pick<SandboxMounter, 'captureWorkspaceBaseline' | 'verifyAllowPaths'>;
+
+/** Minimal supervisor surface the driver consumes (structural; `ProcessSupervisor` satisfies it). */
+export type DriverSupervisor = Pick<ProcessSupervisor, 'spawnManaged'>;
+
+export interface PiDriverOptions {
+  readonly supervisor: DriverSupervisor;
+  /** Post-turn allowPaths verification seam (SandboxMounter satisfies it; tests use structural stubs). */
+  readonly mounter?: DriverMounter;
+  readonly broker: PermissionBroker;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly userHomeDir?: string;
+  readonly now?: () => string;
+}
+
+export const PI_DRIVER_CAPABILITIES: Readonly<DriverCapabilities> = DEFAULT_DRIVER_CAPABILITIES.pi;
+
+/** Environment variable Pi reads `models.json` / default session from. */
+export const PI_CODING_AGENT_DIR_ENV = 'PI_CODING_AGENT_DIR';
+export const PI_SESSION_FILE_NAME = 'session.jsonl';
+export const PI_AGENT_DIR_NAME = 'pi-agent';
+export const DEFAULT_PI_GRACE_MS = 3000;
+const ABORT_MESSAGE = 'Turn aborted by user.';
+const DEFAULT_LIST_MODELS_TIMEOUT_MS = 10_000;
+
+export type PiSessionResolution =
+  | { readonly ok: true; readonly sessionPath: string; readonly agentDir: string }
+  | { readonly ok: false; readonly message: string };
+
+/**
+ * Pure resolution of the Pi session file:
+ * 1. `req.sandboxDir` → `<sandboxDir>/pi-agent/session.jsonl`
+ * 2. `req.env.PI_CODING_AGENT_DIR` → `<dir>/session.jsonl`
+ * 3. otherwise → `ok: false` (the driver throws synchronously from `startTurn`).
+ */
+export function resolvePiSessionPath(req: DriverTurnRequest): PiSessionResolution {
+  if (req.sandboxDir !== undefined && req.sandboxDir.trim().length > 0) {
+    const agentDir = path.join(path.resolve(req.sandboxDir), PI_AGENT_DIR_NAME);
+    return { ok: true, sessionPath: path.join(agentDir, PI_SESSION_FILE_NAME), agentDir };
+  }
+  const envDir = req.env?.[PI_CODING_AGENT_DIR_ENV];
+  if (envDir !== undefined && envDir.trim().length > 0) {
+    const agentDir = path.resolve(envDir);
+    return { ok: true, sessionPath: path.join(agentDir, PI_SESSION_FILE_NAME), agentDir };
+  }
+  return {
+    ok: false,
+    message: `PiDriver requires req.sandboxDir or env.${PI_CODING_AGENT_DIR_ENV} to locate the Pi session file.`,
+  };
+}
+
+export interface PiTurnPlan {
+  readonly binary: string;
+  readonly args: readonly string[];
+  readonly cwd: string;
+  readonly env: NodeJS.ProcessEnv;
+  readonly sessionPath: string;
+  readonly agentDir: string;
+  readonly policyMode: 'none' | 'read_only' | 'writable';
+}
+
+/**
+ * Builds the exact `pi` argv for one turn (pure; throws synchronously on unsafe input).
+ *
+ * ```
+ * pi --mode json --session <path> [--model <m>] [--append-system-prompt <text>] <toolsFlag> -- <prompt>
+ * ```
+ * with `env.PI_CODING_AGENT_DIR = dirname(sessionPath)` forced.
+ */
+export function buildPiTurnPlan(
+  req: DriverTurnRequest,
+  deps: { readonly env: NodeJS.ProcessEnv },
+): PiTurnPlan {
+  const session = resolvePiSessionPath(req);
+  if (!session.ok) {
+    throw new Error(session.message);
+  }
+  const resolved = resolveAdapterBinary('pi', { binaryPath: req.binaryPath, env: deps.env });
+  const startupPolicy = getStartupToolPolicy({
+    disableAllTools: req.disableAllTools,
+    workspaceBound: req.workspaceBound,
+    readOnly: req.readOnly,
+    trustMode: req.trustMode,
+    allowPaths: req.allowPaths,
+  });
+
+  const modelArgs = req.model !== undefined ? ['--model', assertSafeCliFlagValue(req.model, 'model')] : [];
+  const systemPromptArgs = req.systemPrompt !== undefined && req.systemPrompt.trim().length > 0
+    ? ['--append-system-prompt', assertSafeCliFlagValue(req.systemPrompt, 'systemPrompt', { allowLeadingDash: true })]
+    : [];
+  const toolsFlag = startupPolicy.piToolsFlag;
+
+  const args = [
+    '--mode',
+    'json',
+    '--session',
+    session.sessionPath,
+    ...modelArgs,
+    ...systemPromptArgs,
+    ...toolsFlag,
+    '--',
+    req.prompt,
+  ];
+
+  const env: NodeJS.ProcessEnv = { ...deps.env, [PI_CODING_AGENT_DIR_ENV]: session.agentDir };
+
+  return {
+    binary: resolved.binary,
+    args,
+    cwd: req.cwd ?? req.sandboxDir ?? os.tmpdir(),
+    env,
+    sessionPath: session.sessionPath,
+    agentDir: session.agentDir,
+    policyMode: startupPolicy.mode,
+  };
+}
+
+export class PiDriver {
+  readonly adapterId = 'pi' as const;
+  readonly capabilities: Readonly<DriverCapabilities> = PI_DRIVER_CAPABILITIES;
+
+  private readonly supervisor: DriverSupervisor;
+  private readonly mounter?: DriverMounter;
+  readonly broker: PermissionBroker;
+  private readonly env: NodeJS.ProcessEnv;
+  private readonly userHomeDir: string;
+  private readonly now: () => string;
+
+  private readonly inFlight = new Map<string, () => Promise<void>>();
+
+  constructor(options: PiDriverOptions) {
+    this.supervisor = options.supervisor;
+    if (options.mounter !== undefined) {
+      this.mounter = options.mounter;
+    }
+    this.broker = options.broker;
+    this.env = options.env ?? process.env;
+    this.userHomeDir = options.userHomeDir ?? os.homedir();
+    this.now = options.now ?? (() => new Date().toISOString());
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // probe()
+  // ---------------------------------------------------------------------------------------
+
+  async probe(opts: DriverProbeOptions = {}): Promise<AdapterDoctorStatus> {
+    const env = opts.env ?? this.env;
+    const resolved = resolveAdapterBinary('pi', { binaryPath: opts.binaryPath, env });
+    const probeCwd = opts.cwd ?? os.tmpdir();
+    const capabilities = this.capabilities;
+
+    const probe = await probeCliVersion({ binary: resolved.binary, env, cwd: probeCwd, timeoutMs: opts.timeoutMs });
+    if (!probe.ok) {
+      return {
+        adapterId: 'pi',
+        capabilities,
+        installed: false,
+        executablePath: null,
+        version: null,
+        authStatus: 'unknown',
+        availableModels: [],
+        error: probe.error,
+      };
+    }
+
+    const home = opts.userHomeDir ?? this.userHomeDir;
+    const piAgentDir = env[PI_CODING_AGENT_DIR_ENV] ?? path.join(home, '.pi', 'agent');
+    const authStatus = looksLikeAuthFile(path.join(piAgentDir, 'auth.json'));
+
+    const availableModels = await this.listModels(resolved.binary, env, probeCwd);
+
+    return {
+      adapterId: 'pi',
+      capabilities,
+      installed: true,
+      executablePath: resolved.binary,
+      version: probe.version,
+      authStatus,
+      credentialSource: piAgentDir,
+      availableModels,
+    };
+  }
+
+  /** `pi --list-models` → one model id per line; any failure degrades to `[]`. */
+  private listModels(binary: string, env: NodeJS.ProcessEnv, cwd: string): Promise<string[]> {
+    return new Promise<string[]>((resolve) => {
+      execFile(
+        binary,
+        ['--list-models'],
+        {
+          cwd,
+          env,
+          timeout: DEFAULT_LIST_MODELS_TIMEOUT_MS,
+          shell: false,
+          windowsHide: true,
+          encoding: 'utf8',
+          maxBuffer: 1024 * 1024,
+        },
+        (err, stdout) => {
+          if (err !== null && err !== undefined) {
+            resolve([]);
+            return;
+          }
+          const models = stdout
+            .split(/\r?\n/)
+            .map((line) => line.trim())
+            .filter((line) => line.length > 0);
+          resolve(models);
+        },
+      ).stdin?.end();
+    });
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // startTurn()
+  // ---------------------------------------------------------------------------------------
+
+  startTurn(req: DriverTurnRequest): DriverTurnHandle {
+    // Synchronous guards: unsafe ids / flag values throw BEFORE anything is spawned.
+    const sessionId = assertSafeSessionId(req.sessionId);
+    // Pi resumes via the sandbox session FILE, never a raw remote id: validate only.
+    if (req.resumeNativeSessionId !== undefined) {
+      assertSafeNativeSessionId(req.resumeNativeSessionId);
+    }
+    const env = req.env ?? this.env;
+    const plan = buildPiTurnPlan(req, { env });
+
+    // 0700 private directory for the session file (idempotent; never touches ancestors).
+    try {
+      ensurePrivateDirectory(plan.agentDir);
+    } catch (err) {
+      throw new Error(
+        `PiDriver could not prepare the session directory "${plan.agentDir}": ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+
+    const queue = new AsyncEventQueue<CanonicalAgentEvent>();
+    const startedAtMs = Date.now();
+    const stderrTail = new StderrTail();
+    const parser = new PiStreamParser();
+    const runId = req.runId;
+
+    let resolveResult!: (result: DriverTurnResult) => void;
+    const resultPromise = new Promise<DriverTurnResult>((resolve) => {
+      resolveResult = resolve;
+    });
+    resultPromise.catch(() => {});
+
+    const eventBase = (): { runId: string; sessionId: string; timestamp: string } => ({
+      runId,
+      sessionId,
+      timestamp: this.now(),
+    });
+
+    // `turn_started` is pushed synchronously, BEFORE the process is spawned.
+    queue.push(createCanonicalEvent({ type: 'turn_started', ...eventBase(), adapterId: 'pi' }));
+
+    let handleRef: ManagedProcessHandle | null = null;
+    let abortRequested = false;
+    let abortPromise: Promise<void> | null = null;
+    let removeSignalListener: (() => void) | null = null;
+
+    const doAbort = (): Promise<void> => {
+      abortRequested = true;
+      if (abortPromise !== null) {
+        return abortPromise;
+      }
+      abortPromise = (async () => {
+        this.broker.expirePendingForRun(runId, 'Turn aborted before permission was resolved.');
+        const h = handleRef;
+        if (h !== null) {
+          await h.stop(DEFAULT_PI_GRACE_MS).catch(() => {});
+        }
+      })();
+      return abortPromise;
+    };
+
+    const finish = (result: DriverTurnResult, terminal: CanonicalAgentEvent | null): void => {
+      if (terminal !== null) {
+        // Terminal event is pushed BEFORE `result` resolves.
+        queue.push(terminal);
+      }
+      this.inFlight.delete(runId);
+      removeSignalListener?.();
+      removeSignalListener = null;
+      resolveResult(result);
+      queue.complete();
+    };
+
+    const failWithError = (err: unknown, exitCode: number | null): void => {
+      const message = err instanceof Error ? err.message : String(err);
+      const nativeSessionId = parser.nativeSessionId();
+      finish(
+        {
+          runId,
+          sessionId,
+          adapterId: 'pi',
+          status: 'failed',
+          nativeSessionId,
+          processRunId: runId,
+          logPath: handleRef?.logPath ?? null,
+          stderrPath: handleRef?.stderrPath ?? null,
+          text: parser.snapshot().text,
+          durationMs: Date.now() - startedAtMs,
+          exitCode,
+          failureReason: 'error',
+          errorMessage: message,
+        },
+        createCanonicalEvent({
+          type: 'turn_failed',
+          ...eventBase(),
+          ...(nativeSessionId !== null ? { nativeSessionId } : {}),
+          reason: 'error',
+          message: message.length > 0 ? message : 'Pi turn failed.',
+          exitCode,
+        }),
+      );
+    };
+
+    const abortResult = (): DriverTurnResult => ({
+      runId,
+      sessionId,
+      adapterId: 'pi',
+      status: 'aborted',
+      nativeSessionId: parser.nativeSessionId(),
+      processRunId: handleRef?.runId ?? null,
+      logPath: handleRef?.logPath ?? null,
+      stderrPath: handleRef?.stderrPath ?? null,
+      text: parser.snapshot().text,
+      durationMs: Date.now() - startedAtMs,
+      exitCode: null,
+      failureReason: 'aborted',
+      errorMessage: ABORT_MESSAGE,
+    });
+
+    const abortTerminal = (): CanonicalAgentEvent => {
+      const nativeSessionId = parser.nativeSessionId();
+      return createCanonicalEvent({
+        type: 'turn_failed',
+        ...eventBase(),
+        ...(nativeSessionId !== null ? { nativeSessionId } : {}),
+        reason: 'aborted',
+        message: ABORT_MESSAGE,
+      });
+    };
+
+    const run = async (): Promise<void> => {
+      let baseline: WorkspaceBaseline | null = null;
+
+      if (req.signal?.aborted) {
+        abortRequested = true;
+        finish(abortResult(), abortTerminal());
+        return;
+      }
+
+      try {
+        if (this.mounter !== undefined && req.workspaceBound !== false) {
+          baseline = await this.mounter.captureWorkspaceBaseline(plan.cwd, { requireGitRepo: false });
+        }
+      } catch (err) {
+        failWithError(err, null);
+        return;
+      }
+
+      if (abortRequested || req.signal?.aborted) {
+        abortRequested = true;
+        finish(abortResult(), abortTerminal());
+        return;
+      }
+
+      let spawned: ManagedProcessHandle;
+      try {
+        spawned = await this.supervisor.spawnManaged({
+          runId,
+          command: plan.binary,
+          args: plan.args,
+          cwd: plan.cwd,
+          env: plan.env,
+          graceMs: DEFAULT_PI_GRACE_MS,
+          ...(req.timeoutMs !== undefined ? { timeoutMs: req.timeoutMs } : {}),
+          onStdoutLine: (frame: StdoutLineFrame) => {
+            for (const ev of parser.ingest(frame, { runId, sessionId, timestamp: this.now() })) {
+              queue.push(createCanonicalEvent(ev));
+            }
+          },
+          onOversizedStdoutLine: (_info: OversizedLineInfo) => {
+            parser.noteOversizedLine();
+          },
+          onStderrChunk: (chunk: Buffer) => {
+            stderrTail.append(chunk);
+          },
+        });
+      } catch (err) {
+        failWithError(err, null);
+        return;
+      }
+      handleRef = spawned;
+
+      // Pi takes the prompt positionally; stdin is never used → close immediately.
+      try {
+        await spawned.closeStdin();
+      } catch {
+        // Process may already be gone; `wait()` reports the real status.
+      }
+
+      try {
+        const exit = await spawned.wait();
+        const logPath = exit.logPath;
+        const stderrPath = exit.stderrPath;
+        handleRef = null;
+        this.broker.expirePendingForRun(runId, 'Turn finished before permission was resolved.');
+        const outcome = await this.resolveOutcome(
+          req,
+          sessionId,
+          plan,
+          parser,
+          queue,
+          exit,
+          logPath,
+          stderrPath,
+          startedAtMs,
+          stderrTail.value,
+          baseline,
+          abortRequested,
+        );
+        finish(outcome.result, outcome.terminal);
+      } catch (err) {
+        handleRef = null;
+        failWithError(err, null);
+      }
+    };
+
+    if (req.signal !== undefined) {
+      const signal = req.signal;
+      const onAbort = (): void => {
+        void doAbort();
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+      removeSignalListener = () => signal.removeEventListener('abort', onAbort);
+    }
+
+    const handle: DriverTurnHandle = {
+      runId,
+      sessionId,
+      adapterId: 'pi',
+      events: queue,
+      result: resultPromise,
+      abort: doAbort,
+    };
+    this.inFlight.set(runId, doAbort);
+    void run();
+    return handle;
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // Terminal mapping (after `wait()`)
+  // ---------------------------------------------------------------------------------------
+
+  private async resolveOutcome(
+    req: DriverTurnRequest,
+    sessionId: string,
+    plan: PiTurnPlan,
+    parser: PiStreamParser,
+    queue: AsyncEventQueue<CanonicalAgentEvent>,
+    exit: ManagedExitResult,
+    logPath: string,
+    stderrPath: string,
+    startedAtMs: number,
+    stderrTail: string,
+    baseline: WorkspaceBaseline | null,
+    abortRequested: boolean,
+  ): Promise<{ result: DriverTurnResult; terminal: CanonicalAgentEvent }> {
+    const runId = req.runId;
+    const snapshot = parser.snapshot();
+    const nativeSessionId = parser.nativeSessionId();
+    const stopReason = parser.stopReason() ?? undefined;
+    const piErrorMessage = parser.errorMessage();
+    const usage = parser.usage();
+    const durationMs = Date.now() - startedAtMs;
+
+    const failed = (
+      status: DriverTurnTerminalStatus,
+      reason: TurnFailureReason,
+      message: string,
+      outOfScopePaths?: readonly string[],
+    ): { result: DriverTurnResult; terminal: CanonicalAgentEvent } => ({
+      result: {
+        runId,
+        sessionId,
+        adapterId: 'pi',
+        status,
+        nativeSessionId,
+        processRunId: runId,
+        logPath,
+        stderrPath,
+        text: snapshot.text,
+        ...(stopReason !== undefined ? { stopReason } : {}),
+        durationMs,
+        exitCode: exit.exitCode,
+        failureReason: reason,
+        errorMessage: message,
+        ...(usage !== null ? { usage } : {}),
+        ...(outOfScopePaths !== undefined ? { outOfScopePaths } : {}),
+      },
+      terminal: createCanonicalEvent({
+        type: 'turn_failed',
+        runId,
+        sessionId,
+        timestamp: this.now(),
+        ...(nativeSessionId !== null ? { nativeSessionId } : {}),
+        reason,
+        message,
+        exitCode: exit.exitCode,
+      }),
+    });
+
+    if (exit.timedOut) {
+      return failed('timed_out', 'error', `Pi turn timed out after ${req.timeoutMs ?? '?'}ms.`);
+    }
+    if (abortRequested || exit.stopRequested) {
+      return failed('aborted', 'aborted', ABORT_MESSAGE);
+    }
+
+    // Missing session id is a hard failure (F19 "missing session_id check").
+    if (nativeSessionId === null) {
+      return failed('failed', 'error', PI_MISSING_SESSION_ID_MESSAGE);
+    }
+
+    const stopIsError = stopReason === 'error' || piErrorMessage !== null;
+    if (stopIsError) {
+      const message = piErrorMessage ?? `Pi reported stopReason "${stopReason ?? 'unknown'}".`;
+      const reason = classifyTurnFailure({
+        aborted: false,
+        stopReason,
+        message,
+        stderr: stderrTail,
+        exitCode: exit.exitCode,
+        signal: exit.signal,
+      });
+      return failed('failed', reason, message);
+    }
+
+    const stopIsAbort = stopReason !== undefined && /^(?:aborted|cancelled|canceled)$/i.test(stopReason);
+    if (stopIsAbort) {
+      return failed('aborted', 'aborted', messageOrDefault(piErrorMessage));
+    }
+
+    if (!snapshot.sawAgentEnd) {
+      // Crashed before the agent_end frame: exit≠0 (crash) or signal.
+      const tail = stderrTail.trim();
+      const message = tail.length > 0
+        ? tail
+        : exit.signal !== null
+          ? `Pi terminated by ${exit.signal} before agent_end.`
+          : `Pi exited with code ${exit.exitCode} before agent_end.`;
+      return failed('failed', 'error', message);
+    }
+
+    // Success: exactly one usage_updated, then post-turn allowPaths verification.
+    if (usage !== null) {
+      queue.push(createCanonicalEvent({ type: 'usage_updated', runId, sessionId, timestamp: this.now(), ...usage }));
+    }
+
+    if (this.mounter !== undefined && baseline !== null && req.workspaceBound !== false) {
+      let outOfScope: readonly string[] = [];
+      let verifyError: unknown = null;
+      try {
+        const verification = await this.mounter.verifyAllowPaths(plan.cwd, baseline, req.allowPaths ?? [], {
+          readOnly: req.readOnly,
+        });
+        if (!verification.ok) {
+          outOfScope = verification.outOfScopePaths;
+        }
+      } catch (err) {
+        verifyError = err;
+      }
+      if (verifyError !== null) {
+        const message = verifyError instanceof Error ? verifyError.message : String(verifyError);
+        return failed('failed', 'error', `Post-turn workspace verification failed: ${message}`);
+      }
+      if (outOfScope.length > 0) {
+        return failed(
+          'failed',
+          'error',
+          `Out-of-scope workspace edits detected: ${outOfScope.join(', ')}`,
+          outOfScope,
+        );
+      }
+    }
+
+    const completedUsage: DriverTurnUsage | undefined = usage ?? undefined;
+    return {
+      result: {
+        runId,
+        sessionId,
+        adapterId: 'pi',
+        status: 'completed',
+        nativeSessionId,
+        processRunId: runId,
+        logPath,
+        stderrPath,
+        text: snapshot.text,
+        ...(stopReason !== undefined ? { stopReason } : {}),
+        durationMs,
+        exitCode: exit.exitCode,
+        ...(completedUsage !== undefined ? { usage: completedUsage } : {}),
+      },
+      terminal: createCanonicalEvent({
+        type: 'turn_completed',
+        runId,
+        sessionId,
+        timestamp: this.now(),
+        nativeSessionId,
+        ...(stopReason !== undefined ? { stopReason } : {}),
+        durationMs,
+      }),
+    };
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // AgentDriver: resolvePermission / disposeSession (Pi: interactiveApproval = false)
+  // ---------------------------------------------------------------------------------------
+
+  /** Pi never suspends on permissions; resolving an unknown id is a no-op. */
+  async resolvePermission(requestId: string, decision: PermissionDecision, reason?: string): Promise<void> {
+    this.broker.resolve(requestId, decision, reason);
+  }
+
+  async disposeSession(sessionId: string): Promise<void> {
+    for (const abort of this.inFlight.values()) {
+      await abort();
+    }
+    this.broker.disposeSession(sessionId, 'Session disposed.');
+  }
+}
+
+function messageOrDefault(message: string | null): string {
+  return message !== null && message.trim().length > 0 ? message : ABORT_MESSAGE;
+}

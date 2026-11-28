@@ -1,0 +1,729 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, it } from 'node:test';
+import { checkGitClean, type SandboxMounter } from '../../sandbox/index.js';
+import { SqliteStore } from '../../db/index.js';
+import { readRawLogPointerUtf8 } from '../../supervisor/index.js';
+import { InvalidSessionIdError, PermissionBroker } from '../core/index.js';
+import {
+  collect,
+  createHarness,
+  FAKE_CLAUDE,
+  isPidAlive,
+  killOrphans,
+  outOfScopeMounterStub,
+  type ToolFinished,
+  type ToolStarted,
+  TEST_TIMEOUT_MS,
+  types,
+  type TurnFailed,
+  waitForCondition,
+} from '../_shared/driver-test-harness.js';
+import { buildClaudeTurnPlan, type ClaudeCodeDriverOptions, ClaudeCodeDriver } from './claude-code-driver.js';
+import type { DriverTurnRequest } from '../core/index.js';
+
+const T = { timeout: TEST_TIMEOUT_MS };
+
+function baseRequest(h: Awaited<ReturnType<typeof createHarness>>, overrides: Partial<DriverTurnRequest> = {}): DriverTurnRequest {
+  return {
+    runId: 'run_claude_base',
+    sessionId: 'sess_claude',
+    prompt: '[scenario:happy-chat] hello driver',
+    cwd: h.repoDir,
+    env: h.env,
+    ...overrides,
+  };
+}
+
+function makeDriver(h: Awaited<ReturnType<typeof createHarness>>, extra: Partial<ClaudeCodeDriverOptions> = {}): ClaudeCodeDriver {
+  return new ClaudeCodeDriver({ supervisor: h.supervisor, broker: h.broker, env: h.env, ...extra });
+}
+
+describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => {
+  it('probe: installed/version/models/credentialSource; CLAUDE_CONFIG_DIR credentials → authenticated', T, async () => {
+    const h = await createHarness('ad-m5-claude-');
+    try {
+      const driver = makeDriver(h);
+      const status = await driver.probe({ env: h.env, userHomeDir: path.join(h.tmp, 'home'), cwd: h.tmp });
+      assert.equal(status.adapterId, 'claude-code');
+      assert.equal(status.installed, true);
+      assert.equal(status.version, '2.1.0 (Fake Claude Code)');
+      assert.equal(status.executablePath, FAKE_CLAUDE);
+      assert.equal(status.authStatus, 'unauthenticated');
+      assert.equal(status.credentialSource, path.join(h.tmp, 'home', '.claude'));
+      assert.deepEqual(status.availableModels, ['claude-sonnet-4-5', 'claude-opus-4-1', 'claude-haiku-4-5']);
+      assert.equal(status.capabilities.interactiveApproval, true);
+      assert.equal(driver.adapterId, 'claude-code');
+      assert.equal(driver.capabilities.mcpStreamableHttp, true);
+
+      const credDir = path.join(h.tmp, 'claude-config');
+      fs.mkdirSync(credDir, { recursive: true });
+      fs.writeFileSync(path.join(credDir, '.credentials.json'), '{}', 'utf8');
+      const authed = await driver.probe({ env: { ...h.env, CLAUDE_CONFIG_DIR: credDir }, userHomeDir: path.join(h.tmp, 'home') });
+      assert.equal(authed.authStatus, 'authenticated');
+      assert.equal(authed.credentialSource, credDir);
+      const legacy = path.join(h.tmp, 'claude-config-2');
+      fs.mkdirSync(legacy, { recursive: true });
+      fs.writeFileSync(path.join(legacy, 'credentials.json'), '{}', 'utf8');
+      const authed2 = await driver.probe({ env: { ...h.env, CLAUDE_CONFIG_DIR: legacy }, userHomeDir: path.join(h.tmp, 'home') });
+      assert.equal(authed2.authStatus, 'authenticated');
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('probe: missing binary → installed:false (ENOENT), null version/executablePath, empty models', T, async () => {
+    const h = await createHarness('ad-m5-claude-');
+    try {
+      const status = await makeDriver(h).probe({ binaryPath: path.join(h.tmp, 'no-such-claude'), env: h.env, userHomeDir: path.join(h.tmp, 'home') });
+      assert.equal(status.installed, false);
+      assert.equal(status.executablePath, null);
+      assert.equal(status.version, null);
+      assert.equal(status.authStatus, 'unknown');
+      assert.deepEqual(status.availableModels, []);
+      assert.equal(status.error?.includes('ENOENT'), true);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('happy-chat: exact event order, delta order, usage, nativeSessionId, text, argv/env spec, zero pollution', T, async () => {
+    const h = await createHarness('ad-m5-claude-');
+    try {
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_claude_happy' }));
+      const events = await collect(handle);
+      const result = await handle.result;
+
+      assert.deepEqual(types(events), ['turn_started', 'thinking_delta', 'text_delta', 'text_delta', 'usage_updated', 'turn_completed']);
+      assert.equal(events[0].type === 'turn_started' && events[0].nativeSessionId, undefined);
+      assert.equal(events[0].type === 'turn_started' && events[0].adapterId, 'claude-code');
+      assert.equal((events[1] as { delta: string }).delta, 'Inspecting request...');
+      assert.equal((events[2] as { delta: string }).delta + (events[3] as { delta: string }).delta, 'Hello from fake-claude! Echo: hello driver');
+      const usage = events[4];
+      assert.equal(usage.type === 'usage_updated' && usage.inputTokens, 120);
+      assert.equal(usage.type === 'usage_updated' && usage.outputTokens, 45);
+      assert.equal(usage.type === 'usage_updated' && usage.cachedInputTokens, 20);
+      assert.equal(usage.type === 'usage_updated' && usage.costUsd, 0.0021);
+      const done = events[5];
+      assert.equal(done.type === 'turn_completed' && done.stopReason, 'success');
+      assert.ok(done.type === 'turn_completed' && /^claude_sess_[0-9a-f]{12}$/.test(done.nativeSessionId));
+      assert.equal(result.status, 'completed');
+      assert.equal(result.nativeSessionId, done.type === 'turn_completed' ? done.nativeSessionId : null);
+      assert.equal(result.text, 'Hello from fake-claude! Echo: hello driver');
+      assert.equal(result.exitCode, 0);
+      assert.equal(result.failureReason, undefined);
+      assert.equal(result.processRunId, 'run_claude_happy');
+      assert.equal(result.stopReason, 'success');
+      assert.ok(result.logPath !== null && fs.existsSync(result.logPath));
+      assert.deepEqual(result.usage, { inputTokens: 120, outputTokens: 45, cachedInputTokens: 20, costUsd: 0.0021 });
+      assert.ok(result.durationMs >= 0);
+
+      const spec = h.supervisor.specs[0]!;
+      assert.equal(spec.runId, 'run_claude_happy');
+      assert.equal(spec.command, FAKE_CLAUDE);
+      assert.equal(spec.cwd, h.repoDir);
+      assert.deepEqual(spec.args, ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--allowedTools', 'Read,Grep,Glob,LS']);
+      assert.equal(spec.env, h.env);
+      assert.equal(spec.timeoutMs, undefined);
+      assert.equal(await checkGitClean(h.repoDir), true);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('happy-tools: tool_call_started → tool_call_finished with exact rawPointer round-trip', T, async () => {
+    const h = await createHarness('ad-m5-claude-');
+    try {
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_claude_tools', prompt: '[scenario:happy-tools] read it' }));
+      const events = await collect(handle);
+      const result = await handle.result;
+      assert.deepEqual(
+        types(events),
+        ['turn_started', 'thinking_delta', 'tool_call_started', 'tool_call_finished', 'text_delta', 'text_delta', 'usage_updated', 'turn_completed'],
+      );
+      const started = events[2] as ToolStarted;
+      const finished = events[3] as ToolFinished;
+      assert.equal(started.toolCallId, 'toolu_read_01');
+      assert.equal(started.toolName, 'Read');
+      assert.equal(started.category, 'read');
+      assert.deepEqual(started.input, { file_path: 'README.md' });
+      assert.equal(finished.toolCallId, 'toolu_read_01');
+      assert.equal(finished.category, 'read');
+      assert.equal(finished.isError, false);
+      assert.equal(finished.output, '# README\nSimulated read output.');
+      assert.equal(started.rawPointer.filePath, result.logPath);
+      assert.equal(finished.rawPointer.filePath, result.logPath);
+      const rawStarted = readRawLogPointerUtf8(started.rawPointer);
+      assert.ok(rawStarted.includes('"type":"tool_use"') && rawStarted.includes('"toolu_read_01"') && rawStarted.includes('"name":"Read"'));
+      const rawFinished = readRawLogPointerUtf8(finished.rawPointer);
+      assert.ok(rawFinished.includes('"type":"tool_result"') && rawFinished.includes('Simulated read output'));
+      assert.equal(result.status, 'completed');
+      assert.equal(result.text, 'Read README.md and completed tool execution.');
+      assert.equal(await checkGitClean(h.repoDir), true);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('permission-hang (live McpPermissionServer on port 0): allow_once via driver.resolvePermission', T, async () => {
+    const h = await createHarness('ad-m5-claude-');
+    const mcp = await h.startMcpServer();
+    try {
+      const mounted = await h.mounter.mountSession({ sessionId: 'sess_perm', adapterId: 'claude-code', cwd: h.repoDir, mcpUrl: mcp.url });
+      const driver = makeDriver(h, { mcpServer: mcp.server });
+      const before = h.pendingIds.length;
+      const handle = driver.startTurn(
+        baseRequest(h, { runId: 'run_perm_allow_once', sessionId: 'sess_perm', prompt: '[scenario:permission-hang] push branch', mcpConfigPath: mounted.mcpConfigPath, sessionMcpToken: mounted.sessionMcpToken }),
+      );
+      await waitForCondition(() => h.pendingIds.length > before);
+      const requestId = h.pendingIds[before]!;
+      assert.equal(mcp.server.hasSession('sess_perm'), true);
+      await driver.resolvePermission(requestId, 'allow_once', 'ok once');
+      const events = await collect(handle);
+      const result = await handle.result;
+
+      const requested = events.find((e) => e.type === 'permission_requested');
+      assert.ok(requested);
+      assert.equal(requested.type === 'permission_requested' && requested.requestId, requestId);
+      assert.equal(requested.type === 'permission_requested' && requested.toolName, 'Bash');
+      assert.equal(requested.type === 'permission_requested' && requested.category, 'bash');
+      assert.equal(requested.type === 'permission_requested' && requested.command, 'git push origin main');
+      const resolved = events.find((e) => e.type === 'permission_resolved');
+      assert.equal(resolved?.type === 'permission_resolved' && resolved.decision, 'allow_once');
+      const finished = events.find((e): e is ToolFinished => e.type === 'tool_call_finished');
+      assert.ok(finished && !finished.isError);
+      assert.ok(String(finished.output).includes('"approved":true'));
+      assert.equal(result.status, 'completed');
+      assert.match(result.text, /^Approved \(allow_once\) and executed Bash:/);
+      assert.equal(mcp.server.hasSession('sess_perm'), false, 'session revoked after turn');
+      assert.equal(h.broker.pendingCount(), 0);
+
+      const args = h.supervisor.specs.at(-1)!.args!;
+      assert.equal(args[args.indexOf('--permission-prompt-tool') + 1], 'mcp__agent-delegate__approve_tool');
+      assert.equal(args[args.indexOf('--permission-prompt-tool') + 2], '--permission-mode');
+      assert.equal(args[args.indexOf('--permission-prompt-tool') + 3], 'default');
+      assert.equal(args[args.indexOf('--mcp-config') + 1], mounted.mcpConfigPath);
+      assert.equal(args[args.indexOf('--mcp-config') + 2], '--strict-mcp-config');
+    } finally {
+      await mcp.close();
+      await h.cleanup();
+    }
+  });
+
+  it('permission-hang: deny → isError tool_result + "Tool execution denied"; unknown requestId throws', T, async () => {
+    const h = await createHarness('ad-m5-claude-');
+    const mcp = await h.startMcpServer();
+    try {
+      const mounted = await h.mounter.mountSession({ sessionId: 'sess_perm_deny', adapterId: 'claude-code', cwd: h.repoDir, mcpUrl: mcp.url });
+      const driver = makeDriver(h, { mcpServer: mcp.server });
+      const before = h.pendingIds.length;
+      const handle = driver.startTurn(
+        baseRequest(h, { runId: 'run_perm_deny', sessionId: 'sess_perm_deny', prompt: '[scenario:permission-hang] push branch', mcpConfigPath: mounted.mcpConfigPath, sessionMcpToken: mounted.sessionMcpToken }),
+      );
+      await waitForCondition(() => h.pendingIds.length > before);
+      const requestId = h.pendingIds[before]!;
+      await assert.rejects(() => driver.resolvePermission('perm_does_not_exist', 'deny'), /Unknown permission request/);
+      await driver.resolvePermission(requestId, 'deny', 'not allowed');
+      const events = await collect(handle);
+      const result = await handle.result;
+      const finished = events.find((e): e is ToolFinished => e.type === 'tool_call_finished');
+      assert.ok(finished && finished.isError);
+      assert.equal(finished.output, 'Permission denied: not allowed');
+      assert.match(result.text, /^Tool execution denied: not allowed/);
+      assert.equal(result.status, 'completed');
+      assert.equal(h.broker.pendingCount(), 0);
+    } finally {
+      await mcp.close();
+      await h.cleanup();
+    }
+  });
+
+  it('permission-hang: allow_session → identical second turn in same session hits cache (0 new requests)', T, async () => {
+    const h = await createHarness('ad-m5-claude-');
+    const mcp = await h.startMcpServer();
+    try {
+      const mounted = await h.mounter.mountSession({ sessionId: 'sess_perm_session', adapterId: 'claude-code', cwd: h.repoDir, mcpUrl: mcp.url });
+      const driver = makeDriver(h, { mcpServer: mcp.server, keepMcpSessionAcrossTurns: true });
+      const before = h.pendingIds.length;
+      const t1 = driver.startTurn(
+        baseRequest(h, { runId: 'run_perm_s1', sessionId: 'sess_perm_session', prompt: '[scenario:permission-hang] push branch', mcpConfigPath: mounted.mcpConfigPath, sessionMcpToken: mounted.sessionMcpToken }),
+      );
+      await waitForCondition(() => h.pendingIds.length > before);
+      await driver.resolvePermission(h.pendingIds[before]!, 'allow_session', 'session ok');
+      const [e1, r1] = await Promise.all([collect(t1), t1.result]);
+      assert.equal(r1.status, 'completed');
+      assert.equal(e1.some((e) => e.type === 'permission_requested'), true);
+      assert.equal(mcp.server.hasSession('sess_perm_session'), true, 'session kept across turns');
+
+      const before2 = h.pendingIds.length;
+      const t2 = driver.startTurn(
+        baseRequest(h, { runId: 'run_perm_s2', sessionId: 'sess_perm_session', prompt: '[scenario:permission-hang] push branch', mcpConfigPath: mounted.mcpConfigPath, sessionMcpToken: mounted.sessionMcpToken }),
+      );
+      const [e2, r2] = await Promise.all([collect(t2), t2.result]);
+      assert.equal(r2.status, 'completed');
+      assert.equal(h.pendingIds.length, before2, 'second identical turn must NOT create a new permission request');
+      assert.equal(e2.some((e) => e.type === 'permission_requested'), false);
+      assert.match(r2.text, /Approved \(allow_session\)/);
+      const finished2 = e2.find((e): e is ToolFinished => e.type === 'tool_call_finished');
+      assert.ok(finished2);
+      assert.ok(String(finished2.output).includes('"decision":"allow_session"'));
+      assert.equal(h.broker.pendingCount(), 0);
+    } finally {
+      await mcp.close();
+      await h.cleanup();
+    }
+  });
+
+  it('permission-hang: abort while pending → aborted, pending expired, session revoked', T, async () => {
+    const h = await createHarness('ad-m5-claude-');
+    const mcp = await h.startMcpServer();
+    try {
+      const mounted = await h.mounter.mountSession({ sessionId: 'sess_perm_abort', adapterId: 'claude-code', cwd: h.repoDir, mcpUrl: mcp.url });
+      const driver = makeDriver(h, { mcpServer: mcp.server });
+      const before = h.pendingIds.length;
+      const handle = driver.startTurn(
+        baseRequest(h, { runId: 'run_perm_abort', sessionId: 'sess_perm_abort', prompt: '[scenario:permission-hang] push branch', mcpConfigPath: mounted.mcpConfigPath, sessionMcpToken: mounted.sessionMcpToken }),
+      );
+      await waitForCondition(() => h.pendingIds.length > before);
+      assert.equal(h.broker.pendingCount(), 1);
+      await handle.abort();
+      const events = await collect(handle);
+      const result = await handle.result;
+      assert.equal(result.status, 'aborted');
+      assert.equal(result.failureReason, 'aborted');
+      const failed = events.at(-1) as TurnFailed;
+      assert.equal(failed.type, 'turn_failed');
+      assert.equal(failed.reason, 'aborted');
+      assert.equal(h.broker.pendingCount(), 0, 'expirePendingForRun must settle the pending request');
+      assert.equal(mcp.server.hasSession('sess_perm_abort'), false);
+    } finally {
+      await mcp.close();
+      await h.cleanup();
+    }
+  });
+
+  it('resume-memory across turns: turn 2 passes ["--resume", <id>], turn_started carries resume id, nativeSessionId stable', T, async () => {
+    const h = await createHarness('ad-m5-claude-');
+    try {
+      const driver = makeDriver(h);
+      const t1 = driver.startTurn(baseRequest(h, { runId: 'run_resume_1', prompt: '[scenario:resume-memory] Remember codeword is ALPHA-99' }));
+      const [e1, r1] = await Promise.all([collect(t1), t1.result]);
+      assert.equal(r1.status, 'completed');
+      assert.match(r1.nativeSessionId!, /^claude_sess_[0-9a-f]{12}$/);
+      assert.equal(e1[0].type === 'turn_started' && e1[0].nativeSessionId, undefined);
+
+      const scenarioFile = path.join(h.tmp, 'scenario.json');
+      fs.writeFileSync(scenarioFile, JSON.stringify({ scenario: 'resume-memory' }), 'utf8');
+      const t2 = driver.startTurn(
+        baseRequest(h, { runId: 'run_resume_2', resumeNativeSessionId: r1.nativeSessionId!, prompt: 'What was my codeword?', env: { ...h.env, FAKE_CLI_SCENARIO_FILE: scenarioFile } }),
+      );
+      const [e2, r2] = await Promise.all([collect(t2), t2.result]);
+      assert.equal(r2.status, 'completed');
+      assert.equal(r2.nativeSessionId, r1.nativeSessionId);
+      assert.ok(r2.text.includes('ALPHA-99'));
+      assert.equal(e2[0].type === 'turn_started' && e2[0].nativeSessionId, r1.nativeSessionId);
+
+      const args = h.supervisor.specs[1]!.args!;
+      assert.equal(args[args.indexOf('--resume') + 1], r1.nativeSessionId);
+      assert.equal(h.supervisor.specs[0]!.args!.includes('--resume'), false);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('rate-limit → failed/rate_limited, exit 1, no usage event, stderr captured', T, async () => {
+    const h = await createHarness('ad-m5-claude-');
+    try {
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_rl', prompt: '[scenario:rate-limit] go' }));
+      const events = await collect(handle);
+      const result = await handle.result;
+      assert.equal(result.status, 'failed');
+      assert.equal(result.failureReason, 'rate_limited');
+      assert.equal(result.exitCode, 1);
+      assert.match(result.errorMessage!, /429 Too Many Requests/);
+      assert.match(result.nativeSessionId!, /^claude_sess_[0-9a-f]{12}$/);
+      assert.deepEqual(types(events), ['turn_started', 'turn_failed']);
+      assert.equal((events[1] as TurnFailed).reason, 'rate_limited');
+      assert.equal((events[1] as TurnFailed).exitCode, 1);
+      assert.ok(fs.readFileSync(result.stderrPath!, 'utf8').includes('429'));
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('exit0-error → failed/error with exit 0 (result.is_error despite clean exit)', T, async () => {
+    const h = await createHarness('ad-m5-claude-');
+    try {
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_exit0', prompt: '[scenario:exit0-error] fail' }));
+      const events = await collect(handle);
+      const result = await handle.result;
+      assert.equal(result.status, 'failed');
+      assert.equal(result.failureReason, 'error');
+      assert.equal(result.exitCode, 0);
+      assert.equal(result.errorMessage, 'Simulated Claude exit-0 execution failure');
+      assert.equal(result.stopReason, 'error_during_execution');
+      assert.deepEqual(types(events), ['turn_started', 'turn_failed']);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('orphan-grandchild: abort mid-turn → grandchild reaped (ESRCH), turn aborted', T, async () => {
+    const h = await createHarness('ad-m5-claude-');
+    const orphans: number[] = [];
+    try {
+      const handle = makeDriver(h).startTurn(
+        baseRequest(h, {
+          runId: 'run_orphan_abort',
+          prompt: '[scenario:orphan-grandchild] spawn worker',
+          env: { ...h.env, FAKE_CLI_SCENARIO: JSON.stringify({ scenario: 'orphan-grandchild', delayMs: 15000, orphanTtlMs: 30000 }) },
+        }),
+      );
+      let orphanPid: number | null = null;
+      void (async () => {
+        for await (const ev of handle.events) {
+          if (ev.type === 'tool_call_finished') {
+            const m = /ORPHAN_GRANDCHILD_PID=(\d+)/.exec(String(ev.output));
+            if (m?.[1]) {
+              orphanPid = Number(m[1]);
+            }
+          }
+        }
+      })();
+      await waitForCondition(() => orphanPid !== null);
+      const pid = orphanPid!;
+      orphans.push(pid);
+      assert.equal(isPidAlive(pid), true);
+      process.kill(pid, 'SIGTERM');
+      await new Promise((r) => setTimeout(r, 120));
+      assert.equal(isPidAlive(pid), true, 'grandchild ignores SIGTERM');
+      await handle.abort();
+      const result = await handle.result;
+      assert.equal(result.status, 'aborted');
+      await waitForCondition(() => !isPidAlive(pid), 5000);
+      assert.equal(isPidAlive(pid), false, 'ProcessSupervisor must reap the setsid grandchild');
+    } finally {
+      killOrphans(orphans);
+      await h.cleanup();
+    }
+  });
+
+  it('orphan-grandchild: natural finish → completed; grandchild SIGKILLed in finally; no repo pollution', T, async () => {
+    const h = await createHarness('ad-m5-claude-');
+    const orphans: number[] = [];
+    try {
+      const handle = makeDriver(h).startTurn(
+        baseRequest(h, {
+          runId: 'run_orphan_natural',
+          prompt: '[scenario:orphan-grandchild] spawn worker',
+          env: { ...h.env, FAKE_CLI_SCENARIO: JSON.stringify({ scenario: 'orphan-grandchild', delayMs: 100, orphanTtlMs: 30000 }) },
+        }),
+      );
+      const events = await collect(handle);
+      const result = await handle.result;
+      assert.equal(result.status, 'completed');
+      const finished = events.find((e): e is ToolFinished => e.type === 'tool_call_finished');
+      assert.ok(finished);
+      const m = /ORPHAN_GRANDCHILD_PID=(\d+)/.exec(String(finished.output));
+      assert.ok(m?.[1]);
+      orphans.push(Number(m[1]));
+      assert.match(result.text, /^Spawned detached background worker: ORPHAN_GRANDCHILD_PID=\d+$/);
+      assert.equal(await checkGitClean(h.repoDir), true);
+    } finally {
+      killOrphans(orphans);
+      await h.cleanup();
+    }
+  });
+
+  it('hang + abort → aborted; no turn_completed', T, async () => {
+    const h = await createHarness('ad-m5-claude-');
+    try {
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_hang_abort', prompt: '[scenario:hang] wait' }));
+      const seen: string[] = [];
+      void (async () => {
+        for await (const ev of handle.events) {
+          seen.push(ev.type);
+        }
+      })();
+      await waitForCondition(() => seen.includes('text_delta'));
+      await handle.abort();
+      const result = await handle.result;
+      assert.equal(result.status, 'aborted');
+      assert.equal(result.failureReason, 'aborted');
+      assert.equal(seen.includes('turn_completed'), false);
+      assert.equal(seen.at(-1), 'turn_failed');
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('malformed-jsonl: junk → zero events; 96 KiB delta intact as ONE text_delta; exact type sequence', T, async () => {
+    const h = await createHarness('ad-m5-claude-');
+    try {
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_malformed', prompt: '[scenario:malformed-jsonl] giant' }));
+      const events = await collect(handle);
+      const result = await handle.result;
+      assert.deepEqual(types(events), ['turn_started', 'text_delta', 'usage_updated', 'turn_completed']);
+      const delta = (events[1] as { delta: string }).delta;
+      assert.ok(delta.startsWith('中文🚀_GIANT_PAYLOAD_START_') && delta.endsWith('_GIANT_PAYLOAD_END'));
+      assert.ok(Buffer.byteLength(delta, 'utf8') > 96 * 1024);
+      assert.equal(result.status, 'completed');
+      assert.equal(result.text, delta);
+      const raw = fs.readFileSync(result.logPath!, 'utf8');
+      assert.ok(raw.startsWith('not-valid-json stray diagnostic banner\n'));
+      assert.ok(raw.includes('{"type":"broken","unterminated":\n'));
+      assert.equal(await checkGitClean(h.repoDir), true);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('crash → failed/error with exit 1 and stderr tail in message', T, async () => {
+    const h = await createHarness('ad-m5-claude-');
+    try {
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_crash', prompt: '[scenario:crash] boom' }));
+      const events = await collect(handle);
+      const result = await handle.result;
+      assert.deepEqual(types(events), ['turn_started', 'text_delta', 'turn_failed']);
+      assert.equal((events[1] as { delta: string }).delta, 'Starting work before crash...');
+      assert.equal(result.status, 'failed');
+      assert.equal(result.failureReason, 'error');
+      assert.equal(result.exitCode, 1);
+      assert.match(result.errorMessage!, /simulated mid-turn process crash/);
+      assert.equal((events[2] as TurnFailed).exitCode, 1);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('timeout (800ms) → timed_out; spawnManaged received timeoutMs=800', T, async () => {
+    const h = await createHarness('ad-m5-claude-');
+    try {
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_timeout', prompt: '[scenario:hang] wait', timeoutMs: 800 }));
+      const events = await collect(handle);
+      const result = await handle.result;
+      assert.equal(result.status, 'timed_out');
+      assert.equal(result.failureReason, 'error');
+      assert.match(result.errorMessage!, /timed out after 800ms/);
+      assert.equal((events.at(-1) as TurnFailed).type, 'turn_failed');
+      assert.equal(h.supervisor.specs[0]!.timeoutMs, 800);
+      assert.equal(events.some((e) => e.type === 'turn_completed'), false);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('invalid nativeSessionId (-abc, .., a/b, "a b", NUL, empty) → sync InvalidSessionIdError{nativeSessionId} BEFORE spawn', () => {
+    let spawned = 0;
+    const supervisor = {
+      spawnManaged: () => {
+        spawned += 1;
+        return Promise.reject(new Error('must not spawn'));
+      },
+    };
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    try {
+      const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
+      const driver = new ClaudeCodeDriver({ supervisor, broker });
+      for (const value of ['-abc', '..', 'a/b', 'a b', 'x\0y', '', 'claude_sess_..']) {
+        assert.throws(
+          () => driver.startTurn({ runId: 'run_bad_native', sessionId: 'sess_ok', prompt: 'x', resumeNativeSessionId: value }),
+          (err: unknown) => err instanceof InvalidSessionIdError && err.field === 'nativeSessionId',
+          `expected InvalidSessionIdError for ${JSON.stringify(value)}`,
+        );
+      }
+      assert.equal(spawned, 0);
+    } finally {
+      store.close();
+    }
+  });
+
+  it('invalid sessionId → sync InvalidSessionIdError{sessionId}; model/mcpConfigPath leading dash → {cliFlag}', () => {
+    const supervisor = { spawnManaged: () => Promise.reject(new Error('must not spawn')) };
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    try {
+      const driver = new ClaudeCodeDriver({ supervisor, broker: new PermissionBroker({ repository: store.repos.permissionRequests }) });
+      assert.throws(
+        () => driver.startTurn({ runId: 'run_bad_sess', sessionId: '-sess', prompt: 'x' }),
+        (err: unknown) => err instanceof InvalidSessionIdError && err.field === 'sessionId',
+      );
+      assert.throws(
+        () => driver.startTurn({ runId: 'run_bad_model', sessionId: 'sess_ok', prompt: 'x', model: '--dangerously-skip-permissions' }),
+        (err: unknown) => err instanceof InvalidSessionIdError && err.field === 'cliFlag',
+      );
+      assert.throws(
+        () => driver.startTurn({ runId: 'run_bad_mcp', sessionId: 'sess_ok', prompt: 'x', mcpConfigPath: '--strict-mcp-config' }),
+        (err: unknown) => err instanceof InvalidSessionIdError && err.field === 'cliFlag',
+      );
+    } finally {
+      store.close();
+    }
+  });
+
+  it('pre-aborted signal → no spawn, result aborted, events [turn_started, turn_failed]', T, async () => {
+    const h = await createHarness('ad-m5-claude-');
+    try {
+      const controller = new AbortController();
+      controller.abort(new Error('cancelled before start'));
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_pre_abort', signal: controller.signal }));
+      const events = await collect(handle);
+      const result = await handle.result;
+      assert.equal(h.supervisor.specs.length, 0);
+      assert.deepEqual(types(events), ['turn_started', 'turn_failed']);
+      assert.equal(result.status, 'aborted');
+      assert.equal(result.failureReason, 'aborted');
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('signal abort mid-turn → aborted', T, async () => {
+    const h = await createHarness('ad-m5-claude-');
+    try {
+      const controller = new AbortController();
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_sig_abort', prompt: '[scenario:hang] wait', signal: controller.signal }));
+      const seen: string[] = [];
+      void (async () => {
+        for await (const ev of handle.events) {
+          seen.push(ev.type);
+        }
+      })();
+      await waitForCondition(() => seen.includes('text_delta'));
+      controller.abort(new Error('user cancelled'));
+      const result = await handle.result;
+      assert.equal(result.status, 'aborted');
+      assert.equal(seen.at(-1), 'turn_failed');
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('argv shape: readOnly / disableAllTools / workspaceBound:false / model / systemPrompt / mcp gating / leading-dash guards', () => {
+    const env: NodeJS.ProcessEnv = { AGENT_DELEGATE_CLAUDE_BIN: '/bin/claude-x' };
+    const base = { runId: 'run_argv', sessionId: 'sess_argv', prompt: 'p', cwd: '/repo', env } as const;
+    const args = (req: Partial<DriverTurnRequest>, hasMcpServer = true) =>
+      buildClaudeTurnPlan({ ...base, ...req } as DriverTurnRequest, { env, hasMcpServer }).args;
+
+    assert.deepEqual(args({}), ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--allowedTools', 'Read,Grep,Glob,LS']);
+
+    const readOnly = args({ readOnly: true });
+    assert.equal(readOnly[readOnly.indexOf('--disallowedTools') + 1], 'Edit,Write,Bash,Task,WebFetch');
+    assert.equal(readOnly[readOnly.indexOf('--allowedTools') + 1], 'Read,Grep,Glob,LS');
+
+    const none = args({ disableAllTools: true });
+    assert.equal(none.includes('--allowedTools'), false);
+    assert.equal(none[none.indexOf('--disallowedTools') + 1], 'Read,Edit,Write,Bash,Glob,Grep,WebFetch,Task');
+
+    const unbound = args({ workspaceBound: false });
+    assert.equal(unbound.includes('--allowedTools'), false);
+    assert.equal(unbound[unbound.indexOf('--disallowedTools') + 1], 'Read,Edit,Write,Bash,Glob,Grep,WebFetch,Task');
+
+    const model = args({ model: 'claude-opus-4-1', systemPrompt: 'You are terse.' });
+    assert.equal(model[model.indexOf('--model') + 1], 'claude-opus-4-1');
+    assert.equal(model[model.indexOf('--append-system-prompt') + 1], 'You are terse.');
+    const dashPrompt = args({ systemPrompt: '- keep it short' });
+    assert.equal(dashPrompt[dashPrompt.indexOf('--append-system-prompt') + 1], '- keep it short');
+
+    const mcpNoToken = args({ mcpConfigPath: '/sandbox/mcp-config.json' });
+    assert.equal(mcpNoToken.includes('--permission-prompt-tool'), false, 'no token → no prompt tool');
+    assert.equal(mcpNoToken[mcpNoToken.indexOf('--mcp-config') + 1], '/sandbox/mcp-config.json');
+    assert.equal(mcpNoToken[mcpNoToken.indexOf('--mcp-config') + 2], '--strict-mcp-config');
+
+    const mcpFull = args({ mcpConfigPath: '/sandbox/mcp-config.json', sessionMcpToken: 'a'.repeat(64) });
+    assert.equal(mcpFull[mcpFull.indexOf('--permission-prompt-tool') + 1], 'mcp__agent-delegate__approve_tool');
+    assert.equal(mcpFull[mcpFull.indexOf('--permission-mode') + 1], 'default');
+
+    const mcpNone = args({ mcpConfigPath: '/sandbox/mcp-config.json', sessionMcpToken: 'a'.repeat(64), disableAllTools: true });
+    assert.equal(mcpNone.includes('--mcp-config'), false, 'mode none → no mcp-config');
+    assert.equal(mcpNone.includes('--permission-prompt-tool'), false);
+
+    assert.throws(() => args({ model: '--resume' }), (err: unknown) => err instanceof InvalidSessionIdError && err.field === 'cliFlag');
+    assert.throws(() => args({ mcpConfigPath: '--strict-mcp-config' }), (err: unknown) => err instanceof InvalidSessionIdError && err.field === 'cliFlag');
+    assert.equal(
+      buildClaudeTurnPlan({ ...base, mcpConfigPath: '/x.json', sessionMcpToken: 'a'.repeat(64) } as DriverTurnRequest, { env, hasMcpServer: false }).mcpEnabled,
+      false,
+      'no McpPermissionServer wired → mcpEnabled false even with token',
+    );
+  });
+
+  it('out-of-scope workspace edit (structural mounter stub) → failed/error + outOfScopePaths + turn_failed', T, async () => {
+    const h = await createHarness('ad-m5-claude-');
+    try {
+      const stub = outOfScopeMounterStub(h.repoDir, ['src/evil.ts']);
+      const driver = new ClaudeCodeDriver({ supervisor: h.supervisor, broker: h.broker, env: h.env, mounter: stub });
+      const handle = driver.startTurn(baseRequest(h, { runId: 'run_oos', allowPaths: ['docs/**'] }));
+      const events = await collect(handle);
+      const result = await handle.result;
+      assert.equal(result.status, 'failed');
+      assert.equal(result.failureReason, 'error');
+      assert.deepEqual(result.outOfScopePaths, ['src/evil.ts']);
+      assert.match(result.errorMessage!, /^Out-of-scope workspace edits detected: src\/evil\.ts$/);
+      assert.deepEqual(types(events), ['turn_started', 'thinking_delta', 'text_delta', 'text_delta', 'usage_updated', 'turn_failed']);
+      assert.equal((events.at(-1) as TurnFailed).reason, 'error');
+      assert.equal(result.exitCode, 0);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('real post-turn verifyAllowPaths: fake-claude never writes → completed; baseline before spawn, verify after', T, async () => {
+    const h = await createHarness('ad-m5-claude-');
+    try {
+      let captures = 0;
+      let verifies = 0;
+      const real = h.mounter;
+      const spy = {
+        captureWorkspaceBaseline: (cwd: string, opts?: Parameters<SandboxMounter['captureWorkspaceBaseline']>[1]) => {
+          captures += 1;
+          return real.captureWorkspaceBaseline(cwd, opts);
+        },
+        verifyAllowPaths: (...a: Parameters<SandboxMounter['verifyAllowPaths']>) => {
+          verifies += 1;
+          return real.verifyAllowPaths(...a);
+        },
+      };
+      const driver = new ClaudeCodeDriver({ supervisor: h.supervisor, broker: h.broker, env: h.env, mounter: spy });
+      const handle = driver.startTurn(baseRequest(h, { runId: 'run_verify_ok', allowPaths: ['src/**'] }));
+      const result = await handle.result;
+      assert.equal(result.status, 'completed');
+      assert.equal(captures, 1);
+      assert.equal(verifies, 1);
+      assert.equal(result.outOfScopePaths, undefined);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('disposeSession aborts in-flight turns and clears broker state', T, async () => {
+    const h = await createHarness('ad-m5-claude-');
+    try {
+      const driver = makeDriver(h);
+      const handle = driver.startTurn(baseRequest(h, { runId: 'run_dispose', prompt: '[scenario:hang] wait' }));
+      const seen: string[] = [];
+      void (async () => {
+        for await (const ev of handle.events) {
+          seen.push(ev.type);
+        }
+      })();
+      await waitForCondition(() => seen.includes('text_delta'));
+      await driver.disposeSession('sess_claude');
+      const result = await handle.result;
+      assert.equal(result.status, 'aborted');
+      assert.equal(h.broker.pendingCount(), 0);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('zero repo pollution invariant on a pristine harness repo', T, async () => {
+    const h = await createHarness('ad-m5-claude-');
+    try {
+      assert.equal(await checkGitClean(h.repoDir), true);
+      assert.equal(fs.existsSync(path.join(h.repoDir, '.fake-claude-sessions')), false);
+      assert.equal(fs.existsSync(path.join(h.repoDir, 'mcp-config.json')), false);
+    } finally {
+      await h.cleanup();
+    }
+  });
+});
