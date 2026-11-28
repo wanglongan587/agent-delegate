@@ -19,7 +19,7 @@
 | M3 | F9–F12 daemon HTTP/WS 核心 + 薄 CLI | ✅ DONE（517 probes） |
 | **M4** | F13–F15 沙箱 / AgentDriver 核心 / 权限代理 MCP / Fake CLI 桩 | ✅ DONE（R11 `6d70405` 5/5 PASS，154/154） |
 | M5 | F16–F20 四个 CLI 驱动(claude-code/codex/opencode/pi)、Doctor+Codex 配额、daemon HTTP/WS//mcp+CLI 集成 | ✅ DONE（R2 `b459625` 5/5 PASS，453/453） |
-| M6 | 跑通全部 276 E2E（Tier 1–4）+ Tier 5 对抗加固 + 独立 Victory Audit | ⏳ 未开始 |
+| M6 | 跑通全部 276 E2E（Tier 1–4）+ Tier 5 对抗加固 + 独立 Victory Audit | ✅ DONE（`6b39822`，Victory Audit **CLEAN**，E2E 276/276，单测 495/495） |
 
 ### M4 精确断点（2026-11-28 本地，M4 **DONE** @ `6d70405`）
 - 自 `56deee7` 起 14 个提交（+1 检查点提交），只改 5 个文件：`packages/daemon/src/drivers/core/{trust-guard.ts,allow-paths-verifier.ts 在 sandbox/,mcp-permission-server.ts,drivers-core.test.ts}`、`packages/daemon/src/sandbox/{allow-paths-verifier.ts,sandbox.test.ts}`。`permission-broker.ts`、`tool-categorizer.ts`、`test-harness/**`、`tests/e2e/**` 与受保护文件均未变。
@@ -62,11 +62,49 @@
 - 蓝图：`.agents/teamwork/m5_r1_explorer_{1,2,3}/handoff.md`。范围裁定：`_shared/` 纯工具 OK；`driver-events.jsonl` rawPointer 需放 `logs/<runId>/` 且偏移可切片验证；**禁止**新增 `AGENT_DELEGATE_{CODEX,OPENCODE}_MODE` 生产 env（用 wrapper bin 注入 fallback）；`probe()` 可 execFile，turn 必须 spawnManaged。
 - 续跑：若 403 持续，换新会话/账号后用第 5 节提示词 + 本节断点继续；先让 worker_2 提交 codex/opencode，再补 WSL 全套验证（基线 154/154 @ `7a99b74`，M5 新测试未计入）→ 5 路验证波。
 
+### M6 收口（2026-11-29，M6 **DONE** @ `6b39822`，Wave 1 全部完成）
+- **Victory Audit `m6_r3_victory_auditor_3` = CLEAN**（12 项检查全过，全新席位、私有 worktree、排干负载的顺序窗口、二进制否决）。前一个审计员对 `2b90aed` 的 VETO 仅因 F1（3 处 `as unknown as`，子编排器自报），修复 `6b39822` 后由新审计员重 grep + sha 比对确认 —— 否决→修复→CLEAN 闭环按设计工作。
+- 最终数字（审计员独立测量）：**E2E 276/276**（T1 120 · T2 120 · T3 24 · T4 12，0 fail/cancel/skip）、self-check **4/4**、**单测 495/495**（shared 28 / daemon 463 / web 4）、build/typecheck 0。自 M5 检查点：E2E 249→276，单测 453→495（+42）。23 个提交 `04c1a59..6b39822`，29 文件 +3109/−55。整个 Wave 1（`2536c07..6b39822`）共 92 个提交。
+- **Phase 1** 27 个原始 E2E 失败：22 个为真实产品缺陷（在各自归属模块修复）、2 个为测量环境（systemd 前提）、3 个为测试前提缺陷（经父级批准，零断言改动）。
+- **Phase 2（Tier 5）两路挑战者发现并修复 11 个真实缺陷**，每个都带 fail-without-fix 回归：活跃 run 的 `processRunId` 为 null（spawn 缝隙观察者，`drivers/core` 零改动）、`turn_started` 在 spawn 前发出、spawn 失败时的幻影 id、`stopReason` 未归一化、`length` 被判完成、`probe()` 回显不存在的 override 路径、doctor scan 忽略调用方 `timeoutMs`（+ 被取代扫描的探测子进程回收 + 修复过程中的 M5 缓存回归）、`doctor --json` 退出码、skillPaths 500→400、错误映射的来源判定（`~/.codex` 符号链接被归咎客户端）、挂起探测子进程泄漏。
+- **获批的 `tests/e2e/**` 编辑共 5 处**（`APPROVED_E2E_EDITS.md`，零 `-assert` 行）：t3-02 缺失导入、F5 group 频道夹具、F15 场景嵌套形状、F14 同路径审批、F11 内联桩 flush。**获批冻结树编辑 1 处**：`fake-claude` malformed-jsonl 分支 +42（条件 `emitToolFrame !== false`，单 hunk）。
+- 编排器目录：`.agents/teamwork/sub_orch_m6_1/`（handoff / GATE_STATUS / DEAD_ENDS 23 条 / MEASUREMENT_ENV / APPROVED_E2E_EDITS / BOUNDARY_AUDIT / KNOWN_LIMITATIONS）。
+- **Wave 2 候选**：L1/L2 supervisor 自然退出回收与 stdio-EOF `wait()`；L3 500 响应无日志；`t3-02` 的 60s 文件墙钟余量偏薄；codex/opencode malformed-jsonl 场景无 tool 帧（parity）；M4 既有限制（patch 删除行多问一次、同 UID 符号链接写权限、兄弟 worktree 归因）。
+
+### M6 规范测量环境（2026-11-28 确立）
+E2E 套件（`tests/e2e/run-e2e.mjs`）必须在**无 systemd --user 总线**的环境下运行，因为部分用例（如 `F6-T1-01` auto→subreaper、`F6-T2-04` 强制 systemd 应拒绝）的前提是"无 systemd --user 的 Linux 主机"（与最初编写时的云端 VM 一致）。harness 的 `buildDaemonEnv` 原样继承 `process.env`（除 `NODE_OPTIONS`/`AGENT_DELEGATE_*`/`FAKE_CLI_*`），因此需在 **runner 层**去掉总线变量：
+
+```bash
+env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS \
+  node --disable-warning=ExperimentalWarning tests/e2e/run-e2e.mjs --tier all
+```
+
+验证该环境成立：`systemctl --user show-environment` 与 `systemd-run --user --quiet --collect /bin/true` 均应 rc=1。`XDG_RUNTIME_DIR` 是有效杠杆（单独伪造 `DBUS_SESSION_BUS_ADDRESS` 仍 rc=0）。这是**测量环境变更，零仓库改动**；已验证四个 Tier 在该环境下无"反而需要 systemd"的用例冲突。同时仍需：非 root 用户、隔离 HOME/TMPDIR（仓库外）、四个 `AGENT_DELEGATE_*_BIN` 指向 fake-*、先 `pnpm -r build`（flock）。
+
+### M6 已披露的既有限制（Wave 2，非 M6 回归）
+由 M6 Phase 2 Tier-5 对抗探测发现（`m6_r2_challenger_1`），带对照验证。**裁定：记录、不修** —— 属 M2 既有行为，276 条黑盒 E2E 未覆盖（这正是 Tier 5 存在的意义），且 `supervisor/**` 是 517 个 M3 探针认证过的冻结核心，最终里程碑改回收语义风险过大。
+
+**L1 — Tier 3 `process_group` 在组长「自然退出」时泄漏同 pgid 且忽略 SIGTERM 的后代。**
+- 触发：backend=`process_group` 且组长**自然退出**（非 `stop()`），后代共享 pgid 并忽略 SIGTERM。
+- 对照：显式 `stop(300)` → 回收；`subreaper` 后端 → 回收。故泄漏专属于「自然退出 + Tier 3」。
+- 位置：`packages/daemon/src/supervisor/process-supervisor.ts:718-723`（`performStop` 提前返回）+ `teardownSpawnedTree` 仅从 `:691`/`:741` 可达，**从不**从 `exitPromise`（`:888-956`）触发，而正确判据已存在于 `:653-655`。
+- 最小修复形状（未应用）：自然退出时执行与显式 `stop()` 相同的 pgid 清扫/升级。
+
+**L2 — 组长自然退出且后代继承 stdout/stderr 管道时，`wait()` 永不 resolve。**
+- 触发：后代**继承管道**且组长自然退出 → 写端未关闭，EOF 不到，`wait()`（等待 `childClosed + stdoutEnded + stderrEnded`）永不结算。
+- 对照：后代 `stdio:'ignore'` → resolve；显式 `stop()` → resolve。
+- 位置：`process-supervisor.ts:889` 的 `Promise.all([childClosed, stdoutEnded, stderrEnded])`。
+- 最小修复形状（未应用）：组长退出后为管道 EOF 加宽限截止，或组长消失且后代已计入后不再要求管道 EOF。
+
+**L3 — 500 响应不记录任何日志。** `daemon-server.ts:571-586` 对未处理路由错误发送通用 `INTERNAL_ERROR` 且**不写 stderr/日志**（实证：捕获 stderr 无路径）。这是 M3 的"不泄漏内部细节"安全姿态，正确，但使 L1/L2/B 类服务端 500 对运维者不可见。最小修复形状（未应用）：在 `:584` `sendApiError` 前加一行脱敏的 stderr 日志。Wave 2。
+
+**Victory Audit 须知：** L1、L2、L3 属**已披露**的既有 Wave 2 限制，不得视为未上报失败；不影响 M6 门禁（E2E 276/276 与单测均未覆盖这些路径）。完整复现与对照见 `.agents/teamwork/sub_orch_m6_1/KNOWN_LIMITATIONS.md` 与 `m6_r2_challenger_1/{handoff,probes}.md`。
+
 ## 3. 状态文件在哪（为什么要还原）
 - `.agents/teamwork/`（编排器/子编排器 BRIEFING、DISPATCH、DEAD_ENDS、GATE_STATUS、各 agent 的 handoff.md/progress.md、`ORIGINAL_REQUEST.md`）被 `.gitignore` 忽略（F1 测试要求它保持忽略），所以**不直接入库**。
 - 已打包为受 git 跟踪的快照：[`docs/handoff/teamwork-state.tar.gz`](docs/handoff/teamwork-state.tar.gz)（约 1.4 MB，已扫描无凭据）。
 - 还原：`bash scripts/restore-teamwork-state.sh`（目标目录非空会拒绝覆盖）。
-- 权威进度表：[`PROJECT.md`](PROJECT.md)（M1–M4 DONE，M5/M6 PLANNED）、[`TEST_INFRA.md`](TEST_INFRA.md)、[`TEST_READY.md`](TEST_READY.md)。
+- 权威进度表：[`PROJECT.md`](PROJECT.md)（**Wave 1 全部 DONE**：M1–M6 + E2E-Track）、[`TEST_INFRA.md`](TEST_INFRA.md)、[`TEST_READY.md`](TEST_READY.md)。
 - 注意：旧的 Teamwork 会话 ID（95bf6ab7…、75745cab…、3a740d54…、c460262d…）**无法恢复**，新账号必须新开 `/teamwork`，靠磁盘状态续跑。
 
 ## 4. 新账号恢复步骤
@@ -75,7 +113,8 @@ git clone https://github.com/wanglongan587/agent-delegate && cd agent-delegate
 git fetch --tags && git checkout wip/wave1-checkpoint
 pnpm install --frozen-lockfile        # Node >= 22.19；无 node-gyp
 bash scripts/restore-teamwork-state.sh
-pnpm -r build && pnpm -r typecheck && pnpm -r test   # 期望 453/453 通过（需 Linux：WSL/容器；非 root 用户）
+pnpm -r build && pnpm -r typecheck && pnpm -r test   # 期望 495/495 通过（需 Linux：WSL/容器；非 root 用户）
+env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS node --disable-warning=ExperimentalWarning tests/e2e/run-e2e.mjs --tier all   # 期望 276/276；等单测负载排干（load<3）后再跑
 ```
 环境说明：Windows 原生只能跑 shared/web；daemon 套件依赖 Linux（symlink/setsid/mkfifo/权限位），在 WSL2 Ubuntu 内以**非 root** 用户运行。本机不调用真实 claude/codex/opencode/pi → 以 `packages/daemon/test-harness/fake-*` 仿真桩验收，测试进程必须使用隔离 HOME + 四个 `AGENT_DELEGATE_*_BIN` 绝对路径覆盖。
 常用命令：`node tests/e2e/run-e2e.mjs [--tier 1|2|3|4|all]`；`node tests/e2e/self-check.mjs --phase final`。
@@ -91,18 +130,17 @@ pnpm -r build && pnpm -r typecheck && pnpm -r test   # 期望 453/453 通过（�
 
 ## 5. 可直接粘贴的续跑提示词（新开会话执行 `/teamwork`）
 ```
-/teamwork [skip-interview] 继续执行 agent-delegate 第一波（M1+M2 起，已推进到 M6）。
-先读仓库根目录 HANDOFF.md、PROJECT.md、TEST_INFRA.md、TEST_READY.md，
+/teamwork [skip-interview] 继续 agent-delegate 下一波（Wave 1 已全部完成：M1–M6 + E2E-Track 全部 DONE）。
+先读仓库根目录 HANDOFF.md（重点：第 2 节 Wave 2 候选、M6 规范测量环境、已披露既有限制 L1–L3）、PROJECT.md，
 并执行 `bash scripts/restore-teamwork-state.sh` 还原 .agents/teamwork 状态，
-再读 .agents/teamwork/ORIGINAL_REQUEST.md 以及最新 orchestrator 目录
-(teamwork_preview_orchestrator_m1_m2_5) 与 sub_orch_m5_1 的 handoff/GATE_STATUS/DEAD_ENDS。
-硬约束：旧版 v1.0.0 Python 不保留（纯 Monorepo）；严守 ADR 0001 零 node-gyp 原生依赖；
-SPEC.md/GLOSSARY.md/docs/adr/*/.gitattributes 不得修改；每个里程碑必须单测/集成测试全绿（M2 起 Fake CLI 验收）。
-只在 WSL/Linux 以非 root 用户跑 daemon 测试；测试进程用隔离 HOME + 四个 AGENT_DELEGATE_*_BIN 指向 fake-*；不要调用真实 CLI。
-PowerShell→WSL 命令只用单引号或脚本文件（双引号内 $var 会被 PS 先展开，曾导致家目录误删）。
-不要重做已完成的 M1、E2E-Track、M2、M3、M4、M5。
-断点：M5 已 DONE（b459625，453/453，5/5 PASS）。
-接下来推进 M6（node tests/e2e/run-e2e.mjs --tier all 跑通 276 条 Tier1–4 + Tier5 对抗加固 + 独立 Victory Audit）。
+再读 .agents/teamwork/ORIGINAL_REQUEST.md、teamwork_preview_orchestrator_m1_m2_5 与 sub_orch_m6_1 的 handoff/GATE_STATUS/DEAD_ENDS/KNOWN_LIMITATIONS。
+硬约束不变：纯 pnpm Monorepo；ADR 0001 零 node-gyp；SPEC/GLOSSARY/docs/adr/.gitattributes 不得修改；每里程碑单测/集成测试全绿。
+只在 WSL/Linux 以非 root 用户跑 daemon 测试与 E2E；隔离 HOME + 四个 AGENT_DELEGATE_*_BIN 指向 fake-*；不调用真实 CLI。
+E2E 必须在无 systemd --user 总线环境下跑（env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS），且等单测负载排干（load<3）后再顺序跑 T1→T4。
+PowerShell→WSL 只用单引号或脚本文件。测量在干净私有 worktree（git worktree add --detach），不信任共享克隆的 HEAD。
+不要重做任何已完成的里程碑。
+断点：Wave 1 已 DONE（6b39822，E2E 276/276，单测 495/495，Victory Audit CLEAN）。
+请与用户确认 Wave 2 范围后再开工（候选见 HANDOFF 第 2 节）。
 每完成一个里程碑请 commit 到分支并 push，并更新 HANDOFF.md 与 docs/handoff/teamwork-state.tar.gz
 （打包命令：tar -czf docs/handoff/teamwork-state.tar.gz -C .agents teamwork）。
 ```
