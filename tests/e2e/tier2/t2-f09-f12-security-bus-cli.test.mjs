@@ -424,8 +424,14 @@ const writeAll = async () => {
       await new Promise((r) => process.stdout.once('drain', r));
     }
   }
-  process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, session_id: 's-heavy', result: 'done' }) + '\\n');
-  process.exit(0);
+  // Flush the tail explicitly, then exit FROM the callback: on a pipe, process.stdout is
+  // asynchronous, so an immediate process.exit(0) discards whatever is still queued (measured
+  // 11.8-62 KB of this burst), losing the `result` frame and failing the run with a truthful
+  // "exited with code 0 without a result frame". No assertion changes; only the write is now
+  // sequenced before exit.
+  process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, session_id: 's-heavy', result: 'done' }) + '\\n', () => {
+    process.exit(0);
+  });
 };
 writeAll();
 `
