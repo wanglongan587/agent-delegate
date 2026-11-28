@@ -18,7 +18,7 @@
 | M2 | F4–F8 | ✅ DONE |
 | M3 | F9–F12 daemon HTTP/WS 核心 + 薄 CLI | ✅ DONE（517 probes） |
 | **M4** | F13–F15 沙箱 / AgentDriver 核心 / 权限代理 MCP / Fake CLI 桩 | ✅ DONE（R11 `6d70405` 5/5 PASS，154/154） |
-| M5 | F16–F20 四个 CLI 驱动(claude-code/codex/opencode/pi)、Doctor+Codex 配额、daemon HTTP/WS//mcp+CLI 集成 | 🟡 IN_PROGRESS（已提交：F20 Doctor/Quota `3d6a49e`、F16+F19 `cfd02f0`、server/CLI 接线 `9e25a42`；F17/F18 codex/opencode 未提交，在 worker_2 工作区） |
+| M5 | F16–F20 四个 CLI 驱动(claude-code/codex/opencode/pi)、Doctor+Codex 配额、daemon HTTP/WS//mcp+CLI 集成 | ✅ DONE（R2 `b459625` 5/5 PASS，453/453） |
 | M6 | 跑通全部 276 E2E（Tier 1–4）+ Tier 5 对抗加固 + 独立 Victory Audit | ⏳ 未开始 |
 
 ### M4 精确断点（2026-11-28 本地，M4 **DONE** @ `6d70405`）
@@ -37,7 +37,18 @@
 - 子编排器 `sub_orch_m4_2_gen3`（已用 15/20 次 dispatch）；项目编排器目录 `teamwork_preview_orchestrator_m1_m2_4`。
 - **建议**：代码未变，沿用 auditor CLEAN；重跑 reviewer×2 + challenger×1~2 即可关闭 M4 → 在 `PROJECT.md` 里程碑表把 M4 标 DONE → 进入 M5。
 
-### M5 断点（2026-11-28 15:43 本地）
+### M5 收口（2026-11-28，M5 **DONE** @ `b459625`）
+- 门禁 5/5 PASS：reviewer_1 `APPROVE`（断言计数逐文件不变、聚焦 118/118）、reviewer_2b `APPROVE`（453/453、四个阻塞全闭、保真双形式验证）、challenger_1b `PASS`（自有探针关闭两个 R1 FAIL 依据，保留负对照）、challenger_2 `PASS`（R1 86/86 + R2 探测语义 8/8 含确定性 TOCTOU）、auditor_1b `CLEAN`/parity PASS（否决解除，六项发现全闭，`cli.test.ts` blob 每个提交都一致）。
+- WSL（`adbuilder`，隔离 HOME/TMPDIR、4 个 fake bin、flock）：build 3/3、typecheck 3/3、**453/453**（shared 28 / daemon 421 / web 4），0 fail/cancel/skip/todo。基线 154 → 453（+299）。
+- 自 `7a99b74` 共 **50 个提交、74 个文件 +19892/−5**。`packages/shared`、`packages/web`、`tests/e2e`、SPEC/GLOSSARY/docs/adr/.gitattributes、lockfile、根 package.json 及全部冻结 daemon 树（supervisor/db/sandbox/drivers-core/security/bus/config/test-harness）**零行差异**；tag `v1.0.0`=`dbe6bcb`。
+- 验证发现并修复的 6 个真实缺陷：systemd 单元名撞名（固定 runId + 未固定后端）、spawn 窗口内 abort 丢失（缓存 no-op `abortPromise` + 泄漏子进程）、启动失败错误保真掩盖、保真门槛过宽破坏精确消息断言、EADDRINUSE 启动预算（导入重叠被证明无效 → 端口探测方案，冲突路径回到 M5 前基线）、以及修复自身引入的 2 个测试前提反转。**全部未弱化任何断言**。
+- 已记录限制（非门禁失败）：冻结 wall-clock 预算仅在双并发全套 load ≥15 下失败（隔离全过）；冻结 `cli.test.ts:820` 与 `drivers/core/fake-cli-harness.test.ts:818/861` 仍有固定 runId；`timed_out` 报 exitCode 143（外观问题）；M5 正常启动成本 ~438ms vs M5 前 ~309ms（Wave-2 serve 生命周期项）；opt-in 会话保留语义；`DoctorService.ok` 不要求 `authenticated`；codex/opencode 每轮一个进程。
+- 事故披露：worker 的双引号 PS 模板导致 WSL 家目录 `rm` 尝试（无源码丢失，dotfiles 已恢复），及由此确立的测量纪律（单引号/脚本文件、私有 worktree、HEAD 断言 + 产物标记 grep、共享克隆只在 tip 测量）记入 handoff 与 DEAD_ENDS（18 条）。
+- 清理已执行：worktree 5→1、`/tmp/ad-*` 292→3、单元 0、进程 0、两侧检出干净。残留 3 个 root 所有的 `/tmp/ad-*-probe` 目录（早期 root 调用产物，惰性文本，未提权删除）。
+- 编排器目录：`.agents/teamwork/sub_orch_m5_1/`（handoff / GATE_STATUS / DEAD_ENDS / CLEANUP_PLAN）。
+- **下一步：M6（276 条 E2E Tier 1–4 全过 + Tier 5 对抗加固 + 独立 Victory Audit）。**
+
+### M5 历史断点（15:43，已收口，仅存档）
 - **事故与恢复（15:25–15:43）**：worker_3c 的 PowerShell→WSL 命令在双引号内展开了 `$HOME`，`rm -rf` 误清空了 WSL `adbuilder` 家目录内容（dotfiles/缓存/克隆）。**无源码丢失**：Windows 仓库与所有提交完好，其他用户家目录未受影响。已恢复：克隆重建并同步到 `c97cab7`（clean，`v1.0.0` 在），dotfiles 从 `/etc/skel` 恢复，pnpm 依赖重装。根因（双引号内 `$var`/`$(...)` 被 PowerShell 先展开）已通报所有 worker：只用单引号或脚本文件，固定 `/tmp/ad-<lane>-*` 临时目录。仓库根目录的零字节 `_tmp_*` 文件已清除。
 - 已提交并推送（`origin/wip/wave1-checkpoint` @ `c97cab7`）：F20 Doctor/Quota（`3d6a49e`）、F16+F19（`cfd02f0`→`f74386f`）、server/CLI 接线（`9e25a42`）、F17+F18（`549c01e`→`abbbfc0`→`2e029b5`→`d5322a6`→`b480edd`→`c97cab7`）。
 - 未提交（worker_3d 续跑中）：跨轮 `allow_session` 设计 4 个文件（`m5-serve-config.ts`、`driver-run-service.ts` 修改；`m5-routes-codex-opencode.test.ts`、`m5-routes-session-reuse.test.ts` 新增）。
@@ -64,7 +75,7 @@ git clone https://github.com/wanglongan587/agent-delegate && cd agent-delegate
 git fetch --tags && git checkout wip/wave1-checkpoint
 pnpm install --frozen-lockfile        # Node >= 22.19；无 node-gyp
 bash scripts/restore-teamwork-state.sh
-pnpm -r build && pnpm -r typecheck && pnpm -r test   # 期望 154/154 通过（需 Linux：WSL/容器；非 root 用户）
+pnpm -r build && pnpm -r typecheck && pnpm -r test   # 期望 453/453 通过（需 Linux：WSL/容器；非 root 用户）
 ```
 环境说明：Windows 原生只能跑 shared/web；daemon 套件依赖 Linux（symlink/setsid/mkfifo/权限位），在 WSL2 Ubuntu 内以**非 root** 用户运行。本机不调用真实 claude/codex/opencode/pi → 以 `packages/daemon/test-harness/fake-*` 仿真桩验收，测试进程必须使用隔离 HOME + 四个 `AGENT_DELEGATE_*_BIN` 绝对路径覆盖。
 常用命令：`node tests/e2e/run-e2e.mjs [--tier 1|2|3|4|all]`；`node tests/e2e/self-check.mjs --phase final`。
@@ -80,18 +91,18 @@ pnpm -r build && pnpm -r typecheck && pnpm -r test   # 期望 154/154 通过（�
 
 ## 5. 可直接粘贴的续跑提示词（新开会话执行 `/teamwork`）
 ```
-/teamwork [skip-interview] 继续执行 agent-delegate 第一波（M1+M2 起，已推进到 M5）。
+/teamwork [skip-interview] 继续执行 agent-delegate 第一波（M1+M2 起，已推进到 M6）。
 先读仓库根目录 HANDOFF.md、PROJECT.md、TEST_INFRA.md、TEST_READY.md，
 并执行 `bash scripts/restore-teamwork-state.sh` 还原 .agents/teamwork 状态，
 再读 .agents/teamwork/ORIGINAL_REQUEST.md 以及最新 orchestrator 目录
-(teamwork_preview_orchestrator_m1_m2_5) 与 sub_orch_m4_gen4 的 handoff/GATE_STATUS/DEAD_ENDS。
+(teamwork_preview_orchestrator_m1_m2_5) 与 sub_orch_m5_1 的 handoff/GATE_STATUS/DEAD_ENDS。
 硬约束：旧版 v1.0.0 Python 不保留（纯 Monorepo）；严守 ADR 0001 零 node-gyp 原生依赖；
 SPEC.md/GLOSSARY.md/docs/adr/*/.gitattributes 不得修改；每个里程碑必须单测/集成测试全绿（M2 起 Fake CLI 验收）。
 只在 WSL/Linux 以非 root 用户跑 daemon 测试；测试进程用隔离 HOME + 四个 AGENT_DELEGATE_*_BIN 指向 fake-*；不要调用真实 CLI。
-不要重做已完成的 M1、E2E-Track、M2、M3、M4。
-断点：M4 已 DONE（6d70405，154/154，5/5 PASS）。
-接下来推进 M5（F16–F20：四个 CLI 驱动 claude-code/codex/opencode/pi、Doctor + Codex 配额、daemon HTTP/WS//mcp + CLI 集成）
-→ M6（276 条 E2E Tier1–4 全过 + Tier5 对抗加固 + 独立 Victory Audit）。
+PowerShell→WSL 命令只用单引号或脚本文件（双引号内 $var 会被 PS 先展开，曾导致家目录误删）。
+不要重做已完成的 M1、E2E-Track、M2、M3、M4、M5。
+断点：M5 已 DONE（b459625，453/453，5/5 PASS）。
+接下来推进 M6（node tests/e2e/run-e2e.mjs --tier all 跑通 276 条 Tier1–4 + Tier5 对抗加固 + 独立 Victory Audit）。
 每完成一个里程碑请 commit 到分支并 push，并更新 HANDOFF.md 与 docs/handoff/teamwork-state.tar.gz
 （打包命令：tar -czf docs/handoff/teamwork-state.tar.gz -C .agents teamwork）。
 ```
