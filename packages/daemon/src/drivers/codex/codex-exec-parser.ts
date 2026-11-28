@@ -212,14 +212,20 @@ export function parseCodexExecLine(
 
     case 'turn.failed': {
       const error = isRecord(msg['error']) ? msg['error'] : {};
-      next = withTerminal(next, 'failed', str(error['message']) || 'codex exec reported turn.failed');
+      // Keep a previously observed `error` line terminal (e.g. rate-limit emits
+      // `error` then `turn.failed` then exits 1); the first terminal is authoritative.
+      if (next.terminal === null) {
+        next = withTerminal(next, 'failed', str(error['message']) || 'codex exec reported turn.failed');
+      }
       break;
     }
 
     case 'error': {
       const message = str(msg['message']);
       next = { ...next, sawErrorLine: true };
-      next = withTerminal(next, 'error', message || 'codex exec reported an error');
+      if (next.terminal === null) {
+        next = withTerminal(next, 'error', message || 'codex exec reported an error');
+      }
       break;
     }
 

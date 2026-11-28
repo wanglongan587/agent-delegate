@@ -286,15 +286,18 @@ export class CodexAppServerClient {
     }
   }
 
-  /** Forces termination without the stdin-EOF grace (timeout / crash path). */
+  /** Forces termination without the stdin-EOF grace (timeout / crash path). Idempotent. */
   async kill(graceMs = 2000): Promise<void> {
+    if (this.disposed) {
+      return;
+    }
+    this.disposed = true;
     if (this.handle === null) {
       return;
     }
     this.client.close();
     await this.handle.stop(graceMs);
     this.exitResult = await this.handle.wait();
-    this.disposed = true;
   }
 }
 
