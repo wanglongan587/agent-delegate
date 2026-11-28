@@ -4872,6 +4872,73 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
       assert.equal(backslashName.insideWorkspace, true);
       assert.equal(backslashName.relativePath, 'src/app/a\\b/f.txt');
       assert.equal(backslashName.resolvedPath, path.join(repoDir, 'src', 'app', 'a\\b', 'f.txt'));
+
+      // (n) RAW spelling ambiguity fails closed: a tool path with leading/trailing whitespace
+      //     names a different file than its trimmed form, so it is never silently rewritten.
+      fs.writeFileSync(path.join(repoDir, 'src', 'app', ' padded.txt'), 'p', 'utf8');
+      const paddedOk = resolveWorkspaceRelativePath(repoDir, 'src/app/ padded.txt');
+      assert.equal(paddedOk.insideWorkspace, true, 'an internal space is an ordinary filename character');
+      assert.equal(paddedOk.relativePath, 'src/app/ padded.txt');
+      const leadingSpace = resolveWorkspaceRelativePath(repoDir, ' src/app/padded.txt');
+      assert.equal(leadingSpace.insideWorkspace, false);
+      assert.equal(leadingSpace.resolvedPath, null);
+      assert.equal(leadingSpace.reason, 'Target path spelling has leading or trailing whitespace; resolution is ambiguous.');
+      const trailingSpace = resolveWorkspaceRelativePath(repoDir, 'src/app/padded.txt ');
+      assert.equal(trailingSpace.insideWorkspace, false);
+      assert.equal(trailingSpace.reason, 'Target path spelling has leading or trailing whitespace; resolution is ambiguous.');
+      // Through the policy entry point with an explicit raw targetPaths override.
+      for (const trustMode of ['sandbox_smart', 'full_trust'] as const) {
+        const rawSpelling = evaluateTrustPolicy({
+          toolName: 'Edit',
+          targetPaths: [' src/app/padded.txt'],
+          context: { cwd: repoDir, trustMode, interactiveApproval: true },
+        });
+        assert.equal(rawSpelling.decision, 'ask', `(${trustMode}) whitespace-bearing raw spelling must require approval`);
+        assert.equal(rawSpelling.reason, 'Edit target resolves outside workspace; approval required.');
+      }
+
+      // (o) ORIGINAL workspace-root component order: `link_dir/..` is resolved by the kernel
+      //     (link first, then `..`) -> the physical root is the OUTSIDE directory, not repo/src/app.
+      const rootViaLink = `${linkDir}/..`;
+      const rootResolvedOutside = resolveWorkspaceRelativePath(rootViaLink, 'secret.txt');
+      assert.equal(rootResolvedOutside.insideWorkspace, true, `physical root must be the link target's parent: ${rootResolvedOutside.reason}`);
+      assert.equal(rootResolvedOutside.resolvedPath, path.join(outsideDir, 'secret.txt'));
+      const rootResolvedOutsideRelative = resolveWorkspaceRelativePath(rootViaLink, 'nested/note.txt');
+      assert.equal(rootResolvedOutsideRelative.relativePath, 'nested/note.txt');
+      // Benign in-workspace link: `in_link/..` is physically repo/src (not repo/src/app).
+      const rootViaInLink = resolveWorkspaceRelativePath(`${inLink}/..`, 'index.ts');
+      assert.equal(rootViaInLink.insideWorkspace, true);
+      assert.equal(rootViaInLink.relativePath, 'index.ts');
+      assert.equal(rootViaInLink.resolvedPath, path.join(repoDir, 'src', 'index.ts'));
+      // Policy: the context cwd itself keeps its component order.
+      const policyRootViaLink = evaluateTrustPolicy({
+        toolName: 'Edit',
+        rawInput: { file_path: 'secret.txt' },
+        context: { cwd: rootViaLink, trustMode: 'sandbox_smart', interactiveApproval: true },
+      });
+      assert.equal(policyRootViaLink.decision, 'allow', `root = outside dir, target inside it: ${policyRootViaLink.reason}`);
+      const policyRootViaLinkOutside = evaluateTrustPolicy({
+        toolName: 'Edit',
+        rawInput: { file_path: '../secret.txt' },
+        context: { cwd: `${linkDir}/../..`, trustMode: 'sandbox_smart', interactiveApproval: true },
+      });
+      assert.equal(policyRootViaLinkOutside.decision, 'ask', `root = tmpBase/outside/.., target ../secret.txt escapes: ${policyRootViaLinkOutside.reason}`);
+
+      // (p) Root `/` prefix: with workspace root `/`, an absolute target keeps its own leading
+      //     `/` and a relative one is rooted at `/`.
+      const rootAbsolute = resolveWorkspaceRelativePath('/', path.join(outsideDir, 'secret.txt'));
+      assert.equal(rootAbsolute.insideWorkspace, true);
+      assert.equal(rootAbsolute.relativePath, path.relative('/', path.join(outsideDir, 'secret.txt')));
+      assert.equal(rootAbsolute.resolvedPath, path.join(outsideDir, 'secret.txt'));
+      const rootRelative = resolveWorkspaceRelativePath('/', 'tmp');
+      assert.equal(rootRelative.insideWorkspace, true);
+      assert.equal(rootRelative.relativePath, 'tmp');
+      assert.equal(rootRelative.resolvedPath, '/tmp');
+      // Repeated separators and `.` right after the root prefix are preserved, not collapsed lexically.
+      const rootedRepeated = resolveWorkspaceRelativePath(repoDir, `${repoDir}//src/./app/plain.txt`);
+      assert.equal(rootedRepeated.insideWorkspace, true);
+      assert.equal(rootedRepeated.relativePath, 'src/app/plain.txt');
+      assert.equal(rootedRepeated.resolvedPath, path.join(repoDir, 'src', 'app', 'plain.txt'));
     } finally {
       fs.rmSync(tmpBase, { recursive: true, force: true });
     }

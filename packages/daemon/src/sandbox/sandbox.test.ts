@@ -2763,12 +2763,15 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
             err.message.includes('alternates_invalid_utf8'),
           'R8: raw non-UTF8 alternates line must fail closed',
         );
+        // Post-baseline edit of the PROTECTED ROOT pointer: the pre-existing fast metadata guard
+        // legitimately reports `git_metadata_protected` on `.git/objects/info/alternates` before
+        // the structural sweep. (Decoder-specific reasons are asserted through the independent
+        // submodule-alternates fixture below, which touches no protected pointer.)
         const rawVerify = await verifyAllowPaths(repo, okBase, ['src']);
-        assert.ok(
-          rawVerify.ok === false &&
-            rawVerify.violations.some((v) => v.message.includes('alternates_invalid_utf8')),
-          `R8: verifyAllowPaths must report alternates_invalid_utf8 for raw bytes, got ${JSON.stringify(rawVerify.violations)}`,
-        );
+        assert.equal(rawVerify.ok, false, 'post-baseline protected pointer edit must fail verification');
+        assert.deepEqual(rawVerify.violations.map((v) => `${v.reason}@${v.path}`), [
+          'git_metadata_protected@.git/objects/info/alternates',
+        ]);
 
         // Quoted entry whose octal escape synthesises an invalid byte (\377).
         fs.writeFileSync(altFile, '"/tmp/r8_bad_\\377"\n', 'utf8');
@@ -3120,6 +3123,48 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
     }
   });
 
+  it('Iteration 9 regressions (F13): supplied roots resolve in physical component order (symlink before `..`), missing / non-Git behaviour preserved', async () => {
+    const tmpBase = makeTempDir('ad-m4-r9-f13-root-');
+    try {
+      // tmpBase/phys is a Git repository; tmpBase/lex/link -> ../phys (relative symlink).
+      const phys = path.join(tmpBase, 'phys');
+      const lex = path.join(tmpBase, 'lex');
+      initGitRepo(phys);
+      fs.mkdirSync(lex, { recursive: true });
+      fs.symlinkSync(path.join('..', 'phys'), path.join(lex, 'link'));
+      const spelledRoot = `${lex}/link/..`;
+      // Lexical collapse would yield tmpBase/lex (a NON-Git directory); kernel order yields
+      // tmpBase/phys (the repository). All three entry points must see the physical root.
+      const viaSpelling = await captureWorkspaceBaseline(spelledRoot);
+      assert.equal(viaSpelling.mode, 'git', 'supplied root must resolve in kernel component order');
+      assert.equal(viaSpelling.realCwd, fs.realpathSync(phys));
+      assert.equal(viaSpelling.gitTopLevel, fs.realpathSync(phys));
+      // Lexical parent really is a non-Git directory (control proving the fixture discriminates).
+      const lexical = await captureWorkspaceBaseline(lex);
+      assert.equal(lexical.mode, 'directory_snapshot');
+      // checkGitClean: physical root is clean; the lexical directory is not a repository.
+      assert.equal(await checkGitClean(spelledRoot), true);
+      await assert.rejects(() => checkGitClean(lex));
+      // verify: baseline via the physical spelling; a read-only turn stays clean through the
+      // same spelling, and the lexical directory baseline still mismatches a Git verification.
+      const cleanViaSpelling = await verifyAllowPaths(spelledRoot, viaSpelling, [], { readOnly: true, allowWholeWorkspace: true });
+      assert.equal(cleanViaSpelling.ok, true, JSON.stringify(cleanViaSpelling.violations));
+      await assert.rejects(
+        () => verifyAllowPaths(spelledRoot, lexical, [], { readOnly: true, allowWholeWorkspace: true }),
+        (err: unknown) => err instanceof SandboxError && err.code === 'BASELINE_MISMATCH',
+      );
+      // Missing root behaviour preserved (capture: INVALID_PATH; checkGitClean surfaces Git failure).
+      const missing = path.join(tmpBase, 'does-not-exist');
+      await assert.rejects(
+        () => captureWorkspaceBaseline(missing),
+        (err: unknown) => err instanceof Error && (err as { code?: string }).code === 'INVALID_PATH',
+      );
+      await assert.rejects(() => checkGitClean(missing));
+    } finally {
+      fs.rmSync(tmpBase, { recursive: true, force: true });
+    }
+  });
+
   it('Iteration 9 regressions (F13): ADR 0004 other-checkout branch attribution is scope-stable across topology changes and main/linked writers', async () => {
     const tmpBase = makeTempDir('ad-m4-r9-f13-refs-');
     try {
@@ -3202,6 +3247,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         runGit(mainRepo, ['worktree', 'add', wtC, 'topo-c']);
         const registered = await verifyAllowPaths(wtA, aBasePre, [], { readOnly: true, allowWholeWorkspace: true });
         assert.equal(refsViolation(registered), false, `R9: registering a worktree on a pre-existing branch must not be attributed: ${JSON.stringify(registered.violations)}`);
+        assert.equal(registered.ok, true, `R9: benign worktree registration must keep the read-only turn clean: ${JSON.stringify(registered.violations)}`);
 
         // (C2) Creation with a NEW branch during the turn (`worktree add -b`): the new branch is
         //      owned by the other checkout -> tolerated (not attributed to wtA).
@@ -3209,6 +3255,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         runGit(mainRepo, ['worktree', 'add', '-b', 'topo-d', wtD]);
         const created = await verifyAllowPaths(wtA, aBase2, [], { readOnly: true, allowWholeWorkspace: true });
         assert.equal(refsViolation(created), false, `R9: worktree creation with a new branch must not be attributed: ${JSON.stringify(created.violations)}`);
+        assert.equal(created.ok, true, `R9: benign worktree creation must keep the read-only turn clean: ${JSON.stringify(created.violations)}`);
 
         // (C3) Retirement during the turn (branch kept): not attributed.
         const aBase3 = await captureWorkspaceBaseline(wtA);
@@ -3225,6 +3272,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         commitIn(wtD, 'newly_owned.txt', 'existing branch newly checked out and advanced');
         const newlyOwned = await verifyAllowPaths(wtA, aBase4, [], { readOnly: true, allowWholeWorkspace: true });
         assert.equal(refsViolation(newlyOwned), false, `R9: existing branch newly checked out by a sibling must not be attributed: ${JSON.stringify(newlyOwned.violations)}`);
+        assert.equal(newlyOwned.ok, true, `R9: sibling advance on a newly-owned branch must keep the read-only turn clean: ${JSON.stringify(newlyOwned.violations)}`);
 
         // (C5) Linked reader's OWN branch across the same topology change: still attributed.
         const aBase5 = await captureWorkspaceBaseline(wtA);

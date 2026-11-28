@@ -3579,13 +3579,28 @@ async function assertWorkspaceSafetyScanComplete(
 }
 
 /**
+ * Anchors a supplied workspace root for physical resolution WITHOUT lexical normalisation: an
+ * absolute spelling is kept verbatim (no `path.resolve`, which would collapse `..` ahead of
+ * symlink expansion); a relative spelling is anchored at the process cwd. `null` when the
+ * input is not a usable path string.
+ */
+function anchorSuppliedRootRaw(cwd: string): string | null {
+  if (typeof cwd !== 'string' || cwd.length === 0 || cwd.includes('\0')) {
+    return null;
+  }
+  return cwd.startsWith('/') ? cwd : path.resolve(cwd);
+}
+
+/**
  * Checks whether a Git repository has an empty `git status --porcelain`.
  */
 export async function checkGitClean(cwd: string): Promise<boolean> {
-  const resolved = path.resolve(assertValidPathInput(cwd, 'cwd'));
+  const anchored = anchorSuppliedRootRaw(assertValidPathInput(cwd, 'cwd'));
+  const resolved = anchored ?? path.resolve(assertValidPathInput(cwd, 'cwd'));
   let real: string | null = null;
   try {
-    real = fs.realpathSync(resolved);
+    // Native realpath applies kernel component order (symlink expansion before `..`).
+    real = fs.realpathSync.native(resolved);
   } catch {
     // Let execGitOrThrow surface invalid/missing cwd errors identically.
   }
@@ -3680,7 +3695,7 @@ async function captureWorkspaceBaselineInternal(
     };
   }
 
-  const resolvedCwd = path.resolve(assertValidPathInput(cwd, 'cwd'));
+  const resolvedCwd = anchorSuppliedRootRaw(assertValidPathInput(cwd, 'cwd')) ?? path.resolve(cwd);
   let cwdStat: fs.Stats;
   try {
     cwdStat = fs.statSync(resolvedCwd);
@@ -3699,7 +3714,9 @@ async function captureWorkspaceBaselineInternal(
     );
   }
 
-  const realCwd = fs.realpathSync(resolvedCwd);
+  // Native realpath on the ORIGINAL spelling: kernel component order (symlink expansion before
+  // `..`), never a lexical collapse of the supplied root.
+  const realCwd = fs.realpathSync.native(resolvedCwd);
   const ancestorFifoHit = scanAncestorGitDiscoveryForBlockingEntries(realCwd);
   if (ancestorFifoHit !== null) {
     throw new SandboxError(
@@ -3998,10 +4015,10 @@ export async function verifyAllowPaths(
   // while strictly preserving ADR 0004 sibling worktree isolation, `S.1c` `BASELINE_MISMATCH`, and zero double-scan.
   let precomputedWorkspaceScan: NestedGitScanResult | undefined;
   if (baseline.mode === 'git') {
-    const resolvedCheckCwd = path.resolve(assertValidPathInput(cwd, 'cwd'));
+    const resolvedCheckCwd = anchorSuppliedRootRaw(assertValidPathInput(cwd, 'cwd')) ?? path.resolve(cwd);
     let realCheckCwd: string | null = null;
     try {
-      realCheckCwd = fs.realpathSync(resolvedCheckCwd);
+      realCheckCwd = fs.realpathSync.native(resolvedCheckCwd);
     } catch {
       realCheckCwd = null;
     }

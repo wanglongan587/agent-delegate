@@ -309,7 +309,19 @@ export function resolveWorkspaceRelativePath(
       reason: 'Target path contains NUL byte.',
     };
   }
+  // The RAW spelling is what the adapter will receive: leading/trailing whitespace (and any
+  // other trimming) must never be silently rewritten before authorisation. A spelling that a
+  // trim would alter is ambiguous for the decision and fails closed.
   const trimmed = rawTargetPath.trim();
+  if (trimmed !== rawTargetPath) {
+    return {
+      insideWorkspace: false,
+      relativePath: null,
+      resolvedPath: null,
+      isGitMetadata: false,
+      reason: 'Target path spelling has leading or trailing whitespace; resolution is ambiguous.',
+    };
+  }
   if (trimmed === '~' || trimmed.startsWith('~/') || trimmed.startsWith('~\\')) {
     return {
       insideWorkspace: false,
@@ -320,13 +332,14 @@ export function resolveWorkspaceRelativePath(
     };
   }
 
-  const rawPosix = trimmed.replace(/\\/g, '/');
-  const rawTargetsGit = isGitMetadataPath(rawPosix);
+  const rawTargetsGit = isGitMetadataPath(trimmed.replace(/\\/g, '/'));
 
   // The workspace root MUST be an EXISTING, physically resolved directory: it is not a
   // creation path, and a lexical fallback would make every containment decision below
-  // relative to a non-physical directory.
-  const realCwd = resolveExistingPhysicalDirectory(path.resolve(cwd));
+  // relative to a non-physical directory. The ORIGINAL cwd spelling is kept (no lexical
+  // `path.resolve` collapse of `..` before symlink expansion); only a relative cwd is anchored
+  // at the process cwd. Native realpath applies kernel component order.
+  const realCwd = resolveExistingPhysicalDirectory(cwd.startsWith('/') ? cwd : path.resolve(cwd));
   if (realCwd === null) {
     return {
       insideWorkspace: false,
@@ -340,6 +353,8 @@ export function resolveWorkspaceRelativePath(
   // Build the absolute target WITHOUT lexical normalisation so `..` is applied by the physical
   // walker AFTER any symlink component has been expanded (kernel order). The raw spelling is
   // preserved component-for-component (no `path.join`/`path.resolve`, no separator rewriting).
+  // Root prefix: an absolute target keeps its own leading `/`; a relative one is rooted at the
+  // physical workspace directory.
   const absoluteTarget = trimmed.startsWith('/') ? trimmed : joinWithoutNormalizing(realCwd, trimmed);
   if (!absoluteTarget.startsWith('/')) {
     return {
@@ -362,10 +377,12 @@ export function resolveWorkspaceRelativePath(
     };
   }
 
+  // Containment by physical prefix. With workspace root `/` the prefix is `/` itself (every
+  // absolute physical path is inside); otherwise `<root>/` (segment boundary, never a
+  // string-prefix false match such as `/repo-other` for `/repo`).
+  const rootPrefix = realCwd.endsWith('/') ? realCwd : `${realCwd}/`;
   const insideWorkspace =
-    canonical.realPath === realCwd ||
-    (canonical.realPath.startsWith(`${realCwd}/`) &&
-      !(realCwd === '/' && canonical.realPath === '/'));
+    canonical.realPath === realCwd || canonical.realPath.startsWith(rootPrefix);
 
   if (!insideWorkspace) {
     return {
@@ -379,7 +396,7 @@ export function resolveWorkspaceRelativePath(
 
   const relPosix = canonical.realPath === realCwd
     ? ''
-    : canonical.realPath.slice(realCwd === '/' ? 1 : realCwd.length + 1);
+    : canonical.realPath.slice(rootPrefix.length);
   const targetsGit = rawTargetsGit || isGitMetadataPath(relPosix);
 
   return {
@@ -6668,20 +6685,24 @@ export function evaluateTrustPolicy(input: TrustPolicyInput): TrustPolicyDecisio
 
   const cwdPaths = [...extracted.cwdPaths];
 
-  // Evaluate cwdPaths & targetPaths relative to ctx.cwd when workspaceBound is true.
+  // Evaluate cwdPaths & targetPaths relative to ctx.cwd when workspaceBound is true. The
+  // ORIGINAL ctx.cwd spelling is kept (no lexical `path.resolve` that would collapse `..`
+  // ahead of symlink expansion); native realpath applies kernel component order.
+  const rawWorkspaceRoot = ctx.cwd !== undefined && ctx.cwd.startsWith('/') ? ctx.cwd : ctx.cwd !== undefined ? path.resolve(ctx.cwd) : undefined;
   const resolvedCwds: ResolvedWorkspacePath[] = [];
   if (ctx.cwd !== undefined && cwdPaths.length > 0) {
     for (const cp of cwdPaths) {
       // A tool working directory is never a creation path: it must exist and be resolvable.
-      const toolCwd = cp.trim().startsWith('/') ? cp.trim() : joinWithoutNormalizing(path.resolve(ctx.cwd), cp.trim());
+      const rawToolCwd = cp.trim();
+      const toolCwd = rawToolCwd.startsWith('/') ? rawToolCwd : joinWithoutNormalizing(rawWorkspaceRoot!, rawToolCwd);
       const physicalToolCwd = resolveExistingPhysicalDirectory(toolCwd);
       if (physicalToolCwd === null) {
         resolvedCwds.push({
           insideWorkspace: false,
           relativePath: null,
           resolvedPath: null,
-          isGitMetadata: isGitMetadataPath(cp.trim()),
-          reason: `Tool working directory "${cp.trim()}" is not an existing, physically resolvable directory; relative targets are ambiguous.`,
+          isGitMetadata: isGitMetadataPath(rawToolCwd),
+          reason: `Tool working directory "${rawToolCwd}" is not an existing, physically resolvable directory; relative targets are ambiguous.`,
         });
         continue;
       }
@@ -6713,6 +6734,18 @@ export function evaluateTrustPolicy(input: TrustPolicyInput): TrustPolicyDecisio
   if (ctx.cwd !== undefined && targetPaths.length > 0) {
     for (const tp of targetPaths) {
       const trimmedTp = tp.trim();
+      if (trimmedTp !== tp) {
+        // The raw spelling (what the adapter receives) would be rewritten by trimming: the
+        // destination is ambiguous for the decision -> fail closed, never auto-approve.
+        resolvedTargets.push({
+          insideWorkspace: false,
+          relativePath: null,
+          resolvedPath: null,
+          isGitMetadata: isGitMetadataPath(trimmedTp.replace(/\\/g, '/')),
+          reason: 'Target path spelling has leading or trailing whitespace; resolution is ambiguous.',
+        });
+        continue;
+      }
       if (
         effectiveTargetBaseUnresolved &&
         trimmedTp.length > 0 &&
