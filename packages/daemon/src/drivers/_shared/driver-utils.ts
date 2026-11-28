@@ -197,7 +197,7 @@ function errnoCodeOf(err: unknown): string | undefined {
 export async function probeCliVersion(opts: ProbeCliVersionOptions): Promise<ProbeCliVersionResult> {
   const timeoutMs = opts.timeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS;
   const args = opts.args ?? ['--version'];
-  const signal = opts.signal ?? probeAbortContext.getStore();
+  const abortSignal = opts.signal ?? probeAbortContext.getStore();
 
   return new Promise<ProbeCliVersionResult>((resolve) => {
     try {
@@ -212,13 +212,13 @@ export async function probeCliVersion(opts: ProbeCliVersionOptions): Promise<Pro
           windowsHide: true,
           encoding: 'utf8',
           maxBuffer: 1024 * 1024,
-          ...(signal !== undefined ? { signal } : {}),
+          ...(abortSignal !== undefined ? { signal: abortSignal } : {}),
         },
         (err, stdout) => {
           if (err !== null && err !== undefined) {
             // Abort wins over the generic killed/signal classification: a superseded scan's
             // probe reports ABORTED, never a spurious TIMEOUT.
-            if (signal?.aborted === true) {
+            if (abortSignal?.aborted === true) {
               resolve({ ok: false, version: null, error: 'Probe aborted (scan superseded by a stricter-budget caller).', code: 'ABORTED' });
               return;
             }
