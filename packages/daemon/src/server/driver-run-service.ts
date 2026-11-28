@@ -254,6 +254,11 @@ export class DriverRunService {
     this.sessionTokens.set(sessionId, sb.sessionMcpToken);
 
     // 3. Capture the workspace baseline before the turn so post-turn allow_paths verification works.
+    //    Runs without an explicit `cwd` have no user workspace: the driver falls back to the
+    //    session sandbox directory, which the daemon itself writes (mcp-config.json, system
+    //    prompt, adapter session state). Verifying that directory against an allow-list would
+    //    flag the sandbox's OWN infrastructure as out-of-scope edits, so it is deliberately
+    //    skipped — driver-reported `outOfScopePaths` still always fails the run.
     const baseline =
       workspaceBound && req.cwd !== undefined ? await this.mounter.captureWorkspaceBaseline(req.cwd) : null;
 

@@ -68,7 +68,9 @@ export class DoctorService {
   private readonly now: () => string;
 
   private cached: DoctorReport | null = null;
+  private cachedIncludesQuota = false;
   private inflight: Promise<DoctorReport> | null = null;
+  private quotaInflight: Promise<DoctorReport> | null = null;
   private startupScanStarted = false;
 
   constructor(options: DoctorServiceOptions) {
@@ -92,14 +94,21 @@ export class DoctorService {
 
   /**
    * Runs (or joins) a scan. Concurrent callers share the same in-flight promise; `opts` of the
-   * first caller win for a joined scan.
+   * first caller win for a joined scan — EXCEPT that an `includeQuota` request never receives a
+   * quota-less report: it waits for the in-flight base scan and then enriches it with a live
+   * quota snapshot (so `POST /api/doctor/scan {includeQuota:true}` racing the fire-and-forget
+   * startup scan still returns quota).
    */
   scan(opts: DoctorScanOptions = {}): Promise<DoctorReport> {
+    if (opts.includeQuota === true) {
+      return this.scanWithQuota(opts);
+    }
     if (this.inflight !== null) {
       return this.inflight;
     }
     const promise = this.performScan(opts).then((report) => {
       this.cached = report;
+      this.cachedIncludesQuota = false;
       return report;
     });
     const tracked: Promise<DoctorReport> = promise.finally(() => {
@@ -109,6 +118,46 @@ export class DoctorService {
     });
     this.inflight = tracked;
     return tracked;
+  }
+
+  /**
+   * Quota-bearing scan. Single-flight among quota callers; a concurrently running base scan is
+   * awaited (never duplicated) and then enriched, so the expensive adapter probe round happens
+   * at most once even when the startup scan and a quota scan overlap.
+   */
+  private scanWithQuota(opts: DoctorScanOptions): Promise<DoctorReport> {
+    if (this.quotaInflight !== null) {
+      return this.quotaInflight;
+    }
+    const base = this.inflight ?? this.scan({ ...opts, includeQuota: false });
+    const promise = base
+      .then((report) => this.enrichWithQuota(report, opts))
+      .then((report) => {
+        this.cached = report;
+        this.cachedIncludesQuota = true;
+        return report;
+      });
+    const tracked: Promise<DoctorReport> = promise.finally(() => {
+      if (this.quotaInflight === tracked) {
+        this.quotaInflight = null;
+      }
+    });
+    this.quotaInflight = tracked;
+    return tracked;
+  }
+
+  private async enrichWithQuota(report: DoctorReport, opts: DoctorScanOptions): Promise<DoctorReport> {
+    const timeoutMs = opts.timeoutMs ?? this.defaultTimeoutMs;
+    const quota = await this.quotaClient.fetchQuota({
+      timeoutMs,
+      ...(this.env !== undefined ? { env: this.env } : {}),
+      ...(this.userHomeDir !== undefined ? { userHomeDir: this.userHomeDir } : {}),
+    });
+    if (quota === null) {
+      return report;
+    }
+    const adapters = report.adapters.map((entry) => (entry.adapterId === 'codex' ? { ...entry, quota } : entry));
+    return DoctorReportSchema.parse({ ...report, adapters });
   }
 
   /**
