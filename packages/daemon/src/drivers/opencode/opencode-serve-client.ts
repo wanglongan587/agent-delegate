@@ -66,12 +66,19 @@ export class OpenCodeServeClient {
   private readonly sseAbort = new AbortController();
   private sseReader: Promise<void> | null = null;
   private disposed = false;
+  /** Resolves when the ready line has been parsed (event-driven; no polling timers). */
+  private readySignal: Promise<void> = Promise.resolve();
+  private signalReady: () => void = () => {};
+  private readyUrl: string | null = null;
 
   constructor(options: OpenCodeServeClientOptions, password: string) {
     this.options = options;
     this.runId = options.runId;
     this.password = password;
     this.basicAuth = `Basic ${Buffer.from(`${options.username ?? OPENCODE_SERVER_USERNAME}:${password}`).toString('base64')}`;
+    this.readySignal = new Promise<void>((resolve) => {
+      this.signalReady = resolve;
+    });
   }
 
   get url(): string | null {
@@ -118,6 +125,11 @@ export class OpenCodeServeClient {
       ...(this.options.graceMs !== undefined ? { graceMs: this.options.graceMs } : {}),
       onStdoutLine: (frame) => {
         this.stdoutBuffer += `${frame.line}\n`;
+        const m = OPENCODE_SERVE_READY_LINE_REGEX.exec(frame.line);
+        if (m?.[1] && this.readyUrl === null) {
+          this.readyUrl = m[1];
+          this.signalReady();
+        }
         this.options.onStdoutLine?.(frame.line);
       },
       onStderrChunk: (chunk) => {
@@ -127,14 +139,28 @@ export class OpenCodeServeClient {
     });
     this.handle = handle;
 
-    const ready = await Promise.race([
-      this.waitForReadyLine(),
-      handle.wait().then((exit) => {
-        this.exitResult = exit;
-        return { kind: 'exited' as const, exit };
-      }),
-      sleep(this.options.readyTimeoutMs).then(() => ({ kind: 'timeout' as const })),
-    ]);
+    // Readiness is event-driven (resolved from onStdoutLine); the timeout timer
+    // is ref'd while pending and ALWAYS cleared when the race settles so no
+    // stray timer keeps the process alive after start() returns or throws.
+    let readyTimer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<{ kind: 'timeout' }>((resolve) => {
+      readyTimer = setTimeout(() => resolve({ kind: 'timeout' }), this.options.readyTimeoutMs);
+    });
+    let ready: { kind: 'ready'; url: string } | { kind: 'exited'; exit: ManagedExitResult } | { kind: 'timeout' };
+    try {
+      ready = await Promise.race([
+        this.readySignal.then(() => ({ kind: 'ready' as const, url: this.readyUrl! })),
+        handle.wait().then((exit) => {
+          this.exitResult = exit;
+          return { kind: 'exited' as const, exit };
+        }),
+        timeout,
+      ]);
+    } finally {
+      if (readyTimer !== undefined) {
+        clearTimeout(readyTimer);
+      }
+    }
 
     if (ready.kind === 'timeout') {
       throw new OpenCodeServeError('READY_TIMEOUT', 'opencode serve did not report a listening port');
@@ -149,23 +175,6 @@ export class OpenCodeServeClient {
     }
     this.baseUrl = ready.url;
     return ready.url;
-  }
-
-  private async waitForReadyLine(): Promise<{ kind: 'ready'; url: string }> {
-    for (;;) {
-      const match = OPENCODE_SERVE_READY_LINE_REGEX.exec(lastLine(this.stdoutBuffer));
-      if (match?.[1]) {
-        return { kind: 'ready', url: match[1] };
-      }
-      // Also scan every buffered line in case several arrived in one chunk.
-      for (const line of this.stdoutBuffer.split('\n')) {
-        const m = OPENCODE_SERVE_READY_LINE_REGEX.exec(line);
-        if (m?.[1]) {
-          return { kind: 'ready', url: m[1] };
-        }
-      }
-      await sleep(10);
-    }
   }
 
   private assertReady(): string {
@@ -321,16 +330,4 @@ export class OpenCodeServeClient {
       this.exitResult = await handle.wait();
     }
   }
-}
-
-function lastLine(buffer: string): string {
-  const lines = buffer.split('\n').filter((l) => l.length > 0);
-  return lines.length > 0 ? lines[lines.length - 1]! : '';
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    // Ref'd: readiness polling / timeouts must keep the loop alive while pending.
-    setTimeout(resolve, ms);
-  });
 }

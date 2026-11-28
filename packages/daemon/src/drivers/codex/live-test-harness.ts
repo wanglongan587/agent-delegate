@@ -7,6 +7,8 @@ import { initializeStateRoot } from '../../config/index.js';
 import { SqliteStore } from '../../db/index.js';
 import { SandboxMounter, type AllowPathsVerificationResult, type SandboxMounterOptions, type VerifyAllowPathsOptions, type WorkspaceBaseline } from '../../sandbox/index.js';
 import { ProcessSupervisor, type ManagedSpawnSpec } from '../../supervisor/index.js';
+import { isDeadProcState, readProcStat } from '../../supervisor/proc-identity.js';
+import { getErrnoCode } from '../../config/index.js';
 import { PermissionBroker } from '../core/permission-broker.js';
 
 /**
@@ -68,11 +70,20 @@ export function initGitRepo(repoDir: string): void {
 }
 
 export function isPidAlive(pid: number): boolean {
+  // On Linux a SIGKILLed-but-unreaped ZOMBIE still answers kill(pid, 0), so
+  // consult /proc state first (Z/X/x = dead). Reuses the supervisor's parser.
+  if (process.platform === 'linux') {
+    const stat = readProcStat(pid);
+    if (stat === null || isDeadProcState(stat.state)) {
+      return false;
+    }
+    return true;
+  }
   try {
     process.kill(pid, 0);
     return true;
   } catch (err) {
-    return (err as NodeJS.ErrnoException).code !== 'ESRCH';
+    return getErrnoCode(err) !== 'ESRCH';
   }
 }
 

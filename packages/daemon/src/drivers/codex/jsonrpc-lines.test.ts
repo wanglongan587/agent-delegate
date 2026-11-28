@@ -156,12 +156,16 @@ describe('codex jsonrpc-lines (pure)', () => {
     ]);
 
     const pending = client.request(write, 'turn/start', {});
+    // Let the request's write flush before closing (the correlator registers
+    // the pending entry before writing; the wire line is legitimately emitted).
+    await Promise.resolve();
+    await Promise.resolve();
     client.close();
     client.close();
     await assert.rejects(pending, (err: unknown) => err instanceof JsonRpcRequestError && err.code === 'TRANSPORT_CLOSED');
     // Writes after close are refused without throwing for responses; requests throw TRANSPORT_CLOSED.
     await client.respond(write, 'req_approval_3', { decision: 'decline' });
-    assert.equal(written.length, 3);
+    assert.equal(written.length, 4);
     await assert.rejects(client.request(write, 'x', {}), (err: unknown) => err instanceof JsonRpcRequestError && err.code === 'TRANSPORT_CLOSED');
   });
 });
