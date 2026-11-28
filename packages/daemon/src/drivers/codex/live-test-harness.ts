@@ -116,7 +116,7 @@ export function buildIsolatedEnv(h: { tmp: string; home: string; codexHome: stri
   return { ...base, ...(extra ?? {}) };
 }
 
-export function createLiveHarness(prefix: string): LiveHarness {
+export function createLiveHarness(prefix: string, supervisorOptions?: { readonly backend?: 'systemd' | 'subreaper' | 'process_group' }): LiveHarness {
   const tmp = makeTempDir(prefix);
   const repoDir = path.join(tmp, 'repo');
   initGitRepo(repoDir);
@@ -130,7 +130,7 @@ export function createLiveHarness(prefix: string): LiveHarness {
   const { paths, daemonToken } = initializeStateRoot(path.join(tmp, 'state'));
   const store = new SqliteStore({ dbPath: ':memory:' });
   const spawns: RecordedSpawn[] = [];
-  const realSupervisor = new ProcessSupervisor({ statePaths: paths, processRunsRepo: store.repos.processRuns });
+  const realSupervisor = new ProcessSupervisor({ statePaths: paths, processRunsRepo: store.repos.processRuns, ...supervisorOptions });
   const supervisor = new Proxy(realSupervisor, {
     get(target, prop) {
       if (prop === 'spawnManaged') {

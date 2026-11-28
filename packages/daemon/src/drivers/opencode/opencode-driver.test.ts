@@ -287,7 +287,10 @@ describe('F18 OpenCodeDriver — live fake-opencode (serve + SSE primary)', () =
       assert.equal(result.status, 'completed');
       const deltas = events.filter((e) => e.type === 'text_delta') as Array<{ delta: string }>;
       assert.equal(deltas.length, 1);
-      assert.equal(deltas[0]!.delta.length, 96 * 1024);
+      // buildGiantPayload targets 96 KiB in BYTES (multi-byte `中文🚀` prefix).
+      assert.equal(Buffer.byteLength(deltas[0]!.delta, 'utf8'), 96 * 1024);
+      assert.ok(deltas[0]!.delta.startsWith('中文🚀_GIANT_PAYLOAD_START_'));
+      assert.ok(deltas[0]!.delta.endsWith('_GIANT_PAYLOAD_END'));
       assert.equal(result.text, deltas[0]!.delta);
       assert.equal(await checkGitClean(h.repoDir), true);
     } finally {
@@ -352,17 +355,23 @@ describe('F18 OpenCodeDriver — live fake-opencode (serve + SSE primary)', () =
     }
   });
 
-  it('orphan-grandchild: natural completion leaves orphan (SIGKILL in cleanup); abort reaps it', { timeout: 60_000 }, async () => {
-    const h = createLiveHarness('ad-m5-oc-orphan-');
+  it('orphan-grandchild: natural completion reaps the detached grandchild (F6 contract); abort reaps it too', { timeout: 60_000 }, async () => {
+    // Force Tier-2 subreaper explicitly so the F6 natural-exit reap contract is
+    // asserted against the backend that guarantees it (host auto-detection varies).
+    const h = createLiveHarness('ad-m5-oc-orphan-', { backend: 'subreaper' });
     try {
       const driver = makeDriver(h);
+      // F6 supervisor contract: the subreaper owns setsid grandchildren and MUST
+      // reap them when the managed serve tree exits (SPEC §process-tree; M4
+      // supervisor.test.ts natural-exit scenario). SIGKILL in cleanup is a safety net.
       const natural = await runTurn(driver, h, '[scenario:orphan-grandchild] spawn', { sessionId: 'sess_oorph1' });
       assert.equal(natural.result.status, 'completed');
       const m = /ORPHAN_GRANDCHILD_PID=(\d+)/.exec(natural.result.text);
       assert.ok(m?.[1]);
       const pid = Number(m[1]);
       h.orphanPids.push(pid);
-      assert.equal(isPidAlive(pid), true);
+      await waitForCondition(() => !isPidAlive(pid), 8000);
+      assert.equal(isPidAlive(pid), false, 'supervisor must reap the orphan grandchild after natural clean exit');
 
       const env = { ...h.env, FAKE_CLI_SCENARIO: JSON.stringify({ scenario: 'orphan-grandchild', delayMs: 15_000, orphanTtlMs: 30_000 }) };
       const handle = driver.startTurn({ runId: 'run_o_orph2', sessionId: 'sess_oorph2', prompt: 'spawn worker', cwd: h.repoDir, env });
@@ -582,7 +591,9 @@ describe('F18 OpenCodeDriver — run fallback (forced and auto)', () => {
 
       const malformed = await runTurn(driver, h, '[scenario:malformed-jsonl] giant');
       assert.equal(malformed.result.status, 'completed');
-      assert.equal(malformed.result.text.length, 96 * 1024);
+      assert.equal(Buffer.byteLength(malformed.result.text, 'utf8'), 96 * 1024);
+      assert.ok(malformed.result.text.startsWith('中文🚀_GIANT_PAYLOAD_START_'));
+      assert.ok(malformed.result.text.endsWith('_GIANT_PAYLOAD_END'));
       assert.equal(await checkGitClean(h.repoDir), true);
       assert.equal(h.supervisor.activeCount, 0);
     } finally {

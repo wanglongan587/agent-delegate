@@ -302,18 +302,25 @@ describe('F17 CodexDriver — live fake-codex (app-server primary)', () => {
     }
   });
 
-  it('orphan-grandchild natural exit: orphan survives clean exit; SIGKILL in cleanup; abort reaps via supervisor', { timeout: 60_000 }, async () => {
-    const h = createLiveHarness('ad-m5-codex-orphan-');
+  it('orphan-grandchild natural exit: subreaper reaps the detached grandchild (F6 contract); abort reaps via supervisor', { timeout: 60_000 }, async () => {
+    // Force the Tier-2 backend explicitly: the F6 natural-exit reap contract is
+    // guaranteed by the subreaper wrapper regardless of host auto-detection
+    // (systemd vs subreaper varies per WSL session).
+    const h = createLiveHarness('ad-m5-codex-orphan-', { backend: 'subreaper' });
     try {
       const driver = makeDriver(h);
-      // Natural completion: the detached grandchild (TTL 30s) survives the parent's clean exit.
+      // Natural completion: the F6 supervisor contract (SPEC §process-tree, M4
+      // supervisor.test.ts "REAL Tier 2 subreaper reaps … natural main-child exit")
+      // requires the detached setsid grandchild to be REAPED when the turn ends —
+      // it must NOT survive the managed process tree. SIGKILL in cleanup stays as a safety net.
       const natural = await runTurn(driver, h, '[scenario:orphan-grandchild] spawn', { sessionId: 'sess_orph1' });
       assert.equal(natural.result.status, 'completed');
       const marker = /ORPHAN_GRANDCHILD_PID=(\d+)/.exec(natural.result.text);
       assert.ok(marker?.[1]);
       const orphanPid = Number(marker[1]);
       h.orphanPids.push(orphanPid);
-      assert.equal(isPidAlive(orphanPid), true, 'orphan must survive natural clean exit');
+      await waitForCondition(() => !isPidAlive(orphanPid), 8000);
+      assert.equal(isPidAlive(orphanPid), false, 'supervisor must reap the orphan grandchild after natural clean exit');
 
       // With delayMs the turn hangs after the tool; abort() -> turn/interrupt -> subreaper reaps the grandchild.
       const env = { ...h.env, FAKE_CLI_SCENARIO: JSON.stringify({ scenario: 'orphan-grandchild', delayMs: 15_000, orphanTtlMs: 30_000 }) };
@@ -388,7 +395,11 @@ describe('F17 CodexDriver — live fake-codex (app-server primary)', () => {
       const textEvs = events.filter((e) => e.type === 'text_delta');
       assert.equal(textEvs.length, 1);
       const delta = textEvs[0] as { type: 'text_delta'; delta: string };
-      assert.equal(delta.delta.length, 96 * 1024);
+      // buildGiantPayload targets 96 KiB in BYTES; the `中文🚀` prefix is multi-byte,
+      // so the exact invariant is the UTF-8 byte length (string .length is 6 shorter).
+      assert.equal(Buffer.byteLength(delta.delta, 'utf8'), 96 * 1024);
+      assert.ok(delta.delta.startsWith('中文🚀_GIANT_PAYLOAD_START_'));
+      assert.ok(delta.delta.endsWith('_GIANT_PAYLOAD_END'));
       assert.equal(result.text, delta.delta);
       // The giant line is in the run log; find it via the completed frame's pointer neighborhood:
       const completed = firstOfType(events, 'turn_completed')!;
@@ -609,7 +620,9 @@ describe('F17 CodexDriver — exec fallback (forced and auto)', () => {
 
       const malformed = await runTurn(driver, h, '[scenario:malformed-jsonl] giant');
       assert.equal(malformed.result.status, 'completed');
-      assert.equal(malformed.result.text.length, 96 * 1024);
+      assert.equal(Buffer.byteLength(malformed.result.text, 'utf8'), 96 * 1024);
+      assert.ok(malformed.result.text.startsWith('中文🚀_GIANT_PAYLOAD_START_'));
+      assert.ok(malformed.result.text.endsWith('_GIANT_PAYLOAD_END'));
       assert.equal(await checkGitClean(h.repoDir), true);
       assert.equal(h.supervisor.activeCount, 0);
     } finally {
