@@ -4924,6 +4924,53 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
       });
       assert.equal(policyRootViaLinkOutside.decision, 'ask', `root = tmpBase/outside/.., target ../secret.txt escapes: ${policyRootViaLinkOutside.reason}`);
 
+      // (o2) RELATIVE supplied roots keep their component order too: a relative spelling is
+      //      anchored at the process cwd by concatenation (never `path.resolve`, which would
+      //      collapse `link_dir/..` to `src/app` lexically before the kernel expands the link).
+      //      The same physical root, the same physical target and the same tool-cwd rebase must
+      //      result as for the absolute spelling in (o).
+      const relLinkDir = path.relative(process.cwd(), linkDir);
+      // Fixture precondition: process.cwd() must be a physical (non-symlinked) directory so a
+      // `..`-prefixed relative spelling traverses real directories up to the common root.
+      assert.equal(fs.realpathSync.native(process.cwd()), process.cwd(), 'process.cwd() must be physical for the relative-root fixture');
+      {
+        const relRootViaLink = `${relLinkDir}/..`;
+        const relRootResolvedOutside = resolveWorkspaceRelativePath(relRootViaLink, 'secret.txt');
+        assert.equal(relRootResolvedOutside.insideWorkspace, true, `relative physical root must be the link target's parent: ${relRootResolvedOutside.reason}`);
+        assert.equal(relRootResolvedOutside.resolvedPath, path.join(outsideDir, 'secret.txt'));
+        const relRootResolvedOutsideRelative = resolveWorkspaceRelativePath(relRootViaLink, 'nested/note.txt');
+        assert.equal(relRootResolvedOutsideRelative.relativePath, 'nested/note.txt');
+        // Relative tool cwd is joined onto the RELATIVE root spelling without normalisation, so
+        // `link_dir` is expanded by the kernel before `..` applies.
+        const relPolicyRebase = evaluateTrustPolicy({
+          toolName: 'Edit',
+          rawInput: { file_path: '../secret.txt', cwd: path.relative(relRootViaLink, linkDir) },
+          context: { cwd: relRootViaLink, trustMode: 'sandbox_smart', interactiveApproval: true },
+        });
+        assert.equal(relPolicyRebase.decision, 'ask', `relative root + relative tool cwd rebase must escape: ${relPolicyRebase.reason}`);
+        assert.match(relPolicyRebase.reason, /outside workspace/i);
+        const relPolicyRootViaLink = evaluateTrustPolicy({
+          toolName: 'Edit',
+          rawInput: { file_path: 'secret.txt' },
+          context: { cwd: relRootViaLink, trustMode: 'sandbox_smart', interactiveApproval: true },
+        });
+        assert.equal(relPolicyRootViaLink.decision, 'allow', `relative root = outside dir, target inside it: ${relPolicyRootViaLink.reason}`);
+        // Lexical control: the lexically collapsed spelling (`relLinkDir/..` -> dirname) names a
+        // different directory, so the fixture discriminates kernel order from lexical collapse.
+        const uncollapsed = `${process.cwd()}/${relRootViaLink}`;
+        const lexicallyCollapsed = path.dirname(path.join(process.cwd(), relLinkDir));
+        assert.equal(fs.realpathSync.native(uncollapsed), path.join(outsideDir));
+        assert.notEqual(fs.realpathSync.native(lexicallyCollapsed), path.join(outsideDir));
+        // Relative missing-root behaviour is preserved: an unresolvable relative root fails closed.
+        const relMissingRoot = evaluateTrustPolicy({
+          toolName: 'Edit',
+          rawInput: { file_path: 'x.txt' },
+          context: { cwd: path.relative(process.cwd(), path.join(repoDir, 'missing_dir')), trustMode: 'sandbox_smart', interactiveApproval: true },
+        });
+        assert.equal(relMissingRoot.decision, 'ask');
+        assert.match(relMissingRoot.reason, /outside workspace/i);
+      }
+
       // (p) Root `/` prefix: with workspace root `/`, an absolute target keeps its own leading
       //     `/` and a relative one is rooted at `/`.
       const rootAbsolute = resolveWorkspaceRelativePath('/', path.join(outsideDir, 'secret.txt'));
@@ -5038,6 +5085,168 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
         context: { cwd: repoDir, trustMode: 'full_trust', interactiveApproval: true },
       });
       assert.equal(overridePolicy.decision, 'ask', 'override must require approval even in full_trust');
+    } finally {
+      fs.rmSync(tmpBase, { recursive: true, force: true });
+    }
+  });
+
+  it('Iteration 10 regressions (F14 trust-guard): raw path identity on the real MCP route (no targetPaths override), relative supplied roots keep component order', async () => {
+    const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-m4-r10-raw-'));
+    try {
+      const repoDir = path.join(tmpBase, 'repo');
+      fs.mkdirSync(path.join(repoDir, 'src'), { recursive: true });
+      // Two ORDINARY, distinct files whose names differ only by surrounding whitespace.
+      fs.writeFileSync(path.join(repoDir, 'src', 'plain.txt'), 'plain', 'utf8');
+      fs.writeFileSync(path.join(repoDir, 'src', ' plain.txt'), 'padded', 'utf8');
+      fs.writeFileSync(path.join(repoDir, 'src', 'other.txt'), 'other', 'utf8');
+      // A whitespace-bearing working directory name alongside the ordinary one.
+      fs.mkdirSync(path.join(repoDir, 'src', 'work'));
+      fs.mkdirSync(path.join(repoDir, 'src', 'work '));
+
+      // --------------------------------------------------------------------
+      // Policy boundary (no HTTP): the authoritative rawInput is inspected, not the
+      // pretrimmed extraction. Benign spellings keep their ordinary decisions.
+      // --------------------------------------------------------------------
+      const benignCtx = { cwd: repoDir, trustMode: 'sandbox_smart' as const, interactiveApproval: true, allowPaths: ['src/plain.txt'] };
+      const plainEdit = evaluateTrustPolicy({ toolName: 'Edit', rawInput: { file_path: 'src/plain.txt' }, context: benignCtx });
+      assert.equal(plainEdit.decision, 'allow', `unpadded allow-listed edit must stay allowed: ${plainEdit.reason}`);
+      assert.deepEqual(plainEdit.targetPaths, ['src/plain.txt']);
+      // Outside allowPaths but unpadded: the ordinary `ask` (interactive path stays reachable).
+      const otherEdit = evaluateTrustPolicy({ toolName: 'Edit', rawInput: { file_path: 'src/other.txt' }, context: benignCtx });
+      assert.equal(otherEdit.decision, 'ask');
+      // Whitespace-bearing but legitimately named in-workspace file with NO allowPaths: still
+      // denied (ambiguous spelling), even in full_trust and read-only modes.
+      for (const trustMode of ['sandbox_smart', 'full_trust'] as const) {
+        const paddedFile = evaluateTrustPolicy({ toolName: 'Edit', rawInput: { file_path: ' src/plain.txt' }, context: { ...benignCtx, trustMode } });
+        assert.equal(paddedFile.decision, 'deny', `(${trustMode}) padded file_path must be denied before approval: ${paddedFile.reason}`);
+        assert.equal(paddedFile.downgradedFromAsk, false, 'raw-identity denial is not an ask downgrade');
+        assert.match(paddedFile.reason, /leading or trailing whitespace/);
+      }
+      const paddedRead = evaluateTrustPolicy({ toolName: 'Read', rawInput: { file_path: 'src/plain.txt ' }, context: { ...benignCtx, readOnly: true } });
+      assert.equal(paddedRead.decision, 'deny');
+      const paddedCwd = evaluateTrustPolicy({ toolName: 'Edit', rawInput: { file_path: 'plain.txt', cwd: 'src ' }, context: benignCtx });
+      assert.equal(paddedCwd.decision, 'deny', `padded cwd must be denied before approval: ${paddedCwd.reason}`);
+      // Arrays and structured change lists carry raw spellings too.
+      const paddedArray = evaluateTrustPolicy({ toolName: 'Edit', rawInput: { paths: ['src/plain.txt', ' src/other.txt'] }, context: benignCtx });
+      assert.equal(paddedArray.decision, 'deny');
+      const paddedChangeItem = evaluateTrustPolicy({ toolName: 'Edit', rawInput: { changes: [{ path: 'src/plain.txt' }, { file_path: 'src/plain.txt ' }] }, context: benignCtx });
+      assert.equal(paddedChangeItem.decision, 'deny');
+      // Patch text (string rawInput and the `input` key): the filename after the header colon is
+      // captured before trimming. Benign patch stays allowed; a padded header name is denied.
+      const benignPatch = '*** Begin Patch\n*** Update File: src/plain.txt\n@@\n-a\n+b\n*** End Patch';
+      const benignPatchPolicy = evaluateTrustPolicy({ toolName: 'apply_patch', rawInput: benignPatch, context: benignCtx });
+      assert.equal(benignPatchPolicy.decision, 'allow', `benign patch must stay allowed: ${benignPatchPolicy.reason}`);
+      const benignUnified = evaluateTrustPolicy({ toolName: 'apply_patch', rawInput: { input: '--- a/src/plain.txt\n+++ b/src/plain.txt\n@@\n-a\n+b\n' }, context: benignCtx });
+      assert.equal(benignUnified.decision, 'allow', `benign unified patch must stay allowed: ${benignUnified.reason}`);
+      // A deletion CONTENT line that happens to start with `-- x ` is not a path operand.
+      const dashContent = evaluateTrustPolicy({ toolName: 'apply_patch', rawInput: { input: '--- a/src/plain.txt\n+++ b/src/plain.txt\n@@\n--- old text \n++ new\n' }, context: benignCtx });
+      assert.equal(dashContent.decision, 'allow', `deletion content line must not be treated as a padded path: ${dashContent.reason}`);
+      const paddedHeader = evaluateTrustPolicy({ toolName: 'apply_patch', rawInput: '*** Begin Patch\n*** Update File:  src/plain.txt\n@@\n-a\n+b\n*** End Patch', context: benignCtx });
+      assert.equal(paddedHeader.decision, 'deny', 'padded patch header filename must be denied');
+      const paddedUnified = evaluateTrustPolicy({ toolName: 'apply_patch', rawInput: { input: '--- a/src/plain.txt\n+++ b/ src/plain.txt\n@@\n-a\n+b\n' }, context: benignCtx });
+      assert.equal(paddedUnified.decision, 'deny', 'padded unified header filename must be denied');
+      // Non-filesystem operands (prose / content) are never inspected.
+      const paddedContent = evaluateTrustPolicy({ toolName: 'Edit', rawInput: { file_path: 'src/plain.txt', content: '  indented prose  ', old_string: ' x ' }, context: benignCtx });
+      assert.equal(paddedContent.decision, 'allow', `padded content must not affect the path decision: ${paddedContent.reason}`);
+      // An explicit targetPaths override does not bypass the raw check (rawInput is authoritative).
+      const overrideStillDenied = evaluateTrustPolicy({ toolName: 'Edit', rawInput: { file_path: ' src/plain.txt' }, targetPaths: ['src/plain.txt'], context: benignCtx });
+      assert.equal(overrideStillDenied.decision, 'deny');
+      // Authorized session MCP tools (normally allowed even repo-less) are denied on ambiguous raw paths.
+      const mcpPadded = evaluateTrustPolicy({ toolName: 'mcp__fs__write', rawInput: { path: ' src/plain.txt' }, context: { cwd: repoDir, trustMode: 'sandbox_smart', interactiveApproval: true, allowedMcpTools: ['mcp__fs__write'] } });
+      assert.equal(mcpPadded.decision, 'deny');
+      const mcpPlain = evaluateTrustPolicy({ toolName: 'mcp__fs__write', rawInput: { path: 'src/plain.txt' }, context: { cwd: repoDir, trustMode: 'sandbox_smart', interactiveApproval: true, allowedMcpTools: ['mcp__fs__write'] } });
+      assert.equal(mcpPlain.decision, 'allow');
+
+      // --------------------------------------------------------------------
+      // Real route: authenticated `/mcp` `tools/call` with a session trustContext. The
+      // handler supplies `rawInput: args.input` plus the pretrimmed extraction and, on
+      // automatic allow, returns the ORIGINAL input. No targetPaths override exists here.
+      // --------------------------------------------------------------------
+      const store = new SqliteStore({ dbPath: ':memory:' });
+      const pending: string[] = [];
+      const broker = new PermissionBroker({
+        repository: store.repos.permissionRequests,
+        onEvent: (ev) => {
+          if (ev.type === 'permission_requested') {
+            pending.push(ev.requestId);
+          }
+        },
+      });
+      const daemonToken = crypto.randomBytes(32).toString('hex');
+      const sessionToken = crypto.randomBytes(32).toString('hex');
+      const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
+      const trustContext = { cwd: repoDir, trustMode: 'sandbox_smart' as const, interactiveApproval: true, allowPaths: ['src/plain.txt'] };
+      mcpServer.registerSession({ sessionId: 'sess_r10_raw', runId: 'run_r10_raw', adapterId: 'claude-code', token: sessionToken, trustContext });
+      const live = await startMcpHttpServer(mcpServer);
+      const client = new Client({ name: 'r10-raw-client', version: '1.0.0' });
+      const transport = new StreamableHTTPClientTransport(new URL(live.url), {
+        requestInit: { headers: { Authorization: `Bearer ${sessionToken}` } },
+      });
+      const callApprove = async (input: Record<string, unknown>): Promise<Record<string, unknown>> => {
+        const res = await client.callTool({ name: PERMISSION_MCP_TOOL_NAME, arguments: { tool_name: 'Edit', input } });
+        const text = (res.content as Array<{ type: string; text: string }>)[0]!.text;
+        const sc = res.structuredContent as Record<string, unknown>;
+        assert.deepEqual(JSON.parse(text), sc, 'text and structured content must agree');
+        return sc;
+      };
+      try {
+        await client.connect(transport);
+        const pendingStart = pending.length;
+
+        // (1) Unpadded, allow-listed: structured allow with the ORIGINAL input, no pending request.
+        const allowed = await callApprove({ file_path: 'src/plain.txt' });
+        assert.equal(allowed['behavior'], 'allow');
+        assert.equal(allowed['decision'], 'allow_once');
+        assert.deepEqual(allowed['updatedInput'], { file_path: 'src/plain.txt' });
+        assert.equal('message' in allowed, false);
+        assert.equal(pending.length, pendingStart, 'automatic allow must not create a pending request');
+
+        // (2) Same file with a padded file_path: structured deny, never pending, never allow.
+        const paddedFileDenied = await callApprove({ file_path: ' src/plain.txt' });
+        assert.equal(paddedFileDenied['behavior'], 'deny');
+        assert.equal(paddedFileDenied['decision'], 'deny');
+        assert.equal('updatedInput' in paddedFileDenied, false);
+        assert.match(String(paddedFileDenied['message']), /leading or trailing whitespace/);
+        assert.equal(pending.length, pendingStart, 'raw-identity deny must not become pending');
+
+        // (3) Padded tool cwd with a relative target: structured deny, never pending.
+        const paddedCwdDenied = await callApprove({ file_path: 'plain.txt', cwd: 'src ' });
+        assert.equal(paddedCwdDenied['behavior'], 'deny');
+        assert.equal(paddedCwdDenied['decision'], 'deny');
+        assert.equal(pending.length, pendingStart, 'padded-cwd deny must not become pending');
+
+        // (4) Unpadded working directory `src` (distinct from `src `) re-bases normally: the
+        //     relative target resolves to the allow-listed file and is allowed.
+        const viaPlainCwd = await callApprove({ file_path: 'plain.txt', cwd: 'src' });
+        assert.equal(viaPlainCwd['behavior'], 'allow', `unpadded cwd must rebase onto src/plain.txt: ${JSON.stringify(viaPlainCwd)}`);
+        assert.deepEqual(viaPlainCwd['updatedInput'], { file_path: 'plain.txt', cwd: 'src' });
+        assert.equal(pending.length, pendingStart);
+
+        // (5) Session-grant reuse: grant `allow_session` for an unpadded out-of-allowPaths edit
+        //     through the ordinary interactive path, then send its PADDED spelling. The padded
+        //     request must be denied by raw identity and must not hit the cached grant.
+        const outsideAllow = callApprove({ file_path: 'src/other.txt' });
+        await waitForCondition(() => pending.length === pendingStart + 1);
+        const grantId = pending[pendingStart]!;
+        assert.equal(broker.resolve(grantId, 'allow_session').status, 'resolved');
+        const granted = await outsideAllow;
+        assert.equal(granted['decision'], 'allow_session');
+        // Cache hit for the exact unpadded spelling (control proving the grant is live).
+        const cached = await callApprove({ file_path: 'src/other.txt' });
+        assert.equal(cached['decision'], 'allow_session', 'unpadded repeat must reuse the session grant');
+        assert.equal(pending.length, pendingStart + 1);
+        // Padded spelling of the SAME granted path: denied before the grant lookup.
+        const paddedVsGrant = await callApprove({ file_path: 'src/other.txt ' });
+        assert.equal(paddedVsGrant['behavior'], 'deny', 'padded spelling must not reuse the session grant');
+        assert.equal(paddedVsGrant['decision'], 'deny');
+        assert.equal(pending.length, pendingStart + 1, 'padded spelling must not create a pending request');
+        assert.equal(broker.pendingCount(), 0);
+      } finally {
+        await client.close();
+        mcpServer.close();
+        await live.close();
+        store.close();
+      }
     } finally {
       fs.rmSync(tmpBase, { recursive: true, force: true });
     }

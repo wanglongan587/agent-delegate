@@ -3580,15 +3580,20 @@ async function assertWorkspaceSafetyScanComplete(
 
 /**
  * Anchors a supplied workspace root for physical resolution WITHOUT lexical normalisation: an
- * absolute spelling is kept verbatim (no `path.resolve`, which would collapse `..` ahead of
- * symlink expansion); a relative spelling is anchored at the process cwd. `null` when the
- * input is not a usable path string.
+ * absolute spelling is kept verbatim and a relative spelling is concatenated onto the physical
+ * process cwd (never `path.resolve`, which would collapse `..` ahead of symlink expansion and
+ * could identify a different directory). `null` when the input is not a usable path string
+ * (callers keep their original missing-root behaviour).
  */
 function anchorSuppliedRootRaw(cwd: string): string | null {
   if (typeof cwd !== 'string' || cwd.length === 0 || cwd.includes('\0')) {
     return null;
   }
-  return cwd.startsWith('/') ? cwd : path.resolve(cwd);
+  if (cwd.startsWith('/')) {
+    return cwd;
+  }
+  const base = process.cwd();
+  return base.endsWith('/') ? `${base}${cwd}` : `${base}/${cwd}`;
 }
 
 /**

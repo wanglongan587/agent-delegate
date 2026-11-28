@@ -269,6 +269,127 @@ function resolveExistingPhysicalDirectory(dirPath: string): string | null {
 }
 
 /**
+ * Path-bearing operand keys of the raw tool input (mirrors the categorizer's filesystem
+ * operand keys: plain path aliases, working-directory aliases and structured change lists).
+ * Only filesystem operands are inspected - ordinary prose/content fields are untouched.
+ */
+const RAW_PATH_OPERAND_KEYS: readonly string[] = [
+  'file_path', 'filePath', 'path', 'paths', 'target_file', 'targetFile', 'target_path', 'targetPath',
+  'notebook_path', 'notebookPath', 'old_path', 'new_path', 'oldPath', 'newPath', 'source', 'destination',
+  'dest', 'directory', 'dir',
+];
+const RAW_CWD_OPERAND_KEYS: readonly string[] = ['cwd', 'workdir', 'working_directory', 'workingDirectory'];
+const RAW_CHANGE_LIST_KEYS: readonly string[] = ['patch', 'diff', 'input', 'changes'];
+const RAW_CHANGE_ITEM_PATH_KEYS: readonly string[] = ['path', 'file_path', 'filePath', 'old_path', 'new_path'];
+// Patch-text header shapes recognised by the categorizer (the filename follows the colon/tab).
+// `---` lines are deliberately not scanned: inside a unified diff body a deletion of the text
+// `-- x` is an ordinary content line, not a path operand.
+const RAW_PATCH_HEADER_PATTERNS: readonly RegExp[] = [
+  /^\*\*\*\s+(?:Update File|Add File|Delete File|Move to):(.*)$/,
+  /^\+\+\+\s+(?:[ab]\/)?(.*?)(?:\t.*)?$/,
+];
+
+/**
+ * Collects every RAW (untrimmed) path-bearing operand spelling from the original tool input the
+ * adapter will actually receive. The categorizer trims these values before extraction; this
+ * helper re-reads the authoritative `rawInput` so a spelling that trimming would rewrite can be
+ * detected before any automatic or cached approval. Patch/diff text is scanned header-by-header
+ * with the filename captured BEFORE any trimming.
+ */
+function collectRawPathOperandSpellings(rawInput: unknown): string[] {
+  const out: string[] = [];
+  const pushPatchText = (text: string): void => {
+    for (const line of text.split(/\r?\n/)) {
+      for (const pattern of RAW_PATCH_HEADER_PATTERNS) {
+        const m = pattern.exec(line);
+        if (m?.[1] !== undefined && m[1].length > 0 && m[1] !== '/dev/null') {
+          out.push(m[1]);
+          break;
+        }
+      }
+    }
+  };
+  if (typeof rawInput === 'string') {
+    pushPatchText(rawInput);
+    return out;
+  }
+  if (typeof rawInput !== 'object' || rawInput === null || Array.isArray(rawInput)) {
+    return out;
+  }
+  const record = rawInput as Record<string, unknown>;
+  const pushValue = (val: unknown): void => {
+    if (typeof val === 'string') {
+      out.push(val);
+    } else if (Array.isArray(val)) {
+      for (const item of val) {
+        if (typeof item === 'string') {
+          out.push(item);
+        }
+      }
+    }
+  };
+  for (const key of RAW_PATH_OPERAND_KEYS) {
+    pushValue(record[key]);
+  }
+  for (const key of RAW_CWD_OPERAND_KEYS) {
+    pushValue(record[key]);
+  }
+  for (const key of RAW_CHANGE_LIST_KEYS) {
+    const val = record[key];
+    if (typeof val === 'string') {
+      pushPatchText(val);
+    } else if (Array.isArray(val)) {
+      for (const item of val) {
+        if (typeof item === 'object' && item !== null && !Array.isArray(item)) {
+          const itemRec = item as Record<string, unknown>;
+          for (const subKey of RAW_CHANGE_ITEM_PATH_KEYS) {
+            if (typeof itemRec[subKey] === 'string') {
+              out.push(itemRec[subKey] as string);
+            }
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Raw path identity guard: the adapter receives the ORIGINAL tool input. When a path or cwd
+ * operand's raw spelling has leading/trailing whitespace it names a different filesystem entry
+ * than the trimmed spelling that extraction (and any normalized permission or grant key) is
+ * built from. Such a request is ambiguous and MUST be denied before automatic or cached approval.
+ * Empty / whitespace-only operands are not path identities and are ignored (extraction drops them).
+ * Non-filesystem operands (prose, file content) are never inspected.
+ */
+function findAmbiguousRawPathOperand(rawInput: unknown): string | null {
+  for (const raw of collectRawPathOperandSpellings(rawInput)) {
+    if (raw.length > 0 && raw.trim().length > 0 && raw.trim() !== raw) {
+      return raw;
+    }
+  }
+  return null;
+}
+
+/**
+ * Anchors a supplied workspace root / working directory at an absolute spelling WITHOUT lexical
+ * normalisation: an absolute spelling is kept verbatim and a relative spelling is concatenated
+ * onto the physical process cwd (never `path.resolve`, which would collapse `..` ahead of symlink
+ * expansion and could identify a different directory). Native realpath then applies kernel
+ * component order. `null` when the input is not a usable non-empty path string (the caller keeps
+ * its original missing-root behaviour).
+ */
+function anchorSuppliedRootRaw(cwd: string | undefined): string | null {
+  if (typeof cwd !== 'string' || cwd.length === 0 || cwd.includes('\0')) {
+    return null;
+  }
+  if (cwd.startsWith('/')) {
+    return cwd;
+  }
+  return joinWithoutNormalizing(process.cwd(), cwd);
+}
+
+/**
  * Joins `base` and `relative` while preserving every `.`/`..` component, repeated separator and
  * trailing character of `relative` verbatim (never a lexical `path.join`/`path.resolve`, which
  * would move `..` ahead of a symlink component). `base` must already be a physical path.
@@ -339,7 +460,7 @@ export function resolveWorkspaceRelativePath(
   // relative to a non-physical directory. The ORIGINAL cwd spelling is kept (no lexical
   // `path.resolve` collapse of `..` before symlink expansion); only a relative cwd is anchored
   // at the process cwd. Native realpath applies kernel component order.
-  const realCwd = resolveExistingPhysicalDirectory(cwd.startsWith('/') ? cwd : path.resolve(cwd));
+  const realCwd = resolveExistingPhysicalDirectory(anchorSuppliedRootRaw(cwd)!);
   if (realCwd === null) {
     return {
       insideWorkspace: false,
@@ -6608,6 +6729,24 @@ export function evaluateTrustPolicy(input: TrustPolicyInput): TrustPolicyDecisio
   const isAllowedMcp =
     category === 'mcp' && allowedMcpSet.has(input.toolName.trim().toLowerCase());
 
+  // Layer 0: Raw path identity. The adapter receives the ORIGINAL rawInput; extraction and any
+  // permission/grant key are built from trimmed spellings. A path/cwd operand whose raw spelling
+  // trimming would rewrite names a different filesystem entry than the one authorised, so the
+  // request is ambiguous and is DENIED before any automatic, cached or interactive approval -
+  // regardless of trust mode, category or MCP allow-list. Checked on the authoritative rawInput,
+  // never on the (already normalised) explicit targetPaths override.
+  const ambiguousRawOperand = findAmbiguousRawPathOperand(input.rawInput);
+  if (ambiguousRawOperand !== null) {
+    return finalizeDecision(
+      'deny',
+      category,
+      'Raw tool input path operand has leading or trailing whitespace; the forwarded spelling would name a different filesystem path than the authorised one.',
+      interactiveApproval,
+      targetPaths,
+      command,
+    );
+  }
+
   // =========================================================================
   // Layer 1: Hard Non-Overridable Invariants (NEVER bypassed by full_trust)
   // =========================================================================
@@ -6688,7 +6827,7 @@ export function evaluateTrustPolicy(input: TrustPolicyInput): TrustPolicyDecisio
   // Evaluate cwdPaths & targetPaths relative to ctx.cwd when workspaceBound is true. The
   // ORIGINAL ctx.cwd spelling is kept (no lexical `path.resolve` that would collapse `..`
   // ahead of symlink expansion); native realpath applies kernel component order.
-  const rawWorkspaceRoot = ctx.cwd !== undefined && ctx.cwd.startsWith('/') ? ctx.cwd : ctx.cwd !== undefined ? path.resolve(ctx.cwd) : undefined;
+  const rawWorkspaceRoot = ctx.cwd !== undefined ? anchorSuppliedRootRaw(ctx.cwd) ?? ctx.cwd : undefined;
   const resolvedCwds: ResolvedWorkspacePath[] = [];
   if (ctx.cwd !== undefined && cwdPaths.length > 0) {
     for (const cp of cwdPaths) {

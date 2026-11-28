@@ -3163,6 +3163,36 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         (err: unknown) => err instanceof Error && (err as { code?: string }).code === 'INVALID_PATH',
       );
       await assert.rejects(() => checkGitClean(missing));
+
+      // RELATIVE supplied roots: the same spelling expressed relative to the process cwd must
+      // resolve to the same physical root through all three entry points. The relative spelling
+      // keeps its `link/..` components (anchored by concatenation, never `path.resolve`, which
+      // would collapse `link/..` to the lexical parent BEFORE the kernel expands the link).
+      assert.equal(fs.realpathSync.native(process.cwd()), process.cwd(), 'process.cwd() must be physical for the relative-root fixture');
+      const relLex = path.relative(process.cwd(), lex);
+      const relSpelledRoot = `${relLex}/link/..`;
+      const relViaSpelling = await captureWorkspaceBaseline(relSpelledRoot);
+      assert.equal(relViaSpelling.mode, 'git', 'relative supplied root must resolve in kernel component order');
+      assert.equal(relViaSpelling.realCwd, fs.realpathSync(phys));
+      assert.equal(relViaSpelling.gitTopLevel, fs.realpathSync(phys));
+      // The lexical parent of the relative spelling is still the non-Git directory (control).
+      const relLexical = await captureWorkspaceBaseline(relLex);
+      assert.equal(relLexical.mode, 'directory_snapshot');
+      assert.equal(await checkGitClean(relSpelledRoot), true, 'relative physical root is clean');
+      await assert.rejects(() => checkGitClean(relLex));
+      const relCleanViaSpelling = await verifyAllowPaths(relSpelledRoot, viaSpelling, [], { readOnly: true, allowWholeWorkspace: true });
+      assert.equal(relCleanViaSpelling.ok, true, JSON.stringify(relCleanViaSpelling.violations));
+      await assert.rejects(
+        () => verifyAllowPaths(relSpelledRoot, relLexical, [], { readOnly: true, allowWholeWorkspace: true }),
+        (err: unknown) => err instanceof SandboxError && err.code === 'BASELINE_MISMATCH',
+      );
+      // Relative missing-root behaviour preserved (capture: INVALID_PATH; checkGitClean surfaces Git failure).
+      const relMissing = path.relative(process.cwd(), missing);
+      await assert.rejects(
+        () => captureWorkspaceBaseline(relMissing),
+        (err: unknown) => err instanceof Error && (err as { code?: string }).code === 'INVALID_PATH',
+      );
+      await assert.rejects(() => checkGitClean(relMissing));
     } finally {
       fs.rmSync(tmpBase, { recursive: true, force: true });
     }
