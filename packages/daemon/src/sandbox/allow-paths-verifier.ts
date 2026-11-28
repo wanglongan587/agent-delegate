@@ -4388,8 +4388,8 @@ export async function verifyAllowPaths(
           '--format=%(refname)%00%(objectname)%00%(symref)%00',
         ]);
         const gitDirNow = current.gitDir ?? baselineGitDir;
-        const commonDirNow = current.gitCommonDir ?? baselineGitCommonDir ?? gitDirNow;
         if (gitDirNow !== null) {
+          const commonDirNow = current.gitCommonDir ?? baselineGitCommonDir ?? gitDirNow;
           const extraNow = collectRefsDigestExtraEntries(gitDirNow, commonDirNow);
           const entriesNow = parseForEachRefEntries(forEachRefNow);
           const recomputedWithBaselineScope = computeRefsDigestFromPieces(entriesNow, extraNow, baselineScope.excludeRefs);
