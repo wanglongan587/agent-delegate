@@ -28,6 +28,11 @@ export interface FetchQuotaOptions {
   readonly binaryPath?: string;
   readonly userHomeDir?: string;
   readonly cwd?: string;
+  /**
+   * Optional cancellation signal (e.g. a superseded doctor scan). On abort the app-server
+   * child is SIGKILLed promptly and `fetchQuota` resolves `null` — it never throws.
+   */
+  readonly signal?: AbortSignal;
 }
 
 /** Raw wire shape of one rate-limit window as emitted by `codex app-server`. */
@@ -216,6 +221,9 @@ export class CodexQuotaClient {
    * not installed, `auth.json` is missing, or the RPC exchange fails or times out.
    */
   async fetchQuota(opts: FetchQuotaOptions = {}): Promise<QuotaSnapshot | null> {
+    if (opts.signal?.aborted === true) {
+      return null;
+    }
     const env = opts.env ?? this.defaultEnv ?? process.env;
     const userHomeDir = opts.userHomeDir ?? this.defaultUserHomeDir ?? os.homedir();
     const binary = resolveAdapterBinary('codex', {
@@ -265,6 +273,7 @@ export class CodexQuotaClient {
         }
         settled = true;
         clearTimeout(overallTimer);
+        opts.signal?.removeEventListener('abort', onAbort);
         for (const [, p] of pending) {
           clearTimeout(p.timer);
         }
@@ -281,6 +290,14 @@ export class CodexQuotaClient {
           }
         }
       };
+
+      const onAbort = (): void => {
+        killChild();
+        settle(null);
+      };
+      if (opts.signal !== undefined) {
+        opts.signal.addEventListener('abort', onAbort, { once: true });
+      }
 
       const overallTimer = setTimeout(() => {
         killChild();

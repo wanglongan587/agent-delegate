@@ -9,6 +9,7 @@ import {
   type ProcessBackend,
 } from '@agent-delegate/shared';
 import type { DriverRegistry } from '../drivers/core/driver-registry.js';
+import { withProbeAbortSignal } from '../drivers/_shared/driver-utils.js';
 import type { CodexQuotaClient } from './codex-quota-client.js';
 
 export const DEFAULT_DOCTOR_PROBE_TIMEOUT_MS = 10_000;
@@ -69,12 +70,24 @@ export class DoctorService {
 
   private cached: DoctorReport | null = null;
   private cachedIncludesQuota = false;
+  /**
+   * `startedAt` of the scan that produced `cached`. Compared against a completing scan's own
+   * `startedAt` so the "only the newest scan publishes" rule uses ONE clock baseline (scan
+   * START times). Comparing against `cached.scannedAt` would be wrong: that is a COMPLETION
+   * timestamp, so a quota scan whose base completed after its own start would always look
+   * stale and its enrichment would never be cached.
+   */
+  private cachedStartedAt: string | null = null;
   private inflight: Promise<DoctorReport> | null = null;
   /** Effective probe budget (`timeoutMs`) of `inflight`; always set/cleared together with it. */
   private inflightTimeoutMs: number | null = null;
+  /** Cancels `inflight`'s probe children when a stricter-budget caller supersedes it. */
+  private inflightAbort: AbortController | null = null;
   private quotaInflight: Promise<DoctorReport> | null = null;
   /** Effective probe budget (`timeoutMs`) of `quotaInflight`; always set/cleared together with it. */
   private quotaInflightTimeoutMs: number | null = null;
+  /** Cancels a superseded quota scan's enrichment phase (its base is aborted via inflightAbort). */
+  private quotaInflightAbort: AbortController | null = null;
   private startupScanStarted = false;
 
   constructor(options: DoctorServiceOptions) {
@@ -105,10 +118,11 @@ export class DoctorService {
    *
    * A caller-specified `timeoutMs` bounds the caller's wait: an in-flight scan is joined ONLY
    * when the caller's effective budget is >= the in-flight scan's budget. A stricter budget
-   * starts a NEW scan bounded by the caller's `timeoutMs` (the abandoned scan keeps running to
-   * its own deadline and only refreshes the cache if it is still the latest report), so e.g. a
-   * `timeoutMs: 1500` request racing the default-budget (10s) startup scan with a hung probe
-   * answers in ~1.5s instead of joining the full 10s wait.
+   * starts a NEW scan bounded by the caller's `timeoutMs` and SUPERSEDES the looser one: the
+   * superseded scan's probe children are aborted (killed promptly, not left to run out their
+   * looser budget) and it never publishes to the cache. So e.g. a `timeoutMs: 1500` request
+   * racing the default-budget (10s) startup scan with a hung probe answers in ~1.5s and the
+   * startup scan's hung child is reaped immediately instead of lingering for 10s.
    */
   scan(opts: DoctorScanOptions = {}): Promise<DoctorReport> {
     if (opts.includeQuota === true) {
@@ -122,8 +136,18 @@ export class DoctorService {
     ) {
       return this.inflight;
     }
+    // Superseding: kill the abandoned scan's probe children promptly instead of letting them
+    // run to their (looser) budget — a hung `--version` child must not outlive the scan that
+    // spawned it by seconds after a stricter-budget caller replaced that scan.
+    this.inflightAbort?.abort();
+    const controller = new AbortController();
     const startedAt = this.now();
-    const promise = this.performScan(opts).then((report) => {
+    const promise = this.performScan(opts, controller.signal).then((report) => {
+      if (controller.signal.aborted) {
+        // A superseded scan never publishes: its report is stale by construction and its
+        // adapters carry ABORTED diagnostics. Return it to the (already-waiting) caller only.
+        return report;
+      }
       this.publishCacheIfNewest(report, startedAt, false);
       return report;
     });
@@ -131,10 +155,12 @@ export class DoctorService {
       if (this.inflight === tracked) {
         this.inflight = null;
         this.inflightTimeoutMs = null;
+        this.inflightAbort = null;
       }
     });
     this.inflight = tracked;
     this.inflightTimeoutMs = timeoutMs;
+    this.inflightAbort = controller;
     return tracked;
   }
 
@@ -155,14 +181,27 @@ export class DoctorService {
     ) {
       return this.quotaInflight;
     }
+    // A stricter quota caller supersedes the looser quota in-flight: cancel its enrichment
+    // phase. The base scan is aborted by scan() below when it too is superseded.
+    this.quotaInflightAbort?.abort();
+    const quotaController = new AbortController();
     const base =
       this.inflight !== null && this.inflightTimeoutMs !== null && timeoutMs >= this.inflightTimeoutMs
         ? this.inflight
         : this.scan({ ...opts, includeQuota: false });
     const startedAt = this.now();
     const promise = base
-      .then((report) => this.enrichWithQuota(report, opts))
       .then((report) => {
+        if (quotaController.signal.aborted) {
+          // Superseded quota scan: skip the (now pointless) quota child spawn entirely.
+          return report;
+        }
+        return this.enrichWithQuota(report, opts, quotaController.signal);
+      })
+      .then((report) => {
+        if (quotaController.signal.aborted) {
+          return report;
+        }
         this.publishCacheIfNewest(report, startedAt, true);
         return report;
       });
@@ -170,10 +209,12 @@ export class DoctorService {
       if (this.quotaInflight === tracked) {
         this.quotaInflight = null;
         this.quotaInflightTimeoutMs = null;
+        this.quotaInflightAbort = null;
       }
     });
     this.quotaInflight = tracked;
     this.quotaInflightTimeoutMs = timeoutMs;
+    this.quotaInflightAbort = quotaController;
     return tracked;
   }
 
@@ -183,18 +224,36 @@ export class DoctorService {
    * from clobbering the fresher report of the stricter-budget scan that replaced it, while
    * preserving the plain sequential last-writer-wins behaviour.
    */
+  /**
+   * Publishes a completed report to the cache unless a scan started LATER already published.
+   * Both sides of the comparison are scan START timestamps (`startedAt` captured when each
+   * scan began), never completion timestamps: a quota scan starts before its base completes,
+   * so comparing against the base's `scannedAt` would wrongly suppress every enrichment.
+   * This keeps a superseded looser-budget scan from clobbering the fresher report of the
+   * stricter-budget scan that replaced it, while preserving sequential last-writer-wins.
+   */
   private publishCacheIfNewest(report: DoctorReport, startedAt: string, includesQuota: boolean): void {
-    if (this.cached !== null && Date.parse(this.cached.scannedAt) > Date.parse(startedAt)) {
+    if (
+      this.cached !== null &&
+      this.cachedStartedAt !== null &&
+      Date.parse(this.cachedStartedAt) > Date.parse(startedAt)
+    ) {
       return;
     }
     this.cached = report;
     this.cachedIncludesQuota = includesQuota;
+    this.cachedStartedAt = startedAt;
   }
 
-  private async enrichWithQuota(report: DoctorReport, opts: DoctorScanOptions): Promise<DoctorReport> {
+  private async enrichWithQuota(
+    report: DoctorReport,
+    opts: DoctorScanOptions,
+    signal?: AbortSignal,
+  ): Promise<DoctorReport> {
     const timeoutMs = opts.timeoutMs ?? this.defaultTimeoutMs;
     const quota = await this.quotaClient.fetchQuota({
       timeoutMs,
+      ...(signal !== undefined ? { signal } : {}),
       ...(this.env !== undefined ? { env: this.env } : {}),
       ...(this.userHomeDir !== undefined ? { userHomeDir: this.userHomeDir } : {}),
     });
@@ -238,13 +297,14 @@ export class DoctorService {
     return promise;
   }
 
-  private probeGit(timeoutMs: number): Promise<GitDoctorStatus> {
+  private probeGit(timeoutMs: number, signal?: AbortSignal): Promise<GitDoctorStatus> {
     return new Promise((resolve) => {
       let settled = false;
       const finish = (status: GitDoctorStatus): void => {
         if (!settled) {
           settled = true;
           clearTimeout(timer);
+          signal?.removeEventListener('abort', onAbort);
           resolve(status);
         }
       };
@@ -263,9 +323,23 @@ export class DoctorService {
       const child = execFile(
         this.gitBinary,
         ['--version'],
-        { cwd: this.probeCwd, env: this.env ?? process.env, timeout: 0 },
+        {
+          cwd: this.probeCwd,
+          env: this.env ?? process.env,
+          timeout: 0,
+          ...(signal !== undefined ? { signal } : {}),
+        },
         (err, stdout) => {
           if (err) {
+            if (signal?.aborted === true) {
+              finish({
+                installed: false,
+                executablePath: null,
+                version: null,
+                error: 'git --version probe aborted (scan superseded by a stricter-budget caller).',
+              });
+              return;
+            }
             const code = (err as NodeJS.ErrnoException).code;
             finish({
               installed: false,
@@ -297,10 +371,26 @@ export class DoctorService {
               : `git --version failed: ${err.message}`,
         });
       });
+      const onAbort = (): void => {
+        child.kill('SIGKILL');
+        finish({
+          installed: false,
+          executablePath: null,
+          version: null,
+          error: 'git --version probe aborted (scan superseded by a stricter-budget caller).',
+        });
+      };
+      if (signal !== undefined) {
+        if (signal.aborted) {
+          onAbort();
+        } else {
+          signal.addEventListener('abort', onAbort, { once: true });
+        }
+      }
     });
   }
 
-  private async performScan(opts: DoctorScanOptions): Promise<DoctorReport> {
+  private async performScan(opts: DoctorScanOptions, signal?: AbortSignal): Promise<DoctorReport> {
     const timeoutMs = opts.timeoutMs ?? this.defaultTimeoutMs;
     const probeOpts = {
       timeoutMs,
@@ -309,9 +399,15 @@ export class DoctorService {
       ...(this.userHomeDir !== undefined ? { userHomeDir: this.userHomeDir } : {}),
     };
 
+    // The ambient abort context lets probeCliVersion (in any driver) kill its probe child the
+    // moment this scan is superseded, without changing the frozen DriverProbeOptions contract.
+    const probeRound = (): Promise<AdapterDoctorStatus[]> =>
+      signal !== undefined
+        ? withProbeAbortSignal(signal, () => this.registry.probeAll(probeOpts))
+        : this.registry.probeAll(probeOpts);
     const [adapters, git] = await Promise.all([
-      this.registry.probeAll(probeOpts),
-      this.probeGit(timeoutMs),
+      probeRound(),
+      this.probeGit(timeoutMs, signal),
     ]);
 
     let enriched: AdapterDoctorStatus[] = adapters;

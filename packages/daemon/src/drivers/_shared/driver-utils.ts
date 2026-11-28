@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { execFile } from 'node:child_process';
 import { closeSync, fstatSync, openSync, readSync, statSync } from 'node:fs';
 import { type RawLogPointer } from '@agent-delegate/shared';
@@ -148,9 +149,29 @@ export interface ProbeCliVersionOptions {
   readonly env: NodeJS.ProcessEnv;
   readonly cwd?: string;
   readonly timeoutMs?: number;
+  /**
+   * Optional cancellation signal. When aborted, the probe child is killed promptly (Node's
+   * execFile `signal` support) and the probe resolves `{ ok:false, code:'ABORTED' }` — probes
+   * are best-effort diagnostics and never throw. When omitted, an ambient signal installed via
+   * `withProbeAbortSignal` (e.g. by DoctorService for a superseded scan) is used if present.
+   */
+  readonly signal?: AbortSignal;
 }
 
 const DEFAULT_PROBE_TIMEOUT_MS = 10_000;
+
+/**
+ * Ambient probe-cancellation context. `DoctorService` runs a scan's probe round inside
+ * `withProbeAbortSignal(signal, ...)` so that EVERY `probeCliVersion` child spawned by any
+ * driver during that round can be killed when the scan is superseded — without changing the
+ * frozen `DriverProbeOptions` contract or any driver's probe() call sites.
+ */
+const probeAbortContext = new AsyncLocalStorage<AbortSignal>();
+
+/** Runs `fn` with an ambient probe-abort signal visible to every `probeCliVersion` it spawns. */
+export function withProbeAbortSignal<T>(signal: AbortSignal, fn: () => T): T {
+  return probeAbortContext.run(signal, fn);
+}
 
 function errnoCodeOf(err: unknown): string | undefined {
   if (typeof err === 'object' && err !== null && 'code' in err) {
@@ -176,6 +197,7 @@ function errnoCodeOf(err: unknown): string | undefined {
 export async function probeCliVersion(opts: ProbeCliVersionOptions): Promise<ProbeCliVersionResult> {
   const timeoutMs = opts.timeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS;
   const args = opts.args ?? ['--version'];
+  const signal = opts.signal ?? probeAbortContext.getStore();
 
   return new Promise<ProbeCliVersionResult>((resolve) => {
     try {
@@ -190,9 +212,16 @@ export async function probeCliVersion(opts: ProbeCliVersionOptions): Promise<Pro
           windowsHide: true,
           encoding: 'utf8',
           maxBuffer: 1024 * 1024,
+          ...(signal !== undefined ? { signal } : {}),
         },
         (err, stdout) => {
           if (err !== null && err !== undefined) {
+            // Abort wins over the generic killed/signal classification: a superseded scan's
+            // probe reports ABORTED, never a spurious TIMEOUT.
+            if (signal?.aborted === true) {
+              resolve({ ok: false, version: null, error: 'Probe aborted (scan superseded by a stricter-budget caller).', code: 'ABORTED' });
+              return;
+            }
             const code = errnoCodeOf(err);
             const killed = (err as { readonly killed?: unknown }).killed === true;
             const signal = (err as { readonly signal?: unknown }).signal;
