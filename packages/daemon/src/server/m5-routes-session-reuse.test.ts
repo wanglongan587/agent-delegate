@@ -54,7 +54,7 @@ interface BundleDaemon {
 }
 
 async function startBundledDaemon(iso: IsolatedEnv): Promise<BundleDaemon> {
-  let bundle: M5RuntimeBundle | null = null;
+  let bundle: M5RuntimeBundle | undefined;
   const handle = await startDaemonRuntime({
     stateDir: path.join(iso.tmp, 'state'),
     host: '127.0.0.1',
@@ -66,8 +66,10 @@ async function startBundledDaemon(iso: IsolatedEnv): Promise<BundleDaemon> {
       return configured;
     },
   });
-  assert.notEqual(bundle, null);
-  return { handle, bundle: bundle as M5RuntimeBundle };
+  if (bundle === undefined) {
+    throw new Error('configureServer did not run before server.start()');
+  }
+  return { handle, bundle };
 }
 
 interface PendingRow {
