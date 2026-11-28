@@ -108,6 +108,12 @@ export class JsonRpcLineClient<TFrame extends JsonRpcLineFrame = JsonRpcLineFram
 
   constructor(private readonly options: JsonRpcLineClientOptions<TFrame>) {
     this.defaultRequestTimeoutMs = options.defaultRequestTimeoutMs;
+    // The dispatch paths below read these instance fields; they MUST be wired
+    // from the options here (reading `this.onNotification` without assignment
+    // silently drops every notification and server request).
+    this.onServerRequest = options.onServerRequest;
+    this.onNotification = options.onNotification;
+    this.onInvalidLine = options.onInvalidLine;
   }
 
   get pendingCount(): number {
