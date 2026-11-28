@@ -1,0 +1,1089 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { z } from 'zod/v4';
+import {
+  ADAPTER_IDS,
+  AgentMemoSchema,
+  ChannelMemberSchema,
+  ChannelSchema,
+  DirectorInstructionSchema,
+  EntityIdSchema,
+  EphemeralAgentSchema,
+  EphemeralAgentSpecSchema,
+  ExecutionPlanSchema,
+  GroupRoomSchema,
+  GroupRoutingDecisionSchema,
+  IntegrationWorktreeSchema,
+  IsoDateTimeSchema,
+  IsoTimestampSchema,
+  isSafeNativeSessionId,
+  isSafeSessionId,
+  isTerminalDriverRunStatus,
+  isValidIsoTimestamp,
+  isValidRelativeAllowPath,
+  McpServerRefSchema,
+  MessageSchema,
+  normalizeAllowPath,
+  parseSafeNativeSessionId,
+  PermissionRequestSchema,
+  PlannerChannelSchema,
+  PlannerSchema,
+  ProcessRunRecordSchema,
+  RelativeAllowPathSchema,
+  RepoRelativeAllowPathSchema,
+  RequirementCardSchema,
+  ROOM_MODES,
+  RoomAgentSessionSchema,
+  RosterAgentSchema,
+  SafeCliSessionIdSchema,
+  SafeNativeSessionIdSchema,
+  SafeSessionIdSchema,
+  SkillSchema,
+  StreamableHttpMcpServerRefSchema,
+  SubtaskRunSchema,
+  SubtaskSchema,
+  SubtaskWorktreeSchema,
+  TRUST_MODES,
+  WorkspaceMemorySchema,
+  WorkspaceSchema,
+} from './index.js';
+
+const NOW = '2026-11-26T09:00:00.000Z';
+
+describe('Domain enums, primitives & security validators', () => {
+  it('validates core enum sets and terminal status helper', () => {
+    assert.deepEqual(ADAPTER_IDS, ['claude-code', 'codex', 'opencode', 'pi']);
+    assert.deepEqual(TRUST_MODES, ['strict', 'sandbox_smart', 'full_trust']);
+    assert.deepEqual(ROOM_MODES, ['consensus', 'debate', 'roleplay']);
+    assert.equal(isTerminalDriverRunStatus('completed'), true);
+    assert.equal(isTerminalDriverRunStatus('aborted'), true);
+    assert.equal(isTerminalDriverRunStatus('running'), false);
+    assert.equal(isTerminalDriverRunStatus('awaiting_permission'), false);
+  });
+
+  it('enforces SafeNativeSessionId, SafeSessionId, and EntityId CLI flag & traversal guards', () => {
+    const validSessionIds = [
+      '550e8400-e29b-41d4-a716-446655440000',
+      'ses_01J9XYZ',
+      'thread_abc-123.v1',
+      'room:1:agent:claude',
+    ];
+    for (const id of validSessionIds) {
+      assert.equal(SafeNativeSessionIdSchema.parse(id), id);
+      assert.equal(SafeCliSessionIdSchema.parse(id), id);
+      assert.equal(SafeSessionIdSchema.parse(id), id);
+      assert.equal(EntityIdSchema.parse(id), id);
+      assert.equal(isSafeNativeSessionId(id), true);
+      assert.equal(isSafeSessionId(id), true);
+      assert.equal(parseSafeNativeSessionId(id), id);
+    }
+
+    const adversarialIds = [
+      '',
+      '-s',
+      '--dangerously-skip-permissions',
+      '.',
+      '..',
+      '../escape',
+      'foo..bar',
+      'a/b',
+      'a\\b',
+      'has space',
+      'id\nwith\nnewline',
+      '\x00null',
+      'id\x9b31m',
+      'id\x85nel',
+      'a'.repeat(257),
+    ];
+    for (const bad of adversarialIds) {
+      assert.equal(
+        SafeNativeSessionIdSchema.safeParse(bad).success,
+        false,
+        `Expected SafeNativeSessionIdSchema to reject: ${JSON.stringify(bad)}`,
+      );
+      assert.equal(SafeSessionIdSchema.safeParse(bad).success, false);
+      assert.equal(isSafeNativeSessionId(bad), false);
+      assert.equal(isSafeSessionId(bad), false);
+      assert.equal(parseSafeNativeSessionId(bad), null);
+    }
+    assert.equal(EntityIdSchema.safeParse('-flag').success, false);
+    assert.equal(EntityIdSchema.safeParse('a..b').success, false);
+    assert.equal(EntityIdSchema.safeParse('a'.repeat(129)).success, false);
+  });
+
+  it('enforces RelativeAllowPathSchema / RepoRelativeAllowPathSchema & normalizeAllowPath', () => {
+    assert.equal(normalizeAllowPath('packages/shared/'), 'packages/shared');
+    assert.equal(normalizeAllowPath('src/db'), 'src/db');
+
+    const validPaths: Array<[string, string]> = [
+      ['allowed', 'allowed'],
+      ['src/db', 'src/db'],
+      ['packages/shared/src/index.ts', 'packages/shared/src/index.ts'],
+      ['packages/shared/', 'packages/shared'],
+      ['allowed/', 'allowed'],
+      ['package.json', 'package.json'],
+      ['.gitignore', '.gitignore'],
+      ['.gitattributes', '.gitattributes'],
+      ['.github/workflows/ci.yml', '.github/workflows/ci.yml'],
+    ];
+    for (const [input, expected] of validPaths) {
+      assert.equal(isValidRelativeAllowPath(input), true, `Expected valid path: ${input}`);
+      assert.equal(RelativeAllowPathSchema.parse(input), expected);
+      assert.equal(RepoRelativeAllowPathSchema.parse(input), expected);
+    }
+
+    const invalidPaths = [
+      '',
+      '   ',
+      '   /',
+      'src/   /foo.ts',
+      '.',
+      './src',
+      '..',
+      '../escape',
+      'src/../etc',
+      '/etc/passwd',
+      '~/ssh',
+      'C:/foo',
+      'C:\\temp',
+      '.git',
+      '.git/',
+      '.GIT',
+      '.Git/hooks/pre-commit',
+      'packages/.GIT/config',
+      '.git.',
+      '.git ',
+      '.git. .',
+      'packages/.git./hooks',
+      'GIT~1',
+      'src/git~1/config',
+      '.git/hooks/pre-commit',
+      'sub/.git/hooks',
+      // NTFS Alternate Data Streams (CVE-2019-1352)
+      '.git::$DATA',
+      '.git::$DATA/config',
+      'packages/.git::$DATA/config',
+      '.git:stream',
+      '.GIT.::$DATA',
+      'GIT~1::$DATA',
+      'src/git~2:stream/hooks',
+      '::DATA',
+      '.::$DATA',
+      '..::$DATA',
+      // macOS HFS+ default-ignorable Unicode characters (CVE-2014-9390)
+      '.gi\u200ct',
+      '.g\u200bit',
+      '.git\ufeff',
+      '.gi\u00adt',
+      'src/.gi\u200ct/config',
+      '.\u200b.',
+      'src/.\u200b./escape',
+      '.\u200b',
+      '\u200b',
+      '\ufeff',
+      'a\\b',
+      'a//b',
+      'allowed//',
+      'a\x00b',
+      'bad\npath',
+      'src/\u009b31m/foo.ts',
+      'src/\u0085/foo.ts',
+    ];
+    for (const bad of invalidPaths) {
+      assert.equal(
+        isValidRelativeAllowPath(bad),
+        false,
+        `Expected invalid path: ${JSON.stringify(bad)}`,
+      );
+      assert.equal(
+        RelativeAllowPathSchema.safeParse(bad).success,
+        false,
+        `Expected RelativeAllowPathSchema to reject: ${JSON.stringify(bad)}`,
+      );
+    }
+  });
+
+  it('validates ISO-8601 timestamps with timezone offsets and rejects calendar roll-over & out-of-range times', () => {
+    const validTimestamps = [
+      NOW,
+      '2026-11-26T17:30:00+08:00',
+      '2024-02-29T00:00:00Z',
+      '2000-02-29T00:00:00Z',
+      '2028-02-29T23:59:59.999+08:00',
+    ];
+    for (const ts of validTimestamps) {
+      assert.equal(isValidIsoTimestamp(ts), true, `Expected valid timestamp: ${ts}`);
+      assert.equal(IsoTimestampSchema.parse(ts), ts);
+      assert.equal(IsoDateTimeSchema.parse(ts), ts);
+    }
+
+    const invalidTimestamps = [
+      'not-a-date',
+      '2026-11-26',
+      '2026-99-99T99:99:99Z',
+      '2026-02-30T00:00:00Z',
+      '2026-02-29T00:00:00Z',
+      '1900-02-29T00:00:00Z',
+      '2026-04-31T00:00:00Z',
+      '2026-06-31T00:00:00Z',
+      '2026-09-31T00:00:00Z',
+      '2026-11-31T00:00:00Z',
+      '2026-01-01T24:00:00Z',
+      '2026-01-01T00:60:00Z',
+      '2026-01-01T00:00:60Z',
+      '2026-01-01T00:00:00+24:00',
+      '2026-01-01T00:00:00+00:60',
+    ];
+    for (const badTs of invalidTimestamps) {
+      assert.equal(isValidIsoTimestamp(badTs), false, `Expected invalid timestamp: ${badTs}`);
+      assert.equal(
+        IsoTimestampSchema.safeParse(badTs).success,
+        false,
+        `Expected IsoTimestampSchema to reject: ${badTs}`,
+      );
+    }
+  });
+});
+
+describe('All 17 GLOSSARY.md Domain Models & Relational Bridge Schemas', () => {
+  it('validates Workspace (repo-bound vs repo-less) and WorkspaceMemory', () => {
+    const repoBound = WorkspaceSchema.parse({
+      id: 'ws_1',
+      name: 'Agent Delegate Repo',
+      repoPath: '/home/user/agent-delegate',
+      defaultBranch: 'main',
+      worktreeInitHook: 'pnpm install --offline',
+      memoryPath: '/state/memories/workspaces/ws_1.md',
+      linkedRepoDocPaths: ['SPEC.md/', 'docs/adr'],
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    assert.equal(repoBound.defaultTrustMode, 'sandbox_smart');
+    assert.deepEqual(repoBound.linkedRepoDocPaths, ['SPEC.md', 'docs/adr']);
+
+    const repoLess = WorkspaceSchema.parse({
+      id: 'ws_free',
+      name: 'Free Brainstorm',
+      repoPath: null,
+      defaultBranch: null,
+      worktreeInitHook: null,
+      memoryPath: null,
+      linkedRepoDocPaths: [],
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    assert.equal(repoLess.repoPath, null);
+
+    // Repo-less Workspace must reject repo-specific fields
+    assert.equal(
+      WorkspaceSchema.safeParse({
+        id: 'ws_bad',
+        name: 'Invalid Free',
+        repoPath: null,
+        defaultBranch: 'main',
+        worktreeInitHook: null,
+        memoryPath: null,
+        createdAt: NOW,
+        updatedAt: NOW,
+      }).success,
+      false,
+    );
+    assert.equal(
+      WorkspaceSchema.safeParse({
+        id: 'ws_bad2',
+        name: 'Invalid Free',
+        repoPath: null,
+        defaultBranch: null,
+        worktreeInitHook: './init.sh',
+        memoryPath: null,
+        createdAt: NOW,
+        updatedAt: NOW,
+      }).success,
+      false,
+    );
+    assert.equal(
+      WorkspaceSchema.safeParse({
+        id: 'ws_bad3',
+        name: 'Invalid Free',
+        repoPath: null,
+        defaultBranch: null,
+        worktreeInitHook: null,
+        memoryPath: null,
+        linkedRepoDocPaths: ['README.md'],
+        createdAt: NOW,
+        updatedAt: NOW,
+      }).success,
+      false,
+    );
+
+    assert.equal(
+      WorkspaceSchema.safeParse({
+        id: 'ws_bad_ws',
+        name: 'Whitespace RepoPath',
+        repoPath: '   ',
+        defaultBranch: 'main',
+        worktreeInitHook: null,
+        memoryPath: null,
+        createdAt: NOW,
+        updatedAt: NOW,
+      }).success,
+      false,
+    );
+
+    const mem = WorkspaceMemorySchema.parse({
+      workspaceId: 'ws_1',
+      filePath: '/state/memories/workspaces/ws_1.md',
+      contentMarkdown: '# Conventions',
+      syncedRepoDocPath: 'SPEC.md',
+      updatedAt: NOW,
+    });
+    assert.equal(mem.workspaceId, 'ws_1');
+  });
+
+  it('validates RosterAgent, McpServerRef, EphemeralAgentSpec/Agent, Skill, AgentMemo, and Planner', () => {
+    const httpMcp = McpServerRefSchema.parse({
+      id: 'mcp_http',
+      transport: 'streamable_http',
+      url: 'http://127.0.0.1:4100/mcp',
+      headers: { Authorization: 'Bearer tok' },
+    });
+    assert.equal(httpMcp.transport, 'streamable_http');
+
+    assert.equal(
+      StreamableHttpMcpServerRefSchema.parse({
+        id: 'mcp_https',
+        transport: 'streamable_http',
+        url: 'https://mcp.example.com/v1',
+      }).url,
+      'https://mcp.example.com/v1',
+    );
+    assert.equal(
+      StreamableHttpMcpServerRefSchema.parse({
+        id: 'mcp_https_upper',
+        transport: 'streamable_http',
+        url: 'HTTPS://mcp.example.com/v1',
+      }).transport,
+      'streamable_http',
+    );
+
+    // Reject non-HTTP(S) schemes on streamable_http MCP server refs
+    for (const badUrl of [
+      'javascript:alert(1)',
+      'file:///etc/passwd',
+      'ftp://example.com',
+      'ws://127.0.0.1:4321/mcp',
+      'data:text/plain,hello',
+      'not-a-url',
+      '',
+    ]) {
+      assert.equal(
+        StreamableHttpMcpServerRefSchema.safeParse({
+          id: 'mcp_bad',
+          transport: 'streamable_http',
+          url: badUrl,
+        }).success,
+        false,
+        `Expected StreamableHttpMcpServerRefSchema to reject url: ${JSON.stringify(badUrl)}`,
+      );
+      assert.equal(
+        McpServerRefSchema.safeParse({
+          id: 'mcp_bad',
+          transport: 'streamable_http',
+          url: badUrl,
+        }).success,
+        false,
+      );
+    }
+
+    // Confirm JSON Schema generation works cleanly with protocol-restricted URL
+    const mcpHttpJsonSchema = z.toJSONSchema(StreamableHttpMcpServerRefSchema);
+    assert.equal(mcpHttpJsonSchema.type, 'object');
+
+    const stdioMcp = McpServerRefSchema.parse({
+      id: 'mcp_stdio',
+      transport: 'stdio',
+      command: 'npx',
+      args: ['-y', '@example/mcp'],
+    });
+    assert.equal(stdioMcp.transport, 'stdio');
+
+    const roster = RosterAgentSchema.parse({
+      id: 'agent_arch',
+      displayName: 'Lead Architect',
+      avatar: null,
+      specialtySummary: 'System design and review',
+      adapterId: 'claude-code',
+      model: 'claude-sonnet-4-5',
+      personaPrompt: 'Focus on boundaries and contracts.',
+      skillIds: ['skill_tdd'],
+      mcpRefs: [httpMcp, stdioMcp],
+      memoPath: '/state/memories/agents/agent_arch.md',
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    assert.equal(roster.defaultTrustMode, 'sandbox_smart');
+    assert.equal(roster.enabled, true);
+
+    const ephSpec = EphemeralAgentSpecSchema.parse({
+      displayName: 'SQL Specialist',
+      adapterId: 'codex',
+      model: null,
+      personaPrompt: 'Write strict WAL migrations.',
+    });
+    const eph = EphemeralAgentSchema.parse({
+      ...ephSpec,
+      id: 'eph_1',
+      planId: 'plan_1',
+      subtaskId: 'sub_1',
+      createdAt: NOW,
+    });
+    assert.equal(eph.planId, 'plan_1');
+
+    const skill = SkillSchema.parse({
+      id: 'skill_tdd',
+      name: 'strict-tdd',
+      description: 'Test-first workflow',
+      skillMdPath: '/state/skills/strict-tdd/SKILL.md',
+      source: 'builtin',
+      originPath: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    assert.equal(skill.hasTemplates, false);
+
+    const memo = AgentMemoSchema.parse({
+      rosterAgentId: 'agent_arch',
+      filePath: '/state/memories/agents/agent_arch.md',
+      contentMarkdown: 'Prefers concise diffs.',
+      updatedAt: NOW,
+    });
+    assert.equal(memo.rosterAgentId, 'agent_arch');
+
+    const planner = PlannerSchema.parse({
+      rosterAgentId: 'agent_arch',
+      workspaceId: 'ws_1',
+      plannerChannelId: 'ch_plan_1',
+      displayName: 'Lead Architect',
+      adapterId: 'claude-code',
+      model: null,
+      cliSessionId: 'ses_planner_1',
+      sandboxPath: '/state/sandboxes/ses_planner_1',
+      activePlanId: 'plan_1',
+    });
+    assert.equal(planner.cliSessionId, 'ses_planner_1');
+  });
+
+  it('validates Channel (GroupRoom | PlannerChannel), ChannelMember, RoomAgentSession, Message, DirectorInstruction & RequirementCard', () => {
+    const group = ChannelSchema.parse({
+      id: 'ch_grp',
+      workspaceId: 'ws_1',
+      type: 'group',
+      title: 'Architecture Debate',
+      roomMode: 'debate',
+      scenarioPrompt: 'Audit storage choices',
+      maxAutoTurns: 6,
+      autoTurnsRemaining: 4,
+      templateId: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    assert.equal(group.type, 'group');
+    if (group.type === 'group') {
+      assert.equal(group.roomMode, 'debate');
+    }
+
+    const plannerCh = ChannelSchema.parse({
+      id: 'ch_plan',
+      workspaceId: 'ws_1',
+      type: 'planner',
+      title: 'Wave 1 Delivery',
+      plannerAgentId: 'agent_arch',
+      activePlanId: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    assert.equal(plannerCh.type, 'planner');
+
+    // Reject out-of-range maxAutoTurns or invalid roomMode
+    assert.equal(
+      GroupRoomSchema.safeParse({
+        id: 'ch_bad',
+        workspaceId: 'ws_1',
+        type: 'group',
+        title: 'Bad',
+        roomMode: 'consensus',
+        scenarioPrompt: null,
+        maxAutoTurns: 0,
+        templateId: null,
+        createdAt: NOW,
+        updatedAt: NOW,
+      }).success,
+      false,
+    );
+    assert.equal(
+      GroupRoomSchema.safeParse({
+        id: 'ch_bad2',
+        workspaceId: 'ws_1',
+        type: 'group',
+        title: 'Bad',
+        roomMode: 'consensus',
+        scenarioPrompt: null,
+        maxAutoTurns: 51,
+        templateId: null,
+        createdAt: NOW,
+        updatedAt: NOW,
+      }).success,
+      false,
+    );
+    // GroupRoom autoTurnsRemaining <= maxAutoTurns and safe defaulting when omitted
+    const groupLowCap = GroupRoomSchema.parse({
+      id: 'ch_low',
+      workspaceId: 'ws_1',
+      type: 'group',
+      title: 'Low Cap Room',
+      scenarioPrompt: null,
+      maxAutoTurns: 2,
+      templateId: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    assert.equal(groupLowCap.autoTurnsRemaining, 2);
+
+    const groupZeroRemaining = ChannelSchema.parse({
+      id: 'ch_zero',
+      workspaceId: 'ws_1',
+      type: 'group',
+      title: 'Zero Remaining Room',
+      scenarioPrompt: null,
+      maxAutoTurns: 2,
+      autoTurnsRemaining: 0,
+      templateId: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    assert.equal(groupZeroRemaining.type, 'group');
+    if (groupZeroRemaining.type === 'group') {
+      assert.equal(groupZeroRemaining.autoTurnsRemaining, 0);
+    }
+
+    assert.equal(
+      GroupRoomSchema.safeParse({
+        id: 'ch_over',
+        workspaceId: 'ws_1',
+        type: 'group',
+        title: 'Overflow Remaining',
+        scenarioPrompt: null,
+        maxAutoTurns: 2,
+        autoTurnsRemaining: 10,
+        templateId: null,
+        createdAt: NOW,
+        updatedAt: NOW,
+      }).success,
+      false,
+    );
+    assert.equal(
+      ChannelSchema.safeParse({
+        id: 'ch_over_default',
+        workspaceId: 'ws_1',
+        type: 'group',
+        title: 'Overflow Default Cap',
+        scenarioPrompt: null,
+        autoTurnsRemaining: 6,
+        templateId: null,
+        createdAt: NOW,
+        updatedAt: NOW,
+      }).success,
+      false,
+    );
+
+    assert.equal(
+      PlannerChannelSchema.safeParse({
+        id: 'ch_plan',
+        workspaceId: 'ws_1',
+        type: 'group',
+        title: 'Wrong',
+        plannerAgentId: null,
+        activePlanId: null,
+        createdAt: NOW,
+        updatedAt: NOW,
+      }).success,
+      false,
+    );
+
+    const member = ChannelMemberSchema.parse({
+      channelId: 'ch_grp',
+      rosterAgentId: 'agent_arch',
+      roleInRoom: 'Red Team Reviewer',
+      addedAt: NOW,
+    });
+    assert.equal(member.channelId, 'ch_grp');
+
+    const session = RoomAgentSessionSchema.parse({
+      channelId: 'ch_grp',
+      rosterAgentId: 'agent_arch',
+      cliSessionId: 'ses_room_1',
+      sandboxPath: '/state/sandboxes/s1',
+      lastSeenMsgId: 12,
+      updatedAt: NOW,
+    });
+    assert.equal(session.lastSeenMsgId, 12);
+
+    assert.equal(
+      RoomAgentSessionSchema.safeParse({ ...session, lastSeenMsgId: 2 ** 53 }).success,
+      false,
+    );
+    assert.equal(
+      RoomAgentSessionSchema.parse({ ...session, lastSeenMsgId: Number.MAX_SAFE_INTEGER })
+        .lastSeenMsgId,
+      Number.MAX_SAFE_INTEGER,
+    );
+
+    // Message positive & negative invariants + safe integer bounds
+    const validAgentMsg = MessageSchema.parse({
+      id: 1,
+      channelId: 'ch_grp',
+      senderType: 'agent',
+      senderAgentId: 'agent_arch',
+      content: 'We should use WAL mode.',
+      createdAt: NOW,
+    });
+    assert.equal(validAgentMsg.id, 1);
+    assert.equal(
+      MessageSchema.parse({ ...validAgentMsg, id: Number.MAX_SAFE_INTEGER }).id,
+      Number.MAX_SAFE_INTEGER,
+    );
+    assert.equal(
+      MessageSchema.safeParse({ ...validAgentMsg, id: 2 ** 53 }).success,
+      false,
+    );
+
+    assert.equal(
+      MessageSchema.safeParse({
+        id: 2,
+        channelId: 'ch_grp',
+        senderType: 'agent',
+        senderAgentId: null,
+        content: 'Missing agent ID',
+        createdAt: NOW,
+      }).success,
+      false,
+    );
+    assert.equal(
+      MessageSchema.safeParse({
+        id: 3,
+        channelId: 'ch_grp',
+        senderType: 'director',
+        senderAgentId: 'agent_arch',
+        content: 'Invalid senderAgentId on director',
+        createdAt: NOW,
+      }).success,
+      false,
+    );
+    assert.equal(
+      MessageSchema.safeParse({
+        id: 0,
+        channelId: 'ch_grp',
+        senderType: 'user',
+        senderAgentId: null,
+        content: 'Zero ID not allowed',
+        createdAt: NOW,
+      }).success,
+      false,
+    );
+
+    const director = DirectorInstructionSchema.parse({
+      id: 4,
+      channelId: 'ch_grp',
+      senderType: 'director',
+      senderAgentId: null,
+      content: 'Shift focus to crash recovery.',
+      createdAt: NOW,
+    });
+    assert.equal(director.senderType, 'director');
+    assert.equal(
+      DirectorInstructionSchema.safeParse({ ...director, id: 2 ** 53 }).success,
+      false,
+    );
+
+    // RequirementCard status === 'handed_off' requires targetPlannerChannelId
+    assert.equal(
+      RequirementCardSchema.safeParse({
+        id: 'rc_1',
+        workspaceId: 'ws_1',
+        sourceGroupRoomId: 'ch_grp',
+        targetPlannerChannelId: null,
+        title: 'Card',
+        backgroundGoal: 'Goal',
+        status: 'handed_off',
+        createdAt: NOW,
+        updatedAt: NOW,
+      }).success,
+      false,
+    );
+    const draftCard = RequirementCardSchema.parse({
+      id: 'rc_1',
+      workspaceId: 'ws_1',
+      sourceGroupRoomId: 'ch_grp',
+      targetPlannerChannelId: null,
+      title: 'Card',
+      backgroundGoal: 'Goal',
+      status: 'draft',
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    assert.equal(draftCard.status, 'draft');
+
+    const handedOffCard = RequirementCardSchema.parse({
+      ...draftCard,
+      status: 'handed_off',
+      targetPlannerChannelId: 'ch_plan',
+    });
+    assert.equal(handedOffCard.targetPlannerChannelId, 'ch_plan');
+
+    const routing = GroupRoutingDecisionSchema.parse({
+      nextSpeakerIds: ['agent_arch'],
+      shouldPauseForUser: false,
+      reason: 'Direct @mention',
+    });
+    assert.equal(routing.shouldPauseForUser, false);
+  });
+
+  it('validates IntegrationWorktree, ExecutionPlan, SubtaskWorktree, Subtask XOR/DAG guards, SubtaskRun, PermissionRequest & ProcessRunRecord', () => {
+    // IntegrationWorktree baselineMode XOR dirtySnapshotCommit
+    assert.equal(
+      IntegrationWorktreeSchema.safeParse({
+        planId: 'plan_1',
+        workspaceId: 'ws_1',
+        repoPath: '/repo',
+        targetBranch: 'main',
+        baseRef: 'HEAD',
+        baselineMode: 'dirty_snapshot',
+        dirtySnapshotCommit: null,
+        branchName: 'integration/plan_1',
+        worktreePath: '/state/worktrees/integration/plan_1',
+        status: 'active',
+        createdAt: NOW,
+        cleanedAt: null,
+      }).success,
+      false,
+    );
+    assert.equal(
+      IntegrationWorktreeSchema.safeParse({
+        planId: 'plan_1',
+        workspaceId: 'ws_1',
+        repoPath: '/repo',
+        targetBranch: 'main',
+        baseRef: 'HEAD',
+        baselineMode: 'clean_head',
+        dirtySnapshotCommit: 'abc123',
+        branchName: 'integration/plan_1',
+        worktreePath: '/state/worktrees/integration/plan_1',
+        status: 'active',
+        createdAt: NOW,
+        cleanedAt: null,
+      }).success,
+      false,
+    );
+
+    const validWt = IntegrationWorktreeSchema.parse({
+      planId: 'plan_1',
+      workspaceId: 'ws_1',
+      repoPath: '/repo',
+      targetBranch: 'main',
+      baseRef: 'HEAD',
+      baselineMode: 'dirty_snapshot',
+      dirtySnapshotCommit: 'deadbeef',
+      branchName: 'integration/plan_1',
+      worktreePath: '/state/worktrees/integration/plan_1',
+      status: 'active',
+      createdAt: NOW,
+      cleanedAt: null,
+    });
+    assert.equal(validWt.dirtySnapshotCommit, 'deadbeef');
+
+    const plan = ExecutionPlanSchema.parse({
+      id: 'plan_1',
+      workspaceId: 'ws_1',
+      plannerChannelId: 'ch_plan',
+      requirementCardId: 'rc_1',
+      plannerAgentId: 'agent_arch',
+      title: 'Implement Foundation',
+      summary: 'M1 + M2 foundation',
+      status: 'running',
+      targetBranch: 'main',
+      baseRef: '2536c07',
+      baselineMode: 'clean_head',
+      dirtySnapshotCommit: null,
+      integrationBranch: 'integration/plan_1',
+      integrationWorktreePath: '/state/worktrees/integration/plan_1',
+      deliverySummary: null,
+      verificationNotes: null,
+      approvedAt: NOW,
+      mergedAt: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    assert.equal(plan.status, 'running');
+
+    // ExecutionPlan baselineMode <-> dirtySnapshotCommit matrix
+    assert.equal(
+      ExecutionPlanSchema.parse({
+        ...plan,
+        baselineMode: 'dirty_snapshot',
+        dirtySnapshotCommit: 'deadbeef',
+      }).dirtySnapshotCommit,
+      'deadbeef',
+    );
+    assert.equal(
+      ExecutionPlanSchema.parse({
+        ...plan,
+        baselineMode: null,
+        dirtySnapshotCommit: null,
+      }).baselineMode,
+      null,
+    );
+    assert.equal(
+      ExecutionPlanSchema.safeParse({
+        ...plan,
+        baselineMode: 'dirty_snapshot',
+        dirtySnapshotCommit: null,
+      }).success,
+      false,
+    );
+    assert.equal(
+      ExecutionPlanSchema.safeParse({
+        ...plan,
+        baselineMode: 'clean_head',
+        dirtySnapshotCommit: 'abc123',
+      }).success,
+      false,
+    );
+    assert.equal(
+      ExecutionPlanSchema.safeParse({
+        ...plan,
+        baselineMode: null,
+        dirtySnapshotCommit: 'abc123',
+      }).success,
+      false,
+    );
+
+    const subWt = SubtaskWorktreeSchema.parse({
+      subtaskId: 'sub_1',
+      planId: 'plan_1',
+      integrationBranch: 'integration/plan_1',
+      baseCommit: '2536c07',
+      branchName: 'subtask/plan_1/sub_1',
+      worktreePath: '/state/worktrees/subtasks/sub_1',
+      allowPaths: ['packages/shared/'],
+      status: 'active',
+      createdAt: NOW,
+      cleanedAt: null,
+    });
+    assert.deepEqual(subWt.allowPaths, ['packages/shared']);
+
+    const baseSubtask = {
+      id: 'sub_1',
+      planId: 'plan_1',
+      title: 'Shared Schemas',
+      prompt: 'Implement Zod schemas',
+      dependsOn: [] as string[],
+      assigneeRosterId: 'agent_arch' as string | null,
+      ephemeralSpec: null,
+      allowPaths: ['packages/shared'],
+      verifyCommand: 'pnpm --filter @agent-delegate/shared test',
+      optional: false,
+      status: 'ready' as const,
+      baseCommit: null,
+      subtaskBranch: null,
+      subtaskWorktreePath: null,
+      cliSessionId: null,
+      sandboxPath: null,
+      latestSummary: null,
+      latestReviewFeedback: null,
+      mergedCommit: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+    assert.equal(SubtaskSchema.parse(baseSubtask).id, 'sub_1');
+
+    // Reject both set, neither set, self-dependency, and duplicate dependency
+    assert.equal(
+      SubtaskSchema.safeParse({
+        ...baseSubtask,
+        ephemeralSpec: {
+          displayName: 'Eph',
+          adapterId: 'codex',
+          personaPrompt: 'Worker',
+        },
+      }).success,
+      false,
+    );
+    assert.equal(
+      SubtaskSchema.safeParse({
+        ...baseSubtask,
+        assigneeRosterId: null,
+        ephemeralSpec: null,
+      }).success,
+      false,
+    );
+    assert.equal(
+      SubtaskSchema.safeParse({
+        ...baseSubtask,
+        dependsOn: ['sub_1'],
+      }).success,
+      false,
+    );
+    assert.equal(
+      SubtaskSchema.safeParse({
+        ...baseSubtask,
+        dependsOn: ['sub_0', 'sub_0'],
+      }).success,
+      false,
+    );
+
+    const subRun = SubtaskRunSchema.parse({
+      id: 'srun_1',
+      subtaskId: 'sub_1',
+      processRunId: 'prun_1',
+      attemptNumber: 1,
+      adapterId: 'claude-code',
+      cliSessionId: 'ses_1',
+      status: 'completed',
+      summary: 'Done',
+      verifyExitCode: 0,
+      verifyOutputTail: 'PASS',
+      outOfScopePaths: [],
+      reviewerFeedback: null,
+      failureReason: null,
+      errorMessage: null,
+      startedAt: NOW,
+      finishedAt: NOW,
+    });
+    assert.equal(subRun.attemptNumber, 1);
+
+    // PermissionRequest state consistency
+    const pendingPerm = PermissionRequestSchema.parse({
+      id: 'perm_1',
+      runId: 'run_1',
+      sessionId: 'ses_1',
+      processRunId: 'prun_1',
+      workspaceId: null,
+      channelId: null,
+      subtaskId: null,
+      agentId: null,
+      adapterId: 'claude-code',
+      toolName: 'Bash',
+      category: 'bash',
+      description: 'Execute rm -rf dist',
+      targetPaths: [],
+      command: 'rm -rf dist',
+      status: 'pending',
+      decision: null,
+      resolvedAt: null,
+      createdAt: NOW,
+    });
+    assert.equal(pendingPerm.status, 'pending');
+
+    assert.equal(
+      PermissionRequestSchema.safeParse({
+        ...pendingPerm,
+        status: 'pending',
+        decision: 'allow_once',
+      }).success,
+      false,
+    );
+    assert.equal(
+      PermissionRequestSchema.safeParse({
+        ...pendingPerm,
+        status: 'approved',
+        decision: 'deny',
+        resolvedAt: NOW,
+      }).success,
+      false,
+    );
+    assert.equal(
+      PermissionRequestSchema.safeParse({
+        ...pendingPerm,
+        status: 'approved',
+        decision: 'allow_once',
+        resolvedAt: null,
+      }).success,
+      false,
+    );
+    assert.equal(
+      PermissionRequestSchema.safeParse({
+        ...pendingPerm,
+        status: 'denied',
+        decision: 'allow_session',
+        resolvedAt: NOW,
+      }).success,
+      false,
+    );
+
+    // ProcessRunRecord (all 17 columns)
+    const procRow = ProcessRunRecordSchema.parse({
+      id: 'prun_1',
+      backend: 'subreaper',
+      status: 'completed',
+      pid: 12345,
+      pgid: 12345,
+      bootId: '550e8400-e29b-41d4-a716-446655440000',
+      processStartTicks: '987654321',
+      systemdUnit: null,
+      command: ['claude', '-p', 'hello'],
+      cwd: '/repo',
+      logPath: '/state/logs/prun_1/agent.jsonl',
+      stderrPath: '/state/logs/prun_1/stderr.log',
+      stopRequested: false,
+      exitCode: 0,
+      signal: null,
+      startedAt: NOW,
+      finishedAt: NOW,
+    });
+    assert.equal(procRow.backend, 'subreaper');
+    assert.equal(Object.keys(procRow).length, 17);
+
+    // ProcessRunRecord.command rejects blank/empty argv[0] while allowing arbitrary CLI args in command[1..]
+    for (const badCommand of [[], [''], ['   '], ['\t\n'], ['   ', '--version']]) {
+      assert.equal(
+        ProcessRunRecordSchema.safeParse({ ...procRow, command: badCommand }).success,
+        false,
+        `Expected ProcessRunRecordSchema to reject command: ${JSON.stringify(badCommand)}`,
+      );
+    }
+    for (const validCommand of [['node'], ['node', '-e', ''], ['echo', '   ']]) {
+      assert.deepEqual(
+        ProcessRunRecordSchema.parse({ ...procRow, command: validCommand }).command,
+        validCommand,
+      );
+    }
+
+    // Safe integer bounds on SubtaskRun, RequirementCard & ProcessRunRecord
+    assert.equal(SubtaskRunSchema.safeParse({ ...subRun, attemptNumber: 2 ** 53 }).success, false);
+    assert.equal(
+      SubtaskRunSchema.parse({ ...subRun, attemptNumber: Number.MAX_SAFE_INTEGER }).attemptNumber,
+      Number.MAX_SAFE_INTEGER,
+    );
+    assert.equal(ProcessRunRecordSchema.safeParse({ ...procRow, pid: 2 ** 53 }).success, false);
+    assert.equal(ProcessRunRecordSchema.safeParse({ ...procRow, pgid: 2 ** 53 }).success, false);
+    assert.equal(
+      ProcessRunRecordSchema.safeParse({ ...procRow, exitCode: 2 ** 53 }).success,
+      false,
+    );
+    assert.equal(
+      RequirementCardSchema.safeParse({
+        id: 'rc_unsafe',
+        workspaceId: 'ws_1',
+        sourceGroupRoomId: 'ch_grp',
+        targetPlannerChannelId: null,
+        sourceMessageIds: [2 ** 53],
+        title: 'Card',
+        backgroundGoal: 'Goal',
+        status: 'draft',
+        createdAt: NOW,
+        updatedAt: NOW,
+      }).success,
+      false,
+    );
+  });
+});

@@ -1,0 +1,1100 @@
+#!/usr/bin/env node
+import path from 'node:path';
+import readline from 'node:readline';
+import {
+  buildCodexQuotaResult,
+  buildGiantPayload,
+  expandEqualsFlags,
+  generateSafeSessionId,
+  getFallbackTempStateDir,
+  installStdioGuards,
+  processResumeMemoryTurn,
+  readAllStdinUtf8,
+  readJsonFileSafe,
+  resolveScenario,
+  safeErrorMessage,
+  sanitizeSessionStorageKey,
+  shouldAutoResumeMemory,
+  sleepAbortable,
+  spawnOrphanGrandchild,
+  stripScenarioMarkers,
+  terminateWithSignal,
+  waitUntilAborted,
+  writeJsonFileAtomicPrivate,
+  writeJsonLine,
+  writeStreamChunk,
+} from './scenario-controller.mjs';
+
+installStdioGuards();
+
+const CODEX_VALUE_FLAGS = new Set([
+  '--model',
+  '-m',
+  '--ask-for-approval',
+  '-a',
+  '--sandbox',
+  '-s',
+  '--config',
+  '-c',
+  '--cd',
+  '-C',
+]);
+
+function parseArgs(argv) {
+  const opts = {
+    version: false,
+    subcommand: null,
+    execResume: false,
+    resumeThreadId: null,
+    json: false,
+    model: 'gpt-5-codex',
+    approvalPolicy: null,
+    sandbox: null,
+    cd: null,
+    configs: [],
+    positional: [],
+  };
+
+  const expanded = expandEqualsFlags(argv, CODEX_VALUE_FLAGS);
+  let afterDoubleDash = false;
+  for (let i = 0; i < expanded.length; i += 1) {
+    const arg = expanded[i];
+    if (afterDoubleDash) {
+      opts.positional.push(arg);
+      continue;
+    }
+    if (arg === '--') {
+      afterDoubleDash = true;
+      continue;
+    }
+    if (arg === '--version' || arg === '-V') {
+      opts.version = true;
+      continue;
+    }
+    if (arg === '--json') {
+      opts.json = true;
+      continue;
+    }
+    if (arg === '-m' || arg === '--model') {
+      opts.model = expanded[++i] ?? opts.model;
+      continue;
+    }
+    if (arg === '-a' || arg === '--ask-for-approval') {
+      opts.approvalPolicy = expanded[++i] ?? null;
+      continue;
+    }
+    if (arg === '-s' || arg === '--sandbox') {
+      opts.sandbox = expanded[++i] ?? null;
+      continue;
+    }
+    if (arg === '-c' || arg === '--config') {
+      if (expanded[i + 1] !== undefined) opts.configs.push(expanded[++i]);
+      continue;
+    }
+    if (arg === '-C' || arg === '--cd') {
+      opts.cd = expanded[++i] ?? null;
+      continue;
+    }
+    if (arg === '--full-auto' || arg === '--dangerously-bypass-approvals-and-sandbox') {
+      continue;
+    }
+
+    if (opts.subcommand === null && (arg === 'app-server' || arg === 'exec')) {
+      opts.subcommand = arg;
+      continue;
+    }
+
+    if (opts.subcommand === 'exec' && !opts.execResume && opts.positional.length === 0 && arg === 'resume') {
+      opts.execResume = true;
+      continue;
+    }
+
+    if (arg === '-' || !arg.startsWith('-')) {
+      opts.positional.push(arg);
+    }
+  }
+
+  if (opts.execResume && opts.positional.length > 0) {
+    opts.resumeThreadId = opts.positional.shift() ?? null;
+  }
+
+  return opts;
+}
+
+function resolveSessionsDir() {
+  if (process.env.CODEX_HOME && process.env.CODEX_HOME.trim().length > 0) {
+    return path.join(path.resolve(process.env.CODEX_HOME), 'sessions');
+  }
+  if (process.env.FAKE_CLI_STATE_DIR && process.env.FAKE_CLI_STATE_DIR.trim().length > 0) {
+    return path.join(path.resolve(process.env.FAKE_CLI_STATE_DIR), 'codex-sessions');
+  }
+  return path.join(getFallbackTempStateDir('codex'), 'sessions');
+}
+
+function extractTurnPromptFromInput(input) {
+  if (typeof input === 'string') {
+    return input;
+  }
+  if (Array.isArray(input)) {
+    return input
+      .map((item) => {
+        if (typeof item === 'string') return item;
+        if (item && typeof item === 'object' && typeof item.text === 'string') return item.text;
+        return '';
+      })
+      .filter(Boolean)
+      .join('\n');
+  }
+  return '';
+}
+
+function readNonEmptyString(val) {
+  return typeof val === 'string' && val.trim().length > 0 ? val.trim() : '';
+}
+
+function isApprovedDecision(raw) {
+  if (typeof raw !== 'string') {
+    return false;
+  }
+  const val = raw.trim().toLowerCase();
+  return (
+    val === 'accept' ||
+    val === 'acceptforsession' ||
+    val === 'accept_for_session' ||
+    val === 'allow' ||
+    val === 'allow_once' ||
+    val === 'allow_session' ||
+    val === 'approved' ||
+    val === 'approved_for_session'
+  );
+}
+
+async function runAppServer(opts) {
+  const sessionsDir = resolveSessionsDir();
+  const threads = new Map();
+  const pendingApprovals = new Map();
+  const activeTurns = new Map();
+  let approvalCounter = 0;
+  let shuttingDown = false;
+  let stdinClosed = false;
+  let receivedSignal = null;
+  let rlRef = null;
+
+  const sendRpc = (obj) => writeJsonLine({ jsonrpc: '2.0', ...obj });
+
+  const handleSignal = (sig) => {
+    if (receivedSignal !== null) {
+      terminateWithSignal(sig);
+      return;
+    }
+    receivedSignal = sig;
+    shuttingDown = true;
+    for (const turn of activeTurns.values()) {
+      turn.abortController.abort(new Error('Process terminated'));
+    }
+    for (const waiter of pendingApprovals.values()) {
+      waiter.resolve({ decision: 'cancel', aborted: true });
+    }
+    pendingApprovals.clear();
+    rlRef?.close();
+    setTimeout(() => terminateWithSignal(sig), 40);
+  };
+  process.on('SIGTERM', () => handleSignal('SIGTERM'));
+  process.on('SIGINT', () => handleSignal('SIGINT'));
+
+  function requestClientApproval({ threadId, turnId, itemId, command, cwd, reason, signal }) {
+    approvalCounter += 1;
+    const reqId = `req_approval_${approvalCounter}`;
+    const parsedCmd = command.split(/\s+/).filter(Boolean);
+
+    return new Promise((resolve) => {
+      if (signal?.aborted || stdinClosed) {
+        resolve({ decision: 'cancel', aborted: true });
+        return;
+      }
+
+      const onAbort = () => {
+        pendingApprovals.delete(reqId);
+        resolve({ decision: 'cancel', aborted: true });
+      };
+      signal?.addEventListener('abort', onAbort, { once: true });
+
+      pendingApprovals.set(reqId, {
+        resolve: (result) => {
+          signal?.removeEventListener('abort', onAbort);
+          resolve(result);
+        },
+      });
+
+      void sendRpc({
+        id: reqId,
+        method: 'item/commandExecution/requestApproval',
+        params: {
+          threadId,
+          turnId,
+          itemId,
+          command,
+          parsedCmd,
+          cwd: cwd || process.cwd(),
+          reason: reason || 'Command requires user approval',
+        },
+      });
+    });
+  }
+
+  async function executeAppServerTurn(threadState, turnId, promptText) {
+    const abortController = new AbortController();
+    const threadId = threadState.threadId;
+    const sessionFile = path.join(sessionsDir, `${sanitizeSessionStorageKey(threadId)}.json`);
+
+    const scenarioCfg = resolveScenario({
+      adapterId: 'codex',
+      prompt: promptText,
+      turnIndex: threadState.turnIndex,
+      env: process.env,
+    });
+    let scenario = scenarioCfg.scenario;
+    if (!scenarioCfg.hasExplicitScenario) {
+      const priorState = readJsonFileSafe(sessionFile);
+      if (shouldAutoResumeMemory(scenarioCfg, priorState)) {
+        scenario = 'resume-memory';
+      }
+    }
+
+    const currentTurn = {
+      threadId,
+      turnId,
+      scenario,
+      abortController,
+    };
+    activeTurns.set(threadId, currentTurn);
+
+    try {
+      await sendRpc({
+        method: 'turn/started',
+        params: {
+          threadId,
+          turn: { id: turnId, status: 'inProgress' },
+        },
+      });
+
+      if (scenario === 'crash') {
+        await sendRpc({
+          method: 'item/agentMessage/delta',
+          params: { threadId, turnId, itemId: 'msg_1', delta: 'Starting work before crash...' },
+        });
+        await writeStreamChunk(
+          process.stderr,
+          `[fake-codex] fatal: ${scenarioCfg.errorMessage || 'simulated mid-turn process crash'}\n`,
+        );
+        process.exit(Number.isInteger(scenarioCfg.exitCode) ? scenarioCfg.exitCode : 1);
+      }
+
+      if (scenario === 'rate-limit') {
+        const msg =
+          scenarioCfg.errorMessage ||
+          '429 Too Many Requests: usage limit reached (rate_limit_exceeded)';
+        await writeStreamChunk(process.stderr, `[fake-codex] ${msg}\n`);
+        await sendRpc({
+          method: 'turn/completed',
+          params: {
+            threadId,
+            turnId,
+            turn: {
+              id: turnId,
+              status: 'failed',
+              error: {
+                message: msg,
+                codexErrorInfo: 'UsageLimitExceeded',
+              },
+            },
+          },
+        });
+        return;
+      }
+
+      if (scenario === 'exit0-error') {
+        const msg = scenarioCfg.errorMessage || 'Simulated Codex exit-0 logical error';
+        await sendRpc({
+          method: 'turn/completed',
+          params: {
+            threadId,
+            turnId,
+            turn: {
+              id: turnId,
+              status: 'failed',
+              error: {
+                message: msg,
+                codexErrorInfo: 'Other',
+              },
+            },
+          },
+        });
+        return;
+      }
+
+      if (scenario === 'hang') {
+        await sendRpc({
+          method: 'item/agentMessage/delta',
+          params: { threadId, turnId, itemId: 'msg_hang', delta: 'Waiting indefinitely...' },
+        });
+        if (!stdinClosed) {
+          await waitUntilAborted(abortController.signal);
+        }
+        if (!shuttingDown) {
+          await sendRpc({
+            method: 'turn/completed',
+            params: {
+              threadId,
+              turnId,
+              turn: { id: turnId, status: 'interrupted' },
+            },
+          });
+        }
+        return;
+      }
+
+      if (scenario === 'orphan-grandchild') {
+        const orphanPid = await spawnOrphanGrandchild({ orphanTtlMs: scenarioCfg.orphanTtlMs });
+        const marker = `ORPHAN_GRANDCHILD_PID=${orphanPid}`;
+        await sendRpc({
+          method: 'item/started',
+          params: {
+            threadId,
+            turnId,
+            item: { id: 'cmd_orphan', type: 'commandExecution', command: 'spawn-detached', status: 'inProgress' },
+          },
+        });
+        await sendRpc({
+          method: 'item/commandExecution/outputDelta',
+          params: { threadId, turnId, itemId: 'cmd_orphan', delta: `${marker}\n` },
+        });
+        await sendRpc({
+          method: 'item/completed',
+          params: {
+            threadId,
+            turnId,
+            item: {
+              id: 'cmd_orphan',
+              type: 'commandExecution',
+              command: 'spawn-detached',
+              aggregatedOutput: `${marker}\n`,
+              exitCode: 0,
+              status: 'completed',
+            },
+          },
+        });
+        if (typeof scenarioCfg.delayMs === 'number' && scenarioCfg.delayMs > 0) {
+          await sleepAbortable(scenarioCfg.delayMs, abortController.signal);
+          if (abortController.signal.aborted) {
+            if (!shuttingDown) {
+              await sendRpc({
+                method: 'turn/completed',
+                params: { threadId, turnId, turn: { id: turnId, status: 'interrupted' } },
+              });
+            }
+            return;
+          }
+        }
+        await sendRpc({
+          method: 'item/agentMessage/delta',
+          params: { threadId, turnId, itemId: 'msg_orphan', delta: `Spawned ${marker}` },
+        });
+        await sendRpc({
+          method: 'turn/completed',
+          params: { threadId, turnId, turn: { id: turnId, status: 'completed' } },
+        });
+        return;
+      }
+
+      if (scenario === 'malformed-jsonl') {
+        const giantPayload = buildGiantPayload(scenarioCfg.oversizedBytes);
+        await writeStreamChunk(process.stdout, 'not-valid-json stray diagnostic banner\n');
+        await writeStreamChunk(process.stdout, '{"jsonrpc":"2.0","broken":\n');
+        await writeStreamChunk(process.stdout, '\n');
+        await sendRpc({
+          method: 'item/agentMessage/delta',
+          params: { threadId, turnId, itemId: 'msg_giant', delta: giantPayload },
+        });
+        await sendRpc({
+          method: 'turn/completed',
+          params: { threadId, turnId, turn: { id: turnId, status: 'completed' } },
+        });
+        return;
+      }
+
+      if (scenario === 'permission-hang') {
+        const cmd =
+          readNonEmptyString(scenarioCfg.permissionTool?.input?.command) || 'git push origin main';
+        const itemId = 'cmd_perm_1';
+        await sendRpc({
+          method: 'item/started',
+          params: {
+            threadId,
+            turnId,
+            item: { id: itemId, type: 'commandExecution', command: cmd, status: 'inProgress' },
+          },
+        });
+
+        const approval = await requestClientApproval({
+          threadId,
+          turnId,
+          itemId,
+          command: cmd,
+          cwd: threadState.cwd,
+          reason: `Approve execution of "${cmd}"`,
+          signal: abortController.signal,
+        });
+
+        if (abortController.signal.aborted || approval.aborted) {
+          if (!shuttingDown) {
+            await sendRpc({
+              method: 'turn/completed',
+              params: { threadId, turnId, turn: { id: turnId, status: 'interrupted' } },
+            });
+          }
+          return;
+        }
+
+        const displayDecision =
+          typeof approval.decision === 'string' && approval.decision.length > 0
+            ? approval.decision
+            : 'decline';
+
+        if (isApprovedDecision(approval.decision)) {
+          await sendRpc({
+            method: 'item/commandExecution/outputDelta',
+            params: { threadId, turnId, itemId, delta: `Executed: ${cmd}\n` },
+          });
+          await sendRpc({
+            method: 'item/completed',
+            params: {
+              threadId,
+              turnId,
+              item: {
+                id: itemId,
+                type: 'commandExecution',
+                command: cmd,
+                aggregatedOutput: `Executed: ${cmd}\n`,
+                exitCode: 0,
+                status: 'completed',
+              },
+            },
+          });
+          await sendRpc({
+            method: 'item/agentMessage/delta',
+            params: {
+              threadId,
+              turnId,
+              itemId: 'msg_perm_ok',
+              delta: `Approved (${displayDecision}) and executed: ${cmd}`,
+            },
+          });
+        } else {
+          await sendRpc({
+            method: 'item/completed',
+            params: {
+              threadId,
+              turnId,
+              item: {
+                id: itemId,
+                type: 'commandExecution',
+                command: cmd,
+                aggregatedOutput: 'Permission declined by user.',
+                exitCode: 1,
+                status: 'declined',
+              },
+            },
+          });
+          await sendRpc({
+            method: 'item/agentMessage/delta',
+            params: {
+              threadId,
+              turnId,
+              itemId: 'msg_perm_deny',
+              delta: `Command declined (${displayDecision}): ${cmd}`,
+            },
+          });
+        }
+
+        await sendRpc({
+          method: 'thread/tokenUsage/updated',
+          params: {
+            threadId,
+            turnId,
+            tokenUsage: {
+              last: {
+                inputTokens: 115,
+                cachedInputTokens: 15,
+                outputTokens: 38,
+                reasoningOutputTokens: 12,
+                totalTokens: 165,
+              },
+            },
+          },
+        });
+        await sendRpc({
+          method: 'turn/completed',
+          params: { threadId, turnId, turn: { id: turnId, status: 'completed' } },
+        });
+        return;
+      }
+
+      if (scenario === 'happy-tools') {
+        await sendRpc({
+          method: 'item/reasoning/summaryTextDelta',
+          params: { threadId, turnId, itemId: 'rsn_1', delta: 'Inspecting files...' },
+        });
+        await sendRpc({
+          method: 'item/started',
+          params: {
+            threadId,
+            turnId,
+            item: { id: 'cmd_1', type: 'commandExecution', command: 'ls -la', status: 'inProgress' },
+          },
+        });
+        await sendRpc({
+          method: 'item/commandExecution/outputDelta',
+          params: { threadId, turnId, itemId: 'cmd_1', delta: 'README.md\n' },
+        });
+        await sendRpc({
+          method: 'item/completed',
+          params: {
+            threadId,
+            turnId,
+            item: {
+              id: 'cmd_1',
+              type: 'commandExecution',
+              command: 'ls -la',
+              aggregatedOutput: 'README.md\n',
+              exitCode: 0,
+              status: 'completed',
+            },
+          },
+        });
+        await sendRpc({
+          method: 'item/agentMessage/delta',
+          params: {
+            threadId,
+            turnId,
+            itemId: 'msg_tools',
+            delta: scenarioCfg.replyText || 'Listed files and completed tool execution.',
+          },
+        });
+        await sendRpc({
+          method: 'thread/tokenUsage/updated',
+          params: {
+            threadId,
+            turnId,
+            tokenUsage: {
+              last: {
+                inputTokens: 110,
+                cachedInputTokens: 15,
+                outputTokens: 42,
+                reasoningOutputTokens: 10,
+                totalTokens: 162,
+              },
+            },
+          },
+        });
+        await sendRpc({
+          method: 'turn/completed',
+          params: { threadId, turnId, turn: { id: turnId, status: 'completed' } },
+        });
+        return;
+      }
+
+      if (scenario === 'resume-memory') {
+        const sessionFile = path.join(
+          sessionsDir,
+          `${sanitizeSessionStorageKey(threadId)}.json`,
+        );
+        const priorState = readJsonFileSafe(sessionFile);
+        const { replyText, nextState } = processResumeMemoryTurn(threadId, promptText, priorState);
+        writeJsonFileAtomicPrivate(sessionFile, nextState);
+        await sendRpc({
+          method: 'item/agentMessage/delta',
+          params: { threadId, turnId, itemId: 'msg_mem', delta: replyText },
+        });
+        await sendRpc({
+          method: 'turn/completed',
+          params: { threadId, turnId, turn: { id: turnId, status: 'completed' } },
+        });
+        return;
+      }
+
+      // Default: happy-chat
+      const cleaned = stripScenarioMarkers(promptText);
+      const reply =
+        scenarioCfg.replyText ||
+        (cleaned.length > 0 ? `Hello from fake-codex! Echo: ${cleaned}` : 'Hello from fake-codex!');
+      await sendRpc({
+        method: 'item/reasoning/summaryTextDelta',
+        params: { threadId, turnId, itemId: 'rsn_chat', delta: 'Formulating response...' },
+      });
+      await sendRpc({
+        method: 'item/agentMessage/delta',
+        params: { threadId, turnId, itemId: 'msg_chat', delta: reply },
+      });
+      await sendRpc({
+        method: 'thread/tokenUsage/updated',
+        params: {
+          threadId,
+          turnId,
+          tokenUsage: {
+            last: {
+              inputTokens: 90,
+              cachedInputTokens: 10,
+              outputTokens: 32,
+              reasoningOutputTokens: 8,
+              totalTokens: 130,
+            },
+          },
+        },
+      });
+      await sendRpc({
+        method: 'turn/completed',
+        params: { threadId, turnId, turn: { id: turnId, status: 'completed' } },
+      });
+    } finally {
+      threadState.turnIndex += 1;
+      if (activeTurns.get(threadId) === currentTurn) {
+        activeTurns.delete(threadId);
+      }
+    }
+  }
+
+  const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+  rlRef = rl;
+  const inFlightTurns = new Set();
+
+  rl.on('line', (line) => {
+    const trimmed = line.trim();
+    if (trimmed.length === 0) {
+      return;
+    }
+    let msg;
+    try {
+      msg = JSON.parse(trimmed);
+    } catch {
+      return;
+    }
+    if (!msg || typeof msg !== 'object' || Array.isArray(msg)) {
+      return;
+    }
+
+    // Handle Client -> Server JSON-RPC response (e.g. approval decision).
+    if (msg.method === undefined && msg.id !== undefined) {
+      const waiter = pendingApprovals.get(msg.id);
+      if (waiter) {
+        pendingApprovals.delete(msg.id);
+        const resultObj =
+          msg.result && typeof msg.result === 'object' && !Array.isArray(msg.result)
+            ? msg.result
+            : null;
+        const rawDecision = resultObj
+          ? (resultObj.decision ?? resultObj.response ?? resultObj.reply)
+          : undefined;
+        const decision = readNonEmptyString(rawDecision) || 'decline';
+        waiter.resolve({ decision, aborted: false });
+      }
+      return;
+    }
+
+    const method = msg.method;
+    const id = msg.id;
+    const params =
+      msg.params && typeof msg.params === 'object' && !Array.isArray(msg.params) ? msg.params : {};
+
+    if (method === 'initialize') {
+      void sendRpc({
+        id,
+        result: {
+          userAgent: 'fake-codex/0.42.0',
+          serverInfo: { name: 'fake-codex-app-server', version: '0.42.0' },
+          capabilities: { approvalRequests: true, rateLimits: true },
+        },
+      });
+      return;
+    }
+
+    if (method === 'initialized' || method === 'notifications/initialized') {
+      if (id !== undefined) {
+        void sendRpc({ id, result: {} });
+      }
+      return;
+    }
+
+    if (method === 'account/rateLimits/read') {
+      const cfg = resolveScenario({ adapterId: 'codex', env: process.env });
+      void sendRpc({ id, result: buildCodexQuotaResult(cfg) });
+      return;
+    }
+
+    if (method === 'thread/start') {
+      const threadId = generateSafeSessionId('codex_thr');
+      const threadState = {
+        threadId,
+        cwd: readNonEmptyString(params.cwd) || opts.cd || process.cwd(),
+        model: readNonEmptyString(params.model) || opts.model,
+        turnIndex: 0,
+      };
+      threads.set(threadId, threadState);
+      const sessionFile = path.join(sessionsDir, `${sanitizeSessionStorageKey(threadId)}.json`);
+      if (!readJsonFileSafe(sessionFile)) {
+        writeJsonFileAtomicPrivate(sessionFile, { sessionId: threadId, facts: [], turns: [] });
+      }
+      void sendRpc({
+        id,
+        result: {
+          thread: { id: threadId, cwd: threadState.cwd, model: threadState.model },
+          threadId,
+        },
+      });
+      void sendRpc({
+        method: 'thread/started',
+        params: { thread: { id: threadId, cwd: threadState.cwd, model: threadState.model } },
+      });
+      return;
+    }
+
+    if (method === 'thread/resume') {
+      const requestedId = readNonEmptyString(params.threadId ?? params.thread_id ?? params.id);
+      const threadId = requestedId.length > 0 ? requestedId : generateSafeSessionId('codex_thr');
+      const threadState = threads.get(threadId) ?? {
+        threadId,
+        cwd: readNonEmptyString(params.cwd) || opts.cd || process.cwd(),
+        model: readNonEmptyString(params.model) || opts.model,
+        turnIndex: 0,
+      };
+      threads.set(threadId, threadState);
+      void sendRpc({
+        id,
+        result: {
+          thread: { id: threadId, resumed: true, cwd: threadState.cwd, model: threadState.model },
+          threadId,
+        },
+      });
+      return;
+    }
+
+    if (method === 'turn/start') {
+      const threadId =
+        readNonEmptyString(params.threadId ?? params.thread_id) ||
+        generateSafeSessionId('codex_thr');
+      let threadState = threads.get(threadId);
+      if (!threadState) {
+        threadState = {
+          threadId,
+          cwd: readNonEmptyString(params.cwd) || opts.cd || process.cwd(),
+          model: readNonEmptyString(params.model) || opts.model,
+          turnIndex: 0,
+        };
+        threads.set(threadId, threadState);
+      }
+      const turnId = generateSafeSessionId('turn');
+      const promptText = extractTurnPromptFromInput(params.input ?? params.prompt ?? '');
+      void sendRpc({
+        id,
+        result: {
+          turn: { id: turnId, status: 'inProgress' },
+          turnId,
+          threadId,
+        },
+      });
+      const turnPromise = executeAppServerTurn(threadState, turnId, promptText)
+        .catch(() => {})
+        .finally(() => {
+          inFlightTurns.delete(turnPromise);
+        });
+      inFlightTurns.add(turnPromise);
+      return;
+    }
+
+    if (method === 'turn/interrupt') {
+      const hasThreadParam = params.threadId !== undefined || params.thread_id !== undefined;
+      const hasTurnParam = params.turnId !== undefined || params.turn_id !== undefined;
+      const targetThreadId = readNonEmptyString(params.threadId ?? params.thread_id);
+      const targetTurnId = readNonEmptyString(params.turnId ?? params.turn_id);
+      if (targetThreadId.length > 0) {
+        const turn = activeTurns.get(targetThreadId);
+        if (turn) {
+          turn.abortController.abort(new Error('Interrupted by turn/interrupt'));
+        }
+      } else if (targetTurnId.length > 0) {
+        for (const turn of activeTurns.values()) {
+          if (turn.turnId === targetTurnId) {
+            turn.abortController.abort(new Error('Interrupted by turn/interrupt'));
+          }
+        }
+      } else if (!hasThreadParam && !hasTurnParam) {
+        for (const turn of activeTurns.values()) {
+          turn.abortController.abort(new Error('Interrupted by turn/interrupt'));
+        }
+      }
+      if (id !== undefined) {
+        void sendRpc({ id, result: { interrupted: true } });
+      }
+      return;
+    }
+
+    if (id !== undefined) {
+      const methodLabel = typeof method === 'string' ? method : '<invalid>';
+      void sendRpc({
+        id,
+        error: { code: -32601, message: `Method not found: ${methodLabel}` },
+      });
+    }
+  });
+
+  await new Promise((resolve) => {
+    rl.once('close', () => {
+      stdinClosed = true;
+      for (const waiter of pendingApprovals.values()) {
+        waiter.resolve({ decision: 'cancel', aborted: true });
+      }
+      pendingApprovals.clear();
+      for (const turn of activeTurns.values()) {
+        if (turn.scenario === 'hang' || turn.scenario === 'permission-hang') {
+          turn.abortController.abort(new Error('Client stdin closed'));
+        }
+      }
+      resolve();
+    });
+  });
+  await Promise.allSettled([...inFlightTurns]);
+  if (receivedSignal !== null) {
+    terminateWithSignal(receivedSignal);
+  }
+}
+
+async function runExec(opts) {
+  let promptText = opts.positional.filter((p) => p !== '-').join(' ').trim();
+  if (promptText.length === 0 && (opts.positional.includes('-') || !process.stdin.isTTY)) {
+    promptText = (await readAllStdinUtf8()).trim();
+  }
+
+  const threadId =
+    opts.resumeThreadId && opts.resumeThreadId.trim().length > 0
+      ? opts.resumeThreadId.trim()
+      : generateSafeSessionId('codex_thr');
+  const sessionsDir = resolveSessionsDir();
+  const sessionFile = path.join(sessionsDir, `${sanitizeSessionStorageKey(threadId)}.json`);
+
+  const scenarioCfg = resolveScenario({
+    adapterId: 'codex',
+    prompt: promptText,
+    turnIndex: 0,
+    env: process.env,
+  });
+  let scenario = scenarioCfg.scenario;
+  if (!scenarioCfg.hasExplicitScenario) {
+    const priorState = readJsonFileSafe(sessionFile);
+    if (shouldAutoResumeMemory(scenarioCfg, priorState)) {
+      scenario = 'resume-memory';
+    }
+  }
+
+  const abortController = new AbortController();
+  let receivedSignal = null;
+  const onSignal = (sig) => {
+    if (receivedSignal !== null) {
+      terminateWithSignal(sig);
+      return;
+    }
+    receivedSignal = sig;
+    abortController.abort(new Error('Terminated by signal'));
+    setTimeout(() => terminateWithSignal(sig), 40);
+  };
+  process.on('SIGTERM', () => onSignal('SIGTERM'));
+  process.on('SIGINT', () => onSignal('SIGINT'));
+
+  await writeJsonLine({ type: 'thread.started', thread_id: threadId });
+  await writeJsonLine({ type: 'turn.started' });
+
+  if (scenario === 'crash') {
+    await writeJsonLine({
+      type: 'item.started',
+      item: { id: 'item_1', type: 'agent_message', text: 'Starting...' },
+    });
+    await writeStreamChunk(
+      process.stderr,
+      `[fake-codex] fatal: ${scenarioCfg.errorMessage || 'simulated mid-turn process crash'}\n`,
+    );
+    process.exit(Number.isInteger(scenarioCfg.exitCode) ? scenarioCfg.exitCode : 1);
+  }
+
+  if (scenario === 'rate-limit') {
+    const msg =
+      scenarioCfg.errorMessage ||
+      '429 Too Many Requests: usage limit reached (rate_limit_exceeded)';
+    await writeJsonLine({ type: 'error', message: msg });
+    await writeJsonLine({ type: 'turn.failed', error: { message: msg } });
+    await writeStreamChunk(process.stderr, `[fake-codex] ${msg}\n`);
+    process.exit(Number.isInteger(scenarioCfg.exitCode) ? scenarioCfg.exitCode : 1);
+  }
+
+  if (scenario === 'exit0-error') {
+    const msg = scenarioCfg.errorMessage || 'Simulated Codex exit-0 logical error';
+    await writeJsonLine({ type: 'turn.failed', error: { message: msg } });
+    return;
+  }
+
+  if (scenario === 'hang' || scenario === 'permission-hang') {
+    await writeJsonLine({
+      type: 'item.started',
+      item: { id: 'item_hang', type: 'reasoning', text: 'Waiting...' },
+    });
+    await waitUntilAborted(abortController.signal);
+    if (receivedSignal !== null) {
+      terminateWithSignal(receivedSignal);
+    }
+    return;
+  }
+
+  if (scenario === 'orphan-grandchild') {
+    const orphanPid = await spawnOrphanGrandchild({ orphanTtlMs: scenarioCfg.orphanTtlMs });
+    const marker = `ORPHAN_GRANDCHILD_PID=${orphanPid}`;
+    await writeJsonLine({
+      type: 'item.completed',
+      item: {
+        id: 'item_orphan',
+        type: 'command_execution',
+        command: 'spawn-detached',
+        aggregated_output: `${marker}\n`,
+        exit_code: 0,
+        status: 'completed',
+      },
+    });
+    if (typeof scenarioCfg.delayMs === 'number' && scenarioCfg.delayMs > 0) {
+      await sleepAbortable(scenarioCfg.delayMs, abortController.signal);
+      if (abortController.signal.aborted) {
+        if (receivedSignal !== null) {
+          terminateWithSignal(receivedSignal);
+        }
+        return;
+      }
+    }
+    await writeJsonLine({
+      type: 'item.completed',
+      item: { id: 'item_msg', type: 'agent_message', text: `Spawned ${marker}` },
+    });
+    await writeJsonLine({
+      type: 'turn.completed',
+      usage: { input_tokens: 95, cached_input_tokens: 10, output_tokens: 30 },
+    });
+    return;
+  }
+
+  if (scenario === 'malformed-jsonl') {
+    const giantPayload = buildGiantPayload(scenarioCfg.oversizedBytes);
+    await writeStreamChunk(process.stdout, 'not-valid-json stray diagnostic banner\n');
+    await writeStreamChunk(process.stdout, '{"type":"broken","unterminated":\n');
+    await writeStreamChunk(process.stdout, '\n');
+    await writeJsonLine({
+      type: 'item.completed',
+      item: { id: 'item_giant', type: 'agent_message', text: giantPayload },
+    });
+    await writeJsonLine({
+      type: 'turn.completed',
+      usage: { input_tokens: 100, cached_input_tokens: 0, output_tokens: 500 },
+    });
+    return;
+  }
+
+  if (scenario === 'happy-tools') {
+    await writeJsonLine({
+      type: 'item.started',
+      item: { id: 'item_1', type: 'reasoning', text: '' },
+    });
+    await writeJsonLine({
+      type: 'item.completed',
+      item: { id: 'item_1', type: 'reasoning', text: 'Analyzing prompt...' },
+    });
+    await writeJsonLine({
+      type: 'item.started',
+      item: { id: 'item_2', type: 'command_execution', command: 'ls -la', status: 'in_progress' },
+    });
+    await writeJsonLine({
+      type: 'item.completed',
+      item: {
+        id: 'item_2',
+        type: 'command_execution',
+        command: 'ls -la',
+        aggregated_output: 'README.md\n',
+        exit_code: 0,
+        status: 'completed',
+      },
+    });
+    await writeJsonLine({
+      type: 'item.completed',
+      item: {
+        id: 'item_3',
+        type: 'agent_message',
+        text: scenarioCfg.replyText || 'Listed files and completed tool execution.',
+      },
+    });
+    await writeJsonLine({
+      type: 'turn.completed',
+      usage: { input_tokens: 110, cached_input_tokens: 15, output_tokens: 42 },
+    });
+    return;
+  }
+
+  if (scenario === 'resume-memory') {
+    const priorState = readJsonFileSafe(sessionFile);
+    const { replyText, nextState } = processResumeMemoryTurn(threadId, promptText, priorState);
+    writeJsonFileAtomicPrivate(sessionFile, nextState);
+    await writeJsonLine({
+      type: 'item.completed',
+      item: { id: 'item_mem', type: 'agent_message', text: replyText },
+    });
+    await writeJsonLine({
+      type: 'turn.completed',
+      usage: { input_tokens: 100, cached_input_tokens: 10, output_tokens: 35 },
+    });
+    return;
+  }
+
+  // Default: happy-chat
+  const cleaned = stripScenarioMarkers(promptText);
+  const reply =
+    scenarioCfg.replyText ||
+    (cleaned.length > 0 ? `Hello from fake-codex! Echo: ${cleaned}` : 'Hello from fake-codex!');
+  await writeJsonLine({
+    type: 'item.completed',
+    item: { id: 'item_1', type: 'reasoning', text: 'Analyzing prompt...' },
+  });
+  await writeJsonLine({
+    type: 'item.completed',
+    item: { id: 'item_2', type: 'agent_message', text: reply },
+  });
+  await writeJsonLine({
+    type: 'turn.completed',
+    usage: { input_tokens: 110, cached_input_tokens: 15, output_tokens: 42 },
+  });
+  if (receivedSignal !== null) {
+    terminateWithSignal(receivedSignal);
+  }
+}
+
+async function main() {
+  const opts = parseArgs(process.argv.slice(2));
+  if (opts.version) {
+    await writeStreamChunk(process.stdout, 'codex-cli 0.42.0 (fake-codex)\n');
+    process.exit(0);
+  }
+  if (opts.subcommand === 'app-server') {
+    await runAppServer(opts);
+    return;
+  }
+  await runExec(opts);
+}
+
+main().catch(async (err) => {
+  await writeStreamChunk(
+    process.stderr,
+    `[fake-codex] unexpected error: ${safeErrorMessage(err)}\n`,
+  );
+  process.exit(1);
+});

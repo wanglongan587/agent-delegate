@@ -1,0 +1,29 @@
+{
+  "name": "@agent-delegate/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "clean": "node --input-type=module -e \"import { rmSync } from 'node:fs'; rmSync('dist', { recursive: true, force: true });\"",
+    "build": "tsc -b tsconfig.json && tsc -b tsconfig.test.json",
+    "typecheck": "tsc -b tsconfig.json && tsc -b tsconfig.test.json",
+    "test": "pnpm run build && node --disable-warning=ExperimentalWarning --test 'dist/**/*.test.js'"
+  },
+  "dependencies": {
+    "zod": "^3.25.76"
+  }
+}

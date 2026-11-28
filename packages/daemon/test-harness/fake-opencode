@@ -1,0 +1,1327 @@
+#!/usr/bin/env node
+import crypto from 'node:crypto';
+import http from 'node:http';
+import path from 'node:path';
+import {
+  buildGiantPayload,
+  expandEqualsFlags,
+  generateSafeSessionId,
+  getFallbackTempStateDir,
+  installStdioGuards,
+  processResumeMemoryTurn,
+  readAllStdinUtf8,
+  readJsonFileSafe,
+  resolveScenario,
+  safeErrorMessage,
+  sanitizeSessionStorageKey,
+  shouldAutoResumeMemory,
+  sleepAbortable,
+  spawnOrphanGrandchild,
+  stripScenarioMarkers,
+  terminateWithSignal,
+  waitUntilAborted,
+  writeJsonFileAtomicPrivate,
+  writeJsonLine,
+  writeStreamChunk,
+} from './scenario-controller.mjs';
+
+installStdioGuards();
+
+const OPENCODE_VALUE_FLAGS = new Set([
+  '--hostname',
+  '--host',
+  '--port',
+  '-p',
+  '--format',
+  '--session',
+  '-s',
+  '--model',
+  '-m',
+  '--agent',
+]);
+
+function parseArgs(argv) {
+  const opts = {
+    version: false,
+    subcommand: null,
+    hostname: '127.0.0.1',
+    port: 0,
+    format: 'text',
+    session: null,
+    model: 'anthropic/claude-sonnet-4-5',
+    agent: null,
+    positional: [],
+  };
+
+  const expanded = expandEqualsFlags(argv, OPENCODE_VALUE_FLAGS);
+  let afterDoubleDash = false;
+  for (let i = 0; i < expanded.length; i += 1) {
+    const arg = expanded[i];
+    if (afterDoubleDash) {
+      opts.positional.push(arg);
+      continue;
+    }
+    if (arg === '--') {
+      afterDoubleDash = true;
+      continue;
+    }
+    if (arg === '--version' || arg === '-v') {
+      opts.version = true;
+      continue;
+    }
+    if (opts.subcommand === null && (arg === 'serve' || arg === 'run')) {
+      opts.subcommand = arg;
+      continue;
+    }
+    if (arg === '--hostname' || arg === '--host') {
+      opts.hostname = expanded[++i] ?? opts.hostname;
+      continue;
+    }
+    if (arg === '--port' || arg === '-p') {
+      const parsed = Number(expanded[++i]);
+      if (Number.isInteger(parsed) && parsed >= 0 && parsed <= 65535) {
+        opts.port = parsed;
+      }
+      continue;
+    }
+    if (arg === '--format') {
+      opts.format = expanded[++i] ?? opts.format;
+      continue;
+    }
+    if (arg === '--session' || arg === '-s') {
+      opts.session = expanded[++i] ?? null;
+      continue;
+    }
+    if (arg === '--model' || arg === '-m') {
+      opts.model = expanded[++i] ?? opts.model;
+      continue;
+    }
+    if (arg === '--agent') {
+      opts.agent = expanded[++i] ?? null;
+      continue;
+    }
+    if (!arg.startsWith('-')) {
+      opts.positional.push(arg);
+    }
+  }
+  return opts;
+}
+
+function resolveSessionsDir() {
+  if (process.env.OPENCODE_CONFIG_DIR && process.env.OPENCODE_CONFIG_DIR.trim().length > 0) {
+    return path.join(path.resolve(process.env.OPENCODE_CONFIG_DIR), 'fake-opencode-sessions');
+  }
+  if (process.env.OPENCODE_CONFIG && process.env.OPENCODE_CONFIG.trim().length > 0) {
+    return path.join(
+      path.dirname(path.resolve(process.env.OPENCODE_CONFIG)),
+      'fake-opencode-sessions',
+    );
+  }
+  if (process.env.FAKE_CLI_STATE_DIR && process.env.FAKE_CLI_STATE_DIR.trim().length > 0) {
+    return path.join(path.resolve(process.env.FAKE_CLI_STATE_DIR), 'fake-opencode-sessions');
+  }
+  return path.join(getFallbackTempStateDir('opencode'), 'sessions');
+}
+
+function timingSafeCompareStrings(a, b) {
+  const hashA = crypto.createHash('sha256').update(a, 'utf8').digest();
+  const hashB = crypto.createHash('sha256').update(b, 'utf8').digest();
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  return (
+    crypto.timingSafeEqual(hashA, hashB) &&
+    bufA.length === bufB.length &&
+    crypto.timingSafeEqual(bufA, bufB)
+  );
+}
+
+function verifyBasicAuth(req) {
+  const password = process.env.OPENCODE_SERVER_PASSWORD;
+  if (typeof password !== 'string' || password.length === 0) {
+    return true;
+  }
+  const username =
+    typeof process.env.OPENCODE_SERVER_USERNAME === 'string' &&
+    process.env.OPENCODE_SERVER_USERNAME.length > 0
+      ? process.env.OPENCODE_SERVER_USERNAME
+      : 'opencode';
+  const expected = `${username}:${password}`;
+  const header = req.headers.authorization;
+  if (typeof header !== 'string' || !header.startsWith('Basic ')) {
+    return false;
+  }
+  try {
+    const decoded = Buffer.from(header.slice(6).trim(), 'base64').toString('utf8');
+    return timingSafeCompareStrings(decoded, expected);
+  } catch {
+    return false;
+  }
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    let settled = false;
+
+    const finishResolve = (val) => {
+      if (settled) return;
+      settled = true;
+      resolve(val);
+    };
+    const finishReject = (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    };
+
+    const onData = (chunk) => {
+      total += chunk.length;
+      if (total > 2 * 1024 * 1024) {
+        req.off('data', onData);
+        req.resume();
+        const err = new Error('Body too large');
+        err.statusCode = 413;
+        finishReject(err);
+        return;
+      }
+      chunks.push(chunk);
+    };
+
+    req.on('data', onData);
+    req.once('end', () => {
+      if (settled) return;
+      const raw = Buffer.concat(chunks).toString('utf8').trim();
+      if (raw.length === 0) {
+        finishResolve({});
+        return;
+      }
+      try {
+        const parsed = JSON.parse(raw);
+        finishResolve(
+          parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {},
+        );
+      } catch {
+        finishResolve({});
+      }
+    });
+    req.once('error', (err) => {
+      if (err && typeof err === 'object' && !err.statusCode) {
+        err.statusCode = 400;
+      }
+      finishReject(err);
+    });
+    req.once('aborted', () => {
+      const err = new Error('Request aborted');
+      err.statusCode = 400;
+      finishReject(err);
+    });
+  });
+}
+
+function extractPromptFromRequestBody(body) {
+  if (!body || typeof body !== 'object') {
+    return '';
+  }
+  if (typeof body.prompt === 'string') {
+    return body.prompt;
+  }
+  if (typeof body.content === 'string') {
+    return body.content;
+  }
+  if (Array.isArray(body.parts)) {
+    return body.parts
+      .map((p) => (p && typeof p.text === 'string' ? p.text : ''))
+      .filter(Boolean)
+      .join('\n');
+  }
+  return '';
+}
+
+function normalizePermissionReply(raw) {
+  if (typeof raw !== 'string') {
+    return 'reject';
+  }
+  const val = raw.trim().toLowerCase();
+  if (val === 'once' || val === 'allow_once' || val === 'allow') {
+    return 'once';
+  }
+  if (val === 'always' || val === 'allow_session') {
+    return 'always';
+  }
+  return 'reject';
+}
+
+async function runServe(opts) {
+  const sessionsDir = resolveSessionsDir();
+  const sessions = new Map();
+  const activeTurns = new Map();
+  const pendingPermissions = new Map();
+  const resolvedPermissions = new Map();
+  const sseClients = new Set();
+  const openSockets = new Set();
+
+  function broadcastSse(eventObj) {
+    const frame = `data: ${JSON.stringify(eventObj)}\n\n`;
+    for (const clientRes of [...sseClients]) {
+      if (clientRes.writableEnded || clientRes.destroyed) {
+        sseClients.delete(clientRes);
+        continue;
+      }
+      try {
+        clientRes.write(frame);
+      } catch {
+        sseClients.delete(clientRes);
+      }
+    }
+  }
+
+  function sendJson(res, status, obj, extraHeaders) {
+    if (res.headersSent || res.writableEnded) {
+      return;
+    }
+    const body = JSON.stringify(obj);
+    res.writeHead(status, {
+      'Content-Type': 'application/json',
+      'Content-Length': Buffer.byteLength(body, 'utf8'),
+      ...(extraHeaders ?? {}),
+    });
+    res.end(body);
+  }
+
+  function getOrCreateSession(id, title, persistIfNew = false) {
+    let sess = sessions.get(id);
+    if (!sess) {
+      const sessionFile = path.join(sessionsDir, `${sanitizeSessionStorageKey(id)}.json`);
+      const persisted = readJsonFileSafe(sessionFile);
+      const now = Date.now();
+      const persistedTs =
+        persisted && typeof persisted.updatedAt === 'string'
+          ? Date.parse(persisted.updatedAt) || now
+          : now;
+      sess = {
+        id,
+        title: title || (typeof persisted?.title === 'string' ? persisted.title : `Session ${id}`),
+        directory: typeof persisted?.directory === 'string' ? persisted.directory : process.cwd(),
+        time: { created: persistedTs, updated: now },
+        turnIndex: Array.isArray(persisted?.turns) ? persisted.turns.length : 0,
+      };
+      sessions.set(id, sess);
+      if (persistIfNew && !persisted) {
+        try {
+          writeJsonFileAtomicPrivate(sessionFile, {
+            sessionId: id,
+            title: sess.title,
+            directory: sess.directory,
+            createdAt: new Date(sess.time.created).toISOString(),
+            updatedAt: new Date(sess.time.updated).toISOString(),
+          });
+        } catch {
+          // Best-effort metadata persistence.
+        }
+      }
+    }
+    return sess;
+  }
+
+  async function runSessionTurn(session, promptText) {
+    const abortController = new AbortController();
+    activeTurns.set(session.id, abortController);
+    const messageId = generateSafeSessionId('msg');
+    const sessionFile = path.join(sessionsDir, `${sanitizeSessionStorageKey(session.id)}.json`);
+    const scenarioCfg = resolveScenario({
+      adapterId: 'opencode',
+      prompt: promptText,
+      turnIndex: session.turnIndex,
+      env: process.env,
+    });
+    let scenario = scenarioCfg.scenario;
+    if (!scenarioCfg.hasExplicitScenario) {
+      const priorState = readJsonFileSafe(sessionFile);
+      if (shouldAutoResumeMemory(scenarioCfg, priorState)) {
+        scenario = 'resume-memory';
+      }
+    }
+    const parts = [];
+
+    const emitIdle = () => {
+      broadcastSse({
+        type: 'session.status',
+        properties: { sessionID: session.id, status: { type: 'idle' } },
+      });
+      broadcastSse({
+        type: 'session.idle',
+        properties: { sessionID: session.id },
+      });
+    };
+
+    try {
+      broadcastSse({
+        type: 'session.status',
+        properties: { sessionID: session.id, status: { type: 'busy' } },
+      });
+
+      if (scenario === 'crash') {
+        await writeStreamChunk(
+          process.stderr,
+          `[fake-opencode] fatal: ${scenarioCfg.errorMessage || 'simulated mid-turn process crash'}\n`,
+        );
+        process.exit(Number.isInteger(scenarioCfg.exitCode) ? scenarioCfg.exitCode : 1);
+      }
+
+      if (scenario === 'rate-limit') {
+        const msg =
+          scenarioCfg.errorMessage || '429 Too Many Requests: rate limit exceeded';
+        await writeStreamChunk(process.stderr, `[fake-opencode] ${msg}\n`);
+        broadcastSse({
+          type: 'session.error',
+          properties: {
+            sessionID: session.id,
+            error: { name: 'RateLimitError', data: { message: msg, statusCode: 429 } },
+          },
+        });
+        emitIdle();
+        return {
+          info: { id: messageId, sessionID: session.id, role: 'assistant', finish: 'error' },
+          parts,
+          error: { name: 'RateLimitError', message: msg, statusCode: 429 },
+        };
+      }
+
+      if (scenario === 'exit0-error') {
+        const msg = scenarioCfg.errorMessage || 'Simulated OpenCode exit-0 logical error';
+        broadcastSse({
+          type: 'session.error',
+          properties: {
+            sessionID: session.id,
+            error: { name: 'UnknownError', data: { message: msg, statusCode: 500 } },
+          },
+        });
+        emitIdle();
+        return {
+          info: { id: messageId, sessionID: session.id, role: 'assistant', finish: 'error' },
+          parts,
+          error: { name: 'UnknownError', message: msg },
+        };
+      }
+
+      if (scenario === 'opencode-no-step-finish') {
+        const textPart = {
+          id: generateSafeSessionId('prt'),
+          sessionID: session.id,
+          messageID: messageId,
+          type: 'text',
+          text: 'Partial response without step-finish.',
+        };
+        parts.push(textPart);
+        broadcastSse({
+          type: 'message.part.updated',
+          properties: { part: textPart, delta: textPart.text },
+        });
+        emitIdle();
+        return {
+          info: { id: messageId, sessionID: session.id, role: 'assistant' },
+          parts,
+        };
+      }
+
+      if (scenario === 'hang') {
+        const textPart = {
+          id: generateSafeSessionId('prt'),
+          sessionID: session.id,
+          messageID: messageId,
+          type: 'text',
+          text: 'Working indefinitely...',
+        };
+        parts.push(textPart);
+        broadcastSse({
+          type: 'message.part.updated',
+          properties: { part: textPart, delta: textPart.text },
+        });
+        await waitUntilAborted(abortController.signal);
+        broadcastSse({
+          type: 'session.error',
+          properties: {
+            sessionID: session.id,
+            error: { name: 'MessageAbortedError', data: { message: 'Turn aborted' } },
+          },
+        });
+        emitIdle();
+        return {
+          info: { id: messageId, sessionID: session.id, role: 'assistant', finish: 'aborted' },
+          parts,
+        };
+      }
+
+      if (scenario === 'permission-hang') {
+        const permId = generateSafeSessionId('perm');
+        const callId = 'call_perm_1';
+        const cmd =
+          typeof scenarioCfg.permissionTool?.input?.command === 'string' &&
+          scenarioCfg.permissionTool.input.command.length > 0
+            ? scenarioCfg.permissionTool.input.command
+            : 'git push origin main';
+        const permRecord = {
+          id: permId,
+          sessionID: session.id,
+          permission: 'bash',
+          patterns: [cmd],
+          metadata: { command: cmd },
+          tool: { messageID: messageId, callID: callId },
+        };
+
+        broadcastSse({
+          type: 'message.part.updated',
+          properties: {
+            part: {
+              id: generateSafeSessionId('prt'),
+              sessionID: session.id,
+              messageID: messageId,
+              type: 'tool',
+              callID: callId,
+              tool: 'bash',
+              state: { status: 'running', input: { command: cmd } },
+            },
+          },
+        });
+
+        const decisionPromise = new Promise((resolve) => {
+          const onAbort = () => {
+            pendingPermissions.delete(permId);
+            resolve({ reply: 'reject', aborted: true });
+          };
+          abortController.signal.addEventListener('abort', onAbort, { once: true });
+          pendingPermissions.set(permId, {
+            record: permRecord,
+            resolve: (result) => {
+              abortController.signal.removeEventListener('abort', onAbort);
+              resolve(result);
+            },
+          });
+        });
+
+        broadcastSse({
+          type: 'permission.asked',
+          properties: permRecord,
+        });
+
+        const outcome = await decisionPromise;
+        if (outcome.aborted || abortController.signal.aborted) {
+          broadcastSse({
+            type: 'session.error',
+            properties: {
+              sessionID: session.id,
+              error: { name: 'MessageAbortedError', data: { message: 'Turn aborted' } },
+            },
+          });
+          emitIdle();
+          return {
+            info: { id: messageId, sessionID: session.id, role: 'assistant', finish: 'aborted' },
+            parts,
+          };
+        }
+
+        const allowed = outcome.reply === 'once' || outcome.reply === 'always';
+        broadcastSse({
+          type: 'message.part.updated',
+          properties: {
+            part: {
+              id: generateSafeSessionId('prt'),
+              sessionID: session.id,
+              messageID: messageId,
+              type: 'tool',
+              callID: callId,
+              tool: 'bash',
+              state: {
+                status: allowed ? 'completed' : 'error',
+                input: { command: cmd },
+                output: allowed ? `Executed: ${cmd}` : 'Permission rejected',
+              },
+            },
+          },
+        });
+
+        const finalText = allowed
+          ? `Approved (${outcome.reply}) and executed: ${cmd}`
+          : `Permission rejected for: ${cmd}`;
+        const textPart = {
+          id: generateSafeSessionId('prt'),
+          sessionID: session.id,
+          messageID: messageId,
+          type: 'text',
+          text: finalText,
+        };
+        parts.push(textPart);
+        broadcastSse({
+          type: 'message.part.updated',
+          properties: { part: textPart, delta: finalText },
+        });
+      } else if (scenario === 'orphan-grandchild') {
+        const orphanPid = await spawnOrphanGrandchild({ orphanTtlMs: scenarioCfg.orphanTtlMs });
+        const marker = `ORPHAN_GRANDCHILD_PID=${orphanPid}`;
+        broadcastSse({
+          type: 'message.part.updated',
+          properties: {
+            part: {
+              id: generateSafeSessionId('prt'),
+              sessionID: session.id,
+              messageID: messageId,
+              type: 'tool',
+              callID: 'call_orphan_1',
+              tool: 'bash',
+              state: {
+                status: 'completed',
+                input: { command: 'spawn-detached-worker' },
+                output: `${marker}\n`,
+              },
+            },
+          },
+        });
+        if (typeof scenarioCfg.delayMs === 'number' && scenarioCfg.delayMs > 0) {
+          await sleepAbortable(scenarioCfg.delayMs, abortController.signal);
+          if (abortController.signal.aborted) {
+            emitIdle();
+            return { info: { id: messageId, sessionID: session.id, role: 'assistant', finish: 'aborted' }, parts };
+          }
+        }
+        const textPart = {
+          id: generateSafeSessionId('prt'),
+          sessionID: session.id,
+          messageID: messageId,
+          type: 'text',
+          text: `Spawned detached background worker: ${marker}`,
+        };
+        parts.push(textPart);
+        broadcastSse({
+          type: 'message.part.updated',
+          properties: { part: textPart, delta: textPart.text },
+        });
+      } else if (scenario === 'malformed-jsonl') {
+        const giantPayload = buildGiantPayload(scenarioCfg.oversizedBytes);
+        const textPart = {
+          id: generateSafeSessionId('prt'),
+          sessionID: session.id,
+          messageID: messageId,
+          type: 'text',
+          text: giantPayload,
+        };
+        parts.push(textPart);
+        broadcastSse({
+          type: 'message.part.updated',
+          properties: { part: textPart, delta: giantPayload },
+        });
+      } else if (scenario === 'happy-tools') {
+        broadcastSse({
+          type: 'message.part.updated',
+          properties: {
+            part: {
+              id: generateSafeSessionId('prt'),
+              sessionID: session.id,
+              messageID: messageId,
+              type: 'tool',
+              callID: 'call_read_1',
+              tool: 'read',
+              state: { status: 'running', input: { filePath: 'README.md' } },
+            },
+          },
+        });
+        broadcastSse({
+          type: 'message.part.updated',
+          properties: {
+            part: {
+              id: generateSafeSessionId('prt'),
+              sessionID: session.id,
+              messageID: messageId,
+              type: 'tool',
+              callID: 'call_read_1',
+              tool: 'read',
+              state: {
+                status: 'completed',
+                input: { filePath: 'README.md' },
+                output: '# README\nSimulated read output.',
+              },
+            },
+          },
+        });
+        const textPart = {
+          id: generateSafeSessionId('prt'),
+          sessionID: session.id,
+          messageID: messageId,
+          type: 'text',
+          text: scenarioCfg.replyText || 'Read README.md and completed tool execution.',
+        };
+        parts.push(textPart);
+        broadcastSse({
+          type: 'message.part.updated',
+          properties: { part: textPart, delta: textPart.text },
+        });
+      } else if (scenario === 'resume-memory') {
+        const sessionFile = path.join(
+          sessionsDir,
+          `${sanitizeSessionStorageKey(session.id)}.json`,
+        );
+        const priorState = readJsonFileSafe(sessionFile);
+        const { replyText, nextState } = processResumeMemoryTurn(session.id, promptText, priorState);
+        writeJsonFileAtomicPrivate(sessionFile, nextState);
+        const textPart = {
+          id: generateSafeSessionId('prt'),
+          sessionID: session.id,
+          messageID: messageId,
+          type: 'text',
+          text: replyText,
+        };
+        parts.push(textPart);
+        broadcastSse({
+          type: 'message.part.updated',
+          properties: { part: textPart, delta: replyText },
+        });
+      } else {
+        // happy-chat
+        const reasoningPart = {
+          id: generateSafeSessionId('prt'),
+          sessionID: session.id,
+          messageID: messageId,
+          type: 'reasoning',
+          text: 'Analyzing prompt...',
+        };
+        broadcastSse({
+          type: 'message.part.updated',
+          properties: { part: reasoningPart, delta: reasoningPart.text },
+        });
+        const cleaned = stripScenarioMarkers(promptText);
+        const reply =
+          scenarioCfg.replyText ||
+          (cleaned.length > 0 ? `Hello from fake-opencode! Echo: ${cleaned}` : 'Hello from fake-opencode!');
+        const textPart = {
+          id: generateSafeSessionId('prt'),
+          sessionID: session.id,
+          messageID: messageId,
+          type: 'text',
+          text: reply,
+        };
+        parts.push(textPart);
+        broadcastSse({
+          type: 'message.part.updated',
+          properties: { part: textPart, delta: reply },
+        });
+      }
+
+      const tokens = { input: 105, output: 38, reasoning: 10, cache: { read: 12, write: 0 } };
+      broadcastSse({
+        type: 'message.part.updated',
+        properties: {
+          part: {
+            id: generateSafeSessionId('prt'),
+            sessionID: session.id,
+            messageID: messageId,
+            type: 'step-finish',
+            reason: 'stop',
+            cost: 0.0018,
+            tokens,
+          },
+        },
+      });
+      emitIdle();
+
+      return {
+        info: {
+          id: messageId,
+          sessionID: session.id,
+          role: 'assistant',
+          tokens,
+          cost: 0.0018,
+          finish: 'stop',
+        },
+        parts,
+      };
+    } finally {
+      session.turnIndex += 1;
+      session.time.updated = Date.now();
+      if (activeTurns.get(session.id) === abortController) {
+        activeTurns.delete(session.id);
+      }
+    }
+  }
+
+  const server = http.createServer(async (req, res) => {
+    try {
+      if (!verifyBasicAuth(req)) {
+        const body = JSON.stringify({ error: 'Unauthorized' });
+        res.writeHead(401, {
+          'WWW-Authenticate': 'Basic realm="opencode"',
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(body, 'utf8'),
+        });
+        res.end(body);
+        return;
+      }
+
+      const urlObj = new URL(req.url || '/', `http://${opts.hostname}`);
+      const pathname = urlObj.pathname;
+      const method = (req.method || 'GET').toUpperCase();
+
+      if (method === 'GET' && (pathname === '/global/health' || pathname === '/health')) {
+        sendJson(res, 200, { healthy: true, version: '1.2.0-fake' });
+        return;
+      }
+
+      if (method === 'GET' && (pathname === '/event' || pathname === '/global/event')) {
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream',
+          'Cache-Control': 'no-cache',
+          Connection: 'keep-alive',
+        });
+        sseClients.add(res);
+        const cleanupSse = () => {
+          clearInterval(keepAlive);
+          sseClients.delete(res);
+        };
+        const keepAlive = setInterval(() => {
+          if (res.writableEnded || res.destroyed) {
+            cleanupSse();
+            return;
+          }
+          try {
+            res.write(': keepalive\n\n');
+          } catch {
+            cleanupSse();
+          }
+        }, 15000);
+        keepAlive.unref();
+        res.once('close', cleanupSse);
+        res.once('error', cleanupSse);
+        try {
+          res.write('data: {"type":"server.connected","properties":{}}\n\n');
+        } catch {
+          cleanupSse();
+        }
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/session') {
+        const body = await readJsonBody(req);
+        const id =
+          typeof body.id === 'string' && body.id.trim().length > 0
+            ? body.id.trim()
+            : generateSafeSessionId('ses');
+        const sess = getOrCreateSession(
+          id,
+          typeof body.title === 'string' ? body.title : undefined,
+          true,
+        );
+        sendJson(res, 200, {
+          id: sess.id,
+          title: sess.title,
+          directory: sess.directory,
+          time: sess.time,
+        });
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/session') {
+        sendJson(
+          res,
+          200,
+          [...sessions.values()].map((s) => ({
+            id: s.id,
+            title: s.title,
+            directory: s.directory,
+            time: s.time,
+          })),
+        );
+        return;
+      }
+
+      const sessionGetMatch = /^\/session\/([^/]+)$/.exec(pathname);
+      if (method === 'GET' && sessionGetMatch) {
+        const id = decodeURIComponent(sessionGetMatch[1]);
+        let sess = sessions.get(id);
+        if (!sess) {
+          const persisted = readJsonFileSafe(
+            path.join(sessionsDir, `${sanitizeSessionStorageKey(id)}.json`),
+          );
+          if (persisted && persisted.sessionId === id) {
+            const ts =
+              typeof persisted.updatedAt === 'string'
+                ? Date.parse(persisted.updatedAt) || Date.now()
+                : Date.now();
+            sess = {
+              id,
+              title: typeof persisted.title === 'string' ? persisted.title : `Session ${id}`,
+              directory: typeof persisted.directory === 'string' ? persisted.directory : process.cwd(),
+              time: { created: ts, updated: ts },
+              turnIndex: Array.isArray(persisted.turns) ? persisted.turns.length : 0,
+            };
+            sessions.set(id, sess);
+          }
+        }
+        if (!sess) {
+          sendJson(res, 404, { error: 'Session not found' });
+          return;
+        }
+        sendJson(res, 200, {
+          id: sess.id,
+          title: sess.title,
+          directory: sess.directory,
+          time: sess.time,
+        });
+        return;
+      }
+
+      const promptAsyncMatch = /^\/session\/([^/]+)\/prompt_async$/.exec(pathname);
+      if (method === 'POST' && promptAsyncMatch) {
+        const id = decodeURIComponent(promptAsyncMatch[1]);
+        const body = await readJsonBody(req);
+        const sess = getOrCreateSession(id);
+        const promptText = extractPromptFromRequestBody(body);
+        res.writeHead(204);
+        res.end();
+        runSessionTurn(sess, promptText).catch(() => {});
+        return;
+      }
+
+      const messageMatch = /^\/session\/([^/]+)\/message$/.exec(pathname);
+      if (method === 'POST' && messageMatch) {
+        const id = decodeURIComponent(messageMatch[1]);
+        const body = await readJsonBody(req);
+        const sess = getOrCreateSession(id);
+        const promptText = extractPromptFromRequestBody(body);
+        const result = await runSessionTurn(sess, promptText);
+        if (!res.writableEnded) {
+          sendJson(res, 200, result);
+        }
+        return;
+      }
+
+      const abortMatch = /^\/session\/([^/]+)\/abort$/.exec(pathname);
+      if (method === 'POST' && abortMatch) {
+        const id = decodeURIComponent(abortMatch[1]);
+        const controller = activeTurns.get(id);
+        if (controller) {
+          controller.abort(new Error('Aborted via HTTP endpoint'));
+        }
+        sendJson(res, 200, { aborted: true });
+        return;
+      }
+
+      if (method === 'GET' && (pathname === '/permission' || pathname === '/permissions')) {
+        sendJson(
+          res,
+          200,
+          [...pendingPermissions.values()].map((entry) => entry.record),
+        );
+        return;
+      }
+
+      const permV2Match = /^\/permissions?\/([^/]+)\/reply$/.exec(pathname);
+      const permV1Match = /^\/session\/([^/]+)\/permissions\/([^/]+)$/.exec(pathname);
+      if (method === 'POST' && (permV2Match || permV1Match)) {
+        const v1SessionId = permV1Match ? decodeURIComponent(permV1Match[1]) : null;
+        const permId = decodeURIComponent(permV2Match ? permV2Match[1] : permV1Match[2]);
+        const body = await readJsonBody(req);
+
+        // Atomic critical section (ZERO `await`s below): immune to concurrent reply/abort TOCTOU.
+        const entry = pendingPermissions.get(permId);
+
+        if (v1SessionId !== null) {
+          if (!entry) {
+            if (resolvedPermissions.get(permId) === v1SessionId) {
+              sendJson(res, 409, { error: 'Permission request already resolved', id: permId });
+            } else {
+              sendJson(res, 404, { error: 'Permission request not found for session', id: permId });
+            }
+            return;
+          }
+          if (entry.record.sessionID !== v1SessionId) {
+            sendJson(res, 404, { error: 'Permission request not found for session', id: permId });
+            return;
+          }
+        } else {
+          if (!entry) {
+            if (resolvedPermissions.has(permId)) {
+              sendJson(res, 409, { error: 'Permission request already resolved', id: permId });
+            } else {
+              sendJson(res, 404, { error: 'Permission request not found', id: permId });
+            }
+            return;
+          }
+        }
+
+        const reply = normalizePermissionReply(body.reply ?? body.response ?? body.decision);
+        pendingPermissions.delete(permId);
+        resolvedPermissions.set(permId, entry.record.sessionID);
+        broadcastSse({
+          type: 'permission.replied',
+          properties: {
+            sessionID: entry.record.sessionID,
+            requestID: permId,
+            reply,
+          },
+        });
+        entry.resolve({ reply, aborted: false });
+        sendJson(res, 200, { resolved: true, id: permId, reply });
+        return;
+      }
+
+      sendJson(res, 404, { error: `Not found: ${method} ${pathname}` });
+    } catch (err) {
+      if (!res.headersSent && !res.writableEnded) {
+        if (err instanceof URIError) {
+          sendJson(res, 400, { error: 'Malformed URI encoding' });
+        } else if (err instanceof TypeError && err.code === 'ERR_INVALID_URL') {
+          sendJson(res, 400, { error: 'Malformed request URL' });
+        } else if (err && typeof err === 'object' && err.statusCode === 413) {
+          sendJson(res, 413, { error: 'Payload Too Large' }, { Connection: 'close' });
+        } else if (err && typeof err === 'object' && err.statusCode === 400) {
+          sendJson(res, 400, { error: 'Bad Request' });
+        } else {
+          sendJson(res, 500, { error: 'Internal Server Error' });
+        }
+      }
+    }
+  });
+
+  server.on('connection', (socket) => {
+    openSockets.add(socket);
+    socket.once('close', () => openSockets.delete(socket));
+  });
+
+  let shuttingDownSignal = null;
+  const shutdown = (sig) => {
+    if (shuttingDownSignal !== null) {
+      terminateWithSignal(sig);
+      return;
+    }
+    shuttingDownSignal = sig;
+    for (const controller of activeTurns.values()) {
+      controller.abort(new Error('Server shutting down'));
+    }
+    for (const clientRes of sseClients) {
+      try {
+        clientRes.end();
+      } catch {
+        // Ignore.
+      }
+    }
+    sseClients.clear();
+    for (const socket of openSockets) {
+      try {
+        socket.destroy();
+      } catch {
+        // Ignore.
+      }
+    }
+    openSockets.clear();
+    server.close(() => terminateWithSignal(sig));
+    setTimeout(() => terminateWithSignal(sig), 40);
+  };
+
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
+
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(opts.port, opts.hostname, resolve);
+  });
+
+  const addr = server.address();
+  const actualPort = typeof addr === 'object' && addr ? addr.port : opts.port;
+  await writeStreamChunk(
+    process.stdout,
+    `opencode server listening on http://${opts.hostname}:${actualPort}\n`,
+  );
+}
+
+async function runBatch(opts) {
+  let promptText = opts.positional.join(' ').trim();
+  if (promptText.length === 0 && !process.stdin.isTTY) {
+    promptText = (await readAllStdinUtf8()).trim();
+  }
+
+  const sessionId =
+    opts.session && opts.session.trim().length > 0
+      ? opts.session.trim()
+      : generateSafeSessionId('ses');
+  const sessionsDir = resolveSessionsDir();
+  const sessionFile = path.join(sessionsDir, `${sanitizeSessionStorageKey(sessionId)}.json`);
+
+  const scenarioCfg = resolveScenario({
+    adapterId: 'opencode',
+    prompt: promptText,
+    turnIndex: 0,
+    env: process.env,
+  });
+  let scenario = scenarioCfg.scenario;
+  if (!scenarioCfg.hasExplicitScenario) {
+    const priorState = readJsonFileSafe(sessionFile);
+    if (shouldAutoResumeMemory(scenarioCfg, priorState)) {
+      scenario = 'resume-memory';
+    }
+  }
+  const now = () => Date.now();
+
+  const abortController = new AbortController();
+  let receivedSignal = null;
+  const onSignal = (sig) => {
+    if (receivedSignal !== null) {
+      terminateWithSignal(sig);
+      return;
+    }
+    receivedSignal = sig;
+    abortController.abort(new Error('Terminated by signal'));
+    setTimeout(() => terminateWithSignal(sig), 40);
+  };
+  process.on('SIGTERM', () => onSignal('SIGTERM'));
+  process.on('SIGINT', () => onSignal('SIGINT'));
+
+  await writeJsonLine({
+    type: 'step_start',
+    timestamp: now(),
+    sessionID: sessionId,
+    part: { type: 'step-start' },
+  });
+
+  if (scenario === 'crash') {
+    await writeJsonLine({
+      type: 'text',
+      timestamp: now(),
+      sessionID: sessionId,
+      part: { type: 'text', text: 'Starting work before crash...' },
+    });
+    await writeStreamChunk(
+      process.stderr,
+      `[fake-opencode] fatal: ${scenarioCfg.errorMessage || 'simulated mid-turn process crash'}\n`,
+    );
+    process.exit(Number.isInteger(scenarioCfg.exitCode) ? scenarioCfg.exitCode : 1);
+  }
+
+  if (scenario === 'rate-limit') {
+    const msg = scenarioCfg.errorMessage || '429 Too Many Requests: rate limit exceeded';
+    await writeJsonLine({
+      type: 'error',
+      timestamp: now(),
+      sessionID: sessionId,
+      error: { name: 'RateLimitError', data: { message: msg, statusCode: 429 } },
+    });
+    await writeStreamChunk(process.stderr, `[fake-opencode] ${msg}\n`);
+    process.exit(Number.isInteger(scenarioCfg.exitCode) ? scenarioCfg.exitCode : 1);
+  }
+
+  if (scenario === 'exit0-error') {
+    const msg = scenarioCfg.errorMessage || 'Simulated OpenCode exit-0 logical error';
+    await writeJsonLine({
+      type: 'error',
+      timestamp: now(),
+      sessionID: sessionId,
+      error: { name: 'UnknownError', data: { message: msg } },
+    });
+    return;
+  }
+
+  if (scenario === 'opencode-no-step-finish') {
+    await writeJsonLine({
+      type: 'text',
+      timestamp: now(),
+      sessionID: sessionId,
+      part: { type: 'text', text: 'Partial output without step_finish.' },
+    });
+    // Clean exit 0 WITHOUT emitting step_finish!
+    return;
+  }
+
+  if (scenario === 'hang' || scenario === 'permission-hang') {
+    await writeJsonLine({
+      type: 'text',
+      timestamp: now(),
+      sessionID: sessionId,
+      part: { type: 'text', text: 'Waiting indefinitely...' },
+    });
+    await waitUntilAborted(abortController.signal);
+    if (receivedSignal !== null) {
+      terminateWithSignal(receivedSignal);
+    }
+    return;
+  }
+
+  if (scenario === 'orphan-grandchild') {
+    const orphanPid = await spawnOrphanGrandchild({ orphanTtlMs: scenarioCfg.orphanTtlMs });
+    const marker = `ORPHAN_GRANDCHILD_PID=${orphanPid}`;
+    await writeJsonLine({
+      type: 'tool_use',
+      timestamp: now(),
+      sessionID: sessionId,
+      part: {
+        type: 'tool',
+        callID: 'call_orphan_1',
+        tool: 'bash',
+        state: {
+          status: 'completed',
+          input: { command: 'spawn-detached-worker' },
+          output: `${marker}\n`,
+        },
+      },
+    });
+    if (typeof scenarioCfg.delayMs === 'number' && scenarioCfg.delayMs > 0) {
+      await sleepAbortable(scenarioCfg.delayMs, abortController.signal);
+      if (abortController.signal.aborted) {
+        if (receivedSignal !== null) {
+          terminateWithSignal(receivedSignal);
+        }
+        return;
+      }
+    }
+    await writeJsonLine({
+      type: 'text',
+      timestamp: now(),
+      sessionID: sessionId,
+      part: { type: 'text', text: `Spawned ${marker}` },
+    });
+    await writeJsonLine({
+      type: 'step_finish',
+      timestamp: now(),
+      sessionID: sessionId,
+      part: {
+        type: 'step-finish',
+        reason: 'stop',
+        cost: 0.001,
+        tokens: { input: 80, output: 25, reasoning: 0, cache: { read: 0, write: 0 } },
+      },
+    });
+    return;
+  }
+
+  if (scenario === 'malformed-jsonl') {
+    const giantPayload = buildGiantPayload(scenarioCfg.oversizedBytes);
+    await writeStreamChunk(process.stdout, 'not-valid-json stray diagnostic banner\n');
+    await writeStreamChunk(process.stdout, '{"type":"broken","unterminated":\n');
+    await writeStreamChunk(process.stdout, '\n');
+    await writeJsonLine({
+      type: 'text',
+      timestamp: now(),
+      sessionID: sessionId,
+      part: { type: 'text', text: giantPayload },
+    });
+    await writeJsonLine({
+      type: 'step_finish',
+      timestamp: now(),
+      sessionID: sessionId,
+      part: {
+        type: 'step-finish',
+        reason: 'stop',
+        cost: 0.002,
+        tokens: { input: 95, output: 500, reasoning: 0, cache: { read: 0, write: 0 } },
+      },
+    });
+    return;
+  }
+
+  if (scenario === 'happy-tools') {
+    await writeJsonLine({
+      type: 'tool_use',
+      timestamp: now(),
+      sessionID: sessionId,
+      part: {
+        type: 'tool',
+        callID: 'call_1',
+        tool: 'read',
+        state: {
+          status: 'completed',
+          input: { filePath: 'README.md' },
+          output: '# README\nSimulated read output.',
+        },
+      },
+    });
+    await writeJsonLine({
+      type: 'text',
+      timestamp: now(),
+      sessionID: sessionId,
+      part: {
+        type: 'text',
+        text: scenarioCfg.replyText || 'Read README.md and completed tool execution.',
+      },
+    });
+    await writeJsonLine({
+      type: 'step_finish',
+      timestamp: now(),
+      sessionID: sessionId,
+      part: {
+        type: 'step-finish',
+        reason: 'stop',
+        cost: 0.0015,
+        tokens: { input: 95, output: 34, reasoning: 8, cache: { read: 10, write: 0 } },
+      },
+    });
+    return;
+  }
+
+  if (scenario === 'resume-memory') {
+    const priorState = readJsonFileSafe(sessionFile);
+    const { replyText, nextState } = processResumeMemoryTurn(sessionId, promptText, priorState);
+    writeJsonFileAtomicPrivate(sessionFile, nextState);
+    await writeJsonLine({
+      type: 'text',
+      timestamp: now(),
+      sessionID: sessionId,
+      part: { type: 'text', text: replyText },
+    });
+    await writeJsonLine({
+      type: 'step_finish',
+      timestamp: now(),
+      sessionID: sessionId,
+      part: {
+        type: 'step-finish',
+        reason: 'stop',
+        cost: 0.0012,
+        tokens: { input: 90, output: 30, reasoning: 5, cache: { read: 5, write: 0 } },
+      },
+    });
+    return;
+  }
+
+  // Default: happy-chat
+  const cleaned = stripScenarioMarkers(promptText);
+  const reply =
+    scenarioCfg.replyText ||
+    (cleaned.length > 0 ? `Hello from fake-opencode! Echo: ${cleaned}` : 'Hello from fake-opencode!');
+  await writeJsonLine({
+    type: 'text',
+    timestamp: now(),
+    sessionID: sessionId,
+    part: { type: 'text', text: reply },
+  });
+  await writeJsonLine({
+    type: 'step_finish',
+    timestamp: now(),
+    sessionID: sessionId,
+    part: {
+      type: 'step-finish',
+      reason: 'stop',
+      cost: 0.0015,
+      tokens: { input: 95, output: 34, reasoning: 8, cache: { read: 10, write: 0 } },
+    },
+  });
+  if (receivedSignal !== null) {
+    terminateWithSignal(receivedSignal);
+  }
+}
+
+async function main() {
+  const opts = parseArgs(process.argv.slice(2));
+  if (opts.version) {
+    await writeStreamChunk(process.stdout, '1.2.0 (fake-opencode)\n');
+    process.exit(0);
+  }
+  if (opts.subcommand === 'serve') {
+    await runServe(opts);
+    return;
+  }
+  await runBatch(opts);
+}
+
+main().catch(async (err) => {
+  await writeStreamChunk(
+    process.stderr,
+    `[fake-opencode] unexpected error: ${safeErrorMessage(err)}\n`,
+  );
+  process.exit(1);
+});

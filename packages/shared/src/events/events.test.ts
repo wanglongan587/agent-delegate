@@ -1,0 +1,551 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import {
+  CANONICAL_AGENT_EVENT_TYPES,
+  type CanonicalAgentEvent,
+  CanonicalAgentEventSchema,
+  EventEnvelopeSchema,
+  isDefinedJsonPayload,
+  isJsonSerializableValue,
+  toAgentBusEventType,
+  WsClientFrameSchema,
+  WsServerFrameSchema,
+} from './index.js';
+
+const BASE = {
+  runId: 'run_01',
+  sessionId: 'ses_01',
+  timestamp: '2026-11-26T09:00:00.000Z',
+};
+
+const PTR = {
+  filePath: '/state/logs/run_01/agent.jsonl',
+  byteOffset: 128,
+  byteLength: 64,
+};
+
+describe('CanonicalAgentEvent 11-variant discriminated union', () => {
+  it('parses and narrows all 11 canonical event variants including optional edge cases', () => {
+    assert.equal(CANONICAL_AGENT_EVENT_TYPES.length, 11);
+
+    const samples: unknown[] = [
+      { ...BASE, type: 'turn_started', adapterId: 'claude-code' },
+      { ...BASE, type: 'turn_started', adapterId: 'codex', nativeSessionId: 'thr_123' },
+      { ...BASE, type: 'text_delta', delta: '' },
+      { ...BASE, type: 'text_delta', delta: '你好，世界 🚀' },
+      { ...BASE, type: 'thinking_delta', delta: 'Evaluating DAG...' },
+      {
+        ...BASE,
+        type: 'tool_call_started',
+        toolCallId: 'tc_1',
+        toolName: 'Read',
+        category: 'read',
+        input: { path: 'SPEC.md' },
+        rawPointer: PTR,
+      },
+      {
+        ...BASE,
+        type: 'tool_call_updated',
+        toolCallId: 'tc_1',
+        category: 'read',
+        outputDelta: 'line 1\n',
+      },
+      {
+        ...BASE,
+        type: 'tool_call_finished',
+        toolCallId: 'tc_1',
+        toolName: 'Read',
+        category: 'read',
+        output: { lines: 10 },
+        isError: false,
+        rawPointer: PTR,
+      },
+      {
+        ...BASE,
+        type: 'permission_requested',
+        requestId: 'req_1',
+        toolName: 'Bash',
+        category: 'bash',
+        description: 'Run test command',
+        targetPaths: ['packages/shared'],
+        command: 'pnpm test',
+      },
+      {
+        ...BASE,
+        type: 'permission_resolved',
+        requestId: 'req_1',
+        decision: 'allow_once',
+        reason: 'Approved by user',
+      },
+      {
+        ...BASE,
+        type: 'usage_updated',
+        inputTokens: 1200,
+        outputTokens: 350,
+        cachedInputTokens: 800,
+        reasoningTokens: 100,
+        costUsd: 0.0125,
+      },
+      {
+        ...BASE,
+        type: 'turn_completed',
+        nativeSessionId: 'ses_native_ok',
+        stopReason: 'end_turn',
+        durationMs: 1420.5,
+      },
+      {
+        ...BASE,
+        type: 'turn_failed',
+        reason: 'error',
+        message: 'Process killed by signal',
+        exitCode: null,
+      },
+      {
+        ...BASE,
+        type: 'turn_failed',
+        nativeSessionId: 'ses_native_fail',
+        reason: 'rate_limited',
+        message: '429 Too Many Requests',
+        exitCode: 0,
+      },
+      {
+        ...BASE,
+        type: 'turn_failed',
+        reason: 'aborted',
+        message: 'Aborted by user',
+      },
+    ];
+
+    const seenTypes = new Set<string>();
+    for (const sample of samples) {
+      const parsed: CanonicalAgentEvent = CanonicalAgentEventSchema.parse(
+        JSON.parse(JSON.stringify(sample)),
+      );
+      seenTypes.add(parsed.type);
+      assert.equal(toAgentBusEventType(parsed.type), `agent.${parsed.type}`);
+    }
+    assert.equal(seenTypes.size, 11);
+  });
+
+  it('rejects malformed canonical event variants and unsafe session identifiers', () => {
+    const invalidEvents: unknown[] = [
+      { ...BASE, type: 'unknown_event' },
+      // turn_completed missing nativeSessionId or flag-injected nativeSessionId
+      { ...BASE, type: 'turn_completed' },
+      { ...BASE, type: 'turn_completed', nativeSessionId: '--bad' },
+      // tool_call_started / finished missing rawPointer
+      { ...BASE, type: 'tool_call_started', toolCallId: 'tc_1', toolName: 'Read', category: 'read' },
+      { ...BASE, type: 'tool_call_finished', toolCallId: 'tc_1', category: 'read', isError: false },
+      // usage_updated with negative/float/unsafe tokens or non-finite costUsd
+      { ...BASE, type: 'usage_updated', inputTokens: -1, outputTokens: 0 },
+      { ...BASE, type: 'usage_updated', inputTokens: 1.2, outputTokens: 0 },
+      { ...BASE, type: 'usage_updated', inputTokens: 2 ** 53, outputTokens: 0 },
+      { ...BASE, type: 'usage_updated', inputTokens: 0, outputTokens: 2 ** 53 },
+      {
+        ...BASE,
+        type: 'usage_updated',
+        inputTokens: 0,
+        outputTokens: 0,
+        cachedInputTokens: 2 ** 53,
+      },
+      {
+        ...BASE,
+        type: 'usage_updated',
+        inputTokens: 0,
+        outputTokens: 0,
+        reasoningTokens: 2 ** 53,
+      },
+      { ...BASE, type: 'usage_updated', inputTokens: 10, outputTokens: 10, costUsd: Infinity },
+      // turn_failed with invalid reason, whitespace-only message, or unsafe exitCode
+      { ...BASE, type: 'turn_failed', reason: 'timeout', message: 'Timed out' },
+      { ...BASE, type: 'turn_failed', reason: 'error', message: '   ' },
+      { ...BASE, type: 'turn_failed', reason: 'error', message: 'boom', exitCode: 2 ** 53 },
+      // calendar roll-over timestamp rejected
+      { ...BASE, timestamp: '2026-02-30T00:00:00Z', type: 'text_delta', delta: 'x' },
+      // whitespace-only filePath in RawLogPointer rejected
+      {
+        ...BASE,
+        type: 'tool_call_started',
+        toolCallId: 'tc_1',
+        toolName: 'Read',
+        category: 'read',
+        rawPointer: { filePath: '   ', byteOffset: 0, byteLength: 10 },
+      },
+    ];
+    for (const invalid of invalidEvents) {
+      assert.equal(CanonicalAgentEventSchema.safeParse(invalid).success, false);
+    }
+
+    // Valid whitespace-only streaming deltas MUST remain accepted
+    assert.equal(
+      CanonicalAgentEventSchema.parse({ ...BASE, type: 'text_delta', delta: '   \n' }).type,
+      'text_delta',
+    );
+    assert.equal(
+      CanonicalAgentEventSchema.parse({ ...BASE, type: 'thinking_delta', delta: '\n\t' }).type,
+      'thinking_delta',
+    );
+    assert.equal(
+      CanonicalAgentEventSchema.parse({
+        ...BASE,
+        type: 'tool_call_updated',
+        toolCallId: 'tc_1',
+        category: 'bash',
+        outputDelta: '  \n',
+      }).type,
+      'tool_call_updated',
+    );
+    // Number.MAX_SAFE_INTEGER accepted for token counts
+    assert.equal(
+      CanonicalAgentEventSchema.parse({
+        ...BASE,
+        type: 'usage_updated',
+        inputTokens: Number.MAX_SAFE_INTEGER,
+        outputTokens: Number.MAX_SAFE_INTEGER,
+      }).type,
+      'usage_updated',
+    );
+  });
+});
+
+describe('EventEnvelope, WsClientFrame & WsServerFrame cursor bus contracts', () => {
+  it('validates EventEnvelope seq_id >= 1 and nullable scope fields', () => {
+    const env = EventEnvelopeSchema.parse({
+      seq_id: 1,
+      event_type: 'agent.turn_started',
+      workspace_id: null,
+      channel_id: null,
+      run_id: 'run_01',
+      created_at: '2026-11-26T09:00:00.000Z',
+      payload: { type: 'turn_started' },
+    });
+    assert.equal(env.seq_id, 1);
+
+    assert.equal(
+      EventEnvelopeSchema.safeParse({ ...env, seq_id: 0 }).success,
+      false,
+    );
+    assert.equal(
+      EventEnvelopeSchema.safeParse({ ...env, seq_id: -1 }).success,
+      false,
+    );
+    assert.equal(
+      EventEnvelopeSchema.safeParse({ ...env, seq_id: 2 ** 53 }).success,
+      false,
+    );
+    assert.equal(
+      EventEnvelopeSchema.parse({ ...env, seq_id: Number.MAX_SAFE_INTEGER }).seq_id,
+      Number.MAX_SAFE_INTEGER,
+    );
+
+    // Payload must be present and defined (null/primitives/arrays/objects allowed; omitted or undefined rejected)
+    const { payload: _omitted, ...envWithoutPayload } = env;
+    assert.equal(EventEnvelopeSchema.safeParse(envWithoutPayload).success, false);
+    assert.equal(EventEnvelopeSchema.safeParse({ ...env, payload: undefined }).success, false);
+    assert.equal(EventEnvelopeSchema.safeParse({ ...env, payload: Number.NaN }).success, false);
+    for (const validPayload of [null, false, 0, '', ['a'], { ok: true }]) {
+      assert.equal(
+        EventEnvelopeSchema.safeParse({ ...env, payload: validPayload }).success,
+        true,
+      );
+    }
+  });
+
+  it('deeply validates EventEnvelope.payload against nested non-JSON values, cycles, non-plain objects, and accepts shared DAGs', () => {
+    const baseEnv = {
+      seq_id: 42,
+      event_type: 'agent.text_delta',
+      workspace_id: 'ws_1',
+      channel_id: null,
+      run_id: 'run_01',
+      created_at: '2026-11-26T09:00:00.000Z',
+    };
+
+    // Circular object, circular array, and indirect 2-node cycle
+    const circularObj: Record<string, unknown> = { ok: true };
+    circularObj.self = circularObj;
+
+    const circularArr: unknown[] = [1];
+    circularArr.push(circularArr);
+
+    const cycleA: Record<string, unknown> = {};
+    const cycleB: Record<string, unknown> = { a: cycleA };
+    cycleA.b = cycleB;
+
+    // Sparse arrays & arrays with invalid metadata/subclasses
+    // eslint-disable-next-line no-sparse-arrays
+    const sparseArr: unknown[] = [, , 'x'];
+    const sparseWithExtra = new Array<unknown>(2);
+    sparseWithExtra[1] = 'x';
+    Object.defineProperty(sparseWithExtra, 'extra', { value: 1, enumerable: true });
+
+    const arrWithExtraProp: unknown[] = [1];
+    Object.defineProperty(arrWithExtraProp, 'extra', { value: 'dropped', enumerable: true });
+
+    const arrWithSymbol: unknown[] = [1];
+    Object.defineProperty(arrWithSymbol, Symbol('arrSym'), { value: 1, enumerable: true });
+
+    const arrWithNonEnumToJson: unknown[] = [1];
+    Object.defineProperty(arrWithNonEnumToJson, 'toJSON', {
+      value: () => 'custom',
+      enumerable: false,
+    });
+
+    class CustomArray extends Array<unknown> {}
+    const customArr = new CustomArray();
+    customArr.push(1);
+
+    // Objects with custom toJSON, symbol keys, throwing getters, and revoked proxy
+    const throwingToJson = {
+      a: 1,
+      toJSON() {
+        throw new Error('boom');
+      },
+    };
+    const bigIntToJson = {
+      toJSON() {
+        return 1n;
+      },
+    };
+    const nonEnumToJson: Record<string, unknown> = { a: 1 };
+    Object.defineProperty(nonEnumToJson, 'toJSON', {
+      value: () => ({ replaced: true }),
+      enumerable: false,
+    });
+    const symbolKeyedObj = { [Symbol('k')]: 1 };
+    const throwingGetterObj = {
+      get bad(): unknown {
+        throw new Error('getter boom');
+      },
+    };
+    const throwingGetterArr: unknown[] = [];
+    Object.defineProperty(throwingGetterArr, 0, {
+      get() {
+        throw new Error('index getter boom');
+      },
+      enumerable: true,
+    });
+    const revocable = Proxy.revocable({}, {});
+    revocable.revoke();
+
+    class CustomBox {
+      readonly value = 1;
+    }
+
+    const rejectedPayloads: Array<[string, unknown]> = [
+      ['top-level undefined', undefined],
+      ['top-level NaN', Number.NaN],
+      ['top-level Infinity', Number.POSITIVE_INFINITY],
+      ['top-level -Infinity', Number.NEGATIVE_INFINITY],
+      ['top-level BigInt', 1n],
+      ['top-level function', () => {}],
+      ['top-level Symbol', Symbol('top')],
+      ['nested { a: NaN }', { a: Number.NaN }],
+      ['nested { a: Infinity }', { a: Number.POSITIVE_INFINITY }],
+      ['nested { a: -Infinity }', { a: Number.NEGATIVE_INFINITY }],
+      ['nested { a: undefined }', { a: undefined }],
+      ['nested { a: 1n }', { a: 1n }],
+      ['nested { fn: () => {} }', { fn: () => {} }],
+      ['nested { s: Symbol() }', { s: Symbol('nested') }],
+      ['deeply nested { deep: { arr: [1, NaN] } }', { deep: { arr: [1, Number.NaN] } }],
+      ['nested array [1, NaN]', [1, Number.NaN]],
+      ['nested array [1, undefined]', [1, undefined]],
+      ['nested array [1n]', [1n]],
+      ['nested array [() => {}]', [() => {}]],
+      ['circular object', circularObj],
+      ['circular array', circularArr],
+      ['indirect 2-node cycle', cycleA],
+      ['sparse array [, , "x"]', sparseArr],
+      ['sparse array with extra prop', sparseWithExtra],
+      ['array with extra enumerable prop', arrWithExtraProp],
+      ['array with symbol key', arrWithSymbol],
+      ['array with non-enumerable toJSON', arrWithNonEnumToJson],
+      ['Array subclass instance', customArr],
+      ['Map instance', new Map([['a', 1]])],
+      ['Set instance', new Set([1])],
+      ['RegExp instance', /abc/],
+      ['Date instance', new Date('2026-11-26T09:00:00.000Z')],
+      ['Error instance', new Error('err')],
+      ['Uint8Array instance', new Uint8Array([1, 2, 3])],
+      ['custom class instance', new CustomBox()],
+      ['symbol-keyed object', symbolKeyedObj],
+      ['object with throwing toJSON', throwingToJson],
+      ['object with BigInt toJSON', bigIntToJson],
+      ['object with non-enumerable toJSON', nonEnumToJson],
+      ['object with throwing getter', throwingGetterObj],
+      ['array with throwing getter', throwingGetterArr],
+      ['revoked Proxy', revocable.proxy],
+    ];
+
+    for (const [label, payload] of rejectedPayloads) {
+      assert.equal(
+        isJsonSerializableValue(payload),
+        false,
+        `Expected isJsonSerializableValue to reject ${label}`,
+      );
+      assert.equal(
+        isDefinedJsonPayload(payload),
+        false,
+        `Expected isDefinedJsonPayload to reject ${label}`,
+      );
+      assert.equal(
+        EventEnvelopeSchema.safeParse({ ...baseEnv, payload }).success,
+        false,
+        `Expected EventEnvelopeSchema to reject ${label}`,
+      );
+    }
+
+    // Shared non-circular DAG references, null-prototype plain objects, frozen values & deep trees MUST pass
+    const sharedLeaf = { k: 1, tags: ['a', 'b'] };
+    const diamondDag = {
+      left: { ref: sharedLeaf },
+      right: { ref: sharedLeaf },
+      list: [sharedLeaf, sharedLeaf],
+    };
+    const nullProtoObj: Record<string, unknown> = Object.create(null);
+    nullProtoObj.key = 'value';
+    nullProtoObj.nested = [1, true, null];
+
+    const frozenObj = Object.freeze({
+      nested: Object.freeze([1, 'two', Object.freeze({ ok: true })]),
+    });
+
+    // Deeply nested acyclic chain (2000 levels) must not stack-overflow
+    let deepChain: Record<string, unknown> = { leaf: 'ok' };
+    for (let i = 0; i < 2000; i += 1) {
+      deepChain = { next: deepChain };
+    }
+
+    const validPayloads: Array<[string, unknown]> = [
+      ['null', null],
+      ['boolean false', false],
+      ['boolean true', true],
+      ['zero', 0],
+      ['negative zero', -0],
+      ['finite float', 3.14159],
+      ['empty string', ''],
+      ['unicode string', '你好 🚀'],
+      ['array with null & primitives', [1, null, true, 'x']],
+      ['nested plain object', { nested: { ok: true, arr: [1, { b: null }] } }],
+      ['shared non-circular DAG', diamondDag],
+      ['null-prototype object', nullProtoObj],
+      ['recursively frozen object', frozenObj],
+      ['deeply nested 2000-level object', deepChain],
+    ];
+
+    for (const [label, payload] of validPayloads) {
+      assert.equal(
+        isJsonSerializableValue(payload),
+        true,
+        `Expected isJsonSerializableValue to accept ${label}`,
+      );
+      const parsed = EventEnvelopeSchema.safeParse({ ...baseEnv, payload });
+      assert.equal(parsed.success, true, `Expected EventEnvelopeSchema to accept ${label}`);
+      // Every accepted envelope MUST serialize cleanly via JSON.stringify
+      assert.doesNotThrow(() => JSON.stringify(parsed.success ? parsed.data : null));
+    }
+  });
+
+  it('validates all WsClientFrame and WsServerFrame variants including cursor bounds and truncation invariants', () => {
+    assert.equal(WsClientFrameSchema.parse({ type: 'auth', token: 'secret' }).type, 'auth');
+    assert.equal(
+      WsClientFrameSchema.parse({ type: 'auth', token: 'secret', after_seq: 0 }).type,
+      'auth',
+    );
+    assert.equal(
+      WsClientFrameSchema.parse({
+        type: 'auth',
+        token: 'secret',
+        after_seq: Number.MAX_SAFE_INTEGER,
+      }).type,
+      'auth',
+    );
+    assert.equal(
+      WsClientFrameSchema.parse({ type: 'subscribe', after_seq: 0 }).type,
+      'subscribe',
+    );
+    assert.equal(WsClientFrameSchema.parse({ type: 'ping' }).type, 'ping');
+
+    assert.equal(WsClientFrameSchema.safeParse({ type: 'auth', token: '' }).success, false);
+    assert.equal(WsClientFrameSchema.safeParse({ type: 'auth', token: '   ' }).success, false);
+    assert.equal(
+      WsClientFrameSchema.safeParse({ type: 'auth', token: 'secret', after_seq: 2 ** 53 }).success,
+      false,
+    );
+    assert.equal(
+      WsClientFrameSchema.safeParse({ type: 'subscribe', after_seq: -1 }).success,
+      false,
+    );
+    assert.equal(
+      WsClientFrameSchema.safeParse({ type: 'subscribe', after_seq: 1.5 }).success,
+      false,
+    );
+    assert.equal(
+      WsClientFrameSchema.safeParse({ type: 'subscribe', after_seq: 2 ** 53 }).success,
+      false,
+    );
+
+    // Server frames: 0 is valid on empty log for authenticated & replay_complete
+    assert.equal(
+      WsServerFrameSchema.parse({ type: 'authenticated', latest_seq_id: 0 }).type,
+      'authenticated',
+    );
+    assert.equal(
+      WsServerFrameSchema.parse({
+        type: 'authenticated',
+        latest_seq_id: Number.MAX_SAFE_INTEGER,
+      }).type,
+      'authenticated',
+    );
+    assert.equal(
+      WsServerFrameSchema.safeParse({ type: 'authenticated', latest_seq_id: 2 ** 53 }).success,
+      false,
+    );
+    assert.equal(
+      WsServerFrameSchema.parse({ type: 'replay_complete', through_seq_id: 0 }).type,
+      'replay_complete',
+    );
+    assert.equal(
+      WsServerFrameSchema.safeParse({ type: 'replay_complete', through_seq_id: 2 ** 53 }).success,
+      false,
+    );
+    assert.equal(
+      WsServerFrameSchema.parse({
+        type: 'replay_truncated',
+        requested_after_seq: 0,
+        earliest_seq_id: 10,
+        latest_seq_id: 50,
+      }).type,
+      'replay_truncated',
+    );
+    assert.equal(WsServerFrameSchema.parse({ type: 'pong' }).type, 'pong');
+    assert.equal(
+      WsServerFrameSchema.parse({
+        type: 'error',
+        code: 'UNAUTHORIZED',
+        message: 'Invalid token',
+      }).type,
+      'error',
+    );
+
+    // replay_truncated ordering & safe integer rejections
+    for (const badTruncated of [
+      { type: 'replay_truncated', requested_after_seq: 0, earliest_seq_id: 0, latest_seq_id: 10 },
+      { type: 'replay_truncated', requested_after_seq: 0, earliest_seq_id: 50, latest_seq_id: 10 },
+      { type: 'replay_truncated', requested_after_seq: 10, earliest_seq_id: 10, latest_seq_id: 50 },
+      { type: 'replay_truncated', requested_after_seq: 15, earliest_seq_id: 10, latest_seq_id: 50 },
+      {
+        type: 'replay_truncated',
+        requested_after_seq: 0,
+        earliest_seq_id: 10,
+        latest_seq_id: 2 ** 53,
+      },
+    ]) {
+      assert.equal(
+        WsServerFrameSchema.safeParse(badTruncated).success,
+        false,
+        `Expected WsServerFrameSchema to reject: ${JSON.stringify(badTruncated)}`,
+      );
+    }
+  });
+});

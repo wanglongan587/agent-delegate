@@ -1,0 +1,14 @@
+packages:
+  - "packages/*"
+
+onlyBuiltDependencies: []
+allowBuilds: {}
+dangerouslyAllowAllBuilds: false
+ignoredOptionalDependencies:
+  - bufferutil
+  - utf-8-validate
+
+overrides:
+  "@types/node": "^22.20.7"
+minimumReleaseAgeExclude:
+  - "@types/node@22.20.7"

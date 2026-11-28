@@ -1,0 +1,194 @@
+import { z } from 'zod/v4';
+import { EphemeralAgentSpecSchema } from './agents.js';
+import {
+  AdapterIdSchema,
+  ExecutionPlanStatusSchema,
+  SubtaskRunStatusSchema,
+  SubtaskStatusSchema,
+  TurnFailureReasonSchema,
+  WorktreeBaselineModeSchema,
+  WorktreeStatusSchema,
+} from './enums.js';
+import {
+  EntityIdSchema,
+  IsoDateTimeSchema,
+  NonEmptyStringSchema,
+  PositiveSafeIntSchema,
+  RepoRelativeAllowPathSchema,
+  SafeCliSessionIdSchema,
+  SafeIntSchema,
+} from './primitives.js';
+
+/**
+ * IntegrationWorktree — isolated convergence worktree (`integration/<plan-id>`) belonging to an ExecutionPlan.
+ */
+export const IntegrationWorktreeSchema = z
+  .object({
+    planId: EntityIdSchema,
+    workspaceId: EntityIdSchema,
+    repoPath: NonEmptyStringSchema,
+    targetBranch: NonEmptyStringSchema,
+    baseRef: NonEmptyStringSchema,
+    baselineMode: WorktreeBaselineModeSchema,
+    dirtySnapshotCommit: NonEmptyStringSchema.nullable(),
+    branchName: NonEmptyStringSchema,
+    worktreePath: NonEmptyStringSchema,
+    status: WorktreeStatusSchema,
+    createdAt: IsoDateTimeSchema,
+    cleanedAt: IsoDateTimeSchema.nullable(),
+  })
+  .superRefine((wt, ctx) => {
+    if (wt.baselineMode === 'dirty_snapshot' && wt.dirtySnapshotCommit === null) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['dirtySnapshotCommit'],
+        message: 'dirtySnapshotCommit is required when baselineMode is "dirty_snapshot".',
+      });
+    }
+    if (wt.baselineMode === 'clean_head' && wt.dirtySnapshotCommit !== null) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['dirtySnapshotCommit'],
+        message: 'dirtySnapshotCommit must be null when baselineMode is "clean_head".',
+      });
+    }
+  });
+export type IntegrationWorktree = z.infer<typeof IntegrationWorktreeSchema>;
+
+/**
+ * ExecutionPlan — directed acyclic task graph proposed by a Planner and confirmed by the user.
+ */
+export const ExecutionPlanSchema = z
+  .object({
+    id: EntityIdSchema,
+    workspaceId: EntityIdSchema,
+    plannerChannelId: EntityIdSchema,
+    requirementCardId: EntityIdSchema.nullable(),
+    plannerAgentId: EntityIdSchema,
+    title: NonEmptyStringSchema,
+    summary: NonEmptyStringSchema,
+    status: ExecutionPlanStatusSchema,
+    targetBranch: NonEmptyStringSchema.nullable(),
+    baseRef: NonEmptyStringSchema.nullable(),
+    baselineMode: WorktreeBaselineModeSchema.nullable(),
+    dirtySnapshotCommit: NonEmptyStringSchema.nullable(),
+    integrationBranch: NonEmptyStringSchema.nullable(),
+    integrationWorktreePath: NonEmptyStringSchema.nullable(),
+    deliverySummary: z.string().nullable(),
+    verificationNotes: z.string().nullable(),
+    approvedAt: IsoDateTimeSchema.nullable(),
+    mergedAt: IsoDateTimeSchema.nullable(),
+    createdAt: IsoDateTimeSchema,
+    updatedAt: IsoDateTimeSchema,
+  })
+  .superRefine((plan, ctx) => {
+    if (plan.baselineMode === 'dirty_snapshot' && plan.dirtySnapshotCommit === null) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['dirtySnapshotCommit'],
+        message: 'dirtySnapshotCommit is required when baselineMode is "dirty_snapshot".',
+      });
+    }
+    if (plan.baselineMode !== 'dirty_snapshot' && plan.dirtySnapshotCommit !== null) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['dirtySnapshotCommit'],
+        message: 'dirtySnapshotCommit must be null unless baselineMode is "dirty_snapshot".',
+      });
+    }
+  });
+export type ExecutionPlan = z.infer<typeof ExecutionPlanSchema>;
+
+/**
+ * SubtaskWorktree — isolated Git worktree (`subtask/<plan-id>/<subtask-id>`) cut from the IntegrationWorktree.
+ */
+export const SubtaskWorktreeSchema = z.object({
+  subtaskId: EntityIdSchema,
+  planId: EntityIdSchema,
+  integrationBranch: NonEmptyStringSchema,
+  baseCommit: NonEmptyStringSchema,
+  branchName: NonEmptyStringSchema,
+  worktreePath: NonEmptyStringSchema,
+  allowPaths: z.array(RepoRelativeAllowPathSchema),
+  status: WorktreeStatusSchema,
+  createdAt: IsoDateTimeSchema,
+  cleanedAt: IsoDateTimeSchema.nullable(),
+});
+export type SubtaskWorktree = z.infer<typeof SubtaskWorktreeSchema>;
+
+/**
+ * Subtask — minimal dispatch and verification unit within an ExecutionPlan DAG.
+ */
+export const SubtaskSchema = z
+  .object({
+    id: EntityIdSchema,
+    planId: EntityIdSchema,
+    title: NonEmptyStringSchema,
+    prompt: NonEmptyStringSchema,
+    dependsOn: z.array(EntityIdSchema).default([]),
+    assigneeRosterId: EntityIdSchema.nullable(),
+    ephemeralSpec: EphemeralAgentSpecSchema.nullable(),
+    allowPaths: z.array(RepoRelativeAllowPathSchema).default([]),
+    verifyCommand: NonEmptyStringSchema.nullable(),
+    optional: z.boolean().default(false),
+    status: SubtaskStatusSchema,
+    baseCommit: NonEmptyStringSchema.nullable(),
+    subtaskBranch: NonEmptyStringSchema.nullable(),
+    subtaskWorktreePath: NonEmptyStringSchema.nullable(),
+    cliSessionId: SafeCliSessionIdSchema.nullable(),
+    sandboxPath: NonEmptyStringSchema.nullable(),
+    latestSummary: z.string().nullable(),
+    latestReviewFeedback: z.string().nullable(),
+    mergedCommit: NonEmptyStringSchema.nullable(),
+    createdAt: IsoDateTimeSchema,
+    updatedAt: IsoDateTimeSchema,
+  })
+  .superRefine((st, ctx) => {
+    const hasRoster = st.assigneeRosterId !== null;
+    const hasEphemeral = st.ephemeralSpec !== null;
+    if (hasRoster === hasEphemeral) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['assigneeRosterId'],
+        message: 'Exactly one of assigneeRosterId or ephemeralSpec must be non-null.',
+      });
+    }
+    if (st.dependsOn.includes(st.id)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['dependsOn'],
+        message: `Subtask "${st.id}" cannot depend on itself.`,
+      });
+    }
+    if (new Set(st.dependsOn).size !== st.dependsOn.length) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['dependsOn'],
+        message: `Subtask "${st.id}" contains duplicate dependency IDs in dependsOn.`,
+      });
+    }
+  });
+export type Subtask = z.infer<typeof SubtaskSchema>;
+
+/**
+ * SubtaskRun — single execution attempt of a Subtask in `subtask_runs`.
+ */
+export const SubtaskRunSchema = z.object({
+  id: EntityIdSchema,
+  subtaskId: EntityIdSchema,
+  processRunId: EntityIdSchema.nullable(),
+  attemptNumber: PositiveSafeIntSchema,
+  adapterId: AdapterIdSchema,
+  cliSessionId: SafeCliSessionIdSchema.nullable(),
+  status: SubtaskRunStatusSchema,
+  summary: z.string().nullable(),
+  verifyExitCode: SafeIntSchema.nullable(),
+  verifyOutputTail: z.string().nullable(),
+  outOfScopePaths: z.array(NonEmptyStringSchema).default([]),
+  reviewerFeedback: z.string().nullable(),
+  failureReason: TurnFailureReasonSchema.nullable(),
+  errorMessage: z.string().nullable(),
+  startedAt: IsoDateTimeSchema,
+  finishedAt: IsoDateTimeSchema.nullable(),
+});
+export type SubtaskRun = z.infer<typeof SubtaskRunSchema>;

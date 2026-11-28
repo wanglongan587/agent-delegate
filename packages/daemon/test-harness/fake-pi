@@ -1,0 +1,648 @@
+#!/usr/bin/env node
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  buildGiantPayload,
+  ensurePrivateDirSync,
+  expandEqualsFlags,
+  extractMemoryFacts,
+  generateSafeSessionId,
+  installStdioGuards,
+  readAllStdinUtf8,
+  readJsonFileSafe,
+  resolveScenario,
+  safeErrorMessage,
+  sleepAbortable,
+  spawnOrphanGrandchild,
+  stripScenarioMarkers,
+  terminateWithSignal,
+  waitUntilAborted,
+  writeJsonLine,
+  writeStreamChunk,
+} from './scenario-controller.mjs';
+
+installStdioGuards();
+
+const DEFAULT_MODELS = [
+  'anthropic/claude-sonnet-4-5',
+  'openai/gpt-5-codex',
+  'deepseek/deepseek-chat',
+];
+
+const DEFAULT_TOOLS = ['read', 'edit', 'write', 'bash', 'grep', 'find', 'ls'];
+
+const PI_VALUE_FLAGS = new Set([
+  '--mode',
+  '--session',
+  '--model',
+  '-m',
+  '--tools',
+  '--system-prompt',
+  '--append-system-prompt',
+]);
+
+function parseArgs(argv) {
+  const opts = {
+    version: false,
+    listModels: false,
+    mode: 'text',
+    session: null,
+    model: 'anthropic/claude-sonnet-4-5',
+    tools: null,
+    noTools: false,
+    offline: false,
+    noExtensions: false,
+    noMcp: false,
+    print: false,
+    systemPrompt: null,
+    appendSystemPrompt: null,
+    positional: [],
+  };
+
+  const expanded = expandEqualsFlags(argv, PI_VALUE_FLAGS);
+  let afterDoubleDash = false;
+  for (let i = 0; i < expanded.length; i += 1) {
+    const arg = expanded[i];
+    if (afterDoubleDash) {
+      opts.positional.push(arg);
+      continue;
+    }
+    if (arg === '--') {
+      afterDoubleDash = true;
+      continue;
+    }
+    switch (arg) {
+      case '--version':
+      case '-v':
+        opts.version = true;
+        break;
+      case '--list-models':
+        opts.listModels = true;
+        break;
+      case '--mode':
+        opts.mode = expanded[++i] ?? opts.mode;
+        break;
+      case '--session':
+        opts.session = expanded[++i] ?? null;
+        break;
+      case '--model':
+      case '-m':
+        opts.model = expanded[++i] ?? opts.model;
+        break;
+      case '--tools':
+        opts.tools = expanded[++i] ?? '';
+        break;
+      case '--no-tools':
+        opts.noTools = true;
+        break;
+      case '--offline':
+        opts.offline = true;
+        break;
+      case '--no-extensions':
+        opts.noExtensions = true;
+        break;
+      case '--no-mcp':
+        opts.noMcp = true;
+        break;
+      case '-p':
+      case '--print':
+        opts.print = true;
+        break;
+      case '--system-prompt':
+        opts.systemPrompt = expanded[++i] ?? '';
+        break;
+      case '--append-system-prompt':
+        opts.appendSystemPrompt = expanded[++i] ?? '';
+        break;
+      default:
+        if (!arg.startsWith('-')) {
+          opts.positional.push(arg);
+        }
+        break;
+    }
+  }
+  return opts;
+}
+
+function loadAvailableModels() {
+  const modelSet = new Set();
+  const piAgentDir = process.env.PI_CODING_AGENT_DIR;
+  if (typeof piAgentDir === 'string' && piAgentDir.trim().length > 0) {
+    const modelsJsonPath = path.join(path.resolve(piAgentDir), 'models.json');
+    const parsed = readJsonFileSafe(modelsJsonPath);
+    if (parsed && parsed.providers && typeof parsed.providers === 'object') {
+      for (const [providerName, providerCfg] of Object.entries(parsed.providers)) {
+        const models = providerCfg && Array.isArray(providerCfg.models) ? providerCfg.models : [];
+        for (const m of models) {
+          const id = typeof m === 'string' ? m : m && typeof m.id === 'string' ? m.id : null;
+          if (id) {
+            modelSet.add(id.includes('/') ? id : `${providerName}/${id}`);
+          }
+        }
+      }
+    }
+  }
+  for (const fallback of DEFAULT_MODELS) {
+    modelSet.add(fallback);
+  }
+  return [...modelSet];
+}
+
+function resolveSessionPath(opts) {
+  if (opts.session && opts.session.trim().length > 0) {
+    return path.resolve(opts.session.trim());
+  }
+  if (process.env.PI_CODING_AGENT_DIR && process.env.PI_CODING_AGENT_DIR.trim().length > 0) {
+    return path.join(path.resolve(process.env.PI_CODING_AGENT_DIR), 'sessions', 'default-session.jsonl');
+  }
+  if (process.env.FAKE_CLI_STATE_DIR && process.env.FAKE_CLI_STATE_DIR.trim().length > 0) {
+    return path.join(path.resolve(process.env.FAKE_CLI_STATE_DIR), 'pi-session.jsonl');
+  }
+  return null;
+}
+
+function loadPiSessionJsonl(sessionFilePath) {
+  if (!sessionFilePath || !fs.existsSync(sessionFilePath)) {
+    return { header: null, userPrompts: [], facts: [], resumeMemoryEnabled: false };
+  }
+  try {
+    const raw = fs.readFileSync(sessionFilePath, 'utf8');
+    let header = null;
+    let resumeMemoryEnabled = false;
+    const userPrompts = [];
+    const facts = [];
+    for (const line of raw.split('\n')) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      let entry;
+      try {
+        entry = JSON.parse(trimmed);
+      } catch {
+        continue;
+      }
+      if (entry && entry.type === 'session' && typeof entry.id === 'string') {
+        header = entry;
+      } else if (
+        entry &&
+        entry.type === 'custom' &&
+        entry.customType === 'resume_memory' &&
+        entry.enabled === true
+      ) {
+        resumeMemoryEnabled = true;
+      } else if (entry && entry.type === 'message' && entry.message?.role === 'user') {
+        const text = Array.isArray(entry.message.content)
+          ? entry.message.content
+              .map((c) => (c?.type === 'text' && typeof c.text === 'string' ? c.text : ''))
+              .join('\n')
+          : typeof entry.message.content === 'string'
+            ? entry.message.content
+            : '';
+        if (text.trim().length > 0) {
+          userPrompts.push(text.trim());
+          for (const f of extractMemoryFacts(text)) {
+            if (!facts.includes(f)) facts.push(f);
+          }
+        }
+      }
+    }
+    return { header, userPrompts, facts, resumeMemoryEnabled };
+  } catch {
+    return { header: null, userPrompts: [], facts: [], resumeMemoryEnabled: false };
+  }
+}
+
+function appendPiSessionEntries(sessionFilePath, headerObj, userPrompt, assistantText, opts = {}) {
+  if (!sessionFilePath) {
+    return;
+  }
+  const dir = path.dirname(sessionFilePath);
+  ensurePrivateDirSync(dir);
+  const lines = [];
+  if (!opts.hasHeader) {
+    lines.push(JSON.stringify(headerObj));
+  }
+  if (opts.markResumeMemory) {
+    lines.push(
+      JSON.stringify({
+        type: 'custom',
+        customType: 'resume_memory',
+        enabled: true,
+        timestamp: new Date().toISOString(),
+      }),
+    );
+  }
+  lines.push(
+    JSON.stringify({
+      type: 'message',
+      timestamp: new Date().toISOString(),
+      message: {
+        role: 'user',
+        content: [{ type: 'text', text: stripScenarioMarkers(userPrompt) }],
+      },
+    }),
+  );
+  lines.push(
+    JSON.stringify({
+      type: 'message',
+      timestamp: new Date().toISOString(),
+      message: {
+        role: 'assistant',
+        content: [{ type: 'text', text: assistantText }],
+      },
+    }),
+  );
+  fs.appendFileSync(sessionFilePath, `${lines.join('\n')}\n`, { encoding: 'utf8', mode: 0o600 });
+  try {
+    fs.chmodSync(sessionFilePath, 0o600);
+  } catch {
+    // Best effort.
+  }
+}
+
+function computeActiveTools(opts) {
+  if (opts.noTools) {
+    return new Set();
+  }
+  if (typeof opts.tools === 'string') {
+    const items = opts.tools
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    return new Set(items);
+  }
+  return new Set(DEFAULT_TOOLS);
+}
+
+async function main() {
+  const opts = parseArgs(process.argv.slice(2));
+
+  if (opts.version) {
+    await writeStreamChunk(process.stdout, '0.35.0 (fake-pi)\n');
+    process.exit(0);
+  }
+
+  if (opts.listModels) {
+    const filter = opts.positional.join(' ').trim().toLowerCase();
+    const models = loadAvailableModels().filter((m) =>
+      filter.length === 0 ? true : m.toLowerCase().includes(filter),
+    );
+    await writeStreamChunk(process.stdout, `${models.join('\n')}\n`);
+    process.exit(0);
+  }
+
+  let promptText = opts.positional.join(' ').trim();
+  if (promptText.length === 0 && !process.stdin.isTTY) {
+    promptText = (await readAllStdinUtf8()).trim();
+  }
+
+  const sessionPath = resolveSessionPath(opts);
+  const existingSession = loadPiSessionJsonl(sessionPath);
+  const hasHeader = existingSession.header !== null;
+  const sessionId = existingSession.header?.id || generateSafeSessionId('pi_sess');
+  const sessionHeader = existingSession.header || {
+    type: 'session',
+    version: 3,
+    id: sessionId,
+    timestamp: new Date().toISOString(),
+    cwd: process.cwd(),
+  };
+
+  const activeTools = computeActiveTools(opts);
+  const scenarioCfg = resolveScenario({
+    adapterId: 'pi',
+    prompt: promptText,
+    turnIndex: existingSession.userPrompts.length,
+    env: process.env,
+  });
+  let scenario = scenarioCfg.scenario;
+  if (!scenarioCfg.hasExplicitScenario && existingSession.resumeMemoryEnabled) {
+    scenario = 'resume-memory';
+  }
+
+  const abortController = new AbortController();
+  let receivedSignal = null;
+  const onSignal = (sig) => {
+    if (receivedSignal !== null) {
+      terminateWithSignal(sig);
+      return;
+    }
+    receivedSignal = sig;
+    abortController.abort(new Error('Terminated by signal'));
+    setTimeout(() => terminateWithSignal(sig), 40);
+  };
+  process.on('SIGTERM', () => onSignal('SIGTERM'));
+  process.on('SIGINT', () => onSignal('SIGINT'));
+
+  const isJson = opts.mode === 'json';
+  const nowMs = () => Date.now();
+
+  const emitOpening = async () => {
+    if (!isJson) return;
+    await writeJsonLine(sessionHeader);
+    await writeJsonLine({ type: 'agent_start' });
+    await writeJsonLine({ type: 'turn_start' });
+    const userMsg = {
+      role: 'user',
+      content: [{ type: 'text', text: promptText }],
+      timestamp: nowMs(),
+    };
+    await writeJsonLine({ type: 'message_start', message: userMsg });
+    await writeJsonLine({ type: 'message_end', message: userMsg });
+    await writeJsonLine({
+      type: 'message_start',
+      message: {
+        role: 'assistant',
+        content: [],
+        model: opts.model,
+        timestamp: nowMs(),
+      },
+    });
+  };
+
+  const emitAssistantClose = async ({ text, stopReason = 'stop', errorMessage, toolResults = [] }) => {
+    const usage = {
+      input: 100,
+      output: 36,
+      cacheRead: 10,
+      cacheWrite: 0,
+      totalTokens: 146,
+      cost: { total: 0.0014 },
+    };
+
+    if (!isJson) {
+      await writeStreamChunk(process.stdout, `${errorMessage || text}\n`);
+      return;
+    }
+
+    const assistantMsg = {
+      role: 'assistant',
+      content: text ? [{ type: 'text', text }] : [],
+      model: opts.model,
+      usage,
+      stopReason,
+      ...(errorMessage ? { errorMessage } : {}),
+      timestamp: nowMs(),
+    };
+
+    await writeJsonLine({ type: 'message_end', message: assistantMsg });
+    await writeJsonLine({
+      type: 'turn_end',
+      message: assistantMsg,
+      toolResults,
+    });
+    await writeJsonLine({
+      type: 'agent_end',
+      messages: [
+        { role: 'user', content: [{ type: 'text', text: promptText }] },
+        assistantMsg,
+      ],
+    });
+  };
+
+  await emitOpening();
+
+  if (scenario === 'crash') {
+    if (isJson) {
+      await writeJsonLine({
+        type: 'message_update',
+        assistantMessageEvent: {
+          type: 'text_delta',
+          contentIndex: 0,
+          delta: 'Starting work before crash...',
+        },
+      });
+    }
+    await writeStreamChunk(
+      process.stderr,
+      `[fake-pi] fatal: ${scenarioCfg.errorMessage || 'simulated mid-turn process crash'}\n`,
+    );
+    process.exit(Number.isInteger(scenarioCfg.exitCode) ? scenarioCfg.exitCode : 1);
+  }
+
+  if (scenario === 'rate-limit') {
+    const msg = scenarioCfg.errorMessage || '429 Too Many Requests: rate limit exceeded';
+    await emitAssistantClose({ text: '', stopReason: 'error', errorMessage: msg });
+    await writeStreamChunk(process.stderr, `[fake-pi] ${msg}\n`);
+    process.exit(Number.isInteger(scenarioCfg.exitCode) ? scenarioCfg.exitCode : 1);
+  }
+
+  if (scenario === 'exit0-error') {
+    const msg = scenarioCfg.errorMessage || 'Simulated Pi exit-0 assistant error';
+    await emitAssistantClose({ text: '', stopReason: 'error', errorMessage: msg });
+    return;
+  }
+
+  if (scenario === 'hang') {
+    if (isJson) {
+      await writeJsonLine({
+        type: 'message_update',
+        assistantMessageEvent: {
+          type: 'text_delta',
+          contentIndex: 0,
+          delta: 'Waiting indefinitely...',
+        },
+      });
+    }
+    await waitUntilAborted(abortController.signal);
+    if (receivedSignal !== null) {
+      terminateWithSignal(receivedSignal);
+    }
+    return;
+  }
+
+  if (scenario === 'orphan-grandchild') {
+    const orphanPid = await spawnOrphanGrandchild({ orphanTtlMs: scenarioCfg.orphanTtlMs });
+    const marker = `ORPHAN_GRANDCHILD_PID=${orphanPid}`;
+    if (isJson) {
+      await writeJsonLine({
+        type: 'tool_execution_start',
+        toolCallId: 'call_pi_orphan_1',
+        toolName: 'bash',
+        args: { command: 'spawn-detached-worker' },
+      });
+      await writeJsonLine({
+        type: 'tool_execution_end',
+        toolCallId: 'call_pi_orphan_1',
+        toolName: 'bash',
+        result: { content: [{ type: 'text', text: marker }] },
+        isError: false,
+      });
+    } else {
+      await writeStreamChunk(process.stdout, `${marker}\n`);
+    }
+    if (typeof scenarioCfg.delayMs === 'number' && scenarioCfg.delayMs > 0) {
+      await sleepAbortable(scenarioCfg.delayMs, abortController.signal);
+      if (abortController.signal.aborted) {
+        if (receivedSignal !== null) {
+          terminateWithSignal(receivedSignal);
+        }
+        return;
+      }
+    }
+    const text = `Spawned detached background worker: ${marker}`;
+    if (isJson) {
+      await writeJsonLine({
+        type: 'message_update',
+        assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: text },
+      });
+    }
+    appendPiSessionEntries(sessionPath, sessionHeader, promptText, text, { hasHeader });
+    await emitAssistantClose({
+      text,
+      toolResults: [{ toolCallId: 'call_pi_orphan_1', toolName: 'bash', isError: false }],
+    });
+    return;
+  }
+
+  if (scenario === 'malformed-jsonl') {
+    const giantPayload = buildGiantPayload(scenarioCfg.oversizedBytes);
+    await writeStreamChunk(process.stdout, 'not-valid-json stray diagnostic banner\n');
+    await writeStreamChunk(process.stdout, '{"type":"broken","unterminated":\n');
+    await writeStreamChunk(process.stdout, '\n');
+    if (isJson) {
+      await writeJsonLine({
+        type: 'message_update',
+        assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: giantPayload },
+      });
+    }
+    await emitAssistantClose({ text: 'Completed malformed-jsonl scenario.' });
+    return;
+  }
+
+  if (scenario === 'happy-tools') {
+    const toolResults = [];
+    if (isJson) {
+      await writeJsonLine({
+        type: 'message_update',
+        assistantMessageEvent: {
+          type: 'thinking_delta',
+          contentIndex: 0,
+          delta: 'Analyzing request...',
+        },
+      });
+    }
+
+    if (activeTools.has('read')) {
+      if (isJson) {
+        await writeJsonLine({
+          type: 'tool_execution_start',
+          toolCallId: 'call_pi_1',
+          toolName: 'read',
+          args: { path: 'README.md' },
+        });
+        await writeJsonLine({
+          type: 'tool_execution_update',
+          toolCallId: 'call_pi_1',
+          toolName: 'read',
+          args: { path: 'README.md' },
+          partialResult: { content: [{ type: 'text', text: 'Reading...' }] },
+        });
+        await writeJsonLine({
+          type: 'tool_execution_end',
+          toolCallId: 'call_pi_1',
+          toolName: 'read',
+          result: { content: [{ type: 'text', text: '# README' }] },
+          isError: false,
+        });
+      }
+      toolResults.push({ toolCallId: 'call_pi_1', toolName: 'read', isError: false });
+    }
+
+    const reply =
+      scenarioCfg.replyText ||
+      (activeTools.has('read')
+        ? 'Read README.md and completed tool execution.'
+        : 'Tools disabled (--no-tools / restricted --tools); answered without invoking tools.');
+    if (isJson) {
+      await writeJsonLine({
+        type: 'message_update',
+        assistantMessageEvent: { type: 'text_delta', contentIndex: 1, delta: reply },
+      });
+    }
+    appendPiSessionEntries(sessionPath, sessionHeader, promptText, reply, { hasHeader });
+    await emitAssistantClose({ text: reply, toolResults });
+    return;
+  }
+
+  if (scenario === 'permission-hang') {
+    // Pi has interactiveApproval: false; enforce --tools / --no-tools non-interactively.
+    let reply;
+    if (!activeTools.has('bash') && !activeTools.has('write')) {
+      reply = 'Refused non-interactively: bash/write tools are disabled by startup --tools/--no-tools policy.';
+    } else {
+      reply = 'Completed non-interactively (Pi does not support interactive approval prompts).';
+    }
+    if (isJson) {
+      await writeJsonLine({
+        type: 'message_update',
+        assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: reply },
+      });
+    }
+    appendPiSessionEntries(sessionPath, sessionHeader, promptText, reply, { hasHeader });
+    await emitAssistantClose({ text: reply });
+    return;
+  }
+
+  if (scenario === 'resume-memory') {
+    const cleaned = stripScenarioMarkers(promptText);
+    const newFacts = extractMemoryFacts(cleaned);
+    let reply;
+    if (existingSession.userPrompts.length === 0) {
+      const summary = newFacts.length > 0 ? newFacts.join(', ') : cleaned || 'nothing';
+      reply = `Remembered for session ${sessionId}: ${summary}`;
+    } else if (existingSession.facts.length > 0) {
+      reply = `Recalled from session ${sessionId}: ${existingSession.facts.join(', ')} | prior: ${existingSession.userPrompts.join(' ; ')}`;
+    } else {
+      reply = `Recalled from session ${sessionId}: ${existingSession.userPrompts.join(' ; ')}`;
+    }
+    if (isJson) {
+      await writeJsonLine({
+        type: 'message_update',
+        assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: reply },
+      });
+    }
+    appendPiSessionEntries(sessionPath, sessionHeader, promptText, reply, {
+      hasHeader,
+      markResumeMemory: true,
+    });
+    await emitAssistantClose({ text: reply });
+    return;
+  }
+
+  // Default: happy-chat (and opencode-no-step-finish fallback).
+  const cleaned = stripScenarioMarkers(promptText);
+  const reply =
+    scenarioCfg.replyText ||
+    (cleaned.length > 0 ? `Hello from fake-pi! Echo: ${cleaned}` : 'Hello from fake-pi!');
+  if (isJson) {
+    await writeJsonLine({
+      type: 'message_update',
+      assistantMessageEvent: {
+        type: 'thinking_delta',
+        contentIndex: 0,
+        delta: 'Analyzing request...',
+      },
+    });
+    await writeJsonLine({
+      type: 'message_update',
+      assistantMessageEvent: {
+        type: 'text_delta',
+        contentIndex: 1,
+        delta: reply,
+      },
+    });
+  }
+  appendPiSessionEntries(sessionPath, sessionHeader, promptText, reply, { hasHeader });
+  await emitAssistantClose({ text: reply });
+  if (receivedSignal !== null) {
+    terminateWithSignal(receivedSignal);
+  }
+}
+
+main().catch(async (err) => {
+  await writeStreamChunk(
+    process.stderr,
+    `[fake-pi] unexpected error: ${safeErrorMessage(err)}\n`,
+  );
+  process.exit(1);
+});

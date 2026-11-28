@@ -1,0 +1,844 @@
+#!/usr/bin/env node
+import fs from 'node:fs';
+import path from 'node:path';
+import readline from 'node:readline';
+import {
+  callMcpApproveTool,
+  parsePermissionPromptTool,
+  resolveMcpServerFromConfigs,
+} from './mcp-http-client.mjs';
+import {
+  buildGiantPayload,
+  expandEqualsFlags,
+  generateSafeSessionId,
+  getFallbackTempStateDir,
+  installStdioGuards,
+  processResumeMemoryTurn,
+  readAllStdinUtf8,
+  readJsonFileSafe,
+  resolveScenario,
+  safeErrorMessage,
+  sanitizeSessionStorageKey,
+  shouldAutoResumeMemory,
+  sleepAbortable,
+  spawnOrphanGrandchild,
+  stripScenarioMarkers,
+  terminateWithSignal,
+  waitUntilAborted,
+  writeJsonFileAtomicPrivate,
+  writeJsonLine,
+  writeStreamChunk,
+} from './scenario-controller.mjs';
+
+installStdioGuards();
+
+const CLAUDE_VALUE_FLAGS = new Set([
+  '--input-format',
+  '--output-format',
+  '--resume',
+  '-r',
+  '--model',
+  '--append-system-prompt',
+  '--system-prompt',
+  '--mcp-config',
+  '--allowedTools',
+  '--allowed-tools',
+  '--disallowedTools',
+  '--disallowed-tools',
+  '--permission-prompt-tool',
+  '--permission-mode',
+  '--max-turns',
+]);
+
+function parseArgs(argv) {
+  const opts = {
+    version: false,
+    print: false,
+    inputFormat: 'text',
+    outputFormat: 'text',
+    verbose: false,
+    includePartialMessages: false,
+    resume: null,
+    model: 'claude-sonnet-4-5',
+    appendSystemPrompt: null,
+    systemPrompt: null,
+    mcpConfigs: [],
+    strictMcpConfig: false,
+    allowedTools: [],
+    disallowedTools: [],
+    permissionPromptTool: null,
+    permissionMode: 'default',
+    maxTurns: null,
+    dangerouslySkipPermissions: false,
+    noSessionPersistence: false,
+    positional: [],
+  };
+
+  const expanded = expandEqualsFlags(argv, CLAUDE_VALUE_FLAGS);
+  let afterDoubleDash = false;
+  for (let i = 0; i < expanded.length; i += 1) {
+    const arg = expanded[i];
+    if (afterDoubleDash) {
+      opts.positional.push(arg);
+      continue;
+    }
+    if (arg === '--') {
+      afterDoubleDash = true;
+      continue;
+    }
+    switch (arg) {
+      case '--version':
+      case '-v':
+        opts.version = true;
+        break;
+      case '-p':
+      case '--print':
+        opts.print = true;
+        break;
+      case '--input-format':
+        opts.inputFormat = expanded[++i] ?? 'text';
+        break;
+      case '--output-format':
+        opts.outputFormat = expanded[++i] ?? 'text';
+        break;
+      case '--verbose':
+        opts.verbose = true;
+        break;
+      case '--include-partial-messages':
+        opts.includePartialMessages = true;
+        break;
+      case '--resume':
+      case '-r':
+        opts.resume = expanded[++i] ?? null;
+        break;
+      case '--model':
+        opts.model = expanded[++i] ?? opts.model;
+        break;
+      case '--append-system-prompt':
+        opts.appendSystemPrompt = expanded[++i] ?? '';
+        break;
+      case '--system-prompt':
+        opts.systemPrompt = expanded[++i] ?? '';
+        break;
+      case '--mcp-config':
+        if (expanded[i + 1] !== undefined) {
+          opts.mcpConfigs.push(expanded[++i]);
+        }
+        break;
+      case '--strict-mcp-config':
+        opts.strictMcpConfig = true;
+        break;
+      case '--allowedTools':
+      case '--allowed-tools':
+        if (expanded[i + 1] !== undefined) {
+          for (const item of expanded[++i].split(',')) {
+            const trimmed = item.trim();
+            if (trimmed) opts.allowedTools.push(trimmed);
+          }
+        }
+        break;
+      case '--disallowedTools':
+      case '--disallowed-tools':
+        if (expanded[i + 1] !== undefined) {
+          for (const item of expanded[++i].split(',')) {
+            const trimmed = item.trim();
+            if (trimmed) opts.disallowedTools.push(trimmed);
+          }
+        }
+        break;
+      case '--permission-prompt-tool':
+        opts.permissionPromptTool = expanded[++i] ?? null;
+        break;
+      case '--permission-mode':
+        opts.permissionMode = expanded[++i] ?? 'default';
+        break;
+      case '--max-turns':
+        opts.maxTurns = Number(expanded[++i]);
+        break;
+      case '--dangerously-skip-permissions':
+        opts.dangerouslySkipPermissions = true;
+        break;
+      case '--no-session-persistence':
+        opts.noSessionPersistence = true;
+        break;
+      default:
+        if (!arg.startsWith('-')) {
+          opts.positional.push(arg);
+        }
+        break;
+    }
+  }
+  return opts;
+}
+
+function isInsideOrEqual(parentDir, candidateDir) {
+  const rel = path.relative(path.resolve(parentDir), path.resolve(candidateDir));
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+function resolveSessionStateDir(opts) {
+  if (process.env.FAKE_CLI_STATE_DIR && process.env.FAKE_CLI_STATE_DIR.trim().length > 0) {
+    return path.join(path.resolve(process.env.FAKE_CLI_STATE_DIR), 'fake-claude-sessions');
+  }
+  if (process.env.CLAUDE_CONFIG_DIR && process.env.CLAUDE_CONFIG_DIR.trim().length > 0) {
+    return path.join(path.resolve(process.env.CLAUDE_CONFIG_DIR), 'fake-claude-sessions');
+  }
+  for (const cfg of opts.mcpConfigs) {
+    if (typeof cfg === 'string' && !cfg.trim().startsWith('{')) {
+      const absCfg = path.resolve(cfg);
+      if (fs.existsSync(absCfg)) {
+        const cfgDir = path.dirname(absCfg);
+        if (!isInsideOrEqual(process.cwd(), cfgDir)) {
+          return path.join(cfgDir, '.fake-claude-sessions');
+        }
+      }
+    }
+  }
+  return path.join(getFallbackTempStateDir('claude'), 'sessions');
+}
+
+function extractUserPromptFromStreamMessage(msg) {
+  if (!msg || typeof msg !== 'object') {
+    return null;
+  }
+  if (msg.type === 'user') {
+    if (typeof msg.content === 'string') {
+      return msg.content;
+    }
+    if (msg.message && typeof msg.message === 'object') {
+      if (typeof msg.message.content === 'string') {
+        return msg.message.content;
+      }
+      if (Array.isArray(msg.message.content)) {
+        const texts = msg.message.content
+          .filter((b) => b && b.type === 'text' && typeof b.text === 'string')
+          .map((b) => b.text);
+        return texts.join('\n');
+      }
+    }
+  }
+  return null;
+}
+
+async function main() {
+  const opts = parseArgs(process.argv.slice(2));
+
+  if (opts.version) {
+    await writeStreamChunk(process.stdout, '2.1.0 (Fake Claude Code)\n');
+    process.exit(0);
+  }
+
+  const sessionId = opts.resume && opts.resume.trim().length > 0
+    ? opts.resume.trim()
+    : generateSafeSessionId('claude_sess');
+  const stateDir = resolveSessionStateDir(opts);
+  const sessionFile = path.join(stateDir, `${sanitizeSessionStorageKey(sessionId)}.json`);
+
+  const parsedPromptTool = parsePermissionPromptTool(opts.permissionPromptTool);
+  const mcpServer = resolveMcpServerFromConfigs(opts.mcpConfigs, parsedPromptTool.serverKey);
+
+  let emittedInit = false;
+  let turnIndex = 0;
+  let activeTurnAbort = null;
+  let activeRl = null;
+  let shuttingDown = false;
+  let receivedSignal = null;
+
+  const handleSignal = (sig) => {
+    if (receivedSignal !== null) {
+      terminateWithSignal(sig);
+      return;
+    }
+    receivedSignal = sig;
+    shuttingDown = true;
+    activeTurnAbort?.abort(new Error('Process terminated by signal'));
+    activeRl?.close();
+    setTimeout(() => terminateWithSignal(sig), 40);
+  };
+  process.on('SIGTERM', () => handleSignal('SIGTERM'));
+  process.on('SIGINT', () => handleSignal('SIGINT'));
+
+  async function emitInitIfNeeded() {
+    if (emittedInit || opts.outputFormat !== 'stream-json') {
+      return;
+    }
+    emittedInit = true;
+    const defaultTools =
+      opts.allowedTools.length > 0
+        ? opts.allowedTools
+        : ['Read', 'Edit', 'Write', 'Bash', 'Glob', 'Grep'];
+    await writeJsonLine({
+      type: 'system',
+      subtype: 'init',
+      cwd: process.cwd(),
+      session_id: sessionId,
+      tools: defaultTools,
+      mcp_servers: mcpServer ? [{ name: mcpServer.name, status: 'connected' }] : [],
+      model: opts.model,
+      permissionMode: opts.permissionMode,
+    });
+  }
+
+  async function emitTextResponse(text, thinking, usage = { input_tokens: 120, output_tokens: 45, cache_read_input_tokens: 20 }) {
+    if (opts.outputFormat !== 'stream-json') {
+      if (opts.outputFormat === 'json') {
+        await writeJsonLine({
+          type: 'result',
+          subtype: 'success',
+          is_error: false,
+          result: text,
+          session_id: sessionId,
+          usage,
+        });
+      } else {
+        await writeStreamChunk(process.stdout, `${text}\n`);
+      }
+      return;
+    }
+
+    if (thinking) {
+      await writeJsonLine({
+        type: 'stream_event',
+        session_id: sessionId,
+        event: {
+          type: 'content_block_delta',
+          index: 0,
+          delta: { type: 'thinking_delta', thinking },
+        },
+      });
+    }
+
+    const mid = Math.max(1, Math.floor(text.length / 2));
+    const chunks = text.length > 4 ? [text.slice(0, mid), text.slice(mid)] : [text];
+    for (const chunk of chunks) {
+      await writeJsonLine({
+        type: 'stream_event',
+        session_id: sessionId,
+        event: {
+          type: 'content_block_delta',
+          index: 1,
+          delta: { type: 'text_delta', text: chunk },
+        },
+      });
+    }
+
+    const contentBlocks = [];
+    if (thinking) {
+      contentBlocks.push({ type: 'thinking', thinking });
+    }
+    contentBlocks.push({ type: 'text', text });
+
+    await writeJsonLine({
+      type: 'assistant',
+      session_id: sessionId,
+      message: {
+        id: `msg_${turnIndex}_${Date.now()}`,
+        type: 'message',
+        role: 'assistant',
+        model: opts.model,
+        content: contentBlocks,
+        usage,
+      },
+    });
+
+    await writeJsonLine({
+      type: 'result',
+      subtype: 'success',
+      is_error: false,
+      duration_ms: 25,
+      num_turns: turnIndex + 1,
+      result: text,
+      session_id: sessionId,
+      total_cost_usd: 0.0021,
+      usage,
+    });
+  }
+
+  async function emitInterruptedResult(startedAt) {
+    if (!shuttingDown && opts.outputFormat === 'stream-json') {
+      await writeJsonLine({
+        type: 'result',
+        subtype: 'error_during_execution',
+        is_error: true,
+        duration_ms: Date.now() - startedAt,
+        num_turns: turnIndex + 1,
+        result: 'Turn interrupted',
+        errors: ['interrupted'],
+        session_id: sessionId,
+        usage: { input_tokens: 15, output_tokens: 2 },
+      });
+    }
+  }
+
+  async function executeTurn(promptText) {
+    const startedAt = Date.now();
+    const scenarioCfg = resolveScenario({
+      adapterId: 'claude-code',
+      prompt: promptText,
+      turnIndex,
+      env: process.env,
+    });
+    let scenario = scenarioCfg.scenario;
+    if (!scenarioCfg.hasExplicitScenario) {
+      const priorState = readJsonFileSafe(sessionFile);
+      if (shouldAutoResumeMemory(scenarioCfg, priorState)) {
+        scenario = 'resume-memory';
+      }
+    }
+    const turnAbort = new AbortController();
+    activeTurnAbort = turnAbort;
+
+    try {
+      await emitInitIfNeeded();
+
+      if (scenario === 'crash') {
+        if (opts.outputFormat === 'stream-json') {
+          await writeJsonLine({
+            type: 'stream_event',
+            session_id: sessionId,
+            event: {
+              type: 'content_block_delta',
+              index: 0,
+              delta: { type: 'text_delta', text: 'Starting work before crash...' },
+            },
+          });
+        }
+        await writeStreamChunk(
+          process.stderr,
+          `[fake-claude] fatal: ${scenarioCfg.errorMessage || 'simulated mid-turn process crash'}\n`,
+        );
+        process.exit(Number.isInteger(scenarioCfg.exitCode) ? scenarioCfg.exitCode : 1);
+      }
+
+      if (scenario === 'rate-limit') {
+        const msg =
+          scenarioCfg.errorMessage ||
+          '429 Too Many Requests: rate_limit_error - usage limit exceeded, retry after 60s';
+        if (opts.outputFormat === 'stream-json') {
+          await writeJsonLine({
+            type: 'result',
+            subtype: 'error_during_execution',
+            is_error: true,
+            duration_ms: Date.now() - startedAt,
+            num_turns: turnIndex + 1,
+            result: msg,
+            errors: [msg],
+            session_id: sessionId,
+            usage: { input_tokens: 20, output_tokens: 0 },
+          });
+        }
+        await writeStreamChunk(process.stderr, `[fake-claude] ${msg}\n`);
+        process.exit(Number.isInteger(scenarioCfg.exitCode) ? scenarioCfg.exitCode : 1);
+      }
+
+      if (scenario === 'exit0-error') {
+        const msg = scenarioCfg.errorMessage || 'Simulated Claude exit-0 execution failure';
+        if (opts.outputFormat === 'stream-json') {
+          await writeJsonLine({
+            type: 'result',
+            subtype: 'error_during_execution',
+            is_error: true,
+            duration_ms: Date.now() - startedAt,
+            num_turns: turnIndex + 1,
+            result: msg,
+            errors: [msg],
+            session_id: sessionId,
+            usage: { input_tokens: 40, output_tokens: 5 },
+          });
+        } else {
+          await writeStreamChunk(process.stdout, `${msg}\n`);
+        }
+        return;
+      }
+
+      if (scenario === 'hang') {
+        if (opts.outputFormat === 'stream-json') {
+          await writeJsonLine({
+            type: 'stream_event',
+            session_id: sessionId,
+            event: {
+              type: 'content_block_delta',
+              index: 0,
+              delta: { type: 'text_delta', text: 'Working indefinitely...' },
+            },
+          });
+        }
+        await waitUntilAborted(turnAbort.signal);
+        await emitInterruptedResult(startedAt);
+        return;
+      }
+
+      if (scenario === 'orphan-grandchild') {
+        const orphanPid = await spawnOrphanGrandchild({ orphanTtlMs: scenarioCfg.orphanTtlMs });
+        const marker = `ORPHAN_GRANDCHILD_PID=${orphanPid}`;
+        if (opts.outputFormat === 'stream-json') {
+          await writeJsonLine({
+            type: 'assistant',
+            session_id: sessionId,
+            message: {
+              id: `msg_orphan_${Date.now()}`,
+              type: 'message',
+              role: 'assistant',
+              model: opts.model,
+              content: [
+                {
+                  type: 'tool_use',
+                  id: 'toolu_orphan_1',
+                  name: 'Bash',
+                  input: { command: 'spawn-detached-worker' },
+                },
+              ],
+            },
+          });
+          await writeJsonLine({
+            type: 'user',
+            session_id: sessionId,
+            message: {
+              role: 'user',
+              content: [
+                {
+                  type: 'tool_result',
+                  tool_use_id: 'toolu_orphan_1',
+                  content: marker,
+                  is_error: false,
+                },
+              ],
+            },
+          });
+        }
+        if (typeof scenarioCfg.delayMs === 'number' && scenarioCfg.delayMs > 0) {
+          await sleepAbortable(scenarioCfg.delayMs, turnAbort.signal);
+          if (turnAbort.signal.aborted) {
+            await emitInterruptedResult(startedAt);
+            return;
+          }
+        }
+        await emitTextResponse(`Spawned detached background worker: ${marker}`, 'Spawning worker...');
+        return;
+      }
+
+      if (scenario === 'malformed-jsonl') {
+        const giantPayload = buildGiantPayload(scenarioCfg.oversizedBytes);
+        await writeStreamChunk(process.stdout, 'not-valid-json stray diagnostic banner\n');
+        await writeStreamChunk(process.stdout, '{"type":"broken","unterminated":\n');
+        await writeStreamChunk(process.stdout, '\n');
+        await writeJsonLine({
+          type: 'stream_event',
+          session_id: sessionId,
+          event: {
+            type: 'content_block_delta',
+            index: 1,
+            delta: { type: 'text_delta', text: giantPayload },
+          },
+        });
+        await writeJsonLine({
+          type: 'result',
+          subtype: 'success',
+          is_error: false,
+          duration_ms: Date.now() - startedAt,
+          num_turns: turnIndex + 1,
+          result: 'Completed malformed-jsonl scenario.',
+          session_id: sessionId,
+          usage: { input_tokens: 100, output_tokens: 500 },
+        });
+        return;
+      }
+
+      if (scenario === 'happy-tools') {
+        if (opts.outputFormat === 'stream-json') {
+          await writeJsonLine({
+            type: 'stream_event',
+            session_id: sessionId,
+            event: {
+              type: 'content_block_delta',
+              index: 0,
+              delta: { type: 'thinking_delta', thinking: 'Reading repository README...' },
+            },
+          });
+          await writeJsonLine({
+            type: 'assistant',
+            session_id: sessionId,
+            message: {
+              id: `msg_tool_${Date.now()}`,
+              type: 'message',
+              role: 'assistant',
+              model: opts.model,
+              content: [
+                {
+                  type: 'tool_use',
+                  id: 'toolu_read_01',
+                  name: 'Read',
+                  input: { file_path: 'README.md' },
+                },
+              ],
+            },
+          });
+          await writeJsonLine({
+            type: 'user',
+            session_id: sessionId,
+            message: {
+              role: 'user',
+              content: [
+                {
+                  type: 'tool_result',
+                  tool_use_id: 'toolu_read_01',
+                  content: '# README\nSimulated read output.',
+                  is_error: false,
+                },
+              ],
+            },
+          });
+        }
+        await emitTextResponse(
+          scenarioCfg.replyText || 'Read README.md and completed tool execution.',
+          null,
+        );
+        return;
+      }
+
+      if (scenario === 'permission-hang') {
+        const permToolName =
+          typeof scenarioCfg.permissionTool?.toolName === 'string' &&
+          scenarioCfg.permissionTool.toolName.length > 0
+            ? scenarioCfg.permissionTool.toolName
+            : 'Bash';
+        const rawPermInput = scenarioCfg.permissionTool?.input;
+        const permToolInput =
+          rawPermInput && typeof rawPermInput === 'object' && !Array.isArray(rawPermInput)
+            ? rawPermInput
+            : {
+                command: 'git push origin main',
+                description: 'Push changes to remote repository',
+              };
+        const toolUseId = 'toolu_perm_001';
+
+        if (opts.outputFormat === 'stream-json') {
+          await writeJsonLine({
+            type: 'assistant',
+            session_id: sessionId,
+            message: {
+              id: `msg_perm_${Date.now()}`,
+              type: 'message',
+              role: 'assistant',
+              model: opts.model,
+              content: [
+                {
+                  type: 'tool_use',
+                  id: toolUseId,
+                  name: permToolName,
+                  input: permToolInput,
+                },
+              ],
+            },
+          });
+        }
+
+        if (!mcpServer) {
+          // Without --mcp-config, suspend deterministically until aborted/interrupted.
+          await waitUntilAborted(turnAbort.signal);
+          await emitInterruptedResult(startedAt);
+          return;
+        }
+
+        let approval;
+        try {
+          approval = await callMcpApproveTool({
+            url: mcpServer.url,
+            headers: mcpServer.headers,
+            mcpToolName: parsedPromptTool.toolName,
+            toolName: permToolName,
+            toolInput: permToolInput,
+            toolUseId,
+            signal: turnAbort.signal,
+          });
+        } catch (err) {
+          if (turnAbort.signal.aborted) {
+            await emitInterruptedResult(startedAt);
+            return;
+          }
+          approval = {
+            ok: false,
+            behavior: 'deny',
+            decision: 'deny',
+            message: safeErrorMessage(err),
+          };
+        }
+
+        if (turnAbort.signal.aborted) {
+          await emitInterruptedResult(startedAt);
+          return;
+        }
+
+        if (approval.behavior === 'allow') {
+          const effectiveInput = approval.updatedInput ?? permToolInput;
+          const resultPayload = JSON.stringify({
+            approved: true,
+            decision: approval.decision,
+            updatedInput: effectiveInput,
+          });
+          if (opts.outputFormat === 'stream-json') {
+            await writeJsonLine({
+              type: 'user',
+              session_id: sessionId,
+              message: {
+                role: 'user',
+                content: [
+                  {
+                    type: 'tool_result',
+                    tool_use_id: toolUseId,
+                    content: resultPayload,
+                    is_error: false,
+                  },
+                ],
+              },
+            });
+          }
+          const decisionLabel =
+            typeof approval.decision === 'string' && approval.decision.length > 0
+              ? approval.decision
+              : 'allow_once';
+          await emitTextResponse(
+            `Approved (${decisionLabel}) and executed ${permToolName}: ${JSON.stringify(effectiveInput)}`,
+            null,
+          );
+          return;
+        }
+
+        const denyReason =
+          typeof approval.message === 'string' && approval.message.length > 0
+            ? approval.message
+            : 'Permission denied';
+        if (opts.outputFormat === 'stream-json') {
+          await writeJsonLine({
+            type: 'user',
+            session_id: sessionId,
+            message: {
+              role: 'user',
+              content: [
+                {
+                  type: 'tool_result',
+                  tool_use_id: toolUseId,
+                  content: `Permission denied: ${denyReason}`,
+                  is_error: true,
+                },
+              ],
+            },
+          });
+        }
+        await emitTextResponse(`Tool execution denied: ${denyReason}`, null);
+        return;
+      }
+
+      if (scenario === 'resume-memory') {
+        const priorState = readJsonFileSafe(sessionFile);
+        const { replyText, nextState } = processResumeMemoryTurn(sessionId, promptText, priorState);
+        if (!opts.noSessionPersistence) {
+          writeJsonFileAtomicPrivate(sessionFile, nextState);
+        }
+        await emitTextResponse(replyText, 'Checking session memory...');
+        return;
+      }
+
+      // Default: happy-chat (and opencode-no-step-finish fallback).
+      const cleaned = stripScenarioMarkers(promptText);
+      const reply =
+        scenarioCfg.replyText ||
+        (cleaned.length > 0 ? `Hello from fake-claude! Echo: ${cleaned}` : 'Hello from fake-claude!');
+      await emitTextResponse(reply, 'Inspecting request...');
+    } finally {
+      activeTurnAbort = null;
+      turnIndex += 1;
+    }
+  }
+
+  if (opts.inputFormat === 'stream-json') {
+    const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+    activeRl = rl;
+    const promptQueue = [];
+    let stdinEnded = false;
+    let processing = false;
+    let resolveDone = null;
+    const donePromise = new Promise((resolve) => {
+      resolveDone = resolve;
+    });
+
+    const drainQueue = async () => {
+      if (processing) {
+        return;
+      }
+      processing = true;
+      try {
+        while (promptQueue.length > 0 && !shuttingDown) {
+          const nextPrompt = promptQueue.shift();
+          await executeTurn(nextPrompt);
+        }
+      } finally {
+        processing = false;
+        if (stdinEnded && (promptQueue.length === 0 || shuttingDown)) {
+          resolveDone?.();
+        }
+      }
+    };
+
+    rl.on('line', (line) => {
+      const trimmed = line.trim();
+      if (trimmed.length === 0) {
+        return;
+      }
+      let parsed;
+      try {
+        parsed = JSON.parse(trimmed);
+      } catch {
+        return;
+      }
+
+      if (
+        parsed &&
+        parsed.type === 'control_request' &&
+        parsed.request &&
+        parsed.request.subtype === 'interrupt'
+      ) {
+        activeTurnAbort?.abort(new Error('Interrupted by control_request'));
+        return;
+      }
+
+      const prompt = extractUserPromptFromStreamMessage(parsed);
+      if (prompt !== null) {
+        promptQueue.push(prompt);
+        void drainQueue().catch(() => {});
+      }
+    });
+
+    rl.once('close', () => {
+      stdinEnded = true;
+      if (!processing && (promptQueue.length === 0 || shuttingDown)) {
+        resolveDone?.();
+      }
+    });
+
+    await donePromise;
+    if (receivedSignal !== null) {
+      await new Promise((r) => setTimeout(r, 15));
+      terminateWithSignal(receivedSignal);
+    }
+    return;
+  }
+
+  let singlePrompt = opts.positional.join(' ').trim();
+  if (singlePrompt.length === 0 && !process.stdin.isTTY) {
+    singlePrompt = (await readAllStdinUtf8()).trim();
+  }
+  await executeTurn(singlePrompt);
+  if (receivedSignal !== null) {
+    await new Promise((r) => setTimeout(r, 15));
+    terminateWithSignal(receivedSignal);
+  }
+}
+
+main().catch(async (err) => {
+  await writeStreamChunk(
+    process.stderr,
+    `[fake-claude] unexpected error: ${safeErrorMessage(err)}\n`,
+  );
+  process.exit(1);
+});
