@@ -33,6 +33,12 @@ export interface OpenCodeServeClientOptions {
   readonly onSseFrame?: (frame: SseFrame) => void;
   readonly onStderrChunk?: (chunk: Buffer) => void;
   readonly onStdoutLine?: (line: string) => void;
+  /**
+   * Called exactly once when the serve process has exited (any cause). Lets the
+   * driver fail a turn whose serve died mid-turn WITHOUT a `session.error` /
+   * `session.idle` SSE event (crash scenario) instead of waiting forever.
+   */
+  readonly onProcessExit?: (exit: ManagedExitResult) => void;
 }
 
 export class OpenCodeServeError extends Error {
@@ -138,6 +144,22 @@ export class OpenCodeServeClient {
       },
     });
     this.handle = handle;
+    // Observe the exit for the whole lifetime of the client (never rejects):
+    // records the exit result and notifies the driver so a mid-turn crash can
+    // fail the turn even when no terminal SSE event ever arrives.
+    handle
+      .wait()
+      .then(
+        (exit) => {
+          if (this.exitResult === null) {
+            this.exitResult = exit;
+          }
+          this.options.onProcessExit?.(exit);
+        },
+        () => {
+          // wait() rejections are re-delivered by dispose(); nothing to observe here.
+        },
+      );
 
     // Readiness is event-driven (resolved from onStdoutLine); the timeout timer
     // is ref'd while pending and ALWAYS cleared when the race settles so no

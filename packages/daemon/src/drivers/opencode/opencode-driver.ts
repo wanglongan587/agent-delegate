@@ -10,7 +10,7 @@ import type {
 import { DEFAULT_DRIVER_CAPABILITIES, OPENCODE_RUN_FALLBACK_CAPABILITIES } from '@agent-delegate/shared';
 import type { SandboxMounter, WorkspaceBaseline } from '../../sandbox/index.js';
 import { getErrnoCode } from '../../config/index.js';
-import type { ProcessSupervisor } from '../../supervisor/process-supervisor.js';
+import type { ManagedExitResult, ProcessSupervisor } from '../../supervisor/process-supervisor.js';
 import { AsyncEventQueue, createCanonicalEvent } from '../core/event-stream.js';
 import type { PermissionBroker } from '../core/permission-broker.js';
 import {
@@ -154,7 +154,8 @@ interface TurnRuntime {
 
 type TerminalOutcome =
   | { readonly kind: 'terminal'; readonly terminal: OpenCodeTerminal }
-  | { readonly kind: 'aborted' };
+  | { readonly kind: 'aborted' }
+  | { readonly kind: 'process_exited'; readonly exit: ManagedExitResult | null };
 
 /** F18 — `opencode` CLI driver: primary `opencode serve` (HTTP REST + SSE), fallback `opencode run --format json`. */
 export class OpenCodeDriver implements AgentDriver {
@@ -412,6 +413,8 @@ export class OpenCodeDriver implements AgentDriver {
     let terminalWaiters: Array<(t: OpenCodeTerminal) => void> = [];
     let frameLog: DriverFrameLog | null = null;
     let currentSession: string | null = resumeId ?? null;
+    let processExited: ManagedExitResult | null = null;
+    let exitWaiters: Array<() => void> = [];
 
     const waitTerminal = async (): Promise<TerminalOutcome> => {
       if (terminal !== null) {
@@ -424,6 +427,14 @@ export class OpenCodeDriver implements AgentDriver {
     const waitForAbort = async (): Promise<TerminalOutcome> => {
       await abortSignalPromise(rt.abortCtl.signal);
       return { kind: 'aborted' };
+    };
+    const waitForProcessExit = async (): Promise<TerminalOutcome> => {
+      if (processExited === null) {
+        await new Promise<void>((resolve) => {
+          exitWaiters.push(resolve);
+        });
+      }
+      return { kind: 'process_exited', exit: processExited };
     };
 
     const client = new OpenCodeServeClient(
@@ -478,6 +489,13 @@ export class OpenCodeDriver implements AgentDriver {
         onStderrChunk: (chunk) => {
           rt.stderrTail = (rt.stderrTail + chunk.toString('utf8')).slice(-STDERR_TAIL_BYTES);
         },
+        onProcessExit: (exit) => {
+          processExited = exit;
+          for (const w of exitWaiters) {
+            w();
+          }
+          exitWaiters = [];
+        },
       },
       OpenCodeServeClient.generatePassword(),
     );
@@ -529,11 +547,42 @@ export class OpenCodeDriver implements AgentDriver {
       }));
 
       await client.promptAsync(session.id, rt.req.prompt);
-      outcome = await Promise.race([waitTerminal(), waitForAbort()]);
+      outcome = await Promise.race([waitTerminal(), waitForAbort(), waitForProcessExit()]);
     } catch (err) {
       await client.dispose();
       rt.exitCode = client.exit?.exitCode ?? null;
       throw err;
+    }
+
+    if (outcome.kind === 'process_exited') {
+      // The serve process died. A terminal SSE event queued before the exit
+      // observation still wins; otherwise this is a mid-turn crash.
+      if (terminal === null) {
+        await client.dispose();
+        rt.exitCode = client.exit?.exitCode ?? outcome.exit?.exitCode ?? null;
+        frameLog?.close();
+        if (rt.timedOut && !rt.userAborted) {
+          return this.finishTimedOut(rt);
+        }
+        if (rt.abortRequested) {
+          return this.finishAborted(rt, null);
+        }
+        const stderr = readStderrTail(client.stderrPath ?? '', rt.stderrTail).trim();
+        const message = stderr.length > 0 ? stderr : `opencode serve exited unexpectedly (code ${rt.exitCode ?? 'null'})`;
+        const reason = classifyTurnFailure({
+          aborted: false,
+          timedOut: false,
+          message,
+          stderr,
+          exitCode: rt.exitCode,
+        });
+        rt.stopReason = 'error';
+        return this.finishFailed(rt, reason, message);
+      }
+      await client.dispose();
+      rt.exitCode = client.exit?.exitCode ?? outcome.exit?.exitCode ?? null;
+      frameLog?.close();
+      return this.finishFromTerminal(rt, terminal, baseline);
     }
 
     if (outcome.kind === 'aborted') {
