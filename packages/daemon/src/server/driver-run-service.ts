@@ -71,6 +71,29 @@ export function mergeOperatorBinaryOverrides(
   return merged;
 }
 
+/**
+ * Bounded wait: resolves when `promise` settles OR after `ms`, whichever comes first. The timer
+ * is cleared as soon as the promise settles and deliberately KEEPS the event loop referenced
+ * while the wait is pending: an unref'd grace timer would let an otherwise-idle process drain
+ * its event loop before force-finalize could run (the abort caller would never observe a
+ * terminal status).
+ */
+function raceWithDeadline(promise: Promise<unknown>, ms: number): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(() => resolve(), ms);
+    void promise.then(
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+    );
+  });
+}
+
 export class DriverRunServiceError extends Error {
   readonly code: DriverRunServiceErrorCode;
   readonly details?: unknown;
@@ -444,13 +467,7 @@ export class DriverRunService {
 
     // Give the event consumer a bounded chance to drain trailing events (e.g. turn_completed /
     // permission_resolved emitted right before `result` settles) so status transitions are not skipped.
-    await Promise.race([
-      eventsDrained,
-      new Promise<void>((resolveWait) => {
-        const drainTimer = setTimeout(resolveWait, EVENT_DRAIN_GRACE_MS);
-        drainTimer.unref?.();
-      }),
-    ]);
+    await raceWithDeadline(eventsDrained, EVENT_DRAIN_GRACE_MS);
 
     // Driver-reported out-of-scope edits always force a failure (blueprint step 8).
     const driverReportedOutOfScope = result.outOfScopePaths ?? [];
@@ -647,24 +664,17 @@ export class DriverRunService {
       }
       // Normally the driver's `result` promise settles ('aborted') right after abort() resolves
       // and awaitResult() finalizes the record (after draining trailing events). Wait for the
-      // stream to drain (bounded by the drain grace), then force-finalize only if the record is
-      // still non-terminal (driver never settled) so abort() callers always observe a terminal status.
-      await Promise.race([
+      // result AND the drained stream, each bounded, then force-finalize only if the record is
+      // still non-terminal (driver never settled) so abort() callers always observe a terminal
+      // status. The deadline timers stay ref'd while pending — an unref'd grace would let an
+      // otherwise-idle event loop drain before force-finalize could run.
+      await raceWithDeadline(
         Promise.all([
           handle?.result.then(() => undefined, () => undefined) ?? Promise.resolve(),
-          Promise.race([
-            record.eventsDrained,
-            new Promise<void>((resolveDrain) => {
-              const drainTimer = setTimeout(resolveDrain, EVENT_DRAIN_GRACE_MS);
-              drainTimer.unref?.();
-            }),
-          ]),
+          raceWithDeadline(record.eventsDrained, EVENT_DRAIN_GRACE_MS),
         ]),
-        new Promise<void>((resolveGrace) => {
-          const graceTimer = setTimeout(resolveGrace, ABORT_GRACE_MS);
-          graceTimer.unref?.();
-        }),
-      ]);
+        ABORT_GRACE_MS,
+      );
       if (!isTerminalDriverRunStatus(record.status)) {
         this.finalize(record, record.timedOut ? 'timed_out' : 'aborted', record.timedOut ? 'Run timed out.' : 'Run aborted.');
       }
