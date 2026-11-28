@@ -105,6 +105,9 @@ describe('F12 Thin agent-delegate CLI & Daemon Lifecycle Suite', () => {
     // dist/cli/main.js and dist/cli/index.js NEVER resolves or imports node:sqlite!
     const mainModulePath = path.resolve(THIS_DIR, './main.js');
     const indexModulePath = path.resolve(THIS_DIR, './index.js');
+    // M5 thin-CLI command modules must also stay sqlite-free (doctor/run/abort/approve + shared helpers).
+    const m5ModulePath = path.resolve(THIS_DIR, './commands/m5.js');
+    const m5SharedModulePath = path.resolve(THIS_DIR, './commands/m5-shared.js');
     const hookProbe = spawnSync(
       process.execPath,
       [
@@ -122,6 +125,8 @@ describe('F12 Thin agent-delegate CLI & Daemon Lifecycle Suite', () => {
         });
         await import(${JSON.stringify(mainModulePath)});
         await import(${JSON.stringify(indexModulePath)});
+        await import(${JSON.stringify(m5ModulePath)});
+        await import(${JSON.stringify(m5SharedModulePath)});
         console.log('SQLITE_FREE_OK');
         `,
       ],

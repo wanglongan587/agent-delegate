@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { runCli } from '../dist/cli/main.js';
+import { M5_CLI_COMMANDS } from '../dist/cli/commands/m5.js';
 
 process.stdout.on('error', (err) => {
   if (err && err.code === 'EPIPE') {
@@ -10,7 +11,7 @@ process.stdout.on('error', (err) => {
 });
 
 try {
-  const exitCode = await runCli(process.argv.slice(2));
+  const exitCode = await runCli(process.argv.slice(2), { extraCommands: M5_CLI_COMMANDS });
   if (typeof exitCode === 'number' && exitCode !== 0) {
     process.exitCode = exitCode;
   }

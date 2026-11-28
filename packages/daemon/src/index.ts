@@ -5,8 +5,11 @@ export * from './security/index.js';
 export * from './bus/index.js';
 export * from './server/index.js';
 export * from './cli/index.js';
+export * from './doctor/index.js';
+export * from './cli/m5-serve-config.js';
 export {
   type DaemonServeConfigureContext,
+  type DaemonServeConfigureResult,
   type DaemonServeOptions,
   type RunningDaemonHandle,
   runDaemonServe,

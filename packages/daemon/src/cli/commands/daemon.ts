@@ -179,6 +179,9 @@ async function handleDaemonServeCommand(ctx: CliExecutionContext): Promise<numbe
 
     // ONLY `daemon serve` dynamically imports the SQLite + Supervisor + DaemonServer runtime.
     const { runDaemonServe } = await import('../daemon-serve-runtime.js');
+    // M5 wiring (drivers, doctor, run service, /mcp) is heavy and driver-adjacent; load lazily so
+    // this module stays sqlite-free for the other daemon subcommands.
+    const { m5ConfigureServer } = await import('../m5-serve-config.js');
     return await runDaemonServe({
       stateDir: ctx.global.stateDir,
       host: listenConfig.host,
@@ -186,6 +189,7 @@ async function handleDaemonServeCommand(ctx: CliExecutionContext): Promise<numbe
       env: ctx.env,
       stdout: ctx.stdout,
       signal: ctx.signal,
+      configureServer: m5ConfigureServer({ env: ctx.env }),
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);

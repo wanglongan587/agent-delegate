@@ -1,0 +1,601 @@
+import { randomUUID } from 'node:crypto';
+import {
+  type AbortDriverRunResponse,
+  type CanonicalAgentEvent,
+  CreateDriverRunRequestSchema,
+  type CreateDriverRunRequest,
+  type CreateDriverRunResponse,
+  type DriverRunDetailResponse,
+  type DriverRunStatus,
+  DriverRunDetailResponseSchema,
+  type PermissionDecision,
+  type PermissionRequestRecord,
+  toPermissionRequestRecord,
+  type AdapterId,
+  isTerminalDriverRunStatus,
+} from '@agent-delegate/shared';
+import type { PermissionBroker, BrokerResolveResult } from '../drivers/core/permission-broker.js';
+import type { DriverRegistry } from '../drivers/core/driver-registry.js';
+import type { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
+import type { DriverTurnHandle, DriverTurnResult } from '../drivers/core/types.js';
+import type { ListPermissionRequestsFilter } from '../db/repositories/permission-requests.js';
+import type { SandboxMounter } from '../sandbox/sandbox-mounter.js';
+import type { EventBus } from '../bus/event-bus.js';
+
+export type DriverRunServiceErrorCode = 'ADAPTER_UNAVAILABLE' | 'RUN_NOT_FOUND' | 'INVALID_REQUEST';
+
+/** Max time abort() waits for the driver's result promise to settle before force-finalizing. */
+export const ABORT_GRACE_MS = 5000;
+/** Max time the result path waits for trailing events to drain after `result` settles. */
+export const EVENT_DRAIN_GRACE_MS = 1000;
+
+export class DriverRunServiceError extends Error {
+  readonly code: DriverRunServiceErrorCode;
+  readonly details?: unknown;
+
+  constructor(code: DriverRunServiceErrorCode, message: string, options?: { readonly details?: unknown }) {
+    super(message);
+    this.name = 'DriverRunServiceError';
+    this.code = code;
+    if (options?.details !== undefined) {
+      this.details = options.details;
+    }
+  }
+}
+
+export interface DriverRunServiceOptions {
+  readonly registry: DriverRegistry;
+  readonly mounter: SandboxMounter;
+  readonly permissionBroker: PermissionBroker;
+  readonly mcpServer: McpPermissionServer;
+  readonly eventBus: EventBus;
+  /** Used to resolve the bound loopback base URL lazily (after `server.start()`). */
+  readonly getBaseUrl: () => string;
+  readonly daemonToken: string;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly userHomeDir?: string;
+  readonly now?: () => string;
+  readonly idGenerator?: () => string;
+}
+
+interface RunRecord {
+  readonly runId: string;
+  readonly sessionId: string;
+  readonly adapterId: AdapterId;
+  status: DriverRunStatus;
+  nativeSessionId: string | null;
+  processRunId: string | null;
+  logPath: string | null;
+  stderrPath: string | null;
+  readonly events: CanonicalAgentEvent[];
+  readonly startedAt: string;
+  finishedAt: string | null;
+  error: string | null;
+  readonly workspaceId: string | null;
+  readonly channelId: string | null;
+  handle: DriverTurnHandle | null;
+  /** Resolves when the driver's event stream has fully drained (closed) or errored. */
+  eventsDrained: Promise<void>;
+  abortRequested: boolean;
+  /** Set when the daemon-side `timeoutMs` timer fired (terminal status is forced to `timed_out`). */
+  timedOut: boolean;
+  abortPromise: Promise<void> | null;
+  timeoutTimer: NodeJS.Timeout | null;
+}
+
+export type RunStatusEventListener = (payload: {
+  readonly runId: string;
+  readonly sessionId: string;
+  readonly adapterId: AdapterId;
+  readonly status: DriverRunStatus;
+  readonly error?: string;
+}) => void;
+
+function toDetail(record: RunRecord): DriverRunDetailResponse {
+  return DriverRunDetailResponseSchema.parse({
+    runId: record.runId,
+    sessionId: record.sessionId,
+    adapterId: record.adapterId,
+    status: record.status,
+    nativeSessionId: record.nativeSessionId,
+    processRunId: record.processRunId,
+    logPath: record.logPath,
+    stderrPath: record.stderrPath,
+    events: record.events,
+    startedAt: record.startedAt,
+    finishedAt: record.finishedAt,
+    error: record.error,
+  });
+}
+
+/**
+ * Orchestrates one driver turn per run: mounts the sandbox, registers the session MCP token,
+ * starts the turn, streams canonical events onto the bus, tracks status transitions, enforces
+ * `timeoutMs`, and supports idempotent abort.
+ *
+ * Status machine: `starting → running → awaiting_permission → running → completed|failed|aborted|timed_out`.
+ */
+export class DriverRunService {
+  private readonly registry: DriverRegistry;
+  private readonly mounter: SandboxMounter;
+  private readonly permissionBroker: PermissionBroker;
+  private readonly mcpServer: McpPermissionServer;
+  private readonly eventBus: EventBus;
+  private readonly getBaseUrl: () => string;
+  private readonly daemonToken: string;
+  private readonly env: NodeJS.ProcessEnv | undefined;
+  private readonly userHomeDir: string | undefined;
+  private readonly now: () => string;
+  private readonly idGenerator: () => string;
+
+  private readonly runs = new Map<string, RunRecord>();
+  private disposed = false;
+
+  constructor(options: DriverRunServiceOptions) {
+    this.registry = options.registry;
+    this.mounter = options.mounter;
+    this.permissionBroker = options.permissionBroker;
+    this.mcpServer = options.mcpServer;
+    this.eventBus = options.eventBus;
+    this.getBaseUrl = options.getBaseUrl;
+    this.daemonToken = options.daemonToken;
+    this.env = options.env;
+    this.userHomeDir = options.userHomeDir;
+    this.now = options.now ?? (() => new Date().toISOString());
+    this.idGenerator = options.idGenerator ?? randomUUID;
+  }
+
+  /** Creates and starts a driver run. Throws `DriverRunServiceError('ADAPTER_UNAVAILABLE')` (503) for unknown adapters. */
+  async create(rawRequest: unknown): Promise<CreateDriverRunResponse> {
+    if (this.disposed) {
+      throw new DriverRunServiceError('INVALID_REQUEST', 'DriverRunService is disposed.');
+    }
+    const parsed = CreateDriverRunRequestSchema.safeParse(rawRequest);
+    if (!parsed.success) {
+      throw new DriverRunServiceError('INVALID_REQUEST', 'Invalid driver run request.', {
+        details: parsed.error.issues,
+      });
+    }
+    const req: CreateDriverRunRequest = parsed.data;
+
+    const driver = this.registry.get(req.adapterId);
+    if (driver === undefined) {
+      throw new DriverRunServiceError(
+        'ADAPTER_UNAVAILABLE',
+        `No AgentDriver registered for adapter "${req.adapterId}".`,
+      );
+    }
+
+    const runId = this.idGenerator();
+    const sessionId = req.sessionId ?? `sess_${this.idGenerator()}`;
+    const workspaceId = req.workspaceId ?? null;
+    const channelId = req.channelId ?? null;
+    const workspaceBound = req.workspaceBound !== false;
+
+    // 1. Mount the sandbox (ALWAYS, even for --no-workspace / disableAllTools; the mounter handles disableAllTools).
+    const baseUrl = this.getBaseUrl();
+    const sb = await this.mounter.mountSession({
+      sessionId,
+      adapterId: req.adapterId,
+      // Repo-less / toolless runs have no business cwd.
+      ...(workspaceBound && req.cwd !== undefined ? { cwd: req.cwd } : {}),
+      ...(req.systemPrompt !== undefined ? { systemPrompt: req.systemPrompt } : {}),
+      ...(req.skillPaths !== undefined ? { skillPaths: req.skillPaths } : {}),
+      ...(req.model !== undefined ? { model: req.model } : {}),
+      ...(req.disableAllTools !== undefined ? { disableAllTools: req.disableAllTools } : {}),
+      ...(workspaceId !== null ? { workspaceId } : {}),
+      ...(baseUrl.length > 0 ? { mcpUrl: `${baseUrl}/mcp` } : {}),
+      mcpServerName: 'agent-delegate',
+      daemonToken: this.daemonToken,
+      ...(this.env !== undefined ? { baseEnv: this.env } : {}),
+      ...(this.userHomeDir !== undefined ? { userHomeDir: this.userHomeDir } : {}),
+    });
+
+    // 2. Register the session with the mounter-generated token (never mint a second one).
+    this.mcpServer.registerSession({
+      sessionId,
+      runId,
+      adapterId: req.adapterId,
+      token: sb.sessionMcpToken,
+      processRunId: runId,
+      workspaceId,
+      channelId,
+      trustContext: {
+        ...(workspaceBound && req.cwd !== undefined ? { cwd: req.cwd } : {}),
+        trustMode: req.trustMode ?? 'sandbox_smart',
+        readOnly: req.readOnly === true,
+        workspaceBound,
+        disableAllTools: req.disableAllTools === true,
+        interactiveApproval: true,
+        ...(req.allowPaths !== undefined ? { allowPaths: req.allowPaths } : {}),
+      },
+    });
+
+    // 3. Capture the workspace baseline before the turn so post-turn allow_paths verification works.
+    const baseline =
+      workspaceBound && req.cwd !== undefined ? await this.mounter.captureWorkspaceBaseline(req.cwd) : null;
+
+    const record: RunRecord = {
+      runId,
+      sessionId,
+      adapterId: req.adapterId,
+      status: 'starting',
+      nativeSessionId: null,
+      processRunId: null,
+      logPath: null,
+      stderrPath: null,
+      events: [],
+      startedAt: this.now(),
+      finishedAt: null,
+      error: null,
+      workspaceId,
+      channelId,
+      handle: null,
+      eventsDrained: Promise.resolve(),
+      abortRequested: false,
+      timedOut: false,
+      abortPromise: null,
+      timeoutTimer: null,
+    };
+    this.runs.set(runId, record);
+    this.publishStatus(record, 'starting');
+
+    // 4. Start the turn.
+    const abortController = new AbortController();
+    let handle: DriverTurnHandle;
+    try {
+      handle = driver.startTurn({
+        ...req,
+        runId,
+        sessionId,
+        workspaceBound,
+        workspaceId,
+        channelId,
+        sandboxDir: sb.sandboxDir,
+        mcpConfigPath: sb.mcpConfigPath,
+        ...(sb.mcpUrl !== undefined ? { mcpEndpointUrl: sb.mcpUrl } : {}),
+        sessionMcpToken: sb.sessionMcpToken,
+        env: sb.env,
+        signal: abortController.signal,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.finalize(record, 'failed', message);
+      this.mcpServer.revokeSession(sessionId);
+      this.permissionBroker.expirePendingForRun(runId);
+      return { runId, sessionId, adapterId: req.adapterId, status: record.status };
+    }
+    record.handle = handle;
+
+    if (req.timeoutMs !== undefined) {
+      const timer = setTimeout(() => {
+        record.timedOut = true;
+        abortController.abort(new Error(`Driver run timed out after ${String(req.timeoutMs)}ms.`));
+        void this.abort(runId).catch(() => {
+          // Abort failures during timeout fallback are recorded on the run by abort() itself.
+        });
+      }, req.timeoutMs);
+      timer.unref?.();
+      record.timeoutTimer = timer;
+    }
+
+    // 5. Consume events; 6. await the result strictly AFTER the event stream is drained so
+    //    status transitions derived from events (running/awaiting_permission) are never skipped
+    //    by a result promise that settles in the same tick as the final events.
+    const eventsDrained = this.consumeEvents(record, handle, abortController).then(() => undefined, () => undefined);
+    record.eventsDrained = eventsDrained;
+    void this.awaitResult(record, handle, baseline, req, eventsDrained);
+
+    return { runId, sessionId, adapterId: req.adapterId, status: record.status };
+  }
+
+  private async consumeEvents(record: RunRecord, handle: DriverTurnHandle, abortController: AbortController) {
+    try {
+      for await (const ev of handle.events) {
+        if (this.disposed) {
+          break;
+        }
+        record.events.push(ev);
+        this.eventBus.publishCanonicalAgentEvent(ev, {
+          workspace_id: record.workspaceId ?? undefined,
+          channel_id: record.channelId ?? undefined,
+        });
+        switch (ev.type) {
+          case 'turn_started':
+            if (record.status === 'starting') {
+              this.transition(record, 'running');
+            }
+            break;
+          case 'permission_requested':
+            if (record.status === 'running' || record.status === 'starting') {
+              this.transition(record, 'awaiting_permission');
+            }
+            break;
+          case 'permission_resolved':
+            if (record.status === 'awaiting_permission') {
+              this.transition(record, 'running');
+            }
+            break;
+          default:
+            break;
+        }
+      }
+    } catch (err) {
+      if (!abortController.signal.aborted) {
+        // Event stream failures surface through the result promise in drivers; record defensively.
+        record.error = record.error ?? (err instanceof Error ? err.message : String(err));
+      }
+    }
+  }
+
+  private async awaitResult(
+    record: RunRecord,
+    handle: DriverTurnHandle,
+    baseline: Awaited<ReturnType<SandboxMounter['captureWorkspaceBaseline']>> | null,
+    req: CreateDriverRunRequest,
+    eventsDrained: Promise<void>,
+  ) {
+    let result: DriverTurnResult;
+    try {
+      result = await handle.result;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.finalize(record, 'failed', message);
+      return;
+    }
+
+    // Give the event consumer a bounded chance to drain trailing events (e.g. turn_completed /
+    // permission_resolved emitted right before `result` settles) so status transitions are not skipped.
+    await Promise.race([
+      eventsDrained,
+      new Promise<void>((resolveWait) => {
+        const drainTimer = setTimeout(resolveWait, EVENT_DRAIN_GRACE_MS);
+        drainTimer.unref?.();
+      }),
+    ]);
+
+    // Driver-reported out-of-scope edits always force a failure (blueprint step 8).
+    const driverReportedOutOfScope = result.outOfScopePaths ?? [];
+    if (driverReportedOutOfScope.length > 0) {
+      this.finalize(record, 'failed', `Out-of-scope edits detected: ${driverReportedOutOfScope.join(', ')}`, result);
+      return;
+    }
+
+    // Independent post-turn allow_paths verification when workspace-bound with a captured baseline.
+    if (
+      baseline !== null &&
+      req.cwd !== undefined &&
+      result.status === 'completed' &&
+      record.status !== 'aborted' &&
+      record.status !== 'timed_out'
+    ) {
+      try {
+        const verification = await this.mounter.verifyAllowPaths(req.cwd, baseline, req.allowPaths ?? []);
+        if (!verification.ok && verification.outOfScopePaths.length > 0) {
+          this.finalize(
+            record,
+            'failed',
+            `Out-of-scope edits detected: ${verification.outOfScopePaths.join(', ')}`,
+            result,
+          );
+          return;
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        this.finalize(record, 'failed', `allow_paths verification failed: ${message}`, result);
+        return;
+      }
+    }
+
+    record.nativeSessionId = result.nativeSessionId;
+    record.processRunId = result.processRunId;
+    record.logPath = result.logPath;
+    record.stderrPath = result.stderrPath;
+
+    // Daemon-side timeout is authoritative over whatever the driver reports after being aborted.
+    if (record.timedOut) {
+      this.finalize(record, 'timed_out', `Driver run timed out after ${String(req.timeoutMs)}ms.`, result);
+      return;
+    }
+
+    // If abort was requested, the terminal status is always 'aborted' regardless of what the driver reported.
+    if (record.abortRequested) {
+      this.finalize(record, 'aborted', result.errorMessage ?? 'Run aborted.', result);
+      return;
+    }
+
+    let status: DriverRunStatus;
+    let error: string | null = result.errorMessage ?? null;
+    switch (result.status) {
+      case 'completed':
+        status = 'completed';
+        error = null;
+        break;
+      case 'failed':
+        status = 'failed';
+        error = result.errorMessage ?? 'Driver reported a failed turn.';
+        break;
+      case 'aborted':
+        status = 'aborted';
+        error = result.errorMessage ?? null;
+        break;
+      case 'timed_out':
+        status = 'timed_out';
+        error = result.errorMessage ?? 'Run timed out.';
+        break;
+      default:
+        status = 'failed';
+        error = result.errorMessage ?? 'Driver returned an unknown terminal status.';
+        break;
+    }
+
+    this.finalize(record, status, error, result);
+  }
+
+  private transition(record: RunRecord, next: DriverRunStatus): void {
+    if (isTerminalDriverRunStatus(record.status)) {
+      return;
+    }
+    record.status = next;
+    this.publishStatus(record, next);
+  }
+
+  private finalize(
+    record: RunRecord,
+    status: DriverRunStatus,
+    error: string | null,
+    result?: DriverTurnResult,
+  ): void {
+    if (isTerminalDriverRunStatus(record.status)) {
+      return;
+    }
+    if (record.timeoutTimer !== null) {
+      clearTimeout(record.timeoutTimer);
+      record.timeoutTimer = null;
+    }
+    if (result !== undefined) {
+      record.nativeSessionId = result.nativeSessionId;
+      record.processRunId = result.processRunId;
+      record.logPath = result.logPath;
+      record.stderrPath = result.stderrPath;
+    }
+    record.status = status;
+    record.error = error;
+    record.finishedAt = this.now();
+    record.handle = null;
+    this.publishStatus(record, status);
+
+    // Terminal: revoke the MCP session and expire any pending permissions for this run.
+    try {
+      this.mcpServer.revokeSession(record.sessionId);
+    } catch {
+      // Session may already be revoked by the driver.
+    }
+    try {
+      this.permissionBroker.expirePendingForRun(record.runId);
+    } catch {
+      // Closed-DB safe in broker; ignore defensive failures.
+    }
+  }
+
+  private publishStatus(record: RunRecord, status: DriverRunStatus): void {
+    const payload: Record<string, unknown> = {
+      runId: record.runId,
+      sessionId: record.sessionId,
+      adapterId: record.adapterId,
+      status,
+    };
+    if (record.error !== null) {
+      payload['error'] = record.error;
+    }
+    try {
+      this.eventBus.publish({
+        event_type: `run.${status}`,
+        run_id: record.runId,
+        workspace_id: record.workspaceId ?? undefined,
+        channel_id: record.channelId ?? undefined,
+        payload,
+      });
+    } catch {
+      // Bus closed during shutdown; status is still tracked in-memory.
+    }
+  }
+
+  get(runId: string): DriverRunDetailResponse | null {
+    const record = this.runs.get(runId);
+    if (record === undefined) {
+      return null;
+    }
+    return toDetail(record);
+  }
+
+  /**
+   * Aborts a run. Unknown → throws `RUN_NOT_FOUND`. Terminal → `{ aborted: false, status }`.
+   * Active → awaits `handle.abort()` then returns `{ aborted: true, status: 'aborted' }`.
+   */
+  async abort(runId: string): Promise<AbortDriverRunResponse> {
+    const record = this.runs.get(runId);
+    if (record === undefined) {
+      throw new DriverRunServiceError('RUN_NOT_FOUND', `Unknown driver run "${runId}".`);
+    }
+    if (isTerminalDriverRunStatus(record.status)) {
+      return { runId, aborted: false, status: record.status };
+    }
+    if (record.abortPromise !== null) {
+      await record.abortPromise;
+      return { runId, aborted: false, status: record.status };
+    }
+    record.abortRequested = true;
+
+    const handle = record.handle;
+    const abortPromise = (async () => {
+      if (handle !== null) {
+        await handle.abort();
+      }
+      // Normally the driver's `result` promise settles ('aborted') right after abort() resolves
+      // and awaitResult() finalizes the record (after draining trailing events). Wait for the
+      // stream to drain (bounded by the drain grace), then force-finalize only if the record is
+      // still non-terminal (driver never settled) so abort() callers always observe a terminal status.
+      await Promise.race([
+        Promise.all([
+          handle?.result.then(() => undefined, () => undefined) ?? Promise.resolve(),
+          Promise.race([
+            record.eventsDrained,
+            new Promise<void>((resolveDrain) => {
+              const drainTimer = setTimeout(resolveDrain, EVENT_DRAIN_GRACE_MS);
+              drainTimer.unref?.();
+            }),
+          ]),
+        ]),
+        new Promise<void>((resolveGrace) => {
+          const graceTimer = setTimeout(resolveGrace, ABORT_GRACE_MS);
+          graceTimer.unref?.();
+        }),
+      ]);
+      if (!isTerminalDriverRunStatus(record.status)) {
+        this.finalize(record, record.timedOut ? 'timed_out' : 'aborted', record.timedOut ? 'Run timed out.' : 'Run aborted.');
+      }
+    })();
+    record.abortPromise = abortPromise;
+    await abortPromise;
+    record.abortPromise = null;
+    return { runId, aborted: true, status: record.status };
+  }
+
+  resolvePermission(
+    requestId: string,
+    decision: PermissionDecision,
+    reason?: string,
+  ): BrokerResolveResult {
+    return this.permissionBroker.resolve(requestId, decision, reason);
+  }
+
+  listPermissions(filter?: ListPermissionRequestsFilter): PermissionRequestRecord[] {
+    return this.permissionBroker.list(filter).map(toPermissionRequestRecord);
+  }
+
+  /** Actively aborts every non-terminal run and clears all records. */
+  async disposeAll(): Promise<void> {
+    this.disposed = true;
+    const active = [...this.runs.values()].filter((r) => !isTerminalDriverRunStatus(r.status));
+    this.runs.clear();
+    await Promise.allSettled(
+      active.map(async (record) => {
+        if (record.timeoutTimer !== null) {
+          clearTimeout(record.timeoutTimer);
+        }
+        try {
+          await record.handle?.abort();
+        } catch {
+          // Best-effort teardown.
+        }
+        try {
+          this.mcpServer.revokeSession(record.sessionId);
+        } catch {
+          // Best-effort teardown.
+        }
+      }),
+    );
+    this.permissionBroker.disposeAll();
+  }
+}

@@ -21,6 +21,11 @@ export interface DaemonServeConfigureContext {
   readonly daemonToken: string;
 }
 
+/** Optional handle returned by `configureServer` so M5 bundles can release resources on shutdown. */
+export interface DaemonServeConfigureResult {
+  readonly dispose?: () => Promise<void> | void;
+}
+
 export interface DaemonServeOptions {
   readonly stateDir?: string;
   readonly host?: string;
@@ -31,9 +36,12 @@ export interface DaemonServeOptions {
   /**
    * Optional hook invoked strictly BEFORE `server.start()` (before binding sockets or writing
    * `daemon.json`) so M5 can register `/api/doctor`, `/api/driver-runs*`, `/api/permissions*`,
-   * and `/mcp` routes with zero startup race window.
+   * and `/mcp` routes with zero startup race window. May return `{ dispose }`, which is awaited
+   * after `server.stop()` during shutdown (backward compatible: returning nothing is fine).
    */
-  readonly configureServer?: (ctx: DaemonServeConfigureContext) => void | Promise<void>;
+  readonly configureServer?: (
+    ctx: DaemonServeConfigureContext,
+  ) => void | DaemonServeConfigureResult | Promise<void | DaemonServeConfigureResult>;
   readonly stdout?: Writable;
   readonly signal?: AbortSignal;
   /** Optional callback fired once runtime shutdown has completed. */
@@ -94,6 +102,7 @@ export async function startDaemonRuntime(
   });
 
   let shutdownFn: (() => Promise<void>) | null = null;
+  let configureDispose: (() => Promise<void> | void) | null = null;
 
   try {
     // Step 3: Open SQLite WAL store.
@@ -141,7 +150,7 @@ export async function startDaemonRuntime(
     });
 
     if (options.configureServer) {
-      await options.configureServer({
+      const configured = await options.configureServer({
         server,
         store,
         supervisor,
@@ -149,6 +158,9 @@ export async function startDaemonRuntime(
         paths,
         daemonToken,
       });
+      if (configured !== undefined && configured !== null && typeof configured.dispose === 'function') {
+        configureDispose = configured.dispose;
+      }
     }
 
     const address = await server.start();
@@ -178,6 +190,18 @@ export async function startDaemonRuntime(
             await boundServer.stop();
           } catch {
             // Continue teardown even if server stop fails.
+          }
+
+          // Release M5 resources (driver runs, MCP sessions, broker) after the HTTP server stopped
+          // accepting requests but before closing the event bus / SQLite store.
+          if (configureDispose !== null) {
+            const disposeFn = configureDispose;
+            configureDispose = null;
+            try {
+              await disposeFn();
+            } catch {
+              // Continue teardown even if the configured bundle fails to dispose.
+            }
           }
 
           try {
@@ -227,6 +251,15 @@ export async function startDaemonRuntime(
     };
   } catch (err) {
     // Full reverse-order rollback on any startup error.
+    if (configureDispose !== null) {
+      const disposeFn = configureDispose;
+      configureDispose = null;
+      try {
+        await disposeFn();
+      } catch {
+        // Ignore rollback errors.
+      }
+    }
     if (server !== null) {
       try {
         await server.stop();

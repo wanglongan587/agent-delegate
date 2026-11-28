@@ -1,0 +1,133 @@
+import type { DaemonServeConfigureContext, DaemonServeConfigureResult } from './daemon-serve-runtime.js';
+import { CodexQuotaClient, DoctorService } from '../doctor/index.js';
+import { ClaudeCodeDriver } from '../drivers/claude-code/index.js';
+import { CodexDriver } from '../drivers/codex/index.js';
+import { DriverRegistry } from '../drivers/core/driver-registry.js';
+import { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
+import { PermissionBroker } from '../drivers/core/permission-broker.js';
+import { OpenCodeDriver } from '../drivers/opencode/index.js';
+import { PiDriver } from '../drivers/pi/index.js';
+import { DriverRunService } from '../server/driver-run-service.js';
+import { createM5Routes } from '../server/m5-routes.js';
+import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
+
+/**
+ * Runtime objects constructed by `configureM5Server`. Exposed so callers/tests can inspect or
+ * dispose the M5 bundle independently of the HTTP server lifecycle.
+ */
+export interface M5RuntimeBundle {
+  readonly registry: DriverRegistry;
+  readonly permissionBroker: PermissionBroker;
+  readonly mcpServer: McpPermissionServer;
+  readonly mounter: SandboxMounter;
+  readonly doctor: DoctorService;
+  readonly quotaClient: CodexQuotaClient;
+  readonly runs: DriverRunService;
+  /** Aborts active runs, closes MCP sessions, expires pending permissions. Idempotent. */
+  dispose(): Promise<void>;
+}
+
+export interface ConfigureM5ServerContext extends DaemonServeConfigureContext {
+  /** Environment snapshot used for driver probes, binary overrides, and child env. */
+  readonly env?: NodeJS.ProcessEnv;
+  /** Lazy base URL (the server binds AFTER configureServer runs). */
+  readonly baseUrlGetter: () => string;
+  /** Optional home directory override for deterministic auth-file discovery in tests. */
+  readonly userHomeDir?: string;
+}
+
+/**
+ * Wires the M5 bundle into a starting daemon: registers the four drivers, builds ONE permission
+ * broker + ONE multi-session MCP server + ONE sandbox mounter (shared by all drivers), the doctor
+ * service, and the run service; registers the M5 routes on the server BEFORE it starts; and kicks
+ * off the fire-and-forget startup doctor scan.
+ *
+ * Heavy module (imports the four drivers) — deliberately NOT exported from `cli/index.ts`.
+ */
+export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundle {
+  const env = ctx.env ?? process.env;
+  const userHomeDir = ctx.userHomeDir;
+
+  const permissionBroker = new PermissionBroker({ repository: ctx.store.repos.permissionRequests });
+  const mcpServer = new McpPermissionServer({ permissionBroker, daemonToken: ctx.daemonToken });
+  const mounter = new SandboxMounter({
+    statePaths: ctx.paths,
+    daemonToken: ctx.daemonToken,
+    ...(userHomeDir !== undefined ? { userHomeDir } : {}),
+  });
+
+  const registry = new DriverRegistry();
+  const homeOpt = userHomeDir !== undefined ? { userHomeDir } : {};
+  registry.register(
+    new ClaudeCodeDriver({ supervisor: ctx.supervisor, mounter, mcpServer, broker: permissionBroker, env, ...homeOpt }),
+  );
+  registry.register(
+    new CodexDriver({ supervisor: ctx.supervisor, mounter, broker: permissionBroker, env, ...homeOpt }),
+  );
+  registry.register(
+    new OpenCodeDriver({ supervisor: ctx.supervisor, mounter, broker: permissionBroker, env, ...homeOpt }),
+  );
+  registry.register(new PiDriver({ supervisor: ctx.supervisor, mounter, broker: permissionBroker, env, ...homeOpt }));
+
+  const quotaClient = new CodexQuotaClient({ env, ...homeOpt });
+  const doctor = new DoctorService({
+    registry,
+    quotaClient,
+    stateDir: ctx.paths.stateDir,
+    supervisorBackend: ctx.supervisor.detectBackend(),
+    sqliteWal: ctx.store.sqliteWal,
+    env,
+    ...homeOpt,
+  });
+  const runs = new DriverRunService({
+    registry,
+    mounter,
+    permissionBroker,
+    mcpServer,
+    eventBus: ctx.eventBus,
+    getBaseUrl: ctx.baseUrlGetter,
+    daemonToken: ctx.daemonToken,
+    env,
+    ...homeOpt,
+  });
+
+  for (const route of createM5Routes({ doctor, runs, mcpServer })) {
+    ctx.server.registerRoute(route);
+  }
+
+  // Fire-and-forget; never blocks `serve`. Failures leave the cache empty for on-demand scans.
+  void doctor.startStartupScan();
+
+  let disposePromise: Promise<void> | null = null;
+  const dispose = (): Promise<void> => {
+    if (disposePromise !== null) {
+      return disposePromise;
+    }
+    disposePromise = (async () => {
+      await runs.disposeAll();
+      mcpServer.close();
+      permissionBroker.disposeAll();
+    })();
+    return disposePromise;
+  };
+
+  return { registry, permissionBroker, mcpServer, mounter, doctor, quotaClient, runs, dispose };
+}
+
+/**
+ * Adapts `configureM5Server` to the `runDaemonServe({ configureServer })` contract: returns a
+ * hook whose `{ dispose }` releases the bundle after `server.stop()` during shutdown.
+ */
+export function m5ConfigureServer(
+  options: { readonly env?: NodeJS.ProcessEnv; readonly userHomeDir?: string } = {},
+): (ctx: DaemonServeConfigureContext) => DaemonServeConfigureResult & { readonly bundle: M5RuntimeBundle } {
+  return (ctx) => {
+    const bundle = configureM5Server({
+      ...ctx,
+      env: options.env ?? process.env,
+      baseUrlGetter: () => ctx.server.address?.baseUrl ?? '',
+      ...(options.userHomeDir !== undefined ? { userHomeDir: options.userHomeDir } : {}),
+    });
+    return { dispose: () => bundle.dispose(), bundle };
+  };
+}
