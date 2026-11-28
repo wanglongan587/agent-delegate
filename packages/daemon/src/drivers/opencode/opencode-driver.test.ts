@@ -857,6 +857,27 @@ child.on('exit', (code, signal) => { if (signal) process.kill(process.pid, signa
     }
   });
 
+  it('M6 T3-16 probe existence: nonexistent override → installed:false + executablePath:null + error; found override → real path', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m6w1-oc-probe-');
+    try {
+      const driver = makeDriver(h);
+      const missing = path.join(h.tmp, 'no-such-opencode-override');
+      const bad = await driver.probe({ binaryPath: missing, env: h.env, userHomeDir: h.home });
+      assert.equal(bad.installed, false);
+      assert.equal(bad.executablePath, null, 'a configured-but-nonexistent override must not be echoed as executablePath');
+      assert.equal(bad.version, null);
+      assert.ok(typeof bad.error === 'string' && bad.error.length > 0, 'error must be set');
+      assert.ok(bad.error.includes('--version failed'), 'existing error wording preserved');
+
+      const found = await driver.probe({ binaryPath: FAKE_OPENCODE, env: h.env, userHomeDir: h.home });
+      assert.equal(found.installed, true);
+      assert.equal(found.executablePath, FAKE_OPENCODE, 'a found override reports the real path');
+      assert.equal(found.version, '1.2.0');
+    } finally {
+      await h.cleanup();
+    }
+  });
+
   it('resolvePermission unknown id rejects; disposeSession drains pending', { timeout: 60_000 }, async () => {
     const h = createLiveHarness('ad-m5-oc-misc-');
     try {

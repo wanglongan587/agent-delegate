@@ -818,6 +818,25 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
     }
   });
 
+  it('M6 T3-16 probe existence: nonexistent override → installed:false + executablePath:null + error; found override → real path', T, async () => {
+    const h = await createHarness('ad-m6w1-claude-probe-');
+    try {
+      const driver = makeDriver(h);
+      const missing = path.join(h.tmp, 'no-such-claude-override');
+      const bad = await driver.probe({ binaryPath: missing, env: h.env, userHomeDir: path.join(h.tmp, 'home') });
+      assert.equal(bad.installed, false);
+      assert.equal(bad.executablePath, null, 'a configured-but-nonexistent override must not be echoed as executablePath');
+      assert.equal(bad.version, null);
+      assert.ok(typeof bad.error === 'string' && bad.error.length > 0, 'error must be set');
+
+      const found = await driver.probe({ binaryPath: FAKE_CLAUDE, env: h.env, userHomeDir: path.join(h.tmp, 'home') });
+      assert.equal(found.installed, true);
+      assert.equal(found.executablePath, FAKE_CLAUDE, 'a found override reports the real path');
+    } finally {
+      await h.cleanup();
+    }
+  });
+
   it('zero repo pollution invariant on a pristine harness repo', T, async () => {
     const h = await createHarness('ad-m5-claude-');
     try {

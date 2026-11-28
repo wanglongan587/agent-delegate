@@ -219,7 +219,10 @@ export class OpenCodeDriver implements AgentDriver {
     const base: AdapterDoctorStatus = {
       adapterId: 'opencode',
       installed: false,
-      executablePath: resolved.source === 'default' ? null : resolved.binary,
+      // executablePath is reported ONLY when the probe actually found/ran the binary (below).
+      // A configured-but-nonexistent override must report null, not echo the configured path
+      // (T3-16: doctor truthfulness — found vs not found, not override vs default).
+      executablePath: null,
       version: null,
       authStatus: 'unknown',
       availableModels: [],
