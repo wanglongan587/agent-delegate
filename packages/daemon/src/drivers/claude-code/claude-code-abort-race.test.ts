@@ -185,7 +185,10 @@ describe('M5 ClaudeCodeDriver abort/spawn race (abort must always terminate the 
       const h = await createHarness('ad-m5-claude-e8-');
       try {
         const sup = delayedSupervisor(h, SPAWN_DELAY_MS);
-        const driver = makeDriver(h, { supervisor: sup });
+        // No mounter here ON PURPOSE: the delayed supervisor must be the ONLY pre-spawn await,
+        // so an abort at 0-60ms provably lands inside the SPAWN window (with the real mounter the
+        // baseline capture would swallow the abort first and no spawn would ever be issued).
+        const driver = makeDriver(h, { supervisor: sup, mounter: undefined });
         const runId = h.runId('run_claude_e8');
         const handle = driver.startTurn(baseRequest(h, { runId }));
         const aborted = new Promise<void>((resolve) => {
@@ -216,7 +219,8 @@ describe('M5 ClaudeCodeDriver abort/spawn race (abort must always terminate the 
     const h = await createHarness('ad-m5-claude-dispose-');
     try {
       const sup = delayedSupervisor(h, SPAWN_DELAY_MS);
-      const driver = makeDriver(h, { supervisor: sup });
+      // No mounter: the delayed supervisor is the only pre-spawn await (see E8 comment).
+      const driver = makeDriver(h, { supervisor: sup, mounter: undefined });
       const runId = h.runId('run_claude_dispose');
       const handle = driver.startTurn(baseRequest(h, { runId }));
       await new Promise<void>((resolve) => {
@@ -238,7 +242,7 @@ describe('M5 ClaudeCodeDriver abort/spawn race (abort must always terminate the 
       const sup = delayedSupervisor(h, SPAWN_DELAY_MS);
       const controller = new AbortController();
       const runId = h.runId('run_claude_signal');
-      const handle = makeDriver(h, { supervisor: sup }).startTurn(baseRequest(h, { runId, signal: controller.signal }));
+      const handle = makeDriver(h, { supervisor: sup, mounter: undefined }).startTurn(baseRequest(h, { runId, signal: controller.signal }));
       setTimeout(() => controller.abort(new Error('cancelled during spawn')), ABORT_AT_MS);
       const result = await bounded(handle.result, ABORT_BUDGET_MS, 'signal result');
       const events = await bounded(collect(handle), ABORT_BUDGET_MS, 'signal events');

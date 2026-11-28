@@ -189,7 +189,10 @@ describe('M5 PiDriver abort/spawn race (abort must always terminate the turn)', 
       const h = await createHarness('ad-m5-pi-e8-');
       try {
         const sup = delayedSupervisor(h, SPAWN_DELAY_MS);
-        const driver = makeDriver(h, { supervisor: sup });
+        // No mounter here ON PURPOSE: the delayed supervisor must be the ONLY pre-spawn await,
+        // so an abort at 0-60ms provably lands inside the SPAWN window (with the real mounter the
+        // baseline capture would swallow the abort first and no spawn would ever be issued).
+        const driver = makeDriver(h, { supervisor: sup, mounter: undefined });
         const runId = h.runId('run_pi_e8');
         const handle = driver.startTurn(baseRequest(h, { runId }));
         const aborted = new Promise<void>((resolve) => {
@@ -220,7 +223,8 @@ describe('M5 PiDriver abort/spawn race (abort must always terminate the turn)', 
     const h = await createHarness('ad-m5-pi-dispose-');
     try {
       const sup = delayedSupervisor(h, SPAWN_DELAY_MS);
-      const driver = makeDriver(h, { supervisor: sup });
+      // No mounter: the delayed supervisor is the only pre-spawn await (see E8 comment).
+      const driver = makeDriver(h, { supervisor: sup, mounter: undefined });
       const runId = h.runId('run_pi_dispose');
       const handle = driver.startTurn(baseRequest(h, { runId }));
       await new Promise<void>((resolve) => {
@@ -242,7 +246,7 @@ describe('M5 PiDriver abort/spawn race (abort must always terminate the turn)', 
       const sup = delayedSupervisor(h, SPAWN_DELAY_MS);
       const controller = new AbortController();
       const runId = h.runId('run_pi_signal');
-      const handle = makeDriver(h, { supervisor: sup }).startTurn(baseRequest(h, { runId, signal: controller.signal }));
+      const handle = makeDriver(h, { supervisor: sup, mounter: undefined }).startTurn(baseRequest(h, { runId, signal: controller.signal }));
       setTimeout(() => controller.abort(new Error('cancelled during spawn')), ABORT_AT_MS);
       const result = await bounded(handle.result, ABORT_BUDGET_MS, 'signal result');
       const events = await bounded(collect(handle), ABORT_BUDGET_MS, 'signal events');
@@ -355,7 +359,11 @@ describe('M5 PiDriver abort/spawn race (abort must always terminate the turn)', 
     try {
       // Pi never suspends on permissions (interactiveApproval=false), so the pending request is
       // registered on the broker directly: abort must expire it and still terminate the turn.
-      const handle = makeDriver(h).startTurn(baseRequest(h));
+      // No mounter: the spawn is issued synchronously, and we still WAIT for the managed process
+      // to exist before inserting the permission row (`permission_requests.process_run_id` is a
+      // FK into `process_runs`, which `spawnManaged` creates).
+      const handle = makeDriver(h, { mounter: undefined }).startTurn(baseRequest(h));
+      await waitForCondition(() => h.supervisor.handles.length === 1);
       const pending = h.broker.requestApproval({
         runId: handle.runId,
         sessionId: handle.sessionId,
