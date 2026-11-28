@@ -57,7 +57,8 @@ export class DriverFrameLog {
   static open(serveLogPath: string): DriverFrameLog {
     const serveDir = path.dirname(serveLogPath);
     const logsDir = path.dirname(serveDir);
-    const runId = serveDir.endsWith('_serve') ? serveDir.slice(0, -'_serve'.length) : path.basename(serveDir);
+    const serveDirName = path.basename(serveDir);
+    const runId = serveDirName.endsWith('_serve') ? serveDirName.slice(0, -'_serve'.length) : serveDirName;
     const dirPath = path.join(logsDir, runId);
     fs.mkdirSync(dirPath, { recursive: true, mode: 0o700 });
     try {

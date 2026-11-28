@@ -83,8 +83,27 @@ export class SseFrameParser {
       return; // comment / keepalive
     }
     const colon = line.indexOf(':');
-    const field = colon === -1 ? line : line.slice(0, colon);
-    let value = colon === -1 ? '' : line.slice(colon + 1);
+    if (colon === -1) {
+      // Per the SSE spec a line with no colon is a field with an EMPTY value:
+      // `data` appends an empty data line (the frame still dispatches on the
+      // blank line), `event` resets the event type, `id` clears the id.
+      switch (line) {
+        case 'data':
+          this.current.data.push('');
+          break;
+        case 'event':
+          this.current.event = '';
+          break;
+        case 'id':
+          this.current.id = '';
+          break;
+        default:
+          break;
+      }
+      return;
+    }
+    const field = line.slice(0, colon);
+    let value = line.slice(colon + 1);
     if (value.startsWith(' ')) {
       value = value.slice(1);
     }

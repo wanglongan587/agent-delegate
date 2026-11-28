@@ -23,7 +23,12 @@ export interface OpenCodeMapperContext {
 }
 
 export type OpenCodeMappedResult =
-  | { readonly kind: 'events'; readonly events: readonly CanonicalAgentEvent[] }
+  | {
+      readonly kind: 'events';
+      readonly events: readonly CanonicalAgentEvent[];
+      /** `step-finish` part reason — the driver records it as the turn's `stopReason`. */
+      readonly stopReason?: string;
+    }
   | { readonly kind: 'permission'; readonly record: OpenCodePermissionRecord }
   | { readonly kind: 'terminal'; readonly terminal: OpenCodeTerminal }
   | { readonly kind: 'ignored' };
@@ -158,8 +163,10 @@ function mapPartUpdated(props: Record<string, unknown>, rawPointer: RawLogPointe
     const cache = tokens !== null && isRecord(tokens['cache']) ? tokens['cache'] : null;
     const cachedInputTokens = cache !== null ? num(cache['read']) : undefined;
     const costUsd = num(part['cost']);
+    const reason = str(part['reason']);
     return {
       kind: 'events',
+      ...(reason.length > 0 ? { stopReason: reason } : {}),
       events: [
         createCanonicalEvent({
           type: 'usage_updated',

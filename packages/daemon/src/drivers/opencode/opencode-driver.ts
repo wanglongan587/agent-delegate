@@ -442,6 +442,9 @@ export class OpenCodeDriver implements AgentDriver {
             sessionIdFilter: currentSession,
           });
           if (mapped.kind === 'events') {
+            if (mapped.stopReason !== undefined) {
+              rt.stopReason = mapped.stopReason;
+            }
             for (const ev of mapped.events) {
               if (ev.type === 'text_delta') {
                 rt.text += ev.delta;
@@ -660,6 +663,14 @@ export class OpenCodeDriver implements AgentDriver {
             }
             queue.push(ev);
           }
+        }
+        // `step_finish` (and only a completed run) carries the stopReason; the
+        // no-step-finish scenario must keep `stopReason` undefined.
+        if (state.stopReason !== undefined) {
+          rt.stopReason = state.stopReason;
+        }
+        if (state.terminal === 'completed') {
+          rt.text = state.text;
         }
       },
       onStderrChunk: (chunk) => {
