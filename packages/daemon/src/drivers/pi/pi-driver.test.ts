@@ -734,6 +734,49 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
     }
   });
 
+  it('M6 F19: agent_end stopReason "length" (truncated output, exit 0) → failed/error, no turn_completed, one turn_failed', T, async () => {
+    const h = await createHarness('ad-m6w1-pi-length-');
+    try {
+      // Stub CLI (never the real pi): emits a session header, a partial text delta, then an
+      // agent_end whose last assistant message carries stopReason 'length' — and exits 0.
+      const bin = path.join(h.tmp, 'pi-length-stub');
+      const frames = [
+        { type: 'session', id: 'pi_length_sess_1' },
+        { type: 'turn_start' },
+        { type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'partial answer that got trun' } },
+        {
+          type: 'agent_end',
+          messages: [
+            {
+              role: 'assistant',
+              stopReason: 'length',
+              content: [{ type: 'text', text: 'partial answer that got trun' }],
+            },
+          ],
+        },
+      ];
+      const emit = frames.map((f) => `process.stdout.write(${JSON.stringify(`${JSON.stringify(f)}\n`)});`).join('\n');
+      fs.writeFileSync(bin, `#!/usr/bin/env node\nprocess.stdin.resume();\n${emit}\nprocess.exit(0);\n`, { mode: 0o755 });
+
+      const handle = makeDriver(h).startTurn(baseRequest(h, {
+        runId: h.runId('run_pi_length'),
+        binaryPath: bin,
+      }));
+      const events = await collect(handle);
+      const result = await handle.result;
+      assert.equal(result.status, 'failed', 'stopReason=length must not complete');
+      assert.equal(result.failureReason, 'error');
+      assert.equal(result.exitCode, 0);
+      assert.equal(events.some((e) => e.type === 'turn_completed'), false, 'no turn_completed for a truncated turn');
+      const failedEvents = events.filter((e) => e.type === 'turn_failed');
+      assert.equal(failedEvents.length, 1, 'exactly one turn_failed');
+      assert.equal(failedEvents[0]?.type === 'turn_failed' && failedEvents[0].reason, 'error');
+      assert.equal(events.at(-1)?.type, 'turn_failed');
+    } finally {
+      await h.cleanup();
+    }
+  });
+
   it('zero repo pollution invariant on a pristine harness repo', T, async () => {
     const h = await createHarness('ad-m5-pi-');
     try {

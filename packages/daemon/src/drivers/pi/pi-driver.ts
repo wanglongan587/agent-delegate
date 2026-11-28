@@ -663,7 +663,11 @@ export class PiDriver {
 
     const authoritativeStderr = readTailOfFile(stderrPath, stderrTail);
 
-    const stopIsError = stopReason === 'error' || piErrorMessage !== null;
+    // `stopReason: 'length'` is a silent exit-0 failure (F19): the model hit its output-token
+    // limit and the answer is truncated — the requested work did NOT complete. It must fail
+    // with reason 'error' (classifyTurnFailure maps a non-abort/non-429 stopReason to 'error'),
+    // never `completed`. `error` / `aborted` / 429 paths are unchanged.
+    const stopIsError = stopReason === 'error' || stopReason === 'length' || piErrorMessage !== null;
     if (stopIsError) {
       const message = piErrorMessage ?? `Pi reported stopReason "${stopReason ?? 'unknown'}".`;
       const reason = classifyTurnFailure({
