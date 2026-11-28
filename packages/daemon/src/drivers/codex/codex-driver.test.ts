@@ -102,11 +102,17 @@ describe('F17 CodexDriver — live fake-codex (app-server primary)', () => {
       assert.equal(finished.isError, false);
       assert.deepEqual(finished.output, { exitCode: 0, status: 'completed', aggregatedOutput: 'README.md\n', command: 'ls -la' });
       // Every tool event's rawPointer reads back the exact stdout line it came from.
-      for (const ev of [started, updated, finished]) {
+      const toolEvents = events.filter(
+        (e): e is Extract<CanonicalAgentEvent, { type: 'tool_call_started' | 'tool_call_updated' | 'tool_call_finished' }> =>
+          e.type === 'tool_call_started' || e.type === 'tool_call_updated' || e.type === 'tool_call_finished',
+      );
+      assert.equal(toolEvents.length, 3);
+      for (const ev of toolEvents) {
         const raw = readRawLogPointerUtf8(ev.rawPointer);
         assert.ok(raw.length > 0);
-        const parsed = JSON.parse(raw) as { method?: string; params?: Record<string, unknown> };
-        assert.ok(typeof parsed.method === 'string');
+        const parsed: unknown = JSON.parse(raw);
+        assert.ok(typeof parsed === 'object' && parsed !== null);
+        assert.ok(typeof (parsed as { method?: unknown }).method === 'string');
         assert.equal(raw, raw.trimEnd());
       }
       const startedLine = JSON.parse(readRawLogPointerUtf8(started.rawPointer)) as { method: string };

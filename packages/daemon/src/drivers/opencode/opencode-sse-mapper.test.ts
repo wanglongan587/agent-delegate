@@ -8,13 +8,20 @@ import {
   toOpenCodeReply,
   type OpenCodeSseEvent,
 } from './opencode-sse-mapper.js';
-import type { SseFrame } from './sse-parser.js';
+import { parseSseJson, type SseFrame } from './sse-parser.js';
 
 const CTX = { runId: 'run_oc1', sessionId: 'sess_oc1', sessionIdFilter: 'ses_abc' };
 const P: RawLogPointer = { filePath: '/logs/run_oc1/driver-events.jsonl', byteOffset: 0, byteLength: 50 };
 
 function frame(event: OpenCodeSseEvent): SseFrame {
   return { data: JSON.stringify(event) };
+}
+
+/** Round-trips an event through the SSE wire form exactly like the serve client does. */
+function viaSse(event: OpenCodeSseEvent): OpenCodeSseEvent {
+  const parsed = parseSseJson<OpenCodeSseEvent>(frame(event));
+  assert.ok(parsed !== null, 'SSE data payload must parse');
+  return parsed;
 }
 
 describe('opencode-sse-mapper (pure)', () => {
@@ -26,10 +33,10 @@ describe('opencode-sse-mapper (pure)', () => {
     assert.equal(text.kind === 'events' ? text.events[0]!.type : null, 'text_delta');
 
     const started = mapServeEvent(
-      frame({ type: 'message.part.updated', properties: { part: { id: 'prt_1', sessionID: 'ses_abc', type: 'tool', callID: 'call_read_1', tool: 'read', state: { status: 'running', input: { filePath: 'README.md' } } } } }),
+      viaSse({ type: 'message.part.updated', properties: { part: { id: 'prt_1', sessionID: 'ses_abc', type: 'tool', callID: 'call_read_1', tool: 'read', state: { status: 'running', input: { filePath: 'README.md' } } } } }),
       P,
       CTX,
-    ) ;
+    );
     assert.equal(started.kind, 'events');
     if (started.kind === 'events') {
       const ev = started.events[0]!;
