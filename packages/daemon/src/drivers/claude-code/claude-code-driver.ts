@@ -296,15 +296,26 @@ export class ClaudeCodeDriver {
       timestamp: this.now(),
     });
 
-    // `turn_started` is pushed synchronously, BEFORE the process is spawned.
-    queue.push(
-      createCanonicalEvent({
-        type: 'turn_started',
-        ...eventBase(),
-        adapterId: 'claude-code',
-        ...(resumeId !== undefined ? { nativeSessionId: resumeId } : {}),
-      }),
-    );
+    // `turn_started` marks "the CLI process exists". It is pushed right after `spawnManaged`
+    // resolves (post-spawn, pre-prompt) so a `running` run always has a live process identity —
+    // matching codex/opencode, which emit it only after their transport is up. Pre-spawn
+    // terminal paths (pre-abort / baseline failure) push it just before their terminal event
+    // via `pushTurnStartedOnce`, preserving the [turn_started, turn_failed] shape with zero spawns.
+    let turnStartedPushed = false;
+    const pushTurnStartedOnce = (): void => {
+      if (turnStartedPushed) {
+        return;
+      }
+      turnStartedPushed = true;
+      queue.push(
+        createCanonicalEvent({
+          type: 'turn_started',
+          ...eventBase(),
+          adapterId: 'claude-code',
+          ...(resumeId !== undefined ? { nativeSessionId: resumeId } : {}),
+        }),
+      );
+    };
 
     let handleRef: ManagedProcessHandle | null = null;
     let abortRequested = false;
@@ -379,6 +390,9 @@ export class ClaudeCodeDriver {
         return;
       }
       settled = true;
+      // Preserve the [turn_started, terminal] event shape on paths that finalize before the
+      // post-spawn push (pre-abort, baseline capture failure, spawn failure).
+      pushTurnStartedOnce();
       if (terminal !== null) {
         // Terminal event is pushed BEFORE `result` resolves.
         queue.push(terminal);
@@ -547,6 +561,9 @@ export class ClaudeCodeDriver {
       // The handle now exists: release any abort that arrived during the spawn window BEFORE the
       // prompt is delivered, so `abort()` / `disposeSession()` / an external signal act on it.
       publishSpawnOutcome(spawned);
+      // The CLI process exists (the supervisor row already carries pid + log paths and the
+      // spawn observer has fired): NOW the turn is observably started.
+      pushTurnStartedOnce();
 
       // Abort racing the spawn: the process is already running but nothing was delivered to it.
       // Stop it through the normal grace path and finalize `aborted` — never leave it running.

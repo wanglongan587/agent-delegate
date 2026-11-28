@@ -700,6 +700,40 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
     }
   });
 
+  it('M6 turn_started ordering: first turn_started is observable only AFTER the spawn was issued (running ⇒ process exists)', T, async () => {
+    const h = await createHarness('ad-m6w1-pi-order-');
+    try {
+      // A delayed spawn widens the window so the assertion is deterministic: pre-fix, the
+      // synchronous turn_started push is delivered to the pending iterator WHILE the spawn is
+      // still in flight (specs.length === 0). Post-fix it can only arrive after the spawn.
+      const inner = h.supervisor;
+      const delayed = {
+        spawnManaged: async (spec: Parameters<typeof inner.spawnManaged>[0]) => {
+          await new Promise((r) => setTimeout(r, 150));
+          return inner.spawnManaged(spec);
+        },
+      };
+      const driver = new PiDriver({ supervisor: delayed, broker: h.broker, env: h.env });
+      const handle = driver.startTurn(baseRequest(h, {
+        runId: h.runId('run_pi_ts_order'),
+        prompt: '[scenario:hang] wait',
+      }));
+      let sawTurnStarted = false;
+      for await (const ev of handle.events) {
+        if (ev.type === 'turn_started' && !sawTurnStarted) {
+          sawTurnStarted = true;
+          assert.ok(h.supervisor.specs.length >= 1, 'turn_started must not be observable before the spawn was issued');
+          await handle.abort();
+        }
+      }
+      assert.equal(sawTurnStarted, true);
+      const result = await handle.result;
+      assert.equal(result.status, 'aborted');
+    } finally {
+      await h.cleanup();
+    }
+  });
+
   it('zero repo pollution invariant on a pristine harness repo', T, async () => {
     const h = await createHarness('ad-m5-pi-');
     try {

@@ -52,6 +52,12 @@ interface M6StubOptions {
   readonly spawnIdFor: (req: DriverTurnRequest) => string | null;
   /** Fired after the spawn report (or spawn failure), before the result is held open. */
   readonly listener: DriverProcessSpawnListener | null;
+  /**
+   * When true, `turn_started` is emitted only AFTER the spawn report — the production driver
+   * contract (claude/pi push it post-spawn; codex/opencode after their transport is up).
+   * Default false keeps the legacy stub shape (turn_started first) for the other regressions.
+   */
+  readonly turnStartedAfterSpawn?: boolean;
 }
 
 function makeM6Stub(opts: M6StubOptions): M6StubDriver {
@@ -119,10 +125,18 @@ function makeM6Stub(opts: M6StubOptions): M6StubDriver {
 
       const spawnId = opts.spawnIdFor(req);
       queueMicrotask(() => {
-        queue.push(evTurnStarted(runId, sessionId, opts.adapterId));
-        notify();
+        const pushStarted = (): void => {
+          queue.push(evTurnStarted(runId, sessionId, opts.adapterId));
+          notify();
+        };
+        if (opts.turnStartedAfterSpawn !== true) {
+          pushStarted();
+        }
         if (spawnId === null) {
           // Spawn failure: NO listener call (contract), turn fails.
+          if (opts.turnStartedAfterSpawn === true) {
+            pushStarted();
+          }
           closeEvents();
           rejectResult(new Error('spawn failed: simulated ENOENT'));
           return;
@@ -133,6 +147,9 @@ function makeM6Stub(opts: M6StubOptions): M6StubDriver {
           logPath: `/logs/${spawnId}/agent.jsonl`,
           stderrPath: `/logs/${spawnId}/stderr.log`,
         });
+        if (opts.turnStartedAfterSpawn === true) {
+          pushStarted();
+        }
       });
 
       const handle: DriverTurnHandle = {
@@ -433,6 +450,43 @@ describe('M6 DriverRunService — live processRunId for active runs', { timeout:
       ));
       await waitForStatus(fx.service, b.runId, 'completed');
       assert.equal(fx.service.liveProcessRegistrationCount(), 0, 'map empty after completed + aborted runs');
+    } finally {
+      await fx.dispose();
+    }
+  });
+
+  it('RUNNING ⇒ PROCESS EXISTS: at the moment status first becomes running, detail.processRunId is non-null', async () => {
+    let fx!: M6Fixture;
+    // Production driver contract: turn_started is emitted only AFTER the spawn observer fired.
+    const driver = makeM6Stub({
+      adapterId: 'claude-code',
+      spawnIdFor: (req) => req.runId,
+      listener: (info) => fx.service.handleProcessSpawned(info),
+      turnStartedAfterSpawn: true,
+    });
+    fx = makeFixture(driver);
+    try {
+      const created = await fx.service.create({ adapterId: 'claude-code', prompt: 'hi' });
+      // Poll tightly from BEFORE any event processing: capture the FIRST observable running DTO.
+      let firstRunning: ReturnType<DriverRunService['get']> = null;
+      const deadline = Date.now() + 5000;
+      while (Date.now() < deadline) {
+        const d = fx.service.get(created.runId);
+        if (d?.status === 'running') {
+          firstRunning = d;
+          break;
+        }
+        if (d !== null && d.finishedAt !== null) {
+          break;
+        }
+        await new Promise((r) => setImmediate(r));
+      }
+      assert.ok(firstRunning, 'run must become running while the turn is held open');
+      assert.equal(firstRunning.processRunId, created.runId, 'running must imply a live process identity');
+      assert.equal(firstRunning.logPath, `/logs/${created.runId}/agent.jsonl`);
+      assert.equal(firstRunning.stderrPath, `/logs/${created.runId}/stderr.log`);
+      await fx.service.abort(created.runId);
+      assert.equal(fx.service.liveProcessRegistrationCount(), 0);
     } finally {
       await fx.dispose();
     }
