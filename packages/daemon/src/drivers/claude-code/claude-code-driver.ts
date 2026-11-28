@@ -669,6 +669,7 @@ export class ClaudeCodeDriver {
       );
     }
 
+    queue.push(usageEvent);
     return {
       result: {
         runId,

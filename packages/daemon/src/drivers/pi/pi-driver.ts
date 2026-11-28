@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
@@ -267,8 +268,11 @@ export class PiDriver {
     const env = req.env ?? this.env;
     const plan = buildPiTurnPlan(req, { env });
 
-    // 0700 private directory for the session file (idempotent; never touches ancestors).
+    // 0700 private directory for the session file. `ensurePrivateDirectory` never creates
+    // ancestors (and never changes ancestor permissions), so missing ancestors are created
+    // first — the same two-step pattern `SandboxMounter` uses — then the agent dir is hardened.
     try {
+      fs.mkdirSync(path.dirname(plan.agentDir), { recursive: true });
       ensurePrivateDirectory(plan.agentDir);
     } catch (err) {
       throw new Error(
