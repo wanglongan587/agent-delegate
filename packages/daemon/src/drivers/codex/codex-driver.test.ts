@@ -519,6 +519,20 @@ describe('F17 CodexDriver — live fake-codex (app-server primary)', () => {
     }
   });
 
+  it('allow_paths post-turn: explicit allowPaths:[] happy turn has no outOfScopePaths; git stays clean', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-codex-allowpaths-');
+    try {
+      const driver = makeDriver(h);
+      const { events, result } = await runTurn(driver, h, '[scenario:happy-chat] hi', { allowPaths: [] });
+      assert.equal(result.status, 'completed');
+      assert.equal(result.outOfScopePaths, undefined);
+      assert.ok(!events.some((e) => e.type === 'turn_failed'));
+      assert.equal(await checkGitClean(h.repoDir), true);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
   it('probe happy: version 0.42.0, authStatus from isolated HOME; includeQuota primary 24; rate-limit env -> blocked', { timeout: 60_000 }, async () => {
     const h = createLiveHarness('ad-m5-codex-probe-');
     try {
@@ -570,6 +584,29 @@ describe('F17 CodexDriver — exec fallback (forced and auto)', () => {
       assert.equal(h.spawns[0]!.spec.command, FAKE_CODEX);
       assert.equal(result.processRunId, result.runId);
       assert.ok(result.logPath?.endsWith(`${result.runId}/agent.jsonl`));
+      assert.equal(await checkGitClean(h.repoDir), true);
+      assert.equal(h.supervisor.activeCount, 0);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('mode:"exec" happy-tools: item.started/completed tool lifecycle with rawPointer round-trip', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-codex-exec-tools-');
+    try {
+      const driver = makeDriver(h, { mode: 'exec' });
+      const { events, result } = await runTurn(driver, h, '[scenario:happy-tools] list');
+      assert.equal(result.status, 'completed');
+      const started = firstOfType(events, 'tool_call_started')!;
+      assert.equal(started.toolCallId, 'item_2');
+      assert.equal(started.toolName, 'commandExecution');
+      assert.equal(started.category, 'bash');
+      assert.deepEqual(started.input, { command: 'ls -la' });
+      const finished = firstOfType(events, 'tool_call_finished')!;
+      assert.equal(finished.isError, false);
+      assert.deepEqual(finished.output, { exitCode: 0, status: 'completed', aggregatedOutput: 'README.md\n', command: 'ls -la' });
+      assert.equal(JSON.parse(readRawLogPointerUtf8(started.rawPointer)).type, 'item.started');
+      assert.equal(JSON.parse(readRawLogPointerUtf8(finished.rawPointer)).type, 'item.completed');
       assert.equal(await checkGitClean(h.repoDir), true);
       assert.equal(h.supervisor.activeCount, 0);
     } finally {

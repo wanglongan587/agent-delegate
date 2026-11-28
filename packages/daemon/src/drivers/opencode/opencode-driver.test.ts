@@ -508,6 +508,20 @@ describe('F18 OpenCodeDriver — live fake-opencode (serve + SSE primary)', () =
     }
   });
 
+  it('allow_paths post-turn: explicit allowPaths:[] happy turn has no outOfScopePaths; git stays clean', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-allowpaths-');
+    try {
+      const driver = makeDriver(h);
+      const { events, result } = await runTurn(driver, h, '[scenario:happy-chat] hi', { allowPaths: [] });
+      assert.equal(result.status, 'completed');
+      assert.equal(result.outOfScopePaths, undefined);
+      assert.ok(!events.some((e) => e.type === 'turn_failed'));
+      assert.equal(await checkGitClean(h.repoDir), true);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
   it('probe: version 1.2.0; authStatus authenticated when isolated HOME auth.json exists', { timeout: 60_000 }, async () => {
     const h = createLiveHarness('ad-m5-oc-probe-');
     try {
@@ -621,6 +635,57 @@ describe('F18 OpenCodeDriver — run fallback (forced and auto)', () => {
       assert.ok(malformed.result.text.endsWith('_GIANT_PAYLOAD_END'));
       assert.equal(await checkGitClean(h.repoDir), true);
       assert.equal(h.supervisor.activeCount, 0);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('mode:"run" orphan-grandchild: natural exit reaps the detached grandchild (F6 contract); abort reaps it too', { timeout: 60_000 }, async () => {
+    // Force Tier-2 subreaper explicitly: the F6 natural-exit reap contract is
+    // guaranteed by the subreaper wrapper regardless of host auto-detection.
+    const h = createLiveHarness('ad-m5-oc-run-orphan-', { backend: 'subreaper' });
+    try {
+      const driver = makeDriver(h, { mode: 'run' });
+      const natural = await runTurn(driver, h, '[scenario:orphan-grandchild] spawn', { sessionId: 'sess_runorph1' });
+      assert.equal(natural.result.status, 'completed');
+      // The run fake emits the marker in the tool_use output AND in the final text part.
+      const m = /ORPHAN_GRANDCHILD_PID=(\d+)/.exec(natural.result.text);
+      assert.ok(m?.[1]);
+      const pid = Number(m[1]);
+      h.orphanPids.push(pid);
+      const finished = firstOfType(natural.events, 'tool_call_finished')!;
+      assert.equal(finished.isError, false);
+      assert.ok(JSON.stringify(finished.output).includes(`ORPHAN_GRANDCHILD_PID=${pid}`));
+      await waitForCondition(() => !isPidAlive(pid), 8000);
+      assert.equal(isPidAlive(pid), false, 'supervisor must reap the orphan grandchild after natural clean exit');
+
+      // With delayMs the run turn hangs after the tool_use line; abort() -> SIGTERM -> subreaper reaps the grandchild.
+      const env = { ...h.env, FAKE_CLI_SCENARIO: JSON.stringify({ scenario: 'orphan-grandchild', delayMs: 15_000, orphanTtlMs: 30_000 }) };
+      const handle = driver.startTurn({ runId: 'run_o_runorph2', sessionId: 'sess_runorph2', prompt: 'spawn worker', cwd: h.repoDir, env });
+      let observed: number | null = null;
+      const consume = (async () => {
+        for await (const ev of handle.events) {
+          if (ev.type === 'tool_call_finished') {
+            const mm = /ORPHAN_GRANDCHILD_PID=(\d+)/.exec(JSON.stringify(ev.output ?? {}));
+            if (mm?.[1]) {
+              observed = Number(mm[1]);
+            }
+          }
+        }
+      })();
+      await waitForCondition(() => observed !== null, 8000);
+      const pid2 = observed!;
+      h.orphanPids.push(pid2);
+      assert.equal(isPidAlive(pid2), true);
+      await handle.abort();
+      const result = await handle.result;
+      await consume;
+      assert.equal(result.status, 'aborted');
+      assert.equal(result.failureReason, 'aborted');
+      await waitForCondition(() => !isPidAlive(pid2), 8000);
+      assert.equal(isPidAlive(pid2), false, 'supervisor stop must reap the orphan grandchild');
+      assert.equal(h.supervisor.activeCount, 0);
+      assert.equal(await checkGitClean(h.repoDir), true);
     } finally {
       await h.cleanup();
     }
