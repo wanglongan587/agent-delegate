@@ -47,6 +47,7 @@ import {
   type CodexTurnTerminal,
 } from './codex-notification-mapper.js';
 import { createCodexExecState, parseCodexExecLine } from './codex-exec-parser.js';
+import { withProcessSpawnObserver, type DriverProcessSpawnListener } from '../_shared/driver-process-info.js';
 
 export interface CodexDriverOptions {
   readonly supervisor: ProcessSupervisor;
@@ -67,6 +68,14 @@ export interface CodexDriverOptions {
    * Never read from the environment.
    */
   readonly mode?: 'auto' | 'app-server' | 'exec';
+  /**
+   * Live process identity observer: fired the moment a managed process spawn resolves — for the
+   * app-server transport (`<runId>_appsrv`, before the initialize handshake) AND the exec
+   * fallback (`runId`). On fallback the LAST call is the durable process. Never fired on spawn
+   * failure. Doctor quota probes (`probe_codex_*` ids) are also observed; orchestrators must
+   * ignore ids they did not register.
+   */
+  readonly onProcessSpawned?: DriverProcessSpawnListener;
 }
 
 export const CODEX_DRIVER_CAPABILITIES = DEFAULT_DRIVER_CAPABILITIES.codex;
@@ -184,7 +193,12 @@ export class CodexDriver implements AgentDriver {
   private readonly mode: 'auto' | 'app-server' | 'exec';
 
   constructor(options: CodexDriverOptions) {
-    this.supervisor = options.supervisor;
+    // Observe the spawn seam: the app-server client, the exec fallback and quota probes all
+    // spawn through this supervisor instance, so one wrapper covers every codex process.
+    this.supervisor =
+      options.onProcessSpawned !== undefined
+        ? withProcessSpawnObserver(options.supervisor, options.onProcessSpawned)
+        : options.supervisor;
     this.mounter = options.mounter;
     this.broker = options.broker;
     this.env = options.env ?? process.env;

@@ -650,6 +650,56 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
     }
   });
 
+  it('M6 onProcessSpawned: live identity (runId + handle logPath/stderrPath) reported before the turn ends; spawn failure never fires it', T, async () => {
+    const h = await createHarness('ad-m6w1-pi-');
+    try {
+      const liveRunId = h.runId('run_pi_live_id');
+      const seen: Array<{ processRunId: string; logPath: string; stderrPath: string }> = [];
+      let resultDone = false;
+      const driver = new PiDriver({
+        supervisor: h.supervisor,
+        broker: h.broker,
+        env: h.env,
+        onProcessSpawned: (info) => {
+          assert.equal(resultDone, false, 'onProcessSpawned must fire before the terminal result');
+          seen.push(info);
+        },
+      });
+      const handle = driver.startTurn(baseRequest(h, { runId: liveRunId }));
+      const result = await handle.result.finally(() => {
+        resultDone = true;
+      });
+      assert.equal(result.status, 'completed');
+      assert.equal(seen.length, 1, 'exactly one durable pi process per turn');
+      assert.equal(seen[0]!.processRunId, liveRunId);
+      assert.equal(seen[0]!.logPath, h.supervisor.handles[0]!.logPath);
+      assert.equal(seen[0]!.stderrPath, h.supervisor.handles[0]!.stderrPath);
+      assert.equal(seen[0]!.logPath, result.logPath);
+      assert.equal(seen[0]!.stderrPath, result.stderrPath);
+      assert.ok(fs.existsSync(seen[0]!.logPath));
+
+      // Spawn failure: a supervisor whose spawnManaged REJECTS (true spawn-failure contract;
+      // on the Linux subreaper backend a missing binary spawns the wrapper fine and exits 127,
+      // which is a post-spawn failure, not a spawn rejection). Listener must NOT fire.
+      const failSeen: string[] = [];
+      const rejectingSupervisor = {
+        spawnManaged: () => Promise.reject(new Error('spawn ENOENT (simulated)')),
+      };
+      const failDriver = new PiDriver({
+        supervisor: rejectingSupervisor,
+        broker: h.broker,
+        env: h.env,
+        onProcessSpawned: (info) => failSeen.push(info.processRunId),
+      });
+      const failHandle = failDriver.startTurn(baseRequest(h, { runId: h.runId('run_pi_spawnfail') }));
+      const failResult = await failHandle.result;
+      assert.equal(failResult.status, 'failed');
+      assert.deepEqual(failSeen, [], 'spawn failure must never report a live process');
+    } finally {
+      await h.cleanup();
+    }
+  });
+
   it('zero repo pollution invariant on a pristine harness repo', T, async () => {
     const h = await createHarness('ad-m5-pi-');
     try {

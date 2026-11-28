@@ -18,6 +18,7 @@ import type { PermissionBroker, BrokerResolveResult } from '../drivers/core/perm
 import type { DriverRegistry } from '../drivers/core/driver-registry.js';
 import type { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
 import type { DriverTurnHandle, DriverTurnResult } from '../drivers/core/types.js';
+import type { DriverProcessSpawnInfo } from '../drivers/_shared/driver-process-info.js';
 import type { ListPermissionRequestsFilter } from '../db/repositories/permission-requests.js';
 import type { SandboxMounter } from '../sandbox/sandbox-mounter.js';
 import type { EventBus } from '../bus/event-bus.js';
@@ -129,6 +130,11 @@ export interface DriverRunServiceOptions {
    * Explicit disposal: `disposeSession(sessionId)` or `disposeAll()`.
    */
   readonly keepCompletedSessions?: boolean;
+  /**
+   * Optional observation hook fired whenever a live process identity is attributed to an ACTIVE
+   * run (see `handleProcessSpawned`). Diagnostic only — the run detail is updated regardless.
+   */
+  readonly onDriverProcessSpawned?: (runId: string, info: DriverProcessSpawnInfo) => void;
 }
 
 interface RunRecord {
@@ -207,8 +213,18 @@ export class DriverRunService {
   private readonly now: () => string;
   private readonly idGenerator: () => string;
   private readonly keepCompletedSessions: boolean;
+  private readonly onDriverProcessSpawned: ((runId: string, info: DriverProcessSpawnInfo) => void) | undefined;
 
   private readonly runs = new Map<string, RunRecord>();
+  /**
+   * Exact process-run ids an ACTIVE run may report, mapped to that run's record. Keys are
+   * registered verbatim from the drivers' documented public id contract at `create()` time
+   * (claude/pi: `runId`; codex: `runId` + `runId_appsrv`; opencode: `runId` + `runId_serve`) and
+   * looked up VERBATIM in `handleProcessSpawned` — suffixes are never parsed off reported ids,
+   * and an unregistered id (e.g. a doctor quota probe) is ignored. Entries are removed in
+   * `finalize`, `disposeSession` and `disposeAll`, so the map only ever holds active runs.
+   */
+  private readonly liveProcessRuns = new Map<string, RunRecord>();
   /** Session MCP tokens kept alive across completed turns (only populated when `keepCompletedSessions`). */
   private readonly sessionTokens = new Map<string, string>();
   private disposed = false;
@@ -226,6 +242,7 @@ export class DriverRunService {
     this.now = options.now ?? (() => new Date().toISOString());
     this.idGenerator = options.idGenerator ?? randomUUID;
     this.keepCompletedSessions = options.keepCompletedSessions === true;
+    this.onDriverProcessSpawned = options.onDriverProcessSpawned;
   }
 
   /** Creates and starts a driver run. Throws `DriverRunServiceError('ADAPTER_UNAVAILABLE')` (503) for unknown adapters. */
@@ -357,6 +374,16 @@ export class DriverRunService {
       timeoutTimer: null,
     };
     this.runs.set(runId, record);
+    // Register the exact process ids this run's adapter may spawn (documented driver contract):
+    // claude/pi spawn `runId`; codex spawns `runId_appsrv` (app-server) or `runId` (exec fallback);
+    // opencode spawns `runId_serve` (serve) or `runId` (run fallback). Lookup is verbatim — the
+    // reported id is never suffix-parsed, so concurrent runs of one adapter cannot cross-attribute.
+    this.liveProcessRuns.set(runId, record);
+    if (req.adapterId === 'codex') {
+      this.liveProcessRuns.set(`${runId}_appsrv`, record);
+    } else if (req.adapterId === 'opencode') {
+      this.liveProcessRuns.set(`${runId}_serve`, record);
+    }
     this.publishStatus(record, 'starting');
 
     // 4. Start the turn.
@@ -405,6 +432,55 @@ export class DriverRunService {
     void this.awaitResult(record, handle, baseline, req, eventsDrained);
 
     return { runId, sessionId, adapterId: req.adapterId, status: record.status };
+  }
+
+  /**
+   * Entry point for the drivers' constructor-level `onProcessSpawned` listeners (wired in
+   * `cli/m5-serve-config.ts`): records the live process identity on the ACTIVE run that owns the
+   * reported id, so `GET /api/driver-runs/:runId` exposes `processRunId`/`logPath`/`stderrPath`
+   * from the moment the process exists instead of only after the turn terminates.
+   *
+   * Attribution is an exact, verbatim Map lookup — an id that was never registered (doctor quota
+   * probes, disposed runs, foreign ids) is ignored; there is no suffix parsing and no "latest
+   * run" heuristic, so simultaneous runs of one adapter can never swap identities. The MCP
+   * session retarget uses the SAME Map entry's sessionId, never "the current session".
+   *
+   * The terminal `awaitResult`/`finalize` paths still overwrite these fields from the driver's
+   * result (terminal precedence unchanged); a spawn failure fires no listener, so the fields
+   * stay null. On codex/opencode fallback the last observation is the durable process.
+   */
+  handleProcessSpawned(info: DriverProcessSpawnInfo): void {
+    if (this.disposed) {
+      return;
+    }
+    const record = this.liveProcessRuns.get(info.processRunId);
+    if (record === undefined || isTerminalDriverRunStatus(record.status)) {
+      return;
+    }
+    record.processRunId = info.processRunId;
+    record.logPath = info.logPath;
+    record.stderrPath = info.stderrPath;
+    try {
+      this.mcpServer.updateSessionRun(record.sessionId, { processRunId: info.processRunId });
+    } catch {
+      // Best-effort: the session may already be revoked (concurrent terminal/disposal). The run
+      // detail still reports the live identity; permission behaviour is unchanged.
+    }
+    this.onDriverProcessSpawned?.(record.runId, info);
+  }
+
+  /** Number of registered live-process id entries. Must be 0 once every run is terminal. */
+  liveProcessRegistrationCount(): number {
+    return this.liveProcessRuns.size;
+  }
+
+  private unregisterLiveProcess(record: RunRecord): void {
+    this.liveProcessRuns.delete(record.runId);
+    if (record.adapterId === 'codex') {
+      this.liveProcessRuns.delete(`${record.runId}_appsrv`);
+    } else if (record.adapterId === 'opencode') {
+      this.liveProcessRuns.delete(`${record.runId}_serve`);
+    }
   }
 
   private async consumeEvents(record: RunRecord, handle: DriverTurnHandle, abortController: AbortController) {
@@ -572,6 +648,7 @@ export class DriverRunService {
     if (isTerminalDriverRunStatus(record.status)) {
       return;
     }
+    this.unregisterLiveProcess(record);
     if (record.timeoutTimer !== null) {
       clearTimeout(record.timeoutTimer);
       record.timeoutTimer = null;
@@ -718,6 +795,7 @@ export class DriverRunService {
       if (!isTerminalDriverRunStatus(record.status)) {
         await this.abort(record.runId);
       }
+      this.unregisterLiveProcess(record);
       this.runs.delete(record.runId);
     }
     try {
@@ -736,6 +814,7 @@ export class DriverRunService {
     this.disposed = true;
     const active = [...this.runs.values()].filter((r) => !isTerminalDriverRunStatus(r.status));
     this.runs.clear();
+    this.liveProcessRuns.clear();
     this.sessionTokens.clear();
     await Promise.allSettled(
       active.map(async (record) => {

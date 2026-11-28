@@ -753,6 +753,110 @@ process.exit(1);
 });
 
 describe('F18 OpenCodeDriver — misc contracts', () => {
+  it('M6 onProcessSpawned: serve reports <runId>_serve live; run mode reports runId; auto-fallback last call is durable; spawn failure never fires', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m6w1-oc-live-');
+    try {
+      // 1. Primary serve path: identity reported BEFORE the turn ends, with real log paths.
+      const liveRunId = h.runId('run_o_live_id');
+      const seen: Array<{ processRunId: string; logPath: string; stderrPath: string }> = [];
+      let resultDone = false;
+      const driver = makeDriver(h, {
+        onProcessSpawned: (info) => {
+          assert.equal(resultDone, false, 'onProcessSpawned must fire before the terminal result');
+          seen.push(info);
+        },
+      });
+      const handle = driver.startTurn({
+        runId: liveRunId,
+        sessionId: 'sess_o_live',
+        prompt: '[scenario:happy-chat] live id',
+        cwd: h.repoDir,
+        env: h.env,
+        trustMode: 'sandbox_smart',
+      });
+      const result = await handle.result.finally(() => {
+        resultDone = true;
+      });
+      assert.equal(result.status, 'completed');
+      assert.equal(seen.length, 1, 'one serve spawn on the primary path');
+      assert.equal(seen[0]!.processRunId, `${liveRunId}_serve`);
+      assert.ok(seen[0]!.logPath.endsWith(`${liveRunId}_serve/agent.jsonl`));
+      assert.equal(seen[0]!.logPath, result.logPath);
+      assert.equal(seen[0]!.stderrPath, result.stderrPath);
+      assert.ok(fs.existsSync(seen[0]!.logPath));
+
+      // 2. Forced run mode: identity is the bare runId.
+      const runRunId = h.runId('run_o_run_id');
+      const runSeen: Array<{ processRunId: string; logPath: string; stderrPath: string }> = [];
+      const runDriver = makeDriver(h, { mode: 'run', onProcessSpawned: (info) => runSeen.push(info) });
+      const runHandle = runDriver.startTurn({
+        runId: runRunId,
+        sessionId: 'sess_o_run',
+        prompt: '[scenario:happy-chat] run id',
+        cwd: h.repoDir,
+        env: h.env,
+        trustMode: 'sandbox_smart',
+      });
+      const runResult = await runHandle.result;
+      assert.equal(runResult.status, 'completed');
+      assert.equal(runSeen.length, 1);
+      assert.equal(runSeen[0]!.processRunId, runRunId);
+      assert.equal(runSeen[0]!.logPath, runResult.logPath);
+      assert.equal(runSeen[0]!.stderrPath, runResult.stderrPath);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('M6 onProcessSpawned: auto-fallback fires for BOTH spawns (serve then durable run); missing binary never fires', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m6w1-oc-fb-');
+    try {
+      const wrapper = writeFallbackWrapper(
+        path.join(h.tmp, 'wrappers'),
+        'fake-opencode-no-serve-m6',
+        (fake) => `
+import { spawn } from 'node:child_process';
+const args = process.argv.slice(2);
+if (args[0] === 'serve') {
+  process.stderr.write('serve is unavailable in this build\\n');
+  process.exit(1);
+}
+const child = spawn(${JSON.stringify(fake)}, args, { stdio: 'inherit' });
+child.on('exit', (code, signal) => { if (signal) process.kill(process.pid, signal); else process.exit(code ?? 1); });
+`,
+        FAKE_OPENCODE,
+      );
+      const env = { ...h.env, AGENT_DELEGATE_OPENCODE_BIN: wrapper };
+      const fbRunId = h.runId('run_o_fb_id');
+      const seen: string[] = [];
+      const driver = makeDriver(h, { env, onProcessSpawned: (info) => seen.push(info.processRunId) });
+      const { result } = await runTurn(driver, h, '[scenario:happy-chat] fallback id', { runId: fbRunId, env });
+      assert.equal(result.status, 'completed');
+      assert.deepEqual(seen, [`${fbRunId}_serve`, fbRunId], 'serve attempt then durable run fallback — last wins');
+      assert.equal(result.processRunId, fbRunId);
+
+      // Spawn failure: a supervisor whose spawnManaged REJECTS (true spawn-failure contract;
+      // the Linux subreaper wrapper spawns fine for a missing binary and exits 127 later,
+      // which is a post-spawn failure, not a spawn rejection). Listener must NOT fire.
+      const failSeen: string[] = [];
+      const realSupervisor = h.supervisor;
+      const rejectingSupervisor = new Proxy(realSupervisor, {
+        get(target, prop, receiver): unknown {
+          if (prop === 'spawnManaged') {
+            return () => Promise.reject(new Error('spawn ENOENT (simulated)'));
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+      const failDriver = makeDriver(h, { supervisor: rejectingSupervisor, onProcessSpawned: (info) => failSeen.push(info.processRunId) });
+      const fail = await runTurn(failDriver, h, 'hi');
+      assert.equal(fail.result.status, 'failed');
+      assert.deepEqual(failSeen, [], 'spawn failure must never report a live process');
+    } finally {
+      await h.cleanup();
+    }
+  });
+
   it('resolvePermission unknown id rejects; disposeSession drains pending', { timeout: 60_000 }, async () => {
     const h = createLiveHarness('ad-m5-oc-misc-');
     try {

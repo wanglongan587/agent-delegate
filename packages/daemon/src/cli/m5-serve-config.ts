@@ -3,6 +3,7 @@ import { CodexQuotaClient, DoctorService } from '../doctor/index.js';
 import { ClaudeCodeDriver } from '../drivers/claude-code/index.js';
 import { CodexDriver } from '../drivers/codex/index.js';
 import { DriverRegistry } from '../drivers/core/driver-registry.js';
+import type { DriverProcessSpawnInfo } from '../drivers/_shared/driver-process-info.js';
 import { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
 import { PermissionBroker } from '../drivers/core/permission-broker.js';
 import { OpenCodeDriver } from '../drivers/opencode/index.js';
@@ -58,6 +59,14 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
 
   const registry = new DriverRegistry();
   const homeOpt = userHomeDir !== undefined ? { userHomeDir } : {};
+  // Live process identity: each driver reports every managed spawn through its constructor-level
+  // listener; the run service attributes the report to the ACTIVE run owning that exact process
+  // id (verbatim Map lookup — unknown ids such as doctor quota probes are ignored). Declared
+  // before the drivers, bound after `runs` exists; no spawn can happen before `serve` starts.
+  let runService: DriverRunService | null = null;
+  const onProcessSpawned = (info: DriverProcessSpawnInfo): void => {
+    runService?.handleProcessSpawned(info);
+  };
   registry.register(
     new ClaudeCodeDriver({
       supervisor: ctx.supervisor,
@@ -68,16 +77,17 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
       // The DriverRunService owns the session lifecycle across turns (keepCompletedSessions):
       // the driver must NOT revoke the MCP session after each turn, or allow_session grants die.
       keepMcpSessionAcrossTurns: true,
+      onProcessSpawned,
       ...homeOpt,
     }),
   );
   registry.register(
-    new CodexDriver({ supervisor: ctx.supervisor, mounter, broker: permissionBroker, env, ...homeOpt }),
+    new CodexDriver({ supervisor: ctx.supervisor, mounter, broker: permissionBroker, env, onProcessSpawned, ...homeOpt }),
   );
   registry.register(
-    new OpenCodeDriver({ supervisor: ctx.supervisor, mounter, broker: permissionBroker, env, ...homeOpt }),
+    new OpenCodeDriver({ supervisor: ctx.supervisor, mounter, broker: permissionBroker, env, onProcessSpawned, ...homeOpt }),
   );
-  registry.register(new PiDriver({ supervisor: ctx.supervisor, mounter, broker: permissionBroker, env, ...homeOpt }));
+  registry.register(new PiDriver({ supervisor: ctx.supervisor, mounter, broker: permissionBroker, env, onProcessSpawned, ...homeOpt }));
 
   const quotaClient = new CodexQuotaClient({ env, ...homeOpt });
   const doctor = new DoctorService({
@@ -103,6 +113,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     keepCompletedSessions: true,
     ...homeOpt,
   });
+  runService = runs;
 
   for (const route of createM5Routes({ doctor, runs, mcpServer })) {
     ctx.server.registerRoute(route);

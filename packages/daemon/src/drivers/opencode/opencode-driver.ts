@@ -48,6 +48,7 @@ import {
 } from './opencode-sse-mapper.js';
 import { parseSseJson } from './sse-parser.js';
 import { createOpenCodeRunState, parseOpenCodeRunLine } from './opencode-run-parser.js';
+import { withProcessSpawnObserver, type DriverProcessSpawnListener } from '../_shared/driver-process-info.js';
 
 export interface OpenCodeDriverOptions {
   readonly supervisor: ProcessSupervisor;
@@ -68,6 +69,12 @@ export interface OpenCodeDriverOptions {
   readonly mode?: 'auto' | 'serve' | 'run';
   /** Overrides the Basic-Auth username (default `opencode`). */
   readonly serverUsername?: string;
+  /**
+   * Live process identity observer: fired the moment a managed process spawn resolves — for the
+   * serve transport (`<runId>_serve`, before the readiness wait) AND the run fallback (`runId`).
+   * On fallback the LAST call is the durable process. Never fired on spawn failure.
+   */
+  readonly onProcessSpawned?: DriverProcessSpawnListener;
 }
 
 export const OPENCODE_DRIVER_CAPABILITIES = DEFAULT_DRIVER_CAPABILITIES.opencode;
@@ -173,7 +180,12 @@ export class OpenCodeDriver implements AgentDriver {
   private readonly username: string;
 
   constructor(options: OpenCodeDriverOptions) {
-    this.supervisor = options.supervisor;
+    // Observe the spawn seam: the serve client and the run fallback both spawn through this
+    // supervisor instance, so one wrapper covers every opencode process.
+    this.supervisor =
+      options.onProcessSpawned !== undefined
+        ? withProcessSpawnObserver(options.supervisor, options.onProcessSpawned)
+        : options.supervisor;
     this.mounter = options.mounter;
     this.broker = options.broker;
     this.env = options.env ?? process.env;

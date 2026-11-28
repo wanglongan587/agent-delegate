@@ -848,6 +848,118 @@ rl.on('line', (line) => {
 });
 
 describe('F17 CodexDriver — misc contracts', () => {
+  it('M6 onProcessSpawned: app-server reports <runId>_appsrv live; exec reports runId; auto-fallback last call is the durable exec process', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m6w1-codex-live-');
+    try {
+      // 1. Primary app-server path: identity reported BEFORE the turn ends, with real log paths.
+      const liveRunId = h.runId('run_c_live_id');
+      const seen: Array<{ processRunId: string; logPath: string; stderrPath: string }> = [];
+      let resultDone = false;
+      const driver = makeDriver(h, {
+        onProcessSpawned: (info) => {
+          assert.equal(resultDone, false, 'onProcessSpawned must fire before the terminal result');
+          seen.push(info);
+        },
+      });
+      const handle = driver.startTurn({
+        runId: liveRunId,
+        sessionId: 'sess_c_live',
+        prompt: '[scenario:happy-chat] live id',
+        cwd: h.repoDir,
+        env: h.env,
+        trustMode: 'sandbox_smart',
+      });
+      const result = await handle.result.finally(() => {
+        resultDone = true;
+      });
+      assert.equal(result.status, 'completed');
+      assert.equal(seen.length, 1, 'one app-server spawn on the primary path');
+      assert.equal(seen[0]!.processRunId, `${liveRunId}_appsrv`);
+      assert.ok(seen[0]!.logPath.endsWith(`${liveRunId}_appsrv/agent.jsonl`));
+      assert.ok(seen[0]!.stderrPath.endsWith(`${liveRunId}_appsrv/stderr.log`));
+      assert.equal(seen[0]!.logPath, result.logPath);
+      assert.equal(seen[0]!.stderrPath, result.stderrPath);
+      assert.ok(fs.existsSync(seen[0]!.logPath));
+
+      // 2. Forced exec mode: identity is the bare runId.
+      const execRunId = h.runId('run_c_exec_id');
+      const execSeen: Array<{ processRunId: string; logPath: string; stderrPath: string }> = [];
+      const execDriver = makeDriver(h, { mode: 'exec', onProcessSpawned: (info) => execSeen.push(info) });
+      const execHandle = execDriver.startTurn({
+        runId: execRunId,
+        sessionId: 'sess_c_exec',
+        prompt: '[scenario:happy-chat] exec id',
+        cwd: h.repoDir,
+        env: h.env,
+        trustMode: 'sandbox_smart',
+      });
+      const execResult = await execHandle.result;
+      assert.equal(execResult.status, 'completed');
+      assert.equal(execSeen.length, 1);
+      assert.equal(execSeen[0]!.processRunId, execRunId);
+      assert.equal(execSeen[0]!.logPath, execResult.logPath);
+      assert.equal(execSeen[0]!.stderrPath, execResult.stderrPath);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('M6 onProcessSpawned: auto-fallback fires for BOTH spawns, last is durable exec; spawn failure never fires', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m6w1-codex-fb-');
+    try {
+      const wrapper = writeFallbackWrapper(
+        path.join(h.tmp, 'wrappers'),
+        'fake-codex-no-appserver-m6',
+        (fake) => `
+import readline from 'node:readline';
+import { spawn } from 'node:child_process';
+const args = process.argv.slice(2);
+if (args[0] === 'app-server') {
+  const rl = readline.createInterface({ input: process.stdin });
+  rl.on('line', (line) => {
+    let msg; try { msg = JSON.parse(line); } catch { return; }
+    if (msg && msg.method === 'initialize' && msg.id !== undefined) {
+      process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: 'Method not found: initialize' } }) + '\\n');
+    }
+  });
+} else {
+  const child = spawn(${JSON.stringify(fake)}, args, { stdio: 'inherit' });
+  child.on('exit', (code, signal) => { if (signal) process.kill(process.pid, signal); else process.exit(code ?? 1); });
+}
+`,
+        FAKE_CODEX,
+      );
+      const env = { ...h.env, AGENT_DELEGATE_CODEX_BIN: wrapper };
+      const fbRunId = h.runId('run_c_fb_id');
+      const seen: string[] = [];
+      const driver = makeDriver(h, { env, onProcessSpawned: (info) => seen.push(info.processRunId) });
+      const { result } = await runTurn(driver, h, '[scenario:happy-chat] fallback id', { runId: fbRunId, env });
+      assert.equal(result.status, 'completed');
+      assert.deepEqual(seen, [`${fbRunId}_appsrv`, fbRunId], 'app-server attempt then durable exec fallback — last wins');
+      assert.equal(result.processRunId, fbRunId);
+
+      // Spawn failure: a supervisor whose spawnManaged REJECTS (true spawn-failure contract;
+      // the Linux subreaper wrapper spawns fine for a missing binary and exits 127 later,
+      // which is a post-spawn failure, not a spawn rejection). Listener must NOT fire.
+      const failSeen: string[] = [];
+      const realSupervisor = h.supervisor;
+      const rejectingSupervisor = new Proxy(realSupervisor, {
+        get(target, prop, receiver): unknown {
+          if (prop === 'spawnManaged') {
+            return () => Promise.reject(new Error('spawn ENOENT (simulated)'));
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+      const failDriver = makeDriver(h, { supervisor: rejectingSupervisor, onProcessSpawned: (info) => failSeen.push(info.processRunId) });
+      const fail = await runTurn(failDriver, h, 'hi');
+      assert.equal(fail.result.status, 'failed');
+      assert.deepEqual(failSeen, [], 'spawn failure must never report a live process');
+    } finally {
+      await h.cleanup();
+    }
+  });
+
   it('resolvePermission unknown id rejects; disposeSession clears grants and pending', { timeout: 60_000 }, async () => {
     const h = createLiveHarness('ad-m5-codex-misc-');
     try {

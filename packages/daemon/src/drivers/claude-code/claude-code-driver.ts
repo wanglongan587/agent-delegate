@@ -11,6 +11,7 @@ import type { SandboxMounter, WorkspaceBaseline } from '../../sandbox/index.js';
 import type { ManagedExitResult, ManagedProcessHandle, ProcessSupervisor } from '../../supervisor/index.js';
 import type { OversizedLineInfo, StdoutLineFrame } from '../../supervisor/byte-offset-streamer.js';
 import { describeStartupFailure, isStartupFailure, looksLikeAuthFile, probeCliVersion, readTailOfFile, StderrTail } from '../_shared/driver-utils.js';
+import { withProcessSpawnObserver, type DriverProcessSpawnListener } from '../_shared/driver-process-info.js';
 import {
   AsyncEventQueue,
   assertSafeCliFlagValue,
@@ -61,6 +62,12 @@ export interface ClaudeCodeDriverOptions {
    * token stable across turns and wants `allow_session` cache hits.
    */
   readonly keepMcpSessionAcrossTurns?: boolean;
+  /**
+   * Live process identity observer: fired the moment the turn's managed process spawn resolves
+   * (process_runs row already carries pid + log paths), so orchestrators can report the live
+   * `processRunId` while the turn is still active. Never fired on spawn failure.
+   */
+  readonly onProcessSpawned?: DriverProcessSpawnListener;
 }
 
 export const CLAUDE_CODE_DRIVER_CAPABILITIES: Readonly<DriverCapabilities> =
@@ -195,7 +202,12 @@ export class ClaudeCodeDriver {
   private readonly registeredMcpSessions = new Set<string>();
 
   constructor(options: ClaudeCodeDriverOptions) {
-    this.supervisor = options.supervisor;
+    // Observe the spawn seam (not the turn code): every managed process this driver spawns —
+    // including future ones — reports its live identity through the same wrapper.
+    this.supervisor =
+      options.onProcessSpawned !== undefined
+        ? withProcessSpawnObserver(options.supervisor, options.onProcessSpawned)
+        : options.supervisor;
     if (options.mounter !== undefined) {
       this.mounter = options.mounter;
     }
