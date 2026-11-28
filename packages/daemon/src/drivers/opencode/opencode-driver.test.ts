@@ -1,0 +1,709 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, it } from 'node:test';
+import type { CanonicalAgentEvent, PermissionDecision } from '@agent-delegate/shared';
+import type { SandboxMounter } from '../../sandbox/index.js';
+import { InvalidSessionIdError } from '../core/types.js';
+import { OpenCodeDriver, describeOpenCodeBinaryMissing } from './opencode-driver.js';
+import { readDriverFrame, DriverFrameLog } from './driver-frame-log.js';
+import {
+  checkGitClean,
+  collectEvents,
+  createLiveHarness,
+  FAKE_OPENCODE,
+  isPidAlive,
+  waitForCondition,
+  writeFallbackWrapper,
+  type LiveHarness,
+} from '../codex/live-test-harness.js';
+
+function types(events: CanonicalAgentEvent[]): string[] {
+  return events.map((e) => e.type);
+}
+
+function firstOfType<T extends CanonicalAgentEvent['type']>(events: CanonicalAgentEvent[], type: T): Extract<CanonicalAgentEvent, { type: T }> | undefined {
+  return events.find((e) => e.type === type) as Extract<CanonicalAgentEvent, { type: T }> | undefined;
+}
+
+function makeDriver(h: LiveHarness, opts?: Partial<ConstructorParameters<typeof OpenCodeDriver>[0]>): OpenCodeDriver {
+  return new OpenCodeDriver({ supervisor: h.supervisor, mounter: h.mounter, broker: h.broker, env: h.env, ...opts });
+}
+
+function runTurn(
+  driver: OpenCodeDriver,
+  h: LiveHarness,
+  prompt: string,
+  extra?: Partial<Parameters<OpenCodeDriver['startTurn']>[0]>,
+): Promise<{ events: CanonicalAgentEvent[]; result: Awaited<ReturnType<OpenCodeDriver['startTurn']>['result']> }> {
+  const handle = driver.startTurn({
+    runId: `run_o_${Math.random().toString(36).slice(2, 10)}`,
+    sessionId: 'sess_o1',
+    prompt,
+    cwd: h.repoDir,
+    env: h.env,
+    trustMode: 'sandbox_smart',
+    ...extra,
+  });
+  return Promise.all([collectEvents(handle.events), handle.result]).then(([events, result]) => ({ events, result }));
+}
+
+describe('F18 OpenCodeDriver — live fake-opencode (serve + SSE primary)', () => {
+  it('happy-chat: turn_started, thinking, text, usage 105/38/12/10 cost 0.0018, turn_completed stop stop; git clean; serve reaped', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-chat-');
+    try {
+      const driver = makeDriver(h);
+      const { events, result } = await runTurn(driver, h, '[scenario:happy-chat] hi there');
+      assert.deepEqual(types(events), ['turn_started', 'thinking_delta', 'text_delta', 'usage_updated', 'turn_completed']);
+      const started = firstOfType(events, 'turn_started')!;
+      assert.match(started.nativeSessionId ?? '', /^ses_/);
+      const usage = firstOfType(events, 'usage_updated')!;
+      assert.deepEqual([usage.inputTokens, usage.outputTokens, usage.cachedInputTokens, usage.reasoningTokens, usage.costUsd], [105, 38, 12, 10, 0.0018]);
+      assert.equal(firstOfType(events, 'turn_completed')!.stopReason, 'stop');
+      assert.equal(result.status, 'completed');
+      assert.equal(result.stopReason, 'stop');
+      assert.equal(result.text, 'Hello from fake-opencode! Echo: hi there');
+      assert.equal(result.nativeSessionId, started.nativeSessionId);
+      assert.equal(result.processRunId, `${result.runId}_serve`);
+      assert.ok(result.logPath?.endsWith(`${result.runId}_serve/agent.jsonl`));
+      assert.equal(await checkGitClean(h.repoDir), true);
+      // argv: serve --hostname 127.0.0.1 --port 0
+      assert.deepEqual(h.spawns[0]!.spec.args, ['serve', '--hostname', '127.0.0.1', '--port', '0']);
+      assert.equal(h.spawns[0]!.spec.command, FAKE_OPENCODE);
+      // A fresh random OPENCODE_SERVER_PASSWORD is set per serve process and is never in the recorded spec as a static value.
+      const pw = h.spawns[0]!.spec.env?.['OPENCODE_SERVER_PASSWORD'];
+      assert.ok(typeof pw === 'string' && pw.length >= 20);
+      assert.ok(!pw.includes('undefined'));
+      assert.equal(h.supervisor.activeCount, 0);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('happy-tools: read tool lifecycle; rawPointer resolves to a real normalized driver frame in driver-events.jsonl', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-tools-');
+    try {
+      const driver = makeDriver(h);
+      const { events, result } = await runTurn(driver, h, '[scenario:happy-tools] read it');
+      assert.equal(result.status, 'completed');
+      const started = firstOfType(events, 'tool_call_started')!;
+      assert.equal(started.toolName, 'read');
+      assert.equal(started.category, 'read');
+      assert.equal(started.toolCallId, 'call_read_1');
+      assert.deepEqual(started.input, { filePath: 'README.md' });
+      const finished = firstOfType(events, 'tool_call_finished')!;
+      assert.equal(finished.isError, false);
+      assert.equal(finished.output, '# README\nSimulated read output.');
+      // rawPointer round-trip: the exact normalized frame that produced the event.
+      assert.equal(started.rawPointer.filePath, path.join(h.paths.logsDir, result.runId!, 'driver-events.jsonl'));
+      const raw = readDriverFrame(started.rawPointer);
+      const frame = JSON.parse(raw) as { seq: number; source: string; observedAt: string; event: { type: string; properties: Record<string, unknown> } };
+      assert.equal(frame.source, 'sse');
+      assert.equal(frame.event.type, 'message.part.updated');
+      const part = frame.event.properties['part'] as Record<string, unknown>;
+      assert.equal(part['callID'], 'call_read_1');
+      assert.equal(part['tool'], 'read');
+      assert.equal((part['state'] as Record<string, unknown>)['status'], 'running');
+      // File mode is 0600 and under the run-log tree.
+      const st = fs.statSync(started.rawPointer.filePath);
+      if (process.platform !== 'win32') {
+        assert.equal(st.mode & 0o777, 0o600);
+      }
+      // The finished frame is a different, later offset in the same file.
+      const rawFinished = readDriverFrame(finished.rawPointer);
+      assert.ok(finished.rawPointer.byteOffset > started.rawPointer.byteOffset);
+      assert.equal((JSON.parse(rawFinished) as { event: { properties: { part: { state: { status: string } } } } }).event.properties.part.state.status, 'completed');
+      assert.equal(await checkGitClean(h.repoDir), true);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('permission-hang allow_once: permission_requested/resolved, reply once, executed tool, Approved (once) text', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-perm-');
+    try {
+      const driver = makeDriver(h);
+      const handle = driver.startTurn({ runId: 'run_o_perm1', sessionId: 'sess_operm', prompt: '[scenario:permission-hang] push', cwd: h.repoDir, env: h.env, trustMode: 'strict' });
+      const seen: CanonicalAgentEvent[] = [];
+      const consume = (async () => {
+        for await (const ev of handle.events) {
+          seen.push(ev);
+          if (ev.type === 'permission_requested') {
+            assert.equal(ev.toolName, 'bash');
+            assert.equal(ev.category, 'bash');
+            assert.equal(ev.command, 'git push origin main');
+            await driver.resolvePermission(ev.requestId, 'allow_once', 'ok');
+          }
+        }
+      })();
+      const result = await handle.result;
+      await consume;
+      assert.equal(result.status, 'completed');
+      assert.match(result.text, /Approved \(once\) and executed: git push origin main/);
+      const finished = firstOfType(seen, 'tool_call_finished')!;
+      assert.equal(finished.isError, false);
+      assert.equal(finished.output, 'Executed: git push origin main');
+      assert.equal(firstOfType(seen, 'permission_resolved')!.decision, 'allow_once');
+      assert.equal(await checkGitClean(h.repoDir), true);
+      assert.equal(h.supervisor.activeCount, 0);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('permission-hang deny: tool error + Permission rejected text; turn still completed', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-deny-');
+    try {
+      const driver = makeDriver(h);
+      const handle = driver.startTurn({ runId: 'run_o_deny1', sessionId: 'sess_odeny', prompt: '[scenario:permission-hang] push', cwd: h.repoDir, env: h.env, trustMode: 'strict' });
+      const seen: CanonicalAgentEvent[] = [];
+      const consume = (async () => {
+        for await (const ev of handle.events) {
+          seen.push(ev);
+          if (ev.type === 'permission_requested') {
+            await driver.resolvePermission(ev.requestId, 'deny', 'no');
+          }
+        }
+      })();
+      const result = await handle.result;
+      await consume;
+      assert.equal(result.status, 'completed');
+      const finished = firstOfType(seen, 'tool_call_finished')!;
+      assert.equal(finished.isError, true);
+      assert.equal(finished.output, 'Permission rejected');
+      assert.match(result.text, /Permission rejected for: git push origin main/);
+      assert.equal(await checkGitClean(h.repoDir), true);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('allow_session cache: second turn replies always with no new permission_requested (200 from /permission reply)', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-cache-');
+    try {
+      const driver = makeDriver(h);
+      const t1 = driver.startTurn({ runId: 'run_o_cache1', sessionId: 'sess_ocache', prompt: '[scenario:permission-hang] push', cwd: h.repoDir, env: h.env, trustMode: 'strict' });
+      const c1 = (async () => {
+        for await (const ev of t1.events) {
+          if (ev.type === 'permission_requested') {
+            await driver.resolvePermission(ev.requestId, 'allow_session', 'always');
+          }
+        }
+      })();
+      const r1 = await t1.result;
+      await c1;
+      assert.equal(r1.status, 'completed');
+      assert.match(r1.text, /Approved \(always\)/);
+
+      const t2 = driver.startTurn({ runId: 'run_o_cache2', sessionId: 'sess_ocache', prompt: '[scenario:permission-hang] push', cwd: h.repoDir, env: h.env, trustMode: 'strict' });
+      const [events2, r2] = await Promise.all([collectEvents(t2.events), t2.result]);
+      assert.equal(r2.status, 'completed');
+      assert.match(r2.text, /Approved \(always\) and executed/);
+      assert.ok(!events2.some((e) => e.type === 'permission_requested'));
+      assert.equal(await checkGitClean(h.repoDir), true);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('resume-memory across a NEW serve process: POST /session {id} recalls OPEN-42', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-resume-');
+    try {
+      const driver = makeDriver(h);
+      const t1 = await runTurn(driver, h, '[scenario:resume-memory] Remember token is OPEN-42', { sessionId: 'sess_omem' });
+      assert.equal(t1.result.status, 'completed');
+      const nativeId = t1.result.nativeSessionId!;
+      assert.match(nativeId, /^ses_/);
+      assert.match(t1.result.text, /Remembered for session ses_/);
+      const t2 = await runTurn(driver, h, '[scenario:resume-memory] recall it', { sessionId: 'sess_omem', resumeNativeSessionId: nativeId });
+      assert.equal(t2.result.status, 'completed');
+      assert.equal(t2.result.nativeSessionId, nativeId);
+      assert.match(t2.result.text, new RegExp(`Recalled from session ${nativeId}: OPEN-42`));
+      // Two separate serve processes.
+      assert.equal(h.spawns.length, 2);
+      assert.deepEqual(h.spawns.map((s) => s.spec.args), [['serve', '--hostname', '127.0.0.1', '--port', '0'], ['serve', '--hostname', '127.0.0.1', '--port', '0']]);
+      assert.equal(await checkGitClean(h.repoDir), true);
+      assert.equal(h.supervisor.activeCount, 0);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('rate-limit: session.error RateLimitError 429 -> failed rate_limited', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-rl-');
+    try {
+      const driver = makeDriver(h);
+      const { events, result } = await runTurn(driver, h, '[scenario:rate-limit] hi');
+      assert.equal(result.status, 'failed');
+      assert.equal(result.failureReason, 'rate_limited');
+      assert.match(result.errorMessage ?? '', /429/);
+      assert.equal(firstOfType(events, 'turn_failed')!.reason, 'rate_limited');
+      assert.ok(!events.some((e) => e.type === 'turn_completed'));
+      assert.equal(await checkGitClean(h.repoDir), true);
+      assert.equal(h.supervisor.activeCount, 0);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('exit0-error (serve): session.error UnknownError -> failed error', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-e0-');
+    try {
+      const driver = makeDriver(h);
+      const { events, result } = await runTurn(driver, h, '[scenario:exit0-error] hi');
+      assert.equal(result.status, 'failed');
+      assert.equal(result.failureReason, 'error');
+      assert.equal(result.errorMessage, 'Simulated OpenCode exit-0 logical error');
+      assert.equal(firstOfType(events, 'turn_failed')!.reason, 'error');
+      assert.equal(await checkGitClean(h.repoDir), true);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('no step-finish: turn_completed with stopReason undefined and no usage', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-nostep-');
+    try {
+      const driver = makeDriver(h);
+      const { events, result } = await runTurn(driver, h, '[scenario:opencode-no-step-finish] hi');
+      assert.equal(result.status, 'completed');
+      assert.equal(result.stopReason, undefined);
+      assert.equal(result.usage, undefined);
+      assert.ok(!events.some((e) => e.type === 'usage_updated'));
+      const completed = firstOfType(events, 'turn_completed')!;
+      assert.equal(completed.stopReason, undefined);
+      assert.equal(result.text, 'Partial response without step-finish.');
+      assert.equal(await checkGitClean(h.repoDir), true);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('malformed-jsonl SSE: giant frame split across TCP chunks parsed intact into one text_delta', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-malformed-');
+    try {
+      const driver = makeDriver(h);
+      const { events, result } = await runTurn(driver, h, '[scenario:malformed-jsonl] giant');
+      assert.equal(result.status, 'completed');
+      const deltas = events.filter((e) => e.type === 'text_delta') as Array<{ delta: string }>;
+      assert.equal(deltas.length, 1);
+      assert.equal(deltas[0]!.delta.length, 96 * 1024);
+      assert.equal(result.text, deltas[0]!.delta);
+      assert.equal(await checkGitClean(h.repoDir), true);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('crash: serve dies mid-turn -> failed error with exitCode 1 and stderr in message', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-crash-');
+    try {
+      const driver = makeDriver(h);
+      const { events, result } = await runTurn(driver, h, '[scenario:crash] hi');
+      assert.equal(result.status, 'failed');
+      assert.equal(result.failureReason, 'error');
+      assert.equal(result.exitCode, 1);
+      assert.match(result.errorMessage ?? '', /fatal/);
+      assert.equal(firstOfType(events, 'turn_failed')!.exitCode, 1);
+      assert.equal(h.supervisor.activeCount, 0);
+      assert.equal(await checkGitClean(h.repoDir), true);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('hang + abort: POST /abort -> MessageAbortedError -> aborted; serve stopped', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-hang-');
+    try {
+      const driver = makeDriver(h);
+      const handle = driver.startTurn({ runId: 'run_o_hang1', sessionId: 'sess_ohang', prompt: '[scenario:hang] wait', cwd: h.repoDir, env: h.env });
+      const seen: CanonicalAgentEvent[] = [];
+      const consume = (async () => {
+        for await (const ev of handle.events) {
+          seen.push(ev);
+        }
+      })();
+      await waitForCondition(() => seen.some((e) => e.type === 'text_delta'), 8000);
+      await handle.abort();
+      const result = await handle.result;
+      await consume;
+      assert.equal(result.status, 'aborted');
+      assert.equal(result.failureReason, 'aborted');
+      assert.equal(firstOfType(seen, 'turn_failed')!.reason, 'aborted');
+      assert.equal(h.supervisor.activeCount, 0);
+      assert.equal(await checkGitClean(h.repoDir), true);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('timeoutMs: timed_out and serve reaped', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-timeout-');
+    try {
+      const driver = makeDriver(h);
+      const { result } = await runTurn(driver, h, '[scenario:hang] wait', { timeoutMs: 900, sessionId: 'sess_oto' });
+      assert.equal(result.status, 'timed_out');
+      assert.equal(result.failureReason, 'error');
+      assert.match(result.errorMessage ?? '', /timed out/);
+      assert.equal(h.supervisor.activeCount, 0);
+      assert.equal(await checkGitClean(h.repoDir), true);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('orphan-grandchild: natural completion leaves orphan (SIGKILL in cleanup); abort reaps it', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-orphan-');
+    try {
+      const driver = makeDriver(h);
+      const natural = await runTurn(driver, h, '[scenario:orphan-grandchild] spawn', { sessionId: 'sess_oorph1' });
+      assert.equal(natural.result.status, 'completed');
+      const m = /ORPHAN_GRANDCHILD_PID=(\d+)/.exec(natural.result.text);
+      assert.ok(m?.[1]);
+      const pid = Number(m[1]);
+      h.orphanPids.push(pid);
+      assert.equal(isPidAlive(pid), true);
+
+      const env = { ...h.env, FAKE_CLI_SCENARIO: JSON.stringify({ scenario: 'orphan-grandchild', delayMs: 15_000, orphanTtlMs: 30_000 }) };
+      const handle = driver.startTurn({ runId: 'run_o_orph2', sessionId: 'sess_oorph2', prompt: 'spawn worker', cwd: h.repoDir, env });
+      let observed: number | null = null;
+      const consume = (async () => {
+        for await (const ev of handle.events) {
+          if (ev.type === 'tool_call_finished') {
+            const out = typeof ev.output === 'string' ? ev.output : '';
+            const mm = /ORPHAN_GRANDCHILD_PID=(\d+)/.exec(out);
+            if (mm?.[1]) {
+              observed = Number(mm[1]);
+            }
+          }
+        }
+      })();
+      await waitForCondition(() => observed !== null, 8000);
+      const pid2 = observed!;
+      h.orphanPids.push(pid2);
+      assert.equal(isPidAlive(pid2), true);
+      // Serve-side abort does not own the grandchild (it is a child of the serve process tree);
+      // handle.stop() on the serve tree must reap it via the subreaper.
+      await handle.abort();
+      const result = await handle.result;
+      await consume;
+      assert.equal(result.status, 'aborted');
+      await waitForCondition(() => !isPidAlive(pid2), 8000);
+      assert.equal(isPidAlive(pid2), false);
+      assert.equal(h.supervisor.activeCount, 0);
+      assert.equal(await checkGitClean(h.repoDir), true);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('binary-missing: probe installed:false; startTurn failed "not found" exitCode null; exactly one spawn', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-missing-');
+    try {
+      const missing = path.join(h.tmp, 'nope', 'opencode');
+      const env = { ...h.env, AGENT_DELEGATE_OPENCODE_BIN: missing };
+      const driver = makeDriver(h, { env });
+      const probe = await driver.probe({ env });
+      assert.equal(probe.installed, false);
+      assert.equal(probe.version, null);
+      const { events, result } = await runTurn(driver, h, 'hi', { env });
+      assert.equal(result.status, 'failed');
+      assert.equal(result.failureReason, 'error');
+      assert.equal(result.exitCode, null);
+      assert.ok(result.errorMessage?.includes('not found'));
+      assert.equal(firstOfType(events, 'turn_failed')!.reason, 'error');
+      assert.equal(h.spawns.length, 1, 'no fallback retry loop on missing binary');
+      assert.equal(h.supervisor.activeCount, 0);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('-prefix native session id and bad sessionId rejected synchronously before spawn', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-guard-');
+    try {
+      const driver = makeDriver(h);
+      assert.throws(() => driver.startTurn({ runId: 'run_o_g1', sessionId: 'sess_ok', prompt: 'x', cwd: h.repoDir, env: h.env, resumeNativeSessionId: '-x' }), (e: unknown) => e instanceof InvalidSessionIdError && e.field === 'nativeSessionId');
+      assert.throws(() => driver.startTurn({ runId: 'run_o_g2', sessionId: '-abc', prompt: 'x', cwd: h.repoDir, env: h.env }), (e: unknown) => e instanceof InvalidSessionIdError && e.field === 'sessionId');
+      assert.equal(h.spawns.length, 0);
+      assert.equal(h.supervisor.activeCount, 0);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('signal abort before spawn -> aborted with no process', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-signal-');
+    try {
+      const driver = makeDriver(h);
+      const ctl = new AbortController();
+      ctl.abort(new Error('cancelled'));
+      const handle = driver.startTurn({ runId: 'run_o_sig', sessionId: 'sess_osig', prompt: 'hi', cwd: h.repoDir, env: h.env, signal: ctl.signal });
+      const [events, result] = await Promise.all([collectEvents(handle.events), handle.result]);
+      assert.equal(result.status, 'aborted');
+      assert.equal(result.failureReason, 'aborted');
+      assert.equal(firstOfType(events, 'turn_failed')!.reason, 'aborted');
+      assert.equal(h.spawns.length, 0);
+      assert.equal(await checkGitClean(h.repoDir), true);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('out-of-scope edits: structural mounter stub -> failed error + outOfScopePaths', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-oos-');
+    try {
+      const stubMounter = {
+        captureWorkspaceBaseline: async () => h.mounter.captureWorkspaceBaseline(h.repoDir, { requireGitRepo: false }),
+        verifyAllowPaths: async () => ({
+          ok: false,
+          mode: 'git' as const,
+          gitStatusClean: false,
+          headChanged: false,
+          changedPaths: ['evil.txt'],
+          outOfScopePaths: ['evil.txt'],
+          violations: [{ path: 'evil.txt', reason: 'outside_allow_paths' as const, message: 'outside' }],
+        }),
+      } as unknown as SandboxMounter;
+      const driver = makeDriver(h, { mounter: stubMounter });
+      const { events, result } = await runTurn(driver, h, '[scenario:happy-chat] hi', { allowPaths: ['src'] });
+      assert.equal(result.status, 'failed');
+      assert.equal(result.failureReason, 'error');
+      assert.deepEqual(result.outOfScopePaths, ['evil.txt']);
+      assert.ok(!events.some((e) => e.type === 'turn_completed'));
+      assert.equal(firstOfType(events, 'turn_failed')!.reason, 'error');
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('probe: version 1.2.0; authStatus authenticated when isolated HOME auth.json exists', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-probe-');
+    try {
+      const driver = makeDriver(h);
+      const base = await driver.probe({ env: h.env, userHomeDir: h.home });
+      assert.equal(base.installed, true);
+      assert.equal(base.version, '1.2.0');
+      assert.equal(base.executablePath, FAKE_OPENCODE);
+      assert.equal(base.authStatus, 'unknown');
+      const authDir = path.join(h.home, '.local', 'share', 'opencode');
+      fs.mkdirSync(authDir, { recursive: true });
+      fs.writeFileSync(path.join(authDir, 'auth.json'), '{}', 'utf8');
+      const authed = await driver.probe({ env: h.env, userHomeDir: h.home });
+      assert.equal(authed.authStatus, 'authenticated');
+      assert.equal(authed.credentialSource, '~/.local/share/opencode/auth.json');
+    } finally {
+      await h.cleanup();
+    }
+  });
+});
+
+describe('F18 OpenCodeDriver — run fallback (forced and auto)', () => {
+  it('mode:"run" forced: argv run --format json - , prompt via stdin; completed with usage', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-run-');
+    try {
+      const driver = makeDriver(h, { mode: 'run' });
+      const { events, result } = await runTurn(driver, h, '[scenario:happy-chat] echo me');
+      assert.equal(result.status, 'completed');
+      assert.equal(result.exitCode, 0);
+      assert.equal(result.text, 'Hello from fake-opencode! Echo: echo me');
+      assert.equal(result.stopReason, 'stop');
+      assert.deepEqual(types(events), ['turn_started', 'text_delta', 'usage_updated', 'turn_completed']);
+      assert.deepEqual(h.spawns[0]!.spec.args, ['run', '--format', 'json', '-']);
+      assert.equal(h.spawns[0]!.spec.command, FAKE_OPENCODE);
+      assert.equal(result.processRunId, result.runId);
+      assert.equal(await checkGitClean(h.repoDir), true);
+      assert.equal(h.supervisor.activeCount, 0);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('mode:"run" resume: --session <id> recalls memory; argv asserted', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-run-resume-');
+    try {
+      const driver = makeDriver(h, { mode: 'run' });
+      const t1 = await runTurn(driver, h, '[scenario:resume-memory] Remember token is OPEN-42', { sessionId: 'sess_ormem' });
+      assert.equal(t1.result.status, 'completed');
+      const id = t1.result.nativeSessionId!;
+      const t2 = await runTurn(driver, h, '[scenario:resume-memory] recall', { sessionId: 'sess_ormem', resumeNativeSessionId: id });
+      assert.equal(t2.result.status, 'completed');
+      assert.equal(t2.result.nativeSessionId, id);
+      assert.match(t2.result.text, /Recalled from session .*OPEN-42/);
+      assert.deepEqual(h.spawns[1]!.spec.args, ['run', '--format', 'json', '--session', id, '-']);
+      assert.equal(await checkGitClean(h.repoDir), true);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('mode:"run" opencode-no-step-finish -> completed with stopReason undefined; exit0-error -> failed exitCode 0; rate-limit -> rate_limited', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-run-scen-');
+    try {
+      const driver = makeDriver(h, { mode: 'run' });
+      const nostep = await runTurn(driver, h, '[scenario:opencode-no-step-finish] hi');
+      assert.equal(nostep.result.status, 'completed');
+      assert.equal(nostep.result.stopReason, undefined);
+      assert.equal(nostep.result.exitCode, 0);
+
+      const e0 = await runTurn(driver, h, '[scenario:exit0-error] hi');
+      assert.equal(e0.result.status, 'failed');
+      assert.equal(e0.result.failureReason, 'error');
+      assert.equal(e0.result.exitCode, 0);
+
+      const rl = await runTurn(driver, h, '[scenario:rate-limit] hi');
+      assert.equal(rl.result.status, 'failed');
+      assert.equal(rl.result.failureReason, 'rate_limited');
+      assert.equal(rl.result.exitCode, 1);
+
+      const crash = await runTurn(driver, h, '[scenario:crash] hi');
+      assert.equal(crash.result.status, 'failed');
+      assert.equal(crash.result.exitCode, 1);
+      assert.equal(await checkGitClean(h.repoDir), true);
+      assert.equal(h.supervisor.activeCount, 0);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('mode:"run" hang + abort -> aborted; malformed-jsonl giant text intact', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-run-hang-');
+    try {
+      const driver = makeDriver(h, { mode: 'run' });
+      const handle = driver.startTurn({ runId: 'run_o_runhang', sessionId: 'sess_runhang', prompt: '[scenario:hang] wait', cwd: h.repoDir, env: h.env });
+      const seen: CanonicalAgentEvent[] = [];
+      const consume = (async () => {
+        for await (const ev of handle.events) {
+          seen.push(ev);
+        }
+      })();
+      await waitForCondition(() => seen.some((e) => e.type === 'text_delta'), 8000);
+      await handle.abort();
+      const result = await handle.result;
+      await consume;
+      assert.equal(result.status, 'aborted');
+
+      const malformed = await runTurn(driver, h, '[scenario:malformed-jsonl] giant');
+      assert.equal(malformed.result.status, 'completed');
+      assert.equal(malformed.result.text.length, 96 * 1024);
+      assert.equal(await checkGitClean(h.repoDir), true);
+      assert.equal(h.supervisor.activeCount, 0);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('auto-fallback: wrapper exiting 1 on serve -> run fallback completes', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-autofb-');
+    try {
+      const wrapper = writeFallbackWrapper(
+        path.join(h.tmp, 'wrappers'),
+        'fake-opencode-no-serve',
+        (fake) => `
+import { spawn } from 'node:child_process';
+const args = process.argv.slice(2);
+if (args[0] === 'serve') {
+  process.stderr.write('serve is unavailable in this build\\n');
+  process.exit(1);
+}
+const child = spawn(${JSON.stringify(fake)}, args, { stdio: 'inherit' });
+child.on('exit', (code, signal) => { if (signal) process.kill(process.pid, signal); else process.exit(code ?? 1); });
+`,
+        FAKE_OPENCODE,
+      );
+      const env = { ...h.env, AGENT_DELEGATE_OPENCODE_BIN: wrapper };
+      const driver = makeDriver(h, { env });
+      const { result } = await runTurn(driver, h, '[scenario:happy-chat] fallback please', { env });
+      assert.equal(result.status, 'completed');
+      assert.equal(result.text, 'Hello from fake-opencode! Echo: fallback please');
+      assert.equal(h.spawns.length, 2);
+      assert.deepEqual(h.spawns[0]!.spec.args, ['serve', '--hostname', '127.0.0.1', '--port', '0']);
+      assert.deepEqual(h.spawns[1]!.spec.args, ['run', '--format', 'json', '-']);
+      assert.equal(await checkGitClean(h.repoDir), true);
+      assert.equal(h.supervisor.activeCount, 0);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('serve-only mode: serve exit 1 -> failed error, no fallback spawn', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-only-');
+    try {
+      const wrapper = writeFallbackWrapper(
+        path.join(h.tmp, 'wrappers'),
+        'fake-opencode-serve-fail',
+        () => `
+process.stderr.write('serve refused\\n');
+process.exit(1);
+`,
+        FAKE_OPENCODE,
+      );
+      const env = { ...h.env, AGENT_DELEGATE_OPENCODE_BIN: wrapper };
+      const driver = makeDriver(h, { env, mode: 'serve' });
+      const { result } = await runTurn(driver, h, 'hi', { env });
+      assert.equal(result.status, 'failed');
+      assert.equal(result.failureReason, 'error');
+      assert.equal(h.spawns.length, 1);
+      assert.equal(h.supervisor.activeCount, 0);
+    } finally {
+      await h.cleanup();
+    }
+  });
+});
+
+describe('F18 OpenCodeDriver — misc contracts', () => {
+  it('resolvePermission unknown id rejects; disposeSession drains pending', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-misc-');
+    try {
+      const driver = makeDriver(h);
+      await assert.rejects(driver.resolvePermission('perm_missing', 'allow_once' as PermissionDecision), /Unknown permission request/);
+      const outcome = h.broker.requestApproval({ runId: 'run_o_misc', sessionId: 'sess_omisc', adapterId: 'opencode', toolName: 'bash', category: 'bash', description: 'x', command: 'ls' });
+      assert.equal(h.broker.pendingCount(), 1);
+      await driver.disposeSession('sess_omisc');
+      assert.equal(h.broker.pendingCount(), 0);
+      const settled = await outcome;
+      assert.equal(settled.decision, 'deny');
+      assert.equal(settled.expired, true);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('describeOpenCodeBinaryMissing and DriverFrameLog offsets are real', () => {
+    assert.equal(describeOpenCodeBinaryMissing('opencode'), 'OpenCode binary not found: "opencode" (set AGENT_DELEGATE_OPENCODE_BIN)');
+  });
+
+  it('DriverFrameLog: appends one JSON line per frame with exact offsets, 0600 file, derived <logsDir>/<runId> dir', async () => {
+    const h = createLiveHarness('ad-m5-oc-framelog-');
+    try {
+      // Simulate a supervisor serve log path: <logsDir>/<runId>_serve/agent.jsonl
+      const serveDir = path.join(h.paths.logsDir, 'run_fl_serve');
+      fs.mkdirSync(serveDir, { recursive: true, mode: 0o700 });
+      const serveLog = path.join(serveDir, 'agent.jsonl');
+      fs.writeFileSync(serveLog, '', { mode: 0o600 });
+      const log = DriverFrameLog.open(serveLog);
+      assert.equal(log.filePath, path.join(h.paths.logsDir, 'run_fl', 'driver-events.jsonl'));
+      const p1 = log.append('sse', { type: 'message.part.updated', properties: { n: 1 } });
+      const p2 = log.append('sse', { type: 'session.idle', properties: { sessionID: 'ses_1' } });
+      assert.equal(p1.byteOffset, 0);
+      assert.ok(p2.byteOffset > 0);
+      assert.equal(readDriverFrame(p1).length, p1.byteLength);
+      const f1 = JSON.parse(readDriverFrame(p1)) as { seq: number; source: string; event: { type: string } };
+      assert.equal(f1.seq, 1);
+      assert.equal(f1.source, 'sse');
+      assert.equal(f1.event.type, 'message.part.updated');
+      const f2 = JSON.parse(readDriverFrame(p2)) as { seq: number };
+      assert.equal(f2.seq, 2);
+      const stat = fs.statSync(log.filePath);
+      if (process.platform !== 'win32') {
+        assert.equal(stat.mode & 0o777, 0o600);
+        assert.equal(fs.statSync(log.dir).mode & 0o777, 0o700);
+      }
+      log.close();
+      assert.throws(() => log.append('sse', {}), /closed/);
+      log.close();
+    } finally {
+      await h.cleanup();
+    }
+  });
+});

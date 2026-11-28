@@ -1,0 +1,236 @@
+import type { CanonicalAgentEvent, RawLogPointer, ToolCategory } from '@agent-delegate/shared';
+import { categorizeTool } from '../core/tool-categorizer.js';
+import { createCanonicalEvent } from '../core/event-stream.js';
+import { parseJsonLineSafe } from './jsonrpc-lines.js';
+
+/**
+ * Pure parser for `codex exec [resume <id>] --json` output: one JSON object per
+ * line, `type`-discriminated (`thread.started`, `turn.started`, `item.started`,
+ * `item.completed`, `turn.completed`, `turn.failed`, `error`).
+ */
+
+export type CodexExecTerminalStatus = 'completed' | 'failed' | 'error' | 'rate_limited';
+
+export interface CodexExecState {
+  readonly nativeSessionId: string | null;
+  readonly text: string;
+  readonly usage:
+    | {
+        readonly inputTokens: number;
+        readonly outputTokens: number;
+        readonly cachedInputTokens?: number;
+      }
+    | undefined;
+  readonly terminal: CodexExecTerminalStatus | null;
+  readonly errorMessage: string | null;
+  /** Set when an `error` line (rate-limit / transport) was observed. */
+  readonly sawErrorLine: boolean;
+  readonly finishedTools: ReadonlySet<string>;
+}
+
+export function createCodexExecState(): CodexExecState {
+  return {
+    nativeSessionId: null,
+    text: '',
+    usage: undefined,
+    terminal: null,
+    errorMessage: null,
+    sawErrorLine: false,
+    finishedTools: new Set<string>(),
+  };
+}
+
+export type CodexExecParsed =
+  | { readonly kind: 'events'; readonly events: readonly CanonicalAgentEvent[]; readonly state: CodexExecState }
+  | { readonly kind: 'ignored'; readonly state: CodexExecState };
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function str(v: unknown): string {
+  return typeof v === 'string' ? v : '';
+}
+
+function num(v: unknown): number | undefined {
+  return typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+}
+
+/** Returns a copy of `state` with the terminal fields updated. */
+function withTerminal(state: CodexExecState, terminal: CodexExecTerminalStatus, errorMessage: string | null): CodexExecState {
+  return { ...state, terminal, errorMessage };
+}
+
+export interface CodexExecParserContext {
+  readonly runId: string;
+  readonly sessionId: string;
+}
+
+/**
+ * Parses one `codex exec --json` line and returns the resulting events plus the
+ * next state. Invalid JSON, blank lines and stray banners are ignored.
+ */
+export function parseCodexExecLine(
+  line: string,
+  state: CodexExecState,
+  frame: RawLogPointer,
+  ctx: CodexExecParserContext,
+): CodexExecParsed {
+  const parsed = parseJsonLineSafe(line);
+  if (!parsed.ok || !isRecord(parsed.value)) {
+    return { kind: 'ignored', state };
+  }
+  const msg = parsed.value;
+  const type = str(msg['type']);
+  const base = { runId: ctx.runId, sessionId: ctx.sessionId, timestamp: new Date().toISOString() };
+  const events: CanonicalAgentEvent[] = [];
+  let next: CodexExecState = state;
+
+  switch (type) {
+    case 'thread.started': {
+      const id = str(msg['thread_id']);
+      next = id.length > 0 ? { ...state, nativeSessionId: id } : state;
+      break;
+    }
+
+    case 'turn.started':
+      break;
+
+    case 'item.started': {
+      const item = isRecord(msg['item']) ? msg['item'] : null;
+      if (item === null) {
+        break;
+      }
+      const itemType = str(item['type']);
+      if (itemType !== 'command_execution') {
+        break;
+      }
+      const itemId = str(item['id']);
+      if (itemId.length === 0) {
+        break;
+      }
+      const toolName = 'commandExecution';
+      const category: ToolCategory = categorizeTool(toolName);
+      const input: Record<string, unknown> = {};
+      if (typeof item['command'] === 'string') {
+        input['command'] = item['command'];
+      }
+      events.push(
+        createCanonicalEvent({
+          type: 'tool_call_started',
+          toolCallId: itemId,
+          toolName,
+          category,
+          ...(Object.keys(input).length > 0 ? { input } : {}),
+          rawPointer: { filePath: frame.filePath, byteOffset: frame.byteOffset, byteLength: frame.byteLength },
+          ...base,
+        }),
+      );
+      break;
+    }
+
+    case 'item.completed': {
+      const item = isRecord(msg['item']) ? msg['item'] : null;
+      if (item === null) {
+        break;
+      }
+      const itemType = str(item['type']);
+      const itemId = str(item['id']);
+      if (itemId.length === 0) {
+        break;
+      }
+      if (itemType === 'agent_message') {
+        const text = str(item['text']);
+        next = { ...next, text: next.text + text };
+        if (text.length > 0) {
+          events.push(createCanonicalEvent({ type: 'text_delta', delta: text, ...base }));
+        }
+        break;
+      }
+      if (itemType === 'reasoning') {
+        const text = str(item['text']);
+        if (text.length > 0) {
+          events.push(createCanonicalEvent({ type: 'thinking_delta', delta: text, ...base }));
+        }
+        break;
+      }
+      if (itemType === 'command_execution') {
+        const toolName = 'commandExecution';
+        const category: ToolCategory = categorizeTool(toolName);
+        const exitCode = num(item['exit_code']) ?? null;
+        const status = str(item['status']);
+        const isError = (exitCode !== null && exitCode !== 0) || (status.length > 0 && status !== 'completed');
+        const output: Record<string, unknown> = { exitCode, status: status || null };
+        if (typeof item['aggregated_output'] === 'string') {
+          output['aggregatedOutput'] = item['aggregated_output'];
+        }
+        if (typeof item['command'] === 'string') {
+          output['command'] = item['command'];
+        }
+        const finished = new Set(next.finishedTools);
+        finished.add(itemId);
+        next = { ...next, finishedTools: finished };
+        events.push(
+          createCanonicalEvent({
+            type: 'tool_call_finished',
+            toolCallId: itemId,
+            toolName,
+            category,
+            output,
+            isError,
+            rawPointer: { filePath: frame.filePath, byteOffset: frame.byteOffset, byteLength: frame.byteLength },
+            ...base,
+          }),
+        );
+        break;
+      }
+      break;
+    }
+
+    case 'turn.completed': {
+      const usageRec = isRecord(msg['usage']) ? msg['usage'] : null;
+      if (usageRec !== null) {
+        const inputTokens = num(usageRec['input_tokens']);
+        const outputTokens = num(usageRec['output_tokens']);
+        if (inputTokens !== undefined && outputTokens !== undefined) {
+          const cachedInputTokens = num(usageRec['cached_input_tokens']);
+          next = { ...next, usage: { inputTokens, outputTokens, ...(cachedInputTokens !== undefined ? { cachedInputTokens } : {}) } };
+          events.push(
+            createCanonicalEvent({
+              type: 'usage_updated',
+              inputTokens,
+              outputTokens,
+              ...(cachedInputTokens !== undefined ? { cachedInputTokens } : {}),
+              ...base,
+            }),
+          );
+        }
+      }
+      next = withTerminal(next, 'completed', null);
+      break;
+    }
+
+    case 'turn.failed': {
+      const error = isRecord(msg['error']) ? msg['error'] : {};
+      next = withTerminal(next, 'failed', str(error['message']) || 'codex exec reported turn.failed');
+      break;
+    }
+
+    case 'error': {
+      const message = str(msg['message']);
+      next = { ...next, sawErrorLine: true };
+      next = withTerminal(next, 'error', message || 'codex exec reported an error');
+      break;
+    }
+
+    default:
+      break;
+  }
+
+  return events.length > 0 ? { kind: 'events', events, state: next } : { kind: 'ignored', state: next };
+}
+
+/** Conforms the exec `usage` shape to `DriverTurnUsage`. */
+export function toDriverUsage(state: CodexExecState): CodexExecState['usage'] {
+  return state.usage;
+}

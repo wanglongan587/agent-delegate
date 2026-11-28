@@ -1,0 +1,958 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import type {
+  AdapterDoctorStatus,
+  CanonicalAgentEvent,
+  PermissionDecision,
+  QuotaSnapshot,
+} from '@agent-delegate/shared';
+import { DEFAULT_DRIVER_CAPABILITIES } from '@agent-delegate/shared';
+import type { SandboxMounter, WorkspaceBaseline } from '../../sandbox/index.js';
+import { getErrnoCode } from '../../config/index.js';
+import type { ProcessSupervisor } from '../../supervisor/process-supervisor.js';
+import { AsyncEventQueue, createCanonicalEvent } from '../core/event-stream.js';
+import type { PermissionBroker } from '../core/permission-broker.js';
+import {
+  assertSafeCliFlagValue,
+  assertSafeNativeSessionId,
+  assertSafeSessionId,
+  buildSafeResumeArgs,
+  classifyTurnFailure,
+  extractToolTargets,
+  sanitizeNativeSessionId,
+} from '../core/tool-categorizer.js';
+import { evaluateTrustPolicy, type TrustPolicyContext } from '../core/trust-guard.js';
+import {
+  type DriverProbeOptions,
+  type DriverTurnHandle,
+  type DriverTurnRequest,
+  type DriverTurnResult,
+  type DriverTurnUsage,
+  type AgentDriver,
+  resolveAdapterBinary,
+} from '../core/types.js';
+import {
+  CODEX_APP_SERVER_APPROVAL_METHOD,
+  CodexAppServerClient,
+  toQuotaSnapshot,
+} from './codex-app-server-client.js';
+import { JsonRpcRequestError } from './jsonrpc-lines.js';
+import {
+  mapAppServerNotification,
+  parseCodexApprovalParams,
+  toCodexApprovalDecision,
+  type CodexTurnTerminal,
+} from './codex-notification-mapper.js';
+import { createCodexExecState, parseCodexExecLine } from './codex-exec-parser.js';
+
+export interface CodexDriverOptions {
+  readonly supervisor: ProcessSupervisor;
+  readonly mounter: SandboxMounter;
+  readonly broker: PermissionBroker;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly timeouts?: {
+    readonly initializeMs?: number;
+    readonly quotaMs?: number;
+    readonly probeMs?: number;
+    readonly requestMs?: number;
+  };
+  /**
+   * Internal seam for tests. `'auto'` (default, and what production uses) tries
+   * `codex app-server` and falls back to `codex exec --json` when the primary
+   * path is unavailable (`initialize` -> `-32601`, initialize timeout, spawn
+   * ENOENT/EACCES, or the subreaper wrapper reporting `command not found`).
+   * Never read from the environment.
+   */
+  readonly mode?: 'auto' | 'app-server' | 'exec';
+}
+
+export const CODEX_DRIVER_CAPABILITIES = DEFAULT_DRIVER_CAPABILITIES.codex;
+
+const DEFAULT_INITIALIZE_MS = 10_000;
+const DEFAULT_REQUEST_MS = 30_000;
+const DEFAULT_QUOTA_MS = 10_000;
+const DEFAULT_PROBE_MS = 10_000;
+const STOP_GRACE_MS = 2000;
+const STDERR_TAIL_BYTES = 8192;
+
+/** Thrown internally when the primary path must give way to `codex exec`. */
+class FallbackSignalError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'FallbackSignalError';
+  }
+}
+
+class AbortedError extends Error {
+  constructor(message = 'Turn aborted') {
+    super(message);
+    this.name = 'AbortedError';
+  }
+}
+
+function nowIso(): string {
+  return new Date().toISOString();
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const t = setTimeout(resolve, ms);
+    t.unref?.();
+  });
+}
+
+/**
+ * Binary-resolution failures surface two ways depending on the supervisor
+ * backend: `process_group` throws ENOENT/EACCES from `spawn`; the Linux
+ * `subreaper` wrapper spawns python3 fine and then exits 127/126 with
+ * `subreaper-wrapper: command not found: <bin>` on stderr.
+ */
+export function isCodexBinaryMissing(err: unknown, exitCode: number | null, stderrTail: string): boolean {
+  const code = getErrnoCode(err);
+  if (code === 'ENOENT' || code === 'EACCES' || code === 'ENOTDIR') {
+    return true;
+  }
+  if (err instanceof Error && /\b(ENOENT|EACCES|ENOTDIR)\b/.test(err.message)) {
+    return true;
+  }
+  if (exitCode !== null && (exitCode === 127 || exitCode === 126)) {
+    return true;
+  }
+  return /subreaper-wrapper: (?:command not found|permission denied|failed to spawn)/.test(stderrTail);
+}
+
+export function describeCodexBinaryMissing(binary: string): string {
+  return `Codex binary not found: "${binary}" (set AGENT_DELEGATE_CODEX_BIN)`;
+}
+
+/** `codex-cli 0.42.0 (fake-codex)` -> `0.42.0`. */
+export function parseCodexVersion(stdout: string): string | null {
+  const match = /(?:codex-cli|codex)\s+(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)/i.exec(stdout);
+  return match?.[1] ?? null;
+}
+
+interface TurnRuntime {
+  readonly req: DriverTurnRequest;
+  readonly queue: AsyncEventQueue<CanonicalAgentEvent>;
+  readonly abortCtl: AbortController;
+  readonly startedAt: number;
+  readonly env: NodeJS.ProcessEnv;
+  readonly cwd: string;
+  nativeSessionId: string | null;
+  text: string;
+  usage: DriverTurnUsage | undefined;
+  stopReason: string | undefined;
+  processRunId: string | null;
+  logPath: string | null;
+  stderrPath: string | null;
+  exitCode: number | null;
+  stderrTail: string;
+  timedOut: boolean;
+  abortRequested: boolean;
+  /** True when `abortRequested` came from the caller/timeout rather than a CLI-side interrupt. */
+  userAborted: boolean;
+  interruptSent: boolean;
+}
+
+type TerminalOutcome = { readonly kind: 'terminal'; readonly terminal: CodexTurnTerminal } | { readonly kind: 'aborted' };
+
+/** F17 — `codex` CLI driver: primary `codex app-server` stdio JSON-RPC, fallback `codex exec [resume <threadId>] --json`. */
+export class CodexDriver implements AgentDriver {
+  readonly adapterId = 'codex' as const;
+  readonly capabilities = CODEX_DRIVER_CAPABILITIES;
+
+  private readonly supervisor: ProcessSupervisor;
+  private readonly mounter: SandboxMounter;
+  private readonly broker: PermissionBroker;
+  private readonly env: NodeJS.ProcessEnv;
+  private readonly initializeMs: number;
+  private readonly requestMs: number;
+  private readonly quotaMs: number;
+  private readonly probeMs: number;
+  private readonly mode: 'auto' | 'app-server' | 'exec';
+
+  constructor(options: CodexDriverOptions) {
+    this.supervisor = options.supervisor;
+    this.mounter = options.mounter;
+    this.broker = options.broker;
+    this.env = options.env ?? process.env;
+    this.initializeMs = options.timeouts?.initializeMs ?? DEFAULT_INITIALIZE_MS;
+    this.requestMs = options.timeouts?.requestMs ?? DEFAULT_REQUEST_MS;
+    this.quotaMs = options.timeouts?.quotaMs ?? DEFAULT_QUOTA_MS;
+    this.probeMs = options.timeouts?.probeMs ?? DEFAULT_PROBE_MS;
+    this.mode = options.mode ?? 'auto';
+  }
+
+  resolvePermission(requestId: string, decision: PermissionDecision, reason?: string): Promise<void> {
+    const result = this.broker.resolve(requestId, decision, reason);
+    if (result.status === 'not_found') {
+      return Promise.reject(new Error(`Unknown permission request: ${requestId}`));
+    }
+    return Promise.resolve();
+  }
+
+  async disposeSession(sessionId: string): Promise<void> {
+    assertSafeSessionId(sessionId);
+    this.broker.disposeSession(sessionId, 'codex session disposed.');
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // probe
+  // ---------------------------------------------------------------------------------------------
+
+  async probe(opts: DriverProbeOptions = {}): Promise<AdapterDoctorStatus> {
+    const env = opts.env ?? this.env;
+    const resolved = resolveAdapterBinary('codex', { binaryPath: opts.binaryPath, env });
+    const base: AdapterDoctorStatus = {
+      adapterId: 'codex',
+      installed: false,
+      executablePath: resolved.source === 'default' ? null : resolved.binary,
+      version: null,
+      authStatus: 'unknown',
+      credentialSource: '~/.codex/auth.json',
+      availableModels: [],
+      capabilities: this.capabilities,
+    };
+    let stdout: string;
+    try {
+      stdout = await new Promise<string>((resolve, reject) => {
+        execFile(
+          resolved.binary,
+          ['--version'],
+          {
+            cwd: opts.cwd ?? os.tmpdir(),
+            env,
+            timeout: opts.timeoutMs ?? this.probeMs,
+            encoding: 'utf8',
+            maxBuffer: 1024 * 1024,
+            windowsHide: true,
+          },
+          (err, out) => {
+            if (err) {
+              reject(err);
+              return;
+            }
+            resolve(typeof out === 'string' ? out : Buffer.from(out).toString('utf8'));
+          },
+        );
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      return { ...base, error: `codex --version failed: ${message}` };
+    }
+    const home = opts.userHomeDir ?? os.homedir();
+    const status: AdapterDoctorStatus = {
+      ...base,
+      installed: true,
+      executablePath: resolved.binary,
+      version: parseCodexVersion(stdout),
+      authStatus: fs.existsSync(path.join(home, '.codex', 'auth.json')) ? 'authenticated' : 'unauthenticated',
+    };
+    if (opts.includeQuota) {
+      try {
+        const quota = await this.readQuota({ binary: resolved.binary, env, cwd: opts.cwd });
+        if (quota !== null) {
+          return { ...status, quota };
+        }
+      } catch {
+        // Quota is best-effort in the doctor; omit it on failure.
+      }
+    }
+    return status;
+  }
+
+  /** Short-lived app-server used only for `account/rateLimits/read` (doctor quota). */
+  async readQuota(opts: { binary: string; env: NodeJS.ProcessEnv; cwd?: string }): Promise<QuotaSnapshot | null> {
+    const runId = `probe_codex_${crypto.randomBytes(6).toString('hex')}`;
+    const client = new CodexAppServerClient({
+      supervisor: this.supervisor,
+      runId,
+      binary: opts.binary,
+      cwd: opts.cwd ?? os.tmpdir(),
+      env: opts.env,
+      initializeTimeoutMs: this.quotaMs,
+      requestTimeoutMs: this.quotaMs,
+      graceMs: 1000,
+      onNotification: () => {},
+      onServerRequest: () => {},
+    });
+    try {
+      await client.start();
+      const wire = await client.readRateLimits();
+      return toQuotaSnapshot('codex', wire, nowIso()) as QuotaSnapshot;
+    } catch (err) {
+      if (isCodexBinaryMissing(err, null, client.stderrTail)) {
+        return null;
+      }
+      throw err;
+    } finally {
+      await client.close(500);
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // startTurn
+  // ---------------------------------------------------------------------------------------------
+
+  startTurn(req: DriverTurnRequest): DriverTurnHandle {
+    assertSafeSessionId(req.sessionId);
+    const resumeId = req.resumeNativeSessionId !== undefined ? assertSafeNativeSessionId(req.resumeNativeSessionId) : undefined;
+    const model = req.model !== undefined ? assertSafeCliFlagValue(req.model, 'model') : undefined;
+
+    const queue = new AsyncEventQueue<CanonicalAgentEvent>();
+    const rt: TurnRuntime = {
+      req,
+      queue,
+      abortCtl: new AbortController(),
+      startedAt: Date.now(),
+      env: req.env ?? this.env,
+      cwd: req.cwd ?? req.sandboxDir ?? os.tmpdir(),
+      nativeSessionId: null,
+      text: '',
+      usage: undefined,
+      stopReason: undefined,
+      processRunId: null,
+      logPath: null,
+      stderrPath: null,
+      exitCode: null,
+      stderrTail: '',
+      timedOut: false,
+      abortRequested: false,
+      userAborted: false,
+      interruptSent: false,
+    };
+
+    const result = this.runTurn(rt, resumeId, model);
+
+    return {
+      runId: req.runId,
+      sessionId: req.sessionId,
+      adapterId: 'codex',
+      events: queue,
+      result,
+      abort: async () => {
+        await this.requestAbort(rt, true);
+      },
+    };
+  }
+
+  private async requestAbort(rt: TurnRuntime, userInitiated: boolean): Promise<void> {
+    rt.abortRequested = true;
+    if (userInitiated) {
+      rt.userAborted = true;
+    }
+    if (!rt.abortCtl.signal.aborted) {
+      rt.abortCtl.abort(new AbortedError(userInitiated ? 'Turn aborted by caller.' : 'Turn timed out.'));
+    }
+    this.broker.expirePendingForRun(rt.req.runId, 'Turn aborted before permission was resolved.');
+  }
+
+  private async runTurn(
+    rt: TurnRuntime,
+    resumeId: string | undefined,
+    model: string | undefined,
+  ): Promise<DriverTurnResult> {
+    const signal = rt.req.signal;
+    const onExternalAbort = (): void => {
+      void this.requestAbort(rt, true);
+    };
+    if (signal !== undefined) {
+      if (signal.aborted) {
+        rt.abortRequested = true;
+        rt.userAborted = true;
+      } else {
+        signal.addEventListener('abort', onExternalAbort, { once: true });
+      }
+    }
+
+    let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+    if (rt.req.timeoutMs !== undefined) {
+      timeoutHandle = setTimeout(() => {
+        rt.timedOut = true;
+        void this.requestAbort(rt, false);
+      }, rt.req.timeoutMs);
+      timeoutHandle.unref?.();
+    }
+
+    try {
+      const resolved = resolveAdapterBinary('codex', { binaryPath: rt.req.binaryPath, env: rt.env });
+      const baseline = rt.req.workspaceBound !== false && rt.req.cwd
+        ? await this.mounter.captureWorkspaceBaseline(rt.req.cwd, { requireGitRepo: false })
+        : null;
+
+      try {
+        if (this.mode === 'exec') {
+          return await this.runExecFallback(rt, resolved.binary, resumeId, model, baseline);
+        }
+        return await this.runAppServerTurn(rt, resolved.binary, resumeId, model, baseline);
+      } catch (err) {
+        if (rt.timedOut && !rt.userAborted) {
+          return this.finishTimedOut(rt);
+        }
+        if (err instanceof AbortedError || rt.abortRequested) {
+          return this.finishAborted(rt, null);
+        }
+        if (this.mode === 'app-server' || !this.isFallbackEligible(err)) {
+          return this.finishError(rt, err, resolved.binary);
+        }
+        // Primary path unavailable -> exactly ONE fallback attempt via `codex exec --json`.
+        this.resetProcessState(rt);
+        try {
+          return await this.runExecFallback(rt, resolved.binary, resumeId, model, baseline);
+        } catch (fallbackErr) {
+          if (rt.timedOut && !rt.userAborted) {
+            return this.finishTimedOut(rt);
+          }
+          if (fallbackErr instanceof AbortedError || rt.abortRequested) {
+            return this.finishAborted(rt, null);
+          }
+          return this.finishError(rt, fallbackErr, resolved.binary);
+        }
+      }
+    } finally {
+      if (timeoutHandle !== undefined) {
+        clearTimeout(timeoutHandle);
+      }
+      if (signal !== undefined) {
+        signal.removeEventListener('abort', onExternalAbort);
+      }
+      this.broker.expirePendingForRun(rt.req.runId, 'codex turn ended.');
+    }
+  }
+
+  private resetProcessState(rt: TurnRuntime): void {
+    rt.stderrTail = '';
+    rt.exitCode = null;
+    rt.processRunId = null;
+    rt.logPath = null;
+    rt.stderrPath = null;
+  }
+
+  /** Only "primary path unavailable" conditions trigger fallback; never retry after `turn/start` was accepted. */
+  private isFallbackEligible(err: unknown): boolean {
+    if (err instanceof FallbackSignalError) {
+      return true;
+    }
+    if (err instanceof JsonRpcRequestError) {
+      return err.code === 'METHOD_NOT_FOUND' || err.code === 'TIMEOUT' || err.code === 'TRANSPORT_CLOSED';
+    }
+    return false;
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Primary: codex app-server
+  // ---------------------------------------------------------------------------------------------
+
+  private async runAppServerTurn(
+    rt: TurnRuntime,
+    binary: string,
+    resumeId: string | undefined,
+    model: string | undefined,
+    baseline: WorkspaceBaseline | null,
+  ): Promise<DriverTurnResult> {
+    const queue = rt.queue;
+    let currentThreadId: string | null = null;
+    let currentTurnId: string | null = null;
+    let terminal: CodexTurnTerminal | null = null;
+    let terminalWaiters: Array<(t: CodexTurnTerminal) => void> = [];
+
+    const isCurrentTurn = (thread: unknown, turn: unknown): boolean => {
+      if (currentThreadId === null || thread !== currentThreadId) {
+        return false;
+      }
+      return turn === undefined || currentTurnId === null || turn === currentTurnId;
+    };
+    const waitTerminal = async (): Promise<TerminalOutcome> => {
+      if (terminal !== null) {
+        return { kind: 'terminal', terminal };
+      }
+      return new Promise<TerminalOutcome>((resolve) => {
+        terminalWaiters.push((t) => resolve({ kind: 'terminal', terminal: t }));
+      });
+    };
+    const waitForAbort = async (): Promise<TerminalOutcome> => {
+      await abortSignalPromise(rt.abortCtl.signal);
+      return { kind: 'aborted' };
+    };
+
+    const client = new CodexAppServerClient({
+      supervisor: this.supervisor,
+      runId: `${rt.req.runId}_appsrv`,
+      binary,
+      cwd: rt.cwd,
+      env: rt.env,
+      initializeTimeoutMs: this.initializeMs,
+      requestTimeoutMs: this.requestMs,
+      graceMs: STOP_GRACE_MS,
+      onNotification: (msg, frame) => {
+        const mapped = mapAppServerNotification(msg, frame, {
+          runId: rt.req.runId,
+          sessionId: rt.req.sessionId,
+          isCurrentTurn,
+        });
+        if (mapped.kind === 'events') {
+          for (const ev of mapped.events) {
+            if (ev.type === 'text_delta') {
+              rt.text += ev.delta;
+            } else if (ev.type === 'usage_updated') {
+              rt.usage = usageFromEvent(ev);
+            }
+            queue.push(ev);
+          }
+        } else if (mapped.kind === 'terminal' && terminal === null) {
+          terminal = mapped;
+          for (const w of terminalWaiters) {
+            w(mapped);
+          }
+          terminalWaiters = [];
+        }
+      },
+      onServerRequest: (request) => {
+        void this.handleAppServerApproval(rt, client, request);
+      },
+      onStderrChunk: (chunk) => {
+        rt.stderrTail = (rt.stderrTail + chunk.toString('utf8')).slice(-STDERR_TAIL_BYTES);
+      },
+    });
+
+    try {
+      await client.start();
+    } catch (err) {
+      await client.kill();
+      rt.exitCode = client.exit?.exitCode ?? null;
+      throw this.classifyStartupError(err, client.stderrTail, binary);
+    }
+
+    rt.processRunId = client.runId;
+    rt.logPath = client.logPath;
+    rt.stderrPath = client.stderrPath;
+
+    let outcome: TerminalOutcome;
+    try {
+      if (rt.abortRequested || rt.timedOut) {
+        throw new AbortedError();
+      }
+      const thread = resumeId !== undefined
+        ? await client.resumeThread({ threadId: resumeId, cwd: rt.cwd, model })
+        : await client.startThread({ cwd: rt.cwd, model });
+      currentThreadId = thread.threadId;
+      rt.nativeSessionId = sanitizeNativeSessionId(thread.threadId);
+
+      const turn = await client.startTurn({ threadId: thread.threadId, prompt: rt.req.prompt });
+      currentTurnId = turn.turnId;
+
+      queue.push(createCanonicalEvent({
+        type: 'turn_started',
+        adapterId: 'codex',
+        ...(rt.nativeSessionId !== null ? { nativeSessionId: rt.nativeSessionId } : {}),
+        runId: rt.req.runId,
+        sessionId: rt.req.sessionId,
+        timestamp: nowIso(),
+      }));
+
+      outcome = await Promise.race([waitTerminal(), waitForAbort()]);
+    } catch (err) {
+      await client.kill();
+      rt.exitCode = client.exit?.exitCode ?? null;
+      throw err;
+    }
+
+    if (outcome.kind === 'aborted') {
+      if (!rt.interruptSent && currentThreadId !== null && currentTurnId !== null) {
+        rt.interruptSent = true;
+        try {
+          await client.interrupt({ threadId: currentThreadId, turnId: currentTurnId });
+        } catch {
+          // process may already be gone
+        }
+      }
+      const settled = await Promise.race([waitTerminal(), sleep(STOP_GRACE_MS).then(() => null)]);
+      await client.kill();
+      rt.exitCode = null;
+      if (rt.timedOut && !rt.userAborted) {
+        return this.finishTimedOut(rt);
+      }
+      return this.finishAborted(rt, settled !== null && settled.kind === 'terminal' ? settled.terminal : null);
+    }
+
+    await client.idle();
+    await client.close(STOP_GRACE_MS);
+    rt.exitCode = client.exit?.exitCode ?? null;
+    return this.finishFromTerminal(rt, outcome.terminal, baseline);
+  }
+
+  private classifyStartupError(err: unknown, stderrTail: string, binary: string): Error {
+    if (isCodexBinaryMissing(err, null, stderrTail)) {
+      return new Error(describeCodexBinaryMissing(binary));
+    }
+    if (err instanceof JsonRpcRequestError && (err.code === 'TIMEOUT' || err.code === 'TRANSPORT_CLOSED')) {
+      return new FallbackSignalError(err.message);
+    }
+    return err instanceof Error ? err : new Error(String(err));
+  }
+
+  private async handleAppServerApproval(
+    rt: TurnRuntime,
+    client: CodexAppServerClient,
+    request: { readonly id: string | number; readonly method: string; readonly params: Record<string, unknown> },
+  ): Promise<void> {
+    if (request.method !== CODEX_APP_SERVER_APPROVAL_METHOD) {
+      await client.respondServerError(request.id, -32601, `Unsupported server request: ${request.method}`);
+      return;
+    }
+    const params = parseCodexApprovalParams(request.params);
+    if (params === null) {
+      await client.respondServerError(request.id, -32602, 'Invalid approval request params.');
+      return;
+    }
+    if (rt.abortCtl.signal.aborted || rt.abortRequested || rt.timedOut) {
+      await client.respondApproval(request.id, 'decline');
+      return;
+    }
+
+    const rawInput: Record<string, unknown> = { command: params.command };
+    const extracted = extractToolTargets('commandExecution', rawInput);
+    const policy = evaluateTrustPolicy({
+      toolName: 'commandExecution',
+      category: 'bash',
+      rawInput,
+      command: params.command,
+      targetPaths: extracted.targetPaths,
+      context: this.trustContext(rt),
+    });
+
+    let decision: PermissionDecision;
+    if (policy.decision === 'allow') {
+      decision = 'allow_once';
+    } else if (policy.decision === 'deny' || !this.capabilities.interactiveApproval) {
+      decision = 'deny';
+    } else {
+      const outcome = await this.broker.requestApproval({
+        runId: rt.req.runId,
+        sessionId: rt.req.sessionId,
+        adapterId: 'codex',
+        toolName: 'commandExecution',
+        category: 'bash',
+        description: params.reason.length > 0 ? params.reason : `Execute commandExecution: ${params.command}`,
+        targetPaths: extracted.targetPaths,
+        command: params.command,
+        rawInput,
+        processRunId: rt.processRunId,
+        workspaceId: rt.req.workspaceId ?? null,
+        channelId: rt.req.channelId ?? null,
+        subtaskId: rt.req.subtaskId ?? null,
+        agentId: rt.req.agentId ?? null,
+        signal: rt.abortCtl.signal,
+        onEvent: (ev) => {
+          rt.queue.push(createCanonicalEvent(ev));
+        },
+      });
+      decision = outcome.decision === 'allow_session' ? 'allow_session' : outcome.decision === 'allow_once' ? 'allow_once' : 'deny';
+    }
+    await client.respondApproval(request.id, toCodexApprovalDecision(decision));
+  }
+
+  private trustContext(rt: TurnRuntime): TrustPolicyContext {
+    return {
+      cwd: rt.req.cwd,
+      trustMode: rt.req.trustMode,
+      readOnly: rt.req.readOnly,
+      workspaceBound: rt.req.workspaceBound,
+      disableAllTools: rt.req.disableAllTools,
+      interactiveApproval: true,
+      allowPaths: rt.req.allowPaths,
+    };
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Fallback: codex exec [resume <threadId>] --json  (prompt on stdin)
+  // ---------------------------------------------------------------------------------------------
+
+  buildExecArgs(resumeId: string | undefined, model: string | undefined, cwd: string | undefined): string[] {
+    return [
+      ...(resumeId !== undefined ? buildSafeResumeArgs('codex', resumeId) : ['exec']),
+      '--json',
+      ...(model !== undefined ? ['-m', model] : []),
+      ...(cwd !== undefined ? ['-C', cwd] : []),
+      '-',
+    ];
+  }
+
+  private async runExecFallback(
+    rt: TurnRuntime,
+    binary: string,
+    resumeId: string | undefined,
+    model: string | undefined,
+    baseline: WorkspaceBaseline | null,
+  ): Promise<DriverTurnResult> {
+    const queue = rt.queue;
+    let state = createCodexExecState();
+
+    const handle = await this.supervisor.spawnManaged({
+      runId: rt.req.runId,
+      command: binary,
+      args: this.buildExecArgs(resumeId, model, rt.req.cwd),
+      cwd: rt.cwd,
+      env: rt.env,
+      graceMs: STOP_GRACE_MS,
+      onStdoutLine: (frame) => {
+        const parsed = parseCodexExecLine(frame.line, state, frame, { runId: rt.req.runId, sessionId: rt.req.sessionId });
+        state = parsed.state;
+        if (state.nativeSessionId !== null && rt.nativeSessionId === null) {
+          rt.nativeSessionId = sanitizeNativeSessionId(state.nativeSessionId);
+          queue.push(createCanonicalEvent({
+            type: 'turn_started',
+            adapterId: 'codex',
+            ...(rt.nativeSessionId !== null ? { nativeSessionId: rt.nativeSessionId } : {}),
+            runId: rt.req.runId,
+            sessionId: rt.req.sessionId,
+            timestamp: nowIso(),
+          }));
+        }
+        if (parsed.kind === 'events') {
+          for (const ev of parsed.events) {
+            if (ev.type === 'usage_updated') {
+              rt.usage = usageFromEvent(ev);
+            }
+            queue.push(ev);
+          }
+        }
+      },
+      onStderrChunk: (chunk) => {
+        rt.stderrTail = (rt.stderrTail + chunk.toString('utf8')).slice(-STDERR_TAIL_BYTES);
+      },
+    });
+
+    rt.processRunId = handle.runId;
+    rt.logPath = handle.logPath;
+    rt.stderrPath = handle.stderrPath;
+
+    try {
+      await handle.writeStdin(rt.req.prompt);
+      await handle.closeStdin();
+    } catch {
+      // Process may have exited already (crash scenario); the exit path below reports it.
+    }
+
+    const exit = await Promise.race([
+      handle.wait(),
+      abortSignalPromise(rt.abortCtl.signal).then(async () => {
+        await handle.stop(STOP_GRACE_MS);
+        return handle.wait();
+      }),
+    ]);
+
+    rt.exitCode = exit.exitCode;
+    const stderr = readStderrTail(handle.stderrPath, rt.stderrTail);
+
+    if (rt.timedOut && !rt.userAborted) {
+      return this.finishTimedOut(rt);
+    }
+    if (rt.abortRequested || exit.stopRequested) {
+      return this.finishAborted(rt, null);
+    }
+
+    if (state.terminal === null && isCodexBinaryMissing(null, exit.exitCode, stderr)) {
+      throw new Error(describeCodexBinaryMissing(binary));
+    }
+    if (state.terminal === 'completed') {
+      return this.finishCompleted(rt, baseline);
+    }
+    const message = state.errorMessage ?? (stderr.trim().length > 0 ? stderr.trim() : `codex exec exited with code ${exit.exitCode}`);
+    const reason = classifyTurnFailure({
+      aborted: false,
+      timedOut: false,
+      isRateLimitFlag: state.sawErrorLine,
+      message,
+      stderr,
+      exitCode: exit.exitCode,
+    });
+    rt.stopReason = 'failed';
+    return this.finishFailed(rt, reason, message);
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Terminal helpers
+  // ---------------------------------------------------------------------------------------------
+
+  private finishFromTerminal(rt: TurnRuntime, terminal: CodexTurnTerminal, baseline: WorkspaceBaseline | null): Promise<DriverTurnResult> {
+    if (terminal.status === 'completed') {
+      return this.finishCompleted(rt, baseline);
+    }
+    if (terminal.status === 'interrupted') {
+      if (rt.timedOut && !rt.userAborted) {
+        return Promise.resolve(this.finishTimedOut(rt));
+      }
+      return Promise.resolve(this.finishAborted(rt, terminal));
+    }
+    const reason = classifyTurnFailure({
+      aborted: false,
+      timedOut: false,
+      errorCode: terminal.errorCode,
+      message: terminal.errorMessage,
+      stderr: rt.stderrTail,
+      exitCode: rt.exitCode,
+    });
+    const message = terminal.errorMessage ?? 'codex app-server reported a failed turn';
+    rt.stopReason = 'failed';
+    return Promise.resolve(this.finishFailed(rt, reason, message));
+  }
+
+  private async finishCompleted(rt: TurnRuntime, baseline: WorkspaceBaseline | null): Promise<DriverTurnResult> {
+    if (rt.req.workspaceBound !== false && rt.req.cwd && baseline !== null) {
+      const verification = await this.mounter.verifyAllowPaths(rt.req.cwd, baseline, rt.req.allowPaths ?? [], {
+        readOnly: rt.req.readOnly,
+        allowWholeWorkspace: (rt.req.allowPaths ?? []).length === 0 && rt.req.readOnly !== true,
+        requireGitRepo: false,
+      });
+      if (!verification.ok) {
+        rt.stopReason = 'error';
+        return this.finishFailed(
+          rt,
+          'error',
+          `Out-of-scope workspace changes detected: ${verification.outOfScopePaths.join(', ')}`,
+          verification.outOfScopePaths,
+        );
+      }
+    }
+    rt.stopReason = 'completed';
+    rt.queue.push(createCanonicalEvent({
+      type: 'turn_completed',
+      runId: rt.req.runId,
+      sessionId: rt.req.sessionId,
+      timestamp: nowIso(),
+      nativeSessionId: rt.nativeSessionId ?? '',
+      stopReason: rt.stopReason,
+      durationMs: Date.now() - rt.startedAt,
+    }));
+    const result: DriverTurnResult = {
+      runId: rt.req.runId,
+      sessionId: rt.req.sessionId,
+      adapterId: 'codex',
+      status: 'completed',
+      nativeSessionId: rt.nativeSessionId,
+      processRunId: rt.processRunId,
+      logPath: rt.logPath,
+      stderrPath: rt.stderrPath,
+      text: rt.text,
+      stopReason: rt.stopReason,
+      durationMs: Date.now() - rt.startedAt,
+      exitCode: rt.exitCode,
+      ...(rt.usage !== undefined ? { usage: rt.usage } : {}),
+    };
+    rt.queue.complete();
+    return result;
+  }
+
+  private finishFailed(
+    rt: TurnRuntime,
+    reason: 'rate_limited' | 'aborted' | 'error',
+    message: string,
+    outOfScopePaths?: readonly string[],
+    status: DriverTurnResult['status'] = reason === 'aborted' ? 'aborted' : 'failed',
+  ): DriverTurnResult {
+    rt.queue.push(createCanonicalEvent({
+      type: 'turn_failed',
+      runId: rt.req.runId,
+      sessionId: rt.req.sessionId,
+      timestamp: nowIso(),
+      ...(rt.nativeSessionId !== null ? { nativeSessionId: rt.nativeSessionId } : {}),
+      reason,
+      message,
+      ...(rt.exitCode !== null ? { exitCode: rt.exitCode } : {}),
+    }));
+    const result: DriverTurnResult = {
+      runId: rt.req.runId,
+      sessionId: rt.req.sessionId,
+      adapterId: 'codex',
+      status,
+      nativeSessionId: rt.nativeSessionId,
+      processRunId: rt.processRunId,
+      logPath: rt.logPath,
+      stderrPath: rt.stderrPath,
+      text: rt.text,
+      ...(rt.stopReason !== undefined ? { stopReason: rt.stopReason } : {}),
+      durationMs: Date.now() - rt.startedAt,
+      exitCode: rt.exitCode,
+      failureReason: reason,
+      errorMessage: message,
+      ...(rt.usage !== undefined ? { usage: rt.usage } : {}),
+      ...(outOfScopePaths !== undefined && outOfScopePaths.length > 0 ? { outOfScopePaths } : {}),
+    };
+    rt.queue.complete();
+    return result;
+  }
+
+  private finishTimedOut(rt: TurnRuntime): DriverTurnResult {
+    rt.exitCode = null;
+    rt.stopReason = 'timeout';
+    const message = `Turn timed out after ${rt.req.timeoutMs}ms`;
+    return this.finishFailed(rt, 'error', message, undefined, 'timed_out');
+  }
+
+  private finishAborted(rt: TurnRuntime, settled: CodexTurnTerminal | null): DriverTurnResult {
+    rt.exitCode = null;
+    rt.stopReason = settled?.status === 'interrupted' ? 'interrupted' : 'aborted';
+    return this.finishFailed(rt, 'aborted', 'Turn aborted');
+  }
+
+  private finishError(rt: TurnRuntime, err: unknown, binary: string): DriverTurnResult {
+    const rawMessage = err instanceof Error ? err.message : String(err);
+    const message = isCodexBinaryMissing(err, rt.exitCode, rt.stderrTail)
+      ? describeCodexBinaryMissing(binary)
+      : rawMessage;
+    const reason = classifyTurnFailure({
+      aborted: false,
+      timedOut: false,
+      errorCode: err instanceof JsonRpcRequestError ? err.code : null,
+      message,
+      stderr: rt.stderrTail,
+      exitCode: rt.exitCode,
+    });
+    rt.stopReason = 'error';
+    return this.finishFailed(rt, reason, message);
+  }
+}
+
+function usageFromEvent(ev: Extract<CanonicalAgentEvent, { type: 'usage_updated' }>): DriverTurnUsage {
+  return {
+    inputTokens: ev.inputTokens,
+    outputTokens: ev.outputTokens,
+    ...(ev.cachedInputTokens !== undefined ? { cachedInputTokens: ev.cachedInputTokens } : {}),
+    ...(ev.reasoningTokens !== undefined ? { reasoningTokens: ev.reasoningTokens } : {}),
+  };
+}
+
+function abortSignalPromise(signal: AbortSignal): Promise<void> {
+  return new Promise<void>((resolve) => {
+    if (signal.aborted) {
+      resolve();
+      return;
+    }
+    signal.addEventListener('abort', () => resolve(), { once: true });
+  });
+}
+
+/** Reads the tail of the supervisor's `stderr.log` (fallback to the streamed tail if unreadable). */
+function readStderrTail(stderrPath: string, streamedTail: string): string {
+  try {
+    const stat = fs.statSync(stderrPath);
+    if (stat.size === 0) {
+      return '';
+    }
+    const fd = fs.openSync(stderrPath, 'r');
+    try {
+      const len = Math.min(stat.size, STDERR_TAIL_BYTES);
+      const buf = Buffer.alloc(len);
+      fs.readSync(fd, buf, 0, len, stat.size - len);
+      return buf.toString('utf8');
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    return streamedTail;
+  }
+}

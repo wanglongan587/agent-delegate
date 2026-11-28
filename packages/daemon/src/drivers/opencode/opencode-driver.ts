@@ -1,0 +1,910 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import type {
+  AdapterDoctorStatus,
+  CanonicalAgentEvent,
+  PermissionDecision,
+} from '@agent-delegate/shared';
+import { DEFAULT_DRIVER_CAPABILITIES, OPENCODE_RUN_FALLBACK_CAPABILITIES } from '@agent-delegate/shared';
+import type { SandboxMounter, WorkspaceBaseline } from '../../sandbox/index.js';
+import { getErrnoCode } from '../../config/index.js';
+import type { ProcessSupervisor } from '../../supervisor/process-supervisor.js';
+import { AsyncEventQueue, createCanonicalEvent } from '../core/event-stream.js';
+import type { PermissionBroker } from '../core/permission-broker.js';
+import {
+  assertSafeCliFlagValue,
+  assertSafeNativeSessionId,
+  assertSafeSessionId,
+  buildSafeResumeArgs,
+  categorizeTool,
+  classifyTurnFailure,
+  extractToolTargets,
+  sanitizeNativeSessionId,
+} from '../core/tool-categorizer.js';
+import { evaluateTrustPolicy, type TrustPolicyContext } from '../core/trust-guard.js';
+import {
+  type DriverProbeOptions,
+  type DriverTurnHandle,
+  type DriverTurnRequest,
+  type DriverTurnResult,
+  type DriverTurnUsage,
+  type AgentDriver,
+  resolveAdapterBinary,
+} from '../core/types.js';
+import { DriverFrameLog } from './driver-frame-log.js';
+import {
+  OpenCodeServeClient,
+  OpenCodeServeError,
+  OPENCODE_SERVER_USERNAME,
+} from './opencode-serve-client.js';
+import {
+  mapServeEvent,
+  toOpenCodeReply,
+  type OpenCodePermissionRecord,
+  type OpenCodeSseEvent,
+  type OpenCodeTerminal,
+} from './opencode-sse-mapper.js';
+import { parseSseJson } from './sse-parser.js';
+import { createOpenCodeRunState, parseOpenCodeRunLine } from './opencode-run-parser.js';
+
+export interface OpenCodeDriverOptions {
+  readonly supervisor: ProcessSupervisor;
+  readonly mounter: SandboxMounter;
+  readonly broker: PermissionBroker;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly timeouts?: {
+    readonly readyMs?: number;
+    readonly httpMs?: number;
+    readonly probeMs?: number;
+  };
+  /**
+   * Internal seam for tests. `'auto'` (default) tries `opencode serve` and
+   * falls back to `opencode run --format json` when the primary path is
+   * unavailable (serve exits non-zero before listening, ready timeout, spawn
+   * ENOENT/EACCES / subreaper `command not found`). Never read from the environment.
+   */
+  readonly mode?: 'auto' | 'serve' | 'run';
+  /** Overrides the Basic-Auth username (default `opencode`). */
+  readonly serverUsername?: string;
+}
+
+export const OPENCODE_DRIVER_CAPABILITIES = DEFAULT_DRIVER_CAPABILITIES.opencode;
+
+const DEFAULT_READY_MS = 15_000;
+const DEFAULT_HTTP_MS = 30_000;
+const DEFAULT_PROBE_MS = 10_000;
+const STOP_GRACE_MS = 2000;
+const STDERR_TAIL_BYTES = 8192;
+
+class FallbackSignalError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'FallbackSignalError';
+  }
+}
+
+class AbortedError extends Error {
+  constructor(message = 'Turn aborted') {
+    super(message);
+    this.name = 'AbortedError';
+  }
+}
+
+function nowIso(): string {
+  return new Date().toISOString();
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const t = setTimeout(resolve, ms);
+    t.unref?.();
+  });
+}
+
+export function isOpenCodeBinaryMissing(err: unknown, exitCode: number | null, stderrTail: string): boolean {
+  const code = getErrnoCode(err);
+  if (code === 'ENOENT' || code === 'EACCES' || code === 'ENOTDIR') {
+    return true;
+  }
+  if (err instanceof Error && /\b(ENOENT|EACCES|ENOTDIR)\b/.test(err.message)) {
+    return true;
+  }
+  if (exitCode !== null && (exitCode === 127 || exitCode === 126)) {
+    return true;
+  }
+  return /subreaper-wrapper: (?:command not found|permission denied|failed to spawn)/.test(stderrTail);
+}
+
+export function describeOpenCodeBinaryMissing(binary: string): string {
+  return `OpenCode binary not found: "${binary}" (set AGENT_DELEGATE_OPENCODE_BIN)`;
+}
+
+/** `1.2.0 (fake-opencode)` -> `1.2.0`. */
+export function parseOpenCodeVersion(stdout: string): string | null {
+  const match = /(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)/.exec(stdout);
+  return match?.[1] ?? null;
+}
+
+interface TurnRuntime {
+  readonly req: DriverTurnRequest;
+  readonly queue: AsyncEventQueue<CanonicalAgentEvent>;
+  readonly abortCtl: AbortController;
+  readonly startedAt: number;
+  readonly env: NodeJS.ProcessEnv;
+  readonly cwd: string;
+  nativeSessionId: string | null;
+  text: string;
+  usage: DriverTurnUsage | undefined;
+  stopReason: string | undefined;
+  processRunId: string | null;
+  logPath: string | null;
+  stderrPath: string | null;
+  exitCode: number | null;
+  stderrTail: string;
+  timedOut: boolean;
+  abortRequested: boolean;
+  userAborted: boolean;
+}
+
+type TerminalOutcome =
+  | { readonly kind: 'terminal'; readonly terminal: OpenCodeTerminal }
+  | { readonly kind: 'aborted' };
+
+/** F18 — `opencode` CLI driver: primary `opencode serve` (HTTP REST + SSE), fallback `opencode run --format json`. */
+export class OpenCodeDriver implements AgentDriver {
+  readonly adapterId = 'opencode' as const;
+  readonly capabilities = OPENCODE_DRIVER_CAPABILITIES;
+
+  private readonly supervisor: ProcessSupervisor;
+  private readonly mounter: SandboxMounter;
+  private readonly broker: PermissionBroker;
+  private readonly env: NodeJS.ProcessEnv;
+  private readonly readyMs: number;
+  private readonly httpMs: number;
+  private readonly probeMs: number;
+  private readonly mode: 'auto' | 'serve' | 'run';
+  private readonly username: string;
+
+  constructor(options: OpenCodeDriverOptions) {
+    this.supervisor = options.supervisor;
+    this.mounter = options.mounter;
+    this.broker = options.broker;
+    this.env = options.env ?? process.env;
+    this.readyMs = options.timeouts?.readyMs ?? DEFAULT_READY_MS;
+    this.httpMs = options.timeouts?.httpMs ?? DEFAULT_HTTP_MS;
+    this.probeMs = options.timeouts?.probeMs ?? DEFAULT_PROBE_MS;
+    this.mode = options.mode ?? 'auto';
+    this.username = options.serverUsername ?? OPENCODE_SERVER_USERNAME;
+  }
+
+  resolvePermission(requestId: string, decision: PermissionDecision, reason?: string): Promise<void> {
+    const result = this.broker.resolve(requestId, decision, reason);
+    if (result.status === 'not_found') {
+      return Promise.reject(new Error(`Unknown permission request: ${requestId}`));
+    }
+    return Promise.resolve();
+  }
+
+  async disposeSession(sessionId: string): Promise<void> {
+    assertSafeSessionId(sessionId);
+    this.broker.disposeSession(sessionId, 'opencode session disposed.');
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // probe
+  // ---------------------------------------------------------------------------------------------
+
+  async probe(opts: DriverProbeOptions = {}): Promise<AdapterDoctorStatus> {
+    const env = opts.env ?? this.env;
+    const resolved = resolveAdapterBinary('opencode', { binaryPath: opts.binaryPath, env });
+    const base: AdapterDoctorStatus = {
+      adapterId: 'opencode',
+      installed: false,
+      executablePath: resolved.source === 'default' ? null : resolved.binary,
+      version: null,
+      authStatus: 'unknown',
+      availableModels: [],
+      capabilities: this.capabilities,
+    };
+    let stdout: string;
+    try {
+      stdout = await new Promise<string>((resolve, reject) => {
+        execFile(
+          resolved.binary,
+          ['--version'],
+          {
+            cwd: opts.cwd ?? os.tmpdir(),
+            env,
+            timeout: opts.timeoutMs ?? this.probeMs,
+            encoding: 'utf8',
+            maxBuffer: 1024 * 1024,
+            windowsHide: true,
+          },
+          (err, out) => {
+            if (err) {
+              reject(err);
+              return;
+            }
+            resolve(typeof out === 'string' ? out : Buffer.from(out).toString('utf8'));
+          },
+        );
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      return { ...base, error: `opencode --version failed: ${message}` };
+    }
+    const home = opts.userHomeDir ?? os.homedir();
+    const authPath = path.join(home, '.local', 'share', 'opencode', 'auth.json');
+    const status: AdapterDoctorStatus = {
+      ...base,
+      installed: true,
+      executablePath: resolved.binary,
+      version: parseOpenCodeVersion(stdout),
+      ...(fs.existsSync(authPath) ? { authStatus: 'authenticated' as const, credentialSource: '~/.local/share/opencode/auth.json' } : {}),
+    };
+    return status;
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // startTurn
+  // ---------------------------------------------------------------------------------------------
+
+  startTurn(req: DriverTurnRequest): DriverTurnHandle {
+    assertSafeSessionId(req.sessionId);
+    const resumeId = req.resumeNativeSessionId !== undefined ? assertSafeNativeSessionId(req.resumeNativeSessionId) : undefined;
+    const model = req.model !== undefined ? assertSafeCliFlagValue(req.model, 'model') : undefined;
+
+    const rt: TurnRuntime = {
+      req,
+      queue: new AsyncEventQueue<CanonicalAgentEvent>(),
+      abortCtl: new AbortController(),
+      startedAt: Date.now(),
+      env: req.env ?? this.env,
+      cwd: req.cwd ?? req.sandboxDir ?? os.tmpdir(),
+      nativeSessionId: null,
+      text: '',
+      usage: undefined,
+      stopReason: undefined,
+      processRunId: null,
+      logPath: null,
+      stderrPath: null,
+      exitCode: null,
+      stderrTail: '',
+      timedOut: false,
+      abortRequested: false,
+      userAborted: false,
+    };
+
+    const result = this.runTurn(rt, resumeId, model);
+
+    return {
+      runId: req.runId,
+      sessionId: req.sessionId,
+      adapterId: 'opencode',
+      events: rt.queue,
+      result,
+      abort: async () => {
+        await this.requestAbort(rt, true);
+      },
+    };
+  }
+
+  private async requestAbort(rt: TurnRuntime, userInitiated: boolean): Promise<void> {
+    rt.abortRequested = true;
+    if (userInitiated) {
+      rt.userAborted = true;
+    }
+    if (!rt.abortCtl.signal.aborted) {
+      rt.abortCtl.abort(new AbortedError(userInitiated ? 'Turn aborted by caller.' : 'Turn timed out.'));
+    }
+    this.broker.expirePendingForRun(rt.req.runId, 'Turn aborted before permission was resolved.');
+  }
+
+  private async runTurn(rt: TurnRuntime, resumeId: string | undefined, model: string | undefined): Promise<DriverTurnResult> {
+    const signal = rt.req.signal;
+    const onExternalAbort = (): void => {
+      void this.requestAbort(rt, true);
+    };
+    if (signal !== undefined) {
+      if (signal.aborted) {
+        rt.abortRequested = true;
+        rt.userAborted = true;
+      } else {
+        signal.addEventListener('abort', onExternalAbort, { once: true });
+      }
+    }
+
+    let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+    if (rt.req.timeoutMs !== undefined) {
+      timeoutHandle = setTimeout(() => {
+        rt.timedOut = true;
+        void this.requestAbort(rt, false);
+      }, rt.req.timeoutMs);
+      timeoutHandle.unref?.();
+    }
+
+    try {
+      const resolved = resolveAdapterBinary('opencode', { binaryPath: rt.req.binaryPath, env: rt.env });
+      const baseline = rt.req.workspaceBound !== false && rt.req.cwd
+        ? await this.mounter.captureWorkspaceBaseline(rt.req.cwd, { requireGitRepo: false })
+        : null;
+
+      try {
+        if (this.mode === 'run') {
+          return await this.runRunFallback(rt, resolved.binary, resumeId, model, baseline);
+        }
+        return await this.runServeTurn(rt, resolved.binary, resumeId, model, baseline);
+      } catch (err) {
+        if (rt.timedOut && !rt.userAborted) {
+          return this.finishTimedOut(rt);
+        }
+        if (err instanceof AbortedError || rt.abortRequested) {
+          return this.finishAborted(rt, null);
+        }
+        if (this.mode === 'serve' || !this.isFallbackEligible(err)) {
+          return this.finishError(rt, err, resolved.binary);
+        }
+        rt.stderrTail = '';
+        rt.exitCode = null;
+        rt.processRunId = null;
+        rt.logPath = null;
+        rt.stderrPath = null;
+        try {
+          return await this.runRunFallback(rt, resolved.binary, resumeId, model, baseline);
+        } catch (fallbackErr) {
+          if (rt.timedOut && !rt.userAborted) {
+            return this.finishTimedOut(rt);
+          }
+          if (fallbackErr instanceof AbortedError || rt.abortRequested) {
+            return this.finishAborted(rt, null);
+          }
+          return this.finishError(rt, fallbackErr, resolved.binary);
+        }
+      }
+    } finally {
+      if (timeoutHandle !== undefined) {
+        clearTimeout(timeoutHandle);
+      }
+      if (signal !== undefined) {
+        signal.removeEventListener('abort', onExternalAbort);
+      }
+      this.broker.expirePendingForRun(rt.req.runId, 'opencode turn ended.');
+    }
+  }
+
+  private isFallbackEligible(err: unknown): boolean {
+    if (err instanceof FallbackSignalError) {
+      return true;
+    }
+    if (err instanceof OpenCodeServeError) {
+      return err.code === 'READY_TIMEOUT' || err.code === 'PROCESS_EXITED';
+    }
+    return false;
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Primary: opencode serve
+  // ---------------------------------------------------------------------------------------------
+
+  private async runServeTurn(
+    rt: TurnRuntime,
+    binary: string,
+    resumeId: string | undefined,
+    model: string | undefined,
+    baseline: WorkspaceBaseline | null,
+  ): Promise<DriverTurnResult> {
+    const queue = rt.queue;
+    let terminal: OpenCodeTerminal | null = null;
+    let terminalWaiters: Array<(t: OpenCodeTerminal) => void> = [];
+    let frameLog: DriverFrameLog | null = null;
+    let currentSession: string | null = resumeId ?? null;
+
+    const waitTerminal = async (): Promise<TerminalOutcome> => {
+      if (terminal !== null) {
+        return { kind: 'terminal', terminal };
+      }
+      return new Promise<TerminalOutcome>((resolve) => {
+        terminalWaiters.push((t) => resolve({ kind: 'terminal', terminal: t }));
+      });
+    };
+    const waitForAbort = async (): Promise<TerminalOutcome> => {
+      await abortSignalPromise(rt.abortCtl.signal);
+      return { kind: 'aborted' };
+    };
+
+    const client = new OpenCodeServeClient(
+      {
+        supervisor: this.supervisor,
+        runId: `${rt.req.runId}_serve`,
+        binary,
+        cwd: rt.cwd,
+        env: rt.env,
+        readyTimeoutMs: this.readyMs,
+        httpTimeoutMs: this.httpMs,
+        graceMs: STOP_GRACE_MS,
+        username: this.username,
+        onSseFrame: (frame) => {
+          if (frameLog === null) {
+            return;
+          }
+          const evt = parseSseJson<OpenCodeSseEvent>(frame);
+          if (evt === null) {
+            return;
+          }
+          // Every normalized SSE frame is appended to <logsDir>/<runId>/driver-events.jsonl
+          // and the resulting pointer is what tool events carry as rawPointer.
+          const rawPointer = frameLog.append('sse', evt);
+          const mapped = mapServeEvent(evt, rawPointer, {
+            runId: rt.req.runId,
+            sessionId: rt.req.sessionId,
+            sessionIdFilter: currentSession,
+          });
+          if (mapped.kind === 'events') {
+            for (const ev of mapped.events) {
+              if (ev.type === 'text_delta') {
+                rt.text += ev.delta;
+              } else if (ev.type === 'usage_updated') {
+                rt.usage = usageFromEvent(ev);
+              }
+              queue.push(ev);
+            }
+          } else if (mapped.kind === 'permission') {
+            void this.handlePermissionAsked(rt, client, mapped.record);
+          } else if (mapped.kind === 'terminal' && terminal === null) {
+            terminal = mapped.terminal;
+            for (const w of terminalWaiters) {
+              w(mapped.terminal);
+            }
+            terminalWaiters = [];
+          }
+        },
+        onStderrChunk: (chunk) => {
+          rt.stderrTail = (rt.stderrTail + chunk.toString('utf8')).slice(-STDERR_TAIL_BYTES);
+        },
+      },
+      OpenCodeServeClient.generatePassword(),
+    );
+
+    try {
+      await client.start();
+    } catch (err) {
+      await client.dispose();
+      rt.exitCode = client.exit?.exitCode ?? null;
+      throw this.classifyStartupError(err, client.stderrTail, binary);
+    }
+
+    rt.processRunId = client.runId;
+    rt.logPath = client.logPath;
+    rt.stderrPath = client.stderrPath;
+    if (client.logPath !== null) {
+      frameLog = DriverFrameLog.open(client.logPath);
+    }
+
+    let outcome: TerminalOutcome;
+    try {
+      if (rt.abortRequested || rt.timedOut) {
+        throw new AbortedError();
+      }
+      // Subscribe BEFORE prompting so no event for this turn can be missed.
+      client.startEventStream();
+      const session = await client.createSession(
+        resumeId !== undefined ? { id: resumeId, title: rt.req.sessionId } : { title: rt.req.sessionId },
+      );
+      currentSession = session.id;
+      rt.nativeSessionId = sanitizeNativeSessionId(session.id);
+
+      queue.push(createCanonicalEvent({
+        type: 'turn_started',
+        adapterId: 'opencode',
+        ...(rt.nativeSessionId !== null ? { nativeSessionId: rt.nativeSessionId } : {}),
+        runId: rt.req.runId,
+        sessionId: rt.req.sessionId,
+        timestamp: nowIso(),
+      }));
+
+      await client.promptAsync(session.id, rt.req.prompt);
+      outcome = await Promise.race([waitTerminal(), waitForAbort()]);
+    } catch (err) {
+      await client.dispose();
+      rt.exitCode = client.exit?.exitCode ?? null;
+      throw err;
+    }
+
+    if (outcome.kind === 'aborted') {
+      // Ask the server to abort the session turn (-> MessageAbortedError), then tear down.
+      if (currentSession !== null) {
+        try {
+          await client.abort(currentSession);
+        } catch {
+          // server may already be gone
+        }
+      }
+      const settled = await Promise.race([waitTerminal(), sleep(1500).then(() => null)]);
+      await client.dispose();
+      rt.exitCode = null;
+      frameLog?.close();
+      if (rt.timedOut && !rt.userAborted) {
+        return this.finishTimedOut(rt);
+      }
+      return this.finishAborted(rt, settled !== null && settled.kind === 'terminal' ? settled.terminal : null);
+    }
+
+    await client.dispose();
+    rt.exitCode = client.exit?.exitCode ?? null;
+    frameLog?.close();
+    return this.finishFromTerminal(rt, outcome.terminal, baseline);
+  }
+
+  private classifyStartupError(err: unknown, stderrTail: string, binary: string): Error {
+    if (isOpenCodeBinaryMissing(err, null, stderrTail)) {
+      return new Error(describeOpenCodeBinaryMissing(binary));
+    }
+    if (err instanceof OpenCodeServeError && (err.code === 'READY_TIMEOUT' || err.code === 'PROCESS_EXITED')) {
+      return new FallbackSignalError(err.message);
+    }
+    return err instanceof Error ? err : new Error(String(err));
+  }
+
+  private async handlePermissionAsked(rt: TurnRuntime, client: OpenCodeServeClient, record: OpenCodePermissionRecord): Promise<void> {
+    if (rt.abortCtl.signal.aborted || rt.abortRequested || rt.timedOut) {
+      await client.replyPermission(record.id, 'reject').catch(() => null);
+      return;
+    }
+    const rawInput: Record<string, unknown> = { command: record.command };
+    const category = categorizeTool(record.permission);
+    const extracted = extractToolTargets(record.permission, rawInput);
+    const policy = evaluateTrustPolicy({
+      toolName: record.permission,
+      category,
+      rawInput,
+      command: record.command,
+      targetPaths: extracted.targetPaths,
+      context: this.trustContext(rt),
+    });
+
+    let decision: PermissionDecision;
+    if (policy.decision === 'allow') {
+      decision = 'allow_once';
+    } else if (policy.decision === 'deny' || !this.capabilities.interactiveApproval) {
+      decision = 'deny';
+    } else {
+      const outcome = await this.broker.requestApproval({
+        runId: rt.req.runId,
+        sessionId: rt.req.sessionId,
+        adapterId: 'opencode',
+        toolName: record.permission,
+        category,
+        description: `Execute ${record.permission}: ${record.command}`,
+        targetPaths: extracted.targetPaths,
+        command: record.command,
+        rawInput,
+        processRunId: rt.processRunId,
+        workspaceId: rt.req.workspaceId ?? null,
+        channelId: rt.req.channelId ?? null,
+        subtaskId: rt.req.subtaskId ?? null,
+        agentId: rt.req.agentId ?? null,
+        signal: rt.abortCtl.signal,
+        onEvent: (ev) => {
+          rt.queue.push(createCanonicalEvent(ev));
+        },
+      });
+      decision = outcome.decision;
+    }
+    await client.replyPermission(record.id, toOpenCodeReply(decision));
+  }
+
+  private trustContext(rt: TurnRuntime): TrustPolicyContext {
+    return {
+      cwd: rt.req.cwd,
+      trustMode: rt.req.trustMode,
+      readOnly: rt.req.readOnly,
+      workspaceBound: rt.req.workspaceBound,
+      disableAllTools: rt.req.disableAllTools,
+      interactiveApproval: true,
+      allowPaths: rt.req.allowPaths,
+    };
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Fallback: opencode run --format json [--session <id>] [-m model] -  (prompt on stdin)
+  // ---------------------------------------------------------------------------------------------
+
+  buildRunArgs(resumeId: string | undefined, model: string | undefined): string[] {
+    return [
+      'run',
+      '--format',
+      'json',
+      ...(resumeId !== undefined ? buildSafeResumeArgs('opencode', resumeId) : []),
+      ...(model !== undefined ? ['-m', model] : []),
+      '-',
+    ];
+  }
+
+  private async runRunFallback(
+    rt: TurnRuntime,
+    binary: string,
+    resumeId: string | undefined,
+    model: string | undefined,
+    baseline: WorkspaceBaseline | null,
+  ): Promise<DriverTurnResult> {
+    const queue = rt.queue;
+    let state = createOpenCodeRunState();
+
+    const handle = await this.supervisor.spawnManaged({
+      runId: rt.req.runId,
+      command: binary,
+      args: this.buildRunArgs(resumeId, model),
+      cwd: rt.cwd,
+      env: rt.env,
+      graceMs: STOP_GRACE_MS,
+      onStdoutLine: (frame) => {
+        const parsed = parseOpenCodeRunLine(frame.line, state, frame, { runId: rt.req.runId, sessionId: rt.req.sessionId });
+        state = parsed.state;
+        if (state.nativeSessionId !== null && rt.nativeSessionId === null) {
+          rt.nativeSessionId = sanitizeNativeSessionId(state.nativeSessionId);
+          queue.push(createCanonicalEvent({
+            type: 'turn_started',
+            adapterId: 'opencode',
+            ...(rt.nativeSessionId !== null ? { nativeSessionId: rt.nativeSessionId } : {}),
+            runId: rt.req.runId,
+            sessionId: rt.req.sessionId,
+            timestamp: nowIso(),
+          }));
+        }
+        if (parsed.kind === 'events') {
+          for (const ev of parsed.events) {
+            if (ev.type === 'usage_updated') {
+              rt.usage = usageFromEvent(ev);
+            }
+            queue.push(ev);
+          }
+        }
+      },
+      onStderrChunk: (chunk) => {
+        rt.stderrTail = (rt.stderrTail + chunk.toString('utf8')).slice(-STDERR_TAIL_BYTES);
+      },
+    });
+
+    rt.processRunId = handle.runId;
+    rt.logPath = handle.logPath;
+    rt.stderrPath = handle.stderrPath;
+
+    try {
+      await handle.writeStdin(rt.req.prompt);
+      await handle.closeStdin();
+    } catch {
+      // Process may have exited already; the exit path below reports it.
+    }
+
+    const exit = await Promise.race([
+      handle.wait(),
+      abortSignalPromise(rt.abortCtl.signal).then(async () => {
+        await handle.stop(STOP_GRACE_MS);
+        return handle.wait();
+      }),
+    ]);
+
+    rt.exitCode = exit.exitCode;
+    const stderr = readStderrTail(handle.stderrPath, rt.stderrTail);
+
+    if (rt.timedOut && !rt.userAborted) {
+      return this.finishTimedOut(rt);
+    }
+    if (rt.abortRequested || exit.stopRequested) {
+      return this.finishAborted(rt, null);
+    }
+
+    if (state.terminal === null && isOpenCodeBinaryMissing(null, exit.exitCode, stderr)) {
+      throw new Error(describeOpenCodeBinaryMissing(binary));
+    }
+    if (state.terminal === 'failed') {
+      const reason = classifyTurnFailure({
+        aborted: false,
+        timedOut: false,
+        errorCode: state.errorName,
+        httpStatus: state.statusCode,
+        message: state.errorMessage ?? undefined,
+        stderr,
+        exitCode: exit.exitCode,
+      });
+      rt.stopReason = 'error';
+      return this.finishFailed(rt, reason, state.errorMessage ?? 'opencode run reported an error');
+    }
+    if (state.terminal === 'completed') {
+      // `opencode-no-step-finish`: exit 0 WITHOUT step_finish -> completed, stopReason undefined.
+      return this.finishCompleted(rt, baseline);
+    }
+    if (exit.exitCode !== null && exit.exitCode !== 0) {
+      const message = stderr.trim().length > 0 ? stderr.trim() : `opencode run exited with code ${exit.exitCode}`;
+      rt.stopReason = 'error';
+      return this.finishFailed(rt, classifyTurnFailure({ message, stderr, exitCode: exit.exitCode }), message);
+    }
+    return this.finishCompleted(rt, baseline);
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Terminal helpers
+  // ---------------------------------------------------------------------------------------------
+
+  private finishFromTerminal(rt: TurnRuntime, terminal: OpenCodeTerminal, baseline: WorkspaceBaseline | null): Promise<DriverTurnResult> {
+    if (terminal.kind === 'idle') {
+      return this.finishCompleted(rt, baseline);
+    }
+    if (terminal.kind === 'aborted') {
+      if (rt.timedOut && !rt.userAborted) {
+        return Promise.resolve(this.finishTimedOut(rt));
+      }
+      rt.abortRequested = true;
+      return Promise.resolve(this.finishAborted(rt, terminal));
+    }
+    const reason = classifyTurnFailure({
+      aborted: false,
+      timedOut: false,
+      errorCode: terminal.errorName,
+      httpStatus: terminal.statusCode,
+      message: terminal.message,
+      stderr: rt.stderrTail,
+      exitCode: rt.exitCode,
+    });
+    rt.stopReason = 'error';
+    return Promise.resolve(this.finishFailed(rt, reason, terminal.message));
+  }
+
+  private async finishCompleted(rt: TurnRuntime, baseline: WorkspaceBaseline | null): Promise<DriverTurnResult> {
+    if (rt.req.workspaceBound !== false && rt.req.cwd && baseline !== null) {
+      const verification = await this.mounter.verifyAllowPaths(rt.req.cwd, baseline, rt.req.allowPaths ?? [], {
+        readOnly: rt.req.readOnly,
+        allowWholeWorkspace: (rt.req.allowPaths ?? []).length === 0 && rt.req.readOnly !== true,
+        requireGitRepo: false,
+      });
+      if (!verification.ok) {
+        rt.stopReason = 'error';
+        return this.finishFailed(
+          rt,
+          'error',
+          `Out-of-scope workspace changes detected: ${verification.outOfScopePaths.join(', ')}`,
+          verification.outOfScopePaths,
+        );
+      }
+    }
+    rt.queue.push(createCanonicalEvent({
+      type: 'turn_completed',
+      runId: rt.req.runId,
+      sessionId: rt.req.sessionId,
+      timestamp: nowIso(),
+      nativeSessionId: rt.nativeSessionId ?? '',
+      ...(rt.stopReason !== undefined ? { stopReason: rt.stopReason } : {}),
+      durationMs: Date.now() - rt.startedAt,
+    }));
+    const result: DriverTurnResult = {
+      runId: rt.req.runId,
+      sessionId: rt.req.sessionId,
+      adapterId: 'opencode',
+      status: 'completed',
+      nativeSessionId: rt.nativeSessionId,
+      processRunId: rt.processRunId,
+      logPath: rt.logPath,
+      stderrPath: rt.stderrPath,
+      text: rt.text,
+      ...(rt.stopReason !== undefined ? { stopReason: rt.stopReason } : {}),
+      durationMs: Date.now() - rt.startedAt,
+      exitCode: rt.exitCode,
+      ...(rt.usage !== undefined ? { usage: rt.usage } : {}),
+    };
+    rt.queue.complete();
+    return result;
+  }
+
+  private finishFailed(
+    rt: TurnRuntime,
+    reason: 'rate_limited' | 'aborted' | 'error',
+    message: string,
+    outOfScopePaths?: readonly string[],
+    status: DriverTurnResult['status'] = reason === 'aborted' ? 'aborted' : 'failed',
+  ): DriverTurnResult {
+    rt.queue.push(createCanonicalEvent({
+      type: 'turn_failed',
+      runId: rt.req.runId,
+      sessionId: rt.req.sessionId,
+      timestamp: nowIso(),
+      ...(rt.nativeSessionId !== null ? { nativeSessionId: rt.nativeSessionId } : {}),
+      reason,
+      message,
+      ...(rt.exitCode !== null ? { exitCode: rt.exitCode } : {}),
+    }));
+    const result: DriverTurnResult = {
+      runId: rt.req.runId,
+      sessionId: rt.req.sessionId,
+      adapterId: 'opencode',
+      status,
+      nativeSessionId: rt.nativeSessionId,
+      processRunId: rt.processRunId,
+      logPath: rt.logPath,
+      stderrPath: rt.stderrPath,
+      text: rt.text,
+      ...(rt.stopReason !== undefined ? { stopReason: rt.stopReason } : {}),
+      durationMs: Date.now() - rt.startedAt,
+      exitCode: rt.exitCode,
+      failureReason: reason,
+      errorMessage: message,
+      ...(rt.usage !== undefined ? { usage: rt.usage } : {}),
+      ...(outOfScopePaths !== undefined && outOfScopePaths.length > 0 ? { outOfScopePaths } : {}),
+    };
+    rt.queue.complete();
+    return result;
+  }
+
+  private finishTimedOut(rt: TurnRuntime): DriverTurnResult {
+    rt.exitCode = null;
+    rt.stopReason = 'timeout';
+    return this.finishFailed(rt, 'error', `Turn timed out after ${rt.req.timeoutMs}ms`, undefined, 'timed_out');
+  }
+
+  private finishAborted(rt: TurnRuntime, settled: OpenCodeTerminal | null): DriverTurnResult {
+    rt.exitCode = null;
+    rt.stopReason = 'aborted';
+    return this.finishFailed(rt, 'aborted', 'Turn aborted');
+  }
+
+  private finishError(rt: TurnRuntime, err: unknown, binary: string): DriverTurnResult {
+    const rawMessage = err instanceof Error ? err.message : String(err);
+    const message = isOpenCodeBinaryMissing(err, rt.exitCode, rt.stderrTail)
+      ? describeOpenCodeBinaryMissing(binary)
+      : rawMessage;
+    const reason = classifyTurnFailure({
+      aborted: false,
+      timedOut: false,
+      errorCode: err instanceof OpenCodeServeError ? err.code : null,
+      message,
+      stderr: rt.stderrTail,
+      exitCode: rt.exitCode,
+    });
+    rt.stopReason = 'error';
+    return this.finishFailed(rt, reason, message);
+  }
+}
+
+function usageFromEvent(ev: Extract<CanonicalAgentEvent, { type: 'usage_updated' }>): DriverTurnUsage {
+  return {
+    inputTokens: ev.inputTokens,
+    outputTokens: ev.outputTokens,
+    ...(ev.cachedInputTokens !== undefined ? { cachedInputTokens: ev.cachedInputTokens } : {}),
+    ...(ev.reasoningTokens !== undefined ? { reasoningTokens: ev.reasoningTokens } : {}),
+    ...(ev.costUsd !== undefined ? { costUsd: ev.costUsd } : {}),
+  };
+}
+
+function abortSignalPromise(signal: AbortSignal): Promise<void> {
+  return new Promise<void>((resolve) => {
+    if (signal.aborted) {
+      resolve();
+      return;
+    }
+    signal.addEventListener('abort', () => resolve(), { once: true });
+  });
+}
+
+function readStderrTail(stderrPath: string, streamedTail: string): string {
+  try {
+    const stat = fs.statSync(stderrPath);
+    if (stat.size === 0) {
+      return '';
+    }
+    const fd = fs.openSync(stderrPath, 'r');
+    try {
+      const len = Math.min(stat.size, STDERR_TAIL_BYTES);
+      const buf = Buffer.alloc(len);
+      fs.readSync(fd, buf, 0, len, stat.size - len);
+      return buf.toString('utf8');
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    return streamedTail;
+  }
+}
+
+/** Exported for the fallback capability description (`interactiveApproval:false`). */
+export const OPENCODE_RUN_FALLBACK = OPENCODE_RUN_FALLBACK_CAPABILITIES;

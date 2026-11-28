@@ -1,0 +1,206 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { initializeStateRoot } from '../../config/index.js';
+import { SqliteStore } from '../../db/index.js';
+import { SandboxMounter } from '../../sandbox/index.js';
+import { ProcessSupervisor, type ManagedSpawnSpec } from '../../supervisor/index.js';
+import { PermissionBroker } from '../core/permission-broker.js';
+
+/**
+ * Live-test harness shared by the codex and opencode driver tests. Builds an
+ * isolated environment (HOME / TMPDIR / CODEX_HOME / OPENCODE_CONFIG_DIR /
+ * FAKE_CLI_STATE_DIR under one temp dir), a `:memory:` SQLite store, a real
+ * `ProcessSupervisor` + `SandboxMounter` + `PermissionBroker`, and a recorder
+ * around `spawnManaged` so tests can assert argv / cwd / env of every spawn.
+ * All four `AGENT_DELEGATE_*_BIN` variables point at the fake CLIs under
+ * `test-harness/` (resolved from `dist/`, mirroring fake-cli-harness.test.ts).
+ */
+
+const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
+export const HARNESS_DIR = path.resolve(THIS_DIR, '../../../test-harness');
+export const FAKE_CLAUDE = path.join(HARNESS_DIR, 'fake-claude');
+export const FAKE_CODEX = path.join(HARNESS_DIR, 'fake-codex');
+export const FAKE_OPENCODE = path.join(HARNESS_DIR, 'fake-opencode');
+export const FAKE_PI = path.join(HARNESS_DIR, 'fake-pi');
+
+export interface RecordedSpawn {
+  readonly spec: Readonly<ManagedSpawnSpec>;
+}
+
+export interface LiveHarness {
+  readonly tmp: string;
+  readonly repoDir: string;
+  readonly home: string;
+  readonly codexHome: string;
+  readonly opencodeConfigDir: string;
+  readonly env: NodeJS.ProcessEnv;
+  readonly paths: ReturnType<typeof initializeStateRoot>['paths'];
+  readonly store: SqliteStore;
+  readonly supervisor: ProcessSupervisor;
+  readonly mounter: SandboxMounter;
+  readonly broker: PermissionBroker;
+  readonly spawns: RecordedSpawn[];
+  readonly orphanPids: number[];
+  cleanup(): Promise<void>;
+}
+
+export function makeTempDir(prefix: string): string {
+  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+}
+
+export function initGitRepo(repoDir: string): void {
+  fs.mkdirSync(repoDir, { recursive: true });
+  const env: NodeJS.ProcessEnv = { ...process.env, GIT_TERMINAL_PROMPT: '0' };
+  delete env['GIT_DIR'];
+  delete env['GIT_WORK_TREE'];
+  delete env['GIT_INDEX_FILE'];
+  execFileSync('git', ['-C', repoDir, 'init', '-b', 'main'], { env, stdio: 'ignore' });
+  execFileSync('git', ['-C', repoDir, 'config', 'user.name', 'M5 Driver Test'], { env, stdio: 'ignore' });
+  execFileSync('git', ['-C', repoDir, 'config', 'user.email', 'm5-driver-test@example.invalid'], { env, stdio: 'ignore' });
+  fs.writeFileSync(path.join(repoDir, 'README.md'), '# Clean Repo\n', 'utf8');
+  execFileSync('git', ['-C', repoDir, 'add', '.'], { env, stdio: 'ignore' });
+  execFileSync('git', ['-C', repoDir, 'commit', '-m', 'init'], { env, stdio: 'ignore' });
+}
+
+export function isPidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code !== 'ESRCH';
+  }
+}
+
+export async function waitForCondition(predicate: () => boolean | Promise<boolean>, timeoutMs = 8000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await predicate()) {
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 15));
+  }
+  throw new Error(`Timed out after ${timeoutMs}ms waiting for condition.`);
+}
+
+export async function checkGitClean(cwd: string): Promise<boolean> {
+  const { checkGitClean: check } = await import('../../sandbox/index.js');
+  return check(cwd);
+}
+
+/**
+ * Builds the isolated child env. Deliberately removes any inherited
+ * `FAKE_CLI_*` / scenario variables so a test's explicit scenario is the only
+ * input, and strips credentials-ish variables from the parent.
+ */
+export function buildIsolatedEnv(h: { tmp: string; home: string; codexHome: string; opencodeConfigDir: string }, extra?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const base: NodeJS.ProcessEnv = { ...process.env };
+  for (const key of Object.keys(base)) {
+    if (key.startsWith('FAKE_CLI_') || key === 'AGENT_DELEGATE_CODEX_MODE' || key === 'AGENT_DELEGATE_OPENCODE_MODE') {
+      delete base[key];
+    }
+  }
+  base['HOME'] = h.home;
+  base['TMPDIR'] = path.join(h.tmp, 'tmp');
+  base['CODEX_HOME'] = h.codexHome;
+  base['OPENCODE_CONFIG_DIR'] = h.opencodeConfigDir;
+  base['FAKE_CLI_STATE_DIR'] = path.join(h.tmp, 'fake-state');
+  base['AGENT_DELEGATE_CLAUDE_BIN'] = FAKE_CLAUDE;
+  base['AGENT_DELEGATE_CODEX_BIN'] = FAKE_CODEX;
+  base['AGENT_DELEGATE_OPENCODE_BIN'] = FAKE_OPENCODE;
+  base['AGENT_DELEGATE_PI_BIN'] = FAKE_PI;
+  return { ...base, ...(extra ?? {}) };
+}
+
+export function createLiveHarness(prefix: string): LiveHarness {
+  const tmp = makeTempDir(prefix);
+  const repoDir = path.join(tmp, 'repo');
+  initGitRepo(repoDir);
+  const home = path.join(tmp, 'home');
+  const codexHome = path.join(tmp, 'codex-home');
+  const opencodeConfigDir = path.join(tmp, 'oc-cfg');
+  const tmpDir = path.join(tmp, 'tmp');
+  for (const d of [home, codexHome, opencodeConfigDir, tmpDir]) {
+    fs.mkdirSync(d, { recursive: true });
+  }
+  const { paths, daemonToken } = initializeStateRoot(path.join(tmp, 'state'));
+  const store = new SqliteStore({ dbPath: ':memory:' });
+  const spawns: RecordedSpawn[] = [];
+  const realSupervisor = new ProcessSupervisor({ statePaths: paths, processRunsRepo: store.repos.processRuns });
+  const supervisor = new Proxy(realSupervisor, {
+    get(target, prop) {
+      if (prop === 'spawnManaged') {
+        return async (spec: ManagedSpawnSpec) => {
+          spawns.push({ spec });
+          return target.spawnManaged(spec);
+        };
+      }
+      const value = Reflect.get(target, prop, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  }) as ProcessSupervisor;
+  const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: home });
+  const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
+  const env = buildIsolatedEnv({ tmp, home, codexHome, opencodeConfigDir });
+  const orphanPids: number[] = [];
+
+  return {
+    tmp,
+    repoDir,
+    home,
+    codexHome,
+    opencodeConfigDir,
+    env,
+    paths,
+    store,
+    supervisor,
+    mounter,
+    broker,
+    spawns,
+    orphanPids,
+    async cleanup(): Promise<void> {
+      await supervisor.shutdownAll();
+      broker.disposeAll('test cleanup');
+      store.close();
+      for (const pid of orphanPids) {
+        try {
+          process.kill(pid, 'SIGKILL');
+        } catch {
+          // already gone
+        }
+      }
+      fs.rmSync(tmp, { recursive: true, force: true });
+    },
+  };
+}
+
+/**
+ * Writes a tiny wrapper script used as `AGENT_DELEGATE_*_BIN` to make the
+ * primary path unavailable (forcing the documented auto-fallback) while
+ * passing the fallback subcommand through to the real fake CLI.
+ * Returns the absolute wrapper path (under `os.tmpdir()`, deleted with `tmp`).
+ */
+export function writeFallbackWrapper(
+  dir: string,
+  name: string,
+  body: (fakeBinPath: string) => string,
+  fakeBin: string,
+): string {
+  fs.mkdirSync(dir, { recursive: true });
+  const wrapperPath = path.join(dir, name);
+  const script = `#!/usr/bin/env node\n${body(fakeBin.split(path.sep).join('/'))}`;
+  fs.writeFileSync(wrapperPath, script, { mode: 0o755 });
+  fs.chmodSync(wrapperPath, 0o755);
+  return wrapperPath;
+}
+
+/** Collects every event from an `AsyncIterable` until it completes. */
+export async function collectEvents<T>(events: AsyncIterable<T>): Promise<T[]> {
+  const out: T[] = [];
+  for await (const ev of events) {
+    out.push(ev);
+  }
+  return out;
+}

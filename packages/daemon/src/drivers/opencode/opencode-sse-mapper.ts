@@ -1,0 +1,272 @@
+import type { CanonicalAgentEvent, PermissionDecision, RawLogPointer, ToolCategory } from '@agent-delegate/shared';
+import { categorizeTool } from '../core/tool-categorizer.js';
+import { createCanonicalEvent } from '../core/event-stream.js';
+
+/**
+ * Pure mapping of `opencode serve` SSE events (`GET /event`) into
+ * `CanonicalAgentEvent`s. Every event sourced from SSE carries a `rawPointer`
+ * into the driver-maintained *normalized driver frame* log
+ * (`<logsDir>/<runId>/driver-events.jsonl`, see `driver-frame-log.ts`), NOT
+ * into raw CLI stdout — the serve process prints only its listening line.
+ */
+
+export interface OpenCodeSseEvent {
+  readonly type: string;
+  readonly properties: Record<string, unknown>;
+}
+
+export interface OpenCodeMapperContext {
+  readonly runId: string;
+  readonly sessionId: string;
+  /** Native session id this turn is bound to; `null` until `POST /session` returned. */
+  readonly sessionIdFilter: string | null;
+}
+
+export type OpenCodeMappedResult =
+  | { readonly kind: 'events'; readonly events: readonly CanonicalAgentEvent[] }
+  | { readonly kind: 'permission'; readonly record: OpenCodePermissionRecord }
+  | { readonly kind: 'terminal'; readonly terminal: OpenCodeTerminal }
+  | { readonly kind: 'ignored' };
+
+export type OpenCodeTerminal =
+  | { readonly kind: 'idle' }
+  | { readonly kind: 'error'; readonly errorName: string; readonly message: string; readonly statusCode: number | null }
+  | { readonly kind: 'aborted'; readonly errorName: string; readonly message: string };
+
+/** `permission.asked` payload (the `properties` object IS the record). */
+export interface OpenCodePermissionRecord {
+  readonly id: string;
+  readonly sessionId: string;
+  readonly permission: string;
+  readonly patterns: readonly string[];
+  readonly command: string;
+  readonly toolCallId: string | null;
+  readonly messageId: string | null;
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function str(v: unknown): string {
+  return typeof v === 'string' ? v : '';
+}
+
+function num(v: unknown): number | undefined {
+  return typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+}
+
+function base(ctx: OpenCodeMapperContext) {
+  return { runId: ctx.runId, sessionId: ctx.sessionId, timestamp: new Date().toISOString() };
+}
+
+function sessionMatches(evt: OpenCodeSseEvent, ctx: OpenCodeMapperContext): boolean {
+  if (ctx.sessionIdFilter === null) {
+    return false;
+  }
+  const sid =
+    str(evt.properties['sessionID']) ||
+    (isRecord(evt.properties['part']) ? str(evt.properties['part']['sessionID']) : '');
+  return sid.length === 0 || sid === ctx.sessionIdFilter;
+}
+
+/** Maps one parsed SSE event. */
+export function mapServeEvent(raw: OpenCodeSseEvent, rawPointer: RawLogPointer, ctx: OpenCodeMapperContext): OpenCodeMappedResult {
+  const evt = normalizeSseEvent(raw);
+  if (evt === null) {
+    return { kind: 'ignored' };
+  }
+  if (!sessionMatches(evt, ctx)) {
+    return { kind: 'ignored' };
+  }
+  const props = evt.properties;
+
+  switch (evt.type) {
+    case 'server.connected':
+    case 'session.status':
+    case 'permission.replied':
+      return { kind: 'ignored' };
+
+    case 'session.idle':
+      return { kind: 'terminal', terminal: { kind: 'idle' } };
+
+    case 'session.error': {
+      const error = isRecord(props['error']) ? props['error'] : {};
+      const data = isRecord(error['data']) ? error['data'] : {};
+      const name = str(error['name']) || 'UnknownError';
+      const message = str(data['message']) || str(props['message']) || `opencode session error (${name})`;
+      if (name === 'MessageAbortedError') {
+        return { kind: 'terminal', terminal: { kind: 'aborted', errorName: name, message } };
+      }
+      const statusCode = num(data['statusCode']) ?? null;
+      return { kind: 'terminal', terminal: { kind: 'error', errorName: name, message, statusCode } };
+    }
+
+    case 'message.part.updated':
+      return mapPartUpdated(props, rawPointer, ctx);
+
+    case 'permission.asked': {
+      const record = parsePermissionRecord(props);
+      return record === null ? { kind: 'ignored' } : { kind: 'permission', record };
+    }
+
+    default:
+      return { kind: 'ignored' };
+  }
+}
+
+function normalizeSseEvent(raw: OpenCodeSseEvent): OpenCodeSseEvent | null {
+  if (typeof raw.type !== 'string' || raw.type.length === 0) {
+    return null;
+  }
+  const props = isRecord(raw.properties) ? raw.properties : {};
+  return { type: raw.type, properties: props };
+}
+
+function mapPartUpdated(props: Record<string, unknown>, rawPointer: RawLogPointer, ctx: OpenCodeMapperContext): OpenCodeMappedResult {
+  const part = props['part'];
+  if (!isRecord(part)) {
+    return { kind: 'ignored' };
+  }
+  const partType = str(part['type']);
+  const delta = str(props['delta']);
+
+  if (partType === 'reasoning') {
+    const text = delta.length > 0 ? delta : str(part['text']);
+    if (text.length === 0) {
+      return { kind: 'ignored' };
+    }
+    return { kind: 'events', events: [createCanonicalEvent({ type: 'thinking_delta', delta: text, ...base(ctx) })] };
+  }
+
+  if (partType === 'text') {
+    const text = delta.length > 0 ? delta : str(part['text']);
+    if (text.length === 0) {
+      return { kind: 'ignored' };
+    }
+    return { kind: 'events', events: [createCanonicalEvent({ type: 'text_delta', delta: text, ...base(ctx) })] };
+  }
+
+  if (partType === 'step-finish') {
+    const tokens = isRecord(part['tokens']) ? part['tokens'] : null;
+    const inputTokens = tokens !== null ? num(tokens['input']) : undefined;
+    const outputTokens = tokens !== null ? num(tokens['output']) : undefined;
+    if (inputTokens === undefined || outputTokens === undefined) {
+      return { kind: 'ignored' };
+    }
+    const reasoningTokens = tokens !== null ? num(tokens['reasoning']) : undefined;
+    const cache = tokens !== null && isRecord(tokens['cache']) ? tokens['cache'] : null;
+    const cachedInputTokens = cache !== null ? num(cache['read']) : undefined;
+    const costUsd = num(part['cost']);
+    return {
+      kind: 'events',
+      events: [
+        createCanonicalEvent({
+          type: 'usage_updated',
+          inputTokens,
+          outputTokens,
+          ...(cachedInputTokens !== undefined ? { cachedInputTokens } : {}),
+          ...(reasoningTokens !== undefined ? { reasoningTokens } : {}),
+          ...(costUsd !== undefined ? { costUsd } : {}),
+          ...base(ctx),
+        }),
+      ],
+    };
+  }
+
+  if (partType === 'tool') {
+    const callId = str(part['callID']);
+    const toolName = str(part['tool']);
+    if (callId.length === 0 || toolName.length === 0) {
+      return { kind: 'ignored' };
+    }
+    const category: ToolCategory = categorizeTool(toolName);
+    const state = isRecord(part['state']) ? part['state'] : {};
+    const status = str(state['status']);
+    const input = state['input'];
+    if (status === 'running' || status === 'pending') {
+      return {
+        kind: 'events',
+        events: [
+          createCanonicalEvent({
+            type: 'tool_call_started',
+            toolCallId: callId,
+            toolName,
+            category,
+            ...(input !== undefined ? { input } : {}),
+            rawPointer,
+            ...base(ctx),
+          }),
+        ],
+      };
+    }
+    if (status === 'completed' || status === 'error') {
+      const output = state['output'];
+      return {
+        kind: 'events',
+        events: [
+          createCanonicalEvent({
+            type: 'tool_call_finished',
+            toolCallId: callId,
+            toolName,
+            category,
+            ...(output !== undefined ? { output } : {}),
+            isError: status === 'error',
+            rawPointer,
+            ...base(ctx),
+          }),
+        ],
+      };
+    }
+    return { kind: 'ignored' };
+  }
+
+  return { kind: 'ignored' };
+}
+
+export function parsePermissionRecord(props: Record<string, unknown>): OpenCodePermissionRecord | null {
+  const id = str(props['id']);
+  const sessionId = str(props['sessionID']);
+  const permission = str(props['permission']);
+  if (id.length === 0 || sessionId.length === 0 || permission.length === 0) {
+    return null;
+  }
+  const rawPatterns = Array.isArray(props['patterns']) ? props['patterns'] : [];
+  const patterns = rawPatterns.filter((p): p is string => typeof p === 'string');
+  const metadata = isRecord(props['metadata']) ? props['metadata'] : {};
+  const command = str(metadata['command']) || patterns.join(' ');
+  const tool = isRecord(props['tool']) ? props['tool'] : null;
+  return {
+    id,
+    sessionId,
+    permission,
+    patterns,
+    command,
+    toolCallId: tool !== null ? str(tool['callID']) || null : null,
+    messageId: tool !== null ? str(tool['messageID']) || null : null,
+  };
+}
+
+/** `PermissionDecision` → `/permission/<id>/reply` body value. */
+export function toOpenCodeReply(decision: PermissionDecision): 'once' | 'always' | 'reject' {
+  switch (decision) {
+    case 'allow_once':
+      return 'once';
+    case 'allow_session':
+      return 'always';
+    default:
+      return 'reject';
+  }
+}
+
+/** Reply value recorded in `permission.replied` → decision (used to verify the server ack). */
+export function fromOpenCodeReply(reply: string): PermissionDecision {
+  switch (reply) {
+    case 'once':
+      return 'allow_once';
+    case 'always':
+      return 'allow_session';
+    default:
+      return 'deny';
+  }
+}
