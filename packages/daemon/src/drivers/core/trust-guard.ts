@@ -281,13 +281,16 @@ const RAW_PATH_OPERAND_KEYS: readonly string[] = [
 const RAW_CWD_OPERAND_KEYS: readonly string[] = ['cwd', 'workdir', 'working_directory', 'workingDirectory'];
 const RAW_CHANGE_LIST_KEYS: readonly string[] = ['patch', 'diff', 'input', 'changes'];
 const RAW_CHANGE_ITEM_PATH_KEYS: readonly string[] = ['path', 'file_path', 'filePath', 'old_path', 'new_path'];
-// Patch-text header shapes recognised by the categorizer (the filename follows the colon/tab).
-// `---` lines are deliberately not scanned: inside a unified diff body a deletion of the text
-// `-- x` is an ordinary content line, not a path operand.
-const RAW_PATCH_HEADER_PATTERNS: readonly RegExp[] = [
-  /^\*\*\*\s+(?:Update File|Add File|Delete File|Move to):(.*)$/,
-  /^\+\+\+\s+(?:[ab]\/)?(.*?)(?:\t.*)?$/,
-];
+// Patch-text header shapes recognised by the categorizer. The DELIMITER whitespace between the
+// marker and the filename (`: ` / whitespace after `+++`/`---`) and a trailing `\r` are not
+// filename characters and are stripped before the raw spelling is compared; any further
+// leading/trailing whitespace of the filename itself IS a POSIX filename character and is kept
+// for the check. A unified `---` old-file header is scanned ONLY when the very next line is the
+// matching `+++` new-file header (unified-diff grammar): inside a hunk, a deletion of the text
+// `-- x` is an ordinary content line, never a path operand.
+const RAW_PATCH_BEGIN_FILE_HEADER_PATTERN = /^\*\*\*\s+(?:Update File|Add File|Delete File|Move to):(?: (.*))?(?:\r)?$/;
+const RAW_PATCH_UNIFIED_NEW_HEADER_PATTERN = /^\+\+\+[ \t]+(?:[ab]\/)?(.*?)(?:\r)?(?:\t.*)?$/;
+const RAW_PATCH_UNIFIED_OLD_HEADER_PATTERN = /^---[ \t]+(?:[ab]\/)?(.*?)(?:\r)?(?:\t.*)?$/;
 
 /**
  * Collects every RAW (untrimmed) path-bearing operand spelling from the original tool input the
@@ -299,12 +302,27 @@ const RAW_PATCH_HEADER_PATTERNS: readonly RegExp[] = [
 function collectRawPathOperandSpellings(rawInput: unknown): string[] {
   const out: string[] = [];
   const pushPatchText = (text: string): void => {
-    for (const line of text.split(/\r?\n/)) {
-      for (const pattern of RAW_PATCH_HEADER_PATTERNS) {
-        const m = pattern.exec(line);
-        if (m?.[1] !== undefined && m[1].length > 0 && m[1] !== '/dev/null') {
-          out.push(m[1]);
-          break;
+    const lines = text.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i]!;
+      const begin = RAW_PATCH_BEGIN_FILE_HEADER_PATTERN.exec(line);
+      if (begin?.[1] !== undefined) {
+        if (begin[1].length > 0 && begin[1] !== '/dev/null') {
+          out.push(begin[1]);
+        }
+        continue;
+      }
+      const newHeader = RAW_PATCH_UNIFIED_NEW_HEADER_PATTERN.exec(line);
+      if (newHeader?.[1] !== undefined) {
+        if (newHeader[1].length > 0 && newHeader[1] !== '/dev/null') {
+          out.push(newHeader[1]);
+        }
+        continue;
+      }
+      const oldHeader = RAW_PATCH_UNIFIED_OLD_HEADER_PATTERN.exec(line);
+      if (oldHeader?.[1] !== undefined && RAW_PATCH_UNIFIED_NEW_HEADER_PATTERN.test(lines[i + 1] ?? '')) {
+        if (oldHeader[1].length > 0 && oldHeader[1] !== '/dev/null') {
+          out.push(oldHeader[1]);
         }
       }
     }
@@ -460,7 +478,7 @@ export function resolveWorkspaceRelativePath(
   // relative to a non-physical directory. The ORIGINAL cwd spelling is kept (no lexical
   // `path.resolve` collapse of `..` before symlink expansion); only a relative cwd is anchored
   // at the process cwd. Native realpath applies kernel component order.
-  const realCwd = resolveExistingPhysicalDirectory(anchorSuppliedRootRaw(cwd)!);
+  const realCwd = resolveExistingPhysicalDirectory(anchorSuppliedRootRaw(cwd) ?? cwd);
   if (realCwd === null) {
     return {
       insideWorkspace: false,
