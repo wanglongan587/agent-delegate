@@ -385,14 +385,16 @@ describe('M6: doctor scan joins are bounded by the caller timeoutMs; superseded 
       fs.writeFileSync(
         stubPath,
         [
+          '#!/usr/bin/env node',
           'const fs = require("node:fs");',
           'process.stdin.resume();',
           `fs.appendFileSync(${JSON.stringify(pidLog)}, String(process.pid) + "\\n");`,
           'setInterval(() => {}, 1000);',
           '',
         ].join('\n'),
-        { mode: 0o700 },
+        { mode: 0o755 },
       );
+      fs.chmodSync(stubPath, 0o755);
       const handle = await startM5Daemon({
         ...iso,
         env: { ...iso.env, AGENT_DELEGATE_PI_BIN: stubPath },
