@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -32,6 +33,19 @@ export interface RecordedSpawn {
   readonly spec: Readonly<ManagedSpawnSpec>;
 }
 
+/**
+ * Supervisor backend that makes process-tree reaping deterministic inside tests (the default for
+ * `createLiveHarness`):
+ * - Linux: `subreaper` — no transient systemd unit whose name is derived from the test runId. With
+ *   `auto`, a Linux user bus selects Tier-1 systemd and names the unit `agent-delegate-<runId>.service`;
+ *   two concurrent suites (or a unit leaked by a killed run) then collide and the second spawn fails
+ *   instantly with "Unit ... was already loaded" — a load-dependent, non-reproducible failure.
+ * - Other POSIX platforms: `process_group` — same "no systemd unit" property, no python3 dependency.
+ * - win32: `undefined` — no POSIX backend exists; the platform default stays.
+ */
+export const LIVE_DETERMINISTIC_REAP_BACKEND: 'subreaper' | 'process_group' | undefined =
+  process.platform === 'linux' ? 'subreaper' : process.platform === 'win32' ? undefined : 'process_group';
+
 export interface LiveHarness {
   readonly tmp: string;
   readonly repoDir: string;
@@ -48,6 +62,13 @@ export interface LiveHarness {
   readonly broker: PermissionBroker;
   readonly spawns: RecordedSpawn[];
   readonly orphanPids: number[];
+  /**
+   * Collision-free runId for this harness: `<label>_<harnessId>_<n>`. The suffix is random per
+   * harness (unique across concurrent suite processes, not just within one) and `n` counts per
+   * harness, so two turns in the same test also never share a supervisor runId. Tests must assert
+   * against the value this returned, never against a literal runId constant.
+   */
+  runId(label: string): string;
   cleanup(): Promise<void>;
 }
 
@@ -127,7 +148,19 @@ export function buildIsolatedEnv(h: { tmp: string; home: string; codexHome: stri
   return { ...base, ...(extra ?? {}) };
 }
 
-export function createLiveHarness(prefix: string, supervisorOptions?: { readonly backend?: 'systemd' | 'subreaper' | 'process_group' }): LiveHarness {
+export interface LiveHarnessOptions {
+  /**
+   * Force the supervisor backend explicitly (constructor option of `ProcessSupervisor`).
+   * DEFAULTS to `LIVE_DETERMINISTIC_REAP_BACKEND` (win32: no POSIX choice exists, so the platform
+   * default stays): with `auto`, a Linux user bus selects Tier-1 systemd and names the transient
+   * unit `agent-delegate-<runId>.service` — two concurrent suites (or one leaked unit) then collide
+   * and the second spawn fails instantly. Only the single serial `auto`-detection regression test
+   * passes `'auto'`, and it uses a harness-unique runId.
+   */
+  readonly backend?: 'auto' | 'systemd' | 'subreaper' | 'process_group';
+}
+
+export function createLiveHarness(prefix: string, supervisorOptions: LiveHarnessOptions = {}): LiveHarness {
   const tmp = makeTempDir(prefix);
   const repoDir = path.join(tmp, 'repo');
   initGitRepo(repoDir);
@@ -141,7 +174,14 @@ export function createLiveHarness(prefix: string, supervisorOptions?: { readonly
   const { paths, daemonToken } = initializeStateRoot(path.join(tmp, 'state'));
   const store = new SqliteStore({ dbPath: ':memory:' });
   const spawns: RecordedSpawn[] = [];
-  const realSupervisor = new ProcessSupervisor({ statePaths: paths, processRunsRepo: store.repos.processRuns, ...supervisorOptions });
+  // Default to the deterministic backend (explicit values, including the single serial `'auto'`
+  // detection test, still win). Same rationale as `createHarness` in `_shared/driver-test-harness`.
+  const backend = supervisorOptions.backend ?? LIVE_DETERMINISTIC_REAP_BACKEND;
+  const realSupervisor = new ProcessSupervisor({
+    statePaths: paths,
+    processRunsRepo: store.repos.processRuns,
+    ...(backend !== undefined ? { backend } : {}),
+  });
   const supervisor = new Proxy(realSupervisor, {
     get(target, prop) {
       if (prop === 'spawnManaged') {
@@ -159,6 +199,8 @@ export function createLiveHarness(prefix: string, supervisorOptions?: { readonly
   const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
   const env = buildIsolatedEnv({ tmp, home, codexHome, opencodeConfigDir });
   const orphanPids: number[] = [];
+  const harnessId = randomBytes(4).toString('hex');
+  let runSeq = 0;
 
   return {
     tmp,
@@ -175,6 +217,11 @@ export function createLiveHarness(prefix: string, supervisorOptions?: { readonly
     broker,
     spawns,
     orphanPids,
+    runId(label: string): string {
+      runSeq += 1;
+      // `<label>_<8 hex>_<n>`: unique across harnesses, processes AND turns in the same test.
+      return `${label}_${harnessId}_${String(runSeq)}`;
+    },
     async cleanup(): Promise<void> {
       await supervisor.shutdownAll();
       broker.disposeAll('test cleanup');

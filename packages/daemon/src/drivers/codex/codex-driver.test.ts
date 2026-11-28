@@ -38,7 +38,9 @@ async function runTurn(
   extra?: Partial<Parameters<CodexDriver['startTurn']>[0]>,
 ): Promise<{ events: CanonicalAgentEvent[]; result: Awaited<ReturnType<CodexDriver['startTurn']>['result']> }> {
   const handle = driver.startTurn({
-    runId: `run_c_${Math.random().toString(36).slice(2, 10)}`,
+    // Harness-unique runId: supervisor log dirs and — on the `auto`/systemd backend — transient
+    // unit names derive from it, so it must never be a fixed literal shared across suites.
+    runId: h.runId('run_c'),
     sessionId: 'sess_c1',
     prompt,
     cwd: h.repoDir,
@@ -132,7 +134,8 @@ describe('F17 CodexDriver — live fake-codex (app-server primary)', () => {
     const h = createLiveHarness('ad-m5-codex-perm-');
     try {
       const driver = makeDriver(h);
-      const handle = driver.startTurn({ runId: 'run_c_perm1', sessionId: 'sess_cperm', prompt: '[scenario:permission-hang] push', cwd: h.repoDir, env: h.env, trustMode: 'strict' });
+      const permRunId = h.runId('run_c_perm1');
+      const handle = driver.startTurn({ runId: permRunId, sessionId: 'sess_cperm', prompt: '[scenario:permission-hang] push', cwd: h.repoDir, env: h.env, trustMode: 'strict' });
       const seen: CanonicalAgentEvent[] = [];
       let requestId: string | null = null;
       const consume = (async () => {
@@ -143,7 +146,7 @@ describe('F17 CodexDriver — live fake-codex (app-server primary)', () => {
             assert.equal(ev.toolName, 'commandExecution');
             assert.equal(ev.category, 'bash');
             assert.equal(ev.command, 'git push origin main');
-            assert.equal(ev.runId, 'run_c_perm1');
+            assert.equal(ev.runId, permRunId);
             await driver.resolvePermission(ev.requestId, 'allow_once', 'test approve');
           }
         }
@@ -171,7 +174,7 @@ describe('F17 CodexDriver — live fake-codex (app-server primary)', () => {
     const h = createLiveHarness('ad-m5-codex-deny-');
     try {
       const driver = makeDriver(h);
-      const handle = driver.startTurn({ runId: 'run_c_deny1', sessionId: 'sess_cdeny', prompt: '[scenario:permission-hang] push', cwd: h.repoDir, env: h.env, trustMode: 'strict' });
+      const handle = driver.startTurn({ runId: h.runId('run_c_deny1'), sessionId: 'sess_cdeny', prompt: '[scenario:permission-hang] push', cwd: h.repoDir, env: h.env, trustMode: 'strict' });
       const seen: CanonicalAgentEvent[] = [];
       const consume = (async () => {
         for await (const ev of handle.events) {
@@ -199,7 +202,7 @@ describe('F17 CodexDriver — live fake-codex (app-server primary)', () => {
     const h = createLiveHarness('ad-m5-codex-sesscache-');
     try {
       const driver = makeDriver(h);
-      const t1 = driver.startTurn({ runId: 'run_c_cache1', sessionId: 'sess_ccache', prompt: '[scenario:permission-hang] push', cwd: h.repoDir, env: h.env, trustMode: 'strict' });
+      const t1 = driver.startTurn({ runId: h.runId('run_c_cache1'), sessionId: 'sess_ccache', prompt: '[scenario:permission-hang] push', cwd: h.repoDir, env: h.env, trustMode: 'strict' });
       const c1 = (async () => {
         for await (const ev of t1.events) {
           if (ev.type === 'permission_requested') {
@@ -213,7 +216,7 @@ describe('F17 CodexDriver — live fake-codex (app-server primary)', () => {
       assert.match(r1.text, /Approved \(acceptForSession\)/);
 
       // Same sessionId -> broker session grant hit; the fake asks again but the driver answers immediately.
-      const t2 = driver.startTurn({ runId: 'run_c_cache2', sessionId: 'sess_ccache', prompt: '[scenario:permission-hang] push', cwd: h.repoDir, env: h.env, trustMode: 'strict' });
+      const t2 = driver.startTurn({ runId: h.runId('run_c_cache2'), sessionId: 'sess_ccache', prompt: '[scenario:permission-hang] push', cwd: h.repoDir, env: h.env, trustMode: 'strict' });
       const [events2, r2] = await Promise.all([collectEvents(t2.events), t2.result]);
       assert.equal(r2.status, 'completed');
       assert.match(r2.text, /Approved \(acceptForSession\) and executed/);
@@ -324,7 +327,7 @@ describe('F17 CodexDriver — live fake-codex (app-server primary)', () => {
 
       // With delayMs the turn hangs after the tool; abort() -> turn/interrupt -> subreaper reaps the grandchild.
       const env = { ...h.env, FAKE_CLI_SCENARIO: JSON.stringify({ scenario: 'orphan-grandchild', delayMs: 15_000, orphanTtlMs: 30_000 }) };
-      const handle = driver.startTurn({ runId: 'run_c_orph2', sessionId: 'sess_orph2', prompt: 'spawn worker', cwd: h.repoDir, env });
+      const handle = driver.startTurn({ runId: h.runId('run_c_orph2'), sessionId: 'sess_orph2', prompt: 'spawn worker', cwd: h.repoDir, env });
       let observed: number | null = null;
       const consume = (async () => {
         for await (const ev of handle.events) {

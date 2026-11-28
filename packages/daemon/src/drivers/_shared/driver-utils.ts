@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { statSync } from 'node:fs';
+import { closeSync, fstatSync, openSync, readSync, statSync } from 'node:fs';
 import { type RawLogPointer } from '@agent-delegate/shared';
 import type { ExtractedToolTargets } from '../core/tool-categorizer.js';
 import type { StdoutLineFrame } from '../../supervisor/byte-offset-streamer.js';
@@ -245,6 +245,68 @@ export class StderrTail {
   get value(): string {
     return this.buf;
   }
+}
+
+/**
+ * Reads the last `maxBytes` of a text file (stderr logs). Returns `fallback` when the path is empty or
+ * unreadable, and `''` when the file exists but is empty — an empty stderr log is authoritative "no
+ * stderr", not "unknown". Never throws.
+ */
+export function readTailOfFile(filePath: string, fallback: string, maxBytes: number = DEFAULT_STDERR_TAIL_BYTES): string {
+  if (filePath.length === 0) {
+    return fallback;
+  }
+  try {
+    const fd = openSync(filePath, 'r');
+    try {
+      const size = fstatSync(fd).size;
+      if (size === 0) {
+        return '';
+      }
+      const len = Math.min(size, maxBytes);
+      const buf = Buffer.alloc(len);
+      readSync(fd, buf, 0, len, size - len);
+      return buf.toString('utf8');
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    // Missing / unreadable log: the streamed tail is the only evidence left.
+    return fallback;
+  }
+}
+
+/** How a managed CLI process ended — the subset of `ManagedExitResult` the diagnostics need. */
+export interface ProcessExitFacts {
+  readonly exitCode: number | null;
+  readonly signal: string | null;
+}
+
+/**
+ * True when the managed process FAILED (non-zero exit, or killed by a signal) rather than finishing
+ * normally. A `null` exit code with no signal means "unknown" (e.g. the supervisor never observed the
+ * child) and is deliberately NOT treated as a startup failure.
+ */
+export function isStartupFailure(exit: ProcessExitFacts): boolean {
+  return exit.signal !== null || (exit.exitCode !== null && exit.exitCode !== 0);
+}
+
+/**
+ * Error-fidelity contract for terminal driver outcomes: when the managed CLI FAILED to run (non-zero
+ * exit / fatal signal), the reported message must state the real process outcome and carry the real
+ * stderr tail — never only a downstream protocol symptom ("no session id", "transport closed",
+ * "no result frame"), which sends investigators after the wrong root cause.
+ *
+ * `subject` names the CLI/process ("Pi", "codex app-server", …). The stderr tail is kept verbatim as
+ * the message body so existing diagnostics (and their assertions) keep matching; the exit code /
+ * signal is prefixed so the process outcome is never lost, including when stderr is empty.
+ */
+export function describeStartupFailure(subject: string, exit: ProcessExitFacts, stderrTail: string): string {
+  const cause = exit.signal !== null
+    ? `terminated by ${exit.signal}`
+    : `exited with code ${exit.exitCode ?? 'null'}`;
+  const tail = stderrTail.trim();
+  return tail.length > 0 ? `${subject} ${cause}: ${tail}` : `${subject} ${cause}.`;
 }
 
 /**

@@ -4,6 +4,7 @@
  * driver test suites share one isolated-HOME / fake-bin / git-repo / supervisor-recorder setup.
  */
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -47,9 +48,10 @@ export const REAP_WAIT_MS = 15_000;
  * when the platform has no explicit choice to make.
  *
  * - Linux: `subreaper` — spawns through the `PR_SET_CHILD_SUBREAPER` wrapper, so there is no
- *   transient systemd unit whose name is derived from the (fixed) test `runId`. With `auto`, a unit
- *   leaked by an earlier killed run (`agent-delegate-<runId>.service`) makes the next spawn fail with
- *   "Unit ... was already loaded", which surfaces as a load-dependent, non-reproducible failure.
+ *   transient systemd unit whose name is derived from the test `runId`. With `auto`, a unit
+ *   leaked by an earlier killed run (`agent-delegate-<runId>.service`) — or a CONCURRENT suite
+ *   using the same runId — makes the spawn fail with "Unit ... was already loaded", which
+ *   surfaces as a load-dependent, non-reproducible failure.
  * - Other POSIX platforms: `process_group` — same "no systemd unit" property, and unlike `subreaper`
  *   it does not depend on a python3 wrapper being installed.
  * - win32: `undefined` (no POSIX backend exists; the harness keeps the platform default).
@@ -186,6 +188,13 @@ export interface Harness {
   readonly env: NodeJS.ProcessEnv;
   readonly pendingIds: string[];
   /**
+   * Collision-free runId for this harness: `<label>_<harnessId>_<n>`. The suffix is random per
+   * harness (unique across concurrent suite processes, not just within one) and `n` counts per
+   * harness, so two turns in the same test also never share a supervisor runId. Tests must assert
+   * against the value this returned, never against a literal runId constant.
+   */
+  runId(label: string): string;
+  /**
    * The backend the supervisor actually selects for this harness (same env the children get).
    * Lets a test assert that an explicit override took effect instead of assuming it.
    */
@@ -198,9 +207,11 @@ export interface HarnessOptions {
   /**
    * Force the supervisor backend explicitly through the documented
    * `AGENT_DELEGATE_SUPERVISOR_BACKEND` var (read by `ProcessSupervisor.detectBackend` from its base
-   * env). Reaping tests pass `DETERMINISTIC_REAP_BACKEND` so descendant reaping never depends on the
-   * `auto` probe order (and, on Linux, so no transient unit name is derived from a fixed test runId).
-   * Omit it to exercise the default/`auto` detection path.
+   * env). DEFAULTS to `DETERMINISTIC_REAP_BACKEND` (win32: no POSIX choice exists, so the platform
+   * default stays): with `auto`, a Linux user bus selects Tier-1 systemd and names the transient
+   * unit `agent-delegate-<runId>.service` — two concurrent suites (or one leaked unit) then collide
+   * and the second spawn fails instantly. Only the single serial `auto`-detection regression test
+   * passes `'auto'`, and it uses a harness-unique runId.
    */
   readonly backend?: 'auto' | 'systemd' | 'subreaper' | 'process_group';
 }
@@ -215,8 +226,13 @@ export async function createHarness(prefix: string, opts: HarnessOptions = {}): 
   const { paths, daemonToken } = initializeStateRoot(path.join(tmp, 'state'));
   const store = new SqliteStore({ dbPath: ':memory:' });
   const env = buildIsolatedEnv(tmp);
-  if (opts.backend !== undefined) {
-    env['AGENT_DELEGATE_SUPERVISOR_BACKEND'] = opts.backend;
+  // Default to the deterministic backend: `auto` on a Linux user bus selects Tier-1 systemd, whose
+  // transient unit name is derived from the runId — two concurrent suites (or a unit leaked by a
+  // killed run) then collide and the spawn fails with "Unit ... was already loaded". Explicit
+  // backend values (including the single serial `'auto'` detection test) still win.
+  const backend = opts.backend ?? DETERMINISTIC_REAP_BACKEND;
+  if (backend !== undefined) {
+    env['AGENT_DELEGATE_SUPERVISOR_BACKEND'] = backend;
   }
   const inner = new ProcessSupervisor({
     statePaths: paths,
@@ -234,6 +250,8 @@ export async function createHarness(prefix: string, opts: HarnessOptions = {}): 
     },
   });
   const mounter = new SandboxMounter({ statePaths: paths, daemonToken });
+  const harnessId = randomBytes(4).toString('hex');
+  let runSeq = 0;
   return {
     tmp,
     repoDir,
@@ -246,6 +264,11 @@ export async function createHarness(prefix: string, opts: HarnessOptions = {}): 
     // (`assert.equal(spec.env, h.env)`) and the forced backend is visible to every child.
     env,
     pendingIds,
+    runId(label: string): string {
+      runSeq += 1;
+      // `<label>_<8 hex>_<n>`: unique across harnesses, processes AND turns in the same test.
+      return `${label}_${harnessId}_${String(runSeq)}`;
+    },
     detectBackend: () => inner.detectBackend(),
     async startMcpServer() {
       const server = new McpPermissionServer({ permissionBroker: broker, daemonToken });

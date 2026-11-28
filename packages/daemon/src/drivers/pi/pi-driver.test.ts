@@ -32,7 +32,9 @@ type Harness = Awaited<ReturnType<typeof createHarness>>;
 
 function baseRequest(h: Harness, overrides: Partial<DriverTurnRequest> = {}): DriverTurnRequest {
   return {
-    runId: 'run_pi_base',
+    // Every spawning request gets a harness-unique runId (never a fixed literal): supervisor log
+    // dirs and — on the `auto`/systemd backend — transient unit names derive from it.
+    runId: h.runId('run_pi_base'),
     sessionId: 'sess_pi',
     prompt: '[scenario:happy-chat] hello pi',
     cwd: h.repoDir,
@@ -95,7 +97,8 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
   it('happy-chat: exact sequence, session file 0600 in 0700 dir, header id === nativeSessionId, argv/env exact', T, async () => {
     const h = await createHarness('ad-m5-pi-');
     try {
-      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_pi_happy' }));
+      const happyRunId = h.runId('run_pi_happy');
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: happyRunId }));
       const events = await collect(handle);
       const result = await handle.result;
 
@@ -126,7 +129,7 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
       assert.equal(header.id, result.nativeSessionId);
 
       const spec = h.supervisor.specs[0]!;
-      assert.equal(spec.runId, 'run_pi_happy');
+      assert.equal(spec.runId, happyRunId);
       assert.equal(spec.command, FAKE_PI);
       assert.equal(spec.cwd, h.repoDir);
       assert.equal(spec.timeoutMs, undefined);
@@ -143,7 +146,7 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
   it('happy-tools (readOnly): --tools read,grep,find,ls + tool events in order with rawPointer', T, async () => {
     const h = await createHarness('ad-m5-pi-');
     try {
-      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_pi_tools', prompt: '[scenario:happy-tools] inspect', readOnly: true }));
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: h.runId('run_pi_tools'), prompt: '[scenario:happy-tools] inspect', readOnly: true }));
       const events = await collect(handle);
       const result = await handle.result;
       assert.deepEqual(
@@ -177,7 +180,7 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
     const h = await createHarness('ad-m5-pi-');
     try {
       const driver = makeDriver(h);
-      const t1 = driver.startTurn(baseRequest(h, { runId: 'run_pi_no_tools', prompt: '[scenario:happy-tools] inspect', disableAllTools: true }));
+      const t1 = driver.startTurn(baseRequest(h, { runId: h.runId('run_pi_no_tools'), prompt: '[scenario:happy-tools] inspect', disableAllTools: true }));
       const [e1, r1] = await Promise.all([collect(t1), t1.result]);
       assert.equal(r1.status, 'completed');
       assert.equal(e1.some((e) => e.type.startsWith('tool_call')), false);
@@ -185,7 +188,7 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
       assert.equal(h.supervisor.specs[0]!.args!.includes('--tools'), false);
       assert.match(r1.text, /Tools disabled/);
 
-      const t2 = driver.startTurn(baseRequest(h, { runId: 'run_pi_unbound', prompt: '[scenario:happy-tools] inspect', workspaceBound: false }));
+      const t2 = driver.startTurn(baseRequest(h, { runId: h.runId('run_pi_unbound'), prompt: '[scenario:happy-tools] inspect', workspaceBound: false }));
       assert.equal((await t2.result).status, 'completed');
       assert.ok(h.supervisor.specs[1]!.args!.includes('--no-tools'));
     } finally {
@@ -197,7 +200,7 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
     const h = await createHarness('ad-m5-pi-');
     try {
       const driver = makeDriver(h);
-      const handle = driver.startTurn(baseRequest(h, { runId: 'run_pi_perm', prompt: '[scenario:permission-hang] push' }));
+      const handle = driver.startTurn(baseRequest(h, { runId: h.runId('run_pi_perm'), prompt: '[scenario:permission-hang] push' }));
       const events = await collect(handle);
       const result = await handle.result;
       assert.equal(events.some((e) => e.type === 'permission_requested'), false);
@@ -214,20 +217,20 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
     const h = await createHarness('ad-m5-pi-');
     try {
       const driver = makeDriver(h);
-      const r1 = await driver.startTurn(baseRequest(h, { runId: 'run_pi_mem1', prompt: '[scenario:resume-memory] Remember canary is PI-GOLD-8' })).result;
+      const r1 = await driver.startTurn(baseRequest(h, { runId: h.runId('run_pi_mem1'), prompt: '[scenario:resume-memory] Remember canary is PI-GOLD-8' })).result;
       assert.equal(r1.status, 'completed');
       assert.match(r1.nativeSessionId!, /^pi_sess_[0-9a-f]{12}$/);
-      const r2 = await driver.startTurn(baseRequest(h, { runId: 'run_pi_mem2', prompt: 'What was my canary?' })).result;
+      const r2 = await driver.startTurn(baseRequest(h, { runId: h.runId('run_pi_mem2'), prompt: 'What was my canary?' })).result;
       assert.equal(r2.status, 'completed');
       assert.equal(r2.nativeSessionId, r1.nativeSessionId);
       assert.ok(r2.text.includes('PI-GOLD-8'));
-      const r3 = await driver.startTurn(baseRequest(h, { runId: 'run_pi_mem3', prompt: 'And again?' })).result;
+      const r3 = await driver.startTurn(baseRequest(h, { runId: h.runId('run_pi_mem3'), prompt: 'And again?' })).result;
       assert.equal(r3.status, 'completed');
       assert.equal(r3.nativeSessionId, r1.nativeSessionId);
 
       const sessionPath = path.join(h.sandboxDir, 'pi-agent', 'session.jsonl');
       assert.deepEqual(h.supervisor.specs.map((s) => s.args![s.args!.indexOf('--session') + 1]), [sessionPath, sessionPath, sessionPath]);
-      const r4 = await driver.startTurn(baseRequest(h, { runId: 'run_pi_mem4', prompt: 'x', resumeNativeSessionId: r1.nativeSessionId! })).result;
+      const r4 = await driver.startTurn(baseRequest(h, { runId: h.runId('run_pi_mem4'), prompt: 'x', resumeNativeSessionId: r1.nativeSessionId! })).result;
       assert.equal(r4.status, 'completed');
       assert.equal(r4.nativeSessionId, r1.nativeSessionId);
       assert.equal(h.supervisor.specs[3]!.args!.includes(r1.nativeSessionId!), false);
@@ -239,7 +242,7 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
   it('rate-limit → failed/rate_limited, exit 1, stopReason error', T, async () => {
     const h = await createHarness('ad-m5-pi-');
     try {
-      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_pi_rl', prompt: '[scenario:rate-limit] go' }));
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: h.runId('run_pi_rl'), prompt: '[scenario:rate-limit] go' }));
       const events = await collect(handle);
       const result = await handle.result;
       assert.equal(result.status, 'failed');
@@ -257,7 +260,7 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
   it('exit0-error → failed/error with exit 0, no turn_completed, no usage event', T, async () => {
     const h = await createHarness('ad-m5-pi-');
     try {
-      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_pi_exit0', prompt: '[scenario:exit0-error] fail' }));
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: h.runId('run_pi_exit0'), prompt: '[scenario:exit0-error] fail' }));
       const events = await collect(handle);
       const result = await handle.result;
       assert.equal(result.status, 'failed');
@@ -278,7 +281,7 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
       const sessionPath = path.join(h.sandboxDir, 'pi-agent', 'session.jsonl');
       fs.mkdirSync(path.dirname(sessionPath), { recursive: true });
       fs.writeFileSync(sessionPath, `${JSON.stringify({ type: 'session', version: 3, id: '-bad', timestamp: 't', cwd: h.repoDir })}\n`, 'utf8');
-      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_pi_badid', prompt: '[scenario:happy-chat] x' }));
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: h.runId('run_pi_badid'), prompt: '[scenario:happy-chat] x' }));
       const events = await collect(handle);
       const result = await handle.result;
       assert.equal(result.status, 'failed');
@@ -297,12 +300,13 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
     const orphans: number[] = [];
     try {
       // `auto` would pick Tier-1 systemd on a box with a user bus, naming the transient unit after
-      // the FIXED test runId — a unit leaked by an earlier killed run then makes the spawn fail
-      // instantly. Forcing the backend removes that whole class of load-dependent failure.
+      // the runId — a unit leaked by an earlier killed run (or a concurrent suite reusing the id)
+      // then makes the spawn fail instantly. The explicit pin here (and the harness default)
+      // removes that whole class of load-dependent failure.
       assert.equal(h.detectBackend(), DETERMINISTIC_REAP_BACKEND);
       const handle = makeDriver(h).startTurn(
         baseRequest(h, {
-          runId: 'run_pi_orphan',
+          runId: h.runId('run_pi_orphan'),
           prompt: '[scenario:orphan-grandchild] spawn worker',
           env: { ...h.env, FAKE_CLI_SCENARIO: JSON.stringify({ scenario: 'orphan-grandchild', delayMs: 15000, orphanTtlMs: 30000 }) },
         }),
@@ -335,7 +339,7 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
   it('hang + abort → aborted', T, async () => {
     const h = await createHarness('ad-m5-pi-');
     try {
-      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_pi_hang', prompt: '[scenario:hang] wait' }));
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: h.runId('run_pi_hang'), prompt: '[scenario:hang] wait' }));
       const seen: string[] = [];
       void (async () => {
         for await (const ev of handle.events) {
@@ -356,7 +360,7 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
   it('malformed-jsonl: junk → zero events; giant delta intact; types exactly [turn_started, text_delta, usage_updated, turn_completed]', T, async () => {
     const h = await createHarness('ad-m5-pi-');
     try {
-      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_pi_malformed', prompt: '[scenario:malformed-jsonl] giant' }));
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: h.runId('run_pi_malformed'), prompt: '[scenario:malformed-jsonl] giant' }));
       const events = await collect(handle);
       const result = await handle.result;
       assert.deepEqual(types(events), ['turn_started', 'text_delta', 'usage_updated', 'turn_completed']);
@@ -372,7 +376,7 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
   it('crash → failed/error exit 1 with stderr tail', T, async () => {
     const h = await createHarness('ad-m5-pi-');
     try {
-      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_pi_crash', prompt: '[scenario:crash] boom' }));
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: h.runId('run_pi_crash'), prompt: '[scenario:crash] boom' }));
       const events = await collect(handle);
       const result = await handle.result;
       assert.deepEqual(types(events), ['turn_started', 'text_delta', 'turn_failed']);
@@ -388,7 +392,7 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
   it('timeout (800ms) → timed_out; timeoutMs forwarded', T, async () => {
     const h = await createHarness('ad-m5-pi-');
     try {
-      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_pi_timeout', prompt: '[scenario:hang] wait', timeoutMs: 800 }));
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: h.runId('run_pi_timeout'), prompt: '[scenario:hang] wait', timeoutMs: 800 }));
       const result = await handle.result;
       assert.equal(result.status, 'timed_out');
       assert.equal(result.failureReason, 'error');
@@ -472,7 +476,7 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
     try {
       const stub = outOfScopeMounterStub(h.repoDir, ['outside.txt']);
       const driver = new PiDriver({ supervisor: h.supervisor, broker: h.broker, env: h.env, mounter: stub });
-      const handle = driver.startTurn(baseRequest(h, { runId: 'run_pi_oos', allowPaths: ['docs/**'] }));
+      const handle = driver.startTurn(baseRequest(h, { runId: h.runId('run_pi_oos'), allowPaths: ['docs/**'] }));
       const events = await collect(handle);
       const result = await handle.result;
       assert.equal(result.status, 'failed');
@@ -492,7 +496,7 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
       // falls back to `cwd = sandboxDir`, so the real verifier sees `pi-agent/session.jsonl`
       // appear inside the verified workspace. That is Pi bookkeeping, not an agent edit.
       const driver = new PiDriver({ supervisor: h.supervisor, broker: h.broker, env: h.env, mounter: h.mounter });
-      const handle = driver.startTurn(baseRequest(h, { runId: 'run_pi_sandbox_cwd', cwd: undefined, prompt: '[scenario:happy-tools] hello pi' }));
+      const handle = driver.startTurn(baseRequest(h, { runId: h.runId('run_pi_sandbox_cwd'), cwd: undefined, prompt: '[scenario:happy-tools] hello pi' }));
       const events = await collect(handle);
       const result = await handle.result;
       assert.equal(result.status, 'completed', result.errorMessage ?? '');
@@ -523,7 +527,7 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
         fs.writeFileSync(path.join(h.sandboxDir, 'rogue.txt'), 'agent edit\n', 'utf8');
       });
       const driver = new PiDriver({ supervisor: h.supervisor, broker: h.broker, env: h.env, mounter });
-      const handle = driver.startTurn(baseRequest(h, { runId: 'run_pi_sandbox_oos', cwd: undefined }));
+      const handle = driver.startTurn(baseRequest(h, { runId: h.runId('run_pi_sandbox_oos'), cwd: undefined }));
       const result = await handle.result;
       assert.equal(edits, 1);
       assert.equal(result.status, 'failed');
@@ -562,7 +566,7 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
         },
       };
       const driver = new PiDriver({ supervisor: h.supervisor, broker: h.broker, env: h.env, mounter: spy });
-      const handle = driver.startTurn(baseRequest(h, { runId: 'run_pi_sandbox_oos_live', cwd: undefined }));
+      const handle = driver.startTurn(baseRequest(h, { runId: h.runId('run_pi_sandbox_oos_live'), cwd: undefined }));
       const result = await handle.result;
       assert.deepEqual(order, ['baseline', 'edit', 'verify']);
       assert.equal(result.status, 'failed');
@@ -600,14 +604,14 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
       const driver = makeDriver(h);
       const pre = new AbortController();
       pre.abort();
-      const h1 = driver.startTurn(baseRequest(h, { runId: 'run_pi_pre', signal: pre.signal }));
+      const h1 = driver.startTurn(baseRequest(h, { runId: h.runId('run_pi_pre'), signal: pre.signal }));
       const [e1, r1] = await Promise.all([collect(h1), h1.result]);
       assert.equal(h.supervisor.specs.length, 0);
       assert.deepEqual(types(e1), ['turn_started', 'turn_failed']);
       assert.equal(r1.status, 'aborted');
 
       const mid = new AbortController();
-      const h2 = driver.startTurn(baseRequest(h, { runId: 'run_pi_sig', prompt: '[scenario:hang] wait', signal: mid.signal }));
+      const h2 = driver.startTurn(baseRequest(h, { runId: h.runId('run_pi_sig'), prompt: '[scenario:hang] wait', signal: mid.signal }));
       const seen: string[] = [];
       void (async () => {
         for await (const ev of h2.events) {
@@ -628,7 +632,7 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
     const h = await createHarness('ad-m5-pi-');
     try {
       const driver = makeDriver(h);
-      const handle = driver.startTurn(baseRequest(h, { runId: 'run_pi_dispose', prompt: '[scenario:hang] wait' }));
+      const handle = driver.startTurn(baseRequest(h, { runId: h.runId('run_pi_dispose'), prompt: '[scenario:hang] wait' }));
       const seen: string[] = [];
       void (async () => {
         for await (const ev of handle.events) {

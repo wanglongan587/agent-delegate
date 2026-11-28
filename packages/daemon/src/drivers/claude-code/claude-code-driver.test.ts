@@ -30,7 +30,9 @@ const T = { timeout: TEST_TIMEOUT_MS };
 
 function baseRequest(h: Awaited<ReturnType<typeof createHarness>>, overrides: Partial<DriverTurnRequest> = {}): DriverTurnRequest {
   return {
-    runId: 'run_claude_base',
+    // Every spawning request gets a harness-unique runId (never a fixed literal): supervisor log
+    // dirs and — on the `auto`/systemd backend — transient unit names derive from it.
+    runId: h.runId('run_claude_base'),
     sessionId: 'sess_claude',
     prompt: '[scenario:happy-chat] hello driver',
     cwd: h.repoDir,
@@ -94,7 +96,8 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
   it('happy-chat: exact event order, delta order, usage, nativeSessionId, text, argv/env spec, zero pollution', T, async () => {
     const h = await createHarness('ad-m5-claude-');
     try {
-      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_claude_happy' }));
+      const happyRunId = h.runId('run_claude_happy');
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: happyRunId }));
       const events = await collect(handle);
       const result = await handle.result;
 
@@ -116,14 +119,14 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
       assert.equal(result.text, 'Hello from fake-claude! Echo: hello driver');
       assert.equal(result.exitCode, 0);
       assert.equal(result.failureReason, undefined);
-      assert.equal(result.processRunId, 'run_claude_happy');
+      assert.equal(result.processRunId, happyRunId);
       assert.equal(result.stopReason, 'success');
       assert.ok(result.logPath !== null && fs.existsSync(result.logPath));
       assert.deepEqual(result.usage, { inputTokens: 120, outputTokens: 45, cachedInputTokens: 20, costUsd: 0.0021 });
       assert.ok(result.durationMs >= 0);
 
       const spec = h.supervisor.specs[0]!;
-      assert.equal(spec.runId, 'run_claude_happy');
+      assert.equal(spec.runId, happyRunId);
       assert.equal(spec.command, FAKE_CLAUDE);
       assert.equal(spec.cwd, h.repoDir);
       assert.deepEqual(spec.args, ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--allowedTools', 'Read,Grep,Glob,LS']);
@@ -138,7 +141,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
   it('happy-tools: tool_call_started → tool_call_finished with exact rawPointer round-trip', T, async () => {
     const h = await createHarness('ad-m5-claude-');
     try {
-      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_claude_tools', prompt: '[scenario:happy-tools] read it' }));
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: h.runId('run_claude_tools'), prompt: '[scenario:happy-tools] read it' }));
       const events = await collect(handle);
       const result = await handle.result;
       assert.deepEqual(
@@ -177,7 +180,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
       const driver = makeDriver(h, { mcpServer: mcp.server });
       const before = h.pendingIds.length;
       const handle = driver.startTurn(
-        baseRequest(h, { runId: 'run_perm_allow_once', sessionId: 'sess_perm', prompt: '[scenario:permission-hang] push branch', mcpConfigPath: mounted.mcpConfigPath, sessionMcpToken: mounted.sessionMcpToken }),
+        baseRequest(h, { runId: h.runId('run_perm_allow_once'), sessionId: 'sess_perm', prompt: '[scenario:permission-hang] push branch', mcpConfigPath: mounted.mcpConfigPath, sessionMcpToken: mounted.sessionMcpToken }),
       );
       await waitForCondition(() => h.pendingIds.length > before);
       const requestId = h.pendingIds[before]!;
@@ -222,7 +225,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
       const driver = makeDriver(h, { mcpServer: mcp.server });
       const before = h.pendingIds.length;
       const handle = driver.startTurn(
-        baseRequest(h, { runId: 'run_perm_deny', sessionId: 'sess_perm_deny', prompt: '[scenario:permission-hang] push branch', mcpConfigPath: mounted.mcpConfigPath, sessionMcpToken: mounted.sessionMcpToken }),
+        baseRequest(h, { runId: h.runId('run_perm_deny'), sessionId: 'sess_perm_deny', prompt: '[scenario:permission-hang] push branch', mcpConfigPath: mounted.mcpConfigPath, sessionMcpToken: mounted.sessionMcpToken }),
       );
       await waitForCondition(() => h.pendingIds.length > before);
       const requestId = h.pendingIds[before]!;
@@ -250,7 +253,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
       const driver = makeDriver(h, { mcpServer: mcp.server, keepMcpSessionAcrossTurns: true });
       const before = h.pendingIds.length;
       const t1 = driver.startTurn(
-        baseRequest(h, { runId: 'run_perm_s1', sessionId: 'sess_perm_session', prompt: '[scenario:permission-hang] push branch', mcpConfigPath: mounted.mcpConfigPath, sessionMcpToken: mounted.sessionMcpToken }),
+        baseRequest(h, { runId: h.runId('run_perm_s1'), sessionId: 'sess_perm_session', prompt: '[scenario:permission-hang] push branch', mcpConfigPath: mounted.mcpConfigPath, sessionMcpToken: mounted.sessionMcpToken }),
       );
       await waitForCondition(() => h.pendingIds.length > before);
       await driver.resolvePermission(h.pendingIds[before]!, 'allow_session', 'session ok');
@@ -261,7 +264,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
 
       const before2 = h.pendingIds.length;
       const t2 = driver.startTurn(
-        baseRequest(h, { runId: 'run_perm_s2', sessionId: 'sess_perm_session', prompt: '[scenario:permission-hang] push branch', mcpConfigPath: mounted.mcpConfigPath, sessionMcpToken: mounted.sessionMcpToken }),
+        baseRequest(h, { runId: h.runId('run_perm_s2'), sessionId: 'sess_perm_session', prompt: '[scenario:permission-hang] push branch', mcpConfigPath: mounted.mcpConfigPath, sessionMcpToken: mounted.sessionMcpToken }),
       );
       const [e2, r2] = await Promise.all([collect(t2), t2.result]);
       assert.equal(r2.status, 'completed');
@@ -286,7 +289,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
       const driver = makeDriver(h, { mcpServer: mcp.server });
       const before = h.pendingIds.length;
       const handle = driver.startTurn(
-        baseRequest(h, { runId: 'run_perm_abort', sessionId: 'sess_perm_abort', prompt: '[scenario:permission-hang] push branch', mcpConfigPath: mounted.mcpConfigPath, sessionMcpToken: mounted.sessionMcpToken }),
+        baseRequest(h, { runId: h.runId('run_perm_abort'), sessionId: 'sess_perm_abort', prompt: '[scenario:permission-hang] push branch', mcpConfigPath: mounted.mcpConfigPath, sessionMcpToken: mounted.sessionMcpToken }),
       );
       await waitForCondition(() => h.pendingIds.length > before);
       assert.equal(h.broker.pendingCount(), 1);
@@ -310,7 +313,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
     const h = await createHarness('ad-m5-claude-');
     try {
       const driver = makeDriver(h);
-      const t1 = driver.startTurn(baseRequest(h, { runId: 'run_resume_1', prompt: '[scenario:resume-memory] Remember codeword is ALPHA-99' }));
+      const t1 = driver.startTurn(baseRequest(h, { runId: h.runId('run_resume_1'), prompt: '[scenario:resume-memory] Remember codeword is ALPHA-99' }));
       const [e1, r1] = await Promise.all([collect(t1), t1.result]);
       assert.equal(r1.status, 'completed');
       assert.match(r1.nativeSessionId!, /^claude_sess_[0-9a-f]{12}$/);
@@ -319,7 +322,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
       const scenarioFile = path.join(h.tmp, 'scenario.json');
       fs.writeFileSync(scenarioFile, JSON.stringify({ scenario: 'resume-memory' }), 'utf8');
       const t2 = driver.startTurn(
-        baseRequest(h, { runId: 'run_resume_2', resumeNativeSessionId: r1.nativeSessionId!, prompt: 'What was my codeword?', env: { ...h.env, FAKE_CLI_SCENARIO_FILE: scenarioFile } }),
+        baseRequest(h, { runId: h.runId('run_resume_2'), resumeNativeSessionId: r1.nativeSessionId!, prompt: 'What was my codeword?', env: { ...h.env, FAKE_CLI_SCENARIO_FILE: scenarioFile } }),
       );
       const [e2, r2] = await Promise.all([collect(t2), t2.result]);
       assert.equal(r2.status, 'completed');
@@ -338,7 +341,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
   it('rate-limit → failed/rate_limited, exit 1, no usage event, stderr captured', T, async () => {
     const h = await createHarness('ad-m5-claude-');
     try {
-      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_rl', prompt: '[scenario:rate-limit] go' }));
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: h.runId('run_rl'), prompt: '[scenario:rate-limit] go' }));
       const events = await collect(handle);
       const result = await handle.result;
       assert.equal(result.status, 'failed');
@@ -358,7 +361,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
   it('exit0-error → failed/error with exit 0 (result.is_error despite clean exit)', T, async () => {
     const h = await createHarness('ad-m5-claude-');
     try {
-      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_exit0', prompt: '[scenario:exit0-error] fail' }));
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: h.runId('run_exit0'), prompt: '[scenario:exit0-error] fail' }));
       const events = await collect(handle);
       const result = await handle.result;
       assert.equal(result.status, 'failed');
@@ -376,13 +379,14 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
     const h = await createHarness('ad-m5-claude-', { backend: DETERMINISTIC_REAP_BACKEND });
     const orphans: number[] = [];
     try {
-      // Force the backend: with `auto` a Linux user bus selects Tier-1 systemd and names the
-      // transient unit after the FIXED test runId, so a unit leaked by an earlier killed run makes
-      // this spawn fail instantly. Explicit selection removes that load-dependent failure mode.
+      // The harness defaults to the deterministic backend: with `auto` a Linux user bus selects
+      // Tier-1 systemd and names the transient unit after the runId, so a unit leaked by an earlier
+      // killed run (or a concurrent suite reusing the id) makes this spawn fail instantly. The
+      // explicit pin here (and the harness default) removes that load-dependent failure mode.
       assert.equal(h.detectBackend(), DETERMINISTIC_REAP_BACKEND);
       const handle = makeDriver(h).startTurn(
         baseRequest(h, {
-          runId: 'run_orphan_abort',
+          runId: h.runId('run_orphan_abort'),
           prompt: '[scenario:orphan-grandchild] spawn worker',
           env: { ...h.env, FAKE_CLI_SCENARIO: JSON.stringify({ scenario: 'orphan-grandchild', delayMs: 15000, orphanTtlMs: 30000 }) },
         }),
@@ -421,7 +425,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
     try {
       const handle = makeDriver(h).startTurn(
         baseRequest(h, {
-          runId: 'run_orphan_natural',
+          runId: h.runId('run_orphan_natural'),
           prompt: '[scenario:orphan-grandchild] spawn worker',
           env: { ...h.env, FAKE_CLI_SCENARIO: JSON.stringify({ scenario: 'orphan-grandchild', delayMs: 100, orphanTtlMs: 30000 }) },
         }),
@@ -445,7 +449,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
   it('hang + abort → aborted; no turn_completed', T, async () => {
     const h = await createHarness('ad-m5-claude-');
     try {
-      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_hang_abort', prompt: '[scenario:hang] wait' }));
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: h.runId('run_hang_abort'), prompt: '[scenario:hang] wait' }));
       const seen: string[] = [];
       void (async () => {
         for await (const ev of handle.events) {
@@ -467,7 +471,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
   it('malformed-jsonl: junk → zero events; 96 KiB delta intact as ONE text_delta; exact type sequence', T, async () => {
     const h = await createHarness('ad-m5-claude-');
     try {
-      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_malformed', prompt: '[scenario:malformed-jsonl] giant' }));
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: h.runId('run_malformed'), prompt: '[scenario:malformed-jsonl] giant' }));
       const events = await collect(handle);
       const result = await handle.result;
       assert.deepEqual(types(events), ['turn_started', 'text_delta', 'usage_updated', 'turn_completed']);
@@ -491,7 +495,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
   it('crash → failed/error with exit 1 and stderr tail in message', T, async () => {
     const h = await createHarness('ad-m5-claude-');
     try {
-      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_crash', prompt: '[scenario:crash] boom' }));
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: h.runId('run_crash'), prompt: '[scenario:crash] boom' }));
       const events = await collect(handle);
       const result = await handle.result;
       assert.deepEqual(types(events), ['turn_started', 'text_delta', 'turn_failed']);
@@ -509,7 +513,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
   it('timeout (800ms) → timed_out; spawnManaged received timeoutMs=800', T, async () => {
     const h = await createHarness('ad-m5-claude-');
     try {
-      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_timeout', prompt: '[scenario:hang] wait', timeoutMs: 800 }));
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: h.runId('run_timeout'), prompt: '[scenario:hang] wait', timeoutMs: 800 }));
       const events = await collect(handle);
       const result = await handle.result;
       assert.equal(result.status, 'timed_out');
@@ -575,7 +579,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
     try {
       const controller = new AbortController();
       controller.abort(new Error('cancelled before start'));
-      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_pre_abort', signal: controller.signal }));
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: h.runId('run_pre_abort'), signal: controller.signal }));
       const events = await collect(handle);
       const result = await handle.result;
       assert.equal(h.supervisor.specs.length, 0);
@@ -591,7 +595,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
     const h = await createHarness('ad-m5-claude-');
     try {
       const controller = new AbortController();
-      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: 'run_sig_abort', prompt: '[scenario:hang] wait', signal: controller.signal }));
+      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: h.runId('run_sig_abort'), prompt: '[scenario:hang] wait', signal: controller.signal }));
       const seen: string[] = [];
       void (async () => {
         for await (const ev of handle.events) {
@@ -661,7 +665,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
     try {
       const stub = outOfScopeMounterStub(h.repoDir, ['src/evil.ts']);
       const driver = new ClaudeCodeDriver({ supervisor: h.supervisor, broker: h.broker, env: h.env, mounter: stub });
-      const handle = driver.startTurn(baseRequest(h, { runId: 'run_oos', allowPaths: ['docs/**'] }));
+      const handle = driver.startTurn(baseRequest(h, { runId: h.runId('run_oos'), allowPaths: ['docs/**'] }));
       const events = await collect(handle);
       const result = await handle.result;
       assert.equal(result.status, 'failed');
@@ -693,7 +697,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
         },
       };
       const driver = new ClaudeCodeDriver({ supervisor: h.supervisor, broker: h.broker, env: h.env, mounter: spy });
-      const handle = driver.startTurn(baseRequest(h, { runId: 'run_verify_ok', allowPaths: ['src/**'] }));
+      const handle = driver.startTurn(baseRequest(h, { runId: h.runId('run_verify_ok'), allowPaths: ['src/**'] }));
       const result = await handle.result;
       assert.equal(result.status, 'completed');
       assert.equal(captures, 1);
@@ -708,7 +712,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
     const h = await createHarness('ad-m5-claude-');
     try {
       const driver = makeDriver(h);
-      const handle = driver.startTurn(baseRequest(h, { runId: 'run_dispose', prompt: '[scenario:hang] wait' }));
+      const handle = driver.startTurn(baseRequest(h, { runId: h.runId('run_dispose'), prompt: '[scenario:hang] wait' }));
       const seen: string[] = [];
       void (async () => {
         for await (const ev of handle.events) {
