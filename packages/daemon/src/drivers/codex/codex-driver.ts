@@ -99,8 +99,10 @@ function nowIso(): string {
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => {
-    const t = setTimeout(resolve, ms);
-    t.unref?.();
+    // Keep the timer ref'd: an in-flight grace/timeout must hold the event loop
+    // open until it settles (an unref'd timer lets node:test cancel pending
+    // siblings when the loop momentarily drains). All call sites clear/await it.
+    setTimeout(resolve, ms);
   });
 }
 
@@ -381,7 +383,8 @@ export class CodexDriver implements AgentDriver {
         rt.timedOut = true;
         void this.requestAbort(rt, false);
       }, rt.req.timeoutMs);
-      timeoutHandle.unref?.();
+      // Ref'd on purpose: a pending turn timeout must keep the loop alive;
+      // runTurn's finally clears it when the turn settles first.
     }
 
     try {

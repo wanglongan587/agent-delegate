@@ -201,7 +201,8 @@ export class JsonRpcLineClient<TFrame extends JsonRpcLineFrame = JsonRpcLineFram
       this.pending.delete(id);
       rejectPending(new JsonRpcRequestError('TIMEOUT', `Request "${method}" timed out after ${effectiveTimeout}ms.`));
     }, effectiveTimeout);
-    timer.unref?.();
+    // Ref'd: a pending request timeout must keep the loop alive until the
+    // request settles (settleResponse/close clear the timer).
     // Register BEFORE writing: the transport (or a synchronous test stub) may
     // deliver the response — or close() may reject pending entries — before
     // `write()` resolves. Registering afterwards would drop the response and

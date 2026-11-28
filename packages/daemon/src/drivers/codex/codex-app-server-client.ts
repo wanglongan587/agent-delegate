@@ -329,8 +329,8 @@ export class CodexAppServerClient {
         return true;
       }),
       new Promise<false>((resolve) => {
-        const t = setTimeout(() => resolve(false), graceMs);
-        t.unref?.();
+        // Ref'd: the grace bound must fire even if the loop would otherwise drain.
+        setTimeout(() => resolve(false), graceMs);
       }),
     ]);
     if (!exited) {

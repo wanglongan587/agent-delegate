@@ -330,7 +330,7 @@ function lastLine(buffer: string): string {
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => {
-    const t = setTimeout(resolve, ms);
-    t.unref?.();
+    // Ref'd: readiness polling / timeouts must keep the loop alive while pending.
+    setTimeout(resolve, ms);
   });
 }

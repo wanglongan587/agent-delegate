@@ -98,8 +98,8 @@ function nowIso(): string {
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => {
-    const t = setTimeout(resolve, ms);
-    t.unref?.();
+    // Ref'd: an in-flight grace must hold the event loop open until it settles.
+    setTimeout(resolve, ms);
   });
 }
 
@@ -326,7 +326,7 @@ export class OpenCodeDriver implements AgentDriver {
         rt.timedOut = true;
         void this.requestAbort(rt, false);
       }, rt.req.timeoutMs);
-      timeoutHandle.unref?.();
+      // Ref'd on purpose: cleared in runTurn's finally when the turn settles first.
     }
 
     try {
