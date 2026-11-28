@@ -14,7 +14,7 @@ import {
 import type { SandboxMounter, WorkspaceBaseline } from '../../sandbox/index.js';
 import type { ManagedExitResult, ManagedProcessHandle, ProcessSupervisor } from '../../supervisor/index.js';
 import type { OversizedLineInfo, StdoutLineFrame } from '../../supervisor/byte-offset-streamer.js';
-import { looksLikeAuthFile, probeCliVersion, StderrTail } from '../_shared/driver-utils.js';
+import { describeStartupFailure, isStartupFailure, looksLikeAuthFile, probeCliVersion, readTailOfFile, StderrTail } from '../_shared/driver-utils.js';
 import {
   AsyncEventQueue,
   assertSafeCliFlagValue,
@@ -622,6 +622,27 @@ export class PiDriver {
       return failed('aborted', 'aborted', ABORT_MESSAGE);
     }
 
+    // Error fidelity: when the managed process FAILED (non-zero exit / fatal signal), the real
+    // process outcome + stderr tail is the cause — e.g. a systemd spawn refusal ("Unit ... was
+    // already loaded or has a fragment file") must never be masked by the downstream
+    // "no session id" symptom. The exit record's stderr log is authoritative (synced by
+    // `wait()`); the streamed tail is the fallback. The F19 missing-session-id message below
+    // stays reserved for the GENUINE case: the process ran (exit 0 / produced output) but the
+    // session file yielded no usable id.
+    const authoritativeStderr = readTailOfFile(stderrPath, stderrTail);
+    if (isStartupFailure(exit)) {
+      const message = describeStartupFailure('Pi', exit, authoritativeStderr);
+      const reason = classifyTurnFailure({
+        aborted: false,
+        stopReason,
+        message,
+        stderr: authoritativeStderr,
+        exitCode: exit.exitCode,
+        signal: exit.signal,
+      });
+      return failed('failed', reason, message);
+    }
+
     // Missing session id is a hard failure (F19 "missing session_id check").
     if (nativeSessionId === null) {
       return failed('failed', 'error', PI_MISSING_SESSION_ID_MESSAGE);
@@ -648,7 +669,7 @@ export class PiDriver {
 
     if (!snapshot.sawAgentEnd) {
       // Crashed before the agent_end frame: exit≠0 (crash) or signal.
-      const tail = stderrTail.trim();
+      const tail = authoritativeStderr.trim();
       const message = tail.length > 0
         ? tail
         : exit.signal !== null
