@@ -59,8 +59,15 @@ describe('opencode sse-parser (pure)', () => {
 
   it('ignores frames without data and tolerates malformed lines; parseSseJson returns null for invalid payloads', () => {
     const p = new SseFrameParser();
-    assert.deepEqual(p.push('event: onlyevent\n\n'), [{ data: '', event: 'onlyevent' }]);
-    assert.deepEqual(p.push('garbage line without colon\n\n'), [{ data: '' }]);
+    // Per the WHATWG dispatch rule an empty data buffer never dispatches, so
+    // `event:` alone produces no frame (the event type buffer is just reset).
+    assert.deepEqual(p.push('event: onlyevent\n\n'), []);
+    // Per the SSE spec a colon-less line is a field named by the WHOLE line with
+    // an empty value; `garbage line without colon` is an unknown field → ignored,
+    // and a blank line with an empty buffer dispatches nothing.
+    assert.deepEqual(p.push('garbage line without colon\n\n'), []);
+    // A colon-less `data` line IS the data field with an empty value → dispatches.
+    assert.deepEqual(p.push('data\n\n'), [{ data: '' }]);
     assert.equal(parseSseJson({ data: 'not json' }), null);
     assert.equal(parseSseJson({ data: '   ' }), null);
     assert.deepEqual(parseSseJson({ data: '[1]' }), [1]);

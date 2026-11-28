@@ -17,7 +17,11 @@ export interface SseFrame {
 }
 
 function pushFrame(buffer: { event?: string; data: string[]; id?: string }, out: SseFrame[]): void {
-  if (buffer.data.length === 0 && buffer.event === undefined) {
+  // WHATWG event-stream dispatch: "If the data buffer is an empty string, set
+  // the data buffer and the event type buffer to the empty string and return."
+  // Only a `data` field (even with an empty value) makes the buffer non-empty;
+  // `event:`/`id:` alone never dispatch.
+  if (buffer.data.length === 0) {
     return;
   }
   const frame: SseFrame = {
