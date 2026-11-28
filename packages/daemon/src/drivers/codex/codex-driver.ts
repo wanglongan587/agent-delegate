@@ -121,6 +121,10 @@ export function isCodexBinaryMissing(err: unknown, exitCode: number | null, stde
   if (exitCode !== null && (exitCode === 127 || exitCode === 126)) {
     return true;
   }
+  // systemd-run (Tier 1) reports a missing executable on ITS stderr and exits 1.
+  if (/Failed to find executable/.test(stderrTail)) {
+    return true;
+  }
   return /subreaper-wrapper: (?:command not found|permission denied|failed to spawn)/.test(stderrTail);
 }
 

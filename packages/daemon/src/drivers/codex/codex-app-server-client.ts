@@ -353,6 +353,12 @@ export class CodexAppServerClient {
     }
     this.client.close();
     await this.handle.stop(graceMs);
+    // Await the exit FIRST so exitResult is recorded even when the exit watch's
+    // callbacks are still queued (EPIPE can reject a request before wait() settles).
+    const exit = await this.handle.wait().catch(() => null);
+    if (exit !== null && this.exitResult === null) {
+      this.exitResult = exit;
+    }
     await this.exitWatch;
     if (this.exitResult === null) {
       this.exitResult = await this.handle.wait();
