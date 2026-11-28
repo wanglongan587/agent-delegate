@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { DriverRunDetailResponseSchema } from '@agent-delegate/shared';
-import { api, cleanupDir, makeIsolatedEnv, startM5Daemon } from '../server/m5-test-fixture.js';
+import { api, cleanupDir, makeIsolatedEnv, startM5Daemon } from './m5-test-fixture.js';
 
 /**
  * M6/E1 regression (F13-T2-03): `POST /api/driver-runs` with a non-existent `skillPaths`
