@@ -437,8 +437,10 @@ export class ClaudeCodeDriver {
     const run = async (): Promise<void> => {
       let baseline: WorkspaceBaseline | null = null;
 
-      // Pre-aborted signal: no spawn, resolve `aborted` immediately.
-      if (req.signal?.aborted) {
+      // Strictly-knowable pre-abort: an ALREADY-aborted signal (or an abort requested during the
+      // synchronous section above) is knowable before ANY pre-spawn work — settle `aborted` with
+      // zero spawns and zero side-effecting setup, even when no mounter provides a pre-spawn await.
+      if (abortRequested || req.signal?.aborted) {
         abortRequested = true;
         publishSpawnOutcome(null);
         finish(abortResult(), abortTerminal());

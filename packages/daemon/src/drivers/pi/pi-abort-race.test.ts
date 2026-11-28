@@ -13,6 +13,8 @@
  * BEFORE the harness cleanup.
  */
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it } from 'node:test';
 import type { CanonicalAgentEvent } from '@agent-delegate/shared';
 import type { CaptureBaselineOptions, WorkspaceBaseline } from '../../sandbox/index.js';
@@ -26,7 +28,7 @@ import {
   types,
   waitForCondition,
 } from '../_shared/driver-test-harness.js';
-import { PiDriver, type DriverMounter, type DriverSupervisor, type PiDriverOptions } from './pi-driver.js';
+import { PI_AGENT_DIR_NAME, PiDriver, type DriverMounter, type DriverSupervisor, type PiDriverOptions } from './pi-driver.js';
 
 const T = { timeout: TEST_TIMEOUT_MS };
 /** Upper bound for abort settlement: the driver grace is 3 s, so 10 s is generous but bounded. */
@@ -113,7 +115,11 @@ function baseRequest(h: Harness, overrides: Partial<DriverTurnRequest> = {}): Dr
 }
 
 function makeDriver(h: Harness, extra: Partial<PiDriverOptions> = {}): PiDriver {
-  return new PiDriver({ supervisor: h.supervisor, broker: h.broker, env: h.env, ...extra });
+  // Production shape (m5-serve-config): the driver is ALWAYS constructed with the shared
+  // SandboxMounter, whose `captureWorkspaceBaseline` is the real pre-spawn await that lets an
+  // abort land before `spawnManaged`. The race regressions must model that shape; the explicit
+  // no-mounter case below pins the honest contract for the optional-seam configuration.
+  return new PiDriver({ supervisor: h.supervisor, broker: h.broker, env: h.env, mounter: h.mounter, ...extra });
 }
 
 /** The turn ended `aborted` with exactly one terminal event. */
@@ -259,6 +265,50 @@ describe('M5 PiDriver abort/spawn race (abort must always terminate the turn)', 
       assertAborted(result, events);
       assert.equal(h.supervisor.specs.length, 0, 'a same-tick signal abort must not spawn a CLI');
       await assertNothingLeaked(runId, undefined);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('already-aborted signal → ZERO spawns, ZERO session-dir setup even WITHOUT a mounter', T, async () => {
+    const h = await createHarness('ad-m5-pi-preabort-nomount-');
+    try {
+      const controller = new AbortController();
+      controller.abort(new Error('cancelled before startTurn'));
+      const runId = h.runId('run_pi_preabort_nomount');
+      const agentDir = path.join(h.sandboxDir, PI_AGENT_DIR_NAME);
+      assert.equal(fs.existsSync(agentDir), false, 'precondition: no session dir exists yet');
+      // No mounter: there is NO await before `spawnManaged`, so the only things that can keep
+      // the CLI unspawned and the session dir uncreated are the driver's own strictly-knowable
+      // pre-abort checks (synchronous setup skip + top-of-run `req.signal?.aborted`).
+      const handle = makeDriver(h, { mounter: undefined }).startTurn(baseRequest(h, { runId, signal: controller.signal }));
+      const result = await bounded(handle.result, ABORT_BUDGET_MS, 'pre-aborted (no mounter) result');
+      const events = await bounded(collect(handle), ABORT_BUDGET_MS, 'pre-aborted (no mounter) events');
+      assertAborted(result, events);
+      assert.deepEqual(types(events), ['turn_started', 'turn_failed']);
+      assert.equal(h.supervisor.specs.length, 0, 'an already-aborted signal must never spawn a CLI');
+      assert.equal(fs.existsSync(agentDir), false, 'a cancelled turn must not create the Pi session dir');
+      await assertNothingLeaked(runId, undefined);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('no mounter seam → abort before the spawn is honest spawn-then-stop (one child, stopped, reaped)', T, async () => {
+    const h = await createHarness('ad-m5-pi-nomount-');
+    try {
+      const runId = h.runId('run_pi_nomount');
+      // Without the optional `mounter` seam there is no await between `startTurn` and
+      // `spawnManaged`, so a same-tick `abort()` legitimately lands after the spawn was issued.
+      // The contract for that configuration is: exactly one child, stopped through the grace path,
+      // reaped, and exactly one terminal `aborted` — never a dangling turn.
+      const handle = makeDriver(h, { mounter: undefined }).startTurn(baseRequest(h, { runId }));
+      void handle.abort();
+      const result = await bounded(handle.result, ABORT_BUDGET_MS, 'no-mounter result');
+      const events = await bounded(collect(handle), ABORT_BUDGET_MS, 'no-mounter events');
+      assertAborted(result, events);
+      assert.equal(h.supervisor.specs.length, 1, 'spawn-then-stop is the contract without a pre-spawn await');
+      await assertNothingLeaked(runId, h.supervisor.handles[0]);
     } finally {
       await h.cleanup();
     }

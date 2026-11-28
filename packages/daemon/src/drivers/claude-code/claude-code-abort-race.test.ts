@@ -111,7 +111,11 @@ function baseRequest(h: Harness, overrides: Partial<DriverTurnRequest> = {}): Dr
 }
 
 function makeDriver(h: Harness, extra: Partial<ClaudeCodeDriverOptions> = {}): ClaudeCodeDriver {
-  return new ClaudeCodeDriver({ supervisor: h.supervisor, broker: h.broker, env: h.env, ...extra });
+  // Production shape (m5-serve-config): the driver is ALWAYS constructed with the shared
+  // SandboxMounter, whose `captureWorkspaceBaseline` is the real pre-spawn await that lets an
+  // abort land before `spawnManaged`. The race regressions must model that shape; the explicit
+  // no-mounter case below pins the honest contract for the optional-seam configuration.
+  return new ClaudeCodeDriver({ supervisor: h.supervisor, broker: h.broker, env: h.env, mounter: h.mounter, ...extra });
 }
 
 /** The turn ended `aborted` with exactly one terminal event, and no process is left behind. */
@@ -257,6 +261,46 @@ describe('M5 ClaudeCodeDriver abort/spawn race (abort must always terminate the 
       assertAborted(result, events);
       assert.equal(h.supervisor.specs.length, 0, 'a same-tick signal abort must not spawn a CLI');
       await assertNothingLeaked(h, runId, undefined);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('already-aborted signal → ZERO spawns even WITHOUT a mounter (strictly-knowable top-of-run check)', T, async () => {
+    const h = await createHarness('ad-m5-claude-preabort-nomount-');
+    try {
+      const controller = new AbortController();
+      controller.abort(new Error('cancelled before startTurn'));
+      const runId = h.runId('run_claude_preabort_nomount');
+      // No mounter: there is NO await before `spawnManaged`, so the only thing that can keep the
+      // CLI unspawned here is the driver's own top-of-run `req.signal?.aborted` check.
+      const handle = makeDriver(h, { mounter: undefined }).startTurn(baseRequest(h, { runId, signal: controller.signal }));
+      const result = await bounded(handle.result, ABORT_BUDGET_MS, 'pre-aborted (no mounter) result');
+      const events = await bounded(collect(handle), ABORT_BUDGET_MS, 'pre-aborted (no mounter) events');
+      assertAborted(result, events);
+      assert.deepEqual(types(events), ['turn_started', 'turn_failed']);
+      assert.equal(h.supervisor.specs.length, 0, 'an already-aborted signal must never spawn a CLI');
+      await assertNothingLeaked(h, runId, undefined);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('no mounter seam → abort before the spawn is honest spawn-then-stop (one child, stopped, reaped)', T, async () => {
+    const h = await createHarness('ad-m5-claude-nomount-');
+    try {
+      const runId = h.runId('run_claude_nomount');
+      // Without the optional `mounter` seam there is no await between `startTurn` and
+      // `spawnManaged`, so a same-tick `abort()` legitimately lands after the spawn was issued.
+      // The contract for that configuration is: exactly one child, stopped through the grace path,
+      // reaped, and exactly one terminal `aborted` — never a dangling turn.
+      const handle = makeDriver(h, { mounter: undefined }).startTurn(baseRequest(h, { runId }));
+      void handle.abort();
+      const result = await bounded(handle.result, ABORT_BUDGET_MS, 'no-mounter result');
+      const events = await bounded(collect(handle), ABORT_BUDGET_MS, 'no-mounter events');
+      assertAborted(result, events);
+      assert.equal(h.supervisor.specs.length, 1, 'spawn-then-stop is the contract without a pre-spawn await');
+      await assertNothingLeaked(h, runId, h.supervisor.handles[0]);
     } finally {
       await h.cleanup();
     }

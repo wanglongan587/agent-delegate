@@ -275,16 +275,23 @@ export class PiDriver {
     const env = req.env ?? this.env;
     const plan = buildPiTurnPlan(req, { env });
 
+    // An ALREADY-aborted signal is strictly knowable here: a cancelled turn performs NO
+    // side-effecting setup (no session directory is created), and the run body settles
+    // `aborted` with zero spawns.
+    const preAborted = req.signal?.aborted === true;
+
     // 0700 private directory for the session file. `ensurePrivateDirectory` never creates
     // ancestors (and never changes ancestor permissions), so missing ancestors are created
     // first — the same two-step pattern `SandboxMounter` uses — then the agent dir is hardened.
-    try {
-      fs.mkdirSync(path.dirname(plan.agentDir), { recursive: true });
-      ensurePrivateDirectory(plan.agentDir);
-    } catch (err) {
-      throw new Error(
-        `PiDriver could not prepare the session directory "${plan.agentDir}": ${err instanceof Error ? err.message : String(err)}`,
-      );
+    if (!preAborted) {
+      try {
+        fs.mkdirSync(path.dirname(plan.agentDir), { recursive: true });
+        ensurePrivateDirectory(plan.agentDir);
+      } catch (err) {
+        throw new Error(
+          `PiDriver could not prepare the session directory "${plan.agentDir}": ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
     }
 
     const queue = new AsyncEventQueue<CanonicalAgentEvent>();
@@ -429,7 +436,10 @@ export class PiDriver {
     const run = async (): Promise<void> => {
       let baseline: WorkspaceBaseline | null = null;
 
-      if (req.signal?.aborted) {
+      // Strictly-knowable pre-abort: an ALREADY-aborted signal (or an abort requested during the
+      // synchronous section above) is knowable before ANY pre-spawn work — settle `aborted` with
+      // zero spawns and zero side-effecting setup, even when no mounter provides a pre-spawn await.
+      if (abortRequested || req.signal?.aborted) {
         abortRequested = true;
         publishSpawnOutcome(null);
         finish(abortResult(), abortTerminal());
