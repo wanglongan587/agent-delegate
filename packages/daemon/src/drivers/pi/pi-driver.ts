@@ -312,6 +312,22 @@ export class PiDriver {
     let abortRequested = false;
     let abortPromise: Promise<void> | null = null;
     let removeSignalListener: (() => void) | null = null;
+    // Latch for the spawn window: an abort requested BEFORE `spawnManaged` resolves has no handle
+    // to stop. It waits here and is RE-APPLIED to the handle the run path publishes, instead of
+    // caching a resolved no-op promise (which left `result` unresolved forever and leaked the child
+    // until `shutdownAll()`; `disposeSession()` inherited the same trap).
+    let resolveSpawnOutcome!: (handle: ManagedProcessHandle | null) => void;
+    const spawnOutcome = new Promise<ManagedProcessHandle | null>((resolve) => {
+      resolveSpawnOutcome = resolve;
+    });
+    let spawnPublished = false;
+    const publishSpawnOutcome = (handle: ManagedProcessHandle | null): void => {
+      if (spawnPublished) {
+        return;
+      }
+      spawnPublished = true;
+      resolveSpawnOutcome(handle);
+    };
 
     const doAbort = (): Promise<void> => {
       abortRequested = true;
@@ -320,15 +336,28 @@ export class PiDriver {
       }
       abortPromise = (async () => {
         this.broker.expirePendingForRun(runId, 'Turn aborted before permission was resolved.');
-        const h = handleRef;
-        if (h !== null) {
-          await h.stop(DEFAULT_PI_GRACE_MS).catch(() => {});
+        const live = handleRef;
+        if (live !== null) {
+          await live.stop(DEFAULT_PI_GRACE_MS).catch(() => {});
+          return;
+        }
+        // No handle YET: wait for the spawn window to close (the run path settles the latch on
+        // EVERY exit: pre-aborted, baseline failure, spawn failure, spawned) and stop what exists.
+        const spawned = await spawnOutcome;
+        if (spawned !== null) {
+          await spawned.stop(DEFAULT_PI_GRACE_MS).catch(() => {});
         }
       })();
       return abortPromise;
     };
 
+    // Exactly ONE terminal event and ONE `result` resolution, whatever the abort/spawn interleaving.
+    let settled = false;
     const finish = (result: DriverTurnResult, terminal: CanonicalAgentEvent | null): void => {
+      if (settled) {
+        return;
+      }
+      settled = true;
       if (terminal !== null) {
         // Terminal event is pushed BEFORE `result` resolves.
         queue.push(terminal);
@@ -402,6 +431,7 @@ export class PiDriver {
 
       if (req.signal?.aborted) {
         abortRequested = true;
+        publishSpawnOutcome(null);
         finish(abortResult(), abortTerminal());
         return;
       }
@@ -411,12 +441,14 @@ export class PiDriver {
           baseline = await this.mounter.captureWorkspaceBaseline(plan.cwd, { requireGitRepo: false });
         }
       } catch (err) {
+        publishSpawnOutcome(null);
         failWithError(err, null);
         return;
       }
 
       if (abortRequested || req.signal?.aborted) {
         abortRequested = true;
+        publishSpawnOutcome(null);
         finish(abortResult(), abortTerminal());
         return;
       }
@@ -444,10 +476,26 @@ export class PiDriver {
           },
         });
       } catch (err) {
+        publishSpawnOutcome(null);
         failWithError(err, null);
         return;
       }
       handleRef = spawned;
+      // The handle now exists: release any abort that arrived during the spawn window BEFORE the
+      // stdin close below, so `abort()` / `disposeSession()` / an external signal act on it.
+      publishSpawnOutcome(spawned);
+
+      // Abort racing the spawn: the process is running and nothing was delivered to it. Stop it
+      // through the normal grace path and finalize `aborted` — never leave it running.
+      if (abortRequested || req.signal?.aborted) {
+        abortRequested = true;
+        handleRef = null;
+        await spawned.stop(DEFAULT_PI_GRACE_MS).catch(() => {});
+        await spawned.wait().catch(() => null);
+        this.broker.expirePendingForRun(runId, 'Turn aborted before permission was resolved.');
+        finish(abortResult(), abortTerminal());
+        return;
+      }
 
       // Pi takes the prompt positionally; stdin is never used → close immediately.
       try {

@@ -299,6 +299,39 @@ export class ClaudeCodeDriver {
     let abortPromise: Promise<void> | null = null;
     let registeredMcp = false;
     let removeSignalListener: (() => void) | null = null;
+    // Latch for the spawn window. An abort that lands BEFORE `spawnManaged` resolves cannot stop a
+    // handle that does not exist yet; it waits here and is then RE-APPLIED to the handle the run
+    // path publishes. `abort()` / an external `AbortSignal` / `disposeSession()` all funnel through
+    // `doAbort`, so none of them may resolve into a cached "no handle" no-op (that used to leave
+    // `result` unresolved forever and leak the child until `shutdownAll()`).
+    let resolveSpawnOutcome!: (handle: ManagedProcessHandle | null) => void;
+    const spawnOutcome = new Promise<ManagedProcessHandle | null>((resolve) => {
+      resolveSpawnOutcome = resolve;
+    });
+    let spawnPublished = false;
+    const publishSpawnOutcome = (handle: ManagedProcessHandle | null): void => {
+      if (spawnPublished) {
+        return;
+      }
+      spawnPublished = true;
+      resolveSpawnOutcome(handle);
+    };
+
+    /**
+     * Graceful CLI interrupt. Resolves as soon as the interrupt frame has been handed to the pipe
+     * (or immediately when stdin is already closed) — it never waits for a backpressured drain,
+     * because `stop()` below is authoritative and must not be blocked by a child that stops reading.
+     */
+    const interruptCli = (handle: ManagedProcessHandle): Promise<void> => {
+      const frame = `${JSON.stringify({ type: 'control_request', request: { subtype: 'interrupt' } })}\n`;
+      return new Promise<void>((resolve) => {
+        void handle.writeStdin(frame).then(
+          () => resolve(),
+          () => resolve(),
+        );
+        void Promise.resolve().then(resolve);
+      });
+    };
 
     const doAbort = (): Promise<void> => {
       abortRequested = true;
@@ -307,21 +340,33 @@ export class ClaudeCodeDriver {
       }
       abortPromise = (async () => {
         this.broker.expirePendingForRun(runId, 'Turn aborted before permission was resolved.');
-        const h = handleRef;
-        if (h === null) {
+        const live = handleRef;
+        if (live !== null) {
+          await interruptCli(live);
+          await live.stop(DEFAULT_CLAUDE_GRACE_MS).catch(() => {});
           return;
         }
-        try {
-          await h.writeStdin(`${JSON.stringify({ type: 'control_request', request: { subtype: 'interrupt' } })}\n`);
-        } catch {
-          // stdin may already be closed (process exited / EOF); stop() below is authoritative.
+        // No handle YET: wait for the spawn window to close instead of returning a resolved no-op.
+        // The run path settles the latch on every exit (spawn failed / aborted before spawn /
+        // spawned), so this await is always bounded.
+        const spawned = await spawnOutcome;
+        if (spawned === null) {
+          // Nothing was spawned (or the run path already finalized the abort): nothing to stop.
+          return;
         }
-        await h.stop(DEFAULT_CLAUDE_GRACE_MS).catch(() => {});
+        await interruptCli(spawned);
+        await spawned.stop(DEFAULT_CLAUDE_GRACE_MS).catch(() => {});
       })();
       return abortPromise;
     };
 
+    // Exactly ONE terminal event and ONE `result` resolution, whatever the abort/spawn interleaving.
+    let settled = false;
     const finish = (result: DriverTurnResult, terminal: CanonicalAgentEvent | null): void => {
+      if (settled) {
+        return;
+      }
+      settled = true;
       if (terminal !== null) {
         // Terminal event is pushed BEFORE `result` resolves.
         queue.push(terminal);
@@ -395,6 +440,7 @@ export class ClaudeCodeDriver {
       // Pre-aborted signal: no spawn, resolve `aborted` immediately.
       if (req.signal?.aborted) {
         abortRequested = true;
+        publishSpawnOutcome(null);
         finish(abortResult(), abortTerminal());
         return;
       }
@@ -404,7 +450,18 @@ export class ClaudeCodeDriver {
           baseline = await this.mounter.captureWorkspaceBaseline(plan.cwd, { requireGitRepo: false });
         }
       } catch (err) {
+        publishSpawnOutcome(null);
         failWithError(err, null);
+        return;
+      }
+
+      // An abort may have landed while the baseline capture was in flight: never register an MCP
+      // session (or spawn) for a turn that is already cancelled.
+      if (abortRequested || req.signal?.aborted) {
+        abortRequested = true;
+        publishSpawnOutcome(null);
+        this.finalizeMcp(runId, sessionId, registeredMcp);
+        finish(abortResult(), abortTerminal());
         return;
       }
 
@@ -429,6 +486,7 @@ export class ClaudeCodeDriver {
           registeredMcp = true;
           this.registeredMcpSessions.add(sessionId);
         } catch (err) {
+          publishSpawnOutcome(null);
           failWithError(err, null);
           return;
         }
@@ -437,6 +495,7 @@ export class ClaudeCodeDriver {
       // Late abort while we were awaiting the baseline / registration.
       if (abortRequested || req.signal?.aborted) {
         abortRequested = true;
+        publishSpawnOutcome(null);
         this.finalizeMcp(runId, sessionId, registeredMcp);
         finish(abortResult(), abortTerminal());
         return;
@@ -465,11 +524,27 @@ export class ClaudeCodeDriver {
           },
         });
       } catch (err) {
+        publishSpawnOutcome(null);
         this.finalizeMcp(runId, sessionId, registeredMcp);
         failWithError(err, null);
         return;
       }
       handleRef = spawned;
+      // The handle now exists: release any abort that arrived during the spawn window BEFORE the
+      // prompt is delivered, so `abort()` / `disposeSession()` / an external signal act on it.
+      publishSpawnOutcome(spawned);
+
+      // Abort racing the spawn: the process is already running but nothing was delivered to it.
+      // Stop it through the normal grace path and finalize `aborted` — never leave it running.
+      if (abortRequested || req.signal?.aborted) {
+        abortRequested = true;
+        handleRef = null;
+        await spawned.stop(DEFAULT_CLAUDE_GRACE_MS).catch(() => {});
+        await spawned.wait().catch(() => null);
+        this.finalizeMcp(runId, sessionId, registeredMcp);
+        finish(abortResult(), abortTerminal());
+        return;
+      }
 
       // Deliver the prompt as a single stream-json user message, then signal EOF.
       try {
