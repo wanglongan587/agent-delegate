@@ -1,0 +1,352 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import {
+  type AdapterDoctorStatus,
+  type AdapterId,
+  ADAPTER_IDS,
+  DoctorReportSchema,
+} from '@agent-delegate/shared';
+import { DriverRegistry } from '../drivers/core/driver-registry.js';
+import type { AgentDriver, DriverProbeOptions } from '../drivers/core/types.js';
+import { CodexQuotaClient } from './codex-quota-client.js';
+import { computeDoctorOk, detectWsl, DoctorService } from './doctor-service.js';
+
+const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
+const HARNESS_DIR = path.resolve(THIS_DIR, '../../test-harness');
+const FAKE_CODEX = path.join(HARNESS_DIR, 'fake-codex');
+
+const STUB_CAPABILITIES = {
+  interactiveApproval: true,
+  mcpStreamableHttp: true,
+  mcpStdio: true,
+  persistentProcess: true,
+} as const;
+
+interface StubDriverScript {
+  readonly installed: boolean;
+  readonly version?: string;
+  readonly error?: string;
+  readonly probeDelayMs?: number;
+}
+
+function makeStubDriver(adapterId: AdapterId, script: StubDriverScript): AgentDriver & {
+  readonly probeCalls: DriverProbeOptions[];
+} {
+  const probeCalls: DriverProbeOptions[] = [];
+  return {
+    adapterId,
+    capabilities: STUB_CAPABILITIES,
+    probeCalls,
+    async probe(opts) {
+      probeCalls.push(opts ?? {});
+      if (script.probeDelayMs !== undefined) {
+        await new Promise((r) => setTimeout(r, script.probeDelayMs));
+      }
+      if (!script.installed) {
+        return {
+          adapterId,
+          installed: false,
+          executablePath: null,
+          version: null,
+          authStatus: 'unknown',
+          availableModels: [],
+          capabilities: STUB_CAPABILITIES,
+          error: script.error ?? `${adapterId} binary not found.`,
+        };
+      }
+      return {
+        adapterId,
+        installed: true,
+        executablePath: `/usr/bin/${adapterId}`,
+        version: script.version ?? '1.0.0',
+        authStatus: 'unauthenticated',
+        availableModels: [],
+        capabilities: STUB_CAPABILITIES,
+      };
+    },
+    startTurn() {
+      throw new Error('not used by doctor tests');
+    },
+    async resolvePermission() {
+      throw new Error('not used by doctor tests');
+    },
+    async disposeSession() {
+      // No-op stub.
+    },
+  };
+}
+
+function makeTempDir(prefix: string): string {
+  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+}
+
+describe('F20 DoctorService', () => {
+  it('reports all four installed adapters, git, host info and ok=true; forwards probe options to drivers', async () => {
+    const tmp = makeTempDir('ad-doctor-ok-');
+    try {
+      const registry = new DriverRegistry();
+      const drivers = ADAPTER_IDS.map((id) => makeStubDriver(id, { installed: true }));
+      for (const d of drivers) {
+        registry.register(d);
+      }
+      const nowCalls: string[] = [];
+      const service = new DoctorService({
+        registry,
+        quotaClient: new CodexQuotaClient({ env: {} }),
+        stateDir: tmp,
+        supervisorBackend: 'process_group',
+        sqliteWal: true,
+        env: { PATH: process.env['PATH'] ?? '' },
+        userHomeDir: tmp,
+        probeCwd: tmp,
+        defaultTimeoutMs: 5000,
+        now: () => {
+          nowCalls.push('x');
+          return '2026-01-02T03:04:05.000Z';
+        },
+      });
+
+      assert.equal(service.getCachedReport(), null);
+      const report = await service.scan();
+      DoctorReportSchema.parse(report);
+
+      assert.equal(report.ok, true);
+      assert.equal(report.scannedAt, '2026-01-02T03:04:05.000Z');
+      assert.equal(report.stateDir, tmp);
+      assert.equal(report.sqliteWal, true);
+      assert.equal(report.supervisorBackend, 'process_group');
+      assert.equal(report.host.platform, process.platform);
+      assert.equal(report.host.isWsl, detectWsl());
+      assert.equal(report.git.installed, true);
+      assert.match(report.git.version ?? '', /^git version|\d+\.\d+/);
+      assert.equal(report.git.error, undefined);
+      assert.deepEqual(
+        report.adapters.map((a) => a.adapterId),
+        ['claude-code', 'codex', 'opencode', 'pi'],
+      );
+      assert.equal(report.adapters.every((a) => a.installed && !a.error), true);
+      assert.equal(report.adapters.every((a) => a.authStatus === 'unauthenticated'), true);
+
+      // Probe options (env, cwd, userHomeDir, timeoutMs) reach every driver.
+      for (const d of drivers) {
+        assert.equal(d.probeCalls.length, 1);
+        assert.equal(d.probeCalls[0]?.cwd, tmp);
+        assert.equal(d.probeCalls[0]?.userHomeDir, tmp);
+        assert.equal(d.probeCalls[0]?.timeoutMs, 5000);
+        assert.equal(d.probeCalls[0]?.env?.['PATH'], process.env['PATH']);
+      }
+
+      // Cached afterwards.
+      assert.equal(service.getCachedReport(), report);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('marks ok=false when an adapter is missing (installed:false + error) or git is absent', async () => {
+    const tmp = makeTempDir('ad-doctor-missing-');
+    try {
+      const registry = new DriverRegistry();
+      registry.register(makeStubDriver('claude-code', { installed: true }));
+      registry.register(makeStubDriver('codex', { installed: false, error: 'codex: ENOENT' }));
+      registry.register(makeStubDriver('opencode', { installed: true }));
+      registry.register(makeStubDriver('pi', { installed: true }));
+      const service = new DoctorService({
+        registry,
+        quotaClient: new CodexQuotaClient({ env: {} }),
+        stateDir: tmp,
+        supervisorBackend: 'process_group',
+        sqliteWal: true,
+        env: { PATH: process.env['PATH'] ?? '' },
+        userHomeDir: tmp,
+        probeCwd: tmp,
+      });
+      const report = await service.scan();
+      assert.equal(report.ok, false);
+      const codex = report.adapters.find((a) => a.adapterId === 'codex');
+      assert.equal(codex?.installed, false);
+      assert.equal(codex?.error, 'codex: ENOENT');
+      assert.equal(codex?.executablePath, null);
+
+      // Git missing → ok=false even with all adapters installed.
+      const allOk = new DriverRegistry();
+      for (const id of ADAPTER_IDS) {
+        allOk.register(makeStubDriver(id, { installed: true }));
+      }
+      const noGit = new DoctorService({
+        registry: allOk,
+        quotaClient: new CodexQuotaClient({ env: {} }),
+        stateDir: tmp,
+        supervisorBackend: 'process_group',
+        sqliteWal: true,
+        env: { PATH: tmp },
+        userHomeDir: tmp,
+        probeCwd: tmp,
+        gitBinary: path.join(tmp, 'definitely-missing-git'),
+      });
+      const noGitReport = await noGit.scan();
+      assert.equal(noGitReport.ok, false);
+      assert.equal(noGitReport.git.installed, false);
+      assert.equal(typeof noGitReport.git.error, 'string');
+      assert.equal(noGitReport.adapters.every((a) => a.installed), true);
+
+      // Fewer than 4 adapters registered → ok=false (pure function check).
+      assert.equal(
+        computeDoctorOk({
+          git: { installed: true, executablePath: 'git', version: '2.0' },
+          adapters: [report.adapters[0] as AdapterDoctorStatus],
+        }),
+        false,
+      );
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('single-flight: concurrent scans share one probe round; startup scan is fire-and-forget and idempotent', async () => {
+    const tmp = makeTempDir('ad-doctor-singleflight-');
+    try {
+      const registry = new DriverRegistry();
+      let probeRounds = 0;
+      for (const id of ADAPTER_IDS) {
+        registry.register(makeStubDriver(id, { installed: true, probeDelayMs: 40 }));
+      }
+      // Count probe rounds via the claude-code driver (one probe per scan round).
+      const countingDriver = registry.get('claude-code')!;
+      const originalProbe = countingDriver.probe.bind(countingDriver);
+      countingDriver.probe = async (opts) => {
+        probeRounds += 1;
+        return originalProbe(opts);
+      };
+
+      const service = new DoctorService({
+        registry,
+        quotaClient: new CodexQuotaClient({ env: {} }),
+        stateDir: tmp,
+        supervisorBackend: 'process_group',
+        sqliteWal: true,
+        env: { PATH: process.env['PATH'] ?? '' },
+        userHomeDir: tmp,
+        probeCwd: tmp,
+      });
+
+      const startup = service.startStartupScan();
+      const startupAgain = service.startStartupScan();
+      const joined = service.scan();
+      const [a, b, c] = await Promise.all([startup, startupAgain, joined]);
+      assert.equal(probeRounds, 1, 'all concurrent callers must join one in-flight scan');
+      assert.equal(a, b);
+      assert.equal(b, c);
+      assert.equal(service.getCachedReport(), c);
+
+      // After completion a new scan runs a fresh probe round.
+      await service.scan();
+      assert.equal(probeRounds, 2);
+      assert.equal(service.getCachedReport()?.ok, true);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('includeQuota enriches only the codex adapter (24% default, 300-min window, ISO resetsAt) using an isolated HOME auth.json', async () => {
+    const tmp = makeTempDir('ad-doctor-quota-');
+    try {
+      const home = path.join(tmp, 'home');
+      const codexHome = path.join(tmp, 'codex-home');
+      fs.mkdirSync(path.join(home, '.codex'), { recursive: true });
+      fs.mkdirSync(codexHome, { recursive: true });
+      fs.writeFileSync(path.join(codexHome, 'auth.json'), '{"OPENAI_API_KEY":"test"}\n');
+
+      const registry = new DriverRegistry();
+      for (const id of ADAPTER_IDS) {
+        registry.register(makeStubDriver(id, { installed: true }));
+      }
+      const env: NodeJS.ProcessEnv = {
+        PATH: process.env['PATH'] ?? '',
+        HOME: home,
+        TMPDIR: tmp,
+        CODEX_HOME: codexHome,
+        AGENT_DELEGATE_CODEX_BIN: FAKE_CODEX,
+      };
+      const service = new DoctorService({
+        registry,
+        quotaClient: new CodexQuotaClient({ env }),
+        stateDir: tmp,
+        supervisorBackend: 'process_group',
+        sqliteWal: true,
+        env,
+        userHomeDir: home,
+        probeCwd: tmp,
+      });
+
+      const report = await service.scan({ includeQuota: true, timeoutMs: 10_000 });
+      const codex = report.adapters.find((a) => a.adapterId === 'codex');
+      const others = report.adapters.filter((a) => a.adapterId !== 'codex');
+      assert.equal(codex?.quota?.primary?.usedPercent, 24);
+      assert.equal(codex?.quota?.primary?.windowDurationMins, 300);
+      assert.equal(codex?.quota?.secondary?.usedPercent, 12);
+      assert.equal(codex?.quota?.secondary?.windowDurationMins, 10080);
+      assert.equal(codex?.quota?.blocked, false);
+      assert.equal(codex?.quota?.recommendedMaxParallel, 4);
+      assert.match(codex?.quota?.primary?.resetsAt ?? '', /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+      assert.equal(Date.parse(codex?.quota?.primary?.resetsAt ?? '') > Date.now(), true);
+      assert.equal(others.every((a) => a.quota === undefined), true);
+      assert.equal(report.ok, true);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('includeQuota with the rate-limit scenario yields blocked:true and recommendedMaxParallel:0 without failing the scan', async () => {
+    const tmp = makeTempDir('ad-doctor-quota-blocked-');
+    try {
+      const home = path.join(tmp, 'home');
+      fs.mkdirSync(path.join(home, '.codex'), { recursive: true });
+      fs.writeFileSync(path.join(home, '.codex', 'auth.json'), '{}\n');
+
+      const registry = new DriverRegistry();
+      for (const id of ADAPTER_IDS) {
+        registry.register(makeStubDriver(id, { installed: true }));
+      }
+      const env: NodeJS.ProcessEnv = {
+        PATH: process.env['PATH'] ?? '',
+        HOME: home,
+        TMPDIR: tmp,
+        FAKE_CLI_STATE_DIR: path.join(tmp, 'fake-state'),
+        FAKE_CLI_SCENARIO: JSON.stringify({ codex: { scenario: 'rate-limit' } }),
+        AGENT_DELEGATE_CODEX_BIN: FAKE_CODEX,
+      };
+      const service = new DoctorService({
+        registry,
+        quotaClient: new CodexQuotaClient({ env, userHomeDir: home }),
+        stateDir: tmp,
+        supervisorBackend: 'process_group',
+        sqliteWal: true,
+        env,
+        userHomeDir: home,
+        probeCwd: tmp,
+      });
+
+      const report = await service.scan({ includeQuota: true });
+      const codex = report.adapters.find((a) => a.adapterId === 'codex');
+      assert.equal(codex?.quota?.blocked, true);
+      assert.equal(codex?.quota?.recommendedMaxParallel, 0);
+      assert.equal(codex?.quota?.primary?.usedPercent, 100);
+      assert.equal(typeof codex?.quota?.blockedReason, 'string');
+      assert.equal(report.ok, true);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('detectWsl is linux+microsoft-kernel only', () => {
+    assert.equal(detectWsl('5.15.153.1-microsoft-standard-WSL2', 'linux'), true);
+    assert.equal(detectWsl('6.8.0-generic', 'linux'), false);
+    assert.equal(detectWsl('10.0.22631', 'win32'), false);
+    assert.equal(detectWsl('Darwin Kernel 24', 'darwin'), false);
+  });
+});
