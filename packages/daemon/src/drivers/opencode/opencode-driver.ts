@@ -327,9 +327,17 @@ export class OpenCodeDriver implements AgentDriver {
 
     try {
       const resolved = resolveAdapterBinary('opencode', { binaryPath: rt.req.binaryPath, env: rt.env });
+      // A pre-aborted signal (or one fired during setup) must short-circuit
+      // BEFORE any spawn: "aborted with no process".
+      if (rt.abortRequested) {
+        return this.finishAborted(rt, null);
+      }
       const baseline = rt.req.workspaceBound !== false && rt.req.cwd
         ? await this.mounter.captureWorkspaceBaseline(rt.req.cwd, { requireGitRepo: false })
         : null;
+      if (rt.abortRequested) {
+        return this.finishAborted(rt, null);
+      }
 
       try {
         if (this.mode === 'run') {
@@ -475,6 +483,9 @@ export class OpenCodeDriver implements AgentDriver {
     } catch (err) {
       await client.dispose();
       rt.exitCode = client.exit?.exitCode ?? null;
+      if (isOpenCodeBinaryMissing(err, rt.exitCode, client.stderrTail)) {
+        rt.exitCode = null;
+      }
       throw this.classifyStartupError(err, client.stderrTail, binary);
     }
 
@@ -861,9 +872,12 @@ export class OpenCodeDriver implements AgentDriver {
 
   private finishError(rt: TurnRuntime, err: unknown, binary: string): DriverTurnResult {
     const rawMessage = err instanceof Error ? err.message : String(err);
-    const message = isOpenCodeBinaryMissing(err, rt.exitCode, rt.stderrTail)
-      ? describeOpenCodeBinaryMissing(binary)
-      : rawMessage;
+    const binaryMissing = isOpenCodeBinaryMissing(err, rt.exitCode, rt.stderrTail);
+    const message = binaryMissing ? describeOpenCodeBinaryMissing(binary) : rawMessage;
+    if (binaryMissing) {
+      // The CLI never ran; the wrapper's own exit code is not the turn's.
+      rt.exitCode = null;
+    }
     const reason = classifyTurnFailure({
       aborted: false,
       timedOut: false,

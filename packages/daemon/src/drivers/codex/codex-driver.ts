@@ -382,9 +382,17 @@ export class CodexDriver implements AgentDriver {
 
     try {
       const resolved = resolveAdapterBinary('codex', { binaryPath: rt.req.binaryPath, env: rt.env });
+      // A pre-aborted signal (or one fired during setup) must short-circuit
+      // BEFORE any spawn: the contract is "aborted without spawning a turn process".
+      if (rt.abortRequested) {
+        return this.finishAborted(rt, null);
+      }
       const baseline = rt.req.workspaceBound !== false && rt.req.cwd
         ? await this.mounter.captureWorkspaceBaseline(rt.req.cwd, { requireGitRepo: false })
         : null;
+      if (rt.abortRequested) {
+        return this.finishAborted(rt, null);
+      }
 
       try {
         if (this.mode === 'exec') {
@@ -545,6 +553,11 @@ export class CodexDriver implements AgentDriver {
     } catch (err) {
       await client.kill();
       rt.exitCode = client.exit?.exitCode ?? null;
+      // A missing binary is reported with exitCode null (the CLI never ran),
+      // even when the subreaper/systemd wrapper itself exited 127/1.
+      if (isCodexBinaryMissing(err, rt.exitCode, client.stderrTail)) {
+        rt.exitCode = null;
+      }
       throw this.classifyStartupError(err, client.stderrTail, binary);
     }
 
@@ -765,7 +778,9 @@ export class CodexDriver implements AgentDriver {
         }
         if (parsed.kind === 'events') {
           for (const ev of parsed.events) {
-            if (ev.type === 'usage_updated') {
+            if (ev.type === 'text_delta') {
+              rt.text += ev.delta;
+            } else if (ev.type === 'usage_updated') {
               rt.usage = usageFromEvent(ev);
             }
             queue.push(ev);
@@ -952,9 +967,12 @@ export class CodexDriver implements AgentDriver {
 
   private finishError(rt: TurnRuntime, err: unknown, binary: string): DriverTurnResult {
     const rawMessage = err instanceof Error ? err.message : String(err);
-    const message = isCodexBinaryMissing(err, rt.exitCode, rt.stderrTail)
-      ? describeCodexBinaryMissing(binary)
-      : rawMessage;
+    const binaryMissing = isCodexBinaryMissing(err, rt.exitCode, rt.stderrTail);
+    const message = binaryMissing ? describeCodexBinaryMissing(binary) : rawMessage;
+    if (binaryMissing) {
+      // The CLI never ran; the wrapper's own exit code is not the turn's.
+      rt.exitCode = null;
+    }
     const reason = classifyTurnFailure({
       aborted: false,
       timedOut: false,
