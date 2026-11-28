@@ -167,6 +167,18 @@ function safeReadToken(paths: StatePaths): string | null {
 }
 
 async function handleDaemonServeCommand(ctx: CliExecutionContext): Promise<number> {
+  // M5 wiring (drivers, doctor, run service, /mcp) is heavy and driver-adjacent. Start its dynamic
+  // import NOW, without awaiting, so module loading overlaps state-root/SQLite/supervisor/reconcile
+  // work inside runDaemonServe instead of serializing ~227ms of driver imports BEFORE the socket
+  // bind (which made EADDRINUSE failures slow). The import stays dynamic so this module remains
+  // sqlite-free for the other daemon subcommands. `m5-serve-config.ts` module scope is
+  // side-effect-free (imports + declarations only), so early evaluation is safe.
+  const m5ModulePromise = import('../m5-serve-config.js');
+  // If runDaemonServe fails before the configureServer hook awaits the import (e.g. EADDRINUSE or a
+  // state-root error), the rejection must not surface as an unhandled rejection. This settled
+  // variant absorbs it with a documented no-op; the ORIGINAL promise is still awaited inside the
+  // hook so a real module-load failure propagates through configureServer's normal error path.
+  const m5ModuleSettled = m5ModulePromise.catch((): undefined => undefined);
   try {
     const hostOpt = ctx.options['host'] as string | undefined;
     const portOpt = ctx.options['port'] as number | undefined;
@@ -179,9 +191,6 @@ async function handleDaemonServeCommand(ctx: CliExecutionContext): Promise<numbe
 
     // ONLY `daemon serve` dynamically imports the SQLite + Supervisor + DaemonServer runtime.
     const { runDaemonServe } = await import('../daemon-serve-runtime.js');
-    // M5 wiring (drivers, doctor, run service, /mcp) is heavy and driver-adjacent; load lazily so
-    // this module stays sqlite-free for the other daemon subcommands.
-    const { m5ConfigureServer } = await import('../m5-serve-config.js');
     return await runDaemonServe({
       stateDir: ctx.global.stateDir,
       host: listenConfig.host,
@@ -189,12 +198,21 @@ async function handleDaemonServeCommand(ctx: CliExecutionContext): Promise<numbe
       env: ctx.env,
       stdout: ctx.stdout,
       signal: ctx.signal,
-      configureServer: m5ConfigureServer({ env: ctx.env }),
+      // Invoked strictly BEFORE server.start(): routes are registered before bind/daemon.json/
+      // listening state (zero startup race window), and the returned dispose is awaited on both
+      // shutdown and startup-error rollback by the runtime.
+      configureServer: async (configureCtx) => {
+        const { m5ConfigureServer } = await m5ModulePromise;
+        return m5ConfigureServer({ env: ctx.env })(configureCtx);
+      },
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     writeErrorLine(ctx.stderr, msg);
     return 1;
+  } finally {
+    // Ensure the floating import always has an awaited consumer even when the hook never ran.
+    await m5ModuleSettled;
   }
 }
 
