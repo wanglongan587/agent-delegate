@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import { DaemonStatusResponseSchema } from '@agent-delegate/shared';
 import { readDaemonInfo, removeDaemonInfoIfMatches } from '../../config/daemon-info.js';
@@ -166,6 +167,54 @@ function safeReadToken(paths: StatePaths): string | null {
   }
 }
 
+/**
+ * Fast-fail port availability probe for `daemon serve` (optimization ONLY — the real
+ * `DaemonServer` bind remains the sole authority).
+ *
+ * Binding a throwaway `net.Server` costs ~1ms, while importing the SQLite runtime + the M5
+ * driver graph costs hundreds of ms. Probing FIRST lets a busy port (EADDRINUSE) or a
+ * privileged port (EACCES) fail with the SAME Node listen-error message the real bind would
+ * produce, WITHOUT paying those imports. TOCTOU-safe by construction: if the port is taken
+ * between this probe and the real bind, the real bind still fails with the identical error
+ * path; probe success never skips or weakens any validation.
+ *
+ * Returns the listen `Error` when the probe itself failed with EADDRINUSE/EACCES (caller
+ * reports it verbatim and exits 1 before any heavy import). Returns `null` when the port
+ * looked bindable, when the port is ephemeral (`0`) or the host is ambiguous (`localhost`),
+ * or when the probe hit any OTHER error — in those cases the probe stays silent and the real
+ * runtime/bind path decides, so the probe can never be the thing that rejects a config.
+ */
+async function probeServePortAvailability(host: string, port: number): Promise<Error | null> {
+  if (port === 0 || (host !== '127.0.0.1' && host !== '::1')) {
+    return null;
+  }
+  const probe = net.createServer();
+  probe.unref();
+  return await new Promise<Error | null>((resolve) => {
+    const finish = (result: Error | null): void => {
+      probe.off('error', onError);
+      probe.off('listening', onListening);
+      if (probe.listening) {
+        probe.close(() => {
+          resolve(result);
+        });
+      } else {
+        resolve(result);
+      }
+    };
+    const onError = (err: Error): void => {
+      const code = getErrnoCode(err);
+      finish(code === 'EADDRINUSE' || code === 'EACCES' ? err : null);
+    };
+    const onListening = (): void => {
+      finish(null);
+    };
+    probe.once('error', onError);
+    probe.once('listening', onListening);
+    probe.listen({ host, port, exclusive: true });
+  });
+}
+
 async function handleDaemonServeCommand(ctx: CliExecutionContext): Promise<number> {
   try {
     const hostOpt = ctx.options['host'] as string | undefined;
@@ -176,6 +225,17 @@ async function handleDaemonServeCommand(ctx: CliExecutionContext): Promise<numbe
       port: portOpt,
       env: ctx.env,
     });
+
+    // Fast-fail busy/privileged ports BEFORE any heavy import (optimization only; the real
+    // bind below is authoritative — see probeServePortAvailability). `daemon start` spawns
+    // this same serve entry, so both paths benefit. Error message is Node's own listen error
+    // (e.g. "listen EADDRINUSE: address already in use 127.0.0.1:<port>"), identical to what
+    // the real bind would report; nothing is written to the state root on this path.
+    const probeError = await probeServePortAvailability(listenConfig.host, listenConfig.port);
+    if (probeError !== null) {
+      writeErrorLine(ctx.stderr, probeError.message);
+      return 1;
+    }
 
     // ONLY `daemon serve` dynamically imports the SQLite + Supervisor + DaemonServer runtime.
     const { runDaemonServe } = await import('../daemon-serve-runtime.js');
