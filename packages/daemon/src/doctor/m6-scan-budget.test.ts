@@ -100,8 +100,10 @@ function makeBudgetRespectingHungStub(adapterId: AdapterId): AgentDriver & {
 
 /** Reads the private single-flight slots for leak assertions without widening the public API. */
 function flightSlots(service: DoctorService): { inflight: unknown; quotaInflight: unknown } {
-  const slots: Record<string, unknown> = Object(service);
-  return { inflight: slots['inflight'], quotaInflight: slots['quotaInflight'] };
+  return {
+    inflight: Reflect.get(service, 'inflight'),
+    quotaInflight: Reflect.get(service, 'quotaInflight'),
+  };
 }
 
 /**
@@ -150,6 +152,9 @@ describe('M6: doctor scan joins are bounded by the caller timeoutMs', { timeout:
       assert.equal(hung.probeCalls.length, 2);
       assert.deepEqual(hung.probeCalls.map((c) => c.timeoutMs), [10_000, 1500]);
 
+      // publishCacheIfNewest: the strict (newer) report is the cache right after it settles.
+      assert.equal(service.getCachedReport(), strict, 'the fresher strict-budget report must be cached');
+
       // No slot leak on the strict path.
       const slotsAfterStrict = flightSlots(service);
       assert.equal(slotsAfterStrict.quotaInflight, null, 'quotaInflight must be cleared after the strict scan settles');
@@ -158,6 +163,10 @@ describe('M6: doctor scan joins are bounded by the caller timeoutMs', { timeout:
       // The startup scan still completes on its OWN budget and reports its own diagnostic.
       const startupReport = await startup;
       assert.match(startupReport.adapters.find((a) => a.adapterId === 'pi')?.error ?? '', /timed out after 10000ms/i);
+      // publishCacheIfNewest: the superseded (older-started) startup report must NOT clobber
+      // the fresher strict report in the cache.
+      assert.notEqual(startupReport, strict);
+      assert.equal(service.getCachedReport(), strict, 'abandoned looser scan must not overwrite the newer cached report');
       const slotsAfterStartup = flightSlots(service);
       assert.equal(slotsAfterStartup.inflight, null, 'inflight must be cleared after the startup scan settles');
       assert.equal(slotsAfterStartup.quotaInflight, null);
