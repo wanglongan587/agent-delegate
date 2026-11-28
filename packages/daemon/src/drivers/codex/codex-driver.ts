@@ -552,11 +552,18 @@ export class CodexDriver implements AgentDriver {
       await client.start();
     } catch (err) {
       await client.kill();
-      rt.exitCode = client.exit?.exitCode ?? null;
-      // A missing binary is reported with exitCode null (the CLI never ran),
-      // even when the subreaper/systemd wrapper itself exited 127/1.
-      if (isCodexBinaryMissing(err, rt.exitCode, client.stderrTail)) {
+      const exited = client.exit;
+      rt.exitCode = exited?.exitCode ?? null;
+      // When the managed process already exited, the exit record (wrapper
+      // stderr included) is the authoritative binary-missing evidence — the
+      // surfaced error may just be the resulting EPIPE/TRANSPORT_CLOSED.
+      const exitStderr = exited !== null ? readStderrTail(exited.stderrPath, client.stderrTail) : client.stderrTail;
+      const missing =
+        isCodexBinaryMissing(err, rt.exitCode, client.stderrTail) ||
+        (exited !== null && isCodexBinaryMissing(null, exited.exitCode, exitStderr));
+      if (missing) {
         rt.exitCode = null;
+        throw new Error(describeCodexBinaryMissing(binary));
       }
       throw this.classifyStartupError(err, client.stderrTail, binary);
     }

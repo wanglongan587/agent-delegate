@@ -482,9 +482,15 @@ export class OpenCodeDriver implements AgentDriver {
       await client.start();
     } catch (err) {
       await client.dispose();
-      rt.exitCode = client.exit?.exitCode ?? null;
-      if (isOpenCodeBinaryMissing(err, rt.exitCode, client.stderrTail)) {
+      const exited = client.exit;
+      rt.exitCode = exited?.exitCode ?? null;
+      const exitStderr = exited !== null ? readStderrTail(exited.stderrPath, client.stderrTail) : client.stderrTail;
+      const missing =
+        isOpenCodeBinaryMissing(err, rt.exitCode, client.stderrTail) ||
+        (exited !== null && isOpenCodeBinaryMissing(null, exited.exitCode, exitStderr));
+      if (missing) {
         rt.exitCode = null;
+        throw new Error(describeOpenCodeBinaryMissing(binary));
       }
       throw this.classifyStartupError(err, client.stderrTail, binary);
     }
