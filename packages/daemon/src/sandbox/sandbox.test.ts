@@ -3126,12 +3126,15 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
   it('Iteration 9 regressions (F13): supplied roots resolve in physical component order (symlink before `..`), missing / non-Git behaviour preserved', async () => {
     const tmpBase = makeTempDir('ad-m4-r9-f13-root-');
     try {
-      // tmpBase/phys is a Git repository; tmpBase/lex/link -> ../phys (relative symlink).
+      // tmpBase/phys is a Git repository with a plain subdirectory `child`; tmpBase/lex/link ->
+      // ../phys/child (relative symlink). `lex/link/..` is lexically `lex` (a NON-Git directory)
+      // but physically `phys` (the repository): kernel order expands the link first.
       const phys = path.join(tmpBase, 'phys');
       const lex = path.join(tmpBase, 'lex');
       initGitRepo(phys);
+      fs.mkdirSync(path.join(phys, 'child'), { recursive: true });
       fs.mkdirSync(lex, { recursive: true });
-      fs.symlinkSync(path.join('..', 'phys'), path.join(lex, 'link'));
+      fs.symlinkSync(path.join('..', 'phys', 'child'), path.join(lex, 'link'));
       const spelledRoot = `${lex}/link/..`;
       // Lexical collapse would yield tmpBase/lex (a NON-Git directory); kernel order yields
       // tmpBase/phys (the repository). All three entry points must see the physical root.
