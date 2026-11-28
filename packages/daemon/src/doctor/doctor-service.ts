@@ -163,9 +163,11 @@ export class DoctorService {
   /**
    * Returns the cached report when available, otherwise triggers (or joins) a scan on demand.
    * Used by `GET /api/doctor` so the first call never fails with `DOCTOR_NOT_SCANNED`.
+   * An `includeQuota` request never returns a quota-less cache: it triggers a quota-bearing
+   * scan (which reuses any in-flight base scan) instead.
    */
   async getOrScan(opts: DoctorScanOptions = {}): Promise<DoctorReport> {
-    if (this.cached !== null) {
+    if (this.cached !== null && !(opts.includeQuota === true && !this.cachedIncludesQuota)) {
       return this.cached;
     }
     return this.scan(opts);

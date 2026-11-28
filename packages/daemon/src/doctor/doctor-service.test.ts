@@ -343,6 +343,75 @@ describe('F20 DoctorService', () => {
     }
   });
 
+  it('quota race: includeQuota scan joining the in-flight startup scan still returns quota; quota callers single-flight; quota-less cache never answers a quota request', async () => {
+    const tmp = makeTempDir('ad-doctor-quotarace-');
+    try {
+      const home = path.join(tmp, 'home');
+      fs.mkdirSync(path.join(home, '.codex'), { recursive: true });
+      fs.writeFileSync(path.join(home, '.codex', 'auth.json'), '{"OPENAI_API_KEY":"test"}\n');
+
+      const registry = new DriverRegistry();
+      let probeRounds = 0;
+      for (const id of ADAPTER_IDS) {
+        registry.register(makeStubDriver(id, { installed: true, probeDelayMs: 60 }));
+      }
+      const countingDriver = registry.get('claude-code')!;
+      const originalProbe = countingDriver.probe.bind(countingDriver);
+      countingDriver.probe = async (opts) => {
+        probeRounds += 1;
+        return originalProbe(opts);
+      };
+
+      const env: NodeJS.ProcessEnv = {
+        PATH: process.env['PATH'] ?? '',
+        HOME: home,
+        TMPDIR: tmp,
+        FAKE_CLI_STATE_DIR: path.join(tmp, 'fake-state'),
+        AGENT_DELEGATE_CODEX_BIN: FAKE_CODEX,
+      };
+      const service = new DoctorService({
+        registry,
+        quotaClient: new CodexQuotaClient({ env, userHomeDir: home }),
+        stateDir: tmp,
+        supervisorBackend: 'process_group',
+        sqliteWal: true,
+        env,
+        userHomeDir: home,
+        probeCwd: tmp,
+      });
+
+      // Fire-and-forget startup scan (quota-less), then TWO quota scans race it.
+      const startup = service.startStartupScan();
+      const quotaA = service.scan({ includeQuota: true });
+      const quotaB = service.scan({ includeQuota: true });
+      const [baseReport, reportA, reportB] = await Promise.all([startup, quotaA, quotaB]);
+
+      // The base startup report has no quota; both quota callers get the enriched report.
+      assert.equal(baseReport.adapters.find((a) => a.adapterId === 'codex')?.quota, undefined);
+      assert.equal(reportA, reportB, 'concurrent quota callers must share one quota-bearing scan');
+      const codex = reportA.adapters.find((a) => a.adapterId === 'codex');
+      assert.equal(codex?.quota?.primary?.usedPercent, 24);
+      assert.equal(reportA.adapters.filter((a) => a.adapterId !== 'codex').every((a) => a.quota === undefined), true);
+      assert.equal(probeRounds, 1, 'quota scan must reuse the in-flight base probe round, never duplicate it');
+      assert.equal(service.getCachedReport(), reportA, 'quota-enriched report becomes the cache');
+
+      // getOrScan({includeQuota:true}) hits the quota-bearing cache without a new probe round.
+      const cachedQuota = await service.getOrScan({ includeQuota: true });
+      assert.equal(cachedQuota, reportA);
+      assert.equal(probeRounds, 1);
+
+      // A later quota-less scan overwrites the cache; a quota request must NOT be answered from it.
+      await service.scan();
+      assert.equal(probeRounds, 2);
+      assert.equal(service.getCachedReport()?.adapters.find((a) => a.adapterId === 'codex')?.quota, undefined);
+      const refreshed = await service.getOrScan({ includeQuota: true });
+      assert.equal(probeRounds, 3, 'quota-less cache must trigger a fresh quota-bearing scan');
+      assert.equal(refreshed.adapters.find((a) => a.adapterId === 'codex')?.quota?.primary?.usedPercent, 24);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
   it('detectWsl is linux+microsoft-kernel only', () => {
     assert.equal(detectWsl('5.15.153.1-microsoft-standard-WSL2', 'linux'), true);
     assert.equal(detectWsl('6.8.0-generic', 'linux'), false);

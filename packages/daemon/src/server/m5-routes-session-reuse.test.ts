@@ -10,6 +10,7 @@ import {
   cleanupDir,
   isTerminal,
   makeIsolatedEnv,
+  rawHttpRequest,
   waitForRunStatus,
   type IsolatedEnv,
 } from './m5-test-fixture.js';
@@ -21,12 +22,13 @@ interface McpRpcResponse {
 }
 
 async function mcpPost(
-  baseUrl: string,
+  handle: BundleDaemon['handle'],
   token: string,
   body: unknown,
 ): Promise<{ status: number; body: unknown }> {
-  const res = await fetch(`${baseUrl}/mcp`, {
+  const res = await rawHttpRequest(handle, {
     method: 'POST',
+    path: '/mcp',
     headers: {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
@@ -34,8 +36,7 @@ async function mcpPost(
     },
     body: JSON.stringify(body),
   });
-  const text = await res.text();
-  return { status: res.status, body: text.trim().length > 0 ? JSON.parse(text) : null };
+  return { status: res.status, body: res.text.trim().length > 0 ? JSON.parse(res.text) : null };
 }
 
 function readSessionToken(sandboxesDir: string, sessionId: string): string {
@@ -125,7 +126,7 @@ describe('F20 session reuse: allow_session persists across two turns via the API
       // Completed turn kept the MCP session registered with the SAME token (no revoke).
       assert.equal(bundle.mcpServer.hasSession(sessionId), true, 'completed turn must keep the MCP session');
       assert.equal(bundle.mcpServer.getSession(sessionId)?.runId, first.body.runId);
-      const alive = await mcpPost(handle.address.baseUrl, token1, {
+      const alive = await mcpPost(handle, token1, {
         jsonrpc: '2.0',
         id: 1,
         method: 'tools/list',
@@ -166,7 +167,7 @@ describe('F20 session reuse: allow_session persists across two turns via the API
       // Explicit session disposal revokes the token AND clears allow_session grants.
       await bundle.runs.disposeSession(sessionId);
       assert.equal(bundle.mcpServer.hasSession(sessionId), false);
-      const revoked = await mcpPost(handle.address.baseUrl, token1, {
+      const revoked = await mcpPost(handle, token1, {
         jsonrpc: '2.0',
         id: 2,
         method: 'tools/list',
@@ -224,17 +225,20 @@ describe('F20 session reuse: allow_session persists across two turns via the API
       });
       assert.equal(second.status, 202);
       await waitForRunStatus(handle, second.body.runId, (s) => s === 'running', 30_000);
-      const aborted = await api<{ aborted: boolean; status: string }>(handle, 'POST', `/api/driver-runs/${second.body.runId}/abort`);
+      const aborted = await api<{ runId: string; aborted: boolean; status: string }>(handle, 'POST', `/api/driver-runs/${second.body.runId}/abort`);
       assert.equal(aborted.status, 200);
-      assert.deepEqual(aborted.body, { aborted: true, status: 'aborted' });
+      // Parent-approved correction: the frozen AbortDriverRunResponseSchema (shared/api/driver-runs.ts)
+      // REQUIRES runId (PROJECT.md documents { runId, aborted, status }); the previous expectation
+      // omitted it. This matches the wire contract exactly, like every other abort deepEqual.
+      assert.deepEqual(aborted.body, { runId: second.body.runId, aborted: true, status: 'aborted' });
       assert.equal(bundle.mcpServer.hasSession(sessionId), false, 'aborted turn must revoke the retained session');
-      const res = await fetch(`${handle.address.baseUrl}/mcp`, {
+      const res = await rawHttpRequest(handle, {
         method: 'POST',
+        path: '/mcp',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
       });
       assert.equal(res.status, 401);
-      await res.text();
     } finally {
       await handle.shutdown();
       await cleanupDir(iso.tmp);

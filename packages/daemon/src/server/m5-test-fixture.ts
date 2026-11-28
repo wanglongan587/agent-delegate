@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -84,20 +85,85 @@ export function apiHeaders(handle: RunningDaemonHandle): Record<string, string> 
   return { Authorization: `Bearer ${handle.daemonToken}` };
 }
 
+export interface RawHttpRequestOptions {
+  readonly method: 'GET' | 'POST' | 'DELETE';
+  readonly path: string;
+  readonly headers?: Readonly<Record<string, string>>;
+  /** Raw request body sent verbatim (string) — lets tests send intentionally invalid JSON. */
+  readonly body?: string;
+  readonly timeoutMs?: number;
+}
+
+export interface RawHttpResponse {
+  readonly status: number;
+  readonly headers: http.IncomingHttpHeaders;
+  readonly text: string;
+}
+
+/**
+ * Raw `node:http` transport for the M5 integration tests. `fetch`/undici silently DROPS forbidden
+ * headers (notably `Host`), which would make anti-DNS-rebinding assertions untestable (the server
+ * would see the good default Host and answer 200 instead of 403). `node:http` sends exactly the
+ * headers we specify, so bad-Host requests really reach the daemon. Locally implemented on purpose:
+ * `tests/e2e/**` is owned by M6 and must never be imported here.
+ */
+export function rawHttpRequest(
+  handle: RunningDaemonHandle,
+  options: RawHttpRequestOptions,
+): Promise<RawHttpResponse> {
+  const bodyBuffer = options.body !== undefined ? Buffer.from(options.body, 'utf8') : undefined;
+  const headers: Record<string, string | number> = { Connection: 'close', ...options.headers };
+  if (bodyBuffer !== undefined) {
+    headers['Content-Length'] = bodyBuffer.byteLength;
+  }
+  return new Promise<RawHttpResponse>((resolve, reject) => {
+    const req = http.request(
+      {
+        hostname: handle.address.host,
+        port: handle.address.port,
+        path: options.path,
+        method: options.method,
+        agent: false,
+        headers,
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('error', reject);
+        res.on('end', () => {
+          resolve({
+            status: res.statusCode ?? 0,
+            headers: res.headers,
+            text: Buffer.concat(chunks).toString('utf8'),
+          });
+        });
+      },
+    );
+    req.setTimeout(options.timeoutMs ?? 30_000, () => {
+      req.destroy(new Error(`raw ${options.method} ${options.path} timed out`));
+    });
+    req.on('error', reject);
+    if (bodyBuffer !== undefined) {
+      req.write(bodyBuffer);
+    }
+    req.end();
+  });
+}
+
 export async function api<T = unknown>(
   handle: RunningDaemonHandle,
   method: 'GET' | 'POST',
   apiPath: string,
   body?: unknown,
 ): Promise<{ status: number; body: T }> {
-  const res = await fetch(`${handle.address.baseUrl}${apiPath}`, {
+  const res = await rawHttpRequest(handle, {
     method,
+    path: apiPath,
     headers: { ...apiHeaders(handle), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
-  const text = await res.text();
-  assert.ok(text.trim().length > 0, `${method} ${apiPath} returned an empty body`);
-  return { status: res.status, body: JSON.parse(text) as T };
+  assert.ok(res.text.trim().length > 0, `${method} ${apiPath} returned an empty body`);
+  return { status: res.status, body: JSON.parse(res.text) as T };
 }
 
 export async function getRun(handle: RunningDaemonHandle, runId: string): Promise<DriverRunDetailResponse> {
@@ -133,19 +199,30 @@ export async function listEvents(handle: RunningDaemonHandle): Promise<EventEnve
   return res.body.events.map((e) => EventEnvelopeSchema.parse(e));
 }
 
-/** Finds the most recent `run.starting` event's run_id that is not one of `exclude`. */
+/**
+ * Finds the most recent `run.starting` event's run_id that is not one of `exclude` AND whose run
+ * is still non-terminal. Skipping terminal runs is essential when earlier CLI-created runs of the
+ * same test already finished (e.g. an exit0-error run): the caller wants the NEW ACTIVE background
+ * run, never a stale finished one whose status can no longer satisfy a `running` predicate.
+ */
 export async function waitForNewRunId(handle: RunningDaemonHandle, exclude: readonly string[], timeoutMs = 15_000): Promise<string> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const events = await listEvents(handle);
     const starts = events.filter((e) => e.event_type === 'run.starting' && e.run_id !== null && !exclude.includes(e.run_id ?? ''));
-    const last = starts[starts.length - 1];
-    if (last !== undefined && last.run_id !== null) {
-      return last.run_id;
+    for (let i = starts.length - 1; i >= 0; i -= 1) {
+      const runId = starts[i]?.run_id;
+      if (runId === undefined || runId === null) {
+        continue;
+      }
+      const detail = await getRun(handle, runId);
+      if (!isTerminal(detail.status)) {
+        return runId;
+      }
     }
     await new Promise((r) => setTimeout(r, 50));
   }
-  throw new Error(`no new run.starting event within ${timeoutMs}ms`);
+  throw new Error(`no new non-terminal run.starting event within ${timeoutMs}ms`);
 }
 
 export async function cleanupDir(dir: string): Promise<void> {

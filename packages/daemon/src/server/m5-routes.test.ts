@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import type { IncomingHttpHeaders } from 'node:http';
 import path from 'node:path';
 import { WebSocket } from 'ws';
 import { describe, it } from 'node:test';
 import type { DriverRegistry } from '../drivers/core/driver-registry.js';
+import type { RunningDaemonHandle } from '../cli/daemon-serve-runtime.js';
 import {
   DoctorReportSchema,
   DriverRunDetailResponseSchema,
@@ -17,6 +19,7 @@ import {
   isTerminal,
   listEvents,
   makeIsolatedEnv,
+  rawHttpRequest,
   startM5Daemon,
   waitForRunStatus,
 } from './m5-test-fixture.js';
@@ -29,21 +32,22 @@ interface McpRpcResponse {
 }
 
 async function mcpPost(
-  baseUrl: string,
+  handle: RunningDaemonHandle,
   token: string,
   body: unknown,
-): Promise<{ status: number; body: unknown; headers: Headers }> {
-  const res = await fetch(`${baseUrl}/mcp`, {
+): Promise<{ status: number; body: unknown; headers: IncomingHttpHeaders }> {
+  const res = await rawHttpRequest(handle, {
     method: 'POST',
+    path: '/mcp',
     headers: {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
+      // The MCP SDK's Accept validation runs before auth; without this, auth failures surface as 406.
       Accept: 'application/json, text/event-stream',
     },
     body: JSON.stringify(body),
   });
-  const text = await res.text();
-  return { status: res.status, body: text.trim().length > 0 ? JSON.parse(text) : null, headers: res.headers };
+  return { status: res.status, body: res.text.trim().length > 0 ? JSON.parse(res.text) : null, headers: res.headers };
 }
 
 async function collectWsFrames(
@@ -83,7 +87,6 @@ describe('F20 M5 HTTP routes + /mcp + WS (claude-code & pi via real fake CLIs)',
     const iso = makeIsolatedEnv('ad-m5routes-auth-');
     const handle = await startM5Daemon(iso);
     try {
-      const baseUrl = handle.address.baseUrl;
       // 401 on every M5 authenticated route without a token; /mcp uses its own auth (401 too).
       for (const [method, p] of [
         ['GET', '/api/doctor'],
@@ -95,11 +98,14 @@ describe('F20 M5 HTTP routes + /mcp + WS (claude-code & pi via real fake CLIs)',
         ['POST', '/api/permissions/x/resolve'],
         ['POST', '/mcp'],
       ] as const) {
-        const res = await fetch(`${baseUrl}${p}`, { method });
+        const res = await rawHttpRequest(handle, { method, path: p });
         assert.equal(res.status, 401, `${method} ${p} must require auth`);
       }
-      // Bad Host → 403 even with a valid token.
-      const badHost = await fetch(`${baseUrl}/api/doctor`, {
+      // Bad Host → 403 even with a valid token. Raw node:http is REQUIRED here: fetch/undici
+      // strips the forbidden Host header, so the daemon would never see the evil Host.
+      const badHost = await rawHttpRequest(handle, {
+        method: 'GET',
+        path: '/api/doctor',
         headers: { Authorization: `Bearer ${handle.daemonToken}`, Host: 'evil.example.com' },
       });
       assert.equal(badHost.status, 403);
@@ -121,18 +127,20 @@ describe('F20 M5 HTTP routes + /mcp + WS (claude-code & pi via real fake CLIs)',
       assert.equal(DoctorReportSchema.parse(scan.body).ok, true);
       const badTimeout = await api<unknown>(handle, 'POST', '/api/doctor/scan', { timeoutMs: 0 });
       assert.equal(badTimeout.status, 400);
-      const invalidJson = await fetch(`${baseUrl}/api/doctor/scan`, {
+      const invalidJson = await rawHttpRequest(handle, {
         method: 'POST',
+        path: '/api/doctor/scan',
         headers: { Authorization: `Bearer ${handle.daemonToken}`, 'Content-Type': 'application/json' },
         body: '{not json',
       });
       assert.equal(invalidJson.status, 400);
-      assert.equal(((await invalidJson.json()) as { code: string }).code, 'INVALID_JSON');
+      assert.equal((JSON.parse(invalidJson.text) as { code: string }).code, 'INVALID_JSON');
       const arrayBody = await api<unknown>(handle, 'POST', '/api/doctor/scan', [1, 2]);
       assert.equal(arrayBody.status, 400);
       assert.equal((arrayBody.body as { code: string }).code, 'INVALID_BODY');
-      const emptyBody = await fetch(`${baseUrl}/api/doctor/scan`, {
+      const emptyBody = await rawHttpRequest(handle, {
         method: 'POST',
+        path: '/api/doctor/scan',
         headers: { Authorization: `Bearer ${handle.daemonToken}` },
       });
       assert.equal(emptyBody.status, 200, 'empty body is allowed');
@@ -213,15 +221,14 @@ describe('F20 M5 HTTP routes + /mcp + WS (claude-code & pi via real fake CLIs)',
     const iso = makeIsolatedEnv('ad-m5routes-errors-');
     const handle = await startM5Daemon(iso);
     try {
-      const baseUrl = handle.address.baseUrl;
       const headers = { Authorization: `Bearer ${handle.daemonToken}`, 'Content-Type': 'application/json' };
 
-      const missingPrompt = await fetch(`${baseUrl}/api/driver-runs`, { method: 'POST', headers, body: JSON.stringify({ adapterId: 'codex' }) });
+      const missingPrompt = await rawHttpRequest(handle, { method: 'POST', path: '/api/driver-runs', headers, body: JSON.stringify({ adapterId: 'codex' }) });
       assert.equal(missingPrompt.status, 400);
-      assert.equal(((await missingPrompt.json()) as { code: string }).code, 'INVALID_BODY');
-      const badAdapter = await fetch(`${baseUrl}/api/driver-runs`, { method: 'POST', headers, body: JSON.stringify({ adapterId: 'nope', prompt: 'x' }) });
+      assert.equal((JSON.parse(missingPrompt.text) as { code: string }).code, 'INVALID_BODY');
+      const badAdapter = await rawHttpRequest(handle, { method: 'POST', path: '/api/driver-runs', headers, body: JSON.stringify({ adapterId: 'nope', prompt: 'x' }) });
       assert.equal(badAdapter.status, 400);
-      const notObject = await fetch(`${baseUrl}/api/driver-runs`, { method: 'POST', headers, body: '"str"' });
+      const notObject = await rawHttpRequest(handle, { method: 'POST', path: '/api/driver-runs', headers, body: '"str"' });
       assert.equal(notObject.status, 400);
 
       const unknownRun = await api(handle, 'GET', '/api/driver-runs/run_unknown');
@@ -352,8 +359,9 @@ describe('F20 M5 HTTP routes + /mcp + WS (claude-code & pi via real fake CLIs)',
       const badDecision = await api(handle, 'POST', `/api/permissions/${row.requestId}/resolve`, { decision: 'maybe' });
       assert.equal(badDecision.status, 400);
       assert.equal((badDecision.body as { code: string }).code, 'INVALID_BODY');
-      const missingBody = await fetch(`${handle.address.baseUrl}/api/permissions/${row.requestId}/resolve`, {
+      const missingBody = await rawHttpRequest(handle, {
         method: 'POST',
+        path: `/api/permissions/${row.requestId}/resolve`,
         headers: { Authorization: `Bearer ${handle.daemonToken}` },
       });
       assert.equal(missingBody.status, 400);
@@ -399,13 +407,11 @@ describe('F20 M5 HTTP routes + /mcp + WS (claude-code & pi via real fake CLIs)',
     const iso = makeIsolatedEnv('ad-m5routes-mcp-');
     const handle = await startM5Daemon(iso);
     try {
-      const baseUrl = handle.address.baseUrl;
-
-      const master = await mcpPost(baseUrl, handle.daemonToken, { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
+      const master = await mcpPost(handle, handle.daemonToken, { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
       assert.equal(master.status, 403);
-      const unknown = await mcpPost(baseUrl, 'not-a-real-token', { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
+      const unknown = await mcpPost(handle, 'not-a-real-token', { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
       assert.equal(unknown.status, 401);
-      const missing = await fetch(`${baseUrl}/mcp`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const missing = await rawHttpRequest(handle, { method: 'POST', path: '/mcp', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       assert.equal(missing.status, 401);
 
       // Start a hanging run so a session stays registered; read the session token from the sandbox config.
@@ -424,7 +430,7 @@ describe('F20 M5 HTTP routes + /mcp + WS (claude-code & pi via real fake CLIs)',
       assert.match(sessionToken, /^[0-9a-f]{64}$/);
       assert.notEqual(sessionToken, handle.daemonToken);
 
-      const init = await mcpPost(baseUrl, sessionToken, {
+      const init = await mcpPost(handle, sessionToken, {
         jsonrpc: '2.0',
         id: 1,
         method: 'initialize',
@@ -435,26 +441,31 @@ describe('F20 M5 HTTP routes + /mcp + WS (claude-code & pi via real fake CLIs)',
       assert.equal(initBody.jsonrpc, '2.0');
       assert.equal(initBody.id, 1);
       assert.ok(initBody.result?.serverInfo?.name);
-      const tools = await mcpPost(baseUrl, sessionToken, { jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} });
+      const tools = await mcpPost(handle, sessionToken, { jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} });
       assert.equal(tools.status, 200);
       const toolNames = ((tools.body as McpRpcResponse).result?.tools ?? []).map((t) => t.name);
       assert.deepEqual(toolNames, ['approve_tool']);
 
-      const get = await fetch(`${baseUrl}/mcp`, { headers: { Authorization: `Bearer ${sessionToken}` } });
+      const get = await rawHttpRequest(handle, { method: 'GET', path: '/mcp', headers: { Authorization: `Bearer ${sessionToken}` } });
       assert.equal(get.status, 405);
-      assert.equal(get.headers.get('allow'), 'POST, DELETE');
-      const del = await fetch(`${baseUrl}/mcp`, { method: 'DELETE', headers: { Authorization: `Bearer ${sessionToken}` } });
+      assert.equal(get.headers['allow'], 'POST, DELETE');
+      const del = await rawHttpRequest(handle, { method: 'DELETE', path: '/mcp', headers: { Authorization: `Bearer ${sessionToken}` } });
       assert.equal(del.status, 200);
-      assert.deepEqual(await del.json(), { ok: true });
+      assert.deepEqual(JSON.parse(del.text), { ok: true });
 
-      // Host allowlist still enforced on the custom-auth route.
-      const badHost = await fetch(`${baseUrl}/mcp`, { method: 'POST', headers: { Authorization: `Bearer ${sessionToken}`, Host: 'evil.example.com' }, body: '{}' });
+      // Host allowlist still enforced on the custom-auth route (raw transport keeps the evil Host).
+      const badHost = await rawHttpRequest(handle, {
+        method: 'POST',
+        path: '/mcp',
+        headers: { Authorization: `Bearer ${sessionToken}`, Host: 'evil.example.com' },
+        body: '{}',
+      });
       assert.equal(badHost.status, 403);
 
       // After the run terminates, the session token is revoked → 401.
       const aborted = await api(handle, 'POST', `/api/driver-runs/${created.body.runId}/abort`);
       assert.equal(aborted.status, 200);
-      const revoked = await mcpPost(baseUrl, sessionToken, { jsonrpc: '2.0', id: 3, method: 'tools/list', params: {} });
+      const revoked = await mcpPost(handle, sessionToken, { jsonrpc: '2.0', id: 3, method: 'tools/list', params: {} });
       assert.equal(revoked.status, 401);
     } finally {
       await handle.shutdown();

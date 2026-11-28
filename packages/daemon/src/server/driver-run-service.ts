@@ -29,6 +29,48 @@ export const ABORT_GRACE_MS = 5000;
 /** Max time the result path waits for trailing events to drain after `result` settles. */
 export const EVENT_DRAIN_GRACE_MS = 1000;
 
+/**
+ * Operator-level CLI binary overrides. These select WHICH executable a driver spawns (never a
+ * secret), so they must reach the driver even when the service was configured with a reduced
+ * `env` snapshot: the mounter sanitizes only the env it is given, and the daemon process itself
+ * may carry the overrides (e.g. `AGENT_DELEGATE_*_BIN` exported for the whole test/measurement
+ * run). They are merged UNDER the mounted, sanitized sandbox env — the sandbox env always wins,
+ * and token-bearing values are still scrubbed, so isolation is never weakened.
+ */
+const OPERATOR_BINARY_OVERRIDE_ENV_KEYS = [
+  'AGENT_DELEGATE_CLAUDE_BIN',
+  'AGENT_DELEGATE_CODEX_BIN',
+  'AGENT_DELEGATE_OPENCODE_BIN',
+  'AGENT_DELEGATE_PI_BIN',
+] as const;
+
+/**
+ * Merges operator binary overrides from the daemon process env underneath the sanitized sandbox
+ * env. Only the four documented `AGENT_DELEGATE_*_BIN` keys pass; values containing the daemon
+ * token or the session MCP token are dropped (defense in depth on top of the frozen sanitizer).
+ */
+export function mergeOperatorBinaryOverrides(
+  sandboxEnv: NodeJS.ProcessEnv,
+  processEnv: NodeJS.ProcessEnv,
+  secrets: readonly string[],
+): NodeJS.ProcessEnv {
+  const merged: NodeJS.ProcessEnv = { ...sandboxEnv };
+  for (const key of OPERATOR_BINARY_OVERRIDE_ENV_KEYS) {
+    if (merged[key] !== undefined) {
+      continue;
+    }
+    const value = processEnv[key];
+    if (typeof value !== 'string' || value.length === 0 || value.includes('\0')) {
+      continue;
+    }
+    if (secrets.some((secret) => secret.length > 0 && value.includes(secret))) {
+      continue;
+    }
+    merged[key] = value;
+  }
+  return merged;
+}
+
 export class DriverRunServiceError extends Error {
   readonly code: DriverRunServiceErrorCode;
   readonly details?: unknown;
@@ -87,6 +129,12 @@ interface RunRecord {
   abortRequested: boolean;
   /** Set when the daemon-side `timeoutMs` timer fired (terminal status is forced to `timed_out`). */
   timedOut: boolean;
+  /**
+   * Set when any permission of this run was resolved `deny`. Drivers may still report `completed`
+   * (the CLI turn ends gracefully with a denied tool_result — F16 contract), but at the RUN level
+   * a denied permission means the requested work was not authorized: the run finalizes `failed`.
+   */
+  permissionDenied: boolean;
   abortPromise: Promise<void> | null;
   timeoutTimer: NodeJS.Timeout | null;
 }
@@ -281,6 +329,7 @@ export class DriverRunService {
       eventsDrained: Promise.resolve(),
       abortRequested: false,
       timedOut: false,
+      permissionDenied: false,
       abortPromise: null,
       timeoutTimer: null,
     };
@@ -302,7 +351,7 @@ export class DriverRunService {
         mcpConfigPath: sb.mcpConfigPath,
         ...(sb.mcpUrl !== undefined ? { mcpEndpointUrl: sb.mcpUrl } : {}),
         sessionMcpToken: sb.sessionMcpToken,
-        env: sb.env,
+        env: mergeOperatorBinaryOverrides(sb.env, process.env, [this.daemonToken, sb.sessionMcpToken]),
         signal: abortController.signal,
       });
     } catch (err) {
@@ -358,6 +407,9 @@ export class DriverRunService {
             }
             break;
           case 'permission_resolved':
+            if (ev.decision === 'deny') {
+              record.permissionDenied = true;
+            }
             if (record.status === 'awaiting_permission') {
               this.transition(record, 'running');
             }
@@ -447,6 +499,14 @@ export class DriverRunService {
     // If abort was requested, the terminal status is always 'aborted' regardless of what the driver reported.
     if (record.abortRequested) {
       this.finalize(record, 'aborted', result.errorMessage ?? 'Run aborted.', result);
+      return;
+    }
+
+    // Run-level deny semantics: the driver may end its turn gracefully (`completed`) after a
+    // denied tool permission (F16 keeps the CLI-level result), but the RUN did not get the
+    // authorization it asked for, so it finalizes `failed` with the denial as the error.
+    if (record.permissionDenied && result.status === 'completed') {
+      this.finalize(record, 'failed', 'Permission denied for this run.', result);
       return;
     }
 
@@ -620,7 +680,16 @@ export class DriverRunService {
     decision: PermissionDecision,
     reason?: string,
   ): BrokerResolveResult {
-    return this.permissionBroker.resolve(requestId, decision, reason);
+    const result = this.permissionBroker.resolve(requestId, decision, reason);
+    // Track denies resolved through the service API as well: a driver that does not emit a
+    // `permission_resolved` canonical event must still fail its run at the RUN level.
+    if (result.status === 'resolved' && decision === 'deny') {
+      const record = this.runs.get(result.request.runId);
+      if (record !== undefined) {
+        record.permissionDenied = true;
+      }
+    }
+    return result;
   }
 
   listPermissions(filter?: ListPermissionRequestsFilter): PermissionRequestRecord[] {

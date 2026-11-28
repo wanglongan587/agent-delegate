@@ -13,6 +13,7 @@ import { runCli } from './main.js';
 import { M5_CLI_COMMANDS } from './commands/m5.js';
 import { RUN_WAIT_EXIT_CODES } from './commands/run.js';
 import {
+  api,
   cleanupDir,
   getRun,
   isTerminal,
@@ -233,25 +234,22 @@ describe('F20 M5 thin CLI (doctor / run / abort / approve) against an ephemeral 
     const iso = makeIsolatedEnv('ad-m5cli-approve-');
     const handle = await startM5Daemon(iso);
     try {
-      const created = await fetch(`${handle.address.baseUrl}/api/driver-runs`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${handle.daemonToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ adapterId: 'claude-code', prompt: '[scenario:permission-hang] try bash' }),
+      const created = await api<{ runId: string }>(handle, 'POST', '/api/driver-runs', {
+        adapterId: 'claude-code',
+        prompt: '[scenario:permission-hang] try bash',
       });
       assert.equal(created.status, 202);
-      const accepted = (await created.json()) as { runId: string };
+      const accepted = created.body;
 
       let requestId: string | null = null;
       const deadline = Date.now() + 30_000;
       while (requestId === null && Date.now() < deadline) {
-        const res = await fetch(`${handle.address.baseUrl}/api/permissions?status=pending`, {
-          headers: { Authorization: `Bearer ${handle.daemonToken}` },
-        });
-        const page = (await res.json()) as { requests: Array<{ requestId: string; runId: string }> };
-        const match = page.requests.find((r) => r.runId === accepted.runId);
+        const page = await api<{ requests: Array<{ requestId: string; runId: string }> }>(
+          handle,
+          'GET',
+          '/api/permissions?status=pending',
+        );
+        const match = page.body.requests.find((r) => r.runId === accepted.runId);
         if (match !== undefined) {
           requestId = match.requestId;
         } else {
