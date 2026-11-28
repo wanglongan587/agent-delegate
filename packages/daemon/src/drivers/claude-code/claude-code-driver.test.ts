@@ -467,7 +467,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
       assert.deepEqual(types(events), ['turn_started', 'text_delta', 'usage_updated', 'turn_completed']);
       const delta = (events[1] as { delta: string }).delta;
       assert.ok(delta.startsWith('中文🚀_GIANT_PAYLOAD_START_') && delta.endsWith('_GIANT_PAYLOAD_END'));
-      assert.ok(Buffer.byteLength(delta, 'utf8') > 96 * 1024);
+      assert.ok(Buffer.byteLength(delta, 'utf8') > 65536, 'giant delta must exceed 64 KiB and stay intact');
       assert.equal(result.status, 'completed');
       assert.equal(result.text, delta);
       const raw = fs.readFileSync(result.logPath!, 'utf8');

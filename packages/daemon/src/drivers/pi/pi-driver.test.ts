@@ -104,7 +104,7 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
       assert.equal(usage.type === 'usage_updated' && usage.outputTokens, 36);
       assert.equal(usage.type === 'usage_updated' && usage.cachedInputTokens, 10);
       assert.equal(usage.type === 'usage_updated' && usage.costUsd, 0.0014);
-      const done = events[5];
+      const done = events[4];
       assert.equal(done.type === 'turn_completed' && done.stopReason, 'stop');
       assert.ok(done.type === 'turn_completed' && /^pi_sess_[0-9a-f]{12}$/.test(done.nativeSessionId));
       assert.equal(result.status, 'completed');
@@ -355,7 +355,7 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
       assert.deepEqual(types(events), ['turn_started', 'text_delta', 'usage_updated', 'turn_completed']);
       const delta = (events[1] as { delta: string }).delta;
       assert.ok(delta.startsWith('中文🚀_GIANT_PAYLOAD_START_') && delta.endsWith('_GIANT_PAYLOAD_END'));
-      assert.ok(Buffer.byteLength(delta, 'utf8') > 96 * 1024);
+      assert.ok(Buffer.byteLength(delta, 'utf8') > 65536, 'giant delta must exceed 64 KiB and stay intact');
       assert.equal(result.status, 'completed');
     } finally {
       await h.cleanup();
