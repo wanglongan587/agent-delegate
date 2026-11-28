@@ -37,8 +37,14 @@
 - 子编排器 `sub_orch_m4_2_gen3`（已用 15/20 次 dispatch）；项目编排器目录 `teamwork_preview_orchestrator_m1_m2_4`。
 - **建议**：代码未变，沿用 auditor CLEAN；重跑 reviewer×2 + challenger×1~2 即可关闭 M4 → 在 `PROJECT.md` 里程碑表把 M4 标 DONE → 进入 M5。
 
-### M5 断点（2026-11-28 15:20 本地）
-- `sub_orch_m5_1`（conv `107d20ba-b409-48f4-8005-0c79a05a749a`）在 15:19–15:20 连续收到两次 HTTP 403（`Consumer is forbidden`，账号/路由额度类错误），中断前已推进：
+### M5 断点（2026-11-28 15:43 本地）
+- **事故与恢复（15:25–15:43）**：worker_3c 的 PowerShell→WSL 命令在双引号内展开了 `$HOME`，`rm -rf` 误清空了 WSL `adbuilder` 家目录内容（dotfiles/缓存/克隆）。**无源码丢失**：Windows 仓库与所有提交完好，其他用户家目录未受影响。已恢复：克隆重建并同步到 `c97cab7`（clean，`v1.0.0` 在），dotfiles 从 `/etc/skel` 恢复，pnpm 依赖重装。根因（双引号内 `$var`/`$(...)` 被 PowerShell 先展开）已通报所有 worker：只用单引号或脚本文件，固定 `/tmp/ad-<lane>-*` 临时目录。仓库根目录的零字节 `_tmp_*` 文件已清除。
+- 已提交并推送（`origin/wip/wave1-checkpoint` @ `c97cab7`）：F20 Doctor/Quota（`3d6a49e`）、F16+F19（`cfd02f0`→`f74386f`）、server/CLI 接线（`9e25a42`）、F17+F18（`549c01e`→`abbbfc0`→`2e029b5`→`d5322a6`→`b480edd`→`c97cab7`）。
+- 未提交（worker_3d 续跑中）：跨轮 `allow_session` 设计 4 个文件（`m5-serve-config.ts`、`driver-run-service.ts` 修改；`m5-routes-codex-opencode.test.ts`、`m5-routes-session-reuse.test.ts` 新增）。
+- 测试：尚无合并全绿 WSL 结果。worker_1 部分跑 80 测试后修了 2 个真实 bug（Claude 成功路径缺 `usage_updated`、Pi 会话目录祖先未创建）。worker_2c/3c 全套运行中。
+- 403/401 间歇性出现，子编排器已错峰重启 worker；每次中断前提交已保全。
+- 蓝图：`.agents/teamwork/m5_r1_explorer_{1,2,3}/handoff.md`。范围裁定：`_shared/` 纯工具 OK；`driver-events.jsonl` rawPointer 需放 `logs/<runId>/` 且偏移可切片验证；**禁止**新增 `AGENT_DELEGATE_{CODEX,OPENCODE}_MODE` 生产 env（用 wrapper bin 注入 fallback）；`probe()` 可 execFile，turn 必须 spawnManaged。
+- 续跑：从 `c97cab7` + 4 个未提交文件继续 → 合并 WSL 全绿 → 5 路验证波 → M4 式关门（PROJECT.md + 快照 + push）。
   - 已提交并推送：`3d6a49e`（F20 DoctorService + CodexQuotaClient）、`cfd02f0`（F16 ClaudeCodeDriver + F19 PiDriver + `drivers/_shared/`）、`9e25a42`（driver-run-service + m5-routes + CLI doctor/run/abort/approve + daemon serve 接线 + 测试）。
   - 未提交：`packages/daemon/src/drivers/{codex,opencode}/`（worker_2 `m5_r1_worker_2` 的 F17/F18，目录在工作区）。
   - worker_3 记录：server 8/8 单测 Windows 通过，m5-routes 7 测试 + CLI 5 测试编译通过，WSL 集成验证未跑。
