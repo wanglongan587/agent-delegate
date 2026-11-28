@@ -403,6 +403,9 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
   });
 
   it('invalid ids → sync InvalidSessionIdError before spawn; no sandboxDir/env.PI_CODING_AGENT_DIR → clear Error; resolvePiSessionPath', () => {
+    // Fixed runId literals ('r'): every startTurn throws synchronously BEFORE any spawn
+    // (asserted via `spawned === 0`) and the plan builders never spawn, so no id ever reaches
+    // a supervisor log dir or a systemd unit name.
     let spawned = 0;
     const supervisor = {
       spawnManaged: () => {

@@ -14,7 +14,9 @@ import { createLiveHarness, FAKE_CODEX, waitForCondition, writeFallbackWrapper, 
 function makeClient(h: LiveHarness, overrides?: { binary?: string; runId?: string; onNotification?: (n: { method: string; params: Record<string, unknown> }, f: StdoutLineFrame) => void; onServerRequest?: (r: { id: string | number; method: string; params: Record<string, unknown> }) => void; initializeTimeoutMs?: number }): CodexAppServerClient {
   return new CodexAppServerClient({
     supervisor: h.supervisor,
-    runId: overrides?.runId ?? 'run_crpc_1',
+    // Harness-unique runId: supervisor log dirs and — on the `auto`/systemd backend — transient
+    // unit names derive from it, so it must never be a fixed literal shared across suites.
+    runId: overrides?.runId ?? h.runId('run_crpc_1'),
     binary: overrides?.binary ?? FAKE_CODEX,
     cwd: h.repoDir,
     env: h.env,
@@ -124,7 +126,7 @@ rl.on('line', (line) => {
 `,
         FAKE_CODEX,
       );
-      const client = makeClient(h, { binary: wrapper, runId: 'run_crpc_32601' });
+      const client = makeClient(h, { binary: wrapper, runId: h.runId('run_crpc_32601') });
       await assert.rejects(client.start(), (err: unknown) => err instanceof JsonRpcRequestError && err.code === 'METHOD_NOT_FOUND');
       await client.kill();
       assert.equal(h.supervisor.activeCount, 0);
@@ -132,7 +134,7 @@ rl.on('line', (line) => {
       // Missing binary: on `process_group` this is spawn ENOENT; on the Linux
       // `subreaper` backend the wrapper exits 127 and initialize fails with
       // TRANSPORT_CLOSED/TIMEOUT. Either way start() must reject and kill() must reap.
-      const missing = makeClient(h, { binary: `${h.tmp}/nope/codex`, runId: 'run_crpc_missing' });
+      const missing = makeClient(h, { binary: `${h.tmp}/nope/codex`, runId: h.runId('run_crpc_missing') });
       await assert.rejects(missing.start(), (err: unknown) => err instanceof Error);
       await missing.kill();
       assert.equal(h.supervisor.activeCount, 0);
@@ -152,7 +154,7 @@ setInterval(() => {}, 1000);
 `,
         FAKE_CODEX,
       );
-      const client = makeClient(h, { binary: wrapper, runId: 'run_crpc_timeout', initializeTimeoutMs: 300 });
+      const client = makeClient(h, { binary: wrapper, runId: h.runId('run_crpc_timeout'), initializeTimeoutMs: 300 });
       await assert.rejects(client.start(), (err: unknown) => err instanceof JsonRpcRequestError && err.code === 'TIMEOUT');
       await client.kill();
       assert.equal(h.supervisor.activeCount, 0);

@@ -37,7 +37,9 @@ function runTurn(
   extra?: Partial<Parameters<OpenCodeDriver['startTurn']>[0]>,
 ): Promise<{ events: CanonicalAgentEvent[]; result: Awaited<ReturnType<OpenCodeDriver['startTurn']>['result']> }> {
   const handle = driver.startTurn({
-    runId: `run_o_${Math.random().toString(36).slice(2, 10)}`,
+    // Harness-unique runId: supervisor log dirs and — on the `auto`/systemd backend — transient
+    // unit names derive from it, so it must never be a fixed literal shared across suites.
+    runId: h.runId('run_o'),
     sessionId: 'sess_o1',
     prompt,
     cwd: h.repoDir,
@@ -123,7 +125,7 @@ describe('F18 OpenCodeDriver — live fake-opencode (serve + SSE primary)', () =
     const h = createLiveHarness('ad-m5-oc-perm-');
     try {
       const driver = makeDriver(h);
-      const handle = driver.startTurn({ runId: 'run_o_perm1', sessionId: 'sess_operm', prompt: '[scenario:permission-hang] push', cwd: h.repoDir, env: h.env, trustMode: 'strict' });
+      const handle = driver.startTurn({ runId: h.runId('run_o_perm1'), sessionId: 'sess_operm', prompt: '[scenario:permission-hang] push', cwd: h.repoDir, env: h.env, trustMode: 'strict' });
       const seen: CanonicalAgentEvent[] = [];
       const consume = (async () => {
         for await (const ev of handle.events) {
@@ -155,7 +157,7 @@ describe('F18 OpenCodeDriver — live fake-opencode (serve + SSE primary)', () =
     const h = createLiveHarness('ad-m5-oc-deny-');
     try {
       const driver = makeDriver(h);
-      const handle = driver.startTurn({ runId: 'run_o_deny1', sessionId: 'sess_odeny', prompt: '[scenario:permission-hang] push', cwd: h.repoDir, env: h.env, trustMode: 'strict' });
+      const handle = driver.startTurn({ runId: h.runId('run_o_deny1'), sessionId: 'sess_odeny', prompt: '[scenario:permission-hang] push', cwd: h.repoDir, env: h.env, trustMode: 'strict' });
       const seen: CanonicalAgentEvent[] = [];
       const consume = (async () => {
         for await (const ev of handle.events) {
@@ -182,7 +184,7 @@ describe('F18 OpenCodeDriver — live fake-opencode (serve + SSE primary)', () =
     const h = createLiveHarness('ad-m5-oc-cache-');
     try {
       const driver = makeDriver(h);
-      const t1 = driver.startTurn({ runId: 'run_o_cache1', sessionId: 'sess_ocache', prompt: '[scenario:permission-hang] push', cwd: h.repoDir, env: h.env, trustMode: 'strict' });
+      const t1 = driver.startTurn({ runId: h.runId('run_o_cache1'), sessionId: 'sess_ocache', prompt: '[scenario:permission-hang] push', cwd: h.repoDir, env: h.env, trustMode: 'strict' });
       const c1 = (async () => {
         for await (const ev of t1.events) {
           if (ev.type === 'permission_requested') {
@@ -195,7 +197,7 @@ describe('F18 OpenCodeDriver — live fake-opencode (serve + SSE primary)', () =
       assert.equal(r1.status, 'completed');
       assert.match(r1.text, /Approved \(always\)/);
 
-      const t2 = driver.startTurn({ runId: 'run_o_cache2', sessionId: 'sess_ocache', prompt: '[scenario:permission-hang] push', cwd: h.repoDir, env: h.env, trustMode: 'strict' });
+      const t2 = driver.startTurn({ runId: h.runId('run_o_cache2'), sessionId: 'sess_ocache', prompt: '[scenario:permission-hang] push', cwd: h.repoDir, env: h.env, trustMode: 'strict' });
       const [events2, r2] = await Promise.all([collectEvents(t2.events), t2.result]);
       assert.equal(r2.status, 'completed');
       assert.match(r2.text, /Approved \(always\) and executed/);
@@ -344,7 +346,7 @@ describe('F18 OpenCodeDriver — live fake-opencode (serve + SSE primary)', () =
     const h = createLiveHarness('ad-m5-oc-hang-');
     try {
       const driver = makeDriver(h);
-      const handle = driver.startTurn({ runId: 'run_o_hang1', sessionId: 'sess_ohang', prompt: '[scenario:hang] wait', cwd: h.repoDir, env: h.env });
+      const handle = driver.startTurn({ runId: h.runId('run_o_hang1'), sessionId: 'sess_ohang', prompt: '[scenario:hang] wait', cwd: h.repoDir, env: h.env });
       const seen: CanonicalAgentEvent[] = [];
       const consume = (async () => {
         for await (const ev of handle.events) {
@@ -399,7 +401,7 @@ describe('F18 OpenCodeDriver — live fake-opencode (serve + SSE primary)', () =
       assert.equal(isPidAlive(pid), false, 'supervisor must reap the orphan grandchild after natural clean exit');
 
       const env = { ...h.env, FAKE_CLI_SCENARIO: JSON.stringify({ scenario: 'orphan-grandchild', delayMs: 15_000, orphanTtlMs: 30_000 }) };
-      const handle = driver.startTurn({ runId: 'run_o_orph2', sessionId: 'sess_oorph2', prompt: 'spawn worker', cwd: h.repoDir, env });
+      const handle = driver.startTurn({ runId: h.runId('run_o_orph2'), sessionId: 'sess_oorph2', prompt: 'spawn worker', cwd: h.repoDir, env });
       let observed: number | null = null;
       const consume = (async () => {
         for await (const ev of handle.events) {
@@ -457,8 +459,9 @@ describe('F18 OpenCodeDriver — live fake-opencode (serve + SSE primary)', () =
     const h = createLiveHarness('ad-m5-oc-guard-');
     try {
       const driver = makeDriver(h);
-      assert.throws(() => driver.startTurn({ runId: 'run_o_g1', sessionId: 'sess_ok', prompt: 'x', cwd: h.repoDir, env: h.env, resumeNativeSessionId: '-x' }), (e: unknown) => e instanceof InvalidSessionIdError && e.field === 'nativeSessionId');
-      assert.throws(() => driver.startTurn({ runId: 'run_o_g2', sessionId: '-abc', prompt: 'x', cwd: h.repoDir, env: h.env }), (e: unknown) => e instanceof InvalidSessionIdError && e.field === 'sessionId');
+      // Ids are harness-generated even though the throws happen before any spawn (h.spawns === 0).
+      assert.throws(() => driver.startTurn({ runId: h.runId('run_o_g1'), sessionId: 'sess_ok', prompt: 'x', cwd: h.repoDir, env: h.env, resumeNativeSessionId: '-x' }), (e: unknown) => e instanceof InvalidSessionIdError && e.field === 'nativeSessionId');
+      assert.throws(() => driver.startTurn({ runId: h.runId('run_o_g2'), sessionId: '-abc', prompt: 'x', cwd: h.repoDir, env: h.env }), (e: unknown) => e instanceof InvalidSessionIdError && e.field === 'sessionId');
       assert.equal(h.spawns.length, 0);
       assert.equal(h.supervisor.activeCount, 0);
     } finally {
@@ -472,7 +475,7 @@ describe('F18 OpenCodeDriver — live fake-opencode (serve + SSE primary)', () =
       const driver = makeDriver(h);
       const ctl = new AbortController();
       ctl.abort(new Error('cancelled'));
-      const handle = driver.startTurn({ runId: 'run_o_sig', sessionId: 'sess_osig', prompt: 'hi', cwd: h.repoDir, env: h.env, signal: ctl.signal });
+      const handle = driver.startTurn({ runId: h.runId('run_o_sig'), sessionId: 'sess_osig', prompt: 'hi', cwd: h.repoDir, env: h.env, signal: ctl.signal });
       const [events, result] = await Promise.all([collectEvents(handle.events), handle.result]);
       assert.equal(result.status, 'aborted');
       assert.equal(result.failureReason, 'aborted');
@@ -615,7 +618,7 @@ describe('F18 OpenCodeDriver — run fallback (forced and auto)', () => {
     const h = createLiveHarness('ad-m5-oc-run-hang-');
     try {
       const driver = makeDriver(h, { mode: 'run' });
-      const handle = driver.startTurn({ runId: 'run_o_runhang', sessionId: 'sess_runhang', prompt: '[scenario:hang] wait', cwd: h.repoDir, env: h.env });
+      const handle = driver.startTurn({ runId: h.runId('run_o_runhang'), sessionId: 'sess_runhang', prompt: '[scenario:hang] wait', cwd: h.repoDir, env: h.env });
       const seen: CanonicalAgentEvent[] = [];
       const consume = (async () => {
         for await (const ev of handle.events) {
@@ -661,7 +664,7 @@ describe('F18 OpenCodeDriver — run fallback (forced and auto)', () => {
 
       // With delayMs the run turn hangs after the tool_use line; abort() -> SIGTERM -> subreaper reaps the grandchild.
       const env = { ...h.env, FAKE_CLI_SCENARIO: JSON.stringify({ scenario: 'orphan-grandchild', delayMs: 15_000, orphanTtlMs: 30_000 }) };
-      const handle = driver.startTurn({ runId: 'run_o_runorph2', sessionId: 'sess_runorph2', prompt: 'spawn worker', cwd: h.repoDir, env });
+      const handle = driver.startTurn({ runId: h.runId('run_o_runorph2'), sessionId: 'sess_runorph2', prompt: 'spawn worker', cwd: h.repoDir, env });
       let observed: number | null = null;
       const consume = (async () => {
         for await (const ev of handle.events) {
@@ -755,7 +758,7 @@ describe('F18 OpenCodeDriver — misc contracts', () => {
     try {
       const driver = makeDriver(h);
       await assert.rejects(driver.resolvePermission('perm_missing', 'allow_once' as PermissionDecision), /Unknown permission request/);
-      const outcome = h.broker.requestApproval({ runId: 'run_o_misc', sessionId: 'sess_omisc', adapterId: 'opencode', toolName: 'bash', category: 'bash', description: 'x', command: 'ls' });
+      const outcome = h.broker.requestApproval({ runId: h.runId('run_o_misc'), sessionId: 'sess_omisc', adapterId: 'opencode', toolName: 'bash', category: 'bash', description: 'x', command: 'ls' });
       assert.equal(h.broker.pendingCount(), 1);
       await driver.disposeSession('sess_omisc');
       assert.equal(h.broker.pendingCount(), 0);

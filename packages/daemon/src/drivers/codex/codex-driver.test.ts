@@ -361,7 +361,7 @@ describe('F17 CodexDriver — live fake-codex (app-server primary)', () => {
     const h = createLiveHarness('ad-m5-codex-hang-');
     try {
       const driver = makeDriver(h);
-      const handle = driver.startTurn({ runId: 'run_c_hang1', sessionId: 'sess_hang', prompt: '[scenario:hang] wait', cwd: h.repoDir, env: h.env });
+      const handle = driver.startTurn({ runId: h.runId('run_c_hang1'), sessionId: 'sess_hang', prompt: '[scenario:hang] wait', cwd: h.repoDir, env: h.env });
       const seen: CanonicalAgentEvent[] = [];
       const consume = (async () => {
         for await (const ev of handle.events) {
@@ -461,15 +461,15 @@ describe('F17 CodexDriver — live fake-codex (app-server primary)', () => {
     try {
       const driver = makeDriver(h);
       assert.throws(
-        () => driver.startTurn({ runId: 'run_c_guard1', sessionId: 'sess_ok', prompt: 'x', cwd: h.repoDir, env: h.env, resumeNativeSessionId: '-x' }),
+        () => driver.startTurn({ runId: h.runId('run_c_guard1'), sessionId: 'sess_ok', prompt: 'x', cwd: h.repoDir, env: h.env, resumeNativeSessionId: '-x' }),
         (err: unknown) => err instanceof InvalidSessionIdError && err.field === 'nativeSessionId',
       );
       assert.throws(
-        () => driver.startTurn({ runId: 'run_c_guard2', sessionId: '-abc', prompt: 'x', cwd: h.repoDir, env: h.env }),
+        () => driver.startTurn({ runId: h.runId('run_c_guard2'), sessionId: '-abc', prompt: 'x', cwd: h.repoDir, env: h.env }),
         (err: unknown) => err instanceof InvalidSessionIdError && err.field === 'sessionId',
       );
       assert.throws(
-        () => driver.startTurn({ runId: 'run_c_guard3', sessionId: 'sess_ok', prompt: 'x', cwd: h.repoDir, env: h.env, resumeNativeSessionId: 'a/../b' }),
+        () => driver.startTurn({ runId: h.runId('run_c_guard3'), sessionId: 'sess_ok', prompt: 'x', cwd: h.repoDir, env: h.env, resumeNativeSessionId: 'a/../b' }),
         (err: unknown) => err instanceof InvalidSessionIdError && err.field === 'nativeSessionId',
       );
       assert.equal(h.spawns.length, 0);
@@ -485,7 +485,7 @@ describe('F17 CodexDriver — live fake-codex (app-server primary)', () => {
       const driver = makeDriver(h);
       const ctl = new AbortController();
       ctl.abort(new Error('caller cancelled'));
-      const handle = driver.startTurn({ runId: 'run_c_sig1', sessionId: 'sess_sig', prompt: 'hi', cwd: h.repoDir, env: h.env, signal: ctl.signal });
+      const handle = driver.startTurn({ runId: h.runId('run_c_sig1'), sessionId: 'sess_sig', prompt: 'hi', cwd: h.repoDir, env: h.env, signal: ctl.signal });
       const [events, result] = await Promise.all([collectEvents(handle.events), handle.result]);
       assert.equal(result.status, 'aborted');
       assert.equal(result.failureReason, 'aborted');
@@ -650,7 +650,7 @@ describe('F17 CodexDriver — exec fallback (forced and auto)', () => {
       assert.equal(e0.result.exitCode, 0);
       assert.equal(e0.result.errorMessage, 'Simulated Codex exit-0 logical error');
 
-      const hang = driver.startTurn({ runId: 'run_c_exhang', sessionId: 'sess_exhang', prompt: '[scenario:hang] wait', cwd: h.repoDir, env: h.env });
+      const hang = driver.startTurn({ runId: h.runId('run_c_exhang'), sessionId: 'sess_exhang', prompt: '[scenario:hang] wait', cwd: h.repoDir, env: h.env });
       const consume = (async () => { for await (const _ev of hang.events) { /* drain */ } })();
       await waitForCondition(() => h.supervisor.activeCount > 0, 8000);
       await hang.abort();
@@ -711,7 +711,7 @@ describe('F17 CodexDriver — exec fallback (forced and auto)', () => {
 
       // With delayMs the exec turn hangs after the tool line; abort() -> SIGTERM -> subreaper reaps the grandchild.
       const env = { ...h.env, FAKE_CLI_SCENARIO: JSON.stringify({ scenario: 'orphan-grandchild', delayMs: 15_000, orphanTtlMs: 30_000 }) };
-      const handle = driver.startTurn({ runId: 'run_c_exorph2', sessionId: 'sess_exorph2', prompt: 'spawn worker', cwd: h.repoDir, env });
+      const handle = driver.startTurn({ runId: h.runId('run_c_exorph2'), sessionId: 'sess_exorph2', prompt: 'spawn worker', cwd: h.repoDir, env });
       let observed: number | null = null;
       const consume = (async () => {
         for await (const ev of handle.events) {
@@ -853,7 +853,7 @@ describe('F17 CodexDriver — misc contracts', () => {
     try {
       const driver = makeDriver(h);
       await assert.rejects(driver.resolvePermission('perm_missing', 'allow_once'), /Unknown permission request/);
-      const outcome = h.broker.requestApproval({ runId: 'run_c_misc', sessionId: 'sess_misc', adapterId: 'codex', toolName: 'commandExecution', category: 'bash', description: 'x', command: 'ls' });
+      const outcome = h.broker.requestApproval({ runId: h.runId('run_c_misc'), sessionId: 'sess_misc', adapterId: 'codex', toolName: 'commandExecution', category: 'bash', description: 'x', command: 'ls' });
       assert.equal(h.broker.pendingCount(), 1);
       await driver.disposeSession('sess_misc');
       assert.equal(h.broker.pendingCount(), 0);

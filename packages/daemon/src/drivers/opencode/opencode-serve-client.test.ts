@@ -18,7 +18,9 @@ function makeClient(h: LiveHarness, overrides?: { binary?: string; runId?: strin
   return new OpenCodeServeClient(
     {
       supervisor: h.supervisor,
-      runId: overrides?.runId ?? 'run_ocrpc_serve',
+      // Harness-unique runId: supervisor log dirs and — on the `auto`/systemd backend — transient
+      // unit names derive from it, so it must never be a fixed literal shared across suites.
+      runId: overrides?.runId ?? h.runId('run_ocrpc_serve'),
       binary: overrides?.binary ?? FAKE_OPENCODE,
       cwd: h.repoDir,
       env: h.env,
@@ -44,7 +46,7 @@ describe('OpenCodeServeClient (live fake-opencode)', () => {
 
       // Wrong password -> 401 on health; correct -> healthy.
       const wrong = new OpenCodeServeClient(
-        { supervisor: h.supervisor, runId: 'run_ocrpc_wrongpw', binary: FAKE_OPENCODE, cwd: h.repoDir, env: h.env, readyTimeoutMs: 15_000, httpTimeoutMs: 10_000, onSseFrame: () => {} },
+        { supervisor: h.supervisor, runId: h.runId('run_ocrpc_wrongpw'), binary: FAKE_OPENCODE, cwd: h.repoDir, env: h.env, readyTimeoutMs: 15_000, httpTimeoutMs: 10_000, onSseFrame: () => {} },
         'not-the-password',
       );
       // Reuse the already-running server via a raw fetch with wrong creds (client.start would spawn a second server).
@@ -115,7 +117,7 @@ setInterval(() => {}, 1000);
 `,
         FAKE_OPENCODE,
       );
-      const c1 = makeClient(h, { binary: silent, runId: 'run_ocrpc_silent', readyTimeoutMs: 400 });
+      const c1 = makeClient(h, { binary: silent, runId: h.runId('run_ocrpc_silent'), readyTimeoutMs: 400 });
       await assert.rejects(c1.start(), (err: unknown) => err instanceof OpenCodeServeError && err.code === 'READY_TIMEOUT');
       await c1.dispose();
       assert.equal(h.supervisor.activeCount, 0);
@@ -129,7 +131,7 @@ process.exit(1);
 `,
         FAKE_OPENCODE,
       );
-      const c2 = makeClient(h, { binary: failing, runId: 'run_ocrpc_exit1' });
+      const c2 = makeClient(h, { binary: failing, runId: h.runId('run_ocrpc_exit1') });
       await assert.rejects(c2.start(), (err: unknown) => err instanceof OpenCodeServeError && err.code === 'PROCESS_EXITED');
       await c2.dispose();
       assert.equal(h.supervisor.activeCount, 0);

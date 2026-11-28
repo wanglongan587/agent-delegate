@@ -4,15 +4,19 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { isDeadProcState, readProcStat } from '../../supervisor/index.js';
+import { buildSystemdUnitName, detectBackendDetailed, isDeadProcState, readProcStat } from '../../supervisor/index.js';
 import {
   assertStaysAlive,
+  collect,
+  createHarness,
   DETERMINISTIC_REAP_BACKEND,
   isPidAlive,
   REAP_WAIT_MS,
   TEST_TIMEOUT_MS,
   waitForCondition,
 } from './driver-test-harness.js';
+import { createLiveHarness } from '../codex/live-test-harness.js';
+import { ClaudeCodeDriver } from '../claude-code/claude-code-driver.js';
 import {
   buildToolDescription,
   looksLikeAuthFile,
@@ -340,5 +344,110 @@ describe('drivers/_shared/driver-test-harness (anti-flake primitives)', () => {
     // The reap budget must leave room for the abort itself inside a single test timeout.
     assert.ok(REAP_WAIT_MS > 3000 + 1500, 'budget must cover grace + Tier-2 failsafe');
     assert.ok(REAP_WAIT_MS < TEST_TIMEOUT_MS / 2, 'budget must stay well inside the test timeout');
+  });
+
+  it('createHarness defaults to the deterministic backend; explicit backend still wins; runId(label) is collision-free', { timeout: TEST_TIMEOUT_MS }, async () => {
+    const h = await createHarness('ad-m5-contract-');
+    const h2 = await createHarness('ad-m5-contract-');
+    try {
+      // DEFAULT (no options): the env handed to the supervisor and every child pins the
+      // deterministic backend, so no transient systemd unit name is derived from a test runId.
+      assert.equal(h.env['AGENT_DELEGATE_SUPERVISOR_BACKEND'], DETERMINISTIC_REAP_BACKEND);
+      assert.equal(h.detectBackend(), DETERMINISTIC_REAP_BACKEND);
+
+      // runId contract: `<label>_<8 hex>_<n>` — unique per call even for the same label, unique
+      // ACROSS harnesses with the same label+sequence, and entirely inside the systemd unit-name
+      // charset (sanitization cannot collapse two distinct ids onto one unit name).
+      const a = h.runId('probe');
+      const b = h.runId('probe');
+      assert.notEqual(a, b);
+      assert.match(a, /^probe_[0-9a-f]{8}_\d+$/);
+      assert.match(b, /^probe_[0-9a-f]{8}_\d+$/);
+      assert.notEqual(h2.runId('probe'), a);
+      assert.equal(buildSystemdUnitName(a), `agent-delegate-${a}.service`);
+      assert.notEqual(buildSystemdUnitName(a), buildSystemdUnitName(b));
+    } finally {
+      await h.cleanup();
+      await h2.cleanup();
+    }
+
+    // Explicit backend option still wins over the default (process_group exists on every POSIX).
+    if (process.platform !== 'win32') {
+      const explicit = await createHarness('ad-m5-contract-pg-', { backend: 'process_group' });
+      try {
+        assert.equal(explicit.env['AGENT_DELEGATE_SUPERVISOR_BACKEND'], 'process_group');
+        assert.equal(explicit.detectBackend(), 'process_group');
+      } finally {
+        await explicit.cleanup();
+      }
+    }
+  });
+
+  it('createLiveHarness defaults to the deterministic backend; explicit backend still wins; runId(label) is collision-free', { timeout: TEST_TIMEOUT_MS }, async () => {
+    const h = createLiveHarness('ad-m5-live-contract-');
+    const h2 = createLiveHarness('ad-m5-live-contract-');
+    try {
+      assert.equal(h.supervisor.detectBackend(), DETERMINISTIC_REAP_BACKEND);
+      const a = h.runId('probe');
+      const b = h.runId('probe');
+      assert.notEqual(a, b);
+      assert.match(a, /^probe_[0-9a-f]{8}_\d+$/);
+      assert.notEqual(h2.runId('probe'), a);
+      assert.equal(buildSystemdUnitName(a), `agent-delegate-${a}.service`);
+      assert.notEqual(buildSystemdUnitName(a), buildSystemdUnitName(b));
+    } finally {
+      await h.cleanup();
+      await h2.cleanup();
+    }
+    if (process.platform !== 'win32') {
+      const explicit = createLiveHarness('ad-m5-live-contract-pg-', { backend: 'process_group' });
+      try {
+        assert.equal(explicit.supervisor.detectBackend(), 'process_group');
+      } finally {
+        await explicit.cleanup();
+      }
+    }
+  });
+
+  // The ONLY serial test that pins `backend: 'auto'` in the driver suites: it proves the
+  // documented auto-detection path still works end-to-end (on a Linux user bus it selects
+  // Tier-1 systemd and the turn runs inside a real transient unit). It MUST use a
+  // harness-unique runId — a fixed literal here would re-create the unit-name collision
+  // this whole contract removes.
+  it('serial auto-detection: explicit backend:auto selects the auto tier and a unique-runId turn completes', { timeout: TEST_TIMEOUT_MS }, async () => {
+    const h = await createHarness('ad-m5-auto-', { backend: 'auto' });
+    try {
+      assert.equal(h.env['AGENT_DELEGATE_SUPERVISOR_BACKEND'], 'auto');
+      const selected = h.detectBackend();
+      if (process.platform === 'linux') {
+        // Same probe inputs the supervisor uses: auto must pick the first AVAILABLE tier in
+        // the documented priority order (systemd → subreaper → process_group).
+        const report = detectBackendDetailed({ env: h.env });
+        assert.equal(report.configured, 'auto');
+        const expected = report.probes.systemd.available
+          ? 'systemd'
+          : report.probes.subreaper.available
+            ? 'subreaper'
+            : 'process_group';
+        assert.equal(selected, expected);
+      }
+      const driver = new ClaudeCodeDriver({ supervisor: h.supervisor, broker: h.broker, env: h.env });
+      const runId = h.runId('run_auto_detect');
+      const handle = driver.startTurn({
+        runId,
+        sessionId: 'sess_auto',
+        prompt: '[scenario:happy-chat] hello auto',
+        cwd: h.repoDir,
+        env: h.env,
+      });
+      const events = await collect(handle);
+      const result = await handle.result;
+      assert.equal(result.status, 'completed', result.errorMessage ?? '');
+      assert.equal(result.processRunId, runId);
+      assert.equal(h.supervisor.specs[0]!.runId, runId);
+      assert.equal(events.at(-1)!.type, 'turn_completed');
+    } finally {
+      await h.cleanup();
+    }
   });
 });

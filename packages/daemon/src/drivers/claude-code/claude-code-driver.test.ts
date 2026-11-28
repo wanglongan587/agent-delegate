@@ -528,6 +528,9 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
   });
 
   it('invalid nativeSessionId (-abc, .., a/b, "a b", NUL, empty) → sync InvalidSessionIdError{nativeSessionId} BEFORE spawn', () => {
+    // Fixed runId literals below are load-bearing-free: every startTurn throws synchronously
+    // BEFORE any spawn (asserted via `spawned === 0`), so no id ever reaches a supervisor log
+    // dir or a systemd unit name.
     let spawned = 0;
     const supervisor = {
       spawnManaged: () => {
@@ -553,6 +556,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
   });
 
   it('invalid sessionId → sync InvalidSessionIdError{sessionId}; model/mcpConfigPath leading dash → {cliFlag}', () => {
+    // Fixed runId literals: synchronous throws before spawn — no supervisor/unit-name usage.
     const supervisor = { spawnManaged: () => Promise.reject(new Error('must not spawn')) };
     const store = new SqliteStore({ dbPath: ':memory:' });
     try {
