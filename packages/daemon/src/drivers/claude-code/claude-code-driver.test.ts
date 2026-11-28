@@ -471,8 +471,11 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
       assert.equal(result.status, 'completed');
       assert.equal(result.text, delta);
       const raw = fs.readFileSync(result.logPath!, 'utf8');
-      assert.ok(raw.startsWith('not-valid-json stray diagnostic banner\n'));
-      assert.ok(raw.includes('{"type":"broken","unterminated":\n'));
+      const lines = raw.split('\n');
+      // Junk lines are framed verbatim but may interleave with the init frame at byte level.
+      assert.ok(lines.includes('not-valid-json stray diagnostic banner'));
+      assert.ok(lines.includes('{"type":"broken","unterminated":'));
+      assert.ok(raw.indexOf('not-valid-json stray diagnostic banner') < raw.indexOf('_GIANT_PAYLOAD_START_'));
       assert.equal(await checkGitClean(h.repoDir), true);
     } finally {
       await h.cleanup();
