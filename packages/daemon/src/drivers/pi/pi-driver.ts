@@ -622,15 +622,36 @@ export class PiDriver {
       return failed('aborted', 'aborted', ABORT_MESSAGE);
     }
 
-    // Error fidelity: when the managed process FAILED (non-zero exit / fatal signal), the real
-    // process outcome + stderr tail is the cause — e.g. a systemd spawn refusal ("Unit ... was
-    // already loaded or has a fragment file") must never be masked by the downstream
-    // "no session id" symptom. The exit record's stderr log is authoritative (synced by
-    // `wait()`); the streamed tail is the fallback. The F19 missing-session-id message below
-    // stays reserved for the GENUINE case: the process ran (exit 0 / produced output) but the
-    // session file yielded no usable id.
     const authoritativeStderr = readTailOfFile(stderrPath, stderrTail);
-    if (isStartupFailure(exit)) {
+
+    const stopIsError = stopReason === 'error' || piErrorMessage !== null;
+    if (stopIsError) {
+      const message = piErrorMessage ?? `Pi reported stopReason "${stopReason ?? 'unknown'}".`;
+      const reason = classifyTurnFailure({
+        aborted: false,
+        stopReason,
+        message,
+        stderr: authoritativeStderr,
+        exitCode: exit.exitCode,
+        signal: exit.signal,
+      });
+      return failed('failed', reason, message);
+    }
+
+    // Error fidelity: ONLY a genuine STARTUP failure (the process failed AND never produced a
+    // session header, assistant output, or a terminal agent_end/turn_end fact) reports the real
+    // process outcome + stderr tail — e.g. a systemd spawn refusal ("Unit ... was already loaded
+    // or has a fragment file") must never be masked by the downstream "no session id" symptom.
+    // Mid-turn failures with a structured CLI diagnostic (rate-limit, exit-0 error) keep their
+    // exact clean message above; mid-turn crashes keep the stderr-tail crash branch below.
+    // The exit record's stderr log is authoritative (synced by `wait()`); the streamed tail is
+    // the fallback. The F19 missing-session-id message stays reserved for the GENUINE case: the
+    // process ran (exit 0 / produced output) but the session file yielded no usable id.
+    const sawSessionHeader = snapshot.headerSessionId !== null;
+    const sawTerminalFact = snapshot.sawAgentEnd || snapshot.turnEnd !== null;
+    const sawUsableOutput = snapshot.text.length > 0 || snapshot.startedToolCalls.size > 0;
+    const genuineStartupFailure = !sawSessionHeader && !sawTerminalFact && !sawUsableOutput;
+    if (isStartupFailure(exit) && genuineStartupFailure) {
       const message = describeStartupFailure('Pi', exit, authoritativeStderr);
       const reason = classifyTurnFailure({
         aborted: false,
@@ -646,20 +667,6 @@ export class PiDriver {
     // Missing session id is a hard failure (F19 "missing session_id check").
     if (nativeSessionId === null) {
       return failed('failed', 'error', PI_MISSING_SESSION_ID_MESSAGE);
-    }
-
-    const stopIsError = stopReason === 'error' || piErrorMessage !== null;
-    if (stopIsError) {
-      const message = piErrorMessage ?? `Pi reported stopReason "${stopReason ?? 'unknown'}".`;
-      const reason = classifyTurnFailure({
-        aborted: false,
-        stopReason,
-        message,
-        stderr: stderrTail,
-        exitCode: exit.exitCode,
-        signal: exit.signal,
-      });
-      return failed('failed', reason, message);
     }
 
     const stopIsAbort = stopReason !== undefined && /^(?:aborted|cancelled|canceled)$/i.test(stopReason);

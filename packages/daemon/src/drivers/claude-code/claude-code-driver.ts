@@ -10,7 +10,7 @@ import {
 import type { SandboxMounter, WorkspaceBaseline } from '../../sandbox/index.js';
 import type { ManagedExitResult, ManagedProcessHandle, ProcessSupervisor } from '../../supervisor/index.js';
 import type { OversizedLineInfo, StdoutLineFrame } from '../../supervisor/byte-offset-streamer.js';
-import { looksLikeAuthFile, probeCliVersion, StderrTail } from '../_shared/driver-utils.js';
+import { describeStartupFailure, isStartupFailure, looksLikeAuthFile, probeCliVersion, readTailOfFile, StderrTail } from '../_shared/driver-utils.js';
 import {
   AsyncEventQueue,
   assertSafeCliFlagValue,
@@ -674,8 +674,31 @@ export class ClaudeCodeDriver {
     if (abortRequested || exit.stopRequested) {
       return failed('aborted', 'aborted', ABORT_MESSAGE);
     }
+    // Authoritative stderr: the exit record's stderr log is synced by `wait()`; the streamed
+    // tail is the fallback when the log cannot be read.
+    const authoritativeStderr = readTailOfFile(stderrPath, stderrTail);
     if (resultFrame === null) {
-      const tail = stderrTail.trim();
+      // Error fidelity: a genuine STARTUP failure — the process failed (non-zero exit / fatal
+      // signal) AND never produced a session header (system/init or result), assistant output,
+      // or the terminal result frame — must surface the REAL process outcome + stderr (e.g. a
+      // systemd spawn refusal "Unit ... was already loaded or has a fragment file"), never a
+      // protocol symptom. Mid-turn crashes WITH output keep the stderr-tail diagnostic below.
+      const sawSessionHeader = snapshot.initSessionId !== null;
+      const sawUsableOutput = snapshot.text.length > 0 || snapshot.startedToolCalls.size > 0;
+      const genuineStartupFailure = !sawSessionHeader && !sawUsableOutput;
+      if (isStartupFailure(exit) && genuineStartupFailure) {
+        const message = describeStartupFailure('Claude Code', exit, authoritativeStderr);
+        const reason = classifyTurnFailure({
+          aborted: false,
+          stopReason,
+          message,
+          stderr: authoritativeStderr,
+          exitCode: exit.exitCode,
+          signal: exit.signal,
+        });
+        return failed('failed', reason, message);
+      }
+      const tail = authoritativeStderr.trim();
       const message = tail.length > 0
         ? tail
         : exit.signal !== null
@@ -684,12 +707,14 @@ export class ClaudeCodeDriver {
       return failed('failed', 'error', message);
     }
     if (resultFrame.isError) {
-      const message = claudeFailureMessage(resultFrame, stderrTail);
+      // Structured CLI diagnostics (rate-limit, execution errors) always win over any
+      // startup-failure wording: the result frame IS the process's own reported cause.
+      const message = claudeFailureMessage(resultFrame, authoritativeStderr);
       const reason = classifyTurnFailure({
         aborted: false,
         stopReason: resultFrame.subtype,
         message,
-        stderr: stderrTail,
+        stderr: authoritativeStderr,
         exitCode: exit.exitCode,
         signal: exit.signal,
       });
