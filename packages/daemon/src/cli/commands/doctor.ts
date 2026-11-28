@@ -47,7 +47,12 @@ async function handleDoctorCommand(ctx: CliExecutionContext): Promise<number> {
     } else {
       writeStreamSafe(ctx.stdout, formatDoctorReport(report));
     }
-    return report.ok ? 0 : 1;
+    // `doctor` is a REPORTING command (PROJECT.md § Interface Contracts, Thin CLI):
+    // `ok: false` (e.g. all four adapter CLIs absent from PATH) is a successfully produced
+    // report of a degraded environment, not a command failure. Exit 0 whenever the report
+    // was produced and printed; genuine failures (unreachable daemon, invalid flags,
+    // malformed report) still exit non-zero via the catch paths above/below.
+    return 0;
   } catch (err) {
     if (err instanceof DaemonHttpError) {
       writeErrorLine(ctx.stderr, describeDaemonHttpError(err), target.daemonToken);

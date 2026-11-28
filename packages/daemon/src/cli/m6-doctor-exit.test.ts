@@ -1,0 +1,120 @@
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { PassThrough } from 'node:stream';
+import { describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { DoctorReportSchema } from '@agent-delegate/shared';
+import { runCli } from './main.js';
+import { M5_CLI_COMMANDS } from './commands/m5.js';
+import { api, cleanupDir, makeIsolatedEnv, startM5Daemon } from '../server/m5-test-fixture.js';
+
+const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
+const BIN_PATH = path.resolve(THIS_DIR, '../../bin/agent-delegate.js');
+
+interface CliResult {
+  readonly code: number;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+async function runCliInMemory(argv: readonly string[], env: NodeJS.ProcessEnv): Promise<CliResult> {
+  const stdoutStream = new PassThrough();
+  const stderrStream = new PassThrough();
+  let stdout = '';
+  let stderr = '';
+  stdoutStream.on('data', (c: Buffer) => {
+    stdout += c.toString('utf8');
+  });
+  stderrStream.on('data', (c: Buffer) => {
+    stderr += c.toString('utf8');
+  });
+  const code = await runCli(argv, {
+    stdout: stdoutStream,
+    stderr: stderrStream,
+    env,
+    binPath: BIN_PATH,
+    extraCommands: M5_CLI_COMMANDS,
+  });
+  return { code, stdout, stderr };
+}
+
+/**
+ * M6/E3 regression (F20-T2-01): `doctor [--refresh] [--json]` is a REPORTING command
+ * (PROJECT.md § Interface Contracts, Thin CLI). When all four adapter CLIs are absent from
+ * PATH the daemon successfully produces `ok: false` with `installed: false` entries — that
+ * is reported state, not a command failure, so the CLI must exit 0. The defect was
+ * cli/commands/doctor.ts `return report.ok ? 0 : 1;`. Genuine failures (daemon unreachable,
+ * invalid flag) must keep their non-zero exits.
+ */
+describe('M6 E3: doctor exits 0 when it produced an ok:false report (all CLIs absent)', { timeout: 120_000 }, () => {
+  it('all 4 adapter binaries missing → ok:false report; doctor --json / --refresh / human mode all exit 0', async () => {
+    const missing = (name: string): string => path.join('/tmp', `ad-m6w2-absent-${name}`);
+    const iso = makeIsolatedEnv('ad-m6w2-doctor-absent-', {
+      AGENT_DELEGATE_CLAUDE_BIN: missing('claude'),
+      AGENT_DELEGATE_CODEX_BIN: missing('codex'),
+      AGENT_DELEGATE_OPENCODE_BIN: missing('opencode'),
+      AGENT_DELEGATE_PI_BIN: missing('pi'),
+    });
+    const handle = await startM5Daemon(iso);
+    try {
+      // Ground truth from the API: the scan succeeds (200) and reports ok:false, all absent.
+      const scan = await api<unknown>(handle, 'POST', '/api/doctor/scan', { includeQuota: false });
+      assert.equal(scan.status, 200);
+      const scanReport = DoctorReportSchema.parse(scan.body);
+      assert.equal(scanReport.ok, false);
+      assert.equal(scanReport.git.installed, true);
+      assert.equal(scanReport.adapters.length, 4);
+      for (const entry of scanReport.adapters) {
+        assert.equal(entry.installed, false, `${entry.adapterId} must be absent`);
+        assert.equal(entry.executablePath, null);
+        assert.equal(entry.version, null);
+      }
+
+      // CLI --json: same ok:false report, but exit 0 (reporting success, not environment health).
+      const res = await runCliInMemory(['doctor', '--json', '--state-dir', handle.paths.stateDir], iso.env);
+      assert.equal(res.code, 0, `doctor --json must exit 0 for a produced ok:false report; stderr: ${res.stderr}`);
+      assert.equal(res.stderr, '');
+      const [line] = res.stdout.split('\n').filter((l) => l.trim().length > 0);
+      const report = DoctorReportSchema.parse(JSON.parse(line ?? ''));
+      assert.equal(report.ok, false);
+      assert.equal(report.adapters.every((a) => !a.installed), true);
+      assert.equal(res.stdout.includes(handle.daemonToken), false);
+
+      // --refresh (POST scan path) must behave identically.
+      const refreshed = await runCliInMemory(
+        ['doctor', '--refresh', '--json', '--state-dir', handle.paths.stateDir],
+        iso.env,
+      );
+      assert.equal(refreshed.code, 0, refreshed.stderr);
+      const refreshReport = DoctorReportSchema.parse(
+        JSON.parse(refreshed.stdout.split('\n').filter((l) => l.trim().length > 0)[0] ?? ''),
+      );
+      assert.equal(refreshReport.ok, false);
+
+      // Human (non-JSON) mode also reports and exits 0.
+      const human = await runCliInMemory(['doctor', '--state-dir', handle.paths.stateDir], iso.env);
+      assert.equal(human.code, 0, human.stderr);
+      assert.match(human.stdout, /doctor ok=false/);
+      assert.match(human.stdout, /claude-code: MISSING/);
+    } finally {
+      await handle.shutdown();
+      await cleanupDir(iso.tmp);
+    }
+  });
+
+  it('genuine failures keep non-zero exits: invalid flag → 2, unreachable daemon → 1', async () => {
+    const iso = makeIsolatedEnv('ad-m6w2-doctor-fail-');
+    try {
+      const badFlag = await runCliInMemory(['doctor', '--bogus', '--state-dir', iso.tmp], iso.env);
+      assert.equal(badFlag.code, 2, `invalid flag must stay exit 2, got ${badFlag.code}`);
+
+      // No daemon.json in this state dir → daemon unreachable → exit 1, no stdout report.
+      const down = await runCliInMemory(['doctor', '--json', '--state-dir', iso.tmp], iso.env);
+      assert.equal(down.code, 1, `unreachable daemon must stay exit 1, got ${down.code}`);
+      assert.equal(down.stdout, '');
+      assert.ok(down.stderr.length > 0);
+    } finally {
+      await cleanupDir(iso.tmp);
+    }
+  });
+});
