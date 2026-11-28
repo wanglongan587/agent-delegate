@@ -589,3 +589,93 @@ describe('M6 DriverRunService — live processRunId for active runs', { timeout:
     }
   });
 });
+
+describe('M6 DriverRunService — no phantom processRunId when the CLI never spawned (real drivers)', { timeout: 60_000 }, () => {
+  /**
+   * Tier-5 defect: claude/pi `failWithError` fabricated `processRunId = runId` on ENOENT even
+   * though no process ever existed; `finalize` then overwrote the observer's correct null with
+   * the phantom. This test drives the REAL ClaudeCodeDriver/PiDriver through the service with a
+   * nonexistent binary and asserts the SERVICE record (not just the driver result) reports all
+   * three process fields null after the run finalizes.
+   */
+  for (const adapterId of ['claude-code', 'pi'] as const) {
+    it(`${adapterId}: missing binary ⇒ failed run with processRunId/logPath/stderrPath null on service.get()`, async () => {
+      const { ClaudeCodeDriver } = await import('../drivers/claude-code/claude-code-driver.js');
+      const { PiDriver } = await import('../drivers/pi/pi-driver.js');
+      const { ProcessSupervisor } = await import('../supervisor/process-supervisor.js');
+      const { FAKE_CLAUDE, FAKE_PI } = await import('../drivers/_shared/driver-test-harness.js');
+
+      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-m6w1-phantom-'));
+      const { paths, daemonToken } = initializeStateRoot(tmp);
+      const store = new SqliteStore({ dbPath: ':memory:' });
+      const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+      const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
+      const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
+      const realSupervisor = new ProcessSupervisor({
+        statePaths: paths,
+        processRunsRepo: store.repos.processRuns,
+        backend: 'process_group',
+      });
+      // True spawn failure on every backend: spawnManaged REJECTS (ENOENT) ⇒ the driver's
+      // failWithError runs with NO handle. (A real missing-binary spawn on Linux subreaper
+      // would create a wrapper process row — a real process, not the phantom path.)
+      const supervisor = new Proxy(realSupervisor, {
+        get(target, prop, receiver): unknown {
+          if (prop === 'spawnManaged') {
+            return () => Promise.reject(new Error('spawn ENOENT (simulated missing binary)'));
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+      const registry = new DriverRegistry();
+      const mounter = new SandboxMounter({ statePaths: paths, daemonToken });
+      const service = new DriverRunService({
+        registry,
+        mounter,
+        permissionBroker: broker,
+        mcpServer,
+        eventBus,
+        getBaseUrl: () => 'http://127.0.0.1:45678',
+        daemonToken,
+        env: { PATH: process.env['PATH'] ?? '', HOME: tmp },
+        userHomeDir: tmp,
+      });
+      const onProcessSpawned = (info: DriverProcessSpawnInfo): void => service.handleProcessSpawned(info);
+      // The missing binary is selected via the documented AGENT_DELEGATE_*_BIN override in the
+      // driver/sandbox env (the create schema has no binaryPath field). The service was
+      // constructed WITHOUT an env snapshot, so the mounter's sanitized env carries this
+      // override through to the driver untouched.
+      const missing = path.join(tmp, `definitely-missing-${adapterId}-bin`);
+      const env: NodeJS.ProcessEnv = {
+        PATH: process.env['PATH'] ?? '',
+        HOME: tmp,
+        TMPDIR: tmp,
+        AGENT_DELEGATE_CLAUDE_BIN: adapterId === 'claude-code' ? missing : FAKE_CLAUDE,
+        AGENT_DELEGATE_PI_BIN: adapterId === 'pi' ? missing : FAKE_PI,
+      };
+      if (adapterId === 'claude-code') {
+        registry.register(new ClaudeCodeDriver({ supervisor, broker, env, onProcessSpawned }));
+      } else {
+        registry.register(new PiDriver({ supervisor, broker, env, onProcessSpawned }));
+      }
+      try {
+        const created = await service.create({ adapterId, prompt: 'hi' });
+        await waitForStatus(service, created.runId, 'failed');
+        const detail = service.get(created.runId);
+        assert.ok(detail);
+        assert.equal(detail.status, 'failed');
+        assert.equal(detail.processRunId, null, 'no process was spawned ⇒ service must not report a phantom id');
+        assert.equal(detail.logPath, null);
+        assert.equal(detail.stderrPath, null);
+        assert.equal(service.liveProcessRegistrationCount(), 0);
+      } finally {
+        await service.disposeAll();
+        await supervisor.shutdownAll();
+        mcpServer.close();
+        await eventBus.close();
+        store.close();
+        fs.rmSync(tmp, { recursive: true, force: true });
+      }
+    });
+  }
+});

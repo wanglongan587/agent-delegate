@@ -412,7 +412,9 @@ export class PiDriver {
           adapterId: 'pi',
           status: 'failed',
           nativeSessionId,
-          processRunId: runId,
+          // No handle ⇒ no process was ever spawned (e.g. ENOENT): never fabricate a process id
+          // (matches the abort path below, which already reports handleRef?.runId ?? null).
+          processRunId: handleRef?.runId ?? null,
           logPath: handleRef?.logPath ?? null,
           stderrPath: handleRef?.stderrPath ?? null,
           text: parser.snapshot().text,

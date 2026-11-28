@@ -471,7 +471,14 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
   it('malformed-jsonl: junk → zero events; 96 KiB delta intact as ONE text_delta; exact type sequence', T, async () => {
     const h = await createHarness('ad-m5-claude-');
     try {
-      const handle = makeDriver(h).startTurn(baseRequest(h, { runId: h.runId('run_malformed'), prompt: '[scenario:malformed-jsonl] giant' }));
+      const handle = makeDriver(h).startTurn(baseRequest(h, {
+        runId: h.runId('run_malformed'),
+        prompt: '[scenario:malformed-jsonl] giant',
+        // This test pins the malformed-input contract (junk yields no events; giant delta intact).
+        // The stub's valid tool frame is opt-out so the M6 E2E pair can prove a valid frame
+        // survives interleaved garbage; opt out here to keep the exact event sequence.
+        env: { ...h.env, FAKE_CLI_SCENARIO: JSON.stringify({ scenario: 'malformed-jsonl', emitToolFrame: false }) },
+      }));
       const events = await collect(handle);
       const result = await handle.result;
       assert.deepEqual(types(events), ['turn_started', 'text_delta', 'usage_updated', 'turn_completed']);
@@ -832,6 +839,32 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
       const found = await driver.probe({ binaryPath: FAKE_CLAUDE, env: h.env, userHomeDir: path.join(h.tmp, 'home') });
       assert.equal(found.installed, true);
       assert.equal(found.executablePath, FAKE_CLAUDE, 'a found override reports the real path');
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('M6 phantom-id: ENOENT spawn failure ⇒ result processRunId/logPath/stderrPath all null (no fabricated runId)', T, async () => {
+    const h = await createHarness('ad-m6w1-claude-phantom-');
+    try {
+      // A supervisor whose spawnManaged REJECTS models a true spawn failure on every backend
+      // (on Linux subreaper a missing binary spawns the wrapper and exits 127 — a real process
+      // with a real row, which legitimately keeps its id; the fabrication defect is the
+      // no-handle failWithError path).
+      const rejectingSupervisor = {
+        spawnManaged: () => Promise.reject(new Error('spawn ENOENT (simulated)')),
+      };
+      const driver = new ClaudeCodeDriver({ supervisor: rejectingSupervisor, broker: h.broker, env: h.env });
+      const handle = driver.startTurn(baseRequest(h, { runId: h.runId('run_claude_phantom') }));
+      const result = await handle.result;
+      assert.equal(result.status, 'failed');
+      assert.equal(result.processRunId, null, 'no process was spawned ⇒ no processRunId');
+      assert.equal(result.logPath, null);
+      assert.equal(result.stderrPath, null);
+      // Happy path still reports the REAL id (guard against over-nulling).
+      const ok = await makeDriver(h).startTurn(baseRequest(h, { runId: h.runId('run_claude_real') })).result;
+      assert.equal(ok.status, 'completed');
+      assert.ok(ok.processRunId !== null && ok.processRunId.length > 0);
     } finally {
       await h.cleanup();
     }

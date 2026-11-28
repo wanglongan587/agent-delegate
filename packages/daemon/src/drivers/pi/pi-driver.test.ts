@@ -796,6 +796,32 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
     }
   });
 
+  it('M6 phantom-id: ENOENT spawn failure ⇒ result processRunId/logPath/stderrPath all null (no fabricated runId)', T, async () => {
+    const h = await createHarness('ad-m6w1-pi-phantom-');
+    try {
+      // A supervisor whose spawnManaged REJECTS models a true spawn failure on every backend
+      // (on Linux subreaper a missing binary spawns the wrapper and exits 127 — a real process
+      // with a real row, which legitimately keeps its id; the fabrication defect is the
+      // no-handle failWithError path).
+      const rejectingSupervisor = {
+        spawnManaged: () => Promise.reject(new Error('spawn ENOENT (simulated)')),
+      };
+      const driver = new PiDriver({ supervisor: rejectingSupervisor, broker: h.broker, env: h.env });
+      const handle = driver.startTurn(baseRequest(h, { runId: h.runId('run_pi_phantom') }));
+      const result = await handle.result;
+      assert.equal(result.status, 'failed');
+      assert.equal(result.processRunId, null, 'no process was spawned ⇒ no processRunId');
+      assert.equal(result.logPath, null);
+      assert.equal(result.stderrPath, null);
+      // Happy path still reports the REAL id (guard against over-nulling).
+      const ok = await makeDriver(h).startTurn(baseRequest(h, { runId: h.runId('run_pi_real') })).result;
+      assert.equal(ok.status, 'completed');
+      assert.ok(ok.processRunId !== null && ok.processRunId.length > 0);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
   it('zero repo pollution invariant on a pristine harness repo', T, async () => {
     const h = await createHarness('ad-m5-pi-');
     try {

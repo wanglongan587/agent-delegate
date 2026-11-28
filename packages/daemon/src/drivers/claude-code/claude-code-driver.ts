@@ -415,7 +415,8 @@ export class ClaudeCodeDriver {
           adapterId: 'claude-code',
           status,
           nativeSessionId,
-          processRunId: handleRef?.runId ?? runId,
+          // No handle ⇒ no process was ever spawned (e.g. ENOENT): never fabricate a process id.
+          processRunId: handleRef?.runId ?? null,
           logPath: handleRef?.logPath ?? null,
           stderrPath: handleRef?.stderrPath ?? null,
           text,
