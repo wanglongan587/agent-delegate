@@ -718,8 +718,11 @@ export class OpenCodeDriver implements AgentDriver {
       return this.finishAborted(rt, null);
     }
 
-    if (state.terminal === null && isOpenCodeBinaryMissing(null, exit.exitCode, stderr)) {
-      throw new Error(describeOpenCodeBinaryMissing(binary));
+    if (isOpenCodeBinaryMissing(null, exit.exitCode, stderr)) {
+      // The CLI never ran (spawn ENOENT or wrapper 127/126): exitCode stays null.
+      rt.exitCode = null;
+      rt.stopReason = 'error';
+      return this.finishFailed(rt, 'error', describeOpenCodeBinaryMissing(binary));
     }
     if (state.terminal === 'failed') {
       const reason = classifyTurnFailure({

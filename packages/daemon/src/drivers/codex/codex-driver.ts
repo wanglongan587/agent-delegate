@@ -821,8 +821,11 @@ export class CodexDriver implements AgentDriver {
       return this.finishAborted(rt, null);
     }
 
-    if (state.terminal === null && isCodexBinaryMissing(null, exit.exitCode, stderr)) {
-      throw new Error(describeCodexBinaryMissing(binary));
+    if (isCodexBinaryMissing(null, exit.exitCode, stderr)) {
+      // The CLI never ran (spawn ENOENT or wrapper 127/126): exitCode stays null.
+      rt.exitCode = null;
+      rt.stopReason = 'error';
+      return this.finishFailed(rt, 'error', describeCodexBinaryMissing(binary));
     }
     if (state.terminal === 'completed') {
       return this.finishCompleted(rt, baseline);
