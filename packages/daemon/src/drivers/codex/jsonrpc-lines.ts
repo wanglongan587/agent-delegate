@@ -191,16 +191,31 @@ export class JsonRpcLineClient<TFrame extends JsonRpcLineFrame = JsonRpcLineFram
     this.nextId += 1;
     const effectiveTimeout = timeoutMs ?? this.defaultRequestTimeoutMs;
 
+    let resolvePending!: (result: unknown) => void;
+    let rejectPending!: (err: JsonRpcRequestError) => void;
     const promise = new Promise<unknown>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(id);
-        reject(new JsonRpcRequestError('TIMEOUT', `Request "${method}" timed out after ${effectiveTimeout}ms.`));
-      }, effectiveTimeout);
-      timer.unref?.();
-      this.pending.set(id, { method, resolve, reject, timer });
+      resolvePending = resolve;
+      rejectPending = reject;
     });
+    const timer = setTimeout(() => {
+      this.pending.delete(id);
+      rejectPending(new JsonRpcRequestError('TIMEOUT', `Request "${method}" timed out after ${effectiveTimeout}ms.`));
+    }, effectiveTimeout);
+    timer.unref?.();
+    // Register BEFORE writing: the transport (or a synchronous test stub) may
+    // deliver the response — or close() may reject pending entries — before
+    // `write()` resolves. Registering afterwards would drop the response and
+    // leave an unhandled TRANSPORT_CLOSED rejection behind.
+    this.pending.set(id, { method, resolve: resolvePending, reject: rejectPending, timer });
 
-    await write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
+    try {
+      await write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
+    } catch (err) {
+      if (this.pending.delete(id)) {
+        clearTimeout(timer);
+      }
+      throw err;
+    }
     return promise;
   }
 

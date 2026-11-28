@@ -100,6 +100,8 @@ export class CodexAppServerClient {
   private stderrBuffer = '';
   private disposed = false;
   private exitResult: ManagedExitResult | null = null;
+  /** Resolves once the spawned process exited and the correlator was closed (never rejects). */
+  private exitWatch: Promise<void> | null = null;
 
   constructor(options: CodexAppServerClientOptions) {
     this.options = options;
@@ -140,29 +142,65 @@ export class CodexAppServerClient {
 
   /** Spawns `codex app-server` and performs the `initialize` handshake. */
   async start(): Promise<CodexInitializeResult> {
-    const handle = await this.options.supervisor.spawnManaged({
-      runId: this.options.runId,
-      command: this.options.binary,
-      args: ['app-server', ...(this.options.extraArgs ?? [])],
-      cwd: this.options.cwd,
-      env: this.options.env,
-      ...(this.options.graceMs !== undefined ? { graceMs: this.options.graceMs } : {}),
-      onStdoutLine: (frame) => {
-        this.client.onLine(frame);
-      },
-      onStderrChunk: (chunk) => {
-        this.stderrBuffer = (this.stderrBuffer + chunk.toString('utf8')).slice(-4096);
-        this.options.onStderrChunk?.(chunk);
-      },
-    });
+    let handle: ManagedProcessHandle;
+    try {
+      handle = await this.options.supervisor.spawnManaged({
+        runId: this.options.runId,
+        command: this.options.binary,
+        args: ['app-server', ...(this.options.extraArgs ?? [])],
+        cwd: this.options.cwd,
+        env: this.options.env,
+        ...(this.options.graceMs !== undefined ? { graceMs: this.options.graceMs } : {}),
+        onStdoutLine: (frame) => {
+          this.client.onLine(frame);
+        },
+        onStderrChunk: (chunk) => {
+          this.stderrBuffer = (this.stderrBuffer + chunk.toString('utf8')).slice(-4096);
+          this.options.onStderrChunk?.(chunk);
+        },
+      });
+    } catch (err) {
+      // Nothing was spawned (e.g. process_group ENOENT): mark disposed WITHOUT
+      // closing the correlator so a caller's cleanup kill() stays a no-op.
+      this.disposed = true;
+      throw err;
+    }
     this.handle = handle;
 
-    const result = await this.client.request(
-      this.write.bind(this),
-      CODEX_APP_SERVER_METHOD_INITIALIZE,
-      { clientInfo: CODEX_APP_SERVER_CLIENT_INFO },
-      this.options.initializeTimeoutMs,
-    );
+    // Observe the process exit concurrently with the handshake: a child that
+    // dies before answering `initialize` (missing binary under the subreaper
+    // wrapper → exit 127) must reject the pending request immediately instead
+    // of waiting out the full initialize timeout — and the exit rejection must
+    // never surface as an unhandledRejection while `request()` is in flight.
+    const exitWatch: Promise<void> = handle
+      .wait()
+      .then(
+        (exit) => {
+          this.exitResult = exit;
+        },
+        () => {
+          // wait() rejections are re-delivered by close()/kill(); ignore here.
+        },
+      )
+      .then(() => {
+        // Transport is gone: reject any still-pending request immediately
+        // instead of letting it wait out its full timeout.
+        this.client.close();
+      });
+    this.exitWatch = exitWatch;
+
+    let result: unknown;
+    try {
+      result = await this.client.request(
+        this.write.bind(this),
+        CODEX_APP_SERVER_METHOD_INITIALIZE,
+        { clientInfo: CODEX_APP_SERVER_CLIENT_INFO },
+        this.options.initializeTimeoutMs,
+      );
+    } catch (err) {
+      await exitWatch;
+      throw err;
+    }
     if (!isRecord(result)) {
       throw new JsonRpcRequestError('INVALID_RESPONSE', 'initialize returned a non-object result.');
     }
@@ -270,8 +308,12 @@ export class CodexAppServerClient {
     } catch {
       // stdin may already be closed; fall through to stop().
     }
+    // Wait for the REAL exit (the exit watch rejects pending requests when the
+    // process dies). The grace period only bounds how long we wait before
+    // escalating to stop(); the losing wait() stays observed by the watch, so
+    // no unhandled rejection can escape after close() returns.
     const exited = await Promise.race([
-      handle.wait().then((r) => {
+      this.exitWatch !== null ? this.exitWatch.then(() => true) : handle.wait().then((r) => {
         this.exitResult = r;
         return true;
       }),
@@ -282,6 +324,9 @@ export class CodexAppServerClient {
     ]);
     if (!exited) {
       await handle.stop(2000);
+      await this.exitWatch;
+    }
+    if (this.exitResult === null) {
       this.exitResult = await handle.wait();
     }
   }
@@ -297,7 +342,10 @@ export class CodexAppServerClient {
     }
     this.client.close();
     await this.handle.stop(graceMs);
-    this.exitResult = await this.handle.wait();
+    await this.exitWatch;
+    if (this.exitResult === null) {
+      this.exitResult = await this.handle.wait();
+    }
   }
 }
 
