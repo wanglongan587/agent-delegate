@@ -6,7 +6,7 @@ import type {
 } from './types.js';
 
 interface CompiledSegment {
-  readonly isParam: boolean;
+  readonly kind: 'static' | 'param' | 'wildcard';
   readonly literal: string;
   readonly paramName: string;
 }
@@ -16,6 +16,8 @@ interface CompiledRoute {
   readonly path: string;
   readonly canonicalKey: string;
   readonly segments: readonly CompiledSegment[];
+  readonly isWildcard: boolean;
+  readonly excludePrefixes: readonly string[];
   readonly auth: DaemonRouteAuthMode;
   readonly handler: DaemonRouteHandler;
 }
@@ -45,6 +47,7 @@ const PARAM_NAME_REGEX = /^[A-Za-z_][A-Za-z0-9_]*$/;
 function compilePathPattern(pattern: string): {
   segments: CompiledSegment[];
   canonicalKey: string;
+  isWildcard: boolean;
 } {
   if (typeof pattern !== 'string' || !pattern.startsWith('/')) {
     throw new Error(`Route path must start with '/': ${JSON.stringify(pattern)}`);
@@ -57,19 +60,32 @@ function compilePathPattern(pattern: string): {
   }
 
   if (pattern === '/') {
-    return { segments: [], canonicalKey: '/' };
+    return { segments: [], canonicalKey: '/', isWildcard: false };
   }
 
   const rawSegments = pattern.slice(1).split('/');
   const seenParams = new Set<string>();
   const segments: CompiledSegment[] = [];
   const canonicalParts: string[] = [];
+  let isWildcard = false;
 
-  for (const part of rawSegments) {
+  for (let idx = 0; idx < rawSegments.length; idx += 1) {
+    const part = rawSegments[idx]!;
     if (part.length === 0) {
       throw new Error(`Route path contains empty segment: ${JSON.stringify(pattern)}`);
     }
-    if (part.startsWith(':')) {
+    if (part === '*') {
+      if (idx !== rawSegments.length - 1) {
+        throw new Error(
+          `Wildcard "*" is only allowed as a single trailing segment: ${JSON.stringify(pattern)}`,
+        );
+      }
+      isWildcard = true;
+      segments.push({ kind: 'wildcard', literal: '*', paramName: '' });
+      canonicalParts.push('*');
+    } else if (part.includes('*')) {
+      throw new Error(`Invalid wildcard segment in ${JSON.stringify(pattern)}: ${part}`);
+    } else if (part.startsWith(':')) {
       const paramName = part.slice(1);
       if (!PARAM_NAME_REGEX.test(paramName)) {
         throw new Error(`Invalid route parameter name in ${JSON.stringify(pattern)}: ${part}`);
@@ -78,10 +94,10 @@ function compilePathPattern(pattern: string): {
         throw new Error(`Duplicate route parameter ":${paramName}" in ${JSON.stringify(pattern)}`);
       }
       seenParams.add(paramName);
-      segments.push({ isParam: true, literal: '', paramName });
+      segments.push({ kind: 'param', literal: '', paramName });
       canonicalParts.push(':');
     } else {
-      segments.push({ isParam: false, literal: part, paramName: '' });
+      segments.push({ kind: 'static', literal: part, paramName: '' });
       canonicalParts.push(part);
     }
   }
@@ -89,7 +105,35 @@ function compilePathPattern(pattern: string): {
   return {
     segments,
     canonicalKey: `/${canonicalParts.join('/')}`,
+    isWildcard,
   };
+}
+
+function normalizeExcludePrefixes(prefixes: readonly string[] | undefined): readonly string[] {
+  if (!prefixes || prefixes.length === 0) {
+    return [];
+  }
+  const normalized: string[] = [];
+  for (const raw of prefixes) {
+    if (typeof raw !== 'string' || !raw.startsWith('/')) {
+      throw new Error(`excludePrefixes entries must start with '/': ${JSON.stringify(raw)}`);
+    }
+    const clean = raw.length > 1 && raw.endsWith('/') ? raw.slice(0, -1) : raw;
+    normalized.push(clean);
+  }
+  return normalized;
+}
+
+function isExcludedByPrefix(pathname: string, excludePrefixes: readonly string[]): boolean {
+  for (const prefix of excludePrefixes) {
+    if (prefix === '/') {
+      return true;
+    }
+    if (pathname === prefix || pathname.startsWith(`${prefix}/`)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function splitRequestPathname(pathname: string): string[] | null {
@@ -104,17 +148,23 @@ function splitRequestPathname(pathname: string): string[] | null {
 
 function matchSegments(
   routeSegments: readonly CompiledSegment[],
+  isWildcard: boolean,
   pathSegments: readonly string[],
 ): Record<string, string> | null {
-  if (routeSegments.length !== pathSegments.length) {
+  if (isWildcard) {
+    if (pathSegments.length < routeSegments.length) {
+      return null;
+    }
+  } else if (routeSegments.length !== pathSegments.length) {
     return null;
   }
 
   const params: Record<string, string> = {};
-  for (let i = 0; i < routeSegments.length; i += 1) {
+  const checkCount = isWildcard ? routeSegments.length - 1 : routeSegments.length;
+  for (let i = 0; i < checkCount; i += 1) {
     const expected = routeSegments[i]!;
     const actual = pathSegments[i]!;
-    if (expected.isParam) {
+    if (expected.kind === 'param') {
       if (actual.length === 0) {
         return null;
       }
@@ -139,11 +189,25 @@ function matchSegments(
 function countStaticSegments(segments: readonly CompiledSegment[]): number {
   let count = 0;
   for (const seg of segments) {
-    if (!seg.isParam) {
+    if (seg.kind === 'static') {
       count += 1;
     }
   }
   return count;
+}
+
+function compareCompiledRoutes(a: CompiledRoute, b: CompiledRoute): number {
+  if (a.isWildcard !== b.isWildcard) {
+    return a.isWildcard ? 1 : -1;
+  }
+  const staticDiff = countStaticSegments(b.segments) - countStaticSegments(a.segments);
+  if (staticDiff !== 0) {
+    return staticDiff;
+  }
+  if (a.isWildcard && b.isWildcard) {
+    return b.segments.length - a.segments.length;
+  }
+  return 0;
 }
 
 /**
@@ -161,7 +225,8 @@ export class DaemonRouter {
       throw new Error(`Route ${definition.path} must declare at least one HTTP method.`);
     }
 
-    const { segments, canonicalKey } = compilePathPattern(definition.path);
+    const { segments, canonicalKey, isWildcard } = compilePathPattern(definition.path);
+    const excludePrefixes = normalizeExcludePrefixes(definition.excludePrefixes);
 
     const existingAuth = this.authModeByCanonicalKey.get(canonicalKey);
     if (existingAuth !== undefined && existingAuth !== definition.auth) {
@@ -184,6 +249,8 @@ export class DaemonRouter {
         path: definition.path,
         canonicalKey,
         segments,
+        isWildcard,
+        excludePrefixes,
         auth: definition.auth,
         handler: definition.handler,
       });
@@ -191,8 +258,9 @@ export class DaemonRouter {
 
     this.authModeByCanonicalKey.set(canonicalKey, definition.auth);
 
-    // Sort static-heavier routes before parameterized routes for deterministic precedence.
-    this.routes.sort((a, b) => countStaticSegments(b.segments) - countStaticSegments(a.segments));
+    // Sort static-heavier routes before parameterized routes, and all non-wildcard routes strictly
+    // before wildcard routes for deterministic precedence.
+    this.routes.sort(compareCompiledRoutes);
   }
 
   match(rawMethod: string | undefined, pathname: string): RouteMatchResult {
@@ -205,7 +273,10 @@ export class DaemonRouter {
     const matchedPathRoutes: Array<{ route: CompiledRoute; params: Record<string, string> }> = [];
 
     for (const route of this.routes) {
-      const params = matchSegments(route.segments, pathSegments);
+      if (route.excludePrefixes.length > 0 && isExcludedByPrefix(pathname, route.excludePrefixes)) {
+        continue;
+      }
+      const params = matchSegments(route.segments, route.isWildcard, pathSegments);
       if (params !== null) {
         if (route.method === method) {
           return {

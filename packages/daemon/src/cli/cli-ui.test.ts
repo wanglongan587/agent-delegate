@@ -1,0 +1,204 @@
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { PassThrough } from 'node:stream';
+import { describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { writeDaemonInfo } from '../config/daemon-info.js';
+import { initializeStateRoot } from '../config/index.js';
+import { makeIsolatedEnv, startM5Daemon } from '../server/m5-test-fixture.js';
+import { M5_CLI_COMMANDS } from './commands/m5.js';
+import { runCli } from './main.js';
+
+const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
+const BIN_PATH = path.resolve(THIS_DIR, '../../bin/agent-delegate.js');
+
+async function runCliInMemory(argv: readonly string[], env: NodeJS.ProcessEnv = process.env) {
+  const stdoutStream = new PassThrough();
+  const stderrStream = new PassThrough();
+  let stdout = '';
+  let stderr = '';
+  stdoutStream.on('data', (c: Buffer) => {
+    stdout += c.toString('utf8');
+  });
+  stderrStream.on('data', (c: Buffer) => {
+    stderr += c.toString('utf8');
+  });
+  const code = await runCli(argv, {
+    stdout: stdoutStream,
+    stderr: stderrStream,
+    env,
+    binPath: BIN_PATH,
+    extraCommands: M5_CLI_COMMANDS,
+  });
+  return { code, stdout, stderr };
+}
+
+function runBinAsync(
+  args: readonly string[],
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<{ status: number | null; stdout: string; stderr: string }> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [BIN_PATH, ...args], {
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (chunk: Buffer) => {
+      stdout += chunk.toString('utf8');
+    });
+    child.stderr.on('data', (chunk: Buffer) => {
+      stderr += chunk.toString('utf8');
+    });
+    child.on('error', reject);
+    child.on('close', (status) => {
+      resolve({ status, stdout, stderr });
+    });
+  });
+}
+
+describe('W2-M6 agent-delegate ui CLI Command Suite', () => {
+  it('verifies commands/ui.js and commands/m5.js remain 100% free of node:sqlite imports', () => {
+    const uiModulePath = path.resolve(THIS_DIR, './commands/ui.js');
+    const m5ModulePath = path.resolve(THIS_DIR, './commands/m5.js');
+    const hookProbe = spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `
+        import { registerHooks } from 'node:module';
+        registerHooks({
+          resolve(specifier, ctx, nextResolve) {
+            if (specifier === 'node:sqlite' || specifier === 'sqlite') {
+              throw new Error('FORBIDDEN_SQLITE_IMPORT:' + specifier);
+            }
+            return nextResolve(specifier, ctx);
+          },
+        });
+        await import(${JSON.stringify(uiModulePath)});
+        await import(${JSON.stringify(m5ModulePath)});
+        console.log('UI_SQLITE_FREE_OK');
+        `,
+      ],
+      { encoding: 'utf8', timeout: 10_000 },
+    );
+    assert.equal(hookProbe.status, 0, hookProbe.stderr);
+    assert.equal(hookProbe.stdout.trim(), 'UI_SQLITE_FREE_OK');
+    assert.equal(Buffer.byteLength(hookProbe.stderr, 'utf8'), 0);
+  });
+
+  it('prints #token= fragment URL (never ?token=) for running daemon and supports --json and bin execution', async () => {
+    const iso = makeIsolatedEnv('ad-m6-ui-');
+    const handle = await startM5Daemon(iso);
+    try {
+      const expectedUrl = `http://127.0.0.1:${handle.address.port}/#token=${handle.daemonToken}`;
+
+      // 1. Human output via in-memory CLI
+      const human = await runCliInMemory(['ui', '--state-dir', handle.paths.stateDir], iso.env);
+      assert.equal(human.code, 0, human.stderr);
+      assert.equal(human.stderr, '');
+      assert.equal(human.stdout.trim(), expectedUrl);
+      assert.equal(human.stdout.includes('?token='), false);
+
+      // 2. JSON output
+      const jsonRes = await runCliInMemory(
+        ['ui', '--state-dir', handle.paths.stateDir, '--json'],
+        iso.env,
+      );
+      assert.equal(jsonRes.code, 0, jsonRes.stderr);
+      assert.equal(jsonRes.stderr, '');
+      const parsed = JSON.parse(jsonRes.stdout) as {
+        url: string;
+        host: string;
+        port: number;
+        pid: number;
+      };
+      assert.equal(parsed.url, expectedUrl);
+      assert.equal(parsed.url.includes('?token='), false);
+      assert.equal(parsed.host, handle.daemonInfo.host);
+      assert.equal(parsed.port, handle.daemonInfo.port);
+      assert.equal(parsed.pid, handle.daemonInfo.pid);
+
+      // 3. Matching --port and --host localhost succeed
+      const matchRes = await runCliInMemory(
+        [
+          'ui',
+          '--state-dir',
+          handle.paths.stateDir,
+          '--port',
+          String(handle.address.port),
+          '--host',
+          'localhost',
+        ],
+        iso.env,
+      );
+      assert.equal(matchRes.code, 0, matchRes.stderr);
+      assert.equal(matchRes.stdout.trim(), expectedUrl);
+
+      // 4. Real binary invocation emits 0 bytes on stderr (async spawn so in-process server stays responsive)
+      const binRes = await runBinAsync(
+        ['ui', '--state-dir', handle.paths.stateDir],
+        iso.env,
+      );
+      assert.equal(binRes.status, 0, binRes.stderr);
+      assert.equal(Buffer.byteLength(binRes.stderr, 'utf8'), 0);
+      assert.equal(binRes.stdout.trim(), expectedUrl);
+
+      // 5. Port mismatch -> exit 1 with redacted stderr
+      const wrongPort = handle.address.port === 65535 ? 65534 : handle.address.port + 1;
+      const portMismatch = await runCliInMemory(
+        ['ui', '--state-dir', handle.paths.stateDir, '--port', String(wrongPort)],
+        iso.env,
+      );
+      assert.equal(portMismatch.code, 1);
+      assert.match(portMismatch.stderr, /does not match requested --port/);
+      assert.equal(portMismatch.stderr.includes(handle.daemonToken), false);
+
+      // 6. Host mismatch -> exit 1 with redacted stderr
+      const hostMismatch = await runCliInMemory(
+        ['ui', '--state-dir', handle.paths.stateDir, '--host', '::1'],
+        iso.env,
+      );
+      assert.equal(hostMismatch.code, 1);
+      assert.match(hostMismatch.stderr, /does not match requested --host/);
+      assert.equal(hostMismatch.stderr.includes(handle.daemonToken), false);
+    } finally {
+      await handle.shutdown();
+      fs.rmSync(iso.tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('returns clear non-zero exit when daemon is stopped or unreachable, and rejects invalid --port', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-m6-ui-stop-'));
+    try {
+      // Missing daemon.json
+      const stopped = await runCliInMemory(['ui', '--state-dir', tmpDir]);
+      assert.equal(stopped.code, 1);
+      assert.match(stopped.stderr, /Daemon is not running/);
+
+      // Usage error on --port 0
+      const badPort = await runCliInMemory(['ui', '--state-dir', tmpDir, '--port', '0']);
+      assert.equal(badPort.code, 2);
+
+      // Stale daemon.json pointing to an unreachable port
+      const { paths, daemonToken } = initializeStateRoot(tmpDir);
+      writeDaemonInfo(paths, {
+        pid: process.pid,
+        host: '127.0.0.1',
+        port: 59999,
+        startedAt: new Date().toISOString(),
+        version: '0.1.0',
+      });
+      const unreachable = await runCliInMemory(['ui', '--state-dir', tmpDir]);
+      assert.equal(unreachable.code, 1);
+      assert.match(unreachable.stderr, /not reachable/i);
+      assert.equal(unreachable.stderr.includes(daemonToken), false);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+});

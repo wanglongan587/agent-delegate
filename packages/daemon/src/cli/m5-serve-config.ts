@@ -14,6 +14,7 @@ import { createM3Routes } from '../server/m3-routes.js';
 import { createM4Routes } from '../server/m4-routes.js';
 import { createM5PlanRoutes } from '../server/m5-plan-routes.js';
 import { createM5Routes } from '../server/m5-routes.js';
+import { registerStaticSpaRoutes } from '../server/static-spa.js';
 import {
   DeltaEnvelopeRunner,
   GroupRouter,
@@ -73,6 +74,8 @@ export interface ConfigureM5ServerContext extends DaemonServeConfigureContext {
   readonly wakeupDebounceMs?: number;
   /** Optional global max parallel subtask concurrency cap. */
   readonly globalMaxParallel?: number;
+  /** Optional built SPA client directory (`dist/client`) for single-port static hosting. */
+  readonly webDistDir?: string;
 }
 
 /**
@@ -191,6 +194,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     // Completed turns keep the session token + allow_session grants for follow-up turns with the
     // same sessionId; failed/aborted/timed_out turns always revoke. dispose() revokes everything.
     keepCompletedSessions: true,
+    ...(ctx.globalMaxParallel !== undefined ? { globalMaxParallel: ctx.globalMaxParallel } : {}),
     ...homeOpt,
   });
   runService = runs;
@@ -293,7 +297,14 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     onBeforeDeletePlannerChannel: (channel) => plans.handleBeforeDeletePlannerChannel(channel),
   });
 
-  for (const route of createM5Routes({ doctor, runs, mcpServer })) {
+  for (const route of createM5Routes({
+    doctor,
+    runs,
+    mcpServer,
+    quotaClient,
+    getLatestSeqId: () => ctx.eventBus.getLatestSeqId(),
+    getActivePlanRunsCount: () => orchestrator.getActiveRunSummary().activeTotalRuns,
+  })) {
     ctx.server.registerRoute(route);
   }
   for (const route of createM3Routes({ workspaces, roster, skills, doctor, presets })) {
@@ -305,6 +316,11 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
   for (const route of createM5PlanRoutes({ plans })) {
     ctx.server.registerAuthenticatedRoute(route.method, route.path, route.handler);
   }
+  const effectiveWebDistDir = ctx.webDistDir ?? ctx.server.webDistDir;
+  registerStaticSpaRoutes(ctx.server, {
+    env,
+    ...(effectiveWebDistDir !== undefined ? { webDistDir: effectiveWebDistDir } : {}),
+  });
 
   // Fire-and-forget; never blocks `serve` and never spawns extra probes or emits boot events.
   let disposed = false;
@@ -367,6 +383,7 @@ export function m5ConfigureServer(
     readonly prCommandRunner?: PrCommandRunner;
     readonly wakeupDebounceMs?: number;
     readonly globalMaxParallel?: number;
+    readonly webDistDir?: string;
   } = {},
 ): (ctx: DaemonServeConfigureContext) => DaemonServeConfigureResult & { readonly bundle: M5RuntimeBundle } {
   return (ctx) => {
@@ -378,6 +395,7 @@ export function m5ConfigureServer(
       ...(options.prCommandRunner !== undefined ? { prCommandRunner: options.prCommandRunner } : {}),
       ...(options.wakeupDebounceMs !== undefined ? { wakeupDebounceMs: options.wakeupDebounceMs } : {}),
       ...(options.globalMaxParallel !== undefined ? { globalMaxParallel: options.globalMaxParallel } : {}),
+      ...(options.webDistDir !== undefined ? { webDistDir: options.webDistDir } : {}),
     });
     return { dispose: () => bundle.dispose(), bundle };
   };

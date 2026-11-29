@@ -211,6 +211,18 @@ export interface DriverRunCompletion {
   readonly finishedAt: string | null;
 }
 
+export interface DriverRunRuntimeSummary {
+  readonly activeRuns: number;
+  readonly globalMaxParallel: number;
+  readonly perAdapterActive: Record<AdapterId, number>;
+  readonly usage: {
+    readonly inputTokens: number;
+    readonly outputTokens: number;
+    readonly totalTokens: number;
+    readonly turns: number;
+  };
+}
+
 export interface DriverRunServiceOptions {
   readonly registry: DriverRegistry;
   readonly mounter: SandboxMounter;
@@ -237,6 +249,8 @@ export interface DriverRunServiceOptions {
    * Explicit disposal: `disposeSession(sessionId)` or `disposeAll()`.
    */
   readonly keepCompletedSessions?: boolean;
+  /** Optional global max parallel concurrency cap reported in runtime status summaries (defaults to 4). */
+  readonly globalMaxParallel?: number;
   /**
    * Optional observation hook fired whenever a live process identity is attributed to an ACTIVE
    * run (see `handleProcessSpawned`). Diagnostic only — the run detail is updated regardless.
@@ -276,6 +290,9 @@ interface RunRecord {
   text: string;
   failureReason: TurnFailureReason | null;
   policyFailureKind: DriverRunPolicyFailureKind | null;
+  usageInputTokens: number;
+  usageOutputTokens: number;
+  turnCounted: boolean;
   readonly suppressBusEvents: boolean;
   readonly completionPromise: Promise<DriverRunCompletion>;
   readonly resolveCompletion: (completion: DriverRunCompletion) => void;
@@ -409,9 +426,13 @@ export class DriverRunService {
   private readonly now: () => string;
   private readonly idGenerator: () => string;
   private readonly keepCompletedSessions: boolean;
+  private readonly globalMaxParallel: number;
   private readonly onDriverProcessSpawned: ((runId: string, info: DriverProcessSpawnInfo) => void) | undefined;
 
   private readonly runs = new Map<string, RunRecord>();
+  private cumulativeInputTokens = 0;
+  private cumulativeOutputTokens = 0;
+  private cumulativeTurns = 0;
   /**
    * Exact process-run ids an ACTIVE run may report, mapped to that run's record. Keys are
    * registered verbatim from the drivers' documented public id contract at `create()` time
@@ -443,6 +464,12 @@ export class DriverRunService {
     this.now = options.now ?? (() => new Date().toISOString());
     this.idGenerator = options.idGenerator ?? randomUUID;
     this.keepCompletedSessions = options.keepCompletedSessions === true;
+    this.globalMaxParallel =
+      typeof options.globalMaxParallel === 'number' &&
+      Number.isSafeInteger(options.globalMaxParallel) &&
+      options.globalMaxParallel >= 1
+        ? options.globalMaxParallel
+        : 4;
     this.onDriverProcessSpawned = options.onDriverProcessSpawned;
   }
 
@@ -741,6 +768,9 @@ export class DriverRunService {
       text: '',
       failureReason: null,
       policyFailureKind: null,
+      usageInputTokens: 0,
+      usageOutputTokens: 0,
+      turnCounted: false,
       suppressBusEvents: internalOpts?.suppressBusEvents === true,
       completionPromise,
       resolveCompletion,
@@ -806,6 +836,7 @@ export class DriverRunService {
       return { runId, sessionId, adapterId, status: record.status };
     }
     record.handle = handle;
+    this.recordTurnStarted(record);
 
     if (req.timeoutMs !== undefined) {
       const timer = setTimeout(() => {
@@ -901,9 +932,17 @@ export class DriverRunService {
         }
         switch (ev.type) {
           case 'turn_started':
+            this.recordTurnStarted(record);
             if (record.status === 'starting') {
               this.transition(record, 'running');
             }
+            break;
+          case 'usage_updated':
+            this.recordUsageSnapshot(record, ev.inputTokens, ev.outputTokens);
+            break;
+          case 'turn_completed':
+          case 'turn_failed':
+            this.recordTurnStarted(record);
             break;
           case 'permission_requested':
             if (record.status === 'running' || record.status === 'starting') {
@@ -1078,6 +1117,9 @@ export class DriverRunService {
       record.processRunId = result.processRunId;
       record.logPath = result.logPath;
       record.stderrPath = result.stderrPath;
+      if (result.usage !== undefined) {
+        this.recordUsageSnapshot(record, result.usage.inputTokens, result.usage.outputTokens);
+      }
     }
     const deltaText = collectDeltaText(record.events);
     record.text = result !== undefined && result.text.length > 0 ? result.text : deltaText;
@@ -1145,6 +1187,53 @@ export class DriverRunService {
     } catch {
       // Bus closed during shutdown; status is still tracked in-memory.
     }
+  }
+
+  private recordTurnStarted(record: RunRecord): void {
+    if (!record.turnCounted) {
+      record.turnCounted = true;
+      this.cumulativeTurns += 1;
+    }
+  }
+
+  private recordUsageSnapshot(record: RunRecord, inputTokens: number, outputTokens: number): void {
+    const safeIn = Number.isFinite(inputTokens) && inputTokens >= 0 ? Math.trunc(inputTokens) : 0;
+    const safeOut = Number.isFinite(outputTokens) && outputTokens >= 0 ? Math.trunc(outputTokens) : 0;
+    if (safeIn > record.usageInputTokens) {
+      this.cumulativeInputTokens += safeIn - record.usageInputTokens;
+      record.usageInputTokens = safeIn;
+    }
+    if (safeOut > record.usageOutputTokens) {
+      this.cumulativeOutputTokens += safeOut - record.usageOutputTokens;
+      record.usageOutputTokens = safeOut;
+    }
+  }
+
+  getRuntimeSummary(): DriverRunRuntimeSummary {
+    const perAdapterActive: Record<AdapterId, number> = {
+      'claude-code': 0,
+      codex: 0,
+      opencode: 0,
+      pi: 0,
+    };
+    let activeRuns = 0;
+    for (const record of this.runs.values()) {
+      if (!isTerminalDriverRunStatus(record.status)) {
+        activeRuns += 1;
+        perAdapterActive[record.adapterId] += 1;
+      }
+    }
+    return {
+      activeRuns,
+      globalMaxParallel: this.globalMaxParallel,
+      perAdapterActive,
+      usage: {
+        inputTokens: this.cumulativeInputTokens,
+        outputTokens: this.cumulativeOutputTokens,
+        totalTokens: this.cumulativeInputTokens + this.cumulativeOutputTokens,
+        turns: this.cumulativeTurns,
+      },
+    };
   }
 
   get(runId: string): DriverRunDetailResponse | null {

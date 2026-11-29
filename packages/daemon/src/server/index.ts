@@ -2,6 +2,7 @@ export * from './metadata.js';
 export * from './types.js';
 export * from './http-utils.js';
 export * from './router.js';
+export * from './static-spa.js';
 export * from './ws-controller.js';
 export * from './daemon-server.js';
 export * from './driver-run-service.js';

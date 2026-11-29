@@ -1,5 +1,5 @@
 import { z } from 'zod/v4';
-import { ProcessBackendSchema } from '../domain/enums.js';
+import { AdapterIdSchema, ProcessBackendSchema } from '../domain/enums.js';
 import {
   IsoTimestampSchema,
   NonEmptyStringSchema,
@@ -7,6 +7,7 @@ import {
   NonNegativeSafeIntSchema,
   PositiveSafeIntSchema,
 } from '../domain/primitives.js';
+import { QuotaSnapshotSchema } from '../drivers/quota.js';
 import { type EventEnvelope, EventEnvelopeSchema } from '../events/bus.js';
 
 /** Persisted at `<stateDir>/daemon.json` (mode `0600`) once loopback port is bound. */
@@ -117,3 +118,24 @@ export const ApiErrorResponseSchema = z.object({
   details: z.unknown().optional(),
 });
 export type ApiErrorResponse = z.infer<typeof ApiErrorResponseSchema>;
+
+/** Cumulative token & turn usage counters across daemon driver runs. */
+export const RuntimeUsageSummarySchema = z.object({
+  inputTokens: NonNegativeSafeIntSchema,
+  outputTokens: NonNegativeSafeIntSchema,
+  totalTokens: NonNegativeSafeIntSchema,
+  turns: NonNegativeSafeIntSchema,
+});
+export type RuntimeUsageSummary = z.infer<typeof RuntimeUsageSummarySchema>;
+
+/** `GET /api/runtime/status` -> `200` response body. */
+export const RuntimeStatusResponseSchema = z.object({
+  activeRuns: NonNegativeSafeIntSchema,
+  globalMaxParallel: PositiveSafeIntSchema,
+  perAdapterActive: z.record(AdapterIdSchema, NonNegativeSafeIntSchema),
+  codexQuota: QuotaSnapshotSchema.nullable(),
+  usage: RuntimeUsageSummarySchema,
+  latestSeqId: NonNegativeSafeIntSchema,
+  activePlanRuns: NonNegativeSafeIntSchema.optional(),
+});
+export type RuntimeStatusResponse = z.infer<typeof RuntimeStatusResponseSchema>;

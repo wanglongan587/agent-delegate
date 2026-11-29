@@ -30,6 +30,7 @@ import {
 import { createHealthSnapshot, DAEMON_VERSION } from './metadata.js';
 import { formatRouteErrorLine, writeStderrLine } from './log-redaction.js';
 import { DaemonRouter } from './router.js';
+import { registerStaticSpaRoutes } from './static-spa.js';
 import type {
   DaemonEventBusLike,
   DaemonHttpMethod,
@@ -68,6 +69,7 @@ export class DaemonServer {
   private readonly wsMaxPayloadBytes?: number;
   private readonly wsCloseGraceMs: number;
   private readonly onShutdownRequested?: () => void | Promise<void>;
+  private readonly configuredWebDistDir?: string;
   private secretSource: () => readonly (string | undefined)[];
 
   private readonly router = new DaemonRouter();
@@ -112,6 +114,7 @@ export class DaemonServer {
     this.wsMaxPayloadBytes = options.wsMaxPayloadBytes;
     this.wsCloseGraceMs = options.wsCloseGraceMs ?? 250;
     this.onShutdownRequested = options.onShutdownRequested;
+    this.configuredWebDistDir = options.webDistDir;
     this.secretSource = options.secretSource ?? (() => [this.daemonToken]);
 
     this.registerCoreRoutes();
@@ -119,6 +122,9 @@ export class DaemonServer {
       for (const route of options.routes) {
         this.registerRoute(route);
       }
+    }
+    if (options.webDistDir !== undefined) {
+      registerStaticSpaRoutes(this, { webDistDir: options.webDistDir, env: options.env });
     }
 
     this.httpServer = http.createServer({ requireHostHeader: false }, (req, res) => {
@@ -145,6 +151,14 @@ export class DaemonServer {
 
   get policy(): LoopbackSecurityPolicy | null {
     return this.securityPolicy;
+  }
+
+  get webDistDir(): string | undefined {
+    return this.configuredWebDistDir;
+  }
+
+  getLatestSeqId(): number {
+    return this.eventBus.getLatestSeqId();
   }
 
   /**
@@ -223,12 +237,14 @@ export class DaemonServer {
     method: DaemonHttpMethod | readonly DaemonHttpMethod[],
     path: string,
     handler: DaemonRouteHandler,
+    options?: { readonly excludePrefixes?: readonly string[] },
   ): void {
     this.router.register({
       method,
       path,
       auth: 'custom',
       handler,
+      ...(options?.excludePrefixes !== undefined ? { excludePrefixes: options.excludePrefixes } : {}),
     });
   }
 

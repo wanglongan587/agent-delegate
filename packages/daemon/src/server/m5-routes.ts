@@ -10,13 +10,16 @@ import {
   ListPermissionsResponseSchema,
   permissionDecisionToStatus,
   PermissionRequestRecordSchema,
+  type QuotaSnapshot,
   ResolvePermissionRequestSchema,
   ResolvePermissionResponseSchema,
+  RuntimeStatusResponseSchema,
 } from '@agent-delegate/shared';
 import { HttpRequestError } from './http-utils.js';
 import { DriverRunServiceError, type DriverRunService } from './driver-run-service.js';
 import { StateRootSecurityError } from '../config/index.js';
 import { SandboxError, type SandboxErrorCode } from '../sandbox/types.js';
+import type { CodexQuotaClient } from '../doctor/codex-quota-client.js';
 import type { DoctorService } from '../doctor/doctor-service.js';
 import type { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
 import type { DaemonRouteDefinition, DaemonRouteHandler } from './types.js';
@@ -28,9 +31,17 @@ import type { DaemonRouteDefinition, DaemonRouteHandler } from './types.js';
  */
 export interface M5RouteDeps {
   readonly doctor: Pick<DoctorService, 'getCachedReport' | 'getOrScan' | 'scan'>;
-  readonly runs: Pick<DriverRunService, 'abort' | 'create' | 'get' | 'listPermissions' | 'resolvePermission'>;
+  readonly runs: Pick<DriverRunService, 'abort' | 'create' | 'get' | 'listPermissions' | 'resolvePermission'> & {
+    readonly getRuntimeSummary?: DriverRunService['getRuntimeSummary'];
+  };
   /** Must be constructed with `daemonToken` so `/mcp` rejects the master token with 403 and unknown tokens with 401. */
   readonly mcpServer: Pick<McpPermissionServer, 'handleNodeRequest'>;
+  /** Optional Codex quota client for `GET /api/runtime/status?refreshQuota=1`. */
+  readonly quotaClient?: Pick<CodexQuotaClient, 'fetchQuota'>;
+  /** Optional latest event sequence ID getter for `GET /api/runtime/status`. */
+  readonly getLatestSeqId?: () => number;
+  /** Optional active plan subtask run count getter for `GET /api/runtime/status`. */
+  readonly getActivePlanRunsCount?: () => number;
   /** Max bytes for small JSON bodies (doctor scan, permission resolve). Defaults to 4096. */
   readonly smallBodyMaxBytes?: number;
   /** Max bytes for `POST /api/driver-runs` bodies (default 1 MiB). */
@@ -363,6 +374,90 @@ function buildMcpHandler(deps: M5RouteDeps): DaemonRouteHandler {
   return (ctx) => deps.mcpServer.handleNodeRequest(ctx.req, ctx.res);
 }
 
+function pickNewerQuota(a: QuotaSnapshot | null, b: QuotaSnapshot | null): QuotaSnapshot | null {
+  if (a === null) return b;
+  if (b === null) return a;
+  const aTime = Date.parse(a.fetchedAt);
+  const bTime = Date.parse(b.fetchedAt);
+  if (Number.isFinite(bTime) && (!Number.isFinite(aTime) || bTime > aTime)) {
+    return b;
+  }
+  return a;
+}
+
+function buildRuntimeStatusHandler(deps: M5RouteDeps): DaemonRouteHandler {
+  let cachedQuotaSnapshot: QuotaSnapshot | null = null;
+  let inflightQuotaFetch: Promise<QuotaSnapshot | null> | null = null;
+
+  const getDoctorCachedQuota = (): QuotaSnapshot | null =>
+    deps.doctor.getCachedReport()?.adapters.find((a) => a.adapterId === 'codex')?.quota ?? null;
+
+  return async (ctx) => {
+    const refreshValues = ctx.searchParams.getAll('refreshQuota');
+    if (refreshValues.length > 1) {
+      throw new HttpRequestError(400, 'INVALID_QUERY', 'Duplicate refreshQuota query parameter.');
+    }
+    const rawRefresh = refreshValues[0];
+    if (
+      rawRefresh !== undefined &&
+      rawRefresh !== '1' &&
+      rawRefresh !== 'true' &&
+      rawRefresh !== '0' &&
+      rawRefresh !== 'false'
+    ) {
+      throw new HttpRequestError(
+        400,
+        'INVALID_QUERY',
+        'Invalid refreshQuota query parameter: expected 1, 0, true, or false.',
+      );
+    }
+    const refreshQuota = rawRefresh === '1' || rawRefresh === 'true';
+
+    let codexQuota: QuotaSnapshot | null;
+    if (refreshQuota && deps.quotaClient !== undefined) {
+      if (inflightQuotaFetch === null) {
+        const client = deps.quotaClient;
+        const timeoutMs = deps.defaultScanTimeoutMs;
+        inflightQuotaFetch = client
+          .fetchQuota(timeoutMs !== undefined ? { timeoutMs } : {})
+          .then((snapshot) => {
+            cachedQuotaSnapshot = snapshot;
+            return snapshot;
+          })
+          .catch(() => null)
+          .finally(() => {
+            inflightQuotaFetch = null;
+          });
+      }
+      codexQuota = await inflightQuotaFetch;
+    } else {
+      codexQuota = pickNewerQuota(cachedQuotaSnapshot, getDoctorCachedQuota());
+    }
+
+    const summary = deps.runs.getRuntimeSummary?.() ?? {
+      activeRuns: 0,
+      globalMaxParallel: 4,
+      perAdapterActive: { 'claude-code': 0, codex: 0, opencode: 0, pi: 0 },
+      usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, turns: 0 },
+    };
+    const latestSeqId = deps.getLatestSeqId ? deps.getLatestSeqId() : 0;
+    const activePlanRuns = deps.getActivePlanRunsCount ? deps.getActivePlanRunsCount() : undefined;
+
+    ctx.sendJson(
+      200,
+      RuntimeStatusResponseSchema.parse({
+        activeRuns: summary.activeRuns,
+        globalMaxParallel: summary.globalMaxParallel,
+        perAdapterActive: summary.perAdapterActive,
+        codexQuota,
+        usage: summary.usage,
+        latestSeqId,
+        ...(activePlanRuns !== undefined ? { activePlanRuns } : {}),
+      }),
+    );
+  };
+}
+
 /**
  * Builds the M5 route table (authenticated via master bearer unless `auth: 'custom'`):
  *
@@ -370,6 +465,7 @@ function buildMcpHandler(deps: M5RouteDeps): DaemonRouteHandler {
  * |---|---|---|
  * | GET | `/api/doctor` | 200 |
  * | POST | `/api/doctor/scan` | 200, 400 INVALID_BODY / INVALID_JSON |
+ * | GET | `/api/runtime/status` | 200, 400 INVALID_QUERY |
  * | POST | `/api/driver-runs` | 202, 400 INVALID_BODY, 503 ADAPTER_UNAVAILABLE |
  * | GET | `/api/driver-runs/:runId` | 200, 404 RUN_NOT_FOUND |
  * | POST | `/api/driver-runs/:runId/abort` | 200, 404 RUN_NOT_FOUND |
@@ -381,6 +477,7 @@ export function createM5Routes(deps: M5RouteDeps): DaemonRouteDefinition[] {
   return [
     { method: 'GET', path: '/api/doctor', auth: 'daemon_bearer', handler: buildDoctorGetHandler(deps) },
     { method: 'POST', path: '/api/doctor/scan', auth: 'daemon_bearer', handler: buildDoctorScanHandler(deps) },
+    { method: 'GET', path: '/api/runtime/status', auth: 'daemon_bearer', handler: buildRuntimeStatusHandler(deps) },
     { method: 'POST', path: '/api/driver-runs', auth: 'daemon_bearer', handler: buildCreateDriverRunHandler(deps) },
     { method: 'GET', path: '/api/driver-runs/:runId', auth: 'daemon_bearer', handler: buildGetDriverRunHandler(deps) },
     {

@@ -54,6 +54,7 @@ export interface DaemonRouteDefinition {
   readonly path: string;
   readonly auth: DaemonRouteAuthMode;
   readonly handler: DaemonRouteHandler;
+  readonly excludePrefixes?: readonly string[];
 }
 
 /**
@@ -102,6 +103,8 @@ export interface DaemonServerOptions {
   readonly wsCloseGraceMs?: number;
   /** Optional routes registered upfront (M5 `/api/doctor`, `/api/driver-runs*`, `/api/permissions*`, `/mcp`). */
   readonly routes?: readonly DaemonRouteDefinition[];
+  /** Optional built SPA client directory (`dist/client`) for single-port static hosting. */
+  readonly webDistDir?: string;
   /** Hook triggered asynchronously after `POST /api/daemon/shutdown` flushes its `200` response. */
   readonly onShutdownRequested?: () => void | Promise<void>;
   /**
