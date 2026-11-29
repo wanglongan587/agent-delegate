@@ -165,6 +165,39 @@ export class DaemonServer {
   }
 
   /**
+   * Best-effort secret collection for the unhandled-route-error stderr line (Wave 2 / L3).
+   *
+   * The source is a composition-root closure over live objects (`McpPermissionServer`,
+   * `LiveSecretRegistry`), evaluated INSIDE the `catch` of a route fault. A throwing, hostile or
+   * mis-typed source must never escape that `catch`: otherwise the client never receives the generic
+   * 500 body (the `void`-ed handler promise rejects) and the process may see an `unhandledRejection`.
+   * Semantics:
+   *  - a source that throws, returns a non-array, or throws mid-iteration → fall back to
+   *    `[daemonToken]`, so at least the master token is still redacted (defence in depth: the shape
+   *    rules in `redactSecrets` run regardless);
+   *  - non-string and empty entries are dropped, so `redactSecrets` receives a dense `string[]`.
+   */
+  private collectSecretsSafely(): readonly string[] {
+    try {
+      const collected = this.secretSource();
+      if (!Array.isArray(collected)) {
+        return [this.daemonToken];
+      }
+      const secrets: string[] = [];
+      for (const entry of collected) {
+        if (typeof entry === 'string' && entry.length > 0) {
+          secrets.push(entry);
+        }
+      }
+      return secrets;
+    } catch {
+      // Intentional: a failing secret source must not break the 500 path; redaction continues with
+      // the daemon token only, and the stderr line + generic body are still emitted.
+      return [this.daemonToken];
+    }
+  }
+
+  /**
    * Registers an authenticated `/api/*` route enforcing `Host` (`403`), `Origin` (`403`), and
    * `Authorization: Bearer <daemon_token>` (`401`).
    */
@@ -596,10 +629,11 @@ export class DaemonServer {
 
       // Never leak stack traces, internal error details, or secrets in 500 responses.
       // The operator still needs the cause: exactly ONE secret-redacted stderr line (no headers,
-      // no query string) right before the generic body goes out (Wave 2 / L3).
+      // no query string) right before the generic body goes out (Wave 2 / L3). Secrets are collected
+      // through the best-effort guard so a failing source can never break the 500 path.
       writeStderrLine(
         process.stderr,
-        formatRouteErrorLine({ method, pathname: ctx.pathname, error: err, secrets: this.secretSource() }),
+        formatRouteErrorLine({ method, pathname: ctx.pathname, error: err, secrets: this.collectSecretsSafely() }),
       );
       sendApiError(res, 500, 'INTERNAL_ERROR', 'An unexpected internal server error occurred.');
     }

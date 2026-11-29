@@ -516,3 +516,244 @@ describe('W2 B1: live serve passwords and live session MCP tokens are redacted b
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// Wave 2 / L3 — collectSecretsSafely contains secretSource failures without breaking the 500 path.
+// ---------------------------------------------------------------------------
+
+/**
+ * Like `sendRawHttp`, but races against a short deadline so a pre-fix server that drops the 500
+ * response (because `secretSource()` escaped the route `catch`) fails fast by timeout rather than
+ * hanging until the test runner kills the whole file.
+ */
+function sendRawHttpWithDeadline(
+  port: number,
+  rawRequest: string,
+  deadlineMs = 2_000,
+): Promise<{ statusCode: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const socket = net.connect({ host: '127.0.0.1', port });
+    const chunks: Buffer[] = [];
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      reject(new Error(`HTTP request timed out after ${deadlineMs}ms (daemon hung on 500 path)`));
+    }, deadlineMs);
+    socket.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(err);
+    });
+    socket.on('data', (chunk) => chunks.push(chunk));
+    socket.on('end', () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      const raw = Buffer.concat(chunks).toString('utf8');
+      const statusMatch = /^HTTP\/1\.1 (\d{3}) /.exec(raw);
+      const statusCode = statusMatch ? Number(statusMatch[1]) : 0;
+      const bodyIdx = raw.indexOf('\r\n\r\n');
+      resolve({ statusCode, body: bodyIdx === -1 ? '' : raw.slice(bodyIdx + 4) });
+    });
+    socket.end(rawRequest);
+  });
+}
+
+describe('W2 L3: collectSecretsSafely contains failing secretSource without breaking the 500 path', () => {
+  it('(throwing secretSource) returns generic 500 body, logs 1 redacted line, keeps daemon healthy, emits 0 unhandledRejections', { timeout: 30_000 }, async () => {
+    const fx = createFixture();
+    const unhandledRejections: unknown[] = [];
+    const onUnhandled = (reason: unknown): void => {
+      unhandledRejections.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      fx.server.setSecretSource(() => {
+        throw new Error('boom');
+      });
+      fx.server.registerAuthenticatedRoute('GET', '/api/w2-src-throw', async () => {
+        throw new Error(`route fault carrying ${fx.daemonToken}`);
+      });
+      fx.server.registerAuthenticatedRoute('GET', '/api/w2-src-health', async (ctx) => {
+        ctx.sendJson(200, { ok: true });
+      });
+      const { port } = await fx.server.start();
+
+      const { result: res, lines, raw } = await captureStderr(() =>
+        sendRawHttpWithDeadline(
+          port,
+          `GET /api/w2-src-throw HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nAuthorization: Bearer ${fx.daemonToken}\r\nConnection: close\r\n\r\n`,
+        ),
+      );
+      assert.equal(res.statusCode, 500);
+      assert.equal(res.body, GENERIC_500_BODY);
+      assert.equal(lines.length, 1, `expected exactly one stderr line, got ${lines.length}:\n${raw}`);
+      assert.equal(lines[0]!.startsWith('agent-delegate-daemon route error: method=GET path=/api/w2-src-throw '), true, lines[0]);
+      assert.equal(lines[0]!.includes('message=route fault carrying [REDACTED]'), true, lines[0]);
+      assert.equal(raw.includes(fx.daemonToken), false, 'daemon token leaked during fallback');
+
+      // Second request succeeds — daemon remains healthy.
+      const health = await sendRawHttpWithDeadline(
+        port,
+        `GET /api/w2-src-health HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nAuthorization: Bearer ${fx.daemonToken}\r\nConnection: close\r\n\r\n`,
+      );
+      assert.equal(health.statusCode, 200);
+      assert.deepEqual(JSON.parse(health.body), { ok: true });
+
+      // Yield a tick to ensure no delayed unhandledRejection was queued.
+      await new Promise((r) => setTimeout(r, 20));
+      assert.deepEqual(unhandledRejections, [], 'must emit zero unhandledRejection events');
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+      await fx.cleanup();
+    }
+  });
+
+  it('(non-array secretSource) falls back to [daemonToken], emits generic 500 body and 1 redacted stderr line, keeps daemon healthy', { timeout: 30_000 }, async () => {
+    const fx = createFixture();
+    const unhandledRejections: unknown[] = [];
+    const onUnhandled = (reason: unknown): void => {
+      unhandledRejections.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      const badPayload: unknown = JSON.parse('{"secrets":{"not":"an-array"}}');
+      // Deliberate plain cast to a concrete type to simulate a hostile runtime return value
+      // without double-casting or using an untyped annotation.
+      fx.server.setSecretSource(() => (badPayload as { readonly secrets: readonly (string | undefined)[] }).secrets);
+      fx.server.registerAuthenticatedRoute('GET', '/api/w2-src-nonarray', async () => {
+        throw new Error(`nonarray fault ${fx.daemonToken}`);
+      });
+      fx.server.registerAuthenticatedRoute('GET', '/api/w2-src-health', async (ctx) => {
+        ctx.sendJson(200, { ok: true });
+      });
+      const { port } = await fx.server.start();
+
+      const { result: res, lines, raw } = await captureStderr(() =>
+        sendRawHttpWithDeadline(
+          port,
+          `GET /api/w2-src-nonarray HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nAuthorization: Bearer ${fx.daemonToken}\r\nConnection: close\r\n\r\n`,
+        ),
+      );
+      assert.equal(res.statusCode, 500);
+      assert.equal(res.body, GENERIC_500_BODY);
+      assert.equal(lines.length, 1, `expected exactly one stderr line, got ${lines.length}:\n${raw}`);
+      assert.equal(lines[0]!.startsWith('agent-delegate-daemon route error: method=GET path=/api/w2-src-nonarray '), true, lines[0]);
+      assert.equal(lines[0]!.includes('message=nonarray fault [REDACTED]'), true, lines[0]);
+      assert.equal(raw.includes(fx.daemonToken), false, 'daemon token leaked on non-array fallback');
+
+      const health = await sendRawHttpWithDeadline(
+        port,
+        `GET /api/w2-src-health HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nAuthorization: Bearer ${fx.daemonToken}\r\nConnection: close\r\n\r\n`,
+      );
+      assert.equal(health.statusCode, 200);
+      assert.deepEqual(JSON.parse(health.body), { ok: true });
+
+      await new Promise((r) => setTimeout(r, 20));
+      assert.deepEqual(unhandledRejections, [], 'must emit zero unhandledRejection events');
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+      await fx.cleanup();
+    }
+  });
+
+  it('(mid-iteration throw) Proxy iterator throwing on 2nd element falls back to [daemonToken], logs 1 line, keeps daemon healthy', { timeout: 30_000 }, async () => {
+    const fx = createFixture();
+    const unhandledRejections: unknown[] = [];
+    const onUnhandled = (reason: unknown): void => {
+      unhandledRejections.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      const partialSecret = `partial-secret-${crypto.randomBytes(6).toString('hex')}`;
+      const hostileArray = new Proxy<readonly (string | undefined)[]>(
+        [partialSecret, 'unreachable'],
+        {
+          get(target, prop, receiver) {
+            if (prop === Symbol.iterator) {
+              return function* (): IterableIterator<string | undefined> {
+                yield partialSecret;
+                throw new Error('iterator failed on 2nd element');
+              };
+            }
+            return Reflect.get(target, prop, receiver);
+          },
+        },
+      );
+      fx.server.setSecretSource(() => hostileArray);
+      fx.server.registerAuthenticatedRoute('GET', '/api/w2-src-iter', async () => {
+        throw new Error(`iter fault partial=${partialSecret} token=${fx.daemonToken}`);
+      });
+      fx.server.registerAuthenticatedRoute('GET', '/api/w2-src-health', async (ctx) => {
+        ctx.sendJson(200, { ok: true });
+      });
+      const { port } = await fx.server.start();
+
+      const { result: res, lines, raw } = await captureStderr(() =>
+        sendRawHttpWithDeadline(
+          port,
+          `GET /api/w2-src-iter HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nAuthorization: Bearer ${fx.daemonToken}\r\nConnection: close\r\n\r\n`,
+        ),
+      );
+      assert.equal(res.statusCode, 500);
+      assert.equal(res.body, GENERIC_500_BODY);
+      assert.equal(lines.length, 1, `expected exactly one stderr line, got ${lines.length}:\n${raw}`);
+      assert.equal(lines[0]!.startsWith('agent-delegate-daemon route error: method=GET path=/api/w2-src-iter '), true, lines[0]);
+      // Fallback uses [daemonToken] only (partial iteration discarded).
+      assert.equal(raw.includes(fx.daemonToken), false, 'daemon token leaked on iterator fallback');
+      assert.equal(lines[0]!.includes(`partial=${partialSecret} token=[REDACTED]`), true, lines[0]);
+
+      const health = await sendRawHttpWithDeadline(
+        port,
+        `GET /api/w2-src-health HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nAuthorization: Bearer ${fx.daemonToken}\r\nConnection: close\r\n\r\n`,
+      );
+      assert.equal(health.statusCode, 200);
+      assert.deepEqual(JSON.parse(health.body), { ok: true });
+
+      await new Promise((r) => setTimeout(r, 20));
+      assert.deepEqual(unhandledRejections, [], 'must emit zero unhandledRejection events');
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+      await fx.cleanup();
+    }
+  });
+
+  it('(happy path unchanged) [token, undefined, ""] still redacts the token and tolerates undefined/empty entries', { timeout: 30_000 }, async () => {
+    const fx = createFixture();
+    try {
+      fx.server.setSecretSource(() => [fx.daemonToken, undefined, '']);
+      fx.server.registerAuthenticatedRoute('GET', '/api/w2-src-happy', async () => {
+        throw new Error(`happy-path carrying ${fx.daemonToken} marker=ok`);
+      });
+      fx.server.registerAuthenticatedRoute('GET', '/api/w2-src-health', async (ctx) => {
+        ctx.sendJson(200, { ok: true });
+      });
+      const { port } = await fx.server.start();
+
+      const { result: res, lines, raw } = await captureStderr(() =>
+        sendRawHttpWithDeadline(
+          port,
+          `GET /api/w2-src-happy HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nAuthorization: Bearer ${fx.daemonToken}\r\nConnection: close\r\n\r\n`,
+        ),
+      );
+      assert.equal(res.statusCode, 500);
+      assert.equal(res.body, GENERIC_500_BODY);
+      assert.equal(lines.length, 1, `expected exactly one stderr line, got ${lines.length}:\n${raw}`);
+      assert.equal(lines[0]!.startsWith('agent-delegate-daemon route error: method=GET path=/api/w2-src-happy '), true, lines[0]);
+      assert.equal(lines[0]!.includes('message=happy-path carrying [REDACTED] marker=ok'), true, lines[0]);
+      assert.equal(raw.includes(fx.daemonToken), false, 'daemon token leaked');
+
+      const health = await sendRawHttpWithDeadline(
+        port,
+        `GET /api/w2-src-health HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nAuthorization: Bearer ${fx.daemonToken}\r\nConnection: close\r\n\r\n`,
+      );
+      assert.equal(health.statusCode, 200);
+      assert.deepEqual(JSON.parse(health.body), { ok: true });
+    } finally {
+      await fx.cleanup();
+    }
+  });
+});
