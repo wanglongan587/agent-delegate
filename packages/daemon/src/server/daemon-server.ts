@@ -28,6 +28,7 @@ import {
   sendJsonResponse,
 } from './http-utils.js';
 import { createHealthSnapshot, DAEMON_VERSION } from './metadata.js';
+import { formatRouteErrorLine, writeStderrLine } from './log-redaction.js';
 import { DaemonRouter } from './router.js';
 import type {
   DaemonEventBusLike,
@@ -582,6 +583,12 @@ export class DaemonServer {
       }
 
       // Never leak stack traces, internal error details, or secrets in 500 responses.
+      // The operator still needs the cause: exactly ONE secret-redacted stderr line (no headers,
+      // no query string) right before the generic body goes out (Wave 2 / L3).
+      writeStderrLine(
+        process.stderr,
+        formatRouteErrorLine({ method, pathname: ctx.pathname, error: err, secrets: [this.daemonToken] }),
+      );
       sendApiError(res, 500, 'INTERNAL_ERROR', 'An unexpected internal server error occurred.');
     }
   }

@@ -218,9 +218,9 @@ describe('M6 error provenance: client skill-path faults are 400, server-owned fa
 
       // NOTE: the 500 body intentionally hides the real cause (`daemon-server.ts` "Never leak
       // stack traces, internal error details, or secrets in 500 responses") — do not "fix" that.
-      // The real message is proven preserved at the route layer by (B-handler) below. (The daemon
-      // currently logs nothing for unhandled route errors either — see handoff "observability
-      // limitation"; not this test's concern.)
+      // The real message is proven preserved at the route layer by (B-handler) below. (Since Wave 2 / L3
+      // the daemon writes ONE secret-redacted stderr line for unhandled route errors — see
+      // `w2-internal-error-logging.test.ts`; the HTTP body is still the generic payload.)
       const res = await api<ApiErrorBody>(handle, 'POST', '/api/driver-runs', {
         adapterId: 'codex',
         prompt: '[scenario:happy-chat] symlinked codex home',
