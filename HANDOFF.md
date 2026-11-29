@@ -1,7 +1,7 @@
 # HANDOFF — 换账号/换额度后从断点继续
 
 > 本文件让一个**全新账号 / 全新 VM** 仅凭 GitHub 仓库就能从当前断点继续推进 agent-delegate v0.1。
-> 当前开发分支：`wip/wave2`（自 `wip/wave1-checkpoint@6ec59bd` 切出，已实现 **W2-M0 DONE** @ `e99e54a`、**W2-M3 DONE** @ `07e709d`、**W2-M4 DONE** @ `a622a50`、**W2-M5 DONE** @ `a920d18`）；历史检查点分支：`wip/wave1-checkpoint`（冻结在 `6ec59bd`，基于 `main@2536c07`）。
+> 当前开发分支：`wip/wave2`（自 `wip/wave1-checkpoint@6ec59bd` 切出，Wave 2 v0.1 全部完成：**W2-M0 DONE** @ `e99e54a` [收口 `ae3e48d`]、**W2-M3 DONE** @ `07e709d` [收口 `93ec568`]、**W2-M4 DONE** @ `a622a50` [收口 `f0d237e`]、**W2-M5 DONE** @ `a920d18` [收口 `feca143`]、**W2-M6 DONE** @ `33b0fde` [本收口提交]）；历史检查点分支：`wip/wave1-checkpoint`（冻结在 `6ec59bd`，基于 `main@2536c07`）。
 
 ## 1. 原始需求（不变）
 `/teamwork` 第一波 **M1 + M2（地基与驱动层）**（实际已推进到 M4）：
@@ -28,7 +28,7 @@
 | **W2-M3** | Roster CRUD、Skill 扫描/导入与 `SKILL.md` 管理、预置核心团队、两级 Markdown 记忆（`SPEC §5.2 M3`） | ✅ DONE（07e709d，5/5 PASS，unit 562/562，E2E 276/276，self-check 4/4） |
 | **W2-M4** | 多 Agent 群聊与主持引擎（三层路由、增量消息信封、需求卡提取，`SPEC §5.2 M4`） | ✅ DONE（a622a50，R3 5/5 PASS，unit 594/594，E2E 276/276，self-check 4/4） |
 | **W2-M5** | 响应式规划引擎 + 两级 Git worktree + 6 个 Planner MCP 工具（`SPEC §5.2 M5`） | ✅ DONE（a920d18，Iter 2 5/5 PASS，unit 636/636，E2E 276/276，self-check 4/4） |
-| W2-M6 | 三栏 React SPA（`packages/web`）+ Wave 2 全链路 E2E + 独立 Victory Audit（`SPEC §5.2 M6`） | ⏳ NEXT（PLANNED） |
+| **W2-M6** | 三栏 React SPA（`packages/web`）+ Wave 2 全链路 E2E + 独立 Victory Audit 准备（`SPEC §5.2 M6`） | ✅ DONE（`33b0fde`，Iter 2 5/5 PASS，unit **674/674** [40/602/32 across 125 suites]，Wave 1 E2E **276/276**，Wave 2 E2E **5/5** [4 suites]，self-check **4/4**，0 原生二进制） |
 
 ### M4 精确断点（2026-11-28 本地，M4 **DONE** @ `6d70405`）
 - 自 `56deee7` 起 14 个提交（+1 检查点提交），只改 5 个文件：`packages/daemon/src/drivers/core/{trust-guard.ts,allow-paths-verifier.ts 在 sandbox/,mcp-permission-server.ts,drivers-core.test.ts}`、`packages/daemon/src/sandbox/{allow-paths-verifier.ts,sandbox.test.ts}`。`permission-broker.ts`、`tool-categorizer.ts`、`test-harness/**`、`tests/e2e/**` 与受保护文件均未变。
@@ -203,11 +203,43 @@ env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS \
 - **编排与收口记录**：`.agents/teamwork/orchestrator_w2_1/W2_M5_CLOSEOUT.md`（及 `sub_orch_w2_m5` 归档报告）。
 - **下一里程碑**：**SPEC M6**（三栏 React SPA `packages/web` + `DaemonServer` 静态 SPA 托管 `static-spa.ts` + Wave 2 全链路 E2E `tests/e2e-wave2/` + Wave 1 `276/276` E2E + 独立 Victory Audit）。
 
+### W2-M6 & Wave 2 收口（2026-11-30，W2-M6 DONE @ `33b0fde`，Wave 2 v0.1 完整交付）
+- **M6 实现提交（`wip/wave2` `feca143..33b0fde`，6 个提交；0 修改受保护文件与 `tests/e2e/**`）**：
+  1. `8e071d8`（`worker_m6_backend_bridge`）：`packages/shared/src/api/daemon.ts` 新增 `RuntimeUsageSummarySchema` / `RuntimeStatusResponseSchema`；`DaemonRouter` 支持最低优先级尾部 `*` 通配与段边界 `excludePrefixes: ['/api', '/ws', '/mcp']`；`server/static-spa.ts`（`auth: 'custom'`，保留 `Host`/`Origin` `403`、`parseSafeRequestUrl` `400`、未鉴权 `/api/*` `401`、逐段 `lstatSync`/`realpathSync` 防符号链接逃逸 `403 SPA_PATH_ESCAPE`、`/assets/*` `404` vs `no-store` `index.html` SPA 回退、`X-Content-Type-Options: nosniff`、`64 MiB` 流式上限）；`DriverRunService.getRuntimeSummary()` + `GET /api/runtime/status`（`?refreshQuota=1`）；无 sqlite `agent-delegate ui` CLI 输出 `http://<host>:<port>/#token=<token>`（9 套 WSL2 测试 **52/52 PASS**）。
+  2. `d741d0a`（`worker_m6_web_tooling_store`）：`packages/web` 纯 JS/WASM 依赖（`react@^19.3.1`、`react-dom@^19.3.1`、`zustand@^5.1.0`、`lucide-react:~1.83.0`、`@xyflow/react@^13.0.3`、`@git-diff-view/react@^0.1.8`、dev `esbuild-wasm@^0.28.2`、`happy-dom@21.0.4`），保持 `pnpm-workspace.yaml`（`onlyBuiltDependencies: []`）字节不变且 **0 原生二进制**；双路构建同时产出 `dist/index.js`（保留 `F1-T1-03`）与 `dist/client/`；`styles/{tokens,workbench}.css`、`lib/{auth,api-client,ws-client}.ts`、`stores/{types,app-store,chat-store,plan-store}.ts` 与 `stores.test.ts`（web **13/13 PASS**）。
+  3. `d0f761c`（`worker_m6_web_left_center`）：UI 原语（`MarkdownView` 零 `dangerouslySetInnerHTML` + 严格 URL scheme 白名单）、`TokenGate.tsx`、`LeftSidebar.tsx`、`CenterStream.tsx`（含 `ExecutionPlan` `409 DIRTY_WORKING_TREE` `clean_head`/`dirty_snapshot` 抉择、`PermissionRequest` 三态审批、`autoTurnsRemaining` 安全阀、`@mention`/`/skill`/`🎬` 输入框）、全部 6 个弹窗/抽屉与 `left-center.test.tsx`（web **24/24 PASS**）。
+  4. `370120c`（`worker_m6_web_right_workbench`）：`PlanDagTab.tsx`（`@xyflow/react` DAG + 看板切换 + 计划/子任务控制）、`ExecutionStreamTab.tsx`（实时工具时间线 + `GET /api/subtasks/:id/logs`）、`TotalDiffTab.tsx`（`@git-diff-view/react` Unified/Split + ErrorBoundary + post-GC 守卫 + Merge/Create-PR）、`RightWorkbench.tsx`、完整三栏 `App.tsx`/`main.tsx` 与 `workbench.test.tsx`（web **30/30 PASS**）。
+  5. `f3af495`（`worker_m6_e2e_wave2`）：独立 `tests/e2e-wave2/` 套件（`run-e2e-wave2.mjs`、`harness/wave2-client.mjs`、`suites/w2-01`..`w2-04`），以隔离 `HOME`/`TMPDIR` + 4 个 Fake CLI 覆盖 M3–M6 全链路（**4 suites / 5/5 PASS**，`self-check.mjs` **4/4 PASS**）。
+  6. `33b0fde`（`worker_m6_fix_iter1`，Iter 1 整改）：修复 `w2-02` L1 `group-route` 随机 UUID 平局波动（确定性 `critic.id` 目标，6/6 连过）、`run-e2e-wave2.mjs` 独立 per-run `runTmpDir` 隔离防误报、`MarkdownView.tsx` 拦截 `/\`/`\` 开放重定向、`LeftSidebar.tsx` 切工作区清 `selectPlan(null)`、`ws-client.ts` `catchupPromise` 代际隔离与零游标防死循环、`app-store.ts` 保留 `runUsageWatermarks`（web **32/32 PASS**）。
+- **Iter 2 5 席验证波（tip `33b0fde`，5/5 PASS）**：
+  - `reviewer_1_r2`：**APPROVE**（Iter-2 diff、0 受保护改动、0 原生二进制；`@agent-delegate/web` **32/32**、聚焦 daemon **34/34**、`F01-F03 + w2-04` **37/37**、`run-e2e-wave2.mjs` **5/5**）。
+  - `reviewer_2_r2`：**APPROVE**（WSL2 全套：`build`/`typecheck` exit `0`、`self-check.mjs --phase final` **4/4**、`pnpm -r test` **674/674** [`40/602/32`]、`run-e2e-wave2.mjs` **5/5**、5x 连续 `w2-02` **5/5**）。
+  - `challenger_1_r2`：**PASS**（关闭全部 Iter-1 边界项；**26/26** 原始 TCP SPA 安全探针；**15,629** 个 `.pnpm` 文件中 **0** 个 ELF/Mach-O/PE/`.node`/`binding.gyp`；`process.dlopen` 陷阱下 web **32/32**；`F01-F03` **36/36**）。
+  - `challenger_2_r2`：**PASS**（带 `/tmp/ad-w2-probe-canary` 跑通 `run-e2e-wave2.mjs` **5/5**；**6/6** 连续 `w2-02`；独立实测 `daemon serve` + `ui` CLI + `dist/client/` + WS 首帧鉴权 + M3–M6 + `/api/runtime/status` `turns=12, totalTokens=1816, latestSeqId=207` + `PRAGMA integrity_check='ok'` + `0` 残留进程）。
+  - `auditor_1_r2`：**CLEAN**（全 Wave 2 `6ec59bd..33b0fdec` 审计：0 受保护文件差异、`v1.0.0`=`dbe6bcb`、`wip/wave1-checkpoint`=`6ec59bd`、0 非 `.md`、0 新增 `any`/`as unknown as`/`.skip`/`.todo`/`.only`/空 `catch`、`BINARY_HITS=0`、`shared` **40/40**、`web` **32/32**、daemon 目标 **56/56**、`run-e2e-wave2.mjs` **5/5**）。
+- **单窗排干负载 WSL 全量验收（`33b0fdec9804578bcb904347b06f29f19859fcfc`，`/tmp/ad-w2-m6-accept`，`adbuilder`，隔离 `HOME`/`TMPDIR` + 4 个 `fake-*` + `env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS`）**：
+  - `pnpm install --offline --frozen-lockfile`（`+145` 包）、`flock /tmp/ad-daemon-build.lock pnpm -r build`、`pnpm -r typecheck`：exit `0`。
+  - `tests/e2e/self-check.mjs --phase final`：**4/4 PASS**（276 条注册 Wave 1 E2E，24 个 PID 回收，0 泄漏目录）。
+  - `pnpm -r --workspace-concurrency=1 test`：**674/674 PASS**（`125` 套件 — `shared 40` / `daemon 602` / `web 32`；0 fail/cancelled/skip/todo；基线 636 → 674，+38）。
+  - Wave 1 顺序 E2E（`tests/e2e/run-e2e.mjs --tier all`，`loadavg=1.74 < 3.0`）：**276/276 PASS**（`166.42s`：T1 `120/120`、T2 `120/120`、T3 `24/24`、T4 `12/12`；0 回归）。
+  - Wave 2 全链路 E2E（`tests/e2e-wave2/run-e2e-wave2.mjs`，`loadavg=1.85 < 3.0`）：**5/5 PASS**（`4` 套件，`28.33s`）。
+- **Wave 2 v0.1 完整交付总表（分支 `wip/wave2`，均 0 原生依赖、受保护文件字节不变）**：
+  - **W2-M0**（Wave 1 局限清零）：代码 `e99e54a`，收口 `ae3e48d`，5/5 PASS，`529/529` 单测。
+  - **W2-M3**（Roster/Skill/Presets/Markdown 记忆）：代码 `07e709d`，收口 `93ec568`，5/5 PASS，`562/562` 单测。
+  - **W2-M4**（多 Agent 群聊与主持引擎）：代码 `a622a50`，收口 `f0d237e`，5/5 PASS，`594/594` 单测。
+  - **W2-M5**（响应式规划引擎 + 两级 Git worktree）：代码 `a920d18`，收口 `feca143`，5/5 PASS，`636/636` 单测。
+  - **W2-M6**（三栏 React SPA + Wave 2 全链路 E2E）：代码 `33b0fde`，收口为本 `wip/wave2` 收口提交，Iter 2 5/5 PASS，`674/674` 单测 + `276/276` Wave 1 E2E + `5/5` Wave 2 E2E + `4/4` self-check + `0` 原生二进制。
+- **非阻塞备注（0 阻塞）**：
+  - `MarkdownView.tsx:isSafeMarkdownHref` 对 `startsWith('/')` 分支中 `/\t/evil.com` 的控制字符加固为低优先级建议（已强制 `target="_blank" rel="noopener noreferrer"` 并拦截 `javascript:`/`data:`/HTML 注入）。
+  - 按隔离规范从未调用真实 `claude`/`codex`/`opencode`/`pi` CLI；前端渲染以 `happy-dom` + React 19 SSR 验收，未启动真实 Chromium。
+  - Windows 工作区保留原有未跟踪 `.nyc_output/` 目录；Windows `pnpm -r build` & `pnpm -r typecheck` 于收口时验证 exit `0`。
+- **编排与收口记录**：`.agents/teamwork/orchestrator_w2_1/W2_M6_CLOSEOUT.md`（及 `sub_orch_w2_m6` 归档状态）。
+
 ## 3. 状态文件在哪（为什么要还原）
 - `.agents/teamwork/`（编排器/子编排器 BRIEFING、DISPATCH、DEAD_ENDS、GATE_STATUS、各 agent 的 handoff.md/progress.md、`ORIGINAL_REQUEST.md`）被 `.gitignore` 忽略（F1 测试要求它保持忽略），所以**不直接入库**。
 - 已打包为受 git 跟踪的快照：[`docs/handoff/teamwork-state.tar.gz`](docs/handoff/teamwork-state.tar.gz)（约 1.9 MB，已扫描无凭据）。
 - 还原：`bash scripts/restore-teamwork-state.sh`（目标目录非空会拒绝覆盖）。
-- 权威进度表：[`PROJECT.md`](PROJECT.md)（**Wave 1 全部 DONE**；**Wave 2 W2-M0 DONE** @ `e99e54a`、**W2-M3 DONE** @ `07e709d`、**W2-M4 DONE** @ `a622a50`、**W2-M5 DONE** @ `a920d18`，下一站 **SPEC M6**）、[`TEST_INFRA.md`](TEST_INFRA.md)、[`TEST_READY.md`](TEST_READY.md)。
+- 权威进度表：[`PROJECT.md`](PROJECT.md)（**Wave 1 & Wave 2 全部 DONE**：**W2-M0** @ `e99e54a` [收口 `ae3e48d`]、**W2-M3** @ `07e709d` [收口 `93ec568`]、**W2-M4** @ `a622a50` [收口 `f0d237e`]、**W2-M5** @ `a920d18` [收口 `feca143`]、**W2-M6** @ `33b0fde` [Wave 2 v0.1 完整交付]）、[`TEST_INFRA.md`](TEST_INFRA.md)、[`TEST_READY.md`](TEST_READY.md)。
 - 注意：旧的 Teamwork 会话 ID（95bf6ab7…、75745cab…、3a740d54…、c460262d…）**无法恢复**，新账号必须新开 `/teamwork`，靠磁盘状态续跑。
 
 ## 4. 新账号恢复步骤
@@ -216,8 +248,9 @@ git clone https://github.com/wanglongan587/agent-delegate && cd agent-delegate
 git fetch --tags && git checkout wip/wave2
 pnpm install --frozen-lockfile        # Node >= 22.19；无 node-gyp
 bash scripts/restore-teamwork-state.sh
-pnpm -r build && pnpm -r typecheck && pnpm -r test   # 期望 636/636 通过（需 Linux：WSL/容器；非 root 用户）
+pnpm -r build && pnpm -r typecheck && pnpm -r --workspace-concurrency=1 test   # 期望 674/674 通过（40/602/32，125 suites；需 Linux：WSL/容器；非 root 用户）
 env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS node --disable-warning=ExperimentalWarning tests/e2e/run-e2e.mjs --tier all   # 期望 276/276；等单测负载排干（load<3）后再跑
+env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS node --disable-warning=ExperimentalWarning tests/e2e-wave2/run-e2e-wave2.mjs   # 期望 5/5（4 suites）
 ```
 环境说明：Windows 原生只能跑 shared/web；daemon 套件依赖 Linux（symlink/setsid/mkfifo/权限位），在 WSL2 Ubuntu 内以**非 root** 用户运行。本机不调用真实 claude/codex/opencode/pi → 以 `packages/daemon/test-harness/fake-*` 仿真桩验收，测试进程必须使用隔离 HOME + 四个 `AGENT_DELEGATE_*_BIN` 绝对路径覆盖。
 常用命令：`node tests/e2e/run-e2e.mjs [--tier 1|2|3|4|all]`；`node tests/e2e/self-check.mjs --phase final`。
@@ -233,19 +266,15 @@ env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS node --disable-warning=Experi
 
 ## 5. 可直接粘贴的续跑提示词（新开会话执行 `/teamwork`）
 ```
-/teamwork [skip-interview] 继续 agent-delegate Wave 2（当前分支 wip/wave2：W2-M0 已 DONE @ e99e54a，W2-M3 已 DONE @ 07e709d，W2-M4 已 DONE @ a622a50，W2-M5 已 DONE @ a920d18；下一步 SPEC M6）。
-先读仓库根目录 HANDOFF.md（重点：第 2 节 W2-M5 收口与 M6 规范测量环境）、PROJECT.md（Wave 2 Roadmap），
+/teamwork [skip-interview] 继续 agent-delegate v0.1（当前分支 wip/wave2：Wave 2 已全部 DONE — W2-M0 @ e99e54a [ae3e48d]、W2-M3 @ 07e709d [93ec568]、W2-M4 @ a622a50 [f0d237e]、W2-M5 @ a920d18 [feca143]、W2-M6 @ 33b0fde；单测 674/674、Wave 1 E2E 276/276、Wave 2 E2E 5/5、self-check 4/4、0 原生二进制）。
+先读仓库根目录 HANDOFF.md（重点：第 2 节 W2-M6 & Wave 2 收口与 M6 规范测量环境）、PROJECT.md（Wave 2 Roadmap），
 并执行 `bash scripts/restore-teamwork-state.sh` 还原 .agents/teamwork 状态，
-再读 .agents/teamwork/ORIGINAL_REQUEST.md 与 .agents/teamwork/orchestrator_w2_1/W2_M5_CLOSEOUT.md。
-硬约束不变：纯 pnpm Monorepo；ADR 0001 零 node-gyp；SPEC/GLOSSARY/docs/adr/.gitattributes 不得修改；每里程碑单测/集成测试全绿；严禁推 main 或 wip/wave1-checkpoint。
+再读 .agents/teamwork/ORIGINAL_REQUEST.md 与 .agents/teamwork/orchestrator_w2_1/W2_M6_CLOSEOUT.md。
+硬约束不变：纯 pnpm Monorepo；ADR 0001 零 node-gyp；SPEC/GLOSSARY/docs/adr/.gitattributes 不得修改；严禁推 main 或 wip/wave1-checkpoint。
 只在 WSL/Linux 以非 root 用户跑 daemon 测试与 E2E；隔离 HOME + 四个 AGENT_DELEGATE_*_BIN 指向 fake-*；不调用真实 CLI。
-E2E 必须在无 systemd --user 总线环境下跑（env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS），且等单测负载排干（load<3）后再顺序跑 T1→T4。
+E2E 必须在无 systemd --user 总线环境下跑（env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS），且等单测负载排干（load<3）后再顺序跑 T1→T4 与 tests/e2e-wave2/run-e2e-wave2.mjs。
 PowerShell→WSL 只用单引号或脚本文件。测量在干净私有 worktree（git worktree add --detach），不信任共享克隆的 HEAD。
-不要重做任何已完成的里程碑（Wave 1、W2-M0、W2-M3、W2-M4 与 W2-M5 均已 DONE）。
-断点：wip/wave2 @ W2-M5 DONE（a920d18，Iter 2 5/5 PASS，单测 636/636，E2E 276/276，self-check 4/4）。
-下一步：按 PROJECT.md Wave 2 路线图推进 SPEC M6（三栏 React SPA `packages/web`：纯 JS/WASM 且零原生依赖并保留 `packages/web/dist/index.js`、`DaemonServer` 静态 SPA 托管 `static-spa.ts` `auth: 'custom'` + `#token=`/手动鉴权 + WS `after_seq` 同步、Wave 2 全链路 E2E `tests/e2e-wave2/` + Wave 1 276/276 E2E + 独立 Victory Audit）。
-每完成一个里程碑请 commit 到 wip/wave2 并 push，并更新 HANDOFF.md、PROJECT.md 与 docs/handoff/teamwork-state.tar.gz
-（打包命令：tar -czf docs/handoff/teamwork-state.tar.gz -C .agents teamwork）。
+当前全部 Wave 1 与 Wave 2 里程碑已 DONE，仅余最终独立 Victory Audit / 发布收尾或按用户新指令推进。
 ```
 
 ## 6. 下次换号前（保持可续跑）
