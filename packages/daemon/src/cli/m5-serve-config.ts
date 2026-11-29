@@ -11,7 +11,14 @@ import { OpenCodeDriver } from '../drivers/opencode/index.js';
 import { PiDriver } from '../drivers/pi/index.js';
 import { DriverRunService } from '../server/driver-run-service.js';
 import { createM3Routes } from '../server/m3-routes.js';
+import { createM4Routes } from '../server/m4-routes.js';
 import { createM5Routes } from '../server/m5-routes.js';
+import {
+  DeltaEnvelopeRunner,
+  GroupRouter,
+  GroupService,
+  RequirementExtractor,
+} from '../group/index.js';
 import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
 import {
   PresetInitializer,
@@ -36,6 +43,8 @@ export interface M5RuntimeBundle {
   readonly roster: RosterService;
   readonly skills: SkillService;
   readonly presets: PresetInitializer;
+  readonly groups: GroupService;
+  readonly requirementExtractor: RequirementExtractor;
   /** Aborts active runs, closes MCP sessions, expires pending permissions. Idempotent. */
   dispose(): Promise<void>;
 }
@@ -169,10 +178,50 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
   });
   runService = runs;
 
+  const envelopeRunner = new DeltaEnvelopeRunner({
+    roomAgentSessionsRepo: ctx.store.repos.roomAgentSessions,
+    messagesRepo: ctx.store.repos.messages,
+    driverRunService: runs,
+    statePaths: ctx.paths,
+    isStoreOpen: () => ctx.store.isOpen,
+  });
+  const groupRouter = new GroupRouter({
+    driverRunService: runs,
+    doctorService: doctor,
+  });
+  const requirementExtractor = new RequirementExtractor({
+    store: ctx.store,
+    workspacesRepo: ctx.store.repos.workspaces,
+    channelsRepo: ctx.store.repos.channels,
+    messagesRepo: ctx.store.repos.messages,
+    requirementCardsRepo: ctx.store.repos.requirementCards,
+    rosterAgentsRepo: ctx.store.repos.rosterAgents,
+    eventBus: ctx.eventBus,
+    driverRunService: runs,
+    doctorService: doctor,
+  });
+  const groups = new GroupService({
+    withTransaction: ctx.store.withTransaction.bind(ctx.store),
+    workspacesRepo: ctx.store.repos.workspaces,
+    channelsRepo: ctx.store.repos.channels,
+    channelMembersRepo: ctx.store.repos.channelMembers,
+    messagesRepo: ctx.store.repos.messages,
+    roomAgentSessionsRepo: ctx.store.repos.roomAgentSessions,
+    rosterAgentsRepo: ctx.store.repos.rosterAgents,
+    eventBus: ctx.eventBus,
+    driverRunService: runs,
+    envelopeRunner,
+    router: groupRouter,
+    isStoreOpen: () => ctx.store.isOpen,
+  });
+
   for (const route of createM5Routes({ doctor, runs, mcpServer })) {
     ctx.server.registerRoute(route);
   }
   for (const route of createM3Routes({ workspaces, roster, skills, doctor, presets })) {
+    ctx.server.registerRoute(route);
+  }
+  for (const route of createM4Routes({ groups, requirementExtractor })) {
     ctx.server.registerRoute(route);
   }
 
@@ -195,7 +244,9 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     }
     disposed = true;
     disposePromise = (async () => {
+      groups.abortAll();
       await runs.disposeAll();
+      await groups.whenIdle();
       await presets.whenIdle();
       mcpServer.close();
       permissionBroker.disposeAll();
@@ -215,6 +266,8 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     roster,
     skills,
     presets,
+    groups,
+    requirementExtractor,
     dispose,
   };
 }
