@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -816,8 +817,9 @@ describe('F12 Thin agent-delegate CLI & Daemon Lifecycle Suite', () => {
     const handle = await startDaemonRuntime({ stateDir: tmpDir, host: '127.0.0.1', port: 0 });
     try {
       // Spawn a real supervised long-lived child process.
+      const runId = `run_${crypto.randomUUID()}`;
       const managed = await handle.supervisor.spawnManaged({
-        runId: 'active_child_1',
+        runId,
         command: process.execPath,
         args: ['-e', 'setInterval(() => {}, 1000)'],
         cwd: tmpDir,
@@ -842,7 +844,7 @@ describe('F12 Thin agent-delegate CLI & Daemon Lifecycle Suite', () => {
       // Re-open SQLite to confirm terminal 'stopped' row persisted cleanly before store.close()!
       const verifyStore = new SqliteStore({ dbPath: handle.paths.dbPath });
       try {
-        const row = verifyStore.repos.processRuns.findById('active_child_1');
+        const row = verifyStore.repos.processRuns.findById(runId);
         assert.notEqual(row, null);
         assert.equal(row?.status, 'stopped');
       } finally {

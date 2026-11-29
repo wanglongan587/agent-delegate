@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -815,7 +816,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
       //    and handle.stop() reaps 100% (both parent and grandchild -> ESRCH)!
       let observedOrphanPid: number | null = null;
       const orphanHandle = await supervisor.spawnManaged({
-        runId: 'run_orphan_m4',
+        runId: `run_orphan_${crypto.randomUUID()}`,
         command: FAKE_CLAUDE,
         args: [
           '-p',
@@ -858,7 +859,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
       // 5. Live malformed-jsonl (> 64 KiB UTF-8 line) streamed through M2 ProcessSupervisor + ByteOffsetLineFramer
       const frames: StdoutLineFrame[] = [];
       const giantHandle = await supervisor.spawnManaged({
-        runId: 'run_giant_m4',
+        runId: `run_giant_${crypto.randomUUID()}`,
         command: FAKE_CLAUDE,
         args: [
           '-p',
