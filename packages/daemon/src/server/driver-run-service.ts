@@ -257,12 +257,19 @@ export class DriverRunService {
       });
     }
     const req: CreateDriverRunRequest = parsed.data;
+    if (req.adapterId === undefined) {
+      throw new DriverRunServiceError(
+        'INVALID_REQUEST',
+        'adapterId is required when rosterAgentId is not yet wired.',
+      );
+    }
+    const adapterId = req.adapterId;
 
-    const driver = this.registry.get(req.adapterId);
+    const driver = this.registry.get(adapterId);
     if (driver === undefined) {
       throw new DriverRunServiceError(
         'ADAPTER_UNAVAILABLE',
-        `No AgentDriver registered for adapter "${req.adapterId}".`,
+        `No AgentDriver registered for adapter "${adapterId}".`,
       );
     }
 
@@ -278,7 +285,7 @@ export class DriverRunService {
     // MCP session stay consistent. A different adapter must revoke first: the old token would
     // otherwise collide in registerSession (DUPLICATE_SESSION_TOKEN).
     const existingSession = this.mcpServer.getSession(sessionId);
-    if (existingSession !== undefined && existingSession.adapterId !== req.adapterId) {
+    if (existingSession !== undefined && existingSession.adapterId !== adapterId) {
       this.mcpServer.revokeSession(sessionId, 'Session adapter changed; MCP token reissued.');
       this.sessionTokens.delete(sessionId);
     }
@@ -291,7 +298,7 @@ export class DriverRunService {
     const baseUrl = this.getBaseUrl();
     const sb = await this.mounter.mountSession({
       sessionId,
-      adapterId: req.adapterId,
+      adapterId,
       // Repo-less / toolless runs have no business cwd.
       ...(workspaceBound && req.cwd !== undefined ? { cwd: req.cwd } : {}),
       ...(req.systemPrompt !== undefined ? { systemPrompt: req.systemPrompt } : {}),
@@ -331,7 +338,7 @@ export class DriverRunService {
       this.mcpServer.registerSession({
         sessionId,
         runId,
-        adapterId: req.adapterId,
+        adapterId,
         token: sb.sessionMcpToken,
         processRunId: runId,
         workspaceId,
@@ -353,7 +360,7 @@ export class DriverRunService {
     const record: RunRecord = {
       runId,
       sessionId,
-      adapterId: req.adapterId,
+      adapterId,
       status: 'starting',
       nativeSessionId: null,
       processRunId: null,
@@ -379,9 +386,9 @@ export class DriverRunService {
     // opencode spawns `runId_serve` (serve) or `runId` (run fallback). Lookup is verbatim — the
     // reported id is never suffix-parsed, so concurrent runs of one adapter cannot cross-attribute.
     this.liveProcessRuns.set(runId, record);
-    if (req.adapterId === 'codex') {
+    if (adapterId === 'codex') {
       this.liveProcessRuns.set(`${runId}_appsrv`, record);
-    } else if (req.adapterId === 'opencode') {
+    } else if (adapterId === 'opencode') {
       this.liveProcessRuns.set(`${runId}_serve`, record);
     }
     this.publishStatus(record, 'starting');
@@ -408,7 +415,7 @@ export class DriverRunService {
       const message = err instanceof Error ? err.message : String(err);
       this.finalize(record, 'failed', message);
       this.permissionBroker.expirePendingForRun(runId);
-      return { runId, sessionId, adapterId: req.adapterId, status: record.status };
+      return { runId, sessionId, adapterId, status: record.status };
     }
     record.handle = handle;
 
@@ -431,7 +438,7 @@ export class DriverRunService {
     record.eventsDrained = eventsDrained;
     void this.awaitResult(record, handle, baseline, req, eventsDrained);
 
-    return { runId, sessionId, adapterId: req.adapterId, status: record.status };
+    return { runId, sessionId, adapterId, status: record.status };
   }
 
   /**

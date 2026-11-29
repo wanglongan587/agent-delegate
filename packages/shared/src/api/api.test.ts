@@ -1,26 +1,71 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import {
+  getUtf8ByteLength,
+  MAX_MEMORY_MARKDOWN_BYTES,
+  MemoryMarkdownSchema,
+  SAFE_SKILL_NAME_REGEX,
+  SafeSkillNameSchema,
+} from '../domain/primitives.js';
 import { PermissionRequestSchema } from '../domain/permissions.js';
 import {
   AbortDriverRunResponseSchema,
+  AgentMemoResponseSchema,
   ApiErrorResponseSchema,
   CreateDriverRunRequestSchema,
   CreateDriverRunResponseSchema,
+  CreateRosterAgentRequestSchema,
+  CreateSkillRequestSchema,
+  CreateWorkspaceRequestSchema,
   DaemonInfoSchema,
   DaemonListeningBannerSchema,
   DaemonStatusResponseSchema,
+  DeleteRosterAgentResponseSchema,
+  DeleteSkillResponseSchema,
+  DeleteWorkspaceResponseSchema,
+  DiscoveredLocalSkillSchema,
   DoctorScanRequestSchema,
   DriverRunDetailResponseSchema,
   EventsPageResponseSchema,
   EventsQuerySchema,
   HealthResponseSchema,
+  ImportLocalSkillItemSchema,
+  ImportLocalSkillsRequestSchema,
+  ImportLocalSkillsResponseSchema,
+  InitPresetsRequestSchema,
+  InitPresetsResponseSchema,
   ListPermissionsQuerySchema,
   ListPermissionsResponseSchema,
+  ListRoomTemplatesResponseSchema,
+  ListRosterAgentsQuerySchema,
+  ListRosterAgentsResponseSchema,
+  ListSkillsResponseSchema,
+  ListWorkspacesResponseSchema,
   permissionDecisionToStatus,
   PermissionRequestRecordSchema,
   ResolvePermissionRequestSchema,
   ResolvePermissionResponseSchema,
+  RoomTemplateRoleSlotSchema,
+  RoomTemplateSchema,
+  RosterAgentResponseSchema,
+  ScanLocalSkillsRequestSchema,
+  ScanLocalSkillsResponseSchema,
+  SkillDetailResponseSchema,
+  SkillDetailSchema,
+  SkillResponseSchema,
+  SkillTemplateFileSchema,
+  SyncWorkspaceMemoryRequestSchema,
+  SyncWorkspaceMemoryResponseSchema,
   toPermissionRequestRecord,
+  UpdateAgentMemoRequestSchema,
+  UpdateRosterAgentRequestSchema,
+  UpdateSkillRequestSchema,
+  UpdateWorkspaceMemoryRequestSchema,
+  UpdateWorkspaceRequestSchema,
+  WORKSPACE_MEMORY_SYNC_DIRECTIONS,
+  WorkspaceMemoryResponseSchema,
+  WorkspaceMemorySyncDirectionSchema,
+  WorkspaceResponseSchema,
 } from './index.js';
 
 const NOW = '2026-11-26T09:00:00.000Z';
@@ -311,5 +356,348 @@ describe('Daemon, Health, Events & Driver Run REST DTO contracts', () => {
       error: 'Forbidden',
     });
     assert.equal(errResp.code, 'FORBIDDEN');
+  });
+});
+
+describe('W2-M3 Primitives, Workspaces, Roster, Skills, Presets & DriverRun Enrichment DTOs', () => {
+  it('validates SafeSkillNameSchema, getUtf8ByteLength, and 1 MiB MemoryMarkdownSchema boundary', () => {
+    assert.equal(MAX_MEMORY_MARKDOWN_BYTES, 1024 * 1024);
+    assert.match('code-review_v1.0', SAFE_SKILL_NAME_REGEX);
+    assert.equal(SafeSkillNameSchema.parse('grilling'), 'grilling');
+    assert.equal(SafeSkillNameSchema.parse('a'.repeat(128)), 'a'.repeat(128));
+
+    for (const badName of ['', '   ', '.leading', '-leading', 'a..b', '..', 'a/b', 'a\\b', 'a'.repeat(129)]) {
+      assert.equal(
+        SafeSkillNameSchema.safeParse(badName).success,
+        false,
+        `Expected SafeSkillNameSchema to reject: ${JSON.stringify(badName)}`,
+      );
+    }
+
+    assert.equal(getUtf8ByteLength(''), 0);
+    assert.equal(getUtf8ByteLength('abc'), 3);
+    assert.equal(getUtf8ByteLength('é'), 2);
+    assert.equal(getUtf8ByteLength('中文'), 6);
+    assert.equal(getUtf8ByteLength('🚀'), 4);
+    assert.equal(getUtf8ByteLength('\uD800'), 3); // lone high surrogate -> U+FFFD (3 bytes)
+    assert.equal(getUtf8ByteLength('\uDC00'), 3); // lone low surrogate -> U+FFFD (3 bytes)
+
+    const exactAscii = 'a'.repeat(MAX_MEMORY_MARKDOWN_BYTES);
+    assert.equal(MemoryMarkdownSchema.safeParse(exactAscii).success, true);
+    assert.equal(MemoryMarkdownSchema.safeParse(`${exactAscii}b`).success, false);
+
+    // Multi-byte UTF-8 boundary: 262,144 * 4-byte emoji = 1,048,576 bytes exact; +1 byte rejects
+    const exactEmoji = '🚀'.repeat(MAX_MEMORY_MARKDOWN_BYTES / 4);
+    assert.equal(getUtf8ByteLength(exactEmoji), MAX_MEMORY_MARKDOWN_BYTES);
+    assert.equal(MemoryMarkdownSchema.safeParse(exactEmoji).success, true);
+    assert.equal(MemoryMarkdownSchema.safeParse(`${exactEmoji}a`).success, false);
+
+    // 3-byte CJK exceeding 1 MiB even though string.length < 1 MiB
+    const overCjk = '中'.repeat(Math.floor(MAX_MEMORY_MARKDOWN_BYTES / 3) + 1);
+    assert.ok(overCjk.length < MAX_MEMORY_MARKDOWN_BYTES);
+    assert.equal(MemoryMarkdownSchema.safeParse(overCjk).success, false);
+  });
+
+  it('validates Workspace CRUD, WorkspaceMemory & Repo-Doc Sync DTOs including repo-less constraints', () => {
+    const repoBound = CreateWorkspaceRequestSchema.parse({
+      name: 'Agent Delegate',
+      repoPath: '/repos/agent-delegate',
+      defaultBranch: 'main',
+      worktreeInitHook: 'pnpm install --frozen-lockfile',
+      linkedRepoDocPaths: ['SPEC.md/'],
+    });
+    assert.equal(repoBound.defaultTrustMode, 'sandbox_smart');
+    assert.deepEqual(repoBound.linkedRepoDocPaths, ['SPEC.md']);
+
+    const repoLess = CreateWorkspaceRequestSchema.parse({ name: 'Brainstorm Space' });
+    assert.equal(repoLess.repoPath, undefined);
+    assert.deepEqual(repoLess.linkedRepoDocPaths, []);
+
+    const repoLessNull = CreateWorkspaceRequestSchema.parse({
+      name: 'Brainstorm Space 2',
+      repoPath: null,
+      defaultBranch: null,
+      worktreeInitHook: null,
+      linkedRepoDocPaths: [],
+    });
+    assert.equal(repoLessNull.repoPath, null);
+
+    // Repo-less rejections
+    for (const badWs of [
+      { name: 'Bad 1', defaultBranch: 'main' },
+      { name: 'Bad 2', repoPath: null, defaultBranch: 'main' },
+      { name: 'Bad 3', repoPath: null, worktreeInitHook: 'echo hi' },
+      { name: 'Bad 4', repoPath: null, linkedRepoDocPaths: ['README.md'] },
+      { name: '   ' },
+    ]) {
+      assert.equal(
+        CreateWorkspaceRequestSchema.safeParse(badWs).success,
+        false,
+        `Expected CreateWorkspaceRequestSchema to reject: ${JSON.stringify(badWs)}`,
+      );
+    }
+
+    assert.equal(UpdateWorkspaceRequestSchema.safeParse({}).success, false);
+    assert.equal(UpdateWorkspaceRequestSchema.safeParse({ name: undefined }).success, false);
+    assert.equal(UpdateWorkspaceRequestSchema.parse({ name: 'Renamed' }).name, 'Renamed');
+
+    const workspace = {
+      id: 'ws_1',
+      name: 'Agent Delegate',
+      repoPath: '/repos/agent-delegate',
+      defaultBranch: 'main',
+      defaultTrustMode: 'sandbox_smart' as const,
+      worktreeInitHook: null,
+      memoryPath: '/state/memories/workspaces/ws_1.md',
+      linkedRepoDocPaths: ['CLAUDE.md'],
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+    assert.equal(WorkspaceResponseSchema.parse({ workspace }).workspace.id, 'ws_1');
+    assert.equal(ListWorkspacesResponseSchema.parse({ workspaces: [workspace] }).workspaces.length, 1);
+    assert.equal(DeleteWorkspaceResponseSchema.parse({ id: 'ws_1', deleted: true }).deleted, true);
+
+    const memory = {
+      workspaceId: 'ws_1',
+      filePath: '/state/memories/workspaces/ws_1.md',
+      contentMarkdown: '# Conventions',
+      syncedRepoDocPath: 'CLAUDE.md',
+      updatedAt: NOW,
+    };
+    assert.equal(WorkspaceMemoryResponseSchema.parse({ memory }).memory.workspaceId, 'ws_1');
+    assert.equal(
+      UpdateWorkspaceMemoryRequestSchema.parse({
+        contentMarkdown: '# Updated',
+        syncedRepoDocPath: null,
+      }).syncedRepoDocPath,
+      null,
+    );
+    assert.equal(
+      UpdateWorkspaceMemoryRequestSchema.safeParse({
+        contentMarkdown: 'x'.repeat(MAX_MEMORY_MARKDOWN_BYTES + 1),
+      }).success,
+      false,
+    );
+
+    assert.deepEqual(WORKSPACE_MEMORY_SYNC_DIRECTIONS, ['from_repo', 'to_repo']);
+    assert.equal(WorkspaceMemorySyncDirectionSchema.parse('from_repo'), 'from_repo');
+    const syncReq = SyncWorkspaceMemoryRequestSchema.parse({
+      direction: 'to_repo',
+      repoDocPath: 'docs/CONTEXT.md/',
+    });
+    assert.equal(syncReq.linkPath, true);
+    assert.equal(syncReq.repoDocPath, 'docs/CONTEXT.md');
+    assert.equal(
+      SyncWorkspaceMemoryResponseSchema.parse({
+        memory,
+        workspace,
+        direction: 'from_repo',
+        repoDocPath: 'CLAUDE.md',
+      }).direction,
+      'from_repo',
+    );
+  });
+
+  it('validates RosterAgent, AgentMemo, Skills, Local Scan/Import, RoomTemplate & Presets DTOs', () => {
+    const createAgent = CreateRosterAgentRequestSchema.parse({
+      displayName: 'Backend Executor',
+      adapterId: 'codex',
+      skillIds: ['skill_tdd'],
+      mcpRefs: [{ id: 'github', transport: 'streamable_http', url: 'https://example.com/mcp' }],
+    });
+    assert.equal(createAgent.defaultTrustMode, 'sandbox_smart');
+    assert.equal(createAgent.enabled, true);
+
+    assert.equal(UpdateRosterAgentRequestSchema.safeParse({}).success, false);
+    assert.equal(UpdateRosterAgentRequestSchema.parse({ enabled: false }).enabled, false);
+
+    assert.equal(ListRosterAgentsQuerySchema.parse({ enabledOnly: 'true', adapterId: 'pi' }).enabledOnly, true);
+    assert.equal(ListRosterAgentsQuerySchema.parse({ enabledOnly: '0' }).enabledOnly, false);
+    assert.equal(ListRosterAgentsQuerySchema.safeParse({ enabledOnly: 'yes' }).success, false);
+
+    const agent = {
+      id: 'agent_1',
+      displayName: 'Backend Executor',
+      avatar: null,
+      specialtySummary: 'Backend APIs',
+      adapterId: 'codex' as const,
+      model: 'gpt-5-codex',
+      personaPrompt: 'Be precise.',
+      skillIds: ['skill_tdd'],
+      mcpRefs: [],
+      defaultTrustMode: 'sandbox_smart' as const,
+      memoPath: '/state/memories/agents/agent_1.md',
+      isBuiltinPreset: true,
+      enabled: true,
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+    assert.equal(RosterAgentResponseSchema.parse({ agent }).agent.id, 'agent_1');
+    assert.equal(ListRosterAgentsResponseSchema.parse({ agents: [agent] }).agents.length, 1);
+    assert.equal(DeleteRosterAgentResponseSchema.parse({ id: 'agent_1', deleted: true }).deleted, true);
+
+    const memo = {
+      rosterAgentId: 'agent_1',
+      filePath: '/state/memories/agents/agent_1.md',
+      contentMarkdown: 'Prefers concise diffs.',
+      updatedAt: NOW,
+    };
+    assert.equal(AgentMemoResponseSchema.parse({ memo }).memo.rosterAgentId, 'agent_1');
+    assert.equal(UpdateAgentMemoRequestSchema.parse({ contentMarkdown: '' }).contentMarkdown, '');
+    assert.equal(
+      UpdateAgentMemoRequestSchema.safeParse({
+        contentMarkdown: 'a'.repeat(MAX_MEMORY_MARKDOWN_BYTES + 1),
+      }).success,
+      false,
+    );
+
+    const tplFile = SkillTemplateFileSchema.parse({
+      relativePath: 'templates/checklist.md/',
+      content: '- [ ] Verified',
+    });
+    assert.equal(tplFile.relativePath, 'templates/checklist.md');
+
+    const skill = {
+      id: 'skill_tdd',
+      name: 'tdd',
+      description: 'Test-driven development',
+      skillMdPath: '/state/skills/tdd/SKILL.md',
+      source: 'builtin' as const,
+      originPath: null,
+      hasTemplates: true,
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+    const skillDetail = SkillDetailSchema.parse({
+      ...skill,
+      contentMarkdown: '# TDD',
+      templateFiles: ['templates/checklist.md'],
+    });
+    assert.equal(SkillDetailResponseSchema.parse({ skill: skillDetail }).skill.contentMarkdown, '# TDD');
+    assert.equal(SkillResponseSchema.parse({ skill }).skill.name, 'tdd');
+    assert.equal(ListSkillsResponseSchema.parse({ skills: [skill] }).skills.length, 1);
+    assert.equal(
+      CreateSkillRequestSchema.parse({ name: 'my-skill', contentMarkdown: '# My Skill' }).description,
+      '',
+    );
+    assert.equal(
+      CreateSkillRequestSchema.safeParse({ name: '../escape', contentMarkdown: '# Bad' }).success,
+      false,
+    );
+    assert.equal(UpdateSkillRequestSchema.safeParse({}).success, false);
+    assert.equal(UpdateSkillRequestSchema.parse({ description: 'Updated' }).description, 'Updated');
+    assert.equal(DeleteSkillResponseSchema.parse({ id: 'skill_tdd', deleted: true }).deleted, true);
+
+    assert.equal(ScanLocalSkillsRequestSchema.parse(undefined), undefined);
+    const candidate = DiscoveredLocalSkillSchema.parse({
+      name: 'tdd',
+      safeNameCandidate: 'tdd',
+      description: 'TDD skill',
+      skillMdPath: '/home/user/.claude/skills/tdd/SKILL.md',
+      sourceDir: '/home/user/.claude/skills/tdd',
+      rootLabel: '~/.claude/skills',
+      hasTemplates: false,
+      alreadyImported: true,
+      conflictingSkillId: 'skill_tdd',
+      valid: true,
+      validationError: null,
+    });
+    assert.equal(
+      ScanLocalSkillsResponseSchema.parse({
+        rootsScanned: ['/home/user/.claude/skills'],
+        candidates: [candidate],
+      }).candidates.length,
+      1,
+    );
+
+    const importItem = ImportLocalSkillItemSchema.parse({
+      sourcePath: '/home/user/.claude/skills/tdd',
+    });
+    assert.equal(importItem.overwrite, false);
+    assert.equal(ImportLocalSkillsRequestSchema.safeParse({ items: [] }).success, false);
+    assert.equal(
+      ImportLocalSkillsRequestSchema.parse({ items: [importItem] }).items.length,
+      1,
+    );
+    assert.equal(ImportLocalSkillsResponseSchema.parse({ imported: [skill] }).imported.length, 1);
+
+    const roleSlot = RoomTemplateRoleSlotSchema.parse({
+      roleKey: 'reviewer',
+      label: 'Reviewer',
+      roleInRoom: 'Code & Spec Reviewer',
+      specialtyHint: 'Security and edge-case review',
+    });
+    const template = RoomTemplateSchema.parse({
+      id: 'tpl_review',
+      title: 'Tech Proposal Review',
+      description: 'Structured architecture review',
+      roomMode: 'consensus',
+      scenarioPrompt: 'Review the design.',
+      maxAutoTurns: 5,
+      recommendedRoleSlots: [roleSlot],
+    });
+    assert.equal(ListRoomTemplatesResponseSchema.parse({ templates: [template] }).templates.length, 1);
+
+    assert.equal(InitPresetsRequestSchema.parse(undefined), undefined);
+    assert.equal(InitPresetsRequestSchema.parse({})?.forceRefreshAdapters, false);
+    assert.equal(
+      InitPresetsResponseSchema.parse({
+        initialized: true,
+        createdSkillIds: ['skill_tdd'],
+        createdAgentIds: ['agent_1'],
+        updatedAgentIds: [],
+        skippedAgentIds: [],
+        skills: [skill],
+        agents: [agent],
+        roomTemplates: [template],
+      }).initialized,
+      true,
+    );
+  });
+
+  it('validates CreateDriverRunRequestSchema backwards compatibility and rosterAgentId / skillIds support', () => {
+    // Wave 1 compatible: adapterId + synthetic workspaceId 'ws-test'
+    const wave1 = CreateDriverRunRequestSchema.parse({
+      adapterId: 'claude-code',
+      prompt: 'Run smoke test',
+      workspaceId: 'ws-test',
+    });
+    assert.equal(wave1.adapterId, 'claude-code');
+    assert.equal(wave1.workspaceId, 'ws-test');
+
+    // W2-M3: rosterAgentId without adapterId
+    const byRoster = CreateDriverRunRequestSchema.parse({
+      rosterAgentId: 'preset_backend',
+      prompt: 'Implement endpoint',
+      skillIds: ['skill_tdd'],
+    });
+    assert.equal(byRoster.adapterId, undefined);
+    assert.equal(byRoster.rosterAgentId, 'preset_backend');
+    assert.deepEqual(byRoster.skillIds, ['skill_tdd']);
+
+    // W2-M3: both adapterId and rosterAgentId provided
+    const both = CreateDriverRunRequestSchema.parse({
+      adapterId: 'codex',
+      rosterAgentId: 'preset_backend',
+      prompt: 'Override adapter',
+    });
+    assert.equal(both.adapterId, 'codex');
+    assert.equal(both.rosterAgentId, 'preset_backend');
+
+    // Rejects when neither adapterId nor rosterAgentId is provided
+    assert.equal(CreateDriverRunRequestSchema.safeParse({ prompt: 'Missing agent/adapter' }).success, false);
+    // Rejects invalid rosterAgentId / skillIds
+    assert.equal(
+      CreateDriverRunRequestSchema.safeParse({ rosterAgentId: '../bad', prompt: 'ok' }).success,
+      false,
+    );
+    assert.equal(
+      CreateDriverRunRequestSchema.safeParse({
+        adapterId: 'codex',
+        prompt: 'ok',
+        skillIds: ['../bad'],
+      }).success,
+      false,
+    );
   });
 });

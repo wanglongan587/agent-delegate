@@ -1,6 +1,7 @@
 import { z } from 'zod/v4';
 import { AdapterIdSchema, DriverRunStatusSchema, TrustModeSchema } from '../domain/enums.js';
 import {
+  EntityIdSchema,
   IsoTimestampSchema,
   NonEmptyStringSchema,
   PositiveSafeIntSchema,
@@ -11,24 +12,36 @@ import {
 import { CanonicalAgentEventSchema } from '../events/canonical-agent-event.js';
 
 /** `POST /api/driver-runs` request body. */
-export const CreateDriverRunRequestSchema = z.object({
-  adapterId: AdapterIdSchema,
-  prompt: NonEmptyStringSchema,
-  cwd: NonEmptyStringSchema.optional(),
-  sessionId: SafeSessionIdSchema.optional(),
-  resumeNativeSessionId: SafeNativeSessionIdSchema.optional(),
-  trustMode: TrustModeSchema.optional(),
-  readOnly: z.boolean().optional(),
-  workspaceBound: z.boolean().optional(),
-  allowPaths: z.array(RelativeAllowPathSchema).optional(),
-  model: NonEmptyStringSchema.optional(),
-  systemPrompt: z.string().optional(),
-  skillPaths: z.array(NonEmptyStringSchema).optional(),
-  disableAllTools: z.boolean().optional(),
-  timeoutMs: PositiveSafeIntSchema.optional(),
-  workspaceId: NonEmptyStringSchema.optional(),
-  channelId: NonEmptyStringSchema.optional(),
-});
+export const CreateDriverRunRequestSchema = z
+  .object({
+    adapterId: AdapterIdSchema.optional(),
+    rosterAgentId: EntityIdSchema.optional(),
+    prompt: NonEmptyStringSchema,
+    cwd: NonEmptyStringSchema.optional(),
+    sessionId: SafeSessionIdSchema.optional(),
+    resumeNativeSessionId: SafeNativeSessionIdSchema.optional(),
+    trustMode: TrustModeSchema.optional(),
+    readOnly: z.boolean().optional(),
+    workspaceBound: z.boolean().optional(),
+    allowPaths: z.array(RelativeAllowPathSchema).optional(),
+    model: NonEmptyStringSchema.optional(),
+    systemPrompt: z.string().optional(),
+    skillPaths: z.array(NonEmptyStringSchema).optional(),
+    skillIds: z.array(EntityIdSchema).optional(),
+    disableAllTools: z.boolean().optional(),
+    timeoutMs: PositiveSafeIntSchema.optional(),
+    workspaceId: NonEmptyStringSchema.optional(),
+    channelId: NonEmptyStringSchema.optional(),
+  })
+  .superRefine((req, ctx) => {
+    if (req.adapterId === undefined && req.rosterAgentId === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['adapterId'],
+        message: 'Either adapterId or rosterAgentId must be provided.',
+      });
+    }
+  });
 export type CreateDriverRunRequest = z.infer<typeof CreateDriverRunRequestSchema>;
 
 /** `POST /api/driver-runs` -> `202 Accepted` response body. */

@@ -7,6 +7,10 @@ import {
   EventEnvelopeSchema,
   isDefinedJsonPayload,
   isJsonSerializableValue,
+  M3_DOMAIN_EVENT_TYPES,
+  type M3DomainEvent,
+  M3DomainEventSchema,
+  M3DomainEventTypeSchema,
   toAgentBusEventType,
   WsClientFrameSchema,
   WsServerFrameSchema,
@@ -547,5 +551,130 @@ describe('EventEnvelope, WsClientFrame & WsServerFrame cursor bus contracts', ()
         `Expected WsServerFrameSchema to reject: ${JSON.stringify(badTruncated)}`,
       );
     }
+  });
+});
+
+describe('W2-M3 Domain Event discriminated union contracts', () => {
+  it('parses and narrows all 13 M3 domain event types and validates EventEnvelope compatibility', () => {
+    assert.equal(M3_DOMAIN_EVENT_TYPES.length, 13);
+    for (const t of M3_DOMAIN_EVENT_TYPES) {
+      assert.equal(M3DomainEventTypeSchema.parse(t), t);
+    }
+
+    const now = '2026-11-29T14:00:00.000Z';
+    const workspace = {
+      id: 'ws_1',
+      name: 'Main Repo',
+      repoPath: '/repo',
+      defaultBranch: 'main',
+      defaultTrustMode: 'sandbox_smart' as const,
+      worktreeInitHook: null,
+      memoryPath: '/state/memories/workspaces/ws_1.md',
+      linkedRepoDocPaths: [],
+      createdAt: now,
+      updatedAt: now,
+    };
+    const memory = {
+      workspaceId: 'ws_1',
+      filePath: '/state/memories/workspaces/ws_1.md',
+      contentMarkdown: '# Memory',
+      syncedRepoDocPath: null,
+      updatedAt: now,
+    };
+    const agent = {
+      id: 'agent_1',
+      displayName: 'Planner',
+      avatar: null,
+      specialtySummary: 'Architecture',
+      adapterId: 'claude-code' as const,
+      model: null,
+      personaPrompt: 'Plan carefully.',
+      skillIds: ['skill_1'],
+      mcpRefs: [],
+      defaultTrustMode: 'sandbox_smart' as const,
+      memoPath: '/state/memories/agents/agent_1.md',
+      isBuiltinPreset: true,
+      enabled: true,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const memo = {
+      rosterAgentId: 'agent_1',
+      filePath: '/state/memories/agents/agent_1.md',
+      contentMarkdown: 'Prefers small steps.',
+      updatedAt: now,
+    };
+    const skill = {
+      id: 'skill_1',
+      name: 'tdd',
+      description: 'TDD',
+      skillMdPath: '/state/skills/tdd/SKILL.md',
+      source: 'builtin' as const,
+      originPath: null,
+      hasTemplates: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    const events: unknown[] = [
+      { event_type: 'workspace.created', payload: { workspace } },
+      { event_type: 'workspace.updated', payload: { workspace } },
+      { event_type: 'workspace.deleted', payload: { workspaceId: 'ws_1' } },
+      { event_type: 'workspace.memory_updated', payload: { memory, action: 'updated' } },
+      { event_type: 'roster_agent.created', payload: { agent } },
+      { event_type: 'roster_agent.updated', payload: { agent } },
+      { event_type: 'roster_agent.deleted', payload: { rosterAgentId: 'agent_1' } },
+      { event_type: 'roster_agent.memo_updated', payload: { memo } },
+      { event_type: 'skill.created', payload: { skill } },
+      { event_type: 'skill.updated', payload: { skill } },
+      { event_type: 'skill.deleted', payload: { skillId: 'skill_1' } },
+      { event_type: 'skill.imported', payload: { skill } },
+      {
+        event_type: 'presets.initialized',
+        payload: {
+          createdSkillIds: ['skill_1'],
+          createdAgentIds: ['agent_1'],
+          updatedAgentIds: [],
+        },
+      },
+    ];
+
+    const seen = new Set<string>();
+    for (const [idx, rawEvent] of events.entries()) {
+      const parsed: M3DomainEvent = M3DomainEventSchema.parse(rawEvent);
+      seen.add(parsed.event_type);
+
+      const envelope = EventEnvelopeSchema.parse({
+        seq_id: idx + 1,
+        event_type: parsed.event_type,
+        workspace_id: parsed.event_type.startsWith('workspace.') ? 'ws_1' : null,
+        channel_id: null,
+        run_id: null,
+        created_at: now,
+        payload: parsed.payload,
+      });
+      assert.equal(envelope.event_type, parsed.event_type);
+    }
+    assert.equal(seen.size, 13);
+
+    // Rejects mismatched event_type / invalid action / unknown event_type
+    assert.equal(
+      M3DomainEventSchema.safeParse({ event_type: 'workspace.unknown', payload: {} }).success,
+      false,
+    );
+    assert.equal(
+      M3DomainEventSchema.safeParse({
+        event_type: 'workspace.memory_updated',
+        payload: { memory, action: 'invalid_action' },
+      }).success,
+      false,
+    );
+    assert.equal(
+      M3DomainEventSchema.safeParse({
+        event_type: 'workspace.deleted',
+        payload: { workspaceId: '../bad' },
+      }).success,
+      false,
+    );
   });
 });

@@ -266,3 +266,48 @@ export type RelativeAllowPath = z.infer<typeof RelativeAllowPathSchema>;
 
 export const RepoRelativeAllowPathSchema = RelativeAllowPathSchema;
 export type RepoRelativeAllowPath = RelativeAllowPath;
+
+/** Canonical safe skill directory name regex (matches daemon `skill-mounter.ts`). */
+export const SAFE_SKILL_NAME_REGEX = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+
+export const SafeSkillNameSchema = z
+  .string()
+  .min(1, 'Skill name must not be empty.')
+  .max(128, 'Skill name exceeds max length (128).')
+  .regex(SAFE_SKILL_NAME_REGEX, 'Skill name must match /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.')
+  .refine((s) => !s.includes('..'), { message: 'Skill name must not contain "..".' });
+export type SafeSkillName = z.infer<typeof SafeSkillNameSchema>;
+
+/** 1 MiB UTF-8 byte limit for Markdown memory/memo files (matches daemon `prompt-assembler.ts`). */
+export const MAX_MEMORY_MARKDOWN_BYTES = 1 * 1024 * 1024;
+
+/** Pure-ES2023 UTF-8 byte counter (no Buffer / TextEncoder dependency). */
+export function getUtf8ByteLength(value: string): number {
+  let bytes = 0;
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x7f) {
+      bytes += 1;
+    } else if (code <= 0x7ff) {
+      bytes += 2;
+    } else if (code >= 0xd800 && code <= 0xdbff) {
+      const next = i + 1 < value.length ? value.charCodeAt(i + 1) : 0;
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        bytes += 4;
+        i += 1;
+      } else {
+        bytes += 3;
+      }
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
+}
+
+export const MemoryMarkdownSchema = z
+  .string()
+  .refine((s) => getUtf8ByteLength(s) <= MAX_MEMORY_MARKDOWN_BYTES, {
+    message: `Markdown content exceeds maximum allowed size (${MAX_MEMORY_MARKDOWN_BYTES} bytes).`,
+  });
+export type MemoryMarkdown = z.infer<typeof MemoryMarkdownSchema>;

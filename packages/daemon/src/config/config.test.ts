@@ -10,11 +10,13 @@ import { promisify } from 'node:util';
 import {
   DAEMON_TOKEN_REGEX,
   ensureDaemonToken,
+  ensurePrivateDirectory,
   ensureStateDirectories,
   ENV_STATE_DIR,
   getManagedStateDirectories,
   initializeStateRoot,
   isValidDaemonToken,
+  openExistingRegularFileNoFollow,
   PRIVATE_DIR_MODE,
   PRIVATE_FILE_MODE,
   readDaemonInfo,
@@ -25,10 +27,13 @@ import {
   resolveIntegrationWorktreeDir,
   resolveRunLogPaths,
   resolveSandboxDir,
+  resolveSkillDir,
+  resolveSkillMdPath,
   resolveStatePaths,
   resolveSubtaskWorktreeDir,
   resolveWorkspaceMemoryPath,
   StateRootSecurityError,
+  validateSkillName,
   writeDaemonInfo,
 } from './index.js';
 
@@ -563,6 +568,78 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
         () => readDaemonInfo(paths),
         (err: unknown) =>
           err instanceof StateRootSecurityError && err.code === 'INVALID_DAEMON_INFO',
+      );
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('validates skill names and resolves skill dir / SKILL.md paths while rejecting traversal and symlinks', () => {
+    const tmp = makeTempDir('ad-m3-skills-');
+    try {
+      const paths = resolveStatePaths(path.join(tmp, 'state'));
+      ensureStateDirectories(paths);
+
+      assert.equal(validateSkillName('code-review'), 'code-review');
+      assert.equal(validateSkillName('my.skill_v2'), 'my.skill_v2');
+      assert.equal(
+        resolveSkillDir(paths, 'grilling'),
+        path.join(paths.skillsDir, 'grilling'),
+      );
+      assert.equal(
+        resolveSkillMdPath(paths, 'grilling'),
+        path.join(paths.skillsDir, 'grilling', 'SKILL.md'),
+      );
+
+      for (const badName of [
+        '',
+        '   ',
+        '.',
+        '..',
+        '../escape',
+        'foo..bar',
+        'a/b',
+        'a\\b',
+        '.hidden',
+        '-flag',
+        'bad\0skill',
+        'a'.repeat(129),
+      ]) {
+        assert.throws(
+          () => validateSkillName(badName),
+          (err: unknown) => err instanceof StateRootSecurityError && err.code === 'INVALID_PATH',
+          `Expected validateSkillName to reject ${JSON.stringify(badName)}`,
+        );
+        assert.throws(
+          () => resolveSkillDir(paths, badName),
+          (err: unknown) => err instanceof StateRootSecurityError && err.code === 'INVALID_PATH',
+        );
+        assert.throws(
+          () => resolveSkillMdPath(paths, badName),
+          (err: unknown) => err instanceof StateRootSecurityError && err.code === 'INVALID_PATH',
+        );
+      }
+
+      // Symlinked skill directory or symlinked SKILL.md is rejected by security helpers
+      const outsideDir = path.join(tmp, 'outside');
+      fs.mkdirSync(outsideDir, { mode: 0o700 });
+      const outsideMd = path.join(outsideDir, 'SKILL.md');
+      fs.writeFileSync(outsideMd, '# Outside', { mode: 0o600 });
+
+      const symSkillDir = resolveSkillDir(paths, 'sym-dir');
+      fs.symlinkSync(outsideDir, symSkillDir);
+      assert.throws(
+        () => ensurePrivateDirectory(symSkillDir),
+        (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
+      );
+
+      const realSkillDir = resolveSkillDir(paths, 'sym-md');
+      ensurePrivateDirectory(realSkillDir);
+      const symSkillMd = resolveSkillMdPath(paths, 'sym-md');
+      fs.symlinkSync(outsideMd, symSkillMd);
+      assert.throws(
+        () => openExistingRegularFileNoFollow(symSkillMd),
+        (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
       );
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });

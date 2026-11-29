@@ -1,7 +1,12 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { EntityIdSchema, SafeSessionIdSchema } from '@agent-delegate/shared';
+import {
+  EntityIdSchema,
+  SAFE_SKILL_NAME_REGEX,
+  SafeSessionIdSchema,
+  SafeSkillNameSchema,
+} from '@agent-delegate/shared';
 import {
   assertPathContained,
   assertValidPathInput,
@@ -150,6 +155,31 @@ export function resolveAgentMemoryPath(paths: StatePaths, rosterAgentId: string)
   const filePath = path.join(paths.agentMemoriesDir, `${validAgentId}.md`);
   assertPathContained(paths.agentMemoriesDir, filePath);
   return filePath;
+}
+
+export function validateSkillName(name: string): string {
+  const parsed = SafeSkillNameSchema.safeParse(name);
+  if (!parsed.success) {
+    throw new StateRootSecurityError(
+      'INVALID_PATH',
+      `Invalid skill name "${String(name)}": must match ${SAFE_SKILL_NAME_REGEX.source} without "..".`,
+    );
+  }
+  return parsed.data;
+}
+
+export function resolveSkillDir(paths: StatePaths, skillName: string): string {
+  const validName = validateSkillName(skillName);
+  const skillDir = path.join(paths.skillsDir, validName);
+  assertPathContained(paths.skillsDir, skillDir);
+  return skillDir;
+}
+
+export function resolveSkillMdPath(paths: StatePaths, skillName: string): string {
+  const skillDir = resolveSkillDir(paths, skillName);
+  const skillMdPath = path.join(skillDir, 'SKILL.md');
+  assertPathContained(skillDir, skillMdPath);
+  return skillMdPath;
 }
 
 export function resolveIntegrationWorktreeDir(paths: StatePaths, planId: string): string {
