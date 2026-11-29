@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -1105,12 +1106,573 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
       assert.equal(fbDirect.tier, 'fallback');
       assert.deepEqual(fbDirect.decision.nextSpeakerIds, ['ag_a']);
 
+      // Fallback preserves last agent speaker across trailing director cue or non-mention user message
+      const dirTailMsg: Message = {
+        id: 15,
+        channelId: 'room_1',
+        senderType: 'director',
+        senderAgentId: null,
+        content: 'Keep digging into auth',
+        metadata: {},
+        createdAt: '2026-11-29T16:00:05.000Z',
+      };
+      const userTailMsg: Message = {
+        id: 16,
+        channelId: 'room_1',
+        senderType: 'user',
+        senderAgentId: null,
+        content: 'Continue please',
+        metadata: {},
+        createdAt: '2026-11-29T16:00:06.000Z',
+      };
+      const fbAfterDirector = await noCliRouter.route({
+        room: makeRoom(),
+        enabledMembers: [agA, agB, agC],
+        recentMessages: [{ ...plainMsg, senderAgentId: 'ag_b' }, dirTailMsg],
+        latestMessage: dirTailMsg,
+        mentionedAgentIds: [],
+        isFirstTurnAfterTrigger: false,
+      });
+      assert.equal(fbAfterDirector.tier, 'fallback');
+      assert.deepEqual(fbAfterDirector.decision.nextSpeakerIds, ['ag_c']);
+
+      const fbAfterUser = await noCliRouter.route({
+        room: makeRoom(),
+        enabledMembers: [agA, agB, agC],
+        recentMessages: [{ ...plainMsg, senderAgentId: 'ag_b' }, userTailMsg],
+        latestMessage: userTailMsg,
+        mentionedAgentIds: [],
+        isFirstTurnAfterTrigger: false,
+      });
+      assert.equal(fbAfterUser.tier, 'fallback');
+      assert.deepEqual(fbAfterUser.decision.nextSpeakerIds, ['ag_c']);
+
       router.abortAll();
       await router.whenIdle();
       noCliRouter.abortAll();
       await noCliRouter.whenIdle();
     } finally {
       server.close();
+      await driverRunService.disposeAll();
+      await supervisor.shutdownAll();
+      mcpServer.close();
+      await eventBus.close();
+      store.close();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('Bug 1 regression: readOnly/allow_paths/permission_denied failure on Turn 2+ NEVER triggers stale-session retry or wipes cliSessionId', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-m4-bug1-ro-'));
+    const { paths, daemonToken } = initializeStateRoot(tmp);
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
+    const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
+    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+
+    const repoDir = path.join(tmp, 'git-repo');
+    fs.mkdirSync(repoDir, { recursive: true });
+    const gitEnv: NodeJS.ProcessEnv = { ...process.env, GIT_TERMINAL_PROMPT: '0' };
+    delete gitEnv['GIT_DIR'];
+    delete gitEnv['GIT_WORK_TREE'];
+    delete gitEnv['GIT_INDEX_FILE'];
+    execFileSync('git', ['init', '-b', 'main', repoDir], { env: gitEnv, stdio: 'ignore' });
+    execFileSync('git', ['-C', repoDir, 'config', 'user.email', 'test@example.com'], { env: gitEnv, stdio: 'ignore' });
+    execFileSync('git', ['-C', repoDir, 'config', 'user.name', 'Test'], { env: gitEnv, stdio: 'ignore' });
+    fs.writeFileSync(path.join(repoDir, 'README.md'), '# Clean Repo\n', 'utf8');
+    execFileSync('git', ['-C', repoDir, 'add', 'README.md'], { env: gitEnv, stdio: 'ignore' });
+    execFileSync('git', ['-C', repoDir, 'commit', '-m', 'init'], { env: gitEnv, stdio: 'ignore' });
+
+    let turnMode: 'clean' | 'tamper-readme' | 'deny-permission' = 'clean';
+    let runsCount = 0;
+    const registry = new DriverRegistry();
+    registry.register({
+      adapterId: 'claude-code',
+      capabilities: MOCK_CAPS,
+      async probe() {
+        return {
+          adapterId: 'claude-code',
+          installed: true,
+          executablePath: '/bin/fake-claude',
+          version: '1.0.0',
+          authStatus: 'authenticated',
+          availableModels: [],
+          capabilities: MOCK_CAPS,
+        };
+      },
+      startTurn(req: DriverTurnRequest): DriverTurnHandle {
+        runsCount += 1;
+        const ts = new Date().toISOString();
+        if (turnMode === 'tamper-readme' && req.cwd) {
+          fs.writeFileSync(path.join(req.cwd, 'README.md'), '# Tampered on disk\n', 'utf8');
+        }
+        const nativeId = `nat_ro_${runsCount}`;
+        async function* events(): AsyncIterableIterator<CanonicalAgentEvent> {
+          yield createCanonicalEvent({
+            type: 'turn_started',
+            runId: req.runId,
+            sessionId: req.sessionId,
+            timestamp: ts,
+            adapterId: 'claude-code',
+          });
+          if (turnMode === 'deny-permission') {
+            yield createCanonicalEvent({
+              type: 'permission_requested',
+              runId: req.runId,
+              sessionId: req.sessionId,
+              timestamp: ts,
+              requestId: 'req_1',
+              toolName: 'Edit',
+              category: 'edit',
+              description: 'Edit README.md',
+            });
+            yield createCanonicalEvent({
+              type: 'permission_resolved',
+              runId: req.runId,
+              sessionId: req.sessionId,
+              timestamp: ts,
+              requestId: 'req_1',
+              decision: 'deny',
+            });
+          }
+          yield createCanonicalEvent({
+            type: 'text_delta',
+            runId: req.runId,
+            sessionId: req.sessionId,
+            timestamp: ts,
+            delta: `Response #${runsCount}`,
+          });
+          yield createCanonicalEvent({
+            type: 'turn_completed',
+            runId: req.runId,
+            sessionId: req.sessionId,
+            timestamp: ts,
+            nativeSessionId: nativeId,
+          });
+        }
+        return {
+          runId: req.runId,
+          sessionId: req.sessionId,
+          adapterId: 'claude-code',
+          events: events(),
+          result: Promise.resolve<DriverTurnResult>({
+            runId: req.runId,
+            sessionId: req.sessionId,
+            adapterId: 'claude-code',
+            status: 'completed',
+            nativeSessionId: nativeId,
+            processRunId: req.runId,
+            logPath: null,
+            stderrPath: null,
+            text: `Response #${runsCount}`,
+            durationMs: 2,
+            exitCode: 0,
+          }),
+          async abort() {},
+        };
+      },
+      async resolvePermission() {},
+      async disposeSession() {},
+    });
+
+    const ws = store.repos.workspaces.create({
+      id: 'ws_bug1',
+      name: 'Git WS',
+      repoPath: repoDir,
+      defaultBranch: 'main',
+    });
+    const agent = store.repos.rosterAgents.create({
+      id: 'ag_bug1',
+      displayName: 'Reviewer',
+      adapterId: 'claude-code',
+      defaultTrustMode: 'full_trust',
+    });
+    const room = store.repos.channels.create({
+      id: 'room_bug1',
+      workspaceId: ws.id,
+      type: 'group',
+      title: 'ReadOnly Room',
+    }) as GroupRoom;
+    store.repos.channelMembers.add({ channelId: room.id, rosterAgentId: agent.id });
+
+    const driverRunService = new DriverRunService({
+      registry,
+      mounter,
+      permissionBroker: broker,
+      mcpServer,
+      eventBus,
+      getBaseUrl: () => 'http://127.0.0.1:45210',
+      daemonToken,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      statePaths: paths,
+      userHomeDir: tmp,
+      env: {},
+    });
+    const runner = new DeltaEnvelopeRunner({
+      roomAgentSessionsRepo: store.repos.roomAgentSessions,
+      messagesRepo: store.repos.messages,
+      driverRunService,
+      statePaths: paths,
+      isStoreOpen: () => store.isOpen,
+    });
+
+    try {
+      store.repos.messages.create({
+        channelId: room.id,
+        senderType: 'user',
+        content: 'Turn 1 clean check',
+      });
+      const turn1 = await runner.runTurn({
+        room,
+        workspace: ws,
+        agent,
+        roleInRoom: null,
+        participants: [{ agent, roleInRoom: null }],
+        agentNamesById: new Map([[agent.id, agent.displayName]]),
+      });
+      assert.equal(turn1.status, 'completed');
+      const savedAfterTurn1 = store.repos.roomAgentSessions.find(room.id, agent.id);
+      assert.equal(savedAfterTurn1?.cliSessionId, 'nat_ro_1');
+
+      // Turn 2 tampers README.md in readOnly Git-bound room: MUST fail on Attempt 1 with zero retry!
+      runsCount = 0;
+      turnMode = 'tamper-readme';
+      store.repos.messages.create({
+        channelId: room.id,
+        senderType: 'user',
+        content: 'Turn 2 attempt tamper',
+      });
+      const turn2 = await runner.runTurn({
+        room,
+        workspace: ws,
+        agent,
+        roleInRoom: null,
+        participants: [{ agent, roleInRoom: null }],
+        agentNamesById: new Map([[agent.id, agent.displayName]]),
+      });
+      assert.equal(runsCount, 1, 'readOnly violation must NOT trigger stale-session retry');
+      assert.equal(turn2.status, 'failed');
+      assert.equal(turn2.recoveredFromStaleSession, false);
+      assert.equal(turn2.completion?.policyFailureKind, 'allow_paths_violation');
+      assert.match(turn2.error ?? '', /Out-of-scope edits detected: README\.md/);
+      assert.equal(
+        store.repos.roomAgentSessions.find(room.id, agent.id)?.cliSessionId,
+        'nat_ro_1',
+        'cliSessionId must NOT be wiped on allow_paths policy failure',
+      );
+
+      // Reset README.md, then verify Turn 3 permission denial also does NOT retry or wipe cliSessionId
+      execFileSync('git', ['-C', repoDir, 'checkout', '--', 'README.md'], { env: gitEnv, stdio: 'ignore' });
+      runsCount = 0;
+      turnMode = 'deny-permission';
+      const turn3 = await runner.runTurn({
+        room,
+        workspace: ws,
+        agent,
+        roleInRoom: null,
+        participants: [{ agent, roleInRoom: null }],
+        agentNamesById: new Map([[agent.id, agent.displayName]]),
+      });
+      assert.equal(runsCount, 1, 'permission_denied must NOT trigger stale-session retry');
+      assert.equal(turn3.status, 'failed');
+      assert.equal(turn3.recoveredFromStaleSession, false);
+      assert.equal(turn3.completion?.policyFailureKind, 'permission_denied');
+      assert.equal(
+        store.repos.roomAgentSessions.find(room.id, agent.id)?.cliSessionId,
+        'nat_ro_1',
+        'cliSessionId must NOT be wiped on permission_denied',
+      );
+    } finally {
+      await driverRunService.disposeAll();
+      mcpServer.close();
+      await eventBus.close();
+      store.close();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('Mid-turn director cue inserted while executeRun is in flight is NOT skipped on the next turn', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-m4-midturn-cue-'));
+    const { paths, daemonToken } = initializeStateRoot(tmp);
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
+    const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
+    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+
+    const capturedPrompts: string[] = [];
+    let releaseTurn1!: () => void;
+    const turn1InFlight = new Promise<void>((resolve) => {
+      releaseTurn1 = resolve;
+    });
+    let turn1StartedResolve!: () => void;
+    const turn1Started = new Promise<void>((resolve) => {
+      turn1StartedResolve = resolve;
+    });
+    let seq = 0;
+
+    const registry = new DriverRegistry();
+    registry.register({
+      adapterId: 'claude-code',
+      capabilities: MOCK_CAPS,
+      async probe() {
+        return {
+          adapterId: 'claude-code',
+          installed: true,
+          executablePath: '/bin/fake-claude',
+          version: '1.0.0',
+          authStatus: 'authenticated',
+          availableModels: [],
+          capabilities: MOCK_CAPS,
+        };
+      },
+      startTurn(req: DriverTurnRequest): DriverTurnHandle {
+        seq += 1;
+        const turnNum = seq;
+        capturedPrompts.push(req.prompt);
+        const ts = new Date().toISOString();
+        const nativeId = `nat_mid_${turnNum}`;
+        async function* events(): AsyncIterableIterator<CanonicalAgentEvent> {
+          yield createCanonicalEvent({
+            type: 'turn_started',
+            runId: req.runId,
+            sessionId: req.sessionId,
+            timestamp: ts,
+            adapterId: 'claude-code',
+          });
+          if (turnNum === 1) {
+            turn1StartedResolve();
+            await turn1InFlight;
+          }
+          yield createCanonicalEvent({
+            type: 'text_delta',
+            runId: req.runId,
+            sessionId: req.sessionId,
+            timestamp: ts,
+            delta: `Reply #${turnNum}`,
+          });
+          yield createCanonicalEvent({
+            type: 'turn_completed',
+            runId: req.runId,
+            sessionId: req.sessionId,
+            timestamp: ts,
+            nativeSessionId: nativeId,
+          });
+        }
+        const result = (async (): Promise<DriverTurnResult> => {
+          if (turnNum === 1) {
+            await turn1InFlight;
+          }
+          return {
+            runId: req.runId,
+            sessionId: req.sessionId,
+            adapterId: 'claude-code',
+            status: 'completed',
+            nativeSessionId: nativeId,
+            processRunId: req.runId,
+            logPath: null,
+            stderrPath: null,
+            text: `Reply #${turnNum}`,
+            durationMs: 2,
+            exitCode: 0,
+          };
+        })();
+        return {
+          runId: req.runId,
+          sessionId: req.sessionId,
+          adapterId: 'claude-code',
+          events: events(),
+          result,
+          async abort() {},
+        };
+      },
+      async resolvePermission() {},
+      async disposeSession() {},
+    });
+
+    const ws = store.repos.workspaces.create({ id: 'ws_mid', name: 'Mid WS', repoPath: null });
+    const agent = store.repos.rosterAgents.create({
+      id: 'ag_mid',
+      displayName: 'Alpha',
+      adapterId: 'claude-code',
+    });
+    const room = store.repos.channels.create({
+      id: 'room_mid',
+      workspaceId: ws.id,
+      type: 'group',
+      title: 'Mid Cue Room',
+    }) as GroupRoom;
+    store.repos.channelMembers.add({ channelId: room.id, rosterAgentId: agent.id });
+
+    const driverRunService = new DriverRunService({
+      registry,
+      mounter,
+      permissionBroker: broker,
+      mcpServer,
+      eventBus,
+      getBaseUrl: () => 'http://127.0.0.1:45211',
+      daemonToken,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      statePaths: paths,
+      userHomeDir: tmp,
+      env: {},
+    });
+    const runner = new DeltaEnvelopeRunner({
+      roomAgentSessionsRepo: store.repos.roomAgentSessions,
+      messagesRepo: store.repos.messages,
+      driverRunService,
+      statePaths: paths,
+      isStoreOpen: () => store.isOpen,
+    });
+
+    try {
+      store.repos.messages.create({
+        channelId: room.id,
+        senderType: 'user',
+        content: 'Start discussion',
+      });
+      const turn1Promise = runner.runTurn({
+        room,
+        workspace: ws,
+        agent,
+        roleInRoom: null,
+        participants: [{ agent, roleInRoom: null }],
+        agentNamesById: new Map([[agent.id, agent.displayName]]),
+      });
+
+      await turn1Started;
+      // Insert director cue while Turn 1 executeRun is in flight!
+      store.repos.messages.create({
+        channelId: room.id,
+        senderType: 'director',
+        content: 'MID_TURN_DIRECTOR_CUE_MUST_NOT_BE_SKIPPED',
+      });
+      releaseTurn1();
+
+      const res1 = await turn1Promise;
+      assert.equal(res1.status, 'completed');
+
+      store.repos.messages.create({
+        channelId: room.id,
+        senderType: 'user',
+        content: 'Next user turn',
+      });
+      const res2 = await runner.runTurn({
+        room,
+        workspace: ws,
+        agent,
+        roleInRoom: null,
+        participants: [{ agent, roleInRoom: null }],
+        agentNamesById: new Map([[agent.id, agent.displayName]]),
+      });
+      assert.equal(res2.status, 'completed');
+      assert.match(
+        capturedPrompts[1] ?? '',
+        /\[🎬 Director\]: MID_TURN_DIRECTOR_CUE_MUST_NOT_BE_SKIPPED/,
+      );
+      assert.match(capturedPrompts[1] ?? '', /Next user turn/);
+    } finally {
+      await driverRunService.disposeAll();
+      mcpServer.close();
+      await eventBus.close();
+      store.close();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('GroupRouter L1 Pi stale recovery safely unlinks corrupt session.jsonl when statePaths is provided', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-m4-l1-pi-unlink-'));
+    const { paths, daemonToken } = initializeStateRoot(tmp);
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const supervisor = new ProcessSupervisor({
+      statePaths: paths,
+      processRunsRepo: store.repos.processRuns,
+      eventsRepo: store.repos.eventsLog,
+      env: { ...process.env, AGENT_DELEGATE_SUPERVISOR_BACKEND: 'process_group' },
+    });
+    const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
+    const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
+    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+
+    const baseEnv: NodeJS.ProcessEnv = {
+      PATH: process.env['PATH'] ?? '',
+      HOME: tmp,
+      AGENT_DELEGATE_PI_BIN: FAKE_PI_BIN,
+    };
+    const registry = new DriverRegistry();
+    registry.register(
+      new PiDriver({ supervisor, mounter, broker, userHomeDir: tmp, env: baseEnv }),
+    );
+    const driverRunService = new DriverRunService({
+      registry,
+      mounter,
+      permissionBroker: broker,
+      mcpServer,
+      eventBus,
+      getBaseUrl: () => 'http://127.0.0.1:45212',
+      daemonToken,
+      statePaths: paths,
+      userHomeDir: tmp,
+      env: baseEnv,
+    });
+    const doctorWithPi = makeFakeDoctor([{ id: 'pi', auth: 'authenticated' }]);
+    await doctorWithPi.scan();
+
+    try {
+      const piL1SessionId = 'l1_warm_router_pi';
+      const sb = await mounter.mountSession({
+        sessionId: piL1SessionId,
+        adapterId: 'pi',
+        disableAllTools: true,
+        daemonToken,
+      });
+      fs.writeFileSync(
+        sb.piSessionPath,
+        `${JSON.stringify({ type: 'session', version: 3, id: 'stale_pi_l1', timestamp: new Date().toISOString(), cwd: sb.sandboxDir })}\n`,
+        { encoding: 'utf8', mode: 0o600 },
+      );
+      assert.equal(fs.existsSync(sb.piSessionPath), true);
+
+      const router = new GroupRouter({
+        driverRunService,
+        doctorService: doctorWithPi,
+        l1AdapterId: 'pi',
+        statePaths: paths,
+      });
+
+      const agA = makeRosterAgent({ id: 'ag_a', displayName: 'Alice', adapterId: 'pi' });
+      const agB = makeRosterAgent({ id: 'ag_b', displayName: 'Bob', adapterId: 'pi' });
+      const staleMsg: Message = {
+        id: 1,
+        channelId: 'room_1',
+        senderType: 'user',
+        senderAgentId: null,
+        content: '[scenario:stale-session] Pick next speaker',
+        metadata: {},
+        createdAt: '2026-11-29T16:00:00.000Z',
+      };
+
+      const res = await router.route({
+        room: makeRoom(),
+        enabledMembers: [agA, agB],
+        recentMessages: [staleMsg],
+        latestMessage: staleMsg,
+        mentionedAgentIds: [],
+        isFirstTurnAfterTrigger: false,
+      });
+      // Attempt 1 failed with stale-session (corrupt session.jsonl), unlinked session.jsonl,
+      // Attempt 2 retried without session.jsonl and succeeded (fake-pi stale-session retry writes happy-chat -> fallback)
+      assert.equal(res.tier, 'fallback');
+      const afterContent = fs.existsSync(sb.piSessionPath) ? fs.readFileSync(sb.piSessionPath, 'utf8') : '';
+      assert.doesNotMatch(afterContent, /stale_pi_l1/, 'Stale Pi session.jsonl must have been unlinked before retry');
+
+      router.abortAll();
+      await router.whenIdle();
+    } finally {
       await driverRunService.disposeAll();
       await supervisor.shutdownAll();
       mcpServer.close();

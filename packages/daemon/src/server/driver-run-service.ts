@@ -146,6 +146,8 @@ export interface DriverRunInternalOptions {
   readonly suppressBusEvents?: boolean;
 }
 
+export type DriverRunPolicyFailureKind = 'allow_paths_violation' | 'permission_denied';
+
 export interface DriverRunCompletion {
   readonly runId: string;
   readonly sessionId: string;
@@ -157,6 +159,7 @@ export interface DriverRunCompletion {
   readonly stderrPath: string | null;
   readonly text: string;
   readonly failureReason: TurnFailureReason | null;
+  readonly policyFailureKind?: DriverRunPolicyFailureKind | null;
   readonly error: string | null;
   readonly events: readonly CanonicalAgentEvent[];
   readonly startedAt: string;
@@ -227,6 +230,7 @@ interface RunRecord {
   timeoutTimer: NodeJS.Timeout | null;
   text: string;
   failureReason: TurnFailureReason | null;
+  policyFailureKind: DriverRunPolicyFailureKind | null;
   readonly suppressBusEvents: boolean;
   readonly completionPromise: Promise<DriverRunCompletion>;
   readonly resolveCompletion: (completion: DriverRunCompletion) => void;
@@ -254,6 +258,7 @@ function toCompletion(record: RunRecord): DriverRunCompletion {
     stderrPath: record.stderrPath,
     text: record.text,
     failureReason: record.failureReason,
+    policyFailureKind: record.policyFailureKind,
     error: record.error,
     events: [...record.events],
     startedAt: record.startedAt,
@@ -676,6 +681,7 @@ export class DriverRunService {
       timeoutTimer: null,
       text: '',
       failureReason: null,
+      policyFailureKind: null,
       suppressBusEvents: internalOpts?.suppressBusEvents === true,
       completionPromise,
       resolveCompletion,
@@ -875,6 +881,7 @@ export class DriverRunService {
     // Driver-reported out-of-scope edits always force a failure (blueprint step 8).
     const driverReportedOutOfScope = result.outOfScopePaths ?? [];
     if (driverReportedOutOfScope.length > 0) {
+      record.policyFailureKind = 'allow_paths_violation';
       this.finalize(record, 'failed', `Out-of-scope edits detected: ${driverReportedOutOfScope.join(', ')}`, result);
       return;
     }
@@ -895,6 +902,7 @@ export class DriverRunService {
           { readOnly: req.readOnly === true || req.disableAllTools === true },
         );
         if (!verification.ok && verification.outOfScopePaths.length > 0) {
+          record.policyFailureKind = 'allow_paths_violation';
           this.finalize(
             record,
             'failed',
@@ -905,6 +913,7 @@ export class DriverRunService {
         }
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
+        record.policyFailureKind = 'allow_paths_violation';
         this.finalize(record, 'failed', `allow_paths verification failed: ${message}`, result);
         return;
       }
@@ -931,6 +940,7 @@ export class DriverRunService {
     // denied tool permission (F16 keeps the CLI-level result), but the RUN did not get the
     // authorization it asked for, so it finalizes `failed` with the denial as the error.
     if (record.permissionDenied && result.status === 'completed') {
+      record.policyFailureKind = 'permission_denied';
       this.finalize(record, 'failed', 'Permission denied for this run.', result);
       return;
     }
@@ -1002,6 +1012,9 @@ export class DriverRunService {
       record.failureReason =
         result?.failureReason ??
         (failedEv?.type === 'turn_failed' ? failedEv.reason : 'error');
+      if (record.permissionDenied && status === 'failed' && record.policyFailureKind === null) {
+        record.policyFailureKind = 'permission_denied';
+      }
     }
     record.status = status;
     record.error = error;

@@ -9,8 +9,10 @@ import {
   parseSafeNativeSessionId,
   type RosterAgent,
 } from '@agent-delegate/shared';
+import { resolveSandboxDir, type StatePaths } from '../config/index.js';
 import type { DoctorService } from '../doctor/doctor-service.js';
-import type { DriverRunService } from '../server/driver-run-service.js';
+import type { DriverRunPolicyFailureKind, DriverRunService } from '../server/driver-run-service.js';
+import { hasPiSessionFile, safeUnlinkPiSessionFile } from './delta-envelope.js';
 
 export const DEFAULT_L1_ADAPTER_PREFERENCE: readonly AdapterId[] = [
   'claude-code',
@@ -34,6 +36,7 @@ export interface GroupRouterL2Config {
 export interface GroupRouterOptions {
   readonly driverRunService?: DriverRunService;
   readonly doctorService?: DoctorService;
+  readonly statePaths?: StatePaths;
   readonly l2Config?: GroupRouterL2Config;
   readonly fetchImpl?: typeof fetch;
   readonly l1AdapterId?: AdapterId;
@@ -323,6 +326,7 @@ function detectRoutingScenarioMarker(messages: readonly Message[]): string | nul
 export class GroupRouter {
   private readonly driverRunService: DriverRunService | undefined;
   private readonly doctorService: DoctorService | undefined;
+  private readonly statePaths: StatePaths | undefined;
   private readonly l2Config: GroupRouterL2Config | undefined;
   private readonly fetchImpl: typeof fetch;
   private readonly l1AdapterId: AdapterId | undefined;
@@ -339,6 +343,7 @@ export class GroupRouter {
   constructor(options: GroupRouterOptions = {}) {
     this.driverRunService = options.driverRunService;
     this.doctorService = options.doctorService;
+    this.statePaths = options.statePaths;
     this.l2Config = options.l2Config;
     this.fetchImpl = options.fetchImpl ?? globalThis.fetch;
     this.l1AdapterId = options.l1AdapterId;
@@ -555,7 +560,13 @@ export class GroupRouter {
     adapterId: AdapterId,
     prompt: string,
     resumeNativeSessionId: string | undefined,
-  ): Promise<{ status: string; failureReason: string | null; text: string; nativeSessionId: string | null } | null> {
+  ): Promise<{
+    status: string;
+    failureReason: string | null;
+    policyFailureKind: DriverRunPolicyFailureKind | null;
+    text: string;
+    nativeSessionId: string | null;
+  } | null> {
     if (this.driverRunService === undefined || this.disposed) {
       return null;
     }
@@ -589,6 +600,7 @@ export class GroupRouter {
       return {
         status: completion.status,
         failureReason: completion.failureReason,
+        policyFailureKind: completion.policyFailureKind ?? null,
         text: completion.text,
         nativeSessionId: completion.nativeSessionId,
       };
@@ -629,6 +641,15 @@ export class GroupRouter {
       const prompt = buildModeratorPrompt(input.room, enabledMembers, input.recentMessages, marker);
       const sessionId = `l1_warm_router_${adapterId}`;
       const cachedNativeId = this.l1NativeSessionIds.get(adapterId);
+      const piSandboxDir =
+        adapterId === 'pi' && this.statePaths !== undefined
+          ? resolveSandboxDir(this.statePaths, sessionId)
+          : null;
+      const hadPiSessionFile =
+        piSandboxDir !== null &&
+        this.statePaths !== undefined &&
+        hasPiSessionFile(piSandboxDir, this.statePaths.sandboxesDir);
+      const hadPriorSession = cachedNativeId !== undefined || hadPiSessionFile;
 
       let result = await this.runL1Once(adapterId, prompt, cachedNativeId);
       if (result === null) {
@@ -636,13 +657,17 @@ export class GroupRouter {
       }
 
       if (
-        cachedNativeId !== undefined &&
+        hadPriorSession &&
         result.status === 'failed' &&
         result.failureReason === 'error' &&
+        result.policyFailureKind === null &&
         !this.disposed
       ) {
         this.l1NativeSessionIds.delete(adapterId);
         await this.driverRunService!.disposeSession(sessionId).catch(() => {});
+        if (piSandboxDir !== null && this.statePaths !== undefined) {
+          safeUnlinkPiSessionFile(piSandboxDir, this.statePaths.sandboxesDir);
+        }
         result = await this.runL1Once(adapterId, prompt, undefined);
         if (result === null) {
           return null;
@@ -668,6 +693,7 @@ export class GroupRouter {
 
   private deterministicFallback(
     enabledMembers: readonly NormalizedRouterMember[],
+    recentMessages: readonly Message[],
     latestMessage: Message | null,
   ): GroupRouteResult {
     const ids = enabledMembers.map((m) => m.agent.id);
@@ -682,8 +708,17 @@ export class GroupRouter {
       };
     }
 
-    const lastAgentId =
-      latestMessage?.senderType === 'agent' ? latestMessage.senderAgentId : null;
+    let lastAgentId: string | null = null;
+    for (let i = recentMessages.length - 1; i >= 0; i -= 1) {
+      const msg = recentMessages[i]!;
+      if (msg.senderType === 'agent' && msg.senderAgentId !== null) {
+        lastAgentId = msg.senderAgentId;
+        break;
+      }
+    }
+    if (lastAgentId === null && latestMessage?.senderType === 'agent') {
+      lastAgentId = latestMessage.senderAgentId;
+    }
     const lastIdx = lastAgentId !== null ? ids.indexOf(lastAgentId) : -1;
     const nextIdx = lastIdx >= 0 ? (lastIdx + 1) % ids.length : 0;
     return {
@@ -749,7 +784,7 @@ export class GroupRouter {
     }
 
     // Tier Fallback (deterministic round-robin)
-    return this.deterministicFallback(enabledMembers, latestMessage);
+    return this.deterministicFallback(enabledMembers, input.recentMessages, latestMessage);
   }
 
   abortAll(): void {

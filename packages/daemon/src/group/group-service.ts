@@ -418,9 +418,14 @@ export class GroupService {
       const loopState = this.channelLoops.get(existing.id);
       if (loopState !== undefined) {
         loopState.generation += 1;
-        loopState.abortController?.abort();
-        if (loopState.activeRunId !== null) {
-          void this.driverRunService.abort(loopState.activeRunId).catch(() => {});
+        const activeRunId = loopState.activeRunId;
+        const abortController = loopState.abortController;
+        if (activeRunId !== null) {
+          const abortPromise = this.driverRunService.abort(activeRunId).catch(() => {});
+          abortController?.abort();
+          void abortPromise;
+        } else {
+          abortController?.abort();
         }
       }
     }

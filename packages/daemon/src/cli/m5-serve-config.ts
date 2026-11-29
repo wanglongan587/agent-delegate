@@ -188,6 +188,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
   const groupRouter = new GroupRouter({
     driverRunService: runs,
     doctorService: doctor,
+    statePaths: ctx.paths,
   });
   const requirementExtractor = new RequirementExtractor({
     store: ctx.store,

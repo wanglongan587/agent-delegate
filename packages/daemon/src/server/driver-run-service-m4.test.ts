@@ -36,7 +36,8 @@ type MockMode =
   | 'sync-throw'
   | 'hang-no-settle-on-abort'
   | 'edit-readme'
-  | 'empty-commit';
+  | 'empty-commit'
+  | 'deny-permission';
 
 function makeMockDriver(getMode: () => MockMode): AgentDriver {
   return {
@@ -135,6 +136,26 @@ function makeMockDriver(getMode: () => MockMode): AgentDriver {
             message: '429 rate limited',
           });
           return;
+        }
+        if (mode === 'deny-permission') {
+          yield createCanonicalEvent({
+            type: 'permission_requested',
+            runId: req.runId,
+            sessionId: req.sessionId,
+            timestamp: ts,
+            requestId: 'req_deny_1',
+            toolName: 'Edit',
+            category: 'edit',
+            description: 'Edit README.md',
+          });
+          yield createCanonicalEvent({
+            type: 'permission_resolved',
+            runId: req.runId,
+            sessionId: req.sessionId,
+            timestamp: ts,
+            requestId: 'req_deny_1',
+            decision: 'deny',
+          });
         }
         if (mode === 'edit-readme' && req.cwd) {
           fs.writeFileSync(path.join(req.cwd, 'README.md'), '# Tampered in readOnly mode\n', 'utf8');
@@ -376,6 +397,7 @@ describe('W2-M4 DriverRunService Extensions', { timeout: 60_000 }, () => {
       const syncFailCompletion = await service.waitForRun(syncFailRun.runId);
       assert.equal(syncFailCompletion.status, 'failed');
       assert.equal(syncFailCompletion.failureReason, 'error');
+      assert.equal(syncFailCompletion.policyFailureKind ?? null, null);
       assert.match(syncFailCompletion.error ?? '', /sync startTurn boom/);
 
       // disposeAll() cleanly settles pending waitForRun() promises with zero unhandled rejections
@@ -441,6 +463,7 @@ describe('W2-M4 DriverRunService Extensions', { timeout: 60_000 }, () => {
       const editCompletion = await service.waitForRun(editRun.runId);
       assert.equal(editCompletion.status, 'failed');
       assert.equal(editCompletion.failureReason, 'error');
+      assert.equal(editCompletion.policyFailureKind, 'allow_paths_violation');
       assert.match(editCompletion.error ?? '', /Out-of-scope edits detected: README\.md/);
 
       // Reset README.md before next check
@@ -458,6 +481,7 @@ describe('W2-M4 DriverRunService Extensions', { timeout: 60_000 }, () => {
       const commitCompletion = await service.waitForRun(commitRun.runId);
       assert.equal(commitCompletion.status, 'failed');
       assert.equal(commitCompletion.failureReason, 'error');
+      assert.equal(commitCompletion.policyFailureKind, 'allow_paths_violation');
       assert.match(commitCompletion.error ?? '', /Out-of-scope edits detected:/);
 
       // 3. disableAllTools: true with workspaceBound: true also enforces { readOnly: true }
@@ -472,7 +496,21 @@ describe('W2-M4 DriverRunService Extensions', { timeout: 60_000 }, () => {
       });
       const toollessCompletion = await service.waitForRun(toollessRun.runId);
       assert.equal(toollessCompletion.status, 'failed');
+      assert.equal(toollessCompletion.policyFailureKind, 'allow_paths_violation');
       assert.match(toollessCompletion.error ?? '', /Out-of-scope edits detected: README\.md/);
+
+      // 4. Permission denial sets policyFailureKind = 'permission_denied'
+      mode = 'deny-permission';
+      const permRun = await service.create({
+        adapterId: 'claude-code',
+        prompt: 'denied permission',
+        workspaceBound: false,
+        disableAllTools: true,
+      });
+      const permCompletion = await service.waitForRun(permRun.runId);
+      assert.equal(permCompletion.status, 'failed');
+      assert.equal(permCompletion.policyFailureKind, 'permission_denied');
+      assert.match(permCompletion.error ?? '', /Permission denied/i);
     } finally {
       await service.disposeAll();
       mcpServer.close();

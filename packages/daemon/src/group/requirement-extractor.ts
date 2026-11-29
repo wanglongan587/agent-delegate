@@ -215,6 +215,28 @@ function extractDeterministicFields(
   };
 }
 
+const PLACEHOLDER_FIELD_NAMES = new Set([
+  'title',
+  'backgroundgoal',
+  'agreeddecisions',
+  'excludedscope',
+  'relatedcodepaths',
+]);
+
+function isPlaceholderText(value: string): boolean {
+  const trimmed = value.trim();
+  if (trimmed.length === 0) {
+    return true;
+  }
+  if (/^[.\u2026]+$/.test(trimmed)) {
+    return true;
+  }
+  if (/^<[^<>]+>$/.test(trimmed)) {
+    return true;
+  }
+  return PLACEHOLDER_FIELD_NAMES.has(trimmed.toLowerCase());
+}
+
 function parseLlmExtractedFields(
   rawText: string,
   fallback: ExtractedFields,
@@ -230,6 +252,12 @@ function parseLlmExtractedFields(
   if (rawTitle.length === 0 && rawGoal.length === 0) {
     return null;
   }
+  if (
+    (rawTitle.length > 0 && isPlaceholderText(rawTitle)) ||
+    (rawGoal.length > 0 && isPlaceholderText(rawGoal))
+  ) {
+    return null;
+  }
 
   const toStringArray = (val: unknown): string[] => {
     if (!Array.isArray(val)) {
@@ -238,20 +266,26 @@ function parseLlmExtractedFields(
     return deduplicateStrings(val.filter((item): item is string => typeof item === 'string'));
   };
 
-  const rawPaths = toStringArray(rec['relatedCodePaths']);
+  const rawDecisions = toStringArray(rec['agreedDecisions']);
+  if (rawDecisions.length > 0 && rawDecisions.every(isPlaceholderText)) {
+    return null;
+  }
+  const decisions = rawDecisions.filter((item) => !isPlaceholderText(item));
+  const excluded = toStringArray(rec['excludedScope']).filter((item) => !isPlaceholderText(item));
+
+  const rawPaths = toStringArray(rec['relatedCodePaths']).filter((item) => !isPlaceholderText(item));
+  const validRawPaths = sanitizeRelatedCodePaths(rawPaths);
   const mergedPaths = sanitizeRelatedCodePaths([
-    ...rawPaths,
+    ...validRawPaths,
     ...fallback.relatedCodePaths,
   ]);
-  const decisions = toStringArray(rec['agreedDecisions']);
-  const excluded = toStringArray(rec['excludedScope']);
 
   return {
     title: titleOverride?.trim() || rawTitle || fallback.title,
     backgroundGoal: rawGoal || fallback.backgroundGoal,
     agreedDecisions: decisions.length > 0 ? decisions : fallback.agreedDecisions,
     excludedScope: excluded.length > 0 ? excluded : fallback.excludedScope,
-    relatedCodePaths: rawPaths.length > 0 ? sanitizeRelatedCodePaths(rawPaths) : mergedPaths,
+    relatedCodePaths: mergedPaths,
   };
 }
 
@@ -378,7 +412,7 @@ export class RequirementExtractor {
     lines.push('Transcript:');
     lines.push(buildDeltaTranscript(messages, agentNamesById));
     lines.push(
-      'Respond with strict JSON only: {"title":"...","backgroundGoal":"...","agreedDecisions":["..."],"excludedScope":["..."],"relatedCodePaths":["..."]}',
+      'Respond with a single strict JSON object containing string fields "title" and "backgroundGoal", plus string-array fields "agreedDecisions", "excludedScope", and "relatedCodePaths" (repo-relative paths only). Output JSON only with no markdown or extra prose.',
     );
     return lines.join('\n');
   }

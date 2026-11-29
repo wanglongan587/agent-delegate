@@ -566,4 +566,69 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
       await cleanup();
     }
   });
+
+  it('Mid-turn director cue via GroupService is delivered to active speaker on next turn, and updateGroupRoom(isPausedForUser:true) aborts active run', async () => {
+    const { store, groupService, ctrl, cleanup } = setupHarness();
+    try {
+      const ws = store.repos.workspaces.create({ id: 'ws_mid_svc', name: 'Mid Svc WS' });
+      const alice = store.repos.rosterAgents.create({
+        id: 'ag_alice_mid',
+        displayName: 'Alice',
+        adapterId: 'claude-code',
+      });
+      const bob = store.repos.rosterAgents.create({
+        id: 'ag_bob_mid',
+        displayName: 'Bob',
+        adapterId: 'claude-code',
+      });
+      const room = groupService.createChannel(ws.id, {
+        type: 'group',
+        title: 'Mid Cue Svc Room',
+        maxAutoTurns: 3,
+        members: [
+          { rosterAgentId: alice.id, roleInRoom: 'Architect' },
+          { rosterAgentId: bob.id, roleInRoom: 'Reviewer' },
+        ],
+      }) as GroupRoom;
+
+      ctrl.setMode('manual');
+      await groupService.postMessage(room.id, {
+        content: 'Hey @Alice start the review.',
+      });
+      await waitUntil(() => ctrl.turnsStarted.length === 1);
+
+      // Post director cue while Alice's Turn 1 is in flight (triggeredTurnLoop: false)
+      const cueRes = await groupService.postDirectorInstruction(room.id, {
+        content: 'LIVE_MID_TURN_CUE_ALPHA',
+      });
+      assert.equal(cueRes.triggeredTurnLoop, false);
+
+      // Finish Alice Turn 1, then Bob Turn 2, then Alice Turn 3
+      ctrl.resolveNextTurn?.('Alice Turn 1 reply');
+      await waitUntil(() => ctrl.turnsStarted.length === 2);
+      ctrl.resolveNextTurn?.('Bob Turn 2 reply');
+      await waitUntil(() => ctrl.turnsStarted.length === 3);
+      ctrl.resolveNextTurn?.('Alice Turn 3 reply');
+
+      await waitUntil(() => {
+        const ch = store.repos.channels.findById(room.id) as GroupRoom | null;
+        return ch !== null && ch.isPausedForUser && ch.autoTurnsRemaining === 0;
+      });
+      await groupService.whenIdle();
+
+      const aliceTurn3Req = ctrl.turnsStarted[2]!;
+      assert.equal(aliceTurn3Req.agentId, alice.id);
+      assert.match(aliceTurn3Req.prompt, /\[🎬 Director\]: LIVE_MID_TURN_CUE_ALPHA/);
+
+      // Also verify updateGroupRoom({ isPausedForUser: true }) aborts active run cleanly
+      await groupService.continueGroupRoom(room.id, { turns: 1 });
+      await waitUntil(() => ctrl.turnsStarted.length === 4);
+      const patched = groupService.updateGroupRoom(room.id, { isPausedForUser: true });
+      assert.equal(patched.isPausedForUser, true);
+      await groupService.whenIdle();
+      assert.equal(ctrl.turnsStarted.length, 4);
+    } finally {
+      await cleanup();
+    }
+  });
 });

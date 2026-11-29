@@ -384,4 +384,168 @@ describe('W2-M4 RequirementExtractor', { timeout: 60_000 }, () => {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it('Bug 2 regression: rejects prompt-echo "..." placeholders and preserves inspectedFiles when LLM relatedCodePaths are invalid', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-m4-bug2-req-'));
+    const { paths, daemonToken } = initializeStateRoot(tmp);
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const supervisor = new ProcessSupervisor({
+      statePaths: paths,
+      processRunsRepo: store.repos.processRuns,
+      eventsRepo: store.repos.eventsLog,
+      env: { ...process.env, AGENT_DELEGATE_SUPERVISOR_BACKEND: 'process_group' },
+    });
+    const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
+    const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
+    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+
+    const baseEnv: NodeJS.ProcessEnv = {
+      PATH: process.env['PATH'] ?? '',
+      HOME: tmp,
+      AGENT_DELEGATE_CLAUDE_BIN: FAKE_CLAUDE_BIN,
+    };
+    const registry = new DriverRegistry();
+    registry.register(
+      new ClaudeCodeDriver({ supervisor, mounter, mcpServer, broker, userHomeDir: tmp, env: baseEnv }),
+    );
+    const driverRunService = new DriverRunService({
+      registry,
+      mounter,
+      permissionBroker: broker,
+      mcpServer,
+      eventBus,
+      getBaseUrl: () => 'http://127.0.0.1:45204',
+      daemonToken,
+      statePaths: paths,
+      userHomeDir: tmp,
+      env: baseEnv,
+    });
+    const doctor = makeDoctorWithAdapter('claude-code');
+    await doctor.scan();
+
+    const ws = store.repos.workspaces.create({ id: 'ws_bug2', name: 'Bug2 WS' });
+    const ag = store.repos.rosterAgents.create({
+      id: 'ag_bug2',
+      displayName: 'Architect',
+      adapterId: 'claude-code',
+    });
+    const room = store.repos.channels.create({
+      id: 'room_bug2',
+      workspaceId: ws.id,
+      type: 'group',
+      title: 'Router Hardening Spec',
+      scenarioPrompt: 'Harden group router fallback behavior.',
+    }) as GroupRoom;
+
+    let l2Mode: 'echo-ellipsis' | 'invalid-paths' = 'echo-ellipsis';
+    const l2Server = http.createServer((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      if (l2Mode === 'echo-ellipsis') {
+        res.end(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content:
+                    'Echo: {"title":"...","backgroundGoal":"...","agreedDecisions":["..."],"excludedScope":["..."],"relatedCodePaths":["..."]}',
+                },
+              },
+            ],
+          }),
+        );
+        return;
+      }
+      res.end(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  title: 'Valid Extracted Title',
+                  backgroundGoal: 'Valid extracted goal from discussion.',
+                  agreedDecisions: ['Keep fallback paths intact'],
+                  excludedScope: ['Out of scope'],
+                  relatedCodePaths: ['...', '../etc/passwd', '.git/HEAD'],
+                }),
+              },
+            },
+          ],
+        }),
+      );
+    });
+    await new Promise<void>((resolve) => l2Server.listen(0, '127.0.0.1', () => resolve()));
+    const addr = l2Server.address();
+    assert.ok(addr && typeof addr === 'object');
+
+    try {
+      store.repos.messages.create({
+        channelId: room.id,
+        senderType: 'user',
+        content: 'Please review group routing fallback logic.',
+      });
+      store.repos.messages.create({
+        channelId: room.id,
+        senderType: 'agent',
+        senderAgentId: ag.id,
+        content: '- Decision: Preserve inspected code paths cleanly.',
+        metadata: { inspectedFiles: ['packages/daemon/src/group/group-router.ts'] },
+      });
+
+      // 1. Default fake-claude happy-chat mode (no [scenario:extract-requirement-card]) MUST fall back cleanly
+      const cliExtractor = new RequirementExtractor({
+        store,
+        workspacesRepo: store.repos.workspaces,
+        channelsRepo: store.repos.channels,
+        messagesRepo: store.repos.messages,
+        requirementCardsRepo: store.repos.requirementCards,
+        rosterAgentsRepo: store.repos.rosterAgents,
+        eventBus,
+        driverRunService,
+        doctorService: doctor,
+      });
+      const cliCard = await cliExtractor.extract(room.id);
+      assert.notEqual(cliCard.title, '...');
+      assert.notEqual(cliCard.backgroundGoal, '...');
+      assert.equal(cliCard.title, 'Router Hardening Spec');
+      assert.deepEqual(cliCard.relatedCodePaths, ['packages/daemon/src/group/group-router.ts']);
+
+      // 2. Explicit echoed "..." JSON in prose MUST be rejected and fall back to deterministic extraction
+      l2Mode = 'echo-ellipsis';
+      const l2EchoExtractor = new RequirementExtractor({
+        store,
+        workspacesRepo: store.repos.workspaces,
+        channelsRepo: store.repos.channels,
+        messagesRepo: store.repos.messages,
+        requirementCardsRepo: store.repos.requirementCards,
+        rosterAgentsRepo: store.repos.rosterAgents,
+        eventBus,
+        l2Config: {
+          endpointUrl: `http://127.0.0.1:${addr.port}/v1/chat/completions`,
+          model: 'gpt-4o-mini',
+        },
+      });
+      const echoCard = await l2EchoExtractor.extract(room.id);
+      assert.notEqual(echoCard.title, '...');
+      assert.notEqual(echoCard.backgroundGoal, '...');
+      assert.equal(echoCard.title, 'Router Hardening Spec');
+      assert.deepEqual(echoCard.relatedCodePaths, ['packages/daemon/src/group/group-router.ts']);
+
+      // 3. Valid LLM fields with invalid/placeholder relatedCodePaths MUST preserve inspectedFiles
+      l2Mode = 'invalid-paths';
+      const invalidPathsCard = await l2EchoExtractor.extract(room.id);
+      assert.equal(invalidPathsCard.title, 'Valid Extracted Title');
+      assert.deepEqual(invalidPathsCard.relatedCodePaths, [
+        'packages/daemon/src/group/group-router.ts',
+      ]);
+    } finally {
+      l2Server.close();
+      await driverRunService.disposeAll();
+      await supervisor.shutdownAll();
+      mcpServer.close();
+      await eventBus.close();
+      store.close();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 });

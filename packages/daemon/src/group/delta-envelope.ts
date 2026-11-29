@@ -403,7 +403,14 @@ function isRegularNonSymlinkFile(filePath: string): boolean {
   }
 }
 
-function safeUnlinkPiSessionFile(sandboxPath: string, sandboxesDir: string): void {
+export function hasPiSessionFile(sandboxPath: string, sandboxesDir: string): boolean {
+  return (
+    isContainedNonRoot(sandboxesDir, sandboxPath) &&
+    isRegularNonSymlinkFile(path.join(sandboxPath, 'pi-agent', 'session.jsonl'))
+  );
+}
+
+export function safeUnlinkPiSessionFile(sandboxPath: string, sandboxesDir: string): void {
   if (!isContainedNonRoot(sandboxesDir, sandboxPath)) {
     return;
   }
@@ -470,6 +477,15 @@ export interface DeltaEnvelopeTurnResult {
 
 const EMPTY_DELTA_CONTINUATION_PROMPT =
   'No new messages since your last turn. Continue the room discussion from your role perspective.';
+
+const NON_RETRYABLE_POLICY_ERROR_RE = /out-of-scope edits|allow_paths verification failed|permission denied/i;
+
+function isPolicyFailureCompletion(completion: DriverRunCompletion): boolean {
+  if (completion.policyFailureKind != null) {
+    return true;
+  }
+  return completion.error !== null && NON_RETRYABLE_POLICY_ERROR_RE.test(completion.error);
+}
 
 /**
  * Executes a single GroupRoom agent turn using `(channel_id, roster_agent_id)` delta transcript
@@ -612,6 +628,8 @@ export class DeltaEnvelopeRunner {
 
     const lastSeenMsgId = existingSession?.lastSeenMsgId ?? 0;
     const unseenMessages = this.loadMessagesAfter(input.room.id, lastSeenMsgId);
+    let maxInputMsgId =
+      unseenMessages.length > 0 ? unseenMessages[unseenMessages.length - 1]!.id : lastSeenMsgId;
     const prompt = this.buildPrompt(unseenMessages, input.agentNamesById);
     const extraInstructions = buildRoomSystemInstructions({
       room: input.room,
@@ -645,10 +663,13 @@ export class DeltaEnvelopeRunner {
     }
 
     // Stale/corrupt cli_session_id or Pi session.jsonl recovery (single fresh retry).
+    // Never retry readOnly / allow_paths / permission_denied policy failures, or a tampered
+    // workspace would be re-baselined on retry.
     if (
       hadPriorSession &&
       attempt.completion.status === 'failed' &&
       attempt.completion.failureReason === 'error' &&
+      !isPolicyFailureCompletion(attempt.completion) &&
       !input.abortSignal?.aborted &&
       this.isStoreOpen()
     ) {
@@ -664,6 +685,8 @@ export class DeltaEnvelopeRunner {
       if (!input.abortSignal?.aborted && this.isStoreOpen()) {
         recoveredFromStaleSession = true;
         const fullMessages = this.loadMessagesAfter(input.room.id, 0);
+        maxInputMsgId =
+          fullMessages.length > 0 ? fullMessages[fullMessages.length - 1]!.id : 0;
         const fullPrompt = this.buildPrompt(fullMessages, input.agentNamesById);
         attempt = await this.executeRun(input, sessionId, fullPrompt, extraInstructions, undefined);
 
@@ -753,12 +776,22 @@ export class DeltaEnvelopeRunner {
       parseSafeNativeSessionId(completion.nativeSessionId) ??
       (recoveredFromStaleSession ? null : (existingSession?.cliSessionId ?? null));
 
+    // Do not advance lastSeenMsgId past messages (e.g. mid-turn director cues or
+    // triggerTurnLoop:false user messages) that arrived while executeRun was in flight.
+    const concurrentUnseen = this.loadMessagesAfter(input.room.id, maxInputMsgId).filter(
+      (m) => m.id !== agentMessage.id && m.id < agentMessage.id,
+    );
+    const nextLastSeenMsgId =
+      concurrentUnseen.length === 0
+        ? agentMessage.id
+        : Math.max(maxInputMsgId, Math.min(...concurrentUnseen.map((m) => m.id)) - 1);
+
     this.roomAgentSessionsRepo.upsert({
       channelId: input.room.id,
       rosterAgentId: input.agent.id,
       cliSessionId: nextCliSessionId,
       sandboxPath: existingSession?.sandboxPath ?? defaultSandboxPath,
-      lastSeenMsgId: agentMessage.id,
+      lastSeenMsgId: nextLastSeenMsgId,
     });
 
     return {
