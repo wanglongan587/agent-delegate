@@ -480,7 +480,9 @@ const EMPTY_DELTA_CONTINUATION_PROMPT =
 
 const NON_RETRYABLE_POLICY_ERROR_RE = /out-of-scope edits|allow_paths verification failed|permission denied/i;
 
-function isPolicyFailureCompletion(completion: DriverRunCompletion): boolean {
+export function isPolicyFailureCompletion(
+  completion: Pick<DriverRunCompletion, 'policyFailureKind' | 'error'>,
+): boolean {
   if (completion.policyFailureKind != null) {
     return true;
   }
@@ -630,7 +632,10 @@ export class DeltaEnvelopeRunner {
     const unseenMessages = this.loadMessagesAfter(input.room.id, lastSeenMsgId);
     let maxInputMsgId =
       unseenMessages.length > 0 ? unseenMessages[unseenMessages.length - 1]!.id : lastSeenMsgId;
-    const prompt = this.buildPrompt(unseenMessages, input.agentNamesById);
+    const promptMessages = hadPriorSession
+      ? unseenMessages.filter((m) => !(m.senderType === 'agent' && m.senderAgentId === input.agent.id))
+      : unseenMessages;
+    const prompt = this.buildPrompt(promptMessages, input.agentNamesById);
     const extraInstructions = buildRoomSystemInstructions({
       room: input.room,
       workspace: input.workspace,
@@ -784,7 +789,7 @@ export class DeltaEnvelopeRunner {
     const nextLastSeenMsgId =
       concurrentUnseen.length === 0
         ? agentMessage.id
-        : Math.max(maxInputMsgId, Math.min(...concurrentUnseen.map((m) => m.id)) - 1);
+        : Math.max(maxInputMsgId, concurrentUnseen[0]!.id - 1);
 
     this.roomAgentSessionsRepo.upsert({
       channelId: input.room.id,

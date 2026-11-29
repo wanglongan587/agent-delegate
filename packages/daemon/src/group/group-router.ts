@@ -12,7 +12,7 @@ import {
 import { resolveSandboxDir, type StatePaths } from '../config/index.js';
 import type { DoctorService } from '../doctor/doctor-service.js';
 import type { DriverRunPolicyFailureKind, DriverRunService } from '../server/driver-run-service.js';
-import { hasPiSessionFile, safeUnlinkPiSessionFile } from './delta-envelope.js';
+import { hasPiSessionFile, isPolicyFailureCompletion, safeUnlinkPiSessionFile } from './delta-envelope.js';
 
 export const DEFAULT_L1_ADAPTER_PREFERENCE: readonly AdapterId[] = [
   'claude-code',
@@ -564,6 +564,7 @@ export class GroupRouter {
     status: string;
     failureReason: string | null;
     policyFailureKind: DriverRunPolicyFailureKind | null;
+    error: string | null;
     text: string;
     nativeSessionId: string | null;
   } | null> {
@@ -601,6 +602,7 @@ export class GroupRouter {
         status: completion.status,
         failureReason: completion.failureReason,
         policyFailureKind: completion.policyFailureKind ?? null,
+        error: completion.error,
         text: completion.text,
         nativeSessionId: completion.nativeSessionId,
       };
@@ -661,6 +663,7 @@ export class GroupRouter {
         result.status === 'failed' &&
         result.failureReason === 'error' &&
         result.policyFailureKind === null &&
+        !isPolicyFailureCompletion(result) &&
         !this.disposed
       ) {
         this.l1NativeSessionIds.delete(adapterId);

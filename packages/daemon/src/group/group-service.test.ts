@@ -619,6 +619,8 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
       const aliceTurn3Req = ctrl.turnsStarted[2]!;
       assert.equal(aliceTurn3Req.agentId, alice.id);
       assert.match(aliceTurn3Req.prompt, /\[🎬 Director\]: LIVE_MID_TURN_CUE_ALPHA/);
+      assert.match(aliceTurn3Req.prompt, /\[Bob\]: Bob Turn 2 reply/);
+      assert.doesNotMatch(aliceTurn3Req.prompt, /Alice Turn 1 reply/);
 
       // Also verify updateGroupRoom({ isPausedForUser: true }) aborts active run cleanly
       await groupService.continueGroupRoom(room.id, { turns: 1 });

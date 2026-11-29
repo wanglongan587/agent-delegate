@@ -1574,6 +1574,7 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
         /\[🎬 Director\]: MID_TURN_DIRECTOR_CUE_MUST_NOT_BE_SKIPPED/,
       );
       assert.match(capturedPrompts[1] ?? '', /Next user turn/);
+      assert.doesNotMatch(capturedPrompts[1] ?? '', /Reply #1/);
     } finally {
       await driverRunService.disposeAll();
       mcpServer.close();
@@ -1672,6 +1673,137 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
 
       router.abortAll();
       await router.whenIdle();
+    } finally {
+      await driverRunService.disposeAll();
+      await supervisor.shutdownAll();
+      mcpServer.close();
+      await eventBus.close();
+      store.close();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('Stale-session recovery replays full history including the agent own prior messages', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-m4-stale-own-'));
+    const { paths, daemonToken } = initializeStateRoot(tmp);
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const supervisor = new ProcessSupervisor({
+      statePaths: paths,
+      processRunsRepo: store.repos.processRuns,
+      eventsRepo: store.repos.eventsLog,
+      env: { ...process.env, AGENT_DELEGATE_SUPERVISOR_BACKEND: 'process_group' },
+    });
+    const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
+    const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
+    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+
+    const baseEnv: NodeJS.ProcessEnv = {
+      PATH: process.env['PATH'] ?? '',
+      HOME: tmp,
+      AGENT_DELEGATE_CLAUDE_BIN: FAKE_CLAUDE_BIN,
+    };
+
+    const registry = new DriverRegistry();
+    registry.register(
+      new ClaudeCodeDriver({ supervisor, mounter, mcpServer, broker, userHomeDir: tmp, env: baseEnv }),
+    );
+
+    const ws = store.repos.workspaces.create({
+      id: 'ws_stale_own',
+      name: 'Stale Own WS',
+      repoPath: null,
+    });
+    const agent = store.repos.rosterAgents.create({
+      id: 'ag_stale_own',
+      displayName: 'AlphaStale',
+      adapterId: 'claude-code',
+    });
+    const peer = store.repos.rosterAgents.create({
+      id: 'ag_stale_peer',
+      displayName: 'BetaPeer',
+      adapterId: 'claude-code',
+    });
+    const room = store.repos.channels.create({
+      id: 'room_stale_own',
+      workspaceId: ws.id,
+      type: 'group',
+      title: 'Stale Own Replay Room',
+    }) as GroupRoom;
+    store.repos.channelMembers.add({ channelId: room.id, rosterAgentId: agent.id });
+    store.repos.channelMembers.add({ channelId: room.id, rosterAgentId: peer.id });
+
+    const driverRunService = new DriverRunService({
+      registry,
+      mounter,
+      permissionBroker: broker,
+      mcpServer,
+      eventBus,
+      getBaseUrl: () => 'http://127.0.0.1:45213',
+      daemonToken,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      statePaths: paths,
+      userHomeDir: tmp,
+      env: baseEnv,
+    });
+
+    const runner = new DeltaEnvelopeRunner({
+      roomAgentSessionsRepo: store.repos.roomAgentSessions,
+      messagesRepo: store.repos.messages,
+      driverRunService,
+      statePaths: paths,
+      isStoreOpen: () => store.isOpen,
+    });
+
+    try {
+      store.repos.messages.create({
+        channelId: room.id,
+        senderType: 'user',
+        content: 'INITIAL_USER_CONTEXT',
+      });
+      const ownPrior = store.repos.messages.create({
+        channelId: room.id,
+        senderType: 'agent',
+        senderAgentId: agent.id,
+        content: 'ALPHA_OWN_PRIOR_REPLY',
+      });
+      store.repos.messages.create({
+        channelId: room.id,
+        senderType: 'user',
+        content: '[scenario:stale-session] Trigger stale recovery',
+      });
+
+      const sessionId = buildGroupSessionId(room.id, agent.id);
+      store.repos.roomAgentSessions.upsert({
+        channelId: room.id,
+        rosterAgentId: agent.id,
+        cliSessionId: 'stale_alpha_404',
+        sandboxPath: resolveSandboxDir(paths, sessionId),
+        lastSeenMsgId: ownPrior.id,
+      });
+
+      const res = await runner.runTurn({
+        room,
+        workspace: ws,
+        agent,
+        roleInRoom: null,
+        participants: [
+          { agent, roleInRoom: null },
+          { agent: peer, roleInRoom: null },
+        ],
+        agentNamesById: new Map([
+          [agent.id, agent.displayName],
+          [peer.id, peer.displayName],
+        ]),
+      });
+
+      assert.equal(res.status, 'completed');
+      assert.equal(res.recoveredFromStaleSession, true);
+      assert.ok(res.message !== null);
+      assert.match(res.message.content, /INITIAL_USER_CONTEXT/);
+      assert.match(res.message.content, /\[AlphaStale\]: ALPHA_OWN_PRIOR_REPLY/);
+      assert.match(res.message.content, /Trigger stale recovery/);
     } finally {
       await driverRunService.disposeAll();
       await supervisor.shutdownAll();
