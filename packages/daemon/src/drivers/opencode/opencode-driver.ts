@@ -546,15 +546,15 @@ export class OpenCodeDriver implements AgentDriver {
       throw this.classifyStartupError(err, client.stderrTail, binary);
     }
 
-    rt.processRunId = client.runId;
-    rt.logPath = client.logPath;
-    rt.stderrPath = client.stderrPath;
-    if (client.logPath !== null) {
-      frameLog = DriverFrameLog.open(client.logPath);
-    }
-
     let outcome: TerminalOutcome;
     try {
+      rt.processRunId = client.runId;
+      rt.logPath = client.logPath;
+      rt.stderrPath = client.stderrPath;
+      if (client.logPath !== null) {
+        frameLog = DriverFrameLog.open(client.logPath);
+      }
+
       if (rt.abortRequested || rt.timedOut) {
         throw new AbortedError();
       }
@@ -580,6 +580,7 @@ export class OpenCodeDriver implements AgentDriver {
     } catch (err) {
       await client.dispose();
       rt.exitCode = client.exit?.exitCode ?? null;
+      frameLog?.close();
       throw err;
     }
 

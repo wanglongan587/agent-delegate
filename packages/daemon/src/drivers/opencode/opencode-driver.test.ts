@@ -1006,4 +1006,33 @@ child.on('exit', (code, signal) => { if (signal) process.kill(process.pid, signa
       await h.cleanup();
     }
   });
+
+  it('W2 R3 regression: DriverFrameLog.open EEXIST after client.start() disposes serve client, retires live secret, and emits turn_failed', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-w2-oc-framelog-eexist-');
+    const liveSecrets = new LiveSecretRegistry();
+    try {
+      const blockedRunId = h.runId('run_o_eexist');
+      fs.mkdirSync(h.paths.logsDir, { recursive: true, mode: 0o700 });
+      fs.writeFileSync(path.join(h.paths.logsDir, blockedRunId), 'blocker', 'utf8');
+
+      const driver = makeDriver(h, { liveSecrets, mode: 'serve' });
+      const { events, result } = await runTurn(driver, h, '[scenario:happy-chat] blocked frame log', {
+        runId: blockedRunId,
+      });
+
+      assert.equal(result.status, 'failed');
+      assert.equal(result.failureReason, 'error');
+      assert.match(result.errorMessage ?? '', /EEXIST|already exists/i);
+      const failed = firstOfType(events, 'turn_failed');
+      assert.ok(failed !== undefined, 'turn_failed event must be emitted');
+      assert.equal(failed.reason, 'error');
+      assert.ok(!events.some((e) => e.type === 'turn_completed'));
+      assert.equal(h.spawns.length, 1, 'opencode serve must have been spawned before DriverFrameLog.open');
+      assert.equal(liveSecrets.size, 0, 'serve password must be retired via client.dispose()');
+      assert.deepEqual(liveSecrets.list(), []);
+      assert.equal(h.supervisor.activeCount, 0, 'spawned serve child must be stopped and reaped');
+    } finally {
+      await h.cleanup();
+    }
+  });
 });
