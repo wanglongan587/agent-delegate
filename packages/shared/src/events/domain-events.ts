@@ -7,7 +7,21 @@ import {
   MessageSchema,
   RequirementCardSchema,
 } from '../domain/channels.js';
-import { AdapterIdSchema, TurnFailureReasonSchema } from '../domain/enums.js';
+import {
+  AdapterIdSchema,
+  ExecutionPlanStatusSchema,
+  PlannerWakeupTriggerSchema,
+  ReviewSubtaskVerdictSchema,
+  SubtaskStatusSchema,
+  TurnFailureReasonSchema,
+} from '../domain/enums.js';
+import {
+  ExecutionPlanSchema,
+  IntegrationWorktreeSchema,
+  SubtaskRunSchema,
+  SubtaskSchema,
+  SubtaskWorktreeSchema,
+} from '../domain/plans.js';
 import {
   EntityIdSchema,
   NonEmptyStringSchema,
@@ -15,6 +29,7 @@ import {
   PositiveSafeIntSchema,
 } from '../domain/primitives.js';
 import { WorkspaceMemorySchema, WorkspaceSchema } from '../domain/workspace.js';
+import { CanonicalAgentEventSchema } from './canonical-agent-event.js';
 
 export const M3_DOMAIN_EVENT_TYPES = [
   'workspace.created',
@@ -259,12 +274,250 @@ const M4_DOMAIN_EVENT_VARIANTS = [
 export const M4DomainEventSchema = z.discriminatedUnion('event_type', [...M4_DOMAIN_EVENT_VARIANTS]);
 export type M4DomainEvent = z.infer<typeof M4DomainEventSchema>;
 
-export const DOMAIN_EVENT_TYPES = [...M3_DOMAIN_EVENT_TYPES, ...M4_DOMAIN_EVENT_TYPES] as const;
+export const M5_DOMAIN_EVENT_TYPES = [
+  'plan.created',
+  'plan.updated',
+  'plan.status_changed',
+  'plan.merged',
+  'plan.pr_created',
+  'plan.planner_wakeup',
+  'subtask.status_changed',
+  'subtask.review_recorded',
+  'subtask_run.started',
+  'subtask_run.finished',
+  'subtask_run.output',
+  'worktree.integration_created',
+  'worktree.subtask_created',
+  'worktree.merge_conflict',
+  'worktree.cleaned',
+] as const;
+export const M5DomainEventTypeSchema = z.enum(M5_DOMAIN_EVENT_TYPES);
+export type M5DomainEventType = z.infer<typeof M5DomainEventTypeSchema>;
+
+export const PlanCreatedPayloadSchema = z.object({
+  plan: ExecutionPlanSchema,
+  subtasks: z.array(SubtaskSchema),
+});
+export type PlanCreatedPayload = z.infer<typeof PlanCreatedPayloadSchema>;
+
+export const PlanUpdatedPayloadSchema = z.object({
+  plan: ExecutionPlanSchema,
+  updatedSubtaskIds: z.array(EntityIdSchema),
+  cancelledSubtaskIds: z.array(EntityIdSchema),
+});
+export type PlanUpdatedPayload = z.infer<typeof PlanUpdatedPayloadSchema>;
+
+export const PlanStatusChangedPayloadSchema = z.object({
+  planId: EntityIdSchema,
+  workspaceId: EntityIdSchema,
+  plannerChannelId: EntityIdSchema,
+  previousStatus: ExecutionPlanStatusSchema,
+  status: ExecutionPlanStatusSchema,
+  reason: NonEmptyStringSchema.optional(),
+});
+export type PlanStatusChangedPayload = z.infer<typeof PlanStatusChangedPayloadSchema>;
+
+export const PlanMergedPayloadSchema = z.object({
+  plan: ExecutionPlanSchema,
+  mergedCommit: NonEmptyStringSchema,
+  targetBranch: NonEmptyStringSchema,
+});
+export type PlanMergedPayload = z.infer<typeof PlanMergedPayloadSchema>;
+
+export const PlanPrCreatedPayloadSchema = z.object({
+  planId: EntityIdSchema,
+  workspaceId: EntityIdSchema,
+  headBranch: NonEmptyStringSchema,
+  baseBranch: NonEmptyStringSchema,
+  prUrl: NonEmptyStringSchema.nullable(),
+  prNumber: PositiveSafeIntSchema.nullable(),
+});
+export type PlanPrCreatedPayload = z.infer<typeof PlanPrCreatedPayloadSchema>;
+
+export const PlanPlannerWakeupPayloadSchema = z.object({
+  workspaceId: EntityIdSchema,
+  plannerChannelId: EntityIdSchema,
+  planId: EntityIdSchema.nullable(),
+  trigger: PlannerWakeupTriggerSchema,
+  subtaskId: EntityIdSchema.optional(),
+  summary: NonEmptyStringSchema.optional(),
+});
+export type PlanPlannerWakeupPayload = z.infer<typeof PlanPlannerWakeupPayloadSchema>;
+
+export const SubtaskStatusChangedPayloadSchema = z.object({
+  planId: EntityIdSchema,
+  subtask: SubtaskSchema,
+  previousStatus: SubtaskStatusSchema,
+});
+export type SubtaskStatusChangedPayload = z.infer<typeof SubtaskStatusChangedPayloadSchema>;
+
+export const SubtaskReviewRecordedPayloadSchema = z.object({
+  planId: EntityIdSchema,
+  subtask: SubtaskSchema,
+  verdict: ReviewSubtaskVerdictSchema,
+  reviewerFeedback: NonEmptyStringSchema.nullable(),
+  mergedCommit: NonEmptyStringSchema.nullable(),
+});
+export type SubtaskReviewRecordedPayload = z.infer<typeof SubtaskReviewRecordedPayloadSchema>;
+
+export const SubtaskRunStartedPayloadSchema = z.object({
+  planId: EntityIdSchema,
+  subtaskId: EntityIdSchema,
+  run: SubtaskRunSchema,
+});
+export type SubtaskRunStartedPayload = z.infer<typeof SubtaskRunStartedPayloadSchema>;
+
+export const SubtaskRunFinishedPayloadSchema = z.object({
+  planId: EntityIdSchema,
+  subtaskId: EntityIdSchema,
+  run: SubtaskRunSchema,
+});
+export type SubtaskRunFinishedPayload = z.infer<typeof SubtaskRunFinishedPayloadSchema>;
+
+export const SubtaskRunOutputPayloadSchema = z.object({
+  planId: EntityIdSchema,
+  subtaskId: EntityIdSchema,
+  runId: EntityIdSchema,
+  event: CanonicalAgentEventSchema,
+});
+export type SubtaskRunOutputPayload = z.infer<typeof SubtaskRunOutputPayloadSchema>;
+
+export const WorktreeIntegrationCreatedPayloadSchema = z.object({
+  integrationWorktree: IntegrationWorktreeSchema,
+});
+export type WorktreeIntegrationCreatedPayload = z.infer<
+  typeof WorktreeIntegrationCreatedPayloadSchema
+>;
+
+export const WorktreeSubtaskCreatedPayloadSchema = z.object({
+  subtaskWorktree: SubtaskWorktreeSchema,
+});
+export type WorktreeSubtaskCreatedPayload = z.infer<typeof WorktreeSubtaskCreatedPayloadSchema>;
+
+export const WorktreeMergeConflictPayloadSchema = z.object({
+  planId: EntityIdSchema,
+  subtaskId: EntityIdSchema,
+  integrationBranch: NonEmptyStringSchema,
+  subtaskBranch: NonEmptyStringSchema,
+  conflictFiles: z.array(NonEmptyStringSchema),
+});
+export type WorktreeMergeConflictPayload = z.infer<typeof WorktreeMergeConflictPayloadSchema>;
+
+export const WorktreeCleanedPayloadSchema = z.object({
+  planId: EntityIdSchema,
+  subtaskId: EntityIdSchema.nullable(),
+  worktreePath: NonEmptyStringSchema,
+  branchName: NonEmptyStringSchema.nullable(),
+});
+export type WorktreeCleanedPayload = z.infer<typeof WorktreeCleanedPayloadSchema>;
+
+const M5_DOMAIN_EVENT_VARIANTS = [
+  z.object({ event_type: z.literal('plan.created'), payload: PlanCreatedPayloadSchema }),
+  z.object({ event_type: z.literal('plan.updated'), payload: PlanUpdatedPayloadSchema }),
+  z.object({
+    event_type: z.literal('plan.status_changed'),
+    payload: PlanStatusChangedPayloadSchema,
+  }),
+  z.object({ event_type: z.literal('plan.merged'), payload: PlanMergedPayloadSchema }),
+  z.object({ event_type: z.literal('plan.pr_created'), payload: PlanPrCreatedPayloadSchema }),
+  z.object({
+    event_type: z.literal('plan.planner_wakeup'),
+    payload: PlanPlannerWakeupPayloadSchema,
+  }),
+  z.object({
+    event_type: z.literal('subtask.status_changed'),
+    payload: SubtaskStatusChangedPayloadSchema,
+  }),
+  z.object({
+    event_type: z.literal('subtask.review_recorded'),
+    payload: SubtaskReviewRecordedPayloadSchema,
+  }),
+  z.object({
+    event_type: z.literal('subtask_run.started'),
+    payload: SubtaskRunStartedPayloadSchema,
+  }),
+  z.object({
+    event_type: z.literal('subtask_run.finished'),
+    payload: SubtaskRunFinishedPayloadSchema,
+  }),
+  z.object({
+    event_type: z.literal('subtask_run.output'),
+    payload: SubtaskRunOutputPayloadSchema,
+  }),
+  z.object({
+    event_type: z.literal('worktree.integration_created'),
+    payload: WorktreeIntegrationCreatedPayloadSchema,
+  }),
+  z.object({
+    event_type: z.literal('worktree.subtask_created'),
+    payload: WorktreeSubtaskCreatedPayloadSchema,
+  }),
+  z.object({
+    event_type: z.literal('worktree.merge_conflict'),
+    payload: WorktreeMergeConflictPayloadSchema,
+  }),
+  z.object({ event_type: z.literal('worktree.cleaned'), payload: WorktreeCleanedPayloadSchema }),
+] as const;
+
+export const M5DomainEventSchema = z.discriminatedUnion('event_type', [...M5_DOMAIN_EVENT_VARIANTS]);
+export type M5DomainEvent = z.infer<typeof M5DomainEventSchema>;
+
+export const DOMAIN_EVENT_TYPES = [
+  ...M3_DOMAIN_EVENT_TYPES,
+  ...M4_DOMAIN_EVENT_TYPES,
+  ...M5_DOMAIN_EVENT_TYPES,
+] as const;
 export const DomainEventTypeSchema = z.enum(DOMAIN_EVENT_TYPES);
 export type DomainEventType = z.infer<typeof DomainEventTypeSchema>;
+
+export const DOMAIN_EVENT_PAYLOAD_SCHEMAS: Readonly<Record<DomainEventType, z.ZodType>> = {
+  'workspace.created': WorkspaceCreatedPayloadSchema,
+  'workspace.updated': WorkspaceUpdatedPayloadSchema,
+  'workspace.deleted': WorkspaceDeletedPayloadSchema,
+  'workspace.memory_updated': WorkspaceMemoryUpdatedPayloadSchema,
+  'roster_agent.created': RosterAgentCreatedPayloadSchema,
+  'roster_agent.updated': RosterAgentUpdatedPayloadSchema,
+  'roster_agent.deleted': RosterAgentDeletedPayloadSchema,
+  'roster_agent.memo_updated': RosterAgentMemoUpdatedPayloadSchema,
+  'skill.created': SkillCreatedPayloadSchema,
+  'skill.updated': SkillUpdatedPayloadSchema,
+  'skill.deleted': SkillDeletedPayloadSchema,
+  'skill.imported': SkillImportedPayloadSchema,
+  'presets.initialized': PresetsInitializedPayloadSchema,
+  'channel.created': ChannelCreatedPayloadSchema,
+  'channel.updated': ChannelUpdatedPayloadSchema,
+  'channel.deleted': ChannelDeletedPayloadSchema,
+  'channel.member_added': ChannelMemberAddedPayloadSchema,
+  'channel.member_updated': ChannelMemberUpdatedPayloadSchema,
+  'channel.member_removed': ChannelMemberRemovedPayloadSchema,
+  'message.created': MessageCreatedPayloadSchema,
+  'group.routing_decision': GroupRoutingDecisionPayloadSchema,
+  'group.turn_state': GroupTurnStatePayloadSchema,
+  'group.paused_for_user': GroupPausedForUserPayloadSchema,
+  'group.resumed': GroupResumedPayloadSchema,
+  'requirement_card.created': RequirementCardCreatedPayloadSchema,
+  'requirement_card.updated': RequirementCardUpdatedPayloadSchema,
+  'requirement_card.handed_off': RequirementCardHandedOffPayloadSchema,
+  'plan.created': PlanCreatedPayloadSchema,
+  'plan.updated': PlanUpdatedPayloadSchema,
+  'plan.status_changed': PlanStatusChangedPayloadSchema,
+  'plan.merged': PlanMergedPayloadSchema,
+  'plan.pr_created': PlanPrCreatedPayloadSchema,
+  'plan.planner_wakeup': PlanPlannerWakeupPayloadSchema,
+  'subtask.status_changed': SubtaskStatusChangedPayloadSchema,
+  'subtask.review_recorded': SubtaskReviewRecordedPayloadSchema,
+  'subtask_run.started': SubtaskRunStartedPayloadSchema,
+  'subtask_run.finished': SubtaskRunFinishedPayloadSchema,
+  'subtask_run.output': SubtaskRunOutputPayloadSchema,
+  'worktree.integration_created': WorktreeIntegrationCreatedPayloadSchema,
+  'worktree.subtask_created': WorktreeSubtaskCreatedPayloadSchema,
+  'worktree.merge_conflict': WorktreeMergeConflictPayloadSchema,
+  'worktree.cleaned': WorktreeCleanedPayloadSchema,
+};
 
 export const DomainEventSchema = z.discriminatedUnion('event_type', [
   ...M3_DOMAIN_EVENT_VARIANTS,
   ...M4_DOMAIN_EVENT_VARIANTS,
+  ...M5_DOMAIN_EVENT_VARIANTS,
 ]);
 export type DomainEvent = z.infer<typeof DomainEventSchema>;

@@ -746,6 +746,8 @@ export class PiDriver {
       try {
         const verification = await this.mounter.verifyAllowPaths(plan.cwd, baseline, req.allowPaths ?? [], {
           readOnly: req.readOnly,
+          allowWholeWorkspace:
+            req.allowWholeWorkspace === true && req.readOnly !== true && req.disableAllTools !== true,
         });
         if (!verification.ok) {
           outOfScope = filterPiSessionStatePaths(plan.cwd, plan.agentDir, verification.outOfScopePaths);

@@ -1,0 +1,264 @@
+import { z } from 'zod/v4';
+import { EphemeralAgentSpecSchema } from '../domain/agents.js';
+import { ExecutionPlanStatusSchema, WorktreeBaselineModeSchema } from '../domain/enums.js';
+import {
+  ExecutionPlanSchema,
+  IntegrationWorktreeSchema,
+  SubtaskRunSchema,
+  SubtaskSchema,
+  SubtaskWorktreeSchema,
+} from '../domain/plans.js';
+import {
+  EntityIdSchema,
+  IsoTimestampSchema,
+  NonEmptyStringSchema,
+  NonNegativeSafeIntSchema,
+  PositiveSafeIntSchema,
+} from '../domain/primitives.js';
+import { CanonicalAgentEventSchema } from '../events/canonical-agent-event.js';
+
+const BooleanQueryParamSchema = z.union([
+  z.boolean(),
+  z.enum(['true', 'false', '1', '0']).transform((v) => v === 'true' || v === '1'),
+]);
+
+const PositiveIntQueryParamSchema = z
+  .union([
+    PositiveSafeIntSchema,
+    z
+      .string()
+      .regex(/^[1-9]\d*$/, 'Must be a positive integer.')
+      .transform((val) => Number(val)),
+  ])
+  .refine((n) => Number.isSafeInteger(n), { message: 'Must be a safe integer.' });
+
+export const ListPlansQuerySchema = z.object({
+  workspaceId: EntityIdSchema.optional(),
+  plannerChannelId: EntityIdSchema.optional(),
+  status: ExecutionPlanStatusSchema.optional(),
+});
+export type ListPlansQuery = z.infer<typeof ListPlansQuerySchema>;
+
+export const ListPlansResponseSchema = z.object({
+  plans: z.array(ExecutionPlanSchema),
+});
+export type ListPlansResponse = z.infer<typeof ListPlansResponseSchema>;
+
+export const PlanDetailResponseSchema = z.object({
+  plan: ExecutionPlanSchema,
+  subtasks: z.array(SubtaskSchema),
+  runs: z.array(SubtaskRunSchema),
+  integrationWorktree: IntegrationWorktreeSchema.nullable(),
+  subtaskWorktrees: z.array(SubtaskWorktreeSchema),
+});
+export type PlanDetailResponse = z.infer<typeof PlanDetailResponseSchema>;
+
+/**
+ * `POST /api/plans/:id/approve` request body.
+ * `baselineMode` is intentionally optional with NO Zod default so callers omitting it on a
+ * dirty repository receive `409 DIRTY_WORKING_TREE` instead of silently applying `'clean_head'`.
+ */
+export const ApprovePlanRequestSchema = z.object({
+  baselineMode: WorktreeBaselineModeSchema.optional(),
+  targetBranch: NonEmptyStringSchema.optional(),
+});
+export type ApprovePlanRequest = z.infer<typeof ApprovePlanRequestSchema>;
+
+export const ApprovePlanResponseSchema = z.object({
+  plan: ExecutionPlanSchema,
+  integrationWorktree: IntegrationWorktreeSchema,
+  dispatchedSubtaskIds: z.array(EntityIdSchema),
+});
+export type ApprovePlanResponse = z.infer<typeof ApprovePlanResponseSchema>;
+
+export const PausePlanRequestSchema = z.object({
+  reason: NonEmptyStringSchema.optional(),
+  abortRunningSubtasks: z.boolean().default(false),
+});
+export type PausePlanRequest = z.infer<typeof PausePlanRequestSchema>;
+export type PausePlanRequestInput = z.input<typeof PausePlanRequestSchema>;
+
+export const ResumePlanRequestSchema = z.object({
+  note: NonEmptyStringSchema.optional(),
+});
+export type ResumePlanRequest = z.infer<typeof ResumePlanRequestSchema>;
+
+export const PlanStateMutationResponseSchema = z.object({
+  plan: ExecutionPlanSchema,
+  subtasks: z.array(SubtaskSchema),
+});
+export type PlanStateMutationResponse = z.infer<typeof PlanStateMutationResponseSchema>;
+
+export const CancelPlanRequestSchema = z.object({
+  reason: NonEmptyStringSchema.optional(),
+  cleanupWorktrees: z.boolean().default(true),
+});
+export type CancelPlanRequest = z.infer<typeof CancelPlanRequestSchema>;
+export type CancelPlanRequestInput = z.input<typeof CancelPlanRequestSchema>;
+
+export const CancelPlanResponseSchema = z.object({
+  plan: ExecutionPlanSchema,
+  subtasks: z.array(SubtaskSchema),
+  cleanedWorktreePaths: z.array(NonEmptyStringSchema),
+});
+export type CancelPlanResponse = z.infer<typeof CancelPlanResponseSchema>;
+
+export const GetPlanDiffQuerySchema = z.object({
+  subtaskId: EntityIdSchema.optional(),
+  statOnly: BooleanQueryParamSchema.default(false),
+});
+export type GetPlanDiffQuery = z.infer<typeof GetPlanDiffQuerySchema>;
+export type GetPlanDiffQueryInput = z.input<typeof GetPlanDiffQuerySchema>;
+
+export const GetSubtaskDiffQuerySchema = GetPlanDiffQuerySchema.omit({ subtaskId: true });
+export type GetSubtaskDiffQuery = z.infer<typeof GetSubtaskDiffQuerySchema>;
+export type GetSubtaskDiffQueryInput = z.input<typeof GetSubtaskDiffQuerySchema>;
+
+export const DIFF_FILE_STATUSES = [
+  'added',
+  'modified',
+  'deleted',
+  'renamed',
+  'copied',
+  'unknown',
+] as const;
+export const DiffFileStatusSchema = z.enum(DIFF_FILE_STATUSES);
+export type DiffFileStatus = z.infer<typeof DiffFileStatusSchema>;
+
+export const DiffFileStatSchema = z.object({
+  path: NonEmptyStringSchema,
+  status: DiffFileStatusSchema,
+  additions: NonNegativeSafeIntSchema,
+  deletions: NonNegativeSafeIntSchema,
+  previousPath: NonEmptyStringSchema.nullable().default(null),
+});
+export type DiffFileStat = z.infer<typeof DiffFileStatSchema>;
+export type DiffFileStatInput = z.input<typeof DiffFileStatSchema>;
+
+export const PlanDiffResponseSchema = z.object({
+  planId: EntityIdSchema,
+  subtaskId: EntityIdSchema.nullable(),
+  baseRef: NonEmptyStringSchema,
+  headRef: NonEmptyStringSchema,
+  dirtySnapshotCommit: NonEmptyStringSchema.nullable().default(null),
+  files: z.array(DiffFileStatSchema),
+  unifiedDiff: z.string().nullable(),
+  truncated: z.boolean(),
+});
+export type PlanDiffResponse = z.infer<typeof PlanDiffResponseSchema>;
+
+export const MERGE_STRATEGIES = ['squash', 'merge_commit', 'ff_only'] as const;
+export const MergeStrategySchema = z.enum(MERGE_STRATEGIES);
+export type MergeStrategy = z.infer<typeof MergeStrategySchema>;
+
+export const MergePlanRequestSchema = z.object({
+  strategy: MergeStrategySchema.default('merge_commit'),
+  commitMessage: NonEmptyStringSchema.optional(),
+  cleanupWorktrees: z.boolean().default(true),
+});
+export type MergePlanRequest = z.infer<typeof MergePlanRequestSchema>;
+export type MergePlanRequestInput = z.input<typeof MergePlanRequestSchema>;
+
+export const MergePlanResponseSchema = z.object({
+  plan: ExecutionPlanSchema,
+  mergedCommit: NonEmptyStringSchema,
+  targetBranch: NonEmptyStringSchema,
+  cleanedWorktreePaths: z.array(NonEmptyStringSchema),
+});
+export type MergePlanResponse = z.infer<typeof MergePlanResponseSchema>;
+
+export const CreatePlanPrRequestSchema = z.object({
+  title: NonEmptyStringSchema.optional(),
+  body: z.string().optional(),
+  baseBranch: NonEmptyStringSchema.optional(),
+  remote: NonEmptyStringSchema.default('origin'),
+  draft: z.boolean().default(false),
+  cleanupWorktrees: z.boolean().default(false),
+});
+export type CreatePlanPrRequest = z.infer<typeof CreatePlanPrRequestSchema>;
+export type CreatePlanPrRequestInput = z.input<typeof CreatePlanPrRequestSchema>;
+
+export const CreatePlanPrResponseSchema = z.object({
+  plan: ExecutionPlanSchema,
+  headBranch: NonEmptyStringSchema,
+  baseBranch: NonEmptyStringSchema,
+  remote: NonEmptyStringSchema,
+  prUrl: NonEmptyStringSchema.nullable(),
+  prNumber: PositiveSafeIntSchema.nullable(),
+  commandRan: NonEmptyStringSchema,
+});
+export type CreatePlanPrResponse = z.infer<typeof CreatePlanPrResponseSchema>;
+
+export const PauseSubtaskRequestSchema = z.object({
+  reason: NonEmptyStringSchema.optional(),
+});
+export type PauseSubtaskRequest = z.infer<typeof PauseSubtaskRequestSchema>;
+
+export const ContinueSubtaskRequestSchema = z.object({
+  feedback: NonEmptyStringSchema.optional(),
+  prompt: NonEmptyStringSchema.optional(),
+  resetSession: z.boolean().optional(),
+});
+export type ContinueSubtaskRequest = z.infer<typeof ContinueSubtaskRequestSchema>;
+
+export const ReassignSubtaskRequestSchema = z
+  .object({
+    assigneeRosterId: EntityIdSchema.nullable().optional(),
+    ephemeralSpec: EphemeralAgentSpecSchema.nullable().optional(),
+    prompt: NonEmptyStringSchema.optional(),
+    verifyCommand: NonEmptyStringSchema.nullable().optional(),
+    keepChanges: z.boolean().default(false),
+    feedback: NonEmptyStringSchema.optional(),
+  })
+  .superRefine((val, ctx) => {
+    const hasRoster = val.assigneeRosterId !== undefined && val.assigneeRosterId !== null;
+    const hasEph = val.ephemeralSpec !== undefined && val.ephemeralSpec !== null;
+    if (hasRoster === hasEph) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['assigneeRosterId'],
+        message: 'Provide exactly one of assigneeRosterId or ephemeralSpec.',
+      });
+    }
+  });
+export type ReassignSubtaskRequest = z.infer<typeof ReassignSubtaskRequestSchema>;
+export type ReassignSubtaskRequestInput = z.input<typeof ReassignSubtaskRequestSchema>;
+
+export const SubtaskMutationResponseSchema = z.object({
+  subtask: SubtaskSchema,
+  run: SubtaskRunSchema.nullable(),
+});
+export type SubtaskMutationResponse = z.infer<typeof SubtaskMutationResponseSchema>;
+
+export const MAX_SUBTASK_LOGS_TAIL_LINES = 5000;
+
+export const GetSubtaskLogsQuerySchema = z.object({
+  runId: EntityIdSchema.optional(),
+  attemptNumber: PositiveIntQueryParamSchema.optional(),
+  tailLines: PositiveIntQueryParamSchema.pipe(
+    z.number().int().safe().min(1).max(MAX_SUBTASK_LOGS_TAIL_LINES),
+  ).default(200),
+});
+export type GetSubtaskLogsQuery = z.infer<typeof GetSubtaskLogsQuerySchema>;
+export type GetSubtaskLogsQueryInput = z.input<typeof GetSubtaskLogsQuerySchema>;
+
+export const SUBTASK_LOG_STREAMS = ['stdout', 'stderr', 'canonical', 'verify'] as const;
+export const SubtaskLogStreamSchema = z.enum(SUBTASK_LOG_STREAMS);
+export type SubtaskLogStream = z.infer<typeof SubtaskLogStreamSchema>;
+
+export const SubtaskLogEntrySchema = z.object({
+  seq: PositiveSafeIntSchema,
+  ts: IsoTimestampSchema,
+  stream: SubtaskLogStreamSchema,
+  text: z.string(),
+  event: CanonicalAgentEventSchema.optional(),
+});
+export type SubtaskLogEntry = z.infer<typeof SubtaskLogEntrySchema>;
+
+export const SubtaskLogsResponseSchema = z.object({
+  subtaskId: EntityIdSchema,
+  run: SubtaskRunSchema.nullable(),
+  entries: z.array(SubtaskLogEntrySchema),
+  verifyOutputTail: z.string().nullable(),
+});
+export type SubtaskLogsResponse = z.infer<typeof SubtaskLogsResponseSchema>;

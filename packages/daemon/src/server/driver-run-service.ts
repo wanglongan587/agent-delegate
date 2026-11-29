@@ -14,8 +14,10 @@ import {
   EntityIdSchema,
   type McpServerRef,
   type McpSessionRole,
+  PERMISSION_MCP_TOOL_NAME,
   type PermissionDecision,
   type PermissionRequestRecord,
+  PLANNER_MCP_TOOL_NAMES,
   type RosterAgent,
   toPermissionRequestRecord,
   type AdapterId,
@@ -143,7 +145,50 @@ export interface DriverRunInternalOptions {
   readonly allowDisabledRosterAgent?: boolean;
   readonly workspaceMemoryOverride?: string;
   readonly agentMemoOverride?: string;
+  readonly personaPromptOverride?: string;
+  readonly allowedMcpTools?: readonly string[];
+  readonly allowWholeWorkspace?: boolean;
   readonly suppressBusEvents?: boolean;
+}
+
+const PLANNER_RESTRICTED_MCP_TOOL_SET: ReadonlySet<string> = new Set<string>(
+  PLANNER_MCP_TOOL_NAMES.flatMap((name) => [
+    name.toLowerCase(),
+    `mcp__agent-delegate__${name}`.toLowerCase(),
+    `mcp__agent_delegate__${name}`.toLowerCase(),
+  ]),
+);
+
+function resolveAllowedMcpToolsForRole(
+  role: McpSessionRole,
+  requestedAllowedMcpTools?: readonly string[],
+): readonly string[] | undefined {
+  if (role === 'planner') {
+    const tools = new Set<string>();
+    for (const name of PLANNER_MCP_TOOL_NAMES) {
+      tools.add(name);
+      tools.add(`mcp__agent-delegate__${name}`);
+      tools.add(`mcp__agent_delegate__${name}`);
+    }
+    tools.add(PERMISSION_MCP_TOOL_NAME);
+    tools.add(`mcp__agent-delegate__${PERMISSION_MCP_TOOL_NAME}`);
+    tools.add(`mcp__agent_delegate__${PERMISSION_MCP_TOOL_NAME}`);
+    for (const extra of requestedAllowedMcpTools ?? []) {
+      const trimmed = extra.trim();
+      if (trimmed.length > 0) {
+        tools.add(trimmed);
+      }
+    }
+    return [...tools];
+  }
+
+  if (requestedAllowedMcpTools === undefined) {
+    return undefined;
+  }
+  const filtered = requestedAllowedMcpTools
+    .map((t) => t.trim())
+    .filter((t) => t.length > 0 && !PLANNER_RESTRICTED_MCP_TOOL_SET.has(t.toLowerCase()));
+  return filtered.length > 0 ? [...new Set(filtered)] : undefined;
 }
 
 export type DriverRunPolicyFailureKind = 'allow_paths_violation' | 'permission_denied';
@@ -518,7 +563,13 @@ export class DriverRunService {
       req.trustMode ?? agent?.defaultTrustMode ?? workspace?.defaultTrustMode ?? DEFAULT_TRUST_MODE;
     const effectiveModel = req.model ?? agent?.model ?? undefined;
     const personaPrompt =
-      agent !== null && agent.personaPrompt.trim().length > 0 ? agent.personaPrompt : undefined;
+      internalOpts?.personaPromptOverride !== undefined
+        ? internalOpts.personaPromptOverride.trim().length > 0
+          ? internalOpts.personaPromptOverride
+          : undefined
+        : agent !== null && agent.personaPrompt.trim().length > 0
+          ? agent.personaPrompt
+          : undefined;
     const workspaceMemoryPath =
       workspace !== null
         ? (workspace.memoryPath ??
@@ -595,6 +646,15 @@ export class DriverRunService {
       throw err;
     }
 
+    const effectiveMcpSessionRole: McpSessionRole =
+      internalOpts?.mcpSessionRole ??
+      (retainedToken !== undefined ? this.mcpServer.getSession(sessionId)?.mcpSessionRole : undefined) ??
+      'executor';
+    const effectiveAllowedMcpTools = resolveAllowedMcpToolsForRole(
+      effectiveMcpSessionRole,
+      internalOpts?.allowedMcpTools,
+    );
+
     const trustContext = {
       ...(workspaceBound && effectiveCwd !== undefined ? { cwd: effectiveCwd } : {}),
       trustMode: effectiveTrustMode,
@@ -603,6 +663,9 @@ export class DriverRunService {
       disableAllTools: req.disableAllTools === true,
       interactiveApproval: true,
       ...(req.allowPaths !== undefined ? { allowPaths: req.allowPaths } : {}),
+      ...(effectiveAllowedMcpTools !== undefined
+        ? { allowedMcpTools: effectiveAllowedMcpTools }
+        : {}),
     };
 
     // 5. Register (or retarget) the session with the mounter-provided token (never mint a second
@@ -631,15 +694,11 @@ export class DriverRunService {
         channelId,
         subtaskId: effectiveSubtaskId,
         agentId: effectiveAgentId,
-        mcpSessionRole: internalOpts?.mcpSessionRole ?? 'executor',
+        mcpSessionRole: effectiveMcpSessionRole,
         trustContext,
       });
     }
     this.sessionTokens.set(sessionId, sb.sessionMcpToken);
-    const effectiveMcpSessionRole =
-      this.mcpServer.getSession(sessionId)?.mcpSessionRole ??
-      internalOpts?.mcpSessionRole ??
-      'executor';
 
     // 6. Capture the workspace baseline before the turn so post-turn allow_paths verification works.
     //    Runs without an explicit `cwd` have no user workspace: the driver falls back to the
@@ -718,6 +777,12 @@ export class DriverRunService {
         workspaceBound,
         ...(req.disableAllTools !== undefined ? { disableAllTools: req.disableAllTools } : {}),
         ...(req.allowPaths !== undefined ? { allowPaths: req.allowPaths } : {}),
+        ...(internalOpts?.allowWholeWorkspace !== undefined
+          ? { allowWholeWorkspace: internalOpts.allowWholeWorkspace }
+          : {}),
+        ...(effectiveAllowedMcpTools !== undefined
+          ? { allowedMcpTools: effectiveAllowedMcpTools }
+          : {}),
         ...(effectiveModel !== undefined ? { model: effectiveModel } : {}),
         ...(effectiveSystemPrompt !== undefined ? { systemPrompt: effectiveSystemPrompt } : {}),
         ...(combinedSkillPaths.length > 0 ? { skillPaths: combinedSkillPaths } : {}),
@@ -759,7 +824,15 @@ export class DriverRunService {
     //    by a result promise that settles in the same tick as the final events.
     const eventsDrained = this.consumeEvents(record, handle, abortController).then(() => undefined, () => undefined);
     record.eventsDrained = eventsDrained;
-    void this.awaitResult(record, handle, baseline, effectiveCwd, req, eventsDrained);
+    void this.awaitResult(
+      record,
+      handle,
+      baseline,
+      effectiveCwd,
+      req,
+      eventsDrained,
+      internalOpts?.allowWholeWorkspace === true,
+    );
 
     return { runId, sessionId, adapterId, status: record.status };
   }
@@ -864,6 +937,7 @@ export class DriverRunService {
     effectiveCwd: string | undefined,
     req: CreateDriverRunRequest,
     eventsDrained: Promise<void>,
+    allowWholeWorkspace = false,
   ) {
     let result: DriverTurnResult;
     try {
@@ -899,7 +973,11 @@ export class DriverRunService {
           effectiveCwd,
           baseline,
           req.allowPaths ?? [],
-          { readOnly: req.readOnly === true || req.disableAllTools === true },
+          {
+            readOnly: req.readOnly === true || req.disableAllTools === true,
+            allowWholeWorkspace:
+              allowWholeWorkspace && req.readOnly !== true && req.disableAllTools !== true,
+          },
         );
         if (!verification.ok && verification.outOfScopePaths.length > 0) {
           record.policyFailureKind = 'allow_paths_violation';

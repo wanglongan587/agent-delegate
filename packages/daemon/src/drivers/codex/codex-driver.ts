@@ -778,6 +778,7 @@ export class CodexDriver implements AgentDriver {
       disableAllTools: rt.req.disableAllTools,
       interactiveApproval: true,
       allowPaths: rt.req.allowPaths,
+      ...(rt.req.allowedMcpTools !== undefined ? { allowedMcpTools: rt.req.allowedMcpTools } : {}),
     };
   }
 
@@ -922,9 +923,17 @@ export class CodexDriver implements AgentDriver {
 
   private async finishCompleted(rt: TurnRuntime, baseline: WorkspaceBaseline | null): Promise<DriverTurnResult> {
     if (rt.req.workspaceBound !== false && rt.req.cwd && baseline !== null) {
+      const allowWholeWorkspace =
+        rt.req.allowWholeWorkspace !== undefined
+          ? rt.req.allowWholeWorkspace === true &&
+            rt.req.readOnly !== true &&
+            rt.req.disableAllTools !== true
+          : (rt.req.allowPaths ?? []).length === 0 &&
+            rt.req.readOnly !== true &&
+            rt.req.disableAllTools !== true;
       const verification = await this.mounter.verifyAllowPaths(rt.req.cwd, baseline, rt.req.allowPaths ?? [], {
         readOnly: rt.req.readOnly,
-        allowWholeWorkspace: (rt.req.allowPaths ?? []).length === 0 && rt.req.readOnly !== true,
+        allowWholeWorkspace,
         requireGitRepo: false,
       });
       if (!verification.ok) {

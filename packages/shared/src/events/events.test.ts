@@ -4,6 +4,7 @@ import {
   CANONICAL_AGENT_EVENT_TYPES,
   type CanonicalAgentEvent,
   CanonicalAgentEventSchema,
+  DOMAIN_EVENT_PAYLOAD_SCHEMAS,
   DOMAIN_EVENT_TYPES,
   type DomainEvent,
   DomainEventSchema,
@@ -19,6 +20,10 @@ import {
   type M4DomainEvent,
   M4DomainEventSchema,
   M4DomainEventTypeSchema,
+  M5_DOMAIN_EVENT_TYPES,
+  type M5DomainEvent,
+  M5DomainEventSchema,
+  M5DomainEventTypeSchema,
   toAgentBusEventType,
   WsClientFrameSchema,
   WsServerFrameSchema,
@@ -694,7 +699,10 @@ describe('W2-M4 Domain Event discriminated union contracts', () => {
       assert.equal(M4DomainEventTypeSchema.parse(t), t);
       assert.equal(DomainEventTypeSchema.parse(t), t);
     }
-    assert.equal(DOMAIN_EVENT_TYPES.length, M3_DOMAIN_EVENT_TYPES.length + M4_DOMAIN_EVENT_TYPES.length);
+    assert.equal(
+      DOMAIN_EVENT_TYPES.length,
+      M3_DOMAIN_EVENT_TYPES.length + M4_DOMAIN_EVENT_TYPES.length + M5_DOMAIN_EVENT_TYPES.length,
+    );
 
     const now = '2026-11-29T16:00:00.000Z';
     const groupChannel = {
@@ -887,6 +895,296 @@ describe('W2-M4 Domain Event discriminated union contracts', () => {
         M4DomainEventSchema.safeParse(badEvent).success,
         false,
         `Expected M4DomainEventSchema to reject: ${JSON.stringify(badEvent)}`,
+      );
+    }
+  });
+});
+
+describe('W2-M5 Domain Event discriminated union contracts', () => {
+  it('parses and narrows all 15 M5 domain event types, DOMAIN_EVENT_PAYLOAD_SCHEMAS, DomainEventSchema, and EventEnvelope compatibility', () => {
+    assert.equal(M5_DOMAIN_EVENT_TYPES.length, 15);
+    for (const t of M5_DOMAIN_EVENT_TYPES) {
+      assert.equal(M5DomainEventTypeSchema.parse(t), t);
+      assert.equal(DomainEventTypeSchema.parse(t), t);
+      assert.ok(t in DOMAIN_EVENT_PAYLOAD_SCHEMAS, `Missing payload schema for ${t}`);
+    }
+    for (const t of DOMAIN_EVENT_TYPES) {
+      assert.ok(t in DOMAIN_EVENT_PAYLOAD_SCHEMAS, `Missing payload schema for ${t}`);
+    }
+
+    const now = '2026-11-29T18:00:00.000Z';
+    const plan = {
+      id: 'plan_1',
+      workspaceId: 'ws_1',
+      plannerChannelId: 'ch_planner_1',
+      requirementCardId: 'card_1',
+      plannerAgentId: 'agent_planner',
+      title: 'M5 Plan',
+      summary: 'Implement reactive DAG engine.',
+      status: 'running' as const,
+      targetBranch: 'main',
+      baseRef: 'deadbeef',
+      baselineMode: 'clean_head' as const,
+      dirtySnapshotCommit: null,
+      integrationBranch: 'integration/plan_1',
+      integrationWorktreePath: '/state/worktrees/integration/plan_1',
+      deliverySummary: null,
+      verificationNotes: null,
+      approvedAt: now,
+      mergedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const subtask = {
+      id: 'st_1',
+      planId: 'plan_1',
+      title: 'Task 1',
+      prompt: 'Build task 1',
+      dependsOn: [],
+      assigneeRosterId: 'agent_1',
+      ephemeralSpec: null,
+      allowPaths: ['packages/daemon/src/planner'],
+      verifyCommand: 'pnpm test',
+      optional: false,
+      status: 'awaiting_review' as const,
+      baseCommit: 'deadbeef',
+      subtaskBranch: 'subtask/plan_1/st_1',
+      subtaskWorktreePath: '/state/worktrees/subtasks/plan_1/st_1',
+      cliSessionId: 'cli_1',
+      sandboxPath: '/state/sandboxes/sub_1',
+      latestSummary: 'Implemented task 1',
+      latestReviewFeedback: null,
+      mergedCommit: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const run = {
+      id: 'srun_1',
+      subtaskId: 'st_1',
+      processRunId: 'prun_1',
+      attemptNumber: 1,
+      adapterId: 'codex' as const,
+      cliSessionId: 'cli_1',
+      status: 'completed' as const,
+      summary: 'Completed cleanly',
+      verifyExitCode: 0,
+      verifyOutputTail: 'ok',
+      outOfScopePaths: [],
+      reviewerFeedback: null,
+      failureReason: null,
+      errorMessage: null,
+      startedAt: now,
+      finishedAt: now,
+    };
+    const integrationWorktree = {
+      planId: 'plan_1',
+      workspaceId: 'ws_1',
+      repoPath: '/repos/agent-delegate',
+      targetBranch: 'main',
+      baseRef: 'deadbeef',
+      baselineMode: 'clean_head' as const,
+      dirtySnapshotCommit: null,
+      branchName: 'integration/plan_1',
+      worktreePath: '/state/worktrees/integration/plan_1',
+      status: 'active' as const,
+      createdAt: now,
+      cleanedAt: null,
+    };
+    const subtaskWorktree = {
+      subtaskId: 'st_1',
+      planId: 'plan_1',
+      integrationBranch: 'integration/plan_1',
+      baseCommit: 'deadbeef',
+      branchName: 'subtask/plan_1/st_1',
+      worktreePath: '/state/worktrees/subtasks/plan_1/st_1',
+      allowPaths: ['packages/daemon/src/planner'],
+      status: 'active' as const,
+      createdAt: now,
+      cleanedAt: null,
+    };
+
+    const events: unknown[] = [
+      { event_type: 'plan.created', payload: { plan, subtasks: [subtask] } },
+      {
+        event_type: 'plan.updated',
+        payload: { plan, updatedSubtaskIds: ['st_1'], cancelledSubtaskIds: [] },
+      },
+      {
+        event_type: 'plan.status_changed',
+        payload: {
+          planId: 'plan_1',
+          workspaceId: 'ws_1',
+          plannerChannelId: 'ch_planner_1',
+          previousStatus: 'awaiting_approval',
+          status: 'running',
+          reason: 'User approved plan.',
+        },
+      },
+      {
+        event_type: 'plan.merged',
+        payload: {
+          plan: { ...plan, status: 'merged', mergedAt: now },
+          mergedCommit: '1234abcd',
+          targetBranch: 'main',
+        },
+      },
+      {
+        event_type: 'plan.pr_created',
+        payload: {
+          planId: 'plan_1',
+          workspaceId: 'ws_1',
+          headBranch: 'integration/plan_1',
+          baseBranch: 'main',
+          prUrl: 'https://github.com/org/repo/pull/7',
+          prNumber: 7,
+        },
+      },
+      {
+        event_type: 'plan.planner_wakeup',
+        payload: {
+          workspaceId: 'ws_1',
+          plannerChannelId: 'ch_planner_1',
+          planId: 'plan_1',
+          trigger: 'plan_approved',
+          summary: 'Plan approved; initial subtasks dispatched.',
+        },
+      },
+      {
+        event_type: 'subtask.status_changed',
+        payload: {
+          planId: 'plan_1',
+          subtask,
+          previousStatus: 'running',
+        },
+      },
+      {
+        event_type: 'subtask.review_recorded',
+        payload: {
+          planId: 'plan_1',
+          subtask: { ...subtask, status: 'merged', mergedCommit: 'abcd1234' },
+          verdict: 'accept_and_merge',
+          reviewerFeedback: 'Looks good.',
+          mergedCommit: 'abcd1234',
+        },
+      },
+      {
+        event_type: 'subtask_run.started',
+        payload: {
+          planId: 'plan_1',
+          subtaskId: 'st_1',
+          run: { ...run, status: 'running', finishedAt: null },
+        },
+      },
+      {
+        event_type: 'subtask_run.finished',
+        payload: {
+          planId: 'plan_1',
+          subtaskId: 'st_1',
+          run,
+        },
+      },
+      {
+        event_type: 'subtask_run.output',
+        payload: {
+          planId: 'plan_1',
+          subtaskId: 'st_1',
+          runId: 'run_1',
+          event: {
+            runId: 'run_1',
+            sessionId: 'sub_1',
+            timestamp: now,
+            type: 'text_delta',
+            delta: 'Working on task...',
+          },
+        },
+      },
+      {
+        event_type: 'worktree.integration_created',
+        payload: { integrationWorktree },
+      },
+      {
+        event_type: 'worktree.subtask_created',
+        payload: { subtaskWorktree },
+      },
+      {
+        event_type: 'worktree.merge_conflict',
+        payload: {
+          planId: 'plan_1',
+          subtaskId: 'st_1',
+          integrationBranch: 'integration/plan_1',
+          subtaskBranch: 'subtask/plan_1/st_1',
+          conflictFiles: ['src/index.ts'],
+        },
+      },
+      {
+        event_type: 'worktree.cleaned',
+        payload: {
+          planId: 'plan_1',
+          subtaskId: 'st_1',
+          worktreePath: '/state/worktrees/subtasks/plan_1/st_1',
+          branchName: 'subtask/plan_1/st_1',
+        },
+      },
+    ];
+
+    const seen = new Set<string>();
+    for (const [idx, rawEvent] of events.entries()) {
+      const parsed: M5DomainEvent = M5DomainEventSchema.parse(rawEvent);
+      const combined: DomainEvent = DomainEventSchema.parse(rawEvent);
+      assert.equal(combined.event_type, parsed.event_type);
+      const payloadSchema = DOMAIN_EVENT_PAYLOAD_SCHEMAS[parsed.event_type];
+      assert.equal(payloadSchema.safeParse(parsed.payload).success, true);
+      seen.add(parsed.event_type);
+
+      const envelope = EventEnvelopeSchema.parse({
+        seq_id: idx + 1,
+        event_type: parsed.event_type,
+        workspace_id: 'ws_1',
+        channel_id: 'ch_planner_1',
+        run_id: null,
+        created_at: now,
+        payload: parsed.payload,
+      });
+      assert.equal(envelope.event_type, parsed.event_type);
+    }
+    assert.equal(seen.size, 15);
+
+    // Rejects invalid PlannerWakeupTrigger, invalid status, bad IDs
+    for (const badEvent of [
+      {
+        event_type: 'plan.planner_wakeup',
+        payload: {
+          workspaceId: 'ws_1',
+          plannerChannelId: 'ch_planner_1',
+          planId: 'plan_1',
+          trigger: 'invalid_trigger',
+        },
+      },
+      {
+        event_type: 'plan.status_changed',
+        payload: {
+          planId: '../bad',
+          workspaceId: 'ws_1',
+          plannerChannelId: 'ch_planner_1',
+          previousStatus: 'awaiting_approval',
+          status: 'running',
+        },
+      },
+      {
+        event_type: 'subtask.review_recorded',
+        payload: {
+          planId: 'plan_1',
+          subtask,
+          verdict: 'approve_now',
+          reviewerFeedback: null,
+          mergedCommit: null,
+        },
+      },
+    ]) {
+      assert.equal(
+        M5DomainEventSchema.safeParse(badEvent).success,
+        false,
+        `Expected M5DomainEventSchema to reject: ${JSON.stringify(badEvent)}`,
       );
     }
   });

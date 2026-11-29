@@ -169,8 +169,12 @@ export interface DriverTurnRequest {
   readonly workspaceBound?: boolean;
   /** Hard toolless mode (L1 Warm Router / `--no-tools`). Defaults to `false`. */
   readonly disableAllTools?: boolean;
-  /** Validated repo-relative write-allowed paths (`RelativeAllowPathSchema`). Empty => whole `cwd`. */
+  /** Validated repo-relative write-allowed paths (`RelativeAllowPathSchema`). Empty => whole `cwd` only when `allowWholeWorkspace === true`. */
   readonly allowPaths?: readonly string[];
+  /** Explicitly permits modifying any non-`.git` workspace path when `allowPaths` is empty and `readOnly !== true`. Defaults to `false`. */
+  readonly allowWholeWorkspace?: boolean;
+  /** Session-authorized MCP tool names allowed even in `readOnly` mode (e.g. Planner MCP tools). */
+  readonly allowedMcpTools?: readonly string[];
   /** Optional model identifier (e.g. `claude-sonnet-4-5`, `openai/gpt-5`, `anthropic/claude-sonnet`). */
   readonly model?: string;
   /** Persona + memory system prompt injected exclusively via external sandbox / CLI flag. */

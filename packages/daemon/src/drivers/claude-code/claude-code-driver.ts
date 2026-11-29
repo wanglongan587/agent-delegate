@@ -119,6 +119,7 @@ export function buildClaudeTurnPlan(
     readOnly: req.readOnly,
     trustMode: req.trustMode,
     allowPaths: req.allowPaths,
+    allowedMcpTools: req.allowedMcpTools,
   });
   const mode = startupPolicy.mode;
 
@@ -772,6 +773,8 @@ export class ClaudeCodeDriver {
       try {
         const verification = await this.mounter.verifyAllowPaths(plan.cwd, baseline, req.allowPaths ?? [], {
           readOnly: req.readOnly,
+          allowWholeWorkspace:
+            req.allowWholeWorkspace === true && req.readOnly !== true && req.disableAllTools !== true,
         });
         if (!verification.ok) {
           outOfScope = verification.outOfScopePaths;
@@ -846,6 +849,7 @@ export class ClaudeCodeDriver {
       disableAllTools: req.disableAllTools,
       interactiveApproval: true,
       allowPaths: req.allowPaths,
+      ...(req.allowedMcpTools !== undefined ? { allowedMcpTools: req.allowedMcpTools } : {}),
     };
   }
 

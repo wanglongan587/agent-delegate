@@ -13,16 +13,23 @@ import {
   AddChannelMemberRequestSchema,
   AgentMemoResponseSchema,
   ApiErrorResponseSchema,
+  ApprovePlanRequestSchema,
+  ApprovePlanResponseSchema,
+  CancelPlanRequestSchema,
+  CancelPlanResponseSchema,
   ChannelMemberResponseSchema,
   ChannelResponseSchema,
   ContinueGroupRoomRequestSchema,
   ContinueGroupRoomResponseSchema,
+  ContinueSubtaskRequestSchema,
   CreateChannelMemberInputSchema,
   CreateChannelRequestSchema,
   CreateDriverRunRequestSchema,
   CreateDriverRunResponseSchema,
   CreateGroupRoomRequestSchema,
   CreatePlannerChannelRequestSchema,
+  CreatePlanPrRequestSchema,
+  CreatePlanPrResponseSchema,
   CreateRosterAgentRequestSchema,
   CreateSkillRequestSchema,
   CreateWorkspaceRequestSchema,
@@ -33,12 +40,18 @@ import {
   DeleteRosterAgentResponseSchema,
   DeleteSkillResponseSchema,
   DeleteWorkspaceResponseSchema,
+  DIFF_FILE_STATUSES,
+  DiffFileStatSchema,
+  DiffFileStatusSchema,
   DiscoveredLocalSkillSchema,
   DoctorScanRequestSchema,
   DriverRunDetailResponseSchema,
   EventsPageResponseSchema,
   EventsQuerySchema,
   ExtractRequirementCardRequestSchema,
+  GetPlanDiffQuerySchema,
+  GetSubtaskDiffQuerySchema,
+  GetSubtaskLogsQuerySchema,
   GroupRoomDetailResponseSchema,
   HandoffRequirementCardRequestSchema,
   HandoffRequirementCardResponseSchema,
@@ -55,6 +68,8 @@ import {
   ListChannelsResponseSchema,
   ListPermissionsQuerySchema,
   ListPermissionsResponseSchema,
+  ListPlansQuerySchema,
+  ListPlansResponseSchema,
   ListRequirementCardsResponseSchema,
   ListRoomTemplatesResponseSchema,
   ListRosterAgentsQuerySchema,
@@ -62,17 +77,29 @@ import {
   ListSkillsResponseSchema,
   ListWorkspacesResponseSchema,
   MAX_CHANNEL_MESSAGES_LIMIT,
+  MAX_SUBTASK_LOGS_TAIL_LINES,
+  MERGE_STRATEGIES,
+  MergePlanRequestSchema,
+  MergePlanResponseSchema,
+  MergeStrategySchema,
   PauseGroupRoomResponseSchema,
+  PausePlanRequestSchema,
+  PauseSubtaskRequestSchema,
   permissionDecisionToStatus,
   PermissionRequestRecordSchema,
+  PlanDetailResponseSchema,
+  PlanDiffResponseSchema,
+  PlanStateMutationResponseSchema,
   PostChannelMessageRequestSchema,
   PostChannelMessageResponseSchema,
   PostDirectorInstructionRequestSchema,
   PostDirectorInstructionResponseSchema,
+  ReassignSubtaskRequestSchema,
   RemoveChannelMemberResponseSchema,
   RequirementCardResponseSchema,
   ResolvePermissionRequestSchema,
   ResolvePermissionResponseSchema,
+  ResumePlanRequestSchema,
   RoomTemplateRoleSlotSchema,
   RoomTemplateSchema,
   RosterAgentResponseSchema,
@@ -82,6 +109,11 @@ import {
   SkillDetailSchema,
   SkillResponseSchema,
   SkillTemplateFileSchema,
+  SUBTASK_LOG_STREAMS,
+  SubtaskLogEntrySchema,
+  SubtaskLogsResponseSchema,
+  SubtaskLogStreamSchema,
+  SubtaskMutationResponseSchema,
   SyncWorkspaceMemoryRequestSchema,
   SyncWorkspaceMemoryResponseSchema,
   toPermissionRequestRecord,
@@ -1153,5 +1185,375 @@ describe('W2-M4 Channels, GroupRoom, Messages, Controls & RequirementCard DTOs',
     });
     assert.equal(handoffResp.card.status, 'handed_off');
     assert.equal(handoffResp.handoffMessage.metadata.requirementCardId, 'card_1');
+  });
+});
+
+describe('W2-M5 ExecutionPlan, Worktree, Diff, Merge, PR & Subtask Steering DTOs', () => {
+  it('validates plan listing, detail, approve (omitted baselineMode stays undefined), pause, resume & cancel DTOs', () => {
+    const plan = {
+      id: 'plan_1',
+      workspaceId: 'ws_1',
+      plannerChannelId: 'ch_planner_1',
+      requirementCardId: 'card_1',
+      plannerAgentId: 'agent_planner',
+      title: 'Implement M5',
+      summary: 'Build reactive planning engine and worktree lifecycle.',
+      status: 'awaiting_approval' as const,
+      targetBranch: null,
+      baseRef: null,
+      baselineMode: null,
+      dirtySnapshotCommit: null,
+      integrationBranch: null,
+      integrationWorktreePath: null,
+      deliverySummary: null,
+      verificationNotes: null,
+      approvedAt: null,
+      mergedAt: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+    const runningPlan = {
+      ...plan,
+      status: 'running' as const,
+      targetBranch: 'main',
+      baseRef: 'deadbeef1234',
+      baselineMode: 'dirty_snapshot' as const,
+      dirtySnapshotCommit: 'cafebabe5678',
+      integrationBranch: 'integration/plan_1',
+      integrationWorktreePath: '/state/worktrees/integration/plan_1',
+      approvedAt: NOW,
+    };
+    const integrationWorktree = {
+      planId: 'plan_1',
+      workspaceId: 'ws_1',
+      repoPath: '/repos/agent-delegate',
+      targetBranch: 'main',
+      baseRef: 'deadbeef1234',
+      baselineMode: 'dirty_snapshot' as const,
+      dirtySnapshotCommit: 'cafebabe5678',
+      branchName: 'integration/plan_1',
+      worktreePath: '/state/worktrees/integration/plan_1',
+      status: 'active' as const,
+      createdAt: NOW,
+      cleanedAt: null,
+    };
+    const subtask = {
+      id: 'st_1',
+      planId: 'plan_1',
+      title: 'Create worktree manager',
+      prompt: 'Implement worktree manager.',
+      dependsOn: [],
+      assigneeRosterId: 'agent_backend',
+      ephemeralSpec: null,
+      allowPaths: ['packages/daemon/src/planner'],
+      verifyCommand: 'pnpm test',
+      optional: false,
+      status: 'running' as const,
+      baseCommit: 'cafebabe5678',
+      subtaskBranch: 'subtask/plan_1/st_1',
+      subtaskWorktreePath: '/state/worktrees/subtasks/plan_1/st_1',
+      cliSessionId: 'cli_1',
+      sandboxPath: '/state/sandboxes/sub_1',
+      latestSummary: null,
+      latestReviewFeedback: null,
+      mergedCommit: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+    const subtaskWorktree = {
+      subtaskId: 'st_1',
+      planId: 'plan_1',
+      integrationBranch: 'integration/plan_1',
+      baseCommit: 'cafebabe5678',
+      branchName: 'subtask/plan_1/st_1',
+      worktreePath: '/state/worktrees/subtasks/plan_1/st_1',
+      allowPaths: ['packages/daemon/src/planner'],
+      status: 'active' as const,
+      createdAt: NOW,
+      cleanedAt: null,
+    };
+    const run = {
+      id: 'srun_1',
+      subtaskId: 'st_1',
+      processRunId: null,
+      attemptNumber: 1,
+      adapterId: 'codex' as const,
+      cliSessionId: null,
+      status: 'running' as const,
+      summary: null,
+      verifyExitCode: null,
+      verifyOutputTail: null,
+      outOfScopePaths: [],
+      reviewerFeedback: null,
+      failureReason: null,
+      errorMessage: null,
+      startedAt: NOW,
+      finishedAt: null,
+    };
+
+    assert.deepEqual(ListPlansQuerySchema.parse({}), {});
+    assert.deepEqual(
+      ListPlansQuerySchema.parse({ workspaceId: 'ws_1', plannerChannelId: 'ch_1', status: 'running' }),
+      { workspaceId: 'ws_1', plannerChannelId: 'ch_1', status: 'running' },
+    );
+    assert.equal(ListPlansQuerySchema.safeParse({ status: 'bogus' }).success, false);
+    assert.equal(ListPlansQuerySchema.safeParse({ workspaceId: '../bad' }).success, false);
+    assert.equal(ListPlansResponseSchema.parse({ plans: [plan] }).plans.length, 1);
+
+    const detail = PlanDetailResponseSchema.parse({
+      plan: runningPlan,
+      subtasks: [subtask],
+      runs: [run],
+      integrationWorktree,
+      subtaskWorktrees: [subtaskWorktree],
+    });
+    assert.equal(detail.integrationWorktree?.branchName, 'integration/plan_1');
+    assert.equal(
+      PlanDetailResponseSchema.parse({
+        plan,
+        subtasks: [subtask],
+        runs: [],
+        integrationWorktree: null,
+        subtaskWorktrees: [],
+      }).integrationWorktree,
+      null,
+    );
+
+    // ApprovePlanRequestSchema MUST NOT default baselineMode to 'clean_head'
+    const approveOmitted = ApprovePlanRequestSchema.parse({});
+    assert.equal(approveOmitted.baselineMode, undefined);
+    assert.equal('baselineMode' in approveOmitted && approveOmitted.baselineMode !== undefined, false);
+    const approveDirty = ApprovePlanRequestSchema.parse({
+      baselineMode: 'dirty_snapshot',
+      targetBranch: 'main',
+    });
+    assert.equal(approveDirty.baselineMode, 'dirty_snapshot');
+    assert.equal(ApprovePlanRequestSchema.safeParse({ baselineMode: 'auto' }).success, false);
+    assert.equal(ApprovePlanRequestSchema.safeParse({ targetBranch: '   ' }).success, false);
+
+    assert.deepEqual(
+      ApprovePlanResponseSchema.parse({
+        plan: runningPlan,
+        integrationWorktree,
+        dispatchedSubtaskIds: ['st_1'],
+      }).dispatchedSubtaskIds,
+      ['st_1'],
+    );
+
+    assert.deepEqual(PausePlanRequestSchema.parse({}), { abortRunningSubtasks: false });
+    assert.deepEqual(
+      PausePlanRequestSchema.parse({ reason: 'Inspecting conflict', abortRunningSubtasks: true }),
+      { reason: 'Inspecting conflict', abortRunningSubtasks: true },
+    );
+    assert.deepEqual(ResumePlanRequestSchema.parse({ note: 'Resume DAG' }), { note: 'Resume DAG' });
+    assert.equal(
+      PlanStateMutationResponseSchema.parse({ plan: runningPlan, subtasks: [subtask] }).subtasks.length,
+      1,
+    );
+
+    assert.deepEqual(CancelPlanRequestSchema.parse({}), { cleanupWorktrees: true });
+    assert.deepEqual(
+      CancelPlanResponseSchema.parse({
+        plan: { ...runningPlan, status: 'cancelled' },
+        subtasks: [{ ...subtask, status: 'cancelled' }],
+        cleanedWorktreePaths: ['/state/worktrees/subtasks/plan_1/st_1'],
+      }).cleanedWorktreePaths,
+      ['/state/worktrees/subtasks/plan_1/st_1'],
+    );
+  });
+
+  it('validates Diff, Merge, PR, Subtask Steering & Logs DTOs', () => {
+    assert.deepEqual(DIFF_FILE_STATUSES, ['added', 'modified', 'deleted', 'renamed', 'copied', 'unknown']);
+    assert.equal(DiffFileStatusSchema.parse('renamed'), 'renamed');
+    assert.deepEqual(GetPlanDiffQuerySchema.parse({}), { statOnly: false });
+    assert.deepEqual(GetPlanDiffQuerySchema.parse({ subtaskId: 'st_1', statOnly: 'true' }), {
+      subtaskId: 'st_1',
+      statOnly: true,
+    });
+    assert.deepEqual(GetPlanDiffQuerySchema.parse({ statOnly: '0' }), { statOnly: false });
+    assert.equal(GetPlanDiffQuerySchema.safeParse({ statOnly: 'yes' }).success, false);
+    assert.deepEqual(GetSubtaskDiffQuerySchema.parse({ statOnly: '1' }), { statOnly: true });
+
+    const diffResp = PlanDiffResponseSchema.parse({
+      planId: 'plan_1',
+      subtaskId: null,
+      baseRef: 'deadbeef',
+      headRef: 'integration/plan_1',
+      files: [{ path: 'src/a.ts', status: 'modified', additions: 10, deletions: 2 }],
+      unifiedDiff: 'diff --git a/src/a.ts b/src/a.ts',
+      truncated: false,
+    });
+    assert.equal(diffResp.dirtySnapshotCommit, null);
+    assert.equal(diffResp.files[0]?.previousPath, null);
+
+    assert.deepEqual(MERGE_STRATEGIES, ['squash', 'merge_commit', 'ff_only']);
+    assert.equal(MergeStrategySchema.parse('ff_only'), 'ff_only');
+    assert.deepEqual(MergePlanRequestSchema.parse({}), {
+      strategy: 'merge_commit',
+      cleanupWorktrees: true,
+    });
+    assert.equal(
+      MergePlanResponseSchema.parse({
+        plan: {
+          id: 'plan_1',
+          workspaceId: 'ws_1',
+          plannerChannelId: 'ch_planner_1',
+          requirementCardId: null,
+          plannerAgentId: 'agent_planner',
+          title: 'M5',
+          summary: 'Summary',
+          status: 'merged',
+          targetBranch: 'main',
+          baseRef: 'deadbeef',
+          baselineMode: 'clean_head',
+          dirtySnapshotCommit: null,
+          integrationBranch: 'integration/plan_1',
+          integrationWorktreePath: '/state/worktrees/integration/plan_1',
+          deliverySummary: 'Done',
+          verificationNotes: 'All passed',
+          approvedAt: NOW,
+          mergedAt: NOW,
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+        mergedCommit: '1234abcd',
+        targetBranch: 'main',
+        cleanedWorktreePaths: [],
+      }).mergedCommit,
+      '1234abcd',
+    );
+
+    assert.deepEqual(CreatePlanPrRequestSchema.parse({}), {
+      remote: 'origin',
+      draft: false,
+      cleanupWorktrees: false,
+    });
+    assert.equal(
+      CreatePlanPrResponseSchema.parse({
+        plan: {
+          id: 'plan_1',
+          workspaceId: 'ws_1',
+          plannerChannelId: 'ch_planner_1',
+          requirementCardId: null,
+          plannerAgentId: 'agent_planner',
+          title: 'M5',
+          summary: 'Summary',
+          status: 'ready_to_merge',
+          targetBranch: 'main',
+          baseRef: 'deadbeef',
+          baselineMode: 'clean_head',
+          dirtySnapshotCommit: null,
+          integrationBranch: 'integration/plan_1',
+          integrationWorktreePath: '/state/worktrees/integration/plan_1',
+          deliverySummary: 'Done',
+          verificationNotes: 'All passed',
+          approvedAt: NOW,
+          mergedAt: null,
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+        headBranch: 'integration/plan_1',
+        baseBranch: 'main',
+        remote: 'origin',
+        prUrl: 'https://github.com/org/repo/pull/42',
+        prNumber: 42,
+        commandRan: 'gh pr create --base main --head integration/plan_1',
+      }).prNumber,
+      42,
+    );
+
+    assert.equal(PauseSubtaskRequestSchema.parse({ reason: 'Paused' }).reason, 'Paused');
+    assert.equal(ContinueSubtaskRequestSchema.parse({ feedback: 'Fix edge case' }).feedback, 'Fix edge case');
+
+    const reassignRoster = ReassignSubtaskRequestSchema.parse({ assigneeRosterId: 'agent_2' });
+    assert.equal(reassignRoster.keepChanges, false);
+    const reassignEph = ReassignSubtaskRequestSchema.parse({
+      ephemeralSpec: {
+        displayName: 'Fixer',
+        adapterId: 'claude-code',
+        personaPrompt: 'Fix tests.',
+        skillIds: [],
+      },
+      keepChanges: true,
+      feedback: 'Use existing partial work.',
+    });
+    assert.equal(reassignEph.keepChanges, true);
+    assert.equal(ReassignSubtaskRequestSchema.safeParse({}).success, false);
+    assert.equal(
+      ReassignSubtaskRequestSchema.safeParse({
+        assigneeRosterId: 'agent_2',
+        ephemeralSpec: { displayName: 'Fixer', adapterId: 'claude-code', personaPrompt: 'Fix.' },
+      }).success,
+      false,
+    );
+    assert.equal(
+      ReassignSubtaskRequestSchema.safeParse({ assigneeRosterId: 'agent_2', feedback: '   ' }).success,
+      false,
+    );
+
+    assert.equal(
+      SubtaskMutationResponseSchema.parse({
+        subtask: {
+          id: 'st_1',
+          planId: 'plan_1',
+          title: 'Task 1',
+          prompt: 'Do task 1',
+          dependsOn: [],
+          assigneeRosterId: 'agent_2',
+          ephemeralSpec: null,
+          allowPaths: [],
+          verifyCommand: null,
+          optional: false,
+          status: 'ready',
+          baseCommit: null,
+          subtaskBranch: null,
+          subtaskWorktreePath: null,
+          cliSessionId: null,
+          sandboxPath: null,
+          latestSummary: null,
+          latestReviewFeedback: null,
+          mergedCommit: null,
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+        run: null,
+      }).run,
+      null,
+    );
+
+    assert.equal(MAX_SUBTASK_LOGS_TAIL_LINES, 5000);
+    assert.deepEqual(SUBTASK_LOG_STREAMS, ['stdout', 'stderr', 'canonical', 'verify']);
+    assert.equal(SubtaskLogStreamSchema.parse('canonical'), 'canonical');
+    assert.deepEqual(GetSubtaskLogsQuerySchema.parse({}), { tailLines: 200 });
+    assert.deepEqual(
+      GetSubtaskLogsQuerySchema.parse({ runId: 'run_1', attemptNumber: '2', tailLines: '50' }),
+      { runId: 'run_1', attemptNumber: 2, tailLines: 50 },
+    );
+    assert.equal(GetSubtaskLogsQuerySchema.safeParse({ tailLines: 0 }).success, false);
+    assert.equal(GetSubtaskLogsQuerySchema.safeParse({ tailLines: 5001 }).success, false);
+    assert.equal(GetSubtaskLogsQuerySchema.safeParse({ attemptNumber: '0' }).success, false);
+
+    const logEntry = SubtaskLogEntrySchema.parse({
+      seq: 1,
+      ts: NOW,
+      stream: 'canonical',
+      text: 'Turn started',
+      event: {
+        runId: 'run_1',
+        sessionId: 'ses_1',
+        timestamp: NOW,
+        type: 'turn_started',
+        adapterId: 'codex',
+      },
+    });
+    assert.equal(
+      SubtaskLogsResponseSchema.parse({
+        subtaskId: 'st_1',
+        run: null,
+        entries: [logEntry],
+        verifyOutputTail: 'PASS',
+      }).entries.length,
+      1,
+    );
   });
 });

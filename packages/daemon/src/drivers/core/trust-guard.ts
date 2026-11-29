@@ -7240,6 +7240,7 @@ export function getStartupToolPolicy(input: {
   readonly readOnly?: boolean;
   readonly trustMode?: TrustMode;
   readonly allowPaths?: readonly string[];
+  readonly allowedMcpTools?: readonly string[];
 }): StartupToolPolicy {
   if (input.disableAllTools === true || input.workspaceBound === false) {
     return {
@@ -7248,11 +7249,21 @@ export function getStartupToolPolicy(input: {
       claudeAllowedTools: [],
     };
   }
+  const baseClaudeTools = ['Read', 'Grep', 'Glob', 'LS'];
+  const claudeToolsSet = new Set<string>(baseClaudeTools);
+  for (const rawTool of input.allowedMcpTools ?? []) {
+    const trimmed = rawTool.trim();
+    if (trimmed.length === 0 || /[\s,\x00-\x1f\x7f-\x9f]/.test(trimmed)) {
+      continue;
+    }
+    claudeToolsSet.add(trimmed);
+  }
+  const claudeAllowedTools = [...claudeToolsSet];
   if (input.readOnly === true) {
     return {
       mode: 'read_only',
       piToolsFlag: ['--tools', 'read,grep,find,ls'],
-      claudeAllowedTools: ['Read', 'Grep', 'Glob', 'LS'],
+      claudeAllowedTools,
     };
   }
   // Never pre-allow Edit/Write/Bash in Claude Code so --permission-prompt-tool always intercepts
@@ -7260,7 +7271,7 @@ export function getStartupToolPolicy(input: {
   return {
     mode: 'writable',
     piToolsFlag: [],
-    claudeAllowedTools: ['Read', 'Grep', 'Glob', 'LS'],
+    claudeAllowedTools,
   };
 }
 

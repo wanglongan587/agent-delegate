@@ -8,10 +8,36 @@ import {
   type ApproveToolOutput,
   ApproveToolOutputSchema,
   EntityIdSchema,
+  type InspectSubtaskInput,
+  InspectSubtaskInputSchema,
+  type InspectSubtaskOutput,
+  InspectSubtaskOutputSchema,
+  type ListRosterAgentsInput,
+  ListRosterAgentsInputSchema,
+  type ListRosterAgentsOutput,
+  ListRosterAgentsOutputSchema,
   type McpSessionRole,
   McpSessionRoleSchema,
   PERMISSION_MCP_TOOL_NAME,
+  PLANNER_MCP_TOOL_NAMES,
+  PLANNER_MCP_TOOLS,
+  type ProposePlanInput,
+  ProposePlanInputSchema,
+  type ProposePlanOutput,
+  ProposePlanOutputSchema,
+  type ReviewSubtaskInput,
+  ReviewSubtaskInputSchema,
+  type ReviewSubtaskOutput,
+  ReviewSubtaskOutputSchema,
+  type SubmitFinalDeliveryInput,
+  SubmitFinalDeliveryInputSchema,
+  type SubmitFinalDeliveryOutput,
+  SubmitFinalDeliveryOutputSchema,
   type ToolCategory,
+  type UpdatePlanDagInput,
+  UpdatePlanDagInputSchema,
+  type UpdatePlanDagOutput,
+  UpdatePlanDagOutputSchema,
 } from '@agent-delegate/shared';
 import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -51,6 +77,33 @@ export function constantTimeEqualStrings(a: string, b: string): boolean {
   return hashMatch && bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
 }
 
+export interface PlannerMcpToolHandlers {
+  readonly listRosterAgents: (
+    input: ListRosterAgentsInput,
+    session: ActiveMcpSession,
+  ) => Promise<ListRosterAgentsOutput>;
+  readonly proposePlan: (
+    input: ProposePlanInput,
+    session: ActiveMcpSession,
+  ) => Promise<ProposePlanOutput>;
+  readonly updatePlanDag: (
+    input: UpdatePlanDagInput,
+    session: ActiveMcpSession,
+  ) => Promise<UpdatePlanDagOutput>;
+  readonly inspectSubtask: (
+    input: InspectSubtaskInput,
+    session: ActiveMcpSession,
+  ) => Promise<InspectSubtaskOutput>;
+  readonly reviewSubtask: (
+    input: ReviewSubtaskInput,
+    session: ActiveMcpSession,
+  ) => Promise<ReviewSubtaskOutput>;
+  readonly submitFinalDelivery: (
+    input: SubmitFinalDeliveryInput,
+    session: ActiveMcpSession,
+  ) => Promise<SubmitFinalDeliveryOutput>;
+}
+
 export interface McpPermissionServerOptions {
   readonly permissionBroker: PermissionBroker;
   readonly daemonToken?: string;
@@ -58,6 +111,7 @@ export interface McpPermissionServerOptions {
   readonly maxRequestBodySize?: number;
   readonly serverName?: string;
   readonly serverVersion?: string;
+  readonly plannerToolHandlers?: PlannerMcpToolHandlers;
 }
 
 export interface McpSessionRegistration {
@@ -94,7 +148,7 @@ export interface RegisteredMcpSessionSummary {
   readonly mcpSessionRole: McpSessionRole;
 }
 
-interface ActiveMcpSession {
+export interface ActiveMcpSession {
   readonly sessionId: string;
   runId: string;
   readonly adapterId: AdapterId;
@@ -108,6 +162,150 @@ interface ActiveMcpSession {
   trustContext?: TrustPolicyContext;
   onEvent?: PermissionEventListener;
   readonly abortController: AbortController;
+}
+
+const PLANNER_TOOL_NAME_SET = new Set<string>(PLANNER_MCP_TOOL_NAMES);
+
+function getRestrictedPlannerToolName(frame: unknown): string | null {
+  if (typeof frame !== 'object' || frame === null || Array.isArray(frame)) {
+    return null;
+  }
+  const rec = frame as Record<string, unknown>;
+  if (rec['method'] !== 'tools/call') {
+    return null;
+  }
+  const params = rec['params'];
+  if (typeof params !== 'object' || params === null || Array.isArray(params)) {
+    return null;
+  }
+  const toolName = (params as Record<string, unknown>)['name'];
+  if (typeof toolName === 'string' && PLANNER_TOOL_NAME_SET.has(toolName)) {
+    return toolName;
+  }
+  return null;
+}
+
+function evaluateRestrictedPlannerToolGuard(
+  body: unknown,
+): { readonly blocked: false } | { readonly blocked: true; readonly responsePayload: unknown } {
+  if (Array.isArray(body)) {
+    let firstRestrictedTool: string | null = null;
+    for (const item of body) {
+      const restricted = getRestrictedPlannerToolName(item);
+      if (restricted !== null) {
+        firstRestrictedTool = restricted;
+        break;
+      }
+    }
+    if (firstRestrictedTool === null) {
+      return { blocked: false };
+    }
+
+    const batchResponses: unknown[] = [];
+    for (const item of body) {
+      if (typeof item !== 'object' || item === null || Array.isArray(item)) {
+        continue;
+      }
+      const itemRec = item as Record<string, unknown>;
+      const id = 'id' in itemRec ? itemRec['id'] : undefined;
+      if (id === undefined) {
+        continue;
+      }
+      const restricted = getRestrictedPlannerToolName(item);
+      const message =
+        restricted !== null
+          ? `Method not found: tool "${restricted}" is restricted to planner MCP sessions.`
+          : `Method not found: batch contains restricted planner tool "${firstRestrictedTool}".`;
+      batchResponses.push({
+        jsonrpc: '2.0',
+        id,
+        error: { code: -32601, message },
+      });
+    }
+    return {
+      blocked: true,
+      responsePayload:
+        batchResponses.length > 0
+          ? batchResponses
+          : {
+              jsonrpc: '2.0',
+              id: null,
+              error: {
+                code: -32601,
+                message: `Method not found: tool "${firstRestrictedTool}" is restricted to planner MCP sessions.`,
+              },
+            },
+    };
+  }
+
+  const restricted = getRestrictedPlannerToolName(body);
+  if (restricted === null) {
+    return { blocked: false };
+  }
+  const rec = body as Record<string, unknown>;
+  const id = 'id' in rec && rec['id'] !== undefined ? rec['id'] : null;
+  return {
+    blocked: true,
+    responsePayload: {
+      jsonrpc: '2.0',
+      id,
+      error: {
+        code: -32601,
+        message: `Method not found: tool "${restricted}" is restricted to planner MCP sessions.`,
+      },
+    },
+  };
+}
+
+class NodeJsonBodyError extends Error {
+  readonly status: 400 | 413;
+  readonly rpcCode: number;
+
+  constructor(status: 400 | 413, rpcCode: number, message: string) {
+    super(message);
+    this.status = status;
+    this.rpcCode = rpcCode;
+  }
+}
+
+async function readNodeJsonBody(req: IncomingMessage, maxBytes: number): Promise<unknown> {
+  const contentLengthHeader = req.headers['content-length'];
+  if (typeof contentLengthHeader === 'string') {
+    const declared = Number(contentLengthHeader);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      throw new NodeJsonBodyError(
+        413,
+        -32000,
+        'Payload Too Large: request body exceeds maxRequestBodySize.',
+      );
+    }
+  }
+
+  const chunks: Buffer[] = [];
+  let totalBytes = 0;
+  for await (const rawChunk of req) {
+    const buf = Buffer.isBuffer(rawChunk) ? rawChunk : Buffer.from(String(rawChunk), 'utf8');
+    totalBytes += buf.length;
+    if (totalBytes > maxBytes) {
+      throw new NodeJsonBodyError(
+        413,
+        -32000,
+        'Payload Too Large: request body exceeds maxRequestBodySize.',
+      );
+    }
+    chunks.push(buf);
+  }
+
+  const rawText = Buffer.concat(chunks).toString('utf8');
+  try {
+    return JSON.parse(rawText) as unknown;
+  } catch {
+    throw new NodeJsonBodyError(
+      400,
+      -32700,
+      'Bad Request: failed to process MCP JSON-RPC request.',
+    );
+  }
 }
 
 type AuthOutcome =
@@ -267,6 +465,7 @@ export class McpPermissionServer {
   private readonly serverName: string;
   private readonly serverVersion: string;
   private readonly sessionsById = new Map<string, ActiveMcpSession>();
+  private plannerToolHandlers?: PlannerMcpToolHandlers;
 
   constructor(options: McpPermissionServerOptions) {
     this.permissionBroker = options.permissionBroker;
@@ -286,6 +485,17 @@ export class McpPermissionServer {
     this.maxRequestBodySize = bodyLimit;
     this.serverName = options.serverName ?? 'agent-delegate-permission-mcp';
     this.serverVersion = options.serverVersion ?? '2.0.0';
+    if (options.plannerToolHandlers !== undefined) {
+      this.plannerToolHandlers = options.plannerToolHandlers;
+    }
+  }
+
+  setPlannerToolHandlers(handlers: PlannerMcpToolHandlers | undefined): void {
+    if (handlers === undefined) {
+      delete this.plannerToolHandlers;
+    } else {
+      this.plannerToolHandlers = handlers;
+    }
   }
 
   private resolveDaemonToken(): string | undefined {
@@ -643,7 +853,107 @@ export class McpPermissionServer {
       },
     );
 
+    if (session.mcpSessionRole === 'planner' && this.plannerToolHandlers !== undefined) {
+      const handlers = this.plannerToolHandlers;
+
+      mcpServer.registerTool(
+        PLANNER_MCP_TOOLS.LIST_ROSTER_AGENTS,
+        {
+          title: 'List Roster Agents',
+          description: 'List configured Roster agents, their capabilities, and live availability.',
+          inputSchema: ListRosterAgentsInputSchema,
+          outputSchema: ListRosterAgentsOutputSchema,
+        },
+        (args) => this.runPlannerToolCall(session, () => handlers.listRosterAgents(args, session)),
+      );
+
+      mcpServer.registerTool(
+        PLANNER_MCP_TOOLS.PROPOSE_PLAN,
+        {
+          title: 'Propose Execution Plan',
+          description: 'Propose a validated DAG ExecutionPlan awaiting user approval.',
+          inputSchema: ProposePlanInputSchema,
+          outputSchema: ProposePlanOutputSchema,
+        },
+        (args) => this.runPlannerToolCall(session, () => handlers.proposePlan(args, session)),
+      );
+
+      mcpServer.registerTool(
+        PLANNER_MCP_TOOLS.UPDATE_PLAN_DAG,
+        {
+          title: 'Update Plan DAG',
+          description: 'Mutate pending/ready/failed subtasks or add/cancel subtasks on an active plan.',
+          inputSchema: UpdatePlanDagInputSchema,
+          outputSchema: UpdatePlanDagOutputSchema,
+        },
+        (args) => this.runPlannerToolCall(session, () => handlers.updatePlanDag(args, session)),
+      );
+
+      mcpServer.registerTool(
+        PLANNER_MCP_TOOLS.INSPECT_SUBTASK,
+        {
+          title: 'Inspect Subtask',
+          description: 'Inspect a subtask worktree diff, verification output, and recent log tail.',
+          inputSchema: InspectSubtaskInputSchema,
+          outputSchema: InspectSubtaskOutputSchema,
+        },
+        (args) => this.runPlannerToolCall(session, () => handlers.inspectSubtask(args, session)),
+      );
+
+      mcpServer.registerTool(
+        PLANNER_MCP_TOOLS.REVIEW_SUBTASK,
+        {
+          title: 'Review Subtask',
+          description: 'Accept and merge a subtask worktree, request changes, or reassign.',
+          inputSchema: ReviewSubtaskInputSchema,
+          outputSchema: ReviewSubtaskOutputSchema,
+        },
+        (args) => this.runPlannerToolCall(session, () => handlers.reviewSubtask(args, session)),
+      );
+
+      mcpServer.registerTool(
+        PLANNER_MCP_TOOLS.SUBMIT_FINAL_DELIVERY,
+        {
+          title: 'Submit Final Delivery',
+          description: 'Submit the completed integration branch for final user review and merge.',
+          inputSchema: SubmitFinalDeliveryInputSchema,
+          outputSchema: SubmitFinalDeliveryOutputSchema,
+        },
+        (args) =>
+          this.runPlannerToolCall(session, () => handlers.submitFinalDelivery(args, session)),
+      );
+    }
+
     return mcpServer;
+  }
+
+  private async runPlannerToolCall<TOutput extends Record<string, unknown>>(
+    session: ActiveMcpSession,
+    fn: () => Promise<TOutput>,
+  ): Promise<{
+    content: Array<{ type: 'text'; text: string }>;
+    structuredContent?: TOutput;
+    isError?: boolean;
+  }> {
+    if (session.abortController.signal.aborted) {
+      return {
+        isError: true,
+        content: [{ type: 'text', text: 'Session MCP token has been revoked.' }],
+      };
+    }
+    try {
+      const result = await fn();
+      return {
+        content: [{ type: 'text', text: JSON.stringify(result) }],
+        structuredContent: result,
+      };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      return {
+        isError: true,
+        content: [{ type: 'text', text: message }],
+      };
+    }
   }
 
   /**
@@ -700,6 +1010,37 @@ export class McpPermissionServer {
     }
 
     const session = authResult.session;
+    let effectiveBody = parsedBody;
+    if (session.mcpSessionRole !== 'planner') {
+      if (effectiveBody === undefined) {
+        const contentType = (req.headers['content-type'] ?? '').toLowerCase();
+        if (contentType.includes('application/json')) {
+          try {
+            effectiveBody = await readNodeJsonBody(req, this.maxRequestBodySize);
+          } catch (err) {
+            if (err instanceof NodeJsonBodyError) {
+              writeNodeJsonError(res, err.status, err.rpcCode, err.message);
+              return;
+            }
+            writeNodeJsonError(res, 400, -32700, 'Bad Request: failed to process MCP JSON-RPC request.');
+            return;
+          }
+        }
+      }
+      if (effectiveBody !== undefined) {
+        const guard = evaluateRestrictedPlannerToolGuard(effectiveBody);
+        if (guard.blocked) {
+          const guardBody = JSON.stringify(guard.responsePayload);
+          res.writeHead(200, {
+            'Content-Type': 'application/json',
+            'Content-Length': Buffer.byteLength(guardBody, 'utf8'),
+          });
+          res.end(guardBody);
+          return;
+        }
+      }
+    }
+
     const disconnectController = new AbortController();
     const onClose = (): void => {
       if (!res.writableEnded) {
@@ -715,15 +1056,20 @@ export class McpPermissionServer {
       maxRequestBodySize: this.maxRequestBodySize,
     });
 
+    const scopes =
+      session.mcpSessionRole === 'planner'
+        ? [PERMISSION_MCP_TOOL_NAME, ...PLANNER_MCP_TOOL_NAMES]
+        : [PERMISSION_MCP_TOOL_NAME];
+
     req.auth = {
       token: '[redacted]',
       clientId: session.sessionId,
-      scopes: [PERMISSION_MCP_TOOL_NAME],
+      scopes,
     };
 
     try {
       await mcpServer.connect(transport);
-      await transport.handleRequest(req, res, parsedBody);
+      await transport.handleRequest(req, res, effectiveBody);
     } catch {
       if (!res.headersSent) {
         writeNodeJsonError(res, 400, -32700, 'Bad Request: failed to process MCP JSON-RPC request.');
@@ -776,16 +1122,47 @@ export class McpPermissionServer {
     }
 
     const session = authResult.session;
+    if (session.mcpSessionRole !== 'planner') {
+      let guardBody = parsedBody;
+      if (guardBody === undefined) {
+        const contentType = (request.headers.get('content-type') ?? '').toLowerCase();
+        if (contentType.includes('application/json')) {
+          try {
+            const rawText = await request.clone().text();
+            if (Buffer.byteLength(rawText, 'utf8') <= this.maxRequestBodySize) {
+              guardBody = JSON.parse(rawText) as unknown;
+            }
+          } catch {
+            // Defer malformed or unreadable JSON bodies to transport error handling below.
+          }
+        }
+      }
+      if (guardBody !== undefined) {
+        const guard = evaluateRestrictedPlannerToolGuard(guardBody);
+        if (guard.blocked) {
+          return new Response(JSON.stringify(guard.responsePayload), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+      }
+    }
+
     const mcpServer = this.createSessionMcpServer(session, request.signal);
     const transport = new WebStandardStreamableHTTPServerTransport({
       enableJsonResponse: true,
       maxRequestBodySize: this.maxRequestBodySize,
     });
 
+    const scopes =
+      session.mcpSessionRole === 'planner'
+        ? [PERMISSION_MCP_TOOL_NAME, ...PLANNER_MCP_TOOL_NAMES]
+        : [PERMISSION_MCP_TOOL_NAME];
+
     const authInfo: AuthInfo = {
       token: '[redacted]',
       clientId: session.sessionId,
-      scopes: [PERMISSION_MCP_TOOL_NAME],
+      scopes,
     };
 
     try {
