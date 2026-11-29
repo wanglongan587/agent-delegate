@@ -52,6 +52,12 @@ export interface RequirementExtractorOptions {
   readonly extractionTimeoutMs?: number;
   readonly idGenerator?: () => string;
   readonly now?: () => string;
+  readonly onPlannerHandoff?: (input: {
+    readonly card: RequirementCard;
+    readonly plannerChannel: PlannerChannel;
+    readonly handoffMessage: Message;
+    readonly startPlannerTurn: boolean;
+  }) => Promise<void> | void;
 }
 
 export interface HandoffRequirementCardResult {
@@ -370,6 +376,7 @@ export class RequirementExtractor {
   private readonly extractionTimeoutMs: number;
   private readonly idGenerator: () => string;
   private readonly now: () => string;
+  private readonly onPlannerHandoff: RequirementExtractorOptions['onPlannerHandoff'];
 
   constructor(options: RequirementExtractorOptions) {
     this.store = options.store;
@@ -388,6 +395,7 @@ export class RequirementExtractor {
     this.extractionTimeoutMs = options.extractionTimeoutMs ?? DEFAULT_EXTRACTION_CLI_TIMEOUT_MS;
     this.idGenerator = options.idGenerator ?? (() => `req_${randomUUID()}`);
     this.now = options.now ?? (() => new Date().toISOString());
+    this.onPlannerHandoff = options.onPlannerHandoff;
   }
 
   private buildExtractionPrompt(
@@ -768,6 +776,7 @@ export class RequirementExtractor {
     }
 
     let requestedPlannerId: string | undefined;
+    let startPlannerTurn = false;
     if (rawInput !== undefined) {
       const parsed = HandoffRequirementCardRequestSchema.safeParse(rawInput);
       if (!parsed.success) {
@@ -776,6 +785,7 @@ export class RequirementExtractor {
         });
       }
       requestedPlannerId = parsed.data?.targetPlannerChannelId;
+      startPlannerTurn = parsed.data?.startPlannerTurn === true;
     }
 
     let plannerChannel: PlannerChannel;
@@ -905,6 +915,24 @@ export class RequirementExtractor {
         handoffMessageId: txResult.handoffMessage.id,
       },
     });
+
+    if (startPlannerTurn && this.onPlannerHandoff !== undefined) {
+      try {
+        const hookResult = this.onPlannerHandoff({
+          card: txResult.card,
+          plannerChannel,
+          handoffMessage: txResult.handoffMessage,
+          startPlannerTurn: true,
+        });
+        if (hookResult !== undefined) {
+          void Promise.resolve(hookResult).catch(() => {
+            // Async planner wakeup errors are surfaced on the EventBus / planner channel.
+          });
+        }
+      } catch {
+        // Keep synchronous handoff deterministic; wakeup errors do not roll back the committed handoff.
+      }
+    }
 
     return {
       card: txResult.card,

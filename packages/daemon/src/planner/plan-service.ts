@@ -1,0 +1,1547 @@
+import fs from 'node:fs';
+import {
+  ApprovePlanRequestSchema,
+  type ApprovePlanResponse,
+  ApprovePlanResponseSchema,
+  CancelPlanRequestSchema,
+  type CancelPlanResponse,
+  CancelPlanResponseSchema,
+  ContinueSubtaskRequestSchema,
+  CreatePlanPrRequestSchema,
+  type CreatePlanPrResponse,
+  CreatePlanPrResponseSchema,
+  EntityIdSchema,
+  type ExecutionPlan,
+  GetPlanDiffQuerySchema,
+  GetSubtaskDiffQuerySchema,
+  GetSubtaskLogsQuerySchema,
+  type IntegrationWorktree,
+  IntegrationWorktreeSchema,
+  ListPlansQuerySchema,
+  MergePlanRequestSchema,
+  type MergePlanResponse,
+  MergePlanResponseSchema,
+  type Message,
+  PausePlanRequestSchema,
+  PauseSubtaskRequestSchema,
+  type PlanDetailResponse,
+  PlanDetailResponseSchema,
+  type PlanDiffResponse,
+  PlanDiffResponseSchema,
+  type PlanStateMutationResponse,
+  PlanStateMutationResponseSchema,
+  type PlannerChannel,
+  ReassignSubtaskRequestSchema,
+  type RequirementCard,
+  ResumePlanRequestSchema,
+  type Subtask,
+  type SubtaskLogsResponse,
+  SubtaskLogsResponseSchema,
+  type SubtaskMutationResponse,
+  SubtaskMutationResponseSchema,
+  type SubtaskRun,
+  type SubtaskStatus,
+  type SubtaskWorktree,
+  SubtaskWorktreeSchema,
+  type Workspace,
+  type WorktreeStatus,
+} from '@agent-delegate/shared';
+import type { EventBus } from '../bus/event-bus.js';
+import type { ChannelsRepository } from '../db/repositories/channels.js';
+import type {
+  ExecutionPlansRepository,
+  SubtaskRunsRepository,
+  SubtasksRepository,
+} from '../db/repositories/plans.js';
+import type { RosterAgentsRepository } from '../db/repositories/roster-agents.js';
+import type { SkillsIndexRepository } from '../db/repositories/skills-index.js';
+import type { WorkspacesRepository } from '../db/repositories/workspaces.js';
+import type { SqliteStoreLike } from '../db/row-normalizer.js';
+import { DaemonServiceError } from '../services/service-errors.js';
+import {
+  type DagOrchestrator,
+  isPlanNonTerminalActiveStatus,
+  isSubtaskReadyByDeps,
+} from './dag-orchestrator.js';
+import { type WorktreeManager, WorktreeManagerError } from './worktree-manager.js';
+
+export interface PlanServiceOptions {
+  readonly store: SqliteStoreLike;
+  readonly workspacesRepo: WorkspacesRepository;
+  readonly rosterAgentsRepo: RosterAgentsRepository;
+  readonly skillsIndexRepo: SkillsIndexRepository;
+  readonly channelsRepo: ChannelsRepository;
+  readonly executionPlansRepo: ExecutionPlansRepository;
+  readonly subtasksRepo: SubtasksRepository;
+  readonly subtaskRunsRepo: SubtaskRunsRepository;
+  readonly eventBus: EventBus;
+  readonly worktreeManager: WorktreeManager;
+  readonly orchestrator: DagOrchestrator;
+  readonly now?: () => string;
+}
+
+function rethrowWorktreeError(err: unknown): never {
+  if (err instanceof WorktreeManagerError) {
+    throw new DaemonServiceError(err.statusCode, err.code, err.message, {
+      ...(err.details !== undefined ? { details: err.details } : {}),
+      cause: err,
+    });
+  }
+  throw err;
+}
+
+/**
+ * Coordinates M5 ExecutionPlan & Subtask lifecycle REST operations, Git worktree integration,
+ * and M4 PlannerChannel / RequirementCard handoff hooks.
+ */
+export class PlanService {
+  private readonly store: SqliteStoreLike;
+  private readonly workspacesRepo: WorkspacesRepository;
+  private readonly rosterAgentsRepo: RosterAgentsRepository;
+  private readonly skillsIndexRepo: SkillsIndexRepository;
+  private readonly channelsRepo: ChannelsRepository;
+  private readonly executionPlansRepo: ExecutionPlansRepository;
+  private readonly subtasksRepo: SubtasksRepository;
+  private readonly subtaskRunsRepo: SubtaskRunsRepository;
+  private readonly eventBus: EventBus;
+  private readonly worktreeManager: WorktreeManager;
+  private readonly orchestrator: DagOrchestrator;
+  private readonly now: () => string;
+
+  constructor(options: PlanServiceOptions) {
+    this.store = options.store;
+    this.workspacesRepo = options.workspacesRepo;
+    this.rosterAgentsRepo = options.rosterAgentsRepo;
+    this.skillsIndexRepo = options.skillsIndexRepo;
+    this.channelsRepo = options.channelsRepo;
+    this.executionPlansRepo = options.executionPlansRepo;
+    this.subtasksRepo = options.subtasksRepo;
+    this.subtaskRunsRepo = options.subtaskRunsRepo;
+    this.eventBus = options.eventBus;
+    this.worktreeManager = options.worktreeManager;
+    this.orchestrator = options.orchestrator;
+    this.now = options.now ?? (() => new Date().toISOString());
+  }
+
+  private parseEntityId(rawId: string, label: string): string {
+    const parsed = EntityIdSchema.safeParse(rawId);
+    if (!parsed.success) {
+      throw new DaemonServiceError(400, 'INVALID_ID', `Invalid ${label} id "${String(rawId)}".`, {
+        details: parsed.error.issues,
+      });
+    }
+    return parsed.data;
+  }
+
+  private requirePlan(planId: string): ExecutionPlan {
+    const validId = this.parseEntityId(planId, 'plan');
+    const plan = this.executionPlansRepo.findById(validId);
+    if (plan === null) {
+      throw new DaemonServiceError(404, 'PLAN_NOT_FOUND', `ExecutionPlan "${validId}" not found.`);
+    }
+    return plan;
+  }
+
+  private requireSubtask(subtaskId: string): Subtask {
+    const validId = this.parseEntityId(subtaskId, 'subtask');
+    const subtask = this.subtasksRepo.findById(validId);
+    if (subtask === null) {
+      throw new DaemonServiceError(404, 'SUBTASK_NOT_FOUND', `Subtask "${validId}" not found.`);
+    }
+    return subtask;
+  }
+
+  private requireWorkspace(workspaceId: string): Workspace {
+    const validId = this.parseEntityId(workspaceId, 'workspace');
+    const ws = this.workspacesRepo.findById(validId);
+    if (ws === null) {
+      throw new DaemonServiceError(404, 'WORKSPACE_NOT_FOUND', `Workspace "${validId}" not found.`);
+    }
+    return ws;
+  }
+
+  private buildIntegrationWorktree(
+    plan: ExecutionPlan,
+    workspace: Workspace,
+  ): IntegrationWorktree | null {
+    if (
+      workspace.repoPath === null ||
+      plan.targetBranch === null ||
+      plan.baseRef === null ||
+      plan.baselineMode === null ||
+      plan.integrationBranch === null ||
+      plan.integrationWorktreePath === null
+    ) {
+      return null;
+    }
+
+    const existsOnDisk = fs.existsSync(plan.integrationWorktreePath);
+    let status: WorktreeStatus;
+    if (plan.status === 'merged') {
+      status = 'merged';
+    } else if (plan.status === 'failed') {
+      status = 'failed';
+    } else if (!existsOnDisk) {
+      status = 'cleaned';
+    } else {
+      status = 'active';
+    }
+
+    const cleanedAt =
+      plan.mergedAt ?? (status === 'cleaned' ? plan.updatedAt : null);
+
+    return IntegrationWorktreeSchema.parse({
+      planId: plan.id,
+      workspaceId: plan.workspaceId,
+      repoPath: workspace.repoPath,
+      targetBranch: plan.targetBranch,
+      baseRef: plan.baseRef,
+      baselineMode: plan.baselineMode,
+      dirtySnapshotCommit: plan.dirtySnapshotCommit,
+      branchName: plan.integrationBranch,
+      worktreePath: plan.integrationWorktreePath,
+      status,
+      createdAt: plan.approvedAt ?? plan.createdAt,
+      cleanedAt,
+    });
+  }
+
+  private buildSubtaskWorktrees(
+    plan: ExecutionPlan,
+    subtasks: readonly Subtask[],
+  ): SubtaskWorktree[] {
+    if (plan.integrationBranch === null) {
+      return [];
+    }
+    const out: SubtaskWorktree[] = [];
+    for (const st of subtasks) {
+      if (
+        st.subtaskWorktreePath === null ||
+        st.subtaskBranch === null ||
+        st.baseCommit === null
+      ) {
+        continue;
+      }
+      const existsOnDisk = fs.existsSync(st.subtaskWorktreePath);
+      let status: WorktreeStatus;
+      if (!existsOnDisk) {
+        status = 'cleaned';
+      } else if (st.status === 'merge_conflict') {
+        status = 'conflict';
+      } else if (st.status === 'merged') {
+        status = 'merged';
+      } else if (st.status === 'failed') {
+        status = 'failed';
+      } else {
+        status = 'active';
+      }
+
+      out.push(
+        SubtaskWorktreeSchema.parse({
+          subtaskId: st.id,
+          planId: plan.id,
+          integrationBranch: plan.integrationBranch,
+          baseCommit: st.baseCommit,
+          branchName: st.subtaskBranch,
+          worktreePath: st.subtaskWorktreePath,
+          allowPaths: st.allowPaths,
+          status,
+          createdAt: st.createdAt,
+          cleanedAt: existsOnDisk ? null : st.updatedAt,
+        }),
+      );
+    }
+    return out;
+  }
+
+  listPlans(rawQuery?: unknown): ExecutionPlan[] {
+    let query: { workspaceId?: string; plannerChannelId?: string; status?: ExecutionPlan['status'] } = {};
+    if (rawQuery !== undefined) {
+      const parsed = ListPlansQuerySchema.safeParse(rawQuery);
+      if (!parsed.success) {
+        throw new DaemonServiceError(400, 'INVALID_QUERY', 'Invalid list plans query.', {
+          details: parsed.error.issues,
+        });
+      }
+      query = parsed.data;
+    }
+
+    let plans: ExecutionPlan[];
+    if (query.plannerChannelId !== undefined) {
+      const ch = this.channelsRepo.findById(query.plannerChannelId);
+      if (ch === null) {
+        throw new DaemonServiceError(
+          404,
+          'CHANNEL_NOT_FOUND',
+          `Channel "${query.plannerChannelId}" not found.`,
+        );
+      }
+      plans = this.executionPlansRepo.listByChannel(ch.id);
+      if (query.workspaceId !== undefined) {
+        plans = plans.filter((p) => p.workspaceId === query.workspaceId);
+      }
+    } else if (query.workspaceId !== undefined) {
+      const ws = this.requireWorkspace(query.workspaceId);
+      plans = this.executionPlansRepo.listByWorkspace(ws.id);
+    } else {
+      const allWorkspaces = this.workspacesRepo.list();
+      plans = allWorkspaces.flatMap((ws) => this.executionPlansRepo.listByWorkspace(ws.id));
+      plans.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+    }
+
+    if (query.status !== undefined) {
+      plans = plans.filter((p) => p.status === query.status);
+    }
+    return plans;
+  }
+
+  getPlan(planId: string): PlanDetailResponse {
+    const plan = this.requirePlan(planId);
+    const workspace = this.requireWorkspace(plan.workspaceId);
+    const subtasks = this.subtasksRepo.listByPlan(plan.id);
+    const runs = subtasks.flatMap((st) => this.subtaskRunsRepo.listBySubtask(st.id));
+    const integrationWorktree = this.buildIntegrationWorktree(plan, workspace);
+    const subtaskWorktrees = this.buildSubtaskWorktrees(plan, subtasks);
+
+    return PlanDetailResponseSchema.parse({
+      plan,
+      subtasks,
+      runs,
+      integrationWorktree,
+      subtaskWorktrees,
+    });
+  }
+
+  async approvePlan(planId: string, rawInput?: unknown): Promise<ApprovePlanResponse> {
+    const plan = this.requirePlan(planId);
+    let body: { baselineMode?: 'clean_head' | 'dirty_snapshot'; targetBranch?: string } = {};
+    if (rawInput !== undefined) {
+      const parsed = ApprovePlanRequestSchema.safeParse(rawInput);
+      if (!parsed.success) {
+        throw new DaemonServiceError(400, 'INVALID_BODY', 'Invalid approve plan request.', {
+          details: parsed.error.issues,
+        });
+      }
+      body = parsed.data;
+    }
+
+    if (plan.status !== 'awaiting_approval') {
+      throw new DaemonServiceError(
+        409,
+        'INVALID_PLAN_STATUS',
+        `Plan "${plan.id}" cannot be approved while in status "${plan.status}".`,
+      );
+    }
+
+    const workspace = this.requireWorkspace(plan.workspaceId);
+    if (workspace.repoPath === null) {
+      throw new DaemonServiceError(
+        400,
+        'NOT_GIT_BOUND',
+        `Workspace "${workspace.id}" is not bound to a Git repository.`,
+      );
+    }
+
+    const plannerAgent = this.rosterAgentsRepo.findById(plan.plannerAgentId);
+    if (plannerAgent !== null) {
+      this.orchestrator.assertPlannerAgentCompatible(plannerAgent);
+    }
+
+    let wt: Awaited<ReturnType<WorktreeManager['createIntegrationWorktree']>>;
+    try {
+      wt = await this.worktreeManager.createIntegrationWorktree({
+        planId: plan.id,
+        repoPath: workspace.repoPath,
+        ...(body.targetBranch !== undefined
+          ? { targetBranch: body.targetBranch }
+          : workspace.defaultBranch !== null
+            ? { targetBranch: workspace.defaultBranch }
+            : {}),
+        ...(body.baselineMode !== undefined ? { baselineMode: body.baselineMode } : {}),
+        worktreeInitHook: workspace.worktreeInitHook,
+      });
+    } catch (err) {
+      rethrowWorktreeError(err);
+    }
+
+    const timestamp = this.now();
+    const { updatedPlan, newlyReadySubtasks } = this.store.withTransaction(() => {
+      const nextPlan = this.executionPlansRepo.update(plan.id, {
+        status: 'running',
+        targetBranch: wt.targetBranch,
+        baseRef: wt.baseCommit,
+        baselineMode: wt.baselineMode,
+        dirtySnapshotCommit: wt.dirtySnapshotCommit,
+        integrationBranch: wt.integrationBranch,
+        integrationWorktreePath: wt.integrationWorktreePath,
+        approvedAt: timestamp,
+        updatedAt: timestamp,
+      });
+      if (nextPlan === null) {
+        throw new DaemonServiceError(404, 'PLAN_NOT_FOUND', `ExecutionPlan "${plan.id}" not found.`);
+      }
+
+      const readyList: Array<{ previousStatus: SubtaskStatus; subtask: Subtask }> = [];
+      const subtasks = this.subtasksRepo.listByPlan(plan.id);
+      for (const st of subtasks) {
+        if (st.status === 'pending' && st.dependsOn.length === 0) {
+          const updated = this.subtasksRepo.update(st.id, {
+            status: 'ready',
+            updatedAt: timestamp,
+          });
+          if (updated !== null) {
+            readyList.push({ previousStatus: st.status, subtask: updated });
+          }
+        }
+      }
+
+      return { updatedPlan: nextPlan, newlyReadySubtasks: readyList };
+    });
+
+    const integrationWorktree = IntegrationWorktreeSchema.parse({
+      planId: updatedPlan.id,
+      workspaceId: updatedPlan.workspaceId,
+      repoPath: wt.repoPath,
+      targetBranch: wt.targetBranch,
+      baseRef: wt.baseCommit,
+      baselineMode: wt.baselineMode,
+      dirtySnapshotCommit: wt.dirtySnapshotCommit,
+      branchName: wt.integrationBranch,
+      worktreePath: wt.integrationWorktreePath,
+      status: 'active',
+      createdAt: wt.createdAt,
+      cleanedAt: null,
+    });
+
+    this.eventBus.publish({
+      event_type: 'worktree.integration_created',
+      workspace_id: updatedPlan.workspaceId,
+      channel_id: updatedPlan.plannerChannelId,
+      created_at: wt.createdAt,
+      payload: { integrationWorktree },
+    });
+    this.eventBus.publish({
+      event_type: 'plan.status_changed',
+      workspace_id: updatedPlan.workspaceId,
+      channel_id: updatedPlan.plannerChannelId,
+      created_at: timestamp,
+      payload: {
+        planId: updatedPlan.id,
+        workspaceId: updatedPlan.workspaceId,
+        plannerChannelId: updatedPlan.plannerChannelId,
+        previousStatus: plan.status,
+        status: updatedPlan.status,
+      },
+    });
+    for (const item of newlyReadySubtasks) {
+      this.eventBus.publish({
+        event_type: 'subtask.status_changed',
+        workspace_id: updatedPlan.workspaceId,
+        channel_id: updatedPlan.plannerChannelId,
+        payload: {
+          planId: updatedPlan.id,
+          subtask: item.subtask,
+          previousStatus: item.previousStatus,
+        },
+      });
+    }
+
+    this.orchestrator.enqueueWakeup({
+      plannerChannelId: updatedPlan.plannerChannelId,
+      planId: updatedPlan.id,
+      trigger: 'plan_approved',
+      note: `Plan "${updatedPlan.title}" approved by user.`,
+    });
+
+    const dispatchedSubtaskIds = await this.orchestrator.scheduleReadySubtasks(updatedPlan.id);
+
+    return ApprovePlanResponseSchema.parse({
+      plan: updatedPlan,
+      integrationWorktree,
+      dispatchedSubtaskIds,
+    });
+  }
+
+  async pausePlan(planId: string, rawInput?: unknown): Promise<PlanStateMutationResponse> {
+    const plan = this.requirePlan(planId);
+    let reason: string | undefined;
+    let abortRunningSubtasks = false;
+    if (rawInput !== undefined) {
+      const parsed = PausePlanRequestSchema.safeParse(rawInput);
+      if (!parsed.success) {
+        throw new DaemonServiceError(400, 'INVALID_BODY', 'Invalid pause plan request.', {
+          details: parsed.error.issues,
+        });
+      }
+      reason = parsed.data.reason;
+      abortRunningSubtasks = parsed.data.abortRunningSubtasks;
+    }
+
+    if (plan.status !== 'running') {
+      throw new DaemonServiceError(
+        409,
+        'INVALID_PLAN_STATUS',
+        `Plan "${plan.id}" cannot be paused while in status "${plan.status}".`,
+      );
+    }
+
+    const timestamp = this.now();
+    const updatedPlan =
+      this.executionPlansRepo.update(plan.id, {
+        status: 'paused',
+        updatedAt: timestamp,
+      }) ?? plan;
+
+    await this.orchestrator.abortPlannerChannel(plan.plannerChannelId);
+
+    if (abortRunningSubtasks) {
+      await this.orchestrator.abortPlanExecutions(plan.id, 'pause');
+      const currentSubtasks = this.subtasksRepo.listByPlan(plan.id);
+      for (const st of currentSubtasks) {
+        if (st.status === 'running') {
+          const pausedSt = this.subtasksRepo.update(st.id, {
+            status: 'paused',
+            updatedAt: timestamp,
+          });
+          if (pausedSt !== null) {
+            this.eventBus.publish({
+              event_type: 'subtask.status_changed',
+              workspace_id: updatedPlan.workspaceId,
+              channel_id: updatedPlan.plannerChannelId,
+              payload: {
+                planId: updatedPlan.id,
+                subtask: pausedSt,
+                previousStatus: st.status,
+              },
+            });
+          }
+        }
+      }
+    }
+
+    this.eventBus.publish({
+      event_type: 'plan.status_changed',
+      workspace_id: updatedPlan.workspaceId,
+      channel_id: updatedPlan.plannerChannelId,
+      created_at: timestamp,
+      payload: {
+        planId: updatedPlan.id,
+        workspaceId: updatedPlan.workspaceId,
+        plannerChannelId: updatedPlan.plannerChannelId,
+        previousStatus: plan.status,
+        status: updatedPlan.status,
+        ...(reason !== undefined ? { reason } : {}),
+      },
+    });
+
+    const subtasks = this.subtasksRepo.listByPlan(updatedPlan.id);
+    return PlanStateMutationResponseSchema.parse({
+      plan: updatedPlan,
+      subtasks,
+    });
+  }
+
+  async resumePlan(planId: string, rawInput?: unknown): Promise<PlanStateMutationResponse> {
+    const plan = this.requirePlan(planId);
+    let note: string | undefined;
+    if (rawInput !== undefined) {
+      const parsed = ResumePlanRequestSchema.safeParse(rawInput);
+      if (!parsed.success) {
+        throw new DaemonServiceError(400, 'INVALID_BODY', 'Invalid resume plan request.', {
+          details: parsed.error.issues,
+        });
+      }
+      note = parsed.data.note;
+    }
+
+    if (plan.status !== 'paused') {
+      throw new DaemonServiceError(
+        409,
+        'INVALID_PLAN_STATUS',
+        `Plan "${plan.id}" cannot be resumed while in status "${plan.status}".`,
+      );
+    }
+
+    const timestamp = this.now();
+    const { updatedPlan, resumedSubtasks } = this.store.withTransaction(() => {
+      const nextPlan =
+        this.executionPlansRepo.update(plan.id, {
+          status: 'running',
+          updatedAt: timestamp,
+        }) ?? plan;
+
+      const all = this.subtasksRepo.listByPlan(plan.id);
+      const byId = new Map(all.map((s) => [s.id, s]));
+      const resumed: Array<{ previousStatus: SubtaskStatus; subtask: Subtask }> = [];
+
+      for (const st of all) {
+        if (st.status === 'paused') {
+          const targetStatus: SubtaskStatus = isSubtaskReadyByDeps(st, byId) ? 'ready' : 'pending';
+          const updated = this.subtasksRepo.update(st.id, {
+            status: targetStatus,
+            updatedAt: timestamp,
+          });
+          if (updated !== null) {
+            byId.set(updated.id, updated);
+            resumed.push({ previousStatus: st.status, subtask: updated });
+          }
+        }
+      }
+      return { updatedPlan: nextPlan, resumedSubtasks: resumed };
+    });
+
+    this.eventBus.publish({
+      event_type: 'plan.status_changed',
+      workspace_id: updatedPlan.workspaceId,
+      channel_id: updatedPlan.plannerChannelId,
+      created_at: timestamp,
+      payload: {
+        planId: updatedPlan.id,
+        workspaceId: updatedPlan.workspaceId,
+        plannerChannelId: updatedPlan.plannerChannelId,
+        previousStatus: plan.status,
+        status: updatedPlan.status,
+        ...(note !== undefined ? { reason: note } : {}),
+      },
+    });
+    for (const item of resumedSubtasks) {
+      this.eventBus.publish({
+        event_type: 'subtask.status_changed',
+        workspace_id: updatedPlan.workspaceId,
+        channel_id: updatedPlan.plannerChannelId,
+        payload: {
+          planId: updatedPlan.id,
+          subtask: item.subtask,
+          previousStatus: item.previousStatus,
+        },
+      });
+    }
+
+    this.orchestrator.advanceReadySubtasks(updatedPlan.id);
+    await this.orchestrator.scheduleReadySubtasks(updatedPlan.id);
+
+    const subtasks = this.subtasksRepo.listByPlan(updatedPlan.id);
+    return PlanStateMutationResponseSchema.parse({
+      plan: updatedPlan,
+      subtasks,
+    });
+  }
+
+  async cancelPlan(planId: string, rawInput?: unknown): Promise<CancelPlanResponse> {
+    const plan = this.requirePlan(planId);
+    let reason: string | undefined;
+    let cleanupWorktrees = true;
+    if (rawInput !== undefined) {
+      const parsed = CancelPlanRequestSchema.safeParse(rawInput);
+      if (!parsed.success) {
+        throw new DaemonServiceError(400, 'INVALID_BODY', 'Invalid cancel plan request.', {
+          details: parsed.error.issues,
+        });
+      }
+      reason = parsed.data.reason;
+      cleanupWorktrees = parsed.data.cleanupWorktrees;
+    }
+
+    if (plan.status === 'merged' || plan.status === 'cancelled') {
+      throw new DaemonServiceError(
+        409,
+        'INVALID_PLAN_STATUS',
+        `Plan "${plan.id}" cannot be cancelled while in status "${plan.status}".`,
+      );
+    }
+
+    await this.orchestrator.abortPlannerChannel(plan.plannerChannelId);
+    await this.orchestrator.abortPlanExecutions(plan.id, 'cancel');
+
+    const preCancelSubtasks = this.subtasksRepo.listByPlan(plan.id);
+    for (const st of preCancelSubtasks) {
+      await this.orchestrator.disposeSubtaskSession(st);
+    }
+
+    const workspace = this.workspacesRepo.findById(plan.workspaceId);
+    let cleanedWorktreePaths: string[] = [];
+    if (
+      cleanupWorktrees &&
+      workspace !== null &&
+      workspace.repoPath !== null &&
+      (plan.integrationBranch !== null || plan.integrationWorktreePath !== null)
+    ) {
+      try {
+        const cleanup = await this.worktreeManager.cleanupPlanWorktrees({
+          planId: plan.id,
+          repoPath: workspace.repoPath,
+          integrationWorktreePath: plan.integrationWorktreePath,
+          integrationBranch: plan.integrationBranch,
+          subtaskWorktrees: preCancelSubtasks
+            .filter((s) => s.subtaskWorktreePath !== null && s.subtaskBranch !== null)
+            .map((s) => ({
+              subtaskWorktreePath: s.subtaskWorktreePath!,
+              subtaskBranch: s.subtaskBranch!,
+            })),
+        });
+        cleanedWorktreePaths = [...cleanup.cleanedWorktreePaths];
+      } catch (err) {
+        rethrowWorktreeError(err);
+      }
+    }
+
+    const timestamp = this.now();
+    const { updatedPlan, cancelledSubtasks, updatedChannel } = this.store.withTransaction(() => {
+      const nextPlan =
+        this.executionPlansRepo.update(plan.id, {
+          status: 'cancelled',
+          updatedAt: timestamp,
+        }) ?? plan;
+
+      const changed: Array<{ previousStatus: SubtaskStatus; subtask: Subtask }> = [];
+      for (const st of this.subtasksRepo.listByPlan(plan.id)) {
+        if (st.status !== 'merged' && st.status !== 'cancelled') {
+          const updatedSt = this.subtasksRepo.update(st.id, {
+            status: 'cancelled',
+            updatedAt: timestamp,
+          });
+          if (updatedSt !== null) {
+            changed.push({ previousStatus: st.status, subtask: updatedSt });
+          }
+        }
+      }
+
+      const ch = this.channelsRepo.findById(plan.plannerChannelId);
+      const nextChannel =
+        ch !== null && ch.type === 'planner' && ch.activePlanId === plan.id
+          ? this.channelsRepo.update(ch.id, { activePlanId: null, updatedAt: timestamp })
+          : null;
+
+      return { updatedPlan: nextPlan, cancelledSubtasks: changed, updatedChannel: nextChannel };
+    });
+
+    for (const item of cancelledSubtasks) {
+      this.eventBus.publish({
+        event_type: 'subtask.status_changed',
+        workspace_id: updatedPlan.workspaceId,
+        channel_id: updatedPlan.plannerChannelId,
+        payload: {
+          planId: updatedPlan.id,
+          subtask: item.subtask,
+          previousStatus: item.previousStatus,
+        },
+      });
+    }
+
+    for (const cleanedPath of cleanedWorktreePaths) {
+      this.eventBus.publish({
+        event_type: 'worktree.cleaned',
+        workspace_id: updatedPlan.workspaceId,
+        channel_id: updatedPlan.plannerChannelId,
+        payload: {
+          planId: updatedPlan.id,
+          subtaskId: null,
+          worktreePath: cleanedPath,
+          branchName: null,
+        },
+      });
+    }
+
+    this.eventBus.publish({
+      event_type: 'plan.status_changed',
+      workspace_id: updatedPlan.workspaceId,
+      channel_id: updatedPlan.plannerChannelId,
+      created_at: timestamp,
+      payload: {
+        planId: updatedPlan.id,
+        workspaceId: updatedPlan.workspaceId,
+        plannerChannelId: updatedPlan.plannerChannelId,
+        previousStatus: plan.status,
+        status: updatedPlan.status,
+        ...(reason !== undefined ? { reason } : {}),
+      },
+    });
+
+    if (updatedChannel !== null) {
+      this.eventBus.publish({
+        event_type: 'channel.updated',
+        workspace_id: updatedChannel.workspaceId,
+        channel_id: updatedChannel.id,
+        created_at: timestamp,
+        payload: { channel: updatedChannel },
+      });
+    }
+
+    return CancelPlanResponseSchema.parse({
+      plan: updatedPlan,
+      subtasks: this.subtasksRepo.listByPlan(updatedPlan.id),
+      cleanedWorktreePaths,
+    });
+  }
+
+  async getPlanDiff(planId: string, rawQuery?: unknown): Promise<PlanDiffResponse> {
+    const plan = this.requirePlan(planId);
+    let query: { subtaskId?: string; statOnly: boolean } = { statOnly: false };
+    if (rawQuery !== undefined) {
+      const parsed = GetPlanDiffQuerySchema.safeParse(rawQuery);
+      if (!parsed.success) {
+        throw new DaemonServiceError(400, 'INVALID_QUERY', 'Invalid plan diff query.', {
+          details: parsed.error.issues,
+        });
+      }
+      query = parsed.data;
+    }
+
+    if (query.subtaskId !== undefined) {
+      const subtask = this.requireSubtask(query.subtaskId);
+      if (subtask.planId !== plan.id) {
+        throw new DaemonServiceError(
+          404,
+          'SUBTASK_NOT_FOUND',
+          `Subtask "${subtask.id}" does not belong to plan "${plan.id}".`,
+        );
+      }
+      return this.getSubtaskDiff(subtask.id, { statOnly: query.statOnly });
+    }
+
+    const workspace = this.requireWorkspace(plan.workspaceId);
+    if (
+      workspace.repoPath === null ||
+      plan.baseRef === null ||
+      plan.integrationBranch === null
+    ) {
+      throw new DaemonServiceError(
+        409,
+        'WORKTREE_NOT_INITIALIZED',
+        `Plan "${plan.id}" does not have an initialized Git integration worktree.`,
+      );
+    }
+
+    try {
+      const diff = await this.worktreeManager.getPlanDiff({
+        repoPath: workspace.repoPath,
+        integrationWorktreePath: plan.integrationWorktreePath,
+        baseRef: plan.baseRef,
+        dirtySnapshotCommit: plan.dirtySnapshotCommit,
+        integrationBranch: plan.integrationBranch,
+        statOnly: query.statOnly,
+      });
+
+      return PlanDiffResponseSchema.parse({
+        planId: plan.id,
+        subtaskId: null,
+        baseRef: diff.baseRef,
+        headRef: diff.headRef,
+        dirtySnapshotCommit: diff.dirtySnapshotCommit,
+        files: diff.files,
+        unifiedDiff: diff.unifiedDiff,
+        truncated: diff.truncated,
+      });
+    } catch (err) {
+      rethrowWorktreeError(err);
+    }
+  }
+
+  async mergePlan(planId: string, rawInput?: unknown): Promise<MergePlanResponse> {
+    const plan = this.requirePlan(planId);
+    let body: { strategy: 'squash' | 'merge_commit' | 'ff_only'; commitMessage?: string; cleanupWorktrees: boolean } = {
+      strategy: 'merge_commit',
+      cleanupWorktrees: true,
+    };
+    if (rawInput !== undefined) {
+      const parsed = MergePlanRequestSchema.safeParse(rawInput);
+      if (!parsed.success) {
+        throw new DaemonServiceError(400, 'INVALID_BODY', 'Invalid merge plan request.', {
+          details: parsed.error.issues,
+        });
+      }
+      body = parsed.data;
+    }
+
+    if (plan.status !== 'ready_to_merge') {
+      throw new DaemonServiceError(
+        409,
+        'INVALID_PLAN_STATUS',
+        `Plan "${plan.id}" must be "ready_to_merge" before merging (current status: "${plan.status}").`,
+      );
+    }
+
+    const workspace = this.requireWorkspace(plan.workspaceId);
+    if (
+      workspace.repoPath === null ||
+      plan.targetBranch === null ||
+      plan.integrationBranch === null ||
+      plan.integrationWorktreePath === null
+    ) {
+      throw new DaemonServiceError(
+        400,
+        'NOT_GIT_BOUND',
+        `Plan "${plan.id}" is missing Git target or integration worktree metadata.`,
+      );
+    }
+
+    let mergeRes: Awaited<ReturnType<WorktreeManager['mergeIntegrationToTarget']>>;
+    try {
+      mergeRes = await this.worktreeManager.mergeIntegrationToTarget({
+        planId: plan.id,
+        repoPath: workspace.repoPath,
+        targetBranch: plan.targetBranch,
+        integrationBranch: plan.integrationBranch,
+        integrationWorktreePath: plan.integrationWorktreePath,
+        strategy: body.strategy,
+        ...(body.commitMessage !== undefined ? { commitMessage: body.commitMessage } : {}),
+        cleanupWorktrees: body.cleanupWorktrees,
+      });
+    } catch (err) {
+      rethrowWorktreeError(err);
+    }
+
+    for (const st of this.subtasksRepo.listByPlan(plan.id)) {
+      await this.orchestrator.disposeSubtaskSession(st);
+    }
+
+    const timestamp = this.now();
+    const { updatedPlan, updatedChannel } = this.store.withTransaction(() => {
+      const nextPlan =
+        this.executionPlansRepo.update(plan.id, {
+          status: 'merged',
+          mergedAt: timestamp,
+          updatedAt: timestamp,
+        }) ?? plan;
+
+      const ch = this.channelsRepo.findById(plan.plannerChannelId);
+      const nextCh =
+        ch !== null && ch.type === 'planner' && ch.activePlanId === plan.id
+          ? this.channelsRepo.update(ch.id, { activePlanId: null, updatedAt: timestamp })
+          : null;
+
+      return { updatedPlan: nextPlan, updatedChannel: nextCh };
+    });
+
+    this.eventBus.publish({
+      event_type: 'plan.status_changed',
+      workspace_id: updatedPlan.workspaceId,
+      channel_id: updatedPlan.plannerChannelId,
+      created_at: timestamp,
+      payload: {
+        planId: updatedPlan.id,
+        workspaceId: updatedPlan.workspaceId,
+        plannerChannelId: updatedPlan.plannerChannelId,
+        previousStatus: plan.status,
+        status: updatedPlan.status,
+      },
+    });
+    this.eventBus.publish({
+      event_type: 'plan.merged',
+      workspace_id: updatedPlan.workspaceId,
+      channel_id: updatedPlan.plannerChannelId,
+      created_at: timestamp,
+      payload: {
+        plan: updatedPlan,
+        mergedCommit: mergeRes.mergedCommit,
+        targetBranch: mergeRes.targetBranch,
+      },
+    });
+    if (updatedChannel !== null) {
+      this.eventBus.publish({
+        event_type: 'channel.updated',
+        workspace_id: updatedChannel.workspaceId,
+        channel_id: updatedChannel.id,
+        created_at: timestamp,
+        payload: { channel: updatedChannel },
+      });
+    }
+    for (const cleanedPath of mergeRes.cleanedWorktreePaths) {
+      this.eventBus.publish({
+        event_type: 'worktree.cleaned',
+        workspace_id: updatedPlan.workspaceId,
+        channel_id: updatedPlan.plannerChannelId,
+        payload: {
+          planId: updatedPlan.id,
+          subtaskId: null,
+          worktreePath: cleanedPath,
+          branchName: null,
+        },
+      });
+    }
+
+    return MergePlanResponseSchema.parse({
+      plan: updatedPlan,
+      mergedCommit: mergeRes.mergedCommit,
+      targetBranch: mergeRes.targetBranch,
+      cleanedWorktreePaths: [...mergeRes.cleanedWorktreePaths],
+    });
+  }
+
+  async createPlanPr(planId: string, rawInput?: unknown): Promise<CreatePlanPrResponse> {
+    const plan = this.requirePlan(planId);
+    let body: {
+      title?: string;
+      body?: string;
+      baseBranch?: string;
+      remote: string;
+      draft: boolean;
+      cleanupWorktrees: boolean;
+    } = {
+      remote: 'origin',
+      draft: false,
+      cleanupWorktrees: false,
+    };
+    if (rawInput !== undefined) {
+      const parsed = CreatePlanPrRequestSchema.safeParse(rawInput);
+      if (!parsed.success) {
+        throw new DaemonServiceError(400, 'INVALID_BODY', 'Invalid create PR request.', {
+          details: parsed.error.issues,
+        });
+      }
+      body = parsed.data;
+    }
+
+    if (plan.status !== 'ready_to_merge') {
+      throw new DaemonServiceError(
+        409,
+        'INVALID_PLAN_STATUS',
+        `Plan "${plan.id}" must be "ready_to_merge" before creating a PR (current status: "${plan.status}").`,
+      );
+    }
+
+    const workspace = this.requireWorkspace(plan.workspaceId);
+    if (
+      workspace.repoPath === null ||
+      plan.integrationBranch === null ||
+      plan.targetBranch === null
+    ) {
+      throw new DaemonServiceError(
+        400,
+        'NOT_GIT_BOUND',
+        `Plan "${plan.id}" is missing Git repository or branch metadata.`,
+      );
+    }
+
+    const prTitle = body.title ?? plan.title;
+    const prBody =
+      body.body ??
+      [
+        plan.summary,
+        plan.deliverySummary ?? '',
+        plan.verificationNotes ? `Verification:\n${plan.verificationNotes}` : '',
+      ]
+        .filter((s) => s.length > 0)
+        .join('\n\n');
+
+    let prRes: Awaited<ReturnType<WorktreeManager['createPullRequest']>>;
+    try {
+      prRes = await this.worktreeManager.createPullRequest({
+        planId: plan.id,
+        repoPath: workspace.repoPath,
+        integrationBranch: plan.integrationBranch,
+        baseBranch: body.baseBranch ?? plan.targetBranch,
+        title: prTitle,
+        body: prBody,
+        remote: body.remote,
+        draft: body.draft,
+        cleanupWorktrees: body.cleanupWorktrees,
+      });
+    } catch (err) {
+      rethrowWorktreeError(err);
+    }
+
+    if (body.cleanupWorktrees) {
+      for (const st of this.subtasksRepo.listByPlan(plan.id)) {
+        await this.orchestrator.disposeSubtaskSession(st);
+      }
+      for (const cleanedPath of prRes.cleanedWorktreePaths) {
+        this.eventBus.publish({
+          event_type: 'worktree.cleaned',
+          workspace_id: plan.workspaceId,
+          channel_id: plan.plannerChannelId,
+          payload: {
+            planId: plan.id,
+            subtaskId: null,
+            worktreePath: cleanedPath,
+            branchName: null,
+          },
+        });
+      }
+    }
+
+    this.eventBus.publish({
+      event_type: 'plan.pr_created',
+      workspace_id: plan.workspaceId,
+      channel_id: plan.plannerChannelId,
+      payload: {
+        planId: plan.id,
+        workspaceId: plan.workspaceId,
+        headBranch: prRes.headBranch,
+        baseBranch: prRes.baseBranch,
+        prUrl: prRes.prUrl,
+        prNumber: prRes.prNumber,
+      },
+    });
+
+    return CreatePlanPrResponseSchema.parse({
+      plan,
+      headBranch: prRes.headBranch,
+      baseBranch: prRes.baseBranch,
+      remote: prRes.remote,
+      prUrl: prRes.prUrl,
+      prNumber: prRes.prNumber,
+      commandRan: prRes.commandRan,
+    });
+  }
+
+  async pauseSubtask(subtaskId: string, rawInput?: unknown): Promise<SubtaskMutationResponse> {
+    const subtask = this.requireSubtask(subtaskId);
+    if (rawInput !== undefined) {
+      const parsed = PauseSubtaskRequestSchema.safeParse(rawInput);
+      if (!parsed.success) {
+        throw new DaemonServiceError(400, 'INVALID_BODY', 'Invalid pause subtask request.', {
+          details: parsed.error.issues,
+        });
+      }
+    }
+
+    const plan = this.requirePlan(subtask.planId);
+    if (plan.status !== 'running' && plan.status !== 'paused') {
+      throw new DaemonServiceError(
+        409,
+        'INVALID_PLAN_STATUS',
+        `Cannot pause subtask "${subtask.id}" while plan "${plan.id}" is "${plan.status}".`,
+      );
+    }
+    if (
+      subtask.status !== 'ready' &&
+      subtask.status !== 'running' &&
+      subtask.status !== 'changes_requested'
+    ) {
+      throw new DaemonServiceError(
+        409,
+        'INVALID_SUBTASK_STATUS',
+        `Subtask "${subtask.id}" cannot be paused while in status "${subtask.status}".`,
+      );
+    }
+
+    await this.orchestrator.abortSubtaskExecution(subtask.id, 'pause');
+
+    const fresh = this.requireSubtask(subtask.id);
+    let finalSubtask = fresh;
+    if (fresh.status !== 'paused') {
+      const timestamp = this.now();
+      finalSubtask =
+        this.subtasksRepo.update(fresh.id, {
+          status: 'paused',
+          updatedAt: timestamp,
+        }) ?? fresh;
+      this.eventBus.publish({
+        event_type: 'subtask.status_changed',
+        workspace_id: plan.workspaceId,
+        channel_id: plan.plannerChannelId,
+        payload: {
+          planId: plan.id,
+          subtask: finalSubtask,
+          previousStatus: fresh.status,
+        },
+      });
+    }
+
+    const runs = this.subtaskRunsRepo.listBySubtask(finalSubtask.id);
+    return SubtaskMutationResponseSchema.parse({
+      subtask: finalSubtask,
+      run: runs[runs.length - 1] ?? null,
+    });
+  }
+
+  async continueSubtask(subtaskId: string, rawInput?: unknown): Promise<SubtaskMutationResponse> {
+    const subtask = this.requireSubtask(subtaskId);
+    let body: { feedback?: string; prompt?: string; resetSession?: boolean } = {};
+    if (rawInput !== undefined) {
+      const parsed = ContinueSubtaskRequestSchema.safeParse(rawInput);
+      if (!parsed.success) {
+        throw new DaemonServiceError(400, 'INVALID_BODY', 'Invalid continue subtask request.', {
+          details: parsed.error.issues,
+        });
+      }
+      body = parsed.data;
+    }
+
+    const plan = this.requirePlan(subtask.planId);
+    if (plan.status !== 'running') {
+      throw new DaemonServiceError(
+        409,
+        'INVALID_PLAN_STATUS',
+        `Cannot continue subtask "${subtask.id}" while plan "${plan.id}" is "${plan.status}".`,
+      );
+    }
+
+    if (
+      subtask.status !== 'paused' &&
+      subtask.status !== 'rate_limited' &&
+      subtask.status !== 'failed' &&
+      subtask.status !== 'changes_requested' &&
+      subtask.status !== 'merge_conflict'
+    ) {
+      throw new DaemonServiceError(
+        409,
+        'INVALID_SUBTASK_STATUS',
+        `Subtask "${subtask.id}" cannot be continued while in status "${subtask.status}".`,
+      );
+    }
+
+    if (body.resetSession === true) {
+      await this.orchestrator.disposeSubtaskSession(subtask);
+    }
+
+    const allSubtasks = this.subtasksRepo.listByPlan(plan.id);
+    const byId = new Map(allSubtasks.map((s) => [s.id, s]));
+    const depsSatisfied = isSubtaskReadyByDeps(subtask, byId);
+    const nextStatus: SubtaskStatus = !depsSatisfied
+      ? 'pending'
+      : body.feedback !== undefined
+        ? 'changes_requested'
+        : 'ready';
+
+    const timestamp = this.now();
+    const updated =
+      this.subtasksRepo.update(subtask.id, {
+        ...(body.prompt !== undefined ? { prompt: body.prompt } : {}),
+        ...(body.feedback !== undefined ? { latestReviewFeedback: body.feedback } : {}),
+        ...(body.resetSession === true ? { cliSessionId: null, sandboxPath: null } : {}),
+        status: nextStatus,
+        updatedAt: timestamp,
+      }) ?? subtask;
+
+    this.eventBus.publish({
+      event_type: 'subtask.status_changed',
+      workspace_id: plan.workspaceId,
+      channel_id: plan.plannerChannelId,
+      payload: {
+        planId: plan.id,
+        subtask: updated,
+        previousStatus: subtask.status,
+      },
+    });
+
+    await this.orchestrator.scheduleReadySubtasks(plan.id);
+
+    const freshSubtask = this.requireSubtask(subtask.id);
+    const runs = this.subtaskRunsRepo.listBySubtask(freshSubtask.id);
+    return SubtaskMutationResponseSchema.parse({
+      subtask: freshSubtask,
+      run: runs[runs.length - 1] ?? null,
+    });
+  }
+
+  async reassignSubtask(subtaskId: string, rawInput: unknown): Promise<SubtaskMutationResponse> {
+    const subtask = this.requireSubtask(subtaskId);
+    const parsed = ReassignSubtaskRequestSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      throw new DaemonServiceError(400, 'INVALID_BODY', 'Invalid reassign subtask request.', {
+        details: parsed.error.issues,
+      });
+    }
+    const body = parsed.data;
+
+    const plan = this.requirePlan(subtask.planId);
+    if (
+      plan.status !== 'awaiting_approval' &&
+      plan.status !== 'running' &&
+      plan.status !== 'paused'
+    ) {
+      throw new DaemonServiceError(
+        409,
+        'INVALID_PLAN_STATUS',
+        `Cannot reassign subtask "${subtask.id}" while plan "${plan.id}" is "${plan.status}".`,
+      );
+    }
+    if (
+      subtask.status === 'running' ||
+      subtask.status === 'merged' ||
+      subtask.status === 'cancelled'
+    ) {
+      throw new DaemonServiceError(
+        409,
+        'INVALID_SUBTASK_STATUS',
+        `Subtask "${subtask.id}" cannot be reassigned while in status "${subtask.status}".`,
+      );
+    }
+
+    if (body.assigneeRosterId !== undefined && body.assigneeRosterId !== null) {
+      const agent = this.rosterAgentsRepo.findById(body.assigneeRosterId);
+      if (agent === null) {
+        throw new DaemonServiceError(
+          404,
+          'ROSTER_AGENT_NOT_FOUND',
+          `RosterAgent "${body.assigneeRosterId}" not found.`,
+        );
+      }
+      if (!agent.enabled) {
+        throw new DaemonServiceError(
+          400,
+          'ROSTER_AGENT_DISABLED',
+          `RosterAgent "${agent.id}" is disabled.`,
+        );
+      }
+    }
+    if (body.ephemeralSpec !== undefined && body.ephemeralSpec !== null) {
+      for (const skillId of body.ephemeralSpec.skillIds) {
+        if (this.skillsIndexRepo.findById(skillId) === null) {
+          throw new DaemonServiceError(400, 'UNKNOWN_SKILL', `Unknown skill id "${skillId}".`);
+        }
+      }
+    }
+
+    await this.orchestrator.disposeSubtaskSession(subtask);
+
+    const workspace = this.requireWorkspace(plan.workspaceId);
+    let nextBaseCommit = subtask.baseCommit;
+    let nextSubtaskBranch = subtask.subtaskBranch;
+    let nextSubtaskWorktreePath = subtask.subtaskWorktreePath;
+
+    if (
+      !body.keepChanges &&
+      workspace.repoPath !== null &&
+      plan.integrationWorktreePath !== null &&
+      plan.integrationBranch !== null &&
+      subtask.subtaskWorktreePath !== null &&
+      fs.existsSync(subtask.subtaskWorktreePath)
+    ) {
+      try {
+        const resetRes = await this.worktreeManager.resetSubtaskWorktree({
+          planId: plan.id,
+          subtaskId: subtask.id,
+          repoPath: workspace.repoPath,
+          integrationWorktreePath: plan.integrationWorktreePath,
+          integrationBranch: plan.integrationBranch,
+          worktreeInitHook: workspace.worktreeInitHook,
+        });
+        nextBaseCommit = resetRes.baseCommit;
+        nextSubtaskBranch = resetRes.subtaskBranch;
+        nextSubtaskWorktreePath = resetRes.subtaskWorktreePath;
+      } catch (err) {
+        rethrowWorktreeError(err);
+      }
+    }
+
+    const allSubtasks = this.subtasksRepo.listByPlan(plan.id);
+    const byId = new Map(allSubtasks.map((s) => [s.id, s]));
+    const depsSatisfied = isSubtaskReadyByDeps(subtask, byId);
+    const nextStatus: SubtaskStatus =
+      plan.status === 'running' ? (depsSatisfied ? 'ready' : 'pending') : subtask.status;
+
+    const timestamp = this.now();
+    const updated =
+      this.subtasksRepo.update(subtask.id, {
+        assigneeRosterId: body.assigneeRosterId ?? null,
+        ephemeralSpec: body.ephemeralSpec ?? null,
+        ...(body.prompt !== undefined ? { prompt: body.prompt } : {}),
+        ...(body.verifyCommand !== undefined ? { verifyCommand: body.verifyCommand } : {}),
+        ...(body.feedback !== undefined ? { latestReviewFeedback: body.feedback } : {}),
+        cliSessionId: null,
+        sandboxPath: null,
+        baseCommit: nextBaseCommit,
+        subtaskBranch: nextSubtaskBranch,
+        subtaskWorktreePath: nextSubtaskWorktreePath,
+        status: nextStatus,
+        updatedAt: timestamp,
+      }) ?? subtask;
+
+    if (updated.status !== subtask.status) {
+      this.eventBus.publish({
+        event_type: 'subtask.status_changed',
+        workspace_id: plan.workspaceId,
+        channel_id: plan.plannerChannelId,
+        payload: {
+          planId: plan.id,
+          subtask: updated,
+          previousStatus: subtask.status,
+        },
+      });
+    }
+
+    if (plan.status === 'running') {
+      await this.orchestrator.scheduleReadySubtasks(plan.id);
+    }
+
+    const freshSubtask = this.requireSubtask(subtask.id);
+    const runs = this.subtaskRunsRepo.listBySubtask(freshSubtask.id);
+    return SubtaskMutationResponseSchema.parse({
+      subtask: freshSubtask,
+      run: runs[runs.length - 1] ?? null,
+    });
+  }
+
+  async getSubtaskDiff(subtaskId: string, rawQuery?: unknown): Promise<PlanDiffResponse> {
+    const subtask = this.requireSubtask(subtaskId);
+    let statOnly = false;
+    if (rawQuery !== undefined) {
+      const parsed = GetSubtaskDiffQuerySchema.safeParse(rawQuery);
+      if (!parsed.success) {
+        throw new DaemonServiceError(400, 'INVALID_QUERY', 'Invalid subtask diff query.', {
+          details: parsed.error.issues,
+        });
+      }
+      statOnly = parsed.data.statOnly;
+    }
+
+    const plan = this.requirePlan(subtask.planId);
+    const workspace = this.requireWorkspace(plan.workspaceId);
+
+    if (
+      subtask.baseCommit === null ||
+      subtask.subtaskBranch === null ||
+      subtask.subtaskWorktreePath === null
+    ) {
+      throw new DaemonServiceError(
+        409,
+        'WORKTREE_NOT_INITIALIZED',
+        `Subtask "${subtask.id}" has no initialized worktree.`,
+      );
+    }
+
+    try {
+      const diff = await this.worktreeManager.getSubtaskDiff({
+        ...(workspace.repoPath !== null ? { repoPath: workspace.repoPath } : {}),
+        integrationWorktreePath: plan.integrationWorktreePath,
+        subtaskWorktreePath: subtask.subtaskWorktreePath,
+        subtaskBranch: subtask.subtaskBranch,
+        baseCommit: subtask.baseCommit,
+        mergedCommit: subtask.mergedCommit,
+        ...(plan.integrationBranch !== null ? { integrationBranch: plan.integrationBranch } : {}),
+        statOnly,
+      });
+
+      return PlanDiffResponseSchema.parse({
+        planId: plan.id,
+        subtaskId: subtask.id,
+        baseRef: diff.baseRef,
+        headRef: diff.headRef,
+        dirtySnapshotCommit: null,
+        files: diff.files,
+        unifiedDiff: diff.unifiedDiff,
+        truncated: diff.truncated,
+      });
+    } catch (err) {
+      rethrowWorktreeError(err);
+    }
+  }
+
+  getSubtaskLogs(subtaskId: string, rawQuery?: unknown): SubtaskLogsResponse {
+    const subtask = this.requireSubtask(subtaskId);
+    let query: { runId?: string; attemptNumber?: number; tailLines: number } = { tailLines: 200 };
+    if (rawQuery !== undefined) {
+      const parsed = GetSubtaskLogsQuerySchema.safeParse(rawQuery);
+      if (!parsed.success) {
+        throw new DaemonServiceError(400, 'INVALID_QUERY', 'Invalid subtask logs query.', {
+          details: parsed.error.issues,
+        });
+      }
+      query = parsed.data;
+    }
+
+    const runs = this.subtaskRunsRepo.listBySubtask(subtask.id);
+    let targetRun: SubtaskRun | null = null;
+    if (query.runId !== undefined) {
+      targetRun = runs.find((r) => r.id === query.runId) ?? null;
+      if (targetRun === null) {
+        throw new DaemonServiceError(
+          404,
+          'SUBTASK_RUN_NOT_FOUND',
+          `SubtaskRun "${query.runId}" not found for subtask "${subtask.id}".`,
+        );
+      }
+    } else if (query.attemptNumber !== undefined) {
+      targetRun = runs.find((r) => r.attemptNumber === query.attemptNumber) ?? null;
+      if (targetRun === null) {
+        throw new DaemonServiceError(
+          404,
+          'SUBTASK_RUN_NOT_FOUND',
+          `SubtaskRun attempt #${query.attemptNumber} not found for subtask "${subtask.id}".`,
+        );
+      }
+    } else {
+      targetRun = runs[runs.length - 1] ?? null;
+    }
+
+    const entries =
+      targetRun !== null
+        ? this.orchestrator.readSubtaskRunLogEntries(targetRun, query.tailLines)
+        : [];
+
+    return SubtaskLogsResponseSchema.parse({
+      subtaskId: subtask.id,
+      run: targetRun,
+      entries,
+      verifyOutputTail: targetRun?.verifyOutputTail ?? null,
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // M4 GroupService & RequirementExtractor Hooks
+  // ---------------------------------------------------------------------------
+
+  async handlePlannerMessage(input: {
+    readonly channel: PlannerChannel;
+    readonly message: Message;
+    readonly triggerTurnLoop: boolean;
+  }): Promise<boolean> {
+    if (!input.triggerTurnLoop || input.channel.plannerAgentId === null) {
+      return false;
+    }
+    const plannerAgent = this.rosterAgentsRepo.findById(input.channel.plannerAgentId);
+    if (plannerAgent === null || !plannerAgent.enabled) {
+      return false;
+    }
+    this.orchestrator.assertPlannerAgentCompatible(plannerAgent);
+
+    this.orchestrator.enqueueWakeup({
+      plannerChannelId: input.channel.id,
+      planId: input.channel.activePlanId,
+      trigger: 'user_message',
+      note: `User message #${input.message.id} posted in planner channel.`,
+    });
+    return true;
+  }
+
+  async handlePlannerHandoff(input: {
+    readonly card: RequirementCard;
+    readonly plannerChannel: PlannerChannel;
+    readonly handoffMessage: Message;
+    readonly startPlannerTurn: boolean;
+  }): Promise<void> {
+    if (!input.startPlannerTurn || input.plannerChannel.plannerAgentId === null) {
+      return;
+    }
+    const plannerAgent = this.rosterAgentsRepo.findById(input.plannerChannel.plannerAgentId);
+    if (plannerAgent === null || !plannerAgent.enabled) {
+      return;
+    }
+    if (!this.orchestrator.isPlannerCompatibleAdapter(plannerAgent.adapterId)) {
+      return;
+    }
+
+    this.orchestrator.enqueueWakeup({
+      plannerChannelId: input.plannerChannel.id,
+      planId: input.plannerChannel.activePlanId,
+      trigger: 'user_message',
+      note: `Requirement Card "${input.card.title}" (${input.card.id}) handed off to planner channel.`,
+    });
+  }
+
+  async handleBeforeDeletePlannerChannel(channel: PlannerChannel): Promise<void> {
+    const plans = this.executionPlansRepo.listByChannel(channel.id);
+    const activePlan = plans.find((p) => isPlanNonTerminalActiveStatus(p.status));
+    if (activePlan !== undefined) {
+      throw new DaemonServiceError(
+        409,
+        'CHANNEL_IN_USE',
+        `Planner channel "${channel.id}" has active plan "${activePlan.id}" in status "${activePlan.status}".`,
+      );
+    }
+
+    await this.orchestrator.abortPlannerChannel(channel.id);
+    await this.orchestrator.disposePlannerChannelSessions(channel.id);
+  }
+
+  abortAll(): void {
+    this.orchestrator.abortAll();
+  }
+
+  whenIdle(): Promise<void> {
+    return this.orchestrator.whenIdle();
+  }
+}

@@ -68,6 +68,12 @@ export interface GroupServiceOptions {
   readonly isStoreOpen?: () => boolean;
   readonly idGenerator?: () => string;
   readonly now?: () => string;
+  readonly onPlannerMessage?: (input: {
+    readonly channel: PlannerChannel;
+    readonly message: Message;
+    readonly triggerTurnLoop: boolean;
+  }) => Promise<boolean> | boolean;
+  readonly onBeforeDeletePlannerChannel?: (channel: PlannerChannel) => Promise<void>;
 }
 
 interface ChannelLoopState {
@@ -104,6 +110,8 @@ export class GroupService {
   private readonly isStoreOpen: () => boolean;
   private readonly idGenerator: () => string;
   private readonly now: () => string;
+  private readonly onPlannerMessage: GroupServiceOptions['onPlannerMessage'];
+  private readonly onBeforeDeletePlannerChannel: GroupServiceOptions['onBeforeDeletePlannerChannel'];
 
   private readonly channelLoops = new Map<string, ChannelLoopState>();
   private disposed = false;
@@ -123,6 +131,8 @@ export class GroupService {
     this.isStoreOpen = options.isStoreOpen ?? (() => true);
     this.idGenerator = options.idGenerator ?? (() => `ch_${randomUUID()}`);
     this.now = options.now ?? (() => new Date().toISOString());
+    this.onPlannerMessage = options.onPlannerMessage;
+    this.onBeforeDeletePlannerChannel = options.onBeforeDeletePlannerChannel;
   }
 
   private parseEntityId(rawId: string, label: string): string {
@@ -478,6 +488,10 @@ export class GroupService {
       agentIdsToDispose.add(member.rosterAgentId);
     }
 
+    if (channel.type === 'planner' && this.onBeforeDeletePlannerChannel !== undefined) {
+      await this.onBeforeDeletePlannerChannel(channel);
+    }
+
     let deleted: boolean;
     try {
       deleted = this.channelsRepo.delete(channel.id);
@@ -726,9 +740,20 @@ export class GroupService {
         created_at: message.createdAt,
         payload: { message },
       });
+      const triggerTurnLoop = input.triggerTurnLoop !== false;
+      const triggeredTurnLoop =
+        this.onPlannerMessage !== undefined
+          ? Boolean(
+              await this.onPlannerMessage({
+                channel,
+                message,
+                triggerTurnLoop,
+              }),
+            )
+          : false;
       return {
         message,
-        triggeredTurnLoop: false,
+        triggeredTurnLoop,
         mentionedAgentIds: [],
         autoTurnsRemaining: null,
       };
