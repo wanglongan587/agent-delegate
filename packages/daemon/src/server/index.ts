@@ -5,4 +5,5 @@ export * from './router.js';
 export * from './ws-controller.js';
 export * from './daemon-server.js';
 export * from './driver-run-service.js';
+export * from './m3-routes.js';
 export * from './m5-routes.js';

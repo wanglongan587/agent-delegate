@@ -1,29 +1,54 @@
 import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   type AbortDriverRunResponse,
   type CanonicalAgentEvent,
   CreateDriverRunRequestSchema,
   type CreateDriverRunRequest,
   type CreateDriverRunResponse,
+  DEFAULT_TRUST_MODE,
   type DriverRunDetailResponse,
   type DriverRunStatus,
   DriverRunDetailResponseSchema,
+  EntityIdSchema,
+  type McpServerRef,
+  type McpSessionRole,
   type PermissionDecision,
   type PermissionRequestRecord,
+  type RosterAgent,
   toPermissionRequestRecord,
   type AdapterId,
+  type Workspace,
   isTerminalDriverRunStatus,
 } from '@agent-delegate/shared';
+import {
+  assertPathContained,
+  resolveAgentMemoryPath,
+  resolveWorkspaceMemoryPath,
+  type StatePaths,
+  StateRootSecurityError,
+} from '../config/index.js';
 import type { PermissionBroker, BrokerResolveResult } from '../drivers/core/permission-broker.js';
 import type { DriverRegistry } from '../drivers/core/driver-registry.js';
 import type { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
 import type { DriverTurnHandle, DriverTurnResult } from '../drivers/core/types.js';
 import type { DriverProcessSpawnInfo } from '../drivers/_shared/driver-process-info.js';
 import type { ListPermissionRequestsFilter } from '../db/repositories/permission-requests.js';
+import type { RosterAgentsRepository } from '../db/repositories/roster-agents.js';
+import type { SkillsIndexRepository } from '../db/repositories/skills-index.js';
+import type { WorkspacesRepository } from '../db/repositories/workspaces.js';
 import type { SandboxMounter } from '../sandbox/sandbox-mounter.js';
+import { SandboxError } from '../sandbox/types.js';
 import type { EventBus } from '../bus/event-bus.js';
 
-export type DriverRunServiceErrorCode = 'ADAPTER_UNAVAILABLE' | 'RUN_NOT_FOUND' | 'INVALID_REQUEST';
+export type DriverRunServiceErrorCode =
+  | 'ADAPTER_UNAVAILABLE'
+  | 'RUN_NOT_FOUND'
+  | 'INVALID_REQUEST'
+  | 'ROSTER_AGENT_NOT_FOUND'
+  | 'ROSTER_AGENT_DISABLED'
+  | 'UNKNOWN_SKILL';
 
 /** Max time abort() waits for the driver's result promise to settle before force-finalizing. */
 export const ABORT_GRACE_MS = 5000;
@@ -109,6 +134,16 @@ export class DriverRunServiceError extends Error {
   }
 }
 
+export interface DriverRunInternalOptions {
+  readonly mcpRefs?: readonly McpServerRef[];
+  readonly mcpSessionRole?: McpSessionRole;
+  readonly subtaskId?: string | null;
+  readonly extraInstructions?: readonly string[];
+  readonly allowDisabledRosterAgent?: boolean;
+  readonly workspaceMemoryOverride?: string;
+  readonly agentMemoOverride?: string;
+}
+
 export interface DriverRunServiceOptions {
   readonly registry: DriverRegistry;
   readonly mounter: SandboxMounter;
@@ -118,6 +153,11 @@ export interface DriverRunServiceOptions {
   /** Used to resolve the bound loopback base URL lazily (after `server.start()`). */
   readonly getBaseUrl: () => string;
   readonly daemonToken: string;
+  readonly workspacesRepo?: WorkspacesRepository;
+  readonly rosterAgentsRepo?: RosterAgentsRepository;
+  readonly skillsIndexRepo?: SkillsIndexRepository;
+  readonly statePaths?: StatePaths;
+  readonly defaultCwd?: string;
   readonly env?: NodeJS.ProcessEnv;
   readonly userHomeDir?: string;
   readonly now?: () => string;
@@ -200,6 +240,54 @@ function toDetail(record: RunRecord): DriverRunDetailResponse {
  *
  * Status machine: `starting → running → awaiting_permission → running → completed|failed|aborted|timed_out`.
  */
+function canonicalizeSkillDirPath(rawPath: string): string {
+  const resolved = path.resolve(rawPath);
+  const dir = path.basename(resolved) === 'SKILL.md' ? path.dirname(resolved) : resolved;
+  try {
+    return fs.realpathSync(dir);
+  } catch {
+    return dir;
+  }
+}
+
+function getErrorTargetOrPath(err: object): string | undefined {
+  if ('targetPath' in err && typeof err.targetPath === 'string') {
+    return err.targetPath;
+  }
+  if ('path' in err && typeof err.path === 'string') {
+    return err.path;
+  }
+  return undefined;
+}
+
+function getErrorCode(err: object): string | undefined {
+  return 'code' in err && typeof err.code === 'string' ? err.code : undefined;
+}
+
+function isSkillIdMountFault(err: unknown, resolvedSkillIdDirs: ReadonlySet<string>): err is Error {
+  if (resolvedSkillIdDirs.size === 0 || !(err instanceof Error)) {
+    return false;
+  }
+  if (err instanceof SandboxError) {
+    return false; // Let SandboxError reach m5-routes mapSandboxMountError directly.
+  }
+  const target = getErrorTargetOrPath(err);
+  if (target === undefined || !resolvedSkillIdDirs.has(canonicalizeSkillDirPath(target))) {
+    return false;
+  }
+  const code = getErrorCode(err);
+  if (err instanceof StateRootSecurityError) {
+    return (
+      code === 'INVALID_PATH' ||
+      code === 'SYMLINK_REJECTED' ||
+      code === 'NOT_A_DIRECTORY' ||
+      code === 'NOT_A_REGULAR_FILE' ||
+      code === 'WRONG_OWNER'
+    );
+  }
+  return code === 'ENOTDIR' || code === 'ENAMETOOLONG' || code === 'ENOENT';
+}
+
 export class DriverRunService {
   private readonly registry: DriverRegistry;
   private readonly mounter: SandboxMounter;
@@ -208,6 +296,11 @@ export class DriverRunService {
   private readonly eventBus: EventBus;
   private readonly getBaseUrl: () => string;
   private readonly daemonToken: string;
+  private readonly workspacesRepo: WorkspacesRepository | undefined;
+  private readonly rosterAgentsRepo: RosterAgentsRepository | undefined;
+  private readonly skillsIndexRepo: SkillsIndexRepository | undefined;
+  private readonly statePaths: StatePaths | undefined;
+  private readonly defaultCwd: string | undefined;
   private readonly env: NodeJS.ProcessEnv | undefined;
   private readonly userHomeDir: string | undefined;
   private readonly now: () => string;
@@ -237,6 +330,11 @@ export class DriverRunService {
     this.eventBus = options.eventBus;
     this.getBaseUrl = options.getBaseUrl;
     this.daemonToken = options.daemonToken;
+    this.workspacesRepo = options.workspacesRepo;
+    this.rosterAgentsRepo = options.rosterAgentsRepo;
+    this.skillsIndexRepo = options.skillsIndexRepo;
+    this.statePaths = options.statePaths;
+    this.defaultCwd = options.defaultCwd;
     this.env = options.env;
     this.userHomeDir = options.userHomeDir;
     this.now = options.now ?? (() => new Date().toISOString());
@@ -246,7 +344,7 @@ export class DriverRunService {
   }
 
   /** Creates and starts a driver run. Throws `DriverRunServiceError('ADAPTER_UNAVAILABLE')` (503) for unknown adapters. */
-  async create(rawRequest: unknown): Promise<CreateDriverRunResponse> {
+  async create(rawRequest: unknown, internalOpts?: DriverRunInternalOptions): Promise<CreateDriverRunResponse> {
     if (this.disposed) {
       throw new DriverRunServiceError('INVALID_REQUEST', 'DriverRunService is disposed.');
     }
@@ -257,13 +355,47 @@ export class DriverRunService {
       });
     }
     const req: CreateDriverRunRequest = parsed.data;
-    if (req.adapterId === undefined) {
+
+    // 1. Optional Workspace lookup (permissive fallback when workspaceId is a synthetic Wave 1 tag).
+    const workspaceId = req.workspaceId ?? null;
+    const workspaceIdValidEntity =
+      workspaceId !== null && EntityIdSchema.safeParse(workspaceId).success;
+    let workspace: Workspace | null = null;
+    if (workspaceIdValidEntity && this.workspacesRepo !== undefined) {
+      workspace = this.workspacesRepo.findById(workspaceId);
+    }
+
+    // 2. Optional RosterAgent lookup.
+    let agent: RosterAgent | null = null;
+    if (req.rosterAgentId !== undefined) {
+      if (this.rosterAgentsRepo === undefined) {
+        throw new DriverRunServiceError(
+          'ROSTER_AGENT_NOT_FOUND',
+          `RosterAgent "${req.rosterAgentId}" not found (rosterAgentsRepo is not configured).`,
+        );
+      }
+      agent = this.rosterAgentsRepo.findById(req.rosterAgentId);
+      if (agent === null) {
+        throw new DriverRunServiceError(
+          'ROSTER_AGENT_NOT_FOUND',
+          `RosterAgent "${req.rosterAgentId}" not found.`,
+        );
+      }
+      if (!agent.enabled && !internalOpts?.allowDisabledRosterAgent) {
+        throw new DriverRunServiceError(
+          'ROSTER_AGENT_DISABLED',
+          `RosterAgent "${agent.id}" is disabled.`,
+        );
+      }
+    }
+
+    const adapterId = req.adapterId ?? agent?.adapterId;
+    if (adapterId === undefined) {
       throw new DriverRunServiceError(
         'INVALID_REQUEST',
-        'adapterId is required when rosterAgentId is not yet wired.',
+        'Either adapterId or rosterAgentId must be provided.',
       );
     }
-    const adapterId = req.adapterId;
 
     const driver = this.registry.get(adapterId);
     if (driver === undefined) {
@@ -273,11 +405,79 @@ export class DriverRunService {
       );
     }
 
+    // 3. Resolve Skill IDs into skill directories and merge with explicit req.skillPaths.
+    const mergedSkillIds = Array.from(
+      new Set([...(agent?.skillIds ?? []), ...(req.skillIds ?? [])]),
+    );
+    const resolvedSkillIdDirs: string[] = [];
+    if (mergedSkillIds.length > 0) {
+      if (this.skillsIndexRepo === undefined) {
+        throw new DriverRunServiceError(
+          'UNKNOWN_SKILL',
+          'SkillsIndexRepository is not configured to resolve skillIds.',
+        );
+      }
+      for (const skillId of mergedSkillIds) {
+        const skill = this.skillsIndexRepo.findById(skillId);
+        if (skill === null) {
+          throw new DriverRunServiceError('UNKNOWN_SKILL', `Unknown skill id "${skillId}".`, {
+            details: { skillId },
+          });
+        }
+        const skillDir = path.dirname(skill.skillMdPath);
+        if (this.statePaths !== undefined) {
+          const resolvedSkillsRoot = path.resolve(this.statePaths.skillsDir);
+          const resolvedSkillDir = path.resolve(skillDir);
+          const rel = path.relative(resolvedSkillsRoot, resolvedSkillDir);
+          if (
+            rel !== '' &&
+            rel !== '.' &&
+            rel !== '..' &&
+            !rel.startsWith(`..${path.sep}`) &&
+            !path.isAbsolute(rel)
+          ) {
+            assertPathContained(this.statePaths.skillsDir, skillDir);
+          }
+        }
+        resolvedSkillIdDirs.push(skillDir);
+      }
+    }
+
+    const explicitSkillPaths = req.skillPaths ?? [];
+    const canonicalExplicitSkillPaths = new Set(explicitSkillPaths.map(canonicalizeSkillDirPath));
+    const dedupedSkillIdDirs = resolvedSkillIdDirs.filter(
+      (dir) => !canonicalExplicitSkillPaths.has(canonicalizeSkillDirPath(dir)),
+    );
+    const resolvedSkillIdCanonicalSet = new Set(dedupedSkillIdDirs.map(canonicalizeSkillDirPath));
+    const combinedSkillPaths = [...dedupedSkillIdDirs, ...explicitSkillPaths];
+
     const runId = this.idGenerator();
     const sessionId = req.sessionId ?? `sess_${this.idGenerator()}`;
-    const workspaceId = req.workspaceId ?? null;
     const channelId = req.channelId ?? null;
-    const workspaceBound = req.workspaceBound !== false;
+    const effectiveCwd = req.cwd ?? workspace?.repoPath ?? this.defaultCwd;
+    const workspaceBound = req.workspaceBound ?? (workspace !== null ? workspace.repoPath !== null : true);
+    const effectiveTrustMode =
+      req.trustMode ?? agent?.defaultTrustMode ?? workspace?.defaultTrustMode ?? DEFAULT_TRUST_MODE;
+    const effectiveModel = req.model ?? agent?.model ?? undefined;
+    const personaPrompt =
+      agent !== null && agent.personaPrompt.trim().length > 0 ? agent.personaPrompt : undefined;
+    const workspaceMemoryPath =
+      workspace !== null
+        ? (workspace.memoryPath ??
+          (this.statePaths !== undefined
+            ? resolveWorkspaceMemoryPath(this.statePaths, workspace.id)
+            : undefined))
+        : undefined;
+    const agentMemoPath =
+      agent !== null
+        ? (agent.memoPath ??
+          (this.statePaths !== undefined
+            ? resolveAgentMemoryPath(this.statePaths, agent.id)
+            : undefined))
+        : undefined;
+    const mcpRefs = [...(agent?.mcpRefs ?? []), ...(internalOpts?.mcpRefs ?? [])];
+    const effectiveSubtaskId = internalOpts?.subtaskId ?? null;
+    const effectiveAgentId = agent?.id ?? null;
 
     // A session that survived a previous COMPLETED turn (keepCompletedSessions) keeps its MCP
     // token and broker allow_session grants — but only for the SAME adapter (the MCP registration
@@ -294,29 +494,52 @@ export class DriverRunService {
         ? this.sessionTokens.get(sessionId)
         : undefined;
 
-    // 1. Mount the sandbox (ALWAYS, even for --no-workspace / disableAllTools; the mounter handles disableAllTools).
+    // 4. Mount the sandbox (ALWAYS, even for --no-workspace / disableAllTools; the mounter handles disableAllTools).
     const baseUrl = this.getBaseUrl();
-    const sb = await this.mounter.mountSession({
-      sessionId,
-      adapterId,
-      // Repo-less / toolless runs have no business cwd.
-      ...(workspaceBound && req.cwd !== undefined ? { cwd: req.cwd } : {}),
-      ...(req.systemPrompt !== undefined ? { systemPrompt: req.systemPrompt } : {}),
-      ...(req.skillPaths !== undefined ? { skillPaths: req.skillPaths } : {}),
-      ...(req.model !== undefined ? { model: req.model } : {}),
-      ...(req.disableAllTools !== undefined ? { disableAllTools: req.disableAllTools } : {}),
-      ...(workspaceId !== null ? { workspaceId } : {}),
-      ...(baseUrl.length > 0 ? { mcpUrl: `${baseUrl}/mcp` } : {}),
-      ...(retainedToken !== undefined ? { sessionMcpToken: retainedToken } : {}),
-      mcpServerName: 'agent-delegate',
-      daemonToken: this.daemonToken,
-      ...(this.env !== undefined ? { baseEnv: this.env } : {}),
-      ...(this.userHomeDir !== undefined ? { userHomeDir: this.userHomeDir } : {}),
-    });
+    let sb: Awaited<ReturnType<SandboxMounter['mountSession']>>;
+    try {
+      sb = await this.mounter.mountSession({
+        sessionId,
+        adapterId,
+        // Repo-less / toolless runs have no business cwd.
+        ...(workspaceBound && effectiveCwd !== undefined ? { cwd: effectiveCwd } : {}),
+        ...(req.systemPrompt !== undefined ? { systemPrompt: req.systemPrompt } : {}),
+        ...(personaPrompt !== undefined ? { personaPrompt } : {}),
+        ...(workspaceIdValidEntity ? { workspaceId } : {}),
+        ...(workspaceMemoryPath !== undefined ? { workspaceMemoryPath } : {}),
+        ...(internalOpts?.workspaceMemoryOverride !== undefined
+          ? { workspaceMemory: internalOpts.workspaceMemoryOverride }
+          : {}),
+        ...(agent !== null ? { rosterAgentId: agent.id } : {}),
+        ...(agentMemoPath !== undefined ? { agentMemoPath } : {}),
+        ...(internalOpts?.agentMemoOverride !== undefined
+          ? { agentMemo: internalOpts.agentMemoOverride }
+          : {}),
+        ...(internalOpts?.extraInstructions !== undefined &&
+        internalOpts.extraInstructions.length > 0
+          ? { extraInstructions: internalOpts.extraInstructions }
+          : {}),
+        ...(combinedSkillPaths.length > 0 ? { skillPaths: combinedSkillPaths } : {}),
+        ...(mcpRefs.length > 0 ? { mcpRefs } : {}),
+        ...(effectiveModel !== undefined ? { model: effectiveModel } : {}),
+        ...(req.disableAllTools !== undefined ? { disableAllTools: req.disableAllTools } : {}),
+        ...(baseUrl.length > 0 ? { mcpUrl: `${baseUrl}/mcp` } : {}),
+        ...(retainedToken !== undefined ? { sessionMcpToken: retainedToken } : {}),
+        mcpServerName: 'agent-delegate',
+        daemonToken: this.daemonToken,
+        ...(this.env !== undefined ? { baseEnv: this.env } : {}),
+        ...(this.userHomeDir !== undefined ? { userHomeDir: this.userHomeDir } : {}),
+      });
+    } catch (err) {
+      if (isSkillIdMountFault(err, resolvedSkillIdCanonicalSet)) {
+        throw new DriverRunServiceError('INVALID_REQUEST', err.message);
+      }
+      throw err;
+    }
 
     const trustContext = {
-      ...(workspaceBound && req.cwd !== undefined ? { cwd: req.cwd } : {}),
-      trustMode: req.trustMode ?? 'sandbox_smart',
+      ...(workspaceBound && effectiveCwd !== undefined ? { cwd: effectiveCwd } : {}),
+      trustMode: effectiveTrustMode,
       readOnly: req.readOnly === true,
       workspaceBound,
       disableAllTools: req.disableAllTools === true,
@@ -324,7 +547,7 @@ export class DriverRunService {
       ...(req.allowPaths !== undefined ? { allowPaths: req.allowPaths } : {}),
     };
 
-    // 2. Register (or retarget) the session with the mounter-provided token (never mint a second
+    // 5. Register (or retarget) the session with the mounter-provided token (never mint a second
     //    one). A retained session is updated in place so its allow_session grants stay alive.
     if (retainedToken !== undefined && this.mcpServer.hasSession(sessionId)) {
       this.mcpServer.updateSessionRun(sessionId, {
@@ -332,6 +555,11 @@ export class DriverRunService {
         processRunId: runId,
         workspaceId,
         channelId,
+        subtaskId: effectiveSubtaskId,
+        agentId: effectiveAgentId,
+        ...(internalOpts?.mcpSessionRole !== undefined
+          ? { mcpSessionRole: internalOpts.mcpSessionRole }
+          : {}),
         trustContext,
       });
     } else {
@@ -343,19 +571,28 @@ export class DriverRunService {
         processRunId: runId,
         workspaceId,
         channelId,
+        subtaskId: effectiveSubtaskId,
+        agentId: effectiveAgentId,
+        mcpSessionRole: internalOpts?.mcpSessionRole ?? 'executor',
         trustContext,
       });
     }
     this.sessionTokens.set(sessionId, sb.sessionMcpToken);
+    const effectiveMcpSessionRole =
+      this.mcpServer.getSession(sessionId)?.mcpSessionRole ??
+      internalOpts?.mcpSessionRole ??
+      'executor';
 
-    // 3. Capture the workspace baseline before the turn so post-turn allow_paths verification works.
+    // 6. Capture the workspace baseline before the turn so post-turn allow_paths verification works.
     //    Runs without an explicit `cwd` have no user workspace: the driver falls back to the
     //    session sandbox directory, which the daemon itself writes (mcp-config.json, system
     //    prompt, adapter session state). Verifying that directory against an allow-list would
     //    flag the sandbox's OWN infrastructure as out-of-scope edits, so it is deliberately
     //    skipped — driver-reported `outOfScopePaths` still always fails the run.
     const baseline =
-      workspaceBound && req.cwd !== undefined ? await this.mounter.captureWorkspaceBaseline(req.cwd) : null;
+      workspaceBound && effectiveCwd !== undefined
+        ? await this.mounter.captureWorkspaceBaseline(effectiveCwd)
+        : null;
 
     const record: RunRecord = {
       runId,
@@ -393,17 +630,34 @@ export class DriverRunService {
     }
     this.publishStatus(record, 'starting');
 
-    // 4. Start the turn.
+    // 7. Start the turn.
+    const effectiveSystemPrompt =
+      sb.systemPromptContent.length > 0 ? sb.systemPromptContent : req.systemPrompt;
     const abortController = new AbortController();
     let handle: DriverTurnHandle;
     try {
       handle = driver.startTurn({
-        ...req,
         runId,
         sessionId,
+        prompt: req.prompt,
+        ...(workspaceBound && effectiveCwd !== undefined ? { cwd: effectiveCwd } : {}),
+        ...(req.resumeNativeSessionId !== undefined
+          ? { resumeNativeSessionId: req.resumeNativeSessionId }
+          : {}),
+        trustMode: effectiveTrustMode,
+        ...(req.readOnly !== undefined ? { readOnly: req.readOnly } : {}),
         workspaceBound,
+        ...(req.disableAllTools !== undefined ? { disableAllTools: req.disableAllTools } : {}),
+        ...(req.allowPaths !== undefined ? { allowPaths: req.allowPaths } : {}),
+        ...(effectiveModel !== undefined ? { model: effectiveModel } : {}),
+        ...(effectiveSystemPrompt !== undefined ? { systemPrompt: effectiveSystemPrompt } : {}),
+        ...(combinedSkillPaths.length > 0 ? { skillPaths: combinedSkillPaths } : {}),
+        ...(req.timeoutMs !== undefined ? { timeoutMs: req.timeoutMs } : {}),
         workspaceId,
         channelId,
+        subtaskId: effectiveSubtaskId,
+        agentId: effectiveAgentId,
+        mcpSessionRole: effectiveMcpSessionRole,
         sandboxDir: sb.sandboxDir,
         mcpConfigPath: sb.mcpConfigPath,
         ...(sb.mcpUrl !== undefined ? { mcpEndpointUrl: sb.mcpUrl } : {}),
@@ -431,12 +685,12 @@ export class DriverRunService {
       record.timeoutTimer = timer;
     }
 
-    // 5. Consume events; 6. await the result strictly AFTER the event stream is drained so
+    // 8. Consume events; 9. await the result strictly AFTER the event stream is drained so
     //    status transitions derived from events (running/awaiting_permission) are never skipped
     //    by a result promise that settles in the same tick as the final events.
     const eventsDrained = this.consumeEvents(record, handle, abortController).then(() => undefined, () => undefined);
     record.eventsDrained = eventsDrained;
-    void this.awaitResult(record, handle, baseline, req, eventsDrained);
+    void this.awaitResult(record, handle, baseline, effectiveCwd, req, eventsDrained);
 
     return { runId, sessionId, adapterId, status: record.status };
   }
@@ -536,6 +790,7 @@ export class DriverRunService {
     record: RunRecord,
     handle: DriverTurnHandle,
     baseline: Awaited<ReturnType<SandboxMounter['captureWorkspaceBaseline']>> | null,
+    effectiveCwd: string | undefined,
     req: CreateDriverRunRequest,
     eventsDrained: Promise<void>,
   ) {
@@ -562,13 +817,13 @@ export class DriverRunService {
     // Independent post-turn allow_paths verification when workspace-bound with a captured baseline.
     if (
       baseline !== null &&
-      req.cwd !== undefined &&
+      effectiveCwd !== undefined &&
       result.status === 'completed' &&
       record.status !== 'aborted' &&
       record.status !== 'timed_out'
     ) {
       try {
-        const verification = await this.mounter.verifyAllowPaths(req.cwd, baseline, req.allowPaths ?? []);
+        const verification = await this.mounter.verifyAllowPaths(effectiveCwd, baseline, req.allowPaths ?? []);
         if (!verification.ok && verification.outOfScopePaths.length > 0) {
           this.finalize(
             record,

@@ -193,6 +193,16 @@ function mapRunServiceError(err: unknown, requestSkillPaths: ReadonlySet<string>
         throw new HttpRequestError(503, 'ADAPTER_UNAVAILABLE', err.message);
       case 'RUN_NOT_FOUND':
         throw new HttpRequestError(404, 'RUN_NOT_FOUND', err.message);
+      case 'ROSTER_AGENT_NOT_FOUND':
+        throw new HttpRequestError(404, 'ROSTER_AGENT_NOT_FOUND', err.message);
+      case 'ROSTER_AGENT_DISABLED':
+        throw new HttpRequestError(400, 'ROSTER_AGENT_DISABLED', err.message, {
+          details: err.details,
+        });
+      case 'UNKNOWN_SKILL':
+        throw new HttpRequestError(400, 'UNKNOWN_SKILL', err.message, {
+          details: err.details,
+        });
       case 'INVALID_REQUEST':
       default:
         throw invalidBody(err.message, err.details);

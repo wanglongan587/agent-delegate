@@ -10,8 +10,15 @@ import { PermissionBroker } from '../drivers/core/permission-broker.js';
 import { OpenCodeDriver } from '../drivers/opencode/index.js';
 import { PiDriver } from '../drivers/pi/index.js';
 import { DriverRunService } from '../server/driver-run-service.js';
+import { createM3Routes } from '../server/m3-routes.js';
 import { createM5Routes } from '../server/m5-routes.js';
 import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
+import {
+  PresetInitializer,
+  RosterService,
+  SkillService,
+  WorkspaceService,
+} from '../services/index.js';
 
 /**
  * Runtime objects constructed by `configureM5Server`. Exposed so callers/tests can inspect or
@@ -25,6 +32,10 @@ export interface M5RuntimeBundle {
   readonly doctor: DoctorService;
   readonly quotaClient: CodexQuotaClient;
   readonly runs: DriverRunService;
+  readonly workspaces: WorkspaceService;
+  readonly roster: RosterService;
+  readonly skills: SkillService;
+  readonly presets: PresetInitializer;
   /** Aborts active runs, closes MCP sessions, expires pending permissions. Idempotent. */
   dispose(): Promise<void>;
 }
@@ -109,6 +120,35 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     env,
     ...homeOpt,
   });
+  const workspaces = new WorkspaceService({
+    statePaths: ctx.paths,
+    workspacesRepo: ctx.store.repos.workspaces,
+    eventBus: ctx.eventBus,
+  });
+  const skills = new SkillService({
+    statePaths: ctx.paths,
+    skillsRepo: ctx.store.repos.skillsIndex,
+    rosterRepo: ctx.store.repos.rosterAgents,
+    withTransaction: ctx.store.withTransaction.bind(ctx.store),
+    eventBus: ctx.eventBus,
+    ...homeOpt,
+  });
+  const roster = new RosterService({
+    statePaths: ctx.paths,
+    rosterRepo: ctx.store.repos.rosterAgents,
+    skillsRepo: ctx.store.repos.skillsIndex,
+    eventBus: ctx.eventBus,
+  });
+  const presets = new PresetInitializer({
+    statePaths: ctx.paths,
+    skillsRepo: ctx.store.repos.skillsIndex,
+    rosterRepo: ctx.store.repos.rosterAgents,
+    skillService: skills,
+    rosterService: roster,
+    eventBus: ctx.eventBus,
+    isStoreOpen: () => ctx.store.isOpen,
+  });
+
   const runs = new DriverRunService({
     registry,
     mounter,
@@ -117,6 +157,10 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     eventBus: ctx.eventBus,
     getBaseUrl: ctx.baseUrlGetter,
     daemonToken: ctx.daemonToken,
+    workspacesRepo: ctx.store.repos.workspaces,
+    rosterAgentsRepo: ctx.store.repos.rosterAgents,
+    skillsIndexRepo: ctx.store.repos.skillsIndex,
+    statePaths: ctx.paths,
     env,
     // Completed turns keep the session token + allow_session grants for follow-up turns with the
     // same sessionId; failed/aborted/timed_out turns always revoke. dispose() revokes everything.
@@ -128,24 +172,51 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
   for (const route of createM5Routes({ doctor, runs, mcpServer })) {
     ctx.server.registerRoute(route);
   }
+  for (const route of createM3Routes({ workspaces, roster, skills, doctor, presets })) {
+    ctx.server.registerRoute(route);
+  }
 
-  // Fire-and-forget; never blocks `serve`. Failures leave the cache empty for on-demand scans.
-  void doctor.startStartupScan();
+  // Fire-and-forget; never blocks `serve` and never spawns extra probes or emits boot events.
+  let disposed = false;
+  void doctor
+    .startStartupScan()
+    .then(
+      (report) => (!disposed && ctx.store.isOpen ? presets.initializeOnStartup(report) : undefined),
+      () => (!disposed && ctx.store.isOpen ? presets.initializeOnStartup(null) : undefined),
+    )
+    .catch(() => {
+      // Non-fatal on startup; POST /api/presets/init can initialize on demand.
+    });
 
   let disposePromise: Promise<void> | null = null;
   const dispose = (): Promise<void> => {
     if (disposePromise !== null) {
       return disposePromise;
     }
+    disposed = true;
     disposePromise = (async () => {
       await runs.disposeAll();
+      await presets.whenIdle();
       mcpServer.close();
       permissionBroker.disposeAll();
     })();
     return disposePromise;
   };
 
-  return { registry, permissionBroker, mcpServer, mounter, doctor, quotaClient, runs, dispose };
+  return {
+    registry,
+    permissionBroker,
+    mcpServer,
+    mounter,
+    doctor,
+    quotaClient,
+    runs,
+    workspaces,
+    roster,
+    skills,
+    presets,
+    dispose,
+  };
 }
 
 /**

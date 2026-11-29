@@ -143,7 +143,7 @@ export function buildPiTurnPlan(
 
   const modelArgs = req.model !== undefined ? ['--model', assertSafeCliFlagValue(req.model, 'model')] : [];
   const systemPromptArgs = req.systemPrompt !== undefined && req.systemPrompt.trim().length > 0
-    ? ['--append-system-prompt', assertSafeCliFlagValue(req.systemPrompt, 'systemPrompt', { allowLeadingDash: true })]
+    ? ['--append-system-prompt', assertSafeCliFlagValue(req.systemPrompt, 'systemPrompt', { allowLeadingDash: true, allowMultiline: true })]
     : [];
   const toolsFlag = startupPolicy.piToolsFlag;
 

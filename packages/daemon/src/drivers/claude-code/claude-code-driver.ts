@@ -127,7 +127,7 @@ export function buildClaudeTurnPlan(
     : [];
   const modelArgs = req.model !== undefined ? ['--model', assertSafeCliFlagValue(req.model, 'model')] : [];
   const systemPromptArgs = req.systemPrompt !== undefined && req.systemPrompt.trim().length > 0
-    ? ['--append-system-prompt', assertSafeCliFlagValue(req.systemPrompt, 'systemPrompt', { allowLeadingDash: true })]
+    ? ['--append-system-prompt', assertSafeCliFlagValue(req.systemPrompt, 'systemPrompt', { allowLeadingDash: true, allowMultiline: true })]
     : [];
 
   const mcpEnabled =
@@ -497,6 +497,8 @@ export class ClaudeCodeDriver {
       // MCP session registration happens ONLY when the driver itself wired the prompt tool.
       if (plan.mcpEnabled && this.mcpServer !== undefined && req.sessionMcpToken !== undefined) {
         try {
+          const mcpSessionRole =
+            req.mcpSessionRole ?? this.mcpServer.getSession(sessionId)?.mcpSessionRole ?? 'executor';
           this.mcpServer.registerSession({
             sessionId,
             runId,
@@ -507,6 +509,7 @@ export class ClaudeCodeDriver {
             channelId: req.channelId ?? null,
             subtaskId: req.subtaskId ?? null,
             agentId: req.agentId ?? null,
+            mcpSessionRole,
             trustContext: this.trustContextFor(req, plan.cwd),
             onEvent: (ev) => {
               queue.push(createCanonicalEvent(ev));

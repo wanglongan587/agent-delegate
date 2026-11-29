@@ -8,6 +8,8 @@ import {
   type ApproveToolOutput,
   ApproveToolOutputSchema,
   EntityIdSchema,
+  type McpSessionRole,
+  McpSessionRoleSchema,
   PERMISSION_MCP_TOOL_NAME,
   type ToolCategory,
 } from '@agent-delegate/shared';
@@ -68,6 +70,7 @@ export interface McpSessionRegistration {
   readonly channelId?: string | null;
   readonly subtaskId?: string | null;
   readonly agentId?: string | null;
+  readonly mcpSessionRole?: McpSessionRole;
   readonly trustContext?: TrustPolicyContext;
   readonly onEvent?: PermissionEventListener;
 }
@@ -79,6 +82,7 @@ export interface McpSessionRunUpdate {
   readonly channelId?: string | null;
   readonly subtaskId?: string | null;
   readonly agentId?: string | null;
+  readonly mcpSessionRole?: McpSessionRole;
   readonly trustContext?: TrustPolicyContext;
   readonly onEvent?: PermissionEventListener;
 }
@@ -87,6 +91,7 @@ export interface RegisteredMcpSessionSummary {
   readonly sessionId: string;
   readonly runId: string;
   readonly adapterId: AdapterId;
+  readonly mcpSessionRole: McpSessionRole;
 }
 
 interface ActiveMcpSession {
@@ -99,6 +104,7 @@ interface ActiveMcpSession {
   channelId: string | null;
   subtaskId: string | null;
   agentId: string | null;
+  mcpSessionRole: McpSessionRole;
   trustContext?: TrustPolicyContext;
   onEvent?: PermissionEventListener;
   readonly abortController: AbortController;
@@ -322,6 +328,11 @@ export class McpPermissionServer {
       }
     }
 
+    const mcpSessionRole =
+      config.mcpSessionRole !== undefined
+        ? McpSessionRoleSchema.parse(config.mcpSessionRole)
+        : 'executor';
+
     const previous = this.sessionsById.get(safeSessionId);
     if (previous !== undefined) {
       previous.abortController.abort(new Error('Session MCP registration replaced.'));
@@ -337,6 +348,7 @@ export class McpPermissionServer {
       channelId: config.channelId ?? null,
       subtaskId: config.subtaskId ?? null,
       agentId: config.agentId ?? null,
+      mcpSessionRole,
       ...(config.trustContext !== undefined ? { trustContext: config.trustContext } : {}),
       ...(config.onEvent !== undefined ? { onEvent: config.onEvent } : {}),
       abortController: new AbortController(),
@@ -365,6 +377,9 @@ export class McpPermissionServer {
     }
     if (update.agentId !== undefined) {
       session.agentId = update.agentId;
+    }
+    if (update.mcpSessionRole !== undefined) {
+      session.mcpSessionRole = McpSessionRoleSchema.parse(update.mcpSessionRole);
     }
     if (update.trustContext !== undefined) {
       session.trustContext = update.trustContext;
@@ -396,6 +411,7 @@ export class McpPermissionServer {
       sessionId: entry.sessionId,
       runId: entry.runId,
       adapterId: entry.adapterId,
+      mcpSessionRole: entry.mcpSessionRole,
     };
   }
 

@@ -441,19 +441,26 @@ export function assertSafeSessionId(value: unknown): SafeSessionId {
   return sanitized;
 }
 
+const MULTILINE_FORBIDDEN_CONTROL_CHAR_REGEX = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/;
+
 /**
  * Validates a string CLI flag argument against NUL bytes, C0/DEL/C1 control characters,
  * and (unless `allowLeadingDash: true`) leading `-` CLI option injection.
+ * When `allowMultiline: true`, tab (`\t`), LF (`\n`), and CR (`\r`) are permitted while
+ * NUL and all other C0/DEL/C1 control characters remain rejected.
  */
 export function assertSafeCliFlagValue(
   value: unknown,
   fieldName: string,
-  opts?: { readonly allowLeadingDash?: boolean },
+  opts?: { readonly allowLeadingDash?: boolean; readonly allowMultiline?: boolean },
 ): string {
   if (typeof value !== 'string' || value.trim().length === 0) {
     throw new InvalidSessionIdError('cliFlag', `CLI flag "${fieldName}" must be a non-empty string.`);
   }
-  if (CONTROL_CHAR_REGEX.test(value)) {
+  const forbiddenControlRegex = opts?.allowMultiline
+    ? MULTILINE_FORBIDDEN_CONTROL_CHAR_REGEX
+    : CONTROL_CHAR_REGEX;
+  if (forbiddenControlRegex.test(value)) {
     throw new InvalidSessionIdError(
       'cliFlag',
       `CLI flag "${fieldName}" contains forbidden control characters.`,
