@@ -4,6 +4,10 @@ import {
   CANONICAL_AGENT_EVENT_TYPES,
   type CanonicalAgentEvent,
   CanonicalAgentEventSchema,
+  DOMAIN_EVENT_TYPES,
+  type DomainEvent,
+  DomainEventSchema,
+  DomainEventTypeSchema,
   EventEnvelopeSchema,
   isDefinedJsonPayload,
   isJsonSerializableValue,
@@ -11,6 +15,10 @@ import {
   type M3DomainEvent,
   M3DomainEventSchema,
   M3DomainEventTypeSchema,
+  M4_DOMAIN_EVENT_TYPES,
+  type M4DomainEvent,
+  M4DomainEventSchema,
+  M4DomainEventTypeSchema,
   toAgentBusEventType,
   WsClientFrameSchema,
   WsServerFrameSchema,
@@ -676,5 +684,210 @@ describe('W2-M3 Domain Event discriminated union contracts', () => {
       }).success,
       false,
     );
+  });
+});
+
+describe('W2-M4 Domain Event discriminated union contracts', () => {
+  it('parses and narrows all 14 M4 domain event types, combined DomainEventSchema, and EventEnvelope compatibility', () => {
+    assert.equal(M4_DOMAIN_EVENT_TYPES.length, 14);
+    for (const t of M4_DOMAIN_EVENT_TYPES) {
+      assert.equal(M4DomainEventTypeSchema.parse(t), t);
+      assert.equal(DomainEventTypeSchema.parse(t), t);
+    }
+    assert.equal(DOMAIN_EVENT_TYPES.length, M3_DOMAIN_EVENT_TYPES.length + M4_DOMAIN_EVENT_TYPES.length);
+
+    const now = '2026-11-29T16:00:00.000Z';
+    const groupChannel = {
+      id: 'ch_group_1',
+      workspaceId: 'ws_1',
+      type: 'group' as const,
+      title: 'Design Room',
+      roomMode: 'consensus' as const,
+      scenarioPrompt: 'Review API contracts.',
+      maxAutoTurns: 5,
+      autoTurnsRemaining: 5,
+      isPausedForUser: false,
+      templateId: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const member = {
+      channelId: 'ch_group_1',
+      rosterAgentId: 'agent_1',
+      roleInRoom: 'Architect',
+      addedAt: now,
+    };
+    const message = {
+      id: 42,
+      channelId: 'ch_group_1',
+      senderType: 'agent' as const,
+      senderAgentId: 'agent_1',
+      content: 'Let us converge on Zod v4 schemas.',
+      metadata: { runId: 'run_1', adapterId: 'codex' as const },
+      createdAt: now,
+    };
+    const card = {
+      id: 'card_1',
+      workspaceId: 'ws_1',
+      sourceGroupRoomId: 'ch_group_1',
+      targetPlannerChannelId: null,
+      sourceMessageIds: [41, 42],
+      title: 'M4 Shared DTOs',
+      backgroundGoal: 'Define channel DTOs and events.',
+      agreedDecisions: ['Use discriminated unions'],
+      excludedScope: [],
+      relatedCodePaths: ['packages/shared/src/api/channels.ts'],
+      status: 'draft' as const,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const handedOffCard = {
+      ...card,
+      status: 'handed_off' as const,
+      targetPlannerChannelId: 'ch_planner_1',
+    };
+
+    const events: unknown[] = [
+      { event_type: 'channel.created', payload: { channel: groupChannel } },
+      { event_type: 'channel.updated', payload: { channel: groupChannel } },
+      { event_type: 'channel.deleted', payload: { channelId: 'ch_group_1', workspaceId: 'ws_1' } },
+      { event_type: 'channel.member_added', payload: { member } },
+      { event_type: 'channel.member_updated', payload: { member } },
+      {
+        event_type: 'channel.member_removed',
+        payload: { channelId: 'ch_group_1', rosterAgentId: 'agent_1' },
+      },
+      { event_type: 'message.created', payload: { message } },
+      {
+        event_type: 'group.routing_decision',
+        payload: {
+          channelId: 'ch_group_1',
+          tier: 'L1',
+          decision: {
+            nextSpeakerIds: ['agent_1'],
+            shouldPauseForUser: false,
+            reason: 'Architect has context.',
+          },
+          autoTurnsRemaining: 4,
+        },
+      },
+      {
+        event_type: 'group.turn_state',
+        payload: {
+          channelId: 'ch_group_1',
+          state: 'started',
+          rosterAgentId: 'agent_1',
+          runId: 'run_1',
+          sessionId: 'grp_ch_group_1_agent_1',
+          adapterId: 'codex',
+          messageId: null,
+          error: null,
+          failureReason: null,
+          autoTurnsRemaining: 4,
+        },
+      },
+      {
+        event_type: 'group.turn_state',
+        payload: {
+          channelId: 'ch_group_1',
+          state: 'idle',
+          autoTurnsRemaining: 0,
+        },
+      },
+      {
+        event_type: 'group.paused_for_user',
+        payload: {
+          channelId: 'ch_group_1',
+          reason: 'Auto-turn limit reached.',
+          autoTurnsRemaining: 0,
+        },
+      },
+      {
+        event_type: 'group.resumed',
+        payload: {
+          channelId: 'ch_group_1',
+          autoTurnsRemaining: 5,
+        },
+      },
+      { event_type: 'requirement_card.created', payload: { card } },
+      { event_type: 'requirement_card.updated', payload: { card } },
+      {
+        event_type: 'requirement_card.handed_off',
+        payload: {
+          card: handedOffCard,
+          targetPlannerChannelId: 'ch_planner_1',
+          handoffMessageId: 100,
+        },
+      },
+    ];
+
+    const seen = new Set<string>();
+    for (const [idx, rawEvent] of events.entries()) {
+      const parsed: M4DomainEvent = M4DomainEventSchema.parse(rawEvent);
+      const combined: DomainEvent = DomainEventSchema.parse(rawEvent);
+      assert.equal(combined.event_type, parsed.event_type);
+      seen.add(parsed.event_type);
+
+      const envelope = EventEnvelopeSchema.parse({
+        seq_id: idx + 1,
+        event_type: parsed.event_type,
+        workspace_id: 'ws_1',
+        channel_id: 'ch_group_1',
+        run_id: null,
+        created_at: now,
+        payload: parsed.payload,
+      });
+      assert.equal(envelope.event_type, parsed.event_type);
+    }
+    assert.equal(seen.size, 14);
+
+    // Rejects invalid tiers, states, messageIds, and mismatched payloads
+    for (const badEvent of [
+      { event_type: 'channel.unknown', payload: {} },
+      {
+        event_type: 'group.routing_decision',
+        payload: {
+          channelId: 'ch_group_1',
+          tier: 'L3',
+          decision: { nextSpeakerIds: [], shouldPauseForUser: true, reason: 'bad' },
+          autoTurnsRemaining: 0,
+        },
+      },
+      {
+        event_type: 'group.turn_state',
+        payload: {
+          channelId: 'ch_group_1',
+          state: 'queued',
+          autoTurnsRemaining: 1,
+        },
+      },
+      {
+        event_type: 'group.turn_state',
+        payload: {
+          channelId: 'ch_group_1',
+          state: 'completed',
+          messageId: 0,
+          autoTurnsRemaining: 1,
+        },
+      },
+      {
+        event_type: 'requirement_card.handed_off',
+        payload: {
+          card: handedOffCard,
+          targetPlannerChannelId: 'ch_planner_1',
+          handoffMessageId: 0,
+        },
+      },
+      {
+        event_type: 'channel.deleted',
+        payload: { channelId: '../bad', workspaceId: 'ws_1' },
+      },
+    ]) {
+      assert.equal(
+        M4DomainEventSchema.safeParse(badEvent).success,
+        false,
+        `Expected M4DomainEventSchema to reject: ${JSON.stringify(badEvent)}`,
+      );
+    }
   });
 });

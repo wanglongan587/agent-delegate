@@ -10,16 +10,26 @@ import {
 import { PermissionRequestSchema } from '../domain/permissions.js';
 import {
   AbortDriverRunResponseSchema,
+  AddChannelMemberRequestSchema,
   AgentMemoResponseSchema,
   ApiErrorResponseSchema,
+  ChannelMemberResponseSchema,
+  ChannelResponseSchema,
+  ContinueGroupRoomRequestSchema,
+  ContinueGroupRoomResponseSchema,
+  CreateChannelMemberInputSchema,
+  CreateChannelRequestSchema,
   CreateDriverRunRequestSchema,
   CreateDriverRunResponseSchema,
+  CreateGroupRoomRequestSchema,
+  CreatePlannerChannelRequestSchema,
   CreateRosterAgentRequestSchema,
   CreateSkillRequestSchema,
   CreateWorkspaceRequestSchema,
   DaemonInfoSchema,
   DaemonListeningBannerSchema,
   DaemonStatusResponseSchema,
+  DeleteChannelResponseSchema,
   DeleteRosterAgentResponseSchema,
   DeleteSkillResponseSchema,
   DeleteWorkspaceResponseSchema,
@@ -28,21 +38,39 @@ import {
   DriverRunDetailResponseSchema,
   EventsPageResponseSchema,
   EventsQuerySchema,
+  ExtractRequirementCardRequestSchema,
+  GroupRoomDetailResponseSchema,
+  HandoffRequirementCardRequestSchema,
+  HandoffRequirementCardResponseSchema,
   HealthResponseSchema,
   ImportLocalSkillItemSchema,
   ImportLocalSkillsRequestSchema,
   ImportLocalSkillsResponseSchema,
   InitPresetsRequestSchema,
   InitPresetsResponseSchema,
+  ListChannelMembersResponseSchema,
+  ListChannelMessagesQuerySchema,
+  ListChannelMessagesResponseSchema,
+  ListChannelsQuerySchema,
+  ListChannelsResponseSchema,
   ListPermissionsQuerySchema,
   ListPermissionsResponseSchema,
+  ListRequirementCardsResponseSchema,
   ListRoomTemplatesResponseSchema,
   ListRosterAgentsQuerySchema,
   ListRosterAgentsResponseSchema,
   ListSkillsResponseSchema,
   ListWorkspacesResponseSchema,
+  MAX_CHANNEL_MESSAGES_LIMIT,
+  PauseGroupRoomResponseSchema,
   permissionDecisionToStatus,
   PermissionRequestRecordSchema,
+  PostChannelMessageRequestSchema,
+  PostChannelMessageResponseSchema,
+  PostDirectorInstructionRequestSchema,
+  PostDirectorInstructionResponseSchema,
+  RemoveChannelMemberResponseSchema,
+  RequirementCardResponseSchema,
   ResolvePermissionRequestSchema,
   ResolvePermissionResponseSchema,
   RoomTemplateRoleSlotSchema,
@@ -58,6 +86,9 @@ import {
   SyncWorkspaceMemoryResponseSchema,
   toPermissionRequestRecord,
   UpdateAgentMemoRequestSchema,
+  UpdateChannelMemberRequestSchema,
+  UpdateGroupRoomRequestSchema,
+  UpdateRequirementCardRequestSchema,
   UpdateRosterAgentRequestSchema,
   UpdateSkillRequestSchema,
   UpdateWorkspaceMemoryRequestSchema,
@@ -699,5 +730,428 @@ describe('W2-M3 Primitives, Workspaces, Roster, Skills, Presets & DriverRun Enri
       }).success,
       false,
     );
+  });
+});
+
+describe('W2-M4 Channels, GroupRoom, Messages, Controls & RequirementCard DTOs', () => {
+  it('validates Channel creation, GroupRoom updates, query & response DTOs', () => {
+    const memberInput = CreateChannelMemberInputSchema.parse({
+      rosterAgentId: 'agent_1',
+      roleInRoom: 'Reviewer',
+    });
+    assert.equal(memberInput.roleInRoom, 'Reviewer');
+    assert.equal(
+      CreateChannelMemberInputSchema.parse({ rosterAgentId: 'agent_2', roleInRoom: null }).roleInRoom,
+      null,
+    );
+    assert.equal(CreateChannelMemberInputSchema.safeParse({ rosterAgentId: '../bad' }).success, false);
+
+    // GroupRoom creation with default type='group' and explicit type='group'
+    const defaultGroup = CreateGroupRoomRequestSchema.parse({ title: 'Architecture Review' });
+    assert.equal(defaultGroup.type, 'group');
+
+    const unionDefaultGroup = CreateChannelRequestSchema.parse({
+      title: 'Debate Room',
+      roomMode: 'debate',
+      scenarioPrompt: null,
+      maxAutoTurns: 10,
+      templateId: null,
+      members: [{ rosterAgentId: 'agent_1' }],
+    });
+    assert.equal(unionDefaultGroup.type, 'group');
+
+    const explicitPlanner = CreatePlannerChannelRequestSchema.parse({
+      type: 'planner',
+      title: 'Main Planner',
+      plannerAgentId: 'agent_planner',
+    });
+    assert.equal(explicitPlanner.type, 'planner');
+
+    const unionPlanner = CreateChannelRequestSchema.parse({
+      type: 'planner',
+      title: 'Main Planner',
+      plannerAgentId: null,
+    });
+    assert.equal(unionPlanner.type, 'planner');
+
+    // Reject invalid CreateChannelRequest inputs
+    for (const badCreate of [
+      { title: '   ' },
+      { type: 'unknown', title: 'Bad' },
+      { type: 'group', title: 'Bad turns', maxAutoTurns: 0 },
+      { type: 'group', title: 'Bad turns', maxAutoTurns: 51 },
+      { type: 'group', title: 'Bad turns', maxAutoTurns: 2.5 },
+      { type: 'group', title: 'Bad template', templateId: '   ' },
+      { type: 'planner', title: '   ' },
+      { type: 'planner', title: 'Bad planner', plannerAgentId: '../bad' },
+    ]) {
+      assert.equal(
+        CreateChannelRequestSchema.safeParse(badCreate).success,
+        false,
+        `Expected CreateChannelRequestSchema to reject: ${JSON.stringify(badCreate)}`,
+      );
+    }
+
+    // UpdateGroupRoomRequestSchema requires >= 1 defined field
+    assert.equal(UpdateGroupRoomRequestSchema.safeParse({}).success, false);
+    assert.equal(UpdateGroupRoomRequestSchema.safeParse({ title: undefined }).success, false);
+    assert.equal(UpdateGroupRoomRequestSchema.safeParse({ maxAutoTurns: 0 }).success, false);
+    assert.equal(UpdateGroupRoomRequestSchema.safeParse({ maxAutoTurns: 51 }).success, false);
+    assert.equal(UpdateGroupRoomRequestSchema.safeParse({ title: '  ' }).success, false);
+    const validUpdate = UpdateGroupRoomRequestSchema.parse({
+      roomMode: 'roleplay',
+      scenarioPrompt: null,
+      isPausedForUser: true,
+    });
+    assert.equal(validUpdate.isPausedForUser, true);
+
+    const groupChannel = {
+      id: 'ch_group_1',
+      workspaceId: 'ws_1',
+      type: 'group' as const,
+      title: 'Design Room',
+      roomMode: 'consensus' as const,
+      scenarioPrompt: 'Review API contracts.',
+      maxAutoTurns: 5,
+      autoTurnsRemaining: 5,
+      isPausedForUser: false,
+      templateId: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+    const plannerChannel = {
+      id: 'ch_planner_1',
+      workspaceId: 'ws_1',
+      type: 'planner' as const,
+      title: 'Main Planner',
+      plannerAgentId: 'agent_planner',
+      activePlanId: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+    const member = {
+      channelId: 'ch_group_1',
+      rosterAgentId: 'agent_1',
+      roleInRoom: 'Architect',
+      addedAt: NOW,
+    };
+    const session = {
+      channelId: 'ch_group_1',
+      rosterAgentId: 'agent_1',
+      cliSessionId: 'ses_cli_1',
+      sandboxPath: '/state/sandboxes/grp_1',
+      lastSeenMsgId: 3,
+      updatedAt: NOW,
+    };
+
+    assert.equal(ChannelResponseSchema.parse({ channel: groupChannel }).channel.id, 'ch_group_1');
+    assert.equal(
+      GroupRoomDetailResponseSchema.parse({
+        channel: groupChannel,
+        members: [member],
+        sessions: [session],
+      }).members.length,
+      1,
+    );
+    assert.equal(ListChannelsQuerySchema.parse({}).type, undefined);
+    assert.equal(ListChannelsQuerySchema.parse({ type: 'group' }).type, 'group');
+    assert.equal(ListChannelsQuerySchema.safeParse({ type: 'other' }).success, false);
+    assert.equal(
+      ListChannelsResponseSchema.parse({ channels: [groupChannel, plannerChannel] }).channels.length,
+      2,
+    );
+    assert.equal(DeleteChannelResponseSchema.parse({ id: 'ch_group_1', deleted: true }).deleted, true);
+
+    // ChannelMember DTOs
+    assert.equal(
+      AddChannelMemberRequestSchema.parse({ rosterAgentId: 'agent_1', roleInRoom: null }).roleInRoom,
+      null,
+    );
+    assert.equal(
+      UpdateChannelMemberRequestSchema.parse({ roleInRoom: 'Security Critic' }).roleInRoom,
+      'Security Critic',
+    );
+    assert.equal(UpdateChannelMemberRequestSchema.parse({ roleInRoom: null }).roleInRoom, null);
+    assert.equal(ChannelMemberResponseSchema.parse({ member }).member.rosterAgentId, 'agent_1');
+    assert.equal(ListChannelMembersResponseSchema.parse({ members: [member] }).members.length, 1);
+    assert.equal(
+      RemoveChannelMemberResponseSchema.parse({
+        channelId: 'ch_group_1',
+        rosterAgentId: 'agent_1',
+        removed: true,
+      }).removed,
+      true,
+    );
+  });
+
+  it('validates Channel Messages, DirectorInstruction & GroupRoom Continue/Pause DTOs', () => {
+    assert.equal(MAX_CHANNEL_MESSAGES_LIMIT, 500);
+    assert.deepEqual(ListChannelMessagesQuerySchema.parse({}), {});
+    assert.deepEqual(ListChannelMessagesQuerySchema.parse({ afterId: '0', limit: '500' }), {
+      afterId: 0,
+      limit: 500,
+    });
+    assert.deepEqual(
+      ListChannelMessagesQuerySchema.parse({ afterId: Number.MAX_SAFE_INTEGER, limit: 1 }),
+      {
+        afterId: Number.MAX_SAFE_INTEGER,
+        limit: 1,
+      },
+    );
+
+    for (const badMsgQuery of [
+      { afterId: -1 },
+      { afterId: '-1' },
+      { afterId: '1.5' },
+      { afterId: 'abc' },
+      { afterId: 2 ** 53 },
+      { limit: 0 },
+      { limit: '0' },
+      { limit: 501 },
+      { limit: '501' },
+    ]) {
+      assert.equal(
+        ListChannelMessagesQuerySchema.safeParse(badMsgQuery).success,
+        false,
+        `Expected ListChannelMessagesQuerySchema to reject: ${JSON.stringify(badMsgQuery)}`,
+      );
+    }
+
+    const userMessage = {
+      id: 1,
+      channelId: 'ch_group_1',
+      senderType: 'user' as const,
+      senderAgentId: null,
+      content: 'Let us design M4.',
+      metadata: { mentionedAgentIds: ['agent_1'] },
+      createdAt: NOW,
+    };
+    const directorMessage = {
+      id: 2,
+      channelId: 'ch_group_1',
+      senderType: 'director' as const,
+      senderAgentId: null,
+      content: 'Focus on security boundaries.',
+      metadata: {},
+      createdAt: NOW,
+    };
+
+    assert.equal(
+      ListChannelMessagesResponseSchema.parse({ messages: [userMessage, directorMessage] }).messages
+        .length,
+      2,
+    );
+
+    const postDefault = PostChannelMessageRequestSchema.parse({ content: 'Hello @agent_1' });
+    assert.equal(postDefault.senderType, 'user');
+    const postDirector = PostChannelMessageRequestSchema.parse({
+      content: 'Pivot to failure modes.',
+      senderType: 'director',
+      triggerTurnLoop: false,
+    });
+    assert.equal(postDirector.senderType, 'director');
+    assert.equal(postDirector.triggerTurnLoop, false);
+
+    assert.equal(
+      PostChannelMessageRequestSchema.safeParse({ content: '   ' }).success,
+      false,
+    );
+    assert.equal(
+      PostChannelMessageRequestSchema.safeParse({ content: 'ok', senderType: 'agent' }).success,
+      false,
+    );
+    assert.equal(
+      PostChannelMessageRequestSchema.safeParse({ content: 'ok', senderType: 'system' }).success,
+      false,
+    );
+    assert.equal(
+      PostChannelMessageRequestSchema.safeParse({
+        content: 'ok',
+        mentionedAgentIds: ['../bad'],
+      }).success,
+      false,
+    );
+
+    assert.equal(
+      PostChannelMessageResponseSchema.parse({
+        message: userMessage,
+        triggeredTurnLoop: true,
+        mentionedAgentIds: ['agent_1'],
+        autoTurnsRemaining: 5,
+      }).autoTurnsRemaining,
+      5,
+    );
+    assert.equal(
+      PostChannelMessageResponseSchema.parse({
+        message: directorMessage,
+        triggeredTurnLoop: false,
+        mentionedAgentIds: [],
+        autoTurnsRemaining: null,
+      }).autoTurnsRemaining,
+      null,
+    );
+
+    assert.equal(
+      PostDirectorInstructionRequestSchema.parse({ content: 'Shift scene.' }).triggerTurnLoop,
+      false,
+    );
+    assert.equal(
+      PostDirectorInstructionResponseSchema.parse({
+        message: directorMessage,
+        triggeredTurnLoop: false,
+      }).message.senderType,
+      'director',
+    );
+
+    assert.equal(ContinueGroupRoomRequestSchema.parse(undefined), undefined);
+    assert.deepEqual(ContinueGroupRoomRequestSchema.parse({}), {});
+    assert.equal(ContinueGroupRoomRequestSchema.parse({ turns: 50 })?.turns, 50);
+    assert.equal(ContinueGroupRoomRequestSchema.safeParse({ turns: 0 }).success, false);
+    assert.equal(ContinueGroupRoomRequestSchema.safeParse({ turns: 51 }).success, false);
+
+    const groupChannel = {
+      id: 'ch_group_1',
+      workspaceId: 'ws_1',
+      type: 'group' as const,
+      title: 'Design Room',
+      roomMode: 'consensus' as const,
+      scenarioPrompt: null,
+      maxAutoTurns: 5,
+      autoTurnsRemaining: 5,
+      isPausedForUser: false,
+      templateId: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+
+    assert.equal(
+      ContinueGroupRoomResponseSchema.parse({
+        channel: groupChannel,
+        triggeredTurnLoop: true,
+      }).triggeredTurnLoop,
+      true,
+    );
+    assert.deepEqual(
+      PauseGroupRoomResponseSchema.parse({
+        channel: { ...groupChannel, isPausedForUser: true },
+        abortedRunIds: ['run_1'],
+      }).abortedRunIds,
+      ['run_1'],
+    );
+  });
+
+  it('validates RequirementCard Extract, Patch & Handoff DTOs', () => {
+    assert.equal(ExtractRequirementCardRequestSchema.parse(undefined), undefined);
+    assert.deepEqual(ExtractRequirementCardRequestSchema.parse({}), {});
+    assert.equal(
+      ExtractRequirementCardRequestSchema.parse({ title: 'API Contract', messageLimit: 500 })
+        ?.messageLimit,
+      500,
+    );
+    assert.equal(
+      ExtractRequirementCardRequestSchema.safeParse({ title: '   ' }).success,
+      false,
+    );
+    assert.equal(
+      ExtractRequirementCardRequestSchema.safeParse({ messageLimit: 0 }).success,
+      false,
+    );
+    assert.equal(
+      ExtractRequirementCardRequestSchema.safeParse({ messageLimit: 501 }).success,
+      false,
+    );
+
+    const card = {
+      id: 'card_1',
+      workspaceId: 'ws_1',
+      sourceGroupRoomId: 'ch_group_1',
+      targetPlannerChannelId: null,
+      sourceMessageIds: [1, 2],
+      title: 'M4 API Contract',
+      backgroundGoal: 'Design GroupRoom APIs',
+      agreedDecisions: ['Use Zod v4 schemas'],
+      excludedScope: ['UI layout'],
+      relatedCodePaths: ['packages/shared/src/api/channels.ts'],
+      status: 'draft' as const,
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+    assert.equal(RequirementCardResponseSchema.parse({ card }).card.id, 'card_1');
+    assert.equal(ListRequirementCardsResponseSchema.parse({ cards: [card] }).cards.length, 1);
+
+    assert.equal(UpdateRequirementCardRequestSchema.safeParse({}).success, false);
+    assert.equal(UpdateRequirementCardRequestSchema.safeParse({ title: undefined }).success, false);
+    assert.equal(
+      UpdateRequirementCardRequestSchema.safeParse({ status: 'handed_off' }).success,
+      false,
+    );
+    assert.equal(
+      UpdateRequirementCardRequestSchema.safeParse({ relatedCodePaths: ['.git/config'] }).success,
+      false,
+    );
+    assert.equal(
+      UpdateRequirementCardRequestSchema.safeParse({ relatedCodePaths: ['../escape'] }).success,
+      false,
+    );
+    assert.equal(
+      UpdateRequirementCardRequestSchema.safeParse({ agreedDecisions: ['  '] }).success,
+      false,
+    );
+    const patched = UpdateRequirementCardRequestSchema.parse({
+      status: 'confirmed',
+      relatedCodePaths: ['packages/shared/'],
+    });
+    assert.equal(patched.status, 'confirmed');
+    assert.deepEqual(patched.relatedCodePaths, ['packages/shared']);
+
+    assert.equal(HandoffRequirementCardRequestSchema.parse(undefined), undefined);
+    assert.deepEqual(HandoffRequirementCardRequestSchema.parse({}), {});
+    assert.deepEqual(
+      HandoffRequirementCardRequestSchema.parse({
+        targetPlannerChannelId: 'ch_planner_1',
+        startPlannerTurn: true,
+      }),
+      {
+        targetPlannerChannelId: 'ch_planner_1',
+        startPlannerTurn: true,
+      },
+    );
+    assert.equal(
+      HandoffRequirementCardRequestSchema.safeParse({ targetPlannerChannelId: '../bad' }).success,
+      false,
+    );
+
+    const handedOffCard = {
+      ...card,
+      status: 'handed_off' as const,
+      targetPlannerChannelId: 'ch_planner_1',
+    };
+    const plannerChannel = {
+      id: 'ch_planner_1',
+      workspaceId: 'ws_1',
+      type: 'planner' as const,
+      title: 'Main Planner',
+      plannerAgentId: 'agent_planner',
+      activePlanId: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+    const handoffMessage = {
+      id: 10,
+      channelId: 'ch_planner_1',
+      senderType: 'system' as const,
+      senderAgentId: null,
+      content: '# Requirement Card: M4 API Contract',
+      metadata: { requirementCardId: 'card_1' },
+      createdAt: NOW,
+    };
+
+    const handoffResp = HandoffRequirementCardResponseSchema.parse({
+      card: handedOffCard,
+      plannerChannel,
+      handoffMessage,
+    });
+    assert.equal(handoffResp.card.status, 'handed_off');
+    assert.equal(handoffResp.handoffMessage.metadata.requirementCardId, 'card_1');
   });
 });
