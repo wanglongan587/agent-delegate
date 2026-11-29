@@ -13,12 +13,19 @@ export function isSafeMarkdownHref(rawHref: string): boolean {
     return false;
   }
   if (
+    trimmed.startsWith('//') ||
+    trimmed.startsWith('/\\') ||
+    trimmed.startsWith('\\')
+  ) {
+    return false;
+  }
+  if (
     trimmed.startsWith('#') ||
     trimmed.startsWith('/') ||
     trimmed.startsWith('./') ||
     trimmed.startsWith('../')
   ) {
-    return !trimmed.startsWith('//');
+    return true;
   }
   const colonIdx = trimmed.indexOf(':');
   if (colonIdx === -1) {

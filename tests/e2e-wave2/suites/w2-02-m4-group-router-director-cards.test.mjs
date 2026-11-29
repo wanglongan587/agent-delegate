@@ -53,6 +53,20 @@ describe('Wave 2 M4: GroupRoom Templates, Modes, L0/L1 Routing, Director Cues, D
       assert.equal(architectRes.status, 201);
       const architect = architectRes.json.agent;
 
+      // Deterministically route L1 group-route turns to critic.id regardless of random UUID sort order
+      d.setScenario({
+        'claude-code': {
+          scenario: 'group-route',
+          replyText: JSON.stringify({
+            nextSpeakerIds: [critic.id],
+            shouldPauseForUser: false,
+            reason: 'Critic should inspect README.md',
+          }),
+        },
+        codex: { scenario: 'happy-chat' },
+        pi: { scenario: 'happy-tools' },
+      });
+
       const plannerAgentRes = await d.api('POST', '/api/roster-agents', {
         displayName: 'Planner',
         specialtySummary: 'Task decomposition',

@@ -158,6 +158,7 @@ export class DaemonWsClient {
   close(): void {
     this.manuallyClosed = true;
     this.connectionGeneration += 1;
+    this.catchupPromise = null;
     this.clearReconnectTimer();
     this.closeActiveSocket();
     this.setStatus('DISCONNECTED');
@@ -204,6 +205,7 @@ export class DaemonWsClient {
       return;
     }
     const generation = ++this.connectionGeneration;
+    this.catchupPromise = null;
     this.streamState = createInitialCursorStreamState(this.streamState.latestSeqId);
     this.setStatus('CONNECTING');
 
@@ -308,11 +310,12 @@ export class DaemonWsClient {
     if (this.catchupPromise !== null) {
       return this.catchupPromise;
     }
-    const promise = (async () => {
+    let currentPromise: Promise<void> | null = null;
+    currentPromise = (async () => {
       try {
         while (generation === this.connectionGeneration && !this.manuallyClosed) {
-          const afterSeq = this.streamState.latestSeqId;
-          const page = await this.fetchEvents(afterSeq, this.catchupPageSize);
+          const previousAfter = this.streamState.latestSeqId;
+          const page = await this.fetchEvents(previousAfter, this.catchupPageSize);
           if (generation !== this.connectionGeneration || this.manuallyClosed) {
             return;
           }
@@ -328,9 +331,12 @@ export class DaemonWsClient {
               this.onEvent(ev);
             }
           }
+          const latestAfter = this.streamState.latestSeqId;
+          const zeroCursorProgress = latestAfter <= previousAfter;
           const reachedTip =
             ordered.length < this.catchupPageSize ||
-            this.streamState.latestSeqId >= page.latestSeqId;
+            latestAfter >= page.latestSeqId ||
+            zeroCursorProgress;
           if (reachedTip) {
             this.streamState = {
               ...this.streamState,
@@ -352,12 +358,14 @@ export class DaemonWsClient {
       } catch (err) {
         this.onError?.(err instanceof Error ? err : new Error(String(err)));
       } finally {
-        this.catchupPromise = null;
+        if (currentPromise !== null && this.catchupPromise === currentPromise) {
+          this.catchupPromise = null;
+        }
       }
     })();
 
-    this.catchupPromise = promise;
-    return promise;
+    this.catchupPromise = currentPromise;
+    return currentPromise;
   }
 
   private scheduleReconnect(generation: number): void {

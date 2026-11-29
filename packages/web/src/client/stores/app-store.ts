@@ -342,7 +342,6 @@ export function createAppStore(deps: AppStoreDeps) {
           health,
           runtimeStatus,
           runtimeStatusBaselineSeqId: runtimeStatus.latestSeqId,
-          runUsageWatermarks: {},
           doctorReport,
           workspaces: wsRes.workspaces,
           selectedWorkspaceId: nextSelected,
@@ -367,7 +366,6 @@ export function createAppStore(deps: AppStoreDeps) {
       set((state) => ({
         runtimeStatus,
         runtimeStatusBaselineSeqId: runtimeStatus.latestSeqId,
-        runUsageWatermarks: {},
         latestSeqId: Math.max(state.latestSeqId, runtimeStatus.latestSeqId),
       }));
       return runtimeStatus;

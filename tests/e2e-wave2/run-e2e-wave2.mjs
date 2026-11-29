@@ -27,17 +27,6 @@ export function resolveSuiteFiles(suitesDir = SUITES_DIR) {
     .sort();
 }
 
-function snapshotWave2TempDirs(prefix = 'ad-w2-') {
-  try {
-    return fs
-      .readdirSync(os.tmpdir())
-      .filter((name) => name.startsWith(prefix))
-      .sort();
-  } catch {
-    return [];
-  }
-}
-
 function parseSpecSummaryCounts(output, files = [], cwd = REPO_ROOT) {
   const cleanOutput = stripAnsi(output);
   const getMetric = (label) => {
@@ -90,7 +79,10 @@ function parseSpecSummaryCounts(output, files = [], cwd = REPO_ROOT) {
   };
 }
 
-function runNodeTestSuites(files, { filter, timeoutMs = 90_000, cwd = REPO_ROOT } = {}) {
+function runNodeTestSuites(
+  files,
+  { filter, timeoutMs = 90_000, cwd = REPO_ROOT, env = process.env } = {},
+) {
   return new Promise((resolve, reject) => {
     const nodeArgs = [
       '--disable-warning=ExperimentalWarning',
@@ -106,7 +98,7 @@ function runNodeTestSuites(files, { filter, timeoutMs = 90_000, cwd = REPO_ROOT 
 
     const child = spawn(process.execPath, nodeArgs, {
       cwd,
-      env: process.env,
+      env,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 
@@ -184,33 +176,45 @@ async function main() {
     process.exit(0);
   }
 
-  const beforeTempDirs = new Set(snapshotWave2TempDirs());
-  const startedAt = Date.now();
-  process.stdout.write(
-    `=== [run-e2e-wave2] Executing ${suiteFiles.length} Wave 2 E2E suite(s) (concurrency=1, timeout=90000ms) ===\n`,
-  );
-
-  const result = await runNodeTestSuites(suiteFiles, {
-    filter: values.filter,
-  });
-
-  const afterTempDirs = snapshotWave2TempDirs();
-  const leakedTempDirs = afterTempDirs.filter((name) => !beforeTempDirs.has(name));
-  const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(2);
-  const { counts } = result;
-
-  process.stdout.write(
-    `\n=== [run-e2e-wave2] Summary (${elapsedSec}s): tests=${counts.leafTests} pass=${counts.leafPass} fail=${counts.fail} cancelled=${counts.cancelled} skipped=${counts.skipped} todo=${counts.todo} ===\n`,
-  );
-
-  if (leakedTempDirs.length > 0) {
-    process.stderr.write(
-      `[run-e2e-wave2] Temp dir leak detected in ${os.tmpdir()}: ${leakedTempDirs.join(', ')}\n`,
+  const runTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-w2-e2e-run-'));
+  let exitCode = 1;
+  try {
+    const startedAt = Date.now();
+    process.stdout.write(
+      `=== [run-e2e-wave2] Executing ${suiteFiles.length} Wave 2 E2E suite(s) (concurrency=1, timeout=90000ms) ===\n`,
     );
-    process.exit(1);
+
+    const result = await runNodeTestSuites(suiteFiles, {
+      filter: values.filter,
+      env: {
+        ...process.env,
+        TMPDIR: runTmpDir,
+        TMP: runTmpDir,
+        TEMP: runTmpDir,
+      },
+    });
+
+    const leakedTempDirs = fs.readdirSync(runTmpDir).sort();
+    const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(2);
+    const { counts } = result;
+
+    process.stdout.write(
+      `\n=== [run-e2e-wave2] Summary (${elapsedSec}s): tests=${counts.leafTests} pass=${counts.leafPass} fail=${counts.fail} cancelled=${counts.cancelled} skipped=${counts.skipped} todo=${counts.todo} ===\n`,
+    );
+
+    if (leakedTempDirs.length > 0) {
+      process.stderr.write(
+        `[run-e2e-wave2] Temp dir leak detected in ${runTmpDir}: ${leakedTempDirs.join(', ')}\n`,
+      );
+      exitCode = 1;
+    } else {
+      exitCode = result.ok ? 0 : result.exitCode || 1;
+    }
+  } finally {
+    fs.rmSync(runTmpDir, { recursive: true, force: true });
   }
 
-  process.exit(result.ok ? 0 : result.exitCode || 1);
+  process.exit(exitCode);
 }
 
 const isDirectEntry =

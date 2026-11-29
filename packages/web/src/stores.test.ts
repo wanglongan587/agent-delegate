@@ -363,6 +363,126 @@ describe('DaemonWsClient first-frame auth, replay, truncated catchup, and backof
     client.dispose();
     assert.equal(client.getStatus(), 'DISCONNECTED');
   });
+
+  it('isolates catchupPromise across rapid reconnects and breaks cleanly on zero cursor progress', async () => {
+    const sockets: MockWebSocket[] = [];
+    const delivered: number[] = [];
+    const gen1FetchHolder: {
+      resolve: ((value: { events: EventEnvelope[]; latestSeqId: number }) => void) | null;
+    } = { resolve: null };
+    let fetchCalls = 0;
+
+    const client = new DaemonWsClient({
+      wsUrl: 'ws://127.0.0.1:4123/ws',
+      webSocketFactory: () => {
+        const ws = new MockWebSocket();
+        sockets.push(ws);
+        return ws;
+      },
+      fetchEvents: async (afterSeq) => {
+        fetchCalls += 1;
+        if (fetchCalls === 1 && afterSeq === 0) {
+          return new Promise((resolve) => {
+            gen1FetchHolder.resolve = resolve;
+          });
+        }
+        return {
+          events: [makeEnvelope(5, 'message.created', { message: { id: 5 } })],
+          latestSeqId: 5,
+        };
+      },
+      onEvent: (ev) => delivered.push(ev.seq_id),
+      catchupPageSize: 2,
+    });
+
+    client.connect('tok_ws', 0);
+    const ws1 = sockets[0];
+    assert.ok(ws1);
+    ws1.triggerOpen();
+    ws1.triggerServerFrame({ type: 'authenticated', latest_seq_id: 0 });
+    ws1.triggerServerFrame({
+      type: 'replay_truncated',
+      requested_after_seq: 0,
+      earliest_seq_id: 5,
+      latest_seq_id: 5,
+    });
+    assert.equal(fetchCalls, 1);
+
+    // Rapid reconnect while gen 1 catchup fetch is still in-flight
+    client.connect('tok_ws', 4);
+    const ws2 = sockets[1];
+    assert.ok(ws2);
+    ws2.triggerOpen();
+    ws2.triggerServerFrame({ type: 'authenticated', latest_seq_id: 4 });
+    ws2.triggerServerFrame({
+      type: 'replay_truncated',
+      requested_after_seq: 4,
+      earliest_seq_id: 5,
+      latest_seq_id: 5,
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(fetchCalls, 2);
+    assert.deepEqual(delivered, [5]);
+    assert.deepEqual(JSON.parse(ws2.sent[1] ?? ''), {
+      type: 'subscribe',
+      after_seq: 5,
+    });
+
+    // Late resolution from gen 1 must not deliver stale events or break gen 2
+    assert.ok(gen1FetchHolder.resolve);
+    gen1FetchHolder.resolve({
+      events: [makeEnvelope(2, 'message.created', { message: { id: 2 } })],
+      latestSeqId: 5,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.deepEqual(delivered, [5]);
+    assert.equal(client.getLatestSeqId(), 5);
+    client.dispose();
+
+    // Malformed server returning stale events (zero cursor progress) must break cleanly after 1 page
+    const staleSockets: MockWebSocket[] = [];
+    let staleFetchCalls = 0;
+    const staleClient = new DaemonWsClient({
+      wsUrl: 'ws://127.0.0.1:4123/ws',
+      webSocketFactory: () => {
+        const ws = new MockWebSocket();
+        staleSockets.push(ws);
+        return ws;
+      },
+      fetchEvents: async () => {
+        staleFetchCalls += 1;
+        return {
+          events: [
+            makeEnvelope(1, 'message.created', { message: { id: 1 } }),
+            makeEnvelope(2, 'message.created', { message: { id: 2 } }),
+          ],
+          latestSeqId: 99,
+        };
+      },
+      onEvent: () => undefined,
+      catchupPageSize: 2,
+    });
+
+    staleClient.connect('tok_ws', 2);
+    const staleWs = staleSockets[0];
+    assert.ok(staleWs);
+    staleWs.triggerOpen();
+    staleWs.triggerServerFrame({ type: 'authenticated', latest_seq_id: 2 });
+    staleWs.triggerServerFrame({
+      type: 'replay_truncated',
+      requested_after_seq: 2,
+      earliest_seq_id: 99,
+      latest_seq_id: 99,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    assert.equal(staleFetchCalls, 1);
+    assert.deepEqual(JSON.parse(staleWs.sent[1] ?? ''), {
+      type: 'subscribe',
+      after_seq: 2,
+    });
+    staleClient.dispose();
+  });
 });
 
 describe('Zustand stores (app-store, chat-store, plan-store)', () => {
@@ -537,6 +657,163 @@ describe('Zustand stores (app-store, chat-store, plan-store)', () => {
     assert.equal(appStore.getState().runtimeStatus?.usage.inputTokens, 140);
     assert.equal(appStore.getState().runtimeStatus?.usage.outputTokens, 70);
     assert.equal(appStore.getState().runtimeStatus?.usage.totalTokens, 210);
+  });
+
+  it('appStore preserves runUsageWatermarks across refreshRuntimeStatus and loadInitialData for in-flight runs', async () => {
+    let snapshotStep = 0;
+    const api = new ApiClient({
+      baseUrl: 'http://127.0.0.1:4123',
+      getToken: () => 'tok_1',
+      fetchImpl: async (url) => {
+        if (url.endsWith('/api/health')) {
+          return makeMockResponse(200, {
+            ok: true,
+            pid: 123,
+            version: '0.1.0',
+            uptimeMs: 100,
+            sqliteWal: true,
+            supervisorBackend: 'process_group',
+            latestSeqId: snapshotStep === 0 ? 10 : 18,
+          });
+        }
+        if (url.includes('/api/runtime/status')) {
+          if (snapshotStep === 0) {
+            return makeMockResponse(200, {
+              activeRuns: 1,
+              globalMaxParallel: 4,
+              perAdapterActive: { 'claude-code': 0, codex: 1, opencode: 0, pi: 0 },
+              codexQuota: null,
+              usage: { inputTokens: 100, outputTokens: 50, totalTokens: 150, turns: 1 },
+              latestSeqId: 10,
+              activePlanRuns: 0,
+            });
+          }
+          if (snapshotStep === 1) {
+            return makeMockResponse(200, {
+              activeRuns: 1,
+              globalMaxParallel: 4,
+              perAdapterActive: { 'claude-code': 0, codex: 1, opencode: 0, pi: 0 },
+              codexQuota: null,
+              usage: { inputTokens: 150, outputTokens: 60, totalTokens: 210, turns: 2 },
+              latestSeqId: 15,
+              activePlanRuns: 0,
+            });
+          }
+          return makeMockResponse(200, {
+            activeRuns: 1,
+            globalMaxParallel: 4,
+            perAdapterActive: { 'claude-code': 0, codex: 1, opencode: 0, pi: 0 },
+            codexQuota: null,
+            usage: { inputTokens: 220, outputTokens: 95, totalTokens: 315, turns: 2 },
+            latestSeqId: 18,
+            activePlanRuns: 0,
+          });
+        }
+        if (url.endsWith('/api/doctor')) {
+          return makeMockResponse(200, {
+            ok: true,
+            scannedAt: '2026-11-30T00:00:00.000Z',
+            host: { platform: 'linux', arch: 'x64', release: '6.6', nodeVersion: 'v22.22.1', isWsl: true },
+            supervisorBackend: 'process_group',
+            sqliteWal: true,
+            stateDir: '/tmp/state',
+            git: { installed: true, executablePath: '/usr/bin/git', version: '2.43.0' },
+            adapters: [],
+          });
+        }
+        if (url.endsWith('/api/workspaces')) {
+          return makeMockResponse(200, { workspaces: [] });
+        }
+        if (url.endsWith('/api/roster-agents')) {
+          return makeMockResponse(200, { agents: [] });
+        }
+        if (url.endsWith('/api/skills')) {
+          return makeMockResponse(200, { skills: [] });
+        }
+        if (url.endsWith('/api/room-templates')) {
+          return makeMockResponse(200, { templates: [] });
+        }
+        if (url.includes('/api/permissions?status=pending')) {
+          return makeMockResponse(200, { requests: [] });
+        }
+        return makeMockResponse(200, {});
+      },
+    });
+
+    const appStore = createAppStore({ getApiClient: () => api });
+    await appStore.getState().loadInitialData();
+
+    appStore.getState().handleDomainEvent(
+      makeEnvelope(11, 'agent.turn_started', {
+        type: 'turn_started',
+        runId: 'run_inflight',
+        sessionId: 's_inflight',
+        timestamp: '2026-11-30T00:00:01.000Z',
+        adapterId: 'codex',
+      }),
+    );
+    appStore.getState().handleDomainEvent(
+      makeEnvelope(12, 'agent.usage_updated', {
+        type: 'usage_updated',
+        runId: 'run_inflight',
+        sessionId: 's_inflight',
+        timestamp: '2026-11-30T00:00:02.000Z',
+        inputTokens: 50,
+        outputTokens: 10,
+      }),
+    );
+    assert.equal(appStore.getState().runtimeStatus?.usage.totalTokens, 210);
+
+    // Refresh runtime status at seq=15 (which already includes the 50/10 baseline from run_inflight)
+    snapshotStep = 1;
+    await appStore.getState().refreshRuntimeStatus();
+
+    // Subsequent cumulative update for run_inflight must only add delta (+70/+35) and not recount turn
+    appStore.getState().handleDomainEvent(
+      makeEnvelope(16, 'agent.usage_updated', {
+        type: 'usage_updated',
+        runId: 'run_inflight',
+        sessionId: 's_inflight',
+        timestamp: '2026-11-30T00:00:03.000Z',
+        inputTokens: 120,
+        outputTokens: 45,
+      }),
+    );
+    appStore.getState().handleDomainEvent(
+      makeEnvelope(17, 'subtask_run.output', {
+        planId: 'plan_1',
+        subtaskId: 'st_1',
+        runId: 'run_inflight',
+        event: {
+          type: 'turn_started',
+          runId: 'run_inflight',
+          sessionId: 's_inflight',
+          timestamp: '2026-11-30T00:00:03.000Z',
+          adapterId: 'codex',
+        },
+      }),
+    );
+    assert.equal(appStore.getState().runtimeStatus?.usage.inputTokens, 220);
+    assert.equal(appStore.getState().runtimeStatus?.usage.outputTokens, 95);
+    assert.equal(appStore.getState().runtimeStatus?.usage.totalTokens, 315);
+    assert.equal(appStore.getState().runtimeStatus?.usage.turns, 2);
+
+    // Reload initial data at seq=18 -> watermarks must still be preserved for run_inflight
+    snapshotStep = 2;
+    await appStore.getState().loadInitialData();
+    appStore.getState().handleDomainEvent(
+      makeEnvelope(19, 'agent.usage_updated', {
+        type: 'usage_updated',
+        runId: 'run_inflight',
+        sessionId: 's_inflight',
+        timestamp: '2026-11-30T00:00:04.000Z',
+        inputTokens: 150,
+        outputTokens: 55,
+      }),
+    );
+    assert.equal(appStore.getState().runtimeStatus?.usage.inputTokens, 250);
+    assert.equal(appStore.getState().runtimeStatus?.usage.outputTokens, 105);
+    assert.equal(appStore.getState().runtimeStatus?.usage.totalTokens, 355);
   });
 
   it('chatStore manages group rooms, auto-creates planner on handoff when 0 exist, and buffers agent.* streams', async () => {

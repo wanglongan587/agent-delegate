@@ -96,6 +96,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
     const id = nextWorkspaceId.length > 0 ? nextWorkspaceId : null;
     selectWorkspace(id);
     void selectChannel(null);
+    void usePlanStore.getState().selectPlan(null);
     if (id !== null) {
       void Promise.all([
         loadWorkspaceChannels(id),

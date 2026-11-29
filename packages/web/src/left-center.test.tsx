@@ -364,11 +364,15 @@ describe('UI primitives and XSS-safe MarkdownView', () => {
     assert.equal(isSafeMarkdownHref('/local/path'), true);
     assert.equal(isSafeMarkdownHref('javascript:alert(1)'), false);
     assert.equal(isSafeMarkdownHref('DATA:text/html,<script>'), false);
+    assert.equal(isSafeMarkdownHref('//evil.com'), false);
+    assert.equal(isSafeMarkdownHref('/\\evil.com'), false);
+    assert.equal(isSafeMarkdownHref('\\evil.com'), false);
+    assert.equal(isSafeMarkdownHref('\\\\evil.com'), false);
 
     const mdSample = [
       '# Heading One',
       '',
-      'Paragraph with **bold**, *italic*, `inlineCode`, [safe](https://example.com), and [evil](javascript:alert(1)).',
+      'Paragraph with **bold**, *italic*, `inlineCode`, [safe](https://example.com), [evil](javascript:alert(1)), and [redirect](/\\evil.com).',
       '',
       '<script>alert("xss")</script>',
       '',
@@ -398,6 +402,8 @@ describe('UI primitives and XSS-safe MarkdownView', () => {
     assert.match(html, /<strong>bold<\/strong>/);
     assert.match(html, /href="https:\/\/example\.com"/);
     assert.doesNotMatch(html, /javascript:alert/);
+    assert.doesNotMatch(html, /evil\.com/);
+    assert.match(html, /<span>redirect<\/span>/);
     assert.doesNotMatch(html, /<script>/i);
     assert.match(html, /&lt;script&gt;alert\(&quot;xss&quot;\)&lt;\/script&gt;/);
 
@@ -557,14 +563,29 @@ describe('LeftSidebar navigation & runtime status bar', () => {
         if (url.includes('/api/channels/ch_group_1/messages')) {
           return makeJsonResponse(200, { messages: [] });
         }
+        if (url.endsWith('/api/workspaces/ws_2/channels')) {
+          return makeJsonResponse(200, { channels: [] });
+        }
+        if (url.endsWith('/api/workspaces/ws_2/plans')) {
+          return makeJsonResponse(200, { plans: [] });
+        }
+        if (url.endsWith('/api/workspaces/ws_2/requirement-cards')) {
+          return makeJsonResponse(200, { cards: [] });
+        }
         return makeJsonResponse(200, {});
       },
     });
     setSharedApiClient(api);
 
+    const secondWorkspace: Workspace = {
+      ...sampleWorkspace,
+      id: 'ws_2',
+      name: 'Secondary Repo',
+    };
+
     useAppStore.setState({
       wsStatus: 'LIVE',
-      workspaces: [sampleWorkspace],
+      workspaces: [sampleWorkspace, secondWorkspace],
       selectedWorkspaceId: 'ws_1',
       rosterAgents: sampleAgents,
       skills: sampleSkills,
@@ -574,6 +595,9 @@ describe('LeftSidebar navigation & runtime status bar', () => {
     useChatStore.setState({
       channelsByWorkspace: { ws_1: [plannerCh, groupCh] },
       selectedChannelId: 'ch_plan_1',
+    });
+    usePlanStore.setState({
+      selectedPlanId: 'plan_ws1',
     });
 
     const dom = await createDomTestContext();
@@ -618,6 +642,17 @@ describe('LeftSidebar navigation & runtime status bar', () => {
       assert.ok(presetBtn);
       await dom.click(presetBtn);
       assert.ok(requestedUrls.some((entry) => entry.includes('POST') && entry.includes('/api/presets/init')));
+
+      // Switch workspace -> clears selectedChannelId and selectedPlanId
+      const wsSelect = dom.container.querySelector(
+        'select[aria-label="Workspace selector"]',
+      ) as HTMLSelectElement | null;
+      assert.ok(wsSelect);
+      assert.equal(usePlanStore.getState().selectedPlanId, 'plan_ws1');
+      await dom.setSelectValue(wsSelect, 'ws_2');
+      assert.equal(useAppStore.getState().selectedWorkspaceId, 'ws_2');
+      assert.equal(useChatStore.getState().selectedChannelId, null);
+      assert.equal(usePlanStore.getState().selectedPlanId, null);
     } finally {
       await dom.cleanup();
     }
