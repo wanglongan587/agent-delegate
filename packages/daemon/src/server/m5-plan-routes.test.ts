@@ -8,6 +8,7 @@ import {
   CancelPlanResponseSchema,
   ChannelResponseSchema,
   CreatePlanPrResponseSchema,
+  DriverRunDetailResponseSchema,
   type EventEnvelope,
   type ExecutionPlan,
   HandoffRequirementCardResponseSchema,
@@ -681,6 +682,199 @@ describe('W2-M5 Plan REST Routes, m5-serve-config Composition, /mcp & Git Worktr
       const rpcBody = JSON.parse(rpcBlocked.text) as { error?: { code: number } };
       assert.equal(rpcBody.error?.code, -32601);
       await m3Api(handle, 'POST', `/api/driver-runs/${execRunRes.body.runId}/abort`, {});
+    } finally {
+      await handle.shutdown();
+      await cleanupDir(iso.tmp);
+    }
+  });
+
+  it('claude-code Planner + claude-code Executor: disposeSubtaskSession during review_subtask does not SIGTERM live Planner, cwd stays repoPath, and Planner DriverRun completes cleanly', async () => {
+    const iso = makeIsolatedEnv('ad-m5plan-cc-');
+    const scenarioFile = path.join(iso.tmp, 'claude-planner-scenario.json');
+    const e2eEnv: NodeJS.ProcessEnv = {
+      ...iso.env,
+      FAKE_CLI_SCENARIO_FILE: scenarioFile,
+    };
+    let bundle: M5RuntimeBundle | undefined;
+
+    const handle = await startDaemonRuntime({
+      stateDir: path.join(iso.tmp, 'state'),
+      host: '127.0.0.1',
+      port: 0,
+      env: e2eEnv,
+      configureServer: (ctx) => {
+        const configured = m5ConfigureServer({
+          env: e2eEnv,
+          userHomeDir: iso.home,
+          wakeupDebounceMs: 25,
+        })(ctx);
+        bundle = configured.bundle;
+        return configured;
+      },
+    });
+
+    try {
+      assert.ok(bundle !== undefined);
+      await bundle.presets.whenIdle();
+
+      const repoDir = createTempGitRepo(iso.tmp, 'cc-repo', 'main');
+      fs.mkdirSync(path.join(repoDir, 'src'), { recursive: true });
+      fs.writeFileSync(path.join(repoDir, 'src', 'index.ts'), 'export const base = 1;\n', 'utf8');
+      gitSync(repoDir, ['add', '-A']);
+      gitSync(repoDir, ['commit', '-m', 'add src']);
+
+      const ws = WorkspaceResponseSchema.parse(
+        (await m3Api(handle, 'POST', '/api/workspaces', { name: 'CC Planner WS', repoPath: repoDir })).body,
+      ).workspace;
+
+      const agPlanner = RosterAgentResponseSchema.parse(
+        (await m3Api(handle, 'POST', '/api/roster-agents', {
+          id: 'ag_cc_planner',
+          displayName: 'Planner Claude',
+          adapterId: 'claude-code',
+        })).body,
+      ).agent;
+
+      const agExec = RosterAgentResponseSchema.parse(
+        (await m3Api(handle, 'POST', '/api/roster-agents', {
+          id: 'ag_cc_exec',
+          displayName: 'Executor Claude',
+          adapterId: 'claude-code',
+        })).body,
+      ).agent;
+
+      fs.writeFileSync(
+        scenarioFile,
+        JSON.stringify({
+          'claude-code': {
+            scenario: 'planner-mcp',
+            proposePlan: {
+              title: 'Claude Planner + Executor Plan',
+              summary: 'Verify claude-code planner survives disposeSubtaskSession & merge into integration worktree',
+              subtasks: [
+                {
+                  id: 'st_cc_feat',
+                  title: 'Implement claude_feature.ts',
+                  prompt: '[scenario:worktree-edit] [edit:src/claude_feature.ts] Create feature module',
+                  assigneeRosterId: agExec.id,
+                  allowPaths: ['src/claude_feature.ts'],
+                  verifyCommand: 'node -e "process.exit(0)"',
+                },
+              ],
+            },
+          },
+        }),
+        'utf8',
+      );
+
+      const plannerCh = ChannelResponseSchema.parse(
+        (await m3Api(handle, 'POST', `/api/workspaces/${ws.id}/channels`, {
+          type: 'planner',
+          title: '# Claude Planner',
+          plannerAgentId: agPlanner.id,
+        })).body,
+      ).channel;
+
+      // 1. User message triggers Planner turn 1 -> propose_plan
+      const postRes = await m3Api<unknown>(handle, 'POST', `/api/channels/${plannerCh.id}/messages`, {
+        content: 'Build src/claude_feature.ts',
+      });
+      assert.equal(postRes.status, 201);
+
+      let proposedPlan: ExecutionPlan | undefined;
+      await waitUntil(async () => {
+        const res = await m3Api<unknown>(handle, 'GET', `/api/workspaces/${ws.id}/plans`);
+        const list = ListPlansResponseSchema.parse(res.body).plans;
+        if (list.length === 1 && list[0]!.status === 'awaiting_approval') {
+          proposedPlan = list[0];
+          return true;
+        }
+        return false;
+      });
+      assert.ok(proposedPlan !== undefined);
+
+      // 2. Approve -> subtask runs -> Planner wakeup -> review_subtask('accept_and_merge') -> submit_final_delivery
+      const approveRes = await m3Api<unknown>(handle, 'POST', `/api/plans/${proposedPlan.id}/approve`, {});
+      assert.equal(approveRes.status, 200);
+
+      await waitUntil(async () => {
+        const res = await m3Api<unknown>(handle, 'GET', `/api/plans/${proposedPlan!.id}`);
+        const detail = PlanDetailResponseSchema.parse(res.body);
+        return detail.plan.status === 'ready_to_merge';
+      }, 25_000);
+
+      // Wait for the live Planner wakeup turn to finish completely (post-turn verifyAllowPaths + room session update)
+      await bundle.orchestrator.whenIdle();
+
+      const detail = PlanDetailResponseSchema.parse(
+        (await m3Api(handle, 'GET', `/api/plans/${proposedPlan.id}`)).body,
+      );
+      assert.equal(detail.plan.status, 'ready_to_merge');
+      assert.equal(detail.subtasks.length, 1);
+      assert.equal(detail.subtasks[0]!.status, 'merged');
+      assert.ok(detail.plan.integrationWorktreePath !== null);
+      assert.equal(
+        fs.existsSync(path.join(detail.plan.integrationWorktreePath, 'src', 'claude_feature.ts')),
+        true,
+        'integration worktree must receive the merged subtask file',
+      );
+
+      // 3. Assert EVERY Planner DriverRun finished 'completed' cleanly (no SIGTERM, no allow_paths_violation)
+      const events = await listEvents(handle);
+      const plannerRunIds = new Set<string>();
+      for (const ev of events) {
+        if (ev.channel_id !== plannerCh.id || !ev.event_type.startsWith('run.')) {
+          continue;
+        }
+        const payload = ev.payload as { runId?: unknown; sessionId?: unknown };
+        if (typeof payload.sessionId === 'string' && payload.sessionId.startsWith('pln_') && typeof payload.runId === 'string') {
+          plannerRunIds.add(payload.runId);
+        }
+      }
+      assert.ok(plannerRunIds.size >= 2, `Expected >= 2 Planner runs (propose + review/delivery), got ${plannerRunIds.size}`);
+
+      const expectedRepoCwd = fs.realpathSync(repoDir);
+      const plannerNativeSessionIds = new Set<string>();
+      for (const runId of plannerRunIds) {
+        const runRes = await m3Api<unknown>(handle, 'GET', `/api/driver-runs/${runId}`);
+        assert.equal(runRes.status, 200);
+        const runDetail = DriverRunDetailResponseSchema.parse(runRes.body);
+        assert.equal(
+          runDetail.status,
+          'completed',
+          `Planner run ${runId} must complete cleanly; got status=${runDetail.status} error=${String(runDetail.error)}`,
+        );
+        assert.equal(runDetail.error, null);
+        assert.ok(runDetail.nativeSessionId !== null && runDetail.nativeSessionId.length > 0);
+        plannerNativeSessionIds.add(runDetail.nativeSessionId);
+
+        assert.ok(runDetail.logPath !== null && fs.existsSync(runDetail.logPath));
+        const initLine = fs
+          .readFileSync(runDetail.logPath, 'utf8')
+          .split(/\r?\n/)
+          .filter((l) => l.trim().length > 0)
+          .map((l) => JSON.parse(l) as { type?: string; subtype?: string; cwd?: string })
+          .find((obj) => obj.type === 'system' && obj.subtype === 'init');
+        assert.ok(initLine !== undefined && typeof initLine.cwd === 'string', 'fake-claude must record init cwd');
+        assert.equal(
+          fs.realpathSync(initLine.cwd),
+          expectedRepoCwd,
+          `Planner run ${runId} cwd must stay workspace repoPath across all turns`,
+        );
+      }
+      assert.equal(
+        plannerNativeSessionIds.size,
+        1,
+        'Planner turns must resume the same nativeSessionId across propose_plan and post-approve wakeups',
+      );
+
+      // 4. Final merge into main repo succeeds
+      const mergeRes = await m3Api<unknown>(handle, 'POST', `/api/plans/${proposedPlan.id}/merge`, {
+        strategy: 'merge_commit',
+        cleanupWorktrees: true,
+      });
+      assert.equal(mergeRes.status, 200);
+      assert.equal(fs.existsSync(path.join(repoDir, 'src', 'claude_feature.ts')), true);
     } finally {
       await handle.shutdown();
       await cleanupDir(iso.tmp);

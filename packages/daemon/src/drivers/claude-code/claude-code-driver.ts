@@ -198,7 +198,10 @@ export class ClaudeCodeDriver {
   private readonly now: () => string;
   private readonly keepMcpSessionAcrossTurns: boolean;
 
-  private readonly inFlight = new Map<string, () => Promise<void>>();
+  private readonly inFlight = new Map<
+    string,
+    { readonly sessionId: string | undefined; readonly abort: () => Promise<void> }
+  >();
   /** Sessions for which THIS driver instance called `mcpServer.registerSession`. */
   private readonly registeredMcpSessions = new Set<string>();
 
@@ -635,7 +638,7 @@ export class ClaudeCodeDriver {
       result: resultPromise,
       abort: doAbort,
     };
-    this.inFlight.set(runId, doAbort);
+    this.inFlight.set(runId, { sessionId, abort: doAbort });
     void run();
     return handle;
   }
@@ -877,7 +880,13 @@ export class ClaudeCodeDriver {
   }
 
   async disposeSession(sessionId: string): Promise<void> {
-    for (const abort of this.inFlight.values()) {
+    const aborts: Array<() => Promise<void>> = [];
+    for (const entry of this.inFlight.values()) {
+      if (entry.sessionId === sessionId) {
+        aborts.push(entry.abort);
+      }
+    }
+    for (const abort of aborts) {
       await abort();
     }
     this.broker.disposeSession(sessionId, 'Session disposed.');

@@ -740,6 +740,55 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
     }
   });
 
+  it('disposeSession(session-A) does NOT abort an active in-flight run on session-B', T, async () => {
+    const h = await createHarness('ad-m5-claude-dispose-iso-');
+    try {
+      const driver = makeDriver(h);
+      const runIdA = h.runId('run_claude_sess_a');
+      const runIdB = h.runId('run_claude_sess_b');
+      const handleA = driver.startTurn(
+        baseRequest(h, { runId: runIdA, sessionId: 'session-A', prompt: '[scenario:hang] wait A' }),
+      );
+      const handleB = driver.startTurn(
+        baseRequest(h, { runId: runIdB, sessionId: 'session-B', prompt: '[scenario:hang] wait B' }),
+      );
+      const seenA: string[] = [];
+      const seenB: string[] = [];
+      let settledB = false;
+      void handleB.result.then(() => {
+        settledB = true;
+      });
+      void (async () => {
+        for await (const ev of handleA.events) {
+          seenA.push(ev.type);
+        }
+      })();
+      void (async () => {
+        for await (const ev of handleB.events) {
+          seenB.push(ev.type);
+        }
+      })();
+      await waitForCondition(() => seenA.includes('text_delta') && seenB.includes('text_delta'));
+
+      const procB = h.supervisor.handles.find((hd) => hd.runId === runIdB);
+      assert.ok(procB !== undefined && procB.pid !== null, 'session-B process must exist');
+
+      await driver.disposeSession('session-A');
+      const resultA = await handleA.result;
+      assert.equal(resultA.status, 'aborted');
+
+      await assertStaysAlive(procB.pid, 250, 'session-B must stay alive when session-A is disposed');
+      assert.equal(settledB, false, 'session-B turn must remain active after disposing session-A');
+      assert.equal(seenB.includes('turn_failed'), false);
+
+      await handleB.abort();
+      const resultB = await handleB.result;
+      assert.equal(resultB.status, 'aborted');
+    } finally {
+      await h.cleanup();
+    }
+  });
+
   it('M6 onProcessSpawned: live identity (runId + handle logPath/stderrPath) reported before the turn ends; spawn failure never fires it', T, async () => {
     const h = await createHarness('ad-m6w1-claude-');
     try {

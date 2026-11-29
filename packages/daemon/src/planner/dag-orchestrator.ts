@@ -1605,6 +1605,9 @@ export class DagOrchestrator {
       lines.push(
         `Active Plan: "${input.plan.title}" (${input.plan.id}) | status=${input.plan.status}${countsSummary.length > 0 ? ` | subtasks: ${countsSummary}` : ''}`,
       );
+      if (input.plan.integrationWorktreePath !== null) {
+        lines.push(`Integration Worktree: ${input.plan.integrationWorktreePath}`);
+      }
 
       const changedSet = new Set(input.changedSubtaskIds);
       const changedSubtasks = input.subtasks.filter(
@@ -1670,13 +1673,8 @@ export class DagOrchestrator {
     readonly state: WakeupChannelState;
     readonly abortSignal: AbortSignal;
   }): Promise<{ completion: DriverRunCompletion | null; runId: string | null; error: string | null }> {
-    const cwd =
-      input.plan?.integrationWorktreePath !== null &&
-      input.plan?.integrationWorktreePath !== undefined &&
-      fs.existsSync(input.plan.integrationWorktreePath)
-        ? input.plan.integrationWorktreePath
-        : (input.workspace.repoPath ?? undefined);
-    const workspaceBound = cwd !== undefined;
+    const cwd = input.workspace.repoPath ?? undefined;
+    const workspaceBound = input.workspace.repoPath !== null;
 
     let runId: string;
     try {

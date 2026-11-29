@@ -183,7 +183,10 @@ export class PiDriver {
   private readonly userHomeDir: string;
   private readonly now: () => string;
 
-  private readonly inFlight = new Map<string, () => Promise<void>>();
+  private readonly inFlight = new Map<
+    string,
+    { readonly sessionId: string | undefined; readonly abort: () => Promise<void> }
+  >();
 
   constructor(options: PiDriverOptions) {
     // Observe the spawn seam (not the turn code): every managed process this driver spawns
@@ -589,7 +592,7 @@ export class PiDriver {
       result: resultPromise,
       abort: doAbort,
     };
-    this.inFlight.set(runId, doAbort);
+    this.inFlight.set(runId, { sessionId, abort: doAbort });
     void run();
     return handle;
   }
@@ -808,7 +811,13 @@ export class PiDriver {
   }
 
   async disposeSession(sessionId: string): Promise<void> {
-    for (const abort of this.inFlight.values()) {
+    const aborts: Array<() => Promise<void>> = [];
+    for (const entry of this.inFlight.values()) {
+      if (entry.sessionId === sessionId) {
+        aborts.push(entry.abort);
+      }
+    }
+    for (const abort of aborts) {
       await abort();
     }
     this.broker.disposeSession(sessionId, 'Session disposed.');
