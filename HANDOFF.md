@@ -1,7 +1,7 @@
 # HANDOFF — 换账号/换额度后从断点继续
 
 > 本文件让一个**全新账号 / 全新 VM** 仅凭 GitHub 仓库就能从当前断点继续推进 agent-delegate v0.1。
-> 当前开发分支：`wip/wave2`（自 `wip/wave1-checkpoint@6ec59bd` 切出，已实现 **W2-M0 DONE** @ `e99e54a`、**W2-M3 DONE** @ `07e709d`）；历史检查点分支：`wip/wave1-checkpoint`（冻结在 `6ec59bd`，基于 `main@2536c07`）。
+> 当前开发分支：`wip/wave2`（自 `wip/wave1-checkpoint@6ec59bd` 切出，已实现 **W2-M0 DONE** @ `e99e54a`、**W2-M3 DONE** @ `07e709d`、**W2-M4 DONE** @ `a622a50`）；历史检查点分支：`wip/wave1-checkpoint`（冻结在 `6ec59bd`，基于 `main@2536c07`）。
 
 ## 1. 原始需求（不变）
 `/teamwork` 第一波 **M1 + M2（地基与驱动层）**（实际已推进到 M4）：
@@ -26,8 +26,8 @@
 |---|---|---|
 | **W2-M0** | 清零 Wave 1 已知局限 L1–L3、L5、L6（L4 前提纠偏关闭） | ✅ DONE（`e99e54a`，R4 5/5 PASS，单测 **529/529**，E2E **276/276**，self-check **4/4**） |
 | **W2-M3** | Roster CRUD、Skill 扫描/导入与 `SKILL.md` 管理、预置核心团队、两级 Markdown 记忆（`SPEC §5.2 M3`） | ✅ DONE（07e709d，5/5 PASS，unit 562/562，E2E 276/276，self-check 4/4） |
-| W2-M4 | 多 Agent 群聊与主持引擎（三层路由、增量消息信封、需求卡提取，`SPEC §5.2 M4`） | ⏳ NEXT（PLANNED） |
-| W2-M5 | 响应式规划引擎 + 两级 Git worktree + 6 个 Planner MCP 工具（`SPEC §5.2 M5`） | PLANNED |
+| **W2-M4** | 多 Agent 群聊与主持引擎（三层路由、增量消息信封、需求卡提取，`SPEC §5.2 M4`） | ✅ DONE（a622a50，R3 5/5 PASS，unit 594/594，E2E 276/276，self-check 4/4） |
+| W2-M5 | 响应式规划引擎 + 两级 Git worktree + 6 个 Planner MCP 工具（`SPEC §5.2 M5`） | ⏳ NEXT（PLANNED） |
 | W2-M6 | 三栏 React SPA（`packages/web`）+ Wave 2 全链路 E2E + 独立 Victory Audit（`SPEC §5.2 M6`） | PLANNED |
 
 ### M4 精确断点（2026-11-28 本地，M4 **DONE** @ `6d70405`）
@@ -151,11 +151,37 @@ env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS \
 - **编排与收口记录**：`.agents/teamwork/orchestrator_w2_1/W2_M3_CLOSEOUT.md`（及 `.agents/teamwork/sub_orch_w2_m3/`）。
 - **下一里程碑**：**SPEC M4**（多 Agent 群聊与主持引擎：三层路由 `L0/L1/L2`、`DeltaEnvelope` 增量消息信封、`room_agent_sessions` 复用、三种房间模式、导演指令、需求卡提取与移交）。
 
+### W2-M4 收口（2026-11-30，W2-M4 DONE @ `a622a50`）
+- **实现提交（`wip/wave2` `93ec568..a622a50`，6 个提交，28 个文件 `+10624/−31`；0 修改 SQLite V1 schema 与受保护文件）**：
+  1. `db08b27`（`worker_m4_shared`）：`packages/shared/src/api/{channels,index}.ts`（GroupRoom/PlannerChannel、ChannelMember、ChannelMessages/Director、RequirementCard REST DTO）、`packages/shared/src/events/domain-events.ts`（14 个 M4 typed WS 事件 + `DOMAIN_EVENT_TYPES` / `DomainEventSchema`），及 `api.test.ts` / `events.test.ts`（`37/37` + `F2`/`F3`）。
+  2. `4ae90ed`（`worker_m4_prereqs`）：`RoomAgentSessionsRepository.clearCliSession` + `MessagesRepository.listRecent`（零 V1 schema 改动，保留 `db.test.ts` 15 表校验）；`DriverRunService` 新增 `suppressBusEvents`、`waitForRun()`、`disposeAll()` 与 `{ readOnly: req.readOnly === true || req.disableAllTools === true }`；`test-harness` 仅增量新增 `[scenario:stale-session]`、`[scenario:group-route]`、`[scenario:extract-requirement-card]`（11 个 Wave 1 场景与 `fake-cli-harness.test.ts` 未触动）。
+  3. `8380899`（`worker_m4_engine`）：`delta-envelope.ts`（`@displayName`/`@agentId` 解析、`grp_${channelId}_${rosterAgentId}` 会话、增量信封、`inspectedFiles` 折叠、`mcpSessionRole: 'group_member'` + `readOnly`/`!workspaceBound`、stale-session 单次重试与 `pi-agent/session.jsonl` 安全清理）、`group-router.ts`（L0 0ms -> L2 HTTP -> L1 互斥串行无工具持久化 Warm Router -> round-robin）、`requirement-extractor.ts`（L2/静默 CLI + 确定性回退、`RepoRelativeAllowPathSchema` 路径净化、事务化 `handoff` 到 `PlannerChannel` 与双向 `system` 链接消息、`409` 防重复移交）及单测。
+  4. `1b2ca60`（`worker_m4_service_routes`）：`group/{group-service,index}.ts`（群聊/成员/消息/导演/continue/pause CRUD、按频道串行轮次循环、`abortAll()` + `whenIdle()`、`maxAutoTurns` 限流、`BUILTIN_ROOM_TEMPLATES`、`400`/`409` 护栏）、`server/m4-routes.ts`（20 个 `daemon_bearer` M4 端点）、`EventBus` 发布、启动零 CLI/零 `events_log` 写入与有序 `dispose()` 链。
+  5. `4b6cf5f`（`worker_m4_fix_1`，R1/R2 整改）：新增 `DriverRunPolicyFailureKind`（`'allow_paths_violation' | 'permission_denied'`）+ `isPolicyFailureCompletion` 阻断 Turn 2+ `readOnly`/权限违例触发 stale-session 重试（闭环 `challenger_1` Bug 1 High）；移除 `RequirementExtractor` 提示词字面 `"..."` 模板并拒绝占位符回显且合并 `validRawPaths` 与 `fallback.relatedCodePaths`（闭环 `challenger_1` Bug 2 Medium）；并发消息下夹紧 `lastSeenMsgId`（`reviewer_1` Medium）、为 `GroupRouter` L1 Pi 清理注入 `statePaths`、回溯跳过末尾导演/用户消息，以及对齐 `updateGroupRoom` 中止顺序。
+  6. `a622a50`（`worker_m4_fix_2`，R3 整改）：在非恢复续跑轮次（`hadPriorSession === true`）过滤自身历史消息 `!(m.senderType === 'agent' && m.senderAgentId === input.agent.id)` 同时保持 `maxInputMsgId` 与 stale-session 全量回放不过滤（闭环 `reviewer_1_r2` 并发游标夹紧后的自身消息重复回注 Major 回归），改用 `concurrentUnseen[0]!.id` 并复用 `isPolicyFailureCompletion` 护卫 `GroupRouter.tryL1`。
+- **R3 5 席验证波（tip `a622a50`，5/5 PASS）**：
+  - `auditor_1_r3`：**CLEAN**（0 受保护/冻结文件差异；`v1.0.0`=`dbe6bcb`、`wip/wave1-checkpoint`=`6ec59bd`；0 `any`/`as unknown as`/`.skip`/`.todo`/`.only`/空 `catch`/原生依赖；`shared` 37/37、定向 daemon M4 + 锚点 57/57）。
+  - `reviewer_1_r3`：**APPROVE**（验证自身消息过滤、新会话/stale-recovery 边界及 `tryL1` 策略守卫；53/53 聚焦测试 + 独立边界探针）。
+  - `reviewer_2_r3`：**APPROVE**（WSL2 全套验证：build 0、typecheck 0、`pnpm -r test` **594/594** [`37/553/4`]、`self-check.mjs` **4/4**；9,847 新增包代码行 0 质量违规）。
+  - `challenger_1_r3`：**PASS**（**7/7** 对抗探针组 PASS：5 轮并发 cue 自身过滤、过滤后空上下文 + 并发 cue、stale-session 全量回放、Bug 1 Git 与纯目录 5 故障矩阵 `runsCount: 1`、`tryL1` 策略守卫、Bug 2 占位符/路径合并、实时 HTTP 并发风暴 0 个 5xx / `runningProcs: 0`，+ `594/594` 单测）。
+  - `challenger_2_r3`：**PASS**（真实 `agent-delegate.js daemon serve` 全矩阵：冷启动 0 事件/0 未授权 CLI、`419/419` 连续 WS `seq_id` + `after_seq=209` 重放、4 适配器在 `GroupRoom` 实测、`logs/<runId>/agent.jsonl` 增量 delta 实证、实时 `director` 提示词无自身回声、`[scenario:hang]` abort、`readOnly` 篡改不重试、提取+修改+移交+`409`、干净 `shutdown` 与 `SIGTERM`）。
+- **单窗排干负载 WSL 验收（`a622a50db3b21549ebc47c22f44bd02cb156c148`，`/tmp/ad-w2-m4-accept`，`adbuilder`，隔离 `HOME`/`TMPDIR` + 4 个 `fake-*` + `env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS`）**：
+  - `pnpm install --offline --frozen-lockfile`、`flock /tmp/ad-daemon-build.lock pnpm -r build`、`pnpm -r typecheck`：exit `0`（`shared` / `daemon` / `web`）。
+  - `tests/e2e/self-check.mjs`：**4/4 PASS**（276 条注册 E2E，24 个 PID 回收，0 泄漏目录）。
+  - `pnpm -r test`：**594/594 PASS**（`shared 37` / `daemon 553` / `web 4`，0 fail/skip/todo；基线 562 → 594，+32）。
+  - 顺序 E2E（T1 前 `/proc/loadavg` 1 分钟均值排干 `9.68 -> 2.71 < 3.0`）：**276/276 PASS**（`143.02s`：T1 `120/120`、T2 `120/120`、T3 `24/24`、T4 `12/12`；0 fail/skip/todo，0 Wave 1 回归）。
+- **非阻塞记录与注意事项（0 阻塞）**：
+  - `GroupService.updateGroupRoom` 保持同步中止发起（`driverRunService.abort(activeRunId)` 后 `abortController?.abort()`，而 `POST /api/channels/:id/pause` 异步 `await`）。
+  - `m5-serve-config.ts` 默认未接入真实外部 `l2Config`；L2 HTTP LLM 路由/提取由回环 HTTP 桩在单测/集成测试覆盖。
+  - 按隔离规范，从未调用真实上游 `claude`/`codex`/`opencode`/`pi` CLI。
+- **编排与收口记录**：`.agents/teamwork/orchestrator_w2_1/W2_M4_CLOSEOUT.md`（及 `.agents/teamwork/sub_orch_w2_m4/` 归档状态）。
+- **下一里程碑**：**SPEC M5**（响应式规划引擎 + 两级 Git worktree：`WorktreeManager` 两级 `integration`/`subtask` worktree 与无损脏快照、`McpPermissionServer` 6 个严格限定 `mcpSessionRole === 'planner'` 的 Planner MCP 工具、`DagOrchestrator` 确定性调度/限流/唤醒/挂起审批循环、`PlanService` Total Diff/Merge/PR 与 REST 路由）。
+
 ## 3. 状态文件在哪（为什么要还原）
 - `.agents/teamwork/`（编排器/子编排器 BRIEFING、DISPATCH、DEAD_ENDS、GATE_STATUS、各 agent 的 handoff.md/progress.md、`ORIGINAL_REQUEST.md`）被 `.gitignore` 忽略（F1 测试要求它保持忽略），所以**不直接入库**。
 - 已打包为受 git 跟踪的快照：[`docs/handoff/teamwork-state.tar.gz`](docs/handoff/teamwork-state.tar.gz)（约 1.4 MB，已扫描无凭据）。
 - 还原：`bash scripts/restore-teamwork-state.sh`（目标目录非空会拒绝覆盖）。
-- 权威进度表：[`PROJECT.md`](PROJECT.md)（**Wave 1 全部 DONE**；**Wave 2 W2-M0 DONE** @ `e99e54a`、**W2-M3 DONE** @ `07e709d`，下一站 **SPEC M4**）、[`TEST_INFRA.md`](TEST_INFRA.md)、[`TEST_READY.md`](TEST_READY.md)。
+- 权威进度表：[`PROJECT.md`](PROJECT.md)（**Wave 1 全部 DONE**；**Wave 2 W2-M0 DONE** @ `e99e54a`、**W2-M3 DONE** @ `07e709d`、**W2-M4 DONE** @ `a622a50`，下一站 **SPEC M5**）、[`TEST_INFRA.md`](TEST_INFRA.md)、[`TEST_READY.md`](TEST_READY.md)。
 - 注意：旧的 Teamwork 会话 ID（95bf6ab7…、75745cab…、3a740d54…、c460262d…）**无法恢复**，新账号必须新开 `/teamwork`，靠磁盘状态续跑。
 
 ## 4. 新账号恢复步骤
@@ -164,7 +190,7 @@ git clone https://github.com/wanglongan587/agent-delegate && cd agent-delegate
 git fetch --tags && git checkout wip/wave2
 pnpm install --frozen-lockfile        # Node >= 22.19；无 node-gyp
 bash scripts/restore-teamwork-state.sh
-pnpm -r build && pnpm -r typecheck && pnpm -r test   # 期望 562/562 通过（需 Linux：WSL/容器；非 root 用户）
+pnpm -r build && pnpm -r typecheck && pnpm -r test   # 期望 594/594 通过（需 Linux：WSL/容器；非 root 用户）
 env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS node --disable-warning=ExperimentalWarning tests/e2e/run-e2e.mjs --tier all   # 期望 276/276；等单测负载排干（load<3）后再跑
 ```
 环境说明：Windows 原生只能跑 shared/web；daemon 套件依赖 Linux（symlink/setsid/mkfifo/权限位），在 WSL2 Ubuntu 内以**非 root** 用户运行。本机不调用真实 claude/codex/opencode/pi → 以 `packages/daemon/test-harness/fake-*` 仿真桩验收，测试进程必须使用隔离 HOME + 四个 `AGENT_DELEGATE_*_BIN` 绝对路径覆盖。
@@ -181,17 +207,17 @@ env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS node --disable-warning=Experi
 
 ## 5. 可直接粘贴的续跑提示词（新开会话执行 `/teamwork`）
 ```
-/teamwork [skip-interview] 继续 agent-delegate Wave 2（当前分支 wip/wave2：W2-M0 已 DONE @ e99e54a，W2-M3 已 DONE @ 07e709d；下一步 SPEC M4 -> M5 -> M6）。
-先读仓库根目录 HANDOFF.md（重点：第 2 节 W2-M3 收口与 M6 规范测量环境）、PROJECT.md（Wave 2 Roadmap），
+/teamwork [skip-interview] 继续 agent-delegate Wave 2（当前分支 wip/wave2：W2-M0 已 DONE @ e99e54a，W2-M3 已 DONE @ 07e709d，W2-M4 已 DONE @ a622a50；下一步 SPEC M5 -> M6）。
+先读仓库根目录 HANDOFF.md（重点：第 2 节 W2-M4 收口与 M6 规范测量环境）、PROJECT.md（Wave 2 Roadmap），
 并执行 `bash scripts/restore-teamwork-state.sh` 还原 .agents/teamwork 状态，
-再读 .agents/teamwork/ORIGINAL_REQUEST.md 与 .agents/teamwork/orchestrator_w2_1/W2_M3_CLOSEOUT.md。
+再读 .agents/teamwork/ORIGINAL_REQUEST.md 与 .agents/teamwork/orchestrator_w2_1/W2_M4_CLOSEOUT.md。
 硬约束不变：纯 pnpm Monorepo；ADR 0001 零 node-gyp；SPEC/GLOSSARY/docs/adr/.gitattributes 不得修改；每里程碑单测/集成测试全绿；严禁推 main 或 wip/wave1-checkpoint。
 只在 WSL/Linux 以非 root 用户跑 daemon 测试与 E2E；隔离 HOME + 四个 AGENT_DELEGATE_*_BIN 指向 fake-*；不调用真实 CLI。
 E2E 必须在无 systemd --user 总线环境下跑（env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS），且等单测负载排干（load<3）后再顺序跑 T1→T4。
 PowerShell→WSL 只用单引号或脚本文件。测量在干净私有 worktree（git worktree add --detach），不信任共享克隆的 HEAD。
-不要重做任何已完成的里程碑（Wave 1、W2-M0 与 W2-M3 均已 DONE）。
-断点：wip/wave2 @ W2-M3 DONE（07e709d，5/5 PASS，单测 562/562，E2E 276/276，self-check 4/4）。
-下一步：按 PROJECT.md Wave 2 路线图推进 SPEC M4（多 Agent 群聊与主持引擎：三层路由 L0/L1/L2、DeltaEnvelope 增量消息信封、room_agent_sessions 复用、三种房间模式、导演指令、需求卡提取）。
+不要重做任何已完成的里程碑（Wave 1、W2-M0、W2-M3 与 W2-M4 均已 DONE）。
+断点：wip/wave2 @ W2-M4 DONE（a622a50，R3 5/5 PASS，单测 594/594，E2E 276/276，self-check 4/4）。
+下一步：按 PROJECT.md Wave 2 路线图推进 SPEC M5（响应式规划引擎 + 两级 Git worktree：WorktreeManager 两级 integration/subtask worktree 与无损脏快照、6 个仅对 mcpSessionRole === 'planner' 开放的 Planner MCP 工具、DagOrchestrator 确定性调度/限流/唤醒/挂起审批循环、PlanService Total Diff/Merge/PR 与 REST 路由）。
 每完成一个里程碑请 commit 到 wip/wave2 并 push，并更新 HANDOFF.md、PROJECT.md 与 docs/handoff/teamwork-state.tar.gz
 （打包命令：tar -czf docs/handoff/teamwork-state.tar.gz -C .agents teamwork）。
 ```
