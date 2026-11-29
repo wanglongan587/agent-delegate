@@ -4,6 +4,8 @@ import readline from 'node:readline';
 import {
   buildCodexQuotaResult,
   buildGiantPayload,
+  buildGroupRouteReply,
+  buildRequirementCardReply,
   expandEqualsFlags,
   generateSafeSessionId,
   getFallbackTempStateDir,
@@ -623,6 +625,76 @@ async function runAppServer(opts) {
         return;
       }
 
+      if (scenario === 'stale-session') {
+        if (threadState.resumed) {
+          const msg = scenarioCfg.errorMessage || `Thread not found: ${threadId}`;
+          await writeStreamChunk(process.stderr, `[fake-codex] ${msg}\n`);
+          await sendRpc({
+            method: 'turn/completed',
+            params: {
+              threadId,
+              turnId,
+              turn: {
+                id: turnId,
+                status: 'failed',
+                error: {
+                  message: msg,
+                  codexErrorInfo: 'Other',
+                },
+              },
+            },
+          });
+          return;
+        }
+        const cleaned = stripScenarioMarkers(promptText);
+        const reply =
+          scenarioCfg.replyText ||
+          (cleaned.length > 0 ? `Fresh thread ${threadId}: ${cleaned}` : `Fresh thread ${threadId}`);
+        await sendRpc({
+          method: 'item/agentMessage/delta',
+          params: { threadId, turnId, itemId: 'msg_fresh', delta: reply },
+        });
+        await sendRpc({
+          method: 'turn/completed',
+          params: { threadId, turnId, turn: { id: turnId, status: 'completed' } },
+        });
+        return;
+      }
+
+      if (scenario === 'group-route') {
+        await sendRpc({
+          method: 'item/agentMessage/delta',
+          params: {
+            threadId,
+            turnId,
+            itemId: 'msg_route',
+            delta: buildGroupRouteReply(promptText, scenarioCfg),
+          },
+        });
+        await sendRpc({
+          method: 'turn/completed',
+          params: { threadId, turnId, turn: { id: turnId, status: 'completed' } },
+        });
+        return;
+      }
+
+      if (scenario === 'extract-requirement-card') {
+        await sendRpc({
+          method: 'item/agentMessage/delta',
+          params: {
+            threadId,
+            turnId,
+            itemId: 'msg_card',
+            delta: buildRequirementCardReply(promptText, scenarioCfg),
+          },
+        });
+        await sendRpc({
+          method: 'turn/completed',
+          params: { threadId, turnId, turn: { id: turnId, status: 'completed' } },
+        });
+        return;
+      }
+
       // Default: happy-chat
       const cleaned = stripScenarioMarkers(promptText);
       const reply =
@@ -738,6 +810,7 @@ async function runAppServer(opts) {
         cwd: readNonEmptyString(params.cwd) || opts.cd || process.cwd(),
         model: readNonEmptyString(params.model) || opts.model,
         turnIndex: 0,
+        resumed: false,
       };
       threads.set(threadId, threadState);
       const sessionFile = path.join(sessionsDir, `${sanitizeSessionStorageKey(threadId)}.json`);
@@ -761,12 +834,25 @@ async function runAppServer(opts) {
     if (method === 'thread/resume') {
       const requestedId = readNonEmptyString(params.threadId ?? params.thread_id ?? params.id);
       const threadId = requestedId.length > 0 ? requestedId : generateSafeSessionId('codex_thr');
-      const threadState = threads.get(threadId) ?? {
-        threadId,
-        cwd: readNonEmptyString(params.cwd) || opts.cd || process.cwd(),
-        model: readNonEmptyString(params.model) || opts.model,
-        turnIndex: 0,
-      };
+      const envScenarioCfg = resolveScenario({ adapterId: 'codex', env: process.env });
+      if (envScenarioCfg.scenario === 'stale-session') {
+        const msg = envScenarioCfg.errorMessage || `Thread not found: ${threadId}`;
+        void sendRpc({
+          id,
+          error: { code: -32000, message: msg },
+        });
+        return;
+      }
+      const existingThread = threads.get(threadId);
+      const threadState = existingThread
+        ? { ...existingThread, resumed: true }
+        : {
+            threadId,
+            cwd: readNonEmptyString(params.cwd) || opts.cd || process.cwd(),
+            model: readNonEmptyString(params.model) || opts.model,
+            turnIndex: 0,
+            resumed: true,
+          };
       threads.set(threadId, threadState);
       void sendRpc({
         id,
@@ -874,10 +960,10 @@ async function runExec(opts) {
     promptText = (await readAllStdinUtf8()).trim();
   }
 
-  const threadId =
-    opts.resumeThreadId && opts.resumeThreadId.trim().length > 0
-      ? opts.resumeThreadId.trim()
-      : generateSafeSessionId('codex_thr');
+  const hasResumeArg = Boolean(opts.execResume && opts.resumeThreadId && opts.resumeThreadId.trim().length > 0);
+  const threadId = hasResumeArg
+    ? opts.resumeThreadId.trim()
+    : generateSafeSessionId('codex_thr');
   const sessionsDir = resolveSessionsDir();
   const sessionFile = path.join(sessionsDir, `${sanitizeSessionStorageKey(threadId)}.json`);
 
@@ -1052,6 +1138,57 @@ async function runExec(opts) {
     await writeJsonLine({
       type: 'turn.completed',
       usage: { input_tokens: 100, cached_input_tokens: 10, output_tokens: 35 },
+    });
+    return;
+  }
+
+  if (scenario === 'stale-session') {
+    if (hasResumeArg) {
+      const msg = scenarioCfg.errorMessage || `Thread not found: ${threadId}`;
+      await writeJsonLine({ type: 'error', message: msg });
+      await writeJsonLine({ type: 'turn.failed', error: { message: msg } });
+      await writeStreamChunk(process.stderr, `[fake-codex] ${msg}\n`);
+      process.exit(Number.isInteger(scenarioCfg.exitCode) ? scenarioCfg.exitCode : 1);
+    }
+    const cleaned = stripScenarioMarkers(promptText);
+    const reply =
+      scenarioCfg.replyText ||
+      (cleaned.length > 0 ? `Fresh thread ${threadId}: ${cleaned}` : `Fresh thread ${threadId}`);
+    await writeJsonLine({
+      type: 'item.completed',
+      item: { id: 'item_fresh', type: 'agent_message', text: reply },
+    });
+    await writeJsonLine({
+      type: 'turn.completed',
+      usage: { input_tokens: 90, cached_input_tokens: 0, output_tokens: 24 },
+    });
+    return;
+  }
+
+  if (scenario === 'group-route') {
+    await writeJsonLine({
+      type: 'item.completed',
+      item: { id: 'item_route', type: 'agent_message', text: buildGroupRouteReply(promptText, scenarioCfg) },
+    });
+    await writeJsonLine({
+      type: 'turn.completed',
+      usage: { input_tokens: 90, cached_input_tokens: 0, output_tokens: 24 },
+    });
+    return;
+  }
+
+  if (scenario === 'extract-requirement-card') {
+    await writeJsonLine({
+      type: 'item.completed',
+      item: {
+        id: 'item_card',
+        type: 'agent_message',
+        text: buildRequirementCardReply(promptText, scenarioCfg),
+      },
+    });
+    await writeJsonLine({
+      type: 'turn.completed',
+      usage: { input_tokens: 90, cached_input_tokens: 0, output_tokens: 40 },
     });
     return;
   }

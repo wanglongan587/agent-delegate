@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   buildGiantPayload,
+  buildGroupRouteReply,
+  buildRequirementCardReply,
   ensurePrivateDirSync,
   expandEqualsFlags,
   extractMemoryFacts,
@@ -298,6 +300,14 @@ async function main() {
   const sessionPath = resolveSessionPath(opts);
   const existingSession = loadPiSessionJsonl(sessionPath);
   const hasHeader = existingSession.header !== null;
+  let hasExistingSessionFile = hasHeader;
+  if (!hasExistingSessionFile && sessionPath && fs.existsSync(sessionPath)) {
+    try {
+      hasExistingSessionFile = fs.readFileSync(sessionPath, 'utf8').trim().length > 0;
+    } catch {
+      hasExistingSessionFile = false;
+    }
+  }
   const sessionId = existingSession.header?.id || generateSafeSessionId('pi_sess');
   const sessionHeader = existingSession.header || {
     type: 'session',
@@ -605,6 +615,55 @@ async function main() {
       hasHeader,
       markResumeMemory: true,
     });
+    await emitAssistantClose({ text: reply });
+    return;
+  }
+
+  if (scenario === 'stale-session') {
+    if (hasExistingSessionFile) {
+      const msg =
+        scenarioCfg.errorMessage || `Session not found or stale: ${sessionPath || sessionId}`;
+      await emitAssistantClose({ text: '', stopReason: 'error', errorMessage: msg });
+      await writeStreamChunk(process.stderr, `[fake-pi] ${msg}\n`);
+      process.exit(Number.isInteger(scenarioCfg.exitCode) ? scenarioCfg.exitCode : 1);
+    }
+    const cleaned = stripScenarioMarkers(promptText);
+    const reply =
+      scenarioCfg.replyText ||
+      (cleaned.length > 0 ? `Fresh session ${sessionId}: ${cleaned}` : `Fresh session ${sessionId}`);
+    if (isJson) {
+      await writeJsonLine({
+        type: 'message_update',
+        assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: reply },
+      });
+    }
+    appendPiSessionEntries(sessionPath, sessionHeader, promptText, reply, { hasHeader });
+    await emitAssistantClose({ text: reply });
+    return;
+  }
+
+  if (scenario === 'group-route') {
+    const reply = buildGroupRouteReply(promptText, scenarioCfg);
+    if (isJson) {
+      await writeJsonLine({
+        type: 'message_update',
+        assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: reply },
+      });
+    }
+    appendPiSessionEntries(sessionPath, sessionHeader, promptText, reply, { hasHeader });
+    await emitAssistantClose({ text: reply });
+    return;
+  }
+
+  if (scenario === 'extract-requirement-card') {
+    const reply = buildRequirementCardReply(promptText, scenarioCfg);
+    if (isJson) {
+      await writeJsonLine({
+        type: 'message_update',
+        assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: reply },
+      });
+    }
+    appendPiSessionEntries(sessionPath, sessionHeader, promptText, reply, { hasHeader });
     await emitAssistantClose({ text: reply });
     return;
   }

@@ -19,6 +19,7 @@ import {
   type RosterAgent,
   toPermissionRequestRecord,
   type AdapterId,
+  type TurnFailureReason,
   type Workspace,
   isTerminalDriverRunStatus,
 } from '@agent-delegate/shared';
@@ -142,6 +143,24 @@ export interface DriverRunInternalOptions {
   readonly allowDisabledRosterAgent?: boolean;
   readonly workspaceMemoryOverride?: string;
   readonly agentMemoOverride?: string;
+  readonly suppressBusEvents?: boolean;
+}
+
+export interface DriverRunCompletion {
+  readonly runId: string;
+  readonly sessionId: string;
+  readonly adapterId: AdapterId;
+  readonly status: DriverRunStatus;
+  readonly nativeSessionId: string | null;
+  readonly processRunId: string | null;
+  readonly logPath: string | null;
+  readonly stderrPath: string | null;
+  readonly text: string;
+  readonly failureReason: TurnFailureReason | null;
+  readonly error: string | null;
+  readonly events: readonly CanonicalAgentEvent[];
+  readonly startedAt: string;
+  readonly finishedAt: string | null;
 }
 
 export interface DriverRunServiceOptions {
@@ -206,6 +225,40 @@ interface RunRecord {
   permissionDenied: boolean;
   abortPromise: Promise<void> | null;
   timeoutTimer: NodeJS.Timeout | null;
+  text: string;
+  failureReason: TurnFailureReason | null;
+  readonly suppressBusEvents: boolean;
+  readonly completionPromise: Promise<DriverRunCompletion>;
+  readonly resolveCompletion: (completion: DriverRunCompletion) => void;
+}
+
+function collectDeltaText(events: readonly CanonicalAgentEvent[]): string {
+  let buf = '';
+  for (const ev of events) {
+    if (ev.type === 'text_delta') {
+      buf += ev.delta;
+    }
+  }
+  return buf;
+}
+
+function toCompletion(record: RunRecord): DriverRunCompletion {
+  return {
+    runId: record.runId,
+    sessionId: record.sessionId,
+    adapterId: record.adapterId,
+    status: record.status,
+    nativeSessionId: record.nativeSessionId,
+    processRunId: record.processRunId,
+    logPath: record.logPath,
+    stderrPath: record.stderrPath,
+    text: record.text,
+    failureReason: record.failureReason,
+    error: record.error,
+    events: [...record.events],
+    startedAt: record.startedAt,
+    finishedAt: record.finishedAt,
+  };
 }
 
 export type RunStatusEventListener = (payload: {
@@ -594,6 +647,11 @@ export class DriverRunService {
         ? await this.mounter.captureWorkspaceBaseline(effectiveCwd)
         : null;
 
+    let resolveCompletion!: (completion: DriverRunCompletion) => void;
+    const completionPromise = new Promise<DriverRunCompletion>((resolve) => {
+      resolveCompletion = resolve;
+    });
+
     const record: RunRecord = {
       runId,
       sessionId,
@@ -616,6 +674,11 @@ export class DriverRunService {
       permissionDenied: false,
       abortPromise: null,
       timeoutTimer: null,
+      text: '',
+      failureReason: null,
+      suppressBusEvents: internalOpts?.suppressBusEvents === true,
+      completionPromise,
+      resolveCompletion,
     };
     this.runs.set(runId, record);
     // Register the exact process ids this run's adapter may spawn (documented driver contract):
@@ -751,10 +814,12 @@ export class DriverRunService {
           break;
         }
         record.events.push(ev);
-        this.eventBus.publishCanonicalAgentEvent(ev, {
-          workspace_id: record.workspaceId ?? undefined,
-          channel_id: record.channelId ?? undefined,
-        });
+        if (!record.suppressBusEvents) {
+          this.eventBus.publishCanonicalAgentEvent(ev, {
+            workspace_id: record.workspaceId ?? undefined,
+            channel_id: record.channelId ?? undefined,
+          });
+        }
         switch (ev.type) {
           case 'turn_started':
             if (record.status === 'starting') {
@@ -823,7 +888,12 @@ export class DriverRunService {
       record.status !== 'timed_out'
     ) {
       try {
-        const verification = await this.mounter.verifyAllowPaths(effectiveCwd, baseline, req.allowPaths ?? []);
+        const verification = await this.mounter.verifyAllowPaths(
+          effectiveCwd,
+          baseline,
+          req.allowPaths ?? [],
+          { readOnly: req.readOnly === true || req.disableAllTools === true },
+        );
         if (!verification.ok && verification.outOfScopePaths.length > 0) {
           this.finalize(
             record,
@@ -921,6 +991,18 @@ export class DriverRunService {
       record.logPath = result.logPath;
       record.stderrPath = result.stderrPath;
     }
+    const deltaText = collectDeltaText(record.events);
+    record.text = result !== undefined && result.text.length > 0 ? result.text : deltaText;
+    if (status === 'completed') {
+      record.failureReason = null;
+    } else if (status === 'aborted') {
+      record.failureReason = 'aborted';
+    } else {
+      const failedEv = [...record.events].reverse().find((ev) => ev.type === 'turn_failed');
+      record.failureReason =
+        result?.failureReason ??
+        (failedEv?.type === 'turn_failed' ? failedEv.reason : 'error');
+    }
     record.status = status;
     record.error = error;
     record.finishedAt = this.now();
@@ -945,9 +1027,13 @@ export class DriverRunService {
     } catch {
       // Closed-DB safe in broker; ignore defensive failures.
     }
+    record.resolveCompletion(toCompletion(record));
   }
 
   private publishStatus(record: RunRecord, status: DriverRunStatus): void {
+    if (record.suppressBusEvents) {
+      return;
+    }
     const payload: Record<string, unknown> = {
       runId: record.runId,
       sessionId: record.sessionId,
@@ -976,6 +1062,14 @@ export class DriverRunService {
       return null;
     }
     return toDetail(record);
+  }
+
+  async waitForRun(runId: string): Promise<DriverRunCompletion> {
+    const record = this.runs.get(runId);
+    if (record === undefined) {
+      throw new DriverRunServiceError('RUN_NOT_FOUND', `Unknown driver run "${runId}".`);
+    }
+    return record.completionPromise;
   }
 
   /**
@@ -1083,10 +1177,18 @@ export class DriverRunService {
         if (record.timeoutTimer !== null) {
           clearTimeout(record.timeoutTimer);
         }
+        record.abortRequested = true;
         try {
           await record.handle?.abort();
         } catch {
           // Best-effort teardown.
+        }
+        if (!isTerminalDriverRunStatus(record.status)) {
+          this.finalize(
+            record,
+            record.timedOut ? 'timed_out' : 'aborted',
+            record.timedOut ? 'Run timed out.' : 'Run aborted.',
+          );
         }
         try {
           this.mcpServer.revokeSession(record.sessionId);

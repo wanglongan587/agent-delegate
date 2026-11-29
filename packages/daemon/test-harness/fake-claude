@@ -9,6 +9,8 @@ import {
 } from './mcp-http-client.mjs';
 import {
   buildGiantPayload,
+  buildGroupRouteReply,
+  buildRequirementCardReply,
   expandEqualsFlags,
   generateSafeSessionId,
   getFallbackTempStateDir,
@@ -228,7 +230,8 @@ async function main() {
     process.exit(0);
   }
 
-  const sessionId = opts.resume && opts.resume.trim().length > 0
+  const hasResumeArg = typeof opts.resume === 'string' && opts.resume.trim().length > 0;
+  const sessionId = hasResumeArg
     ? opts.resume.trim()
     : generateSafeSessionId('claude_sess');
   const stateDir = resolveSessionStateDir(opts);
@@ -778,6 +781,48 @@ async function main() {
           writeJsonFileAtomicPrivate(sessionFile, nextState);
         }
         await emitTextResponse(replyText, 'Checking session memory...');
+        return;
+      }
+
+      if (scenario === 'stale-session') {
+        if (hasResumeArg) {
+          const msg =
+            scenarioCfg.errorMessage || `No conversation found with session ID: ${sessionId}`;
+          if (opts.outputFormat === 'stream-json') {
+            await writeJsonLine({
+              type: 'result',
+              subtype: 'error_during_execution',
+              is_error: true,
+              duration_ms: Date.now() - startedAt,
+              num_turns: turnIndex + 1,
+              result: msg,
+              errors: [msg],
+              session_id: sessionId,
+              usage: { input_tokens: 0, output_tokens: 0 },
+            });
+          } else {
+            await writeStreamChunk(process.stdout, `${msg}\n`);
+          }
+          await writeStreamChunk(process.stderr, `[fake-claude] ${msg}\n`);
+          process.exit(Number.isInteger(scenarioCfg.exitCode) ? scenarioCfg.exitCode : 1);
+        }
+        const cleaned = stripScenarioMarkers(promptText);
+        const reply =
+          scenarioCfg.replyText ||
+          (cleaned.length > 0
+            ? `Fresh session ${sessionId}: ${cleaned}`
+            : `Fresh session ${sessionId}`);
+        await emitTextResponse(reply, null);
+        return;
+      }
+
+      if (scenario === 'group-route') {
+        await emitTextResponse(buildGroupRouteReply(promptText, scenarioCfg), null);
+        return;
+      }
+
+      if (scenario === 'extract-requirement-card') {
+        await emitTextResponse(buildRequirementCardReply(promptText, scenarioCfg), null);
         return;
       }
 

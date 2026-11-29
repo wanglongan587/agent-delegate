@@ -499,6 +499,24 @@ export class MessagesRepository {
     return rows.map(mapMessageRow);
   }
 
+  listRecent(channelId: string, limit = 50): Message[] {
+    const validChannelId = EntityIdSchema.parse(channelId);
+    if (!Number.isFinite(limit)) {
+      throw new RangeError('limit must be a finite number.');
+    }
+    const clampedLimit = Math.max(1, Math.min(500, Math.trunc(limit)));
+    const rows = this.store.queryAll<Record<string, unknown>>(
+      `SELECT id, channel_id, sender_type, sender_agent_id, content, metadata_json, created_at
+       FROM messages
+       WHERE channel_id = ?
+       ORDER BY id DESC
+       LIMIT ?`,
+      validChannelId,
+      clampedLimit,
+    );
+    return rows.reverse().map(mapMessageRow);
+  }
+
   delete(id: number): boolean {
     const validId = PositiveSafeIntSchema.parse(id);
     const res = this.store.run('DELETE FROM messages WHERE id = ?', validId);
@@ -603,6 +621,39 @@ export class RoomAgentSessionsRepository {
       validChannelId,
       validAgentId,
     );
+    if (res.changes === 0) {
+      return null;
+    }
+    return this.find(validChannelId, validAgentId);
+  }
+
+  clearCliSession(
+    channelId: string,
+    rosterAgentId: string,
+    opts?: { resetLastSeen?: boolean; updatedAt?: string },
+  ): RoomAgentSession | null {
+    const validChannelId = EntityIdSchema.parse(channelId);
+    const validAgentId = EntityIdSchema.parse(rosterAgentId);
+    const ts = IsoDateTimeSchema.parse(opts?.updatedAt ?? new Date().toISOString());
+    const resetLastSeen = opts?.resetLastSeen === true;
+
+    const res = resetLastSeen
+      ? this.store.run(
+          `UPDATE room_agent_sessions
+           SET cli_session_id = NULL, last_seen_msg_id = 0, updated_at = ?
+           WHERE channel_id = ? AND roster_agent_id = ?`,
+          ts,
+          validChannelId,
+          validAgentId,
+        )
+      : this.store.run(
+          `UPDATE room_agent_sessions
+           SET cli_session_id = NULL, updated_at = ?
+           WHERE channel_id = ? AND roster_agent_id = ?`,
+          ts,
+          validChannelId,
+          validAgentId,
+        );
     if (res.changes === 0) {
       return null;
     }

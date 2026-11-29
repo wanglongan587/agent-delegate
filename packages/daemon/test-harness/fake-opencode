@@ -4,6 +4,8 @@ import http from 'node:http';
 import path from 'node:path';
 import {
   buildGiantPayload,
+  buildGroupRouteReply,
+  buildRequirementCardReply,
   expandEqualsFlags,
   generateSafeSessionId,
   getFallbackTempStateDir,
@@ -289,7 +291,7 @@ async function runServe(opts) {
     res.end(body);
   }
 
-  function getOrCreateSession(id, title, persistIfNew = false) {
+  function getOrCreateSession(id, title, persistIfNew = false, resumed = false) {
     let sess = sessions.get(id);
     if (!sess) {
       const sessionFile = path.join(sessionsDir, `${sanitizeSessionStorageKey(id)}.json`);
@@ -305,6 +307,7 @@ async function runServe(opts) {
         directory: typeof persisted?.directory === 'string' ? persisted.directory : process.cwd(),
         time: { created: persistedTs, updated: now },
         turnIndex: Array.isArray(persisted?.turns) ? persisted.turns.length : 0,
+        resumed: Boolean(resumed),
       };
       sessions.set(id, sess);
       if (persistIfNew && !persisted) {
@@ -320,6 +323,8 @@ async function runServe(opts) {
           // Best-effort metadata persistence.
         }
       }
+    } else if (resumed) {
+      sess.resumed = true;
     }
     return sess;
   }
@@ -675,6 +680,70 @@ async function runServe(opts) {
           type: 'message.part.updated',
           properties: { part: textPart, delta: replyText },
         });
+      } else if (scenario === 'stale-session') {
+        if (session.resumed) {
+          const msg = scenarioCfg.errorMessage || `Session not found: ${session.id}`;
+          await writeStreamChunk(process.stderr, `[fake-opencode] ${msg}\n`);
+          broadcastSse({
+            type: 'session.error',
+            properties: {
+              sessionID: session.id,
+              error: { name: 'SessionNotFoundError', data: { message: msg, statusCode: 404 } },
+            },
+          });
+          emitIdle();
+          return {
+            info: { id: messageId, sessionID: session.id, role: 'assistant', finish: 'error' },
+            parts,
+            error: { name: 'SessionNotFoundError', message: msg, statusCode: 404 },
+          };
+        }
+        const cleaned = stripScenarioMarkers(promptText);
+        const reply =
+          scenarioCfg.replyText ||
+          (cleaned.length > 0
+            ? `Fresh session ${session.id}: ${cleaned}`
+            : `Fresh session ${session.id}`);
+        const textPart = {
+          id: generateSafeSessionId('prt'),
+          sessionID: session.id,
+          messageID: messageId,
+          type: 'text',
+          text: reply,
+        };
+        parts.push(textPart);
+        broadcastSse({
+          type: 'message.part.updated',
+          properties: { part: textPart, delta: reply },
+        });
+      } else if (scenario === 'group-route') {
+        const reply = buildGroupRouteReply(promptText, scenarioCfg);
+        const textPart = {
+          id: generateSafeSessionId('prt'),
+          sessionID: session.id,
+          messageID: messageId,
+          type: 'text',
+          text: reply,
+        };
+        parts.push(textPart);
+        broadcastSse({
+          type: 'message.part.updated',
+          properties: { part: textPart, delta: reply },
+        });
+      } else if (scenario === 'extract-requirement-card') {
+        const reply = buildRequirementCardReply(promptText, scenarioCfg);
+        const textPart = {
+          id: generateSafeSessionId('prt'),
+          sessionID: session.id,
+          messageID: messageId,
+          type: 'text',
+          text: reply,
+        };
+        parts.push(textPart);
+        broadcastSse({
+          type: 'message.part.updated',
+          properties: { part: textPart, delta: reply },
+        });
       } else {
         // happy-chat
         const reasoningPart = {
@@ -800,14 +869,20 @@ async function runServe(opts) {
 
       if (method === 'POST' && pathname === '/session') {
         const body = await readJsonBody(req);
-        const id =
-          typeof body.id === 'string' && body.id.trim().length > 0
-            ? body.id.trim()
-            : generateSafeSessionId('ses');
+        const hasExplicitId = typeof body.id === 'string' && body.id.trim().length > 0;
+        const envScenarioCfg = resolveScenario({ adapterId: 'opencode', env: process.env });
+        if (envScenarioCfg.scenario === 'stale-session' && hasExplicitId) {
+          sendJson(res, 404, {
+            error: envScenarioCfg.errorMessage || `Session not found: ${body.id.trim()}`,
+          });
+          return;
+        }
+        const id = hasExplicitId ? body.id.trim() : generateSafeSessionId('ses');
         const sess = getOrCreateSession(
           id,
           typeof body.title === 'string' ? body.title : undefined,
           true,
+          hasExplicitId,
         );
         sendJson(res, 200, {
           id: sess.id,
@@ -872,7 +947,7 @@ async function runServe(opts) {
       if (method === 'POST' && promptAsyncMatch) {
         const id = decodeURIComponent(promptAsyncMatch[1]);
         const body = await readJsonBody(req);
-        const sess = getOrCreateSession(id);
+        const sess = getOrCreateSession(id, undefined, false, !sessions.has(id));
         const promptText = extractPromptFromRequestBody(body);
         res.writeHead(204);
         res.end();
@@ -884,7 +959,7 @@ async function runServe(opts) {
       if (method === 'POST' && messageMatch) {
         const id = decodeURIComponent(messageMatch[1]);
         const body = await readJsonBody(req);
-        const sess = getOrCreateSession(id);
+        const sess = getOrCreateSession(id, undefined, false, !sessions.has(id));
         const promptText = extractPromptFromRequestBody(body);
         const result = await runSessionTurn(sess, promptText);
         if (!res.writableEnded) {
@@ -1038,10 +1113,8 @@ async function runBatch(opts) {
     promptText = (await readAllStdinUtf8()).trim();
   }
 
-  const sessionId =
-    opts.session && opts.session.trim().length > 0
-      ? opts.session.trim()
-      : generateSafeSessionId('ses');
+  const hasResumeArg = Boolean(opts.session && opts.session.trim().length > 0);
+  const sessionId = hasResumeArg ? opts.session.trim() : generateSafeSessionId('ses');
   const sessionsDir = resolveSessionsDir();
   const sessionFile = path.join(sessionsDir, `${sanitizeSessionStorageKey(sessionId)}.json`);
 
@@ -1273,6 +1346,86 @@ async function runBatch(opts) {
         reason: 'stop',
         cost: 0.0012,
         tokens: { input: 90, output: 30, reasoning: 5, cache: { read: 5, write: 0 } },
+      },
+    });
+    return;
+  }
+
+  if (scenario === 'stale-session') {
+    if (hasResumeArg) {
+      const msg = scenarioCfg.errorMessage || `Session not found: ${sessionId}`;
+      await writeJsonLine({
+        type: 'error',
+        timestamp: now(),
+        sessionID: sessionId,
+        error: { name: 'SessionNotFoundError', data: { message: msg, statusCode: 404 } },
+      });
+      await writeStreamChunk(process.stderr, `[fake-opencode] ${msg}\n`);
+      process.exit(Number.isInteger(scenarioCfg.exitCode) ? scenarioCfg.exitCode : 1);
+    }
+    const cleaned = stripScenarioMarkers(promptText);
+    const reply =
+      scenarioCfg.replyText ||
+      (cleaned.length > 0
+        ? `Fresh session ${sessionId}: ${cleaned}`
+        : `Fresh session ${sessionId}`);
+    await writeJsonLine({
+      type: 'text',
+      timestamp: now(),
+      sessionID: sessionId,
+      part: { type: 'text', text: reply },
+    });
+    await writeJsonLine({
+      type: 'step_finish',
+      timestamp: now(),
+      sessionID: sessionId,
+      part: {
+        type: 'step-finish',
+        reason: 'stop',
+        cost: 0.0012,
+        tokens: { input: 90, output: 30, reasoning: 5, cache: { read: 5, write: 0 } },
+      },
+    });
+    return;
+  }
+
+  if (scenario === 'group-route') {
+    await writeJsonLine({
+      type: 'text',
+      timestamp: now(),
+      sessionID: sessionId,
+      part: { type: 'text', text: buildGroupRouteReply(promptText, scenarioCfg) },
+    });
+    await writeJsonLine({
+      type: 'step_finish',
+      timestamp: now(),
+      sessionID: sessionId,
+      part: {
+        type: 'step-finish',
+        reason: 'stop',
+        cost: 0.0012,
+        tokens: { input: 90, output: 30, reasoning: 5, cache: { read: 5, write: 0 } },
+      },
+    });
+    return;
+  }
+
+  if (scenario === 'extract-requirement-card') {
+    await writeJsonLine({
+      type: 'text',
+      timestamp: now(),
+      sessionID: sessionId,
+      part: { type: 'text', text: buildRequirementCardReply(promptText, scenarioCfg) },
+    });
+    await writeJsonLine({
+      type: 'step_finish',
+      timestamp: now(),
+      sessionID: sessionId,
+      part: {
+        type: 'step-finish',
+        reason: 'stop',
+        cost: 0.0012,
+        tokens: { input: 90, output: 45, reasoning: 5, cache: { read: 5, write: 0 } },
       },
     });
     return;

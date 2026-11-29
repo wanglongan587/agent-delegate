@@ -18,7 +18,13 @@ export const SCENARIO_NAMES = Object.freeze([
   'crash',
 ]);
 
-const SCENARIO_SET = new Set(SCENARIO_NAMES);
+export const M4_SCENARIO_NAMES = Object.freeze([
+  'stale-session',
+  'group-route',
+  'extract-requirement-card',
+]);
+
+const SCENARIO_SET = new Set([...SCENARIO_NAMES, ...M4_SCENARIO_NAMES]);
 const SAFE_ID_REGEX = /^[A-Za-z0-9_][A-Za-z0-9._:-]{0,127}$/;
 const SCENARIO_MARKER_REGEX = /\[scenario:([a-z0-9-]+)\]/i;
 
@@ -690,5 +696,84 @@ export function readAllStdinUtf8() {
       resolve(Buffer.concat(chunks).toString('utf8'));
     });
     process.stdin.once('error', reject);
+  });
+}
+
+const NON_CANDIDATE_TOKENS = new Set(['none', 'null', 'true', 'false', 'user', 'director', 'system']);
+
+function isValidCandidateEntityId(candidate) {
+  return (
+    typeof candidate === 'string' &&
+    SAFE_ID_REGEX.test(candidate) &&
+    !candidate.includes('..') &&
+    !NON_CANDIDATE_TOKENS.has(candidate.toLowerCase())
+  );
+}
+
+export function extractFirstGroupCandidateId(prompt) {
+  const cleaned = stripScenarioMarkers(prompt);
+  if (cleaned.length === 0) {
+    return 'agent_1';
+  }
+
+  const labelMatch =
+    /(?:candidates?|members?|speakers?|participants?|roster)\s*[:=]\s*\[?([^\n\]}]+)/i.exec(
+      cleaned,
+    );
+  if (labelMatch && labelMatch[1]) {
+    const tokens = labelMatch[1].match(/[A-Za-z0-9_][A-Za-z0-9._:-]{0,127}/g) ?? [];
+    for (const tok of tokens) {
+      if (isValidCandidateEntityId(tok)) {
+        return tok;
+      }
+    }
+  }
+
+  const jsonIdMatch =
+    /"(?:rosterAgentId|agentId|id)"\s*:\s*"([A-Za-z0-9_][A-Za-z0-9._:-]{0,127})"/i.exec(cleaned);
+  if (jsonIdMatch && jsonIdMatch[1] && isValidCandidateEntityId(jsonIdMatch[1])) {
+    return jsonIdMatch[1];
+  }
+
+  const prefixedMatch = /\b(?:agent|ag|roster)[_-][A-Za-z0-9._:-]{1,120}\b/i.exec(cleaned);
+  if (prefixedMatch && isValidCandidateEntityId(prefixedMatch[0])) {
+    return prefixedMatch[0];
+  }
+
+  const uuidMatch =
+    /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i.exec(cleaned);
+  if (uuidMatch && isValidCandidateEntityId(uuidMatch[0])) {
+    return uuidMatch[0];
+  }
+
+  return 'agent_1';
+}
+
+export function buildGroupRouteReply(prompt, scenarioCfg = {}) {
+  if (typeof scenarioCfg?.replyText === 'string' && scenarioCfg.replyText.trim().length > 0) {
+    return scenarioCfg.replyText;
+  }
+  const speakerId = extractFirstGroupCandidateId(prompt);
+  return JSON.stringify({
+    nextSpeakerIds: [speakerId],
+    shouldPauseForUser: false,
+    reason: 'fake L1 routing',
+  });
+}
+
+export function buildRequirementCardReply(prompt, scenarioCfg = {}) {
+  if (typeof scenarioCfg?.replyText === 'string' && scenarioCfg.replyText.trim().length > 0) {
+    return scenarioCfg.replyText;
+  }
+  const cleaned = stripScenarioMarkers(prompt);
+  return JSON.stringify({
+    title: cleaned.length > 0 ? cleaned.slice(0, 80) : 'Extracted Requirement Card',
+    backgroundGoal:
+      cleaned.length > 0
+        ? cleaned
+        : 'Synthesize consensus decisions from group discussion.',
+    agreedDecisions: ['Proceed with agreed architecture and tests'],
+    excludedScope: ['Unrelated refactoring outside agreed scope'],
+    relatedCodePaths: ['packages/daemon/src/index.ts'],
   });
 }
