@@ -211,3 +211,44 @@ Every Survey feature is assigned a Milestone (zero unassigned features):
 - **`Fake CLI` Deterministic Prompt Markers & Env Protocol (`packages/daemon/test-harness/fake-{claude,codex,opencode,pi}`)**:
   - Supports `--version`, `--list-models` (`fake-pi`), `codex app-server` + `codex exec --json`, `opencode serve` + `opencode run --format json`, `claude -p --input-format stream-json --output-format stream-json`, and `pi --mode json --session <path>`.
   - Recognizes `FAKE_CLI_SCENARIO` / `FAKE_CLI_SCENARIO_FILE` AND prompt markers `[scenario:happy-chat]`, `[scenario:happy-tools]`, `[scenario:permission-hang]`, `[scenario:resume-memory]`, `[scenario:rate-limit]`, `[scenario:orphan-grandchild]`, `[scenario:exit0-error]`, `[scenario:opencode-no-step-finish]`, `[scenario:hang]`, `[scenario:malformed-jsonl]`, `[scenario:crash]` for zero-quota deterministic testing.
+
+---
+
+## Wave 2 Roadmap & Architecture (`wip/wave2` — v0.1 Full Delivery)
+
+Wave 2 clears all Wave 1 known limitations (`W2-M0`) and completes `SPEC.md §5.2` M3–M6 (`W2-M3`–`W2-M6`) on branch `wip/wave2` while keeping `SPEC.md`, `GLOSSARY.md`, `docs/adr/*`, `.gitattributes`, `v1.0.0`, and Wave 1's 276 E2E tests (`tests/e2e/**`) untouched and green.
+
+### Wave 2 Milestones
+
+| # | Name | Scope | Dependencies | Status |
+|---|---|---|---|---|
+| W2-M0 | Wave 1 Known Limitations Closure (L1–L3, L5, L6; L4 premise corrected) | Natural-exit `-pgid` sweep & bounded pipe-EOF wait (`process-supervisor.ts`), redacted 500 logging + live secret containment (`daemon-server.ts`, `log-redaction.ts`, `live-secret-registry.ts`, `opencode-driver.ts`), unique L5 runIds, Codex `Promise.race` timer cleanup | Wave 1 (`6ec59bd`) | DONE (`e99e54a` — R4 5/5 PASS: `reviewer_1`/`2` APPROVE, `challenger_1`/`2` PASS, `auditor_1` CLEAN; drained WSL acceptance: **529/529** unit [28/497/4], **276/276** E2E [120/120/24/12], **4/4** self-check) |
+| W2-M3 | Roster Agents, Centralized `SKILL.md` Library, Preset Core Team & Two-Level Markdown Memory (`SPEC §5.2 M3`) | `WorkspaceService`, `RosterService`, `SkillService` (central store + local `~/.claude/skills`, `~/.agents/skills`, `~/.codex/skills` scan/import), `PresetInitializer` (5 core RosterAgents + builtin skills + 3 room templates), two-level Markdown memory read/write/sync, `DriverRunService` sandbox enrichment, REST routes & shared API/WS DTOs | W2-M0 | PLANNED |
+| W2-M4 | Multi-Agent Group Chat & Moderator Engine (`SPEC §5.2 M4`) | `GroupService` (`GroupRoom`/`PlannerChannel`/members/messages/`@mention`/`🎬` director cues), `GroupRouter` (L0 deterministic -> L1 toolless persistent Warm Router -> L2 optional HTTP API, `autoTurnsRemaining` safety valve), `DeltaEnvelope` (`room_agent_sessions` `last_seen_msg_id` incremental transcript + read-only/toolless boundary + `inspectedFiles`), `RequirementExtractor` (`RequirementCard` extraction/edit/handoff to `PlannerChannel`), REST routes & shared DTOs | W2-M3 | PLANNED |
+| W2-M5 | Reactive Planning Engine & Two-Level Git Worktrees (`SPEC §5.2 M5`) | `WorktreeManager` (2-tier `integration/<plan-id>` & `subtask/<plan-id>/<task-id>`, lossless dirty snapshot via temp `GIT_INDEX_FILE` without touching main repo, init hooks, dual `allow-path` guard, serialized integration merge & GC), 6 Planner MCP tools on `McpPermissionServer` strictly gated to `mcpSessionRole === 'planner'`, `DagOrchestrator` (deterministic DAG scheduler, quota/concurrency gate, 4-trigger debounced reactive wakeup, suspend/approval loop, mid-flight steering), `PlanService` (Total Diff, Merge/PR) & REST routes | W2-M3, W2-M4 | PLANNED |
+| W2-M6 | Three-Column React SPA (`packages/web`) & Full-Chain Wave 2 E2E + Victory Audit (`SPEC §5.2 M6`) | Three-column React SPA (pure-JS/WASM ADR 0001-compliant build pipeline preserving `packages/web/dist/index.js`), `DaemonServer` static SPA serving (`auth: 'custom'`, `#token=`/manual auth bootstrap, WS `after_seq` store), Wave 2 full-chain E2E suite (`tests/e2e-wave2/`) + Wave 1 276/276 E2E + independent Victory Audit | W2-M5 | PLANNED |
+
+### Wave 2 Code Layout Additions (Exclusive Write Ownership)
+
+```text
+packages/
+├── shared/src/
+│   ├── api/
+│   │   ├── workspaces.ts            # W2-M3: Workspace & WorkspaceMemory DTOs
+│   │   ├── roster.ts                # W2-M3: RosterAgent, AgentMemo, Skill, Scan/Import, Presets DTOs
+│   │   ├── channels.ts              # W2-M4: Channel, Member, Message, Director, RequirementCard DTOs
+│   │   └── plans.ts                 # W2-M5: ExecutionPlan, Subtask, SubtaskRun, Worktree, Diff, Merge/PR DTOs
+│   └── events/
+│       └── domain-events.ts         # W2-M3..M5: Typed WS EventEnvelope payload schemas
+├── daemon/src/
+│   ├── services/                    # W2-M3: WorkspaceService, RosterService, SkillService, PresetInitializer
+│   ├── group/                       # W2-M4: GroupService, GroupRouter (L0/L1/L2), DeltaEnvelope, RequirementExtractor
+│   ├── planner/                     # W2-M5: WorktreeManager, PlannerMcpTools, DagOrchestrator, PlanService
+│   └── server/
+│       ├── m3-routes.ts             # W2-M3: /api/workspaces*, /api/roster-agents*, /api/skills*, /api/presets*, /api/room-templates
+│       ├── m4-routes.ts             # W2-M4: /api/channels*, /api/requirement-cards*
+│       ├── m5-plan-routes.ts        # W2-M5: /api/plans*, /api/subtasks*
+│       └── static-spa.ts            # W2-M6: Static SPA hosting (auth: 'custom', Host/Origin enforced)
+├── web/src/                         # W2-M6: 3-column React SPA (preserving dist/index.js + zero native binaries)
+└── tests/e2e-wave2/                 # W2-M6: Full-chain Wave 2 E2E suite (keeping tests/e2e/** 276/276 intact)
+```
