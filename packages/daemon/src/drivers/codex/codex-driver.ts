@@ -106,13 +106,27 @@ function nowIso(): string {
   return new Date().toISOString();
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    // Keep the timer ref'd: an in-flight grace/timeout must hold the event loop
-    // open until it settles (an unref'd timer lets node:test cancel pending
-    // siblings when the loop momentarily drains). All call sites clear/await it.
-    setTimeout(resolve, ms);
+/**
+ * Ref'd grace timer used as a `Promise.race` arm. Keep the timer ref'd: an
+ * in-flight grace/timeout must hold the event loop open until it settles (an
+ * unref'd timer lets node:test cancel pending siblings when the loop momentarily
+ * drains). The handle is exposed so the caller can `clear()` it once the race has
+ * settled — otherwise the losing ref'd timer outlives its purpose and pins the
+ * event loop for the rest of `ms`.
+ */
+function refedSleep(ms: number): { promise: Promise<void>; clear: () => void } {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const promise = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, ms);
   });
+  return {
+    promise,
+    clear: () => {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+    },
+  };
 }
 
 /**
@@ -664,7 +678,12 @@ export class CodexDriver implements AgentDriver {
           // process may already be gone
         }
       }
-      const settled = await Promise.race([waitTerminal(), sleep(STOP_GRACE_MS).then(() => null)]);
+      // Same shape as CodexAppServerClient.close(): a ref'd grace bound raced against
+      // the real signal (here: the interrupted turn's terminal notification). Clear
+      // the timer once the race has settled so a losing grace never pins the loop.
+      const grace = refedSleep(STOP_GRACE_MS);
+      const settled = await Promise.race([waitTerminal(), grace.promise.then(() => null)]);
+      grace.clear();
       await client.kill();
       rt.exitCode = null;
       if (rt.timedOut && !rt.userAborted) {

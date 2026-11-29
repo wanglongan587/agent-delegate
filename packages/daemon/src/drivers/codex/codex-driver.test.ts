@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import type { CanonicalAgentEvent } from '@agent-delegate/shared';
+import { fileURLToPath } from 'node:url';
+import { CreateDriverRunResponseSchema, DaemonListeningBannerSchema, type CanonicalAgentEvent } from '@agent-delegate/shared';
 import { readRawLogPointerUtf8 } from '../../supervisor/index.js';
+import { cleanupDir, makeIsolatedEnv } from '../../server/m5-test-fixture.js';
 import { InvalidSessionIdError } from '../core/types.js';
 import { CodexDriver, describeCodexBinaryMissing } from './codex-driver.js';
 import {
@@ -12,12 +15,15 @@ import {
   collectEvents,
   createLiveHarness,
   FAKE_CODEX,
+  initGitRepo,
   isPidAlive,
   StubVerifyMounter,
   waitForCondition,
   writeFallbackWrapper,
   type LiveHarness,
 } from './live-test-harness.js';
+
+const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 function types(events: CanonicalAgentEvent[]): string[] {
   return events.map((e) => e.type);
@@ -384,6 +390,42 @@ describe('F17 CodexDriver — live fake-codex (app-server primary)', () => {
       assert.match(to.result.errorMessage ?? '', /timed out/);
       assert.equal(h.supervisor.activeCount, 0);
       assert.equal(await checkGitClean(h.repoDir), true);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('L6 regression: aborted app-server turn leaves no ref\'d grace Timeout behind (abort-path race twin)', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-codex-abort-timer-');
+    try {
+      // Baseline BEFORE the turn: the harness may legitimately hold ref'd timers, so the
+      // assertion is "no Timeout above baseline", not "zero Timeout".
+      const baseline = refdTimeoutCount();
+      const driver = makeDriver(h);
+      // fake-codex answers turn/interrupt with turn/completed(interrupted), so waitTerminal()
+      // WINS the abort-path race and the 2 s grace arm loses. Pre-fix that losing ref'd timer
+      // outlives the turn; assert immediately after the turn's result resolves.
+      const handle = driver.startTurn({ runId: h.runId('run_c_abort_timer'), sessionId: 'sess_abort_timer', prompt: '[scenario:hang] wait', cwd: h.repoDir, env: h.env });
+      const seen: CanonicalAgentEvent[] = [];
+      const consume = (async () => {
+        for await (const ev of handle.events) {
+          seen.push(ev);
+        }
+      })();
+      await waitForCondition(() => seen.some((e) => e.type === 'text_delta'), 8000);
+      await handle.abort();
+      const result = await handle.result;
+      await consume;
+      // Short settle for the supervisor's final async teardown (its own race timers are cleared
+      // in finally-blocks, so nothing of its survives); the pre-fix 2 s grace is still alive here.
+      await new Promise((r) => setTimeout(r, 50));
+      const after = refdTimeoutCount();
+      assert.equal(result.status, 'aborted');
+      assert.equal(h.supervisor.activeCount, 0);
+      assert.ok(
+        after <= baseline,
+        `abort path leaked a ref'd Timeout: baseline=${baseline} after=${after}`,
+      );
     } finally {
       await h.cleanup();
     }
@@ -1002,5 +1044,115 @@ if (args[0] === 'app-server') {
     assert.equal(describeCodexBinaryMissing('codex'), 'Codex binary not found: "codex" (set AGENT_DELEGATE_CODEX_BIN)');
     assert.ok(describeCodexBinaryMissing('/x/y').includes('/x/y'));
     assert.ok(buildIsolatedEnv({ tmp: '/t', home: '/h', codexHome: '/ch', opencodeConfigDir: '/oc' })['FAKE_CLI_STATE_DIR']);
+  });
+});
+
+/** Counts ref'd `Timeout` handles in this event loop (L6 leak assertions). */
+function refdTimeoutCount(): number {
+  return process.getActiveResourcesInfo().filter((r) => r === 'Timeout').length;
+}
+
+interface DaemonBanner {
+  readonly host: string;
+  readonly port: number;
+}
+
+async function daemonRequest(
+  banner: DaemonBanner,
+  token: string,
+  method: 'GET' | 'POST',
+  apiPath: string,
+  body?: unknown,
+): Promise<{ status: number; body: unknown }> {
+  const payload = body !== undefined ? JSON.stringify(body) : undefined;
+  const res = await fetch(`http://${banner.host}:${banner.port}${apiPath}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(payload !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: payload,
+  });
+  const text = await res.text();
+  return { status: res.status, body: text.trim().length > 0 ? JSON.parse(text) : null };
+}
+
+async function waitForDaemonRunTerminal(banner: DaemonBanner, token: string, runId: string): Promise<string> {
+  const deadline = Date.now() + 30_000;
+  let last = '';
+  while (Date.now() < deadline) {
+    const res = await daemonRequest(banner, token, 'GET', `/api/driver-runs/${encodeURIComponent(runId)}`);
+    last = String((res.body as { status?: string } | null)?.status ?? '');
+    if (last === 'completed' || last === 'failed' || last === 'aborted' || last === 'timed_out' || last === 'stopped') {
+      return last;
+    }
+    await new Promise((r) => setTimeout(r, 40));
+  }
+  throw new Error(`run ${runId} never reached a terminal status within 30000ms (last=${last})`);
+}
+
+describe('L6 regression: codex grace timers must not pin the daemon event loop', { timeout: 60_000 }, () => {
+  it('daemon serve exits within 600 ms of SIGTERM after one completed codex turn', async () => {
+    // Real `daemon serve` child (same process shape as the E2E fixture): run ONE codex turn
+    // through the HTTP API, then SIGTERM and time the exit. Pre-fix, close(2000) left a ref'd
+    // 2 s grace timer behind on every completed turn, so the loop stayed alive ~1.6 s.
+    const iso = makeIsolatedEnv('ad-w2-l6-sigterm-');
+    const stateDir = path.join(iso.tmp, 'state');
+    const repoDir = path.join(iso.tmp, 'repo');
+    initGitRepo(repoDir);
+    const binPath = path.resolve(THIS_DIR, '../../../bin/agent-delegate.js');
+    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', binPath, 'daemon', 'serve', '--state-dir', stateDir, '--port', '0'], {
+      cwd: repoDir,
+      env: iso.env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stderrOut = '';
+    child.stderr?.on('data', (c: Buffer) => {
+      stderrOut += c.toString('utf8');
+    });
+    try {
+      const bannerLine = await new Promise<string>((resolve, reject) => {
+        let buf = '';
+        const timer = setTimeout(() => reject(new Error(`Timed out waiting for banner. stderr=${stderrOut}`)), 15_000);
+        child.stdout?.on('data', (chunk: Buffer) => {
+          buf += chunk.toString('utf8');
+          const nl = buf.indexOf('\n');
+          if (nl !== -1) {
+            clearTimeout(timer);
+            resolve(buf.slice(0, nl));
+          }
+        });
+        child.once('exit', (code) => {
+          clearTimeout(timer);
+          reject(new Error(`daemon serve exited early (${code}): ${stderrOut}`));
+        });
+      });
+      const banner = DaemonListeningBannerSchema.parse(JSON.parse(bannerLine));
+      const token = fs.readFileSync(path.join(stateDir, 'daemon_token'), 'utf8').trim();
+      const created = await daemonRequest(banner, token, 'POST', '/api/driver-runs', {
+        adapterId: 'codex',
+        sessionId: 'sess_l6_sigterm',
+        prompt: '[scenario:happy-chat] hi',
+      });
+      assert.equal(created.status, 202, JSON.stringify(created.body));
+      const runId = CreateDriverRunResponseSchema.parse(created.body).runId;
+      const finalStatus = await waitForDaemonRunTerminal(banner, token, runId);
+      assert.equal(finalStatus, 'completed');
+      // Let the daemon's own post-turn bookkeeping settle, then time SIGTERM -> exit.
+      await new Promise((r) => setTimeout(r, 50));
+      const t0 = process.hrtime.bigint();
+      const exitCode = await new Promise<number | null>((resolve) => {
+        child.once('exit', (code) => resolve(code));
+        child.kill('SIGTERM');
+      });
+      const elapsedMs = Number(process.hrtime.bigint() - t0) / 1e6;
+      assert.equal(exitCode, 0, `daemon exited ${exitCode}; stderr=${stderrOut}`);
+      assert.ok(elapsedMs < 600, `SIGTERM->exit took ${elapsedMs.toFixed(0)} ms (bound 600 ms; pre-fix ~1650 ms)`);
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill('SIGKILL');
+      }
+      await cleanupDir(iso.tmp);
+    }
   });
 });

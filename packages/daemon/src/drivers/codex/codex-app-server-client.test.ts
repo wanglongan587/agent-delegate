@@ -27,6 +27,11 @@ function makeClient(h: LiveHarness, overrides?: { binary?: string; runId?: strin
   });
 }
 
+/** Counts ref'd `Timeout` handles in this event loop (L6 leak assertions). */
+function refdTimeoutCount(): number {
+  return process.getActiveResourcesInfo().filter((r) => r === 'Timeout').length;
+}
+
 describe('CodexAppServerClient (live fake-codex)', () => {
   it('initialize -> thread/start -> turn/start -> notifications -> rateLimits -> resume -> close (exit 0)', { timeout: 60_000 }, async () => {
     const h = createLiveHarness('ad-m5-codex-client-');
@@ -103,6 +108,46 @@ describe('CodexAppServerClient (live fake-codex)', () => {
       await waitForCondition(() => terminals.includes('interrupted'), 8000);
       await client.close(2000);
       assert.equal(client.exit?.exitCode, 0);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('L6 regression: close() on an already-exited process leaves no ref\'d grace Timeout behind', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-codex-client-timer-');
+    try {
+      // Baseline BEFORE the client exists: the harness/supervisor may legitimately hold
+      // ref'd timers, so the assertion is "no Timeout above baseline", not "zero Timeout".
+      const baseline = refdTimeoutCount();
+      const terminals: string[] = [];
+      const client = makeClient(h, {
+        onNotification: (n) => {
+          if (n.method === 'turn/completed') {
+            const turn = n.params['turn'] as Record<string, unknown> | undefined;
+            terminals.push(String(turn?.['status']));
+          }
+        },
+      });
+      await client.start();
+      const thread = await client.startThread({ cwd: h.repoDir });
+      await client.startTurn({
+        threadId: thread.threadId,
+        prompt: '[scenario:happy-chat] hello',
+      });
+      await waitForCondition(() => terminals.includes('completed'), 8000);
+      // Long grace so the leak is unambiguous: pre-fix, the grace timer that LOST the race
+      // (the real exit won) is still ref'd after close() returns and holds the loop for the
+      // full graceMs. A short settle lets the supervisor's own bounded timers drain first.
+      await client.close(10_000);
+      assert.equal(client.exit?.exitCode, 0);
+      // Short settle for the supervisor's final async teardown (its own race timers are cleared
+      // in finally-blocks, so nothing of its survives); the pre-fix grace is still alive here.
+      await new Promise((r) => setTimeout(r, 50));
+      const after = refdTimeoutCount();
+      assert.ok(
+        after <= baseline,
+        `close() leaked a ref'd Timeout: baseline=${baseline} after=${after}`,
+      );
     } finally {
       await h.cleanup();
     }

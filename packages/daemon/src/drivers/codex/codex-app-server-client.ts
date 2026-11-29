@@ -323,6 +323,7 @@ export class CodexAppServerClient {
     // process dies). The grace period only bounds how long we wait before
     // escalating to stop(); the losing wait() stays observed by the watch, so
     // no unhandled rejection can escape after close() returns.
+    let graceTimer: ReturnType<typeof setTimeout> | undefined;
     const exited = await Promise.race([
       this.exitWatch !== null ? this.exitWatch.then(() => true) : handle.wait().then((r) => {
         this.exitResult = r;
@@ -330,9 +331,18 @@ export class CodexAppServerClient {
       }),
       new Promise<false>((resolve) => {
         // Ref'd: the grace bound must fire even if the loop would otherwise drain.
-        setTimeout(() => resolve(false), graceMs);
+        graceTimer = setTimeout(() => resolve(false), graceMs);
       }),
     ]);
+    if (graceTimer !== undefined) {
+      // The race has settled, so the timer can no longer influence the result (its
+      // only effect is resolve(false) on an already-settled promise). It stays ref'd
+      // while pending, so without this clear a real exit that wins the race leaves
+      // the timer holding the event loop open for the rest of `graceMs` — after every
+      // completed codex turn and doctor quota probe, delaying `daemon serve` SIGTERM
+      // shutdown by up to STOP_GRACE_MS.
+      clearTimeout(graceTimer);
+    }
     if (!exited) {
       await handle.stop(2000);
       await this.exitWatch;
