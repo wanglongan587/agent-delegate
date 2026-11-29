@@ -39,6 +39,12 @@ export interface OpenCodeServeClientOptions {
    * `session.idle` SSE event (crash scenario) instead of waiting forever.
    */
   readonly onProcessExit?: (exit: ManagedExitResult) => void;
+  /**
+   * Invoked exactly once, as the first step of `dispose()` (which is idempotent). The driver uses it
+   * to retire the serve password it registered in the live-secret registry (Wave 2 / B1), so the
+   * registration lives exactly as long as this client.
+   */
+  readonly onPasswordRetired?: () => void;
 }
 
 export class OpenCodeServeError extends Error {
@@ -342,6 +348,7 @@ export class OpenCodeServeClient {
       return;
     }
     this.disposed = true;
+    this.options.onPasswordRetired?.();
     await this.stopSse();
     const handle = this.handle;
     if (handle === null) {

@@ -68,6 +68,7 @@ export class DaemonServer {
   private readonly wsMaxPayloadBytes?: number;
   private readonly wsCloseGraceMs: number;
   private readonly onShutdownRequested?: () => void | Promise<void>;
+  private secretSource: () => readonly (string | undefined)[];
 
   private readonly router = new DaemonRouter();
   private readonly httpServer: http.Server;
@@ -111,6 +112,7 @@ export class DaemonServer {
     this.wsMaxPayloadBytes = options.wsMaxPayloadBytes;
     this.wsCloseGraceMs = options.wsCloseGraceMs ?? 250;
     this.onShutdownRequested = options.onShutdownRequested;
+    this.secretSource = options.secretSource ?? (() => [this.daemonToken]);
 
     this.registerCoreRoutes();
     if (options.routes) {
@@ -150,6 +152,16 @@ export class DaemonServer {
    */
   registerRoute(route: DaemonRouteDefinition): void {
     this.router.register(route);
+  }
+
+  /**
+   * Replaces the exact-value secret source used by the unhandled-route-error stderr line
+   * (Wave 2 / L3, B1). The server is constructed before the composition root (`cli/m5-serve-config.ts`)
+   * builds the objects that own live secrets (session MCP tokens, opencode serve passwords), so the
+   * closure is registered here, strictly before `start()`. The daemon token is always included.
+   */
+  setSecretSource(source: () => readonly (string | undefined)[]): void {
+    this.secretSource = source;
   }
 
   /**
@@ -587,7 +599,7 @@ export class DaemonServer {
       // no query string) right before the generic body goes out (Wave 2 / L3).
       writeStderrLine(
         process.stderr,
-        formatRouteErrorLine({ method, pathname: ctx.pathname, error: err, secrets: [this.daemonToken] }),
+        formatRouteErrorLine({ method, pathname: ctx.pathname, error: err, secrets: this.secretSource() }),
       );
       sendApiError(res, 500, 'INTERNAL_ERROR', 'An unexpected internal server error occurred.');
     }

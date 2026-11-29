@@ -4,6 +4,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import type { CanonicalAgentEvent, PermissionDecision } from '@agent-delegate/shared';
 import { InvalidSessionIdError } from '../core/types.js';
+import { LiveSecretRegistry } from '../_shared/live-secret-registry.js';
 import { OpenCodeDriver, describeOpenCodeBinaryMissing } from './opencode-driver.js';
 import { readDriverFrame, DriverFrameLog } from './driver-frame-log.js';
 import {
@@ -76,6 +77,51 @@ describe('F18 OpenCodeDriver — live fake-opencode (serve + SSE primary)', () =
       const pw = h.spawns[0]!.spec.env?.['OPENCODE_SERVER_PASSWORD'];
       assert.ok(typeof pw === 'string' && pw.length >= 20);
       assert.ok(!pw.includes('undefined'));
+      assert.equal(h.supervisor.activeCount, 0);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('W2 B1 live-secret lifecycle: the serve password is registered while the serve client lives and unregistered after the turn (size back to 0)', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-secret-');
+    const liveSecrets = new LiveSecretRegistry();
+    try {
+      assert.equal(liveSecrets.size, 0);
+      const driver = makeDriver(h, { liveSecrets });
+
+      // (1) Natural completion path: the turn finishes and the client is disposed.
+      const { result } = await runTurn(driver, h, '[scenario:happy-chat] hi there', { sessionId: 'sess_osec1' });
+      assert.equal(result.status, 'completed');
+      assert.equal(liveSecrets.size, 0, 'password unregistered after a completed turn');
+      assert.deepEqual(liveSecrets.list(), []);
+      // The password the (now disposed) serve process was spawned with is no longer registered,
+      // and it had exactly the generator shape (24-char base64url).
+      const pw = h.spawns[0]!.spec.env?.['OPENCODE_SERVER_PASSWORD'];
+      assert.equal(typeof pw === 'string' && pw.length === 24, true, 'generator shape');
+      assert.equal(liveSecrets.list().includes(pw ?? ''), false);
+
+      // (2) Mid-turn observation: a hanging turn keeps the serve client alive, so the registry
+      //     must list exactly ONE live password — the one the serve process was spawned with.
+      const handle = driver.startTurn({ runId: h.runId('run_o_secret2'), sessionId: 'sess_osec2', prompt: '[scenario:hang] wait', cwd: h.repoDir, env: h.env });
+      const seen: CanonicalAgentEvent[] = [];
+      const consume = (async () => {
+        for await (const ev of handle.events) {
+          seen.push(ev);
+        }
+      })();
+      await waitForCondition(() => seen.some((e) => e.type === 'text_delta'), 8000);
+      assert.equal(liveSecrets.size, 1, 'exactly one live password while the serve client is up');
+      const hangSpawn = h.spawns[h.spawns.length - 1]!;
+      assert.deepEqual(liveSecrets.list(), [hangSpawn.spec.env?.['OPENCODE_SERVER_PASSWORD']]);
+      assert.equal(h.supervisor.activeCount, 1);
+
+      // (3) Abort path: dispose() retires the registration as well.
+      await handle.abort();
+      const aborted = await handle.result;
+      await consume;
+      assert.equal(aborted.status, 'aborted');
+      assert.equal(liveSecrets.size, 0, 'password unregistered after abort');
       assert.equal(h.supervisor.activeCount, 0);
     } finally {
       await h.cleanup();

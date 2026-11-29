@@ -4,9 +4,13 @@ import type { Writable } from 'node:stream';
  * Secret redaction for operator-facing diagnostic lines (Wave 2 / L3).
  *
  * Secret classes owned by this daemon (every one is covered below):
- *  1. master `daemon_token`            — 64 lowercase hex chars   (`config/daemon-token.ts`)
- *  2. per-session `sessionMcpToken`    — 64 lowercase hex chars   (`sandbox/mcp-config.ts`)
- *  3. opencode serve password          — 24-char base64url        (`drivers/opencode/opencode-serve-client.ts`)
+ *  1. master `daemon_token`            — 64 lowercase hex chars   (`config/daemon-token.ts`) — exact value
+ *     (`DaemonServerOptions.secretSource`, default `[daemonToken]`)
+ *  2. per-session `sessionMcpToken`    — 64 lowercase hex chars   (`sandbox/mcp-config.ts`) — exact value
+ *     (`McpPermissionServer.listActiveSessionTokens()` via `secretSource`) + shape
+ *  3. opencode serve password          — 24-char base64url        (`drivers/opencode/opencode-serve-client.ts`) —
+ *     exact value (`LiveSecretRegistry` via `secretSource`) + shape. The shape rule is NOT widened to
+ *     `/ \ - _` adjacency (paths must stay readable); the exact value closes that gap instead.
  *  4. credentials a client sent in a header / query string and a route echoed into an error
  *     message: `Authorization: Bearer xxx`, `token=xxx`, `"token":"xxx"`, `"mcpToken":"xxx"`.
  *
@@ -29,8 +33,16 @@ const BEARER_REGEX = /Bearer\s+[^\s"'`,;]+/gi;
 const SECRET_KEY_VALUE_REGEX =
   /((?:["'](?:mcp[_-]?token|token|daemon[_-]?token|session[_-]?mcp[_-]?token|api[_-]?key|password|secret)["']|(?:mcp[_-]?token|token|daemon[_-]?token|session[_-]?mcp[_-]?token|api[_-]?key|password|secret))\s*[:=]\s*)(["']?)((?:"[^"]*"|'[^']*'|[^\s"',;&}\]]+))/gi;
 
-/** Long opaque hex secrets: the exact shape of `daemon_token` / `sessionMcpToken` (≥ 32 hex chars). */
-const LONG_HEX_REGEX = /\b[0-9a-f]{32,128}\b/g;
+/**
+ * Long opaque hex secrets: the exact shape of `daemon_token` / `sessionMcpToken` (≥ 32 hex chars).
+ *
+ * No `\b` anchors on purpose (Wave 2 / B1, reviewer note N1): a letter glued to the run
+ * (`E<HEX64>`, `ERR_<HEX64>`, `0x<HEX64>`) removed the word boundary and let the token escape.
+ * Evaluated against the 14 realistic operator messages of the R1 readability fixture: identical
+ * readability to the `\b` version (only the two SHA-256 digest messages are over-redacted, which
+ * the `\b` version already did). Real hex generators in this daemon are lowercase only.
+ */
+const LONG_HEX_REGEX = /[0-9a-f]{32,128}/g;
 
 /**
  * Opaque base64url secrets: the opencode serve password shape — EXACTLY 24 chars of `[A-Za-z0-9_-]`
@@ -102,9 +114,12 @@ function errorCode(error: unknown): string {
   return '';
 }
 
-/** Collapse CR/LF so the record is exactly ONE line. */
+/**
+ * Collapse CR, LF and CRLF so the record is exactly ONE line. A bare `\r` (old-Mac / hostile
+ * input) is flattened too — otherwise it survives and lets a terminal overwrite the line head.
+ */
 function flatten(text: string): string {
-  return text.replace(/\r?\n/g, ' | ');
+  return text.replace(/\r\n?|\n/g, ' | ');
 }
 
 /**
@@ -114,9 +129,11 @@ function flatten(text: string): string {
  */
 export function formatRouteErrorLine(input: RouteErrorLineInput): string {
   const err = input.error;
-  const name = err instanceof Error ? err.name : typeof err;
+  // `name` / `code` are flattened like `message`: an Error subclass (or a hostile throw) can put
+  // CR/LF into either, and the record must stay ONE line regardless of which field carried it.
+  const name = flatten(err instanceof Error ? err.name : typeof err);
   const message = flatten(err instanceof Error ? err.message : String(err));
-  const code = errorCode(err);
+  const code = flatten(errorCode(err));
   const frames: string[] = [];
   if (err instanceof Error && typeof err.stack === 'string') {
     for (const rawFrame of err.stack.split('\n').slice(1)) {

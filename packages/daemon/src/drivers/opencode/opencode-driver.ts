@@ -49,6 +49,7 @@ import {
 import { parseSseJson } from './sse-parser.js';
 import { createOpenCodeRunState, parseOpenCodeRunLine } from './opencode-run-parser.js';
 import { withProcessSpawnObserver, type DriverProcessSpawnListener } from '../_shared/driver-process-info.js';
+import { LiveSecretRegistry, processLiveSecrets } from '../_shared/live-secret-registry.js';
 
 export interface OpenCodeDriverOptions {
   readonly supervisor: ProcessSupervisor;
@@ -75,6 +76,13 @@ export interface OpenCodeDriverOptions {
    * On fallback the LAST call is the durable process. Never fired on spawn failure.
    */
   readonly onProcessSpawned?: DriverProcessSpawnListener;
+  /**
+   * Where each generated `opencode serve` password is registered for the duration of the serve
+   * process (Wave 2 / B1: the daemon's route-error stderr line redacts live values by exact
+   * match). Defaults to the process-scoped registry. Tests inject a fresh instance to observe
+   * the register/unregister lifecycle deterministically.
+   */
+  readonly liveSecrets?: LiveSecretRegistry;
 }
 
 export const OPENCODE_DRIVER_CAPABILITIES = DEFAULT_DRIVER_CAPABILITIES.opencode;
@@ -178,6 +186,7 @@ export class OpenCodeDriver implements AgentDriver {
   private readonly probeMs: number;
   private readonly mode: 'auto' | 'serve' | 'run';
   private readonly username: string;
+  private readonly liveSecrets: LiveSecretRegistry;
 
   constructor(options: OpenCodeDriverOptions) {
     // Observe the spawn seam: the serve client and the run fallback both spawn through this
@@ -194,6 +203,7 @@ export class OpenCodeDriver implements AgentDriver {
     this.probeMs = options.timeouts?.probeMs ?? DEFAULT_PROBE_MS;
     this.mode = options.mode ?? 'auto';
     this.username = options.serverUsername ?? OPENCODE_SERVER_USERNAME;
+    this.liveSecrets = options.liveSecrets ?? processLiveSecrets;
   }
 
   resolvePermission(requestId: string, decision: PermissionDecision, reason?: string): Promise<void> {
@@ -452,6 +462,9 @@ export class OpenCodeDriver implements AgentDriver {
       return { kind: 'process_exited', exit: processExited };
     };
 
+    // Fresh password per serve process. Registered as a live secret until the client is disposed
+    // (`onPasswordRetired`), so the daemon's route-error stderr line can redact it by exact value.
+    const servePassword = OpenCodeServeClient.generatePassword();
     const client = new OpenCodeServeClient(
       {
         supervisor: this.supervisor,
@@ -511,8 +524,9 @@ export class OpenCodeDriver implements AgentDriver {
           }
           exitWaiters = [];
         },
+        onPasswordRetired: this.liveSecrets.add(servePassword),
       },
-      OpenCodeServeClient.generatePassword(),
+      servePassword,
     );
 
     try {

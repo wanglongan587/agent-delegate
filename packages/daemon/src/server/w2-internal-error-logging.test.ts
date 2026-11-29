@@ -9,6 +9,9 @@ import { describe, it } from 'node:test';
 import { EventBus } from '../bus/event-bus.js';
 import { initializeStateRoot } from '../config/index.js';
 import { SqliteStore } from '../db/sqlite-store.js';
+import { LiveSecretRegistry } from '../drivers/_shared/live-secret-registry.js';
+import { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
+import { PermissionBroker } from '../drivers/core/permission-broker.js';
 import { HttpRequestError } from './http-utils.js';
 import { redactSecrets, formatRouteErrorLine, writeStderrLine } from './log-redaction.js';
 import { DaemonServer } from './daemon-server.js';
@@ -30,7 +33,7 @@ const GENERIC_500_BODY =
 const HEX_TOKEN_A = 'a'.repeat(64);
 const HEX_TOKEN_B = 'b'.repeat(64);
 
-function createFixture() {
+function createFixture(secretSource?: () => readonly (string | undefined)[]) {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-w2-l3-'));
   const { paths, daemonToken } = initializeStateRoot(tmpDir);
   const store = new SqliteStore({ dbPath: paths.dbPath });
@@ -46,6 +49,7 @@ function createFixture() {
     host: '127.0.0.1',
     port: 0,
     statePaths: paths,
+    ...(secretSource !== undefined ? { secretSource } : {}),
   });
   const cleanup = async (): Promise<void> => {
     await server.stop().catch(() => {});
@@ -264,5 +268,251 @@ describe('W2 L3: unhandled route errors log exactly one secret-redacted stderr l
     assert.equal(line.includes('\n'), false);
     assert.equal(line.includes('abcdefghijklmnopqrstuvwxyz012345'), false);
     assert.equal(line.includes('Bearer [REDACTED]'), true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Wave 2 / B1 — exact-value secrets must cover the LIVE session MCP tokens and the opencode
+// serve password (24-char base64url), whose SHAPE rule deliberately ignores `/ \ - _` adjacency.
+// The server is constructed with a registry-backed `secretSource`, i.e. the SAME seam production
+// uses (`cli/m5-serve-config.ts`: `[daemonToken, ...mcpServer.listActiveSessionTokens(),
+// ...liveSecrets.list()]`); `DaemonServer` itself never imports `drivers/**`.
+// ---------------------------------------------------------------------------
+
+/** Same generator shape as `OpenCodeServeClient.generatePassword()` (24-char base64url). */
+function randomServePassword(): string {
+  return crypto.randomBytes(18).toString('base64url');
+}
+
+const B1_CARRIERS = [
+  (pw: string) => `open /home/x/.config/opencode/${pw}-suffix failed`,
+  (pw: string) => `read /home/x/${pw}/auth.json EACCES`,
+  (pw: string) => `open C:\\Users\\x\\${pw}\\auth.json EACCES`,
+  (pw: string) => `mkdir /home/x/.config/opencode/${pw}_tmp`,
+  (pw: string) => `lstat /srv/${pw}/${pw}-suffix`,
+  (pw: string) => `prefix-${pw} is not a directory`,
+];
+
+describe('W2 B1: live serve passwords and live session MCP tokens are redacted by exact value', () => {
+  it('(B1 real server) 6 random 24-char base64url passwords in path-like carriers → each literal ABSENT, line still useful', { timeout: 30_000 }, async () => {
+    const liveSecrets = new LiveSecretRegistry();
+    const fx = createFixture(() => [fx.daemonToken, ...liveSecrets.list()]);
+    try {
+      const passwords: string[] = [];
+      const unregisters: (() => void)[] = [];
+      for (let i = 0; i < 6; i += 1) {
+        const pw = randomServePassword();
+        assert.equal(pw.length, 24, 'generator shape');
+        passwords.push(pw);
+        unregisters.push(liveSecrets.add(pw));
+      }
+      assert.equal(liveSecrets.size, 6);
+      assert.equal(new Set(passwords).size, 6, 'six independent passwords');
+
+      const message = passwords.map((pw, i) => B1_CARRIERS[i]!(pw)).join('; ');
+      fx.server.registerAuthenticatedRoute('GET', '/api/w2-b1', async () => {
+        throw Object.assign(new Error(message), { code: 'EACCES' });
+      });
+      const { port } = await fx.server.start();
+
+      const { result: res, lines, raw } = await captureStderr(() =>
+        sendRawHttp(port, `GET /api/w2-b1 HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nAuthorization: Bearer ${fx.daemonToken}\r\nConnection: close\r\n\r\n`),
+      );
+      for (const unregister of unregisters) {
+        unregister();
+      }
+      assert.equal(liveSecrets.size, 0);
+
+      // Body contract unchanged.
+      assert.equal(res.statusCode, 500);
+      assert.equal(res.body, GENERIC_500_BODY);
+
+      // Exactly one line, and NOT ONE password literal survives (the pre-fix defect: all 6 leaked).
+      assert.equal(lines.length, 1, `expected exactly one stderr line, got ${lines.length}:\n${raw}`);
+      const line = lines[0]!;
+      for (const [i, pw] of passwords.entries()) {
+        assert.equal(raw.includes(pw), false, `password #${i} leaked (carrier: ${B1_CARRIERS[i]!('…')})`);
+      }
+      // Positive control: the surrounding path text and name/code survive, so the line is still useful.
+      assert.equal(line.startsWith('agent-delegate-daemon route error: method=GET path=/api/w2-b1 name=Error code=EACCES message='), true, line);
+      assert.equal(line.includes('open /home/x/.config/opencode/[REDACTED]-suffix failed'), true, line);
+      assert.equal(line.includes('read /home/x/[REDACTED]/auth.json EACCES'), true, line);
+      assert.equal(line.includes('open C:\\Users\\x\\[REDACTED]\\auth.json EACCES'), true, line);
+      assert.equal(line.includes('mkdir /home/x/.config/opencode/[REDACTED]_tmp'), true, line);
+      assert.equal(line.includes('lstat /srv/[REDACTED]/[REDACTED]-suffix'), true, line);
+      assert.equal(line.includes('prefix-[REDACTED] is not a directory'), true, line);
+      assert.equal(line.includes('stack=['), true, line);
+      assert.equal(raw.includes(fx.daemonToken), false, 'daemon token leaked');
+    } finally {
+      await fx.cleanup();
+    }
+  });
+
+  it('(B1 control) the SAME carrier without a registered secret is NOT redacted — proves the test exercises the secrets wiring, not a regex', { timeout: 30_000 }, async () => {
+    // Documents why the fix is the wiring: the 24-char shape rule must keep ignoring `/ \ - _`
+    // adjacency so paths stay readable. Pre-fix, this is exactly what the real server emitted.
+    const pw = randomServePassword();
+    assert.equal(redactSecrets(`open /home/x/.config/opencode/${pw}-suffix failed`).includes(pw), true);
+    assert.equal(redactSecrets(`read /home/x/${pw}/auth.json EACCES`, { secrets: [pw] }), 'read /home/x/[REDACTED]/auth.json EACCES');
+  });
+
+  it('(live session MCP token) a registered McpPermissionServer session token inside a letter-glued carrier E<token> → literal absent', { timeout: 30_000 }, async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-w2-b1-sess-'));
+    const { paths, daemonToken } = initializeStateRoot(tmpDir);
+    const store = new SqliteStore({ dbPath: paths.dbPath });
+    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
+    const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
+    const liveSecrets = new LiveSecretRegistry();
+    // The production closure shape (cli/m5-serve-config.ts), built here because the server is
+    // already constructed in this fixture — production uses `setSecretSource` for the same effect.
+    const server = new DaemonServer({
+      daemonToken,
+      eventBus,
+      sqliteWal: store.sqliteWal,
+      supervisorBackend: 'process_group',
+      host: '127.0.0.1',
+      port: 0,
+      statePaths: paths,
+      secretSource: () => [daemonToken, ...mcpServer.listActiveSessionTokens(), ...liveSecrets.list()],
+    });
+    const cleanup = async (): Promise<void> => {
+      await server.stop().catch(() => {});
+      mcpServer.close();
+      broker.disposeAll();
+      await eventBus.close().catch(() => {});
+      try {
+        store.close();
+      } catch {
+        // Ignore already closed.
+      }
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    };
+    try {
+      const sessionToken = crypto.randomBytes(32).toString('hex');
+      assert.match(sessionToken, /^[0-9a-f]{64}$/);
+      mcpServer.registerSession({ sessionId: 'sess_w2_b1', runId: 'run_w2_b1', adapterId: 'opencode', token: sessionToken });
+      assert.deepEqual(mcpServer.listActiveSessionTokens(), [sessionToken]);
+      assert.equal(liveSecrets.size, 0);
+
+      server.registerAuthenticatedRoute('GET', '/api/w2-b1-sess', async () => {
+        throw new Error(`mcp handshake failed for E${sessionToken} at /x`);
+      });
+      const { port } = await server.start();
+      const { result: res, lines, raw } = await captureStderr(() =>
+        sendRawHttp(port, `GET /api/w2-b1-sess HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nAuthorization: Bearer ${daemonToken}\r\nConnection: close\r\n\r\n`),
+      );
+
+      assert.equal(res.statusCode, 500);
+      assert.equal(res.body, GENERIC_500_BODY);
+      assert.equal(lines.length, 1, raw);
+      assert.equal(raw.includes(sessionToken), false, 'live session MCP token leaked');
+      assert.equal(lines[0]!.includes('message=mcp handshake failed for E[REDACTED] at /x'), true, lines[0]);
+
+      // Accessor tracks the live set: revoked sessions are no longer listed.
+      assert.equal(mcpServer.revokeSession('sess_w2_b1'), true);
+      assert.deepEqual(mcpServer.listActiveSessionTokens(), []);
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it("(flatten) err.code = 'E\\nINJECTED' → exactly ONE stderr line; bare \\r in message → exactly ONE line", { timeout: 30_000 }, async () => {
+    const fx = createFixture();
+    try {
+      fx.server.registerAuthenticatedRoute('GET', '/api/w2-b1-code', async () => {
+        throw Object.assign(new Error('boom'), { code: 'E\nINJECTED' });
+      });
+      fx.server.registerAuthenticatedRoute('GET', '/api/w2-b1-cr', async () => {
+        throw Object.assign(new Error('a\rb\rc'), { code: 'EIO' });
+      });
+      const { port } = await fx.server.start();
+
+      const codeRes = await captureStderr(() =>
+        sendRawHttp(port, `GET /api/w2-b1-code HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nAuthorization: Bearer ${fx.daemonToken}\r\nConnection: close\r\n\r\n`),
+      );
+      assert.equal(codeRes.result.statusCode, 500);
+      assert.equal(codeRes.lines.length, 1, `code injection produced ${codeRes.lines.length} lines:\n${codeRes.raw}`);
+      assert.equal(codeRes.lines[0]!.includes('code=E | INJECTED message=boom'), true, codeRes.lines[0]);
+      assert.equal(codeRes.raw.includes('\r'), false, 'no raw CR in the record');
+
+      const crRes = await captureStderr(() =>
+        sendRawHttp(port, `GET /api/w2-b1-cr HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nAuthorization: Bearer ${fx.daemonToken}\r\nConnection: close\r\n\r\n`),
+      );
+      assert.equal(crRes.result.statusCode, 500);
+      assert.equal(crRes.lines.length, 1, crRes.raw);
+      assert.equal(crRes.lines[0]!.includes('message=a | b | c'), true, crRes.lines[0]);
+      assert.equal(crRes.raw.includes('\r'), false, 'bare CR must not survive');
+
+      // Unit level: `name` is flattened too (defence in depth for hostile / subclassed Errors).
+      const hostile = new Error('m');
+      hostile.name = 'Err\nFORGED';
+      const unit = formatRouteErrorLine({ method: 'GET', pathname: '/u', error: hostile });
+      assert.equal(unit.includes('\n'), false, unit);
+      assert.equal(unit.includes('\r'), false, unit);
+      assert.equal(unit.includes('name=Err | FORGED'), true, unit);
+    } finally {
+      await fx.cleanup();
+    }
+  });
+
+  it('(hex rule) \\b-less LONG_HEX closes letter-glued tokens (N1) and keeps the 14-message operator readability fixture readable', () => {
+    // N1 arms: a letter / underscore glued to a 64-hex run removed the old \\b anchor.
+    assert.equal(redactSecrets(`E${HEX_TOKEN_A}`), 'E[REDACTED]');
+    assert.equal(redactSecrets(`ERR_${HEX_TOKEN_A}`), 'ERR_[REDACTED]');
+    assert.equal(redactSecrets(`0x${HEX_TOKEN_A}`), '0x[REDACTED]');
+    assert.equal(redactSecrets(`x${HEX_TOKEN_A}y`), 'x[REDACTED]y');
+    // (c) readability fixture — the 14 realistic operator messages from the R1 challenger run.
+    const digest = HEX_TOKEN_A;
+    const readable = [
+      'db locked: /tmp/ad-w2-r1chal2-home/.local/share/agent-delegate/state/db.sqlite',
+      'cannot open C:\\Users\\x\\AppData\\Local\\agent-delegate\\state\\db.sqlite',
+      'run 3f2a9c1e-7b4d-4e8a-9c2d-1a2b3c4d5e6f stopped',
+      'run_3f2a9c1e-7b4d-4e8a-9c2d-1a2b3c4d5e6f exited 1',
+      'jwt rejected: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk',
+      "ENOTDIR: not a directory, stat '/tmp/ad-m6w4-codex-home-DLme5J/home/.codex'",
+      'lstat /home/adbuilder/projects/agent-delegate/packages/daemon/src/x.ts',
+      "EACCES: permission denied, open '/tmp/ad-r1c2-Ab3dEf/home/.config/opencode/auth.json'",
+      'connect ENOENT /tmp/ad-r1c2-Ab3dEf/tmp/opencode.sock',
+      'SQLITE_BUSY: database is locked pid=12345 pgid=12345',
+      'spawn /usr/bin/node ENOENT (cwd=/home/adbuilder/projects/agent-delegate)',
+      "Cannot read properties of undefined (reading 'runId')",
+    ];
+    for (const msg of readable) {
+      assert.equal(redactSecrets(msg), msg, `must stay readable: ${msg}`);
+    }
+    // The two digest messages are the only over-redactions (already true with the \\b rule).
+    assert.equal(redactSecrets(`sha256=${digest}`), 'sha256=[REDACTED]');
+    assert.equal(redactSecrets(`expected sha ${digest} got ${HEX_TOKEN_B}`), 'expected sha [REDACTED] got [REDACTED]');
+    // => 12 of 12 non-digest messages readable; 12/14 overall, identical to the previous rule.
+    assert.equal(readable.length + 2, 14);
+  });
+
+  it('(setSecretSource) a server built without secretSource keeps the default [daemonToken]; setSecretSource replaces it', { timeout: 30_000 }, async () => {
+    const fx = createFixture();
+    const plain = `plain-secret-${crypto.randomBytes(6).toString('hex')}`; // letters+digits, no 24-char b64url run, no ≥32 hex run
+    assert.equal(redactSecrets(plain), plain, 'control value has no recognizable shape');
+    try {
+      fx.server.registerAuthenticatedRoute('GET', '/api/w2-b1-src', async () => {
+        throw new Error(`carrier ${plain} end`);
+      });
+      const { port } = await fx.server.start();
+      const req = () =>
+        sendRawHttp(port, `GET /api/w2-b1-src HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nAuthorization: Bearer ${fx.daemonToken}\r\nConnection: close\r\n\r\n`);
+
+      // Default: only the daemon token is an exact secret → the unregistered value survives.
+      const before = await captureStderr(req);
+      assert.equal(before.lines.length, 1, before.raw);
+      assert.equal(before.raw.includes(plain), true, 'default secretSource must be exactly [daemonToken]');
+
+      // Wiring replaced at runtime (what configureM5Server does before start in production).
+      fx.server.setSecretSource(() => [fx.daemonToken, plain]);
+      const after = await captureStderr(req);
+      assert.equal(after.lines.length, 1, after.raw);
+      assert.equal(after.raw.includes(plain), false, 'setSecretSource value must be redacted');
+      assert.equal(after.lines[0]!.includes('message=carrier [REDACTED] end'), true, after.lines[0]);
+    } finally {
+      await fx.cleanup();
+    }
   });
 });

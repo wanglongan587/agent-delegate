@@ -104,4 +104,11 @@ export interface DaemonServerOptions {
   readonly routes?: readonly DaemonRouteDefinition[];
   /** Hook triggered asynchronously after `POST /api/daemon/shutdown` flushes its `200` response. */
   readonly onShutdownRequested?: () => void | Promise<void>;
+  /**
+   * Exact secret values the unhandled-route-error stderr line must redact (Wave 2 / L3, B1).
+   * Evaluated at log time so only LIVE values are passed. Defaults to `() => [daemonToken]`.
+   * `daemon-server.ts` must not import `drivers/**`, so the composition root (`cli/m5-serve-config.ts`)
+   * supplies the closure that also lists live session MCP tokens and live serve passwords.
+   */
+  readonly secretSource?: () => readonly (string | undefined)[];
 }

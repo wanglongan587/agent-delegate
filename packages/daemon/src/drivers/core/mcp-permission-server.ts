@@ -379,6 +379,14 @@ export class McpPermissionServer {
     return this.sessionsById.has(sessionId);
   }
 
+  /**
+   * Read-only snapshot of every live `sessionMcpToken`. Used by the daemon's unhandled-route-error
+   * stderr line to redact live session tokens by exact value (not only by their 64-hex shape).
+   */
+  listActiveSessionTokens(): readonly string[] {
+    return [...this.sessionsById.values()].map((entry) => entry.token);
+  }
+
   getSession(sessionId: string): RegisteredMcpSessionSummary | undefined {
     const entry = this.sessionsById.get(sessionId);
     if (entry === undefined) {

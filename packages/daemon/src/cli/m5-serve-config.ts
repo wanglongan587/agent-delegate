@@ -4,6 +4,7 @@ import { ClaudeCodeDriver } from '../drivers/claude-code/index.js';
 import { CodexDriver } from '../drivers/codex/index.js';
 import { DriverRegistry } from '../drivers/core/driver-registry.js';
 import type { DriverProcessSpawnInfo } from '../drivers/_shared/driver-process-info.js';
+import { processLiveSecrets } from '../drivers/_shared/live-secret-registry.js';
 import { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
 import { PermissionBroker } from '../drivers/core/permission-broker.js';
 import { OpenCodeDriver } from '../drivers/opencode/index.js';
@@ -56,6 +57,15 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     daemonToken: ctx.daemonToken,
     ...(userHomeDir !== undefined ? { userHomeDir } : {}),
   });
+  // Exact-value redaction for the unhandled-route-error stderr line (Wave 2 / B1). Evaluated at log
+  // time, so only LIVE session MCP tokens and LIVE opencode serve passwords are listed. The daemon
+  // token is always first. `DaemonServer` itself must not import `drivers/**`; this is the one
+  // composition point where all three owners exist.
+  ctx.server.setSecretSource(() => [
+    ctx.daemonToken,
+    ...mcpServer.listActiveSessionTokens(),
+    ...processLiveSecrets.list(),
+  ]);
 
   const registry = new DriverRegistry();
   const homeOpt = userHomeDir !== undefined ? { userHomeDir } : {};
