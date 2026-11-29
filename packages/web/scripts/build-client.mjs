@@ -1,0 +1,105 @@
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import * as esbuild from 'esbuild-wasm';
+
+const webRoot = path.resolve(import.meta.dirname, '..');
+const entryPoint = path.join(webRoot, 'src', 'client', 'main.tsx');
+const clientOutDir = path.join(webRoot, 'dist', 'client');
+const assetsOutDir = path.join(clientOutDir, 'assets');
+
+function toPublicAssetHref(filePath) {
+  const rel = path.relative(clientOutDir, filePath).split(path.sep).join('/');
+  return `/${rel}`;
+}
+
+function escapeHtmlAttr(value) {
+  return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}
+
+async function buildClient() {
+  rmSync(assetsOutDir, { recursive: true, force: true });
+  mkdirSync(assetsOutDir, { recursive: true });
+
+  const result = await esbuild.build({
+    entryPoints: [entryPoint],
+    bundle: true,
+    format: 'esm',
+    splitting: false,
+    minify: true,
+    sourcemap: true,
+    jsx: 'automatic',
+    outdir: assetsOutDir,
+    entryNames: '[name]-[hash]',
+    assetNames: '[name]-[hash]',
+    metafile: true,
+    logLevel: 'silent',
+    target: ['es2022', 'chrome115', 'firefox115', 'safari16'],
+    define: {
+      'process.env.NODE_ENV': '"production"',
+    },
+  });
+
+  const outputs = result.metafile?.outputs ?? {};
+  const jsEntries = [];
+  const cssEntries = [];
+
+  for (const [rawOutputKey, meta] of Object.entries(outputs)) {
+    const absOutput = path.resolve(process.cwd(), rawOutputKey);
+    if (absOutput.endsWith('.js') && meta.entryPoint !== undefined) {
+      jsEntries.push(toPublicAssetHref(absOutput));
+      if (typeof meta.cssBundle === 'string' && meta.cssBundle.length > 0) {
+        const absCss = path.resolve(process.cwd(), meta.cssBundle);
+        const href = toPublicAssetHref(absCss);
+        if (!cssEntries.includes(href)) {
+          cssEntries.push(href);
+        }
+      }
+    } else if (absOutput.endsWith('.css')) {
+      const href = toPublicAssetHref(absOutput);
+      if (!cssEntries.includes(href)) {
+        cssEntries.push(href);
+      }
+    }
+  }
+
+  if (jsEntries.length === 0) {
+    throw new Error('Client build produced no JS entry bundle.');
+  }
+
+  const cssLinks = cssEntries
+    .map((href) => `    <link rel="stylesheet" href="${escapeHtmlAttr(href)}" />`)
+    .join('\n');
+  const jsScripts = jsEntries
+    .map((href) => `    <script type="module" src="${escapeHtmlAttr(href)}"></script>`)
+    .join('\n');
+
+  const headLines = [
+    '<!doctype html>',
+    '<html lang="en" data-theme="dark">',
+    '  <head>',
+    '    <meta charset="UTF-8" />',
+    '    <meta name="viewport" content="width=device-width, initial-scale=1.0" />',
+    '    <title>Agent Delegate</title>',
+  ];
+  if (cssLinks.length > 0) {
+    headLines.push(cssLinks);
+  }
+  const html = [
+    ...headLines,
+    '  </head>',
+    '  <body>',
+    '    <div id="root"></div>',
+    jsScripts,
+    '  </body>',
+    '</html>',
+    '',
+  ].join('\n');
+
+  writeFileSync(path.join(clientOutDir, 'index.html'), html, 'utf8');
+}
+
+try {
+  await buildClient();
+} finally {
+  await esbuild.stop();
+}

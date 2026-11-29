@@ -11,5 +11,5 @@
     { "path": "../shared" }
   ],
   "include": ["src/**/*.ts"],
-  "exclude": ["src/**/*.test.ts", "dist"]
+  "exclude": ["src/client/**", "src/**/*.test.ts", "src/**/*.test.tsx", "dist"]
 }

@@ -1,0 +1,377 @@
+import type { EventEnvelope, EventsPageResponse, WsServerFrame } from '@agent-delegate/shared';
+import {
+  applyWsServerFrame,
+  buildWsAuthFrame,
+  buildWsSubscribeFrame,
+  createInitialCursorStreamState,
+  type CursorStreamState,
+  parseWsServerFrame,
+} from '../../index.js';
+
+export type WsConnectionStatus =
+  | 'DISCONNECTED'
+  | 'CONNECTING'
+  | 'REPLAYING'
+  | 'LIVE'
+  | 'AUTH_ERROR';
+
+export interface WebSocketLike {
+  readonly readyState: number;
+  onopen: ((event: unknown) => void) | null;
+  onmessage: ((event: { readonly data: unknown }) => void) | null;
+  onerror: ((event: unknown) => void) | null;
+  onclose: ((event: { readonly code?: number; readonly reason?: string }) => void) | null;
+  send(data: string): void;
+  close(code?: number, reason?: string): void;
+}
+
+export type WebSocketFactory = (url: string) => WebSocketLike;
+
+export interface TimerScheduler {
+  setTimeout(fn: () => void, ms: number): unknown;
+  clearTimeout(handle: unknown): void;
+}
+
+export interface DaemonWsClientOptions {
+  readonly wsUrl?: string;
+  readonly fetchEvents: (afterSeq: number, limit: number) => Promise<EventsPageResponse>;
+  readonly onEvent: (event: EventEnvelope) => void;
+  readonly onStatusChange?: (status: WsConnectionStatus, latestSeqId: number) => void;
+  readonly onUnauthorized?: (reason: string) => void;
+  readonly onError?: (error: Error) => void;
+  readonly webSocketFactory?: WebSocketFactory;
+  readonly baseBackoffMs?: number;
+  readonly maxBackoffMs?: number;
+  readonly catchupPageSize?: number;
+  readonly timerScheduler?: TimerScheduler;
+}
+
+const WS_OPEN_STATE = 1;
+const WS_CLOSE_POLICY_VIOLATION = 1008;
+const DEFAULT_BASE_BACKOFF_MS = 500;
+const DEFAULT_MAX_BACKOFF_MS = 30_000;
+const DEFAULT_CATCHUP_PAGE_SIZE = 500;
+
+function resolveDefaultWsUrl(): string {
+  if (typeof globalThis.location === 'undefined') {
+    return 'ws://127.0.0.1:0/ws';
+  }
+  const proto = globalThis.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${proto}//${globalThis.location.host}/ws`;
+}
+
+function defaultWebSocketFactory(url: string): WebSocketLike {
+  const native = new globalThis.WebSocket(url);
+  const wrapper: WebSocketLike = {
+    get readyState() {
+      return native.readyState;
+    },
+    onopen: null,
+    onmessage: null,
+    onerror: null,
+    onclose: null,
+    send(data: string) {
+      native.send(data);
+    },
+    close(code?: number, reason?: string) {
+      native.close(code, reason);
+    },
+  };
+  native.addEventListener('open', (ev) => wrapper.onopen?.(ev));
+  native.addEventListener('message', (ev) => wrapper.onmessage?.({ data: ev.data }));
+  native.addEventListener('error', (ev) => wrapper.onerror?.(ev));
+  native.addEventListener('close', (ev) =>
+    wrapper.onclose?.({ code: ev.code, reason: ev.reason }),
+  );
+  return wrapper;
+}
+
+export class DaemonWsClient {
+  private readonly wsUrl: string;
+  private readonly fetchEvents: (afterSeq: number, limit: number) => Promise<EventsPageResponse>;
+  private readonly onEvent: (event: EventEnvelope) => void;
+  private readonly onStatusChange: ((status: WsConnectionStatus, latestSeqId: number) => void) | undefined;
+  private readonly onUnauthorized: ((reason: string) => void) | undefined;
+  private readonly onError: ((error: Error) => void) | undefined;
+  private readonly webSocketFactory: WebSocketFactory;
+  private readonly baseBackoffMs: number;
+  private readonly maxBackoffMs: number;
+  private readonly catchupPageSize: number;
+  private readonly timerScheduler: TimerScheduler;
+
+  private streamState: CursorStreamState = createInitialCursorStreamState(0);
+  private status: WsConnectionStatus = 'DISCONNECTED';
+  private token: string | null = null;
+  private socket: WebSocketLike | null = null;
+  private reconnectTimer: unknown = null;
+  private reconnectAttempt = 0;
+  private manuallyClosed = true;
+  private catchupPromise: Promise<void> | null = null;
+  private connectionGeneration = 0;
+
+  constructor(options: DaemonWsClientOptions) {
+    this.wsUrl = options.wsUrl ?? resolveDefaultWsUrl();
+    this.fetchEvents = options.fetchEvents;
+    this.onEvent = options.onEvent;
+    this.onStatusChange = options.onStatusChange;
+    this.onUnauthorized = options.onUnauthorized;
+    this.onError = options.onError;
+    this.webSocketFactory = options.webSocketFactory ?? defaultWebSocketFactory;
+    this.baseBackoffMs = options.baseBackoffMs ?? DEFAULT_BASE_BACKOFF_MS;
+    this.maxBackoffMs = options.maxBackoffMs ?? DEFAULT_MAX_BACKOFF_MS;
+    this.catchupPageSize = options.catchupPageSize ?? DEFAULT_CATCHUP_PAGE_SIZE;
+    this.timerScheduler = options.timerScheduler ?? {
+      setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms),
+      clearTimeout: (handle) => {
+        globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>);
+      },
+    };
+  }
+
+  getStatus(): WsConnectionStatus {
+    return this.status;
+  }
+
+  getLatestSeqId(): number {
+    return this.streamState.latestSeqId;
+  }
+
+  getStreamState(): CursorStreamState {
+    return this.streamState;
+  }
+
+  connect(token: string, afterSeq?: number): void {
+    const trimmed = token.trim();
+    if (trimmed.length === 0) {
+      throw new Error('Cannot connect WebSocket without a non-empty token.');
+    }
+    this.clearReconnectTimer();
+    this.closeActiveSocket();
+    this.token = trimmed;
+    this.manuallyClosed = false;
+    this.reconnectAttempt = 0;
+    const cursor = afterSeq ?? this.streamState.latestSeqId;
+    this.streamState = createInitialCursorStreamState(cursor);
+    this.openSocket();
+  }
+
+  close(): void {
+    this.manuallyClosed = true;
+    this.connectionGeneration += 1;
+    this.clearReconnectTimer();
+    this.closeActiveSocket();
+    this.setStatus('DISCONNECTED');
+  }
+
+  dispose(): void {
+    this.close();
+    this.token = null;
+  }
+
+  private setStatus(next: WsConnectionStatus): void {
+    if (this.status === next && next !== 'LIVE') {
+      return;
+    }
+    this.status = next;
+    this.onStatusChange?.(next, this.streamState.latestSeqId);
+  }
+
+  private clearReconnectTimer(): void {
+    if (this.reconnectTimer !== null) {
+      this.timerScheduler.clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+  }
+
+  private closeActiveSocket(): void {
+    const current = this.socket;
+    this.socket = null;
+    if (current !== null) {
+      current.onopen = null;
+      current.onmessage = null;
+      current.onerror = null;
+      current.onclose = null;
+      try {
+        current.close(1000, 'Client closed');
+      } catch {
+        // Socket may already be closing or closed.
+      }
+    }
+  }
+
+  private openSocket(): void {
+    if (this.manuallyClosed || this.token === null) {
+      return;
+    }
+    const generation = ++this.connectionGeneration;
+    this.streamState = createInitialCursorStreamState(this.streamState.latestSeqId);
+    this.setStatus('CONNECTING');
+
+    let ws: WebSocketLike;
+    try {
+      ws = this.webSocketFactory(this.wsUrl);
+    } catch (err) {
+      this.onError?.(err instanceof Error ? err : new Error(String(err)));
+      this.scheduleReconnect(generation);
+      return;
+    }
+
+    this.socket = ws;
+
+    ws.onopen = () => {
+      if (generation !== this.connectionGeneration || this.manuallyClosed || this.token === null) {
+        return;
+      }
+      try {
+        const authFrame = buildWsAuthFrame(this.token, this.streamState.latestSeqId);
+        ws.send(JSON.stringify(authFrame));
+      } catch (err) {
+        this.onError?.(err instanceof Error ? err : new Error(String(err)));
+      }
+    };
+
+    ws.onmessage = (msgEvent) => {
+      if (generation !== this.connectionGeneration || this.manuallyClosed) {
+        return;
+      }
+      if (typeof msgEvent.data !== 'string') {
+        return;
+      }
+      let frame: WsServerFrame;
+      try {
+        frame = parseWsServerFrame(msgEvent.data);
+      } catch (err) {
+        this.onError?.(err instanceof Error ? err : new Error(String(err)));
+        return;
+      }
+      this.handleServerFrame(frame, generation);
+    };
+
+    ws.onerror = () => {
+      if (generation !== this.connectionGeneration || this.manuallyClosed) {
+        return;
+      }
+      this.onError?.(new Error('WebSocket transport error.'));
+    };
+
+    ws.onclose = (closeEvent) => {
+      if (generation !== this.connectionGeneration) {
+        return;
+      }
+      this.socket = null;
+      if (this.manuallyClosed) {
+        this.setStatus('DISCONNECTED');
+        return;
+      }
+      if (closeEvent.code === WS_CLOSE_POLICY_VIOLATION) {
+        this.manuallyClosed = true;
+        this.setStatus('AUTH_ERROR');
+        this.onUnauthorized?.(closeEvent.reason ?? 'WebSocket authentication rejected.');
+        return;
+      }
+      this.setStatus('DISCONNECTED');
+      this.scheduleReconnect(generation);
+    };
+  }
+
+  private handleServerFrame(frame: WsServerFrame, generation: number): void {
+    const prevSeqId = this.streamState.latestSeqId;
+    this.streamState = applyWsServerFrame(this.streamState, frame);
+
+    switch (frame.type) {
+      case 'authenticated':
+        this.reconnectAttempt = 0;
+        this.setStatus('REPLAYING');
+        break;
+      case 'event':
+        if (this.streamState.latestSeqId > prevSeqId) {
+          this.onEvent(frame.event);
+          this.onStatusChange?.(this.status, this.streamState.latestSeqId);
+        }
+        break;
+      case 'replay_complete':
+        this.setStatus('LIVE');
+        break;
+      case 'replay_truncated':
+        this.setStatus('REPLAYING');
+        void this.runTruncatedCatchup(generation);
+        break;
+      case 'error':
+        this.onError?.(new Error(`${frame.code}: ${frame.message}`));
+        break;
+      case 'pong':
+        break;
+    }
+  }
+
+  private async runTruncatedCatchup(generation: number): Promise<void> {
+    if (this.catchupPromise !== null) {
+      return this.catchupPromise;
+    }
+    const promise = (async () => {
+      try {
+        while (generation === this.connectionGeneration && !this.manuallyClosed) {
+          const afterSeq = this.streamState.latestSeqId;
+          const page = await this.fetchEvents(afterSeq, this.catchupPageSize);
+          if (generation !== this.connectionGeneration || this.manuallyClosed) {
+            return;
+          }
+          const ordered = [...page.events].sort((a, b) => a.seq_id - b.seq_id);
+          for (const ev of ordered) {
+            if (ev.seq_id > this.streamState.latestSeqId) {
+              this.streamState = {
+                ...this.streamState,
+                latestSeqId: ev.seq_id,
+                serverLatestSeqId: Math.max(this.streamState.serverLatestSeqId, ev.seq_id, page.latestSeqId),
+                receivedEvents: [...this.streamState.receivedEvents, ev],
+              };
+              this.onEvent(ev);
+            }
+          }
+          const reachedTip =
+            ordered.length < this.catchupPageSize ||
+            this.streamState.latestSeqId >= page.latestSeqId;
+          if (reachedTip) {
+            this.streamState = {
+              ...this.streamState,
+              serverLatestSeqId: Math.max(this.streamState.serverLatestSeqId, page.latestSeqId),
+              replayTruncated: false,
+            };
+            break;
+          }
+        }
+        if (
+          generation === this.connectionGeneration &&
+          !this.manuallyClosed &&
+          this.socket !== null &&
+          this.socket.readyState === WS_OPEN_STATE
+        ) {
+          const subscribeFrame = buildWsSubscribeFrame(this.streamState.latestSeqId);
+          this.socket.send(JSON.stringify(subscribeFrame));
+        }
+      } catch (err) {
+        this.onError?.(err instanceof Error ? err : new Error(String(err)));
+      } finally {
+        this.catchupPromise = null;
+      }
+    })();
+
+    this.catchupPromise = promise;
+    return promise;
+  }
+
+  private scheduleReconnect(generation: number): void {
+    if (this.manuallyClosed || generation !== this.connectionGeneration) {
+      return;
+    }
+    this.clearReconnectTimer();
+    const exp = Math.min(this.maxBackoffMs, this.baseBackoffMs * 2 ** this.reconnectAttempt);
+    this.reconnectAttempt += 1;
+    this.reconnectTimer = this.timerScheduler.setTimeout(() => {
+      this.reconnectTimer = null;
+      if (!this.manuallyClosed && generation === this.connectionGeneration) {
+        this.openSocket();
+      }
+    }, exp);
+  }
+}
