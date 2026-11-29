@@ -255,7 +255,8 @@ export function validatePlanDagUpdate(
 
 /**
  * Verifies precondition for `submit_final_delivery`:
- * all required subtasks must be `'merged'` and zero subtasks may still be active.
+ * all non-cancelled required subtasks must be `'merged'`, zero subtasks may still be active,
+ * and at least one subtask must be `'merged'`.
  */
 export function validateFinalDeliveryReadiness(
   subtasks: readonly { id: string; optional: boolean; status: SubtaskStatus }[],
@@ -276,7 +277,7 @@ export function validateFinalDeliveryReadiness(
     };
   }
   const unmergedRequired = subtasks
-    .filter((s) => !s.optional && s.status !== 'merged')
+    .filter((s) => !s.optional && s.status !== 'merged' && s.status !== 'cancelled')
     .map((s) => s.id);
   const active = subtasks
     .filter((s) => s.status === 'running' || s.status === 'awaiting_review')
@@ -288,6 +289,15 @@ export function validateFinalDeliveryReadiness(
       unmergedRequiredSubtaskIds: unmergedRequired,
       activeSubtaskIds: active,
       message: `Cannot submit final delivery: unmerged required subtasks [${unmergedRequired.join(', ')}], active subtasks [${active.join(', ')}].`,
+    };
+  }
+  const hasMerged = subtasks.some((s) => s.status === 'merged');
+  if (!hasMerged) {
+    return {
+      ok: false,
+      unmergedRequiredSubtaskIds: [],
+      activeSubtaskIds: [],
+      message: 'Cannot submit final delivery: at least one subtask must be merged.',
     };
   }
   return { ok: true };

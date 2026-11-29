@@ -901,4 +901,253 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
       store.close();
     }
   });
+
+  it('allows submit_final_delivery when a default required subtask is cancelled via update_plan_dag and rejects all-cancelled plans', async () => {
+    const root = createTempDir('m5-mcp-cancel-req-');
+    const repoPath = createGitRepo(root);
+    const { paths, daemonToken } = initializeStateRoot(root);
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
+    const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
+    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+
+    const claude = makeFakeDriver('claude-code', async (req) => {
+      if (req.sessionId.startsWith('sub_') && req.cwd) {
+        fs.writeFileSync(path.join(req.cwd, 'src', 'index.ts'), 'export const v = 3;\n', 'utf8');
+      }
+      return { text: `Done in ${req.cwd}` };
+    });
+    const registry = new DriverRegistry();
+    registry.register(claude.driver);
+
+    const runs = new DriverRunService({
+      registry,
+      mounter,
+      permissionBroker: broker,
+      mcpServer,
+      eventBus,
+      getBaseUrl: () => 'http://127.0.0.1:0',
+      daemonToken,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      statePaths: paths,
+      userHomeDir: root,
+      keepCompletedSessions: true,
+    });
+    const worktreeManager = new WorktreeManager({ statePaths: paths });
+    const orchestrator = new DagOrchestrator({
+      store,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      channelsRepo: store.repos.channels,
+      messagesRepo: store.repos.messages,
+      roomAgentSessionsRepo: store.repos.roomAgentSessions,
+      executionPlansRepo: store.repos.executionPlans,
+      subtasksRepo: store.repos.subtasks,
+      subtaskRunsRepo: store.repos.subtaskRuns,
+      eventBus,
+      driverRunService: runs,
+      mounter,
+      worktreeManager,
+      statePaths: paths,
+      wakeupDebounceMs: 10,
+    });
+    const handlers = createPlannerMcpToolHandlers({
+      store,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      channelsRepo: store.repos.channels,
+      messagesRepo: store.repos.messages,
+      executionPlansRepo: store.repos.executionPlans,
+      subtasksRepo: store.repos.subtasks,
+      subtaskRunsRepo: store.repos.subtaskRuns,
+      eventBus,
+      worktreeManager,
+      orchestrator,
+    });
+    mcpServer.setPlannerToolHandlers(handlers);
+
+    const planService = new PlanService({
+      store,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      channelsRepo: store.repos.channels,
+      executionPlansRepo: store.repos.executionPlans,
+      subtasksRepo: store.repos.subtasks,
+      subtaskRunsRepo: store.repos.subtaskRuns,
+      eventBus,
+      worktreeManager,
+      orchestrator,
+    });
+
+    const server = http.createServer((req, res) => {
+      void mcpServer.handleNodeRequest(req, res);
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    const addr = server.address() as AddressInfo;
+    const mcpUrl = `http://127.0.0.1:${addr.port}/mcp`;
+
+    try {
+      const ws = store.repos.workspaces.create({ id: 'ws_b1', name: 'WS B1', repoPath });
+      const plannerAgent = store.repos.rosterAgents.create({
+        id: 'ag_pln_b1',
+        displayName: 'Lead Planner',
+        adapterId: 'claude-code',
+      });
+      const plannerChannel = store.repos.channels.create({
+        id: 'ch_plan_b1',
+        workspaceId: ws.id,
+        type: 'planner',
+        title: '# B1 Plan',
+        plannerAgentId: plannerAgent.id,
+      }) as PlannerChannel;
+
+      const plannerToken = 'tok-planner-b1';
+      mcpServer.registerSession({
+        sessionId: 'pln_b1_client',
+        runId: 'run_pln_b1',
+        adapterId: 'claude-code',
+        token: plannerToken,
+        workspaceId: ws.id,
+        channelId: plannerChannel.id,
+        agentId: plannerAgent.id,
+        mcpSessionRole: 'planner',
+      });
+
+      const plannerClient = new Client({ name: 'planner-b1-test', version: '1.0.0' });
+      await plannerClient.connect(
+        new StreamableHTTPClientTransport(new URL(mcpUrl), {
+          requestInit: { headers: { Authorization: `Bearer ${plannerToken}` } },
+        }),
+      );
+
+      // 1. Propose plan omitting optional -> both b1_keep and b1_drop default to optional: false
+      const proposeRes = await plannerClient.callTool({
+        name: PLANNER_MCP_TOOLS.PROPOSE_PLAN,
+        arguments: {
+          title: 'Cancel Required Subtask Plan',
+          summary: 'Reproduce BUG-1 cancellation of default required subtask',
+          subtasks: [
+            {
+              id: 'b1_keep',
+              title: 'Keep Task',
+              prompt: 'Update src/index.ts',
+              dependsOn: [],
+              assigneeRosterId: plannerAgent.id,
+              allowPaths: ['src/index.ts'],
+            },
+            {
+              id: 'b1_drop',
+              title: 'Drop Task',
+              prompt: 'Create src/feature.ts',
+              dependsOn: ['b1_keep'],
+              assigneeRosterId: plannerAgent.id,
+              allowPaths: ['src/feature.ts'],
+            },
+          ],
+        },
+      });
+      assert.notEqual(proposeRes.isError, true);
+      const proposed = ProposePlanOutputSchema.parse(proposeRes.structuredContent);
+      assert.equal(store.repos.subtasks.findById('b1_drop')?.optional, false);
+
+      await planService.approvePlan(proposed.planId, { baselineMode: 'clean_head' });
+      await waitUntil(() => store.repos.subtasks.findById('b1_keep')?.status === 'awaiting_review');
+
+      // 2. Cancel required b1_drop mid-flight via update_plan_dag
+      const cancelRes = await plannerClient.callTool({
+        name: PLANNER_MCP_TOOLS.UPDATE_PLAN_DAG,
+        arguments: {
+          cancel: ['b1_drop'],
+          reason: 'Mid-flight steering dropped b1_drop',
+        },
+      });
+      assert.notEqual(cancelRes.isError, true);
+      const cancelledOut = UpdatePlanDagOutputSchema.parse(cancelRes.structuredContent);
+      assert.deepEqual(cancelledOut.cancelledIds, ['b1_drop']);
+      assert.equal(store.repos.subtasks.findById('b1_drop')?.status, 'cancelled');
+      assert.equal(store.repos.subtasks.findById('b1_drop')?.optional, false);
+
+      // 3. Merge b1_keep via review_subtask('accept_and_merge')
+      const reviewRes = await plannerClient.callTool({
+        name: PLANNER_MCP_TOOLS.REVIEW_SUBTASK,
+        arguments: { subtaskId: 'b1_keep', verdict: 'accept_and_merge' },
+      });
+      assert.notEqual(reviewRes.isError, true);
+      const reviewOut = ReviewSubtaskOutputSchema.parse(reviewRes.structuredContent);
+      assert.equal(reviewOut.outcome, 'merged');
+
+      // 4. submit_final_delivery must succeed with b1_keep merged and required b1_drop cancelled
+      const deliveryRes = await plannerClient.callTool({
+        name: PLANNER_MCP_TOOLS.SUBMIT_FINAL_DELIVERY,
+        arguments: {
+          summary: 'Delivered b1_keep after cancelling b1_drop',
+          verificationNotes: 'Targeted unit checks passed.',
+        },
+      });
+      assert.notEqual(deliveryRes.isError, true);
+      const delivered = SubmitFinalDeliveryOutputSchema.parse(deliveryRes.structuredContent);
+      assert.equal(delivered.status, 'ready_to_merge');
+      assert.deepEqual(delivered.mergedSubtaskIds, ['b1_keep']);
+
+      // 5. Merge plan to clear activePlanId, then verify all-cancelled plan cannot submit_final_delivery
+      await planService.mergePlan(proposed.planId, { cleanupWorktrees: true });
+
+      const allCancelPropose = await plannerClient.callTool({
+        name: PLANNER_MCP_TOOLS.PROPOSE_PLAN,
+        arguments: {
+          title: 'All Cancelled Plan',
+          summary: 'Verify zero-merged plan is rejected by submit_final_delivery',
+          subtasks: [
+            {
+              id: 'b1_only',
+              title: 'Only Task',
+              prompt: 'Update src/index.ts',
+              dependsOn: [],
+              assigneeRosterId: plannerAgent.id,
+              allowPaths: ['src/index.ts'],
+            },
+          ],
+        },
+      });
+      const plan2 = ProposePlanOutputSchema.parse(allCancelPropose.structuredContent);
+      await planService.approvePlan(plan2.planId, { baselineMode: 'clean_head' });
+      await waitUntil(() => store.repos.subtasks.findById('b1_only')?.status === 'awaiting_review');
+
+      const cancelOnlyRes = await plannerClient.callTool({
+        name: PLANNER_MCP_TOOLS.UPDATE_PLAN_DAG,
+        arguments: {
+          cancel: ['b1_only'],
+          reason: 'Cancel entire scope',
+        },
+      });
+      assert.notEqual(cancelOnlyRes.isError, true);
+
+      const emptyDeliveryRes = await plannerClient.callTool({
+        name: PLANNER_MCP_TOOLS.SUBMIT_FINAL_DELIVERY,
+        arguments: {
+          summary: 'Nothing merged',
+          verificationNotes: 'N/A',
+        },
+      });
+      assert.equal(emptyDeliveryRes.isError, true);
+      assert.equal(store.repos.executionPlans.findById(plan2.planId)?.status, 'running');
+
+      await plannerClient.close();
+    } finally {
+      orchestrator.abortAll();
+      await orchestrator.whenIdle();
+      await runs.disposeAll();
+      mcpServer.close();
+      broker.disposeAll();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await eventBus.close();
+      store.close();
+    }
+  });
 });

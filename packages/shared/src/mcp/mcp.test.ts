@@ -551,6 +551,43 @@ describe('Planner 6 MCP Tools & Deterministic DAG Validators', () => {
     ]);
     assert.equal(readyWithOptionalCancelled.ok, true);
 
+    const readyWithRequiredCancelled = validateFinalDeliveryReadiness([
+      { id: 'b1_keep', optional: false, status: 'merged' },
+      { id: 'b1_drop', optional: false, status: 'cancelled' },
+    ]);
+    assert.equal(readyWithRequiredCancelled.ok, true);
+
+    const readyWithOptionalMergedAndRequiredCancelled = validateFinalDeliveryReadiness([
+      { id: 'sub_opt_merged', optional: true, status: 'merged' },
+      { id: 'sub_req_cancelled', optional: false, status: 'cancelled' },
+    ]);
+    assert.equal(readyWithOptionalMergedAndRequiredCancelled.ok, true);
+
+    const notReadyAllCancelled = validateFinalDeliveryReadiness([
+      { id: 'sub_1', optional: false, status: 'cancelled' },
+      { id: 'sub_2', optional: true, status: 'cancelled' },
+    ]);
+    assert.equal(notReadyAllCancelled.ok, false);
+
+    const notReadyZeroMerged = validateFinalDeliveryReadiness([
+      { id: 'sub_1', optional: false, status: 'cancelled' },
+      { id: 'sub_2', optional: true, status: 'failed' },
+    ]);
+    assert.equal(notReadyZeroMerged.ok, false);
+
+    const notReadyZeroSubtasks = validateFinalDeliveryReadiness([]);
+    assert.equal(notReadyZeroSubtasks.ok, false);
+
+    const notReadyCancelledPlusFailedRequired = validateFinalDeliveryReadiness([
+      { id: 'sub_1', optional: false, status: 'merged' },
+      { id: 'sub_2', optional: false, status: 'cancelled' },
+      { id: 'sub_3', optional: false, status: 'failed' },
+    ]);
+    assert.equal(notReadyCancelledPlusFailedRequired.ok, false);
+    if (!notReadyCancelledPlusFailedRequired.ok) {
+      assert.deepEqual(notReadyCancelledPlusFailedRequired.unmergedRequiredSubtaskIds, ['sub_3']);
+    }
+
     assert.equal(
       SubmitFinalDeliveryInputSchema.parse({
         summary: 'All milestones merged cleanly.',
