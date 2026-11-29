@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  applyConfinedWorktreeWrite,
   buildGiantPayload,
   buildGroupRouteReply,
   buildRequirementCardReply,
@@ -12,7 +13,9 @@ import {
   installStdioGuards,
   readAllStdinUtf8,
   readJsonFileSafe,
+  resolveAllowPathsViolationSpec,
   resolveScenario,
+  resolveWorktreeEditSpec,
   safeErrorMessage,
   sleepAbortable,
   spawnOrphanGrandchild,
@@ -665,6 +668,53 @@ async function main() {
     }
     appendPiSessionEntries(sessionPath, sessionHeader, promptText, reply, { hasHeader });
     await emitAssistantClose({ text: reply });
+    return;
+  }
+
+  if (scenario === 'worktree-edit' || scenario === 'allow-paths-violation') {
+    const spec =
+      scenario === 'allow-paths-violation'
+        ? resolveAllowPathsViolationSpec(promptText, scenarioCfg)
+        : resolveWorktreeEditSpec(promptText, scenarioCfg);
+    const writeRes = applyConfinedWorktreeWrite({
+      cwd: process.cwd(),
+      relPath: spec.relPath,
+      content: spec.content,
+    });
+    const toolResults = [];
+    if (activeTools.has('write') || activeTools.has('edit')) {
+      if (isJson) {
+        await writeJsonLine({
+          type: 'tool_execution_start',
+          toolCallId: 'call_pi_wt_1',
+          toolName: 'write',
+          args: { path: spec.relPath },
+        });
+        await writeJsonLine({
+          type: 'tool_execution_end',
+          toolCallId: 'call_pi_wt_1',
+          toolName: 'write',
+          result: {
+            content: [{ type: 'text', text: writeRes.ok ? `Wrote ${writeRes.relPath}` : writeRes.error }],
+          },
+          isError: !writeRes.ok,
+        });
+      }
+      toolResults.push({ toolCallId: 'call_pi_wt_1', toolName: 'write', isError: !writeRes.ok });
+    }
+    const reply =
+      scenarioCfg.replyText ||
+      (writeRes.ok
+        ? `Wrote ${writeRes.relPath} (${writeRes.bytesWritten} bytes).`
+        : `Skipped unsafe write: ${writeRes.error}`);
+    if (isJson) {
+      await writeJsonLine({
+        type: 'message_update',
+        assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: reply },
+      });
+    }
+    appendPiSessionEntries(sessionPath, sessionHeader, promptText, reply, { hasHeader });
+    await emitAssistantClose({ text: reply, toolResults });
     return;
   }
 

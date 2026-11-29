@@ -8,3 +8,4 @@ export * from './driver-run-service.js';
 export * from './m3-routes.js';
 export * from './m4-routes.js';
 export * from './m5-routes.js';
+export * from './m5-plan-routes.js';

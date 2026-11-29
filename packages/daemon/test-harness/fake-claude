@@ -4,13 +4,17 @@ import path from 'node:path';
 import readline from 'node:readline';
 import {
   callMcpApproveTool,
+  callMcpTool,
   parsePermissionPromptTool,
   resolveMcpServerFromConfigs,
+  resolveMcpServerFromEnv,
 } from './mcp-http-client.mjs';
 import {
+  applyConfinedWorktreeWrite,
   buildGiantPayload,
   buildGroupRouteReply,
   buildRequirementCardReply,
+  executePlannerMcpTurn,
   expandEqualsFlags,
   generateSafeSessionId,
   getFallbackTempStateDir,
@@ -18,7 +22,9 @@ import {
   processResumeMemoryTurn,
   readAllStdinUtf8,
   readJsonFileSafe,
+  resolveAllowPathsViolationSpec,
   resolveScenario,
+  resolveWorktreeEditSpec,
   safeErrorMessage,
   sanitizeSessionStorageKey,
   shouldAutoResumeMemory,
@@ -238,7 +244,9 @@ async function main() {
   const sessionFile = path.join(stateDir, `${sanitizeSessionStorageKey(sessionId)}.json`);
 
   const parsedPromptTool = parsePermissionPromptTool(opts.permissionPromptTool);
-  const mcpServer = resolveMcpServerFromConfigs(opts.mcpConfigs, parsedPromptTool.serverKey);
+  const mcpServer =
+    resolveMcpServerFromConfigs(opts.mcpConfigs, parsedPromptTool.serverKey) ??
+    resolveMcpServerFromEnv(process.env, parsedPromptTool.serverKey);
 
   let emittedInit = false;
   let turnIndex = 0;
@@ -823,6 +831,106 @@ async function main() {
 
       if (scenario === 'extract-requirement-card') {
         await emitTextResponse(buildRequirementCardReply(promptText, scenarioCfg), null);
+        return;
+      }
+
+      if (scenario === 'planner-mcp') {
+        const res = await executePlannerMcpTurn({
+          prompt: promptText,
+          scenarioCfg,
+          mcpServer,
+          callMcpTool,
+          clientName: 'fake-claude',
+          signal: turnAbort.signal,
+        });
+        if (opts.outputFormat === 'stream-json') {
+          for (let i = 0; i < res.calls.length; i += 1) {
+            const c = res.calls[i];
+            const id = `toolu_pln_${i + 1}`;
+            await writeJsonLine({
+              type: 'assistant',
+              session_id: sessionId,
+              message: {
+                id: `msg_pln_${i}_${Date.now()}`,
+                type: 'message',
+                role: 'assistant',
+                model: opts.model,
+                content: [{ type: 'tool_use', id, name: c.toolName, input: c.arguments }],
+              },
+            });
+            await writeJsonLine({
+              type: 'user',
+              session_id: sessionId,
+              message: {
+                role: 'user',
+                content: [
+                  {
+                    type: 'tool_result',
+                    tool_use_id: id,
+                    content: JSON.stringify(c.result ?? {}),
+                    is_error: !c.ok,
+                  },
+                ],
+              },
+            });
+          }
+        }
+        await emitTextResponse(res.replyText, 'Executing Planner MCP turn...');
+        return;
+      }
+
+      if (scenario === 'worktree-edit' || scenario === 'allow-paths-violation') {
+        const spec =
+          scenario === 'allow-paths-violation'
+            ? resolveAllowPathsViolationSpec(promptText, scenarioCfg)
+            : resolveWorktreeEditSpec(promptText, scenarioCfg);
+        const writeRes = applyConfinedWorktreeWrite({
+          cwd: process.cwd(),
+          relPath: spec.relPath,
+          content: spec.content,
+        });
+        if (opts.outputFormat === 'stream-json') {
+          const toolUseId = `toolu_wt_${Date.now()}`;
+          await writeJsonLine({
+            type: 'assistant',
+            session_id: sessionId,
+            message: {
+              id: `msg_wt_${Date.now()}`,
+              type: 'message',
+              role: 'assistant',
+              model: opts.model,
+              content: [
+                {
+                  type: 'tool_use',
+                  id: toolUseId,
+                  name: 'Write',
+                  input: { file_path: spec.relPath },
+                },
+              ],
+            },
+          });
+          await writeJsonLine({
+            type: 'user',
+            session_id: sessionId,
+            message: {
+              role: 'user',
+              content: [
+                {
+                  type: 'tool_result',
+                  tool_use_id: toolUseId,
+                  content: writeRes.ok ? `Wrote ${writeRes.relPath}` : writeRes.error,
+                  is_error: !writeRes.ok,
+                },
+              ],
+            },
+          });
+        }
+        const reply =
+          scenarioCfg.replyText ||
+          (writeRes.ok
+            ? `Wrote ${writeRes.relPath} (${writeRes.bytesWritten} bytes).`
+            : `Skipped unsafe write: ${writeRes.error}`);
+        await emitTextResponse(reply, null);
         return;
       }
 

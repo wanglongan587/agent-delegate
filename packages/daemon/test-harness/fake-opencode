@@ -2,10 +2,13 @@
 import crypto from 'node:crypto';
 import http from 'node:http';
 import path from 'node:path';
+import { callMcpTool, resolveMcpServerFromEnv } from './mcp-http-client.mjs';
 import {
+  applyConfinedWorktreeWrite,
   buildGiantPayload,
   buildGroupRouteReply,
   buildRequirementCardReply,
+  executePlannerMcpTurn,
   expandEqualsFlags,
   generateSafeSessionId,
   getFallbackTempStateDir,
@@ -13,7 +16,9 @@ import {
   processResumeMemoryTurn,
   readAllStdinUtf8,
   readJsonFileSafe,
+  resolveAllowPathsViolationSpec,
   resolveScenario,
+  resolveWorktreeEditSpec,
   safeErrorMessage,
   sanitizeSessionStorageKey,
   shouldAutoResumeMemory,
@@ -744,6 +749,73 @@ async function runServe(opts) {
           type: 'message.part.updated',
           properties: { part: textPart, delta: reply },
         });
+      } else if (scenario === 'planner-mcp') {
+        const mcpServer = resolveMcpServerFromEnv(process.env, 'agent-delegate');
+        const res = await executePlannerMcpTurn({
+          prompt: promptText,
+          scenarioCfg,
+          mcpServer,
+          callMcpTool,
+          clientName: 'fake-opencode',
+          signal: abortController.signal,
+        });
+        const textPart = {
+          id: generateSafeSessionId('prt'),
+          sessionID: session.id,
+          messageID: messageId,
+          type: 'text',
+          text: res.replyText,
+        };
+        parts.push(textPart);
+        broadcastSse({
+          type: 'message.part.updated',
+          properties: { part: textPart, delta: res.replyText },
+        });
+      } else if (scenario === 'worktree-edit' || scenario === 'allow-paths-violation') {
+        const spec =
+          scenario === 'allow-paths-violation'
+            ? resolveAllowPathsViolationSpec(promptText, scenarioCfg)
+            : resolveWorktreeEditSpec(promptText, scenarioCfg);
+        const writeRes = applyConfinedWorktreeWrite({
+          cwd: session.directory || process.cwd(),
+          relPath: spec.relPath,
+          content: spec.content,
+        });
+        broadcastSse({
+          type: 'message.part.updated',
+          properties: {
+            part: {
+              id: generateSafeSessionId('prt'),
+              sessionID: session.id,
+              messageID: messageId,
+              type: 'tool',
+              callID: 'call_wt_1',
+              tool: 'write',
+              state: {
+                status: writeRes.ok ? 'completed' : 'error',
+                input: { filePath: spec.relPath },
+                output: writeRes.ok ? `Wrote ${writeRes.relPath}` : writeRes.error,
+              },
+            },
+          },
+        });
+        const reply =
+          scenarioCfg.replyText ||
+          (writeRes.ok
+            ? `Wrote ${writeRes.relPath} (${writeRes.bytesWritten} bytes).`
+            : `Skipped unsafe write: ${writeRes.error}`);
+        const textPart = {
+          id: generateSafeSessionId('prt'),
+          sessionID: session.id,
+          messageID: messageId,
+          type: 'text',
+          text: reply,
+        };
+        parts.push(textPart);
+        broadcastSse({
+          type: 'message.part.updated',
+          properties: { part: textPart, delta: reply },
+        });
       } else {
         // happy-chat
         const reasoningPart = {
@@ -1426,6 +1498,86 @@ async function runBatch(opts) {
         reason: 'stop',
         cost: 0.0012,
         tokens: { input: 90, output: 45, reasoning: 5, cache: { read: 5, write: 0 } },
+      },
+    });
+    return;
+  }
+
+  if (scenario === 'planner-mcp') {
+    const mcpServer = resolveMcpServerFromEnv(process.env, 'agent-delegate');
+    const res = await executePlannerMcpTurn({
+      prompt: promptText,
+      scenarioCfg,
+      mcpServer,
+      callMcpTool,
+      clientName: 'fake-opencode',
+      signal: abortController.signal,
+    });
+    await writeJsonLine({
+      type: 'text',
+      timestamp: now(),
+      sessionID: sessionId,
+      part: { type: 'text', text: res.replyText },
+    });
+    await writeJsonLine({
+      type: 'step_finish',
+      timestamp: now(),
+      sessionID: sessionId,
+      part: {
+        type: 'step-finish',
+        reason: 'stop',
+        cost: 0.0015,
+        tokens: { input: 95, output: 40, reasoning: 5, cache: { read: 5, write: 0 } },
+      },
+    });
+    return;
+  }
+
+  if (scenario === 'worktree-edit' || scenario === 'allow-paths-violation') {
+    const spec =
+      scenario === 'allow-paths-violation'
+        ? resolveAllowPathsViolationSpec(promptText, scenarioCfg)
+        : resolveWorktreeEditSpec(promptText, scenarioCfg);
+    const writeRes = applyConfinedWorktreeWrite({
+      cwd: process.cwd(),
+      relPath: spec.relPath,
+      content: spec.content,
+    });
+    await writeJsonLine({
+      type: 'tool_use',
+      timestamp: now(),
+      sessionID: sessionId,
+      part: {
+        type: 'tool',
+        callID: 'call_wt_1',
+        tool: 'write',
+        state: {
+          status: writeRes.ok ? 'completed' : 'error',
+          input: { filePath: spec.relPath },
+          output: writeRes.ok ? `Wrote ${writeRes.relPath}` : writeRes.error,
+        },
+      },
+    });
+    const reply =
+      scenarioCfg.replyText ||
+      (writeRes.ok
+        ? `Wrote ${writeRes.relPath} (${writeRes.bytesWritten} bytes).`
+        : `Skipped unsafe write: ${writeRes.error}`);
+    await writeJsonLine({
+      type: 'text',
+      timestamp: now(),
+      sessionID: sessionId,
+      part: { type: 'text', text: reply },
+    });
+    await writeJsonLine({
+      type: 'step_finish',
+      timestamp: now(),
+      sessionID: sessionId,
+      part: {
+        type: 'step-finish',
+        reason: 'stop',
+        cost: 0.0015,
+        tokens: { input: 95, output: 30, reasoning: 5, cache: { read: 5, write: 0 } },
       },
     });
     return;

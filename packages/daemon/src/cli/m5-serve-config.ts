@@ -12,6 +12,7 @@ import { PiDriver } from '../drivers/pi/index.js';
 import { DriverRunService } from '../server/driver-run-service.js';
 import { createM3Routes } from '../server/m3-routes.js';
 import { createM4Routes } from '../server/m4-routes.js';
+import { createM5PlanRoutes } from '../server/m5-plan-routes.js';
 import { createM5Routes } from '../server/m5-routes.js';
 import {
   DeltaEnvelopeRunner,
@@ -19,6 +20,13 @@ import {
   GroupService,
   RequirementExtractor,
 } from '../group/index.js';
+import {
+  createPlannerMcpToolHandlers,
+  DagOrchestrator,
+  PlanService,
+  type PrCommandRunner,
+  WorktreeManager,
+} from '../planner/index.js';
 import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
 import {
   PresetInitializer,
@@ -45,7 +53,10 @@ export interface M5RuntimeBundle {
   readonly presets: PresetInitializer;
   readonly groups: GroupService;
   readonly requirementExtractor: RequirementExtractor;
-  /** Aborts active runs, closes MCP sessions, expires pending permissions. Idempotent. */
+  readonly worktreeManager: WorktreeManager;
+  readonly orchestrator: DagOrchestrator;
+  readonly plans: PlanService;
+  /** Aborts active runs, orchestrator, groups, closes MCP sessions, expires pending permissions. Idempotent. */
   dispose(): Promise<void>;
 }
 
@@ -56,6 +67,12 @@ export interface ConfigureM5ServerContext extends DaemonServeConfigureContext {
   readonly baseUrlGetter: () => string;
   /** Optional home directory override for deterministic auth-file discovery in tests. */
   readonly userHomeDir?: string;
+  /** Optional PR command runner override for deterministic `create-pr` tests. */
+  readonly prCommandRunner?: PrCommandRunner;
+  /** Optional planner wakeup debounce window (ms). */
+  readonly wakeupDebounceMs?: number;
+  /** Optional global max parallel subtask concurrency cap. */
+  readonly globalMaxParallel?: number;
 }
 
 /**
@@ -178,6 +195,63 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
   });
   runService = runs;
 
+  const worktreeManager = new WorktreeManager({
+    statePaths: ctx.paths,
+    ...(ctx.prCommandRunner !== undefined ? { prCommandRunner: ctx.prCommandRunner } : {}),
+  });
+  const orchestrator = new DagOrchestrator({
+    store: ctx.store,
+    workspacesRepo: ctx.store.repos.workspaces,
+    rosterAgentsRepo: ctx.store.repos.rosterAgents,
+    skillsIndexRepo: ctx.store.repos.skillsIndex,
+    channelsRepo: ctx.store.repos.channels,
+    messagesRepo: ctx.store.repos.messages,
+    roomAgentSessionsRepo: ctx.store.repos.roomAgentSessions,
+    executionPlansRepo: ctx.store.repos.executionPlans,
+    subtasksRepo: ctx.store.repos.subtasks,
+    subtaskRunsRepo: ctx.store.repos.subtaskRuns,
+    processRunsRepo: ctx.store.repos.processRuns,
+    eventBus: ctx.eventBus,
+    driverRunService: runs,
+    mounter,
+    worktreeManager,
+    doctorService: doctor,
+    quotaClient,
+    statePaths: ctx.paths,
+    ...(ctx.globalMaxParallel !== undefined ? { globalMaxParallel: ctx.globalMaxParallel } : {}),
+    ...(ctx.wakeupDebounceMs !== undefined ? { wakeupDebounceMs: ctx.wakeupDebounceMs } : {}),
+    isStoreOpen: () => ctx.store.isOpen,
+  });
+  const plans = new PlanService({
+    store: ctx.store,
+    workspacesRepo: ctx.store.repos.workspaces,
+    rosterAgentsRepo: ctx.store.repos.rosterAgents,
+    skillsIndexRepo: ctx.store.repos.skillsIndex,
+    channelsRepo: ctx.store.repos.channels,
+    executionPlansRepo: ctx.store.repos.executionPlans,
+    subtasksRepo: ctx.store.repos.subtasks,
+    subtaskRunsRepo: ctx.store.repos.subtaskRuns,
+    eventBus: ctx.eventBus,
+    worktreeManager,
+    orchestrator,
+  });
+  const plannerToolHandlers = createPlannerMcpToolHandlers({
+    store: ctx.store,
+    workspacesRepo: ctx.store.repos.workspaces,
+    rosterAgentsRepo: ctx.store.repos.rosterAgents,
+    skillsIndexRepo: ctx.store.repos.skillsIndex,
+    channelsRepo: ctx.store.repos.channels,
+    messagesRepo: ctx.store.repos.messages,
+    executionPlansRepo: ctx.store.repos.executionPlans,
+    subtasksRepo: ctx.store.repos.subtasks,
+    subtaskRunsRepo: ctx.store.repos.subtaskRuns,
+    eventBus: ctx.eventBus,
+    worktreeManager,
+    orchestrator,
+    doctorService: doctor,
+  });
+  mcpServer.setPlannerToolHandlers(plannerToolHandlers);
+
   const envelopeRunner = new DeltaEnvelopeRunner({
     roomAgentSessionsRepo: ctx.store.repos.roomAgentSessions,
     messagesRepo: ctx.store.repos.messages,
@@ -200,6 +274,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     eventBus: ctx.eventBus,
     driverRunService: runs,
     doctorService: doctor,
+    onPlannerHandoff: (input) => plans.handlePlannerHandoff(input),
   });
   const groups = new GroupService({
     withTransaction: ctx.store.withTransaction.bind(ctx.store),
@@ -214,6 +289,8 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     envelopeRunner,
     router: groupRouter,
     isStoreOpen: () => ctx.store.isOpen,
+    onPlannerMessage: (input) => plans.handlePlannerMessage(input),
+    onBeforeDeletePlannerChannel: (channel) => plans.handleBeforeDeletePlannerChannel(channel),
   });
 
   for (const route of createM5Routes({ doctor, runs, mcpServer })) {
@@ -224,6 +301,9 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
   }
   for (const route of createM4Routes({ groups, requirementExtractor })) {
     ctx.server.registerRoute(route);
+  }
+  for (const route of createM5PlanRoutes({ plans })) {
+    ctx.server.registerAuthenticatedRoute(route.method, route.path, route.handler);
   }
 
   // Fire-and-forget; never blocks `serve` and never spawns extra probes or emits boot events.
@@ -246,9 +326,9 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     disposed = true;
     disposePromise = (async () => {
       groups.abortAll();
+      orchestrator.abortAll();
       await runs.disposeAll();
-      await groups.whenIdle();
-      await presets.whenIdle();
+      await Promise.allSettled([groups.whenIdle(), orchestrator.whenIdle(), presets.whenIdle()]);
       mcpServer.close();
       permissionBroker.disposeAll();
     })();
@@ -269,6 +349,9 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     presets,
     groups,
     requirementExtractor,
+    worktreeManager,
+    orchestrator,
+    plans,
     dispose,
   };
 }
@@ -278,7 +361,13 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
  * hook whose `{ dispose }` releases the bundle after `server.stop()` during shutdown.
  */
 export function m5ConfigureServer(
-  options: { readonly env?: NodeJS.ProcessEnv; readonly userHomeDir?: string } = {},
+  options: {
+    readonly env?: NodeJS.ProcessEnv;
+    readonly userHomeDir?: string;
+    readonly prCommandRunner?: PrCommandRunner;
+    readonly wakeupDebounceMs?: number;
+    readonly globalMaxParallel?: number;
+  } = {},
 ): (ctx: DaemonServeConfigureContext) => DaemonServeConfigureResult & { readonly bundle: M5RuntimeBundle } {
   return (ctx) => {
     const bundle = configureM5Server({
@@ -286,6 +375,9 @@ export function m5ConfigureServer(
       env: options.env ?? process.env,
       baseUrlGetter: () => ctx.server.address?.baseUrl ?? '',
       ...(options.userHomeDir !== undefined ? { userHomeDir: options.userHomeDir } : {}),
+      ...(options.prCommandRunner !== undefined ? { prCommandRunner: options.prCommandRunner } : {}),
+      ...(options.wakeupDebounceMs !== undefined ? { wakeupDebounceMs: options.wakeupDebounceMs } : {}),
+      ...(options.globalMaxParallel !== undefined ? { globalMaxParallel: options.globalMaxParallel } : {}),
     });
     return { dispose: () => bundle.dispose(), bundle };
   };

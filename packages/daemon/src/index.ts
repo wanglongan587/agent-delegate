@@ -5,6 +5,7 @@ export * from './security/index.js';
 export * from './bus/index.js';
 export * from './services/index.js';
 export * from './group/index.js';
+export * from './planner/index.js';
 export * from './server/index.js';
 export * from './cli/index.js';
 export * from './doctor/index.js';

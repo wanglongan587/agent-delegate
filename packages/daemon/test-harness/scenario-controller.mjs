@@ -24,7 +24,17 @@ export const M4_SCENARIO_NAMES = Object.freeze([
   'extract-requirement-card',
 ]);
 
-const SCENARIO_SET = new Set([...SCENARIO_NAMES, ...M4_SCENARIO_NAMES]);
+export const M5_SCENARIO_NAMES = Object.freeze([
+  'planner-mcp',
+  'worktree-edit',
+  'allow-paths-violation',
+]);
+
+const SCENARIO_SET = new Set([
+  ...SCENARIO_NAMES,
+  ...M4_SCENARIO_NAMES,
+  ...M5_SCENARIO_NAMES,
+]);
 const SAFE_ID_REGEX = /^[A-Za-z0-9_][A-Za-z0-9._:-]{0,127}$/;
 const SCENARIO_MARKER_REGEX = /\[scenario:([a-z0-9-]+)\]/i;
 
@@ -776,4 +786,410 @@ export function buildRequirementCardReply(prompt, scenarioCfg = {}) {
     excludedScope: ['Unrelated refactoring outside agreed scope'],
     relatedCodePaths: ['packages/daemon/src/index.ts'],
   });
+}
+
+function isContainedRelativePath(rootDir, targetPath) {
+  const rel = path.relative(rootDir, targetPath);
+  return rel.length > 0 && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
+/**
+ * Safely writes a file strictly confined inside `cwd` via `path.relative` + `realpathSync` checks.
+ * Never escapes `cwd` and never touches `.git`.
+ */
+export function applyConfinedWorktreeWrite({ cwd, relPath, content }) {
+  if (typeof cwd !== 'string' || cwd.trim().length === 0) {
+    return { ok: false, error: 'Missing worktree cwd' };
+  }
+  if (typeof relPath !== 'string' || relPath.trim().length === 0 || relPath.includes('\0')) {
+    return { ok: false, error: 'Invalid relative file path' };
+  }
+  const normalizedInput = relPath.trim().replace(/\\/g, '/').replace(/^\.\//, '');
+  if (
+    normalizedInput.length === 0 ||
+    path.isAbsolute(normalizedInput) ||
+    normalizedInput.startsWith('/') ||
+    normalizedInput.split('/').some((seg) => seg === '..' || seg === '.git' || seg === '')
+  ) {
+    return { ok: false, error: `Refused unsafe worktree write path: ${relPath}` };
+  }
+
+  let realCwd;
+  try {
+    realCwd = fs.realpathSync(path.resolve(cwd));
+  } catch (err) {
+    return { ok: false, error: `Worktree cwd does not exist: ${safeErrorMessage(err)}` };
+  }
+
+  const targetAbs = path.resolve(realCwd, normalizedInput);
+  if (!isContainedRelativePath(realCwd, targetAbs)) {
+    return { ok: false, error: `Path escapes worktree root: ${relPath}` };
+  }
+
+  const parentAbs = path.dirname(targetAbs);
+  if (parentAbs !== realCwd && !isContainedRelativePath(realCwd, parentAbs)) {
+    return { ok: false, error: `Parent escapes worktree root: ${relPath}` };
+  }
+
+  // Verify any existing ancestor directory does not symlink outside realCwd.
+  let probe = parentAbs;
+  while (probe !== realCwd) {
+    if (fs.existsSync(probe)) {
+      const realProbe = fs.realpathSync(probe);
+      if (realProbe !== realCwd && !isContainedRelativePath(realCwd, realProbe)) {
+        return { ok: false, error: `Symlinked ancestor escapes worktree root: ${relPath}` };
+      }
+      break;
+    }
+    const next = path.dirname(probe);
+    if (next === probe) {
+      break;
+    }
+    probe = next;
+  }
+
+  fs.mkdirSync(parentAbs, { recursive: true });
+  if (fs.existsSync(targetAbs)) {
+    const lst = fs.lstatSync(targetAbs);
+    if (lst.isSymbolicLink()) {
+      return { ok: false, error: `Refused writing through symlink target: ${relPath}` };
+    }
+  }
+
+  const text = typeof content === 'string' ? content : `// updated by fake-cli: ${normalizedInput}\n`;
+  fs.writeFileSync(targetAbs, text, 'utf8');
+  return {
+    ok: true,
+    relPath: path.relative(realCwd, targetAbs).replace(/\\/g, '/'),
+    absPath: targetAbs,
+    bytesWritten: Buffer.byteLength(text, 'utf8'),
+  };
+}
+
+function extractPromptTagValue(prompt, tagNames) {
+  if (typeof prompt !== 'string') {
+    return null;
+  }
+  for (const tag of tagNames) {
+    const re = new RegExp(`\\[${tag}:([^\\]]+)\\]`, 'i');
+    const m = re.exec(prompt);
+    if (m && m[1] && m[1].trim().length > 0) {
+      return m[1].trim();
+    }
+  }
+  return null;
+}
+
+function extractAllowPathsFromPrompt(prompt) {
+  if (typeof prompt !== 'string') {
+    return [];
+  }
+  const m = /within allowPaths:\s*([^\n]+)/i.exec(prompt);
+  if (!m || !m[1]) {
+    return [];
+  }
+  return m[1]
+    .replace(/\. Any edit outside.*$/i, '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+export function resolveWorktreeEditSpec(prompt, scenarioCfg = {}) {
+  const explicitFile =
+    (typeof scenarioCfg?.editFile === 'string' && scenarioCfg.editFile.trim()) ||
+    (typeof scenarioCfg?.filePath === 'string' && scenarioCfg.filePath.trim()) ||
+    (typeof scenarioCfg?.targetPath === 'string' && scenarioCfg.targetPath.trim()) ||
+    extractPromptTagValue(prompt, ['edit', 'write', 'file']);
+
+  let relPath = explicitFile || '';
+  if (relPath.length === 0) {
+    const allowPaths = extractAllowPathsFromPrompt(prompt);
+    if (allowPaths.length > 0) {
+      const first = allowPaths[0];
+      if (!/[*?[\]]/.test(first) && !first.endsWith('/')) {
+        relPath = first;
+      } else {
+        const prefix = first.replace(/\/?\*\*?.*$/, '').replace(/\/+$/, '');
+        relPath = prefix.length > 0 ? `${prefix}/worktree-edit.txt` : 'worktree-edit.txt';
+      }
+    } else {
+      relPath = 'worktree-edit.txt';
+    }
+  }
+
+  const content =
+    (typeof scenarioCfg?.editContent === 'string' && scenarioCfg.editContent) ||
+    (typeof scenarioCfg?.content === 'string' && scenarioCfg.content) ||
+    extractPromptTagValue(prompt, ['content']) ||
+    `export const editedByFakeCli = true;\n// target: ${relPath}\n`;
+
+  return { relPath, content };
+}
+
+export function resolveAllowPathsViolationSpec(prompt, scenarioCfg = {}) {
+  const explicitFile =
+    (typeof scenarioCfg?.violationPath === 'string' && scenarioCfg.violationPath.trim()) ||
+    (typeof scenarioCfg?.outOfScopePath === 'string' && scenarioCfg.outOfScopePath.trim()) ||
+    (typeof scenarioCfg?.filePath === 'string' && scenarioCfg.filePath.trim()) ||
+    extractPromptTagValue(prompt, ['violation', 'edit', 'write', 'file']);
+
+  let relPath = explicitFile || '';
+  if (relPath.length === 0) {
+    const allowPaths = extractAllowPathsFromPrompt(prompt);
+    relPath = allowPaths.includes('outside-allow-paths.txt')
+      ? '__forbidden_out_of_scope__.txt'
+      : 'outside-allow-paths.txt';
+  }
+
+  const content =
+    (typeof scenarioCfg?.editContent === 'string' && scenarioCfg.editContent) ||
+    (typeof scenarioCfg?.content === 'string' && scenarioCfg.content) ||
+    `out-of-scope edit at ${relPath}\n`;
+
+  return { relPath, content };
+}
+
+function parsePromptBracketJsonDirectives(prompt) {
+  if (typeof prompt !== 'string') {
+    return null;
+  }
+  const callsMatch = /\[mcp_calls:(\[[\s\S]*?\])\]/i.exec(prompt);
+  if (callsMatch && callsMatch[1]) {
+    try {
+      const parsed = JSON.parse(callsMatch[1]);
+      if (Array.isArray(parsed)) {
+        return parsed;
+      }
+    } catch {
+      // Ignore malformed inline directive.
+    }
+  }
+  const singleMatches = [...prompt.matchAll(/\[mcp_call:(\{[\s\S]*?\})\]/gi)];
+  if (singleMatches.length > 0) {
+    const actions = [];
+    for (const m of singleMatches) {
+      if (!m[1]) continue;
+      try {
+        const parsed = JSON.parse(m[1]);
+        if (parsed && typeof parsed === 'object') {
+          actions.push(parsed);
+        }
+      } catch {
+        // Ignore malformed inline directive.
+      }
+    }
+    if (actions.length > 0) {
+      return actions;
+    }
+  }
+  return null;
+}
+
+function parsePlannerAttentionLines(prompt) {
+  const items = [];
+  if (typeof prompt !== 'string') {
+    return items;
+  }
+  for (const line of prompt.split(/\r?\n/)) {
+    const m = /^- \[([a-z_]+)\] ([A-Za-z0-9._:-]+) \("([^"]*)"\)(.*)$/.exec(line.trim());
+    if (!m) continue;
+    const status = m[1];
+    const subtaskId = m[2];
+    const title = m[3];
+    const rest = m[4] || '';
+    const exitMatch = /verifyExitCode=(-?\d+)/.exec(rest);
+    const verifyExitCode = exitMatch ? Number(exitMatch[1]) : null;
+    const oosMatch = /outOfScope=\[([^\]]*)\]/.exec(rest);
+    const outOfScopePaths = oosMatch && oosMatch[1].trim().length > 0
+      ? oosMatch[1].split(',').map((s) => s.trim()).filter(Boolean)
+      : [];
+    items.push({ status, subtaskId, title, verifyExitCode, outOfScopePaths });
+  }
+  return items;
+}
+
+function parsePlannerSubtaskCounts(prompt) {
+  const counts = {};
+  if (typeof prompt !== 'string') {
+    return counts;
+  }
+  const m = /subtasks:\s*([^\n]+)/.exec(prompt);
+  if (!m || !m[1]) {
+    return counts;
+  }
+  for (const part of m[1].split(',')) {
+    const kv = /^\s*([a-z_]+)=(\d+)\s*$/.exec(part);
+    if (kv) {
+      counts[kv[1]] = Number(kv[2]);
+    }
+  }
+  return counts;
+}
+
+/**
+ * Executes `[scenario:planner-mcp]` against a live Streamable HTTP `/mcp` server using
+ * either explicit `scenarioCfg.mcpActions` / `[mcp_call:...]` directives or deterministic
+ * prompt-phase detection across all 6 Planner MCP tools.
+ */
+export async function executePlannerMcpTurn({
+  prompt,
+  scenarioCfg = {},
+  mcpServer,
+  callMcpTool,
+  clientName = 'fake-cli',
+  signal,
+}) {
+  if (!mcpServer) {
+    return {
+      ok: false,
+      calls: [],
+      replyText: 'Planner MCP turn skipped: no MCP server configuration found.',
+    };
+  }
+
+  const explicitActions = Array.isArray(scenarioCfg?.mcpActions)
+    ? scenarioCfg.mcpActions
+    : Array.isArray(scenarioCfg?.mcpCalls)
+      ? scenarioCfg.mcpCalls
+      : parsePromptBracketJsonDirectives(prompt);
+
+  const calls = [];
+  const invoke = async (toolName, toolArgs) => {
+    const res = await callMcpTool({
+      url: mcpServer.url,
+      headers: mcpServer.headers,
+      toolName,
+      arguments: toolArgs ?? {},
+      clientName,
+      signal,
+    });
+    calls.push({ toolName, arguments: toolArgs ?? {}, ok: res.ok, result: res.structuredContent ?? res.message });
+    return res;
+  };
+
+  if (Array.isArray(explicitActions) && explicitActions.length > 0) {
+    for (const action of explicitActions) {
+      if (!action || typeof action !== 'object') continue;
+      const toolName =
+        (typeof action.tool === 'string' && action.tool) ||
+        (typeof action.toolName === 'string' && action.toolName) ||
+        (typeof action.name === 'string' && action.name) ||
+        '';
+      if (!toolName) continue;
+      const toolArgs =
+        (action.arguments && typeof action.arguments === 'object' ? action.arguments : null) ||
+        (action.args && typeof action.args === 'object' ? action.args : null) ||
+        (action.input && typeof action.input === 'object' ? action.input : {});
+      await invoke(toolName, toolArgs);
+    }
+    const summary = calls.map((c) => `${c.toolName}:${c.ok ? 'ok' : 'err'}`).join(', ');
+    return {
+      ok: calls.every((c) => c.ok),
+      calls,
+      replyText: scenarioCfg?.replyText || `Executed planner MCP actions (${summary}).`,
+    };
+  }
+
+  // Prompt-phase detection mode
+  const hasActivePlanNone = /Active Plan:\s*none\b/i.test(prompt);
+  const isRunningPlan = /Active Plan:.*\|\s*status=running\b/i.test(prompt);
+  const attentionItems = parsePlannerAttentionLines(prompt);
+  const counts = parsePlannerSubtaskCounts(prompt);
+
+  if (hasActivePlanNone || (!/\[Planner Wakeup\]/i.test(prompt) && attentionItems.length === 0)) {
+    const rosterRes = await invoke('list_roster_agents', { includeUnavailable: false });
+    const agents = Array.isArray(rosterRes.structuredContent?.agents)
+      ? rosterRes.structuredContent.agents
+      : [];
+    const available = agents.filter((a) => a && a.availability === 'available');
+    const picked = available[0] ?? agents[0] ?? null;
+
+    if (scenarioCfg?.proposePlan !== false && picked && typeof picked.id === 'string') {
+      const customPlan =
+        scenarioCfg?.proposePlan && typeof scenarioCfg.proposePlan === 'object'
+          ? scenarioCfg.proposePlan
+          : null;
+      const planArgs = customPlan ?? {
+        title: 'Fake Planner Execution Plan',
+        summary: stripScenarioMarkers(prompt).slice(0, 200) || 'Automated planner proposal',
+        subtasks: [
+          {
+            id: 'st_1',
+            title: 'Execute planned edit',
+            prompt: '[scenario:worktree-edit] [edit:src/feature.ts] Implement requested change',
+            assigneeRosterId: picked.id,
+            allowPaths: ['src/feature.ts'],
+          },
+        ],
+      };
+      await invoke('propose_plan', planArgs);
+    }
+  } else if (isRunningPlan) {
+    const awaiting = attentionItems.filter((item) => item.status === 'awaiting_review');
+    let mergedCountThisTurn = 0;
+
+    for (const item of awaiting) {
+      await invoke('inspect_subtask', {
+        subtaskId: item.subtaskId,
+        includeDiff: true,
+        logTailLines: 50,
+      });
+      const canMerge =
+        (item.verifyExitCode === null || item.verifyExitCode === 0) &&
+        item.outOfScopePaths.length === 0;
+      const reviewRes = await invoke('review_subtask', canMerge
+        ? { subtaskId: item.subtaskId, verdict: 'accept_and_merge', feedback: 'Verified and accepted.' }
+        : { subtaskId: item.subtaskId, verdict: 'request_changes', feedback: 'Verification failed; please fix.' });
+      if (reviewRes.ok && reviewRes.structuredContent?.outcome === 'merged') {
+        mergedCountThisTurn += 1;
+      }
+    }
+
+    const nonTerminalOther =
+      (counts.pending ?? 0) +
+      (counts.ready ?? 0) +
+      (counts.running ?? 0) +
+      (counts.changes_requested ?? 0) +
+      (counts.paused ?? 0) +
+      (counts.rate_limited ?? 0) +
+      (counts.merge_conflict ?? 0) +
+      (counts.failed ?? 0);
+
+    if (
+      (awaiting.length > 0 && mergedCountThisTurn === awaiting.length && nonTerminalOther === 0) ||
+      (awaiting.length === 0 && (counts.merged ?? 0) > 0 && nonTerminalOther === 0)
+    ) {
+      await invoke('submit_final_delivery', {
+        summary: 'All subtasks merged and verified.',
+        verificationNotes: 'Inspected diffs and verification checks passed.',
+      });
+    }
+
+    const problemItems = attentionItems.filter(
+      (item) =>
+        item.status === 'merge_conflict' ||
+        item.status === 'failed' ||
+        item.status === 'rate_limited',
+    );
+    for (const item of problemItems) {
+      await invoke('inspect_subtask', {
+        subtaskId: item.subtaskId,
+        includeDiff: true,
+        logTailLines: 50,
+      });
+    }
+    if (scenarioCfg?.updatePlanDag && typeof scenarioCfg.updatePlanDag === 'object') {
+      await invoke('update_plan_dag', scenarioCfg.updatePlanDag);
+    }
+  } else {
+    await invoke('list_roster_agents', { includeUnavailable: false });
+  }
+
+  const summary = calls.map((c) => `${c.toolName}:${c.ok ? 'ok' : 'err'}`).join(', ');
+  return {
+    ok: calls.every((c) => c.ok),
+    calls,
+    replyText: scenarioCfg?.replyText || (summary.length > 0 ? `Planner MCP phase complete (${summary}).` : 'Planner MCP turn acknowledged.'),
+  };
 }

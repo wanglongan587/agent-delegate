@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
+import path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 
 const DEFAULT_PROTOCOL_VERSION = '2025-03-26';
@@ -96,6 +97,171 @@ export function resolveMcpServerFromConfigs(mcpConfigArgs, preferredServerKey = 
   }
 
   return allServers.values().next().value ?? null;
+}
+
+function unquoteTomlToken(raw) {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (typeof parsed === 'string') {
+        return parsed;
+      }
+    } catch {
+      return trimmed.slice(1, -1);
+    }
+  }
+  if (trimmed.startsWith("'") && trimmed.endsWith("'")) {
+    return trimmed.slice(1, -1);
+  }
+  return trimmed;
+}
+
+function splitTopLevelTomlKeyValue(line) {
+  const eqIdx = line.indexOf('=');
+  if (eqIdx <= 0) {
+    return null;
+  }
+  return {
+    key: unquoteTomlToken(line.slice(0, eqIdx)),
+    value: unquoteTomlToken(line.slice(eqIdx + 1)),
+  };
+}
+
+/**
+ * Parses `[mcp_servers."<name>"]` and `[mcp_servers."<name>".http_headers]` from a Codex
+ * `config.toml` file written by `SandboxMounter`.
+ */
+export function resolveMcpServerFromTomlText(tomlText, preferredServerKey = null) {
+  if (typeof tomlText !== 'string' || tomlText.trim().length === 0) {
+    return null;
+  }
+
+  const servers = new Map();
+  let currentServer = null;
+  let currentSection = null;
+
+  for (const rawLine of tomlText.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (line.length === 0 || line.startsWith('#')) {
+      continue;
+    }
+    const headerMatch = /^\[([^\]]+)\]$/.exec(line);
+    if (headerMatch && headerMatch[1]) {
+      const section = headerMatch[1].trim();
+      const hdrSub = /^mcp_servers\.(.+)\.http_headers$/.exec(section);
+      const srvSub = /^mcp_servers\.(.+)$/.exec(section);
+      if (hdrSub && hdrSub[1]) {
+        const name = unquoteTomlToken(hdrSub[1]);
+        if (!servers.has(name)) {
+          servers.set(name, { name, url: '', headers: {} });
+        }
+        currentServer = servers.get(name);
+        currentSection = 'http_headers';
+      } else if (srvSub && srvSub[1] && !srvSub[1].includes('.env')) {
+        const name = unquoteTomlToken(srvSub[1]);
+        if (!servers.has(name)) {
+          servers.set(name, { name, url: '', headers: {} });
+        }
+        currentServer = servers.get(name);
+        currentSection = 'server';
+      } else {
+        currentServer = null;
+        currentSection = null;
+      }
+      continue;
+    }
+
+    if (!currentServer) {
+      continue;
+    }
+    const kv = splitTopLevelTomlKeyValue(line);
+    if (!kv) {
+      continue;
+    }
+    if (currentSection === 'server' && kv.key === 'url' && kv.value.trim().length > 0) {
+      currentServer.url = kv.value.trim();
+    } else if (currentSection === 'http_headers' && kv.key.length > 0) {
+      currentServer.headers[kv.key] = kv.value;
+    }
+  }
+
+  const valid = new Map();
+  for (const [name, entry] of servers.entries()) {
+    if (entry.url.length > 0) {
+      valid.set(name, entry);
+    }
+  }
+  if (valid.size === 0) {
+    return null;
+  }
+  if (preferredServerKey) {
+    if (valid.has(preferredServerKey)) {
+      return valid.get(preferredServerKey);
+    }
+    const hyphenVariant = preferredServerKey.replace(/_/g, '-');
+    if (valid.has(hyphenVariant)) {
+      return valid.get(hyphenVariant);
+    }
+    const underscoreVariant = preferredServerKey.replace(/-/g, '_');
+    if (valid.has(underscoreVariant)) {
+      return valid.get(underscoreVariant);
+    }
+  }
+  return valid.values().next().value ?? null;
+}
+
+/**
+ * Resolves the daemon Streamable HTTP MCP server `{ name, url, headers }` from:
+ * 1. Explicit `mcpConfigs` (`--mcp-config` args or paths)
+ * 2. `MCP_CONFIG_PATH` / `CLAUDE_MCP_CONFIG` (`mcp-config.json`)
+ * 3. `CODEX_HOME/config.toml`
+ * 4. `OPENCODE_CONFIG` / `OPENCODE_CONFIG_DIR/opencode.json`
+ */
+export function resolveMcpServerFromEnv(
+  env = process.env,
+  preferredServerKey = null,
+  extraConfigs = [],
+) {
+  if (Array.isArray(extraConfigs) && extraConfigs.length > 0) {
+    const fromArgs = resolveMcpServerFromConfigs(extraConfigs, preferredServerKey);
+    if (fromArgs) {
+      return fromArgs;
+    }
+  }
+
+  const candidateJsonPaths = [];
+  for (const key of ['MCP_CONFIG_PATH', 'CLAUDE_MCP_CONFIG', 'OPENCODE_CONFIG']) {
+    const val = typeof env?.[key] === 'string' ? env[key].trim() : '';
+    if (val.length > 0) {
+      candidateJsonPaths.push(val);
+    }
+  }
+  if (typeof env?.OPENCODE_CONFIG_DIR === 'string' && env.OPENCODE_CONFIG_DIR.trim().length > 0) {
+    candidateJsonPaths.push(path.join(path.resolve(env.OPENCODE_CONFIG_DIR.trim()), 'opencode.json'));
+  }
+
+  if (candidateJsonPaths.length > 0) {
+    const fromJson = resolveMcpServerFromConfigs(candidateJsonPaths, preferredServerKey);
+    if (fromJson) {
+      return fromJson;
+    }
+  }
+
+  if (typeof env?.CODEX_HOME === 'string' && env.CODEX_HOME.trim().length > 0) {
+    const tomlPath = path.join(path.resolve(env.CODEX_HOME.trim()), 'config.toml');
+    try {
+      const text = fs.readFileSync(tomlPath, 'utf8');
+      const fromToml = resolveMcpServerFromTomlText(text, preferredServerKey);
+      if (fromToml) {
+        return fromToml;
+      }
+    } catch {
+      // Ignore missing or unreadable CODEX_HOME/config.toml.
+    }
+  }
+
+  return null;
 }
 
 function parseSseFrames(text, targetId) {
@@ -458,6 +624,152 @@ export async function callMcpApproveTool({
       message: typeof output.message === 'string' && output.message.length > 0
         ? output.message
         : 'Permission denied',
+    };
+  } finally {
+    if (initRes.mcpSessionId) {
+      sendDeleteBestEffort(url, sessionHeaders);
+    }
+  }
+}
+
+/**
+ * Executes a generic Streamable HTTP MCP 3-step call (`initialize` -> `notifications/initialized`
+ * -> `tools/call`) against `/mcp` and returns the parsed JSON-RPC/tool outcome.
+ */
+export async function callMcpTool({
+  url,
+  headers = {},
+  toolName,
+  arguments: toolArgs = {},
+  clientName = 'fake-cli',
+  clientVersion = '1.0.0',
+  signal,
+  timeoutMs,
+}) {
+  const initRes = await postJsonRpc({
+    url,
+    headers,
+    expectId: 1,
+    signal,
+    timeoutMs: 10000,
+    body: {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {
+        protocolVersion: DEFAULT_PROTOCOL_VERSION,
+        capabilities: {},
+        clientInfo: {
+          name: clientName,
+          version: clientVersion,
+        },
+      },
+    },
+  });
+
+  if (initRes.statusCode < 200 || initRes.statusCode >= 300) {
+    return {
+      ok: false,
+      statusCode: initRes.statusCode,
+      message: `MCP initialize failed with HTTP ${initRes.statusCode}`,
+    };
+  }
+
+  const negotiatedVersion =
+    typeof initRes.message?.result?.protocolVersion === 'string'
+      ? initRes.message.result.protocolVersion
+      : DEFAULT_PROTOCOL_VERSION;
+
+  const sessionHeaders = {
+    ...headers,
+    'MCP-Protocol-Version': negotiatedVersion,
+    ...(initRes.mcpSessionId ? { 'Mcp-Session-Id': initRes.mcpSessionId } : {}),
+  };
+
+  try {
+    await postJsonRpc({
+      url,
+      headers: sessionHeaders,
+      signal,
+      timeoutMs: 10000,
+      body: {
+        jsonrpc: '2.0',
+        method: 'notifications/initialized',
+        params: {},
+      },
+    });
+
+    const callRes = await postJsonRpc({
+      url,
+      headers: sessionHeaders,
+      expectId: 2,
+      signal,
+      ...(typeof timeoutMs === 'number' && timeoutMs > 0 ? { timeoutMs } : {}),
+      body: {
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: {
+          name: toolName,
+          arguments:
+            toolArgs && typeof toolArgs === 'object' && !Array.isArray(toolArgs) ? toolArgs : {},
+        },
+      },
+    });
+
+    if (callRes.statusCode < 200 || callRes.statusCode >= 300 || !callRes.message) {
+      return {
+        ok: false,
+        statusCode: callRes.statusCode,
+        message: `MCP tools/call failed with HTTP ${callRes.statusCode}`,
+      };
+    }
+
+    if (callRes.message.error) {
+      return {
+        ok: false,
+        statusCode: callRes.statusCode,
+        rpcError: callRes.message.error,
+        message:
+          typeof callRes.message.error?.message === 'string' &&
+          callRes.message.error.message.length > 0
+            ? callRes.message.error.message
+            : `MCP JSON-RPC error during ${toolName}`,
+      };
+    }
+
+    const result = callRes.message.result ?? {};
+    const textBlock = Array.isArray(result.content)
+      ? result.content.find((c) => c && c.type === 'text' && typeof c.text === 'string')
+      : null;
+    const rawText = textBlock ? textBlock.text : '';
+
+    if (result.isError === true) {
+      return {
+        ok: false,
+        statusCode: callRes.statusCode,
+        isError: true,
+        result,
+        text: rawText,
+        message: rawText || `${toolName} returned an error result`,
+      };
+    }
+
+    let structuredContent = result.structuredContent;
+    if (!structuredContent && rawText.length > 0) {
+      try {
+        structuredContent = JSON.parse(rawText);
+      } catch {
+        structuredContent = undefined;
+      }
+    }
+
+    return {
+      ok: true,
+      statusCode: callRes.statusCode,
+      result,
+      structuredContent,
+      text: rawText,
     };
   } finally {
     if (initRes.mcpSessionId) {

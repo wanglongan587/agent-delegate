@@ -1,11 +1,14 @@
 #!/usr/bin/env node
 import path from 'node:path';
 import readline from 'node:readline';
+import { callMcpTool, resolveMcpServerFromEnv } from './mcp-http-client.mjs';
 import {
+  applyConfinedWorktreeWrite,
   buildCodexQuotaResult,
   buildGiantPayload,
   buildGroupRouteReply,
   buildRequirementCardReply,
+  executePlannerMcpTurn,
   expandEqualsFlags,
   generateSafeSessionId,
   getFallbackTempStateDir,
@@ -13,7 +16,9 @@ import {
   processResumeMemoryTurn,
   readAllStdinUtf8,
   readJsonFileSafe,
+  resolveAllowPathsViolationSpec,
   resolveScenario,
+  resolveWorktreeEditSpec,
   safeErrorMessage,
   sanitizeSessionStorageKey,
   shouldAutoResumeMemory,
@@ -695,6 +700,79 @@ async function runAppServer(opts) {
         return;
       }
 
+      if (scenario === 'planner-mcp') {
+        const mcpServer = resolveMcpServerFromEnv(process.env, 'agent-delegate');
+        const res = await executePlannerMcpTurn({
+          prompt: promptText,
+          scenarioCfg,
+          mcpServer,
+          callMcpTool,
+          clientName: 'fake-codex',
+          signal: abortController.signal,
+        });
+        await sendRpc({
+          method: 'item/agentMessage/delta',
+          params: { threadId, turnId, itemId: 'msg_pln_mcp', delta: res.replyText },
+        });
+        await sendRpc({
+          method: 'turn/completed',
+          params: { threadId, turnId, turn: { id: turnId, status: 'completed' } },
+        });
+        return;
+      }
+
+      if (scenario === 'worktree-edit' || scenario === 'allow-paths-violation') {
+        const spec =
+          scenario === 'allow-paths-violation'
+            ? resolveAllowPathsViolationSpec(promptText, scenarioCfg)
+            : resolveWorktreeEditSpec(promptText, scenarioCfg);
+        const targetCwd = threadState.cwd || process.cwd();
+        const writeRes = applyConfinedWorktreeWrite({
+          cwd: targetCwd,
+          relPath: spec.relPath,
+          content: spec.content,
+        });
+        const itemId = 'cmd_wt_edit';
+        const cmdLabel = `write ${spec.relPath}`;
+        await sendRpc({
+          method: 'item/started',
+          params: {
+            threadId,
+            turnId,
+            item: { id: itemId, type: 'commandExecution', command: cmdLabel, status: 'inProgress' },
+          },
+        });
+        await sendRpc({
+          method: 'item/completed',
+          params: {
+            threadId,
+            turnId,
+            item: {
+              id: itemId,
+              type: 'commandExecution',
+              command: cmdLabel,
+              aggregatedOutput: writeRes.ok ? `Wrote ${writeRes.relPath}\n` : `${writeRes.error}\n`,
+              exitCode: writeRes.ok ? 0 : 1,
+              status: writeRes.ok ? 'completed' : 'failed',
+            },
+          },
+        });
+        const reply =
+          scenarioCfg.replyText ||
+          (writeRes.ok
+            ? `Wrote ${writeRes.relPath} (${writeRes.bytesWritten} bytes).`
+            : `Skipped unsafe write: ${writeRes.error}`);
+        await sendRpc({
+          method: 'item/agentMessage/delta',
+          params: { threadId, turnId, itemId: 'msg_wt_edit', delta: reply },
+        });
+        await sendRpc({
+          method: 'turn/completed',
+          params: { threadId, turnId, turn: { id: turnId, status: 'completed' } },
+        });
+        return;
+      }
+
       // Default: happy-chat
       const cleaned = stripScenarioMarkers(promptText);
       const reply =
@@ -1189,6 +1267,64 @@ async function runExec(opts) {
     await writeJsonLine({
       type: 'turn.completed',
       usage: { input_tokens: 90, cached_input_tokens: 0, output_tokens: 40 },
+    });
+    return;
+  }
+
+  if (scenario === 'planner-mcp') {
+    const mcpServer = resolveMcpServerFromEnv(process.env, 'agent-delegate');
+    const res = await executePlannerMcpTurn({
+      prompt: promptText,
+      scenarioCfg,
+      mcpServer,
+      callMcpTool,
+      clientName: 'fake-codex',
+      signal: abortController.signal,
+    });
+    await writeJsonLine({
+      type: 'item.completed',
+      item: { id: 'item_pln_mcp', type: 'agent_message', text: res.replyText },
+    });
+    await writeJsonLine({
+      type: 'turn.completed',
+      usage: { input_tokens: 100, cached_input_tokens: 0, output_tokens: 40 },
+    });
+    return;
+  }
+
+  if (scenario === 'worktree-edit' || scenario === 'allow-paths-violation') {
+    const spec =
+      scenario === 'allow-paths-violation'
+        ? resolveAllowPathsViolationSpec(promptText, scenarioCfg)
+        : resolveWorktreeEditSpec(promptText, scenarioCfg);
+    const writeRes = applyConfinedWorktreeWrite({
+      cwd: opts.cd || process.cwd(),
+      relPath: spec.relPath,
+      content: spec.content,
+    });
+    await writeJsonLine({
+      type: 'item.completed',
+      item: {
+        id: 'item_wt_cmd',
+        type: 'command_execution',
+        command: `write ${spec.relPath}`,
+        aggregated_output: writeRes.ok ? `Wrote ${writeRes.relPath}\n` : `${writeRes.error}\n`,
+        exit_code: writeRes.ok ? 0 : 1,
+        status: writeRes.ok ? 'completed' : 'failed',
+      },
+    });
+    const reply =
+      scenarioCfg.replyText ||
+      (writeRes.ok
+        ? `Wrote ${writeRes.relPath} (${writeRes.bytesWritten} bytes).`
+        : `Skipped unsafe write: ${writeRes.error}`);
+    await writeJsonLine({
+      type: 'item.completed',
+      item: { id: 'item_wt_msg', type: 'agent_message', text: reply },
+    });
+    await writeJsonLine({
+      type: 'turn.completed',
+      usage: { input_tokens: 95, cached_input_tokens: 0, output_tokens: 30 },
     });
     return;
   }
