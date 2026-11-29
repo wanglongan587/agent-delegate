@@ -2818,4 +2818,432 @@ describe('F6 & F8: 3-Tier Process Tree Supervisor, Subreaper & Startup Crash Rec
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it('W2 L1 regression: Tier 3 process_group NATURAL leader exit sweeps a same-pgid SIGTERM-ignoring DEVNULL descendant; status stays completed/stopRequested=false from the LEADER exit code', { timeout: 20_000 }, async () => {
+    if (process.platform !== 'linux') {
+      return;
+    }
+    const tmp = makeTempDir('ad-w2-l1-natural-');
+    let store: SqliteStore | undefined;
+    const cleanupPids: number[] = [];
+
+    const isPidEsrch = (target: number): boolean => {
+      try {
+        process.kill(target, 0);
+        return false;
+      } catch (err) {
+        return (err as NodeJS.ErrnoException | null)?.code === 'ESRCH';
+      }
+    };
+
+    // Leader spawns a SIGTERM-ignoring child in the SAME pgid (detached: false, stdio: 'ignore'), reports
+    // the child's pgrp as read from /proc (race-free proof of same-pgid membership), and exits 0 naturally.
+    // Pre-fix: wait() resolves `completed` while the descendant lives.
+    const leaderScript = `
+      const { spawn } = require('node:child_process');
+      const fs = require('node:fs');
+      const sub = spawn(
+        process.execPath,
+        ['-e', 'process.on("SIGTERM", () => {}); setInterval(() => {}, 1000);'],
+        { detached: false, stdio: 'ignore' }
+      );
+      sub.unref();
+      const stat = fs.readFileSync('/proc/' + sub.pid + '/stat', 'utf8');
+      const subPgrp = Number(stat.slice(stat.lastIndexOf(')') + 1).trim().split(/\\s+/)[1]);
+      const line = JSON.stringify({ leaderPid: process.pid, subchildPid: sub.pid, subPgrp });
+      process.stdout.write(line + '\\n', () => process.exit(0));
+    `;
+
+    try {
+      const { paths } = initializeStateRoot(path.join(tmp, 'state'));
+      store = new SqliteStore({ dbPath: paths.dbPath });
+      const supervisor = new ProcessSupervisor({
+        statePaths: paths,
+        processRunsRepo: store.repos.processRuns,
+        eventsRepo: store.repos.eventsLog,
+        backend: 'process_group',
+      });
+
+      let info: { leaderPid: number; subchildPid: number; subPgrp: number } | null = null;
+      const handle = await supervisor.spawnManaged({
+        runId: 'run_w2_l1_natural_exit',
+        backend: 'process_group',
+        command: process.execPath,
+        args: ['-e', leaderScript],
+        cwd: tmp,
+        graceMs: 300,
+        naturalExitGraceMs: 300,
+        onStdoutLine: (frame) => {
+          info = JSON.parse(frame.line) as { leaderPid: number; subchildPid: number; subPgrp: number };
+        },
+      });
+
+      // The leader exits immediately; make sure we observed the descendant pid before the sweep kills it.
+      assert.equal(await waitForCondition(() => info !== null, 5000), true, 'leader must report descendant pid');
+      const leaderPid = info!.leaderPid;
+      const subPid = info!.subchildPid;
+      cleanupPids.push(leaderPid, subPid);
+      assert.equal(handle.pgid, leaderPid, 'leader must be its own process group leader');
+      assert.equal(info!.subPgrp, leaderPid, 'descendant must share the leader pgid (leader-verified via /proc)');
+
+      const settled = await Promise.race([
+        handle.wait().then((r) => r),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000)),
+      ]);
+      assert.notEqual(settled, null, 'wait() must resolve after natural leader exit (bounded by 5s)');
+      const exit = settled!;
+      assert.equal(exit.status, 'completed');
+      assert.equal(exit.exitCode, 0);
+      assert.equal(exit.signal, null);
+      assert.equal(exit.stopRequested, false);
+      assert.equal(exit.timedOut, false);
+      assert.equal(supervisor.activeCount, 0);
+      assert.equal(isPidEsrch(leaderPid), true, `leader (${leaderPid}) must be dead`);
+      assert.equal(
+        isPidEsrch(subPid),
+        true,
+        `same-pgid SIGTERM-ignoring descendant (${subPid}) MUST be swept on natural leader exit`,
+      );
+      const dbRow = store.repos.processRuns.findById('run_w2_l1_natural_exit');
+      assert.equal(dbRow?.status, 'completed');
+      assert.equal(dbRow?.stopRequested, false);
+      assert.equal(dbRow?.exitCode, 0);
+    } finally {
+      for (const pid of cleanupPids) {
+        safeForceKill(pid);
+      }
+      store?.close();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('W2 L2 regression: Tier 3 natural exit with a stdio-INHERITING same-pgid descendant still resolves wait() within the naturalExitGraceMs bound with true leader exit facts and no lost stdout', { timeout: 20_000 }, async () => {
+    if (process.platform !== 'linux') {
+      return;
+    }
+    const tmp = makeTempDir('ad-w2-l2-inherit-');
+    let store: SqliteStore | undefined;
+    const cleanupPids: number[] = [];
+
+    const isPidEsrch = (target: number): boolean => {
+      try {
+        process.kill(target, 0);
+        return false;
+      } catch (err) {
+        return (err as NodeJS.ErrnoException | null)?.code === 'ESRCH';
+      }
+    };
+
+    // The descendant inherits the leader's stdout/stderr pipes and ignores SIGTERM; the leader exits 0.
+    // Pre-fix: childClosed ('close') never fires because the pipe write ends stay open -> wait() hangs forever.
+    const leaderScript = `
+      const { spawn } = require('node:child_process');
+      const fs = require('node:fs');
+      const sub = spawn(
+        process.execPath,
+        ['-e', 'process.on("SIGTERM", () => {}); setInterval(() => {}, 1000);'],
+        { detached: false, stdio: 'inherit' }
+      );
+      sub.unref();
+      const stat = fs.readFileSync('/proc/' + sub.pid + '/stat', 'utf8');
+      const subPgrp = Number(stat.slice(stat.lastIndexOf(')') + 1).trim().split(/\\s+/)[1]);
+      const line = JSON.stringify({ leaderPid: process.pid, subchildPid: sub.pid, subPgrp });
+      // Wait for the pipe flush before exiting so neither line is lost/truncated by process.exit().
+      process.stdout.write(line + '\\nLAST-LINE-NO-NEWLINE', () => process.exit(0));
+    `;
+
+    try {
+      const { paths } = initializeStateRoot(path.join(tmp, 'state'));
+      store = new SqliteStore({ dbPath: paths.dbPath });
+      const supervisor = new ProcessSupervisor({
+        statePaths: paths,
+        processRunsRepo: store.repos.processRuns,
+        eventsRepo: store.repos.eventsLog,
+        backend: 'process_group',
+      });
+
+      let info: { leaderPid: number; subchildPid: number; subPgrp: number } | null = null;
+      const lines: string[] = [];
+      const handle = await supervisor.spawnManaged({
+        runId: 'run_w2_l2_inherit_hang',
+        backend: 'process_group',
+        command: process.execPath,
+        args: ['-e', leaderScript],
+        cwd: tmp,
+        graceMs: 300,
+        naturalExitGraceMs: 300,
+        onStdoutLine: (frame) => {
+          lines.push(frame.line);
+          if (frame.line.startsWith('{')) {
+            info = JSON.parse(frame.line) as { leaderPid: number; subchildPid: number; subPgrp: number };
+          }
+        },
+      });
+      assert.equal(handle.pgid, handle.pid, 'leader must be its own process group leader');
+      assert.equal(await waitForCondition(() => info !== null, 5000), true, 'leader must report descendant pid');
+      const leaderPid = info!.leaderPid;
+      const subPid = info!.subchildPid;
+      cleanupPids.push(leaderPid, subPid);
+      assert.equal(info!.subPgrp, leaderPid, 'descendant must share the leader pgid (leader-verified via /proc)');
+
+      const t0 = Date.now();
+      const settled = await Promise.race([
+        handle.wait().then((r) => r),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000)),
+      ]);
+      const elapsedMs = Date.now() - t0;
+      assert.notEqual(settled, null, 'wait() MUST resolve despite the pipe-inheriting descendant (bounded by 5s)');
+      const exit = settled!;
+      assert.equal(exit.status, 'completed');
+      assert.equal(exit.exitCode, 0);
+      assert.equal(exit.signal, null);
+      assert.equal(exit.stopRequested, false);
+      assert.equal(exit.timedOut, false);
+      assert.equal(supervisor.activeCount, 0);
+      // Bound: leader exit + naturalExitGraceMs sweep + naturalExitGraceMs drain, plus scheduling slack.
+      assert.equal(elapsedMs < 2500, true, `wait() resolved in ${elapsedMs}ms; expected well under 2500ms`);
+      assert.equal(isPidEsrch(leaderPid), true, 'leader must be dead');
+      assert.equal(
+        isPidEsrch(subPid),
+        true,
+        `stdio-inheriting SIGTERM-ignoring descendant (${subPid}) MUST be dead after wait() resolves`,
+      );
+      // Buffered output: the non-LF-terminated final line is still flushed into the framed log.
+      assert.equal(lines.length, 2);
+      assert.deepEqual(JSON.parse(lines[0]!), { leaderPid, subchildPid: subPid, subPgrp: leaderPid });
+      assert.equal(lines[1], 'LAST-LINE-NO-NEWLINE');
+      assert.equal(fs.readFileSync(exit.logPath, 'utf8'), `${lines[0]}\nLAST-LINE-NO-NEWLINE`);
+      const dbRow = store.repos.processRuns.findById('run_w2_l2_inherit_hang');
+      assert.equal(dbRow?.status, 'completed');
+      assert.equal(dbRow?.exitCode, 0);
+      assert.equal(dbRow?.stopRequested, false);
+    } finally {
+      for (const pid of cleanupPids) {
+        safeForceKill(pid);
+      }
+      store?.close();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('W2 controls: stdio-inheriting same-pgid descendant on process_group + explicit stop() still yields stopped/reaped, and the identical natural-exit tree under subreaper still reaps and resolves', { timeout: 30_000 }, async () => {
+    if (process.platform !== 'linux') {
+      return;
+    }
+    const tmp = makeTempDir('ad-w2-controls-');
+    let store: SqliteStore | undefined;
+    const cleanupPids: number[] = [];
+
+    const isPidEsrch = (target: number): boolean => {
+      try {
+        process.kill(target, 0);
+        return false;
+      } catch (err) {
+        return (err as NodeJS.ErrnoException | null)?.code === 'ESRCH';
+      }
+    };
+
+    // Shared tree: leader + stdio:'inherit' SIGTERM-ignoring same-pgid child. `exitNow` chooses natural exit.
+    const buildLeaderScript = (exitNow: boolean): string => `
+      const { spawn } = require('node:child_process');
+      const sub = spawn(
+        process.execPath,
+        ['-e', 'process.on("SIGTERM", () => {}); setInterval(() => {}, 1000);'],
+        { detached: false, stdio: 'inherit' }
+      );
+      sub.unref();
+      const line = JSON.stringify({ leaderPid: process.pid, subchildPid: sub.pid }) + '\\n';
+      ${exitNow
+        ? 'process.stdout.write(line, () => process.exit(0));'
+        : 'process.stdout.write(line); setInterval(() => {}, 1000);'}
+    `;
+
+    try {
+      const { paths } = initializeStateRoot(path.join(tmp, 'state'));
+      store = new SqliteStore({ dbPath: paths.dbPath });
+
+      // Control A: process_group, inherit + explicit stop(300) while the leader is alive -> stopped, reaped.
+      const pgSupervisor = new ProcessSupervisor({
+        statePaths: paths,
+        processRunsRepo: store.repos.processRuns,
+        eventsRepo: store.repos.eventsLog,
+        backend: 'process_group',
+      });
+      let infoA: { leaderPid: number; subchildPid: number } | null = null;
+      const handleA = await pgSupervisor.spawnManaged({
+        runId: 'run_w2_ctrl_pg_stop',
+        backend: 'process_group',
+        command: process.execPath,
+        args: ['-e', buildLeaderScript(false)],
+        cwd: tmp,
+        graceMs: 300,
+        naturalExitGraceMs: 300,
+        onStdoutLine: (frame) => {
+          infoA = JSON.parse(frame.line) as { leaderPid: number; subchildPid: number };
+        },
+      });
+      assert.equal(await waitForCondition(() => infoA !== null, 5000), true);
+      cleanupPids.push(infoA!.leaderPid, infoA!.subchildPid);
+      assert.equal(isPidEsrch(infoA!.subchildPid), false, 'descendant alive before stop()');
+      await handleA.stop(300);
+      const exitA = await handleA.wait();
+      assert.equal(exitA.status, 'stopped');
+      assert.equal(exitA.stopRequested, true);
+      assert.equal(exitA.timedOut, false);
+      assert.equal(pgSupervisor.activeCount, 0);
+      assert.equal(isPidEsrch(infoA!.leaderPid), true);
+      assert.equal(isPidEsrch(infoA!.subchildPid), true, 'explicit stop() must still reap the inheriting descendant');
+      assert.equal(store.repos.processRuns.findById('run_w2_ctrl_pg_stop')?.status, 'stopped');
+
+      // Control B: identical NATURAL-exit tree under subreaper -> still reaps and resolves completed.
+      const srSupervisor = new ProcessSupervisor({
+        statePaths: paths,
+        processRunsRepo: store.repos.processRuns,
+        eventsRepo: store.repos.eventsLog,
+        backend: 'subreaper',
+      });
+      let infoB: { leaderPid: number; subchildPid: number } | null = null;
+      const handleB = await srSupervisor.spawnManaged({
+        runId: 'run_w2_ctrl_sr_natural',
+        backend: 'subreaper',
+        command: process.execPath,
+        args: ['-e', buildLeaderScript(true)],
+        cwd: tmp,
+        graceMs: 300,
+        naturalExitGraceMs: 300,
+        onStdoutLine: (frame) => {
+          infoB = JSON.parse(frame.line) as { leaderPid: number; subchildPid: number };
+        },
+      });
+      const settledB = await Promise.race([
+        handleB.wait().then((r) => r),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000)),
+      ]);
+      assert.notEqual(settledB, null, 'subreaper natural exit must resolve wait()');
+      const exitB = settledB!;
+      assert.equal(exitB.status, 'completed');
+      assert.equal(exitB.exitCode, 0);
+      assert.equal(exitB.stopRequested, false);
+      assert.equal(
+        await waitForCondition(() => infoB !== null, 5000),
+        true,
+        'subreaper leader must report descendant pid',
+      );
+      const leaderPidB = infoB!.leaderPid;
+      const subPidB = infoB!.subchildPid;
+      cleanupPids.push(leaderPidB, subPidB);
+      assert.equal(srSupervisor.activeCount, 0);
+      assert.equal(
+        await waitForCondition(() => isPidEsrch(leaderPidB) && isPidEsrch(subPidB), 3000),
+        true,
+        `subreaper natural exit must reap leader (${leaderPidB}) + inheriting descendant (${subPidB})`,
+      );
+      assert.equal(store.repos.processRuns.findById('run_w2_ctrl_sr_natural')?.status, 'completed');
+    } finally {
+      for (const pid of cleanupPids) {
+        safeForceKill(pid);
+      }
+      store?.close();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('W2 L2 bound: natural exit with a pipe-inheriting descendant OUTSIDE the leader pgid (setsid) still resolves wait() completed within the naturalExitGraceMs drain bound, keeps every leader line, and never writes into a closed log', { timeout: 20_000 }, async () => {
+    if (process.platform !== 'linux') {
+      return;
+    }
+    const tmp = makeTempDir('ad-w2-l2-outside-');
+    let store: SqliteStore | undefined;
+    const cleanupPids: number[] = [];
+
+    const isPidEsrch = (target: number): boolean => {
+      try {
+        process.kill(target, 0);
+        return false;
+      } catch (err) {
+        return (err as NodeJS.ErrnoException | null)?.code === 'ESRCH';
+      }
+    };
+
+    // The grandchild is setsid (own pgid) and inherits the leader's pipes, so the same-pgid sweep cannot
+    // reach it: EOF never arrives and only the bounded drain can let wait() resolve.
+    const leaderScript = `
+      const { spawn } = require('node:child_process');
+      const gc = spawn(
+        process.execPath,
+        ['-e', 'process.on("SIGTERM", () => {}); setInterval(() => {}, 1000);'],
+        { detached: true, stdio: 'inherit' }
+      );
+      gc.unref();
+      const line = JSON.stringify({ leaderPid: process.pid, grandchildPid: gc.pid });
+      process.stdout.write(line + '\\nLEADER-LINE-2\\nLEADER-TAIL', () => process.exit(0));
+    `;
+
+    try {
+      const { paths } = initializeStateRoot(path.join(tmp, 'state'));
+      store = new SqliteStore({ dbPath: paths.dbPath });
+      const supervisor = new ProcessSupervisor({
+        statePaths: paths,
+        processRunsRepo: store.repos.processRuns,
+        eventsRepo: store.repos.eventsLog,
+        backend: 'process_group',
+      });
+
+      let info: { leaderPid: number; grandchildPid: number } | null = null;
+      const lines: string[] = [];
+      const handle = await supervisor.spawnManaged({
+        runId: 'run_w2_l2_outside_pgid',
+        backend: 'process_group',
+        command: process.execPath,
+        args: ['-e', leaderScript],
+        cwd: tmp,
+        graceMs: 300,
+        naturalExitGraceMs: 300,
+        onStdoutLine: (frame) => {
+          lines.push(frame.line);
+          if (frame.line.startsWith('{')) {
+            info = JSON.parse(frame.line) as { leaderPid: number; grandchildPid: number };
+          }
+        },
+      });
+      assert.equal(await waitForCondition(() => info !== null, 5000), true, 'leader must report grandchild pid');
+      const leaderPid = info!.leaderPid;
+      const gcPid = info!.grandchildPid;
+      cleanupPids.push(leaderPid, gcPid);
+      assert.notEqual(readProcStat(gcPid)?.pgrp, leaderPid, 'grandchild must be outside the leader pgid');
+
+      const t0 = Date.now();
+      const settled = await Promise.race([
+        handle.wait().then((r) => r),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000)),
+      ]);
+      const elapsedMs = Date.now() - t0;
+      assert.notEqual(settled, null, 'wait() MUST resolve once the drain bound expires');
+      const exit = settled!;
+      assert.equal(exit.status, 'completed');
+      assert.equal(exit.exitCode, 0);
+      assert.equal(exit.signal, null);
+      assert.equal(exit.stopRequested, false);
+      assert.equal(supervisor.activeCount, 0);
+      // Drain bound: must wait ~naturalExitGraceMs for EOF, then give up (not before, not unbounded).
+      assert.equal(elapsedMs >= 250, true, `wait() resolved in ${elapsedMs}ms; the drain must wait for the naturalExitGraceMs budget`);
+      assert.equal(elapsedMs < 2500, true, `wait() resolved in ${elapsedMs}ms; expected well under 2500ms`);
+      assert.equal(isPidEsrch(leaderPid), true, 'leader must be dead');
+      // All three leader lines (incl. the non-LF-terminated tail) are preserved in the framed log.
+      assert.equal(lines.length, 3);
+      assert.ok(lines[0]!.startsWith('{'), 'first framed line must be the JSON pid report');
+      assert.deepEqual(lines.slice(1), ['LEADER-LINE-2', 'LEADER-TAIL']);
+      assert.deepEqual(JSON.parse(lines[0]!), { leaderPid, grandchildPid: gcPid });
+      assert.equal(fs.readFileSync(exit.logPath, 'utf8'), `${lines[0]}\nLEADER-LINE-2\nLEADER-TAIL`);
+      // Give the supervisor a few turns after writers closed: late pipe data must not throw anywhere.
+      await new Promise((r) => setTimeout(r, 100));
+      assert.equal(store.repos.processRuns.findById('run_w2_l2_outside_pgid')?.status, 'completed');
+    } finally {
+      for (const pid of cleanupPids) {
+        safeForceKill(pid);
+      }
+      store?.close();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 });

@@ -584,6 +584,20 @@ export class ProcessSupervisor {
       resolveChildClosed({ code, signal });
     });
 
+    // Leader 'exit' anchor, distinct from childClosed ('close'): Node emits 'close' only after ALL stdio
+    // streams have closed, so a descendant that inherited the leader's stdout/stderr pipe write ends
+    // blocks childClosed indefinitely. 'exit' always fires when the leader itself terminates and carries
+    // the leader's true exit facts.
+    let resolveChildExited!: (info: { code: number | null; signal: NodeJS.Signals | null }) => void;
+    const childExited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
+      (resolve) => {
+        resolveChildExited = resolve;
+      },
+    );
+    child.once('exit', (code, signal) => {
+      resolveChildExited({ code, signal });
+    });
+
     const detachAndDestroyStdio = (): void => {
       child.stdout.removeAllListeners('data');
       child.stderr.removeAllListeners('data');
@@ -886,8 +900,49 @@ export class ProcessSupervisor {
     };
 
     const exitPromise: Promise<ManagedExitResult> = (async () => {
-      const [{ code, signal }] = await Promise.all([childClosed, stdoutEnded, stderrEnded]);
+      // Anchor on the leader's 'exit' (not 'close') so a stdio-inheriting descendant cannot stall teardown.
+      const { code, signal } = await childExited;
       clearWallClockTimer();
+
+      // Natural leader exit on Tier 3: sweep any surviving same-pgid descendants exactly as the explicit
+      // stop() path does (same predicate as teardownSpawnedTree, same reaper). systemd tears down via the
+      // unit and the subreaper wrapper already sweeps on natural exit, so neither is touched here.
+      if (
+        stopPromise === null
+        && backend === 'process_group'
+        && pid !== null
+        && pgid !== null
+        && pgid !== readCurrentProcessPgid()
+        && hasLiveProcessGroupMembers(pgid)
+      ) {
+        await stopProcessGroupTree(pid, pgid, naturalExitGraceMs, childExited).catch(() => {
+          // Keep teardown resilient so writers and DB still finalize cleanly.
+        });
+      }
+
+      // Bounded post-leader drain: 'close' and pipe EOF normally follow immediately, but only give up on
+      // EOF once the grace has expired AND the tree sweep above is complete.
+      let stdioDrained = false;
+      let drainTimer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          Promise.all([childClosed, stdoutEnded, stderrEnded]).then(() => {
+            stdioDrained = true;
+          }),
+          new Promise<void>((resolve) => {
+            drainTimer = setTimeout(resolve, naturalExitGraceMs);
+          }),
+        ]);
+      } finally {
+        if (drainTimer !== undefined) {
+          clearTimeout(drainTimer);
+        }
+      }
+      if (!stdioDrained) {
+        // A descendant outside the swept group still holds the pipe write ends: detach so late data cannot
+        // hit a closed log writer, and destroy our read ends so 'close' can fire.
+        detachAndDestroyStdio();
+      }
 
       const inFlightStop = getInFlightStopPromise();
       if (inFlightStop !== null) {
