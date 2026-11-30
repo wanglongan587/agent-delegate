@@ -168,7 +168,8 @@
 
 .empty-state {
   margin: auto;
-  max-width: 420px;
+  inline-size: min(420px, calc(100% - 2 * var(--space-4)));
+  max-inline-size: 420px;
   padding: var(--space-6);
   border: 1px dashed var(--border-default);
   border-radius: var(--radius-lg);
