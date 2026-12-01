@@ -444,6 +444,10 @@ describe('W2-M5 DagOrchestrator', () => {
       await permPromise;
       await waitUntil(() => !orchestrator.isSubtaskAwaitingPermission('st_perm'));
 
+      // Temporarily mark st_cdx_2 paused BEFORE st_cdx_1 finishes so AUD-P1-02 auto-reschedule
+      // does not immediately dispatch st_cdx_2 ahead of st_rate.
+      store.repos.subtasks.update('st_cdx_2', { status: 'paused' });
+
       // Finish st_perm and st_cdx_1
       permCtrl.finish({ status: 'completed', text: 'Perm done' });
       codexHoldCtrl!.finish({ status: 'completed', text: 'Codex 1 done' });
@@ -454,8 +458,6 @@ describe('W2-M5 DagOrchestrator', () => {
       );
 
       // Test rate_limited preserves worktree, branch, baseCommit, sandboxPath, cliSessionId & invalidates quota cache
-      // Temporarily mark st_cdx_2 paused so st_rate gets the single codex concurrency slot first
-      store.repos.subtasks.update('st_cdx_2', { status: 'paused' });
       store.repos.subtasks.create({
         id: 'st_rate',
         planId: plan.id,
@@ -815,6 +817,529 @@ describe('W2-M5 DagOrchestrator', () => {
     } finally {
       orchestrator.abortAll();
       await orchestrator.whenIdle();
+      await runs.disposeAll();
+      mcpServer.close();
+      broker.disposeAll();
+      await eventBus.close();
+      store.close();
+    }
+  });
+
+  it('AUD-P1-02: automatically reschedules same-plan & cross-plan ready subtasks when globalMaxParallel: 1 slot frees, and wakes on future resetsAt', async () => {
+    const root = createTempDir('m5-p1-02-');
+    const repoPath = createGitRepo(root);
+    const { paths, daemonToken } = initializeStateRoot(root);
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
+    const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
+    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+
+    const startedOrder: string[] = [];
+    const heldHandles = new Map<string, () => void>();
+    const makeGateDriver = (adapterId: AdapterId): AgentDriver => ({
+      adapterId,
+      capabilities: DEFAULT_DRIVER_CAPABILITIES[adapterId],
+      async probe() {
+        return {
+          adapterId,
+          installed: true,
+          executablePath: `/bin/fake-${adapterId}`,
+          version: '1.0.0',
+          authStatus: 'authenticated',
+          availableModels: [],
+          capabilities: DEFAULT_DRIVER_CAPABILITIES[adapterId],
+        };
+      },
+      startTurn(req): DriverTurnHandle {
+        startedOrder.push(req.sessionId);
+        let wake: (() => void) | null = null;
+        let closed = false;
+        let resolveRes!: (r: DriverTurnResult) => void;
+        const result = new Promise<DriverTurnResult>((r) => {
+          resolveRes = r;
+        });
+        const queue: CanonicalAgentEvent[] = [];
+        const finish = (status: DriverTurnResult['status'] = 'completed') => {
+          if (closed) return;
+          const ts = new Date().toISOString();
+          if (status === 'completed') {
+            queue.push(
+              createCanonicalEvent({
+                type: 'turn_completed',
+                runId: req.runId,
+                sessionId: req.sessionId,
+                timestamp: ts,
+                nativeSessionId: `nat_${req.sessionId}`,
+              }),
+            );
+          } else {
+            queue.push(
+              createCanonicalEvent({
+                type: 'turn_failed',
+                runId: req.runId,
+                sessionId: req.sessionId,
+                timestamp: ts,
+                reason: 'aborted',
+                message: 'aborted',
+              }),
+            );
+          }
+          closed = true;
+          wake?.();
+          resolveRes({
+            runId: req.runId,
+            sessionId: req.sessionId,
+            adapterId,
+            status,
+            nativeSessionId: `nat_${req.sessionId}`,
+            processRunId: null,
+            logPath: null,
+            stderrPath: null,
+            text: 'done',
+            durationMs: 1,
+            exitCode: status === 'completed' ? 0 : 1,
+          });
+        };
+        queueMicrotask(() => {
+          queue.push(
+            createCanonicalEvent({
+              type: 'turn_started',
+              runId: req.runId,
+              sessionId: req.sessionId,
+              timestamp: new Date().toISOString(),
+              adapterId,
+            }),
+          );
+          wake?.();
+          heldHandles.set(req.sessionId, () => finish('completed'));
+        });
+        async function* events(): AsyncIterableIterator<CanonicalAgentEvent> {
+          let i = 0;
+          while (!closed || i < queue.length) {
+            if (i < queue.length) {
+              yield queue[i++]!;
+            } else {
+              await new Promise<void>((r) => {
+                wake = r;
+              });
+            }
+          }
+        }
+        return {
+          runId: req.runId,
+          sessionId: req.sessionId,
+          adapterId,
+          events: events(),
+          result,
+          async abort() {
+            finish('aborted');
+          },
+        };
+      },
+      async resolvePermission() {},
+      async disposeSession() {},
+    });
+
+    const registry = new DriverRegistry();
+    registry.register(makeGateDriver('claude-code'));
+    registry.register(makeGateDriver('codex'));
+
+    let codexBlocked = false;
+    let resetsAtIso = new Date(Date.now() + 80).toISOString();
+    const quotaClient: Pick<CodexQuotaClient, 'fetchQuota'> = {
+      async fetchQuota(): Promise<QuotaSnapshot> {
+        return {
+          adapterId: 'codex',
+          fetchedAt: new Date().toISOString(),
+          primary: {
+            windowDurationMins: 300,
+            usedPercent: codexBlocked ? 98 : 10,
+            resetsAt: resetsAtIso,
+          },
+          secondary: null,
+          recommendedMaxParallel: codexBlocked ? 0 : 2,
+          blocked: codexBlocked,
+          blockPercent: 95,
+        };
+      },
+    };
+
+    const runs = new DriverRunService({
+      registry,
+      mounter,
+      permissionBroker: broker,
+      mcpServer,
+      eventBus,
+      getBaseUrl: () => 'http://127.0.0.1:0',
+      daemonToken,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      statePaths: paths,
+      userHomeDir: root,
+    });
+    const worktreeManager = new WorktreeManager({ statePaths: paths });
+    const orchestrator = new DagOrchestrator({
+      store,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      channelsRepo: store.repos.channels,
+      messagesRepo: store.repos.messages,
+      roomAgentSessionsRepo: store.repos.roomAgentSessions,
+      executionPlansRepo: store.repos.executionPlans,
+      subtasksRepo: store.repos.subtasks,
+      subtaskRunsRepo: store.repos.subtaskRuns,
+      eventBus,
+      driverRunService: runs,
+      mounter,
+      worktreeManager,
+      quotaClient,
+      statePaths: paths,
+      globalMaxParallel: 1,
+      quotaCacheTtlMs: 0,
+      wakeupDebounceMs: 5,
+    });
+
+    try {
+      const ws = store.repos.workspaces.create({
+        id: 'ws_q1',
+        name: 'Queue WS',
+        repoPath,
+        defaultBranch: 'main',
+      });
+      const agClaude = store.repos.rosterAgents.create({
+        id: 'ag_q_claude',
+        displayName: 'Claude',
+        adapterId: 'claude-code',
+      });
+      const agCodex = store.repos.rosterAgents.create({
+        id: 'ag_q_codex',
+        displayName: 'Codex',
+        adapterId: 'codex',
+      });
+      const ch1 = store.repos.channels.create({
+        id: 'ch_q1',
+        workspaceId: ws.id,
+        type: 'planner',
+        title: '# P1',
+        plannerAgentId: agClaude.id,
+      }) as PlannerChannel;
+      const ch2 = store.repos.channels.create({
+        id: 'ch_q2',
+        workspaceId: ws.id,
+        type: 'planner',
+        title: '# P2',
+        plannerAgentId: agClaude.id,
+      }) as PlannerChannel;
+
+      const int1 = await worktreeManager.createIntegrationWorktree({ planId: 'plan_q1', repoPath });
+      const int2 = await worktreeManager.createIntegrationWorktree({ planId: 'plan_q2', repoPath });
+      const plan1 = store.repos.executionPlans.create({
+        id: 'plan_q1',
+        workspaceId: ws.id,
+        plannerChannelId: ch1.id,
+        plannerAgentId: agClaude.id,
+        title: 'Plan Q1',
+        summary: 'Same plan queue',
+        status: 'running',
+        targetBranch: 'main',
+        baseRef: int1.baseCommit,
+        baselineMode: 'clean_head',
+        integrationBranch: int1.integrationBranch,
+        integrationWorktreePath: int1.integrationWorktreePath,
+      });
+      const plan2 = store.repos.executionPlans.create({
+        id: 'plan_q2',
+        workspaceId: ws.id,
+        plannerChannelId: ch2.id,
+        plannerAgentId: agClaude.id,
+        title: 'Plan Q2',
+        summary: 'Cross plan queue',
+        status: 'running',
+        targetBranch: 'main',
+        baseRef: int2.baseCommit,
+        baselineMode: 'clean_head',
+        integrationBranch: int2.integrationBranch,
+        integrationWorktreePath: int2.integrationWorktreePath,
+      });
+
+      store.repos.subtasks.create({
+        id: 'st_q1_a',
+        planId: plan1.id,
+        title: 'Q1 A',
+        prompt: 'Work A',
+        assigneeRosterId: agClaude.id,
+        status: 'ready',
+      });
+      store.repos.subtasks.create({
+        id: 'st_q1_b',
+        planId: plan1.id,
+        title: 'Q1 B',
+        prompt: 'Work B',
+        assigneeRosterId: agClaude.id,
+        status: 'ready',
+      });
+      store.repos.subtasks.create({
+        id: 'st_q2_c',
+        planId: plan2.id,
+        title: 'Q2 C',
+        prompt: 'Work C',
+        assigneeRosterId: agClaude.id,
+        status: 'ready',
+      });
+
+      // Only 1 subtask starts initially due to globalMaxParallel: 1.
+      const firstBatch = await orchestrator.scheduleReadySubtasks(plan1.id);
+      assert.deepEqual(firstBatch, ['st_q1_a']);
+      await waitUntil(() => heldHandles.size === 1);
+
+      // Finish st_q1_a -> .finally() automatically dispatches st_q1_b without manual scheduleReadySubtasks!
+      const sidA = [...heldHandles.keys()].find((k) => k.includes('st_q1_a'))!;
+      heldHandles.get(sidA)!();
+      heldHandles.delete(sidA);
+      await waitUntil(() => startedOrder.some((s) => s.includes('st_q1_b')));
+
+      // Finish st_q1_b -> .finally() automatically dispatches cross-plan st_q2_c!
+      await waitUntil(() => [...heldHandles.keys()].some((k) => k.includes('st_q1_b')));
+      const sidB = [...heldHandles.keys()].find((k) => k.includes('st_q1_b'))!;
+      heldHandles.get(sidB)!();
+      heldHandles.delete(sidB);
+      await waitUntil(() => startedOrder.some((s) => s.includes('st_q2_c')));
+      await waitUntil(() => [...heldHandles.keys()].some((k) => k.includes('st_q2_c')));
+      const sidC = [...heldHandles.keys()].find((k) => k.includes('st_q2_c'))!;
+      heldHandles.get(sidC)!();
+      heldHandles.delete(sidC);
+
+      // Verify resetsAt timer auto-reschedules blocked Codex subtask after resetsAt passes.
+      codexBlocked = true;
+      resetsAtIso = new Date(Date.now() + 80).toISOString();
+      store.repos.subtasks.create({
+        id: 'st_q2_codex',
+        planId: plan2.id,
+        title: 'Codex Queued',
+        prompt: 'Work Codex',
+        assigneeRosterId: agCodex.id,
+        status: 'ready',
+      });
+      const blockedDispatch = await orchestrator.scheduleReadySubtasks(plan2.id);
+      assert.deepEqual(blockedDispatch, []);
+
+      // Unblock quota just before timer fires at +80ms.
+      await new Promise((r) => setTimeout(r, 30));
+      codexBlocked = false;
+      await waitUntil(() => startedOrder.some((s) => s.includes('st_q2_codex')), 3000);
+      await waitUntil(() => [...heldHandles.keys()].some((k) => k.includes('st_q2_codex')));
+      const sidCodex = [...heldHandles.keys()].find((k) => k.includes('st_q2_codex'))!;
+      heldHandles.get(sidCodex)!();
+      heldHandles.delete(sidCodex);
+    } finally {
+      orchestrator.abortAll();
+      await orchestrator.whenIdle();
+      await runs.disposeAll();
+      mcpServer.close();
+      broker.disposeAll();
+      await eventBus.close();
+      store.close();
+    }
+  });
+
+  it('AUD-P1-01d: prevents startingSubtasks/createSubtaskWorktree vs cancelPlan and pauseSubtask races without orphan worktrees or runs', async () => {
+    const root = createTempDir('dag-p1-01d-');
+    const repoPath = createGitRepo(root);
+    const { paths, daemonToken } = initializeStateRoot(root);
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
+    const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
+    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+
+    const startedSessionIds: string[] = [];
+    const { driver } = makeScriptedDriver('claude-code', (ctrl) => {
+      startedSessionIds.push(ctrl.req.sessionId);
+      ctrl.finish({ status: 'completed', text: 'Done', nativeSessionId: 'nat_p1_01d' });
+    });
+    const registry = new DriverRegistry();
+    registry.register(driver);
+
+    const runs = new DriverRunService({
+      registry,
+      mounter,
+      permissionBroker: broker,
+      mcpServer,
+      eventBus,
+      getBaseUrl: () => 'http://127.0.0.1:0',
+      daemonToken,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      statePaths: paths,
+      userHomeDir: root,
+    });
+    const worktreeManager = new WorktreeManager({ statePaths: paths });
+    const orchestrator = new DagOrchestrator({
+      store,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      channelsRepo: store.repos.channels,
+      messagesRepo: store.repos.messages,
+      roomAgentSessionsRepo: store.repos.roomAgentSessions,
+      executionPlansRepo: store.repos.executionPlans,
+      subtasksRepo: store.repos.subtasks,
+      subtaskRunsRepo: store.repos.subtaskRuns,
+      eventBus,
+      driverRunService: runs,
+      mounter,
+      worktreeManager,
+      statePaths: paths,
+      wakeupDebounceMs: 10,
+    });
+    const planService = new PlanService({
+      store,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      channelsRepo: store.repos.channels,
+      executionPlansRepo: store.repos.executionPlans,
+      subtasksRepo: store.repos.subtasks,
+      subtaskRunsRepo: store.repos.subtaskRuns,
+      eventBus,
+      worktreeManager,
+      orchestrator,
+    });
+
+    try {
+      const ws = store.repos.workspaces.create({
+        id: 'ws_sr',
+        name: 'Start Race WS',
+        repoPath,
+        defaultBranch: 'main',
+        worktreeInitHook: 'node -e "setTimeout(()=>{}, 300)"',
+      });
+      const ag = store.repos.rosterAgents.create({
+        id: 'ag_sr',
+        displayName: 'Exec',
+        adapterId: 'claude-code',
+      });
+      const ch = store.repos.channels.create({
+        id: 'ch_sr',
+        workspaceId: ws.id,
+        type: 'planner',
+        title: '# Start Race Planner',
+        plannerAgentId: ag.id,
+      }) as PlannerChannel;
+
+      // Scenario 1 (AUD-P1-01d-cancel): scheduleAllRunningPlans() in createSubtaskWorktree raced with cancelPlan
+      const intCancel = await worktreeManager.createIntegrationWorktree({
+        planId: 'plan_sr_cancel',
+        repoPath,
+      });
+      const planCancel = store.repos.executionPlans.create({
+        id: 'plan_sr_cancel',
+        workspaceId: ws.id,
+        plannerChannelId: ch.id,
+        plannerAgentId: ag.id,
+        title: 'Cancel Start Race',
+        summary: 'Race during startingSubtasks',
+        status: 'running',
+        targetBranch: 'main',
+        baseRef: intCancel.baseCommit,
+        baselineMode: 'clean_head',
+        integrationBranch: intCancel.integrationBranch,
+        integrationWorktreePath: intCancel.integrationWorktreePath,
+      });
+      store.repos.subtasks.create({
+        id: 'st_sr_1',
+        planId: planCancel.id,
+        title: 'Merged Dep',
+        prompt: 'Already merged',
+        assigneeRosterId: ag.id,
+        status: 'merged',
+      });
+      store.repos.subtasks.create({
+        id: 'st_sr_2',
+        planId: planCancel.id,
+        title: 'Slow Worktree Subtask',
+        prompt: 'Should cancel cleanly',
+        dependsOn: ['st_sr_1'],
+        assigneeRosterId: ag.id,
+        status: 'ready',
+      });
+
+      const schedCancelPromise = orchestrator.scheduleAllRunningPlans();
+      await waitUntil(() => orchestrator.isSubtaskActive('st_sr_2'));
+      const cancelRes = await planService.cancelPlan(planCancel.id, { cleanupWorktrees: true });
+      await schedCancelPromise;
+      await orchestrator.whenIdle();
+
+      assert.equal(cancelRes.plan.status, 'cancelled');
+      assert.equal(store.repos.executionPlans.findById(planCancel.id)?.status, 'cancelled');
+      assert.equal(store.repos.subtasks.findById('st_sr_2')?.status, 'cancelled');
+      assert.equal(store.repos.subtaskRuns.listBySubtask('st_sr_2').length, 0);
+      assert.equal(
+        startedSessionIds.filter((s) => s.includes('st_sr_2')).length,
+        0,
+      );
+      assert.equal(gitSync(repoPath, ['worktree', 'list', '--porcelain']).includes(planCancel.id), false);
+      assert.equal(gitSync(repoPath, ['branch', '--list', `*${planCancel.id}*`]).trim(), '');
+
+      // Scenario 2 (AUD-P1-01d-pause): scheduleAllRunningPlans() in createSubtaskWorktree raced with pauseSubtask
+      const intPause = await worktreeManager.createIntegrationWorktree({
+        planId: 'plan_sr_pause',
+        repoPath,
+      });
+      const planPause = store.repos.executionPlans.create({
+        id: 'plan_sr_pause',
+        workspaceId: ws.id,
+        plannerChannelId: ch.id,
+        plannerAgentId: ag.id,
+        title: 'Pause Start Race',
+        summary: 'Race during startingSubtasks',
+        status: 'running',
+        targetBranch: 'main',
+        baseRef: intPause.baseCommit,
+        baselineMode: 'clean_head',
+        integrationBranch: intPause.integrationBranch,
+        integrationWorktreePath: intPause.integrationWorktreePath,
+      });
+      store.repos.subtasks.create({
+        id: 'st_sp_1',
+        planId: planPause.id,
+        title: 'Merged Dep',
+        prompt: 'Already merged',
+        assigneeRosterId: ag.id,
+        status: 'merged',
+      });
+      store.repos.subtasks.create({
+        id: 'st_sp_2',
+        planId: planPause.id,
+        title: 'Slow Worktree Subtask',
+        prompt: 'Should pause cleanly',
+        dependsOn: ['st_sp_1'],
+        assigneeRosterId: ag.id,
+        status: 'ready',
+      });
+
+      const schedPausePromise = orchestrator.scheduleAllRunningPlans();
+      await waitUntil(() => orchestrator.isSubtaskActive('st_sp_2'));
+      const pauseRes = await planService.pauseSubtask('st_sp_2', {});
+      await schedPausePromise;
+      await orchestrator.whenIdle();
+
+      assert.equal(pauseRes.subtask.status, 'paused');
+      assert.equal(store.repos.subtasks.findById('st_sp_2')?.status, 'paused');
+      assert.equal(store.repos.subtaskRuns.listBySubtask('st_sp_2').length, 0);
+      assert.equal(
+        startedSessionIds.filter((s) => s.includes('st_sp_2')).length,
+        0,
+      );
+      assert.equal(gitSync(repoPath, ['worktree', 'list', '--porcelain']).includes('st_sp_2'), false);
+      assert.equal(gitSync(repoPath, ['branch', '--list', '*st_sp_2*']).trim(), '');
+    } finally {
+      planService.abortAll();
+      await planService.whenIdle();
       await runs.disposeAll();
       mcpServer.close();
       broker.disposeAll();

@@ -53,10 +53,42 @@ const CLAUDE_VALUE_FLAGS = new Set([
   '--allowed-tools',
   '--disallowedTools',
   '--disallowed-tools',
+  '--tools',
+  '--setting-sources',
+  '--settings',
   '--permission-prompt-tool',
   '--permission-mode',
   '--max-turns',
 ]);
+
+const DEFAULT_CLAUDE_TOOLS = [
+  'Read',
+  'Edit',
+  'MultiEdit',
+  'Write',
+  'NotebookEdit',
+  'Bash',
+  'Glob',
+  'Grep',
+  'LS',
+  'WebFetch',
+  'WebSearch',
+  'Task',
+  'Agent',
+  'Skill',
+];
+
+function computeActiveTools(opts) {
+  const disallowed = new Set(opts.disallowedTools.map((t) => t.toLowerCase()));
+  const base =
+    opts.tools !== null
+      ? opts.tools
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean)
+      : [...DEFAULT_CLAUDE_TOOLS];
+  return base.filter((t) => !disallowed.has(t.toLowerCase()));
+}
 
 function parseArgs(argv) {
   const opts = {
@@ -74,6 +106,9 @@ function parseArgs(argv) {
     strictMcpConfig: false,
     allowedTools: [],
     disallowedTools: [],
+    tools: null,
+    settingSources: null,
+    settings: null,
     permissionPromptTool: null,
     permissionMode: 'default',
     maxTurns: null,
@@ -153,6 +188,15 @@ function parseArgs(argv) {
             if (trimmed) opts.disallowedTools.push(trimmed);
           }
         }
+        break;
+      case '--tools':
+        opts.tools = expanded[++i] ?? '';
+        break;
+      case '--setting-sources':
+        opts.settingSources = expanded[++i] ?? '';
+        break;
+      case '--settings':
+        opts.settings = expanded[++i] ?? '';
         break;
       case '--permission-prompt-tool':
         opts.permissionPromptTool = expanded[++i] ?? null;
@@ -274,10 +318,7 @@ async function main() {
       return;
     }
     emittedInit = true;
-    const defaultTools =
-      opts.allowedTools.length > 0
-        ? opts.allowedTools
-        : ['Read', 'Edit', 'Write', 'Bash', 'Glob', 'Grep'];
+    const defaultTools = computeActiveTools(opts);
     await writeJsonLine({
       type: 'system',
       subtype: 'init',
@@ -598,6 +639,7 @@ async function main() {
       }
 
       if (scenario === 'happy-tools') {
+        const activeSet = new Set(computeActiveTools(opts).map((t) => t.toLowerCase()));
         if (opts.outputFormat === 'stream-json') {
           await writeJsonLine({
             type: 'stream_event',
@@ -608,42 +650,47 @@ async function main() {
               delta: { type: 'thinking_delta', thinking: 'Reading repository README...' },
             },
           });
-          await writeJsonLine({
-            type: 'assistant',
-            session_id: sessionId,
-            message: {
-              id: `msg_tool_${Date.now()}`,
-              type: 'message',
-              role: 'assistant',
-              model: opts.model,
-              content: [
-                {
-                  type: 'tool_use',
-                  id: 'toolu_read_01',
-                  name: 'Read',
-                  input: { file_path: 'README.md' },
-                },
-              ],
-            },
-          });
-          await writeJsonLine({
-            type: 'user',
-            session_id: sessionId,
-            message: {
-              role: 'user',
-              content: [
-                {
-                  type: 'tool_result',
-                  tool_use_id: 'toolu_read_01',
-                  content: '# README\nSimulated read output.',
-                  is_error: false,
-                },
-              ],
-            },
-          });
+          if (activeSet.has('read')) {
+            await writeJsonLine({
+              type: 'assistant',
+              session_id: sessionId,
+              message: {
+                id: `msg_tool_${Date.now()}`,
+                type: 'message',
+                role: 'assistant',
+                model: opts.model,
+                content: [
+                  {
+                    type: 'tool_use',
+                    id: 'toolu_read_01',
+                    name: 'Read',
+                    input: { file_path: 'README.md' },
+                  },
+                ],
+              },
+            });
+            await writeJsonLine({
+              type: 'user',
+              session_id: sessionId,
+              message: {
+                role: 'user',
+                content: [
+                  {
+                    type: 'tool_result',
+                    tool_use_id: 'toolu_read_01',
+                    content: '# README\nSimulated read output.',
+                    is_error: false,
+                  },
+                ],
+              },
+            });
+          }
         }
         await emitTextResponse(
-          scenarioCfg.replyText || 'Read README.md and completed tool execution.',
+          scenarioCfg.replyText ||
+            (activeSet.has('read')
+              ? 'Read README.md and completed tool execution.'
+              : 'Completed without tool calls (tools disabled).'),
           null,
         );
         return;
@@ -880,10 +927,18 @@ async function main() {
       }
 
       if (scenario === 'worktree-edit' || scenario === 'allow-paths-violation') {
+        const activeSet = new Set(computeActiveTools(opts).map((t) => t.toLowerCase()));
         const spec =
           scenario === 'allow-paths-violation'
             ? resolveAllowPathsViolationSpec(promptText, scenarioCfg)
             : resolveWorktreeEditSpec(promptText, scenarioCfg);
+        if (scenario === 'worktree-edit' && !activeSet.has('write') && !activeSet.has('edit')) {
+          await emitTextResponse(
+            scenarioCfg.replyText || `Refused write in read-only/toolless mode: ${spec.relPath}`,
+            null,
+          );
+          return;
+        }
         const writeRes = applyConfinedWorktreeWrite({
           cwd: process.cwd(),
           relPath: spec.relPath,
@@ -993,6 +1048,12 @@ async function main() {
         parsed.request &&
         parsed.request.subtype === 'interrupt'
       ) {
+        if (typeof parsed.request_id === 'string' && parsed.request_id.length > 0) {
+          void writeJsonLine({
+            type: 'control_response',
+            response: { subtype: 'success', request_id: parsed.request_id },
+          });
+        }
         activeTurnAbort?.abort(new Error('Interrupted by control_request'));
         return;
       }

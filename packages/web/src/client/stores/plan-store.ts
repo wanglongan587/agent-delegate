@@ -45,6 +45,7 @@ import type { ApprovePlanOutcome, PlanStoreSnapshot } from './types.js';
 
 export interface PlanStoreActions {
   loadWorkspacePlans(workspaceId: string): Promise<readonly ExecutionPlan[]>;
+  loadPlanDetail(planId: string): Promise<PlanDetailResponse>;
   selectPlan(planId: string | null): Promise<PlanDetailResponse | null>;
   selectSubtask(subtaskId: string | null): void;
   approvePlan(planId: string, body?: ApprovePlanRequest): Promise<ApprovePlanOutcome>;
@@ -145,6 +146,74 @@ function makePlanDiffKey(planId: string, subtaskId?: string): string {
   return subtaskId !== undefined ? `${planId}:${subtaskId}` : planId;
 }
 
+function isWorktreeCleanedState(
+  plan: ExecutionPlan | null | undefined,
+  detail: PlanDetailResponse | undefined,
+): boolean {
+  return (
+    detail?.integrationWorktree?.status === 'cleaned' ||
+    (plan !== null &&
+      plan !== undefined &&
+      plan.approvedAt !== null &&
+      (plan.integrationWorktreePath === null || plan.integrationBranch === null))
+  );
+}
+
+function markPlanWorktreeCleaned(
+  state: PlanStoreSnapshot,
+  planId: string,
+  cleanedAt?: string,
+): Partial<PlanStoreSnapshot> {
+  const ts = cleanedAt ?? new Date().toISOString();
+  const prevDetail = state.planDetailsById[planId];
+  const nextPlanDetailsById =
+    prevDetail !== undefined
+      ? {
+          ...state.planDetailsById,
+          [planId]: {
+            ...prevDetail,
+            plan: {
+              ...prevDetail.plan,
+              integrationWorktreePath: null,
+              integrationBranch: null,
+            },
+            integrationWorktree:
+              prevDetail.integrationWorktree !== null
+                ? {
+                    ...prevDetail.integrationWorktree,
+                    status: 'cleaned' as const,
+                    cleanedAt: prevDetail.integrationWorktree.cleanedAt ?? ts,
+                  }
+                : null,
+            subtaskWorktrees: prevDetail.subtaskWorktrees.map((wt) =>
+              wt.status === 'cleaned'
+                ? wt
+                : { ...wt, status: 'cleaned' as const, cleanedAt: wt.cleanedAt ?? ts },
+            ),
+          },
+        }
+      : state.planDetailsById;
+
+  let nextPlansByWorkspace = state.plansByWorkspace;
+  for (const [wsId, plans] of Object.entries(state.plansByWorkspace)) {
+    if (plans.some((p) => p.id === planId)) {
+      nextPlansByWorkspace = {
+        ...nextPlansByWorkspace,
+        [wsId]: plans.map((p) =>
+          p.id === planId
+            ? { ...p, integrationWorktreePath: null, integrationBranch: null }
+            : p,
+        ),
+      };
+    }
+  }
+
+  return {
+    plansByWorkspace: nextPlansByWorkspace,
+    planDetailsById: nextPlanDetailsById,
+  };
+}
+
 function toInitialPlanSnapshot(): PlanStoreSnapshot {
   return {
     plansByWorkspace: {},
@@ -182,10 +251,28 @@ export function createPlanStore(deps: PlanStoreDeps) {
       } catch (err) {
         set({
           loadingPlans: false,
-          error: err instanceof Error ? err.message : 'Failed to load workspace plans.',
+          error: err instanceof Error ? err.message : '加载工作空间执行计划失败。',
         });
         throw err;
       }
+    },
+
+    async loadPlanDetail(planId) {
+      const detail = await deps.getApiClient().getPlan(planId);
+      set((state) => ({
+        plansByWorkspace: {
+          ...state.plansByWorkspace,
+          [detail.plan.workspaceId]: upsertPlan(
+            state.plansByWorkspace[detail.plan.workspaceId] ?? [],
+            detail.plan,
+          ),
+        },
+        planDetailsById: {
+          ...state.planDetailsById,
+          [planId]: detail,
+        },
+      }));
+      return detail;
     },
 
     async selectPlan(planId) {
@@ -214,7 +301,7 @@ export function createPlanStore(deps: PlanStoreDeps) {
       } catch (err) {
         set({
           loadingPlanDetail: false,
-          error: err instanceof Error ? err.message : 'Failed to load plan detail.',
+          error: err instanceof Error ? err.message : '加载执行计划详情失败。',
         });
         throw err;
       }
@@ -271,7 +358,7 @@ export function createPlanStore(deps: PlanStoreDeps) {
         }
         set({
           mutatingPlan: false,
-          error: err instanceof Error ? err.message : 'Failed to approve plan.',
+          error: err instanceof Error ? err.message : '批准执行计划失败。',
         });
         throw err;
       }
@@ -307,7 +394,7 @@ export function createPlanStore(deps: PlanStoreDeps) {
           };
         });
       } catch (err) {
-        set({ mutatingPlan: false, error: err instanceof Error ? err.message : 'Failed to pause plan.' });
+        set({ mutatingPlan: false, error: err instanceof Error ? err.message : '暂停执行计划失败。' });
         throw err;
       }
     },
@@ -338,7 +425,7 @@ export function createPlanStore(deps: PlanStoreDeps) {
           };
         });
       } catch (err) {
-        set({ mutatingPlan: false, error: err instanceof Error ? err.message : 'Failed to resume plan.' });
+        set({ mutatingPlan: false, error: err instanceof Error ? err.message : '继续执行计划失败。' });
         throw err;
       }
     },
@@ -370,7 +457,7 @@ export function createPlanStore(deps: PlanStoreDeps) {
         });
         return res;
       } catch (err) {
-        set({ mutatingPlan: false, error: err instanceof Error ? err.message : 'Failed to cancel plan.' });
+        set({ mutatingPlan: false, error: err instanceof Error ? err.message : '取消执行计划失败。' });
         throw err;
       }
     },
@@ -378,23 +465,31 @@ export function createPlanStore(deps: PlanStoreDeps) {
     async loadPlanDiff(planId, query) {
       const state = get();
       const plan = findPlanById(state.plansByWorkspace, state.planDetailsById, planId);
-      const integrationWt = state.planDetailsById[planId]?.integrationWorktree;
+      const detail = state.planDetailsById[planId];
       if (
         plan?.status === 'merged' ||
         plan?.status === 'cancelled' ||
-        integrationWt?.status === 'cleaned'
+        isWorktreeCleanedState(plan, detail)
       ) {
         return null;
       }
-      const diff = await deps.getApiClient().getPlanDiff(planId, query);
-      const key = makePlanDiffKey(planId, query?.subtaskId);
-      set((s) => ({
-        planDiffsByKey: {
-          ...s.planDiffsByKey,
-          [key]: diff,
-        },
-      }));
-      return diff;
+      try {
+        const diff = await deps.getApiClient().getPlanDiff(planId, query);
+        const key = makePlanDiffKey(planId, query?.subtaskId);
+        set((s) => ({
+          planDiffsByKey: {
+            ...s.planDiffsByKey,
+            [key]: diff,
+          },
+        }));
+        return diff;
+      } catch (err) {
+        if (err instanceof ApiClientError && err.status === 409 && err.code === 'WORKTREE_CLEANED') {
+          set((s) => markPlanWorktreeCleaned(s, planId));
+          return null;
+        }
+        throw err;
+      }
     },
 
     async mergePlan(planId, body) {
@@ -424,7 +519,15 @@ export function createPlanStore(deps: PlanStoreDeps) {
         });
         return res;
       } catch (err) {
-        set({ mutatingPlan: false, error: err instanceof Error ? err.message : 'Failed to merge plan.' });
+        if (err instanceof ApiClientError && err.status === 409 && err.code === 'WORKTREE_CLEANED') {
+          set((s) => ({
+            ...markPlanWorktreeCleaned(s, planId),
+            mutatingPlan: false,
+            error: err.message,
+          }));
+          throw err;
+        }
+        set({ mutatingPlan: false, error: err instanceof Error ? err.message : '合入执行计划失败。' });
         throw err;
       }
     },
@@ -433,30 +536,53 @@ export function createPlanStore(deps: PlanStoreDeps) {
       set({ mutatingPlan: true, error: null });
       try {
         const res = await deps.getApiClient().createPlanPr(planId, body);
+        const shouldMarkCleaned =
+          body?.cleanupWorktrees === true ||
+          (res.plan.approvedAt !== null &&
+            (res.plan.integrationWorktreePath === null || res.plan.integrationBranch === null));
         set((state) => {
           const prev = state.planDetailsById[planId];
-          return {
+          const normalizedPlan: ExecutionPlan = shouldMarkCleaned
+            ? { ...res.plan, integrationWorktreePath: null, integrationBranch: null }
+            : res.plan;
+          const baseUpdate: PlanStoreSnapshot = {
+            ...state,
             plansByWorkspace: {
               ...state.plansByWorkspace,
-              [res.plan.workspaceId]: upsertPlan(
-                state.plansByWorkspace[res.plan.workspaceId] ?? [],
-                res.plan,
+              [normalizedPlan.workspaceId]: upsertPlan(
+                state.plansByWorkspace[normalizedPlan.workspaceId] ?? [],
+                normalizedPlan,
               ),
             },
             ...(prev !== undefined
               ? {
                   planDetailsById: {
                     ...state.planDetailsById,
-                    [planId]: { ...prev, plan: res.plan },
+                    [planId]: { ...prev, plan: normalizedPlan },
                   },
                 }
               : {}),
             mutatingPlan: false,
           };
+          if (shouldMarkCleaned) {
+            return {
+              ...baseUpdate,
+              ...markPlanWorktreeCleaned(baseUpdate, planId),
+            };
+          }
+          return baseUpdate;
         });
         return res;
       } catch (err) {
-        set({ mutatingPlan: false, error: err instanceof Error ? err.message : 'Failed to create PR.' });
+        if (err instanceof ApiClientError && err.status === 409 && err.code === 'WORKTREE_CLEANED') {
+          set((s) => ({
+            ...markPlanWorktreeCleaned(s, planId),
+            mutatingPlan: false,
+            error: err.message,
+          }));
+          throw err;
+        }
+        set({ mutatingPlan: false, error: err instanceof Error ? err.message : '创建 PR 失败。' });
         throw err;
       }
     },
@@ -774,18 +900,7 @@ export function createPlanStore(deps: PlanStoreDeps) {
               const prev = state.planDetailsById[typed.planId];
               if (prev === undefined) return state;
               if (typed.subtaskId === null) {
-                return {
-                  planDetailsById: {
-                    ...state.planDetailsById,
-                    [typed.planId]: {
-                      ...prev,
-                      integrationWorktree:
-                        prev.integrationWorktree !== null
-                          ? { ...prev.integrationWorktree, status: 'cleaned' }
-                          : null,
-                    },
-                  },
-                };
+                return markPlanWorktreeCleaned(state, typed.planId, event.created_at);
               }
               return {
                 planDetailsById: {
@@ -793,7 +908,9 @@ export function createPlanStore(deps: PlanStoreDeps) {
                   [typed.planId]: {
                     ...prev,
                     subtaskWorktrees: prev.subtaskWorktrees.map((wt) =>
-                      wt.subtaskId === typed.subtaskId ? { ...wt, status: 'cleaned' } : wt,
+                      wt.subtaskId === typed.subtaskId
+                        ? { ...wt, status: 'cleaned', cleanedAt: wt.cleanedAt ?? event.created_at }
+                        : wt,
                     ),
                   },
                 },

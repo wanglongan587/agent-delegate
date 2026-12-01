@@ -11,6 +11,32 @@ export interface SkillsDoctorModalProps {
   readonly initialTab?: SkillsDoctorTab;
 }
 
+function skillSourceLabel(source: string): string {
+  switch (source) {
+    case 'builtin':
+      return '内置';
+    case 'imported':
+      return '已导入';
+    case 'custom':
+      return '自定义';
+    default:
+      return source;
+  }
+}
+
+function authStatusLabel(status: string): string {
+  switch (status) {
+    case 'authenticated':
+      return '已认证';
+    case 'unauthenticated':
+      return '未认证';
+    case 'unknown':
+      return '未知';
+    default:
+      return status;
+  }
+}
+
 export function SkillsDoctorModal({
   open,
   onClose,
@@ -75,7 +101,7 @@ export function SkillsDoctorModal({
         setSkillContent(detail.contentMarkdown);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load skill detail.');
+      setError(err instanceof Error ? err.message : '加载技能详情失败。');
     }
   }
 
@@ -83,7 +109,7 @@ export function SkillsDoctorModal({
     event.preventDefault();
     const trimmedName = skillName.trim();
     if (trimmedName.length === 0 || skillContent.trim().length === 0) {
-      setError('Skill name and SKILL.md content are required.');
+      setError('技能名称与 SKILL.md 内容为必填项。');
       return;
     }
     setBusy(true);
@@ -96,18 +122,18 @@ export function SkillsDoctorModal({
           description: skillDesc.trim(),
           contentMarkdown: skillContent,
         });
-        setStatusMessage(`Updated skill "${trimmedName}".`);
+        setStatusMessage(`已更新技能「${trimmedName}」。`);
       } else {
         await createSkill({
           name: trimmedName,
           description: skillDesc.trim(),
           contentMarkdown: skillContent,
         });
-        setStatusMessage(`Created skill "${trimmedName}".`);
+        setStatusMessage(`已创建技能「${trimmedName}」。`);
         resetSkillForm();
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save skill.');
+      setError(err instanceof Error ? err.message : '保存技能失败。');
     } finally {
       setBusy(false);
     }
@@ -122,7 +148,7 @@ export function SkillsDoctorModal({
         resetSkillForm();
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete skill.');
+      setError(err instanceof Error ? err.message : '删除技能失败。');
     } finally {
       setBusy(false);
     }
@@ -139,7 +165,7 @@ export function SkillsDoctorModal({
         .filter((r) => r.length > 0);
       await scanLocalSkills(roots.length > 0 ? { roots } : undefined);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to scan local skills.');
+      setError(err instanceof Error ? err.message : '扫描本地技能失败。');
     } finally {
       setBusy(false);
     }
@@ -159,9 +185,9 @@ export function SkillsDoctorModal({
           },
         ],
       });
-      setStatusMessage(`Imported "${candidate.name}".`);
+      setStatusMessage(`已导入技能「${candidate.name}」。`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to import skill.');
+      setError(err instanceof Error ? err.message : '导入技能失败。');
     } finally {
       setBusy(false);
     }
@@ -172,9 +198,9 @@ export function SkillsDoctorModal({
     setStatusMessage(null);
     try {
       await refreshDoctor(includeQuota);
-      setStatusMessage('Doctor scan completed.');
+      setStatusMessage('环境体检扫描完成。');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Doctor scan failed.');
+      setError(err instanceof Error ? err.message : '环境体检扫描失败。');
     }
   }
 
@@ -184,16 +210,16 @@ export function SkillsDoctorModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Skills Library & Environment Doctor"
-      subtitle="Centralized SKILL.md assets, local discovery import, and CLI adapter diagnostics."
+      title="技能库与环境体检"
+      subtitle="集中管理 SKILL.md 技能资产、本地发现导入与 CLI 适配器环境诊断。"
       maxWidth={880}
       footer={
         <Button variant="ghost" onClick={onClose}>
-          Close
+          关闭
         </Button>
       }
     >
-      <div className="tabs-row" role="tablist" aria-label="Skills and doctor sections">
+      <div className="tabs-row" role="tablist" aria-label="技能与体检分栏">
         <button
           type="button"
           role="tab"
@@ -201,7 +227,7 @@ export function SkillsDoctorModal({
           className={`tab-pill${tab === 'library' ? ' active' : ''}`}
           onClick={() => setTab('library')}
         >
-          Skill Library ({skills.length})
+          技能库（{skills.length}）
         </button>
         <button
           type="button"
@@ -210,7 +236,7 @@ export function SkillsDoctorModal({
           className={`tab-pill${tab === 'scan' ? ' active' : ''}`}
           onClick={() => setTab('scan')}
         >
-          Scan &amp; Import
+          扫描与导入
         </button>
         <button
           type="button"
@@ -219,7 +245,7 @@ export function SkillsDoctorModal({
           className={`tab-pill${tab === 'doctor' ? ' active' : ''}`}
           onClick={() => setTab('doctor')}
         >
-          Environment Doctor
+          环境体检
         </button>
       </div>
 
@@ -249,9 +275,9 @@ export function SkillsDoctorModal({
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <strong style={{ fontSize: 12 }}>Skills</strong>
+              <strong style={{ fontSize: 12 }}>技能列表</strong>
               <Button size="sm" onClick={resetSkillForm}>
-                + New Skill
+                + 新建技能
               </Button>
             </div>
             {skills.map((skill) => (
@@ -287,7 +313,7 @@ export function SkillsDoctorModal({
                   >
                     /{skill.name}
                   </button>
-                  <Badge>{skill.source}</Badge>
+                  <Badge>{skillSourceLabel(skill.source)}</Badge>
                 </div>
                 {skill.description ? (
                   <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{skill.description}</div>
@@ -299,7 +325,7 @@ export function SkillsDoctorModal({
                       void handleSelectSkill(skill.id);
                     }}
                   >
-                    Inspect
+                    查看
                   </Button>
                   <Button
                     size="sm"
@@ -309,7 +335,7 @@ export function SkillsDoctorModal({
                       void handleDeleteSkill(skill.id);
                     }}
                   >
-                    Delete
+                    删除
                   </Button>
                 </div>
               </div>
@@ -325,12 +351,12 @@ export function SkillsDoctorModal({
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
               <div className="form-field">
                 <label htmlFor="skill-name-input" className="form-label">
-                  Skill Name
+                  技能名称
                 </label>
                 <input
                   id="skill-name-input"
                   className="input mono"
-                  placeholder="e.g. code-review"
+                  placeholder="例如：code-review"
                   value={skillName}
                   onChange={(e) => setSkillName(e.target.value)}
                   required
@@ -338,12 +364,12 @@ export function SkillsDoctorModal({
               </div>
               <div className="form-field">
                 <label htmlFor="skill-desc-input" className="form-label">
-                  Description
+                  简介
                 </label>
                 <input
                   id="skill-desc-input"
                   className="input"
-                  placeholder="Short description"
+                  placeholder="简短说明该技能用途"
                   value={skillDesc}
                   onChange={(e) => setSkillDesc(e.target.value)}
                 />
@@ -352,7 +378,7 @@ export function SkillsDoctorModal({
 
             {activeDetail !== undefined && activeDetail.templateFiles.length > 0 ? (
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                <span className="form-hint">Templates:</span>
+                <span className="form-hint">模板文件：</span>
                 {activeDetail.templateFiles.map((file) => (
                   <Badge key={file} variant="info">
                     {file}
@@ -363,10 +389,10 @@ export function SkillsDoctorModal({
 
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <label htmlFor="skill-content-input" className="form-label">
-                SKILL.md Content
+                SKILL.md 正文
               </label>
               <Button size="sm" onClick={() => setPreviewSkill((p) => !p)}>
-                {previewSkill ? 'Edit Markdown' : 'Preview Markdown'}
+                {previewSkill ? '编辑 Markdown' : '预览 Markdown'}
               </Button>
             </div>
 
@@ -387,7 +413,7 @@ export function SkillsDoctorModal({
                 id="skill-content-input"
                 className="textarea mono"
                 style={{ minHeight: 190 }}
-                placeholder="# Skill Instructions..."
+                placeholder="# 技能使用说明..."
                 value={skillContent}
                 onChange={(e) => setSkillContent(e.target.value)}
                 required
@@ -396,7 +422,7 @@ export function SkillsDoctorModal({
 
             <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
               <Button type="submit" variant="primary" loading={busy}>
-                {selectedSkillId !== null ? 'Update Skill' : 'Create Skill'}
+                {selectedSkillId !== null ? '更新技能' : '创建技能'}
               </Button>
             </div>
           </form>
@@ -406,7 +432,7 @@ export function SkillsDoctorModal({
           <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8, alignItems: 'end' }}>
             <div className="form-field">
               <label htmlFor="scan-roots-input" className="form-label">
-                Custom Scan Roots (optional, comma/newline separated; blank uses ~/.claude/skills, ~/.agents/skills, etc.)
+                自定义扫描目录（选填，逗号或换行分隔；留空默认扫描 ~/.claude/skills、~/.agents/skills 等）
               </label>
               <input
                 id="scan-roots-input"
@@ -423,7 +449,7 @@ export function SkillsDoctorModal({
                 void handleScanSkills();
               }}
             >
-              Scan Local Skills
+              扫描本地技能
             </Button>
           </div>
 
@@ -433,12 +459,12 @@ export function SkillsDoctorModal({
               checked={overwriteImport}
               onChange={(e) => setOverwriteImport(e.target.checked)}
             />
-            <span>Overwrite existing skill on name conflict</span>
+            <span>名称冲突时覆盖已有技能</span>
           </label>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 320, overflowY: 'auto' }}>
             {scannedSkills.length === 0 ? (
-              <span className="form-hint">Click "Scan Local Skills" to discover local SKILL.md directories.</span>
+              <span className="form-hint">点击「扫描本地技能」以发现本地 SKILL.md 目录。</span>
             ) : (
               scannedSkills.map((cand) => (
                 <div
@@ -458,9 +484,9 @@ export function SkillsDoctorModal({
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <strong>{cand.name}</strong>
                       <Badge>{cand.rootLabel}</Badge>
-                      {cand.alreadyImported ? <Badge variant="warning">Already Imported</Badge> : null}
+                      {cand.alreadyImported ? <Badge variant="warning">已导入</Badge> : null}
                       {!cand.valid ? (
-                        <Badge variant="danger">{cand.validationError ?? 'Invalid'}</Badge>
+                        <Badge variant="danger">{cand.validationError ?? '格式无效'}</Badge>
                       ) : null}
                     </div>
                     <span className="form-hint mono">{cand.sourceDir}</span>
@@ -478,7 +504,7 @@ export function SkillsDoctorModal({
                       void handleImportOne(cand);
                     }}
                   >
-                    Import
+                    导入
                   </Button>
                 </div>
               ))
@@ -494,7 +520,7 @@ export function SkillsDoctorModal({
                 checked={includeQuota}
                 onChange={(e) => setIncludeQuota(e.target.checked)}
               />
-              <span>Include live quota check (includeQuota)</span>
+              <span>同时检测实时额度（includeQuota）</span>
             </label>
             <Button
               variant="primary"
@@ -503,12 +529,12 @@ export function SkillsDoctorModal({
                 void handleRunDoctor();
               }}
             >
-              Run Doctor Scan
+              开始环境体检
             </Button>
           </div>
 
           {doctorReport === null ? (
-            <span className="form-hint">No Doctor report cached yet.</span>
+            <span className="form-hint">暂无已缓存的环境体检报告。</span>
           ) : (
             <>
               <div
@@ -524,18 +550,18 @@ export function SkillsDoctorModal({
                 }}
               >
                 <Badge variant={doctorReport.ok ? 'success' : 'warning'}>
-                  Doctor: {doctorReport.ok ? 'Healthy' : 'Issues Detected'}
+                  体检状态：{doctorReport.ok ? '健康' : '发现异常'}
                 </Badge>
                 <Badge>
-                  Host: {doctorReport.host.platform}/{doctorReport.host.arch} (
-                  {doctorReport.host.nodeVersion})
+                  主机：{doctorReport.host.platform}/{doctorReport.host.arch}（
+                  {doctorReport.host.nodeVersion}）
                 </Badge>
-                <Badge>Supervisor: {doctorReport.supervisorBackend}</Badge>
+                <Badge>进程托管：{doctorReport.supervisorBackend}</Badge>
                 <Badge variant={doctorReport.sqliteWal ? 'success' : 'warning'}>
-                  SQLite WAL: {doctorReport.sqliteWal ? 'ON' : 'OFF'}
+                  SQLite WAL：{doctorReport.sqliteWal ? '已开启' : '未开启'}
                 </Badge>
                 <Badge variant={doctorReport.git.installed ? 'success' : 'danger'}>
-                  Git: {doctorReport.git.installed ? doctorReport.git.version ?? 'installed' : 'missing'}
+                  Git：{doctorReport.git.installed ? doctorReport.git.version ?? '已安装' : '未安装'}
                 </Badge>
               </div>
 
@@ -557,7 +583,7 @@ export function SkillsDoctorModal({
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                         <Badge adapterId={adapter.adapterId}>{adapter.adapterId}</Badge>
                         <Badge variant={adapter.installed ? 'success' : 'danger'}>
-                          {adapter.installed ? adapter.version ?? 'installed' : 'not installed'}
+                          {adapter.installed ? adapter.version ?? '已安装' : '未安装'}
                         </Badge>
                         <Badge
                           variant={
@@ -568,21 +594,21 @@ export function SkillsDoctorModal({
                                 : 'default'
                           }
                         >
-                          {adapter.authStatus}
+                          {authStatusLabel(adapter.authStatus)}
                         </Badge>
                       </div>
                       {adapter.quota?.primary ? (
                         <Badge variant="info">
-                          Quota: {adapter.quota.primary.usedPercent}% used
+                          额度：已用 {adapter.quota.primary.usedPercent}%
                         </Badge>
                       ) : null}
                     </div>
                     {adapter.executablePath ? (
-                      <div className="form-hint mono">Path: {adapter.executablePath}</div>
+                      <div className="form-hint mono">路径：{adapter.executablePath}</div>
                     ) : null}
                     {adapter.availableModels.length > 0 ? (
                       <div className="form-hint">
-                        Models: {adapter.availableModels.join(', ')}
+                        可用模型：{adapter.availableModels.join(', ')}
                       </div>
                     ) : null}
                     {adapter.error ? (

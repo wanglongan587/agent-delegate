@@ -30,6 +30,7 @@ import {
 import { RosterService } from './roster-service.js';
 import { DaemonServiceError } from './service-errors.js';
 import { WorkspaceService } from './workspace-service.js';
+import { WorktreeManager } from '../planner/worktree-manager.js';
 
 function makeTempDir(prefix: string): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -217,7 +218,7 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
       });
     });
 
-    it('creates, lists, gets, updates, and deletes a repo-less Workspace with 0600 memory & events', () => {
+    it('creates, lists, gets, updates, and deletes a repo-less Workspace with 0600 memory & events', async () => {
       const ws = service.createWorkspace({ name: 'Design Space' });
       assert.equal(ws.id, 'ws_test_1');
       assert.equal(ws.name, 'Design Space');
@@ -261,7 +262,7 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
       assert.equal(updated.defaultTrustMode, 'full_trust');
 
       // Delete removes DB row and memory file
-      const deleted = service.deleteWorkspace(ws.id);
+      const deleted = await service.deleteWorkspace(ws.id);
       assert.deepEqual(deleted, { id: ws.id, deleted: true });
       assert.equal(fs.existsSync(ws.memoryPath!), false);
       assert.throws(
@@ -558,6 +559,129 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
       for (const env of memEvents) {
         M3DomainEventSchema.parse({ event_type: env.event_type, payload: env.payload });
       }
+    });
+
+    it('AUD-P1-05: guards active plans with 409 WORKSPACE_IN_USE, cleans leftover plan worktrees/branches on terminal plans, and tolerates missing repoPath on disk', async () => {
+      const repoDir = initGitRepo(path.join(rootDir, 'repo-del-guard'), { branch: 'main' });
+      const worktreeManager = new WorktreeManager({ statePaths });
+      let hookCalled = 0;
+      const guardedService = new WorkspaceService({
+        statePaths,
+        workspacesRepo: store.repos.workspaces,
+        eventBus,
+        executionPlansRepo: store.repos.executionPlans,
+        subtasksRepo: store.repos.subtasks,
+        worktreeManager,
+        onBeforeDeleteWorkspace: () => {
+          hookCalled += 1;
+        },
+        idGenerator: () => `ws_g_${++wsIdSeq}`,
+        now: fixedNow,
+      });
+
+      const ws = guardedService.createWorkspace({ name: 'Guarded WS', repoPath: repoDir });
+      const ag = store.repos.rosterAgents.create({
+        id: 'ag_del_1',
+        displayName: 'Planner',
+        adapterId: 'claude-code',
+      });
+      const ch = store.repos.channels.create({
+        id: 'ch_del_pln',
+        workspaceId: ws.id,
+        type: 'planner',
+        title: '# Del Planner',
+        plannerAgentId: ag.id,
+      });
+      const wtInt = await worktreeManager.createIntegrationWorktree({
+        planId: 'plan_del_1',
+        repoPath: repoDir,
+      });
+      const wtSub = await worktreeManager.createSubtaskWorktree({
+        planId: 'plan_del_1',
+        subtaskId: 'st_del_1',
+        repoPath: repoDir,
+        integrationWorktreePath: wtInt.integrationWorktreePath,
+        integrationBranch: wtInt.integrationBranch,
+      });
+
+      store.repos.executionPlans.create({
+        id: 'plan_del_1',
+        workspaceId: ws.id,
+        plannerChannelId: ch.id,
+        plannerAgentId: ag.id,
+        title: 'Active Plan',
+        summary: 'Blocks delete',
+        status: 'running',
+        targetBranch: 'main',
+        baseRef: wtInt.baseCommit,
+        baselineMode: 'clean_head',
+        integrationBranch: wtInt.integrationBranch,
+        integrationWorktreePath: wtInt.integrationWorktreePath,
+      });
+      store.repos.subtasks.create({
+        id: 'st_del_1',
+        planId: 'plan_del_1',
+        title: 'Subtask',
+        prompt: 'Work',
+        assigneeRosterId: ag.id,
+        baseCommit: wtSub.baseCommit,
+        subtaskBranch: wtSub.subtaskBranch,
+        subtaskWorktreePath: wtSub.subtaskWorktreePath,
+        status: 'running',
+      });
+
+      await assert.rejects(
+        () => guardedService.deleteWorkspace(ws.id),
+        (err: unknown) =>
+          err instanceof DaemonServiceError &&
+          err.statusCode === 409 &&
+          err.code === 'WORKSPACE_IN_USE',
+      );
+      assert.equal(hookCalled, 0);
+      assert.equal(fs.existsSync(wtInt.integrationWorktreePath), true);
+
+      // Once plan transitions to terminal ('cancelled'), deleteWorkspace cleans worktrees, branches, and DB row.
+      store.repos.executionPlans.update('plan_del_1', { status: 'cancelled' });
+      const delRes = await guardedService.deleteWorkspace(ws.id);
+      assert.deepEqual(delRes, { id: ws.id, deleted: true });
+      assert.equal(hookCalled, 1);
+      assert.equal(fs.existsSync(wtInt.integrationWorktreePath), false);
+      assert.equal(fs.existsSync(wtSub.subtaskWorktreePath), false);
+      assert.equal(runGit(repoDir, ['branch', '--list', '*plan_del_1*']).trim(), '');
+
+      // Also verify deleting a workspace whose repoPath was externally removed from disk succeeds cleanly!
+      const missingRepoDir = initGitRepo(path.join(rootDir, 'repo-gone'), { branch: 'main' });
+      const wsGone = guardedService.createWorkspace({ name: 'Gone Repo WS', repoPath: missingRepoDir });
+      const chGone = store.repos.channels.create({
+        id: 'ch_gone_pln',
+        workspaceId: wsGone.id,
+        type: 'planner',
+        title: '# Gone Planner',
+        plannerAgentId: ag.id,
+      });
+      const wtGone = await worktreeManager.createIntegrationWorktree({
+        planId: 'plan_gone_1',
+        repoPath: missingRepoDir,
+      });
+      store.repos.executionPlans.create({
+        id: 'plan_gone_1',
+        workspaceId: wsGone.id,
+        plannerChannelId: chGone.id,
+        plannerAgentId: ag.id,
+        title: 'Failed Plan',
+        summary: 'Repo deleted on disk',
+        status: 'failed',
+        targetBranch: 'main',
+        baseRef: wtGone.baseCommit,
+        baselineMode: 'clean_head',
+        integrationBranch: wtGone.integrationBranch,
+        integrationWorktreePath: wtGone.integrationWorktreePath,
+      });
+      fs.rmSync(missingRepoDir, { recursive: true, force: true });
+
+      const delGoneRes = await guardedService.deleteWorkspace(wsGone.id);
+      assert.deepEqual(delGoneRes, { id: wsGone.id, deleted: true });
+      assert.equal(fs.existsSync(wtGone.integrationWorktreePath), false);
     });
   });
 

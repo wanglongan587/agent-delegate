@@ -152,6 +152,9 @@ export class SandboxMounter {
       ...(spec.mcpRefs !== undefined ? { mcpRefs: spec.mcpRefs } : {}),
       ...(spec.model !== undefined ? { model: spec.model } : {}),
       ...(spec.disableAllTools !== undefined ? { disableAllTools: spec.disableAllTools } : {}),
+      ...(spec.readOnly !== undefined ? { readOnly: spec.readOnly } : {}),
+      ...(spec.trustMode !== undefined ? { trustMode: spec.trustMode } : {}),
+      ...(spec.workspaceBound !== undefined ? { workspaceBound: spec.workspaceBound } : {}),
     });
 
     // 6. Symlink existing user auth files read-only (least-privilege scoped by adapterId).

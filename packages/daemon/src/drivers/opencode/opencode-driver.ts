@@ -37,9 +37,11 @@ import { DriverFrameLog } from './driver-frame-log.js';
 import {
   OpenCodeServeClient,
   OpenCodeServeError,
+  type OpenCodeSessionInfo,
   OPENCODE_SERVER_USERNAME,
 } from './opencode-serve-client.js';
 import {
+  createOpenCodeSseMapperState,
   mapServeEvent,
   toOpenCodeReply,
   type OpenCodePermissionRecord,
@@ -48,6 +50,7 @@ import {
 } from './opencode-sse-mapper.js';
 import { parseSseJson } from './sse-parser.js';
 import { createOpenCodeRunState, parseOpenCodeRunLine } from './opencode-run-parser.js';
+import { buildToolDescription } from '../_shared/driver-utils.js';
 import { withProcessSpawnObserver, type DriverProcessSpawnListener } from '../_shared/driver-process-info.js';
 import { LiveSecretRegistry, processLiveSecrets } from '../_shared/live-secret-registry.js';
 
@@ -438,6 +441,7 @@ export class OpenCodeDriver implements AgentDriver {
     let terminalWaiters: Array<(t: OpenCodeTerminal) => void> = [];
     let frameLog: DriverFrameLog | null = null;
     let currentSession: string | null = resumeId ?? null;
+    const mapperState = createOpenCodeSseMapperState();
     let processExited: ManagedExitResult | null = null;
     let exitWaiters: Array<() => void> = [];
 
@@ -491,6 +495,7 @@ export class OpenCodeDriver implements AgentDriver {
             runId: rt.req.runId,
             sessionId: rt.req.sessionId,
             sessionIdFilter: currentSession,
+            state: mapperState,
           });
           if (mapped.kind === 'events') {
             if (mapped.stopReason !== undefined) {
@@ -560,9 +565,16 @@ export class OpenCodeDriver implements AgentDriver {
       }
       // Subscribe BEFORE prompting so no event for this turn can be missed.
       client.startEventStream();
-      const session = await client.createSession(
-        resumeId !== undefined ? { id: resumeId, title: rt.req.sessionId } : { title: rt.req.sessionId },
-      );
+      let session: OpenCodeSessionInfo;
+      if (resumeId !== undefined) {
+        const existing = await client.getSession(resumeId);
+        if (existing === null) {
+          throw new OpenCodeServeError('HTTP_ERROR', `Session not found: ${resumeId}`, 404);
+        }
+        session = existing;
+      } else {
+        session = await client.createSession({ title: rt.req.sessionId });
+      }
       currentSession = session.id;
       rt.nativeSessionId = sanitizeNativeSessionId(session.id);
 
@@ -655,17 +667,24 @@ export class OpenCodeDriver implements AgentDriver {
       await client.replyPermission(record.id, 'reject').catch(() => null);
       return;
     }
-    const rawInput: Record<string, unknown> = { command: record.command };
-    const category = categorizeTool(record.permission);
-    const extracted = extractToolTargets(record.permission, rawInput);
-    const policy = evaluateTrustPolicy({
-      toolName: record.permission,
+    const { toolName, category, rawInput, targetPaths, cwdPaths, command } =
+      buildOpenCodePermissionTrustInput(record);
+    const evaluated = evaluateTrustPolicy({
+      toolName,
       category,
       rawInput,
-      command: record.command,
-      targetPaths: extracted.targetPaths,
+      ...(command !== undefined ? { command } : {}),
+      targetPaths,
       context: this.trustContext(rt),
     });
+    const policy =
+      record.permission === 'external_directory' && evaluated.decision === 'allow'
+        ? {
+            ...evaluated,
+            decision: 'ask' as const,
+            reason: 'OpenCode external_directory access requires explicit approval.',
+          }
+        : evaluated;
 
     let decision: PermissionDecision;
     if (policy.decision === 'allow') {
@@ -673,15 +692,20 @@ export class OpenCodeDriver implements AgentDriver {
     } else if (policy.decision === 'deny' || !this.capabilities.interactiveApproval) {
       decision = 'deny';
     } else {
+      const description = buildToolDescription(toolName, {
+        targetPaths,
+        cwdPaths,
+        ...(command !== undefined ? { command } : {}),
+      });
       const outcome = await this.broker.requestApproval({
         runId: rt.req.runId,
         sessionId: rt.req.sessionId,
         adapterId: 'opencode',
-        toolName: record.permission,
+        toolName,
         category,
-        description: `Execute ${record.permission}: ${record.command}`,
-        targetPaths: extracted.targetPaths,
-        command: record.command,
+        description,
+        targetPaths,
+        ...(command !== undefined ? { command } : {}),
         rawInput,
         processRunId: rt.processRunId,
         workspaceId: rt.req.workspaceId ?? null,
@@ -990,6 +1014,75 @@ export class OpenCodeDriver implements AgentDriver {
     rt.stopReason = 'error';
     return this.finishFailed(rt, reason, message);
   }
+}
+
+const OPENCODE_RAW_PATH_METADATA_KEYS = [
+  'filepath',
+  'filePath',
+  'file_path',
+  'path',
+  'target_file',
+  'targetFile',
+  'target_path',
+  'targetPath',
+  'parentDir',
+  'directory',
+  'dir',
+  'files',
+  'paths',
+] as const;
+
+export function buildOpenCodePermissionTrustInput(record: OpenCodePermissionRecord): {
+  readonly toolName: string;
+  readonly category: ReturnType<typeof categorizeTool>;
+  readonly rawInput: Record<string, unknown>;
+  readonly targetPaths: readonly string[];
+  readonly cwdPaths: readonly string[];
+  readonly command?: string;
+} {
+  const category =
+    record.permission === 'external_directory' ? 'edit' : categorizeTool(record.permission);
+  const rawInput: Record<string, unknown> = { ...(record.metadata ?? {}) };
+  if (rawInput['filePath'] === undefined && rawInput['filepath'] !== undefined) {
+    rawInput['filePath'] = rawInput['filepath'];
+  }
+  if (rawInput['directory'] === undefined && rawInput['parentDir'] !== undefined) {
+    rawInput['directory'] = rawInput['parentDir'];
+  }
+  const rawPaths: string[] = [];
+  for (const key of OPENCODE_RAW_PATH_METADATA_KEYS) {
+    const val = rawInput[key];
+    if (typeof val === 'string') {
+      rawPaths.push(val);
+    } else if (Array.isArray(val)) {
+      for (const item of val) {
+        if (typeof item === 'string') {
+          rawPaths.push(item);
+        }
+      }
+    }
+  }
+  if (category !== 'bash' && record.patterns.length > 0) {
+    rawPaths.push(...record.patterns);
+  }
+  if (rawPaths.length > 0) {
+    rawInput['paths'] = rawPaths;
+  }
+  if (record.command.length > 0 && rawInput['command'] === undefined) {
+    rawInput['command'] = record.command;
+  }
+
+  const extracted = extractToolTargets(record.permission, rawInput);
+  const targetPaths = [...new Set([...record.targetPaths, ...extracted.targetPaths])];
+  const command = record.command.length > 0 ? record.command : extracted.command;
+  return {
+    toolName: record.permission,
+    category,
+    rawInput,
+    targetPaths,
+    cwdPaths: extracted.cwdPaths,
+    ...(command !== undefined ? { command } : {}),
+  };
 }
 
 function usageFromEvent(ev: Extract<CanonicalAgentEvent, { type: 'usage_updated' }>): DriverTurnUsage {

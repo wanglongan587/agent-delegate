@@ -161,6 +161,7 @@ export const PostChannelMessageRequestSchema = z.object({
   content: NonEmptyStringSchema,
   senderType: z.enum(['user', 'director']).default('user'),
   mentionedAgentIds: z.array(EntityIdSchema).optional(),
+  mentionedSkillIds: z.array(EntityIdSchema).optional(),
   triggerTurnLoop: z.boolean().optional(),
 });
 export type PostChannelMessageRequest = z.infer<typeof PostChannelMessageRequestSchema>;
@@ -170,6 +171,7 @@ export const PostChannelMessageResponseSchema = z.object({
   message: MessageSchema,
   triggeredTurnLoop: z.boolean(),
   mentionedAgentIds: z.array(EntityIdSchema),
+  mentionedSkillIds: z.array(EntityIdSchema).optional(),
   autoTurnsRemaining: NonNegativeSafeIntSchema.nullable(),
 });
 export type PostChannelMessageResponse = z.infer<typeof PostChannelMessageResponseSchema>;
@@ -251,6 +253,7 @@ export const HandoffRequirementCardRequestSchema = z
   .object({
     targetPlannerChannelId: EntityIdSchema.optional(),
     startPlannerTurn: z.boolean().optional(),
+    autoCreatePlannerChannel: z.boolean().optional(),
   })
   .optional();
 export type HandoffRequirementCardRequest = z.infer<typeof HandoffRequirementCardRequestSchema>;

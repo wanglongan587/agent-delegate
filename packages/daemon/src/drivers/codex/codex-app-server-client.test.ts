@@ -229,9 +229,89 @@ describe('codex rate-limit wire helpers (pure)', () => {
     assert.match(blockedSnap.blockedReason ?? '', /primary/);
   });
 
-  it('tolerates missing/odd wire shapes', () => {
-    assert.deepEqual(normalizeRateLimitsWire(null), { ordinaryUsageAllowed: false, primary: null, secondary: null, rateLimitReachedType: null });
-    assert.deepEqual(normalizeRateLimitsWire({ primary: 'x' }), { ordinaryUsageAllowed: false, primary: null, secondary: null, rateLimitReachedType: null });
+  it('tolerates missing/odd wire shapes and preserves ordinaryUsageAllowed: null parity (AUD-P1-12)', () => {
+    assert.deepEqual(normalizeRateLimitsWire(null), { ordinaryUsageAllowed: null, primary: null, secondary: null, rateLimitReachedType: null });
+    assert.deepEqual(normalizeRateLimitsWire({ primary: 'x' }), { ordinaryUsageAllowed: null, primary: null, secondary: null, rateLimitReachedType: null });
     assert.equal(CODEX_APP_SERVER_METHOD_INITIALIZE, 'initialize');
+
+    const nullAllowed = normalizeRateLimitsWire({
+      rateLimitsByLimitId: {
+        codex: {
+          ordinaryUsageAllowed: null,
+          primary: { used_percent: 24, window_duration_mins: 300, resets_at: 1_764_300_000 },
+          secondary: null,
+          rateLimitReachedType: null,
+        },
+      },
+    });
+    assert.equal(nullAllowed.ordinaryUsageAllowed, null);
+    const okSnap = toQuotaSnapshot('codex', nullAllowed, '2026-01-01T00:00:00.000Z');
+    assert.equal(okSnap.blocked, undefined);
+    assert.equal(okSnap.recommendedMaxParallel, 4);
+
+    const highUsage = normalizeRateLimitsWire({
+      rateLimitsByLimitId: {
+        codex: {
+          primary: { usedPercent: 98, windowDurationMins: 300, resetsAt: 1_764_300_000 },
+        },
+      },
+    });
+    const highSnap = toQuotaSnapshot('codex', highUsage, '2026-01-01T00:00:00.000Z');
+    assert.equal(highSnap.blocked, true);
+
+    const explicitFalse = normalizeRateLimitsWire({
+      rateLimitsByLimitId: {
+        codex: {
+          ordinary_usage_allowed: false,
+          primary: { usedPercent: 10, windowDurationMins: 300, resetsAt: 1_764_300_000 },
+        },
+      },
+    });
+    assert.equal(explicitFalse.ordinaryUsageAllowed, false);
+    assert.equal(toQuotaSnapshot('codex', explicitFalse, '2026-01-01T00:00:00.000Z').blocked, true);
+  });
+
+  it('AUD-P0-01 & AUD-P0-03: startTurn reads turn.id without top-level turnId and thread/* accepts approvalPolicy/sandbox', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m1-codex-turn-id-');
+    try {
+      const wrapper = writeFallbackWrapper(
+        `${h.tmp}/wrappers`,
+        'fake-codex-turn-id',
+        () => `
+import readline from 'node:readline';
+const rl = readline.createInterface({ input: process.stdin });
+rl.on('line', (line) => {
+  let msg; try { msg = JSON.parse(line); } catch { return; }
+  if (!msg || msg.id === undefined) return;
+  if (msg.method === 'initialize') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { serverInfo: { name: 'w', version: '1' }, capabilities: {} } }) + '\\n');
+  } else if (msg.method === 'thread/start') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { thread: { id: 'thr_only', approvalPolicy: msg.params.approvalPolicy, sandbox: msg.params.sandbox } } }) + '\\n');
+  } else if (msg.method === 'turn/start') {
+    if (msg.params.threadId === 'thr_empty_turn') {
+      process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { turn: {} } }) + '\\n');
+    } else {
+      process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { turn: { id: 'turn_nested_1', status: 'inProgress' } } }) + '\\n');
+    }
+  }
+});
+`,
+        FAKE_CODEX,
+      );
+      const client = makeClient(h, { binary: wrapper, runId: h.runId('run_turn_nested') });
+      await client.start();
+      const thr = await client.startThread({ cwd: h.repoDir, approvalPolicy: 'untrusted', sandbox: 'read-only' });
+      assert.equal(thr.threadId, 'thr_only');
+      const turn = await client.startTurn({ threadId: thr.threadId, prompt: 'hi' });
+      assert.equal(turn.turnId, 'turn_nested_1');
+      assert.equal(turn.threadId, 'thr_only');
+      await assert.rejects(
+        () => client.startTurn({ threadId: 'thr_empty_turn', prompt: 'hi' }),
+        (err: unknown) => err instanceof JsonRpcRequestError && err.code === 'INVALID_RESPONSE',
+      );
+      await client.kill();
+    } finally {
+      await h.cleanup();
+    }
   });
 });

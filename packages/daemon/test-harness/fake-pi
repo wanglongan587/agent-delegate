@@ -56,6 +56,7 @@ function parseArgs(argv) {
     tools: null,
     noTools: false,
     offline: false,
+    noContextFiles: false,
     noExtensions: false,
     noMcp: false,
     print: false,
@@ -103,6 +104,11 @@ function parseArgs(argv) {
       case '--offline':
         opts.offline = true;
         break;
+      case '-nc':
+      case '--no-context-files':
+        opts.noContextFiles = true;
+        break;
+      case '-ne':
       case '--no-extensions':
         opts.noExtensions = true;
         break;
@@ -291,8 +297,29 @@ async function main() {
     const models = loadAvailableModels().filter((m) =>
       filter.length === 0 ? true : m.toLowerCase().includes(filter),
     );
-    await writeStreamChunk(process.stdout, `${models.join('\n')}\n`);
+    if (process.env.FAKE_PI_LIST_MODELS_FORMAT === 'table') {
+      const rows = [
+        'provider   model              context  max-out  thinking  images',
+        '---------  -----------------  -------  -------  --------  ------',
+        ...models.map((m) => {
+          const slash = m.indexOf('/');
+          const prov = slash === -1 ? 'unknown' : m.slice(0, slash);
+          const name = slash === -1 ? m : m.slice(slash + 1);
+          return `${prov}  ${name}  200k     16k      yes       yes`;
+        }),
+      ];
+      await writeStreamChunk(process.stdout, `${rows.join('\n')}\n`);
+    } else {
+      await writeStreamChunk(process.stdout, `${models.join('\n')}\n`);
+    }
     process.exit(0);
+  }
+
+  for (const token of opts.positional) {
+    if (token.startsWith('@')) {
+      await writeStreamChunk(process.stderr, `[fake-pi] Error: File not found: ${token.slice(1)}\n`);
+      process.exit(1);
+    }
   }
 
   let promptText = opts.positional.join(' ').trim();

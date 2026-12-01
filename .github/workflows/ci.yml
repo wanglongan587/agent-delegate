@@ -16,7 +16,7 @@ jobs:
           fetch-depth: 0
       - uses: pnpm/action-setup@v4
         with:
-          version: 12
+          version: "11"
       - uses: actions/setup-node@v4
         with:
           node-version: "22.x"
@@ -36,3 +36,10 @@ jobs:
         run: pnpm -r typecheck
       - name: Run unit & compliance tests
         run: pnpm -r test
+      - name: Run Wave 2 E2E suites
+        run: node --disable-warning=ExperimentalWarning tests/e2e-wave2/run-e2e-wave2.mjs
+      - name: Run isolated browser smoke test
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw-smoke" --no-save playwright
+          "$RUNNER_TEMP/pw-smoke/node_modules/.bin/playwright" install chromium --with-deps
+          PLAYWRIGHT_MODULE_PATH="$RUNNER_TEMP/pw-smoke/node_modules/playwright/index.mjs" node tests/e2e-wave2/browser-smoke.mjs

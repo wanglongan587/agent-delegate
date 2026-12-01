@@ -1,4 +1,4 @@
-import { type ChildProcessByStdio, spawn } from 'node:child_process';
+import { type ChildProcessByStdio, execFile, spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import type { Readable, Writable } from 'node:stream';
 import {
@@ -151,12 +151,96 @@ function sleepMs(ms: number): Promise<void> {
   });
 }
 
+export type Win32ExecFileFn = (
+  file: string,
+  args: readonly string[],
+  options: { windowsHide?: boolean; timeout?: number },
+  callback: (err: Error | null) => void,
+) => void;
+
+export async function stopWin32ProcessTree(
+  pid: number,
+  graceMs: number,
+  childClosed: Promise<unknown>,
+  deps?: {
+    readonly execFileFn?: Win32ExecFileFn;
+    readonly killFn?: (pid: number, sig: NodeJS.Signals) => void;
+  },
+): Promise<void> {
+  const safeGraceMs = Math.max(0, Math.floor(assertFiniteNumber(graceMs, 'graceMs')));
+  if (pid <= 1) {
+    return;
+  }
+  const runExec =
+    deps?.execFileFn ??
+    ((file, args, opts, cb) => {
+      execFile(file, [...args], opts, (err) => cb(err));
+    });
+  const killFn = deps?.killFn ?? safeKill;
+  let childExited = false;
+  const trackedChildClosed = childClosed.then(() => {
+    childExited = true;
+  });
+
+  const runTaskkill = (args: readonly string[]): Promise<boolean> =>
+    new Promise<boolean>((resolve) => {
+      runExec('taskkill', args, { windowsHide: true, timeout: 5000 }, (err) => {
+        resolve(err === null);
+      });
+    });
+
+  if (safeGraceMs > 0) {
+    await runTaskkill(['/PID', String(pid), '/T']);
+    if (!childExited) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          trackedChildClosed,
+          new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, safeGraceMs);
+          }),
+        ]);
+      } finally {
+        if (timer !== undefined) {
+          clearTimeout(timer);
+        }
+      }
+    }
+  }
+
+  if (!childExited) {
+    const killed = await runTaskkill(['/PID', String(pid), '/T', '/F']);
+    if (!killed) {
+      killFn(pid, 'SIGKILL');
+    }
+    if (!childExited) {
+      let killTimer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          trackedChildClosed,
+          new Promise<void>((resolve) => {
+            killTimer = setTimeout(resolve, 500);
+          }),
+        ]);
+      } finally {
+        if (killTimer !== undefined) {
+          clearTimeout(killTimer);
+        }
+      }
+    }
+  }
+}
+
 async function stopProcessGroupTree(
   pid: number,
   pgid: number | null,
   graceMs: number,
   childClosed: Promise<unknown>,
 ): Promise<void> {
+  if (process.platform === 'win32') {
+    await stopWin32ProcessTree(pid, graceMs, childClosed);
+    return;
+  }
   const currentPgid = readCurrentProcessPgid();
   const canUsePgid = pgid !== null && pgid === pid && pgid > 1 && pgid !== currentPgid;
   const safeGraceMs = Math.max(0, Math.floor(assertFiniteNumber(graceMs, 'graceMs')));

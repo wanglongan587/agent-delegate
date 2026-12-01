@@ -1,6 +1,8 @@
 import {
   ADAPTER_IDS,
   type ChannelType,
+  type RoomMode,
+  type TrustMode,
   type Workspace,
 } from '@agent-delegate/shared';
 import {
@@ -48,6 +50,43 @@ function wsStatusVariant(status: WsConnectionStatus): BadgeVariant {
   }
 }
 
+function wsStatusLabel(status: WsConnectionStatus): string {
+  switch (status) {
+    case 'LIVE':
+      return '在线 · LIVE';
+    case 'REPLAYING':
+      return '重放 · REPLAYING';
+    case 'CONNECTING':
+      return '连接中';
+    case 'AUTH_ERROR':
+      return '鉴权失败';
+    case 'DISCONNECTED':
+      return '未连接';
+  }
+}
+
+function trustModeLabel(mode: TrustMode): string {
+  switch (mode) {
+    case 'strict':
+      return '严格模式';
+    case 'sandbox_smart':
+      return '智能沙箱';
+    case 'full_trust':
+      return '全信任';
+  }
+}
+
+function roomModeLabel(mode: RoomMode): string {
+  switch (mode) {
+    case 'consensus':
+      return '共识模式';
+    case 'debate':
+      return '红蓝辩论';
+    case 'roleplay':
+      return '角色扮演';
+  }
+}
+
 export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
   const theme = useAppStore((s) => s.theme);
   const wsStatus = useAppStore((s) => s.wsStatus);
@@ -87,6 +126,8 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
   const [quotaRefreshing, setQuotaRefreshing] = useState(false);
 
   const selectedWorkspace = workspaces.find((w) => w.id === selectedWorkspaceId) ?? null;
+  const gitWorkspaces = workspaces.filter((ws) => ws.repoPath !== null);
+  const repolessWorkspaces = workspaces.filter((ws) => ws.repoPath === null);
   const workspaceChannels =
     selectedWorkspaceId !== null ? (channelsByWorkspace[selectedWorkspaceId] ?? []) : [];
   const plannerChannels = workspaceChannels.filter((c) => c.type === 'planner');
@@ -105,8 +146,8 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
       ]).catch((err) => {
         pushNotification(
           'error',
-          'Workspace Load Failed',
-          err instanceof Error ? err.message : 'Unable to load workspace data.',
+          '工作空间加载失败',
+          err instanceof Error ? err.message : '无法加载工作空间数据。',
         );
       });
     }
@@ -116,8 +157,8 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
     void selectChannel(channelId).catch((err) => {
       pushNotification(
         'error',
-        'Channel Load Failed',
-        err instanceof Error ? err.message : 'Unable to open channel.',
+        '频道加载失败',
+        err instanceof Error ? err.message : '无法打开该频道。',
       );
     });
     const channel = workspaceChannels.find((c) => c.id === channelId);
@@ -125,8 +166,8 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
       void selectPlan(channel.activePlanId).catch((err) => {
         pushNotification(
           'warning',
-          'Plan Load Failed',
-          err instanceof Error ? err.message : 'Unable to load active plan.',
+          '执行计划加载失败',
+          err instanceof Error ? err.message : '无法加载当前执行计划。',
         );
       });
     }
@@ -138,14 +179,14 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
       await initPresets({ forceRefreshAdapters: false });
       pushNotification(
         'success',
-        'Presets Initialized',
-        'Default engineering roster, skills, and room templates are ready.',
+        '预置阵容已初始化',
+        '默认研发角色、技能库与房间模板已就绪。',
       );
     } catch (err) {
       pushNotification(
         'error',
-        'Preset Init Failed',
-        err instanceof Error ? err.message : 'Failed to initialize presets.',
+        '初始化预置阵容失败',
+        err instanceof Error ? err.message : '无法初始化预置阵容。',
       );
     } finally {
       setPresetBusy(false);
@@ -159,8 +200,8 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
     } catch (err) {
       pushNotification(
         'warning',
-        'Quota Refresh Failed',
-        err instanceof Error ? err.message : 'Failed to refresh runtime status.',
+        '刷新额度失败',
+        err instanceof Error ? err.message : '无法刷新运行时状态。',
       );
     } finally {
       setQuotaRefreshing(false);
@@ -189,7 +230,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
         <Button
           variant="ghost"
           size="sm"
-          aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+          aria-label={theme === 'dark' ? '切换为浅色主题' : '切换为深色主题'}
           onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
         >
           {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
@@ -198,14 +239,14 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
 
       <div className="sidebar-scroll">
         {/* Workspace Switcher */}
-        <section className="sidebar-section" aria-label="Workspaces">
+        <section className="sidebar-section" aria-label="工作空间">
           <div className="sidebar-section-header">
-            <span>Workspace</span>
+            <span>工作空间</span>
             <div style={{ display: 'flex', gap: 4 }}>
               <Button
                 size="sm"
                 variant="ghost"
-                aria-label="New workspace"
+                aria-label="新建工作空间"
                 onClick={() => {
                   setEditingWorkspace(null);
                   setWsModalOpen(true);
@@ -217,7 +258,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                 <Button
                   size="sm"
                   variant="ghost"
-                  aria-label="Edit workspace"
+                  aria-label="编辑工作空间"
                   onClick={() => {
                     setEditingWorkspace(selectedWorkspace);
                     setWsModalOpen(true);
@@ -236,13 +277,28 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
             onChange={(e) => handleWorkspaceChange(e.target.value)}
           >
             {workspaces.length === 0 ? (
-              <option value="">No workspaces yet</option>
+              <option value="">暂无工作空间</option>
             ) : (
-              workspaces.map((ws) => (
-                <option key={ws.id} value={ws.id}>
-                  {ws.name}
-                </option>
-              ))
+              <>
+                {gitWorkspaces.length > 0 ? (
+                  <optgroup label="Git 仓库空间">
+                    {gitWorkspaces.map((ws) => (
+                      <option key={ws.id} value={ws.id}>
+                        {ws.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : null}
+                {repolessWorkspaces.length > 0 ? (
+                  <optgroup label="无仓库自由空间">
+                    {repolessWorkspaces.map((ws) => (
+                      <option key={ws.id} value={ws.id}>
+                        {ws.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : null}
+              </>
             )}
           </select>
 
@@ -252,9 +308,9 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                 <Badge variant={selectedWorkspace.repoPath !== null ? 'info' : 'purple'}>
                   {selectedWorkspace.repoPath !== null
                     ? `Git · ${selectedWorkspace.defaultBranch ?? 'main'}`
-                    : 'Repo-less'}
+                    : '自由空间'}
                 </Badge>
-                <Badge>{selectedWorkspace.defaultTrustMode}</Badge>
+                <Badge>{trustModeLabel(selectedWorkspace.defaultTrustMode)}</Badge>
               </div>
               <Button
                 size="sm"
@@ -265,20 +321,20 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                 }}
               >
                 <BookOpen size={12} />
-                <span>Memory</span>
+                <span>记忆管理</span>
               </Button>
             </div>
           ) : null}
         </section>
 
         {/* Planner Channels */}
-        <section className="sidebar-section" aria-label="Planner Channels">
+        <section className="sidebar-section" aria-label="规划频道">
           <div className="sidebar-section-header">
-            <span>Planner Channels</span>
+            <span>规划频道</span>
             <Button
               size="sm"
               variant="ghost"
-              aria-label="New Planner Channel"
+              aria-label="新建规划频道"
               disabled={selectedWorkspaceId === null}
               onClick={() => {
                 setChannelModalType('planner');
@@ -290,7 +346,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
           </div>
           {plannerChannels.length === 0 ? (
             <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: '2px 4px' }}>
-              No planner channels
+              暂无规划频道
             </div>
           ) : (
             plannerChannels.map((ch) => (
@@ -301,25 +357,25 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                 onClick={() => handleSelectChannel(ch.id)}
               >
                 <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                  <Hash size={13} />
+                  <Hash size={13} style={{ flexShrink: 0 }} />
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {ch.title}
                   </span>
                 </span>
-                {ch.activePlanId !== null ? <Badge variant="info">Plan</Badge> : null}
+                {ch.activePlanId !== null ? <Badge variant="info">计划中</Badge> : null}
               </button>
             ))
           )}
         </section>
 
         {/* Group Rooms */}
-        <section className="sidebar-section" aria-label="Group Rooms">
+        <section className="sidebar-section" aria-label="群聊房间">
           <div className="sidebar-section-header">
-            <span>Group Rooms</span>
+            <span>群聊房间</span>
             <Button
               size="sm"
               variant="ghost"
-              aria-label="New Group Room"
+              aria-label="新建群聊房间"
               disabled={selectedWorkspaceId === null}
               onClick={() => {
                 setChannelModalType('group');
@@ -331,7 +387,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
           </div>
           {groupRooms.length === 0 ? (
             <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: '2px 4px' }}>
-              No group rooms
+              暂无群聊房间
             </div>
           ) : (
             groupRooms.map((ch) => (
@@ -339,18 +395,19 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                 key={ch.id}
                 type="button"
                 className={`sidebar-item${selectedChannelId === ch.id ? ' active' : ''}`}
+                style={{ flexDirection: 'column', alignItems: 'stretch', gap: 4 }}
                 onClick={() => handleSelectChannel(ch.id)}
               >
                 <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                  <MessageSquare size={13} />
+                  <MessageSquare size={13} style={{ flexShrink: 0 }} />
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {ch.title}
                   </span>
                 </span>
                 {ch.type === 'group' ? (
-                  <span style={{ display: 'flex', gap: 4 }}>
-                    {ch.isPausedForUser ? <Badge variant="warning">Paused</Badge> : null}
-                    <Badge>{ch.roomMode}</Badge>
+                  <span style={{ display: 'flex', gap: 4, flexWrap: 'wrap', paddingLeft: 19 }}>
+                    {ch.isPausedForUser ? <Badge variant="warning">已暂停</Badge> : null}
+                    <Badge>{roomModeLabel(ch.roomMode)}</Badge>
                   </span>
                 ) : null}
               </button>
@@ -359,9 +416,9 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
         </section>
 
         {/* Global Assets & Presets */}
-        <section className="sidebar-section" aria-label="Assets and Diagnostics">
+        <section className="sidebar-section" aria-label="全局资产与体检">
           <div className="sidebar-section-header">
-            <span>Assets &amp; Diagnostics</span>
+            <span>资产与体检</span>
           </div>
           <button
             type="button"
@@ -370,7 +427,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
           >
             <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <Users size={14} />
-              <span>Agent Roster</span>
+              <span>角色花名册</span>
             </span>
             <Badge>{rosterAgents.length}</Badge>
           </button>
@@ -385,13 +442,13 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
           >
             <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <Stethoscope size={14} />
-              <span>Skills &amp; Doctor</span>
+              <span>技能与体检</span>
             </span>
             <span style={{ display: 'flex', gap: 4 }}>
               <Badge>{skills.length}</Badge>
               {doctorReport !== null ? (
                 <Badge variant={doctorReport.ok ? 'success' : 'warning'}>
-                  {doctorReport.ok ? 'OK' : 'Check'}
+                  {doctorReport.ok ? '正常' : '需检查'}
                 </Badge>
               ) : null}
             </span>
@@ -405,7 +462,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
             }}
           >
             <Sparkles size={13} />
-            <span>Initialize Presets</span>
+            <span>初始化预置阵容</span>
           </Button>
         </section>
       </div>
@@ -415,9 +472,9 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
         <div className="status-bar">
           <div className="status-row">
             <span>
-              Concurrency: <strong>{activeRuns} / {globalMaxParallel}</strong>
+              并发：<strong>{activeRuns} / {globalMaxParallel}</strong>
             </span>
-            <Badge variant={wsStatusVariant(wsStatus)}>{wsStatus}</Badge>
+            <Badge variant={wsStatusVariant(wsStatus)}>{wsStatusLabel(wsStatus)}</Badge>
           </div>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
@@ -437,14 +494,14 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
 
           <div className="status-row">
             <span>
-              Codex Quota:{' '}
-              {primaryUsed !== null ? `${Math.round(primaryUsed)}%` : 'N/A'}
-              {secondaryUsed !== null ? ` (5h/wk: ${Math.round(secondaryUsed)}%)` : ''}
+              Codex 额度：
+              {primaryUsed !== null ? `${Math.round(primaryUsed)}%` : '暂无'}
+              {secondaryUsed !== null ? `（周额度：${Math.round(secondaryUsed)}%）` : ''}
             </span>
             <Button
               size="sm"
               variant="ghost"
-              aria-label="Refresh runtime quota"
+              aria-label="刷新运行时额度"
               loading={quotaRefreshing}
               onClick={() => {
                 void handleRefreshQuota();
@@ -455,7 +512,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
           </div>
 
           {primaryUsed !== null ? (
-            <div className="quota-track" aria-label={`Codex quota ${primaryUsed}% used`}>
+            <div className="quota-track" aria-label={`Codex 额度已使用 ${primaryUsed}%`}>
               <div
                 className={quotaBarClass}
                 style={{ width: `${Math.min(100, Math.max(0, primaryUsed))}%` }}
@@ -470,8 +527,8 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
           ) : null}
 
           <div className="status-row">
-            <span>Turns: {runtimeStatus?.usage.turns ?? 0}</span>
-            <span>Tokens: {runtimeStatus?.usage.totalTokens ?? 0}</span>
+            <span>轮次：{runtimeStatus?.usage.turns ?? 0}</span>
+            <span>Token：{runtimeStatus?.usage.totalTokens ?? 0}</span>
           </div>
         </div>
       </footer>
@@ -489,8 +546,8 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
           ]).catch((err) => {
             pushNotification(
               'warning',
-              'Workspace Refresh Warning',
-              err instanceof Error ? err.message : 'Unable to refresh workspace.',
+              '工作空间刷新警告',
+              err instanceof Error ? err.message : '无法刷新工作空间数据。',
             );
           });
         }}

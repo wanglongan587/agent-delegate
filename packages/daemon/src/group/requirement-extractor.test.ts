@@ -242,7 +242,7 @@ describe('W2-M4 RequirementExtractor', { timeout: 60_000 }, () => {
         (e: unknown) => e instanceof DaemonServiceError && e.statusCode === 400 && e.code === 'INVALID_CHANNEL_TYPE',
       );
 
-      // Multiple planner channels in workspace -> PLANNER_CHANNEL_REQUIRED when omitted
+      // Multiple planner channels in workspace -> PLANNER_CHANNEL_REQUIRED when omitted (even with autoCreatePlannerChannel: true)
       store.repos.channels.create({
         id: 'plan_ch_2',
         workspaceId: ws1.id,
@@ -254,6 +254,43 @@ describe('W2-M4 RequirementExtractor', { timeout: 60_000 }, () => {
         () => extractor.handoff(card3.id),
         (e: unknown) => e instanceof DaemonServiceError && e.statusCode === 400 && e.code === 'PLANNER_CHANNEL_REQUIRED',
       );
+      assert.throws(
+        () => extractor.handoff(card3.id, { autoCreatePlannerChannel: true }),
+        (e: unknown) => e instanceof DaemonServiceError && e.statusCode === 400 && e.code === 'PLANNER_CHANNEL_REQUIRED',
+      );
+
+      // AUD-P1-15: 0 planner channels -> throws without flag, atomically creates PlannerChannel when autoCreatePlannerChannel: true
+      const wsZero = store.repos.workspaces.create({ id: 'ws_zero_pln', name: 'Zero Planner WS' });
+      const roomZero = store.repos.channels.create({
+        id: 'room_zero_pln',
+        workspaceId: wsZero.id,
+        type: 'group',
+        title: 'Zero Planner Room',
+      }) as GroupRoom;
+      store.repos.messages.create({
+        channelId: roomZero.id,
+        senderType: 'user',
+        content: 'Decision: add autoCreatePlannerChannel support.',
+      });
+      const cardZero = await extractor.extract(roomZero.id);
+      assert.throws(
+        () => extractor.handoff(cardZero.id),
+        (e: unknown) => e instanceof DaemonServiceError && e.statusCode === 400 && e.code === 'PLANNER_CHANNEL_REQUIRED',
+      );
+      assert.equal(store.repos.channels.listByWorkspace(wsZero.id, 'planner').length, 0);
+
+      const autoHandoff = extractor.handoff(cardZero.id, { autoCreatePlannerChannel: true });
+      assert.equal(autoHandoff.card.status, 'handed_off');
+      assert.equal(autoHandoff.plannerChannel.type, 'planner');
+      assert.equal(autoHandoff.plannerChannel.workspaceId, wsZero.id);
+      assert.equal(autoHandoff.card.targetPlannerChannelId, autoHandoff.plannerChannel.id);
+      assert.equal(store.repos.channels.listByWorkspace(wsZero.id, 'planner').length, 1);
+      const zeroEvents = store.repos.eventsLog
+        .listAfterSeq(0)
+        .filter((e) => e.workspace_id === wsZero.id)
+        .map((e) => e.event_type);
+      assert.ok(zeroEvents.includes('channel.created'));
+      assert.ok(zeroEvents.includes('requirement_card.handed_off'));
     } finally {
       await eventBus.close();
       store.close();

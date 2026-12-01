@@ -23,15 +23,9 @@ importers:
       '@agent-delegate/shared':
         specifier: workspace:*
         version: link:../shared
-      '@hono/node-server':
-        specifier: ^2.1.11
-        version: 2.1.11(hono@4.13.22)
       '@modelcontextprotocol/sdk':
         specifier: ^1.32.2
         version: 1.32.2(zod@3.25.76)
-      hono:
-        specifier: ^4.13.22
-        version: 4.13.22
       ws:
         specifier: ^8.23.0
         version: 8.23.0

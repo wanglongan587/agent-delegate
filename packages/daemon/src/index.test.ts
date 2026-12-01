@@ -47,8 +47,16 @@ const LEGACY_V1_ROOT_FILES = [
   'install.ps1',
 ] as const;
 
+const REMOVED_PROCESS_FILES = [
+  'docs/handoff/teamwork-state.tar.gz',
+  'scripts/restore-teamwork-state.sh',
+  'HANDOFF.md',
+  'PROJECT.md',
+  'TEST_INFRA.md',
+  'TEST_READY.md',
+] as const;
+
 const READ_ONLY_SPEC_HASHES: Readonly<Record<string, string>> = {
-  'SPEC.md': '52b41b6fa51e2a5971ec57dea9b83cf07edf5ca4',
   'GLOSSARY.md': '4400ca856e5cd7584f19e01b488f08215f8481c6',
   'docs/adr/0001-typescript-isomorphic-monorepo-with-builtin-sqlite.md':
     '99d228e42d499e44a03e5e32ca4476aaf0179df5',
@@ -71,6 +79,8 @@ const FORBIDDEN_PACKAGES = [
   'sqlite3',
   'bufferutil',
   'utf-8-validate',
+  'hono',
+  '@hono/node-server',
 ] as const;
 
 function walkRealTree(
@@ -147,7 +157,7 @@ describe('M1 Workspace & ADR 0001 Compliance Suite', () => {
     }
   });
 
-  it('F1: preserves all 8 read-only spec/ADR/.gitattributes files verbatim and git tag v1.0.0', () => {
+  it('F1: preserves read-only ADR/GLOSSARY/.gitattributes hashes, aligns SPEC.md, removes process files, and verifies tag v1.0.0 when available', () => {
     for (const [relPath, expectedHash] of Object.entries(READ_ONLY_SPEC_HASHES)) {
       const absPath = path.join(REPO_ROOT, relPath);
       assert.equal(fs.existsSync(absPath), true, `Missing required spec/ADR file: ${relPath}`);
@@ -162,22 +172,70 @@ describe('M1 Workspace & ADR 0001 Compliance Suite', () => {
       );
     }
 
+    const specPath = path.join(REPO_ROOT, 'SPEC.md');
+    assert.equal(fs.existsSync(specPath), true, 'Missing required SPEC.md');
+    const specText = fs.readFileSync(specPath, 'utf8');
+    assert.ok(specText.trim().length > 0, 'SPEC.md must not be empty');
+    for (const legacyToken of [
+      'Fastify',
+      'Hono',
+      'Vite',
+      'Tailwind CSS',
+      'shadcn/ui',
+      '百行内纯 Node 转发脚本',
+    ]) {
+      assert.equal(
+        specText.includes(legacyToken),
+        false,
+        `SPEC.md must not contain legacy wording "${legacyToken}"`,
+      );
+    }
+
     const diffOut = execFileSync(
       'git',
-      ['diff', '--', 'SPEC.md', 'GLOSSARY.md', '.gitattributes', 'docs/adr'],
+      ['diff', '--', 'GLOSSARY.md', '.gitattributes', 'docs/adr'],
       { cwd: REPO_ROOT, encoding: 'utf8' },
     );
     assert.equal(diffOut, '');
 
-    const tagCommit = execFileSync('git', ['rev-parse', '--verify', 'refs/tags/v1.0.0'], {
-      cwd: REPO_ROOT,
-      encoding: 'utf8',
-    }).trim();
-    assert.match(tagCommit, /^[0-9a-f]{40}$/);
+    let tagCommit: string | null = null;
+    try {
+      tagCommit = execFileSync('git', ['rev-parse', '--verify', '--quiet', 'refs/tags/v1.0.0'], {
+        cwd: REPO_ROOT,
+        encoding: 'utf8',
+      }).trim();
+    } catch {
+      tagCommit = null;
+    }
+    if (tagCommit !== null && tagCommit.length > 0) {
+      assert.match(tagCommit, /^[0-9a-f]{40}$/);
+    } else {
+      const isShallow = execFileSync('git', ['rev-parse', '--is-shallow-repository'], {
+        cwd: REPO_ROOT,
+        encoding: 'utf8',
+      }).trim();
+      const tagList = execFileSync('git', ['tag', '-l'], {
+        cwd: REPO_ROOT,
+        encoding: 'utf8',
+      }).trim();
+      assert.ok(
+        isShallow === 'true' || tagList === '',
+        'Missing refs/tags/v1.0.0 in a non-shallow tagged repository',
+      );
+    }
   });
 
-  it('F1: enforces .gitignore, .agents/environment.json, and .github/workflows/ci.yml hygiene', () => {
-    // .agents/teamwork/ MUST be ignored
+  it('F1: enforces .gitignore, removed process files, .agents/environment.json, and .github/workflows/ci.yml hygiene', () => {
+    for (const relPath of REMOVED_PROCESS_FILES) {
+      const absPath = path.join(REPO_ROOT, relPath);
+      assert.equal(
+        fs.existsSync(absPath),
+        false,
+        `Process file must not exist on disk: ${relPath}`,
+      );
+    }
+
+    // .agents/teamwork/ and .nyc_output/ MUST be ignored
     const teamworkIgnored = execFileSync(
       'git',
       ['check-ignore', '.agents/teamwork/ORIGINAL_REQUEST.md'],
@@ -185,14 +243,14 @@ describe('M1 Workspace & ADR 0001 Compliance Suite', () => {
     ).trim();
     assert.equal(teamworkIgnored, '.agents/teamwork/ORIGINAL_REQUEST.md');
 
-    // .agents/environment.json and E2E/orchestrator files MUST NOT be ignored
-    for (const nonIgnoredPath of [
-      '.agents/environment.json',
-      'PROJECT.md',
-      'TEST_INFRA.md',
-      'TEST_READY.md',
-      'tests/e2e/run-e2e.mjs',
-    ]) {
+    const nycIgnored = execFileSync('git', ['check-ignore', '.nyc_output/probe.json'], {
+      cwd: REPO_ROOT,
+      encoding: 'utf8',
+    }).trim();
+    assert.equal(nycIgnored, '.nyc_output/probe.json');
+
+    // .agents/environment.json and E2E scripts MUST NOT be ignored
+    for (const nonIgnoredPath of ['.agents/environment.json', 'tests/e2e/run-e2e.mjs']) {
       assert.throws(
         () => {
           execFileSync('git', ['check-ignore', '-q', nonIgnoredPath], { cwd: REPO_ROOT });

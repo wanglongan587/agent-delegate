@@ -37,8 +37,8 @@ describe('OpenCodeServeClient (live fake-opencode)', () => {
     const h = createLiveHarness('ad-m5-oc-client-');
     try {
       const frames: SseFrame[] = [];
-      const client = makeClient(h, { onSseFrame: (f) => frames.push(f) });
-      const password = OpenCodeServeClient.generatePassword();
+      const clientPassword = OpenCodeServeClient.generatePassword();
+      const client = makeClient(h, { password: clientPassword, onSseFrame: (f) => frames.push(f) });
       const url = await client.start();
       assert.match(url, /^http:\/\/127\.0\.0\.1:\d+$/);
       assert.ok(client.isReady);
@@ -62,6 +62,18 @@ describe('OpenCodeServeClient (live fake-opencode)', () => {
 
       const session = await client.createSession({ title: 'sess_t1' });
       assert.match(session.id, /^ses_/);
+      const fetched = await client.getSession(session.id);
+      assert.equal(fetched?.id, session.id);
+      assert.equal(await client.getSession('ses_missing_404'), null);
+
+      const passwordHeader = `Basic ${Buffer.from(`opencode:${clientPassword}`).toString('base64')}`;
+      const badPromptRes = await fetch(`${url}/session/${session.id}/prompt_async`, {
+        method: 'POST',
+        headers: { Authorization: passwordHeader, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: 'legacy body rejected' }),
+      });
+      assert.equal(badPromptRes.status, 400);
+
       await client.promptAsync(session.id, '[scenario:happy-chat] hello');
       await waitForCondition(() => frames.some((f) => parseSseJson<{ type: string }>(f)?.type === 'session.idle'), 8000);
       const idle = frames.map((f) => parseSseJson<{ type: string; properties?: Record<string, unknown> }>(f)).find((e) => e?.type === 'session.idle');

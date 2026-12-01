@@ -24,13 +24,11 @@
     "clean": "node --input-type=module -e \"import { rmSync } from 'node:fs'; rmSync('dist', { recursive: true, force: true });\"",
     "build": "tsc -b tsconfig.json",
     "typecheck": "tsc -b tsconfig.json",
-    "test": "pnpm run build && node --disable-warning=ExperimentalWarning --test 'dist/**/*.test.js'"
+    "test": "pnpm run build && node --disable-warning=ExperimentalWarning --test --test-concurrency=4 'dist/**/*.test.js'"
   },
   "dependencies": {
     "@agent-delegate/shared": "workspace:*",
-    "@hono/node-server": "^2.1.11",
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "hono": "^4.13.22",
     "ws": "^8.23.0",
     "zod": "^3.25.76"
   },

@@ -75,11 +75,12 @@ async function buildClient() {
 
   const headLines = [
     '<!doctype html>',
-    '<html lang="en" data-theme="dark">',
+    '<html lang="zh-CN" data-theme="dark">',
     '  <head>',
     '    <meta charset="UTF-8" />',
     '    <meta name="viewport" content="width=device-width, initial-scale=1.0" />',
-    '    <title>Agent Delegate</title>',
+    '    <link rel="icon" href="data:," />',
+    '    <title>Agent Delegate · 多智能体协作工作台</title>',
   ];
   if (cssLinks.length > 0) {
     headLines.push(cssLinks);

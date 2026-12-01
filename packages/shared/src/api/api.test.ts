@@ -1003,6 +1003,31 @@ describe('W2-M4 Channels, GroupRoom, Messages, Controls & RequirementCard DTOs',
       }).success,
       false,
     );
+    assert.deepEqual(
+      PostChannelMessageRequestSchema.parse({
+        content: '/tdd run',
+        mentionedSkillIds: ['skill_tdd'],
+      }).mentionedSkillIds,
+      ['skill_tdd'],
+    );
+    assert.equal(
+      PostChannelMessageRequestSchema.safeParse({
+        content: 'ok',
+        mentionedSkillIds: ['../bad'],
+      }).success,
+      false,
+    );
+
+    assert.equal(
+      PostChannelMessageResponseSchema.parse({
+        message: userMessage,
+        triggeredTurnLoop: true,
+        mentionedAgentIds: ['agent_1'],
+        mentionedSkillIds: ['skill_tdd'],
+        autoTurnsRemaining: 5,
+      }).mentionedSkillIds?.[0],
+      'skill_tdd',
+    );
 
     assert.equal(
       PostChannelMessageResponseSchema.parse({
@@ -1146,6 +1171,14 @@ describe('W2-M4 Channels, GroupRoom, Messages, Controls & RequirementCard DTOs',
       {
         targetPlannerChannelId: 'ch_planner_1',
         startPlannerTurn: true,
+      },
+    );
+    assert.deepEqual(
+      HandoffRequirementCardRequestSchema.parse({
+        autoCreatePlannerChannel: true,
+      }),
+      {
+        autoCreatePlannerChannel: true,
       },
     );
     assert.equal(

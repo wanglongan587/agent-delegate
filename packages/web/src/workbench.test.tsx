@@ -88,8 +88,15 @@ interface DomTestContext {
   cleanup(): Promise<void>;
 }
 
-async function createDomTestContext(): Promise<DomTestContext> {
-  const win = new Window({ url: 'http://127.0.0.1:4123/' });
+async function createDomTestContext(options?: {
+  readonly width?: number;
+  readonly height?: number;
+}): Promise<DomTestContext> {
+  const win = new Window({
+    url: 'http://127.0.0.1:4123/',
+    width: options?.width ?? 1440,
+    height: options?.height ?? 900,
+  });
   const keys = [
     'window',
     'document',
@@ -501,7 +508,7 @@ describe('PlanDagTab', () => {
 
     // SSR smoke check (React 19 renders server snapshot without crashing)
     const ssrHtml = renderToStaticMarkup(createElement(PlanDagTab));
-    assert.match(ssrHtml, /No Execution Plan Selected/);
+    assert.match(ssrHtml, /暂未选择执行计划/);
 
     const dom = await createDomTestContext();
     try {
@@ -523,24 +530,24 @@ describe('PlanDagTab', () => {
       assert.match(renderedText, /Implement DAG Canvas/);
       assert.match(renderedText, /Wire Total Diff/);
       assert.match(renderedText, /Diff Specialist/);
-      assert.match(renderedText, /Ephemeral/);
-      assert.match(renderedText, /1 run/);
+      assert.match(renderedText, /临时专家/);
+      assert.match(renderedText, /1 次运行/);
 
       // Toggle to Kanban view
       const kanbanBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Kanban'),
+        b.textContent?.includes('看板'),
       );
       assert.ok(kanbanBtn);
       await dom.click(kanbanBtn);
       assert.ok(dom.container.querySelector('.kanban-board'));
-      assert.match(dom.container.textContent ?? '', /depth 1/);
+      assert.match(dom.container.textContent ?? '', /层级 1/);
 
       // Quick-links
       const logsBtn = Array.from(dom.container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === 'Logs',
+        (b) => b.textContent?.trim() === '查看执行流',
       );
       const diffBtn = Array.from(dom.container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === 'Diff',
+        (b) => b.textContent?.trim() === '查看 Diff',
       );
       assert.ok(logsBtn);
       assert.ok(diffBtn);
@@ -550,17 +557,17 @@ describe('PlanDagTab', () => {
       assert.equal(inspectedDiffFor, 'st_1');
 
       // Subtask steering: Pause -> Continue with feedback & resetSession
-      const pauseStBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Pause Subtask'),
+      const pauseStBtn = Array.from(dom.container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === '暂停',
       );
       assert.ok(pauseStBtn);
       await dom.click(pauseStBtn);
 
       const feedbackInput = dom.container.querySelector(
-        'input[aria-label="Continue feedback"]',
+        'input[aria-label="继续执行反馈"]',
       ) as HTMLInputElement | null;
-      const continueStBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Continue Subtask'),
+      const continueStBtn = Array.from(dom.container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === '继续',
       );
       assert.ok(feedbackInput);
       assert.ok(continueStBtn);
@@ -572,27 +579,27 @@ describe('PlanDagTab', () => {
 
       // Reassign subtask (toggle Roster vs Ephemeral, then confirm Ephemeral)
       const reassignToggleBtn = Array.from(dom.container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === 'Reassign',
+        (b) => b.textContent?.trim() === '重派',
       );
       assert.ok(reassignToggleBtn);
       await dom.click(reassignToggleBtn);
       const ephTabBtn = Array.from(dom.container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === 'Ephemeral Spec',
+        (b) => b.textContent?.trim() === '临时专家',
       );
       assert.ok(ephTabBtn);
       await dom.click(ephTabBtn);
       const ephNameInput = dom.container.querySelector(
-        'input[aria-label="Ephemeral display name"]',
+        'input[aria-label="临时专家名称"]',
       ) as HTMLInputElement | null;
       const ephPersonaInput = dom.container.querySelector(
-        'textarea[aria-label="Ephemeral persona prompt"]',
+        'textarea[aria-label="临时专家角色提示词"]',
       ) as HTMLTextAreaElement | null;
       assert.ok(ephNameInput);
       assert.ok(ephPersonaInput);
       await dom.setInputValue(ephNameInput, 'Hotfix Agent');
       await dom.setInputValue(ephPersonaInput, 'Fix remaining issues.');
       const confirmReassignBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Confirm Reassign'),
+        b.textContent?.includes('确认重派'),
       );
       assert.ok(confirmReassignBtn);
       await dom.click(confirmReassignBtn);
@@ -602,19 +609,19 @@ describe('PlanDagTab', () => {
 
       // Plan-level Pause -> Resume -> Cancel
       const pausePlanBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Pause Plan'),
+        b.textContent?.includes('暂停计划'),
       );
       assert.ok(pausePlanBtn);
       await dom.click(pausePlanBtn);
 
       const resumePlanBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Resume Plan'),
+        b.textContent?.includes('继续计划'),
       );
       assert.ok(resumePlanBtn);
       await dom.click(resumePlanBtn);
 
       const cancelPlanBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Cancel Plan'),
+        b.textContent?.includes('取消计划'),
       );
       assert.ok(cancelPlanBtn);
       await dom.click(cancelPlanBtn);
@@ -730,7 +737,7 @@ describe('ExecutionStreamTab', () => {
       assert.match(text, /turn_started \(codex\)/);
 
       const tailSelect = dom.container.querySelector(
-        'select[aria-label="Tail lines"]',
+        'select[aria-label="日志末尾行数"]',
       ) as HTMLSelectElement | null;
       assert.ok(tailSelect);
       await dom.setSelectValue(tailSelect, '500');
@@ -808,20 +815,27 @@ describe('TotalDiffTab', () => {
     });
 
     const ssrHtml = renderToStaticMarkup(createElement(TotalDiffTab));
-    assert.match(ssrHtml, /No Plan Diff Available/);
+    assert.match(ssrHtml, /暂无可查看的计划 Diff/);
 
     const dom = await createDomTestContext();
     try {
       await dom.render(createElement(TotalDiffTab));
       assert.ok(dom.container.querySelector('[data-component="git-diff-view"]'));
       const diffText = dom.container.textContent ?? '';
-      assert.match(diffText, /dirty_snapshot: abc1234/);
-      assert.match(diffText, /Merge Conflict Detected/);
+      assert.match(diffText, /脏工作区快照: abc1234/);
+      assert.match(diffText, /检测到合并冲突/);
       assert.match(diffText, /Workbench/);
+
+      // Verify long git ref badge carries badge-wrap class (AUD-P2-06)
+      const refBadge = Array.from(dom.container.querySelectorAll('.badge')).find((el) =>
+        el.textContent?.includes('HEAD..integration/plan_1'),
+      );
+      assert.ok(refBadge);
+      assert.ok(refBadge.classList.contains('badge-wrap'));
 
       // Toggle to Split diff view mode
       const splitBtn = Array.from(dom.container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === 'Split',
+        (b) => b.textContent?.trim() === '双栏对比',
       );
       assert.ok(splitBtn);
       await dom.click(splitBtn);
@@ -829,7 +843,7 @@ describe('TotalDiffTab', () => {
 
       // Filter by st_1 returning malformed diff text -> graceful fallback without crash
       const filterSelect = dom.container.querySelector(
-        'select[aria-label="Diff subtask filter"]',
+        'select[aria-label="按子任务筛选 Diff"]',
       ) as HTMLSelectElement | null;
       assert.ok(filterSelect);
       await dom.setSelectValue(filterSelect, 'st_1');
@@ -916,10 +930,10 @@ describe('TotalDiffTab', () => {
       assert.equal(diffCallsAfterReady, 1);
 
       const strategySelect = dom.container.querySelector(
-        'select[aria-label="Merge strategy"]',
+        'select[aria-label="合并策略"]',
       ) as HTMLSelectElement | null;
       const msgInput = dom.container.querySelector(
-        'input[aria-label="Merge commit message"]',
+        'input[aria-label="合并提交说明"]',
       ) as HTMLInputElement | null;
       assert.ok(strategySelect);
       assert.ok(msgInput);
@@ -928,7 +942,7 @@ describe('TotalDiffTab', () => {
       await dom.setInputValue(msgInput, 'feat: deliver workbench');
 
       const prBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Create PR'),
+        b.textContent?.includes('创建 PR'),
       );
       assert.ok(prBtn);
       await dom.click(prBtn);
@@ -936,7 +950,7 @@ describe('TotalDiffTab', () => {
       assert.match(dom.container.textContent ?? '', /github\.com\/org\/repo\/pull\/42/);
 
       const mergeBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Merge Plan'),
+        b.textContent?.includes('合入主分支'),
       );
       assert.ok(mergeBtn);
       await dom.click(mergeBtn);
@@ -945,7 +959,7 @@ describe('TotalDiffTab', () => {
       assert.equal(mergeBody?.['cleanupWorktrees'], true);
 
       // Post-GC guard: merged plan must show post-merge summary & never re-fetch diff
-      assert.match(dom.container.textContent ?? '', /Plan Merged & Worktrees Cleaned/);
+      assert.match(dom.container.textContent ?? '', /计划已合入且 Worktree 已清理/);
       assert.match(dom.container.textContent ?? '', /fedcba9876543/);
       assert.equal(diffCallsAfterReady, 1);
 
@@ -959,8 +973,125 @@ describe('TotalDiffTab', () => {
         });
       });
       await dom.render(createElement(TotalDiffTab));
-      assert.match(dom.container.textContent ?? '', /Integration Worktree Cleaned \(Post-GC\)/);
+      assert.match(dom.container.textContent ?? '', /集成 Worktree 已清理（GC 后摘要）/);
       assert.equal(diffCallsAfterReady, 1);
+    } finally {
+      await dom.cleanup();
+    }
+  });
+
+  it('supports Cleanup worktrees after PR while keeping PR card visible, plus Workspace Memory save checkboxes (AUD-P2-02, AUD-P2-08)', async () => {
+    const readyPlan: ExecutionPlan = {
+      ...samplePlan,
+      status: 'ready_to_merge',
+    };
+    let prBody: Record<string, unknown> | undefined;
+    let savedMemoryMarkdown: string | undefined;
+    let memoryGetCount = 0;
+
+    const api = new ApiClient({
+      baseUrl: 'http://127.0.0.1:4123',
+      getToken: () => 'tok_1',
+      fetchImpl: async (url, init) => {
+        if (url.includes('/api/plans/plan_1/diff')) {
+          return makeJsonResponse(200, {
+            planId: 'plan_1',
+            subtaskId: null,
+            baseRef: 'HEAD',
+            headRef: 'integration/plan_1',
+            dirtySnapshotCommit: null,
+            files: [],
+            unifiedDiff: sampleUnifiedDiff,
+            truncated: false,
+          });
+        }
+        if (url.endsWith('/api/plans/plan_1/create-pr')) {
+          prBody = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+          return makeJsonResponse(200, {
+            plan: {
+              ...readyPlan,
+              integrationBranch: null,
+              integrationWorktreePath: null,
+            },
+            headBranch: 'integration/plan_1',
+            baseBranch: 'main',
+            remote: 'origin',
+            prUrl: 'https://github.com/org/repo/pull/88',
+            prNumber: 88,
+            commandRan: 'gh pr create',
+          });
+        }
+        if (url.endsWith('/api/workspaces/ws_1/memory') && (init?.method ?? 'GET') === 'GET') {
+          memoryGetCount += 1;
+          return makeJsonResponse(200, {
+            memory: {
+              workspaceId: 'ws_1',
+              filePath: '/state/memories/workspaces/ws_1.md',
+              contentMarkdown: '# Existing Memory',
+              syncedRepoDocPath: null,
+              updatedAt: '2026-11-30T00:00:00.000Z',
+            },
+          });
+        }
+        if (url.endsWith('/api/workspaces/ws_1/memory') && init?.method === 'PUT') {
+          const parsed = JSON.parse(String(init.body)) as { contentMarkdown: string };
+          savedMemoryMarkdown = parsed.contentMarkdown;
+          return makeJsonResponse(500, {
+            code: 'MEMORY_WRITE_ERROR',
+            message: 'Disk full',
+          });
+        }
+        return makeJsonResponse(200, {});
+      },
+    });
+    setSharedApiClient(api);
+    useAppStore.setState({ selectedWorkspaceId: 'ws_1' });
+    usePlanStore.setState({
+      plansByWorkspace: { ws_1: [readyPlan] },
+      selectedPlanId: 'plan_1',
+      planDetailsById: { plan_1: { ...samplePlanDetail, plan: readyPlan } },
+    });
+
+    const dom = await createDomTestContext();
+    try {
+      await dom.render(createElement(TotalDiffTab));
+
+      const cleanupPrCheckbox = Array.from(dom.container.querySelectorAll('label')).find((l) =>
+        l.textContent?.includes('创建 PR 后自动清理计划 Worktree'),
+      )?.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
+      const saveMemPrCheckbox = dom.container.querySelector(
+        'input[aria-label="创建 PR 后将本次结论沉淀至工作空间记忆"]',
+      ) as HTMLInputElement | null;
+      assert.ok(cleanupPrCheckbox);
+      assert.ok(saveMemPrCheckbox);
+
+      await dom.click(cleanupPrCheckbox);
+      await dom.click(saveMemPrCheckbox);
+      assert.equal(cleanupPrCheckbox.checked, true);
+      assert.equal(saveMemPrCheckbox.checked, true);
+
+      const prBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('创建 PR'),
+      );
+      assert.ok(prBtn);
+      await dom.click(prBtn);
+
+      assert.equal(prBody?.['cleanupWorktrees'], true);
+      assert.equal(memoryGetCount, 1);
+      assert.match(savedMemoryMarkdown ?? '', /^# Existing Memory\n\n## 计划已创建 PR：/);
+      assert.match(savedMemoryMarkdown ?? '', /github\.com\/org\/repo\/pull\/88/);
+
+      // Transitions to Post-GC cleaned view while keeping Pull Request Created card visible
+      assert.match(dom.container.textContent ?? '', /集成 Worktree 已清理（GC 后摘要）/);
+      assert.match(dom.container.textContent ?? '', /PR 已创建/);
+      assert.match(dom.container.textContent ?? '', /github\.com\/org\/repo\/pull\/88/);
+
+      // Non-blocking warning notification when Workspace Memory save fails
+      assert.ok(
+        useAppStore
+          .getState()
+          .notifications.some((n) => n.level === 'warning' && n.title === '工作空间记忆保存失败'),
+      );
     } finally {
       await dom.cleanup();
     }
@@ -1007,17 +1138,17 @@ describe('RightWorkbench', () => {
     const dom = await createDomTestContext();
     try {
       await dom.render(createElement(RightWorkbench));
-      assert.match(dom.container.textContent ?? '', /running/);
+      assert.match(dom.container.textContent ?? '', /执行中/);
 
       const streamTab = Array.from(dom.container.querySelectorAll('[role="tab"]')).find((t) =>
-        t.textContent?.includes('Execution Stream'),
+        t.textContent?.includes('执行流'),
       );
       assert.ok(streamTab);
       await dom.click(streamTab);
       assert.equal(useAppStore.getState().rightTab, 'stream');
 
       const diffTab = Array.from(dom.container.querySelectorAll('[role="tab"]')).find((t) =>
-        t.textContent?.includes('Total Diff'),
+        t.textContent?.includes('总 Diff'),
       );
       assert.ok(diffTab);
       await dom.click(diffTab);
@@ -1150,16 +1281,18 @@ describe('Full App composition (TokenGate -> 3-column workbench & modals)', () =
       assert.match(dom.container.textContent ?? '', /Deliver Right Workbench/);
 
       // Open RosterModal from LeftSidebar to verify modal wiring
-      const rosterBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Agent Roster'),
+      const rosterBtn = Array.from(dom.container.querySelectorAll('button')).find(
+        (b) => b.textContent?.includes('角色花名册') || b.textContent?.includes('Agent Roster'),
       );
       assert.ok(rosterBtn);
       await dom.click(rosterBtn);
-      assert.match(dom.container.textContent ?? '', /Global Agent Roster/);
+      assert.ok(dom.container.querySelector('[role="dialog"][aria-modal="true"]'));
 
-      const closeRosterBtn = Array.from(dom.container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === 'Close',
-      );
+      const closeRosterBtn =
+        dom.container.querySelector('button[aria-label="Close modal"]') ??
+        Array.from(dom.container.querySelectorAll('button')).find(
+          (b) => b.textContent?.trim() === '关闭' || b.textContent?.trim() === 'Close',
+        );
       assert.ok(closeRosterBtn);
       await dom.click(closeRosterBtn);
 
@@ -1178,6 +1311,240 @@ describe('Full App composition (TokenGate -> 3-column workbench & modals)', () =
       assert.ok(showBtn);
       await dom.click(showBtn);
       assert.ok(dom.container.querySelector('.right-workbench'));
+
+      // AUD-P1-08: Toast aside sits at top-right below 52px topbar, never bottom-right
+      await act(async () => {
+        useAppStore.getState().pushNotification('info', 'Top-Right Toast', 'Never overlaps bottom buttons');
+        await flushMicrotasks();
+      });
+      const toastAside = dom.container.querySelector('aside[aria-label="Notifications"]') as HTMLElement | null;
+      assert.ok(toastAside);
+      assert.equal(toastAside.style.top, '60px');
+      assert.equal(toastAside.style.right, '16px');
+      assert.equal(toastAside.style.bottom, '');
+      assert.equal(toastAside.style.pointerEvents, 'none');
+    } finally {
+      await dom.cleanup();
+    }
+  });
+
+  it('defaults RightWorkbench collapsed at <=1080px, toggles drawer with backdrop & Escape, and handles TokenGate hashchange & RosterModal active ephemeral (AUD-P1-07, AUD-P2-08, AUD-P2-09)', async () => {
+    const plannerChannel: Channel = {
+      id: 'ch_planner',
+      workspaceId: 'ws_1',
+      type: 'planner',
+      title: 'Main Planner',
+      plannerAgentId: 'ag_planner',
+      activePlanId: 'plan_1',
+      createdAt: '2026-11-30T00:00:00.000Z',
+      updatedAt: '2026-11-30T00:00:00.000Z',
+    };
+    const terminalPlan: ExecutionPlan = {
+      ...samplePlan,
+      id: 'plan_done',
+      title: 'Merged Plan',
+      status: 'merged',
+    };
+    let fetchedBgPlanDetail = false;
+    const bgActivePlan: ExecutionPlan = {
+      ...samplePlan,
+      id: 'plan_bg',
+      title: 'Background Active Plan',
+      status: 'running',
+    };
+    const bgSubtask: Subtask = {
+      ...sampleSubtasks[1]!,
+      id: 'st_bg_eph',
+      planId: 'plan_bg',
+      title: 'Audit Security',
+      status: 'running',
+      ephemeralSpec: {
+        displayName: 'Security Auditor',
+        adapterId: 'codex',
+        model: 'gpt-5.3-codex',
+        personaPrompt: 'Check auth boundaries.',
+        skillIds: [],
+      },
+    };
+
+    const api = new ApiClient({
+      baseUrl: 'http://127.0.0.1:4123',
+      getToken: () => useAppStore.getState().token,
+      fetchImpl: async (url) => {
+        if (url.endsWith('/api/health')) {
+          return makeJsonResponse(200, {
+            ok: true,
+            pid: 123,
+            version: '0.1.0',
+            uptimeMs: 100,
+            sqliteWal: true,
+            supervisorBackend: 'process_group',
+            latestSeqId: 5,
+          });
+        }
+        if (url.endsWith('/api/runtime/status')) {
+          return makeJsonResponse(200, {
+            activeRuns: 1,
+            globalMaxParallel: 4,
+            perAdapterActive: { 'claude-code': 1, codex: 0, opencode: 0, pi: 0 },
+            codexQuota: null,
+            usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15, turns: 1 },
+            latestSeqId: 5,
+            activePlanRuns: 1,
+          } satisfies RuntimeStatusResponse);
+        }
+        if (url.endsWith('/api/doctor')) {
+          return makeJsonResponse(200, {
+            ok: true,
+            scannedAt: '2026-11-30T00:00:00.000Z',
+            host: { platform: 'linux', arch: 'x64', release: '6.6', nodeVersion: 'v22.22.1', isWsl: true },
+            supervisorBackend: 'process_group',
+            sqliteWal: true,
+            stateDir: '/state',
+            git: { installed: true, executablePath: '/usr/bin/git', version: '2.43.0' },
+            adapters: [],
+          });
+        }
+        if (url.endsWith('/api/workspaces')) {
+          return makeJsonResponse(200, { workspaces: [sampleWorkspace] });
+        }
+        if (url.endsWith('/api/roster-agents')) {
+          return makeJsonResponse(200, { agents: [...sampleAgents] });
+        }
+        if (url.endsWith('/api/skills')) {
+          return makeJsonResponse(200, { skills: [] });
+        }
+        if (url.endsWith('/api/room-templates')) {
+          return makeJsonResponse(200, { templates: [] });
+        }
+        if (url.includes('/api/permissions?status=pending')) {
+          return makeJsonResponse(200, { requests: [] });
+        }
+        if (url.endsWith('/api/workspaces/ws_1/channels')) {
+          return makeJsonResponse(200, { channels: [plannerChannel] });
+        }
+        if (url.endsWith('/api/workspaces/ws_1/plans')) {
+          return makeJsonResponse(200, { plans: [samplePlan, bgActivePlan, terminalPlan] });
+        }
+        if (url.endsWith('/api/workspaces/ws_1/requirement-cards')) {
+          return makeJsonResponse(200, { cards: [] });
+        }
+        if (url.endsWith('/api/plans/plan_1')) {
+          return makeJsonResponse(200, samplePlanDetail);
+        }
+        if (url.endsWith('/api/plans/plan_bg')) {
+          fetchedBgPlanDetail = true;
+          return makeJsonResponse(200, {
+            ...samplePlanDetail,
+            plan: bgActivePlan,
+            subtasks: [bgSubtask],
+          });
+        }
+        if (url.includes('/api/plans/plan_1/diff')) {
+          return makeJsonResponse(200, {
+            planId: 'plan_1',
+            subtaskId: null,
+            baseRef: 'HEAD',
+            headRef: 'integration/plan_1',
+            dirtySnapshotCommit: null,
+            files: [],
+            unifiedDiff: sampleUnifiedDiff,
+            truncated: false,
+          });
+        }
+        if (url.includes('/logs')) {
+          return makeJsonResponse(200, {
+            subtaskId: 'st_1',
+            run: null,
+            entries: [],
+            verifyOutputTail: null,
+          });
+        }
+        return makeJsonResponse(200, {});
+      },
+    });
+    setSharedApiClient(api);
+
+    // 1024px narrow viewport context
+    const dom = await createDomTestContext({ width: 1024, height: 768 });
+    try {
+      await dom.render(createElement(App));
+      assert.ok(dom.container.querySelector('.token-gate'));
+
+      // AUD-P2-09: hashchange on TokenGate authenticates and scrubs hash
+      await act(async () => {
+        dom.window.location.hash = '#token=valid_hash_tok';
+        dom.window.dispatchEvent(new dom.window.Event('hashchange'));
+        await flushMicrotasks(12);
+      });
+      assert.equal(useAppStore.getState().authStatus, 'authenticated');
+      assert.equal(dom.window.location.hash, '');
+
+      // AUD-P1-07: right-workbench defaults collapsed at 1024px
+      assert.equal(useAppStore.getState().rightPanelOpen, false);
+      assert.equal(dom.container.querySelector('.right-workbench'), null);
+      assert.equal(dom.container.querySelector('.workbench-drawer-backdrop'), null);
+
+      // Click Show Workbench -> opens drawer + backdrop with full tab access
+      const showBtn = dom.container.querySelector('button[aria-label="Show right workbench"]');
+      assert.ok(showBtn);
+      await dom.click(showBtn);
+      assert.equal(useAppStore.getState().rightPanelOpen, true);
+      assert.ok(dom.container.querySelector('.right-workbench'));
+      const backdrop = dom.container.querySelector('.workbench-drawer-backdrop');
+      assert.ok(backdrop);
+
+      // Switch to Total Diff inside drawer
+      const diffTab = Array.from(dom.container.querySelectorAll('[role="tab"]')).find((t) =>
+        t.textContent?.includes('总 Diff'),
+      );
+      assert.ok(diffTab);
+      await dom.click(diffTab);
+      assert.equal(useAppStore.getState().rightTab, 'diff');
+
+      // Backdrop click closes drawer
+      await dom.click(backdrop);
+      assert.equal(useAppStore.getState().rightPanelOpen, false);
+      assert.equal(dom.container.querySelector('.right-workbench'), null);
+
+      // Re-open, open RosterModal (aria-modal="true") -> Escape should NOT close drawer while modal is open
+      const showBtnAgain = dom.container.querySelector('button[aria-label="Show right workbench"]');
+      assert.ok(showBtnAgain);
+      await dom.click(showBtnAgain);
+      const rosterBtn = Array.from(dom.container.querySelectorAll('button')).find(
+        (b) => b.textContent?.includes('角色花名册') || b.textContent?.includes('Agent Roster'),
+      );
+      assert.ok(rosterBtn);
+      await dom.click(rosterBtn);
+
+      // AUD-P2-08: RosterModal loads missing active plan detail without mutating selectedPlanId and shows active ephemerals
+      assert.equal(fetchedBgPlanDetail, true);
+      assert.equal(usePlanStore.getState().selectedPlanId, 'plan_1');
+      const modalText = dom.container.textContent ?? '';
+      assert.match(modalText, /Diff Specialist/);
+      assert.match(modalText, /Security Auditor/);
+
+      // Escape while modal is open does not close right drawer
+      await act(async () => {
+        dom.window.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape' }));
+        await flushMicrotasks();
+      });
+      assert.equal(useAppStore.getState().rightPanelOpen, true);
+
+      const closeRosterBtn =
+        dom.container.querySelector('button[aria-label="Close modal"]') ??
+        Array.from(dom.container.querySelectorAll('button')).find(
+          (b) => b.textContent?.trim() === '关闭' || b.textContent?.trim() === 'Close',
+        );
+      assert.ok(closeRosterBtn);
+      await dom.click(closeRosterBtn);
+
+      // Escape with no modal open closes narrow right drawer
+      await act(async () => {
+        dom.window.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape' }));
+        await flushMicrotasks();
+      });
+      assert.equal(useAppStore.getState().rightPanelOpen, false);
     } finally {
       await dom.cleanup();
     }

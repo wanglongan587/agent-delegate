@@ -1,4 +1,4 @@
-import type { AdapterId, McpServerRef } from '@agent-delegate/shared';
+import type { AdapterId, McpServerRef, TrustMode } from '@agent-delegate/shared';
 import type { StatePaths } from '../config/index.js';
 
 export type SandboxErrorCode =
@@ -93,6 +93,9 @@ export interface SandboxMountSpec {
   readonly additionalSecretsToScrub?: readonly string[];
   readonly model?: string;
   readonly disableAllTools?: boolean;
+  readonly readOnly?: boolean;
+  readonly trustMode?: TrustMode;
+  readonly workspaceBound?: boolean;
   /** Override os.homedir() for deterministic auth-symlinking tests. */
   readonly userHomeDir?: string;
   readonly baseEnv?: NodeJS.ProcessEnv;

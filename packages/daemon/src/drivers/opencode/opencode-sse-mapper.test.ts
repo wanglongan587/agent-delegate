@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { RawLogPointer } from '@agent-delegate/shared';
 import {
+  createOpenCodeSseMapperState,
   fromOpenCodeReply,
   mapServeEvent,
   parsePermissionRecord,
@@ -128,7 +129,17 @@ describe('opencode-sse-mapper (pure)', () => {
     );
     assert.equal(perm.kind, 'permission');
     if (perm.kind === 'permission') {
-      assert.deepEqual(perm.record, { id: 'perm_1', sessionId: 'ses_abc', permission: 'bash', patterns: ['git push origin main'], command: 'git push origin main', toolCallId: 'call_perm_1', messageId: 'msg_1' });
+      assert.deepEqual(perm.record, {
+        id: 'perm_1',
+        sessionId: 'ses_abc',
+        permission: 'bash',
+        patterns: ['git push origin main'],
+        command: 'git push origin main',
+        metadata: { command: 'git push origin main' },
+        targetPaths: [],
+        toolCallId: 'call_perm_1',
+        messageId: 'msg_1',
+      });
     }
     assert.deepEqual(mapServeEvent({ type: 'server.connected', properties: {} }, P, CTX), { kind: 'ignored' });
     assert.deepEqual(mapServeEvent({ type: 'session.status', properties: { sessionID: 'ses_abc', status: { type: 'idle' } } }, P, CTX), { kind: 'ignored' });
@@ -158,5 +169,83 @@ describe('opencode-sse-mapper (pure)', () => {
     assert.equal(fromOpenCodeReply('always'), 'allow_session');
     assert.equal(fromOpenCodeReply('reject'), 'deny');
     assert.equal(fromOpenCodeReply('garbage'), 'deny');
+  });
+
+  it('AUD-P0-05: extracts targetPaths from metadata.filepath and non-bash patterns without polluting command', () => {
+    const rec = parsePermissionRecord({
+      id: 'perm_edit_1',
+      sessionID: 'ses_abc',
+      permission: 'edit',
+      patterns: ['src/app.ts'],
+      metadata: { filepath: 'src/app.ts' },
+      tool: { callID: 'call_edit_1', messageID: 'msg_2' },
+    });
+    assert.ok(rec !== null);
+    assert.equal(rec.command, '');
+    assert.deepEqual(rec.targetPaths, ['src/app.ts']);
+    assert.deepEqual(rec.metadata, { filepath: 'src/app.ts' });
+  });
+
+  it('AUD-P1-13: maps message.part.delta incrementally and deduplicates repeated/final message.part.updated snapshots', () => {
+    const state = createOpenCodeSseMapperState();
+    const sCtx = { ...CTX, state };
+
+    // Reasoning: updated("") -> delta("step 1") -> updated("step 1") -> single thinking_delta("step 1")
+    assert.deepEqual(
+      mapServeEvent({ type: 'message.part.updated', properties: { part: { id: 'prt_r1', sessionID: 'ses_abc', type: 'reasoning', text: '' } } }, P, sCtx),
+      { kind: 'ignored' },
+    );
+    const rDelta = mapServeEvent(
+      { type: 'message.part.delta', properties: { sessionID: 'ses_abc', partID: 'prt_r1', field: 'text', delta: 'step 1' } },
+      P,
+      sCtx,
+    );
+    assert.equal(rDelta.kind, 'events');
+    if (rDelta.kind === 'events') {
+      assert.equal(rDelta.events[0]!.type, 'thinking_delta');
+      assert.equal((rDelta.events[0] as { delta: string }).delta, 'step 1');
+    }
+    assert.deepEqual(
+      mapServeEvent({ type: 'message.part.updated', properties: { part: { id: 'prt_r1', sessionID: 'ses_abc', type: 'reasoning', text: 'step 1' } } }, P, sCtx),
+      { kind: 'ignored' },
+    );
+
+    // Text: delta("Hello") -> delta(" world") -> updated("Hello world") -> only 2 deltas, 0 duplicates
+    const t1 = mapServeEvent(
+      { type: 'message.part.delta', properties: { sessionID: 'ses_abc', partID: 'prt_t1', field: 'text', delta: 'Hello' } },
+      P,
+      sCtx,
+    );
+    const t2 = mapServeEvent(
+      { type: 'message.part.delta', properties: { sessionID: 'ses_abc', partID: 'prt_t1', field: 'text', delta: ' world' } },
+      P,
+      sCtx,
+    );
+    assert.equal(t1.kind === 'events' && t1.events[0]!.type === 'text_delta' ? t1.events[0]!.delta : '', 'Hello');
+    assert.equal(t2.kind === 'events' && t2.events[0]!.type === 'text_delta' ? t2.events[0]!.delta : '', ' world');
+    assert.deepEqual(
+      mapServeEvent({ type: 'message.part.updated', properties: { part: { id: 'prt_t1', sessionID: 'ses_abc', type: 'text', text: 'Hello world' } } }, P, sCtx),
+      { kind: 'ignored' },
+    );
+
+    // Incremental snapshot-only updates without delta emit only unseen suffix
+    const s1 = mapServeEvent(
+      { type: 'message.part.updated', properties: { part: { id: 'prt_t2', sessionID: 'ses_abc', type: 'text', text: 'abc' } } },
+      P,
+      sCtx,
+    );
+    const s2 = mapServeEvent(
+      { type: 'message.part.updated', properties: { part: { id: 'prt_t2', sessionID: 'ses_abc', type: 'text', text: 'abcdef' } } },
+      P,
+      sCtx,
+    );
+    const sDup = mapServeEvent(
+      { type: 'message.part.updated', properties: { part: { id: 'prt_t2', sessionID: 'ses_abc', type: 'text', text: 'abcdef' } } },
+      P,
+      sCtx,
+    );
+    assert.equal(s1.kind === 'events' && s1.events[0]!.type === 'text_delta' ? s1.events[0]!.delta : '', 'abc');
+    assert.equal(s2.kind === 'events' && s2.events[0]!.type === 'text_delta' ? s2.events[0]!.delta : '', 'def');
+    assert.deepEqual(sDup, { kind: 'ignored' });
   });
 });

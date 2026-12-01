@@ -85,7 +85,7 @@ export function Drawer({
               <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{subtitle}</span>
             ) : null}
           </div>
-          <Button variant="ghost" size="sm" aria-label="Close drawer" onClick={onClose}>
+          <Button variant="ghost" size="sm" aria-label="关闭抽屉" onClick={onClose}>
             <X size={16} />
           </Button>
         </div>

@@ -16,10 +16,14 @@ import {
 } from '../config/index.js';
 import { evaluatePostTurnAllowPaths } from '../drivers/core/index.js';
 import {
+  buildCodexConfigToml,
+  buildOpenCodeConfig,
   captureWorkspaceBaseline,
   checkGitClean,
   isGitMetadataPath,
   isPathAllowedByAllowPaths,
+  resolveCodexSandboxPolicy,
+  resolveOpenCodePermissionConfig,
   SandboxError,
   SandboxMounter,
   sanitizeChildEnv,
@@ -3356,6 +3360,107 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
           assert.equal(refsViolation(legacyDriftRes), true, 'R9: legacy baseline must still attribute real drift');
         }
       }
+    } finally {
+      fs.rmSync(tmpBase, { recursive: true, force: true });
+    }
+  });
+
+  it('AUD-P0-03 & AUD-P0-05: writes explicit Codex approval_policy/sandbox_mode and OpenCode permission rules across modes', async () => {
+    assert.deepEqual(resolveCodexSandboxPolicy({ disableAllTools: true }), {
+      approvalPolicy: 'untrusted',
+      sandboxMode: 'read-only',
+    });
+    assert.deepEqual(resolveCodexSandboxPolicy({ workspaceBound: false }), {
+      approvalPolicy: 'untrusted',
+      sandboxMode: 'read-only',
+    });
+    assert.deepEqual(resolveCodexSandboxPolicy({ readOnly: true, trustMode: 'full_trust' }), {
+      approvalPolicy: 'untrusted',
+      sandboxMode: 'read-only',
+    });
+    assert.deepEqual(resolveCodexSandboxPolicy({ trustMode: 'strict' }), {
+      approvalPolicy: 'untrusted',
+      sandboxMode: 'workspace-write',
+    });
+    assert.deepEqual(resolveCodexSandboxPolicy({ trustMode: 'sandbox_smart' }), {
+      approvalPolicy: 'on-request',
+      sandboxMode: 'workspace-write',
+    });
+    assert.deepEqual(resolveCodexSandboxPolicy({ trustMode: 'full_trust' }), {
+      approvalPolicy: 'on-request',
+      sandboxMode: 'workspace-write',
+    });
+
+    assert.deepEqual(resolveOpenCodePermissionConfig({ disableAllTools: true }), { '*': 'deny' });
+    assert.deepEqual(resolveOpenCodePermissionConfig({ workspaceBound: false }), {
+      edit: 'deny',
+      write: 'deny',
+      patch: 'deny',
+      multiedit: 'deny',
+      bash: 'deny',
+      read: 'deny',
+      glob: 'deny',
+      grep: 'deny',
+      list: 'deny',
+      external_directory: 'deny',
+    });
+    assert.deepEqual(resolveOpenCodePermissionConfig({ readOnly: true, trustMode: 'full_trust' }), {
+      edit: 'deny',
+      write: 'deny',
+      patch: 'deny',
+      multiedit: 'deny',
+      bash: 'deny',
+      external_directory: 'deny',
+      read: 'allow',
+      glob: 'allow',
+      grep: 'allow',
+      list: 'allow',
+    });
+    assert.equal(resolveOpenCodePermissionConfig({ trustMode: 'strict' })['edit'], 'ask');
+    assert.equal(resolveOpenCodePermissionConfig({ trustMode: 'sandbox_smart' })['edit'], 'ask');
+    assert.equal(resolveOpenCodePermissionConfig({ trustMode: 'full_trust' })['edit'], 'allow');
+    assert.equal(resolveOpenCodePermissionConfig({ trustMode: 'full_trust' })['bash'], 'ask');
+
+    const tomlRo = buildCodexConfigToml({
+      mcpServerName: 'agent-delegate',
+      sessionMcpToken: 'a'.repeat(64),
+      mcpRefs: [],
+      systemPromptPath: '/tmp/sys.md',
+      systemPromptContent: 'hi',
+      readOnly: true,
+    });
+    assert.ok(tomlRo.includes('approval_policy = "untrusted"'));
+    assert.ok(tomlRo.includes('sandbox_mode = "read-only"'));
+
+    const ocStrict = buildOpenCodeConfig({
+      mcpServerName: 'agent-delegate',
+      sessionMcpToken: 'a'.repeat(64),
+      mcpRefs: [],
+      systemPromptPath: '/tmp/sys.md',
+      systemPromptContent: 'hi',
+      trustMode: 'strict',
+    });
+    assert.deepEqual(ocStrict['permission'], resolveOpenCodePermissionConfig({ trustMode: 'strict' }));
+
+    const tmpBase = makeTempDir('ad-m1-sandbox-pol-');
+    try {
+      const { paths, daemonToken } = initializeStateRoot(path.join(tmpBase, 'state'));
+      const mounter = new SandboxMounter({ statePaths: paths, daemonToken });
+      const mounted = await mounter.mountSession({
+        sessionId: 'sess_ro_policy',
+        readOnly: true,
+        trustMode: 'sandbox_smart',
+        workspaceBound: true,
+      });
+      const codexToml = fs.readFileSync(mounted.codexConfigPath, 'utf8');
+      assert.ok(codexToml.includes('approval_policy = "untrusted"'));
+      assert.ok(codexToml.includes('sandbox_mode = "read-only"'));
+      const ocJson = JSON.parse(fs.readFileSync(mounted.opencodeConfigPath, 'utf8')) as {
+        permission: Record<string, string>;
+      };
+      assert.equal(ocJson.permission['edit'], 'deny');
+      assert.equal(ocJson.permission['bash'], 'deny');
+      assert.equal(ocJson.permission['read'], 'allow');
     } finally {
       fs.rmSync(tmpBase, { recursive: true, force: true });
     }

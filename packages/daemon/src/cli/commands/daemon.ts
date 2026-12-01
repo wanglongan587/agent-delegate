@@ -26,11 +26,21 @@ import { DaemonHttpError, probeDaemonHealth, requestDaemonJson } from '../http-c
 import { sanitizeSecretText, writeErrorLine, writeJsonLine, writeStreamSafe } from '../io.js';
 import type { CliCommandSpec, CliExecutionContext } from '../registry.js';
 
-const DEFAULT_START_TIMEOUT_MS = 10_000;
+const DEFAULT_START_TIMEOUT_MS = 20_000;
 const DEFAULT_STOP_TIMEOUT_MS = 5000;
 const DEFAULT_STOP_FALLBACK_SIGNAL_AFTER_MS = 3000;
 const POLL_INTERVAL_MS = 25;
 const MAX_CRASH_STDERR_BYTES = 4096;
+
+function sanitizeStartupText(
+  text: string,
+  token: string | null,
+  l2ApiKey?: string | null,
+): string {
+  const afterToken = sanitizeSecretText(text, token);
+  const trimmedL2 = l2ApiKey?.trim();
+  return trimmedL2 ? sanitizeSecretText(afterToken, trimmedL2) : afterToken;
+}
 
 const DEAD_PORT_ERRNO_CODES = new Set([
   'ECONNREFUSED',
@@ -253,7 +263,10 @@ async function handleDaemonServeCommand(ctx: CliExecutionContext): Promise<numbe
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    writeErrorLine(ctx.stderr, msg);
+    writeErrorLine(
+      ctx.stderr,
+      sanitizeStartupText(msg, null, ctx.env['AGENT_DELEGATE_L2_API_KEY']),
+    );
     return 1;
   }
 }
@@ -405,21 +418,31 @@ async function handleDaemonStartCommand(ctx: CliExecutionContext): Promise<numbe
       while (Date.now() < deadline) {
         if (childState.exited) {
           const redactToken = tokenForRedaction ?? safeReadToken(paths);
-          const capturedStderr = sanitizeSecretText(
+          const l2ApiKey = ctx.env['AGENT_DELEGATE_L2_API_KEY'];
+          const capturedStderr = sanitizeStartupText(
             readLogSliceFromOffset(stderrLogPath, startOffset),
             redactToken,
+            l2ApiKey,
           );
           if (childState.spawnError !== null) {
             writeErrorLine(
               ctx.stderr,
-              `Failed to spawn daemon: ${childState.spawnError.message}`,
+              sanitizeStartupText(
+                `Failed to spawn daemon: ${childState.spawnError.message}`,
+                redactToken,
+                l2ApiKey,
+              ),
               redactToken,
             );
           } else {
             const detail = capturedStderr ? `\n${capturedStderr}` : '';
             writeErrorLine(
               ctx.stderr,
-              `Daemon exited prematurely during startup (code=${String(childState.exitCode)}, signal=${String(childState.exitSignal)}).${detail}`,
+              sanitizeStartupText(
+                `Daemon exited prematurely during startup (code=${String(childState.exitCode)}, signal=${String(childState.exitSignal)}).${detail}`,
+                redactToken,
+                l2ApiKey,
+              ),
               redactToken,
             );
           }
@@ -472,9 +495,11 @@ async function handleDaemonStartCommand(ctx: CliExecutionContext): Promise<numbe
 
       // Startup timed out: safely tear down the spawned child without risking recycled PID signals.
       const redactToken = tokenForRedaction ?? safeReadToken(paths);
-      const capturedStderr = sanitizeSecretText(
+      const l2ApiKey = ctx.env['AGENT_DELEGATE_L2_API_KEY'];
+      const capturedStderr = sanitizeStartupText(
         readLogSliceFromOffset(stderrLogPath, startOffset),
         redactToken,
+        l2ApiKey,
       );
       if (spawnedPid !== undefined && !childState.exited) {
         const startTicks =
@@ -518,7 +543,11 @@ async function handleDaemonStartCommand(ctx: CliExecutionContext): Promise<numbe
     }
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    writeErrorLine(ctx.stderr, msg, tokenForRedaction);
+    writeErrorLine(
+      ctx.stderr,
+      sanitizeStartupText(msg, tokenForRedaction, ctx.env['AGENT_DELEGATE_L2_API_KEY']),
+      tokenForRedaction,
+    );
     return 1;
   }
 }
@@ -689,7 +718,11 @@ async function handleDaemonStatusCommand(ctx: CliExecutionContext): Promise<numb
     return 0;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    writeErrorLine(ctx.stderr, msg, tokenForRedaction);
+    writeErrorLine(
+      ctx.stderr,
+      sanitizeStartupText(msg, tokenForRedaction, ctx.env['AGENT_DELEGATE_L2_API_KEY']),
+      tokenForRedaction,
+    );
     return 1;
   }
 }
@@ -913,7 +946,11 @@ async function handleDaemonStopCommand(ctx: CliExecutionContext): Promise<number
     return 0;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    writeErrorLine(ctx.stderr, msg, tokenForRedaction);
+    writeErrorLine(
+      ctx.stderr,
+      sanitizeStartupText(msg, tokenForRedaction, ctx.env['AGENT_DELEGATE_L2_API_KEY']),
+      tokenForRedaction,
+    );
     return 1;
   }
 }

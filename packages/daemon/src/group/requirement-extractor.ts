@@ -777,6 +777,7 @@ export class RequirementExtractor {
 
     let requestedPlannerId: string | undefined;
     let startPlannerTurn = false;
+    let autoCreatePlannerChannel = false;
     if (rawInput !== undefined) {
       const parsed = HandoffRequirementCardRequestSchema.safeParse(rawInput);
       if (!parsed.success) {
@@ -786,9 +787,11 @@ export class RequirementExtractor {
       }
       requestedPlannerId = parsed.data?.targetPlannerChannelId;
       startPlannerTurn = parsed.data?.startPlannerTurn === true;
+      autoCreatePlannerChannel = parsed.data?.autoCreatePlannerChannel === true;
     }
 
-    let plannerChannel: PlannerChannel;
+    let existingPlannerChannel: PlannerChannel | null = null;
+    let shouldCreatePlannerChannel = false;
     if (requestedPlannerId !== undefined) {
       const target = this.channelsRepo.findById(requestedPlannerId);
       if (target === null) {
@@ -812,12 +815,16 @@ export class RequirementExtractor {
           `Target planner channel "${target.id}" belongs to workspace "${target.workspaceId}", expected "${card.workspaceId}".`,
         );
       }
-      plannerChannel = target;
+      existingPlannerChannel = target;
     } else {
       const planners = this.channelsRepo
         .listByWorkspace(card.workspaceId, 'planner')
         .filter((ch): ch is PlannerChannel => ch.type === 'planner');
-      if (planners.length !== 1) {
+      if (planners.length === 1) {
+        existingPlannerChannel = planners[0]!;
+      } else if (planners.length === 0 && autoCreatePlannerChannel) {
+        shouldCreatePlannerChannel = true;
+      } else {
         throw new DaemonServiceError(
           400,
           'PLANNER_CHANNEL_REQUIRED',
@@ -826,7 +833,6 @@ export class RequirementExtractor {
             : `Workspace "${card.workspaceId}" has ${planners.length} planner channels; targetPlannerChannelId is required.`,
         );
       }
-      plannerChannel = planners[0]!;
     }
 
     const now = this.now();
@@ -854,8 +860,30 @@ export class RequirementExtractor {
         );
       }
 
+      let resolvedPlannerChannel = existingPlannerChannel;
+      let createdPlannerChannel: PlannerChannel | null = null;
+      if (resolvedPlannerChannel === null && shouldCreatePlannerChannel) {
+        const enabledAgents =
+          this.rosterAgentsRepo?.list().filter((a) => a.enabled && a.adapterId !== 'pi') ?? [];
+        const defaultPlanner =
+          enabledAgents.find((a) => a.id === 'preset_main_planner') ?? enabledAgents[0] ?? null;
+        const created = this.channelsRepo.create({
+          id: EntityIdSchema.parse(`ch_${randomUUID()}`),
+          workspaceId: freshCard.workspaceId,
+          type: 'planner',
+          title: 'Planner',
+          plannerAgentId: defaultPlanner?.id ?? null,
+          activePlanId: null,
+          createdAt: now,
+          updatedAt: now,
+        }) as PlannerChannel;
+        resolvedPlannerChannel = created;
+        createdPlannerChannel = created;
+      }
+      const targetPlanner = resolvedPlannerChannel!;
+
       const handoffMessage = this.messagesRepo.create({
-        channelId: plannerChannel.id,
+        channelId: targetPlanner.id,
         senderType: 'system',
         senderAgentId: null,
         content: formatHandoffMarkdown(freshCard),
@@ -867,14 +895,14 @@ export class RequirementExtractor {
         channelId: freshCard.sourceGroupRoomId,
         senderType: 'system',
         senderAgentId: null,
-        content: `Handed off Requirement Card "${freshCard.title}" (${freshCard.id}) to planner channel "${plannerChannel.title}" (${plannerChannel.id}).`,
+        content: `Handed off Requirement Card "${freshCard.title}" (${freshCard.id}) to planner channel "${targetPlanner.title}" (${targetPlanner.id}).`,
         metadata: { requirementCardId: freshCard.id },
         createdAt: now,
       });
 
       const updatedCard = this.requirementCardsRepo.update(freshCard.id, {
         status: 'handed_off',
-        targetPlannerChannelId: plannerChannel.id,
+        targetPlannerChannelId: targetPlanner.id,
         updatedAt: now,
       });
       if (updatedCard === null) {
@@ -885,13 +913,29 @@ export class RequirementExtractor {
         );
       }
 
-      return { card: updatedCard, handoffMessage, sourceLinkMessage };
+      return {
+        card: updatedCard,
+        plannerChannel: targetPlanner,
+        createdPlannerChannel,
+        handoffMessage,
+        sourceLinkMessage,
+      };
     });
+
+    if (txResult.createdPlannerChannel !== null) {
+      this.eventBus.publish({
+        event_type: 'channel.created',
+        workspace_id: txResult.createdPlannerChannel.workspaceId,
+        channel_id: txResult.createdPlannerChannel.id,
+        created_at: txResult.createdPlannerChannel.createdAt,
+        payload: { channel: txResult.createdPlannerChannel },
+      });
+    }
 
     this.eventBus.publish({
       event_type: 'message.created',
       workspace_id: txResult.card.workspaceId,
-      channel_id: plannerChannel.id,
+      channel_id: txResult.plannerChannel.id,
       created_at: txResult.handoffMessage.createdAt,
       payload: { message: txResult.handoffMessage },
     });
@@ -911,7 +955,7 @@ export class RequirementExtractor {
       created_at: txResult.card.updatedAt,
       payload: {
         card: txResult.card,
-        targetPlannerChannelId: plannerChannel.id,
+        targetPlannerChannelId: txResult.plannerChannel.id,
         handoffMessageId: txResult.handoffMessage.id,
       },
     });
@@ -920,7 +964,7 @@ export class RequirementExtractor {
       try {
         const hookResult = this.onPlannerHandoff({
           card: txResult.card,
-          plannerChannel,
+          plannerChannel: txResult.plannerChannel,
           handoffMessage: txResult.handoffMessage,
           startPlannerTurn: true,
         });
@@ -936,7 +980,7 @@ export class RequirementExtractor {
 
     return {
       card: txResult.card,
-      plannerChannel,
+      plannerChannel: txResult.plannerChannel,
       handoffMessage: txResult.handoffMessage,
       sourceLinkMessage: txResult.sourceLinkMessage,
     };

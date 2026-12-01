@@ -1138,6 +1138,77 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
       assert.equal(emptyDeliveryRes.isError, true);
       assert.equal(store.repos.executionPlans.findById(plan2.planId)?.status, 'running');
 
+      // AUD-P1-06: update_plan_dag auto-nulls opposite assignee field on roster <-> ephemeral toggle
+      await planService.cancelPlan(plan2.planId, { cleanupWorktrees: true });
+      const togglePropose = await plannerClient.callTool({
+        name: PLANNER_MCP_TOOLS.PROPOSE_PLAN,
+        arguments: {
+          title: 'Assignee Toggle Plan',
+          summary: 'Verify assigneeRosterId <-> ephemeralSpec auto-null',
+          subtasks: [
+            {
+              id: 't1_toggle',
+              title: 'Toggle Task',
+              prompt: 'Edit src/index.ts',
+              dependsOn: [],
+              assigneeRosterId: plannerAgent.id,
+              allowPaths: ['src/index.ts'],
+            },
+          ],
+        },
+      });
+      assert.notEqual(togglePropose.isError, true);
+      store.repos.subtasks.update('t1_toggle', { cliSessionId: 'stale_sess_1', sandboxPath: '/tmp/old' });
+
+      const toEphRes = await plannerClient.callTool({
+        name: PLANNER_MCP_TOOLS.UPDATE_PLAN_DAG,
+        arguments: {
+          update: [
+            {
+              id: 't1_toggle',
+              ephemeralSpec: {
+                displayName: 'Ephemeral Dev',
+                adapterId: 'codex',
+                personaPrompt: 'Temporary dev',
+                skillIds: [],
+              },
+            },
+          ],
+          reason: 'Switch from roster to ephemeral without passing assigneeRosterId: null',
+        },
+      });
+      assert.notEqual(toEphRes.isError, true, JSON.stringify(toEphRes));
+      const afterEph = store.repos.subtasks.findById('t1_toggle')!;
+      assert.equal(afterEph.assigneeRosterId, null);
+      assert.equal(afterEph.ephemeralSpec?.adapterId, 'codex');
+      assert.equal(afterEph.cliSessionId, null);
+      assert.equal(afterEph.sandboxPath, null);
+
+      const secondRosterAgent = store.repos.rosterAgents.create({
+        id: 'ag_toggle_2',
+        displayName: 'Second Roster Dev',
+        adapterId: 'codex',
+      });
+      store.repos.subtasks.update('t1_toggle', { cliSessionId: 'stale_sess_2', sandboxPath: '/tmp/old2' });
+      const toRosterRes = await plannerClient.callTool({
+        name: PLANNER_MCP_TOOLS.UPDATE_PLAN_DAG,
+        arguments: {
+          update: [
+            {
+              id: 't1_toggle',
+              assigneeRosterId: secondRosterAgent.id,
+            },
+          ],
+          reason: 'Switch back from ephemeral to roster without passing ephemeralSpec: null',
+        },
+      });
+      assert.notEqual(toRosterRes.isError, true, JSON.stringify(toRosterRes));
+      const afterRoster = store.repos.subtasks.findById('t1_toggle')!;
+      assert.equal(afterRoster.ephemeralSpec, null);
+      assert.equal(afterRoster.assigneeRosterId, secondRosterAgent.id);
+      assert.equal(afterRoster.cliSessionId, null);
+      assert.equal(afterRoster.sandboxPath, null);
+
       await plannerClient.close();
     } finally {
       orchestrator.abortAll();

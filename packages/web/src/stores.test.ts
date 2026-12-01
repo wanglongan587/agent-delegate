@@ -1235,6 +1235,10 @@ describe('Zustand stores (app-store, chat-store, plan-store)', () => {
       },
     });
 
+    const emptyTokenOk = await appStore.getState().loginWithToken('   ');
+    assert.equal(emptyTokenOk, false);
+    assert.equal(appStore.getState().authError, '守护进程令牌不能为空。');
+
     const ok = await appStore.getState().loginWithToken('tok_1');
     assert.equal(ok, true);
     assert.equal(authedToken, 'tok_1');
@@ -1436,6 +1440,261 @@ describe('Zustand stores (app-store, chat-store, plan-store)', () => {
       planStore.getState().mergeConflictsByPlanId['plan_w']?.[0]?.conflictFiles,
       ['src/App.tsx'],
     );
+  });
+
+  it('appStore auto-dismisses success/info notifications after timeout while keeping warning/error persistent (AUD-P1-08)', async () => {
+    const api = new ApiClient({
+      baseUrl: 'http://127.0.0.1:4123',
+      getToken: () => 'tok_1',
+      fetchImpl: async () => makeMockResponse(200, {}),
+    });
+    const appStore = createAppStore({
+      getApiClient: () => api,
+      notificationAutoDismissMs: 25,
+    });
+
+    appStore.getState().pushNotification('success', 'Saved', 'All good');
+    appStore.getState().pushNotification('info', 'Heads up', 'Fyi');
+    appStore.getState().pushNotification('warning', 'Warn', 'Keep me');
+    appStore.getState().pushNotification('error', 'Err', 'Keep me too');
+    appStore.getState().pushNotification('info', 'Manual', 'Dismiss early');
+
+    const manualId = appStore.getState().notifications.find((n) => n.title === 'Manual')?.id;
+    assert.ok(manualId);
+    appStore.getState().dismissNotification(manualId);
+    assert.equal(appStore.getState().notifications.some((n) => n.id === manualId), false);
+
+    await new Promise((resolve) => setTimeout(resolve, 60));
+
+    const remainingTitles = appStore.getState().notifications.map((n) => n.title);
+    assert.deepEqual(remainingTitles, ['Warn', 'Err']);
+
+    // Verify eviction + reset clean up timers with zero lingering effects
+    for (let i = 0; i < 25; i += 1) {
+      appStore.getState().pushNotification('success', `Bulk ${i}`, 'Msg');
+    }
+    assert.equal(appStore.getState().notifications.length, 20);
+    appStore.getState().reset();
+    assert.equal(appStore.getState().notifications.length, 0);
+  });
+
+  it('chatStore creates a new planner channel when autoCreatePlannerChannel is true even if planners exist (AUD-P1-15)', async () => {
+    let createPayload: Record<string, unknown> | undefined;
+    let handoffPayload: Record<string, unknown> | undefined;
+    const existingPlanner: Channel = {
+      id: 'ch_planner_existing',
+      workspaceId: 'ws_1',
+      type: 'planner',
+      title: 'Planner 1',
+      plannerAgentId: 'ag_1',
+      activePlanId: null,
+      createdAt: '2026-11-30T00:00:00.000Z',
+      updatedAt: '2026-11-30T00:00:00.000Z',
+    };
+    const newPlanner: Channel = {
+      id: 'ch_planner_2',
+      workspaceId: 'ws_1',
+      type: 'planner',
+      title: 'Planner 2',
+      plannerAgentId: 'ag_fallback',
+      activePlanId: null,
+      createdAt: '2026-11-30T00:01:00.000Z',
+      updatedAt: '2026-11-30T00:01:00.000Z',
+    };
+
+    const api = new ApiClient({
+      baseUrl: 'http://127.0.0.1:4123',
+      getToken: () => 'tok_1',
+      fetchImpl: async (url, init) => {
+        const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : undefined;
+        if (url.endsWith('/api/workspaces/ws_1/channels') && init?.method === 'POST') {
+          createPayload = body;
+          return makeMockResponse(201, { channel: newPlanner });
+        }
+        if (url.endsWith('/api/requirement-cards/card_auto/handoff')) {
+          handoffPayload = body;
+          return makeMockResponse(200, {
+            card: {
+              id: 'card_auto',
+              workspaceId: 'ws_1',
+              sourceGroupRoomId: 'ch_group',
+              targetPlannerChannelId: 'ch_planner_2',
+              sourceMessageIds: [1],
+              title: 'Auto Card',
+              backgroundGoal: 'Test auto-create',
+              agreedDecisions: [],
+              excludedScope: [],
+              relatedCodePaths: [],
+              status: 'handed_off',
+              createdAt: '2026-11-30T00:00:00.000Z',
+              updatedAt: '2026-11-30T00:01:00.000Z',
+            },
+            plannerChannel: newPlanner,
+            handoffMessage: {
+              id: 11,
+              channelId: 'ch_planner_2',
+              senderType: 'system',
+              senderAgentId: null,
+              content: 'Handoff',
+              metadata: { requirementCardId: 'card_auto' },
+              createdAt: '2026-11-30T00:01:00.000Z',
+            },
+          });
+        }
+        return makeMockResponse(200, {});
+      },
+    });
+
+    const chatStore = createChatStore({ getApiClient: () => api });
+    chatStore.setState({
+      channelsByWorkspace: { ws_1: [existingPlanner] },
+      requirementCardsByWorkspace: {
+        ws_1: [
+          {
+            id: 'card_auto',
+            workspaceId: 'ws_1',
+            sourceGroupRoomId: 'ch_group',
+            targetPlannerChannelId: null,
+            sourceMessageIds: [1],
+            title: 'Auto Card',
+            backgroundGoal: 'Test auto-create',
+            agreedDecisions: [],
+            excludedScope: [],
+            relatedCodePaths: [],
+            status: 'confirmed',
+            createdAt: '2026-11-30T00:00:00.000Z',
+            updatedAt: '2026-11-30T00:00:00.000Z',
+          },
+        ],
+      },
+    });
+
+    const res = await chatStore.getState().handoffRequirementCard('card_auto', {
+      autoCreatePlannerChannel: true,
+      fallbackPlannerAgentId: 'ag_fallback',
+      startPlannerTurn: true,
+    });
+    assert.equal(createPayload?.['type'], 'planner');
+    assert.equal(createPayload?.['title'], '规划频道 2');
+    assert.equal(createPayload?.['plannerAgentId'], 'ag_fallback');
+    assert.equal(handoffPayload?.['targetPlannerChannelId'], 'ch_planner_2');
+    assert.equal(res.plannerChannel.id, 'ch_planner_2');
+  });
+
+  it('planStore handles createPlanPr({ cleanupWorktrees: true }), 409 WORKTREE_CLEANED, and loadPlanDetail without mutating selectedPlanId (AUD-P2-02, AUD-P2-08)', async () => {
+    const readyPlan: ExecutionPlan = {
+      id: 'plan_pr',
+      workspaceId: 'ws_1',
+      plannerChannelId: 'ch_p1',
+      requirementCardId: null,
+      plannerAgentId: 'ag_1',
+      title: 'PR Cleanup Plan',
+      summary: 'Cleanup after PR',
+      status: 'ready_to_merge',
+      targetBranch: 'main',
+      baseRef: 'HEAD',
+      baselineMode: 'clean_head',
+      dirtySnapshotCommit: null,
+      integrationBranch: 'integration/plan_pr',
+      integrationWorktreePath: '/wt/plan_pr',
+      deliverySummary: 'Ready',
+      verificationNotes: 'Tests pass',
+      approvedAt: '2026-11-30T00:00:01.000Z',
+      mergedAt: null,
+      createdAt: '2026-11-30T00:00:00.000Z',
+      updatedAt: '2026-11-30T00:00:02.000Z',
+    };
+    const otherPlan: ExecutionPlan = {
+      ...readyPlan,
+      id: 'plan_other',
+      title: 'Background Plan',
+      integrationBranch: 'integration/plan_other',
+      integrationWorktreePath: '/wt/plan_other',
+    };
+    let diffCalls = 0;
+
+    const api = new ApiClient({
+      baseUrl: 'http://127.0.0.1:4123',
+      getToken: () => 'tok_1',
+      fetchImpl: async (url) => {
+        if (url.endsWith('/api/plans/plan_pr/create-pr')) {
+          return makeMockResponse(200, {
+            plan: {
+              ...readyPlan,
+              integrationBranch: null,
+              integrationWorktreePath: null,
+            },
+            headBranch: 'integration/plan_pr',
+            baseBranch: 'main',
+            remote: 'origin',
+            prUrl: 'https://github.com/org/repo/pull/77',
+            prNumber: 77,
+            commandRan: 'gh pr create',
+          });
+        }
+        if (url.endsWith('/api/plans/plan_other')) {
+          return makeMockResponse(200, {
+            plan: otherPlan,
+            subtasks: [],
+            runs: [],
+            integrationWorktree: null,
+            subtaskWorktrees: [],
+          });
+        }
+        if (url.includes('/api/plans/plan_other/diff')) {
+          diffCalls += 1;
+          return makeMockResponse(409, {
+            code: 'WORKTREE_CLEANED',
+            message: 'Worktree already cleaned',
+          });
+        }
+        return makeMockResponse(200, {});
+      },
+    });
+
+    const planStore = createPlanStore({ getApiClient: () => api });
+    planStore.setState({
+      plansByWorkspace: { ws_1: [readyPlan, otherPlan] },
+      selectedPlanId: 'plan_pr',
+      planDetailsById: {
+        plan_pr: {
+          plan: readyPlan,
+          subtasks: [],
+          runs: [],
+          integrationWorktree: {
+            planId: 'plan_pr',
+            workspaceId: 'ws_1',
+            repoPath: '/repo',
+            targetBranch: 'main',
+            baseRef: 'HEAD',
+            baselineMode: 'clean_head',
+            dirtySnapshotCommit: null,
+            branchName: 'integration/plan_pr',
+            worktreePath: '/wt/plan_pr',
+            status: 'active',
+            createdAt: '2026-11-30T00:00:01.000Z',
+            cleanedAt: null,
+          },
+          subtaskWorktrees: [],
+        },
+      },
+    });
+
+    await planStore.getState().createPlanPr('plan_pr', { cleanupWorktrees: true });
+    assert.equal(planStore.getState().planDetailsById['plan_pr']?.integrationWorktree?.status, 'cleaned');
+    assert.equal(planStore.getState().planDetailsById['plan_pr']?.plan.integrationWorktreePath, null);
+    assert.equal(await planStore.getState().loadPlanDiff('plan_pr'), null);
+
+    // loadPlanDetail must populate planDetailsById['plan_other'] without changing selectedPlanId
+    await planStore.getState().loadPlanDetail('plan_other');
+    assert.equal(planStore.getState().selectedPlanId, 'plan_pr');
+    assert.equal(planStore.getState().planDetailsById['plan_other']?.plan.id, 'plan_other');
+
+    // 409 WORKTREE_CLEANED marks cleaned and returns null, preventing further diff calls
+    assert.equal(await planStore.getState().loadPlanDiff('plan_other'), null);
+    assert.equal(diffCalls, 1);
+    assert.equal(await planStore.getState().loadPlanDiff('plan_other'), null);
+    assert.equal(diffCalls, 1);
   });
 });
 

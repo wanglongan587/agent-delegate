@@ -134,7 +134,7 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
       assert.equal(spec.command, FAKE_PI);
       assert.equal(spec.cwd, h.repoDir);
       assert.equal(spec.timeoutMs, undefined);
-      assert.deepEqual(spec.args, ['--mode', 'json', '--session', sessionPath, '--', '[scenario:happy-chat] hello pi']);
+      assert.deepEqual(spec.args, ['--mode', 'json', '--session', sessionPath, '-nc', '-ne', '--no-mcp']);
       assert.equal(spec.env!.PI_CODING_AGENT_DIR, path.dirname(sessionPath));
       assert.equal(spec.env!.HOME, path.join(h.tmp, 'home'));
       assert.equal(spec.env!['AGENT_DELEGATE_DAEMON_TOKEN'], undefined);
@@ -169,8 +169,10 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
       assert.equal(result.text, 'Read README.md and completed tool execution.');
       const args = h.supervisor.specs[0]!.args!;
       assert.deepEqual(args.slice(args.indexOf('--tools'), args.indexOf('--tools') + 2), ['--tools', 'read,grep,find,ls']);
-      assert.equal(args.at(-2), '--');
-      assert.equal(args.at(-1), '[scenario:happy-tools] inspect');
+      assert.equal(args.includes('--'), false);
+      assert.equal(args.includes('-nc'), true);
+      assert.equal(args.includes('-ne'), true);
+      assert.equal(args.includes('--no-mcp'), true);
       assert.equal(await checkGitClean(h.repoDir), true);
     } finally {
       await h.cleanup();
@@ -456,17 +458,17 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
     const writable = plan({});
     assert.equal(writable.binary, '/bin/pi-x');
     const sessionPath = path.join('/sb', 'pi-agent', 'session.jsonl');
-    assert.deepEqual(writable.args, ['--mode', 'json', '--session', sessionPath, '--', '[scenario:x] --not-a-flag']);
+    assert.deepEqual(writable.args, ['--mode', 'json', '--session', sessionPath, '-nc', '-ne', '--no-mcp']);
     assert.equal(writable.env.PI_CODING_AGENT_DIR, path.join('/sb', 'pi-agent'));
     assert.equal(writable.policyMode, 'writable');
 
     const full = plan({ model: 'anthropic/claude-sonnet-4-5', systemPrompt: '- be brief', readOnly: true });
     assert.deepEqual(full.args, [
       '--mode', 'json', '--session', sessionPath,
+      '-nc', '-ne', '--no-mcp',
       '--model', 'anthropic/claude-sonnet-4-5',
       '--append-system-prompt', '- be brief',
       '--tools', 'read,grep,find,ls',
-      '--', '[scenario:x] --not-a-flag',
     ]);
     const envDir = buildPiTurnPlan(
       { runId: 'r', sessionId: 's', prompt: 'p', env: { PI_CODING_AGENT_DIR: '/from-env' } } as DriverTurnRequest,
@@ -933,6 +935,74 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
         // Raw form preserved in the emitted result (nothing user-visible changes).
         assert.equal(result.stopReason, tc.raw, `${label}: raw stopReason preserved`);
       }
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('AUD-P0-07 & AUD-P1-14: delivers @-prefixed prompts via stdin and parses multi-column --list-models tables', T, async () => {
+    const h = await createHarness('ad-m1-pi-audit-');
+    try {
+      const driver = makeDriver(h);
+      // 1. @agent prompt via stdin succeeds, while positional @agent in fake-pi fails exit 1
+      const atRes = await driver.startTurn(
+        baseRequest(h, { runId: h.runId('run_pi_at'), prompt: '@Architect please inspect src/app.ts' }),
+      ).result;
+      assert.equal(atRes.status, 'completed');
+      assert.equal(atRes.text, 'Hello from fake-pi! Echo: @Architect please inspect src/app.ts');
+
+      const { spawnSync } = await import('node:child_process');
+      const badPositional = spawnSync(FAKE_PI, ['--mode', 'json', '--', '@Architect hello'], {
+        env: h.env,
+        encoding: 'utf8',
+      });
+      assert.equal(badPositional.status, 1);
+      assert.match(badPositional.stderr, /File not found: Architect/);
+
+      // 2. parsePiListModelsOutput unit + live FAKE_PI_LIST_MODELS_FORMAT=table + empty message wrapper
+      const { parsePiListModelsOutput } = await import('./pi-driver.js');
+      assert.deepEqual(
+        parsePiListModelsOutput([
+          'provider   model              context  max-out  thinking  images',
+          '---------  -----------------  -------  -------  --------  ------',
+          'anthropic  claude-sonnet-4-5  200k     16k      yes       yes',
+          'openai     gpt-5-codex        128k     16k      yes       no',
+          'anthropic  claude-sonnet-4-5  200k     16k      yes       yes',
+        ].join('\n')),
+        ['anthropic/claude-sonnet-4-5', 'openai/gpt-5-codex'],
+      );
+      assert.deepEqual(
+        parsePiListModelsOutput('No models available.\nSet an API key or run /login.\n'),
+        [],
+      );
+
+      const tableProbe = await driver.probe({
+        env: { ...h.env, FAKE_PI_LIST_MODELS_FORMAT: 'table' },
+        userHomeDir: path.join(h.tmp, 'home'),
+      });
+      assert.deepEqual(tableProbe.availableModels, [
+        'anthropic/claude-sonnet-4-5',
+        'openai/gpt-5-codex',
+        'deepseek/deepseek-chat',
+      ]);
+
+      const emptyWrapper = path.join(h.tmp, 'pi-no-models');
+      fs.writeFileSync(
+        emptyWrapper,
+        [
+          '#!/usr/bin/env node',
+          "if (process.argv.includes('--version')) { process.stdout.write('1.4.0\\n'); process.exit(0); }",
+          "if (process.argv.includes('--list-models')) { process.stdout.write('No models available.\\nSet an API key or run /login.\\n'); process.exit(0); }",
+          'process.exit(0);',
+        ].join('\n'),
+        { mode: 0o755 },
+      );
+      const emptyProbe = await driver.probe({
+        binaryPath: emptyWrapper,
+        env: h.env,
+        userHomeDir: path.join(h.tmp, 'home'),
+      });
+      assert.deepEqual(emptyProbe.availableModels, []);
     } finally {
       await h.cleanup();
     }

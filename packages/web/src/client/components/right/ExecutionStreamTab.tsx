@@ -4,6 +4,7 @@ import type {
   SubtaskLogEntry,
   SubtaskRun,
   SubtaskRunStatus,
+  SubtaskStatus,
   ToolCategory,
 } from '@agent-delegate/shared';
 import { RefreshCw, ScrollText, Terminal, Wrench } from 'lucide-react';
@@ -40,6 +41,50 @@ function runStatusVariant(status: SubtaskRunStatus | RunStreamBuffer['status']):
     case 'failed':
     case 'timed_out':
       return 'danger';
+  }
+}
+
+function formatSubtaskStatus(status: SubtaskStatus): string {
+  switch (status) {
+    case 'pending':
+      return '等待依赖';
+    case 'ready':
+      return '就绪';
+    case 'running':
+      return '执行中';
+    case 'paused':
+      return '已暂停';
+    case 'awaiting_review':
+      return '待验收';
+    case 'changes_requested':
+      return '待修订';
+    case 'merge_conflict':
+      return '合并冲突';
+    case 'rate_limited':
+      return '限流等待';
+    case 'merged':
+      return '已合入';
+    case 'failed':
+      return '失败';
+    case 'cancelled':
+      return '已取消';
+  }
+}
+
+function formatRunStatus(status: SubtaskRunStatus | RunStreamBuffer['status']): string {
+  switch (status) {
+    case 'running':
+      return '执行中';
+    case 'completed':
+      return '已完成';
+    case 'failed':
+      return '失败';
+    case 'rate_limited':
+      return '限流等待';
+    case 'aborted':
+      return '已中止';
+    case 'timed_out':
+      return '已超时';
   }
 }
 
@@ -220,7 +265,7 @@ export function ExecutionStreamTab(): ReactElement {
       seen.add(run.id);
       items.push({
         runId: run.id,
-        label: `Attempt #${run.attemptNumber} · ${run.adapterId} · ${run.status}`,
+        label: `第 ${run.attemptNumber} 次尝试 · ${run.adapterId} · ${formatRunStatus(run.status)}`,
         isRunning: run.status === 'running',
       });
     }
@@ -229,7 +274,7 @@ export function ExecutionStreamTab(): ReactElement {
         seen.add(ds.runId);
         items.push({
           runId: ds.runId,
-          label: `Driver ${ds.runId} · ${ds.adapterId ?? 'agent'} · ${ds.status}`,
+          label: `实时运行 ${ds.runId} · ${ds.adapterId ?? 'Agent'} · ${formatRunStatus(ds.status)}`,
           isRunning: ds.status === 'running',
         });
       }
@@ -258,7 +303,7 @@ export function ExecutionStreamTab(): ReactElement {
         tailLines: lines,
       });
     } catch (err) {
-      setLogsError(err instanceof Error ? err.message : 'Failed to load subtask logs.');
+      setLogsError(err instanceof Error ? err.message : '加载子任务日志失败。');
     } finally {
       setLoadingLogs(false);
     }
@@ -307,8 +352,8 @@ export function ExecutionStreamTab(): ReactElement {
       <div className="workbench-body" style={{ padding: 16 }}>
         <EmptyState
           icon={<Terminal size={26} />}
-          title="No Execution Stream Yet"
-          description="Select an Execution Plan with subtasks or trigger an agent turn to inspect live tool calls and logs."
+          title="暂无执行流记录"
+          description="选择包含子任务的执行计划，或触发一次 Agent 对话轮次，即可在此查看实时工具调用与日志。"
         />
       </div>
     );
@@ -330,21 +375,21 @@ export function ExecutionStreamTab(): ReactElement {
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
           <div className="form-field">
             <label htmlFor="stream-subtask-select" className="form-label">
-              Subtask
+              子任务
             </label>
             <select
               id="stream-subtask-select"
-              aria-label="Stream subtask selector"
+              aria-label="选择执行流子任务"
               className="select"
               value={effectiveSubtaskId ?? ''}
               onChange={(e) => selectSubtask(e.target.value || null)}
             >
               {subtasks.length === 0 ? (
-                <option value="">Live Driver Runs</option>
+                <option value="">实时 Agent 运行流</option>
               ) : (
                 subtasks.map((st) => (
                   <option key={st.id} value={st.id}>
-                    {st.title} ({st.status})
+                    {st.title}（{formatSubtaskStatus(st.status)}）
                   </option>
                 ))
               )}
@@ -353,17 +398,17 @@ export function ExecutionStreamTab(): ReactElement {
 
           <div className="form-field">
             <label htmlFor="stream-run-select" className="form-label">
-              Run / Attempt
+              运行 / 尝试
             </label>
             <select
               id="stream-run-select"
-              aria-label="Stream run selector"
+              aria-label="选择运行记录"
               className="select"
               value={selectedRunId}
               onChange={(e) => setSelectedRunId(e.target.value)}
             >
               {availableRunOptions.length === 0 ? (
-                <option value="">No runs recorded yet</option>
+                <option value="">暂无运行记录</option>
               ) : (
                 availableRunOptions.map((opt) => (
                   <option key={opt.runId} value={opt.runId}>
@@ -378,20 +423,20 @@ export function ExecutionStreamTab(): ReactElement {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             {activeRun !== null ? (
-              <Badge variant={runStatusVariant(activeRun.status)}>{activeRun.status}</Badge>
+              <Badge variant={runStatusVariant(activeRun.status)}>{formatRunStatus(activeRun.status)}</Badge>
             ) : chatStream !== undefined ? (
-              <Badge variant={runStatusVariant(chatStream.status)}>{chatStream.status}</Badge>
+              <Badge variant={runStatusVariant(chatStream.status)}>{formatRunStatus(chatStream.status)}</Badge>
             ) : null}
             {chatStream?.usage ? (
               <Badge className="mono">
-                in:{chatStream.usage.inputTokens} out:{chatStream.usage.outputTokens}
+                输入:{chatStream.usage.inputTokens} 输出:{chatStream.usage.outputTokens}
               </Badge>
             ) : null}
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <select
-              aria-label="Tail lines"
+              aria-label="日志末尾行数"
               className="select"
               style={{ width: 'auto', padding: '4px 8px', fontSize: 12 }}
               value={tailLines}
@@ -399,7 +444,7 @@ export function ExecutionStreamTab(): ReactElement {
             >
               {TAIL_LINE_OPTIONS.map((n) => (
                 <option key={n} value={n}>
-                  Tail {n} lines
+                  最近 {n} 行
                 </option>
               ))}
             </select>
@@ -409,7 +454,7 @@ export function ExecutionStreamTab(): ReactElement {
                 checked={autoRefresh}
                 onChange={(e) => setAutoRefresh(e.target.checked)}
               />
-              <span>Auto-refresh</span>
+              <span>自动刷新</span>
             </label>
             <Button
               size="sm"
@@ -422,7 +467,7 @@ export function ExecutionStreamTab(): ReactElement {
               }}
             >
               <RefreshCw size={12} />
-              <span>Refresh Logs</span>
+              <span>刷新日志</span>
             </Button>
           </div>
         </div>
@@ -432,7 +477,7 @@ export function ExecutionStreamTab(): ReactElement {
       <div className="trajectory-list">
         {mergedThinking.length > 0 ? (
           <details className="thinking-fold" open>
-            <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Live Thinking Delta</summary>
+            <summary style={{ cursor: 'pointer', fontWeight: 600 }}>实时思考流</summary>
             <pre className="mono" style={{ margin: '6px 0 0', whiteSpace: 'pre-wrap', fontSize: 11 }}>
               {mergedThinking}
             </pre>
@@ -441,7 +486,7 @@ export function ExecutionStreamTab(): ReactElement {
 
         {mergedText.length > 0 ? (
           <div className="subtask-card">
-            <strong style={{ fontSize: 12 }}>Live Text Stream</strong>
+            <strong style={{ fontSize: 12 }}>实时文本输出</strong>
             <pre className="mono" style={{ margin: 0, whiteSpace: 'pre-wrap', fontSize: 12 }}>
               {mergedText}
             </pre>
@@ -449,10 +494,10 @@ export function ExecutionStreamTab(): ReactElement {
         ) : null}
 
         {mergedToolCalls.length > 0 ? (
-          <section aria-label="Tool call timeline" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <section aria-label="工具调用时间线" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <Wrench size={13} />
-              <strong style={{ fontSize: 12 }}>Tool-Call Timeline ({mergedToolCalls.length})</strong>
+              <strong style={{ fontSize: 12 }}>工具调用时间线（{mergedToolCalls.length}）</strong>
             </div>
             {mergedToolCalls.map((tc) => (
               <div key={tc.toolCallId} className="subtask-card">
@@ -464,12 +509,12 @@ export function ExecutionStreamTab(): ReactElement {
                     <Badge variant="info">{tc.category}</Badge>
                   </div>
                   <Badge variant={tc.isError ? 'danger' : tc.status === 'finished' ? 'success' : 'warning'}>
-                    {tc.isError ? 'error' : tc.status}
+                    {tc.isError ? '出错' : tc.status === 'finished' ? '已完成' : '执行中'}
                   </Badge>
                 </div>
                 {tc.input !== undefined ? (
                   <div className="mono" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                    in: {stringifyCompact(tc.input)}
+                    入参: {stringifyCompact(tc.input)}
                   </div>
                 ) : null}
                 {tc.outputDelta.length > 0 ? (
@@ -484,8 +529,8 @@ export function ExecutionStreamTab(): ReactElement {
                 {tc.rawPointer ? (
                   <div className="form-hint mono">
                     {'logPath' in tc.rawPointer
-                      ? `log: ${tc.rawPointer.logPath}${tc.rawPointer.lineStart !== undefined ? `:${tc.rawPointer.lineStart}` : ''}`
-                      : `log: ${tc.rawPointer.filePath} (${tc.rawPointer.byteOffset}+${tc.rawPointer.byteLength})`}
+                      ? `日志: ${tc.rawPointer.logPath}${tc.rawPointer.lineStart !== undefined ? `:${tc.rawPointer.lineStart}` : ''}`
+                      : `日志: ${tc.rawPointer.filePath} (${tc.rawPointer.byteOffset}+${tc.rawPointer.byteLength})`}
                   </div>
                 ) : null}
               </div>
@@ -494,16 +539,16 @@ export function ExecutionStreamTab(): ReactElement {
         ) : null}
 
         {/* Structured Subtask Log Tail */}
-        <section aria-label="Subtask execution logs" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <section aria-label="子任务执行日志" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <ScrollText size={13} />
               <strong style={{ fontSize: 12 }}>
-                Execution Log Tail ({logsResponse?.entries.length ?? 0} entries)
+                执行日志尾部（{logsResponse?.entries.length ?? 0} 条）
               </strong>
             </div>
             {logsResponse?.run ? (
-              <Badge className="mono">attempt #{logsResponse.run.attemptNumber}</Badge>
+              <Badge className="mono">第 {logsResponse.run.attemptNumber} 次尝试</Badge>
             ) : null}
           </div>
 
@@ -515,7 +560,7 @@ export function ExecutionStreamTab(): ReactElement {
 
           {logsResponse?.verifyOutputTail ? (
             <div className="subtask-card">
-              <strong style={{ fontSize: 11 }}>Verify Output Tail</strong>
+              <strong style={{ fontSize: 11 }}>校验命令输出尾部</strong>
               <pre className="mono" style={{ margin: 0, fontSize: 11, whiteSpace: 'pre-wrap' }}>
                 {logsResponse.verifyOutputTail}
               </pre>
@@ -523,7 +568,7 @@ export function ExecutionStreamTab(): ReactElement {
           ) : null}
 
           {logsResponse === undefined || logsResponse.entries.length === 0 ? (
-            <div className="form-hint">No log entries available for this subtask yet.</div>
+            <div className="form-hint">该子任务暂无日志条目。</div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               {logsResponse.entries.map((entry) => (

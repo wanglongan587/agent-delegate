@@ -69,7 +69,7 @@ export function Modal({
               <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{subtitle}</span>
             ) : null}
           </div>
-          <Button variant="ghost" size="sm" aria-label="Close modal" onClick={onClose}>
+          <Button variant="ghost" size="sm" aria-label="关闭弹窗" onClick={onClose}>
             <X size={16} />
           </Button>
         </div>

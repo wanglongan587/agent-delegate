@@ -99,6 +99,7 @@ export interface AppStoreDeps {
   getApiClient: () => ApiClient;
   onAuthenticated?: (token: string) => void;
   onLoggedOut?: () => void;
+  readonly notificationAutoDismissMs?: number;
 }
 
 function isObjectRecord(value: unknown): value is Record<string, unknown> {
@@ -203,6 +204,17 @@ function extractTurnStartedRunId(event: EventEnvelope): string | null {
 }
 
 export function createAppStore(deps: AppStoreDeps) {
+  const autoDismissMs = deps.notificationAutoDismissMs ?? 4000;
+  const notificationTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  function clearNotificationTimer(id: string): void {
+    const existing = notificationTimers.get(id);
+    if (existing !== undefined) {
+      clearTimeout(existing);
+      notificationTimers.delete(id);
+    }
+  }
+
   return create<AppStore>()((set, get) => ({
     ...toInitialAppSnapshot(),
 
@@ -233,7 +245,7 @@ export function createAppStore(deps: AppStoreDeps) {
         set({
           token: null,
           authStatus: 'invalid_token',
-          authError: err instanceof Error ? err.message : 'Token validation failed.',
+          authError: err instanceof Error ? err.message : '令牌校验失败。',
         });
         return null;
       }
@@ -242,7 +254,7 @@ export function createAppStore(deps: AppStoreDeps) {
     async loginWithToken(rawToken) {
       const trimmed = rawToken.trim();
       if (trimmed.length === 0) {
-        set({ authStatus: 'invalid_token', authError: 'Daemon token cannot be empty.' });
+        set({ authStatus: 'invalid_token', authError: '守护进程令牌不能为空。' });
         return false;
       }
       set({ authStatus: 'checking', authError: null, token: trimmed });
@@ -263,7 +275,7 @@ export function createAppStore(deps: AppStoreDeps) {
         set({
           token: null,
           authStatus: 'invalid_token',
-          authError: err instanceof Error ? err.message : 'Invalid daemon token.',
+          authError: err instanceof Error ? err.message : '守护进程令牌无效。',
         });
         return false;
       }
@@ -355,7 +367,7 @@ export function createAppStore(deps: AppStoreDeps) {
       } catch (err) {
         set({
           loading: false,
-          error: err instanceof Error ? err.message : 'Failed to load initial workbench data.',
+          error: err instanceof Error ? err.message : '加载工作台初始数据失败。',
         });
         throw err;
       }
@@ -557,12 +569,31 @@ export function createAppStore(deps: AppStoreDeps) {
         message,
         createdAt: new Date().toISOString(),
       };
+      const prevNotifications = get().notifications;
+      if (prevNotifications.length >= 20) {
+        const evicted = prevNotifications.slice(0, prevNotifications.length - 19);
+        for (const old of evicted) {
+          clearNotificationTimer(old.id);
+        }
+      }
       set((state) => ({
         notifications: [...state.notifications.slice(-19), entry],
       }));
+      if ((level === 'success' || level === 'info') && autoDismissMs > 0) {
+        const timer = setTimeout(() => {
+          notificationTimers.delete(id);
+          get().dismissNotification(id);
+        }, autoDismissMs);
+        const unref = (timer as unknown as { readonly unref?: () => void }).unref;
+        if (typeof unref === 'function') {
+          unref.call(timer);
+        }
+        notificationTimers.set(id, timer);
+      }
     },
 
     dismissNotification(id) {
+      clearNotificationTimer(id);
       set((state) => ({
         notifications: state.notifications.filter((n) => n.id !== id),
       }));
@@ -713,7 +744,7 @@ export function createAppStore(deps: AppStoreDeps) {
                 ? p['category']
                 : 'other') as PermissionRequestRecord['category'],
               description:
-                typeof p['description'] === 'string' ? p['description'] : 'Permission requested',
+                typeof p['description'] === 'string' ? p['description'] : '请求执行权限',
               targetPaths: Array.isArray(p['targetPaths'])
                 ? p['targetPaths'].filter((v): v is string => typeof v === 'string')
                 : undefined,
@@ -870,6 +901,10 @@ export function createAppStore(deps: AppStoreDeps) {
     },
 
     reset() {
+      for (const timer of notificationTimers.values()) {
+        clearTimeout(timer);
+      }
+      notificationTimers.clear();
       set(toInitialAppSnapshot());
     },
   }));
@@ -907,7 +942,7 @@ export function setSharedApiClient(client: ApiClient | null): void {
 const defaultApiClient = new ApiClient({
   getToken: () => useAppStore.getState().token,
   onUnauthorized: () => {
-    useAppStore.getState().logout('Session unauthorized (401). Please re-enter daemon token.');
+    useAppStore.getState().logout('会话未授权（401），请重新输入守护进程令牌。');
   },
 });
 
@@ -932,7 +967,7 @@ export function getSharedWsClient(): DaemonWsClient {
         useAppStore.getState().logout(reason);
       },
       onError: (err) => {
-        useAppStore.getState().pushNotification('warning', 'WebSocket notice', err.message);
+        useAppStore.getState().pushNotification('warning', 'WebSocket 连接提示', err.message);
       },
     });
   }

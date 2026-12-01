@@ -12,6 +12,7 @@ import {
   type RosterAgent,
   type SafeSessionId,
   SafeSessionIdSchema,
+  type Skill,
   type Workspace,
 } from '@agent-delegate/shared';
 import { resolveSandboxDir, type StatePaths } from '../config/index.js';
@@ -181,6 +182,113 @@ export function parseAgentMentions(
       }
       const sliceLower = content.slice(i + 1, endIdx).toLowerCase();
       if (sliceLower === cand.tokenLower && isSafeMentionEndBoundary(content, endIdx)) {
+        pushUnique(cand.id);
+        i = endIdx - 1;
+        break;
+      }
+    }
+  }
+
+  return result;
+}
+
+function isSafeSkillStartBoundary(content: string, slashIndex: number): boolean {
+  if (slashIndex === 0) {
+    return true;
+  }
+  const prev = content[slashIndex - 1] ?? '';
+  return !/[A-Za-z0-9._:/\\-]/.test(prev);
+}
+
+function isSafeSkillEndBoundary(content: string, endIndex: number): boolean {
+  if (endIndex >= content.length) {
+    return true;
+  }
+  const next = content[endIndex] ?? '';
+  if (/[\p{L}\p{N}_/-]/u.test(next)) {
+    return false;
+  }
+  if (next === '.' && endIndex + 1 < content.length) {
+    const afterDot = content[endIndex + 1] ?? '';
+    if (/[\p{L}\p{N}_/]/u.test(afterDot)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Parses `/<skillName>` or `/<skillId>` tokens (longest token first, case-insensitive, path/URL-safe
+ * boundaries) against `skills`, merged with optional `explicitMentionedSkillIds`, deduplicated while
+ * preserving order.
+ */
+export function parseSkillMentions(
+  content: string,
+  skills: readonly Skill[],
+  explicitMentionedSkillIds?: readonly string[],
+): string[] {
+  if (skills.length === 0) {
+    return [];
+  }
+
+  const validIdSet = new Set(skills.map((s) => s.id));
+  const result: string[] = [];
+  const seen = new Set<string>();
+
+  const pushUnique = (id: string): void => {
+    if (validIdSet.has(id) && !seen.has(id)) {
+      seen.add(id);
+      result.push(id);
+    }
+  };
+
+  if (explicitMentionedSkillIds !== undefined) {
+    for (const id of explicitMentionedSkillIds) {
+      pushUnique(id);
+    }
+  }
+
+  if (content.length === 0) {
+    return result;
+  }
+
+  const candidates: Array<{ readonly tokenLower: string; readonly isId: boolean; readonly id: string }> = [];
+  for (const skill of skills) {
+    const nameLower = skill.name.trim().toLowerCase();
+    const idLower = skill.id.trim().toLowerCase();
+    if (nameLower.length > 0) {
+      candidates.push({ tokenLower: nameLower, isId: false, id: skill.id });
+    }
+    if (idLower.length > 0 && idLower !== nameLower) {
+      candidates.push({ tokenLower: idLower, isId: true, id: skill.id });
+    }
+  }
+
+  candidates.sort((a, b) => {
+    if (b.tokenLower.length !== a.tokenLower.length) {
+      return b.tokenLower.length - a.tokenLower.length;
+    }
+    if (a.isId !== b.isId) {
+      return a.isId ? -1 : 1;
+    }
+    return a.id.localeCompare(b.id);
+  });
+
+  for (let i = 0; i < content.length; i += 1) {
+    if (content[i] !== '/') {
+      continue;
+    }
+    if (!isSafeSkillStartBoundary(content, i)) {
+      continue;
+    }
+
+    for (const cand of candidates) {
+      const endIdx = i + 1 + cand.tokenLower.length;
+      if (endIdx > content.length) {
+        continue;
+      }
+      const sliceLower = content.slice(i + 1, endIdx).toLowerCase();
+      if (sliceLower === cand.tokenLower && isSafeSkillEndBoundary(content, endIdx)) {
         pushUnique(cand.id);
         i = endIdx - 1;
         break;
@@ -458,6 +566,7 @@ export interface DeltaEnvelopeTurnInput {
   readonly roleInRoom: string | null;
   readonly participants: readonly GroupParticipant[];
   readonly agentNamesById: ReadonlyMap<string, string>;
+  readonly transientSkillIds?: readonly string[];
   readonly onRunStarted?: (runId: string) => void;
   readonly timeoutMs?: number;
   readonly abortSignal?: AbortSignal;
@@ -547,6 +656,9 @@ export class DeltaEnvelopeRunner {
           rosterAgentId: input.agent.id,
           sessionId,
           prompt,
+          ...(input.transientSkillIds !== undefined && input.transientSkillIds.length > 0
+            ? { skillIds: input.transientSkillIds }
+            : {}),
           ...(resumeNativeSessionId !== undefined ? { resumeNativeSessionId } : {}),
           readOnly: true,
           workspaceBound: input.workspace.repoPath !== null,

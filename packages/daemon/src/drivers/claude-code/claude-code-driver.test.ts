@@ -129,7 +129,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
       assert.equal(spec.runId, happyRunId);
       assert.equal(spec.command, FAKE_CLAUDE);
       assert.equal(spec.cwd, h.repoDir);
-      assert.deepEqual(spec.args, ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--allowedTools', 'Read,Grep,Glob,LS']);
+      assert.deepEqual(spec.args, ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--setting-sources', '', '--allowedTools', 'Read,Grep,Glob,LS']);
       assert.equal(spec.env, h.env);
       assert.equal(spec.timeoutMs, undefined);
       assert.equal(await checkGitClean(h.repoDir), true);
@@ -629,19 +629,28 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
     const args = (req: Partial<DriverTurnRequest>, hasMcpServer = true) =>
       buildClaudeTurnPlan({ ...base, ...req } as DriverTurnRequest, { env, hasMcpServer }).args;
 
-    assert.deepEqual(args({}), ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--allowedTools', 'Read,Grep,Glob,LS']);
+    assert.deepEqual(args({}), ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--setting-sources', '', '--allowedTools', 'Read,Grep,Glob,LS']);
 
     const readOnly = args({ readOnly: true });
-    assert.equal(readOnly[readOnly.indexOf('--disallowedTools') + 1], 'Edit,Write,Bash,Task,WebFetch');
+    assert.equal(readOnly[readOnly.indexOf('--tools') + 1], 'Read,Grep,Glob,LS');
+    assert.equal(
+      readOnly[readOnly.indexOf('--disallowedTools') + 1],
+      'Edit,MultiEdit,Write,NotebookEdit,Bash,PowerShell,WebFetch,WebSearch,Task,Agent,Skill',
+    );
     assert.equal(readOnly[readOnly.indexOf('--allowedTools') + 1], 'Read,Grep,Glob,LS');
+    assert.equal(readOnly.includes('--strict-mcp-config'), true);
 
     const none = args({ disableAllTools: true });
     assert.equal(none.includes('--allowedTools'), false);
-    assert.equal(none[none.indexOf('--disallowedTools') + 1], 'Read,Edit,Write,Bash,Glob,Grep,WebFetch,Task');
+    assert.equal(none.includes('--disallowedTools'), false);
+    assert.equal(none[none.indexOf('--tools') + 1], '');
+    assert.equal(none.includes('--strict-mcp-config'), true);
 
     const unbound = args({ workspaceBound: false });
     assert.equal(unbound.includes('--allowedTools'), false);
-    assert.equal(unbound[unbound.indexOf('--disallowedTools') + 1], 'Read,Edit,Write,Bash,Glob,Grep,WebFetch,Task');
+    assert.equal(unbound.includes('--disallowedTools'), false);
+    assert.equal(unbound[unbound.indexOf('--tools') + 1], '');
+    assert.equal(unbound.includes('--strict-mcp-config'), true);
 
     const model = args({ model: 'claude-opus-4-1', systemPrompt: 'You are terse.' });
     assert.equal(model[model.indexOf('--model') + 1], 'claude-opus-4-1');
@@ -660,6 +669,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
 
     const mcpNone = args({ mcpConfigPath: '/sandbox/mcp-config.json', sessionMcpToken: 'a'.repeat(64), disableAllTools: true });
     assert.equal(mcpNone.includes('--mcp-config'), false, 'mode none → no mcp-config');
+    assert.equal(mcpNone.includes('--strict-mcp-config'), true, 'mode none → --strict-mcp-config');
     assert.equal(mcpNone.includes('--permission-prompt-tool'), false);
 
     assert.throws(() => args({ model: '--resume' }), (err: unknown) => err instanceof InvalidSessionIdError && err.field === 'cliFlag');
@@ -914,6 +924,90 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
       const ok = await makeDriver(h).startTurn(baseRequest(h, { runId: h.runId('run_claude_real') })).result;
       assert.equal(ok.status, 'completed');
       assert.ok(ok.processRunId !== null && ok.processRunId.length > 0);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('AUD-P0-06, AUD-P1-09, AUD-P1-10: toolless/readOnly live enforcement, open-stdin control_request with request_id, and env/keychain auth probe', T, async () => {
+    const h = await createHarness('ad-m1-claude-audit-');
+    try {
+      // AUD-P1-10: ANTHROPIC_API_KEY, CLAUDE_CODE_OAUTH_TOKEN, and injectable macOS Keychain
+      const driver = makeDriver(h);
+      const apiProbe = await driver.probe({
+        env: { ...h.env, ANTHROPIC_API_KEY: 'sk-ant-test' },
+        userHomeDir: path.join(h.tmp, 'home'),
+      });
+      assert.equal(apiProbe.authStatus, 'authenticated');
+      assert.equal(apiProbe.credentialSource, 'env:ANTHROPIC_API_KEY');
+
+      const oauthProbe = await driver.probe({
+        env: { ...h.env, CLAUDE_CODE_OAUTH_TOKEN: 'oauth-tok-test' },
+        userHomeDir: path.join(h.tmp, 'home'),
+      });
+      assert.equal(oauthProbe.authStatus, 'authenticated');
+      assert.equal(oauthProbe.credentialSource, 'env:CLAUDE_CODE_OAUTH_TOKEN');
+
+      const { probeClaudeAuth } = await import('./claude-code-driver.js');
+      const keychainAuth = await probeClaudeAuth(
+        {},
+        path.join(h.tmp, 'home'),
+        { platform: 'darwin', checkDarwinKeychain: async () => true },
+      );
+      assert.equal(keychainAuth.authStatus, 'authenticated');
+      assert.equal(keychainAuth.credentialSource, 'keychain:Claude Code-credentials');
+
+      // AUD-P0-06: disableAllTools suppresses tool_use in fake-claude happy-tools; readOnly blocks worktree-edit
+      const toolless = await makeDriver(h).startTurn(
+        baseRequest(h, { prompt: '[scenario:happy-tools] no tools', disableAllTools: true }),
+      ).result;
+      assert.equal(toolless.status, 'completed');
+      assert.match(toolless.text, /tools disabled/i);
+
+      const roWrite = await makeDriver(h).startTurn(
+        baseRequest(h, { prompt: '[scenario:worktree-edit] try write', readOnly: true }),
+      ).result;
+      assert.equal(roWrite.status, 'completed');
+      assert.match(roWrite.text, /read-only\/toolless mode/i);
+      assert.equal(await checkGitClean(h.repoDir), true);
+
+      // AUD-P1-09: mid-turn abort writes control_request with request_id to STILL-OPEN stdin
+      const stdinLog = path.join(h.tmp, 'captured-stdin.jsonl');
+      const wrapper = path.join(h.tmp, 'claude-capture-stdin');
+      fs.writeFileSync(
+        wrapper,
+        [
+          '#!/usr/bin/env node',
+          `import fs from 'node:fs';`,
+          `import readline from 'node:readline';`,
+          `const logPath = ${JSON.stringify(stdinLog)};`,
+          `const rl = readline.createInterface({ input: process.stdin });`,
+          `rl.on('line', (line) => {`,
+          `  fs.appendFileSync(logPath, line + '\\n', 'utf8');`,
+          `  let msg; try { msg = JSON.parse(line); } catch { return; }`,
+          `  if (msg.type === 'user') {`,
+          `    process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', session_id: 'claude_cap_1' }) + '\\n');`,
+          `  } else if (msg.type === 'control_request' && msg.request?.subtype === 'interrupt') {`,
+          `    process.stdout.write(JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: msg.request_id } }) + '\\n');`,
+          `    process.stdout.write(JSON.stringify({ type: 'result', subtype: 'error_during_execution', is_error: true, duration_ms: 5, num_turns: 1, result: 'Interrupted', session_id: 'claude_cap_1' }) + '\\n');`,
+          `    process.exit(0);`,
+          `  }`,
+          `});`,
+          '',
+        ].join('\n'),
+        { mode: 0o755 },
+      );
+      const abortHandle = makeDriver(h).startTurn(baseRequest(h, { binaryPath: wrapper, prompt: 'wait for interrupt' }));
+      await waitForCondition(() => fs.existsSync(stdinLog) && fs.readFileSync(stdinLog, 'utf8').includes('"type":"user"'));
+      await abortHandle.abort();
+      const abortRes = await abortHandle.result;
+      assert.equal(abortRes.status, 'aborted');
+      const lines = fs.readFileSync(stdinLog, 'utf8').trim().split(/\r?\n/).map((l) => JSON.parse(l) as Record<string, unknown>);
+      const ctrl = lines.find((l) => l['type'] === 'control_request');
+      assert.ok(ctrl !== undefined, 'control_request must be written to open stdin');
+      assert.equal(typeof ctrl['request_id'], 'string');
+      assert.ok((ctrl['request_id'] as string).length > 0);
+      assert.deepEqual(ctrl['request'], { subtype: 'interrupt' });
     } finally {
       await h.cleanup();
     }

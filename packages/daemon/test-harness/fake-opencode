@@ -227,22 +227,20 @@ function readJsonBody(req) {
 }
 
 function extractPromptFromRequestBody(body) {
-  if (!body || typeof body !== 'object') {
+  if (!body || typeof body !== 'object' || !Array.isArray(body.parts)) {
     return '';
   }
-  if (typeof body.prompt === 'string') {
-    return body.prompt;
+  return body.parts
+    .map((p) => (p && typeof p.text === 'string' ? p.text : ''))
+    .filter(Boolean)
+    .join('\n');
+}
+
+function hasLegacyPromptWithoutParts(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body.parts)) {
+    return false;
   }
-  if (typeof body.content === 'string') {
-    return body.content;
-  }
-  if (Array.isArray(body.parts)) {
-    return body.parts
-      .map((p) => (p && typeof p.text === 'string' ? p.text : ''))
-      .filter(Boolean)
-      .join('\n');
-  }
-  return '';
+  return typeof body.prompt === 'string' || typeof body.content === 'string';
 }
 
 function normalizePermissionReply(raw) {
@@ -466,19 +464,50 @@ async function runServe(opts) {
       if (scenario === 'permission-hang') {
         const permId = generateSafeSessionId('perm');
         const callId = 'call_perm_1';
+        const permType =
+          typeof scenarioCfg.permissionTool?.permission === 'string' &&
+          scenarioCfg.permissionTool.permission.length > 0
+            ? scenarioCfg.permissionTool.permission
+            : 'bash';
+        const permInput =
+          scenarioCfg.permissionTool?.input && typeof scenarioCfg.permissionTool.input === 'object'
+            ? scenarioCfg.permissionTool.input
+            : {};
         const cmd =
-          typeof scenarioCfg.permissionTool?.input?.command === 'string' &&
-          scenarioCfg.permissionTool.input.command.length > 0
-            ? scenarioCfg.permissionTool.input.command
+          typeof permInput.command === 'string' && permInput.command.length > 0
+            ? permInput.command
             : 'git push origin main';
-        const permRecord = {
-          id: permId,
-          sessionID: session.id,
-          permission: 'bash',
-          patterns: [cmd],
-          metadata: { command: cmd },
-          tool: { messageID: messageId, callID: callId },
-        };
+        const filepath =
+          typeof permInput.filepath === 'string'
+            ? permInput.filepath
+            : typeof permInput.filePath === 'string'
+              ? permInput.filePath
+              : undefined;
+        const permRecord =
+          permType === 'bash'
+            ? {
+                id: permId,
+                sessionID: session.id,
+                permission: 'bash',
+                patterns: [cmd],
+                metadata: { command: cmd },
+                tool: { messageID: messageId, callID: callId },
+              }
+            : {
+                id: permId,
+                sessionID: session.id,
+                permission: permType,
+                patterns: filepath !== undefined ? [filepath] : [],
+                metadata: filepath !== undefined ? { filepath } : permInput,
+                tool: { messageID: messageId, callID: callId },
+              };
+        const toolInput =
+          permType === 'bash'
+            ? { command: cmd }
+            : filepath !== undefined
+              ? { filePath: filepath }
+              : permInput;
+        const toolSubject = permType === 'bash' ? cmd : (filepath ?? permType);
 
         broadcastSse({
           type: 'message.part.updated',
@@ -489,8 +518,8 @@ async function runServe(opts) {
               messageID: messageId,
               type: 'tool',
               callID: callId,
-              tool: 'bash',
-              state: { status: 'running', input: { command: cmd } },
+              tool: permType,
+              state: { status: 'running', input: toolInput },
             },
           },
         });
@@ -541,19 +570,19 @@ async function runServe(opts) {
               messageID: messageId,
               type: 'tool',
               callID: callId,
-              tool: 'bash',
+              tool: permType,
               state: {
                 status: allowed ? 'completed' : 'error',
-                input: { command: cmd },
-                output: allowed ? `Executed: ${cmd}` : 'Permission rejected',
+                input: toolInput,
+                output: allowed ? `Executed: ${toolSubject}` : 'Permission rejected',
               },
             },
           },
         });
 
         const finalText = allowed
-          ? `Approved (${outcome.reply}) and executed: ${cmd}`
-          : `Permission rejected for: ${cmd}`;
+          ? `Approved (${outcome.reply}) and executed: ${toolSubject}`
+          : `Permission rejected for: ${toolSubject}`;
         const textPart = {
           id: generateSafeSessionId('prt'),
           sessionID: session.id,
@@ -941,20 +970,12 @@ async function runServe(opts) {
 
       if (method === 'POST' && pathname === '/session') {
         const body = await readJsonBody(req);
-        const hasExplicitId = typeof body.id === 'string' && body.id.trim().length > 0;
-        const envScenarioCfg = resolveScenario({ adapterId: 'opencode', env: process.env });
-        if (envScenarioCfg.scenario === 'stale-session' && hasExplicitId) {
-          sendJson(res, 404, {
-            error: envScenarioCfg.errorMessage || `Session not found: ${body.id.trim()}`,
-          });
-          return;
-        }
-        const id = hasExplicitId ? body.id.trim() : generateSafeSessionId('ses');
+        const id = generateSafeSessionId('ses');
         const sess = getOrCreateSession(
           id,
           typeof body.title === 'string' ? body.title : undefined,
           true,
-          hasExplicitId,
+          false,
         );
         sendJson(res, 200, {
           id: sess.id,
@@ -979,9 +1000,7 @@ async function runServe(opts) {
         return;
       }
 
-      const sessionGetMatch = /^\/session\/([^/]+)$/.exec(pathname);
-      if (method === 'GET' && sessionGetMatch) {
-        const id = decodeURIComponent(sessionGetMatch[1]);
+      const findExistingSession = (id) => {
         let sess = sessions.get(id);
         if (!sess) {
           const persisted = readJsonFileSafe(
@@ -998,12 +1017,27 @@ async function runServe(opts) {
               directory: typeof persisted.directory === 'string' ? persisted.directory : process.cwd(),
               time: { created: ts, updated: ts },
               turnIndex: Array.isArray(persisted.turns) ? persisted.turns.length : 0,
+              resumed: true,
             };
             sessions.set(id, sess);
           }
         }
+        return sess ?? null;
+      };
+
+      const sessionGetMatch = /^\/session\/([^/]+)$/.exec(pathname);
+      if (method === 'GET' && sessionGetMatch) {
+        const id = decodeURIComponent(sessionGetMatch[1]);
+        const envScenarioCfg = resolveScenario({ adapterId: 'opencode', env: process.env });
+        if (envScenarioCfg.scenario === 'stale-session') {
+          sendJson(res, 404, {
+            error: envScenarioCfg.errorMessage || `Session not found: ${id}`,
+          });
+          return;
+        }
+        const sess = findExistingSession(id);
         if (!sess) {
-          sendJson(res, 404, { error: 'Session not found' });
+          sendJson(res, 404, { error: `Session not found: ${id}` });
           return;
         }
         sendJson(res, 200, {
@@ -1019,7 +1053,15 @@ async function runServe(opts) {
       if (method === 'POST' && promptAsyncMatch) {
         const id = decodeURIComponent(promptAsyncMatch[1]);
         const body = await readJsonBody(req);
-        const sess = getOrCreateSession(id, undefined, false, !sessions.has(id));
+        const sess = findExistingSession(id);
+        if (!sess) {
+          sendJson(res, 404, { error: `Session not found: ${id}` });
+          return;
+        }
+        if (hasLegacyPromptWithoutParts(body)) {
+          sendJson(res, 400, { error: 'Expected { parts: [{ type: "text", text }] }' });
+          return;
+        }
         const promptText = extractPromptFromRequestBody(body);
         res.writeHead(204);
         res.end();
@@ -1031,7 +1073,15 @@ async function runServe(opts) {
       if (method === 'POST' && messageMatch) {
         const id = decodeURIComponent(messageMatch[1]);
         const body = await readJsonBody(req);
-        const sess = getOrCreateSession(id, undefined, false, !sessions.has(id));
+        const sess = findExistingSession(id);
+        if (!sess) {
+          sendJson(res, 404, { error: `Session not found: ${id}` });
+          return;
+        }
+        if (hasLegacyPromptWithoutParts(body)) {
+          sendJson(res, 400, { error: 'Expected { parts: [{ type: "text", text }] }' });
+          return;
+        }
         const promptText = extractPromptFromRequestBody(body);
         const result = await runSessionTurn(sess, promptText);
         if (!res.writableEnded) {

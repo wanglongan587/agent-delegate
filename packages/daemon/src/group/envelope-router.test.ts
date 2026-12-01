@@ -37,6 +37,7 @@ import {
   DeltaEnvelopeRunner,
   extractInspectedFiles,
   parseAgentMentions,
+  parseSkillMentions,
 } from './delta-envelope.js';
 import { GroupRouter } from './group-router.js';
 
@@ -1812,5 +1813,59 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
       store.close();
       fs.rmSync(tmp, { recursive: true, force: true });
     }
+  });
+
+  it('AUD-P1-16: parseSkillMentions parses case-insensitive longest-first /skill tokens while ignoring URLs, file paths, and unknown skills', () => {
+    const skills = [
+      {
+        id: 'sk_1',
+        name: 'code-review',
+        description: 'Base review',
+        skillMdPath: '/tmp/skills/code-review/SKILL.md',
+        source: 'builtin' as const,
+        originPath: null,
+        hasTemplates: false,
+        createdAt: '2026-11-29T16:00:00.000Z',
+        updatedAt: '2026-11-29T16:00:00.000Z',
+      },
+      {
+        id: 'sk_2',
+        name: 'code-review-v2',
+        description: 'Extended review',
+        skillMdPath: '/tmp/skills/code-review-v2/SKILL.md',
+        source: 'imported' as const,
+        originPath: null,
+        hasTemplates: false,
+        createdAt: '2026-11-29T16:00:00.000Z',
+        updatedAt: '2026-11-29T16:00:00.000Z',
+      },
+      {
+        id: 'sk_tdd',
+        name: 'tdd',
+        description: 'TDD',
+        skillMdPath: '/tmp/skills/tdd/SKILL.md',
+        source: 'builtin' as const,
+        originPath: null,
+        hasTemplates: false,
+        createdAt: '2026-11-29T16:00:00.000Z',
+        updatedAt: '2026-11-29T16:00:00.000Z',
+      },
+    ];
+
+    assert.deepEqual(
+      parseSkillMentions('Run /CODE-REVIEW-V2 then (/TDD).', skills),
+      ['sk_2', 'sk_tdd'],
+    );
+    assert.deepEqual(
+      parseSkillMentions(
+        'Ignore http://localhost/tdd, ./tdd, src/tdd, /api/tdd, /tdd/SKILL.md, /tdd.md, /tdd-extra, and /unknown',
+        skills,
+      ),
+      [],
+    );
+    assert.deepEqual(
+      parseSkillMentions('Use /tdd and /code-review', skills, ['sk_2', 'sk_tdd', 'sk_missing']),
+      ['sk_2', 'sk_tdd', 'sk_1'],
+    );
   });
 });

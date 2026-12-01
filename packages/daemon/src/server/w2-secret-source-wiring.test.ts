@@ -105,4 +105,37 @@ describe('W2 B1: configureM5Server wires daemon token + live session tokens + li
       await cleanupDir(iso.tmp);
     }
   });
+
+  it('AUD-P1-17: registers AGENT_DELEGATE_L2_API_KEY in setSecretSource and redacts custom non-Bearer shapes in 500 logs', { timeout: 60_000 }, async () => {
+    const l2Key = `sk-proj-custom-${crypto.randomBytes(10).toString('hex')}`;
+    const iso = makeIsolatedEnv('ad-w2-l2-redact-');
+    iso.env['AGENT_DELEGATE_L2_ENDPOINT_URL'] = 'http://127.0.0.1:45999/v1/chat/completions';
+    iso.env['AGENT_DELEGATE_L2_MODEL'] = 'gpt-4o-mini';
+    iso.env['AGENT_DELEGATE_L2_API_KEY'] = l2Key;
+
+    const { handle, bundle } = await startBundledDaemon(iso);
+    try {
+      handle.server.registerAuthenticatedRoute('GET', '/api/w2-l2-redact', async () => {
+        throw new Error(`upstream failed at /keys/${l2Key}/quota`);
+      });
+
+      const port = handle.address.port;
+      const { result, raw, lines } = await captureStderr(async () => {
+        const res = await fetch(`http://127.0.0.1:${port}/api/w2-l2-redact`, {
+          headers: { Authorization: `Bearer ${handle.daemonToken}` },
+        });
+        return { status: res.status, text: await res.text() };
+      });
+
+      assert.equal(result.status, 500);
+      assert.equal(result.text, GENERIC_500_BODY);
+      assert.equal(lines.length, 1);
+      assert.equal(raw.includes(l2Key), false, 'L2 API key leaked in stderr log');
+      assert.equal(lines[0]!.includes('message=upstream failed at /keys/[REDACTED]/quota'), true, lines[0]);
+    } finally {
+      bundle.mcpServer.close();
+      await handle.shutdown();
+      await cleanupDir(iso.tmp);
+    }
+  });
 });

@@ -1,5 +1,10 @@
 import { type RequirementCard } from '@agent-delegate/shared';
 import { type FormEvent, type ReactElement, useEffect, useState } from 'react';
+import {
+  appendWorkspaceMemoryConclusion,
+  formatRequirementCardMemoryMarkdown,
+} from '../../lib/workspace-memory.js';
+import { useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { Badge, Button, Modal } from '../ui/index.js';
 
@@ -12,6 +17,19 @@ export interface HandoffModalProps {
   readonly onHandedOff?: (plannerChannelId: string) => void;
 }
 
+function cardStatusLabel(status: RequirementCard['status']): string {
+  switch (status) {
+    case 'draft':
+      return '草稿';
+    case 'confirmed':
+      return '已确认';
+    case 'handed_off':
+      return '已转交';
+    case 'archived':
+      return '已归档';
+  }
+}
+
 export function HandoffModal({
   open,
   onClose,
@@ -20,6 +38,11 @@ export function HandoffModal({
   initialCard = null,
   onHandedOff,
 }: HandoffModalProps): ReactElement | null {
+  const rosterAgents = useAppStore((s) => s.rosterAgents);
+  const loadWorkspaceMemory = useAppStore((s) => s.loadWorkspaceMemory);
+  const saveWorkspaceMemory = useAppStore((s) => s.saveWorkspaceMemory);
+  const pushNotification = useAppStore((s) => s.pushNotification);
+
   const channelsByWorkspace = useChatStore((s) => s.channelsByWorkspace);
   const requirementCardsByWorkspace = useChatStore((s) => s.requirementCardsByWorkspace);
   const extractingCard = useChatStore((s) => s.extractingCard);
@@ -31,6 +54,9 @@ export function HandoffModal({
 
   const workspaceChannels = workspaceId !== null ? (channelsByWorkspace[workspaceId] ?? []) : [];
   const plannerChannels = workspaceChannels.filter((c) => c.type === 'planner');
+  const plannerEligibleAgents = rosterAgents.filter(
+    (a) => a.enabled && a.adapterId !== 'pi',
+  );
   const workspaceCards =
     workspaceId !== null ? (requirementCardsByWorkspace[workspaceId] ?? []) : [];
   const roomCards =
@@ -46,7 +72,9 @@ export function HandoffModal({
   const [excludedText, setExcludedText] = useState('');
   const [pathsText, setPathsText] = useState('');
   const [targetPlannerChannelId, setTargetPlannerChannelId] = useState<string>('');
+  const [newPlannerAgentId, setNewPlannerAgentId] = useState<string>('');
   const [startPlannerTurn, setStartPlannerTurn] = useState(true);
+  const [saveToWorkspaceMemory, setSaveToWorkspaceMemory] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -72,20 +100,24 @@ export function HandoffModal({
     if (!open) {
       return;
     }
-    const candidate = initialCard ?? roomCards[roomCards.length - 1] ?? null;
+    const latestNonHandedOff =
+      [...roomCards].reverse().find((c) => c.status !== 'handed_off') ?? null;
+    const candidate = initialCard ?? latestNonHandedOff ?? roomCards[roomCards.length - 1] ?? null;
     populateFromCard(candidate);
     setTargetPlannerChannelId(
       candidate?.targetPlannerChannelId ?? plannerChannels[0]?.id ?? '',
     );
+    setNewPlannerAgentId(plannerEligibleAgents[0]?.id ?? '');
     setExtractTitle('');
     setStartPlannerTurn(true);
+    setSaveToWorkspaceMemory(false);
     setError(null);
     setBusy(false);
   }, [open, initialCard]);
 
   async function handleExtract(): Promise<void> {
     if (sourceRoomId === null) {
-      setError('Source Group Room is required to extract a Requirement Card.');
+      setError('需要先关联来源群聊房间才能提炼需求卡。');
       return;
     }
     setError(null);
@@ -95,7 +127,7 @@ export function HandoffModal({
       });
       populateFromCard(card);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to extract requirement card.');
+      setError(err instanceof Error ? err.message : '提炼需求卡失败。');
     }
   }
 
@@ -109,11 +141,15 @@ export function HandoffModal({
   async function handleHandoffSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     if (activeCard === null) {
-      setError('Extract or select a Requirement Card first.');
+      setError('请先提炼或选择一张需求卡。');
+      return;
+    }
+    if (activeCard.status === 'handed_off') {
+      setError('该需求卡已完成转交，无法重复转交。');
       return;
     }
     if (title.trim().length === 0 || backgroundGoal.trim().length === 0) {
-      setError('Title and background goal are required.');
+      setError('标题与背景目标为必填项。');
       return;
     }
 
@@ -129,39 +165,67 @@ export function HandoffModal({
         status: 'confirmed',
       });
       const res = await handoffRequirementCard(updated.id, {
-        ...(targetPlannerChannelId.length > 0 ? { targetPlannerChannelId } : {}),
+        ...(targetPlannerChannelId.length > 0
+          ? { targetPlannerChannelId }
+          : {
+              autoCreatePlannerChannel: true,
+              fallbackPlannerAgentId: newPlannerAgentId.length > 0 ? newPlannerAgentId : null,
+            }),
         startPlannerTurn,
       });
+      if (saveToWorkspaceMemory && workspaceId !== null) {
+        try {
+          await appendWorkspaceMemoryConclusion({
+            workspaceId,
+            sectionMarkdown: formatRequirementCardMemoryMarkdown({
+              card: res.card,
+              plannerChannelTitle: res.plannerChannel.title,
+            }),
+            loadWorkspaceMemory,
+            saveWorkspaceMemory,
+          });
+        } catch (memErr) {
+          pushNotification(
+            'warning',
+            '保存工作空间记忆失败',
+            memErr instanceof Error
+              ? memErr.message
+              : '无法将结论追加写入工作空间记忆。',
+          );
+        }
+      }
       await selectChannel(res.plannerChannel.id);
       onHandedOff?.(res.plannerChannel.id);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to handoff requirement card.');
+      setError(err instanceof Error ? err.message : '转交需求卡失败。');
     } finally {
       setBusy(false);
     }
   }
 
+  const isAlreadyHandedOff = activeCard?.status === 'handed_off';
+
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title="Requirement Card & Planner Handoff"
-      subtitle="Distill group consensus into a clean structured brief before handing off to a Planner Channel."
+      title="需求卡与规划频道转交"
+      subtitle="将群聊共识提炼为结构化需求简报，确认后转交给规划频道。"
       maxWidth={720}
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={busy || extractingCard}>
-            Cancel
+            取消
           </Button>
           <Button
             type="submit"
             form="handoff-modal-form"
             variant="primary"
             loading={busy}
-            disabled={activeCard === null || extractingCard}
+            disabled={activeCard === null || extractingCard || isAlreadyHandedOff}
           >
-            Confirm &amp; Handoff to Planner
+            确认并转交给规划频道
           </Button>
         </>
       }
@@ -187,7 +251,7 @@ export function HandoffModal({
         >
           <input
             className="input"
-            placeholder="Optional card title override for extraction..."
+            placeholder="可选：自定义本次提炼的需求卡标题..."
             value={extractTitle}
             onChange={(e) => setExtractTitle(e.target.value)}
           />
@@ -199,7 +263,7 @@ export function HandoffModal({
               void handleExtract();
             }}
           >
-            Extract from Room
+            从群聊房间提炼
           </Button>
         </div>
       ) : null}
@@ -207,7 +271,7 @@ export function HandoffModal({
       {roomCards.length > 1 ? (
         <div className="form-field">
           <label htmlFor="handoff-card-select" className="form-label">
-            Select Requirement Card
+            选择需求卡
           </label>
           <select
             id="handoff-card-select"
@@ -220,7 +284,7 @@ export function HandoffModal({
           >
             {roomCards.map((card) => (
               <option key={card.id} value={card.id}>
-                {card.title} ({card.status})
+                {card.title}（{cardStatusLabel(card.status)}）
               </option>
             ))}
           </select>
@@ -229,7 +293,7 @@ export function HandoffModal({
 
       {activeCard === null ? (
         <div className="form-hint">
-          No Requirement Card yet. Click "Extract from Room" to distill the discussion.
+          暂无需求卡。点击「从群聊房间提炼」即可汇总当前讨论结论。
         </div>
       ) : (
         <form
@@ -240,15 +304,50 @@ export function HandoffModal({
           style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Badge variant="info">Card ID: {activeCard.id}</Badge>
+            <Badge variant="info">需求卡 ID：{activeCard.id}</Badge>
             <Badge variant={activeCard.status === 'handed_off' ? 'success' : 'default'}>
-              {activeCard.status}
+              {cardStatusLabel(activeCard.status)}
             </Badge>
           </div>
 
+          {isAlreadyHandedOff ? (
+            <div
+              role="status"
+              style={{
+                padding: 10,
+                borderRadius: 'var(--radius-md)',
+                border: '1px solid rgba(52, 211, 153, 0.4)',
+                background: 'var(--status-success-bg)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                flexWrap: 'wrap',
+              }}
+            >
+              <span style={{ fontSize: 12 }}>
+                该需求卡已转交至规划频道。如需再次发起转交，请重新提炼一张新需求卡。
+              </span>
+              {activeCard.targetPlannerChannelId !== null ? (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={() => {
+                    if (activeCard.targetPlannerChannelId !== null) {
+                      void selectChannel(activeCard.targetPlannerChannelId);
+                      onClose();
+                    }
+                  }}
+                >
+                  前往目标规划频道
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+
           <div className="form-field">
             <label htmlFor="card-title-input" className="form-label">
-              Title
+              需求标题
             </label>
             <input
               id="card-title-input"
@@ -261,7 +360,7 @@ export function HandoffModal({
 
           <div className="form-field">
             <label htmlFor="card-goal-input" className="form-label">
-              Background &amp; Goal
+              背景与目标
             </label>
             <textarea
               id="card-goal-input"
@@ -275,7 +374,7 @@ export function HandoffModal({
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             <div className="form-field">
               <label htmlFor="card-decisions-input" className="form-label">
-                Agreed Decisions (one per line)
+                已达成共识（每行一条）
               </label>
               <textarea
                 id="card-decisions-input"
@@ -287,7 +386,7 @@ export function HandoffModal({
 
             <div className="form-field">
               <label htmlFor="card-excluded-input" className="form-label">
-                Excluded Scope (one per line)
+                排除范围（每行一条）
               </label>
               <textarea
                 id="card-excluded-input"
@@ -300,7 +399,7 @@ export function HandoffModal({
 
           <div className="form-field">
             <label htmlFor="card-paths-input" className="form-label">
-              Related Code Paths (repo-relative POSIX paths, one per line)
+              相关代码路径（仓库相对 POSIX 路径，每行一条）
             </label>
             <textarea
               id="card-paths-input"
@@ -312,7 +411,7 @@ export function HandoffModal({
 
           <div className="form-field">
             <label htmlFor="handoff-target-planner-select" className="form-label">
-              Target Planner Channel
+              目标规划频道
             </label>
             <select
               id="handoff-target-planner-select"
@@ -321,7 +420,7 @@ export function HandoffModal({
               onChange={(e) => setTargetPlannerChannelId(e.target.value)}
             >
               {plannerChannels.length === 0 ? (
-                <option value="">Auto-create new Planner Channel</option>
+                <option value="">自动创建新的规划频道</option>
               ) : (
                 <>
                   {plannerChannels.map((ch) => (
@@ -329,11 +428,35 @@ export function HandoffModal({
                       # {ch.title}
                     </option>
                   ))}
-                  <option value="">Auto-create new Planner Channel</option>
+                  <option value="">自动创建新的规划频道</option>
                 </>
               )}
             </select>
           </div>
+
+          {targetPlannerChannelId === '' && !isAlreadyHandedOff ? (
+            <div className="form-field">
+              <label htmlFor="handoff-planner-agent-select" className="form-label">
+                自动创建规划频道的主规划师
+              </label>
+              <select
+                id="handoff-planner-agent-select"
+                className="select"
+                value={newPlannerAgentId}
+                onChange={(e) => setNewPlannerAgentId(e.target.value)}
+              >
+                {plannerEligibleAgents.length === 0 ? (
+                  <option value="">暂不指定（暂无可用的非 pi 角色）</option>
+                ) : (
+                  plannerEligibleAgents.map((agent) => (
+                    <option key={agent.id} value={agent.id}>
+                      {agent.avatar ?? '🤖'} {agent.displayName} ({agent.adapterId})
+                    </option>
+                  ))
+                )}
+              </select>
+            </div>
+          ) : null}
 
           <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
             <input
@@ -341,7 +464,16 @@ export function HandoffModal({
               checked={startPlannerTurn}
               onChange={(e) => setStartPlannerTurn(e.target.checked)}
             />
-            <span>Immediately wake Planner to propose Execution Plan</span>
+            <span>转交后立即唤醒规划师生成执行计划</span>
+          </label>
+
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+            <input
+              type="checkbox"
+              checked={saveToWorkspaceMemory}
+              onChange={(e) => setSaveToWorkspaceMemory(e.target.checked)}
+            />
+            <span>将讨论结论同步保存到工作空间记忆</span>
           </label>
         </form>
       )}

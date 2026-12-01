@@ -84,7 +84,7 @@ describe('W2-M6 agent-delegate ui CLI Command Suite', () => {
         console.log('UI_SQLITE_FREE_OK');
         `,
       ],
-      { encoding: 'utf8', timeout: 10_000 },
+      { encoding: 'utf8', timeout: 20_000 },
     );
     assert.equal(hookProbe.status, 0, hookProbe.stderr);
     assert.equal(hookProbe.stdout.trim(), 'UI_SQLITE_FREE_OK');

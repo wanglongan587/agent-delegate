@@ -416,6 +416,7 @@ export class DoctorService {
         timeoutMs,
         ...(this.env !== undefined ? { env: this.env } : {}),
         ...(this.userHomeDir !== undefined ? { userHomeDir: this.userHomeDir } : {}),
+        ...(signal !== undefined ? { signal } : {}),
       });
       if (quota !== null) {
         enriched = adapters.map((entry) =>

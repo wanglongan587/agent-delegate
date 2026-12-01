@@ -24,6 +24,17 @@ interface MemberDraft {
   readonly roleInRoom: string;
 }
 
+function roomModeLabel(mode: RoomMode): string {
+  switch (mode) {
+    case 'consensus':
+      return '共识模式';
+    case 'debate':
+      return '红蓝辩论';
+    case 'roleplay':
+      return '角色扮演';
+  }
+}
+
 export function ChannelModal({
   open,
   onClose,
@@ -104,12 +115,12 @@ export function ChannelModal({
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     if (workspaceId === null) {
-      setError('Please select or create a workspace first.');
+      setError('请先选择或创建一个工作空间。');
       return;
     }
     const trimmedTitle = title.trim();
     if (trimmedTitle.length === 0) {
-      setError('Channel title is required.');
+      setError('请填写频道名称。');
       return;
     }
 
@@ -144,7 +155,7 @@ export function ChannelModal({
       onCreated?.(created);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create channel.');
+      setError(err instanceof Error ? err.message : '创建频道失败。');
     } finally {
       setSaving(false);
     }
@@ -154,15 +165,15 @@ export function ChannelModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={channelType === 'planner' ? 'Create Planner Channel' : 'Create Group Room'}
-      subtitle="Planner Channels orchestrate DAG execution; Group Rooms host multi-agent discussion."
+      title={channelType === 'planner' ? '新建规划频道' : '新建群聊房间'}
+      subtitle="规划频道负责编排 DAG 执行计划；群聊房间用于多智能体讨论与碰撞。"
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={saving}>
-            Cancel
+            取消
           </Button>
           <Button type="submit" form="channel-modal-form" variant="primary" loading={saving}>
-            Create {channelType === 'planner' ? 'Planner Channel' : 'Group Room'}
+            创建{channelType === 'planner' ? '规划频道' : '群聊房间'}
           </Button>
         </>
       }
@@ -180,7 +191,7 @@ export function ChannelModal({
           </div>
         ) : null}
 
-        <div className="tabs-row" role="tablist" aria-label="Channel type">
+        <div className="tabs-row" role="tablist" aria-label="频道类型">
           <button
             type="button"
             role="tab"
@@ -188,7 +199,7 @@ export function ChannelModal({
             className={`tab-pill${channelType === 'group' ? ' active' : ''}`}
             onClick={() => setChannelType('group')}
           >
-            Group Room
+            群聊房间
           </button>
           <button
             type="button"
@@ -197,19 +208,19 @@ export function ChannelModal({
             className={`tab-pill${channelType === 'planner' ? ' active' : ''}`}
             onClick={() => setChannelType('planner')}
           >
-            Planner Channel
+            规划频道
           </button>
         </div>
 
         <div className="form-field">
           <label htmlFor="ch-title-input" className="form-label">
-            Channel Title
+            频道名称
           </label>
           <input
             id="ch-title-input"
             className="input"
             placeholder={
-              channelType === 'planner' ? 'e.g. Main Planner' : 'e.g. Architecture Review'
+              channelType === 'planner' ? '例如：主规划频道' : '例如：架构评审房间'
             }
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -220,7 +231,7 @@ export function ChannelModal({
         {channelType === 'planner' ? (
           <div className="form-field">
             <label htmlFor="ch-planner-agent-select" className="form-label">
-              Planner Agent
+              主规划智能体
             </label>
             <select
               id="ch-planner-agent-select"
@@ -228,7 +239,7 @@ export function ChannelModal({
               value={plannerAgentId}
               onChange={(e) => setPlannerAgentId(e.target.value)}
             >
-              <option value="">(Unassigned / Select later)</option>
+              <option value="">（暂不指定 / 稍后选择）</option>
               {plannerEligibleAgents.map((agent) => (
                 <option key={agent.id} value={agent.id}>
                   {agent.displayName} ({agent.adapterId}
@@ -237,15 +248,14 @@ export function ChannelModal({
               ))}
             </select>
             <span className="form-hint">
-              Agents bound to the <code>pi</code> adapter are excluded because Planner Channels
-              require Streamable HTTP MCP orchestration.
+              已排除绑定 <code>pi</code> 适配器的角色，因为规划频道需要 Streamable HTTP MCP 编排能力。
             </span>
           </div>
         ) : (
           <>
             <div className="form-field">
               <label htmlFor="ch-template-select" className="form-label">
-                Room Template
+                房间模板
               </label>
               <select
                 id="ch-template-select"
@@ -253,10 +263,10 @@ export function ChannelModal({
                 value={templateId}
                 onChange={(e) => applyTemplate(e.target.value)}
               >
-                <option value="custom">Custom Room</option>
+                <option value="custom">自定义房间</option>
                 {roomTemplates.map((tpl) => (
                   <option key={tpl.id} value={tpl.id}>
-                    {tpl.title} ({tpl.roomMode})
+                    {tpl.title}（{roomModeLabel(tpl.roomMode)}）
                   </option>
                 ))}
               </select>
@@ -265,7 +275,7 @@ export function ChannelModal({
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 140px', gap: 10 }}>
               <div className="form-field">
                 <label htmlFor="ch-mode-select" className="form-label">
-                  Room Mode
+                  房间模式
                 </label>
                 <select
                   id="ch-mode-select"
@@ -275,7 +285,7 @@ export function ChannelModal({
                 >
                   {ROOM_MODES.map((mode) => (
                     <option key={mode} value={mode}>
-                      {mode}
+                      {roomModeLabel(mode)}
                     </option>
                   ))}
                 </select>
@@ -283,7 +293,7 @@ export function ChannelModal({
 
               <div className="form-field">
                 <label htmlFor="ch-max-turns-input" className="form-label">
-                  Max Auto Turns
+                  最大自动轮数
                 </label>
                 <input
                   id="ch-max-turns-input"
@@ -299,19 +309,19 @@ export function ChannelModal({
 
             <div className="form-field">
               <label htmlFor="ch-scenario-input" className="form-label">
-                Scenario / Stage Prompt
+                场景 / 舞台提示词
               </label>
               <textarea
                 id="ch-scenario-input"
                 className="textarea"
-                placeholder="Describe the discussion goal, constraints, or roleplay setting..."
+                placeholder="描述本次讨论的目标、约束条件或角色扮演背景设定..."
                 value={scenarioPrompt}
                 onChange={(e) => setScenarioPrompt(e.target.value)}
               />
             </div>
 
             <div className="form-field">
-              <span className="form-label">Room Members ({enabledAgents.length} available)</span>
+              <span className="form-label">房间成员（可选 {enabledAgents.length} 位）</span>
               <div
                 style={{
                   display: 'flex',
@@ -327,7 +337,7 @@ export function ChannelModal({
               >
                 {enabledAgents.length === 0 ? (
                   <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                    No enabled roster agents yet. Initialize presets or add agents in Roster.
+                    暂无已启用的角色。请先初始化预置阵容，或在角色花名册中添加角色。
                   </span>
                 ) : (
                   enabledAgents.map((agent) => {
@@ -344,7 +354,7 @@ export function ChannelModal({
                       >
                         <input
                           type="checkbox"
-                          aria-label={`Include ${agent.displayName}`}
+                          aria-label={`选择 ${agent.displayName}`}
                           checked={draft.selected}
                           onChange={(e) =>
                             setMemberDrafts((prev) => ({
@@ -360,7 +370,7 @@ export function ChannelModal({
                         </div>
                         <input
                           className="input"
-                          placeholder="Role in room (optional)"
+                          placeholder="房内角色分工（选填）"
                           value={draft.roleInRoom}
                           disabled={!draft.selected}
                           onChange={(e) =>

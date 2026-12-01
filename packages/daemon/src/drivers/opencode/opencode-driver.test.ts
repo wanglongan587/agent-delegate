@@ -4,8 +4,14 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import type { CanonicalAgentEvent, PermissionDecision } from '@agent-delegate/shared';
 import { InvalidSessionIdError } from '../core/types.js';
+import { evaluateTrustPolicy } from '../core/trust-guard.js';
 import { LiveSecretRegistry } from '../_shared/live-secret-registry.js';
-import { OpenCodeDriver, describeOpenCodeBinaryMissing } from './opencode-driver.js';
+import {
+  OpenCodeDriver,
+  buildOpenCodePermissionTrustInput,
+  describeOpenCodeBinaryMissing,
+} from './opencode-driver.js';
+import { parsePermissionRecord } from './opencode-sse-mapper.js';
 import { readDriverFrame, DriverFrameLog } from './driver-frame-log.js';
 import {
   checkGitClean,
@@ -279,7 +285,7 @@ describe('F18 OpenCodeDriver — live fake-opencode (serve + SSE primary)', () =
     }
   });
 
-  it('resume-memory across a NEW serve process: POST /session {id} recalls OPEN-42', { timeout: 60_000 }, async () => {
+  it('resume-memory across a NEW serve process: GET /session/:id recalls OPEN-42', { timeout: 60_000 }, async () => {
     const h = createLiveHarness('ad-m5-oc-resume-');
     try {
       const driver = makeDriver(h);
@@ -1031,6 +1037,485 @@ child.on('exit', (code, signal) => { if (signal) process.kill(process.pid, signa
       assert.equal(liveSecrets.size, 0, 'serve password must be retired via client.dispose()');
       assert.deepEqual(liveSecrets.list(), []);
       assert.equal(h.supervisor.activeCount, 0, 'spawned serve child must be stopped and reaped');
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('AUD-P0-04 & AUD-P0-05: stale resume returns 404 without fallback and permission.asked extracts metadata.filepath for TrustGuard', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m1-oc-perm-path-');
+    try {
+      const driver = makeDriver(h);
+      const stale = await runTurn(driver, h, 'resume missing', {
+        resumeNativeSessionId: 'ses_missing_404',
+        env: h.env,
+      });
+      assert.equal(stale.result.status, 'failed');
+      assert.match(stale.result.errorMessage ?? '', /Session not found|404/);
+
+      // Edit inside allowPaths in sandbox_smart -> auto-allowed (no broker prompt)
+      const editInScopeEnv = {
+        ...h.env,
+        FAKE_CLI_SCENARIO: JSON.stringify({
+          scenario: 'permission-hang',
+          permissionTool: { permission: 'edit', input: { filepath: 'src/allowed.ts' } },
+        }),
+      };
+      const inScope = await runTurn(driver, h, 'edit allowed', {
+        env: editInScopeEnv,
+        trustMode: 'sandbox_smart',
+        allowPaths: ['src/'],
+      });
+      assert.equal(inScope.result.status, 'completed');
+      assert.match(inScope.result.text, /Approved \(once\) and executed: src\/allowed\.ts/);
+      assert.equal(inScope.events.some((e) => e.type === 'permission_requested'), false);
+
+      // Edit outside allowPaths in sandbox_smart -> asks broker; whitespace-padded filepath -> Layer 0 deny
+      const editOosEnv = {
+        ...h.env,
+        FAKE_CLI_SCENARIO: JSON.stringify({
+          scenario: 'permission-hang',
+          permissionTool: { permission: 'edit', input: { filepath: 'docs/outside.md' } },
+        }),
+      };
+      const askHandle = driver.startTurn({
+        runId: h.runId('run_oc_edit_ask'),
+        sessionId: 'sess_oc_edit_ask',
+        prompt: 'edit outside',
+        cwd: h.repoDir,
+        env: editOosEnv,
+        trustMode: 'sandbox_smart',
+        allowPaths: ['src/'],
+      });
+      const askEvents: Array<{ type: string; requestId?: string; targetPaths?: readonly string[] }> = [];
+      const drain = (async () => {
+        for await (const ev of askHandle.events) {
+          askEvents.push(ev as { type: string; requestId?: string; targetPaths?: readonly string[] });
+          if (ev.type === 'permission_requested' && ev.requestId) {
+            await driver.resolvePermission(ev.requestId, 'allow_once');
+          }
+        }
+      })();
+      const askRes = await askHandle.result;
+      await drain;
+      assert.equal(askRes.status, 'completed');
+      const permEv = askEvents.find((e) => e.type === 'permission_requested');
+      assert.deepEqual(permEv?.targetPaths, ['docs/outside.md']);
+
+      // Whitespace-padded metadata.filepath -> TrustGuard Layer 0 denies without asking broker
+      const editSpaceEnv = {
+        ...h.env,
+        FAKE_CLI_SCENARIO: JSON.stringify({
+          scenario: 'permission-hang',
+          permissionTool: { permission: 'edit', input: { filepath: ' src/padded.ts ' } },
+        }),
+      };
+      const padded = await runTurn(driver, h, 'edit padded', {
+        env: editSpaceEnv,
+        trustMode: 'full_trust',
+        allowPaths: ['src/'],
+      });
+      assert.equal(padded.result.status, 'completed');
+      assert.match(padded.result.text, /Permission rejected for:  src\/padded\.ts /);
+      assert.equal(padded.events.some((e) => e.type === 'permission_requested'), false);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('AUD-P0-02/AUD-P0-05 regression: trimmed metadata.filePath does not mask untrimmed metadata.filepath from Layer 0', { timeout: 60_000 }, async () => {
+    const parsed = parsePermissionRecord({
+      id: 'perm_mixed_1',
+      sessionID: 'ses_mixed_1',
+      permission: 'edit',
+      patterns: [],
+      metadata: { filePath: 'src/a.ts', filepath: 'src/a.ts ' },
+    });
+    assert.ok(parsed !== null);
+    const trustInput = buildOpenCodePermissionTrustInput(parsed);
+    assert.deepEqual(trustInput.rawInput['paths'], ['src/a.ts ', 'src/a.ts']);
+    const policy = evaluateTrustPolicy({
+      toolName: trustInput.toolName,
+      category: trustInput.category,
+      rawInput: trustInput.rawInput,
+      targetPaths: trustInput.targetPaths,
+      context: {
+        cwd: '/tmp/workspace',
+        trustMode: 'full_trust',
+        readOnly: false,
+        workspaceBound: true,
+        disableAllTools: false,
+        interactiveApproval: true,
+      },
+    });
+    assert.equal(policy.decision, 'deny');
+
+    const h = createLiveHarness('ad-m1-oc-perm-mixed-');
+    try {
+      const mockServe = writeFallbackWrapper(
+        h.tmp,
+        'opencode-mixed-meta.mjs',
+        () => `import http from 'node:http';
+const sseClients = new Set();
+const sendSse = (obj) => {
+  const payload = 'data: ' + JSON.stringify(obj) + '\\n\\n';
+  for (const res of sseClients) res.write(payload);
+};
+let replySeen = null;
+const server = http.createServer((req, res) => {
+  let body = '';
+  req.on('data', (c) => { body += c.toString('utf8'); });
+  req.on('end', () => {
+    if (req.method === 'GET' && req.url === '/global/health') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ healthy: true, version: '1.0.0' }));
+      return;
+    }
+    if (req.method === 'GET' && req.url === '/event') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+      res.write('data: {"type":"server.connected","properties":{}}\\n\\n');
+      sseClients.add(res);
+      res.once('close', () => sseClients.delete(res));
+      return;
+    }
+    if (req.method === 'POST' && req.url === '/session') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ id: 'ses_oc_mixed' }));
+      return;
+    }
+    if (req.method === 'POST' && req.url === '/session/ses_oc_mixed/prompt_async') {
+      res.writeHead(204);
+      res.end();
+      const emitPermission = () => {
+        if (sseClients.size === 0) {
+          setTimeout(emitPermission, 10);
+          return;
+        }
+        sendSse({
+          type: 'permission.asked',
+          properties: {
+            id: 'perm_oc_mixed',
+            sessionID: 'ses_oc_mixed',
+            permission: 'edit',
+            patterns: [],
+            metadata: { filePath: 'src/a.ts', filepath: 'src/a.ts ' },
+          },
+        });
+      };
+      setTimeout(emitPermission, 10);
+      return;
+    }
+    if (req.method === 'POST' && req.url === '/permission/perm_oc_mixed/reply') {
+      const parsedBody = JSON.parse(body || '{}');
+      replySeen = parsedBody.reply ?? null;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ resolved: true, id: 'perm_oc_mixed', reply: replySeen }));
+      sendSse({
+        type: 'message.part.updated',
+        properties: {
+          part: {
+            id: 'prt_1',
+            sessionID: 'ses_oc_mixed',
+            messageID: 'msg_1',
+            type: 'text',
+            text: 'Reply:' + String(replySeen),
+          },
+        },
+      });
+      sendSse({
+        type: 'session.idle',
+        properties: { sessionID: 'ses_oc_mixed' },
+      });
+      return;
+    }
+    res.writeHead(404);
+    res.end(JSON.stringify({ error: 'not found' }));
+  });
+});
+server.listen(0, '127.0.0.1', () => {
+  const addr = server.address();
+  process.stdout.write('opencode server listening on http://127.0.0.1:' + addr.port + '\\n');
+});
+process.on('SIGTERM', () => {
+  for (const res of sseClients) res.end();
+  sseClients.clear();
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 20);
+});
+`,
+        FAKE_OPENCODE,
+      );
+      const driver = makeDriver(h, { mode: 'serve' });
+      const res = await runTurn(driver, h, 'mixed opencode metadata', {
+        env: { ...h.env, AGENT_DELEGATE_OPENCODE_BIN: mockServe },
+        trustMode: 'full_trust',
+        allowPaths: ['src/'],
+      });
+      assert.equal(res.result.status, 'completed');
+      assert.equal(res.result.text, 'Reply:reject');
+      assert.equal(res.events.some((e) => e.type === 'permission_requested'), false);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('AUD-P0-05 BUG 4 regression: external_directory asks broker under full_trust and denies .git or whitespace-padded patterns', { timeout: 60_000 }, async () => {
+    // 1. Unit checks on buildOpenCodePermissionTrustInput + evaluateTrustPolicy
+    const parsedOutside = parsePermissionRecord({
+      id: 'perm_ext_out',
+      sessionID: 'ses_ext_1',
+      permission: 'external_directory',
+      patterns: ['../outside.ts'],
+      metadata: {},
+    });
+    assert.ok(parsedOutside !== null);
+    const outsideInput = buildOpenCodePermissionTrustInput(parsedOutside);
+    assert.equal(outsideInput.category, 'edit');
+    assert.deepEqual(outsideInput.targetPaths, ['../outside.ts']);
+    assert.equal(
+      evaluateTrustPolicy({
+        toolName: outsideInput.toolName,
+        category: outsideInput.category,
+        rawInput: outsideInput.rawInput,
+        targetPaths: outsideInput.targetPaths,
+        context: {
+          cwd: '/tmp/workspace',
+          trustMode: 'full_trust',
+          readOnly: false,
+          workspaceBound: true,
+          disableAllTools: false,
+          interactiveApproval: true,
+        },
+      }).decision,
+      'ask',
+    );
+
+    for (const badPattern of ['.git/config', 'src/a.ts ']) {
+      const parsedBad = parsePermissionRecord({
+        id: 'perm_ext_bad',
+        sessionID: 'ses_ext_1',
+        permission: 'external_directory',
+        patterns: [badPattern],
+        metadata: {},
+      });
+      assert.ok(parsedBad !== null);
+      const badInput = buildOpenCodePermissionTrustInput(parsedBad);
+      assert.equal(badInput.category, 'edit');
+      assert.equal(
+        evaluateTrustPolicy({
+          toolName: badInput.toolName,
+          category: badInput.category,
+          rawInput: badInput.rawInput,
+          targetPaths: badInput.targetPaths,
+          context: {
+            cwd: '/tmp/workspace',
+            trustMode: 'full_trust',
+            readOnly: false,
+            workspaceBound: true,
+            disableAllTools: false,
+            interactiveApproval: true,
+          },
+        }).decision,
+        'deny',
+      );
+    }
+
+    // 2. Live OpenCodeDriver (serve mode) under full_trust
+    const h = createLiveHarness('ad-m1-oc-extdir-r3-');
+    try {
+      const makeExtMock = (name: string, patterns: readonly string[], metadata: Record<string, unknown> = {}) =>
+        writeFallbackWrapper(
+          h.tmp,
+          name,
+          () => `import http from 'node:http';
+const sseClients = new Set();
+const sendSse = (obj) => {
+  const payload = 'data: ' + JSON.stringify(obj) + '\\n\\n';
+  for (const res of sseClients) res.write(payload);
+};
+const server = http.createServer((req, res) => {
+  let body = '';
+  req.on('data', (c) => { body += c.toString('utf8'); });
+  req.on('end', () => {
+    if (req.method === 'GET' && req.url === '/global/health') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ healthy: true, version: '1.0.0' }));
+      return;
+    }
+    if (req.method === 'GET' && req.url === '/event') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+      res.write('data: {"type":"server.connected","properties":{}}\\n\\n');
+      sseClients.add(res);
+      res.once('close', () => sseClients.delete(res));
+      return;
+    }
+    if (req.method === 'POST' && req.url === '/session') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ id: 'ses_oc_ext' }));
+      return;
+    }
+    if (req.method === 'POST' && req.url === '/session/ses_oc_ext/prompt_async') {
+      res.writeHead(204);
+      res.end();
+      const emitPermission = () => {
+        if (sseClients.size === 0) {
+          setTimeout(emitPermission, 10);
+          return;
+        }
+        sendSse({
+          type: 'permission.asked',
+          properties: {
+            id: 'perm_oc_ext',
+            sessionID: 'ses_oc_ext',
+            permission: 'external_directory',
+            patterns: ${JSON.stringify(patterns)},
+            metadata: ${JSON.stringify(metadata)},
+          },
+        });
+      };
+      setTimeout(emitPermission, 10);
+      return;
+    }
+    if (req.method === 'POST' && req.url === '/permission/perm_oc_ext/reply') {
+      const parsedBody = JSON.parse(body || '{}');
+      const replySeen = parsedBody.reply ?? null;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ resolved: true, id: 'perm_oc_ext', reply: replySeen }));
+      sendSse({
+        type: 'message.part.updated',
+        properties: {
+          part: {
+            id: 'prt_1',
+            sessionID: 'ses_oc_ext',
+            messageID: 'msg_1',
+            type: 'text',
+            text: 'Reply:' + String(replySeen),
+          },
+        },
+      });
+      sendSse({
+        type: 'session.idle',
+        properties: { sessionID: 'ses_oc_ext' },
+      });
+      return;
+    }
+    res.writeHead(404);
+    res.end(JSON.stringify({ error: 'not found' }));
+  });
+});
+server.listen(0, '127.0.0.1', () => {
+  const addr = server.address();
+  process.stdout.write('opencode server listening on http://127.0.0.1:' + addr.port + '\\n');
+});
+process.on('SIGTERM', () => {
+  for (const res of sseClients) res.end();
+  sseClients.clear();
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 20);
+});
+`,
+          FAKE_OPENCODE,
+        );
+
+      const driver = makeDriver(h, { mode: 'serve' });
+
+      // 2a. patterns: ['../outside.ts'] under full_trust -> asks broker, follows allow_once -> Reply:once
+      const outsideBin = makeExtMock('oc-ext-outside.mjs', ['../outside.ts']);
+      const askAllowHandle = driver.startTurn({
+        runId: h.runId('run_oc_ext_allow'),
+        sessionId: 'sess_oc_ext_allow',
+        prompt: 'external dir allow',
+        cwd: h.repoDir,
+        env: { ...h.env, AGENT_DELEGATE_OPENCODE_BIN: outsideBin },
+        trustMode: 'full_trust',
+      });
+      const askAllowEvents: CanonicalAgentEvent[] = [];
+      const drainAllow = (async () => {
+        for await (const ev of askAllowHandle.events) {
+          askAllowEvents.push(ev);
+          if (ev.type === 'permission_requested') {
+            await driver.resolvePermission(ev.requestId, 'allow_once');
+          }
+        }
+      })();
+      const askAllowRes = await askAllowHandle.result;
+      await drainAllow;
+      assert.equal(askAllowRes.status, 'completed');
+      assert.equal(askAllowRes.text, 'Reply:once');
+      assert.equal(
+        askAllowEvents.filter((e) => e.type === 'permission_requested' && e.toolName === 'external_directory').length,
+        1,
+      );
+
+      // 2b. patterns: ['../outside.ts'] under full_trust -> asks broker, follows deny -> Reply:reject
+      const askDenyHandle = driver.startTurn({
+        runId: h.runId('run_oc_ext_deny'),
+        sessionId: 'sess_oc_ext_deny',
+        prompt: 'external dir deny',
+        cwd: h.repoDir,
+        env: { ...h.env, AGENT_DELEGATE_OPENCODE_BIN: outsideBin },
+        trustMode: 'full_trust',
+      });
+      const askDenyEvents: CanonicalAgentEvent[] = [];
+      const drainDeny = (async () => {
+        for await (const ev of askDenyHandle.events) {
+          askDenyEvents.push(ev);
+          if (ev.type === 'permission_requested') {
+            await driver.resolvePermission(ev.requestId, 'deny');
+          }
+        }
+      })();
+      const askDenyRes = await askDenyHandle.result;
+      await drainDeny;
+      assert.equal(askDenyRes.status, 'completed');
+      assert.equal(askDenyRes.text, 'Reply:reject');
+      assert.equal(
+        askDenyEvents.filter((e) => e.type === 'permission_requested' && e.toolName === 'external_directory').length,
+        1,
+      );
+
+      // 2c. patterns: [] (empty) under full_trust -> escalates allow to ask (still emits permission_requested)
+      const emptyBin = makeExtMock('oc-ext-empty.mjs', []);
+      const askEmptyHandle = driver.startTurn({
+        runId: h.runId('run_oc_ext_empty'),
+        sessionId: 'sess_oc_ext_empty',
+        prompt: 'external dir empty',
+        cwd: h.repoDir,
+        env: { ...h.env, AGENT_DELEGATE_OPENCODE_BIN: emptyBin },
+        trustMode: 'full_trust',
+      });
+      const askEmptyEvents: CanonicalAgentEvent[] = [];
+      const drainEmpty = (async () => {
+        for await (const ev of askEmptyHandle.events) {
+          askEmptyEvents.push(ev);
+          if (ev.type === 'permission_requested') {
+            await driver.resolvePermission(ev.requestId, 'deny');
+          }
+        }
+      })();
+      const askEmptyRes = await askEmptyHandle.result;
+      await drainEmpty;
+      assert.equal(askEmptyRes.status, 'completed');
+      assert.equal(askEmptyRes.text, 'Reply:reject');
+      assert.equal(
+        askEmptyEvents.filter((e) => e.type === 'permission_requested' && e.toolName === 'external_directory').length,
+        1,
+      );
+
+      // 2d. patterns: ['.git/config'] and ['src/a.ts '] under full_trust -> Reply:reject with 0 permission_requested
+      for (const [tag, pat] of [
+        ['git', '.git/config'],
+        ['space', 'src/a.ts '],
+      ] as const) {
+        const badBin = makeExtMock(`oc-ext-${tag}.mjs`, [pat]);
+        const badRes = await runTurn(driver, h, `external dir ${tag}`, {
+          env: { ...h.env, AGENT_DELEGATE_OPENCODE_BIN: badBin },
+          trustMode: 'full_trust',
+        });
+        assert.equal(badRes.result.status, 'completed');
+        assert.equal(badRes.result.text, 'Reply:reject');
+        assert.equal(badRes.events.some((e) => e.type === 'permission_requested'), false);
+      }
     } finally {
       await h.cleanup();
     }

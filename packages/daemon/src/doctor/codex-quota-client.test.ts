@@ -213,4 +213,62 @@ describe('F20 CodexQuotaClient (real fake-codex app-server)', () => {
     );
     assert.equal(resolveCodexAuthJsonPath({}, home), path.join(home, '.codex', 'auth.json'));
   });
+
+  it('AUD-P2-07: uses injected ProcessSupervisor and reaps child on abort & timeout', async () => {
+    const { initializeStateRoot } = await import('../config/index.js');
+    const { SqliteStore } = await import('../db/sqlite-store.js');
+    const { ProcessSupervisor } = await import('../supervisor/process-supervisor.js');
+    const tmp = makeTempDir('ad-quota-sup-test-');
+    let store: InstanceType<typeof SqliteStore> | null = null;
+    let supervisor: InstanceType<typeof ProcessSupervisor> | null = null;
+    try {
+      const home = path.join(tmp, 'home');
+      fs.mkdirSync(path.join(home, '.codex'), { recursive: true });
+      fs.writeFileSync(path.join(home, '.codex', 'auth.json'), '{}\n');
+      const { paths } = initializeStateRoot(path.join(tmp, 'state'));
+      store = new SqliteStore({ dbPath: ':memory:' });
+      supervisor = new ProcessSupervisor({
+        statePaths: paths,
+        processRunsRepo: store.repos.processRuns,
+        backend: 'process_group',
+      });
+
+      let spawnCount = 0;
+      const wrappedSupervisor = {
+        spawnManaged: (spec: Parameters<InstanceType<typeof ProcessSupervisor>['spawnManaged']>[0]) => {
+          spawnCount += 1;
+          return supervisor!.spawnManaged(spec);
+        },
+      };
+
+      const env = isolatedEnv(tmp, home);
+      const client = new CodexQuotaClient({ env, userHomeDir: home, supervisor: wrappedSupervisor });
+      const snap = await client.fetchQuota({ timeoutMs: 10_000 });
+      assert.notEqual(snap, null);
+      assert.equal(spawnCount, 1);
+      assert.equal(supervisor.activeCount, 0);
+
+      // Abort mid-probe with silent binary -> returns null and reaps via supervisor
+      const silentBin = path.join(tmp, 'silent-codex-abort');
+      fs.writeFileSync(
+        silentBin,
+        `#!/bin/sh\nexec "${process.execPath}" -e "process.stdin.resume(); setInterval(() => {}, 1000);"\n`,
+      );
+      fs.chmodSync(silentBin, 0o755);
+      const abortCtl = new AbortController();
+      setTimeout(() => abortCtl.abort(), 80);
+      const aborted = await client.fetchQuota({
+        env: isolatedEnv(tmp, home, { AGENT_DELEGATE_CODEX_BIN: silentBin }),
+        timeoutMs: 10_000,
+        signal: abortCtl.signal,
+      });
+      assert.equal(aborted, null);
+      assert.equal(spawnCount, 2);
+      assert.equal(supervisor.activeCount, 0);
+    } finally {
+      await supervisor?.shutdownAll(100).catch(() => {});
+      store?.close();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 });

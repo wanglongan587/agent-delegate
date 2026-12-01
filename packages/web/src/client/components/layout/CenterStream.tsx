@@ -29,6 +29,7 @@ import {
   type ReactElement,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { useAppStore } from '../../stores/app-store.js';
@@ -94,6 +95,37 @@ function resolveSenderClass(senderType: Message['senderType']): string {
       return 'message-card sender-system';
     case 'agent':
       return 'message-card';
+  }
+}
+
+function roomModeLabel(mode: RoomMode): string {
+  switch (mode) {
+    case 'consensus':
+      return '共识模式';
+    case 'debate':
+      return '红蓝辩论';
+    case 'roleplay':
+      return '角色扮演';
+  }
+}
+
+function permissionCategoryLabel(category: string): string {
+  switch (category) {
+    case 'bash':
+    case 'shell':
+      return '命令执行';
+    case 'edit':
+      return '文件编辑';
+    case 'write':
+      return '文件写入';
+    case 'read':
+      return '文件读取';
+    case 'network':
+      return '网络访问';
+    case 'mcp':
+      return 'MCP 工具';
+    default:
+      return category;
   }
 }
 
@@ -173,6 +205,14 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
   }, [rosterAgents]);
 
   const workspaceId = activeChannel?.workspaceId ?? selectedWorkspaceId;
+  const channelMap = useMemo(() => {
+    const map = new Map<string, Channel>();
+    const wsChannels = workspaceId !== null ? (channelsByWorkspace[workspaceId] ?? []) : [];
+    for (const ch of wsChannels) {
+      map.set(ch.id, ch);
+    }
+    return map;
+  }, [channelsByWorkspace, workspaceId]);
   const messages = activeChannel !== null ? (messagesByChannel[activeChannel.id] ?? []) : [];
   const members: readonly ChannelMember[] =
     activeChannel !== null ? (channelMembers[activeChannel.id] ?? []) : [];
@@ -218,8 +258,8 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
       void selectPlan(awaitingPlan.id).catch((err) => {
         pushNotification(
           'warning',
-          'Plan Detail Load Warning',
-          err instanceof Error ? err.message : 'Unable to load plan subtasks.',
+          '计划详情加载警告',
+          err instanceof Error ? err.message : '无法加载计划子任务。',
         );
       });
     }
@@ -245,6 +285,44 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
       return perm.channelId == null && perm.workspaceId === activeChannel.workspaceId;
     });
   }, [activeChannel, pendingPermissions, awaitingPlanDetail, planDetailsById]);
+
+  const dirtyTreeAlertRef = useRef<HTMLDivElement | null>(null);
+  const prevDirtyConflictRef = useRef<boolean>(false);
+  const permissionCardRefs = useRef<Map<string, HTMLElement>>(new Map());
+  const seenPermissionKeysRef = useRef<Set<string>>(new Set());
+
+  const isDirtyTreeConflictActive =
+    awaitingPlan !== null && dirtyTreeConflictPlanId === awaitingPlan.id;
+
+  useEffect(() => {
+    if (isDirtyTreeConflictActive && !prevDirtyConflictRef.current) {
+      const el = dirtyTreeAlertRef.current;
+      if (el !== null && typeof el.scrollIntoView === 'function') {
+        el.scrollIntoView({ block: 'nearest' });
+      }
+    }
+    prevDirtyConflictRef.current = isDirtyTreeConflictActive;
+  }, [isDirtyTreeConflictActive, awaitingPlan?.id]);
+
+  useEffect(() => {
+    if (activeChannel === null) {
+      return;
+    }
+    let newestUnseenEl: HTMLElement | null = null;
+    for (const req of channelPendingPermissions) {
+      const key = `${activeChannel.id}:${req.requestId}`;
+      if (!seenPermissionKeysRef.current.has(key)) {
+        seenPermissionKeysRef.current.add(key);
+        const el = permissionCardRefs.current.get(req.requestId) ?? null;
+        if (el !== null) {
+          newestUnseenEl = el;
+        }
+      }
+    }
+    if (newestUnseenEl !== null && typeof newestUnseenEl.scrollIntoView === 'function') {
+      newestUnseenEl.scrollIntoView({ block: 'nearest' });
+    }
+  }, [activeChannel?.id, channelPendingPermissions]);
 
   const mentionCandidates: readonly RosterAgent[] = useMemo(() => {
     if (members.length > 0) {
@@ -346,7 +424,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
       setCursorPosition(0);
       setMentionedIds([]);
     } catch (err) {
-      setComposerError(err instanceof Error ? err.message : 'Failed to send message.');
+      setComposerError(err instanceof Error ? err.message : '发送消息失败。');
     }
   }
 
@@ -394,8 +472,8 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
     } catch (err) {
       pushNotification(
         'error',
-        'Room Mode Update Failed',
-        err instanceof Error ? err.message : 'Failed to switch room mode.',
+        '房间模式切换失败',
+        err instanceof Error ? err.message : '无法切换房间模式。',
       );
     }
   }
@@ -410,13 +488,13 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
         baselineMode !== undefined ? { baselineMode } : undefined,
       );
       if (outcome.ok) {
-        pushNotification('success', 'Plan Approved', 'Execution subtasks are now dispatching.');
+        pushNotification('success', '执行计划已批准', '正在派发执行子任务。');
       }
     } catch (err) {
       pushNotification(
         'error',
-        'Plan Approval Failed',
-        err instanceof Error ? err.message : 'Failed to approve execution plan.',
+        '批准执行计划失败',
+        err instanceof Error ? err.message : '无法批准当前执行计划。',
       );
     }
   }
@@ -431,8 +509,8 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
     } catch (err) {
       pushNotification(
         'error',
-        'Permission Resolution Failed',
-        err instanceof Error ? err.message : 'Failed to resolve permission request.',
+        '权限审批失败',
+        err instanceof Error ? err.message : '无法处理该权限请求。',
       );
     } finally {
       setResolvingPermIds((prev) => {
@@ -448,7 +526,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
       <main className={className ? `center-stream ${className}` : 'center-stream'}>
         <header className="stream-header">
           <div className="stream-header-title">
-            <strong>Unified Channel Stream</strong>
+            <strong>统一协作消息流</strong>
           </div>
           <div className="stream-header-actions">
             <Button
@@ -457,15 +535,15 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
               onClick={() => setRightPanelOpen(!rightPanelOpen)}
             >
               {rightPanelOpen ? <PanelRightClose size={14} /> : <PanelRightOpen size={14} />}
-              <span>{rightPanelOpen ? 'Hide Workbench' : 'Show Workbench'}</span>
+              <span>{rightPanelOpen ? '收起工作台' : '展开工作台'}</span>
             </Button>
           </div>
         </header>
         <div className="message-list">
           <EmptyState
             icon={<MessageSquarePlus size={28} />}
-            title="Select or Create a Channel"
-            description="Choose a Planner Channel or Group Room from the left sidebar to collaborate with your local CLI agents."
+            title="选择或创建频道"
+            description="从左侧栏选择一个规划频道或群聊房间，即可与本地 CLI 智能体协同工作。"
           />
         </div>
       </main>
@@ -488,15 +566,15 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
             # {activeChannel.title}
           </strong>
           <Badge variant={activeChannel.type === 'planner' ? 'info' : 'purple'}>
-            {activeChannel.type === 'planner' ? 'Planner' : `Group · ${activeChannel.roomMode}`}
+            {activeChannel.type === 'planner' ? '规划频道' : `群聊 · ${roomModeLabel(activeChannel.roomMode)}`}
           </Badge>
           {activeChannel.type === 'planner' && activeChannel.plannerAgentId !== null ? (
             <Badge>
-              Lead: {rosterMap.get(activeChannel.plannerAgentId)?.displayName ?? activeChannel.plannerAgentId}
+              主规划师：{rosterMap.get(activeChannel.plannerAgentId)?.displayName ?? activeChannel.plannerAgentId}
             </Badge>
           ) : null}
           {activeChannel.type === 'group' ? (
-            <Badge>{members.length} members</Badge>
+            <Badge>{members.length} 位成员</Badge>
           ) : null}
         </div>
 
@@ -504,7 +582,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
           {activeChannel.type === 'group' ? (
             <>
               <select
-                aria-label="Room mode"
+                aria-label="房间模式"
                 className="select"
                 style={{ width: 'auto', padding: '4px 8px', fontSize: 12 }}
                 value={activeChannel.roomMode}
@@ -514,7 +592,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
               >
                 {ROOM_MODES.map((mode) => (
                   <option key={mode} value={mode}>
-                    Mode: {mode}
+                    模式：{roomModeLabel(mode)}
                   </option>
                 ))}
               </select>
@@ -524,7 +602,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
                 onClick={() => setHandoffModalOpen(true)}
               >
                 <GitBranch size={13} />
-                <span>Extract &amp; Handoff</span>
+                <span>提炼需求卡并转交</span>
               </Button>
             </>
           ) : null}
@@ -535,13 +613,13 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
             onClick={() => setRightPanelOpen(!rightPanelOpen)}
           >
             {rightPanelOpen ? <PanelRightClose size={14} /> : <PanelRightOpen size={14} />}
-            <span>{rightPanelOpen ? 'Hide Workbench' : 'Show Workbench'}</span>
+            <span>{rightPanelOpen ? '收起工作台' : '展开工作台'}</span>
           </Button>
         </div>
       </header>
 
       {/* Message Stream */}
-      <div className="message-list" aria-label="Channel messages">
+      <div className="message-list" aria-label="频道消息列表">
         {messages.map((msg) => {
           const agent =
             msg.senderType === 'agent' && msg.senderAgentId !== null
@@ -559,15 +637,15 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
               <div className="message-meta">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                   {msg.senderType === 'user' ? (
-                    <Badge variant="info">[User]</Badge>
+                    <Badge variant="info">[用户]</Badge>
                   ) : msg.senderType === 'director' ? (
-                    <Badge variant="purple">[🎬 Director]</Badge>
+                    <Badge variant="purple">[🎬 导演]</Badge>
                   ) : msg.senderType === 'system' ? (
-                    <Badge variant="warning">[System]</Badge>
+                    <Badge variant="warning">[系统]</Badge>
                   ) : (
                     <>
                       <Badge variant="success">
-                        [Agent] {agent ? `${agent.avatar ?? '🤖'} ${agent.displayName}` : msg.senderAgentId ?? 'Agent'}
+                        [智能体] {agent ? `${agent.avatar ?? '🤖'} ${agent.displayName}` : msg.senderAgentId ?? '智能体'}
                       </Badge>
                       {msg.metadata.adapterId !== undefined ? (
                         <Badge adapterId={msg.metadata.adapterId}>{msg.metadata.adapterId}</Badge>
@@ -578,15 +656,36 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
                     </>
                   )}
                   {linkedCard !== undefined ? (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => {
-                        void selectChannel(linkedCard.sourceGroupRoomId);
-                      }}
-                    >
-                      Source Room: {linkedCard.title}
-                    </Button>
+                    activeChannel.id === linkedCard.sourceGroupRoomId ? (
+                      linkedCard.targetPlannerChannelId !== null ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            if (linkedCard.targetPlannerChannelId !== null) {
+                              void selectChannel(linkedCard.targetPlannerChannelId);
+                            }
+                          }}
+                        >
+                          目标规划频道：
+                          {channelMap.get(linkedCard.targetPlannerChannelId)?.title ??
+                            linkedCard.targetPlannerChannelId}
+                        </Button>
+                      ) : (
+                        <Badge>目标规划频道：未指定</Badge>
+                      )
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          void selectChannel(linkedCard.sourceGroupRoomId);
+                        }}
+                      >
+                        来源群聊房间：
+                        {channelMap.get(linkedCard.sourceGroupRoomId)?.title ?? linkedCard.title}
+                      </Button>
+                    )
                   ) : null}
                 </div>
                 <span className="mono">{msg.createdAt}</span>
@@ -595,7 +694,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
               {parsed.thinking !== null ? (
                 <details className="thinking-fold">
                   <summary style={{ cursor: 'pointer', fontWeight: 500 }}>
-                    Thinking Process
+                    思考过程
                   </summary>
                   <div style={{ marginTop: 6, whiteSpace: 'pre-wrap' }}>{parsed.thinking}</div>
                 </details>
@@ -616,11 +715,11 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
                     }}
                   >
                     <FolderSearch size={13} />
-                    <span>Inspected {inspectedFiles.length} file(s)</span>
+                    <span>已查看 {inspectedFiles.length} 个文件</span>
                   </summary>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
                     {inspectedFiles.map((filePath) => (
-                      <Badge key={filePath} className="mono">
+                      <Badge key={filePath} className="mono badge-wrap">
                         <FileText size={11} />
                         {filePath}
                       </Badge>
@@ -637,11 +736,11 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
           <article
             key={stream.runId}
             className="message-card"
-            aria-label={`Live stream ${stream.runId}`}
+            aria-label={`实时输出流 ${stream.runId}`}
           >
             <div className="message-meta">
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Badge variant="info">Streaming...</Badge>
+                <Badge variant="info">生成中...</Badge>
                 {stream.adapterId ? <Badge>{stream.adapterId}</Badge> : null}
               </div>
               <span className="mono">{stream.runId}</span>
@@ -650,7 +749,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
             {stream.thinking.length > 0 ? (
               <details className="thinking-fold">
                 <summary style={{ cursor: 'pointer', fontWeight: 500 }}>
-                  Live Thinking
+                  实时思考中
                 </summary>
                 <div style={{ marginTop: 6, whiteSpace: 'pre-wrap' }}>{stream.thinking}</div>
               </details>
@@ -662,16 +761,16 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
               </div>
             ) : (
               <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                Agent is generating response...
+                智能体正在生成回复...
               </div>
             )}
 
             {stream.inspectedFiles.length > 0 ? (
               <div className="files-capsule">
                 <FolderSearch size={13} />
-                <span>Inspected {stream.inspectedFiles.length} file(s):</span>
+                <span>已查看 {stream.inspectedFiles.length} 个文件：</span>
                 {stream.inspectedFiles.map((filePath) => (
-                  <Badge key={filePath} className="mono">
+                  <Badge key={filePath} className="mono badge-wrap">
                     {filePath}
                   </Badge>
                 ))}
@@ -684,12 +783,12 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
         {awaitingPlan !== null ? (
           <section
             className="plan-approval-card"
-            aria-label={`Execution plan approval: ${awaitingPlan.title}`}
+            aria-label={`执行计划审批：${awaitingPlan.title}`}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <strong>Execution Plan: {awaitingPlan.title}</strong>
-                <Badge variant="warning">awaiting_approval</Badge>
+                <strong>执行计划：{awaitingPlan.title}</strong>
+                <Badge variant="warning">待批准</Badge>
               </div>
               <Button
                 size="sm"
@@ -698,7 +797,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
                   setRightTab('dag');
                 }}
               >
-                Inspect DAG
+                查看 DAG
               </Button>
             </div>
 
@@ -709,7 +808,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
             {awaitingPlanDetail !== undefined && awaitingPlanDetail.subtasks.length > 0 ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <strong style={{ fontSize: 12 }}>
-                  Subtasks ({awaitingPlanDetail.subtasks.length})
+                  子任务列表（{awaitingPlanDetail.subtasks.length}）
                 </strong>
                 {awaitingPlanDetail.subtasks.map((st) => (
                   <div
@@ -729,14 +828,14 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
                       <Badge>
                         {st.assigneeRosterId !== null
                           ? rosterMap.get(st.assigneeRosterId)?.displayName ?? st.assigneeRosterId
-                          : st.ephemeralSpec?.displayName ?? 'Ephemeral'}
+                          : st.ephemeralSpec?.displayName ?? '临时角色'}
                       </Badge>
                     </div>
                     {st.allowPaths.length > 0 ? (
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>allowPaths:</span>
+                        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>允许路径：</span>
                         {st.allowPaths.map((p) => (
-                          <Badge key={p} className="mono">
+                          <Badge key={p} className="mono badge-wrap">
                             {p}
                           </Badge>
                         ))}
@@ -744,7 +843,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
                     ) : null}
                     {st.verifyCommand ? (
                       <div style={{ fontSize: 11, color: 'var(--text-muted)' }} className="mono">
-                        verify: {st.verifyCommand}
+                        验收命令：{st.verifyCommand}
                       </div>
                     ) : null}
                   </div>
@@ -754,6 +853,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
 
             {dirtyTreeConflictPlanId === awaitingPlan.id ? (
               <div
+                ref={dirtyTreeAlertRef}
                 role="alert"
                 style={{
                   padding: 10,
@@ -767,12 +867,10 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
                   <AlertTriangle size={15} />
-                  <span>409 DIRTY_WORKING_TREE: Uncommitted changes detected</span>
+                  <span>409 工作区存在未提交改动（DIRTY_WORKING_TREE）</span>
                 </div>
                 <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                  Choose whether to branch the integration worktree from clean <code>HEAD</code> or
-                  capture your uncommitted edits into an isolated <code>dirty_snapshot</code>{' '}
-                  baseline without modifying your main working tree.
+                  请选择从纯净 HEAD 基线（<code>clean_head</code>）创建集成工作树，或将当前未提交改动捕获为隔离的脏工作区快照基线（<code>dirty_snapshot</code>），不会修改你的主工作区。
                 </div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <Button
@@ -782,7 +880,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
                       void handleApprovePlan(awaitingPlan.id, 'clean_head');
                     }}
                   >
-                    Use Clean HEAD (clean_head)
+                    使用纯净 HEAD 基线（clean_head）
                   </Button>
                   <Button
                     size="sm"
@@ -792,7 +890,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
                       void handleApprovePlan(awaitingPlan.id, 'dirty_snapshot');
                     }}
                   >
-                    Snapshot Dirty Tree (dirty_snapshot)
+                    使用脏工作区快照基线（dirty_snapshot）
                   </Button>
                   <Button
                     size="sm"
@@ -800,7 +898,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
                     disabled={mutatingPlan}
                     onClick={clearDirtyTreeConflict}
                   >
-                    Dismiss
+                    取消
                   </Button>
                 </div>
               </div>
@@ -813,7 +911,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
                     void handleApprovePlan(awaitingPlan.id);
                   }}
                 >
-                  Approve Plan
+                  批准执行计划
                 </Button>
               </div>
             )}
@@ -830,17 +928,24 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
           return (
             <section
               key={req.requestId}
+              ref={(el) => {
+                if (el !== null) {
+                  permissionCardRefs.current.set(req.requestId, el);
+                } else {
+                  permissionCardRefs.current.delete(req.requestId);
+                }
+              }}
               className="permission-card"
-              aria-label={`Permission request: ${req.toolName}`}
+              aria-label={`权限请求：${req.toolName}`}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                   <ShieldAlert size={16} style={{ color: 'var(--status-warning)' }} />
-                  <strong>Permission Required: {req.toolName}</strong>
-                  <Badge variant="warning">{req.category}</Badge>
+                  <strong>需要权限审批：{req.toolName}</strong>
+                  <Badge variant="warning">{permissionCategoryLabel(req.category)}</Badge>
                   {req.adapterId ? <Badge adapterId={req.adapterId}>{req.adapterId}</Badge> : null}
                   {agentLabel ? <Badge>{agentLabel}</Badge> : null}
-                  {req.subtaskId ? <Badge className="mono">Subtask: {req.subtaskId}</Badge> : null}
+                  {req.subtaskId ? <Badge className="mono">子任务：{req.subtaskId}</Badge> : null}
                 </div>
                 <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                   {req.requestId}
@@ -852,7 +957,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
               {req.targetPaths && req.targetPaths.length > 0 ? (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                   {req.targetPaths.map((p) => (
-                    <Badge key={p} className="mono">
+                    <Badge key={p} className="mono badge-wrap">
                       {p}
                     </Badge>
                   ))}
@@ -882,7 +987,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
                     void handleResolvePermission(req.requestId, 'deny');
                   }}
                 >
-                  Deny
+                  拒绝
                 </Button>
                 <Button
                   size="sm"
@@ -891,7 +996,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
                     void handleResolvePermission(req.requestId, 'allow_once');
                   }}
                 >
-                  Allow Once
+                  仅允许本次
                 </Button>
                 <Button
                   size="sm"
@@ -901,7 +1006,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
                     void handleResolvePermission(req.requestId, 'allow_session');
                   }}
                 >
-                  Allow Session
+                  本会话允许
                 </Button>
               </div>
             </section>
@@ -911,13 +1016,13 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
 
       {/* GroupRoom Safety Valve Bar */}
       {showSafetyValveBar && activeChannel.type === 'group' ? (
-        <div className="safety-valve-bar" role="region" aria-label="Auto-turn safety valve">
+        <div className="safety-valve-bar" role="region" aria-label="自动轮数安全阀">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <Badge variant={activeChannel.isPausedForUser ? 'warning' : 'info'}>
-              {activeChannel.isPausedForUser ? 'Paused for User' : 'Auto-Turn Valve'}
+              {activeChannel.isPausedForUser ? '已达自动轮数上限，等待你介入' : '自动轮数安全阀'}
             </Badge>
             <span>
-              {activeChannel.autoTurnsRemaining} / {activeChannel.maxAutoTurns} auto turns remaining
+              剩余自动轮数：{activeChannel.autoTurnsRemaining} / {activeChannel.maxAutoTurns}
             </span>
             {routingStatus?.pausedForUser?.reason ? (
               <span style={{ color: 'var(--text-secondary)' }}>
@@ -927,7 +1032,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <input
-              aria-label="Turns to continue"
+              aria-label="继续运行的轮数"
               type="number"
               min={1}
               max={50}
@@ -944,7 +1049,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
               }}
             >
               <Play size={12} />
-              <span>Continue {continueTurnsInput} turns</span>
+              <span>继续运行 {continueTurnsInput} 轮</span>
             </Button>
             {!activeChannel.isPausedForUser ? (
               <Button
@@ -954,7 +1059,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
                 }}
               >
                 <Pause size={12} />
-                <span>Pause</span>
+                <span>暂停</span>
               </Button>
             ) : null}
           </div>
@@ -967,7 +1072,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
           <div
             className="mention-popover"
             role="listbox"
-            aria-label={trigger.kind === 'mention' ? 'Mention agent' : 'Insert skill'}
+            aria-label={trigger.kind === 'mention' ? '提及智能体' : '插入技能'}
           >
             {autocompleteItems.map((item, index) => {
               const isActive = index === activeAutocompleteIndex;
@@ -1023,7 +1128,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
                 onClick={() => setDirectorMode((prev) => !prev)}
               >
                 <Clapperboard size={13} />
-                <span>🎬 Director Cue</span>
+                <span>🎬 导演指令</span>
               </Button>
               {directorMode ? (
                 <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
@@ -1032,19 +1137,19 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
                     checked={directorTriggerTurnLoop}
                     onChange={(e) => setDirectorTriggerTurnLoop(e.target.checked)}
                   />
-                  <span>Trigger turn loop immediately</span>
+                  <span>发送后立即触发多轮讨论</span>
                 </label>
               ) : null}
             </div>
             <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-              Type <code>@</code> to mention, <code>/</code> for skills
+              输入 <code>@</code> 提及角色，输入 <code>/</code> 调用技能
             </span>
           </div>
         ) : null}
 
         <div className="composer-row">
           <textarea
-            aria-label="Message input"
+            aria-label="消息输入框"
             className="textarea"
             style={{
               minHeight: 54,
@@ -1052,10 +1157,10 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
             }}
             placeholder={
               directorMode
-                ? '🎬 Enter out-of-character Director cue for the room...'
+                ? '🎬 输入给房间的场外导演指令...'
                 : activeChannel.type === 'group'
-                  ? 'Message the room (@mention an agent, /skill, or toggle 🎬 Director)...'
-                  : 'Send instructions or feedback to the Planner...'
+                  ? '向房间发送消息（@ 提及角色、/ 调用技能，或切换 🎬 导演指令）...'
+                  : '向规划师发送需求说明或反馈...'
             }
             value={composerText}
             onChange={(e) => {
@@ -1077,7 +1182,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
             }}
           >
             <Send size={14} />
-            <span>{directorMode ? 'Send Cue' : 'Send'}</span>
+            <span>{directorMode ? '发送指令' : '发送'}</span>
           </Button>
         </div>
       </div>

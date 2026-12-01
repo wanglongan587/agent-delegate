@@ -11,6 +11,7 @@ export {
   type PiTurnPlan,
   buildPiTurnPlan,
   filterPiSessionStatePaths,
+  parsePiListModelsOutput,
   resolvePiSessionPath,
 } from './pi-driver.js';
 export {

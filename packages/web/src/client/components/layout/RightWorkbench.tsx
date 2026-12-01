@@ -1,3 +1,4 @@
+import type { ExecutionPlanStatus } from '@agent-delegate/shared';
 import { FileDiff, GitFork, PanelRightClose, Terminal } from 'lucide-react';
 import { type ReactElement, useState } from 'react';
 import { useAppStore } from '../../stores/app-store.js';
@@ -9,6 +10,27 @@ import { Badge, Button } from '../ui/index.js';
 
 export interface RightWorkbenchProps {
   readonly className?: string;
+}
+
+function formatPlanStatus(status: ExecutionPlanStatus): string {
+  switch (status) {
+    case 'draft':
+      return '草稿';
+    case 'awaiting_approval':
+      return '待审批';
+    case 'running':
+      return '执行中';
+    case 'paused':
+      return '已暂停';
+    case 'ready_to_merge':
+      return '待合入';
+    case 'merged':
+      return '已合入';
+    case 'failed':
+      return '失败';
+    case 'cancelled':
+      return '已取消';
+  }
 }
 
 export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement | null {
@@ -44,7 +66,7 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
       className={className ? `right-workbench ${className}` : 'right-workbench'}
       aria-label="Right Workbench"
     >
-      <div className="tab-bar" role="tablist" aria-label="Workbench tabs">
+      <div className="tab-bar" role="tablist" aria-label="右侧工作台标签页">
         <button
           type="button"
           role="tab"
@@ -53,7 +75,7 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
           onClick={() => setRightTab('dag')}
         >
           <GitFork size={13} />
-          <span>DAG Kanban</span>
+          <span>DAG 看板</span>
         </button>
 
         <button
@@ -64,7 +86,7 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
           onClick={() => setRightTab('stream')}
         >
           <Terminal size={13} />
-          <span>Execution Stream</span>
+          <span>执行流</span>
         </button>
 
         <button
@@ -75,7 +97,7 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
           onClick={() => setRightTab('diff')}
         >
           <FileDiff size={13} />
-          <span>Total Diff</span>
+          <span>总 Diff</span>
         </button>
 
         <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -89,7 +111,7 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
                     : 'info'
               }
             >
-              {activePlan.status}
+              {formatPlanStatus(activePlan.status)}
             </Badge>
           ) : null}
           <Button

@@ -22,12 +22,19 @@ import {
   assertPathContained,
   ensurePrivateDirectory,
   getErrnoCode,
+  resolveIntegrationWorktreeDir,
   resolveWorkspaceMemoryPath,
   type StatePaths,
   StateRootSecurityError,
   writePrivateFileAtomic,
 } from '../config/index.js';
+import type {
+  ExecutionPlansRepository,
+  SubtasksRepository,
+} from '../db/repositories/plans.js';
 import type { WorkspacesRepository } from '../db/repositories/workspaces.js';
+import { isPlanNonTerminalActiveStatus } from '../planner/dag-orchestrator.js';
+import type { WorktreeManager } from '../planner/worktree-manager.js';
 import {
   initializeEmptyMarkdownMemory,
   readMarkdownMemory,
@@ -40,6 +47,10 @@ export interface WorkspaceServiceOptions {
   readonly statePaths: StatePaths;
   readonly workspacesRepo: WorkspacesRepository;
   readonly eventBus: EventBus;
+  readonly executionPlansRepo?: ExecutionPlansRepository;
+  readonly subtasksRepo?: SubtasksRepository;
+  readonly worktreeManager?: Pick<WorktreeManager, 'cleanupPlanWorktrees'>;
+  readonly onBeforeDeleteWorkspace?: (workspace: Workspace) => Promise<void> | void;
   readonly idGenerator?: () => string;
   readonly now?: () => string;
 }
@@ -298,6 +309,12 @@ export class WorkspaceService {
   private readonly statePaths: StatePaths;
   private readonly workspacesRepo: WorkspacesRepository;
   private readonly eventBus: EventBus;
+  private readonly executionPlansRepo: ExecutionPlansRepository | undefined;
+  private readonly subtasksRepo: SubtasksRepository | undefined;
+  private readonly worktreeManager: Pick<WorktreeManager, 'cleanupPlanWorktrees'> | undefined;
+  private readonly onBeforeDeleteWorkspace:
+    | ((workspace: Workspace) => Promise<void> | void)
+    | undefined;
   private readonly idGenerator: () => string;
   private readonly now: () => string;
 
@@ -305,6 +322,10 @@ export class WorkspaceService {
     this.statePaths = options.statePaths;
     this.workspacesRepo = options.workspacesRepo;
     this.eventBus = options.eventBus;
+    this.executionPlansRepo = options.executionPlansRepo;
+    this.subtasksRepo = options.subtasksRepo;
+    this.worktreeManager = options.worktreeManager;
+    this.onBeforeDeleteWorkspace = options.onBeforeDeleteWorkspace;
     this.idGenerator = options.idGenerator ?? (() => `ws_${randomUUID()}`);
     this.now = options.now ?? (() => new Date().toISOString());
   }
@@ -478,8 +499,87 @@ export class WorkspaceService {
     return updated;
   }
 
-  deleteWorkspace(id: string): { id: string; deleted: true } {
+  private removeContainedWorktreeDirBestEffort(parentDir: string, candidatePath: string): void {
+    try {
+      const resolved = path.resolve(candidatePath);
+      if (isSameOrContained(parentDir, resolved) && resolved !== path.resolve(parentDir)) {
+        fs.rmSync(resolved, { recursive: true, force: true });
+      }
+    } catch {
+      // Best-effort disk-only cleanup when source repository is missing.
+    }
+  }
+
+  async deleteWorkspace(id: string): Promise<{ id: string; deleted: true }> {
     const existing = this.getWorkspace(id);
+
+    if (this.executionPlansRepo !== undefined) {
+      const plans = this.executionPlansRepo.listByWorkspace(existing.id);
+      const activePlan = plans.find((p) => isPlanNonTerminalActiveStatus(p.status));
+      if (activePlan !== undefined) {
+        throw new DaemonServiceError(
+          409,
+          'WORKSPACE_IN_USE',
+          `Workspace "${existing.id}" has active plan "${activePlan.id}" in status "${activePlan.status}".`,
+          { details: { planId: activePlan.id, status: activePlan.status } },
+        );
+      }
+    }
+
+    if (this.onBeforeDeleteWorkspace !== undefined) {
+      await this.onBeforeDeleteWorkspace(existing);
+    }
+
+    if (this.executionPlansRepo !== undefined) {
+      const plans = this.executionPlansRepo.listByWorkspace(existing.id);
+      const repoExistsOnDisk = existing.repoPath !== null && fs.existsSync(existing.repoPath);
+      for (const plan of plans) {
+        const subtasks = this.subtasksRepo?.listByPlan(plan.id) ?? [];
+        if (repoExistsOnDisk && this.worktreeManager !== undefined) {
+          await this.worktreeManager.cleanupPlanWorktrees({
+            planId: plan.id,
+            repoPath: existing.repoPath!,
+            integrationWorktreePath: plan.integrationWorktreePath,
+            integrationBranch: plan.integrationBranch,
+            subtaskWorktrees: subtasks
+              .filter((s) => s.subtaskWorktreePath !== null && s.subtaskBranch !== null)
+              .map((s) => ({
+                subtaskWorktreePath: s.subtaskWorktreePath!,
+                subtaskBranch: s.subtaskBranch!,
+              })),
+          });
+        } else {
+          if (plan.integrationWorktreePath !== null) {
+            this.removeContainedWorktreeDirBestEffort(
+              this.statePaths.integrationWorktreesDir,
+              plan.integrationWorktreePath,
+            );
+          }
+          this.removeContainedWorktreeDirBestEffort(
+            this.statePaths.integrationWorktreesDir,
+            resolveIntegrationWorktreeDir(this.statePaths, plan.id),
+          );
+          for (const st of subtasks) {
+            if (st.subtaskWorktreePath !== null) {
+              this.removeContainedWorktreeDirBestEffort(
+                this.statePaths.subtaskWorktreesDir,
+                st.subtaskWorktreePath,
+              );
+            }
+          }
+          this.removeContainedWorktreeDirBestEffort(
+            this.statePaths.subtaskWorktreesDir,
+            path.join(this.statePaths.subtaskWorktreesDir, plan.id),
+          );
+          const baselinesRoot = path.join(this.statePaths.worktreesDir, '.baselines');
+          this.removeContainedWorktreeDirBestEffort(
+            baselinesRoot,
+            path.join(baselinesRoot, plan.id),
+          );
+        }
+      }
+    }
+
     const deleted = this.workspacesRepo.delete(existing.id);
     if (!deleted) {
       throw new DaemonServiceError(404, 'WORKSPACE_NOT_FOUND', `Workspace "${existing.id}" not found.`);

@@ -149,12 +149,16 @@ export interface VerifySubtaskAllowPathsInput {
   readonly subtaskWorktreePath: string;
   readonly baseCommit: string;
   readonly allowPaths: readonly string[];
+  readonly integrationBranch?: string;
+  readonly planId?: string;
+  readonly subtaskId?: string;
 }
 
 export interface VerifySubtaskAllowPathsResult {
   readonly ok: boolean;
   readonly outOfScopePaths: readonly string[];
   readonly changedPaths: readonly string[];
+  readonly effectiveBaseCommit: string;
 }
 
 export interface AcceptAndMergeSubtaskInput {
@@ -704,6 +708,172 @@ function appendBoundedOutput(chunks: Buffer[], totalRef: { bytes: number }, chun
   totalRef.bytes += chunk.byteLength;
 }
 
+const FILE_HASH_CHUNK_BYTES = 64 * 1024;
+const GIT_ADD_PATHSPEC_CHUNK_SIZE = 200;
+
+type WorktreeEntryFingerprint =
+  | { readonly kind: 'missing' }
+  | { readonly kind: 'special' }
+  | { readonly kind: 'symlink'; readonly target: string }
+  | { readonly kind: 'dir'; readonly nestedGitHead?: string | null }
+  | {
+      readonly kind: 'file';
+      readonly size: number;
+      readonly execMode: number;
+      readonly sha256: string;
+    };
+
+interface SubtaskUntrackedBaselineFile {
+  readonly version: 1;
+  readonly planId: string;
+  readonly subtaskId: string;
+  readonly entries: Record<string, WorktreeEntryFingerprint>;
+}
+
+function hashRegularFileNoFollow(
+  absPath: string,
+): { readonly size: number; readonly execMode: number; readonly sha256: string } | null {
+  const noFollowFlag =
+    typeof fs.constants.O_NOFOLLOW === 'number' ? fs.constants.O_NOFOLLOW : 0;
+  let fd: number;
+  try {
+    fd = fs.openSync(absPath, fs.constants.O_RDONLY | noFollowFlag);
+  } catch (err) {
+    const code = getErrnoCode(err);
+    if (code === 'ENOENT' || code === 'ELOOP' || code === 'EISDIR') {
+      return null;
+    }
+    throw err;
+  }
+  try {
+    const st = fs.fstatSync(fd);
+    if (!st.isFile()) {
+      return null;
+    }
+    const hash = crypto.createHash('sha256');
+    const buf = Buffer.allocUnsafe(FILE_HASH_CHUNK_BYTES);
+    for (;;) {
+      const bytesRead = fs.readSync(fd, buf, 0, buf.byteLength, null);
+      if (bytesRead === 0) {
+        break;
+      }
+      hash.update(buf.subarray(0, bytesRead));
+    }
+    return {
+      size: st.size,
+      execMode: st.mode & 0o111,
+      sha256: hash.digest('hex'),
+    };
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function fingerprintWorktreePath(absPath: string): WorktreeEntryFingerprint {
+  let st: fs.Stats;
+  try {
+    st = fs.lstatSync(absPath);
+  } catch (err) {
+    if (getErrnoCode(err) === 'ENOENT') {
+      return { kind: 'missing' };
+    }
+    throw err;
+  }
+
+  if (st.isSymbolicLink()) {
+    return {
+      kind: 'symlink',
+      target: fs.readlinkSync(absPath),
+    };
+  }
+
+  if (st.isDirectory()) {
+    const nestedGitPath = path.join(absPath, '.git');
+    let nestedGitHead: string | null | undefined;
+    try {
+      const nestedStat = fs.lstatSync(nestedGitPath);
+      if (nestedStat.isDirectory()) {
+        const headHash = hashRegularFileNoFollow(path.join(nestedGitPath, 'HEAD'));
+        nestedGitHead = headHash ? headHash.sha256 : null;
+      } else if (nestedStat.isFile()) {
+        const dotGitHash = hashRegularFileNoFollow(nestedGitPath);
+        nestedGitHead = dotGitHash ? dotGitHash.sha256 : null;
+      }
+    } catch {
+      // No nested .git marker.
+    }
+    return nestedGitHead !== undefined ? { kind: 'dir', nestedGitHead } : { kind: 'dir' };
+  }
+
+  if (st.isFile()) {
+    const hashed = hashRegularFileNoFollow(absPath);
+    if (hashed === null) {
+      return { kind: 'special' };
+    }
+    return {
+      kind: 'file',
+      size: hashed.size,
+      execMode: hashed.execMode,
+      sha256: hashed.sha256,
+    };
+  }
+
+  return { kind: 'special' };
+}
+
+function worktreeFingerprintsEqual(
+  a: WorktreeEntryFingerprint,
+  b: WorktreeEntryFingerprint,
+): boolean {
+  if (a.kind !== b.kind) {
+    return false;
+  }
+  switch (a.kind) {
+    case 'missing':
+    case 'special':
+      return true;
+    case 'symlink':
+      return b.kind === 'symlink' && a.target === b.target;
+    case 'dir':
+      return b.kind === 'dir' && a.nestedGitHead === b.nestedGitHead;
+    case 'file':
+      return (
+        b.kind === 'file' &&
+        a.size === b.size &&
+        a.execMode === b.execMode &&
+        a.sha256 === b.sha256
+      );
+  }
+}
+
+function isValidWorktreeEntryFingerprint(value: unknown): value is WorktreeEntryFingerprint {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const obj = value as Record<string, unknown>;
+  switch (obj['kind']) {
+    case 'missing':
+    case 'special':
+      return true;
+    case 'symlink':
+      return typeof obj['target'] === 'string';
+    case 'dir':
+      return (
+        obj['nestedGitHead'] === undefined ||
+        obj['nestedGitHead'] === null ||
+        typeof obj['nestedGitHead'] === 'string'
+      );
+    case 'file':
+      return (
+        typeof obj['size'] === 'number' &&
+        typeof obj['execMode'] === 'number' &&
+        typeof obj['sha256'] === 'string'
+      );
+    default:
+      return false;
+  }
+}
+
 function formatTailOutput(chunks: readonly Buffer[]): string {
   const full = Buffer.concat(chunks).toString('utf8').trim();
   if (full.length <= OUTPUT_TAIL_CHARS) {
@@ -1073,72 +1243,378 @@ export class WorktreeManager {
     );
     const integrationWorktreePath = resolveIntegrationWorktreeDir(this.statePaths, validPlanId);
 
-    const repoState = await this.inspectRepoState(input.repoPath, input.targetBranch);
+    return this.withPlanLock(validPlanId, async () => {
+      const repoState = await this.inspectRepoState(input.repoPath, input.targetBranch);
 
-    if (repoState.changedFiles.length > 0 && input.baselineMode === undefined) {
-      throw new WorktreeManagerError(
-        409,
-        'DIRTY_WORKING_TREE',
-        `Repository "${repoState.gitTopLevel}" has uncommitted changes (${repoState.changedFiles.length} file(s)); choose "clean_head" or "dirty_snapshot".`,
-        { changedFiles: repoState.changedFiles },
-      );
-    }
-
-    const effectiveBaselineMode: WorktreeBaselineMode =
-      input.baselineMode === 'dirty_snapshot' ? 'dirty_snapshot' : 'clean_head';
-
-    let dirtySnapshotCommit: string | null = null;
-    if (effectiveBaselineMode === 'dirty_snapshot') {
-      dirtySnapshotCommit = await this.createDirtySnapshotCommit({
-        planId: validPlanId,
-        gitTopLevel: repoState.gitTopLevel,
-        gitDir: repoState.gitDir,
-        baseCommit: repoState.baseCommit,
-      });
-    }
-
-    const startPoint = dirtySnapshotCommit ?? repoState.baseCommit;
-    fs.mkdirSync(path.dirname(integrationWorktreePath), { recursive: true });
-
-    await this.execGitOrThrow(repoState.gitTopLevel, [
-      'worktree',
-      'add',
-      '-b',
-      integrationBranch,
-      integrationWorktreePath,
-      startPoint,
-    ]);
-
-    if (input.worktreeInitHook !== undefined && input.worktreeInitHook !== null && input.worktreeInitHook.trim().length > 0) {
-      try {
-        await this.runShellHookOrCommand({
-          command: input.worktreeInitHook,
-          cwd: integrationWorktreePath,
-          errorCode: 'WORKTREE_INIT_HOOK_FAILED',
-          statusCode: 500,
-          label: 'worktreeInitHook',
-        });
-      } catch (err) {
-        await this.removeWorktreeAndBranchBestEffort(
-          repoState.gitTopLevel,
-          integrationWorktreePath,
-          integrationBranch,
+      if (repoState.changedFiles.length > 0 && input.baselineMode === undefined) {
+        throw new WorktreeManagerError(
+          409,
+          'DIRTY_WORKING_TREE',
+          `Repository "${repoState.gitTopLevel}" has uncommitted changes (${repoState.changedFiles.length} file(s)); choose "clean_head" or "dirty_snapshot".`,
+          { changedFiles: repoState.changedFiles },
         );
-        throw err;
+      }
+
+      const effectiveBaselineMode: WorktreeBaselineMode =
+        input.baselineMode === 'dirty_snapshot' ? 'dirty_snapshot' : 'clean_head';
+
+      let dirtySnapshotCommit: string | null = null;
+      if (effectiveBaselineMode === 'dirty_snapshot') {
+        dirtySnapshotCommit = await this.createDirtySnapshotCommit({
+          planId: validPlanId,
+          gitTopLevel: repoState.gitTopLevel,
+          gitDir: repoState.gitDir,
+          baseCommit: repoState.baseCommit,
+        });
+      }
+
+      const startPoint = dirtySnapshotCommit ?? repoState.baseCommit;
+      fs.mkdirSync(path.dirname(integrationWorktreePath), { recursive: true });
+
+      await this.execGitOrThrow(repoState.gitTopLevel, [
+        'worktree',
+        'add',
+        '-b',
+        integrationBranch,
+        integrationWorktreePath,
+        startPoint,
+      ]);
+
+      if (input.worktreeInitHook !== undefined && input.worktreeInitHook !== null && input.worktreeInitHook.trim().length > 0) {
+        try {
+          await this.runShellHookOrCommand({
+            command: input.worktreeInitHook,
+            cwd: integrationWorktreePath,
+            errorCode: 'WORKTREE_INIT_HOOK_FAILED',
+            statusCode: 500,
+            label: 'worktreeInitHook',
+          });
+        } catch (err) {
+          await this.removeWorktreeAndBranchBestEffort(
+            repoState.gitTopLevel,
+            integrationWorktreePath,
+            integrationBranch,
+          );
+          throw err;
+        }
+      }
+
+      return {
+        planId: validPlanId,
+        repoPath: repoState.gitTopLevel,
+        targetBranch: repoState.targetBranch,
+        baseCommit: repoState.baseCommit,
+        baselineMode: effectiveBaselineMode,
+        dirtySnapshotCommit,
+        integrationBranch,
+        integrationWorktreePath,
+        createdAt: this.now(),
+      };
+    });
+  }
+
+  private getBaselinesRootDir(): string {
+    const dir = path.join(this.statePaths.worktreesDir, '.baselines');
+    assertPathContained(this.statePaths.worktreesDir, dir);
+    return dir;
+  }
+
+  private getSubtaskBaselineFilePath(planId: string, subtaskId: string): string {
+    const validPlanId = validateSafeEntityId(planId, 'planId');
+    const validSubtaskId = validateSafeEntityId(subtaskId, 'subtaskId');
+    const root = this.getBaselinesRootDir();
+    const filePath = path.join(root, validPlanId, `${validSubtaskId}.json`);
+    assertPathContained(root, filePath);
+    return filePath;
+  }
+
+  private resolveBaselineIdentity(
+    subtaskWorktreePath: string,
+    explicitPlanId?: string,
+    explicitSubtaskId?: string,
+  ): { readonly planId: string; readonly subtaskId: string } | null {
+    if (explicitPlanId !== undefined && explicitSubtaskId !== undefined) {
+      return {
+        planId: validateSafeEntityId(explicitPlanId, 'planId'),
+        subtaskId: validateSafeEntityId(explicitSubtaskId, 'subtaskId'),
+      };
+    }
+    const baseCandidates = [
+      path.resolve(this.statePaths.subtaskWorktreesDir),
+      safeRealpath(this.statePaths.subtaskWorktreesDir),
+    ];
+    const targetCandidates = [
+      path.resolve(subtaskWorktreePath),
+      safeRealpath(subtaskWorktreePath),
+    ];
+    for (const baseDir of baseCandidates) {
+      for (const targetDir of targetCandidates) {
+        if (!isSameOrInsideDir(baseDir, targetDir)) {
+          continue;
+        }
+        const rel = path.relative(baseDir, targetDir);
+        const parts = rel.split(path.sep).filter((p) => p.length > 0);
+        if (parts.length !== 2) {
+          continue;
+        }
+        const planParsed = EntityIdSchema.safeParse(parts[0]);
+        const subtaskParsed = EntityIdSchema.safeParse(parts[1]);
+        if (planParsed.success && subtaskParsed.success) {
+          return { planId: planParsed.data, subtaskId: subtaskParsed.data };
+        }
+      }
+    }
+    return null;
+  }
+
+  private deleteSubtaskUntrackedBaseline(planId: string, subtaskId: string): void {
+    const baselinesRoot = this.getBaselinesRootDir();
+    const filePath = this.getSubtaskBaselineFilePath(planId, subtaskId);
+    try {
+      fs.rmSync(filePath, { force: true });
+    } catch {
+      // Ignore best-effort cleanup errors.
+    }
+    const planDir = path.dirname(filePath);
+    for (const dir of [planDir, baselinesRoot]) {
+      try {
+        if (fs.existsSync(dir) && fs.readdirSync(dir).length === 0) {
+          fs.rmdirSync(dir);
+        }
+      } catch {
+        // Ignore non-empty or concurrently modified directory.
+      }
+    }
+  }
+
+  private deletePlanUntrackedBaselines(planId: string): void {
+    const validPlanId = validateSafeEntityId(planId, 'planId');
+    const baselinesRoot = this.getBaselinesRootDir();
+    const planDir = path.join(baselinesRoot, validPlanId);
+    assertPathContained(baselinesRoot, planDir);
+    try {
+      fs.rmSync(planDir, { recursive: true, force: true });
+    } catch {
+      // Ignore best-effort cleanup errors.
+    }
+    try {
+      if (fs.existsSync(baselinesRoot) && fs.readdirSync(baselinesRoot).length === 0) {
+        fs.rmdirSync(baselinesRoot);
+      }
+    } catch {
+      // Ignore non-empty or concurrently modified directory.
+    }
+  }
+
+  private loadSubtaskUntrackedBaseline(
+    subtaskWorktreePath: string,
+    explicitPlanId?: string,
+    explicitSubtaskId?: string,
+  ): Map<string, WorktreeEntryFingerprint> {
+    const identity = this.resolveBaselineIdentity(
+      subtaskWorktreePath,
+      explicitPlanId,
+      explicitSubtaskId,
+    );
+    if (identity === null) {
+      return new Map();
+    }
+    const filePath = this.getSubtaskBaselineFilePath(identity.planId, identity.subtaskId);
+    if (!fs.existsSync(filePath)) {
+      return new Map();
+    }
+    try {
+      const raw = fs.readFileSync(filePath, 'utf8');
+      const parsed = JSON.parse(raw) as Partial<SubtaskUntrackedBaselineFile>;
+      if (
+        parsed === null ||
+        typeof parsed !== 'object' ||
+        parsed.version !== 1 ||
+        parsed.entries === null ||
+        typeof parsed.entries !== 'object'
+      ) {
+        return new Map();
+      }
+      const map = new Map<string, WorktreeEntryFingerprint>();
+      for (const [key, fp] of Object.entries(parsed.entries)) {
+        if (typeof key === 'string' && key.length > 0 && isValidWorktreeEntryFingerprint(fp)) {
+          map.set(normalizeAllowPath(key), fp);
+        }
+      }
+      return map;
+    } catch {
+      return new Map();
+    }
+  }
+
+  private async captureSubtaskUntrackedBaseline(
+    planId: string,
+    subtaskId: string,
+    subtaskWorktreePath: string,
+  ): Promise<void> {
+    this.deleteSubtaskUntrackedBaseline(planId, subtaskId);
+    const statusStdout = await this.execGitOrThrow(subtaskWorktreePath, [
+      'status',
+      '--porcelain=v1',
+      '-z',
+      '-uall',
+    ]);
+    const statusRecords = parsePorcelainStatusZ(statusStdout);
+    const realWorktreeRoot = safeRealpath(subtaskWorktreePath);
+    const entries: Record<string, WorktreeEntryFingerprint> = {};
+    let count = 0;
+
+    for (const rec of statusRecords) {
+      if (rec.xy !== '??' || rec.path.length === 0) {
+        continue;
+      }
+      const absPath = path.join(realWorktreeRoot, rec.path);
+      entries[rec.path] = fingerprintWorktreePath(absPath);
+      count += 1;
+    }
+
+    if (count === 0) {
+      return;
+    }
+
+    const filePath = this.getSubtaskBaselineFilePath(planId, subtaskId);
+    fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
+    const payload: SubtaskUntrackedBaselineFile = {
+      version: 1,
+      planId,
+      subtaskId,
+      entries,
+    };
+    const tmpPath = `${filePath}.tmp-${crypto.randomUUID()}`;
+    fs.writeFileSync(tmpPath, JSON.stringify(payload), { encoding: 'utf8', mode: 0o600 });
+    fs.renameSync(tmpPath, filePath);
+  }
+
+  private partitionUntrackedBaselineStatus(
+    realWorktreeRoot: string,
+    statusRecords: readonly ParsedStatusRecord[],
+    baselineEntries: ReadonlyMap<string, WorktreeEntryFingerprint>,
+  ): {
+    readonly unchangedBaselinePaths: Set<string>;
+    readonly nonBaselineUntrackedPaths: string[];
+    readonly hasNonBaselineChanges: boolean;
+  } {
+    const unchangedBaselinePaths = new Set<string>();
+    const nonBaselineUntrackedPaths: string[] = [];
+    let hasNonBaselineChanges = false;
+
+    for (const rec of statusRecords) {
+      if (rec.xy === '??' && rec.path.length > 0) {
+        const baselineFp = baselineEntries.get(rec.path);
+        if (baselineFp !== undefined) {
+          const currentFp = fingerprintWorktreePath(path.join(realWorktreeRoot, rec.path));
+          if (worktreeFingerprintsEqual(currentFp, baselineFp)) {
+            unchangedBaselinePaths.add(rec.path);
+            continue;
+          }
+        }
+        hasNonBaselineChanges = true;
+        nonBaselineUntrackedPaths.push(rec.path);
+      } else {
+        hasNonBaselineChanges = true;
       }
     }
 
     return {
-      planId: validPlanId,
-      repoPath: repoState.gitTopLevel,
-      targetBranch: repoState.targetBranch,
-      baseCommit: repoState.baseCommit,
-      baselineMode: effectiveBaselineMode,
-      dirtySnapshotCommit,
-      integrationBranch,
-      integrationWorktreePath,
-      createdAt: this.now(),
+      unchangedBaselinePaths,
+      nonBaselineUntrackedPaths,
+      hasNonBaselineChanges,
     };
+  }
+
+  private async resolveEffectiveSubtaskBaseCommit(
+    worktreeDir: string,
+    baseCommit: string,
+    integrationBranch?: string,
+  ): Promise<string> {
+    if (integrationBranch === undefined || integrationBranch.trim().length === 0) {
+      return baseCommit;
+    }
+    const validIntBranch = validateGitBranchName(
+      integrationBranch,
+      'integrationBranch',
+      'INVALID_PATH',
+    );
+    const intTipRes = await this.execGit(worktreeDir, [
+      'rev-parse',
+      '--verify',
+      '--quiet',
+      `refs/heads/${validIntBranch}^{commit}`,
+    ]);
+    if (!intTipRes.ok) {
+      return baseCommit;
+    }
+    const intTip = intTipRes.stdout.trim();
+    if (intTip.length === 0) {
+      return baseCommit;
+    }
+    const headRes = await this.execGit(worktreeDir, ['rev-parse', '--verify', '--quiet', 'HEAD']);
+    if (!headRes.ok) {
+      return baseCommit;
+    }
+    const headSha = headRes.stdout.trim();
+    const mergeBaseRes = await this.execGit(worktreeDir, ['merge-base', intTip, headSha]);
+    if (!mergeBaseRes.ok) {
+      return baseCommit;
+    }
+    const mergeBase = mergeBaseRes.stdout.trim();
+    if (mergeBase.length === 0 || mergeBase === baseCommit || mergeBase === headSha) {
+      return baseCommit;
+    }
+    const ancestorRes = await this.execGit(worktreeDir, [
+      'merge-base',
+      '--is-ancestor',
+      baseCommit,
+      mergeBase,
+    ]);
+    return ancestorRes.ok ? mergeBase : baseCommit;
+  }
+
+  private async stageNonBaselineChanges(input: {
+    readonly worktreeDir: string;
+    readonly gitArgsPrefix?: readonly string[];
+    readonly envOverrides?: Readonly<Record<string, string | undefined>>;
+    readonly unchangedBaselinePaths: ReadonlySet<string>;
+    readonly nonBaselineUntrackedPaths: readonly string[];
+  }): Promise<void> {
+    const prefix = input.gitArgsPrefix ?? [];
+    if (input.unchangedBaselinePaths.size === 0) {
+      await this.execGitOrThrow(
+        input.worktreeDir,
+        [...prefix, 'add', '-A'],
+        'GIT_COMMAND_FAILED',
+        400,
+        input.envOverrides,
+      );
+      return;
+    }
+
+    await this.execGitOrThrow(
+      input.worktreeDir,
+      [...prefix, 'add', '-u'],
+      'GIT_COMMAND_FAILED',
+      400,
+      input.envOverrides,
+    );
+
+    for (let i = 0; i < input.nonBaselineUntrackedPaths.length; i += GIT_ADD_PATHSPEC_CHUNK_SIZE) {
+      const chunk = input.nonBaselineUntrackedPaths.slice(i, i + GIT_ADD_PATHSPEC_CHUNK_SIZE);
+      if (chunk.length === 0) {
+        continue;
+      }
+      await this.execGitOrThrow(
+        input.worktreeDir,
+        [...prefix, '--literal-pathspecs', 'add', '--', ...chunk],
+        'GIT_COMMAND_FAILED',
+        400,
+        input.envOverrides,
+      );
+    }
   }
 
   private async createSubtaskWorktreeUnlocked(
@@ -1168,6 +1644,7 @@ export class WorktreeManager {
       'Integration worktree path',
     );
 
+    this.deleteSubtaskUntrackedBaseline(validPlanId, validSubtaskId);
     fs.mkdirSync(path.dirname(subtaskWorktreePath), { recursive: true });
     const baseCommit = (
       await this.execGitOrThrow(validIntegrationDir, ['rev-parse', '--verify', 'HEAD'])
@@ -1191,7 +1668,13 @@ export class WorktreeManager {
           statusCode: 500,
           label: 'worktreeInitHook',
         });
+        await this.captureSubtaskUntrackedBaseline(
+          validPlanId,
+          validSubtaskId,
+          subtaskWorktreePath,
+        );
       } catch (err) {
+        this.deleteSubtaskUntrackedBaseline(validPlanId, validSubtaskId);
         await this.removeWorktreeAndBranchBestEffort(
           validRepoDir,
           subtaskWorktreePath,
@@ -1238,6 +1721,7 @@ export class WorktreeManager {
     const validRepoDir = assertExistingDirectory(input.repoPath, 'NOT_GIT_BOUND', 'Repository path');
 
     return this.withPlanLock(validPlanId, async () => {
+      this.deleteSubtaskUntrackedBaseline(validPlanId, validSubtaskId);
       await this.removeWorktreeAndBranchBestEffort(
         validRepoDir,
         subtaskWorktreePath,
@@ -1258,10 +1742,20 @@ export class WorktreeManager {
     const realWorktreeRoot = safeRealpath(validWorktreeDir);
     const normalizedAllowPaths = normalizeAndValidateAllowPaths(input.allowPaths);
     const allowWholeWorkspace = normalizedAllowPaths.length === 0;
+    const effectiveBaseCommit = await this.resolveEffectiveSubtaskBaseCommit(
+      validWorktreeDir,
+      input.baseCommit,
+      input.integrationBranch,
+    );
+    const baselineEntries = this.loadSubtaskUntrackedBaseline(
+      validWorktreeDir,
+      input.planId,
+      input.subtaskId,
+    );
 
     const committedStdout = await this.execGitOrThrow(
       validWorktreeDir,
-      ['diff', '--name-only', '-z', '--no-renames', input.baseCommit, 'HEAD'],
+      ['diff', '--name-only', '-z', '--no-renames', effectiveBaseCommit, 'HEAD'],
       'GIT_COMMAND_FAILED',
       400,
     );
@@ -1280,7 +1774,16 @@ export class WorktreeManager {
     }
 
     const statusRecords = parsePorcelainStatusZ(statusStdout);
+    const { unchangedBaselinePaths } = this.partitionUntrackedBaselineStatus(
+      realWorktreeRoot,
+      statusRecords,
+      baselineEntries,
+    );
+
     for (const rec of statusRecords) {
+      if (rec.xy === '??' && unchangedBaselinePaths.has(rec.path)) {
+        continue;
+      }
       if (rec.path.length > 0) {
         changedSet.add(rec.path);
         // Untracked nested git repos appear in `git status -uall` as `<dir>/`.
@@ -1346,6 +1849,7 @@ export class WorktreeManager {
       ok: outOfScopeSet.size === 0,
       outOfScopePaths: [...outOfScopeSet].sort(),
       changedPaths: sortedChangedPaths,
+      effectiveBaseCommit,
     };
   }
 
@@ -1411,6 +1915,9 @@ export class WorktreeManager {
         subtaskWorktreePath: validSubtaskDir,
         baseCommit: input.baseCommit,
         allowPaths: input.allowPaths,
+        integrationBranch: input.integrationBranch,
+        planId: validPlanId,
+        subtaskId: validSubtaskId,
       });
       if (!allowCheck.ok) {
         return {
@@ -1426,22 +1933,40 @@ export class WorktreeManager {
         '-uall',
       ]);
       if (dirtyStatus.length > 0) {
-        await this.execGitOrThrow(validSubtaskDir, ['add', '-A']);
-        const stagedOrDirty = await this.execGitOrThrow(validSubtaskDir, [
-          'status',
-          '--porcelain=v1',
-          '-z',
-          '-uall',
-        ]);
-        if (stagedOrDirty.length > 0) {
-          const commitMsg =
-            input.commitMessage ?? `chore(subtask): finalize ${validSubtaskId} for plan ${validPlanId}`;
-          await this.execGitOrThrow(validSubtaskDir, [
-            ...FALLBACK_GIT_IDENTITY_ARGS,
-            'commit',
-            '-m',
-            commitMsg,
+        const baselineEntries = this.loadSubtaskUntrackedBaseline(
+          validSubtaskDir,
+          validPlanId,
+          validSubtaskId,
+        );
+        const statusRecords = parsePorcelainStatusZ(dirtyStatus);
+        const { unchangedBaselinePaths, nonBaselineUntrackedPaths, hasNonBaselineChanges } =
+          this.partitionUntrackedBaselineStatus(
+            safeRealpath(validSubtaskDir),
+            statusRecords,
+            baselineEntries,
+          );
+        if (hasNonBaselineChanges) {
+          await this.stageNonBaselineChanges({
+            worktreeDir: validSubtaskDir,
+            unchangedBaselinePaths,
+            nonBaselineUntrackedPaths,
+          });
+          const diffCachedCheck = await this.execGit(validSubtaskDir, [
+            'diff',
+            '--cached',
+            '--quiet',
           ]);
+          if (!diffCachedCheck.ok) {
+            const commitMsg =
+              input.commitMessage ??
+              `chore(subtask): finalize ${validSubtaskId} for plan ${validPlanId}`;
+            await this.execGitOrThrow(validSubtaskDir, [
+              ...FALLBACK_GIT_IDENTITY_ARGS,
+              'commit',
+              '-m',
+              commitMsg,
+            ]);
+          }
         }
       }
 
@@ -1618,6 +2143,24 @@ export class WorktreeManager {
         'NOT_GIT_BOUND',
         'Subtask worktree path',
       );
+      const effectiveBaseCommit = await this.resolveEffectiveSubtaskBaseCommit(
+        worktreeDir,
+        input.baseCommit,
+        input.integrationBranch,
+      );
+      const baselineEntries = this.loadSubtaskUntrackedBaseline(worktreeDir);
+      const statusStdout = await this.execGitOrThrow(worktreeDir, [
+        'status',
+        '--porcelain=v1',
+        '-z',
+        '-uall',
+      ]);
+      const { unchangedBaselinePaths, nonBaselineUntrackedPaths } =
+        this.partitionUntrackedBaselineStatus(
+          safeRealpath(worktreeDir),
+          parsePorcelainStatusZ(statusStdout),
+          baselineEntries,
+        );
       const subtaskGitDir = path.resolve(
         (await this.execGitOrThrow(worktreeDir, ['rev-parse', '--absolute-git-dir'])).trim(),
       );
@@ -1634,18 +2177,18 @@ export class WorktreeManager {
       try {
         await this.execGitOrThrow(
           worktreeDir,
-          ['--git-dir', subtaskGitDir, '--work-tree', worktreeDir, 'read-tree', input.baseCommit],
+          ['--git-dir', subtaskGitDir, '--work-tree', worktreeDir, 'read-tree', effectiveBaseCommit],
           'GIT_COMMAND_FAILED',
           400,
           diffEnv,
         );
-        await this.execGitOrThrow(
+        await this.stageNonBaselineChanges({
           worktreeDir,
-          ['--git-dir', subtaskGitDir, '--work-tree', worktreeDir, 'add', '-A'],
-          'GIT_COMMAND_FAILED',
-          400,
-          diffEnv,
-        );
+          gitArgsPrefix: ['--git-dir', subtaskGitDir, '--work-tree', worktreeDir],
+          envOverrides: diffEnv,
+          unchangedBaselinePaths,
+          nonBaselineUntrackedPaths,
+        });
         const liveTreeSha = (
           await this.execGitOrThrow(
             worktreeDir,
@@ -1658,12 +2201,12 @@ export class WorktreeManager {
 
         const diff = await this.computeDiffBetweenRefs({
           gitCwd: worktreeDir,
-          fromRef: input.baseCommit,
+          fromRef: effectiveBaseCommit,
           toRef: liveTreeSha,
           statOnly,
         });
         return {
-          baseRef: input.baseCommit,
+          baseRef: effectiveBaseCommit,
           headRef: input.subtaskBranch,
           files: diff.files,
           unifiedDiff: diff.unifiedDiff,
@@ -2123,11 +2666,12 @@ export class WorktreeManager {
     input: CleanupSubtaskWorktreeInput,
   ): Promise<CleanupWorktreesResult> {
     const validPlanId = validateSafeEntityId(input.planId, 'planId');
-    validateSafeEntityId(input.subtaskId, 'subtaskId');
+    const validSubtaskId = validateSafeEntityId(input.subtaskId, 'subtaskId');
     const subtaskBranch = validateGitBranchName(input.subtaskBranch, 'subtaskBranch', 'INVALID_PATH');
     const validRepoDir = assertExistingDirectory(input.repoPath, 'NOT_GIT_BOUND', 'Repository path');
     const resolvedPath = path.resolve(input.subtaskWorktreePath);
 
+    this.deleteSubtaskUntrackedBaseline(validPlanId, validSubtaskId);
     const removed = await this.removeWorktreeAndBranchBestEffort(
       validRepoDir,
       resolvedPath,
@@ -2223,6 +2767,7 @@ export class WorktreeManager {
       }
     }
 
+    this.deletePlanUntrackedBaselines(validPlanId);
     this.pruneEmptyPlanSubtaskDir(validPlanId);
 
     const removedIntegration = await this.removeWorktreeAndBranchBestEffort(

@@ -658,7 +658,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         const permStart = await fetch(`${baseUrl}/session/${sess.id}/prompt_async`, {
           method: 'POST',
           headers: { Authorization: validAuth, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prompt: '[scenario:permission-hang] push' }),
+          body: JSON.stringify({ parts: [{ type: 'text', text: '[scenario:permission-hang] push' }] }),
         });
         assert.equal(permStart.status, 204);
 
@@ -686,7 +686,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         await fetch(`${baseUrl}/session/${sess.id}/prompt_async`, {
           method: 'POST',
           headers: { Authorization: validAuth, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prompt: '[scenario:hang] forever' }),
+          body: JSON.stringify({ parts: [{ type: 'text', text: '[scenario:hang] forever' }] }),
         });
         await waitForCondition(() =>
           sseEvents.slice(evIdx).some((e) => e['type'] === 'message.part.updated'),
@@ -705,7 +705,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
           await fetch(`${baseUrl}/session/${sess.id}/message`, {
             method: 'POST',
             headers: { Authorization: validAuth, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ prompt: '[scenario:resume-memory] Remember secret is OPEN-42' }),
+            body: JSON.stringify({ parts: [{ type: 'text', text: '[scenario:resume-memory] Remember secret is OPEN-42' }] }),
           })
         ).json()) as { parts: Array<{ text?: string }> };
         assert.ok(mem1.parts.some((p) => p.text?.includes('OPEN-42')));
@@ -714,7 +714,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
           await fetch(`${baseUrl}/session/${sess.id}/message`, {
             method: 'POST',
             headers: { Authorization: validAuth, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ prompt: '[scenario:resume-memory] Recall secret' }),
+            body: JSON.stringify({ parts: [{ type: 'text', text: '[scenario:resume-memory] Recall secret' }] }),
           })
         ).json()) as { parts: Array<{ text?: string }> };
         assert.ok(mem2.parts.some((p) => p.text?.includes('OPEN-42')));
@@ -1112,7 +1112,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         await fetch(`${srv1.baseUrl}/session/${persistedSessionId}/prompt_async`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prompt: '[scenario:permission-hang] test plural and v1' }),
+          body: JSON.stringify({ parts: [{ type: 'text', text: '[scenario:permission-hang] test plural and v1' }] }),
         });
 
         let pendingList: Array<{ id: string; sessionID: string }> = [];
@@ -1154,7 +1154,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              prompt: '[scenario:resume-memory] Remember secret is OC-AUTO-77',
+              parts: [{ type: 'text', text: '[scenario:resume-memory] Remember secret is OC-AUTO-77' }],
             }),
           })
         ).json()) as { parts: Array<{ text?: string }> };
@@ -1164,7 +1164,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
           await fetch(`${srv1.baseUrl}/session/${persistedSessionId}/message`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ prompt: 'What was my secret?' }),
+            body: JSON.stringify({ parts: [{ type: 'text', text: 'What was my secret?' }] }),
           })
         ).json()) as { parts: Array<{ text?: string }> };
         assert.ok(ocMem2.parts.some((p) => p.text?.includes('OC-AUTO-77')));
@@ -1229,7 +1229,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         await fetch(`${orphanBaseUrl}/session/${sOrph.id}/prompt_async`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prompt: '[scenario:orphan-grandchild] spawn serve' }),
+          body: JSON.stringify({ parts: [{ type: 'text', text: '[scenario:orphan-grandchild] spawn serve' }] }),
         });
         await waitForCondition(() => /ORPHAN_GRANDCHILD_PID=\d+/.test(sseText), 3500);
         const pid = Number(/ORPHAN_GRANDCHILD_PID=(\d+)/.exec(sseText)![1]);
@@ -1915,7 +1915,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         await fetch(`${baseUrl}/session/${raceSess.id}/prompt_async`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prompt: '[scenario:permission-hang] double resolve race' }),
+          body: JSON.stringify({ parts: [{ type: 'text', text: '[scenario:permission-hang] double resolve race' }] }),
         });
         const racePerm = await waitForPendingPerm(baseUrl, raceSess.id);
 
@@ -1959,7 +1959,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         await fetch(`${baseUrl}/session/${abortSess.id}/prompt_async`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prompt: '[scenario:permission-hang] abort during reply' }),
+          body: JSON.stringify({ parts: [{ type: 'text', text: '[scenario:permission-hang] abort during reply' }] }),
         });
         const abortPerm = await waitForPendingPerm(baseUrl, abortSess.id);
 
@@ -2003,7 +2003,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         await fetch(`${baseUrl}/session/${v1Sess.id}/prompt_async`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prompt: '[scenario:permission-hang] v1 cross session' }),
+          body: JSON.stringify({ parts: [{ type: 'text', text: '[scenario:permission-hang] v1 cross session' }] }),
         });
         const v1Perm = await waitForPendingPerm(baseUrl, v1Sess.id);
 
@@ -2096,7 +2096,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
           await fetch(`${baseUrl}/session/${pSess.id}/prompt_async`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ prompt: '[scenario:permission-hang] hostile reply body' }),
+            body: JSON.stringify({ parts: [{ type: 'text', text: '[scenario:permission-hang] hostile reply body' }] }),
           });
           const pPerm = await waitForPendingPerm(baseUrl, pSess.id);
 

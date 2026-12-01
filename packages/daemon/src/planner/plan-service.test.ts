@@ -747,4 +747,602 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
       store.close();
     }
   });
+
+  it('AUD-P1-01: serializes concurrent approvePlan, approvePlan+cancelPlan, rollback on tx failure, and pauseSubtask+cancelPlan', async () => {
+    const root = createTempDir('m5-p1-01-');
+    const repoPath = createGitRepo(root);
+    const { paths, daemonToken } = initializeStateRoot(root);
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
+    const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
+    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+
+    const claude = makeControllableDriver('claude-code');
+    claude.setHoldSubtasks(true);
+    const registry = new DriverRegistry();
+    registry.register(claude.driver);
+
+    const worktreeManager = new WorktreeManager({ statePaths: paths });
+    const runs = new DriverRunService({
+      registry,
+      mounter,
+      permissionBroker: broker,
+      mcpServer,
+      eventBus,
+      getBaseUrl: () => 'http://127.0.0.1:0',
+      daemonToken,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      statePaths: paths,
+      userHomeDir: root,
+    });
+    const orchestrator = new DagOrchestrator({
+      store,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      channelsRepo: store.repos.channels,
+      messagesRepo: store.repos.messages,
+      roomAgentSessionsRepo: store.repos.roomAgentSessions,
+      executionPlansRepo: store.repos.executionPlans,
+      subtasksRepo: store.repos.subtasks,
+      subtaskRunsRepo: store.repos.subtaskRuns,
+      eventBus,
+      driverRunService: runs,
+      mounter,
+      worktreeManager,
+      statePaths: paths,
+      wakeupDebounceMs: 10,
+    });
+    const planService = new PlanService({
+      store,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      channelsRepo: store.repos.channels,
+      executionPlansRepo: store.repos.executionPlans,
+      subtasksRepo: store.repos.subtasks,
+      subtaskRunsRepo: store.repos.subtaskRuns,
+      eventBus,
+      worktreeManager,
+      orchestrator,
+    });
+
+    try {
+      const ws = store.repos.workspaces.create({
+        id: 'ws_lock',
+        name: 'Lock WS',
+        repoPath,
+        defaultBranch: 'main',
+      });
+      const ag = store.repos.rosterAgents.create({
+        id: 'ag_lock',
+        displayName: 'Lock Agent',
+        adapterId: 'claude-code',
+      });
+      const ch = store.repos.channels.create({
+        id: 'ch_lock',
+        workspaceId: ws.id,
+        type: 'planner',
+        title: '# Lock Planner',
+        plannerAgentId: ag.id,
+      }) as PlannerChannel;
+
+      // (a) Concurrent approvePlan -> 1 succeeds, 1 rejects 409 INVALID_PLAN_STATUS
+      const p1 = store.repos.executionPlans.create({
+        id: 'plan_dup_app',
+        workspaceId: ws.id,
+        plannerChannelId: ch.id,
+        plannerAgentId: ag.id,
+        title: 'Dup Approve',
+        summary: 'Concurrent approve',
+        status: 'awaiting_approval',
+      });
+      store.repos.subtasks.create({
+        id: 'st_dup_1',
+        planId: p1.id,
+        title: 'Task 1',
+        prompt: 'Work',
+        assigneeRosterId: ag.id,
+      });
+
+      const dupResults = await Promise.allSettled([
+        planService.approvePlan(p1.id, { baselineMode: 'clean_head' }),
+        planService.approvePlan(p1.id, { baselineMode: 'clean_head' }),
+      ]);
+      const fulfilled = dupResults.filter((r) => r.status === 'fulfilled');
+      const rejected = dupResults.filter((r) => r.status === 'rejected');
+      assert.equal(fulfilled.length, 1);
+      assert.equal(rejected.length, 1);
+      assert.ok(
+        rejected[0]!.reason instanceof DaemonServiceError &&
+          rejected[0]!.reason.statusCode === 409 &&
+          rejected[0]!.reason.code === 'INVALID_PLAN_STATUS',
+      );
+
+      // (d) Concurrent pauseSubtask + cancelPlan -> deterministic cancelled state
+      await waitUntil(() => claude.started.some((r) => r.sessionId.includes('st_dup_1')));
+      const [pauseRes, cancelRes] = await Promise.allSettled([
+        planService.pauseSubtask('st_dup_1'),
+        planService.cancelPlan(p1.id, { cleanupWorktrees: true }),
+      ]);
+      assert.equal(cancelRes.status, 'fulfilled');
+      if (pauseRes.status === 'rejected') {
+        assert.ok(pauseRes.reason instanceof DaemonServiceError && pauseRes.reason.statusCode === 409);
+      }
+      assert.equal(store.repos.executionPlans.findById(p1.id)?.status, 'cancelled');
+      assert.equal(store.repos.subtasks.findById('st_dup_1')?.status, 'cancelled');
+
+      // (b) Concurrent approvePlan + cancelPlan while createIntegrationWorktree is in flight
+      const p2 = store.repos.executionPlans.create({
+        id: 'plan_app_can',
+        workspaceId: ws.id,
+        plannerChannelId: ch.id,
+        plannerAgentId: ag.id,
+        title: 'Approve+Cancel',
+        summary: 'Race check',
+        status: 'awaiting_approval',
+      });
+      store.repos.subtasks.create({
+        id: 'st_app_can_1',
+        planId: p2.id,
+        title: 'Task',
+        prompt: 'Work',
+        assigneeRosterId: ag.id,
+      });
+
+      let signalWtStarted!: () => void;
+      const wtStarted = new Promise<void>((r) => {
+        signalWtStarted = r;
+      });
+      let releaseWt!: () => void;
+      const wtGate = new Promise<void>((r) => {
+        releaseWt = r;
+      });
+      const origCreateWt = worktreeManager.createIntegrationWorktree.bind(worktreeManager);
+      worktreeManager.createIntegrationWorktree = async (input) => {
+        if (input.planId === p2.id) {
+          signalWtStarted();
+          await wtGate;
+        }
+        return origCreateWt(input);
+      };
+
+      const approvePromise = planService.approvePlan(p2.id, { baselineMode: 'clean_head' });
+      await wtStarted;
+      const cancelPromise = planService.cancelPlan(p2.id, { cleanupWorktrees: true });
+      releaseWt();
+
+      const [appR, canR] = await Promise.allSettled([approvePromise, cancelPromise]);
+      assert.equal(appR.status, 'fulfilled');
+      assert.equal(canR.status, 'fulfilled');
+      assert.equal(store.repos.executionPlans.findById(p2.id)?.status, 'cancelled');
+      const wtList = gitSync(repoPath, ['worktree', 'list', '--porcelain']);
+      assert.equal(wtList.includes(p2.id), false);
+      const branches = gitSync(repoPath, ['branch', '--list', `*${p2.id}*`]).trim();
+      assert.equal(branches, '');
+
+      // (c) Simulated DB failure inside approvePlan transaction rolls back integration worktree & branch
+      worktreeManager.createIntegrationWorktree = origCreateWt;
+      const p3 = store.repos.executionPlans.create({
+        id: 'plan_tx_err',
+        workspaceId: ws.id,
+        plannerChannelId: ch.id,
+        plannerAgentId: ag.id,
+        title: 'Tx Rollback',
+        summary: 'Rollback test',
+        status: 'awaiting_approval',
+      });
+      const origTx = store.withTransaction.bind(store);
+      store.withTransaction = ((fn: () => unknown) => {
+        return origTx(() => {
+          fn();
+          throw new Error('SIMULATED_TX_FAILURE');
+        });
+      }) as typeof store.withTransaction;
+
+      await assert.rejects(
+        () => planService.approvePlan(p3.id, { baselineMode: 'clean_head' }),
+        /SIMULATED_TX_FAILURE/,
+      );
+      store.withTransaction = origTx;
+      assert.equal(store.repos.executionPlans.findById(p3.id)?.status, 'awaiting_approval');
+      assert.equal(gitSync(repoPath, ['worktree', 'list', '--porcelain']).includes(p3.id), false);
+      assert.equal(gitSync(repoPath, ['branch', '--list', `*${p3.id}*`]).trim(), '');
+    } finally {
+      planService.abortAll();
+      await planService.whenIdle();
+      await runs.disposeAll();
+      mcpServer.close();
+      broker.disposeAll();
+      await eventBus.close();
+      store.close();
+    }
+  });
+
+  it('AUD-P2-03: pauseSubtask re-checks status after abort and rejects if subtask completed concurrently', async () => {
+    const root = createTempDir('m5-p2-03-');
+    const repoPath = createGitRepo(root);
+    const { paths, daemonToken } = initializeStateRoot(root);
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
+    const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
+    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+
+    const claude = makeControllableDriver('claude-code');
+    claude.setHoldSubtasks(true);
+    const registry = new DriverRegistry();
+    registry.register(claude.driver);
+
+    const worktreeManager = new WorktreeManager({ statePaths: paths });
+    const runs = new DriverRunService({
+      registry,
+      mounter,
+      permissionBroker: broker,
+      mcpServer,
+      eventBus,
+      getBaseUrl: () => 'http://127.0.0.1:0',
+      daemonToken,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      statePaths: paths,
+      userHomeDir: root,
+    });
+    const orchestrator = new DagOrchestrator({
+      store,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      channelsRepo: store.repos.channels,
+      messagesRepo: store.repos.messages,
+      roomAgentSessionsRepo: store.repos.roomAgentSessions,
+      executionPlansRepo: store.repos.executionPlans,
+      subtasksRepo: store.repos.subtasks,
+      subtaskRunsRepo: store.repos.subtaskRuns,
+      eventBus,
+      driverRunService: runs,
+      mounter,
+      worktreeManager,
+      statePaths: paths,
+      wakeupDebounceMs: 10,
+    });
+    const planService = new PlanService({
+      store,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      channelsRepo: store.repos.channels,
+      executionPlansRepo: store.repos.executionPlans,
+      subtasksRepo: store.repos.subtasks,
+      subtaskRunsRepo: store.repos.subtaskRuns,
+      eventBus,
+      worktreeManager,
+      orchestrator,
+    });
+
+    try {
+      const ws = store.repos.workspaces.create({
+        id: 'ws_p203',
+        name: 'P2-03 WS',
+        repoPath,
+        defaultBranch: 'main',
+      });
+      const ag = store.repos.rosterAgents.create({
+        id: 'ag_p203',
+        displayName: 'Exec',
+        adapterId: 'claude-code',
+      });
+      const ch = store.repos.channels.create({
+        id: 'ch_p203',
+        workspaceId: ws.id,
+        type: 'planner',
+        title: '# Planner',
+        plannerAgentId: ag.id,
+      }) as PlannerChannel;
+      const plan = store.repos.executionPlans.create({
+        id: 'plan_p203',
+        workspaceId: ws.id,
+        plannerChannelId: ch.id,
+        plannerAgentId: ag.id,
+        title: 'Pause Race Plan',
+        summary: 'Race',
+        status: 'awaiting_approval',
+      });
+      store.repos.subtasks.create({
+        id: 'st_p203',
+        planId: plan.id,
+        title: 'Task',
+        prompt: 'Work',
+        assigneeRosterId: ag.id,
+        allowPaths: ['src/app.ts'],
+      });
+
+      await planService.approvePlan(plan.id, { baselineMode: 'clean_head' });
+      await waitUntil(() => claude.started.some((r) => r.sessionId.includes('st_p203')));
+
+      // Intercept abortSubtaskExecution so the turn finishes with 'completed' just before abort takes effect.
+      const origAbort = orchestrator.abortSubtaskExecution.bind(orchestrator);
+      orchestrator.abortSubtaskExecution = async (subtaskId, mode) => {
+        claude.finishHeld('st_p203', 'completed');
+        await waitUntil(() => store.repos.subtasks.findById('st_p203')?.status === 'awaiting_review');
+        return origAbort(subtaskId, mode);
+      };
+
+      await assert.rejects(
+        () => planService.pauseSubtask('st_p203'),
+        (err: unknown) =>
+          err instanceof DaemonServiceError &&
+          err.statusCode === 409 &&
+          err.code === 'INVALID_SUBTASK_STATUS',
+      );
+      assert.equal(store.repos.subtasks.findById('st_p203')?.status, 'awaiting_review');
+    } finally {
+      planService.abortAll();
+      await planService.whenIdle();
+      await runs.disposeAll();
+      mcpServer.close();
+      broker.disposeAll();
+      await eventBus.close();
+      store.close();
+    }
+  });
+
+  it(
+    'AUD-P2-10 & AUD-P2-02: creates real PR against bare git remote + fake gh on PATH (no prCommandRunner mock) and enforces 409 WORKTREE_CLEANED',
+    {
+      skip:
+        process.platform === 'win32'
+          ? 'Requires POSIX executable script on PATH for execFile("gh")'
+          : false,
+    },
+    async () => {
+      const root = createTempDir('m5-p2-10-');
+      const bareRemote = path.join(root, 'remote.git');
+      gitSync(root, ['init', '--bare', bareRemote]);
+      const repoPath = createGitRepo(root);
+      gitSync(repoPath, ['remote', 'add', 'origin', bareRemote]);
+      gitSync(repoPath, ['push', '-u', 'origin', 'main']);
+
+      const fakeBinDir = path.join(root, 'fake-bin');
+      fs.mkdirSync(fakeBinDir, { recursive: true });
+      const ghLogPath = path.join(root, 'gh-invocations.json');
+      const fakeGhPath = path.join(fakeBinDir, 'gh');
+      fs.writeFileSync(
+        fakeGhPath,
+        `#!/usr/bin/env node
+import fs from 'node:fs';
+const logPath = process.env.FAKE_GH_LOG_FILE;
+const entry = {
+  argv: process.argv.slice(2),
+  cwd: process.cwd(),
+  hasDaemonToken: Boolean(process.env.DAEMON_TOKEN || process.env.AGENT_DELEGATE_DAEMON_TOKEN),
+  hasAgentDelegateEnv: Object.keys(process.env).some((k) => k.toUpperCase().startsWith('AGENT_DELEGATE_')),
+};
+fs.writeFileSync(logPath, JSON.stringify(entry), 'utf8');
+process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
+`,
+        { encoding: 'utf8', mode: 0o755 },
+      );
+      fs.chmodSync(fakeGhPath, 0o755);
+
+      const { paths, daemonToken } = initializeStateRoot(root);
+      const store = new SqliteStore({ dbPath: ':memory:' });
+      const eventBus = new EventBus({
+        eventsLog: store.repos.eventsLog,
+        isStoreOpen: () => store.isOpen,
+      });
+      const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
+      const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
+      const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+      const claude = makeControllableDriver('claude-code');
+      const registry = new DriverRegistry();
+      registry.register(claude.driver);
+
+      const worktreeManager = new WorktreeManager({ statePaths: paths });
+      const runs = new DriverRunService({
+        registry,
+        mounter,
+        permissionBroker: broker,
+        mcpServer,
+        eventBus,
+        getBaseUrl: () => 'http://127.0.0.1:0',
+        daemonToken,
+        workspacesRepo: store.repos.workspaces,
+        rosterAgentsRepo: store.repos.rosterAgents,
+        skillsIndexRepo: store.repos.skillsIndex,
+        statePaths: paths,
+        userHomeDir: root,
+      });
+      const orchestrator = new DagOrchestrator({
+        store,
+        workspacesRepo: store.repos.workspaces,
+        rosterAgentsRepo: store.repos.rosterAgents,
+        skillsIndexRepo: store.repos.skillsIndex,
+        channelsRepo: store.repos.channels,
+        messagesRepo: store.repos.messages,
+        roomAgentSessionsRepo: store.repos.roomAgentSessions,
+        executionPlansRepo: store.repos.executionPlans,
+        subtasksRepo: store.repos.subtasks,
+        subtaskRunsRepo: store.repos.subtaskRuns,
+        eventBus,
+        driverRunService: runs,
+        mounter,
+        worktreeManager,
+        statePaths: paths,
+        wakeupDebounceMs: 10,
+      });
+      const planService = new PlanService({
+        store,
+        workspacesRepo: store.repos.workspaces,
+        rosterAgentsRepo: store.repos.rosterAgents,
+        skillsIndexRepo: store.repos.skillsIndex,
+        channelsRepo: store.repos.channels,
+        executionPlansRepo: store.repos.executionPlans,
+        subtasksRepo: store.repos.subtasks,
+        subtaskRunsRepo: store.repos.subtaskRuns,
+        eventBus,
+        worktreeManager,
+        orchestrator,
+      });
+      const mcpTools = createPlannerMcpToolHandlers({
+        store,
+        workspacesRepo: store.repos.workspaces,
+        rosterAgentsRepo: store.repos.rosterAgents,
+        skillsIndexRepo: store.repos.skillsIndex,
+        channelsRepo: store.repos.channels,
+        messagesRepo: store.repos.messages,
+        executionPlansRepo: store.repos.executionPlans,
+        subtasksRepo: store.repos.subtasks,
+        subtaskRunsRepo: store.repos.subtaskRuns,
+        eventBus,
+        worktreeManager,
+        orchestrator,
+      });
+
+      const origPath = process.env['PATH'] ?? '';
+      const origGhLog = process.env['FAKE_GH_LOG_FILE'];
+      const origAdToken = process.env['AGENT_DELEGATE_DAEMON_TOKEN'];
+      try {
+        process.env['PATH'] = `${fakeBinDir}${path.delimiter}${origPath}`;
+        process.env['FAKE_GH_LOG_FILE'] = ghLogPath;
+        process.env['AGENT_DELEGATE_DAEMON_TOKEN'] = daemonToken;
+
+        const ws = store.repos.workspaces.create({
+          id: 'ws_pr_real',
+          name: 'Real PR WS',
+          repoPath,
+          defaultBranch: 'main',
+        });
+        const ag = store.repos.rosterAgents.create({
+          id: 'ag_pr_real',
+          displayName: 'Worker',
+          adapterId: 'claude-code',
+        });
+        const ch = store.repos.channels.create({
+          id: 'ch_pr_real',
+          workspaceId: ws.id,
+          type: 'planner',
+          title: '# Real PR Planner',
+          plannerAgentId: ag.id,
+        }) as PlannerChannel;
+        const plan = store.repos.executionPlans.create({
+          id: 'plan_pr_real',
+          workspaceId: ws.id,
+          plannerChannelId: ch.id,
+          plannerAgentId: ag.id,
+          title: 'Real Bare Remote PR',
+          summary: 'Verify real git push + gh CLI invocation',
+          status: 'awaiting_approval',
+        });
+        store.repos.channels.update(ch.id, { activePlanId: plan.id });
+        store.repos.subtasks.create({
+          id: 'st_pr_real',
+          planId: plan.id,
+          title: 'Edit app',
+          prompt: 'Edit src/app.ts',
+          assigneeRosterId: ag.id,
+          allowPaths: ['src/app.ts'],
+        });
+
+        await planService.approvePlan(plan.id, { baselineMode: 'clean_head' });
+        await waitUntil(() => store.repos.subtasks.findById('st_pr_real')?.status === 'awaiting_review');
+
+        const plannerSession = {
+          sessionId: 'pln_ch_pr_real_ag_pr_real',
+          runId: 'r_pr',
+          adapterId: 'claude-code' as const,
+          token: 't',
+          processRunId: null,
+          workspaceId: ws.id,
+          channelId: ch.id,
+          subtaskId: null,
+          agentId: ag.id,
+          mcpSessionRole: 'planner' as const,
+          abortController: new AbortController(),
+        };
+        await mcpTools.reviewSubtask({ subtaskId: 'st_pr_real', verdict: 'accept_and_merge' }, plannerSession);
+        await mcpTools.submitFinalDelivery(
+          { summary: 'Ready for PR', verificationNotes: 'Tests green' },
+          plannerSession,
+        );
+
+        const intBranchSha = gitSync(repoPath, ['rev-parse', `refs/heads/integration/${plan.id}`]).trim();
+        const prOut = await planService.createPlanPr(plan.id, {
+          draft: true,
+          cleanupWorktrees: true,
+        });
+        assert.equal(prOut.prUrl, 'https://github.com/acme/agent-delegate/pull/77');
+        assert.equal(prOut.prNumber, 77);
+        assert.equal(prOut.headBranch, `integration/${plan.id}`);
+        assert.equal(prOut.baseBranch, 'main');
+        assert.equal(prOut.plan.integrationWorktreePath, null);
+        assert.equal(prOut.plan.integrationBranch, null);
+
+        // Verify bare remote received the integration branch at the exact commit SHA.
+        const remoteRefs = gitSync(repoPath, [
+          'ls-remote',
+          '--heads',
+          bareRemote,
+          `integration/${plan.id}`,
+        ]).trim();
+        assert.ok(remoteRefs.startsWith(intBranchSha), `Expected bare remote SHA ${intBranchSha}, got: ${remoteRefs}`);
+
+        // Verify fake gh invocation & scrubbed environment.
+        const ghInv = JSON.parse(fs.readFileSync(ghLogPath, 'utf8')) as {
+          argv: string[];
+          cwd: string;
+          hasDaemonToken: boolean;
+          hasAgentDelegateEnv: boolean;
+        };
+        assert.equal(ghInv.cwd, fs.realpathSync(repoPath));
+        assert.ok(ghInv.argv.includes('--draft'));
+        assert.ok(ghInv.argv.includes('--head'));
+        assert.ok(ghInv.argv.includes(`integration/${plan.id}`));
+        assert.equal(ghInv.hasDaemonToken, false);
+        assert.equal(ghInv.hasAgentDelegateEnv, false);
+
+        // Verify local worktree cleaned and getPlan reports integrationWorktree: null.
+        const detailAfterClean = planService.getPlan(plan.id);
+        assert.equal(detailAfterClean.integrationWorktree, null);
+
+        // Subsequent getPlanDiff, mergePlan, and createPlanPr must fail with 409 WORKTREE_CLEANED.
+        for (const op of [
+          () => planService.getPlanDiff(plan.id),
+          () => planService.mergePlan(plan.id),
+          () => planService.createPlanPr(plan.id, {}),
+        ]) {
+          await assert.rejects(
+            op,
+            (err: unknown) =>
+              err instanceof DaemonServiceError &&
+              err.statusCode === 409 &&
+              err.code === 'WORKTREE_CLEANED',
+          );
+        }
+      } finally {
+        process.env['PATH'] = origPath;
+        if (origGhLog === undefined) {
+          delete process.env['FAKE_GH_LOG_FILE'];
+        } else {
+          process.env['FAKE_GH_LOG_FILE'] = origGhLog;
+        }
+        if (origAdToken === undefined) {
+          delete process.env['AGENT_DELEGATE_DAEMON_TOKEN'];
+        } else {
+          process.env['AGENT_DELEGATE_DAEMON_TOKEN'] = origAdToken;
+        }
+        planService.abortAll();
+        await planService.whenIdle();
+        await runs.disposeAll();
+        mcpServer.close();
+        broker.disposeAll();
+        await eventBus.close();
+        store.close();
+      }
+    },
+  );
 });

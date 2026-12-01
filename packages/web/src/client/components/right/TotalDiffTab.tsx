@@ -1,8 +1,11 @@
 import {
   type CreatePlanPrResponse,
+  type DiffFileStatus,
+  type ExecutionPlanStatus,
   MERGE_STRATEGIES,
   type MergePlanResponse,
   type MergeStrategy,
+  type SubtaskStatus,
 } from '@agent-delegate/shared';
 import { DiffFile, DiffModeEnum, DiffView, getLang } from '@git-diff-view/react';
 import {
@@ -23,6 +26,11 @@ import {
   useMemo,
   useState,
 } from 'react';
+import {
+  appendWorkspaceMemoryConclusion,
+  formatPlanMergeMemoryMarkdown,
+  formatPlanPrMemoryMarkdown,
+} from '../../lib/workspace-memory.js';
 import { useAppStore } from '../../stores/app-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
 import { Badge, Button, EmptyState } from '../ui/index.js';
@@ -178,6 +186,82 @@ function buildParsedFileDiffs(
   });
 }
 
+function formatPlanStatus(status: ExecutionPlanStatus): string {
+  switch (status) {
+    case 'draft':
+      return '草稿';
+    case 'awaiting_approval':
+      return '待审批';
+    case 'running':
+      return '执行中';
+    case 'paused':
+      return '已暂停';
+    case 'ready_to_merge':
+      return '待合入';
+    case 'merged':
+      return '已合入';
+    case 'failed':
+      return '失败';
+    case 'cancelled':
+      return '已取消';
+  }
+}
+
+function formatSubtaskStatus(status: SubtaskStatus): string {
+  switch (status) {
+    case 'pending':
+      return '等待依赖';
+    case 'ready':
+      return '就绪';
+    case 'running':
+      return '执行中';
+    case 'paused':
+      return '已暂停';
+    case 'awaiting_review':
+      return '待验收';
+    case 'changes_requested':
+      return '待修订';
+    case 'merge_conflict':
+      return '合并冲突';
+    case 'rate_limited':
+      return '限流等待';
+    case 'merged':
+      return '已合入';
+    case 'failed':
+      return '失败';
+    case 'cancelled':
+      return '已取消';
+  }
+}
+
+function formatMergeStrategy(strategy: MergeStrategy): string {
+  switch (strategy) {
+    case 'squash':
+      return '压缩合并 (squash)';
+    case 'merge_commit':
+      return '合并提交 (merge_commit)';
+    case 'ff_only':
+      return '仅快进 (ff_only)';
+  }
+}
+
+function formatDiffFileStatus(status: DiffFileStatus): string {
+  switch (status) {
+    case 'added':
+      return '新增';
+    case 'modified':
+      return '修改';
+    case 'deleted':
+      return '删除';
+    case 'renamed':
+      return '重命名';
+    case 'copied':
+      return '复制';
+    case 'unknown':
+      return '未知';
+  }
+}
+
 export function TotalDiffTab({
   filterSubtaskId,
   onFilterSubtaskChange,
@@ -185,6 +269,8 @@ export function TotalDiffTab({
   const selectedWorkspaceId = useAppStore((s) => s.selectedWorkspaceId);
   const theme = useAppStore((s) => s.theme);
   const pushNotification = useAppStore((s) => s.pushNotification);
+  const loadWorkspaceMemory = useAppStore((s) => s.loadWorkspaceMemory);
+  const saveWorkspaceMemory = useAppStore((s) => s.saveWorkspaceMemory);
 
   const plansByWorkspace = usePlanStore((s) => s.plansByWorkspace);
   const selectedPlanId = usePlanStore((s) => s.selectedPlanId);
@@ -212,6 +298,7 @@ export function TotalDiffTab({
   const [mergeStrategy, setMergeStrategy] = useState<MergeStrategy>('merge_commit');
   const [mergeMessage, setMergeMessage] = useState('');
   const [cleanupAfterMerge, setCleanupAfterMerge] = useState(true);
+  const [saveMemoryOnMerge, setSaveMemoryOnMerge] = useState(false);
   const [mergeResult, setMergeResult] = useState<MergePlanResponse | null>(null);
 
   const [prTitle, setPrTitle] = useState('');
@@ -219,6 +306,8 @@ export function TotalDiffTab({
   const [prBaseBranch, setPrBaseBranch] = useState('');
   const [prRemote, setPrRemote] = useState('origin');
   const [prDraft, setPrDraft] = useState(false);
+  const [cleanupAfterPr, setCleanupAfterPr] = useState(false);
+  const [saveMemoryOnPr, setSaveMemoryOnPr] = useState(false);
   const [prResult, setPrResult] = useState<CreatePlanPrResponse | null>(null);
   const [acceptanceError, setAcceptanceError] = useState<string | null>(null);
 
@@ -233,6 +322,9 @@ export function TotalDiffTab({
       setPrTitle(plan.title);
       setPrBody(plan.deliverySummary ?? plan.summary);
       setPrBaseBranch(plan.targetBranch ?? '');
+      setCleanupAfterPr(false);
+      setSaveMemoryOnMerge(false);
+      setSaveMemoryOnPr(false);
       setMergeResult(null);
       setPrResult(null);
       setAcceptanceError(null);
@@ -244,7 +336,9 @@ export function TotalDiffTab({
     plan !== null &&
     (plan.status === 'merged' ||
       plan.status === 'cancelled' ||
-      detail?.integrationWorktree?.status === 'cleaned');
+      detail?.integrationWorktree?.status === 'cleaned' ||
+      (plan.approvedAt !== null &&
+        (plan.integrationWorktreePath === null || plan.integrationBranch === null)));
 
   const diffKey =
     plan !== null
@@ -260,7 +354,7 @@ export function TotalDiffTab({
     try {
       await loadPlanDiff(targetPlanId, subtaskId !== undefined ? { subtaskId } : undefined);
     } catch (err) {
-      setDiffError(err instanceof Error ? err.message : 'Failed to load plan diff.');
+      setDiffError(err instanceof Error ? err.message : '加载计划 Diff 失败。');
     } finally {
       setLoadingDiff(false);
     }
@@ -285,8 +379,8 @@ export function TotalDiffTab({
       <div className="workbench-body" style={{ padding: 16 }}>
         <EmptyState
           icon={<FileDiff size={26} />}
-          title="No Plan Diff Available"
-          description="Select an Execution Plan to inspect integration diffs and merge or create a PR."
+          title="暂无可查看的计划 Diff"
+          description="选择一个执行计划即可查看集成总览 Diff，并执行合入主分支或创建 PR。"
         />
       </div>
     );
@@ -310,11 +404,34 @@ export function TotalDiffTab({
       setMergeResult(res);
       pushNotification(
         'success',
-        'Plan Merged',
-        `Merged ${plan.title} into ${res.targetBranch} (${res.mergedCommit.slice(0, 7)}).`,
+        '计划已合入',
+        `已将“${plan.title}”合入 ${res.targetBranch}（${res.mergedCommit.slice(0, 7)}）。`,
       );
+      if (saveMemoryOnMerge && selectedWorkspaceId !== null) {
+        try {
+          await appendWorkspaceMemoryConclusion({
+            workspaceId: selectedWorkspaceId,
+            sectionMarkdown: formatPlanMergeMemoryMarkdown({
+              plan: res.plan,
+              targetBranch: res.targetBranch,
+              mergedCommit: res.mergedCommit,
+              mergeMessage,
+            }),
+            loadWorkspaceMemory,
+            saveWorkspaceMemory,
+          });
+        } catch (memErr) {
+          pushNotification(
+            'warning',
+            '工作空间记忆保存失败',
+            memErr instanceof Error
+              ? memErr.message
+              : '无法将合入结论保存至工作空间记忆。',
+          );
+        }
+      }
     } catch (err) {
-      setAcceptanceError(err instanceof Error ? err.message : 'Failed to merge plan.');
+      setAcceptanceError(err instanceof Error ? err.message : '合入主分支失败。');
     }
   }
 
@@ -329,16 +446,61 @@ export function TotalDiffTab({
         ...(prBaseBranch.trim().length > 0 ? { baseBranch: prBaseBranch.trim() } : {}),
         remote: prRemote.trim() || 'origin',
         draft: prDraft,
+        cleanupWorktrees: cleanupAfterPr,
       });
       setPrResult(res);
-      pushNotification('success', 'Pull Request Created', res.prUrl ?? res.headBranch);
+      pushNotification('success', 'PR 已创建', res.prUrl ?? res.headBranch);
+      if (saveMemoryOnPr && selectedWorkspaceId !== null) {
+        try {
+          await appendWorkspaceMemoryConclusion({
+            workspaceId: selectedWorkspaceId,
+            sectionMarkdown: formatPlanPrMemoryMarkdown({
+              plan: res.plan,
+              baseBranch: res.baseBranch,
+              headBranch: res.headBranch,
+              prUrl: res.prUrl,
+              prNumber: res.prNumber,
+              prTitle,
+              prBody,
+            }),
+            loadWorkspaceMemory,
+            saveWorkspaceMemory,
+          });
+        } catch (memErr) {
+          pushNotification(
+            'warning',
+            '工作空间记忆保存失败',
+            memErr instanceof Error
+              ? memErr.message
+              : '无法将 PR 结论保存至工作空间记忆。',
+          );
+        }
+      }
     } catch (err) {
-      setAcceptanceError(err instanceof Error ? err.message : 'Failed to create pull request.');
+      setAcceptanceError(err instanceof Error ? err.message : '创建 PR 失败。');
     }
   }
 
+  const prResultCard =
+    prResult !== null ? (
+      <div className="subtask-card" style={{ borderColor: 'rgba(52, 211, 153, 0.4)' }}>
+        <strong style={{ fontSize: 12 }}>PR 已创建</strong>
+        <div style={{ fontSize: 12 }}>
+          {prResult.prUrl !== null && isSafeHttpUrl(prResult.prUrl) ? (
+            <a href={prResult.prUrl} target="_blank" rel="noopener noreferrer">
+              {prResult.prUrl}
+            </a>
+          ) : (
+            <span className="mono">{prResult.prUrl ?? `${prResult.headBranch} -> ${prResult.baseBranch}`}</span>
+          )}
+          {prResult.prNumber !== null ? ` (#${prResult.prNumber})` : ''}
+        </div>
+        <div className="form-hint mono">{prResult.commandRan}</div>
+      </div>
+    ) : null;
+
   return (
-    <div className="workbench-body" style={{ overflowY: 'auto' }}>
+    <div className="workbench-body" style={{ overflowY: 'auto', paddingBottom: 64 }}>
       {/* Header & Filter Bar */}
       <div
         style={{
@@ -354,11 +516,11 @@ export function TotalDiffTab({
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             <strong style={{ fontSize: 13 }}>{plan.title}</strong>
             <Badge variant={plan.status === 'merged' || plan.status === 'ready_to_merge' ? 'success' : 'info'}>
-              {plan.status}
+              {formatPlanStatus(plan.status)}
             </Badge>
             {dirtySnapshotCommit !== null ? (
               <Badge variant="warning" className="mono">
-                dirty_snapshot: {dirtySnapshotCommit.slice(0, 7)}
+                脏工作区快照: {dirtySnapshotCommit.slice(0, 7)}
               </Badge>
             ) : null}
           </div>
@@ -370,14 +532,14 @@ export function TotalDiffTab({
                 className={`tab-pill${diffMode === DiffModeEnum.Unified ? ' active' : ''}`}
                 onClick={() => setDiffMode(DiffModeEnum.Unified)}
               >
-                Unified
+                单栏对比
               </button>
               <button
                 type="button"
                 className={`tab-pill${diffMode === DiffModeEnum.SplitGitHub ? ' active' : ''}`}
                 onClick={() => setDiffMode(DiffModeEnum.SplitGitHub)}
               >
-                Split
+                双栏对比
               </button>
             </div>
           ) : null}
@@ -386,7 +548,7 @@ export function TotalDiffTab({
         {!isPostGc ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <select
-              aria-label="Diff subtask filter"
+              aria-label="按子任务筛选 Diff"
               className="select"
               style={{ flex: 1, padding: '4px 8px' }}
               value={localFilterSubtaskId}
@@ -396,10 +558,10 @@ export function TotalDiffTab({
                 onFilterSubtaskChange?.(next.length > 0 ? next : null);
               }}
             >
-              <option value="">All Integration Diff</option>
+              <option value="">全部子任务（集成总览 Diff）</option>
               {(detail?.subtasks ?? []).map((st) => (
                 <option key={st.id} value={st.id}>
-                  Subtask: {st.title} ({st.status})
+                  子任务：{st.title}（{formatSubtaskStatus(st.status)}）
                 </option>
               ))}
             </select>
@@ -411,7 +573,7 @@ export function TotalDiffTab({
               }}
             >
               <RefreshCw size={12} />
-              <span>Refresh</span>
+              <span>刷新</span>
             </Button>
           </div>
         ) : null}
@@ -434,17 +596,17 @@ export function TotalDiffTab({
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, color: 'var(--status-danger)' }}>
             <AlertTriangle size={15} />
-            <span>Merge Conflict Detected</span>
+            <span>检测到合并冲突</span>
           </div>
           {conflicts.map((conflict, idx) => (
             <div key={`${conflict.subtaskId}-${idx}`} style={{ fontSize: 12 }}>
               <div>
-                Subtask <code className="mono">{conflict.subtaskId}</code> ({conflict.subtaskBranch} →{' '}
-                {conflict.integrationBranch})
+                子任务 <code className="mono">{conflict.subtaskId}</code>（{conflict.subtaskBranch} →{' '}
+                {conflict.integrationBranch}）
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
                 {conflict.conflictFiles.map((file) => (
-                  <Badge key={file} variant="danger" className="mono">
+                  <Badge key={file} variant="danger" className="mono badge-wrap">
                     {file}
                   </Badge>
                 ))}
@@ -454,7 +616,7 @@ export function TotalDiffTab({
           {conflicts.length === 0 &&
             conflictSubtasks.map((st) => (
               <div key={st.id} style={{ fontSize: 12 }}>
-                Subtask <strong>{st.title}</strong> is in <code>merge_conflict</code> state.
+                子任务 <strong>{st.title}</strong> 当前处于「合并冲突」状态。
               </div>
             ))}
         </div>
@@ -465,53 +627,54 @@ export function TotalDiffTab({
         <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div
             className="subtask-card"
-            aria-label="Post-merge summary"
+            aria-label="清理后计划摘要"
             style={{ borderColor: 'rgba(52, 211, 153, 0.35)' }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <CheckCircle2 size={16} style={{ color: 'var(--status-success)' }} />
               <strong>
                 {plan.status === 'merged'
-                  ? 'Plan Merged & Worktrees Cleaned'
+                  ? '计划已合入且 Worktree 已清理'
                   : plan.status === 'cancelled'
-                    ? 'Plan Cancelled & Worktrees Cleaned'
-                    : 'Integration Worktree Cleaned (Post-GC)'}
+                    ? '计划已取消且 Worktree 已清理'
+                    : '集成 Worktree 已清理（GC 后摘要）'}
               </strong>
             </div>
             <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-              Integration worktree diffs are no longer queried after cleanup. Summary below reflects
-              persisted plan metadata.
+              Worktree 清理后将不再查询集成 Diff，以下展示已持久化的计划元数据摘要。
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-              {plan.targetBranch ? <Badge className="mono">target: {plan.targetBranch}</Badge> : null}
+              {plan.targetBranch ? <Badge className="mono badge-wrap">目标分支: {plan.targetBranch}</Badge> : null}
               {plan.integrationBranch ? (
-                <Badge className="mono">integration: {plan.integrationBranch}</Badge>
+                <Badge className="mono badge-wrap">集成分支: {plan.integrationBranch}</Badge>
               ) : null}
-              {plan.mergedAt ? <Badge variant="success">mergedAt: {plan.mergedAt}</Badge> : null}
+              {plan.mergedAt ? <Badge variant="success">合入时间: {plan.mergedAt}</Badge> : null}
               {detail?.integrationWorktree?.cleanedAt ? (
-                <Badge>cleanedAt: {detail.integrationWorktree.cleanedAt}</Badge>
+                <Badge>清理时间: {detail.integrationWorktree.cleanedAt}</Badge>
               ) : null}
             </div>
             {plan.deliverySummary ? (
               <div style={{ fontSize: 12 }}>
-                <strong>Delivery Summary:</strong> {plan.deliverySummary}
+                <strong>交付摘要：</strong> {plan.deliverySummary}
               </div>
             ) : null}
             {plan.verificationNotes ? (
               <div style={{ fontSize: 12 }}>
-                <strong>Verification Notes:</strong> {plan.verificationNotes}
+                <strong>校验说明：</strong> {plan.verificationNotes}
               </div>
             ) : null}
           </div>
 
           {mergeResult !== null ? (
             <div className="subtask-card">
-              <strong style={{ fontSize: 12 }}>Merge Output</strong>
+              <strong style={{ fontSize: 12 }}>合入结果</strong>
               <div className="mono" style={{ fontSize: 12 }}>
-                Commit: {mergeResult.mergedCommit} → {mergeResult.targetBranch}
+                提交: {mergeResult.mergedCommit} → {mergeResult.targetBranch}
               </div>
             </div>
           ) : null}
+
+          {prResultCard}
         </div>
       ) : (
         <div className="diff-viewer-wrap">
@@ -525,11 +688,11 @@ export function TotalDiffTab({
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {/* Diff File Stats */}
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-                <Badge className="mono">
+                <Badge className="mono badge-wrap">
                   {currentDiff.baseRef}..{currentDiff.headRef}
                 </Badge>
-                <Badge>{currentDiff.files.length} file(s)</Badge>
-                {currentDiff.truncated ? <Badge variant="warning">Truncated</Badge> : null}
+                <Badge>{currentDiff.files.length} 个变更文件</Badge>
+                {currentDiff.truncated ? <Badge variant="warning">已截断</Badge> : null}
               </div>
 
               {currentDiff.files.length > 0 ? (
@@ -549,9 +712,11 @@ export function TotalDiffTab({
                         fontSize: 12,
                       }}
                     >
-                      <span className="mono">{file.path}</span>
-                      <div style={{ display: 'flex', gap: 4 }}>
-                        <Badge>{file.status}</Badge>
+                      <span className="mono" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                        {file.path}
+                      </span>
+                      <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                        <Badge>{formatDiffFileStatus(file.status)}</Badge>
                         <Badge variant="success">+{file.additions}</Badge>
                         <Badge variant="danger">-{file.deletions}</Badge>
                       </div>
@@ -569,11 +734,11 @@ export function TotalDiffTab({
                 ) : (
                   <EmptyState
                     icon={<FileDiff size={22} />}
-                    title="No Code Changes"
+                    title="暂无代码变更"
                     description={
                       currentDiff.files.length > 0
-                        ? 'Stat-only view: no unified diff hunks returned.'
-                        : 'No diff changes recorded in this scope yet.'
+                        ? '仅统计视图：未返回详细 Unified Diff 内容。'
+                        : '当前筛选范围内暂无代码差异记录。'
                     }
                   />
                 )
@@ -624,7 +789,7 @@ export function TotalDiffTab({
               )}
             </div>
           ) : (
-            <div className="form-hint">Loading diff...</div>
+            <div className="form-hint">正在加载 Diff...</div>
           )}
         </div>
       )}
@@ -647,22 +812,7 @@ export function TotalDiffTab({
             </div>
           ) : null}
 
-          {prResult !== null ? (
-            <div className="subtask-card" style={{ borderColor: 'rgba(52, 211, 153, 0.4)' }}>
-              <strong style={{ fontSize: 12 }}>Pull Request Created</strong>
-              <div style={{ fontSize: 12 }}>
-                {prResult.prUrl !== null && isSafeHttpUrl(prResult.prUrl) ? (
-                  <a href={prResult.prUrl} target="_blank" rel="noopener noreferrer">
-                    {prResult.prUrl}
-                  </a>
-                ) : (
-                  <span className="mono">{prResult.prUrl ?? `${prResult.headBranch} -> ${prResult.baseBranch}`}</span>
-                )}
-                {prResult.prNumber !== null ? ` (#${prResult.prNumber})` : ''}
-              </div>
-              <div className="form-hint mono">{prResult.commandRan}</div>
-            </div>
-          ) : null}
+          {prResultCard}
 
           <form
             onSubmit={(e) => {
@@ -671,41 +821,52 @@ export function TotalDiffTab({
             style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <strong style={{ fontSize: 12 }}>Merge Plan to Target Branch</strong>
+              <strong style={{ fontSize: 12 }}>合入主分支</strong>
               {plan.status !== 'ready_to_merge' ? (
-                <Badge variant="warning">Awaiting ready_to_merge</Badge>
+                <Badge variant="warning">等待进入「待合入」状态</Badge>
               ) : null}
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '140px 1fr', gap: 6 }}>
               <select
-                aria-label="Merge strategy"
+                aria-label="合并策略"
                 className="select"
                 value={mergeStrategy}
                 onChange={(e) => setMergeStrategy(e.target.value as MergeStrategy)}
               >
                 {MERGE_STRATEGIES.map((s) => (
                   <option key={s} value={s}>
-                    {s}
+                    {formatMergeStrategy(s)}
                   </option>
                 ))}
               </select>
               <input
-                aria-label="Merge commit message"
+                aria-label="合并提交说明"
                 className="input"
-                placeholder="Optional merge commit message..."
+                placeholder="可选：填写合并提交说明..."
                 value={mergeMessage}
                 onChange={(e) => setMergeMessage(e.target.value)}
               />
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11 }}>
-                <input
-                  type="checkbox"
-                  checked={cleanupAfterMerge}
-                  onChange={(e) => setCleanupAfterMerge(e.target.checked)}
-                />
-                <span>Cleanup worktrees after merge</span>
-              </label>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11 }}>
+                  <input
+                    type="checkbox"
+                    checked={cleanupAfterMerge}
+                    onChange={(e) => setCleanupAfterMerge(e.target.checked)}
+                  />
+                  <span>合入后自动清理计划 Worktree</span>
+                </label>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11 }}>
+                  <input
+                    type="checkbox"
+                    aria-label="合入后将本次结论沉淀至工作空间记忆"
+                    checked={saveMemoryOnMerge}
+                    onChange={(e) => setSaveMemoryOnMerge(e.target.checked)}
+                  />
+                  <span>将本次结论沉淀至工作空间记忆</span>
+                </label>
+              </div>
               <Button
                 type="submit"
                 size="sm"
@@ -714,7 +875,7 @@ export function TotalDiffTab({
                 disabled={plan.status !== 'ready_to_merge'}
               >
                 <GitMerge size={12} />
-                <span>Merge Plan</span>
+                <span>合入主分支</span>
               </Button>
             </div>
           </form>
@@ -731,47 +892,68 @@ export function TotalDiffTab({
               gap: 8,
             }}
           >
-            <strong style={{ fontSize: 12 }}>Create Pull Request</strong>
+            <strong style={{ fontSize: 12 }}>创建 Pull Request</strong>
             <input
-              aria-label="PR title"
+              aria-label="PR 标题"
               className="input"
-              placeholder="PR title"
+              placeholder="PR 标题"
               value={prTitle}
               onChange={(e) => setPrTitle(e.target.value)}
             />
             <textarea
-              aria-label="PR body"
+              aria-label="PR 描述"
               className="textarea"
               style={{ minHeight: 54 }}
-              placeholder="PR description..."
+              placeholder="填写 PR 描述..."
               value={prBody}
               onChange={(e) => setPrBody(e.target.value)}
             />
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 120px', gap: 6 }}>
               <input
-                aria-label="PR base branch"
+                aria-label="PR 目标分支"
                 className="input mono"
-                placeholder="Base branch (e.g. main)"
+                placeholder="目标分支（例如 main）"
                 value={prBaseBranch}
                 onChange={(e) => setPrBaseBranch(e.target.value)}
               />
               <input
-                aria-label="PR remote"
+                aria-label="PR 远程仓库"
                 className="input mono"
                 placeholder="origin"
                 value={prRemote}
                 onChange={(e) => setPrRemote(e.target.value)}
               />
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11 }}>
-                <input
-                  type="checkbox"
-                  checked={prDraft}
-                  onChange={(e) => setPrDraft(e.target.checked)}
-                />
-                <span>Draft PR</span>
-              </label>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11 }}>
+                    <input
+                      type="checkbox"
+                      checked={prDraft}
+                      onChange={(e) => setPrDraft(e.target.checked)}
+                    />
+                    <span>草稿 PR</span>
+                  </label>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11 }}>
+                    <input
+                      type="checkbox"
+                      checked={cleanupAfterPr}
+                      onChange={(e) => setCleanupAfterPr(e.target.checked)}
+                    />
+                    <span>创建 PR 后自动清理计划 Worktree</span>
+                  </label>
+                </div>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11 }}>
+                  <input
+                    type="checkbox"
+                    aria-label="创建 PR 后将本次结论沉淀至工作空间记忆"
+                    checked={saveMemoryOnPr}
+                    onChange={(e) => setSaveMemoryOnPr(e.target.checked)}
+                  />
+                  <span>将本次结论沉淀至工作空间记忆</span>
+                </label>
+              </div>
               <Button
                 type="submit"
                 size="sm"
@@ -779,7 +961,7 @@ export function TotalDiffTab({
                 disabled={plan.status !== 'ready_to_merge'}
               >
                 <GitPullRequest size={12} />
-                <span>Create PR</span>
+                <span>创建 PR</span>
               </Button>
             </div>
           </form>

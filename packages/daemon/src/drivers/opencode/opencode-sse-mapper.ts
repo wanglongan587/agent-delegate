@@ -15,11 +15,24 @@ export interface OpenCodeSseEvent {
   readonly properties: Record<string, unknown>;
 }
 
+export interface OpenCodeSseMapperState {
+  readonly partTypes: Map<string, string>;
+  readonly emittedText: Map<string, string>;
+}
+
+export function createOpenCodeSseMapperState(): OpenCodeSseMapperState {
+  return {
+    partTypes: new Map(),
+    emittedText: new Map(),
+  };
+}
+
 export interface OpenCodeMapperContext {
   readonly runId: string;
   readonly sessionId: string;
   /** Native session id this turn is bound to; `null` until `POST /session` returned. */
   readonly sessionIdFilter: string | null;
+  readonly state?: OpenCodeSseMapperState;
 }
 
 export type OpenCodeMappedResult =
@@ -45,6 +58,8 @@ export interface OpenCodePermissionRecord {
   readonly permission: string;
   readonly patterns: readonly string[];
   readonly command: string;
+  readonly metadata: Record<string, unknown>;
+  readonly targetPaths: readonly string[];
   readonly toolCallId: string | null;
   readonly messageId: string | null;
 }
@@ -110,6 +125,9 @@ export function mapServeEvent(raw: OpenCodeSseEvent, rawPointer: RawLogPointer, 
     case 'message.part.updated':
       return mapPartUpdated(props, rawPointer, ctx);
 
+    case 'message.part.delta':
+      return mapPartDelta(props, ctx);
+
     case 'permission.asked': {
       const record = parsePermissionRecord(props);
       return record === null ? { kind: 'ignored' } : { kind: 'permission', record };
@@ -128,28 +146,87 @@ function normalizeSseEvent(raw: OpenCodeSseEvent): OpenCodeSseEvent | null {
   return { type: raw.type, properties: props };
 }
 
+function emitStreamingTextDelta(
+  partType: 'reasoning' | 'text',
+  delta: string,
+  ctx: OpenCodeMapperContext,
+): OpenCodeMappedResult {
+  const eventType = partType === 'reasoning' ? 'thinking_delta' : 'text_delta';
+  return {
+    kind: 'events',
+    events: [createCanonicalEvent({ type: eventType, delta, ...base(ctx) })],
+  };
+}
+
+function mapPartDelta(props: Record<string, unknown>, ctx: OpenCodeMapperContext): OpenCodeMappedResult {
+  const partId = str(props['partID']) || str(props['partId']);
+  const field = str(props['field']);
+  const delta = str(props['delta']);
+  if (delta.length === 0) {
+    return { kind: 'ignored' };
+  }
+  if (field.length > 0 && field !== 'text' && field !== 'reasoning' && field !== 'thinking') {
+    return { kind: 'ignored' };
+  }
+  const knownType = partId.length > 0 ? ctx.state?.partTypes.get(partId) : undefined;
+  const partType =
+    knownType ??
+    (field === 'reasoning' || field === 'thinking'
+      ? 'reasoning'
+      : field === 'text' || field === ''
+        ? 'text'
+        : '');
+  if (partType !== 'text' && partType !== 'reasoning') {
+    return { kind: 'ignored' };
+  }
+  if (partId.length > 0 && ctx.state !== undefined) {
+    const prev = ctx.state.emittedText.get(partId) ?? '';
+    ctx.state.emittedText.set(partId, prev + delta);
+  }
+  return emitStreamingTextDelta(partType, delta, ctx);
+}
+
 function mapPartUpdated(props: Record<string, unknown>, rawPointer: RawLogPointer, ctx: OpenCodeMapperContext): OpenCodeMappedResult {
   const part = props['part'];
   if (!isRecord(part)) {
     return { kind: 'ignored' };
   }
+  const partId = str(part['id']);
   const partType = str(part['type']);
   const delta = str(props['delta']);
 
-  if (partType === 'reasoning') {
-    const text = delta.length > 0 ? delta : str(part['text']);
-    if (text.length === 0) {
-      return { kind: 'ignored' };
-    }
-    return { kind: 'events', events: [createCanonicalEvent({ type: 'thinking_delta', delta: text, ...base(ctx) })] };
+  if (partId.length > 0 && ctx.state !== undefined && partType.length > 0) {
+    ctx.state.partTypes.set(partId, partType);
   }
 
-  if (partType === 'text') {
-    const text = delta.length > 0 ? delta : str(part['text']);
+  if (partType === 'reasoning' || partType === 'text') {
+    const fullText = str(part['text']);
+    if (ctx.state !== undefined && partId.length > 0) {
+      const prev = ctx.state.emittedText.get(partId) ?? '';
+      if (delta.length > 0) {
+        if (fullText.length > 0 && prev === fullText) {
+          return { kind: 'ignored' };
+        }
+        const next = fullText.startsWith(prev + delta) ? fullText : prev + delta;
+        ctx.state.emittedText.set(partId, next);
+        return emitStreamingTextDelta(partType, delta, ctx);
+      }
+      if (fullText.length === 0 || fullText === prev || prev.startsWith(fullText)) {
+        return { kind: 'ignored' };
+      }
+      const textToEmit = fullText.startsWith(prev) ? fullText.slice(prev.length) : fullText;
+      if (textToEmit.length === 0) {
+        return { kind: 'ignored' };
+      }
+      ctx.state.emittedText.set(partId, fullText);
+      return emitStreamingTextDelta(partType, textToEmit, ctx);
+    }
+
+    const text = delta.length > 0 ? delta : fullText;
     if (text.length === 0) {
       return { kind: 'ignored' };
     }
-    return { kind: 'events', events: [createCanonicalEvent({ type: 'text_delta', delta: text, ...base(ctx) })] };
+    return emitStreamingTextDelta(partType, text, ctx);
   }
 
   if (partType === 'step-finish') {
@@ -231,6 +308,22 @@ function mapPartUpdated(props: Record<string, unknown>, rawPointer: RawLogPointe
   return { kind: 'ignored' };
 }
 
+const OPENCODE_PATH_METADATA_KEYS = [
+  'filepath',
+  'filePath',
+  'file_path',
+  'path',
+  'paths',
+  'target_file',
+  'targetFile',
+  'target_path',
+  'targetPath',
+  'parentDir',
+  'directory',
+  'dir',
+  'files',
+] as const;
+
 export function parsePermissionRecord(props: Record<string, unknown>): OpenCodePermissionRecord | null {
   const id = str(props['id']);
   const sessionId = str(props['sessionID']);
@@ -241,7 +334,32 @@ export function parsePermissionRecord(props: Record<string, unknown>): OpenCodeP
   const rawPatterns = Array.isArray(props['patterns']) ? props['patterns'] : [];
   const patterns = rawPatterns.filter((p): p is string => typeof p === 'string');
   const metadata = isRecord(props['metadata']) ? props['metadata'] : {};
-  const command = str(metadata['command']) || patterns.join(' ');
+  const category = categorizeTool(permission);
+  const command =
+    category === 'bash'
+      ? str(metadata['command']) || patterns.join(' ')
+      : str(metadata['command']);
+
+  const targetSet = new Set<string>();
+  const addTrimmed = (v: unknown): void => {
+    if (typeof v === 'string') {
+      const trimmed = v.trim();
+      if (trimmed.length > 0) {
+        targetSet.add(trimmed);
+      }
+    } else if (Array.isArray(v)) {
+      for (const item of v) {
+        addTrimmed(item);
+      }
+    }
+  };
+  for (const key of OPENCODE_PATH_METADATA_KEYS) {
+    addTrimmed(metadata[key]);
+  }
+  if (category !== 'bash') {
+    addTrimmed(patterns);
+  }
+
   const tool = isRecord(props['tool']) ? props['tool'] : null;
   return {
     id,
@@ -249,6 +367,8 @@ export function parsePermissionRecord(props: Record<string, unknown>): OpenCodeP
     permission,
     patterns,
     command,
+    metadata,
+    targetPaths: [...targetSet],
     toolCallId: tool !== null ? str(tool['callID']) || null : null,
     messageId: tool !== null ? str(tool['messageID']) || null : null,
   };

@@ -1122,5 +1122,365 @@ describe('WorktreeManager', () => {
           err.code === 'PR_CREATION_FAILED',
       );
     });
+
+    it('AUD-P1-04: allows merge_conflict resolution via merging integration/<planId> without flagging prior merged files while still catching unauthorized edits', async () => {
+      const root = createTempDir('wt-p1-04-');
+      const statePaths = createState(root);
+      const { repoPath } = createGitRepo(root);
+      fs.writeFileSync(path.join(repoPath, 'src', 'shared.ts'), 'export const v = 0;\n', 'utf8');
+      gitSync(repoPath, ['add', 'src/shared.ts']);
+      gitSync(repoPath, ['commit', '-m', 'add shared']);
+      const manager = new WorktreeManager({ statePaths });
+
+      const integration = await manager.createIntegrationWorktree({
+        planId: 'plan_mc_res',
+        repoPath,
+      });
+      const sub1 = await manager.createSubtaskWorktree({
+        planId: 'plan_mc_res',
+        subtaskId: 'st_1',
+        repoPath,
+        integrationWorktreePath: integration.integrationWorktreePath,
+        integrationBranch: integration.integrationBranch,
+      });
+      const sub2 = await manager.createSubtaskWorktree({
+        planId: 'plan_mc_res',
+        subtaskId: 'st_2',
+        repoPath,
+        integrationWorktreePath: integration.integrationWorktreePath,
+        integrationBranch: integration.integrationBranch,
+      });
+
+      // st_1 modifies both other.txt and src/shared.ts and merges into integration.
+      fs.writeFileSync(path.join(sub1.subtaskWorktreePath, 'other.txt'), 'from st_1\n', 'utf8');
+      fs.writeFileSync(
+        path.join(sub1.subtaskWorktreePath, 'src', 'shared.ts'),
+        'export const v = 1;\n',
+        'utf8',
+      );
+      const merge1 = await manager.acceptAndMergeSubtask({
+        planId: 'plan_mc_res',
+        subtaskId: 'st_1',
+        repoPath,
+        integrationWorktreePath: integration.integrationWorktreePath,
+        integrationBranch: integration.integrationBranch,
+        subtaskWorktreePath: sub1.subtaskWorktreePath,
+        subtaskBranch: sub1.subtaskBranch,
+        baseCommit: sub1.baseCommit,
+        allowPaths: ['other.txt', 'src/shared.ts'],
+      });
+      assert.equal(merge1.outcome, 'merged');
+
+      // st_2 (restricted to src/shared.ts) creates a conflicting edit and hits merge_conflict.
+      fs.writeFileSync(
+        path.join(sub2.subtaskWorktreePath, 'src', 'shared.ts'),
+        'export const v = 2;\n',
+        'utf8',
+      );
+      gitSync(sub2.subtaskWorktreePath, ['add', 'src/shared.ts']);
+      gitSync(sub2.subtaskWorktreePath, ['commit', '-m', 'st_2 edit']);
+
+      const conflict = await manager.acceptAndMergeSubtask({
+        planId: 'plan_mc_res',
+        subtaskId: 'st_2',
+        repoPath,
+        integrationWorktreePath: integration.integrationWorktreePath,
+        integrationBranch: integration.integrationBranch,
+        subtaskWorktreePath: sub2.subtaskWorktreePath,
+        subtaskBranch: sub2.subtaskBranch,
+        baseCommit: sub2.baseCommit,
+        allowPaths: ['src/shared.ts'],
+      });
+      assert.equal(conflict.outcome, 'merge_conflict');
+
+      // st_2 resolves conflict by merging integration/<planId> into subtask branch.
+      try {
+        gitSync(sub2.subtaskWorktreePath, ['merge', integration.integrationBranch]);
+      } catch {
+        // Expected conflict on src/shared.ts
+      }
+      fs.writeFileSync(
+        path.join(sub2.subtaskWorktreePath, 'src', 'shared.ts'),
+        'export const v = 3;\n',
+        'utf8',
+      );
+      gitSync(sub2.subtaskWorktreePath, ['add', 'src/shared.ts']);
+      gitSync(sub2.subtaskWorktreePath, ['commit', '--no-edit']);
+
+      // verifySubtaskAllowPaths + getSubtaskDiff + retry acceptAndMergeSubtask must ALL succeed
+      // without falsely flagging other.txt from st_1!
+      const allowRes = await manager.verifySubtaskAllowPaths({
+        subtaskWorktreePath: sub2.subtaskWorktreePath,
+        baseCommit: sub2.baseCommit,
+        allowPaths: ['src/shared.ts'],
+        integrationBranch: integration.integrationBranch,
+      });
+      assert.equal(allowRes.ok, true);
+      assert.deepEqual(allowRes.changedPaths, ['src/shared.ts']);
+      assert.notEqual(allowRes.effectiveBaseCommit, sub2.baseCommit);
+
+      const diffRes = await manager.getSubtaskDiff({
+        repoPath,
+        integrationWorktreePath: integration.integrationWorktreePath,
+        subtaskWorktreePath: sub2.subtaskWorktreePath,
+        subtaskBranch: sub2.subtaskBranch,
+        baseCommit: sub2.baseCommit,
+        integrationBranch: integration.integrationBranch,
+      });
+      assert.deepEqual(
+        diffRes.files.map((f) => f.path),
+        ['src/shared.ts'],
+      );
+
+      const retryMerge = await manager.acceptAndMergeSubtask({
+        planId: 'plan_mc_res',
+        subtaskId: 'st_2',
+        repoPath,
+        integrationWorktreePath: integration.integrationWorktreePath,
+        integrationBranch: integration.integrationBranch,
+        subtaskWorktreePath: sub2.subtaskWorktreePath,
+        subtaskBranch: sub2.subtaskBranch,
+        baseCommit: sub2.baseCommit,
+        allowPaths: ['src/shared.ts'],
+        cleanupSubtaskWorktree: false,
+      });
+      assert.equal(retryMerge.outcome, 'merged');
+
+      // Even after merge with cleanupSubtaskWorktree: false, getSubtaskDiff with updated baseCommit must remain non-empty.
+      const postMergeDiff = await manager.getSubtaskDiff({
+        repoPath,
+        integrationWorktreePath: integration.integrationWorktreePath,
+        subtaskWorktreePath: sub2.subtaskWorktreePath,
+        subtaskBranch: sub2.subtaskBranch,
+        baseCommit: allowRes.effectiveBaseCommit,
+        integrationBranch: integration.integrationBranch,
+      });
+      assert.deepEqual(
+        postMergeDiff.files.map((f) => f.path),
+        ['src/shared.ts'],
+      );
+
+      // Verify an unauthorized edit to other.txt AFTER conflict-resolution merge IS still caught!
+      fs.writeFileSync(path.join(sub2.subtaskWorktreePath, 'other.txt'), 'tampered\n', 'utf8');
+      const tamperCheck = await manager.verifySubtaskAllowPaths({
+        subtaskWorktreePath: sub2.subtaskWorktreePath,
+        baseCommit: sub2.baseCommit,
+        allowPaths: ['src/shared.ts'],
+        integrationBranch: integration.integrationBranch,
+      });
+      assert.equal(tamperCheck.ok, false);
+      assert.deepEqual(tamperCheck.outOfScopePaths, ['other.txt']);
+    });
+
+    it('AUD-P2-01: captures untracked worktreeInitHook baseline outside worktree, ignores unchanged hook artifacts across instances, excludes them from commits/diffs, and catches modifications', async () => {
+      const root = createTempDir('wt-p2-01-');
+      const statePaths = createState(root);
+      const { repoPath } = createGitRepo(root);
+      const outsideDir = path.join(root, 'outside-cache');
+      fs.mkdirSync(outsideDir, { recursive: true });
+      fs.writeFileSync(path.join(outsideDir, 'cached.bin'), 'cache', 'utf8');
+
+      const manager = new WorktreeManager({ statePaths });
+      const integration = await manager.createIntegrationWorktree({
+        planId: 'plan_hook_base',
+        repoPath,
+      });
+
+      const outsideDirJson = JSON.stringify(outsideDir).replace(/"/g, "'");
+      const hookCmd =
+        process.platform === 'win32'
+          ? `node -e "const fs=require('fs');fs.writeFileSync('.hook-artifact','ok');"`
+          : `node -e "const fs=require('fs');fs.writeFileSync('.hook-artifact','ok');fs.symlinkSync(${outsideDirJson},'ext-cache');"`;
+
+      const sub = await manager.createSubtaskWorktree({
+        planId: 'plan_hook_base',
+        subtaskId: 'st_hook',
+        repoPath,
+        integrationWorktreePath: integration.integrationWorktreePath,
+        integrationBranch: integration.integrationBranch,
+        worktreeInitHook: hookCmd,
+      });
+
+      // Baseline file exists in <worktreesDir>/.baselines/<planId>/<subtaskId>.json
+      const baselineFile = path.join(
+        statePaths.worktreesDir,
+        '.baselines',
+        'plan_hook_base',
+        'st_hook.json',
+      );
+      assert.equal(fs.existsSync(baselineFile), true);
+
+      // Fresh WorktreeManager instance (simulating daemon restart) honors persisted baseline.
+      const restartedManager = new WorktreeManager({ statePaths });
+      const cleanAllow = await restartedManager.verifySubtaskAllowPaths({
+        subtaskWorktreePath: sub.subtaskWorktreePath,
+        baseCommit: sub.baseCommit,
+        allowPaths: ['src/app.ts'],
+      });
+      assert.equal(cleanAllow.ok, true);
+      assert.deepEqual(cleanAllow.changedPaths, []);
+
+      // Subtask edits allowed src/app.ts -> getSubtaskDiff and acceptAndMergeSubtask exclude hook artifacts!
+      fs.writeFileSync(path.join(sub.subtaskWorktreePath, 'src', 'app.ts'), 'export const app = 99;\n', 'utf8');
+      const diff = await restartedManager.getSubtaskDiff({
+        repoPath,
+        integrationWorktreePath: integration.integrationWorktreePath,
+        subtaskWorktreePath: sub.subtaskWorktreePath,
+        subtaskBranch: sub.subtaskBranch,
+        baseCommit: sub.baseCommit,
+      });
+      assert.deepEqual(
+        diff.files.map((f) => f.path),
+        ['src/app.ts'],
+      );
+
+      // Modifying .hook-artifact IS caught as outOfScopePaths.
+      fs.writeFileSync(path.join(sub.subtaskWorktreePath, '.hook-artifact'), 'modified!', 'utf8');
+      const modifiedCheck = await restartedManager.verifySubtaskAllowPaths({
+        subtaskWorktreePath: sub.subtaskWorktreePath,
+        baseCommit: sub.baseCommit,
+        allowPaths: ['src/app.ts'],
+      });
+      assert.equal(modifiedCheck.ok, false);
+      assert.deepEqual(modifiedCheck.outOfScopePaths, ['.hook-artifact']);
+
+      // Restore .hook-artifact to original content -> allow check passes and merge does NOT commit hook artifacts.
+      fs.writeFileSync(path.join(sub.subtaskWorktreePath, '.hook-artifact'), 'ok', 'utf8');
+      const mergeRes = await restartedManager.acceptAndMergeSubtask({
+        planId: 'plan_hook_base',
+        subtaskId: 'st_hook',
+        repoPath,
+        integrationWorktreePath: integration.integrationWorktreePath,
+        integrationBranch: integration.integrationBranch,
+        subtaskWorktreePath: sub.subtaskWorktreePath,
+        subtaskBranch: sub.subtaskBranch,
+        baseCommit: sub.baseCommit,
+        allowPaths: ['src/app.ts'],
+      });
+      assert.equal(mergeRes.outcome, 'merged');
+      assert.equal(fs.existsSync(path.join(integration.integrationWorktreePath, '.hook-artifact')), false);
+      assert.equal(fs.existsSync(path.join(integration.integrationWorktreePath, 'ext-cache')), false);
+      assert.equal(fs.existsSync(baselineFile), false);
+    });
+
+    it('AUD-P2-01: preserves sibling subtask untracked baselines across single-subtask merge, cleanup, and failed creation', async () => {
+      const root = createTempDir('wt-p2-01-multi-');
+      const statePaths = createState(root);
+      const { repoPath } = createGitRepo(root);
+      const manager = new WorktreeManager({ statePaths });
+
+      const integration = await manager.createIntegrationWorktree({
+        planId: 'plan_hook_multi',
+        repoPath,
+      });
+
+      const hookCmd = `node -e "const fs=require('fs');fs.writeFileSync('.hook-cache','ok');"`;
+      const sub1 = await manager.createSubtaskWorktree({
+        planId: 'plan_hook_multi',
+        subtaskId: 'st_1',
+        repoPath,
+        integrationWorktreePath: integration.integrationWorktreePath,
+        integrationBranch: integration.integrationBranch,
+        worktreeInitHook: hookCmd,
+      });
+      const sub2 = await manager.createSubtaskWorktree({
+        planId: 'plan_hook_multi',
+        subtaskId: 'st_2',
+        repoPath,
+        integrationWorktreePath: integration.integrationWorktreePath,
+        integrationBranch: integration.integrationBranch,
+        worktreeInitHook: hookCmd,
+      });
+      const sub3 = await manager.createSubtaskWorktree({
+        planId: 'plan_hook_multi',
+        subtaskId: 'st_3',
+        repoPath,
+        integrationWorktreePath: integration.integrationWorktreePath,
+        integrationBranch: integration.integrationBranch,
+        worktreeInitHook: hookCmd,
+      });
+
+      const planBaselinesDir = path.join(statePaths.worktreesDir, '.baselines', 'plan_hook_multi');
+      const b1 = path.join(planBaselinesDir, 'st_1.json');
+      const b2 = path.join(planBaselinesDir, 'st_2.json');
+      const b3 = path.join(planBaselinesDir, 'st_3.json');
+      assert.equal(fs.existsSync(b1), true);
+      assert.equal(fs.existsSync(b2), true);
+      assert.equal(fs.existsSync(b3), true);
+
+      // Merge st_1 -> st_1 baseline removed, sibling st_2 and st_3 baselines preserved.
+      fs.writeFileSync(path.join(sub1.subtaskWorktreePath, 'src', 'a.ts'), 'export const a = 2;\n', 'utf8');
+      const merge1 = await manager.acceptAndMergeSubtask({
+        planId: 'plan_hook_multi',
+        subtaskId: 'st_1',
+        repoPath,
+        integrationWorktreePath: integration.integrationWorktreePath,
+        integrationBranch: integration.integrationBranch,
+        subtaskWorktreePath: sub1.subtaskWorktreePath,
+        subtaskBranch: sub1.subtaskBranch,
+        baseCommit: sub1.baseCommit,
+        allowPaths: ['src/a.ts'],
+      });
+      assert.equal(merge1.outcome, 'merged');
+      assert.equal(fs.existsSync(b1), false);
+      assert.equal(fs.existsSync(b2), true);
+      assert.equal(fs.existsSync(b3), true);
+
+      // Cleanup st_3 -> st_3 baseline removed, sibling st_2 baseline preserved.
+      await manager.cleanupSubtaskWorktree({
+        planId: 'plan_hook_multi',
+        subtaskId: 'st_3',
+        repoPath,
+        subtaskWorktreePath: sub3.subtaskWorktreePath,
+        subtaskBranch: sub3.subtaskBranch,
+      });
+      assert.equal(fs.existsSync(b3), false);
+      assert.equal(fs.existsSync(b2), true);
+
+      // Failed createSubtaskWorktree for st_4 -> st_4 cleaned up, sibling st_2 baseline preserved.
+      await assert.rejects(
+        () =>
+          manager.createSubtaskWorktree({
+            planId: 'plan_hook_multi',
+            subtaskId: 'st_4',
+            repoPath,
+            integrationWorktreePath: integration.integrationWorktreePath,
+            integrationBranch: integration.integrationBranch,
+            worktreeInitHook: `node -e "const fs=require('fs');fs.writeFileSync('.hook-cache','fail');process.exit(1);"`,
+          }),
+        (err: unknown) =>
+          err instanceof WorktreeManagerError && err.code === 'WORKTREE_INIT_HOOK_FAILED',
+      );
+      assert.equal(fs.existsSync(path.join(planBaselinesDir, 'st_4.json')), false);
+      assert.equal(fs.existsSync(b2), true);
+
+      // st_2 edits allowed src/b.ts -> verifySubtaskAllowPaths ignores .hook-cache and merges cleanly.
+      fs.writeFileSync(path.join(sub2.subtaskWorktreePath, 'src', 'b.ts'), 'export const b = 1;\n', 'utf8');
+      const allow2 = await manager.verifySubtaskAllowPaths({
+        subtaskWorktreePath: sub2.subtaskWorktreePath,
+        baseCommit: sub2.baseCommit,
+        allowPaths: ['src/b.ts'],
+        planId: 'plan_hook_multi',
+        subtaskId: 'st_2',
+      });
+      assert.equal(allow2.ok, true);
+      assert.deepEqual(allow2.outOfScopePaths, []);
+      assert.deepEqual(allow2.changedPaths, ['src/b.ts']);
+
+      const merge2 = await manager.acceptAndMergeSubtask({
+        planId: 'plan_hook_multi',
+        subtaskId: 'st_2',
+        repoPath,
+        integrationWorktreePath: integration.integrationWorktreePath,
+        integrationBranch: integration.integrationBranch,
+        subtaskWorktreePath: sub2.subtaskWorktreePath,
+        subtaskBranch: sub2.subtaskBranch,
+        baseCommit: sub2.baseCommit,
+        allowPaths: ['src/b.ts'],
+      });
+      assert.equal(merge2.outcome, 'merged');
+      assert.equal(fs.existsSync(b2), false);
+      assert.equal(fs.existsSync(planBaselinesDir), false);
+    });
   });
 });

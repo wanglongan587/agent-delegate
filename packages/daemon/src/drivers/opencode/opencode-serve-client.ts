@@ -11,6 +11,7 @@ import { SseFrameParser, parseSseJson, type SseFrame } from './sse-parser.js';
  * Routes used (all with `Authorization: Basic base64(<user>:<password>)`):
  *   GET  /event                          -> text/event-stream (SSE)
  *   POST /session                        -> { id, title, directory, time }
+ *   GET  /session/<id>                   -> { id, title, directory, time } | 404
  *   POST /session/<id>/prompt_async      -> 204
  *   POST /session/<id>/abort             -> { aborted: true }
  *   POST /permission/<id>/reply          -> { resolved: true, id, reply }
@@ -235,8 +236,8 @@ export class OpenCodeServeClient {
     return (await res.json()) as { healthy: boolean; version: string };
   }
 
-  /** `POST /session` — body `{id?, title}`; returns the (created or resumed) session. */
-  async createSession(body: { id?: string; title: string }): Promise<OpenCodeSessionInfo> {
+  /** `POST /session` — body `{title}`; returns the newly created session. */
+  async createSession(body: { title: string }): Promise<OpenCodeSessionInfo> {
     const res = await this.request('POST', '/session', body);
     if (!res.ok) {
       throw new OpenCodeServeError('HTTP_ERROR', `POST /session -> ${res.status}`, res.status);
@@ -253,9 +254,32 @@ export class OpenCodeServeClient {
     };
   }
 
-  /** `POST /session/<id>/prompt_async` — body `{prompt}` -> 204. */
+  /** `GET /session/<id>` — returns the existing session or `null` on 404. */
+  async getSession(sessionId: string): Promise<OpenCodeSessionInfo | null> {
+    const res = await this.request('GET', `/session/${encodeURIComponent(sessionId)}`);
+    if (res.status === 404) {
+      return null;
+    }
+    if (!res.ok) {
+      throw new OpenCodeServeError('HTTP_ERROR', `GET /session/${sessionId} -> ${res.status}`, res.status);
+    }
+    const json = (await res.json()) as Record<string, unknown>;
+    const id = typeof json['id'] === 'string' ? json['id'] : '';
+    if (id.length === 0) {
+      throw new OpenCodeServeError('HTTP_ERROR', `GET /session/${sessionId} response is missing id`, res.status);
+    }
+    return {
+      id,
+      title: typeof json['title'] === 'string' ? json['title'] : '',
+      directory: typeof json['directory'] === 'string' ? json['directory'] : '',
+    };
+  }
+
+  /** `POST /session/<id>/prompt_async` — body `{parts: [{type: 'text', text}]}` -> 204. */
   async promptAsync(sessionId: string, prompt: string): Promise<void> {
-    const res = await this.request('POST', `/session/${encodeURIComponent(sessionId)}/prompt_async`, { prompt });
+    const res = await this.request('POST', `/session/${encodeURIComponent(sessionId)}/prompt_async`, {
+      parts: [{ type: 'text', text: prompt }],
+    });
     if (!res.ok && res.status !== 204) {
       throw new OpenCodeServeError('HTTP_ERROR', `POST /session/${sessionId}/prompt_async -> ${res.status}`, res.status);
     }

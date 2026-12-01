@@ -38,7 +38,7 @@ export function isSafeMarkdownHref(rawHref: string): boolean {
 function renderInlineMarkdown(text: string, keyPrefix: string): ReactNode[] {
   const nodes: ReactNode[] = [];
   const tokenRegex =
-    /(`[^`]+`)|(\*\*[^*\n]+?\*\*)|(__[^_\n]+?__)|(\[[^\]\n]+\]\([^)\n]+\))|(\*[^*\n]+?\*)|(_[^_\n]+?_)/g;
+    /(`[^`]+`)|(\*\*[^*\n]+?\*\*)|((?<![A-Za-z0-9_])__[^\s_](?:(?:[^\n_]|(?<=[A-Za-z0-9_])_(?=[A-Za-z0-9_]))*?[^\s_])?__(?![A-Za-z0-9_]))|(\[[^\]\n]+\]\([^)\n]+\))|(\*[^*\n]+?\*)|((?<![A-Za-z0-9_])_[^\s_](?:(?:[^\n_]|(?<=[A-Za-z0-9_])_(?=[A-Za-z0-9_]))*?[^\s_])?_(?![A-Za-z0-9_]))/g;
 
   let lastIndex = 0;
   let tokenIndex = 0;

@@ -9,7 +9,49 @@ import {
 } from '@agent-delegate/shared';
 import { type FormEvent, type ReactElement, useEffect, useState } from 'react';
 import { useAppStore } from '../../stores/app-store.js';
+import { usePlanStore } from '../../stores/plan-store.js';
 import { Badge, Button, Modal } from '../ui/index.js';
+
+const TERMINAL_PLAN_STATUSES = new Set(['merged', 'failed', 'cancelled']);
+const TERMINAL_SUBTASK_STATUSES = new Set(['merged', 'failed', 'cancelled']);
+
+function trustModeLabel(mode: TrustMode): string {
+  switch (mode) {
+    case 'strict':
+      return '严格模式';
+    case 'sandbox_smart':
+      return '智能沙箱';
+    case 'full_trust':
+      return '全信任';
+  }
+}
+
+function subtaskStatusLabel(status: string): string {
+  switch (status) {
+    case 'pending':
+      return '待执行';
+    case 'queued':
+      return '排队中';
+    case 'running':
+      return '执行中';
+    case 'verifying':
+      return '验证中';
+    case 'reviewing':
+      return '审查中';
+    case 'changes_requested':
+      return '待返工';
+    case 'ready_to_merge':
+      return '待合并';
+    case 'merged':
+      return '已合并';
+    case 'failed':
+      return '失败';
+    case 'cancelled':
+      return '已取消';
+    default:
+      return status;
+  }
+}
 
 export interface RosterModalProps {
   readonly open: boolean;
@@ -25,9 +67,15 @@ export function RosterModal({
   const rosterAgents = useAppStore((s) => s.rosterAgents);
   const skills = useAppStore((s) => s.skills);
   const doctorReport = useAppStore((s) => s.doctorReport);
+  const selectedWorkspaceId = useAppStore((s) => s.selectedWorkspaceId);
   const createRosterAgent = useAppStore((s) => s.createRosterAgent);
   const updateRosterAgent = useAppStore((s) => s.updateRosterAgent);
   const deleteRosterAgent = useAppStore((s) => s.deleteRosterAgent);
+
+  const plansByWorkspace = usePlanStore((s) => s.plansByWorkspace);
+  const planDetailsById = usePlanStore((s) => s.planDetailsById);
+  const loadWorkspacePlans = usePlanStore((s) => s.loadWorkspacePlans);
+  const loadPlanDetail = usePlanStore((s) => s.loadPlanDetail);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState('');
@@ -80,6 +128,51 @@ export function RosterModal({
     }
   }, [open]);
 
+  useEffect(() => {
+    if (!open || selectedWorkspaceId === null) {
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const currentPlans =
+          usePlanStore.getState().plansByWorkspace[selectedWorkspaceId] ??
+          (await loadWorkspacePlans(selectedWorkspaceId));
+        if (cancelled) return;
+        const missingActive = currentPlans.filter(
+          (p) =>
+            !TERMINAL_PLAN_STATUSES.has(p.status) &&
+            usePlanStore.getState().planDetailsById[p.id] === undefined,
+        );
+        await Promise.all(
+          missingActive.map((p) => loadPlanDetail(p.id).catch(() => undefined)),
+        );
+      } catch {
+        // Best-effort loading for active ephemeral display.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, selectedWorkspaceId, loadWorkspacePlans, loadPlanDetail]);
+
+  const workspacePlans =
+    selectedWorkspaceId !== null ? (plansByWorkspace[selectedWorkspaceId] ?? []) : [];
+  const activeEphemeralEntries = workspacePlans
+    .filter((plan) => !TERMINAL_PLAN_STATUSES.has(plan.status))
+    .flatMap((plan) => {
+      const subtasks = planDetailsById[plan.id]?.subtasks ?? [];
+      return subtasks
+        .filter(
+          (st) => !TERMINAL_SUBTASK_STATUSES.has(st.status) && st.ephemeralSpec !== null,
+        )
+        .map((st) => ({
+          plan,
+          subtask: st,
+          spec: st.ephemeralSpec!,
+        }));
+    });
+
   const adapterModels =
     doctorReport?.adapters.find((a) => a.adapterId === adapterId)?.availableModels ?? [];
 
@@ -87,7 +180,7 @@ export function RosterModal({
     event.preventDefault();
     const trimmedName = displayName.trim();
     if (trimmedName.length === 0) {
-      setError('Display name is required.');
+      setError('请填写角色显示名称。');
       return;
     }
 
@@ -113,7 +206,7 @@ export function RosterModal({
       }
       loadAgentIntoForm(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save roster agent.');
+      setError(err instanceof Error ? err.message : '保存角色失败。');
     } finally {
       setBusy(false);
     }
@@ -128,7 +221,7 @@ export function RosterModal({
         loadAgentIntoForm(null);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete roster agent.');
+      setError(err instanceof Error ? err.message : '删除角色失败。');
     } finally {
       setBusy(false);
     }
@@ -155,21 +248,21 @@ export function RosterModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Global Agent Roster"
-      subtitle="Manage reusable specialist agents, adapters, models, skills, and personal memos."
+      title="全局角色花名册"
+      subtitle="管理可复用的专业智能体角色、适配器、模型、技能挂载与角色个人记忆。"
       maxWidth={860}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Close
+            关闭
           </Button>
           {editingId !== null ? (
             <Button onClick={() => loadAgentIntoForm(null)} disabled={busy}>
-              New Agent Form
+              新建角色
             </Button>
           ) : null}
           <Button type="submit" form="roster-agent-form" variant="primary" loading={busy}>
-            {editingId !== null ? 'Update Agent' : 'Create Agent'}
+            {editingId !== null ? '更新角色' : '创建角色'}
           </Button>
         </>
       }
@@ -193,9 +286,9 @@ export function RosterModal({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <strong style={{ fontSize: 12 }}>Roster ({rosterAgents.length})</strong>
+            <strong style={{ fontSize: 12 }}>角色花名册（{rosterAgents.length}）</strong>
             <Button size="sm" onClick={() => loadAgentIntoForm(null)}>
-              + New
+              + 新建
             </Button>
           </div>
           {rosterAgents.map((agent) => (
@@ -221,12 +314,12 @@ export function RosterModal({
                 <Badge adapterId={agent.adapterId}>{agent.adapterId}</Badge>
               </div>
               <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                {agent.model ?? 'default model'} · {agent.defaultTrustMode}
-                {!agent.enabled ? ' · disabled' : ''}
+                {agent.model ?? '默认模型'} · {trustModeLabel(agent.defaultTrustMode)}
+                {!agent.enabled ? ' · 已禁用' : ''}
               </div>
               <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                 <Button size="sm" onClick={() => loadAgentIntoForm(agent)}>
-                  Edit
+                  编辑
                 </Button>
                 {onOpenAgentMemo ? (
                   <Button
@@ -235,7 +328,7 @@ export function RosterModal({
                       onOpenAgentMemo(agent.id);
                     }}
                   >
-                    Memo
+                    个人记忆
                   </Button>
                 ) : null}
                 <Button
@@ -246,7 +339,7 @@ export function RosterModal({
                     void handleDelete(agent.id);
                   }}
                 >
-                  Delete
+                  删除
                 </Button>
               </div>
             </div>
@@ -263,12 +356,12 @@ export function RosterModal({
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 80px', gap: 8 }}>
             <div className="form-field">
               <label htmlFor="roster-name-input" className="form-label">
-                Display Name
+                显示名称
               </label>
               <input
                 id="roster-name-input"
                 className="input"
-                placeholder="e.g. Backend Architect"
+                placeholder="例如：后端架构师"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 required
@@ -276,7 +369,7 @@ export function RosterModal({
             </div>
             <div className="form-field">
               <label htmlFor="roster-avatar-input" className="form-label">
-                Avatar
+                头像
               </label>
               <input
                 id="roster-avatar-input"
@@ -289,12 +382,12 @@ export function RosterModal({
 
           <div className="form-field">
             <label htmlFor="roster-specialty-input" className="form-label">
-              Specialty Summary
+              专长摘要
             </label>
             <input
               id="roster-specialty-input"
               className="input"
-              placeholder="e.g. API contracts, SQLite persistence, concurrency safety"
+              placeholder="例如：API 契约设计、SQLite 持久化、并发安全"
               value={specialtySummary}
               onChange={(e) => setSpecialtySummary(e.target.value)}
             />
@@ -303,7 +396,7 @@ export function RosterModal({
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
             <div className="form-field">
               <label htmlFor="roster-adapter-select" className="form-label">
-                Adapter
+                适配器
               </label>
               <select
                 id="roster-adapter-select"
@@ -321,13 +414,13 @@ export function RosterModal({
 
             <div className="form-field">
               <label htmlFor="roster-model-input" className="form-label">
-                Model (optional)
+                模型（选填）
               </label>
               <input
                 id="roster-model-input"
                 className="input mono"
                 list="roster-model-suggestions"
-                placeholder="default"
+                placeholder="默认模型"
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
               />
@@ -340,7 +433,7 @@ export function RosterModal({
 
             <div className="form-field">
               <label htmlFor="roster-trust-select" className="form-label">
-                Trust Mode
+                信任模式
               </label>
               <select
                 id="roster-trust-select"
@@ -350,7 +443,7 @@ export function RosterModal({
               >
                 {TRUST_MODES.map((m) => (
                   <option key={m} value={m}>
-                    {m}
+                    {trustModeLabel(m)}
                   </option>
                 ))}
               </select>
@@ -359,22 +452,22 @@ export function RosterModal({
 
           <div className="form-field">
             <label htmlFor="roster-persona-input" className="form-label">
-              Persona & Responsibility Prompt
+              人设与职责提示词
             </label>
             <textarea
               id="roster-persona-input"
               className="textarea"
-              placeholder="System persona and engineering boundaries..."
+              placeholder="输入系统人设与工程职责边界..."
               value={personaPrompt}
               onChange={(e) => setPersonaPrompt(e.target.value)}
             />
           </div>
 
           <div className="form-field">
-            <span className="form-label">Mounted Skills ({selectedSkillIds.length})</span>
+            <span className="form-label">已挂载技能（{selectedSkillIds.length}）</span>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
               {skills.length === 0 ? (
-                <span className="form-hint">No skills in library yet.</span>
+                <span className="form-hint">技能库中暂无技能。</span>
               ) : (
                 skills.map((skill) => (
                   <label
@@ -395,7 +488,7 @@ export function RosterModal({
           </div>
 
           <div className="form-field">
-            <span className="form-label">MCP Refs ({mcpRefs.length})</span>
+            <span className="form-label">MCP 服务引用（{mcpRefs.length}）</span>
             {mcpRefs.length > 0 ? (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                 {mcpRefs.map((ref) => (
@@ -403,7 +496,7 @@ export function RosterModal({
                     {ref.id} ({ref.transport})
                     <button
                       type="button"
-                      aria-label={`Remove MCP ${ref.id}`}
+                      aria-label={`移除 MCP ${ref.id}`}
                       onClick={() => setMcpRefs((prev) => prev.filter((r) => r.id !== ref.id))}
                       style={{
                         border: 'none',
@@ -432,7 +525,7 @@ export function RosterModal({
                 onChange={(e) => setNewMcpUrl(e.target.value)}
               />
               <Button size="sm" onClick={addHttpMcpRef}>
-                Add MCP
+                添加 MCP
               </Button>
             </div>
           </div>
@@ -443,10 +536,62 @@ export function RosterModal({
               checked={enabled}
               onChange={(e) => setEnabled(e.target.checked)}
             />
-            <span>Agent enabled</span>
+            <span>启用此角色</span>
           </label>
         </form>
       </div>
+
+      <section
+        aria-label="活跃临时角色"
+        style={{
+          marginTop: 12,
+          paddingTop: 12,
+          borderTop: '1px solid var(--border-subtle)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 8,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <strong style={{ fontSize: 12 }}>
+            活跃临时角色（{activeEphemeralEntries.length}）
+          </strong>
+          <span className="form-hint">只读 · 仅在当前执行计划子任务内生效</span>
+        </div>
+        {activeEphemeralEntries.length === 0 ? (
+          <div className="form-hint">当前工作空间的执行计划中暂无活跃的临时角色。</div>
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 8 }}>
+            {activeEphemeralEntries.map(({ plan, subtask, spec }) => (
+              <div
+                key={`${plan.id}:${subtask.id}`}
+                style={{
+                  padding: 8,
+                  borderRadius: 'var(--radius-md)',
+                  border: '1px solid var(--border-subtle)',
+                  background: 'var(--bg-elevated)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 4,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                  <strong style={{ fontSize: 12 }}>{spec.displayName}</strong>
+                  <Badge variant="purple">临时角色</Badge>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                  <Badge adapterId={spec.adapterId}>{spec.adapterId}</Badge>
+                  {spec.model ? <Badge className="mono">{spec.model}</Badge> : null}
+                  <Badge variant="info">{subtaskStatusLabel(subtask.status)}</Badge>
+                </div>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                  计划：{plan.title} · 子任务：{subtask.title}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
     </Modal>
   );
 }

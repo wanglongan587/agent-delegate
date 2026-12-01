@@ -625,4 +625,48 @@ describe('F20 DriverRunService (stub AgentDriver)', { timeout: 60_000 }, () => {
       await fx.dispose();
     }
   });
+
+  it('AUD-P0-03 & AUD-P0-05: forwards readOnly, trustMode, and workspaceBound to SandboxMounter configs', async () => {
+    const driver = makeStubDriver('claude-code', 'happy');
+    const fx = await makeFixture(driver);
+    try {
+      const roRun = await fx.service.create({
+        adapterId: 'claude-code',
+        prompt: 'read only',
+        readOnly: true,
+        trustMode: 'full_trust',
+        workspaceBound: true,
+      });
+      await waitForTerminal(fx.service, roRun.runId);
+      const roReq = driver.startCalls[0]!;
+      const roSandboxDir = roReq.sandboxDir!;
+      const codexToml = fs.readFileSync(path.join(roSandboxDir, 'codex-home', 'config.toml'), 'utf8');
+      assert.ok(codexToml.includes('approval_policy = "untrusted"'));
+      assert.ok(codexToml.includes('sandbox_mode = "read-only"'));
+      const ocConfig = JSON.parse(
+        fs.readFileSync(path.join(roSandboxDir, 'opencode-config', 'opencode.json'), 'utf8'),
+      ) as { permission: Record<string, string> };
+      assert.equal(ocConfig.permission['edit'], 'deny');
+      assert.equal(ocConfig.permission['bash'], 'deny');
+      assert.equal(ocConfig.permission['read'], 'allow');
+
+      const repolessRun = await fx.service.create({
+        adapterId: 'claude-code',
+        prompt: 'chat only',
+        workspaceBound: false,
+      });
+      await waitForTerminal(fx.service, repolessRun.runId);
+      const repolessSandboxDir = driver.startCalls[1]!.sandboxDir!;
+      const repolessToml = fs.readFileSync(path.join(repolessSandboxDir, 'codex-home', 'config.toml'), 'utf8');
+      assert.ok(repolessToml.includes('approval_policy = "untrusted"'));
+      assert.ok(repolessToml.includes('sandbox_mode = "read-only"'));
+      const repolessOc = JSON.parse(
+        fs.readFileSync(path.join(repolessSandboxDir, 'opencode-config', 'opencode.json'), 'utf8'),
+      ) as { permission: Record<string, string> };
+      assert.equal(repolessOc.permission['read'], 'deny');
+      assert.equal(repolessOc.permission['edit'], 'deny');
+    } finally {
+      await fx.dispose();
+    }
+  });
 });

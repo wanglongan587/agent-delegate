@@ -37,6 +37,7 @@ import type {
   UpdateChannelInput,
 } from '../db/repositories/channels.js';
 import type { RosterAgentsRepository } from '../db/repositories/roster-agents.js';
+import type { SkillsIndexRepository } from '../db/repositories/skills-index.js';
 import type { WorkspacesRepository } from '../db/repositories/workspaces.js';
 import { type DriverRunService, DriverRunServiceError } from '../server/driver-run-service.js';
 import { BUILTIN_ROOM_TEMPLATES } from '../services/builtin-presets.js';
@@ -50,6 +51,7 @@ import {
   type DeltaEnvelopeRunner,
   type GroupParticipant,
   parseAgentMentions,
+  parseSkillMentions,
 } from './delta-envelope.js';
 import type { GroupRouter } from './group-router.js';
 
@@ -61,6 +63,7 @@ export interface GroupServiceOptions {
   readonly messagesRepo: MessagesRepository;
   readonly roomAgentSessionsRepo: RoomAgentSessionsRepository;
   readonly rosterAgentsRepo: RosterAgentsRepository;
+  readonly skillsIndexRepo?: SkillsIndexRepository;
   readonly eventBus: EventBus;
   readonly driverRunService: DriverRunService;
   readonly envelopeRunner: DeltaEnvelopeRunner;
@@ -85,6 +88,7 @@ interface ChannelLoopState {
 
 interface TurnLoopTriggerContext {
   readonly mentionedAgentIds: readonly string[];
+  readonly mentionedSkillIds?: readonly string[];
   readonly isFirstTurnAfterTrigger: boolean;
 }
 
@@ -103,6 +107,7 @@ export class GroupService {
   private readonly messagesRepo: MessagesRepository;
   private readonly roomAgentSessionsRepo: RoomAgentSessionsRepository;
   private readonly rosterAgentsRepo: RosterAgentsRepository;
+  private readonly skillsIndexRepo: SkillsIndexRepository | undefined;
   private readonly eventBus: EventBus;
   private readonly driverRunService: DriverRunService;
   private readonly envelopeRunner: DeltaEnvelopeRunner;
@@ -124,6 +129,7 @@ export class GroupService {
     this.messagesRepo = options.messagesRepo;
     this.roomAgentSessionsRepo = options.roomAgentSessionsRepo;
     this.rosterAgentsRepo = options.rosterAgentsRepo;
+    this.skillsIndexRepo = options.skillsIndexRepo;
     this.eventBus = options.eventBus;
     this.driverRunService = options.driverRunService;
     this.envelopeRunner = options.envelopeRunner;
@@ -466,6 +472,38 @@ export class GroupService {
     return updated;
   }
 
+  async abortAndDisposeChannel(channelId: string): Promise<void> {
+    const loopState = this.channelLoops.get(channelId);
+    if (loopState !== undefined) {
+      loopState.generation += 1;
+      const activeAbort = loopState.abortController;
+      const activeRunId = loopState.activeRunId;
+      const runningPromise = loopState.runningPromise;
+      const abortPromise =
+        activeRunId !== null ? this.driverRunService.abort(activeRunId).catch(() => {}) : null;
+      activeAbort?.abort();
+      if (abortPromise !== null) {
+        await abortPromise;
+      }
+      if (runningPromise !== null) {
+        await runningPromise.catch(() => {});
+      }
+    }
+
+    const agentIdsToDispose = new Set<string>();
+    for (const session of this.roomAgentSessionsRepo.listByChannel(channelId)) {
+      agentIdsToDispose.add(session.rosterAgentId);
+    }
+    for (const member of this.channelMembersRepo.listByChannel(channelId)) {
+      agentIdsToDispose.add(member.rosterAgentId);
+    }
+    for (const agentId of agentIdsToDispose) {
+      await this.driverRunService.disposeSession(buildGroupSessionId(channelId, agentId));
+    }
+
+    this.channelLoops.delete(channelId);
+  }
+
   async deleteChannel(channelId: string): Promise<{ id: string; deleted: true }> {
     const channel = this.requireChannel(channelId);
     const loopState = this.channelLoops.get(channel.id);
@@ -724,13 +762,18 @@ export class GroupService {
     }
 
     // senderType === 'user'
+    const mentionedSkillIds =
+      this.skillsIndexRepo !== undefined
+        ? parseSkillMentions(input.content, this.skillsIndexRepo.list(), input.mentionedSkillIds)
+        : [];
+
     if (channel.type === 'planner') {
       const message = this.messagesRepo.create({
         channelId: channel.id,
         senderType: 'user',
         senderAgentId: null,
         content: input.content,
-        metadata: {},
+        metadata: mentionedSkillIds.length > 0 ? { mentionedSkillIds } : {},
         createdAt: this.now(),
       });
       this.safePublish({
@@ -755,6 +798,7 @@ export class GroupService {
         message,
         triggeredTurnLoop,
         mentionedAgentIds: [],
+        ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds } : {}),
         autoTurnsRemaining: null,
       };
     }
@@ -769,7 +813,10 @@ export class GroupService {
       senderType: 'user',
       senderAgentId: null,
       content: input.content,
-      metadata: mentionedAgentIds.length > 0 ? { mentionedAgentIds } : {},
+      metadata: {
+        ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds } : {}),
+        ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds } : {}),
+      },
       createdAt: now,
     });
 
@@ -791,6 +838,7 @@ export class GroupService {
     if (shouldTrigger) {
       this.scheduleTurnLoop(updatedRoom.id, {
         mentionedAgentIds,
+        mentionedSkillIds,
         isFirstTurnAfterTrigger: true,
       });
     }
@@ -799,6 +847,7 @@ export class GroupService {
       message,
       triggeredTurnLoop: shouldTrigger,
       mentionedAgentIds,
+      ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds } : {}),
       autoTurnsRemaining: updatedRoom.autoTurnsRemaining,
     };
   }
@@ -918,10 +967,16 @@ export class GroupService {
     const loopState = this.channelLoops.get(room.id);
     if (loopState !== undefined) {
       loopState.generation += 1;
+      const capturedGeneration = loopState.generation;
+      const capturedAbortController = loopState.abortController;
       const activeRunId = loopState.activeRunId;
       if (activeRunId !== null) {
+        const abortPromise = this.driverRunService.abort(activeRunId);
+        // Initiate driver abort FIRST so DriverRunService.abort claims record.abortPromise
+        // (preserving abortedRunIds), then abort the captured controller immediately.
+        capturedAbortController?.abort();
         try {
-          const abortRes = await this.driverRunService.abort(activeRunId);
+          const abortRes = await abortPromise;
           if (abortRes.aborted) {
             abortedRunIds.push(activeRunId);
           }
@@ -930,8 +985,22 @@ export class GroupService {
             throw err;
           }
         }
+      } else {
+        capturedAbortController?.abort();
       }
-      loopState.abortController?.abort();
+
+      if (
+        this.disposed ||
+        !this.isStoreOpen() ||
+        loopState.generation !== capturedGeneration ||
+        this.channelLoops.get(room.id) !== loopState
+      ) {
+        const latest = this.isStoreOpen() ? this.channelsRepo.findById(room.id) : null;
+        return {
+          channel: latest !== null && latest.type === 'group' ? latest : updated,
+          abortedRunIds,
+        };
+      }
     }
 
     this.safePublish({
@@ -1025,6 +1094,7 @@ export class GroupService {
   ): Promise<void> {
     let isFirstTurnAfterTrigger = triggerContext.isFirstTurnAfterTrigger;
     let pendingMentions = triggerContext.mentionedAgentIds;
+    let pendingSkillIds = triggerContext.mentionedSkillIds ?? [];
 
     const isCancelled = (): boolean =>
       this.disposed ||
@@ -1048,6 +1118,7 @@ export class GroupService {
         RECENT_ROUTING_MESSAGES_LIMIT,
       );
 
+      const turnSkillIds = isFirstTurnAfterTrigger ? pendingSkillIds : [];
       const routeResult = await this.router.route({
         room: roomChannel,
         enabledMembers: participants,
@@ -1058,6 +1129,7 @@ export class GroupService {
       });
       isFirstTurnAfterTrigger = false;
       pendingMentions = [];
+      pendingSkillIds = [];
 
       if (isCancelled()) {
         break;
@@ -1171,6 +1243,7 @@ export class GroupService {
             roleInRoom: participant.roleInRoom,
             participants: latestParticipants,
             agentNamesById,
+            ...(turnSkillIds.length > 0 ? { transientSkillIds: turnSkillIds } : {}),
             abortSignal: controller.signal,
             onRunStarted: (runId) => {
               if (isCancelled()) {

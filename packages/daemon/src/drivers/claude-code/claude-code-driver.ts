@@ -1,4 +1,7 @@
+import { execFile } from 'node:child_process';
+import crypto from 'node:crypto';
 import os from 'node:os';
+import path from 'node:path';
 import {
   type AdapterDoctorStatus,
   type CanonicalAgentEvent,
@@ -68,6 +71,8 @@ export interface ClaudeCodeDriverOptions {
    * `processRunId` while the turn is still active. Never fired on spawn failure.
    */
   readonly onProcessSpawned?: DriverProcessSpawnListener;
+  /** Optional injectable macOS Keychain check for `probe()` tests. */
+  readonly checkDarwinKeychain?: () => Promise<boolean>;
 }
 
 export const CLAUDE_CODE_DRIVER_CAPABILITIES: Readonly<DriverCapabilities> =
@@ -84,9 +89,56 @@ export const CLAUDE_CODE_KNOWN_MODELS: readonly string[] = [
 export const CLAUDE_MCP_SERVER_NAME = 'agent-delegate';
 export const CLAUDE_PERMISSION_PROMPT_TOOL = 'approve_tool';
 export const CLAUDE_TOOLLESS_DISALLOWED_TOOLS = 'Read,Edit,Write,Bash,Glob,Grep,WebFetch,Task';
-export const CLAUDE_READ_ONLY_DISALLOWED_TOOLS = 'Edit,Write,Bash,Task,WebFetch';
+export const CLAUDE_READ_ONLY_TOOLS = 'Read,Grep,Glob,LS';
+export const CLAUDE_READ_ONLY_DISALLOWED_TOOLS =
+  'Edit,MultiEdit,Write,NotebookEdit,Bash,PowerShell,WebFetch,WebSearch,Task,Agent,Skill';
 export const DEFAULT_CLAUDE_GRACE_MS = 3000;
 const ABORT_MESSAGE = 'Turn aborted by user.';
+
+const CLAUDE_ENV_AUTH_VARS = [
+  'ANTHROPIC_API_KEY',
+  'ANTHROPIC_AUTH_TOKEN',
+  'CLAUDE_CODE_OAUTH_TOKEN',
+] as const;
+
+export async function probeClaudeAuth(
+  env: NodeJS.ProcessEnv,
+  home: string,
+  deps?: { readonly checkDarwinKeychain?: () => Promise<boolean>; readonly platform?: NodeJS.Platform },
+): Promise<{ readonly authStatus: 'authenticated' | 'unauthenticated'; readonly credentialSource: string }> {
+  for (const varName of CLAUDE_ENV_AUTH_VARS) {
+    const val = env[varName];
+    if (typeof val === 'string' && val.trim().length > 0) {
+      return { authStatus: 'authenticated', credentialSource: `env:${varName}` };
+    }
+  }
+  const credDir = env['CLAUDE_CONFIG_DIR'] ?? path.join(home, '.claude');
+  if (
+    looksLikeAuthFile(path.join(credDir, '.credentials.json')) === 'authenticated' ||
+    looksLikeAuthFile(path.join(credDir, 'credentials.json')) === 'authenticated'
+  ) {
+    return { authStatus: 'authenticated', credentialSource: credDir };
+  }
+  const platform = deps?.platform ?? process.platform;
+  const isDefaultHome =
+    !env['CLAUDE_CONFIG_DIR'] && path.resolve(home) === path.resolve(os.homedir());
+  if (platform === 'darwin' && (isDefaultHome || deps?.checkDarwinKeychain !== undefined)) {
+    const hasKeychain = deps?.checkDarwinKeychain !== undefined
+      ? await deps.checkDarwinKeychain().catch(() => false)
+      : await new Promise<boolean>((resolve) => {
+          execFile(
+            'security',
+            ['find-generic-password', '-s', 'Claude Code-credentials'],
+            { timeout: 2000 },
+            (err) => resolve(err === null),
+          );
+        });
+    if (hasKeychain) {
+      return { authStatus: 'authenticated', credentialSource: 'keychain:Claude Code-credentials' };
+    }
+  }
+  return { authStatus: 'unauthenticated', credentialSource: credDir };
+}
 
 export interface ClaudeTurnPlan {
   readonly binary: string;
@@ -138,16 +190,20 @@ export function buildClaudeTurnPlan(
     deps.hasMcpServer;
   const mcpServerName = CLAUDE_MCP_SERVER_NAME;
 
-  const mcpConfigArgs = req.mcpConfigPath !== undefined && mode !== 'none'
-    ? ['--mcp-config', assertSafeCliFlagValue(req.mcpConfigPath, 'mcpConfigPath'), '--strict-mcp-config']
-    : [];
+  const mcpConfigArgs =
+    req.mcpConfigPath !== undefined && mode !== 'none'
+      ? ['--mcp-config', assertSafeCliFlagValue(req.mcpConfigPath, 'mcpConfigPath'), '--strict-mcp-config']
+      : mode === 'none' || req.readOnly === true
+        ? ['--strict-mcp-config']
+        : [];
 
   const allowedTools = startupPolicy.claudeAllowedTools;
   const allowedArgs = mode !== 'none' && allowedTools.length > 0 ? ['--allowedTools', allowedTools.join(',')] : [];
-  const noneArgs = mode === 'none' ? ['--disallowedTools', CLAUDE_TOOLLESS_DISALLOWED_TOOLS] : [];
-  const readOnlyArgs = mode !== 'none' && req.readOnly === true
-    ? ['--disallowedTools', CLAUDE_READ_ONLY_DISALLOWED_TOOLS]
-    : [];
+  const noneArgs = mode === 'none' ? ['--tools', ''] : [];
+  const readOnlyArgs =
+    mode !== 'none' && req.readOnly === true
+      ? ['--tools', CLAUDE_READ_ONLY_TOOLS, '--disallowedTools', CLAUDE_READ_ONLY_DISALLOWED_TOOLS]
+      : [];
 
   const promptToolArgs = mcpEnabled
     ? [
@@ -165,6 +221,8 @@ export function buildClaudeTurnPlan(
     '--output-format',
     'stream-json',
     '--verbose',
+    '--setting-sources',
+    '',
     ...resumeArgs,
     ...modelArgs,
     ...systemPromptArgs,
@@ -197,6 +255,7 @@ export class ClaudeCodeDriver {
   private readonly userHomeDir: string;
   private readonly now: () => string;
   private readonly keepMcpSessionAcrossTurns: boolean;
+  private readonly checkDarwinKeychain?: () => Promise<boolean>;
 
   private readonly inFlight = new Map<
     string,
@@ -223,6 +282,9 @@ export class ClaudeCodeDriver {
     this.userHomeDir = options.userHomeDir ?? os.homedir();
     this.now = options.now ?? (() => new Date().toISOString());
     this.keepMcpSessionAcrossTurns = options.keepMcpSessionAcrossTurns === true;
+    if (options.checkDarwinKeychain !== undefined) {
+      this.checkDarwinKeychain = options.checkDarwinKeychain;
+    }
   }
 
   // ---------------------------------------------------------------------------------------
@@ -250,12 +312,11 @@ export class ClaudeCodeDriver {
     }
 
     const home = opts.userHomeDir ?? this.userHomeDir;
-    const credDir = env['CLAUDE_CONFIG_DIR'] ?? `${home}/.claude`;
-    const authStatus =
-      looksLikeAuthFile(`${credDir}/.credentials.json`) === 'authenticated' ||
-      looksLikeAuthFile(`${credDir}/credentials.json`) === 'authenticated'
-        ? 'authenticated'
-        : 'unauthenticated';
+    const auth = await probeClaudeAuth(
+      env,
+      home,
+      this.checkDarwinKeychain !== undefined ? { checkDarwinKeychain: this.checkDarwinKeychain } : undefined,
+    );
 
     return {
       adapterId: 'claude-code',
@@ -263,8 +324,8 @@ export class ClaudeCodeDriver {
       installed: true,
       executablePath: resolved.binary,
       version: probe.version,
-      authStatus,
-      credentialSource: credDir,
+      authStatus: auth.authStatus,
+      credentialSource: auth.credentialSource,
       availableModels: [...CLAUDE_CODE_KNOWN_MODELS],
     };
   }
@@ -323,6 +384,7 @@ export class ClaudeCodeDriver {
 
     let handleRef: ManagedProcessHandle | null = null;
     let abortRequested = false;
+    let stdinClosedForResult = false;
     let abortPromise: Promise<void> | null = null;
     let registeredMcp = false;
     let removeSignalListener: (() => void) | null = null;
@@ -350,13 +412,20 @@ export class ClaudeCodeDriver {
      * because `stop()` below is authoritative and must not be blocked by a child that stops reading.
      */
     const interruptCli = (handle: ManagedProcessHandle): Promise<void> => {
-      const frame = `${JSON.stringify({ type: 'control_request', request: { subtype: 'interrupt' } })}\n`;
+      const requestId = `req_${crypto.randomUUID()}`;
+      const frame = `${JSON.stringify({ type: 'control_request', request_id: requestId, request: { subtype: 'interrupt' } })}\n`;
       return new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 150);
         void handle.writeStdin(frame).then(
-          () => resolve(),
-          () => resolve(),
+          () => {
+            clearTimeout(timer);
+            resolve();
+          },
+          () => {
+            clearTimeout(timer);
+            resolve();
+          },
         );
-        void Promise.resolve().then(resolve);
       });
     };
 
@@ -551,6 +620,10 @@ export class ClaudeCodeDriver {
             for (const ev of parser.ingest(frame, { runId, sessionId, timestamp: this.now() })) {
               queue.push(createCanonicalEvent(ev));
             }
+            if (!abortRequested && !stdinClosedForResult && parser.snapshot().result !== null) {
+              stdinClosedForResult = true;
+              void spawned.closeStdin().catch(() => {});
+            }
           },
           onOversizedStdoutLine: (_info: OversizedLineInfo) => {
             parser.noteOversizedLine();
@@ -585,10 +658,10 @@ export class ClaudeCodeDriver {
         return;
       }
 
-      // Deliver the prompt as a single stream-json user message, then signal EOF.
+      // Deliver the prompt as a single stream-json user message; keep stdin open until the
+      // terminal `result` frame arrives (or abort fires) so mid-turn control_request interrupts work.
       try {
         await spawned.writeStdin(`${JSON.stringify({ type: 'user', message: { role: 'user', content: req.prompt } })}\n`);
-        await spawned.closeStdin();
       } catch {
         // The process may have exited already; `wait()` below surfaces the real exit status.
       }

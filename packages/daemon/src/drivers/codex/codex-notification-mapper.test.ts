@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { RawLogPointer } from '@agent-delegate/shared';
+import { evaluateTrustPolicy } from '../core/trust-guard.js';
 import {
   codexItemToolName,
   mapAppServerNotification,
   parseCodexApprovalParams,
+  parseCodexServerApprovalRequest,
   toCodexApprovalDecision,
 } from './codex-notification-mapper.js';
 
@@ -129,5 +131,608 @@ describe('codex-notification-mapper (pure)', () => {
     assert.equal(toCodexApprovalDecision('allow_once'), 'accept');
     assert.equal(toCodexApprovalDecision('allow_session'), 'acceptForSession');
     assert.equal(toCodexApprovalDecision('deny'), 'decline');
+  });
+
+  it('AUD-P1-11: filters non-tool item types on item/started and item/completed while preserving tool items', () => {
+    for (const nonTool of ['userMessage', 'agentMessage', 'reasoning', 'plan', 'contextCompaction']) {
+      assert.deepEqual(
+        mapAppServerNotification({ method: 'item/started', params: { threadId: 'codex_thr_1', turnId: 'turn_1', item: { id: 'it_1', type: nonTool } } }, F, CTX),
+        { kind: 'ignored' },
+      );
+      assert.deepEqual(
+        mapAppServerNotification({ method: 'item/completed', params: { threadId: 'codex_thr_1', turnId: 'turn_1', item: { id: 'it_1', type: nonTool, status: 'completed' } } }, F, CTX),
+        { kind: 'ignored' },
+      );
+    }
+    for (const toolType of ['commandExecution', 'fileChange', 'mcpToolCall', 'webSearch']) {
+      const s = mapAppServerNotification({ method: 'item/started', params: { threadId: 'codex_thr_1', turnId: 'turn_1', item: { id: 'it_2', type: toolType } } }, F, CTX);
+      assert.equal(s.kind, 'events');
+      const c = mapAppServerNotification({ method: 'item/completed', params: { threadId: 'codex_thr_1', turnId: 'turn_1', item: { id: 'it_2', type: toolType, status: 'completed' } } }, F, CTX);
+      assert.equal(c.kind, 'events');
+    }
+  });
+
+  it('AUD-P0-02: parseCodexServerApprovalRequest handles fileChange and permissions approvals preserving raw paths', () => {
+    const fc = parseCodexServerApprovalRequest('item/fileChange/requestApproval', {
+      threadId: 't1',
+      turnId: 'u1',
+      itemId: 'fc1',
+      grantRoot: ' src/a.ts ',
+      reason: 'Need write access',
+    });
+    assert.ok(fc !== null);
+    assert.equal(fc.toolName, 'fileChange');
+    assert.equal(fc.category, 'edit');
+    assert.equal(fc.reason, 'Need write access');
+    assert.equal(fc.rawInput['path'], ' src/a.ts ');
+    assert.deepEqual(fc.targetPaths, ['src/a.ts']);
+
+    const permWrite = parseCodexServerApprovalRequest('item/permissions/requestApproval', {
+      threadId: 't1',
+      turnId: 'u1',
+      itemId: 'p1',
+      grantRoot: 'src/edit.ts',
+      permissions: { fileSystem: { write: ['src/edit.ts'], read: ['README.md'] } },
+      reason: 'Grant FS write',
+    });
+    assert.ok(permWrite !== null);
+    assert.equal(permWrite.toolName, 'permissions');
+    assert.equal(permWrite.category, 'edit');
+    assert.deepEqual(permWrite.targetPaths, ['src/edit.ts', 'README.md']);
+
+    const permRead = parseCodexServerApprovalRequest('item/permissions/requestApproval', {
+      threadId: 't1',
+      turnId: 'u1',
+      itemId: 'p2',
+      permissions: { fileSystem: { read: ['README.md'] } },
+    });
+    assert.equal(permRead?.category, 'read');
+
+    const permNet = parseCodexServerApprovalRequest('item/permissions/requestApproval', {
+      threadId: 't1',
+      turnId: 'u1',
+      itemId: 'p3',
+      permissions: { network: { enabled: true }, fileSystem: { write: ['src/edit.ts'] } },
+    });
+    assert.equal(permNet?.category, 'edit');
+    assert.deepEqual(permNet?.permissionCategories, ['other', 'edit']);
+
+    const permNetOnly = parseCodexServerApprovalRequest('item/permissions/requestApproval', {
+      threadId: 't1',
+      turnId: 'u1',
+      itemId: 'p4',
+      permissions: { network: { enabled: true } },
+    });
+    assert.equal(permNetOnly?.category, 'other');
+    assert.deepEqual(permNetOnly?.permissionCategories, ['other']);
+
+    // Regression (BUG 1): combined network + .git fileSystem.write must still deny under full_trust
+    const permNetGit = parseCodexServerApprovalRequest('item/permissions/requestApproval', {
+      threadId: 't1',
+      turnId: 'u1',
+      itemId: 'p5',
+      permissions: { network: { enabled: true }, fileSystem: { write: ['.git/hooks/pre-commit'] } },
+    });
+    assert.ok(permNetGit !== null);
+    assert.equal(permNetGit.category, 'edit');
+    const netGitPolicy = evaluateTrustPolicy({
+      toolName: permNetGit.toolName,
+      category: permNetGit.category,
+      rawInput: permNetGit.rawInput,
+      targetPaths: permNetGit.targetPaths,
+      context: {
+        cwd: '/tmp/workspace',
+        trustMode: 'full_trust',
+        readOnly: false,
+        workspaceBound: true,
+        disableAllTools: false,
+        interactiveApproval: true,
+      },
+    });
+    assert.equal(netGitPolicy.decision, 'deny');
+
+    // Regression (BUG 2): trimmed `path` must not mask untrimmed `grantRoot` from Layer 0
+    const fcMixed = parseCodexServerApprovalRequest('item/fileChange/requestApproval', {
+      threadId: 't1',
+      turnId: 'u1',
+      itemId: 'fc2',
+      grantRoot: 'src/a.ts ',
+      path: 'src/a.ts',
+    });
+    assert.ok(fcMixed !== null);
+    assert.deepEqual(fcMixed.rawInput['paths'], ['src/a.ts ', 'src/a.ts']);
+    const fcMixedPolicy = evaluateTrustPolicy({
+      toolName: fcMixed.toolName,
+      category: fcMixed.category,
+      rawInput: fcMixed.rawInput,
+      targetPaths: fcMixed.targetPaths,
+      context: {
+        cwd: '/tmp/workspace',
+        trustMode: 'full_trust',
+        readOnly: false,
+        workspaceBound: true,
+        disableAllTools: false,
+        interactiveApproval: true,
+      },
+    });
+    assert.equal(fcMixedPolicy.decision, 'deny');
+
+    // Regression (BUG 3): plain-object `changes` map in item/fileChange/requestApproval
+    const fcObjGit = parseCodexServerApprovalRequest('item/fileChange/requestApproval', {
+      threadId: 't1',
+      turnId: 'u1',
+      itemId: 'fc_obj_git',
+      changes: { '.git/config': { type: 'update' } },
+    });
+    assert.ok(fcObjGit !== null);
+    assert.deepEqual(fcObjGit.targetPaths, ['.git/config']);
+    assert.deepEqual(fcObjGit.rawInput['paths'], ['.git/config']);
+    const fcObjGitPolicy = evaluateTrustPolicy({
+      toolName: fcObjGit.toolName,
+      category: fcObjGit.category,
+      rawInput: fcObjGit.rawInput,
+      targetPaths: fcObjGit.targetPaths,
+      context: {
+        cwd: '/tmp/workspace',
+        trustMode: 'full_trust',
+        readOnly: false,
+        workspaceBound: true,
+        disableAllTools: false,
+        interactiveApproval: true,
+      },
+    });
+    assert.equal(fcObjGitPolicy.decision, 'deny');
+
+    const fcObjSpace = parseCodexServerApprovalRequest('item/fileChange/requestApproval', {
+      threadId: 't1',
+      turnId: 'u1',
+      itemId: 'fc_obj_space',
+      changes: { 'src/a.ts ': { type: 'update' } },
+    });
+    assert.ok(fcObjSpace !== null);
+    assert.deepEqual(fcObjSpace.rawInput['paths'], ['src/a.ts ']);
+    assert.deepEqual(fcObjSpace.targetPaths, ['src/a.ts']);
+    const fcObjSpacePolicy = evaluateTrustPolicy({
+      toolName: fcObjSpace.toolName,
+      category: fcObjSpace.category,
+      rawInput: fcObjSpace.rawInput,
+      targetPaths: fcObjSpace.targetPaths,
+      context: {
+        cwd: '/tmp/workspace',
+        trustMode: 'full_trust',
+        readOnly: false,
+        workspaceBound: true,
+        disableAllTools: false,
+        interactiveApproval: true,
+      },
+    });
+    assert.equal(fcObjSpacePolicy.decision, 'deny');
+
+    const fcObjNested = parseCodexServerApprovalRequest('item/fileChange/requestApproval', {
+      threadId: 't1',
+      turnId: 'u1',
+      itemId: 'fc_obj_nested',
+      changes: { 'src/renamed.ts': { type: 'move', movePath: '.git/hooks/pre-commit' } },
+    });
+    assert.ok(fcObjNested !== null);
+    assert.deepEqual(fcObjNested.targetPaths, ['src/renamed.ts', '.git/hooks/pre-commit']);
+    assert.equal(
+      evaluateTrustPolicy({
+        toolName: fcObjNested.toolName,
+        category: fcObjNested.category,
+        rawInput: fcObjNested.rawInput,
+        targetPaths: fcObjNested.targetPaths,
+        context: {
+          cwd: '/tmp/workspace',
+          trustMode: 'full_trust',
+          readOnly: false,
+          workspaceBound: true,
+          disableAllTools: false,
+          interactiveApproval: true,
+        },
+      }).decision,
+      'deny',
+    );
+
+    const fcArrRaw = parseCodexServerApprovalRequest('item/fileChange/requestApproval', {
+      threadId: 't1',
+      turnId: 'u1',
+      itemId: 'fc_arr_raw',
+      changes: [{ oldPath: 'src/ok.ts', newPath: 'src/b.ts ' }],
+    });
+    assert.ok(fcArrRaw !== null);
+    assert.deepEqual(fcArrRaw.rawInput['paths'], ['src/ok.ts', 'src/b.ts ']);
+    assert.equal(
+      evaluateTrustPolicy({
+        toolName: fcArrRaw.toolName,
+        category: fcArrRaw.category,
+        rawInput: fcArrRaw.rawInput,
+        targetPaths: fcArrRaw.targetPaths,
+        context: {
+          cwd: '/tmp/workspace',
+          trustMode: 'full_trust',
+          readOnly: false,
+          workspaceBound: true,
+          disableAllTools: false,
+          interactiveApproval: true,
+        },
+      }).decision,
+      'deny',
+    );
+
+    assert.equal(parseCodexServerApprovalRequest('unknown/method', {}), null);
+  });
+
+  it('AUD-P0-02 BUG 5 regression: recursive changes walk (kind.move_path / kind.movePath) and inline entry diff/patch headers enforce TrustGuard', () => {
+    const fullTrustCtx = {
+      cwd: '/tmp/workspace',
+      trustMode: 'full_trust' as const,
+      readOnly: false,
+      workspaceBound: true,
+      disableAllTools: false,
+      interactiveApproval: true,
+    };
+
+    // Vector 1: array changes with FileUpdateChange.kind.move_path -> .git/hooks/pre-commit -> deny
+    const v1 = parseCodexServerApprovalRequest('item/fileChange/requestApproval', {
+      threadId: 't1',
+      turnId: 'u1',
+      itemId: 'fc_b5_v1',
+      changes: [{ path: 'src/a.ts', kind: { type: 'update', move_path: '.git/hooks/pre-commit' }, diff: '' }],
+    });
+    assert.ok(v1 !== null);
+    assert.deepEqual(v1.targetPaths, ['src/a.ts', '.git/hooks/pre-commit']);
+    assert.deepEqual(v1.rawInput['paths'], ['src/a.ts', '.git/hooks/pre-commit']);
+    assert.equal(
+      evaluateTrustPolicy({
+        toolName: v1.toolName,
+        category: v1.category,
+        rawInput: v1.rawInput,
+        targetPaths: v1.targetPaths,
+        context: fullTrustCtx,
+      }).decision,
+      'deny',
+    );
+
+    // Vector 2: plain-object changes map with kind.movePath -> ../outside.ts -> ask
+    const v2 = parseCodexServerApprovalRequest('item/fileChange/requestApproval', {
+      threadId: 't1',
+      turnId: 'u1',
+      itemId: 'fc_b5_v2',
+      changes: { 'src/a.ts': { kind: { type: 'update', movePath: '../outside.ts' } } },
+    });
+    assert.ok(v2 !== null);
+    assert.deepEqual(v2.targetPaths, ['src/a.ts', '../outside.ts']);
+    assert.deepEqual(v2.rawInput['paths'], ['src/a.ts', '../outside.ts']);
+    assert.equal(
+      evaluateTrustPolicy({
+        toolName: v2.toolName,
+        category: v2.category,
+        rawInput: v2.rawInput,
+        targetPaths: v2.targetPaths,
+        context: fullTrustCtx,
+      }).decision,
+      'ask',
+    );
+
+    // Vector 3: array changes with kind.movePath trailing space -> Layer 0 deny
+    const v3 = parseCodexServerApprovalRequest('item/fileChange/requestApproval', {
+      threadId: 't1',
+      turnId: 'u1',
+      itemId: 'fc_b5_v3',
+      changes: [{ path: 'src/a.ts', kind: { type: 'update', movePath: 'src/b.ts ' } }],
+    });
+    assert.ok(v3 !== null);
+    assert.deepEqual(v3.rawInput['paths'], ['src/a.ts', 'src/b.ts ']);
+    assert.deepEqual(v3.targetPaths, ['src/a.ts', 'src/b.ts']);
+    assert.equal(
+      evaluateTrustPolicy({
+        toolName: v3.toolName,
+        category: v3.category,
+        rawInput: v3.rawInput,
+        targetPaths: v3.targetPaths,
+        context: fullTrustCtx,
+      }).decision,
+      'deny',
+    );
+
+    // Vector 4: inline entry.diff with rename to .git/hooks/post-checkout -> deny
+    const v4 = parseCodexServerApprovalRequest('item/fileChange/requestApproval', {
+      threadId: 't1',
+      turnId: 'u1',
+      itemId: 'fc_b5_v4',
+      changes: [
+        {
+          path: 'src/a.ts',
+          diff: 'diff --git a/src/a.ts b/.git/hooks/post-checkout\nrename from src/a.ts\nrename to .git/hooks/post-checkout\n',
+        },
+      ],
+    });
+    assert.ok(v4 !== null);
+    assert.ok(v4.targetPaths.includes('.git/hooks/post-checkout'));
+    assert.equal(
+      evaluateTrustPolicy({
+        toolName: v4.toolName,
+        category: v4.category,
+        rawInput: v4.rawInput,
+        targetPaths: v4.targetPaths,
+        context: fullTrustCtx,
+      }).decision,
+      'deny',
+    );
+
+    // Inline entry.diff unified header with trailing whitespace -> Layer 0 deny
+    const vUnifiedSpace = parseCodexServerApprovalRequest('item/fileChange/requestApproval', {
+      threadId: 't1',
+      turnId: 'u1',
+      itemId: 'fc_b5_uspace',
+      changes: [
+        {
+          path: 'src/a.ts',
+          diff: '--- a/src/a.ts\n+++ b/src/b.ts \n@@ -1 +1 @@\n-old\n+new\n',
+        },
+      ],
+    });
+    assert.ok(vUnifiedSpace !== null);
+    assert.ok((vUnifiedSpace.rawInput['paths'] as string[]).includes('src/b.ts '));
+    assert.equal(
+      evaluateTrustPolicy({
+        toolName: vUnifiedSpace.toolName,
+        category: vUnifiedSpace.category,
+        rawInput: vUnifiedSpace.rawInput,
+        targetPaths: vUnifiedSpace.targetPaths,
+        context: fullTrustCtx,
+      }).decision,
+      'deny',
+    );
+
+    // Inline entry.patch with *** Move to: .git/hooks/pre-commit + deeper nested change array
+    const vPatchNested = parseCodexServerApprovalRequest('item/fileChange/requestApproval', {
+      threadId: 't1',
+      turnId: 'u1',
+      itemId: 'fc_b5_patch',
+      changes: [
+        {
+          path: 'src/a.ts',
+          change: { kind: { type: 'update', move_path: null }, steps: [{ newPath: 'src/c.ts' }] },
+          patch: '*** Update File: src/a.ts\n*** Move to: .git/hooks/pre-commit\n',
+        },
+      ],
+    });
+    assert.ok(vPatchNested !== null);
+    assert.ok(vPatchNested.targetPaths.includes('src/c.ts'));
+    assert.ok(vPatchNested.targetPaths.includes('.git/hooks/pre-commit'));
+    assert.equal(
+      evaluateTrustPolicy({
+        toolName: vPatchNested.toolName,
+        category: vPatchNested.category,
+        rawInput: vPatchNested.rawInput,
+        targetPaths: vPatchNested.targetPaths,
+        context: fullTrustCtx,
+      }).decision,
+      'deny',
+    );
+  });
+
+  it('AUD-P0-02 BUG 6 regression: standalone diff --git and C-quoted diff/rename headers enforce TrustGuard', () => {
+    const fullTrustCtx = {
+      cwd: '/tmp/workspace',
+      trustMode: 'full_trust' as const,
+      readOnly: false,
+      workspaceBound: true,
+      disableAllTools: false,
+      interactiveApproval: true,
+    };
+
+    // Vector 1a: standalone diff --git in entry.diff -> .git/config -> deny
+    const v1Entry = parseCodexServerApprovalRequest('item/fileChange/requestApproval', {
+      threadId: 't1',
+      turnId: 'u1',
+      itemId: 'fc_b6_v1a',
+      changes: [{ path: 'src/a.ts', diff: 'diff --git a/src/a.ts b/.git/config\nnew mode 100755\n' }],
+    });
+    assert.ok(v1Entry !== null);
+    assert.ok(v1Entry.targetPaths.includes('.git/config'));
+    assert.equal(
+      evaluateTrustPolicy({
+        toolName: v1Entry.toolName,
+        category: v1Entry.category,
+        rawInput: v1Entry.rawInput,
+        targetPaths: v1Entry.targetPaths,
+        context: fullTrustCtx,
+      }).decision,
+      'deny',
+    );
+
+    // Vector 1b: standalone diff --git in top-level params.diff -> .git/config -> deny
+    const v1Top = parseCodexServerApprovalRequest('item/fileChange/requestApproval', {
+      threadId: 't1',
+      turnId: 'u1',
+      itemId: 'fc_b6_v1b',
+      diff: 'diff --git a/src/a.ts b/.git/config\nnew mode 100755\n',
+    });
+    assert.ok(v1Top !== null);
+    assert.ok(v1Top.targetPaths.includes('.git/config'));
+    assert.equal(
+      evaluateTrustPolicy({
+        toolName: v1Top.toolName,
+        category: v1Top.category,
+        rawInput: v1Top.rawInput,
+        targetPaths: v1Top.targetPaths,
+        context: fullTrustCtx,
+      }).decision,
+      'deny',
+    );
+
+    // Vector 2: standalone diff --git -> ../outside.ts -> ask
+    const v2 = parseCodexServerApprovalRequest('item/fileChange/requestApproval', {
+      threadId: 't1',
+      turnId: 'u1',
+      itemId: 'fc_b6_v2',
+      changes: [{ path: 'src/a.ts', diff: 'diff --git a/src/a.ts b/../outside.ts\nnew mode 100755\n' }],
+    });
+    assert.ok(v2 !== null);
+    assert.ok(v2.targetPaths.includes('../outside.ts'));
+    assert.equal(
+      evaluateTrustPolicy({
+        toolName: v2.toolName,
+        category: v2.category,
+        rawInput: v2.rawInput,
+        targetPaths: v2.targetPaths,
+        context: fullTrustCtx,
+      }).decision,
+      'ask',
+    );
+
+    // Vector 3: quoted diff --git -> .git/config -> deny
+    const v3 = parseCodexServerApprovalRequest('item/fileChange/requestApproval', {
+      threadId: 't1',
+      turnId: 'u1',
+      itemId: 'fc_b6_v3',
+      changes: [{ path: 'src/a.ts', diff: 'diff --git "a/src/a.ts" "b/.git/config"\nGIT binary patch\n' }],
+    });
+    assert.ok(v3 !== null);
+    assert.ok(v3.targetPaths.includes('.git/config'));
+    assert.equal(
+      evaluateTrustPolicy({
+        toolName: v3.toolName,
+        category: v3.category,
+        rawInput: v3.rawInput,
+        targetPaths: v3.targetPaths,
+        context: fullTrustCtx,
+      }).decision,
+      'deny',
+    );
+
+    // Vector 4: quoted unified header -> .git -> deny
+    const v4 = parseCodexServerApprovalRequest('item/fileChange/requestApproval', {
+      threadId: 't1',
+      turnId: 'u1',
+      itemId: 'fc_b6_v4',
+      changes: [{ path: 'src/a.ts', diff: '--- "a/src/a.ts"\n+++ "b/.git"\n@@ -1 +1 @@\n-a\n+b\n' }],
+    });
+    assert.ok(v4 !== null);
+    assert.ok(v4.targetPaths.includes('.git'));
+    assert.equal(
+      evaluateTrustPolicy({
+        toolName: v4.toolName,
+        category: v4.category,
+        rawInput: v4.rawInput,
+        targetPaths: v4.targetPaths,
+        context: fullTrustCtx,
+      }).decision,
+      'deny',
+    );
+
+    // Vector 5: quoted rename to .git/hooks/post-checkout -> deny
+    const v5 = parseCodexServerApprovalRequest('item/fileChange/requestApproval', {
+      threadId: 't1',
+      turnId: 'u1',
+      itemId: 'fc_b6_v5',
+      changes: [{ path: 'src/a.ts', diff: 'rename from "src/a.ts"\nrename to ".git/hooks/post-checkout"\n' }],
+    });
+    assert.ok(v5 !== null);
+    assert.ok(v5.targetPaths.includes('.git/hooks/post-checkout'));
+    assert.equal(
+      evaluateTrustPolicy({
+        toolName: v5.toolName,
+        category: v5.category,
+        rawInput: v5.rawInput,
+        targetPaths: v5.targetPaths,
+        context: fullTrustCtx,
+      }).decision,
+      'deny',
+    );
+
+    // Vector 6: quoted rename outside workspace -> ask
+    const v6 = parseCodexServerApprovalRequest('item/fileChange/requestApproval', {
+      threadId: 't1',
+      turnId: 'u1',
+      itemId: 'fc_b6_v6',
+      changes: [{ path: 'src/a.ts', diff: 'rename from "src/a.ts"\nrename to "../outside.ts"\n' }],
+    });
+    assert.ok(v6 !== null);
+    assert.ok(v6.targetPaths.includes('../outside.ts'));
+    assert.equal(
+      evaluateTrustPolicy({
+        toolName: v6.toolName,
+        category: v6.category,
+        rawInput: v6.rawInput,
+        targetPaths: v6.targetPaths,
+        context: fullTrustCtx,
+      }).decision,
+      'ask',
+    );
+
+    // Vector 7: quoted trailing-space unified header -> Layer 0 deny
+    const v7 = parseCodexServerApprovalRequest('item/fileChange/requestApproval', {
+      threadId: 't1',
+      turnId: 'u1',
+      itemId: 'fc_b6_v7',
+      changes: [{ path: 'src/a.ts', diff: '--- "a/src/a.ts"\n+++ "b/src/b.ts "\n@@ -1 +1 @@\n-a\n+b\n' }],
+    });
+    assert.ok(v7 !== null);
+    assert.ok((v7.rawInput['paths'] as string[]).includes('src/b.ts '));
+    assert.equal(
+      evaluateTrustPolicy({
+        toolName: v7.toolName,
+        category: v7.category,
+        rawInput: v7.rawInput,
+        targetPaths: v7.targetPaths,
+        context: fullTrustCtx,
+      }).decision,
+      'deny',
+    );
+
+    // Extra coverage: mixed quoted/unquoted diff --git with spaces, UTF-8 octal escapes, /dev/null, malformed quote
+    const vMixed = parseCodexServerApprovalRequest('item/fileChange/requestApproval', {
+      threadId: 't1',
+      turnId: 'u1',
+      itemId: 'fc_b6_mixed',
+      diff: 'diff --git a/my dir/a.ts "b/\\344\\270\\255/.git/config"\n',
+    });
+    assert.ok(vMixed !== null);
+    assert.ok(vMixed.targetPaths.includes('my dir/a.ts'));
+    assert.ok(vMixed.targetPaths.includes('中/.git/config'));
+    assert.equal(
+      evaluateTrustPolicy({
+        toolName: vMixed.toolName,
+        category: vMixed.category,
+        rawInput: vMixed.rawInput,
+        targetPaths: vMixed.targetPaths,
+        context: fullTrustCtx,
+      }).decision,
+      'deny',
+    );
+
+    const vSpaces = parseCodexServerApprovalRequest('item/fileChange/requestApproval', {
+      threadId: 't1',
+      turnId: 'u1',
+      itemId: 'fc_b6_spaces',
+      diff: 'diff --git a/my dir/a.ts b/my dir/.git/config\n',
+    });
+    assert.ok(vSpaces !== null);
+    assert.ok(vSpaces.targetPaths.includes('my dir/a.ts'));
+    assert.ok(vSpaces.targetPaths.includes('my dir/.git/config'));
+    assert.equal(
+      evaluateTrustPolicy({
+        toolName: vSpaces.toolName,
+        category: vSpaces.category,
+        rawInput: vSpaces.rawInput,
+        targetPaths: vSpaces.targetPaths,
+        context: fullTrustCtx,
+      }).decision,
+      'deny',
+    );
+
+    const vDevNullAndMalformed = parseCodexServerApprovalRequest('item/fileChange/requestApproval', {
+      threadId: 't1',
+      turnId: 'u1',
+      itemId: 'fc_b6_null_malformed',
+      diff: '--- "/dev/null"\n+++ "b/unclosed\n',
+    });
+    assert.ok(vDevNullAndMalformed !== null);
+    assert.equal(vDevNullAndMalformed.targetPaths.includes('/dev/null'), false);
+    assert.ok(vDevNullAndMalformed.targetPaths.includes('"b/unclosed'));
   });
 });

@@ -40,6 +40,8 @@ export function MemoryDrawer({
   const [agentDraft, setAgentDraft] = useState('');
   const [agentPreview, setAgentPreview] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [confirmClearWs, setConfirmClearWs] = useState(false);
+  const [confirmClearAgent, setConfirmClearAgent] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -50,9 +52,16 @@ export function MemoryDrawer({
     setTab(initialTab);
     const nextAgent = initialAgentId ?? rosterAgents[0]?.id ?? '';
     setSelectedAgentId(nextAgent);
+    setConfirmClearWs(false);
+    setConfirmClearAgent(false);
     setStatusMessage(null);
     setError(null);
   }, [open, initialTab, initialAgentId]);
+
+  useEffect(() => {
+    setConfirmClearWs(false);
+    setConfirmClearAgent(false);
+  }, [tab, selectedWorkspaceId, selectedAgentId]);
 
   useEffect(() => {
     if (!open || selectedWorkspaceId === null) {
@@ -69,7 +78,7 @@ export function MemoryDrawer({
       })
       .catch((err) => {
         if (!active) return;
-        setError(err instanceof Error ? err.message : 'Failed to load workspace memory.');
+        setError(err instanceof Error ? err.message : '加载工作空间记忆失败。');
       });
     return () => {
       active = false;
@@ -88,7 +97,7 @@ export function MemoryDrawer({
       })
       .catch((err) => {
         if (!active) return;
-        setError(err instanceof Error ? err.message : 'Failed to load agent memo.');
+        setError(err instanceof Error ? err.message : '加载角色个人记忆失败。');
       });
     return () => {
       active = false;
@@ -100,14 +109,34 @@ export function MemoryDrawer({
     setBusy(true);
     setError(null);
     setStatusMessage(null);
+    setConfirmClearWs(false);
     try {
       const saved = await saveWorkspaceMemory(selectedWorkspaceId, {
         contentMarkdown: wsDraft,
       });
       setWsDraft(saved.contentMarkdown);
-      setStatusMessage('Workspace memory saved.');
+      setStatusMessage('工作空间记忆已保存。');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save workspace memory.');
+      setError(err instanceof Error ? err.message : '保存工作空间记忆失败。');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleClearWorkspaceMemory(): Promise<void> {
+    if (selectedWorkspaceId === null) return;
+    setBusy(true);
+    setError(null);
+    setStatusMessage(null);
+    try {
+      const saved = await saveWorkspaceMemory(selectedWorkspaceId, {
+        contentMarkdown: '',
+      });
+      setWsDraft(saved.contentMarkdown);
+      setConfirmClearWs(false);
+      setStatusMessage('工作空间记忆已清空。');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '清空工作空间记忆失败。');
     } finally {
       setBusy(false);
     }
@@ -117,7 +146,7 @@ export function MemoryDrawer({
     if (selectedWorkspaceId === null) return;
     const trimmedPath = repoDocPath.trim();
     if (trimmedPath.length === 0) {
-      setError('Repo doc path is required for sync.');
+      setError('同步记忆前请填写仓库文档路径。');
       return;
     }
     setBusy(true);
@@ -132,11 +161,15 @@ export function MemoryDrawer({
       setWsDraft(synced.contentMarkdown);
       setStatusMessage(
         direction === 'from_repo'
-          ? `Pulled memory from ${trimmedPath}.`
-          : `Pushed memory to ${trimmedPath}.`,
+          ? `已从 ${trimmedPath} 拉取记忆。`
+          : `已将记忆推送至 ${trimmedPath}。`,
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : `Failed to sync (${direction}).`);
+      setError(
+        err instanceof Error
+          ? err.message
+          : `同步失败（${direction === 'from_repo' ? '从仓库拉取' : '推送到仓库'}）。`,
+      );
     } finally {
       setBusy(false);
     }
@@ -147,14 +180,34 @@ export function MemoryDrawer({
     setBusy(true);
     setError(null);
     setStatusMessage(null);
+    setConfirmClearAgent(false);
     try {
       const saved = await saveAgentMemo(selectedAgentId, {
         contentMarkdown: agentDraft,
       });
       setAgentDraft(saved.contentMarkdown);
-      setStatusMessage('Agent memo saved.');
+      setStatusMessage('角色个人记忆已保存。');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save agent memo.');
+      setError(err instanceof Error ? err.message : '保存角色个人记忆失败。');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleClearAgentMemo(): Promise<void> {
+    if (selectedAgentId.length === 0) return;
+    setBusy(true);
+    setError(null);
+    setStatusMessage(null);
+    try {
+      const saved = await saveAgentMemo(selectedAgentId, {
+        contentMarkdown: '',
+      });
+      setAgentDraft(saved.contentMarkdown);
+      setConfirmClearAgent(false);
+      setStatusMessage('角色个人记忆已清空。');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '清空角色个人记忆失败。');
     } finally {
       setBusy(false);
     }
@@ -163,15 +216,19 @@ export function MemoryDrawer({
   const currentWsMemory =
     selectedWorkspaceId !== null ? workspaceMemories[selectedWorkspaceId] : undefined;
   const currentAgentMemo = selectedAgentId ? agentMemos[selectedAgentId] : undefined;
+  const isWsEmpty =
+    wsDraft.length === 0 && (currentWsMemory?.contentMarkdown.length ?? 0) === 0;
+  const isAgentMemoEmpty =
+    agentDraft.length === 0 && (currentAgentMemo?.contentMarkdown.length ?? 0) === 0;
 
   return (
     <Drawer
       open={open}
       onClose={onClose}
-      title="Transparent Markdown Memory"
-      subtitle="Two-tier plain Markdown memory: Workspace conventions and per-Agent preferences."
+      title="透明 Markdown 记忆管理"
+      subtitle="双层纯文本 Markdown 记忆：工作空间约定规范与角色个人偏好。"
     >
-      <div className="tabs-row" role="tablist" aria-label="Memory tier">
+      <div className="tabs-row" role="tablist" aria-label="记忆层级">
         <button
           type="button"
           role="tab"
@@ -179,7 +236,7 @@ export function MemoryDrawer({
           className={`tab-pill${tab === 'workspace' ? ' active' : ''}`}
           onClick={() => setTab('workspace')}
         >
-          Workspace Memory
+          工作空间记忆
         </button>
         <button
           type="button"
@@ -188,7 +245,7 @@ export function MemoryDrawer({
           className={`tab-pill${tab === 'agent' ? ' active' : ''}`}
           onClick={() => setTab('agent')}
         >
-          Agent Memo
+          角色个人记忆
         </button>
       </div>
 
@@ -206,23 +263,23 @@ export function MemoryDrawer({
 
       {tab === 'workspace' ? (
         selectedWorkspace === null ? (
-          <div style={{ color: 'var(--text-muted)' }}>No workspace selected.</div>
+          <div style={{ color: 'var(--text-muted)' }}>尚未选择工作空间。</div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <strong>{selectedWorkspace.name}</strong>
                 {currentWsMemory?.syncedRepoDocPath ? (
-                  <Badge variant="info">Synced: {currentWsMemory.syncedRepoDocPath}</Badge>
+                  <Badge variant="info">已同步：{currentWsMemory.syncedRepoDocPath}</Badge>
                 ) : null}
               </div>
               <Button size="sm" onClick={() => setWsPreview((p) => !p)}>
-                {wsPreview ? 'Edit Markdown' : 'Preview Markdown'}
+                {wsPreview ? '编辑 Markdown' : '预览 Markdown'}
               </Button>
             </div>
 
             {currentWsMemory?.filePath ? (
-              <div className="form-hint mono">File: {currentWsMemory.filePath}</div>
+              <div className="form-hint mono">文件：{currentWsMemory.filePath}</div>
             ) : null}
 
             {wsPreview ? (
@@ -239,7 +296,7 @@ export function MemoryDrawer({
               </div>
             ) : (
               <textarea
-                aria-label="Workspace Memory Markdown"
+                aria-label="工作空间记忆 Markdown"
                 className="textarea mono"
                 style={{ minHeight: 220 }}
                 value={wsDraft}
@@ -247,7 +304,40 @@ export function MemoryDrawer({
               />
             )}
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
+              {confirmClearWs ? (
+                <>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => setConfirmClearWs(false)}
+                  >
+                    取消
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    aria-label="确认清空工作空间记忆"
+                    loading={busy}
+                    onClick={() => {
+                      void handleClearWorkspaceMemory();
+                    }}
+                  >
+                    确认清空
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="danger"
+                  aria-label="清空工作空间记忆"
+                  disabled={busy || selectedWorkspaceId === null || isWsEmpty}
+                  onClick={() => setConfirmClearWs(true)}
+                >
+                  清空
+                </Button>
+              )}
               <Button
                 variant="primary"
                 loading={busy}
@@ -255,7 +345,7 @@ export function MemoryDrawer({
                   void handleSaveWorkspaceMemory();
                 }}
               >
-                Save Workspace Memory
+                保存工作空间记忆
               </Button>
             </div>
 
@@ -271,10 +361,10 @@ export function MemoryDrawer({
                   gap: 8,
                 }}
               >
-                <strong style={{ fontSize: 12 }}>Repository Markdown Sync</strong>
+                <strong style={{ fontSize: 12 }}>仓库 Markdown 文档同步</strong>
                 <div className="form-field">
                   <label htmlFor="memory-repo-doc-input" className="form-label">
-                    Repo Document Path
+                    仓库文档路径
                   </label>
                   <input
                     id="memory-repo-doc-input"
@@ -290,7 +380,7 @@ export function MemoryDrawer({
                     checked={linkPath}
                     onChange={(e) => setLinkPath(e.target.checked)}
                   />
-                  <span>Link path to workspace</span>
+                  <span>将该路径关联到此工作空间</span>
                 </label>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <Button
@@ -300,7 +390,7 @@ export function MemoryDrawer({
                       void handleSyncWorkspaceMemory('from_repo');
                     }}
                   >
-                    Pull from Repo (from_repo)
+                    从仓库拉取（from_repo）
                   </Button>
                   <Button
                     size="sm"
@@ -309,13 +399,13 @@ export function MemoryDrawer({
                       void handleSyncWorkspaceMemory('to_repo');
                     }}
                   >
-                    Push to Repo (to_repo)
+                    推送到仓库（to_repo）
                   </Button>
                 </div>
               </div>
             ) : (
               <div className="form-hint">
-                Repo sync is unavailable for repo-less workspaces.
+                无仓库自由空间不支持仓库文档同步。
               </div>
             )}
           </div>
@@ -324,7 +414,7 @@ export function MemoryDrawer({
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="form-field">
             <label htmlFor="memo-agent-select" className="form-label">
-              Roster Agent
+              花名册角色
             </label>
             <select
               id="memo-agent-select"
@@ -333,7 +423,7 @@ export function MemoryDrawer({
               onChange={(e) => setSelectedAgentId(e.target.value)}
             >
               {rosterAgents.length === 0 ? (
-                <option value="">No roster agents available</option>
+                <option value="">暂无可用角色</option>
               ) : (
                 rosterAgents.map((agent) => (
                   <option key={agent.id} value={agent.id}>
@@ -345,12 +435,12 @@ export function MemoryDrawer({
           </div>
 
           {currentAgentMemo?.filePath ? (
-            <div className="form-hint mono">File: {currentAgentMemo.filePath}</div>
+            <div className="form-hint mono">文件：{currentAgentMemo.filePath}</div>
           ) : null}
 
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
             <Button size="sm" onClick={() => setAgentPreview((p) => !p)}>
-              {agentPreview ? 'Edit Markdown' : 'Preview Markdown'}
+              {agentPreview ? '编辑 Markdown' : '预览 Markdown'}
             </Button>
           </div>
 
@@ -368,7 +458,7 @@ export function MemoryDrawer({
             </div>
           ) : (
             <textarea
-              aria-label="Agent Memo Markdown"
+              aria-label="角色个人记忆 Markdown"
               className="textarea mono"
               style={{ minHeight: 220 }}
               value={agentDraft}
@@ -377,7 +467,40 @@ export function MemoryDrawer({
             />
           )}
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
+            {confirmClearAgent ? (
+              <>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => setConfirmClearAgent(false)}
+                >
+                  取消
+                </Button>
+                <Button
+                  size="sm"
+                  variant="danger"
+                  aria-label="确认清空角色个人记忆"
+                  loading={busy}
+                  onClick={() => {
+                    void handleClearAgentMemo();
+                  }}
+                >
+                  确认清空
+                </Button>
+              </>
+            ) : (
+              <Button
+                size="sm"
+                variant="danger"
+                aria-label="清空角色个人记忆"
+                disabled={busy || selectedAgentId.length === 0 || isAgentMemoEmpty}
+                onClick={() => setConfirmClearAgent(true)}
+              >
+                清空
+              </Button>
+            )}
             <Button
               variant="primary"
               loading={busy}
@@ -386,7 +509,7 @@ export function MemoryDrawer({
                 void handleSaveAgentMemo();
               }}
             >
-              Save Agent Memo
+              保存角色个人记忆
             </Button>
           </div>
         </div>

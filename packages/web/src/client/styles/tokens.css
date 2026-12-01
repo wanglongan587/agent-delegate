@@ -70,7 +70,7 @@
   --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.6);
 
   /* Layout */
-  --sidebar-width: clamp(220px, 21vw, 280px);
+  --sidebar-width: clamp(240px, 21vw, 280px);
   --workbench-width: clamp(390px, 36vw, 460px);
   --header-height: 52px;
 }

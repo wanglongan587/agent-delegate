@@ -209,10 +209,20 @@ async function runAppServer(opts) {
   process.on('SIGTERM', () => handleSignal('SIGTERM'));
   process.on('SIGINT', () => handleSignal('SIGINT'));
 
-  function requestClientApproval({ threadId, turnId, itemId, command, cwd, reason, signal }) {
+  function requestClientApproval({
+    method = 'item/commandExecution/requestApproval',
+    threadId,
+    turnId,
+    itemId,
+    command,
+    cwd,
+    reason,
+    grantRoot,
+    permissions,
+    signal,
+  }) {
     approvalCounter += 1;
     const reqId = `req_approval_${approvalCounter}`;
-    const parsedCmd = command.split(/\s+/).filter(Boolean);
 
     return new Promise((resolve) => {
       if (signal?.aborted || stdinClosed) {
@@ -233,6 +243,38 @@ async function runAppServer(opts) {
         },
       });
 
+      if (method === 'item/fileChange/requestApproval') {
+        void sendRpc({
+          id: reqId,
+          method: 'item/fileChange/requestApproval',
+          params: {
+            threadId,
+            turnId,
+            itemId,
+            ...(grantRoot !== undefined ? { grantRoot } : {}),
+            reason: reason || 'File change requires user approval',
+          },
+        });
+        return;
+      }
+
+      if (method === 'item/permissions/requestApproval') {
+        void sendRpc({
+          id: reqId,
+          method: 'item/permissions/requestApproval',
+          params: {
+            threadId,
+            turnId,
+            itemId,
+            permissions: permissions || {},
+            ...(grantRoot !== undefined ? { grantRoot } : {}),
+            reason: reason || 'Permissions require user approval',
+          },
+        });
+        return;
+      }
+
+      const parsedCmd = String(command || '').split(/\s+/).filter(Boolean);
       void sendRpc({
         id: reqId,
         method: 'item/commandExecution/requestApproval',
@@ -431,6 +473,141 @@ async function runAppServer(opts) {
       }
 
       if (scenario === 'permission-hang') {
+        const rawMethod = readNonEmptyString(scenarioCfg.permissionTool?.method);
+        const approvalMethod =
+          rawMethod === 'fileChange' || rawMethod === 'item/fileChange/requestApproval'
+            ? 'item/fileChange/requestApproval'
+            : rawMethod === 'permissions' || rawMethod === 'item/permissions/requestApproval'
+              ? 'item/permissions/requestApproval'
+              : 'item/commandExecution/requestApproval';
+        const permInput =
+          scenarioCfg.permissionTool?.input && typeof scenarioCfg.permissionTool.input === 'object'
+            ? scenarioCfg.permissionTool.input
+            : {};
+
+        if (approvalMethod === 'item/fileChange/requestApproval') {
+          const grantRoot =
+            typeof permInput.grantRoot === 'string'
+              ? permInput.grantRoot
+              : typeof permInput.path === 'string'
+                ? permInput.path
+                : 'src/app.ts';
+          const reason = readNonEmptyString(permInput.reason) || `Approve fileChange under "${grantRoot}"`;
+          const itemId = 'fc_perm_1';
+          await sendRpc({
+            method: 'item/started',
+            params: {
+              threadId,
+              turnId,
+              item: { id: itemId, type: 'fileChange', changes: [{ path: grantRoot }], status: 'inProgress' },
+            },
+          });
+          const approval = await requestClientApproval({
+            method: 'item/fileChange/requestApproval',
+            threadId,
+            turnId,
+            itemId,
+            grantRoot,
+            reason,
+            signal: abortController.signal,
+          });
+          if (abortController.signal.aborted || approval.aborted) {
+            if (!shuttingDown) {
+              await sendRpc({
+                method: 'turn/completed',
+                params: { threadId, turnId, turn: { id: turnId, status: 'interrupted' } },
+              });
+            }
+            return;
+          }
+          const displayDecision =
+            typeof approval.decision === 'string' && approval.decision.length > 0
+              ? approval.decision
+              : 'decline';
+          const approved = isApprovedDecision(approval.decision);
+          await sendRpc({
+            method: 'item/completed',
+            params: {
+              threadId,
+              turnId,
+              item: {
+                id: itemId,
+                type: 'fileChange',
+                changes: [{ path: grantRoot }],
+                exitCode: approved ? 0 : 1,
+                status: approved ? 'completed' : 'declined',
+              },
+            },
+          });
+          await sendRpc({
+            method: 'item/agentMessage/delta',
+            params: {
+              threadId,
+              turnId,
+              itemId: approved ? 'msg_fc_ok' : 'msg_fc_deny',
+              delta: approved
+                ? `Approved (${displayDecision}) fileChange: ${grantRoot}`
+                : `FileChange declined (${displayDecision}): ${grantRoot}`,
+            },
+          });
+          await sendRpc({
+            method: 'turn/completed',
+            params: { threadId, turnId, turn: { id: turnId, status: 'completed' } },
+          });
+          return;
+        }
+
+        if (approvalMethod === 'item/permissions/requestApproval') {
+          const grantRoot =
+            typeof permInput.grantRoot === 'string' ? permInput.grantRoot : undefined;
+          const permissions =
+            permInput.permissions && typeof permInput.permissions === 'object'
+              ? permInput.permissions
+              : { fileSystem: { write: [grantRoot ?? 'src/app.ts'] } };
+          const reason = readNonEmptyString(permInput.reason) || 'Approve requested permissions';
+          const itemId = 'perm_req_1';
+          const approval = await requestClientApproval({
+            method: 'item/permissions/requestApproval',
+            threadId,
+            turnId,
+            itemId,
+            permissions,
+            ...(grantRoot !== undefined ? { grantRoot } : {}),
+            reason,
+            signal: abortController.signal,
+          });
+          if (abortController.signal.aborted || approval.aborted) {
+            if (!shuttingDown) {
+              await sendRpc({
+                method: 'turn/completed',
+                params: { threadId, turnId, turn: { id: turnId, status: 'interrupted' } },
+              });
+            }
+            return;
+          }
+          const displayDecision =
+            typeof approval.decision === 'string' && approval.decision.length > 0
+              ? approval.decision
+              : 'decline';
+          const approved = isApprovedDecision(approval.decision);
+          await sendRpc({
+            method: 'item/agentMessage/delta',
+            params: {
+              threadId,
+              turnId,
+              itemId: approved ? 'msg_perms_ok' : 'msg_perms_deny',
+              delta: approved
+                ? `Approved (${displayDecision}) permissions`
+                : `Permissions declined (${displayDecision})`,
+            },
+          });
+          await sendRpc({
+            method: 'turn/completed',
+            params: { threadId, turnId, turn: { id: turnId, status: 'completed' } },
+          });
+          return;
+        }
+
         const cmd =
           readNonEmptyString(scenarioCfg.permissionTool?.input?.command) || 'git push origin main';
         const itemId = 'cmd_perm_1';
@@ -842,10 +1019,24 @@ async function runAppServer(opts) {
           msg.result && typeof msg.result === 'object' && !Array.isArray(msg.result)
             ? msg.result
             : null;
-        const rawDecision = resultObj
-          ? (resultObj.decision ?? resultObj.response ?? resultObj.reply)
-          : undefined;
-        const decision = readNonEmptyString(rawDecision) || 'decline';
+        let decision = 'decline';
+        if (resultObj && Object.prototype.hasOwnProperty.call(resultObj, 'permissions')) {
+          const perms =
+            resultObj.permissions && typeof resultObj.permissions === 'object' && !Array.isArray(resultObj.permissions)
+              ? resultObj.permissions
+              : {};
+          const granted = Object.keys(perms).length > 0;
+          decision = granted
+            ? resultObj.scope === 'session'
+              ? 'acceptForSession'
+              : 'accept'
+            : 'decline';
+        } else {
+          const rawDecision = resultObj
+            ? (resultObj.decision ?? resultObj.response ?? resultObj.reply)
+            : undefined;
+          decision = readNonEmptyString(rawDecision) || 'decline';
+        }
         waiter.resolve({ decision, aborted: false });
       }
       return;
@@ -883,10 +1074,14 @@ async function runAppServer(opts) {
 
     if (method === 'thread/start') {
       const threadId = generateSafeSessionId('codex_thr');
+      const approvalPolicy = readNonEmptyString(params.approvalPolicy) || opts.approvalPolicy || null;
+      const sandbox = readNonEmptyString(params.sandbox) || opts.sandbox || null;
       const threadState = {
         threadId,
         cwd: readNonEmptyString(params.cwd) || opts.cd || process.cwd(),
         model: readNonEmptyString(params.model) || opts.model,
+        ...(approvalPolicy !== null ? { approvalPolicy } : {}),
+        ...(sandbox !== null ? { sandbox } : {}),
         turnIndex: 0,
         resumed: false,
       };
@@ -898,7 +1093,13 @@ async function runAppServer(opts) {
       void sendRpc({
         id,
         result: {
-          thread: { id: threadId, cwd: threadState.cwd, model: threadState.model },
+          thread: {
+            id: threadId,
+            cwd: threadState.cwd,
+            model: threadState.model,
+            ...(approvalPolicy !== null ? { approvalPolicy } : {}),
+            ...(sandbox !== null ? { sandbox } : {}),
+          },
           threadId,
         },
       });
@@ -921,13 +1122,22 @@ async function runAppServer(opts) {
         });
         return;
       }
+      const approvalPolicy = readNonEmptyString(params.approvalPolicy) || opts.approvalPolicy || null;
+      const sandbox = readNonEmptyString(params.sandbox) || opts.sandbox || null;
       const existingThread = threads.get(threadId);
       const threadState = existingThread
-        ? { ...existingThread, resumed: true }
+        ? {
+            ...existingThread,
+            ...(approvalPolicy !== null ? { approvalPolicy } : {}),
+            ...(sandbox !== null ? { sandbox } : {}),
+            resumed: true,
+          }
         : {
             threadId,
             cwd: readNonEmptyString(params.cwd) || opts.cd || process.cwd(),
             model: readNonEmptyString(params.model) || opts.model,
+            ...(approvalPolicy !== null ? { approvalPolicy } : {}),
+            ...(sandbox !== null ? { sandbox } : {}),
             turnIndex: 0,
             resumed: true,
           };
@@ -935,7 +1145,14 @@ async function runAppServer(opts) {
       void sendRpc({
         id,
         result: {
-          thread: { id: threadId, resumed: true, cwd: threadState.cwd, model: threadState.model },
+          thread: {
+            id: threadId,
+            resumed: true,
+            cwd: threadState.cwd,
+            model: threadState.model,
+            ...(threadState.approvalPolicy ? { approvalPolicy: threadState.approvalPolicy } : {}),
+            ...(threadState.sandbox ? { sandbox: threadState.sandbox } : {}),
+          },
           threadId,
         },
       });
@@ -962,7 +1179,6 @@ async function runAppServer(opts) {
         id,
         result: {
           turn: { id: turnId, status: 'inProgress' },
-          turnId,
           threadId,
         },
       });
@@ -1033,6 +1249,13 @@ async function runAppServer(opts) {
 }
 
 async function runExec(opts) {
+  if (opts.execResume && opts.cd !== null) {
+    await writeStreamChunk(
+      process.stderr,
+      "error: unexpected argument '-C' found\n\nUsage: codex exec resume [SESSION_ID] [PROMPT]\n",
+    );
+    process.exit(2);
+  }
   let promptText = opts.positional.filter((p) => p !== '-').join(' ').trim();
   if (promptText.length === 0 && (opts.positional.includes('-') || !process.stdin.isTTY)) {
     promptText = (await readAllStdinUtf8()).trim();

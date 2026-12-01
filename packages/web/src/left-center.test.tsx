@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -407,6 +410,25 @@ describe('UI primitives and XSS-safe MarkdownView', () => {
     assert.doesNotMatch(html, /<script>/i);
     assert.match(html, /&lt;script&gt;alert\(&quot;xss&quot;\)&lt;\/script&gt;/);
 
+    // AUD-P2-04: CommonMark word boundary rules for _..._ and __...__
+    const boundarySample = [
+      'Identifiers: snake_case, foo_bar_baz, foo__bar__baz, a_b_c.',
+      'Valid: _italic_, _hello_world_, __bold__, __hello_world__, **bold snake_case**, `code_var`.',
+    ].join('\n');
+    const boundaryHtml = renderToStaticMarkup(createElement(MarkdownView, { content: boundarySample }));
+    assert.match(boundaryHtml, /snake_case/);
+    assert.match(boundaryHtml, /foo_bar_baz/);
+    assert.match(boundaryHtml, /foo__bar__baz/);
+    assert.doesNotMatch(boundaryHtml, /<em>bar<\/em>/);
+    assert.doesNotMatch(boundaryHtml, /<strong>bar<\/strong>/);
+    assert.doesNotMatch(boundaryHtml, /<em>b<\/em>/);
+    assert.match(boundaryHtml, /<em>italic<\/em>/);
+    assert.match(boundaryHtml, /<em>hello_world<\/em>/);
+    assert.match(boundaryHtml, /<strong>bold<\/strong>/);
+    assert.match(boundaryHtml, /<strong>hello_world<\/strong>/);
+    assert.match(boundaryHtml, /<strong>bold snake_case<\/strong>/);
+    assert.match(boundaryHtml, /<code[^>]*>code_var<\/code>/);
+
     const dom = await createDomTestContext();
     try {
       let modalClosed = 0;
@@ -430,8 +452,8 @@ describe('UI primitives and XSS-safe MarkdownView', () => {
       assert.ok(dom.container.textContent?.includes('Modal Content'));
       assert.ok(dom.container.textContent?.includes('Drawer Content'));
 
-      const closeModalBtn = dom.container.querySelector('button[aria-label="Close modal"]');
-      const closeDrawerBtn = dom.container.querySelector('button[aria-label="Close drawer"]');
+      const closeModalBtn = dom.container.querySelector('button[aria-label="关闭弹窗"]');
+      const closeDrawerBtn = dom.container.querySelector('button[aria-label="关闭抽屉"]');
       assert.ok(closeModalBtn);
       assert.ok(closeDrawerBtn);
       await dom.click(closeModalBtn);
@@ -580,7 +602,9 @@ describe('LeftSidebar navigation & runtime status bar', () => {
     const secondWorkspace: Workspace = {
       ...sampleWorkspace,
       id: 'ws_2',
-      name: 'Secondary Repo',
+      name: 'Free Discussion Space',
+      repoPath: null,
+      defaultBranch: null,
     };
 
     useAppStore.setState({
@@ -608,14 +632,14 @@ describe('LeftSidebar navigation & runtime status bar', () => {
       assert.match(text, /Core Repo/);
       assert.match(text, /Main Planner/);
       assert.match(text, /Architecture Review/);
-      assert.match(text, /debate/);
-      assert.match(text, /Paused/);
+      assert.match(text, /红蓝辩论/);
+      assert.match(text, /已暂停/);
       assert.match(text, /2 \/ 4/);
       assert.match(text, /claude-code: 1/);
       assert.match(text, /codex: 1/);
-      assert.match(text, /Codex Quota: 74%/);
-      assert.match(text, /Turns: 9/);
-      assert.match(text, /Tokens: 4200/);
+      assert.match(text, /Codex 额度：74%/);
+      assert.match(text, /轮次：9/);
+      assert.match(text, /Token：4200/);
       assert.match(text, /LIVE/);
 
       // Click GroupRoom item -> selects channel
@@ -627,7 +651,7 @@ describe('LeftSidebar navigation & runtime status bar', () => {
       assert.equal(useChatStore.getState().selectedChannelId, 'ch_group_1');
 
       // Click Refresh Quota -> calls /api/runtime/status?refreshQuota=1
-      const refreshBtn = dom.container.querySelector('button[aria-label="Refresh runtime quota"]');
+      const refreshBtn = dom.container.querySelector('button[aria-label="刷新运行时额度"]');
       assert.ok(refreshBtn);
       await dom.click(refreshBtn);
       assert.ok(
@@ -637,17 +661,21 @@ describe('LeftSidebar navigation & runtime status bar', () => {
 
       // Click Initialize Presets -> calls /api/presets/init
       const presetBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Initialize Presets'),
+        b.textContent?.includes('初始化预置阵容'),
       );
       assert.ok(presetBtn);
       await dom.click(presetBtn);
       assert.ok(requestedUrls.some((entry) => entry.includes('POST') && entry.includes('/api/presets/init')));
 
-      // Switch workspace -> clears selectedChannelId and selectedPlanId
+      // Switch workspace -> clears selectedChannelId and selectedPlanId; verifies optgroup separation (AUD-P2-08)
       const wsSelect = dom.container.querySelector(
         'select[aria-label="Workspace selector"]',
       ) as HTMLSelectElement | null;
       assert.ok(wsSelect);
+      const optgroups = Array.from(wsSelect.querySelectorAll('optgroup'));
+      assert.equal(optgroups.length, 2);
+      assert.equal(optgroups[0]?.getAttribute('label'), 'Git 仓库空间');
+      assert.equal(optgroups[1]?.getAttribute('label'), '无仓库自由空间');
       assert.equal(usePlanStore.getState().selectedPlanId, 'plan_ws1');
       await dom.setSelectValue(wsSelect, 'ws_2');
       assert.equal(useAppStore.getState().selectedWorkspaceId, 'ws_2');
@@ -842,20 +870,20 @@ describe('CenterStream message stream, approval cards, safety valve & composer',
       await dom.render(createElement(CenterStream));
       const text = dom.container.textContent ?? '';
 
-      assert.match(text, /\[User\]/);
-      assert.match(text, /\[Agent\]/);
+      assert.match(text, /\[用户\]/);
+      assert.match(text, /\[智能体\]/);
       assert.match(text, /Red Reviewer/);
-      assert.match(text, /\[🎬 Director\]/);
-      assert.match(text, /\[System\]/);
+      assert.match(text, /\[🎬 导演\]/);
+      assert.match(text, /\[系统\]/);
       assert.match(text, /Checking token scrubbing/);
-      assert.match(text, /Inspected 2 file\(s\)/);
+      assert.match(text, /已查看 2 个文件/);
       assert.match(text, /Partial live stream delta\.\.\./);
-      assert.match(text, /Permission Required: bash/);
-      assert.match(text, /Subtask: st_auth/);
-      assert.match(text, /0 \/ 5 auto turns remaining/);
+      assert.match(text, /需要权限审批：bash/);
+      assert.match(text, /子任务：st_auth/);
+      assert.match(text, /剩余自动轮数：0 \/ 5/);
 
       // Switch RoomMode
-      const modeSelect = dom.container.querySelector('select[aria-label="Room mode"]') as HTMLSelectElement | null;
+      const modeSelect = dom.container.querySelector('select[aria-label="房间模式"]') as HTMLSelectElement | null;
       assert.ok(modeSelect);
       await dom.setSelectValue(modeSelect, 'debate');
       assert.ok(
@@ -864,7 +892,7 @@ describe('CenterStream message stream, approval cards, safety valve & composer',
 
       // Resolve Permission (Allow Once)
       const allowOnceBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Allow Once'),
+        b.textContent?.includes('仅允许本次'),
       );
       assert.ok(allowOnceBtn);
       await dom.click(allowOnceBtn);
@@ -872,7 +900,7 @@ describe('CenterStream message stream, approval cards, safety valve & composer',
 
       // Safety valve Continue 5 turns
       const continueBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Continue 5 turns'),
+        b.textContent?.includes('继续运行 5 轮'),
       );
       assert.ok(continueBtn);
       await dom.click(continueBtn);
@@ -885,7 +913,7 @@ describe('CenterStream message stream, approval cards, safety valve & composer',
       assert.equal(useAppStore.getState().rightPanelOpen, false);
 
       // @mention autocomplete & send
-      const textarea = dom.container.querySelector('textarea[aria-label="Message input"]') as HTMLTextAreaElement | null;
+      const textarea = dom.container.querySelector('textarea[aria-label="消息输入框"]') as HTMLTextAreaElement | null;
       assert.ok(textarea);
       await dom.setInputValue(textarea, '@Red');
       const mentionOption = dom.container.querySelector('.mention-popover [role="option"]');
@@ -903,7 +931,7 @@ describe('CenterStream message stream, approval cards, safety valve & composer',
       assert.match(textarea.value, /\/tdd /);
 
       const sendBtn = Array.from(dom.container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === 'Send',
+        (b) => b.textContent?.trim() === '发送',
       );
       assert.ok(sendBtn);
       await dom.click(sendBtn);
@@ -915,14 +943,14 @@ describe('CenterStream message stream, approval cards, safety valve & composer',
 
       // Director cue toggle & send
       const directorToggle = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Director Cue'),
+        b.textContent?.includes('导演指令'),
       );
       assert.ok(directorToggle);
       await dom.click(directorToggle);
       assert.equal(directorToggle.getAttribute('aria-pressed'), 'true');
       await dom.setInputValue(textarea, 'Introduce latency spike');
       const sendCueBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Send Cue'),
+        b.textContent?.includes('发送指令'),
       );
       assert.ok(sendCueBtn);
       await dom.click(sendCueBtn);
@@ -1057,18 +1085,18 @@ describe('CenterStream message stream, approval cards, safety valve & composer',
     try {
       await dom.render(createElement(CenterStream));
       const text = dom.container.textContent ?? '';
-      assert.match(text, /Execution Plan: Implement Left\/Center UI/);
+      assert.match(text, /执行计划：Implement Left\/Center UI/);
       assert.match(text, /Build components/);
       assert.match(text, /packages\/web\/src\/client\//);
 
       const approveBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Approve Plan'),
+        b.textContent?.includes('批准执行计划'),
       );
       assert.ok(approveBtn);
       await dom.click(approveBtn);
 
       assert.equal(usePlanStore.getState().dirtyTreeConflictPlanId, 'plan_1');
-      assert.match(dom.container.textContent ?? '', /409 DIRTY_WORKING_TREE/);
+      assert.match(dom.container.textContent ?? '', /409 工作区存在未提交改动（DIRTY_WORKING_TREE）/);
       assert.match(dom.container.textContent ?? '', /clean_head/);
       assert.match(dom.container.textContent ?? '', /dirty_snapshot/);
 
@@ -1082,6 +1110,249 @@ describe('CenterStream message stream, approval cards, safety valve & composer',
       assert.equal(approveBodies[1]?.['baselineMode'], 'dirty_snapshot');
       assert.equal(usePlanStore.getState().dirtyTreeConflictPlanId, null);
     } finally {
+      await dom.cleanup();
+    }
+  });
+
+  it('renders bidirectional RequirementCard provenance links (Target Planner vs Source Room) and auto-scrolls dirty tree & permission cards (AUD-P1-15, AUD-P2-05)', async () => {
+    const groupCh: Channel = {
+      id: 'ch_group_src',
+      workspaceId: 'ws_1',
+      type: 'group',
+      title: 'Architecture Arena',
+      roomMode: 'consensus',
+      scenarioPrompt: 'Align',
+      maxAutoTurns: 5,
+      autoTurnsRemaining: 5,
+      isPausedForUser: false,
+      templateId: null,
+      createdAt: '2026-11-30T00:00:00.000Z',
+      updatedAt: '2026-11-30T00:00:00.000Z',
+    };
+    const plannerCh: Channel = {
+      id: 'ch_plan_dest',
+      workspaceId: 'ws_1',
+      type: 'planner',
+      title: 'Implementation Planner',
+      plannerAgentId: 'ag_planner',
+      activePlanId: 'plan_scroll',
+      createdAt: '2026-11-30T00:00:00.000Z',
+      updatedAt: '2026-11-30T00:00:00.000Z',
+    };
+    const handedCard: RequirementCard = {
+      id: 'card_link_1',
+      workspaceId: 'ws_1',
+      sourceGroupRoomId: 'ch_group_src',
+      targetPlannerChannelId: 'ch_plan_dest',
+      sourceMessageIds: [1],
+      title: 'Auth Spec Card',
+      backgroundGoal: 'Ship auth',
+      agreedDecisions: [],
+      excludedScope: [],
+      relatedCodePaths: [],
+      status: 'handed_off',
+      createdAt: '2026-11-30T00:00:00.000Z',
+      updatedAt: '2026-11-30T00:00:00.000Z',
+    };
+    const unassignedCard: RequirementCard = {
+      ...handedCard,
+      id: 'card_unassigned',
+      targetPlannerChannelId: null,
+      status: 'confirmed',
+    };
+    const groupMsgs: readonly Message[] = [
+      {
+        id: 1,
+        channelId: 'ch_group_src',
+        senderType: 'system',
+        senderAgentId: null,
+        content: 'Handed off to planner.',
+        metadata: { requirementCardId: 'card_link_1' },
+        createdAt: '2026-11-30T00:00:01.000Z',
+      },
+      {
+        id: 2,
+        channelId: 'ch_group_src',
+        senderType: 'system',
+        senderAgentId: null,
+        content: 'Draft card.',
+        metadata: { requirementCardId: 'card_unassigned' },
+        createdAt: '2026-11-30T00:00:02.000Z',
+      },
+    ];
+    const plannerMsgs: readonly Message[] = [
+      {
+        id: 3,
+        channelId: 'ch_plan_dest',
+        senderType: 'system',
+        senderAgentId: null,
+        content: 'Received handoff.',
+        metadata: { requirementCardId: 'card_link_1' },
+        createdAt: '2026-11-30T00:00:03.000Z',
+      },
+    ];
+    const awaitingPlan: ExecutionPlan = {
+      id: 'plan_scroll',
+      workspaceId: 'ws_1',
+      plannerChannelId: 'ch_plan_dest',
+      requirementCardId: 'card_link_1',
+      plannerAgentId: 'ag_planner',
+      title: 'Scroll Test Plan',
+      summary: 'Check auto-scroll',
+      status: 'awaiting_approval',
+      targetBranch: 'main',
+      baseRef: 'HEAD',
+      baselineMode: null,
+      dirtySnapshotCommit: null,
+      integrationBranch: null,
+      integrationWorktreePath: null,
+      deliverySummary: null,
+      verificationNotes: null,
+      approvedAt: null,
+      mergedAt: null,
+      createdAt: '2026-11-30T00:00:00.000Z',
+      updatedAt: '2026-11-30T00:00:00.000Z',
+    };
+
+    const api = new ApiClient({
+      baseUrl: 'http://127.0.0.1:4123',
+      getToken: () => 'tok_1',
+      fetchImpl: async (url) => {
+        if (url.endsWith('/api/channels/ch_plan_dest')) {
+          return makeJsonResponse(200, { channel: plannerCh, members: [], sessions: [] });
+        }
+        if (url.includes('/api/channels/ch_plan_dest/messages')) {
+          return makeJsonResponse(200, { messages: plannerMsgs });
+        }
+        if (url.endsWith('/api/channels/ch_group_src')) {
+          return makeJsonResponse(200, { channel: groupCh, members: [], sessions: [] });
+        }
+        if (url.includes('/api/channels/ch_group_src/messages')) {
+          return makeJsonResponse(200, { messages: groupMsgs });
+        }
+        if (url.endsWith('/api/plans/plan_scroll')) {
+          return makeJsonResponse(200, {
+            plan: awaitingPlan,
+            subtasks: [],
+            runs: [],
+            integrationWorktree: null,
+            subtaskWorktrees: [],
+          });
+        }
+        return makeJsonResponse(200, {});
+      },
+    });
+    setSharedApiClient(api);
+    useAppStore.setState({ selectedWorkspaceId: 'ws_1', rosterAgents: sampleAgents });
+    useChatStore.setState({
+      channelsByWorkspace: { ws_1: [groupCh, plannerCh] },
+      selectedChannelId: 'ch_group_src',
+      messagesByChannel: { ch_group_src: groupMsgs, ch_plan_dest: plannerMsgs },
+      requirementCardsByWorkspace: { ws_1: [handedCard, unassignedCard] },
+    });
+    usePlanStore.setState({
+      plansByWorkspace: { ws_1: [awaitingPlan] },
+      planDetailsById: {
+        plan_scroll: {
+          plan: awaitingPlan,
+          subtasks: [],
+          runs: [],
+          integrationWorktree: null,
+          subtaskWorktrees: [],
+        },
+      },
+    });
+
+    const dom = await createDomTestContext();
+    const scrollCalls: Array<{ tag: string; role: string | null; className: string; arg: unknown }> = [];
+    const origScrollIntoView = dom.window.Element.prototype.scrollIntoView;
+    dom.window.Element.prototype.scrollIntoView = function (
+      this: Element,
+      arg?: boolean | ScrollIntoViewOptions,
+    ): void {
+      scrollCalls.push({
+        tag: this.tagName,
+        role: this.getAttribute('role'),
+        className: this.className,
+        arg,
+      });
+    };
+
+    try {
+      await dom.render(createElement(CenterStream));
+
+      // Group side: Target Planner button + non-clickable unassigned badge
+      const targetBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('目标规划频道：Implementation Planner'),
+      );
+      assert.ok(targetBtn);
+      assert.match(dom.container.textContent ?? '', /目标规划频道：未指定/);
+      assert.doesNotMatch(dom.container.textContent ?? '', /来源群聊房间：/);
+
+      // Clicking Target Planner jumps to planner channel
+      await dom.click(targetBtn);
+      assert.equal(useChatStore.getState().selectedChannelId, 'ch_plan_dest');
+
+      // Planner side: Source Room button jumps back to source group room
+      const sourceBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('来源群聊房间：Architecture Arena'),
+      );
+      assert.ok(sourceBtn);
+      assert.doesNotMatch(dom.container.textContent ?? '', /目标规划频道：/);
+
+      // Unrelated composer typing must NOT trigger scrollIntoView
+      const beforeTypingCount = scrollCalls.length;
+      const textarea = dom.container.querySelector('textarea[aria-label="消息输入框"]') as HTMLTextAreaElement | null;
+      assert.ok(textarea);
+      await dom.setInputValue(textarea, 'Drafting notes...');
+      assert.equal(scrollCalls.length, beforeTypingCount);
+
+      // Activating dirtyTreeConflictPlanId triggers scrollIntoView({ block: 'nearest' }) on alert
+      await act(async () => {
+        usePlanStore.setState({ dirtyTreeConflictPlanId: 'plan_scroll' });
+        await flushMicrotasks();
+      });
+      assert.ok(
+        scrollCalls.some((c) => c.role === 'alert' && (c.arg as ScrollIntoViewOptions)?.block === 'nearest'),
+      );
+
+      // Receiving a new permission request triggers scrollIntoView({ block: 'nearest' }) on .permission-card
+      const beforePermCount = scrollCalls.length;
+      await act(async () => {
+        useAppStore.setState({
+          pendingPermissions: [
+            {
+              requestId: 'perm_scroll_1',
+              runId: 'run_1',
+              sessionId: 'sess_1',
+              workspaceId: 'ws_1',
+              channelId: 'ch_plan_dest',
+              toolName: 'write_file',
+              category: 'edit',
+              description: 'Write outside allow_paths',
+              status: 'pending',
+              decision: null,
+              createdAt: '2026-11-30T00:00:05.000Z',
+              resolvedAt: null,
+            },
+          ],
+        });
+        await flushMicrotasks();
+      });
+      const permCalls = scrollCalls.slice(beforePermCount);
+      assert.ok(
+        permCalls.some(
+          (c) =>
+            c.className.includes('permission-card') &&
+            (c.arg as ScrollIntoViewOptions)?.block === 'nearest',
+        ),
+      );
+
+      // Clicking Source Room jumps back to group channel
+      await dom.click(sourceBtn);
+      assert.equal(useChatStore.getState().selectedChannelId, 'ch_group_src');
+    } finally {
+      dom.window.Element.prototype.scrollIntoView = origScrollIntoView;
       await dom.cleanup();
     }
   });
@@ -1124,7 +1395,7 @@ describe('Modals and Drawers (Workspace, Channel, Memory, Roster, Skills/Doctor,
       await dom.setInputValue(nameInput, 'Free Discussion');
 
       const repolessBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Repo-less Discussion Space'),
+        b.textContent?.includes('无仓库自由空间'),
       );
       assert.ok(repolessBtn);
       await dom.click(repolessBtn);
@@ -1237,7 +1508,7 @@ describe('Modals and Drawers (Workspace, Channel, Memory, Roster, Skills/Doctor,
 
       // Switch to Group Room and select template tpl_red_blue
       const groupTab = Array.from(dom.container.querySelectorAll('[role="tab"]')).find((t) =>
-        t.textContent?.includes('Group Room'),
+        t.textContent?.includes('群聊房间'),
       );
       assert.ok(groupTab);
       await dom.click(groupTab);
@@ -1316,7 +1587,7 @@ describe('Modals and Drawers (Workspace, Channel, Memory, Roster, Skills/Doctor,
         createElement(MemoryDrawer, { open: true, onClose: () => undefined }),
       );
       const wsArea = dom.container.querySelector(
-        'textarea[aria-label="Workspace Memory Markdown"]',
+        'textarea[aria-label="工作空间记忆 Markdown"]',
       ) as HTMLTextAreaElement | null;
       assert.ok(wsArea);
       assert.equal(wsArea.value, '# Workspace Notes');
@@ -1334,23 +1605,134 @@ describe('Modals and Drawers (Workspace, Channel, Memory, Roster, Skills/Doctor,
       assert.deepEqual(syncCalls, ['from_repo', 'to_repo']);
 
       const agentTab = Array.from(dom.container.querySelectorAll('[role="tab"]')).find((t) =>
-        t.textContent?.includes('Agent Memo'),
+        t.textContent?.includes('角色个人记忆'),
       );
       assert.ok(agentTab);
       await dom.click(agentTab);
       const memoArea = dom.container.querySelector(
-        'textarea[aria-label="Agent Memo Markdown"]',
+        'textarea[aria-label="角色个人记忆 Markdown"]',
       ) as HTMLTextAreaElement | null;
       assert.ok(memoArea);
       assert.equal(memoArea.value, '# Planner Memo');
 
       await dom.setInputValue(memoArea, '# Updated Memo');
       const saveMemoBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Save Agent Memo'),
+        b.textContent?.includes('保存角色个人记忆'),
       );
       assert.ok(saveMemoBtn);
       await dom.click(saveMemoBtn);
       assert.equal(useAppStore.getState().agentMemos['ag_planner']?.contentMarkdown, '# Updated Memo');
+    } finally {
+      await dom.cleanup();
+    }
+  });
+
+  it('MemoryDrawer supports inline two-step Clear for Workspace Memory and Agent Memo (AUD-P2-08)', async () => {
+    const savedWsBodies: string[] = [];
+    const savedAgentBodies: string[] = [];
+    const wsMemory: WorkspaceMemory = {
+      workspaceId: 'ws_1',
+      filePath: '/state/memories/workspaces/ws_1.md',
+      contentMarkdown: '# Non-empty WS Memory',
+      syncedRepoDocPath: null,
+      updatedAt: '2026-11-30T00:00:00.000Z',
+    };
+    const agentMemo: AgentMemo = {
+      rosterAgentId: 'ag_planner',
+      filePath: '/state/memories/agents/ag_planner.md',
+      contentMarkdown: '# Non-empty Agent Memo',
+      updatedAt: '2026-11-30T00:00:00.000Z',
+    };
+
+    const api = new ApiClient({
+      baseUrl: 'http://127.0.0.1:4123',
+      getToken: () => 'tok_1',
+      fetchImpl: async (url, init) => {
+        if (url.endsWith('/api/workspaces/ws_1/memory') && (init?.method ?? 'GET') === 'GET') {
+          return makeJsonResponse(200, { memory: wsMemory });
+        }
+        if (url.endsWith('/api/workspaces/ws_1/memory') && init?.method === 'PUT') {
+          const body = JSON.parse(String(init.body)) as { contentMarkdown: string };
+          savedWsBodies.push(body.contentMarkdown);
+          return makeJsonResponse(200, {
+            memory: { ...wsMemory, contentMarkdown: body.contentMarkdown },
+          });
+        }
+        if (url.endsWith('/api/roster-agents/ag_planner/memo') && (init?.method ?? 'GET') === 'GET') {
+          return makeJsonResponse(200, { memo: agentMemo });
+        }
+        if (url.endsWith('/api/roster-agents/ag_planner/memo') && init?.method === 'PUT') {
+          const body = JSON.parse(String(init.body)) as { contentMarkdown: string };
+          savedAgentBodies.push(body.contentMarkdown);
+          return makeJsonResponse(200, {
+            memo: { ...agentMemo, contentMarkdown: body.contentMarkdown },
+          });
+        }
+        return makeJsonResponse(200, {});
+      },
+    });
+    setSharedApiClient(api);
+    useAppStore.setState({
+      workspaces: [sampleWorkspace],
+      selectedWorkspaceId: 'ws_1',
+      rosterAgents: sampleAgents,
+    });
+
+    const dom = await createDomTestContext();
+    try {
+      await dom.render(
+        createElement(MemoryDrawer, { open: true, onClose: () => undefined }),
+      );
+
+      // Step 1: Clear -> Confirm Clear clears Workspace Memory
+      const clearWsBtn = dom.container.querySelector(
+        'button[aria-label="清空工作空间记忆"]',
+      ) as HTMLButtonElement | null;
+      assert.ok(clearWsBtn);
+      assert.equal(clearWsBtn.disabled, false);
+      await dom.click(clearWsBtn);
+
+      const confirmClearWsBtn = dom.container.querySelector(
+        'button[aria-label="确认清空工作空间记忆"]',
+      ) as HTMLButtonElement | null;
+      assert.ok(confirmClearWsBtn);
+      await dom.click(confirmClearWsBtn);
+
+      assert.deepEqual(savedWsBodies, ['']);
+      const wsArea = dom.container.querySelector(
+        'textarea[aria-label="工作空间记忆 Markdown"]',
+      ) as HTMLTextAreaElement | null;
+      assert.equal(wsArea?.value, '');
+      assert.match(dom.container.textContent ?? '', /工作空间记忆已清空。/);
+      const clearWsAfter = dom.container.querySelector(
+        'button[aria-label="清空工作空间记忆"]',
+      ) as HTMLButtonElement | null;
+      assert.equal(clearWsAfter?.disabled, true);
+
+      // Step 2: Switch to Agent Memo and clear via Clear -> Confirm Clear
+      const agentTab = Array.from(dom.container.querySelectorAll('[role="tab"]')).find((t) =>
+        t.textContent?.includes('角色个人记忆'),
+      );
+      assert.ok(agentTab);
+      await dom.click(agentTab);
+
+      const clearAgentBtn = dom.container.querySelector(
+        'button[aria-label="清空角色个人记忆"]',
+      ) as HTMLButtonElement | null;
+      assert.ok(clearAgentBtn);
+      await dom.click(clearAgentBtn);
+      const confirmClearAgentBtn = dom.container.querySelector(
+        'button[aria-label="确认清空角色个人记忆"]',
+      ) as HTMLButtonElement | null;
+      assert.ok(confirmClearAgentBtn);
+      await dom.click(confirmClearAgentBtn);
+
+      assert.deepEqual(savedAgentBodies, ['']);
+      const memoArea = dom.container.querySelector(
+        'textarea[aria-label="角色个人记忆 Markdown"]',
+      ) as HTMLTextAreaElement | null;
+      assert.equal(memoArea?.value, '');
+      assert.match(dom.container.textContent ?? '', /角色个人记忆已清空。/);
     } finally {
       await dom.cleanup();
     }
@@ -1391,7 +1773,7 @@ describe('Modals and Drawers (Workspace, Channel, Memory, Roster, Skills/Doctor,
       );
 
       const memoBtn = Array.from(dom.container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === 'Memo',
+        (b) => b.textContent?.trim() === '个人记忆',
       );
       assert.ok(memoBtn);
       await dom.click(memoBtn);
@@ -1508,7 +1890,7 @@ describe('Modals and Drawers (Workspace, Channel, Memory, Roster, Skills/Doctor,
       await dom.render(createElement(SkillsDoctorModal, { open: true, onClose: () => undefined }));
 
       const inspectBtn = Array.from(dom.container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === 'Inspect',
+        (b) => b.textContent?.trim() === '查看',
       );
       assert.ok(inspectBtn);
       await dom.click(inspectBtn);
@@ -1516,19 +1898,19 @@ describe('Modals and Drawers (Workspace, Channel, Memory, Roster, Skills/Doctor,
 
       // Switch to Scan & Import
       const scanTab = Array.from(dom.container.querySelectorAll('[role="tab"]')).find((t) =>
-        t.textContent?.includes('Scan'),
+        t.textContent?.includes('扫描与导入'),
       );
       assert.ok(scanTab);
       await dom.click(scanTab);
       const scanBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Scan Local Skills'),
+        b.textContent?.includes('扫描本地技能'),
       );
       assert.ok(scanBtn);
       await dom.click(scanBtn);
       assert.match(dom.container.textContent ?? '', /grilling/);
 
       const importBtn = Array.from(dom.container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === 'Import',
+        (b) => b.textContent?.trim() === '导入',
       );
       assert.ok(importBtn);
       await dom.click(importBtn);
@@ -1536,12 +1918,12 @@ describe('Modals and Drawers (Workspace, Channel, Memory, Roster, Skills/Doctor,
 
       // Switch to Doctor
       const doctorTab = Array.from(dom.container.querySelectorAll('[role="tab"]')).find((t) =>
-        t.textContent?.includes('Doctor'),
+        t.textContent?.includes('环境体检'),
       );
       assert.ok(doctorTab);
       await dom.click(doctorTab);
       const runDoctorBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Run Doctor Scan'),
+        b.textContent?.includes('开始环境体检'),
       );
       assert.ok(runDoctorBtn);
       await dom.click(runDoctorBtn);
@@ -1658,7 +2040,7 @@ describe('Modals and Drawers (Workspace, Channel, Memory, Roster, Skills/Doctor,
       );
 
       const extractBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Extract from Room'),
+        b.textContent?.includes('从群聊房间提炼'),
       );
       assert.ok(extractBtn);
       await dom.click(extractBtn);
@@ -1679,6 +2061,304 @@ describe('Modals and Drawers (Workspace, Channel, Memory, Roster, Skills/Doctor,
       assert.equal(handoffBody?.['targetPlannerChannelId'], 'ch_planner_b');
       assert.equal(handoffBody?.['startPlannerTurn'], true);
       assert.equal(handedOffTo, 'ch_planner_b');
+    } finally {
+      await dom.cleanup();
+    }
+  });
+
+  it('HandoffModal supports auto-creating Planner Channel when planners exist, saves conclusions to Workspace Memory, and disables re-handoff on handed_off cards (AUD-P1-15, AUD-P2-08)', async () => {
+    let createdChannelBody: Record<string, unknown> | undefined;
+    let handoffBody: Record<string, unknown> | undefined;
+    let savedMemoryMarkdown: string | undefined;
+
+    const plannerA: Channel = {
+      id: 'ch_planner_a',
+      workspaceId: 'ws_1',
+      type: 'planner',
+      title: 'Planner Alpha',
+      plannerAgentId: 'ag_planner',
+      activePlanId: null,
+      createdAt: '2026-11-30T00:00:00.000Z',
+      updatedAt: '2026-11-30T00:00:00.000Z',
+    };
+    const plannerB: Channel = {
+      id: 'ch_planner_b',
+      workspaceId: 'ws_1',
+      type: 'planner',
+      title: 'Planner Beta',
+      plannerAgentId: 'ag_reviewer',
+      activePlanId: null,
+      createdAt: '2026-11-30T00:00:00.000Z',
+      updatedAt: '2026-11-30T00:00:00.000Z',
+    };
+    const autoCreatedPlanner: Channel = {
+      id: 'ch_planner_auto_3',
+      workspaceId: 'ws_1',
+      type: 'planner',
+      title: 'Planner 3',
+      plannerAgentId: 'ag_planner',
+      activePlanId: null,
+      createdAt: '2026-11-30T00:02:00.000Z',
+      updatedAt: '2026-11-30T00:02:00.000Z',
+    };
+    const handedOffCard: RequirementCard = {
+      id: 'card_old_handed',
+      workspaceId: 'ws_1',
+      sourceGroupRoomId: 'ch_g1',
+      targetPlannerChannelId: 'ch_planner_a',
+      sourceMessageIds: [1],
+      title: 'Older Handed Card',
+      backgroundGoal: 'Already handed off',
+      agreedDecisions: [],
+      excludedScope: [],
+      relatedCodePaths: [],
+      status: 'handed_off',
+      createdAt: '2026-11-30T00:00:00.000Z',
+      updatedAt: '2026-11-30T00:00:01.000Z',
+    };
+    const draftCard: RequirementCard = {
+      id: 'card_draft_new',
+      workspaceId: 'ws_1',
+      sourceGroupRoomId: 'ch_g1',
+      targetPlannerChannelId: null,
+      sourceMessageIds: [2],
+      title: 'New Feature Card',
+      backgroundGoal: 'Build feature X',
+      agreedDecisions: ['Use pure CSS'],
+      excludedScope: [],
+      relatedCodePaths: ['packages/web/src/client/App.tsx'],
+      status: 'draft',
+      createdAt: '2026-11-30T00:01:00.000Z',
+      updatedAt: '2026-11-30T00:01:00.000Z',
+    };
+
+    const api = new ApiClient({
+      baseUrl: 'http://127.0.0.1:4123',
+      getToken: () => 'tok_1',
+      fetchImpl: async (url, init) => {
+        if (url.endsWith('/api/workspaces/ws_1/channels') && init?.method === 'POST') {
+          createdChannelBody = JSON.parse(String(init.body)) as Record<string, unknown>;
+          return makeJsonResponse(201, { channel: autoCreatedPlanner });
+        }
+        if (url.endsWith('/api/requirement-cards/card_draft_new') && init?.method === 'PATCH') {
+          return makeJsonResponse(200, {
+            card: { ...draftCard, status: 'confirmed' },
+          });
+        }
+        if (url.endsWith('/api/requirement-cards/card_draft_new/handoff')) {
+          handoffBody = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+          return makeJsonResponse(200, {
+            card: {
+              ...draftCard,
+              status: 'handed_off',
+              targetPlannerChannelId: 'ch_planner_auto_3',
+            },
+            plannerChannel: autoCreatedPlanner,
+            handoffMessage: {
+              id: 77,
+              channelId: 'ch_planner_auto_3',
+              senderType: 'system',
+              senderAgentId: null,
+              content: 'Handoff',
+              metadata: { requirementCardId: 'card_draft_new' },
+              createdAt: '2026-11-30T00:02:00.000Z',
+            },
+          });
+        }
+        if (url.endsWith('/api/workspaces/ws_1/memory') && (init?.method ?? 'GET') === 'GET') {
+          return makeJsonResponse(200, {
+            memory: {
+              workspaceId: 'ws_1',
+              filePath: '/state/memories/workspaces/ws_1.md',
+              contentMarkdown: '# Existing Notes',
+              syncedRepoDocPath: null,
+              updatedAt: '2026-11-30T00:00:00.000Z',
+            },
+          });
+        }
+        if (url.endsWith('/api/workspaces/ws_1/memory') && init?.method === 'PUT') {
+          const body = JSON.parse(String(init.body)) as { contentMarkdown: string };
+          savedMemoryMarkdown = body.contentMarkdown;
+          return makeJsonResponse(200, {
+            memory: {
+              workspaceId: 'ws_1',
+              filePath: '/state/memories/workspaces/ws_1.md',
+              contentMarkdown: body.contentMarkdown,
+              syncedRepoDocPath: null,
+              updatedAt: '2026-11-30T00:02:00.000Z',
+            },
+          });
+        }
+        if (url.endsWith('/api/channels/ch_planner_auto_3')) {
+          return makeJsonResponse(200, { channel: autoCreatedPlanner, members: [], sessions: [] });
+        }
+        if (url.includes('/api/channels/ch_planner_auto_3/messages')) {
+          return makeJsonResponse(200, { messages: [] });
+        }
+        return makeJsonResponse(200, {});
+      },
+    });
+    setSharedApiClient(api);
+    useAppStore.setState({
+      rosterAgents: sampleAgents,
+    });
+    useChatStore.setState({
+      channelsByWorkspace: { ws_1: [plannerA, plannerB] },
+      requirementCardsByWorkspace: { ws_1: [draftCard, handedOffCard] },
+    });
+
+    const dom = await createDomTestContext();
+    try {
+      await dom.render(
+        createElement(HandoffModal, {
+          open: true,
+          onClose: () => undefined,
+          workspaceId: 'ws_1',
+          sourceRoomId: 'ch_g1',
+        }),
+      );
+
+      // Prefers latest non-handed_off card (draftCard) even though handedOffCard is last
+      const titleInput = dom.container.querySelector('#card-title-input') as HTMLInputElement | null;
+      assert.equal(titleInput?.value, 'New Feature Card');
+
+      // Select Auto-create new Planner Channel -> reveals planner lead agent selector (excluding pi)
+      const targetSelect = dom.container.querySelector(
+        '#handoff-target-planner-select',
+      ) as HTMLSelectElement | null;
+      assert.ok(targetSelect);
+      await dom.setSelectValue(targetSelect, '');
+
+      const leadSelect = dom.container.querySelector(
+        '#handoff-planner-agent-select',
+      ) as HTMLSelectElement | null;
+      assert.ok(leadSelect);
+      const leadOptionTexts = Array.from(leadSelect.options).map((o) => o.textContent ?? '');
+      assert.ok(leadOptionTexts.some((t) => t.includes('Lead Planner')));
+      assert.equal(leadOptionTexts.some((t) => t.includes('Pi Explorer')), false);
+
+      // Check Save conclusions to Workspace Memory
+      const saveMemLabel = Array.from(dom.container.querySelectorAll('label')).find((l) =>
+        l.textContent?.includes('将讨论结论同步保存到工作空间记忆'),
+      );
+      const saveMemCheckbox = saveMemLabel?.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
+      assert.ok(saveMemCheckbox);
+      await dom.click(saveMemCheckbox);
+
+      const form = dom.container.querySelector('#handoff-modal-form') as HTMLFormElement | null;
+      assert.ok(form);
+      await dom.submitForm(form);
+
+      assert.equal(createdChannelBody?.['type'], 'planner');
+      assert.equal(createdChannelBody?.['plannerAgentId'], 'ag_planner');
+      assert.equal(handoffBody?.['targetPlannerChannelId'], 'ch_planner_auto_3');
+      assert.match(savedMemoryMarkdown ?? '', /^# Existing Notes\n\n## 需求结论：New Feature Card/);
+      assert.match(savedMemoryMarkdown ?? '', /Use pure CSS/);
+
+      // Re-open with a handed_off card -> shows Open Target Planner and disables submit
+      await dom.render(
+        createElement(HandoffModal, {
+          open: true,
+          onClose: () => undefined,
+          workspaceId: 'ws_1',
+          sourceRoomId: 'ch_g1',
+          initialCard: handedOffCard,
+        }),
+      );
+      assert.match(dom.container.textContent ?? '', /前往目标规划频道/);
+      const submitBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('确认并转交给规划频道'),
+      ) as HTMLButtonElement | undefined;
+      assert.equal(submitBtn?.disabled, true);
+    } finally {
+      await dom.cleanup();
+    }
+  });
+
+  it('defines responsive wrapping and non-collapsing title CSS rules for .stream-header at narrow desktop widths', async () => {
+    const cssPath = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      '..',
+      'src',
+      'client',
+      'styles',
+      'workbench.css',
+    );
+    const css = readFileSync(cssPath, 'utf8');
+
+    const streamHeaderMatch = /\.stream-header\s*\{([^}]+)\}/.exec(css);
+    assert.ok(streamHeaderMatch?.[1], 'Expected .stream-header CSS rule');
+    const streamHeaderBody = streamHeaderMatch[1];
+    assert.match(streamHeaderBody, /flex-wrap:\s*wrap/);
+    assert.match(streamHeaderBody, /min-height:\s*var\(--header-height\)/);
+    assert.match(streamHeaderBody, /height:\s*auto/);
+
+    const titleMatch = /\.stream-header-title\s*\{([^}]+)\}/.exec(css);
+    assert.ok(titleMatch?.[1], 'Expected .stream-header-title CSS rule');
+    const titleBody = titleMatch[1];
+    assert.match(titleBody, /flex:\s*1\s+1\s+200px/);
+    assert.match(titleBody, /min-width:\s*140px/);
+    assert.match(titleBody, /overflow:\s*hidden/);
+
+    const strongMatch = /\.stream-header-title\s+strong\s*\{([^}]+)\}/.exec(css);
+    assert.ok(strongMatch?.[1], 'Expected .stream-header-title strong CSS rule');
+    const strongBody = strongMatch[1];
+    assert.match(strongBody, /min-width:\s*0/);
+    assert.match(strongBody, /overflow:\s*hidden/);
+    assert.match(strongBody, /text-overflow:\s*ellipsis/);
+    assert.match(strongBody, /white-space:\s*nowrap/);
+
+    const titleBadgeMatch = /\.stream-header-title\s+\.badge\s*\{([^}]+)\}/.exec(css);
+    assert.ok(titleBadgeMatch?.[1], 'Expected .stream-header-title .badge CSS rule');
+    assert.match(titleBadgeMatch[1], /flex-shrink:\s*0/);
+
+    const actionsMatch = /\.stream-header-actions\s*\{([^}]+)\}/.exec(css);
+    assert.ok(actionsMatch?.[1], 'Expected .stream-header-actions CSS rule');
+    assert.match(actionsMatch[1], /flex-wrap:\s*wrap/);
+    assert.match(actionsMatch[1], /max-width:\s*100%/);
+
+    // Verify Group Room CenterStream renders expected header structure
+    const groupCh: Channel = {
+      id: 'ch_g_wrap',
+      workspaceId: 'ws_1',
+      type: 'group',
+      title: 'Architecture Consensus Discussion Room',
+      roomMode: 'consensus',
+      scenarioPrompt: 'Discuss architecture',
+      maxAutoTurns: 5,
+      autoTurnsRemaining: 5,
+      isPausedForUser: false,
+      templateId: null,
+      createdAt: '2026-11-30T00:00:00.000Z',
+      updatedAt: '2026-11-30T00:00:00.000Z',
+    };
+    useAppStore.setState({ selectedWorkspaceId: 'ws_1', rosterAgents: sampleAgents, rightPanelOpen: true });
+    useChatStore.setState({
+      channelsByWorkspace: { ws_1: [groupCh] },
+      selectedChannelId: 'ch_g_wrap',
+      channelMembers: {
+        ch_g_wrap: [
+          { channelId: 'ch_g_wrap', rosterAgentId: 'ag_planner', roleInRoom: 'Architect', addedAt: '2026-11-30T00:00:00.000Z' },
+          { channelId: 'ch_g_wrap', rosterAgentId: 'ag_reviewer', roleInRoom: 'Critic', addedAt: '2026-11-30T00:00:00.000Z' },
+        ],
+      },
+      messagesByChannel: { ch_g_wrap: [] },
+    });
+
+    const dom = await createDomTestContext();
+    try {
+      await dom.render(createElement(CenterStream));
+      const header = dom.container.querySelector('.stream-header');
+      const titleWrap = dom.container.querySelector('.stream-header-title');
+      const titleStrong = dom.container.querySelector('.stream-header-title strong');
+      const actions = dom.container.querySelector('.stream-header-actions');
+      assert.ok(header);
+      assert.ok(titleWrap);
+      assert.ok(titleStrong);
+      assert.ok(actions);
+      assert.equal(titleStrong.textContent, '# Architecture Consensus Discussion Room');
+      assert.equal(titleWrap.querySelectorAll('.badge').length, 2);
+      assert.ok(actions.querySelector('select[aria-label="房间模式"]'));
     } finally {
       await dom.cleanup();
     }

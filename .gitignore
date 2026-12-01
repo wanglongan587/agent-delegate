@@ -11,3 +11,4 @@ coverage/
 !.env.example
 auth.json
 .agents/teamwork/
+.nyc_output/

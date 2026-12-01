@@ -1,5 +1,8 @@
+import { computeQuotaAdmission } from '@agent-delegate/shared';
 import type { ManagedExitResult, ManagedProcessHandle, ProcessSupervisor } from '../../supervisor/process-supervisor.js';
 import type { StdoutLineFrame } from '../../supervisor/byte-offset-streamer.js';
+import type { CodexApprovalPolicy, CodexSandboxMode } from '../../sandbox/index.js';
+import { normalizeQuotaResetsAt } from '../../doctor/codex-quota-client.js';
 import { JsonRpcLineClient, JsonRpcRequestError } from './jsonrpc-lines.js';
 
 /**
@@ -24,6 +27,8 @@ export const CODEX_APP_SERVER_METHOD_TURN_START = 'turn/start';
 export const CODEX_APP_SERVER_METHOD_TURN_INTERRUPT = 'turn/interrupt';
 export const CODEX_APP_SERVER_METHOD_RATE_LIMITS = 'account/rateLimits/read';
 export const CODEX_APP_SERVER_APPROVAL_METHOD = 'item/commandExecution/requestApproval';
+export const CODEX_APP_SERVER_FILE_CHANGE_APPROVAL_METHOD = 'item/fileChange/requestApproval';
+export const CODEX_APP_SERVER_PERMISSIONS_APPROVAL_METHOD = 'item/permissions/requestApproval';
 
 export const CODEX_APP_SERVER_CLIENT_INFO = { name: 'agent-delegate', version: '2.0.0' } as const;
 
@@ -84,12 +89,12 @@ export interface CodexInitializeResult {
 export interface CodexRateLimitWindowWire {
   readonly usedPercent: number;
   readonly windowDurationMins: number | null;
-  /** Epoch seconds. */
-  readonly resetsAt: number | null;
+  /** Epoch seconds, epoch ms, or ISO string. */
+  readonly resetsAt: number | string | null;
 }
 
 export interface CodexRateLimitsWire {
-  readonly ordinaryUsageAllowed: boolean;
+  readonly ordinaryUsageAllowed: boolean | null;
   readonly primary: CodexRateLimitWindowWire | null;
   readonly secondary: CodexRateLimitWindowWire | null;
   readonly rateLimitReachedType: string | null;
@@ -227,19 +232,34 @@ export class CodexAppServerClient {
     };
   }
 
-  async startThread(params: { readonly cwd: string; readonly model?: string }): Promise<CodexThreadHandle> {
+  async startThread(params: {
+    readonly cwd: string;
+    readonly model?: string;
+    readonly approvalPolicy?: CodexApprovalPolicy;
+    readonly sandbox?: CodexSandboxMode;
+  }): Promise<CodexThreadHandle> {
     const result = await this.client.request(this.write.bind(this), CODEX_APP_SERVER_METHOD_THREAD_START, {
       cwd: params.cwd,
       ...(params.model !== undefined ? { model: params.model } : {}),
+      ...(params.approvalPolicy !== undefined ? { approvalPolicy: params.approvalPolicy } : {}),
+      ...(params.sandbox !== undefined ? { sandbox: params.sandbox } : {}),
     });
     return toThreadHandle(result, false);
   }
 
-  async resumeThread(params: { readonly threadId: string; readonly cwd: string; readonly model?: string }): Promise<CodexThreadHandle> {
+  async resumeThread(params: {
+    readonly threadId: string;
+    readonly cwd: string;
+    readonly model?: string;
+    readonly approvalPolicy?: CodexApprovalPolicy;
+    readonly sandbox?: CodexSandboxMode;
+  }): Promise<CodexThreadHandle> {
     const result = await this.client.request(this.write.bind(this), CODEX_APP_SERVER_METHOD_THREAD_RESUME, {
       threadId: params.threadId,
       cwd: params.cwd,
       ...(params.model !== undefined ? { model: params.model } : {}),
+      ...(params.approvalPolicy !== undefined ? { approvalPolicy: params.approvalPolicy } : {}),
+      ...(params.sandbox !== undefined ? { sandbox: params.sandbox } : {}),
     });
     return toThreadHandle(result, true);
   }
@@ -252,8 +272,19 @@ export class CodexAppServerClient {
     if (!isRecord(result)) {
       throw new JsonRpcRequestError('INVALID_RESPONSE', 'turn/start returned a non-object result.');
     }
-    const turnId = typeof result['turnId'] === 'string' ? result['turnId'] : '';
-    const threadId = typeof result['threadId'] === 'string' ? result['threadId'] : params.threadId;
+    const turn = isRecord(result['turn']) ? result['turn'] : null;
+    const turnId =
+      turn !== null && typeof turn['id'] === 'string' && turn['id'].length > 0
+        ? turn['id']
+        : typeof result['turnId'] === 'string'
+          ? result['turnId']
+          : '';
+    const threadId =
+      typeof result['threadId'] === 'string'
+        ? result['threadId']
+        : turn !== null && typeof turn['threadId'] === 'string'
+          ? turn['threadId']
+          : params.threadId;
     if (turnId.length === 0) {
       throw new JsonRpcRequestError('INVALID_RESPONSE', 'turn/start result is missing turnId.');
     }
@@ -280,6 +311,14 @@ export class CodexAppServerClient {
   /** Answers a server approval request. Never called implicitly — the driver decides. */
   async respondApproval(id: string | number, decision: 'accept' | 'acceptForSession' | 'decline'): Promise<void> {
     await this.client.respond(this.write.bind(this), id, { decision });
+  }
+
+  /** Answers `item/permissions/requestApproval` with `{ permissions, scope }`. */
+  async respondPermissionsApproval(
+    id: string | number,
+    result: { readonly permissions: Record<string, unknown>; readonly scope?: 'turn' | 'session' },
+  ): Promise<void> {
+    await this.client.respond(this.write.bind(this), id, result);
   }
 
   /** Answers a server request with a JSON-RPC error (used when the transport is going away). */
@@ -393,13 +432,31 @@ function toThreadHandle(result: unknown, resumed: boolean): CodexThreadHandle {
   return { threadId, resumed };
 }
 
+function pickFiniteNumber(v: Record<string, unknown>, keys: readonly string[]): number | undefined {
+  for (const key of keys) {
+    const raw = v[key];
+    if (typeof raw === 'number' && Number.isFinite(raw)) {
+      return raw;
+    }
+  }
+  return undefined;
+}
+
 function toWindow(v: unknown): CodexRateLimitWindowWire | null {
   if (!isRecord(v)) {
     return null;
   }
-  const usedPercent = typeof v['usedPercent'] === 'number' && Number.isFinite(v['usedPercent']) ? v['usedPercent'] : 0;
-  const windowDurationMins = typeof v['windowDurationMins'] === 'number' ? v['windowDurationMins'] : null;
-  const resetsAt = typeof v['resetsAt'] === 'number' && Number.isFinite(v['resetsAt']) ? v['resetsAt'] : null;
+  const rawUsed = pickFiniteNumber(v, ['usedPercent', 'used_percent']);
+  const usedPercent = rawUsed !== undefined ? Math.min(100, Math.max(0, rawUsed)) : 0;
+  const rawDuration = pickFiniteNumber(v, ['windowDurationMins', 'window_duration_mins', 'windowMinutes', 'window_minutes']);
+  const windowDurationMins = rawDuration !== undefined && Number.isSafeInteger(rawDuration) && rawDuration >= 1 ? rawDuration : null;
+  const rawResets = v['resetsAt'] ?? v['resets_at'];
+  const resetsAt =
+    typeof rawResets === 'number' && Number.isFinite(rawResets)
+      ? rawResets
+      : typeof rawResets === 'string' && rawResets.trim().length > 0
+        ? rawResets.trim()
+        : null;
   return { usedPercent, windowDurationMins, resetsAt };
 }
 
@@ -409,19 +466,30 @@ export function normalizeRateLimitsWire(result: unknown): CodexRateLimitsWire {
   const byLimit = isRecord(rec['rateLimitsByLimitId']) ? rec['rateLimitsByLimitId'] : {};
   const codexEntry = isRecord(byLimit['codex']) ? byLimit['codex'] : null;
   const legacy = isRecord(rec['rateLimits']) ? rec['rateLimits'] : null;
-  const source = codexEntry ?? legacy ?? {};
+  const source = codexEntry ?? legacy ?? rec;
   const primary = toWindow(source['primary']);
   const secondary = toWindow(source['secondary']);
-  const reached = typeof source['rateLimitReachedType'] === 'string' ? source['rateLimitReachedType'] : null;
+  const reachedRaw =
+    source['rateLimitReachedType'] ??
+    source['rate_limit_reached_type'] ??
+    rec['rateLimitReachedType'] ??
+    rec['rate_limit_reached_type'];
+  const reached = typeof reachedRaw === 'string' && reachedRaw.length > 0 ? reachedRaw : null;
+  const rawOrdinary =
+    source['ordinaryUsageAllowed'] ??
+    source['ordinary_usage_allowed'] ??
+    rec['ordinaryUsageAllowed'] ??
+    rec['ordinary_usage_allowed'];
+  const ordinaryUsageAllowed = typeof rawOrdinary === 'boolean' ? rawOrdinary : null;
   return {
-    ordinaryUsageAllowed: rec['ordinaryUsageAllowed'] === true,
+    ordinaryUsageAllowed,
     primary,
     secondary,
     rateLimitReachedType: reached,
   };
 }
 
-/** `QuotaSnapshot`-shaped object for the doctor, derived from `account/rateLimits/read` (`resetsAt` is epoch seconds on the wire). */
+/** `QuotaSnapshot`-shaped object for the doctor, derived from `account/rateLimits/read` (`resetsAt` normalized via `normalizeQuotaResetsAt`). */
 export function toQuotaSnapshot(
   adapterId: 'codex',
   wire: CodexRateLimitsWire,
@@ -431,29 +499,40 @@ export function toQuotaSnapshot(
   readonly fetchedAt: string;
   readonly primary: { readonly usedPercent: number; readonly windowDurationMins: number | null; readonly resetsAt: string | null } | null;
   readonly secondary: { readonly usedPercent: number; readonly windowDurationMins: number | null; readonly resetsAt: string | null } | null;
+  readonly recommendedMaxParallel: number;
   readonly blocked?: boolean;
   readonly blockedReason?: string | null;
+  readonly blockPercent?: number;
 } {
   const toWin = (w: CodexRateLimitWindowWire | null) =>
     w === null
       ? null
       : {
-          usedPercent: w.usedPercent,
+          usedPercent: Math.min(100, Math.max(0, w.usedPercent)),
           windowDurationMins: w.windowDurationMins,
-          resetsAt: w.resetsAt === null ? null : new Date(w.resetsAt * 1000).toISOString(),
+          resetsAt: normalizeQuotaResetsAt(w.resetsAt),
         };
-  const blocked = !wire.ordinaryUsageAllowed;
+  const primary = toWin(wire.primary);
+  const secondary = toWin(wire.secondary);
+  const admission = computeQuotaAdmission({
+    primary,
+    secondary,
+    ...(wire.ordinaryUsageAllowed !== null ? { ordinaryUsageAllowed: wire.ordinaryUsageAllowed } : {}),
+    rateLimitReachedType: wire.rateLimitReachedType,
+  });
   return {
     adapterId,
     fetchedAt,
-    primary: toWin(wire.primary),
-    secondary: toWin(wire.secondary),
-    ...(blocked
+    primary,
+    secondary,
+    recommendedMaxParallel: admission.recommendedMaxParallel,
+    ...(admission.blocked
       ? {
           blocked: true,
           blockedReason: wire.rateLimitReachedType
             ? `rate limit reached (${wire.rateLimitReachedType})`
-            : 'ordinary usage not allowed',
+            : (admission.blockedReason ?? 'ordinary usage not allowed'),
+          blockPercent: admission.blockPercent,
         }
       : {}),
   };

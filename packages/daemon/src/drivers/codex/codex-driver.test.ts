@@ -582,18 +582,38 @@ describe('F17 CodexDriver — live fake-codex (app-server primary)', () => {
     const h = createLiveHarness('ad-m5-codex-probe-');
     try {
       const driver = makeDriver(h);
-      const unauth = await driver.probe({ env: h.env, userHomeDir: h.home });
+      const envNoCodexHome = { ...h.env };
+      delete envNoCodexHome['CODEX_HOME'];
+      delete envNoCodexHome['OPENAI_API_KEY'];
+      const unauth = await driver.probe({ env: envNoCodexHome, userHomeDir: h.home });
       assert.equal(unauth.installed, true);
       assert.equal(unauth.version, '0.42.0');
       assert.equal(unauth.authStatus, 'unauthenticated');
+      assert.equal(unauth.credentialSource, '~/.codex/auth.json');
       assert.equal(unauth.executablePath, FAKE_CODEX);
       assert.deepEqual(unauth.availableModels, []);
 
       fs.mkdirSync(path.join(h.home, '.codex'), { recursive: true });
       fs.writeFileSync(path.join(h.home, '.codex', 'auth.json'), '{}', 'utf8');
-      const auth = await driver.probe({ env: h.env, userHomeDir: h.home });
+      const auth = await driver.probe({ env: envNoCodexHome, userHomeDir: h.home });
       assert.equal(auth.authStatus, 'authenticated');
       assert.equal(auth.credentialSource, '~/.codex/auth.json');
+
+      // AUD-P1-10: CODEX_HOME overrides ~/.codex/auth.json and OPENAI_API_KEY is detected
+      const envCodexHomeMissing = { ...envNoCodexHome, CODEX_HOME: h.codexHome };
+      const codexHomeUnauth = await driver.probe({ env: envCodexHomeMissing, userHomeDir: h.home });
+      assert.equal(codexHomeUnauth.authStatus, 'unauthenticated');
+      assert.equal(codexHomeUnauth.credentialSource, '$CODEX_HOME/auth.json');
+
+      const apiKeyAuth = await driver.probe({ env: { ...envCodexHomeMissing, OPENAI_API_KEY: 'sk-test-123' }, userHomeDir: h.home });
+      assert.equal(apiKeyAuth.authStatus, 'authenticated');
+      assert.equal(apiKeyAuth.credentialSource, 'OPENAI_API_KEY');
+
+      fs.mkdirSync(h.codexHome, { recursive: true });
+      fs.writeFileSync(path.join(h.codexHome, 'auth.json'), '{}', 'utf8');
+      const codexHomeAuth = await driver.probe({ env: envCodexHomeMissing, userHomeDir: h.home });
+      assert.equal(codexHomeAuth.authStatus, 'authenticated');
+      assert.equal(codexHomeAuth.credentialSource, '$CODEX_HOME/auth.json');
 
       const quota = await driver.probe({ env: h.env, userHomeDir: h.home, includeQuota: true });
       assert.equal(quota.quota?.primary?.usedPercent, 24);
@@ -670,8 +690,18 @@ describe('F17 CodexDriver — exec fallback (forced and auto)', () => {
       assert.equal(t2.result.status, 'completed');
       assert.equal(t2.result.nativeSessionId, id);
       assert.match(t2.result.text, /Recalled from session .*CODEX-777/);
-      assert.deepEqual(h.spawns[1]!.spec.args, ['exec', 'resume', id, '--json', '-C', h.repoDir, '-']);
+      assert.deepEqual(h.spawns[1]!.spec.args, ['exec', 'resume', id, '--json', '-']);
       assert.equal(await checkGitClean(h.repoDir), true);
+
+      // AUD-P0-03: verify tightened fake-codex rejects `exec resume -C` with exit code 2
+      const { spawnSync } = await import('node:child_process');
+      const badResume = spawnSync(FAKE_CODEX, ['exec', 'resume', id, '--json', '-C', h.repoDir, '-'], {
+        input: 'hi',
+        env: h.env,
+        encoding: 'utf8',
+      });
+      assert.equal(badResume.status, 2);
+      assert.match(badResume.stderr, /unexpected argument '-C'/);
     } finally {
       await h.cleanup();
     }
@@ -1044,6 +1074,539 @@ if (args[0] === 'app-server') {
     assert.equal(describeCodexBinaryMissing('codex'), 'Codex binary not found: "codex" (set AGENT_DELEGATE_CODEX_BIN)');
     assert.ok(describeCodexBinaryMissing('/x/y').includes('/x/y'));
     assert.ok(buildIsolatedEnv({ tmp: '/t', home: '/h', codexHome: '/ch', opencodeConfigDir: '/oc' })['FAKE_CLI_STATE_DIR']);
+  });
+
+  it('AUD-P0-02: handles item/fileChange/requestApproval and item/permissions/requestApproval via TrustGuard and PermissionBroker', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m1-codex-approvals-');
+    try {
+      const driver = makeDriver(h);
+      // 1. fileChange in sandbox_smart inside allowPaths -> auto-approved without broker row
+      const fcAllowEnv = {
+        ...h.env,
+        FAKE_CLI_SCENARIO: JSON.stringify({
+          scenario: 'permission-hang',
+          permissionTool: { method: 'fileChange', input: { grantRoot: 'src/ok.ts' } },
+        }),
+      };
+      const fcAllow = await runTurn(driver, h, 'edit file', {
+        env: fcAllowEnv,
+        trustMode: 'sandbox_smart',
+        allowPaths: ['src/'],
+      });
+      assert.equal(fcAllow.result.status, 'completed');
+      assert.match(fcAllow.result.text, /Approved \(accept\) fileChange: src\/ok\.ts/);
+      assert.equal(fcAllow.events.some((e) => e.type === 'permission_requested'), false);
+
+      // 2. fileChange in readOnly -> auto-declined without broker row
+      const fcRo = await runTurn(driver, h, 'edit file ro', {
+        env: fcAllowEnv,
+        readOnly: true,
+        allowPaths: ['src/'],
+      });
+      assert.equal(fcRo.result.status, 'completed');
+      assert.match(fcRo.result.text, /FileChange declined \(decline\)/);
+      assert.equal(fcRo.events.some((e) => e.type === 'permission_requested'), false);
+
+      // 3. permissions request outside allowPaths in sandbox_smart -> broker asks, caller approves
+      const permEnv = {
+        ...h.env,
+        FAKE_CLI_SCENARIO: JSON.stringify({
+          scenario: 'permission-hang',
+          permissionTool: {
+            method: 'permissions',
+            input: { grantRoot: 'docs/notes.md', permissions: { fileSystem: { write: ['docs/notes.md'] } } },
+          },
+        }),
+      };
+      const handle = driver.startTurn({
+        runId: h.runId('run_perm_ask'),
+        sessionId: 'sess_perm_ask',
+        prompt: 'need write',
+        cwd: h.repoDir,
+        env: permEnv,
+        trustMode: 'sandbox_smart',
+        allowPaths: ['src/'],
+      });
+      const events: ReturnType<typeof Object.assign>[] = [];
+      const drain = (async () => {
+        for await (const ev of handle.events) {
+          events.push(ev);
+          if (ev.type === 'permission_requested') {
+            await driver.resolvePermission(ev.requestId, 'allow_once');
+          }
+        }
+      })();
+      const res = await handle.result;
+      await drain;
+      assert.equal(res.status, 'completed');
+      assert.match(res.text, /Approved \(accept\) permissions/);
+      assert.equal(events.some((e) => e.type === 'permission_requested' && e.toolName === 'permissions'), true);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('AUD-P0-02 regression: combined network + fileSystem.write and untrimmed grantRoot + trimmed path are enforced by TrustGuard', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m1-codex-approvals-r2-');
+    try {
+      const driver = makeDriver(h);
+
+      // 1. Combined network + .git write under full_trust -> auto-declined without broker row
+      const gitNetEnv = {
+        ...h.env,
+        FAKE_CLI_SCENARIO: JSON.stringify({
+          scenario: 'permission-hang',
+          permissionTool: {
+            method: 'permissions',
+            input: {
+              permissions: {
+                network: { enabled: true },
+                fileSystem: { write: ['.git/hooks/pre-commit'] },
+              },
+            },
+          },
+        }),
+      };
+      const gitNetRes = await runTurn(driver, h, 'write git hook with network', {
+        env: gitNetEnv,
+        trustMode: 'full_trust',
+        allowPaths: ['src/'],
+      });
+      assert.equal(gitNetRes.result.status, 'completed');
+      assert.match(gitNetRes.result.text, /Permissions declined \(decline\)/);
+      assert.equal(gitNetRes.events.some((e) => e.type === 'permission_requested'), false);
+
+      // 2. Combined network + allowed src write under sandbox_smart -> asks broker (not auto-allowed)
+      const okNetEnv = {
+        ...h.env,
+        FAKE_CLI_SCENARIO: JSON.stringify({
+          scenario: 'permission-hang',
+          permissionTool: {
+            method: 'permissions',
+            input: {
+              permissions: {
+                network: { enabled: true },
+                fileSystem: { write: ['src/ok.ts'] },
+              },
+            },
+          },
+        }),
+      };
+      const askHandle = driver.startTurn({
+        runId: h.runId('run_perm_net_ok'),
+        sessionId: 'sess_perm_net_ok',
+        prompt: 'need network + src write',
+        cwd: h.repoDir,
+        env: okNetEnv,
+        trustMode: 'sandbox_smart',
+        allowPaths: ['src/'],
+      });
+      const askEvents: CanonicalAgentEvent[] = [];
+      const drain = (async () => {
+        for await (const ev of askHandle.events) {
+          askEvents.push(ev);
+          if (ev.type === 'permission_requested') {
+            await driver.resolvePermission(ev.requestId, 'allow_once');
+          }
+        }
+      })();
+      const askRes = await askHandle.result;
+      await drain;
+      assert.equal(askRes.status, 'completed');
+      assert.match(askRes.text, /Approved \(accept\) permissions/);
+      assert.equal(askEvents.some((e) => e.type === 'permission_requested' && e.toolName === 'permissions'), true);
+
+      // 3. item/fileChange/requestApproval with untrimmed grantRoot + trimmed path under full_trust -> Layer 0 decline
+      const mockAppServer = writeFallbackWrapper(
+        h.tmp,
+        'codex-fc-mixed.mjs',
+        () => `import readline from 'node:readline';
+const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n');
+let reqSeq = 0;
+let pendingId = null;
+rl.on('line', (line) => {
+  if (!line.trim()) return;
+  const msg = JSON.parse(line);
+  if (msg.id !== undefined && !msg.method) {
+    if (msg.id === pendingId) {
+      const decision = msg.result?.decision ?? 'decline';
+      send({ method: 'item/agentMessage/delta', params: { threadId: 'thr_1', turnId: 'turn_1', itemId: 'm1', delta: 'Decision:' + decision } });
+      send({ method: 'turn/completed', params: { threadId: 'thr_1', turnId: 'turn_1', turn: { id: 'turn_1', status: 'completed' } } });
+    }
+    return;
+  }
+  if (msg.method === 'initialize') {
+    send({ id: msg.id, result: { serverInfo: { name: 'mock', version: '0.42.0' } } });
+  } else if (msg.method === 'thread/start') {
+    send({ id: msg.id, result: { threadId: 'thr_1', thread: { id: 'thr_1' } } });
+  } else if (msg.method === 'turn/start') {
+    send({ id: msg.id, result: { threadId: 'thr_1', turn: { id: 'turn_1' } } });
+    send({ method: 'turn/started', params: { threadId: 'thr_1', turnId: 'turn_1', turn: { id: 'turn_1' } } });
+    reqSeq += 1;
+    pendingId = 'srv_' + reqSeq;
+    send({
+      id: pendingId,
+      method: 'item/fileChange/requestApproval',
+      params: { threadId: 'thr_1', turnId: 'turn_1', itemId: 'fc_mix', grantRoot: 'src/a.ts ', path: 'src/a.ts', reason: 'Mixed paths' },
+    });
+  }
+});
+`,
+        FAKE_CODEX,
+      );
+      const mixedFcRes = await runTurn(driver, h, 'mixed fileChange paths', {
+        env: { ...h.env, AGENT_DELEGATE_CODEX_BIN: mockAppServer },
+        trustMode: 'full_trust',
+        allowPaths: ['src/'],
+      });
+      assert.equal(mixedFcRes.result.status, 'completed');
+      assert.equal(mixedFcRes.result.text, 'Decision:decline');
+      assert.equal(mixedFcRes.events.some((e) => e.type === 'permission_requested'), false);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('AUD-P0-02 BUG 3 regression: plain-object changes map in item/fileChange/requestApproval denies .git and trailing-space keys under full_trust', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m1-codex-fc-obj-r3-');
+    try {
+      const driver = makeDriver(h);
+      const makeChangesMock = (name: string, changesPayload: Record<string, unknown>) =>
+        writeFallbackWrapper(
+          h.tmp,
+          name,
+          () => `import readline from 'node:readline';
+const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n');
+let pendingId = null;
+rl.on('line', (line) => {
+  if (!line.trim()) return;
+  const msg = JSON.parse(line);
+  if (msg.id !== undefined && !msg.method) {
+    if (msg.id === pendingId) {
+      const decision = msg.result?.decision ?? 'decline';
+      send({ method: 'item/agentMessage/delta', params: { threadId: 'thr_1', turnId: 'turn_1', itemId: 'm1', delta: 'Decision:' + decision } });
+      send({ method: 'turn/completed', params: { threadId: 'thr_1', turnId: 'turn_1', turn: { id: 'turn_1', status: 'completed' } } });
+    }
+    return;
+  }
+  if (msg.method === 'initialize') {
+    send({ id: msg.id, result: { serverInfo: { name: 'mock', version: '0.42.0' } } });
+  } else if (msg.method === 'thread/start') {
+    send({ id: msg.id, result: { threadId: 'thr_1', thread: { id: 'thr_1' } } });
+  } else if (msg.method === 'turn/start') {
+    send({ id: msg.id, result: { threadId: 'thr_1', turn: { id: 'turn_1' } } });
+    send({ method: 'turn/started', params: { threadId: 'thr_1', turnId: 'turn_1', turn: { id: 'turn_1' } } });
+    pendingId = 'srv_fc_obj';
+    send({
+      id: pendingId,
+      method: 'item/fileChange/requestApproval',
+      params: { threadId: 'thr_1', turnId: 'turn_1', itemId: 'fc_obj', changes: ${JSON.stringify(changesPayload)} },
+    });
+  }
+});
+`,
+          FAKE_CODEX,
+        );
+
+      // 1. Plain-object changes targeting .git/config under full_trust -> decline, 0 broker requests
+      const gitBin = makeChangesMock('codex-fc-obj-git.mjs', { '.git/config': { type: 'update' } });
+      const gitRes = await runTurn(driver, h, 'fileChange object .git', {
+        env: { ...h.env, AGENT_DELEGATE_CODEX_BIN: gitBin },
+        trustMode: 'full_trust',
+        allowPaths: ['src/'],
+      });
+      assert.equal(gitRes.result.status, 'completed');
+      assert.equal(gitRes.result.text, 'Decision:decline');
+      assert.equal(gitRes.events.some((e) => e.type === 'permission_requested'), false);
+
+      // 2. Plain-object changes with trailing-space key under full_trust -> Layer 0 decline, 0 broker requests
+      const spaceBin = makeChangesMock('codex-fc-obj-space.mjs', { 'src/a.ts ': { type: 'update' } });
+      const spaceRes = await runTurn(driver, h, 'fileChange object trailing space', {
+        env: { ...h.env, AGENT_DELEGATE_CODEX_BIN: spaceBin },
+        trustMode: 'full_trust',
+        allowPaths: ['src/'],
+      });
+      assert.equal(spaceRes.result.status, 'completed');
+      assert.equal(spaceRes.result.text, 'Decision:decline');
+      assert.equal(spaceRes.events.some((e) => e.type === 'permission_requested'), false);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('AUD-P0-02 BUG 5 regression: live CodexDriver enforces nested kind.move_path / kind.movePath and inline entry.diff under full_trust', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m1-codex-fc-bug5-');
+    try {
+      const driver = makeDriver(h);
+      const makeChangesMock = (name: string, changesPayload: unknown) =>
+        writeFallbackWrapper(
+          h.tmp,
+          name,
+          () => `import readline from 'node:readline';
+const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n');
+let pendingId = null;
+rl.on('line', (line) => {
+  if (!line.trim()) return;
+  const msg = JSON.parse(line);
+  if (msg.id !== undefined && !msg.method) {
+    if (msg.id === pendingId) {
+      const decision = msg.result?.decision ?? 'decline';
+      send({ method: 'item/agentMessage/delta', params: { threadId: 'thr_1', turnId: 'turn_1', itemId: 'm1', delta: 'Decision:' + decision } });
+      send({ method: 'turn/completed', params: { threadId: 'thr_1', turnId: 'turn_1', turn: { id: 'turn_1', status: 'completed' } } });
+    }
+    return;
+  }
+  if (msg.method === 'initialize') {
+    send({ id: msg.id, result: { serverInfo: { name: 'mock', version: '0.42.0' } } });
+  } else if (msg.method === 'thread/start') {
+    send({ id: msg.id, result: { threadId: 'thr_1', thread: { id: 'thr_1' } } });
+  } else if (msg.method === 'turn/start') {
+    send({ id: msg.id, result: { threadId: 'thr_1', turn: { id: 'turn_1' } } });
+    send({ method: 'turn/started', params: { threadId: 'thr_1', turnId: 'turn_1', turn: { id: 'turn_1' } } });
+    pendingId = 'srv_fc_bug5';
+    send({
+      id: pendingId,
+      method: 'item/fileChange/requestApproval',
+      params: { threadId: 'thr_1', turnId: 'turn_1', itemId: 'fc_bug5', changes: ${JSON.stringify(changesPayload)} },
+    });
+  }
+});
+`,
+          FAKE_CODEX,
+        );
+
+      // 1. V1: array changes with kind.move_path -> .git/hooks/pre-commit -> decline, 0 broker requests
+      const v1Bin = makeChangesMock('codex-fc-b5-v1.mjs', [
+        { path: 'src/a.ts', kind: { type: 'update', move_path: '.git/hooks/pre-commit' }, diff: '' },
+      ]);
+      const v1Res = await runTurn(driver, h, 'bug5 v1', {
+        env: { ...h.env, AGENT_DELEGATE_CODEX_BIN: v1Bin },
+        trustMode: 'full_trust',
+      });
+      assert.equal(v1Res.result.status, 'completed');
+      assert.equal(v1Res.result.text, 'Decision:decline');
+      assert.equal(v1Res.events.filter((e) => e.type === 'permission_requested').length, 0);
+
+      // 2. V2: plain-object changes with kind.movePath -> ../outside.ts -> asks broker (1 permission_requested)
+      const v2Bin = makeChangesMock('codex-fc-b5-v2.mjs', {
+        'src/a.ts': { kind: { type: 'update', movePath: '../outside.ts' } },
+      });
+      const v2Handle = driver.startTurn({
+        runId: h.runId('run_c_b5_v2'),
+        sessionId: 'sess_b5_v2',
+        prompt: 'bug5 v2',
+        cwd: h.repoDir,
+        env: { ...h.env, AGENT_DELEGATE_CODEX_BIN: v2Bin },
+        trustMode: 'full_trust',
+      });
+      const v2Events: CanonicalAgentEvent[] = [];
+      const v2Drain = (async () => {
+        for await (const ev of v2Handle.events) {
+          v2Events.push(ev);
+          if (ev.type === 'permission_requested') {
+            await driver.resolvePermission(ev.requestId, 'deny', 'outside workspace');
+          }
+        }
+      })();
+      const v2Result = await v2Handle.result;
+      await v2Drain;
+      assert.equal(v2Result.status, 'completed');
+      assert.equal(v2Result.text, 'Decision:decline');
+      assert.equal(v2Events.filter((e) => e.type === 'permission_requested').length, 1);
+
+      // 3. V3: array changes with kind.movePath trailing space -> Layer 0 decline, 0 broker requests
+      const v3Bin = makeChangesMock('codex-fc-b5-v3.mjs', [
+        { path: 'src/a.ts', kind: { type: 'update', movePath: 'src/b.ts ' } },
+      ]);
+      const v3Res = await runTurn(driver, h, 'bug5 v3', {
+        env: { ...h.env, AGENT_DELEGATE_CODEX_BIN: v3Bin },
+        trustMode: 'full_trust',
+      });
+      assert.equal(v3Res.result.status, 'completed');
+      assert.equal(v3Res.result.text, 'Decision:decline');
+      assert.equal(v3Res.events.filter((e) => e.type === 'permission_requested').length, 0);
+
+      // 4. V4: inline entry.diff with rename to .git/hooks/post-checkout -> decline, 0 broker requests
+      const v4Bin = makeChangesMock('codex-fc-b5-v4.mjs', [
+        {
+          path: 'src/a.ts',
+          diff: 'diff --git a/src/a.ts b/.git/hooks/post-checkout\nrename from src/a.ts\nrename to .git/hooks/post-checkout\n',
+        },
+      ]);
+      const v4Res = await runTurn(driver, h, 'bug5 v4', {
+        env: { ...h.env, AGENT_DELEGATE_CODEX_BIN: v4Bin },
+        trustMode: 'full_trust',
+      });
+      assert.equal(v4Res.result.status, 'completed');
+      assert.equal(v4Res.result.text, 'Decision:decline');
+      assert.equal(v4Res.events.filter((e) => e.type === 'permission_requested').length, 0);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('AUD-P0-02 BUG 6 regression: live CodexDriver enforces standalone diff --git and C-quoted diff/rename headers under full_trust', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m1-codex-fc-bug6-');
+    try {
+      const driver = makeDriver(h);
+      const makeApprovalMock = (name: string, approvalParams: Record<string, unknown>) =>
+        writeFallbackWrapper(
+          h.tmp,
+          name,
+          () => `import readline from 'node:readline';
+const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n');
+let pendingId = null;
+rl.on('line', (line) => {
+  if (!line.trim()) return;
+  const msg = JSON.parse(line);
+  if (msg.id !== undefined && !msg.method) {
+    if (msg.id === pendingId) {
+      const decision = msg.result?.decision ?? 'decline';
+      send({ method: 'item/agentMessage/delta', params: { threadId: 'thr_1', turnId: 'turn_1', itemId: 'm1', delta: 'Decision:' + decision } });
+      send({ method: 'turn/completed', params: { threadId: 'thr_1', turnId: 'turn_1', turn: { id: 'turn_1', status: 'completed' } } });
+    }
+    return;
+  }
+  if (msg.method === 'initialize') {
+    send({ id: msg.id, result: { serverInfo: { name: 'mock', version: '0.42.0' } } });
+  } else if (msg.method === 'thread/start') {
+    send({ id: msg.id, result: { threadId: 'thr_1', thread: { id: 'thr_1' } } });
+  } else if (msg.method === 'turn/start') {
+    send({ id: msg.id, result: { threadId: 'thr_1', turn: { id: 'turn_1' } } });
+    send({ method: 'turn/started', params: { threadId: 'thr_1', turnId: 'turn_1', turn: { id: 'turn_1' } } });
+    pendingId = 'srv_fc_bug6';
+    send({
+      id: pendingId,
+      method: 'item/fileChange/requestApproval',
+      params: { threadId: 'thr_1', turnId: 'turn_1', itemId: 'fc_bug6', ...${JSON.stringify(approvalParams)} },
+    });
+  }
+});
+`,
+          FAKE_CODEX,
+        );
+
+      const runAskProbe = async (binPath: string, promptText: string, sessionId: string) => {
+        const handle = driver.startTurn({
+          runId: h.runId(`run_${sessionId}`),
+          sessionId,
+          prompt: promptText,
+          cwd: h.repoDir,
+          env: { ...h.env, AGENT_DELEGATE_CODEX_BIN: binPath },
+          trustMode: 'full_trust',
+        });
+        const events: CanonicalAgentEvent[] = [];
+        const drain = (async () => {
+          for await (const ev of handle.events) {
+            events.push(ev);
+            if (ev.type === 'permission_requested') {
+              await driver.resolvePermission(ev.requestId, 'deny', 'outside workspace');
+            }
+          }
+        })();
+        const result = await handle.result;
+        await drain;
+        return { events, result };
+      };
+
+      // 1a. Standalone diff --git in entry.diff targeting .git/config -> decline, 0 broker requests
+      const v1EntryBin = makeApprovalMock('codex-fc-b6-v1a.mjs', {
+        changes: [{ path: 'src/a.ts', diff: 'diff --git a/src/a.ts b/.git/config\nnew mode 100755\n' }],
+      });
+      const v1EntryRes = await runTurn(driver, h, 'bug6 v1a', {
+        env: { ...h.env, AGENT_DELEGATE_CODEX_BIN: v1EntryBin },
+        trustMode: 'full_trust',
+      });
+      assert.equal(v1EntryRes.result.status, 'completed');
+      assert.equal(v1EntryRes.result.text, 'Decision:decline');
+      assert.equal(v1EntryRes.events.filter((e) => e.type === 'permission_requested').length, 0);
+
+      // 1b. Standalone diff --git in top-level params.diff targeting .git/config -> decline, 0 broker requests
+      const v1TopBin = makeApprovalMock('codex-fc-b6-v1b.mjs', {
+        diff: 'diff --git a/src/a.ts b/.git/config\nnew mode 100755\n',
+      });
+      const v1TopRes = await runTurn(driver, h, 'bug6 v1b', {
+        env: { ...h.env, AGENT_DELEGATE_CODEX_BIN: v1TopBin },
+        trustMode: 'full_trust',
+      });
+      assert.equal(v1TopRes.result.status, 'completed');
+      assert.equal(v1TopRes.result.text, 'Decision:decline');
+      assert.equal(v1TopRes.events.filter((e) => e.type === 'permission_requested').length, 0);
+
+      // 2. Standalone diff --git targeting ../outside.ts -> 1 permission_requested (NOT Decision:accept)
+      const v2Bin = makeApprovalMock('codex-fc-b6-v2.mjs', {
+        changes: [{ path: 'src/a.ts', diff: 'diff --git a/src/a.ts b/../outside.ts\nnew mode 100755\n' }],
+      });
+      const v2Res = await runAskProbe(v2Bin, 'bug6 v2', 'sess_b6_v2');
+      assert.equal(v2Res.result.status, 'completed');
+      assert.notEqual(v2Res.result.text, 'Decision:accept');
+      assert.equal(v2Res.result.text, 'Decision:decline');
+      assert.equal(v2Res.events.filter((e) => e.type === 'permission_requested').length, 1);
+
+      // 3. Quoted diff --git targeting .git/config -> decline, 0 broker requests
+      const v3Bin = makeApprovalMock('codex-fc-b6-v3.mjs', {
+        changes: [{ path: 'src/a.ts', diff: 'diff --git "a/src/a.ts" "b/.git/config"\nGIT binary patch\n' }],
+      });
+      const v3Res = await runTurn(driver, h, 'bug6 v3', {
+        env: { ...h.env, AGENT_DELEGATE_CODEX_BIN: v3Bin },
+        trustMode: 'full_trust',
+      });
+      assert.equal(v3Res.result.status, 'completed');
+      assert.equal(v3Res.result.text, 'Decision:decline');
+      assert.equal(v3Res.events.filter((e) => e.type === 'permission_requested').length, 0);
+
+      // 4. Quoted unified header targeting .git -> decline, 0 broker requests
+      const v4Bin = makeApprovalMock('codex-fc-b6-v4.mjs', {
+        changes: [{ path: 'src/a.ts', diff: '--- "a/src/a.ts"\n+++ "b/.git"\n@@ -1 +1 @@\n-a\n+b\n' }],
+      });
+      const v4Res = await runTurn(driver, h, 'bug6 v4', {
+        env: { ...h.env, AGENT_DELEGATE_CODEX_BIN: v4Bin },
+        trustMode: 'full_trust',
+      });
+      assert.equal(v4Res.result.status, 'completed');
+      assert.equal(v4Res.result.text, 'Decision:decline');
+      assert.equal(v4Res.events.filter((e) => e.type === 'permission_requested').length, 0);
+
+      // 5. Quoted rename to .git/hooks/post-checkout -> decline, 0 broker requests
+      const v5Bin = makeApprovalMock('codex-fc-b6-v5.mjs', {
+        changes: [{ path: 'src/a.ts', diff: 'rename from "src/a.ts"\nrename to ".git/hooks/post-checkout"\n' }],
+      });
+      const v5Res = await runTurn(driver, h, 'bug6 v5', {
+        env: { ...h.env, AGENT_DELEGATE_CODEX_BIN: v5Bin },
+        trustMode: 'full_trust',
+      });
+      assert.equal(v5Res.result.status, 'completed');
+      assert.equal(v5Res.result.text, 'Decision:decline');
+      assert.equal(v5Res.events.filter((e) => e.type === 'permission_requested').length, 0);
+
+      // 6. Quoted rename outside workspace -> 1 permission_requested (NOT Decision:accept)
+      const v6Bin = makeApprovalMock('codex-fc-b6-v6.mjs', {
+        changes: [{ path: 'src/a.ts', diff: 'rename from "src/a.ts"\nrename to "../outside.ts"\n' }],
+      });
+      const v6Res = await runAskProbe(v6Bin, 'bug6 v6', 'sess_b6_v6');
+      assert.equal(v6Res.result.status, 'completed');
+      assert.notEqual(v6Res.result.text, 'Decision:accept');
+      assert.equal(v6Res.result.text, 'Decision:decline');
+      assert.equal(v6Res.events.filter((e) => e.type === 'permission_requested').length, 1);
+
+      // 7. Quoted trailing-space unified header -> Layer 0 decline, 0 broker requests
+      const v7Bin = makeApprovalMock('codex-fc-b6-v7.mjs', {
+        changes: [{ path: 'src/a.ts', diff: '--- "a/src/a.ts"\n+++ "b/src/b.ts "\n@@ -1 +1 @@\n-a\n+b\n' }],
+      });
+      const v7Res = await runTurn(driver, h, 'bug6 v7', {
+        env: { ...h.env, AGENT_DELEGATE_CODEX_BIN: v7Bin },
+        trustMode: 'full_trust',
+      });
+      assert.equal(v7Res.result.status, 'completed');
+      assert.equal(v7Res.result.text, 'Decision:decline');
+      assert.equal(v7Res.events.filter((e) => e.type === 'permission_requested').length, 0);
+    } finally {
+      await h.cleanup();
+    }
   });
 });
 

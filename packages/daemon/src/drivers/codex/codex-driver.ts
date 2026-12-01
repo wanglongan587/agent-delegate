@@ -8,10 +8,12 @@ import type {
   CanonicalAgentEvent,
   PermissionDecision,
   QuotaSnapshot,
+  ToolCategory,
 } from '@agent-delegate/shared';
 import { DEFAULT_DRIVER_CAPABILITIES } from '@agent-delegate/shared';
-import type { SandboxMounter, WorkspaceBaseline } from '../../sandbox/index.js';
+import { resolveCodexSandboxPolicy, type SandboxMounter, type WorkspaceBaseline } from '../../sandbox/index.js';
 import { getErrnoCode } from '../../config/index.js';
+import { resolveCodexAuthJsonPath } from '../../doctor/codex-quota-client.js';
 import type { ManagedExitResult, ProcessSupervisor } from '../../supervisor/process-supervisor.js';
 import { AsyncEventQueue, createCanonicalEvent } from '../core/event-stream.js';
 import type { PermissionBroker } from '../core/permission-broker.js';
@@ -21,7 +23,6 @@ import {
   assertSafeSessionId,
   buildSafeResumeArgs,
   classifyTurnFailure,
-  extractToolTargets,
   sanitizeNativeSessionId,
 } from '../core/tool-categorizer.js';
 import { evaluateTrustPolicy, type TrustPolicyContext } from '../core/trust-guard.js';
@@ -36,17 +37,20 @@ import {
 } from '../core/types.js';
 import {
   CODEX_APP_SERVER_APPROVAL_METHOD,
+  CODEX_APP_SERVER_FILE_CHANGE_APPROVAL_METHOD,
+  CODEX_APP_SERVER_PERMISSIONS_APPROVAL_METHOD,
   CodexAppServerClient,
   toQuotaSnapshot,
 } from './codex-app-server-client.js';
 import { JsonRpcRequestError } from './jsonrpc-lines.js';
 import {
   mapAppServerNotification,
-  parseCodexApprovalParams,
+  parseCodexServerApprovalRequest,
   toCodexApprovalDecision,
   type CodexTurnTerminal,
 } from './codex-notification-mapper.js';
 import { createCodexExecState, parseCodexExecLine } from './codex-exec-parser.js';
+import { buildToolDescription, looksLikeAuthFile } from '../_shared/driver-utils.js';
 import { withProcessSpawnObserver, type DriverProcessSpawnListener } from '../_shared/driver-process-info.js';
 
 export interface CodexDriverOptions {
@@ -54,6 +58,7 @@ export interface CodexDriverOptions {
   readonly mounter: SandboxMounter;
   readonly broker: PermissionBroker;
   readonly env?: NodeJS.ProcessEnv;
+  readonly userHomeDir?: string;
   readonly timeouts?: {
     readonly initializeMs?: number;
     readonly quotaMs?: number;
@@ -200,6 +205,7 @@ export class CodexDriver implements AgentDriver {
   private readonly mounter: SandboxMounter;
   private readonly broker: PermissionBroker;
   private readonly env: NodeJS.ProcessEnv;
+  private readonly userHomeDir: string | undefined;
   private readonly initializeMs: number;
   private readonly requestMs: number;
   private readonly quotaMs: number;
@@ -216,6 +222,7 @@ export class CodexDriver implements AgentDriver {
     this.mounter = options.mounter;
     this.broker = options.broker;
     this.env = options.env ?? process.env;
+    this.userHomeDir = options.userHomeDir;
     this.initializeMs = options.timeouts?.initializeMs ?? DEFAULT_INITIALIZE_MS;
     this.requestMs = options.timeouts?.requestMs ?? DEFAULT_REQUEST_MS;
     this.quotaMs = options.timeouts?.quotaMs ?? DEFAULT_QUOTA_MS;
@@ -283,13 +290,21 @@ export class CodexDriver implements AgentDriver {
       const message = err instanceof Error ? err.message : String(err);
       return { ...base, error: `codex --version failed: ${message}` };
     }
-    const home = opts.userHomeDir ?? os.homedir();
+    const home = opts.userHomeDir ?? this.userHomeDir ?? os.homedir();
+    const codexHomeSet = typeof env['CODEX_HOME'] === 'string' && env['CODEX_HOME'].trim().length > 0;
+    const authJsonPath = resolveCodexAuthJsonPath(env, home);
+    const defaultAuthSource = codexHomeSet ? '$CODEX_HOME/auth.json' : '~/.codex/auth.json';
+    const hasAuthJson = looksLikeAuthFile(authJsonPath) === 'authenticated';
+    const hasApiKey = typeof env['OPENAI_API_KEY'] === 'string' && env['OPENAI_API_KEY'].trim().length > 0;
+    const authStatus = hasAuthJson || hasApiKey ? 'authenticated' : 'unauthenticated';
+    const credentialSource = hasAuthJson ? defaultAuthSource : hasApiKey ? 'OPENAI_API_KEY' : defaultAuthSource;
     const status: AdapterDoctorStatus = {
       ...base,
       installed: true,
       executablePath: resolved.binary,
       version: parseCodexVersion(stdout),
-      authStatus: fs.existsSync(path.join(home, '.codex', 'auth.json')) ? 'authenticated' : 'unauthenticated',
+      authStatus,
+      credentialSource,
     };
     if (opts.includeQuota) {
       try {
@@ -615,9 +630,26 @@ export class CodexDriver implements AgentDriver {
       if (rt.abortRequested || rt.timedOut) {
         throw new AbortedError();
       }
+      const sandboxPolicy = resolveCodexSandboxPolicy({
+        disableAllTools: rt.req.disableAllTools,
+        workspaceBound: rt.req.workspaceBound,
+        readOnly: rt.req.readOnly,
+        trustMode: rt.req.trustMode,
+      });
       const thread = resumeId !== undefined
-        ? await client.resumeThread({ threadId: resumeId, cwd: rt.cwd, model })
-        : await client.startThread({ cwd: rt.cwd, model });
+        ? await client.resumeThread({
+            threadId: resumeId,
+            cwd: rt.cwd,
+            model,
+            approvalPolicy: sandboxPolicy.approvalPolicy,
+            sandbox: sandboxPolicy.sandboxMode,
+          })
+        : await client.startThread({
+            cwd: rt.cwd,
+            model,
+            approvalPolicy: sandboxPolicy.approvalPolicy,
+            sandbox: sandboxPolicy.sandboxMode,
+          });
       currentThreadId = thread.threadId;
       rt.nativeSessionId = sanitizeNativeSessionId(thread.threadId);
 
@@ -713,30 +745,61 @@ export class CodexDriver implements AgentDriver {
     client: CodexAppServerClient,
     request: { readonly id: string | number; readonly method: string; readonly params: Record<string, unknown> },
   ): Promise<void> {
-    if (request.method !== CODEX_APP_SERVER_APPROVAL_METHOD) {
+    if (
+      request.method !== CODEX_APP_SERVER_APPROVAL_METHOD &&
+      request.method !== CODEX_APP_SERVER_FILE_CHANGE_APPROVAL_METHOD &&
+      request.method !== CODEX_APP_SERVER_PERMISSIONS_APPROVAL_METHOD
+    ) {
       await client.respondServerError(request.id, -32601, `Unsupported server request: ${request.method}`);
       return;
     }
-    const params = parseCodexApprovalParams(request.params);
-    if (params === null) {
+    const parsed = parseCodexServerApprovalRequest(request.method, request.params);
+    if (parsed === null) {
       await client.respondServerError(request.id, -32602, 'Invalid approval request params.');
       return;
     }
+    const respond = async (decision: PermissionDecision): Promise<void> => {
+      if (request.method === CODEX_APP_SERVER_PERMISSIONS_APPROVAL_METHOD) {
+        await client.respondPermissionsApproval(request.id, {
+          permissions: decision === 'deny' ? {} : (parsed.requestedPermissions ?? {}),
+          scope: decision === 'allow_session' ? 'session' : 'turn',
+        });
+      } else {
+        await client.respondApproval(request.id, toCodexApprovalDecision(decision));
+      }
+    };
     if (rt.abortCtl.signal.aborted || rt.abortRequested || rt.timedOut) {
-      await client.respondApproval(request.id, 'decline');
+      await respond('deny');
       return;
     }
 
-    const rawInput: Record<string, unknown> = { command: params.command };
-    const extracted = extractToolTargets('commandExecution', rawInput);
-    const policy = evaluateTrustPolicy({
-      toolName: 'commandExecution',
-      category: 'bash',
-      rawInput,
-      command: params.command,
-      targetPaths: extracted.targetPaths,
-      context: this.trustContext(rt),
+    const categoriesToEvaluate: readonly ToolCategory[] =
+      parsed.permissionCategories !== undefined && parsed.permissionCategories.length > 0
+        ? parsed.permissionCategories
+        : [parsed.category];
+    const trustContext = this.trustContext(rt);
+    const decisionRank = { allow: 0, ask: 1, deny: 2 } as const;
+    let policy = evaluateTrustPolicy({
+      toolName: parsed.toolName,
+      category: categoriesToEvaluate[0]!,
+      rawInput: parsed.rawInput,
+      ...(parsed.command !== undefined ? { command: parsed.command } : {}),
+      targetPaths: parsed.targetPaths,
+      context: trustContext,
     });
+    for (let i = 1; i < categoriesToEvaluate.length; i += 1) {
+      const next = evaluateTrustPolicy({
+        toolName: parsed.toolName,
+        category: categoriesToEvaluate[i]!,
+        rawInput: parsed.rawInput,
+        ...(parsed.command !== undefined ? { command: parsed.command } : {}),
+        targetPaths: parsed.targetPaths,
+        context: trustContext,
+      });
+      if (decisionRank[next.decision] > decisionRank[policy.decision]) {
+        policy = next;
+      }
+    }
 
     let decision: PermissionDecision;
     if (policy.decision === 'allow') {
@@ -744,16 +807,24 @@ export class CodexDriver implements AgentDriver {
     } else if (policy.decision === 'deny' || !this.capabilities.interactiveApproval) {
       decision = 'deny';
     } else {
+      const description =
+        parsed.reason.length > 0
+          ? parsed.reason
+          : buildToolDescription(parsed.toolName, {
+              targetPaths: parsed.targetPaths,
+              cwdPaths: [],
+              ...(parsed.command !== undefined ? { command: parsed.command } : {}),
+            });
       const outcome = await this.broker.requestApproval({
         runId: rt.req.runId,
         sessionId: rt.req.sessionId,
         adapterId: 'codex',
-        toolName: 'commandExecution',
-        category: 'bash',
-        description: params.reason.length > 0 ? params.reason : `Execute commandExecution: ${params.command}`,
-        targetPaths: extracted.targetPaths,
-        command: params.command,
-        rawInput,
+        toolName: parsed.toolName,
+        category: policy.category,
+        description,
+        targetPaths: parsed.targetPaths,
+        ...(parsed.command !== undefined ? { command: parsed.command } : {}),
+        rawInput: parsed.rawInput,
         processRunId: rt.processRunId,
         workspaceId: rt.req.workspaceId ?? null,
         channelId: rt.req.channelId ?? null,
@@ -766,7 +837,7 @@ export class CodexDriver implements AgentDriver {
       });
       decision = outcome.decision === 'allow_session' ? 'allow_session' : outcome.decision === 'allow_once' ? 'allow_once' : 'deny';
     }
-    await client.respondApproval(request.id, toCodexApprovalDecision(decision));
+    await respond(decision);
   }
 
   private trustContext(rt: TurnRuntime): TrustPolicyContext {
@@ -791,7 +862,7 @@ export class CodexDriver implements AgentDriver {
       ...(resumeId !== undefined ? buildSafeResumeArgs('codex', resumeId) : ['exec']),
       '--json',
       ...(model !== undefined ? ['-m', model] : []),
-      ...(cwd !== undefined ? ['-C', cwd] : []),
+      ...(resumeId === undefined && cwd !== undefined ? ['-C', cwd] : []),
       '-',
     ];
   }

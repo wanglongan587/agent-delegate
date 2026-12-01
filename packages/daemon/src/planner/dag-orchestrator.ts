@@ -17,6 +17,7 @@ import {
   type PlannerChannel,
   type PlannerWakeupTrigger,
   type QuotaSnapshot,
+  type QuotaWindow,
   type RosterAgent,
   type SafeSessionId,
   SafeSessionIdSchema,
@@ -110,6 +111,7 @@ export interface EnqueueWakeupInput {
   readonly planId?: string | null;
   readonly subtaskId?: string;
   readonly note?: string;
+  readonly skillIds?: readonly string[];
   readonly immediate?: boolean;
 }
 
@@ -127,6 +129,16 @@ interface ActiveSubtaskExecution {
   promise: Promise<void>;
 }
 
+interface StartingSubtaskExecution {
+  readonly planId: string;
+  readonly subtaskId: string;
+  readonly adapterId: AdapterId;
+  aborted: boolean;
+  controlAction: 'pause' | 'cancel' | null;
+  readonly promise: Promise<void>;
+  readonly resolve: () => void;
+}
+
 interface WakeupChannelState {
   generation: number;
   debounceTimer: NodeJS.Timeout | null;
@@ -136,6 +148,7 @@ interface WakeupChannelState {
   readonly pendingTriggers: Set<PlannerWakeupTrigger>;
   readonly pendingSubtaskIds: Set<string>;
   readonly pendingNotes: string[];
+  readonly pendingSkillIds: Set<string>;
   pendingPlanId: string | null;
 }
 
@@ -291,12 +304,16 @@ export class DagOrchestrator {
   private readonly idGenerator: () => string;
 
   private readonly activeSubtasks = new Map<string, ActiveSubtaskExecution>();
-  private readonly startingSubtasks = new Set<string>();
+  private readonly startingSubtasks = new Map<string, StartingSubtaskExecution>();
   private readonly wakeupStates = new Map<string, WakeupChannelState>();
   private readonly scheduleLocks = new Map<string, Promise<void>>();
+  private readonly pendingReschedules = new Set<Promise<void>>();
+  private readonly cancellingPlans = new Set<string>();
 
   private cachedCodexQuota: { snapshot: QuotaSnapshot | null; fetchedAtMs: number } | null = null;
   private inflightCodexQuotaPromise: Promise<QuotaSnapshot | null> | null = null;
+  private quotaRescheduleTimer: NodeJS.Timeout | null = null;
+  private quotaRescheduleTargetMs: number | null = null;
   private disposed = false;
 
   constructor(options: DagOrchestratorOptions) {
@@ -509,17 +526,130 @@ export class DagOrchestrator {
     }
   }
 
+  beginPlanCancellation(planId: string): void {
+    this.cancellingPlans.add(planId);
+  }
+
+  endPlanCancellation(planId: string): void {
+    this.cancellingPlans.delete(planId);
+  }
+
+  private scheduleAsyncReschedule(): void {
+    if (this.disposed || !this.isStoreOpen()) {
+      return;
+    }
+    let p: Promise<void>;
+    p = Promise.resolve()
+      .then(() => this.scheduleAllRunningPlans())
+      .then(() => undefined)
+      .catch(() => {
+        // Keep async rescheduling failures isolated from crashing daemon.
+      })
+      .finally(() => {
+        this.pendingReschedules.delete(p);
+      });
+    this.pendingReschedules.add(p);
+  }
+
+  private clearQuotaRescheduleTimer(): void {
+    if (this.quotaRescheduleTimer !== null) {
+      clearTimeout(this.quotaRescheduleTimer);
+      this.quotaRescheduleTimer = null;
+    }
+    this.quotaRescheduleTargetMs = null;
+  }
+
+  private armQuotaRescheduleTimer(snapshot: QuotaSnapshot): void {
+    if (this.disposed || !this.isStoreOpen()) {
+      return;
+    }
+    const nowMs = Date.now();
+    const blockPercent = snapshot.blockPercent ?? 95;
+    const windows = [snapshot.primary, snapshot.secondary].filter(
+      (w): w is QuotaWindow => w !== null && w.resetsAt !== null,
+    );
+
+    const highFutureMs: number[] = [];
+    const allFutureMs: number[] = [];
+    for (const win of windows) {
+      if (win.resetsAt === null) {
+        continue;
+      }
+      const ms = Date.parse(win.resetsAt);
+      if (!Number.isFinite(ms) || ms <= nowMs) {
+        continue;
+      }
+      allFutureMs.push(ms);
+      if (win.usedPercent >= blockPercent) {
+        highFutureMs.push(ms);
+      }
+    }
+
+    const targetMs =
+      highFutureMs.length > 0
+        ? Math.max(...highFutureMs)
+        : allFutureMs.length > 0
+          ? Math.min(...allFutureMs)
+          : null;
+
+    if (targetMs === null) {
+      return;
+    }
+
+    if (this.quotaRescheduleTimer !== null && this.quotaRescheduleTargetMs === targetMs) {
+      return;
+    }
+
+    this.clearQuotaRescheduleTimer();
+    const delayMs = Math.min(2_147_483_647, Math.max(1, targetMs - nowMs));
+    this.quotaRescheduleTargetMs = targetMs;
+    this.quotaRescheduleTimer = setTimeout(() => {
+      this.quotaRescheduleTimer = null;
+      this.quotaRescheduleTargetMs = null;
+      if (this.disposed || !this.isStoreOpen()) {
+        return;
+      }
+      this.invalidateCodexQuotaCache();
+      this.scheduleAsyncReschedule();
+    }, delayMs);
+    this.quotaRescheduleTimer.unref?.();
+  }
+
+  async scheduleAllRunningPlans(): Promise<string[]> {
+    if (this.disposed || !this.isStoreOpen()) {
+      return [];
+    }
+    const runningPlans = this.workspacesRepo
+      .list()
+      .flatMap((ws) => this.executionPlansRepo.listByWorkspace(ws.id))
+      .filter((p) => p.status === 'running' && !this.cancellingPlans.has(p.id))
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+
+    const dispatchedAll: string[] = [];
+    for (const plan of runningPlans) {
+      if (this.disposed || !this.isStoreOpen()) {
+        break;
+      }
+      if (this.activeSubtasks.size + this.startingSubtasks.size >= this.globalMaxParallel) {
+        break;
+      }
+      const dispatched = await this.scheduleReadySubtasks(plan.id);
+      dispatchedAll.push(...dispatched);
+    }
+    return dispatchedAll;
+  }
+
   /**
    * Deterministic DAG scheduler: advances satisfied `'pending'` subtasks to `'ready'` and dispatches
    * `'ready'` / `'changes_requested'` subtasks respecting global + per-adapter + `CodexQuotaClient` gates.
    */
   async scheduleReadySubtasks(planId: string): Promise<string[]> {
-    if (this.disposed || !this.isStoreOpen()) {
+    if (this.disposed || !this.isStoreOpen() || this.cancellingPlans.has(planId)) {
       return [];
     }
 
     return this.withPlanScheduleLock(planId, async () => {
-      if (this.disposed || !this.isStoreOpen()) {
+      if (this.disposed || !this.isStoreOpen() || this.cancellingPlans.has(planId)) {
         return [];
       }
       const plan = this.executionPlansRepo.findById(planId);
@@ -554,9 +684,10 @@ export class DagOrchestrator {
       const codexQuota = needsCodexQuota ? await this.getCodexQuotaSnapshot() : null;
 
       const dispatchedIds: string[] = [];
+      let hasBlockedCodexCandidate = false;
 
       for (const candidate of candidates) {
-        if (this.disposed || !this.isStoreOpen()) {
+        if (this.disposed || !this.isStoreOpen() || this.cancellingPlans.has(plan.id)) {
           break;
         }
         const freshPlan = this.executionPlansRepo.findById(plan.id);
@@ -587,18 +718,44 @@ export class DagOrchestrator {
           }
         }
         if (activeForAdapter >= maxForAdapter) {
+          if (adapterId === 'codex' && maxForAdapter === 0) {
+            hasBlockedCodexCandidate = true;
+          }
           continue;
         }
 
-        this.startingSubtasks.add(candidate.id);
+        let resolveStartup!: () => void;
+        const startupPromise = new Promise<void>((resolve) => {
+          resolveStartup = resolve;
+        });
+        const startEntry: StartingSubtaskExecution = {
+          planId: freshPlan.id,
+          subtaskId: candidate.id,
+          adapterId,
+          aborted: false,
+          controlAction: null,
+          promise: startupPromise,
+          resolve: resolveStartup,
+        };
+        this.startingSubtasks.set(candidate.id, startEntry);
         try {
-          const started = await this.startSubtaskExecution(freshPlan, workspace, candidate);
+          const started = await this.startSubtaskExecution(
+            freshPlan,
+            workspace,
+            candidate,
+            startEntry,
+          );
           if (started) {
             dispatchedIds.push(candidate.id);
           }
         } finally {
           this.startingSubtasks.delete(candidate.id);
+          startEntry.resolve();
         }
+      }
+
+      if (hasBlockedCodexCandidate && codexQuota !== null) {
+        this.armQuotaRescheduleTimer(codexQuota);
       }
 
       return dispatchedIds;
@@ -609,6 +766,11 @@ export class DagOrchestrator {
     let count = 0;
     for (const exec of this.activeSubtasks.values()) {
       if (exec.adapterId === adapterId) {
+        count += 1;
+      }
+    }
+    for (const starting of this.startingSubtasks.values()) {
+      if (starting.adapterId === adapterId) {
         count += 1;
       }
     }
@@ -652,24 +814,45 @@ export class DagOrchestrator {
     plan: ExecutionPlan,
     workspace: Workspace,
     subtask: Subtask,
+    startEntry?: StartingSubtaskExecution,
   ): Promise<boolean> {
+    const isStartInvalidated = (): boolean => {
+      if (
+        this.disposed ||
+        !this.isStoreOpen() ||
+        this.cancellingPlans.has(plan.id) ||
+        startEntry?.aborted === true
+      ) {
+        return true;
+      }
+      const freshPlan = this.executionPlansRepo.findById(plan.id);
+      const freshSubtask = this.subtasksRepo.findById(subtask.id);
+      return (
+        freshPlan === null ||
+        freshPlan.status !== 'running' ||
+        freshSubtask === null ||
+        (freshSubtask.status !== 'ready' && freshSubtask.status !== 'changes_requested')
+      );
+    };
+
     if (
-      this.disposed ||
-      !this.isStoreOpen() ||
       workspace.repoPath === null ||
       plan.integrationWorktreePath === null ||
-      plan.integrationBranch === null
+      plan.integrationBranch === null ||
+      isStartInvalidated()
     ) {
       return false;
     }
 
+    let currentSubtask = this.subtasksRepo.findById(subtask.id) ?? subtask;
+
     let rosterAgent: RosterAgent | null = null;
-    if (subtask.assigneeRosterId !== null) {
-      rosterAgent = this.rosterAgentsRepo.findById(subtask.assigneeRosterId);
+    if (currentSubtask.assigneeRosterId !== null) {
+      rosterAgent = this.rosterAgentsRepo.findById(currentSubtask.assigneeRosterId);
       if (rosterAgent === null || !rosterAgent.enabled) {
-        const failed = this.subtasksRepo.update(subtask.id, {
+        const failed = this.subtasksRepo.update(currentSubtask.id, {
           status: 'failed',
-          latestSummary: `Assigned RosterAgent "${subtask.assigneeRosterId}" is missing or disabled.`,
+          latestSummary: `Assigned RosterAgent "${currentSubtask.assigneeRosterId}" is missing or disabled.`,
           updatedAt: this.now(),
         });
         if (failed !== null) {
@@ -677,7 +860,7 @@ export class DagOrchestrator {
             event_type: 'subtask.status_changed',
             workspace_id: plan.workspaceId,
             channel_id: plan.plannerChannelId,
-            payload: { planId: plan.id, subtask: failed, previousStatus: subtask.status },
+            payload: { planId: plan.id, subtask: failed, previousStatus: currentSubtask.status },
           });
           this.enqueueWakeup({
             plannerChannelId: plan.plannerChannelId,
@@ -692,11 +875,12 @@ export class DagOrchestrator {
     }
 
     const adapterId =
-      subtask.ephemeralSpec !== null ? subtask.ephemeralSpec.adapterId : rosterAgent!.adapterId;
+      currentSubtask.ephemeralSpec !== null ? currentSubtask.ephemeralSpec.adapterId : rosterAgent!.adapterId;
     const model =
-      subtask.ephemeralSpec !== null ? (subtask.ephemeralSpec.model ?? undefined) : (rosterAgent!.model ?? undefined);
+      currentSubtask.ephemeralSpec !== null
+        ? (currentSubtask.ephemeralSpec.model ?? undefined)
+        : (rosterAgent!.model ?? undefined);
 
-    let currentSubtask = subtask;
     const hasExistingWorktree =
       currentSubtask.subtaskWorktreePath !== null &&
       currentSubtask.subtaskBranch !== null &&
@@ -713,6 +897,21 @@ export class DagOrchestrator {
           integrationBranch: plan.integrationBranch,
           worktreeInitHook: workspace.worktreeInitHook,
         });
+
+        if (isStartInvalidated()) {
+          try {
+            await this.worktreeManager.cleanupSubtaskWorktree({
+              planId: plan.id,
+              subtaskId: currentSubtask.id,
+              repoPath: workspace.repoPath,
+              subtaskWorktreePath: wt.subtaskWorktreePath,
+              subtaskBranch: wt.subtaskBranch,
+            });
+          } catch {
+            // Best-effort rollback; cancelPlan or workspace deletion may already have removed it.
+          }
+          return false;
+        }
 
         const updatedWt = this.subtasksRepo.update(currentSubtask.id, {
           baseCommit: wt.baseCommit,
@@ -743,6 +942,9 @@ export class DagOrchestrator {
           },
         });
       } catch (err) {
+        if (isStartInvalidated()) {
+          return false;
+        }
         const msg = err instanceof Error ? err.message : String(err);
         const failed = this.subtasksRepo.update(currentSubtask.id, {
           status: 'failed',
@@ -768,7 +970,7 @@ export class DagOrchestrator {
       }
     }
 
-    if (this.disposed || !this.isStoreOpen()) {
+    if (isStartInvalidated()) {
       return false;
     }
 
@@ -842,6 +1044,7 @@ export class DagOrchestrator {
         if (this.activeSubtasks.get(currentSubtask.id) === exec) {
           this.activeSubtasks.delete(currentSubtask.id);
         }
+        this.scheduleAsyncReschedule();
       });
 
     exec.promise = runPromise;
@@ -1010,6 +1213,9 @@ export class DagOrchestrator {
             subtaskWorktreePath: worktreePath,
             baseCommit,
             allowPaths: subtask.allowPaths,
+            ...(plan.integrationBranch !== null ? { integrationBranch: plan.integrationBranch } : {}),
+            planId: plan.id,
+            subtaskId: subtask.id,
           });
           outOfScopePaths = [...check.outOfScopePaths];
         } catch {
@@ -1100,12 +1306,17 @@ export class DagOrchestrator {
     let allowCheckOk = true;
     let outOfScopePaths: string[] = [];
     let allowErrorMessage: string | null = null;
+    let effectiveBaseCommit = baseCommit;
     try {
       const allowResult = await this.worktreeManager.verifySubtaskAllowPaths({
         subtaskWorktreePath: worktreePath,
         baseCommit,
         allowPaths: subtask.allowPaths,
+        ...(plan.integrationBranch !== null ? { integrationBranch: plan.integrationBranch } : {}),
+        planId: plan.id,
+        subtaskId: subtask.id,
       });
+      effectiveBaseCommit = allowResult.effectiveBaseCommit;
       allowCheckOk = allowResult.ok;
       outOfScopePaths = [...allowResult.outOfScopePaths];
       if (!allowCheckOk) {
@@ -1165,6 +1376,7 @@ export class DagOrchestrator {
         status: 'awaiting_review',
         cliSessionId: nextCliSessionId,
         sandboxPath: nextSandboxPath,
+        ...(effectiveBaseCommit !== baseCommit ? { baseCommit: effectiveBaseCommit } : {}),
         latestSummary: summary,
         updatedAt: finishedAt,
       }) ?? latestSubtask;
@@ -1395,9 +1607,20 @@ export class DagOrchestrator {
   }
 
   async abortSubtaskExecution(subtaskId: string, mode: 'pause' | 'cancel'): Promise<boolean> {
+    let aborted = false;
+    const starting = this.startingSubtasks.get(subtaskId);
+    if (starting !== undefined) {
+      aborted = true;
+      starting.aborted = true;
+      starting.controlAction = mode;
+      await starting.promise.catch(() => {
+        // Startup cleanup errors are handled inside startSubtaskExecution.
+      });
+    }
+
     const exec = this.activeSubtasks.get(subtaskId);
     if (exec === undefined) {
-      return false;
+      return aborted;
     }
     exec.controlAction = mode;
     exec.abortController.abort(new Error(`Subtask ${mode}d.`));
@@ -1414,16 +1637,34 @@ export class DagOrchestrator {
   }
 
   async abortPlanExecutions(planId: string, mode: 'pause' | 'cancel'): Promise<string[]> {
-    const matching = [...this.activeSubtasks.values()].filter((e) => e.planId === planId);
+    const matchingIds = new Set<string>();
+    for (const starting of this.startingSubtasks.values()) {
+      if (starting.planId === planId) {
+        starting.aborted = true;
+        starting.controlAction = mode;
+        matchingIds.add(starting.subtaskId);
+      }
+    }
+    for (const exec of this.activeSubtasks.values()) {
+      if (exec.planId === planId) {
+        matchingIds.add(exec.subtaskId);
+      }
+    }
+
     const abortedIds: string[] = [];
-    await Promise.all(
-      matching.map(async (exec) => {
-        const didAbort = await this.abortSubtaskExecution(exec.subtaskId, mode);
+    const results = await Promise.allSettled(
+      [...matchingIds].map(async (subtaskId) => {
+        const didAbort = await this.abortSubtaskExecution(subtaskId, mode);
         if (didAbort) {
-          abortedIds.push(exec.subtaskId);
+          abortedIds.push(subtaskId);
         }
       }),
     );
+    for (const result of results) {
+      if (result.status === 'rejected') {
+        throw result.reason;
+      }
+    }
     return abortedIds;
   }
 
@@ -1443,6 +1684,7 @@ export class DagOrchestrator {
         pendingTriggers: new Set<PlannerWakeupTrigger>(),
         pendingSubtaskIds: new Set<string>(),
         pendingNotes: [],
+        pendingSkillIds: new Set<string>(),
         pendingPlanId: null,
       };
       this.wakeupStates.set(plannerChannelId, state);
@@ -1462,6 +1704,11 @@ export class DagOrchestrator {
     }
     if (input.note !== undefined && input.note.trim().length > 0) {
       state.pendingNotes.push(input.note.trim());
+    }
+    if (input.skillIds !== undefined) {
+      for (const skillId of input.skillIds) {
+        state.pendingSkillIds.add(skillId);
+      }
     }
     if (input.planId !== undefined) {
       state.pendingPlanId = input.planId;
@@ -1517,10 +1764,12 @@ export class DagOrchestrator {
     const triggers = [...state.pendingTriggers];
     const subtaskIds = [...state.pendingSubtaskIds];
     const notes = [...state.pendingNotes];
+    const skillIds = [...state.pendingSkillIds];
     const hintedPlanId = state.pendingPlanId;
     state.pendingTriggers.clear();
     state.pendingSubtaskIds.clear();
     state.pendingNotes.length = 0;
+    state.pendingSkillIds.clear();
     state.pendingPlanId = null;
 
     const controller = new AbortController();
@@ -1532,6 +1781,7 @@ export class DagOrchestrator {
       triggers,
       subtaskIds,
       notes,
+      skillIds,
       hintedPlanId,
       state,
       myGen,
@@ -1669,6 +1919,7 @@ export class DagOrchestrator {
     readonly plan: ExecutionPlan | null;
     readonly sessionId: SafeSessionId;
     readonly prompt: string;
+    readonly skillIds: readonly string[];
     readonly resumeNativeSessionId: string | undefined;
     readonly state: WakeupChannelState;
     readonly abortSignal: AbortSignal;
@@ -1685,6 +1936,7 @@ export class DagOrchestrator {
           rosterAgentId: input.plannerAgent.id,
           sessionId: input.sessionId,
           prompt: input.prompt,
+          ...(input.skillIds.length > 0 ? { skillIds: input.skillIds } : {}),
           ...(input.resumeNativeSessionId !== undefined
             ? { resumeNativeSessionId: input.resumeNativeSessionId }
             : {}),
@@ -1742,6 +1994,7 @@ export class DagOrchestrator {
     readonly triggers: readonly PlannerWakeupTrigger[];
     readonly subtaskIds: readonly string[];
     readonly notes: readonly string[];
+    readonly skillIds: readonly string[];
     readonly hintedPlanId: string | null;
     readonly state: WakeupChannelState;
     readonly myGen: number;
@@ -1841,6 +2094,7 @@ export class DagOrchestrator {
       plan,
       sessionId,
       prompt,
+      skillIds: input.skillIds,
       resumeNativeSessionId: existingSession?.cliSessionId ?? undefined,
       state: input.state,
       abortSignal: input.controller.signal,
@@ -1893,6 +2147,7 @@ export class DagOrchestrator {
         plan: freshPlan,
         sessionId,
         prompt: fullPrompt,
+        skillIds: input.skillIds,
         resumeNativeSessionId: undefined,
         state: input.state,
         abortSignal: input.controller.signal,
@@ -2112,6 +2367,7 @@ export class DagOrchestrator {
 
   abortAll(): void {
     this.disposed = true;
+    this.clearQuotaRescheduleTimer();
 
     for (const state of this.wakeupStates.values()) {
       state.generation += 1;
@@ -2122,6 +2378,7 @@ export class DagOrchestrator {
       state.pendingTriggers.clear();
       state.pendingSubtaskIds.clear();
       state.pendingNotes.length = 0;
+      state.pendingSkillIds.clear();
       state.pendingPlanId = null;
       state.activeAbortController?.abort(new Error('DagOrchestrator disposed.'));
       if (state.activeRunId !== null) {
@@ -2129,6 +2386,11 @@ export class DagOrchestrator {
           // Ignore abort errors during orchestrator shutdown.
         });
       }
+    }
+
+    for (const starting of this.startingSubtasks.values()) {
+      starting.aborted = true;
+      starting.controlAction = 'cancel';
     }
 
     for (const exec of this.activeSubtasks.values()) {
@@ -2151,6 +2413,9 @@ export class DagOrchestrator {
           promises.push(state.inFlightPromise);
         }
       }
+      for (const starting of this.startingSubtasks.values()) {
+        promises.push(starting.promise);
+      }
       for (const exec of this.activeSubtasks.values()) {
         promises.push(exec.promise);
       }
@@ -2159,6 +2424,9 @@ export class DagOrchestrator {
       }
       for (const lock of this.scheduleLocks.values()) {
         promises.push(lock);
+      }
+      for (const reschedule of this.pendingReschedules) {
+        promises.push(reschedule);
       }
       if (promises.length === 0) {
         break;

@@ -278,6 +278,7 @@ function setupHarness() {
     messagesRepo: store.repos.messages,
     roomAgentSessionsRepo: store.repos.roomAgentSessions,
     rosterAgentsRepo: store.repos.rosterAgents,
+    skillsIndexRepo: store.repos.skillsIndex,
     eventBus,
     driverRunService,
     envelopeRunner,
@@ -629,6 +630,364 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
       assert.equal(patched.isPausedForUser, true);
       await groupService.whenIdle();
       assert.equal(ctrl.turnsStarted.length, 4);
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it('AUD-P1-03: pauseGroupRoom concurrent with continueGroupRoom does not abort new turn or emit stale paused/idle events', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-group-p1-03-'));
+    const { paths: statePaths, daemonToken } = initializeStateRoot(path.join(tmp, 'state'));
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const permissionBroker = new PermissionBroker({ repository: store.repos.permissionRequests });
+    const mcpServer = new McpPermissionServer({ permissionBroker, daemonToken });
+    const mounter = new SandboxMounter({ statePaths, daemonToken, userHomeDir: tmp });
+
+    let releaseFirstAbort!: () => void;
+    const firstAbortGate = new Promise<void>((r) => {
+      releaseFirstAbort = r;
+    });
+    const turnAborted: boolean[] = [];
+    const finishTurn: Array<(text: string) => void> = [];
+    let turnNum = 0;
+
+    const slowAbortDriver: AgentDriver = {
+      adapterId: 'claude-code',
+      capabilities: MOCK_CAPS,
+      async probe() {
+        return {
+          adapterId: 'claude-code',
+          installed: true,
+          executablePath: '/bin/fake-claude',
+          version: '1.0.0',
+          authStatus: 'authenticated',
+          availableModels: [],
+          capabilities: MOCK_CAPS,
+        };
+      },
+      startTurn(req): DriverTurnHandle {
+        const myIdx = turnNum++;
+        turnAborted[myIdx] = false;
+        const queue: CanonicalAgentEvent[] = [];
+        let wake: (() => void) | null = null;
+        let closed = false;
+        let settled = false;
+        let resolveRes!: (r: DriverTurnResult) => void;
+        const result = new Promise<DriverTurnResult>((r) => {
+          resolveRes = r;
+        });
+
+        const close = () => {
+          closed = true;
+          wake?.();
+        };
+        const finish = (status: DriverTurnResult['status'], text = '') => {
+          if (settled) return;
+          settled = true;
+          const ts = new Date().toISOString();
+          if (status === 'completed') {
+            queue.push(
+              createCanonicalEvent({
+                type: 'text_delta',
+                runId: req.runId,
+                sessionId: req.sessionId,
+                timestamp: ts,
+                delta: text,
+              }),
+            );
+            queue.push(
+              createCanonicalEvent({
+                type: 'turn_completed',
+                runId: req.runId,
+                sessionId: req.sessionId,
+                timestamp: ts,
+                nativeSessionId: `nat_${myIdx}`,
+              }),
+            );
+          } else {
+            queue.push(
+              createCanonicalEvent({
+                type: 'turn_failed',
+                runId: req.runId,
+                sessionId: req.sessionId,
+                timestamp: ts,
+                reason: 'aborted',
+                message: 'aborted',
+              }),
+            );
+          }
+          close();
+          resolveRes({
+            runId: req.runId,
+            sessionId: req.sessionId,
+            adapterId: 'claude-code',
+            status,
+            nativeSessionId: status === 'completed' ? `nat_${myIdx}` : null,
+            processRunId: req.runId,
+            logPath: null,
+            stderrPath: null,
+            text,
+            durationMs: 2,
+            exitCode: status === 'completed' ? 0 : null,
+            ...(status !== 'completed' ? { failureReason: 'aborted', errorMessage: 'aborted' } : {}),
+          });
+        };
+
+        queueMicrotask(() => {
+          queue.push(
+            createCanonicalEvent({
+              type: 'turn_started',
+              runId: req.runId,
+              sessionId: req.sessionId,
+              timestamp: new Date().toISOString(),
+              adapterId: 'claude-code',
+            }),
+          );
+          wake?.();
+          finishTurn[myIdx] = (text: string) => finish('completed', text);
+        });
+
+        async function* events(): AsyncIterableIterator<CanonicalAgentEvent> {
+          let i = 0;
+          while (!closed || i < queue.length) {
+            if (i < queue.length) {
+              yield queue[i++]!;
+            } else {
+              await new Promise<void>((r) => {
+                wake = r;
+              });
+            }
+          }
+        }
+
+        return {
+          runId: req.runId,
+          sessionId: req.sessionId,
+          adapterId: 'claude-code',
+          events: events(),
+          result,
+          async abort() {
+            turnAborted[myIdx] = true;
+            if (myIdx === 0) {
+              await firstAbortGate;
+            }
+            finish('aborted');
+          },
+        };
+      },
+      async resolvePermission() {},
+      async disposeSession() {},
+    };
+
+    const registry = new DriverRegistry();
+    registry.register(slowAbortDriver);
+    const doctor = new DoctorService({
+      registry,
+      quotaClient: new CodexQuotaClient({ userHomeDir: tmp }),
+      stateDir: statePaths.stateDir,
+      supervisorBackend: 'process_group',
+      sqliteWal: true,
+      userHomeDir: tmp,
+    });
+    const driverRunService = new DriverRunService({
+      registry,
+      mounter,
+      permissionBroker,
+      mcpServer,
+      eventBus,
+      getBaseUrl: () => 'http://127.0.0.1:0',
+      daemonToken,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      statePaths,
+      userHomeDir: tmp,
+      keepCompletedSessions: true,
+    });
+    const groupService = new GroupService({
+      withTransaction: store.withTransaction.bind(store),
+      workspacesRepo: store.repos.workspaces,
+      channelsRepo: store.repos.channels,
+      channelMembersRepo: store.repos.channelMembers,
+      messagesRepo: store.repos.messages,
+      roomAgentSessionsRepo: store.repos.roomAgentSessions,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      eventBus,
+      driverRunService,
+      envelopeRunner: new DeltaEnvelopeRunner({
+        roomAgentSessionsRepo: store.repos.roomAgentSessions,
+        messagesRepo: store.repos.messages,
+        driverRunService,
+        statePaths,
+        isStoreOpen: () => store.isOpen,
+      }),
+      router: new GroupRouter({ driverRunService, doctorService: doctor }),
+      isStoreOpen: () => store.isOpen,
+    });
+
+    try {
+      const ws = store.repos.workspaces.create({ id: 'ws_p103', name: 'PauseRace WS' });
+      const alice = store.repos.rosterAgents.create({
+        id: 'ag_alice_p103',
+        displayName: 'Alice',
+        adapterId: 'claude-code',
+      });
+      const room = groupService.createChannel(ws.id, {
+        type: 'group',
+        title: 'Pause Race Room',
+        maxAutoTurns: 2,
+        members: [{ rosterAgentId: alice.id }],
+      }) as GroupRoom;
+
+      await groupService.postMessage(room.id, { content: '@Alice turn 0' });
+      await waitUntil(() => finishTurn[0] !== undefined);
+
+      // Start pauseGroupRoom (suspends inside slowAbortDriver.abort() for turn 0)
+      const pausePromise = groupService.pauseGroupRoom(room.id);
+      await waitUntil(() => turnAborted[0] === true);
+
+      // Concurrently resume via continueGroupRoom while pausePromise is still suspended!
+      const contRes = await groupService.continueGroupRoom(room.id, { turns: 1 });
+      assert.equal(contRes.channel.isPausedForUser, false);
+      const seqAtResume = store.repos.eventsLog.listAfterSeq(0).slice(-1)[0]?.seq_id ?? 0;
+
+      // Release turn 0's abort gate -> pausePromise resolves without polluting the new turn!
+      releaseFirstAbort();
+      const pauseRes = await pausePromise;
+      assert.equal(pauseRes.abortedRunIds.length, 1);
+
+      // New turn (turn 1) starts and is NOT aborted!
+      await waitUntil(() => finishTurn[1] !== undefined);
+      assert.equal(turnAborted[1], false);
+      const eventsBetweenResumeAndTurn1 = store.repos.eventsLog.listAfterSeq(seqAtResume);
+      assert.equal(
+        eventsBetweenResumeAndTurn1.some((e) => e.event_type === 'group.paused_for_user'),
+        false,
+        'Superseded pauseGroupRoom must NOT emit stale group.paused_for_user after group.resumed',
+      );
+      assert.equal(
+        eventsBetweenResumeAndTurn1.some(
+          (e) =>
+            e.event_type === 'group.turn_state' &&
+            (e.payload as { state?: string }).state === 'idle',
+        ),
+        false,
+        'Superseded pauseGroupRoom must NOT emit stale idle turn_state after group.resumed',
+      );
+
+      finishTurn[1]!('Alice resumed reply');
+      await groupService.whenIdle();
+      const msgs = groupService.listMessages(room.id);
+      assert.ok(msgs.some((m) => m.senderType === 'agent' && m.content === 'Alice resumed reply'));
+    } finally {
+      groupService.abortAll();
+      await driverRunService.disposeAll();
+      await groupService.whenIdle();
+      mcpServer.close();
+      permissionBroker.disposeAll();
+      eventBus.close();
+      store.close();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('AUD-P1-16: parses /skill tokens, mounts transient skill on Turn 1 sandbox & system-prompt.md, and unmounts on Turn 2 while keeping permanent agent skills', async () => {
+    const { tmp, store, groupService, ctrl, cleanup } = setupHarness();
+    try {
+      const skillDirTdd = path.join(tmp, 'state', 'skills', 'tdd');
+      fs.mkdirSync(skillDirTdd, { recursive: true });
+      const tddMd = path.join(skillDirTdd, 'SKILL.md');
+      fs.writeFileSync(tddMd, '# TDD Skill\nAlways write tests first.\n', 'utf8');
+      const skillTdd = store.repos.skillsIndex.create({
+        id: 'sk_tdd',
+        name: 'tdd',
+        skillMdPath: tddMd,
+        source: 'builtin',
+      });
+
+      const skillDirPerm = path.join(tmp, 'state', 'skills', 'domain-perm');
+      fs.mkdirSync(skillDirPerm, { recursive: true });
+      const permMd = path.join(skillDirPerm, 'SKILL.md');
+      fs.writeFileSync(permMd, '# Permanent Skill\n', 'utf8');
+      const skillPerm = store.repos.skillsIndex.create({
+        id: 'sk_perm',
+        name: 'domain-perm',
+        skillMdPath: permMd,
+        source: 'builtin',
+      });
+
+      const ws = store.repos.workspaces.create({ id: 'ws_sk', name: 'Skill WS' });
+      const alice = store.repos.rosterAgents.create({
+        id: 'ag_alice_sk',
+        displayName: 'Alice',
+        adapterId: 'claude-code',
+        skillIds: [skillPerm.id],
+      });
+      const bob = store.repos.rosterAgents.create({
+        id: 'ag_bob_sk',
+        displayName: 'Bob',
+        adapterId: 'claude-code',
+        skillIds: [skillTdd.id],
+      });
+      const room = groupService.createChannel(ws.id, {
+        type: 'group',
+        title: 'Skill Room',
+        maxAutoTurns: 2,
+        members: [{ rosterAgentId: alice.id }, { rosterAgentId: bob.id }],
+      }) as GroupRoom;
+
+      ctrl.setMode('manual');
+      const postRes = await groupService.postMessage(room.id, {
+        content: 'Please run /tdd @Alice (not src/tdd or http://host/tdd)',
+      });
+      assert.deepEqual(postRes.mentionedSkillIds, [skillTdd.id]);
+      assert.deepEqual(postRes.message.metadata.mentionedSkillIds, [skillTdd.id]);
+
+      // Turn 1 (Alice): transient skill 'tdd' + permanent 'domain-perm' mounted in sandbox & system-prompt.md
+      await waitUntil(() => ctrl.turnsStarted.length === 1);
+      const turn1Req = ctrl.turnsStarted[0]!;
+      assert.equal(turn1Req.agentId, alice.id);
+      assert.ok(turn1Req.sandboxDir !== undefined);
+      assert.equal(fs.existsSync(path.join(turn1Req.sandboxDir, 'skills', 'tdd')), true);
+      assert.equal(fs.existsSync(path.join(turn1Req.sandboxDir, 'skills', 'domain-perm')), true);
+      assert.match(fs.readFileSync(path.join(turn1Req.sandboxDir, 'system-prompt.md'), 'utf8'), /tdd/);
+
+      ctrl.resolveNextTurn?.('Alice Turn 1 done');
+      await waitUntil(() => ctrl.turnsStarted.length === 2);
+
+      // Turn 2 (Bob, who permanently owns 'tdd') keeps 'tdd'
+      const turn2Req = ctrl.turnsStarted[1]!;
+      assert.equal(turn2Req.agentId, bob.id);
+      assert.ok(turn2Req.sandboxDir !== undefined);
+      assert.equal(fs.existsSync(path.join(turn2Req.sandboxDir, 'skills', 'tdd')), true);
+      ctrl.resolveNextTurn?.('Bob Turn 2 done');
+
+      await waitUntil(() => {
+        const ch = store.repos.channels.findById(room.id) as GroupRoom | null;
+        return ch !== null && ch.isPausedForUser;
+      });
+      await groupService.whenIdle();
+
+      // New user message WITHOUT /tdd mentioning @Alice -> Alice Turn 3 MUST unmount 'tdd' while retaining 'domain-perm'!
+      groupService.updateGroupRoom(room.id, { maxAutoTurns: 1 });
+      const post2 = await groupService.postMessage(room.id, {
+        content: '@Alice follow up without skill',
+      });
+      assert.equal(post2.mentionedSkillIds, undefined);
+      await waitUntil(() => ctrl.turnsStarted.length === 3);
+      const turn3Req = ctrl.turnsStarted[2]!;
+      assert.equal(turn3Req.agentId, alice.id);
+      assert.ok(turn3Req.sandboxDir !== undefined);
+      assert.equal(fs.existsSync(path.join(turn3Req.sandboxDir, 'skills', 'tdd')), false);
+      assert.equal(fs.existsSync(path.join(turn3Req.sandboxDir, 'skills', 'domain-perm')), true);
+      assert.doesNotMatch(
+        fs.readFileSync(path.join(turn3Req.sandboxDir, 'system-prompt.md'), 'utf8'),
+        /TDD Skill/,
+      );
+      ctrl.resolveNextTurn?.('Alice Turn 3 done');
+      await groupService.whenIdle();
     } finally {
       await cleanup();
     }

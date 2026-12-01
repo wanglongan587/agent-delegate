@@ -414,11 +414,32 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
 
         for (const patch of input.update) {
           const cur = existingById.get(patch.id)!;
+          let effectiveAssigneeRosterId = patch.assigneeRosterId;
+          let effectiveEphemeralSpec = patch.ephemeralSpec;
+          if (
+            effectiveAssigneeRosterId !== undefined &&
+            effectiveAssigneeRosterId !== null &&
+            effectiveEphemeralSpec === undefined
+          ) {
+            effectiveEphemeralSpec = null;
+          } else if (
+            effectiveEphemeralSpec !== undefined &&
+            effectiveEphemeralSpec !== null &&
+            effectiveAssigneeRosterId === undefined
+          ) {
+            effectiveAssigneeRosterId = null;
+          }
+
+          const nextAssigneeRosterId =
+            effectiveAssigneeRosterId !== undefined
+              ? effectiveAssigneeRosterId
+              : cur.assigneeRosterId;
+          const nextEphemeralSpec =
+            effectiveEphemeralSpec !== undefined ? effectiveEphemeralSpec : cur.ephemeralSpec;
+
           const assigneeChanged =
-            (patch.assigneeRosterId !== undefined &&
-              patch.assigneeRosterId !== cur.assigneeRosterId) ||
-            (patch.ephemeralSpec !== undefined &&
-              JSON.stringify(patch.ephemeralSpec) !== JSON.stringify(cur.ephemeralSpec));
+            nextAssigneeRosterId !== cur.assigneeRosterId ||
+            JSON.stringify(nextEphemeralSpec) !== JSON.stringify(cur.ephemeralSpec);
 
           let nextStatus: SubtaskStatus = cur.status;
           if (
@@ -436,10 +457,12 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
             ...(patch.title !== undefined ? { title: patch.title } : {}),
             ...(patch.prompt !== undefined ? { prompt: patch.prompt } : {}),
             ...(patch.dependsOn !== undefined ? { dependsOn: [...patch.dependsOn] } : {}),
-            ...(patch.assigneeRosterId !== undefined
-              ? { assigneeRosterId: patch.assigneeRosterId }
+            ...(effectiveAssigneeRosterId !== undefined
+              ? { assigneeRosterId: effectiveAssigneeRosterId }
               : {}),
-            ...(patch.ephemeralSpec !== undefined ? { ephemeralSpec: patch.ephemeralSpec } : {}),
+            ...(effectiveEphemeralSpec !== undefined
+              ? { ephemeralSpec: effectiveEphemeralSpec }
+              : {}),
             ...(patch.allowPaths !== undefined ? { allowPaths: [...patch.allowPaths] } : {}),
             ...(patch.verifyCommand !== undefined ? { verifyCommand: patch.verifyCommand } : {}),
             ...(patch.optional !== undefined ? { optional: patch.optional } : {}),

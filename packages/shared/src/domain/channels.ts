@@ -100,6 +100,7 @@ export type RoomAgentSession = z.infer<typeof RoomAgentSessionSchema>;
 /** Structured provenance metadata attached to a Message. */
 export const MessageMetadataSchema = z.object({
   mentionedAgentIds: z.array(EntityIdSchema).optional(),
+  mentionedSkillIds: z.array(EntityIdSchema).optional(),
   inspectedFiles: z.array(NonEmptyStringSchema).optional(),
   planId: EntityIdSchema.optional(),
   permissionRequestId: EntityIdSchema.optional(),

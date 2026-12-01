@@ -7,6 +7,7 @@ import {
   type Subtask,
   type SubtaskRun,
   type SubtaskStatus,
+  type WorktreeBaselineMode,
 } from '@agent-delegate/shared';
 import {
   Background,
@@ -108,9 +109,66 @@ function subtaskStatusVariant(status: SubtaskStatus): BadgeVariant {
   }
 }
 
+function formatPlanStatus(status: ExecutionPlanStatus): string {
+  switch (status) {
+    case 'draft':
+      return '草稿';
+    case 'awaiting_approval':
+      return '待审批';
+    case 'running':
+      return '执行中';
+    case 'paused':
+      return '已暂停';
+    case 'ready_to_merge':
+      return '待合入';
+    case 'merged':
+      return '已合入';
+    case 'failed':
+      return '失败';
+    case 'cancelled':
+      return '已取消';
+  }
+}
+
+function formatSubtaskStatus(status: SubtaskStatus): string {
+  switch (status) {
+    case 'pending':
+      return '等待依赖';
+    case 'ready':
+      return '就绪';
+    case 'running':
+      return '执行中';
+    case 'paused':
+      return '已暂停';
+    case 'awaiting_review':
+      return '待验收';
+    case 'changes_requested':
+      return '待修订';
+    case 'merge_conflict':
+      return '合并冲突';
+    case 'rate_limited':
+      return '限流等待';
+    case 'merged':
+      return '已合入';
+    case 'failed':
+      return '失败';
+    case 'cancelled':
+      return '已取消';
+  }
+}
+
+function formatBaselineMode(mode: WorktreeBaselineMode): string {
+  switch (mode) {
+    case 'clean_head':
+      return '干净 HEAD 基线';
+    case 'dirty_snapshot':
+      return '脏工作区快照';
+  }
+}
+
 function SubtaskDagNode({ data }: NodeProps): ReactElement {
   if (!isSubtaskNodeData(data)) {
-    return <div className="dag-node">Subtask</div>;
+    return <div className="dag-node">子任务</div>;
   }
   const { subtask, assigneeLabel, adapterId, isEphemeral, runCount, isSelected } = data;
   const shownPaths = subtask.allowPaths.slice(0, 2);
@@ -126,12 +184,12 @@ function SubtaskDagNode({ data }: NodeProps): ReactElement {
         <strong style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {subtask.title}
         </strong>
-        <Badge variant={subtaskStatusVariant(subtask.status)}>{subtask.status}</Badge>
+        <Badge variant={subtaskStatusVariant(subtask.status)}>{formatSubtaskStatus(subtask.status)}</Badge>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
         <Badge adapterId={adapterId}>{assigneeLabel}</Badge>
-        {isEphemeral ? <Badge variant="purple">Ephemeral</Badge> : null}
-        <Badge>{runCount} run{runCount === 1 ? '' : 's'}</Badge>
+        {isEphemeral ? <Badge variant="purple">临时专家</Badge> : null}
+        <Badge>{runCount} 次运行</Badge>
       </div>
       {shownPaths.length > 0 ? (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
@@ -208,7 +266,7 @@ function resolveAssignee(
       isEphemeral: true,
     };
   }
-  return { label: 'Unassigned', adapterId: 'claude-code', isEphemeral: false };
+  return { label: '未指派', adapterId: 'claude-code', isEphemeral: false };
 }
 
 const KANBAN_LANES: ReadonlyArray<{
@@ -216,13 +274,13 @@ const KANBAN_LANES: ReadonlyArray<{
   readonly label: string;
   readonly statuses: readonly SubtaskStatus[];
 }> = [
-  { id: 'queued', label: 'Queued / Ready', statuses: ['pending', 'ready', 'paused', 'rate_limited'] },
+  { id: 'queued', label: '排队 / 就绪', statuses: ['pending', 'ready', 'paused', 'rate_limited'] },
   {
     id: 'active',
-    label: 'Running / Review',
+    label: '执行 / 验收中',
     statuses: ['running', 'awaiting_review', 'changes_requested', 'merge_conflict'],
   },
-  { id: 'done', label: 'Merged / Terminal', statuses: ['merged', 'failed', 'cancelled'] },
+  { id: 'done', label: '已合入 / 已终止', statuses: ['merged', 'failed', 'cancelled'] },
 ];
 
 export function PlanDagTab({
@@ -301,8 +359,8 @@ export function PlanDagTab({
       void selectPlan(effectivePlanId).catch((err) => {
         pushNotification(
           'warning',
-          'Plan Detail Load Warning',
-          err instanceof Error ? err.message : 'Unable to load execution plan details.',
+          '计划详情加载提示',
+          err instanceof Error ? err.message : '无法加载执行计划详情。',
         );
       });
     }
@@ -397,8 +455,8 @@ export function PlanDagTab({
       <div className="workbench-body" style={{ padding: 16 }}>
         <EmptyState
           icon={<GitFork size={26} />}
-          title="No Execution Plan Selected"
-          description="Ask the Planner to propose an Execution Plan in a Planner Channel to inspect its DAG and steer subtasks."
+          title="暂未选择执行计划"
+          description="在规划频道中让规划者提出执行计划后，即可在此查看 DAG 图并干预子任务。"
         />
       </div>
     );
@@ -408,9 +466,9 @@ export function PlanDagTab({
     if (plan === null) return;
     try {
       await pausePlan(plan.id, { abortRunningSubtasks: false });
-      pushNotification('info', 'Plan Paused', `Paused "${plan.title}".`);
+      pushNotification('info', '计划已暂停', `已暂停“${plan.title}”。`);
     } catch (err) {
-      pushNotification('error', 'Pause Failed', err instanceof Error ? err.message : 'Failed to pause plan.');
+      pushNotification('error', '暂停失败', err instanceof Error ? err.message : '暂停计划失败。');
     }
   }
 
@@ -418,9 +476,9 @@ export function PlanDagTab({
     if (plan === null) return;
     try {
       await resumePlan(plan.id);
-      pushNotification('success', 'Plan Resumed', `Resumed "${plan.title}".`);
+      pushNotification('success', '计划已继续', `已继续执行“${plan.title}”。`);
     } catch (err) {
-      pushNotification('error', 'Resume Failed', err instanceof Error ? err.message : 'Failed to resume plan.');
+      pushNotification('error', '继续失败', err instanceof Error ? err.message : '继续计划失败。');
     }
   }
 
@@ -428,9 +486,9 @@ export function PlanDagTab({
     if (plan === null) return;
     try {
       await cancelPlan(plan.id, { cleanupWorktrees: cleanupOnCancel });
-      pushNotification('warning', 'Plan Cancelled', `Cancelled "${plan.title}".`);
+      pushNotification('warning', '计划已取消', `已取消“${plan.title}”。`);
     } catch (err) {
-      pushNotification('error', 'Cancel Failed', err instanceof Error ? err.message : 'Failed to cancel plan.');
+      pushNotification('error', '取消失败', err instanceof Error ? err.message : '取消计划失败。');
     }
   }
 
@@ -439,9 +497,9 @@ export function PlanDagTab({
     setSteeringError(null);
     try {
       await pauseSubtask(subtaskId);
-      pushNotification('info', 'Subtask Paused', `Paused subtask ${subtaskId}.`);
+      pushNotification('info', '子任务已暂停', `已暂停子任务 ${subtaskId}。`);
     } catch (err) {
-      setSteeringError(err instanceof Error ? err.message : 'Failed to pause subtask.');
+      setSteeringError(err instanceof Error ? err.message : '暂停子任务失败。');
     } finally {
       setSubtaskBusy(false);
     }
@@ -459,9 +517,9 @@ export function PlanDagTab({
       setContinueFeedback('');
       setContinuePrompt('');
       setResetSession(false);
-      pushNotification('success', 'Subtask Dispatched', `Continued subtask ${subtaskId}.`);
+      pushNotification('success', '子任务已继续', `已继续执行子任务 ${subtaskId}。`);
     } catch (err) {
-      setSteeringError(err instanceof Error ? err.message : 'Failed to continue subtask.');
+      setSteeringError(err instanceof Error ? err.message : '继续子任务失败。');
     } finally {
       setSubtaskBusy(false);
     }
@@ -473,14 +531,14 @@ export function PlanDagTab({
     setSteeringError(null);
 
     if (reassignKind === 'roster' && reassignRosterId.trim().length === 0) {
-      setSteeringError('Select a Roster Agent to reassign.');
+      setSteeringError('请选择要重派的常驻 Agent。');
       return;
     }
     if (
       reassignKind === 'ephemeral' &&
       (ephName.trim().length === 0 || ephPersona.trim().length === 0)
     ) {
-      setSteeringError('Ephemeral agent requires display name and persona prompt.');
+      setSteeringError('临时专家需要填写名称和角色提示词。');
       return;
     }
 
@@ -503,9 +561,9 @@ export function PlanDagTab({
       });
       setReassignOpen(false);
       setReassignFeedback('');
-      pushNotification('success', 'Subtask Reassigned', `Reassigned ${selectedSubtask.title}.`);
+      pushNotification('success', '子任务已重派', `已重派“${selectedSubtask.title}”。`);
     } catch (err) {
-      setSteeringError(err instanceof Error ? err.message : 'Failed to reassign subtask.');
+      setSteeringError(err instanceof Error ? err.message : '重派子任务失败。');
     } finally {
       setSubtaskBusy(false);
     }
@@ -514,7 +572,7 @@ export function PlanDagTab({
   const isTerminalPlan = plan.status === 'merged' || plan.status === 'cancelled';
 
   return (
-    <div className="workbench-body" style={{ overflowY: 'auto' }}>
+    <div className="workbench-body" style={{ overflowY: 'auto', paddingBottom: 64 }}>
       {/* Plan Header & Controls */}
       <div
         style={{
@@ -529,7 +587,7 @@ export function PlanDagTab({
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           {workspacePlans.length > 1 ? (
             <select
-              aria-label="Execution plan selector"
+              aria-label="选择执行计划"
               className="select"
               style={{ width: 'auto', flex: 1, padding: '4px 8px' }}
               value={plan.id}
@@ -539,26 +597,26 @@ export function PlanDagTab({
             >
               {workspacePlans.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.title} ({p.status})
+                  {p.title}（{formatPlanStatus(p.status)}）
                 </option>
               ))}
             </select>
           ) : (
             <strong style={{ fontSize: 13 }}>{plan.title}</strong>
           )}
-          <Badge variant={planStatusVariant(plan.status)}>{plan.status}</Badge>
+          <Badge variant={planStatusVariant(plan.status)}>{formatPlanStatus(plan.status)}</Badge>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-          {plan.targetBranch ? <Badge className="mono">target: {plan.targetBranch}</Badge> : null}
-          {plan.baselineMode ? <Badge>{plan.baselineMode}</Badge> : null}
+          {plan.targetBranch ? <Badge className="mono badge-wrap">目标分支: {plan.targetBranch}</Badge> : null}
+          {plan.baselineMode ? <Badge>{formatBaselineMode(plan.baselineMode)}</Badge> : null}
           {plan.dirtySnapshotCommit ? (
             <Badge variant="warning" className="mono">
-              snapshot: {plan.dirtySnapshotCommit.slice(0, 7)}
+              快照: {plan.dirtySnapshotCommit.slice(0, 7)}
             </Badge>
           ) : null}
           {plan.integrationBranch ? (
-            <Badge variant="info" className="mono">
+            <Badge variant="info" className="mono badge-wrap">
               {plan.integrationBranch}
             </Badge>
           ) : null}
@@ -575,7 +633,7 @@ export function PlanDagTab({
                 }}
               >
                 <Pause size={12} />
-                <span>Pause Plan</span>
+                <span>暂停计划</span>
               </Button>
             ) : null}
             {plan.status === 'paused' ? (
@@ -588,7 +646,7 @@ export function PlanDagTab({
                 }}
               >
                 <Play size={12} />
-                <span>Resume Plan</span>
+                <span>继续计划</span>
               </Button>
             ) : null}
             {!isTerminalPlan ? (
@@ -602,7 +660,7 @@ export function PlanDagTab({
                   }}
                 >
                   <Square size={12} />
-                  <span>Cancel Plan</span>
+                  <span>取消计划</span>
                 </Button>
                 <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
                   <input
@@ -610,14 +668,14 @@ export function PlanDagTab({
                     checked={cleanupOnCancel}
                     onChange={(e) => setCleanupOnCancel(e.target.checked)}
                   />
-                  <span>cleanupWorktrees</span>
+                  <span>同时清理 Worktree</span>
                 </label>
               </>
             ) : null}
             <Button
               size="sm"
               variant="ghost"
-              aria-label="Refresh plan"
+              aria-label="刷新计划"
               onClick={() => {
                 void selectPlan(plan.id);
               }}
@@ -633,7 +691,7 @@ export function PlanDagTab({
               aria-pressed={viewMode === 'dag'}
               onClick={() => setViewMode('dag')}
             >
-              <GitFork size={12} /> DAG Graph
+              <GitFork size={12} /> DAG 图
             </button>
             <button
               type="button"
@@ -641,7 +699,7 @@ export function PlanDagTab({
               aria-pressed={viewMode === 'kanban'}
               onClick={() => setViewMode('kanban')}
             >
-              <LayoutGrid size={12} /> Kanban
+              <LayoutGrid size={12} /> 看板
             </button>
           </div>
         </div>
@@ -651,8 +709,8 @@ export function PlanDagTab({
       {subtasks.length === 0 ? (
         <div style={{ padding: 16 }}>
           <EmptyState
-            title="No Subtasks in Plan"
-            description="Waiting for subtasks to be populated for this execution plan."
+            title="计划中暂无子任务"
+            description="等待该执行计划生成子任务列表。"
           />
         </div>
       ) : viewMode === 'dag' ? (
@@ -667,6 +725,7 @@ export function PlanDagTab({
               nodeTypes={NODE_TYPES}
               onNodeClick={(_event, node) => selectSubtask(node.id)}
               fitView
+              fitViewOptions={{ padding: 0.2 }}
               nodesDraggable={false}
               nodesConnectable={false}
               proOptions={{ hideAttribution: true }}
@@ -677,7 +736,7 @@ export function PlanDagTab({
           </ReactFlowProvider>
         </div>
       ) : (
-        <div className="kanban-board" aria-label="Kanban summary">
+        <div className="kanban-board" aria-label="看板视图">
           {KANBAN_LANES.map((lane) => {
             const laneSubtasks = subtasks.filter((st) => lane.statuses.includes(st.status));
             return (
@@ -705,12 +764,12 @@ export function PlanDagTab({
                     >
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
                         <strong style={{ fontSize: 12 }}>{st.title}</strong>
-                        <Badge variant={subtaskStatusVariant(st.status)}>{st.status}</Badge>
+                        <Badge variant={subtaskStatusVariant(st.status)}>{formatSubtaskStatus(st.status)}</Badge>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
                         <Badge adapterId={assignee.adapterId}>{assignee.label}</Badge>
-                        <Badge>depth {depths.get(st.id) ?? 0}</Badge>
-                        <Badge>{runCount} run{runCount === 1 ? '' : 's'}</Badge>
+                        <Badge>层级 {depths.get(st.id) ?? 0}</Badge>
+                        <Badge>{runCount} 次运行</Badge>
                       </div>
                     </button>
                   );
@@ -724,7 +783,7 @@ export function PlanDagTab({
       {/* Selected Subtask Detail & Mid-Flight Steering */}
       {selectedSubtask !== null ? (
         <section
-          aria-label={`Subtask detail: ${selectedSubtask.title}`}
+          aria-label={`子任务详情：${selectedSubtask.title}`}
           style={{
             padding: 12,
             borderTop: '1px solid var(--border-subtle)',
@@ -737,7 +796,7 @@ export function PlanDagTab({
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
               <strong style={{ fontSize: 13 }}>{selectedSubtask.title}</strong>
               <Badge variant={subtaskStatusVariant(selectedSubtask.status)}>
-                {selectedSubtask.status}
+                {formatSubtaskStatus(selectedSubtask.status)}
               </Badge>
             </div>
             <div style={{ display: 'flex', gap: 4 }}>
@@ -753,7 +812,7 @@ export function PlanDagTab({
                 }}
               >
                 <ScrollText size={12} />
-                <span>Logs</span>
+                <span>查看执行流</span>
               </Button>
               <Button
                 size="sm"
@@ -767,7 +826,7 @@ export function PlanDagTab({
                 }}
               >
                 <FileCode2 size={12} />
-                <span>Diff</span>
+                <span>查看 Diff</span>
               </Button>
             </div>
           </div>
@@ -776,13 +835,13 @@ export function PlanDagTab({
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
             {selectedSubtask.allowPaths.map((p) => (
-              <Badge key={p} className="mono">
-                allow: {p}
+              <Badge key={p} className="mono badge-wrap">
+                允许路径: {p}
               </Badge>
             ))}
             {selectedSubtask.verifyCommand ? (
-              <Badge variant="info" className="mono">
-                verify: {selectedSubtask.verifyCommand}
+              <Badge variant="info" className="mono badge-wrap">
+                校验命令: {selectedSubtask.verifyCommand}
               </Badge>
             ) : null}
           </div>
@@ -797,7 +856,7 @@ export function PlanDagTab({
                 fontSize: 12,
               }}
             >
-              <strong>Review Feedback:</strong> {selectedSubtask.latestReviewFeedback}
+              <strong>验收反馈：</strong> {selectedSubtask.latestReviewFeedback}
             </div>
           ) : null}
 
@@ -818,7 +877,7 @@ export function PlanDagTab({
                 }}
               >
                 <Pause size={12} />
-                <span>Pause Subtask</span>
+                <span>暂停</span>
               </Button>
               <Button
                 size="sm"
@@ -829,7 +888,7 @@ export function PlanDagTab({
                 }}
               >
                 <Play size={12} />
-                <span>Continue Subtask</span>
+                <span>继续</span>
               </Button>
               <Button
                 size="sm"
@@ -837,22 +896,22 @@ export function PlanDagTab({
                 onClick={() => setReassignOpen((prev) => !prev)}
               >
                 <UserCheck size={12} />
-                <span>Reassign</span>
+                <span>重派</span>
               </Button>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
               <input
-                aria-label="Continue feedback"
+                aria-label="继续执行反馈"
                 className="input"
-                placeholder="Optional feedback for Continue..."
+                placeholder="可选：补充继续执行的反馈..."
                 value={continueFeedback}
                 onChange={(e) => setContinueFeedback(e.target.value)}
               />
               <input
-                aria-label="Continue prompt override"
+                aria-label="继续执行提示词覆盖"
                 className="input"
-                placeholder="Optional prompt override..."
+                placeholder="可选：覆盖执行提示词..."
                 value={continuePrompt}
                 onChange={(e) => setContinuePrompt(e.target.value)}
               />
@@ -864,7 +923,7 @@ export function PlanDagTab({
                 checked={resetSession}
                 onChange={(e) => setResetSession(e.target.checked)}
               />
-              <span>Reset CLI session on continue</span>
+              <span>继续时重置 CLI 会话</span>
             </label>
 
             {reassignOpen ? (
@@ -888,26 +947,26 @@ export function PlanDagTab({
                     className={`tab-pill${reassignKind === 'roster' ? ' active' : ''}`}
                     onClick={() => setReassignKind('roster')}
                   >
-                    Roster Agent
+                    常驻 Agent
                   </button>
                   <button
                     type="button"
                     className={`tab-pill${reassignKind === 'ephemeral' ? ' active' : ''}`}
                     onClick={() => setReassignKind('ephemeral')}
                   >
-                    Ephemeral Spec
+                    临时专家
                   </button>
                 </div>
 
                 {reassignKind === 'roster' ? (
                   <select
-                    aria-label="Reassign roster agent"
+                    aria-label="选择重派的常驻 Agent"
                     className="select"
                     value={reassignRosterId}
                     onChange={(e) => setReassignRosterId(e.target.value)}
                   >
                     {enabledRoster.length === 0 ? (
-                      <option value="">No enabled roster agents</option>
+                      <option value="">暂无已启用的常驻 Agent</option>
                     ) : (
                       enabledRoster.map((agent) => (
                         <option key={agent.id} value={agent.id}>
@@ -920,14 +979,14 @@ export function PlanDagTab({
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 130px', gap: 6 }}>
                       <input
-                        aria-label="Ephemeral display name"
+                        aria-label="临时专家名称"
                         className="input"
-                        placeholder="Specialist name"
+                        placeholder="专家名称"
                         value={ephName}
                         onChange={(e) => setEphName(e.target.value)}
                       />
                       <select
-                        aria-label="Ephemeral adapter"
+                        aria-label="临时专家适配器"
                         className="select"
                         value={ephAdapter}
                         onChange={(e) => setEphAdapter(e.target.value as AdapterId)}
@@ -940,16 +999,16 @@ export function PlanDagTab({
                       </select>
                     </div>
                     <input
-                      aria-label="Ephemeral model"
+                      aria-label="临时专家模型"
                       className="input mono"
-                      placeholder="Model (optional)"
+                      placeholder="模型（可选）"
                       value={ephModel}
                       onChange={(e) => setEphModel(e.target.value)}
                     />
                     <textarea
-                      aria-label="Ephemeral persona prompt"
+                      aria-label="临时专家角色提示词"
                       className="textarea"
-                      placeholder="Ephemeral persona prompt..."
+                      placeholder="输入临时专家角色提示词..."
                       value={ephPersona}
                       onChange={(e) => setEphPersona(e.target.value)}
                     />
@@ -957,9 +1016,9 @@ export function PlanDagTab({
                 )}
 
                 <input
-                  aria-label="Reassign feedback"
+                  aria-label="重派交接说明"
                   className="input"
-                  placeholder="Optional handoff feedback..."
+                  placeholder="可选：重派交接说明..."
                   value={reassignFeedback}
                   onChange={(e) => setReassignFeedback(e.target.value)}
                 />
@@ -971,10 +1030,10 @@ export function PlanDagTab({
                       checked={keepChanges}
                       onChange={(e) => setKeepChanges(e.target.checked)}
                     />
-                    <span>Keep existing worktree changes</span>
+                    <span>保留现有 Worktree 变更</span>
                   </label>
                   <Button type="submit" size="sm" variant="primary" loading={subtaskBusy}>
-                    Confirm Reassign
+                    确认重派
                   </Button>
                 </div>
               </form>

@@ -1,13 +1,28 @@
 import { type ChildProcess, spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { computeQuotaAdmission, QuotaSnapshotSchema, type QuotaSnapshot } from '@agent-delegate/shared';
+import {
+  computeQuotaAdmission,
+  QuotaSnapshotSchema,
+  type QuotaSnapshot,
+  SupervisorBackendConfigSchema,
+} from '@agent-delegate/shared';
+import { initializeStateRoot } from '../config/index.js';
+import { SqliteStore } from '../db/sqlite-store.js';
 import { resolveAdapterBinary } from '../drivers/core/types.js';
+import {
+  type ManagedProcessHandle,
+  ProcessSupervisor,
+  stopWin32ProcessTree,
+} from '../supervisor/process-supervisor.js';
 
 /** Hard cap for a single JSON-RPC stdout line (defense against runaway CLI output). */
 const MAX_LINE_BYTES = 1024 * 1024;
 const DEFAULT_QUOTA_TIMEOUT_MS = 15_000;
+
+export type QuotaProcessSupervisor = Pick<ProcessSupervisor, 'spawnManaged'>;
 
 export interface CodexQuotaClientOptions {
   /** Environment snapshot used for `AGENT_DELEGATE_CODEX_BIN`, `CODEX_HOME`, `HOME`. */
@@ -20,6 +35,8 @@ export interface CodexQuotaClientOptions {
   readonly userHomeDir?: string;
   /** Clock used for `fetchedAt` (ISO string). */
   readonly now?: () => string;
+  /** Optional shared `ProcessSupervisor` for spawning the short-lived `codex app-server`. */
+  readonly supervisor?: QuotaProcessSupervisor;
 }
 
 export interface FetchQuotaOptions {
@@ -28,9 +45,11 @@ export interface FetchQuotaOptions {
   readonly binaryPath?: string;
   readonly userHomeDir?: string;
   readonly cwd?: string;
+  /** Optional per-call `ProcessSupervisor` override. */
+  readonly supervisor?: QuotaProcessSupervisor;
   /**
    * Optional cancellation signal (e.g. a superseded doctor scan). On abort the app-server
-   * child is SIGKILLed promptly and `fetchQuota` resolves `null` — it never throws.
+   * child is reaped promptly and `fetchQuota` resolves `null` — it never throws.
    */
   readonly signal?: AbortSignal;
 }
@@ -206,6 +225,7 @@ export class CodexQuotaClient {
   private readonly defaultBinaryPath: string | undefined;
   private readonly defaultCwd: string | undefined;
   private readonly defaultUserHomeDir: string | undefined;
+  private readonly defaultSupervisor: QuotaProcessSupervisor | undefined;
   private readonly now: () => string;
 
   constructor(options: CodexQuotaClientOptions = {}) {
@@ -213,6 +233,7 @@ export class CodexQuotaClient {
     this.defaultBinaryPath = options.binaryPath;
     this.defaultCwd = options.cwd;
     this.defaultUserHomeDir = options.userHomeDir;
+    this.defaultSupervisor = options.supervisor;
     this.now = options.now ?? (() => new Date().toISOString());
   }
 
@@ -248,18 +269,266 @@ export class CodexQuotaClient {
       return null;
     }
 
-    let child: ChildProcess;
-    try {
-      child = spawn(binary, ['app-server'], {
-        cwd: opts.cwd ?? this.defaultCwd ?? os.tmpdir(),
+    const cwd = opts.cwd ?? this.defaultCwd ?? os.tmpdir();
+    const timeoutMs = opts.timeoutMs ?? DEFAULT_QUOTA_TIMEOUT_MS;
+    const providedSupervisor = opts.supervisor ?? this.defaultSupervisor;
+
+    if (providedSupervisor !== undefined) {
+      return await this.fetchQuotaWithSupervisor(providedSupervisor, {
+        binary,
+        cwd,
         env,
-        stdio: ['pipe', 'pipe', 'pipe'],
+        timeoutMs,
+        signal: opts.signal,
+      });
+    }
+
+    if (process.platform !== 'win32') {
+      const tmpState = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-quota-sup-'));
+      let store: SqliteStore | null = null;
+      let ephemeral: ProcessSupervisor | null = null;
+      try {
+        const { paths } = initializeStateRoot(tmpState);
+        store = new SqliteStore({ dbPath: ':memory:' });
+        const envBackend = SupervisorBackendConfigSchema.safeParse(
+          env['AGENT_DELEGATE_SUPERVISOR_BACKEND'],
+        );
+        ephemeral = new ProcessSupervisor({
+          statePaths: paths,
+          processRunsRepo: store.repos.processRuns,
+          backend: envBackend.success ? envBackend.data : 'process_group',
+          env,
+        });
+        return await this.fetchQuotaWithSupervisor(ephemeral, {
+          binary,
+          cwd,
+          env,
+          timeoutMs,
+          signal: opts.signal,
+        });
+      } catch {
+        return null;
+      } finally {
+        await ephemeral?.shutdownAll(150).catch(() => {});
+        store?.close();
+        try {
+          fs.rmSync(tmpState, { recursive: true, force: true });
+        } catch {
+          // Best-effort temp cleanup.
+        }
+      }
+    }
+
+    return await this.fetchQuotaWin32Fallback({
+      binary,
+      cwd,
+      env,
+      timeoutMs,
+      signal: opts.signal,
+    });
+  }
+
+  private async fetchQuotaWithSupervisor(
+    supervisor: QuotaProcessSupervisor,
+    params: {
+      readonly binary: string;
+      readonly cwd: string;
+      readonly env: NodeJS.ProcessEnv;
+      readonly timeoutMs: number;
+      readonly signal?: AbortSignal;
+    },
+  ): Promise<QuotaSnapshot | null> {
+    let nextId = 1;
+    const pending = new Map<number, PendingRpc>();
+    let aborted = params.signal?.aborted === true;
+    let handle: ManagedProcessHandle | null = null;
+    let overallTimer: NodeJS.Timeout | undefined;
+    let rejectAllPending = (_err: Error): void => {};
+
+    const handleLine = (line: string): void => {
+      if (line.trim().length === 0) {
+        return;
+      }
+      let msg: JsonRpcResponse;
+      try {
+        msg = JSON.parse(line) as JsonRpcResponse;
+      } catch {
+        return;
+      }
+      if (typeof msg.id !== 'number') {
+        return;
+      }
+      const entry = pending.get(msg.id);
+      if (entry === undefined) {
+        return;
+      }
+      pending.delete(msg.id);
+      clearTimeout(entry.timer);
+      if (msg.error !== undefined && msg.error !== null) {
+        entry.reject(
+          new Error(
+            `codex app-server RPC error ${String(msg.error.code)}: ${msg.error.message ?? 'unknown'}`,
+          ),
+        );
+        return;
+      }
+      entry.resolve(msg.result);
+    };
+
+    rejectAllPending = (err: Error): void => {
+      for (const [, p] of pending) {
+        clearTimeout(p.timer);
+        p.reject(err);
+      }
+      pending.clear();
+    };
+
+    try {
+      handle = await supervisor.spawnManaged({
+        runId: `quota_codex_${crypto.randomBytes(6).toString('hex')}`,
+        command: params.binary,
+        args: ['app-server'],
+        cwd: params.cwd,
+        env: params.env,
+        graceMs: 150,
+        timeoutMs: params.timeoutMs,
+        maxLineBytes: MAX_LINE_BYTES,
+        onStdoutLine: (frame) => {
+          handleLine(frame.line);
+        },
+        onOversizedStdoutLine: () => {
+          aborted = true;
+          rejectAllPending(new Error('codex app-server exceeded MAX_LINE_BYTES.'));
+          if (handle !== null) {
+            void handle.stop(0).catch(() => {});
+          }
+        },
       });
     } catch {
       return null;
     }
 
-    const timeoutMs = opts.timeoutMs ?? DEFAULT_QUOTA_TIMEOUT_MS;
+    const liveHandle = handle;
+    const waitPromise = liveHandle.wait().then(
+      () => {
+        rejectAllPending(new Error('codex app-server exited before answering quota request.'));
+      },
+      () => {
+        rejectAllPending(new Error('codex app-server exited with error.'));
+      },
+    );
+
+    const onAbort = (): void => {
+      aborted = true;
+      rejectAllPending(new Error('codex quota probe aborted.'));
+      void liveHandle.stop(0).catch(() => {});
+    };
+    if (params.signal !== undefined) {
+      if (params.signal.aborted) {
+        onAbort();
+      } else {
+        params.signal.addEventListener('abort', onAbort, { once: true });
+      }
+    }
+
+    overallTimer = setTimeout(() => {
+      aborted = true;
+      rejectAllPending(new Error('codex quota probe timed out.'));
+      void liveHandle.stop(0).catch(() => {});
+    }, params.timeoutMs);
+    overallTimer.unref?.();
+
+    const send = async (message: unknown): Promise<void> => {
+      await liveHandle.writeStdin(`${JSON.stringify(message)}\n`);
+    };
+
+    const request = (method: string, reqParams: Record<string, unknown> = {}): Promise<unknown> =>
+      new Promise((resolveRpc, rejectRpc) => {
+        if (aborted) {
+          rejectRpc(new Error('codex quota probe aborted.'));
+          return;
+        }
+        const id = nextId++;
+        const timer = setTimeout(() => {
+          pending.delete(id);
+          rejectRpc(new Error(`codex app-server RPC "${method}" timed out.`));
+        }, params.timeoutMs);
+        timer.unref?.();
+        pending.set(id, { resolve: resolveRpc, reject: rejectRpc, timer });
+        void send({ jsonrpc: '2.0', id, method, params: reqParams }).catch((err) => {
+          const entry = pending.get(id);
+          if (entry !== undefined) {
+            pending.delete(id);
+            clearTimeout(entry.timer);
+            entry.reject(err instanceof Error ? err : new Error(String(err)));
+          }
+        });
+      });
+
+    let snapshot: QuotaSnapshot | null = null;
+    try {
+      await request('initialize', {
+        clientInfo: { name: 'agent-delegate', version: '0.1.0' },
+        capabilities: {},
+      });
+      await send({ jsonrpc: '2.0', method: 'initialized', params: {} });
+      const result = await request('account/rateLimits/read', {});
+      if (!aborted) {
+        const wire = isRecord(result) ? (result as CodexRateLimitsWire) : {};
+        snapshot = toQuotaSnapshot(wire, this.now());
+      }
+      await liveHandle.closeStdin().catch(() => {});
+    } catch {
+      snapshot = null;
+      await liveHandle.stop(0).catch(() => {});
+    } finally {
+      if (overallTimer !== undefined) {
+        clearTimeout(overallTimer);
+      }
+      params.signal?.removeEventListener('abort', onAbort);
+      rejectAllPending(new Error('codex quota probe finalized.'));
+      let exitTimer: NodeJS.Timeout | undefined;
+      const exitedOnEof = await Promise.race([
+        waitPromise.then(() => true),
+        new Promise<false>((resolve) => {
+          exitTimer = setTimeout(() => resolve(false), 300);
+        }),
+      ]);
+      if (exitTimer !== undefined) {
+        clearTimeout(exitTimer);
+      }
+      if (!exitedOnEof) {
+        await liveHandle.stop(0).catch(() => {});
+        await waitPromise.catch(() => {});
+      }
+    }
+    return snapshot;
+  }
+
+  private async fetchQuotaWin32Fallback(params: {
+    readonly binary: string;
+    readonly cwd: string;
+    readonly env: NodeJS.ProcessEnv;
+    readonly timeoutMs: number;
+    readonly signal?: AbortSignal;
+  }): Promise<QuotaSnapshot | null> {
+    let child: ChildProcess;
+    try {
+      child = spawn(params.binary, ['app-server'], {
+        cwd: params.cwd,
+        env: params.env,
+        stdio: ['pipe', 'pipe', 'pipe'],
+        windowsHide: true,
+      });
+    } catch {
+      return null;
+    }
+
+    const childClosed = new Promise<void>((resolve) => {
+      child.once('close', () => resolve());
+      child.once('error', () => resolve());
+    });
+
     return await new Promise<QuotaSnapshot | null>((resolve) => {
       let settled = false;
       let buffer = '';
@@ -267,13 +536,19 @@ export class CodexQuotaClient {
       const pending = new Map<number, PendingRpc>();
       const childRef = child;
 
+      const killTree = async (): Promise<void> => {
+        if (childRef.pid !== undefined && childRef.exitCode === null && childRef.signalCode === null) {
+          await stopWin32ProcessTree(childRef.pid, 0, childClosed);
+        }
+      };
+
       const settle = (value: QuotaSnapshot | null): void => {
         if (settled) {
           return;
         }
         settled = true;
         clearTimeout(overallTimer);
-        opts.signal?.removeEventListener('abort', onAbort);
+        params.signal?.removeEventListener('abort', onAbort);
         for (const [, p] of pending) {
           clearTimeout(p.timer);
         }
@@ -281,28 +556,16 @@ export class CodexQuotaClient {
         resolve(value);
       };
 
-      const killChild = (): void => {
-        if (childRef.exitCode === null && childRef.signalCode === null) {
-          try {
-            childRef.kill('SIGKILL');
-          } catch {
-            // Ignore ESRCH / already-exited.
-          }
-        }
-      };
-
       const onAbort = (): void => {
-        killChild();
-        settle(null);
+        void killTree().finally(() => settle(null));
       };
-      if (opts.signal !== undefined) {
-        opts.signal.addEventListener('abort', onAbort, { once: true });
+      if (params.signal !== undefined) {
+        params.signal.addEventListener('abort', onAbort, { once: true });
       }
 
       const overallTimer = setTimeout(() => {
-        killChild();
-        settle(null);
-      }, timeoutMs);
+        void killTree().finally(() => settle(null));
+      }, params.timeoutMs);
       overallTimer.unref?.();
 
       const send = (message: unknown): void => {
@@ -311,16 +574,16 @@ export class CodexQuotaClient {
         }
       };
 
-      const request = (method: string, params: Record<string, unknown> = {}): Promise<unknown> =>
+      const request = (method: string, reqParams: Record<string, unknown> = {}): Promise<unknown> =>
         new Promise((resolveRpc, rejectRpc) => {
           const id = nextId++;
           const timer = setTimeout(() => {
             pending.delete(id);
             rejectRpc(new Error(`codex app-server RPC "${method}" timed out.`));
-          }, timeoutMs);
+          }, params.timeoutMs);
           timer.unref?.();
           pending.set(id, { resolve: resolveRpc, reject: rejectRpc, timer });
-          send({ jsonrpc: '2.0', id, method, params });
+          send({ jsonrpc: '2.0', id, method, params: reqParams });
         });
 
       const handleLine = (line: string): void => {
@@ -331,10 +594,10 @@ export class CodexQuotaClient {
         try {
           msg = JSON.parse(line) as JsonRpcResponse;
         } catch {
-          return; // Non-JSON noise on stdout is ignored (probe, not a managed run).
+          return;
         }
         if (typeof msg.id !== 'number') {
-          return; // Server-initiated notification; irrelevant for quota.
+          return;
         }
         const entry = pending.get(msg.id);
         if (entry === undefined) {
@@ -356,8 +619,7 @@ export class CodexQuotaClient {
       childRef.stdout?.on('data', (chunk: Buffer | string) => {
         buffer += typeof chunk === 'string' ? chunk : chunk.toString('utf8');
         if (Buffer.byteLength(buffer, 'utf8') > MAX_LINE_BYTES) {
-          killChild();
-          settle(null);
+          void killTree().finally(() => settle(null));
           return;
         }
         let nl = buffer.indexOf('\n');
@@ -368,7 +630,6 @@ export class CodexQuotaClient {
           nl = buffer.indexOf('\n');
         }
       });
-      // Drain stderr so the child never blocks on a full pipe; contents are not surfaced.
       childRef.stderr?.on('data', () => {});
 
       childRef.once('error', () => {
@@ -396,8 +657,7 @@ export class CodexQuotaClient {
           childRef.stdin?.end();
           settle(snapshot);
         } catch {
-          killChild();
-          settle(null);
+          void killTree().finally(() => settle(null));
         }
       })();
     });

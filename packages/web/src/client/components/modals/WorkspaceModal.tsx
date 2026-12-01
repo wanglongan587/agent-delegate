@@ -16,6 +16,17 @@ export interface WorkspaceModalProps {
   readonly onDeleted?: (workspaceId: string) => void;
 }
 
+function trustModeLabel(mode: TrustMode): string {
+  switch (mode) {
+    case 'strict':
+      return '严格模式';
+    case 'sandbox_smart':
+      return '智能沙箱';
+    case 'full_trust':
+      return '全信任';
+  }
+}
+
 export function WorkspaceModal({
   open,
   onClose,
@@ -69,11 +80,11 @@ export function WorkspaceModal({
     event.preventDefault();
     const trimmedName = name.trim();
     if (trimmedName.length === 0) {
-      setError('Workspace name is required.');
+      setError('请填写工作空间名称。');
       return;
     }
     if (gitBound && repoPath.trim().length === 0) {
-      setError('Repository path is required for a Git-bound workspace.');
+      setError('Git 仓库空间必须填写本地仓库路径。');
       return;
     }
 
@@ -110,7 +121,7 @@ export function WorkspaceModal({
       onSaved?.(saved);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save workspace.');
+      setError(err instanceof Error ? err.message : '保存工作空间失败。');
     } finally {
       setSaving(false);
     }
@@ -127,7 +138,7 @@ export function WorkspaceModal({
       onDeleted?.(workspace.id);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete workspace.');
+      setError(err instanceof Error ? err.message : '删除工作空间失败。');
     } finally {
       setSaving(false);
     }
@@ -137,8 +148,8 @@ export function WorkspaceModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={isEdit ? `Edit Workspace: ${workspace?.name ?? ''}` : 'Create Workspace'}
-      subtitle="Configure a Git-bound engineering workspace or a repo-less discussion space."
+      title={isEdit ? `编辑工作空间：${workspace?.name ?? ''}` : '新建工作空间'}
+      subtitle="配置绑定 Git 仓库的研发工作空间，或无仓库自由空间。"
       footer={
         <>
           {isEdit ? (
@@ -150,14 +161,14 @@ export function WorkspaceModal({
               disabled={saving}
               style={{ marginRight: 'auto' }}
             >
-              Delete Workspace
+              删除工作空间
             </Button>
           ) : null}
           <Button variant="ghost" onClick={onClose} disabled={saving}>
-            Cancel
+            取消
           </Button>
           <Button type="submit" form="workspace-modal-form" variant="primary" loading={saving}>
-            {isEdit ? 'Save Changes' : 'Create Workspace'}
+            {isEdit ? '保存更改' : '创建工作空间'}
           </Button>
         </>
       }
@@ -177,12 +188,12 @@ export function WorkspaceModal({
 
         <div className="form-field">
           <label htmlFor="ws-name-input" className="form-label">
-            Workspace Name
+            工作空间名称
           </label>
           <input
             id="ws-name-input"
             className="input"
-            placeholder="e.g. agent-delegate or Architecture Brainstorm"
+            placeholder="例如：agent-delegate 或 架构头脑风暴"
             value={name}
             onChange={(e) => setName(e.target.value)}
             required
@@ -190,7 +201,7 @@ export function WorkspaceModal({
         </div>
 
         <div className="form-field">
-          <span className="form-label">Workspace Mode</span>
+          <span className="form-label">工作空间类型</span>
           <div style={{ display: 'flex', gap: 8 }}>
             <Button
               variant={gitBound ? 'primary' : 'default'}
@@ -198,7 +209,7 @@ export function WorkspaceModal({
               aria-pressed={gitBound}
               onClick={() => setGitBound(true)}
             >
-              Git-Bound Repository
+              Git 仓库空间
             </Button>
             <Button
               variant={!gitBound ? 'primary' : 'default'}
@@ -206,13 +217,13 @@ export function WorkspaceModal({
               aria-pressed={!gitBound}
               onClick={() => setGitBound(false)}
             >
-              Repo-less Discussion Space
+              无仓库自由空间
             </Button>
           </div>
           <span className="form-hint">
             {gitBound
-              ? 'Enables read-only code inspection in Group Rooms and two-tier Git worktrees in Planner Channels.'
-              : 'Disables local filesystem tools and Git worktrees for pure ideation or roleplay.'}
+              ? '在群聊房间启用只读代码检索，并在规划频道启用双层 Git 工作树隔离开发。'
+              : '禁用本地文件系统工具与 Git 工作树，适用于纯粹头脑风暴或角色扮演讨论。'}
           </span>
         </div>
 
@@ -220,7 +231,7 @@ export function WorkspaceModal({
           <>
             <div className="form-field">
               <label htmlFor="ws-repo-path-input" className="form-label">
-                Repository Path
+                仓库路径
               </label>
               <input
                 id="ws-repo-path-input"
@@ -234,7 +245,7 @@ export function WorkspaceModal({
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               <div className="form-field">
                 <label htmlFor="ws-branch-input" className="form-label">
-                  Default Branch
+                  默认分支
                 </label>
                 <input
                   id="ws-branch-input"
@@ -247,7 +258,7 @@ export function WorkspaceModal({
 
               <div className="form-field">
                 <label htmlFor="ws-trust-select" className="form-label">
-                  Default Trust Mode
+                  默认信任模式
                 </label>
                 <select
                   id="ws-trust-select"
@@ -257,7 +268,7 @@ export function WorkspaceModal({
                 >
                   {TRUST_MODES.map((mode) => (
                     <option key={mode} value={mode}>
-                      {mode}
+                      {trustModeLabel(mode)}
                     </option>
                   ))}
                 </select>
@@ -266,12 +277,12 @@ export function WorkspaceModal({
 
             <div className="form-field">
               <label htmlFor="ws-hook-input" className="form-label">
-                Worktree Init Hook (optional)
+                工作树初始化钩子（选填）
               </label>
               <input
                 id="ws-hook-input"
                 className="input mono"
-                placeholder="e.g. ln -s /path/node_modules node_modules"
+                placeholder="例如：ln -s /path/node_modules node_modules"
                 value={worktreeInitHook}
                 onChange={(e) => setWorktreeInitHook(e.target.value)}
               />
@@ -279,7 +290,7 @@ export function WorkspaceModal({
 
             <div className="form-field">
               <label htmlFor="ws-linked-docs-input" className="form-label">
-                Linked Repo Doc Paths (one per line or comma-separated)
+                关联仓库文档路径（每行一条或逗号分隔）
               </label>
               <textarea
                 id="ws-linked-docs-input"
@@ -293,7 +304,7 @@ export function WorkspaceModal({
         ) : (
           <div className="form-field">
             <label htmlFor="ws-trust-select" className="form-label">
-              Default Trust Mode
+              默认信任模式
             </label>
             <select
               id="ws-trust-select"
@@ -303,7 +314,7 @@ export function WorkspaceModal({
             >
               {TRUST_MODES.map((mode) => (
                 <option key={mode} value={mode}>
-                  {mode}
+                  {trustModeLabel(mode)}
                 </option>
               ))}
             </select>

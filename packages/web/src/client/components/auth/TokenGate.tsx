@@ -24,7 +24,7 @@ export function TokenGate({ onAuthenticated, onSubmitToken }: TokenGateProps): R
     event.preventDefault();
     const trimmed = tokenInput.trim();
     if (trimmed.length === 0) {
-      setLocalError('Daemon token cannot be empty.');
+      setLocalError('守护进程令牌不能为空。');
       return;
     }
     setLocalError(null);
@@ -45,16 +45,16 @@ export function TokenGate({ onAuthenticated, onSubmitToken }: TokenGateProps): R
           </div>
           <Badge variant={authStatus === 'invalid_token' ? 'danger' : 'info'}>
             {authStatus === 'checking'
-              ? 'Verifying...'
+              ? '验证中...'
               : authStatus === 'invalid_token'
-                ? '401 Unauthorized'
-                : 'Auth Required'}
+                ? '401 未授权'
+                : '需要认证'}
           </Badge>
         </div>
 
         <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 13 }}>
-          Enter your local daemon bearer token to unlock the workbench. Tokens are stored in{' '}
-          <code>sessionStorage</code> only and scrubbed from the URL bar.
+          请输入本地守护进程访问令牌（Bearer Token）以解锁工作台。令牌仅保存在{' '}
+          <code>sessionStorage</code> 中，并会自动从浏览器地址栏清除。
         </p>
 
         {displayError !== null ? (
@@ -86,14 +86,14 @@ export function TokenGate({ onAuthenticated, onSubmitToken }: TokenGateProps): R
         >
           <div className="form-field" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <label htmlFor="daemon-token-input" className="form-label">
-              Daemon Token
+              守护进程令牌
             </label>
             <div style={{ display: 'flex', gap: 6 }}>
               <input
                 id="daemon-token-input"
                 type={showToken ? 'text' : 'password'}
                 className="input mono"
-                placeholder="Paste daemon_token..."
+                placeholder="粘贴 daemon_token..."
                 value={tokenInput}
                 onChange={(e) => {
                   setTokenInput(e.target.value);
@@ -107,7 +107,7 @@ export function TokenGate({ onAuthenticated, onSubmitToken }: TokenGateProps): R
               <Button
                 variant="default"
                 size="sm"
-                aria-label={showToken ? 'Hide token' : 'Show token'}
+                aria-label={showToken ? '隐藏令牌' : '显示令牌'}
                 onClick={() => setShowToken((prev) => !prev)}
               >
                 {showToken ? <EyeOff size={15} /> : <Eye size={15} />}
@@ -116,7 +116,7 @@ export function TokenGate({ onAuthenticated, onSubmitToken }: TokenGateProps): R
           </div>
 
           <Button type="submit" variant="primary" loading={isChecking} disabled={isChecking}>
-            {isChecking ? 'Authenticating...' : 'Connect to Daemon'}
+            {isChecking ? '正在认证...' : '连接到守护进程'}
           </Button>
         </form>
 
@@ -135,11 +135,11 @@ export function TokenGate({ onAuthenticated, onSubmitToken }: TokenGateProps): R
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
             <Terminal size={14} />
-            <span>Quick Launch Tip</span>
+            <span>快速启动提示</span>
           </div>
           <div>
-            Run <code className="mono">agent-delegate ui</code> in your terminal to open the browser
-            with <code className="mono">#token=&lt;daemon_token&gt;</code> pre-filled automatically.
+            在终端运行 <code className="mono">agent-delegate ui</code> 即可打开浏览器并自动填充{' '}
+            <code className="mono">#token=&lt;daemon_token&gt;</code>。
           </div>
         </div>
       </div>

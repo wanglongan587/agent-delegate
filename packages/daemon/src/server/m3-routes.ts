@@ -177,8 +177,8 @@ export function createM3Routes(deps: M3RouteDeps): readonly DaemonRouteDefinitio
       method: 'DELETE',
       path: '/api/workspaces/:id',
       auth: 'daemon_bearer',
-      handler: wrapHandler((ctx) => {
-        const deleted = deps.workspaces.deleteWorkspace(requireParam(ctx, 'id'));
+      handler: wrapHandler(async (ctx) => {
+        const deleted = await deps.workspaces.deleteWorkspace(requireParam(ctx, 'id'));
         ctx.sendJson(200, DeleteWorkspaceResponseSchema.parse(deleted));
       }),
     },

@@ -64,6 +64,7 @@ export interface ChatStoreActions {
     cardId: string,
     options?: HandoffRequirementCardRequest & {
       readonly fallbackPlannerAgentId?: string | null;
+      readonly autoCreatePlannerChannel?: boolean;
     },
   ): Promise<HandoffRequirementCardResponse>;
   handleDomainEvent(event: EventEnvelope): void;
@@ -224,7 +225,7 @@ export function createChatStore(deps: ChatStoreDeps) {
       } catch (err) {
         set({
           loadingChannels: false,
-          error: err instanceof Error ? err.message : 'Failed to load workspace channels.',
+          error: err instanceof Error ? err.message : '加载工作空间频道失败。',
         });
         throw err;
       }
@@ -268,7 +269,7 @@ export function createChatStore(deps: ChatStoreDeps) {
       } catch (err) {
         set({
           loadingMessages: false,
-          error: err instanceof Error ? err.message : 'Failed to load channel details.',
+          error: err instanceof Error ? err.message : '加载频道详情失败。',
         });
         throw err;
       }
@@ -389,7 +390,7 @@ export function createChatStore(deps: ChatStoreDeps) {
       } catch (err) {
         set({
           sendingMessage: false,
-          error: err instanceof Error ? err.message : 'Failed to send message.',
+          error: err instanceof Error ? err.message : '发送消息失败。',
         });
         throw err;
       }
@@ -444,7 +445,7 @@ export function createChatStore(deps: ChatStoreDeps) {
       } catch (err) {
         set({
           extractingCard: false,
-          error: err instanceof Error ? err.message : 'Failed to extract requirement card.',
+          error: err instanceof Error ? err.message : '提炼需求卡失败。',
         });
         throw err;
       }
@@ -482,12 +483,10 @@ export function createChatStore(deps: ChatStoreDeps) {
         if (wsId !== null) {
           const channels = get().channelsByWorkspace[wsId] ?? [];
           const planners = channels.filter((c) => c.type === 'planner');
-          if (planners.length === 1 && planners[0] !== undefined) {
-            targetPlannerChannelId = planners[0].id;
-          } else if (planners.length === 0) {
+          if (options?.autoCreatePlannerChannel === true || planners.length === 0) {
             const created = await api.createChannel(wsId, {
               type: 'planner',
-              title: 'Planner',
+              title: planners.length === 0 ? '规划频道' : `规划频道 ${planners.length + 1}`,
               ...(options?.fallbackPlannerAgentId !== undefined
                 ? { plannerAgentId: options.fallbackPlannerAgentId }
                 : {}),
@@ -499,6 +498,8 @@ export function createChatStore(deps: ChatStoreDeps) {
                 [wsId]: upsertChannel(state.channelsByWorkspace[wsId] ?? [], created.channel),
               },
             }));
+          } else if (planners.length === 1 && planners[0] !== undefined) {
+            targetPlannerChannelId = planners[0].id;
           }
         }
       }
@@ -897,7 +898,7 @@ export function createChatStore(deps: ChatStoreDeps) {
                 ...prev,
                 status: 'failed',
                 errorMessage:
-                  typeof payload['message'] === 'string' ? payload['message'] : 'Turn failed',
+                  typeof payload['message'] === 'string' ? payload['message'] : '对话轮次执行失败',
                 failureReason:
                   typeof payload['reason'] === 'string' ? payload['reason'] : 'error',
                 finishedAt: event.created_at,

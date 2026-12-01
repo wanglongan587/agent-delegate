@@ -120,9 +120,9 @@ export interface PiTurnPlan {
  * Builds the exact `pi` argv for one turn (pure; throws synchronously on unsafe input).
  *
  * ```
- * pi --mode json --session <path> [--model <m>] [--append-system-prompt <text>] <toolsFlag> -- <prompt>
+ * pi --mode json --session <path> -nc -ne --no-mcp [--model <m>] [--append-system-prompt <text>] <toolsFlag>
  * ```
- * with `env.PI_CODING_AGENT_DIR = dirname(sessionPath)` forced.
+ * with prompt delivered via `stdin` and `env.PI_CODING_AGENT_DIR = dirname(sessionPath)` forced.
  */
 export function buildPiTurnPlan(
   req: DriverTurnRequest,
@@ -152,11 +152,12 @@ export function buildPiTurnPlan(
     'json',
     '--session',
     session.sessionPath,
+    '-nc',
+    '-ne',
+    '--no-mcp',
     ...modelArgs,
     ...systemPromptArgs,
     ...toolsFlag,
-    '--',
-    req.prompt,
   ];
 
   const env: NodeJS.ProcessEnv = { ...deps.env, [PI_CODING_AGENT_DIR_ENV]: session.agentDir };
@@ -170,6 +171,54 @@ export function buildPiTurnPlan(
     agentDir: session.agentDir,
     policyMode: startupPolicy.mode,
   };
+}
+
+/**
+ * Parses `pi --list-models` stdout, handling both single-column `<provider>/<model>` lines and
+ * multi-column tables (`provider  model  context  max-out  thinking  images`), while filtering
+ * headers, dividers, and empty/login hints such as `"No models available..."`.
+ */
+export function parsePiListModelsOutput(stdout: string): string[] {
+  const seen = new Set<string>();
+  const models: string[] = [];
+  for (const rawLine of stdout.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (line.length === 0) {
+      continue;
+    }
+    if (/^[-─=]+(?:\s+[-─=]+)*$/.test(line)) {
+      continue;
+    }
+    if (/^provider\s+model\b/i.test(line)) {
+      continue;
+    }
+    if (
+      /^no models available\b/i.test(line) ||
+      /^set an api key\b/i.test(line) ||
+      /^run \/login\b/i.test(line)
+    ) {
+      continue;
+    }
+    const cols = line.split(/\s+/);
+    let modelId: string | null = null;
+    if (cols.length === 1) {
+      const single = cols[0]!;
+      if (/^[A-Za-z0-9._-]+\/[A-Za-z0-9._:/-]+$/.test(single)) {
+        modelId = single;
+      }
+    } else if (cols.length >= 2) {
+      const provider = cols[0]!;
+      const model = cols[1]!;
+      if (/^[A-Za-z0-9._-]+$/.test(provider) && /^[A-Za-z0-9._:/-]+$/.test(model)) {
+        modelId = model.startsWith(`${provider}/`) ? model : `${provider}/${model}`;
+      }
+    }
+    if (modelId !== null && !seen.has(modelId)) {
+      seen.add(modelId);
+      models.push(modelId);
+    }
+  }
+  return models;
 }
 
 export class PiDriver {
@@ -266,11 +315,7 @@ export class PiDriver {
             resolve([]);
             return;
           }
-          const models = stdout
-            .split(/\r?\n/)
-            .map((line) => line.trim())
-            .filter((line) => line.length > 0);
-          resolve(models);
+          resolve(parsePiListModelsOutput(stdout));
         },
       ).stdin?.end();
     });
@@ -541,8 +586,11 @@ export class PiDriver {
         return;
       }
 
-      // Pi takes the prompt positionally; stdin is never used → close immediately.
+      // Deliver prompt via stdin so `@`-prefixed prompts are not parsed as `@file` attachments.
       try {
+        if (req.prompt.length > 0) {
+          await spawned.writeStdin(req.prompt);
+        }
         await spawned.closeStdin();
       } catch {
         // Process may already be gone; `wait()` reports the real status.

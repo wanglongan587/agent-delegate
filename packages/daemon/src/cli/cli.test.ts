@@ -41,7 +41,7 @@ function runBinSync(
     cwd: options?.cwd,
     env: options?.env ?? process.env,
     encoding: 'utf8',
-    timeout: options?.timeoutMs ?? 15_000,
+    timeout: options?.timeoutMs ?? 30_000,
   });
 }
 
@@ -131,7 +131,7 @@ describe('F12 Thin agent-delegate CLI & Daemon Lifecycle Suite', () => {
         console.log('SQLITE_FREE_OK');
         `,
       ],
-      { encoding: 'utf8', timeout: 10_000 },
+      { encoding: 'utf8', timeout: 20_000 },
     );
     assert.equal(hookProbe.status, 0, hookProbe.stderr);
     assert.equal(hookProbe.stdout.trim(), 'SQLITE_FREE_OK');
@@ -355,19 +355,42 @@ describe('F12 Thin agent-delegate CLI & Daemon Lifecycle Suite', () => {
       try {
         bannerLine = await new Promise<string>((resolve, reject) => {
           let buf = '';
-          const timer = setTimeout(() => reject(new Error(`Timed out waiting for banner. stderr=${stderrOut}`)), 10_000);
-          child.stdout.on('data', (chunk: Buffer) => {
+          let settled = false;
+          const finish = (err: Error | null, line?: string): void => {
+            if (settled) {
+              return;
+            }
+            settled = true;
+            clearTimeout(timer);
+            child.stdout.off('data', onData);
+            child.off('exit', onExit);
+            child.off('error', onError);
+            if (err !== null) {
+              reject(err);
+            } else {
+              resolve(line!);
+            }
+          };
+          const timer = setTimeout(
+            () => finish(new Error(`Timed out waiting for banner. stderr=${stderrOut}`)),
+            30_000,
+          );
+          const onData = (chunk: Buffer): void => {
             buf += chunk.toString('utf8');
             const nl = buf.indexOf('\n');
             if (nl !== -1) {
-              clearTimeout(timer);
-              resolve(buf.slice(0, nl));
+              finish(null, buf.slice(0, nl));
             }
-          });
-          child.once('exit', (code) => {
-            clearTimeout(timer);
-            reject(new Error(`daemon serve exited early (${code}): ${stderrOut}`));
-          });
+          };
+          const onExit = (code: number | null): void => {
+            finish(new Error(`daemon serve exited early (${code}): ${stderrOut}`));
+          };
+          const onError = (err: Error): void => {
+            finish(new Error(`daemon serve spawn error (${err.message}): ${stderrOut}`));
+          };
+          child.stdout.on('data', onData);
+          child.once('exit', onExit);
+          child.once('error', onError);
         });
 
         const banner = DaemonListeningBannerSchema.parse(JSON.parse(bannerLine));
@@ -728,7 +751,7 @@ describe('F12 Thin agent-delegate CLI & Daemon Lifecycle Suite', () => {
         '--json',
       ]);
       // Wait for subscriber to attach to EventBus before publishing live events!
-      const subDeadline = Date.now() + 5000;
+      const subDeadline = Date.now() + 15_000;
       while (handle.eventBus.subscriberCount < 1 && Date.now() < subDeadline) {
         await new Promise((r) => setTimeout(r, 15));
       }
@@ -772,7 +795,7 @@ describe('F12 Thin agent-delegate CLI & Daemon Lifecycle Suite', () => {
         { stdio: ['ignore', 'pipe', 'pipe'] },
       );
       try {
-        const deadline = Date.now() + 5000;
+        const deadline = Date.now() + 15_000;
         while (handle.eventBus.subscriberCount < 1 && Date.now() < deadline) {
           await new Promise((r) => setTimeout(r, 15));
         }

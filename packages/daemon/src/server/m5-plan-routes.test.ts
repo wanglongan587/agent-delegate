@@ -880,4 +880,190 @@ describe('W2-M5 Plan REST Routes, m5-serve-config Composition, /mcp & Git Worktr
       await cleanupDir(iso.tmp);
     }
   });
+
+  it('AUD-P1-05, AUD-P1-16 (Planner) & AUD-P2-02: Planner /skill single-turn mount/unmount, create-pr cleanupWorktrees 409 WORKTREE_CLEANED, and DELETE /api/workspaces/:id guard + worktree cleanup', async () => {
+    const iso = makeIsolatedEnv('ad-m5plan-m2-');
+    let bundle: M5RuntimeBundle | undefined;
+    const handle = await startDaemonRuntime({
+      stateDir: path.join(iso.tmp, 'state'),
+      host: '127.0.0.1',
+      port: 0,
+      env: iso.env,
+      configureServer: (ctx) => {
+        const configured = m5ConfigureServer({
+          env: iso.env,
+          userHomeDir: iso.home,
+          wakeupDebounceMs: 25,
+          prCommandRunner: async (inv) => {
+            if (inv.command === 'gh') {
+              return { exitCode: 0, stdout: 'https://github.com/org/repo/pull/101\n', stderr: '' };
+            }
+            return { exitCode: 0, stdout: '', stderr: '' };
+          },
+        })(ctx);
+        bundle = configured.bundle;
+        return configured;
+      },
+    });
+
+    try {
+      assert.ok(bundle !== undefined);
+      await bundle.presets.whenIdle();
+
+      const repoDir = createTempGitRepo(iso.tmp, 'm2-route-repo', 'main');
+      fs.mkdirSync(path.join(repoDir, 'src'), { recursive: true });
+      fs.writeFileSync(path.join(repoDir, 'src', 'app.ts'), 'export const a = 1;\n', 'utf8');
+      gitSync(repoDir, ['add', '-A']);
+      gitSync(repoDir, ['commit', '-m', 'add app']);
+
+      const ws = WorkspaceResponseSchema.parse(
+        (await m3Api(handle, 'POST', '/api/workspaces', { name: 'M2 Plan WS', repoPath: repoDir })).body,
+      ).workspace;
+      const agPlanner = RosterAgentResponseSchema.parse(
+        (
+          await m3Api(handle, 'POST', '/api/roster-agents', {
+            id: 'ag_m2_pln',
+            displayName: 'Planner M2',
+            adapterId: 'claude-code',
+          })
+        ).body,
+      ).agent;
+      const skillDir = path.join(handle.paths.skillsDir, 'tdd');
+      fs.mkdirSync(skillDir, { recursive: true });
+      const skillMd = path.join(skillDir, 'SKILL.md');
+      fs.writeFileSync(skillMd, '# Planner TDD Skill\n', 'utf8');
+      const skillTdd = handle.store.repos.skillsIndex.create({
+        id: 'sk_pln_tdd',
+        name: 'tdd',
+        skillMdPath: skillMd,
+        source: 'builtin',
+      });
+
+      const plannerCh = ChannelResponseSchema.parse(
+        (
+          await m3Api(handle, 'POST', `/api/workspaces/${ws.id}/channels`, {
+            type: 'planner',
+            title: '# M2 Planner',
+            plannerAgentId: agPlanner.id,
+          })
+        ).body,
+      ).channel;
+
+      // 1. Planner channel /tdd message mounts skill on Turn 1, then unmounts on Turn 2 without /tdd
+      const msg1Res = await m3Api<unknown>(handle, 'POST', `/api/channels/${plannerCh.id}/messages`, {
+        content: 'Plan this carefully using /tdd',
+      });
+      assert.equal(msg1Res.status, 201);
+      assert.deepEqual(
+        (msg1Res.body as { mentionedSkillIds?: string[] }).mentionedSkillIds,
+        [skillTdd.id],
+      );
+
+      await waitUntil(async () => {
+        const evs = await listEvents(handle);
+        return evs.some(
+          (e) => e.channel_id === plannerCh.id && e.event_type === 'run.completed',
+        );
+      });
+      await bundle.orchestrator.whenIdle();
+
+      const plannerSandbox = path.join(
+        handle.paths.sandboxesDir,
+        `pln_${plannerCh.id}_${agPlanner.id}`,
+      );
+      assert.equal(fs.existsSync(path.join(plannerSandbox, 'skills', 'tdd')), true);
+
+      const msg2Res = await m3Api<unknown>(handle, 'POST', `/api/channels/${plannerCh.id}/messages`, {
+        content: 'Follow up without skill token',
+      });
+      assert.equal(msg2Res.status, 201);
+      await waitUntil(async () => {
+        const evs = await listEvents(handle);
+        return (
+          evs.filter((e) => e.channel_id === plannerCh.id && e.event_type === 'run.completed')
+            .length >= 2
+        );
+      });
+      await bundle.orchestrator.whenIdle();
+      assert.equal(fs.existsSync(path.join(plannerSandbox, 'skills', 'tdd')), false);
+
+      // 2. AUD-P2-02: create-pr with cleanupWorktrees: true clears integration fields -> 409 WORKTREE_CLEANED
+      const wt = await bundle.worktreeManager.createIntegrationWorktree({
+        planId: 'plan_m2_pr',
+        repoPath: repoDir,
+      });
+      const planPr = handle.store.repos.executionPlans.create({
+        id: 'plan_m2_pr',
+        workspaceId: ws.id,
+        plannerChannelId: plannerCh.id,
+        plannerAgentId: agPlanner.id,
+        title: 'Cleanup PR Plan',
+        summary: 'Verify cleanupWorktrees clears integration refs',
+        status: 'ready_to_merge',
+        targetBranch: 'main',
+        baseRef: wt.baseCommit,
+        baselineMode: 'clean_head',
+        integrationBranch: wt.integrationBranch,
+        integrationWorktreePath: wt.integrationWorktreePath,
+      });
+
+      const prRes = await m3Api<unknown>(
+        handle,
+        'POST',
+        `/api/plans/${planPr.id}/create-pr`,
+        { cleanupWorktrees: true },
+      );
+      assert.equal(prRes.status, 200);
+      const prParsed = CreatePlanPrResponseSchema.parse(prRes.body);
+      assert.equal(prParsed.plan.integrationWorktreePath, null);
+      assert.equal(prParsed.plan.integrationBranch, null);
+      assert.equal(fs.existsSync(wt.integrationWorktreePath), false);
+
+      const diffCleaned = await m3Api<ApiErrorBody>(handle, 'GET', `/api/plans/${planPr.id}/diff`);
+      assert.equal(diffCleaned.status, 409);
+      assert.equal(diffCleaned.body.code, 'WORKTREE_CLEANED');
+
+      const mergeCleaned = await m3Api<ApiErrorBody>(handle, 'POST', `/api/plans/${planPr.id}/merge`, {});
+      assert.equal(mergeCleaned.status, 409);
+      assert.equal(mergeCleaned.body.code, 'WORKTREE_CLEANED');
+
+      const prCleaned = await m3Api<ApiErrorBody>(handle, 'POST', `/api/plans/${planPr.id}/create-pr`, {});
+      assert.equal(prCleaned.status, 409);
+      assert.equal(prCleaned.body.code, 'WORKTREE_CLEANED');
+
+      // 3. AUD-P1-05: DELETE /api/workspaces/:id returns 409 WORKSPACE_IN_USE while ready_to_merge plan exists,
+      // then cleans leftover worktrees/branches once cancelled.
+      const delBlocked = await m3Api<ApiErrorBody>(handle, 'DELETE', `/api/workspaces/${ws.id}`);
+      assert.equal(delBlocked.status, 409);
+      assert.equal(delBlocked.body.code, 'WORKSPACE_IN_USE');
+
+      const wt2 = await bundle.worktreeManager.createIntegrationWorktree({
+        planId: 'plan_m2_ws_del',
+        repoPath: repoDir,
+      });
+      handle.store.repos.executionPlans.create({
+        id: 'plan_m2_ws_del',
+        workspaceId: ws.id,
+        plannerChannelId: plannerCh.id,
+        plannerAgentId: agPlanner.id,
+        title: 'Leftover Plan',
+        summary: 'Failed with leftover worktree',
+        status: 'failed',
+        targetBranch: 'main',
+        baseRef: wt2.baseCommit,
+        baselineMode: 'clean_head',
+        integrationBranch: wt2.integrationBranch,
+        integrationWorktreePath: wt2.integrationWorktreePath,
+      });
+      await m3Api(handle, 'POST', `/api/plans/${planPr.id}/cancel`, { cleanupWorktrees: false });
+
+      const delOk = await m3Api<unknown>(handle, 'DELETE', `/api/workspaces/${ws.id}`);
+      assert.equal(delOk.status, 200);
+      assert.equal(fs.existsSync(wt2.integrationWorktreePath), false);
+      assert.equal(gitSync(repoDir, ['branch', '--list', '*plan_m2_ws_del*']).trim(), '');
+    } finally {
+      await handle.shutdown();
+      await cleanupDir(iso.tmp);
+    }
+  });
 });

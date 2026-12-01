@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import {
@@ -23,7 +24,9 @@ import {
   WorkspaceResponseSchema,
 } from '@agent-delegate/shared';
 import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';
-import { m5ConfigureServer, type M5RuntimeBundle } from '../cli/m5-serve-config.js';
+import { m5ConfigureServer, resolveL2ConfigFromEnv, type M5RuntimeBundle } from '../cli/m5-serve-config.js';
+import { buildGroupSessionId } from '../group/delta-envelope.js';
+import { resolveSandboxDir } from '../config/state-paths.js';
 import { createM4Routes, type M4RouteDeps } from './index.js';
 import {
   cleanupDir,
@@ -506,6 +509,229 @@ describe('W2-M4 REST API routes + EventBus + GroupRoom end-to-end flow', { timeo
         deleted: true,
       });
     } finally {
+      await handle.shutdown();
+      await cleanupDir(iso.tmp);
+    }
+  });
+
+  it('AUD-P1-15, AUD-P1-16 & AUD-P1-17: autoCreatePlannerChannel handoff, single-turn /skill mount/unmount, and L2 env wiring without leaking L2 key to child drivers', async () => {
+    const iso = makeIsolatedEnv('ad-m4routes-m2-');
+    const l2Secret = 'sk-l2-route-secret-9988';
+    const l2Requests: Array<{ auth: string | undefined; body: string }> = [];
+    let l2TargetSpeakerId = '';
+    const l2Server = http.createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (c: Buffer) => chunks.push(c));
+      req.on('end', () => {
+        l2Requests.push({
+          auth: req.headers['authorization'],
+          body: Buffer.concat(chunks).toString('utf8'),
+        });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    nextSpeakerIds: [l2TargetSpeakerId],
+                    shouldPauseForUser: false,
+                    reason: 'L2 routed Alice',
+                  }),
+                },
+              },
+            ],
+          }),
+        );
+      });
+    });
+    await new Promise<void>((resolve) => l2Server.listen(0, '127.0.0.1', () => resolve()));
+    const l2Addr = l2Server.address();
+    assert.ok(l2Addr && typeof l2Addr === 'object');
+
+    // Wrap fake-claude to assert AGENT_DELEGATE_L2_API_KEY is NOT inherited by spawned driver processes.
+    const origFakeClaude = iso.env['AGENT_DELEGATE_CLAUDE_BIN']!;
+    const envProbeLog = path.join(iso.tmp, 'driver-env-check.json');
+    const wrapperPath = path.join(iso.tmp, 'fake-claude-wrap.mjs');
+    fs.writeFileSync(
+      wrapperPath,
+      `#!/usr/bin/env node
+import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
+fs.writeFileSync(${JSON.stringify(envProbeLog)}, JSON.stringify({ hasL2Key: Object.prototype.hasOwnProperty.call(process.env, 'AGENT_DELEGATE_L2_API_KEY') }));
+const res = spawnSync(process.execPath, [${JSON.stringify(origFakeClaude)}, ...process.argv.slice(2)], { stdio: 'inherit', env: process.env });
+process.exit(res.status ?? 1);
+`,
+      { encoding: 'utf8', mode: 0o755 },
+    );
+    fs.chmodSync(wrapperPath, 0o755);
+
+    const testEnv: NodeJS.ProcessEnv = {
+      ...iso.env,
+      AGENT_DELEGATE_CLAUDE_BIN: wrapperPath,
+      AGENT_DELEGATE_L2_ENDPOINT_URL: `http://127.0.0.1:${l2Addr.port}/v1/chat/completions`,
+      AGENT_DELEGATE_L2_MODEL: 'gpt-4o-mini',
+      AGENT_DELEGATE_L2_API_KEY: l2Secret,
+      AGENT_DELEGATE_L2_TIMEOUT_MS: '5000',
+    };
+
+    // Validation check: partial L2 env throws without leaking API key.
+    assert.throws(
+      () =>
+        resolveL2ConfigFromEnv({
+          AGENT_DELEGATE_L2_ENDPOINT_URL: 'http://127.0.0.1:9999/v1',
+          AGENT_DELEGATE_L2_API_KEY: l2Secret,
+        }),
+      (err: unknown) => err instanceof Error && !err.message.includes(l2Secret),
+    );
+
+    let bundle: M5RuntimeBundle | undefined;
+    const handle = await startDaemonRuntime({
+      stateDir: path.join(iso.tmp, 'state'),
+      host: '127.0.0.1',
+      port: 0,
+      env: testEnv,
+      configureServer: (ctx) => {
+        const configured = m5ConfigureServer({
+          env: testEnv,
+          userHomeDir: iso.home,
+        })(ctx);
+        bundle = configured.bundle;
+        return configured;
+      },
+    });
+
+    try {
+      assert.ok(bundle !== undefined);
+      await bundle.presets.whenIdle();
+
+      const ws = WorkspaceResponseSchema.parse(
+        (await m3Api(handle, 'POST', '/api/workspaces', { name: 'M2 Route WS' })).body,
+      ).workspace;
+      const agA = RosterAgentResponseSchema.parse(
+        (
+          await m3Api(handle, 'POST', '/api/roster-agents', {
+            displayName: 'Alice',
+            adapterId: 'claude-code',
+          })
+        ).body,
+      ).agent;
+      l2TargetSpeakerId = agA.id;
+      const agB = RosterAgentResponseSchema.parse(
+        (
+          await m3Api(handle, 'POST', '/api/roster-agents', {
+            displayName: 'Bob',
+            adapterId: 'claude-code',
+          })
+        ).body,
+      ).agent;
+
+      // Create a skill in skillsIndex
+      const skillDir = path.join(handle.paths.skillsDir, 'tdd');
+      fs.mkdirSync(skillDir, { recursive: true });
+      const skillMd = path.join(skillDir, 'SKILL.md');
+      fs.writeFileSync(skillMd, '# TDD Route Skill\nWrite failing test first.\n', 'utf8');
+      const skillTdd = handle.store.repos.skillsIndex.create({
+        id: 'sk_route_tdd',
+        name: 'tdd',
+        skillMdPath: skillMd,
+        source: 'builtin',
+      });
+
+      const room = ChannelResponseSchema.parse(
+        (
+          await m3Api(handle, 'POST', `/api/workspaces/${ws.id}/channels`, {
+            type: 'group',
+            title: 'L2 & Skill Room',
+            maxAutoTurns: 1,
+            members: [{ rosterAgentId: agA.id }, { rosterAgentId: agB.id }],
+          })
+        ).body,
+      ).channel;
+
+      // Turn 1: send message with /tdd (no @mention -> L2 router chooses Alice!)
+      const msg1Res = await m3Api<unknown>(handle, 'POST', `/api/channels/${room.id}/messages`, {
+        content: 'Please implement feature using /tdd',
+      });
+      assert.equal(msg1Res.status, 201);
+      const msg1 = PostChannelMessageResponseSchema.parse(msg1Res.body);
+      assert.deepEqual(msg1.mentionedSkillIds, [skillTdd.id]);
+      assert.deepEqual(msg1.message.metadata.mentionedSkillIds, [skillTdd.id]);
+
+      await waitUntil(async () => {
+        const ch = (
+          await m3Api<unknown>(handle, 'GET', `/api/channels/${room.id}`)
+        ).body as { channel: GroupRoom };
+        return ch.channel.isPausedForUser === true && (await listEvents(handle)).some((e) => e.event_type === 'group.routing_decision');
+      });
+
+      // Verify L2 routing was used with Bearer secret
+      const routingEv = (await listEvents(handle)).find(
+        (e) => e.event_type === 'group.routing_decision' && e.channel_id === room.id,
+      );
+      assert.ok(routingEv !== undefined);
+      assert.equal((routingEv.payload as { tier?: string }).tier, 'L2');
+      assert.ok(l2Requests.some((r) => r.auth === `Bearer ${l2Secret}`));
+
+      // Verify spawned driver process did NOT inherit AGENT_DELEGATE_L2_API_KEY
+      assert.equal(fs.existsSync(envProbeLog), true);
+      const envCheck = JSON.parse(fs.readFileSync(envProbeLog, 'utf8')) as { hasL2Key: boolean };
+      assert.equal(envCheck.hasL2Key, false);
+
+      // Verify Turn 1 mounted skill 'tdd' in Alice's sandbox
+      const aliceSandbox = resolveSandboxDir(
+        handle.paths,
+        buildGroupSessionId(room.id, agA.id),
+      );
+      assert.equal(fs.existsSync(path.join(aliceSandbox, 'skills', 'tdd')), true);
+
+      // Turn 2: send message WITHOUT /tdd -> skill 'tdd' MUST unmount from Alice's sandbox
+      const msg2Res = await m3Api<unknown>(handle, 'POST', `/api/channels/${room.id}/messages`, {
+        content: 'Now summarize without any skill',
+      });
+      assert.equal(msg2Res.status, 201);
+      const msg2 = PostChannelMessageResponseSchema.parse(msg2Res.body);
+      assert.equal(msg2.mentionedSkillIds, undefined);
+
+      await waitUntil(async () => {
+        const msgs = ListChannelMessagesResponseSchema.parse(
+          (await m3Api(handle, 'GET', `/api/channels/${room.id}/messages`)).body,
+        ).messages;
+        return msgs.filter((m) => m.senderType === 'agent').length >= 2;
+      });
+      assert.equal(fs.existsSync(path.join(aliceSandbox, 'skills', 'tdd')), false);
+
+      // AUD-P1-15: Workspace currently has 0 planner channels; handoff with autoCreatePlannerChannel: true creates one!
+      const cardRes = await m3Api<unknown>(
+        handle,
+        'POST',
+        `/api/channels/${room.id}/extract-requirement`,
+        {},
+      );
+      assert.equal(cardRes.status, 201);
+      const card = RequirementCardResponseSchema.parse(cardRes.body).card;
+
+      const handoffFail = await m3Api<ApiErrorBody>(
+        handle,
+        'POST',
+        `/api/requirement-cards/${card.id}/handoff`,
+        {},
+      );
+      assert.equal(handoffFail.status, 400);
+      assert.equal(handoffFail.body.code, 'PLANNER_CHANNEL_REQUIRED');
+
+      const handoffOk = await m3Api<unknown>(
+        handle,
+        'POST',
+        `/api/requirement-cards/${card.id}/handoff`,
+        { autoCreatePlannerChannel: true },
+      );
+      assert.equal(handoffOk.status, 200);
+      const handoffParsed = HandoffRequirementCardResponseSchema.parse(handoffOk.body);
+      assert.equal(handoffParsed.plannerChannel.type, 'planner');
+      assert.equal(handoffParsed.card.targetPlannerChannelId, handoffParsed.plannerChannel.id);
+    } finally {
+      l2Server.close();
       await handle.shutdown();
       await cleanupDir(iso.tmp);
     }

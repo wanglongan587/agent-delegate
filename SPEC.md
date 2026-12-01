@@ -113,8 +113,8 @@
 - **硬约束**：Node.js `>= 22.19` + `pnpm workspaces` + `TypeScript 5.x`，**严禁引入任何依赖 `node-gyp` C++ 原生编译或重型平台专属二进制引擎的第三方包**（见 [ADR 0001](./docs/adr/0001-typescript-isomorphic-monorepo-with-builtin-sqlite.md)）。
 - **核心选型**：
   - `packages/shared`：`TypeScript` + `Zod`（统一领域模型、REST/WebSocket 契约、`CanonicalAgentEvent`、MCP 工具入参/出参 Schema）；
-  - `packages/daemon`：`Fastify`（或 `Hono` Node 适配）+ `ws` + `@modelcontextprotocol/sdk`（Streamable HTTP）+ Node 22 原生内置 `node:sqlite`（WAL 模式），同时提供 `agent-delegate` CLI 薄客户端入口；
-  - `packages/web`：`React 19` + `Vite` + `TypeScript` + `Tailwind CSS` + `shadcn/ui` + `Zustand` + `@xyflow/react` + `@git-diff-view/react`。
+  - `packages/daemon`：`node:http` + `DaemonRouter` + `ws` + `@modelcontextprotocol/sdk`（Streamable HTTP）+ Node 22 原生内置 `node:sqlite`（WAL 模式），同时提供 `agent-delegate` CLI 薄客户端入口；
+  - `packages/web`：`React 19` + `TypeScript` + `esbuild-wasm` + 原生 CSS 变量 + 自研 `ui/*` 组件 + `Zustand` + `@xyflow/react` + `@git-diff-view/react`。
 
 ```text
 /
@@ -160,7 +160,7 @@ export interface DriverCapabilities {
 - `usage_updated`
 
 ### 4.4 规划者内置编排 MCP 与反应式 DAG 状态机
-Daemon 在 `http://127.0.0.1:<port>/mcp` 暴露受会话专属短期令牌保护的 Streamable HTTP MCP 服务端（对仅支持 stdio MCP 的环境提供百行内纯 Node 转发脚本）。**仅主规划者会话的令牌拥有以下 6 个编排工具权限**（见 [ADR 0002](./docs/adr/0002-local-cli-planner-via-reactive-mcp-and-deterministic-dag.md)）：
+Daemon 在 `http://127.0.0.1:<port>/mcp` 暴露受会话专属短期令牌保护的 Streamable HTTP MCP 服务端。**仅主规划者会话的令牌拥有以下 6 个编排工具权限**（见 [ADR 0002](./docs/adr/0002-local-cli-planner-via-reactive-mcp-and-deterministic-dag.md)）：
 
 1. `list_roster_agents()`：返回当前可用常驻角色列表、专长描述、底层 CLI/模型及并发/额度可用状态。
 2. `propose_plan({ title, summary, subtasks })`：提交有向无环任务图（含 `id`、`title`、`dependsOn`、`assigneeRosterId` 或 `ephemeralSpec`、`allowPaths`、`verifyCommand`、`prompt`），状态机置为 `awaiting_approval` 并在前端弹出计划确认卡。

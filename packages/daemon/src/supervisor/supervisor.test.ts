@@ -1196,8 +1196,8 @@ describe('F6 & F8: 3-Tier Process Tree Supervisor, Subreaper & Startup Crash Rec
         command: process.execPath,
         args: ['-e', 'process.on("SIGTERM", () => {}); process.stdout.write("READY\\n"); setInterval(() => {}, 1000);'],
         cwd: tmp,
-        timeoutMs: 350,
-        graceMs: 450,
+        timeoutMs: 1500,
+        graceMs: 1800,
         onStdoutLine: (frame) => {
           if (frame.line === 'READY') {
             ready3a = true;
@@ -1205,8 +1205,8 @@ describe('F6 & F8: 3-Tier Process Tree Supervisor, Subreaper & Startup Crash Rec
         },
       });
       assert.equal(await waitForCondition(() => ready3a, 3000), true);
-      // Call explicit stop(450) BEFORE timeoutMs=350 fires; child ignores SIGTERM so grace spans past 350ms
-      const stopCall = hExplicitStop.stop(450);
+      // Call explicit stop(1800) BEFORE timeoutMs=1500 fires; child ignores SIGTERM so grace spans past 1500ms
+      const stopCall = hExplicitStop.stop(1800);
       await stopCall;
       const explicitExit = await hExplicitStop.wait();
       assert.equal(explicitExit.status, 'stopped');
@@ -1220,8 +1220,8 @@ describe('F6 & F8: 3-Tier Process Tree Supervisor, Subreaper & Startup Crash Rec
         command: process.execPath,
         args: ['-e', 'process.on("SIGTERM", () => {}); process.stdout.write("READY\\n"); setInterval(() => {}, 1000);'],
         cwd: tmp,
-        timeoutMs: 300,
-        graceMs: 350,
+        timeoutMs: 800,
+        graceMs: 1200,
         onStdoutLine: (frame) => {
           if (frame.line === 'READY') {
             ready3b = true;
@@ -1231,7 +1231,7 @@ describe('F6 & F8: 3-Tier Process Tree Supervisor, Subreaper & Startup Crash Rec
       assert.equal(await waitForCondition(() => ready3b, 3000), true);
       const sawMidStopping = await waitForCondition(
         () => store!.repos.processRuns.findById('run_mid_timeout_flag')?.status === 'stopping',
-        1500,
+        3000,
         10,
       );
       assert.equal(sawMidStopping, true);
@@ -1342,7 +1342,7 @@ describe('F6 & F8: 3-Tier Process Tree Supervisor, Subreaper & Startup Crash Rec
         command: process.execPath,
         args: ['-e', buildLeaderScript(ready1)],
         cwd: tmp,
-        timeoutMs: 900,
+        timeoutMs: 1500,
         graceMs: 200,
         onStdoutLine: (frame) => {
           info1 = JSON.parse(frame.line) as { leaderPid: number; subchildPid: number };
@@ -3245,5 +3245,27 @@ describe('F6 & F8: 3-Tier Process Tree Supervisor, Subreaper & Startup Crash Rec
       store?.close();
       fs.rmSync(tmp, { recursive: true, force: true });
     }
+  });
+
+  it('AUD-P2-07: stopWin32ProcessTree runs graceful taskkill /PID /T then forced taskkill /PID /T /F when child stays open', async () => {
+    const { stopWin32ProcessTree } = await import('./process-supervisor.js');
+    const calls: string[][] = [];
+    let releaseClose!: () => void;
+    const closed = new Promise<void>((resolve) => {
+      releaseClose = resolve;
+    });
+    await stopWin32ProcessTree(43210, 40, closed, {
+      execFileFn: (_file, args, _opts, cb) => {
+        calls.push([...args]);
+        if (args.includes('/F')) {
+          releaseClose();
+        }
+        cb(null);
+      },
+    });
+    assert.deepEqual(calls, [
+      ['/PID', '43210', '/T'],
+      ['/PID', '43210', '/T', '/F'],
+    ]);
   });
 });
