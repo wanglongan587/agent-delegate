@@ -41,8 +41,14 @@ import {
   CODEX_APP_SERVER_FILE_CHANGE_APPROVAL_METHOD,
   CODEX_APP_SERVER_PERMISSIONS_APPROVAL_METHOD,
   CodexAppServerClient,
+  type CodexTurnHandlers,
   toQuotaSnapshot,
 } from './codex-app-server-client.js';
+import {
+  computeSessionProcessFingerprint,
+  type PooledSessionProcess,
+  SessionProcessPool,
+} from '../core/session-process-pool.js';
 import { JsonRpcRequestError } from './jsonrpc-lines.js';
 import {
   mapAppServerNotification,
@@ -67,6 +73,14 @@ export interface CodexDriverOptions {
     readonly requestMs?: number;
   };
   /**
+   * Keep warm `codex app-server` processes alive across consecutive turns for the same
+   * `sessionId` (ADR 0003). Default `false` for isolated unit tests; enabled (`true`) in
+   * the daemon runtime (`m5-serve-config.ts`).
+   */
+  readonly persistentSessionPool?: boolean;
+  /** Idle TTL (ms) before an unused pooled Codex app-server process is reaped (unref'd timer). */
+  readonly persistentIdleTtlMs?: number;
+  /**
    * Internal seam for tests. `'auto'` (default, and what production uses) tries
    * `codex app-server` and falls back to `codex exec --json` when the primary
    * path is unavailable (`initialize` -> `-32601`, initialize timeout, spawn
@@ -85,6 +99,14 @@ export interface CodexDriverOptions {
 }
 
 export const CODEX_DRIVER_CAPABILITIES = DEFAULT_DRIVER_CAPABILITIES.codex;
+
+/** Curated default Codex CLI models advertised by `probe()` when authenticated. */
+export const CODEX_KNOWN_MODELS: readonly string[] = [
+  'gpt-5-codex',
+  'gpt-5.3-codex',
+  'o4-mini',
+  'gpt-5-mini',
+];
 
 const DEFAULT_INITIALIZE_MS = 10_000;
 const DEFAULT_REQUEST_MS = 30_000;
@@ -197,6 +219,66 @@ type TerminalOutcome =
   | { readonly kind: 'aborted' }
   | { readonly kind: 'transport_closed'; readonly exit: ManagedExitResult | null };
 
+class CodexPersistentProcess implements PooledSessionProcess {
+  readonly fingerprint: string;
+  readonly client: CodexAppServerClient;
+  threadId: string;
+
+  constructor(fingerprint: string, client: CodexAppServerClient, threadId: string) {
+    this.fingerprint = fingerprint;
+    this.client = client;
+    this.threadId = threadId;
+  }
+
+  get processRunId(): string {
+    return this.client.runId;
+  }
+
+  get pid(): number | null {
+    return this.client.pid;
+  }
+
+  get logPath(): string | null {
+    return this.client.logPath;
+  }
+
+  get stderrPath(): string | null {
+    return this.client.stderrPath;
+  }
+
+  isAlive(): boolean {
+    return this.client.isAlive;
+  }
+
+  async close(): Promise<void> {
+    this.client.clearTurnHandlers();
+    await this.client.close(STOP_GRACE_MS);
+  }
+}
+
+function readConfiguredCodexModel(env: NodeJS.ProcessEnv, home: string): string | null {
+  const fromEnv = env['CODEX_MODEL'];
+  if (typeof fromEnv === 'string' && fromEnv.trim().length > 0) {
+    return fromEnv.trim();
+  }
+  const codexHome = typeof env['CODEX_HOME'] === 'string' && env['CODEX_HOME'].trim().length > 0
+    ? env['CODEX_HOME'].trim()
+    : path.join(home, '.codex');
+  const configPath = path.join(codexHome, 'config.toml');
+  try {
+    const raw = fs.readFileSync(configPath, 'utf8');
+    // Match top-level `model = "..."` before the first [table] section.
+    const topLevel = raw.split(/^\s*\[/m)[0] ?? raw;
+    const match = /^\s*model\s*=\s*"([^"]+)"/m.exec(topLevel);
+    if (match?.[1] !== undefined && match[1].trim().length > 0) {
+      return match[1].trim();
+    }
+  } catch {
+    // Missing or unreadable config.toml is non-fatal.
+  }
+  return null;
+}
+
 /** F17 — `codex` CLI driver: primary `codex app-server` stdio JSON-RPC, fallback `codex exec [resume <threadId>] --json`. */
 export class CodexDriver implements AgentDriver {
   readonly adapterId = 'codex' as const;
@@ -212,10 +294,15 @@ export class CodexDriver implements AgentDriver {
   private readonly quotaMs: number;
   private readonly probeMs: number;
   private readonly mode: 'auto' | 'app-server' | 'exec';
+  private readonly onProcessSpawned: DriverProcessSpawnListener | undefined;
+  private readonly persistentSessionPool: boolean;
+  private readonly pool: SessionProcessPool<CodexPersistentProcess>;
+  private readonly inFlight = new Map<string, { readonly rt: TurnRuntime; readonly done: Promise<DriverTurnResult> }>();
 
   constructor(options: CodexDriverOptions) {
     // Observe the spawn seam: the app-server client, the exec fallback and quota probes all
     // spawn through this supervisor instance, so one wrapper covers every codex process.
+    this.onProcessSpawned = options.onProcessSpawned;
     this.supervisor =
       options.onProcessSpawned !== undefined
         ? withProcessSpawnObserver(options.supervisor, options.onProcessSpawned)
@@ -229,6 +316,10 @@ export class CodexDriver implements AgentDriver {
     this.quotaMs = options.timeouts?.quotaMs ?? DEFAULT_QUOTA_MS;
     this.probeMs = options.timeouts?.probeMs ?? DEFAULT_PROBE_MS;
     this.mode = options.mode ?? 'auto';
+    this.persistentSessionPool = options.persistentSessionPool ?? false;
+    this.pool = new SessionProcessPool<CodexPersistentProcess>(
+      options.persistentIdleTtlMs !== undefined ? { idleTtlMs: options.persistentIdleTtlMs } : undefined,
+    );
   }
 
   resolvePermission(requestId: string, decision: PermissionDecision, reason?: string): Promise<void> {
@@ -241,7 +332,26 @@ export class CodexDriver implements AgentDriver {
 
   async disposeSession(sessionId: string): Promise<void> {
     assertSafeSessionId(sessionId);
+    const matching = [...this.inFlight.values()].filter((entry) => entry.rt.req.sessionId === sessionId);
+    await Promise.allSettled(
+      matching.map(async (entry) => {
+        await this.requestAbort(entry.rt, true);
+        await entry.done;
+      }),
+    );
+    await this.pool.evict(sessionId);
     this.broker.disposeSession(sessionId, 'codex session disposed.');
+  }
+
+  async disposeAll(): Promise<void> {
+    const active = [...this.inFlight.values()];
+    await Promise.allSettled(
+      active.map(async (entry) => {
+        await this.requestAbort(entry.rt, true);
+        await entry.done;
+      }),
+    );
+    await this.pool.disposeAll();
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -300,6 +410,18 @@ export class CodexDriver implements AgentDriver {
     const hasApiKey = typeof env['OPENAI_API_KEY'] === 'string' && env['OPENAI_API_KEY'].trim().length > 0;
     const authStatus = hasAuthJson || hasApiKey ? 'authenticated' : 'unauthenticated';
     const credentialSource = hasAuthJson ? defaultAuthSource : hasApiKey ? 'OPENAI_API_KEY' : defaultAuthSource;
+    const configuredModel = readConfiguredCodexModel(env, home);
+    const availableModels: string[] = [];
+    if (configuredModel !== null) {
+      availableModels.push(configuredModel);
+    }
+    if (authStatus === 'authenticated') {
+      for (const known of CODEX_KNOWN_MODELS) {
+        if (!availableModels.includes(known)) {
+          availableModels.push(known);
+        }
+      }
+    }
     const status: AdapterDoctorStatus = {
       ...base,
       installed: true,
@@ -307,6 +429,7 @@ export class CodexDriver implements AgentDriver {
       version: parseCodexVersion(stdout),
       authStatus,
       credentialSource,
+      availableModels,
     };
     if (opts.includeQuota) {
       try {
@@ -383,6 +506,10 @@ export class CodexDriver implements AgentDriver {
     };
 
     const result = this.runTurn(rt, resumeId, model);
+    this.inFlight.set(req.runId, { rt, done: result });
+    void result.finally(() => {
+      this.inFlight.delete(req.runId);
+    });
 
     return {
       runId: req.runId,
@@ -485,6 +612,7 @@ export class CodexDriver implements AgentDriver {
       if (signal !== undefined) {
         signal.removeEventListener('abort', onExternalAbort);
       }
+      this.inFlight.delete(rt.req.runId);
       this.broker.expirePendingForRun(rt.req.runId, 'codex turn ended.');
     }
   }
@@ -518,6 +646,7 @@ export class CodexDriver implements AgentDriver {
     resumeId: string | undefined,
     model: string | undefined,
     baseline: WorkspaceBaseline | null,
+    allowPooledReuse = true,
   ): Promise<DriverTurnResult> {
     const queue = rt.queue;
     let currentThreadId: string | null = null;
@@ -527,6 +656,8 @@ export class CodexDriver implements AgentDriver {
     let transportClosedExit: ManagedExitResult | null = null;
     let transportClosed = false;
     let transportWaiters: Array<() => void> = [];
+    let sawTextDelta = false;
+    let sawThinkingDelta = false;
 
     const isCurrentTurn = (thread: unknown, turn: unknown): boolean => {
       if (currentThreadId === null || thread !== currentThreadId) {
@@ -555,25 +686,51 @@ export class CodexDriver implements AgentDriver {
       return { kind: 'transport_closed', exit: transportClosedExit };
     };
 
-    const client = new CodexAppServerClient({
-      supervisor: this.supervisor,
-      runId: `${rt.req.runId}_appsrv`,
-      binary,
-      cwd: rt.cwd,
-      env: rt.env,
-      initializeTimeoutMs: this.initializeMs,
-      requestTimeoutMs: this.requestMs,
-      graceMs: STOP_GRACE_MS,
+    const sandboxPolicy = resolveCodexSandboxPolicy({
+      disableAllTools: rt.req.disableAllTools,
+      workspaceBound: rt.req.workspaceBound,
+      readOnly: rt.req.readOnly,
+      trustMode: rt.req.trustMode,
+    });
+
+    const usePool = this.persistentSessionPool && rt.req.persistentSession !== false;
+    const codexHome =
+      typeof rt.env['CODEX_HOME'] === 'string' && rt.env['CODEX_HOME'].trim().length > 0
+        ? rt.env['CODEX_HOME'].trim()
+        : undefined;
+    const codexConfigPath = codexHome !== undefined ? path.join(codexHome, 'config.toml') : undefined;
+    const fingerprint = usePool
+      ? computeSessionProcessFingerprint({
+          parts: {
+            binary,
+            cwd: rt.cwd,
+            model: model ?? null,
+            approvalPolicy: sandboxPolicy.approvalPolicy,
+            sandboxMode: sandboxPolicy.sandboxMode,
+            systemPrompt: rt.req.systemPrompt ?? null,
+            fakeScenario: rt.env['FAKE_CODEX_SCENARIO'] ?? null,
+            codexHome: codexHome ?? null,
+          },
+          configFilePaths: [codexConfigPath],
+        })
+      : '';
+
+    const buildTurnHandlers = (getClient: () => CodexAppServerClient): CodexTurnHandlers => ({
       onNotification: (msg, frame) => {
         const mapped = mapAppServerNotification(msg, frame, {
           runId: rt.req.runId,
           sessionId: rt.req.sessionId,
           isCurrentTurn,
+          sawTextDelta: () => sawTextDelta,
+          sawThinkingDelta: () => sawThinkingDelta,
         });
         if (mapped.kind === 'events') {
           for (const ev of mapped.events) {
             if (ev.type === 'text_delta') {
+              sawTextDelta = true;
               rt.text += ev.delta;
+            } else if (ev.type === 'thinking_delta') {
+              sawThinkingDelta = true;
             } else if (ev.type === 'usage_updated') {
               rt.usage = usageFromEvent(ev);
             }
@@ -588,7 +745,7 @@ export class CodexDriver implements AgentDriver {
         }
       },
       onServerRequest: (request) => {
-        void this.handleAppServerApproval(rt, client, request);
+        void this.handleAppServerApproval(rt, getClient(), request);
       },
       onStderrChunk: (chunk) => {
         rt.stderrTail = (rt.stderrTail + chunk.toString('utf8')).slice(-STDERR_TAIL_BYTES);
@@ -603,59 +760,121 @@ export class CodexDriver implements AgentDriver {
       },
     });
 
-    try {
-      await client.start();
-    } catch (err) {
-      await client.kill();
-      const exited = client.exit;
-      rt.exitCode = exited?.exitCode ?? null;
-      // When the managed process already exited, the exit record (wrapper
-      // stderr included) is the authoritative binary-missing evidence — the
-      // surfaced error may just be the resulting EPIPE/TRANSPORT_CLOSED.
-      const exitStderr = exited !== null ? readStderrTail(exited.stderrPath, client.stderrTail) : client.stderrTail;
-      const missing =
-        isCodexBinaryMissing(err, rt.exitCode, client.stderrTail) ||
-        (exited !== null && isCodexBinaryMissing(null, exited.exitCode, exitStderr));
-      if (missing) {
-        rt.exitCode = null;
-        throw new Error(describeCodexBinaryMissing(binary));
-      }
-      throw this.classifyStartupError(err, client.stderrTail, binary);
-    }
+    let pooled: CodexPersistentProcess | null =
+      usePool && allowPooledReuse
+        ? await this.pool.acquire(
+            rt.req.sessionId,
+            fingerprint,
+            (entry) => resumeId === undefined || entry.threadId === resumeId,
+          )
+        : null;
+    const reused = pooled !== null;
+    let client: CodexAppServerClient;
 
-    rt.processRunId = client.runId;
-    rt.logPath = client.logPath;
-    rt.stderrPath = client.stderrPath;
+    if (pooled !== null) {
+      client = pooled.client;
+      const rotated = client.rotateLogs(rt.req.runId);
+      client.setTurnHandlers(buildTurnHandlers(() => client));
+      currentThreadId = pooled.threadId;
+      rt.nativeSessionId = sanitizeNativeSessionId(pooled.threadId);
+      rt.processRunId = client.runId;
+      rt.logPath = rotated.logPath;
+      rt.stderrPath = rotated.stderrPath;
+      try {
+        this.onProcessSpawned?.({
+          processRunId: client.runId,
+          driverRunId: rt.req.runId,
+          logPath: rt.logPath ?? '',
+          stderrPath: rt.stderrPath ?? '',
+        });
+      } catch {
+        // Observer failures are isolated.
+      }
+    } else {
+      let createdClient!: CodexAppServerClient;
+      const handlers = buildTurnHandlers(() => createdClient);
+      createdClient = new CodexAppServerClient({
+        supervisor: this.supervisor,
+        runId: `${rt.req.runId}_appsrv`,
+        binary,
+        cwd: rt.cwd,
+        env: rt.env,
+        initializeTimeoutMs: this.initializeMs,
+        requestTimeoutMs: this.requestMs,
+        graceMs: STOP_GRACE_MS,
+        onNotification: handlers.onNotification,
+        onServerRequest: handlers.onServerRequest,
+        onStderrChunk: handlers.onStderrChunk,
+        onTransportClosed: handlers.onTransportClosed,
+      });
+      client = createdClient;
+
+      try {
+        await client.start();
+      } catch (err) {
+        await client.kill();
+        const exited = client.exit;
+        rt.exitCode = exited?.exitCode ?? null;
+        // When the managed process already exited, the exit record (wrapper
+        // stderr included) is the authoritative binary-missing evidence — the
+        // surfaced error may just be the resulting EPIPE/TRANSPORT_CLOSED.
+        const exitStderr = exited !== null ? readStderrTail(exited.stderrPath, client.stderrTail) : client.stderrTail;
+        const missing =
+          isCodexBinaryMissing(err, rt.exitCode, client.stderrTail) ||
+          (exited !== null && isCodexBinaryMissing(null, exited.exitCode, exitStderr));
+        if (missing) {
+          rt.exitCode = null;
+          throw new Error(describeCodexBinaryMissing(binary));
+        }
+        throw this.classifyStartupError(err, client.stderrTail, binary);
+      }
+
+      rt.processRunId = client.runId;
+      rt.logPath = client.logPath;
+      rt.stderrPath = client.stderrPath;
+    }
 
     let outcome: TerminalOutcome;
     try {
       if (rt.abortRequested || rt.timedOut) {
+        if (reused && pooled !== null) {
+          client.clearTurnHandlers();
+          await this.pool.release(rt.req.sessionId, pooled, true);
+          pooled = null;
+        }
         throw new AbortedError();
       }
-      const sandboxPolicy = resolveCodexSandboxPolicy({
-        disableAllTools: rt.req.disableAllTools,
-        workspaceBound: rt.req.workspaceBound,
-        readOnly: rt.req.readOnly,
-        trustMode: rt.req.trustMode,
-      });
-      const thread = resumeId !== undefined
-        ? await client.resumeThread({
-            threadId: resumeId,
-            cwd: rt.cwd,
-            model,
-            approvalPolicy: sandboxPolicy.approvalPolicy,
-            sandbox: sandboxPolicy.sandboxMode,
-          })
-        : await client.startThread({
-            cwd: rt.cwd,
-            model,
-            approvalPolicy: sandboxPolicy.approvalPolicy,
-            sandbox: sandboxPolicy.sandboxMode,
-          });
-      currentThreadId = thread.threadId;
-      rt.nativeSessionId = sanitizeNativeSessionId(thread.threadId);
 
-      const turn = await client.startTurn({ threadId: thread.threadId, prompt: rt.req.prompt });
+      if (!reused) {
+        const developerInstructions =
+          rt.req.systemPrompt !== undefined && rt.req.systemPrompt.trim().length > 0
+            ? rt.req.systemPrompt
+            : undefined;
+        const thread = resumeId !== undefined
+          ? await client.resumeThread({
+              threadId: resumeId,
+              cwd: rt.cwd,
+              model,
+              approvalPolicy: sandboxPolicy.approvalPolicy,
+              sandbox: sandboxPolicy.sandboxMode,
+              ...(developerInstructions !== undefined ? { developerInstructions } : {}),
+            })
+          : await client.startThread({
+              cwd: rt.cwd,
+              model,
+              approvalPolicy: sandboxPolicy.approvalPolicy,
+              sandbox: sandboxPolicy.sandboxMode,
+              ...(developerInstructions !== undefined ? { developerInstructions } : {}),
+            });
+        currentThreadId = thread.threadId;
+        rt.nativeSessionId = sanitizeNativeSessionId(thread.threadId);
+        if (usePool) {
+          pooled = new CodexPersistentProcess(fingerprint, client, thread.threadId);
+          await this.pool.register(rt.req.sessionId, pooled);
+        }
+      }
+
+      const turn = await client.startTurn({ threadId: currentThreadId!, prompt: rt.req.prompt });
       currentTurnId = turn.turnId;
 
       queue.push(createCanonicalEvent({
@@ -670,6 +889,22 @@ export class CodexDriver implements AgentDriver {
       outcome = await Promise.race([waitTerminal(), waitForAbort(), waitForTransportClosed()]);
     } catch (err) {
       await client.kill();
+      if (pooled !== null) {
+        await this.pool.release(rt.req.sessionId, pooled, false);
+        pooled = null;
+      }
+      // If a warm pooled app-server died right before turn/start succeeded, cleanly respawn once
+      // instead of needlessly downgrading to `codex exec`.
+      if (
+        reused &&
+        !rt.abortRequested &&
+        !rt.timedOut &&
+        err instanceof JsonRpcRequestError &&
+        err.code === 'TRANSPORT_CLOSED'
+      ) {
+        this.resetProcessState(rt);
+        return this.runAppServerTurn(rt, binary, resumeId, model, baseline, false);
+      }
       rt.exitCode = client.exit?.exitCode ?? null;
       throw err;
     }
@@ -679,6 +914,9 @@ export class CodexDriver implements AgentDriver {
       // terminal frame queued ahead of the exit observation still wins.
       await client.idle();
       await client.close(STOP_GRACE_MS);
+      if (pooled !== null) {
+        await this.pool.release(rt.req.sessionId, pooled, false);
+      }
       rt.exitCode = client.exit?.exitCode ?? outcome.exit?.exitCode ?? null;
       if (terminal !== null) {
         return this.finishFromTerminal(rt, terminal, baseline);
@@ -719,6 +957,9 @@ export class CodexDriver implements AgentDriver {
       const settled = await Promise.race([waitTerminal(), grace.promise.then(() => null)]);
       grace.clear();
       await client.kill();
+      if (pooled !== null) {
+        await this.pool.release(rt.req.sessionId, pooled, false);
+      }
       rt.exitCode = null;
       if (rt.timedOut && !rt.userAborted) {
         return this.finishTimedOut(rt);
@@ -727,6 +968,21 @@ export class CodexDriver implements AgentDriver {
     }
 
     await client.idle();
+    if (usePool && pooled !== null) {
+      if (outcome.terminal.status === 'completed') {
+        const result = await this.finishCompleted(rt, baseline);
+        const keepWarm = result.status === 'completed' && client.isAlive;
+        if (keepWarm) {
+          client.clearTurnHandlers();
+        }
+        await this.pool.release(rt.req.sessionId, pooled, keepWarm);
+        return result;
+      }
+      await this.pool.release(rt.req.sessionId, pooled, false);
+      rt.exitCode = client.exit?.exitCode ?? null;
+      return this.finishFromTerminal(rt, outcome.terminal, baseline);
+    }
+
     await client.close(STOP_GRACE_MS);
     rt.exitCode = client.exit?.exitCode ?? null;
     return this.finishFromTerminal(rt, outcome.terminal, baseline);

@@ -66,6 +66,48 @@ export interface CodexExecParserContext {
   readonly sessionId: string;
 }
 
+function execItemToolName(itemType: string): string | null {
+  switch (itemType) {
+    case 'command_execution':
+    case 'commandExecution':
+      return 'commandExecution';
+    case 'file_change':
+    case 'fileChange':
+      return 'apply_patch';
+    case 'mcp_tool_call':
+    case 'mcpToolCall':
+      return 'mcp_tool_call';
+    case 'web_search':
+    case 'webSearch':
+      return 'web_search';
+    default:
+      return null;
+  }
+}
+
+function buildExecToolInput(item: Record<string, unknown>): Record<string, unknown> | undefined {
+  const input: Record<string, unknown> = {};
+  if (typeof item['command'] === 'string') {
+    input['command'] = item['command'];
+  }
+  if (item['changes'] !== undefined) {
+    input['changes'] = item['changes'];
+  }
+  if (typeof item['server'] === 'string') {
+    input['server'] = item['server'];
+  }
+  if (typeof item['tool'] === 'string') {
+    input['tool'] = item['tool'];
+  }
+  if (item['arguments'] !== undefined) {
+    input['arguments'] = item['arguments'];
+  }
+  if (typeof item['query'] === 'string') {
+    input['query'] = item['query'];
+  }
+  return Object.keys(input).length > 0 ? input : undefined;
+}
+
 /**
  * Parses one `codex exec --json` line and returns the resulting events plus the
  * next state. Invalid JSON, blank lines and stray banners are ignored.
@@ -102,26 +144,23 @@ export function parseCodexExecLine(
         break;
       }
       const itemType = str(item['type']);
-      if (itemType !== 'command_execution') {
+      const toolName = execItemToolName(itemType);
+      if (toolName === null) {
         break;
       }
       const itemId = str(item['id']);
       if (itemId.length === 0) {
         break;
       }
-      const toolName = 'commandExecution';
       const category: ToolCategory = categorizeTool(toolName);
-      const input: Record<string, unknown> = {};
-      if (typeof item['command'] === 'string') {
-        input['command'] = item['command'];
-      }
+      const input = buildExecToolInput(item);
       events.push(
         createCanonicalEvent({
           type: 'tool_call_started',
           toolCallId: itemId,
           toolName,
           category,
-          ...(Object.keys(input).length > 0 ? { input } : {}),
+          ...(input !== undefined ? { input } : {}),
           rawPointer: { filePath: frame.filePath, byteOffset: frame.byteOffset, byteLength: frame.byteLength },
           ...base,
         }),
@@ -154,8 +193,8 @@ export function parseCodexExecLine(
         }
         break;
       }
-      if (itemType === 'command_execution') {
-        const toolName = 'commandExecution';
+      const toolName = execItemToolName(itemType);
+      if (toolName !== null) {
         const category: ToolCategory = categorizeTool(toolName);
         const exitCode = num(item['exit_code']) ?? null;
         const status = str(item['status']);
@@ -166,6 +205,18 @@ export function parseCodexExecLine(
         }
         if (typeof item['command'] === 'string') {
           output['command'] = item['command'];
+        }
+        if (item['changes'] !== undefined) {
+          output['changes'] = item['changes'];
+        }
+        if (item['result'] !== undefined) {
+          output['result'] = item['result'];
+        }
+        if (item['error'] !== undefined) {
+          output['error'] = item['error'];
+        }
+        if (typeof item['query'] === 'string') {
+          output['query'] = item['query'];
         }
         const finished = new Set(next.finishedTools);
         finished.add(itemId);

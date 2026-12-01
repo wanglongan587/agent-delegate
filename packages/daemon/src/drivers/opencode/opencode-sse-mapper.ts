@@ -18,12 +18,16 @@ export interface OpenCodeSseEvent {
 export interface OpenCodeSseMapperState {
   readonly partTypes: Map<string, string>;
   readonly emittedText: Map<string, string>;
+  sawBusy: boolean;
+  emittedAnyPart: boolean;
 }
 
 export function createOpenCodeSseMapperState(): OpenCodeSseMapperState {
   return {
     partTypes: new Map(),
     emittedText: new Map(),
+    sawBusy: false,
+    emittedAnyPart: false,
   };
 }
 
@@ -103,9 +107,23 @@ export function mapServeEvent(raw: OpenCodeSseEvent, rawPointer: RawLogPointer, 
 
   switch (evt.type) {
     case 'server.connected':
-    case 'session.status':
     case 'permission.replied':
       return { kind: 'ignored' };
+
+    case 'session.status': {
+      const status = isRecord(props['status']) ? props['status'] : null;
+      const statusType = status !== null ? str(status['type']) : str(props['status']);
+      if (statusType === 'busy' || statusType === 'running') {
+        if (ctx.state !== undefined) {
+          ctx.state.sawBusy = true;
+        }
+        return { kind: 'ignored' };
+      }
+      if (statusType === 'idle' && ctx.state !== undefined && (ctx.state.sawBusy || ctx.state.emittedAnyPart)) {
+        return { kind: 'terminal', terminal: { kind: 'idle' } };
+      }
+      return { kind: 'ignored' };
+    }
 
     case 'session.idle':
       return { kind: 'terminal', terminal: { kind: 'idle' } };
@@ -122,11 +140,21 @@ export function mapServeEvent(raw: OpenCodeSseEvent, rawPointer: RawLogPointer, 
       return { kind: 'terminal', terminal: { kind: 'error', errorName: name, message, statusCode } };
     }
 
-    case 'message.part.updated':
-      return mapPartUpdated(props, rawPointer, ctx);
+    case 'message.part.updated': {
+      const res = mapPartUpdated(props, rawPointer, ctx);
+      if (res.kind === 'events' && ctx.state !== undefined) {
+        ctx.state.emittedAnyPart = true;
+      }
+      return res;
+    }
 
-    case 'message.part.delta':
-      return mapPartDelta(props, ctx);
+    case 'message.part.delta': {
+      const res = mapPartDelta(props, ctx);
+      if (res.kind === 'events' && ctx.state !== undefined) {
+        ctx.state.emittedAnyPart = true;
+      }
+      return res;
+    }
 
     case 'permission.asked': {
       const record = parsePermissionRecord(props);

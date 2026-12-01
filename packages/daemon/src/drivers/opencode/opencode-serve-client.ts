@@ -66,6 +66,36 @@ export interface OpenCodeSessionInfo {
   readonly directory: string;
 }
 
+export interface OpenCodeModelRef {
+  readonly providerID: string;
+  readonly modelID: string;
+}
+
+/**
+ * Parses an OpenCode `provider/model` identifier (e.g. `anthropic/claude-sonnet-4-5`)
+ * into the structured `{ providerID, modelID }` object expected by `POST /session/:id/prompt_async`.
+ */
+export function parseOpenCodeModelRef(model?: string): OpenCodeModelRef | undefined {
+  if (typeof model !== 'string') {
+    return undefined;
+  }
+  const trimmed = model.trim();
+  const slashIdx = trimmed.indexOf('/');
+  if (slashIdx <= 0 || slashIdx >= trimmed.length - 1) {
+    return undefined;
+  }
+  return {
+    providerID: trimmed.slice(0, slashIdx),
+    modelID: trimmed.slice(slashIdx + 1),
+  };
+}
+
+export interface OpenCodeServeTurnHandlers {
+  readonly onSseFrame?: (frame: SseFrame) => void;
+  readonly onStderrChunk?: (chunk: Buffer) => void;
+  readonly onProcessExit?: (exit: ManagedExitResult) => void;
+}
+
 export class OpenCodeServeClient {
   readonly runId: string;
   private readonly options: OpenCodeServeClientOptions;
@@ -78,7 +108,10 @@ export class OpenCodeServeClient {
   private exitResult: ManagedExitResult | null = null;
   private readonly sseAbort = new AbortController();
   private sseReader: Promise<void> | null = null;
+  private sseReadyPromise: Promise<void> | null = null;
+  private resolveSseReady: (() => void) | null = null;
   private disposed = false;
+  private handlers: OpenCodeServeTurnHandlers;
   /** Resolves when the ready line has been parsed (event-driven; no polling timers). */
   private readySignal: Promise<void> = Promise.resolve();
   private signalReady: () => void = () => {};
@@ -89,9 +122,24 @@ export class OpenCodeServeClient {
     this.runId = options.runId;
     this.password = password;
     this.basicAuth = `Basic ${Buffer.from(`${options.username ?? OPENCODE_SERVER_USERNAME}:${password}`).toString('base64')}`;
+    this.handlers = {
+      ...(options.onSseFrame !== undefined ? { onSseFrame: options.onSseFrame } : {}),
+      ...(options.onStderrChunk !== undefined ? { onStderrChunk: options.onStderrChunk } : {}),
+      ...(options.onProcessExit !== undefined ? { onProcessExit: options.onProcessExit } : {}),
+    };
     this.readySignal = new Promise<void>((resolve) => {
       this.signalReady = resolve;
     });
+  }
+
+  /** Replaces per-turn SSE/stderr/exit handlers for persistent multi-turn reuse (ADR 0003). */
+  setTurnHandlers(handlers: OpenCodeServeTurnHandlers): void {
+    this.handlers = handlers;
+  }
+
+  /** Resets active turn handlers to no-ops while this persistent serve sits idle in the pool. */
+  clearTurnHandlers(): void {
+    this.handlers = {};
   }
 
   get url(): string | null {
@@ -110,6 +158,13 @@ export class OpenCodeServeClient {
     return this.handle?.stderrPath ?? null;
   }
 
+  rotateLogs(nextRunId: string): { readonly logPath: string | null; readonly stderrPath: string | null } {
+    if (this.handle?.rotateLogs !== undefined) {
+      return this.handle.rotateLogs(nextRunId);
+    }
+    return { logPath: this.logPath, stderrPath: this.stderrPath };
+  }
+
   get stderrTail(): string {
     return this.stderrBuffer;
   }
@@ -124,6 +179,10 @@ export class OpenCodeServeClient {
 
   get isDisposed(): boolean {
     return this.disposed;
+  }
+
+  get isAlive(): boolean {
+    return !this.disposed && this.exitResult === null && this.handle !== null && this.baseUrl !== null;
   }
 
   /** Spawns `opencode serve` and waits for the listening line. */
@@ -147,7 +206,7 @@ export class OpenCodeServeClient {
       },
       onStderrChunk: (chunk) => {
         this.stderrBuffer = (this.stderrBuffer + chunk.toString('utf8')).slice(-4096);
-        this.options.onStderrChunk?.(chunk);
+        this.handlers.onStderrChunk?.(chunk);
       },
     });
     this.handle = handle;
@@ -161,7 +220,7 @@ export class OpenCodeServeClient {
           if (this.exitResult === null) {
             this.exitResult = exit;
           }
-          this.options.onProcessExit?.(exit);
+          this.handlers.onProcessExit?.(exit);
         },
         () => {
           // wait() rejections are re-delivered by dispose(); nothing to observe here.
@@ -275,10 +334,12 @@ export class OpenCodeServeClient {
     };
   }
 
-  /** `POST /session/<id>/prompt_async` — body `{parts: [{type: 'text', text}]}` -> 204. */
-  async promptAsync(sessionId: string, prompt: string): Promise<void> {
+  /** `POST /session/<id>/prompt_async` — body `{parts: [{type: 'text', text}], model?}` -> 204. */
+  async promptAsync(sessionId: string, prompt: string, model?: string): Promise<void> {
+    const parsedModel = parseOpenCodeModelRef(model);
     const res = await this.request('POST', `/session/${encodeURIComponent(sessionId)}/prompt_async`, {
       parts: [{ type: 'text', text: prompt }],
+      ...(parsedModel !== undefined ? { model: parsedModel } : {}),
     });
     if (!res.ok && res.status !== 204) {
       throw new OpenCodeServeError('HTTP_ERROR', `POST /session/${sessionId}/prompt_async -> ${res.status}`, res.status);
@@ -313,7 +374,40 @@ export class OpenCodeServeClient {
     if (this.sseReader !== null) {
       return;
     }
+    this.sseReadyPromise = new Promise<void>((resolve) => {
+      this.resolveSseReady = resolve;
+    });
     this.sseReader = this.readEventStream();
+  }
+
+  /**
+   * Ensures `GET /event` is subscribed and has returned HTTP 200 before prompting so early
+   * SSE frames (e.g. fast model responses or permission prompts) cannot race subscription.
+   */
+  async startEventStreamAndWaitReady(timeoutMs = 2000): Promise<void> {
+    this.startEventStream();
+    if (this.sseReadyPromise === null) {
+      return;
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        this.sseReadyPromise,
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, timeoutMs);
+        }),
+      ]);
+    } finally {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+    }
+  }
+
+  private signalSseReady(): void {
+    const resolve = this.resolveSseReady;
+    this.resolveSseReady = null;
+    resolve?.();
   }
 
   private async readEventStream(): Promise<void> {
@@ -324,28 +418,33 @@ export class OpenCodeServeClient {
         signal: this.sseAbort.signal,
       });
       if (!res.ok || res.body === null) {
+        this.signalSseReady();
         throw new OpenCodeServeError('HTTP_ERROR', `GET /event -> ${res.status}`, res.status);
       }
+      // HTTP 200 response headers received: server has registered this SSE subscriber.
+      this.signalSseReady();
       const decoder = new TextDecoder();
       for await (const chunk of res.body) {
         const text = typeof chunk === 'string' ? chunk : decoder.decode(chunk, { stream: true });
         for (const frame of parser.push(text)) {
-          this.options.onSseFrame?.(frame);
+          this.handlers.onSseFrame?.(frame);
         }
       }
       const tail = decoder.decode();
       if (tail.length > 0) {
         for (const frame of parser.push(tail)) {
-          this.options.onSseFrame?.(frame);
+          this.handlers.onSseFrame?.(frame);
         }
       }
       for (const frame of parser.end()) {
-        this.options.onSseFrame?.(frame);
+        this.handlers.onSseFrame?.(frame);
       }
     } catch (err) {
       if (!this.sseAbort.signal.aborted) {
         this.stderrBuffer += `\n[event-stream] ${err instanceof Error ? err.message : String(err)}`;
       }
+    } finally {
+      this.signalSseReady();
     }
   }
 

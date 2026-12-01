@@ -239,15 +239,32 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
       // The DriverRunService owns the session lifecycle across turns (keepCompletedSessions):
       // the driver must NOT revoke the MCP session after each turn, or allow_session grants die.
       keepMcpSessionAcrossTurns: true,
+      persistentSessionPool: true,
       onProcessSpawned,
       ...homeOpt,
     }),
   );
   registry.register(
-    new CodexDriver({ supervisor: ctx.supervisor, mounter, broker: permissionBroker, env: driverEnv, onProcessSpawned, ...homeOpt }),
+    new CodexDriver({
+      supervisor: ctx.supervisor,
+      mounter,
+      broker: permissionBroker,
+      env: driverEnv,
+      persistentSessionPool: true,
+      onProcessSpawned,
+      ...homeOpt,
+    }),
   );
   registry.register(
-    new OpenCodeDriver({ supervisor: ctx.supervisor, mounter, broker: permissionBroker, env: driverEnv, onProcessSpawned, ...homeOpt }),
+    new OpenCodeDriver({
+      supervisor: ctx.supervisor,
+      mounter,
+      broker: permissionBroker,
+      env: driverEnv,
+      persistentSessionPool: true,
+      onProcessSpawned,
+      ...homeOpt,
+    }),
   );
   registry.register(new PiDriver({ supervisor: ctx.supervisor, mounter, broker: permissionBroker, env: driverEnv, onProcessSpawned, ...homeOpt }));
 
@@ -353,6 +370,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     skillsIndexRepo: ctx.store.repos.skillsIndex,
     channelsRepo: ctx.store.repos.channels,
     messagesRepo: ctx.store.repos.messages,
+    requirementCardsRepo: ctx.store.repos.requirementCards,
     executionPlansRepo: ctx.store.repos.executionPlans,
     subtasksRepo: ctx.store.repos.subtasks,
     subtaskRunsRepo: ctx.store.repos.subtaskRuns,

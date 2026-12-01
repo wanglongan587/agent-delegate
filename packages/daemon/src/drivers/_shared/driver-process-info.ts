@@ -14,6 +14,8 @@ export interface DriverProcessSpawnInfo {
    * Consumers must look this id up VERBATIM; never strip or parse suffixes off it.
    */
   readonly processRunId: string;
+  /** Optional current daemon driver runId when a persistent process is reused across turns. */
+  readonly driverRunId?: string;
   readonly logPath: string;
   readonly stderrPath: string;
 }

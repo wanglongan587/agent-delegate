@@ -609,7 +609,7 @@ describe('F18 OpenCodeDriver — run fallback (forced and auto)', () => {
       assert.equal(result.text, 'Hello from fake-opencode! Echo: echo me');
       assert.equal(result.stopReason, 'stop');
       assert.deepEqual(types(events), ['turn_started', 'text_delta', 'usage_updated', 'turn_completed']);
-      assert.deepEqual(h.spawns[0]!.spec.args, ['run', '--format', 'json', '-']);
+      assert.deepEqual(h.spawns[0]!.spec.args, ['run', '--format', 'json']);
       assert.equal(h.spawns[0]!.spec.command, FAKE_OPENCODE);
       assert.equal(result.processRunId, result.runId);
       assert.equal(await checkGitClean(h.repoDir), true);
@@ -630,7 +630,7 @@ describe('F18 OpenCodeDriver — run fallback (forced and auto)', () => {
       assert.equal(t2.result.status, 'completed');
       assert.equal(t2.result.nativeSessionId, id);
       assert.match(t2.result.text, /Recalled from session .*OPEN-42/);
-      assert.deepEqual(h.spawns[1]!.spec.args, ['run', '--format', 'json', '--session', id, '-']);
+      assert.deepEqual(h.spawns[1]!.spec.args, ['run', '--format', 'json', '--session', id]);
       assert.equal(await checkGitClean(h.repoDir), true);
     } finally {
       await h.cleanup();
@@ -771,7 +771,7 @@ child.on('exit', (code, signal) => { if (signal) process.kill(process.pid, signa
       assert.equal(result.text, 'Hello from fake-opencode! Echo: fallback please');
       assert.equal(h.spawns.length, 2);
       assert.deepEqual(h.spawns[0]!.spec.args, ['serve', '--hostname', '127.0.0.1', '--port', '0']);
-      assert.deepEqual(h.spawns[1]!.spec.args, ['run', '--format', 'json', '-']);
+      assert.deepEqual(h.spawns[1]!.spec.args, ['run', '--format', 'json']);
       assert.equal(await checkGitClean(h.repoDir), true);
       assert.equal(h.supervisor.activeCount, 0);
     } finally {

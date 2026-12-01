@@ -808,7 +808,7 @@ async function runAppServer(opts) {
       }
 
       if (scenario === 'stale-session') {
-        if (threadState.resumed) {
+        if (threadState.resumed || threadState.turnIndex > 0) {
           const msg = scenarioCfg.errorMessage || `Thread not found: ${threadId}`;
           await writeStreamChunk(process.stderr, `[fake-codex] ${msg}\n`);
           await sendRpc({

@@ -148,7 +148,19 @@ export class ClaudeStreamParser {
   private result: ClaudeResultFrame | null = null;
   private text = '';
   private sawTextDeltaForMessage = false;
+  private sawThinkingDeltaForMessage = false;
   private readonly startedToolCalls = new Set<string>();
+
+  constructor(initialSessionId: string | null = null) {
+    this.initSessionId = initialSessionId;
+  }
+
+  /** Pre-populates session_id for follow-up turns on a warm persistent Claude process. */
+  seedInitialSessionId(sessionId: string | null): void {
+    if (this.initSessionId === null && sessionId !== null) {
+      this.initSessionId = sessionId;
+    }
+  }
 
   ingest(frame: StdoutLineFrame, ctx: ClaudeParserEmitContext): ClaudeParserEvent[] {
     const parsed = parseJsonlFrame(frame);
@@ -192,6 +204,7 @@ export class ClaudeStreamParser {
       }
       const events: ClaudeParserEvent[] = [];
       let sawText = false;
+      let sawThinking = false;
       for (const block of content) {
         const rec = asRecord(block);
         if (rec === null) {
@@ -202,11 +215,23 @@ export class ClaudeStreamParser {
           if (started !== null) {
             events.push(started);
           }
+        } else if (rec['type'] === 'thinking') {
+          sawThinking = true;
+          const thinking = asString(rec['thinking']) ?? asString(rec['text']);
+          if (thinking !== null && !this.sawThinkingDeltaForMessage && thinking.length > 0) {
+            events.push({
+              type: 'thinking_delta',
+              runId: ctx.runId,
+              sessionId: ctx.sessionId,
+              timestamp: ctx.timestamp,
+              delta: thinking,
+            });
+          }
         } else if (rec['type'] === 'text') {
           sawText = true;
           const text = asString(rec['text']);
-          // Real Claude Code streams text via text_delta BEFORE the assistant frame. The fake
-          // CLI does too; only a message that arrived without any delta is emitted here.
+          // Real Claude Code streams text via text_delta BEFORE the assistant frame when
+          // --include-partial-messages is set; emit fallback here when no delta arrived.
           if (text !== null && !this.sawTextDeltaForMessage && text.length > 0) {
             this.text += text;
             events.push({
@@ -222,6 +247,9 @@ export class ClaudeStreamParser {
       if (sawText) {
         // Next assistant message starts with a fresh delta tracker.
         this.sawTextDeltaForMessage = false;
+      }
+      if (sawThinking) {
+        this.sawThinkingDeltaForMessage = false;
       }
       return events;
     }
@@ -291,6 +319,7 @@ export class ClaudeStreamParser {
       if (thinking === null || thinking.length === 0) {
         return [];
       }
+      this.sawThinkingDeltaForMessage = true;
       return [
         {
           type: 'thinking_delta',

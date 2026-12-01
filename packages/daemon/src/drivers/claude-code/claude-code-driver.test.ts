@@ -129,7 +129,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
       assert.equal(spec.runId, happyRunId);
       assert.equal(spec.command, FAKE_CLAUDE);
       assert.equal(spec.cwd, h.repoDir);
-      assert.deepEqual(spec.args, ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--setting-sources', '', '--allowedTools', 'Read,Grep,Glob,LS']);
+      assert.deepEqual(spec.args, ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--setting-sources', '', '--allowedTools', 'Read,Grep,Glob,LS']);
       assert.equal(spec.env, h.env);
       assert.equal(spec.timeoutMs, undefined);
       assert.equal(await checkGitClean(h.repoDir), true);
@@ -629,7 +629,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
     const args = (req: Partial<DriverTurnRequest>, hasMcpServer = true) =>
       buildClaudeTurnPlan({ ...base, ...req } as DriverTurnRequest, { env, hasMcpServer }).args;
 
-    assert.deepEqual(args({}), ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--setting-sources', '', '--allowedTools', 'Read,Grep,Glob,LS']);
+    assert.deepEqual(args({}), ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--setting-sources', '', '--allowedTools', 'Read,Grep,Glob,LS']);
 
     const readOnly = args({ readOnly: true });
     assert.equal(readOnly[readOnly.indexOf('--tools') + 1], 'Read,Grep,Glob,LS');

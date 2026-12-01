@@ -22,6 +22,7 @@ import {
   assertSafeSessionId,
   buildSafeResumeArgs,
   classifyTurnFailure,
+  computeSessionProcessFingerprint,
   createCanonicalEvent,
   type DriverProbeOptions,
   type DriverTurnHandle,
@@ -32,7 +33,9 @@ import {
   getStartupToolPolicy,
   type McpPermissionServer,
   type PermissionBroker,
+  type PooledSessionProcess,
   resolveAdapterBinary,
+  SessionProcessPool,
   type TrustPolicyContext,
 } from '../core/index.js';
 import {
@@ -65,6 +68,14 @@ export interface ClaudeCodeDriverOptions {
    * token stable across turns and wants `allow_session` cache hits.
    */
   readonly keepMcpSessionAcrossTurns?: boolean;
+  /**
+   * Keep warm `claude -p --input-format stream-json --output-format stream-json` processes alive
+   * across consecutive turns for the same `sessionId` (ADR 0003). Default `false` for isolated
+   * unit tests; enabled (`true`) in the daemon runtime (`m5-serve-config.ts`).
+   */
+  readonly persistentSessionPool?: boolean;
+  /** Idle TTL (ms) before an unused pooled Claude process is reaped (unref'd timer). */
+  readonly persistentIdleTtlMs?: number;
   /**
    * Live process identity observer: fired the moment the turn's managed process spawn resolves
    * (process_runs row already carries pid + log paths), so orchestrators can report the live
@@ -221,6 +232,7 @@ export function buildClaudeTurnPlan(
     '--output-format',
     'stream-json',
     '--verbose',
+    '--include-partial-messages',
     '--setting-sources',
     '',
     ...resumeArgs,
@@ -243,6 +255,132 @@ export function buildClaudeTurnPlan(
   };
 }
 
+interface ClaudeTurnSink {
+  onStdoutLine(frame: StdoutLineFrame): void;
+  onOversizedLine(info: OversizedLineInfo): void;
+  onStderrChunk(chunk: Buffer): void;
+  onProcessExit(exit: ManagedExitResult): void;
+}
+
+class ClaudePersistentProcess implements PooledSessionProcess {
+  readonly fingerprint: string;
+  readonly handle: ManagedProcessHandle;
+  readonly processRunId: string;
+  readonly pid: number | null;
+
+  nativeSessionId: string | null = null;
+  exited = false;
+  exitResult: ManagedExitResult | null = null;
+  private closing = false;
+  private closePromise: Promise<void> | null = null;
+  private activeSink: ClaudeTurnSink | null = null;
+  private readonly pendingLines: StdoutLineFrame[] = [];
+  private readonly pendingStderr: Buffer[] = [];
+  private readonly exitPromise: Promise<ManagedExitResult>;
+
+  constructor(fingerprint: string, handle: ManagedProcessHandle, initialNativeSessionId: string | null) {
+    this.fingerprint = fingerprint;
+    this.handle = handle;
+    this.processRunId = handle.runId;
+    this.pid = handle.pid;
+    this.nativeSessionId = initialNativeSessionId;
+    this.exitPromise = handle.wait().then((exit) => {
+      this.exited = true;
+      this.exitResult = exit;
+      const sink = this.activeSink;
+      this.activeSink = null;
+      sink?.onProcessExit(exit);
+      return exit;
+    });
+    this.exitPromise.catch(() => {});
+  }
+
+  get logPath(): string {
+    return this.handle.logPath;
+  }
+
+  get stderrPath(): string {
+    return this.handle.stderrPath;
+  }
+
+  rotateLogs(nextRunId: string): void {
+    this.handle.rotateLogs?.(nextRunId);
+  }
+
+  attachSink(sink: ClaudeTurnSink): void {
+    this.activeSink = sink;
+    while (this.pendingStderr.length > 0) {
+      const chunk = this.pendingStderr.shift()!;
+      this.activeSink?.onStderrChunk(chunk);
+    }
+    while (this.pendingLines.length > 0) {
+      const frame = this.pendingLines.shift()!;
+      this.activeSink?.onStdoutLine(frame);
+    }
+  }
+
+  detachSink(): void {
+    this.activeSink = null;
+  }
+
+  dispatchStdoutLine(frame: StdoutLineFrame): void {
+    if (this.activeSink !== null) {
+      this.activeSink.onStdoutLine(frame);
+    } else if (this.pendingLines.length < 256) {
+      this.pendingLines.push(frame);
+    }
+  }
+
+  dispatchOversizedLine(info: OversizedLineInfo): void {
+    this.activeSink?.onOversizedLine(info);
+  }
+
+  dispatchStderrChunk(chunk: Buffer): void {
+    if (this.activeSink !== null) {
+      this.activeSink.onStderrChunk(chunk);
+    } else if (this.pendingStderr.length < 64) {
+      this.pendingStderr.push(chunk);
+    }
+  }
+
+  isAlive(): boolean {
+    return !this.exited && !this.closing;
+  }
+
+  waitExit(): Promise<ManagedExitResult> {
+    return this.exitPromise;
+  }
+
+  close(): Promise<void> {
+    if (this.closePromise !== null) {
+      return this.closePromise;
+    }
+    this.closing = true;
+    this.activeSink = null;
+    this.closePromise = (async () => {
+      if (this.exited) {
+        return;
+      }
+      await this.handle.closeStdin().catch(() => {});
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const exitedGracefully = await Promise.race([
+        this.exitPromise.then(() => true),
+        new Promise<false>((resolve) => {
+          timer = setTimeout(() => resolve(false), 1500);
+        }),
+      ]);
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+      if (!exitedGracefully && !this.exited) {
+        await this.handle.stop(DEFAULT_CLAUDE_GRACE_MS).catch(() => {});
+        await this.exitPromise.catch(() => {});
+      }
+    })();
+    return this.closePromise;
+  }
+}
+
 export class ClaudeCodeDriver {
   readonly adapterId = 'claude-code' as const;
   readonly capabilities: Readonly<DriverCapabilities> = CLAUDE_CODE_DRIVER_CAPABILITIES;
@@ -255,7 +393,10 @@ export class ClaudeCodeDriver {
   private readonly userHomeDir: string;
   private readonly now: () => string;
   private readonly keepMcpSessionAcrossTurns: boolean;
+  private readonly persistentSessionPool: boolean;
+  private readonly onProcessSpawned?: DriverProcessSpawnListener;
   private readonly checkDarwinKeychain?: () => Promise<boolean>;
+  private readonly pool: SessionProcessPool<ClaudePersistentProcess>;
 
   private readonly inFlight = new Map<
     string,
@@ -271,6 +412,9 @@ export class ClaudeCodeDriver {
       options.onProcessSpawned !== undefined
         ? withProcessSpawnObserver(options.supervisor, options.onProcessSpawned)
         : options.supervisor;
+    if (options.onProcessSpawned !== undefined) {
+      this.onProcessSpawned = options.onProcessSpawned;
+    }
     if (options.mounter !== undefined) {
       this.mounter = options.mounter;
     }
@@ -282,6 +426,10 @@ export class ClaudeCodeDriver {
     this.userHomeDir = options.userHomeDir ?? os.homedir();
     this.now = options.now ?? (() => new Date().toISOString());
     this.keepMcpSessionAcrossTurns = options.keepMcpSessionAcrossTurns === true;
+    this.persistentSessionPool = options.persistentSessionPool === true;
+    this.pool = new SessionProcessPool<ClaudePersistentProcess>({
+      ...(options.persistentIdleTtlMs !== undefined ? { idleTtlMs: options.persistentIdleTtlMs } : {}),
+    });
     if (options.checkDarwinKeychain !== undefined) {
       this.checkDarwinKeychain = options.checkDarwinKeychain;
     }
@@ -536,6 +684,14 @@ export class ClaudeCodeDriver {
 
     const run = async (): Promise<void> => {
       let baseline: WorkspaceBaseline | null = null;
+      let turnTimedOut = false;
+      let turnTimer: ReturnType<typeof setTimeout> | null = null;
+      const clearTurnTimer = (): void => {
+        if (turnTimer !== null) {
+          clearTimeout(turnTimer);
+          turnTimer = null;
+        }
+      };
 
       // Strictly-knowable pre-abort: an ALREADY-aborted signal (or an abort requested during the
       // synchronous section above) is knowable before ANY pre-spawn work — settle `aborted` with
@@ -567,8 +723,10 @@ export class ClaudeCodeDriver {
         return;
       }
 
-      // MCP session registration happens ONLY when the driver itself wired the prompt tool.
-      if (plan.mcpEnabled && this.mcpServer !== undefined && req.sessionMcpToken !== undefined) {
+      const registerMcpIfEnabled = (processRunIdForMcp: string): boolean => {
+        if (!plan.mcpEnabled || this.mcpServer === undefined || req.sessionMcpToken === undefined) {
+          return true;
+        }
         try {
           const mcpSessionRole =
             req.mcpSessionRole ?? this.mcpServer.getSession(sessionId)?.mcpSessionRole ?? 'executor';
@@ -577,7 +735,7 @@ export class ClaudeCodeDriver {
             runId,
             adapterId: 'claude-code',
             token: req.sessionMcpToken,
-            processRunId: runId,
+            processRunId: processRunIdForMcp,
             workspaceId: req.workspaceId ?? null,
             channelId: req.channelId ?? null,
             subtaskId: req.subtaskId ?? null,
@@ -590,11 +748,289 @@ export class ClaudeCodeDriver {
           });
           registeredMcp = true;
           this.registeredMcpSessions.add(sessionId);
+          return true;
         } catch (err) {
           publishSpawnOutcome(null);
           failWithError(err, null);
+          return false;
+        }
+      };
+
+      // Persistent session process pool path (ADR 0003)
+      if (this.persistentSessionPool && req.persistentSession !== false) {
+        const fingerprint = computeSessionProcessFingerprint({
+          parts: {
+            binary: plan.binary,
+            cwd: plan.cwd,
+            model: req.model ?? null,
+            systemPrompt: req.systemPrompt ?? null,
+            mcpConfigPath: req.mcpConfigPath ?? null,
+            mcpEnabled: plan.mcpEnabled,
+            mcpServerName: plan.mcpServerName,
+            policyMode: plan.policyMode,
+            trustMode: req.trustMode,
+            readOnly: req.readOnly === true,
+            disableAllTools: req.disableAllTools === true,
+            workspaceBound: req.workspaceBound !== false,
+            allowedMcpTools: req.allowedMcpTools ?? [],
+            fakeScenario: env['FAKE_CLI_SCENARIO'] ?? null,
+            claudeConfigDir: env['CLAUDE_CONFIG_DIR'] ?? null,
+          },
+          configFilePaths: [req.mcpConfigPath],
+        });
+
+        let proc = await this.pool.acquire(
+          sessionId,
+          fingerprint,
+          (entry) => resumeId === undefined || entry.nativeSessionId === resumeId,
+        );
+        const reused = proc !== null;
+
+        if (abortRequested || req.signal?.aborted) {
+          abortRequested = true;
+          if (proc !== null) {
+            await this.pool.release(sessionId, proc, true);
+          }
+          publishSpawnOutcome(null);
+          this.finalizeMcp(runId, sessionId, registeredMcp);
+          finish(abortResult(), abortTerminal());
           return;
         }
+
+        if (!registerMcpIfEnabled(proc?.processRunId ?? runId)) {
+          if (proc !== null) {
+            await this.pool.release(sessionId, proc, true);
+          }
+          return;
+        }
+
+        if (abortRequested || req.signal?.aborted) {
+          abortRequested = true;
+          if (proc !== null) {
+            await this.pool.release(sessionId, proc, true);
+          }
+          publishSpawnOutcome(null);
+          this.finalizeMcp(runId, sessionId, registeredMcp);
+          finish(abortResult(), abortTerminal());
+          return;
+        }
+
+        if (proc === null) {
+          let createdProc: ClaudePersistentProcess | null = null;
+          const earlyLines: StdoutLineFrame[] = [];
+          const earlyStderr: Buffer[] = [];
+          let spawned: ManagedProcessHandle;
+          try {
+            spawned = await this.supervisor.spawnManaged({
+              runId,
+              command: plan.binary,
+              args: plan.args,
+              cwd: plan.cwd,
+              env,
+              graceMs: DEFAULT_CLAUDE_GRACE_MS,
+              onStdoutLine: (frame: StdoutLineFrame) => {
+                if (createdProc !== null) {
+                  createdProc.dispatchStdoutLine(frame);
+                } else if (earlyLines.length < 256) {
+                  earlyLines.push(frame);
+                }
+              },
+              onOversizedStdoutLine: (info: OversizedLineInfo) => {
+                createdProc?.dispatchOversizedLine(info);
+              },
+              onStderrChunk: (chunk: Buffer) => {
+                if (createdProc !== null) {
+                  createdProc.dispatchStderrChunk(chunk);
+                } else if (earlyStderr.length < 64) {
+                  earlyStderr.push(chunk);
+                }
+              },
+            });
+          } catch (err) {
+            publishSpawnOutcome(null);
+            this.finalizeMcp(runId, sessionId, registeredMcp);
+            failWithError(err, null);
+            return;
+          }
+          createdProc = new ClaudePersistentProcess(fingerprint, spawned, resumeId ?? null);
+          for (const chunk of earlyStderr) {
+            createdProc.dispatchStderrChunk(chunk);
+          }
+          for (const frame of earlyLines) {
+            createdProc.dispatchStdoutLine(frame);
+          }
+          proc = createdProc;
+          await this.pool.register(sessionId, proc);
+        } else {
+          proc.rotateLogs(runId);
+          parser.seedInitialSessionId(proc.nativeSessionId);
+          try {
+            this.onProcessSpawned?.({
+              processRunId: proc.processRunId,
+              driverRunId: runId,
+              logPath: proc.logPath,
+              stderrPath: proc.stderrPath,
+            });
+          } catch {
+            // Observer failures are isolated.
+          }
+        }
+
+        handleRef = proc.handle;
+        publishSpawnOutcome(proc.handle);
+        pushTurnStartedOnce();
+
+        if (abortRequested || req.signal?.aborted) {
+          abortRequested = true;
+          handleRef = null;
+          await this.pool.release(sessionId, proc, false);
+          this.finalizeMcp(runId, sessionId, registeredMcp);
+          finish(abortResult(), abortTerminal());
+          return;
+        }
+
+        let resolveTurnDone!: (kind: 'result' | 'exited') => void;
+        const turnDonePromise = new Promise<'result' | 'exited'>((resolve) => {
+          resolveTurnDone = resolve;
+        });
+        let turnDoneSettled = false;
+        const signalTurnDone = (kind: 'result' | 'exited'): void => {
+          if (!turnDoneSettled) {
+            turnDoneSettled = true;
+            resolveTurnDone(kind);
+          }
+        };
+
+        proc.attachSink({
+          onStdoutLine: (frame: StdoutLineFrame) => {
+            for (const ev of parser.ingest(frame, { runId, sessionId, timestamp: this.now() })) {
+              queue.push(createCanonicalEvent(ev));
+            }
+            if (parser.snapshot().result !== null) {
+              signalTurnDone('result');
+            }
+          },
+          onOversizedLine: (_info: OversizedLineInfo) => {
+            parser.noteOversizedLine();
+          },
+          onStderrChunk: (chunk: Buffer) => {
+            stderrTail.append(chunk);
+          },
+          onProcessExit: () => {
+            signalTurnDone('exited');
+          },
+        });
+
+        if (req.timeoutMs !== undefined && req.timeoutMs > 0) {
+          turnTimer = setTimeout(() => {
+            turnTimedOut = true;
+            void doAbort();
+          }, req.timeoutMs);
+          turnTimer.unref?.();
+        }
+
+        try {
+          await proc.handle.writeStdin(
+            `${JSON.stringify({ type: 'user', message: { role: 'user', content: req.prompt } })}\n`,
+          );
+        } catch {
+          // Process may have died; turnDonePromise settles via onProcessExit.
+          if (proc.exited) {
+            signalTurnDone('exited');
+          }
+        }
+
+        try {
+          const doneKind = proc.exited ? 'exited' : await turnDonePromise;
+          clearTurnTimer();
+          proc.detachSink();
+          handleRef = null;
+          this.finalizeMcp(runId, sessionId, registeredMcp);
+
+          const snap = parser.snapshot();
+          const detectedSessionId = parser.nativeSessionId();
+          const canKeepWarm =
+            doneKind === 'result' &&
+            !abortRequested &&
+            !turnTimedOut &&
+            !proc.exited &&
+            snap.result !== null &&
+            !snap.result.isError &&
+            detectedSessionId !== null;
+
+          if (canKeepWarm) {
+            proc.nativeSessionId = detectedSessionId;
+            const liveExit: Pick<ManagedExitResult, 'exitCode' | 'signal' | 'timedOut' | 'stopRequested'> = {
+              exitCode: 0,
+              signal: null,
+              timedOut: false,
+              stopRequested: false,
+            };
+            const outcome = await this.resolveOutcome(
+              req,
+              sessionId,
+              plan,
+              parser,
+              queue,
+              liveExit,
+              proc.logPath,
+              proc.stderrPath,
+              startedAtMs,
+              stderrTail.value,
+              baseline,
+              abortRequested,
+              proc.processRunId,
+            );
+            const keepAfterVerify = outcome.result.status === 'completed';
+            await this.pool.release(sessionId, proc, keepAfterVerify);
+            finish(outcome.result, outcome.terminal);
+            return;
+          }
+
+          await this.pool.release(sessionId, proc, false);
+          const realExit: Pick<ManagedExitResult, 'exitCode' | 'signal' | 'timedOut' | 'stopRequested'> =
+            proc.exitResult ?? {
+              exitCode: null,
+              signal: null,
+              timedOut: turnTimedOut,
+              stopRequested: abortRequested,
+            };
+          const normalizedExit = turnTimedOut
+            ? { ...realExit, timedOut: true }
+            : realExit;
+          const outcome = await this.resolveOutcome(
+            req,
+            sessionId,
+            plan,
+            parser,
+            queue,
+            normalizedExit,
+            proc.logPath,
+            proc.stderrPath,
+            startedAtMs,
+            stderrTail.value,
+            baseline,
+            abortRequested && !turnTimedOut,
+            proc.processRunId,
+          );
+          if (reused && outcome.result.status === 'failed' && !turnTimedOut) {
+            // Ensure stale reused handle is already evicted (done by release(false) above).
+          }
+          finish(outcome.result, outcome.terminal);
+        } catch (err) {
+          clearTurnTimer();
+          proc.detachSink();
+          handleRef = null;
+          await this.pool.release(sessionId, proc, false);
+          this.finalizeMcp(runId, sessionId, registeredMcp);
+          failWithError(err, null);
+        }
+        return;
+      }
+
+      // Single-turn non-pooled path (default for isolated unit tests)
+      if (!registerMcpIfEnabled(runId)) {
+        return;
       }
 
       // Late abort while we were awaiting the baseline / registration.
@@ -685,6 +1121,7 @@ export class ClaudeCodeDriver {
           stderrTail.value,
           baseline,
           abortRequested,
+          runId,
         );
         finish(outcome.result, outcome.terminal);
       } catch (err) {
@@ -726,13 +1163,14 @@ export class ClaudeCodeDriver {
     plan: ClaudeTurnPlan,
     parser: ClaudeStreamParser,
     queue: AsyncEventQueue<CanonicalAgentEvent>,
-    exit: ManagedExitResult,
+    exit: Pick<ManagedExitResult, 'exitCode' | 'signal' | 'timedOut' | 'stopRequested'>,
     logPath: string,
     stderrPath: string,
     startedAtMs: number,
     stderrTail: string,
     baseline: WorkspaceBaseline | null,
     abortRequested: boolean,
+    actualProcessRunId: string = req.runId,
   ): Promise<{ result: DriverTurnResult; terminal: CanonicalAgentEvent }> {
     const runId = req.runId;
     const snapshot = parser.snapshot();
@@ -753,7 +1191,7 @@ export class ClaudeCodeDriver {
         adapterId: 'claude-code',
         status,
         nativeSessionId,
-        processRunId: runId,
+        processRunId: actualProcessRunId,
         logPath,
         stderrPath,
         text: snapshot.text,
@@ -891,7 +1329,7 @@ export class ClaudeCodeDriver {
         adapterId: 'claude-code',
         status: 'completed',
         nativeSessionId,
-        processRunId: runId,
+        processRunId: actualProcessRunId,
         logPath,
         stderrPath,
         text: snapshot.text,
@@ -942,7 +1380,7 @@ export class ClaudeCodeDriver {
   }
 
   // ---------------------------------------------------------------------------------------
-  // AgentDriver: resolvePermission / disposeSession
+  // AgentDriver: resolvePermission / disposeSession / disposeAll
   // ---------------------------------------------------------------------------------------
 
   async resolvePermission(requestId: string, decision: PermissionDecision, reason?: string): Promise<void> {
@@ -962,10 +1400,24 @@ export class ClaudeCodeDriver {
     for (const abort of aborts) {
       await abort();
     }
+    await this.pool.evict(sessionId);
     this.broker.disposeSession(sessionId, 'Session disposed.');
     if (this.mcpServer !== undefined && this.registeredMcpSessions.has(sessionId)) {
       this.mcpServer.revokeSession(sessionId, 'Session disposed.');
       this.registeredMcpSessions.delete(sessionId);
+    }
+  }
+
+  async disposeAll(): Promise<void> {
+    const aborts = [...this.inFlight.values()].map((e) => e.abort);
+    for (const abort of aborts) {
+      await abort();
+    }
+    await this.pool.disposeAll();
+    for (const sid of [...this.registeredMcpSessions]) {
+      this.broker.disposeSession(sid, 'Driver disposed.');
+      this.mcpServer?.revokeSession(sid, 'Driver disposed.');
+      this.registeredMcpSessions.delete(sid);
     }
   }
 }

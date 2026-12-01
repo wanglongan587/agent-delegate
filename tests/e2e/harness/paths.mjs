@@ -57,7 +57,6 @@ export const FORBIDDEN_SPEC_LEGACY_TOKENS = Object.freeze([
   'Vite',
   'Tailwind CSS',
   'shadcn/ui',
-  '百行内纯 Node 转发脚本',
 ]);
 
 export const REMOVED_PROCESS_FILES = Object.freeze([

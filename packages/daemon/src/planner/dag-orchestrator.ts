@@ -1092,6 +1092,16 @@ export class DagOrchestrator {
           subtaskId: subtask.id,
           allowWholeWorkspace: subtask.allowPaths.length === 0,
           ...(isEphemeral ? { personaPromptOverride: subtask.ephemeralSpec!.personaPrompt } : {}),
+          onProcessSpawned: (info) => {
+            if (!this.isStoreOpen()) {
+              return;
+            }
+            try {
+              this.subtaskRunsRepo.update(subtaskRun.id, { processRunId: info.processRunId });
+            } catch {
+              // Best-effort live persistence; terminal finalization also records processRunId.
+            }
+          },
         },
       );
       createdRunId = created.runId;
@@ -2100,7 +2110,44 @@ export class DagOrchestrator {
       abortSignal: input.controller.signal,
     });
 
-    if (isCancelled() || attempt.completion === null) {
+    const publishPlannerFailure = (detail: string, runId: string | null): void => {
+      if (isCancelled() || !this.isStoreOpen()) {
+        return;
+      }
+      const latestChannel = this.channelsRepo.findById(rawChannel.id);
+      if (latestChannel === null || latestChannel.type !== 'planner') {
+        return;
+      }
+      const currentPlanId = latestChannel.activePlanId ?? plan?.id ?? null;
+      const cleanDetail = detail.trim().length > 0 ? detail.trim() : 'Planner run did not complete.';
+      const metadata: MessageMetadata = {
+        adapterId: plannerAgent.adapterId,
+        ...(runId !== null ? { runId } : {}),
+        ...(plannerAgent.model !== null ? { model: plannerAgent.model } : {}),
+        ...(currentPlanId !== null ? { planId: currentPlanId } : {}),
+      };
+      const sysMessage = this.messagesRepo.create({
+        channelId: rawChannel.id,
+        senderType: 'system',
+        senderAgentId: null,
+        content: `[system] Planner (${plannerAgent.displayName} / ${plannerAgent.adapterId}) failed: ${cleanDetail}`,
+        metadata,
+        createdAt: this.now(),
+      });
+      this.safePublish({
+        event_type: 'message.created',
+        workspace_id: rawChannel.workspaceId,
+        channel_id: rawChannel.id,
+        ...(runId !== null ? { run_id: runId } : {}),
+        payload: { message: sysMessage },
+      });
+    };
+
+    if (isCancelled()) {
+      return;
+    }
+    if (attempt.completion === null) {
+      publishPlannerFailure(attempt.error ?? 'Failed to start Planner CLI run.', attempt.runId);
       return;
     }
 
@@ -2153,13 +2200,27 @@ export class DagOrchestrator {
         abortSignal: input.controller.signal,
       });
 
-      if (isCancelled() || attempt.completion === null) {
+      if (isCancelled()) {
+        return;
+      }
+      if (attempt.completion === null) {
+        publishPlannerFailure(attempt.error ?? 'Failed to restart Planner CLI run.', attempt.runId);
         return;
       }
     }
 
     const completion = attempt.completion;
     if (completion.status !== 'completed') {
+      if (!isCancelled()) {
+        const reason =
+          completion.error ??
+          (completion.status === 'timed_out'
+            ? 'Planner turn timed out.'
+            : completion.status === 'aborted'
+              ? 'Planner turn was aborted.'
+              : `Planner exited with status "${completion.status}".`);
+        publishPlannerFailure(reason, completion.runId);
+      }
       return;
     }
 

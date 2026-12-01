@@ -715,7 +715,7 @@ async function runServe(opts) {
           properties: { part: textPart, delta: replyText },
         });
       } else if (scenario === 'stale-session') {
-        if (session.resumed) {
+        if (session.resumed || session.turnIndex > 0) {
           const msg = scenarioCfg.errorMessage || `Session not found: ${session.id}`;
           await writeStreamChunk(process.stderr, `[fake-opencode] ${msg}\n`);
           broadcastSse({
@@ -1061,6 +1061,9 @@ async function runServe(opts) {
         if (hasLegacyPromptWithoutParts(body)) {
           sendJson(res, 400, { error: 'Expected { parts: [{ type: "text", text }] }' });
           return;
+        }
+        if (body && typeof body.model === 'object' && body.model !== null) {
+          sess.lastModel = body.model;
         }
         const promptText = extractPromptFromRequestBody(body);
         res.writeHead(204);

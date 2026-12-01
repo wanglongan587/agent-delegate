@@ -14,6 +14,7 @@ import type {
   SubtaskRunsRepository,
   SubtasksRepository,
 } from '../db/repositories/plans.js';
+import type { PermissionRequestsRepository } from '../db/repositories/permission-requests.js';
 import type { ProcessRunsRepository } from '../db/repositories/process-runs.js';
 import type { SqliteStoreLike } from '../db/row-normalizer.js';
 import { isPlanTerminalStatus } from './dag-orchestrator.js';
@@ -67,8 +68,21 @@ export interface ReconcilePlansOnStartupOptions {
   readonly now?: () => string;
 }
 
+export interface ReconcilePendingPermissionsOnStartupOptions {
+  readonly permissionRequestsRepo: PermissionRequestsRepository;
+  readonly processRunsRepo?: ProcessRunsRepository;
+  readonly eventBus?: Pick<EventBus, 'publish'>;
+  readonly now?: () => string;
+}
+
+export interface PendingPermissionStartupReconciliationResult {
+  readonly expiredPermissionIds: readonly string[];
+}
+
 const DEFAULT_RECONCILE_RUN_ERROR_MESSAGE =
   'Daemon restarted while subtask run was in progress; execution interrupted and reconciled on startup.';
+const DEFAULT_RECONCILE_PERMISSION_EXPIRE_REASON =
+  'Daemon restarted before permission request was resolved.';
 
 function isProcessRunNonTerminal(status: string): boolean {
   return (NON_TERMINAL_PROCESS_RUN_STATUSES as readonly string[]).includes(status);
@@ -314,4 +328,53 @@ export function reconcilePlansOnStartup(
     reconciledSubtasks,
     reconciledSubtaskRuns,
   };
+}
+
+/**
+ * Expires orphaned `pending` `permission_requests` left behind by a prior daemon crash whose
+ * owning `process_run` is no longer active, and emits `agent.permission_resolved` events so
+ * REST/WS clients never display ghost approval cards after restart. Strictly idempotent.
+ */
+export function reconcilePendingPermissionsOnStartup(
+  options: ReconcilePendingPermissionsOnStartupOptions,
+): PendingPermissionStartupReconciliationResult {
+  const nowFn = options.now ?? (() => new Date().toISOString());
+  const expiredPermissionIds: string[] = [];
+  const pendingPermissions = options.permissionRequestsRepo.list({ status: 'pending' });
+  const expireTs = nowFn();
+
+  for (const perm of pendingPermissions) {
+    const linkedProcess =
+      perm.processRunId !== null && options.processRunsRepo !== undefined
+        ? options.processRunsRepo.findById(perm.processRunId)
+        : null;
+    if (linkedProcess !== null && isProcessRunNonTerminal(linkedProcess.status)) {
+      continue;
+    }
+    const outcome = options.permissionRequestsRepo.expire(perm.id, {
+      resolutionReason: DEFAULT_RECONCILE_PERMISSION_EXPIRE_REASON,
+      resolvedAt: expireTs,
+    });
+    if (outcome.outcome === 'expired') {
+      expiredPermissionIds.push(perm.id);
+      options.eventBus?.publish({
+        event_type: 'agent.permission_resolved',
+        ...(perm.workspaceId !== null ? { workspace_id: perm.workspaceId } : {}),
+        ...(perm.channelId !== null ? { channel_id: perm.channelId } : {}),
+        run_id: perm.runId,
+        created_at: expireTs,
+        payload: {
+          type: 'permission_resolved',
+          runId: perm.runId,
+          sessionId: perm.sessionId,
+          timestamp: expireTs,
+          requestId: perm.id,
+          decision: 'deny',
+          reason: DEFAULT_RECONCILE_PERMISSION_EXPIRE_REASON,
+        },
+      });
+    }
+  }
+
+  return { expiredPermissionIds };
 }

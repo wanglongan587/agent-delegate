@@ -139,6 +139,11 @@ export class SandboxMounter {
     const codexConfigPath = path.join(codexHomeDir, 'config.toml');
     const piSessionPath = path.join(piAgentDir, 'session.jsonl');
 
+    const resolvedMcpTransport =
+      spec.daemonMcpTransport ??
+      (spec.baseEnv?.['AGENT_DELEGATE_MCP_TRANSPORT']?.trim().toLowerCase() === 'stdio'
+        ? 'stdio'
+        : undefined);
     const mcpConfigs = writeSandboxMcpConfigs({
       mcpConfigPath,
       opencodeConfigPath,
@@ -147,12 +152,16 @@ export class SandboxMounter {
       systemPromptContent: promptResult.systemPromptContent,
       ...(spec.mcpServerName !== undefined ? { mcpServerName: spec.mcpServerName } : {}),
       ...(spec.mcpUrl !== undefined ? { mcpUrl: spec.mcpUrl } : {}),
+      ...(resolvedMcpTransport !== undefined ? { daemonMcpTransport: resolvedMcpTransport } : {}),
       ...(spec.sessionMcpToken !== undefined ? { sessionMcpToken: spec.sessionMcpToken } : {}),
       ...(daemonToken !== undefined ? { daemonToken } : {}),
       ...(spec.mcpRefs !== undefined ? { mcpRefs: spec.mcpRefs } : {}),
       ...(spec.model !== undefined ? { model: spec.model } : {}),
       ...(spec.disableAllTools !== undefined ? { disableAllTools: spec.disableAllTools } : {}),
       ...(spec.readOnly !== undefined ? { readOnly: spec.readOnly } : {}),
+      ...(spec.readOnlyExtraDirs !== undefined && spec.readOnlyExtraDirs.length > 0
+        ? { readOnlyExtraDirs: spec.readOnlyExtraDirs }
+        : {}),
       ...(spec.trustMode !== undefined ? { trustMode: spec.trustMode } : {}),
       ...(spec.workspaceBound !== undefined ? { workspaceBound: spec.workspaceBound } : {}),
     });

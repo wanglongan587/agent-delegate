@@ -38,9 +38,15 @@ import { DriverFrameLog } from './driver-frame-log.js';
 import {
   OpenCodeServeClient,
   OpenCodeServeError,
+  type OpenCodeServeTurnHandlers,
   type OpenCodeSessionInfo,
   OPENCODE_SERVER_USERNAME,
 } from './opencode-serve-client.js';
+import {
+  computeSessionProcessFingerprint,
+  type PooledSessionProcess,
+  SessionProcessPool,
+} from '../core/session-process-pool.js';
 import {
   createOpenCodeSseMapperState,
   mapServeEvent,
@@ -60,11 +66,20 @@ export interface OpenCodeDriverOptions {
   readonly mounter: SandboxMounter;
   readonly broker: PermissionBroker;
   readonly env?: NodeJS.ProcessEnv;
+  readonly userHomeDir?: string;
   readonly timeouts?: {
     readonly readyMs?: number;
     readonly httpMs?: number;
     readonly probeMs?: number;
   };
+  /**
+   * Keep warm `opencode serve` processes + live SSE connections alive across consecutive turns
+   * for the same `sessionId` (ADR 0003). Default `false` for isolated unit tests; enabled (`true`)
+   * in the daemon runtime (`m5-serve-config.ts`).
+   */
+  readonly persistentSessionPool?: boolean;
+  /** Idle TTL (ms) before an unused pooled OpenCode serve process is reaped (unref'd timer). */
+  readonly persistentIdleTtlMs?: number;
   /**
    * Internal seam for tests. `'auto'` (default) tries `opencode serve` and
    * falls back to `opencode run --format json` when the primary path is
@@ -91,6 +106,14 @@ export interface OpenCodeDriverOptions {
 
 export const OPENCODE_DRIVER_CAPABILITIES = DEFAULT_DRIVER_CAPABILITIES.opencode;
 
+const OPENCODE_PROVIDER_API_KEY_ENVS = [
+  'OPENCODE_API_KEY',
+  'ANTHROPIC_API_KEY',
+  'OPENAI_API_KEY',
+  'OPENROUTER_API_KEY',
+  'GEMINI_API_KEY',
+] as const;
+
 const DEFAULT_READY_MS = 15_000;
 const DEFAULT_HTTP_MS = 30_000;
 const DEFAULT_PROBE_MS = 10_000;
@@ -113,13 +136,6 @@ class AbortedError extends Error {
 
 function nowIso(): string {
   return new Date().toISOString();
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    // Ref'd: an in-flight grace must hold the event loop open until it settles.
-    setTimeout(resolve, ms);
-  });
 }
 
 export function isOpenCodeBinaryMissing(err: unknown, exitCode: number | null, stderrTail: string): boolean {
@@ -148,6 +164,65 @@ export function describeOpenCodeBinaryMissing(binary: string): string {
 export function parseOpenCodeVersion(stdout: string): string | null {
   const match = /(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)/.exec(stdout);
   return match?.[1] ?? null;
+}
+
+function readConfiguredOpenCodeModel(env: NodeJS.ProcessEnv, home: string): string | null {
+  const candidates: string[] = [];
+  if (typeof env['OPENCODE_CONFIG'] === 'string' && env['OPENCODE_CONFIG'].trim().length > 0) {
+    candidates.push(env['OPENCODE_CONFIG'].trim());
+  }
+  const xdgConfig = typeof env['XDG_CONFIG_HOME'] === 'string' && env['XDG_CONFIG_HOME'].trim().length > 0
+    ? env['XDG_CONFIG_HOME'].trim()
+    : path.join(home, '.config');
+  candidates.push(path.join(xdgConfig, 'opencode', 'opencode.json'));
+  for (const cfgPath of candidates) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as Record<string, unknown>;
+      if (typeof parsed['model'] === 'string' && parsed['model'].trim().length > 0) {
+        return parsed['model'].trim();
+      }
+    } catch {
+      // Missing or non-strict JSON config is non-fatal.
+    }
+  }
+  return null;
+}
+
+class OpenCodePersistentProcess implements PooledSessionProcess {
+  readonly fingerprint: string;
+  readonly client: OpenCodeServeClient;
+  nativeSessionId: string;
+
+  constructor(fingerprint: string, client: OpenCodeServeClient, nativeSessionId: string) {
+    this.fingerprint = fingerprint;
+    this.client = client;
+    this.nativeSessionId = nativeSessionId;
+  }
+
+  get processRunId(): string {
+    return this.client.runId;
+  }
+
+  get pid(): number | null {
+    return this.client.pid;
+  }
+
+  get logPath(): string | null {
+    return this.client.logPath;
+  }
+
+  get stderrPath(): string | null {
+    return this.client.stderrPath;
+  }
+
+  isAlive(): boolean {
+    return this.client.isAlive;
+  }
+
+  async close(): Promise<void> {
+    this.client.clearTurnHandlers();
+    await this.client.dispose();
+  }
 }
 
 interface TurnRuntime {
@@ -185,16 +260,22 @@ export class OpenCodeDriver implements AgentDriver {
   private readonly mounter: SandboxMounter;
   private readonly broker: PermissionBroker;
   private readonly env: NodeJS.ProcessEnv;
+  private readonly userHomeDir: string | undefined;
   private readonly readyMs: number;
   private readonly httpMs: number;
   private readonly probeMs: number;
   private readonly mode: 'auto' | 'serve' | 'run';
   private readonly username: string;
   private readonly liveSecrets: LiveSecretRegistry;
+  private readonly onProcessSpawned: DriverProcessSpawnListener | undefined;
+  private readonly persistentSessionPool: boolean;
+  private readonly pool: SessionProcessPool<OpenCodePersistentProcess>;
+  private readonly inFlight = new Map<string, { readonly rt: TurnRuntime; readonly done: Promise<DriverTurnResult> }>();
 
   constructor(options: OpenCodeDriverOptions) {
     // Observe the spawn seam: the serve client and the run fallback both spawn through this
     // supervisor instance, so one wrapper covers every opencode process.
+    this.onProcessSpawned = options.onProcessSpawned;
     this.supervisor =
       options.onProcessSpawned !== undefined
         ? withProcessSpawnObserver(options.supervisor, options.onProcessSpawned)
@@ -202,12 +283,17 @@ export class OpenCodeDriver implements AgentDriver {
     this.mounter = options.mounter;
     this.broker = options.broker;
     this.env = options.env ?? process.env;
+    this.userHomeDir = options.userHomeDir;
     this.readyMs = options.timeouts?.readyMs ?? DEFAULT_READY_MS;
     this.httpMs = options.timeouts?.httpMs ?? DEFAULT_HTTP_MS;
     this.probeMs = options.timeouts?.probeMs ?? DEFAULT_PROBE_MS;
     this.mode = options.mode ?? 'auto';
     this.username = options.serverUsername ?? OPENCODE_SERVER_USERNAME;
     this.liveSecrets = options.liveSecrets ?? processLiveSecrets;
+    this.persistentSessionPool = options.persistentSessionPool ?? false;
+    this.pool = new SessionProcessPool<OpenCodePersistentProcess>(
+      options.persistentIdleTtlMs !== undefined ? { idleTtlMs: options.persistentIdleTtlMs } : undefined,
+    );
   }
 
   resolvePermission(requestId: string, decision: PermissionDecision, reason?: string): Promise<void> {
@@ -220,7 +306,26 @@ export class OpenCodeDriver implements AgentDriver {
 
   async disposeSession(sessionId: string): Promise<void> {
     assertSafeSessionId(sessionId);
+    const matching = [...this.inFlight.values()].filter((entry) => entry.rt.req.sessionId === sessionId);
+    await Promise.allSettled(
+      matching.map(async (entry) => {
+        await this.requestAbort(entry.rt, true);
+        await entry.done;
+      }),
+    );
+    await this.pool.evict(sessionId);
     this.broker.disposeSession(sessionId, 'opencode session disposed.');
+  }
+
+  async disposeAll(): Promise<void> {
+    const active = [...this.inFlight.values()];
+    await Promise.allSettled(
+      active.map(async (entry) => {
+        await this.requestAbort(entry.rt, true);
+        await entry.done;
+      }),
+    );
+    await this.pool.disposeAll();
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -270,14 +375,40 @@ export class OpenCodeDriver implements AgentDriver {
       const message = err instanceof Error ? err.message : String(err);
       return { ...base, error: `opencode --version failed: ${message}` };
     }
-    const home = opts.userHomeDir ?? os.homedir();
-    const authPath = path.join(home, '.local', 'share', 'opencode', 'auth.json');
+    const home = opts.userHomeDir ?? this.userHomeDir ?? os.homedir();
+    const xdgData = typeof env['XDG_DATA_HOME'] === 'string' && env['XDG_DATA_HOME'].trim().length > 0
+      ? env['XDG_DATA_HOME'].trim()
+      : null;
+    const xdgAuthPath = xdgData !== null ? path.join(xdgData, 'opencode', 'auth.json') : null;
+    const defaultAuthPath = path.join(home, '.local', 'share', 'opencode', 'auth.json');
+    let authStatus: AdapterDoctorStatus['authStatus'] = 'unknown';
+    let credentialSource: string | undefined;
+    if (xdgAuthPath !== null && fs.existsSync(xdgAuthPath)) {
+      authStatus = 'authenticated';
+      credentialSource = '$XDG_DATA_HOME/opencode/auth.json';
+    } else if (fs.existsSync(defaultAuthPath)) {
+      authStatus = 'authenticated';
+      credentialSource = '~/.local/share/opencode/auth.json';
+    } else {
+      for (const envKey of OPENCODE_PROVIDER_API_KEY_ENVS) {
+        const val = env[envKey];
+        if (typeof val === 'string' && val.trim().length > 0) {
+          authStatus = 'authenticated';
+          credentialSource = `env:${envKey}`;
+          break;
+        }
+      }
+    }
+    const configuredModel = readConfiguredOpenCodeModel(env, home);
+    const availableModels = configuredModel !== null ? [configuredModel] : [];
     const status: AdapterDoctorStatus = {
       ...base,
       installed: true,
       executablePath: resolved.binary,
       version: parseOpenCodeVersion(stdout),
-      ...(fs.existsSync(authPath) ? { authStatus: 'authenticated' as const, credentialSource: '~/.local/share/opencode/auth.json' } : {}),
+      authStatus,
+      ...(credentialSource !== undefined ? { credentialSource } : {}),
+      availableModels,
     };
     return status;
   }
@@ -313,6 +444,10 @@ export class OpenCodeDriver implements AgentDriver {
     };
 
     const result = this.runTurn(rt, resumeId, model);
+    this.inFlight.set(req.runId, { rt, done: result });
+    void result.finally(() => {
+      this.inFlight.delete(req.runId);
+    });
 
     return {
       runId: req.runId,
@@ -413,6 +548,7 @@ export class OpenCodeDriver implements AgentDriver {
       if (signal !== undefined) {
         signal.removeEventListener('abort', onExternalAbort);
       }
+      this.inFlight.delete(rt.req.runId);
       this.broker.expirePendingForRun(rt.req.runId, 'opencode turn ended.');
     }
   }
@@ -437,6 +573,7 @@ export class OpenCodeDriver implements AgentDriver {
     resumeId: string | undefined,
     model: string | undefined,
     baseline: WorkspaceBaseline | null,
+    allowPooledReuse = true,
   ): Promise<DriverTurnResult> {
     const queue = rt.queue;
     let terminal: OpenCodeTerminal | null = null;
@@ -468,117 +605,191 @@ export class OpenCodeDriver implements AgentDriver {
       return { kind: 'process_exited', exit: processExited };
     };
 
-    // Fresh password per serve process. Registered as a live secret until the client is disposed
-    // (`onPasswordRetired`), so the daemon's route-error stderr line can redact it by exact value.
-    const servePassword = OpenCodeServeClient.generatePassword();
-    const client = new OpenCodeServeClient(
-      {
-        supervisor: this.supervisor,
-        runId: `${rt.req.runId}_serve`,
-        binary,
-        cwd: rt.cwd,
-        env: rt.env,
-        readyTimeoutMs: this.readyMs,
-        httpTimeoutMs: this.httpMs,
-        graceMs: STOP_GRACE_MS,
-        username: this.username,
-        onSseFrame: (frame) => {
-          if (frameLog === null) {
-            return;
-          }
-          const evt = parseSseJson<OpenCodeSseEvent>(frame);
-          if (evt === null) {
-            return;
-          }
-          // Every normalized SSE frame is appended to <logsDir>/<runId>/driver-events.jsonl
-          // and the resulting pointer is what tool events carry as rawPointer.
-          const rawPointer = frameLog.append('sse', evt);
-          const mapped = mapServeEvent(evt, rawPointer, {
-            runId: rt.req.runId,
-            sessionId: rt.req.sessionId,
-            sessionIdFilter: currentSession,
-            state: mapperState,
-          });
-          if (mapped.kind === 'events') {
-            if (mapped.stopReason !== undefined) {
-              rt.stopReason = mapped.stopReason;
-            }
-            for (const ev of mapped.events) {
-              if (ev.type === 'text_delta') {
-                rt.text += ev.delta;
-              } else if (ev.type === 'usage_updated') {
-                rt.usage = usageFromEvent(ev);
-              }
-              queue.push(ev);
-            }
-          } else if (mapped.kind === 'permission') {
-            void this.handlePermissionAsked(rt, client, mapped.record);
-          } else if (mapped.kind === 'terminal' && terminal === null) {
-            terminal = mapped.terminal;
-            for (const w of terminalWaiters) {
-              w(mapped.terminal);
-            }
-            terminalWaiters = [];
-          }
-        },
-        onStderrChunk: (chunk) => {
-          rt.stderrTail = (rt.stderrTail + chunk.toString('utf8')).slice(-STDERR_TAIL_BYTES);
-        },
-        onProcessExit: (exit) => {
-          processExited = exit;
-          for (const w of exitWaiters) {
-            w();
-          }
-          exitWaiters = [];
-        },
-        onPasswordRetired: this.liveSecrets.add(servePassword),
-      },
-      servePassword,
-    );
+    const usePool = this.persistentSessionPool && rt.req.persistentSession !== false;
+    const opencodeConfig =
+      typeof rt.env['OPENCODE_CONFIG'] === 'string' && rt.env['OPENCODE_CONFIG'].trim().length > 0
+        ? rt.env['OPENCODE_CONFIG'].trim()
+        : undefined;
+    const fingerprint = usePool
+      ? computeSessionProcessFingerprint({
+          parts: {
+            binary,
+            cwd: rt.cwd,
+            username: this.username,
+            fakeScenario: rt.env['FAKE_OPENCODE_SCENARIO'] ?? null,
+            opencodeConfig: opencodeConfig ?? null,
+            opencodeConfigContent: rt.env['OPENCODE_CONFIG_CONTENT'] ?? null,
+          },
+          configFilePaths: [opencodeConfig],
+        })
+      : '';
 
-    try {
-      await client.start();
-    } catch (err) {
-      await client.dispose();
-      const exited = client.exit;
-      rt.exitCode = exited?.exitCode ?? null;
-      const exitStderr = exited !== null ? readStderrTail(exited.stderrPath, client.stderrTail) : client.stderrTail;
-      const missing =
-        isOpenCodeBinaryMissing(err, rt.exitCode, client.stderrTail) ||
-        (exited !== null && isOpenCodeBinaryMissing(null, exited.exitCode, exitStderr));
-      if (missing) {
-        rt.exitCode = null;
-        throw new Error(describeOpenCodeBinaryMissing(binary));
+    const buildTurnHandlers = (getClient: () => OpenCodeServeClient): OpenCodeServeTurnHandlers => ({
+      onSseFrame: (frame) => {
+        if (frameLog === null) {
+          return;
+        }
+        const evt = parseSseJson<OpenCodeSseEvent>(frame);
+        if (evt === null) {
+          return;
+        }
+        // Every normalized SSE frame is appended to <logsDir>/<runId>/driver-events.jsonl
+        // and the resulting pointer is what tool events carry as rawPointer.
+        const rawPointer = frameLog.append('sse', evt);
+        const mapped = mapServeEvent(evt, rawPointer, {
+          runId: rt.req.runId,
+          sessionId: rt.req.sessionId,
+          sessionIdFilter: currentSession,
+          state: mapperState,
+        });
+        if (mapped.kind === 'events') {
+          if (mapped.stopReason !== undefined) {
+            rt.stopReason = mapped.stopReason;
+          }
+          for (const ev of mapped.events) {
+            if (ev.type === 'text_delta') {
+              rt.text += ev.delta;
+            } else if (ev.type === 'usage_updated') {
+              rt.usage = usageFromEvent(ev);
+            }
+            queue.push(ev);
+          }
+        } else if (mapped.kind === 'permission') {
+          void this.handlePermissionAsked(rt, getClient(), mapped.record);
+        } else if (mapped.kind === 'terminal' && terminal === null) {
+          terminal = mapped.terminal;
+          for (const w of terminalWaiters) {
+            w(mapped.terminal);
+          }
+          terminalWaiters = [];
+        }
+      },
+      onStderrChunk: (chunk) => {
+        rt.stderrTail = (rt.stderrTail + chunk.toString('utf8')).slice(-STDERR_TAIL_BYTES);
+      },
+      onProcessExit: (exit) => {
+        processExited = exit;
+        for (const w of exitWaiters) {
+          w();
+        }
+        exitWaiters = [];
+      },
+    });
+
+    let pooled: OpenCodePersistentProcess | null =
+      usePool && allowPooledReuse
+        ? await this.pool.acquire(
+            rt.req.sessionId,
+            fingerprint,
+            (entry) => resumeId === undefined || entry.nativeSessionId === resumeId,
+          )
+        : null;
+    const reused = pooled !== null;
+    let client: OpenCodeServeClient;
+
+    if (pooled !== null) {
+      client = pooled.client;
+      const rotated = client.rotateLogs(rt.req.runId);
+      currentSession = pooled.nativeSessionId;
+      rt.nativeSessionId = sanitizeNativeSessionId(pooled.nativeSessionId);
+      rt.processRunId = client.runId;
+      rt.logPath = rotated.logPath;
+      rt.stderrPath = rotated.stderrPath;
+      client.setTurnHandlers(buildTurnHandlers(() => client));
+      try {
+        this.onProcessSpawned?.({
+          processRunId: client.runId,
+          driverRunId: rt.req.runId,
+          logPath: rt.logPath ?? '',
+          stderrPath: rt.stderrPath ?? '',
+        });
+      } catch {
+        // Observer failures are isolated.
       }
-      throw this.classifyStartupError(err, client.stderrTail, binary);
+    } else {
+      // Fresh password per serve process. Registered as a live secret until the client is disposed
+      // (`onPasswordRetired`), so the daemon's route-error stderr line can redact it by exact value.
+      const servePassword = OpenCodeServeClient.generatePassword();
+      let createdClient!: OpenCodeServeClient;
+      const handlers = buildTurnHandlers(() => createdClient);
+      createdClient = new OpenCodeServeClient(
+        {
+          supervisor: this.supervisor,
+          runId: `${rt.req.runId}_serve`,
+          binary,
+          cwd: rt.cwd,
+          env: rt.env,
+          readyTimeoutMs: this.readyMs,
+          httpTimeoutMs: this.httpMs,
+          graceMs: STOP_GRACE_MS,
+          username: this.username,
+          onSseFrame: handlers.onSseFrame,
+          onStderrChunk: handlers.onStderrChunk,
+          onProcessExit: handlers.onProcessExit,
+          onPasswordRetired: this.liveSecrets.add(servePassword),
+        },
+        servePassword,
+      );
+      client = createdClient;
+
+      try {
+        await client.start();
+      } catch (err) {
+        await client.dispose();
+        const exited = client.exit;
+        rt.exitCode = exited?.exitCode ?? null;
+        const exitStderr = exited !== null ? readStderrTail(exited.stderrPath, client.stderrTail) : client.stderrTail;
+        const missing =
+          isOpenCodeBinaryMissing(err, rt.exitCode, client.stderrTail) ||
+          (exited !== null && isOpenCodeBinaryMissing(null, exited.exitCode, exitStderr));
+        if (missing) {
+          rt.exitCode = null;
+          throw new Error(describeOpenCodeBinaryMissing(binary));
+        }
+        throw this.classifyStartupError(err, client.stderrTail, binary);
+      }
+
+      rt.processRunId = client.runId;
+      rt.logPath = client.logPath;
+      rt.stderrPath = client.stderrPath;
     }
 
     let outcome: TerminalOutcome;
     try {
-      rt.processRunId = client.runId;
-      rt.logPath = client.logPath;
-      rt.stderrPath = client.stderrPath;
-      if (client.logPath !== null) {
-        frameLog = DriverFrameLog.open(client.logPath);
+      if (rt.logPath !== null) {
+        frameLog = DriverFrameLog.open(rt.logPath);
       }
 
       if (rt.abortRequested || rt.timedOut) {
+        if (reused && pooled !== null) {
+          client.clearTurnHandlers();
+          await this.pool.release(rt.req.sessionId, pooled, true);
+          pooled = null;
+        }
         throw new AbortedError();
       }
-      // Subscribe BEFORE prompting so no event for this turn can be missed.
-      client.startEventStream();
-      let session: OpenCodeSessionInfo;
-      if (resumeId !== undefined) {
-        const existing = await client.getSession(resumeId);
-        if (existing === null) {
-          throw new OpenCodeServeError('HTTP_ERROR', `Session not found: ${resumeId}`, 404);
+
+      // Subscribe and await HTTP 200 SSE readiness BEFORE prompting so no early event can race.
+      await client.startEventStreamAndWaitReady(Math.min(this.httpMs, 3000));
+
+      if (!reused) {
+        let session: OpenCodeSessionInfo;
+        if (resumeId !== undefined) {
+          const existing = await client.getSession(resumeId);
+          if (existing === null) {
+            throw new OpenCodeServeError('HTTP_ERROR', `Session not found: ${resumeId}`, 404);
+          }
+          session = existing;
+        } else {
+          session = await client.createSession({ title: rt.req.sessionId });
         }
-        session = existing;
-      } else {
-        session = await client.createSession({ title: rt.req.sessionId });
+        currentSession = session.id;
+        rt.nativeSessionId = sanitizeNativeSessionId(session.id);
+        if (usePool) {
+          pooled = new OpenCodePersistentProcess(fingerprint, client, session.id);
+          await this.pool.register(rt.req.sessionId, pooled);
+        }
       }
-      currentSession = session.id;
-      rt.nativeSessionId = sanitizeNativeSessionId(session.id);
 
       queue.push(createCanonicalEvent({
         type: 'turn_started',
@@ -589,22 +800,45 @@ export class OpenCodeDriver implements AgentDriver {
         timestamp: nowIso(),
       }));
 
-      await client.promptAsync(session.id, rt.req.prompt);
+      await client.promptAsync(currentSession!, rt.req.prompt, model);
       outcome = await Promise.race([waitTerminal(), waitForAbort(), waitForProcessExit()]);
     } catch (err) {
-      await client.dispose();
-      rt.exitCode = client.exit?.exitCode ?? null;
       frameLog?.close();
+      frameLog = null;
+      await client.dispose();
+      if (pooled !== null) {
+        await this.pool.release(rt.req.sessionId, pooled, false);
+        pooled = null;
+      }
+      // If a warm pooled `opencode serve` died between turns before `promptAsync` succeeded,
+      // respawn a fresh serve process once instead of degrading to `opencode run`.
+      const isWarmTransportError =
+        reused &&
+        !rt.abortRequested &&
+        !rt.timedOut &&
+        !(err instanceof OpenCodeServeError && err.status !== null && err.status >= 400 && err.status < 500);
+      if (isWarmTransportError) {
+        rt.stderrTail = '';
+        rt.exitCode = null;
+        rt.processRunId = null;
+        rt.logPath = null;
+        rt.stderrPath = null;
+        return this.runServeTurn(rt, binary, resumeId, model, baseline, false);
+      }
+      rt.exitCode = client.exit?.exitCode ?? null;
       throw err;
     }
 
     if (outcome.kind === 'process_exited') {
       // The serve process died. A terminal SSE event queued before the exit
       // observation still wins; otherwise this is a mid-turn crash.
+      await client.dispose();
+      if (pooled !== null) {
+        await this.pool.release(rt.req.sessionId, pooled, false);
+      }
+      rt.exitCode = client.exit?.exitCode ?? outcome.exit?.exitCode ?? null;
+      frameLog?.close();
       if (terminal === null) {
-        await client.dispose();
-        rt.exitCode = client.exit?.exitCode ?? outcome.exit?.exitCode ?? null;
-        frameLog?.close();
         if (rt.timedOut && !rt.userAborted) {
           return this.finishTimedOut(rt);
         }
@@ -623,9 +857,6 @@ export class OpenCodeDriver implements AgentDriver {
         rt.stopReason = 'error';
         return this.finishFailed(rt, reason, message);
       }
-      await client.dispose();
-      rt.exitCode = client.exit?.exitCode ?? outcome.exit?.exitCode ?? null;
-      frameLog?.close();
       return this.finishFromTerminal(rt, terminal, baseline);
     }
 
@@ -638,8 +869,20 @@ export class OpenCodeDriver implements AgentDriver {
           // server may already be gone
         }
       }
-      const settled = await Promise.race([waitTerminal(), sleep(1500).then(() => null)]);
+      let abortGraceTimer: ReturnType<typeof setTimeout> | undefined;
+      const settled = await Promise.race([
+        waitTerminal(),
+        new Promise<null>((resolve) => {
+          abortGraceTimer = setTimeout(() => resolve(null), 1500);
+        }),
+      ]);
+      if (abortGraceTimer !== undefined) {
+        clearTimeout(abortGraceTimer);
+      }
       await client.dispose();
+      if (pooled !== null) {
+        await this.pool.release(rt.req.sessionId, pooled, false);
+      }
       rt.exitCode = null;
       frameLog?.close();
       if (rt.timedOut && !rt.userAborted) {
@@ -648,9 +891,24 @@ export class OpenCodeDriver implements AgentDriver {
       return this.finishAborted(rt, settled !== null && settled.kind === 'terminal' ? settled.terminal : null);
     }
 
+    frameLog?.close();
+    if (usePool && pooled !== null) {
+      if (outcome.terminal.kind === 'idle') {
+        const result = await this.finishCompleted(rt, baseline);
+        const keepWarm = result.status === 'completed' && client.isAlive;
+        if (keepWarm) {
+          client.clearTurnHandlers();
+        }
+        await this.pool.release(rt.req.sessionId, pooled, keepWarm);
+        return result;
+      }
+      await this.pool.release(rt.req.sessionId, pooled, false);
+      rt.exitCode = client.exit?.exitCode ?? null;
+      return this.finishFromTerminal(rt, outcome.terminal, baseline);
+    }
+
     await client.dispose();
     rt.exitCode = client.exit?.exitCode ?? null;
-    frameLog?.close();
     return this.finishFromTerminal(rt, outcome.terminal, baseline);
   }
 
@@ -738,7 +996,7 @@ export class OpenCodeDriver implements AgentDriver {
   }
 
   // ---------------------------------------------------------------------------------------------
-  // Fallback: opencode run --format json [--session <id>] [-m model] -  (prompt on stdin)
+  // Fallback: opencode run --format json [--session <id>] [-m model]  (prompt on piped stdin)
   // ---------------------------------------------------------------------------------------------
 
   buildRunArgs(resumeId: string | undefined, model: string | undefined): string[] {
@@ -748,7 +1006,6 @@ export class OpenCodeDriver implements AgentDriver {
       'json',
       ...(resumeId !== undefined ? buildSafeResumeArgs('opencode', resumeId) : []),
       ...(model !== undefined ? ['-m', model] : []),
-      '-',
     ];
   }
 

@@ -7,6 +7,7 @@ import type { StatePaths } from '../config/state-paths.js';
 import { SqliteStore } from '../db/sqlite-store.js';
 import {
   type PlanStartupReconciliationResult,
+  reconcilePendingPermissionsOnStartup,
   reconcilePlansOnStartup,
 } from '../planner/startup-reconciler.js';
 import { resolveListenConfig } from '../security/loopback.js';
@@ -137,6 +138,11 @@ export async function startDaemonRuntime(
       executionPlansRepo: store.repos.executionPlans,
       subtasksRepo: store.repos.subtasks,
       subtaskRunsRepo: store.repos.subtaskRuns,
+      processRunsRepo: store.repos.processRuns,
+      eventBus,
+    });
+    reconcilePendingPermissionsOnStartup({
+      permissionRequestsRepo: store.repos.permissionRequests,
       processRunsRepo: store.repos.processRuns,
       eventBus,
     });

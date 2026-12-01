@@ -104,6 +104,13 @@ export function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
+export interface CodexTurnHandlers {
+  readonly onNotification: (notification: CodexNotificationMessage, frame: StdoutLineFrame) => void;
+  readonly onServerRequest: (request: CodexServerRequestMessage, frame: StdoutLineFrame) => void;
+  readonly onStderrChunk?: (chunk: Buffer) => void;
+  readonly onTransportClosed?: (exit: ManagedExitResult | null) => void;
+}
+
 export class CodexAppServerClient {
   readonly runId: string;
   private readonly options: CodexAppServerClientOptions;
@@ -114,16 +121,36 @@ export class CodexAppServerClient {
   private exitResult: ManagedExitResult | null = null;
   /** Resolves once the spawned process exited and the correlator was closed (never rejects). */
   private exitWatch: Promise<void> | null = null;
+  private handlers: CodexTurnHandlers;
 
   constructor(options: CodexAppServerClientOptions) {
     this.options = options;
     this.runId = options.runId;
+    this.handlers = {
+      onNotification: options.onNotification,
+      onServerRequest: options.onServerRequest,
+      ...(options.onStderrChunk !== undefined ? { onStderrChunk: options.onStderrChunk } : {}),
+      ...(options.onTransportClosed !== undefined ? { onTransportClosed: options.onTransportClosed } : {}),
+    };
     this.client = new JsonRpcLineClient<StdoutLineFrame>({
       defaultRequestTimeoutMs: options.requestTimeoutMs,
-      onNotification: (n, frame) => this.options.onNotification(n, frame),
-      onServerRequest: (r, frame) => this.options.onServerRequest(r, frame),
+      onNotification: (n, frame) => this.handlers.onNotification(n, frame),
+      onServerRequest: (r, frame) => this.handlers.onServerRequest(r, frame),
       onInvalidLine: options.onInvalidLine,
     });
+  }
+
+  /** Replaces active per-turn notification/approval/exit handlers for persistent multi-turn reuse. */
+  setTurnHandlers(handlers: CodexTurnHandlers): void {
+    this.handlers = handlers;
+  }
+
+  /** Resets active turn handlers to no-ops while this persistent client sits idle in the pool. */
+  clearTurnHandlers(): void {
+    this.handlers = {
+      onNotification: () => {},
+      onServerRequest: () => {},
+    };
   }
 
   get pid(): number | null {
@@ -138,6 +165,13 @@ export class CodexAppServerClient {
     return this.handle?.stderrPath ?? null;
   }
 
+  rotateLogs(nextRunId: string): { readonly logPath: string | null; readonly stderrPath: string | null } {
+    if (this.handle?.rotateLogs !== undefined) {
+      return this.handle.rotateLogs(nextRunId);
+    }
+    return { logPath: this.logPath, stderrPath: this.stderrPath };
+  }
+
   /** Last 4 KiB of child stderr (used for crash / binary-missing diagnostics). */
   get stderrTail(): string {
     return this.stderrBuffer;
@@ -145,6 +179,10 @@ export class CodexAppServerClient {
 
   get isDisposed(): boolean {
     return this.disposed;
+  }
+
+  get isAlive(): boolean {
+    return !this.disposed && this.exitResult === null && this.handle !== null;
   }
 
   /** The managed process exit result once `close()`/`kill()` completed (`null` before). */
@@ -168,7 +206,7 @@ export class CodexAppServerClient {
         },
         onStderrChunk: (chunk) => {
           this.stderrBuffer = (this.stderrBuffer + chunk.toString('utf8')).slice(-4096);
-          this.options.onStderrChunk?.(chunk);
+          this.handlers.onStderrChunk?.(chunk);
         },
       });
     } catch (err) {
@@ -198,7 +236,7 @@ export class CodexAppServerClient {
         // Transport is gone: reject any still-pending request immediately
         // instead of letting it wait out its full timeout.
         this.client.close();
-        this.options.onTransportClosed?.(this.exitResult);
+        this.handlers.onTransportClosed?.(this.exitResult);
       });
     this.exitWatch = exitWatch;
 
@@ -237,12 +275,16 @@ export class CodexAppServerClient {
     readonly model?: string;
     readonly approvalPolicy?: CodexApprovalPolicy;
     readonly sandbox?: CodexSandboxMode;
+    readonly developerInstructions?: string;
   }): Promise<CodexThreadHandle> {
     const result = await this.client.request(this.write.bind(this), CODEX_APP_SERVER_METHOD_THREAD_START, {
       cwd: params.cwd,
       ...(params.model !== undefined ? { model: params.model } : {}),
       ...(params.approvalPolicy !== undefined ? { approvalPolicy: params.approvalPolicy } : {}),
       ...(params.sandbox !== undefined ? { sandbox: params.sandbox } : {}),
+      ...(params.developerInstructions !== undefined && params.developerInstructions.trim().length > 0
+        ? { developerInstructions: params.developerInstructions }
+        : {}),
     });
     return toThreadHandle(result, false);
   }
@@ -253,6 +295,7 @@ export class CodexAppServerClient {
     readonly model?: string;
     readonly approvalPolicy?: CodexApprovalPolicy;
     readonly sandbox?: CodexSandboxMode;
+    readonly developerInstructions?: string;
   }): Promise<CodexThreadHandle> {
     const result = await this.client.request(this.write.bind(this), CODEX_APP_SERVER_METHOD_THREAD_RESUME, {
       threadId: params.threadId,
@@ -260,6 +303,9 @@ export class CodexAppServerClient {
       ...(params.model !== undefined ? { model: params.model } : {}),
       ...(params.approvalPolicy !== undefined ? { approvalPolicy: params.approvalPolicy } : {}),
       ...(params.sandbox !== undefined ? { sandbox: params.sandbox } : {}),
+      ...(params.developerInstructions !== undefined && params.developerInstructions.trim().length > 0
+        ? { developerInstructions: params.developerInstructions }
+        : {}),
     });
     return toThreadHandle(result, true);
   }

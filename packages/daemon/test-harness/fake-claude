@@ -314,10 +314,9 @@ async function main() {
   process.on('SIGINT', () => handleSignal('SIGINT'));
 
   async function emitInitIfNeeded() {
-    if (emittedInit || opts.outputFormat !== 'stream-json') {
+    if (opts.outputFormat !== 'stream-json') {
       return;
     }
-    emittedInit = true;
     const defaultTools = computeActiveTools(opts);
     await writeJsonLine({
       type: 'system',
@@ -348,30 +347,32 @@ async function main() {
       return;
     }
 
-    if (thinking) {
-      await writeJsonLine({
-        type: 'stream_event',
-        session_id: sessionId,
-        event: {
-          type: 'content_block_delta',
-          index: 0,
-          delta: { type: 'thinking_delta', thinking },
-        },
-      });
-    }
+    if (opts.includePartialMessages) {
+      if (thinking) {
+        await writeJsonLine({
+          type: 'stream_event',
+          session_id: sessionId,
+          event: {
+            type: 'content_block_delta',
+            index: 0,
+            delta: { type: 'thinking_delta', thinking },
+          },
+        });
+      }
 
-    const mid = Math.max(1, Math.floor(text.length / 2));
-    const chunks = text.length > 4 ? [text.slice(0, mid), text.slice(mid)] : [text];
-    for (const chunk of chunks) {
-      await writeJsonLine({
-        type: 'stream_event',
-        session_id: sessionId,
-        event: {
-          type: 'content_block_delta',
-          index: 1,
-          delta: { type: 'text_delta', text: chunk },
-        },
-      });
+      const mid = Math.max(1, Math.floor(text.length / 2));
+      const chunks = text.length > 4 ? [text.slice(0, mid), text.slice(mid)] : [text];
+      for (const chunk of chunks) {
+        await writeJsonLine({
+          type: 'stream_event',
+          session_id: sessionId,
+          event: {
+            type: 'content_block_delta',
+            index: 1,
+            delta: { type: 'text_delta', text: chunk },
+          },
+        });
+      }
     }
 
     const contentBlocks = [];
@@ -840,7 +841,7 @@ async function main() {
       }
 
       if (scenario === 'stale-session') {
-        if (hasResumeArg) {
+        if (hasResumeArg || turnIndex > 0) {
           const msg =
             scenarioCfg.errorMessage || `No conversation found with session ID: ${sessionId}`;
           if (opts.outputFormat === 'stream-json') {

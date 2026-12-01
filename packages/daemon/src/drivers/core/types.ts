@@ -197,6 +197,12 @@ export interface DriverTurnRequest {
   readonly channelId?: string | null;
   readonly subtaskId?: string | null;
   readonly agentId?: string | null;
+  /**
+   * Whether this turn may acquire/retain a warm process in the driver's persistent session pool
+   * (when the driver was constructed with `persistentSessionPool: true`). Defaults to `true`;
+   * callers pass `false` for ephemeral one-shot runs without an explicit reusable `sessionId`.
+   */
+  readonly persistentSession?: boolean;
   /** Optional abort signal cancelling the turn cleanly. */
   readonly signal?: AbortSignal;
 }
@@ -251,4 +257,5 @@ export interface AgentDriver {
     reason?: string,
   ): Promise<void>;
   disposeSession(sessionId: string): Promise<void>;
+  disposeAll?(): Promise<void>;
 }

@@ -48,6 +48,7 @@ const PI_VALUE_FLAGS = new Set([
 
 function parseArgs(argv) {
   const opts = {
+    help: false,
     version: false,
     listModels: false,
     mode: 'text',
@@ -78,6 +79,10 @@ function parseArgs(argv) {
       continue;
     }
     switch (arg) {
+      case '--help':
+      case '-h':
+        opts.help = true;
+        break;
       case '--version':
       case '-v':
         opts.version = true;
@@ -286,6 +291,27 @@ function computeActiveTools(opts) {
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
+
+  if (opts.help) {
+    const lines = [
+      'Usage: pi [options] [prompt]',
+      '  --mode <mode>                  Output mode (text, json)',
+      '  --session <path>               Session JSONL file path',
+      '  -m, --model <model>            Model identifier',
+      '  --tools <list>                 Comma-separated tool allowlist',
+      '  --no-tools                     Disable all tools',
+      '  -nc, --no-context-files        Skip AGENTS.md / context files',
+      '  -ne, --no-extensions           Skip extensions',
+      '  --no-mcp                       Disable MCP servers',
+      '  -p, --print                    Print response and exit',
+      '  --append-system-prompt <text>  Append text to system prompt',
+      '  --list-models                  List available models',
+      '  -v, --version                  Print version',
+      '  -h, --help                     Show help',
+    ];
+    await writeStreamChunk(process.stdout, `${lines.join('\n')}\n`);
+    process.exit(0);
+  }
 
   if (opts.version) {
     await writeStreamChunk(process.stdout, '0.35.0 (fake-pi)\n');

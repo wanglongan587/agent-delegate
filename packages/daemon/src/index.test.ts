@@ -182,7 +182,6 @@ describe('M1 Workspace & ADR 0001 Compliance Suite', () => {
       'Vite',
       'Tailwind CSS',
       'shadcn/ui',
-      '百行内纯 Node 转发脚本',
     ]) {
       assert.equal(
         specText.includes(legacyToken),

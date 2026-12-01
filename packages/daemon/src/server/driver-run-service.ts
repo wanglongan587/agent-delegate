@@ -149,6 +149,8 @@ export interface DriverRunInternalOptions {
   readonly allowedMcpTools?: readonly string[];
   readonly allowWholeWorkspace?: boolean;
   readonly suppressBusEvents?: boolean;
+  /** Optional per-run live process observer fired as soon as this run owns a spawned/reused CLI process. */
+  readonly onProcessSpawned?: (info: DriverProcessSpawnInfo) => void;
 }
 
 const PLANNER_RESTRICTED_MCP_TOOL_SET: ReadonlySet<string> = new Set<string>(
@@ -294,6 +296,7 @@ interface RunRecord {
   usageOutputTokens: number;
   turnCounted: boolean;
   readonly suppressBusEvents: boolean;
+  readonly onProcessSpawned?: (info: DriverProcessSpawnInfo) => void;
   readonly completionPromise: Promise<DriverRunCompletion>;
   readonly resolveCompletion: (completion: DriverRunCompletion) => void;
 }
@@ -582,6 +585,7 @@ export class DriverRunService {
     const combinedSkillPaths = [...dedupedSkillIdDirs, ...explicitSkillPaths];
 
     const runId = this.idGenerator();
+    const hasExplicitSession = req.sessionId !== undefined && req.sessionId.trim().length > 0;
     const sessionId = req.sessionId ?? `sess_${this.idGenerator()}`;
     const channelId = req.channelId ?? null;
     const effectiveCwd = req.cwd ?? workspace?.repoPath ?? this.defaultCwd;
@@ -633,6 +637,17 @@ export class DriverRunService {
     // 4. Mount the sandbox (ALWAYS, even for --no-workspace / disableAllTools; the mounter handles disableAllTools).
     const baseUrl = this.getBaseUrl();
     let sb: Awaited<ReturnType<SandboxMounter['mountSession']>>;
+    const effectiveMcpSessionRole: McpSessionRole =
+      internalOpts?.mcpSessionRole ??
+      (retainedToken !== undefined ? this.mcpServer.getSession(sessionId)?.mcpSessionRole : undefined) ??
+      'executor';
+    const plannerReadOnlyExtraDirs =
+      effectiveMcpSessionRole === 'planner' &&
+      req.readOnly === true &&
+      this.statePaths !== undefined
+        ? [this.statePaths.worktreesDir]
+        : undefined;
+
     try {
       sb = await this.mounter.mountSession({
         sessionId,
@@ -660,6 +675,7 @@ export class DriverRunService {
         ...(effectiveModel !== undefined ? { model: effectiveModel } : {}),
         ...(req.disableAllTools !== undefined ? { disableAllTools: req.disableAllTools } : {}),
         ...(req.readOnly !== undefined ? { readOnly: req.readOnly } : {}),
+        ...(plannerReadOnlyExtraDirs !== undefined ? { readOnlyExtraDirs: plannerReadOnlyExtraDirs } : {}),
         trustMode: effectiveTrustMode,
         workspaceBound,
         ...(baseUrl.length > 0 ? { mcpUrl: `${baseUrl}/mcp` } : {}),
@@ -676,10 +692,6 @@ export class DriverRunService {
       throw err;
     }
 
-    const effectiveMcpSessionRole: McpSessionRole =
-      internalOpts?.mcpSessionRole ??
-      (retainedToken !== undefined ? this.mcpServer.getSession(sessionId)?.mcpSessionRole : undefined) ??
-      'executor';
     const effectiveAllowedMcpTools = resolveAllowedMcpToolsForRole(
       effectiveMcpSessionRole,
       internalOpts?.allowedMcpTools,
@@ -775,6 +787,9 @@ export class DriverRunService {
       usageOutputTokens: 0,
       turnCounted: false,
       suppressBusEvents: internalOpts?.suppressBusEvents === true,
+      ...(internalOpts?.onProcessSpawned !== undefined
+        ? { onProcessSpawned: internalOpts.onProcessSpawned }
+        : {}),
       completionPromise,
       resolveCompletion,
     };
@@ -830,6 +845,7 @@ export class DriverRunService {
         ...(sb.mcpUrl !== undefined ? { mcpEndpointUrl: sb.mcpUrl } : {}),
         sessionMcpToken: sb.sessionMcpToken,
         env: mergeOperatorBinaryOverrides(sb.env, process.env, [this.daemonToken, sb.sessionMcpToken]),
+        persistentSession: hasExplicitSession && this.keepCompletedSessions,
         signal: abortController.signal,
       });
     } catch (err) {
@@ -890,7 +906,9 @@ export class DriverRunService {
     if (this.disposed) {
       return;
     }
-    const record = this.liveProcessRuns.get(info.processRunId);
+    const record =
+      (info.driverRunId !== undefined ? this.runs.get(info.driverRunId) : undefined) ??
+      this.liveProcessRuns.get(info.processRunId);
     if (record === undefined || isTerminalDriverRunStatus(record.status)) {
       return;
     }
@@ -902,6 +920,11 @@ export class DriverRunService {
     } catch {
       // Best-effort: the session may already be revoked (concurrent terminal/disposal). The run
       // detail still reports the live identity; permission behaviour is unchanged.
+    }
+    try {
+      record.onProcessSpawned?.(info);
+    } catch {
+      // Isolate per-run spawn observer failures.
     }
     this.onDriverProcessSpawned?.(record.runId, info);
   }
@@ -972,6 +995,23 @@ export class DriverRunService {
     }
   }
 
+  private async finalizeWithCleanup(
+    record: RunRecord,
+    status: DriverRunStatus,
+    error: string | null,
+    result?: DriverTurnResult,
+  ): Promise<void> {
+    const keepSession = this.keepCompletedSessions && status === 'completed';
+    if (!keepSession) {
+      try {
+        await this.registry.get(record.adapterId)?.disposeSession(record.sessionId);
+      } catch {
+        // Best-effort pool cleanup when MCP session is revoked.
+      }
+    }
+    this.finalize(record, status, error, result);
+  }
+
   private async awaitResult(
     record: RunRecord,
     handle: DriverTurnHandle,
@@ -986,7 +1026,7 @@ export class DriverRunService {
       result = await handle.result;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      this.finalize(record, 'failed', message);
+      await this.finalizeWithCleanup(record, 'failed', message);
       return;
     }
 
@@ -998,7 +1038,12 @@ export class DriverRunService {
     const driverReportedOutOfScope = result.outOfScopePaths ?? [];
     if (driverReportedOutOfScope.length > 0) {
       record.policyFailureKind = 'allow_paths_violation';
-      this.finalize(record, 'failed', `Out-of-scope edits detected: ${driverReportedOutOfScope.join(', ')}`, result);
+      await this.finalizeWithCleanup(
+        record,
+        'failed',
+        `Out-of-scope edits detected: ${driverReportedOutOfScope.join(', ')}`,
+        result,
+      );
       return;
     }
 
@@ -1023,7 +1068,7 @@ export class DriverRunService {
         );
         if (!verification.ok && verification.outOfScopePaths.length > 0) {
           record.policyFailureKind = 'allow_paths_violation';
-          this.finalize(
+          await this.finalizeWithCleanup(
             record,
             'failed',
             `Out-of-scope edits detected: ${verification.outOfScopePaths.join(', ')}`,
@@ -1034,7 +1079,7 @@ export class DriverRunService {
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         record.policyFailureKind = 'allow_paths_violation';
-        this.finalize(record, 'failed', `allow_paths verification failed: ${message}`, result);
+        await this.finalizeWithCleanup(record, 'failed', `allow_paths verification failed: ${message}`, result);
         return;
       }
     }
@@ -1046,13 +1091,18 @@ export class DriverRunService {
 
     // Daemon-side timeout is authoritative over whatever the driver reports after being aborted.
     if (record.timedOut) {
-      this.finalize(record, 'timed_out', `Driver run timed out after ${String(req.timeoutMs)}ms.`, result);
+      await this.finalizeWithCleanup(
+        record,
+        'timed_out',
+        `Driver run timed out after ${String(req.timeoutMs)}ms.`,
+        result,
+      );
       return;
     }
 
     // If abort was requested, the terminal status is always 'aborted' regardless of what the driver reported.
     if (record.abortRequested) {
-      this.finalize(record, 'aborted', result.errorMessage ?? 'Run aborted.', result);
+      await this.finalizeWithCleanup(record, 'aborted', result.errorMessage ?? 'Run aborted.', result);
       return;
     }
 
@@ -1061,7 +1111,7 @@ export class DriverRunService {
     // authorization it asked for, so it finalizes `failed` with the denial as the error.
     if (record.permissionDenied && result.status === 'completed') {
       record.policyFailureKind = 'permission_denied';
-      this.finalize(record, 'failed', 'Permission denied for this run.', result);
+      await this.finalizeWithCleanup(record, 'failed', 'Permission denied for this run.', result);
       return;
     }
 
@@ -1090,7 +1140,7 @@ export class DriverRunService {
         break;
     }
 
-    this.finalize(record, status, error, result);
+    await this.finalizeWithCleanup(record, status, error, result);
   }
 
   private transition(record: RunRecord, next: DriverRunStatus): void {
@@ -1379,6 +1429,9 @@ export class DriverRunService {
           // Best-effort teardown.
         }
       }),
+    );
+    await Promise.allSettled(
+      this.registry.list().map((driver) => Promise.resolve(driver.disposeAll?.())),
     );
     this.permissionBroker.disposeAll();
   }

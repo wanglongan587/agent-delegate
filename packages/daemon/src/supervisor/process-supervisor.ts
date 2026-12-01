@@ -102,6 +102,12 @@ export interface ManagedProcessHandle {
   readonly systemdUnit: string | null;
   readonly logPath: string;
   readonly stderrPath: string;
+  /**
+   * Seals the current per-turn `agent.jsonl` / `stderr.log` files and opens fresh private log
+   * files + byte-offset framer under `nextRunId` while keeping the underlying process alive.
+   * Used by persistent session process pools (ADR 0003) so each turn has immutable logs.
+   */
+  rotateLogs?(nextRunId: string): { readonly logPath: string; readonly stderrPath: string };
   writeStdin(chunk: string | Uint8Array): Promise<void>;
   closeStdin(): Promise<void>;
   stop(graceMs?: number): Promise<void>;
@@ -516,7 +522,10 @@ export class ProcessSupervisor {
     }
 
     const logFiles = prepareRunLogFiles(this.statePaths.logsDir, runId);
-    const { agentJsonlPath, stderrLogPath, stdoutWriter, stderrWriter } = logFiles;
+    let currentLogPath = logFiles.agentJsonlPath;
+    let currentStderrPath = logFiles.stderrLogPath;
+    let stdoutWriter = logFiles.stdoutWriter;
+    let stderrWriter = logFiles.stderrWriter;
 
     const closeLogWritersSafely = (): void => {
       try {
@@ -543,8 +552,8 @@ export class ProcessSupervisor {
         systemdUnit,
         command: [command, ...args],
         cwd,
-        logPath: agentJsonlPath,
-        stderrPath: stderrLogPath,
+        logPath: currentLogPath,
+        stderrPath: currentStderrPath,
         stopRequested: false,
         exitCode: null,
         signal: null,
@@ -569,20 +578,39 @@ export class ProcessSupervisor {
       });
     };
 
-    const framer = new ByteOffsetLineFramer({
-      filePath: agentJsonlPath,
-      maxLineBytes,
-      onLine: (frame) => {
-        if (spec.onStdoutLine !== undefined) {
-          enqueueCallback(() => spec.onStdoutLine!(frame));
-        }
-      },
-      onOversizedLine: (info) => {
-        if (spec.onOversizedStdoutLine !== undefined) {
-          enqueueCallback(() => spec.onOversizedStdoutLine!(info));
-        }
-      },
-    });
+    const createFramer = (filePath: string): ByteOffsetLineFramer =>
+      new ByteOffsetLineFramer({
+        filePath,
+        maxLineBytes,
+        onLine: (frame) => {
+          if (spec.onStdoutLine !== undefined) {
+            enqueueCallback(() => spec.onStdoutLine!(frame));
+          }
+        },
+        onOversizedLine: (info) => {
+          if (spec.onOversizedStdoutLine !== undefined) {
+            enqueueCallback(() => spec.onOversizedStdoutLine!(info));
+          }
+        },
+      });
+
+    let framer = createFramer(currentLogPath);
+
+    const rotateLogs = (nextRunId: string): { readonly logPath: string; readonly stderrPath: string } => {
+      const validatedNextRunId = EntityIdSchema.parse(nextRunId);
+      if (processExited) {
+        return { logPath: currentLogPath, stderrPath: currentStderrPath };
+      }
+      const nextFiles = prepareRunLogFiles(this.statePaths.logsDir, validatedNextRunId);
+      framer.flush();
+      closeLogWritersSafely();
+      currentLogPath = nextFiles.agentJsonlPath;
+      currentStderrPath = nextFiles.stderrLogPath;
+      stdoutWriter = nextFiles.stdoutWriter;
+      stderrWriter = nextFiles.stderrWriter;
+      framer = createFramer(currentLogPath);
+      return { logPath: currentLogPath, stderrPath: currentStderrPath };
+    };
 
     let child: ChildProcessByStdio<Writable, Readable, Readable>;
     try {
@@ -1086,8 +1114,8 @@ export class ProcessSupervisor {
         signal,
         timedOut,
         stopRequested,
-        logPath: agentJsonlPath,
-        stderrPath: stderrLogPath,
+        logPath: currentLogPath,
+        stderrPath: currentStderrPath,
         stdoutBytes: stdoutWriter.bytesWritten,
         stderrBytes: stderrWriter.bytesWritten,
         lineCount: framer.lineCount,
@@ -1108,8 +1136,13 @@ export class ProcessSupervisor {
       pid,
       pgid,
       systemdUnit,
-      logPath: agentJsonlPath,
-      stderrPath: stderrLogPath,
+      get logPath() {
+        return currentLogPath;
+      },
+      get stderrPath() {
+        return currentStderrPath;
+      },
+      rotateLogs,
       writeStdin,
       closeStdin,
       stop: async (overrideGraceMs?: number) => performStop(overrideGraceMs, false),

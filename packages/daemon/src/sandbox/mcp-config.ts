@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   CONTROL_CHAR_REGEX,
   DEFAULT_TRUST_MODE,
@@ -17,6 +19,29 @@ import { SandboxError } from './types.js';
 export const SESSION_MCP_TOKEN_BYTE_LENGTH = 32;
 export const SESSION_MCP_TOKEN_REGEX = /^[0-9a-f]{64}$/;
 export const DEFAULT_DAEMON_MCP_SERVER_NAME = 'agent-delegate';
+export type DaemonMcpTransport = 'streamable_http' | 'stdio';
+
+const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
+const FORBIDDEN_MULTILINE_CTRL_REGEX = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+
+/** Resolves the pure-Node `<100`-line stdio->HTTP MCP forwarder script path. */
+export function resolveMcpStdioBridgePath(): string {
+  return path.resolve(THIS_DIR, '../drivers/core/mcp-stdio-bridge.mjs');
+}
+
+export function resolveDaemonMcpTransport(
+  explicit: DaemonMcpTransport | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+): DaemonMcpTransport {
+  if (explicit === 'stdio' || explicit === 'streamable_http') {
+    return explicit;
+  }
+  const fromEnv = env['AGENT_DELEGATE_MCP_TRANSPORT']?.trim().toLowerCase();
+  if (fromEnv === 'stdio') {
+    return 'stdio';
+  }
+  return 'streamable_http';
+}
 
 export function constantTimeEquals(a: string, b: string): boolean {
   const hashA = crypto.createHash('sha256').update(a, 'utf8').digest();
@@ -197,9 +222,20 @@ function tomlBasicString(value: string, label: string): string {
   return JSON.stringify(value);
 }
 
+function tomlMultilineBasicString(value: string, label: string): string {
+  if (FORBIDDEN_MULTILINE_CTRL_REGEX.test(value)) {
+    throw new SandboxError(
+      'INVALID_MCP_URL',
+      `Refusing to serialize TOML ${label} containing forbidden control characters.`,
+    );
+  }
+  return JSON.stringify(value);
+}
+
 export interface BuildMcpConfigsInput {
   readonly mcpServerName: string;
   readonly mcpUrl?: string;
+  readonly daemonMcpTransport?: DaemonMcpTransport;
   readonly sessionMcpToken: string;
   readonly mcpRefs?: readonly McpServerRef[];
   readonly systemPromptPath: string;
@@ -212,6 +248,7 @@ export interface BuildMcpConfigsInput {
 export function buildClaudeMcpConfig(input: {
   readonly mcpServerName: string;
   readonly mcpUrl?: string;
+  readonly daemonMcpTransport?: DaemonMcpTransport;
   readonly sessionMcpToken: string;
   readonly mcpRefs: readonly McpServerRef[];
   readonly disableAllTools?: boolean;
@@ -220,13 +257,25 @@ export function buildClaudeMcpConfig(input: {
 
   if (!input.disableAllTools) {
     if (input.mcpUrl !== undefined) {
-      mcpServers[input.mcpServerName] = {
-        type: 'http',
-        url: input.mcpUrl,
-        headers: {
-          Authorization: `Bearer ${input.sessionMcpToken}`,
-        },
-      };
+      if (input.daemonMcpTransport === 'stdio') {
+        mcpServers[input.mcpServerName] = {
+          type: 'stdio',
+          command: process.execPath,
+          args: [resolveMcpStdioBridgePath()],
+          env: {
+            AGENT_DELEGATE_MCP_URL: input.mcpUrl,
+            AGENT_DELEGATE_MCP_TOKEN: input.sessionMcpToken,
+          },
+        };
+      } else {
+        mcpServers[input.mcpServerName] = {
+          type: 'http',
+          url: input.mcpUrl,
+          headers: {
+            Authorization: `Bearer ${input.sessionMcpToken}`,
+          },
+        };
+      }
     }
 
     for (const ref of input.mcpRefs) {
@@ -280,8 +329,9 @@ export function resolveOpenCodePermissionConfig(input: {
   readonly disableAllTools?: boolean;
   readonly workspaceBound?: boolean;
   readonly readOnly?: boolean;
+  readonly readOnlyExtraDirs?: readonly string[];
   readonly trustMode?: TrustMode;
-}): Record<string, 'allow' | 'ask' | 'deny'> {
+}): Record<string, 'allow' | 'ask' | 'deny' | Record<string, 'allow' | 'ask' | 'deny'>> {
   if (input.disableAllTools === true) {
     return { '*': 'deny' };
   }
@@ -300,13 +350,28 @@ export function resolveOpenCodePermissionConfig(input: {
     };
   }
   if (input.readOnly === true) {
+    const extraDirs = (input.readOnlyExtraDirs ?? [])
+      .map((dir) => path.resolve(dir).replace(/\\/g, '/').replace(/\/+$/, ''))
+      .filter((dir) => dir.length > 0);
+    const externalDirRule: 'deny' | Record<string, 'allow' | 'ask' | 'deny'> =
+      extraDirs.length > 0
+        ? {
+            '*': 'deny',
+            ...Object.fromEntries(
+              extraDirs.flatMap((dir) => [
+                [dir, 'allow' as const],
+                [`${dir}/**`, 'allow' as const],
+              ]),
+            ),
+          }
+        : 'deny';
     return {
       edit: 'deny',
       write: 'deny',
       patch: 'deny',
       multiedit: 'deny',
       bash: 'deny',
-      external_directory: 'deny',
+      external_directory: externalDirRule,
       read: 'allow',
       glob: 'allow',
       grep: 'allow',
@@ -345,6 +410,7 @@ export function resolveOpenCodePermissionConfig(input: {
 export function buildOpenCodeConfig(input: {
   readonly mcpServerName: string;
   readonly mcpUrl?: string;
+  readonly daemonMcpTransport?: DaemonMcpTransport;
   readonly sessionMcpToken: string;
   readonly mcpRefs: readonly McpServerRef[];
   readonly systemPromptPath: string;
@@ -352,6 +418,7 @@ export function buildOpenCodeConfig(input: {
   readonly model?: string;
   readonly disableAllTools?: boolean;
   readonly readOnly?: boolean;
+  readonly readOnlyExtraDirs?: readonly string[];
   readonly trustMode?: TrustMode;
   readonly workspaceBound?: boolean;
 }): Record<string, unknown> {
@@ -359,14 +426,26 @@ export function buildOpenCodeConfig(input: {
 
   if (!input.disableAllTools) {
     if (input.mcpUrl !== undefined) {
-      mcp[input.mcpServerName] = {
-        type: 'remote',
-        url: input.mcpUrl,
-        headers: {
-          Authorization: `Bearer ${input.sessionMcpToken}`,
-        },
-        enabled: true,
-      };
+      if (input.daemonMcpTransport === 'stdio') {
+        mcp[input.mcpServerName] = {
+          type: 'local',
+          command: [process.execPath, resolveMcpStdioBridgePath()],
+          environment: {
+            AGENT_DELEGATE_MCP_URL: input.mcpUrl,
+            AGENT_DELEGATE_MCP_TOKEN: input.sessionMcpToken,
+          },
+          enabled: true,
+        };
+      } else {
+        mcp[input.mcpServerName] = {
+          type: 'remote',
+          url: input.mcpUrl,
+          headers: {
+            Authorization: `Bearer ${input.sessionMcpToken}`,
+          },
+          enabled: true,
+        };
+      }
     }
 
     for (const ref of input.mcpRefs) {
@@ -406,6 +485,7 @@ export function buildOpenCodeConfig(input: {
   config['permission'] = resolveOpenCodePermissionConfig({
     ...(input.disableAllTools !== undefined ? { disableAllTools: input.disableAllTools } : {}),
     ...(input.readOnly !== undefined ? { readOnly: input.readOnly } : {}),
+    ...(input.readOnlyExtraDirs !== undefined ? { readOnlyExtraDirs: input.readOnlyExtraDirs } : {}),
     ...(input.trustMode !== undefined ? { trustMode: input.trustMode } : {}),
     ...(input.workspaceBound !== undefined ? { workspaceBound: input.workspaceBound } : {}),
   });
@@ -416,6 +496,7 @@ export function buildOpenCodeConfig(input: {
 export function buildCodexConfigToml(input: {
   readonly mcpServerName: string;
   readonly mcpUrl?: string;
+  readonly daemonMcpTransport?: DaemonMcpTransport;
   readonly sessionMcpToken: string;
   readonly mcpRefs: readonly McpServerRef[];
   readonly systemPromptPath: string;
@@ -438,9 +519,11 @@ export function buildCodexConfigToml(input: {
     `sandbox_mode = ${tomlBasicString(codexPolicy.sandboxMode, 'sandbox_mode')}`,
   ];
 
+  // Use `developer_instructions` (inserted as a developer role message) rather than
+  // `model_instructions_file`, which replaces Codex's built-in base instructions.
   if (input.systemPromptContent.trim().length > 0) {
     lines.push(
-      `model_instructions_file = ${tomlBasicString(input.systemPromptPath, 'model_instructions_file')}`,
+      `developer_instructions = ${tomlMultilineBasicString(input.systemPromptContent, 'developer_instructions')}`,
     );
   }
   if (typeof input.model === 'string' && input.model.trim().length > 0) {
@@ -452,12 +535,25 @@ export function buildCodexConfigToml(input: {
       const quotedName = tomlBasicString(input.mcpServerName, 'mcpServerName');
       lines.push('');
       lines.push(`[mcp_servers.${quotedName}]`);
-      lines.push(`url = ${tomlBasicString(input.mcpUrl, 'mcpUrl')}`);
-      lines.push('');
-      lines.push(`[mcp_servers.${quotedName}.http_headers]`);
-      lines.push(
-        `${tomlBasicString('Authorization', 'header')} = ${tomlBasicString(`Bearer ${input.sessionMcpToken}`, 'Authorization')}`,
-      );
+      if (input.daemonMcpTransport === 'stdio') {
+        lines.push(`command = ${tomlBasicString(process.execPath, 'mcpBridge.command')}`);
+        lines.push(`args = [${tomlBasicString(resolveMcpStdioBridgePath(), 'mcpBridge.args')}]`);
+        lines.push('');
+        lines.push(`[mcp_servers.${quotedName}.env]`);
+        lines.push(
+          `${tomlBasicString('AGENT_DELEGATE_MCP_URL', 'envKey')} = ${tomlBasicString(input.mcpUrl, 'mcpUrl')}`,
+        );
+        lines.push(
+          `${tomlBasicString('AGENT_DELEGATE_MCP_TOKEN', 'envKey')} = ${tomlBasicString(input.sessionMcpToken, 'sessionMcpToken')}`,
+        );
+      } else {
+        lines.push(`url = ${tomlBasicString(input.mcpUrl, 'mcpUrl')}`);
+        lines.push('');
+        lines.push(`[mcp_servers.${quotedName}.http_headers]`);
+        lines.push(
+          `${tomlBasicString('Authorization', 'header')} = ${tomlBasicString(`Bearer ${input.sessionMcpToken}`, 'Authorization')}`,
+        );
+      }
     }
 
     for (const ref of input.mcpRefs) {
@@ -505,12 +601,14 @@ export interface WriteSandboxMcpConfigsOptions {
   readonly systemPromptContent: string;
   readonly mcpServerName?: string;
   readonly mcpUrl?: string;
+  readonly daemonMcpTransport?: DaemonMcpTransport;
   readonly sessionMcpToken?: string;
   readonly daemonToken?: string;
   readonly mcpRefs?: readonly McpServerRef[];
   readonly model?: string;
   readonly disableAllTools?: boolean;
   readonly readOnly?: boolean;
+  readonly readOnlyExtraDirs?: readonly string[];
   readonly trustMode?: TrustMode;
   readonly workspaceBound?: boolean;
 }
@@ -545,6 +643,7 @@ export function writeSandboxMcpConfigs(
   const sessionMcpToken = resolveSessionMcpToken(options.sessionMcpToken, options.daemonToken);
   const validatedMcpUrl =
     options.mcpUrl !== undefined ? validateMcpUrl(options.mcpUrl) : undefined;
+  const daemonMcpTransport = resolveDaemonMcpTransport(options.daemonMcpTransport);
   const sanitizedRefs = options.disableAllTools
     ? []
     : validateAndSanitizeMcpRefs(options.mcpRefs, mcpServerName, options.daemonToken);
@@ -552,6 +651,7 @@ export function writeSandboxMcpConfigs(
   const claudeConfig = buildClaudeMcpConfig({
     mcpServerName,
     ...(validatedMcpUrl !== undefined ? { mcpUrl: validatedMcpUrl } : {}),
+    daemonMcpTransport,
     sessionMcpToken,
     mcpRefs: sanitizedRefs,
     ...(options.disableAllTools !== undefined ? { disableAllTools: options.disableAllTools } : {}),
@@ -559,6 +659,7 @@ export function writeSandboxMcpConfigs(
   const opencodeConfig = buildOpenCodeConfig({
     mcpServerName,
     ...(validatedMcpUrl !== undefined ? { mcpUrl: validatedMcpUrl } : {}),
+    daemonMcpTransport,
     sessionMcpToken,
     mcpRefs: sanitizedRefs,
     systemPromptPath: options.systemPromptPath,
@@ -566,12 +667,14 @@ export function writeSandboxMcpConfigs(
     ...(options.model !== undefined ? { model: options.model } : {}),
     ...(options.disableAllTools !== undefined ? { disableAllTools: options.disableAllTools } : {}),
     ...(options.readOnly !== undefined ? { readOnly: options.readOnly } : {}),
+    ...(options.readOnlyExtraDirs !== undefined ? { readOnlyExtraDirs: options.readOnlyExtraDirs } : {}),
     ...(options.trustMode !== undefined ? { trustMode: options.trustMode } : {}),
     ...(options.workspaceBound !== undefined ? { workspaceBound: options.workspaceBound } : {}),
   });
   const codexToml = buildCodexConfigToml({
     mcpServerName,
     ...(validatedMcpUrl !== undefined ? { mcpUrl: validatedMcpUrl } : {}),
+    daemonMcpTransport,
     sessionMcpToken,
     mcpRefs: sanitizedRefs,
     systemPromptPath: options.systemPromptPath,

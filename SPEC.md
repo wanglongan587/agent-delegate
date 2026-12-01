@@ -160,7 +160,7 @@ export interface DriverCapabilities {
 - `usage_updated`
 
 ### 4.4 规划者内置编排 MCP 与反应式 DAG 状态机
-Daemon 在 `http://127.0.0.1:<port>/mcp` 暴露受会话专属短期令牌保护的 Streamable HTTP MCP 服务端。**仅主规划者会话的令牌拥有以下 6 个编排工具权限**（见 [ADR 0002](./docs/adr/0002-local-cli-planner-via-reactive-mcp-and-deterministic-dag.md)）：
+Daemon 在 `http://127.0.0.1:<port>/mcp` 暴露受会话专属短期令牌保护的 Streamable HTTP MCP 服务端，同时附带百行内纯 Node 转发脚本（`mcp-stdio-bridge.mjs`）以兼容仅支持 stdio MCP 或不支持自定义 HTTP 请求头的 CLI 客户端。**仅主规划者会话的令牌拥有以下 6 个编排工具权限**（见 [ADR 0002](./docs/adr/0002-local-cli-planner-via-reactive-mcp-and-deterministic-dag.md)）：
 
 1. `list_roster_agents()`：返回当前可用常驻角色列表、专长描述、底层 CLI/模型及并发/额度可用状态。
 2. `propose_plan({ title, summary, subtasks })`：提交有向无环任务图（含 `id`、`title`、`dependsOn`、`assigneeRosterId` 或 `ephemeralSpec`、`allowPaths`、`verifyCommand`、`prompt`），状态机置为 `awaiting_approval` 并在前端弹出计划确认卡。

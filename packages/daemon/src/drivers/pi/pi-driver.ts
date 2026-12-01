@@ -107,6 +107,35 @@ export function resolvePiSessionPath(req: DriverTurnRequest): PiSessionResolutio
   };
 }
 
+export interface PiSupportedFlags {
+  readonly noContextFiles: '--no-context-files' | '-nc' | null;
+  readonly noExtensions: '--no-extensions' | '-ne' | null;
+  readonly noMcp: boolean;
+}
+
+export const DEFAULT_PI_SUPPORTED_FLAGS: Readonly<PiSupportedFlags> = {
+  noContextFiles: '-nc',
+  noExtensions: '-ne',
+  noMcp: true,
+};
+
+/**
+ * Parses `pi --help` stdout/stderr to detect which isolation flags this Pi binary actually
+ * supports (real `@mariozechner/pi-coding-agent` 0.x omits `--no-mcp` and `-nc` in some versions).
+ */
+export function parsePiHelpSupportedFlags(helpOutput: string): PiSupportedFlags {
+  const hasShortNc = /(?:^|[\s,])(-nc)(?=[\s,]|$)/m.test(helpOutput);
+  const hasLongNc = /(?:^|[\s,])(--no-context-files)(?=[\s,]|$)/m.test(helpOutput);
+  const hasShortNe = /(?:^|[\s,])(-ne)(?=[\s,]|$)/m.test(helpOutput);
+  const hasLongNe = /(?:^|[\s,])(--no-extensions)(?=[\s,]|$)/m.test(helpOutput);
+  const hasNoMcp = /(?:^|[\s,])(--no-mcp)(?=[\s,]|$)/m.test(helpOutput);
+  return {
+    noContextFiles: hasShortNc ? '-nc' : hasLongNc ? '--no-context-files' : null,
+    noExtensions: hasShortNe ? '-ne' : hasLongNe ? '--no-extensions' : null,
+    noMcp: hasNoMcp,
+  };
+}
+
 export interface PiTurnPlan {
   readonly binary: string;
   readonly args: readonly string[];
@@ -121,13 +150,14 @@ export interface PiTurnPlan {
  * Builds the exact `pi` argv for one turn (pure; throws synchronously on unsafe input).
  *
  * ```
- * pi --mode json --session <path> -nc -ne --no-mcp [--model <m>] [--append-system-prompt <text>] <toolsFlag>
+ * pi --mode json --session <path> [-nc|--no-context-files] [-ne|--no-extensions] [--no-mcp]
+ *    [--model <m>] [--append-system-prompt <text>] <toolsFlag>
  * ```
  * with prompt delivered via `stdin` and `env.PI_CODING_AGENT_DIR = dirname(sessionPath)` forced.
  */
 export function buildPiTurnPlan(
   req: DriverTurnRequest,
-  deps: { readonly env: NodeJS.ProcessEnv },
+  deps: { readonly env: NodeJS.ProcessEnv; readonly supportedFlags?: PiSupportedFlags },
 ): PiTurnPlan {
   const session = resolvePiSessionPath(req);
   if (!session.ok) {
@@ -142,6 +172,18 @@ export function buildPiTurnPlan(
     allowPaths: req.allowPaths,
   });
 
+  const flags = deps.supportedFlags ?? DEFAULT_PI_SUPPORTED_FLAGS;
+  const isolationArgs: string[] = [];
+  if (flags.noContextFiles !== null) {
+    isolationArgs.push(flags.noContextFiles);
+  }
+  if (flags.noExtensions !== null) {
+    isolationArgs.push(flags.noExtensions);
+  }
+  if (flags.noMcp) {
+    isolationArgs.push('--no-mcp');
+  }
+
   const modelArgs = req.model !== undefined ? ['--model', assertSafeCliFlagValue(req.model, 'model')] : [];
   const systemPromptArgs = req.systemPrompt !== undefined && req.systemPrompt.trim().length > 0
     ? ['--append-system-prompt', assertSafeCliFlagValue(req.systemPrompt, 'systemPrompt', { allowLeadingDash: true, allowMultiline: true })]
@@ -153,9 +195,7 @@ export function buildPiTurnPlan(
     'json',
     '--session',
     session.sessionPath,
-    '-nc',
-    '-ne',
-    '--no-mcp',
+    ...isolationArgs,
     ...modelArgs,
     ...systemPromptArgs,
     ...toolsFlag,
@@ -237,6 +277,7 @@ export class PiDriver {
     string,
     { readonly sessionId: string | undefined; readonly abort: () => Promise<void> }
   >();
+  private readonly flagCache = new Map<string, PiSupportedFlags>();
 
   constructor(options: PiDriverOptions) {
     // Observe the spawn seam (not the turn code): every managed process this driver spawns
@@ -318,6 +359,54 @@ export class PiDriver {
             return;
           }
           resolve(parsePiListModelsOutput(stdout));
+        },
+      ).stdin?.end();
+    });
+  }
+
+  /**
+   * Probes `pi --help` asynchronously on demand (only triggered when a Pi binary exits non-zero
+   * rejecting an isolation flag like `--no-mcp` or `-nc`) and caches the detected flags per binary
+   * path so subsequent turns never pay the probe cost or retry.
+   */
+  private probeSupportedFlags(
+    binary: string,
+    env: NodeJS.ProcessEnv,
+    cwd: string,
+    attempted: PiSupportedFlags,
+  ): Promise<PiSupportedFlags> {
+    const cached = this.flagCache.get(binary);
+    if (cached !== undefined && !piFlagsEqual(cached, attempted)) {
+      return Promise.resolve(cached);
+    }
+    return new Promise<PiSupportedFlags>((resolve) => {
+      const target = resolveSpawnTarget(binary, ['--help'], env);
+      execFile(
+        target.command,
+        [...target.args],
+        {
+          cwd,
+          env,
+          timeout: 2000,
+          shell: false,
+          windowsHide: true,
+          encoding: 'utf8',
+          maxBuffer: 512 * 1024,
+        },
+        (_err, stdout, stderr) => {
+          const combined = `${typeof stdout === 'string' ? stdout : ''}\n${typeof stderr === 'string' ? stderr : ''}`;
+          let next: PiSupportedFlags;
+          if (/--mode\b|--session\b/.test(combined)) {
+            next = parsePiHelpSupportedFlags(combined);
+          } else {
+            next = { noContextFiles: null, noExtensions: null, noMcp: false };
+          }
+          // If --help didn't narrow the flags we just failed with, fall back to minimal flags.
+          if (piFlagsEqual(next, attempted)) {
+            next = { noContextFiles: null, noExtensions: null, noMcp: false };
+          }
+          this.flagCache.set(binary, next);
+          resolve(next);
         },
       ).stdin?.end();
     });
@@ -541,87 +630,139 @@ export class PiDriver {
         return;
       }
 
-      let spawned: ManagedProcessHandle;
-      try {
-        spawned = await this.supervisor.spawnManaged({
-          runId,
-          command: plan.binary,
-          args: plan.args,
-          cwd: plan.cwd,
-          env: plan.env,
-          graceMs: DEFAULT_PI_GRACE_MS,
-          ...(req.timeoutMs !== undefined ? { timeoutMs: req.timeoutMs } : {}),
-          onStdoutLine: (frame: StdoutLineFrame) => {
-            for (const ev of parser.ingest(frame, { runId, sessionId, timestamp: this.now() })) {
-              queue.push(createCanonicalEvent(ev));
-            }
-          },
-          onOversizedStdoutLine: (_info: OversizedLineInfo) => {
-            parser.noteOversizedLine();
-          },
-          onStderrChunk: (chunk: Buffer) => {
-            stderrTail.append(chunk);
-          },
-        });
-      } catch (err) {
-        publishSpawnOutcome(null);
-        failWithError(err, null);
-        return;
-      }
-      handleRef = spawned;
-      // The handle now exists: release any abort that arrived during the spawn window BEFORE the
-      // stdin close below, so `abort()` / `disposeSession()` / an external signal act on it.
-      publishSpawnOutcome(spawned);
-      // The CLI process exists (the supervisor row already carries pid + log paths and the
-      // spawn observer has fired): NOW the turn is observably started.
-      pushTurnStartedOnce();
+      let supportedFlags = this.flagCache.get(plan.binary) ?? DEFAULT_PI_SUPPORTED_FLAGS;
+      let activeParser = parser;
+      let activeStderrTail = stderrTail;
+      let attemptRunId = runId;
 
-      // Abort racing the spawn: the process is running and nothing was delivered to it. Stop it
-      // through the normal grace path and finalize `aborted` — never leave it running.
-      if (abortRequested || req.signal?.aborted) {
-        abortRequested = true;
-        handleRef = null;
-        await spawned.stop(DEFAULT_PI_GRACE_MS).catch(() => {});
-        await spawned.wait().catch(() => null);
-        this.broker.expirePendingForRun(runId, 'Turn aborted before permission was resolved.');
-        finish(abortResult(), abortTerminal());
-        return;
-      }
-
-      // Deliver prompt via stdin so `@`-prefixed prompts are not parsed as `@file` attachments.
-      try {
-        if (req.prompt.length > 0) {
-          await spawned.writeStdin(req.prompt);
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const spawnPlan = buildPiTurnPlan(req, { env, supportedFlags });
+        attemptRunId = attempt === 0 ? runId : `${runId}_compat`;
+        if (attempt > 0) {
+          activeParser = new PiStreamParser();
+          activeStderrTail = new StderrTail();
         }
-        await spawned.closeStdin();
-      } catch {
-        // Process may already be gone; `wait()` reports the real status.
-      }
 
-      try {
-        const exit = await spawned.wait();
-        const logPath = exit.logPath;
-        const stderrPath = exit.stderrPath;
-        handleRef = null;
-        this.broker.expirePendingForRun(runId, 'Turn finished before permission was resolved.');
-        const outcome = await this.resolveOutcome(
-          req,
-          sessionId,
-          plan,
-          parser,
-          queue,
-          exit,
-          logPath,
-          stderrPath,
-          startedAtMs,
-          stderrTail.value,
-          baseline,
-          abortRequested,
-        );
-        finish(outcome.result, outcome.terminal);
-      } catch (err) {
-        handleRef = null;
-        failWithError(err, null);
+        let spawned: ManagedProcessHandle;
+        try {
+          spawned = await this.supervisor.spawnManaged({
+            runId: attemptRunId,
+            command: spawnPlan.binary,
+            args: spawnPlan.args,
+            cwd: spawnPlan.cwd,
+            env: spawnPlan.env,
+            graceMs: DEFAULT_PI_GRACE_MS,
+            ...(req.timeoutMs !== undefined ? { timeoutMs: req.timeoutMs } : {}),
+            onStdoutLine: (frame: StdoutLineFrame) => {
+              for (const ev of activeParser.ingest(frame, { runId, sessionId, timestamp: this.now() })) {
+                queue.push(createCanonicalEvent(ev));
+              }
+            },
+            onOversizedStdoutLine: (_info: OversizedLineInfo) => {
+              activeParser.noteOversizedLine();
+            },
+            onStderrChunk: (chunk: Buffer) => {
+              activeStderrTail.append(chunk);
+            },
+          });
+        } catch (err) {
+          publishSpawnOutcome(null);
+          failWithError(err, null);
+          return;
+        }
+        handleRef = spawned;
+        // The handle now exists: release any abort that arrived during the spawn window BEFORE the
+        // stdin close below, so `abort()` / `disposeSession()` / an external signal act on it.
+        publishSpawnOutcome(spawned);
+        // The CLI process exists (the supervisor row already carries pid + log paths and the
+        // spawn observer has fired): NOW the turn is observably started.
+        pushTurnStartedOnce();
+
+        // Abort racing the spawn: the process is running and nothing was delivered to it. Stop it
+        // through the normal grace path and finalize `aborted` — never leave it running.
+        if (abortRequested || req.signal?.aborted) {
+          abortRequested = true;
+          handleRef = null;
+          await spawned.stop(DEFAULT_PI_GRACE_MS).catch(() => {});
+          await spawned.wait().catch(() => null);
+          this.broker.expirePendingForRun(runId, 'Turn aborted before permission was resolved.');
+          finish(abortResult(), abortTerminal());
+          return;
+        }
+
+        // Deliver prompt via stdin so `@`-prefixed prompts are not parsed as `@file` attachments.
+        try {
+          if (req.prompt.length > 0) {
+            await spawned.writeStdin(req.prompt);
+          }
+          await spawned.closeStdin();
+        } catch {
+          // Process may already be gone; `wait()` reports the real status.
+        }
+
+        try {
+          const exit = await spawned.wait();
+          const logPath = exit.logPath;
+          const stderrPath = exit.stderrPath;
+          handleRef = null;
+
+          // Reactive compatibility recovery for Pi 0.x CLIs that reject `--no-mcp` / `-nc`:
+          // only probe `--help` when the CLI actually exited non-zero complaining about a flag
+          // before producing any session output, then transparently retry once with cached flags.
+          if (
+            attempt === 0 &&
+            !abortRequested &&
+            !req.signal?.aborted &&
+            !exit.timedOut &&
+            !exit.stopRequested &&
+            exit.exitCode !== 0 &&
+            activeParser.nativeSessionId() === null &&
+            activeParser.snapshot().text.length === 0
+          ) {
+            const attemptStderr = readTailOfFile(stderrPath, activeStderrTail.value);
+            if (looksLikeUnsupportedPiFlagError(attemptStderr)) {
+              const nextFlags = await this.probeSupportedFlags(
+                plan.binary,
+                plan.env,
+                plan.cwd,
+                supportedFlags,
+              );
+              if (abortRequested || req.signal?.aborted) {
+                abortRequested = true;
+                this.broker.expirePendingForRun(runId, 'Turn aborted before permission was resolved.');
+                finish(abortResult(), abortTerminal());
+                return;
+              }
+              if (!piFlagsEqual(nextFlags, supportedFlags)) {
+                supportedFlags = nextFlags;
+                continue;
+              }
+            }
+          }
+
+          this.broker.expirePendingForRun(runId, 'Turn finished before permission was resolved.');
+          const outcome = await this.resolveOutcome(
+            req,
+            sessionId,
+            attemptRunId,
+            plan,
+            activeParser,
+            queue,
+            exit,
+            logPath,
+            stderrPath,
+            startedAtMs,
+            activeStderrTail.value,
+            baseline,
+            abortRequested,
+          );
+          finish(outcome.result, outcome.terminal);
+          return;
+        } catch (err) {
+          handleRef = null;
+          failWithError(err, null);
+          return;
+        }
       }
     };
 
@@ -654,6 +795,7 @@ export class PiDriver {
   private async resolveOutcome(
     req: DriverTurnRequest,
     sessionId: string,
+    processRunId: string,
     plan: PiTurnPlan,
     parser: PiStreamParser,
     queue: AsyncEventQueue<CanonicalAgentEvent>,
@@ -690,7 +832,7 @@ export class PiDriver {
         adapterId: 'pi',
         status,
         nativeSessionId,
-        processRunId: runId,
+        processRunId,
         logPath,
         stderrPath,
         text: snapshot.text,
@@ -830,7 +972,7 @@ export class PiDriver {
         adapterId: 'pi',
         status: 'completed',
         nativeSessionId,
-        processRunId: runId,
+        processRunId,
         logPath,
         stderrPath,
         text: snapshot.text,
@@ -872,10 +1014,33 @@ export class PiDriver {
     }
     this.broker.disposeSession(sessionId, 'Session disposed.');
   }
+
+  async disposeAll(): Promise<void> {
+    const aborts = [...this.inFlight.values()].map((entry) => entry.abort);
+    await Promise.allSettled(aborts.map((abort) => abort()));
+  }
 }
 
 function messageOrDefault(message: string | null): string {
   return message !== null && message.trim().length > 0 ? message : ABORT_MESSAGE;
+}
+
+function piFlagsEqual(a: PiSupportedFlags, b: PiSupportedFlags): boolean {
+  return (
+    a.noContextFiles === b.noContextFiles &&
+    a.noExtensions === b.noExtensions &&
+    a.noMcp === b.noMcp
+  );
+}
+
+function looksLikeUnsupportedPiFlagError(stderr: string): boolean {
+  if (stderr.trim().length === 0) {
+    return false;
+  }
+  return (
+    /(?:unknown|unrecognized|invalid|unexpected)\s+(?:option|flag|argument|switch)/i.test(stderr) ||
+    /(?:--no-mcp|-nc|--no-context-files|-ne|--no-extensions)/i.test(stderr)
+  );
 }
 
 /**

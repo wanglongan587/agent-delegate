@@ -86,6 +86,8 @@ export interface SandboxMountSpec {
   readonly mcpUrl?: string;
   readonly mcpServerName?: string;
   readonly mcpRefs?: readonly McpServerRef[];
+  /** Transport mode for the daemon's own MCP endpoint (defaults to 'streamable_http'; 'stdio' uses mcp-stdio-bridge.mjs). */
+  readonly daemonMcpTransport?: 'streamable_http' | 'stdio';
   /** Optional pre-generated 64-char hex session token (must differ from daemonToken). */
   readonly sessionMcpToken?: string;
   /** Master daemon token to guarantee non-equality and scrub from child env & configs. */
@@ -94,6 +96,8 @@ export interface SandboxMountSpec {
   readonly model?: string;
   readonly disableAllTools?: boolean;
   readonly readOnly?: boolean;
+  /** Additional directories (e.g. `<stateDir>/worktrees`) allowed for read-only inspection outside cwd. */
+  readonly readOnlyExtraDirs?: readonly string[];
   readonly trustMode?: TrustMode;
   readonly workspaceBound?: boolean;
   /** Override os.homedir() for deterministic auth-symlinking tests. */

@@ -13,6 +13,9 @@ export interface CodexNotificationContext {
   readonly sessionId: string;
   /** `true` when this thread/turn pair is the active one (ignored otherwise). */
   readonly isCurrentTurn: (threadId: unknown, turnId: unknown) => boolean;
+  /** Optional delta-tracking callbacks so item/completed only emits fallback text/thinking when no delta arrived. */
+  readonly sawTextDelta?: () => boolean;
+  readonly sawThinkingDelta?: () => boolean;
 }
 
 const CODEX_TOOL_ITEM_TYPES = new Set([
@@ -73,6 +76,31 @@ export type CodexMappedResult =
   | CodexTurnTerminal
   | { readonly kind: 'ignored' };
 
+function extractCodexCompletedText(item: Record<string, unknown>): string {
+  const direct = str(item['text']);
+  if (direct.length > 0) {
+    return direct;
+  }
+  const summary = item['summary'];
+  if (Array.isArray(summary)) {
+    const joined = summary
+      .map((entry) => (typeof entry === 'string' ? entry : isRecord(entry) ? str(entry['text']) : ''))
+      .filter((s) => s.length > 0)
+      .join('\n');
+    if (joined.length > 0) {
+      return joined;
+    }
+  }
+  const content = item['content'];
+  if (Array.isArray(content)) {
+    return content
+      .map((entry) => (typeof entry === 'string' ? entry : isRecord(entry) ? str(entry['text']) : ''))
+      .filter((s) => s.length > 0)
+      .join('');
+  }
+  return '';
+}
+
 /**
  * Maps one notification. `turn/completed` is returned as a terminal marker so
  * the driver (not the mapper) can run post-turn verification before emitting
@@ -96,6 +124,7 @@ export function mapAppServerNotification(
     case 'item/completed':
     case 'item/commandExecution/outputDelta':
     case 'item/reasoning/summaryTextDelta':
+    case 'item/reasoning/textDelta':
     case 'item/agentMessage/delta':
     case 'turn/completed':
       break;
@@ -111,7 +140,8 @@ export function mapAppServerNotification(
     case 'turn/started':
       return { kind: 'ignored' };
 
-    case 'item/reasoning/summaryTextDelta': {
+    case 'item/reasoning/summaryTextDelta':
+    case 'item/reasoning/textDelta': {
       const delta = str(params['delta']);
       if (delta.length === 0) {
         return { kind: 'ignored' };
@@ -187,11 +217,28 @@ export function mapAppServerNotification(
         return { kind: 'ignored' };
       }
       const itemId = str(item['id']);
-      if (itemId.length === 0) {
-        return { kind: 'ignored' };
-      }
       const itemType = str(item['type']);
-      if (!CODEX_TOOL_ITEM_TYPES.has(itemType)) {
+      if (itemType === 'agentMessage') {
+        if (ctx.sawTextDelta?.() === true) {
+          return { kind: 'ignored' };
+        }
+        const text = extractCodexCompletedText(item);
+        if (text.length === 0) {
+          return { kind: 'ignored' };
+        }
+        return { kind: 'events', events: [createCanonicalEvent({ type: 'text_delta', delta: text, ...base(ctx) })] };
+      }
+      if (itemType === 'reasoning') {
+        if (ctx.sawThinkingDelta?.() === true) {
+          return { kind: 'ignored' };
+        }
+        const thinking = extractCodexCompletedText(item);
+        if (thinking.length === 0) {
+          return { kind: 'ignored' };
+        }
+        return { kind: 'events', events: [createCanonicalEvent({ type: 'thinking_delta', delta: thinking, ...base(ctx) })] };
+      }
+      if (itemId.length === 0 || !CODEX_TOOL_ITEM_TYPES.has(itemType)) {
         return { kind: 'ignored' };
       }
       const toolName = codexItemToolName(itemType);
@@ -205,6 +252,15 @@ export function mapAppServerNotification(
       }
       if (item['command'] !== undefined) {
         output['command'] = item['command'];
+      }
+      if (item['changes'] !== undefined) {
+        output['changes'] = item['changes'];
+      }
+      if (item['result'] !== undefined) {
+        output['result'] = item['result'];
+      }
+      if (item['error'] !== undefined) {
+        output['error'] = item['error'];
       }
       return {
         kind: 'events',

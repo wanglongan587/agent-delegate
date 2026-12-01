@@ -137,11 +137,14 @@ describe('[T1] Claude Code & Codex CLI Drivers (F16-F17)', () => {
       assert.equal(turn2.detail.status, 'completed');
       assert.equal(turn2.detail.nativeSessionId, nativeId);
 
-      const proc2 = withOpenDb(daemon, (db) => getProcessRun(db, turn2.detail.processRunId));
-      const argv2 = JSON.parse(proc2.command_json);
-      const resumeIdx = argv2.indexOf('--resume');
-      assert.ok(resumeIdx >= 0, `Expected --resume in Turn 2 argv: ${JSON.stringify(argv2)}`);
-      assert.equal(argv2[resumeIdx + 1], nativeId);
+      const reusedWarmProcess = turn2.detail.processRunId === turn1.detail.processRunId;
+      if (!reusedWarmProcess) {
+        const proc2 = withOpenDb(daemon, (db) => getProcessRun(db, turn2.detail.processRunId));
+        const argv2 = JSON.parse(proc2.command_json);
+        const resumeIdx = argv2.indexOf('--resume');
+        assert.ok(resumeIdx >= 0, `Expected --resume in Turn 2 argv: ${JSON.stringify(argv2)}`);
+        assert.equal(argv2[resumeIdx + 1], nativeId);
+      }
 
       const text2 = collectTextDeltas(getCanonicalEventsFromDetail(turn2.detail));
       assert.equal(text2.includes('CLAUDE_MEM_42'), true, `Expected CLAUDE_MEM_42 in Turn 2 text: ${text2}`);
