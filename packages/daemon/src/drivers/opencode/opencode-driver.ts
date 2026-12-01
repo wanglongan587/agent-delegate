@@ -11,6 +11,7 @@ import { DEFAULT_DRIVER_CAPABILITIES, OPENCODE_RUN_FALLBACK_CAPABILITIES } from 
 import type { SandboxMounter, WorkspaceBaseline } from '../../sandbox/index.js';
 import { getErrnoCode } from '../../config/index.js';
 import type { ManagedExitResult, ProcessSupervisor } from '../../supervisor/process-supervisor.js';
+import { resolveSpawnTarget } from '../../supervisor/win32-spawn.js';
 import { AsyncEventQueue, createCanonicalEvent } from '../core/event-stream.js';
 import type { PermissionBroker } from '../core/permission-broker.js';
 import {
@@ -244,9 +245,10 @@ export class OpenCodeDriver implements AgentDriver {
     let stdout: string;
     try {
       stdout = await new Promise<string>((resolve, reject) => {
+        const target = resolveSpawnTarget(resolved.binary, ['--version'], env);
         execFile(
-          resolved.binary,
-          ['--version'],
+          target.command,
+          [...target.args],
           {
             cwd: opts.cwd ?? os.tmpdir(),
             env,

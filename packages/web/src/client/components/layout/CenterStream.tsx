@@ -1019,7 +1019,11 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
         <div className="safety-valve-bar" role="region" aria-label="自动轮数安全阀">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <Badge variant={activeChannel.isPausedForUser ? 'warning' : 'info'}>
-              {activeChannel.isPausedForUser ? '已达自动轮数上限，等待你介入' : '自动轮数安全阀'}
+              {activeChannel.isPausedForUser
+                ? activeChannel.autoTurnsRemaining <= 0
+                  ? '已达自动轮数上限，等待你介入'
+                  : '运行已暂停，等待你介入'
+                : '自动轮数安全阀'}
             </Badge>
             <span>
               剩余自动轮数：{activeChannel.autoTurnsRemaining} / {activeChannel.maxAutoTurns}
@@ -1030,7 +1034,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
               </span>
             ) : null}
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0, whiteSpace: 'nowrap' }}>
             <input
               aria-label="继续运行的轮数"
               type="number"
@@ -1044,6 +1048,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
             <Button
               size="sm"
               variant="primary"
+              style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
               onClick={() => {
                 void continueGroupRoom(activeChannel.id, { turns: continueTurnsInput });
               }}
@@ -1054,6 +1059,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
             {!activeChannel.isPausedForUser ? (
               <Button
                 size="sm"
+                style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
                 onClick={() => {
                   void pauseGroupRoom(activeChannel.id);
                 }}

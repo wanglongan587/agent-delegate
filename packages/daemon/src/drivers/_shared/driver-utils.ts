@@ -4,6 +4,7 @@ import { closeSync, fstatSync, openSync, readSync, statSync } from 'node:fs';
 import { type RawLogPointer } from '@agent-delegate/shared';
 import type { ExtractedToolTargets } from '../core/tool-categorizer.js';
 import type { StdoutLineFrame } from '../../supervisor/byte-offset-streamer.js';
+import { resolveSpawnTarget } from '../../supervisor/win32-spawn.js';
 
 export type { StdoutLineFrame };
 
@@ -201,9 +202,10 @@ export async function probeCliVersion(opts: ProbeCliVersionOptions): Promise<Pro
 
   return new Promise<ProbeCliVersionResult>((resolve) => {
     try {
+      const target = resolveSpawnTarget(opts.binary, args, opts.env);
       const child = execFile(
-        opts.binary,
-        [...args],
+        target.command,
+        [...target.args],
         {
           cwd: opts.cwd,
           env: opts.env,

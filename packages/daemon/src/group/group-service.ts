@@ -1306,6 +1306,31 @@ export class GroupService {
           abortedOrPausedDuringBatch = true;
           break;
         } else {
+          const errorMessage = turnResult.error ?? 'Agent turn failed.';
+          try {
+            const errorMsg = this.messagesRepo.create({
+              channelId: decrementedRoom.id,
+              senderType: 'system',
+              senderAgentId: null,
+              content: `⚠️ ${participant.agent.displayName}（${turnResult.adapterId}）回复失败：${errorMessage}`,
+              metadata: {
+                adapterId: turnResult.adapterId,
+                ...(turnResult.runId !== null ? { runId: turnResult.runId } : {}),
+              },
+              createdAt: this.now(),
+            });
+            this.safePublish({
+              event_type: 'message.created',
+              workspace_id: decrementedRoom.workspaceId,
+              channel_id: decrementedRoom.id,
+              run_id: turnResult.runId ?? undefined,
+              created_at: errorMsg.createdAt,
+              payload: { message: errorMsg },
+            });
+          } catch {
+            // Best-effort system error message persistence; never mask pause/idle state broadcast.
+          }
+
           this.safePublish({
             event_type: 'group.turn_state',
             workspace_id: decrementedRoom.workspaceId,
@@ -1318,7 +1343,7 @@ export class GroupService {
               runId: turnResult.runId,
               sessionId: turnResult.sessionId,
               adapterId: turnResult.adapterId,
-              error: turnResult.error ?? 'Agent turn failed.',
+              error: errorMessage,
               failureReason: turnResult.completion?.failureReason ?? 'error',
               autoTurnsRemaining: decrementedRoom.autoTurnsRemaining,
             },
@@ -1333,7 +1358,7 @@ export class GroupService {
             channel_id: decrementedRoom.id,
             payload: {
               channelId: decrementedRoom.id,
-              reason: turnResult.error ?? 'Agent turn failed.',
+              reason: errorMessage,
               autoTurnsRemaining: paused.autoTurnsRemaining,
             },
           });

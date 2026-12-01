@@ -13,6 +13,7 @@ import {
 } from '@agent-delegate/shared';
 import type { SandboxMounter, WorkspaceBaseline } from '../../sandbox/index.js';
 import type { ManagedExitResult, ManagedProcessHandle, ProcessSupervisor } from '../../supervisor/index.js';
+import { resolveSpawnTarget } from '../../supervisor/win32-spawn.js';
 import type { OversizedLineInfo, StdoutLineFrame } from '../../supervisor/byte-offset-streamer.js';
 import { describeStartupFailure, isStartupFailure, looksLikeAuthFile, probeCliVersion, readTailOfFile, StderrTail } from '../_shared/driver-utils.js';
 import { withProcessSpawnObserver, type DriverProcessSpawnListener } from '../_shared/driver-process-info.js';
@@ -298,9 +299,10 @@ export class PiDriver {
   /** `pi --list-models` → one model id per line; any failure degrades to `[]`. */
   private listModels(binary: string, env: NodeJS.ProcessEnv, cwd: string): Promise<string[]> {
     return new Promise<string[]>((resolve) => {
+      const target = resolveSpawnTarget(binary, ['--list-models'], env);
       execFile(
-        binary,
-        ['--list-models'],
+        target.command,
+        [...target.args],
         {
           cwd,
           env,

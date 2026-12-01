@@ -3589,11 +3589,11 @@ function anchorSuppliedRootRaw(cwd: string): string | null {
   if (typeof cwd !== 'string' || cwd.length === 0 || cwd.includes('\0')) {
     return null;
   }
-  if (cwd.startsWith('/')) {
+  if (cwd.startsWith('/') || path.isAbsolute(cwd)) {
     return cwd;
   }
   const base = process.cwd();
-  return base.endsWith('/') ? `${base}${cwd}` : `${base}/${cwd}`;
+  return base.endsWith(path.sep) || base.endsWith('/') ? `${base}${cwd}` : `${base}${path.sep}${cwd}`;
 }
 
 /**

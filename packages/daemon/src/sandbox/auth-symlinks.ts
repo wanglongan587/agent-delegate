@@ -75,7 +75,14 @@ function removeStaleSymlinkIfPresent(destPath: string): void {
     throw err;
   }
 
-  if (lst.isSymbolicLink()) {
+  if (lst.isSymbolicLink() || (process.platform === 'win32' && lst.isFile())) {
+    if (process.platform === 'win32' && lst.isFile()) {
+      try {
+        fs.chmodSync(destPath, 0o600);
+      } catch {
+        // Best-effort clear read-only attribute before unlink on Windows.
+      }
+    }
     fs.unlinkSync(destPath);
     return;
   }
@@ -99,13 +106,21 @@ function atomicReplaceSymlink(sourcePath: string, destPath: string): void {
 
   if (existing !== null) {
     if (!existing.isSymbolicLink()) {
-      throw new SandboxError(
-        'SANDBOX_CORRUPTED',
-        `Refusing to overwrite non-symlink entry at auth destination: ${destPath}`,
-        { targetPath: destPath },
-      );
-    }
-    if (fs.readlinkSync(destPath) === sourcePath) {
+      if (process.platform === 'win32' && existing.isFile()) {
+        try {
+          fs.chmodSync(destPath, 0o600);
+        } catch {
+          // Best-effort clear read-only attribute before replace on Windows.
+        }
+        fs.unlinkSync(destPath);
+      } else {
+        throw new SandboxError(
+          'SANDBOX_CORRUPTED',
+          `Refusing to overwrite non-symlink entry at auth destination: ${destPath}`,
+          { targetPath: destPath },
+        );
+      }
+    } else if (path.resolve(fs.readlinkSync(destPath)) === path.resolve(sourcePath)) {
       return;
     }
   }
@@ -114,7 +129,31 @@ function atomicReplaceSymlink(sourcePath: string, destPath: string): void {
   const tmpName = `.auth.tmp.${process.pid}.${crypto.randomBytes(8).toString('hex')}`;
   const tmpLink = path.join(destDir, tmpName);
   try {
-    fs.symlinkSync(sourcePath, tmpLink);
+    try {
+      fs.symlinkSync(sourcePath, tmpLink);
+    } catch (symErr) {
+      if (process.platform !== 'win32' || getErrnoCode(symErr) !== 'EPERM') {
+        throw symErr;
+      }
+      // On Windows without Developer Mode, fall back to NTFS hardlink (zero-copy) or private read-only copy.
+      try {
+        fs.linkSync(sourcePath, tmpLink);
+      } catch {
+        fs.copyFileSync(sourcePath, tmpLink);
+        try {
+          fs.chmodSync(tmpLink, 0o400);
+        } catch {
+          // Best-effort read-only mark on Windows.
+        }
+      }
+    }
+    if (process.platform === 'win32' && existing !== null) {
+      try {
+        fs.unlinkSync(destPath);
+      } catch {
+        // Ignore if already removed.
+      }
+    }
     fs.renameSync(tmpLink, destPath);
   } catch (err) {
     try {

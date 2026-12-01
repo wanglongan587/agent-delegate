@@ -18,8 +18,8 @@ Per [SPEC.md](./SPEC.md), [GLOSSARY.md](./GLOSSARY.md), and [ADR 0001](./docs/ad
 
 ## Platform Support (Linux, macOS, Windows / WSL2)
 
-- **Supported Daemon Hosts**: **Linux**, **macOS**, and **Windows via WSL2** (Ubuntu/Linux).
-- **Native Windows (`win32`) Limitation**: Running `daemon serve` or `daemon start` directly on native `win32` is **unsupported** and throws `SupervisorConfigError (UNSUPPORTED_PLATFORM)` during startup. The daemon requires POSIX process groups / Linux `prctl(PR_SET_CHILD_SUBREAPER)` / `systemd --user` for child-tree reaping, POSIX `0700`/`0600` permissions on the state directory and `daemon_token`, and POSIX symlinks for zero-pollution read-only auth and skill mounting.
+- **Supported Daemon Hosts**: **Linux**, **macOS**, **Windows (`win32`)**, and **Windows via WSL2** (Ubuntu/Linux).
+- **Native Windows (`win32`) Support**: Supported via the `process_group` supervisor backend using native Windows process-tree reaping (`taskkill /PID <pid> /T /F`), automatic `shell: false` unwrapping of npm `.cmd` CLI shims (`codex.cmd`, `opencode.cmd`, `pi.cmd`), and NTFS junctions/hardlinks for zero-pollution skill & auth mounting.
 - **WSL2 Setup Notes**:
   - Install **Node.js `>= 22.19.0`**, **`pnpm` 11+**, and **`git`** inside your WSL2 distro.
   - If `systemd --user` is disabled in WSL2, install **`python3`** so `ProcessSupervisor` automatically falls back to the built-in `subreaper` backend (`prctl(PR_SET_CHILD_SUBREAPER)` via `packages/daemon/scripts/subreaper-wrapper.py`), or set `AGENT_DELEGATE_SUPERVISOR_BACKEND=process_group`.

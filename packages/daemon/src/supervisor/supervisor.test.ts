@@ -108,10 +108,10 @@ describe('F6 & F8: 3-Tier Process Tree Supervisor, Subreaper & Startup Crash Rec
       'process_group',
     );
 
-    // win32 -> UNSUPPORTED_PLATFORM
-    assert.throws(
-      () => detectBackend({ env: {}, deps: { platform: 'win32' } }),
-      (err: unknown) => err instanceof SupervisorConfigError && err.code === 'UNSUPPORTED_PLATFORM',
+    // win32 -> process_group (native taskkill /T /F supervision)
+    assert.equal(
+      detectBackend({ env: {}, deps: { platform: 'win32' } }),
+      'process_group',
     );
 
     // Explicit overrides & invalid values

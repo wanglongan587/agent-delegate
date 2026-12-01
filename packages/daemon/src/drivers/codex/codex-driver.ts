@@ -15,6 +15,7 @@ import { resolveCodexSandboxPolicy, type SandboxMounter, type WorkspaceBaseline 
 import { getErrnoCode } from '../../config/index.js';
 import { resolveCodexAuthJsonPath } from '../../doctor/codex-quota-client.js';
 import type { ManagedExitResult, ProcessSupervisor } from '../../supervisor/process-supervisor.js';
+import { resolveSpawnTarget } from '../../supervisor/win32-spawn.js';
 import { AsyncEventQueue, createCanonicalEvent } from '../core/event-stream.js';
 import type { PermissionBroker } from '../core/permission-broker.js';
 import {
@@ -266,9 +267,10 @@ export class CodexDriver implements AgentDriver {
     let stdout: string;
     try {
       stdout = await new Promise<string>((resolve, reject) => {
+        const target = resolveSpawnTarget(resolved.binary, ['--version'], env);
         execFile(
-          resolved.binary,
-          ['--version'],
+          target.command,
+          [...target.args],
           {
             cwd: opts.cwd ?? os.tmpdir(),
             env,

@@ -3367,19 +3367,19 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
 
   it('AUD-P0-03 & AUD-P0-05: writes explicit Codex approval_policy/sandbox_mode and OpenCode permission rules across modes', async () => {
     assert.deepEqual(resolveCodexSandboxPolicy({ disableAllTools: true }), {
-      approvalPolicy: 'untrusted',
+      approvalPolicy: 'on-request',
       sandboxMode: 'read-only',
     });
     assert.deepEqual(resolveCodexSandboxPolicy({ workspaceBound: false }), {
-      approvalPolicy: 'untrusted',
+      approvalPolicy: 'on-request',
       sandboxMode: 'read-only',
     });
     assert.deepEqual(resolveCodexSandboxPolicy({ readOnly: true, trustMode: 'full_trust' }), {
-      approvalPolicy: 'untrusted',
+      approvalPolicy: 'on-request',
       sandboxMode: 'read-only',
     });
     assert.deepEqual(resolveCodexSandboxPolicy({ trustMode: 'strict' }), {
-      approvalPolicy: 'untrusted',
+      approvalPolicy: 'on-request',
       sandboxMode: 'workspace-write',
     });
     assert.deepEqual(resolveCodexSandboxPolicy({ trustMode: 'sandbox_smart' }), {
@@ -3429,7 +3429,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       systemPromptContent: 'hi',
       readOnly: true,
     });
-    assert.ok(tomlRo.includes('approval_policy = "untrusted"'));
+    assert.ok(tomlRo.includes('approval_policy = "on-request"'));
     assert.ok(tomlRo.includes('sandbox_mode = "read-only"'));
 
     const ocStrict = buildOpenCodeConfig({
@@ -3453,7 +3453,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         workspaceBound: true,
       });
       const codexToml = fs.readFileSync(mounted.codexConfigPath, 'utf8');
-      assert.ok(codexToml.includes('approval_policy = "untrusted"'));
+      assert.ok(codexToml.includes('approval_policy = "on-request"'));
       assert.ok(codexToml.includes('sandbox_mode = "read-only"'));
       const ocJson = JSON.parse(fs.readFileSync(mounted.opencodeConfigPath, 'utf8')) as {
         permission: Record<string, string>;

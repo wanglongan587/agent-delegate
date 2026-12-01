@@ -641,7 +641,7 @@ describe('F20 DriverRunService (stub AgentDriver)', { timeout: 60_000 }, () => {
       const roReq = driver.startCalls[0]!;
       const roSandboxDir = roReq.sandboxDir!;
       const codexToml = fs.readFileSync(path.join(roSandboxDir, 'codex-home', 'config.toml'), 'utf8');
-      assert.ok(codexToml.includes('approval_policy = "untrusted"'));
+      assert.ok(codexToml.includes('approval_policy = "on-request"'));
       assert.ok(codexToml.includes('sandbox_mode = "read-only"'));
       const ocConfig = JSON.parse(
         fs.readFileSync(path.join(roSandboxDir, 'opencode-config', 'opencode.json'), 'utf8'),
@@ -658,7 +658,7 @@ describe('F20 DriverRunService (stub AgentDriver)', { timeout: 60_000 }, () => {
       await waitForTerminal(fx.service, repolessRun.runId);
       const repolessSandboxDir = driver.startCalls[1]!.sandboxDir!;
       const repolessToml = fs.readFileSync(path.join(repolessSandboxDir, 'codex-home', 'config.toml'), 'utf8');
-      assert.ok(repolessToml.includes('approval_policy = "untrusted"'));
+      assert.ok(repolessToml.includes('approval_policy = "on-request"'));
       assert.ok(repolessToml.includes('sandbox_mode = "read-only"'));
       const repolessOc = JSON.parse(
         fs.readFileSync(path.join(repolessSandboxDir, 'opencode-config', 'opencode.json'), 'utf8'),

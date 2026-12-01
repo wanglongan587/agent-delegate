@@ -173,7 +173,10 @@ export function probeSubreaper(deps: BackendProbeDeps = {}): BackendProbeResult 
 export function probeProcessGroup(deps: BackendProbeDeps = {}): BackendProbeResult {
   const platform = deps.platform ?? process.platform;
   if (platform === 'win32') {
-    return { available: false, reason: 'POSIX process groups are unavailable on win32.' };
+    return {
+      available: true,
+      reason: 'Windows native process tree supervision (taskkill /T /F) available on win32.',
+    };
   }
   return { available: true, reason: `POSIX detached process group available on ${platform}.` };
 }

@@ -560,6 +560,7 @@ export class GroupRouter {
     adapterId: AdapterId,
     prompt: string,
     resumeNativeSessionId: string | undefined,
+    model?: string,
   ): Promise<{
     status: string;
     failureReason: string | null;
@@ -579,6 +580,7 @@ export class GroupRouter {
           adapterId,
           sessionId,
           prompt,
+          ...(model !== undefined && model.trim().length > 0 ? { model: model.trim() } : {}),
           ...(resumeNativeSessionId !== undefined ? { resumeNativeSessionId } : {}),
           disableAllTools: true,
           workspaceBound: false,
@@ -653,7 +655,12 @@ export class GroupRouter {
         hasPiSessionFile(piSandboxDir, this.statePaths.sandboxesDir);
       const hadPriorSession = cachedNativeId !== undefined || hadPiSessionFile;
 
-      let result = await this.runL1Once(adapterId, prompt, cachedNativeId);
+      const preferredModel =
+        enabledMembers.find(
+          (m) => m.agent.adapterId === adapterId && typeof m.agent.model === 'string' && m.agent.model.trim().length > 0,
+        )?.agent.model ?? undefined;
+
+      let result = await this.runL1Once(adapterId, prompt, cachedNativeId, preferredModel);
       if (result === null) {
         return null;
       }
@@ -671,7 +678,7 @@ export class GroupRouter {
         if (piSandboxDir !== null && this.statePaths !== undefined) {
           safeUnlinkPiSessionFile(piSandboxDir, this.statePaths.sandboxesDir);
         }
-        result = await this.runL1Once(adapterId, prompt, undefined);
+        result = await this.runL1Once(adapterId, prompt, undefined, preferredModel);
         if (result === null) {
           return null;
         }

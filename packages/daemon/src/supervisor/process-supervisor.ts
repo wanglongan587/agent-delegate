@@ -53,6 +53,7 @@ import {
   stopSystemdUnit,
   type SystemdExecDeps,
 } from './systemd.js';
+import { resolveSpawnTarget } from './win32-spawn.js';
 
 export const DEFAULT_STOP_GRACE_MS = 3000;
 
@@ -507,9 +508,10 @@ export class ProcessSupervisor {
       spawnDetached = true;
       spawnEnv = childEnv;
     } else {
-      spawnFile = command;
-      spawnArgs = args;
-      spawnDetached = true;
+      const target = resolveSpawnTarget(command, args, childEnv);
+      spawnFile = target.command;
+      spawnArgs = [...target.args];
+      spawnDetached = process.platform !== 'win32';
       spawnEnv = childEnv;
     }
 
@@ -589,6 +591,7 @@ export class ProcessSupervisor {
         env: spawnEnv,
         stdio: ['pipe', 'pipe', 'pipe'],
         detached: spawnDetached,
+        windowsHide: true,
       });
     } catch (err) {
       closeLogWritersSafely();

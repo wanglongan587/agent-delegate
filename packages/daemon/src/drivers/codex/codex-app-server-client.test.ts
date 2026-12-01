@@ -300,7 +300,7 @@ rl.on('line', (line) => {
       );
       const client = makeClient(h, { binary: wrapper, runId: h.runId('run_turn_nested') });
       await client.start();
-      const thr = await client.startThread({ cwd: h.repoDir, approvalPolicy: 'untrusted', sandbox: 'read-only' });
+      const thr = await client.startThread({ cwd: h.repoDir, approvalPolicy: 'on-request', sandbox: 'read-only' });
       assert.equal(thr.threadId, 'thr_only');
       const turn = await client.startTurn({ threadId: thr.threadId, prompt: 'hi' });
       assert.equal(turn.turnId, 'turn_nested_1');

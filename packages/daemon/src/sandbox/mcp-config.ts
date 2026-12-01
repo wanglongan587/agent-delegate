@@ -256,7 +256,7 @@ export function buildClaudeMcpConfig(input: {
   return { mcpServers };
 }
 
-export type CodexApprovalPolicy = 'untrusted' | 'on-request' | 'never';
+export type CodexApprovalPolicy = 'on-request' | 'never';
 export type CodexSandboxMode = 'read-only' | 'workspace-write' | 'danger-full-access';
 
 export interface CodexSandboxPolicy {
@@ -271,11 +271,7 @@ export function resolveCodexSandboxPolicy(input: {
   readonly trustMode?: TrustMode;
 }): CodexSandboxPolicy {
   if (input.disableAllTools === true || input.workspaceBound === false || input.readOnly === true) {
-    return { approvalPolicy: 'untrusted', sandboxMode: 'read-only' };
-  }
-  const trustMode = input.trustMode ?? DEFAULT_TRUST_MODE;
-  if (trustMode === 'strict') {
-    return { approvalPolicy: 'untrusted', sandboxMode: 'workspace-write' };
+    return { approvalPolicy: 'on-request', sandboxMode: 'read-only' };
   }
   return { approvalPolicy: 'on-request', sandboxMode: 'workspace-write' };
 }

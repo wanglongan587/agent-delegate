@@ -318,7 +318,7 @@ function syncSkillDirectoryMirrors(
           { targetPath: linkPath },
         );
       }
-      if (fs.readlinkSync(linkPath) === skill.realSourceDir) {
+      if (path.resolve(fs.readlinkSync(linkPath)) === path.resolve(skill.realSourceDir)) {
         continue;
       }
     }
@@ -326,7 +326,14 @@ function syncSkillDirectoryMirrors(
     const tmpName = `.link.tmp.${process.pid}.${crypto.randomBytes(8).toString('hex')}`;
     const tmpLink = path.join(targetDir, tmpName);
     try {
-      fs.symlinkSync(skill.realSourceDir, tmpLink);
+      if (process.platform === 'win32') {
+        fs.symlinkSync(skill.realSourceDir, tmpLink, 'junction');
+        if (existingStat !== null) {
+          fs.unlinkSync(linkPath);
+        }
+      } else {
+        fs.symlinkSync(skill.realSourceDir, tmpLink);
+      }
       fs.renameSync(tmpLink, linkPath);
     } catch (err) {
       try {
