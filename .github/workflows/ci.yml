@@ -36,6 +36,8 @@ jobs:
         run: pnpm -r typecheck
       - name: Run unit & compliance tests
         run: pnpm -r test
+      - name: Run Wave 1 E2E suites
+        run: env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS node --disable-warning=ExperimentalWarning tests/e2e/run-e2e.mjs --tier all
       - name: Run Wave 2 E2E suites
         run: node --disable-warning=ExperimentalWarning tests/e2e-wave2/run-e2e-wave2.mjs
       - name: Run isolated browser smoke test

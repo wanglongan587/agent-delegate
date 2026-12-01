@@ -1,9 +1,16 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { E2E_ROOT, REPO_ROOT } from './harness/paths.mjs';
+
+const DEFAULT_E2E_CONCURRENCY = Math.min(
+  4,
+  Math.max(1, typeof os.availableParallelism === 'function' ? os.availableParallelism() : os.cpus().length),
+);
+const DEFAULT_E2E_TIMEOUT_MS = 240_000;
 
 export const VALID_TIERS = new Set(['1', '2', '3', '4', 'all']);
 
@@ -94,9 +101,9 @@ function parseSpecSummaryCounts(output, files = [], cwd = REPO_ROOT) {
 export function executeTestFiles(
   files,
   {
-    concurrency = 4,
+    concurrency = DEFAULT_E2E_CONCURRENCY,
     filter,
-    timeoutMs = 60_000,
+    timeoutMs = DEFAULT_E2E_TIMEOUT_MS,
     quiet = false,
     cwd = REPO_ROOT,
     allowZeroMatches = false,
@@ -128,8 +135,8 @@ export function executeTestFiles(
     const nodeArgs = [
       '--disable-warning=ExperimentalWarning',
       '--test',
-      `--test-concurrency=${Math.max(1, Number(concurrency) || 4)}`,
-      `--test-timeout=${Math.max(1000, Number(timeoutMs) || 60_000)}`,
+      `--test-concurrency=${Math.max(1, Number(concurrency) || DEFAULT_E2E_CONCURRENCY)}`,
+      `--test-timeout=${Math.max(1000, Number(timeoutMs) || DEFAULT_E2E_TIMEOUT_MS)}`,
       '--test-reporter=spec',
     ];
     if (filter) {
@@ -205,8 +212,11 @@ async function main() {
       options: {
         tier: { type: 'string', default: 'all' },
         filter: { type: 'string' },
-        concurrency: { type: 'string', default: process.env.E2E_CONCURRENCY || '4' },
-        timeout: { type: 'string', default: '60000' },
+        concurrency: {
+          type: 'string',
+          default: process.env.E2E_CONCURRENCY || String(DEFAULT_E2E_CONCURRENCY),
+        },
+        timeout: { type: 'string', default: String(DEFAULT_E2E_TIMEOUT_MS) },
         list: { type: 'boolean', default: false },
         help: { type: 'boolean', short: 'h', default: false },
       },

@@ -29,7 +29,6 @@ export const LEGACY_V1_TAG_COMMIT = 'dbe6bcb9d4a532de7483b80d841174e9136f5bda';
 export const PRESERVED_READONLY_FILES = Object.freeze([
   Object.freeze({ relPath: '.gitattributes', sha1: '6313b56c57848efce05faa7aa7e901ccfc2886ea' }),
   Object.freeze({ relPath: 'GLOSSARY.md', sha1: '4400ca856e5cd7584f19e01b488f08215f8481c6' }),
-  Object.freeze({ relPath: 'SPEC.md', sha1: '52b41b6fa51e2a5971ec57dea9b83cf07edf5ca4' }),
   Object.freeze({
     relPath: 'docs/adr/0001-typescript-isomorphic-monorepo-with-builtin-sqlite.md',
     sha1: '99d228e42d499e44a03e5e32ca4476aaf0179df5',
@@ -50,6 +49,24 @@ export const PRESERVED_READONLY_FILES = Object.freeze([
     relPath: 'docs/adr/0005-tiered-group-routing-and-delta-session-envelopes.md',
     sha1: '1cbe2ca7b9521e07df48bc4bb2c38caf7b7eb8ff',
   }),
+]);
+
+export const FORBIDDEN_SPEC_LEGACY_TOKENS = Object.freeze([
+  'Fastify',
+  'Hono',
+  'Vite',
+  'Tailwind CSS',
+  'shadcn/ui',
+  '百行内纯 Node 转发脚本',
+]);
+
+export const REMOVED_PROCESS_FILES = Object.freeze([
+  'docs/handoff/teamwork-state.tar.gz',
+  'scripts/restore-teamwork-state.sh',
+  'HANDOFF.md',
+  'PROJECT.md',
+  'TEST_INFRA.md',
+  'TEST_READY.md',
 ]);
 
 export const REMOVED_LEGACY_FILES = Object.freeze([

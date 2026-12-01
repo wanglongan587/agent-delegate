@@ -698,9 +698,38 @@ export class PlanService {
       }
 
       this.orchestrator.advanceReadySubtasks(updatedPlan.id);
-      await this.orchestrator.scheduleReadySubtasks(updatedPlan.id);
+      const dispatched = await this.orchestrator.scheduleReadySubtasks(updatedPlan.id);
 
       const subtasks = this.subtasksRepo.listByPlan(updatedPlan.id);
+      const hasRunningSubtask = subtasks.some((st) => st.status === 'running');
+      if (dispatched.length === 0 && !hasRunningSubtask && subtasks.length > 0) {
+        const hasAwaitingReview = subtasks.some((st) => st.status === 'awaiting_review');
+        const hasErrorOrConflict = subtasks.some(
+          (st) =>
+            st.status === 'merge_conflict' ||
+            st.status === 'failed' ||
+            st.status === 'rate_limited',
+        );
+        const allResolvedForDelivery = subtasks.every(
+          (st) =>
+            st.status === 'merged' ||
+            (st.optional && (st.status === 'failed' || st.status === 'cancelled')),
+        );
+        if (hasAwaitingReview || hasErrorOrConflict || allResolvedForDelivery) {
+          this.orchestrator.enqueueWakeup({
+            plannerChannelId: updatedPlan.plannerChannelId,
+            planId: updatedPlan.id,
+            trigger:
+              hasAwaitingReview || allResolvedForDelivery
+                ? 'subtask_finished'
+                : 'merge_conflict_or_error',
+            note: note
+              ? `Plan "${updatedPlan.title}" resumed (${note}); awaiting planner review/next step.`
+              : `Plan "${updatedPlan.title}" resumed; awaiting planner review/next step.`,
+          });
+        }
+      }
+
       return PlanStateMutationResponseSchema.parse({
         plan: updatedPlan,
         subtasks,

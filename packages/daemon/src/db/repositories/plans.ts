@@ -184,6 +184,15 @@ export class ExecutionPlansRepository {
     return rows.map(mapExecutionPlanRow);
   }
 
+  listAll(): ExecutionPlan[] {
+    const rows = this.store.queryAll<Record<string, unknown>>(
+      `SELECT ${SELECT_EXECUTION_PLAN_COLUMNS}
+       FROM execution_plans
+       ORDER BY created_at ASC, id ASC`,
+    );
+    return rows.map(mapExecutionPlanRow);
+  }
+
   listByChannel(plannerChannelId: string): ExecutionPlan[] {
     const validChannelId = EntityIdSchema.parse(plannerChannelId);
     const rows = this.store.queryAll<Record<string, unknown>>(

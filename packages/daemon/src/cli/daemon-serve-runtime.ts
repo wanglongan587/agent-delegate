@@ -5,6 +5,10 @@ import { removeDaemonInfoIfMatches } from '../config/daemon-info.js';
 import { initializeStateRoot } from '../config/index.js';
 import type { StatePaths } from '../config/state-paths.js';
 import { SqliteStore } from '../db/sqlite-store.js';
+import {
+  type PlanStartupReconciliationResult,
+  reconcilePlansOnStartup,
+} from '../planner/startup-reconciler.js';
 import { resolveListenConfig } from '../security/loopback.js';
 import { DaemonServer } from '../server/daemon-server.js';
 import { createListeningBanner, DAEMON_VERSION } from '../server/metadata.js';
@@ -58,6 +62,7 @@ export interface RunningDaemonHandle {
   readonly address: DaemonServerAddress;
   readonly daemonInfo: DaemonInfo;
   readonly reconciledRuns: readonly ReconciledRunSummary[];
+  readonly planReconciliation: PlanStartupReconciliationResult;
   readonly shutdownComplete: Promise<void>;
   shutdown(): Promise<void>;
 }
@@ -69,7 +74,8 @@ export interface RunningDaemonHandle {
  * 3. Open `SqliteStore` (WAL, `foreign_keys = ON`, `busy_timeout = 5000`, 14-table migrations)
  * 4. Construct `ProcessSupervisor` (with `eventsRepo: store.repos.eventsLog`) & detect backend
  * 5. Construct `EventBus` backed by `store.repos.eventsLog`
- * 6. Run `await supervisor.reconcileStartup()` BEFORE accepting HTTP/WS traffic
+ * 6. Run `await supervisor.reconcileStartup()` and application-level `reconcilePlansOnStartup()`
+ *    BEFORE accepting HTTP/WS traffic
  * 7. Bind & start `DaemonServer` and atomically write `<stateDir>/daemon.json` (`0600`)
  *
  * Automatically rolls back all allocated resources on any startup failure, and guarantees
@@ -126,6 +132,14 @@ export async function startDaemonRuntime(
 
     // Step 6: Run startup crash reconciliation BEFORE accepting network traffic.
     const reconciledRuns = await supervisor.reconcileStartup();
+    const planReconciliation = reconcilePlansOnStartup({
+      store,
+      executionPlansRepo: store.repos.executionPlans,
+      subtasksRepo: store.repos.subtasks,
+      subtaskRunsRepo: store.repos.subtaskRuns,
+      processRunsRepo: store.repos.processRuns,
+      eventBus,
+    });
 
     // Step 7: Construct and bind loopback DaemonServer (writes daemon.json only after bind).
     server = new DaemonServer({
@@ -246,6 +260,7 @@ export async function startDaemonRuntime(
       address,
       daemonInfo,
       reconciledRuns,
+      planReconciliation,
       shutdownComplete,
       shutdown,
     };

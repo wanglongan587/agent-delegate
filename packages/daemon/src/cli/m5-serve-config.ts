@@ -475,6 +475,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     }
     disposed = true;
     disposePromise = (async () => {
+      doctor.dispose();
       groups.abortAll();
       orchestrator.abortAll();
       await runs.disposeAll();

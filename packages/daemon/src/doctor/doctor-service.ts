@@ -297,6 +297,12 @@ export class DoctorService {
     return promise;
   }
 
+  /** Aborts any in-flight base or quota doctor scans (invoked on daemon shutdown). */
+  dispose(): void {
+    this.inflightAbort?.abort();
+    this.quotaInflightAbort?.abort();
+  }
+
   private probeGit(timeoutMs: number, signal?: AbortSignal): Promise<GitDoctorStatus> {
     return new Promise((resolve) => {
       let settled = false;

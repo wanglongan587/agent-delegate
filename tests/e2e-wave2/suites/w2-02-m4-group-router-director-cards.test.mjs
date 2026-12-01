@@ -252,7 +252,22 @@ describe('Wave 2 M4: GroupRoom Templates, Modes, L0/L1 Routing, Director Cues, D
         15_000,
       );
       const roMsgs = (await d.api('GET', `/api/channels/${roRoom.id}/messages`)).json.messages;
-      assert.equal(roMsgs.length, 1, 'Failed readOnly mutation must NOT persist an agent message');
+      assert.equal(roMsgs.length, 2, 'Expected original user message plus system error notice');
+      assert.equal(roMsgs[0].senderType, 'user');
+      assert.equal(
+        roMsgs.some((m) => m.senderType === 'agent'),
+        false,
+        'Failed readOnly mutation must NOT persist any senderType==="agent" message',
+      );
+      const roSystemMsgs = roMsgs.filter((m) => m.senderType === 'system');
+      assert.equal(
+        roSystemMsgs.length,
+        1,
+        'Failed readOnly mutation must persist a senderType==="system" error notice',
+      );
+      assert.equal(roSystemMsgs[0].senderAgentId, null);
+      assert.match(roSystemMsgs[0].content, /Architect/);
+      assert.match(roSystemMsgs[0].content, /回复失败/);
 
       // 4. Requirement Card extraction -> PATCH -> Handoff into PlannerChannel
       d.setScenario({

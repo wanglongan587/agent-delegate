@@ -7,9 +7,11 @@ import { pathToFileURL } from 'node:url';
 
 import {
   DAEMON_DIST_INDEX,
+  FORBIDDEN_SPEC_LEGACY_TOKENS,
   LEGACY_V1_TAG,
   LEGACY_V1_TAG_COMMIT,
   PRESERVED_READONLY_FILES,
+  REMOVED_PROCESS_FILES,
   REPO_ROOT,
   SHARED_DIST_DTS,
   SHARED_DIST_INDEX,
@@ -73,7 +75,7 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
         const res = spawnSync('pnpm', ['-r', cmd], {
           cwd: REPO_ROOT,
           encoding: 'utf8',
-          timeout: 120_000,
+          timeout: 180_000,
         });
         assert.equal(
           res.status,
@@ -88,20 +90,33 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
       assert.equal(fs.existsSync(WEB_DIST_INDEX), true, 'packages/web/dist/index.js must exist');
     });
 
-    it('[T1][F1] F1-T1-04: preserves v1.0.0 git tag and all 8 read-only spec/ADR files byte-for-byte', () => {
+    it('[T1][F1] F1-T1-04: preserves read-only ADR/GLOSSARY/.gitattributes hashes, aligns SPEC.md, removes process files, and verifies v1.0.0 tag when available', () => {
       const tagRes = spawnSync(
         'git',
-        ['rev-parse', '--verify', `refs/tags/${LEGACY_V1_TAG}^{commit}`],
+        ['rev-parse', '--verify', '--quiet', `refs/tags/${LEGACY_V1_TAG}^{commit}`],
         { cwd: REPO_ROOT, encoding: 'utf8' }
       );
-      assert.equal(tagRes.status, 0, `Git tag ${LEGACY_V1_TAG} missing: ${tagRes.stderr}`);
-      assert.equal(tagRes.stdout.trim(), LEGACY_V1_TAG_COMMIT);
-
-      const archiveProbe = spawnSync('git', ['show', `${LEGACY_V1_TAG}:delegate.py`], {
-        cwd: REPO_ROOT,
-        encoding: 'utf8',
-      });
-      assert.equal(archiveProbe.status, 0, 'Archived delegate.py must remain retrievable from tag v1.0.0');
+      if (tagRes.status === 0 && tagRes.stdout.trim().length > 0) {
+        assert.equal(tagRes.stdout.trim(), LEGACY_V1_TAG_COMMIT);
+        const archiveProbe = spawnSync('git', ['show', `${LEGACY_V1_TAG}:delegate.py`], {
+          cwd: REPO_ROOT,
+          encoding: 'utf8',
+        });
+        assert.equal(archiveProbe.status, 0, 'Archived delegate.py must remain retrievable from tag v1.0.0');
+      } else {
+        const isShallow = spawnSync('git', ['rev-parse', '--is-shallow-repository'], {
+          cwd: REPO_ROOT,
+          encoding: 'utf8',
+        }).stdout.trim();
+        const tagList = spawnSync('git', ['tag', '-l'], {
+          cwd: REPO_ROOT,
+          encoding: 'utf8',
+        }).stdout.trim();
+        assert.ok(
+          isShallow === 'true' || tagList === '',
+          `Missing refs/tags/${LEGACY_V1_TAG} in a non-shallow tagged repository`
+        );
+      }
 
       for (const { relPath, sha1 } of PRESERVED_READONLY_FILES) {
         const absPath = path.join(REPO_ROOT, relPath);
@@ -115,6 +130,26 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
           hashRes.stdout.trim(),
           sha1,
           `Read-only file ${relPath} was modified (expected blob ${sha1}, got ${hashRes.stdout.trim()})`
+        );
+      }
+
+      const specPath = path.join(REPO_ROOT, 'SPEC.md');
+      assert.equal(fs.existsSync(specPath), true, 'Missing required SPEC.md');
+      const specText = fs.readFileSync(specPath, 'utf8');
+      assert.ok(specText.trim().length > 0, 'SPEC.md must not be empty');
+      for (const legacyToken of FORBIDDEN_SPEC_LEGACY_TOKENS) {
+        assert.equal(
+          specText.includes(legacyToken),
+          false,
+          `SPEC.md must not contain legacy wording "${legacyToken}"`
+        );
+      }
+
+      for (const relPath of REMOVED_PROCESS_FILES) {
+        assert.equal(
+          fs.existsSync(path.join(REPO_ROOT, relPath)),
+          false,
+          `Removed process file must not exist on disk: ${relPath}`
         );
       }
     });

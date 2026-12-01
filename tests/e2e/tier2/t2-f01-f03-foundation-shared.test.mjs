@@ -52,7 +52,7 @@ describe('[T2] Boundary, Negative & Guardrail Tests for Foundation & Shared (F1-
       );
     });
 
-    it('[T2][F1] F1-T2-02: ignores .agents/teamwork/ in .gitignore while keeping .agents/environment.json tracked', () => {
+    it('[T2][F1] F1-T2-02: ignores .agents/teamwork/ and .nyc_output/ in .gitignore while keeping .agents/environment.json tracked', () => {
       const ignoreRes = spawnSync(
         'git',
         ['check-ignore', '-q', '.agents/teamwork/ORIGINAL_REQUEST.md'],
@@ -62,6 +62,17 @@ describe('[T2] Boundary, Negative & Guardrail Tests for Foundation & Shared (F1-
         ignoreRes.status,
         0,
         '.gitignore must ignore .agents/teamwork/ state files'
+      );
+
+      const nycIgnoreRes = spawnSync(
+        'git',
+        ['check-ignore', '-q', '.nyc_output/probe.json'],
+        { cwd: REPO_ROOT, encoding: 'utf8' }
+      );
+      assert.equal(
+        nycIgnoreRes.status,
+        0,
+        '.gitignore must ignore .nyc_output/ coverage artifacts'
       );
 
       const teamworkStatus = spawnSync(
