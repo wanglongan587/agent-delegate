@@ -9,6 +9,7 @@ import type {
 } from '@agent-delegate/shared';
 import { RefreshCw, ScrollText, Terminal, Wrench } from 'lucide-react';
 import { type ReactElement, useEffect, useMemo, useState } from 'react';
+import { formatFullTimestamp, formatRelativeTime } from '../../lib/format-time.js';
 import { useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
@@ -274,7 +275,7 @@ export function ExecutionStreamTab(): ReactElement {
         seen.add(ds.runId);
         items.push({
           runId: ds.runId,
-          label: `实时运行 ${ds.runId} · ${ds.adapterId ?? 'Agent'} · ${formatRunStatus(ds.status)}`,
+          label: `实时运行 · ${ds.adapterId ?? 'Agent'} · ${formatRunStatus(ds.status)}`,
           isRunning: ds.status === 'running',
         });
       }
@@ -349,7 +350,7 @@ export function ExecutionStreamTab(): ReactElement {
 
   if (subtasks.length === 0 && driverStreams.length === 0) {
     return (
-      <div className="workbench-body" style={{ padding: 16 }}>
+      <div className="workbench-body workbench-empty-pad">
         <EmptyState
           icon={<Terminal size={26} />}
           title="暂无执行流记录"
@@ -360,19 +361,10 @@ export function ExecutionStreamTab(): ReactElement {
   }
 
   return (
-    <div className="workbench-body" style={{ overflowY: 'auto' }}>
+    <div className="workbench-body workbench-body-scroll">
       {/* Selector & Log Controls */}
-      <div
-        style={{
-          padding: '10px 12px',
-          borderBottom: '1px solid var(--border-subtle)',
-          background: 'var(--bg-elevated)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 8,
-        }}
-      >
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+      <div className="workbench-panel-header">
+        <div className="grid-2">
           <div className="form-field">
             <label htmlFor="stream-subtask-select" className="form-label">
               子任务
@@ -420,12 +412,16 @@ export function ExecutionStreamTab(): ReactElement {
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div className="row-between-wrap">
+          <div className="row-sm">
             {activeRun !== null ? (
-              <Badge variant={runStatusVariant(activeRun.status)}>{formatRunStatus(activeRun.status)}</Badge>
+              <Badge variant={runStatusVariant(activeRun.status)}>
+                {formatRunStatus(activeRun.status)}
+              </Badge>
             ) : chatStream !== undefined ? (
-              <Badge variant={runStatusVariant(chatStream.status)}>{formatRunStatus(chatStream.status)}</Badge>
+              <Badge variant={runStatusVariant(chatStream.status)}>
+                {formatRunStatus(chatStream.status)}
+              </Badge>
             ) : null}
             {chatStream?.usage ? (
               <Badge className="mono">
@@ -434,11 +430,10 @@ export function ExecutionStreamTab(): ReactElement {
             ) : null}
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div className="row-md">
             <select
               aria-label="日志末尾行数"
-              className="select"
-              style={{ width: 'auto', padding: '4px 8px', fontSize: 12 }}
+              className="select select-compact"
               value={tailLines}
               onChange={(e) => setTailLines(Number(e.target.value))}
             >
@@ -448,7 +443,7 @@ export function ExecutionStreamTab(): ReactElement {
                 </option>
               ))}
             </select>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
+            <label className="checkbox-label-xs">
               <input
                 type="checkbox"
                 checked={autoRefresh}
@@ -477,54 +472,48 @@ export function ExecutionStreamTab(): ReactElement {
       <div className="trajectory-list">
         {mergedThinking.length > 0 ? (
           <details className="thinking-fold" open>
-            <summary style={{ cursor: 'pointer', fontWeight: 600 }}>实时思考流</summary>
-            <pre className="mono" style={{ margin: '6px 0 0', whiteSpace: 'pre-wrap', fontSize: 11 }}>
-              {mergedThinking}
-            </pre>
+            <summary>💭 实时思考流</summary>
+            <pre className="mono code-pre-inline thinking-fold-content">{mergedThinking}</pre>
           </details>
         ) : null}
 
         {mergedText.length > 0 ? (
           <div className="subtask-card">
-            <strong style={{ fontSize: 12 }}>实时文本输出</strong>
-            <pre className="mono" style={{ margin: 0, whiteSpace: 'pre-wrap', fontSize: 12 }}>
-              {mergedText}
-            </pre>
+            <strong className="text-sm">实时文本输出</strong>
+            <pre className="mono code-pre-inline">{mergedText}</pre>
           </div>
         ) : null}
 
         {mergedToolCalls.length > 0 ? (
-          <section aria-label="工具调用时间线" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <section aria-label="工具调用时间线" className="stack-sm">
+            <div className="row-sm">
               <Wrench size={13} />
-              <strong style={{ fontSize: 12 }}>工具调用时间线（{mergedToolCalls.length}）</strong>
+              <strong className="text-sm">工具调用时间线（{mergedToolCalls.length}）</strong>
             </div>
             {mergedToolCalls.map((tc) => (
               <div key={tc.toolCallId} className="subtask-card">
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <strong className="mono" style={{ fontSize: 12 }}>
-                      {tc.toolName}
-                    </strong>
+                <div className="row-between">
+                  <div className="row-sm">
+                    <strong className="mono text-sm">{tc.toolName}</strong>
                     <Badge variant="info">{tc.category}</Badge>
                   </div>
-                  <Badge variant={tc.isError ? 'danger' : tc.status === 'finished' ? 'success' : 'warning'}>
+                  <Badge
+                    variant={
+                      tc.isError ? 'danger' : tc.status === 'finished' ? 'success' : 'warning'
+                    }
+                  >
                     {tc.isError ? '出错' : tc.status === 'finished' ? '已完成' : '执行中'}
                   </Badge>
                 </div>
                 {tc.input !== undefined ? (
-                  <div className="mono" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                  <div className="mono text-xs text-secondary break-anywhere">
                     入参: {stringifyCompact(tc.input)}
                   </div>
                 ) : null}
                 {tc.outputDelta.length > 0 ? (
-                  <pre className="mono" style={{ margin: 0, fontSize: 11, whiteSpace: 'pre-wrap' }}>
-                    {tc.outputDelta}
-                  </pre>
+                  <pre className="mono code-pre-inline">{tc.outputDelta}</pre>
                 ) : tc.output !== undefined ? (
-                  <pre className="mono" style={{ margin: 0, fontSize: 11, whiteSpace: 'pre-wrap' }}>
-                    {stringifyCompact(tc.output)}
-                  </pre>
+                  <pre className="mono code-pre-inline">{stringifyCompact(tc.output)}</pre>
                 ) : null}
                 {tc.rawPointer ? (
                   <div className="form-hint mono">
@@ -539,11 +528,11 @@ export function ExecutionStreamTab(): ReactElement {
         ) : null}
 
         {/* Structured Subtask Log Tail */}
-        <section aria-label="子任务执行日志" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <section aria-label="子任务执行日志" className="stack-sm">
+          <div className="row-between">
+            <div className="row-sm">
               <ScrollText size={13} />
-              <strong style={{ fontSize: 12 }}>
+              <strong className="text-sm">
                 执行日志尾部（{logsResponse?.entries.length ?? 0} 条）
               </strong>
             </div>
@@ -560,42 +549,31 @@ export function ExecutionStreamTab(): ReactElement {
 
           {logsResponse?.verifyOutputTail ? (
             <div className="subtask-card">
-              <strong style={{ fontSize: 11 }}>校验命令输出尾部</strong>
-              <pre className="mono" style={{ margin: 0, fontSize: 11, whiteSpace: 'pre-wrap' }}>
-                {logsResponse.verifyOutputTail}
-              </pre>
+              <strong className="text-xs">校验命令输出尾部</strong>
+              <pre className="mono code-pre-inline">{logsResponse.verifyOutputTail}</pre>
             </div>
           ) : null}
 
           {logsResponse === undefined || logsResponse.entries.length === 0 ? (
             <div className="form-hint">该子任务暂无日志条目。</div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <div className="stack-xs">
               {logsResponse.entries.map((entry) => (
-                <div
-                  key={`${entry.seq}-${entry.stream}`}
-                  style={{
-                    padding: '6px 8px',
-                    borderRadius: 'var(--radius-sm)',
-                    background: 'var(--bg-code)',
-                    border: '1px solid var(--border-subtle)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 3,
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <div key={`${entry.seq}-${entry.stream}`} className="log-entry-card">
+                  <div className="row-between">
+                    <div className="row-sm">
                       <Badge variant={logStreamVariant(entry.stream)}>{entry.stream}</Badge>
-                      <span className="mono" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                        #{entry.seq}
-                      </span>
+                      <span className="mono text-xs text-muted">#{entry.seq}</span>
                     </div>
-                    <span className="mono" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                      {entry.ts}
-                    </span>
+                    <time
+                      className="message-time"
+                      dateTime={entry.ts}
+                      title={formatFullTimestamp(entry.ts)}
+                    >
+                      {formatRelativeTime(entry.ts)}
+                    </time>
                   </div>
-                  <pre className="mono" style={{ margin: 0, fontSize: 11, whiteSpace: 'pre-wrap' }}>
+                  <pre className="mono code-pre-inline">
                     {entry.event !== undefined ? formatCanonicalSummary(entry.event) : entry.text}
                   </pre>
                 </div>

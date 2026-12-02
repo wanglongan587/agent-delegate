@@ -68,6 +68,27 @@ export const UpdateGroupRoomRequestSchema = z
   });
 export type UpdateGroupRoomRequest = z.infer<typeof UpdateGroupRoomRequestSchema>;
 
+export const UpdatePlannerChannelRequestSchema = z
+  .object({
+    title: NonEmptyStringSchema.optional(),
+    plannerAgentId: EntityIdSchema.nullable().optional(),
+  })
+  .superRefine((patch, ctx) => {
+    if (!Object.values(patch).some((v) => v !== undefined)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'At least one field must be provided to update a PlannerChannel.',
+      });
+    }
+  });
+export type UpdatePlannerChannelRequest = z.infer<typeof UpdatePlannerChannelRequestSchema>;
+
+export const UpdateChannelRequestSchema = z.union([
+  UpdateGroupRoomRequestSchema,
+  UpdatePlannerChannelRequestSchema,
+]);
+export type UpdateChannelRequest = z.infer<typeof UpdateChannelRequestSchema>;
+
 export const ChannelResponseSchema = z.object({
   channel: ChannelSchema,
 });

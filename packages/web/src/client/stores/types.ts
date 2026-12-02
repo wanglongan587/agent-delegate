@@ -15,6 +15,7 @@ import type {
   PlanDetailResponse,
   PlanDiffResponse,
   RequirementCard,
+  RequirementCardExtractionMode,
   RoomAgentSession,
   RoomTemplate,
   RosterAgent,
@@ -146,8 +147,12 @@ export interface ChatStoreSnapshot {
   readonly channelSessions: Readonly<Record<string, readonly RoomAgentSession[]>>;
   readonly messagesByChannel: Readonly<Record<string, readonly Message[]>>;
   readonly requirementCardsByWorkspace: Readonly<Record<string, readonly RequirementCard[]>>;
+  readonly extractionModeByCardId: Readonly<Record<string, RequirementCardExtractionMode>>;
   readonly routingStatusByChannel: Readonly<Record<string, ChannelRoutingStatus>>;
   readonly liveStreamsByRunId: Readonly<Record<string, RunStreamBuffer>>;
+  readonly subtaskDriverRunMetaByRunId: Readonly<
+    Record<string, { readonly planId: string; readonly subtaskId: string }>
+  >;
   readonly activeRunIdsByChannel: Readonly<Record<string, readonly string[]>>;
   readonly loadingChannels: boolean;
   readonly loadingMessages: boolean;

@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { readDaemonInfo } from '../../config/daemon-info.js';
 import { readDaemonToken } from '../../config/daemon-token.js';
 import { resolveStatePaths } from '../../config/state-paths.js';
@@ -5,6 +6,16 @@ import { formatHostForUrl, resolveListenConfig } from '../../security/loopback.j
 import { probeDaemonHealth } from '../http-client.js';
 import { writeErrorLine, writeJsonLine, writeStreamSafe } from '../io.js';
 import type { CliCommandSpec, CliExecutionContext } from '../registry.js';
+
+export interface BrowserLaunchCommand {
+  readonly command: string;
+  readonly args: readonly string[];
+  readonly windowsHide?: boolean;
+}
+
+export interface BrowserLaunchOptions {
+  readonly isInteractive?: boolean;
+}
 
 function hostsCompatible(requestedHost: string, runningHost: string): boolean {
   if (requestedHost === runningHost) {
@@ -16,11 +27,103 @@ function hostsCompatible(requestedHost: string, runningHost: string): boolean {
   return false;
 }
 
+function isNonEmptyEnv(value: string | undefined): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+/**
+ * Resolves a safe, shell-free cross-platform browser launch command for the given loopback UI URL.
+ * Returns `null` in headless CI/SSH Linux environments, non-interactive piped stdout invocations
+ * (e.g. `URL=$(agent-delegate ui)` or test harnesses), or when explicitly disabled via env,
+ * unless the caller explicitly sets `BROWSER`.
+ */
+export function resolveBrowserLaunchCommand(
+  url: string,
+  platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env,
+  options: BrowserLaunchOptions = {},
+): BrowserLaunchCommand | null {
+  if (env['AGENT_DELEGATE_NO_BROWSER'] === '1' || env['AGENT_DELEGATE_NO_BROWSER'] === 'true') {
+    return null;
+  }
+
+  const customBrowser = env['BROWSER'];
+  if (isNonEmptyEnv(customBrowser) && customBrowser.trim().toLowerCase() !== 'none') {
+    return {
+      command: customBrowser.trim(),
+      args: [url],
+    };
+  }
+
+  if (options.isInteractive === false) {
+    return null;
+  }
+
+  if (isNonEmptyEnv(env['CI']) || isNonEmptyEnv(env['NODE_TEST_CONTEXT'])) {
+    return null;
+  }
+
+  if (platform === 'darwin') {
+    return { command: 'open', args: [url] };
+  }
+
+  if (platform === 'win32') {
+    // Use rundll32 url.dll,FileProtocolHandler so cmd.exe shell parsing is completely avoided.
+    return {
+      command: 'rundll32.exe',
+      args: ['url.dll,FileProtocolHandler', url],
+      windowsHide: true,
+    };
+  }
+
+  // Linux / WSL / BSD: only auto-launch when a graphical session or WSL host interop is present.
+  const isWsl = isNonEmptyEnv(env['WSL_DISTRO_NAME']) || isNonEmptyEnv(env['WSL_INTEROP']);
+  if (isWsl) {
+    return { command: 'cmd.exe', args: ['/c', 'start', '', url] };
+  }
+
+  const hasGraphicalSession =
+    isNonEmptyEnv(env['DISPLAY']) || isNonEmptyEnv(env['WAYLAND_DISPLAY']);
+  if (!hasGraphicalSession) {
+    return null;
+  }
+
+  return { command: 'xdg-open', args: [url] };
+}
+
+export function launchBrowserUrl(
+  url: string,
+  platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env,
+  options: BrowserLaunchOptions = {},
+): boolean {
+  const launch = resolveBrowserLaunchCommand(url, platform, env, options);
+  if (launch === null) {
+    return false;
+  }
+  try {
+    const child = spawn(launch.command, [...launch.args], {
+      detached: true,
+      stdio: 'ignore',
+      env,
+      ...(launch.windowsHide ? { windowsHide: true } : {}),
+    });
+    child.on('error', () => {
+      // Best-effort browser open; never fail or pollute stderr if opener binary is absent.
+    });
+    child.unref();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function handleUiCommand(ctx: CliExecutionContext): Promise<number> {
   let tokenForRedaction: string | null = null;
   try {
     const hostOpt = ctx.options['host'] as string | undefined;
     const portOpt = ctx.options['port'] as number | undefined;
+    const noOpen = ctx.options['no-open'] === true;
     const listenConfig =
       hostOpt !== undefined || portOpt !== undefined
         ? resolveListenConfig({ host: hostOpt, port: portOpt, env: ctx.env })
@@ -95,6 +198,10 @@ async function handleUiCommand(ctx: CliExecutionContext): Promise<number> {
         pid: info.pid,
       });
     } else {
+      if (!noOpen) {
+        const isInteractive = Boolean((ctx.stdout as { isTTY?: boolean }).isTTY);
+        launchBrowserUrl(url, process.platform, ctx.env, { isInteractive });
+      }
       writeStreamSafe(ctx.stdout, `${url}\n`);
     }
     return 0;
@@ -107,8 +214,8 @@ async function handleUiCommand(ctx: CliExecutionContext): Promise<number> {
 
 export const UI_COMMAND_SPEC: CliCommandSpec = {
   path: ['ui'],
-  summary: 'Print the authenticated Web UI URL (#token= fragment) for the running daemon',
-  usage: 'ui [--port <n>] [--host <addr>] [--json]',
+  summary: 'Open and print the authenticated Web UI URL (#token= fragment) for the running daemon',
+  usage: 'ui [--port <n>] [--host <addr>] [--no-open] [--json]',
   options: [
     {
       name: 'port',
@@ -121,6 +228,11 @@ export const UI_COMMAND_SPEC: CliCommandSpec = {
       name: 'host',
       type: 'string',
       description: 'Verify that the running daemon is bound to this loopback host (127.0.0.1, ::1, or localhost)',
+    },
+    {
+      name: 'no-open',
+      type: 'boolean',
+      description: 'Print the authenticated Web UI URL without automatically launching a browser',
     },
   ],
   minPositionals: 0,

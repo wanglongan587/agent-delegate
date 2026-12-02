@@ -23,6 +23,8 @@ import {
   ReactFlowProvider,
 } from '@xyflow/react';
 import {
+  CheckCircle2,
+  ExternalLink,
   FileCode2,
   GitFork,
   LayoutGrid,
@@ -52,6 +54,7 @@ interface SubtaskNodeData extends Record<string, unknown> {
   readonly adapterId: AdapterId;
   readonly isEphemeral: boolean;
   readonly runCount: number;
+  readonly layer: number;
   readonly isSelected: boolean;
 }
 
@@ -63,10 +66,20 @@ function isSubtaskNodeData(value: Record<string, unknown>): value is SubtaskNode
     typeof value['adapterId'] === 'string' &&
     typeof value['isEphemeral'] === 'boolean' &&
     typeof value['runCount'] === 'number' &&
+    typeof value['layer'] === 'number' &&
     typeof value['isSelected'] === 'boolean' &&
     typeof value['subtask'] === 'object' &&
     value['subtask'] !== null
   );
+}
+
+function isSafeHttpUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
 }
 
 function planStatusVariant(status: ExecutionPlanStatus): BadgeVariant {
@@ -170,7 +183,7 @@ function SubtaskDagNode({ data }: NodeProps): ReactElement {
   if (!isSubtaskNodeData(data)) {
     return <div className="dag-node">子任务</div>;
   }
-  const { subtask, assigneeLabel, adapterId, isEphemeral, runCount, isSelected } = data;
+  const { subtask, assigneeLabel, adapterId, isEphemeral, runCount, layer, isSelected } = data;
   const shownPaths = subtask.allowPaths.slice(0, 2);
   const extraPaths = subtask.allowPaths.length - shownPaths.length;
 
@@ -180,19 +193,20 @@ function SubtaskDagNode({ data }: NodeProps): ReactElement {
       data-subtask-id={subtask.id}
     >
       <Handle type="target" position={Position.Top} />
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-        <strong style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {subtask.title}
-        </strong>
-        <Badge variant={subtaskStatusVariant(subtask.status)}>{formatSubtaskStatus(subtask.status)}</Badge>
+      <div className="row-between">
+        <strong className="text-sm truncate">{subtask.title}</strong>
+        <Badge variant={subtaskStatusVariant(subtask.status)}>
+          {formatSubtaskStatus(subtask.status)}
+        </Badge>
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+      <div className="row-wrap">
+        <Badge variant="info">Layer {layer}</Badge>
         <Badge adapterId={adapterId}>{assigneeLabel}</Badge>
         {isEphemeral ? <Badge variant="purple">临时专家</Badge> : null}
         <Badge>{runCount} 次运行</Badge>
       </div>
       {shownPaths.length > 0 ? (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+        <div className="row-wrap">
           {shownPaths.map((p) => (
             <Badge key={p} className="mono">
               {p}
@@ -210,7 +224,9 @@ const NODE_TYPES: NodeTypes = {
   subtask: SubtaskDagNode,
 };
 
-function computeTopologicalDepths(subtasks: readonly Subtask[]): ReadonlyMap<string, number> {
+export function computeTopologicalDepths(
+  subtasks: readonly Subtask[],
+): ReadonlyMap<string, number> {
   const byId = new Map<string, Subtask>();
   for (const st of subtasks) {
     byId.set(st.id, st);
@@ -385,6 +401,14 @@ export function PlanDagTab({
   const subtasks = detail?.subtasks ?? [];
   const runs = detail?.runs ?? [];
 
+  const subtaskTitleMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const st of subtasks) {
+      map.set(st.id, st.title);
+    }
+    return map;
+  }, [subtasks]);
+
   const runsBySubtask = useMemo(() => {
     const map = new Map<string, SubtaskRun[]>();
     for (const run of runs) {
@@ -400,6 +424,22 @@ export function PlanDagTab({
 
   const depths = useMemo(() => computeTopologicalDepths(subtasks), [subtasks]);
 
+  const topologicalLayers = useMemo(() => {
+    const byLayer = new Map<number, Subtask[]>();
+    for (const st of subtasks) {
+      const depth = depths.get(st.id) ?? 0;
+      const bucket = byLayer.get(depth);
+      if (bucket !== undefined) {
+        bucket.push(st);
+      } else {
+        byLayer.set(depth, [st]);
+      }
+    }
+    return Array.from(byLayer.entries())
+      .sort(([a], [b]) => a - b)
+      .map(([layer, items]) => ({ layer, items }));
+  }, [subtasks, depths]);
+
   const dagNodes: SubtaskDagNodeType[] = useMemo(() => {
     const layerCounts = new Map<number, number>();
     return subtasks.map((st) => {
@@ -411,13 +451,14 @@ export function PlanDagTab({
       return {
         id: st.id,
         type: 'subtask',
-        position: { x: col * 240 + 20, y: depth * 145 + 20 },
+        position: { x: col * 240 + 20, y: depth * 150 + 20 },
         data: {
           subtask: st,
           assigneeLabel: assignee.label,
           adapterId: assignee.adapterId,
           isEphemeral: assignee.isEphemeral,
           runCount,
+          layer: depth,
           isSelected: st.id === selectedSubtaskId,
         },
       };
@@ -452,11 +493,11 @@ export function PlanDagTab({
 
   if (plan === null) {
     return (
-      <div className="workbench-body" style={{ padding: 16 }}>
+      <div className="workbench-body workbench-empty-pad">
         <EmptyState
           icon={<GitFork size={26} />}
           title="暂未选择执行计划"
-          description="在规划频道中让规划者提出执行计划后，即可在此查看 DAG 图并干预子任务。"
+          description="在规划频道中让规划者提出执行计划后，即可在此查看分层 DAG 图并干预子任务。"
         />
       </div>
     );
@@ -572,24 +613,14 @@ export function PlanDagTab({
   const isTerminalPlan = plan.status === 'merged' || plan.status === 'cancelled';
 
   return (
-    <div className="workbench-body" style={{ overflowY: 'auto', paddingBottom: 64 }}>
+    <div className="workbench-body workbench-body-scroll">
       {/* Plan Header & Controls */}
-      <div
-        style={{
-          padding: '10px 12px',
-          borderBottom: '1px solid var(--border-subtle)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 8,
-          background: 'var(--bg-elevated)',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+      <div className="workbench-panel-header">
+        <div className="row-between">
           {workspacePlans.length > 1 ? (
             <select
               aria-label="选择执行计划"
-              className="select"
-              style={{ width: 'auto', flex: 1, padding: '4px 8px' }}
+              className="select select-compact flex-1"
               value={plan.id}
               onChange={(e) => {
                 void selectPlan(e.target.value);
@@ -602,13 +633,15 @@ export function PlanDagTab({
               ))}
             </select>
           ) : (
-            <strong style={{ fontSize: 13 }}>{plan.title}</strong>
+            <strong className="text-base truncate">{plan.title}</strong>
           )}
           <Badge variant={planStatusVariant(plan.status)}>{formatPlanStatus(plan.status)}</Badge>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-          {plan.targetBranch ? <Badge className="mono badge-wrap">目标分支: {plan.targetBranch}</Badge> : null}
+        <div className="row-wrap">
+          {plan.targetBranch ? (
+            <Badge className="mono badge-wrap">目标分支: {plan.targetBranch}</Badge>
+          ) : null}
           {plan.baselineMode ? <Badge>{formatBaselineMode(plan.baselineMode)}</Badge> : null}
           {plan.dirtySnapshotCommit ? (
             <Badge variant="warning" className="mono">
@@ -622,8 +655,37 @@ export function PlanDagTab({
           ) : null}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+        {plan.status === 'ready_to_merge' || (plan.prUrl && isSafeHttpUrl(plan.prUrl)) ? (
+          <div className="status-banner success" role="status">
+            <div className="row-wrap">
+              <CheckCircle2 size={14} className="text-success shrink-0" />
+              <span className="text-sm font-medium">
+                {plan.status === 'ready_to_merge'
+                  ? '全部子任务已合流就绪，可前往总 Diff 验收合入或创建 PR。'
+                  : '已关联 Pull Request'}
+              </span>
+            </div>
+            <div className="row-xs">
+              {plan.prUrl && isSafeHttpUrl(plan.prUrl) ? (
+                <a
+                  href={plan.prUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="badge badge-success badge-interactive"
+                >
+                  <ExternalLink size={11} />
+                  <span>PR{plan.prNumber ? ` #${plan.prNumber}` : ''}</span>
+                </a>
+              ) : null}
+              <Button size="sm" variant="primary" onClick={() => setRightTab('diff')}>
+                去验收总 Diff
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
+        <div className="row-between-wrap">
+          <div className="row-wrap">
             {plan.status === 'running' ? (
               <Button
                 size="sm"
@@ -662,7 +724,7 @@ export function PlanDagTab({
                   <Square size={12} />
                   <span>取消计划</span>
                 </Button>
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
+                <label className="checkbox-label-xs">
                   <input
                     type="checkbox"
                     checked={cleanupOnCancel}
@@ -684,7 +746,7 @@ export function PlanDagTab({
             </Button>
           </div>
 
-          <div className="tabs-row" style={{ borderBottom: 'none', paddingBottom: 0 }}>
+          <div className="tabs-row compact">
             <button
               type="button"
               className={`tab-pill${viewMode === 'dag' ? ' active' : ''}`}
@@ -705,46 +767,95 @@ export function PlanDagTab({
         </div>
       </div>
 
-      {/* DAG Graph or Kanban Summary */}
+      {/* Topological Layered DAG + ReactFlow Canvas OR Kanban */}
       {subtasks.length === 0 ? (
-        <div style={{ padding: 16 }}>
+        <div className="workbench-empty-pad">
           <EmptyState
             title="计划中暂无子任务"
             description="等待该执行计划生成子任务列表。"
           />
         </div>
       ) : viewMode === 'dag' ? (
-        <div
-          className="dag-canvas"
-          style={{ width: '100%', height: 320, minHeight: 320, flexShrink: 0 }}
-        >
-          <ReactFlowProvider initialWidth={440} initialHeight={320}>
-            <ReactFlow
-              nodes={dagNodes}
-              edges={dagEdges}
-              nodeTypes={NODE_TYPES}
-              onNodeClick={(_event, node) => selectSubtask(node.id)}
-              fitView
-              fitViewOptions={{ padding: 0.2 }}
-              nodesDraggable={false}
-              nodesConnectable={false}
-              proOptions={{ hideAttribution: true }}
-            >
-              <Background />
-              <Controls showInteractive={false} />
-            </ReactFlow>
-          </ReactFlowProvider>
-        </div>
+        <>
+          {/* Topological Layered Breakdown (Layer 0 / Layer 1 / ...) */}
+          <section className="dag-layers" aria-label="拓扑分层 DAG">
+            {topologicalLayers.map(({ layer, items }) => (
+              <div key={layer} className="dag-layer-band" data-dag-layer={layer}>
+                <div className="dag-layer-header">
+                  <span className="uppercase-label">
+                    Layer {layer}
+                    {layer === 0 ? ' · 起始并行层' : ' · 依赖下游层'}
+                  </span>
+                  <Badge>{items.length} 个子任务</Badge>
+                </div>
+                <div className="dag-layer-nodes">
+                  {items.map((st) => {
+                    const assignee = resolveAssignee(st, rosterMap);
+                    const runCount = runsBySubtask.get(st.id)?.length ?? 0;
+                    const isSelected = selectedSubtask?.id === st.id;
+                    return (
+                      <button
+                        key={st.id}
+                        type="button"
+                        className={`dag-layer-card${isSelected ? ' selected' : ''}`}
+                        onClick={() => selectSubtask(st.id)}
+                      >
+                        <div className="row-between">
+                          <strong className="text-sm truncate">{st.title}</strong>
+                          <Badge variant={subtaskStatusVariant(st.status)}>
+                            {formatSubtaskStatus(st.status)}
+                          </Badge>
+                        </div>
+                        <div className="row-wrap">
+                          <Badge adapterId={assignee.adapterId}>{assignee.label}</Badge>
+                          {assignee.isEphemeral ? <Badge variant="purple">临时专家</Badge> : null}
+                          <Badge>{runCount} 次运行</Badge>
+                        </div>
+                        {st.dependsOn.length > 0 ? (
+                          <div className="row-wrap">
+                            {st.dependsOn.map((depId) => (
+                              <Badge key={depId} variant="purple">
+                                ↳ {subtaskTitleMap.get(depId) ?? depId}
+                              </Badge>
+                            ))}
+                          </div>
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </section>
+
+          {/* Interactive ReactFlow Graph Canvas */}
+          <div className="dag-canvas">
+            <ReactFlowProvider initialWidth={440} initialHeight={280}>
+              <ReactFlow
+                nodes={dagNodes}
+                edges={dagEdges}
+                nodeTypes={NODE_TYPES}
+                onNodeClick={(_event, node) => selectSubtask(node.id)}
+                fitView
+                fitViewOptions={{ padding: 0.2 }}
+                nodesDraggable={false}
+                nodesConnectable={false}
+                proOptions={{ hideAttribution: true }}
+              >
+                <Background />
+                <Controls showInteractive={false} />
+              </ReactFlow>
+            </ReactFlowProvider>
+          </div>
+        </>
       ) : (
         <div className="kanban-board" aria-label="看板视图">
           {KANBAN_LANES.map((lane) => {
             const laneSubtasks = subtasks.filter((st) => lane.statuses.includes(st.status));
             return (
-              <div key={lane.id} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <strong style={{ fontSize: 11, textTransform: 'uppercase', color: 'var(--text-muted)' }}>
-                    {lane.label}
-                  </strong>
+              <div key={lane.id} className="stack-sm">
+                <div className="row-between">
+                  <strong className="uppercase-label">{lane.label}</strong>
                   <Badge>{laneSubtasks.length}</Badge>
                 </div>
                 {laneSubtasks.map((st) => {
@@ -755,18 +866,16 @@ export function PlanDagTab({
                     <button
                       key={st.id}
                       type="button"
-                      className="subtask-card"
-                      style={{
-                        textAlign: 'left',
-                        borderColor: isSelected ? 'var(--accent-primary)' : undefined,
-                      }}
+                      className={`subtask-card${isSelected ? ' selected' : ''}`}
                       onClick={() => selectSubtask(st.id)}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                        <strong style={{ fontSize: 12 }}>{st.title}</strong>
-                        <Badge variant={subtaskStatusVariant(st.status)}>{formatSubtaskStatus(st.status)}</Badge>
+                      <div className="row-between">
+                        <strong className="text-sm">{st.title}</strong>
+                        <Badge variant={subtaskStatusVariant(st.status)}>
+                          {formatSubtaskStatus(st.status)}
+                        </Badge>
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                      <div className="row-wrap">
                         <Badge adapterId={assignee.adapterId}>{assignee.label}</Badge>
                         <Badge>层级 {depths.get(st.id) ?? 0}</Badge>
                         <Badge>{runCount} 次运行</Badge>
@@ -784,22 +893,17 @@ export function PlanDagTab({
       {selectedSubtask !== null ? (
         <section
           aria-label={`子任务详情：${selectedSubtask.title}`}
-          style={{
-            padding: 12,
-            borderTop: '1px solid var(--border-subtle)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 10,
-          }}
+          className="workbench-panel-section"
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-              <strong style={{ fontSize: 13 }}>{selectedSubtask.title}</strong>
+          <div className="row-between-wrap">
+            <div className="row-wrap">
+              <strong className="text-base">{selectedSubtask.title}</strong>
               <Badge variant={subtaskStatusVariant(selectedSubtask.status)}>
                 {formatSubtaskStatus(selectedSubtask.status)}
               </Badge>
+              <Badge variant="info">Layer {depths.get(selectedSubtask.id) ?? 0}</Badge>
             </div>
-            <div style={{ display: 'flex', gap: 4 }}>
+            <div className="row-xs">
               <Button
                 size="sm"
                 onClick={() => {
@@ -831,9 +935,20 @@ export function PlanDagTab({
             </div>
           </div>
 
-          <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{selectedSubtask.prompt}</div>
+          <div className="text-sm text-secondary">{selectedSubtask.prompt}</div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+          {selectedSubtask.dependsOn.length > 0 ? (
+            <div className="row-wrap">
+              <span className="text-xs text-muted">依赖前置：</span>
+              {selectedSubtask.dependsOn.map((depId) => (
+                <Badge key={depId} variant="purple">
+                  ↳ {subtaskTitleMap.get(depId) ?? depId}
+                </Badge>
+              ))}
+            </div>
+          ) : null}
+
+          <div className="row-wrap">
             {selectedSubtask.allowPaths.map((p) => (
               <Badge key={p} className="mono badge-wrap">
                 允许路径: {p}
@@ -847,15 +962,7 @@ export function PlanDagTab({
           </div>
 
           {selectedSubtask.latestReviewFeedback ? (
-            <div
-              style={{
-                padding: 8,
-                borderRadius: 'var(--radius-md)',
-                background: 'var(--status-warning-bg)',
-                border: '1px solid rgba(251, 191, 36, 0.35)',
-                fontSize: 12,
-              }}
-            >
+            <div className="surface-card warning text-sm">
               <strong>验收反馈：</strong> {selectedSubtask.latestReviewFeedback}
             </div>
           ) : null}
@@ -867,8 +974,8 @@ export function PlanDagTab({
           ) : null}
 
           {/* Steering Action Buttons */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <div className="stack-md">
+            <div className="row-wrap">
               <Button
                 size="sm"
                 disabled={subtaskBusy || selectedSubtask.status === 'merged'}
@@ -900,7 +1007,7 @@ export function PlanDagTab({
               </Button>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+            <div className="grid-2">
               <input
                 aria-label="继续执行反馈"
                 className="input"
@@ -917,7 +1024,7 @@ export function PlanDagTab({
               />
             </div>
 
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11 }}>
+            <label className="checkbox-label-xs">
               <input
                 type="checkbox"
                 checked={resetSession}
@@ -931,15 +1038,7 @@ export function PlanDagTab({
                 onSubmit={(e) => {
                   void handleReassignSubmit(e);
                 }}
-                style={{
-                  padding: 10,
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--border-default)',
-                  background: 'var(--bg-elevated)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 8,
-                }}
+                className="surface-card"
               >
                 <div className="tabs-row">
                   <button
@@ -976,8 +1075,8 @@ export function PlanDagTab({
                     )}
                   </select>
                 ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 130px', gap: 6 }}>
+                  <div className="stack-sm">
+                    <div className="grid-name-adapter">
                       <input
                         aria-label="临时专家名称"
                         className="input"
@@ -1023,8 +1122,8 @@ export function PlanDagTab({
                   onChange={(e) => setReassignFeedback(e.target.value)}
                 />
 
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11 }}>
+                <div className="row-between">
+                  <label className="checkbox-label-xs">
                     <input
                       type="checkbox"
                       checked={keepChanges}

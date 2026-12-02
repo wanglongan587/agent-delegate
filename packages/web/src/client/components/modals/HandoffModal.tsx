@@ -1,4 +1,4 @@
-import { type RequirementCard } from '@agent-delegate/shared';
+import { type RequirementCard, type RequirementCardExtractionMode } from '@agent-delegate/shared';
 import { type FormEvent, type ReactElement, useEffect, useState } from 'react';
 import {
   appendWorkspaceMemoryConclusion,
@@ -30,6 +30,10 @@ function cardStatusLabel(status: RequirementCard['status']): string {
   }
 }
 
+function extractionModeLabel(mode: RequirementCardExtractionMode): string {
+  return mode === 'llm' ? 'LLM 提炼' : '规则兜底';
+}
+
 export function HandoffModal({
   open,
   onClose,
@@ -45,6 +49,7 @@ export function HandoffModal({
 
   const channelsByWorkspace = useChatStore((s) => s.channelsByWorkspace);
   const requirementCardsByWorkspace = useChatStore((s) => s.requirementCardsByWorkspace);
+  const extractionModeByCardId = useChatStore((s) => s.extractionModeByCardId);
   const extractingCard = useChatStore((s) => s.extractingCard);
 
   const extractRequirementCard = useChatStore((s) => s.extractRequirementCard);
@@ -205,6 +210,8 @@ export function HandoffModal({
   }
 
   const isAlreadyHandedOff = activeCard?.status === 'handed_off';
+  const activeExtractionMode: RequirementCardExtractionMode | undefined =
+    activeCard !== null ? extractionModeByCardId[activeCard.id] : undefined;
 
   return (
     <Modal
@@ -237,34 +244,25 @@ export function HandoffModal({
       ) : null}
 
       {sourceRoomId !== null ? (
-        <div
-          style={{
-            padding: 10,
-            borderRadius: 'var(--radius-md)',
-            border: '1px solid var(--border-subtle)',
-            background: 'var(--bg-elevated)',
-            display: 'grid',
-            gridTemplateColumns: '1fr auto',
-            gap: 8,
-            alignItems: 'center',
-          }}
-        >
-          <input
-            className="input"
-            placeholder="可选：自定义本次提炼的需求卡标题..."
-            value={extractTitle}
-            onChange={(e) => setExtractTitle(e.target.value)}
-          />
-          <Button
-            variant="primary"
-            size="sm"
-            loading={extractingCard}
-            onClick={() => {
-              void handleExtract();
-            }}
-          >
-            从群聊房间提炼
-          </Button>
+        <div className="surface-card">
+          <div className="grid-input-action">
+            <input
+              className="input"
+              placeholder="可选：自定义本次提炼的需求卡标题..."
+              value={extractTitle}
+              onChange={(e) => setExtractTitle(e.target.value)}
+            />
+            <Button
+              variant="primary"
+              size="sm"
+              loading={extractingCard}
+              onClick={() => {
+                void handleExtract();
+              }}
+            >
+              从群聊房间提炼
+            </Button>
+          </div>
         </div>
       ) : null}
 
@@ -301,31 +299,31 @@ export function HandoffModal({
           onSubmit={(e) => {
             void handleHandoffSubmit(e);
           }}
-          style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+          className="stack-md"
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Badge variant="info">需求卡 ID：{activeCard.id}</Badge>
+          <div className="row-wrap">
             <Badge variant={activeCard.status === 'handed_off' ? 'success' : 'default'}>
               {cardStatusLabel(activeCard.status)}
             </Badge>
+            {activeExtractionMode !== undefined ? (
+              <Badge variant={activeExtractionMode === 'llm' ? 'success' : 'warning'}>
+                提炼方式：{extractionModeLabel(activeExtractionMode)}
+              </Badge>
+            ) : null}
+            <span className="form-hint mono">ID: {activeCard.id}</span>
           </div>
 
+          {activeExtractionMode === 'fallback' ? (
+            <div role="status" className="status-banner warning text-sm">
+              <span>
+                本次需求卡由<strong>规则兜底</strong>生成（LLM 提炼不可用或超时），请重点复核并补充背景目标与共识要点后再转交。
+              </span>
+            </div>
+          ) : null}
+
           {isAlreadyHandedOff ? (
-            <div
-              role="status"
-              style={{
-                padding: 10,
-                borderRadius: 'var(--radius-md)',
-                border: '1px solid rgba(52, 211, 153, 0.4)',
-                background: 'var(--status-success-bg)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 8,
-                flexWrap: 'wrap',
-              }}
-            >
-              <span style={{ fontSize: 12 }}>
+            <div role="status" className="status-banner success">
+              <span className="text-sm">
                 该需求卡已转交至规划频道。如需再次发起转交，请重新提炼一张新需求卡。
               </span>
               {activeCard.targetPlannerChannelId !== null ? (
@@ -371,7 +369,7 @@ export function HandoffModal({
             />
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+          <div className="grid-2">
             <div className="form-field">
               <label htmlFor="card-decisions-input" className="form-label">
                 已达成共识（每行一条）
@@ -458,7 +456,7 @@ export function HandoffModal({
             </div>
           ) : null}
 
-          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+          <label className="checkbox-label">
             <input
               type="checkbox"
               checked={startPlannerTurn}
@@ -467,7 +465,7 @@ export function HandoffModal({
             <span>转交后立即唤醒规划师生成执行计划</span>
           </label>
 
-          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+          <label className="checkbox-label">
             <input
               type="checkbox"
               checked={saveToWorkspaceMemory}

@@ -17,8 +17,10 @@ import type {
   RequirementCard,
   RequirementCardHandedOffPayload,
   RoomAgentSession,
+  SubtaskRunOutputPayload,
   ToolCategory,
   UpdateChannelMemberRequest,
+  UpdateChannelRequest,
   UpdateGroupRoomRequest,
   UpdateRequirementCardRequest,
 } from '@agent-delegate/shared';
@@ -31,6 +33,7 @@ export interface ChatStoreActions {
   loadWorkspaceChannels(workspaceId: string): Promise<readonly Channel[]>;
   selectChannel(channelId: string | null): Promise<void>;
   createChannel(workspaceId: string, body: CreateChannelRequestInput): Promise<Channel>;
+  updateChannel(channelId: string, patch: UpdateChannelRequest): Promise<Channel>;
   updateGroupRoom(channelId: string, patch: UpdateGroupRoomRequest): Promise<Channel>;
   deleteChannel(channelId: string): Promise<void>;
   addChannelMember(
@@ -194,8 +197,10 @@ function toInitialChatSnapshot(): ChatStoreSnapshot {
     channelSessions: {},
     messagesByChannel: {},
     requirementCardsByWorkspace: {},
+    extractionModeByCardId: {},
     routingStatusByChannel: {},
     liveStreamsByRunId: {},
+    subtaskDriverRunMetaByRunId: {},
     activeRunIdsByChannel: {},
     loadingChannels: false,
     loadingMessages: false,
@@ -287,7 +292,7 @@ export function createChatStore(deps: ChatStoreDeps) {
       return res.channel;
     },
 
-    async updateGroupRoom(channelId, patch) {
+    async updateChannel(channelId, patch) {
       const res = await deps.getApiClient().updateChannel(channelId, patch);
       const workspaceId = res.channel.workspaceId;
       set((state) => ({
@@ -297,6 +302,10 @@ export function createChatStore(deps: ChatStoreDeps) {
         },
       }));
       return res.channel;
+    },
+
+    async updateGroupRoom(channelId, patch) {
+      return get().updateChannel(channelId, patch);
     },
 
     async deleteChannel(channelId) {
@@ -439,6 +448,14 @@ export function createChatStore(deps: ChatStoreDeps) {
             ...state.requirementCardsByWorkspace,
             [wsId]: upsertCard(state.requirementCardsByWorkspace[wsId] ?? [], res.card),
           },
+          ...(res.extractionMode !== undefined
+            ? {
+                extractionModeByCardId: {
+                  ...state.extractionModeByCardId,
+                  [res.card.id]: res.extractionMode,
+                },
+              }
+            : {}),
           extractingCard: false,
         }));
         return res.card;
@@ -756,6 +773,45 @@ export function createChatStore(deps: ChatStoreDeps) {
           }
           break;
         }
+        case 'subtask_run.output': {
+          if (
+            isObjectRecord(payload) &&
+            typeof payload['planId'] === 'string' &&
+            typeof payload['subtaskId'] === 'string'
+          ) {
+            const typed = payload as SubtaskRunOutputPayload;
+            const driverRunId =
+              typeof event.run_id === 'string' && event.run_id.length > 0
+                ? event.run_id
+                : typeof typed.event.runId === 'string' && typed.event.runId.length > 0
+                  ? typed.event.runId
+                  : null;
+            if (driverRunId !== null) {
+              set((state) => {
+                const existingStream = state.liveStreamsByRunId[driverRunId];
+                return {
+                  subtaskDriverRunMetaByRunId: {
+                    ...state.subtaskDriverRunMetaByRunId,
+                    [driverRunId]: { planId: typed.planId, subtaskId: typed.subtaskId },
+                  },
+                  ...(existingStream !== undefined
+                    ? {
+                        liveStreamsByRunId: {
+                          ...state.liveStreamsByRunId,
+                          [driverRunId]: {
+                            ...existingStream,
+                            planId: typed.planId,
+                            subtaskId: typed.subtaskId,
+                          },
+                        },
+                      }
+                    : {}),
+                };
+              });
+            }
+          }
+          break;
+        }
         default:
           break;
       }
@@ -769,8 +825,20 @@ export function createChatStore(deps: ChatStoreDeps) {
         }
 
         set((state) => {
-          const prev =
+          const base =
             state.liveStreamsByRunId[runId] ?? createEmptyStreamBuffer(runId, sessionId, event);
+          const knownSubtaskMeta = state.subtaskDriverRunMetaByRunId[runId];
+          const prev: RunStreamBuffer =
+            knownSubtaskMeta !== undefined && (base.subtaskId === undefined || base.planId === undefined)
+              ? {
+                  ...base,
+                  sessionId: base.sessionId || sessionId,
+                  planId: base.planId ?? knownSubtaskMeta.planId,
+                  subtaskId: base.subtaskId ?? knownSubtaskMeta.subtaskId,
+                }
+              : base.sessionId.length === 0 && sessionId.length > 0
+                ? { ...base, sessionId }
+                : base;
           let next: RunStreamBuffer = prev;
 
           switch (event.event_type) {

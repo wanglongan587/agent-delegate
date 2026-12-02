@@ -263,11 +263,11 @@ export function MemoryDrawer({
 
       {tab === 'workspace' ? (
         selectedWorkspace === null ? (
-          <div style={{ color: 'var(--text-muted)' }}>尚未选择工作空间。</div>
+          <div className="text-muted">尚未选择工作空间。</div>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div className="stack-lg">
+            <div className="row-between">
+              <div className="row-md">
                 <strong>{selectedWorkspace.name}</strong>
                 {currentWsMemory?.syncedRepoDocPath ? (
                   <Badge variant="info">已同步：{currentWsMemory.syncedRepoDocPath}</Badge>
@@ -283,28 +283,19 @@ export function MemoryDrawer({
             ) : null}
 
             {wsPreview ? (
-              <div
-                style={{
-                  padding: 12,
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--border-default)',
-                  background: 'var(--bg-elevated)',
-                  minHeight: 200,
-                }}
-              >
+              <div className="preview-pane">
                 <MarkdownView content={wsDraft} />
               </div>
             ) : (
               <textarea
                 aria-label="工作空间记忆 Markdown"
-                className="textarea mono"
-                style={{ minHeight: 220 }}
+                className="textarea mono textarea-tall"
                 value={wsDraft}
                 onChange={(e) => setWsDraft(e.target.value)}
               />
             )}
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
+            <div className="row-end">
               {confirmClearWs ? (
                 <>
                   <Button
@@ -350,18 +341,8 @@ export function MemoryDrawer({
             </div>
 
             {selectedWorkspace.repoPath !== null ? (
-              <div
-                style={{
-                  padding: 12,
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--border-subtle)',
-                  background: 'var(--bg-elevated)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 8,
-                }}
-              >
-                <strong style={{ fontSize: 12 }}>仓库 Markdown 文档同步</strong>
+              <div className="surface-card">
+                <strong className="text-sm">仓库 Markdown 文档同步</strong>
                 <div className="form-field">
                   <label htmlFor="memory-repo-doc-input" className="form-label">
                     仓库文档路径
@@ -374,7 +355,7 @@ export function MemoryDrawer({
                     placeholder="AGENTS.md"
                   />
                 </div>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+                <label className="checkbox-label">
                   <input
                     type="checkbox"
                     checked={linkPath}
@@ -382,7 +363,7 @@ export function MemoryDrawer({
                   />
                   <span>将该路径关联到此工作空间</span>
                 </label>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <div className="row-wrap">
                   <Button
                     size="sm"
                     disabled={busy}
@@ -404,14 +385,12 @@ export function MemoryDrawer({
                 </div>
               </div>
             ) : (
-              <div className="form-hint">
-                无仓库自由空间不支持仓库文档同步。
-              </div>
+              <div className="form-hint">无仓库自由空间不支持仓库文档同步。</div>
             )}
           </div>
         )
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div className="stack-lg">
           <div className="form-field">
             <label htmlFor="memo-agent-select" className="form-label">
               花名册角色
@@ -438,36 +417,27 @@ export function MemoryDrawer({
             <div className="form-hint mono">文件：{currentAgentMemo.filePath}</div>
           ) : null}
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <div className="row-end">
             <Button size="sm" onClick={() => setAgentPreview((p) => !p)}>
               {agentPreview ? '编辑 Markdown' : '预览 Markdown'}
             </Button>
           </div>
 
           {agentPreview ? (
-            <div
-              style={{
-                padding: 12,
-                borderRadius: 'var(--radius-md)',
-                border: '1px solid var(--border-default)',
-                background: 'var(--bg-elevated)',
-                minHeight: 200,
-              }}
-            >
+            <div className="preview-pane">
               <MarkdownView content={agentDraft} />
             </div>
           ) : (
             <textarea
               aria-label="角色个人记忆 Markdown"
-              className="textarea mono"
-              style={{ minHeight: 220 }}
+              className="textarea mono textarea-tall"
               value={agentDraft}
               onChange={(e) => setAgentDraft(e.target.value)}
               disabled={selectedAgentId.length === 0}
             />
           )}
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
+          <div className="row-end">
             {confirmClearAgent ? (
               <>
                 <Button

@@ -55,6 +55,7 @@ export function SkillsDoctorModal({
   const scanLocalSkills = useAppStore((s) => s.scanLocalSkills);
   const importLocalSkills = useAppStore((s) => s.importLocalSkills);
   const refreshDoctor = useAppStore((s) => s.refreshDoctor);
+  const initPresets = useAppStore((s) => s.initPresets);
 
   const [tab, setTab] = useState<SkillsDoctorTab>(initialTab);
   const [selectedSkillId, setSelectedSkillId] = useState<string | null>(null);
@@ -204,7 +205,26 @@ export function SkillsDoctorModal({
     }
   }
 
+  async function handleRebindPresets(): Promise<void> {
+    setBusy(true);
+    setError(null);
+    setStatusMessage(null);
+    try {
+      await initPresets({ forceRefreshAdapters: true, rebindDisabledPresets: true });
+      setStatusMessage('已按最新体检结果重新绑定并启用内置预置角色。');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '重新绑定预置角色失败。');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const activeDetail = selectedSkillId !== null ? skillDetails[selectedSkillId] : undefined;
+  const readyCount =
+    doctorReport?.readyAdapterCount ??
+    doctorReport?.adapters.filter((a) => a.installed && a.authStatus === 'authenticated').length ??
+    0;
+  const totalCount = doctorReport?.totalAdapterCount ?? doctorReport?.adapters.length ?? 0;
 
   return (
     <Modal
@@ -262,20 +282,10 @@ export function SkillsDoctorModal({
       ) : null}
 
       {tab === 'library' ? (
-        <div style={{ display: 'grid', gridTemplateColumns: '250px 1fr', gap: 14 }}>
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 6,
-              maxHeight: 420,
-              overflowY: 'auto',
-              borderRight: '1px solid var(--border-subtle)',
-              paddingRight: 10,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <strong style={{ fontSize: 12 }}>技能列表</strong>
+        <div className="split-pane-modal">
+          <div className="split-pane-list">
+            <div className="row-between">
+              <strong className="text-sm">技能列表</strong>
               <Button size="sm" onClick={resetSkillForm}>
                 + 新建技能
               </Button>
@@ -283,30 +293,12 @@ export function SkillsDoctorModal({
             {skills.map((skill) => (
               <div
                 key={skill.id}
-                style={{
-                  padding: 8,
-                  borderRadius: 'var(--radius-md)',
-                  border:
-                    selectedSkillId === skill.id
-                      ? '1px solid var(--accent-primary)'
-                      : '1px solid var(--border-subtle)',
-                  background:
-                    selectedSkillId === skill.id ? 'var(--bg-active)' : 'var(--bg-elevated)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 4,
-                }}
+                className={`surface-card${selectedSkillId === skill.id ? ' selected' : ''}`}
               >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
+                <div className="row-between">
                   <button
                     type="button"
-                    className="btn-ghost"
-                    style={{
-                      border: 'none',
-                      padding: 0,
-                      fontWeight: 600,
-                      textAlign: 'left',
-                    }}
+                    className="btn-link-reset"
                     onClick={() => {
                       void handleSelectSkill(skill.id);
                     }}
@@ -316,9 +308,9 @@ export function SkillsDoctorModal({
                   <Badge>{skillSourceLabel(skill.source)}</Badge>
                 </div>
                 {skill.description ? (
-                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{skill.description}</div>
+                  <div className="text-xs text-muted">{skill.description}</div>
                 ) : null}
-                <div style={{ display: 'flex', gap: 4 }}>
+                <div className="row-xs">
                   <Button
                     size="sm"
                     onClick={() => {
@@ -346,9 +338,9 @@ export function SkillsDoctorModal({
             onSubmit={(e) => {
               void handleSaveSkill(e);
             }}
-            style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+            className="stack-md"
           >
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+            <div className="grid-2">
               <div className="form-field">
                 <label htmlFor="skill-name-input" className="form-label">
                   技能名称
@@ -377,7 +369,7 @@ export function SkillsDoctorModal({
             </div>
 
             {activeDetail !== undefined && activeDetail.templateFiles.length > 0 ? (
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              <div className="row-wrap">
                 <span className="form-hint">模板文件：</span>
                 {activeDetail.templateFiles.map((file) => (
                   <Badge key={file} variant="info">
@@ -387,7 +379,7 @@ export function SkillsDoctorModal({
               </div>
             ) : null}
 
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div className="row-between">
               <label htmlFor="skill-content-input" className="form-label">
                 SKILL.md 正文
               </label>
@@ -397,22 +389,13 @@ export function SkillsDoctorModal({
             </div>
 
             {previewSkill ? (
-              <div
-                style={{
-                  padding: 10,
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--border-default)',
-                  background: 'var(--bg-elevated)',
-                  minHeight: 180,
-                }}
-              >
+              <div className="preview-pane">
                 <MarkdownView content={skillContent} />
               </div>
             ) : (
               <textarea
                 id="skill-content-input"
-                className="textarea mono"
-                style={{ minHeight: 190 }}
+                className="textarea mono textarea-tall"
                 placeholder="# 技能使用说明..."
                 value={skillContent}
                 onChange={(e) => setSkillContent(e.target.value)}
@@ -420,7 +403,7 @@ export function SkillsDoctorModal({
               />
             )}
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <div className="row-end">
               <Button type="submit" variant="primary" loading={busy}>
                 {selectedSkillId !== null ? '更新技能' : '创建技能'}
               </Button>
@@ -428,8 +411,8 @@ export function SkillsDoctorModal({
           </form>
         </div>
       ) : tab === 'scan' ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8, alignItems: 'end' }}>
+        <div className="stack-lg">
+          <div className="grid-input-action">
             <div className="form-field">
               <label htmlFor="scan-roots-input" className="form-label">
                 自定义扫描目录（选填，逗号或换行分隔；留空默认扫描 ~/.claude/skills、~/.agents/skills 等）
@@ -453,7 +436,7 @@ export function SkillsDoctorModal({
             </Button>
           </div>
 
-          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+          <label className="checkbox-label">
             <input
               type="checkbox"
               checked={overwriteImport}
@@ -462,59 +445,47 @@ export function SkillsDoctorModal({
             <span>名称冲突时覆盖已有技能</span>
           </label>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 320, overflowY: 'auto' }}>
+          <div className="stack-md">
             {scannedSkills.length === 0 ? (
               <span className="form-hint">点击「扫描本地技能」以发现本地 SKILL.md 目录。</span>
             ) : (
               scannedSkills.map((cand) => (
-                <div
-                  key={cand.skillMdPath}
-                  style={{
-                    padding: 10,
-                    borderRadius: 'var(--radius-md)',
-                    border: '1px solid var(--border-subtle)',
-                    background: 'var(--bg-elevated)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 10,
-                  }}
-                >
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <strong>{cand.name}</strong>
-                      <Badge>{cand.rootLabel}</Badge>
-                      {cand.alreadyImported ? <Badge variant="warning">已导入</Badge> : null}
-                      {!cand.valid ? (
-                        <Badge variant="danger">{cand.validationError ?? '格式无效'}</Badge>
+                <div key={cand.skillMdPath} className="surface-card">
+                  <div className="row-between">
+                    <div className="stack-xs min-w-0">
+                      <div className="row-wrap">
+                        <strong>{cand.name}</strong>
+                        <Badge>{cand.rootLabel}</Badge>
+                        {cand.alreadyImported ? <Badge variant="warning">已导入</Badge> : null}
+                        {!cand.valid ? (
+                          <Badge variant="danger">{cand.validationError ?? '格式无效'}</Badge>
+                        ) : null}
+                      </div>
+                      <span className="form-hint mono">{cand.sourceDir}</span>
+                      {cand.description ? (
+                        <span className="text-sm text-secondary">{cand.description}</span>
                       ) : null}
                     </div>
-                    <span className="form-hint mono">{cand.sourceDir}</span>
-                    {cand.description ? (
-                      <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                        {cand.description}
-                      </span>
-                    ) : null}
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={!cand.valid || busy}
+                      onClick={() => {
+                        void handleImportOne(cand);
+                      }}
+                    >
+                      导入
+                    </Button>
                   </div>
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    disabled={!cand.valid || busy}
-                    onClick={() => {
-                      void handleImportOne(cand);
-                    }}
-                  >
-                    导入
-                  </Button>
                 </div>
               ))
             )}
           </div>
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+        <div className="stack-lg">
+          <div className="row-between-wrap">
+            <label className="checkbox-label">
               <input
                 type="checkbox"
                 checked={includeQuota}
@@ -522,65 +493,59 @@ export function SkillsDoctorModal({
               />
               <span>同时检测实时额度（includeQuota）</span>
             </label>
-            <Button
-              variant="primary"
-              loading={doctorScanning}
-              onClick={() => {
-                void handleRunDoctor();
-              }}
-            >
-              开始环境体检
-            </Button>
+            <div className="row-sm">
+              <Button
+                size="sm"
+                loading={busy}
+                onClick={() => {
+                  void handleRebindPresets();
+                }}
+              >
+                按体检结果重新绑定预置角色
+              </Button>
+              <Button
+                variant="primary"
+                loading={doctorScanning}
+                onClick={() => {
+                  void handleRunDoctor();
+                }}
+              >
+                开始环境体检
+              </Button>
+            </div>
           </div>
 
           {doctorReport === null ? (
             <span className="form-hint">暂无已缓存的环境体检报告。</span>
           ) : (
             <>
-              <div
-                style={{
-                  padding: 10,
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--border-subtle)',
-                  background: 'var(--bg-elevated)',
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  gap: 8,
-                  alignItems: 'center',
-                }}
-              >
-                <Badge variant={doctorReport.ok ? 'success' : 'warning'}>
-                  体检状态：{doctorReport.ok ? '健康' : '发现异常'}
-                </Badge>
-                <Badge>
-                  主机：{doctorReport.host.platform}/{doctorReport.host.arch}（
-                  {doctorReport.host.nodeVersion}）
-                </Badge>
-                <Badge>进程托管：{doctorReport.supervisorBackend}</Badge>
-                <Badge variant={doctorReport.sqliteWal ? 'success' : 'warning'}>
-                  SQLite WAL：{doctorReport.sqliteWal ? '已开启' : '未开启'}
-                </Badge>
-                <Badge variant={doctorReport.git.installed ? 'success' : 'danger'}>
-                  Git：{doctorReport.git.installed ? doctorReport.git.version ?? '已安装' : '未安装'}
-                </Badge>
+              <div className="surface-card">
+                <div className="row-wrap">
+                  <Badge variant={doctorReport.ok ? 'success' : 'warning'}>
+                    体检状态：{doctorReport.ok ? '健康' : '发现异常'}
+                  </Badge>
+                  <Badge variant={readyCount > 0 ? 'success' : 'warning'}>
+                    可用 CLI：{readyCount} / {totalCount}
+                  </Badge>
+                  <Badge>
+                    主机：{doctorReport.host.platform}/{doctorReport.host.arch}（
+                    {doctorReport.host.nodeVersion}）
+                  </Badge>
+                  <Badge>进程托管：{doctorReport.supervisorBackend}</Badge>
+                  <Badge variant={doctorReport.sqliteWal ? 'success' : 'warning'}>
+                    SQLite WAL：{doctorReport.sqliteWal ? '已开启' : '未开启'}
+                  </Badge>
+                  <Badge variant={doctorReport.git.installed ? 'success' : 'danger'}>
+                    Git：{doctorReport.git.installed ? doctorReport.git.version ?? '已安装' : '未安装'}
+                  </Badge>
+                </div>
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div className="stack-md">
                 {doctorReport.adapters.map((adapter) => (
-                  <div
-                    key={adapter.adapterId}
-                    style={{
-                      padding: 10,
-                      borderRadius: 'var(--radius-md)',
-                      border: '1px solid var(--border-subtle)',
-                      background: 'var(--bg-elevated)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 4,
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <div key={adapter.adapterId} className="surface-card">
+                    <div className="row-between-wrap">
+                      <div className="row-wrap">
                         <Badge adapterId={adapter.adapterId}>{adapter.adapterId}</Badge>
                         <Badge variant={adapter.installed ? 'success' : 'danger'}>
                           {adapter.installed ? adapter.version ?? '已安装' : '未安装'}
@@ -612,9 +577,7 @@ export function SkillsDoctorModal({
                       </div>
                     ) : null}
                     {adapter.error ? (
-                      <div style={{ fontSize: 12, color: 'var(--status-danger)' }}>
-                        {adapter.error}
-                      </div>
+                      <div className="text-sm text-danger">{adapter.error}</div>
                     ) : null}
                   </div>
                 ))}

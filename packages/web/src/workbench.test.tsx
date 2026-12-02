@@ -1319,10 +1319,8 @@ describe('Full App composition (TokenGate -> 3-column workbench & modals)', () =
       });
       const toastAside = dom.container.querySelector('aside[aria-label="Notifications"]') as HTMLElement | null;
       assert.ok(toastAside);
-      assert.equal(toastAside.style.top, '60px');
-      assert.equal(toastAside.style.right, '16px');
+      assert.equal(toastAside.classList.contains('toast-stack'), true);
       assert.equal(toastAside.style.bottom, '');
-      assert.equal(toastAside.style.pointerEvents, 'none');
     } finally {
       await dom.cleanup();
     }

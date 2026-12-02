@@ -265,9 +265,9 @@ describe('W2-M5 Plan REST Routes, m5-serve-config Composition, /mcp & Git Worktr
       assert.equal(chRes.status, 201);
       const plannerCh = ChannelResponseSchema.parse(chRes.body).channel;
 
-      // PATCH /api/channels/:id must still reject planner channel with 400
+      // PATCH /api/channels/:id must reject group-only fields on planner channel with 400
       const patchPlannerErr = await m3Api<ApiErrorBody>(handle, 'PATCH', `/api/channels/${plannerCh.id}`, {
-        title: 'Nope',
+        roomMode: 'debate',
       });
       assert.equal(patchPlannerErr.status, 400);
       assert.equal(patchPlannerErr.body.code, 'INVALID_CHANNEL_TYPE');

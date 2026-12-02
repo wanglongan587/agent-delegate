@@ -80,6 +80,7 @@ import type {
   TrustMode,
   UpdateAgentMemoRequest,
   UpdateChannelMemberRequest,
+  UpdateChannelRequest,
   UpdateGroupRoomRequest,
   UpdateRequirementCardRequest,
   UpdateRosterAgentRequest,
@@ -140,6 +141,7 @@ export interface ImportLocalSkillsInput {
 
 export interface InitPresetsInput {
   readonly forceRefreshAdapters?: boolean;
+  readonly rebindDisabledPresets?: boolean;
 }
 
 export interface DaemonShutdownResponse {
@@ -507,7 +509,10 @@ export class ApiClient {
     );
   }
 
-  updateChannel(channelId: string, body: UpdateGroupRoomRequest): Promise<ChannelResponse> {
+  updateChannel(
+    channelId: string,
+    body: UpdateChannelRequest | UpdateGroupRoomRequest,
+  ): Promise<ChannelResponse> {
     return this.request<ChannelResponse>(
       'PATCH',
       `/api/channels/${encodeURIComponent(channelId)}`,

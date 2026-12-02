@@ -38,10 +38,10 @@ export function TokenGate({ onAuthenticated, onSubmitToken }: TokenGateProps): R
   return (
     <div className="token-gate">
       <div className="token-gate-card">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <KeyRound size={20} style={{ color: 'var(--accent-primary)' }} />
-            <h1 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>Agent Delegate</h1>
+        <div className="row-between">
+          <div className="row-md">
+            <KeyRound size={20} className="text-accent" />
+            <h1 className="token-gate-title">Agent Delegate</h1>
           </div>
           <Badge variant={authStatus === 'invalid_token' ? 'danger' : 'info'}>
             {authStatus === 'checking'
@@ -52,28 +52,14 @@ export function TokenGate({ onAuthenticated, onSubmitToken }: TokenGateProps): R
           </Badge>
         </div>
 
-        <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 13 }}>
+        <p className="text-base text-secondary">
           请输入本地守护进程访问令牌（Bearer Token）以解锁工作台。令牌仅保存在{' '}
           <code>sessionStorage</code> 中，并会自动从浏览器地址栏清除。
         </p>
 
         {displayError !== null ? (
-          <div
-            role="alert"
-            className="form-error"
-            style={{
-              display: 'flex',
-              alignItems: 'flex-start',
-              gap: 8,
-              color: 'var(--status-danger)',
-              background: 'var(--status-danger-bg)',
-              border: '1px solid rgba(248, 113, 113, 0.35)',
-              borderRadius: 'var(--radius-md)',
-              padding: '8px 10px',
-              fontSize: 12,
-            }}
-          >
-            <ShieldAlert size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+          <div role="alert" className="form-error">
+            <ShieldAlert size={16} className="shrink-0" />
             <span>{displayError}</span>
           </div>
         ) : null}
@@ -82,13 +68,13 @@ export function TokenGate({ onAuthenticated, onSubmitToken }: TokenGateProps): R
           onSubmit={(e) => {
             void handleSubmit(e);
           }}
-          style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+          className="stack-lg"
         >
-          <div className="form-field" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div className="form-field">
             <label htmlFor="daemon-token-input" className="form-label">
               守护进程令牌
             </label>
-            <div style={{ display: 'flex', gap: 6 }}>
+            <div className="row-sm">
               <input
                 id="daemon-token-input"
                 type={showToken ? 'text' : 'password'}
@@ -120,20 +106,8 @@ export function TokenGate({ onAuthenticated, onSubmitToken }: TokenGateProps): R
           </Button>
         </form>
 
-        <div
-          style={{
-            padding: '10px 12px',
-            borderRadius: 'var(--radius-md)',
-            background: 'var(--bg-elevated)',
-            border: '1px solid var(--border-subtle)',
-            fontSize: 12,
-            color: 'var(--text-secondary)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 6,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
+        <div className="surface-card text-sm text-secondary">
+          <div className="row-sm font-semibold">
             <Terminal size={14} />
             <span>快速启动提示</span>
           </div>

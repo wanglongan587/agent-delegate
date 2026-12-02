@@ -68,6 +68,7 @@ export function App(): ReactElement {
   const loadedWorkspacesRef = useRef<Set<string>>(new Set());
   const prevNarrowRef = useRef<boolean | null>(null);
   const savedDesktopPanelOpenRef = useRef<boolean>(rightPanelOpen);
+  const lastAutoChannelIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (typeof globalThis.document !== 'undefined') {
@@ -215,14 +216,29 @@ export function App(): ReactElement {
     pushNotification,
   ]);
 
+  // Auto-collapse right workbench when entering a pure group room; auto-expand when entering a planner channel on desktop
   useEffect(() => {
     if (authStatus !== 'authenticated' || selectedWorkspaceId === null) {
       return;
     }
     const channels = channelsByWorkspace[selectedWorkspaceId] ?? [];
     const activeChannel = channels.find((c) => c.id === selectedChannelId);
+    if (activeChannel === undefined) {
+      lastAutoChannelIdRef.current = null;
+      return;
+    }
+
+    if (lastAutoChannelIdRef.current !== activeChannel.id) {
+      lastAutoChannelIdRef.current = activeChannel.id;
+      if (activeChannel.type === 'group') {
+        setRightPanelOpen(false);
+      } else if (activeChannel.type === 'planner' && !isNarrowViewport) {
+        setRightPanelOpen(true);
+      }
+    }
+
     if (
-      activeChannel?.type === 'planner' &&
+      activeChannel.type === 'planner' &&
       activeChannel.activePlanId !== null &&
       selectedPlanId !== activeChannel.activePlanId
     ) {
@@ -240,13 +256,15 @@ export function App(): ReactElement {
     channelsByWorkspace,
     selectedChannelId,
     selectedPlanId,
+    isNarrowViewport,
+    setRightPanelOpen,
     selectPlan,
     pushNotification,
   ]);
 
   if (authStatus !== 'authenticated') {
     return (
-      <div className="app-shell" style={{ display: 'block' }}>
+      <div className="app-shell app-shell-auth">
         <TokenGate />
       </div>
     );
@@ -266,39 +284,11 @@ export function App(): ReactElement {
       {rightPanelOpen ? <RightWorkbench /> : null}
 
       {notifications.length > 0 ? (
-        <aside
-          aria-label="Notifications"
-          style={{
-            position: 'fixed',
-            top: 60,
-            right: 16,
-            zIndex: 70,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 8,
-            maxWidth: 360,
-            pointerEvents: 'none',
-          }}
-        >
+        <aside aria-label="Notifications" className="toast-stack">
           {notifications.slice(-4).map((item) => (
-            <div
-              key={item.id}
-              role="status"
-              style={{
-                padding: '10px 12px',
-                borderRadius: 'var(--radius-md)',
-                border: '1px solid var(--border-default)',
-                background: 'var(--bg-elevated)',
-                boxShadow: 'var(--shadow-md)',
-                display: 'flex',
-                alignItems: 'flex-start',
-                justifyContent: 'space-between',
-                gap: 8,
-                pointerEvents: 'auto',
-              }}
-            >
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div key={item.id} role="status" className="toast-card">
+              <div className="stack-xs min-w-0">
+                <div className="row-sm">
                   <Badge
                     variant={
                       item.level === 'error'
@@ -312,9 +302,9 @@ export function App(): ReactElement {
                   >
                     {notificationLevelLabel(item.level)}
                   </Badge>
-                  <strong style={{ fontSize: 12 }}>{item.title}</strong>
+                  <strong className="text-sm">{item.title}</strong>
                 </div>
-                <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{item.message}</span>
+                <span className="text-sm text-secondary">{item.message}</span>
               </div>
               <Button
                 size="sm"

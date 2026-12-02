@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { startWave2Daemon } from './harness/wave2-client.mjs';
@@ -14,6 +15,15 @@ async function loadPlaywright() {
   return mod.default ?? mod;
 }
 
+function resolveChromiumLaunchOptions() {
+  const opts = { headless: true };
+  const explicitExec = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
+  if (explicitExec && explicitExec.trim().length > 0 && fs.existsSync(explicitExec)) {
+    return { ...opts, executablePath: explicitExec.trim() };
+  }
+  return opts;
+}
+
 async function runBrowserSmoke() {
   const { chromium } = await loadPlaywright();
   const d = await startWave2Daemon({ label: 'browser-smoke', seedAuth: true });
@@ -25,9 +35,19 @@ async function runBrowserSmoke() {
     const failedRequests = [];
     const badResponses = [];
 
-    browser = await chromium.launch({ headless: true });
+    const launchOpts = resolveChromiumLaunchOptions();
+    try {
+      browser = await chromium.launch(launchOpts);
+    } catch (firstErr) {
+      if (!launchOpts.executablePath && fs.existsSync('/usr/bin/google-chrome')) {
+        browser = await chromium.launch({ headless: true, executablePath: '/usr/bin/google-chrome' });
+      } else {
+        throw firstErr;
+      }
+    }
+
     const context = await browser.newContext({
-      viewport: { width: 1280, height: 800 },
+      viewport: { width: 1366, height: 860 },
     });
     const page = await context.newPage();
 
@@ -53,7 +73,7 @@ async function runBrowserSmoke() {
       timeout: 20_000,
     });
 
-    // Wait for TokenGate bypass -> main workbench & workspace selector rendered
+    // 1. TokenGate bypass -> main workbench & workspace selector rendered
     const workspaceSelect = page.locator('select[aria-label="Workspace selector"]');
     await workspaceSelect.waitFor({ state: 'visible', timeout: 15_000 });
     await page.locator('aside.left-sidebar').waitFor({ state: 'visible', timeout: 10_000 });
@@ -79,7 +99,83 @@ async function runBrowserSmoke() {
       { timeout: 15_000 },
     );
 
-    // Confirm <=1080px right workbench toggle opens and closes cleanly
+    // 2. First-run Onboarding Guide visible when no workspaces exist -> Doctor scan + create free workspace
+    const onboarding = page.locator('section[aria-label="首次开箱引导"]');
+    await onboarding.waitFor({ state: 'visible', timeout: 10_000 });
+
+    await onboarding.getByRole('button', { name: '一键环境体检' }).click();
+    await page.waitForTimeout(300);
+
+    await onboarding.getByRole('button', { name: '创建工作空间' }).click();
+    const wsDialog = page.locator('[role="dialog"][aria-modal="true"]');
+    await wsDialog.waitFor({ state: 'visible', timeout: 10_000 });
+    await wsDialog.locator('#ws-name-input').fill('Browser Smoke Space');
+    await wsDialog.getByRole('button', { name: '无仓库自由空间' }).click();
+    await wsDialog.getByRole('button', { name: '创建工作空间' }).click();
+    await wsDialog.waitFor({ state: 'hidden', timeout: 10_000 });
+
+    // 3. Create a Group Room via sidebar -> auto-collapses RightWorkbench on pure group room
+    await page.locator('button[aria-label="新建群聊房间"]').click();
+    const chDialog = page.locator('[role="dialog"][aria-modal="true"]');
+    await chDialog.waitFor({ state: 'visible', timeout: 10_000 });
+    await chDialog.locator('#ch-title-input').fill('架构讨论群');
+    await chDialog.getByRole('button', { name: '创建群聊房间' }).click();
+    await chDialog.waitFor({ state: 'hidden', timeout: 10_000 });
+
+    await page.locator('header.stream-header').getByText('# 架构讨论群').waitFor({ state: 'visible', timeout: 10_000 });
+    await page.locator('section[aria-label="Right Workbench"]').waitFor({ state: 'hidden', timeout: 10_000 });
+
+    // 4. Manage Group Room members in real time via clickable "N 位成员" button
+    const membersBtn = page.locator('button[aria-label="管理房间成员"]');
+    await membersBtn.waitFor({ state: 'visible', timeout: 10_000 });
+    await membersBtn.click();
+    const membersDialog = page.locator('[role="dialog"][aria-modal="true"]');
+    await membersDialog.waitFor({ state: 'visible', timeout: 10_000 });
+    const firstAddBtn = membersDialog.locator('button[aria-label^="添加成员 "]').first();
+    await firstAddBtn.waitFor({ state: 'visible', timeout: 10_000 });
+    await firstAddBtn.click();
+    await page.waitForFunction(
+      () => {
+        const btn = document.querySelector('button[aria-label="管理房间成员"]');
+        return Boolean(btn && btn.textContent && btn.textContent.includes('1 位成员'));
+      },
+      null,
+      { timeout: 10_000 },
+    );
+    await page.keyboard.press('Escape');
+    await membersDialog.waitFor({ state: 'hidden', timeout: 10_000 });
+
+    // 5. Edit channel title from LeftSidebar & verify live update
+    await page.locator('button[aria-label="编辑频道 架构讨论群"]').click();
+    const editDialog = page.locator('[role="dialog"][aria-modal="true"]');
+    await editDialog.waitFor({ state: 'visible', timeout: 10_000 });
+    await editDialog.locator('#ch-title-input').fill('架构红蓝群');
+    await editDialog.getByRole('button', { name: '保存修改' }).click();
+    await editDialog.waitFor({ state: 'hidden', timeout: 10_000 });
+    await page.locator('header.stream-header').getByText('# 架构红蓝群').waitFor({ state: 'visible', timeout: 10_000 });
+
+    // 6. Create & delete a planner channel with two-step confirmation
+    await page.locator('button[aria-label="新建规划频道"]').click();
+    const planChDialog = page.locator('[role="dialog"][aria-modal="true"]');
+    await planChDialog.waitFor({ state: 'visible', timeout: 10_000 });
+    await planChDialog.locator('#ch-title-input').fill('临时规划室');
+    await planChDialog.getByRole('button', { name: '创建规划频道' }).click();
+    await planChDialog.waitFor({ state: 'hidden', timeout: 10_000 });
+    await page.locator('button[aria-label="删除频道 临时规划室"]').click();
+    await page.locator('button[aria-label="确认删除频道 临时规划室"]').click();
+    await page.locator('button[aria-label="删除频道 临时规划室"]').waitFor({ state: 'hidden', timeout: 10_000 });
+
+    // 7. Open RosterModal -> verify stdio/streamable_http MCP selector & Escape close
+    await page.locator('aside.left-sidebar').getByRole('button', { name: /角色花名册/ }).click();
+    const rosterDialog = page.locator('[role="dialog"][aria-modal="true"]');
+    await rosterDialog.waitFor({ state: 'visible', timeout: 10_000 });
+    const mcpTransport = rosterDialog.locator('select[aria-label="MCP 传输协议"]');
+    await mcpTransport.selectOption('stdio');
+    await rosterDialog.locator('input[aria-label="MCP Stdio 命令"]').waitFor({ state: 'visible', timeout: 5_000 });
+    await page.keyboard.press('Escape');
+    await rosterDialog.waitFor({ state: 'hidden', timeout: 10_000 });
+
+    // 8. Confirm <=1080px right workbench toggle opens and closes cleanly
     await page.setViewportSize({ width: 1080, height: 800 });
     const showBtn = page.locator('button[aria-label="Show right workbench"]');
     await showBtn.waitFor({ state: 'visible', timeout: 10_000 });
@@ -100,7 +196,9 @@ async function runBrowserSmoke() {
     assert.deepEqual(badResponses, [], `Unexpected >=400 HTTP response(s): ${badResponses.join(' | ')}`);
 
     await context.close();
-    process.stdout.write('[browser-smoke] PASS: SPA auth, workspace selector, WS LIVE, and <=1080px workbench toggle verified.\n');
+    process.stdout.write(
+      '[browser-smoke] PASS: SPA auth, onboarding, workspace/channel CRUD, real-time room members, auto-collapse, Roster stdio MCP, Escape a11y, and <=1080px workbench toggle verified.\n',
+    );
   } finally {
     if (browser !== null) {
       await browser.close();

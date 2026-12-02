@@ -12,13 +12,6 @@ export interface BadgeProps {
   readonly children?: ReactNode;
 }
 
-const ADAPTER_BORDER_COLOR: Readonly<Record<AdapterId, string>> = {
-  'claude-code': 'var(--adapter-claude)',
-  codex: 'var(--adapter-codex)',
-  opencode: 'var(--adapter-opencode)',
-  pi: 'var(--adapter-pi)',
-};
-
 export function Badge({
   variant = 'default',
   adapterId,
@@ -35,28 +28,14 @@ export function Badge({
     classes.push(className);
   }
 
-  const mergedStyle: CSSProperties | undefined =
-    adapterId !== undefined
-      ? {
-          borderColor: ADAPTER_BORDER_COLOR[adapterId],
-          ...style,
-        }
-      : style;
-
   return (
-    <span className={classes.join(' ')} title={title} style={mergedStyle}>
-      {adapterId !== undefined ? (
-        <span
-          aria-hidden="true"
-          style={{
-            width: 6,
-            height: 6,
-            borderRadius: '9999px',
-            background: ADAPTER_BORDER_COLOR[adapterId],
-            display: 'inline-block',
-          }}
-        />
-      ) : null}
+    <span
+      className={classes.join(' ')}
+      data-adapter={adapterId}
+      title={title}
+      style={style}
+    >
+      {adapterId !== undefined ? <span aria-hidden="true" className="badge-dot" /> : null}
       {children}
     </span>
   );

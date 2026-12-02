@@ -155,11 +155,11 @@ export function WorkspaceModal({
           {isEdit ? (
             <Button
               variant="danger"
+              className="mr-auto"
               onClick={() => {
                 void handleDelete();
               }}
               disabled={saving}
-              style={{ marginRight: 'auto' }}
             >
               删除工作空间
             </Button>
@@ -178,7 +178,7 @@ export function WorkspaceModal({
         onSubmit={(e) => {
           void handleSubmit(e);
         }}
-        style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+        className="stack-lg"
       >
         {error !== null ? (
           <div role="alert" className="form-error">
@@ -202,7 +202,7 @@ export function WorkspaceModal({
 
         <div className="form-field">
           <span className="form-label">工作空间类型</span>
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div className="row-md">
             <Button
               variant={gitBound ? 'primary' : 'default'}
               size="sm"
@@ -242,7 +242,7 @@ export function WorkspaceModal({
               />
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div className="grid-2">
               <div className="form-field">
                 <label htmlFor="ws-branch-input" className="form-label">
                   默认分支

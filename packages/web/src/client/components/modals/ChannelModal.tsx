@@ -16,7 +16,10 @@ export interface ChannelModalProps {
   readonly onClose: () => void;
   readonly workspaceId: string | null;
   readonly initialType?: ChannelType;
+  readonly channel?: Channel | null;
   readonly onCreated?: (channel: Channel) => void;
+  readonly onUpdated?: (channel: Channel) => void;
+  readonly onDeleted?: (channelId: string) => void;
 }
 
 interface MemberDraft {
@@ -40,17 +43,23 @@ export function ChannelModal({
   onClose,
   workspaceId,
   initialType = 'group',
+  channel = null,
   onCreated,
+  onUpdated,
+  onDeleted,
 }: ChannelModalProps): ReactElement | null {
   const rosterAgents = useAppStore((s) => s.rosterAgents);
   const roomTemplates = useAppStore((s) => s.roomTemplates);
   const createChannel = useChatStore((s) => s.createChannel);
+  const updateChannel = useChatStore((s) => s.updateChannel);
+  const deleteChannel = useChatStore((s) => s.deleteChannel);
   const selectChannel = useChatStore((s) => s.selectChannel);
 
+  const isEdit = channel !== null;
   const enabledAgents = rosterAgents.filter((a) => a.enabled);
   const plannerEligibleAgents = enabledAgents.filter((a) => a.adapterId !== 'pi');
 
-  const [channelType, setChannelType] = useState<ChannelType>(initialType);
+  const [channelType, setChannelType] = useState<ChannelType>(channel?.type ?? initialType);
   const [title, setTitle] = useState('');
   const [templateId, setTemplateId] = useState<string>('custom');
   const [roomMode, setRoomMode] = useState<RoomMode>(DEFAULT_ROOM_MODE);
@@ -58,6 +67,7 @@ export function ChannelModal({
   const [maxAutoTurns, setMaxAutoTurns] = useState<number>(DEFAULT_GROUP_MAX_AUTO_TURNS);
   const [memberDrafts, setMemberDrafts] = useState<Readonly<Record<string, MemberDraft>>>({});
   const [plannerAgentId, setPlannerAgentId] = useState<string>('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -65,22 +75,40 @@ export function ChannelModal({
     if (!open) {
       return;
     }
-    setChannelType(initialType);
-    setTitle('');
-    setTemplateId('custom');
-    setRoomMode(DEFAULT_ROOM_MODE);
-    setScenarioPrompt('');
-    setMaxAutoTurns(DEFAULT_GROUP_MAX_AUTO_TURNS);
-    setPlannerAgentId(plannerEligibleAgents[0]?.id ?? '');
+    if (channel !== null) {
+      setChannelType(channel.type);
+      setTitle(channel.title);
+      if (channel.type === 'planner') {
+        setPlannerAgentId(channel.plannerAgentId ?? '');
+        setRoomMode(DEFAULT_ROOM_MODE);
+        setScenarioPrompt('');
+        setMaxAutoTurns(DEFAULT_GROUP_MAX_AUTO_TURNS);
+      } else {
+        setRoomMode(channel.roomMode);
+        setScenarioPrompt(channel.scenarioPrompt ?? '');
+        setMaxAutoTurns(channel.maxAutoTurns);
+        setPlannerAgentId('');
+      }
+      setTemplateId('custom');
+    } else {
+      setChannelType(initialType);
+      setTitle('');
+      setTemplateId('custom');
+      setRoomMode(DEFAULT_ROOM_MODE);
+      setScenarioPrompt('');
+      setMaxAutoTurns(DEFAULT_GROUP_MAX_AUTO_TURNS);
+      setPlannerAgentId(plannerEligibleAgents[0]?.id ?? '');
 
-    const initialDrafts: Record<string, MemberDraft> = {};
-    for (const agent of enabledAgents) {
-      initialDrafts[agent.id] = { selected: false, roleInRoom: '' };
+      const initialDrafts: Record<string, MemberDraft> = {};
+      for (const agent of enabledAgents) {
+        initialDrafts[agent.id] = { selected: false, roleInRoom: '' };
+      }
+      setMemberDrafts(initialDrafts);
     }
-    setMemberDrafts(initialDrafts);
+    setConfirmDelete(false);
     setError(null);
     setSaving(false);
-  }, [open, initialType]);
+  }, [open, initialType, channel]);
 
   function applyTemplate(nextTemplateId: string): void {
     setTemplateId(nextTemplateId);
@@ -98,7 +126,6 @@ export function ChannelModal({
     setScenarioPrompt(tpl.scenarioPrompt);
     setMaxAutoTurns(tpl.maxAutoTurns);
 
-    // Pre-assign enabled agents to recommended role slots sequentially if none selected yet
     const nextDrafts: Record<string, MemberDraft> = {};
     for (const agent of enabledAgents) {
       nextDrafts[agent.id] = { selected: false, roleInRoom: '' };
@@ -114,10 +141,6 @@ export function ChannelModal({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    if (workspaceId === null) {
-      setError('请先选择或创建一个工作空间。');
-      return;
-    }
     const trimmedTitle = title.trim();
     if (trimmedTitle.length === 0) {
       setError('请填写频道名称。');
@@ -127,6 +150,34 @@ export function ChannelModal({
     setSaving(true);
     setError(null);
     try {
+      if (isEdit && channel !== null) {
+        let updated: Channel;
+        if (channel.type === 'planner') {
+          updated = await updateChannel(channel.id, {
+            title: trimmedTitle,
+            plannerAgentId: plannerAgentId.length > 0 ? plannerAgentId : null,
+          });
+        } else {
+          updated = await updateChannel(channel.id, {
+            title: trimmedTitle,
+            roomMode,
+            scenarioPrompt: scenarioPrompt.trim() || null,
+            maxAutoTurns: Math.min(
+              50,
+              Math.max(1, Math.trunc(maxAutoTurns) || DEFAULT_GROUP_MAX_AUTO_TURNS),
+            ),
+          });
+        }
+        onUpdated?.(updated);
+        onClose();
+        return;
+      }
+
+      if (workspaceId === null) {
+        setError('请先选择或创建一个工作空间。');
+        return;
+      }
+
       let created: Channel;
       if (channelType === 'planner') {
         created = await createChannel(workspaceId, {
@@ -146,7 +197,10 @@ export function ChannelModal({
           title: trimmedTitle,
           roomMode,
           scenarioPrompt: scenarioPrompt.trim() || null,
-          maxAutoTurns: Math.min(50, Math.max(1, Math.trunc(maxAutoTurns) || DEFAULT_GROUP_MAX_AUTO_TURNS)),
+          maxAutoTurns: Math.min(
+            50,
+            Math.max(1, Math.trunc(maxAutoTurns) || DEFAULT_GROUP_MAX_AUTO_TURNS),
+          ),
           templateId: templateId !== 'custom' ? templateId : null,
           members,
         });
@@ -155,25 +209,85 @@ export function ChannelModal({
       onCreated?.(created);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : '创建频道失败。');
+      setError(err instanceof Error ? err.message : isEdit ? '更新频道失败。' : '创建频道失败。');
     } finally {
       setSaving(false);
     }
   }
 
+  async function handleConfirmDelete(): Promise<void> {
+    if (channel === null) {
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      await deleteChannel(channel.id);
+      onDeleted?.(channel.id);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '删除频道失败。');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const modalTitle = isEdit
+    ? `编辑${channelType === 'planner' ? '规划频道' : '群聊房间'}：${channel?.title ?? ''}`
+    : channelType === 'planner'
+      ? '新建规划频道'
+      : '新建群聊房间';
+
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title={channelType === 'planner' ? '新建规划频道' : '新建群聊房间'}
+      title={modalTitle}
       subtitle="规划频道负责编排 DAG 执行计划；群聊房间用于多智能体讨论与碰撞。"
       footer={
         <>
+          {isEdit ? (
+            confirmDelete ? (
+              <div className="row-sm mr-auto">
+                <span className="text-xs text-danger font-semibold">确认永久删除该频道？</span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={saving}
+                  onClick={() => setConfirmDelete(false)}
+                >
+                  取消删除
+                </Button>
+                <Button
+                  size="sm"
+                  variant="danger"
+                  aria-label="确认删除频道"
+                  loading={saving}
+                  onClick={() => {
+                    void handleConfirmDelete();
+                  }}
+                >
+                  确认删除
+                </Button>
+              </div>
+            ) : (
+              <Button
+                variant="danger"
+                className="mr-auto"
+                disabled={saving}
+                onClick={() => setConfirmDelete(true)}
+              >
+                删除频道
+              </Button>
+            )
+          ) : null}
           <Button variant="ghost" onClick={onClose} disabled={saving}>
             取消
           </Button>
           <Button type="submit" form="channel-modal-form" variant="primary" loading={saving}>
-            创建{channelType === 'planner' ? '规划频道' : '群聊房间'}
+            {isEdit
+              ? '保存修改'
+              : `创建${channelType === 'planner' ? '规划频道' : '群聊房间'}`}
           </Button>
         </>
       }
@@ -183,7 +297,7 @@ export function ChannelModal({
         onSubmit={(e) => {
           void handleSubmit(e);
         }}
-        style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+        className="stack-lg"
       >
         {error !== null ? (
           <div role="alert" className="form-error">
@@ -191,26 +305,35 @@ export function ChannelModal({
           </div>
         ) : null}
 
-        <div className="tabs-row" role="tablist" aria-label="频道类型">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={channelType === 'group'}
-            className={`tab-pill${channelType === 'group' ? ' active' : ''}`}
-            onClick={() => setChannelType('group')}
-          >
-            群聊房间
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={channelType === 'planner'}
-            className={`tab-pill${channelType === 'planner' ? ' active' : ''}`}
-            onClick={() => setChannelType('planner')}
-          >
-            规划频道
-          </button>
-        </div>
+        {!isEdit ? (
+          <div className="tabs-row" role="tablist" aria-label="频道类型">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={channelType === 'group'}
+              className={`tab-pill${channelType === 'group' ? ' active' : ''}`}
+              onClick={() => setChannelType('group')}
+            >
+              群聊房间
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={channelType === 'planner'}
+              className={`tab-pill${channelType === 'planner' ? ' active' : ''}`}
+              onClick={() => setChannelType('planner')}
+            >
+              规划频道
+            </button>
+          </div>
+        ) : (
+          <div className="row-sm">
+            <Badge variant={channelType === 'planner' ? 'info' : 'purple'}>
+              {channelType === 'planner' ? '规划频道' : '群聊房间'}
+            </Badge>
+            <span className="form-hint">频道类型创建后不可更改。</span>
+          </div>
+        )}
 
         <div className="form-field">
           <label htmlFor="ch-title-input" className="form-label">
@@ -253,26 +376,28 @@ export function ChannelModal({
           </div>
         ) : (
           <>
-            <div className="form-field">
-              <label htmlFor="ch-template-select" className="form-label">
-                房间模板
-              </label>
-              <select
-                id="ch-template-select"
-                className="select"
-                value={templateId}
-                onChange={(e) => applyTemplate(e.target.value)}
-              >
-                <option value="custom">自定义房间</option>
-                {roomTemplates.map((tpl) => (
-                  <option key={tpl.id} value={tpl.id}>
-                    {tpl.title}（{roomModeLabel(tpl.roomMode)}）
-                  </option>
-                ))}
-              </select>
-            </div>
+            {!isEdit ? (
+              <div className="form-field">
+                <label htmlFor="ch-template-select" className="form-label">
+                  房间模板
+                </label>
+                <select
+                  id="ch-template-select"
+                  className="select"
+                  value={templateId}
+                  onChange={(e) => applyTemplate(e.target.value)}
+                >
+                  <option value="custom">自定义房间</option>
+                  {roomTemplates.map((tpl) => (
+                    <option key={tpl.id} value={tpl.id}>
+                      {tpl.title}（{roomModeLabel(tpl.roomMode)}）
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 140px', gap: 10 }}>
+            <div className="grid-mode-turns">
               <div className="form-field">
                 <label htmlFor="ch-mode-select" className="form-label">
                   房间模式
@@ -320,72 +445,58 @@ export function ChannelModal({
               />
             </div>
 
-            <div className="form-field">
-              <span className="form-label">房间成员（可选 {enabledAgents.length} 位）</span>
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 6,
-                  maxHeight: 200,
-                  overflowY: 'auto',
-                  padding: 8,
-                  border: '1px solid var(--border-subtle)',
-                  borderRadius: 'var(--radius-md)',
-                  background: 'var(--bg-elevated)',
-                }}
-              >
-                {enabledAgents.length === 0 ? (
-                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                    暂无已启用的角色。请先初始化预置阵容，或在角色花名册中添加角色。
-                  </span>
-                ) : (
-                  enabledAgents.map((agent) => {
-                    const draft = memberDrafts[agent.id] ?? { selected: false, roleInRoom: '' };
-                    return (
-                      <div
-                        key={agent.id}
-                        style={{
-                          display: 'grid',
-                          gridTemplateColumns: 'auto 1fr 160px',
-                          alignItems: 'center',
-                          gap: 8,
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          aria-label={`选择 ${agent.displayName}`}
-                          checked={draft.selected}
-                          onChange={(e) =>
-                            setMemberDrafts((prev) => ({
-                              ...prev,
-                              [agent.id]: { ...draft, selected: e.target.checked },
-                            }))
-                          }
-                        />
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                          <span>{agent.avatar ?? '🤖'}</span>
-                          <span style={{ fontWeight: 500 }}>{agent.displayName}</span>
-                          <Badge adapterId={agent.adapterId}>{agent.adapterId}</Badge>
+            {!isEdit ? (
+              <div className="form-field">
+                <span className="form-label">房间成员（可选 {enabledAgents.length} 位）</span>
+                <div className="member-picker-box">
+                  {enabledAgents.length === 0 ? (
+                    <span className="text-sm text-muted">
+                      暂无已启用的角色。请先初始化预置阵容，或在角色花名册中添加角色。
+                    </span>
+                  ) : (
+                    enabledAgents.map((agent) => {
+                      const draft = memberDrafts[agent.id] ?? { selected: false, roleInRoom: '' };
+                      return (
+                        <div key={agent.id} className="member-picker-row">
+                          <input
+                            type="checkbox"
+                            aria-label={`选择 ${agent.displayName}`}
+                            checked={draft.selected}
+                            onChange={(e) =>
+                              setMemberDrafts((prev) => ({
+                                ...prev,
+                                [agent.id]: { ...draft, selected: e.target.checked },
+                              }))
+                            }
+                          />
+                          <div className="row-sm min-w-0">
+                            <span>{agent.avatar ?? '🤖'}</span>
+                            <span className="font-medium truncate">{agent.displayName}</span>
+                            <Badge adapterId={agent.adapterId}>{agent.adapterId}</Badge>
+                          </div>
+                          <input
+                            className="input"
+                            placeholder="房内角色分工（选填）"
+                            value={draft.roleInRoom}
+                            disabled={!draft.selected}
+                            onChange={(e) =>
+                              setMemberDrafts((prev) => ({
+                                ...prev,
+                                [agent.id]: { ...draft, roleInRoom: e.target.value },
+                              }))
+                            }
+                          />
                         </div>
-                        <input
-                          className="input"
-                          placeholder="房内角色分工（选填）"
-                          value={draft.roleInRoom}
-                          disabled={!draft.selected}
-                          onChange={(e) =>
-                            setMemberDrafts((prev) => ({
-                              ...prev,
-                              [agent.id]: { ...draft, roleInRoom: e.target.value },
-                            }))
-                          }
-                        />
-                      </div>
-                    );
-                  })
-                )}
+                      );
+                    })
+                  )}
+                </div>
               </div>
-            </div>
+            ) : (
+              <span className="form-hint">
+                提示：可在频道顶部点击「N 位成员」实时增删房间成员与调整房内分工。
+              </span>
+            )}
           </>
         )}
       </form>

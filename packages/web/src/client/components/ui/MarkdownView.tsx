@@ -53,19 +53,7 @@ function renderInlineMarkdown(text: string, keyPrefix: string): ReactNode[] {
     const key = `${keyPrefix}-${tokenIndex++}`;
 
     if (match[1] !== undefined) {
-      nodes.push(
-        <code
-          key={key}
-          style={{
-            background: 'var(--bg-code)',
-            padding: '1px 5px',
-            borderRadius: 'var(--radius-sm)',
-            fontSize: 12,
-          }}
-        >
-          {full.slice(1, -1)}
-        </code>,
-      );
+      nodes.push(<code key={key}>{full.slice(1, -1)}</code>);
     } else if (match[2] !== undefined || match[3] !== undefined) {
       nodes.push(<strong key={key}>{renderInlineMarkdown(full.slice(2, -2), key)}</strong>);
     } else if (match[4] !== undefined) {
@@ -74,13 +62,7 @@ function renderInlineMarkdown(text: string, keyPrefix: string): ReactNode[] {
       const rawHref = full.slice(sep + 2, -1);
       if (isSafeMarkdownHref(rawHref)) {
         nodes.push(
-          <a
-            key={key}
-            href={rawHref.trim()}
-            target="_blank"
-            rel="noopener noreferrer"
-            style={{ color: 'var(--accent-primary)', textDecoration: 'underline' }}
-          >
+          <a key={key} href={rawHref.trim()} target="_blank" rel="noopener noreferrer">
             {label}
           </a>,
         );
@@ -229,32 +211,19 @@ function renderHeading(
   children: ReactNode,
   key: string,
 ): ReactElement {
-  const fontSizeByLevel: Record<1 | 2 | 3 | 4 | 5 | 6, number> = {
-    1: 18,
-    2: 16,
-    3: 14,
-    4: 13,
-    5: 12,
-    6: 12,
-  };
-  const style = {
-    margin: '4px 0 2px',
-    fontSize: fontSizeByLevel[level],
-    fontWeight: 600,
-  };
   switch (level) {
     case 1:
-      return <h1 key={key} style={style}>{children}</h1>;
+      return <h1 key={key}>{children}</h1>;
     case 2:
-      return <h2 key={key} style={style}>{children}</h2>;
+      return <h2 key={key}>{children}</h2>;
     case 3:
-      return <h3 key={key} style={style}>{children}</h3>;
+      return <h3 key={key}>{children}</h3>;
     case 4:
-      return <h4 key={key} style={style}>{children}</h4>;
+      return <h4 key={key}>{children}</h4>;
     case 5:
-      return <h5 key={key} style={style}>{children}</h5>;
+      return <h5 key={key}>{children}</h5>;
     case 6:
-      return <h6 key={key} style={style}>{children}</h6>;
+      return <h6 key={key}>{children}</h6>;
   }
 }
 
@@ -263,15 +232,7 @@ export function MarkdownView({ content, className }: MarkdownViewProps): ReactEl
   const classes = className ? `markdown-view ${className}` : 'markdown-view';
 
   return (
-    <div
-      className={classes}
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 6,
-        wordBreak: 'break-word',
-      }}
-    >
+    <div className={classes}>
       {blocks.map((block, index) => {
         const key = `md-${index}`;
         switch (block.kind) {
@@ -279,34 +240,13 @@ export function MarkdownView({ content, className }: MarkdownViewProps): ReactEl
             return renderHeading(block.level, renderInlineMarkdown(block.text, key), key);
           case 'code':
             return (
-              <pre
-                key={key}
-                data-language={block.language || undefined}
-                style={{
-                  margin: 0,
-                  padding: '8px 10px',
-                  background: 'var(--bg-code)',
-                  border: '1px solid var(--border-subtle)',
-                  borderRadius: 'var(--radius-md)',
-                  overflowX: 'auto',
-                  fontSize: 12,
-                }}
-              >
+              <pre key={key} data-language={block.language || undefined}>
                 <code>{block.code}</code>
               </pre>
             );
           case 'blockquote':
             return (
-              <blockquote
-                key={key}
-                style={{
-                  margin: 0,
-                  padding: '4px 10px',
-                  borderLeft: '3px solid var(--accent-primary)',
-                  background: 'var(--bg-elevated)',
-                  color: 'var(--text-secondary)',
-                }}
-              >
+              <blockquote key={key}>
                 {block.lines.map((line, lineIdx) => (
                   <Fragment key={`${key}-q-${lineIdx}`}>
                     {lineIdx > 0 ? <br /> : null}
@@ -318,7 +258,7 @@ export function MarkdownView({ content, className }: MarkdownViewProps): ReactEl
           case 'list': {
             const ListTag = block.ordered ? 'ol' : 'ul';
             return (
-              <ListTag key={key} style={{ margin: 0, paddingLeft: 20 }}>
+              <ListTag key={key}>
                 {block.items.map((item, itemIdx) => (
                   <li key={`${key}-li-${itemIdx}`}>
                     {renderInlineMarkdown(item, `${key}-li-${itemIdx}`)}
@@ -328,20 +268,11 @@ export function MarkdownView({ content, className }: MarkdownViewProps): ReactEl
             );
           }
           case 'hr':
-            return (
-              <hr
-                key={key}
-                style={{
-                  border: 'none',
-                  borderTop: '1px solid var(--border-subtle)',
-                  margin: '4px 0',
-                }}
-              />
-            );
+            return <hr key={key} />;
           case 'paragraph': {
             const lines = block.text.split('\n');
             return (
-              <p key={key} style={{ margin: 0 }}>
+              <p key={key}>
                 {lines.map((line, lineIdx) => (
                   <Fragment key={`${key}-p-${lineIdx}`}>
                     {lineIdx > 0 ? <br /> : null}

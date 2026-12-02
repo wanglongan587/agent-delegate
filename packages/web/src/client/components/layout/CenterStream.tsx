@@ -2,6 +2,7 @@ import {
   type Channel,
   type ChannelMember,
   type ExecutionPlan,
+  type GroupRoutingTier,
   type Message,
   type PermissionDecision,
   type PermissionRequestRecord,
@@ -12,7 +13,11 @@ import {
 } from '@agent-delegate/shared';
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowRight,
+  CheckCircle2,
   Clapperboard,
+  ExternalLink,
   FileText,
   FolderSearch,
   GitBranch,
@@ -20,9 +25,12 @@ import {
   PanelRightClose,
   PanelRightOpen,
   Pause,
+  Pencil,
   Play,
   Send,
   ShieldAlert,
+  Square,
+  Users,
 } from 'lucide-react';
 import {
   type KeyboardEvent,
@@ -32,11 +40,14 @@ import {
   useRef,
   useState,
 } from 'react';
+import { formatFullTimestamp, formatRelativeTime } from '../../lib/format-time.js';
 import { useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
 import { HandoffModal } from '../modals/HandoffModal.js';
+import { RoomMembersModal } from '../modals/RoomMembersModal.js';
 import { Badge, Button, EmptyState, MarkdownView } from '../ui/index.js';
+import { OnboardingGuide } from './OnboardingGuide.js';
 
 export interface CenterStreamProps {
   readonly className?: string;
@@ -69,7 +80,10 @@ function detectAutocompleteTrigger(text: string, cursorPos: number): Autocomplet
   };
 }
 
-function splitThinkingBlocks(content: string): { readonly thinking: string | null; readonly body: string } {
+function splitThinkingBlocks(content: string): {
+  readonly thinking: string | null;
+  readonly body: string;
+} {
   const regex = /<thinking>([\s\S]*?)<\/thinking>/gi;
   const thoughts: string[] = [];
   const stripped = content.replace(regex, (_full, inner: string) => {
@@ -109,6 +123,19 @@ function roomModeLabel(mode: RoomMode): string {
   }
 }
 
+function routingTierLabel(tier: GroupRoutingTier): string {
+  switch (tier) {
+    case 'L0':
+      return 'L0 规则快筛';
+    case 'L1':
+      return 'L1 预热路由';
+    case 'L2':
+      return 'L2 轻量 API';
+    case 'fallback':
+      return '兜底路由 (fallback)';
+  }
+}
+
 function permissionCategoryLabel(category: string): string {
   switch (category) {
     case 'bash':
@@ -129,8 +156,21 @@ function permissionCategoryLabel(category: string): string {
   }
 }
 
+function isSafeHttpUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+const AUTO_SCROLL_THRESHOLD_PX = 64;
+
 export function CenterStream({ className }: CenterStreamProps): ReactElement {
   const selectedWorkspaceId = useAppStore((s) => s.selectedWorkspaceId);
+  const workspaces = useAppStore((s) => s.workspaces);
+  const doctorReport = useAppStore((s) => s.doctorReport);
   const rosterAgents = useAppStore((s) => s.rosterAgents);
   const skills = useAppStore((s) => s.skills);
   const rightPanelOpen = useAppStore((s) => s.rightPanelOpen);
@@ -162,6 +202,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
   const dirtyTreeConflictPlanId = usePlanStore((s) => s.dirtyTreeConflictPlanId);
   const mutatingPlan = usePlanStore((s) => s.mutatingPlan);
   const approvePlan = usePlanStore((s) => s.approvePlan);
+  const cancelPlan = usePlanStore((s) => s.cancelPlan);
   const clearDirtyTreeConflict = usePlanStore((s) => s.clearDirtyTreeConflict);
   const selectPlan = usePlanStore((s) => s.selectPlan);
 
@@ -172,9 +213,16 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
   const [directorTriggerTurnLoop, setDirectorTriggerTurnLoop] = useState(true);
   const [continueTurnsInput, setContinueTurnsInput] = useState(5);
   const [handoffModalOpen, setHandoffModalOpen] = useState(false);
+  const [membersModalOpen, setMembersModalOpen] = useState(false);
+  const [confirmCancelPlanId, setConfirmCancelPlanId] = useState<string | null>(null);
   const [activeAutocompleteIndex, setActiveAutocompleteIndex] = useState(0);
   const [composerError, setComposerError] = useState<string | null>(null);
   const [resolvingPermIds, setResolvingPermIds] = useState<ReadonlySet<string>>(new Set());
+  const [showScrollBottom, setShowScrollBottom] = useState(false);
+
+  const messageListRef = useRef<HTMLDivElement | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  const isNearBottomRef = useRef<boolean>(true);
 
   const activeChannel: Channel | null = useMemo(() => {
     if (selectedChannelId === null) {
@@ -194,6 +242,9 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
       setDirectorMode(false);
     }
     setComposerError(null);
+    setConfirmCancelPlanId(null);
+    isNearBottomRef.current = true;
+    setShowScrollBottom(false);
   }, [activeChannel?.id, activeChannel?.type, directorMode]);
 
   const rosterMap = useMemo(() => {
@@ -223,14 +274,60 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
   const workspaceCards =
     workspaceId !== null ? (requirementCardsByWorkspace[workspaceId] ?? []) : [];
 
-  const liveStreams = useMemo(() => {
+  // Isolate subtask execution streams from planner channel dialogue bubbles
+  const { channelLiveStreams, activeSubtaskStreamCount } = useMemo(() => {
     if (activeChannel === null) {
-      return [];
+      return { channelLiveStreams: [], activeSubtaskStreamCount: 0 };
     }
-    return Object.values(liveStreamsByRunId).filter(
-      (stream) => stream.channelId === activeChannel.id && stream.status === 'running',
-    );
+    const channelStreams = [];
+    let subtaskStreamCount = 0;
+    for (const stream of Object.values(liveStreamsByRunId)) {
+      if (stream.channelId !== activeChannel.id || stream.status !== 'running') {
+        continue;
+      }
+      const isSubtaskStream =
+        stream.subtaskId !== undefined || stream.sessionId.startsWith('sub_');
+      if (isSubtaskStream) {
+        subtaskStreamCount += 1;
+      } else {
+        channelStreams.push(stream);
+      }
+    }
+    return {
+      channelLiveStreams: channelStreams,
+      activeSubtaskStreamCount: subtaskStreamCount,
+    };
   }, [liveStreamsByRunId, activeChannel]);
+
+  const activePlannerPlan: ExecutionPlan | null = useMemo(() => {
+    if (activeChannel === null || activeChannel.type !== 'planner') {
+      return null;
+    }
+    const plans = plansByWorkspace[activeChannel.workspaceId] ?? [];
+    if (activeChannel.activePlanId !== null) {
+      const found = plans.find((p) => p.id === activeChannel.activePlanId);
+      if (found !== undefined) {
+        return found;
+      }
+    }
+    const channelPlans = plans.filter((p) => p.plannerChannelId === activeChannel.id);
+    return channelPlans[channelPlans.length - 1] ?? null;
+  }, [activeChannel, plansByWorkspace]);
+
+  const activePlannerPlanDetail =
+    activePlannerPlan !== null ? planDetailsById[activePlannerPlan.id] : undefined;
+
+  const runningSubtasksFromPlan = useMemo(() => {
+    if (activePlannerPlanDetail === undefined) {
+      return 0;
+    }
+    return activePlannerPlanDetail.subtasks.filter((st) => st.status === 'running').length;
+  }, [activePlannerPlanDetail]);
+
+  const runningSubtasksCount =
+    activeChannel?.type === 'planner'
+      ? Math.max(runningSubtasksFromPlan, activeSubtaskStreamCount)
+      : 0;
 
   const awaitingPlan: ExecutionPlan | null = useMemo(() => {
     if (activeChannel === null || activeChannel.type !== 'planner') {
@@ -252,6 +349,14 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
 
   const awaitingPlanDetail =
     awaitingPlan !== null ? planDetailsById[awaitingPlan.id] : undefined;
+
+  const awaitingSubtaskTitleMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const st of awaitingPlanDetail?.subtasks ?? []) {
+      map.set(st.id, st.title);
+    }
+    return map;
+  }, [awaitingPlanDetail]);
 
   useEffect(() => {
     if (awaitingPlan !== null && awaitingPlanDetail === undefined) {
@@ -279,7 +384,11 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
       if (perm.channelId === activeChannel.id) {
         return true;
       }
-      if (perm.subtaskId !== null && perm.subtaskId !== undefined && activeSubtaskIds.has(perm.subtaskId)) {
+      if (
+        perm.subtaskId !== null &&
+        perm.subtaskId !== undefined &&
+        activeSubtaskIds.has(perm.subtaskId)
+      ) {
         return true;
       }
       return perm.channelId == null && perm.workspaceId === activeChannel.workspaceId;
@@ -323,6 +432,55 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
       newestUnseenEl.scrollIntoView({ block: 'nearest' });
     }
   }, [activeChannel?.id, channelPendingPermissions]);
+
+  // Smart auto-scroll: follow new messages/deltas only while user stays near bottom
+  const liveStreamSignature = channelLiveStreams
+    .map((s) => `${s.runId}:${s.text.length}:${s.thinking.length}`)
+    .join('|');
+
+  useEffect(() => {
+    const el = messageListRef.current;
+    if (el === null) {
+      return;
+    }
+    if (isNearBottomRef.current) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [activeChannel?.id, messages.length, liveStreamSignature, awaitingPlan?.id]);
+
+  function handleMessageListScroll(): void {
+    const el = messageListRef.current;
+    if (el === null) {
+      return;
+    }
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const nearBottom = distanceFromBottom <= AUTO_SCROLL_THRESHOLD_PX;
+    isNearBottomRef.current = nearBottom;
+    setShowScrollBottom(!nearBottom);
+  }
+
+  function scrollToBottom(): void {
+    const el = messageListRef.current;
+    if (el !== null) {
+      el.scrollTop = el.scrollHeight;
+    }
+    isNearBottomRef.current = true;
+    setShowScrollBottom(false);
+  }
+
+  function focusComposerWithPrefix(prefix?: string): void {
+    if (directorMode) {
+      setDirectorMode(false);
+    }
+    if (prefix !== undefined) {
+      setComposerText(prefix);
+      setCursorPosition(prefix.length);
+    }
+    const el = composerRef.current;
+    if (el !== null && typeof el.focus === 'function') {
+      el.focus();
+    }
+  }
 
   const mentionCandidates: readonly RosterAgent[] = useMemo(() => {
     if (members.length > 0) {
@@ -399,6 +557,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
       return;
     }
     setComposerError(null);
+    isNearBottomRef.current = true;
     try {
       if (directorMode && activeChannel.type === 'group') {
         await sendDirectorInstruction(activeChannel.id, {
@@ -499,6 +658,20 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
     }
   }
 
+  async function handleCancelAwaitingPlan(plan: ExecutionPlan): Promise<void> {
+    try {
+      await cancelPlan(plan.id, { cleanupWorktrees: true });
+      setConfirmCancelPlanId(null);
+      pushNotification('warning', '执行计划已取消', `已取消计划「${plan.title}」。`);
+    } catch (err) {
+      pushNotification(
+        'error',
+        '取消执行计划失败',
+        err instanceof Error ? err.message : '无法取消该执行计划。',
+      );
+    }
+  }
+
   async function handleResolvePermission(
     requestId: string,
     decision: PermissionDecision,
@@ -521,6 +694,12 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
     }
   }
 
+  const enabledAgentCount = rosterAgents.filter((a) => a.enabled).length;
+  const needsOnboarding =
+    workspaces.length === 0 ||
+    enabledAgentCount === 0 ||
+    (doctorReport !== null && !doctorReport.ok);
+
   if (activeChannel === null) {
     return (
       <main className={className ? `center-stream ${className}` : 'center-stream'}>
@@ -540,11 +719,15 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
           </div>
         </header>
         <div className="message-list">
-          <EmptyState
-            icon={<MessageSquarePlus size={28} />}
-            title="选择或创建频道"
-            description="从左侧栏选择一个规划频道或群聊房间，即可与本地 CLI 智能体协同工作。"
-          />
+          {needsOnboarding ? (
+            <OnboardingGuide />
+          ) : (
+            <EmptyState
+              icon={<MessageSquarePlus size={28} />}
+              title="选择或创建频道"
+              description="从左侧栏选择一个规划频道或群聊房间，即可与本地 CLI 智能体协同工作。"
+            />
+          )}
         </div>
       </main>
     );
@@ -557,24 +740,40 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
       activeRunIds.length > 0 ||
       routingStatus?.pausedForUser !== undefined);
 
+  const showReadyToMergeBanner =
+    activeChannel.type === 'planner' &&
+    activePlannerPlan !== null &&
+    (activePlannerPlan.status === 'ready_to_merge' ||
+      (typeof activePlannerPlan.prUrl === 'string' && activePlannerPlan.prUrl.length > 0));
+
   return (
     <main className={className ? `center-stream ${className}` : 'center-stream'}>
       {/* Channel Header */}
       <header className="stream-header">
         <div className="stream-header-title">
-          <strong style={{ fontSize: 15, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            # {activeChannel.title}
-          </strong>
+          <strong># {activeChannel.title}</strong>
           <Badge variant={activeChannel.type === 'planner' ? 'info' : 'purple'}>
-            {activeChannel.type === 'planner' ? '规划频道' : `群聊 · ${roomModeLabel(activeChannel.roomMode)}`}
+            {activeChannel.type === 'planner'
+              ? '规划频道'
+              : `群聊 · ${roomModeLabel(activeChannel.roomMode)}`}
           </Badge>
           {activeChannel.type === 'planner' && activeChannel.plannerAgentId !== null ? (
             <Badge>
-              主规划师：{rosterMap.get(activeChannel.plannerAgentId)?.displayName ?? activeChannel.plannerAgentId}
+              主规划师：
+              {rosterMap.get(activeChannel.plannerAgentId)?.displayName ??
+                activeChannel.plannerAgentId}
             </Badge>
           ) : null}
           {activeChannel.type === 'group' ? (
-            <Badge>{members.length} 位成员</Badge>
+            <button
+              type="button"
+              className="badge badge-interactive"
+              aria-label="管理房间成员"
+              onClick={() => setMembersModalOpen(true)}
+            >
+              <Users size={11} />
+              <span>{members.length} 位成员</span>
+            </button>
           ) : null}
         </div>
 
@@ -583,8 +782,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
             <>
               <select
                 aria-label="房间模式"
-                className="select"
-                style={{ width: 'auto', padding: '4px 8px', fontSize: 12 }}
+                className="select select-compact"
                 value={activeChannel.roomMode}
                 onChange={(e) => {
                   void handleModeChange(e.target.value as RoomMode);
@@ -596,11 +794,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
                   </option>
                 ))}
               </select>
-              <Button
-                size="sm"
-                variant="primary"
-                onClick={() => setHandoffModalOpen(true)}
-              >
+              <Button size="sm" variant="primary" onClick={() => setHandoffModalOpen(true)}>
                 <GitBranch size={13} />
                 <span>提炼需求卡并转交</span>
               </Button>
@@ -618,406 +812,574 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
         </div>
       </header>
 
-      {/* Message Stream */}
-      <div className="message-list" aria-label="频道消息列表">
-        {messages.map((msg) => {
-          const agent =
-            msg.senderType === 'agent' && msg.senderAgentId !== null
-              ? rosterMap.get(msg.senderAgentId)
-              : undefined;
-          const parsed = splitThinkingBlocks(msg.content);
-          const inspectedFiles = msg.metadata.inspectedFiles ?? [];
-          const linkedCard =
-            msg.metadata.requirementCardId !== undefined
-              ? workspaceCards.find((c) => c.id === msg.metadata.requirementCardId)
-              : undefined;
+      {/* Planner Subtask Execution Redirect Banner */}
+      {activeChannel.type === 'planner' && runningSubtasksCount > 0 ? (
+        <div className="stream-subbar running-subtasks" role="status" aria-label="子任务执行状态">
+          <div className="row-sm">
+            <Badge variant="info">执行中</Badge>
+            <span>
+              <strong>{runningSubtasksCount} 个子任务执行中</strong>，详细工具轨迹与日志已分流至右侧工作台。
+            </span>
+          </div>
+          <Button
+            size="sm"
+            variant="primary"
+            aria-label="查看正在执行的子任务"
+            onClick={() => {
+              if (activePlannerPlan !== null) {
+                void selectPlan(activePlannerPlan.id);
+              }
+              setRightTab('dag');
+            }}
+          >
+            <span>{runningSubtasksCount} 个子任务执行中 → 查看右栏</span>
+            <ArrowRight size={12} />
+          </Button>
+        </div>
+      ) : null}
 
-          return (
-            <article key={msg.id} className={resolveSenderClass(msg.senderType)}>
-              <div className="message-meta">
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  {msg.senderType === 'user' ? (
-                    <Badge variant="info">[用户]</Badge>
-                  ) : msg.senderType === 'director' ? (
-                    <Badge variant="purple">[🎬 导演]</Badge>
-                  ) : msg.senderType === 'system' ? (
-                    <Badge variant="warning">[系统]</Badge>
-                  ) : (
-                    <>
-                      <Badge variant="success">
-                        [智能体] {agent ? `${agent.avatar ?? '🤖'} ${agent.displayName}` : msg.senderAgentId ?? '智能体'}
-                      </Badge>
-                      {msg.metadata.adapterId !== undefined ? (
-                        <Badge adapterId={msg.metadata.adapterId}>{msg.metadata.adapterId}</Badge>
-                      ) : null}
-                      {msg.metadata.model !== undefined ? (
-                        <Badge>{msg.metadata.model}</Badge>
-                      ) : null}
-                    </>
-                  )}
-                  {linkedCard !== undefined ? (
-                    activeChannel.id === linkedCard.sourceGroupRoomId ? (
-                      linkedCard.targetPlannerChannelId !== null ? (
+      {/* Planner Ready-to-Merge / Persisted PR Banner */}
+      {showReadyToMergeBanner && activePlannerPlan !== null ? (
+        <div className="stream-subbar ready-to-merge" role="status" aria-label="执行计划验收提示">
+          <div className="row-wrap">
+            <CheckCircle2 size={14} className="text-success shrink-0" />
+            <span>
+              {activePlannerPlan.status === 'ready_to_merge'
+                ? `计划「${activePlannerPlan.title}」全部子任务已合流就绪，可审阅总 Diff 并合入主分支或创建 PR。`
+                : `计划「${activePlannerPlan.title}」已关联 Pull Request`}
+            </span>
+            {activePlannerPlan.prUrl && isSafeHttpUrl(activePlannerPlan.prUrl) ? (
+              <a
+                href={activePlannerPlan.prUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="badge badge-success badge-interactive"
+              >
+                <ExternalLink size={11} />
+                <span>
+                  查看 PR{activePlannerPlan.prNumber ? ` #${activePlannerPlan.prNumber}` : ''}
+                </span>
+              </a>
+            ) : null}
+          </div>
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={() => {
+              void selectPlan(activePlannerPlan.id);
+              setRightTab('diff');
+            }}
+          >
+            <span>前往总 Diff 验收</span>
+            <ArrowRight size={12} />
+          </Button>
+        </div>
+      ) : null}
+
+      {/* Group Routing Telemetry Strip */}
+      {activeChannel.type === 'group' && routingStatus?.lastDecision !== undefined ? (
+        <div className="stream-subbar" role="status" aria-label="群聊主持路由状态">
+          <div className="row-wrap">
+            <Badge variant="info">{routingTierLabel(routingStatus.lastDecision.tier)}</Badge>
+            {routingStatus.lastDecision.adapterId ? (
+              <Badge adapterId={routingStatus.lastDecision.adapterId}>
+                {routingStatus.lastDecision.adapterId}
+              </Badge>
+            ) : null}
+            {routingStatus.lastDecision.latencyMs !== undefined ? (
+              <Badge className="mono">{routingStatus.lastDecision.latencyMs}ms</Badge>
+            ) : null}
+            {routingStatus.lastDecision.decision.reason ? (
+              <span className="text-muted truncate">
+                {routingStatus.lastDecision.decision.reason}
+              </span>
+            ) : null}
+          </div>
+          <span className="text-muted nowrap">
+            剩余自动轮数：{routingStatus.lastDecision.autoTurnsRemaining}
+          </span>
+        </div>
+      ) : null}
+
+      {/* Message Stream */}
+      <div className="message-list-wrap">
+        <div
+          ref={messageListRef}
+          className="message-list"
+          aria-label="频道消息列表"
+          onScroll={handleMessageListScroll}
+        >
+          {messages.map((msg) => {
+            const agent =
+              msg.senderType === 'agent' && msg.senderAgentId !== null
+                ? rosterMap.get(msg.senderAgentId)
+                : undefined;
+            const parsed = splitThinkingBlocks(msg.content);
+            const persistedThinking =
+              typeof msg.metadata.thinking === 'string' && msg.metadata.thinking.trim().length > 0
+                ? msg.metadata.thinking.trim()
+                : null;
+            const thinkingText =
+              persistedThinking !== null &&
+              parsed.thinking !== null &&
+              persistedThinking !== parsed.thinking
+                ? `${persistedThinking}\n\n${parsed.thinking}`
+                : (persistedThinking ?? parsed.thinking);
+            const inspectedFiles = msg.metadata.inspectedFiles ?? [];
+            const linkedCard =
+              msg.metadata.requirementCardId !== undefined
+                ? workspaceCards.find((c) => c.id === msg.metadata.requirementCardId)
+                : undefined;
+
+            return (
+              <article key={msg.id} className={resolveSenderClass(msg.senderType)}>
+                <div className="message-meta">
+                  <div className="row-wrap">
+                    {msg.senderType === 'user' ? (
+                      <Badge variant="info">[用户]</Badge>
+                    ) : msg.senderType === 'director' ? (
+                      <Badge variant="purple">[🎬 导演]</Badge>
+                    ) : msg.senderType === 'system' ? (
+                      <Badge variant="warning">[系统]</Badge>
+                    ) : (
+                      <>
+                        <Badge variant="success">
+                          [智能体]{' '}
+                          {agent
+                            ? `${agent.avatar ?? '🤖'} ${agent.displayName}`
+                            : (msg.senderAgentId ?? '智能体')}
+                        </Badge>
+                        {msg.metadata.adapterId !== undefined ? (
+                          <Badge adapterId={msg.metadata.adapterId}>
+                            {msg.metadata.adapterId}
+                          </Badge>
+                        ) : null}
+                        {msg.metadata.model !== undefined ? (
+                          <Badge>{msg.metadata.model}</Badge>
+                        ) : null}
+                      </>
+                    )}
+                    {linkedCard !== undefined ? (
+                      activeChannel.id === linkedCard.sourceGroupRoomId ? (
+                        linkedCard.targetPlannerChannelId !== null ? (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              if (linkedCard.targetPlannerChannelId !== null) {
+                                void selectChannel(linkedCard.targetPlannerChannelId);
+                              }
+                            }}
+                          >
+                            目标规划频道：
+                            {channelMap.get(linkedCard.targetPlannerChannelId)?.title ??
+                              linkedCard.targetPlannerChannelId}
+                          </Button>
+                        ) : (
+                          <Badge>目标规划频道：未指定</Badge>
+                        )
+                      ) : (
                         <Button
                           size="sm"
                           variant="ghost"
                           onClick={() => {
-                            if (linkedCard.targetPlannerChannelId !== null) {
-                              void selectChannel(linkedCard.targetPlannerChannelId);
-                            }
+                            void selectChannel(linkedCard.sourceGroupRoomId);
                           }}
                         >
-                          目标规划频道：
-                          {channelMap.get(linkedCard.targetPlannerChannelId)?.title ??
-                            linkedCard.targetPlannerChannelId}
+                          来源群聊房间：
+                          {channelMap.get(linkedCard.sourceGroupRoomId)?.title ?? linkedCard.title}
                         </Button>
-                      ) : (
-                        <Badge>目标规划频道：未指定</Badge>
                       )
-                    ) : (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => {
-                          void selectChannel(linkedCard.sourceGroupRoomId);
-                        }}
-                      >
-                        来源群聊房间：
-                        {channelMap.get(linkedCard.sourceGroupRoomId)?.title ?? linkedCard.title}
-                      </Button>
-                    )
-                  ) : null}
-                </div>
-                <span className="mono">{msg.createdAt}</span>
-              </div>
-
-              {parsed.thinking !== null ? (
-                <details className="thinking-fold">
-                  <summary style={{ cursor: 'pointer', fontWeight: 500 }}>
-                    思考过程
-                  </summary>
-                  <div style={{ marginTop: 6, whiteSpace: 'pre-wrap' }}>{parsed.thinking}</div>
-                </details>
-              ) : null}
-
-              <div className="message-body">
-                <MarkdownView content={parsed.body || msg.content} />
-              </div>
-
-              {inspectedFiles.length > 0 ? (
-                <details className="files-capsule">
-                  <summary
-                    style={{
-                      cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4,
-                    }}
-                  >
-                    <FolderSearch size={13} />
-                    <span>已查看 {inspectedFiles.length} 个文件</span>
-                  </summary>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
-                    {inspectedFiles.map((filePath) => (
-                      <Badge key={filePath} className="mono badge-wrap">
-                        <FileText size={11} />
-                        {filePath}
-                      </Badge>
-                    ))}
+                    ) : null}
                   </div>
-                </details>
-              ) : null}
-            </article>
-          );
-        })}
-
-        {/* Live Streaming Delta Preview */}
-        {liveStreams.map((stream) => (
-          <article
-            key={stream.runId}
-            className="message-card"
-            aria-label={`实时输出流 ${stream.runId}`}
-          >
-            <div className="message-meta">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Badge variant="info">生成中...</Badge>
-                {stream.adapterId ? <Badge>{stream.adapterId}</Badge> : null}
-              </div>
-              <span className="mono">{stream.runId}</span>
-            </div>
-
-            {stream.thinking.length > 0 ? (
-              <details className="thinking-fold">
-                <summary style={{ cursor: 'pointer', fontWeight: 500 }}>
-                  实时思考中
-                </summary>
-                <div style={{ marginTop: 6, whiteSpace: 'pre-wrap' }}>{stream.thinking}</div>
-              </details>
-            ) : null}
-
-            {stream.text.length > 0 ? (
-              <div className="message-body">
-                <MarkdownView content={stream.text} />
-              </div>
-            ) : (
-              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                智能体正在生成回复...
-              </div>
-            )}
-
-            {stream.inspectedFiles.length > 0 ? (
-              <div className="files-capsule">
-                <FolderSearch size={13} />
-                <span>已查看 {stream.inspectedFiles.length} 个文件：</span>
-                {stream.inspectedFiles.map((filePath) => (
-                  <Badge key={filePath} className="mono badge-wrap">
-                    {filePath}
-                  </Badge>
-                ))}
-              </div>
-            ) : null}
-          </article>
-        ))}
-
-        {/* Inline ExecutionPlan Approval Card */}
-        {awaitingPlan !== null ? (
-          <section
-            className="plan-approval-card"
-            aria-label={`执行计划审批：${awaitingPlan.title}`}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <strong>执行计划：{awaitingPlan.title}</strong>
-                <Badge variant="warning">待批准</Badge>
-              </div>
-              <Button
-                size="sm"
-                onClick={() => {
-                  void selectPlan(awaitingPlan.id);
-                  setRightTab('dag');
-                }}
-              >
-                查看 DAG
-              </Button>
-            </div>
-
-            <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-              {awaitingPlan.summary}
-            </div>
-
-            {awaitingPlanDetail !== undefined && awaitingPlanDetail.subtasks.length > 0 ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <strong style={{ fontSize: 12 }}>
-                  子任务列表（{awaitingPlanDetail.subtasks.length}）
-                </strong>
-                {awaitingPlanDetail.subtasks.map((st) => (
-                  <div
-                    key={st.id}
-                    style={{
-                      padding: '8px 10px',
-                      borderRadius: 'var(--radius-md)',
-                      border: '1px solid var(--border-subtle)',
-                      background: 'var(--bg-surface)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 4,
-                    }}
+                  <time
+                    className="message-time"
+                    dateTime={msg.createdAt}
+                    title={formatFullTimestamp(msg.createdAt)}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                      <span style={{ fontWeight: 600 }}>{st.title}</span>
-                      <Badge>
-                        {st.assigneeRosterId !== null
-                          ? rosterMap.get(st.assigneeRosterId)?.displayName ?? st.assigneeRosterId
-                          : st.ephemeralSpec?.displayName ?? '临时角色'}
-                      </Badge>
+                    {formatRelativeTime(msg.createdAt)}
+                  </time>
+                </div>
+
+                {thinkingText !== null ? (
+                  <details className="thinking-fold">
+                    <summary>💭 思考过程</summary>
+                    <div className="thinking-fold-content">{thinkingText}</div>
+                  </details>
+                ) : null}
+
+                <div className="message-body">
+                  <MarkdownView content={parsed.body || msg.content} />
+                </div>
+
+                {inspectedFiles.length > 0 ? (
+                  <details className="files-capsule">
+                    <summary>
+                      <FolderSearch size={13} />
+                      <span>已查看 {inspectedFiles.length} 个文件</span>
+                    </summary>
+                    <div className="files-capsule-list">
+                      {inspectedFiles.map((filePath) => (
+                        <Badge key={filePath} className="mono badge-wrap">
+                          <FileText size={11} />
+                          {filePath}
+                        </Badge>
+                      ))}
                     </div>
-                    {st.allowPaths.length > 0 ? (
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>允许路径：</span>
-                        {st.allowPaths.map((p) => (
-                          <Badge key={p} className="mono badge-wrap">
-                            {p}
-                          </Badge>
-                        ))}
-                      </div>
-                    ) : null}
-                    {st.verifyCommand ? (
-                      <div style={{ fontSize: 11, color: 'var(--text-muted)' }} className="mono">
-                        验收命令：{st.verifyCommand}
-                      </div>
-                    ) : null}
-                  </div>
-                ))}
-              </div>
-            ) : null}
+                  </details>
+                ) : null}
 
-            {dirtyTreeConflictPlanId === awaitingPlan.id ? (
-              <div
-                ref={dirtyTreeAlertRef}
-                role="alert"
-                style={{
-                  padding: 10,
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid rgba(251, 191, 36, 0.5)',
-                  background: 'var(--status-warning-bg)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 8,
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
-                  <AlertTriangle size={15} />
-                  <span>409 工作区存在未提交改动（DIRTY_WORKING_TREE）</span>
-                </div>
-                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                  请选择从纯净 HEAD 基线（<code>clean_head</code>）创建集成工作树，或将当前未提交改动捕获为隔离的脏工作区快照基线（<code>dirty_snapshot</code>），不会修改你的主工作区。
-                </div>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <Button
-                    size="sm"
-                    loading={mutatingPlan}
-                    onClick={() => {
-                      void handleApprovePlan(awaitingPlan.id, 'clean_head');
-                    }}
-                  >
-                    使用纯净 HEAD 基线（clean_head）
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    loading={mutatingPlan}
-                    onClick={() => {
-                      void handleApprovePlan(awaitingPlan.id, 'dirty_snapshot');
-                    }}
-                  >
-                    使用脏工作区快照基线（dirty_snapshot）
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={mutatingPlan}
-                    onClick={clearDirtyTreeConflict}
-                  >
-                    取消
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                <Button
-                  variant="primary"
-                  loading={mutatingPlan}
-                  onClick={() => {
-                    void handleApprovePlan(awaitingPlan.id);
-                  }}
-                >
-                  批准执行计划
-                </Button>
-              </div>
-            )}
-          </section>
-        ) : null}
+                {msg.metadata.runId !== undefined ? (
+                  <details className="meta-details">
+                    <summary>运行详情</summary>
+                    <div className="meta-details-body mono">
+                      <span>runId: {msg.metadata.runId}</span>
+                      {msg.metadata.planId ? <span>planId: {msg.metadata.planId}</span> : null}
+                    </div>
+                  </details>
+                ) : null}
+              </article>
+            );
+          })}
 
-        {/* Inline PermissionRequest Approval Cards */}
-        {channelPendingPermissions.map((req) => {
-          const isResolving = resolvingPermIds.has(req.requestId);
-          const agentLabel =
-            req.agentId !== null && req.agentId !== undefined
-              ? rosterMap.get(req.agentId)?.displayName ?? req.agentId
-              : null;
-          return (
-            <section
-              key={req.requestId}
-              ref={(el) => {
-                if (el !== null) {
-                  permissionCardRefs.current.set(req.requestId, el);
-                } else {
-                  permissionCardRefs.current.delete(req.requestId);
-                }
-              }}
-              className="permission-card"
-              aria-label={`权限请求：${req.toolName}`}
+          {/* Live Streaming Delta Preview (Planner / Group Dialogue Only — Subtask Runs Isolated) */}
+          {channelLiveStreams.map((stream) => (
+            <article
+              key={stream.runId}
+              className="message-card"
+              aria-label={`实时输出流 ${stream.runId}`}
             >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  <ShieldAlert size={16} style={{ color: 'var(--status-warning)' }} />
-                  <strong>需要权限审批：{req.toolName}</strong>
-                  <Badge variant="warning">{permissionCategoryLabel(req.category)}</Badge>
-                  {req.adapterId ? <Badge adapterId={req.adapterId}>{req.adapterId}</Badge> : null}
-                  {agentLabel ? <Badge>{agentLabel}</Badge> : null}
-                  {req.subtaskId ? <Badge className="mono">子任务：{req.subtaskId}</Badge> : null}
+              <div className="message-meta">
+                <div className="row-wrap">
+                  <Badge variant="info">生成中...</Badge>
+                  {stream.adapterId ? <Badge>{stream.adapterId}</Badge> : null}
                 </div>
-                <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                  {req.requestId}
-                </span>
+                <time
+                  className="message-time"
+                  dateTime={stream.startedAt}
+                  title={formatFullTimestamp(stream.startedAt)}
+                >
+                  {formatRelativeTime(stream.startedAt)}
+                </time>
               </div>
 
-              <div style={{ fontSize: 13 }}>{req.description}</div>
+              {stream.thinking.length > 0 ? (
+                <details className="thinking-fold">
+                  <summary>💭 实时思考中</summary>
+                  <div className="thinking-fold-content">{stream.thinking}</div>
+                </details>
+              ) : null}
 
-              {req.targetPaths && req.targetPaths.length > 0 ? (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                  {req.targetPaths.map((p) => (
-                    <Badge key={p} className="mono badge-wrap">
-                      {p}
+              {stream.text.length > 0 ? (
+                <div className="message-body">
+                  <MarkdownView content={stream.text} />
+                </div>
+              ) : (
+                <div className="text-sm text-muted">智能体正在生成回复...</div>
+              )}
+
+              {stream.inspectedFiles.length > 0 ? (
+                <div className="files-capsule">
+                  <FolderSearch size={13} />
+                  <span>已查看 {stream.inspectedFiles.length} 个文件：</span>
+                  {stream.inspectedFiles.map((filePath) => (
+                    <Badge key={filePath} className="mono badge-wrap">
+                      {filePath}
                     </Badge>
                   ))}
                 </div>
               ) : null}
 
-              {req.command ? (
-                <pre
-                  style={{
-                    margin: 0,
-                    padding: '6px 8px',
-                    borderRadius: 'var(--radius-sm)',
-                    background: 'var(--bg-code)',
-                    fontSize: 12,
-                  }}
-                >
-                  <code>{req.command}</code>
-                </pre>
-              ) : null}
+              <details className="meta-details">
+                <summary>运行详情</summary>
+                <div className="meta-details-body mono">
+                  <span>runId: {stream.runId}</span>
+                  {stream.sessionId ? <span>sessionId: {stream.sessionId}</span> : null}
+                </div>
+              </details>
+            </article>
+          ))}
 
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+          {/* Inline ExecutionPlan Approval Card */}
+          {awaitingPlan !== null ? (
+            <section
+              className="plan-approval-card"
+              aria-label={`执行计划审批：${awaitingPlan.title}`}
+            >
+              <div className="row-between-wrap">
+                <div className="row-md">
+                  <strong>执行计划：{awaitingPlan.title}</strong>
+                  <Badge variant="warning">待批准</Badge>
+                </div>
                 <Button
                   size="sm"
-                  variant="danger"
-                  disabled={isResolving}
                   onClick={() => {
-                    void handleResolvePermission(req.requestId, 'deny');
+                    void selectPlan(awaitingPlan.id);
+                    setRightTab('dag');
                   }}
                 >
-                  拒绝
-                </Button>
-                <Button
-                  size="sm"
-                  disabled={isResolving}
-                  onClick={() => {
-                    void handleResolvePermission(req.requestId, 'allow_once');
-                  }}
-                >
-                  仅允许本次
-                </Button>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  disabled={isResolving}
-                  onClick={() => {
-                    void handleResolvePermission(req.requestId, 'allow_session');
-                  }}
-                >
-                  本会话允许
+                  查看 DAG
                 </Button>
               </div>
+
+              <div className="text-base text-secondary">{awaitingPlan.summary}</div>
+
+              {awaitingPlanDetail !== undefined && awaitingPlanDetail.subtasks.length > 0 ? (
+                <div className="stack-sm">
+                  <strong className="text-sm">
+                    子任务列表（{awaitingPlanDetail.subtasks.length}）
+                  </strong>
+                  {awaitingPlanDetail.subtasks.map((st) => (
+                    <div key={st.id} className="plan-subtask-preview">
+                      <div className="row-between">
+                        <span className="font-semibold">{st.title}</span>
+                        <Badge>
+                          {st.assigneeRosterId !== null
+                            ? (rosterMap.get(st.assigneeRosterId)?.displayName ??
+                              st.assigneeRosterId)
+                            : (st.ephemeralSpec?.displayName ?? '临时角色')}
+                        </Badge>
+                      </div>
+                      {st.dependsOn.length > 0 ? (
+                        <div className="row-wrap">
+                          <span className="text-xs text-muted">依赖前置：</span>
+                          {st.dependsOn.map((depId) => (
+                            <Badge key={depId} variant="purple">
+                              ↳ {awaitingSubtaskTitleMap.get(depId) ?? depId}
+                            </Badge>
+                          ))}
+                        </div>
+                      ) : null}
+                      {st.allowPaths.length > 0 ? (
+                        <div className="row-wrap">
+                          <span className="text-xs text-muted">允许路径：</span>
+                          {st.allowPaths.map((p) => (
+                            <Badge key={p} className="mono badge-wrap">
+                              {p}
+                            </Badge>
+                          ))}
+                        </div>
+                      ) : null}
+                      {st.verifyCommand ? (
+                        <div className="text-xs text-muted mono">验收命令：{st.verifyCommand}</div>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+
+              {dirtyTreeConflictPlanId === awaitingPlan.id ? (
+                <div ref={dirtyTreeAlertRef} role="alert" className="surface-card warning">
+                  <div className="row-sm font-semibold">
+                    <AlertTriangle size={15} />
+                    <span>409 工作区存在未提交改动（DIRTY_WORKING_TREE）</span>
+                  </div>
+                  <div className="text-sm text-secondary">
+                    请选择从纯净 HEAD 基线（<code>clean_head</code>）创建集成工作树，或将当前未提交改动捕获为隔离的脏工作区快照基线（<code>dirty_snapshot</code>），不会修改你的主工作区。
+                  </div>
+                  <div className="row-wrap">
+                    <Button
+                      size="sm"
+                      loading={mutatingPlan}
+                      onClick={() => {
+                        void handleApprovePlan(awaitingPlan.id, 'clean_head');
+                      }}
+                    >
+                      使用纯净 HEAD 基线（clean_head）
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      loading={mutatingPlan}
+                      onClick={() => {
+                        void handleApprovePlan(awaitingPlan.id, 'dirty_snapshot');
+                      }}
+                    >
+                      使用脏工作区快照基线（dirty_snapshot）
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={mutatingPlan}
+                      onClick={clearDirtyTreeConflict}
+                    >
+                      取消
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="row-between-wrap">
+                  <div className="row-sm">
+                    {confirmCancelPlanId === awaitingPlan.id ? (
+                      <>
+                        <span className="text-xs text-danger font-semibold">确认取消此计划？</span>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={mutatingPlan}
+                          onClick={() => setConfirmCancelPlanId(null)}
+                        >
+                          保留
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          aria-label="确认取消执行计划"
+                          loading={mutatingPlan}
+                          onClick={() => {
+                            void handleCancelAwaitingPlan(awaitingPlan);
+                          }}
+                        >
+                          确认取消
+                        </Button>
+                      </>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        disabled={mutatingPlan}
+                        onClick={() => setConfirmCancelPlanId(awaitingPlan.id)}
+                      >
+                        <Square size={12} />
+                        <span>取消计划</span>
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      disabled={mutatingPlan}
+                      onClick={() =>
+                        focusComposerWithPrefix(`请调整执行计划「${awaitingPlan.title}」：\n`)
+                      }
+                    >
+                      <Pencil size={12} />
+                      <span>要求调整</span>
+                    </Button>
+                  </div>
+                  <Button
+                    variant="primary"
+                    loading={mutatingPlan}
+                    onClick={() => {
+                      void handleApprovePlan(awaitingPlan.id);
+                    }}
+                  >
+                    批准执行计划
+                  </Button>
+                </div>
+              )}
             </section>
-          );
-        })}
+          ) : null}
+
+          {/* Inline PermissionRequest Approval Cards */}
+          {channelPendingPermissions.map((req) => {
+            const isResolving = resolvingPermIds.has(req.requestId);
+            const agentLabel =
+              req.agentId !== null && req.agentId !== undefined
+                ? (rosterMap.get(req.agentId)?.displayName ?? req.agentId)
+                : null;
+            return (
+              <section
+                key={req.requestId}
+                ref={(el) => {
+                  if (el !== null) {
+                    permissionCardRefs.current.set(req.requestId, el);
+                  } else {
+                    permissionCardRefs.current.delete(req.requestId);
+                  }
+                }}
+                className="permission-card"
+                aria-label={`权限请求：${req.toolName}`}
+              >
+                <div className="row-between-wrap">
+                  <div className="row-wrap">
+                    <ShieldAlert size={16} className="text-warning" />
+                    <strong>需要权限审批：{req.toolName}</strong>
+                    <Badge variant="warning">{permissionCategoryLabel(req.category)}</Badge>
+                    {req.adapterId ? (
+                      <Badge adapterId={req.adapterId}>{req.adapterId}</Badge>
+                    ) : null}
+                    {agentLabel ? <Badge>{agentLabel}</Badge> : null}
+                    {req.subtaskId ? <Badge className="mono">子任务：{req.subtaskId}</Badge> : null}
+                  </div>
+                  <details className="meta-details">
+                    <summary>请求详情</summary>
+                    <div className="meta-details-body mono">
+                      <span>requestId: {req.requestId}</span>
+                    </div>
+                  </details>
+                </div>
+
+                <div className="text-base">{req.description}</div>
+
+                {req.targetPaths && req.targetPaths.length > 0 ? (
+                  <div className="row-wrap">
+                    {req.targetPaths.map((p) => (
+                      <Badge key={p} className="mono badge-wrap">
+                        {p}
+                      </Badge>
+                    ))}
+                  </div>
+                ) : null}
+
+                {req.command ? (
+                  <pre className="code-block-compact">
+                    <code>{req.command}</code>
+                  </pre>
+                ) : null}
+
+                <div className="row-end">
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    disabled={isResolving}
+                    onClick={() => {
+                      void handleResolvePermission(req.requestId, 'deny');
+                    }}
+                  >
+                    拒绝
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={isResolving}
+                    onClick={() => {
+                      void handleResolvePermission(req.requestId, 'allow_once');
+                    }}
+                  >
+                    仅允许本次
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    disabled={isResolving}
+                    onClick={() => {
+                      void handleResolvePermission(req.requestId, 'allow_session');
+                    }}
+                  >
+                    本会话允许
+                  </Button>
+                </div>
+              </section>
+            );
+          })}
+        </div>
+
+        {showScrollBottom ? (
+          <Button
+            size="sm"
+            variant="primary"
+            className="scroll-to-bottom-btn"
+            aria-label="回到底部查看最新消息"
+            onClick={scrollToBottom}
+          >
+            <ArrowDown size={12} />
+            <span>回到底部</span>
+          </Button>
+        ) : null}
       </div>
 
       {/* GroupRoom Safety Valve Bar */}
       {showSafetyValveBar && activeChannel.type === 'group' ? (
         <div className="safety-valve-bar" role="region" aria-label="自动轮数安全阀">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <div className="row-wrap">
             <Badge variant={activeChannel.isPausedForUser ? 'warning' : 'info'}>
               {activeChannel.isPausedForUser
                 ? activeChannel.autoTurnsRemaining <= 0
@@ -1029,26 +1391,25 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
               剩余自动轮数：{activeChannel.autoTurnsRemaining} / {activeChannel.maxAutoTurns}
             </span>
             {routingStatus?.pausedForUser?.reason ? (
-              <span style={{ color: 'var(--text-secondary)' }}>
-                — {routingStatus.pausedForUser.reason}
-              </span>
+              <span className="text-secondary">— {routingStatus.pausedForUser.reason}</span>
             ) : null}
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0, whiteSpace: 'nowrap' }}>
+          <div className="row-wrap shrink-0">
             <input
               aria-label="继续运行的轮数"
               type="number"
               min={1}
               max={50}
-              className="input"
-              style={{ width: 64, padding: '3px 6px' }}
+              className="input input-turns"
               value={continueTurnsInput}
-              onChange={(e) => setContinueTurnsInput(Math.min(50, Math.max(1, Number(e.target.value) || 5)))}
+              onChange={(e) =>
+                setContinueTurnsInput(Math.min(50, Math.max(1, Number(e.target.value) || 5)))
+              }
             />
             <Button
               size="sm"
               variant="primary"
-              style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+              className="nowrap shrink-0"
               onClick={() => {
                 void continueGroupRoom(activeChannel.id, { turns: continueTurnsInput });
               }}
@@ -1056,10 +1417,25 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
               <Play size={12} />
               <span>继续运行 {continueTurnsInput} 轮</span>
             </Button>
+            <Button
+              size="sm"
+              className="nowrap shrink-0"
+              onClick={() => focusComposerWithPrefix()}
+            >
+              <span>插话引导</span>
+            </Button>
+            <Button
+              size="sm"
+              className="nowrap shrink-0"
+              onClick={() => setHandoffModalOpen(true)}
+            >
+              <GitBranch size={12} />
+              <span>提炼共识并转交规划</span>
+            </Button>
             {!activeChannel.isPausedForUser ? (
               <Button
                 size="sm"
-                style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+                className="nowrap shrink-0"
                 onClick={() => {
                   void pauseGroupRoom(activeChannel.id);
                 }}
@@ -1109,9 +1485,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
                   onClick={() => applyAutocomplete(item)}
                 >
                   <span className="mono">/{item.skill.name}</span>
-                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                    {item.skill.description}
-                  </span>
+                  <span className="text-xs text-muted">{item.skill.description}</span>
                 </button>
               );
             })}
@@ -1125,8 +1499,8 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
         ) : null}
 
         {activeChannel.type === 'group' ? (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div className="row-between-wrap">
+            <div className="row-md">
               <Button
                 size="sm"
                 variant={directorMode ? 'primary' : 'default'}
@@ -1137,7 +1511,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
                 <span>🎬 导演指令</span>
               </Button>
               {directorMode ? (
-                <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
+                <label className="checkbox-label">
                   <input
                     type="checkbox"
                     checked={directorTriggerTurnLoop}
@@ -1147,7 +1521,7 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
                 </label>
               ) : null}
             </div>
-            <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+            <span className="text-xs text-muted">
               输入 <code>@</code> 提及角色，输入 <code>/</code> 调用技能
             </span>
           </div>
@@ -1155,12 +1529,9 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
 
         <div className="composer-row">
           <textarea
+            ref={composerRef}
             aria-label="消息输入框"
-            className="textarea"
-            style={{
-              minHeight: 54,
-              borderColor: directorMode ? 'var(--status-purple)' : undefined,
-            }}
+            className={`textarea textarea-composer${directorMode ? ' director-active' : ''}`}
             placeholder={
               directorMode
                 ? '🎬 输入给房间的场外导演指令...'
@@ -1198,6 +1569,13 @@ export function CenterStream({ className }: CenterStreamProps): ReactElement {
         onClose={() => setHandoffModalOpen(false)}
         workspaceId={workspaceId}
         sourceRoomId={activeChannel.type === 'group' ? activeChannel.id : null}
+      />
+
+      <RoomMembersModal
+        open={membersModalOpen}
+        onClose={() => setMembersModalOpen(false)}
+        channelId={activeChannel.type === 'group' ? activeChannel.id : null}
+        channelTitle={activeChannel.title}
       />
     </main>
   );

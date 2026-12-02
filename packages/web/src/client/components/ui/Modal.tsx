@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
-import { type ReactElement, type ReactNode, useEffect, useId } from 'react';
+import { type CSSProperties, type ReactElement, type ReactNode, useId, useRef } from 'react';
 import { Button } from './Button.js';
+import { useDialogAccessibility } from './dialog-a11y.js';
 
 export interface ModalProps {
   readonly open: boolean;
@@ -24,25 +25,18 @@ export function Modal({
   children,
 }: ModalProps): ReactElement | null {
   const headingId = useId();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    if (!open || typeof globalThis.document === 'undefined') {
-      return;
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        onClose();
-      }
-    };
-    globalThis.document.addEventListener('keydown', onKeyDown);
-    return () => {
-      globalThis.document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open, onClose]);
+  useDialogAccessibility(open, dialogRef, onClose);
 
   if (!open) {
     return null;
   }
+
+  const widthStyle =
+    maxWidth !== 680
+      ? ({ '--modal-max-width': `${maxWidth}px` } as CSSProperties)
+      : undefined;
 
   return (
     <div
@@ -54,20 +48,20 @@ export function Modal({
       }}
     >
       <div
+        ref={dialogRef}
         className="modal-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby={headingId}
-        style={{ maxWidth }}
+        tabIndex={-1}
+        style={widthStyle}
       >
         <div className="modal-header">
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <h2 id={headingId} style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>
+          <div className="modal-title-group">
+            <h2 id={headingId} className="modal-title">
               {title}
             </h2>
-            {subtitle ? (
-              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{subtitle}</span>
-            ) : null}
+            {subtitle ? <span className="modal-subtitle">{subtitle}</span> : null}
           </div>
           <Button variant="ghost" size="sm" aria-label="关闭弹窗" onClick={onClose}>
             <X size={16} />

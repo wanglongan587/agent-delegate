@@ -10,6 +10,7 @@ import { writeDaemonInfo } from '../config/daemon-info.js';
 import { initializeStateRoot } from '../config/index.js';
 import { makeIsolatedEnv, startM5Daemon } from '../server/m5-test-fixture.js';
 import { M5_CLI_COMMANDS } from './commands/m5.js';
+import { resolveBrowserLaunchCommand } from './commands/ui.js';
 import { runCli } from './main.js';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -199,6 +200,114 @@ describe('W2-M6 agent-delegate ui CLI Command Suite', () => {
       assert.equal(unreachable.stderr.includes(daemonToken), false);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('resolves cross-platform browser launch commands safely and respects --no-open / --json', async () => {
+    const sampleUrl = 'http://127.0.0.1:4123/#token=tok_abc';
+
+    assert.deepEqual(resolveBrowserLaunchCommand(sampleUrl, 'darwin', {}), {
+      command: 'open',
+      args: [sampleUrl],
+    });
+    assert.deepEqual(resolveBrowserLaunchCommand(sampleUrl, 'win32', {}), {
+      command: 'rundll32.exe',
+      args: ['url.dll,FileProtocolHandler', sampleUrl],
+      windowsHide: true,
+    });
+    assert.deepEqual(resolveBrowserLaunchCommand(sampleUrl, 'linux', { DISPLAY: ':0' }), {
+      command: 'xdg-open',
+      args: [sampleUrl],
+    });
+    assert.deepEqual(resolveBrowserLaunchCommand(sampleUrl, 'linux', { WAYLAND_DISPLAY: 'wayland-0' }), {
+      command: 'xdg-open',
+      args: [sampleUrl],
+    });
+    assert.deepEqual(resolveBrowserLaunchCommand(sampleUrl, 'linux', { WSL_DISTRO_NAME: 'Ubuntu' }), {
+      command: 'cmd.exe',
+      args: ['/c', 'start', '', sampleUrl],
+    });
+    assert.equal(resolveBrowserLaunchCommand(sampleUrl, 'linux', {}), null);
+    assert.equal(
+      resolveBrowserLaunchCommand(sampleUrl, 'linux', { DISPLAY: ':99' }, { isInteractive: false }),
+      null,
+    );
+    assert.equal(
+      resolveBrowserLaunchCommand(sampleUrl, 'darwin', { CI: 'true' }, { isInteractive: true }),
+      null,
+    );
+    assert.equal(
+      resolveBrowserLaunchCommand(sampleUrl, 'darwin', { AGENT_DELEGATE_NO_BROWSER: '1' }),
+      null,
+    );
+    assert.deepEqual(
+      resolveBrowserLaunchCommand(
+        sampleUrl,
+        'linux',
+        { BROWSER: '/usr/bin/custom-browser' },
+        { isInteractive: false },
+      ),
+      { command: '/usr/bin/custom-browser', args: [sampleUrl] },
+    );
+
+    // Real invocation with a fake BROWSER script verifying default open vs --no-open vs --json
+    const iso = makeIsolatedEnv('ad-m6-ui-open-');
+    const handle = await startM5Daemon(iso);
+    const captureFile = path.join(iso.tmp, 'opened-urls.log');
+    const fakeBrowserPath = path.join(iso.tmp, 'fake-browser.sh');
+    fs.writeFileSync(
+      fakeBrowserPath,
+      `#!/bin/sh\nprintf '%s\\n' "$1" >> ${JSON.stringify(captureFile)}\n`,
+      { mode: 0o755 },
+    );
+
+    const browserEnv: NodeJS.ProcessEnv = {
+      ...iso.env,
+      BROWSER: fakeBrowserPath,
+    };
+
+    try {
+      const expectedUrl = `http://127.0.0.1:${handle.address.port}/#token=${handle.daemonToken}`;
+
+      // 1. --no-open must NOT invoke BROWSER
+      const noOpenRes = await runCliInMemory(
+        ['ui', '--state-dir', handle.paths.stateDir, '--no-open'],
+        browserEnv,
+      );
+      assert.equal(noOpenRes.code, 0, noOpenRes.stderr);
+      assert.equal(noOpenRes.stderr, '');
+      assert.equal(noOpenRes.stdout.trim(), expectedUrl);
+      assert.equal(fs.existsSync(captureFile), false);
+
+      // 2. --json must NOT invoke BROWSER
+      const jsonRes = await runCliInMemory(
+        ['ui', '--state-dir', handle.paths.stateDir, '--json'],
+        browserEnv,
+      );
+      assert.equal(jsonRes.code, 0, jsonRes.stderr);
+      assert.equal(jsonRes.stderr, '');
+      assert.equal(JSON.parse(jsonRes.stdout).url, expectedUrl);
+      assert.equal(fs.existsSync(captureFile), false);
+
+      // 3. Default `ui` invokes BROWSER with exact #token= URL
+      const defaultRes = await runCliInMemory(
+        ['ui', '--state-dir', handle.paths.stateDir],
+        browserEnv,
+      );
+      assert.equal(defaultRes.code, 0, defaultRes.stderr);
+      assert.equal(defaultRes.stderr, '');
+      assert.equal(defaultRes.stdout.trim(), expectedUrl);
+
+      // Wait briefly for detached script to flush URL to captureFile
+      const deadline = Date.now() + 3000;
+      while (!fs.existsSync(captureFile) && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      assert.equal(fs.existsSync(captureFile), true, 'Expected default ui command to launch BROWSER');
+      assert.equal(fs.readFileSync(captureFile, 'utf8').trim(), expectedUrl);
+    } finally {
+      await handle.shutdown();
+      fs.rmSync(iso.tmp, { recursive: true, force: true });
     }
   });
 });

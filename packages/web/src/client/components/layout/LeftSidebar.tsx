@@ -1,5 +1,6 @@
 import {
   ADAPTER_IDS,
+  type Channel,
   type ChannelType,
   type RoomMode,
   type TrustMode,
@@ -11,12 +12,14 @@ import {
   Hash,
   MessageSquare,
   Moon,
+  Pencil,
   Plus,
   RefreshCw,
   Settings,
   Sparkles,
   Stethoscope,
   Sun,
+  Trash2,
   Users,
 } from 'lucide-react';
 import { type ReactElement, useState } from 'react';
@@ -107,6 +110,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
   const selectedChannelId = useChatStore((s) => s.selectedChannelId);
   const loadWorkspaceChannels = useChatStore((s) => s.loadWorkspaceChannels);
   const selectChannel = useChatStore((s) => s.selectChannel);
+  const deleteChannel = useChatStore((s) => s.deleteChannel);
   const loadRequirementCards = useChatStore((s) => s.loadRequirementCards);
 
   const loadWorkspacePlans = usePlanStore((s) => s.loadWorkspacePlans);
@@ -116,6 +120,9 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
   const [editingWorkspace, setEditingWorkspace] = useState<Workspace | null>(null);
   const [channelModalOpen, setChannelModalOpen] = useState(false);
   const [channelModalType, setChannelModalType] = useState<ChannelType>('group');
+  const [editingChannel, setEditingChannel] = useState<Channel | null>(null);
+  const [confirmDeleteChannelId, setConfirmDeleteChannelId] = useState<string | null>(null);
+  const [deletingChannelId, setDeletingChannelId] = useState<string | null>(null);
   const [memoryDrawerOpen, setMemoryDrawerOpen] = useState(false);
   const [memoryInitialTab, setMemoryInitialTab] = useState<MemoryTab>('workspace');
   const [memoryAgentId, setMemoryAgentId] = useState<string | null>(null);
@@ -132,10 +139,12 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
     selectedWorkspaceId !== null ? (channelsByWorkspace[selectedWorkspaceId] ?? []) : [];
   const plannerChannels = workspaceChannels.filter((c) => c.type === 'planner');
   const groupRooms = workspaceChannels.filter((c) => c.type === 'group');
+  const hasDisabledPresets = rosterAgents.some((a) => a.isBuiltinPreset && !a.enabled);
 
   function handleWorkspaceChange(nextWorkspaceId: string): void {
     const id = nextWorkspaceId.length > 0 ? nextWorkspaceId : null;
     selectWorkspace(id);
+    setConfirmDeleteChannelId(null);
     void selectChannel(null);
     void usePlanStore.getState().selectPlan(null);
     if (id !== null) {
@@ -154,6 +163,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
   }
 
   function handleSelectChannel(channelId: string): void {
+    setConfirmDeleteChannelId(null);
     void selectChannel(channelId).catch((err) => {
       pushNotification(
         'error',
@@ -173,10 +183,30 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
     }
   }
 
+  async function handleConfirmDeleteChannel(ch: Channel): Promise<void> {
+    setDeletingChannelId(ch.id);
+    try {
+      await deleteChannel(ch.id);
+      setConfirmDeleteChannelId(null);
+      pushNotification('info', '频道已删除', `已删除频道「${ch.title}」。`);
+    } catch (err) {
+      pushNotification(
+        'error',
+        '删除频道失败',
+        err instanceof Error ? err.message : '无法删除该频道。',
+      );
+    } finally {
+      setDeletingChannelId(null);
+    }
+  }
+
   async function handleInitPresets(): Promise<void> {
     setPresetBusy(true);
     try {
-      await initPresets({ forceRefreshAdapters: false });
+      await initPresets({
+        forceRefreshAdapters: false,
+        ...(hasDisabledPresets ? { rebindDisabledPresets: true } : {}),
+      });
       pushNotification(
         'success',
         '预置阵容已初始化',
@@ -220,11 +250,16 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
         ? 'quota-fill warn'
         : 'quota-fill';
 
+  const readyAdapters =
+    doctorReport?.readyAdapterCount ??
+    doctorReport?.adapters?.filter((a) => a.installed && a.authStatus === 'authenticated').length;
+  const totalAdapters = doctorReport?.totalAdapterCount ?? doctorReport?.adapters?.length;
+
   return (
     <aside className={className ? `left-sidebar ${className}` : 'left-sidebar'}>
       <div className="sidebar-top">
         <div className="sidebar-brand">
-          <Bot size={18} style={{ color: 'var(--accent-primary)' }} />
+          <Bot size={18} className="text-accent" />
           <span>Agent Delegate</span>
         </div>
         <Button
@@ -242,7 +277,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
         <section className="sidebar-section" aria-label="工作空间">
           <div className="sidebar-section-header">
             <span>工作空间</span>
-            <div style={{ display: 'flex', gap: 4 }}>
+            <div className="row-xs">
               <Button
                 size="sm"
                 variant="ghost"
@@ -303,8 +338,8 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
           </select>
 
           {selectedWorkspace !== null ? (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginTop: 4 }}>
-              <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+            <div className="sidebar-ws-meta">
+              <div className="row-wrap">
                 <Badge variant={selectedWorkspace.repoPath !== null ? 'info' : 'purple'}>
                   {selectedWorkspace.repoPath !== null
                     ? `Git · ${selectedWorkspace.defaultBranch ?? 'main'}`
@@ -337,6 +372,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
               aria-label="新建规划频道"
               disabled={selectedWorkspaceId === null}
               onClick={() => {
+                setEditingChannel(null);
                 setChannelModalType('planner');
                 setChannelModalOpen(true);
               }}
@@ -345,26 +381,81 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
             </Button>
           </div>
           {plannerChannels.length === 0 ? (
-            <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: '2px 4px' }}>
-              暂无规划频道
-            </div>
+            <div className="sidebar-empty-hint">暂无规划频道</div>
           ) : (
-            plannerChannels.map((ch) => (
-              <button
-                key={ch.id}
-                type="button"
-                className={`sidebar-item${selectedChannelId === ch.id ? ' active' : ''}`}
-                onClick={() => handleSelectChannel(ch.id)}
-              >
-                <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                  <Hash size={13} style={{ flexShrink: 0 }} />
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {ch.title}
-                  </span>
-                </span>
-                {ch.activePlanId !== null ? <Badge variant="info">计划中</Badge> : null}
-              </button>
-            ))
+            plannerChannels.map((ch) => {
+              const isActive = selectedChannelId === ch.id;
+              const isConfirming = confirmDeleteChannelId === ch.id;
+              return (
+                <div key={ch.id} className="stack-xs">
+                  <div className={`sidebar-item-row${isActive ? ' active' : ''}`}>
+                    <button
+                      type="button"
+                      className={`sidebar-item${isActive ? ' active' : ''}`}
+                      onClick={() => handleSelectChannel(ch.id)}
+                    >
+                      <span className="row-sm min-w-0">
+                        <Hash size={13} className="shrink-0" />
+                        <span className="truncate">{ch.title}</span>
+                      </span>
+                      {ch.activePlanId !== null ? <Badge variant="info">计划中</Badge> : null}
+                    </button>
+                    <div className="sidebar-item-actions">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="btn-icon"
+                        aria-label={`编辑频道 ${ch.title}`}
+                        onClick={() => {
+                          setEditingChannel(ch);
+                          setChannelModalType('planner');
+                          setChannelModalOpen(true);
+                        }}
+                      >
+                        <Pencil size={12} />
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="btn-icon"
+                        aria-label={`删除频道 ${ch.title}`}
+                        onClick={() =>
+                          setConfirmDeleteChannelId(isConfirming ? null : ch.id)
+                        }
+                      >
+                        <Trash2 size={12} />
+                      </Button>
+                    </div>
+                  </div>
+                  {isConfirming ? (
+                    <div className="sidebar-confirm-strip" role="alert">
+                      <span className="text-danger truncate">删除「{ch.title}」？</span>
+                      <div className="row-xs shrink-0">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={deletingChannelId === ch.id}
+                          onClick={() => setConfirmDeleteChannelId(null)}
+                        >
+                          取消
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          aria-label={`确认删除频道 ${ch.title}`}
+                          loading={deletingChannelId === ch.id}
+                          onClick={() => {
+                            void handleConfirmDeleteChannel(ch);
+                          }}
+                        >
+                          确认
+                        </Button>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })
           )}
         </section>
 
@@ -378,6 +469,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
               aria-label="新建群聊房间"
               disabled={selectedWorkspaceId === null}
               onClick={() => {
+                setEditingChannel(null);
                 setChannelModalType('group');
                 setChannelModalOpen(true);
               }}
@@ -386,32 +478,86 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
             </Button>
           </div>
           {groupRooms.length === 0 ? (
-            <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: '2px 4px' }}>
-              暂无群聊房间
-            </div>
+            <div className="sidebar-empty-hint">暂无群聊房间</div>
           ) : (
-            groupRooms.map((ch) => (
-              <button
-                key={ch.id}
-                type="button"
-                className={`sidebar-item${selectedChannelId === ch.id ? ' active' : ''}`}
-                style={{ flexDirection: 'column', alignItems: 'stretch', gap: 4 }}
-                onClick={() => handleSelectChannel(ch.id)}
-              >
-                <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                  <MessageSquare size={13} style={{ flexShrink: 0 }} />
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {ch.title}
-                  </span>
-                </span>
-                {ch.type === 'group' ? (
-                  <span style={{ display: 'flex', gap: 4, flexWrap: 'wrap', paddingLeft: 19 }}>
-                    {ch.isPausedForUser ? <Badge variant="warning">已暂停</Badge> : null}
-                    <Badge>{roomModeLabel(ch.roomMode)}</Badge>
-                  </span>
-                ) : null}
-              </button>
-            ))
+            groupRooms.map((ch) => {
+              const isActive = selectedChannelId === ch.id;
+              const isConfirming = confirmDeleteChannelId === ch.id;
+              return (
+                <div key={ch.id} className="stack-xs">
+                  <div className={`sidebar-item-row${isActive ? ' active' : ''}`}>
+                    <button
+                      type="button"
+                      className={`sidebar-item sidebar-item-room${isActive ? ' active' : ''}`}
+                      onClick={() => handleSelectChannel(ch.id)}
+                    >
+                      <span className="row-sm min-w-0">
+                        <MessageSquare size={13} className="shrink-0" />
+                        <span className="truncate">{ch.title}</span>
+                      </span>
+                      {ch.type === 'group' ? (
+                        <span className="sidebar-room-badges">
+                          {ch.isPausedForUser ? <Badge variant="warning">已暂停</Badge> : null}
+                          <Badge>{roomModeLabel(ch.roomMode)}</Badge>
+                        </span>
+                      ) : null}
+                    </button>
+                    <div className="sidebar-item-actions">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="btn-icon"
+                        aria-label={`编辑频道 ${ch.title}`}
+                        onClick={() => {
+                          setEditingChannel(ch);
+                          setChannelModalType('group');
+                          setChannelModalOpen(true);
+                        }}
+                      >
+                        <Pencil size={12} />
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="btn-icon"
+                        aria-label={`删除频道 ${ch.title}`}
+                        onClick={() =>
+                          setConfirmDeleteChannelId(isConfirming ? null : ch.id)
+                        }
+                      >
+                        <Trash2 size={12} />
+                      </Button>
+                    </div>
+                  </div>
+                  {isConfirming ? (
+                    <div className="sidebar-confirm-strip" role="alert">
+                      <span className="text-danger truncate">删除「{ch.title}」？</span>
+                      <div className="row-xs shrink-0">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={deletingChannelId === ch.id}
+                          onClick={() => setConfirmDeleteChannelId(null)}
+                        >
+                          取消
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          aria-label={`确认删除频道 ${ch.title}`}
+                          loading={deletingChannelId === ch.id}
+                          onClick={() => {
+                            void handleConfirmDeleteChannel(ch);
+                          }}
+                        >
+                          确认
+                        </Button>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })
           )}
         </section>
 
@@ -425,7 +571,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
             className="sidebar-item"
             onClick={() => setRosterModalOpen(true)}
           >
-            <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span className="row-sm">
               <Users size={14} />
               <span>角色花名册</span>
             </span>
@@ -440,15 +586,19 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
               setSkillsModalOpen(true);
             }}
           >
-            <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span className="row-sm">
               <Stethoscope size={14} />
               <span>技能与体检</span>
             </span>
-            <span style={{ display: 'flex', gap: 4 }}>
+            <span className="row-xs">
               <Badge>{skills.length}</Badge>
               {doctorReport !== null ? (
                 <Badge variant={doctorReport.ok ? 'success' : 'warning'}>
-                  {doctorReport.ok ? '正常' : '需检查'}
+                  {doctorReport.ok
+                    ? readyAdapters !== undefined && totalAdapters !== undefined
+                      ? `${readyAdapters}/${totalAdapters} 就绪`
+                      : '正常'
+                    : '需检查'}
                 </Badge>
               ) : null}
             </span>
@@ -462,7 +612,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
             }}
           >
             <Sparkles size={13} />
-            <span>初始化预置阵容</span>
+            <span>{hasDisabledPresets ? '初始化预置阵容（含重新绑定）' : '初始化预置阵容'}</span>
           </Button>
         </section>
       </div>
@@ -477,7 +627,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
             <Badge variant={wsStatusVariant(wsStatus)}>{wsStatusLabel(wsStatus)}</Badge>
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+          <div className="row-wrap">
             {ADAPTER_IDS.map((adapterId) => {
               const count = runtimeStatus?.perAdapterActive[adapterId] ?? 0;
               return (
@@ -521,9 +671,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
           ) : null}
 
           {codexQuota?.blocked && codexQuota.blockedReason ? (
-            <div style={{ color: 'var(--status-danger)', fontSize: 11 }}>
-              {codexQuota.blockedReason}
-            </div>
+            <div className="text-xs text-danger">{codexQuota.blockedReason}</div>
           ) : null}
 
           <div className="status-row">
@@ -555,9 +703,13 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
 
       <ChannelModal
         open={channelModalOpen}
-        onClose={() => setChannelModalOpen(false)}
+        onClose={() => {
+          setChannelModalOpen(false);
+          setEditingChannel(null);
+        }}
         workspaceId={selectedWorkspaceId}
         initialType={channelModalType}
+        channel={editingChannel}
       />
 
       <MemoryDrawer

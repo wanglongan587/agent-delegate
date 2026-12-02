@@ -98,9 +98,12 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
         >
           <FileDiff size={13} />
           <span>总 Diff</span>
+          {activePlan?.status === 'ready_to_merge' ? (
+            <Badge variant="success">可验收</Badge>
+          ) : null}
         </button>
 
-        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div className="row-sm ml-auto">
           {activePlan !== null ? (
             <Badge
               variant={

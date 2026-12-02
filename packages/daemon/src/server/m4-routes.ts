@@ -42,7 +42,8 @@ export interface M4RouteDeps {
     | 'postDirectorInstruction'
     | 'continueGroupRoom'
     | 'pauseGroupRoom'
-  >;
+  > &
+    Partial<Pick<GroupService, 'updateChannel'>>;
   readonly requirementExtractor: Pick<
     RequirementExtractor,
     'extract' | 'listBySourceRoom' | 'listByWorkspace' | 'get' | 'update' | 'handoff'
@@ -148,7 +149,10 @@ export function createM4Routes(deps: M4RouteDeps): readonly DaemonRouteDefinitio
       auth: 'daemon_bearer',
       handler: wrapHandler(async (ctx) => {
         const body = await ctx.readJsonBody<unknown>({ maxBytes: defaultMaxBytes });
-        const channel = deps.groups.updateGroupRoom(requireParam(ctx, 'id'), body);
+        const channelId = requireParam(ctx, 'id');
+        const channel = deps.groups.updateChannel
+          ? deps.groups.updateChannel(channelId, body)
+          : deps.groups.updateGroupRoom(channelId, body);
         ctx.sendJson(200, ChannelResponseSchema.parse({ channel }));
       }),
     },

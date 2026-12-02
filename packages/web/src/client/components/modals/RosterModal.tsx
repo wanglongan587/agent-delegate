@@ -53,6 +53,33 @@ function subtaskStatusLabel(status: string): string {
   }
 }
 
+function parseEnvLines(raw: string): Record<string, string> | undefined {
+  const entries = raw
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && line.includes('='));
+  if (entries.length === 0) {
+    return undefined;
+  }
+  const env: Record<string, string> = {};
+  for (const line of entries) {
+    const idx = line.indexOf('=');
+    const key = line.slice(0, idx).trim();
+    const val = line.slice(idx + 1).trim();
+    if (key.length > 0) {
+      env[key] = val;
+    }
+  }
+  return Object.keys(env).length > 0 ? env : undefined;
+}
+
+function parseArgsInput(raw: string): string[] {
+  return raw
+    .trim()
+    .split(/\s+/)
+    .filter((token) => token.length > 0);
+}
+
 export interface RosterModalProps {
   readonly open: boolean;
   readonly onClose: () => void;
@@ -86,10 +113,15 @@ export function RosterModal({
   const [personaPrompt, setPersonaPrompt] = useState('');
   const [selectedSkillIds, setSelectedSkillIds] = useState<readonly string[]>([]);
   const [mcpRefs, setMcpRefs] = useState<readonly McpServerRef[]>([]);
+  const [newMcpTransport, setNewMcpTransport] = useState<'streamable_http' | 'stdio'>('streamable_http');
   const [newMcpId, setNewMcpId] = useState('');
   const [newMcpUrl, setNewMcpUrl] = useState('');
+  const [newMcpCommand, setNewMcpCommand] = useState('');
+  const [newMcpArgs, setNewMcpArgs] = useState('');
+  const [newMcpEnv, setNewMcpEnv] = useState('');
   const [defaultTrustMode, setDefaultTrustMode] = useState<TrustMode>(DEFAULT_TRUST_MODE);
   const [enabled, setEnabled] = useState(true);
+  const [confirmDeleteAgentId, setConfirmDeleteAgentId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -119,6 +151,12 @@ export function RosterModal({
       setDefaultTrustMode(agent.defaultTrustMode);
       setEnabled(agent.enabled);
     }
+    setNewMcpId('');
+    setNewMcpUrl('');
+    setNewMcpCommand('');
+    setNewMcpArgs('');
+    setNewMcpEnv('');
+    setConfirmDeleteAgentId(null);
     setError(null);
   }
 
@@ -217,6 +255,7 @@ export function RosterModal({
     setError(null);
     try {
       await deleteRosterAgent(agentId);
+      setConfirmDeleteAgentId(null);
       if (editingId === agentId) {
         loadAgentIntoForm(null);
       }
@@ -233,15 +272,52 @@ export function RosterModal({
     );
   }
 
-  function addHttpMcpRef(): void {
+  function addMcpRef(): void {
     const id = newMcpId.trim();
-    const url = newMcpUrl.trim();
-    if (id.length === 0 || url.length === 0) {
+    if (id.length === 0) {
+      setError('请填写 MCP 服务 ID。');
       return;
     }
-    setMcpRefs((prev) => [...prev, { id, transport: 'streamable_http', url }]);
+    if (mcpRefs.some((r) => r.id === id)) {
+      setError(`MCP 服务 ID「${id}」已存在。`);
+      return;
+    }
+
+    if (newMcpTransport === 'streamable_http') {
+      const url = newMcpUrl.trim();
+      if (!/^https?:\/\/.+/.test(url)) {
+        setError('Streamable HTTP MCP 需要有效的 http:// 或 https:// 地址。');
+        return;
+      }
+      setMcpRefs((prev) => [...prev, { id, transport: 'streamable_http', url }]);
+      setNewMcpId('');
+      setNewMcpUrl('');
+      setError(null);
+      return;
+    }
+
+    const command = newMcpCommand.trim();
+    if (command.length === 0) {
+      setError('Stdio MCP 需要填写启动命令（command）。');
+      return;
+    }
+    const args = parseArgsInput(newMcpArgs);
+    const env = parseEnvLines(newMcpEnv);
+    setMcpRefs((prev) => [
+      ...prev,
+      {
+        id,
+        transport: 'stdio',
+        command,
+        args,
+        ...(env !== undefined ? { env } : {}),
+      },
+    ]);
     setNewMcpId('');
-    setNewMcpUrl('');
+    setNewMcpCommand('');
+    setNewMcpArgs('');
+    setNewMcpEnv('');
+    setError(null);
   }
 
   return (
@@ -249,8 +325,8 @@ export function RosterModal({
       open={open}
       onClose={onClose}
       title="全局角色花名册"
-      subtitle="管理可复用的专业智能体角色、适配器、模型、技能挂载与角色个人记忆。"
-      maxWidth={860}
+      subtitle="管理可复用的专业智能体角色、适配器、模型、技能挂载、MCP 引用与角色个人记忆。"
+      maxWidth={880}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -273,77 +349,85 @@ export function RosterModal({
         </div>
       ) : null}
 
-      <div style={{ display: 'grid', gridTemplateColumns: '260px 1fr', gap: 16 }}>
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 6,
-            maxHeight: 440,
-            overflowY: 'auto',
-            borderRight: '1px solid var(--border-subtle)',
-            paddingRight: 10,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <strong style={{ fontSize: 12 }}>角色花名册（{rosterAgents.length}）</strong>
+      <div className="split-pane-modal">
+        <div className="split-pane-list">
+          <div className="row-between">
+            <strong className="text-sm">角色花名册（{rosterAgents.length}）</strong>
             <Button size="sm" onClick={() => loadAgentIntoForm(null)}>
               + 新建
             </Button>
           </div>
-          {rosterAgents.map((agent) => (
-            <div
-              key={agent.id}
-              style={{
-                padding: 8,
-                borderRadius: 'var(--radius-md)',
-                border:
-                  editingId === agent.id
-                    ? '1px solid var(--accent-primary)'
-                    : '1px solid var(--border-subtle)',
-                background: editingId === agent.id ? 'var(--bg-active)' : 'var(--bg-elevated)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 6,
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                <span style={{ fontWeight: 600 }}>
-                  {agent.avatar ?? '🤖'} {agent.displayName}
-                </span>
-                <Badge adapterId={agent.adapterId}>{agent.adapterId}</Badge>
+          {rosterAgents.map((agent) => {
+            const isConfirming = confirmDeleteAgentId === agent.id;
+            return (
+              <div
+                key={agent.id}
+                className={`surface-card${editingId === agent.id ? ' selected' : ''}`}
+              >
+                <div className="row-between">
+                  <span className="font-semibold truncate">
+                    {agent.avatar ?? '🤖'} {agent.displayName}
+                  </span>
+                  <Badge adapterId={agent.adapterId}>{agent.adapterId}</Badge>
+                </div>
+                <div className="text-xs text-muted">
+                  {agent.model ?? '默认模型'} · {trustModeLabel(agent.defaultTrustMode)}
+                  {!agent.enabled ? ' · 已禁用' : ''}
+                </div>
+                {isConfirming ? (
+                  <div className="sidebar-confirm-strip" role="alert">
+                    <span className="text-danger font-semibold">确认删除「{agent.displayName}」？</span>
+                    <div className="row-xs">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={busy}
+                        onClick={() => setConfirmDeleteAgentId(null)}
+                      >
+                        取消
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        aria-label={`确认删除角色 ${agent.displayName}`}
+                        loading={busy}
+                        onClick={() => {
+                          void handleDelete(agent.id);
+                        }}
+                      >
+                        确认删除
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="row-wrap">
+                    <Button size="sm" onClick={() => loadAgentIntoForm(agent)}>
+                      编辑
+                    </Button>
+                    {onOpenAgentMemo ? (
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          onOpenAgentMemo(agent.id);
+                        }}
+                      >
+                        个人记忆
+                      </Button>
+                    ) : null}
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      aria-label={`删除角色 ${agent.displayName}`}
+                      disabled={busy}
+                      onClick={() => setConfirmDeleteAgentId(agent.id)}
+                    >
+                      删除
+                    </Button>
+                  </div>
+                )}
               </div>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                {agent.model ?? '默认模型'} · {trustModeLabel(agent.defaultTrustMode)}
-                {!agent.enabled ? ' · 已禁用' : ''}
-              </div>
-              <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                <Button size="sm" onClick={() => loadAgentIntoForm(agent)}>
-                  编辑
-                </Button>
-                {onOpenAgentMemo ? (
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      onOpenAgentMemo(agent.id);
-                    }}
-                  >
-                    个人记忆
-                  </Button>
-                ) : null}
-                <Button
-                  size="sm"
-                  variant="danger"
-                  disabled={busy}
-                  onClick={() => {
-                    void handleDelete(agent.id);
-                  }}
-                >
-                  删除
-                </Button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         <form
@@ -351,9 +435,9 @@ export function RosterModal({
           onSubmit={(e) => {
             void handleSubmit(e);
           }}
-          style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+          className="stack-md"
         >
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 80px', gap: 8 }}>
+          <div className="grid-title-avatar">
             <div className="form-field">
               <label htmlFor="roster-name-input" className="form-label">
                 显示名称
@@ -393,7 +477,7 @@ export function RosterModal({
             />
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+          <div className="grid-3">
             <div className="form-field">
               <label htmlFor="roster-adapter-select" className="form-label">
                 适配器
@@ -465,16 +549,12 @@ export function RosterModal({
 
           <div className="form-field">
             <span className="form-label">已挂载技能（{selectedSkillIds.length}）</span>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            <div className="row-wrap">
               {skills.length === 0 ? (
                 <span className="form-hint">技能库中暂无技能。</span>
               ) : (
                 skills.map((skill) => (
-                  <label
-                    key={skill.id}
-                    className="badge"
-                    style={{ cursor: 'pointer', userSelect: 'none' }}
-                  >
+                  <label key={skill.id} className="badge badge-checkbox">
                     <input
                       type="checkbox"
                       checked={selectedSkillIds.includes(skill.id)}
@@ -488,22 +568,37 @@ export function RosterModal({
           </div>
 
           <div className="form-field">
-            <span className="form-label">MCP 服务引用（{mcpRefs.length}）</span>
+            <div className="row-between">
+              <span className="form-label">MCP 服务引用（{mcpRefs.length}）</span>
+              <select
+                aria-label="MCP 传输协议"
+                className="select select-compact"
+                value={newMcpTransport}
+                onChange={(e) =>
+                  setNewMcpTransport(e.target.value as 'streamable_http' | 'stdio')
+                }
+              >
+                <option value="streamable_http">streamable_http (URL)</option>
+                <option value="stdio">stdio (本地命令)</option>
+              </select>
+            </div>
+
             {mcpRefs.length > 0 ? (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              <div className="row-wrap">
                 {mcpRefs.map((ref) => (
-                  <Badge key={ref.id} variant="info">
-                    {ref.id} ({ref.transport})
+                  <Badge key={ref.id} variant="info" className="badge-wrap">
+                    <span className="mono">
+                      {ref.id} ({ref.transport}
+                      {ref.transport === 'streamable_http'
+                        ? `: ${ref.url}`
+                        : `: ${ref.command}${ref.args.length > 0 ? ` ${ref.args.join(' ')}` : ''}`}
+                      )
+                    </span>
                     <button
                       type="button"
+                      className="badge-remove-btn"
                       aria-label={`移除 MCP ${ref.id}`}
                       onClick={() => setMcpRefs((prev) => prev.filter((r) => r.id !== ref.id))}
-                      style={{
-                        border: 'none',
-                        background: 'transparent',
-                        padding: 0,
-                        marginLeft: 4,
-                      }}
                     >
                       ×
                     </button>
@@ -511,26 +606,67 @@ export function RosterModal({
                 ))}
               </div>
             ) : null}
-            <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr auto', gap: 6 }}>
-              <input
-                className="input mono"
-                placeholder="mcp-id"
-                value={newMcpId}
-                onChange={(e) => setNewMcpId(e.target.value)}
-              />
-              <input
-                className="input mono"
-                placeholder="https://127.0.0.1:8080/mcp"
-                value={newMcpUrl}
-                onChange={(e) => setNewMcpUrl(e.target.value)}
-              />
-              <Button size="sm" onClick={addHttpMcpRef}>
-                添加 MCP
-              </Button>
-            </div>
+
+            {newMcpTransport === 'streamable_http' ? (
+              <div className="mcp-add-grid-http">
+                <input
+                  aria-label="MCP 服务 ID"
+                  className="input mono"
+                  placeholder="mcp-id"
+                  value={newMcpId}
+                  onChange={(e) => setNewMcpId(e.target.value)}
+                />
+                <input
+                  aria-label="MCP Streamable HTTP 地址"
+                  className="input mono"
+                  placeholder="https://127.0.0.1:8080/mcp"
+                  value={newMcpUrl}
+                  onChange={(e) => setNewMcpUrl(e.target.value)}
+                />
+                <Button size="sm" onClick={addMcpRef}>
+                  添加 MCP
+                </Button>
+              </div>
+            ) : (
+              <div className="stack-xs">
+                <div className="mcp-add-grid-stdio">
+                  <input
+                    aria-label="MCP 服务 ID"
+                    className="input mono"
+                    placeholder="mcp-id"
+                    value={newMcpId}
+                    onChange={(e) => setNewMcpId(e.target.value)}
+                  />
+                  <input
+                    aria-label="MCP Stdio 命令"
+                    className="input mono"
+                    placeholder="命令，如 npx"
+                    value={newMcpCommand}
+                    onChange={(e) => setNewMcpCommand(e.target.value)}
+                  />
+                  <input
+                    aria-label="MCP Stdio 参数"
+                    className="input mono"
+                    placeholder="参数（空格分隔）"
+                    value={newMcpArgs}
+                    onChange={(e) => setNewMcpArgs(e.target.value)}
+                  />
+                  <Button size="sm" onClick={addMcpRef}>
+                    添加 MCP
+                  </Button>
+                </div>
+                <textarea
+                  aria-label="MCP Stdio 环境变量"
+                  className="textarea mono"
+                  placeholder="可选环境变量（每行 KEY=VALUE）"
+                  value={newMcpEnv}
+                  onChange={(e) => setNewMcpEnv(e.target.value)}
+                />
+              </div>
+            )}
           </div>
 
-          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+          <label className="checkbox-label">
             <input
               type="checkbox"
               checked={enabled}
@@ -541,19 +677,9 @@ export function RosterModal({
         </form>
       </div>
 
-      <section
-        aria-label="活跃临时角色"
-        style={{
-          marginTop: 12,
-          paddingTop: 12,
-          borderTop: '1px solid var(--border-subtle)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 8,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <strong style={{ fontSize: 12 }}>
+      <section aria-label="活跃临时角色" className="stack-md section-divider">
+        <div className="row-between">
+          <strong className="text-sm">
             活跃临时角色（{activeEphemeralEntries.length}）
           </strong>
           <span className="form-hint">只读 · 仅在当前执行计划子任务内生效</span>
@@ -561,30 +687,19 @@ export function RosterModal({
         {activeEphemeralEntries.length === 0 ? (
           <div className="form-hint">当前工作空间的执行计划中暂无活跃的临时角色。</div>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 8 }}>
+          <div className="grid-auto-cards">
             {activeEphemeralEntries.map(({ plan, subtask, spec }) => (
-              <div
-                key={`${plan.id}:${subtask.id}`}
-                style={{
-                  padding: 8,
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--border-subtle)',
-                  background: 'var(--bg-elevated)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 4,
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                  <strong style={{ fontSize: 12 }}>{spec.displayName}</strong>
+              <div key={`${plan.id}:${subtask.id}`} className="surface-card">
+                <div className="row-between">
+                  <strong className="text-sm">{spec.displayName}</strong>
                   <Badge variant="purple">临时角色</Badge>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                <div className="row-wrap">
                   <Badge adapterId={spec.adapterId}>{spec.adapterId}</Badge>
                   {spec.model ? <Badge className="mono">{spec.model}</Badge> : null}
                   <Badge variant="info">{subtaskStatusLabel(subtask.status)}</Badge>
                 </div>
-                <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                <div className="text-xs text-muted">
                   计划：{plan.title} · 子任务：{subtask.title}
                 </div>
               </div>

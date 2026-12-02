@@ -299,9 +299,17 @@ describe('W2-M4 REST API routes + EventBus + GroupRoom end-to-end flow', { timeo
         );
       });
 
-      // 6. Planner channel rejects group-only routes with 400 INVALID_CHANNEL_TYPE
+      // 6. Planner channel rejects group-only routes/fields with 400 INVALID_CHANNEL_TYPE,
+      // while allowing planner title & plannerAgentId updates
+      const patchPlannerOk = await m3Api<unknown>(handle, 'PATCH', `/api/channels/${planner.id}`, {
+        title: '# Main Planner Renamed',
+        plannerAgentId: ag1.id,
+      });
+      assert.equal(patchPlannerOk.status, 200);
+      assert.equal(ChannelResponseSchema.parse(patchPlannerOk.body).channel.title, '# Main Planner Renamed');
+
       for (const [m, p, b] of [
-        ['PATCH', `/api/channels/${planner.id}`, { title: 'Nope' }],
+        ['PATCH', `/api/channels/${planner.id}`, { roomMode: 'debate' }],
         ['POST', `/api/channels/${planner.id}/members`, { rosterAgentId: ag1.id }],
         ['POST', `/api/channels/${planner.id}/director`, { content: 'Cue' }],
         ['POST', `/api/channels/${planner.id}/continue`, {}],

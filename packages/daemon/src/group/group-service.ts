@@ -26,6 +26,7 @@ import {
   type RosterAgent,
   UpdateChannelMemberRequestSchema,
   UpdateGroupRoomRequestSchema,
+  UpdatePlannerChannelRequestSchema,
   type Workspace,
 } from '@agent-delegate/shared';
 import type { EventBus } from '../bus/event-bus.js';
@@ -456,6 +457,66 @@ export class GroupService {
       ...(patch.isPausedForUser !== undefined ? { isPausedForUser: patch.isPausedForUser } : {}),
       updatedAt,
     }) as GroupRoom | null;
+
+    if (updated === null) {
+      throw new DaemonServiceError(404, 'CHANNEL_NOT_FOUND', `Channel "${existing.id}" not found.`);
+    }
+
+    this.safePublish({
+      event_type: 'channel.updated',
+      workspace_id: updated.workspaceId,
+      channel_id: updated.id,
+      created_at: updated.updatedAt,
+      payload: { channel: updated },
+    });
+
+    return updated;
+  }
+
+  updateChannel(channelId: string, rawPatch: unknown): Channel {
+    const existing = this.requireChannel(channelId);
+    if (existing.type === 'group') {
+      return this.updateGroupRoom(channelId, rawPatch);
+    }
+
+    if (typeof rawPatch === 'object' && rawPatch !== null && !Array.isArray(rawPatch)) {
+      const record = rawPatch as Record<string, unknown>;
+      for (const groupOnlyKey of ['roomMode', 'scenarioPrompt', 'maxAutoTurns', 'isPausedForUser']) {
+        if (record[groupOnlyKey] !== undefined) {
+          throw new DaemonServiceError(
+            400,
+            'INVALID_CHANNEL_TYPE',
+            `Channel "${existing.id}" is a planner channel; field "${groupOnlyKey}" is only valid for group rooms.`,
+          );
+        }
+      }
+    }
+
+    const parsed = UpdatePlannerChannelRequestSchema.safeParse(rawPatch);
+    if (!parsed.success) {
+      throw new DaemonServiceError(400, 'INVALID_BODY', 'Invalid update planner channel request.', {
+        details: parsed.error.issues,
+      });
+    }
+
+    const patch = parsed.data;
+    if (patch.plannerAgentId !== undefined && patch.plannerAgentId !== null) {
+      const agent = this.requireEnabledRosterAgent(patch.plannerAgentId);
+      if (agent.adapterId === 'pi') {
+        throw new DaemonServiceError(
+          400,
+          'INVALID_PLANNER_AGENT',
+          `RosterAgent "${agent.id}" uses adapter "pi" which cannot serve as a Planner.`,
+        );
+      }
+    }
+
+    const updatedAt = this.now();
+    const updated = this.channelsRepo.update(existing.id, {
+      ...(patch.title !== undefined ? { title: patch.title } : {}),
+      ...(patch.plannerAgentId !== undefined ? { plannerAgentId: patch.plannerAgentId } : {}),
+      updatedAt,
+    }) as PlannerChannel | null;
 
     if (updated === null) {
       throw new DaemonServiceError(404, 'CHANNEL_NOT_FOUND', `Channel "${existing.id}" not found.`);
