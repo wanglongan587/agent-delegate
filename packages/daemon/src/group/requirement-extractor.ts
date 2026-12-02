@@ -10,6 +10,7 @@ import {
   type PlannerChannel,
   RepoRelativeAllowPathSchema,
   type RequirementCard,
+  type RequirementCardExtractionMode,
   UpdateRequirementCardRequestSchema,
 } from '@agent-delegate/shared';
 import type { EventBus } from '../bus/event-bus.js';
@@ -30,10 +31,16 @@ import {
   DEFAULT_L2_TIMEOUT_MS,
   type GroupRouterL2Config,
   parseJsonObjectFromText,
+  resolveL1RouterModel,
 } from './group-router.js';
 
 export const DEFAULT_EXTRACTION_MESSAGE_LIMIT = 200;
-export const DEFAULT_EXTRACTION_CLI_TIMEOUT_MS = 15_000;
+export const DEFAULT_EXTRACTION_CLI_TIMEOUT_MS = 45_000;
+
+export interface ExtractRequirementCardResult {
+  readonly card: RequirementCard;
+  readonly extractionMode: RequirementCardExtractionMode;
+}
 
 export interface RequirementExtractorOptions {
   readonly store: SqliteStoreLike;
@@ -49,6 +56,7 @@ export interface RequirementExtractorOptions {
   readonly fetchImpl?: typeof fetch;
   readonly l1AdapterId?: AdapterId;
   readonly l1AdapterPreference?: readonly AdapterId[];
+  readonly l1Model?: string;
   readonly extractionTimeoutMs?: number;
   readonly idGenerator?: () => string;
   readonly now?: () => string;
@@ -373,6 +381,7 @@ export class RequirementExtractor {
   private readonly fetchImpl: typeof fetch;
   private readonly l1AdapterId: AdapterId | undefined;
   private readonly l1AdapterPreference: readonly AdapterId[];
+  private readonly l1Model: string | undefined;
   private readonly extractionTimeoutMs: number;
   private readonly idGenerator: () => string;
   private readonly now: () => string;
@@ -392,6 +401,7 @@ export class RequirementExtractor {
     this.fetchImpl = options.fetchImpl ?? globalThis.fetch;
     this.l1AdapterId = options.l1AdapterId;
     this.l1AdapterPreference = options.l1AdapterPreference ?? DEFAULT_L1_ADAPTER_PREFERENCE;
+    this.l1Model = options.l1Model;
     this.extractionTimeoutMs = options.extractionTimeoutMs ?? DEFAULT_EXTRACTION_CLI_TIMEOUT_MS;
     this.idGenerator = options.idGenerator ?? (() => `req_${randomUUID()}`);
     this.now = options.now ?? (() => new Date().toISOString());
@@ -520,12 +530,20 @@ export class RequirementExtractor {
     if (adapterId === null || this.driverRunService === undefined) {
       return null;
     }
+    const resolvedModel = resolveL1RouterModel({
+      adapterId,
+      doctorReport: this.doctorService?.getCachedReport() ?? null,
+      explicitL1Model: this.l1Model,
+    });
     try {
       const created = await this.driverRunService.create(
         {
           adapterId,
           sessionId: `req_extract_${adapterId}`,
           prompt,
+          ...(resolvedModel !== undefined && resolvedModel.trim().length > 0
+            ? { model: resolvedModel.trim() }
+            : {}),
           disableAllTools: true,
           workspaceBound: false,
           readOnly: true,
@@ -547,6 +565,14 @@ export class RequirementExtractor {
   }
 
   async extract(channelId: string, rawInput?: unknown): Promise<RequirementCard> {
+    const { card } = await this.extractWithMeta(channelId, rawInput);
+    return card;
+  }
+
+  async extractWithMeta(
+    channelId: string,
+    rawInput?: unknown,
+  ): Promise<ExtractRequirementCardResult> {
     const parsedChannelId = EntityIdSchema.safeParse(channelId);
     if (!parsedChannelId.success) {
       throw new DaemonServiceError(400, 'INVALID_ID', `Invalid channel id "${String(channelId)}".`, {
@@ -605,10 +631,11 @@ export class RequirementExtractor {
     const deterministic = extractDeterministicFields(channel, extractableMessages, titleOverride);
     const prompt = this.buildExtractionPrompt(channel, extractableMessages, agentNamesById);
 
-    const extracted =
+    const llmExtracted =
       (await this.tryExtractViaL2(prompt, deterministic, titleOverride)) ??
-      (await this.tryExtractViaCli(prompt, deterministic, titleOverride)) ??
-      deterministic;
+      (await this.tryExtractViaCli(prompt, deterministic, titleOverride));
+    const extractionMode: RequirementCardExtractionMode = llmExtracted !== null ? 'llm' : 'fallback';
+    const extracted = llmExtracted ?? deterministic;
 
     if (!this.store.isOpen) {
       throw new DaemonServiceError(503, 'STORE_CLOSED', 'SQLite store is closed.');
@@ -640,7 +667,7 @@ export class RequirementExtractor {
       payload: { card },
     });
 
-    return card;
+    return { card, extractionMode };
   }
 
   get(cardId: string): RequirementCard {

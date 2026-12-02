@@ -500,6 +500,7 @@ export class GroupService {
     for (const agentId of agentIdsToDispose) {
       await this.driverRunService.disposeSession(buildGroupSessionId(channelId, agentId));
     }
+    await this.router.disposeRoom(channelId);
 
     this.channelLoops.delete(channelId);
   }
@@ -552,6 +553,7 @@ export class GroupService {
     for (const agentId of agentIdsToDispose) {
       await this.driverRunService.disposeSession(buildGroupSessionId(channel.id, agentId));
     }
+    await this.router.disposeRoom(channel.id);
 
     this.channelLoops.delete(channel.id);
 
@@ -741,13 +743,30 @@ export class GroupService {
       });
 
       const participants = this.loadEnabledParticipants(channel.id);
-      const shouldTrigger =
-        input.triggerTurnLoop === true &&
-        participants.length > 0 &&
-        !channel.isPausedForUser &&
-        channel.autoTurnsRemaining > 0;
+      let activeRoom: GroupRoom = channel;
+      const shouldTrigger = input.triggerTurnLoop === true && participants.length > 0;
       if (shouldTrigger) {
-        this.scheduleTurnLoop(channel.id, {
+        if (channel.isPausedForUser || channel.autoTurnsRemaining <= 0) {
+          const nextRemaining =
+            channel.autoTurnsRemaining > 0 ? channel.autoTurnsRemaining : channel.maxAutoTurns;
+          const resumedAt = this.now();
+          activeRoom = (this.channelsRepo.update(channel.id, {
+            autoTurnsRemaining: nextRemaining,
+            isPausedForUser: false,
+            updatedAt: resumedAt,
+          }) ?? channel) as GroupRoom;
+          this.safePublish({
+            event_type: 'group.resumed',
+            workspace_id: activeRoom.workspaceId,
+            channel_id: activeRoom.id,
+            created_at: resumedAt,
+            payload: {
+              channelId: activeRoom.id,
+              autoTurnsRemaining: activeRoom.autoTurnsRemaining,
+            },
+          });
+        }
+        this.scheduleTurnLoop(activeRoom.id, {
           mentionedAgentIds: [],
           isFirstTurnAfterTrigger: true,
         });
@@ -757,7 +776,7 @@ export class GroupService {
         message,
         triggeredTurnLoop: shouldTrigger,
         mentionedAgentIds: [],
-        autoTurnsRemaining: channel.autoTurnsRemaining,
+        autoTurnsRemaining: activeRoom.autoTurnsRemaining,
       };
     }
 
@@ -836,6 +855,10 @@ export class GroupService {
 
     const shouldTrigger = input.triggerTurnLoop !== false && participants.length > 0;
     if (shouldTrigger) {
+      // Pre-warm L1 router asynchronously while Turn 1 (@mention L0) executes so Turn 2 hits warm pool.
+      if (participants.length >= 2 && mentionedAgentIds.length > 0) {
+        void this.router.warmupRoom(updatedRoom.id).catch(() => {});
+      }
       this.scheduleTurnLoop(updatedRoom.id, {
         mentionedAgentIds,
         mentionedSkillIds,
@@ -885,14 +908,31 @@ export class GroupService {
     });
 
     const participants = this.loadEnabledParticipants(room.id);
-    const shouldTrigger =
-      parsed.data.triggerTurnLoop === true &&
-      participants.length > 0 &&
-      !room.isPausedForUser &&
-      room.autoTurnsRemaining > 0;
+    const shouldTrigger = parsed.data.triggerTurnLoop === true && participants.length > 0;
 
     if (shouldTrigger) {
-      this.scheduleTurnLoop(room.id, {
+      let activeRoom: GroupRoom = room;
+      if (room.isPausedForUser || room.autoTurnsRemaining <= 0) {
+        const nextRemaining =
+          room.autoTurnsRemaining > 0 ? room.autoTurnsRemaining : room.maxAutoTurns;
+        const resumedAt = this.now();
+        activeRoom = (this.channelsRepo.update(room.id, {
+          autoTurnsRemaining: nextRemaining,
+          isPausedForUser: false,
+          updatedAt: resumedAt,
+        }) ?? room) as GroupRoom;
+        this.safePublish({
+          event_type: 'group.resumed',
+          workspace_id: activeRoom.workspaceId,
+          channel_id: activeRoom.id,
+          created_at: resumedAt,
+          payload: {
+            channelId: activeRoom.id,
+            autoTurnsRemaining: activeRoom.autoTurnsRemaining,
+          },
+        });
+      }
+      this.scheduleTurnLoop(activeRoom.id, {
         mentionedAgentIds: [],
         isFirstTurnAfterTrigger: true,
       });
@@ -1144,6 +1184,8 @@ export class GroupService {
           tier: routeResult.tier,
           decision: routeResult.decision,
           autoTurnsRemaining: roomChannel.autoTurnsRemaining,
+          ...(routeResult.adapterId !== undefined ? { adapterId: routeResult.adapterId } : {}),
+          ...(routeResult.latencyMs !== undefined ? { latencyMs: routeResult.latencyMs } : {}),
         },
       });
 

@@ -66,7 +66,8 @@ export interface M3RouteDeps {
     | 'importLocalSkills'
   >;
   readonly doctor: Pick<DoctorService, 'getCachedReport' | 'getOrScan' | 'scan'>;
-  readonly presets: Pick<PresetInitializer, 'initialize' | 'getRoomTemplates'>;
+  readonly presets: Pick<PresetInitializer, 'initialize' | 'getRoomTemplates'> &
+    Partial<Pick<PresetInitializer, 'waitForStartup'>>;
   readonly defaultBodyMaxBytes?: number;
   readonly memoryBodyMaxBytes?: number;
   readonly skillBodyMaxBytes?: number;
@@ -217,7 +218,7 @@ export function createM3Routes(deps: M3RouteDeps): readonly DaemonRouteDefinitio
       method: 'GET',
       path: '/api/roster-agents',
       auth: 'daemon_bearer',
-      handler: wrapHandler((ctx) => {
+      handler: wrapHandler(async (ctx) => {
         for (const key of ['enabledOnly', 'adapterId'] as const) {
           if (ctx.searchParams.getAll(key).length > 1) {
             throw new HttpRequestError(400, 'INVALID_QUERY', `Duplicate ${key} query parameter.`);
@@ -232,9 +233,12 @@ export function createM3Routes(deps: M3RouteDeps): readonly DaemonRouteDefinitio
         if (adapterId !== null) {
           rawQuery['adapterId'] = adapterId;
         }
-        const agents = deps.roster.listAgents(
-          Object.keys(rawQuery).length > 0 ? rawQuery : undefined,
-        );
+        const queryArg = Object.keys(rawQuery).length > 0 ? rawQuery : undefined;
+        let agents = deps.roster.listAgents(queryArg);
+        if (agents.length === 0 && deps.presets.waitForStartup !== undefined) {
+          await deps.presets.waitForStartup(2000);
+          agents = deps.roster.listAgents(queryArg);
+        }
         ctx.sendJson(200, ListRosterAgentsResponseSchema.parse({ agents }));
       }),
     },
@@ -301,8 +305,12 @@ export function createM3Routes(deps: M3RouteDeps): readonly DaemonRouteDefinitio
       method: 'GET',
       path: '/api/skills',
       auth: 'daemon_bearer',
-      handler: wrapHandler((ctx) => {
-        const skills = deps.skills.listSkills();
+      handler: wrapHandler(async (ctx) => {
+        let skills = deps.skills.listSkills();
+        if (skills.length === 0 && deps.presets.waitForStartup !== undefined) {
+          await deps.presets.waitForStartup(2000);
+          skills = deps.skills.listSkills();
+        }
         ctx.sendJson(200, ListSkillsResponseSchema.parse({ skills }));
       }),
     },
@@ -395,7 +403,10 @@ export function createM3Routes(deps: M3RouteDeps): readonly DaemonRouteDefinitio
           parsed.data?.forceRefreshAdapters === true
             ? await deps.doctor.scan(scanOpts)
             : (deps.doctor.getCachedReport() ?? (await deps.doctor.getOrScan(scanOpts)));
-        const initialized = await deps.presets.initialize(report, { emitEvents: true });
+        const initialized = await deps.presets.initialize(report, {
+          emitEvents: true,
+          rebindDisabledPresets: parsed.data?.rebindDisabledPresets === true,
+        });
         ctx.sendJson(200, InitPresetsResponseSchema.parse(initialized));
       }),
     },

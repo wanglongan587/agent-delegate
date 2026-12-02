@@ -39,7 +39,7 @@ import {
   parseAgentMentions,
   parseSkillMentions,
 } from './delta-envelope.js';
-import { GroupRouter } from './group-router.js';
+import { buildL1RouterSessionId, GroupRouter } from './group-router.js';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const HARNESS_DIR = path.resolve(THIS_DIR, '../../test-harness');
@@ -1625,7 +1625,7 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
     await doctorWithPi.scan();
 
     try {
-      const piL1SessionId = 'l1_warm_router_pi';
+      const piL1SessionId = buildL1RouterSessionId('room_1', 'pi');
       const sb = await mounter.mountSession({
         sessionId: piL1SessionId,
         adapterId: 'pi',

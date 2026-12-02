@@ -66,6 +66,41 @@ export const ENV_L2_ENDPOINT_URL = 'AGENT_DELEGATE_L2_ENDPOINT_URL';
 export const ENV_L2_API_KEY = 'AGENT_DELEGATE_L2_API_KEY';
 export const ENV_L2_MODEL = 'AGENT_DELEGATE_L2_MODEL';
 export const ENV_L2_TIMEOUT_MS = 'AGENT_DELEGATE_L2_TIMEOUT_MS';
+export const ENV_L1_MODEL = 'AGENT_DELEGATE_L1_MODEL';
+export const ENV_L1_TIMEOUT_MS = 'AGENT_DELEGATE_L1_TIMEOUT_MS';
+export const ENV_EXTRACTION_TIMEOUT_MS = 'AGENT_DELEGATE_EXTRACTION_TIMEOUT_MS';
+
+export interface ResolvedL1EnvConfig {
+  readonly l1Model?: string;
+  readonly l1TimeoutMs?: number;
+  readonly extractionTimeoutMs?: number;
+}
+
+function parseBoundedEnvTimeout(env: NodeJS.ProcessEnv, name: string, min: number, max: number): number | undefined {
+  const raw = env[name]?.trim() ?? '';
+  if (raw.length === 0) {
+    return undefined;
+  }
+  if (!/^\d+$/.test(raw)) {
+    throw new Error(`${name} must be an integer between ${min} and ${max}.`);
+  }
+  const parsed = Number(raw);
+  if (!Number.isSafeInteger(parsed) || parsed < min || parsed > max) {
+    throw new Error(`${name} must be an integer between ${min} and ${max}.`);
+  }
+  return parsed;
+}
+
+export function resolveL1ConfigFromEnv(env: NodeJS.ProcessEnv): ResolvedL1EnvConfig {
+  const rawModel = env[ENV_L1_MODEL]?.trim() ?? '';
+  const l1TimeoutMs = parseBoundedEnvTimeout(env, ENV_L1_TIMEOUT_MS, 1000, 180_000);
+  const extractionTimeoutMs = parseBoundedEnvTimeout(env, ENV_EXTRACTION_TIMEOUT_MS, 1000, 300_000);
+  return {
+    ...(rawModel.length > 0 ? { l1Model: rawModel } : {}),
+    ...(l1TimeoutMs !== undefined ? { l1TimeoutMs } : {}),
+    ...(extractionTimeoutMs !== undefined ? { extractionTimeoutMs } : {}),
+  };
+}
 
 export function resolveL2ConfigFromEnv(env: NodeJS.ProcessEnv): GroupRouterL2Config | undefined {
   const rawEndpoint = env[ENV_L2_ENDPOINT_URL]?.trim() ?? '';
@@ -388,11 +423,14 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     statePaths: ctx.paths,
     isStoreOpen: () => ctx.store.isOpen,
   });
+  const l1EnvConfig = resolveL1ConfigFromEnv(env);
   const groupRouter = new GroupRouter({
     driverRunService: runs,
     doctorService: doctor,
     statePaths: ctx.paths,
     ...(l2Config !== undefined ? { l2Config } : {}),
+    ...(l1EnvConfig.l1Model !== undefined ? { l1Model: l1EnvConfig.l1Model } : {}),
+    ...(l1EnvConfig.l1TimeoutMs !== undefined ? { l1TimeoutMs: l1EnvConfig.l1TimeoutMs } : {}),
   });
   const requirementExtractor = new RequirementExtractor({
     store: ctx.store,
@@ -405,6 +443,10 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     driverRunService: runs,
     doctorService: doctor,
     ...(l2Config !== undefined ? { l2Config } : {}),
+    ...(l1EnvConfig.l1Model !== undefined ? { l1Model: l1EnvConfig.l1Model } : {}),
+    ...(l1EnvConfig.extractionTimeoutMs !== undefined
+      ? { extractionTimeoutMs: l1EnvConfig.extractionTimeoutMs }
+      : {}),
     onPlannerHandoff: (input) => plans.handlePlannerHandoff(input),
   });
   const groups = new GroupService({
@@ -476,7 +518,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
 
   // Fire-and-forget; never blocks `serve` and never spawns extra probes or emits boot events.
   let disposed = false;
-  void doctor
+  const startupPresetPromise = doctor
     .startStartupScan()
     .then(
       (report) => (!disposed && ctx.store.isOpen ? presets.initializeOnStartup(report) : undefined),
@@ -485,6 +527,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     .catch(() => {
       // Non-fatal on startup; POST /api/presets/init can initialize on demand.
     });
+  presets.trackStartupPromise(startupPresetPromise);
 
   let disposePromise: Promise<void> | null = null;
   const dispose = (): Promise<void> => {

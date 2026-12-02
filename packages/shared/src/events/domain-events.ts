@@ -187,6 +187,8 @@ export const GroupRoutingDecisionPayloadSchema = z.object({
   tier: GroupRoutingTierSchema,
   decision: GroupRoutingDecisionSchema,
   autoTurnsRemaining: NonNegativeSafeIntSchema,
+  adapterId: AdapterIdSchema.nullable().optional(),
+  latencyMs: NonNegativeSafeIntSchema.optional(),
 });
 export type GroupRoutingDecisionPayload = z.infer<typeof GroupRoutingDecisionPayloadSchema>;
 

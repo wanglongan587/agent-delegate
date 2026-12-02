@@ -32,7 +32,7 @@ export interface PresetInitializerOptions {
   readonly skillsRepo: SkillsIndexRepository;
   readonly rosterRepo: RosterAgentsRepository;
   readonly skillService: Pick<SkillService, 'createSkill' | 'listSkills'>;
-  readonly rosterService: Pick<RosterService, 'createAgent' | 'listAgents'>;
+  readonly rosterService: Pick<RosterService, 'createAgent' | 'updateAgent' | 'listAgents'>;
   readonly eventBus: Pick<EventBus, 'publish'>;
   readonly isStoreOpen?: () => boolean;
   readonly now?: () => string;
@@ -40,6 +40,7 @@ export interface PresetInitializerOptions {
 
 export interface InitializePresetsOptions {
   readonly emitEvents?: boolean;
+  readonly rebindDisabledPresets?: boolean;
 }
 
 export class PresetInitializer {
@@ -47,12 +48,13 @@ export class PresetInitializer {
   private readonly skillsRepo: SkillsIndexRepository;
   private readonly rosterRepo: RosterAgentsRepository;
   private readonly skillService: Pick<SkillService, 'createSkill' | 'listSkills'>;
-  private readonly rosterService: Pick<RosterService, 'createAgent' | 'listAgents'>;
+  private readonly rosterService: Pick<RosterService, 'createAgent' | 'updateAgent' | 'listAgents'>;
   private readonly eventBus: Pick<EventBus, 'publish'>;
   private readonly isStoreOpen: () => boolean;
   private readonly now: () => string;
 
   private activeChain: Promise<void> = Promise.resolve();
+  private startupPendingPromise: Promise<void> | null = null;
 
   constructor(options: PresetInitializerOptions) {
     this.statePaths = options.statePaths;
@@ -73,6 +75,49 @@ export class PresetInitializer {
   }
 
   /**
+   * Registers the asynchronous daemon startup scan -> preset seeding chain so initial
+   * `GET /api/roster-agents` and `GET /api/skills` calls can await it boundedly instead of
+   * returning a transient empty list on cold boot.
+   */
+  trackStartupPromise(promise: Promise<unknown>): void {
+    const tracked = promise.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.startupPendingPromise = tracked;
+    void tracked.finally(() => {
+      if (this.startupPendingPromise === tracked) {
+        this.startupPendingPromise = null;
+      }
+    });
+  }
+
+  /**
+   * Waits up to `maxWaitMs` for an in-flight startup preset seeding chain to settle.
+   * Returns immediately (0ms) once startup seeding has completed or when none was tracked.
+   */
+  async waitForStartup(maxWaitMs = 2000): Promise<void> {
+    const pending = this.startupPendingPromise;
+    if (pending === null || maxWaitMs <= 0) {
+      return;
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        pending,
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, maxWaitMs);
+          timer.unref?.();
+        }),
+      ]);
+    } finally {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+    }
+  }
+
+  /**
    * Resolves (never rejects) once all currently queued preset initialization runs settle.
    * Used during daemon shutdown before closing `SqliteStore`.
    */
@@ -83,7 +128,7 @@ export class PresetInitializer {
   /**
    * Non-destructive startup seeding: runs only when `<stateDir>/presets_v1_initialized.json`
    * is absent AND `roster_agents` is empty. Always seeds with `{ emitEvents: false }` so
-   * `events_log` `seq_id` invariants remain untouched on daemon boot.
+   * `events_log` `seq_id` invariants remain untouched on daemon boot regardless of connected WS clients.
    */
   initializeOnStartup(doctorReport: DoctorReport | null): Promise<InitPresetsResponse> {
     return this.runLocked(() => {
@@ -110,25 +155,27 @@ export class PresetInitializer {
         });
       }
 
-      return this.seedMissingPresets(doctorReport, false);
+      return this.seedMissingPresets(doctorReport, false, false);
     });
   }
 
   /**
    * Idempotently seeds missing builtin skills and missing preset `RosterAgent`s.
-   * Never overwrites existing skills or preset agents. Publishes domain events unless
-   * `opts.emitEvents === false`.
+   * Never overwrites user edits or already-enabled preset agents. When `rebindDisabledPresets`
+   * is true, re-evaluates disabled builtin preset agents against `doctorReport` and enables them
+   * once a preferred/installed adapter becomes available.
    */
   initialize(
     doctorReport: DoctorReport | null,
     opts?: InitializePresetsOptions,
   ): Promise<InitPresetsResponse> {
     const emitEvents = opts?.emitEvents !== false;
+    const rebindDisabledPresets = opts?.rebindDisabledPresets === true;
     return this.runLocked(() => {
       if (!this.isStoreOpen()) {
         return this.buildClosedResponse();
       }
-      return this.seedMissingPresets(doctorReport, emitEvents);
+      return this.seedMissingPresets(doctorReport, emitEvents, rebindDisabledPresets);
     });
   }
 
@@ -180,9 +227,11 @@ export class PresetInitializer {
   private seedMissingPresets(
     doctorReport: DoctorReport | null,
     emitEvents: boolean,
+    rebindDisabledPresets: boolean,
   ): InitPresetsResponse {
     const createdSkillIds: string[] = [];
     const createdAgentIds: string[] = [];
+    const updatedAgentIds: string[] = [];
     const skippedAgentIds: string[] = [];
     const skillNameByBuiltinId = new Map<string, string>();
 
@@ -213,6 +262,22 @@ export class PresetInitializer {
     for (const preset of BUILTIN_ROSTER_PRESETS) {
       const existingAgent = this.rosterRepo.findById(preset.id);
       if (existingAgent !== null) {
+        if (rebindDisabledPresets && existingAgent.isBuiltinPreset && !existingAgent.enabled) {
+          const binding = resolvePresetAdapterBinding(preset.preferredAdapters, doctorReport);
+          if (binding.enabled) {
+            this.rosterService.updateAgent(
+              existingAgent.id,
+              {
+                adapterId: binding.adapterId,
+                model: binding.model,
+                enabled: true,
+              },
+              { emitEvents },
+            );
+            updatedAgentIds.push(existingAgent.id);
+            continue;
+          }
+        }
         skippedAgentIds.push(preset.id);
         continue;
       }
@@ -266,16 +331,17 @@ export class PresetInitializer {
         payload: {
           createdSkillIds,
           createdAgentIds,
-          updatedAgentIds: [],
+          updatedAgentIds,
         },
       });
     }
 
     return InitPresetsResponseSchema.parse({
-      initialized: createdSkillIds.length > 0 || createdAgentIds.length > 0,
+      initialized:
+        createdSkillIds.length > 0 || createdAgentIds.length > 0 || updatedAgentIds.length > 0,
       createdSkillIds,
       createdAgentIds,
-      updatedAgentIds: [],
+      updatedAgentIds,
       skippedAgentIds,
       skills: this.skillService.listSkills(),
       agents: this.rosterService.listAgents(),

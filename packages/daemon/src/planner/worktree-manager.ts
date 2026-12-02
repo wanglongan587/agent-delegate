@@ -210,8 +210,27 @@ export interface PlanDiffResult {
   readonly truncated: boolean;
 }
 
+export interface SyncSubtaskWorktreeWithIntegrationInput {
+  readonly planId: string;
+  readonly subtaskId: string;
+  readonly repoPath: string;
+  readonly integrationWorktreePath: string;
+  readonly integrationBranch: string;
+  readonly subtaskWorktreePath: string;
+  readonly subtaskBranch: string;
+  readonly allowPaths: readonly string[];
+}
+
+export interface SyncSubtaskWorktreeWithIntegrationResult {
+  readonly outcome: 'merged_clean' | 'conflict_marked' | 'out_of_scope_conflict';
+  readonly newBaseCommit: string;
+  readonly conflictFiles: readonly string[];
+  readonly conflictDetails: string;
+}
+
 export interface GetSubtaskDiffInput {
   readonly repoPath?: string;
+  readonly subtaskId?: string;
   readonly integrationWorktreePath?: string | null;
   readonly subtaskWorktreePath: string;
   readonly subtaskBranch: string;
@@ -235,6 +254,7 @@ export interface MergeIntegrationToTargetInput {
   readonly targetBranch: string;
   readonly integrationBranch: string;
   readonly integrationWorktreePath: string;
+  readonly dirtySnapshotCommit?: string | null;
   readonly strategy?: MergeStrategy;
   readonly commitMessage?: string;
   readonly cleanupWorktrees?: boolean;
@@ -2047,6 +2067,170 @@ export class WorktreeManager {
     });
   }
 
+  /**
+   * Synchronizes an existing subtask worktree with the latest `integrationBranch` commit so a
+   * rework attempt after `merge_conflict` can resolve conflicts directly inside `allowPaths`.
+   * Commits any dirty subtask edits first, then merges `integrationBranch`. When conflicts occur
+   * exclusively within `allowPaths`, commits the 2-parent conflict-marked merge commit so
+   * `merge-base(HEAD, integrationBranch) == integrationHead` and unrelated sibling files from
+   * `integrationBranch` never trigger false `allow_paths` violations.
+   */
+  async syncSubtaskWorktreeWithIntegration(
+    input: SyncSubtaskWorktreeWithIntegrationInput,
+  ): Promise<SyncSubtaskWorktreeWithIntegrationResult> {
+    const validPlanId = validateSafeEntityId(input.planId, 'planId');
+    const validSubtaskId = validateSafeEntityId(input.subtaskId, 'subtaskId');
+    const subtaskBranch = validateGitBranchName(input.subtaskBranch, 'subtaskBranch', 'INVALID_PATH');
+    const integrationBranch = validateGitBranchName(
+      input.integrationBranch,
+      'integrationBranch',
+      'INVALID_PATH',
+    );
+    const normalizedAllowPaths = normalizeAndValidateAllowPaths(input.allowPaths);
+    const allowWholeWorkspace = normalizedAllowPaths.length === 0;
+
+    return this.withPlanLock(validPlanId, async () => {
+      assertExistingDirectory(input.repoPath, 'NOT_GIT_BOUND', 'Repository path');
+      const validIntegrationDir = assertExistingDirectory(
+        input.integrationWorktreePath,
+        'NOT_GIT_BOUND',
+        'Integration worktree path',
+      );
+      const validSubtaskDir = assertExistingDirectory(
+        input.subtaskWorktreePath,
+        'NOT_GIT_BOUND',
+        'Subtask worktree path',
+      );
+
+      const integrationHead = (
+        await this.execGitOrThrow(validIntegrationDir, [
+          'rev-parse',
+          '--verify',
+          `${integrationBranch}^{commit}`,
+        ])
+      ).trim();
+
+      // Already synced with integrationHead -> no-op.
+      const alreadyMerged = await this.execGit(validSubtaskDir, [
+        'merge-base',
+        '--is-ancestor',
+        integrationHead,
+        'HEAD',
+      ]);
+      if (alreadyMerged.ok) {
+        return {
+          outcome: 'merged_clean',
+          newBaseCommit: integrationHead,
+          conflictFiles: [],
+          conflictDetails: '',
+        };
+      }
+
+      // Commit any dirty non-baseline edits in the subtask worktree before merging integrationBranch.
+      const dirtyStatus = await this.execGitOrThrow(validSubtaskDir, [
+        'status',
+        '--porcelain=v1',
+        '-z',
+        '-uall',
+      ]);
+      if (dirtyStatus.length > 0) {
+        const baselineEntries = this.loadSubtaskUntrackedBaseline(
+          validSubtaskDir,
+          validPlanId,
+          validSubtaskId,
+        );
+        const statusRecords = parsePorcelainStatusZ(dirtyStatus);
+        const { unchangedBaselinePaths, nonBaselineUntrackedPaths, hasNonBaselineChanges } =
+          this.partitionUntrackedBaselineStatus(
+            safeRealpath(validSubtaskDir),
+            statusRecords,
+            baselineEntries,
+          );
+        if (hasNonBaselineChanges) {
+          await this.stageNonBaselineChanges({
+            worktreeDir: validSubtaskDir,
+            unchangedBaselinePaths,
+            nonBaselineUntrackedPaths,
+          });
+          const diffCachedCheck = await this.execGit(validSubtaskDir, [
+            'diff',
+            '--cached',
+            '--quiet',
+          ]);
+          if (!diffCachedCheck.ok) {
+            await this.execGitOrThrow(validSubtaskDir, [
+              ...FALLBACK_GIT_IDENTITY_ARGS,
+              'commit',
+              '-m',
+              `wip(subtask): checkpoint ${validSubtaskId} before syncing ${integrationBranch}`,
+            ]);
+          }
+        }
+      }
+
+      const mergeRes = await this.execGit(validSubtaskDir, [
+        ...FALLBACK_GIT_IDENTITY_ARGS,
+        'merge',
+        '--no-edit',
+        integrationBranch,
+      ]);
+      if (mergeRes.ok) {
+        return {
+          outcome: 'merged_clean',
+          newBaseCommit: integrationHead,
+          conflictFiles: [],
+          conflictDetails: '',
+        };
+      }
+
+      const conflictFiles = await this.collectConflictFiles(validSubtaskDir);
+      const conflictDetails = [mergeRes.stderr.trim(), mergeRes.stdout.trim()]
+        .filter((s) => s.length > 0)
+        .join('\n');
+
+      const outOfScopeConflicts = conflictFiles.filter(
+        (cf) =>
+          isGitMetadataPath(cf) ||
+          (!allowWholeWorkspace && !isPathAllowedByAllowPaths(cf, normalizedAllowPaths)),
+      );
+      if (outOfScopeConflicts.length > 0 || conflictFiles.length === 0) {
+        await this.execGit(validSubtaskDir, ['merge', '--abort']);
+        return {
+          outcome: 'out_of_scope_conflict',
+          newBaseCommit: integrationHead,
+          conflictFiles: outOfScopeConflicts.length > 0 ? outOfScopeConflicts : conflictFiles,
+          conflictDetails,
+        };
+      }
+
+      // Stage conflict-marked files inside allowPaths and commit the 2-parent WIP merge commit
+      // so `merge-base(HEAD, integrationBranch) === integrationHead` and sibling changes from
+      // `integrationBranch` are cleanly absorbed without tripping `verifySubtaskAllowPaths`.
+      for (const cf of conflictFiles) {
+        const absFile = path.join(validSubtaskDir, cf);
+        if (fs.existsSync(absFile)) {
+          await this.execGitOrThrow(validSubtaskDir, ['add', '--', cf]);
+        } else {
+          await this.execGitOrThrow(validSubtaskDir, ['rm', '--ignore-unmatch', '--', cf]);
+        }
+      }
+      await this.execGitOrThrow(validSubtaskDir, [
+        ...FALLBACK_GIT_IDENTITY_ARGS,
+        'commit',
+        '--no-edit',
+        '-m',
+        `wip(conflict): sync ${integrationBranch} into ${subtaskBranch} for ${validSubtaskId} resolution`,
+      ]);
+
+      return {
+        outcome: 'conflict_marked',
+        newBaseCommit: integrationHead,
+        conflictFiles,
+        conflictDetails,
+      };
+    });
+  }
+
   private async computeDiffBetweenRefs(input: {
     readonly gitCwd: string;
     readonly fromRef: string;
@@ -2243,19 +2427,308 @@ export class WorktreeManager {
     }
 
     const headRef = input.mergedCommit ?? input.subtaskBranch;
+    let fromRef = input.baseCommit;
+    if (input.mergedCommit !== undefined && input.mergedCommit !== null) {
+      if (input.mergedCommit === input.baseCommit) {
+        fromRef = input.mergedCommit;
+      } else {
+        const parent2Check = await this.execGit(gitCwd, [
+          'rev-parse',
+          '--verify',
+          '--quiet',
+          `${input.mergedCommit}^2`,
+        ]);
+        if (parent2Check.ok) {
+          let isDifferentSubtaskMerge = false;
+          if (input.subtaskId !== undefined) {
+            const subjectRes = await this.execGit(gitCwd, [
+              'show',
+              '-s',
+              '--format=%s',
+              input.mergedCommit,
+            ]);
+            const subject = subjectRes.ok ? subjectRes.stdout.trim() : '';
+            const subjectMatch = /^merge\(subtask\): integrate (\S+) into /.exec(subject);
+            if (subjectMatch?.[1] && subjectMatch[1] !== input.subtaskId) {
+              isDifferentSubtaskMerge = true;
+            }
+          }
+          if (isDifferentSubtaskMerge) {
+            fromRef = input.mergedCommit;
+          } else {
+            const parent1Res = await this.execGit(gitCwd, [
+              'rev-parse',
+              '--verify',
+              '--quiet',
+              `${input.mergedCommit}^1`,
+            ]);
+            if (parent1Res.ok && parent1Res.stdout.trim().length > 0) {
+              fromRef = parent1Res.stdout.trim();
+            }
+          }
+        }
+      }
+    }
+
     const diff = await this.computeDiffBetweenRefs({
       gitCwd,
-      fromRef: input.baseCommit,
+      fromRef,
       toRef: headRef,
       statOnly,
     });
     return {
-      baseRef: input.baseCommit,
+      baseRef: fromRef,
       headRef,
       files: diff.files,
       unifiedDiff: diff.unifiedDiff,
       truncated: diff.truncated,
     };
+  }
+
+  private pathsOverlap(a: string, b: string): boolean {
+    return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+  }
+
+  private async mergeDirtySnapshotNetDelta(input: {
+    readonly validPlanId: string;
+    readonly gitTopLevel: string;
+    readonly targetBranch: string;
+    readonly integrationBranch: string;
+    readonly dirtySnapshotCommit: string;
+    readonly dirtyFiles: readonly string[];
+    readonly mergeMsg: string;
+  }): Promise<string> {
+    const currentSym = await this.execGit(input.gitTopLevel, [
+      'symbolic-ref',
+      '--short',
+      'HEAD',
+    ]);
+    const currentBranch = currentSym.ok ? currentSym.stdout.trim() : '';
+    if (currentBranch !== input.targetBranch) {
+      if (input.dirtyFiles.length > 0) {
+        throw new WorktreeManagerError(
+          409,
+          'DIRTY_WORKING_TREE',
+          `Main repository "${input.gitTopLevel}" is on branch "${currentBranch || 'HEAD'}" with uncommitted changes; switch to "${input.targetBranch}" or stash them before final merge.`,
+          { changedFiles: input.dirtyFiles },
+        );
+      }
+      await this.execGitOrThrow(input.gitTopLevel, ['checkout', input.targetBranch]);
+    }
+
+    const verifiedSnapshot = (
+      await this.execGitOrThrow(
+        input.gitTopLevel,
+        ['rev-parse', '--verify', `${input.dirtySnapshotCommit}^{commit}`],
+        'GIT_COMMAND_FAILED',
+        400,
+      )
+    ).trim();
+
+    const netChangedStdout = await this.execGitOrThrow(
+      input.gitTopLevel,
+      ['diff', '--name-only', '-z', verifiedSnapshot, input.integrationBranch],
+      'GIT_COMMAND_FAILED',
+      400,
+    );
+    const netChangedFiles = parseNullDelimitedStrings(netChangedStdout).map(normalizeAllowPath);
+
+    const preHead = (
+      await this.execGitOrThrow(input.gitTopLevel, ['rev-parse', '--verify', 'HEAD'])
+    ).trim();
+
+    if (netChangedFiles.length === 0) {
+      return preHead;
+    }
+
+    fs.mkdirSync(this.statePaths.worktreesDir, { recursive: true });
+    const tmpDir = path.join(
+      this.statePaths.worktreesDir,
+      `.tmp-merge-${crypto.randomUUID()}`,
+    );
+    fs.mkdirSync(tmpDir, { recursive: true });
+    const patchPath = path.join(tmpDir, 'plan-net.patch');
+
+    try {
+      await this.execGitOrThrow(
+        input.gitTopLevel,
+        ['diff', '--binary', `--output=${patchPath}`, verifiedSnapshot, input.integrationBranch],
+        'GIT_COMMAND_FAILED',
+        400,
+      );
+
+      const normalizedDirty = input.dirtyFiles.map(normalizeAllowPath);
+
+      // Case 1: Target repo is clean -> apply ONLY net delta S0..integrationBranch and commit.
+      if (normalizedDirty.length === 0) {
+        const applyRes = await this.execGit(input.gitTopLevel, [
+          'apply',
+          '--index',
+          '--3way',
+          patchPath,
+        ]);
+        if (!applyRes.ok) {
+          const conflictFiles = await this.collectConflictFiles(input.gitTopLevel);
+          const conflictDetails = [applyRes.stderr.trim(), applyRes.stdout.trim()]
+            .filter((s) => s.length > 0)
+            .join('\n');
+          await this.execGit(input.gitTopLevel, ['reset', '--hard', preHead]);
+          throw new WorktreeManagerError(
+            409,
+            'MERGE_CONFLICT',
+            `Merge conflict while applying net plan changes from "${input.integrationBranch}" onto "${input.targetBranch}".`,
+            { conflictFiles, conflictDetails },
+          );
+        }
+        const diffCachedCheck = await this.execGit(input.gitTopLevel, [
+          'diff',
+          '--cached',
+          '--quiet',
+        ]);
+        if (!diffCachedCheck.ok) {
+          await this.execGitOrThrow(input.gitTopLevel, [
+            ...FALLBACK_GIT_IDENTITY_ARGS,
+            'commit',
+            '-m',
+            input.mergeMsg,
+          ]);
+        }
+        return (
+          await this.execGitOrThrow(input.gitTopLevel, ['rev-parse', '--verify', 'HEAD'])
+        ).trim();
+      }
+
+      const overlapFiles = netChangedFiles.filter((planFile) =>
+        normalizedDirty.some((dirtyFile) => this.pathsOverlap(planFile, dirtyFile)),
+      );
+
+      // Case 2: Disjoint dirty WIP -> safely stash WIP, apply & commit ONLY net plan delta, pop WIP untouched.
+      if (overlapFiles.length === 0) {
+        const preStashRes = await this.execGit(input.gitTopLevel, [
+          'rev-parse',
+          '--verify',
+          '--quiet',
+          'refs/stash',
+        ]);
+        const preStashRef = preStashRes.ok ? preStashRes.stdout.trim() : '';
+
+        const stashRes = await this.execGit(input.gitTopLevel, [
+          ...FALLBACK_GIT_IDENTITY_ARGS,
+          'stash',
+          'push',
+          '--include-untracked',
+          '-m',
+          `agent-delegate: preserve WIP during plan ${input.validPlanId} merge`,
+        ]);
+        if (!stashRes.ok) {
+          throw new WorktreeManagerError(
+            409,
+            'DIRTY_WORKING_TREE',
+            `Failed to preserve uncommitted WIP while merging plan "${input.validPlanId}": ${stashRes.stderr.trim() || stashRes.stdout.trim()}`,
+            { changedFiles: normalizedDirty },
+          );
+        }
+
+        const postStashRes = await this.execGit(input.gitTopLevel, [
+          'rev-parse',
+          '--verify',
+          '--quiet',
+          'refs/stash',
+        ]);
+        const postStashRef = postStashRes.ok ? postStashRes.stdout.trim() : '';
+        const didStash = postStashRef.length > 0 && postStashRef !== preStashRef;
+
+        const restoreWip = async (): Promise<boolean> => {
+          if (!didStash) {
+            return true;
+          }
+          const popIdx = await this.execGit(input.gitTopLevel, ['stash', 'pop', '--index']);
+          if (popIdx.ok) {
+            return true;
+          }
+          const popPlain = await this.execGit(input.gitTopLevel, ['stash', 'pop']);
+          return popPlain.ok;
+        };
+
+        const applyRes = await this.execGit(input.gitTopLevel, [
+          'apply',
+          '--index',
+          '--3way',
+          patchPath,
+        ]);
+        if (!applyRes.ok) {
+          const conflictFiles = await this.collectConflictFiles(input.gitTopLevel);
+          const conflictDetails = [applyRes.stderr.trim(), applyRes.stdout.trim()]
+            .filter((s) => s.length > 0)
+            .join('\n');
+          await this.execGit(input.gitTopLevel, ['reset', '--hard', preHead]);
+          await restoreWip();
+          throw new WorktreeManagerError(
+            409,
+            'MERGE_CONFLICT',
+            `Merge conflict while applying net plan changes from "${input.integrationBranch}" onto "${input.targetBranch}". Your uncommitted WIP has been preserved.`,
+            { conflictFiles, conflictDetails },
+          );
+        }
+
+        const diffCachedCheck = await this.execGit(input.gitTopLevel, [
+          'diff',
+          '--cached',
+          '--quiet',
+        ]);
+        if (!diffCachedCheck.ok) {
+          await this.execGitOrThrow(input.gitTopLevel, [
+            ...FALLBACK_GIT_IDENTITY_ARGS,
+            'commit',
+            '-m',
+            input.mergeMsg,
+          ]);
+        }
+
+        const mergedHead = (
+          await this.execGitOrThrow(input.gitTopLevel, ['rev-parse', '--verify', 'HEAD'])
+        ).trim();
+
+        const restored = await restoreWip();
+        if (!restored) {
+          await this.execGit(input.gitTopLevel, ['reset', '--hard', preHead]);
+          await restoreWip();
+          throw new WorktreeManagerError(
+            409,
+            'MERGE_CONFLICT',
+            `Restoring uncommitted WIP after applying plan "${input.validPlanId}" conflicted; commit or \`git stash push -u\` your WIP before retrying final merge.`,
+            { conflictFiles: normalizedDirty },
+          );
+        }
+
+        return mergedHead;
+      }
+
+      // Case 3: Overlapping dirty WIP -> apply net delta onto working tree only if cleanly applicable
+      // without committing user WIP; otherwise leave working tree untouched with actionable guidance.
+      const checkRes = await this.execGit(input.gitTopLevel, ['apply', '--check', patchPath]);
+      if (!checkRes.ok) {
+        const conflictDetails = [checkRes.stderr.trim(), checkRes.stdout.trim()]
+          .filter((s) => s.length > 0)
+          .join('\n');
+        throw new WorktreeManagerError(
+          409,
+          'MERGE_CONFLICT',
+          `Uncommitted edits in ${overlapFiles.join(', ')} conflict with net plan changes from "${input.integrationBranch}". Commit or run \`git stash push -u\` on your local edits before retrying final merge.`,
+          { conflictFiles: overlapFiles, conflictDetails },
+        );
+      }
+
+      await this.execGitOrThrow(
+        input.gitTopLevel,
+        ['apply', patchPath],
+        'MERGE_CONFLICT',
+        409,
+      );
+      return preHead;
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   }
 
   async mergeIntegrationToTarget(
@@ -2276,104 +2749,120 @@ export class WorktreeManager {
 
     return this.withPlanLock(validPlanId, async () => {
       const repoState = await this.inspectRepoState(input.repoPath, targetBranch);
-
-      if (repoState.changedFiles.length > 0) {
-        throw new WorktreeManagerError(
-          409,
-          'DIRTY_WORKING_TREE',
-          `Main repository "${repoState.gitTopLevel}" has uncommitted changes (${repoState.changedFiles.length} file(s)); commit or stash them before final merge.`,
-          { changedFiles: repoState.changedFiles },
-        );
-      }
-
-      const currentSym = await this.execGit(repoState.gitTopLevel, [
-        'symbolic-ref',
-        '--short',
-        'HEAD',
-      ]);
-      if (!currentSym.ok || currentSym.stdout.trim() !== targetBranch) {
-        await this.execGitOrThrow(repoState.gitTopLevel, ['checkout', targetBranch]);
-      }
-
       const mergeMsg =
         input.commitMessage ?? `merge(plan): integrate ${integrationBranch} into ${targetBranch}`;
 
-      if (strategy === 'merge_commit') {
-        const mergeRes = await this.execGit(repoState.gitTopLevel, [
-          ...FALLBACK_GIT_IDENTITY_ARGS,
-          'merge',
-          '--no-ff',
+      let mergedCommit: string;
+      if (
+        input.dirtySnapshotCommit !== undefined &&
+        input.dirtySnapshotCommit !== null &&
+        input.dirtySnapshotCommit.trim().length > 0
+      ) {
+        mergedCommit = await this.mergeDirtySnapshotNetDelta({
+          validPlanId,
+          gitTopLevel: repoState.gitTopLevel,
+          targetBranch,
           integrationBranch,
-          '-m',
+          dirtySnapshotCommit: input.dirtySnapshotCommit.trim(),
+          dirtyFiles: repoState.changedFiles,
           mergeMsg,
-        ]);
-        if (!mergeRes.ok) {
-          const conflictFiles = await this.collectConflictFiles(repoState.gitTopLevel);
-          const conflictDetails = [mergeRes.stderr.trim(), mergeRes.stdout.trim()]
-            .filter((s) => s.length > 0)
-            .join('\n');
-          await this.execGit(repoState.gitTopLevel, ['merge', '--abort']);
+        });
+      } else {
+        if (repoState.changedFiles.length > 0) {
           throw new WorktreeManagerError(
             409,
-            'MERGE_CONFLICT',
-            `Merge conflict while merging "${integrationBranch}" into "${targetBranch}".`,
-            { conflictFiles, conflictDetails },
+            'DIRTY_WORKING_TREE',
+            `Main repository "${repoState.gitTopLevel}" has uncommitted changes (${repoState.changedFiles.length} file(s)); commit or stash them before final merge.`,
+            { changedFiles: repoState.changedFiles },
           );
         }
-      } else if (strategy === 'squash') {
-        const squashRes = await this.execGit(repoState.gitTopLevel, [
-          'merge',
-          '--squash',
-          integrationBranch,
+
+        const currentSym = await this.execGit(repoState.gitTopLevel, [
+          'symbolic-ref',
+          '--short',
+          'HEAD',
         ]);
-        if (!squashRes.ok) {
-          const conflictFiles = await this.collectConflictFiles(repoState.gitTopLevel);
-          const conflictDetails = [squashRes.stderr.trim(), squashRes.stdout.trim()]
-            .filter((s) => s.length > 0)
-            .join('\n');
-          await this.execGit(repoState.gitTopLevel, ['reset', '--hard', 'HEAD']);
-          throw new WorktreeManagerError(
-            409,
-            'MERGE_CONFLICT',
-            `Squash merge conflict while merging "${integrationBranch}" into "${targetBranch}".`,
-            { conflictFiles, conflictDetails },
-          );
+        if (!currentSym.ok || currentSym.stdout.trim() !== targetBranch) {
+          await this.execGitOrThrow(repoState.gitTopLevel, ['checkout', targetBranch]);
         }
-        const diffCachedCheck = await this.execGit(repoState.gitTopLevel, [
-          'diff',
-          '--cached',
-          '--quiet',
-        ]);
-        if (!diffCachedCheck.ok) {
-          await this.execGitOrThrow(repoState.gitTopLevel, [
+
+        if (strategy === 'merge_commit') {
+          const mergeRes = await this.execGit(repoState.gitTopLevel, [
             ...FALLBACK_GIT_IDENTITY_ARGS,
-            'commit',
+            'merge',
+            '--no-ff',
+            integrationBranch,
             '-m',
             mergeMsg,
           ]);
+          if (!mergeRes.ok) {
+            const conflictFiles = await this.collectConflictFiles(repoState.gitTopLevel);
+            const conflictDetails = [mergeRes.stderr.trim(), mergeRes.stdout.trim()]
+              .filter((s) => s.length > 0)
+              .join('\n');
+            await this.execGit(repoState.gitTopLevel, ['merge', '--abort']);
+            throw new WorktreeManagerError(
+              409,
+              'MERGE_CONFLICT',
+              `Merge conflict while merging "${integrationBranch}" into "${targetBranch}".`,
+              { conflictFiles, conflictDetails },
+            );
+          }
+        } else if (strategy === 'squash') {
+          const squashRes = await this.execGit(repoState.gitTopLevel, [
+            'merge',
+            '--squash',
+            integrationBranch,
+          ]);
+          if (!squashRes.ok) {
+            const conflictFiles = await this.collectConflictFiles(repoState.gitTopLevel);
+            const conflictDetails = [squashRes.stderr.trim(), squashRes.stdout.trim()]
+              .filter((s) => s.length > 0)
+              .join('\n');
+            await this.execGit(repoState.gitTopLevel, ['reset', '--hard', 'HEAD']);
+            throw new WorktreeManagerError(
+              409,
+              'MERGE_CONFLICT',
+              `Squash merge conflict while merging "${integrationBranch}" into "${targetBranch}".`,
+              { conflictFiles, conflictDetails },
+            );
+          }
+          const diffCachedCheck = await this.execGit(repoState.gitTopLevel, [
+            'diff',
+            '--cached',
+            '--quiet',
+          ]);
+          if (!diffCachedCheck.ok) {
+            await this.execGitOrThrow(repoState.gitTopLevel, [
+              ...FALLBACK_GIT_IDENTITY_ARGS,
+              'commit',
+              '-m',
+              mergeMsg,
+            ]);
+          }
+        } else {
+          const ffRes = await this.execGit(repoState.gitTopLevel, [
+            'merge',
+            '--ff-only',
+            integrationBranch,
+          ]);
+          if (!ffRes.ok) {
+            const conflictDetails = [ffRes.stderr.trim(), ffRes.stdout.trim()]
+              .filter((s) => s.length > 0)
+              .join('\n');
+            throw new WorktreeManagerError(
+              409,
+              'MERGE_CONFLICT',
+              `Fast-forward merge failed for "${integrationBranch}" into "${targetBranch}": ${conflictDetails}`,
+              { conflictFiles: [], conflictDetails },
+            );
+          }
         }
-      } else {
-        const ffRes = await this.execGit(repoState.gitTopLevel, [
-          'merge',
-          '--ff-only',
-          integrationBranch,
-        ]);
-        if (!ffRes.ok) {
-          const conflictDetails = [ffRes.stderr.trim(), ffRes.stdout.trim()]
-            .filter((s) => s.length > 0)
-            .join('\n');
-          throw new WorktreeManagerError(
-            409,
-            'MERGE_CONFLICT',
-            `Fast-forward merge failed for "${integrationBranch}" into "${targetBranch}": ${conflictDetails}`,
-            { conflictFiles: [], conflictDetails },
-          );
-        }
-      }
 
-      const mergedCommit = (
-        await this.execGitOrThrow(repoState.gitTopLevel, ['rev-parse', '--verify', 'HEAD'])
-      ).trim();
+        mergedCommit = (
+          await this.execGitOrThrow(repoState.gitTopLevel, ['rev-parse', '--verify', 'HEAD'])
+        ).trim();
+      }
 
       let cleanedWorktreePaths: readonly string[] = [];
       if (input.cleanupWorktrees !== false) {
@@ -2629,19 +3118,14 @@ export class WorktreeManager {
       fs.rmSync(resolvedWorktree, { recursive: true, force: true });
     }
 
-    await this.execGit(repoPath, ['worktree', 'prune']);
-
+    // Delete the branch immediately after removing the worktree (before `worktree prune`)
+    // so concurrent read-only `verifyAllowPaths` checks see the smallest possible window
+    // where the branch exists without a registered worktree checkout.
     if (branchName !== null && branchName.length > 0) {
-      const refExists = await this.execGit(repoPath, [
-        'show-ref',
-        '--verify',
-        '--quiet',
-        `refs/heads/${branchName}`,
-      ]);
-      if (refExists.ok) {
-        await this.execGit(repoPath, ['branch', '-D', branchName]);
-      }
+      await this.execGit(repoPath, ['branch', '-D', branchName]);
     }
+
+    await this.execGit(repoPath, ['worktree', 'prune']);
 
     return removed;
   }

@@ -1,0 +1,726 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import {
+  type AdapterDoctorStatus,
+  type AdapterId,
+  ADAPTER_IDS,
+  type DoctorReport,
+  DoctorReportSchema,
+  type GroupRoom,
+  type Message,
+  type RosterAgent,
+  type Workspace,
+} from '@agent-delegate/shared';
+import { EventBus } from '../bus/event-bus.js';
+import { initializeStateRoot } from '../config/index.js';
+import { SqliteStore } from '../db/sqlite-store.js';
+import { CodexQuotaClient } from '../doctor/codex-quota-client.js';
+import { DoctorService } from '../doctor/doctor-service.js';
+import { ClaudeCodeDriver } from '../drivers/claude-code/claude-code-driver.js';
+import { DriverRegistry } from '../drivers/core/driver-registry.js';
+import { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
+import { PermissionBroker } from '../drivers/core/permission-broker.js';
+import type { AgentDriver } from '../drivers/core/types.js';
+import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
+import { DriverRunService } from '../server/driver-run-service.js';
+import { PresetInitializer } from '../services/preset-initializer.js';
+import { RosterService } from '../services/roster-service.js';
+import { SkillService } from '../services/skill-service.js';
+import { ProcessSupervisor } from '../supervisor/process-supervisor.js';
+import { DeltaEnvelopeRunner } from './delta-envelope.js';
+import {
+  buildL1RouterSessionId,
+  GroupRouter,
+  resolveL1RouterModel,
+} from './group-router.js';
+import { GroupService } from './group-service.js';
+import { RequirementExtractor } from './requirement-extractor.js';
+
+const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
+const HARNESS_DIR = path.resolve(THIS_DIR, '../../test-harness');
+const FAKE_CLAUDE_BIN = path.join(HARNESS_DIR, 'fake-claude');
+
+const MOCK_CAPS = {
+  interactiveApproval: true,
+  mcpStreamableHttp: true,
+  mcpStdio: true,
+  persistentProcess: true,
+} as const;
+
+interface ProcessRunRow {
+  readonly id: string;
+  readonly pid: number;
+  readonly args: readonly string[];
+}
+
+function listSpawnedProcessRuns(store: SqliteStore): ProcessRunRow[] {
+  const rows = store.queryAll<{ id: string; pid: number; command_json: string }>(
+    'SELECT id, pid, command_json FROM process_runs ORDER BY rowid ASC',
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    pid: r.pid,
+    args: JSON.parse(r.command_json) as string[],
+  }));
+}
+
+function isPidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+async function waitUntil(predicate: () => boolean, timeoutMs = 15_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) {
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  throw new Error(`waitUntil timed out after ${timeoutMs}ms`);
+}
+
+function makeRoom(id: string, overrides?: Partial<GroupRoom>): GroupRoom {
+  const now = '2026-12-01T12:00:00.000Z';
+  return {
+    id,
+    workspaceId: 'ws_p2',
+    type: 'group',
+    title: `Room ${id}`,
+    roomMode: 'consensus',
+    scenarioPrompt: 'Discuss architecture trade-offs.',
+    maxAutoTurns: 5,
+    autoTurnsRemaining: 5,
+    isPausedForUser: false,
+    templateId: null,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+function makeAgent(id: string, displayName: string, model: string | null = 'claude-sonnet-4-5'): RosterAgent {
+  const now = '2026-12-01T12:00:00.000Z';
+  return {
+    id,
+    displayName,
+    avatar: null,
+    specialtySummary: `${displayName} specialist`,
+    adapterId: 'claude-code',
+    model,
+    personaPrompt: `You are ${displayName}.`,
+    memoPath: null,
+    skillIds: [],
+    mcpRefs: [],
+    defaultTrustMode: 'sandbox_smart',
+    isBuiltinPreset: false,
+    enabled: true,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+function makeStubDoctorDriver(
+  adapterId: AdapterId,
+  status: Partial<AdapterDoctorStatus> & { installed: boolean },
+): AgentDriver {
+  return {
+    adapterId,
+    capabilities: MOCK_CAPS,
+    async probe() {
+      return {
+        adapterId,
+        installed: status.installed,
+        executablePath: status.installed ? `/usr/bin/${adapterId}` : null,
+        version: status.installed ? (status.version ?? '1.0.0') : null,
+        authStatus: status.authStatus ?? (status.installed ? 'authenticated' : 'unknown'),
+        availableModels: status.availableModels ?? [],
+        capabilities: MOCK_CAPS,
+        ...(status.error !== undefined
+          ? { error: status.error }
+          : !status.installed
+            ? { error: `${adapterId}: ENOENT` }
+            : {}),
+      };
+    },
+    startTurn() {
+      throw new Error('stub driver startTurn unused');
+    },
+    async resolvePermission() {},
+    async disposeSession() {},
+  };
+}
+
+describe('Phase 2: GroupRoom Warm L1 Router, Director Wakeup, Extraction Mode, Thinking & Doctor/Presets', { timeout: 60_000 }, () => {
+  it('reuses a single warm L1 OS process across turns per room with fast model, isolates rooms, recycles after maxWarmL1Turns, and reaps on disposeRoom', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-p2-l1-warm-'));
+    const { paths, daemonToken } = initializeStateRoot(tmp);
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const supervisor = new ProcessSupervisor({
+      statePaths: paths,
+      processRunsRepo: store.repos.processRuns,
+      eventsRepo: store.repos.eventsLog,
+      env: { ...process.env, AGENT_DELEGATE_SUPERVISOR_BACKEND: 'process_group' },
+    });
+    const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
+    const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
+    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+
+    const baseEnv: NodeJS.ProcessEnv = {
+      PATH: process.env['PATH'] ?? '',
+      HOME: tmp,
+      AGENT_DELEGATE_CLAUDE_BIN: FAKE_CLAUDE_BIN,
+    };
+
+    const registry = new DriverRegistry();
+    registry.register(
+      new ClaudeCodeDriver({
+        supervisor,
+        mounter,
+        mcpServer,
+        broker,
+        userHomeDir: tmp,
+        env: baseEnv,
+        keepMcpSessionAcrossTurns: true,
+        persistentSessionPool: true,
+      }),
+    );
+
+    const driverRunService = new DriverRunService({
+      registry,
+      mounter,
+      permissionBroker: broker,
+      mcpServer,
+      eventBus,
+      getBaseUrl: () => 'http://127.0.0.1:45299',
+      daemonToken,
+      statePaths: paths,
+      userHomeDir: tmp,
+      env: baseEnv,
+      keepCompletedSessions: true,
+    });
+
+    const doctorRegistry = new DriverRegistry();
+    doctorRegistry.register(
+      makeStubDoctorDriver('claude-code', {
+        installed: true,
+        authStatus: 'authenticated',
+        availableModels: ['claude-sonnet-4-5', 'claude-haiku-4-5'],
+      }),
+    );
+    const doctorService = new DoctorService({
+      registry: doctorRegistry,
+      quotaClient: new CodexQuotaClient({ env: {} }),
+      stateDir: tmp,
+      supervisorBackend: 'process_group',
+      sqliteWal: true,
+    });
+    await doctorService.scan();
+
+    try {
+      // Verify fast model selection prefers haiku over member's heavy sonnet model
+      const fastClaudeModel = resolveL1RouterModel({
+        adapterId: 'claude-code',
+        doctorReport: doctorService.getCachedReport(),
+        memberFallbackModel: 'claude-sonnet-4-5',
+      });
+      assert.equal(fastClaudeModel, 'claude-haiku-4-5');
+
+      // Lazy on boot: 0 spawns upon construction
+      const router = new GroupRouter({
+        driverRunService,
+        doctorService,
+        statePaths: paths,
+        maxWarmL1Turns: 3,
+      });
+      assert.equal(listSpawnedProcessRuns(store).length, 0, 'GroupRouter must not spawn at construction');
+      assert.notEqual(
+        buildL1RouterSessionId('room_alpha', 'claude-code'),
+        buildL1RouterSessionId('room_beta', 'claude-code'),
+      );
+
+      // Warmup room_alpha -> spawns 1 warm Claude process with fast haiku model
+      const warmed = await router.warmupRoom('room_alpha');
+      assert.equal(warmed, true);
+      const spawnsAfterWarmup = listSpawnedProcessRuns(store);
+      assert.equal(spawnsAfterWarmup.length, 1);
+      const alphaPid = spawnsAfterWarmup[0]!.pid;
+      assert.ok(alphaPid > 0 && isPidAlive(alphaPid), 'warm L1 process must remain alive after warmup');
+      const alphaArgs = spawnsAfterWarmup[0]!.args;
+      const modelFlagIdx = alphaArgs.indexOf('--model');
+      assert.ok(modelFlagIdx >= 0, `expected --model flag in args: ${JSON.stringify(alphaArgs)}`);
+      assert.equal(alphaArgs[modelFlagIdx + 1], 'claude-haiku-4-5');
+
+      const agA = makeAgent('ag_a', 'Alice', 'claude-sonnet-4-5');
+      const agB = makeAgent('ag_b', 'Bob', 'claude-sonnet-4-5');
+      const msg1: Message = {
+        id: 1,
+        channelId: 'room_alpha',
+        senderType: 'user',
+        senderAgentId: null,
+        content: '[scenario:group-route] Discuss caching strategy',
+        metadata: {},
+        createdAt: '2026-12-01T12:00:01.000Z',
+      };
+
+      // Turn 1 & Turn 2 on room_alpha must reuse the EXACT SAME warm OS PID (zero new spawns!)
+      const r1 = await router.route({
+        room: makeRoom('room_alpha'),
+        enabledMembers: [agA, agB],
+        recentMessages: [msg1],
+        latestMessage: msg1,
+        mentionedAgentIds: [],
+        isFirstTurnAfterTrigger: false,
+      });
+      assert.equal(r1.tier, 'L1');
+      assert.equal(r1.adapterId, 'claude-code');
+      assert.equal(typeof r1.latencyMs, 'number');
+      assert.equal(listSpawnedProcessRuns(store).length, 1, 'Turn 1 must reuse warmed L1 process');
+
+      const r2 = await router.route({
+        room: makeRoom('room_alpha'),
+        enabledMembers: [agA, agB],
+        recentMessages: [msg1],
+        latestMessage: msg1,
+        mentionedAgentIds: [],
+        isFirstTurnAfterTrigger: false,
+      });
+      assert.equal(r2.tier, 'L1');
+      assert.equal(listSpawnedProcessRuns(store).length, 1, 'Turn 2 must reuse the same warm L1 process');
+
+      // Room isolation: routing room_beta spawns its own isolated warm L1 process
+      const betaMsg: Message = { ...msg1, id: 2, channelId: 'room_beta' };
+      const rBeta = await router.route({
+        room: makeRoom('room_beta'),
+        enabledMembers: [agA, agB],
+        recentMessages: [betaMsg],
+        latestMessage: betaMsg,
+        mentionedAgentIds: [],
+        isFirstTurnAfterTrigger: false,
+      });
+      assert.equal(rBeta.tier, 'L1');
+      const spawnsAfterBeta = listSpawnedProcessRuns(store);
+      assert.equal(spawnsAfterBeta.length, 2, 'room_beta must use an isolated warm L1 process');
+      const betaPid = spawnsAfterBeta[1]!.pid;
+      assert.notEqual(betaPid, alphaPid);
+
+      // Sliding window recycle: room_alpha reached maxWarmL1Turns=3 (warmup + r1 + r2) -> next turn recycles cleanly
+      const r3 = await router.route({
+        room: makeRoom('room_alpha'),
+        enabledMembers: [agA, agB],
+        recentMessages: [msg1],
+        latestMessage: msg1,
+        mentionedAgentIds: [],
+        isFirstTurnAfterTrigger: false,
+      });
+      assert.equal(r3.tier, 'L1');
+      const spawnsAfterRecycle = listSpawnedProcessRuns(store);
+      assert.equal(spawnsAfterRecycle.length, 3, 'room_alpha should recycle warm process after maxWarmL1Turns');
+      const recycledAlphaPid = spawnsAfterRecycle[2]!.pid;
+      assert.notEqual(recycledAlphaPid, alphaPid);
+
+      // disposeRoom immediately reaps each room's warm L1 process
+      await router.disposeRoom('room_alpha');
+      await router.disposeRoom('room_beta');
+      await waitUntil(() => !isPidAlive(recycledAlphaPid) && !isPidAlive(betaPid), 5_000);
+      assert.equal(isPidAlive(recycledAlphaPid), false);
+      assert.equal(isPidAlive(betaPid), false);
+      assert.equal(store.repos.eventsLog.listAfterSeq(0).length, 0, 'L1 routing must never pollute events_log');
+
+      router.abortAll();
+      await router.whenIdle();
+    } finally {
+      await driverRunService.disposeAll();
+      await supervisor.shutdownAll();
+      mcpServer.close();
+      await eventBus.close();
+      store.close();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('wakes safety-valve-paused GroupRoom on director triggerTurnLoop, persists thinking metadata, and reports extractionMode', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-p2-group-ux-'));
+    const { paths, daemonToken } = initializeStateRoot(tmp);
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const supervisor = new ProcessSupervisor({
+      statePaths: paths,
+      processRunsRepo: store.repos.processRuns,
+      eventsRepo: store.repos.eventsLog,
+      env: { ...process.env, AGENT_DELEGATE_SUPERVISOR_BACKEND: 'process_group' },
+    });
+    const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
+    const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
+    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+
+    const baseEnv: NodeJS.ProcessEnv = {
+      PATH: process.env['PATH'] ?? '',
+      HOME: tmp,
+      AGENT_DELEGATE_CLAUDE_BIN: FAKE_CLAUDE_BIN,
+    };
+
+    const registry = new DriverRegistry();
+    registry.register(
+      new ClaudeCodeDriver({
+        supervisor,
+        mounter,
+        mcpServer,
+        broker,
+        userHomeDir: tmp,
+        env: baseEnv,
+        keepMcpSessionAcrossTurns: true,
+        persistentSessionPool: true,
+      }),
+    );
+
+    const driverRunService = new DriverRunService({
+      registry,
+      mounter,
+      permissionBroker: broker,
+      mcpServer,
+      eventBus,
+      getBaseUrl: () => 'http://127.0.0.1:45298',
+      daemonToken,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      statePaths: paths,
+      userHomeDir: tmp,
+      env: baseEnv,
+      keepCompletedSessions: true,
+    });
+
+    const doctorRegistry = new DriverRegistry();
+    doctorRegistry.register(
+      makeStubDoctorDriver('claude-code', {
+        installed: true,
+        authStatus: 'authenticated',
+        availableModels: ['claude-haiku-4-5'],
+      }),
+    );
+    const doctorService = new DoctorService({
+      registry: doctorRegistry,
+      quotaClient: new CodexQuotaClient({ env: {} }),
+      stateDir: tmp,
+      supervisorBackend: 'process_group',
+      sqliteWal: true,
+    });
+    await doctorService.scan();
+
+    const envelopeRunner = new DeltaEnvelopeRunner({
+      roomAgentSessionsRepo: store.repos.roomAgentSessions,
+      messagesRepo: store.repos.messages,
+      driverRunService,
+      statePaths: paths,
+      isStoreOpen: () => store.isOpen,
+    });
+    const router = new GroupRouter({
+      driverRunService,
+      doctorService,
+      statePaths: paths,
+    });
+    const groupService = new GroupService({
+      withTransaction: store.withTransaction.bind(store),
+      workspacesRepo: store.repos.workspaces,
+      channelsRepo: store.repos.channels,
+      channelMembersRepo: store.repos.channelMembers,
+      messagesRepo: store.repos.messages,
+      roomAgentSessionsRepo: store.repos.roomAgentSessions,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      eventBus,
+      driverRunService,
+      envelopeRunner,
+      router,
+      isStoreOpen: () => store.isOpen,
+    });
+
+    try {
+      const ws: Workspace = store.repos.workspaces.create({ id: 'ws_ux', name: 'UX Space' });
+      const alice = store.repos.rosterAgents.create({
+        id: 'ag_alice',
+        displayName: 'Alice',
+        adapterId: 'claude-code',
+      });
+      const bob = store.repos.rosterAgents.create({
+        id: 'ag_bob',
+        displayName: 'Bob',
+        adapterId: 'claude-code',
+      });
+
+      const room = groupService.createChannel(ws.id, {
+        type: 'group',
+        title: 'Design Sync',
+        roomMode: 'debate',
+        maxAutoTurns: 1,
+        members: [
+          { rosterAgentId: alice.id, roleInRoom: 'Architect' },
+          { rosterAgentId: bob.id, roleInRoom: 'Reviewer' },
+        ],
+      }) as GroupRoom;
+
+      // Turn 1 via @Alice hits safety valve (maxAutoTurns=1 -> paused at autoTurnsRemaining=0)
+      await groupService.postMessage(room.id, {
+        content: '@Alice please review the caching plan.',
+      });
+      await waitUntil(() => {
+        const current = store.repos.channels.findById(room.id) as GroupRoom | null;
+        return current !== null && current.isPausedForUser && current.autoTurnsRemaining === 0;
+      });
+      await groupService.whenIdle();
+
+      // Verify Alice's message persisted thinking_delta text in metadata.thinking
+      const msgsAfterTurn1 = store.repos.messages.listByChannel(room.id);
+      const aliceReply = msgsAfterTurn1.find((m) => m.senderType === 'agent' && m.senderAgentId === alice.id);
+      assert.ok(aliceReply !== undefined, 'Alice must have replied');
+      assert.equal(typeof aliceReply.metadata.thinking, 'string');
+      assert.ok(aliceReply.metadata.thinking!.length > 0, 'Agent thinking_delta must be persisted in metadata.thinking');
+
+      // Director cue with triggerTurnLoop: true MUST wake the paused/exhausted room and emit group.resumed!
+      const dirRes = await groupService.postDirectorInstruction(room.id, {
+        content: 'New constraint: budget cut by 50%, pivot the discussion.',
+        triggerTurnLoop: true,
+      });
+      assert.equal(dirRes.triggeredTurnLoop, true);
+
+      await waitUntil(() => {
+        const msgs = store.repos.messages.listByChannel(room.id);
+        return msgs.filter((m) => m.senderType === 'agent').length >= 2;
+      });
+      await groupService.whenIdle();
+
+      const events = eventBus.listEventsAfter(0).events;
+      assert.ok(
+        events.some((e) => e.event_type === 'group.resumed' && e.channel_id === room.id),
+        'Director triggerTurnLoop wakeup must emit group.resumed',
+      );
+      const routingEvents = events.filter((e) => e.event_type === 'group.routing_decision');
+      assert.ok(routingEvents.length >= 2);
+      for (const re of routingEvents) {
+        const payload = re.payload as Record<string, unknown>;
+        assert.equal(typeof payload['latencyMs'], 'number');
+      }
+
+      // RequirementExtractor.extractWithMeta -> 'llm' vs 'fallback'
+      const fallbackExtractor = new RequirementExtractor({
+        store,
+        workspacesRepo: store.repos.workspaces,
+        channelsRepo: store.repos.channels,
+        messagesRepo: store.repos.messages,
+        requirementCardsRepo: store.repos.requirementCards,
+        rosterAgentsRepo: store.repos.rosterAgents,
+        eventBus,
+      });
+      const fbRes = await fallbackExtractor.extractWithMeta(room.id);
+      assert.equal(fbRes.extractionMode, 'fallback');
+      assert.equal(fbRes.card.sourceGroupRoomId, room.id);
+
+      // Add [scenario:extract-requirement-card] message so fake-claude returns valid RequirementCard JSON
+      store.repos.messages.create({
+        channelId: room.id,
+        senderType: 'user',
+        content: '[scenario:extract-requirement-card] Summarize consensus for packages/daemon/src/group/group-router.ts',
+      });
+      const llmExtractor = new RequirementExtractor({
+        store,
+        workspacesRepo: store.repos.workspaces,
+        channelsRepo: store.repos.channels,
+        messagesRepo: store.repos.messages,
+        requirementCardsRepo: store.repos.requirementCards,
+        rosterAgentsRepo: store.repos.rosterAgents,
+        eventBus,
+        driverRunService,
+        doctorService,
+      });
+      const llmRes = await llmExtractor.extractWithMeta(room.id);
+      assert.equal(llmRes.extractionMode, 'llm');
+      assert.equal(llmRes.card.status, 'draft');
+
+      groupService.abortAll();
+      await groupService.whenIdle();
+    } finally {
+      await driverRunService.disposeAll();
+      await supervisor.shutdownAll();
+      mcpServer.close();
+      await eventBus.close();
+      store.close();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('reports Doctor ok=true with 1/4 healthy adapter, rebinds disabled builtin presets preserving user edits, and notifies live WS subscribers on startup seeding', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-p2-doctor-presets-'));
+    const { paths } = initializeStateRoot(tmp);
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+
+    try {
+      // 1 of 4 adapters installed -> Doctor ok=true, readyAdapterCount=1, totalAdapterCount=4
+      const oneReadyRegistry = new DriverRegistry();
+      oneReadyRegistry.register(
+        makeStubDoctorDriver('claude-code', {
+          installed: true,
+          authStatus: 'authenticated',
+          availableModels: ['claude-sonnet-4-5'],
+        }),
+      );
+      for (const id of ADAPTER_IDS) {
+        if (id !== 'claude-code') {
+          oneReadyRegistry.register(makeStubDoctorDriver(id, { installed: false }));
+        }
+      }
+      const doctor = new DoctorService({
+        registry: oneReadyRegistry,
+        quotaClient: new CodexQuotaClient({ env: {} }),
+        stateDir: tmp,
+        supervisorBackend: 'process_group',
+        sqliteWal: true,
+      });
+      const oneReadyReport: DoctorReport = await doctor.scan();
+      DoctorReportSchema.parse(oneReadyReport);
+      assert.equal(oneReadyReport.ok, true);
+      assert.equal(oneReadyReport.readyAdapterCount, 1);
+      assert.equal(oneReadyReport.totalAdapterCount, 4);
+
+      const skillService = new SkillService({
+        statePaths: paths,
+        skillsRepo: store.repos.skillsIndex,
+        rosterRepo: store.repos.rosterAgents,
+        withTransaction: store.withTransaction.bind(store),
+        eventBus,
+        userHomeDir: tmp,
+      });
+      const rosterService = new RosterService({
+        statePaths: paths,
+        rosterRepo: store.repos.rosterAgents,
+        skillsRepo: store.repos.skillsIndex,
+        eventBus,
+      });
+      const presets = new PresetInitializer({
+        statePaths: paths,
+        skillsRepo: store.repos.skillsIndex,
+        rosterRepo: store.repos.rosterAgents,
+        skillService,
+        rosterService,
+        eventBus,
+        isStoreOpen: () => store.isOpen,
+      });
+
+      // Cold startup with 0 adapters -> seeds disabled builtin presets, 0 events_log rows (0 WS subscribers)
+      const zeroReport: DoctorReport = {
+        ...oneReadyReport,
+        ok: false,
+        readyAdapterCount: 0,
+        adapters: oneReadyReport.adapters.map((a) => ({
+          ...a,
+          installed: false,
+          executablePath: null,
+          version: null,
+          authStatus: 'unknown',
+          availableModels: [],
+          error: `${a.adapterId}: ENOENT`,
+        })),
+      };
+      const bootRes = await presets.initializeOnStartup(zeroReport);
+      assert.equal(bootRes.initialized, true);
+      assert.equal(bootRes.createdAgentIds.length, 5);
+      assert.equal(bootRes.agents.every((a) => a.enabled === false), true);
+      assert.equal(eventBus.getLatestSeqId(), 0, 'Cold boot without live WS subscribers must write 0 events');
+
+      // User customizes a disabled builtin preset displayName
+      rosterService.updateAgent(
+        'preset_main_planner',
+        { displayName: 'My Custom Planner' },
+        { emitEvents: false },
+      );
+
+      // Without rebindDisabledPresets -> disabled presets remain untouched
+      const noRebind = await presets.initialize(oneReadyReport, {
+        emitEvents: false,
+        rebindDisabledPresets: false,
+      });
+      assert.deepEqual(noRebind.updatedAgentIds, []);
+      assert.equal(rosterService.getAgent('preset_main_planner').enabled, false);
+
+      // With rebindDisabledPresets: true -> rebinds disabled builtin presets to claude-code and enables them while preserving user edits!
+      const rebound = await presets.initialize(oneReadyReport, {
+        emitEvents: true,
+        rebindDisabledPresets: true,
+      });
+      assert.equal(rebound.initialized, true);
+      assert.equal(rebound.updatedAgentIds.length, 5);
+      const plannerAfter = rosterService.getAgent('preset_main_planner');
+      assert.equal(plannerAfter.enabled, true);
+      assert.equal(plannerAfter.adapterId, 'claude-code');
+      assert.equal(plannerAfter.model, 'claude-sonnet-4-5');
+      assert.equal(plannerAfter.displayName, 'My Custom Planner', 'User custom displayName must be preserved');
+
+      // Verify trackStartupPromise + waitForStartup coordinates concurrent cold-boot readers
+      // with ZERO events_log pollution even while a live WS subscriber is connected!
+      const tmpLive = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-p2-live-presets-'));
+      const { paths: livePaths } = initializeStateRoot(tmpLive);
+      const liveStore = new SqliteStore({ dbPath: ':memory:' });
+      const liveBus = new EventBus({ eventsLog: liveStore.repos.eventsLog, isStoreOpen: () => liveStore.isOpen });
+      try {
+        const sub = liveBus.attachSubscriber({
+          readyState: 1,
+          bufferedAmount: 0,
+          send() {},
+          close() {},
+        });
+        const liveSkills = new SkillService({
+          statePaths: livePaths,
+          skillsRepo: liveStore.repos.skillsIndex,
+          rosterRepo: liveStore.repos.rosterAgents,
+          withTransaction: liveStore.withTransaction.bind(liveStore),
+          eventBus: liveBus,
+          userHomeDir: tmpLive,
+        });
+        const liveRoster = new RosterService({
+          statePaths: livePaths,
+          rosterRepo: liveStore.repos.rosterAgents,
+          skillsRepo: liveStore.repos.skillsIndex,
+          eventBus: liveBus,
+        });
+        const livePresets = new PresetInitializer({
+          statePaths: livePaths,
+          skillsRepo: liveStore.repos.skillsIndex,
+          rosterRepo: liveStore.repos.rosterAgents,
+          skillService: liveSkills,
+          rosterService: liveRoster,
+          eventBus: liveBus,
+          isStoreOpen: () => liveStore.isOpen,
+        });
+        const delayedStartup = new Promise<void>((resolve) => {
+          setTimeout(() => {
+            void livePresets.initializeOnStartup(oneReadyReport).then(() => resolve());
+          }, 40);
+        });
+        livePresets.trackStartupPromise(delayedStartup);
+        assert.equal(liveRoster.listAgents().length, 0);
+        await livePresets.waitForStartup(2000);
+        assert.equal(liveRoster.listAgents().length, 5, 'waitForStartup must resolve after startup presets are seeded');
+        assert.equal(liveBus.getLatestSeqId(), 0, 'Startup seeding must emit 0 events_log rows even with connected WS clients');
+        sub.detach();
+      } finally {
+        await liveBus.close();
+        liveStore.close();
+        fs.rmSync(tmpLive, { recursive: true, force: true });
+      }
+    } finally {
+      await eventBus.close();
+      store.close();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+});

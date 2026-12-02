@@ -244,7 +244,15 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
       deps.orchestrator.assertPlannerAgentCompatible(plannerAgent);
 
       const existingPlans = deps.executionPlansRepo.listByChannel(channel.id);
-      const blockingPlan = existingPlans.find((p) => isPlanNonTerminalActiveStatus(p.status));
+      const blockingPlan = existingPlans.find(
+        (p) =>
+          isPlanNonTerminalActiveStatus(p.status) &&
+          !(
+            p.status === 'ready_to_merge' &&
+            (p.prUrl ?? null) !== null &&
+            p.integrationWorktreePath === null
+          ),
+      );
       if (blockingPlan !== undefined) {
         throw new Error(
           `Planner channel "${channel.id}" already has an active plan "${blockingPlan.id}" in status "${blockingPlan.status}".`,
@@ -658,6 +666,7 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
       ) {
         const diff = await deps.worktreeManager.getSubtaskDiff({
           ...(workspace.repoPath !== null ? { repoPath: workspace.repoPath } : {}),
+          subtaskId: subtask.id,
           integrationWorktreePath: plan.integrationWorktreePath,
           subtaskWorktreePath: subtask.subtaskWorktreePath,
           subtaskBranch: subtask.subtaskBranch,
@@ -891,10 +900,43 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
           throw new Error('Non-empty feedback is required when verdict is "request_changes".');
         }
 
+        let effectiveFeedback = feedback;
+        let nextBaseCommit = subtask.baseCommit;
+
+        if (
+          subtask.status === 'merge_conflict' &&
+          subtask.subtaskWorktreePath !== null &&
+          subtask.subtaskBranch !== null &&
+          fs.existsSync(subtask.subtaskWorktreePath)
+        ) {
+          const syncRes = await deps.worktreeManager.syncSubtaskWorktreeWithIntegration({
+            planId: plan.id,
+            subtaskId: subtask.id,
+            repoPath: workspace.repoPath,
+            integrationWorktreePath: plan.integrationWorktreePath,
+            integrationBranch: plan.integrationBranch,
+            subtaskWorktreePath: subtask.subtaskWorktreePath,
+            subtaskBranch: subtask.subtaskBranch,
+            allowPaths: subtask.allowPaths,
+          });
+          if (syncRes.outcome === 'merged_clean') {
+            nextBaseCommit = syncRes.newBaseCommit;
+            effectiveFeedback = `${feedback}\n\n[Worktree Sync] Merged latest "${plan.integrationBranch}" (${syncRes.newBaseCommit.slice(0, 12)}) cleanly into your subtask branch; verify changes and tests before finishing.`;
+          } else if (syncRes.outcome === 'conflict_marked') {
+            nextBaseCommit = syncRes.newBaseCommit;
+            const filesLabel = syncRes.conflictFiles.join(', ') || '(see git status)';
+            effectiveFeedback = `${feedback}\n\n[Worktree Sync] Merged latest "${plan.integrationBranch}" (${syncRes.newBaseCommit.slice(0, 12)}) into your subtask branch with conflict markers in: ${filesLabel}. Resolve all <<<<<<< / ======= / >>>>>>> conflict markers cleanly within your allow_paths and re-run verification.`;
+          } else {
+            const filesLabel = syncRes.conflictFiles.join(', ') || '(unknown)';
+            effectiveFeedback = `${feedback}\n\n[Worktree Sync] Merge with latest "${plan.integrationBranch}" (${syncRes.newBaseCommit.slice(0, 12)}) hit conflicts outside allow_paths (${filesLabel}); please align your changes within allow_paths.`;
+          }
+        }
+
         const updated =
           deps.subtasksRepo.update(subtask.id, {
             status: 'changes_requested',
-            latestReviewFeedback: feedback,
+            ...(nextBaseCommit !== subtask.baseCommit ? { baseCommit: nextBaseCommit } : {}),
+            latestReviewFeedback: effectiveFeedback,
             updatedAt: timestamp,
           }) ?? subtask;
 
@@ -906,7 +948,7 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
             planId: plan.id,
             subtask: updated,
             verdict: 'request_changes',
-            reviewerFeedback: feedback,
+            reviewerFeedback: effectiveFeedback,
             mergedCommit: null,
           },
         });

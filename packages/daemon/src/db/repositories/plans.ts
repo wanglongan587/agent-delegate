@@ -42,6 +42,8 @@ export interface CreateExecutionPlanInput {
   integrationWorktreePath?: string | null;
   deliverySummary?: string | null;
   verificationNotes?: string | null;
+  prUrl?: string | null;
+  prNumber?: number | null;
   approvedAt?: string | null;
   mergedAt?: string | null;
   createdAt?: string;
@@ -61,6 +63,8 @@ export interface UpdateExecutionPlanInput {
   integrationWorktreePath?: string | null;
   deliverySummary?: string | null;
   verificationNotes?: string | null;
+  prUrl?: string | null;
+  prNumber?: number | null;
   approvedAt?: string | null;
   mergedAt?: string | null;
   updatedAt?: string;
@@ -70,7 +74,7 @@ const SELECT_EXECUTION_PLAN_COLUMNS = `
   id, workspace_id, planner_channel_id, requirement_card_id, planner_agent_id,
   title, summary, status, target_branch, base_ref, baseline_mode,
   dirty_snapshot_commit, integration_branch, integration_worktree_path,
-  delivery_summary, verification_notes, approved_at, merged_at, created_at, updated_at
+  delivery_summary, verification_notes, pr_url, pr_number, approved_at, merged_at, created_at, updated_at
 `;
 
 function mapExecutionPlanRow(row: Record<string, unknown>): ExecutionPlan {
@@ -97,6 +101,8 @@ function mapExecutionPlanRow(row: Record<string, unknown>): ExecutionPlan {
     ),
     deliverySummary: expectNullableString(row['delivery_summary'], 'delivery_summary'),
     verificationNotes: expectNullableString(row['verification_notes'], 'verification_notes'),
+    prUrl: expectNullableString(row['pr_url'], 'pr_url'),
+    prNumber: expectNullableInt(row['pr_number'], 'pr_number'),
     approvedAt: expectNullableString(row['approved_at'], 'approved_at'),
     mergedAt: expectNullableString(row['merged_at'], 'merged_at'),
     createdAt: expectString(row['created_at'], 'created_at'),
@@ -126,6 +132,8 @@ export class ExecutionPlansRepository {
       integrationWorktreePath: input.integrationWorktreePath ?? null,
       deliverySummary: input.deliverySummary ?? null,
       verificationNotes: input.verificationNotes ?? null,
+      prUrl: input.prUrl ?? null,
+      prNumber: input.prNumber ?? null,
       approvedAt: input.approvedAt ?? null,
       mergedAt: input.mergedAt ?? null,
       createdAt: input.createdAt ?? now,
@@ -137,8 +145,8 @@ export class ExecutionPlansRepository {
         id, workspace_id, planner_channel_id, requirement_card_id, planner_agent_id,
         title, summary, status, target_branch, base_ref, baseline_mode,
         dirty_snapshot_commit, integration_branch, integration_worktree_path,
-        delivery_summary, verification_notes, approved_at, merged_at, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        delivery_summary, verification_notes, pr_url, pr_number, approved_at, merged_at, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       parsed.id,
       parsed.workspaceId,
       parsed.plannerChannelId,
@@ -155,6 +163,8 @@ export class ExecutionPlansRepository {
       parsed.integrationWorktreePath,
       parsed.deliverySummary,
       parsed.verificationNotes,
+      parsed.prUrl ?? null,
+      parsed.prNumber ?? null,
       parsed.approvedAt,
       parsed.mergedAt,
       parsed.createdAt,
@@ -236,6 +246,8 @@ export class ExecutionPlansRepository {
         ...(patch.verificationNotes !== undefined
           ? { verificationNotes: patch.verificationNotes }
           : {}),
+        ...(patch.prUrl !== undefined ? { prUrl: patch.prUrl } : {}),
+        ...(patch.prNumber !== undefined ? { prNumber: patch.prNumber } : {}),
         ...(patch.approvedAt !== undefined ? { approvedAt: patch.approvedAt } : {}),
         ...(patch.mergedAt !== undefined ? { mergedAt: patch.mergedAt } : {}),
         updatedAt: patch.updatedAt ?? new Date().toISOString(),
@@ -246,7 +258,7 @@ export class ExecutionPlansRepository {
          SET requirement_card_id = ?, title = ?, summary = ?, status = ?,
              target_branch = ?, base_ref = ?, baseline_mode = ?, dirty_snapshot_commit = ?,
              integration_branch = ?, integration_worktree_path = ?, delivery_summary = ?,
-             verification_notes = ?, approved_at = ?, merged_at = ?, updated_at = ?
+             verification_notes = ?, pr_url = ?, pr_number = ?, approved_at = ?, merged_at = ?, updated_at = ?
          WHERE id = ?`,
         merged.requirementCardId,
         merged.title,
@@ -260,6 +272,8 @@ export class ExecutionPlansRepository {
         merged.integrationWorktreePath,
         merged.deliverySummary,
         merged.verificationNotes,
+        merged.prUrl ?? null,
+        merged.prNumber ?? null,
         merged.approvedAt,
         merged.mergedAt,
         merged.updatedAt,

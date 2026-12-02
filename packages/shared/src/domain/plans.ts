@@ -76,6 +76,8 @@ export const ExecutionPlanSchema = z
     integrationWorktreePath: NonEmptyStringSchema.nullable(),
     deliverySummary: z.string().nullable(),
     verificationNotes: z.string().nullable(),
+    prUrl: NonEmptyStringSchema.nullable().optional(),
+    prNumber: PositiveSafeIntSchema.nullable().optional(),
     approvedAt: IsoDateTimeSchema.nullable(),
     mergedAt: IsoDateTimeSchema.nullable(),
     createdAt: IsoDateTimeSchema,

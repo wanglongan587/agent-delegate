@@ -1,6 +1,8 @@
+import { createHash } from 'node:crypto';
 import {
   type AdapterDoctorStatus,
   type AdapterId,
+  type DoctorReport,
   type GroupRoom,
   type GroupRoutingDecision,
   GroupRoutingDecisionSchema,
@@ -21,9 +23,55 @@ export const DEFAULT_L1_ADAPTER_PREFERENCE: readonly AdapterId[] = [
   'opencode',
 ] as const;
 
+export const DEFAULT_L1_FAST_MODELS: Readonly<Partial<Record<AdapterId, string>>> = {
+  'claude-code': 'haiku',
+  codex: 'gpt-5.1-codex-mini',
+};
+
 export const DEFAULT_L2_TIMEOUT_MS = 5000;
-export const DEFAULT_L1_TIMEOUT_MS = 10_000;
+export const DEFAULT_L1_TIMEOUT_MS = 20_000;
+export const DEFAULT_MAX_WARM_L1_TURNS = 20;
 const MAX_SPEAKERS_PER_TURN = 2;
+
+export function buildL1RouterSessionId(roomId: string, adapterId: AdapterId): string {
+  const sanitized = roomId.replace(/[^A-Za-z0-9_-]/g, '_');
+  const needsHash = sanitized !== roomId || sanitized.length === 0 || sanitized.length > 56;
+  const roomPart = needsHash
+    ? `${sanitized.slice(0, 32) || 'room'}_${createHash('sha256').update(roomId).digest('hex').slice(0, 10)}`
+    : sanitized;
+  return `l1_warm_router_${roomPart}_${adapterId}`;
+}
+
+export function resolveL1RouterModel(input: {
+  readonly adapterId: AdapterId;
+  readonly doctorReport?: DoctorReport | null;
+  readonly explicitL1Model?: string;
+  readonly memberFallbackModel?: string;
+}): string | undefined {
+  if (input.explicitL1Model !== undefined && input.explicitL1Model.trim().length > 0) {
+    return input.explicitL1Model.trim();
+  }
+  const available =
+    input.doctorReport?.adapters.find((entry) => entry.adapterId === input.adapterId)
+      ?.availableModels ?? [];
+
+  if (input.adapterId === 'claude-code') {
+    const matchedHaiku = available.find((m) => /haiku/i.test(m));
+    return matchedHaiku ?? DEFAULT_L1_FAST_MODELS['claude-code'];
+  }
+  if (input.adapterId === 'codex') {
+    const matchedMini = available.find((m) => /mini|spark/i.test(m));
+    if (matchedMini !== undefined) {
+      return matchedMini;
+    }
+    return input.memberFallbackModel ?? DEFAULT_L1_FAST_MODELS['codex'];
+  }
+  const matchedFast = available.find((m) => /haiku|mini|flash|small|fast/i.test(m));
+  if (matchedFast !== undefined) {
+    return matchedFast;
+  }
+  return input.memberFallbackModel;
+}
 
 export interface GroupRouterL2Config {
   readonly endpointUrl: string;
@@ -41,7 +89,9 @@ export interface GroupRouterOptions {
   readonly fetchImpl?: typeof fetch;
   readonly l1AdapterId?: AdapterId;
   readonly l1AdapterPreference?: readonly AdapterId[];
+  readonly l1Model?: string;
   readonly l1TimeoutMs?: number;
+  readonly maxWarmL1Turns?: number;
 }
 
 export interface RouterMemberDescriptor {
@@ -63,6 +113,8 @@ export interface GroupRouteInput {
 export interface GroupRouteResult {
   readonly tier: GroupRoutingTier;
   readonly decision: GroupRoutingDecision;
+  readonly adapterId?: AdapterId | null;
+  readonly latencyMs?: number;
 }
 
 interface NormalizedRouterMember {
@@ -319,9 +371,22 @@ function detectRoutingScenarioMarker(messages: readonly Message[]): string | nul
   return null;
 }
 
+interface RoomL1SessionState {
+  readonly roomId: string;
+  readonly adapterId: AdapterId;
+  readonly sessionId: string;
+  nativeSessionId?: string;
+  turnCount: number;
+}
+
+const WARMUP_L1_PROMPT =
+  'Warm up silent group moderator session. Respond with strict JSON only: {"ready":true}';
+
 /**
  * 3-tier GroupRoom moderator router (`L0 -> L2 -> L1 -> deterministic fallback`) per `ADR 0005`.
- * Lazy on boot (0 spawns until an L1 call is actually needed).
+ * Lazy on boot (0 spawns until a multi-member GroupRoom explicitly warms up or routes via L1).
+ * Maintains isolated per-room warm sessions (`l1_warm_router_<roomId>_<adapterId>`) so persistent
+ * CLI drivers reuse the same OS process across turns with zero cross-room context bleed.
  */
 export class GroupRouter {
   private readonly driverRunService: DriverRunService | undefined;
@@ -331,13 +396,15 @@ export class GroupRouter {
   private readonly fetchImpl: typeof fetch;
   private readonly l1AdapterId: AdapterId | undefined;
   private readonly l1AdapterPreference: readonly AdapterId[];
+  private readonly l1Model: string | undefined;
   private readonly l1TimeoutMs: number;
+  private readonly maxWarmL1Turns: number;
 
   private disposed = false;
-  private l1Mutex: Promise<void> = Promise.resolve();
-  private readonly l1NativeSessionIds = new Map<AdapterId, string>();
+  private readonly roomL1Mutexes = new Map<string, Promise<void>>();
+  private readonly roomL1Sessions = new Map<string, RoomL1SessionState>();
   private readonly activeAbortControllers = new Set<AbortController>();
-  private readonly activeL1RunIds = new Set<string>();
+  private readonly activeL1RunIds = new Map<string, string>(); // runId -> roomId
   private readonly inflightTasks = new Set<Promise<unknown>>();
 
   constructor(options: GroupRouterOptions = {}) {
@@ -348,7 +415,9 @@ export class GroupRouter {
     this.fetchImpl = options.fetchImpl ?? globalThis.fetch;
     this.l1AdapterId = options.l1AdapterId;
     this.l1AdapterPreference = options.l1AdapterPreference ?? DEFAULT_L1_ADAPTER_PREFERENCE;
+    this.l1Model = options.l1Model;
     this.l1TimeoutMs = options.l1TimeoutMs ?? DEFAULT_L1_TIMEOUT_MS;
+    this.maxWarmL1Turns = Math.max(1, options.maxWarmL1Turns ?? DEFAULT_MAX_WARM_L1_TURNS);
   }
 
   private trackTask<T>(promise: Promise<T>): Promise<T> {
@@ -357,6 +426,25 @@ export class GroupRouter {
       this.inflightTasks.delete(promise);
     });
     return promise;
+  }
+
+  private roomL1Key(roomId: string, adapterId: AdapterId): string {
+    return `${roomId}::${adapterId}`;
+  }
+
+  private getOrCreateRoomL1State(roomId: string, adapterId: AdapterId): RoomL1SessionState {
+    const key = this.roomL1Key(roomId, adapterId);
+    let state = this.roomL1Sessions.get(key);
+    if (state === undefined) {
+      state = {
+        roomId,
+        adapterId,
+        sessionId: buildL1RouterSessionId(roomId, adapterId),
+        turnCount: 0,
+      };
+      this.roomL1Sessions.set(key, state);
+    }
+    return state;
   }
 
   private evaluateL0(
@@ -373,6 +461,7 @@ export class GroupRouter {
           shouldPauseForUser: true,
           reason: 'GroupRouter disposed.',
         },
+        adapterId: null,
       };
     }
 
@@ -386,6 +475,7 @@ export class GroupRouter {
             ? 'Room is paused for user.'
             : 'Auto-turn limit reached.',
         },
+        adapterId: null,
       };
     }
 
@@ -397,6 +487,7 @@ export class GroupRouter {
           shouldPauseForUser: true,
           reason: 'No enabled members in room.',
         },
+        adapterId: null,
       };
     }
 
@@ -420,6 +511,7 @@ export class GroupRouter {
             shouldPauseForUser: false,
             reason: 'Explicit @mention routing.',
           },
+          adapterId: null,
         };
       }
     }
@@ -434,6 +526,7 @@ export class GroupRouter {
             shouldPauseForUser: true,
             reason: 'Single-member room awaiting user input.',
           },
+          adapterId: null,
         };
       }
       return {
@@ -443,6 +536,7 @@ export class GroupRouter {
           shouldPauseForUser: false,
           reason: 'Single-member room.',
         },
+        adapterId: null,
       };
     }
 
@@ -511,7 +605,7 @@ export class GroupRouter {
       if (decision === null) {
         return null;
       }
-      return { tier: 'L2', decision };
+      return { tier: 'L2', decision, adapterId: null };
     } catch {
       // Never log or propagate apiKey/headers; fall through cleanly to L1.
       return null;
@@ -557,6 +651,8 @@ export class GroupRouter {
   }
 
   private async runL1Once(
+    roomId: string,
+    sessionId: string,
     adapterId: AdapterId,
     prompt: string,
     resumeNativeSessionId: string | undefined,
@@ -572,7 +668,6 @@ export class GroupRouter {
     if (this.driverRunService === undefined || this.disposed) {
       return null;
     }
-    const sessionId = `l1_warm_router_${adapterId}`;
     let runId: string;
     try {
       const created = await this.driverRunService.create(
@@ -597,7 +692,7 @@ export class GroupRouter {
       return null;
     }
 
-    this.activeL1RunIds.add(runId);
+    this.activeL1RunIds.set(runId, roomId);
     try {
       const completion = await this.driverRunService.waitForRun(runId);
       return {
@@ -615,13 +710,127 @@ export class GroupRouter {
     }
   }
 
-  private serializeL1<T>(fn: () => Promise<T>): Promise<T> {
-    const next = this.l1Mutex.then(fn, fn);
-    this.l1Mutex = next.then(
+  private serializeRoomL1<T>(roomId: string, fn: () => Promise<T>): Promise<T> {
+    const prev = this.roomL1Mutexes.get(roomId) ?? Promise.resolve();
+    const next = prev.then(fn, fn);
+    const settled = next.then(
       () => undefined,
       () => undefined,
     );
+    this.roomL1Mutexes.set(roomId, settled);
+    void settled.finally(() => {
+      if (this.roomL1Mutexes.get(roomId) === settled) {
+        this.roomL1Mutexes.delete(roomId);
+      }
+    });
     return next;
+  }
+
+  private async resetRoomL1SessionState(state: RoomL1SessionState): Promise<void> {
+    state.nativeSessionId = undefined;
+    state.turnCount = 0;
+    if (this.driverRunService !== undefined) {
+      await this.driverRunService.disposeSession(state.sessionId).catch(() => {});
+    }
+    if (state.adapterId === 'pi' && this.statePaths !== undefined) {
+      const piSandboxDir = resolveSandboxDir(this.statePaths, state.sessionId);
+      safeUnlinkPiSessionFile(piSandboxDir, this.statePaths.sandboxesDir);
+    }
+  }
+
+  /**
+   * Lazily warms up a persistent toolless L1 router session for a specific GroupRoom so subsequent
+   * turns hit the warm pooled CLI process. Safe no-op when L2 is configured, disposed, or no L1
+   * adapter is available. Never invoked on daemon startup.
+   */
+  async warmupRoom(
+    roomId: string,
+    opts?: { readonly adapterId?: AdapterId; readonly model?: string },
+  ): Promise<boolean> {
+    return this.trackTask(this.warmupRoomInternal(roomId, opts));
+  }
+
+  private async warmupRoomInternal(
+    roomId: string,
+    opts?: { readonly adapterId?: AdapterId; readonly model?: string },
+  ): Promise<boolean> {
+    if (this.driverRunService === undefined || this.disposed || this.l2Config !== undefined) {
+      return false;
+    }
+    const adapterId = opts?.adapterId ?? this.selectL1Adapter();
+    if (adapterId === null) {
+      return false;
+    }
+
+    return this.serializeRoomL1(roomId, async () => {
+      if (this.disposed) {
+        return false;
+      }
+      const state = this.getOrCreateRoomL1State(roomId, adapterId);
+      if (state.nativeSessionId !== undefined && state.turnCount < this.maxWarmL1Turns) {
+        return true;
+      }
+
+      const doctorReport = this.doctorService?.getCachedReport() ?? null;
+      const model = resolveL1RouterModel({
+        adapterId,
+        doctorReport,
+        explicitL1Model: opts?.model ?? this.l1Model,
+      });
+
+      const result = await this.runL1Once(
+        roomId,
+        state.sessionId,
+        adapterId,
+        WARMUP_L1_PROMPT,
+        undefined,
+        model,
+      );
+      if (result === null || result.status !== 'completed') {
+        return false;
+      }
+
+      const safeNativeId = parseSafeNativeSessionId(result.nativeSessionId);
+      if (safeNativeId !== null) {
+        state.nativeSessionId = safeNativeId;
+      }
+      state.turnCount = 1;
+      return true;
+    });
+  }
+
+  /**
+   * Aborts any in-flight L1 routing/warmup run for `roomId` and disposes all warm L1 CLI
+   * processes associated with that room.
+   */
+  async disposeRoom(roomId: string): Promise<void> {
+    if (this.driverRunService !== undefined) {
+      const aborts: Promise<unknown>[] = [];
+      for (const [runId, ownerRoomId] of this.activeL1RunIds.entries()) {
+        if (ownerRoomId === roomId) {
+          aborts.push(this.driverRunService.abort(runId).catch(() => {}));
+        }
+      }
+      if (aborts.length > 0) {
+        await Promise.allSettled(aborts);
+      }
+    }
+
+    const pendingMutex = this.roomL1Mutexes.get(roomId);
+    if (pendingMutex !== undefined) {
+      await pendingMutex.catch(() => {});
+    }
+
+    const statesToDispose: RoomL1SessionState[] = [];
+    for (const [key, state] of this.roomL1Sessions.entries()) {
+      if (state.roomId === roomId) {
+        statesToDispose.push(state);
+        this.roomL1Sessions.delete(key);
+      }
+    }
+    for (const state of statesToDispose) {
+      await this.resetRoomL1SessionState(state);
+    }
   }
 
   private async tryL1(
@@ -637,14 +846,22 @@ export class GroupRouter {
       return null;
     }
 
-    return this.serializeL1(async () => {
+    const roomId = input.room.id;
+    return this.serializeRoomL1(roomId, async () => {
       if (this.disposed) {
         return null;
       }
+      const state = this.getOrCreateRoomL1State(roomId, adapterId);
+
+      // Sliding window recycle: keep warm context compact by resetting after maxWarmL1Turns.
+      if (state.turnCount >= this.maxWarmL1Turns) {
+        await this.resetRoomL1SessionState(state);
+      }
+
       const marker = detectRoutingScenarioMarker(input.recentMessages);
       const prompt = buildModeratorPrompt(input.room, enabledMembers, input.recentMessages, marker);
-      const sessionId = `l1_warm_router_${adapterId}`;
-      const cachedNativeId = this.l1NativeSessionIds.get(adapterId);
+      const sessionId = state.sessionId;
+      const cachedNativeId = state.nativeSessionId;
       const piSandboxDir =
         adapterId === 'pi' && this.statePaths !== undefined
           ? resolveSandboxDir(this.statePaths, sessionId)
@@ -655,12 +872,29 @@ export class GroupRouter {
         hasPiSessionFile(piSandboxDir, this.statePaths.sandboxesDir);
       const hadPriorSession = cachedNativeId !== undefined || hadPiSessionFile;
 
-      const preferredModel =
+      const memberFallbackModel =
         enabledMembers.find(
-          (m) => m.agent.adapterId === adapterId && typeof m.agent.model === 'string' && m.agent.model.trim().length > 0,
+          (m) =>
+            m.agent.adapterId === adapterId &&
+            typeof m.agent.model === 'string' &&
+            m.agent.model.trim().length > 0,
         )?.agent.model ?? undefined;
+      const doctorReport = this.doctorService?.getCachedReport() ?? null;
+      const resolvedModel = resolveL1RouterModel({
+        adapterId,
+        doctorReport,
+        explicitL1Model: this.l1Model,
+        memberFallbackModel,
+      });
 
-      let result = await this.runL1Once(adapterId, prompt, cachedNativeId, preferredModel);
+      let result = await this.runL1Once(
+        roomId,
+        sessionId,
+        adapterId,
+        prompt,
+        cachedNativeId,
+        resolvedModel,
+      );
       if (result === null) {
         return null;
       }
@@ -673,12 +907,15 @@ export class GroupRouter {
         !isPolicyFailureCompletion(result) &&
         !this.disposed
       ) {
-        this.l1NativeSessionIds.delete(adapterId);
-        await this.driverRunService!.disposeSession(sessionId).catch(() => {});
-        if (piSandboxDir !== null && this.statePaths !== undefined) {
-          safeUnlinkPiSessionFile(piSandboxDir, this.statePaths.sandboxesDir);
-        }
-        result = await this.runL1Once(adapterId, prompt, undefined, preferredModel);
+        await this.resetRoomL1SessionState(state);
+        result = await this.runL1Once(
+          roomId,
+          sessionId,
+          adapterId,
+          prompt,
+          undefined,
+          resolvedModel,
+        );
         if (result === null) {
           return null;
         }
@@ -690,14 +927,15 @@ export class GroupRouter {
 
       const safeNativeId = parseSafeNativeSessionId(result.nativeSessionId);
       if (safeNativeId !== null) {
-        this.l1NativeSessionIds.set(adapterId, safeNativeId);
+        state.nativeSessionId = safeNativeId;
       }
+      state.turnCount += 1;
 
       const decision = sanitizeRoutingDecision(result.text, enabledIdSet);
       if (decision === null) {
         return null;
       }
-      return { tier: 'L1', decision };
+      return { tier: 'L1', decision, adapterId };
     });
   }
 
@@ -715,6 +953,7 @@ export class GroupRouter {
           shouldPauseForUser: true,
           reason: 'No enabled members in room.',
         },
+        adapterId: null,
       };
     }
 
@@ -738,6 +977,7 @@ export class GroupRouter {
         shouldPauseForUser: false,
         reason: 'Deterministic round-robin fallback.',
       },
+      adapterId: null,
     };
   }
 
@@ -746,6 +986,12 @@ export class GroupRouter {
   }
 
   private async routeInternal(input: GroupRouteInput): Promise<GroupRouteResult> {
+    const startedAtMs = Date.now();
+    const withLatency = (res: GroupRouteResult): GroupRouteResult => ({
+      ...res,
+      latencyMs: Math.max(0, Date.now() - startedAtMs),
+    });
+
     const enabledMembers = input.enabledMembers
       .map(normalizeRouterMember)
       .filter((m) => m.agent.enabled);
@@ -758,43 +1004,45 @@ export class GroupRouter {
     // Tier L0 (0ms deterministic fast filter)
     const l0 = this.evaluateL0(input, enabledMembers, enabledIdSet, latestMessage);
     if (l0 !== null) {
-      return l0;
+      return withLatency(l0);
     }
 
     // Tier L2 (optional direct HTTP LLM API)
     const l2 = await this.tryL2(input, enabledMembers, enabledIdSet);
     if (l2 !== null) {
-      return l2;
+      return withLatency(l2);
     }
     if (this.disposed) {
-      return {
+      return withLatency({
         tier: 'L0',
         decision: {
           nextSpeakerIds: [],
           shouldPauseForUser: true,
           reason: 'GroupRouter disposed.',
         },
-      };
+        adapterId: null,
+      });
     }
 
-    // Tier L1 (lazy warm toolless CLI session)
+    // Tier L1 (lazy warm per-room toolless CLI session)
     const l1 = await this.tryL1(input, enabledMembers, enabledIdSet);
     if (l1 !== null) {
-      return l1;
+      return withLatency(l1);
     }
     if (this.disposed) {
-      return {
+      return withLatency({
         tier: 'L0',
         decision: {
           nextSpeakerIds: [],
           shouldPauseForUser: true,
           reason: 'GroupRouter disposed.',
         },
-      };
+        adapterId: null,
+      });
     }
 
     // Tier Fallback (deterministic round-robin)
-    return this.deterministicFallback(enabledMembers, input.recentMessages, latestMessage);
+    return withLatency(this.deterministicFallback(enabledMembers, input.recentMessages, latestMessage));
   }
 
   abortAll(): void {
@@ -803,13 +1051,13 @@ export class GroupRouter {
       controller.abort();
     }
     if (this.driverRunService !== undefined) {
-      for (const runId of this.activeL1RunIds) {
+      for (const runId of this.activeL1RunIds.keys()) {
         void this.driverRunService.abort(runId).catch(() => {});
       }
     }
   }
 
   async whenIdle(): Promise<void> {
-    await Promise.allSettled([...this.inflightTasks, this.l1Mutex]);
+    await Promise.allSettled([...this.inflightTasks, ...this.roomL1Mutexes.values()]);
   }
 }

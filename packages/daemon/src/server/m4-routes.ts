@@ -46,7 +46,8 @@ export interface M4RouteDeps {
   readonly requirementExtractor: Pick<
     RequirementExtractor,
     'extract' | 'listBySourceRoom' | 'listByWorkspace' | 'get' | 'update' | 'handoff'
-  >;
+  > &
+    Partial<Pick<RequirementExtractor, 'extractWithMeta'>>;
   readonly defaultBodyMaxBytes?: number;
   readonly smallBodyMaxBytes?: number;
 }
@@ -296,8 +297,10 @@ export function createM4Routes(deps: M4RouteDeps): readonly DaemonRouteDefinitio
             'Extract requirement card request body must be a JSON object if provided.',
           );
         }
-        const card = await deps.requirementExtractor.extract(requireParam(ctx, 'id'), body);
-        ctx.sendJson(201, RequirementCardResponseSchema.parse({ card }));
+        const extracted = deps.requirementExtractor.extractWithMeta
+          ? await deps.requirementExtractor.extractWithMeta(requireParam(ctx, 'id'), body)
+          : { card: await deps.requirementExtractor.extract(requireParam(ctx, 'id'), body) };
+        ctx.sendJson(201, RequirementCardResponseSchema.parse(extracted));
       }),
     },
     {

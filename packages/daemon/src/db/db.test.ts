@@ -158,32 +158,52 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
       const store1 = new SqliteStore({ dbPath });
       try {
         const applied = store1.listAppliedMigrations();
-        assert.equal(applied.length, 1);
+        assert.equal(applied.length, DEFAULT_MIGRATIONS.length);
         assert.equal(applied[0]?.version, 1);
         assert.equal(applied[0]?.name, V1_INITIAL_SCHEMA_MIGRATION.name);
+        assert.equal(applied[1]?.version, 2);
+        assert.equal(applied[1]?.name, '0002_execution_plan_pr_fields');
 
         // Re-running migrations is a safe no-op
         const newlyApplied = store1.runMigrations(DEFAULT_MIGRATIONS);
         assert.deepEqual(newlyApplied, []);
 
-        // Failing migration v2 rolls back atomically (no leftover table or schema_migrations row)
+        // Failing migration v(N+1) rolls back atomically (no leftover table or schema_migrations row)
+        const nextVersion = DEFAULT_MIGRATIONS.length + 1;
         assert.throws(() => {
           store1.runMigrations([
             ...DEFAULT_MIGRATIONS,
             {
-              version: 2,
-              name: '0002_broken',
+              version: nextVersion,
+              name: `000${nextVersion}_broken`,
               sql: 'CREATE TABLE should_rollback (id INTEGER PRIMARY KEY); INVALID SQL SYNTAX;',
             },
           ]);
         });
-        assert.equal(store1.listAppliedMigrations().length, 1);
+        assert.equal(store1.listAppliedMigrations().length, DEFAULT_MIGRATIONS.length);
         assert.equal(
           store1.queryOne("SELECT name FROM sqlite_master WHERE name = 'should_rollback'"),
           null,
         );
       } finally {
         store1.close();
+      }
+
+      // Upgrading an existing V1-only database applies V2 non-destructively and preserves rows.
+      const upgradeDbPath = path.join(tmp, 'upgrade-v1-to-v2.sqlite');
+      const v1Only = new SqliteStore({ dbPath: upgradeDbPath, migrations: [V1_INITIAL_SCHEMA_MIGRATION] });
+      try {
+        assert.equal(v1Only.listAppliedMigrations().length, 1);
+        v1Only.repos.workspaces.create({ id: 'ws_mig', name: 'Mig WS' });
+      } finally {
+        v1Only.close();
+      }
+      const upgraded = new SqliteStore({ dbPath: upgradeDbPath });
+      try {
+        assert.equal(upgraded.listAppliedMigrations().length, DEFAULT_MIGRATIONS.length);
+        assert.equal(upgraded.repos.workspaces.findById('ws_mig')?.name, 'Mig WS');
+      } finally {
+        upgraded.close();
       }
 
       // Tampering with migration SQL triggers MigrationChecksumMismatchError
@@ -1021,7 +1041,7 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
 
       const verifyStore = new SqliteStore({ dbPath });
       try {
-        assert.equal(verifyStore.listAppliedMigrations().length, 1);
+        assert.equal(verifyStore.listAppliedMigrations().length, DEFAULT_MIGRATIONS.length);
         const events = verifyStore.repos.eventsLog.listAfterSeq(0);
         assert.equal(events.length, 8);
         assert.equal(fs.lstatSync(dbPath).mode & 0o777, PRIVATE_FILE_MODE);

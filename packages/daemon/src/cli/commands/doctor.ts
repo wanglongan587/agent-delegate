@@ -7,8 +7,12 @@ import { describeDaemonHttpError, resolveDaemonTarget } from './m5-shared.js';
 export const DOCTOR_HTTP_TIMEOUT_MS = 130_000;
 
 function formatDoctorReport(report: DoctorReport): string {
+  const readySuffix =
+    report.readyAdapterCount !== undefined && report.totalAdapterCount !== undefined
+      ? ` adapters=${report.readyAdapterCount}/${report.totalAdapterCount}`
+      : '';
   const lines: string[] = [
-    `doctor ok=${report.ok} scannedAt=${report.scannedAt} host=${report.host.platform}/${report.host.arch}${report.host.isWsl ? ' (wsl)' : ''} node=${report.host.nodeVersion}`,
+    `doctor ok=${report.ok}${readySuffix} scannedAt=${report.scannedAt} host=${report.host.platform}/${report.host.arch}${report.host.isWsl ? ' (wsl)' : ''} node=${report.host.nodeVersion}`,
     `supervisorBackend=${report.supervisorBackend} sqliteWal=${report.sqliteWal} stateDir=${report.stateDir}`,
     `git: ${report.git.installed ? `installed (${report.git.version ?? 'unknown version'})` : `MISSING${report.git.error ? ` - ${report.git.error}` : ''}`}`,
   ];

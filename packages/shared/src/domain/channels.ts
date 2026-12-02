@@ -102,6 +102,7 @@ export const MessageMetadataSchema = z.object({
   mentionedAgentIds: z.array(EntityIdSchema).optional(),
   mentionedSkillIds: z.array(EntityIdSchema).optional(),
   inspectedFiles: z.array(NonEmptyStringSchema).optional(),
+  thinking: z.string().optional(),
   planId: EntityIdSchema.optional(),
   permissionRequestId: EntityIdSchema.optional(),
   requirementCardId: EntityIdSchema.optional(),

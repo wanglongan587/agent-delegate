@@ -55,6 +55,7 @@ import type { CodexQuotaClient } from '../doctor/codex-quota-client.js';
 import type { DoctorService } from '../doctor/doctor-service.js';
 import {
   buildDeltaTranscript,
+  extractThinkingText,
   hasPiSessionFile,
   isPolicyFailureCompletion,
   safeUnlinkPiSessionFile,
@@ -2230,11 +2231,13 @@ export class DagOrchestrator {
       const latestChannel = this.channelsRepo.findById(rawChannel.id);
       const currentPlanId =
         latestChannel?.type === 'planner' ? (latestChannel.activePlanId ?? plan?.id) : plan?.id;
+      const thinking = extractThinkingText(completion.events);
       const metadata: MessageMetadata = {
         runId: completion.runId,
         adapterId: completion.adapterId,
         ...(plannerAgent.model !== null ? { model: plannerAgent.model } : {}),
         ...(currentPlanId !== null && currentPlanId !== undefined ? { planId: currentPlanId } : {}),
+        ...(thinking !== undefined ? { thinking } : {}),
       };
       const agentMessage = this.messagesRepo.create({
         channelId: rawChannel.id,

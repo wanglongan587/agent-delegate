@@ -147,7 +147,7 @@ describe('F20 DoctorService', () => {
     }
   });
 
-  it('marks ok=false when an adapter is missing (installed:false + error) or git is absent', async () => {
+  it('marks ok=true when git and >=1 adapter are healthy (distinguishing readyAdapterCount/totalAdapterCount), and ok=false when 0 adapters or git are available', async () => {
     const tmp = makeTempDir('ad-doctor-missing-');
     try {
       const registry = new DriverRegistry();
@@ -166,11 +166,33 @@ describe('F20 DoctorService', () => {
         probeCwd: tmp,
       });
       const report = await service.scan();
-      assert.equal(report.ok, false);
+      assert.equal(report.ok, true);
+      assert.equal(report.readyAdapterCount, 3);
+      assert.equal(report.totalAdapterCount, 4);
       const codex = report.adapters.find((a) => a.adapterId === 'codex');
       assert.equal(codex?.installed, false);
       assert.equal(codex?.error, 'codex: ENOENT');
       assert.equal(codex?.executablePath, null);
+
+      // All 4 adapters missing → ok=false, readyAdapterCount=0.
+      const noneInstalled = new DriverRegistry();
+      for (const id of ADAPTER_IDS) {
+        noneInstalled.register(makeStubDriver(id, { installed: false, error: `${id}: ENOENT` }));
+      }
+      const noneService = new DoctorService({
+        registry: noneInstalled,
+        quotaClient: new CodexQuotaClient({ env: {} }),
+        stateDir: tmp,
+        supervisorBackend: 'process_group',
+        sqliteWal: true,
+        env: { PATH: process.env['PATH'] ?? '' },
+        userHomeDir: tmp,
+        probeCwd: tmp,
+      });
+      const noneReport = await noneService.scan();
+      assert.equal(noneReport.ok, false);
+      assert.equal(noneReport.readyAdapterCount, 0);
+      assert.equal(noneReport.totalAdapterCount, 4);
 
       // Git missing → ok=false even with all adapters installed.
       const allOk = new DriverRegistry();

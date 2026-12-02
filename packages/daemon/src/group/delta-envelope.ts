@@ -489,6 +489,27 @@ export function extractInspectedFiles(
   return out;
 }
 
+export const MAX_PERSISTED_THINKING_CHARS = 65_536;
+
+/**
+ * Extracts and concatenates `thinking_delta` canonical events from a completed turn for
+ * persistence in `Message.metadata.thinking`. Returns `undefined` if no non-empty thinking text.
+ */
+export function extractThinkingText(events: readonly CanonicalAgentEvent[]): string | undefined {
+  let acc = '';
+  for (const ev of events) {
+    if (ev.type === 'thinking_delta' && ev.delta.length > 0) {
+      acc += ev.delta;
+      if (acc.length > MAX_PERSISTED_THINKING_CHARS) {
+        acc = `${acc.slice(0, MAX_PERSISTED_THINKING_CHARS - 12)}\n...[truncated]`;
+        break;
+      }
+    }
+  }
+  const trimmed = acc.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
 function isContainedNonRoot(parentDir: string, childPath: string): boolean {
   const resolvedParent = path.resolve(parentDir);
   const resolvedChild = path.resolve(childPath);
@@ -874,11 +895,13 @@ export class DeltaEnvelopeRunner {
     }
 
     const inspectedFiles = extractInspectedFiles(completion.events, input.workspace.repoPath);
+    const thinking = extractThinkingText(completion.events);
     const metadata: MessageMetadata = {
       runId: completion.runId,
       adapterId: completion.adapterId,
       ...(input.agent.model !== null ? { model: input.agent.model } : {}),
       ...(inspectedFiles.length > 0 ? { inspectedFiles } : {}),
+      ...(thinking !== undefined ? { thinking } : {}),
     };
 
     const agentMessage = this.messagesRepo.create({

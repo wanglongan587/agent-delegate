@@ -431,6 +431,8 @@ export class DoctorService {
       }
     }
 
+    const readyAdapterCount = countReadyAdapters(enriched);
+    const totalAdapterCount = enriched.length;
     const ok = computeDoctorOk({ git, adapters: enriched });
     return DoctorReportSchema.parse({
       ok,
@@ -441,14 +443,29 @@ export class DoctorService {
       stateDir: this.stateDir,
       git,
       adapters: enriched,
+      readyAdapterCount,
+      totalAdapterCount,
     });
   }
 }
 
 /**
- * `ok` ⇔ git is installed, exactly the 4 canonical adapters are reported, and every adapter is
- * installed without a probe error. Authentication state is intentionally NOT part of `ok`
- * (drivers under an isolated HOME legitimately report `unauthenticated`/`unknown`).
+ * Counts adapters that are installed and completed probing without an error.
+ */
+export function countReadyAdapters(adapters: readonly AdapterDoctorStatus[]): number {
+  let ready = 0;
+  for (const entry of adapters) {
+    if (entry.installed && entry.error === undefined) {
+      ready += 1;
+    }
+  }
+  return ready;
+}
+
+/**
+ * `ok` ⇔ git is installed, all 4 canonical adapters are reported, and at least 1 adapter is
+ * installed without a probe error. Real workstations typically install 1–2 CLIs rather than all 4;
+ * per-adapter availability is surfaced via `readyAdapterCount / totalAdapterCount`.
  */
 export function computeDoctorOk(input: {
   readonly git: GitDoctorStatus;
@@ -460,7 +477,7 @@ export function computeDoctorOk(input: {
   if (input.adapters.length !== 4) {
     return false;
   }
-  return input.adapters.every((a) => a.installed && a.error === undefined);
+  return countReadyAdapters(input.adapters) >= 1;
 }
 
 function pathLikeBinary(binary: string): boolean {

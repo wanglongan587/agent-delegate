@@ -533,20 +533,16 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
       assert.equal(prOut.prNumber, 42);
       assert.equal(prInvocations.length, 2);
 
-      // mergePlan fails with 409 DIRTY_WORKING_TREE while main repo has uncommitted README.md; clean it & merge!
-      await assert.rejects(
-        () => planService.mergePlan(plan.id),
-        (err: unknown) =>
-          err instanceof DaemonServiceError &&
-          err.statusCode === 409 &&
-          err.code === 'DIRTY_WORKING_TREE',
-      );
-
-      gitSync(repoPath, ['checkout', '--', 'README.md']);
+      // Phase 2: dirty_snapshot mergePlan applies ONLY net plan delta (src/app.ts) onto main
+      // directly while preserving disjoint uncommitted README.md WIP untouched!
+      const wipBeforeMerge = fs.readFileSync(path.join(repoPath, 'README.md'), 'utf8');
       const merged = await planService.mergePlan(plan.id, { strategy: 'merge_commit', cleanupWorktrees: true });
       assert.equal(merged.plan.status, 'merged');
       assert.equal(fs.existsSync(approved.integrationWorktree.worktreePath), false);
       assert.equal((store.repos.channels.findById(ch.id) as PlannerChannel).activePlanId, null);
+      assert.equal(fs.readFileSync(path.join(repoPath, 'README.md'), 'utf8'), wipBeforeMerge);
+      assert.equal(fs.existsSync(path.join(repoPath, 'src', 'app.ts')), true);
+      gitSync(repoPath, ['checkout', '--', 'README.md']);
 
       // Cancel a separate awaiting_approval plan cleanly
       const plan2 = store.repos.executionPlans.create({

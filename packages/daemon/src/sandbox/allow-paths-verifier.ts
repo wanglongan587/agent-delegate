@@ -3101,8 +3101,20 @@ function buildGitRefsDigestExcludingSiblingWorktrees(
   gitDir: string,
   gitCommonDir: string,
   gitTopLevel: string,
+  preOwnedByOtherCheckouts?: ReadonlySet<string> | null,
 ): string {
-  const ownedByOtherCheckouts = collectOtherCheckoutBranchRefs(gitTopLevel, gitDir, gitCommonDir) ?? new Set<string>();
+  const postOwned = collectOtherCheckoutBranchRefs(gitTopLevel, gitDir, gitCommonDir);
+  let ownedByOtherCheckouts: Set<string>;
+  if (postOwned === null || preOwnedByOtherCheckouts === null) {
+    ownedByOtherCheckouts = new Set<string>();
+  } else {
+    ownedByOtherCheckouts = new Set<string>(postOwned);
+    if (preOwnedByOtherCheckouts !== undefined) {
+      for (const branch of preOwnedByOtherCheckouts) {
+        ownedByOtherCheckouts.add(branch);
+      }
+    }
+  }
   const refEntries = parseForEachRefEntries(forEachRefStdout);
   const extraRefs = collectRefsDigestExtraEntries(gitDir, gitCommonDir);
   const heads = new Map<string, string>();
@@ -3119,6 +3131,32 @@ function buildGitRefsDigestExcludingSiblingWorktrees(
     heads,
     ownedByOtherCheckouts,
   );
+}
+
+function scopedRefsDigestsMatch(
+  baselineScope: ScopedRefsDigest,
+  currentScope: ScopedRefsDigest,
+): boolean {
+  if (baselineScope.isLegacy || baselineScope.heads === null || currentScope.heads === null) {
+    return false;
+  }
+  if (baselineScope.hex !== currentScope.hex) {
+    return false;
+  }
+  const ownedEitherTime = new Set([
+    ...baselineScope.ownedByOtherCheckouts,
+    ...currentScope.ownedByOtherCheckouts,
+  ]);
+  const allHeads = new Set([...baselineScope.heads.keys(), ...currentScope.heads.keys()]);
+  for (const head of allHeads) {
+    if (ownedEitherTime.has(head)) {
+      continue;
+    }
+    if (baselineScope.heads.get(head) !== currentScope.heads.get(head)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /**
@@ -3783,6 +3821,7 @@ async function captureWorkspaceBaselineInternal(
     }
     await assertWorkspaceSafetyScanComplete(nestedScan, gitTopLevel, 'GIT_COMMAND_FAILED');
 
+    const preOwnedByOtherCheckouts = collectOtherCheckoutBranchRefs(gitTopLevel, gitDir, gitCommonDir);
     const [headRes, statusStdout, forEachRefStdout] = await Promise.all([
       execGitRaw(gitTopLevel, ['rev-parse', '--verify', 'HEAD']),
       execGitOrThrow(gitTopLevel, ['status', '--porcelain=v1', '-z', '-uall']),
@@ -3800,6 +3839,7 @@ async function captureWorkspaceBaselineInternal(
       gitDir,
       gitCommonDir,
       gitTopLevel,
+      preOwnedByOtherCheckouts,
     );
 
     const parsedRecords = parseGitStatusPorcelainZ(statusStdout);
@@ -4509,20 +4549,37 @@ export async function verifyAllowPaths(
       const currentScope = parseScopedRefsDigest(currentRefsDigest);
       let refsMatched = false;
       if (!baselineScope.isLegacy && currentScope.heads !== null && baselineScope.heads !== null) {
-        const ownedEitherTime = new Set([
-          ...baselineScope.ownedByOtherCheckouts,
-          ...currentScope.ownedByOtherCheckouts,
-        ]);
-        refsMatched = baselineScope.hex === currentScope.hex;
-        if (refsMatched) {
-          const allHeads = new Set([...baselineScope.heads.keys(), ...currentScope.heads.keys()]);
-          for (const head of allHeads) {
-            if (ownedEitherTime.has(head)) {
-              continue;
-            }
-            if (baselineScope.heads.get(head) !== currentScope.heads.get(head)) {
-              refsMatched = false;
-              break;
+        refsMatched = scopedRefsDigestsMatch(baselineScope, currentScope);
+        // Transient sibling worktree operations (`git worktree add -b` creates `refs/heads/<branch>`
+        // and a brief `.lock` file right before registering `.git/worktrees/<id>/HEAD`, and
+        // `git worktree remove` unregisters the worktree right before `git branch -D`). Because
+        // the agent turn has already finished before `verifyAllowPaths`, briefly re-sampling on
+        // mismatch lets concurrent sibling worktree operations settle without weakening detection
+        // of static unauthorized mutations (branches, tags, loose/pseudo refs).
+        if (!refsMatched) {
+          const gitDirNow = current.gitDir ?? baselineGitDir;
+          if (gitDirNow !== null) {
+            const commonDirNow = current.gitCommonDir ?? baselineGitCommonDir ?? gitDirNow;
+            for (const delayMs of [40, 120]) {
+              await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
+              const preOwned = collectOtherCheckoutBranchRefs(gitTopLevel, gitDirNow, commonDirNow);
+              const forEachRefRetry = await execGitOrThrow(gitTopLevel, [
+                'for-each-ref',
+                '--sort=refname',
+                '--format=%(refname)%00%(objectname)%00%(symref)%00',
+              ]);
+              const retryDigest = buildGitRefsDigestExcludingSiblingWorktrees(
+                forEachRefRetry,
+                gitDirNow,
+                commonDirNow,
+                gitTopLevel,
+                preOwned,
+              );
+              const retryScope = parseScopedRefsDigest(retryDigest);
+              if (scopedRefsDigestsMatch(baselineScope, retryScope)) {
+                refsMatched = true;
+                break;
+              }
             }
           }
         }

@@ -213,6 +213,7 @@ export type ListRoomTemplatesResponse = z.infer<typeof ListRoomTemplatesResponse
 export const InitPresetsRequestSchema = z
   .object({
     forceRefreshAdapters: z.boolean().default(false),
+    rebindDisabledPresets: z.boolean().default(false),
   })
   .optional();
 export type InitPresetsRequest = z.infer<typeof InitPresetsRequestSchema>;

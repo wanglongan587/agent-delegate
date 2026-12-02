@@ -1006,6 +1006,7 @@ export class PlanService {
           targetBranch: plan.targetBranch,
           integrationBranch: plan.integrationBranch,
           integrationWorktreePath: plan.integrationWorktreePath,
+          dirtySnapshotCommit: plan.dirtySnapshotCommit,
           strategy: body.strategy,
           ...(body.commitMessage !== undefined ? { commitMessage: body.commitMessage } : {}),
           cleanupWorktrees: body.cleanupWorktrees,
@@ -1169,18 +1170,38 @@ export class PlanService {
         rethrowWorktreeError(err);
       }
 
-      let updatedPlan = plan;
       if (body.cleanupWorktrees) {
         for (const st of this.subtasksRepo.listByPlan(plan.id)) {
           await this.orchestrator.disposeSubtaskSession(st);
         }
-        const timestamp = this.now();
-        updatedPlan =
+      }
+
+      const timestamp = this.now();
+      const { updatedPlan, updatedChannel } = this.store.withTransaction(() => {
+        const nextPlan =
           this.executionPlansRepo.update(plan.id, {
-            integrationWorktreePath: null,
-            integrationBranch: null,
+            prUrl: prRes.prUrl,
+            prNumber: prRes.prNumber,
+            ...(body.cleanupWorktrees
+              ? {
+                  integrationWorktreePath: null,
+                  integrationBranch: null,
+                }
+              : {}),
             updatedAt: timestamp,
           }) ?? plan;
+
+        let nextCh = null;
+        if (body.cleanupWorktrees) {
+          const ch = this.channelsRepo.findById(plan.plannerChannelId);
+          if (ch !== null && ch.type === 'planner' && ch.activePlanId === plan.id) {
+            nextCh = this.channelsRepo.update(ch.id, { activePlanId: null, updatedAt: timestamp });
+          }
+        }
+        return { updatedPlan: nextPlan, updatedChannel: nextCh };
+      });
+
+      if (body.cleanupWorktrees) {
         for (const cleanedPath of prRes.cleanedWorktreePaths) {
           this.eventBus.publish({
             event_type: 'worktree.cleaned',
@@ -1194,16 +1215,27 @@ export class PlanService {
             },
           });
         }
+      }
+
+      this.eventBus.publish({
+        event_type: 'plan.updated',
+        workspace_id: updatedPlan.workspaceId,
+        channel_id: updatedPlan.plannerChannelId,
+        created_at: timestamp,
+        payload: {
+          plan: updatedPlan,
+          updatedSubtaskIds: [],
+          cancelledSubtaskIds: [],
+        },
+      });
+
+      if (updatedChannel !== null) {
         this.eventBus.publish({
-          event_type: 'plan.updated',
-          workspace_id: updatedPlan.workspaceId,
-          channel_id: updatedPlan.plannerChannelId,
+          event_type: 'channel.updated',
+          workspace_id: updatedChannel.workspaceId,
+          channel_id: updatedChannel.id,
           created_at: timestamp,
-          payload: {
-            plan: updatedPlan,
-            updatedSubtaskIds: [],
-            cancelledSubtaskIds: [],
-          },
+          payload: { channel: updatedChannel },
         });
       }
 
@@ -1568,6 +1600,7 @@ export class PlanService {
     try {
       const diff = await this.worktreeManager.getSubtaskDiff({
         ...(workspace.repoPath !== null ? { repoPath: workspace.repoPath } : {}),
+        subtaskId: subtask.id,
         integrationWorktreePath: plan.integrationWorktreePath,
         subtaskWorktreePath: subtask.subtaskWorktreePath,
         subtaskBranch: subtask.subtaskBranch,

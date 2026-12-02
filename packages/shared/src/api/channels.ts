@@ -220,8 +220,12 @@ export const ExtractRequirementCardRequestSchema = z
   .optional();
 export type ExtractRequirementCardRequest = z.infer<typeof ExtractRequirementCardRequestSchema>;
 
+export const RequirementCardExtractionModeSchema = z.enum(['llm', 'fallback']);
+export type RequirementCardExtractionMode = z.infer<typeof RequirementCardExtractionModeSchema>;
+
 export const RequirementCardResponseSchema = z.object({
   card: RequirementCardSchema,
+  extractionMode: RequirementCardExtractionModeSchema.optional(),
 });
 export type RequirementCardResponse = z.infer<typeof RequirementCardResponseSchema>;
 

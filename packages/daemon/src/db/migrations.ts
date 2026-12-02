@@ -450,7 +450,21 @@ export const V1_INITIAL_SCHEMA_MIGRATION: SqliteMigration = {
   sql: V1_INITIAL_SCHEMA_SQL,
 };
 
-export const DEFAULT_MIGRATIONS: readonly SqliteMigration[] = [V1_INITIAL_SCHEMA_MIGRATION];
+export const V2_EXECUTION_PLAN_PR_FIELDS_SQL = `
+ALTER TABLE execution_plans ADD COLUMN pr_url TEXT CHECK (pr_url IS NULL OR length(trim(pr_url)) > 0);
+ALTER TABLE execution_plans ADD COLUMN pr_number INTEGER CHECK (pr_number IS NULL OR pr_number > 0);
+`;
+
+export const V2_EXECUTION_PLAN_PR_FIELDS_MIGRATION: SqliteMigration = {
+  version: 2,
+  name: '0002_execution_plan_pr_fields',
+  sql: V2_EXECUTION_PLAN_PR_FIELDS_SQL,
+};
+
+export const DEFAULT_MIGRATIONS: readonly SqliteMigration[] = [
+  V1_INITIAL_SCHEMA_MIGRATION,
+  V2_EXECUTION_PLAN_PR_FIELDS_MIGRATION,
+];
 
 function hasSchemaMigrationsTable(store: SqliteStoreLike): boolean {
   const row = store.queryOne<Record<string, unknown>>(

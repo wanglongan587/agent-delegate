@@ -5,7 +5,11 @@ import {
   AdapterIdSchema,
   ProcessBackendSchema,
 } from '../domain/enums.js';
-import { IsoTimestampSchema, NonEmptyStringSchema } from '../domain/primitives.js';
+import {
+  IsoTimestampSchema,
+  NonEmptyStringSchema,
+  NonNegativeSafeIntSchema,
+} from '../domain/primitives.js';
 import { DriverCapabilitiesSchema } from './capabilities.js';
 import { QuotaSnapshotSchema } from './quota.js';
 
@@ -49,6 +53,8 @@ export const DoctorReportSchema = z.object({
   stateDir: NonEmptyStringSchema,
   git: GitDoctorStatusSchema,
   adapters: z.array(AdapterDoctorStatusSchema),
+  readyAdapterCount: NonNegativeSafeIntSchema.optional(),
+  totalAdapterCount: NonNegativeSafeIntSchema.optional(),
 });
 export type DoctorReport = z.infer<typeof DoctorReportSchema>;
 
