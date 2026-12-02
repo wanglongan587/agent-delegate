@@ -36,6 +36,8 @@ jobs:
         run: pnpm -r typecheck
       - name: Run unit & compliance tests
         run: pnpm -r test
+      - name: Run real-CLI smoke script self-test
+        run: node --disable-warning=ExperimentalWarning scripts/real-cli-smoke.mjs --self-test
       - name: Run Wave 1 E2E suites
         run: env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS node --disable-warning=ExperimentalWarning tests/e2e/run-e2e.mjs --tier all
       - name: Run Wave 2 E2E suites

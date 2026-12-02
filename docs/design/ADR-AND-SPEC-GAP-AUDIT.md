@@ -1,68 +1,70 @@
-# ADR 与设计文档核对及当前能力缺口基线（`main@0f0f22e`）
+# ADR 与设计文档核对及整改验收台账（基线 `0f0f22e` → Phase 1–4 收官）
 
-> 本文档于 2026-12-01 整理入库，作为下一阶段「按 ADR 与原始设计补齐可运行能力与修正交互」的统一对照基线。
-> 本次仅补齐缺失/被删除的设计与决策文档，未修改任何业务代码。
+> 本文档最初于 2026-12-01 基于 `main@0f0f22e` 整理入库，记录 ADR/SPEC 与当时实现之间的核心缺口；
+> 现对照已合入的 **Phase 0（`3061fe5`）**、**Phase 1（`95c2b19`）**、**Phase 2（`9ac3639`）**、**Phase 3（`15e9ed9`）** 及收官 **Phase 4（`fix/phase-4-real-cli-smoke-and-docs`）** 如实更新各项偏移的整改状态与源码证据。
 
 ---
 
-## 1. 虚拟机与代码仓 ADR / 设计文档完整核对结果
+## 1. 仓库 ADR / 设计文档完整核对结果
 
-| 文档 | 原始来源 | `main@0f0f22e` 状态 | 本次处理 |
+| 文档 | 原始来源 | 初始 `0f0f22e` 状态 | 当前状态与处理 |
 |---|---|---|---|
-| `docs/adr/0001-typescript-isomorphic-monorepo-with-builtin-sqlite.md` | `2536c07` | ✅ 已在仓，与虚拟机字节完全一致 | 保持原样 |
-| `docs/adr/0002-local-cli-planner-via-reactive-mcp-and-deterministic-dag.md` | `2536c07` | ✅ 已在仓，与虚拟机字节完全一致 | 保持原样 |
-| `docs/adr/0003-bidirectional-cli-drivers-and-external-sandbox-injection.md` | `2536c07` | ✅ 已在仓，与虚拟机字节完全一致 | 保持原样 |
-| `docs/adr/0004-two-tier-git-worktrees-with-planner-integration-branch.md` | `2536c07` | ✅ 已在仓，与虚拟机字节完全一致 | 保持原样 |
-| `docs/adr/0005-tiered-group-routing-and-delta-session-envelopes.md` | `2536c07` | ✅ 已在仓，与虚拟机字节完全一致 | 保持原样 |
-| `GLOSSARY.md` | `2536c07` | ✅ 已在仓，与虚拟机字节完全一致 | 保持原样 |
-| `SPEC.md` | `2536c07` | ⚠️ **`cf410f9` 修改了 3 处原文**（见第 2 节） | 原始未改版归档至 `docs/design/SPEC-v2-original.md` |
-| `PROJECT.md` | `0fc05b0`（Wave 1 + Wave 2 架构与契约蓝图） | ❌ **`cf410f9` 从 `main` 删除** | 恢复至 `docs/design/PROJECT.md` |
-| `TEST_INFRA.md` | `0fc05b0`（黑盒 E2E 测试底座设计） | ❌ **`cf410f9` 从 `main` 删除** | 恢复至 `docs/design/TEST_INFRA.md` |
-| `TEST_READY.md` | `0fc05b0`（276 条 E2E 验收规格） | ❌ **`cf410f9` 从 `main` 删除** | 恢复至 `docs/design/TEST_READY.md` |
-| `HANDOFF.md` | `0fc05b0`（里程碑收口、已知限制、环境记录） | ❌ **`cf410f9` 从 `main` 删除** | 恢复至 `docs/design/HANDOFF.md` |
-| `W2_M0..M6_CLOSEOUT.md` & `KNOWN_LIMITATIONS.md` | `0fc05b0` 快照归档 | ❌ **`cf410f9` 删除快照后不可见** | 解压归档至 `docs/design/closeout/` |
-
-> 说明：`packages/daemon/src/index.test.ts` 在 `cf410f9` 中新增了校验，禁止在仓库**根目录**放回 `PROJECT.md`、`HANDOFF.md`、`TEST_INFRA.md`、`TEST_READY.md`；因此上述丢失设计文档统一归档在 `docs/design/` 下，既完整保留历史设计与决策上下文，又不破坏既有单元测试约束。
+| `docs/adr/0001-typescript-isomorphic-monorepo-with-builtin-sqlite.md` | `2536c07` | ✅ 已在仓，字节完全一致 | 保持只读原样（SHA-1 门禁锁定） |
+| `docs/adr/0002-local-cli-planner-via-reactive-mcp-and-deterministic-dag.md` | `2536c07` | ✅ 已在仓，字节完全一致 | 保持只读原样（SHA-1 门禁锁定） |
+| `docs/adr/0003-bidirectional-cli-drivers-and-external-sandbox-injection.md` | `2536c07` | ✅ 已在仓，字节完全一致 | 保持只读原样（SHA-1 门禁锁定） |
+| `docs/adr/0004-two-tier-git-worktrees-with-planner-integration-branch.md` | `2536c07` | ✅ 已在仓，字节完全一致 | 保持只读原样（SHA-1 门禁锁定） |
+| `docs/adr/0005-tiered-group-routing-and-delta-session-envelopes.md` | `2536c07` | ✅ 已在仓，字节完全一致 | 保持只读原样（SHA-1 门禁锁定） |
+| `docs/adr/0006-zero-native-workbench-and-runtime-refinements.md` | Phase 4 新增 | — | ✅ **已新增**：正式记账零原生前端/Daemon 选型、常驻进程池、`mcp-stdio-bridge.mjs`、`dirty_snapshot` 净增量与返工基线同步、L1 滑窗路由与 v0.2 延后项 |
+| `GLOSSARY.md` | `2536c07` | ✅ 已在仓，字节完全一致 | 保持只读原样（SHA-1 门禁锁定） |
+| `SPEC.md` | `2536c07` | ⚠️ `cf410f9` 修改了 3 处原文 | ✅ **已对齐**：原始未改版归档于 `docs/design/SPEC-v2-original.md`；`95c2b19` 补回第 163 行 `<100` 行 `mcp-stdio-bridge.mjs` 要求，其余两处零原生技术栈拍板经 **ADR 0006** 正式记账 |
+| `PROJECT.md` / `TEST_INFRA.md` / `TEST_READY.md` / `HANDOFF.md` / `closeout/` | `0fc05b0` | ❌ `cf410f9` 从根目录删除 | ✅ 已完整归档至 `docs/design/`（`594e635`），不违反 `packages/daemon/src/index.test.ts` 根目录清理门禁 |
 
 ---
 
-## 2. `SPEC.md` 被 `cf410f9` 反向改写的 3 处原文
+## 2. `SPEC.md` 相对 `docs/design/SPEC-v2-original.md` 的 3 处差异最终处理结论
 
-对照 `docs/design/SPEC-v2-original.md`（`2536c07`）与当前根目录 `SPEC.md`：
-
-1. **第 116 行（Daemon HTTP 框架）**：
-   - 原文：`Fastify`（或 `Hono` Node 适配）+ `ws` + `@modelcontextprotocol/sdk` + `node:sqlite`
-   - 改后：`node:http` + `DaemonRouter` + `ws` + `@modelcontextprotocol/sdk` + `node:sqlite`
-2. **第 117 行（Web 前端技术栈）**：
-   - 原文：`React 19` + `Vite` + `TypeScript` + `Tailwind CSS` + `shadcn/ui` + `Zustand` + `@xyflow/react` + `@git-diff-view/react`
-   - 改后：`React 19` + `TypeScript` + `esbuild-wasm` + 原生 CSS 变量 + 自研 `ui/*` 组件 + `Zustand` + `@xyflow/react` + `@git-diff-view/react`
-3. **第 163 行（Stdio MCP 转发桥接）**：
-   - 原文：`Daemon 在 http://127.0.0.1:<port>/mcp 暴露受会话专属短期令牌保护的 Streamable HTTP MCP 服务端（对仅支持 stdio MCP 的环境提供百行内纯 Node 转发脚本）。`
-   - 改后：**直接删除了括号内的 stdio MCP 转发脚本要求**（但 `packages/shared/src/drivers/capabilities.ts` 中三大驱动仍声明 `mcpStdio: true`）。
+| 位置 | 原始蓝图（`SPEC-v2-original.md`） | 当前 `SPEC.md` | 最终状态与依据 |
+|---|---|---|---|
+| 第 116 行（Daemon HTTP） | `Fastify`（或 `Hono` Node 适配） | `node:http` + `DaemonRouter` | ✅ **正式采纳并记账于 ADR 0006 §1**：减少外部框架依赖与安全面，完全满足单端口 loopback + Bearer/Origin + `/mcp` 鉴权要求。 |
+| 第 117 行（Web 前端栈） | `Vite` + `Tailwind CSS` + `shadcn/ui` | `esbuild-wasm` + 原生 CSS 变量 + 自研 `ui/*` 组件 | ✅ **正式采纳并记账于 ADR 0006 §1**：严守 ADR 0001 零 `.node` / 零原生二进制约束（避免 Vite 原生二进制及 Tailwind v4 Rust 扩展），并在 Phase 3（`15e9ed9`）升级为完整 Design Tokens + 无障碍 `ui/*` 组件库。 |
+| 第 163 行（Stdio MCP 桥接） | 要求提供百行内纯 Node stdio MCP 转发脚本 | `95c2b19` 已恢复该条文，并落地 98 行 `mcp-stdio-bridge.mjs` | ✅ **已闭环修复**（`packages/daemon/src/drivers/core/mcp-stdio-bridge.mjs` + `packages/daemon/src/sandbox/mcp-config.ts` + 单测锁定 `<100` 行）。 |
 
 ---
 
-## 3. 逐条对照 ADR / SPEC 与当前 `main@0f0f22e` 实现的核心差距
+## 3. 逐项缺口整改状态与源码证据对照表
 
-### 3.1 为什么当前像“Fake CLI Demo”而不是“真正可运行产品”
-1. **验收完全依赖 Fake CLI 仿真桩，与真实 CLI 协议存在显著脱节**：
-   - 整个 M1–M6 的 674 条单测、276 条 Wave 1 E2E、Wave 2 E2E 全部基于 `packages/daemon/test-harness/fake-{claude,codex,opencode,pi}` 编写与验收，从未在四家真实 CLI 上跑通完整端到端闭环。
-   - `0f0f22e` 首次对接真实 Windows/Codex CLI 就立刻暴露 Codex `0.164+/0.172+` 拒绝 `approval_policy = "untrusted"`、npm `.cmd` shim 无法启动、群聊失败静默吞错等真问题；`claude-code`、`opencode`、`pi` 同样缺少真机端到端实测与协议对齐。
-2. **当前 `main` CI 处于红灯（`0f0f22e` 引入回归）**：
-   - `0f0f22e` 为群聊失败新增 `[system]` 提示消息，导致 `tests/e2e-wave2/suites/w2-02-m4-group-router-director-cards.test.mjs:255` 失败（断言总消息数为 `1`，实际为 `2`）。
-3. **276 条 Wave 1 E2E（`tests/e2e`）已失效且脱离 CI**：
-   - `tests/e2e/harness/paths.mjs:32` 仍校验旧版 `SPEC.md` sha1（`52b41b6...`）；
-   - `.github/workflows/ci.yml` 不再执行 `tests/e2e/run-e2e.mjs`，基础契约回归已失去持续门禁。
+### 3.1 CI 门禁、测试底座与真机闭环验证
 
-### 3.2 对照 5 份 ADR 的实质性实现缺口
-| ADR | 核心承诺 | 当前 `main@0f0f22e` 现状与差距 |
-|---|---|---|
-| **ADR 0001** | 纯 TS Monorepo + 内置 `node:sqlite` + 零 `node-gyp` | ✅ 已严格遵守；⚠️ 原生 `win32` 支持被提前引入 v0.1，但 CI 无 `windows-latest` 验证矩阵。 |
-| **ADR 0002** | 本地 CLI 挂载 `/mcp` 6 工具做规划者 + 确定性 DAG 状态机 + 崩溃重启依然稳固 | ⚠️ **Daemon 启动对账缺位**：`daemon-serve-runtime.ts` 仅调用 `supervisor.reconcileStartup()` 收敛 `process_runs`，未对遗留在 `running` 态的 `execution_plans` / `subtasks` / `subtask_runs` 做应用层收敛与可恢复处理。<br>⚠️ **缺少 stdio MCP 转发脚本**（已从 `SPEC.md` 删除，但能力表仍标 `mcpStdio: true`）。 |
-| **ADR 0003** | 原生双向控制协议 + 跨轮常驻进程 + 零污染外部沙箱 | ⚠️ **未实现跨轮常驻进程池**：`ClaudeCodeDriver`、`CodexDriver`、`OpenCodeDriver` 实际为按轮拉起进程、结束即退，仅靠 sessionId/resume 续跑，但 `DEFAULT_DRIVER_CAPABILITIES` 仍全部声明 `persistentProcess: true`。<br>⚠️ 真实 CLI 参数/事件格式需逐家真机核验（已证实 Codex 0.164+ 有差异）。 |
-| **ADR 0004** | 双层 Git Worktree（集成 + 子任务）+ 脏改动快照 + 双重 `allow-path` 守卫 + GC | ✅ 后端核心逻辑已实现并有 Fake CLI 测试；⚠️ 需在真实仓库 + 真实 CLI 写代码场景下验证合并冲突、权限拦截弹窗与总 Diff 体验。 |
-| **ADR 0005** | 三级群聊主持路由（L0 → 常驻预热 ~1s L1 → 可选 L2）+ 增量信封 + 只读锁死 | ⚠️ **L1 并非“常驻预热会话”**：`group-router.ts` 为按需懒启动 CLI 会话，真实 CLI 下每次主持路由仍有冷启动开销，群聊多轮响应体感偏慢。 |
+| 初始缺口（`main@0f0f22e`） | 当前状态 | 合入提交 | 源码与测试证据 |
+|---|---|---|---|
+| Wave 2 CI 红灯（`w2-02` 消息条数断言回归） | ✅ **已修复** | `3061fe5` | `tests/e2e-wave2/suites/w2-02-m4-group-router-director-cards.test.mjs` 对齐持久化 `senderType === 'system'` 提示并校验零 `agent` 写入。 |
+| 276 条 Wave 1 E2E 失效且脱离 CI | ✅ **已恢复并接入 CI** | `3061fe5` | `tests/e2e/harness/paths.mjs`、`tests/e2e/run-e2e.mjs`、`.github/workflows/ci.yml` 全量恢复 276 条门禁。 |
+| 仅依赖 Fake CLI 桩，缺少一键真机端到端验证手段 | ✅ **已补齐真机验证套件** | Phase 4 | 新增零依赖脚本 `scripts/real-cli-smoke.mjs`（支持 `--adapter` / `--json` / `--keep-state` / `--self-test`），覆盖 5 项真机闭环（Doctor、流式+thinking、同 `sessionId` 常驻 PID 复用与 `disposeSession`、`sandbox_smart` 权限挂起放行、Planner MCP + Worktree 落盘与 GC），并以 `--self-test` 纳入自动化回归验证。 |
 
-### 3.3 交互与产品体验层面的已知痛点（待下一阶段逐项对照用户预期修正）
-- 前端采用手写原生 CSS + 自研 `ui/*` 组件（未用 Tailwind / shadcn/ui），布局、视觉质感与真实工作流交互（如开箱引导、真实 CLI 检测与报错反馈、群聊与规划室操作流、审批卡片与 Diff 审阅体验）需要以「真实可运行场景」为核心重新走查与重构。
-- 缺少面向普通用户的「一键启动并直接进入可用状态」的真机联调闭环（启动 → 自动识别本机真实 CLI → 选定真实仓库 → 真实对话/群聊 → 真实拆解并改代码验收）。
+### 3.2 对照 ADR 0001–0005 的核心实现缺口整改台账
+
+| ADR | 初始识别的差距 | 当前状态 | 合入提交 | 源码与测试证据 |
+|---|---|---|---|---|
+| **ADR 0001** | 纯 TS Monorepo + 内置 `node:sqlite` + 零 `node-gyp` 已达标；原生 `win32` 无 `windows-latest` CI 矩阵 | ✅ 零原生红线持续守住；`windows-latest` CI 矩阵正式记账延后至 v0.2 | Phase 4 | `docs/adr/0006-zero-native-workbench-and-runtime-refinements.md` §1、§5；`packages/daemon/src/index.test.ts` 与 Wave 1 `F2-T1-02`/`F2-T1-06` 持续校验零 `*.node` / `binding.gyp`。 |
+| **ADR 0002** | 1. Daemon 启动缺少应用层 `execution_plans` / `subtasks` / `subtask_runs` / `permission_requests` 对账；<br>2. 缺少 `<100` 行 stdio MCP 转发脚本 | ✅ **全部闭环修复** | `3061fe5`、`95c2b19` | 1. `packages/daemon/src/planner/startup-reconciler.ts`（`reconcilePlansOnStartup` + `reconcilePendingPermissionsOnStartup`），接入 `daemon-serve-runtime.ts` 启动序列，配套 `startup-reconciler.test.ts` 与 `phase1-planner-reconcile.test.ts`；<br>2. `packages/daemon/src/drivers/core/mcp-stdio-bridge.mjs`（98 行零依赖）、`packages/daemon/src/sandbox/mcp-config.ts`（`AGENT_DELEGATE_MCP_TRANSPORT=stdio\|streamable_http`），配套 `phase1-persistent-and-bridge.test.ts`。 |
+| **ADR 0003** | 1. 三大常驻驱动未实现跨轮进程池（按轮拉起即退却标 `persistentProcess: true`）；<br>2. 四家真实 CLI 协议帧与参数需对齐 | ✅ **全部闭环修复** | `95c2b19` | 1. `packages/daemon/src/drivers/core/session-process-pool.ts`（`SessionProcessPool` + `computeSessionProcessFingerprint`），完整接入 `ClaudeCodeDriver`、`CodexDriver`、`OpenCodeDriver`（`m5-serve-config.ts` 默认开启 `persistentSessionPool: true`），每轮独立日志轮转且 `disposeSession` 干净回收；<br>2. 对齐 Claude `assistant.thinking` 兜底、Codex `developer_instructions` / `textDelta` / `item.completed` / `probe()` 模型探测、OpenCode `run` 参数与 `session.status`、Pi `--help` 能力探测，配套 `phase1-persistent-and-bridge.test.ts`；真机验收脚本见 `scripts/real-cli-smoke.mjs`。 |
+| **ADR 0004** | `dirty_snapshot` 合入净增量安全语义、`merge_conflict` 返工基线同步、初始化钩子未跟踪文件误判越界等真实改码边界需打实 | ✅ **全部闭环修复** | `9ac3639` | 1. `packages/daemon/src/db/migrations.ts` 与 `execution_plans` 持久化 `dirty_snapshot_commit`；`WorktreeManager` 按 `dirtySnapshotCommit..integrationBranch` 计算总 Diff 与净增量安全合入；<br>2. `WorktreeManager.syncSubtaskWorktreeWithIntegration()` 在 `merge_conflict` 打回返工前自动同步最新集成分支基线；<br>3. `allow-paths-verifier.ts` 与 `.baselines` 指纹追踪避免初始化钩子产物误触发越界拦截；配套 `packages/daemon/src/planner/phase2-worktree-delivery.test.ts`。 |
+| **ADR 0005** | 群聊 L1 路由为按需冷启动而非房间级常驻预热轻量会话，多轮延迟偏高且无上下文滑窗回收 | ✅ **全部闭环修复** | `9ac3639` | `packages/daemon/src/group/group-router.ts` 实现按房间隔离的常驻无工具 L1 会话（`buildL1RouterSessionId`、`warmupRoom`、`disposeRoom`、`serializeRoomL1`）、适配器快模型默认映射（`resolveL1RouterModel` / `DEFAULT_L1_FAST_MODELS` / `AGENT_DELEGATE_L1_MODEL`）与 20 轮滑窗自动回收（`DEFAULT_MAX_WARM_L1_TURNS` / `resetRoomL1SessionState`）；`DoctorService` 与 `PresetInitializer` 同步暴露 `readyAdapterCount / totalAdapterCount`；配套 `packages/daemon/src/group/phase2-group-l1-and-ux.test.ts`。 |
+
+### 3.3 交互与产品体验层面的整改状态
+
+| 初始痛点（`main@0f0f22e`） | 当前状态 | 合入提交 | 源码与测试证据 |
+|---|---|---|---|
+| 原生 CSS + 自研 `ui/*` 视觉质感、无障碍交互、开箱引导与工作流操作完整度不足 | ✅ **已完成三栏工作台重构** | `15e9ed9` | 重构 `tokens.css` / `components.css` / `workbench.css` 与 `ui/{Badge,Drawer,EmptyState,MarkdownView,Modal,dialog-a11y}`；新增 `OnboardingGuide.tsx`（首次开箱体检与建空间引导）与 `RoomMembersModal.tsx`（房间成员与频道完整生命周期管理）；升级 `CenterStream.tsx`、`LeftSidebar.tsx`、`PlanDagTab.tsx`、`TotalDiffTab.tsx`、`ExecutionStreamTab.tsx`、`SkillsDoctorModal.tsx`、`RosterModal.tsx`、`HandoffModal.tsx`、`TokenGate.tsx`；`agent-delegate ui` 支持跨平台自动拉起浏览器（`packages/daemon/src/cli/commands/ui.ts`）；配套 `packages/web/src/phase3-ux.test.tsx` 与 Chromium `tests/e2e-wave2/browser-smoke.mjs`。 |
+| 缺少一键启动并进入真机验证闭环的指引与脚本 | ✅ **已补齐** | `15e9ed9` + Phase 4 | `README.md` 补全开箱指南与环境变量文档；`scripts/real-cli-smoke.mjs` 提供单命令隔离真机 5 项闭环验收与清晰排障汇总表。 |
+
+---
+
+## 4. 明确延后至 v0.2 的非阻断范围（汇总索引）
+
+详见 [ADR 0006 §5](../adr/0006-zero-native-workbench-and-runtime-refinements.md)：
+- Tauri 独立桌面窗口封装与 Windows ↔ WSL2 自动桥接及路径互转；
+- GitHub Actions `windows-latest` / `macos-latest` 跨平台 CI 矩阵；
+- 跨异构 CLI 限流一键热切换替补角色接力（v0.1 支持保留现场同适配器续跑）；
+- 无 Git 普通文件夹空间快照备份与写入互斥锁；
+- 可视化记忆 Diff 对比编辑器与扩展 MCP 插件市场。

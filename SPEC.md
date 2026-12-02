@@ -110,7 +110,7 @@
 ## 4. v0.1 系统架构与技术规范
 
 ### 4.1 技术栈与 Monorepo 目录结构
-- **硬约束**：Node.js `>= 22.19` + `pnpm workspaces` + `TypeScript 5.x`，**严禁引入任何依赖 `node-gyp` C++ 原生编译或重型平台专属二进制引擎的第三方包**（见 [ADR 0001](./docs/adr/0001-typescript-isomorphic-monorepo-with-builtin-sqlite.md)）。
+- **硬约束**：Node.js `>= 22.19` + `pnpm workspaces` + `TypeScript 5.x`，**严禁引入任何依赖 `node-gyp` C++ 原生编译或重型平台专属二进制引擎的第三方包**（见 [ADR 0001](./docs/adr/0001-typescript-isomorphic-monorepo-with-builtin-sqlite.md) 与 [ADR 0006](./docs/adr/0006-zero-native-workbench-and-runtime-refinements.md)）。
 - **核心选型**：
   - `packages/shared`：`TypeScript` + `Zod`（统一领域模型、REST/WebSocket 契约、`CanonicalAgentEvent`、MCP 工具入参/出参 Schema）；
   - `packages/daemon`：`node:http` + `DaemonRouter` + `ws` + `@modelcontextprotocol/sdk`（Streamable HTTP）+ Node 22 原生内置 `node:sqlite`（WAL 模式），同时提供 `agent-delegate` CLI 薄客户端入口；
