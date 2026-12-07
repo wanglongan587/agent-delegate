@@ -84,6 +84,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
   const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed);
   const mobileDrawerOpen = useAppStore((s) => s.mobileDrawerOpen);
   const workspaces = useAppStore((s) => s.workspaces);
+  const initialDataLoaded = useAppStore((s) => s.initialDataLoaded);
   const selectedWorkspaceId = useAppStore((s) => s.selectedWorkspaceId);
   const rosterAgents = useAppStore((s) => s.rosterAgents);
   const doctorReport = useAppStore((s) => s.doctorReport);
@@ -648,7 +649,9 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
 
         {workspaces.length === 0 ? (
           <div className="muted text-xs" style={{ padding: '10px 8px' }}>
-            尚未导入项目或文档目录，点击右上角「导入」开始。
+            {initialDataLoaded
+              ? '尚未导入项目或文档目录，点击右上角「导入」开始。'
+              : '正在加载工作空间…'}
           </div>
         ) : (
           workspaces.map((ws) => {

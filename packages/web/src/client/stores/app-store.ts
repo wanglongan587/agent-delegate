@@ -418,6 +418,7 @@ function toInitialAppSnapshot(): AppStoreExtendedSnapshot {
     activeRunsByAgentId: {},
     notifications: [],
     loading: false,
+    initialDataLoaded: false,
     error: null,
   };
 }
@@ -1179,11 +1180,24 @@ export function createAppStore(deps: AppStoreDeps) {
     async loadInitialData() {
       const api = deps.getApiClient();
       set({ loading: true, error: null });
+      // 引擎体检（GET /api/doctor）在守护进程冷启动、尚无缓存报告时会触发一次可达数秒的本地扫描。
+      // 它不能阻塞工作空间列表等首屏数据，否则侧边栏会先闪现「尚未导入项目」的空状态。
+      void api.getDoctor().then(
+        (report) => {
+          set({ doctorReport: report });
+        },
+        (err: unknown) => {
+          get().pushNotification(
+            'warning',
+            '引擎体检读取失败',
+            err instanceof Error ? err.message : '无法读取本地引擎体检报告。',
+          );
+        },
+      );
       try {
         const [
           health,
           runtimeStatus,
-          doctorReport,
           wsRes,
           rosterRes,
           skillsRes,
@@ -1193,7 +1207,6 @@ export function createAppStore(deps: AppStoreDeps) {
         ] = await Promise.all([
           api.getHealth(),
           api.getRuntimeStatus(),
-          api.getDoctor(),
           api.listWorkspaces(),
           api.listRosterAgents(),
           api.listSkills(),
@@ -1220,7 +1233,6 @@ export function createAppStore(deps: AppStoreDeps) {
           health,
           runtimeStatus,
           runtimeStatusBaselineSeqId: runtimeStatus.latestSeqId,
-          doctorReport,
           workspaces: wsRes.workspaces,
           selectedWorkspaceId: nextSelected,
           rosterAgents: rosterRes.agents,
@@ -1231,6 +1243,7 @@ export function createAppStore(deps: AppStoreDeps) {
           pendingPermissions: permsRes.requests,
           latestSeqId: Math.max(state.latestSeqId, health.latestSeqId, runtimeStatus.latestSeqId),
           loading: false,
+          initialDataLoaded: true,
         }));
         deps.onScenariosLoaded?.(scenariosRes.scenarios);
         if (daemonRestarted) {
@@ -1245,6 +1258,7 @@ export function createAppStore(deps: AppStoreDeps) {
       } catch (err) {
         set({
           loading: false,
+          initialDataLoaded: true,
           error: err instanceof Error ? err.message : '加载工作台初始数据失败。',
         });
         throw err;

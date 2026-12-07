@@ -197,6 +197,8 @@ export interface AppStoreSnapshot {
   readonly activeRunsByAgentId: Readonly<Record<string, AgentLiveStatus>>;
   readonly notifications: readonly ClientNotification[];
   readonly loading: boolean;
+  /** 首次 loadInitialData 是否已结束（成功或失败）。用于区分「尚未加载」与「真正没有项目」。 */
+  readonly initialDataLoaded: boolean;
   readonly error: string | null;
 }
 

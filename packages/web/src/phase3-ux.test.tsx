@@ -334,6 +334,7 @@ describe('Phase 3 v4: Empty State Onboarding, Channel Lifecycle & Room Members',
     useAppStore.setState({
       workspaces: [],
       selectedWorkspaceId: null,
+      initialDataLoaded: true,
       doctorReport,
       workspaceImportOpen: false,
       activeView: 'workspaces',

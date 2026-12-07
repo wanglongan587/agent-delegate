@@ -699,6 +699,126 @@ describe('Zustand stores (app-store, chat-store, plan-store)', () => {
     assert.equal(appStore.getState().runtimeStatus?.usage.totalTokens, 210);
   });
 
+  it('appStore loadInitialData surfaces workspaces without waiting for a slow doctor scan, and doctor failure is non-fatal', async () => {
+    const doctorGateControl: { release?: () => void } = {};
+    const doctorGate = new Promise<void>((resolve) => {
+      doctorGateControl.release = resolve;
+    });
+    const doctorBody = {
+      ok: true,
+      scannedAt: '2026-11-30T00:00:00.000Z',
+      host: { platform: 'linux', arch: 'x64', release: '6.6', nodeVersion: 'v22.22.1', isWsl: true },
+      supervisorBackend: 'process_group',
+      sqliteWal: true,
+      stateDir: '/tmp/state',
+      git: { installed: true, executablePath: '/usr/bin/git', version: '2.43.0' },
+      adapters: [],
+    };
+    const makeApi = (doctorImpl: () => Promise<Response>): ApiClient =>
+      new ApiClient({
+        baseUrl: 'http://127.0.0.1:4123',
+        getToken: () => 'tok_1',
+        fetchImpl: async (url) => {
+          if (url.endsWith('/api/doctor')) {
+            return doctorImpl();
+          }
+          if (url.endsWith('/api/health')) {
+            return makeMockResponse(200, {
+              ok: true,
+              pid: 123,
+              version: '0.1.0',
+              uptimeMs: 100,
+              sqliteWal: true,
+              supervisorBackend: 'process_group',
+              latestSeqId: 10,
+            });
+          }
+          if (url.endsWith('/api/runtime/status')) {
+            return makeMockResponse(200, {
+              activeRuns: 0,
+              globalMaxParallel: 4,
+              perAdapterActive: {},
+              codexQuota: null,
+              usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, turns: 0 },
+              latestSeqId: 10,
+              activePlanRuns: 0,
+            });
+          }
+          if (url.endsWith('/api/workspaces')) {
+            return makeMockResponse(200, {
+              workspaces: [
+                {
+                  id: 'ws_1',
+                  name: 'Main Repo',
+                  repoPath: '/repo',
+                  defaultBranch: 'main',
+                  defaultTrustMode: 'sandbox_smart',
+                  worktreeInitHook: null,
+                  memoryPath: '/mem.md',
+                  linkedRepoDocPaths: [],
+                  createdAt: '2026-11-30T00:00:00.000Z',
+                  updatedAt: '2026-11-30T00:00:00.000Z',
+                },
+              ],
+            });
+          }
+          if (url.endsWith('/api/roster-agents')) {
+            return makeMockResponse(200, { agents: [] });
+          }
+          if (url.endsWith('/api/skills')) {
+            return makeMockResponse(200, { skills: [] });
+          }
+          if (url.endsWith('/api/room-templates')) {
+            return makeMockResponse(200, { templates: [] });
+          }
+          if (url.endsWith('/api/scenarios')) {
+            return makeMockResponse(200, { scenarios: [] });
+          }
+          if (url.includes('/api/permissions?status=pending')) {
+            return makeMockResponse(200, { requests: [] });
+          }
+          return makeMockResponse(200, {});
+        },
+      });
+
+    // 场景 1：doctor 扫描挂起（冷启动可达数秒）时，工作空间列表必须立即就绪，不能被阻塞。
+    const slowApi = makeApi(async () => {
+      await doctorGate;
+      return makeMockResponse(200, doctorBody);
+    });
+    const appStore = createAppStore({ getApiClient: () => slowApi });
+    assert.equal(appStore.getState().initialDataLoaded, false);
+    await appStore.getState().loadInitialData();
+    assert.equal(appStore.getState().workspaces.length, 1);
+    assert.equal(appStore.getState().selectedWorkspaceId, 'ws_1');
+    assert.equal(appStore.getState().initialDataLoaded, true);
+    assert.equal(appStore.getState().loading, false);
+    assert.equal(appStore.getState().doctorReport, null);
+
+    // doctor 报告迟到后异步补入，不影响已就绪的首屏。
+    doctorGateControl.release?.();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.ok(appStore.getState().doctorReport);
+    assert.equal(appStore.getState().workspaces.length, 1);
+
+    // 场景 2：doctor 失败不得拖垮整体初始化，只推送一条警告。
+    const failingApi = makeApi(async () => {
+      throw new Error('doctor scan exploded');
+    });
+    const failingStore = createAppStore({ getApiClient: () => failingApi });
+    await failingStore.getState().loadInitialData();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(failingStore.getState().workspaces.length, 1);
+    assert.equal(failingStore.getState().initialDataLoaded, true);
+    assert.equal(failingStore.getState().error, null);
+    assert.equal(failingStore.getState().doctorReport, null);
+    assert.ok(
+      failingStore
+        .getState()
+        .notifications.some((n) => n.level === 'warning' && n.title === '引擎体检读取失败'),
+    );
+  });
+
   it('appStore preserves runUsageWatermarks across refreshRuntimeStatus and loadInitialData for in-flight runs', async () => {
     let snapshotStep = 0;
     const api = new ApiClient({

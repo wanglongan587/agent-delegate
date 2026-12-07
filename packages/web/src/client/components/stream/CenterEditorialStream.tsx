@@ -130,6 +130,7 @@ const AUTO_SCROLL_THRESHOLD_PX = 64;
 export function CenterEditorialStream({ className }: CenterEditorialStreamProps): ReactElement {
   const selectedWorkspaceId = useAppStore((s) => s.selectedWorkspaceId);
   const workspaces = useAppStore((s) => s.workspaces);
+  const initialDataLoaded = useAppStore((s) => s.initialDataLoaded);
   const doctorReport = useAppStore((s) => s.doctorReport);
   const driversModels = useAppStore((s) => s.driversModels);
   const rosterAgents = useAppStore((s) => s.rosterAgents);
@@ -933,7 +934,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
         <div id="center-header" className="center-header">
           <div className="center-header-title">
             <Hash size={14} strokeWidth={1.5} />
-            <h1>{workspaces.length === 0 ? '工作台准备就绪' : (channelWorkspace?.name ?? '选择或新建对话')}</h1>
+            <h1>{workspaces.length === 0 ? (initialDataLoaded ? '工作台准备就绪' : '正在加载工作空间…') : (channelWorkspace?.name ?? '选择或新建对话')}</h1>
           </div>
           {workspaces.length > 0 && diffPaneCollapsed ? (
             <div className="center-header-actions">
@@ -950,22 +951,28 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
         </div>
         <div id="center-stream" className="stream-scroll scroller">
           <div className="stream-inner">
-            <EmptyThreadStarter
-              workspace={channelWorkspace}
-              channel={null}
-              activeScenario={activeScenario}
-              doctorReport={doctorReport}
-              creatingChannel={creatingStarterChannel}
-              onOpenWorkspaceImport={() => setWorkspaceImportOpen(true)}
-              onOpenEnginesSettings={() => openSettings('engines')}
-              onQuickCreateChannel={(type) => {
-                void handleQuickCreateChannel(type);
-              }}
-              onSwitchEmptyMode={(mode) => {
-                void handleSwitchEmptyMode(mode);
-              }}
-              onSelectStarterPrompt={(prompt) => focusComposerWithPrefix(prompt)}
-            />
+            {workspaces.length === 0 && !initialDataLoaded ? (
+              <div className="muted text-sm" style={{ padding: '32px 8px', textAlign: 'center' }}>
+                正在加载工作空间，请稍候…
+              </div>
+            ) : (
+              <EmptyThreadStarter
+                workspace={channelWorkspace}
+                channel={null}
+                activeScenario={activeScenario}
+                doctorReport={doctorReport}
+                creatingChannel={creatingStarterChannel}
+                onOpenWorkspaceImport={() => setWorkspaceImportOpen(true)}
+                onOpenEnginesSettings={() => openSettings('engines')}
+                onQuickCreateChannel={(type) => {
+                  void handleQuickCreateChannel(type);
+                }}
+                onSwitchEmptyMode={(mode) => {
+                  void handleSwitchEmptyMode(mode);
+                }}
+                onSelectStarterPrompt={(prompt) => focusComposerWithPrefix(prompt)}
+              />
+            )}
           </div>
         </div>
       </main>
