@@ -97,6 +97,7 @@ export interface GroupRouterOptions {
 export interface RouterMemberDescriptor {
   readonly agent: RosterAgent;
   readonly roleInRoom?: string | null;
+  readonly stanceRole?: string | null;
 }
 
 export type GroupRouterMemberInput = RosterAgent | RouterMemberDescriptor;
@@ -120,6 +121,7 @@ export interface GroupRouteResult {
 interface NormalizedRouterMember {
   readonly agent: RosterAgent;
   readonly roleInRoom: string | null;
+  readonly stanceRole: string | null;
 }
 
 function normalizeRouterMember(entry: GroupRouterMemberInput): NormalizedRouterMember {
@@ -127,11 +129,13 @@ function normalizeRouterMember(entry: GroupRouterMemberInput): NormalizedRouterM
     return {
       agent: entry.agent,
       roleInRoom: entry.roleInRoom ?? null,
+      stanceRole: entry.stanceRole ?? null,
     };
   }
   return {
     agent: entry,
     roleInRoom: null,
+    stanceRole: null,
   };
 }
 
@@ -325,7 +329,9 @@ function buildModeratorPrompt(
   lines.push(
     'You are the silent moderator for a multi-agent Group Room. Choose 1 or 2 next speakers or pause for the user.',
   );
-  lines.push(`Room: "${room.title}" | Mode: ${room.roomMode} | Auto-turns remaining: ${room.autoTurnsRemaining}`);
+  lines.push(
+    `Room: "${room.title}" | Mode: ${room.roomMode} | RFC Rule: ${room.rfcRule ?? 'debate'} | Auto-turns remaining: ${room.autoTurnsRemaining}`,
+  );
   if (room.scenarioPrompt !== null && room.scenarioPrompt.trim().length > 0) {
     lines.push(`Scenario: ${room.scenarioPrompt.trim()}`);
   }
@@ -333,8 +339,9 @@ function buildModeratorPrompt(
   lines.push('Participant cards:');
   for (const m of members) {
     const rolePart = m.roleInRoom ? ` | role: ${m.roleInRoom}` : '';
+    const stancePart = m.stanceRole ? ` | stance: ${m.stanceRole}` : '';
     const specPart = m.agent.specialtySummary.trim() ? ` | specialty: ${m.agent.specialtySummary.trim()}` : '';
-    lines.push(`- ${m.agent.id} (${m.agent.displayName}${rolePart}${specPart})`);
+    lines.push(`- ${m.agent.id} (${m.agent.displayName}${rolePart}${stancePart}${specPart})`);
   }
 
   lines.push('Recent transcript:');

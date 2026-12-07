@@ -34,6 +34,7 @@ describe('Wave 2 M5: Planner MCP, Dirty Snapshot 409/Approve, Parallel Subtasks,
         await d.api('POST', '/api/roster-agents', {
           displayName: 'Codex Worker',
           adapterId: 'codex',
+          defaultTrustMode: 'strict',
         })
       ).json.agent;
       const agOpenCode = (

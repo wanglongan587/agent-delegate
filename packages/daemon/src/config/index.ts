@@ -12,7 +12,7 @@ export interface InitializedStateRoot {
 }
 
 /**
- * Resolves the state root, creates & enforces `0o700` on all 10 managed directories,
+ * Resolves the state root, creates & enforces `0o700` on all 17 managed directories,
  * and ensures a valid `0o600` 256-bit `daemon_token` exists.
  */
 export function initializeStateRoot(

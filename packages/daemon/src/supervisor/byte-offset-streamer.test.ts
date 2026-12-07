@@ -8,6 +8,7 @@ import { describe, it } from 'node:test';
 import { RawLogPointerSchema } from '@agent-delegate/shared';
 import {
   initializeStateRoot,
+  isPosixPlatform,
   PRIVATE_DIR_MODE,
   PRIVATE_FILE_MODE,
   StateRootSecurityError,
@@ -15,6 +16,7 @@ import {
 import { SqliteStore } from '../db/index.js';
 import {
   ByteOffsetLineFramer,
+  LogPointerMismatchError,
   type OversizedLineInfo,
   prepareRunLogFiles,
   PrivateLogFileWriter,
@@ -340,9 +342,11 @@ describe('F7: Bidirectional Stdio & Raw Buffer (0x0a) Byte-Offset Streamer', () 
 
       // Verify strict 0700 dir and 0600 log permissions + stderr contents
       const runLogDir = path.dirname(exitRes.logPath);
-      assert.equal(fs.lstatSync(runLogDir).mode & 0o777, PRIVATE_DIR_MODE);
-      assert.equal(fs.lstatSync(exitRes.logPath).mode & 0o777, PRIVATE_FILE_MODE);
-      assert.equal(fs.lstatSync(exitRes.stderrPath).mode & 0o777, PRIVATE_FILE_MODE);
+      if (isPosixPlatform()) {
+        assert.equal(fs.lstatSync(runLogDir).mode & 0o777, PRIVATE_DIR_MODE);
+        assert.equal(fs.lstatSync(exitRes.logPath).mode & 0o777, PRIVATE_FILE_MODE);
+        assert.equal(fs.lstatSync(exitRes.stderrPath).mode & 0o777, PRIVATE_FILE_MODE);
+      }
       assert.equal(fs.readFileSync(exitRes.stderrPath, 'utf8'), 'boot-stderr\ndone-stderr\n');
 
       // 2. Early-exit EPIPE safety: writing to stdin after child exits must reject cleanly without crashing
@@ -370,25 +374,27 @@ describe('F7: Bidirectional Stdio & Raw Buffer (0x0a) Byte-Offset Streamer', () 
     const tmp = makeTempDir('ad-f7-sec-');
     try {
       // 1. Pre-planted FIFO at agent.jsonl must reject immediately (< 500ms) with NOT_A_REGULAR_FILE
-      const logsDir = path.join(tmp, 'logs');
-      const fifoRunDir = path.join(logsDir, 'run_fifo');
-      fs.mkdirSync(fifoRunDir, { recursive: true, mode: 0o700 });
-      const fifoPath = path.join(fifoRunDir, 'agent.jsonl');
-      execFileSync('mkfifo', ['-m', '0600', fifoPath]);
+      if (isPosixPlatform()) {
+        const logsDir = path.join(tmp, 'logs');
+        const fifoRunDir = path.join(logsDir, 'run_fifo');
+        fs.mkdirSync(fifoRunDir, { recursive: true, mode: 0o700 });
+        const fifoPath = path.join(fifoRunDir, 'agent.jsonl');
+        execFileSync('mkfifo', ['-m', '0600', fifoPath]);
 
-      const t0 = Date.now();
-      assert.throws(
-        () => new PrivateLogFileWriter(fifoPath),
-        (err: unknown) =>
-          err instanceof StateRootSecurityError && err.code === 'NOT_A_REGULAR_FILE',
-      );
-      assert.throws(
-        () => prepareRunLogFiles(logsDir, 'run_fifo'),
-        (err: unknown) =>
-          err instanceof StateRootSecurityError && err.code === 'NOT_A_REGULAR_FILE',
-      );
-      const elapsedMs = Date.now() - t0;
-      assert.ok(elapsedMs < 500, `FIFO rejection must be immediate (took ${elapsedMs}ms)`);
+        const t0 = Date.now();
+        assert.throws(
+          () => new PrivateLogFileWriter(fifoPath),
+          (err: unknown) =>
+            err instanceof StateRootSecurityError && err.code === 'NOT_A_REGULAR_FILE',
+        );
+        assert.throws(
+          () => prepareRunLogFiles(logsDir, 'run_fifo'),
+          (err: unknown) =>
+            err instanceof StateRootSecurityError && err.code === 'NOT_A_REGULAR_FILE',
+        );
+        const elapsedMs = Date.now() - t0;
+        assert.ok(elapsedMs < 500, `FIFO rejection must be immediate (took ${elapsedMs}ms)`);
+      }
 
       // 2. readRawLogPointer pre-allocation OOM guard & symlink SYMLINK_REJECTED consistency
       const realLog = path.join(tmp, 'small.jsonl');
@@ -404,19 +410,21 @@ describe('F7: Bidirectional Stdio & Raw Buffer (0x0a) Byte-Offset Streamer', () 
         RangeError,
       );
 
-      const symLog = path.join(tmp, 'sym.jsonl');
-      fs.symlinkSync(realLog, symLog);
-      assert.throws(
-        () => readRawLogPointer({ filePath: symLog, byteOffset: 0, byteLength: 4 }),
-        (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
-      );
+      if (isPosixPlatform()) {
+        const symLog = path.join(tmp, 'sym.jsonl');
+        fs.symlinkSync(realLog, symLog);
+        assert.throws(
+          () => readRawLogPointer({ filePath: symLog, byteOffset: 0, byteLength: 4 }),
+          (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
+        );
 
-      const danglingSym = path.join(tmp, 'dangling.jsonl');
-      fs.symlinkSync(path.join(tmp, 'nonexistent.jsonl'), danglingSym);
-      assert.throws(
-        () => readRawLogPointer({ filePath: danglingSym, byteOffset: 0, byteLength: 0 }),
-        (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
-      );
+        const danglingSym = path.join(tmp, 'dangling.jsonl');
+        fs.symlinkSync(path.join(tmp, 'nonexistent.jsonl'), danglingSym);
+        assert.throws(
+          () => readRawLogPointer({ filePath: danglingSym, byteOffset: 0, byteLength: 0 }),
+          (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
+        );
+      }
 
       // 3. Direct ByteOffsetLineFramer callback throw leaves offsets/buffers consistent for subsequent pushes
       const received: StdoutLineFrame[] = [];
@@ -601,92 +609,94 @@ describe('F7: Bidirectional Stdio & Raw Buffer (0x0a) Byte-Offset Streamer', () 
 
       const fileNames = ['agent.jsonl', 'stderr.log'] as const;
 
-      // 1. Reader-less 0o000 FIFO at agent.jsonl and stderr.log
-      for (const fileName of fileNames) {
-        const runId = `run_f7a_fifo_nr_${fileName.replace('.', '_')}`;
-        const runDir = path.join(paths.logsDir, runId);
-        fs.mkdirSync(runDir, { recursive: true, mode: 0o700 });
-        const target = path.join(runDir, fileName);
-        execFileSync('mkfifo', ['-m', '0000', target]);
+      if (isPosixPlatform()) {
+        // 1. Reader-less 0o000 FIFO at agent.jsonl and stderr.log
+        for (const fileName of fileNames) {
+          const runId = `run_f7a_fifo_nr_${fileName.replace('.', '_')}`;
+          const runDir = path.join(paths.logsDir, runId);
+          fs.mkdirSync(runDir, { recursive: true, mode: 0o700 });
+          const target = path.join(runDir, fileName);
+          execFileSync('mkfifo', ['-m', '0000', target]);
 
-        assertNotRegularFileFast(() => new PrivateLogFileWriter(target), `writer:${runId}`);
-        assertNotRegularFileFast(() => prepareRunLogFiles(paths.logsDir, runId), `prepare:${runId}`);
-        await assertNotRegularFileFastAsync(
-          () =>
-            supervisor.spawnManaged({
-              runId,
-              command: process.execPath,
-              args: ['-e', 'process.exit(0)'],
-              cwd: tmp,
-            }),
-          `spawn:${runId}`,
-        );
-        assertNotRegularFileFast(
-          () => readRawLogPointer({ filePath: target, byteOffset: 0, byteLength: 0 }),
-          `readPointer:${runId}`,
-        );
-      }
+          assertNotRegularFileFast(() => new PrivateLogFileWriter(target), `writer:${runId}`);
+          assertNotRegularFileFast(() => prepareRunLogFiles(paths.logsDir, runId), `prepare:${runId}`);
+          await assertNotRegularFileFastAsync(
+            () =>
+              supervisor.spawnManaged({
+                runId,
+                command: process.execPath,
+                args: ['-e', 'process.exit(0)'],
+                cwd: tmp,
+              }),
+            `spawn:${runId}`,
+          );
+          assertNotRegularFileFast(
+            () => readRawLogPointer({ filePath: target, byteOffset: 0, byteLength: 0 }),
+            `readPointer:${runId}`,
+          );
+        }
 
-      // 2. Active-reader 0o000 FIFO at agent.jsonl and stderr.log
-      for (const fileName of fileNames) {
-        const runId = `run_f7a_fifo_ar_${fileName.replace('.', '_')}`;
-        const runDir = path.join(paths.logsDir, runId);
-        fs.mkdirSync(runDir, { recursive: true, mode: 0o700 });
-        const target = path.join(runDir, fileName);
-        execFileSync('mkfifo', ['-m', '0600', target]);
-        const readerFd = fs.openSync(target, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0));
-        openFds.push(readerFd);
-        fs.chmodSync(target, 0o000);
+        // 2. Active-reader 0o000 FIFO at agent.jsonl and stderr.log
+        for (const fileName of fileNames) {
+          const runId = `run_f7a_fifo_ar_${fileName.replace('.', '_')}`;
+          const runDir = path.join(paths.logsDir, runId);
+          fs.mkdirSync(runDir, { recursive: true, mode: 0o700 });
+          const target = path.join(runDir, fileName);
+          execFileSync('mkfifo', ['-m', '0600', target]);
+          const readerFd = fs.openSync(target, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0));
+          openFds.push(readerFd);
+          fs.chmodSync(target, 0o000);
 
-        assertNotRegularFileFast(() => new PrivateLogFileWriter(target), `writer:${runId}`);
-        assertNotRegularFileFast(() => prepareRunLogFiles(paths.logsDir, runId), `prepare:${runId}`);
-        await assertNotRegularFileFastAsync(
-          () =>
-            supervisor.spawnManaged({
-              runId,
-              command: process.execPath,
-              args: ['-e', 'process.exit(0)'],
-              cwd: tmp,
-            }),
-          `spawn:${runId}`,
-        );
-        assertNotRegularFileFast(
-          () => readRawLogPointer({ filePath: target, byteOffset: 0, byteLength: 0 }),
-          `readPointer:${runId}`,
-        );
-      }
+          assertNotRegularFileFast(() => new PrivateLogFileWriter(target), `writer:${runId}`);
+          assertNotRegularFileFast(() => prepareRunLogFiles(paths.logsDir, runId), `prepare:${runId}`);
+          await assertNotRegularFileFastAsync(
+            () =>
+              supervisor.spawnManaged({
+                runId,
+                command: process.execPath,
+                args: ['-e', 'process.exit(0)'],
+                cwd: tmp,
+              }),
+            `spawn:${runId}`,
+          );
+          assertNotRegularFileFast(
+            () => readRawLogPointer({ filePath: target, byteOffset: 0, byteLength: 0 }),
+            `readPointer:${runId}`,
+          );
+        }
 
-      // 3. 0o000 Unix domain socket at agent.jsonl and stderr.log
-      for (const fileName of fileNames) {
-        const runId = `run_f7a_sock_${fileName.replace('.', '_')}`;
-        const runDir = path.join(paths.logsDir, runId);
-        fs.mkdirSync(runDir, { recursive: true, mode: 0o700 });
-        const target = path.join(runDir, fileName);
-        const srv = net.createServer();
-        await new Promise<void>((resolve, reject) => {
-          srv.once('listening', () => resolve());
-          srv.once('error', reject);
-          srv.listen(target);
-        });
-        openServers.push(srv);
-        fs.chmodSync(target, 0o000);
+        // 3. 0o000 Unix domain socket at agent.jsonl and stderr.log
+        for (const fileName of fileNames) {
+          const runId = `run_f7a_sock_${fileName.replace('.', '_')}`;
+          const runDir = path.join(paths.logsDir, runId);
+          fs.mkdirSync(runDir, { recursive: true, mode: 0o700 });
+          const target = path.join(runDir, fileName);
+          const srv = net.createServer();
+          await new Promise<void>((resolve, reject) => {
+            srv.once('listening', () => resolve());
+            srv.once('error', reject);
+            srv.listen(target);
+          });
+          openServers.push(srv);
+          fs.chmodSync(target, 0o000);
 
-        assertNotRegularFileFast(() => new PrivateLogFileWriter(target), `writer:${runId}`);
-        assertNotRegularFileFast(() => prepareRunLogFiles(paths.logsDir, runId), `prepare:${runId}`);
-        await assertNotRegularFileFastAsync(
-          () =>
-            supervisor.spawnManaged({
-              runId,
-              command: process.execPath,
-              args: ['-e', 'process.exit(0)'],
-              cwd: tmp,
-            }),
-          `spawn:${runId}`,
-        );
-        assertNotRegularFileFast(
-          () => readRawLogPointer({ filePath: target, byteOffset: 0, byteLength: 0 }),
-          `readPointer:${runId}`,
-        );
+          assertNotRegularFileFast(() => new PrivateLogFileWriter(target), `writer:${runId}`);
+          assertNotRegularFileFast(() => prepareRunLogFiles(paths.logsDir, runId), `prepare:${runId}`);
+          await assertNotRegularFileFastAsync(
+            () =>
+              supervisor.spawnManaged({
+                runId,
+                command: process.execPath,
+                args: ['-e', 'process.exit(0)'],
+                cwd: tmp,
+              }),
+            `spawn:${runId}`,
+          );
+          assertNotRegularFileFast(
+            () => readRawLogPointer({ filePath: target, byteOffset: 0, byteLength: 0 }),
+            `readPointer:${runId}`,
+          );
+        }
       }
 
       // 4. 0o000 directory at agent.jsonl and stderr.log
@@ -716,26 +726,28 @@ describe('F7: Bidirectional Stdio & Raw Buffer (0x0a) Byte-Offset Streamer', () 
         );
       }
 
-      // 5. Actual user-owned 0o000 regular file still throws raw EACCES (not misclassified)
-      const lockedRegular = path.join(tmp, 'locked.jsonl');
-      fs.writeFileSync(lockedRegular, '{"ok":true}\n', { mode: 0o000 });
-      chmodRestorePaths.push({ target: lockedRegular, mode: 0o600 });
-      assert.throws(
-        () => new PrivateLogFileWriter(lockedRegular),
-        (err: unknown) =>
-          !(err instanceof StateRootSecurityError) &&
-          typeof err === 'object' &&
-          err !== null &&
-          (err as NodeJS.ErrnoException).code === 'EACCES',
-      );
-      assert.throws(
-        () => readRawLogPointer({ filePath: lockedRegular, byteOffset: 0, byteLength: 4 }),
-        (err: unknown) =>
-          !(err instanceof StateRootSecurityError) &&
-          typeof err === 'object' &&
-          err !== null &&
-          (err as NodeJS.ErrnoException).code === 'EACCES',
-      );
+      if (isPosixPlatform()) {
+        // 5. Actual user-owned 0o000 regular file still throws raw EACCES (not misclassified)
+        const lockedRegular = path.join(tmp, 'locked.jsonl');
+        fs.writeFileSync(lockedRegular, '{"ok":true}\n', { mode: 0o000 });
+        chmodRestorePaths.push({ target: lockedRegular, mode: 0o600 });
+        assert.throws(
+          () => new PrivateLogFileWriter(lockedRegular),
+          (err: unknown) =>
+            !(err instanceof StateRootSecurityError) &&
+            typeof err === 'object' &&
+            err !== null &&
+            (err as NodeJS.ErrnoException).code === 'EACCES',
+        );
+        assert.throws(
+          () => readRawLogPointer({ filePath: lockedRegular, byteOffset: 0, byteLength: 4 }),
+          (err: unknown) =>
+            !(err instanceof StateRootSecurityError) &&
+            typeof err === 'object' &&
+            err !== null &&
+            (err as NodeJS.ErrnoException).code === 'EACCES',
+        );
+      }
     } finally {
       for (const fd of openFds) {
         try {
@@ -757,6 +769,118 @@ describe('F7: Bidirectional Stdio & Raw Buffer (0x0a) Byte-Offset Streamer', () 
         }
       }
       store?.close();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('AD-26: detects log rotation/replacement (>= size) and shrinkage via fileIno/fileSize/headerSha256 while allowing append-only growth and legacy pointers', () => {
+    const tmp = makeTempDir('ad-26-rotation-');
+    try {
+      const logPath = path.join(tmp, 'agent.jsonl');
+      const rotatedBackupPath = path.join(tmp, 'agent.jsonl.1');
+      const writer = new PrivateLogFileWriter(logPath);
+      const frames: StdoutLineFrame[] = [];
+      const framer = new ByteOffsetLineFramer({
+        filePath: logPath,
+        onLine: (f) => frames.push(f),
+      });
+
+      const line1 = Buffer.from('甲🪴第一行\n', 'utf8'); // 17 bytes
+      writer.write(line1);
+      framer.push(line1);
+      assert.equal(frames.length, 1);
+      const line1Pointer = frames[0]!;
+      assert.ok(typeof line1Pointer.fileIno === 'string' && line1Pointer.fileIno.length > 0);
+      assert.equal(line1Pointer.fileSize, line1.byteLength);
+      assert.equal(line1Pointer.headerByteLength, line1.byteLength);
+      assert.ok(typeof line1Pointer.headerSha256 === 'string' && line1Pointer.headerSha256.length === 64);
+
+      // 1. Append-only growth succeeds cleanly
+      const line2 = Buffer.from('第二行中文\n', 'utf8');
+      const line3 = Buffer.from('第三行末尾\n', 'utf8');
+      writer.write(line2);
+      framer.push(line2);
+      writer.write(line3);
+      framer.push(line3);
+      framer.flush();
+      writer.syncAndClose();
+
+      assert.equal(readRawLogPointerUtf8(line1Pointer), '甲🪴第一行');
+      assert.equal(readRawLogPointerUtf8(frames[1]!), '第二行中文');
+      assert.equal(readRawLogPointerUtf8(frames[2]!), '第三行末尾');
+
+      // 2. Legacy pointer without metadata remains backward-compatible
+      assert.equal(
+        readRawLogPointerUtf8({
+          filePath: logPath,
+          byteOffset: frames[1]!.byteOffset,
+          byteLength: frames[1]!.byteLength,
+        }),
+        '第二行中文',
+      );
+
+      // 3. Truncation below captured fileSize throws LogPointerMismatchError (RangeError)
+      const truncatedPointer = frames[2]!;
+      fs.truncateSync(logPath, 5);
+      assert.throws(
+        () => readRawLogPointer(truncatedPointer),
+        (err: unknown) => err instanceof LogPointerMismatchError && err instanceof RangeError,
+      );
+
+      // 4. Rotation & replacement with >= byte length throws LogPointerMismatchError (RangeError)
+      fs.writeFileSync(logPath, Buffer.concat([line1, line2, line3]));
+      const freshFrames: StdoutLineFrame[] = [];
+      const freshFramer = new ByteOffsetLineFramer({
+        filePath: logPath,
+        onLine: (f) => freshFrames.push(f),
+      });
+      freshFramer.push(line1);
+      const capturedBeforeRotate = freshFrames[0]!;
+      assert.equal(readRawLogPointerUtf8(capturedBeforeRotate), '甲🪴第一行');
+
+      fs.renameSync(logPath, rotatedBackupPath);
+      const equalSizeReplacement = Buffer.alloc(line1.byteLength + line2.byteLength + line3.byteLength, 0x41); // 'A'
+      fs.writeFileSync(logPath, equalSizeReplacement);
+      assert.throws(
+        () => readRawLogPointer(capturedBeforeRotate),
+        (err: unknown) => err instanceof LogPointerMismatchError && err instanceof RangeError,
+      );
+
+      const largerReplacement = Buffer.alloc(512, 0x42); // 'B'
+      fs.writeFileSync(logPath, largerReplacement);
+      assert.throws(
+        () => readRawLogPointer(capturedBeforeRotate),
+        (err: unknown) => err instanceof LogPointerMismatchError && err instanceof RangeError,
+      );
+
+      // 5. Same-inode overwrite (in-place truncate + rewrite >= size) still caught by headerSha256
+      const bigStat = fs.lstatSync(logPath, { bigint: true });
+      const sameInoPointer = {
+        filePath: logPath,
+        byteOffset: 0,
+        byteLength: 16,
+        fileIno: bigStat.ino.toString(),
+        fileSize: 512,
+        headerByteLength: 256,
+        headerSha256: '0'.repeat(64),
+      };
+      assert.throws(
+        () => readRawLogPointer(sameInoPointer),
+        (err: unknown) => err instanceof LogPointerMismatchError && err instanceof RangeError,
+      );
+
+      // 6. 64-bit NTFS BigInt inode > Number.MAX_SAFE_INTEGER parses cleanly and rejects mismatch
+      const hugeInoPointer = RawLogPointerSchema.parse({
+        filePath: logPath,
+        byteOffset: 0,
+        byteLength: 4,
+        fileIno: '18446744073709551615',
+      });
+      assert.throws(
+        () => readRawLogPointer(hugeInoPointer),
+        (err: unknown) => err instanceof LogPointerMismatchError && err instanceof RangeError,
+      );
+    } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });

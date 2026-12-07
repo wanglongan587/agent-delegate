@@ -50,19 +50,50 @@ const STRIP_HOST_ENV_KEYS = [
 function writePrivateJson(filePath, data, mode = 0o600) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
   fs.writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`, { mode });
-  fs.chmodSync(filePath, mode);
+  if (process.platform !== 'win32') {
+    try {
+      fs.chmodSync(filePath, mode);
+    } catch {
+      // Best-effort on platforms without POSIX chmod semantics.
+    }
+  }
   return filePath;
+}
+
+function resolveExecutableDir(binName) {
+  const probeCmd = process.platform === 'win32' ? 'where.exe' : 'which';
+  const res = spawnSync(probeCmd, [binName], { encoding: 'utf8' });
+  if (res.status === 0 && typeof res.stdout === 'string' && res.stdout.trim().length > 0) {
+    const firstLine = res.stdout.trim().split(/\r?\n/, 1)[0]?.trim();
+    if (firstLine) {
+      return path.dirname(firstLine);
+    }
+  }
+  return null;
 }
 
 function buildIsolatedPath(fakeBinDir) {
   const dirs = [fakeBinDir, TEST_HARNESS_DIR, path.dirname(process.execPath)];
-  const whichGit = spawnSync('which', ['git'], { encoding: 'utf8' });
-  if (whichGit.status === 0 && whichGit.stdout.trim().length > 0) {
-    dirs.push(path.dirname(whichGit.stdout.trim()));
+  const gitDir = resolveExecutableDir('git');
+  if (gitDir) {
+    dirs.push(gitDir);
   }
-  for (const sysDir of ['/usr/local/bin', '/usr/bin', '/bin']) {
-    if (fs.existsSync(sysDir)) {
-      dirs.push(sysDir);
+  if (process.platform === 'win32') {
+    const systemRoot = process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows';
+    for (const winDir of [
+      path.join(systemRoot, 'System32'),
+      systemRoot,
+      path.join(systemRoot, 'System32', 'Wbem'),
+    ]) {
+      if (fs.existsSync(winDir)) {
+        dirs.push(winDir);
+      }
+    }
+  } else {
+    for (const sysDir of ['/usr/local/bin', '/usr/bin', '/bin']) {
+      if (fs.existsSync(sysDir)) {
+        dirs.push(sysDir);
+      }
     }
   }
   return [...new Set(dirs)].join(path.delimiter);
@@ -78,6 +109,15 @@ function createFakeCliBinDir(rootDir) {
     ['pi', FAKE_BINS.pi],
   ];
   for (const [cmd, target] of mapping) {
+    if (process.platform === 'win32') {
+      const cmdShimPath = path.join(fakeBinDir, `${cmd}.cmd`);
+      fs.writeFileSync(
+        cmdShimPath,
+        `@echo off\r\n"${process.execPath}" "${target}" %*\r\n`,
+        'utf8',
+      );
+      continue;
+    }
     const linkPath = path.join(fakeBinDir, cmd);
     try {
       fs.symlinkSync(target, linkPath);
@@ -99,7 +139,16 @@ function execGitChecked(cwd, args) {
     cwd,
     encoding: 'utf8',
     env: {
-      PATH: process.env.PATH || '/usr/bin:/bin',
+      PATH: process.env.PATH || (process.platform === 'win32' ? '' : '/usr/bin:/bin'),
+      ...(process.platform === 'win32'
+        ? {
+            SystemRoot: process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows',
+            ComSpec: process.env.ComSpec || 'C:\\Windows\\System32\\cmd.exe',
+            PATHEXT: process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD',
+            ...(process.env.TMP ? { TMP: process.env.TMP } : {}),
+            ...(process.env.TEMP ? { TEMP: process.env.TEMP } : {}),
+          }
+        : {}),
       GIT_AUTHOR_NAME: 'Wave2 E2E',
       GIT_AUTHOR_EMAIL: 'wave2-e2e@agent-delegate.local',
       GIT_COMMITTER_NAME: 'Wave2 E2E',
@@ -243,6 +292,14 @@ export function createIsolatedWave2World({
   const baseEnv = {
     PATH: buildIsolatedPath(fakeBinDir),
     HOME: fakeHome,
+    ...(process.platform === 'win32'
+      ? {
+          USERPROFILE: fakeHome,
+          SystemRoot: process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows',
+          ComSpec: process.env.ComSpec || 'C:\\Windows\\System32\\cmd.exe',
+          PATHEXT: process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD',
+        }
+      : {}),
     XDG_CONFIG_HOME: xdgConfigHome,
     XDG_STATE_HOME: xdgStateHome,
     TMPDIR: isolatedTmp,

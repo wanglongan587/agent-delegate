@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
+import { isPosixPlatform } from '../../config/index.js';
 import { checkGitClean, type SandboxMounter } from '../../sandbox/index.js';
 import { SqliteStore } from '../../db/index.js';
 import { readRawLogPointerUtf8 } from '../../supervisor/index.js';
-import { InvalidSessionIdError, PermissionBroker } from '../core/index.js';
+import { InvalidSessionIdError, PermissionBroker, SteerFallbackError } from '../core/index.js';
 import {
   assertStaysAlive,
   collect,
@@ -129,7 +130,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
       assert.equal(spec.runId, happyRunId);
       assert.equal(spec.command, FAKE_CLAUDE);
       assert.equal(spec.cwd, h.repoDir);
-      assert.deepEqual(spec.args, ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--setting-sources', '', '--allowedTools', 'Read,Grep,Glob,LS']);
+      assert.deepEqual(spec.args, ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--setting-sources', 'user', '--allowedTools', 'Read,Grep,Glob,LS']);
       assert.equal(spec.env, h.env);
       assert.equal(spec.timeoutMs, undefined);
       assert.equal(await checkGitClean(h.repoDir), true);
@@ -180,7 +181,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
       const driver = makeDriver(h, { mcpServer: mcp.server });
       const before = h.pendingIds.length;
       const handle = driver.startTurn(
-        baseRequest(h, { runId: h.runId('run_perm_allow_once'), sessionId: 'sess_perm', prompt: '[scenario:permission-hang] push branch', mcpConfigPath: mounted.mcpConfigPath, sessionMcpToken: mounted.sessionMcpToken }),
+        baseRequest(h, { runId: h.runId('run_perm_allow_once'), sessionId: 'sess_perm', prompt: '[scenario:permission-hang] push branch', mcpConfigPath: mounted.mcpConfigPath, sessionMcpToken: mounted.sessionMcpToken, trustMode: 'strict' }),
       );
       await waitForCondition(() => h.pendingIds.length > before);
       const requestId = h.pendingIds[before]!;
@@ -225,7 +226,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
       const driver = makeDriver(h, { mcpServer: mcp.server });
       const before = h.pendingIds.length;
       const handle = driver.startTurn(
-        baseRequest(h, { runId: h.runId('run_perm_deny'), sessionId: 'sess_perm_deny', prompt: '[scenario:permission-hang] push branch', mcpConfigPath: mounted.mcpConfigPath, sessionMcpToken: mounted.sessionMcpToken }),
+        baseRequest(h, { runId: h.runId('run_perm_deny'), sessionId: 'sess_perm_deny', prompt: '[scenario:permission-hang] push branch', mcpConfigPath: mounted.mcpConfigPath, sessionMcpToken: mounted.sessionMcpToken, trustMode: 'strict' }),
       );
       await waitForCondition(() => h.pendingIds.length > before);
       const requestId = h.pendingIds[before]!;
@@ -253,7 +254,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
       const driver = makeDriver(h, { mcpServer: mcp.server, keepMcpSessionAcrossTurns: true });
       const before = h.pendingIds.length;
       const t1 = driver.startTurn(
-        baseRequest(h, { runId: h.runId('run_perm_s1'), sessionId: 'sess_perm_session', prompt: '[scenario:permission-hang] push branch', mcpConfigPath: mounted.mcpConfigPath, sessionMcpToken: mounted.sessionMcpToken }),
+        baseRequest(h, { runId: h.runId('run_perm_s1'), sessionId: 'sess_perm_session', prompt: '[scenario:permission-hang] push branch', mcpConfigPath: mounted.mcpConfigPath, sessionMcpToken: mounted.sessionMcpToken, trustMode: 'strict' }),
       );
       await waitForCondition(() => h.pendingIds.length > before);
       await driver.resolvePermission(h.pendingIds[before]!, 'allow_session', 'session ok');
@@ -264,16 +265,16 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
 
       const before2 = h.pendingIds.length;
       const t2 = driver.startTurn(
-        baseRequest(h, { runId: h.runId('run_perm_s2'), sessionId: 'sess_perm_session', prompt: '[scenario:permission-hang] push branch', mcpConfigPath: mounted.mcpConfigPath, sessionMcpToken: mounted.sessionMcpToken }),
+        baseRequest(h, { runId: h.runId('run_perm_s2'), sessionId: 'sess_perm_session', prompt: '[scenario:permission-hang] push branch', mcpConfigPath: mounted.mcpConfigPath, sessionMcpToken: mounted.sessionMcpToken, trustMode: 'strict' }),
       );
       const [e2, r2] = await Promise.all([collect(t2), t2.result]);
       assert.equal(r2.status, 'completed');
       assert.equal(h.pendingIds.length, before2, 'second identical turn must NOT create a new permission request');
       assert.equal(e2.some((e) => e.type === 'permission_requested'), false);
-      assert.match(r2.text, /Approved \(allow_session\)/);
+      assert.match(r2.text, /Approved \(allow_once\)/);
       const finished2 = e2.find((e): e is ToolFinished => e.type === 'tool_call_finished');
       assert.ok(finished2);
-      assert.ok(String(finished2.output).includes('"decision":"allow_session"'));
+      assert.ok(String(finished2.output).includes('"approved":true'));
       assert.equal(h.broker.pendingCount(), 0);
     } finally {
       await mcp.close();
@@ -289,7 +290,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
       const driver = makeDriver(h, { mcpServer: mcp.server });
       const before = h.pendingIds.length;
       const handle = driver.startTurn(
-        baseRequest(h, { runId: h.runId('run_perm_abort'), sessionId: 'sess_perm_abort', prompt: '[scenario:permission-hang] push branch', mcpConfigPath: mounted.mcpConfigPath, sessionMcpToken: mounted.sessionMcpToken }),
+        baseRequest(h, { runId: h.runId('run_perm_abort'), sessionId: 'sess_perm_abort', prompt: '[scenario:permission-hang] push branch', mcpConfigPath: mounted.mcpConfigPath, sessionMcpToken: mounted.sessionMcpToken, trustMode: 'strict' }),
       );
       await waitForCondition(() => h.pendingIds.length > before);
       assert.equal(h.broker.pendingCount(), 1);
@@ -383,7 +384,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
       // Tier-1 systemd and names the transient unit after the runId, so a unit leaked by an earlier
       // killed run (or a concurrent suite reusing the id) makes this spawn fail instantly. The
       // explicit pin here (and the harness default) removes that load-dependent failure mode.
-      assert.equal(h.detectBackend(), DETERMINISTIC_REAP_BACKEND);
+      assert.equal(h.detectBackend(), DETERMINISTIC_REAP_BACKEND ?? 'process_group');
       const handle = makeDriver(h).startTurn(
         baseRequest(h, {
           runId: h.runId('run_orphan_abort'),
@@ -406,8 +407,10 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
       const pid = orphanPid!;
       orphans.push(pid);
       assert.equal(isPidAlive(pid), true);
-      process.kill(pid, 'SIGTERM');
-      await assertStaysAlive(pid, 120, 'grandchild ignores SIGTERM');
+      if (isPosixPlatform()) {
+        process.kill(pid, 'SIGTERM');
+        await assertStaysAlive(pid, 120, 'grandchild ignores SIGTERM');
+      }
       await handle.abort();
       const result = await handle.result;
       assert.equal(result.status, 'aborted');
@@ -629,7 +632,7 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
     const args = (req: Partial<DriverTurnRequest>, hasMcpServer = true) =>
       buildClaudeTurnPlan({ ...base, ...req } as DriverTurnRequest, { env, hasMcpServer }).args;
 
-    assert.deepEqual(args({}), ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--setting-sources', '', '--allowedTools', 'Read,Grep,Glob,LS']);
+    assert.deepEqual(args({}), ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--setting-sources', 'user', '--allowedTools', 'Read,Grep,Glob,LS']);
 
     const readOnly = args({ readOnly: true });
     assert.equal(readOnly[readOnly.indexOf('--tools') + 1], 'Read,Grep,Glob,LS');
@@ -973,9 +976,9 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
 
       // AUD-P1-09: mid-turn abort writes control_request with request_id to STILL-OPEN stdin
       const stdinLog = path.join(h.tmp, 'captured-stdin.jsonl');
-      const wrapper = path.join(h.tmp, 'claude-capture-stdin');
+      const wrapperScript = path.join(h.tmp, 'claude-capture-stdin.mjs');
       fs.writeFileSync(
-        wrapper,
+        wrapperScript,
         [
           '#!/usr/bin/env node',
           `import fs from 'node:fs';`,
@@ -997,6 +1000,12 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
         ].join('\n'),
         { mode: 0o755 },
       );
+      let wrapper = wrapperScript;
+      if (process.platform === 'win32') {
+        const wrapperCmd = path.join(h.tmp, 'claude-capture-stdin.cmd');
+        fs.writeFileSync(wrapperCmd, '@ECHO off\r\n"%_prog%" "%dp0%\\claude-capture-stdin.mjs" %*\r\n', 'utf8');
+        wrapper = wrapperCmd;
+      }
       const abortHandle = makeDriver(h).startTurn(baseRequest(h, { binaryPath: wrapper, prompt: 'wait for interrupt' }));
       await waitForCondition(() => fs.existsSync(stdinLog) && fs.readFileSync(stdinLog, 'utf8').includes('"type":"user"'));
       await abortHandle.abort();
@@ -1019,6 +1028,185 @@ describe('F16 ClaudeCodeDriver (live fake-claude via ProcessSupervisor)', () => 
       assert.equal(await checkGitClean(h.repoDir), true);
       assert.equal(fs.existsSync(path.join(h.repoDir, '.fake-claude-sessions')), false);
       assert.equal(fs.existsSync(path.join(h.repoDir, 'mcp-config.json')), false);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('M2 reasoningEffort (--effort low/medium/high, xhigh -> high, omitted when undefined) & midflight-steer + SteerFallbackError', T, async () => {
+    const h = await createHarness('ad-m2-claude-steer-');
+    try {
+      // 1. buildClaudeTurnPlan effort mapping
+      const noEffortPlan = buildClaudeTurnPlan(baseRequest(h), { env: h.env, hasMcpServer: false });
+      assert.equal(noEffortPlan.args.includes('--effort'), false);
+
+      const highPlan = buildClaudeTurnPlan(baseRequest(h, { reasoningEffort: 'xhigh' }), {
+        env: h.env,
+        hasMcpServer: false,
+      });
+      assert.equal(highPlan.args[highPlan.args.indexOf('--effort') + 1], 'high');
+
+      const lowPlan = buildClaudeTurnPlan(baseRequest(h, { reasoningEffort: 'low' }), {
+        env: h.env,
+        hasMcpServer: false,
+      });
+      assert.equal(lowPlan.args[lowPlan.args.indexOf('--effort') + 1], 'low');
+
+      // 2. Live midflight-steer with fake-claude + --effort
+      const driver = makeDriver(h);
+      const handle = driver.startTurn(
+        baseRequest(h, {
+          runId: h.runId('run_claude_steer'),
+          prompt: '[scenario:midflight-steer] initial task',
+          reasoningEffort: 'high',
+        }),
+      );
+      const seen: Array<{ type: string; delta?: string }> = [];
+      let steered = false;
+      const drain = (async () => {
+        for await (const ev of handle.events) {
+          seen.push(ev as { type: string; delta?: string });
+          if (ev.type === 'text_delta' && !steered) {
+            steered = true;
+            await handle.steer!('Focus on API contract first');
+          }
+        }
+      })();
+      const result = await handle.result;
+      await drain;
+      assert.equal(steered, true);
+      assert.equal(result.status, 'completed');
+      assert.ok(result.text.includes('Initial claude progress before steer.'));
+      assert.ok(result.text.includes('Focus on API contract first'));
+      const args = h.supervisor.specs.at(-1)!.args!;
+      assert.equal(args[args.indexOf('--effort') + 1], 'high');
+
+      // 3. Steering a completed turn throws SteerFallbackError
+      await assert.rejects(
+        () => handle.steer!('too late'),
+        (err: unknown) => err instanceof SteerFallbackError && err.code === 'STEER_UNSUPPORTED_FALLBACK',
+      );
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('AD-16 native stream-json steer keeps stdin & sink open across Turn 1 result -> Turn 2 result (pooled & non-pooled) and rejects late post-result steer', T, async () => {
+    const h = await createHarness('ad-m1-ad16-steer-');
+    try {
+      // Wrapper simulating real Claude Code 2.1.337: Turn 1 emits QA-A-START + result #1,
+      // then executes any steered user message as Turn 2 emitting QA-B-FINAL + result #2.
+      const wrapperScript = path.join(h.tmp, 'claude-ad16-steer.mjs');
+      fs.writeFileSync(
+        wrapperScript,
+        [
+          '#!/usr/bin/env node',
+          `import readline from 'node:readline';`,
+          `const rl = readline.createInterface({ input: process.stdin });`,
+          `let turn = 0;`,
+          `let chain = Promise.resolve();`,
+          `const emitTurn = (text) => {`,
+          `  turn += 1;`,
+          `  if (turn === 1) {`,
+          `    process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', session_id: 'claude_ad16_sess' }) + '\\n');`,
+          `  }`,
+          `  process.stdout.write(JSON.stringify({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } } }) + '\\n');`,
+          `  process.stdout.write(JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text }] } }) + '\\n');`,
+          `  process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, duration_ms: 10, num_turns: turn, result: text, session_id: 'claude_ad16_sess', usage: { input_tokens: 10, output_tokens: 5 } }) + '\\n');`,
+          `};`,
+          `let seenRequests = 0;`,
+          `rl.on('line', (line) => {`,
+          `  let msg; try { msg = JSON.parse(line); } catch { return; }`,
+          `  if (msg.type === 'user') {`,
+          `    seenRequests += 1;`,
+          `    const reqIdx = seenRequests;`,
+          `    const prompt = String(msg.message?.content ?? '');`,
+          `    chain = chain.then(() => new Promise((resolve) => {`,
+          `      setTimeout(() => {`,
+          `        if (reqIdx === 1) emitTurn('QA-A-START');`,
+          `        else if (prompt.includes('QA-PIVOT-2')) emitTurn('QA-C-DOUBLE');`,
+          `        else emitTurn('QA-B-FINAL');`,
+          `        resolve();`,
+          `      }, reqIdx === 1 ? 60 : 10);`,
+          `    }));`,
+          `  }`,
+          `});`,
+          '',
+        ].join('\n'),
+        { mode: 0o755 },
+      );
+      let wrapper = wrapperScript;
+      if (process.platform === 'win32') {
+        const wrapperCmd = path.join(h.tmp, 'claude-ad16-steer.cmd');
+        fs.writeFileSync(wrapperCmd, '@ECHO off\r\n"%_prog%" "%dp0%\\claude-ad16-steer.mjs" %*\r\n', 'utf8');
+        wrapper = wrapperCmd;
+      }
+
+      for (const persistentSessionPool of [false, true] as const) {
+        const driver = makeDriver(h, { persistentSessionPool });
+        try {
+          const handle = driver.startTurn(
+            baseRequest(h, {
+              runId: h.runId(`run_ad16_${persistentSessionPool ? 'pool' : 'single'}`),
+              sessionId: `sess_ad16_${persistentSessionPool ? 'pool' : 'single'}`,
+              binaryPath: wrapper,
+              prompt: 'Output QA-A until redirected.',
+            }),
+          );
+
+          // Steer while Turn 1 is still in flight (before Turn 1 result arrives).
+          await waitForCondition(() =>
+            h.supervisor.handles.some((hd) => hd.runId === handle.runId),
+          );
+          await handle.steer!('Stop A. Return QA-PIVOT-B instead.');
+
+          const events = await collect(handle);
+          const result = await handle.result;
+          assert.equal(result.status, 'completed');
+          assert.ok(result.text.includes('QA-A-START'), `expected QA-A-START in ${result.text}`);
+          assert.ok(result.text.includes('QA-B-FINAL'), `expected QA-B-FINAL in ${result.text}`);
+          assert.equal(
+            events.filter((e) => e.type === 'turn_completed').length,
+            1,
+            'exactly one turn_completed after Turn 2 result',
+          );
+
+          // Late steer after Turn 2 result settled throws SteerFallbackError
+          await assert.rejects(
+            () => handle.steer!('late steer'),
+            (err: unknown) =>
+              err instanceof SteerFallbackError && err.code === 'STEER_UNSUPPORTED_FALLBACK',
+          );
+        } finally {
+          await driver.disposeAll();
+        }
+      }
+
+      // Double mid-flight steer: Turn 1 + Turn 2 intermediate results both consumed, settles on Turn 3
+      const doubleDriver = makeDriver(h, { persistentSessionPool: true });
+      try {
+        const handle = doubleDriver.startTurn(
+          baseRequest(h, {
+            runId: h.runId('run_ad16_double'),
+            sessionId: 'sess_ad16_double',
+            binaryPath: wrapper,
+            prompt: 'Start initial work',
+          }),
+        );
+        await waitForCondition(() =>
+          h.supervisor.handles.some((hd) => hd.runId === handle.runId),
+        );
+        await handle.steer!('First steer');
+        await handle.steer!('Second steer QA-PIVOT-2');
+        await collect(handle);
+        const result = await handle.result;
+        assert.equal(result.status, 'completed');
+        assert.ok(result.text.includes('QA-A-START'));
+        assert.ok(result.text.includes('QA-B-FINAL'));
+        assert.ok(result.text.includes('QA-C-DOUBLE'));
+      } finally {
+        await doubleDriver.disposeAll();
+      }
     } finally {
       await h.cleanup();
     }

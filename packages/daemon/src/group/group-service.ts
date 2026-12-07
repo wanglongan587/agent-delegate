@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   AddChannelMemberRequestSchema,
+  type AdapterId,
   type Channel,
   type ChannelMember,
   ContinueGroupRoomRequestSchema,
@@ -16,14 +17,17 @@ import {
   ListChannelsQuerySchema,
   MAX_CHANNEL_MESSAGES_LIMIT,
   type Message,
+  type MessageMetadata,
   type PauseGroupRoomResponse,
   type PlannerChannel,
   PostChannelMessageRequestSchema,
   type PostChannelMessageResponse,
   PostDirectorInstructionRequestSchema,
   type PostDirectorInstructionResponse,
+  type ReasoningEffort,
   type RemoveChannelMemberResponse,
   type RosterAgent,
+  supportsPlannerMcp,
   UpdateChannelMemberRequestSchema,
   UpdateGroupRoomRequestSchema,
   UpdatePlannerChannelRequestSchema,
@@ -40,7 +44,10 @@ import type {
 import type { RosterAgentsRepository } from '../db/repositories/roster-agents.js';
 import type { SkillsIndexRepository } from '../db/repositories/skills-index.js';
 import type { WorkspacesRepository } from '../db/repositories/workspaces.js';
+import type { McpHubService } from '../mcp-hub/index.js';
+import type { ScenarioAssembler } from '../overlay/index.js';
 import { type DriverRunService, DriverRunServiceError } from '../server/driver-run-service.js';
+import type { ReceiptTracker } from '../services/receipt-tracker.js';
 import { BUILTIN_ROOM_TEMPLATES } from '../services/builtin-presets.js';
 import {
   DaemonServiceError,
@@ -69,15 +76,33 @@ export interface GroupServiceOptions {
   readonly driverRunService: DriverRunService;
   readonly envelopeRunner: DeltaEnvelopeRunner;
   readonly router: GroupRouter;
+  readonly scenarioAssembler?: ScenarioAssembler;
+  readonly receiptTracker?: ReceiptTracker;
+  readonly mcpHub?: Pick<McpHubService, 'reapSession' | 'reapWorktree'>;
   readonly isStoreOpen?: () => boolean;
   readonly idGenerator?: () => string;
   readonly now?: () => string;
+  readonly isPlannerCompatibleAdapter?: (adapterId: AdapterId) => boolean;
   readonly onPlannerMessage?: (input: {
     readonly channel: PlannerChannel;
     readonly message: Message;
     readonly triggerTurnLoop: boolean;
+    readonly roleId?: string | null;
+    readonly modelOverride?: string | null;
+    readonly effortOverride?: ReasoningEffort | null;
+    readonly immediate?: boolean;
   }) => Promise<boolean> | boolean;
   readonly onBeforeDeletePlannerChannel?: (channel: PlannerChannel) => Promise<void>;
+  readonly onBeforeDeleteChannel?: (channel: Channel) => Promise<void> | void;
+  readonly onChannelTurnIdle?: (channelId: string) => Promise<unknown> | void;
+}
+
+export interface PostChannelMessageInternalOptions {
+  readonly roleId?: string | null;
+  readonly modelOverride?: string | null;
+  readonly effortOverride?: ReasoningEffort | null;
+  readonly immediate?: boolean;
+  readonly metadata?: Partial<MessageMetadata>;
 }
 
 interface ChannelLoopState {
@@ -91,6 +116,8 @@ interface TurnLoopTriggerContext {
   readonly mentionedAgentIds: readonly string[];
   readonly mentionedSkillIds?: readonly string[];
   readonly isFirstTurnAfterTrigger: boolean;
+  readonly modelOverride?: string | null;
+  readonly effortOverride?: ReasoningEffort | null;
 }
 
 const RECENT_ROUTING_MESSAGES_LIMIT = 30;
@@ -113,11 +140,17 @@ export class GroupService {
   private readonly driverRunService: DriverRunService;
   private readonly envelopeRunner: DeltaEnvelopeRunner;
   private readonly router: GroupRouter;
+  private readonly scenarioAssembler: ScenarioAssembler | undefined;
+  private readonly receiptTracker: ReceiptTracker | undefined;
+  private readonly mcpHub: Pick<McpHubService, 'reapSession' | 'reapWorktree'> | undefined;
   private readonly isStoreOpen: () => boolean;
   private readonly idGenerator: () => string;
   private readonly now: () => string;
+  private readonly isPlannerCompatibleAdapter: (adapterId: AdapterId) => boolean;
   private readonly onPlannerMessage: GroupServiceOptions['onPlannerMessage'];
   private readonly onBeforeDeletePlannerChannel: GroupServiceOptions['onBeforeDeletePlannerChannel'];
+  private readonly onBeforeDeleteChannel: GroupServiceOptions['onBeforeDeleteChannel'];
+  private readonly onChannelTurnIdle: GroupServiceOptions['onChannelTurnIdle'];
 
   private readonly channelLoops = new Map<string, ChannelLoopState>();
   private disposed = false;
@@ -135,11 +168,17 @@ export class GroupService {
     this.driverRunService = options.driverRunService;
     this.envelopeRunner = options.envelopeRunner;
     this.router = options.router;
+    this.scenarioAssembler = options.scenarioAssembler;
+    this.receiptTracker = options.receiptTracker;
+    this.mcpHub = options.mcpHub;
     this.isStoreOpen = options.isStoreOpen ?? (() => true);
     this.idGenerator = options.idGenerator ?? (() => `ch_${randomUUID()}`);
     this.now = options.now ?? (() => new Date().toISOString());
+    this.isPlannerCompatibleAdapter = options.isPlannerCompatibleAdapter ?? supportsPlannerMcp;
     this.onPlannerMessage = options.onPlannerMessage;
     this.onBeforeDeletePlannerChannel = options.onBeforeDeletePlannerChannel;
+    this.onBeforeDeleteChannel = options.onBeforeDeleteChannel;
+    this.onChannelTurnIdle = options.onChannelTurnIdle;
   }
 
   private parseEntityId(rawId: string, label: string): string {
@@ -202,13 +241,38 @@ export class GroupService {
     return agent;
   }
 
+  private validatePlannerAgent(
+    plannerAgentId: string,
+    code: 'INVALID_PLANNER_AGENT' | 'UNSUPPORTED_PLANNER_ADAPTER' = 'INVALID_PLANNER_AGENT',
+  ): void {
+    const agent = this.requireEnabledRosterAgent(plannerAgentId);
+    if (!this.isPlannerCompatibleAdapter(agent.adapterId)) {
+      throw new DaemonServiceError(
+        400,
+        code,
+        `RosterAgent "${agent.id}" uses adapter "${agent.adapterId}" which does not support MCP tools required for Planner role.`,
+      );
+    }
+    if (agent.isBuiltinPreset && !agent.canDelegate) {
+      throw new DaemonServiceError(
+        400,
+        code,
+        `Built-in specialist RosterAgent "${agent.id}" cannot be assigned as plannerAgentId (canDelegate=false).`,
+      );
+    }
+  }
+
   private loadEnabledParticipants(channelId: string): GroupParticipant[] {
     const rows = this.channelMembersRepo.listByChannel(channelId);
     const participants: GroupParticipant[] = [];
     for (const row of rows) {
       const agent = this.rosterAgentsRepo.findById(row.rosterAgentId);
       if (agent !== null && agent.enabled) {
-        participants.push({ agent, roleInRoom: row.roleInRoom });
+        participants.push({
+          agent,
+          roleInRoom: row.roleInRoom,
+          stanceRole: row.stanceRole ?? null,
+        });
       }
     }
     return participants;
@@ -304,7 +368,10 @@ export class GroupService {
 
     if (input.type === 'planner') {
       if (input.plannerAgentId !== undefined && input.plannerAgentId !== null) {
-        this.requireEnabledRosterAgent(input.plannerAgentId);
+        this.validatePlannerAgent(input.plannerAgentId);
+      }
+      if (input.defaultRoleId !== undefined && input.defaultRoleId !== null) {
+        this.requireEnabledRosterAgent(input.defaultRoleId);
       }
       const channel = this.channelsRepo.create({
         id,
@@ -313,6 +380,18 @@ export class GroupService {
         title: input.title,
         plannerAgentId: input.plannerAgentId ?? null,
         activePlanId: null,
+        ...(input.pinned !== undefined ? { pinned: input.pinned } : {}),
+        ...(input.activeScenarioId !== undefined ? { activeScenarioId: input.activeScenarioId } : {}),
+        ...(input.isolationMode !== undefined ? { isolationMode: input.isolationMode } : {}),
+        ...(input.rfcRule !== undefined ? { rfcRule: input.rfcRule } : {}),
+        ...(input.defaultRoleId !== undefined ? { defaultRoleId: input.defaultRoleId } : {}),
+        ...(input.sessionModelOverride !== undefined
+          ? { sessionModelOverride: input.sessionModelOverride }
+          : {}),
+        ...(input.sessionEffortOverride !== undefined
+          ? { sessionEffortOverride: input.sessionEffortOverride }
+          : {}),
+        ...(input.autoApprovePlans !== undefined ? { autoApprovePlans: input.autoApprovePlans } : {}),
         createdAt: now,
         updatedAt: now,
       }) as PlannerChannel;
@@ -347,9 +426,17 @@ export class GroupService {
     const maxAutoTurns =
       input.maxAutoTurns ?? template?.maxAutoTurns ?? DEFAULT_GROUP_MAX_AUTO_TURNS;
 
+    if (input.defaultRoleId !== undefined && input.defaultRoleId !== null) {
+      this.requireEnabledRosterAgent(input.defaultRoleId);
+    }
+
     const initialMembers = input.members ?? [];
     const seenAgentIds = new Set<string>();
-    const validatedMembers: Array<{ readonly rosterAgentId: string; readonly roleInRoom: string | null }> = [];
+    const validatedMembers: Array<{
+      readonly rosterAgentId: string;
+      readonly roleInRoom: string | null;
+      readonly stanceRole: string | null;
+    }> = [];
     for (const memberInput of initialMembers) {
       const agent = this.requireEnabledRosterAgent(memberInput.rosterAgentId);
       if (seenAgentIds.has(agent.id)) {
@@ -363,6 +450,7 @@ export class GroupService {
       validatedMembers.push({
         rosterAgentId: agent.id,
         roleInRoom: memberInput.roleInRoom ?? null,
+        stanceRole: memberInput.stanceRole ?? null,
       });
     }
 
@@ -378,6 +466,18 @@ export class GroupService {
         autoTurnsRemaining: maxAutoTurns,
         isPausedForUser: false,
         templateId: template?.id ?? null,
+        ...(input.pinned !== undefined ? { pinned: input.pinned } : {}),
+        ...(input.activeScenarioId !== undefined ? { activeScenarioId: input.activeScenarioId } : {}),
+        ...(input.isolationMode !== undefined ? { isolationMode: input.isolationMode } : {}),
+        ...(input.rfcRule !== undefined ? { rfcRule: input.rfcRule } : {}),
+        ...(input.defaultRoleId !== undefined ? { defaultRoleId: input.defaultRoleId } : {}),
+        ...(input.sessionModelOverride !== undefined
+          ? { sessionModelOverride: input.sessionModelOverride }
+          : {}),
+        ...(input.sessionEffortOverride !== undefined
+          ? { sessionEffortOverride: input.sessionEffortOverride }
+          : {}),
+        ...(input.autoApprovePlans !== undefined ? { autoApprovePlans: input.autoApprovePlans } : {}),
         createdAt: now,
         updatedAt: now,
       }) as GroupRoom;
@@ -389,6 +489,7 @@ export class GroupService {
             channelId: createdChannel.id,
             rosterAgentId: m.rosterAgentId,
             roleInRoom: m.roleInRoom,
+            stanceRole: m.stanceRole,
             addedAt: now,
           }),
         );
@@ -427,6 +528,9 @@ export class GroupService {
     }
 
     const patch = parsed.data;
+    if (patch.defaultRoleId !== undefined && patch.defaultRoleId !== null) {
+      this.requireEnabledRosterAgent(patch.defaultRoleId);
+    }
     const nextMaxAutoTurns = patch.maxAutoTurns ?? existing.maxAutoTurns;
     const clampedRemaining = Math.min(existing.autoTurnsRemaining, nextMaxAutoTurns);
     const updatedAt = this.now();
@@ -455,6 +559,18 @@ export class GroupService {
         ? { maxAutoTurns: nextMaxAutoTurns, autoTurnsRemaining: clampedRemaining }
         : {}),
       ...(patch.isPausedForUser !== undefined ? { isPausedForUser: patch.isPausedForUser } : {}),
+      ...(patch.pinned !== undefined ? { pinned: patch.pinned } : {}),
+      ...(patch.activeScenarioId !== undefined ? { activeScenarioId: patch.activeScenarioId } : {}),
+      ...(patch.isolationMode !== undefined ? { isolationMode: patch.isolationMode } : {}),
+      ...(patch.rfcRule !== undefined ? { rfcRule: patch.rfcRule } : {}),
+      ...(patch.defaultRoleId !== undefined ? { defaultRoleId: patch.defaultRoleId } : {}),
+      ...(patch.sessionModelOverride !== undefined
+        ? { sessionModelOverride: patch.sessionModelOverride }
+        : {}),
+      ...(patch.sessionEffortOverride !== undefined
+        ? { sessionEffortOverride: patch.sessionEffortOverride }
+        : {}),
+      ...(patch.autoApprovePlans !== undefined ? { autoApprovePlans: patch.autoApprovePlans } : {}),
       updatedAt,
     }) as GroupRoom | null;
 
@@ -501,20 +617,28 @@ export class GroupService {
 
     const patch = parsed.data;
     if (patch.plannerAgentId !== undefined && patch.plannerAgentId !== null) {
-      const agent = this.requireEnabledRosterAgent(patch.plannerAgentId);
-      if (agent.adapterId === 'pi') {
-        throw new DaemonServiceError(
-          400,
-          'INVALID_PLANNER_AGENT',
-          `RosterAgent "${agent.id}" uses adapter "pi" which cannot serve as a Planner.`,
-        );
-      }
+      this.validatePlannerAgent(patch.plannerAgentId);
+    }
+    if (patch.defaultRoleId !== undefined && patch.defaultRoleId !== null) {
+      this.requireEnabledRosterAgent(patch.defaultRoleId);
     }
 
     const updatedAt = this.now();
     const updated = this.channelsRepo.update(existing.id, {
       ...(patch.title !== undefined ? { title: patch.title } : {}),
       ...(patch.plannerAgentId !== undefined ? { plannerAgentId: patch.plannerAgentId } : {}),
+      ...(patch.pinned !== undefined ? { pinned: patch.pinned } : {}),
+      ...(patch.activeScenarioId !== undefined ? { activeScenarioId: patch.activeScenarioId } : {}),
+      ...(patch.isolationMode !== undefined ? { isolationMode: patch.isolationMode } : {}),
+      ...(patch.rfcRule !== undefined ? { rfcRule: patch.rfcRule } : {}),
+      ...(patch.defaultRoleId !== undefined ? { defaultRoleId: patch.defaultRoleId } : {}),
+      ...(patch.sessionModelOverride !== undefined
+        ? { sessionModelOverride: patch.sessionModelOverride }
+        : {}),
+      ...(patch.sessionEffortOverride !== undefined
+        ? { sessionEffortOverride: patch.sessionEffortOverride }
+        : {}),
+      ...(patch.autoApprovePlans !== undefined ? { autoApprovePlans: patch.autoApprovePlans } : {}),
       updatedAt,
     }) as PlannerChannel | null;
 
@@ -559,7 +683,9 @@ export class GroupService {
       agentIdsToDispose.add(member.rosterAgentId);
     }
     for (const agentId of agentIdsToDispose) {
-      await this.driverRunService.disposeSession(buildGroupSessionId(channelId, agentId));
+      const grpSessId = buildGroupSessionId(channelId, agentId);
+      await this.driverRunService.disposeSession(grpSessId);
+      await this.mcpHub?.reapSession(grpSessId).catch(() => {});
     }
     await this.router.disposeRoom(channelId);
 
@@ -588,6 +714,9 @@ export class GroupService {
       agentIdsToDispose.add(member.rosterAgentId);
     }
 
+    if (this.onBeforeDeleteChannel !== undefined) {
+      await this.onBeforeDeleteChannel(channel);
+    }
     if (channel.type === 'planner' && this.onBeforeDeletePlannerChannel !== undefined) {
       await this.onBeforeDeletePlannerChannel(channel);
     }
@@ -612,7 +741,9 @@ export class GroupService {
     }
 
     for (const agentId of agentIdsToDispose) {
-      await this.driverRunService.disposeSession(buildGroupSessionId(channel.id, agentId));
+      const grpSessId = buildGroupSessionId(channel.id, agentId);
+      await this.driverRunService.disposeSession(grpSessId);
+      await this.mcpHub?.reapSession(grpSessId).catch(() => {});
     }
     await this.router.disposeRoom(channel.id);
 
@@ -658,6 +789,7 @@ export class GroupService {
         channelId: room.id,
         rosterAgentId: agent.id,
         roleInRoom: parsed.data.roleInRoom ?? null,
+        stanceRole: parsed.data.stanceRole ?? null,
         addedAt: this.now(),
       });
     } catch (err) {
@@ -697,6 +829,7 @@ export class GroupService {
       room.id,
       validAgentId,
       parsed.data.roleInRoom,
+      parsed.data.stanceRole,
     );
     if (updated === null) {
       throw new DaemonServiceError(
@@ -731,7 +864,9 @@ export class GroupService {
     }
 
     this.roomAgentSessionsRepo.delete(room.id, validAgentId);
-    await this.driverRunService.disposeSession(buildGroupSessionId(room.id, validAgentId));
+    const grpSessId = buildGroupSessionId(room.id, validAgentId);
+    await this.driverRunService.disposeSession(grpSessId);
+    await this.mcpHub?.reapSession(grpSessId).catch(() => {});
 
     this.safePublish({
       event_type: 'channel.member_removed',
@@ -769,7 +904,11 @@ export class GroupService {
     return this.messagesRepo.listByChannel(channel.id);
   }
 
-  async postMessage(channelId: string, rawInput: unknown): Promise<PostChannelMessageResponse> {
+  async postMessage(
+    channelId: string,
+    rawInput: unknown,
+    internalOpts?: PostChannelMessageInternalOptions,
+  ): Promise<PostChannelMessageResponse> {
     const channel = this.requireChannel(channelId);
     const parsed = PostChannelMessageRequestSchema.safeParse(rawInput);
     if (!parsed.success) {
@@ -842,18 +981,56 @@ export class GroupService {
     }
 
     // senderType === 'user'
-    const mentionedSkillIds =
+    const enabledSkills =
       this.skillsIndexRepo !== undefined
-        ? parseSkillMentions(input.content, this.skillsIndexRepo.list(), input.mentionedSkillIds)
+        ? this.skillsIndexRepo.list().filter((s) => s.enabled !== false)
+        : [];
+    const mentionedSkillIds =
+      enabledSkills.length > 0
+        ? parseSkillMentions(input.content, enabledSkills, input.mentionedSkillIds)
         : [];
 
     if (channel.type === 'planner') {
+      const triggerTurnLoop = input.triggerTurnLoop !== false;
+      const mentionedAgentIds = parseAgentMentions(
+        input.content,
+        this.rosterAgentsRepo.list(),
+        input.mentionedAgentIds,
+      );
+      const explicitRoleId =
+        internalOpts?.roleId !== undefined && internalOpts.roleId !== null
+          ? internalOpts.roleId
+          : null;
+      const effectiveRoleId = explicitRoleId ?? channel.defaultRoleId ?? channel.plannerAgentId;
+      if (triggerTurnLoop && this.onPlannerMessage !== undefined) {
+        if (effectiveRoleId === null) {
+          throw new DaemonServiceError(
+            409,
+            'PLANNER_AGENT_REQUIRED',
+            'Assign a Planner agent to this channel before sending messages.',
+          );
+        }
+        const effectiveAgent = this.requireEnabledRosterAgent(effectiveRoleId);
+        if (effectiveAgent.canDelegate || (explicitRoleId === null && channel.defaultRoleId === null)) {
+          if (!this.isPlannerCompatibleAdapter(effectiveAgent.adapterId)) {
+            throw new DaemonServiceError(
+              400,
+              'UNSUPPORTED_PLANNER_ADAPTER',
+              `RosterAgent "${effectiveAgent.id}" uses adapter "${effectiveAgent.adapterId}" which does not support MCP tools required for Planner role.`,
+            );
+          }
+        }
+      }
       const message = this.messagesRepo.create({
         channelId: channel.id,
         senderType: 'user',
         senderAgentId: null,
         content: input.content,
-        metadata: mentionedSkillIds.length > 0 ? { mentionedSkillIds } : {},
+        metadata: {
+          ...(internalOpts?.metadata ?? {}),
+          ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds } : {}),
+          ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds } : {}),
+        },
         createdAt: this.now(),
       });
       this.safePublish({
@@ -863,7 +1040,6 @@ export class GroupService {
         created_at: message.createdAt,
         payload: { message },
       });
-      const triggerTurnLoop = input.triggerTurnLoop !== false;
       const triggeredTurnLoop =
         this.onPlannerMessage !== undefined
           ? Boolean(
@@ -871,13 +1047,23 @@ export class GroupService {
                 channel,
                 message,
                 triggerTurnLoop,
+                ...(internalOpts?.roleId !== undefined ? { roleId: internalOpts.roleId } : {}),
+                ...(internalOpts?.modelOverride !== undefined
+                  ? { modelOverride: internalOpts.modelOverride }
+                  : {}),
+                ...(internalOpts?.effortOverride !== undefined
+                  ? { effortOverride: internalOpts.effortOverride }
+                  : {}),
+                ...(internalOpts?.immediate !== undefined
+                  ? { immediate: internalOpts.immediate }
+                  : {}),
               }),
             )
           : false;
       return {
         message,
         triggeredTurnLoop,
-        mentionedAgentIds: [],
+        mentionedAgentIds,
         ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds } : {}),
         autoTurnsRemaining: null,
       };
@@ -894,6 +1080,7 @@ export class GroupService {
       senderAgentId: null,
       content: input.content,
       metadata: {
+        ...(internalOpts?.metadata ?? {}),
         ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds } : {}),
         ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds } : {}),
       },
@@ -924,6 +1111,12 @@ export class GroupService {
         mentionedAgentIds,
         mentionedSkillIds,
         isFirstTurnAfterTrigger: true,
+        ...(internalOpts?.modelOverride !== undefined
+          ? { modelOverride: internalOpts.modelOverride }
+          : {}),
+        ...(internalOpts?.effortOverride !== undefined
+          ? { effortOverride: internalOpts.effortOverride }
+          : {}),
       });
     }
 
@@ -1057,6 +1250,26 @@ export class GroupService {
     };
   }
 
+  isChannelBusy(channelId: string): boolean {
+    const loopState = this.channelLoops.get(channelId);
+    return (
+      loopState !== undefined &&
+      (loopState.runningPromise !== null || loopState.activeRunId !== null)
+    );
+  }
+
+  private notifyChannelTurnIdle(channelId: string): void {
+    if (this.disposed || !this.isStoreOpen() || this.onChannelTurnIdle === undefined) {
+      return;
+    }
+    if (this.isChannelBusy(channelId)) {
+      return;
+    }
+    void Promise.resolve(this.onChannelTurnIdle(channelId)).catch(() => {
+      // Keep queue drain errors isolated from turn loop lifecycle.
+    });
+  }
+
   async pauseGroupRoom(channelId: string): Promise<PauseGroupRoomResponse> {
     const room = this.requireGroupRoom(channelId);
     const updated = this.channelsRepo.update(room.id, {
@@ -1070,6 +1283,7 @@ export class GroupService {
       loopState.generation += 1;
       const capturedGeneration = loopState.generation;
       const capturedAbortController = loopState.abortController;
+      const capturedRunningPromise = loopState.runningPromise;
       const activeRunId = loopState.activeRunId;
       if (activeRunId !== null) {
         const abortPromise = this.driverRunService.abort(activeRunId);
@@ -1088,6 +1302,14 @@ export class GroupService {
         }
       } else {
         capturedAbortController?.abort();
+      }
+
+      if (
+        capturedRunningPromise !== null &&
+        loopState.generation === capturedGeneration &&
+        this.channelLoops.get(room.id) === loopState
+      ) {
+        await capturedRunningPromise.catch(() => {});
       }
 
       if (
@@ -1131,6 +1353,92 @@ export class GroupService {
     return {
       channel: updated,
       abortedRunIds,
+    };
+  }
+
+  /**
+   * Resumes a GroupRoom after an `abort_resume` mid-flight steer: clears `isPausedForUser`,
+   * ensures `autoTurnsRemaining >= 1`, persists the steering user message (`metadata.steered`),
+   * and immediately schedules the follow-up turn loop.
+   */
+  resumeGroupFromSteer(
+    channelId: string,
+    prompt: string,
+    opts?: {
+      readonly modelOverride?: string | null;
+      readonly effortOverride?: ReasoningEffort | null;
+    },
+  ): PostChannelMessageResponse {
+    const room = this.requireGroupRoom(channelId);
+    const participants = this.loadEnabledParticipants(room.id);
+    const mentionedAgentIds = parseAgentMentions(prompt, participants);
+    const mentionedSkillIds =
+      this.skillsIndexRepo !== undefined
+        ? parseSkillMentions(
+            prompt,
+            this.skillsIndexRepo.list().filter((s) => s.enabled !== false),
+          )
+        : [];
+    const now = this.now();
+
+    const message = this.messagesRepo.create({
+      channelId: room.id,
+      senderType: 'user',
+      senderAgentId: null,
+      content: prompt,
+      metadata: {
+        steered: true,
+        ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds } : {}),
+        ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds } : {}),
+      },
+      createdAt: now,
+    });
+
+    const nextRemaining = Math.max(1, room.autoTurnsRemaining > 0 ? room.autoTurnsRemaining : room.maxAutoTurns);
+    const updatedRoom = (this.channelsRepo.update(room.id, {
+      isPausedForUser: false,
+      autoTurnsRemaining: nextRemaining,
+      updatedAt: now,
+    }) ?? room) as GroupRoom;
+
+    this.safePublish({
+      event_type: 'message.created',
+      workspace_id: updatedRoom.workspaceId,
+      channel_id: updatedRoom.id,
+      created_at: message.createdAt,
+      payload: { message },
+    });
+
+    if (room.isPausedForUser) {
+      this.safePublish({
+        event_type: 'group.resumed',
+        workspace_id: updatedRoom.workspaceId,
+        channel_id: updatedRoom.id,
+        created_at: now,
+        payload: {
+          channelId: updatedRoom.id,
+          autoTurnsRemaining: updatedRoom.autoTurnsRemaining,
+        },
+      });
+    }
+
+    const shouldTrigger = participants.length > 0;
+    if (shouldTrigger) {
+      this.scheduleTurnLoop(updatedRoom.id, {
+        mentionedAgentIds,
+        mentionedSkillIds,
+        isFirstTurnAfterTrigger: true,
+        ...(opts?.modelOverride !== undefined ? { modelOverride: opts.modelOverride } : {}),
+        ...(opts?.effortOverride !== undefined ? { effortOverride: opts.effortOverride } : {}),
+      });
+    }
+
+    return {
+      message,
+      triggeredTurnLoop: shouldTrigger,
+      mentionedAgentIds,
+      ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds } : {}),
+      autoTurnsRemaining: updatedRoom.autoTurnsRemaining,
     };
   }
 
@@ -1180,6 +1488,9 @@ export class GroupService {
         }
         if (loopState.abortController === controller) {
           loopState.abortController = null;
+        }
+        if (!this.disposed && this.isStoreOpen() && myGen === loopState.generation) {
+          this.notifyChannelTurnIdle(channelId);
         }
       });
 
@@ -1344,9 +1655,16 @@ export class GroupService {
             workspace,
             agent: participant.agent,
             roleInRoom: participant.roleInRoom,
+            stanceRole: participant.stanceRole ?? null,
             participants: latestParticipants,
             agentNamesById,
             ...(turnSkillIds.length > 0 ? { transientSkillIds: turnSkillIds } : {}),
+            ...(triggerContext.modelOverride !== undefined
+              ? { modelOverride: triggerContext.modelOverride }
+              : {}),
+            ...(triggerContext.effortOverride !== undefined
+              ? { effortOverride: triggerContext.effortOverride }
+              : {}),
             abortSignal: controller.signal,
             onRunStarted: (runId) => {
               if (isCancelled()) {

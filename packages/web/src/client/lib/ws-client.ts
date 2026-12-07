@@ -32,11 +32,19 @@ export interface TimerScheduler {
   clearTimeout(handle: unknown): void;
 }
 
+export interface ReplayTruncatedContext {
+  readonly reason: 'replay_truncated' | 'sequence_gap';
+  readonly previousAfter: number;
+  readonly earliestSeqId?: number;
+  readonly latestSeqId: number;
+}
+
 export interface DaemonWsClientOptions {
   readonly wsUrl?: string;
   readonly fetchEvents: (afterSeq: number, limit: number) => Promise<EventsPageResponse>;
   readonly onEvent: (event: EventEnvelope) => void;
   readonly onStatusChange?: (status: WsConnectionStatus, latestSeqId: number) => void;
+  readonly onReplayTruncated?: (context: ReplayTruncatedContext) => void;
   readonly onUnauthorized?: (reason: string) => void;
   readonly onError?: (error: Error) => void;
   readonly webSocketFactory?: WebSocketFactory;
@@ -87,10 +95,11 @@ function defaultWebSocketFactory(url: string): WebSocketLike {
 }
 
 export class DaemonWsClient {
-  private readonly wsUrl: string;
+  private wsUrl: string;
   private readonly fetchEvents: (afterSeq: number, limit: number) => Promise<EventsPageResponse>;
   private readonly onEvent: (event: EventEnvelope) => void;
   private readonly onStatusChange: ((status: WsConnectionStatus, latestSeqId: number) => void) | undefined;
+  private readonly onReplayTruncated: ((context: ReplayTruncatedContext) => void) | undefined;
   private readonly onUnauthorized: ((reason: string) => void) | undefined;
   private readonly onError: ((error: Error) => void) | undefined;
   private readonly webSocketFactory: WebSocketFactory;
@@ -114,6 +123,7 @@ export class DaemonWsClient {
     this.fetchEvents = options.fetchEvents;
     this.onEvent = options.onEvent;
     this.onStatusChange = options.onStatusChange;
+    this.onReplayTruncated = options.onReplayTruncated;
     this.onUnauthorized = options.onUnauthorized;
     this.onError = options.onError;
     this.webSocketFactory = options.webSocketFactory ?? defaultWebSocketFactory;
@@ -126,6 +136,25 @@ export class DaemonWsClient {
         globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>);
       },
     };
+  }
+
+  getWsUrl(): string {
+    return this.wsUrl;
+  }
+
+  setWsUrl(wsUrl: string): void {
+    const normalized = wsUrl.trim();
+    if (normalized.length === 0 || normalized === this.wsUrl) {
+      return;
+    }
+    this.wsUrl = normalized;
+    if (!this.manuallyClosed || this.socket !== null) {
+      this.connectionGeneration += 1;
+      this.catchupPromise = null;
+      this.clearReconnectTimer();
+      this.closeActiveSocket();
+      this.setStatus('DISCONNECTED');
+    }
   }
 
   getStatus(): WsConnectionStatus {
@@ -296,7 +325,13 @@ export class DaemonWsClient {
         break;
       case 'replay_truncated':
         this.setStatus('REPLAYING');
-        void this.runTruncatedCatchup(generation);
+        this.onReplayTruncated?.({
+          reason: 'replay_truncated',
+          previousAfter: prevSeqId,
+          earliestSeqId: frame.earliest_seq_id,
+          latestSeqId: frame.latest_seq_id,
+        });
+        void this.runTruncatedCatchup(generation, prevSeqId);
         break;
       case 'error':
         this.onError?.(new Error(`${frame.code}: ${frame.message}`));
@@ -306,7 +341,10 @@ export class DaemonWsClient {
     }
   }
 
-  private async runTruncatedCatchup(generation: number): Promise<void> {
+  private async runTruncatedCatchup(
+    generation: number,
+    notifiedAfterSeq: number | null = null,
+  ): Promise<void> {
     if (this.catchupPromise !== null) {
       return this.catchupPromise;
     }
@@ -320,6 +358,19 @@ export class DaemonWsClient {
             return;
           }
           const ordered = [...page.events].sort((a, b) => a.seq_id - b.seq_id);
+          const firstEvent = ordered[0];
+          const hasSequenceGap =
+            (firstEvent !== undefined && firstEvent.seq_id > previousAfter + 1) ||
+            (ordered.length === 0 && page.latestSeqId > previousAfter);
+          if (hasSequenceGap && notifiedAfterSeq !== previousAfter) {
+            notifiedAfterSeq = previousAfter;
+            this.onReplayTruncated?.({
+              reason: 'sequence_gap',
+              previousAfter,
+              ...(firstEvent !== undefined ? { earliestSeqId: firstEvent.seq_id } : {}),
+              latestSeqId: page.latestSeqId,
+            });
+          }
           for (const ev of ordered) {
             if (ev.seq_id > this.streamState.latestSeqId) {
               this.streamState = {

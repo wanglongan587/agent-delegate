@@ -159,7 +159,9 @@ export function RoomMembersModal({
               return (
                 <div key={member.rosterAgentId} className="member-manage-row">
                   <div className="row-sm min-w-0">
-                    <span>{agent?.avatar ?? '🤖'}</span>
+                    <span className="monogram monogram--specialist monogram--sm">
+                      {agent?.monogram ?? agent?.displayName.slice(0, 2).toUpperCase() ?? 'AG'}
+                    </span>
                     <div className="stack-xs min-w-0">
                       <span className="font-semibold truncate">
                         {agent?.displayName ?? member.rosterAgentId}
@@ -201,7 +203,7 @@ export function RoomMembersModal({
                         void handleRemoveMember(member.rosterAgentId);
                       }}
                     >
-                      <Trash2 size={12} />
+                      <Trash2 size={14} strokeWidth={1.5} />
                       <span>移除</span>
                     </Button>
                   </div>
@@ -227,7 +229,9 @@ export function RoomMembersModal({
               return (
                 <div key={agent.id} className="member-manage-row">
                   <div className="row-sm min-w-0">
-                    <span>{agent.avatar ?? '🤖'}</span>
+                    <span className="monogram monogram--specialist monogram--sm">
+                      {agent.monogram ?? agent.displayName.slice(0, 2).toUpperCase()}
+                    </span>
                     <div className="stack-xs min-w-0">
                       <span className="font-semibold truncate">{agent.displayName}</span>
                       <Badge adapterId={agent.adapterId}>{agent.adapterId}</Badge>
@@ -255,7 +259,7 @@ export function RoomMembersModal({
                       void handleAddMember(agent.id);
                     }}
                   >
-                    <Plus size={12} />
+                    <Plus size={14} strokeWidth={1.5} />
                     <span>添加</span>
                   </Button>
                 </div>

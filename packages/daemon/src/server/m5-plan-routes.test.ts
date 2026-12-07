@@ -908,6 +908,7 @@ describe('W2-M5 Plan REST Routes, m5-serve-config Composition, /mcp & Git Worktr
 
     try {
       assert.ok(bundle !== undefined);
+      await bundle.presets.waitForStartup(5000);
       await bundle.presets.whenIdle();
 
       const repoDir = createTempGitRepo(iso.tmp, 'm2-route-repo', 'main');
@@ -928,13 +929,14 @@ describe('W2-M5 Plan REST Routes, m5-serve-config Composition, /mcp & Git Worktr
           })
         ).body,
       ).agent;
-      const skillDir = path.join(handle.paths.skillsDir, 'tdd');
+      const skillName = 'planner-tdd';
+      const skillDir = path.join(handle.paths.skillsDir, skillName);
       fs.mkdirSync(skillDir, { recursive: true });
       const skillMd = path.join(skillDir, 'SKILL.md');
       fs.writeFileSync(skillMd, '# Planner TDD Skill\n', 'utf8');
       const skillTdd = handle.store.repos.skillsIndex.create({
         id: 'sk_pln_tdd',
-        name: 'tdd',
+        name: skillName,
         skillMdPath: skillMd,
         source: 'builtin',
       });
@@ -949,9 +951,9 @@ describe('W2-M5 Plan REST Routes, m5-serve-config Composition, /mcp & Git Worktr
         ).body,
       ).channel;
 
-      // 1. Planner channel /tdd message mounts skill on Turn 1, then unmounts on Turn 2 without /tdd
+      // 1. Planner channel /planner-tdd message mounts skill on Turn 1, then unmounts on Turn 2 without /planner-tdd
       const msg1Res = await m3Api<unknown>(handle, 'POST', `/api/channels/${plannerCh.id}/messages`, {
-        content: 'Plan this carefully using /tdd',
+        content: `Plan this carefully using /${skillName}`,
       });
       assert.equal(msg1Res.status, 201);
       assert.deepEqual(
@@ -971,7 +973,7 @@ describe('W2-M5 Plan REST Routes, m5-serve-config Composition, /mcp & Git Worktr
         handle.paths.sandboxesDir,
         `pln_${plannerCh.id}_${agPlanner.id}`,
       );
-      assert.equal(fs.existsSync(path.join(plannerSandbox, 'skills', 'tdd')), true);
+      assert.equal(fs.existsSync(path.join(plannerSandbox, 'skills', skillName)), true);
 
       const msg2Res = await m3Api<unknown>(handle, 'POST', `/api/channels/${plannerCh.id}/messages`, {
         content: 'Follow up without skill token',
@@ -985,7 +987,7 @@ describe('W2-M5 Plan REST Routes, m5-serve-config Composition, /mcp & Git Worktr
         );
       });
       await bundle.orchestrator.whenIdle();
-      assert.equal(fs.existsSync(path.join(plannerSandbox, 'skills', 'tdd')), false);
+      assert.equal(fs.existsSync(path.join(plannerSandbox, 'skills', skillName)), false);
 
       // 2. AUD-P2-02: create-pr with cleanupWorktrees: true clears integration fields -> 409 WORKTREE_CLEANED
       const wt = await bundle.worktreeManager.createIntegrationWorktree({

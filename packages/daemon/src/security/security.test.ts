@@ -19,6 +19,7 @@ import {
   parseWsFirstAuthFrame,
   parseWsUpgradeRequest,
   resolveListenConfig,
+  TAURI_ALLOWED_ORIGINS,
   timingSafeTokenEqual,
   validateBindHost,
   validateConfiguredOrigin,
@@ -207,6 +208,7 @@ describe('F9 & F10 Loopback Security & Auth Unit Suite', () => {
       'http://localhost:4123',
       'http://[::1]:4123',
       'http://localhost:5173',
+      ...TAURI_ALLOWED_ORIGINS,
     ]) {
       const res = validateOriginHeader(
         { headers: { origin: okOrigin }, rawHeaders: ['Origin', okOrigin] },
@@ -224,7 +226,9 @@ describe('F9 & F10 Loopback Security & Auth Unit Suite', () => {
       'http://127.0.0.1:4123/',
       'http://127.0.0.1:4123/path',
       'http://127.0.0.1:4123.evil.com',
+      'http://evil.localhost',
       'http://evil.localhost:4123',
+      'tauri://evil.localhost',
       ' http://127.0.0.1:4123',
       'ws://127.0.0.1:4123',
       'file://',

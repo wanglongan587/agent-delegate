@@ -253,10 +253,15 @@ describe('M6: doctor scan joins are bounded by the caller timeoutMs; superseded 
     } finally {
       for (const pid of readPidLog(pidLog)) {
         if (childAlive(pid)) {
-          process.kill(pid, 'SIGKILL');
+          try {
+            process.kill(pid, 'SIGKILL');
+          } catch {
+            // Already exited.
+          }
         }
+        await waitReaped(pid, 2000);
       }
-      fs.rmSync(tmp, { recursive: true, force: true });
+      fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 15, retryDelay: 50 });
     }
   });
 
@@ -300,7 +305,7 @@ describe('M6: doctor scan joins are bounded by the caller timeoutMs; superseded 
       assert.equal(a.adapters.every((x) => x.installed && x.error === undefined), true);
       assert.equal(flightSlots(service).inflight, null);
     } finally {
-      fs.rmSync(tmp, { recursive: true, force: true });
+      fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 15, retryDelay: 50 });
     }
   });
 
@@ -372,10 +377,15 @@ describe('M6: doctor scan joins are bounded by the caller timeoutMs; superseded 
     } finally {
       for (const pid of readPidLog(pidLog)) {
         if (childAlive(pid)) {
-          process.kill(pid, 'SIGKILL');
+          try {
+            process.kill(pid, 'SIGKILL');
+          } catch {
+            // Already exited.
+          }
         }
+        await waitReaped(pid, 2000);
       }
-      fs.rmSync(tmp, { recursive: true, force: true });
+      fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 15, retryDelay: 50 });
     }
   });
 

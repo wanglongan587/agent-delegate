@@ -25,6 +25,10 @@ import {
   M5DomainEventSchema,
   M5DomainEventTypeSchema,
   toAgentBusEventType,
+  V4_DOMAIN_EVENT_TYPES,
+  type V4DomainEvent,
+  V4DomainEventSchema,
+  V4DomainEventTypeSchema,
   WsClientFrameSchema,
   WsServerFrameSchema,
 } from './index.js';
@@ -701,7 +705,10 @@ describe('W2-M4 Domain Event discriminated union contracts', () => {
     }
     assert.equal(
       DOMAIN_EVENT_TYPES.length,
-      M3_DOMAIN_EVENT_TYPES.length + M4_DOMAIN_EVENT_TYPES.length + M5_DOMAIN_EVENT_TYPES.length,
+      M3_DOMAIN_EVENT_TYPES.length +
+        M4_DOMAIN_EVENT_TYPES.length +
+        M5_DOMAIN_EVENT_TYPES.length +
+        V4_DOMAIN_EVENT_TYPES.length,
     );
 
     const now = '2026-11-29T16:00:00.000Z';
@@ -1185,6 +1192,206 @@ describe('W2-M5 Domain Event discriminated union contracts', () => {
         M5DomainEventSchema.safeParse(badEvent).success,
         false,
         `Expected M5DomainEventSchema to reject: ${JSON.stringify(badEvent)}`,
+      );
+    }
+  });
+});
+
+describe('v4 Domain Event discriminated union contracts', () => {
+  it('parses and narrows all 7 v4 domain event types, DOMAIN_EVENT_PAYLOAD_SCHEMAS, DomainEventSchema, and EventEnvelope compatibility', () => {
+    assert.equal(V4_DOMAIN_EVENT_TYPES.length, 7);
+    for (const t of V4_DOMAIN_EVENT_TYPES) {
+      assert.equal(V4DomainEventTypeSchema.parse(t), t);
+      assert.equal(DomainEventTypeSchema.parse(t), t);
+      assert.ok(t in DOMAIN_EVENT_PAYLOAD_SCHEMAS, `Missing payload schema for ${t}`);
+    }
+
+    const now = '2026-12-04T09:00:00.000Z';
+    const receipt = {
+      runId: 'run_1',
+      workspaceId: 'ws_1',
+      channelId: 'ch_1',
+      roleId: 'preset_main_planner',
+      adapterId: 'claude-code' as const,
+      model: 'claude-sonnet-4-5',
+      effort: 'high' as const,
+      isolationMode: 'worktree' as const,
+      overlayDir: 'C:\\state\\sessions\\ses_1',
+      claudeConfigDir: 'C:\\state\\sessions\\ses_1\\claude-config',
+      scenarioProfileId: null,
+      memoryBlocks: [
+        {
+          blockId: 'mem_1',
+          name: 'repo-rules',
+          title: 'Repo Rules',
+          bytes: 256,
+          status: 'injected' as const,
+        },
+      ],
+      skills: [
+        {
+          skillId: 'sk_1',
+          name: 'tdd',
+          status: 'verified_used' as const,
+          verifiedAt: now,
+        },
+      ],
+      mcps: [
+        {
+          mcpServerId: 'mcp_1',
+          name: 'github',
+          enabledTools: ['get_issue'],
+          status: 'mounted' as const,
+          verifiedAt: null,
+        },
+      ],
+      worktreePath: 'D:\\state\\worktrees\\wt_1',
+      snapshotId: null,
+      generatedAt: now,
+      updatedAt: now,
+    };
+
+    const events: unknown[] = [
+      {
+        event_type: 'workspace.files_changed',
+        payload: {
+          workspaceId: 'ws_1',
+          channelId: 'ch_1',
+          runId: 'run_1',
+          paths: ['packages/shared/src/index.ts'],
+          sourceTool: 'Edit',
+        },
+      },
+      {
+        event_type: 'channel.queue_updated',
+        payload: {
+          workspaceId: 'ws_1',
+          channelId: 'ch_1',
+          queuedCount: 2,
+          queuedRunIds: ['run_2', 'run_3'],
+        },
+      },
+      {
+        event_type: 'rfc.consensus_locked',
+        payload: {
+          workspaceId: 'ws_1',
+          channelId: 'ch_rfc_1',
+          requirementCardId: 'card_1',
+          rfcRule: 'debate',
+          summary: 'Agreed on v4 unified workbench contracts.',
+        },
+      },
+      {
+        event_type: 'context.receipt_updated',
+        payload: {
+          workspaceId: 'ws_1',
+          channelId: 'ch_1',
+          runId: 'run_1',
+          receipt,
+        },
+      },
+      {
+        event_type: 'native_session.indexed',
+        payload: {
+          source: 'cursor',
+          upsertedCount: 5,
+          removedCount: 1,
+        },
+      },
+      {
+        event_type: 'asset.sync_status_changed',
+        payload: {
+          assetKind: 'skill',
+          assetId: 'sk_1',
+          targetCli: 'antigravity',
+          status: 'synced',
+        },
+      },
+      {
+        event_type: 'worktree.snapshot_updated',
+        payload: {
+          workspaceId: 'ws_1',
+          snapshotId: 'wts_1',
+          state: 'active',
+          activeCount: 3,
+        },
+      },
+    ];
+
+    const seen = new Set<string>();
+    for (const [idx, rawEvent] of events.entries()) {
+      const parsed: V4DomainEvent = V4DomainEventSchema.parse(rawEvent);
+      const combined: DomainEvent = DomainEventSchema.parse(rawEvent);
+      assert.equal(combined.event_type, parsed.event_type);
+      const payloadSchema = DOMAIN_EVENT_PAYLOAD_SCHEMAS[parsed.event_type];
+      assert.equal(payloadSchema.safeParse(parsed.payload).success, true);
+      seen.add(parsed.event_type);
+
+      const envelope = EventEnvelopeSchema.parse({
+        seq_id: idx + 1,
+        event_type: parsed.event_type,
+        workspace_id: 'ws_1',
+        channel_id: null,
+        run_id: null,
+        created_at: now,
+        payload: parsed.payload,
+      });
+      assert.equal(envelope.event_type, parsed.event_type);
+    }
+    assert.equal(seen.size, 7);
+
+    // Rejects invalid RFC rule, native source, asset status, snapshot state, negative counts
+    for (const badEvent of [
+      {
+        event_type: 'rfc.consensus_locked',
+        payload: {
+          workspaceId: 'ws_1',
+          channelId: 'ch_rfc_1',
+          requirementCardId: 'card_1',
+          rfcRule: 'consensus',
+          summary: 'Invalid rfc rule',
+        },
+      },
+      {
+        event_type: 'native_session.indexed',
+        payload: {
+          source: 'vscode',
+          upsertedCount: 1,
+          removedCount: 0,
+        },
+      },
+      {
+        event_type: 'channel.queue_updated',
+        payload: {
+          workspaceId: 'ws_1',
+          channelId: 'ch_1',
+          queuedCount: -1,
+          queuedRunIds: [],
+        },
+      },
+      {
+        event_type: 'asset.sync_status_changed',
+        payload: {
+          assetKind: 'skill',
+          assetId: 'sk_1',
+          targetCli: 'cursor',
+          status: 'deleted',
+        },
+      },
+      {
+        event_type: 'worktree.snapshot_updated',
+        payload: {
+          workspaceId: 'ws_1',
+          snapshotId: 'wts_1',
+          state: 'unknown',
+          activeCount: 0,
+        },
+      },
+    ]) {
+      assert.equal(
+        V4DomainEventSchema.safeParse(badEvent).success,
+        false,
+        `Expected V4DomainEventSchema to reject: ${JSON.stringify(badEvent)}`,
       );
     }
   });

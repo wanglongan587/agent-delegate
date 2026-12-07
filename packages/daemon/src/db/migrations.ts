@@ -461,9 +461,222 @@ export const V2_EXECUTION_PLAN_PR_FIELDS_MIGRATION: SqliteMigration = {
   sql: V2_EXECUTION_PLAN_PR_FIELDS_SQL,
 };
 
+export const V3_UNIFIED_WORKBENCH_SQL = `
+-- 1. Extend existing tables (preserving all existing columns & CHECK constraints)
+ALTER TABLE workspaces ADD COLUMN kind TEXT NOT NULL DEFAULT 'git' CHECK (kind IN ('git', 'folder', 'virtual'));
+ALTER TABLE workspaces ADD COLUMN worktree_include_json TEXT NOT NULL DEFAULT '[]' CHECK (
+  json_valid(worktree_include_json) AND json_type(worktree_include_json) = 'array'
+);
+UPDATE workspaces SET kind = 'virtual' WHERE repo_path IS NULL;
+
+ALTER TABLE roster_agents ADD COLUMN monogram TEXT CHECK (monogram IS NULL OR length(trim(monogram)) <= 4);
+ALTER TABLE roster_agents ADD COLUMN domain TEXT NOT NULL DEFAULT 'engineering' CHECK (domain IN ('engineering', 'office'));
+ALTER TABLE roster_agents ADD COLUMN can_delegate INTEGER NOT NULL DEFAULT 0 CHECK (can_delegate IN (0, 1));
+ALTER TABLE roster_agents ADD COLUMN reasoning_effort TEXT CHECK (reasoning_effort IS NULL OR reasoning_effort IN ('low', 'medium', 'high', 'xhigh'));
+UPDATE roster_agents SET can_delegate = 1, monogram = COALESCE(monogram, 'MP') WHERE id = 'preset_main_planner';
+
+ALTER TABLE channels ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1));
+ALTER TABLE channels ADD COLUMN active_scenario_id TEXT CHECK (active_scenario_id IS NULL OR length(trim(active_scenario_id)) > 0);
+ALTER TABLE channels ADD COLUMN isolation_mode TEXT NOT NULL DEFAULT 'worktree' CHECK (isolation_mode IN ('worktree', 'local'));
+ALTER TABLE channels ADD COLUMN rfc_rule TEXT NOT NULL DEFAULT 'debate' CHECK (rfc_rule IN ('debate', 'audit', 'roundtable'));
+ALTER TABLE channels ADD COLUMN default_role_id TEXT CHECK (default_role_id IS NULL OR length(trim(default_role_id)) > 0);
+ALTER TABLE channels ADD COLUMN session_model_override TEXT CHECK (session_model_override IS NULL OR length(trim(session_model_override)) > 0);
+ALTER TABLE channels ADD COLUMN session_effort_override TEXT CHECK (session_effort_override IS NULL OR session_effort_override IN ('low', 'medium', 'high', 'xhigh'));
+ALTER TABLE channels ADD COLUMN auto_approve_plans INTEGER NOT NULL DEFAULT 0 CHECK (auto_approve_plans IN (0, 1));
+
+ALTER TABLE channel_members ADD COLUMN stance_role TEXT CHECK (stance_role IS NULL OR length(trim(stance_role)) > 0);
+
+ALTER TABLE process_runs ADD COLUMN context_receipt_json TEXT CHECK (context_receipt_json IS NULL OR json_valid(context_receipt_json));
+
+-- 2. New v4 tables
+CREATE TABLE turn_fs_snapshots (
+  id TEXT PRIMARY KEY NOT NULL CHECK (length(trim(id)) > 0),
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  channel_id TEXT REFERENCES channels(id) ON DELETE SET NULL,
+  run_id TEXT REFERENCES process_runs(id) ON DELETE SET NULL,
+  role_code TEXT,
+  kind TEXT NOT NULL DEFAULT 'git_tree' CHECK (kind IN ('git_tree', 'folder_snapshot')),
+  tree_oid TEXT CHECK (tree_oid IS NULL OR length(trim(tree_oid)) > 0),
+  backup_dir TEXT CHECK (backup_dir IS NULL OR length(trim(backup_dir)) > 0),
+  baseline_manifest_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(baseline_manifest_json) AND json_type(baseline_manifest_json) = 'array'),
+  changed_files_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(changed_files_json) AND json_type(changed_files_json) = 'array'),
+  rolled_back_at TEXT CHECK (rolled_back_at IS NULL OR length(trim(rolled_back_at)) > 0),
+  created_at TEXT NOT NULL CHECK (length(trim(created_at)) > 0)
+);
+CREATE INDEX idx_turn_fs_snapshots_ws_created ON turn_fs_snapshots (workspace_id, created_at DESC);
+
+CREATE TABLE worktree_snapshots (
+  id TEXT PRIMARY KEY NOT NULL CHECK (length(trim(id)) > 0),
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  plan_id TEXT REFERENCES execution_plans(id) ON DELETE SET NULL,
+  channel_id TEXT REFERENCES channels(id) ON DELETE SET NULL,
+  worktree_path TEXT NOT NULL CHECK (length(trim(worktree_path)) > 0),
+  base_commit TEXT NOT NULL CHECK (length(trim(base_commit)) > 0),
+  head_commit TEXT CHECK (head_commit IS NULL OR length(trim(head_commit)) > 0),
+  snapshot_ref TEXT CHECK (snapshot_ref IS NULL OR length(trim(snapshot_ref)) > 0),
+  branch_name TEXT CHECK (branch_name IS NULL OR length(trim(branch_name)) > 0),
+  state TEXT NOT NULL DEFAULT 'active' CHECK (state IN ('active', 'merged', 'abandoned', 'pruned')),
+  last_used_at TEXT NOT NULL CHECK (length(trim(last_used_at)) > 0),
+  created_at TEXT NOT NULL CHECK (length(trim(created_at)) > 0)
+);
+CREATE INDEX idx_worktree_snapshots_lru ON worktree_snapshots (workspace_id, state, last_used_at ASC);
+
+CREATE TABLE diff_review_marks (
+  id TEXT PRIMARY KEY NOT NULL CHECK (length(trim(id)) > 0),
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  diff_scope TEXT NOT NULL CHECK (length(trim(diff_scope)) > 0),
+  file_path TEXT NOT NULL CHECK (length(trim(file_path)) > 0),
+  hunk_key TEXT NOT NULL CHECK (length(trim(hunk_key)) > 0),
+  decision TEXT NOT NULL CHECK (decision IN ('kept', 'reverted')),
+  undo_payload_json TEXT CHECK (undo_payload_json IS NULL OR json_valid(undo_payload_json)),
+  updated_at TEXT NOT NULL CHECK (length(trim(updated_at)) > 0),
+  UNIQUE (workspace_id, diff_scope, file_path, hunk_key)
+);
+CREATE INDEX idx_diff_review_marks_scope ON diff_review_marks (workspace_id, diff_scope);
+
+CREATE TABLE native_sessions_index (
+  id TEXT PRIMARY KEY NOT NULL CHECK (length(trim(id)) > 0),
+  source TEXT NOT NULL CHECK (source IN ('claude-code', 'codex', 'opencode', 'pi', 'cursor', 'antigravity')),
+  native_session_id TEXT NOT NULL CHECK (length(trim(native_session_id)) > 0),
+  title TEXT NOT NULL,
+  cwd TEXT,
+  project_name TEXT,
+  branch TEXT,
+  model TEXT,
+  turn_count INTEGER NOT NULL DEFAULT 0 CHECK (turn_count >= 0),
+  end_reason TEXT NOT NULL DEFAULT 'completed' CHECK (end_reason IN ('completed', 'interrupted', 'error_cascade', 'abandoned')),
+  supports_native_resume INTEGER NOT NULL DEFAULT 1 CHECK (supports_native_resume IN (0, 1)),
+  resume_disabled_reason TEXT,
+  transcript_excerpt TEXT NOT NULL DEFAULT '',
+  file_path TEXT NOT NULL CHECK (length(trim(file_path)) > 0),
+  file_mtime_ms INTEGER NOT NULL DEFAULT 0 CHECK (file_mtime_ms >= 0),
+  indexed_at TEXT NOT NULL CHECK (length(trim(indexed_at)) > 0),
+  UNIQUE (source, native_session_id)
+);
+CREATE INDEX idx_native_sessions_source_mtime ON native_sessions_index (source, file_mtime_ms DESC);
+
+CREATE VIRTUAL TABLE native_sessions_fts USING fts5(
+  session_pk UNINDEXED,
+  title,
+  cwd,
+  transcript_excerpt,
+  tokenize='trigram'
+);
+
+CREATE TABLE assets_mcp_servers (
+  id TEXT PRIMARY KEY NOT NULL CHECK (length(trim(id)) > 0),
+  name TEXT NOT NULL UNIQUE CHECK (length(trim(name)) > 0),
+  transport TEXT NOT NULL CHECK (transport IN ('stdio', 'streamable_http')),
+  command TEXT,
+  args_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(args_json) AND json_type(args_json) = 'array'),
+  url TEXT,
+  env_keys_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(env_keys_json) AND json_type(env_keys_json) = 'array'),
+  bearer_token_env_var TEXT,
+  lifecycle TEXT NOT NULL DEFAULT 'stateless' CHECK (lifecycle IN ('stateless', 'session_scoped')),
+  scope TEXT NOT NULL DEFAULT 'global' CHECK (scope IN ('global', 'workspace')),
+  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+  created_at TEXT NOT NULL CHECK (length(trim(created_at)) > 0),
+  updated_at TEXT NOT NULL CHECK (length(trim(updated_at)) > 0)
+);
+
+CREATE TABLE assets_memory_blocks (
+  id TEXT PRIMARY KEY NOT NULL CHECK (length(trim(id)) > 0),
+  name TEXT NOT NULL UNIQUE CHECK (length(trim(name)) > 0),
+  title TEXT NOT NULL CHECK (length(trim(title)) > 0),
+  scope TEXT NOT NULL DEFAULT 'global' CHECK (scope IN ('global', 'workspace', 'role')),
+  target_id TEXT,
+  content_md TEXT NOT NULL DEFAULT '',
+  priority INTEGER NOT NULL DEFAULT 100,
+  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+  created_at TEXT NOT NULL CHECK (length(trim(created_at)) > 0),
+  updated_at TEXT NOT NULL CHECK (length(trim(updated_at)) > 0)
+);
+
+CREATE TABLE asset_sync_ledger (
+  id TEXT PRIMARY KEY NOT NULL CHECK (length(trim(id)) > 0),
+  asset_kind TEXT NOT NULL CHECK (asset_kind IN ('skill', 'mcp_server', 'memory_block')),
+  asset_id TEXT NOT NULL CHECK (length(trim(asset_id)) > 0),
+  target_cli TEXT NOT NULL CHECK (target_cli IN ('claude-code', 'codex', 'opencode', 'pi', 'cursor', 'antigravity')),
+  target_path TEXT NOT NULL CHECK (length(trim(target_path)) > 0),
+  sync_mode TEXT NOT NULL DEFAULT 'manual' CHECK (sync_mode IN ('manual', 'auto_symlink', 'auto_copy')),
+  status TEXT NOT NULL DEFAULT 'synced' CHECK (status IN ('synced', 'drifted', 'error')),
+  last_synced_sha256 TEXT NOT NULL,
+  last_synced_at TEXT NOT NULL CHECK (length(trim(last_synced_at)) > 0),
+  error_message TEXT,
+  UNIQUE (asset_kind, asset_id, target_cli)
+);
+
+CREATE TABLE asset_sync_settings (
+  target_cli TEXT PRIMARY KEY NOT NULL CHECK (target_cli IN ('claude-code', 'codex', 'opencode', 'pi', 'cursor', 'antigravity')),
+  auto_sync_skills INTEGER NOT NULL DEFAULT 0 CHECK (auto_sync_skills IN (0, 1)),
+  auto_sync_mcp INTEGER NOT NULL DEFAULT 0 CHECK (auto_sync_mcp IN (0, 1)),
+  auto_sync_memory INTEGER NOT NULL DEFAULT 0 CHECK (auto_sync_memory IN (0, 1)),
+  updated_at TEXT NOT NULL CHECK (length(trim(updated_at)) > 0)
+);
+
+CREATE TABLE scenario_profiles (
+  id TEXT PRIMARY KEY NOT NULL CHECK (length(trim(id)) > 0),
+  name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+  description TEXT NOT NULL DEFAULT '',
+  workspace_id TEXT REFERENCES workspaces(id) ON DELETE CASCADE,
+  preferred_domain TEXT CHECK (preferred_domain IS NULL OR preferred_domain IN ('engineering', 'office')),
+  default_role_id TEXT REFERENCES roster_agents(id) ON DELETE SET NULL,
+  memory_block_ids_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(memory_block_ids_json) AND json_type(memory_block_ids_json) = 'array'),
+  mcp_mounts_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(mcp_mounts_json) AND json_type(mcp_mounts_json) = 'array'),
+  role_skill_grants_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(role_skill_grants_json) AND json_type(role_skill_grants_json) = 'array'),
+  isolation_mode TEXT NOT NULL DEFAULT 'worktree' CHECK (isolation_mode IN ('worktree', 'local')),
+  model_override TEXT,
+  effort_override TEXT CHECK (effort_override IS NULL OR effort_override IN ('low', 'medium', 'high', 'xhigh')),
+  auto_approve_plans INTEGER NOT NULL DEFAULT 0 CHECK (auto_approve_plans IN (0, 1)),
+  is_builtin INTEGER NOT NULL DEFAULT 0 CHECK (is_builtin IN (0, 1)),
+  created_at TEXT NOT NULL CHECK (length(trim(created_at)) > 0),
+  updated_at TEXT NOT NULL CHECK (length(trim(updated_at)) > 0)
+);
+`;
+
+export const V3_UNIFIED_WORKBENCH_MIGRATION: SqliteMigration = {
+  version: 3,
+  name: '0003_v4_unified_workbench',
+  sql: V3_UNIFIED_WORKBENCH_SQL,
+};
+
+export const V4_CHANNEL_QUEUE_AND_PREVIOUS_PLAN_SQL = `
+CREATE TABLE IF NOT EXISTS channel_turn_queue (
+  queue_item_id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+  seq INTEGER NOT NULL,
+  payload_json TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('queued','dispatching')) DEFAULT 'queued',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_channel_turn_queue_channel_seq ON channel_turn_queue(channel_id, status, seq);
+
+ALTER TABLE execution_plans ADD COLUMN previous_plan_id TEXT REFERENCES execution_plans(id) ON DELETE SET NULL;
+`;
+
+export const V4_CHANNEL_QUEUE_AND_PREVIOUS_PLAN_MIGRATION: SqliteMigration = {
+  version: 4,
+  name: '0004_channel_turn_queue_and_previous_plan',
+  sql: V4_CHANNEL_QUEUE_AND_PREVIOUS_PLAN_SQL,
+};
+
+export const V5_SKILLS_ENABLED_SQL = `
+ALTER TABLE skills_index ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1));
+`;
+
+export const V5_SKILLS_ENABLED_MIGRATION: SqliteMigration = {
+  version: 5,
+  name: '0005_skills_index_enabled',
+  sql: V5_SKILLS_ENABLED_SQL,
+};
+
 export const DEFAULT_MIGRATIONS: readonly SqliteMigration[] = [
   V1_INITIAL_SCHEMA_MIGRATION,
   V2_EXECUTION_PLAN_PR_FIELDS_MIGRATION,
+  V3_UNIFIED_WORKBENCH_MIGRATION,
+  V4_CHANNEL_QUEUE_AND_PREVIOUS_PLAN_MIGRATION,
+  V5_SKILLS_ENABLED_MIGRATION,
 ];
 
 function hasSchemaMigrationsTable(store: SqliteStoreLike): boolean {

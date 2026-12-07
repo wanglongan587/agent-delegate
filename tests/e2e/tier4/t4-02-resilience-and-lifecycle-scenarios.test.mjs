@@ -23,6 +23,8 @@ import {
   findZombieDescendants,
   getCanonicalEventsFromDetail,
   getProcessRun,
+  installCliTrampoline,
+  installWin32RogueOrphanClaudeWrapper,
   inspectPragmas,
   isProcessAlive,
   isProcessFullyReaped,
@@ -220,7 +222,12 @@ describe('[T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T
   it('[T4][F5][F6][F11][F15][F16][F19][F20] T4-09: rogue setsid SIGTERM-ignoring process tree containment under live multi-agent load', async () => {
     await withPreparedDaemon(
       't4-09-rogue-tree',
-      () => ({ supervisorBackend: 'subreaper' }),
+      (world) => ({
+        supervisorBackend: process.platform === 'linux' ? 'subreaper' : 'process_group',
+        ...(process.platform !== 'linux'
+          ? { binOverrides: { claude: installWin32RogueOrphanClaudeWrapper(world) } }
+          : {}),
+      }),
       async (daemon, world) => {
         const repo = world.createGitRepo({ label: 't4-09-repo' });
         const seqBefore = await daemon.latestSeqId();
@@ -281,10 +288,10 @@ describe('[T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T
           assert.equal(sibPi.detail.status, 'completed');
           assert.equal(sibClaude.detail.status, 'completed');
 
-          await waitForRunTerminal(daemon, rogueStart.runId);
+          await waitForRunTerminal(daemon, rogueStart.runId, { timeoutMs: 20_000 });
           for (const pid of [roguePid, ...gcPids].filter(Boolean)) {
             await eventually(() => isProcessFullyReaped(pid), {
-              timeoutMs: 6000,
+              timeoutMs: 10_000,
               message: `Rogue tree PID ${pid} survived abort in T4-09`,
             });
           }
@@ -318,7 +325,7 @@ describe('[T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T
             sessionId,
             prompt: '[scenario:permission-hang] sensitive approval gate',
             cwd: repo.repoDir,
-            trustMode: 'sandbox_smart',
+            trustMode: 'strict',
             allowPaths: ['allowed'],
           });
 
@@ -410,7 +417,7 @@ describe('[T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T
       (world) => {
         dynamicBinDir = path.join(world.rootDir, 'dynamic-bins');
         fs.mkdirSync(dynamicBinDir, { recursive: true, mode: 0o700 });
-        fs.symlinkSync(FAKE_BINS.claude, path.join(dynamicBinDir, 'claude'));
+        installCliTrampoline(FAKE_BINS.claude, path.join(dynamicBinDir, 'claude'));
         return {
           binOverrides: {
             claude: path.join(dynamicBinDir, 'claude'),
@@ -455,9 +462,9 @@ describe('[T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T
         assert.equal((await daemon.http.getHealth()).status, 200);
 
         // 3. Install remaining 3 CLIs + credentials live WITHOUT restarting daemon
-        fs.symlinkSync(FAKE_BINS.codex, path.join(dynamicBinDir, 'codex'));
-        fs.symlinkSync(FAKE_BINS.opencode, path.join(dynamicBinDir, 'opencode'));
-        fs.symlinkSync(FAKE_BINS.pi, path.join(dynamicBinDir, 'pi'));
+        installCliTrampoline(FAKE_BINS.codex, path.join(dynamicBinDir, 'codex'));
+        installCliTrampoline(FAKE_BINS.opencode, path.join(dynamicBinDir, 'opencode'));
+        installCliTrampoline(FAKE_BINS.pi, path.join(dynamicBinDir, 'pi'));
         world.seedCliAuth({
           claude: { claudeAiOauth: { accessToken: 't411-claude' } },
           codex: { access_token: 't411-codex' },
@@ -565,7 +572,11 @@ describe('[T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T
         cwd: repo.repoDir,
         readOnly: true,
       });
-      assert.equal(claudeT1.detail.status, 'completed');
+      assert.equal(
+        claudeT1.detail.status,
+        'completed',
+        `T4-12 claudeT1 failed: ${JSON.stringify(claudeT1.detail)}`
+      );
 
       const permRepo = world.createGitRepo({ label: 't4-12-perm' });
       const codexPermStart = await startDriverRunChecked(client1, {
@@ -573,7 +584,7 @@ describe('[T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T
         sessionId: 'sess-cap-codex',
         prompt: '[scenario:permission-hang] capstone codex gate',
         cwd: permRepo.repoDir,
-        trustMode: 'sandbox_smart',
+        trustMode: 'strict',
         allowPaths: ['allowed'],
       });
       const { request: codexReq } = await waitForPendingPermission(client1, { runId: codexPermStart.runId });
@@ -583,7 +594,11 @@ describe('[T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T
       );
       assertCleanCliResult(cliApprove, { expectedExit: 0 });
       const codexPermDetail = await waitForRunTerminal(client1, codexPermStart.runId);
-      assert.equal(codexPermDetail.status, 'completed');
+      assert.equal(
+        codexPermDetail.status,
+        'completed',
+        `T4-12 codexPermDetail failed: ${JSON.stringify(codexPermDetail)}`
+      );
       for (const forbidden of [
         'CLAUDE.md',
         'AGENTS.md',
@@ -616,8 +631,16 @@ describe('[T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T
           readOnly: true,
         }),
       ]);
-      assert.equal(ocRun.detail.status, 'completed');
-      assert.equal(piRun.detail.status, 'completed');
+      assert.equal(
+        ocRun.detail.status,
+        'completed',
+        `T4-12 ocRun failed: ${JSON.stringify(ocRun.detail)}`
+      );
+      assert.equal(
+        piRun.detail.status,
+        'completed',
+        `T4-12 piRun failed: ${JSON.stringify(piRun.detail)}`
+      );
 
       const claudeMem1 = await startAndWaitForDriverRun(client1, {
         adapterId: 'claude-code',

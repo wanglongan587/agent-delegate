@@ -17,6 +17,7 @@ import {
   ProcessSupervisor,
   stopWin32ProcessTree,
 } from '../supervisor/process-supervisor.js';
+import { resolveSpawnTarget } from '../supervisor/win32-spawn.js';
 
 /** Hard cap for a single JSON-RPC stdout line (defense against runaway CLI output). */
 const MAX_LINE_BYTES = 1024 * 1024;
@@ -514,7 +515,8 @@ export class CodexQuotaClient {
   }): Promise<QuotaSnapshot | null> {
     let child: ChildProcess;
     try {
-      child = spawn(params.binary, ['app-server'], {
+      const target = resolveSpawnTarget(params.binary, ['app-server'], params.env);
+      child = spawn(target.command, [...target.args], {
         cwd: params.cwd,
         env: params.env,
         stdio: ['pipe', 'pipe', 'pipe'],
@@ -531,15 +533,23 @@ export class CodexQuotaClient {
 
     return await new Promise<QuotaSnapshot | null>((resolve) => {
       let settled = false;
+      let resultSnapshot: QuotaSnapshot | null = null;
       let buffer = '';
       let nextId = 1;
       const pending = new Map<number, PendingRpc>();
       const childRef = child;
 
+      let killPromise: Promise<void> | null = null;
       const killTree = async (): Promise<void> => {
-        if (childRef.pid !== undefined && childRef.exitCode === null && childRef.signalCode === null) {
-          await stopWin32ProcessTree(childRef.pid, 0, childClosed);
+        if (killPromise !== null) {
+          return killPromise;
         }
+        killPromise = (async () => {
+          if (childRef.pid !== undefined && childRef.exitCode === null && childRef.signalCode === null) {
+            await stopWin32ProcessTree(childRef.pid, 0, childClosed);
+          }
+        })();
+        return killPromise;
       };
 
       const settle = (value: QuotaSnapshot | null): void => {
@@ -560,7 +570,11 @@ export class CodexQuotaClient {
         void killTree().finally(() => settle(null));
       };
       if (params.signal !== undefined) {
-        params.signal.addEventListener('abort', onAbort, { once: true });
+        if (params.signal.aborted) {
+          onAbort();
+        } else {
+          params.signal.addEventListener('abort', onAbort, { once: true });
+        }
       }
 
       const overallTimer = setTimeout(() => {
@@ -641,7 +655,7 @@ export class CodexQuotaClient {
           p.reject(new Error('codex app-server exited before answering quota request.'));
         }
         pending.clear();
-        settle(null);
+        settle(resultSnapshot);
       });
 
       void (async () => {
@@ -653,9 +667,23 @@ export class CodexQuotaClient {
           send({ jsonrpc: '2.0', method: 'initialized', params: {} });
           const result = await request('account/rateLimits/read', {});
           const wire = isRecord(result) ? (result as CodexRateLimitsWire) : {};
-          const snapshot = toQuotaSnapshot(wire, this.now());
+          resultSnapshot = toQuotaSnapshot(wire, this.now());
           childRef.stdin?.end();
-          settle(snapshot);
+          let eofTimer: NodeJS.Timeout | undefined;
+          const exitedOnEof = await Promise.race([
+            childClosed.then(() => true),
+            new Promise<false>((res) => {
+              eofTimer = setTimeout(() => res(false), 300);
+              eofTimer.unref?.();
+            }),
+          ]);
+          if (eofTimer !== undefined) {
+            clearTimeout(eofTimer);
+          }
+          if (!exitedOnEof) {
+            await killTree();
+          }
+          settle(resultSnapshot);
         } catch {
           void killTree().finally(() => settle(null));
         }

@@ -11,6 +11,7 @@ import {
   InitPresetsResponseSchema,
   ListRoomTemplatesResponseSchema,
   ListRosterAgentsResponseSchema,
+  ListScenariosResponseSchema,
   ListSkillsResponseSchema,
   ListWorkspacesResponseSchema,
   MAX_MEMORY_MARKDOWN_BYTES,
@@ -79,6 +80,7 @@ describe('W2-M3 REST API routes + EventBus + Startup Preset Seeding', { timeout:
         ['DELETE', '/api/skills/skill_1'],
         ['POST', '/api/presets/init'],
         ['GET', '/api/room-templates'],
+        ['GET', '/api/scenarios'],
       ] as const;
 
       for (const [method, p] of endpoints) {
@@ -153,13 +155,37 @@ describe('W2-M3 REST API routes + EventBus + Startup Preset Seeding', { timeout:
       });
       assert.equal(createdRepoLess.status, 201);
       const repoLessWs = WorkspaceResponseSchema.parse(createdRepoLess.body).workspace;
+      assert.equal(repoLessWs.kind, 'virtual');
       assert.equal(repoLessWs.repoPath, null);
       assert.equal(repoLessWs.defaultBranch, null);
+
+      // Zero-config { path } import for Git repo and non-Git folder workspace
+      fs.writeFileSync(path.join(repoDir, '.worktreeinclude'), '.env.local\n', 'utf8');
+      fs.writeFileSync(path.join(notGitDir, 'CLAUDE.md'), '# Folder Doc\n', 'utf8');
+
+      const importedGitRes = await m3Api<unknown>(handle, 'POST', '/api/workspaces', {
+        path: repoDir,
+      });
+      assert.equal(importedGitRes.status, 201);
+      const importedGitWs = WorkspaceResponseSchema.parse(importedGitRes.body).workspace;
+      assert.equal(importedGitWs.kind, 'git');
+      assert.equal(importedGitWs.name, 'sample-repo');
+      assert.deepEqual(importedGitWs.worktreeInclude, ['.env.local']);
+
+      const importedFolderRes = await m3Api<unknown>(handle, 'POST', '/api/workspaces', {
+        path: notGitDir,
+      });
+      assert.equal(importedFolderRes.status, 201);
+      const importedFolderWs = WorkspaceResponseSchema.parse(importedFolderRes.body).workspace;
+      assert.equal(importedFolderWs.kind, 'folder');
+      assert.equal(importedFolderWs.name, 'plain-dir');
+      assert.equal(importedFolderWs.defaultBranch, null);
+      assert.deepEqual(importedFolderWs.linkedRepoDocPaths, ['CLAUDE.md']);
 
       // List + Get + Patch
       const listed = await m3Api<unknown>(handle, 'GET', '/api/workspaces');
       assert.equal(listed.status, 200);
-      assert.equal(ListWorkspacesResponseSchema.parse(listed.body).workspaces.length, 2);
+      assert.equal(ListWorkspacesResponseSchema.parse(listed.body).workspaces.length, 4);
 
       const got = await m3Api<unknown>(handle, 'GET', `/api/workspaces/${gitWs.id}`);
       assert.equal(got.status, 200);
@@ -229,15 +255,28 @@ describe('W2-M3 REST API routes + EventBus + Startup Preset Seeding', { timeout:
       assert.equal(syncRepoLess.body.code, 'NOT_GIT_BOUND');
 
       // Symlink escape on sync -> 400 SYMLINK_REJECTED
-      const outsideDoc = path.join(iso.tmp, 'outside.md');
-      fs.writeFileSync(outsideDoc, 'secret', 'utf8');
-      fs.symlinkSync(outsideDoc, path.join(repoDir, 'ESCAPE.md'));
-      const syncEscape = await m3Api<ApiErrorBody>(handle, 'POST', `/api/workspaces/${gitWs.id}/memory/sync`, {
-        direction: 'from_repo',
-        repoDocPath: 'ESCAPE.md',
-      });
-      assert.equal(syncEscape.status, 400);
-      assert.equal(syncEscape.body.code, 'SYMLINK_REJECTED');
+      if (process.platform === 'win32') {
+        const outsideDir = path.join(iso.tmp, 'outside-dir');
+        fs.mkdirSync(outsideDir, { recursive: true });
+        fs.writeFileSync(path.join(outsideDir, 'ESCAPE.md'), 'secret', 'utf8');
+        fs.symlinkSync(outsideDir, path.join(repoDir, 'escape-dir'), 'junction');
+        const syncEscape = await m3Api<ApiErrorBody>(handle, 'POST', `/api/workspaces/${gitWs.id}/memory/sync`, {
+          direction: 'from_repo',
+          repoDocPath: 'escape-dir/ESCAPE.md',
+        });
+        assert.equal(syncEscape.status, 400);
+        assert.equal(syncEscape.body.code, 'SYMLINK_REJECTED');
+      } else {
+        const outsideDoc = path.join(iso.tmp, 'outside.md');
+        fs.writeFileSync(outsideDoc, 'secret', 'utf8');
+        fs.symlinkSync(outsideDoc, path.join(repoDir, 'ESCAPE.md'));
+        const syncEscape = await m3Api<ApiErrorBody>(handle, 'POST', `/api/workspaces/${gitWs.id}/memory/sync`, {
+          direction: 'from_repo',
+          repoDocPath: 'ESCAPE.md',
+        });
+        assert.equal(syncEscape.status, 400);
+        assert.equal(syncEscape.body.code, 'SYMLINK_REJECTED');
+      }
 
       // Delete workspace -> removes memory file
       const deleted = await m3Api<unknown>(handle, 'DELETE', `/api/workspaces/${gitWs.id}`);
@@ -294,12 +333,32 @@ describe('W2-M3 REST API routes + EventBus + Startup Preset Seeding', { timeout:
       const templates = ListRoomTemplatesResponseSchema.parse(templatesRes.body).templates;
       assert.equal(templates.length, 3);
 
+      // Scenarios -> 3 builtin scenarios seeded on startup with 0 events, plus ?workspaceId= filter & 400 validation
+      const scenariosRes = await m3Api<unknown>(handle, 'GET', '/api/scenarios');
+      assert.equal(scenariosRes.status, 200);
+      const scenarios = ListScenariosResponseSchema.parse(scenariosRes.body).scenarios;
+      assert.equal(scenarios.length, 3);
+      assert.deepEqual(
+        scenarios.map((s) => s.id),
+        ['scenario_code_audit_fix', 'scenario_feature_delivery', 'scenario_office_doc_review'],
+      );
+      const wsScenariosRes = await m3Api<unknown>(handle, 'GET', '/api/scenarios?workspaceId=ws_none');
+      assert.equal(wsScenariosRes.status, 200);
+      assert.equal(ListScenariosResponseSchema.parse(wsScenariosRes.body).scenarios.length, 0);
+      const badScenariosQuery = await m3Api<ApiErrorBody>(
+        handle,
+        'GET',
+        '/api/scenarios?workspaceId=a&workspaceId=b',
+      );
+      assert.equal(badScenariosQuery.status, 400);
+      assert.equal(badScenariosQuery.body.code, 'INVALID_QUERY');
+
       // Explicit POST /api/presets/init -> idempotent, emits events, preserves user edits
       const init1 = await m3Api<unknown>(handle, 'POST', '/api/presets/init', {});
       assert.equal(init1.status, 200);
       const init1Parsed = InitPresetsResponseSchema.parse(init1.body);
       assert.ok(init1Parsed.skills.length >= 3);
-      assert.equal(init1Parsed.agents.length, 5);
+      assert.equal(init1Parsed.agents.length, 7);
       assert.equal(init1Parsed.roomTemplates.length, 3);
 
       // Modify a preset agent, then re-run POST /api/presets/init -> must NOT overwrite user edit

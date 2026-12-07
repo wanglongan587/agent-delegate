@@ -12,3 +12,6 @@ coverage/
 auth.json
 .agents/teamwork/
 .nyc_output/
+packages/desktop/src-tauri/target/
+packages/desktop/staging/
+docs/design/pi-acceptance-*/

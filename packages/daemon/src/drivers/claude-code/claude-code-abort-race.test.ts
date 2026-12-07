@@ -358,6 +358,7 @@ describe('M5 ClaudeCodeDriver abort/spawn race (abort must always terminate the 
           prompt: '[scenario:permission-hang] push branch',
           mcpConfigPath: mounted.mcpConfigPath,
           sessionMcpToken: mounted.sessionMcpToken,
+          trustMode: 'strict',
         }),
       );
       await waitForCondition(() => h.pendingIds.length > before);

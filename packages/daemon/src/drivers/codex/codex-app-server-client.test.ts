@@ -8,6 +8,7 @@ import {
   normalizeRateLimitsWire,
   toQuotaSnapshot,
 } from './codex-app-server-client.js';
+import { CODEX_APP_SERVER_MCP_ELICITATION_METHOD } from './codex-notification-mapper.js';
 import { JsonRpcRequestError } from './jsonrpc-lines.js';
 import { createLiveHarness, FAKE_CODEX, waitForCondition, writeFallbackWrapper, type LiveHarness } from './live-test-harness.js';
 
@@ -309,6 +310,89 @@ rl.on('line', (line) => {
         () => client.startTurn({ threadId: 'thr_empty_turn', prompt: 'hi' }),
         (err: unknown) => err instanceof JsonRpcRequestError && err.code === 'INVALID_RESPONSE',
       );
+      await client.kill();
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('AD-08: respondMcpElicitation sends { action, content, _meta } for mcpServer/elicitation/request', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m1-codex-elicit-client-');
+    try {
+      const wrapper = writeFallbackWrapper(
+        `${h.tmp}/wrappers`,
+        'fake-codex-elicit-client',
+        () => `
+import readline from 'node:readline';
+const rl = readline.createInterface({ input: process.stdin });
+const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n');
+rl.on('line', (line) => {
+  let msg; try { msg = JSON.parse(line); } catch { return; }
+  if (!msg) return;
+  if (msg.id !== undefined && !msg.method) {
+    if (msg.id === 42) {
+      send({ method: 'item/agentMessage/delta', params: { threadId: 'thr_e', turnId: 'turn_e', itemId: 'm1', delta: JSON.stringify(msg.result) } });
+      send({ method: 'turn/completed', params: { threadId: 'thr_e', turnId: 'turn_e', turn: { id: 'turn_e', status: 'completed' } } });
+    }
+    return;
+  }
+  if (msg.method === 'initialize') {
+    send({ id: msg.id, result: { serverInfo: { name: 'w', version: '0.174.0' }, capabilities: {} } });
+  } else if (msg.method === 'thread/start') {
+    send({ id: msg.id, result: { thread: { id: 'thr_e' } } });
+  } else if (msg.method === 'turn/start') {
+    send({ id: msg.id, result: { turn: { id: 'turn_e', status: 'inProgress' } } });
+    send({
+      id: 42,
+      method: 'mcpServer/elicitation/request',
+      params: {
+        threadId: 'thr_e',
+        turnId: 'turn_e',
+        serverName: 'agent-delegate',
+        environmentId: null,
+        mode: 'form',
+        _meta: { codex_approval_kind: 'mcp_tool_call', tool_name: 'propose_plan' },
+        message: 'Allow?',
+        requestedSchema: { type: 'object', properties: {} },
+      },
+    });
+  }
+});
+`,
+        FAKE_CODEX,
+      );
+      const deltas: string[] = [];
+      const terminals: string[] = [];
+      const client = makeClient(h, {
+        binary: wrapper,
+        runId: h.runId('run_elicit_client'),
+        onNotification: (n) => {
+          if (n.method === 'item/agentMessage/delta') {
+            deltas.push(String(n.params['delta'] ?? ''));
+          } else if (n.method === 'turn/completed') {
+            const turn = n.params['turn'] as Record<string, unknown> | undefined;
+            terminals.push(String(turn?.['status']));
+          }
+        },
+        onServerRequest: (r) => {
+          if (r.method === CODEX_APP_SERVER_MCP_ELICITATION_METHOD) {
+            void client.respondMcpElicitation(r.id, {
+              action: 'accept',
+              content: {},
+              _meta: { persist: 'session' },
+            });
+          }
+        },
+      });
+      await client.start();
+      const thr = await client.startThread({ cwd: h.repoDir });
+      await client.startTurn({ threadId: thr.threadId, prompt: 'plan' });
+      await waitForCondition(() => terminals.includes('completed'), 8000);
+      assert.deepEqual(JSON.parse(deltas[0]!), {
+        action: 'accept',
+        content: {},
+        _meta: { persist: 'session' },
+      });
       await client.kill();
     } finally {
       await h.cleanup();

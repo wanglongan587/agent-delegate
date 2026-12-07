@@ -1,6 +1,19 @@
-# Agent Delegate v2 产品蓝图与 v0.1 系统架构规格书
+# Agent Delegate v4 规格入口与 v2/v0.1 历史架构归档
 
+> **[Historical Archive — v0.1 / v2]** Superseded for v4 Desktop Workbench by [ADR 0007](./docs/adr/0007-v4-windows-desktop-unified-workbench.md) and [V4-MASTER-PLAN.md](./docs/design/V4-MASTER-PLAN.md).
+>
 > 相关领域术语见 [GLOSSARY.md](./GLOSSARY.md)，关键架构决策记录见 [docs/adr/](./docs/adr/)。
+
+## v4 Architecture & Authoritative References
+
+- **Architecture Decision Redlines**: [docs/adr/0007-v4-windows-desktop-unified-workbench.md](./docs/adr/0007-v4-windows-desktop-unified-workbench.md) (alongside read-only historical `docs/adr/0001-*.md`–`0006-*.md`)
+- **Final Product & Technical Architecture**: [docs/design/V4-MASTER-PLAN.md](./docs/design/V4-MASTER-PLAN.md)
+- **Phased Implementation Blueprint (M0 → M5)**: [docs/design/V4-ROADMAP.md](./docs/design/V4-ROADMAP.md)
+- **Visual & Interaction Standard**: [prototype/DESIGN.md](./prototype/DESIGN.md)
+
+---
+
+> **[Historical Archive — v0.1 / v2]** 以下章节为 v0.1/v2 早期产品蓝图与系统架构归档，保留以供向后兼容契约溯源（`/api/*`、`/ws`、`11` 条薄 CLI 与 Wave 1/2 兼容基线）；v4 桌面端、运行态叠加（`SessionOverlay`）、双模态委派路由、15 槽位 Worktree GC、四作用域 Diff、6 类外部会话只读索引、资产同步中心与 Delegate MCP Hub 均以上述 v4 权威文档为准。
 
 ---
 

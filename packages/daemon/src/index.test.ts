@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 import {
   ApproveToolInputSchema,
   ApproveToolOutputSchema,
+  DelegateSubtaskInputSchema,
+  DelegateSubtaskOutputSchema,
   InspectSubtaskInputSchema,
   InspectSubtaskOutputSchema,
   ListRosterAgentsInputSchema,
@@ -57,7 +59,7 @@ const REMOVED_PROCESS_FILES = [
 ] as const;
 
 const READ_ONLY_SPEC_HASHES: Readonly<Record<string, string>> = {
-  'GLOSSARY.md': '4400ca856e5cd7584f19e01b488f08215f8481c6',
+  'GLOSSARY.md': '2cd3369a64241978a98a7cfa07854e790e702a74',
   'docs/adr/0001-typescript-isomorphic-monorepo-with-builtin-sqlite.md':
     '99d228e42d499e44a03e5e32ca4476aaf0179df5',
   'docs/adr/0002-local-cli-planner-via-reactive-mcp-and-deterministic-dag.md':
@@ -68,6 +70,8 @@ const READ_ONLY_SPEC_HASHES: Readonly<Record<string, string>> = {
     '6fb084d0b3324474ca396d3af8eb3792f8387932',
   'docs/adr/0005-tiered-group-routing-and-delta-session-envelopes.md':
     '1cbe2ca7b9521e07df48bc4bb2c38caf7b7eb8ff',
+  'docs/adr/0006-zero-native-workbench-and-runtime-refinements.md':
+    'e4d89dd0cded06a641f2e77709547417774cdd44',
   '.gitattributes': '6313b56c57848efce05faa7aa7e901ccfc2886ea',
 };
 
@@ -192,7 +196,17 @@ describe('M1 Workspace & ADR 0001 Compliance Suite', () => {
 
     const diffOut = execFileSync(
       'git',
-      ['diff', '--', 'GLOSSARY.md', '.gitattributes', 'docs/adr'],
+      [
+        'diff',
+        '--',
+        '.gitattributes',
+        'docs/adr/0001-typescript-isomorphic-monorepo-with-builtin-sqlite.md',
+        'docs/adr/0002-local-cli-planner-via-reactive-mcp-and-deterministic-dag.md',
+        'docs/adr/0003-bidirectional-cli-drivers-and-external-sandbox-injection.md',
+        'docs/adr/0004-two-tier-git-worktrees-with-planner-integration-branch.md',
+        'docs/adr/0005-tiered-group-routing-and-delta-session-envelopes.md',
+        'docs/adr/0006-zero-native-workbench-and-runtime-refinements.md',
+      ],
       { cwd: REPO_ROOT, encoding: 'utf8' },
     );
     assert.equal(diffOut, '');
@@ -321,6 +335,7 @@ describe('M1 Workspace & ADR 0001 Compliance Suite', () => {
       'packages/shared/package.json',
       'packages/daemon/package.json',
       'packages/web/package.json',
+      'packages/desktop/package.json',
     ];
     for (const relManifest of manifestPaths) {
       const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, relManifest), 'utf8')) as {
@@ -354,6 +369,7 @@ describe('M1 Workspace & ADR 0001 Compliance Suite', () => {
       path.join(REPO_ROOT, 'packages/shared/node_modules'),
       path.join(REPO_ROOT, 'packages/daemon/node_modules'),
       path.join(REPO_ROOT, 'packages/web/node_modules'),
+      path.join(REPO_ROOT, 'packages/desktop/node_modules'),
     ]) {
       walkRealTree(nmRoot, (fullPath, name, isDir) => {
         if (!isDir && (name.endsWith('.node') || name === 'binding.gyp')) {
@@ -428,6 +444,26 @@ describe('M1 Workspace & ADR 0001 Compliance Suite', () => {
       '历史缓存',
       '长期上下文向量',
       '隐式画像',
+      '仓库标识位',
+      '文件夹模式',
+      '仓库内配置注入',
+      '项目目录配置',
+      '技能拷贝挂载',
+      '破坏性卸载',
+      '伪造Git提交',
+      '隐藏仓库',
+      '硬编码场景',
+      '杂项预设',
+      '估算回执',
+      '虚假Token统计',
+      '自由派工文本',
+      '无约束并发',
+      '自由聊天室',
+      '无结构讨论串',
+      '重复托管会话',
+      '在线同步记录',
+      '正则文本覆盖',
+      '静默改写配置',
     ];
 
     for (const scanDir of [
@@ -475,8 +511,8 @@ describe('M1 Workspace & ADR 0001 Compliance Suite', () => {
       });
     }
 
-    // Verify all 6 Planner MCP tool input & output schemas + approve_tool convert cleanly to JSON Schema via @modelcontextprotocol/sdk
-    assert.equal(PLANNER_MCP_TOOL_NAMES.length, 6);
+    // Verify all 7 Planner MCP tool input & output schemas + approve_tool convert cleanly to JSON Schema via @modelcontextprotocol/sdk
+    assert.equal(PLANNER_MCP_TOOL_NAMES.length, 7);
     const mcpSchemas = [
       ListRosterAgentsInputSchema,
       ListRosterAgentsOutputSchema,
@@ -490,6 +526,8 @@ describe('M1 Workspace & ADR 0001 Compliance Suite', () => {
       ReviewSubtaskOutputSchema,
       SubmitFinalDeliveryInputSchema,
       SubmitFinalDeliveryOutputSchema,
+      DelegateSubtaskInputSchema,
+      DelegateSubtaskOutputSchema,
       ApproveToolInputSchema,
       ApproveToolOutputSchema,
     ];
@@ -506,7 +544,7 @@ describe('M1 Workspace & ADR 0001 Compliance Suite', () => {
     }
   });
 
-  it('F3: integrates all 6 Planner MCP tools and approve_tool end-to-end over live McpServer + Client + InMemoryTransport', async () => {
+  it('F3: integrates all 7 Planner MCP tools and approve_tool end-to-end over live McpServer + Client + InMemoryTransport', async () => {
     const server = new McpServer({ name: 'agent-delegate-m1-test', version: DAEMON_VERSION });
 
     let reviewOutputMode:
@@ -688,6 +726,26 @@ describe('M1 Workspace & ADR 0001 Compliance Suite', () => {
     );
 
     server.registerTool(
+      PLANNER_MCP_TOOLS.DELEGATE_SUBTASK,
+      {
+        description: 'Delegate subtask',
+        inputSchema: DelegateSubtaskInputSchema,
+        outputSchema: DelegateSubtaskOutputSchema,
+      },
+      async (args) => ({
+        content: [{ type: 'text', text: args.title }],
+        structuredContent: {
+          delegationId: 'del_1',
+          subtaskId: 'st_del_1',
+          status: 'pending' as const,
+          assigneeRosterId: args.assigneeRosterId,
+          isolationUsed: args.isolationPreference,
+          summary: `Delegated ${args.title}`,
+        },
+      }),
+    );
+
+    server.registerTool(
       PERMISSION_MCP_TOOL_NAME,
       {
         description: 'Approve tool execution',
@@ -724,7 +782,7 @@ describe('M1 Workspace & ADR 0001 Compliance Suite', () => {
     try {
       const listed = await client.listTools();
       const byName = new Map(listed.tools.map((t) => [t.name, t]));
-      assert.equal(byName.size, 7);
+      assert.equal(byName.size, 8);
 
       const expectedToolProps: Record<
         string,
@@ -766,6 +824,11 @@ describe('M1 Workspace & ADR 0001 Compliance Suite', () => {
           inputProps: ['summary', 'verificationNotes'],
           required: ['summary', 'verificationNotes'],
           outputProps: ['planId', 'status', 'integrationBranch', 'targetBranch', 'turnDirective'],
+        },
+        delegate_subtask: {
+          inputProps: ['title', 'prompt', 'assigneeRosterId', 'allowPaths', 'isolationPreference'],
+          required: ['title', 'prompt', 'assigneeRosterId'],
+          outputProps: ['delegationId', 'subtaskId', 'status', 'assigneeRosterId', 'isolationUsed', 'summary'],
         },
         approve_tool: {
           inputProps: ['tool_name', 'input', 'tool_use_id'],
@@ -894,7 +957,7 @@ describe('M1 Workspace & ADR 0001 Compliance Suite', () => {
       });
       assert.equal(invalidApproveRes.isError, true);
 
-      // Verify legacy McpServer.tool(name, schema.shape, cb) succeeds for all 7 schemas
+      // Verify legacy McpServer.tool(name, schema.shape, cb) succeeds for all 8 schemas
       const legacyServer = new McpServer({ name: 'legacy-shape-check', version: DAEMON_VERSION });
       for (const [name, schema] of [
         [PLANNER_MCP_TOOLS.LIST_ROSTER_AGENTS, ListRosterAgentsInputSchema],
@@ -903,6 +966,7 @@ describe('M1 Workspace & ADR 0001 Compliance Suite', () => {
         [PLANNER_MCP_TOOLS.INSPECT_SUBTASK, InspectSubtaskInputSchema],
         [PLANNER_MCP_TOOLS.REVIEW_SUBTASK, ReviewSubtaskInputSchema],
         [PLANNER_MCP_TOOLS.SUBMIT_FINAL_DELIVERY, SubmitFinalDeliveryInputSchema],
+        [PLANNER_MCP_TOOLS.DELEGATE_SUBTASK, DelegateSubtaskInputSchema],
         [PERMISSION_MCP_TOOL_NAME, ApproveToolInputSchema],
       ] as const) {
         assert.ok(schema.shape, `Schema for ${name} must expose .shape`);

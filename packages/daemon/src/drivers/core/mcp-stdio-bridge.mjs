@@ -7,6 +7,7 @@ const mcpUrl = (urlFlagIdx >= 0 && typeof argv[urlFlagIdx + 1] === 'string'
   ? argv[urlFlagIdx + 1]
   : process.env['AGENT_DELEGATE_MCP_URL'] ?? '').trim();
 const token = (process.env['AGENT_DELEGATE_MCP_TOKEN'] ?? '').trim();
+const runToken = (process.env['AGENT_DELEGATE_MCP_RUN_TOKEN'] ?? '').trim();
 if (mcpUrl.length === 0) {
   process.stderr.write('[mcp-stdio-bridge] Missing AGENT_DELEGATE_MCP_URL (or --url).\n');
   process.exit(2);
@@ -18,12 +19,7 @@ const writeLine = (v) => process.stdout.write(`${typeof v === 'string' ? v : JSO
 
 function emitSsePayloads(bodyText) {
   for (const block of bodyText.replaceAll('\r\n', '\n').split('\n\n')) {
-    const data = block
-      .split('\n')
-      .filter((l) => l.startsWith('data:'))
-      .map((l) => l.slice(5).replace(/^ /, ''))
-      .join('\n')
-      .trim();
+    const data = block.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5).replace(/^ /, '')).join('\n').trim();
     if (data.length > 0 && data !== '[DONE]') writeLine(data);
   }
 }
@@ -34,33 +30,23 @@ async function forwardMessage(parsed, rawLine) {
     'Content-Type': 'application/json',
     Accept: 'application/json, text/event-stream',
     ...(token.length > 0 ? { Authorization: `Bearer ${token}` } : {}),
+    ...(runToken.length > 0 ? { 'X-Delegate-Run-Token': runToken } : {}),
     ...(mcpSessionId !== null ? { 'Mcp-Session-Id': mcpSessionId } : {}),
   };
   try {
-    const res = await fetch(mcpUrl, {
-      method: 'POST',
-      headers,
-      body: rawLine,
-      signal: abortController.signal,
-    });
+    const res = await fetch(mcpUrl, { method: 'POST', headers, body: rawLine, signal: abortController.signal });
     const sid = res.headers.get('mcp-session-id')?.trim();
     if (sid) mcpSessionId = sid;
     if (res.status === 202 || res.status === 204) return;
     const text = await res.text();
     if (!res.ok) {
-      if (hasId) {
-        writeLine({ jsonrpc: '2.0', id: parsed.id, error: { code: -32000, message: `MCP HTTP ${res.status}: ${text.slice(0, 400)}` } });
-      }
+      if (hasId) writeLine({ jsonrpc: '2.0', id: parsed.id, error: { code: -32000, message: `MCP HTTP ${res.status}: ${text.slice(0, 400)}` } });
       return;
     }
     if ((res.headers.get('content-type') ?? '').toLowerCase().includes('text/event-stream')) {
       emitSsePayloads(text);
     } else if (text.trim().length > 0) {
-      try {
-        writeLine(JSON.stringify(JSON.parse(text)));
-      } catch {
-        writeLine(text.trim());
-      }
+      try { writeLine(JSON.stringify(JSON.parse(text))); } catch { writeLine(text.trim()); }
     }
   } catch (err) {
     if (hasId && !abortController.signal.aborted) {
@@ -76,22 +62,15 @@ rl.on('line', (line) => {
   const trimmed = line.trim();
   if (trimmed.length === 0) return;
   let parsed;
-  try {
-    parsed = JSON.parse(trimmed);
-  } catch {
-    return;
-  }
+  try { parsed = JSON.parse(trimmed); } catch { return; }
   const task = initGate.then(() => forwardMessage(parsed, trimmed));
-  if (parsed && typeof parsed === 'object' && parsed.method === 'initialize') {
-    initGate = task.catch(() => {});
-  }
+  if (parsed && typeof parsed === 'object' && parsed.method === 'initialize') initGate = task.catch(() => {});
   inFlight.add(task);
   void task.finally(() => inFlight.delete(task));
 });
-rl.once('close', () => void Promise.allSettled([...inFlight]).finally(() => process.exit(0)));
-for (const sig of ['SIGTERM', 'SIGINT']) {
-  process.on(sig, () => {
-    abortController.abort();
-    rl.close();
-  });
-}
+const shutdown = () => {
+  process.exitCode = 0;
+  void Promise.allSettled([...inFlight]).finally(() => { if (!process.stdin.destroyed) process.stdin.destroy(); });
+};
+rl.once('close', shutdown);
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { abortController.abort(); rl.close(); });

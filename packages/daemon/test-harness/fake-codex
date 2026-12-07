@@ -8,6 +8,7 @@ import {
   buildGiantPayload,
   buildGroupRouteReply,
   buildRequirementCardReply,
+  buildRfcDebateSynthesizeReply,
   executePlannerMcpTurn,
   expandEqualsFlags,
   generateSafeSessionId,
@@ -59,6 +60,7 @@ function parseArgs(argv) {
     sandbox: null,
     cd: null,
     configs: [],
+    reasoningEffort: null,
     positional: [],
   };
 
@@ -123,6 +125,13 @@ function parseArgs(argv) {
 
   if (opts.execResume && opts.positional.length > 0) {
     opts.resumeThreadId = opts.positional.shift() ?? null;
+  }
+
+  for (const cfg of opts.configs) {
+    const m = /^model_reasoning_effort\s*=\s*(.+)$/.exec(String(cfg).trim());
+    if (m && m[1]) {
+      opts.reasoningEffort = m[1].trim().replace(/^["']|["']$/g, '');
+    }
   }
 
   return opts;
@@ -291,7 +300,7 @@ async function runAppServer(opts) {
     });
   }
 
-  async function executeAppServerTurn(threadState, turnId, promptText) {
+  async function executeAppServerTurn(threadState, turnId, promptText, effort = null) {
     const abortController = new AbortController();
     const threadId = threadState.threadId;
     const sessionFile = path.join(sessionsDir, `${sanitizeSessionStorageKey(threadId)}.json`);
@@ -314,7 +323,9 @@ async function runAppServer(opts) {
       threadId,
       turnId,
       scenario,
+      effort,
       abortController,
+      onSteer: null,
     };
     activeTurns.set(threadId, currentTurn);
 
@@ -877,7 +888,69 @@ async function runAppServer(opts) {
         return;
       }
 
-      if (scenario === 'planner-mcp') {
+      if (scenario === 'midflight-steer') {
+        await sendRpc({
+          method: 'item/agentMessage/delta',
+          params: { threadId, turnId, itemId: 'msg_steer_init', delta: 'Initial codex progress before steer. ' },
+        });
+        let steerPrompt = null;
+        if (!stdinClosed && !abortController.signal.aborted) {
+          steerPrompt = await new Promise((resolve) => {
+            const onAbort = () => {
+              currentTurn.onSteer = null;
+              resolve(null);
+            };
+            abortController.signal.addEventListener('abort', onAbort, { once: true });
+            currentTurn.onSteer = (incoming) => {
+              abortController.signal.removeEventListener('abort', onAbort);
+              currentTurn.onSteer = null;
+              resolve(incoming);
+            };
+          });
+        }
+        if (abortController.signal.aborted) {
+          if (!shuttingDown) {
+            await sendRpc({
+              method: 'turn/completed',
+              params: { threadId, turnId, turn: { id: turnId, status: 'interrupted' } },
+            });
+          }
+          return;
+        }
+        const reply =
+          scenarioCfg.replyText ||
+          (steerPrompt !== null
+            ? `Steered codex response: ${stripScenarioMarkers(steerPrompt)}`
+            : 'Completed without steer input.');
+        await sendRpc({
+          method: 'item/agentMessage/delta',
+          params: { threadId, turnId, itemId: 'msg_steer_done', delta: reply },
+        });
+        await sendRpc({
+          method: 'turn/completed',
+          params: { threadId, turnId, turn: { id: turnId, status: 'completed' } },
+        });
+        return;
+      }
+
+      if (scenario === 'rfc-debate-synthesize') {
+        await sendRpc({
+          method: 'item/agentMessage/delta',
+          params: {
+            threadId,
+            turnId,
+            itemId: 'msg_rfc',
+            delta: buildRfcDebateSynthesizeReply(promptText, scenarioCfg),
+          },
+        });
+        await sendRpc({
+          method: 'turn/completed',
+          params: { threadId, turnId, turn: { id: turnId, status: 'completed' } },
+        });
+        return;
+      }
+
+      if (scenario === 'planner-mcp' || scenario === 'tier1-delegate') {
         const mcpServer = resolveMcpServerFromEnv(process.env, 'agent-delegate');
         const res = await executePlannerMcpTurn({
           prompt: promptText,
@@ -1175,19 +1248,60 @@ async function runAppServer(opts) {
       }
       const turnId = generateSafeSessionId('turn');
       const promptText = extractTurnPromptFromInput(params.input ?? params.prompt ?? '');
+      const effort = readNonEmptyString(params.effort) || opts.reasoningEffort || null;
+      threadState.lastEffort = effort;
       void sendRpc({
         id,
         result: {
-          turn: { id: turnId, status: 'inProgress' },
+          turn: { id: turnId, status: 'inProgress', ...(effort !== null ? { effort } : {}) },
           threadId,
         },
       });
-      const turnPromise = executeAppServerTurn(threadState, turnId, promptText)
+      const turnPromise = executeAppServerTurn(threadState, turnId, promptText, effort)
         .catch(() => {})
         .finally(() => {
           inFlightTurns.delete(turnPromise);
         });
       inFlightTurns.add(turnPromise);
+      return;
+    }
+
+    if (method === 'turn/steer') {
+      if (process.env.FAKE_CODEX_STEER_UNSUPPORTED === '1') {
+        if (id !== undefined) {
+          void sendRpc({
+            id,
+            error: { code: -32601, message: 'Method not found: turn/steer' },
+          });
+        }
+        return;
+      }
+      const targetThreadId = readNonEmptyString(params.threadId ?? params.thread_id);
+      const expectedTurnId = readNonEmptyString(params.expectedTurnId ?? params.expected_turn_id);
+      const steerPrompt = extractTurnPromptFromInput(params.input ?? params.prompt ?? '');
+      const turn = targetThreadId.length > 0 ? activeTurns.get(targetThreadId) : undefined;
+      if (!turn || (expectedTurnId.length > 0 && turn.turnId !== expectedTurnId)) {
+        if (id !== undefined) {
+          void sendRpc({
+            id,
+            error: { code: -32602, message: 'No matching active turn to steer.' },
+          });
+        }
+        return;
+      }
+      if (typeof turn.onSteer !== 'function') {
+        if (id !== undefined) {
+          void sendRpc({
+            id,
+            error: { code: -32601, message: 'Active turn does not accept turn/steer.' },
+          });
+        }
+        return;
+      }
+      if (id !== undefined) {
+        void sendRpc({ id, result: { turnId: turn.turnId, steered: true } });
+      }
+      turn.onSteer(steerPrompt);
       return;
     }
 
@@ -1235,7 +1349,7 @@ async function runAppServer(opts) {
       }
       pendingApprovals.clear();
       for (const turn of activeTurns.values()) {
-        if (turn.scenario === 'hang' || turn.scenario === 'permission-hang') {
+        if (turn.scenario === 'hang' || turn.scenario === 'permission-hang' || turn.scenario === 'midflight-steer') {
           turn.abortController.abort(new Error('Client stdin closed'));
         }
       }
@@ -1327,7 +1441,7 @@ async function runExec(opts) {
     return;
   }
 
-  if (scenario === 'hang' || scenario === 'permission-hang') {
+  if (scenario === 'hang' || scenario === 'permission-hang' || scenario === 'midflight-steer') {
     await writeJsonLine({
       type: 'item.started',
       item: { id: 'item_hang', type: 'reasoning', text: 'Waiting...' },
@@ -1494,7 +1608,23 @@ async function runExec(opts) {
     return;
   }
 
-  if (scenario === 'planner-mcp') {
+  if (scenario === 'rfc-debate-synthesize') {
+    await writeJsonLine({
+      type: 'item.completed',
+      item: {
+        id: 'item_rfc',
+        type: 'agent_message',
+        text: buildRfcDebateSynthesizeReply(promptText, scenarioCfg),
+      },
+    });
+    await writeJsonLine({
+      type: 'turn.completed',
+      usage: { input_tokens: 90, cached_input_tokens: 0, output_tokens: 40 },
+    });
+    return;
+  }
+
+  if (scenario === 'planner-mcp' || scenario === 'tier1-delegate') {
     const mcpServer = resolveMcpServerFromEnv(process.env, 'agent-delegate');
     const res = await executePlannerMcpTurn({
       prompt: promptText,

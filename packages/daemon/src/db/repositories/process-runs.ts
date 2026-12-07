@@ -1,4 +1,6 @@
 import {
+  type ContextDeliveryReceipt,
+  ContextDeliveryReceiptSchema,
   EntityIdSchema,
   IsoDateTimeSchema,
   NonEmptyStringSchema,
@@ -41,6 +43,7 @@ export interface CreateProcessRunInput {
   signal?: string | null;
   startedAt?: string;
   finishedAt?: string | null;
+  contextReceipt?: ContextDeliveryReceipt | null;
 }
 
 export interface ProcessRuntimeIdentityUpdate {
@@ -62,11 +65,11 @@ export interface MarkProcessFinishedInput {
 const SELECT_PROCESS_RUN_COLUMNS = `
   id, backend, status, pid, pgid, boot_id, process_start_ticks, systemd_unit,
   command_json, cwd, log_path, stderr_path, stop_requested, exit_code, signal,
-  started_at, finished_at
+  started_at, finished_at, context_receipt_json
 `;
 
 function mapProcessRunRow(row: Record<string, unknown>): ProcessRunRecord {
-  const candidate = {
+  const candidate: Record<string, unknown> = {
     id: expectString(row['id'], 'id'),
     backend: expectString(row['backend'], 'backend'),
     status: expectString(row['status'], 'status'),
@@ -85,6 +88,12 @@ function mapProcessRunRow(row: Record<string, unknown>): ProcessRunRecord {
     startedAt: expectString(row['started_at'], 'started_at'),
     finishedAt: expectNullableString(row['finished_at'], 'finished_at'),
   };
+  if (row['context_receipt_json'] !== null && row['context_receipt_json'] !== undefined) {
+    candidate['contextReceipt'] = parseJsonColumn<unknown>(
+      row['context_receipt_json'],
+      'context_receipt_json',
+    );
+  }
   return ProcessRunRecordSchema.parse(candidate);
 }
 
@@ -92,7 +101,7 @@ export class ProcessRunsRepository {
   constructor(private readonly store: SqliteStoreLike) {}
 
   create(input: CreateProcessRunInput): ProcessRunRecord {
-    const parsed = ProcessRunRecordSchema.parse({
+    const candidate: Record<string, unknown> = {
       id: input.id,
       backend: input.backend,
       status: input.status ?? 'starting',
@@ -110,14 +119,23 @@ export class ProcessRunsRepository {
       signal: input.signal ?? null,
       startedAt: input.startedAt ?? new Date().toISOString(),
       finishedAt: input.finishedAt ?? null,
-    });
+    };
+
+    let contextReceiptJson: string | null = null;
+    if (input.contextReceipt !== undefined && input.contextReceipt !== null) {
+      const validatedReceipt = ContextDeliveryReceiptSchema.parse(input.contextReceipt);
+      candidate['contextReceipt'] = validatedReceipt;
+      contextReceiptJson = JSON.stringify(validatedReceipt);
+    }
+
+    const parsed = ProcessRunRecordSchema.parse(candidate);
 
     this.store.run(
       `INSERT INTO process_runs (
         id, backend, status, pid, pgid, boot_id, process_start_ticks, systemd_unit,
         command_json, cwd, log_path, stderr_path, stop_requested, exit_code, signal,
-        started_at, finished_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        started_at, finished_at, context_receipt_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       parsed.id,
       parsed.backend,
       parsed.status,
@@ -135,6 +153,7 @@ export class ProcessRunsRepository {
       parsed.signal,
       parsed.startedAt,
       parsed.finishedAt,
+      contextReceiptJson,
     );
 
     return parsed;
@@ -331,6 +350,21 @@ export class ProcessRunsRepository {
 
   markTerminal(id: string, input: MarkProcessFinishedInput): ProcessRunRecord | null {
     return this.markFinished(id, input);
+  }
+
+  updateContextReceipt(id: string, receipt: ContextDeliveryReceipt | null): ProcessRunRecord | null {
+    const validId = EntityIdSchema.parse(id);
+    const receiptJson =
+      receipt === null ? null : JSON.stringify(ContextDeliveryReceiptSchema.parse(receipt));
+    const res = this.store.run(
+      'UPDATE process_runs SET context_receipt_json = ? WHERE id = ?',
+      receiptJson,
+      validId,
+    );
+    if (res.changes === 0) {
+      return null;
+    }
+    return this.findById(validId);
   }
 
   delete(id: string): boolean {

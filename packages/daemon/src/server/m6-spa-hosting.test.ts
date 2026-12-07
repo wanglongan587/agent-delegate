@@ -199,12 +199,31 @@ describe('W2-M6 DaemonRouter Wildcards & Static SPA Hosting Suite', () => {
       fs.writeFileSync(path.join(assetsDir, 'meta.json'), '{"ok":true}', 'utf8');
       fs.writeFileSync(path.join(assetsDir, 'font.woff2'), Buffer.from([0x77, 0x4f, 0x46, 0x32]));
 
-      // Escaping file symlink, escaping directory symlink, and dangling symlink.
+      // Escaping file symlink, escaping directory symlink/junction, and dangling symlink/junction.
       const secretFile = path.join(outsideDir, 'secret.txt');
       fs.writeFileSync(secretFile, 'TOP_SECRET', 'utf8');
-      fs.symlinkSync(secretFile, path.join(distDir, 'escape-file.txt'));
-      fs.symlinkSync(outsideDir, path.join(distDir, 'escape-dir'));
-      fs.symlinkSync(path.join(outsideDir, 'does-not-exist.txt'), path.join(distDir, 'dangling.txt'));
+      const escapePaths: string[] = ['/escape-dir/secret.txt', '/escape-dir/nonexistent.txt'];
+      fs.symlinkSync(
+        outsideDir,
+        path.join(distDir, 'escape-dir'),
+        process.platform === 'win32' ? 'junction' : 'dir',
+      );
+      fs.symlinkSync(
+        path.join(outsideDir, 'missing-dir'),
+        path.join(distDir, 'dangling-dir'),
+        process.platform === 'win32' ? 'junction' : 'dir',
+      );
+      escapePaths.push('/dangling-dir/secret.txt');
+      try {
+        fs.symlinkSync(secretFile, path.join(distDir, 'escape-file.txt'));
+        escapePaths.push('/escape-file.txt');
+        fs.symlinkSync(path.join(outsideDir, 'does-not-exist.txt'), path.join(distDir, 'dangling.txt'));
+        escapePaths.push('/dangling.txt');
+      } catch (err) {
+        if (process.platform !== 'win32' || (err as NodeJS.ErrnoException).code !== 'EPERM') {
+          throw err;
+        }
+      }
 
       const { port } = await fx.server.start();
 
@@ -291,7 +310,7 @@ describe('W2-M6 DaemonRouter Wildcards & Static SPA Hosting Suite', () => {
       }
 
       // 9. Escaping symlinks -> 403
-      for (const escapePath of ['/escape-file.txt', '/escape-dir/secret.txt', '/escape-dir/nonexistent.txt', '/dangling.txt']) {
+      for (const escapePath of escapePaths) {
         const res = await sendHttp(port, { path: escapePath });
         assert.equal(res.status, 403, `Expected 403 for ${escapePath}`);
       }

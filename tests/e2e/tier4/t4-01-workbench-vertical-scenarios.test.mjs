@@ -319,7 +319,7 @@ describe('[T4] Real-World Workbench Vertical Application Scenarios (T4-01..T4-06
         sessionId,
         prompt: '[scenario:permission-hang] turn 1 gated action',
         cwd: repo.repoDir,
-        trustMode: 'sandbox_smart',
+        trustMode: 'strict',
         allowPaths: ['allowed'],
       });
 
@@ -354,7 +354,7 @@ describe('[T4] Real-World Workbench Vertical Application Scenarios (T4-01..T4-06
         ...(detail1.nativeSessionId ? { resumeNativeSessionId: detail1.nativeSessionId } : {}),
         prompt: '[scenario:permission-hang] turn 2 approved migration',
         cwd: repo.repoDir,
-        trustMode: 'sandbox_smart',
+        trustMode: 'strict',
         allowPaths: ['allowed'],
       });
 

@@ -190,6 +190,7 @@ export type WsClientFrame = z.infer<typeof WsClientFrameSchema>;
 export const WsServerAuthenticatedFrameSchema = z.object({
   type: z.literal('authenticated'),
   latest_seq_id: NonNegativeSafeIntSchema,
+  daemonInstanceId: NonEmptyStringSchema.optional(),
 });
 
 export const WsServerEventFrameSchema = z.object({

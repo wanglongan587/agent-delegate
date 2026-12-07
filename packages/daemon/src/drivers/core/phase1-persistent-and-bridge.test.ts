@@ -93,6 +93,10 @@ describe('Phase 1 — Pure Node stdio MCP bridge, persistent session pools, and 
           invokedTools.push('submit_final_delivery');
           throw new Error('not used');
         },
+        async delegateSubtask() {
+          invokedTools.push('delegate_subtask');
+          throw new Error('not used');
+        },
       };
       mcp.server.setPlannerToolHandlers(stubHandlers);
 
@@ -274,7 +278,7 @@ describe('Phase 1 — Pure Node stdio MCP bridge, persistent session pools, and 
       true,
       `Codex config must use developer_instructions; got:\n${codexToml}`,
     );
-    assert.equal(codexToml.includes(bridgePath), true, 'Codex stdio MCP config must reference mcp-stdio-bridge.mjs');
+    assert.equal(codexToml.includes(JSON.stringify(bridgePath)), true, 'Codex stdio MCP config must reference mcp-stdio-bridge.mjs');
   });
 
   it('ClaudeCodeDriver persistentSessionPool reuses PID across turns, rotates immutable logs, handles disposeSession + cold --resume, and respawns after SIGKILL', T, async () => {
@@ -623,9 +627,11 @@ describe('Phase 1 — Pure Node stdio MCP bridge, persistent session pools, and 
 
     // 4. fake-claude respects --include-partial-messages gating
     const withoutPartial = await new Promise<string>((resolve, reject) => {
-      const proc = spawn(FAKE_CLAUDE, ['-p', '--output-format', 'stream-json', '--verbose', 'hi'], {
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
+      const args = ['-p', '--output-format', 'stream-json', '--verbose', 'hi'];
+      const proc =
+        process.platform === 'win32'
+          ? spawn(process.execPath, [FAKE_CLAUDE, ...args], { stdio: ['ignore', 'pipe', 'pipe'] })
+          : spawn(FAKE_CLAUDE, args, { stdio: ['ignore', 'pipe', 'pipe'] });
       let out = '';
       proc.stdout.on('data', (d: Buffer) => { out += d.toString('utf8'); });
       proc.once('error', reject);
@@ -679,11 +685,17 @@ process.stdin.on('end', () => {
 `,
       { mode: 0o755 },
     );
+    let piBinPath = mockPiPath;
+    if (process.platform === 'win32') {
+      const mockPiCmd = path.join(h.tmp, 'mock-pi-0x.cmd');
+      fs.writeFileSync(mockPiCmd, '@ECHO off\r\n"%_prog%" "%dp0%\\mock-pi-0x.mjs" %*\r\n', 'utf8');
+      piBinPath = mockPiCmd;
+    }
     const driver = new PiDriver({
       supervisor: h.supervisor,
       mounter: h.mounter,
       broker: h.broker,
-      env: { ...h.env, AGENT_DELEGATE_PI_BIN: mockPiPath },
+      env: { ...h.env, AGENT_DELEGATE_PI_BIN: piBinPath },
     });
     try {
       const turn1 = driver.startTurn({
@@ -692,7 +704,7 @@ process.stdin.on('end', () => {
         prompt: 'hello 0.x',
         cwd: h.repoDir,
         sandboxDir: h.sandboxDir,
-        env: { ...h.env, AGENT_DELEGATE_PI_BIN: mockPiPath },
+        env: { ...h.env, AGENT_DELEGATE_PI_BIN: piBinPath },
         trustMode: 'full_trust',
       });
       await collect(turn1);
@@ -711,7 +723,7 @@ process.stdin.on('end', () => {
         prompt: 'second 0.x turn',
         cwd: h.repoDir,
         sandboxDir: h.sandboxDir,
-        env: { ...h.env, AGENT_DELEGATE_PI_BIN: mockPiPath },
+        env: { ...h.env, AGENT_DELEGATE_PI_BIN: piBinPath },
         trustMode: 'full_trust',
       });
       await collect(turn2);

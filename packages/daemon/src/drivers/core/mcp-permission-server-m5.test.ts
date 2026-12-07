@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { describe, it } from 'node:test';
 import {
   DEFAULT_DRIVER_CAPABILITIES,
+  type DelegateSubtaskOutput,
   type InspectSubtaskOutput,
   type ListRosterAgentsOutput,
   PERMISSION_MCP_TOOL_NAME,
@@ -167,11 +168,25 @@ function makeStubPlannerHandlers(
         turnDirective: 'delivery_submitted',
       };
     },
+    async delegateSubtask(input, session): Promise<DelegateSubtaskOutput> {
+      calls.push({ tool: PLANNER_MCP_TOOLS.DELEGATE_SUBTASK, input, session });
+      if (options?.throwOn === PLANNER_MCP_TOOLS.DELEGATE_SUBTASK) {
+        throw new Error('Delegation target not found');
+      }
+      return {
+        delegationId: 'del_1',
+        subtaskId: 'st_del_1',
+        status: 'pending',
+        assigneeRosterId: input.assigneeRosterId,
+        isolationUsed: input.isolationPreference,
+        summary: `Delegated ${input.title}`,
+      };
+    },
   };
 }
 
-describe('W2-M5 McpPermissionServer Planner Role Isolation & 6-Tool Registration', () => {
-  it('registers 6 Planner tools ONLY for planner sessions, forwards validated input + session, sets scopes, and returns isError on domain error', async () => {
+describe('W2-M5 McpPermissionServer Planner Role Isolation & 7-Tool Registration', () => {
+  it('registers 7 Planner tools ONLY for planner sessions, forwards validated input + session, sets scopes, and returns isError on domain error', async () => {
     const store = new SqliteStore({ dbPath: ':memory:' });
     const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
     const daemonToken = crypto.randomBytes(32).toString('hex');
@@ -307,7 +322,20 @@ describe('W2-M5 McpPermissionServer Planner Role Isolation & 6-Tool Registration
         });
         assert.equal((r6.structuredContent as SubmitFinalDeliveryOutput).status, 'ready_to_merge');
 
-        assert.equal(calls.length, 6);
+        const r7 = await plannerClient.callTool({
+          name: PLANNER_MCP_TOOLS.DELEGATE_SUBTASK,
+          arguments: {
+            title: 'Focused refactor',
+            prompt: 'Refactor module',
+            assigneeRosterId: 'agent_backend',
+            allowPaths: ['src'],
+            isolationPreference: 'worktree',
+          },
+        });
+        assert.equal((r7.structuredContent as DelegateSubtaskOutput).delegationId, 'del_1');
+        assert.equal((r7.structuredContent as DelegateSubtaskOutput).isolationUsed, 'worktree');
+
+        assert.equal(calls.length, 7);
         for (const call of calls) {
           assert.equal(call.session.sessionId, 'pln_ch1_agent1');
           assert.equal(call.session.mcpSessionRole, 'planner');
@@ -481,6 +509,220 @@ describe('W2-M5 McpPermissionServer Planner Role Isolation & 6-Tool Registration
       };
       assert.equal(webExecutorJson.id, 202);
       assert.equal(webExecutorJson.error?.code, -32601);
+    } finally {
+      await live.close();
+      store.close();
+    }
+  });
+});
+
+describe('AD-09 McpPermissionServer Claude Code approve_tool MCP response shape', () => {
+  it('omits outputSchema, structuredContent, and decision across all 6 branches for claude-code while preserving them for non-claude-code', async () => {
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const pendingIds: string[] = [];
+    const broker = new PermissionBroker({
+      repository: store.repos.permissionRequests,
+      onEvent: (ev) => {
+        if (ev.type === 'permission_requested') {
+          pendingIds.push(ev.requestId);
+        }
+      },
+    });
+    const daemonToken = crypto.randomBytes(32).toString('hex');
+    const claudePolicyToken = crypto.randomBytes(32).toString('hex');
+    const claudeNoCtxToken = crypto.randomBytes(32).toString('hex');
+    const claudeStrictToken = crypto.randomBytes(32).toString('hex');
+    const codexToken = crypto.randomBytes(32).toString('hex');
+
+    const mcpServer = new McpPermissionServer({
+      permissionBroker: broker,
+      daemonToken,
+    });
+
+    const cwd = process.cwd();
+    mcpServer.registerSession({
+      sessionId: 'sess_ad09_claude_policy',
+      runId: 'run_ad09_1',
+      adapterId: 'claude-code',
+      token: claudePolicyToken,
+      trustContext: { cwd, trustMode: 'sandbox_smart', interactiveApproval: true },
+    });
+    mcpServer.registerSession({
+      sessionId: 'sess_ad09_claude_noctx',
+      runId: 'run_ad09_2',
+      adapterId: 'claude-code',
+      token: claudeNoCtxToken,
+    });
+    mcpServer.registerSession({
+      sessionId: 'sess_ad09_claude_strict',
+      runId: 'run_ad09_3',
+      adapterId: 'claude-code',
+      token: claudeStrictToken,
+      trustContext: { cwd, trustMode: 'strict', interactiveApproval: true },
+    });
+    mcpServer.registerSession({
+      sessionId: 'sess_ad09_codex',
+      runId: 'run_ad09_4',
+      adapterId: 'codex',
+      token: codexToken,
+      trustContext: { cwd, trustMode: 'sandbox_smart', interactiveApproval: true },
+    });
+
+    const live = await startMcpHttpServer(mcpServer);
+
+    const callRaw = async (
+      token: string,
+      toolName: string,
+      input: Record<string, unknown>,
+    ): Promise<Record<string, unknown>> => {
+      const res = await fetch(live.url, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: {
+            name: PERMISSION_MCP_TOOL_NAME,
+            arguments: { tool_name: toolName, input },
+          },
+        }),
+      });
+      assert.equal(res.status, 200);
+      const body = (await res.json()) as { result: Record<string, unknown> };
+      return body.result;
+    };
+
+    const assertClaudeOnlyText = (
+      result: Record<string, unknown>,
+    ): Record<string, unknown> => {
+      assert.equal('structuredContent' in result, false, 'claude-code result must omit structuredContent');
+      assert.equal(result['isError'], undefined);
+      const content = result['content'] as Array<{ type: string; text: string }>;
+      assert.equal(Array.isArray(content) && content.length === 1, true);
+      assert.equal(content[0]?.type, 'text');
+      assert.equal(typeof content[0]?.text, 'string');
+      const parsed = JSON.parse(content[0]!.text) as Record<string, unknown>;
+      assert.equal('decision' in parsed, false, 'claude-code payload must omit decision');
+      return parsed;
+    };
+
+    try {
+      // 1. tools/list: claude-code omits outputSchema; codex keeps outputSchema
+      const claudeClient = new Client({ name: 'ad09-claude-client', version: '1.0.0' });
+      await claudeClient.connect(
+        new StreamableHTTPClientTransport(new URL(live.url), {
+          requestInit: { headers: { Authorization: `Bearer ${claudePolicyToken}` } },
+        }),
+      );
+      try {
+        const listed = await claudeClient.listTools();
+        const approveTool = listed.tools.find((t) => t.name === PERMISSION_MCP_TOOL_NAME);
+        assert.ok(approveTool);
+        assert.equal(approveTool.outputSchema, undefined, 'claude-code approve_tool must omit outputSchema');
+      } finally {
+        await claudeClient.close();
+      }
+
+      const codexClient = new Client({ name: 'ad09-codex-client', version: '1.0.0' });
+      await codexClient.connect(
+        new StreamableHTTPClientTransport(new URL(live.url), {
+          requestInit: { headers: { Authorization: `Bearer ${codexToken}` } },
+        }),
+      );
+      try {
+        const listed = await codexClient.listTools();
+        const approveTool = listed.tools.find((t) => t.name === PERMISSION_MCP_TOOL_NAME);
+        assert.ok(approveTool);
+        assert.equal(approveTool.outputSchema?.type, 'object', 'codex approve_tool must keep outputSchema');
+      } finally {
+        await codexClient.close();
+      }
+
+      // 2. Branch: policy allow (claude-code vs codex)
+      const policyAllowInput = { file_path: 'src/ok.ts', content: 'hi' };
+      const claudeAllowRes = await callRaw(claudePolicyToken, 'Write', policyAllowInput);
+      const claudeAllowPayload = assertClaudeOnlyText(claudeAllowRes);
+      assert.deepEqual(claudeAllowPayload, {
+        behavior: 'allow',
+        updatedInput: policyAllowInput,
+      });
+
+      const codexAllowRes = await callRaw(codexToken, 'Write', policyAllowInput);
+      assert.deepEqual(codexAllowRes['structuredContent'], {
+        behavior: 'allow',
+        decision: 'allow_once',
+        updatedInput: policyAllowInput,
+      });
+
+      // 3. Branch: policy deny (e.g., .git write denied even in sandbox_smart)
+      const policyDenyRes = await callRaw(claudePolicyToken, 'Write', {
+        file_path: '.git/config',
+        content: 'bad',
+      });
+      const policyDenyPayload = assertClaudeOnlyText(policyDenyRes);
+      assert.equal(policyDenyPayload['behavior'], 'deny');
+      assert.equal(typeof policyDenyPayload['message'], 'string');
+      assert.deepEqual(Object.keys(policyDenyPayload).sort(), ['behavior', 'message']);
+
+      // 4. Branch: ambiguous raw path operand deny (no trustContext)
+      const rawPathDenyRes = await callRaw(claudeNoCtxToken, 'Edit', {
+        file_path: ' src/padded.ts ',
+      });
+      const rawPathDenyPayload = assertClaudeOnlyText(rawPathDenyRes);
+      assert.equal(rawPathDenyPayload['behavior'], 'deny');
+      assert.equal(typeof rawPathDenyPayload['message'], 'string');
+      assert.deepEqual(Object.keys(rawPathDenyPayload).sort(), ['behavior', 'message']);
+
+      // 5. Branch: interactive broker allow_once + allow_session
+      const strictAllowInput = { command: 'echo ad09-allow' };
+      const beforeAllow = pendingIds.length;
+      const allowPromise = callRaw(claudeStrictToken, 'Bash', strictAllowInput);
+      while (pendingIds.length <= beforeAllow) {
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      assert.equal(broker.resolve(pendingIds[beforeAllow]!, 'allow_session').status, 'resolved');
+      const brokerAllowRes = await allowPromise;
+      const brokerAllowPayload = assertClaudeOnlyText(brokerAllowRes);
+      assert.deepEqual(brokerAllowPayload, {
+        behavior: 'allow',
+        updatedInput: strictAllowInput,
+      });
+
+      // 6. Branch: interactive broker user deny
+      const beforeDeny = pendingIds.length;
+      const denyPromise = callRaw(claudeStrictToken, 'Bash', { command: 'echo ad09-deny' });
+      while (pendingIds.length <= beforeDeny) {
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      assert.equal(
+        broker.resolve(pendingIds[beforeDeny]!, 'deny', 'User rejected command').status,
+        'resolved',
+      );
+      const brokerDenyRes = await denyPromise;
+      const brokerDenyPayload = assertClaudeOnlyText(brokerDenyRes);
+      assert.deepEqual(brokerDenyPayload, {
+        behavior: 'deny',
+        message: 'User rejected command',
+      });
+
+      // 7. Branch: expired/aborted broker request
+      const beforeExpire = pendingIds.length;
+      const expirePromise = callRaw(claudeStrictToken, 'Bash', { command: 'echo ad09-expire' });
+      while (pendingIds.length <= beforeExpire) {
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      assert.equal(broker.expire(pendingIds[beforeExpire]!, 'Timed out waiting').status, 'expired');
+      const expiredRes = await expirePromise;
+      const expiredPayload = assertClaudeOnlyText(expiredRes);
+      assert.deepEqual(expiredPayload, {
+        behavior: 'deny',
+        message: 'Timed out waiting',
+      });
     } finally {
       await live.close();
       store.close();

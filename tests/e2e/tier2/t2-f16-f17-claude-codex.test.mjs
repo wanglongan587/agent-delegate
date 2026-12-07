@@ -7,6 +7,7 @@ import {
   FAKE_BINS,
   assertMode,
   assertRawLogPointerSlice,
+  assertSandboxAuthMounted,
   createSuiteDaemon,
   eventually,
   getCanonicalEventsFromDetail,
@@ -146,7 +147,7 @@ describe('[T2] Boundary, Negative & Resilience Tests for Claude Code & Codex Dri
         adapterId: 'claude-code',
         prompt: '[scenario:permission-hang] attempt out-of-scope write',
         cwd: repo.repoDir,
-        trustMode: 'sandbox_smart',
+        trustMode: 'strict',
         allowPaths: ['allowed'],
       });
       const { request } = await waitForPendingPermission(daemon, { runId });
@@ -431,13 +432,11 @@ describe('[T2] Boundary, Negative & Resilience Tests for Claude Code & Codex Dri
 
           assertMode(path.join(daemon.stateDir, 'sandboxes', sessionId), 0o700);
           const walked = walkSandboxEntries(daemon.stateDir, sessionId);
-          assert.ok(
-            walked.symlinks.some(
-              (s) =>
-                s.name === 'auth.json' &&
-                s.realPath === fs.realpathSync(path.join(world.fakeHome, '.codex/auth.json'))
-            ),
-            'Expected CODEX_HOME/auth.json symlink to remain preserved after rate limit'
+          assertSandboxAuthMounted(
+            walked,
+            path.join(world.fakeHome, '.codex/auth.json'),
+            'auth.json',
+            'CODEX_HOME/auth.json after rate limit'
           );
         }
       );

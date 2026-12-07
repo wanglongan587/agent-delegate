@@ -7,9 +7,10 @@ import {
   PositiveSafeIntSchema,
   SafeIntSchema,
 } from './primitives.js';
+import { ContextDeliveryReceiptSchema } from './receipts.js';
 
 /**
- * ProcessRunRecord — supervised OS process execution record mapping 1:1 to all 17 columns of `process_runs`.
+ * ProcessRunRecord — supervised OS process execution record mapping to `process_runs` (with optional v4 contextReceipt).
  */
 export const ProcessRunRecordSchema = z.object({
   id: EntityIdSchema,
@@ -34,5 +35,6 @@ export const ProcessRunRecordSchema = z.object({
   signal: NonEmptyStringSchema.nullable(),
   startedAt: IsoDateTimeSchema,
   finishedAt: IsoDateTimeSchema.nullable(),
+  contextReceipt: ContextDeliveryReceiptSchema.nullable().optional(),
 });
 export type ProcessRunRecord = z.infer<typeof ProcessRunRecordSchema>;

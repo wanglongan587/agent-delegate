@@ -52,7 +52,7 @@ describe('Wave 2 M3: Doctor, Presets, Workspaces, Two-Level Memory, Roster & Ski
       const initRes = await d.api('POST', '/api/presets/init', {});
       assert.equal(initRes.status, 200);
       assert.ok(initRes.json.skills.length >= 3);
-      assert.equal(initRes.json.agents.length, 5);
+      assert.equal(initRes.json.agents.length, 7);
       assert.equal(initRes.json.roomTemplates.length, 3);
       await wsCollector.waitForEvent((ev) => ev.event_type === 'presets.initialized');
 
@@ -174,9 +174,19 @@ describe('Wave 2 M3: Doctor, Presets, Workspaces, Two-Level Memory, Roster & Ski
         '---\nname: wave2-escape\ndescription: Escaping skill\n---\n# Escape\n',
         'utf8',
       );
-      const outsideSecret = path.join(d.isolatedTmp, 'outside-secret.txt');
+      const outsideSecretDir = path.join(d.isolatedTmp, 'outside-secret-dir');
+      fs.mkdirSync(outsideSecretDir, { recursive: true });
+      const outsideSecret = path.join(outsideSecretDir, 'outside-secret.txt');
       fs.writeFileSync(outsideSecret, 'TOP_SECRET_DO_NOT_IMPORT', 'utf8');
-      fs.symlinkSync(outsideSecret, path.join(escapeSkillDir, 'leak.txt'));
+      try {
+        fs.symlinkSync(outsideSecret, path.join(escapeSkillDir, 'leak.txt'));
+      } catch (err) {
+        if (err && typeof err === 'object' && 'code' in err && err.code === 'EPERM') {
+          fs.symlinkSync(outsideSecretDir, path.join(escapeSkillDir, 'leak-dir'), 'junction');
+        } else {
+          throw err;
+        }
+      }
 
       const scanSkillsRes = await d.api('POST', '/api/skills/scan', {});
       assert.equal(scanSkillsRes.status, 200);

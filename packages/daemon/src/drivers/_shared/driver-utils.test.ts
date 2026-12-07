@@ -18,16 +18,19 @@ import {
 import { createLiveHarness } from '../codex/live-test-harness.js';
 import { ClaudeCodeDriver } from '../claude-code/claude-code-driver.js';
 import {
+  awaitAbortedProbes,
   buildToolDescription,
   looksLikeAuthFile,
   normalizeToolResultContent,
   parseJsonlFrame,
   probeCliVersion,
+  runProbeCommand,
   safeNonNegativeInt,
   safeNonNegativeNumber,
   type StdoutLineFrame,
   StderrTail,
   toRawLogPointer,
+  withProbeAbortSignal,
 } from './driver-utils.js';
 
 function frame(line: string, overrides: Partial<StdoutLineFrame> = {}): StdoutLineFrame {
@@ -228,6 +231,74 @@ describe('drivers/_shared/driver-utils (pure helpers)', () => {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it('runProbeCommand + awaitAbortedProbes terminates and reaps hung probe child + detached grandchild on abort', { timeout: TEST_TIMEOUT_MS }, async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-m3-probe-abort-'));
+    const cleanupPids: number[] = [];
+    try {
+      const parentPidFile = path.join(tmp, 'parent.pid');
+      const childPidFile = path.join(tmp, 'grandchild.pid');
+      const gcScript = path.join(tmp, 'gc.cjs');
+      fs.writeFileSync(
+        gcScript,
+        `require('node:fs').writeFileSync(${JSON.stringify(childPidFile)}, String(process.pid)); setInterval(() => {}, 1000);`,
+        'utf8',
+      );
+      const probeBin = path.join(tmp, 'hung-probe');
+      fs.writeFileSync(
+        probeBin,
+        [
+          '#!/usr/bin/env node',
+          'const fs = require("node:fs");',
+          'const { spawn } = require("node:child_process");',
+          `fs.writeFileSync(${JSON.stringify(parentPidFile)}, String(process.pid));`,
+          `const gc = spawn(process.execPath, [${JSON.stringify(gcScript)}], { stdio: "ignore", detached: true, windowsHide: true });`,
+          'gc.unref();',
+          'setInterval(() => {}, 1000);',
+          '',
+        ].join('\n'),
+        { mode: 0o755 },
+      );
+      fs.chmodSync(probeBin, 0o755);
+
+      const abortCtl = new AbortController();
+      const probePromise = withProbeAbortSignal(abortCtl.signal, () =>
+        runProbeCommand({
+          binary: probeBin,
+          args: ['--version'],
+          env: { PATH: process.env['PATH'] ?? '' },
+          cwd: tmp,
+          timeoutMs: 15_000,
+        }),
+      );
+
+      await waitForCondition(() => fs.existsSync(parentPidFile) && fs.existsSync(childPidFile), 5000);
+      const parentPid = Number(fs.readFileSync(parentPidFile, 'utf8').trim());
+      const gcPid = Number(fs.readFileSync(childPidFile, 'utf8').trim());
+      cleanupPids.push(parentPid, gcPid);
+      assert.equal(isPidAlive(parentPid), true);
+      assert.equal(isPidAlive(gcPid), true);
+
+      abortCtl.abort();
+      await awaitAbortedProbes(abortCtl.signal, 2500);
+      const res = await probePromise;
+      assert.equal(res.ok, false);
+      assert.equal(res.code, 'ABORTED');
+      assert.equal(isPidAlive(parentPid), false, `Probe parent ${parentPid} must be reaped after awaitAbortedProbes`);
+      assert.equal(isPidAlive(gcPid), false, `Probe detached grandchild ${gcPid} must be reaped after awaitAbortedProbes`);
+    } finally {
+      for (const pid of cleanupPids) {
+        if (isPidAlive(pid)) {
+          try {
+            process.kill(pid, 'SIGKILL');
+          } catch {
+            // Already dead.
+          }
+        }
+      }
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('drivers/_shared/driver-test-harness (anti-flake primitives)', () => {
@@ -353,7 +424,7 @@ describe('drivers/_shared/driver-test-harness (anti-flake primitives)', () => {
       // DEFAULT (no options): the env handed to the supervisor and every child pins the
       // deterministic backend, so no transient systemd unit name is derived from a test runId.
       assert.equal(h.env['AGENT_DELEGATE_SUPERVISOR_BACKEND'], DETERMINISTIC_REAP_BACKEND);
-      assert.equal(h.detectBackend(), DETERMINISTIC_REAP_BACKEND);
+      assert.equal(h.detectBackend(), DETERMINISTIC_REAP_BACKEND ?? 'process_group');
 
       // runId contract: `<label>_<8 hex>_<n>` — unique per call even for the same label, unique
       // ACROSS harnesses with the same label+sequence, and entirely inside the systemd unit-name
@@ -387,7 +458,7 @@ describe('drivers/_shared/driver-test-harness (anti-flake primitives)', () => {
     const h = createLiveHarness('ad-m5-live-contract-');
     const h2 = createLiveHarness('ad-m5-live-contract-');
     try {
-      assert.equal(h.supervisor.detectBackend(), DETERMINISTIC_REAP_BACKEND);
+      assert.equal(h.supervisor.detectBackend(), DETERMINISTIC_REAP_BACKEND ?? 'process_group');
       const a = h.runId('probe');
       const b = h.runId('probe');
       assert.notEqual(a, b);

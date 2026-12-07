@@ -106,6 +106,8 @@ export interface AttachSubscriberOptions {
    * (no historical replay and no unsolicited `replay_complete`).
    */
   readonly afterSeq?: number;
+  /** Optional unique daemon server instance identifier included on `authenticated` frames. */
+  readonly daemonInstanceId?: string;
   /** Invoked at most once when the subscriber detaches or is evicted. */
   readonly onDetach?: (reason: SubscriberDetachReason) => void;
 }
@@ -442,6 +444,9 @@ export class EventBus {
     const authSent = this.sendServerFrame(sub, {
       type: 'authenticated',
       latest_seq_id: bounds.highWaterSeqId,
+      ...(options.daemonInstanceId !== undefined
+        ? { daemonInstanceId: options.daemonInstanceId }
+        : {}),
     });
     if (!authSent || sub.closed || sub.replayEpoch !== 0) {
       return this.createSessionHandle(sub);

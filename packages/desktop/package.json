@@ -1,0 +1,20 @@
+{
+  "name": "@agent-delegate/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "clean": "node --input-type=module -e \"import { rmSync } from 'node:fs'; rmSync('staging', { recursive: true, force: true });\"",
+    "build": "node scripts/verify-desktop-manifest.mjs",
+    "typecheck": "node scripts/verify-desktop-manifest.mjs",
+    "test": "node --disable-warning=ExperimentalWarning --test scripts/*.test.mjs",
+    "desktop:check": "cargo check --manifest-path src-tauri/Cargo.toml",
+    "desktop:dev": "cargo run --manifest-path src-tauri/Cargo.toml",
+    "desktop:build": "node scripts/bundle-portable-node.mjs && cargo tauri build --config src-tauri/tauri.bundle.conf.json"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}

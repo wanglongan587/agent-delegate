@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { RawLogPointer } from '@agent-delegate/shared';
-import { evaluateTrustPolicy } from '../core/trust-guard.js';
+import { evaluatePermissionPolicy } from '../core/permission-policy.js';
 import {
+  CODEX_APP_SERVER_MCP_ELICITATION_METHOD,
   codexItemToolName,
   mapAppServerNotification,
   parseCodexApprovalParams,
@@ -215,7 +216,7 @@ describe('codex-notification-mapper (pure)', () => {
     });
     assert.ok(permNetGit !== null);
     assert.equal(permNetGit.category, 'edit');
-    const netGitPolicy = evaluateTrustPolicy({
+    const netGitPolicy = evaluatePermissionPolicy({
       toolName: permNetGit.toolName,
       category: permNetGit.category,
       rawInput: permNetGit.rawInput,
@@ -241,7 +242,7 @@ describe('codex-notification-mapper (pure)', () => {
     });
     assert.ok(fcMixed !== null);
     assert.deepEqual(fcMixed.rawInput['paths'], ['src/a.ts ', 'src/a.ts']);
-    const fcMixedPolicy = evaluateTrustPolicy({
+    const fcMixedPolicy = evaluatePermissionPolicy({
       toolName: fcMixed.toolName,
       category: fcMixed.category,
       rawInput: fcMixed.rawInput,
@@ -267,7 +268,7 @@ describe('codex-notification-mapper (pure)', () => {
     assert.ok(fcObjGit !== null);
     assert.deepEqual(fcObjGit.targetPaths, ['.git/config']);
     assert.deepEqual(fcObjGit.rawInput['paths'], ['.git/config']);
-    const fcObjGitPolicy = evaluateTrustPolicy({
+    const fcObjGitPolicy = evaluatePermissionPolicy({
       toolName: fcObjGit.toolName,
       category: fcObjGit.category,
       rawInput: fcObjGit.rawInput,
@@ -292,7 +293,7 @@ describe('codex-notification-mapper (pure)', () => {
     assert.ok(fcObjSpace !== null);
     assert.deepEqual(fcObjSpace.rawInput['paths'], ['src/a.ts ']);
     assert.deepEqual(fcObjSpace.targetPaths, ['src/a.ts']);
-    const fcObjSpacePolicy = evaluateTrustPolicy({
+    const fcObjSpacePolicy = evaluatePermissionPolicy({
       toolName: fcObjSpace.toolName,
       category: fcObjSpace.category,
       rawInput: fcObjSpace.rawInput,
@@ -317,7 +318,7 @@ describe('codex-notification-mapper (pure)', () => {
     assert.ok(fcObjNested !== null);
     assert.deepEqual(fcObjNested.targetPaths, ['src/renamed.ts', '.git/hooks/pre-commit']);
     assert.equal(
-      evaluateTrustPolicy({
+      evaluatePermissionPolicy({
         toolName: fcObjNested.toolName,
         category: fcObjNested.category,
         rawInput: fcObjNested.rawInput,
@@ -343,7 +344,7 @@ describe('codex-notification-mapper (pure)', () => {
     assert.ok(fcArrRaw !== null);
     assert.deepEqual(fcArrRaw.rawInput['paths'], ['src/ok.ts', 'src/b.ts ']);
     assert.equal(
-      evaluateTrustPolicy({
+      evaluatePermissionPolicy({
         toolName: fcArrRaw.toolName,
         category: fcArrRaw.category,
         rawInput: fcArrRaw.rawInput,
@@ -372,6 +373,10 @@ describe('codex-notification-mapper (pure)', () => {
       disableAllTools: false,
       interactiveApproval: true,
     };
+    const sandboxSmartCtx = {
+      ...fullTrustCtx,
+      trustMode: 'sandbox_smart' as const,
+    };
 
     // Vector 1: array changes with FileUpdateChange.kind.move_path -> .git/hooks/pre-commit -> deny
     const v1 = parseCodexServerApprovalRequest('item/fileChange/requestApproval', {
@@ -384,7 +389,7 @@ describe('codex-notification-mapper (pure)', () => {
     assert.deepEqual(v1.targetPaths, ['src/a.ts', '.git/hooks/pre-commit']);
     assert.deepEqual(v1.rawInput['paths'], ['src/a.ts', '.git/hooks/pre-commit']);
     assert.equal(
-      evaluateTrustPolicy({
+      evaluatePermissionPolicy({
         toolName: v1.toolName,
         category: v1.category,
         rawInput: v1.rawInput,
@@ -394,7 +399,7 @@ describe('codex-notification-mapper (pure)', () => {
       'deny',
     );
 
-    // Vector 2: plain-object changes map with kind.movePath -> ../outside.ts -> ask
+    // Vector 2: plain-object changes map with kind.movePath -> ../outside.ts -> ask under sandbox_smart
     const v2 = parseCodexServerApprovalRequest('item/fileChange/requestApproval', {
       threadId: 't1',
       turnId: 'u1',
@@ -405,12 +410,12 @@ describe('codex-notification-mapper (pure)', () => {
     assert.deepEqual(v2.targetPaths, ['src/a.ts', '../outside.ts']);
     assert.deepEqual(v2.rawInput['paths'], ['src/a.ts', '../outside.ts']);
     assert.equal(
-      evaluateTrustPolicy({
+      evaluatePermissionPolicy({
         toolName: v2.toolName,
         category: v2.category,
         rawInput: v2.rawInput,
         targetPaths: v2.targetPaths,
-        context: fullTrustCtx,
+        context: sandboxSmartCtx,
       }).decision,
       'ask',
     );
@@ -426,7 +431,7 @@ describe('codex-notification-mapper (pure)', () => {
     assert.deepEqual(v3.rawInput['paths'], ['src/a.ts', 'src/b.ts ']);
     assert.deepEqual(v3.targetPaths, ['src/a.ts', 'src/b.ts']);
     assert.equal(
-      evaluateTrustPolicy({
+      evaluatePermissionPolicy({
         toolName: v3.toolName,
         category: v3.category,
         rawInput: v3.rawInput,
@@ -451,7 +456,7 @@ describe('codex-notification-mapper (pure)', () => {
     assert.ok(v4 !== null);
     assert.ok(v4.targetPaths.includes('.git/hooks/post-checkout'));
     assert.equal(
-      evaluateTrustPolicy({
+      evaluatePermissionPolicy({
         toolName: v4.toolName,
         category: v4.category,
         rawInput: v4.rawInput,
@@ -476,7 +481,7 @@ describe('codex-notification-mapper (pure)', () => {
     assert.ok(vUnifiedSpace !== null);
     assert.ok((vUnifiedSpace.rawInput['paths'] as string[]).includes('src/b.ts '));
     assert.equal(
-      evaluateTrustPolicy({
+      evaluatePermissionPolicy({
         toolName: vUnifiedSpace.toolName,
         category: vUnifiedSpace.category,
         rawInput: vUnifiedSpace.rawInput,
@@ -503,7 +508,7 @@ describe('codex-notification-mapper (pure)', () => {
     assert.ok(vPatchNested.targetPaths.includes('src/c.ts'));
     assert.ok(vPatchNested.targetPaths.includes('.git/hooks/pre-commit'));
     assert.equal(
-      evaluateTrustPolicy({
+      evaluatePermissionPolicy({
         toolName: vPatchNested.toolName,
         category: vPatchNested.category,
         rawInput: vPatchNested.rawInput,
@@ -523,6 +528,10 @@ describe('codex-notification-mapper (pure)', () => {
       disableAllTools: false,
       interactiveApproval: true,
     };
+    const sandboxSmartCtx = {
+      ...fullTrustCtx,
+      trustMode: 'sandbox_smart' as const,
+    };
 
     // Vector 1a: standalone diff --git in entry.diff -> .git/config -> deny
     const v1Entry = parseCodexServerApprovalRequest('item/fileChange/requestApproval', {
@@ -534,7 +543,7 @@ describe('codex-notification-mapper (pure)', () => {
     assert.ok(v1Entry !== null);
     assert.ok(v1Entry.targetPaths.includes('.git/config'));
     assert.equal(
-      evaluateTrustPolicy({
+      evaluatePermissionPolicy({
         toolName: v1Entry.toolName,
         category: v1Entry.category,
         rawInput: v1Entry.rawInput,
@@ -554,7 +563,7 @@ describe('codex-notification-mapper (pure)', () => {
     assert.ok(v1Top !== null);
     assert.ok(v1Top.targetPaths.includes('.git/config'));
     assert.equal(
-      evaluateTrustPolicy({
+      evaluatePermissionPolicy({
         toolName: v1Top.toolName,
         category: v1Top.category,
         rawInput: v1Top.rawInput,
@@ -564,7 +573,7 @@ describe('codex-notification-mapper (pure)', () => {
       'deny',
     );
 
-    // Vector 2: standalone diff --git -> ../outside.ts -> ask
+    // Vector 2: standalone diff --git -> ../outside.ts -> ask under sandbox_smart
     const v2 = parseCodexServerApprovalRequest('item/fileChange/requestApproval', {
       threadId: 't1',
       turnId: 'u1',
@@ -574,12 +583,12 @@ describe('codex-notification-mapper (pure)', () => {
     assert.ok(v2 !== null);
     assert.ok(v2.targetPaths.includes('../outside.ts'));
     assert.equal(
-      evaluateTrustPolicy({
+      evaluatePermissionPolicy({
         toolName: v2.toolName,
         category: v2.category,
         rawInput: v2.rawInput,
         targetPaths: v2.targetPaths,
-        context: fullTrustCtx,
+        context: sandboxSmartCtx,
       }).decision,
       'ask',
     );
@@ -594,7 +603,7 @@ describe('codex-notification-mapper (pure)', () => {
     assert.ok(v3 !== null);
     assert.ok(v3.targetPaths.includes('.git/config'));
     assert.equal(
-      evaluateTrustPolicy({
+      evaluatePermissionPolicy({
         toolName: v3.toolName,
         category: v3.category,
         rawInput: v3.rawInput,
@@ -614,7 +623,7 @@ describe('codex-notification-mapper (pure)', () => {
     assert.ok(v4 !== null);
     assert.ok(v4.targetPaths.includes('.git'));
     assert.equal(
-      evaluateTrustPolicy({
+      evaluatePermissionPolicy({
         toolName: v4.toolName,
         category: v4.category,
         rawInput: v4.rawInput,
@@ -634,7 +643,7 @@ describe('codex-notification-mapper (pure)', () => {
     assert.ok(v5 !== null);
     assert.ok(v5.targetPaths.includes('.git/hooks/post-checkout'));
     assert.equal(
-      evaluateTrustPolicy({
+      evaluatePermissionPolicy({
         toolName: v5.toolName,
         category: v5.category,
         rawInput: v5.rawInput,
@@ -644,7 +653,7 @@ describe('codex-notification-mapper (pure)', () => {
       'deny',
     );
 
-    // Vector 6: quoted rename outside workspace -> ask
+    // Vector 6: quoted rename outside workspace -> ask under sandbox_smart
     const v6 = parseCodexServerApprovalRequest('item/fileChange/requestApproval', {
       threadId: 't1',
       turnId: 'u1',
@@ -654,12 +663,12 @@ describe('codex-notification-mapper (pure)', () => {
     assert.ok(v6 !== null);
     assert.ok(v6.targetPaths.includes('../outside.ts'));
     assert.equal(
-      evaluateTrustPolicy({
+      evaluatePermissionPolicy({
         toolName: v6.toolName,
         category: v6.category,
         rawInput: v6.rawInput,
         targetPaths: v6.targetPaths,
-        context: fullTrustCtx,
+        context: sandboxSmartCtx,
       }).decision,
       'ask',
     );
@@ -674,7 +683,7 @@ describe('codex-notification-mapper (pure)', () => {
     assert.ok(v7 !== null);
     assert.ok((v7.rawInput['paths'] as string[]).includes('src/b.ts '));
     assert.equal(
-      evaluateTrustPolicy({
+      evaluatePermissionPolicy({
         toolName: v7.toolName,
         category: v7.category,
         rawInput: v7.rawInput,
@@ -695,7 +704,7 @@ describe('codex-notification-mapper (pure)', () => {
     assert.ok(vMixed.targetPaths.includes('my dir/a.ts'));
     assert.ok(vMixed.targetPaths.includes('中/.git/config'));
     assert.equal(
-      evaluateTrustPolicy({
+      evaluatePermissionPolicy({
         toolName: vMixed.toolName,
         category: vMixed.category,
         rawInput: vMixed.rawInput,
@@ -715,7 +724,7 @@ describe('codex-notification-mapper (pure)', () => {
     assert.ok(vSpaces.targetPaths.includes('my dir/a.ts'));
     assert.ok(vSpaces.targetPaths.includes('my dir/.git/config'));
     assert.equal(
-      evaluateTrustPolicy({
+      evaluatePermissionPolicy({
         toolName: vSpaces.toolName,
         category: vSpaces.category,
         rawInput: vSpaces.rawInput,
@@ -734,5 +743,64 @@ describe('codex-notification-mapper (pure)', () => {
     assert.ok(vDevNullAndMalformed !== null);
     assert.equal(vDevNullAndMalformed.targetPaths.includes('/dev/null'), false);
     assert.ok(vDevNullAndMalformed.targetPaths.includes('"b/unclosed'));
+  });
+
+  it('AD-08: parseCodexServerApprovalRequest parses Codex 0.174.0 mcpServer/elicitation/request payloads', () => {
+    const builtin = parseCodexServerApprovalRequest(CODEX_APP_SERVER_MCP_ELICITATION_METHOD, {
+      threadId: 'thr_1',
+      turnId: 'turn_1',
+      serverName: 'agent-delegate',
+      environmentId: null,
+      mode: 'form',
+      _meta: {
+        codex_approval_kind: 'mcp_tool_call',
+        persist: ['session', 'always'],
+        tool_name: 'delegate_subtask',
+        tool_params: { title: 'T1', prompt: 'write file', assigneeRosterId: 'agent_1', allowPaths: ['worker.txt'] },
+      },
+      message: 'Allow the agent-delegate MCP server to run tool "delegate_subtask"?',
+      requestedSchema: { type: 'object', properties: {} },
+    });
+    assert.ok(builtin !== null);
+    assert.equal(builtin.method, CODEX_APP_SERVER_MCP_ELICITATION_METHOD);
+    assert.equal(builtin.threadId, 'thr_1');
+    assert.equal(builtin.turnId, 'turn_1');
+    assert.equal(builtin.category, 'mcp');
+    assert.equal(builtin.toolName, 'mcp__agent-delegate__delegate_subtask');
+    assert.equal(builtin.mcpServerName, 'agent-delegate');
+    assert.equal(builtin.mcpToolName, 'delegate_subtask');
+    assert.equal(builtin.mcpElicitationMode, 'form');
+    assert.equal(builtin.mcpApprovalKind, 'mcp_tool_call');
+    assert.equal(builtin.reason, 'Allow the agent-delegate MCP server to run tool "delegate_subtask"?');
+    assert.deepEqual(builtin.rawInput['arguments'], {
+      title: 'T1',
+      prompt: 'write file',
+      assigneeRosterId: 'agent_1',
+      allowPaths: ['worker.txt'],
+    });
+
+    const externalUrl = parseCodexServerApprovalRequest(CODEX_APP_SERVER_MCP_ELICITATION_METHOD, {
+      threadId: 'thr_2',
+      turnId: null,
+      serverName: 'github-mcp',
+      environmentId: null,
+      mode: 'url',
+      _meta: null,
+      message: 'Authenticate with GitHub?',
+      url: 'https://example.invalid/oauth',
+      elicitationId: 'elicit_1',
+    });
+    assert.ok(externalUrl !== null);
+    assert.equal(externalUrl.turnId, '');
+    assert.equal(externalUrl.mcpServerName, 'github-mcp');
+    assert.equal(externalUrl.toolName, 'mcp__github-mcp__elicitation');
+    assert.equal(externalUrl.mcpElicitationMode, 'url');
+    assert.equal(externalUrl.rawInput['url'], 'https://example.invalid/oauth');
+
+    assert.equal(parseCodexServerApprovalRequest(CODEX_APP_SERVER_MCP_ELICITATION_METHOD, { threadId: 't' }), null);
+    assert.equal(
+      parseCodexServerApprovalRequest(CODEX_APP_SERVER_MCP_ELICITATION_METHOD, { threadId: 't', serverName: '   ' }),
+      null,
+    );
   });
 });

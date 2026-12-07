@@ -27,11 +27,20 @@ export interface StatePaths {
   readonly workspaceMemoriesDir: string;
   readonly agentMemoriesDir: string;
   readonly sandboxesDir: string;
+  readonly sessionsDir: string;
+  readonly folderSnapshotsDir: string;
+  readonly libraryDir: string;
+  readonly librarySkillsDir: string;
+  readonly libraryMcpDir: string;
+  readonly libraryMemoryDir: string;
+  readonly libraryBackupsDir: string;
   readonly worktreesDir: string;
   readonly integrationWorktreesDir: string;
   readonly subtaskWorktreesDir: string;
   readonly logsDir: string;
 }
+
+export type SessionOverlayRootKind = 'sessions' | 'sandboxes';
 
 export interface RunLogPaths {
   readonly runLogDir: string;
@@ -73,6 +82,7 @@ export function resolveStatePaths(
   }
 
   const memoriesDir = path.join(baseDir, 'memories');
+  const libraryDir = path.join(baseDir, 'library');
   const worktreesDir = path.join(baseDir, 'worktrees');
 
   return {
@@ -85,6 +95,13 @@ export function resolveStatePaths(
     workspaceMemoriesDir: path.join(memoriesDir, 'workspaces'),
     agentMemoriesDir: path.join(memoriesDir, 'agents'),
     sandboxesDir: path.join(baseDir, 'sandboxes'),
+    sessionsDir: path.join(baseDir, 'sessions'),
+    folderSnapshotsDir: path.join(baseDir, 'folder-snapshots'),
+    libraryDir,
+    librarySkillsDir: path.join(libraryDir, 'skills'),
+    libraryMcpDir: path.join(libraryDir, 'mcp'),
+    libraryMemoryDir: path.join(libraryDir, 'memory'),
+    libraryBackupsDir: path.join(libraryDir, 'backups'),
     worktreesDir,
     integrationWorktreesDir: path.join(worktreesDir, 'integration'),
     subtaskWorktreesDir: path.join(worktreesDir, 'subtasks'),
@@ -93,7 +110,7 @@ export function resolveStatePaths(
 }
 
 /**
- * Lists all 10 managed private directories in strict parent-before-child order.
+ * Lists all 17 managed private directories in strict parent-before-child order.
  */
 export function getManagedStateDirectories(paths: StatePaths): readonly string[] {
   return [
@@ -103,6 +120,13 @@ export function getManagedStateDirectories(paths: StatePaths): readonly string[]
     paths.workspaceMemoriesDir,
     paths.agentMemoriesDir,
     paths.sandboxesDir,
+    paths.sessionsDir,
+    paths.folderSnapshotsDir,
+    paths.libraryDir,
+    paths.librarySkillsDir,
+    paths.libraryMcpDir,
+    paths.libraryMemoryDir,
+    paths.libraryBackupsDir,
     paths.worktreesDir,
     paths.integrationWorktreesDir,
     paths.subtaskWorktreesDir,
@@ -111,7 +135,7 @@ export function getManagedStateDirectories(paths: StatePaths): readonly string[]
 }
 
 /**
- * Creates (if absent) and enforces `0o700` permissions on `stateDir` and all 9 managed
+ * Creates (if absent) and enforces `0o700` permissions on `stateDir` and all 16 managed
  * subdirectories without modifying permissions of ancestor directories outside `stateDir`.
  */
 export function ensureStateDirectories(paths: StatePaths): StatePaths {
@@ -141,6 +165,31 @@ export function resolveSandboxDir(paths: StatePaths, sessionId: string): string 
   const sandboxDir = path.join(paths.sandboxesDir, validSessionId);
   assertPathContained(paths.sandboxesDir, sandboxDir);
   return sandboxDir;
+}
+
+export function resolveSessionOverlayDir(
+  paths: StatePaths,
+  sessionId: string,
+  rootKind: SessionOverlayRootKind = 'sessions',
+): string {
+  if (rootKind !== 'sessions' && rootKind !== 'sandboxes') {
+    throw new StateRootSecurityError(
+      'INVALID_PATH',
+      `Invalid overlay rootKind "${String(rootKind)}": expected 'sessions' or 'sandboxes'.`,
+    );
+  }
+  const validSessionId = SafeSessionIdSchema.parse(sessionId);
+  const rootDir = rootKind === 'sandboxes' ? paths.sandboxesDir : paths.sessionsDir;
+  const overlayDir = path.join(rootDir, validSessionId);
+  assertPathContained(rootDir, overlayDir);
+  return overlayDir;
+}
+
+export function resolveFolderSnapshotDir(paths: StatePaths, snapshotId: string): string {
+  const validSnapshotId = EntityIdSchema.parse(snapshotId);
+  const snapshotDir = path.join(paths.folderSnapshotsDir, validSnapshotId);
+  assertPathContained(paths.folderSnapshotsDir, snapshotDir);
+  return snapshotDir;
 }
 
 export function resolveWorkspaceMemoryPath(paths: StatePaths, workspaceId: string): string {

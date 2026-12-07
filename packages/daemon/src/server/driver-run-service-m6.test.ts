@@ -515,8 +515,8 @@ describe('M6 DriverRunService — live processRunId for active runs', { timeout:
           stderrPath: `/logs/${id}/stderr.log`,
         });
       };
-      const a = await fx.service.create({ adapterId: 'codex', prompt: 'A', sessionId: 'sess_m6_mcp_a' });
-      const b = await fx.service.create({ adapterId: 'codex', prompt: 'B', sessionId: 'sess_m6_mcp_b' });
+      const a = await fx.service.create({ adapterId: 'codex', prompt: 'A', sessionId: 'sess_m6_mcp_a', trustMode: 'strict' });
+      const b = await fx.service.create({ adapterId: 'codex', prompt: 'B', sessionId: 'sess_m6_mcp_b', trustMode: 'strict' });
       await waitForStatus(fx.service, a.runId, 'running');
       await waitForStatus(fx.service, b.runId, 'running');
       seedProcessRow(`${a.runId}_appsrv`);
@@ -527,9 +527,9 @@ describe('M6 DriverRunService — live processRunId for active runs', { timeout:
       assert.ok(tokenB);
 
       // Real authenticated /mcp approve_tool round-trip per session (same path the CLIs use).
-      // sandbox_smart + high-risk bash (`npm publish`) ⇒ interactive approval ⇒ a pending
-      // permission row whose process_run_id comes from the SESSION the token authenticates —
-      // proving the retarget hit the right session and no cross-talk occurred.
+      // strict trustMode ⇒ interactive approval ⇒ a pending permission row whose process_run_id
+      // comes from the SESSION the token authenticates — proving the retarget hit the right
+      // session and no cross-talk occurred.
       const callApprove = async (token: string): Promise<void> => {
         const res = await fx.mcpServer.handleWebRequest(
           new Request('http://127.0.0.1:45678/mcp', {

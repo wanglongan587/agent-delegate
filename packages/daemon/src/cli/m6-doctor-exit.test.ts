@@ -5,6 +5,8 @@ import { PassThrough } from 'node:stream';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { DoctorReportSchema } from '@agent-delegate/shared';
+import { isPosixPlatform } from '../config/index.js';
+import { resolveWin32CommandPath } from '../supervisor/win32-spawn.js';
 import { runCli } from './main.js';
 import { M5_CLI_COMMANDS } from './commands/m5.js';
 import { api, cleanupDir, makeIsolatedEnv, startM5Daemon } from '../server/m5-test-fixture.js';
@@ -43,6 +45,13 @@ async function runCliInMemory(argv: readonly string[], env: NodeJS.ProcessEnv): 
  * Resolves a host binary by scanning `PATH` (the CLI/daemon children run with a stripped PATH).
  */
 function resolveHostBinary(name: string): string | null {
+  if (!isPosixPlatform()) {
+    const resolved = resolveWin32CommandPath(name, process.env);
+    if (resolved !== name && fs.existsSync(resolved)) {
+      return resolved;
+    }
+    return null;
+  }
   const pathValue = process.env['PATH'] ?? '';
   for (const dir of pathValue.split(path.delimiter)) {
     if (dir.length === 0) {
@@ -74,13 +83,52 @@ describe('M6 E3: doctor exits 0 when it produced an ok:false report (all CLIs ab
     // and node for the CLI child): no claude/codex/opencode/pi anywhere.
     const isolatedBinDir = path.join(iso.tmp, 'isolated-bin');
     fs.mkdirSync(isolatedBinDir, { recursive: true, mode: 0o700 });
-    fs.symlinkSync(process.execPath, path.join(isolatedBinDir, 'node'));
     const gitBin = resolveHostBinary('git');
     assert.ok(gitBin, 'host git binary must exist');
-    fs.symlinkSync(gitBin, path.join(isolatedBinDir, 'git'));
+
+    let isolatedPath: string;
+    if (isPosixPlatform()) {
+      fs.symlinkSync(process.execPath, path.join(isolatedBinDir, 'node'));
+      fs.symlinkSync(gitBin, path.join(isolatedBinDir, 'git'));
+      isolatedPath = isolatedBinDir;
+    } else {
+      const pathDirs: string[] = [];
+      const adapterNames = ['claude', 'codex', 'opencode', 'pi'] as const;
+      const dirIsClean = (dir: string): boolean =>
+        adapterNames.every((adapter) => resolveWin32CommandPath(adapter, { ...process.env, PATH: dir }) === adapter);
+
+      const nodeDir = path.dirname(process.execPath);
+      if (dirIsClean(nodeDir)) {
+        pathDirs.push(nodeDir);
+      } else {
+        fs.copyFileSync(process.execPath, path.join(isolatedBinDir, path.basename(process.execPath)));
+        pathDirs.push(isolatedBinDir);
+      }
+
+      const gitDir = path.dirname(gitBin);
+      assert.ok(dirIsClean(gitDir), `host git directory ${gitDir} must not contain adapter CLIs`);
+      if (!pathDirs.includes(gitDir)) {
+        pathDirs.push(gitDir);
+      }
+      isolatedPath = pathDirs.join(path.delimiter);
+    }
 
     // No AGENT_DELEGATE_*_BIN overrides: the doctor must fall back to PATH and find nothing.
-    const env: NodeJS.ProcessEnv = { ...iso.env, PATH: isolatedBinDir };
+    const env: NodeJS.ProcessEnv = { ...iso.env, PATH: isolatedPath };
+    if (!isPosixPlatform()) {
+      env['USERPROFILE'] = iso.home;
+      env['LOCALAPPDATA'] = path.join(iso.tmp, 'localappdata');
+      env['APPDATA'] = path.join(iso.tmp, 'appdata');
+      if (process.env['SystemRoot'] !== undefined) {
+        env['SystemRoot'] = process.env['SystemRoot'];
+      }
+      if (process.env['PATHEXT'] !== undefined) {
+        env['PATHEXT'] = process.env['PATHEXT'];
+      }
+      if (process.env['ComSpec'] !== undefined) {
+        env['ComSpec'] = process.env['ComSpec'];
+      }
+    }
     for (const key of ['AGENT_DELEGATE_CLAUDE_BIN', 'AGENT_DELEGATE_CODEX_BIN', 'AGENT_DELEGATE_OPENCODE_BIN', 'AGENT_DELEGATE_PI_BIN']) {
       delete env[key];
     }

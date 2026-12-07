@@ -18,6 +18,8 @@ export interface OpenCodeSseEvent {
 export interface OpenCodeSseMapperState {
   readonly partTypes: Map<string, string>;
   readonly emittedText: Map<string, string>;
+  readonly messageRoles: Map<string, string>;
+  readonly partMessageIds: Map<string, string>;
   sawBusy: boolean;
   emittedAnyPart: boolean;
 }
@@ -26,6 +28,8 @@ export function createOpenCodeSseMapperState(): OpenCodeSseMapperState {
   return {
     partTypes: new Map(),
     emittedText: new Map(),
+    messageRoles: new Map(),
+    partMessageIds: new Map(),
     sawBusy: false,
     emittedAnyPart: false,
   };
@@ -90,7 +94,8 @@ function sessionMatches(evt: OpenCodeSseEvent, ctx: OpenCodeMapperContext): bool
   }
   const sid =
     str(evt.properties['sessionID']) ||
-    (isRecord(evt.properties['part']) ? str(evt.properties['part']['sessionID']) : '');
+    (isRecord(evt.properties['part']) ? str(evt.properties['part']['sessionID']) : '') ||
+    (isRecord(evt.properties['info']) ? str(evt.properties['info']['sessionID']) : '');
   return sid.length === 0 || sid === ctx.sessionIdFilter;
 }
 
@@ -109,6 +114,16 @@ export function mapServeEvent(raw: OpenCodeSseEvent, rawPointer: RawLogPointer, 
     case 'server.connected':
     case 'permission.replied':
       return { kind: 'ignored' };
+
+    case 'message.updated': {
+      const info = isRecord(props['info']) ? props['info'] : props;
+      const msgId = str(info['id']) || str(props['messageID']) || str(props['messageId']);
+      const role = str(info['role']);
+      if (ctx.state !== undefined && msgId.length > 0 && role.length > 0) {
+        ctx.state.messageRoles?.set(msgId, role);
+      }
+      return { kind: 'ignored' };
+    }
 
     case 'session.status': {
       const status = isRecord(props['status']) ? props['status'] : null;
@@ -186,8 +201,23 @@ function emitStreamingTextDelta(
   };
 }
 
+function isIgnoredMessageRole(msgId: string, ctx: OpenCodeMapperContext): boolean {
+  if (msgId.length === 0 || ctx.state === undefined) {
+    return false;
+  }
+  const role = ctx.state.messageRoles?.get(msgId);
+  return role === 'user' || role === 'system';
+}
+
 function mapPartDelta(props: Record<string, unknown>, ctx: OpenCodeMapperContext): OpenCodeMappedResult {
   const partId = str(props['partID']) || str(props['partId']);
+  const msgId =
+    str(props['messageID']) ||
+    str(props['messageId']) ||
+    (partId.length > 0 ? (ctx.state?.partMessageIds?.get(partId) ?? '') : '');
+  if (isIgnoredMessageRole(msgId, ctx)) {
+    return { kind: 'ignored' };
+  }
   const field = str(props['field']);
   const delta = str(props['delta']);
   if (delta.length === 0) {
@@ -220,6 +250,17 @@ function mapPartUpdated(props: Record<string, unknown>, rawPointer: RawLogPointe
     return { kind: 'ignored' };
   }
   const partId = str(part['id']);
+  const msgId =
+    str(part['messageID']) ||
+    str(part['messageId']) ||
+    str(props['messageID']) ||
+    str(props['messageId']);
+  if (partId.length > 0 && msgId.length > 0 && ctx.state !== undefined) {
+    ctx.state.partMessageIds?.set(partId, msgId);
+  }
+  if (isIgnoredMessageRole(msgId, ctx)) {
+    return { kind: 'ignored' };
+  }
   const partType = str(part['type']);
   const delta = str(props['delta']);
 

@@ -213,7 +213,7 @@ describe('M6 error provenance: client skill-path faults are 400, server-owned fa
       // `~/.codex` (auth-symlinks.ts SYMLINK_REJECTED, targetPath=<home>/.codex). No skillPaths.
       const realCodexHome = path.join(iso.tmp, 'real-codex-home');
       fs.mkdirSync(realCodexHome, { recursive: true, mode: 0o700 });
-      fs.symlinkSync(realCodexHome, path.join(iso.home, '.codex'), 'dir');
+      fs.symlinkSync(realCodexHome, path.join(iso.home, '.codex'), process.platform === 'win32' ? 'junction' : 'dir');
       fs.writeFileSync(path.join(realCodexHome, 'auth.json'), '{"key":"k"}', { mode: 0o600 });
 
       // NOTE: the 500 body intentionally hides the real cause (`daemon-server.ts` "Never leak

@@ -1,7 +1,9 @@
 import { z } from 'zod/v4';
 import {
   AdapterIdSchema,
+  AgentDomainSchema,
   DEFAULT_TRUST_MODE,
+  ReasoningEffortSchema,
   SkillSourceSchema,
   TrustModeSchema,
 } from './enums.js';
@@ -41,9 +43,13 @@ export const RosterAgentSchema = z.object({
   id: EntityIdSchema,
   displayName: NonEmptyStringSchema,
   avatar: NonEmptyStringSchema.nullable(),
+  monogram: z.string().max(4).nullable().default(null),
+  domain: AgentDomainSchema.default('engineering'),
+  canDelegate: z.boolean().default(false),
   specialtySummary: z.string().default(''),
   adapterId: AdapterIdSchema,
   model: NonEmptyStringSchema.nullable(),
+  reasoningEffort: ReasoningEffortSchema.nullable().default(null),
   personaPrompt: z.string().default(''),
   skillIds: z.array(EntityIdSchema).default([]),
   mcpRefs: z.array(McpServerRefSchema).default([]),
@@ -90,6 +96,7 @@ export const SkillSchema = z.object({
   source: SkillSourceSchema,
   originPath: NonEmptyStringSchema.nullable(),
   hasTemplates: z.boolean().default(false),
+  enabled: z.boolean().optional(),
   createdAt: IsoDateTimeSchema,
   updatedAt: IsoDateTimeSchema,
 });

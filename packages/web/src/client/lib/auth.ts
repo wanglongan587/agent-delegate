@@ -118,6 +118,8 @@ export function bootstrapTokenFromLocation(
   hist: HistoryLike | null = getDefaultHistory(),
 ): string | null {
   if (loc !== null) {
+    const raw = loc.hash.startsWith('#') ? loc.hash.slice(1) : loc.hash;
+    const hasTokenParam = raw.trim().length > 0 && new URLSearchParams(raw).has('token');
     const hashToken = extractTokenFromHash(loc.hash);
     if (hashToken !== null) {
       setStoredToken(hashToken, storage);
@@ -125,6 +127,9 @@ export function bootstrapTokenFromLocation(
         hist.replaceState(null, '', buildScrubbedHashUrl(loc));
       }
       return hashToken;
+    }
+    if (hasTokenParam && hist !== null) {
+      hist.replaceState(null, '', buildScrubbedHashUrl(loc));
     }
   }
   return getStoredToken(storage);

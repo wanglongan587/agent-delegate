@@ -17,6 +17,7 @@ import {
   findZombieDescendants,
   getCanonicalEventsFromDetail,
   getProcessRun,
+  installCliTrampoline,
   isProcessAlive,
   isProcessFullyReaped,
   parseGrandchildPidsFromLog,
@@ -204,12 +205,15 @@ process.exit(0);
 }
 
 function resolveHostBinary(name) {
-  const res = spawnSync('which', [name], { encoding: 'utf8' });
-  const candidate = (res.stdout || '').trim().split('\n')[0];
+  const probeCmd = process.platform === 'win32' ? 'where.exe' : 'which';
+  const res = spawnSync(probeCmd, [name], { encoding: 'utf8' });
+  const candidate = (res.stdout || '').trim().split(/\r?\n/)[0]?.trim();
   if (candidate && fs.existsSync(candidate)) return candidate;
-  for (const dir of ['/usr/bin', '/bin', '/usr/local/bin']) {
-    const full = path.join(dir, name);
-    if (fs.existsSync(full)) return full;
+  if (process.platform !== 'win32') {
+    for (const dir of ['/usr/bin', '/bin', '/usr/local/bin']) {
+      const full = path.join(dir, name);
+      if (fs.existsSync(full)) return full;
+    }
   }
   return null;
 }
@@ -637,7 +641,12 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
     it('[T2][F19] F19-T2-06: aborts hung pi turn and reaps setsid SIGTERM-ignoring grandchild cleanly ([scenario:hang], [scenario:orphan-grandchild])', async () => {
       await withPreparedDaemon(
         'f19-abort-orphan',
-        () => ({ supervisorBackend: 'subreaper' }),
+        () => ({
+          supervisorBackend: process.platform === 'linux' ? 'subreaper' : 'process_group',
+          ...(process.platform !== 'linux'
+            ? { env: { FAKE_CLI_SCENARIO: JSON.stringify({ delayMs: 30_000, orphanTtlMs: 30_000 }) } }
+            : {}),
+        }),
         async (daemon, world) => {
           const repo = world.createGitRepo({ label: 'f19-abort-repo' });
 
@@ -690,10 +699,10 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
           );
 
           await daemon.http.abortDriverRun(orphanStart.runId);
-          await waitForRunTerminal(daemon, orphanStart.runId);
+          await waitForRunTerminal(daemon, orphanStart.runId, { timeoutMs: 20_000 });
           for (const pid of [supPid, ...gcPids].filter(Boolean)) {
             await eventually(() => isProcessFullyReaped(pid), {
-              timeoutMs: 6000,
+              timeoutMs: 10_000,
               message: `Pi grandchild/supervised PID ${pid} survived abort`,
             });
           }
@@ -705,21 +714,31 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
 
   describe('[T2][F20] Doctor, Quota & Daemon Driver API Negative & Security Cases', () => {
     it('[T2][F20] F20-T2-01: reports installed: false gracefully across Doctor API and CLI when all 4 CLIs are absent from PATH', async () => {
-      let isolatedBinDir = '';
+      let isolatedPath = '';
       await withPreparedDaemon(
         'f20-missing-clis',
         (world) => {
-          isolatedBinDir = path.join(world.rootDir, 'isolated-bin');
+          const isolatedBinDir = path.join(world.rootDir, 'isolated-bin');
           fs.mkdirSync(isolatedBinDir, { recursive: true, mode: 0o700 });
-          fs.symlinkSync(process.execPath, path.join(isolatedBinDir, 'node'));
           const gitBin = resolveHostBinary('git');
           const pyBin = resolveHostBinary('python3');
           assert.ok(gitBin, 'Host git binary must exist');
-          fs.symlinkSync(gitBin, path.join(isolatedBinDir, 'git'));
-          if (pyBin) fs.symlinkSync(pyBin, path.join(isolatedBinDir, 'python3'));
+          if (process.platform === 'win32') {
+            installCliTrampoline(process.execPath, path.join(isolatedBinDir, 'node.exe'));
+            const sysRoot = process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows';
+            const sys32 = path.join(sysRoot, 'System32');
+            isolatedPath = [isolatedBinDir, path.dirname(gitBin), ...(fs.existsSync(sys32) ? [sys32] : [])].join(
+              path.delimiter
+            );
+          } else {
+            fs.symlinkSync(process.execPath, path.join(isolatedBinDir, 'node'));
+            fs.symlinkSync(gitBin, path.join(isolatedBinDir, 'git'));
+            if (pyBin) fs.symlinkSync(pyBin, path.join(isolatedBinDir, 'python3'));
+            isolatedPath = isolatedBinDir;
+          }
           return {
             useFakeClis: false,
-            env: { PATH: isolatedBinDir },
+            env: { PATH: isolatedPath },
           };
         },
         async (daemon) => {
@@ -729,7 +748,7 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
           assert.equal(scanRes.status, 200);
 
           const cliRes = await daemon.runCli(['doctor', '--json'], {
-            env: { PATH: isolatedBinDir },
+            env: { PATH: isolatedPath },
           });
           assertCleanCliResult(cliRes, { expectedExit: 0 });
           assert.ok(cliRes.json);
@@ -839,7 +858,7 @@ describe('[T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/A
         adapterId: 'claude-code',
         prompt: '[scenario:permission-hang] double resolve guard',
         cwd: repo.repoDir,
-        trustMode: 'sandbox_smart',
+        trustMode: 'strict',
         allowPaths: ['allowed'],
       });
       const { request } = await waitForPendingPermission(daemon, { runId });

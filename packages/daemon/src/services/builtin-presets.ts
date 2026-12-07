@@ -1,9 +1,15 @@
 import {
   type AdapterDoctorStatus,
   type AdapterId,
+  type AgentDomain,
   type DoctorReport,
+  type IsolationMode,
+  type ReasoningEffort,
   type RoomTemplate,
   RoomTemplateSchema,
+  type ScenarioMcpMount,
+  type ScenarioRoleSkillGrant,
+  supportsPlannerMcp,
   type TrustMode,
 } from '@agent-delegate/shared';
 
@@ -17,11 +23,30 @@ export interface BuiltinSkillSpec {
 export interface BuiltinRosterPresetSpec {
   readonly id: string;
   readonly displayName: string;
+  readonly monogram: string;
+  readonly domain: AgentDomain;
+  readonly canDelegate: boolean;
   readonly specialtySummary: string;
   readonly preferredAdapters: readonly [AdapterId, ...AdapterId[]];
   readonly defaultSkillIds: readonly string[];
   readonly defaultTrustMode: TrustMode;
   readonly personaPrompt: string;
+}
+
+export interface BuiltinScenarioProfileSpec {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string;
+  readonly workspaceId: null;
+  readonly preferredDomain: AgentDomain;
+  readonly defaultRoleId: string;
+  readonly memoryBlockIds: readonly string[];
+  readonly mcpMounts: readonly ScenarioMcpMount[];
+  readonly roleSkillGrants: readonly ScenarioRoleSkillGrant[];
+  readonly isolationMode: IsolationMode;
+  readonly modelOverride: null;
+  readonly effortOverride: ReasoningEffort | null;
+  readonly autoApprovePlans: boolean;
 }
 
 export const BUILTIN_SKILL_SPECS: readonly BuiltinSkillSpec[] = [
@@ -105,16 +130,35 @@ export const BUILTIN_ROSTER_PRESETS: readonly BuiltinRosterPresetSpec[] = [
   {
     id: 'preset_main_planner',
     displayName: 'Main Planner',
+    monogram: 'MP',
+    domain: 'engineering',
+    canDelegate: true,
     specialtySummary: 'Architecture decomposition, DAG orchestration, and subtask review',
-    preferredAdapters: ['claude-code', 'codex', 'opencode', 'pi'],
+    preferredAdapters: ['claude-code', 'codex', 'opencode'],
     defaultSkillIds: ['builtin_skill_grilling', 'builtin_skill_code_review'],
     defaultTrustMode: 'sandbox_smart',
     personaPrompt:
       'You are the Main Planner. Clarify requirements thoroughly, decompose work into minimal non-overlapping DAG subtasks with explicit allowPaths and verification commands, and review every completed subtask rigorously before final delivery.',
   },
   {
+    id: 'preset_architect',
+    displayName: 'Architect',
+    monogram: 'AR',
+    domain: 'engineering',
+    canDelegate: false,
+    specialtySummary: 'System architecture, module boundaries, contracts, and RFC critique',
+    preferredAdapters: ['claude-code', 'codex', 'opencode', 'pi'],
+    defaultSkillIds: ['builtin_skill_grilling', 'builtin_skill_code_review'],
+    defaultTrustMode: 'strict',
+    personaPrompt:
+      'You are the Architect. Evaluate system boundaries, schema contracts, concurrency invariants, and failure modes critically before implementation begins.',
+  },
+  {
     id: 'preset_backend_executor',
     displayName: 'Backend Executor',
+    monogram: 'BE',
+    domain: 'engineering',
+    canDelegate: false,
     specialtySummary: 'Server, database, API, and system implementation',
     preferredAdapters: ['codex', 'claude-code', 'opencode', 'pi'],
     defaultSkillIds: ['builtin_skill_tdd'],
@@ -125,6 +169,9 @@ export const BUILTIN_ROSTER_PRESETS: readonly BuiltinRosterPresetSpec[] = [
   {
     id: 'preset_frontend_executor',
     displayName: 'Frontend Executor',
+    monogram: 'FE',
+    domain: 'engineering',
+    canDelegate: false,
     specialtySummary: 'UI components, state stores, and client integration',
     preferredAdapters: ['claude-code', 'opencode', 'codex', 'pi'],
     defaultSkillIds: ['builtin_skill_tdd'],
@@ -134,23 +181,94 @@ export const BUILTIN_ROSTER_PRESETS: readonly BuiltinRosterPresetSpec[] = [
   },
   {
     id: 'preset_code_reviewer',
-    displayName: 'Code Reviewer',
+    displayName: 'Security Reviewer',
+    monogram: 'SR',
+    domain: 'engineering',
+    canDelegate: false,
     specialtySummary: 'Spec compliance, security boundary, and regression review',
     preferredAdapters: ['claude-code', 'codex', 'pi', 'opencode'],
     defaultSkillIds: ['builtin_skill_code_review', 'builtin_skill_grilling'],
     defaultTrustMode: 'strict',
     personaPrompt:
-      'You are the Code Reviewer. Scrutinize diffs for specification gaps, security vulnerabilities, race conditions, strict typing violations, and missing regression tests.',
+      'You are the Security Reviewer. Scrutinize diffs for specification gaps, security vulnerabilities, race conditions, strict typing violations, and missing regression tests.',
   },
   {
-    id: 'preset_test_expert',
-    displayName: 'Test Expert',
-    specialtySummary: 'Automated unit, integration, and E2E verification',
-    preferredAdapters: ['pi', 'codex', 'claude-code', 'opencode'],
-    defaultSkillIds: ['builtin_skill_tdd'],
+    id: 'preset_product_strategist',
+    displayName: 'Product Strategist',
+    monogram: 'PM',
+    domain: 'office',
+    canDelegate: true,
+    specialtySummary: 'Product scoping, stakeholder alignment, and structured specification',
+    preferredAdapters: ['claude-code', 'codex', 'opencode', 'pi'],
+    defaultSkillIds: ['builtin_skill_grilling'],
     defaultTrustMode: 'sandbox_smart',
     personaPrompt:
-      'You are the Test Expert. Design deterministic, high-signal unit, integration, and end-to-end tests that verify real behavior, edge cases, and failure recovery.',
+      'You are the Product Strategist. Clarify user goals, acceptance criteria, edge cases, and non-goals for product and office collaboration workflows.',
+  },
+  {
+    id: 'preset_data_compliance',
+    displayName: 'Data & Compliance',
+    monogram: 'DA',
+    domain: 'office',
+    canDelegate: false,
+    specialtySummary: 'Policy compliance, data governance, and document verification',
+    preferredAdapters: ['claude-code', 'codex', 'pi', 'opencode'],
+    defaultSkillIds: ['builtin_skill_grilling', 'builtin_skill_code_review'],
+    defaultTrustMode: 'strict',
+    personaPrompt:
+      'You are the Data & Compliance reviewer. Audit documents, policies, and deliverables for accuracy, data privacy, traceability, and regulatory compliance.',
+  },
+];
+
+export const BUILTIN_SCENARIO_PROFILES: readonly BuiltinScenarioProfileSpec[] = [
+  {
+    id: 'scenario_code_audit_fix',
+    name: '代码审计与修复',
+    description: '面向代码缺陷排查、安全审计与测试驱动修复的工程工作流配置。',
+    workspaceId: null,
+    preferredDomain: 'engineering',
+    defaultRoleId: 'preset_main_planner',
+    memoryBlockIds: [],
+    mcpMounts: [],
+    roleSkillGrants: [
+      { roleId: 'ALL', skillIds: ['builtin_skill_code_review', 'builtin_skill_tdd'] },
+    ],
+    isolationMode: 'worktree',
+    modelOverride: null,
+    effortOverride: null,
+    autoApprovePlans: false,
+  },
+  {
+    id: 'scenario_feature_delivery',
+    name: '全栈需求架构与交付',
+    description: '从需求澄清、架构评审到工作树隔离并发交付的完整工程工作流。',
+    workspaceId: null,
+    preferredDomain: 'engineering',
+    defaultRoleId: 'preset_main_planner',
+    memoryBlockIds: [],
+    mcpMounts: [],
+    roleSkillGrants: [
+      { roleId: 'ALL', skillIds: ['builtin_skill_grilling', 'builtin_skill_tdd'] },
+    ],
+    isolationMode: 'worktree',
+    modelOverride: null,
+    effortOverride: null,
+    autoApprovePlans: false,
+  },
+  {
+    id: 'scenario_office_doc_review',
+    name: '产品方案与合规文档审阅',
+    description: '面向非 Git 本地办公目录的方案策划、内容修订与合规审阅工作流。',
+    workspaceId: null,
+    preferredDomain: 'office',
+    defaultRoleId: 'preset_product_strategist',
+    memoryBlockIds: [],
+    mcpMounts: [],
+    roleSkillGrants: [{ roleId: 'ALL', skillIds: ['builtin_skill_grilling'] }],
+    isolationMode: 'local',
+    modelOverride: null,
+    effortOverride: null,
+    autoApprovePlans: false,
   },
 ];
 
@@ -260,12 +378,13 @@ export interface ResolvedPresetAdapterBinding {
 /**
  * Selects the best available adapter for a preset agent from `doctorReport`:
  * 1. First preferred adapter with `installed === true && authStatus === 'authenticated'`.
- * 2. Else first preferred adapter with `installed === true`.
+ * 2. For non-planner presets, fall back to the first installed preferred adapter.
  * 3. Else fallback to `preferredAdapters[0]` with `model: null` and `enabled: false` (never fails when 0 CLIs are installed).
  */
 export function resolvePresetAdapterBinding(
   preferredAdapters: readonly [AdapterId, ...AdapterId[]],
   doctorReport: DoctorReport | null,
+  requiresPlannerMcp = false,
 ): ResolvedPresetAdapterBinding {
   if (doctorReport === null) {
     return {
@@ -277,7 +396,9 @@ export function resolvePresetAdapterBinding(
 
   const byId = new Map<AdapterId, AdapterDoctorStatus>();
   for (const status of doctorReport.adapters) {
-    byId.set(status.adapterId, status);
+    if (!requiresPlannerMcp || supportsPlannerMcp(status.adapterId, doctorReport)) {
+      byId.set(status.adapterId, status);
+    }
   }
 
   for (const preferredId of preferredAdapters) {
@@ -291,14 +412,16 @@ export function resolvePresetAdapterBinding(
     }
   }
 
-  for (const preferredId of preferredAdapters) {
-    const status = byId.get(preferredId);
-    if (status !== undefined && status.installed) {
-      return {
-        adapterId: status.adapterId,
-        model: status.availableModels[0] ?? null,
-        enabled: true,
-      };
+  if (!requiresPlannerMcp) {
+    for (const preferredId of preferredAdapters) {
+      const status = byId.get(preferredId);
+      if (status !== undefined && status.installed) {
+        return {
+          adapterId: status.adapterId,
+          model: status.availableModels[0] ?? null,
+          enabled: true,
+        };
+      }
     }
   }
 

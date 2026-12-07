@@ -6,11 +6,16 @@ import {
   ExtractRequirementCardRequestSchema,
   type GroupRoom,
   HandoffRequirementCardRequestSchema,
+  type IsolationMode,
   type Message,
   type PlannerChannel,
   RepoRelativeAllowPathSchema,
   type RequirementCard,
   type RequirementCardExtractionMode,
+  RfcSynthesizeRequestSchema,
+  type RfcSynthesizeResponse,
+  RfcSynthesizeResponseSchema,
+  supportsPlannerMcp,
   UpdateRequirementCardRequestSchema,
 } from '@agent-delegate/shared';
 import type { EventBus } from '../bus/event-bus.js';
@@ -73,6 +78,15 @@ export interface HandoffRequirementCardResult {
   readonly plannerChannel: PlannerChannel;
   readonly handoffMessage: Message;
   readonly sourceLinkMessage: Message;
+}
+
+export interface HandoffRequirementCardInternalOptions {
+  readonly forceNewPlannerChannel?: boolean;
+  readonly plannerAgentId?: string | null;
+  readonly channelTitle?: string;
+  readonly activeScenarioId?: string | null;
+  readonly isolationMode?: IsolationMode;
+  readonly startPlannerTurn?: boolean;
 }
 
 interface ExtractedFields {
@@ -416,9 +430,14 @@ export class RequirementExtractor {
     const hasCardMarker = messages.some((m) =>
       /\[scenario:extract-requirement-card\]/i.test(m.content),
     );
+    const hasRfcMarker = messages.some((m) =>
+      /\[scenario:rfc-debate-synthesize\]/i.test(m.content),
+    );
     const lines: string[] = [];
     if (hasCardMarker) {
       lines.push('[scenario:extract-requirement-card]');
+    } else if (hasRfcMarker) {
+      lines.push('[scenario:rfc-debate-synthesize]');
     }
     lines.push(
       'Extract a structured RequirementCard JSON object from the following Group Room discussion.',
@@ -670,6 +689,100 @@ export class RequirementExtractor {
     return { card, extractionMode };
   }
 
+  async synthesizeRfcConsensus(
+    channelId: string,
+    rawInput?: unknown,
+  ): Promise<RfcSynthesizeResponse> {
+    const parsedChannelId = EntityIdSchema.safeParse(channelId);
+    if (!parsedChannelId.success) {
+      throw new DaemonServiceError(400, 'INVALID_ID', `Invalid channel id "${String(channelId)}".`, {
+        details: parsedChannelId.error.issues,
+      });
+    }
+
+    const parsedBody = RfcSynthesizeRequestSchema.safeParse(rawInput);
+    if (!parsedBody.success) {
+      throw new DaemonServiceError(400, 'INVALID_BODY', 'Invalid RFC synthesize request.', {
+        details: parsedBody.error.issues,
+      });
+    }
+
+    const channel = this.channelsRepo.findById(parsedChannelId.data);
+    if (channel === null) {
+      throw new DaemonServiceError(
+        404,
+        'CHANNEL_NOT_FOUND',
+        `Channel "${parsedChannelId.data}" not found.`,
+      );
+    }
+    if (channel.type !== 'group') {
+      throw new DaemonServiceError(
+        400,
+        'INVALID_CHANNEL_TYPE',
+        `Channel "${channel.id}" is type "${channel.type}"; expected "group".`,
+      );
+    }
+
+    const lock = parsedBody.data?.lock !== false;
+    const extractPayload =
+      parsedBody.data !== undefined &&
+      (parsedBody.data.title !== undefined || parsedBody.data.messageLimit !== undefined)
+        ? {
+            ...(parsedBody.data.title !== undefined ? { title: parsedBody.data.title } : {}),
+            ...(parsedBody.data.messageLimit !== undefined
+              ? { messageLimit: parsedBody.data.messageLimit }
+              : {}),
+          }
+        : undefined;
+
+    const { card: extractedCard, extractionMode } = await this.extractWithMeta(
+      channel.id,
+      extractPayload,
+    );
+
+    let finalCard = extractedCard;
+    let consensusLocked = false;
+    if (lock) {
+      const updatedAt = this.now();
+      const confirmed = this.requirementCardsRepo.update(extractedCard.id, {
+        status: 'confirmed',
+        updatedAt,
+      });
+      if (confirmed !== null) {
+        finalCard = confirmed;
+        consensusLocked = true;
+        this.eventBus.publish({
+          event_type: 'requirement_card.updated',
+          workspace_id: finalCard.workspaceId,
+          channel_id: channel.id,
+          created_at: finalCard.updatedAt,
+          payload: { card: finalCard },
+        });
+        this.eventBus.publish({
+          event_type: 'rfc.consensus_locked',
+          workspace_id: finalCard.workspaceId,
+          channel_id: channel.id,
+          created_at: finalCard.updatedAt,
+          payload: {
+            workspaceId: finalCard.workspaceId,
+            channelId: channel.id,
+            requirementCardId: finalCard.id,
+            rfcRule: channel.rfcRule,
+            summary: finalCard.title,
+          },
+        });
+      }
+    }
+
+    return RfcSynthesizeResponseSchema.parse({
+      channelId: channel.id,
+      card: finalCard,
+      extractionMode,
+      rfcRule: channel.rfcRule,
+      consensusLocked,
+    });
+  }
+
   get(cardId: string): RequirementCard {
     const parsedId = EntityIdSchema.safeParse(cardId);
     if (!parsedId.success) {
@@ -785,7 +898,11 @@ export class RequirementExtractor {
     return updated;
   }
 
-  handoff(cardId: string, rawInput?: unknown): HandoffRequirementCardResult {
+  handoff(
+    cardId: string,
+    rawInput?: unknown,
+    internalOpts?: HandoffRequirementCardInternalOptions,
+  ): HandoffRequirementCardResult {
     const card = this.get(cardId);
     if (card.status === 'handed_off') {
       throw new DaemonServiceError(
@@ -816,6 +933,9 @@ export class RequirementExtractor {
       startPlannerTurn = parsed.data?.startPlannerTurn === true;
       autoCreatePlannerChannel = parsed.data?.autoCreatePlannerChannel === true;
     }
+    if (internalOpts?.startPlannerTurn !== undefined) {
+      startPlannerTurn = internalOpts.startPlannerTurn;
+    }
 
     let existingPlannerChannel: PlannerChannel | null = null;
     let shouldCreatePlannerChannel = false;
@@ -843,6 +963,8 @@ export class RequirementExtractor {
         );
       }
       existingPlannerChannel = target;
+    } else if (internalOpts?.forceNewPlannerChannel === true) {
+      shouldCreatePlannerChannel = true;
     } else {
       const planners = this.channelsRepo
         .listByWorkspace(card.workspaceId, 'planner')
@@ -891,16 +1013,31 @@ export class RequirementExtractor {
       let createdPlannerChannel: PlannerChannel | null = null;
       if (resolvedPlannerChannel === null && shouldCreatePlannerChannel) {
         const enabledAgents =
-          this.rosterAgentsRepo?.list().filter((a) => a.enabled && a.adapterId !== 'pi') ?? [];
+          this.rosterAgentsRepo?.list().filter((a) => a.enabled && supportsPlannerMcp(a.adapterId)) ??
+          [];
         const defaultPlanner =
-          enabledAgents.find((a) => a.id === 'preset_main_planner') ?? enabledAgents[0] ?? null;
+          enabledAgents.find((a) => a.id === 'preset_main_planner') ??
+          enabledAgents.find((a) => a.canDelegate) ??
+          enabledAgents[0] ??
+          null;
+        const resolvedPlannerAgentId =
+          internalOpts?.plannerAgentId !== undefined
+            ? internalOpts.plannerAgentId
+            : (defaultPlanner?.id ?? null);
         const created = this.channelsRepo.create({
           id: EntityIdSchema.parse(`ch_${randomUUID()}`),
           workspaceId: freshCard.workspaceId,
           type: 'planner',
-          title: 'Planner',
-          plannerAgentId: defaultPlanner?.id ?? null,
+          title: internalOpts?.channelTitle?.trim() || 'Planner',
+          plannerAgentId: resolvedPlannerAgentId,
+          defaultRoleId: resolvedPlannerAgentId,
           activePlanId: null,
+          ...(internalOpts?.activeScenarioId !== undefined
+            ? { activeScenarioId: internalOpts.activeScenarioId }
+            : {}),
+          ...(internalOpts?.isolationMode !== undefined
+            ? { isolationMode: internalOpts.isolationMode }
+            : {}),
           createdAt: now,
           updatedAt: now,
         }) as PlannerChannel;

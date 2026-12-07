@@ -14,6 +14,7 @@ import {
   createSuiteDaemon,
   createTestWorld,
   eventually,
+  expectDaemonStartupFailure,
   getForeignKeys,
   getTableColumns,
   inspectPragmas,
@@ -245,6 +246,10 @@ describe('[T1] Private State Root, SQLite WAL 14-Table Schema & 3-Tier Superviso
           fakeHome: world.fakeHome,
           omitStateDirEnv: true,
           omitStateDirFlag: true,
+          env: {
+            HOME: world.fakeHome,
+            USERPROFILE: world.fakeHome,
+          },
           tracker: world.tracker,
         });
         const expectedDefaultDir = path.join(world.fakeHome, '.local/state/agent-delegate-v2');
@@ -520,7 +525,8 @@ describe('[T1] Private State Root, SQLite WAL 14-Table Schema & 3-Tier Superviso
   });
 
   describe('[T1][F6] 3-Tier Process Tree Supervisor', () => {
-    it('[T1][F6] F6-T1-01: auto-detects Tier 2 "subreaper" backend on systemd-user-less Linux host', async () => {
+    it('[T1][F6] F6-T1-01: auto-detects Tier 2 "subreaper" backend on systemd-user-less Linux host (or process_group on non-Linux)', async () => {
+      const expectedBackend = process.platform === 'linux' ? 'subreaper' : 'process_group';
       await withFreshDaemon(
         { label: 'f6-auto-tier', supervisorBackend: 'auto' },
         async (daemon, world) => {
@@ -528,13 +534,13 @@ describe('[T1] Private State Root, SQLite WAL 14-Table Schema & 3-Tier Superviso
           assert.equal(health.status, 200);
           assert.equal(
             health.json.supervisorBackend,
-            'subreaper',
-            'auto backend on Linux without systemd --user bus must select subreaper'
+            expectedBackend,
+            `auto backend must select ${expectedBackend} on ${process.platform}`
           );
 
           const doctor = await daemon.http.getDoctor();
           assert.equal(doctor.status, 200);
-          assert.match(JSON.stringify(doctor.json), /subreaper/i);
+          assert.match(JSON.stringify(doctor.json), new RegExp(expectedBackend, 'i'));
 
           const repo = world.createGitRepo({ label: 'f6-auto-repo' });
           const { runId } = await launchDriverRun(daemon, {
@@ -550,7 +556,7 @@ describe('[T1] Private State Root, SQLite WAL 14-Table Schema & 3-Tier Superviso
           const db = daemon.openDb({ readOnly: true });
           try {
             const runs = queryProcessRuns(db);
-            assert.equal(runs[runs.length - 1]?.backend, 'subreaper');
+            assert.equal(runs[runs.length - 1]?.backend, expectedBackend);
           } finally {
             db.close();
           }
@@ -560,6 +566,22 @@ describe('[T1] Private State Root, SQLite WAL 14-Table Schema & 3-Tier Superviso
 
     it('[T1][F6] F6-T1-02: executes subreaper-wrapper.py and records Linux boot_id + numeric process_start_ticks', async () => {
       assert.equal(fs.existsSync(SUBREAPER_SCRIPT), true, 'subreaper-wrapper.py must exist');
+
+      if (process.platform !== 'linux') {
+        const failWorld = createTestWorld({ label: 'f6-subreaper-nonlinux' });
+        try {
+          const fail = await expectDaemonStartupFailure({
+            stateDir: failWorld.stateDir,
+            fakeHome: failWorld.fakeHome,
+            supervisorBackend: 'subreaper',
+            tracker: failWorld.tracker,
+          });
+          assert.match(`${fail.stderr}\n${fail.stdout}`, /subreaper|Linux-only/i);
+        } finally {
+          await failWorld.cleanup();
+        }
+        return;
+      }
 
       await withFreshDaemon(
         { label: 'f6-subreaper-id', supervisorBackend: 'subreaper' },
@@ -685,6 +707,20 @@ describe('[T1] Private State Root, SQLite WAL 14-Table Schema & 3-Tier Superviso
 
     it('[T1][F6] F6-T1-05: exercises Tier 1 "systemd" unit construction via synthetic systemctl & systemd-run PATH shims', async () => {
       const world = createTestWorld({ label: 'f6-systemd-shim' });
+      if (process.platform !== 'linux') {
+        try {
+          const fail = await expectDaemonStartupFailure({
+            stateDir: world.stateDir,
+            fakeHome: world.fakeHome,
+            supervisorBackend: 'systemd',
+            tracker: world.tracker,
+          });
+          assert.match(`${fail.stderr}\n${fail.stdout}`, /systemd|Linux-only/i);
+        } finally {
+          await world.cleanup();
+        }
+        return;
+      }
       const shimBinDir = path.join(world.rootDir, 'systemd-bin');
       const argvLogPath = path.join(world.rootDir, 'systemd-run-argv.jsonl');
 

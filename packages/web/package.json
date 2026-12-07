@@ -21,12 +21,10 @@
     "clean": "node --input-type=module -e \"import { rmSync } from 'node:fs'; rmSync('dist', { recursive: true, force: true });\"",
     "build": "tsc -b tsconfig.json && tsc -b tsconfig.client.json && tsc -b tsconfig.test.json && node scripts/build-client.mjs",
     "typecheck": "tsc -b tsconfig.json && tsc -b tsconfig.client.json && tsc -b tsconfig.test.json",
-    "test": "pnpm run build && node --disable-warning=ExperimentalWarning --test 'dist/**/*.test.js'"
+    "test": "pnpm run build && node ../../scripts/run-tests.mjs"
   },
   "dependencies": {
     "@agent-delegate/shared": "workspace:*",
-    "@git-diff-view/react": "^0.1.8",
-    "@xyflow/react": "^13.0.3",
     "lucide-react": "~1.83.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

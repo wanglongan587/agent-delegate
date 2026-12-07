@@ -78,6 +78,7 @@ export const ExecutionPlanSchema = z
     verificationNotes: z.string().nullable(),
     prUrl: NonEmptyStringSchema.nullable().optional(),
     prNumber: PositiveSafeIntSchema.nullable().optional(),
+    previousPlanId: EntityIdSchema.nullable().optional(),
     approvedAt: IsoDateTimeSchema.nullable(),
     mergedAt: IsoDateTimeSchema.nullable(),
     createdAt: IsoDateTimeSchema,

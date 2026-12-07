@@ -6,6 +6,7 @@ import {
   type DriverCapabilities,
   type McpSessionRole,
   type PermissionDecision,
+  type ReasoningEffort,
   type TrustMode,
   type TurnFailureReason,
 } from '@agent-delegate/shared';
@@ -86,6 +87,18 @@ export class McpAuthConfigError extends Error {
   }
 }
 
+export class SteerFallbackError extends Error {
+  readonly code = 'STEER_UNSUPPORTED_FALLBACK' as const;
+
+  constructor(
+    message = 'Native mid-flight steer unsupported; falling back to abort-and-resume.',
+    options?: { readonly cause?: unknown },
+  ) {
+    super(message, options?.cause !== undefined ? { cause: options.cause } : undefined);
+    this.name = 'SteerFallbackError';
+  }
+}
+
 export interface ResolvedAdapterBinary {
   readonly binary: string;
   readonly source: 'option' | 'env' | 'default';
@@ -161,6 +174,8 @@ export interface DriverTurnRequest {
   readonly cwd?: string;
   /** Optional native CLI session/thread ID to resume (validated by `assertSafeNativeSessionId`). */
   readonly resumeNativeSessionId?: string;
+  /** When true alongside `resumeNativeSessionId`, requests a non-destructive session fork if supported. */
+  readonly forkSession?: boolean;
   /** Trust policy tier (defaults to `'sandbox_smart'`). */
   readonly trustMode?: TrustMode;
   /** Read-only enforcement (e.g. GroupRoom or `--read-only`). Defaults to `false`. */
@@ -177,6 +192,8 @@ export interface DriverTurnRequest {
   readonly allowedMcpTools?: readonly string[];
   /** Optional model identifier (e.g. `claude-sonnet-4-5`, `openai/gpt-5`, `anthropic/claude-sonnet`). */
   readonly model?: string;
+  /** Optional reasoning effort override passed to adapter CLI/RPC flags when supported. */
+  readonly reasoningEffort?: ReasoningEffort;
   /** Persona + memory system prompt injected exclusively via external sandbox / CLI flag. */
   readonly systemPrompt?: string;
   /** Validated `SKILL.md` directory paths to symlink into sandbox. */
@@ -244,6 +261,7 @@ export interface DriverTurnHandle {
   readonly events: AsyncIterable<CanonicalAgentEvent>;
   readonly result: Promise<DriverTurnResult>;
   abort(): Promise<void>;
+  steer?(prompt: string): Promise<void>;
 }
 
 export interface AgentDriver {

@@ -146,6 +146,7 @@ export class ClaudeStreamParser {
   private malformedLines = 0;
   private initSessionId: string | null = null;
   private result: ClaudeResultFrame | null = null;
+  private consumedSteerResults = 0;
   private text = '';
   private sawTextDeltaForMessage = false;
   private sawThinkingDeltaForMessage = false;
@@ -160,6 +161,37 @@ export class ClaudeStreamParser {
     if (this.initSessionId === null && sessionId !== null) {
       this.initSessionId = sessionId;
     }
+  }
+
+  /**
+   * Consumes an intermediate `result` frame when a mid-flight steer is pending,
+   * preserving `initSessionId` (if unset) and clearing `result` so the turn waits
+   * for the steered follow-up `result` frame.
+   */
+  consumeSteerResult(): ClaudeResultFrame | null {
+    const consumed = this.result;
+    if (consumed === null) {
+      return null;
+    }
+    if (this.initSessionId === null && consumed.session_id !== null) {
+      this.initSessionId = consumed.session_id;
+    }
+    this.result = null;
+    this.sawTextDeltaForMessage = false;
+    this.sawThinkingDeltaForMessage = false;
+    this.consumedSteerResults += 1;
+    return consumed;
+  }
+
+  /** Restores an intermediate result if a concurrent optimistic steer failed to write to stdin. */
+  restoreSteerResult(frame: ClaudeResultFrame): void {
+    if (this.result === null) {
+      this.result = frame;
+    }
+  }
+
+  consumedSteerResultCount(): number {
+    return this.consumedSteerResults;
   }
 
   ingest(frame: StdoutLineFrame, ctx: ClaudeParserEmitContext): ClaudeParserEvent[] {

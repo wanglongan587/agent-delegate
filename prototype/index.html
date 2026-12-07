@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      var saved = localStorage.getItem('color-scheme');
+      if (saved === 'light' || saved === 'dark') {
+        document.querySelector('meta[name="color-scheme"]').content = saved;
+        document.documentElement.setAttribute('data-theme', saved);
+      }
+    } catch (e) {}
+  </script>
+  <title>Agent-Delegate v4 — 本地多智能体协同工作台</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 42px Architectural Studio Topbar -->
+    <header class="topbar" aria-label="顶部工作台栏">
+      <div class="topbar-group">
+        <button id="btn-toggle-sidebar" class="btn btn--ghost btn--icon" type="button" title="切换左侧导航栏 (Ctrl+B)" aria-label="切换左侧导航栏"></button>
+        <div class="brand-mark">
+          <span class="brand-square">AD</span>
+          <span class="brand-wordmark">agent-delegate</span>
+          <span class="brand-version mono">v4</span>
+        </div>
+        <span class="topbar-sep" aria-hidden="true"></span>
+        <div id="topbar-breadcrumb" class="topbar-crumb"></div>
+      </div>
+
+      <div class="topbar-group">
+        <!-- Half-screen IDE split switcher (auto-visible <= 1023px in Workspaces) -->
+        <div id="split-pane-switch" class="segmented split-only" role="group" aria-label="半屏视图切换">
+          <button type="button" class="segmented-btn" data-action="set-split-pane" data-pane="stream" aria-pressed="true">对话</button>
+          <button type="button" class="segmented-btn" data-action="set-split-pane" data-pane="diff" aria-pressed="false" id="split-diff-tab-label">审阅</button>
+        </div>
+
+        <button id="btn-cmd-palette" class="btn" type="button" title="打开命令面板 (Ctrl+K)">
+          <span id="icon-cmd-search"></span>
+          <span class="hide-compact">命令</span>
+          <kbd class="kbd">Ctrl K</kbd>
+        </button>
+
+        <button id="btn-worktree-gc" class="btn" type="button" title="查看双层 Worktree 与 15 槽位快照回收">
+          <span id="icon-top-wt"></span>
+          <span id="top-wt-label" class="mono">6/15</span>
+        </button>
+
+        <button id="btn-toggle-theme" class="btn btn--ghost btn--icon" type="button" title="切换亮色 / 暗色模式">
+          <span class="theme-icon-light" aria-hidden="true" id="icon-theme-moon"></span>
+          <span class="theme-icon-dark" aria-hidden="true" id="icon-theme-sun"></span>
+          <span class="sr-only">切换浅色与深色模式</span>
+        </button>
+
+        <button id="btn-toggle-diff" class="btn btn--ghost btn--icon hide-split" type="button" title="折叠或展开右侧审阅面板 (Ctrl+\)" aria-label="切换右侧审阅面板"></button>
+      </div>
+    </header>
+
+    <div class="app-body">
+      <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+
+      <!-- Left Navigation Rail (Codex-Calm Workspace Mode <-> Full-Stage Settings Mode) -->
+      <aside id="left-sidebar" class="sidebar" aria-label="主导航与工作空间列表">
+        <div id="sidebar-top" class="sidebar-top"></div>
+
+        <div id="sidebar-content" class="sidebar-scroll scroller"></div>
+
+        <div id="sidebar-footer" class="sidebar-footer"></div>
+      </aside>
+
+      <!-- Main Stage: 3 Cached Views (Workspaces, External Sessions, Full-Stage Settings) -->
+      <main class="main-stage">
+        <!-- Workspace Conversations & Live Review -->
+        <section id="view-workspaces" class="view-panel" aria-label="工作区对话与实时审阅">
+          <div id="center-pane" class="center-pane">
+            <div id="center-header" class="center-header"></div>
+            <div id="center-stream" class="stream-scroll scroller"></div>
+            <div id="composer-mount" class="composer-wrap"></div>
+          </div>
+
+          <div id="pane-resizer" class="pane-resizer" role="separator" aria-orientation="vertical" aria-label="拖拽调整右侧审阅面板宽度" tabindex="0"></div>
+
+          <aside id="diff-pane" class="diff-pane" aria-label="右侧多作用域实时审阅面板"></aside>
+        </section>
+
+        <!-- Cross-Tool External Sessions (Native History Search & Resume) -->
+        <section id="view-sessions" class="view-panel is-inactive" aria-label="跨工具外部历史会话"></section>
+
+        <!-- Full-Stage Settings & Governance (Scenarios, Assets, Roster, Local Engines) -->
+        <section id="view-settings" class="view-panel is-inactive" aria-label="工作台配置与设置"></section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Native Top-Layer Popovers -->
+  <div id="pop-isolation" popover="auto" class="pop-above"></div>
+  <div id="pop-scenario" popover="auto" class="pop-above"></div>
+  <div id="pop-receipt" popover="auto" class="pop-above"></div>
+  <div id="pop-role" popover="auto" class="pop-above-end"></div>
+  <div id="pop-open-editor" popover="auto" class="pop-below-end"></div>
+  <div id="pop-backups" popover="auto" class="pop-below-end"></div>
+  <div id="pop-project-menu" popover="auto" class="pop-below-end"></div>
+
+  <!-- Modal 1: Zero-Config Directory Importer -->
+  <dialog id="dlg-import-workspace" closedby="any" aria-labelledby="dlg-import-title">
+    <div class="dialog-head">
+      <h3 id="dlg-import-title">导入本地工作目录</h3>
+      <button type="button" class="btn btn--ghost btn--icon" data-close-dialog="dlg-import-workspace" aria-label="关闭"></button>
+    </div>
+    <div id="dlg-import-body" class="dialog-body"></div>
+    <div class="dialog-foot">
+      <button type="button" class="btn" data-close-dialog="dlg-import-workspace">取消</button>
+      <button type="button" id="btn-confirm-import" class="btn btn--primary">自动探测并导入</button>
+    </div>
+  </dialog>
+
+  <!-- Modal 2: Cross-Agent Structured Context Briefing Handoff -->
+  <dialog id="dlg-handoff" closedby="any" aria-labelledby="dlg-handoff-title">
+    <div class="dialog-head">
+      <h3 id="dlg-handoff-title">生成结构化简报转交角色</h3>
+      <button type="button" class="btn btn--ghost btn--icon" data-close-dialog="dlg-handoff" aria-label="关闭"></button>
+    </div>
+    <div id="dlg-handoff-body" class="dialog-body"></div>
+    <div class="dialog-foot">
+      <button type="button" class="btn" data-close-dialog="dlg-handoff">取消</button>
+      <button type="button" id="btn-confirm-handoff" class="btn btn--primary">注入简报并启动新任务</button>
+    </div>
+  </dialog>
+
+  <!-- Modal 3: Worktree Lifecycle & 15-Slot Rolling Snapshot GC -->
+  <dialog id="dlg-worktrees" closedby="any" aria-labelledby="dlg-wt-title">
+    <div class="dialog-head">
+      <h3 id="dlg-wt-title">双层隔离工作树与快照回收</h3>
+      <button type="button" class="btn btn--ghost btn--icon" data-close-dialog="dlg-worktrees" aria-label="关闭"></button>
+    </div>
+    <div id="dlg-wt-body" class="dialog-body"></div>
+    <div class="dialog-foot">
+      <button type="button" class="btn btn--primary" data-close-dialog="dlg-worktrees">完成</button>
+    </div>
+  </dialog>
+
+  <!-- Modal 4: Command Palette (Ctrl+K) -->
+  <dialog id="dlg-cmd" closedby="any" aria-labelledby="dlg-cmd-title">
+    <div class="dialog-head">
+      <h3 id="dlg-cmd-title">命令面板</h3>
+      <button type="button" class="btn btn--ghost btn--icon" data-close-dialog="dlg-cmd" aria-label="关闭"></button>
+    </div>
+    <div id="dlg-cmd-body" class="dialog-body"></div>
+  </dialog>
+
+  <!-- Modal 5: Generic Action Dialog (New Scenario / New Role / Conflict Merge) -->
+  <dialog id="dlg-generic" closedby="any" aria-labelledby="dlg-generic-title">
+    <div class="dialog-head">
+      <h3 id="dlg-generic-title">操作</h3>
+      <button type="button" class="btn btn--ghost btn--icon" data-close-dialog="dlg-generic" aria-label="关闭"></button>
+    </div>
+    <div id="dlg-generic-body" class="dialog-body"></div>
+    <div id="dlg-generic-foot" class="dialog-foot"></div>
+  </dialog>
+
+  <div id="toast-stack" class="toast-stack" role="status" aria-live="polite"></div>
+
+  <script type="module">
+    if (!Object.hasOwn(HTMLElement.prototype, 'popover')) {
+      import('https://unpkg.com/@oddbird/popover-polyfill@latest/dist/popover.min.js').catch(() => {});
+    }
+  </script>
+
+  <script defer src="./icons.js"></script>
+  <script defer src="./data.js"></script>
+  <script defer src="./render-workbench.js"></script>
+  <script defer src="./render-views.js"></script>
+  <script defer src="./app.js"></script>
+</body>
+</html>

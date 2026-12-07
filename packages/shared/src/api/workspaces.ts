@@ -1,5 +1,5 @@
 import { z } from 'zod/v4';
-import { DEFAULT_TRUST_MODE, TrustModeSchema } from '../domain/enums.js';
+import { DEFAULT_TRUST_MODE, TrustModeSchema, WorkspaceKindSchema } from '../domain/enums.js';
 import {
   EntityIdSchema,
   MemoryMarkdownSchema,
@@ -10,15 +10,57 @@ import { WorkspaceMemorySchema, WorkspaceSchema } from '../domain/workspace.js';
 
 export const CreateWorkspaceRequestSchema = z
   .object({
-    name: NonEmptyStringSchema,
+    name: NonEmptyStringSchema.optional(),
+    path: NonEmptyStringSchema.optional(),
+    kind: WorkspaceKindSchema.optional(),
     repoPath: NonEmptyStringSchema.nullable().optional(),
     defaultBranch: NonEmptyStringSchema.nullable().optional(),
     defaultTrustMode: TrustModeSchema.default(DEFAULT_TRUST_MODE),
     worktreeInitHook: NonEmptyStringSchema.nullable().optional(),
+    worktreeInclude: z.array(NonEmptyStringSchema).optional(),
     linkedRepoDocPaths: z.array(RepoRelativeAllowPathSchema).default([]),
   })
   .superRefine((ws, ctx) => {
-    const isRepoLess = ws.repoPath === undefined || ws.repoPath === null;
+    if (ws.path === undefined && ws.name === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['name'],
+        message: 'Either name or path must be provided to create a Workspace.',
+      });
+    }
+    if (
+      ws.path !== undefined &&
+      ws.repoPath !== undefined &&
+      ws.repoPath !== null &&
+      ws.path !== ws.repoPath
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['path'],
+        message: 'path and repoPath conflict; supply path only for zero-config import.',
+      });
+    }
+    if (
+      ws.kind === 'virtual' &&
+      (ws.path !== undefined || (ws.repoPath !== undefined && ws.repoPath !== null))
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['kind'],
+        message: 'Virtual workspace cannot specify path or repoPath.',
+      });
+    }
+    if (ws.kind === 'folder' && ws.defaultBranch !== undefined && ws.defaultBranch !== null) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['defaultBranch'],
+        message: 'defaultBranch must be null/omitted for a non-Git folder Workspace.',
+      });
+    }
+    const isRepoLess =
+      ws.path === undefined &&
+      (ws.repoPath === undefined || ws.repoPath === null) &&
+      ws.kind !== 'folder';
     if (isRepoLess) {
       if (ws.defaultBranch !== undefined && ws.defaultBranch !== null) {
         ctx.addIssue({
@@ -48,10 +90,12 @@ export type CreateWorkspaceRequest = z.infer<typeof CreateWorkspaceRequestSchema
 export const UpdateWorkspaceRequestSchema = z
   .object({
     name: NonEmptyStringSchema.optional(),
+    kind: WorkspaceKindSchema.optional(),
     repoPath: NonEmptyStringSchema.nullable().optional(),
     defaultBranch: NonEmptyStringSchema.nullable().optional(),
     defaultTrustMode: TrustModeSchema.optional(),
     worktreeInitHook: NonEmptyStringSchema.nullable().optional(),
+    worktreeInclude: z.array(NonEmptyStringSchema).optional(),
     linkedRepoDocPaths: z.array(RepoRelativeAllowPathSchema).optional(),
   })
   .superRefine((patch, ctx) => {

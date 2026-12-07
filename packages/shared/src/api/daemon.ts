@@ -51,6 +51,7 @@ export const HealthResponseSchema = z.object({
   sqliteWal: z.boolean(),
   supervisorBackend: ProcessBackendSchema,
   latestSeqId: NonNegativeSafeIntSchema,
+  daemonInstanceId: NonEmptyStringSchema.optional(),
 });
 export type HealthResponse = z.infer<typeof HealthResponseSchema>;
 

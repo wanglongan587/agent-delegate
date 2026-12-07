@@ -21,7 +21,7 @@
     "clean": "node --input-type=module -e \"import { rmSync } from 'node:fs'; rmSync('dist', { recursive: true, force: true });\"",
     "build": "tsc -b tsconfig.json && tsc -b tsconfig.test.json",
     "typecheck": "tsc -b tsconfig.json && tsc -b tsconfig.test.json",
-    "test": "pnpm run build && node --disable-warning=ExperimentalWarning --test 'dist/**/*.test.js'"
+    "test": "pnpm run build && node ../../scripts/run-tests.mjs"
   },
   "dependencies": {
     "zod": "^3.25.76"

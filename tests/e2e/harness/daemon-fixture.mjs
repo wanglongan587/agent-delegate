@@ -33,6 +33,9 @@ function buildDaemonEnv({
 
   if (fakeHome) {
     cleanBase.HOME = fakeHome;
+    if (process.platform === 'win32') {
+      cleanBase.USERPROFILE = fakeHome;
+    }
   }
   if (stateDir && !omitStateDirEnv) {
     cleanBase.AGENT_DELEGATE_STATE_DIR = stateDir;
@@ -124,7 +127,7 @@ export async function startDaemon(options = {}) {
   let spawnCmd = process.execPath;
   let spawnArgs = ['--disable-warning=ExperimentalWarning', entrypointBin, ...cliArgs];
 
-  if (umask !== undefined && umask !== null) {
+  if (umask !== undefined && umask !== null && process.platform !== 'win32') {
     const octalStr = typeof umask === 'number' ? umask.toString(8).padStart(4, '0') : String(umask);
     spawnCmd = '/bin/sh';
     spawnArgs = [
@@ -223,7 +226,9 @@ export async function startDaemon(options = {}) {
     resolveExit(exitInfo);
   });
 
-  const deadline = Date.now() + startupTimeoutMs;
+  const startedAt = Date.now();
+  const deadline = startedAt + startupTimeoutMs;
+  let pollTick = 0;
   while (Date.now() < deadline) {
     if (exitInfo || childExitInfo) {
       if (!exitInfo) {
@@ -250,7 +255,10 @@ export async function startDaemon(options = {}) {
       break;
     }
 
-    if (effectiveStateDir) {
+    pollTick += 1;
+    // Defer polling daemon.json until stdout readiness has had ample time,
+    // avoiding Windows read-lock EPERM contention during writePrivateFileAtomic rename.
+    if (effectiveStateDir && Date.now() - startedAt >= 2_500 && pollTick % 8 === 0) {
       const daemonJsonPath = path.join(effectiveStateDir, 'daemon.json');
       if (fs.existsSync(daemonJsonPath)) {
         try {
@@ -364,7 +372,9 @@ export async function startDaemon(options = {}) {
         tracker,
         ...cliOpts,
         env: {
-          ...(fakeHome ? { HOME: fakeHome } : {}),
+          ...(fakeHome
+            ? { HOME: fakeHome, ...(process.platform === 'win32' ? { USERPROFILE: fakeHome } : {}) }
+            : {}),
           ...(cliOpts.env || {}),
         },
       });
@@ -376,7 +386,9 @@ export async function startDaemon(options = {}) {
         tracker,
         ...cliOpts,
         env: {
-          ...(fakeHome ? { HOME: fakeHome } : {}),
+          ...(fakeHome
+            ? { HOME: fakeHome, ...(process.platform === 'win32' ? { USERPROFILE: fakeHome } : {}) }
+            : {}),
           ...(cliOpts.env || {}),
         },
       });

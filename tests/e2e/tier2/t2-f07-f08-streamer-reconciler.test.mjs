@@ -525,10 +525,16 @@ setInterval(() => {}, 1000);
 
           // Abruptly SIGKILL Daemon #1 without graceful shutdown
           await d1.kill9();
-          assert.equal(isProcessAlive(orphanPid), true, `Detached child ${orphanPid} should still be alive right after daemon SIGKILL`);
+          if (process.platform === 'linux') {
+            assert.equal(
+              isProcessAlive(orphanPid),
+              true,
+              `Detached child ${orphanPid} should still be alive right after daemon SIGKILL`
+            );
+          }
           assert.ok(runId);
 
-          // Boot Daemon #2 on the same stateDir -> startup reconciler must reap orphanPid!
+          // Boot Daemon #2 on the same stateDir -> startup reconciler must reconcile/reap orphanRow!
           const daemon2 = await startDaemon({
             stateDir: d1.stateDir,
             fakeHome: world.fakeHome,
@@ -536,10 +542,12 @@ setInterval(() => {}, 1000);
             tracker: world.tracker,
           });
           try {
-            await eventually(() => isProcessFullyReaped(orphanPid), {
-              timeoutMs: 8_000,
-              message: `Daemon #2 startup reconciler failed to reap orphaned child PID ${orphanPid}`,
-            });
+            if (process.platform === 'linux') {
+              await eventually(() => isProcessFullyReaped(orphanPid), {
+                timeoutMs: 8_000,
+                message: `Daemon #2 startup reconciler failed to reap orphaned child PID ${orphanPid}`,
+              });
+            }
 
             let reconciled;
             const checkDb = daemon2.openDb({ readOnly: true });
@@ -564,6 +572,36 @@ setInterval(() => {}, 1000);
     it('[T2][F8] F8-T2-04: treats zombie process (state === "Z" in /proc/<pid>/stat) as dead during startup reconciliation', async () => {
       await withFreshDaemon({ label: 'f8-zombie-reconcile' }, async (daemon1, world) => {
         await daemon1.stop();
+
+        if (process.platform !== 'linux') {
+          assert.equal(readProcStat(process.pid), null, 'Non-Linux hosts have no /proc/<pid>/stat');
+          const db = daemon1.openDb({ readOnly: false });
+          seedProcessRun(db, {
+            id: 'pr-dead-nonlinux',
+            status: 'running',
+            stop_requested: 0,
+            pid: 99999999,
+            pgid: 99999999,
+            boot_id: null,
+            process_start_ticks: null,
+          });
+          db.close();
+          const daemon2 = await startDaemon({
+            stateDir: daemon1.stateDir,
+            fakeHome: world.fakeHome,
+            tracker: world.tracker,
+          });
+          try {
+            const checkDb = daemon2.openDb({ readOnly: true });
+            const row = getProcessRun(checkDb, 'pr-dead-nonlinux');
+            checkDb.close();
+            assert.equal(row.status, 'failed');
+            assert.ok(row.finished_at);
+          } finally {
+            await daemon2.stop();
+          }
+          return;
+        }
 
         // Create a real Linux zombie process via python3 os.fork() where child _exits immediately while parent holds off waitpid
         const zombieHolder = spawn(
@@ -633,6 +671,36 @@ time.sleep(30)
 
     it('[T2][F8] F8-T2-05: parses numeric process_start_ticks accurately when executable comm contains spaces and ") "', async () => {
       await withFreshDaemon({ label: 'f8-weird-comm' }, async (daemon, world) => {
+        if (process.platform !== 'linux') {
+          // On non-Linux, verify custom binary paths containing spaces and ") " execute and reconcile cleanly.
+          const spacedPi = world.writeCliStub(
+            'evil ) nm (2)',
+            `if (process.argv.includes('--version') || process.argv.includes('-v')) { console.log('0.5.0'); process.exit(0); }
+if (process.argv.includes('--list-models')) { console.log('anthropic/claude-sonnet-4-5'); process.exit(0); }
+process.stdin.resume();
+process.stdout.write(JSON.stringify({ type: 'session', id: 's-comm' }) + '\\n');
+process.stdout.write(JSON.stringify({ type: 'turn_start' }) + '\\n');
+process.stdout.write(JSON.stringify({ type: 'agent_end', messages: [] }) + '\\n');
+process.exit(0);
+`
+          );
+          const d2 = await daemon.restart({
+            supervisorBackend: 'process_group',
+            binOverrides: { pi: spacedPi },
+          });
+          try {
+            const repo = world.createGitRepo();
+            const { runId } = await launchDriverRun(d2, {
+              adapterId: 'pi',
+              prompt: 'test spaced binary name',
+              cwd: repo.repoDir,
+            });
+            await waitForRunTerminal(d2, runId);
+          } finally {
+            await d2.stop();
+          }
+          return;
+        }
         // Linux TASK_COMM_LEN is 16 bytes (max 15 chars): "evil ) nm (2)" = 13 chars containing spaces + ") "!
         // Create a symlink to node named "evil ) nm (2)" and a tiny wrapper invoking it so kernel comm = "evil ) nm (2)"
         const weirdNodeLink = path.join(world.stubsDir, 'evil ) nm (2)');

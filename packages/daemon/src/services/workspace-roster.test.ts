@@ -32,8 +32,26 @@ import { DaemonServiceError } from './service-errors.js';
 import { WorkspaceService } from './workspace-service.js';
 import { WorktreeManager } from '../planner/worktree-manager.js';
 
+const DIR_SYMLINK_TYPE: 'dir' | 'junction' = isPosixPlatform() ? 'dir' : 'junction';
+
+function canCreateFileSymlinks(): boolean {
+  if (isPosixPlatform()) {
+    return true;
+  }
+  const probeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-sym-probe-'));
+  try {
+    fs.writeFileSync(path.join(probeDir, 'target'), '1', 'utf8');
+    fs.symlinkSync(path.join(probeDir, 'target'), path.join(probeDir, 'link'));
+    return true;
+  } catch {
+    return false;
+  } finally {
+    fs.rmSync(probeDir, { recursive: true, force: true });
+  }
+}
+
 function makeTempDir(prefix: string): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  return fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
 }
 
 function getPosixMode(targetPath: string): number {
@@ -50,6 +68,7 @@ function runGit(cwd: string, args: readonly string[]): string {
 function initGitRepo(repoDir: string, options?: { unborn?: boolean; branch?: string }): string {
   fs.mkdirSync(repoDir, { recursive: true });
   execFileSync('git', ['init', repoDir], { stdio: ['ignore', 'pipe', 'pipe'] });
+  runGit(repoDir, ['config', 'core.autocrlf', 'false']);
   runGit(repoDir, ['config', 'user.email', 'test@example.com']);
   runGit(repoDir, ['config', 'user.name', 'Test User']);
   const branch = options?.branch ?? 'main';
@@ -59,7 +78,7 @@ function initGitRepo(repoDir: string, options?: { unborn?: boolean; branch?: str
     runGit(repoDir, ['add', 'README.md']);
     runGit(repoDir, ['commit', '-m', 'Initial commit']);
   }
-  return fs.realpathSync(repoDir);
+  return fs.realpathSync.native(repoDir);
 }
 
 describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
@@ -159,24 +178,26 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
     it('rejects symlinks (O_NOFOLLOW) and non-regular files on read, write, and remove', () => {
       const targetFile = path.join(rootDir, 'outside.md');
       fs.writeFileSync(targetFile, 'secret outside', 'utf8');
-      const symlinkPath = resolveWorkspaceMemoryPath(statePaths, 'ws_sym_1');
-      fs.symlinkSync(targetFile, symlinkPath);
+      if (canCreateFileSymlinks()) {
+        const symlinkPath = resolveWorkspaceMemoryPath(statePaths, 'ws_sym_1');
+        fs.symlinkSync(targetFile, symlinkPath);
 
-      assert.throws(
-        () => readMarkdownMemory(symlinkPath),
-        (err: unknown) =>
-          err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
-      );
-      assert.throws(
-        () => writeMarkdownMemory(symlinkPath, 'overwrite attempt'),
-        (err: unknown) =>
-          err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
-      );
-      assert.throws(
-        () => removeMemoryFileIfPresent(symlinkPath, statePaths.workspaceMemoriesDir),
-        (err: unknown) =>
-          err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
-      );
+        assert.throws(
+          () => readMarkdownMemory(symlinkPath),
+          (err: unknown) =>
+            err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
+        );
+        assert.throws(
+          () => writeMarkdownMemory(symlinkPath, 'overwrite attempt'),
+          (err: unknown) =>
+            err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
+        );
+        assert.throws(
+          () => removeMemoryFileIfPresent(symlinkPath, statePaths.workspaceMemoriesDir),
+          (err: unknown) =>
+            err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
+        );
+      }
 
       // Escaping expectedParentDir is rejected
       assert.throws(
@@ -331,20 +352,100 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
           err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'INVALID_REPO',
       );
 
-      // Broken symlink
+      // Broken symlink (directory junction on Windows works unprivileged)
       const brokenLink = path.join(rootDir, 'broken-repo-link');
-      fs.symlinkSync(path.join(rootDir, 'missing-target'), brokenLink);
+      fs.symlinkSync(path.join(rootDir, 'missing-target'), brokenLink, DIR_SYMLINK_TYPE);
       assert.throws(
         () => service.createWorkspace({ name: 'BrokenLink', repoPath: brokenLink }),
         (err: unknown) =>
           err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'INVALID_REPO',
       );
 
-      // Real directory that is NOT a git repo
+      // Real directory that is NOT a git repo (legacy { name, repoPath } without path or kind: 'folder') -> 400 NOT_A_GIT_REPO
       const plainDir = path.join(rootDir, 'plain-dir');
       fs.mkdirSync(plainDir);
       assert.throws(
         () => service.createWorkspace({ name: 'PlainDir', repoPath: plainDir }),
+        (err: unknown) =>
+          err instanceof DaemonServiceError &&
+          err.statusCode === 400 &&
+          err.code === 'NOT_A_GIT_REPO' &&
+          !err.message.includes(rootDir) &&
+          !JSON.stringify(err.details ?? {}).includes(rootDir),
+      );
+
+      // AD-27: Verify INVALID_REPO errors also redact absolute host paths from message & details
+      assert.throws(
+        () => service.createWorkspace({ name: 'MissingRedacted', repoPath: path.join(rootDir, 'secret-missing') }),
+        (err: unknown) =>
+          err instanceof DaemonServiceError &&
+          err.statusCode === 400 &&
+          err.code === 'INVALID_REPO' &&
+          err.message.includes('secret-missing') &&
+          !err.message.includes(rootDir) &&
+          !JSON.stringify(err.details ?? {}).includes(rootDir),
+      );
+    });
+
+    it('supports zero-config { path } import for Git repos (.worktreeinclude + docs) and non-Git folder workspaces', () => {
+      // 1. Zero-config Git repo import with .worktreeinclude + AGENTS.md + CLAUDE.md
+      const gitRepoDir = initGitRepo(path.join(rootDir, 'zero-git-repo'), { branch: 'main' });
+      fs.writeFileSync(
+        path.join(gitRepoDir, '.worktreeinclude'),
+        '# Local env\r\n.env.local\r\n\r\npackages/app/.env\r\n',
+        'utf8',
+      );
+      fs.writeFileSync(path.join(gitRepoDir, 'AGENTS.md'), '# Agents\n', 'utf8');
+      fs.writeFileSync(path.join(gitRepoDir, 'CLAUDE.md'), '# Claude\n', 'utf8');
+
+      const gitWs = service.createWorkspace({ path: gitRepoDir });
+      assert.equal(gitWs.kind, 'git');
+      assert.equal(gitWs.name, 'zero-git-repo');
+      assert.equal(gitWs.repoPath, gitRepoDir);
+      assert.equal(gitWs.defaultBranch, 'main');
+      assert.deepEqual(gitWs.worktreeInclude, ['.env.local', 'packages/app/.env']);
+      assert.deepEqual(gitWs.linkedRepoDocPaths, ['AGENTS.md', 'CLAUDE.md']);
+
+      // Rejects traversal in .worktreeinclude
+      const badIncludeRepo = initGitRepo(path.join(rootDir, 'bad-include-repo'), { branch: 'main' });
+      fs.writeFileSync(path.join(badIncludeRepo, '.worktreeinclude'), '../secret.env\n', 'utf8');
+      assert.throws(
+        () => service.createWorkspace({ path: badIncludeRepo }),
+        (err: unknown) =>
+          err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'INVALID_PATH',
+      );
+
+      // 2. Zero-config non-Git office folder import
+      const officeDirRaw = path.join(rootDir, 'office-docs');
+      fs.mkdirSync(officeDirRaw, { recursive: true });
+      const officeDir = fs.realpathSync.native(officeDirRaw);
+      fs.writeFileSync(path.join(officeDir, 'CLAUDE.md'), '# Office Guidelines\n', 'utf8');
+
+      const folderWs = service.createWorkspace({ path: officeDir });
+      assert.equal(folderWs.kind, 'folder');
+      assert.equal(folderWs.name, 'office-docs');
+      assert.equal(folderWs.repoPath, officeDir);
+      assert.equal(folderWs.defaultBranch, null);
+      assert.equal(folderWs.worktreeInitHook, null);
+      assert.deepEqual(folderWs.worktreeInclude, []);
+      assert.deepEqual(folderWs.linkedRepoDocPaths, ['CLAUDE.md']);
+
+      // Name-only PATCH on folder workspace succeeds cleanly
+      const renamedFolder = service.updateWorkspace(folderWs.id, { name: 'Q4 Specs' });
+      assert.equal(renamedFolder.kind, 'folder');
+      assert.equal(renamedFolder.name, 'Q4 Specs');
+      assert.equal(renamedFolder.defaultBranch, null);
+
+      // syncWorkspaceMemory still rejects folder workspace with NOT_A_GIT_REPO
+      assert.throws(
+        () => service.syncWorkspaceMemory(folderWs.id, { direction: 'from_repo' }),
+        (err: unknown) =>
+          err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'NOT_A_GIT_REPO',
+      );
+
+      // Explicit kind: 'git' on non-Git folder rejects with 400 NOT_A_GIT_REPO
+      assert.throws(
+        () => service.createWorkspace({ path: officeDir, kind: 'git' }),
         (err: unknown) =>
           err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'NOT_A_GIT_REPO',
       );
@@ -382,6 +483,51 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
       const reattached = service.updateWorkspace(ws.id, { repoPath: repoDir });
       assert.equal(reattached.repoPath, repoDir);
       assert.equal(reattached.defaultBranch, 'main');
+      assert.equal(reattached.kind, 'git');
+
+      // Enforces kind === 'virtual' <=> repoPath === null consistently when patch.kind is passed
+      assert.throws(
+        () => service.updateWorkspace(ws.id, { kind: 'virtual' }),
+        (err: unknown) =>
+          err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'INVALID_BODY',
+      );
+      assert.throws(
+        () => service.updateWorkspace(ws.id, { kind: 'virtual', repoPath: repoDir }),
+        (err: unknown) =>
+          err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'INVALID_BODY',
+      );
+      assert.throws(
+        () =>
+          service.updateWorkspace(ws.id, {
+            kind: 'git',
+            repoPath: null,
+            defaultBranch: null,
+            worktreeInitHook: null,
+            linkedRepoDocPaths: [],
+          }),
+        (err: unknown) =>
+          err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'INVALID_BODY',
+      );
+
+      const virtualized = service.updateWorkspace(ws.id, {
+        kind: 'virtual',
+        repoPath: null,
+        defaultBranch: null,
+        worktreeInitHook: null,
+        linkedRepoDocPaths: [],
+      });
+      assert.equal(virtualized.kind, 'virtual');
+      assert.equal(virtualized.repoPath, null);
+      assert.throws(
+        () => service.updateWorkspace(ws.id, { kind: 'folder' }),
+        (err: unknown) =>
+          err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'INVALID_BODY',
+      );
+      assert.throws(
+        () => service.updateWorkspace(ws.id, { kind: 'git' }),
+        (err: unknown) =>
+          err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'INVALID_BODY',
+      );
     });
 
     it('reads, updates, and syncs WorkspaceMemory (from_repo & to_repo) with symlink containment & 1 MiB checks', () => {
@@ -493,38 +639,40 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
           err.code === 'MEMORY_TOO_LARGE',
       );
 
-      // Symlink file escape rejection
-      const outsideSecret = path.join(rootDir, 'outside-secret.md');
-      fs.writeFileSync(outsideSecret, 'TOP SECRET', 'utf8');
-      fs.symlinkSync(outsideSecret, path.join(repoDir, 'ESCAPE.md'));
-      assert.throws(
-        () =>
-          service.syncWorkspaceMemory(ws.id, {
-            direction: 'from_repo',
-            repoDocPath: 'ESCAPE.md',
-          }),
-        (err: unknown) =>
-          err instanceof DaemonServiceError &&
-          err.statusCode === 400 &&
-          err.code === 'SYMLINK_REJECTED',
-      );
-      assert.throws(
-        () =>
-          service.syncWorkspaceMemory(ws.id, {
-            direction: 'to_repo',
-            repoDocPath: 'ESCAPE.md',
-          }),
-        (err: unknown) =>
-          err instanceof DaemonServiceError &&
-          err.statusCode === 400 &&
-          err.code === 'SYMLINK_REJECTED',
-      );
+      // Symlink file escape rejection (requires file symlink privilege on Windows)
+      if (canCreateFileSymlinks()) {
+        const outsideSecret = path.join(rootDir, 'outside-secret.md');
+        fs.writeFileSync(outsideSecret, 'TOP SECRET', 'utf8');
+        fs.symlinkSync(outsideSecret, path.join(repoDir, 'ESCAPE.md'));
+        assert.throws(
+          () =>
+            service.syncWorkspaceMemory(ws.id, {
+              direction: 'from_repo',
+              repoDocPath: 'ESCAPE.md',
+            }),
+          (err: unknown) =>
+            err instanceof DaemonServiceError &&
+            err.statusCode === 400 &&
+            err.code === 'SYMLINK_REJECTED',
+        );
+        assert.throws(
+          () =>
+            service.syncWorkspaceMemory(ws.id, {
+              direction: 'to_repo',
+              repoDocPath: 'ESCAPE.md',
+            }),
+          (err: unknown) =>
+            err instanceof DaemonServiceError &&
+            err.statusCode === 400 &&
+            err.code === 'SYMLINK_REJECTED',
+        );
+      }
 
       // Symlink intermediate dir escape rejection
       const outsideDir = path.join(rootDir, 'outside-dir');
       fs.mkdirSync(outsideDir);
       fs.writeFileSync(path.join(outsideDir, 'AGENTS.md'), 'escaped', 'utf8');
-      fs.symlinkSync(outsideDir, path.join(repoDir, 'symdir'));
+      fs.symlinkSync(outsideDir, path.join(repoDir, 'symdir'), DIR_SYMLINK_TYPE);
       assert.throws(
         () =>
           service.syncWorkspaceMemory(ws.id, {
@@ -763,9 +911,13 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
           err.code === 'INVALID_MCP_REF',
       );
 
-      // Valid creation deduplicates skillIds and initializes 0600 memo
+      // Valid creation deduplicates skillIds, persists v4 metadata, and initializes 0600 memo
       const created = rosterService.createAgent({
         displayName: 'Lead Coder',
+        monogram: 'LC',
+        domain: 'office',
+        canDelegate: true,
+        reasoningEffort: 'high',
         adapterId: 'codex',
         model: 'gpt-5',
         specialtySummary: 'Backend & SQLite',
@@ -774,6 +926,10 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
         mcpRefs: [{ id: 'docs', transport: 'streamable_http', url: 'https://docs.example.com/mcp' }],
       });
       assert.equal(created.id, 'agent_test_1');
+      assert.equal(created.monogram, 'LC');
+      assert.equal(created.domain, 'office');
+      assert.equal(created.canDelegate, true);
+      assert.equal(created.reasoningEffort, 'high');
       assert.deepEqual(created.skillIds, [skillA.id]);
       assert.equal(created.memoPath, resolveAgentMemoryPath(statePaths, created.id));
       assert.equal(fs.existsSync(created.memoPath!), true);
@@ -797,9 +953,17 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
 
       const updated = rosterService.updateAgent(created.id, {
         displayName: 'Principal Coder',
+        monogram: 'PC',
+        domain: 'engineering',
+        canDelegate: false,
+        reasoningEffort: 'medium',
         enabled: false,
       });
       assert.equal(updated.displayName, 'Principal Coder');
+      assert.equal(updated.monogram, 'PC');
+      assert.equal(updated.domain, 'engineering');
+      assert.equal(updated.canDelegate, false);
+      assert.equal(updated.reasoningEffort, 'medium');
       assert.equal(updated.enabled, false);
 
       const deleted = rosterService.deleteAgent(second.id);
@@ -983,20 +1147,22 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
       );
 
       // Symlink replacement rejected on getAgentMemo & updateAgentMemo
-      fs.unlinkSync(updated.filePath);
-      const outside = path.join(rootDir, 'outside-memo.md');
-      fs.writeFileSync(outside, 'leak', 'utf8');
-      fs.symlinkSync(outside, updated.filePath);
-      assert.throws(
-        () => rosterService.getAgentMemo(agent.id),
-        (err: unknown) =>
-          err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
-      );
-      assert.throws(
-        () => rosterService.updateAgentMemo(agent.id, { contentMarkdown: 'bad' }),
-        (err: unknown) =>
-          err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
-      );
+      if (canCreateFileSymlinks()) {
+        fs.unlinkSync(updated.filePath);
+        const outside = path.join(rootDir, 'outside-memo.md');
+        fs.writeFileSync(outside, 'leak', 'utf8');
+        fs.symlinkSync(outside, updated.filePath);
+        assert.throws(
+          () => rosterService.getAgentMemo(agent.id),
+          (err: unknown) =>
+            err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
+        );
+        assert.throws(
+          () => rosterService.updateAgentMemo(agent.id, { contentMarkdown: 'bad' }),
+          (err: unknown) =>
+            err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
+        );
+      }
 
       const memoEvents = eventBus
         .listEventsAfter(0)

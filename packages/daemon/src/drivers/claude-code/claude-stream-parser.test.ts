@@ -254,4 +254,65 @@ describe('ClaudeStreamParser (pure mapping unit tests)', () => {
     assert.deepEqual(p.ingest(jsonFrame({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'input_json_delta', partial_json: '{}' } } }), CTX), []);
     assert.equal(p.snapshot().malformedLines, 0);
   });
+
+  it('AD-16 consumeSteerResult clears intermediate result, preserves session id & text, and allows Turn 2 result', () => {
+    const p = new ClaudeStreamParser();
+    p.ingest(
+      jsonFrame({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'QA-A-START' } } }),
+      CTX,
+    );
+    p.ingest(
+      jsonFrame({
+        type: 'result',
+        subtype: 'success',
+        is_error: false,
+        duration_ms: 12,
+        num_turns: 1,
+        result: 'QA-A-START',
+        session_id: 'claude_sess_steer_1',
+        usage: { input_tokens: 10, output_tokens: 5 },
+      }),
+      CTX,
+    );
+    assert.ok(p.snapshot().result !== null);
+
+    const consumed = p.consumeSteerResult();
+    assert.ok(consumed !== null);
+    assert.equal(consumed.result, 'QA-A-START');
+    assert.equal(p.snapshot().result, null);
+    assert.equal(p.snapshot().initSessionId, 'claude_sess_steer_1');
+    assert.equal(p.nativeSessionId(), 'claude_sess_steer_1');
+    assert.equal(p.consumedSteerResultCount(), 1);
+    assert.equal(p.snapshot().sawTextDeltaForMessage, false);
+
+    // Turn 2 assistant fallback + result still emits and completes cleanly
+    const t2Events = p.ingest(
+      jsonFrame({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'QA-B-FINAL' }] } }),
+      CTX,
+    );
+    assert.deepEqual(types(t2Events), ['text_delta']);
+    p.ingest(
+      jsonFrame({
+        type: 'result',
+        subtype: 'success',
+        is_error: false,
+        duration_ms: 20,
+        num_turns: 2,
+        result: 'QA-B-FINAL',
+        session_id: 'claude_sess_steer_1',
+        usage: { input_tokens: 15, output_tokens: 8 },
+      }),
+      CTX,
+    );
+    assert.equal(p.snapshot().text, 'QA-A-STARTQA-B-FINAL');
+    assert.equal(p.snapshot().result?.result, 'QA-B-FINAL');
+
+    // restoreSteerResult restores when an optimistic steer fails before Turn 2 arrives
+    const p2 = new ClaudeStreamParser();
+    p2.ingest(jsonFrame({ type: 'result', subtype: 'success', is_error: false, result: 'Turn1', session_id: 'claude_sess_r' }), CTX);
+    const c2 = p2.consumeSteerResult()!;
+    assert.equal(p2.snapshot().result, null);
+    p2.restoreSteerResult(c2);
+    assert.equal(p2.snapshot().result?.result, 'Turn1');
+  });
 });

@@ -8,6 +8,7 @@ import {
   assertCleanCliResult,
   assertMode,
   assertRawLogPointerSlice,
+  assertSandboxAuthMounted,
   collectTextDeltas,
   connectBrowserWs,
   createSkillFixture,
@@ -162,7 +163,7 @@ describe('[T1] Claude Code & Codex CLI Drivers (F16-F17)', () => {
           adapterId: 'claude-code',
           prompt: '[scenario:permission-hang] approve tool',
           cwd: repo.repoDir,
-          trustMode: 'sandbox_smart',
+          trustMode: 'strict',
           allowPaths: ['allowed'],
         });
 
@@ -496,14 +497,13 @@ describe('[T1] Claude Code & Codex CLI Drivers (F16-F17)', () => {
             assert.equal(String(v).includes(masterToken), false, 'Child env must not contain master daemon_token');
           }
 
-          const authLinkPath = path.join(codexHome, 'auth.json');
-          assert.equal(fs.lstatSync(authLinkPath).isSymbolicLink(), true, 'CODEX_HOME/auth.json must be a symlink');
-          assert.equal(
-            fs.realpathSync(authLinkPath),
-            fs.realpathSync(path.join(world.fakeHome, '.codex/auth.json'))
-          );
-
           const walked = walkSandboxEntries(daemon.stateDir, sessionId);
+          assertSandboxAuthMounted(
+            walked,
+            path.join(world.fakeHome, '.codex/auth.json'),
+            'auth.json',
+            'CODEX_HOME/auth.json'
+          );
           assert.ok(
             walked.files.some((f) => f.name === 'config.toml'),
             `Expected config.toml inside sandbox: ${JSON.stringify(walked.files.map((f) => f.relPath))}`
@@ -575,7 +575,7 @@ describe('[T1] Claude Code & Codex CLI Drivers (F16-F17)', () => {
         adapterId: 'codex',
         prompt: '[scenario:permission-hang] approve codex command',
         cwd: repo.repoDir,
-        trustMode: 'sandbox_smart',
+        trustMode: 'strict',
         allowPaths: ['allowed'],
       });
 

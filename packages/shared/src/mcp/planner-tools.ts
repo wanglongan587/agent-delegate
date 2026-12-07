@@ -3,6 +3,7 @@ import { EphemeralAgentSpecSchema } from '../domain/agents.js';
 import {
   AdapterIdSchema,
   ExecutionPlanStatusSchema,
+  IsolationModeSchema,
   ReviewSubtaskVerdictSchema,
   RosterAvailabilityStatusSchema,
   SubtaskStatusSchema,
@@ -20,7 +21,7 @@ import { DriverCapabilitiesSchema } from '../drivers/capabilities.js';
 import { validateSubtaskDag } from './dag-validation.js';
 
 /**
- * Authoritative 6 Planner-only MCP Tool Names (strictly hidden from executor and group_member tokens).
+ * Authoritative 7 Planner-only MCP Tool Names (strictly hidden from executor and group_member tokens).
  */
 export const PLANNER_MCP_TOOLS = {
   LIST_ROSTER_AGENTS: 'list_roster_agents',
@@ -29,6 +30,7 @@ export const PLANNER_MCP_TOOLS = {
   INSPECT_SUBTASK: 'inspect_subtask',
   REVIEW_SUBTASK: 'review_subtask',
   SUBMIT_FINAL_DELIVERY: 'submit_final_delivery',
+  DELEGATE_SUBTASK: 'delegate_subtask',
 } as const;
 
 export const PLANNER_MCP_TOOL_NAMES = [
@@ -38,6 +40,7 @@ export const PLANNER_MCP_TOOL_NAMES = [
   PLANNER_MCP_TOOLS.INSPECT_SUBTASK,
   PLANNER_MCP_TOOLS.REVIEW_SUBTASK,
   PLANNER_MCP_TOOLS.SUBMIT_FINAL_DELIVERY,
+  PLANNER_MCP_TOOLS.DELEGATE_SUBTASK,
 ] as const;
 
 export const PlannerMcpToolNameSchema = z.enum(PLANNER_MCP_TOOL_NAMES);
@@ -644,3 +647,26 @@ export const SubmitFinalDeliveryOutputSchema = z.object({
   turnDirective: z.literal('delivery_submitted'),
 });
 export type SubmitFinalDeliveryOutput = z.infer<typeof SubmitFinalDeliveryOutputSchema>;
+
+// 7. delegate_subtask
+export const DelegateSubtaskInputSchema = z.object({
+  title: NonEmptyStringSchema,
+  prompt: NonEmptyStringSchema,
+  assigneeRosterId: EntityIdSchema,
+  allowPaths: z.array(RepoRelativeAllowPathSchema).default([]),
+  isolationPreference: IsolationModeSchema.default('worktree'),
+  verifyCommand: NonEmptyStringSchema.optional(),
+  parentContextSummary: z.string().max(4000).optional(),
+});
+export type DelegateSubtaskInput = z.infer<typeof DelegateSubtaskInputSchema>;
+
+export const DelegateSubtaskOutputSchema = z.object({
+  delegationId: EntityIdSchema,
+  subtaskId: EntityIdSchema,
+  status: SubtaskStatusSchema,
+  assigneeRosterId: EntityIdSchema,
+  isolationUsed: IsolationModeSchema,
+  summary: NonEmptyStringSchema,
+  worktreePath: NonEmptyStringSchema.nullable().optional(),
+});
+export type DelegateSubtaskOutput = z.infer<typeof DelegateSubtaskOutputSchema>;

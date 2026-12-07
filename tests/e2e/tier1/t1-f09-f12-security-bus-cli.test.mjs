@@ -690,7 +690,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
           {
             omitStateDirFlag: true,
             nodeArgs: ['--disable-warning=ExperimentalWarning'],
-            env: { HOME: world.fakeHome },
+            env: {
+              HOME: world.fakeHome,
+              ...(process.platform === 'win32' ? { USERPROFILE: world.fakeHome } : {}),
+            },
             tracker: world.tracker,
           }
         );
@@ -704,9 +707,23 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
         assertMode(path.join(world.stateDir, 'daemon.json'), 0o600, 'daemon.json during serve');
 
-        proc.kill('SIGTERM');
-        const exit = await proc.waitForExit(5000);
-        assert.equal(exit.exitCode, 0, `Expected exit 0 on SIGTERM, got ${exit.exitCode}: ${exit.stderr}`);
+        if (process.platform === 'win32') {
+          const stopRes = await runCli(
+            ['daemon', 'stop', '--state-dir', world.stateDir, '--json'],
+            {
+              omitStateDirFlag: true,
+              env: { HOME: world.fakeHome, USERPROFILE: world.fakeHome },
+              tracker: world.tracker,
+            }
+          );
+          assertCleanCliResult(stopRes, { expectedExit: 0 });
+          const exit = await proc.waitForExit(5000);
+          assert.equal(exit.exitCode, 0, `Expected exit 0 on daemon stop, got ${exit.exitCode}: ${exit.stderr}`);
+        } else {
+          proc.kill('SIGTERM');
+          const exit = await proc.waitForExit(5000);
+          assert.equal(exit.exitCode, 0, `Expected exit 0 on SIGTERM, got ${exit.exitCode}: ${exit.stderr}`);
+        }
       } finally {
         await world.cleanup();
       }
@@ -719,7 +736,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
           ['daemon', 'start', '--port', '0', '--state-dir', world.stateDir, '--json'],
           {
             omitStateDirFlag: true,
-            env: { HOME: world.fakeHome },
+            env: {
+              HOME: world.fakeHome,
+              ...(process.platform === 'win32' ? { USERPROFILE: world.fakeHome } : {}),
+            },
             tracker: world.tracker,
           }
         );

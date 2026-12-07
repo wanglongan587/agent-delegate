@@ -92,7 +92,7 @@ export function rawHttpRequest({
   originHeader,
   authorizationHeader,
   body,
-  timeoutMs = 10_000,
+  timeoutMs = 25_000,
   tracker,
 } = {}) {
   return new Promise((resolve, reject) => {
@@ -251,7 +251,7 @@ export function openSseStream({
   originHeader,
   authorizationHeader,
   token,
-  timeoutMs = 10_000,
+  timeoutMs = 25_000,
   tracker,
 } = {}) {
   return new Promise((resolve, reject) => {
@@ -537,7 +537,7 @@ export function createDaemonHttpClient({ host = '127.0.0.1', port, getToken, tra
       authorizationHeader,
       hostHeader,
       originHeader,
-      timeoutMs = 10_000,
+      timeoutMs = 25_000,
     } = {}
   ) =>
     rawHttpRequest({

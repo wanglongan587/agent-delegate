@@ -6,6 +6,8 @@ import {
   ApproveToolMcpInputSchema,
   ApproveToolMcpOutputSchema,
   ApproveToolOutputSchema,
+  DelegateSubtaskInputSchema,
+  DelegateSubtaskOutputSchema,
   InspectSubtaskInputSchema,
   InspectSubtaskOutputSchema,
   ListRosterAgentsInputSchema,
@@ -27,8 +29,8 @@ import {
   validateSubtaskDag,
 } from './index.js';
 
-describe('Planner 6 MCP Tools & Deterministic DAG Validators', () => {
-  it('exposes exact 6 Planner MCP tool names cleanly separated from approve_tool', () => {
+describe('Planner 7 MCP Tools & Deterministic DAG Validators', () => {
+  it('exposes exact 7 Planner MCP tool names cleanly separated from approve_tool', () => {
     assert.deepEqual(PLANNER_MCP_TOOL_NAMES, [
       'list_roster_agents',
       'propose_plan',
@@ -36,6 +38,7 @@ describe('Planner 6 MCP Tools & Deterministic DAG Validators', () => {
       'inspect_subtask',
       'review_subtask',
       'submit_final_delivery',
+      'delegate_subtask',
     ]);
     for (const name of PLANNER_MCP_TOOL_NAMES) {
       assert.equal(PlannerMcpToolNameSchema.parse(name), name);
@@ -46,6 +49,7 @@ describe('Planner 6 MCP Tools & Deterministic DAG Validators', () => {
       false,
     );
     assert.equal(PLANNER_MCP_TOOLS.PROPOSE_PLAN, 'propose_plan');
+    assert.equal(PLANNER_MCP_TOOLS.DELEGATE_SUBTASK, 'delegate_subtask');
   });
 
   it('validates list_roster_agents input defaults and output summary schema', () => {
@@ -652,5 +656,58 @@ describe('Planner 6 MCP Tools & Deterministic DAG Validators', () => {
         `Expected ApproveToolOutputSchema to reject: ${JSON.stringify(badApprove)}`,
       );
     }
+  });
+
+  it('validates delegate_subtask input & output schemas', () => {
+    const parsedInput = DelegateSubtaskInputSchema.parse({
+      title: 'Fix Windows process cleanup',
+      prompt: 'Call stopWin32ProcessTree on timeout.',
+      assigneeRosterId: 'preset_backend_executor',
+      allowPaths: ['packages/daemon/src/planner/'],
+      verifyCommand: 'pnpm --filter @agent-delegate/daemon test',
+      parentContextSummary: 'Discussed in #main-planner.',
+    });
+    assert.deepEqual(parsedInput.allowPaths, ['packages/daemon/src/planner']);
+    assert.equal(parsedInput.isolationPreference, 'worktree');
+
+    const parsedMinimal = DelegateSubtaskInputSchema.parse({
+      title: 'Quick audit',
+      prompt: 'Check diff',
+      assigneeRosterId: 'preset_code_reviewer',
+      isolationPreference: 'local',
+    });
+    assert.deepEqual(parsedMinimal.allowPaths, []);
+    assert.equal(parsedMinimal.isolationPreference, 'local');
+
+    assert.equal(
+      DelegateSubtaskInputSchema.safeParse({
+        title: 'Too long context',
+        prompt: 'Do work',
+        assigneeRosterId: 'preset_backend_executor',
+        parentContextSummary: 'x'.repeat(4001),
+      }).success,
+      false,
+    );
+    assert.equal(
+      DelegateSubtaskInputSchema.safeParse({
+        title: 'Bad allowPath',
+        prompt: 'Do work',
+        assigneeRosterId: 'preset_backend_executor',
+        allowPaths: ['../escape'],
+      }).success,
+      false,
+    );
+
+    const parsedOut = DelegateSubtaskOutputSchema.parse({
+      delegationId: 'del_1',
+      subtaskId: 'sub_1',
+      status: 'awaiting_review',
+      assigneeRosterId: 'preset_backend_executor',
+      isolationUsed: 'worktree',
+      summary: 'Implemented fix and verified tests.',
+      worktreePath: 'D:\\state\\worktrees\\sub_1',
+    });
+    assert.equal(parsedOut.delegationId, 'del_1');
+    assert.equal(parsedOut.isolationUsed, 'worktree');
   });
 });

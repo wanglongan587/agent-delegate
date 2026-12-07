@@ -189,22 +189,26 @@ export async function stopWin32ProcessTree(
     childExited = true;
   });
 
-  const runTaskkill = (args: readonly string[]): Promise<boolean> =>
+  const runTaskkill = (args: readonly string[], timeoutMs: number): Promise<boolean> =>
     new Promise<boolean>((resolve) => {
-      runExec('taskkill', args, { windowsHide: true, timeout: 5000 }, (err) => {
+      runExec('taskkill', args, { windowsHide: true, timeout: timeoutMs }, (err) => {
         resolve(err === null);
       });
     });
 
-  if (safeGraceMs > 0) {
-    await runTaskkill(['/PID', String(pid), '/T']);
-    if (!childExited) {
+  if (safeGraceMs > 0 && !childExited) {
+    const graceDeadline = Date.now() + safeGraceMs;
+    // Budget graceful `taskkill /PID /T` strictly inside `graceMs` so spawning taskkill.exe
+    // never stacks synchronous latency outside the grace window.
+    void runTaskkill(['/PID', String(pid), '/T'], Math.max(1, safeGraceMs));
+    const remaining = Math.max(0, graceDeadline - Date.now());
+    if (remaining > 0 && !childExited) {
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         await Promise.race([
           trackedChildClosed,
           new Promise<void>((resolve) => {
-            timer = setTimeout(resolve, safeGraceMs);
+            timer = setTimeout(resolve, remaining);
           }),
         ]);
       } finally {
@@ -216,8 +220,8 @@ export async function stopWin32ProcessTree(
   }
 
   if (!childExited) {
-    const killed = await runTaskkill(['/PID', String(pid), '/T', '/F']);
-    if (!killed) {
+    await runTaskkill(['/PID', String(pid), '/T', '/F'], 1200);
+    if (!childExited) {
       killFn(pid, 'SIGKILL');
     }
     if (!childExited) {
@@ -226,7 +230,7 @@ export async function stopWin32ProcessTree(
         await Promise.race([
           trackedChildClosed,
           new Promise<void>((resolve) => {
-            killTimer = setTimeout(resolve, 500);
+            killTimer = setTimeout(resolve, 300);
           }),
         ]);
       } finally {
@@ -785,17 +789,19 @@ export class ProcessSupervisor {
       }
 
       // Wait for child close (bounded fallback in case OS teardown takes a moment).
-      let postKillTimer: ReturnType<typeof setTimeout> | undefined;
-      try {
-        await Promise.race([
-          childClosed,
-          new Promise<void>((resolve) => {
-            postKillTimer = setTimeout(resolve, 2000);
-          }),
-        ]);
-      } finally {
-        if (postKillTimer !== undefined) {
-          clearTimeout(postKillTimer);
+      if (!processExited) {
+        let postKillTimer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          await Promise.race([
+            childClosed,
+            new Promise<void>((resolve) => {
+              postKillTimer = setTimeout(resolve, process.platform === 'win32' ? 500 : 2000);
+            }),
+          ]);
+        } finally {
+          if (postKillTimer !== undefined) {
+            clearTimeout(postKillTimer);
+          }
         }
       }
     };

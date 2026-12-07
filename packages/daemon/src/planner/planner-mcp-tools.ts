@@ -1,6 +1,9 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import {
+  type DelegateSubtaskInput,
+  DelegateSubtaskInputSchema,
+  type DelegateSubtaskOutput,
   EntityIdSchema,
   type EphemeralAgentSpec,
   type ExecutionPlan,
@@ -8,6 +11,7 @@ import {
   type InspectSubtaskOutput,
   type ListRosterAgentsInput,
   type ListRosterAgentsOutput,
+  type PlannerChannel,
   type ProposePlanInput,
   type ProposePlanOutput,
   type ProposedSubtaskSpec,
@@ -47,6 +51,7 @@ import {
   type DagOrchestrator,
   isPlanNonTerminalActiveStatus,
   isSubtaskReadyByDeps,
+  isTier1ExecutionPlan,
 } from './dag-orchestrator.js';
 import type { WorktreeManager } from './worktree-manager.js';
 
@@ -65,8 +70,25 @@ export interface PlannerMcpToolsDeps {
   readonly worktreeManager: WorktreeManager;
   readonly orchestrator: DagOrchestrator;
   readonly doctorService?: DoctorService;
+  readonly onPlanProposed?: (
+    planId: string,
+    context: { readonly plan: ExecutionPlan; readonly channel: PlannerChannel },
+  ) => Promise<void> | void;
   readonly now?: () => string;
   readonly idGenerator?: () => string;
+}
+
+function isNonBlockingDeliveredPrPlan(plan: ExecutionPlan): boolean {
+  return plan.status === 'ready_to_merge' && (plan.prUrl ?? null) !== null;
+}
+
+function isUnstartedAwaitingApprovalPlan(plan: ExecutionPlan): boolean {
+  return (
+    !isTier1ExecutionPlan(plan) &&
+    plan.status === 'awaiting_approval' &&
+    plan.approvedAt === null &&
+    plan.integrationWorktreePath === null
+  );
 }
 
 function formatPlanProposalMessage(plan: ExecutionPlan, subtasks: readonly Subtask[]): string {
@@ -233,7 +255,7 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
         throw new Error('Planner MCP session workspace mismatch.');
       }
 
-      const plannerAgentId = session.agentId ?? channel.plannerAgentId;
+      const plannerAgentId = session.agentId ?? channel.plannerAgentId ?? channel.defaultRoleId;
       if (plannerAgentId === null) {
         throw new Error(`Planner channel "${channel.id}" has no assigned plannerAgentId.`);
       }
@@ -244,19 +266,26 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
       deps.orchestrator.assertPlannerAgentCompatible(plannerAgent);
 
       const existingPlans = deps.executionPlansRepo.listByChannel(channel.id);
-      const blockingPlan = existingPlans.find(
+      const blockingTier2Plan = existingPlans.find(
         (p) =>
+          !isTier1ExecutionPlan(p) &&
           isPlanNonTerminalActiveStatus(p.status) &&
-          !(
-            p.status === 'ready_to_merge' &&
-            (p.prUrl ?? null) !== null &&
-            p.integrationWorktreePath === null
-          ),
+          !isUnstartedAwaitingApprovalPlan(p) &&
+          !isNonBlockingDeliveredPrPlan(p),
       );
-      if (blockingPlan !== undefined) {
+      if (blockingTier2Plan !== undefined) {
         throw new Error(
-          `Planner channel "${channel.id}" already has an active plan "${blockingPlan.id}" in status "${blockingPlan.status}".`,
+          `Planner channel "${channel.id}" already has an active plan "${blockingTier2Plan.id}" in status "${blockingTier2Plan.status}".`,
         );
+      }
+
+      for (const tier1Plan of existingPlans) {
+        if (isTier1ExecutionPlan(tier1Plan) && isPlanNonTerminalActiveStatus(tier1Plan.status)) {
+          await deps.orchestrator.cancelTier1Plan(
+            tier1Plan.id,
+            'Superseded by Tier-2 propose_plan escalation',
+          );
+        }
       }
 
       const dagResult = validateSubtaskDag(input.subtasks, { allowExternalDeps: false });
@@ -298,12 +327,52 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
       }
 
       const txResult = deps.store.withTransaction(() => {
+        const supersededPlans: Array<{
+          previousStatus: ExecutionPlan['status'];
+          plan: ExecutionPlan;
+          cancelledSubtasks: Array<{ previousStatus: SubtaskStatus; subtask: Subtask }>;
+        }> = [];
+
+        const currentPlans = deps.executionPlansRepo.listByChannel(channel.id);
+        for (const prior of currentPlans) {
+          if (isUnstartedAwaitingApprovalPlan(prior)) {
+            const cancelledPlan =
+              deps.executionPlansRepo.update(prior.id, {
+                status: 'cancelled',
+                updatedAt: timestamp,
+              }) ?? prior;
+            const cancelledSubtasks: Array<{ previousStatus: SubtaskStatus; subtask: Subtask }> = [];
+            for (const st of deps.subtasksRepo.listByPlan(prior.id)) {
+              if (st.status === 'pending' || (st.status !== 'merged' && st.status !== 'cancelled')) {
+                const updatedSt = deps.subtasksRepo.update(st.id, {
+                  status: 'cancelled',
+                  updatedAt: timestamp,
+                });
+                if (updatedSt !== null) {
+                  cancelledSubtasks.push({ previousStatus: st.status, subtask: updatedSt });
+                }
+              }
+            }
+            supersededPlans.push({
+              previousStatus: prior.status,
+              plan: cancelledPlan,
+              cancelledSubtasks,
+            });
+          }
+        }
+
+        const previousPlanId =
+          supersededPlans.length > 0
+            ? supersededPlans[supersededPlans.length - 1]!.plan.id
+            : null;
+
         const plan = deps.executionPlansRepo.create({
           id: planId,
           workspaceId: channel.workspaceId,
           plannerChannelId: channel.id,
           requirementCardId: linkedRequirementCardId,
           plannerAgentId: plannerAgent.id,
+          previousPlanId,
           title: input.title,
           summary: input.summary,
           status: 'awaiting_approval',
@@ -349,8 +418,48 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
           createdAt: timestamp,
         });
 
-        return { plan, subtasks, updatedChannel, planMessage };
+        return { plan, subtasks, updatedChannel, planMessage, supersededPlans };
       });
+
+      for (const superseded of txResult.supersededPlans) {
+        for (const item of superseded.cancelledSubtasks) {
+          deps.eventBus.publish({
+            event_type: 'subtask.status_changed',
+            workspace_id: superseded.plan.workspaceId,
+            channel_id: superseded.plan.plannerChannelId,
+            payload: {
+              planId: superseded.plan.id,
+              subtask: item.subtask,
+              previousStatus: item.previousStatus,
+            },
+          });
+        }
+        deps.eventBus.publish({
+          event_type: 'plan.status_changed',
+          workspace_id: superseded.plan.workspaceId,
+          channel_id: superseded.plan.plannerChannelId,
+          created_at: timestamp,
+          payload: {
+            planId: superseded.plan.id,
+            workspaceId: superseded.plan.workspaceId,
+            plannerChannelId: superseded.plan.plannerChannelId,
+            previousStatus: superseded.previousStatus,
+            status: superseded.plan.status,
+            reason: 'Superseded by revised plan proposal',
+          },
+        });
+        deps.eventBus.publish({
+          event_type: 'plan.updated',
+          workspace_id: superseded.plan.workspaceId,
+          channel_id: superseded.plan.plannerChannelId,
+          created_at: timestamp,
+          payload: {
+            plan: superseded.plan,
+            updatedSubtaskIds: [],
+            cancelledSubtaskIds: superseded.cancelledSubtasks.map((item) => item.subtask.id),
+          },
+        });
+      }
 
       deps.eventBus.publish({
         event_type: 'plan.created',
@@ -376,6 +485,17 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
         created_at: txResult.planMessage.createdAt,
         payload: { message: txResult.planMessage },
       });
+
+      if (deps.onPlanProposed !== undefined) {
+        try {
+          await deps.onPlanProposed(txResult.plan.id, {
+            plan: txResult.plan,
+            channel: txResult.updatedChannel as PlannerChannel,
+          });
+        } catch {
+          // Never fail propose_plan if post-proposal hook (e.g. autoApprovePlans on 409 DIRTY_WORKING_TREE) throws.
+        }
+      }
 
       return {
         planId: txResult.plan.id,
@@ -733,18 +853,62 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
       }
 
       const workspace = deps.workspacesRepo.findById(plan.workspaceId);
-      if (
-        workspace === null ||
-        workspace.repoPath === null ||
-        plan.integrationWorktreePath === null ||
-        plan.integrationBranch === null
-      ) {
-        throw new Error(`Plan "${plan.id}" does not have an active integration worktree.`);
+      if (workspace === null) {
+        throw new Error(`Workspace "${plan.workspaceId}" was not found.`);
       }
+      const isWorktreePlan =
+        workspace.repoPath !== null &&
+        plan.integrationWorktreePath !== null &&
+        plan.integrationBranch !== null;
 
       const timestamp = now();
 
       if (input.verdict === 'accept_and_merge') {
+        if (!isWorktreePlan) {
+          const feedback = input.feedback?.trim() ? input.feedback.trim() : null;
+          const mergedSubtask =
+            deps.subtasksRepo.update(subtask.id, {
+              status: 'merged',
+              latestReviewFeedback: feedback ?? subtask.latestReviewFeedback,
+              updatedAt: timestamp,
+            }) ?? subtask;
+
+          await deps.orchestrator.disposeSubtaskSession(subtask);
+          deps.eventBus.publish({
+            event_type: 'subtask.review_recorded',
+            workspace_id: plan.workspaceId,
+            channel_id: plan.plannerChannelId,
+            payload: {
+              planId: plan.id,
+              subtask: mergedSubtask,
+              verdict: 'accept_and_merge',
+              reviewerFeedback: feedback,
+              mergedCommit: null,
+            },
+          });
+          deps.eventBus.publish({
+            event_type: 'subtask.status_changed',
+            workspace_id: plan.workspaceId,
+            channel_id: plan.plannerChannelId,
+            payload: {
+              planId: plan.id,
+              subtask: mergedSubtask,
+              previousStatus: subtask.status,
+            },
+          });
+
+          deps.orchestrator.advanceReadySubtasks(plan.id);
+          await deps.orchestrator.scheduleReadySubtasks(plan.id);
+
+          return {
+            outcome: 'merged',
+            subtaskId: subtask.id,
+            subtaskStatus: 'merged',
+            mergedCommit: 'local',
+            worktreeCleaned: false,
+          };
+        }
+
         if (
           subtask.subtaskWorktreePath === null ||
           subtask.subtaskBranch === null ||
@@ -756,14 +920,14 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
         const mergeResult = await deps.worktreeManager.acceptAndMergeSubtask({
           planId: plan.id,
           subtaskId: subtask.id,
-          repoPath: workspace.repoPath,
-          integrationWorktreePath: plan.integrationWorktreePath,
-          integrationBranch: plan.integrationBranch,
+          repoPath: workspace.repoPath!,
+          integrationWorktreePath: plan.integrationWorktreePath!,
+          integrationBranch: plan.integrationBranch!,
           subtaskWorktreePath: subtask.subtaskWorktreePath,
           subtaskBranch: subtask.subtaskBranch,
           baseCommit: subtask.baseCommit,
           allowPaths: subtask.allowPaths,
-          cleanupSubtaskWorktree: true,
+          cleanupSubtaskWorktree: false,
         });
 
         if (mergeResult.outcome === 'allow_paths_violation') {
@@ -845,6 +1009,14 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
           }) ?? subtask;
 
         await deps.orchestrator.disposeSubtaskSession(subtask);
+        const cleanupRes = await deps.worktreeManager.cleanupSubtaskWorktree({
+          planId: plan.id,
+          subtaskId: subtask.id,
+          repoPath: workspace.repoPath!,
+          subtaskWorktreePath: subtask.subtaskWorktreePath,
+          subtaskBranch: subtask.subtaskBranch,
+        });
+        const worktreeCleaned = cleanupRes.cleanedWorktreePaths.length > 0;
 
         deps.eventBus.publish({
           event_type: 'subtask.review_recorded',
@@ -868,7 +1040,7 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
             previousStatus: subtask.status,
           },
         });
-        if (mergeResult.worktreeCleaned) {
+        if (worktreeCleaned) {
           deps.eventBus.publish({
             event_type: 'worktree.cleaned',
             workspace_id: plan.workspaceId,
@@ -890,7 +1062,7 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
           subtaskId: subtask.id,
           subtaskStatus: 'merged',
           mergedCommit: mergeResult.mergedCommit,
-          worktreeCleaned: mergeResult.worktreeCleaned,
+          worktreeCleaned,
         };
       }
 
@@ -904,6 +1076,7 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
         let nextBaseCommit = subtask.baseCommit;
 
         if (
+          isWorktreePlan &&
           subtask.status === 'merge_conflict' &&
           subtask.subtaskWorktreePath !== null &&
           subtask.subtaskBranch !== null &&
@@ -912,9 +1085,9 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
           const syncRes = await deps.worktreeManager.syncSubtaskWorktreeWithIntegration({
             planId: plan.id,
             subtaskId: subtask.id,
-            repoPath: workspace.repoPath,
-            integrationWorktreePath: plan.integrationWorktreePath,
-            integrationBranch: plan.integrationBranch,
+            repoPath: workspace.repoPath!,
+            integrationWorktreePath: plan.integrationWorktreePath!,
+            integrationBranch: plan.integrationBranch!,
             subtaskWorktreePath: subtask.subtaskWorktreePath,
             subtaskBranch: subtask.subtaskBranch,
             allowPaths: subtask.allowPaths,
@@ -992,6 +1165,7 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
       let nextSubtaskWorktreePath = subtask.subtaskWorktreePath;
 
       if (
+        isWorktreePlan &&
         !keepChanges &&
         subtask.subtaskWorktreePath !== null &&
         fs.existsSync(subtask.subtaskWorktreePath)
@@ -999,9 +1173,9 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
         const resetRes = await deps.worktreeManager.resetSubtaskWorktree({
           planId: plan.id,
           subtaskId: subtask.id,
-          repoPath: workspace.repoPath,
-          integrationWorktreePath: plan.integrationWorktreePath,
-          integrationBranch: plan.integrationBranch,
+          repoPath: workspace.repoPath!,
+          integrationWorktreePath: plan.integrationWorktreePath!,
+          integrationBranch: plan.integrationBranch!,
           worktreeInitHook: workspace.worktreeInitHook,
         });
         nextBaseCommit = resetRes.baseCommit;
@@ -1067,17 +1241,15 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
           `Cannot submit final delivery for plan "${plan.id}" while in status "${plan.status}".`,
         );
       }
-      if (
-        plan.integrationBranch === null ||
-        plan.targetBranch === null ||
-        plan.baseRef === null
-      ) {
-        throw new Error(`Plan "${plan.id}" does not have initialized Git integration branches.`);
-      }
       const workspace = deps.workspacesRepo.findById(plan.workspaceId);
       if (workspace === null || workspace.repoPath === null) {
-        throw new Error(`Workspace "${plan.workspaceId}" is not Git-bound.`);
+        throw new Error(`Workspace "${plan.workspaceId}" has no bound directory.`);
       }
+
+      const isWorktreePlan =
+        plan.integrationBranch !== null &&
+        plan.targetBranch !== null &&
+        plan.baseRef !== null;
 
       const subtasks = deps.subtasksRepo.listByPlan(plan.id);
       const readiness = validateFinalDeliveryReadiness(subtasks);
@@ -1085,14 +1257,16 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
         throw new Error(readiness.message);
       }
 
-      const diff = await deps.worktreeManager.getPlanDiff({
-        repoPath: workspace.repoPath,
-        integrationWorktreePath: plan.integrationWorktreePath,
-        baseRef: plan.baseRef,
-        dirtySnapshotCommit: plan.dirtySnapshotCommit,
-        integrationBranch: plan.integrationBranch,
-        statOnly: true,
-      });
+      const diff = isWorktreePlan
+        ? await deps.worktreeManager.getPlanDiff({
+            repoPath: workspace.repoPath,
+            integrationWorktreePath: plan.integrationWorktreePath,
+            baseRef: plan.baseRef!,
+            dirtySnapshotCommit: plan.dirtySnapshotCommit,
+            integrationBranch: plan.integrationBranch!,
+            statOnly: true,
+          })
+        : null;
 
       const timestamp = now();
       const updatedPlan =
@@ -1122,12 +1296,74 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
       return {
         planId: updatedPlan.id,
         status: 'ready_to_merge',
-        integrationBranch: plan.integrationBranch,
-        targetBranch: plan.targetBranch,
+        integrationBranch: plan.integrationBranch ?? 'local',
+        targetBranch: plan.targetBranch ?? 'local',
         mergedSubtaskIds,
-        totalChangedFiles: diff.files.length,
+        totalChangedFiles: diff?.files.length ?? 0,
         turnDirective: 'delivery_submitted',
       };
+    },
+
+    async delegateSubtask(
+      input: DelegateSubtaskInput,
+      session: ActiveMcpSession,
+    ): Promise<DelegateSubtaskOutput> {
+      const parsed = DelegateSubtaskInputSchema.parse(input);
+      if (session.channelId === null) {
+        throw new Error('Planner MCP session must be bound to a planner channel.');
+      }
+      const channel = deps.channelsRepo.findById(session.channelId);
+      if (channel === null || channel.type !== 'planner') {
+        throw new Error(`Planner channel "${session.channelId}" was not found.`);
+      }
+      if (session.workspaceId !== null && channel.workspaceId !== session.workspaceId) {
+        throw new Error('Planner MCP session workspace mismatch.');
+      }
+      const workspace = deps.workspacesRepo.findById(channel.workspaceId);
+      if (workspace === null) {
+        throw new Error(`Workspace "${channel.workspaceId}" was not found.`);
+      }
+
+      const plannerAgentId = session.agentId ?? channel.plannerAgentId ?? channel.defaultRoleId;
+      if (plannerAgentId === null) {
+        throw new Error(`Planner channel "${channel.id}" has no assigned plannerAgentId.`);
+      }
+      const plannerAgent = deps.rosterAgentsRepo.findById(plannerAgentId);
+      if (plannerAgent === null || !plannerAgent.enabled) {
+        throw new Error(`Planner RosterAgent "${plannerAgentId}" was not found or is disabled.`);
+      }
+      deps.orchestrator.assertPlannerAgentCompatible(plannerAgent);
+
+      validateAssigneeSpec({ assigneeRosterId: parsed.assigneeRosterId });
+
+      const existingPlans = deps.executionPlansRepo.listByChannel(channel.id);
+      const blockingTier2Plan = existingPlans.find(
+        (p) =>
+          !isTier1ExecutionPlan(p) &&
+          isPlanNonTerminalActiveStatus(p.status) &&
+          !isNonBlockingDeliveredPrPlan(p),
+      );
+      if (blockingTier2Plan !== undefined) {
+        throw new Error(
+          `Planner channel "${channel.id}" already has an active Tier-2 plan "${blockingTier2Plan.id}" in status "${blockingTier2Plan.status}".`,
+        );
+      }
+
+      for (const tier1Plan of existingPlans) {
+        if (isTier1ExecutionPlan(tier1Plan) && isPlanNonTerminalActiveStatus(tier1Plan.status)) {
+          await deps.orchestrator.cancelTier1Plan(
+            tier1Plan.id,
+            'Superseded by new delegate_subtask call',
+          );
+        }
+      }
+
+      return deps.orchestrator.startTier1Delegation({
+        channel,
+        workspace,
+        plannerAgent,
+        input: parsed,
+      });
     },
   };
 }

@@ -19,7 +19,7 @@ import {
   readDaemonInfo,
   writeDaemonInfo,
 } from '../config/index.js';
-import { StateRootSecurityError } from '../config/fs-security.js';
+import { isPosixPlatform, StateRootSecurityError } from '../config/fs-security.js';
 import { SqliteStore } from '../db/sqlite-store.js';
 import { LoopbackSecurityError } from '../security/errors.js';
 import { timingSafeTokenEqual } from '../security/auth.js';
@@ -155,8 +155,10 @@ describe('F9 & F10 DaemonServer HTTP Security, Endpoints, M5 Hooks & WebSocket S
       assert.equal(addr.host, '127.0.0.1');
       assert.ok(addr.port > 0 && addr.port <= 65535);
 
-      const stat = fs.lstatSync(fx.paths.daemonInfoPath);
-      assert.equal(stat.mode & 0o777, 0o600);
+      if (isPosixPlatform()) {
+        const stat = fs.lstatSync(fx.paths.daemonInfoPath);
+        assert.equal(stat.mode & 0o777, 0o600);
+      }
       const persisted = DaemonInfoSchema.parse(readDaemonInfo(fx.paths));
       assert.equal(persisted.pid, process.pid);
       assert.equal(persisted.port, addr.port);
@@ -189,9 +191,15 @@ describe('F9 & F10 DaemonServer HTTP Security, Endpoints, M5 Hooks & WebSocket S
       // Symlink daemon.json -> start() rejects AND closes socket cleanly (zero leak).
       const fxSym = createFixture();
       try {
-        const target = path.join(fxSym.tmpDir, 'victim.txt');
-        fs.writeFileSync(target, 'keep');
-        fs.symlinkSync(target, fxSym.paths.daemonInfoPath);
+        if (isPosixPlatform()) {
+          const target = path.join(fxSym.tmpDir, 'victim.txt');
+          fs.writeFileSync(target, 'keep');
+          fs.symlinkSync(target, fxSym.paths.daemonInfoPath);
+        } else {
+          const targetDir = path.join(fxSym.tmpDir, 'victim-dir');
+          fs.mkdirSync(targetDir, { recursive: true });
+          fs.symlinkSync(targetDir, fxSym.paths.daemonInfoPath, 'junction');
+        }
         await assert.rejects(
           () => fxSym.server.start(),
           (err: unknown) =>
@@ -269,8 +277,15 @@ describe('F9 & F10 DaemonServer HTTP Security, Endpoints, M5 Hooks & WebSocket S
         assert.equal(res.statusCode, 400, `Expected 400 for ${badPath}`);
       }
 
-      // Origin-less valid Bearer + allowed loopback Origin + allowed dev Origin -> 200.
-      for (const originHeader of ['', `Origin: http://127.0.0.1:${port}\r\n`, 'Origin: http://localhost:5173\r\n']) {
+      // Origin-less valid Bearer + allowed loopback Origin + allowed dev Origin + Tauri WebView2 Origins -> 200.
+      for (const originHeader of [
+        '',
+        `Origin: http://127.0.0.1:${port}\r\n`,
+        'Origin: http://localhost:5173\r\n',
+        'Origin: http://tauri.localhost\r\n',
+        'Origin: https://tauri.localhost\r\n',
+        'Origin: tauri://localhost\r\n',
+      ]) {
         const res = await sendRawHttp(
           port,
           `GET /api/health HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\n${originHeader}Authorization: Bearer ${fx.daemonToken}\r\nConnection: close\r\n\r\n`,
@@ -281,7 +296,39 @@ describe('F9 & F10 DaemonServer HTTP Security, Endpoints, M5 Hooks & WebSocket S
         assert.equal(parsed.sqliteWal, true);
         assert.equal(parsed.pid, process.pid);
         assert.equal(parsed.latestSeqId, 0);
+        assert.equal(parsed.daemonInstanceId, fx.server.instanceId);
+        assert.ok(typeof parsed.daemonInstanceId === 'string' && parsed.daemonInstanceId.length > 0);
+        if (originHeader.length > 0) {
+          const expectedOrigin = originHeader.slice('Origin: '.length).trim();
+          assert.match(res.raw, new RegExp(`\\r\\nAccess-Control-Allow-Origin: ${expectedOrigin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\r\\n`, 'i'));
+          assert.match(res.raw, /\r\nVary: Origin\r\n/i);
+        }
       }
+
+      // Trusted Tauri CORS preflight OPTIONS /api/health without Bearer -> 204 + CORS headers.
+      const tauriPreflight = await sendRawHttp(
+        port,
+        `OPTIONS /api/health HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nOrigin: http://tauri.localhost\r\nAccess-Control-Request-Method: GET\r\nAccess-Control-Request-Headers: Authorization, Content-Type\r\nConnection: close\r\n\r\n`,
+      );
+      assert.equal(tauriPreflight.statusCode, 204);
+      assert.match(tauriPreflight.raw, /\r\nAccess-Control-Allow-Origin: http:\/\/tauri\.localhost\r\n/i);
+      assert.match(tauriPreflight.raw, /\r\nAccess-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS\r\n/i);
+      assert.match(tauriPreflight.raw, /\r\nAccess-Control-Allow-Headers: Authorization, Content-Type\r\n/i);
+      assert.match(tauriPreflight.raw, /\r\nAccess-Control-Max-Age: 600\r\n/i);
+      assert.match(tauriPreflight.raw, /\r\nVary: Origin\r\n/i);
+
+      // Origin-less OPTIONS /api/health without Bearer keeps existing 401 behavior; evil Origin -> 403.
+      const originlessOptions = await sendRawHttp(
+        port,
+        `OPTIONS /api/health HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nConnection: close\r\n\r\n`,
+      );
+      assert.equal(originlessOptions.statusCode, 401);
+
+      const evilOptions = await sendRawHttp(
+        port,
+        `OPTIONS /api/health HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nOrigin: https://evil.com\r\nConnection: close\r\n\r\n`,
+      );
+      assert.equal(evilOptions.statusCode, 403);
 
       // Authenticated 404 & 405 with Allow header.
       const notFoundRes = await sendRawHttp(
@@ -518,7 +565,11 @@ describe('F9 & F10 DaemonServer HTTP Security, Endpoints, M5 Hooks & WebSocket S
           }
         });
       });
-      assert.deepEqual(headerFrames[0], { type: 'authenticated', latest_seq_id: 2 });
+      assert.deepEqual(headerFrames[0], {
+        type: 'authenticated',
+        latest_seq_id: 2,
+        daemonInstanceId: fx.server.instanceId,
+      });
       assert.deepEqual(
         headerFrames.filter((f) => f.type === 'event').map((f) => f.event.seq_id),
         [1, 2, 3],
@@ -547,7 +598,11 @@ describe('F9 & F10 DaemonServer HTTP Security, Endpoints, M5 Hooks & WebSocket S
           }
         });
       });
-      assert.deepEqual(browserFrames[0], { type: 'authenticated', latest_seq_id: 3 });
+      assert.deepEqual(browserFrames[0], {
+        type: 'authenticated',
+        latest_seq_id: 3,
+        daemonInstanceId: fx.server.instanceId,
+      });
       // Because auth.after_seq=2 overrode query after_seq=0, ONLY seq 3 was replayed!
       assert.deepEqual(
         browserFrames.filter((f) => f.type === 'event').map((f) => f.event.seq_id),
@@ -987,6 +1042,62 @@ describe('F9 & F10 DaemonServer HTTP Security, Endpoints, M5 Hooks & WebSocket S
       await new Promise<void>((r) => rebind.close(() => r()));
     } finally {
       await fxRace.cleanup();
+    }
+  });
+
+  it('AD-04 & AD-18: generates distinct daemonInstanceId across DaemonServer restarts and allows Tauri WebView2 POST/PUT + CORS preflight', async () => {
+    const fx1 = createFixture();
+    const fx2 = createFixture();
+    try {
+      assert.notEqual(fx1.server.instanceId, fx2.server.instanceId);
+
+      fx1.server.registerAuthenticatedRoute(['POST', 'PUT'], '/api/workspaces/:workspaceId/diff/decision', async (ctx) => {
+        const body = await ctx.readJsonBody<{ decision?: string }>();
+        ctx.sendJson(200, { ok: true, decision: body.decision ?? null });
+      });
+
+      const { port: port1 } = await fx1.server.start();
+      const { port: port2 } = await fx2.server.start();
+
+      // Verify /api/health returns distinct daemonInstanceId across separate server instances.
+      const h1 = await sendRawHttp(
+        port1,
+        `GET /api/health HTTP/1.1\r\nHost: 127.0.0.1:${port1}\r\nAuthorization: Bearer ${fx1.daemonToken}\r\nConnection: close\r\n\r\n`,
+      );
+      const h2 = await sendRawHttp(
+        port2,
+        `GET /api/health HTTP/1.1\r\nHost: 127.0.0.1:${port2}\r\nAuthorization: Bearer ${fx2.daemonToken}\r\nConnection: close\r\n\r\n`,
+      );
+      assert.equal(h1.statusCode, 200);
+      assert.equal(h2.statusCode, 200);
+      const parsed1 = HealthResponseSchema.parse(JSON.parse(h1.body));
+      const parsed2 = HealthResponseSchema.parse(JSON.parse(h2.body));
+      assert.equal(parsed1.daemonInstanceId, fx1.server.instanceId);
+      assert.equal(parsed2.daemonInstanceId, fx2.server.instanceId);
+      assert.notEqual(parsed1.daemonInstanceId, parsed2.daemonInstanceId);
+
+      // Verify Tauri WebView2 Origins (http://tauri.localhost, https://tauri.localhost, tauri://localhost)
+      // pass CORS preflight and authenticated POST/PUT mutations cleanly (AD-18).
+      for (const origin of ['http://tauri.localhost', 'https://tauri.localhost', 'tauri://localhost']) {
+        const preflight = await sendRawHttp(
+          port1,
+          `OPTIONS /api/workspaces/ws_1/diff/decision HTTP/1.1\r\nHost: 127.0.0.1:${port1}\r\nOrigin: ${origin}\r\nAccess-Control-Request-Method: POST\r\nAccess-Control-Request-Headers: Authorization, Content-Type\r\nConnection: close\r\n\r\n`,
+        );
+        assert.equal(preflight.statusCode, 204);
+        assert.match(preflight.raw, new RegExp(`\\r\\nAccess-Control-Allow-Origin: ${origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\r\\n`, 'i'));
+
+        const payload = JSON.stringify({ decision: 'keep' });
+        const postRes = await sendRawHttp(
+          port1,
+          `POST /api/workspaces/ws_1/diff/decision HTTP/1.1\r\nHost: 127.0.0.1:${port1}\r\nOrigin: ${origin}\r\nAuthorization: Bearer ${fx1.daemonToken}\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(payload)}\r\nConnection: close\r\n\r\n${payload}`,
+        );
+        assert.equal(postRes.statusCode, 200);
+        assert.deepEqual(JSON.parse(postRes.body), { ok: true, decision: 'keep' });
+        assert.match(postRes.raw, new RegExp(`\\r\\nAccess-Control-Allow-Origin: ${origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\r\\n`, 'i'));
+      }
+    } finally {
+      await fx1.cleanup();
+      await fx2.cleanup();
     }
   });
 });

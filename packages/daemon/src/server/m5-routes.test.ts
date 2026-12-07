@@ -333,6 +333,7 @@ describe('F20 M5 HTTP routes + /mcp + WS (claude-code & pi via real fake CLIs)',
       const created = await api<{ runId: string }>(handle, 'POST', '/api/driver-runs', {
         adapterId: 'claude-code',
         prompt: '[scenario:permission-hang] try bash',
+        trustMode: 'strict',
       });
       assert.equal(created.status, 202);
       const awaiting = await waitForRunStatus(handle, created.body.runId, (s) => s === 'awaiting_permission', 60_000);

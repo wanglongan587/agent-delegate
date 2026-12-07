@@ -7,7 +7,9 @@ import {
 } from '../domain/agents.js';
 import {
   AdapterIdSchema,
+  AgentDomainSchema,
   DEFAULT_TRUST_MODE,
+  ReasoningEffortSchema,
   RoomModeSchema,
   TrustModeSchema,
 } from '../domain/enums.js';
@@ -22,9 +24,13 @@ import {
 export const CreateRosterAgentRequestSchema = z.object({
   displayName: NonEmptyStringSchema,
   avatar: NonEmptyStringSchema.nullable().optional(),
+  monogram: z.string().max(4).nullable().optional(),
+  domain: AgentDomainSchema.optional(),
+  canDelegate: z.boolean().optional(),
   specialtySummary: z.string().default(''),
   adapterId: AdapterIdSchema,
   model: NonEmptyStringSchema.nullable().optional(),
+  reasoningEffort: ReasoningEffortSchema.nullable().optional(),
   personaPrompt: z.string().default(''),
   skillIds: z.array(EntityIdSchema).default([]),
   mcpRefs: z.array(McpServerRefSchema).default([]),
@@ -37,9 +43,13 @@ export const UpdateRosterAgentRequestSchema = z
   .object({
     displayName: NonEmptyStringSchema.optional(),
     avatar: NonEmptyStringSchema.nullable().optional(),
+    monogram: z.string().max(4).nullable().optional(),
+    domain: AgentDomainSchema.optional(),
+    canDelegate: z.boolean().optional(),
     specialtySummary: z.string().optional(),
     adapterId: AdapterIdSchema.optional(),
     model: NonEmptyStringSchema.nullable().optional(),
+    reasoningEffort: ReasoningEffortSchema.nullable().optional(),
     personaPrompt: z.string().optional(),
     skillIds: z.array(EntityIdSchema).optional(),
     mcpRefs: z.array(McpServerRefSchema).optional(),
@@ -129,6 +139,7 @@ export const UpdateSkillRequestSchema = z
     description: z.string().optional(),
     contentMarkdown: NonEmptyStringSchema.optional(),
     templates: z.array(SkillTemplateFileSchema).optional(),
+    enabled: z.boolean().optional(),
   })
   .refine((patch) => Object.values(patch).some((v) => v !== undefined), {
     message: 'At least one field must be provided to update a Skill.',

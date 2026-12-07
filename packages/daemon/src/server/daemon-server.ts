@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import {
@@ -5,6 +6,7 @@ import {
   DaemonInfoSchema,
   EventsPageResponseSchema,
   EventsQuerySchema,
+  HealthResponseSchema,
   type ProcessBackend,
 } from '@agent-delegate/shared';
 import { removeDaemonInfoIfMatches, writeDaemonInfo } from '../config/daemon-info.js';
@@ -70,6 +72,7 @@ export class DaemonServer {
   private readonly wsCloseGraceMs: number;
   private readonly onShutdownRequested?: () => void | Promise<void>;
   private readonly configuredWebDistDir?: string;
+  private readonly daemonInstanceId = crypto.randomUUID();
   private secretSource: () => readonly (string | undefined)[];
 
   private readonly router = new DaemonRouter();
@@ -155,6 +158,10 @@ export class DaemonServer {
 
   get webDistDir(): string | undefined {
     return this.configuredWebDistDir;
+  }
+
+  get instanceId(): string {
+    return this.daemonInstanceId;
   }
 
   getLatestSeqId(): number {
@@ -315,6 +322,7 @@ export class DaemonServer {
         policy,
         daemonToken: this.daemonToken,
         eventBus: this.eventBus,
+        daemonInstanceId: this.daemonInstanceId,
         authTimeoutMs: this.wsAuthTimeoutMs,
         maxAuthFrameBytes: this.wsMaxAuthFrameBytes,
         maxClientFrameBytes: this.wsMaxClientFrameBytes,
@@ -460,13 +468,16 @@ export class DaemonServer {
   private registerCoreRoutes(): void {
     this.registerAuthenticatedRoute('GET', '/api/health', (ctx) => {
       const uptimeMs = Math.max(0, performance.now() - this.startedPerfMs);
-      const snapshot = createHealthSnapshot({
-        pid: process.pid,
-        version: this.version,
-        uptimeMs,
-        sqliteWal: this.sqliteWal,
-        supervisorBackend: this.supervisorBackend,
-        latestSeqId: this.eventBus.getLatestSeqId(),
+      const snapshot = HealthResponseSchema.parse({
+        ...createHealthSnapshot({
+          pid: process.pid,
+          version: this.version,
+          uptimeMs,
+          sqliteWal: this.sqliteWal,
+          supervisorBackend: this.supervisorBackend,
+          latestSeqId: this.eventBus.getLatestSeqId(),
+        }),
+        daemonInstanceId: this.daemonInstanceId,
       });
       ctx.sendJson(200, snapshot);
     });
@@ -567,6 +578,14 @@ export class DaemonServer {
       return;
     }
 
+    if (originResult.value !== null) {
+      res.setHeader('Access-Control-Allow-Origin', originResult.value);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+      res.setHeader('Access-Control-Max-Age', '600');
+    }
+
     // 3. Safe request URL validation.
     const urlResult = parseSafeRequestUrl(req.url);
     if (!urlResult.ok) {
@@ -574,8 +593,14 @@ export class DaemonServer {
       return;
     }
 
-    // 4. Route lookup.
+    // 4. Route lookup & trusted-origin CORS preflight for /api/*.
     const method = (req.method ?? 'GET').toUpperCase();
+    if (method === 'OPTIONS' && originResult.value !== null && urlResult.pathname.startsWith('/api/')) {
+      res.writeHead(204, { 'Content-Length': '0', 'Cache-Control': 'no-store' });
+      res.end();
+      return;
+    }
+
     const match = this.router.match(method, urlResult.pathname);
 
     // 5. Enforce Bearer auth BEFORE 404/405 dispatch so unauthenticated callers cannot probe routes,

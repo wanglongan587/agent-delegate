@@ -21,6 +21,7 @@ export interface CreateSkillInput {
   source: SkillSource;
   originPath?: string | null;
   hasTemplates?: boolean;
+  enabled?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -32,11 +33,12 @@ export interface UpdateSkillInput {
   source?: SkillSource;
   originPath?: string | null;
   hasTemplates?: boolean;
+  enabled?: boolean;
   updatedAt?: string;
 }
 
 const SELECT_SKILL_COLUMNS = `
-  id, name, description, skill_md_path, source, origin_path, has_templates, created_at, updated_at
+  id, name, description, skill_md_path, source, origin_path, has_templates, enabled, created_at, updated_at
 `;
 
 function mapSkillRow(row: Record<string, unknown>): Skill {
@@ -48,6 +50,7 @@ function mapSkillRow(row: Record<string, unknown>): Skill {
     source: expectString(row['source'], 'source'),
     originPath: expectNullableString(row['origin_path'], 'origin_path'),
     hasTemplates: fromSqliteBool(row['has_templates'], 'has_templates'),
+    enabled: fromSqliteBool(row['enabled'], 'enabled'),
     createdAt: expectString(row['created_at'], 'created_at'),
     updatedAt: expectString(row['updated_at'], 'updated_at'),
   });
@@ -66,14 +69,15 @@ export class SkillsIndexRepository {
       source: input.source,
       originPath: input.originPath ?? null,
       hasTemplates: input.hasTemplates ?? false,
+      enabled: input.enabled ?? true,
       createdAt: input.createdAt ?? now,
       updatedAt: input.updatedAt ?? input.createdAt ?? now,
     });
 
     this.store.run(
       `INSERT INTO skills_index (
-        id, name, description, skill_md_path, source, origin_path, has_templates, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        id, name, description, skill_md_path, source, origin_path, has_templates, enabled, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       parsed.id,
       parsed.name,
       parsed.description,
@@ -81,6 +85,7 @@ export class SkillsIndexRepository {
       parsed.source,
       parsed.originPath,
       toSqliteBool(parsed.hasTemplates),
+      toSqliteBool(parsed.enabled ?? true),
       parsed.createdAt,
       parsed.updatedAt,
     );
@@ -127,13 +132,15 @@ export class SkillsIndexRepository {
         ...(patch.source !== undefined ? { source: patch.source } : {}),
         ...(patch.originPath !== undefined ? { originPath: patch.originPath } : {}),
         ...(patch.hasTemplates !== undefined ? { hasTemplates: patch.hasTemplates } : {}),
+        ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
+        enabled: patch.enabled ?? existing.enabled ?? true,
         updatedAt: patch.updatedAt ?? new Date().toISOString(),
       });
 
       this.store.run(
         `UPDATE skills_index
          SET name = ?, description = ?, skill_md_path = ?, source = ?, origin_path = ?,
-             has_templates = ?, updated_at = ?
+             has_templates = ?, enabled = ?, updated_at = ?
          WHERE id = ?`,
         merged.name,
         merged.description,
@@ -141,6 +148,7 @@ export class SkillsIndexRepository {
         merged.source,
         merged.originPath,
         toSqliteBool(merged.hasTemplates),
+        toSqliteBool(merged.enabled ?? true),
         merged.updatedAt,
         merged.id,
       );

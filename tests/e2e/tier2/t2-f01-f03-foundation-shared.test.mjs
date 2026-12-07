@@ -16,6 +16,9 @@ import {
   runSharedContractProbe,
 } from '../harness/index.mjs';
 
+const PNPM_CMD = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
+const PNPM_SPAWN_OPTS = process.platform === 'win32' ? { shell: true } : {};
+
 function readJson(relPath) {
   return JSON.parse(fs.readFileSync(path.join(REPO_ROOT, relPath), 'utf8'));
 }
@@ -175,17 +178,27 @@ describe('[T2] Boundary, Negative & Guardrail Tests for Foundation & Shared (F1-
         );
         const firstLine = raw.subarray(0, 80).toString('utf8').split('\n')[0];
         assert.match(firstLine, /^#!\/usr\/bin\/env\s+(?:-S\s+)?(node|python3)\b/, `Valid shebang required on ${rel}`);
-        const stat = fs.statSync(execFile);
-        assert.notEqual(stat.mode & 0o111, 0, `Executable permission bit (+x) must be set on ${rel}`);
+        if (process.platform !== 'win32') {
+          const stat = fs.statSync(execFile);
+          assert.notEqual(stat.mode & 0o111, 0, `Executable permission bit (+x) must be set on ${rel}`);
+        } else {
+          const stageRes = spawnSync('git', ['ls-files', '--stage', rel.replace(/\\/g, '/')], {
+            cwd: REPO_ROOT,
+            encoding: 'utf8',
+          });
+          assert.equal(stageRes.status, 0);
+          assert.match(stageRes.stdout.trim(), /^100755\s+/, `Git index executable mode 100755 must be set on ${rel}`);
+        }
       }
     });
 
     it('[T2][F1] F1-T2-06: builds and typechecks Wave 1 @agent-delegate/web skeleton cleanly in isolation', () => {
       for (const script of ['typecheck', 'build']) {
-        const res = spawnSync('pnpm', ['--filter', '@agent-delegate/web', script], {
+        const res = spawnSync(PNPM_CMD, ['--filter', '@agent-delegate/web', script], {
           cwd: REPO_ROOT,
           encoding: 'utf8',
           timeout: 45_000,
+          ...PNPM_SPAWN_OPTS,
         });
         assert.equal(
           res.status,
@@ -307,9 +320,14 @@ describe('[T2] Boundary, Negative & Guardrail Tests for Foundation & Shared (F1-
       assert.equal(viaNode.exitCode, 0, `--help exited ${viaNode.exitCode}: ${viaNode.stderr}`);
       assert.equal(viaNode.stderr, '', `Expected empty stderr on node agent-delegate.js --help, got: ${viaNode.stderr}`);
 
-      const viaShebang = await runCli(['--help'], { directExec: true });
-      assert.equal(viaShebang.exitCode, 0, `direct shebang --help exited ${viaShebang.exitCode}`);
-      assert.equal(viaShebang.stderr, '', `Expected empty stderr on ./agent-delegate.js --help, got: ${viaShebang.stderr}`);
+      if (process.platform !== 'win32') {
+        const viaShebang = await runCli(['--help'], { directExec: true });
+        assert.equal(viaShebang.exitCode, 0, `direct shebang --help exited ${viaShebang.exitCode}`);
+        assert.equal(viaShebang.stderr, '', `Expected empty stderr on ./agent-delegate.js --help, got: ${viaShebang.stderr}`);
+      } else {
+        const cliHead = fs.readFileSync(CLI_BIN, 'utf8').split('\n', 1)[0];
+        assert.equal(cliHead, '#!/usr/bin/env node');
+      }
     });
 
     it('[T2][F2] F2-T2-05: prohibits any node:* or Node core module imports inside isomorphic @agent-delegate/shared', () => {

@@ -1,5 +1,5 @@
 import { z } from 'zod/v4';
-import { DEFAULT_TRUST_MODE, TrustModeSchema } from './enums.js';
+import { DEFAULT_TRUST_MODE, TrustModeSchema, WorkspaceKindSchema } from './enums.js';
 import {
   EntityIdSchema,
   IsoDateTimeSchema,
@@ -8,16 +8,18 @@ import {
 } from './primitives.js';
 
 /**
- * Workspace — top-level collaboration container (Git repo-bound or repo-less discussion space).
+ * Workspace — top-level collaboration container (Git repo-bound, local folder, or repo-less discussion space).
  */
 export const WorkspaceSchema = z
   .object({
     id: EntityIdSchema,
     name: NonEmptyStringSchema,
+    kind: WorkspaceKindSchema.default('git'),
     repoPath: NonEmptyStringSchema.nullable(),
     defaultBranch: NonEmptyStringSchema.nullable(),
     defaultTrustMode: TrustModeSchema.default(DEFAULT_TRUST_MODE),
     worktreeInitHook: NonEmptyStringSchema.nullable(),
+    worktreeInclude: z.array(NonEmptyStringSchema).default([]),
     memoryPath: NonEmptyStringSchema.nullable(),
     linkedRepoDocPaths: z.array(RepoRelativeAllowPathSchema).default([]),
     createdAt: IsoDateTimeSchema,

@@ -1,4 +1,5 @@
 import type { CanonicalAgentEvent, RawLogPointer, ToolCategory } from '@agent-delegate/shared';
+import { toRawLogPointer } from '../_shared/driver-utils.js';
 import { categorizeTool } from '../core/tool-categorizer.js';
 import { createCanonicalEvent } from '../core/event-stream.js';
 import { parseJsonLineSafe } from './jsonrpc-lines.js';
@@ -26,6 +27,8 @@ export interface CodexExecState {
   /** Set when an `error` line (rate-limit / transport) was observed. */
   readonly sawErrorLine: boolean;
   readonly finishedTools: ReadonlySet<string>;
+  /** Set when a mutating tool (`edit` / `bash`) fails due to permission or sandbox denial. */
+  readonly permissionDeniedError: string | null;
 }
 
 export function createCodexExecState(): CodexExecState {
@@ -37,6 +40,7 @@ export function createCodexExecState(): CodexExecState {
     errorMessage: null,
     sawErrorLine: false,
     finishedTools: new Set<string>(),
+    permissionDeniedError: null,
   };
 }
 
@@ -108,6 +112,57 @@ function buildExecToolInput(item: Record<string, unknown>): Record<string, unkno
   return Object.keys(input).length > 0 ? input : undefined;
 }
 
+const PERMISSION_SANDBOX_DENIAL_REGEX =
+  /\b(?:permission\s+denied|access\s+(?:is\s+)?denied|operation\s+not\s+permitted|read-?only\s+file\s*system|eacces|eperm|erofs|sandbox(?:ed|ing)?\s+(?:denied|blocked|rejected|error|violation|restriction|policy)|blocked\s+by\s+sandbox|approval\s+(?:required|denied|rejected|declined)|rejected\s+by\s+(?:user|policy|sandbox)|declined\s+by\s+(?:user|policy)|user\s+rejected|not\s+permitted\s+in\s+(?:read-?only|sandbox)|command\s+(?:not\s+permitted|blocked))\b/i;
+
+function extractOutputText(value: unknown): string {
+  if (typeof value === 'string') {
+    return value;
+  }
+  if (isRecord(value)) {
+    const parts: string[] = [];
+    for (const key of ['message', 'reason', 'error', 'aggregatedOutput', 'stderr', 'output'] as const) {
+      const candidate = value[key];
+      if (typeof candidate === 'string' && candidate.trim().length > 0) {
+        parts.push(candidate.trim());
+      }
+    }
+    return parts.join('\n');
+  }
+  return '';
+}
+
+function classifyCodexExecPermissionDenial(
+  toolName: string,
+  category: ToolCategory,
+  status: string,
+  exitCode: number | null,
+  output: Record<string, unknown>,
+): string | null {
+  if (category !== 'edit' && category !== 'bash') {
+    return null;
+  }
+  const diagnosticParts = [
+    extractOutputText(output['error']),
+    extractOutputText(output['aggregatedOutput']),
+    extractOutputText(output['result']),
+  ].filter((part) => part.length > 0);
+  const diagnosticText = diagnosticParts.join('\n').trim();
+
+  if (status === 'declined') {
+    return diagnosticText.length > 0
+      ? `Codex exec ${toolName} declined: ${diagnosticText.slice(0, 300)}`
+      : `Codex exec ${toolName} failed with status "declined" (permission/sandbox denial).`;
+  }
+  if (diagnosticText.length > 0 && PERMISSION_SANDBOX_DENIAL_REGEX.test(diagnosticText)) {
+    return `Codex exec ${toolName} failed due to permission/sandbox denial: ${diagnosticText.slice(0, 300)}`;
+  }
+  if (status === 'failed' && exitCode === null && diagnosticText.length === 0) {
+    return `Codex exec ${toolName} failed with status "failed" and null exitCode (permission/sandbox denial).`;
+  }
+  return null;
+}
+
 /**
  * Parses one `codex exec --json` line and returns the resulting events plus the
  * next state. Invalid JSON, blank lines and stray banners are ignored.
@@ -161,7 +216,7 @@ export function parseCodexExecLine(
           toolName,
           category,
           ...(input !== undefined ? { input } : {}),
-          rawPointer: { filePath: frame.filePath, byteOffset: frame.byteOffset, byteLength: frame.byteLength },
+          rawPointer: toRawLogPointer(frame),
           ...base,
         }),
       );
@@ -220,7 +275,11 @@ export function parseCodexExecLine(
         }
         const finished = new Set(next.finishedTools);
         finished.add(itemId);
-        next = { ...next, finishedTools: finished };
+        let permissionDeniedError = next.permissionDeniedError;
+        if (isError && permissionDeniedError === null) {
+          permissionDeniedError = classifyCodexExecPermissionDenial(toolName, category, status, exitCode, output);
+        }
+        next = { ...next, finishedTools: finished, permissionDeniedError };
         events.push(
           createCanonicalEvent({
             type: 'tool_call_finished',
@@ -229,7 +288,7 @@ export function parseCodexExecLine(
             category,
             output,
             isError,
-            rawPointer: { filePath: frame.filePath, byteOffset: frame.byteOffset, byteLength: frame.byteLength },
+            rawPointer: toRawLogPointer(frame),
             ...base,
           }),
         );

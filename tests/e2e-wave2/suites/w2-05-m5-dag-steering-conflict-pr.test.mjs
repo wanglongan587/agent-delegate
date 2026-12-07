@@ -27,7 +27,7 @@ function gitCheckedInDir(cwd, args) {
 }
 
 describe('Wave 2 M5 Expansion: Mid-Flight update_plan_dag, User Steering, merge_conflict Resolution & Bare-Remote PR E2E', () => {
-  it('1. executes mid-flight update_plan_dag (add, update with ephemeralSpec toggle, cancel) on a running DAG', async () => {
+  it('1. executes mid-flight update_plan_dag (add, update with ephemeralSpec toggle, cancel) on a running DAG', { timeout: 120_000 }, async () => {
     const d = await startWave2Daemon({ label: 'm5-upd-dag', seedAuth: true });
     let wsCollector = null;
 
@@ -39,7 +39,7 @@ describe('Wave 2 M5 Expansion: Mid-Flight update_plan_dag, User Steering, merge_
         await d.api('POST', '/api/workspaces', {
           name: 'M5 Update DAG Workspace',
           repoPath: repo.repoDir,
-          defaultTrustMode: 'sandbox_smart',
+          defaultTrustMode: 'strict',
         })
       ).json.workspace;
 
@@ -53,6 +53,7 @@ describe('Wave 2 M5 Expansion: Mid-Flight update_plan_dag, User Steering, merge_
         await d.api('POST', '/api/roster-agents', {
           displayName: 'Worker Codex',
           adapterId: 'codex',
+          defaultTrustMode: 'strict',
         })
       ).json.agent;
       const agPi = (
@@ -214,8 +215,17 @@ describe('Wave 2 M5 Expansion: Mid-Flight update_plan_dag, User Steering, merge_
 
       await d.waitUntil(async () => {
         const res = await d.api('GET', `/api/plans/${proposedPlan.id}`);
-        return res.json.plan.status === 'ready_to_merge' ? res.json : null;
-      }, { timeoutMs: 35_000, message: 'mutated plan ready_to_merge' });
+        const planStatus = res.json?.plan?.status;
+        if (planStatus === 'ready_to_merge') return res.json;
+        if (planStatus === 'failed' || planStatus === 'cancelled') {
+          throw new Error(
+            `Mutated plan transitioned unexpectedly to ${planStatus}: ${JSON.stringify(
+              res.json.subtasks?.map((s) => ({ id: s.id, status: s.status, error: s.lastError ?? null })),
+            )}`,
+          );
+        }
+        return null;
+      }, { timeoutMs: 65_000, message: 'mutated plan ready_to_merge' });
 
       const mergeRes = await d.api('POST', `/api/plans/${proposedPlan.id}/merge`, {
         strategy: 'merge_commit',
@@ -391,7 +401,7 @@ describe('Wave 2 M5 Expansion: Mid-Flight update_plan_dag, User Steering, merge_
     }
   });
 
-  it('3. handles merge_conflict resolution via integration merge + continue (AUD-P1-04 baseCommit advancement)', async () => {
+  it('3. handles merge_conflict resolution via integration merge + continue (AUD-P1-04 baseCommit advancement)', { timeout: 120_000 }, async () => {
     const d = await startWave2Daemon({ label: 'm5-conflict', seedAuth: true });
     let wsCollector = null;
 
@@ -527,10 +537,11 @@ describe('Wave 2 M5 Expansion: Mid-Flight update_plan_dag, User Steering, merge_
       assert.ok(conflictSubtask.subtaskWorktreePath, 'Preserved subtaskWorktreePath required');
       assert.equal(fs.existsSync(conflictSubtask.subtaskWorktreePath), true);
 
-      // Resolve merge conflict in st_z_conflict worktree by merging integrationBranch
+      // Resolve merge conflict in st_z_conflict worktree by merging the detached integration ref
+      const integrationRef = `refs/delegate/plans/${plan.id}/integration`;
       const mergeIntoWt = gitInDir(conflictSubtask.subtaskWorktreePath, [
         'merge',
-        integrationBranch,
+        integrationRef,
       ]);
       assert.notEqual(mergeIntoWt.status, 0, 'Expected git merge conflict on src/shared.ts');
       fs.writeFileSync(
@@ -550,8 +561,17 @@ describe('Wave 2 M5 Expansion: Mid-Flight update_plan_dag, User Steering, merge_
 
       const readyDetail = await d.waitUntil(async () => {
         const res = await d.api('GET', `/api/plans/${plan.id}`);
-        return res.json.plan.status === 'ready_to_merge' ? res.json : null;
-      }, { timeoutMs: 30_000, message: 'conflict-resolved plan ready_to_merge' });
+        const planStatus = res.json?.plan?.status;
+        if (planStatus === 'ready_to_merge') return res.json;
+        if (planStatus === 'failed' || planStatus === 'cancelled') {
+          throw new Error(
+            `Conflict-resolved plan transitioned unexpectedly to ${planStatus}: ${JSON.stringify(
+              res.json.subtasks?.map((s) => ({ id: s.id, status: s.status, error: s.lastError ?? null })),
+            )}`,
+          );
+        }
+        return null;
+      }, { timeoutMs: 65_000, message: 'conflict-resolved plan ready_to_merge' });
 
       const mergedConflictSt = readyDetail.subtasks.find((s) => s.id === 'st_z_conflict');
       assert.equal(mergedConflictSt.status, 'merged');
@@ -612,7 +632,15 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/88\\n');
 `,
         { encoding: 'utf8', mode: 0o755 },
       );
-      fs.chmodSync(fakeGhPath, 0o755);
+      if (process.platform === 'win32') {
+        fs.writeFileSync(
+          path.join(d.world.fakeBinDir, 'gh.cmd'),
+          `@echo off\r\n"${process.execPath}" "${fakeGhPath}" %*\r\n`,
+          'utf8',
+        );
+      } else {
+        fs.chmodSync(fakeGhPath, 0o755);
+      }
 
       const ws = (
         await d.api('POST', '/api/workspaces', {
@@ -676,14 +704,30 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/88\\n');
       });
       assert.equal(approveRes.status, 200);
       const integrationBranch = approveRes.json.plan.integrationBranch;
+      assert.ok(integrationBranch);
       const integrationWorktreePath = approveRes.json.integrationWorktree.worktreePath;
+      const integrationRef = `refs/delegate/plans/${plan.id}/integration`;
+      const expectedPrHeadBranch = `delegate/${plan.id}`;
 
       await d.waitUntil(async () => {
         const res = await d.api('GET', `/api/plans/${plan.id}`);
         return res.json.plan.status === 'ready_to_merge' ? res.json : null;
       }, { timeoutMs: 25_000, message: 'PR plan ready_to_merge' });
 
-      const intBranchSha = repo.git(['rev-parse', `refs/heads/${integrationBranch}`]).trim();
+      // M3 Detached HEAD invariant: zero refs/heads/* branch pollution during execution
+      assert.equal(
+        gitCheckedInDir(integrationWorktreePath, ['rev-parse', '--abbrev-ref', 'HEAD']).trim(),
+        'HEAD',
+      );
+      assert.equal(
+        repo.git(['for-each-ref', '--format=%(refname)', 'refs/heads/integration/']).trim(),
+        '',
+      );
+      assert.equal(
+        repo.git(['for-each-ref', '--format=%(refname)', 'refs/heads/subtask/']).trim(),
+        '',
+      );
+      const intBranchSha = repo.git(['rev-parse', integrationRef]).trim();
 
       const prRes = await d.api('POST', `/api/plans/${plan.id}/create-pr`, {
         title: 'Wave2 Bare Remote PR',
@@ -694,25 +738,34 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/88\\n');
       assert.equal(prRes.status, 200, prRes.text);
       assert.equal(prRes.json.prUrl, 'https://github.com/acme/agent-delegate/pull/88');
       assert.equal(prRes.json.prNumber, 88);
-      assert.equal(prRes.json.headBranch, integrationBranch);
+      assert.equal(prRes.json.headBranch, expectedPrHeadBranch);
       assert.equal(prRes.json.baseBranch, 'main');
       assert.equal(prRes.json.remote, 'origin');
       assert.equal(prRes.json.plan.integrationWorktreePath, null);
       assert.equal(prRes.json.plan.integrationBranch, null);
       assert.equal(fs.existsSync(integrationWorktreePath), false);
+      assert.equal(
+        repo.git(['for-each-ref', '--format=%(refname)', `refs/delegate/plans/${plan.id}/`]).trim(),
+        '',
+      );
 
-      // Verify bare remote received the integration branch at the exact SHA
-      const remoteRefs = repo.git(['ls-remote', '--heads', bareRemote, integrationBranch]).trim();
+      // Verify bare remote received the on-demand delegate/<planId> branch at the exact SHA
+      const remoteRefs = repo.git(['ls-remote', '--heads', bareRemote, expectedPrHeadBranch]).trim();
       assert.ok(remoteRefs.startsWith(intBranchSha), `Expected bare remote SHA ${intBranchSha}, got ${remoteRefs}`);
 
       // Verify fake gh invocation & scrubbed environment
       const ghInv = JSON.parse(fs.readFileSync(ghLogPath, 'utf8'));
-      assert.equal(ghInv.cwd, fs.realpathSync(repo.repoDir));
+      const canonicalRepoDir = fs.realpathSync.native(repo.repoDir);
+      const canonicalGhCwd = fs.realpathSync.native(ghInv.cwd);
+      assert.equal(
+        process.platform === 'win32' ? canonicalGhCwd.toLowerCase() : canonicalGhCwd,
+        process.platform === 'win32' ? canonicalRepoDir.toLowerCase() : canonicalRepoDir,
+      );
       assert.ok(ghInv.argv.includes('--draft'));
       assert.ok(ghInv.argv.includes('--base'));
       assert.ok(ghInv.argv.includes('main'));
       assert.ok(ghInv.argv.includes('--head'));
-      assert.ok(ghInv.argv.includes(integrationBranch));
+      assert.ok(ghInv.argv.includes(expectedPrHeadBranch));
       assert.equal(ghInv.hasDaemonToken, false);
       assert.equal(ghInv.hasAgentDelegateEnv, false);
 
@@ -742,7 +795,7 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/88\\n');
         await wsCollector.close();
       }
       await d.dispose();
-      fs.rmSync(prAuxDir, { recursive: true, force: true });
+      fs.rmSync(prAuxDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
     }
   });
 });

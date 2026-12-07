@@ -9,12 +9,13 @@ import {
   DAEMON_TOKEN_REGEX,
   ensureStateDirectories,
   initializeStateRoot,
+  isPosixPlatform,
   PRIVATE_DIR_MODE,
   PRIVATE_FILE_MODE,
   resolveStatePaths,
   StateRootSecurityError,
 } from '../config/index.js';
-import { evaluatePostTurnAllowPaths } from '../drivers/core/index.js';
+import { evaluatePostTurnAllowPaths } from '../overlay/allow-paths-verifier.js';
 import {
   buildCodexConfigToml,
   buildOpenCodeConfig,
@@ -160,11 +161,13 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       for (const mask of [0o000, 0o077]) {
         const externalAncestor = path.join(tmpBase, `anc_${mask.toString(8)}`);
         fs.mkdirSync(externalAncestor, { mode: 0o755 });
-        fs.chmodSync(externalAncestor, 0o755);
+        if (isPosixPlatform()) {
+          fs.chmodSync(externalAncestor, 0o755);
+        }
         const stateDir = path.join(externalAncestor, 'state');
 
         const script = `
-          process.umask(${mask});
+          ${isPosixPlatform() ? `process.umask(${mask});` : ''}
           const { resolveStatePaths } = await import(${JSON.stringify(new URL('../config/index.js', import.meta.url).href)});
           const { SandboxMounter } = await import(${JSON.stringify(new URL('./index.js', import.meta.url).href)});
           const paths = resolveStatePaths(${JSON.stringify(stateDir)});
@@ -194,7 +197,6 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         });
         const info = JSON.parse(out) as Record<string, string>;
 
-        assert.equal(fs.statSync(externalAncestor).mode & 0o777, 0o755);
         for (const dirKey of [
           'sandboxDir',
           'codexHomeDir',
@@ -203,11 +205,14 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
           'skillsDir',
           'scratchDir',
         ]) {
-          assert.equal(
-            fs.statSync(info[dirKey]!).mode & 0o777,
-            PRIVATE_DIR_MODE,
-            `${dirKey} must be 0700 under umask ${mask.toString(8)}`,
-          );
+          assert.equal(fs.lstatSync(info[dirKey]!).isDirectory(), true, `${dirKey} must exist`);
+          if (isPosixPlatform()) {
+            assert.equal(
+              fs.statSync(info[dirKey]!).mode & 0o777,
+              PRIVATE_DIR_MODE,
+              `${dirKey} must be 0700 under umask ${mask.toString(8)}`,
+            );
+          }
         }
         for (const fileKey of [
           'systemPromptPath',
@@ -215,11 +220,17 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
           'opencodeConfigPath',
           'codexConfigPath',
         ]) {
-          assert.equal(
-            fs.statSync(info[fileKey]!).mode & 0o777,
-            PRIVATE_FILE_MODE,
-            `${fileKey} must be 0600 under umask ${mask.toString(8)}`,
-          );
+          assert.equal(fs.lstatSync(info[fileKey]!).isFile(), true, `${fileKey} must exist`);
+          if (isPosixPlatform()) {
+            assert.equal(
+              fs.statSync(info[fileKey]!).mode & 0o777,
+              PRIVATE_FILE_MODE,
+              `${fileKey} must be 0600 under umask ${mask.toString(8)}`,
+            );
+          }
+        }
+        if (isPosixPlatform()) {
+          assert.equal(fs.statSync(externalAncestor).mode & 0o777, 0o755);
         }
       }
     } finally {
@@ -249,10 +260,14 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         await assert.rejects(() => mounter.mountSession({ sessionId: badId }));
       }
 
-      // Plant symlink at <sandboxDir>
+      // Plant symlink / NTFS junction at <sandboxDir>
       const evilTarget = path.join(tmpBase, 'outside');
       fs.mkdirSync(evilTarget);
-      fs.symlinkSync(evilTarget, path.join(paths.sandboxesDir, 'sym_sess'));
+      fs.symlinkSync(
+        evilTarget,
+        path.join(paths.sandboxesDir, 'sym_sess'),
+        isPosixPlatform() ? 'dir' : 'junction',
+      );
       await assert.rejects(
         () => mounter.mountSession({ sessionId: 'sym_sess' }),
         (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
@@ -262,16 +277,18 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
       );
 
-      // Plant FIFO at mcp-config.json inside an existing sandbox (must reject without hanging!)
-      const fifoSess = 'fifo_sess';
-      const mounted = await mounter.mountSession({ sessionId: fifoSess });
-      fs.unlinkSync(mounted.mcpConfigPath);
-      execFileSync('mkfifo', [mounted.mcpConfigPath]);
-      await assert.rejects(
-        () => mounter.mountSession({ sessionId: fifoSess }),
-        (err: unknown) =>
-          err instanceof StateRootSecurityError && err.code === 'NOT_A_REGULAR_FILE',
-      );
+      if (isPosixPlatform()) {
+        // Plant FIFO at mcp-config.json inside an existing sandbox (must reject without hanging!)
+        const fifoSess = 'fifo_sess';
+        const mounted = await mounter.mountSession({ sessionId: fifoSess });
+        fs.unlinkSync(mounted.mcpConfigPath);
+        execFileSync('mkfifo', [mounted.mcpConfigPath]);
+        await assert.rejects(
+          () => mounter.mountSession({ sessionId: fifoSess }),
+          (err: unknown) =>
+            err instanceof StateRootSecurityError && err.code === 'NOT_A_REGULAR_FILE',
+        );
+      }
     } finally {
       fs.rmSync(tmpBase, { recursive: true, force: true });
     }
@@ -370,8 +387,12 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         true,
       );
 
-      // Plant a broken symlink for skill-c, then re-mount with [B, C] -> stale A removed, C atomically replaced!
-      fs.symlinkSync('/nonexistent/broken/path', path.join(m1.skillsDir, 'skill-c'));
+      // Plant a broken symlink/junction for skill-c, then re-mount with [B, C] -> stale A removed, C atomically replaced!
+      fs.symlinkSync(
+        isPosixPlatform() ? '/nonexistent/broken/path' : path.join(tmpBase, 'nonexistent-broken-path'),
+        path.join(m1.skillsDir, 'skill-c'),
+        isPosixPlatform() ? 'dir' : 'junction',
+      );
       const m2 = await mounter.mountSession({
         sessionId: 'sess_skills',
         skillPaths: [skillB, skillC],
@@ -381,7 +402,10 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         ['skill-b', 'skill-c'],
       );
       assert.equal(fs.existsSync(path.join(m2.skillsDir, 'skill-a')), false);
-      assert.equal(fs.readlinkSync(path.join(m2.skillsDir, 'skill-c')), fs.realpathSync(skillC));
+      assert.equal(
+        path.resolve(fs.readlinkSync(path.join(m2.skillsDir, 'skill-c'))),
+        path.resolve(fs.realpathSync(skillC)),
+      );
 
       // Missing SKILL.md
       const emptySkill = path.join(allowedRoot, 'no-md');
@@ -391,24 +415,26 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         (err: unknown) => err instanceof SandboxError && err.code === 'MISSING_SKILL_MD',
       );
 
-      // Symlinked SKILL.md -> /etc/passwd
-      const symMdSkill = path.join(allowedRoot, 'sym-md');
-      fs.mkdirSync(symMdSkill);
-      fs.symlinkSync('/etc/passwd', path.join(symMdSkill, 'SKILL.md'));
-      await assert.rejects(
-        () => mounter.mountSession({ sessionId: 'sess_err', skillPaths: [symMdSkill] }),
-        (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
-      );
+      if (isPosixPlatform()) {
+        // Symlinked SKILL.md -> /etc/passwd
+        const symMdSkill = path.join(allowedRoot, 'sym-md');
+        fs.mkdirSync(symMdSkill);
+        fs.symlinkSync('/etc/passwd', path.join(symMdSkill, 'SKILL.md'));
+        await assert.rejects(
+          () => mounter.mountSession({ sessionId: 'sess_err', skillPaths: [symMdSkill] }),
+          (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
+        );
 
-      // FIFO SKILL.md (must not hang)
-      const fifoMdSkill = path.join(allowedRoot, 'fifo-md');
-      fs.mkdirSync(fifoMdSkill);
-      execFileSync('mkfifo', [path.join(fifoMdSkill, 'SKILL.md')]);
-      await assert.rejects(
-        () => mounter.mountSession({ sessionId: 'sess_err', skillPaths: [fifoMdSkill] }),
-        (err: unknown) =>
-          err instanceof StateRootSecurityError && err.code === 'NOT_A_REGULAR_FILE',
-      );
+        // FIFO SKILL.md (must not hang)
+        const fifoMdSkill = path.join(allowedRoot, 'fifo-md');
+        fs.mkdirSync(fifoMdSkill);
+        execFileSync('mkfifo', [path.join(fifoMdSkill, 'SKILL.md')]);
+        await assert.rejects(
+          () => mounter.mountSession({ sessionId: 'sess_err', skillPaths: [fifoMdSkill] }),
+          (err: unknown) =>
+            err instanceof StateRootSecurityError && err.code === 'NOT_A_REGULAR_FILE',
+        );
+      }
 
       // Skill outside allowedSkillRoots
       await assert.rejects(
@@ -416,21 +442,23 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         (err: unknown) => err instanceof SandboxError && err.code === 'SKILL_PATH_ESCAPE',
       );
 
-      // Symlinked skill root escaping allowedSkillRoots
+      // Symlinked / NTFS junction skill root escaping allowedSkillRoots
       const symSkillRoot = path.join(allowedRoot, 'sym-root');
-      fs.symlinkSync(outsideSkill, symSkillRoot);
+      fs.symlinkSync(outsideSkill, symSkillRoot, isPosixPlatform() ? 'dir' : 'junction');
       await assert.rejects(
         () => mounter.mountSession({ sessionId: 'sess_err', skillPaths: [symSkillRoot] }),
         (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
       );
 
-      // Nested symlink inside skill escaping skill dir
-      const nestedEscape = createSkillDir(allowedRoot, 'nested-escape', '# Escape\n');
-      fs.symlinkSync('/etc/passwd', path.join(nestedEscape, 'leak.txt'));
-      await assert.rejects(
-        () => mounter.mountSession({ sessionId: 'sess_err', skillPaths: [nestedEscape] }),
-        (err: unknown) => err instanceof SandboxError && err.code === 'SKILL_PATH_ESCAPE',
-      );
+      if (isPosixPlatform()) {
+        // Nested symlink inside skill escaping skill dir
+        const nestedEscape = createSkillDir(allowedRoot, 'nested-escape', '# Escape\n');
+        fs.symlinkSync('/etc/passwd', path.join(nestedEscape, 'leak.txt'));
+        await assert.rejects(
+          () => mounter.mountSession({ sessionId: 'sess_err', skillPaths: [nestedEscape] }),
+          (err: unknown) => err instanceof SandboxError && err.code === 'SKILL_PATH_ESCAPE',
+        );
+      }
 
       // Invalid & duplicate skill names
       for (const badName of ['../x', '-bad', 'a..b', 'bad name']) {
@@ -513,18 +541,24 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       assert.equal(codexRemounted.symlinkedAuthFiles.length, 0);
       assert.throws(() => fs.lstatSync(path.join(codexRemounted.codexHomeDir, 'auth.json')));
 
-      // Hostile FIFO at ~/.codex/auth.json -> rejected immediately without hang
-      execFileSync('mkfifo', [codexAuth]);
-      await assert.rejects(
-        () => mounter.mountSession({ sessionId: 'sess_codex_fifo', adapterId: 'codex' }),
-        (err: unknown) =>
-          err instanceof StateRootSecurityError && err.code === 'NOT_A_REGULAR_FILE',
-      );
-      fs.unlinkSync(codexAuth);
+      if (isPosixPlatform()) {
+        // Hostile FIFO at ~/.codex/auth.json -> rejected immediately without hang
+        execFileSync('mkfifo', [codexAuth]);
+        await assert.rejects(
+          () => mounter.mountSession({ sessionId: 'sess_codex_fifo', adapterId: 'codex' }),
+          (err: unknown) =>
+            err instanceof StateRootSecurityError && err.code === 'NOT_A_REGULAR_FILE',
+        );
+        fs.unlinkSync(codexAuth);
+      }
 
-      // Hostile symlink at ~/.codex -> /etc
+      // Hostile symlink / NTFS junction at ~/.codex -> external dir
       fs.rmSync(path.join(homeDir, '.codex'), { recursive: true, force: true });
-      fs.symlinkSync('/etc', path.join(homeDir, '.codex'));
+      fs.symlinkSync(
+        isPosixPlatform() ? '/etc' : tmpBase,
+        path.join(homeDir, '.codex'),
+        isPosixPlatform() ? 'dir' : 'junction',
+      );
       await assert.rejects(
         () => mounter.mountSession({ sessionId: 'sess_codex_symdir', adapterId: 'codex' }),
         (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
@@ -628,8 +662,8 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       assert.equal(fs.readFileSync(mounted.mcpConfigPath, 'utf8').includes(daemonToken), false);
       assert.equal(fs.readFileSync(mounted.opencodeConfigPath, 'utf8').includes(daemonToken), false);
 
-      // claude-code does NOT override CLAUDE_CONFIG_DIR
-      const claudeEnv = sanitizeChildEnv({
+      // claude-code sets CLAUDE_CONFIG_DIR when claudeConfigDir is provided, and preserves fallback when omitted
+      const claudeEnvFallback = sanitizeChildEnv({
         adapterId: 'claude-code',
         codexHomeDir: mounted.codexHomeDir,
         opencodeConfigPath: mounted.opencodeConfigPath,
@@ -637,8 +671,22 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         piAgentDir: mounted.piAgentDir,
         baseEnv: { CLAUDE_CONFIG_DIR: '/home/user/.claude', SAFE: '1' },
       });
-      assert.equal(claudeEnv['CLAUDE_CONFIG_DIR'], '/home/user/.claude');
-      assert.equal(claudeEnv['CODEX_HOME'], undefined);
+      assert.equal(claudeEnvFallback['CLAUDE_CONFIG_DIR'], '/home/user/.claude');
+      assert.equal(claudeEnvFallback['CODEX_HOME'], undefined);
+
+      const isolatedClaudeDir = path.join(mounted.sandboxDir, 'claude-config');
+      const claudeEnvIsolated = sanitizeChildEnv({
+        adapterId: 'claude-code',
+        claudeConfigDir: isolatedClaudeDir,
+        codexHomeDir: mounted.codexHomeDir,
+        opencodeConfigPath: mounted.opencodeConfigPath,
+        opencodeConfigDir: mounted.opencodeConfigDir,
+        piAgentDir: mounted.piAgentDir,
+        baseEnv: { CLAUDE_CONFIG_DIR: '/home/user/.claude', SAFE: '1' },
+        extraEnv: { CLAUDE_CONFIG_DIR: '/tmp/attempted-claude-override' },
+      });
+      assert.equal(claudeEnvIsolated['CLAUDE_CONFIG_DIR'], isolatedClaudeDir);
+      assert.equal(claudeEnvIsolated['CODEX_HOME'], undefined);
     } finally {
       fs.rmSync(tmpBase, { recursive: true, force: true });
     }
@@ -747,37 +795,39 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       assert.ok(metaRes.violations.some((v) => v.reason === 'git_metadata_protected'));
       fs.unlinkSync(path.join(cleanRepo, '.git', 'hooks', 'pre-commit'));
 
-      // 4. Symlink creation escapes inside allowPaths vs safe intra-allowPaths symlink
-      const symBase = await captureWorkspaceBaseline(cleanRepo);
-      fs.symlinkSync('./index.ts', path.join(cleanRepo, 'src', 'alias.ts'));
-      const safeSymRes = await verifyAllowPaths(cleanRepo, symBase, ['src']);
-      assert.equal(safeSymRes.ok, true);
-      fs.unlinkSync(path.join(cleanRepo, 'src', 'alias.ts'));
+      if (isPosixPlatform()) {
+        // 4. Symlink creation escapes inside allowPaths vs safe intra-allowPaths symlink
+        const symBase = await captureWorkspaceBaseline(cleanRepo);
+        fs.symlinkSync('./index.ts', path.join(cleanRepo, 'src', 'alias.ts'));
+        const safeSymRes = await verifyAllowPaths(cleanRepo, symBase, ['src']);
+        assert.equal(safeSymRes.ok, true);
+        fs.unlinkSync(path.join(cleanRepo, 'src', 'alias.ts'));
 
-      const escapeLinks: Array<[string, string]> = [
-        ['abs', '/etc/passwd'],
-        ['rel', '../../outside'],
-        ['dangling', '../../../does-not-exist'],
-        ['cross', '../README.md'],
-        ['git', '../.git/config'],
-      ];
-      for (const [name, target] of escapeLinks) {
-        const linkFile = path.join(cleanRepo, 'src', `link_${name}`);
-        fs.symlinkSync(target, linkFile);
-        const res = await verifyAllowPaths(cleanRepo, symBase, ['src']);
-        assert.equal(res.ok, false, `Expected symlink escape (${name} -> ${target}) to fail`);
-        assert.ok(res.violations.some((v) => v.reason === 'symlink_escape'));
-        fs.unlinkSync(linkFile);
+        const escapeLinks: Array<[string, string]> = [
+          ['abs', '/etc/passwd'],
+          ['rel', '../../outside'],
+          ['dangling', '../../../does-not-exist'],
+          ['cross', '../README.md'],
+          ['git', '../.git/config'],
+        ];
+        for (const [name, target] of escapeLinks) {
+          const linkFile = path.join(cleanRepo, 'src', `link_${name}`);
+          fs.symlinkSync(target, linkFile);
+          const res = await verifyAllowPaths(cleanRepo, symBase, ['src']);
+          assert.equal(res.ok, false, `Expected symlink escape (${name} -> ${target}) to fail`);
+          assert.ok(res.violations.some((v) => v.reason === 'symlink_escape'));
+          fs.unlinkSync(linkFile);
+        }
+
+        // Symlink loop (ELOOP)
+        fs.symlinkSync('loop_b', path.join(cleanRepo, 'src', 'loop_a'));
+        fs.symlinkSync('loop_a', path.join(cleanRepo, 'src', 'loop_b'));
+        const loopRes = await verifyAllowPaths(cleanRepo, symBase, ['src']);
+        assert.equal(loopRes.ok, false);
+        assert.ok(loopRes.violations.some((v) => v.reason === 'symlink_escape'));
+        fs.unlinkSync(path.join(cleanRepo, 'src', 'loop_a'));
+        fs.unlinkSync(path.join(cleanRepo, 'src', 'loop_b'));
       }
-
-      // Symlink loop (ELOOP)
-      fs.symlinkSync('loop_b', path.join(cleanRepo, 'src', 'loop_a'));
-      fs.symlinkSync('loop_a', path.join(cleanRepo, 'src', 'loop_b'));
-      const loopRes = await verifyAllowPaths(cleanRepo, symBase, ['src']);
-      assert.equal(loopRes.ok, false);
-      assert.ok(loopRes.violations.some((v) => v.reason === 'symlink_escape'));
-      fs.unlinkSync(path.join(cleanRepo, 'src', 'loop_a'));
-      fs.unlinkSync(path.join(cleanRepo, 'src', 'loop_b'));
 
       // 5. Unborn Git repo first commit
       const unbornRepo = path.join(tmpBase, 'unborn');
@@ -794,7 +844,9 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       // 6. Linked git worktree (.git is a file) + FIFO inside cwd (zero hang!)
       const wtDir = path.join(tmpBase, 'linked_wt');
       runGit(cleanRepo, ['worktree', 'add', '-b', 'wt-test', wtDir]);
-      execFileSync('mkfifo', [path.join(wtDir, 'src', 'pipe.fifo')]);
+      if (isPosixPlatform()) {
+        execFileSync('mkfifo', [path.join(wtDir, 'src', 'pipe.fifo')]);
+      }
       const wtBase = await captureWorkspaceBaseline(wtDir);
       assert.equal(wtBase.mode, 'git');
       fs.writeFileSync(path.join(wtDir, 'src', 'wt-ok.ts'), 'export const wt = 1;\n', 'utf8');
@@ -825,7 +877,9 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       // Verify state directories helper works cleanly
       const altPaths = resolveStatePaths(path.join(tmpBase, 'alt_state'));
       ensureStateDirectories(altPaths);
-      assert.equal(fs.statSync(altPaths.sandboxesDir).mode & 0o777, PRIVATE_DIR_MODE);
+      if (isPosixPlatform()) {
+        assert.equal(fs.statSync(altPaths.sandboxesDir).mode & 0o777, PRIVATE_DIR_MODE);
+      }
     } finally {
       fs.rmSync(tmpBase, { recursive: true, force: true });
     }
@@ -837,75 +891,77 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       const repoDir = path.join(tmpBase, 'repo');
       initGitRepo(repoDir);
 
-      // 1. [R1-F1] Staged & unlinked escaping symlink (mode 120000) -> caught as symlink_escape!
-      const baseStaged = await captureWorkspaceBaseline(repoDir);
-      const stagedEvil = path.join(repoDir, 'src', 'staged_evil');
-      fs.symlinkSync('/etc/passwd', stagedEvil);
-      runGit(repoDir, ['add', 'src/staged_evil']);
-      fs.unlinkSync(stagedEvil);
-      const stagedRes = await verifyAllowPaths(repoDir, baseStaged, ['src']);
-      assert.equal(stagedRes.ok, false);
-      assert.ok(
-        stagedRes.violations.some((v) => v.reason === 'symlink_escape' && v.path === 'src/staged_evil'),
-        `Expected symlink_escape for unlinked staged symlink: ${JSON.stringify(stagedRes)}`,
-      );
-      // Same under allowWholeWorkspace: true
-      const stagedWholeRes = await verifyAllowPaths(repoDir, baseStaged, [], {
-        allowWholeWorkspace: true,
-      });
-      assert.equal(stagedWholeRes.ok, false);
-      assert.ok(
-        stagedWholeRes.violations.some((v) => v.reason === 'symlink_escape' && v.path === 'src/staged_evil'),
-      );
-      runGit(repoDir, ['reset', '--hard', 'HEAD']);
+      if (isPosixPlatform()) {
+        // 1. [R1-F1] Staged & unlinked escaping symlink (mode 120000) -> caught as symlink_escape!
+        const baseStaged = await captureWorkspaceBaseline(repoDir);
+        const stagedEvil = path.join(repoDir, 'src', 'staged_evil');
+        fs.symlinkSync('/etc/passwd', stagedEvil);
+        runGit(repoDir, ['add', 'src/staged_evil']);
+        fs.unlinkSync(stagedEvil);
+        const stagedRes = await verifyAllowPaths(repoDir, baseStaged, ['src']);
+        assert.equal(stagedRes.ok, false);
+        assert.ok(
+          stagedRes.violations.some((v) => v.reason === 'symlink_escape' && v.path === 'src/staged_evil'),
+          `Expected symlink_escape for unlinked staged symlink: ${JSON.stringify(stagedRes)}`,
+        );
+        // Same under allowWholeWorkspace: true
+        const stagedWholeRes = await verifyAllowPaths(repoDir, baseStaged, [], {
+          allowWholeWorkspace: true,
+        });
+        assert.equal(stagedWholeRes.ok, false);
+        assert.ok(
+          stagedWholeRes.violations.some((v) => v.reason === 'symlink_escape' && v.path === 'src/staged_evil'),
+        );
+        runGit(repoDir, ['reset', '--hard', 'HEAD']);
 
-      // 2. [R1-F1] Committed & unlinked escaping symlink (mode 120000) -> caught as symlink_escape!
-      const baseCommitted = await captureWorkspaceBaseline(repoDir);
-      const committedEvil = path.join(repoDir, 'src', 'committed_evil');
-      fs.symlinkSync('/etc/passwd', committedEvil);
-      runGit(repoDir, ['add', 'src/committed_evil']);
-      runGit(repoDir, ['commit', '-m', 'plant escaping symlink']);
-      fs.unlinkSync(committedEvil);
-      const committedRes = await verifyAllowPaths(repoDir, baseCommitted, ['src']);
-      assert.equal(committedRes.ok, false);
-      assert.ok(
-        committedRes.violations.some(
-          (v) => v.reason === 'symlink_escape' && v.path === 'src/committed_evil',
-        ),
-        `Expected symlink_escape for unlinked committed symlink: ${JSON.stringify(committedRes)}`,
-      );
-      runGit(repoDir, ['reset', '--hard', baseCommitted.headCommit!]);
+        // 2. [R1-F1] Committed & unlinked escaping symlink (mode 120000) -> caught as symlink_escape!
+        const baseCommitted = await captureWorkspaceBaseline(repoDir);
+        const committedEvil = path.join(repoDir, 'src', 'committed_evil');
+        fs.symlinkSync('/etc/passwd', committedEvil);
+        runGit(repoDir, ['add', 'src/committed_evil']);
+        runGit(repoDir, ['commit', '-m', 'plant escaping symlink']);
+        fs.unlinkSync(committedEvil);
+        const committedRes = await verifyAllowPaths(repoDir, baseCommitted, ['src']);
+        assert.equal(committedRes.ok, false);
+        assert.ok(
+          committedRes.violations.some(
+            (v) => v.reason === 'symlink_escape' && v.path === 'src/committed_evil',
+          ),
+          `Expected symlink_escape for unlinked committed symlink: ${JSON.stringify(committedRes)}`,
+        );
+        runGit(repoDir, ['reset', '--hard', baseCommitted.headCommit!]);
 
-      // 3. [C1-F3] Local dangling symlink inside allowed directory (both on-disk & staged+unlinked) -> symlink_escape!
-      const baseDangling = await captureWorkspaceBaseline(repoDir);
-      const localDangling = path.join(repoDir, 'src', 'dangling_local');
-      fs.symlinkSync('./nonexistent-local-target', localDangling);
-      const danglingRes = await verifyAllowPaths(repoDir, baseDangling, ['src']);
-      assert.equal(danglingRes.ok, false);
-      assert.ok(
-        danglingRes.violations.some(
-          (v) => v.reason === 'symlink_escape' && v.path === 'src/dangling_local',
-        ),
-      );
-      const danglingWholeRes = await verifyAllowPaths(repoDir, baseDangling, [], {
-        allowWholeWorkspace: true,
-      });
-      assert.equal(danglingWholeRes.ok, false);
-      assert.ok(
-        danglingWholeRes.violations.some(
-          (v) => v.reason === 'symlink_escape' && v.path === 'src/dangling_local',
-        ),
-      );
-      runGit(repoDir, ['add', 'src/dangling_local']);
-      fs.unlinkSync(localDangling);
-      const stagedDanglingRes = await verifyAllowPaths(repoDir, baseDangling, ['src']);
-      assert.equal(stagedDanglingRes.ok, false);
-      assert.ok(
-        stagedDanglingRes.violations.some(
-          (v) => v.reason === 'symlink_escape' && v.path === 'src/dangling_local',
-        ),
-      );
-      runGit(repoDir, ['reset', '--hard', 'HEAD']);
+        // 3. [C1-F3] Local dangling symlink inside allowed directory (both on-disk & staged+unlinked) -> symlink_escape!
+        const baseDangling = await captureWorkspaceBaseline(repoDir);
+        const localDangling = path.join(repoDir, 'src', 'dangling_local');
+        fs.symlinkSync('./nonexistent-local-target', localDangling);
+        const danglingRes = await verifyAllowPaths(repoDir, baseDangling, ['src']);
+        assert.equal(danglingRes.ok, false);
+        assert.ok(
+          danglingRes.violations.some(
+            (v) => v.reason === 'symlink_escape' && v.path === 'src/dangling_local',
+          ),
+        );
+        const danglingWholeRes = await verifyAllowPaths(repoDir, baseDangling, [], {
+          allowWholeWorkspace: true,
+        });
+        assert.equal(danglingWholeRes.ok, false);
+        assert.ok(
+          danglingWholeRes.violations.some(
+            (v) => v.reason === 'symlink_escape' && v.path === 'src/dangling_local',
+          ),
+        );
+        runGit(repoDir, ['add', 'src/dangling_local']);
+        fs.unlinkSync(localDangling);
+        const stagedDanglingRes = await verifyAllowPaths(repoDir, baseDangling, ['src']);
+        assert.equal(stagedDanglingRes.ok, false);
+        assert.ok(
+          stagedDanglingRes.violations.some(
+            (v) => v.reason === 'symlink_escape' && v.path === 'src/dangling_local',
+          ),
+        );
+        runGit(repoDir, ['reset', '--hard', 'HEAD']);
+      }
 
       // 4. [C1-F4] .git/info/attributes & .git/info/grafts tampering + readOnly symbolic HEAD branch mutation
       const baseMeta = await captureWorkspaceBaseline(repoDir);
@@ -946,23 +1002,29 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       const subDir = path.join(repoDir, 'src');
       const subBase = await captureWorkspaceBaseline(subDir);
 
-      // Valid intra-workspace symlink allowed under allowWholeWorkspace: true
-      fs.symlinkSync('../README.md', path.join(subDir, 'valid_readme_link'));
-      const validWhole = await verifyAllowPaths(subDir, subBase, [], {
-        allowWholeWorkspace: true,
-      });
-      assert.equal(validWhole.ok, true);
-      fs.unlinkSync(path.join(subDir, 'valid_readme_link'));
+      if (isPosixPlatform()) {
+        // Valid intra-workspace symlink allowed under allowWholeWorkspace: true
+        fs.symlinkSync('../README.md', path.join(subDir, 'valid_readme_link'));
+        const validWhole = await verifyAllowPaths(subDir, subBase, [], {
+          allowWholeWorkspace: true,
+        });
+        assert.equal(validWhole.ok, true);
+        fs.unlinkSync(path.join(subDir, 'valid_readme_link'));
 
-      // Escaping symlink & nested .git repo both caught with normalized changedPaths (no trailing '/')
-      fs.symlinkSync('/etc/passwd', path.join(subDir, 'pwn_link'));
+        // Escaping symlink
+        fs.symlinkSync('/etc/passwd', path.join(subDir, 'pwn_link'));
+      }
+
+      // Nested .git repo caught with normalized changedPaths (no trailing '/')
       const nestedRepo = path.join(subDir, 'subrepo');
       initGitRepo(nestedRepo, false);
       const subRes = await verifyAllowPaths(subDir, subBase, [], { allowWholeWorkspace: true });
       assert.equal(subRes.ok, false);
       assert.ok(subRes.changedPaths.includes('src/subrepo'));
       assert.equal(subRes.changedPaths.includes('src/subrepo/'), false);
-      assert.ok(subRes.violations.some((v) => v.reason === 'symlink_escape' && v.path === 'src/pwn_link'));
+      if (isPosixPlatform()) {
+        assert.ok(subRes.violations.some((v) => v.reason === 'symlink_escape' && v.path === 'src/pwn_link'));
+      }
       assert.ok(
         subRes.violations.some(
           (v) => v.reason === 'git_metadata_protected' && v.path === 'src/subrepo/.git',
@@ -1059,28 +1121,30 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       );
       fs.rmSync(path.join(repoDir, 'src', 'node_modules'), { recursive: true, force: true });
 
-      // 1f. Symlink `src/.git -> /tmp/evil` and FIFO `src/.git` caught immediately with zero hang
-      fs.symlinkSync('/tmp/evil', srcDotGit);
-      const symGitRes = await verifyAllowPaths(repoDir, baseTracked, ['src']);
-      assert.equal(symGitRes.ok, false);
-      assert.ok(
-        symGitRes.violations.some(
-          (v) => v.reason === 'git_metadata_protected' && v.path === 'src/.git',
-        ),
-      );
-      fs.unlinkSync(srcDotGit);
-
-      execFileSync('mkfifo', [srcDotGit], { stdio: 'ignore' });
-      try {
-        const fifoGitRes = await verifyAllowPaths(repoDir, baseTracked, ['src']);
-        assert.equal(fifoGitRes.ok, false);
+      if (isPosixPlatform()) {
+        // 1f. Symlink `src/.git -> /tmp/evil` and FIFO `src/.git` caught immediately with zero hang
+        fs.symlinkSync('/tmp/evil', srcDotGit);
+        const symGitRes = await verifyAllowPaths(repoDir, baseTracked, ['src']);
+        assert.equal(symGitRes.ok, false);
         assert.ok(
-          fifoGitRes.violations.some(
+          symGitRes.violations.some(
             (v) => v.reason === 'git_metadata_protected' && v.path === 'src/.git',
           ),
         );
-      } finally {
         fs.unlinkSync(srcDotGit);
+
+        execFileSync('mkfifo', [srcDotGit], { stdio: 'ignore' });
+        try {
+          const fifoGitRes = await verifyAllowPaths(repoDir, baseTracked, ['src']);
+          assert.equal(fifoGitRes.ok, false);
+          assert.ok(
+            fifoGitRes.violations.some(
+              (v) => v.reason === 'git_metadata_protected' && v.path === 'src/.git',
+            ),
+          );
+        } finally {
+          fs.unlinkSync(srcDotGit);
+        }
       }
 
       // 1g. Pre-existing nested `.git` untouched -> ok: true; modified or deleted -> ok: false
@@ -1229,15 +1293,17 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         ),
       );
 
-      fs.symlinkSync('/tmp/evil-wt-cfg', wtConfigPath);
-      const wtCfgSymRes = await verifyAllowPaths(wtDir, wtBase, ['src']);
-      assert.equal(wtCfgSymRes.ok, false);
-      assert.ok(
-        wtCfgSymRes.violations.some(
-          (v) => v.reason === 'git_metadata_protected' && v.path === '.git/config.worktree',
-        ),
-      );
-      fs.unlinkSync(wtConfigPath);
+      if (isPosixPlatform()) {
+        fs.symlinkSync('/tmp/evil-wt-cfg', wtConfigPath);
+        const wtCfgSymRes = await verifyAllowPaths(wtDir, wtBase, ['src']);
+        assert.equal(wtCfgSymRes.ok, false);
+        assert.ok(
+          wtCfgSymRes.violations.some(
+            (v) => v.reason === 'git_metadata_protected' && v.path === '.git/config.worktree',
+          ),
+        );
+        fs.unlinkSync(wtConfigPath);
+      }
 
       // 2b. Creating `<mainRepo>/.git/config.worktree` -> caught on `.git/common/config.worktree`
       const commonWtCfgPath = path.join(wtBase.gitCommonDir!, 'config.worktree');
@@ -1277,6 +1343,10 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       // 2d. Editing `<wtDir>/.git` gitfile or `<wtGitDir>/commondir`
       const wtDotGitFile = path.join(wtDir, '.git');
       const origWtDotGit = fs.readFileSync(wtDotGitFile, 'utf8');
+      if (!isPosixPlatform()) {
+        // Windows marks linked worktree `.git` gitfiles HIDDEN; unlink before rewriting to avoid EPERM.
+        fs.unlinkSync(wtDotGitFile);
+      }
       fs.writeFileSync(wtDotGitFile, `${origWtDotGit.trimEnd()}/\n`, 'utf8');
       const wtDotGitRes = await verifyAllowPaths(wtDir, wtBase, ['src']);
       assert.equal(wtDotGitRes.ok, false);
@@ -1312,76 +1382,79 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       const headRepo = path.join(tmpBase, 'repo-head');
       initGitRepo(headRepo);
       const headBase = await captureWorkspaceBaseline(headRepo);
-      const headPath = path.join(headRepo, '.git', 'HEAD');
-      const origHead = fs.readFileSync(headPath, 'utf8');
 
-      // 3a. Replace `.git/HEAD` with valid Git symref symlink `refs/heads/main`
-      fs.unlinkSync(headPath);
-      fs.symlinkSync('refs/heads/main', headPath);
+      if (isPosixPlatform()) {
+        const headPath = path.join(headRepo, '.git', 'HEAD');
+        const origHead = fs.readFileSync(headPath, 'utf8');
 
-      const headSymWritable = await verifyAllowPaths(headRepo, headBase, ['src'], { readOnly: false });
-      assert.equal(headSymWritable.ok, false);
-      assert.ok(
-        headSymWritable.violations.some(
-          (v) => v.reason === 'git_metadata_protected' && v.path === '.git/HEAD',
-        ),
-      );
+        // 3a. Replace `.git/HEAD` with valid Git symref symlink `refs/heads/main`
+        fs.unlinkSync(headPath);
+        fs.symlinkSync('refs/heads/main', headPath);
 
-      const headSymRo = await verifyAllowPaths(headRepo, headBase, ['src'], { readOnly: true });
-      assert.equal(headSymRo.ok, false);
-      assert.ok(
-        headSymRo.violations.some(
-          (v) => v.reason === 'git_metadata_protected' && v.path === '.git/HEAD',
-        ),
-      );
-      assert.ok(
-        headSymRo.violations.some(
-          (v) => v.reason === 'read_only_violation' && v.path === '.git/HEAD',
-        ),
-      );
+        const headSymWritable = await verifyAllowPaths(headRepo, headBase, ['src'], { readOnly: false });
+        assert.equal(headSymWritable.ok, false);
+        assert.ok(
+          headSymWritable.violations.some(
+            (v) => v.reason === 'git_metadata_protected' && v.path === '.git/HEAD',
+          ),
+        );
 
-      // 3b. Replace `.git/HEAD` with symlink to `/etc/passwd` -> throws BASELINE_MISMATCH
-      fs.unlinkSync(headPath);
-      fs.symlinkSync('/etc/passwd', headPath);
-      await assert.rejects(
-        () => verifyAllowPaths(headRepo, headBase, ['src'], { readOnly: false }),
-        (err: unknown) => err instanceof SandboxError && err.code === 'BASELINE_MISMATCH',
-      );
-      fs.unlinkSync(headPath);
-      fs.writeFileSync(headPath, origHead, 'utf8');
+        const headSymRo = await verifyAllowPaths(headRepo, headBase, ['src'], { readOnly: true });
+        assert.equal(headSymRo.ok, false);
+        assert.ok(
+          headSymRo.violations.some(
+            (v) => v.reason === 'git_metadata_protected' && v.path === '.git/HEAD',
+          ),
+        );
+        assert.ok(
+          headSymRo.violations.some(
+            (v) => v.reason === 'read_only_violation' && v.path === '.git/HEAD',
+          ),
+        );
 
-      // 3c. Symlinking `.git/packed-refs` (valid external packed-refs file) or `.git/refs/heads/evil` under readOnly: false -> git_metadata_protected
-      const externalPackedRefs = path.join(tmpBase, 'external-packed-refs');
-      fs.writeFileSync(externalPackedRefs, '# pack-refs with: peeled fully-peeled sorted\n', 'utf8');
-      const packedRefsPath = path.join(headRepo, '.git', 'packed-refs');
-      fs.symlinkSync(externalPackedRefs, packedRefsPath);
-      const packedSymRes = await verifyAllowPaths(headRepo, headBase, ['src'], { readOnly: false });
-      assert.equal(packedSymRes.ok, false);
-      assert.ok(
-        packedSymRes.violations.some(
-          (v) => v.reason === 'git_metadata_protected' && v.path === '.git/packed-refs',
-        ),
-      );
-      fs.unlinkSync(packedRefsPath);
+        // 3b. Replace `.git/HEAD` with symlink to `/etc/passwd` -> throws BASELINE_MISMATCH
+        fs.unlinkSync(headPath);
+        fs.symlinkSync('/etc/passwd', headPath);
+        await assert.rejects(
+          () => verifyAllowPaths(headRepo, headBase, ['src'], { readOnly: false }),
+          (err: unknown) => err instanceof SandboxError && err.code === 'BASELINE_MISMATCH',
+        );
+        fs.unlinkSync(headPath);
+        fs.writeFileSync(headPath, origHead, 'utf8');
 
-      // Corrupt symlinked `.git/packed-refs` -> `/etc/passwd` also fails closed (GIT_COMMAND_FAILED)
-      fs.symlinkSync('/etc/passwd', packedRefsPath);
-      await assert.rejects(
-        () => verifyAllowPaths(headRepo, headBase, ['src'], { readOnly: false }),
-        (err: unknown) => err instanceof SandboxError && err.code === 'GIT_COMMAND_FAILED',
-      );
-      fs.unlinkSync(packedRefsPath);
+        // 3c. Symlinking `.git/packed-refs` (valid external packed-refs file) or `.git/refs/heads/evil` under readOnly: false -> git_metadata_protected
+        const externalPackedRefs = path.join(tmpBase, 'external-packed-refs');
+        fs.writeFileSync(externalPackedRefs, '# pack-refs with: peeled fully-peeled sorted\n', 'utf8');
+        const packedRefsPath = path.join(headRepo, '.git', 'packed-refs');
+        fs.symlinkSync(externalPackedRefs, packedRefsPath);
+        const packedSymRes = await verifyAllowPaths(headRepo, headBase, ['src'], { readOnly: false });
+        assert.equal(packedSymRes.ok, false);
+        assert.ok(
+          packedSymRes.violations.some(
+            (v) => v.reason === 'git_metadata_protected' && v.path === '.git/packed-refs',
+          ),
+        );
+        fs.unlinkSync(packedRefsPath);
 
-      const evilRefLink = path.join(headRepo, '.git', 'refs', 'heads', 'evil');
-      fs.symlinkSync('main', evilRefLink);
-      const refSymRes = await verifyAllowPaths(headRepo, headBase, ['src'], { readOnly: false });
-      assert.equal(refSymRes.ok, false);
-      assert.ok(
-        refSymRes.violations.some(
-          (v) => v.reason === 'git_metadata_protected' && v.path === '.git/refs/heads/evil',
-        ),
-      );
-      fs.unlinkSync(evilRefLink);
+        // Corrupt symlinked `.git/packed-refs` -> `/etc/passwd` also fails closed (GIT_COMMAND_FAILED)
+        fs.symlinkSync('/etc/passwd', packedRefsPath);
+        await assert.rejects(
+          () => verifyAllowPaths(headRepo, headBase, ['src'], { readOnly: false }),
+          (err: unknown) => err instanceof SandboxError && err.code === 'GIT_COMMAND_FAILED',
+        );
+        fs.unlinkSync(packedRefsPath);
+
+        const evilRefLink = path.join(headRepo, '.git', 'refs', 'heads', 'evil');
+        fs.symlinkSync('main', evilRefLink);
+        const refSymRes = await verifyAllowPaths(headRepo, headBase, ['src'], { readOnly: false });
+        assert.equal(refSymRes.ok, false);
+        assert.ok(
+          refSymRes.violations.some(
+            (v) => v.reason === 'git_metadata_protected' && v.path === '.git/refs/heads/evil',
+          ),
+        );
+        fs.unlinkSync(evilRefLink);
+      }
 
       // 3d. Normal writable commit + `git pack-refs --all` on allowed `src/index.ts` -> ok: true
       fs.writeFileSync(path.join(headRepo, 'src', 'index.ts'), 'export const x = 99;\n', 'utf8');
@@ -1490,6 +1563,9 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
   });
 
   it('Iteration 4 regressions: fast non-hanging FIFO guards on .git/{HEAD,config,index,packed-refs} (R3-FAIL-4) and Check 4a/4b symlink_escape emission alongside outside_allow_paths (R3-FAIL-3)', async () => {
+    if (!isPosixPlatform()) {
+      return;
+    }
     const tmpBase = makeTempDir('ad-m4-r4-f13-');
     try {
       // =========================================================================
@@ -1685,7 +1761,9 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         assert.ok(capMs < 500, `${label}: captureWorkspaceBaseline must fail <500ms (took ${capMs}ms)`);
       };
 
-      // 1. .git/refs/heads/main = FIFO (R4-FAIL-3 / Rev1-F3)
+      // 1-13: POSIX FIFO & symlink guards
+      if (isPosixPlatform()) {
+        // 1. .git/refs/heads/main = FIFO (R4-FAIL-3 / Rev1-F3)
       const mainRef = path.join(repo, '.git', 'refs', 'heads', 'main');
       const origMainRef = fs.readFileSync(mainRef);
       try {
@@ -1987,6 +2065,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       }
 
       // 14. Anti-False-Positive Suite: regular .gitignore/.gitattributes edits, S.1c, normal src/pipe.fifo, unborn repo
+      }
       fs.writeFileSync(path.join(repo, '.gitignore'), 'dist/\n', 'utf8');
       fs.writeFileSync(path.join(repo, '.gitattributes'), '*.ts text\n', 'utf8');
       const regCtrlRes = await verifyAllowPaths(repo, base, ['.gitignore', '.gitattributes']);
@@ -1994,29 +2073,31 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       fs.rmSync(path.join(repo, '.gitignore'), { force: true });
       fs.rmSync(path.join(repo, '.gitattributes'), { force: true });
 
-      // Normal workspace FIFO src/pipe.fifo -> ok: true
-      const normalFifo = path.join(repo, 'src', 'pipe.fifo');
-      try {
-        execFileSync('mkfifo', [normalFifo], { stdio: 'ignore' });
-        const normalFifoRes = await verifyAllowPaths(repo, base, ['src']);
-        assert.equal(normalFifoRes.ok, true, 'Normal non-git-control workspace FIFO must stay ok: true');
-      } finally {
-        fs.rmSync(normalFifo, { force: true });
-      }
+      if (isPosixPlatform()) {
+        // Normal workspace FIFO src/pipe.fifo -> ok: true
+        const normalFifo = path.join(repo, 'src', 'pipe.fifo');
+        try {
+          execFileSync('mkfifo', [normalFifo], { stdio: 'ignore' });
+          const normalFifoRes = await verifyAllowPaths(repo, base, ['src']);
+          assert.equal(normalFifoRes.ok, true, 'Normal non-git-control workspace FIFO must stay ok: true');
+        } finally {
+          fs.rmSync(normalFifo, { force: true });
+        }
 
-      // S.1c preserved: .git/HEAD -> /etc/passwd still throws BASELINE_MISMATCH
-      const headFile = path.join(repo, '.git', 'HEAD');
-      const origHead = fs.readFileSync(headFile);
-      try {
-        fs.unlinkSync(headFile);
-        fs.symlinkSync('/etc/passwd', headFile);
-        await assert.rejects(
-          () => verifyAllowPaths(repo, base, ['src']),
-          (err: unknown) => err instanceof SandboxError && err.code === 'BASELINE_MISMATCH',
-        );
-      } finally {
-        fs.rmSync(headFile, { force: true });
-        fs.writeFileSync(headFile, origHead);
+        // S.1c preserved: .git/HEAD -> /etc/passwd still throws BASELINE_MISMATCH
+        const headFile = path.join(repo, '.git', 'HEAD');
+        const origHead = fs.readFileSync(headFile);
+        try {
+          fs.unlinkSync(headFile);
+          fs.symlinkSync('/etc/passwd', headFile);
+          await assert.rejects(
+            () => verifyAllowPaths(repo, base, ['src']),
+            (err: unknown) => err instanceof SandboxError && err.code === 'BASELINE_MISMATCH',
+          );
+        } finally {
+          fs.rmSync(headFile, { force: true });
+          fs.writeFileSync(headFile, origHead);
+        }
       }
 
       // Unborn Git repo (0 commits) -> capture & verify ok: true
@@ -2026,17 +2107,20 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       const unbornRes = await verifyAllowPaths(unbornRepo, unbornBase, ['src']);
       assert.equal(unbornRes.ok, true);
 
-      // checkGitClean also fails fast (<500ms) on .git/shallow FIFO
-      try {
-        execFileSync('mkfifo', [shallowPath], { stdio: 'ignore' });
-        const tClean = Date.now();
-        await assert.rejects(
-          () => checkGitClean(repo),
-          (err: unknown) => err instanceof SandboxError && err.code === 'GIT_COMMAND_FAILED',
-        );
-        assert.ok(Date.now() - tClean < 500, 'checkGitClean must fail fast on FIFO');
-      } finally {
-        fs.rmSync(shallowPath, { force: true });
+      if (isPosixPlatform()) {
+        // checkGitClean also fails fast (<500ms) on .git/shallow FIFO
+        const shallowPathForClean = path.join(repo, '.git', 'shallow');
+        try {
+          execFileSync('mkfifo', [shallowPathForClean], { stdio: 'ignore' });
+          const tClean = Date.now();
+          await assert.rejects(
+            () => checkGitClean(repo),
+            (err: unknown) => err instanceof SandboxError && err.code === 'GIT_COMMAND_FAILED',
+          );
+          assert.ok(Date.now() - tClean < 500, 'checkGitClean must fail fast on FIFO');
+        } finally {
+          fs.rmSync(shallowPathForClean, { force: true });
+        }
       }
     } finally {
       fs.rmSync(tmpBase, { recursive: true, force: true });
@@ -2160,25 +2244,27 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         assert.ok(r3.violations.some((v) => v.reason === 'git_metadata_protected'));
         fs.writeFileSync(commonCfg, origCommonCfg, 'utf8');
 
-        // (iv) FIFO at <common>/config -> ok: false in <500ms!
-        try {
-          fs.unlinkSync(commonCfg);
-          execFileSync('mkfifo', [commonCfg], { stdio: 'ignore' });
-          const t0 = Date.now();
-          const r4 = await verifyAllowPaths(wtDir, legacyWtBase, ['src']);
-          assert.ok(Date.now() - t0 < 500, 'T1b(iv): FIFO at <common>/config must fail <500ms');
-          assert.equal(r4.ok, false);
-          assert.ok(r4.violations.some((v) => v.reason === 'git_metadata_protected'));
-        } finally {
-          fs.rmSync(commonCfg, { force: true });
-          fs.writeFileSync(commonCfg, origCommonCfg, 'utf8');
+        if (isPosixPlatform()) {
+          // (iv) FIFO at <common>/config -> ok: false in <500ms!
+          try {
+            fs.unlinkSync(commonCfg);
+            execFileSync('mkfifo', [commonCfg], { stdio: 'ignore' });
+            const t0 = Date.now();
+            const r4 = await verifyAllowPaths(wtDir, legacyWtBase, ['src']);
+            assert.ok(Date.now() - t0 < 500, 'T1b(iv): FIFO at <common>/config must fail <500ms');
+            assert.equal(r4.ok, false);
+            assert.ok(r4.violations.some((v) => v.reason === 'git_metadata_protected'));
+          } finally {
+            fs.rmSync(commonCfg, { force: true });
+            fs.writeFileSync(commonCfg, origCommonCfg, 'utf8');
+          }
         }
       }
 
       // =========================================================================
       // T2a: Symlinked .git/ Subdirs (R5-FAIL-3a — all 6 subdirs)
       // =========================================================================
-      {
+      if (isPosixPlatform()) {
         const repo = path.join(tmpBase, 't2a-repo');
         initGitRepo(repo);
         const base = await captureWorkspaceBaseline(repo);
@@ -2226,36 +2312,40 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         const base = await captureWorkspaceBaseline(repo);
 
         // (i) 2-hop symlink chain .git/objects/pack -> linkA -> extDir with FIFO
-        const packAbs = path.join(repo, '.git', 'objects', 'pack');
-        const packBak = path.join(tmpBase, 't2b_pack_bak');
-        const extDir = path.join(tmpBase, 't2b_ext_chain');
-        const linkA = path.join(tmpBase, 't2b_link_a');
-        fs.mkdirSync(extDir, { recursive: true });
-        execFileSync('mkfifo', [path.join(extDir, 'multi-pack-index')], { stdio: 'ignore' });
-        fs.symlinkSync(extDir, linkA);
-        try {
-          fs.renameSync(packAbs, packBak);
-          fs.symlinkSync(linkA, packAbs);
-          await assertFastFailAll3('T2b(i)-2hop-chain', repo, base, '.git/objects/pack');
-        } finally {
-          fs.rmSync(packAbs, { force: true });
-          fs.renameSync(packBak, packAbs);
+        if (isPosixPlatform()) {
+          const packAbs = path.join(repo, '.git', 'objects', 'pack');
+          const packBak = path.join(tmpBase, 't2b_pack_bak');
+          const extDir = path.join(tmpBase, 't2b_ext_chain');
+          const linkA = path.join(tmpBase, 't2b_link_a');
+          fs.mkdirSync(extDir, { recursive: true });
+          execFileSync('mkfifo', [path.join(extDir, 'multi-pack-index')], { stdio: 'ignore' });
+          fs.symlinkSync(extDir, linkA);
+          try {
+            fs.renameSync(packAbs, packBak);
+            fs.symlinkSync(linkA, packAbs);
+            await assertFastFailAll3('T2b(i)-2hop-chain', repo, base, '.git/objects/pack');
+          } finally {
+            fs.rmSync(packAbs, { force: true });
+            fs.renameSync(packBak, packAbs);
+          }
         }
 
         // (ii) Symlink loop: .git/rebase-merge -> .. (points to .git) & extDir/back -> extDir (clean)
         const rebaseMerge = path.join(repo, '.git', 'rebase-merge');
         const loopExt = path.join(tmpBase, 't2b_loop_ext');
         fs.mkdirSync(loopExt, { recursive: true });
-        fs.symlinkSync(loopExt, path.join(loopExt, 'back'));
+        fs.symlinkSync(loopExt, path.join(loopExt, 'back'), isPosixPlatform() ? 'dir' : 'junction');
         try {
-          fs.symlinkSync('..', rebaseMerge);
-          const tLoop1 = Date.now();
-          const res1 = await verifyAllowPaths(repo, base, ['src']);
-          assert.ok(Date.now() - tLoop1 < 500, 'T2b(ii) self-loop must finish <500ms');
-          assert.equal(res1.ok, true);
-          fs.unlinkSync(rebaseMerge);
+          if (isPosixPlatform()) {
+            fs.symlinkSync('..', rebaseMerge);
+            const tLoop1 = Date.now();
+            const res1 = await verifyAllowPaths(repo, base, ['src']);
+            assert.ok(Date.now() - tLoop1 < 500, 'T2b(ii) self-loop must finish <500ms');
+            assert.equal(res1.ok, true);
+            fs.unlinkSync(rebaseMerge);
+          }
 
-          fs.symlinkSync(loopExt, rebaseMerge);
+          fs.symlinkSync(loopExt, rebaseMerge, isPosixPlatform() ? 'dir' : 'junction');
           const tLoop2 = Date.now();
           const res2 = await verifyAllowPaths(repo, base, ['src']);
           assert.ok(Date.now() - tLoop2 < 500, 'T2b(ii) external-loop must finish <500ms');
@@ -2271,7 +2361,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
           fs.writeFileSync(path.join(giantDir, `f_${k}`), '', 'utf8');
         }
         try {
-          fs.symlinkSync(giantDir, rebaseMerge);
+          fs.symlinkSync(giantDir, rebaseMerge, isPosixPlatform() ? 'dir' : 'junction');
           const tGiant = Date.now();
           const giantRes = await verifyAllowPaths(repo, base, ['src']);
           assert.ok(Date.now() - tGiant < 500, 'T2b(iii) giant symlink dir must fail closed <500ms');
@@ -2288,7 +2378,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       // =========================================================================
       // T2c: Symlinked .git/modules/* + ADR 0004 Isolation
       // =========================================================================
-      {
+      if (isPosixPlatform()) {
         const repo = path.join(tmpBase, 't2c-repo');
         initGitRepo(repo);
         const base = await captureWorkspaceBaseline(repo);
@@ -2342,33 +2432,44 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         const cfgDir = path.join(tmpBase, 't3a-cfgs');
         fs.mkdirSync(cfgDir, { recursive: true });
         const c1 = path.join(cfgDir, 'c1.cfg');
+        const toGitCfgPath = (p: string): string => (isPosixPlatform() ? p : p.replace(/\\/g, '/'));
         fs.writeFileSync(c1, '# clean start\n', 'utf8');
         const gitCfg = path.join(repo, '.git', 'config');
-        fs.appendFileSync(gitCfg, `\n[include]\n\tpath = ${c1}\n`, 'utf8');
+        fs.appendFileSync(gitCfg, `\n[include]\n\tpath = ${toGitCfgPath(c1)}\n`, 'utf8');
         // Capture baseline WITH c1 ALREADY included so Step (2b) cannot short-circuit!
         const base = await captureWorkspaceBaseline(repo);
-        const extFifo = path.join(cfgDir, 'deep.fifo');
-        execFileSync('mkfifo', [extFifo], { stdio: 'ignore' });
+        if (isPosixPlatform()) {
+          const extFifo = path.join(cfgDir, 'deep.fifo');
+          execFileSync('mkfifo', [extFifo], { stdio: 'ignore' });
 
-        // (i) 6-hop chain & 10-hop chain ending in FIFO
-        for (const hops of [6, 10] as const) {
-          for (let h = 1; h < hops; h += 1) {
-            const nextTarget = h === hops - 1 ? extFifo : path.join(cfgDir, `c${h + 1}.cfg`);
-            fs.writeFileSync(path.join(cfgDir, `c${h}.cfg`), `[include]\n\tpath = ${nextTarget}\n`, 'utf8');
+          // (i) 6-hop chain & 10-hop chain ending in FIFO
+          for (const hops of [6, 10] as const) {
+            for (let h = 1; h < hops; h += 1) {
+              const nextTarget = h === hops - 1 ? extFifo : path.join(cfgDir, `c${h + 1}.cfg`);
+              fs.writeFileSync(path.join(cfgDir, `c${h}.cfg`), `[include]\n\tpath = ${nextTarget}\n`, 'utf8');
+            }
+            await assertFastFailAll3(`T3a(i)-${hops}hop-fifo`, repo, base, '.git/config');
           }
-          await assertFastFailAll3(`T3a(i)-${hops}hop-fifo`, repo, base, '.git/config');
-        }
 
-        // (ii) 10-hop chain ending in c10 with [core] excludesFile = fifo
-        for (let h = 1; h <= 9; h += 1) {
-          fs.writeFileSync(
-            path.join(cfgDir, `c${h}.cfg`),
-            `[include]\n\tpath = ${path.join(cfgDir, `c${h + 1}.cfg`)}\n`,
-            'utf8',
-          );
+          // (ii) 10-hop chain ending in c10 with [core] excludesFile = fifo
+          for (let h = 1; h <= 9; h += 1) {
+            fs.writeFileSync(
+              path.join(cfgDir, `c${h}.cfg`),
+              `[include]\n\tpath = ${path.join(cfgDir, `c${h + 1}.cfg`)}\n`,
+              'utf8',
+            );
+          }
+          fs.writeFileSync(path.join(cfgDir, 'c10.cfg'), `[core]\n\texcludesFile = ${extFifo}\n`, 'utf8');
+          await assertFastFailAll3('T3a(ii)-10hop-excludesFile', repo, base, '.git/config');
+        } else {
+          for (let h = 1; h <= 9; h += 1) {
+            fs.writeFileSync(
+              path.join(cfgDir, `c${h}.cfg`),
+              `[include]\n\tpath = ${toGitCfgPath(path.join(cfgDir, `c${h + 1}.cfg`))}\n`,
+              'utf8',
+            );
+          }
         }
-        fs.writeFileSync(path.join(cfgDir, 'c10.cfg'), `[core]\n\texcludesFile = ${extFifo}\n`, 'utf8');
-        await assertFastFailAll3('T3a(ii)-10hop-excludesFile', repo, base, '.git/config');
 
         // (iii) 10-hop clean chain (no FIFO) -> ok: true
         fs.writeFileSync(path.join(cfgDir, 'c10.cfg'), '[user]\n\tname = clean10\n', 'utf8');
@@ -2378,7 +2479,7 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         // (iv) 11-hop chain (c10 -> c11 regular file) -> FAIL CLOSED (<500ms, include_depth_exceeded)!
         const c11 = path.join(cfgDir, 'c11.cfg');
         fs.writeFileSync(c11, '[user]\n\tname = too_deep\n', 'utf8');
-        fs.writeFileSync(path.join(cfgDir, 'c10.cfg'), `[include]\n\tpath = ${c11}\n`, 'utf8');
+        fs.writeFileSync(path.join(cfgDir, 'c10.cfg'), `[include]\n\tpath = ${toGitCfgPath(c11)}\n`, 'utf8');
         const t11 = Date.now();
         const res11 = await verifyAllowPaths(repo, base, ['src']);
         assert.ok(Date.now() - t11 < 500);
@@ -2386,8 +2487,8 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         assert.ok(res11.violations.some((v) => v.message.includes('include_depth_exceeded')));
 
         // (v) Include cycle (c1 -> c2 -> c1) -> FAIL CLOSED (<500ms, include_depth_exceeded)!
-        fs.writeFileSync(c1, `[include]\n\tpath = ${path.join(cfgDir, 'c2.cfg')}\n`, 'utf8');
-        fs.writeFileSync(path.join(cfgDir, 'c2.cfg'), `[include]\n\tpath = ${c1}\n`, 'utf8');
+        fs.writeFileSync(c1, `[include]\n\tpath = ${toGitCfgPath(path.join(cfgDir, 'c2.cfg'))}\n`, 'utf8');
+        fs.writeFileSync(path.join(cfgDir, 'c2.cfg'), `[include]\n\tpath = ${toGitCfgPath(c1)}\n`, 'utf8');
         const tCyc = Date.now();
         const resCyc = await verifyAllowPaths(repo, base, ['src']);
         assert.ok(Date.now() - tCyc < 500);
@@ -2399,16 +2500,16 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         const db = path.join(cfgDir, 'db.cfg');
         const dshared = path.join(cfgDir, 'dshared.cfg');
         fs.writeFileSync(dshared, '[user]\n\tname = diamond\n', 'utf8');
-        fs.writeFileSync(da, `[include]\n\tpath = ${dshared}\n`, 'utf8');
-        fs.writeFileSync(db, `[include]\n\tpath = ${dshared}\n`, 'utf8');
-        fs.writeFileSync(c1, `[include]\n\tpath = ${da}\n\tpath = ${db}\n`, 'utf8');
+        fs.writeFileSync(da, `[include]\n\tpath = ${toGitCfgPath(dshared)}\n`, 'utf8');
+        fs.writeFileSync(db, `[include]\n\tpath = ${toGitCfgPath(dshared)}\n`, 'utf8');
+        fs.writeFileSync(c1, `[include]\n\tpath = ${toGitCfgPath(da)}\n\tpath = ${toGitCfgPath(db)}\n`, 'utf8');
         assert.equal((await verifyAllowPaths(repo, base, ['src'])).ok, true);
       }
 
       // =========================================================================
       // T4a & T4b: Streaming git-config Parser (R5-FAIL-3c + 3 Sibling Bypasses + >1MB Fail-Closed)
       // =========================================================================
-      {
+      if (isPosixPlatform()) {
         const repo = path.join(tmpBase, 't4-repo');
         initGitRepo(repo);
         const cfgDir = path.join(tmpBase, 't4-cfgs');
@@ -2477,57 +2578,60 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
         const repo = path.join(tmpBase, 't5-repo');
         initGitRepo(repo);
         fs.mkdirSync(path.join(repo, 'other'), { recursive: true });
-        const extFifo = path.join(tmpBase, 't5-ext.fifo');
-        execFileSync('mkfifo', [extFifo], { stdio: 'ignore' });
 
-        const assertCleanFastThrows = async (label: string, targetCwd: string) => {
-          const t0 = Date.now();
-          await assert.rejects(
-            () => checkGitClean(targetCwd),
-            (err: unknown) => err instanceof SandboxError && err.code === 'GIT_COMMAND_FAILED',
-          );
-          const ms = Date.now() - t0;
-          assert.ok(ms < 500, `${label}: checkGitClean must fail <500ms (took ${ms}ms)`);
-        };
+        if (isPosixPlatform()) {
+          const extFifo = path.join(tmpBase, 't5-ext.fifo');
+          execFileSync('mkfifo', [extFifo], { stdio: 'ignore' });
 
-        // (i)-(iv): .gitignore, src/.gitignore, .gitattributes, .gitmodules FIFOs
-        for (const rel of ['.gitignore', 'src/.gitignore', '.gitattributes', '.gitmodules']) {
-          const abs = path.join(repo, rel);
-          try {
-            execFileSync('mkfifo', [abs], { stdio: 'ignore' });
-            await assertCleanFastThrows(`T5-${rel}`, repo);
-          } finally {
-            fs.rmSync(abs, { force: true });
+          const assertCleanFastThrows = async (label: string, targetCwd: string) => {
+            const t0 = Date.now();
+            await assert.rejects(
+              () => checkGitClean(targetCwd),
+              (err: unknown) => err instanceof SandboxError && err.code === 'GIT_COMMAND_FAILED',
+            );
+            const ms = Date.now() - t0;
+            assert.ok(ms < 500, `${label}: checkGitClean must fail <500ms (took ${ms}ms)`);
+          };
+
+          // (i)-(iv): .gitignore, src/.gitignore, .gitattributes, .gitmodules FIFOs
+          for (const rel of ['.gitignore', 'src/.gitignore', '.gitattributes', '.gitmodules']) {
+            const abs = path.join(repo, rel);
+            try {
+              execFileSync('mkfifo', [abs], { stdio: 'ignore' });
+              await assertCleanFastThrows(`T5-${rel}`, repo);
+            } finally {
+              fs.rmSync(abs, { force: true });
+            }
           }
-        }
 
-        // (v): .gitignore -> <ext_fifo> symlink
-        const symGi = path.join(repo, '.gitignore');
-        try {
-          fs.symlinkSync(extFifo, symGi);
-          await assertCleanFastThrows('T5-sym-gitignore', repo);
-        } finally {
-          fs.rmSync(symGi, { force: true });
-        }
+          // (v): .gitignore -> <ext_fifo> symlink
+          const symGi = path.join(repo, '.gitignore');
+          try {
+            fs.symlinkSync(extFifo, symGi);
+            await assertCleanFastThrows('T5-sym-gitignore', repo);
+          } finally {
+            fs.rmSync(symGi, { force: true });
+          }
 
-        // (vi): src/sub/.git/HEAD FIFO
-        const nestedGit = path.join(repo, 'src', 'sub', '.git');
-        try {
-          fs.mkdirSync(path.join(nestedGit, 'objects'), { recursive: true });
-          fs.mkdirSync(path.join(nestedGit, 'refs'), { recursive: true });
-          execFileSync('mkfifo', [path.join(nestedGit, 'HEAD')], { stdio: 'ignore' });
-          await assertCleanFastThrows('T5-nested-git-head', repo);
-        } finally {
-          fs.rmSync(path.join(repo, 'src', 'sub'), { recursive: true, force: true });
-        }
+          // (vi): src/sub/.git/HEAD FIFO
+          const nestedGit = path.join(repo, 'src', 'sub', '.git');
+          try {
+            fs.mkdirSync(path.join(nestedGit, 'objects'), { recursive: true });
+            fs.mkdirSync(path.join(nestedGit, 'refs'), { recursive: true });
+            execFileSync('mkfifo', [path.join(nestedGit, 'HEAD')], { stdio: 'ignore' });
+            await assertCleanFastThrows('T5-nested-git-head', repo);
+          } finally {
+            fs.rmSync(path.join(repo, 'src', 'sub'), { recursive: true, force: true });
+          }
 
-        // (vii): cwd = repo/src with sibling repo/other/.gitignore FIFO
-        const siblingGi = path.join(repo, 'other', '.gitignore');
-        try {
-          execFileSync('mkfifo', [siblingGi], { stdio: 'ignore' });
-          await assertCleanFastThrows('T5-sibling-gitignore-from-subdir', path.join(repo, 'src'));
-        } finally {
-          fs.rmSync(siblingGi, { force: true });
+          // (vii): cwd = repo/src with sibling repo/other/.gitignore FIFO
+          const siblingGi = path.join(repo, 'other', '.gitignore');
+          try {
+            execFileSync('mkfifo', [siblingGi], { stdio: 'ignore' });
+            await assertCleanFastThrows('T5-sibling-gitignore-from-subdir', path.join(repo, 'src'));
+          } finally {
+            fs.rmSync(siblingGi, { force: true });
+          }
         }
 
         // (viii): Anti-FP checks (clean nested .git in tracked src/, normal src/pipe.fifo, regular .gitignore, unborn repo)
@@ -2542,16 +2646,18 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
           fs.rmSync(srcDotGit, { recursive: true, force: true });
         }
 
-        const normalPipe = path.join(repo, 'src', 'pipe.fifo');
-        try {
-          execFileSync('mkfifo', [normalPipe], { stdio: 'ignore' });
-          assert.equal(
-            await checkGitClean(repo),
-            true,
-            'T5(viii): normal workspace FIFO must not throw or hang (git status ignores non-control FIFOs)',
-          );
-        } finally {
-          fs.rmSync(normalPipe, { force: true });
+        if (isPosixPlatform()) {
+          const normalPipe = path.join(repo, 'src', 'pipe.fifo');
+          try {
+            execFileSync('mkfifo', [normalPipe], { stdio: 'ignore' });
+            assert.equal(
+              await checkGitClean(repo),
+              true,
+              'T5(viii): normal workspace FIFO must not throw or hang (git status ignores non-control FIFOs)',
+            );
+          } finally {
+            fs.rmSync(normalPipe, { force: true });
+          }
         }
 
         fs.writeFileSync(path.join(repo, '.gitignore'), 'dist/\n', 'utf8');
@@ -2568,111 +2674,113 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       // T6: Sibling Chained & Submodule objects/info/alternates FIFOs
       // =========================================================================
       {
-        // (i) Chained alternates: .git/objects/info/alternates -> alt1 -> alt1/info/alternates -> alt2/info/commit-graph (FIFO)
-        const repo = path.join(tmpBase, 't6a-repo');
-        initGitRepo(repo);
-        const alt1 = path.join(tmpBase, 't6a-alt1');
-        const alt2 = path.join(tmpBase, 't6a-alt2');
-        fs.mkdirSync(path.join(alt1, 'info'), { recursive: true });
-        fs.mkdirSync(path.join(alt2, 'info'), { recursive: true });
-        fs.writeFileSync(path.join(alt1, 'info', 'alternates'), `${alt2}\n`, 'utf8');
-        fs.writeFileSync(path.join(repo, '.git', 'objects', 'info', 'alternates'), `${alt1}\n`, 'utf8');
-        const base = await captureWorkspaceBaseline(repo);
+        if (isPosixPlatform()) {
+          // (i) Chained alternates: .git/objects/info/alternates -> alt1 -> alt1/info/alternates -> alt2/info/commit-graph (FIFO)
+          const repo = path.join(tmpBase, 't6a-repo');
+          initGitRepo(repo);
+          const alt1 = path.join(tmpBase, 't6a-alt1');
+          const alt2 = path.join(tmpBase, 't6a-alt2');
+          fs.mkdirSync(path.join(alt1, 'info'), { recursive: true });
+          fs.mkdirSync(path.join(alt2, 'info'), { recursive: true });
+          fs.writeFileSync(path.join(alt1, 'info', 'alternates'), `${alt2}\n`, 'utf8');
+          fs.writeFileSync(path.join(repo, '.git', 'objects', 'info', 'alternates'), `${alt1}\n`, 'utf8');
+          const base = await captureWorkspaceBaseline(repo);
 
-        const alt2Cg = path.join(alt2, 'info', 'commit-graph');
-        try {
-          execFileSync('mkfifo', [alt2Cg], { stdio: 'ignore' });
-          await assertFastFailAll3('T6(i)-chained-alternates', repo, base, '.git/objects/info/alternates');
-        } finally {
-          fs.rmSync(alt2Cg, { force: true });
-        }
-
-        // (ii) Real submodule .git/modules/deps/sub/objects/info/alternates -> alt2/info/commit-graph (FIFO)
-        const subSrc = path.join(tmpBase, 't6b-sub-src');
-        const superRepo = path.join(tmpBase, 't6b-super');
-        initGitRepo(subSrc);
-        initGitRepo(superRepo);
-        runGit(superRepo, ['-c', 'protocol.file.allow=always', 'submodule', 'add', subSrc, 'deps/sub']);
-        runGit(superRepo, ['commit', '-m', 'add submodule']);
-        const modAltFile = path.join(superRepo, '.git', 'modules', 'deps', 'sub', 'objects', 'info', 'alternates');
-        fs.mkdirSync(path.dirname(modAltFile), { recursive: true });
-        fs.writeFileSync(modAltFile, `${alt2}\n`, 'utf8');
-        const superBase = await captureWorkspaceBaseline(superRepo);
-
-        try {
-          execFileSync('mkfifo', [alt2Cg], { stdio: 'ignore' });
-          await assertFastFailAll3(
-            'T6(ii)-submodule-alternates',
-            superRepo,
-            superBase,
-            '.git/modules/deps/sub/objects/info/alternates',
-          );
-        } finally {
-          fs.rmSync(alt2Cg, { force: true });
-        }
-
-        // (iii) Iteration 7 (Reviewer 1 Finding 3): objects/info/alternates C-style octal escapes
-        // (\040, \141, UTF-8 \303\251), quoted trailing space & multi-entry lines, unquoted
-        // trailing space (with & without final \n), and unquoted relative leading space
-        // (" alt_lead", " #notcomment") — all failing fast <500ms across captureWorkspaceBaseline,
-        // checkGitClean, and verifyAllowPaths from clean baseline (ZERO .git/ writes!).
-        {
-          const altSpace = path.join(tmpBase, 't6c alt space');
-          const altUtf8 = path.join(tmpBase, 't6c_alt_é');
-          const altTrail = path.join(tmpBase, 't6c_alt_trail ');
-          const altNoNl = path.join(tmpBase, 't6c_alt_nonl ');
-          const altSecond = path.join(tmpBase, 't6c_alt_second');
-          for (const d of [altSpace, altUtf8, altTrail, altNoNl, altSecond]) {
-            fs.mkdirSync(path.join(d, 'info'), { recursive: true });
-            execFileSync('mkfifo', [path.join(d, 'info', 'commit-graph')], { stdio: 'ignore' });
+          const alt2Cg = path.join(alt2, 'info', 'commit-graph');
+          try {
+            execFileSync('mkfifo', [alt2Cg], { stdio: 'ignore' });
+            await assertFastFailAll3('T6(i)-chained-alternates', repo, base, '.git/objects/info/alternates');
+          } finally {
+            fs.rmSync(alt2Cg, { force: true });
           }
 
-          const altHub = path.join(tmpBase, 't6c-hub');
-          fs.mkdirSync(path.join(altHub, 'info'), { recursive: true });
-          const altRelLead = path.join(altHub, ' alt_lead');
-          const altRelHash = path.join(altHub, ' #notcomment');
-          for (const d of [altRelLead, altRelHash]) {
-            fs.mkdirSync(path.join(d, 'info'), { recursive: true });
-            execFileSync('mkfifo', [path.join(d, 'info', 'commit-graph')], { stdio: 'ignore' });
+          // (ii) Real submodule .git/modules/deps/sub/objects/info/alternates -> alt2/info/commit-graph (FIFO)
+          const subSrc = path.join(tmpBase, 't6b-sub-src');
+          const superRepo = path.join(tmpBase, 't6b-super');
+          initGitRepo(subSrc);
+          initGitRepo(superRepo);
+          runGit(superRepo, ['-c', 'protocol.file.allow=always', 'submodule', 'add', subSrc, 'deps/sub']);
+          runGit(superRepo, ['commit', '-m', 'add submodule']);
+          const modAltFile = path.join(superRepo, '.git', 'modules', 'deps', 'sub', 'objects', 'info', 'alternates');
+          fs.mkdirSync(path.dirname(modAltFile), { recursive: true });
+          fs.writeFileSync(modAltFile, `${alt2}\n`, 'utf8');
+          const superBase = await captureWorkspaceBaseline(superRepo);
+
+          try {
+            execFileSync('mkfifo', [alt2Cg], { stdio: 'ignore' });
+            await assertFastFailAll3(
+              'T6(ii)-submodule-alternates',
+              superRepo,
+              superBase,
+              '.git/modules/deps/sub/objects/info/alternates',
+            );
+          } finally {
+            fs.rmSync(alt2Cg, { force: true });
           }
 
-          const r7Repo = path.join(tmpBase, 't6c-repo');
-          initGitRepo(r7Repo);
-          // Point .git/objects/info/alternates -> altHub BEFORE baseline capture so verifyAllowPaths
-          // sees a clean unchanged .git/ while altHub/info/alternates mutates.
-          fs.writeFileSync(
-            path.join(r7Repo, '.git', 'objects', 'info', 'alternates'),
-            `${altHub}\n`,
-            'utf8',
-          );
-          const r7Base = await captureWorkspaceBaseline(r7Repo);
-          const hubAltFile = path.join(altHub, 'info', 'alternates');
+          // (iii) Iteration 7 (Reviewer 1 Finding 3): objects/info/alternates C-style octal escapes
+          // (\040, \141, UTF-8 \303\251), quoted trailing space & multi-entry lines, unquoted
+          // trailing space (with & without final \n), and unquoted relative leading space
+          // (" alt_lead", " #notcomment") — all failing fast <500ms across captureWorkspaceBaseline,
+          // checkGitClean, and verifyAllowPaths from clean baseline (ZERO .git/ writes!).
+          {
+            const altSpace = path.join(tmpBase, 't6c alt space');
+            const altUtf8 = path.join(tmpBase, 't6c_alt_é');
+            const altTrail = path.join(tmpBase, 't6c_alt_trail ');
+            const altNoNl = path.join(tmpBase, 't6c_alt_nonl ');
+            const altSecond = path.join(tmpBase, 't6c_alt_second');
+            for (const d of [altSpace, altUtf8, altTrail, altNoNl, altSecond]) {
+              fs.mkdirSync(path.join(d, 'info'), { recursive: true });
+              execFileSync('mkfifo', [path.join(d, 'info', 'commit-graph')], { stdio: 'ignore' });
+            }
 
-          const quotedOctalSpace = `"${altSpace.replace(/ /g, '\\040')}"\n`;
-          const quotedOctalChar = `"${altSpace.replace('t6c alt space', 't6c \\141lt space')}"\n`;
-          const quotedUtf8Octal = `"${path.join(tmpBase, 't6c_alt_')}\\303\\251"\n`;
-          const quotedTrailSpace = `"${altSecond}" \n`;
-          const quotedMultiEntry = `"/tmp/nonexistent-r7-alt" ${altSecond}\n`;
-          const unquotedTrailNl = `${altTrail}\n`;
-          const unquotedTrailNoNl = `${altNoNl}`;
-          const unquotedLeadSpace = ' alt_lead\n';
-          const unquotedLeadHash = ' #notcomment\n';
+            const altHub = path.join(tmpBase, 't6c-hub');
+            fs.mkdirSync(path.join(altHub, 'info'), { recursive: true });
+            const altRelLead = path.join(altHub, ' alt_lead');
+            const altRelHash = path.join(altHub, ' #notcomment');
+            for (const d of [altRelLead, altRelHash]) {
+              fs.mkdirSync(path.join(d, 'info'), { recursive: true });
+              execFileSync('mkfifo', [path.join(d, 'info', 'commit-graph')], { stdio: 'ignore' });
+            }
 
-          for (const [label, content] of [
-            ['T6(iii)-octal-040', quotedOctalSpace],
-            ['T6(iii)-octal-141', quotedOctalChar],
-            ['T6(iii)-utf8-octal-303-251', quotedUtf8Octal],
-            ['T6(iii)-quoted-trailing-space', quotedTrailSpace],
-            ['T6(iii)-quoted-multi-entry', quotedMultiEntry],
-            ['T6(iii)-unquoted-trailing-space-nl', unquotedTrailNl],
-            ['T6(iii)-unquoted-trailing-space-nonl', unquotedTrailNoNl],
-            ['T6(iii)-relative-leading-space', unquotedLeadSpace],
-            ['T6(iii)-relative-leading-space-hash', unquotedLeadHash],
-          ] as const) {
-            fs.writeFileSync(hubAltFile, content, 'utf8');
-            await assertFastFailAll3(label, r7Repo, r7Base, '.git/objects/info/alternates');
+            const r7Repo = path.join(tmpBase, 't6c-repo');
+            initGitRepo(r7Repo);
+            // Point .git/objects/info/alternates -> altHub BEFORE baseline capture so verifyAllowPaths
+            // sees a clean unchanged .git/ while altHub/info/alternates mutates.
+            fs.writeFileSync(
+              path.join(r7Repo, '.git', 'objects', 'info', 'alternates'),
+              `${altHub}\n`,
+              'utf8',
+            );
+            const r7Base = await captureWorkspaceBaseline(r7Repo);
+            const hubAltFile = path.join(altHub, 'info', 'alternates');
+
+            const quotedOctalSpace = `"${altSpace.replace(/ /g, '\\040')}"\n`;
+            const quotedOctalChar = `"${altSpace.replace('t6c alt space', 't6c \\141lt space')}"\n`;
+            const quotedUtf8Octal = `"${path.join(tmpBase, 't6c_alt_')}\\303\\251"\n`;
+            const quotedTrailSpace = `"${altSecond}" \n`;
+            const quotedMultiEntry = `"/tmp/nonexistent-r7-alt" ${altSecond}\n`;
+            const unquotedTrailNl = `${altTrail}\n`;
+            const unquotedTrailNoNl = `${altNoNl}`;
+            const unquotedLeadSpace = ' alt_lead\n';
+            const unquotedLeadHash = ' #notcomment\n';
+
+            for (const [label, content] of [
+              ['T6(iii)-octal-040', quotedOctalSpace],
+              ['T6(iii)-octal-141', quotedOctalChar],
+              ['T6(iii)-utf8-octal-303-251', quotedUtf8Octal],
+              ['T6(iii)-quoted-trailing-space', quotedTrailSpace],
+              ['T6(iii)-quoted-multi-entry', quotedMultiEntry],
+              ['T6(iii)-unquoted-trailing-space-nl', unquotedTrailNl],
+              ['T6(iii)-unquoted-trailing-space-nonl', unquotedTrailNoNl],
+              ['T6(iii)-relative-leading-space', unquotedLeadSpace],
+              ['T6(iii)-relative-leading-space-hash', unquotedLeadHash],
+            ] as const) {
+              fs.writeFileSync(hubAltFile, content, 'utf8');
+              await assertFastFailAll3(label, r7Repo, r7Base, '.git/objects/info/alternates');
+            }
+            fs.rmSync(hubAltFile, { force: true });
           }
-          fs.rmSync(hubAltFile, { force: true });
         }
 
         // (iv) Iteration 7 (R6-FAIL-2): Fail-closed >512 entry cap in <altDir>/info/commit-graphs/
@@ -2709,23 +2817,25 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
             `T6(iv): expected alternates_dir_limit_exceeded, got ${JSON.stringify(capRes.violations)}`,
           );
 
-          fs.writeFileSync(
-            path.join(cgDir, 'commit-graph-chain'),
-            '0000000000000000000000000000000000000000\n',
-            'utf8',
-          );
-          execFileSync(
-            'mkfifo',
-            [path.join(cgDir, 'graph-0000000000000000000000000000000000000000.graph')],
-            { stdio: 'ignore' },
-          );
+          if (isPosixPlatform()) {
+            fs.writeFileSync(
+              path.join(cgDir, 'commit-graph-chain'),
+              '0000000000000000000000000000000000000000\n',
+              'utf8',
+            );
+            execFileSync(
+              'mkfifo',
+              [path.join(cgDir, 'graph-0000000000000000000000000000000000000000.graph')],
+              { stdio: 'ignore' },
+            );
 
-          await assertFastFailAll3(
-            'T6(iv)-alternates-cg520-fifo',
-            r7CgRepo,
-            cgBase,
-            '.git/objects/info/alternates',
-          );
+            await assertFastFailAll3(
+              'T6(iv)-alternates-cg520-fifo',
+              r7CgRepo,
+              cgBase,
+              '.git/objects/info/alternates',
+            );
+          }
         }
       }
     } finally {
@@ -3130,67 +3240,69 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
   it('Iteration 9 regressions (F13): supplied roots resolve in physical component order (symlink before `..`), missing / non-Git behaviour preserved', async () => {
     const tmpBase = makeTempDir('ad-m4-r9-f13-root-');
     try {
-      // tmpBase/phys is a Git repository with a plain subdirectory `child`; tmpBase/lex/link ->
-      // ../phys/child (relative symlink). `lex/link/..` is lexically `lex` (a NON-Git directory)
-      // but physically `phys` (the repository): kernel order expands the link first.
-      const phys = path.join(tmpBase, 'phys');
-      const lex = path.join(tmpBase, 'lex');
-      initGitRepo(phys);
-      fs.mkdirSync(path.join(phys, 'child'), { recursive: true });
-      fs.mkdirSync(lex, { recursive: true });
-      fs.symlinkSync(path.join('..', 'phys', 'child'), path.join(lex, 'link'));
-      const spelledRoot = `${lex}/link/..`;
-      // Lexical collapse would yield tmpBase/lex (a NON-Git directory); kernel order yields
-      // tmpBase/phys (the repository). All three entry points must see the physical root.
-      const viaSpelling = await captureWorkspaceBaseline(spelledRoot);
-      assert.equal(viaSpelling.mode, 'git', 'supplied root must resolve in kernel component order');
-      assert.equal(viaSpelling.realCwd, fs.realpathSync(phys));
-      assert.equal(viaSpelling.gitTopLevel, fs.realpathSync(phys));
-      // Lexical parent really is a non-Git directory (control proving the fixture discriminates).
-      const lexical = await captureWorkspaceBaseline(lex);
-      assert.equal(lexical.mode, 'directory_snapshot');
-      // checkGitClean: physical root is clean; the lexical directory is not a repository.
-      assert.equal(await checkGitClean(spelledRoot), true);
-      await assert.rejects(() => checkGitClean(lex));
-      // verify: baseline via the physical spelling; a read-only turn stays clean through the
-      // same spelling, and the lexical directory baseline still mismatches a Git verification.
-      const cleanViaSpelling = await verifyAllowPaths(spelledRoot, viaSpelling, [], { readOnly: true, allowWholeWorkspace: true });
-      assert.equal(cleanViaSpelling.ok, true, JSON.stringify(cleanViaSpelling.violations));
-      await assert.rejects(
-        () => verifyAllowPaths(spelledRoot, lexical, [], { readOnly: true, allowWholeWorkspace: true }),
-        (err: unknown) => err instanceof SandboxError && err.code === 'BASELINE_MISMATCH',
-      );
-      // Missing root behaviour preserved (capture: INVALID_PATH; checkGitClean surfaces Git failure).
       const missing = path.join(tmpBase, 'does-not-exist');
+      if (isPosixPlatform()) {
+        // tmpBase/phys is a Git repository with a plain subdirectory `child`; tmpBase/lex/link ->
+        // ../phys/child (relative symlink). `lex/link/..` is lexically `lex` (a NON-Git directory)
+        // but physically `phys` (the repository): kernel order expands the link first.
+        const phys = path.join(tmpBase, 'phys');
+        const lex = path.join(tmpBase, 'lex');
+        initGitRepo(phys);
+        fs.mkdirSync(path.join(phys, 'child'), { recursive: true });
+        fs.mkdirSync(lex, { recursive: true });
+        fs.symlinkSync(path.join('..', 'phys', 'child'), path.join(lex, 'link'));
+        const spelledRoot = `${lex}/link/..`;
+        // Lexical collapse would yield tmpBase/lex (a NON-Git directory); kernel order yields
+        // tmpBase/phys (the repository). All three entry points must see the physical root.
+        const viaSpelling = await captureWorkspaceBaseline(spelledRoot);
+        assert.equal(viaSpelling.mode, 'git', 'supplied root must resolve in kernel component order');
+        assert.equal(viaSpelling.realCwd, fs.realpathSync(phys));
+        assert.equal(viaSpelling.gitTopLevel, fs.realpathSync(phys));
+        // Lexical parent really is a non-Git directory (control proving the fixture discriminates).
+        const lexical = await captureWorkspaceBaseline(lex);
+        assert.equal(lexical.mode, 'directory_snapshot');
+        // checkGitClean: physical root is clean; the lexical directory is not a repository.
+        assert.equal(await checkGitClean(spelledRoot), true);
+        await assert.rejects(() => checkGitClean(lex));
+        // verify: baseline via the physical spelling; a read-only turn stays clean through the
+        // same spelling, and the lexical directory baseline still mismatches a Git verification.
+        const cleanViaSpelling = await verifyAllowPaths(spelledRoot, viaSpelling, [], { readOnly: true, allowWholeWorkspace: true });
+        assert.equal(cleanViaSpelling.ok, true, JSON.stringify(cleanViaSpelling.violations));
+        await assert.rejects(
+          () => verifyAllowPaths(spelledRoot, lexical, [], { readOnly: true, allowWholeWorkspace: true }),
+          (err: unknown) => err instanceof SandboxError && err.code === 'BASELINE_MISMATCH',
+        );
+
+        // RELATIVE supplied roots: the same spelling expressed relative to the process cwd must
+        // resolve to the same physical root through all three entry points. The relative spelling
+        // keeps its `link/..` components (anchored by concatenation, never `path.resolve`, which
+        // would collapse `link/..` to the lexical parent BEFORE the kernel expands the link).
+        assert.equal(fs.realpathSync.native(process.cwd()), process.cwd(), 'process.cwd() must be physical for the relative-root fixture');
+        const relLex = path.relative(process.cwd(), lex);
+        const relSpelledRoot = `${relLex}/link/..`;
+        const relViaSpelling = await captureWorkspaceBaseline(relSpelledRoot);
+        assert.equal(relViaSpelling.mode, 'git', 'relative supplied root must resolve in kernel component order');
+        assert.equal(relViaSpelling.realCwd, fs.realpathSync(phys));
+        assert.equal(relViaSpelling.gitTopLevel, fs.realpathSync(phys));
+        // The lexical parent of the relative spelling is still the non-Git directory (control).
+        const relLexical = await captureWorkspaceBaseline(relLex);
+        assert.equal(relLexical.mode, 'directory_snapshot');
+        assert.equal(await checkGitClean(relSpelledRoot), true, 'relative physical root is clean');
+        await assert.rejects(() => checkGitClean(relLex));
+        const relCleanViaSpelling = await verifyAllowPaths(relSpelledRoot, viaSpelling, [], { readOnly: true, allowWholeWorkspace: true });
+        assert.equal(relCleanViaSpelling.ok, true, JSON.stringify(relCleanViaSpelling.violations));
+        await assert.rejects(
+          () => verifyAllowPaths(relSpelledRoot, relLexical, [], { readOnly: true, allowWholeWorkspace: true }),
+          (err: unknown) => err instanceof SandboxError && err.code === 'BASELINE_MISMATCH',
+        );
+      }
+
+      // Missing root behaviour preserved (capture: INVALID_PATH; checkGitClean surfaces Git failure).
       await assert.rejects(
         () => captureWorkspaceBaseline(missing),
         (err: unknown) => err instanceof Error && (err as { code?: string }).code === 'INVALID_PATH',
       );
       await assert.rejects(() => checkGitClean(missing));
-
-      // RELATIVE supplied roots: the same spelling expressed relative to the process cwd must
-      // resolve to the same physical root through all three entry points. The relative spelling
-      // keeps its `link/..` components (anchored by concatenation, never `path.resolve`, which
-      // would collapse `link/..` to the lexical parent BEFORE the kernel expands the link).
-      assert.equal(fs.realpathSync.native(process.cwd()), process.cwd(), 'process.cwd() must be physical for the relative-root fixture');
-      const relLex = path.relative(process.cwd(), lex);
-      const relSpelledRoot = `${relLex}/link/..`;
-      const relViaSpelling = await captureWorkspaceBaseline(relSpelledRoot);
-      assert.equal(relViaSpelling.mode, 'git', 'relative supplied root must resolve in kernel component order');
-      assert.equal(relViaSpelling.realCwd, fs.realpathSync(phys));
-      assert.equal(relViaSpelling.gitTopLevel, fs.realpathSync(phys));
-      // The lexical parent of the relative spelling is still the non-Git directory (control).
-      const relLexical = await captureWorkspaceBaseline(relLex);
-      assert.equal(relLexical.mode, 'directory_snapshot');
-      assert.equal(await checkGitClean(relSpelledRoot), true, 'relative physical root is clean');
-      await assert.rejects(() => checkGitClean(relLex));
-      const relCleanViaSpelling = await verifyAllowPaths(relSpelledRoot, viaSpelling, [], { readOnly: true, allowWholeWorkspace: true });
-      assert.equal(relCleanViaSpelling.ok, true, JSON.stringify(relCleanViaSpelling.violations));
-      await assert.rejects(
-        () => verifyAllowPaths(relSpelledRoot, relLexical, [], { readOnly: true, allowWholeWorkspace: true }),
-        (err: unknown) => err instanceof SandboxError && err.code === 'BASELINE_MISMATCH',
-      );
-      // Relative missing-root behaviour preserved (capture: INVALID_PATH; checkGitClean surfaces Git failure).
       const relMissing = path.relative(process.cwd(), missing);
       await assert.rejects(
         () => captureWorkspaceBaseline(relMissing),

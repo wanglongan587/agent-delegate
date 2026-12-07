@@ -1,19 +1,21 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { execFileSync, spawn } from 'node:child_process';
+import { type ChildProcessByStdio, execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import type { Readable, Writable } from 'node:stream';
 import { describe, it } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { initializeStateRoot } from '../../config/index.js';
+import { initializeStateRoot, isPosixPlatform } from '../../config/index.js';
 import { SqliteStore } from '../../db/index.js';
 import { checkGitClean, SandboxMounter } from '../../sandbox/index.js';
 import {
   ProcessSupervisor,
   readRawLogPointerUtf8,
+  resolveSpawnTarget,
   type StdoutLineFrame,
 } from '../../supervisor/index.js';
 import {
@@ -46,13 +48,37 @@ function initGitRepo(repoDir: string): void {
   execFileSync('git', ['-C', repoDir, 'commit', '-m', 'init'], { env, stdio: 'ignore' });
 }
 
+function spawnFakeCli(
+  binPath: string,
+  args: readonly string[],
+  opts: { cwd?: string; env?: NodeJS.ProcessEnv; stdio: ['pipe', 'pipe', 'pipe'] },
+): ChildProcessByStdio<Writable, Readable, Readable>;
+function spawnFakeCli(
+  binPath: string,
+  args: readonly string[],
+  opts: { cwd?: string; env?: NodeJS.ProcessEnv; stdio: ['ignore', 'pipe', 'pipe'] },
+): ChildProcessByStdio<null, Readable, Readable>;
+function spawnFakeCli(
+  binPath: string,
+  args: readonly string[],
+  opts: { cwd?: string; env?: NodeJS.ProcessEnv; stdio: ['ignore' | 'pipe', 'pipe', 'pipe'] },
+) {
+  const env = opts.env ?? process.env;
+  const target = resolveSpawnTarget(binPath, args, env);
+  return spawn(target.command, [...target.args], {
+    cwd: opts.cwd,
+    env,
+    stdio: opts.stdio,
+  });
+}
+
 function runDirectCli(
   binPath: string,
   args: readonly string[],
   opts?: { cwd?: string; env?: NodeJS.ProcessEnv; stdin?: string },
 ): Promise<{ code: number | null; signal: NodeJS.Signals | null; stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
-    const child = spawn(binPath, [...args], {
+    const child = spawnFakeCli(binPath, args, {
       cwd: opts?.cwd,
       env: opts?.env ?? process.env,
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -97,6 +123,24 @@ async function waitForCondition(predicate: () => boolean, timeoutMs = 4000): Pro
   throw new Error(`Timed out after ${timeoutMs}ms waiting for condition.`);
 }
 
+async function killAndWaitOrphans(pids: readonly number[]): Promise<void> {
+  for (const pid of pids) {
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch {
+      // Ignore ESRCH.
+    }
+  }
+  const deadline = Date.now() + 2000;
+  while (Date.now() < deadline && pids.some((pid) => isPidAlive(pid))) {
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
+
+function removeDirWithRetry(dirPath: string): void {
+  fs.rmSync(dirPath, { recursive: true, force: true, maxRetries: 15, retryDelay: 50 });
+}
+
 describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Live MCP & ProcessSupervisor)', () => {
   it('enforces static hygiene (0755/0644 modes, LF endings, zero node:sqlite / external imports) and direct --version / --list-models', async () => {
     const executables = ['fake-claude', 'fake-codex', 'fake-opencode', 'fake-pi'];
@@ -104,8 +148,10 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
 
     for (const name of executables) {
       const fullPath = path.join(HARNESS_DIR, name);
-      const st = fs.statSync(fullPath);
-      assert.equal(st.mode & 0o777, 0o755, `${name} must be chmod 0755`);
+      if (isPosixPlatform()) {
+        const st = fs.statSync(fullPath);
+        assert.equal(st.mode & 0o777, 0o755, `${name} must be chmod 0755`);
+      }
       const src = fs.readFileSync(fullPath, 'utf8');
       assert.ok(src.startsWith('#!/usr/bin/env node\n'), `${name} must start with LF shebang`);
       assert.equal(src.includes('\r\n'), false, `${name} must have LF line endings`);
@@ -115,8 +161,10 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
     }
     for (const name of helpers) {
       const fullPath = path.join(HARNESS_DIR, name);
-      const st = fs.statSync(fullPath);
-      assert.equal(st.mode & 0o777, 0o644, `${name} must be chmod 0644`);
+      if (isPosixPlatform()) {
+        const st = fs.statSync(fullPath);
+        assert.equal(st.mode & 0o777, 0o644, `${name} must be chmod 0644`);
+      }
       const src = fs.readFileSync(fullPath, 'utf8');
       assert.equal(src.includes('\r\n'), false);
       assert.equal(src.includes('node:sqlite'), false);
@@ -147,7 +195,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
       assert.equal(modelsRes.stderr.length, 0);
       assert.equal(modelsRes.stdout.trim(), 'customprov/my-fast-model');
     } finally {
-      fs.rmSync(tmpBase, { recursive: true, force: true });
+      removeDirWithRetry(tmpBase);
     }
   });
 
@@ -263,6 +311,9 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
       assert.equal(allowOncePayload.updatedInput['command'], 'git push origin main');
 
       // 2. allow_session -> followed by 2nd identical turn hitting session cache (0 new DB rows!)
+      // AD-09: claude-code approve_tool omits the non-standard `decision` field from MCP responses,
+      // so fake-claude's mcp-http-client normalizes decision to 'allow_once' while the daemon's
+      // PermissionBroker still caches allow_session (verified by 0 new pending rows on Turn 3).
       const allowSessionRes = await runClaudePermissionTurn(
         '[scenario:permission-hang] push branch',
         'allow_session',
@@ -271,9 +322,11 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
       const allowSessionPayload = JSON.parse(parseClaudeToolResult(allowSessionRes.stdout).content) as {
         approved: boolean;
         decision: string;
+        updatedInput: Record<string, unknown>;
       };
       assert.equal(allowSessionPayload.approved, true);
-      assert.equal(allowSessionPayload.decision, 'allow_session');
+      assert.equal(allowSessionPayload.decision, 'allow_once');
+      assert.equal(allowSessionPayload.updatedInput['command'], 'git push origin main');
 
       const pendingCountBeforeCached = pendingIds.length;
       const cachedTurnRes = await runClaudePermissionTurn(
@@ -285,9 +338,11 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
       const cachedPayload = JSON.parse(parseClaudeToolResult(cachedTurnRes.stdout).content) as {
         approved: boolean;
         decision: string;
+        updatedInput: Record<string, unknown>;
       };
       assert.equal(cachedPayload.approved, true);
-      assert.equal(cachedPayload.decision, 'allow_session');
+      assert.equal(cachedPayload.decision, 'allow_once');
+      assert.equal(cachedPayload.updatedInput['command'], 'git push origin main');
 
       // 3. Clear session cache, then deny round-trip
       broker.clearSession('sess_claude_live');
@@ -397,7 +452,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
       mcpServer.close();
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));
       store.close();
-      fs.rmSync(tmpBase, { recursive: true, force: true });
+      removeDirWithRetry(tmpBase);
     }
   });
 
@@ -410,7 +465,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
       fs.mkdirSync(codexHome, { recursive: true });
 
       // 1. Live app-server interactive session
-      const child = spawn(FAKE_CODEX, ['app-server'], {
+      const child = spawnFakeCli(FAKE_CODEX, ['app-server'], {
         cwd: repoDir,
         env: { ...process.env, CODEX_HOME: codexHome },
         stdio: ['pipe', 'pipe', 'pipe'],
@@ -560,7 +615,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
 
       assert.equal(await checkGitClean(repoDir), true);
     } finally {
-      fs.rmSync(tmpBase, { recursive: true, force: true });
+      removeDirWithRetry(tmpBase);
     }
   });
 
@@ -574,7 +629,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
       const serverPassword = 'secret-opencode-pass';
       const validAuth = `Basic ${Buffer.from(`opencode:${serverPassword}`).toString('base64')}`;
 
-      const srv = spawn(FAKE_OPENCODE, ['serve', '--hostname', '127.0.0.1', '--port', '0'], {
+      const srv = spawnFakeCli(FAKE_OPENCODE, ['serve', '--hostname', '127.0.0.1', '--port', '0'], {
         cwd: repoDir,
         env: {
           ...process.env,
@@ -745,7 +800,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
 
       assert.equal(await checkGitClean(repoDir), true);
     } finally {
-      fs.rmSync(tmpBase, { recursive: true, force: true });
+      removeDirWithRetry(tmpBase);
     }
   });
 
@@ -845,10 +900,12 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
       await waitForCondition(() => observedOrphanPid !== null);
       const orphanPid = observedOrphanPid!;
       assert.equal(isPidAlive(orphanPid), true, 'Orphan grandchild must be alive');
-      // Send direct SIGTERM to verify grandchild actually ignores SIGTERM!
-      process.kill(orphanPid, 'SIGTERM');
-      await new Promise((r) => setTimeout(r, 120));
-      assert.equal(isPidAlive(orphanPid), true, 'Orphan grandchild must ignore SIGTERM');
+      if (isPosixPlatform()) {
+        // Send direct SIGTERM to verify grandchild actually ignores SIGTERM!
+        process.kill(orphanPid, 'SIGTERM');
+        await new Promise((r) => setTimeout(r, 120));
+        assert.equal(isPidAlive(orphanPid), true, 'Orphan grandchild must ignore SIGTERM');
+      }
 
       // ProcessSupervisor stop() escalates SIGTERM -> grace -> SIGKILL and reaps grandchild!
       await orphanHandle.stop(250);
@@ -903,7 +960,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
     } finally {
       await supervisor.shutdownAll();
       store.close();
-      fs.rmSync(tmpBase, { recursive: true, force: true });
+      removeDirWithRetry(tmpBase);
     }
   });
 
@@ -976,7 +1033,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
             scenario === 'hang' || (scenario === 'permission-hang' && adapter.name !== 'pi');
 
           if (blocksUntilKilled) {
-            const child = spawn(adapter.bin, [...args], {
+            const child = spawnFakeCli(adapter.bin, [...args], {
               cwd: repoDir,
               env: envBase,
               stdio: ['ignore', 'pipe', 'pipe'],
@@ -1037,14 +1094,8 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
 
       assert.equal(await checkGitClean(repoDir), true);
     } finally {
-      for (const pid of spawnedOrphans) {
-        try {
-          process.kill(pid, 'SIGKILL');
-        } catch {
-          // Ignore ESRCH.
-        }
-      }
-      fs.rmSync(tmpBase, { recursive: true, force: true });
+      await killAndWaitOrphans(spawnedOrphans);
+      removeDirWithRetry(tmpBase);
     }
   });
 
@@ -1061,7 +1112,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
       fs.mkdirSync(opencodeCfgDir, { recursive: true });
 
       const startFakeOpenCode = async () => {
-        const proc = spawn(FAKE_OPENCODE, ['serve', '--hostname=127.0.0.1', '--port=0'], {
+        const proc = spawnFakeCli(FAKE_OPENCODE, ['serve', '--hostname=127.0.0.1', '--port=0'], {
           cwd: repoDir,
           env: { ...process.env, OPENCODE_CONFIG_DIR: opencodeCfgDir },
           stdio: ['ignore', 'pipe', 'pipe'],
@@ -1178,7 +1229,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
       }
 
       // [C2-D2] opencode serve orphan-grandchild emits ORPHAN_GRANDCHILD_PID on SSE BEFORE 15000ms delayMs!
-      const srvOrphan = spawn(FAKE_OPENCODE, ['serve', '--hostname=127.0.0.1', '--port=0'], {
+      const srvOrphan = spawnFakeCli(FAKE_OPENCODE, ['serve', '--hostname=127.0.0.1', '--port=0'], {
         cwd: repoDir,
         env: {
           ...process.env,
@@ -1383,7 +1434,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         { name: 'fake-opencode-run', bin: FAKE_OPENCODE, args: ['run', '--format', 'json', '[scenario:orphan-grandchild] spawn'] },
         { name: 'fake-pi', bin: FAKE_PI, args: ['--mode', 'json', '[scenario:orphan-grandchild] spawn'] },
       ]) {
-        const proc = spawn(target.bin, target.args, {
+        const proc = spawnFakeCli(target.bin, target.args, {
           cwd: repoDir,
           env: {
             ...process.env,
@@ -1494,7 +1545,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
       }
 
       // 5. [C2-D5] fake-claude control_request: interrupt during permission-hang emits terminal result frame!
-      const claudeInt = spawn(
+      const claudeInt = spawnFakeCli(
         FAKE_CLAUDE,
         ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'],
         { cwd: repoDir, stdio: ['pipe', 'pipe', 'pipe'] },
@@ -1532,7 +1583,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
       assert.equal(intStderr.length, 0);
 
       // 6. [C2-D6b / R1-Adv3] fake-codex app-server stdin EOF during hang exits promptly AND per-thread turn/interrupt targets specific thread!
-      const codexEof = spawn(FAKE_CODEX, ['app-server'], {
+      const codexEof = spawnFakeCli(FAKE_CODEX, ['app-server'], {
         cwd: repoDir,
         env: { ...process.env, CODEX_HOME: codexHome },
         stdio: ['pipe', 'pipe', 'pipe'],
@@ -1562,7 +1613,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
       assert.equal(eofErr.length, 0);
 
       // Per-thread turn/interrupt targeting
-      const codexMulti = spawn(FAKE_CODEX, ['app-server'], {
+      const codexMulti = spawnFakeCli(FAKE_CODEX, ['app-server'], {
         cwd: repoDir,
         env: { ...process.env, CODEX_HOME: codexHome },
         stdio: ['pipe', 'pipe', 'pipe'],
@@ -1658,14 +1709,8 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
 
       assert.equal(await checkGitClean(repoDir), true);
     } finally {
-      for (const pid of spawnedOrphans) {
-        try {
-          process.kill(pid, 'SIGKILL');
-        } catch {
-          // Ignore ESRCH.
-        }
-      }
-      fs.rmSync(tmpBase, { recursive: true, force: true });
+      await killAndWaitOrphans(spawnedOrphans);
+      removeDirWithRetry(tmpBase);
     }
   });
 
@@ -1773,7 +1818,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
 
       // 2. fake-opencode serve: zero-TOCTOU atomic permission reply/abort, V1 cross-session isolation,
       //    and non-plain-object JSON body normalization
-      const srv = spawn(FAKE_OPENCODE, ['serve', '--hostname=127.0.0.1', '--port=0'], {
+      const srv = spawnFakeCli(FAKE_OPENCODE, ['serve', '--hostname=127.0.0.1', '--port=0'], {
         cwd: repoDir,
         env: { ...process.env, OPENCODE_CONFIG_DIR: ocCfgDir },
         stdio: ['ignore', 'pipe', 'pipe'],
@@ -2131,7 +2176,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
 
       assert.equal(await checkGitClean(repoDir), true);
     } finally {
-      fs.rmSync(tmpBase, { recursive: true, force: true });
+      removeDirWithRetry(tmpBase);
     }
   });
 
@@ -2140,7 +2185,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
     try {
       const password = 'iter4-secret-password';
       const authHeader = `Basic ${Buffer.from(`opencode:${password}`, 'utf8').toString('base64')}`;
-      const srv = spawn(FAKE_OPENCODE, ['serve', '--hostname', '127.0.0.1', '--port', '0'], {
+      const srv = spawnFakeCli(FAKE_OPENCODE, ['serve', '--hostname', '127.0.0.1', '--port', '0'], {
         cwd: tmpBase,
         env: {
           ...process.env,
@@ -2214,7 +2259,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
         assert.equal(srvErr.length, 0, 'fake-opencode serve must emit 0 raw stderr bytes');
       }
     } finally {
-      fs.rmSync(tmpBase, { recursive: true, force: true });
+      removeDirWithRetry(tmpBase);
     }
   });
 
@@ -2226,7 +2271,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
       const codexHome = path.join(tmpBase, 'codex-r5');
 
       // 1. R5-A2-codex-poisoned-approval + R5-A2-codex-poisoned-rpc-params-and-method
-      const codexProc = spawn(FAKE_CODEX, ['app-server'], {
+      const codexProc = spawnFakeCli(FAKE_CODEX, ['app-server'], {
         cwd: repoDir,
         env: { ...process.env, CODEX_HOME: codexHome },
         stdio: ['pipe', 'pipe', 'pipe'],
@@ -2543,7 +2588,7 @@ describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Li
       assert.match(controllerMod.sanitizeSessionStorageKey({ toString: 123 }), /^hashed_[0-9a-f]{24}$/);
       assert.equal(controllerMod.safeErrorMessage({ toString: 123 }), '<unprintable error>');
     } finally {
-      fs.rmSync(tmpBase, { recursive: true, force: true });
+      removeDirWithRetry(tmpBase);
     }
   });
 });

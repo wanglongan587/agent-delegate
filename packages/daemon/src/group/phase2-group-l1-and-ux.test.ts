@@ -95,6 +95,14 @@ function makeRoom(id: string, overrides?: Partial<GroupRoom>): GroupRoom {
     workspaceId: 'ws_p2',
     type: 'group',
     title: `Room ${id}`,
+    pinned: false,
+    activeScenarioId: null,
+    isolationMode: 'worktree',
+    rfcRule: 'debate',
+    defaultRoleId: null,
+    sessionModelOverride: null,
+    sessionEffortOverride: null,
+    autoApprovePlans: false,
     roomMode: 'consensus',
     scenarioPrompt: 'Discuss architecture trade-offs.',
     maxAutoTurns: 5,
@@ -113,9 +121,13 @@ function makeAgent(id: string, displayName: string, model: string | null = 'clau
     id,
     displayName,
     avatar: null,
+    monogram: null,
+    domain: 'engineering',
+    canDelegate: false,
     specialtySummary: `${displayName} specialist`,
     adapterId: 'claude-code',
     model,
+    reasoningEffort: null,
     personaPrompt: `You are ${displayName}.`,
     memoPath: null,
     skillIds: [],
@@ -633,7 +645,7 @@ describe('Phase 2: GroupRoom Warm L1 Router, Director Wakeup, Extraction Mode, T
       };
       const bootRes = await presets.initializeOnStartup(zeroReport);
       assert.equal(bootRes.initialized, true);
-      assert.equal(bootRes.createdAgentIds.length, 5);
+      assert.equal(bootRes.createdAgentIds.length, 7);
       assert.equal(bootRes.agents.every((a) => a.enabled === false), true);
       assert.equal(eventBus.getLatestSeqId(), 0, 'Cold boot without live WS subscribers must write 0 events');
 
@@ -658,7 +670,7 @@ describe('Phase 2: GroupRoom Warm L1 Router, Director Wakeup, Extraction Mode, T
         rebindDisabledPresets: true,
       });
       assert.equal(rebound.initialized, true);
-      assert.equal(rebound.updatedAgentIds.length, 5);
+      assert.equal(rebound.updatedAgentIds.length, 7);
       const plannerAfter = rosterService.getAgent('preset_main_planner');
       assert.equal(plannerAfter.enabled, true);
       assert.equal(plannerAfter.adapterId, 'claude-code');
@@ -709,7 +721,7 @@ describe('Phase 2: GroupRoom Warm L1 Router, Director Wakeup, Extraction Mode, T
         livePresets.trackStartupPromise(delayedStartup);
         assert.equal(liveRoster.listAgents().length, 0);
         await livePresets.waitForStartup(2000);
-        assert.equal(liveRoster.listAgents().length, 5, 'waitForStartup must resolve after startup presets are seeded');
+        assert.equal(liveRoster.listAgents().length, 7, 'waitForStartup must resolve after startup presets are seeded');
         assert.equal(liveBus.getLatestSeqId(), 0, 'Startup seeding must emit 0 events_log rows even with connected WS clients');
         sub.detach();
       } finally {

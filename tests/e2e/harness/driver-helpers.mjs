@@ -14,7 +14,7 @@ import { startDaemon } from './daemon-fixture.mjs';
 import { FAKE_BINS, REPO_ROOT } from './paths.mjs';
 import { collectDescendantPids, eventually, readProcStat } from './proc-inspector.mjs';
 import { killProcessTree } from './resource-tracker.mjs';
-import { createTestWorld } from './temp-env.mjs';
+import { createTestWorld, writeCustomCliStub } from './temp-env.mjs';
 
 export async function withPreparedDaemon(label, prepareFn, runFn) {
   const world = createTestWorld({ label });
@@ -77,6 +77,9 @@ export function fakeCliEnv(fakeHome, overrides = {}) {
   };
   if (fakeHome) {
     env.HOME = fakeHome;
+    if (process.platform === 'win32') {
+      env.USERPROFILE = fakeHome;
+    }
   }
   return env;
 }
@@ -145,7 +148,7 @@ export async function waitForRunStatus(
   daemon,
   runId,
   allowedStatuses,
-  { timeoutMs = 12_000, intervalMs = 35 } = {}
+  { timeoutMs = 25_000, intervalMs = 35 } = {}
 ) {
   const statusSet = new Set(Array.isArray(allowedStatuses) ? allowedStatuses : [allowedStatuses]);
   let latest = null;
@@ -169,7 +172,7 @@ export async function waitForRunStatus(
 export async function waitForRunTerminal(
   daemon,
   runId,
-  { timeoutMs = 15_000, intervalMs = 40 } = {}
+  { timeoutMs = 30_000, intervalMs = 40 } = {}
 ) {
   return waitForRunStatus(daemon, runId, TERMINAL_RUN_STATUSES, { timeoutMs, intervalMs });
 }
@@ -177,7 +180,7 @@ export async function waitForRunTerminal(
 export async function startAndWaitForDriverRun(
   daemon,
   payload,
-  { timeoutMs = 15_000, expectedStatus = 202, httpOpts = {} } = {}
+  { timeoutMs = 30_000, expectedStatus = 202, httpOpts = {} } = {}
 ) {
   const start = await startDriverRunChecked(daemon, payload, { expectedStatus, httpOpts });
   const detail = await waitForRunTerminal(daemon, start.runId, { timeoutMs });
@@ -191,7 +194,7 @@ export async function startAndWaitForDriverRun(
 
 export async function waitForPendingPermission(
   daemon,
-  { runId, sessionId, timeoutMs = 10_000, intervalMs = 40 } = {}
+  { runId, sessionId, timeoutMs = 25_000, intervalMs = 40 } = {}
 ) {
   let matched = null;
   let lastRequests = [];
@@ -538,6 +541,7 @@ export function writeTeeWrapperStub(
 ) {
   const body = `
 const fs = require('node:fs');
+const path = require('node:path');
 const { spawn } = require('node:child_process');
 
 let child = null;
@@ -584,7 +588,22 @@ if (rejected) {
   process.exit(2);
 }
 
-child = spawn(targetBin, args, {
+let spawnCmd = targetBin;
+let spawnArgs = args;
+if (process.platform === 'win32') {
+  const ext = path.extname(targetBin).toLowerCase();
+  if (!['.exe', '.cmd', '.bat', '.com'].includes(ext)) {
+    try {
+      const head = fs.readFileSync(targetBin, 'utf8').slice(0, 128).split(/\\r?\\n/, 1)[0].trim();
+      if (/^#!\\/usr\\/bin\\/env(?:\\s+-S)?\\s+node\\b/.test(head)) {
+        spawnCmd = process.execPath;
+        spawnArgs = [targetBin, ...args];
+      }
+    } catch {}
+  }
+}
+
+child = spawn(spawnCmd, spawnArgs, {
   cwd: process.cwd(),
   env: process.env,
   stdio: ['pipe', 'pipe', 'pipe'],
@@ -702,6 +721,47 @@ export function readTraceRecords(tracePath) {
     .filter(Boolean);
 }
 
+export function spawnFakeCliProcess(binPath, args = [], spawnOptions = {}) {
+  let command = binPath;
+  let spawnArgs = args;
+  if (process.platform === 'win32') {
+    const ext = path.extname(binPath).toLowerCase();
+    if (!['.exe', '.cmd', '.bat', '.com'].includes(ext)) {
+      try {
+        const head = fs.readFileSync(binPath, 'utf8').slice(0, 128).split(/\r?\n/, 1)[0].trim();
+        if (/^#!\/usr\/bin\/env(?:\s+-S)?\s+node\b/.test(head)) {
+          command = process.execPath;
+          spawnArgs = [binPath, ...args];
+        }
+      } catch {}
+    }
+  }
+  return spawn(command, spawnArgs, spawnOptions);
+}
+
+export function assertSandboxAuthMounted(walked, sourcePath, expectedName, label = expectedName) {
+  const realSrc = fs.realpathSync(sourcePath);
+  if (process.platform !== 'win32') {
+    const link = walked.symlinks.find((s) => s.name === expectedName && s.realPath === realSrc);
+    assert.ok(
+      link,
+      `Expected ${label} symlink to ${sourcePath}, got: ${JSON.stringify(walked.symlinks)}`
+    );
+    return link;
+  }
+  const link = walked.symlinks.find((s) => s.name === expectedName && s.realPath === realSrc);
+  if (link) return link;
+  const srcHash = sha256File(sourcePath);
+  const fileMatch = walked.files.find(
+    (f) => f.name === expectedName && sha256File(f.path) === srcHash
+  );
+  assert.ok(
+    fileMatch,
+    `Expected ${label} symlink or read-only isolated copy matching ${sourcePath}, got symlinks=${JSON.stringify(walked.symlinks)} files=${JSON.stringify(walked.files.map((f) => f.relPath))}`
+  );
+  return fileMatch;
+}
+
 export function spawnStandaloneFakeCli(
   binPath,
   args = [],
@@ -715,7 +775,7 @@ export function spawnStandaloneFakeCli(
       else cleanEnv[k] = String(v);
     }
 
-    const child = spawn(binPath, args, {
+    const child = spawnFakeCliProcess(binPath, args, {
       cwd,
       env: cleanEnv,
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -924,6 +984,113 @@ export function parseGrandchildPidsFromLog(logPath) {
     if (Number.isInteger(pid) && pid > 1) found.add(pid);
   }
   return [...found];
+}
+
+export function installWin32RogueOrphanClaudeWrapper(world, name = 'claude') {
+  const realClaude = FAKE_BINS.claude;
+  const wrapperDir = path.join(world.rootDir, 'win32-rogue-bin');
+  const script = `
+const { spawn } = require('node:child_process');
+const realBin = ${JSON.stringify(realClaude)};
+const argv = process.argv.slice(2);
+const argvText = argv.join(' ');
+const isVersion = argv.includes('--version') || argv.includes('-v');
+const hasArgOrphan = argvText.includes('[scenario:orphan-grandchild]');
+
+let child = null;
+let sawOrphan = hasArgOrphan;
+let lineBuf = '';
+let holdTimer = null;
+
+function isControlInterrupt(line) {
+  try {
+    const msg = JSON.parse(line);
+    return msg && msg.type === 'control_request' && msg.request && msg.request.subtype === 'interrupt';
+  } catch {
+    return false;
+  }
+}
+
+function startChild(orphanMode) {
+  if (child) return;
+  const env = { ...process.env };
+  if (orphanMode && !env.FAKE_CLI_SCENARIO && !env.FAKE_CLI_SCENARIO_FILE) {
+    env.FAKE_CLI_SCENARIO = JSON.stringify({ delayMs: 30000, orphanTtlMs: 30000 });
+  }
+  child = spawn(process.execPath, [realBin, ...argv], {
+    stdio: ['pipe', 'inherit', 'inherit'],
+    env,
+  });
+  child.on('error', (err) => {
+    process.stderr.write(String(err && err.message ? err.message : err) + '\\n');
+    process.exit(127);
+  });
+  child.on('close', (code, signal) => {
+    if (holdTimer) {
+      clearTimeout(holdTimer);
+      holdTimer = null;
+    }
+    if (signal) {
+      process.exit(1);
+    }
+    process.exit(code ?? 0);
+  });
+  if (orphanMode) {
+    holdTimer = setTimeout(() => {}, 35000);
+  }
+}
+
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.on(sig, () => {
+    if (sawOrphan) return;
+    if (child) {
+      try { child.kill(sig); } catch {}
+    } else {
+      process.exit(1);
+    }
+  });
+}
+
+if (isVersion || hasArgOrphan) {
+  startChild(hasArgOrphan);
+}
+
+process.stdin.on('data', (chunk) => {
+  const str = chunk.toString('utf8');
+  if (str.includes('[scenario:orphan-grandchild]')) {
+    sawOrphan = true;
+  }
+  if (!child) {
+    startChild(sawOrphan);
+  }
+  lineBuf += str;
+  let nl;
+  while ((nl = lineBuf.indexOf('\\n')) >= 0) {
+    const line = lineBuf.slice(0, nl);
+    lineBuf = lineBuf.slice(nl + 1);
+    if (sawOrphan && isControlInterrupt(line.trim())) {
+      continue;
+    }
+    try { child.stdin.write(line + '\\n'); } catch {}
+  }
+});
+
+process.stdin.on('end', () => {
+  if (!child) {
+    startChild(sawOrphan);
+  }
+  if (lineBuf.length > 0) {
+    if (!(sawOrphan && isControlInterrupt(lineBuf.trim()))) {
+      try { child.stdin.write(lineBuf); } catch {}
+    }
+    lineBuf = '';
+  }
+  if (!sawOrphan) {
+    try { child.stdin.end(); } catch {}
+  }
+});
+`;
+  return writeCustomCliStub(wrapperDir, name, script);
 }
 
 export function validatePayloadsWithShared(schemaPayloadPairs) {

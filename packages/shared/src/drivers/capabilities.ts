@@ -57,5 +57,9 @@ export const RawLogPointerSchema = z.object({
   filePath: NonEmptyStringSchema,
   byteOffset: NonNegativeSafeIntSchema,
   byteLength: NonNegativeSafeIntSchema,
+  fileIno: z.union([NonNegativeSafeIntSchema, NonEmptyStringSchema]).optional(),
+  fileSize: NonNegativeSafeIntSchema.optional(),
+  headerByteLength: NonNegativeSafeIntSchema.optional(),
+  headerSha256: NonEmptyStringSchema.optional(),
 });
 export type RawLogPointer = z.infer<typeof RawLogPointerSchema>;

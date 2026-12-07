@@ -1,6 +1,8 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { RawLogPointer } from '@agent-delegate/shared';
+import { RAW_LOG_POINTER_HEADER_MAX_BYTES } from '../../supervisor/byte-offset-streamer.js';
 
 /**
  * "Normalized driver frame" log for events that are NOT sourced from the CLI's
@@ -29,6 +31,9 @@ export class DriverFrameLog {
   private fd: number | null = null;
   private closed = false;
   private seq = 0;
+  private fileIno: string | undefined;
+  private headerPrefix: Buffer = Buffer.alloc(0);
+  private headerSha256: string | undefined;
 
   private constructor(dirPath: string, filePath: string) {
     this.dirPath = dirPath;
@@ -70,6 +75,11 @@ export class DriverFrameLog {
     const log = new DriverFrameLog(dirPath, filePath);
     log.fd = fs.openSync(filePath, 'w', 0o600);
     try {
+      log.fileIno = fs.fstatSync(log.fd, { bigint: true }).ino.toString();
+    } catch {
+      log.fileIno = undefined;
+    }
+    try {
       fs.chmodSync(filePath, 0o600);
     } catch {
       // Best effort on platforms without POSIX modes.
@@ -93,7 +103,26 @@ export class DriverFrameLog {
     const byteLength = buf.byteLength - 1; // exclude trailing LF
     fs.writeSync(this.fd, buf);
     this.offset += buf.byteLength;
-    return { filePath: this.filePath, byteOffset, byteLength };
+    if (this.headerPrefix.byteLength < RAW_LOG_POINTER_HEADER_MAX_BYTES) {
+      const remaining = RAW_LOG_POINTER_HEADER_MAX_BYTES - this.headerPrefix.byteLength;
+      const take = buf.subarray(0, Math.min(remaining, buf.byteLength));
+      if (take.byteLength > 0) {
+        this.headerPrefix =
+          this.headerPrefix.byteLength === 0
+            ? Buffer.from(take)
+            : Buffer.concat([this.headerPrefix, take]);
+        this.headerSha256 = crypto.createHash('sha256').update(this.headerPrefix).digest('hex');
+      }
+    }
+    return {
+      filePath: this.filePath,
+      byteOffset,
+      byteLength,
+      ...(this.fileIno !== undefined ? { fileIno: this.fileIno } : {}),
+      fileSize: this.offset,
+      headerByteLength: this.headerPrefix.byteLength,
+      ...(this.headerSha256 !== undefined ? { headerSha256: this.headerSha256 } : {}),
+    };
   }
 
   close(): void {

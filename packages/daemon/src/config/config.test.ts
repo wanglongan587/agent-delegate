@@ -15,6 +15,7 @@ import {
   ENV_STATE_DIR,
   getManagedStateDirectories,
   initializeStateRoot,
+  isPosixPlatform,
   isValidDaemonToken,
   openExistingRegularFileNoFollow,
   PRIVATE_DIR_MODE,
@@ -24,9 +25,11 @@ import {
   removeDaemonInfo,
   removeDaemonInfoIfMatches,
   resolveAgentMemoryPath,
+  resolveFolderSnapshotDir,
   resolveIntegrationWorktreeDir,
   resolveRunLogPaths,
   resolveSandboxDir,
+  resolveSessionOverlayDir,
   resolveSkillDir,
   resolveSkillMdPath,
   resolveStatePaths,
@@ -69,6 +72,13 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
     assert.equal(envPaths.workspaceMemoriesDir, path.join(envPaths.stateDir, 'memories', 'workspaces'));
     assert.equal(envPaths.agentMemoriesDir, path.join(envPaths.stateDir, 'memories', 'agents'));
     assert.equal(envPaths.sandboxesDir, path.join(envPaths.stateDir, 'sandboxes'));
+    assert.equal(envPaths.sessionsDir, path.join(envPaths.stateDir, 'sessions'));
+    assert.equal(envPaths.folderSnapshotsDir, path.join(envPaths.stateDir, 'folder-snapshots'));
+    assert.equal(envPaths.libraryDir, path.join(envPaths.stateDir, 'library'));
+    assert.equal(envPaths.librarySkillsDir, path.join(envPaths.stateDir, 'library', 'skills'));
+    assert.equal(envPaths.libraryMcpDir, path.join(envPaths.stateDir, 'library', 'mcp'));
+    assert.equal(envPaths.libraryMemoryDir, path.join(envPaths.stateDir, 'library', 'memory'));
+    assert.equal(envPaths.libraryBackupsDir, path.join(envPaths.stateDir, 'library', 'backups'));
     assert.equal(envPaths.worktreesDir, path.join(envPaths.stateDir, 'worktrees'));
     assert.equal(
       envPaths.integrationWorktreesDir,
@@ -118,6 +128,22 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
       path.join(overridePaths.sandboxesDir, 'sess_01'),
     );
     assert.equal(
+      resolveSessionOverlayDir(overridePaths, 'sess_01'),
+      path.join(overridePaths.sessionsDir, 'sess_01'),
+    );
+    assert.equal(
+      resolveSessionOverlayDir(overridePaths, 'sess_01', 'sessions'),
+      path.join(overridePaths.sessionsDir, 'sess_01'),
+    );
+    assert.equal(
+      resolveSessionOverlayDir(overridePaths, 'sess_01', 'sandboxes'),
+      path.join(overridePaths.sandboxesDir, 'sess_01'),
+    );
+    assert.equal(
+      resolveFolderSnapshotDir(overridePaths, 'snap_01'),
+      path.join(overridePaths.folderSnapshotsDir, 'snap_01'),
+    );
+    assert.equal(
       resolveWorkspaceMemoryPath(overridePaths, 'ws_01'),
       path.join(overridePaths.workspaceMemoriesDir, 'ws_01.md'),
     );
@@ -138,19 +164,26 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
     for (const badId of ['../escape', '-leading-dash', 'a/b', 'a\\b', '..', 'bad\0id', '']) {
       assert.throws(() => resolveRunLogPaths(overridePaths, badId));
       assert.throws(() => resolveSandboxDir(overridePaths, badId));
+      assert.throws(() => resolveSessionOverlayDir(overridePaths, badId));
+      assert.throws(() => resolveFolderSnapshotDir(overridePaths, badId));
       assert.throws(() => resolveWorkspaceMemoryPath(overridePaths, badId));
       assert.throws(() => resolveAgentMemoryPath(overridePaths, badId));
       assert.throws(() => resolveIntegrationWorktreeDir(overridePaths, badId));
       assert.throws(() => resolveSubtaskWorktreeDir(overridePaths, 'plan_01', badId));
     }
+    assert.throws(() =>
+      resolveSessionOverlayDir(overridePaths, 'sess_01', 'invalid-root' as never),
+    );
   });
 
-  it('creates all 10 managed dirs at 0700 under umask 0000 and 0077, repairs loose & 0000 modes, and never chmods external ancestors', () => {
+  it('creates all 17 managed dirs at 0700 under umask 0000 and 0077, repairs loose & 0000 modes, and never chmods external ancestors', () => {
     const outerTmp = makeTempDir('ad-f4-dirs-');
     try {
       const externalAncestor = path.join(outerTmp, 'ancestor');
       fs.mkdirSync(externalAncestor, { mode: 0o755 });
-      fs.chmodSync(externalAncestor, 0o755);
+      if (isPosixPlatform()) {
+        fs.chmodSync(externalAncestor, 0o755);
+      }
 
       // Test creation in child processes with extreme umasks (0o000 and 0o077)
       for (const umaskVal of [0o000, 0o077]) {
@@ -167,31 +200,39 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
 
         const paths = resolveStatePaths(targetStateDir);
         const managedDirs = getManagedStateDirectories(paths);
-        assert.equal(managedDirs.length, 10);
+        assert.equal(managedDirs.length, 17);
         for (const dir of managedDirs) {
-          assert.equal(getMode(dir), PRIVATE_DIR_MODE, `Expected 0700 on ${dir}`);
+          assert.equal(fs.lstatSync(dir).isDirectory(), true, `Expected directory at ${dir}`);
+          if (isPosixPlatform()) {
+            assert.equal(getMode(dir), PRIVATE_DIR_MODE, `Expected 0700 on ${dir}`);
+          }
         }
-        assert.equal(getMode(paths.tokenPath), PRIVATE_FILE_MODE);
-        // External ancestor MUST remain untouched at 0o755
+        assert.equal(fs.lstatSync(paths.tokenPath).isFile(), true);
+        if (isPosixPlatform()) {
+          assert.equal(getMode(paths.tokenPath), PRIVATE_FILE_MODE);
+          // External ancestor MUST remain untouched at 0o755
+          assert.equal(getMode(externalAncestor), 0o755);
+        }
+      }
+
+      if (isPosixPlatform()) {
+        // Loose permission repair (0o755) + locked user-owned directory recovery (0o000)
+        const repairRoot = path.join(externalAncestor, 'repair-state');
+        const repairPaths = resolveStatePaths(repairRoot);
+        ensureStateDirectories(repairPaths);
+
+        for (const dir of getManagedStateDirectories(repairPaths)) {
+          fs.chmodSync(dir, 0o755);
+        }
+        // Lock one leaf directory to 0o000
+        fs.chmodSync(repairPaths.skillsDir, 0o000);
+
+        ensureStateDirectories(repairPaths);
+        for (const dir of getManagedStateDirectories(repairPaths)) {
+          assert.equal(getMode(dir), PRIVATE_DIR_MODE, `Expected repaired 0700 on ${dir}`);
+        }
         assert.equal(getMode(externalAncestor), 0o755);
       }
-
-      // Loose permission repair (0o755) + locked user-owned directory recovery (0o000)
-      const repairRoot = path.join(externalAncestor, 'repair-state');
-      const repairPaths = resolveStatePaths(repairRoot);
-      ensureStateDirectories(repairPaths);
-
-      for (const dir of getManagedStateDirectories(repairPaths)) {
-        fs.chmodSync(dir, 0o755);
-      }
-      // Lock one leaf directory to 0o000
-      fs.chmodSync(repairPaths.skillsDir, 0o000);
-
-      ensureStateDirectories(repairPaths);
-      for (const dir of getManagedStateDirectories(repairPaths)) {
-        assert.equal(getMode(dir), PRIVATE_DIR_MODE, `Expected repaired 0700 on ${dir}`);
-      }
-      assert.equal(getMode(externalAncestor), 0o755);
     } finally {
       fs.rmSync(outerTmp, { recursive: true, force: true });
     }
@@ -200,21 +241,23 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
   it('refuses symlinks and wrong file types across state directories, daemon_token, and daemon.json', async () => {
     const tmp = makeTempDir('ad-f4-sec-');
     try {
-      // 1. Symlink at stateDir
+      const dirLinkType = isPosixPlatform() ? 'dir' : 'junction';
+
+      // 1. Symlink / NTFS Junction at stateDir
       const realTarget = path.join(tmp, 'real-dir');
       const symStateDir = path.join(tmp, 'sym-state');
       fs.mkdirSync(realTarget, { mode: 0o700 });
-      fs.symlinkSync(realTarget, symStateDir);
+      fs.symlinkSync(realTarget, symStateDir, dirLinkType);
       assert.throws(
         () => ensureStateDirectories(resolveStatePaths(symStateDir)),
         (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
       );
 
-      // 2. Symlink at managed subdir (logs)
+      // 2. Symlink / NTFS Junction at managed subdir (logs)
       const stateWithSymSub = path.join(tmp, 'state-sym-sub');
       const pathsSub = resolveStatePaths(stateWithSymSub);
       fs.mkdirSync(pathsSub.stateDir, { mode: 0o700 });
-      fs.symlinkSync(realTarget, pathsSub.logsDir);
+      fs.symlinkSync(realTarget, pathsSub.logsDir, dirLinkType);
       assert.throws(
         () => ensureStateDirectories(pathsSub),
         (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
@@ -230,31 +273,10 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
         (err: unknown) => err instanceof StateRootSecurityError && err.code === 'NOT_A_DIRECTORY',
       );
 
-      // 4. Symlink (live & dangling) and directory at daemon_token
+      // 4. Directory at daemon_token (cross-platform) + file symlinks (POSIX)
       const tokenStateDir = path.join(tmp, 'token-sec');
       const tokenPaths = resolveStatePaths(tokenStateDir);
       ensureStateDirectories(tokenPaths);
-
-      const decoyToken = path.join(tmp, 'decoy-token');
-      fs.writeFileSync(decoyToken, 'a'.repeat(64), { mode: 0o600 });
-      fs.symlinkSync(decoyToken, tokenPaths.tokenPath);
-      assert.throws(
-        () => ensureDaemonToken(tokenPaths),
-        (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
-      );
-      assert.throws(
-        () => readDaemonToken(tokenPaths),
-        (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
-      );
-      fs.unlinkSync(tokenPaths.tokenPath);
-
-      // Dangling symlink
-      fs.symlinkSync(path.join(tmp, 'does-not-exist'), tokenPaths.tokenPath);
-      assert.throws(
-        () => ensureDaemonToken(tokenPaths),
-        (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
-      );
-      fs.unlinkSync(tokenPaths.tokenPath);
 
       // Directory at daemon_token
       fs.mkdirSync(tokenPaths.tokenPath, { mode: 0o700 });
@@ -265,101 +287,107 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
       );
       fs.rmdirSync(tokenPaths.tokenPath);
 
-      // 5. Symlink at daemon.json
-      const decoyInfo = path.join(tmp, 'decoy.json');
-      fs.writeFileSync(decoyInfo, '{}', { mode: 0o600 });
-      fs.symlinkSync(decoyInfo, tokenPaths.daemonInfoPath);
-      assert.throws(
-        () => readDaemonInfo(tokenPaths),
-        (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
-      );
-      assert.throws(
-        () =>
-          writeDaemonInfo(tokenPaths, {
-            pid: process.pid,
-            host: '127.0.0.1',
-            port: 43210,
-            startedAt: new Date().toISOString(),
-            version: '0.1.0',
-          }),
-        (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
-      );
-      assert.throws(
-        () => removeDaemonInfo(tokenPaths),
-        (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
-      );
-
-      // 6. Unix domain socket (default & 0o000), 0o000 FIFO, and 0o000 dir fail fast with NOT_A_REGULAR_FILE
-      const sockStateDir = path.join(tmp, 'sock-sec');
-      const sockPaths = resolveStatePaths(sockStateDir);
-      ensureStateDirectories(sockPaths);
-      const sockServer = net.createServer();
-      await new Promise<void>((resolve, reject) => {
-        sockServer.once('listening', () => resolve());
-        sockServer.once('error', reject);
-        sockServer.listen(sockPaths.tokenPath);
-      });
-      const infoSockServer = net.createServer();
-      await new Promise<void>((resolve, reject) => {
-        infoSockServer.once('listening', () => resolve());
-        infoSockServer.once('error', reject);
-        infoSockServer.listen(sockPaths.daemonInfoPath);
-      });
-      try {
+      if (isPosixPlatform()) {
+        const decoyToken = path.join(tmp, 'decoy-token');
+        fs.writeFileSync(decoyToken, 'a'.repeat(64), { mode: 0o600 });
+        fs.symlinkSync(decoyToken, tokenPaths.tokenPath);
         assert.throws(
-          () => readDaemonToken(sockPaths),
-          (err: unknown) =>
-            err instanceof StateRootSecurityError && err.code === 'NOT_A_REGULAR_FILE',
+          () => ensureDaemonToken(tokenPaths),
+          (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
         );
         assert.throws(
-          () => ensureDaemonToken(sockPaths),
-          (err: unknown) =>
-            err instanceof StateRootSecurityError && err.code === 'NOT_A_REGULAR_FILE',
+          () => readDaemonToken(tokenPaths),
+          (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
+        );
+        fs.unlinkSync(tokenPaths.tokenPath);
+
+        // Dangling symlink
+        fs.symlinkSync(path.join(tmp, 'does-not-exist'), tokenPaths.tokenPath);
+        assert.throws(
+          () => ensureDaemonToken(tokenPaths),
+          (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
+        );
+        fs.unlinkSync(tokenPaths.tokenPath);
+
+        // 5. Symlink at daemon.json
+        const decoyInfo = path.join(tmp, 'decoy.json');
+        fs.writeFileSync(decoyInfo, '{}', { mode: 0o600 });
+        fs.symlinkSync(decoyInfo, tokenPaths.daemonInfoPath);
+        assert.throws(
+          () => readDaemonInfo(tokenPaths),
+          (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
+        );
+        assert.throws(
+          () =>
+            writeDaemonInfo(tokenPaths, {
+              pid: process.pid,
+              host: '127.0.0.1',
+              port: 43210,
+              startedAt: new Date().toISOString(),
+              version: '0.1.0',
+            }),
+          (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
+        );
+        assert.throws(
+          () => removeDaemonInfo(tokenPaths),
+          (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
         );
 
-        // F4-A regression: 0o000 Unix domain sockets still classify as NOT_A_REGULAR_FILE (not raw EACCES)
-        fs.chmodSync(sockPaths.tokenPath, 0o000);
-        fs.chmodSync(sockPaths.daemonInfoPath, 0o000);
-        assert.throws(
-          () => readDaemonToken(sockPaths),
-          (err: unknown) =>
-            err instanceof StateRootSecurityError && err.code === 'NOT_A_REGULAR_FILE',
-        );
-        assert.throws(
-          () => readDaemonInfo(sockPaths),
-          (err: unknown) =>
-            err instanceof StateRootSecurityError && err.code === 'NOT_A_REGULAR_FILE',
-        );
-      } finally {
-        await new Promise<void>((resolve) => {
-          sockServer.close(() => resolve());
+        // 6. Unix domain socket (default & 0o000), 0o000 FIFO, and 0o000 dir fail fast with NOT_A_REGULAR_FILE
+        const sockStateDir = path.join(tmp, 'sock-sec');
+        const sockPaths = resolveStatePaths(sockStateDir);
+        ensureStateDirectories(sockPaths);
+        const sockServer = net.createServer();
+        await new Promise<void>((resolve, reject) => {
+          sockServer.once('listening', () => resolve());
+          sockServer.once('error', reject);
+          sockServer.listen(sockPaths.tokenPath);
         });
-        await new Promise<void>((resolve) => {
-          infoSockServer.close(() => resolve());
+        const infoSockServer = net.createServer();
+        await new Promise<void>((resolve, reject) => {
+          infoSockServer.once('listening', () => resolve());
+          infoSockServer.once('error', reject);
+          infoSockServer.listen(sockPaths.daemonInfoPath);
         });
-      }
+        try {
+          assert.throws(
+            () => readDaemonToken(sockPaths),
+            (err: unknown) =>
+              err instanceof StateRootSecurityError && err.code === 'NOT_A_REGULAR_FILE',
+          );
+          assert.throws(
+            () => ensureDaemonToken(sockPaths),
+            (err: unknown) =>
+              err instanceof StateRootSecurityError && err.code === 'NOT_A_REGULAR_FILE',
+          );
 
-      // F4-A regression: 0o000 FIFO and 0o000 directory on both daemon_token & daemon.json
-      const f4aPaths = resolveStatePaths(path.join(tmp, 'f4a-specials'));
-      ensureStateDirectories(f4aPaths);
-      execFileSync('mkfifo', ['-m', '0000', f4aPaths.tokenPath]);
-      execFileSync('mkfifo', ['-m', '0000', f4aPaths.daemonInfoPath]);
-      assert.throws(
-        () => readDaemonToken(f4aPaths),
-        (err: unknown) =>
-          err instanceof StateRootSecurityError && err.code === 'NOT_A_REGULAR_FILE',
-      );
-      assert.throws(
-        () => readDaemonInfo(f4aPaths),
-        (err: unknown) =>
-          err instanceof StateRootSecurityError && err.code === 'NOT_A_REGULAR_FILE',
-      );
-      fs.unlinkSync(f4aPaths.tokenPath);
-      fs.unlinkSync(f4aPaths.daemonInfoPath);
+          // F4-A regression: 0o000 Unix domain sockets still classify as NOT_A_REGULAR_FILE (not raw EACCES)
+          fs.chmodSync(sockPaths.tokenPath, 0o000);
+          fs.chmodSync(sockPaths.daemonInfoPath, 0o000);
+          assert.throws(
+            () => readDaemonToken(sockPaths),
+            (err: unknown) =>
+              err instanceof StateRootSecurityError && err.code === 'NOT_A_REGULAR_FILE',
+          );
+          assert.throws(
+            () => readDaemonInfo(sockPaths),
+            (err: unknown) =>
+              err instanceof StateRootSecurityError && err.code === 'NOT_A_REGULAR_FILE',
+          );
+        } finally {
+          await new Promise<void>((resolve) => {
+            sockServer.close(() => resolve());
+          });
+          await new Promise<void>((resolve) => {
+            infoSockServer.close(() => resolve());
+          });
+        }
 
-      fs.mkdirSync(f4aPaths.tokenPath, { mode: 0o000 });
-      fs.mkdirSync(f4aPaths.daemonInfoPath, { mode: 0o000 });
-      try {
+        // F4-A regression: 0o000 FIFO and 0o000 directory on both daemon_token & daemon.json
+        const f4aPaths = resolveStatePaths(path.join(tmp, 'f4a-specials'));
+        ensureStateDirectories(f4aPaths);
+        execFileSync('mkfifo', ['-m', '0000', f4aPaths.tokenPath]);
+        execFileSync('mkfifo', ['-m', '0000', f4aPaths.daemonInfoPath]);
         assert.throws(
           () => readDaemonToken(f4aPaths),
           (err: unknown) =>
@@ -370,27 +398,44 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
           (err: unknown) =>
             err instanceof StateRootSecurityError && err.code === 'NOT_A_REGULAR_FILE',
         );
-      } finally {
-        fs.chmodSync(f4aPaths.tokenPath, 0o700);
-        fs.chmodSync(f4aPaths.daemonInfoPath, 0o700);
-        fs.rmdirSync(f4aPaths.tokenPath);
-        fs.rmdirSync(f4aPaths.daemonInfoPath);
-      }
-
-      // Actual user-owned 0o000 regular file still throws raw EACCES on read-only readers
-      fs.writeFileSync(f4aPaths.tokenPath, 'a'.repeat(64), { mode: 0o000 });
-      try {
-        assert.throws(
-          () => readDaemonToken(f4aPaths),
-          (err: unknown) =>
-            !(err instanceof StateRootSecurityError) &&
-            typeof err === 'object' &&
-            err !== null &&
-            (err as NodeJS.ErrnoException).code === 'EACCES',
-        );
-      } finally {
-        fs.chmodSync(f4aPaths.tokenPath, 0o600);
         fs.unlinkSync(f4aPaths.tokenPath);
+        fs.unlinkSync(f4aPaths.daemonInfoPath);
+
+        fs.mkdirSync(f4aPaths.tokenPath, { mode: 0o000 });
+        fs.mkdirSync(f4aPaths.daemonInfoPath, { mode: 0o000 });
+        try {
+          assert.throws(
+            () => readDaemonToken(f4aPaths),
+            (err: unknown) =>
+              err instanceof StateRootSecurityError && err.code === 'NOT_A_REGULAR_FILE',
+          );
+          assert.throws(
+            () => readDaemonInfo(f4aPaths),
+            (err: unknown) =>
+              err instanceof StateRootSecurityError && err.code === 'NOT_A_REGULAR_FILE',
+          );
+        } finally {
+          fs.chmodSync(f4aPaths.tokenPath, 0o700);
+          fs.chmodSync(f4aPaths.daemonInfoPath, 0o700);
+          fs.rmdirSync(f4aPaths.tokenPath);
+          fs.rmdirSync(f4aPaths.daemonInfoPath);
+        }
+
+        // Actual user-owned 0o000 regular file still throws raw EACCES on read-only readers
+        fs.writeFileSync(f4aPaths.tokenPath, 'a'.repeat(64), { mode: 0o000 });
+        try {
+          assert.throws(
+            () => readDaemonToken(f4aPaths),
+            (err: unknown) =>
+              !(err instanceof StateRootSecurityError) &&
+              typeof err === 'object' &&
+              err !== null &&
+              (err as NodeJS.ErrnoException).code === 'EACCES',
+          );
+        } finally {
+          fs.chmodSync(f4aPaths.tokenPath, 0o600);
+          fs.unlinkSync(f4aPaths.tokenPath);
+        }
       }
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
@@ -408,26 +453,30 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
       const tok1 = ensureDaemonToken(paths);
       assert.match(tok1, DAEMON_TOKEN_REGEX);
       assert.equal(isValidDaemonToken(tok1), true);
-      assert.equal(getMode(paths.tokenPath), PRIVATE_FILE_MODE);
+      if (isPosixPlatform()) {
+        assert.equal(getMode(paths.tokenPath), PRIVATE_FILE_MODE);
+      }
 
       // Written without trailing newline (exact 64 bytes)
       const rawBytes = fs.readFileSync(paths.tokenPath);
       assert.equal(rawBytes.byteLength, 64);
       assert.equal(rawBytes.toString('utf8'), tok1);
 
-      // Idempotent reload & loose mode repair (0o644) and locked mode recovery (0o000)
-      fs.chmodSync(paths.tokenPath, 0o644);
-      const tok2 = ensureDaemonToken(paths);
-      assert.equal(tok2, tok1);
-      assert.equal(getMode(paths.tokenPath), PRIVATE_FILE_MODE);
-      assert.equal(readDaemonToken(paths), tok1);
+      if (isPosixPlatform()) {
+        // Idempotent reload & loose mode repair (0o644) and locked mode recovery (0o000)
+        fs.chmodSync(paths.tokenPath, 0o644);
+        const tok2 = ensureDaemonToken(paths);
+        assert.equal(tok2, tok1);
+        assert.equal(getMode(paths.tokenPath), PRIVATE_FILE_MODE);
+        assert.equal(readDaemonToken(paths), tok1);
 
-      fs.chmodSync(paths.tokenPath, 0o000);
-      assert.equal(ensureDaemonToken(paths), tok1);
-      assert.equal(getMode(paths.tokenPath), PRIVATE_FILE_MODE);
+        fs.chmodSync(paths.tokenPath, 0o000);
+        assert.equal(ensureDaemonToken(paths), tok1);
+        assert.equal(getMode(paths.tokenPath), PRIVATE_FILE_MODE);
+      }
 
       // Wrong POSIX UID check (when running as non-root, /tmp is owned by uid 0)
-      if (typeof process.getuid === 'function' && process.getuid() !== 0) {
+      if (isPosixPlatform() && typeof process.getuid === 'function' && process.getuid() !== 0) {
         const rootOwnedStat = fs.lstatSync('/tmp');
         if (rootOwnedStat.uid !== process.getuid()) {
           assert.throws(
@@ -481,7 +530,9 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
         assert.match(t, DAEMON_TOKEN_REGEX);
         assert.equal(t, tokens[0], 'All 8 concurrent initializers must converge on one token');
       }
-      assert.equal(getMode(racePaths.tokenPath), PRIVATE_FILE_MODE);
+      if (isPosixPlatform()) {
+        assert.equal(getMode(racePaths.tokenPath), PRIVATE_FILE_MODE);
+      }
       assert.equal(fs.readFileSync(racePaths.tokenPath, 'utf8'), tokens[0]);
 
       // Zero leftover .tmp residue
@@ -510,7 +561,9 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
       };
       const written = writeDaemonInfo(paths, info);
       assert.deepEqual(written, info);
-      assert.equal(getMode(paths.daemonInfoPath), PRIVATE_FILE_MODE);
+      if (isPosixPlatform()) {
+        assert.equal(getMode(paths.daemonInfoPath), PRIVATE_FILE_MODE);
+      }
       assert.deepEqual(readDaemonInfo(paths), info);
 
       // Zero .tmp residue
@@ -627,20 +680,22 @@ describe('F4: Private State Root, daemon_token & daemon.json', () => {
       fs.writeFileSync(outsideMd, '# Outside', { mode: 0o600 });
 
       const symSkillDir = resolveSkillDir(paths, 'sym-dir');
-      fs.symlinkSync(outsideDir, symSkillDir);
+      fs.symlinkSync(outsideDir, symSkillDir, isPosixPlatform() ? 'dir' : 'junction');
       assert.throws(
         () => ensurePrivateDirectory(symSkillDir),
         (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
       );
 
-      const realSkillDir = resolveSkillDir(paths, 'sym-md');
-      ensurePrivateDirectory(realSkillDir);
-      const symSkillMd = resolveSkillMdPath(paths, 'sym-md');
-      fs.symlinkSync(outsideMd, symSkillMd);
-      assert.throws(
-        () => openExistingRegularFileNoFollow(symSkillMd),
-        (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
-      );
+      if (isPosixPlatform()) {
+        const realSkillDir = resolveSkillDir(paths, 'sym-md');
+        ensurePrivateDirectory(realSkillDir);
+        const symSkillMd = resolveSkillMdPath(paths, 'sym-md');
+        fs.symlinkSync(outsideMd, symSkillMd);
+        assert.throws(
+          () => openExistingRegularFileNoFollow(symSkillMd),
+          (err: unknown) => err instanceof StateRootSecurityError && err.code === 'SYMLINK_REJECTED',
+        );
+      }
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }

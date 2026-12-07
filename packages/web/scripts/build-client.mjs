@@ -16,12 +16,22 @@ function escapeHtmlAttr(value) {
   return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
+const PRE_PAINT_THEME_SCRIPT = [
+  '(function(){try{',
+  'var s=localStorage.getItem("color-scheme");',
+  'var m=document.querySelector(\'meta[name="color-scheme"]\');',
+  'var t=(s==="light"||s==="dark")?s:(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");',
+  'if(m){m.content=(s==="light"||s==="dark")?s:"light dark";}',
+  'document.documentElement.setAttribute("data-theme",t);',
+  '}catch(e){}})();',
+].join('');
+
 async function buildClient() {
   rmSync(assetsOutDir, { recursive: true, force: true });
   mkdirSync(assetsOutDir, { recursive: true });
 
   const result = await esbuild.build({
-    entryPoints: [entryPoint],
+    entryPoints: { app: entryPoint },
     bundle: true,
     format: 'esm',
     splitting: false,
@@ -75,12 +85,14 @@ async function buildClient() {
 
   const headLines = [
     '<!doctype html>',
-    '<html lang="zh-CN" data-theme="dark">',
+    '<html lang="zh-CN">',
     '  <head>',
     '    <meta charset="UTF-8" />',
     '    <meta name="viewport" content="width=device-width, initial-scale=1.0" />',
+    '    <meta name="color-scheme" content="light dark" />',
+    `    <script>${PRE_PAINT_THEME_SCRIPT}</script>`,
     '    <link rel="icon" href="data:," />',
-    '    <title>Agent Delegate · 多智能体协作工作台</title>',
+    '    <title>Agent Delegate · 本地多智能体协同工作台</title>',
   ];
   if (cssLinks.length > 0) {
     headLines.push(cssLinks);

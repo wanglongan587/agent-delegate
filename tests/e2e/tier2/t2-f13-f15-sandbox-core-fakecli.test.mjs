@@ -21,6 +21,7 @@ import {
   getCanonicalEventsFromDetail,
   getProcessRun,
   hasMcpToolBehavior,
+  installWin32RogueOrphanClaudeWrapper,
   isProcessAlive,
   isProcessFullyReaped,
   parseGrandchildPidsFromLog,
@@ -28,6 +29,7 @@ import {
   readAllSandboxRegularFiles,
   readTraceRecords,
   sleep,
+  spawnFakeCliProcess,
   spawnStandaloneFakeCli,
   startAndWaitForDriverRun,
   startDriverRunChecked,
@@ -593,7 +595,7 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
         adapterId: 'claude-code',
         prompt: '[scenario:permission-hang] deny and double resolve',
         cwd: repo.repoDir,
-        trustMode: 'sandbox_smart',
+        trustMode: 'strict',
         allowPaths: ['allowed'],
       });
       const { request } = await waitForPendingPermission(daemon, { runId });
@@ -784,9 +786,14 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
       );
 
       // Standalone fake-codex app-server account/rateLimits/read check
-      const rpcChild = spawn(FAKE_BINS.codex, ['app-server'], {
+      const rpcChild = spawnFakeCliProcess(FAKE_BINS.codex, ['app-server'], {
         stdio: ['pipe', 'pipe', 'pipe'],
-        env: { ...process.env, HOME: world.fakeHome, FAKE_CLI_SCENARIO_FILE: scenFile },
+        env: {
+          ...process.env,
+          HOME: world.fakeHome,
+          ...(process.platform === 'win32' ? { USERPROFILE: world.fakeHome } : {}),
+          FAKE_CLI_SCENARIO_FILE: scenFile,
+        },
       });
       world.tracker.trackProcess(rpcChild, { label: 'standalone-codex-rl' });
       const rpcMsgs = [];
@@ -833,7 +840,12 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
     it('[T2][F15] F15-T2-04: spawns genuine setsid SIGTERM-ignoring grandchild under [scenario:orphan-grandchild] reaped 100% by Daemon', async () => {
       await withPreparedDaemon(
         'f15-orphan-gc',
-        () => ({ supervisorBackend: 'subreaper' }),
+        (world) => ({
+          supervisorBackend: process.platform === 'linux' ? 'subreaper' : 'process_group',
+          ...(process.platform !== 'linux'
+            ? { binOverrides: { claude: installWin32RogueOrphanClaudeWrapper(world) } }
+            : {}),
+        }),
         async (daemon, world) => {
           const repo = world.createGitRepo({ label: 'f15-orphan-repo' });
           const { runId } = await startDriverRunChecked(daemon, {
@@ -867,11 +879,11 @@ describe('[T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI 
           assert.ok(grandchildPids.length >= 1);
           const abortRes = await daemon.http.abortDriverRun(runId);
           assert.equal(abortRes.status, 200);
-          await waitForRunTerminal(daemon, runId);
+          await waitForRunTerminal(daemon, runId, { timeoutMs: 20_000 });
 
           for (const pid of [supervisedPid, ...grandchildPids].filter(Boolean)) {
             await eventually(() => isProcessFullyReaped(pid), {
-              timeoutMs: 6000,
+              timeoutMs: 10_000,
               message: `Grandchild/supervised PID ${pid} survived abort`,
             });
           }

@@ -237,6 +237,7 @@ describe('F20 M5 thin CLI (doctor / run / abort / approve) against an ephemeral 
       const created = await api<{ runId: string }>(handle, 'POST', '/api/driver-runs', {
         adapterId: 'claude-code',
         prompt: '[scenario:permission-hang] try bash',
+        trustMode: 'strict',
       });
       assert.equal(created.status, 202);
       const accepted = created.body;

@@ -11,6 +11,7 @@ import {
   assertMode,
   assertMonotonicEnvelopes,
   assertRawLogPointerSlice,
+  assertSandboxAuthMounted,
   callMcpJsonRpc,
   connectBrowserWs,
   createSkillFixture,
@@ -247,7 +248,7 @@ describe('[T3] Cross-Feature Combinations: Concurrency, Sandbox, Permissions & C
         adapterId: 'claude-code',
         prompt: '[scenario:permission-hang] allow once lifecycle',
         cwd: repo.repoDir,
-        trustMode: 'sandbox_smart',
+        trustMode: 'strict',
         allowPaths: ['allowed'],
       });
       const reqFrame1 = await ws.waitForFrame((f) => {
@@ -286,7 +287,7 @@ describe('[T3] Cross-Feature Combinations: Concurrency, Sandbox, Permissions & C
         adapterId: 'claude-code',
         prompt: '[scenario:permission-hang] deny lifecycle',
         cwd: repo.repoDir,
-        trustMode: 'sandbox_smart',
+        trustMode: 'strict',
         allowPaths: ['allowed'],
       });
       const reqFrame2 = await ws.waitForFrame((f) => {
@@ -394,7 +395,7 @@ describe('[T3] Cross-Feature Combinations: Concurrency, Sandbox, Permissions & C
       sessionId,
       prompt: '[scenario:permission-hang] inspect live mcp token',
       cwd: repo.repoDir,
-      trustMode: 'sandbox_smart',
+      trustMode: 'strict',
       allowPaths: ['allowed'],
     });
 
@@ -482,13 +483,10 @@ describe('[T3] Cross-Feature Combinations: Concurrency, Sandbox, Permissions & C
         assert.equal(piRun.detail.status, 'completed');
 
         const codexWalk = walkSandboxEntries(daemon.stateDir, 'sess-t305-codex');
-        assert.ok(
-          codexWalk.symlinks.some((s) => s.realPath === fs.realpathSync(codexSrc)),
-          'Expected codex auth.json symlink'
-        );
+        assertSandboxAuthMounted(codexWalk, codexSrc, 'auth.json', 'codex auth.json');
         const piWalk = walkSandboxEntries(daemon.stateDir, 'sess-t305-pi');
-        assert.ok(piWalk.symlinks.some((s) => s.realPath === fs.realpathSync(piAuthSrc)));
-        assert.ok(piWalk.symlinks.some((s) => s.realPath === fs.realpathSync(piModelsSrc)));
+        assertSandboxAuthMounted(piWalk, piAuthSrc, 'auth.json', 'pi auth.json');
+        assertSandboxAuthMounted(piWalk, piModelsSrc, 'models.json', 'pi models.json');
 
         assertMode(codexSrc, 0o600);
         assertMode(piAuthSrc, 0o600);
@@ -786,7 +784,7 @@ describe('[T3] Cross-Feature Combinations: Concurrency, Sandbox, Permissions & C
         adapterId: 'codex',
         prompt: '[scenario:permission-hang] schema check perm',
         cwd: repo.repoDir,
-        trustMode: 'sandbox_smart',
+        trustMode: 'strict',
         allowPaths: ['allowed'],
       });
       const { request } = await waitForPendingPermission(daemon, { runId: codexStart.runId });

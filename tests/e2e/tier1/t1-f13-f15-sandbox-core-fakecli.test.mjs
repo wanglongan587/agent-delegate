@@ -11,6 +11,7 @@ import {
   assertMode,
   assertNoGroupOrWorldBits,
   assertRawLogPointerSlice,
+  assertSandboxAuthMounted,
   assertSandboxPermissionHygiene,
   collectTextDeltas,
   connectBrowserWs,
@@ -29,6 +30,7 @@ import {
   readTraceRecords,
   sha256File,
   sleep,
+  spawnFakeCliProcess,
   spawnStandaloneFakeCli,
   startAndWaitForDriverRun,
   startDriverRunChecked,
@@ -529,23 +531,11 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
           assert.equal(piRun.detail.status, 'completed');
 
           const codexWalk = walkSandboxEntries(daemon.stateDir, 'sess-f13-codex');
-          const codexAuthLink = codexWalk.symlinks.find(
-            (s) => s.name === 'auth.json' && s.realPath === fs.realpathSync(codexAuthSrc)
-          );
-          assert.ok(
-            codexAuthLink,
-            `Expected auth.json symlink to ${codexAuthSrc}, got: ${JSON.stringify(codexWalk.symlinks)}`
-          );
+          assertSandboxAuthMounted(codexWalk, codexAuthSrc, 'auth.json', 'codex auth.json');
 
           const piWalk = walkSandboxEntries(daemon.stateDir, 'sess-f13-pi');
-          const piAuthLink = piWalk.symlinks.find(
-            (s) => s.name === 'auth.json' && s.realPath === fs.realpathSync(piAuthSrc)
-          );
-          const piModelsLink = piWalk.symlinks.find(
-            (s) => s.name === 'models.json' && s.realPath === fs.realpathSync(piModelsSrc)
-          );
-          assert.ok(piAuthLink, `Expected pi auth.json symlink, got: ${JSON.stringify(piWalk.symlinks)}`);
-          assert.ok(piModelsLink, `Expected pi models.json symlink, got: ${JSON.stringify(piWalk.symlinks)}`);
+          assertSandboxAuthMounted(piWalk, piAuthSrc, 'auth.json', 'pi auth.json');
+          assertSandboxAuthMounted(piWalk, piModelsSrc, 'models.json', 'pi models.json');
 
           assertMode(codexAuthSrc, 0o600, 'host codex auth.json');
           assertMode(piAuthSrc, 0o600, 'host pi auth.json');
@@ -725,7 +715,7 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
           adapterId: 'claude-code',
           prompt: '[scenario:permission-hang] broker e2e',
           cwd: repo.repoDir,
-          trustMode: 'sandbox_smart',
+          trustMode: 'strict',
           allowPaths: ['allowed'],
         });
 
@@ -922,8 +912,10 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
       try {
         for (const [name, binPath] of Object.entries(FAKE_BINS)) {
           assert.equal(fs.existsSync(binPath), true, `Missing fake CLI binary: ${binPath}`);
-          const st = fs.statSync(binPath);
-          assert.notEqual(st.mode & 0o111, 0, `${name} fake CLI must be executable: ${binPath}`);
+          if (process.platform !== 'win32') {
+            const st = fs.statSync(binPath);
+            assert.notEqual(st.mode & 0o111, 0, `${name} fake CLI must be executable: ${binPath}`);
+          }
 
           const ver = await spawnStandaloneFakeCli(binPath, ['--version'], {
             tracker: world.tracker,
@@ -965,9 +957,13 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
         assert.ok(claudeRes.jsonLines.some((m) => m.type === 'result' && m.is_error === false));
 
         // 2a. fake-codex app-server (JSON-RPC)
-        const codexRpc = spawn(FAKE_BINS.codex, ['app-server'], {
+        const codexRpc = spawnFakeCliProcess(FAKE_BINS.codex, ['app-server'], {
           stdio: ['pipe', 'pipe', 'pipe'],
-          env: { ...process.env, HOME: world.fakeHome },
+          env: {
+            ...process.env,
+            HOME: world.fakeHome,
+            ...(process.platform === 'win32' ? { USERPROFILE: world.fakeHome } : {}),
+          },
         });
         world.tracker.trackProcess(codexRpc, { label: 'standalone-fake-codex-rpc' });
         const codexRpcMsgs = [];
@@ -1021,9 +1017,14 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
 
         // 3a. fake-opencode serve + SSE /event
         const ocPassword = 'fake-oc-serve-secret';
-        const ocServe = spawn(FAKE_BINS.opencode, ['serve', '--hostname', '127.0.0.1', '--port', '0'], {
+        const ocServe = spawnFakeCliProcess(FAKE_BINS.opencode, ['serve', '--hostname', '127.0.0.1', '--port', '0'], {
           stdio: ['ignore', 'pipe', 'pipe'],
-          env: { ...process.env, HOME: world.fakeHome, OPENCODE_SERVER_PASSWORD: ocPassword },
+          env: {
+            ...process.env,
+            HOME: world.fakeHome,
+            ...(process.platform === 'win32' ? { USERPROFILE: world.fakeHome } : {}),
+            OPENCODE_SERVER_PASSWORD: ocPassword,
+          },
         });
         world.tracker.trackProcess(ocServe, { label: 'standalone-fake-opencode-serve' });
         let ocOut = '';
@@ -1262,7 +1263,7 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
       );
 
       let standaloneChildExited = false;
-      const standaloneChild = spawn(
+      const standaloneChild = spawnFakeCliProcess(
         FAKE_BINS.claude,
         [
           '-p',
@@ -1315,7 +1316,7 @@ describe('[T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-
         adapterId: 'claude-code',
         prompt: '[scenario:permission-hang] daemon perm hang',
         cwd: repo.repoDir,
-        trustMode: 'sandbox_smart',
+        trustMode: 'strict',
         allowPaths: ['allowed'],
       });
       const { request } = await waitForPendingPermission(daemon, { runId: started.runId });

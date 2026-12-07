@@ -94,4 +94,61 @@ describe('opencode-run-parser (pure)', () => {
     state = parseOpenCodeRunLine(JSON.stringify({ type: 'mystery', part: {} }), state, F, CTX).state;
     assert.equal(state.terminal, null);
   });
+
+  it('AD-17: tool_use with status=error surfaces part.state.error as output when part.state.output is absent', () => {
+    const state = createOpenCodeRunState();
+    const line = JSON.stringify({
+      type: 'tool_use',
+      sessionID: 'ses_run1',
+      part: {
+        type: 'tool',
+        callID: 'call_perm_err',
+        tool: 'write',
+        state: {
+          status: 'error',
+          input: { filePath: 'ordinary-QA.txt', content: 'hi' },
+          error: 'The user rejected permission to use this specific tool call.',
+        },
+      },
+    });
+    const parsed = parseOpenCodeRunLine(line, state, F, CTX);
+    assert.equal(parsed.kind, 'events');
+    if (parsed.kind === 'events') {
+      const finished = parsed.events.find((e) => e.type === 'tool_call_finished');
+      assert.ok(finished && finished.type === 'tool_call_finished');
+      assert.equal(finished.isError, true);
+      assert.equal(finished.output, 'The user rejected permission to use this specific tool call.');
+    }
+
+    const emptyOutputParsed = parseOpenCodeRunLine(
+      JSON.stringify({
+        type: 'tool_use',
+        sessionID: 'ses_run1',
+        part: {
+          type: 'tool',
+          callID: 'call_perm_empty_out',
+          tool: 'write',
+          state: {
+            status: 'error',
+            input: { filePath: 'ordinary-QA.txt', content: 'hi' },
+            output: '',
+            error: 'PermissionRejectedError: The user rejected permission to use this specific tool call.',
+          },
+        },
+      }),
+      state,
+      F,
+      CTX,
+    );
+    assert.equal(emptyOutputParsed.kind, 'events');
+    if (emptyOutputParsed.kind === 'events') {
+      const finished = emptyOutputParsed.events.find((e) => e.type === 'tool_call_finished');
+      assert.ok(finished && finished.type === 'tool_call_finished');
+      assert.equal(finished.isError, true);
+      assert.equal(
+        finished.output,
+        'PermissionRejectedError: The user rejected permission to use this specific tool call.',
+      );
+    }
+  });
 });

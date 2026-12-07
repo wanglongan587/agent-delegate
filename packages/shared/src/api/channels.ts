@@ -9,7 +9,13 @@ import {
   RequirementCardSchema,
   RoomAgentSessionSchema,
 } from '../domain/channels.js';
-import { ChannelTypeSchema, RoomModeSchema } from '../domain/enums.js';
+import {
+  ChannelTypeSchema,
+  IsolationModeSchema,
+  ReasoningEffortSchema,
+  RfcRuleSchema,
+  RoomModeSchema,
+} from '../domain/enums.js';
 import {
   EntityIdSchema,
   NonEmptyStringSchema,
@@ -18,9 +24,21 @@ import {
   RepoRelativeAllowPathSchema,
 } from '../domain/primitives.js';
 
+const OptionalV4ChannelFields = {
+  pinned: z.boolean().optional(),
+  activeScenarioId: EntityIdSchema.nullable().optional(),
+  isolationMode: IsolationModeSchema.optional(),
+  rfcRule: RfcRuleSchema.optional(),
+  defaultRoleId: EntityIdSchema.nullable().optional(),
+  sessionModelOverride: NonEmptyStringSchema.nullable().optional(),
+  sessionEffortOverride: ReasoningEffortSchema.nullable().optional(),
+  autoApprovePlans: z.boolean().optional(),
+};
+
 export const CreateChannelMemberInputSchema = z.object({
   rosterAgentId: EntityIdSchema,
   roleInRoom: z.string().nullable().optional(),
+  stanceRole: NonEmptyStringSchema.nullable().optional(),
 });
 export type CreateChannelMemberInput = z.infer<typeof CreateChannelMemberInputSchema>;
 
@@ -32,6 +50,7 @@ export const CreateGroupRoomRequestSchema = z.object({
   maxAutoTurns: z.number().int().safe().min(1).max(50).optional(),
   templateId: NonEmptyStringSchema.nullable().optional(),
   members: z.array(CreateChannelMemberInputSchema).optional(),
+  ...OptionalV4ChannelFields,
 });
 export type CreateGroupRoomRequest = z.infer<typeof CreateGroupRoomRequestSchema>;
 export type CreateGroupRoomRequestInput = z.input<typeof CreateGroupRoomRequestSchema>;
@@ -40,6 +59,7 @@ export const CreatePlannerChannelRequestSchema = z.object({
   type: z.literal('planner'),
   title: NonEmptyStringSchema,
   plannerAgentId: EntityIdSchema.nullable().optional(),
+  ...OptionalV4ChannelFields,
 });
 export type CreatePlannerChannelRequest = z.infer<typeof CreatePlannerChannelRequestSchema>;
 
@@ -57,6 +77,7 @@ export const UpdateGroupRoomRequestSchema = z
     scenarioPrompt: z.string().nullable().optional(),
     maxAutoTurns: z.number().int().safe().min(1).max(50).optional(),
     isPausedForUser: z.boolean().optional(),
+    ...OptionalV4ChannelFields,
   })
   .superRefine((patch, ctx) => {
     if (!Object.values(patch).some((v) => v !== undefined)) {
@@ -72,6 +93,7 @@ export const UpdatePlannerChannelRequestSchema = z
   .object({
     title: NonEmptyStringSchema.optional(),
     plannerAgentId: EntityIdSchema.nullable().optional(),
+    ...OptionalV4ChannelFields,
   })
   .superRefine((patch, ctx) => {
     if (!Object.values(patch).some((v) => v !== undefined)) {
@@ -122,6 +144,7 @@ export type AddChannelMemberRequest = z.infer<typeof AddChannelMemberRequestSche
 
 export const UpdateChannelMemberRequestSchema = z.object({
   roleInRoom: z.string().nullable(),
+  stanceRole: NonEmptyStringSchema.nullable().optional(),
 });
 export type UpdateChannelMemberRequest = z.infer<typeof UpdateChannelMemberRequestSchema>;
 

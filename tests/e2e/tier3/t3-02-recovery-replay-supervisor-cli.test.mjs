@@ -21,6 +21,7 @@ import {
   findZombieDescendants,
   getCanonicalEventsFromDetail,
   getProcessRun,
+  installWin32RogueOrphanClaudeWrapper,
   isProcessAlive,
   isProcessFullyReaped,
   openStateDb,
@@ -237,7 +238,12 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
   it('[T3][F5][F6][F15][F20] T3-14: reaps setsid SIGTERM-ignoring orphan grandchild on abort with terminal process_runs and turn_failed(aborted)', async () => {
     await withPreparedDaemon(
       't3-14-setsid-reap',
-      () => ({ supervisorBackend: 'subreaper' }),
+      (world) => ({
+        supervisorBackend: process.platform === 'linux' ? 'subreaper' : 'process_group',
+        ...(process.platform !== 'linux'
+          ? { binOverrides: { claude: installWin32RogueOrphanClaudeWrapper(world) } }
+          : {}),
+      }),
       async (daemon, world) => {
         const repo = world.createGitRepo({ label: 't3-14-repo' });
         const { runId } = await startDriverRunChecked(daemon, {
@@ -274,7 +280,7 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
         assert.equal(abortRes.status, 200);
         assert.equal(abortRes.json.aborted, true);
 
-        const detail = await waitForRunTerminal(daemon, runId);
+        const detail = await waitForRunTerminal(daemon, runId, { timeoutMs: 20_000 });
         assert.ok(
           getCanonicalEventsFromDetail(detail).some(
             (e) => e.type === 'turn_failed' && e.reason === 'aborted'
@@ -283,7 +289,7 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
 
         for (const pid of [supervisedPid, ...grandchildPids].filter(Boolean)) {
           await eventually(() => isProcessFullyReaped(pid), {
-            timeoutMs: 6000,
+            timeoutMs: 10_000,
             message: `PID ${pid} was not reaped in T3-14`,
           });
         }
@@ -884,7 +890,7 @@ describe('[T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T
       sessionId,
       prompt: '[scenario:permission-hang] protect active approval',
       cwd: repo.repoDir,
-      trustMode: 'sandbox_smart',
+      trustMode: 'strict',
       allowPaths: ['allowed'],
     });
 

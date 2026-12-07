@@ -1,0 +1,7 @@
+{
+  "bundle": {
+    "resources": {
+      "../staging/runtime": "runtime"
+    }
+  }
+}

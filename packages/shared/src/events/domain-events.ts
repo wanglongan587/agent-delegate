@@ -9,12 +9,19 @@ import {
 } from '../domain/channels.js';
 import {
   AdapterIdSchema,
+  AssetKindSchema,
+  AssetSyncStatusSchema,
+  AssetTargetCliIdSchema,
   ExecutionPlanStatusSchema,
+  NativeAgentSourceSchema,
   PlannerWakeupTriggerSchema,
   ReviewSubtaskVerdictSchema,
+  RfcRuleSchema,
   SubtaskStatusSchema,
   TurnFailureReasonSchema,
+  WorktreeSnapshotStateSchema,
 } from '../domain/enums.js';
+import { ContextDeliveryReceiptSchema } from '../domain/receipts.js';
 import {
   ExecutionPlanSchema,
   IntegrationWorktreeSchema,
@@ -464,10 +471,114 @@ const M5_DOMAIN_EVENT_VARIANTS = [
 export const M5DomainEventSchema = z.discriminatedUnion('event_type', [...M5_DOMAIN_EVENT_VARIANTS]);
 export type M5DomainEvent = z.infer<typeof M5DomainEventSchema>;
 
+export const V4_DOMAIN_EVENT_TYPES = [
+  'workspace.files_changed',
+  'channel.queue_updated',
+  'rfc.consensus_locked',
+  'context.receipt_updated',
+  'native_session.indexed',
+  'asset.sync_status_changed',
+  'worktree.snapshot_updated',
+] as const;
+export const V4DomainEventTypeSchema = z.enum(V4_DOMAIN_EVENT_TYPES);
+export type V4DomainEventType = z.infer<typeof V4DomainEventTypeSchema>;
+
+export const WorkspaceFilesChangedPayloadSchema = z.object({
+  workspaceId: EntityIdSchema,
+  channelId: EntityIdSchema.nullable(),
+  runId: EntityIdSchema.nullable(),
+  paths: z.array(z.string()),
+  sourceTool: NonEmptyStringSchema.nullable(),
+});
+export type WorkspaceFilesChangedPayload = z.infer<typeof WorkspaceFilesChangedPayloadSchema>;
+
+export const ChannelQueueUpdatedPayloadSchema = z.object({
+  workspaceId: EntityIdSchema,
+  channelId: EntityIdSchema,
+  queuedCount: NonNegativeSafeIntSchema,
+  queuedRunIds: z.array(EntityIdSchema),
+});
+export type ChannelQueueUpdatedPayload = z.infer<typeof ChannelQueueUpdatedPayloadSchema>;
+
+export const RfcConsensusLockedPayloadSchema = z.object({
+  workspaceId: EntityIdSchema,
+  channelId: EntityIdSchema,
+  requirementCardId: EntityIdSchema,
+  rfcRule: RfcRuleSchema,
+  summary: NonEmptyStringSchema,
+});
+export type RfcConsensusLockedPayload = z.infer<typeof RfcConsensusLockedPayloadSchema>;
+
+export const ContextReceiptUpdatedPayloadSchema = z.object({
+  workspaceId: EntityIdSchema,
+  channelId: EntityIdSchema,
+  runId: EntityIdSchema,
+  receipt: ContextDeliveryReceiptSchema,
+});
+export type ContextReceiptUpdatedPayload = z.infer<typeof ContextReceiptUpdatedPayloadSchema>;
+
+export const NativeSessionIndexedPayloadSchema = z.object({
+  source: NativeAgentSourceSchema,
+  upsertedCount: NonNegativeSafeIntSchema,
+  removedCount: NonNegativeSafeIntSchema,
+});
+export type NativeSessionIndexedPayload = z.infer<typeof NativeSessionIndexedPayloadSchema>;
+
+export const AssetSyncStatusChangedPayloadSchema = z.object({
+  assetKind: AssetKindSchema,
+  assetId: EntityIdSchema,
+  targetCli: AssetTargetCliIdSchema,
+  status: AssetSyncStatusSchema,
+});
+export type AssetSyncStatusChangedPayload = z.infer<typeof AssetSyncStatusChangedPayloadSchema>;
+
+export const WorktreeSnapshotUpdatedPayloadSchema = z.object({
+  workspaceId: EntityIdSchema,
+  snapshotId: EntityIdSchema,
+  state: WorktreeSnapshotStateSchema,
+  activeCount: NonNegativeSafeIntSchema,
+});
+export type WorktreeSnapshotUpdatedPayload = z.infer<typeof WorktreeSnapshotUpdatedPayloadSchema>;
+
+const V4_DOMAIN_EVENT_VARIANTS = [
+  z.object({
+    event_type: z.literal('workspace.files_changed'),
+    payload: WorkspaceFilesChangedPayloadSchema,
+  }),
+  z.object({
+    event_type: z.literal('channel.queue_updated'),
+    payload: ChannelQueueUpdatedPayloadSchema,
+  }),
+  z.object({
+    event_type: z.literal('rfc.consensus_locked'),
+    payload: RfcConsensusLockedPayloadSchema,
+  }),
+  z.object({
+    event_type: z.literal('context.receipt_updated'),
+    payload: ContextReceiptUpdatedPayloadSchema,
+  }),
+  z.object({
+    event_type: z.literal('native_session.indexed'),
+    payload: NativeSessionIndexedPayloadSchema,
+  }),
+  z.object({
+    event_type: z.literal('asset.sync_status_changed'),
+    payload: AssetSyncStatusChangedPayloadSchema,
+  }),
+  z.object({
+    event_type: z.literal('worktree.snapshot_updated'),
+    payload: WorktreeSnapshotUpdatedPayloadSchema,
+  }),
+] as const;
+
+export const V4DomainEventSchema = z.discriminatedUnion('event_type', [...V4_DOMAIN_EVENT_VARIANTS]);
+export type V4DomainEvent = z.infer<typeof V4DomainEventSchema>;
+
 export const DOMAIN_EVENT_TYPES = [
   ...M3_DOMAIN_EVENT_TYPES,
   ...M4_DOMAIN_EVENT_TYPES,
   ...M5_DOMAIN_EVENT_TYPES,
+  ...V4_DOMAIN_EVENT_TYPES,
 ] as const;
 export const DomainEventTypeSchema = z.enum(DOMAIN_EVENT_TYPES);
 export type DomainEventType = z.infer<typeof DomainEventTypeSchema>;
@@ -515,11 +626,19 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS: Readonly<Record<DomainEventType, z.Zo
   'worktree.subtask_created': WorktreeSubtaskCreatedPayloadSchema,
   'worktree.merge_conflict': WorktreeMergeConflictPayloadSchema,
   'worktree.cleaned': WorktreeCleanedPayloadSchema,
+  'workspace.files_changed': WorkspaceFilesChangedPayloadSchema,
+  'channel.queue_updated': ChannelQueueUpdatedPayloadSchema,
+  'rfc.consensus_locked': RfcConsensusLockedPayloadSchema,
+  'context.receipt_updated': ContextReceiptUpdatedPayloadSchema,
+  'native_session.indexed': NativeSessionIndexedPayloadSchema,
+  'asset.sync_status_changed': AssetSyncStatusChangedPayloadSchema,
+  'worktree.snapshot_updated': WorktreeSnapshotUpdatedPayloadSchema,
 };
 
 export const DomainEventSchema = z.discriminatedUnion('event_type', [
   ...M3_DOMAIN_EVENT_VARIANTS,
   ...M4_DOMAIN_EVENT_VARIANTS,
   ...M5_DOMAIN_EVENT_VARIANTS,
+  ...V4_DOMAIN_EVENT_VARIANTS,
 ]);
 export type DomainEvent = z.infer<typeof DomainEventSchema>;

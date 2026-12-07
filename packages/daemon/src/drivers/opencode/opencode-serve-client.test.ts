@@ -162,4 +162,44 @@ process.exit(1);
     assert.match(a, /^[A-Za-z0-9_-]+$/);
     assert.ok(a.length >= 20);
   });
+
+  it('AD-11: ensureFreshEventStream reopens GET /event after stopSse() or unexpected server drop and fires onSseClosed', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-oc-client-fresh-sse-');
+    try {
+      const frames: SseFrame[] = [];
+      let closedCount = 0;
+      const client = makeClient(h, {
+        onSseFrame: (f) => frames.push(f),
+      });
+      client.setTurnHandlers({
+        onSseFrame: (f) => frames.push(f),
+        onSseClosed: () => {
+          closedCount += 1;
+        },
+      });
+      await client.start();
+      await client.startEventStreamAndWaitReady(3000);
+      await waitForCondition(() => frames.some((f) => parseSseJson<{ type: string }>(f)?.type === 'server.connected'), 5000);
+
+      // Stop SSE (which previously left sseAbort permanently aborted and sseReader non-null)
+      await client.stopSse();
+      assert.equal(closedCount, 0, 'explicit stopSse() must not trigger onSseClosed');
+      const countBefore = frames.length;
+
+      // Re-establish via ensureFreshEventStream() -> receives a brand new server.connected frame
+      await client.ensureFreshEventStream(3000);
+      await waitForCondition(() => frames.length > countBefore, 5000);
+      const newFrames = frames.slice(countBefore);
+      assert.ok(newFrames.some((f) => parseSseJson<{ type: string }>(f)?.type === 'server.connected'));
+
+      const session = await client.createSession({ title: 'sess_fresh' });
+      await client.promptAsync(session.id, '[scenario:happy-chat] second stream');
+      await waitForCondition(() => frames.slice(countBefore).some((f) => parseSseJson<{ type: string }>(f)?.type === 'session.idle'), 5000);
+
+      await client.dispose();
+      assert.equal(h.supervisor.activeCount, 0);
+    } finally {
+      await h.cleanup();
+    }
+  });
 });

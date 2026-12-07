@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import type { ReasoningEffort } from '@agent-delegate/shared';
 import type { ManagedExitResult, ManagedProcessHandle, ProcessSupervisor } from '../../supervisor/process-supervisor.js';
 import { SseFrameParser, parseSseJson, type SseFrame } from './sse-parser.js';
 
@@ -32,6 +33,7 @@ export interface OpenCodeServeClientOptions {
   readonly graceMs?: number;
   readonly username?: string;
   readonly onSseFrame?: (frame: SseFrame) => void;
+  readonly onSseClosed?: (err?: unknown) => void;
   readonly onStderrChunk?: (chunk: Buffer) => void;
   readonly onStdoutLine?: (line: string) => void;
   /**
@@ -71,6 +73,55 @@ export interface OpenCodeModelRef {
   readonly modelID: string;
 }
 
+export interface OpenCodeSplitModelVariant {
+  readonly baseModel: string | undefined;
+  readonly variant: string | undefined;
+}
+
+export function mapReasoningEffortToOpenCodeVariant(effort?: ReasoningEffort): string | undefined {
+  switch (effort) {
+    case 'low':
+      return 'low';
+    case 'medium':
+      return 'medium';
+    case 'high':
+    case 'xhigh':
+      return 'high';
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * Strips any trailing `#<variant>` from an OpenCode model identifier BEFORE `parseOpenCodeModelRef`
+ * or `-m <baseModel>`, preferring the explicit `#<variant>` over mapped `reasoningEffort`.
+ */
+export function splitOpenCodeModelVariant(
+  model?: string,
+  reasoningEffort?: ReasoningEffort,
+): OpenCodeSplitModelVariant {
+  let baseModel: string | undefined;
+  let explicitVariant: string | undefined;
+  if (typeof model === 'string') {
+    const trimmed = model.trim();
+    if (trimmed.length > 0) {
+      const hashIdx = trimmed.lastIndexOf('#');
+      if (hashIdx > 0) {
+        const prefix = trimmed.slice(0, hashIdx).trim();
+        const suffix = trimmed.slice(hashIdx + 1).trim();
+        baseModel = prefix.length > 0 ? prefix : undefined;
+        if (suffix.length > 0) {
+          explicitVariant = suffix;
+        }
+      } else {
+        baseModel = trimmed;
+      }
+    }
+  }
+  const variant = explicitVariant ?? mapReasoningEffortToOpenCodeVariant(reasoningEffort);
+  return { baseModel, variant };
+}
+
 /**
  * Parses an OpenCode `provider/model` identifier (e.g. `anthropic/claude-sonnet-4-5`)
  * into the structured `{ providerID, modelID }` object expected by `POST /session/:id/prompt_async`.
@@ -92,6 +143,7 @@ export function parseOpenCodeModelRef(model?: string): OpenCodeModelRef | undefi
 
 export interface OpenCodeServeTurnHandlers {
   readonly onSseFrame?: (frame: SseFrame) => void;
+  readonly onSseClosed?: (err?: unknown) => void;
   readonly onStderrChunk?: (chunk: Buffer) => void;
   readonly onProcessExit?: (exit: ManagedExitResult) => void;
 }
@@ -106,10 +158,11 @@ export class OpenCodeServeClient {
   private stderrBuffer = '';
   private stdoutBuffer = '';
   private exitResult: ManagedExitResult | null = null;
-  private readonly sseAbort = new AbortController();
+  private sseAbort = new AbortController();
   private sseReader: Promise<void> | null = null;
   private sseReadyPromise: Promise<void> | null = null;
   private resolveSseReady: (() => void) | null = null;
+  private sseOpenError: unknown = undefined;
   private disposed = false;
   private handlers: OpenCodeServeTurnHandlers;
   /** Resolves when the ready line has been parsed (event-driven; no polling timers). */
@@ -124,6 +177,7 @@ export class OpenCodeServeClient {
     this.basicAuth = `Basic ${Buffer.from(`${options.username ?? OPENCODE_SERVER_USERNAME}:${password}`).toString('base64')}`;
     this.handlers = {
       ...(options.onSseFrame !== undefined ? { onSseFrame: options.onSseFrame } : {}),
+      ...(options.onSseClosed !== undefined ? { onSseClosed: options.onSseClosed } : {}),
       ...(options.onStderrChunk !== undefined ? { onStderrChunk: options.onStderrChunk } : {}),
       ...(options.onProcessExit !== undefined ? { onProcessExit: options.onProcessExit } : {}),
     };
@@ -334,12 +388,33 @@ export class OpenCodeServeClient {
     };
   }
 
-  /** `POST /session/<id>/prompt_async` — body `{parts: [{type: 'text', text}], model?}` -> 204. */
-  async promptAsync(sessionId: string, prompt: string, model?: string): Promise<void> {
-    const parsedModel = parseOpenCodeModelRef(model);
+  /** `POST /session/<id>/fork` — creates a forked child session from an existing session. */
+  async forkSession(sessionId: string): Promise<OpenCodeSessionInfo> {
+    const res = await this.request('POST', `/session/${encodeURIComponent(sessionId)}/fork`, {});
+    if (!res.ok) {
+      throw new OpenCodeServeError('HTTP_ERROR', `POST /session/${sessionId}/fork -> ${res.status}`, res.status);
+    }
+    const json = (await res.json()) as Record<string, unknown>;
+    const id = typeof json['id'] === 'string' ? json['id'] : '';
+    if (id.length === 0) {
+      throw new OpenCodeServeError('HTTP_ERROR', `POST /session/${sessionId}/fork response is missing id`, res.status);
+    }
+    return {
+      id,
+      title: typeof json['title'] === 'string' ? json['title'] : '',
+      directory: typeof json['directory'] === 'string' ? json['directory'] : '',
+    };
+  }
+
+  /** `POST /session/<id>/prompt_async` — body `{parts: [{type: 'text', text}], model?, variant?}` -> 204. */
+  async promptAsync(sessionId: string, prompt: string, model?: string, variant?: string): Promise<void> {
+    const split = splitOpenCodeModelVariant(model);
+    const parsedModel = parseOpenCodeModelRef(split.baseModel);
+    const effectiveVariant = variant ?? split.variant;
     const res = await this.request('POST', `/session/${encodeURIComponent(sessionId)}/prompt_async`, {
       parts: [{ type: 'text', text: prompt }],
       ...(parsedModel !== undefined ? { model: parsedModel } : {}),
+      ...(effectiveVariant !== undefined ? { variant: effectiveVariant } : {}),
     });
     if (!res.ok && res.status !== 204) {
       throw new OpenCodeServeError('HTTP_ERROR', `POST /session/${sessionId}/prompt_async -> ${res.status}`, res.status);
@@ -354,6 +429,11 @@ export class OpenCodeServeClient {
     }
     const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     return json['aborted'] === true;
+  }
+
+  /** Alias for `abort(sessionId)` matching `SPEC_M2.md`. */
+  abortSession(sessionId: string): Promise<boolean> {
+    return this.abort(sessionId);
   }
 
   /** `POST /permission/<id>/reply` — body `{reply}`; returns the server's echoed reply or `null` on 404/409. */
@@ -374,10 +454,15 @@ export class OpenCodeServeClient {
     if (this.sseReader !== null) {
       return;
     }
+    if (this.sseAbort.signal.aborted) {
+      this.sseAbort = new AbortController();
+    }
+    this.sseOpenError = undefined;
     this.sseReadyPromise = new Promise<void>((resolve) => {
       this.resolveSseReady = resolve;
     });
-    this.sseReader = this.readEventStream();
+    const abortCtl = this.sseAbort;
+    this.sseReader = this.readEventStream(abortCtl);
   }
 
   /**
@@ -404,57 +489,107 @@ export class OpenCodeServeClient {
     }
   }
 
+  /**
+   * Verifies server health and cleanly cycles `GET /event` SSE on warm-pool reuse
+   * so stale/dropped connections from a prior turn cannot silently swallow events.
+   */
+  async ensureFreshEventStream(timeoutMs = 2000): Promise<void> {
+    if (this.disposed || this.exitResult !== null) {
+      throw new OpenCodeServeError('PROCESS_EXITED', 'opencode serve is no longer running.');
+    }
+    const health = await this.health();
+    if (!health.healthy) {
+      throw new OpenCodeServeError('HTTP_ERROR', 'opencode serve reported unhealthy on reuse.', 503);
+    }
+    await this.stopSse();
+    this.sseAbort = new AbortController();
+    await this.startEventStreamAndWaitReady(timeoutMs);
+    if (this.sseOpenError !== undefined) {
+      const err = this.sseOpenError;
+      await this.stopSse();
+      throw err instanceof Error ? err : new OpenCodeServeError('HTTP_ERROR', String(err));
+    }
+    if (this.sseReader === null || this.resolveSseReady !== null) {
+      await this.stopSse();
+      throw new OpenCodeServeError('NOT_READY', 'opencode serve GET /event stream did not become ready.');
+    }
+  }
+
   private signalSseReady(): void {
     const resolve = this.resolveSseReady;
     this.resolveSseReady = null;
     resolve?.();
   }
 
-  private async readEventStream(): Promise<void> {
+  private async readEventStream(abortCtl: AbortController): Promise<void> {
     const parser = new SseFrameParser();
+    let unexpectedCloseError: unknown = undefined;
+    let opened = false;
     try {
       const res = await fetch(`${this.assertReady()}/event`, {
         headers: { Authorization: this.basicAuth, Accept: 'text/event-stream' },
-        signal: this.sseAbort.signal,
+        signal: abortCtl.signal,
       });
       if (!res.ok || res.body === null) {
+        const err = new OpenCodeServeError('HTTP_ERROR', `GET /event -> ${res.status}`, res.status);
+        this.sseOpenError = err;
         this.signalSseReady();
-        throw new OpenCodeServeError('HTTP_ERROR', `GET /event -> ${res.status}`, res.status);
+        throw err;
       }
       // HTTP 200 response headers received: server has registered this SSE subscriber.
+      opened = true;
       this.signalSseReady();
       const decoder = new TextDecoder();
       for await (const chunk of res.body) {
+        if (abortCtl.signal.aborted) {
+          break;
+        }
         const text = typeof chunk === 'string' ? chunk : decoder.decode(chunk, { stream: true });
         for (const frame of parser.push(text)) {
           this.handlers.onSseFrame?.(frame);
         }
       }
-      const tail = decoder.decode();
-      if (tail.length > 0) {
-        for (const frame of parser.push(tail)) {
+      if (!abortCtl.signal.aborted) {
+        const tail = decoder.decode();
+        if (tail.length > 0) {
+          for (const frame of parser.push(tail)) {
+            this.handlers.onSseFrame?.(frame);
+          }
+        }
+        for (const frame of parser.end()) {
           this.handlers.onSseFrame?.(frame);
         }
       }
-      for (const frame of parser.end()) {
-        this.handlers.onSseFrame?.(frame);
-      }
     } catch (err) {
-      if (!this.sseAbort.signal.aborted) {
+      if (!abortCtl.signal.aborted) {
+        if (!opened) {
+          this.sseOpenError = err;
+        }
+        unexpectedCloseError = err;
         this.stderrBuffer += `\n[event-stream] ${err instanceof Error ? err.message : String(err)}`;
       }
     } finally {
       this.signalSseReady();
+      if (this.sseAbort === abortCtl) {
+        this.sseReader = null;
+        this.sseReadyPromise = null;
+      }
+      if (!abortCtl.signal.aborted && !this.disposed) {
+        this.handlers.onSseClosed?.(unexpectedCloseError);
+      }
     }
   }
 
   /** Stops the SSE reader (idempotent). Resolves once the reader loop has exited. */
   async stopSse(): Promise<void> {
-    if (this.sseReader === null) {
-      return;
-    }
+    const reader = this.sseReader;
     this.sseAbort.abort();
-    await this.sseReader.catch(() => {});
+    this.signalSseReady();
+    if (reader !== null) {
+      await reader.catch(() => {});
+    }
+    this.sseReader = null;
+    this.sseReadyPromise = null;
   }
 
   /** Generates a fresh random server password (never logged). */

@@ -6,6 +6,7 @@ import {
   buildGiantPayload,
   buildGroupRouteReply,
   buildRequirementCardReply,
+  buildRfcDebateSynthesizeReply,
   ensurePrivateDirSync,
   expandEqualsFlags,
   extractMemoryFacts,
@@ -41,6 +42,7 @@ const PI_VALUE_FLAGS = new Set([
   '--session',
   '--model',
   '-m',
+  '--thinking',
   '--tools',
   '--system-prompt',
   '--append-system-prompt',
@@ -54,6 +56,7 @@ function parseArgs(argv) {
     mode: 'text',
     session: null,
     model: 'anthropic/claude-sonnet-4-5',
+    thinking: null,
     tools: null,
     noTools: false,
     offline: false,
@@ -99,6 +102,9 @@ function parseArgs(argv) {
       case '--model':
       case '-m':
         opts.model = expanded[++i] ?? opts.model;
+        break;
+      case '--thinking':
+        opts.thinking = expanded[++i] ?? null;
         break;
       case '--tools':
         opts.tools = expanded[++i] ?? '';
@@ -298,6 +304,7 @@ async function main() {
       '  --mode <mode>                  Output mode (text, json)',
       '  --session <path>               Session JSONL file path',
       '  -m, --model <model>            Model identifier',
+      '  --thinking <level>             Thinking level',
       '  --tools <list>                 Comma-separated tool allowlist',
       '  --no-tools                     Disable all tools',
       '  -nc, --no-context-files        Skip AGENTS.md / context files',
@@ -513,6 +520,67 @@ async function main() {
     if (receivedSignal !== null) {
       terminateWithSignal(receivedSignal);
     }
+    return;
+  }
+
+  if (scenario === 'midflight-steer') {
+    if (existingSession.userPrompts.length === 0) {
+      if (isJson) {
+        await writeJsonLine({
+          type: 'message_update',
+          assistantMessageEvent: {
+            type: 'text_delta',
+            contentIndex: 0,
+            delta: 'Initial pi progress before steer. ',
+          },
+        });
+      }
+      appendPiSessionEntries(sessionPath, sessionHeader, promptText, 'Initial pi progress before steer.', {
+        hasHeader,
+      });
+      await waitUntilAborted(abortController.signal);
+      if (receivedSignal !== null) {
+        terminateWithSignal(receivedSignal);
+      }
+      return;
+    }
+    const steeredReply =
+      scenarioCfg.replyText ||
+      `Steered pi response (prior: ${existingSession.userPrompts.join(' ; ')}) -> ${stripScenarioMarkers(promptText)}`;
+    if (isJson) {
+      await writeJsonLine({
+        type: 'message_update',
+        assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: steeredReply },
+      });
+    }
+    appendPiSessionEntries(sessionPath, sessionHeader, promptText, steeredReply, { hasHeader });
+    await emitAssistantClose({ text: steeredReply });
+    return;
+  }
+
+  if (scenario === 'rfc-debate-synthesize') {
+    const reply = buildRfcDebateSynthesizeReply(promptText, scenarioCfg);
+    if (isJson) {
+      await writeJsonLine({
+        type: 'message_update',
+        assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: reply },
+      });
+    }
+    appendPiSessionEntries(sessionPath, sessionHeader, promptText, reply, { hasHeader });
+    await emitAssistantClose({ text: reply });
+    return;
+  }
+
+  if (scenario === 'tier1-delegate') {
+    const reply = scenarioCfg.replyText || 'Tier-1 delegation fallback (Pi non-MCP).';
+    if (isJson) {
+      await writeJsonLine({
+        type: 'message_update',
+        assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: reply },
+      });
+    }
+    appendPiSessionEntries(sessionPath, sessionHeader, promptText, reply, { hasHeader });
+    await emitAssistantClose({ text: reply });
     return;
   }
 

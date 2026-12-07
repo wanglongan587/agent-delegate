@@ -4,6 +4,8 @@ import path from 'node:path';
 import {
   type AbortDriverRunResponse,
   type CanonicalAgentEvent,
+  type ContextDeliveryReceipt,
+  ContextDeliveryReceiptSchema,
   CreateDriverRunRequestSchema,
   type CreateDriverRunRequest,
   type CreateDriverRunResponse,
@@ -12,17 +14,22 @@ import {
   type DriverRunStatus,
   DriverRunDetailResponseSchema,
   EntityIdSchema,
+  type IsolationMode,
+  type McpHubToolMode,
   type McpServerRef,
   type McpSessionRole,
   PERMISSION_MCP_TOOL_NAME,
   type PermissionDecision,
   type PermissionRequestRecord,
   PLANNER_MCP_TOOL_NAMES,
+  type ReasoningEffort,
+  type ReceiptSkillItem,
   type RosterAgent,
   toPermissionRequestRecord,
   type AdapterId,
   type TurnFailureReason,
   type Workspace,
+  type WorkspaceKind,
   isTerminalDriverRunStatus,
 } from '@agent-delegate/shared';
 import {
@@ -35,15 +42,21 @@ import {
 import type { PermissionBroker, BrokerResolveResult } from '../drivers/core/permission-broker.js';
 import type { DriverRegistry } from '../drivers/core/driver-registry.js';
 import type { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
-import type { DriverTurnHandle, DriverTurnResult } from '../drivers/core/types.js';
+import { type DriverTurnHandle, type DriverTurnResult, SteerFallbackError } from '../drivers/core/types.js';
 import type { DriverProcessSpawnInfo } from '../drivers/_shared/driver-process-info.js';
 import type { ListPermissionRequestsFilter } from '../db/repositories/permission-requests.js';
+import type { ProcessRunsRepository } from '../db/repositories/process-runs.js';
 import type { RosterAgentsRepository } from '../db/repositories/roster-agents.js';
 import type { SkillsIndexRepository } from '../db/repositories/skills-index.js';
 import type { WorkspacesRepository } from '../db/repositories/workspaces.js';
 import type { SandboxMounter } from '../sandbox/sandbox-mounter.js';
 import { SandboxError } from '../sandbox/types.js';
 import type { EventBus } from '../bus/event-bus.js';
+import type { AssetHubService } from '../assets/index.js';
+import type { McpHubService } from '../mcp-hub/index.js';
+import type { ScenarioAssembler } from '../overlay/index.js';
+import type { ReceiptTracker } from '../services/receipt-tracker.js';
+import { DaemonServiceError } from '../services/service-errors.js';
 
 export type DriverRunServiceErrorCode =
   | 'ADAPTER_UNAVAILABLE'
@@ -55,8 +68,69 @@ export type DriverRunServiceErrorCode =
 
 /** Max time abort() waits for the driver's result promise to settle before force-finalizing. */
 export const ABORT_GRACE_MS = 5000;
+/** Bounded wait when a new run spawns on a sessionId with a still-settling prior run teardown. */
+export const DEFAULT_SESSION_TEARDOWN_GRACE_MS = 1000;
 /** Max time the result path waits for trailing events to drain after `result` settles. */
 export const EVENT_DRAIN_GRACE_MS = 1000;
+/** Debounce window (ms) per workspace for emitting `workspace.files_changed` after file-editing tool calls. */
+export const WORKSPACE_FILES_CHANGED_DEBOUNCE_MS = 250;
+
+const FILE_WRITING_TOOL_NAMES = new Set<string>([
+  'edit',
+  'write',
+  'write_file',
+  'edit_file',
+  'multi_edit',
+  'multiedit',
+  'notebook_edit',
+  'notebookedit',
+  'apply_patch',
+  'create_file',
+  'delete_file',
+  'str_replace_editor',
+  'str_replace_based_edit_tool',
+  'patch_file',
+]);
+
+function isFileWritingTool(category: string, toolName: string | undefined): boolean {
+  if (category === 'edit') {
+    return true;
+  }
+  if (typeof toolName !== 'string' || toolName.trim().length === 0) {
+    return false;
+  }
+  return FILE_WRITING_TOOL_NAMES.has(toolName.trim().toLowerCase());
+}
+
+function extractPathsFromToolInput(input: unknown): string[] {
+  if (input === null || input === undefined || typeof input !== 'object') {
+    return [];
+  }
+  const obj = input as Record<string, unknown>;
+  const found = new Set<string>();
+  const addIfNonEmpty = (val: unknown): void => {
+    if (typeof val === 'string' && val.trim().length > 0) {
+      found.add(val.trim());
+    }
+  };
+  for (const key of ['file_path', 'filePath', 'path', 'target_file', 'targetPath', 'filename', 'notebook_path']) {
+    addIfNonEmpty(obj[key]);
+  }
+  if (Array.isArray(obj['paths'])) {
+    for (const p of obj['paths']) {
+      addIfNonEmpty(p);
+    }
+  }
+  if (Array.isArray(obj['changes'])) {
+    for (const item of obj['changes']) {
+      if (item !== null && typeof item === 'object') {
+        addIfNonEmpty((item as Record<string, unknown>)['path']);
+        addIfNonEmpty((item as Record<string, unknown>)['filePath']);
+      }
+    }
+  }
+  return [...found];
+}
 
 /**
  * Operator-level CLI binary overrides. These select WHICH executable a driver spawns (never a
@@ -140,6 +214,7 @@ export class DriverRunServiceError extends Error {
 export interface DriverRunInternalOptions {
   readonly mcpRefs?: readonly McpServerRef[];
   readonly mcpSessionRole?: McpSessionRole;
+  readonly mcpToolMode?: McpHubToolMode;
   readonly subtaskId?: string | null;
   readonly extraInstructions?: readonly string[];
   readonly allowDisabledRosterAgent?: boolean;
@@ -149,6 +224,16 @@ export interface DriverRunInternalOptions {
   readonly allowedMcpTools?: readonly string[];
   readonly allowWholeWorkspace?: boolean;
   readonly suppressBusEvents?: boolean;
+  readonly isolationMode?: IsolationMode;
+  readonly scenarioProfileId?: string | null;
+  readonly effort?: ReasoningEffort | null;
+  readonly worktreePath?: string | null;
+  readonly snapshotId?: string | null;
+  readonly worktreeSnapshotId?: string | null;
+  readonly planId?: string | null;
+  readonly roleCode?: string | null;
+  readonly contextReceipt?: ContextDeliveryReceipt | null;
+  readonly forkSession?: boolean;
   /** Optional per-run live process observer fired as soon as this run owns a spawned/reused CLI process. */
   readonly onProcessSpawned?: (info: DriverProcessSpawnInfo) => void;
 }
@@ -211,6 +296,8 @@ export interface DriverRunCompletion {
   readonly events: readonly CanonicalAgentEvent[];
   readonly startedAt: string;
   readonly finishedAt: string | null;
+  readonly claudeConfigDir?: string | null;
+  readonly contextReceipt?: ContextDeliveryReceipt | null;
 }
 
 export interface DriverRunRuntimeSummary {
@@ -225,6 +312,23 @@ export interface DriverRunRuntimeSummary {
   };
 }
 
+export interface BeforeWritableTurnContext {
+  readonly workspaceId: string;
+  readonly workspaceKind: WorkspaceKind;
+  readonly channelId: string | null;
+  readonly runId: string;
+  readonly roleCode: string | null;
+  readonly targetDir: string;
+  readonly worktreeSnapshotId: string | null;
+  readonly planId: string | null;
+  readonly subtaskId: string | null;
+}
+
+export interface AfterWritableTurnContext extends BeforeWritableTurnContext {
+  readonly changedPaths: readonly string[];
+  readonly status: DriverRunStatus;
+}
+
 export interface DriverRunServiceOptions {
   readonly registry: DriverRegistry;
   readonly mounter: SandboxMounter;
@@ -237,6 +341,14 @@ export interface DriverRunServiceOptions {
   readonly workspacesRepo?: WorkspacesRepository;
   readonly rosterAgentsRepo?: RosterAgentsRepository;
   readonly skillsIndexRepo?: SkillsIndexRepository;
+  readonly processRunsRepo?: ProcessRunsRepository;
+  readonly scenarioAssembler?: ScenarioAssembler;
+  readonly receiptTracker?: ReceiptTracker;
+  readonly mcpHub?: Pick<
+    McpHubService,
+    'issueRunToken' | 'revokeRunToken' | 'revokeRunTokensByRunId' | 'reapSession' | 'reapWorktree'
+  >;
+  readonly assetSync?: AssetHubService;
   readonly statePaths?: StatePaths;
   readonly defaultCwd?: string;
   readonly env?: NodeJS.ProcessEnv;
@@ -258,6 +370,43 @@ export interface DriverRunServiceOptions {
    * run (see `handleProcessSpawned`). Diagnostic only — the run detail is updated regardless.
    */
   readonly onDriverProcessSpawned?: (runId: string, info: DriverProcessSpawnInfo) => void;
+  /**
+   * Optional pre-turn snapshot hook invoked right before starting a writable run on a bound
+   * `git` or `folder` workspace (so `TurnSnapshotService` / `FolderSnapshotService` captures the
+   * pre-turn baseline).
+   */
+  readonly onBeforeWritableTurn?: (context: BeforeWritableTurnContext) => Promise<void> | void;
+  /**
+   * Optional post-turn snapshot hook invoked right after a writable turn settles and before
+   * terminal run status events are published (so `TurnSnapshotService` / `FolderSnapshotService`
+   * captures `afterTreeOid` / post-turn folder snapshot & `changedFilesJson`).
+   */
+  readonly onAfterWritableTurn?: (context: AfterWritableTurnContext) => Promise<void> | void;
+  /** Optional override for `ABORT_GRACE_MS` (defaults to `ABORT_GRACE_MS`). */
+  readonly abortGraceMs?: number;
+  /**
+   * Optional bounded wait (ms) before spawning a new run on a `sessionId` whose prior aborted
+   * run teardown is still settling (defaults to `min(DEFAULT_SESSION_TEARDOWN_GRACE_MS, abortGraceMs)`).
+   */
+  readonly sessionTeardownGraceMs?: number;
+}
+
+export interface ActiveChannelRunSummary {
+  readonly runId: string;
+  readonly sessionId: string;
+  readonly adapterId: AdapterId;
+  readonly status: DriverRunStatus;
+  readonly channelId: string;
+  readonly workspaceId: string | null;
+  readonly subtaskId: string | null;
+  readonly agentId: string | null;
+  readonly model: string | null;
+  readonly reasoningEffort: ReasoningEffort | null;
+  readonly startedAt: string;
+}
+
+export interface SteerRunResult {
+  readonly mode: 'native' | 'unsupported';
 }
 
 interface RunRecord {
@@ -275,9 +424,20 @@ interface RunRecord {
   error: string | null;
   readonly workspaceId: string | null;
   readonly channelId: string | null;
+  readonly subtaskId: string | null;
+  readonly agentId: string | null;
+  readonly model: string | null;
+  readonly reasoningEffort: ReasoningEffort | null;
+  readonly claudeConfigDir: string | null;
+  readonly overlaySkillsDir: string;
+  hubRunToken: string | null;
+  contextReceipt: ContextDeliveryReceipt | null;
+  contextReceiptPersistedForProcessRunId: string | null;
   handle: DriverTurnHandle | null;
   /** Resolves when the driver's event stream has fully drained (closed) or errored. */
   eventsDrained: Promise<void>;
+  /** Resolves when `awaitResult()` (including `finalizeWithCleanup`) has settled. */
+  cleanupPromise: Promise<void>;
   abortRequested: boolean;
   /** Set when the daemon-side `timeoutMs` timer fired (terminal status is forced to `timed_out`). */
   timedOut: boolean;
@@ -295,10 +455,23 @@ interface RunRecord {
   usageInputTokens: number;
   usageOutputTokens: number;
   turnCounted: boolean;
+  readonly isWritable: boolean;
+  readonly writableTurnContext: BeforeWritableTurnContext | null;
+  readonly toolInputsByCallId: Map<string, { readonly toolName: string; readonly paths: string[] }>;
+  hasEditTools: boolean;
+  hasUnflushedEditTools: boolean;
   readonly suppressBusEvents: boolean;
   readonly onProcessSpawned?: (info: DriverProcessSpawnInfo) => void;
   readonly completionPromise: Promise<DriverRunCompletion>;
   readonly resolveCompletion: (completion: DriverRunCompletion) => void;
+}
+
+interface WorkspaceFilesChangedPending {
+  timer: NodeJS.Timeout | null;
+  readonly paths: Set<string>;
+  lastChannelId: string | null;
+  lastRunId: string | null;
+  lastSourceTool: string | null;
 }
 
 function collectDeltaText(events: readonly CanonicalAgentEvent[]): string {
@@ -328,6 +501,8 @@ function toCompletion(record: RunRecord): DriverRunCompletion {
     events: [...record.events],
     startedAt: record.startedAt,
     finishedAt: record.finishedAt,
+    ...(record.claudeConfigDir !== null ? { claudeConfigDir: record.claudeConfigDir } : {}),
+    ...(record.contextReceipt !== null ? { contextReceipt: record.contextReceipt } : {}),
   };
 }
 
@@ -339,7 +514,8 @@ export type RunStatusEventListener = (payload: {
   readonly error?: string;
 }) => void;
 
-function toDetail(record: RunRecord): DriverRunDetailResponse {
+function toDetail(record: RunRecord, liveReceipt?: ContextDeliveryReceipt | null): DriverRunDetailResponse {
+  const effectiveReceipt = liveReceipt !== undefined ? liveReceipt : record.contextReceipt;
   return DriverRunDetailResponseSchema.parse({
     runId: record.runId,
     sessionId: record.sessionId,
@@ -353,6 +529,7 @@ function toDetail(record: RunRecord): DriverRunDetailResponse {
     startedAt: record.startedAt,
     finishedAt: record.finishedAt,
     error: record.error,
+    ...(effectiveReceipt !== null ? { contextReceipt: effectiveReceipt } : {}),
   });
 }
 
@@ -422,6 +599,11 @@ export class DriverRunService {
   private readonly workspacesRepo: WorkspacesRepository | undefined;
   private readonly rosterAgentsRepo: RosterAgentsRepository | undefined;
   private readonly skillsIndexRepo: SkillsIndexRepository | undefined;
+  private readonly processRunsRepo: ProcessRunsRepository | undefined;
+  private readonly scenarioAssembler: ScenarioAssembler | undefined;
+  private readonly receiptTracker: ReceiptTracker | undefined;
+  private readonly mcpHub: DriverRunServiceOptions['mcpHub'] | undefined;
+  private readonly assetSync: AssetHubService | undefined;
   private readonly statePaths: StatePaths | undefined;
   private readonly defaultCwd: string | undefined;
   private readonly env: NodeJS.ProcessEnv | undefined;
@@ -430,9 +612,18 @@ export class DriverRunService {
   private readonly idGenerator: () => string;
   private readonly keepCompletedSessions: boolean;
   private readonly globalMaxParallel: number;
+  private readonly abortGraceMs: number;
+  private readonly sessionTeardownGraceMs: number;
   private readonly onDriverProcessSpawned: ((runId: string, info: DriverProcessSpawnInfo) => void) | undefined;
+  private readonly onBeforeWritableTurn:
+    | ((context: BeforeWritableTurnContext) => Promise<void> | void)
+    | undefined;
+  private readonly onAfterWritableTurn:
+    | ((context: AfterWritableTurnContext) => Promise<void> | void)
+    | undefined;
 
   private readonly runs = new Map<string, RunRecord>();
+  private readonly filesChangedPendingByWorkspace = new Map<string, WorkspaceFilesChangedPending>();
   private cumulativeInputTokens = 0;
   private cumulativeOutputTokens = 0;
   private cumulativeTurns = 0;
@@ -447,6 +638,19 @@ export class DriverRunService {
   private readonly liveProcessRuns = new Map<string, RunRecord>();
   /** Session MCP tokens kept alive across completed turns (only populated when `keepCompletedSessions`). */
   private readonly sessionTokens = new Map<string, string>();
+  /** Working directories bound to active or retained persistent sessions. */
+  private readonly sessionCwds = new Map<string, string>();
+  /** Latest runId registered for each sessionId so superseded runs never dispose a newer run's session. */
+  private readonly sessionLatestRunId = new Map<string, string>();
+  /** In-flight `awaitResult` cleanup promises indexed by sessionId for bounded teardown waits. */
+  private readonly pendingSessionCleanups = new Map<
+    string,
+    Set<{ readonly record: RunRecord; readonly promise: Promise<void> }>
+  >();
+  /** Cleanup promises whose bounded teardown grace wait has already been exhausted. */
+  private readonly exhaustedCleanupPromises = new WeakSet<Promise<void>>();
+  /** Per-sessionId serialization chains for `create()` so overlapping spawns cannot race. */
+  private readonly sessionSpawnQueues = new Map<string, Promise<void>>();
   private disposed = false;
 
   constructor(options: DriverRunServiceOptions) {
@@ -460,6 +664,11 @@ export class DriverRunService {
     this.workspacesRepo = options.workspacesRepo;
     this.rosterAgentsRepo = options.rosterAgentsRepo;
     this.skillsIndexRepo = options.skillsIndexRepo;
+    this.processRunsRepo = options.processRunsRepo;
+    this.scenarioAssembler = options.scenarioAssembler;
+    this.receiptTracker = options.receiptTracker;
+    this.mcpHub = options.mcpHub;
+    this.assetSync = options.assetSync;
     this.statePaths = options.statePaths;
     this.defaultCwd = options.defaultCwd;
     this.env = options.env;
@@ -473,7 +682,21 @@ export class DriverRunService {
       options.globalMaxParallel >= 1
         ? options.globalMaxParallel
         : 4;
+    this.abortGraceMs =
+      typeof options.abortGraceMs === 'number' &&
+      Number.isFinite(options.abortGraceMs) &&
+      options.abortGraceMs >= 0
+        ? options.abortGraceMs
+        : ABORT_GRACE_MS;
+    this.sessionTeardownGraceMs =
+      typeof options.sessionTeardownGraceMs === 'number' &&
+      Number.isFinite(options.sessionTeardownGraceMs) &&
+      options.sessionTeardownGraceMs >= 0
+        ? options.sessionTeardownGraceMs
+        : Math.min(DEFAULT_SESSION_TEARDOWN_GRACE_MS, this.abortGraceMs);
     this.onDriverProcessSpawned = options.onDriverProcessSpawned;
+    this.onBeforeWritableTurn = options.onBeforeWritableTurn;
+    this.onAfterWritableTurn = options.onAfterWritableTurn;
   }
 
   /** Creates and starts a driver run. Throws `DriverRunServiceError('ADAPTER_UNAVAILABLE')` (503) for unknown adapters. */
@@ -538,52 +761,7 @@ export class DriverRunService {
       );
     }
 
-    // 3. Resolve Skill IDs into skill directories and merge with explicit req.skillPaths.
-    const mergedSkillIds = Array.from(
-      new Set([...(agent?.skillIds ?? []), ...(req.skillIds ?? [])]),
-    );
-    const resolvedSkillIdDirs: string[] = [];
-    if (mergedSkillIds.length > 0) {
-      if (this.skillsIndexRepo === undefined) {
-        throw new DriverRunServiceError(
-          'UNKNOWN_SKILL',
-          'SkillsIndexRepository is not configured to resolve skillIds.',
-        );
-      }
-      for (const skillId of mergedSkillIds) {
-        const skill = this.skillsIndexRepo.findById(skillId);
-        if (skill === null) {
-          throw new DriverRunServiceError('UNKNOWN_SKILL', `Unknown skill id "${skillId}".`, {
-            details: { skillId },
-          });
-        }
-        const skillDir = path.dirname(skill.skillMdPath);
-        if (this.statePaths !== undefined) {
-          const resolvedSkillsRoot = path.resolve(this.statePaths.skillsDir);
-          const resolvedSkillDir = path.resolve(skillDir);
-          const rel = path.relative(resolvedSkillsRoot, resolvedSkillDir);
-          if (
-            rel !== '' &&
-            rel !== '.' &&
-            rel !== '..' &&
-            !rel.startsWith(`..${path.sep}`) &&
-            !path.isAbsolute(rel)
-          ) {
-            assertPathContained(this.statePaths.skillsDir, skillDir);
-          }
-        }
-        resolvedSkillIdDirs.push(skillDir);
-      }
-    }
-
-    const explicitSkillPaths = req.skillPaths ?? [];
-    const canonicalExplicitSkillPaths = new Set(explicitSkillPaths.map(canonicalizeSkillDirPath));
-    const dedupedSkillIdDirs = resolvedSkillIdDirs.filter(
-      (dir) => !canonicalExplicitSkillPaths.has(canonicalizeSkillDirPath(dir)),
-    );
-    const resolvedSkillIdCanonicalSet = new Set(dedupedSkillIdDirs.map(canonicalizeSkillDirPath));
-    const combinedSkillPaths = [...dedupedSkillIdDirs, ...explicitSkillPaths];
-
+    // 3. Resolve runtime metadata and mount the overlay / sandbox.
     const runId = this.idGenerator();
     const hasExplicitSession = req.sessionId !== undefined && req.sessionId.trim().length > 0;
     const sessionId = req.sessionId ?? `sess_${this.idGenerator()}`;
@@ -592,7 +770,8 @@ export class DriverRunService {
     const workspaceBound = req.workspaceBound ?? (workspace !== null ? workspace.repoPath !== null : true);
     const effectiveTrustMode =
       req.trustMode ?? agent?.defaultTrustMode ?? workspace?.defaultTrustMode ?? DEFAULT_TRUST_MODE;
-    const effectiveModel = req.model ?? agent?.model ?? undefined;
+    let effectiveModel = req.model ?? agent?.model ?? undefined;
+    let effectiveEffort = req.effort ?? internalOpts?.effort ?? agent?.reasoningEffort ?? undefined;
     const personaPrompt =
       internalOpts?.personaPromptOverride !== undefined
         ? internalOpts.personaPromptOverride.trim().length > 0
@@ -619,20 +798,29 @@ export class DriverRunService {
     const effectiveSubtaskId = internalOpts?.subtaskId ?? null;
     const effectiveAgentId = agent?.id ?? null;
 
-    // A session that survived a previous COMPLETED turn (keepCompletedSessions) keeps its MCP
-    // token and broker allow_session grants — but only for the SAME adapter (the MCP registration
-    // pins adapterId). Reuse the token so the remounted sandbox config and the still-registered
-    // MCP session stay consistent. A different adapter must revoke first: the old token would
-    // otherwise collide in registerSession (DUPLICATE_SESSION_TOKEN).
-    const existingSession = this.mcpServer.getSession(sessionId);
-    if (existingSession !== undefined && existingSession.adapterId !== adapterId) {
-      this.mcpServer.revokeSession(sessionId, 'Session adapter changed; MCP token reissued.');
-      this.sessionTokens.delete(sessionId);
-    }
-    const retainedToken =
-      this.keepCompletedSessions && this.mcpServer.hasSession(sessionId)
-        ? this.sessionTokens.get(sessionId)
-        : undefined;
+    return this.withSessionSpawnLock(sessionId, async () => {
+      if (this.disposed) {
+        throw new DriverRunServiceError('INVALID_REQUEST', 'DriverRunService is disposed.');
+      }
+      await this.waitForSessionTeardown(sessionId);
+      if (this.disposed) {
+        throw new DriverRunServiceError('INVALID_REQUEST', 'DriverRunService is disposed.');
+      }
+
+      // A session that survived a previous COMPLETED turn (keepCompletedSessions) keeps its MCP
+      // token and broker allow_session grants — but only for the SAME adapter (the MCP registration
+      // pins adapterId). Reuse the token so the remounted sandbox config and the still-registered
+      // MCP session stay consistent. A different adapter must revoke first: the old token would
+      // otherwise collide in registerSession (DUPLICATE_SESSION_TOKEN).
+      const existingSession = this.mcpServer.getSession(sessionId);
+      if (existingSession !== undefined && existingSession.adapterId !== adapterId) {
+        this.mcpServer.revokeSession(sessionId, 'Session adapter changed; MCP token reissued.');
+        this.sessionTokens.delete(sessionId);
+      }
+      const retainedToken =
+        this.keepCompletedSessions && this.mcpServer.hasSession(sessionId)
+          ? this.sessionTokens.get(sessionId)
+          : undefined;
 
     // 4. Mount the sandbox (ALWAYS, even for --no-workspace / disableAllTools; the mounter handles disableAllTools).
     const baseUrl = this.getBaseUrl();
@@ -648,53 +836,214 @@ export class DriverRunService {
         ? [this.statePaths.worktreesDir]
         : undefined;
 
-    try {
-      sb = await this.mounter.mountSession({
-        sessionId,
-        adapterId,
-        // Repo-less / toolless runs have no business cwd.
-        ...(workspaceBound && effectiveCwd !== undefined ? { cwd: effectiveCwd } : {}),
-        ...(req.systemPrompt !== undefined ? { systemPrompt: req.systemPrompt } : {}),
-        ...(personaPrompt !== undefined ? { personaPrompt } : {}),
-        ...(workspaceIdValidEntity ? { workspaceId } : {}),
-        ...(workspaceMemoryPath !== undefined ? { workspaceMemoryPath } : {}),
-        ...(internalOpts?.workspaceMemoryOverride !== undefined
-          ? { workspaceMemory: internalOpts.workspaceMemoryOverride }
-          : {}),
-        ...(agent !== null ? { rosterAgentId: agent.id } : {}),
-        ...(agentMemoPath !== undefined ? { agentMemoPath } : {}),
-        ...(internalOpts?.agentMemoOverride !== undefined
-          ? { agentMemo: internalOpts.agentMemoOverride }
-          : {}),
-        ...(internalOpts?.extraInstructions !== undefined &&
-        internalOpts.extraInstructions.length > 0
-          ? { extraInstructions: internalOpts.extraInstructions }
-          : {}),
-        ...(combinedSkillPaths.length > 0 ? { skillPaths: combinedSkillPaths } : {}),
-        ...(mcpRefs.length > 0 ? { mcpRefs } : {}),
-        ...(effectiveModel !== undefined ? { model: effectiveModel } : {}),
-        ...(req.disableAllTools !== undefined ? { disableAllTools: req.disableAllTools } : {}),
-        ...(req.readOnly !== undefined ? { readOnly: req.readOnly } : {}),
-        ...(plannerReadOnlyExtraDirs !== undefined ? { readOnlyExtraDirs: plannerReadOnlyExtraDirs } : {}),
-        trustMode: effectiveTrustMode,
-        workspaceBound,
-        ...(baseUrl.length > 0 ? { mcpUrl: `${baseUrl}/mcp` } : {}),
-        ...(retainedToken !== undefined ? { sessionMcpToken: retainedToken } : {}),
-        mcpServerName: 'agent-delegate',
-        daemonToken: this.daemonToken,
-        ...(this.env !== undefined ? { baseEnv: this.env } : {}),
-        ...(this.userHomeDir !== undefined ? { userHomeDir: this.userHomeDir } : {}),
-      });
-    } catch (err) {
-      if (isSkillIdMountFault(err, resolvedSkillIdCanonicalSet)) {
-        throw new DriverRunServiceError('INVALID_REQUEST', err.message);
+    let resolvedSkillRecords: Array<{ readonly skillId: string; readonly name: string }> = [];
+    let resolvedSkillIdCanonicalSet = new Set<string>();
+    let combinedSkillPaths: string[] = [];
+    let hubRunToken: string | null = null;
+    let scenarioAllowedMcpTools: readonly string[] = [];
+    let assembledInitialReceipt: ContextDeliveryReceipt | null = null;
+
+    if (this.scenarioAssembler !== undefined && EntityIdSchema.safeParse(runId).success) {
+      let assembled: ReturnType<ScenarioAssembler['assemble']>;
+      try {
+        assembled = this.scenarioAssembler.assemble({
+          runId,
+          sessionId,
+          adapterId,
+          rootKind: 'sandboxes',
+          workspaceId,
+          channelId,
+          rosterAgentId: effectiveAgentId,
+          scenarioProfileId: internalOpts?.scenarioProfileId ?? null,
+          ...(workspaceBound && effectiveCwd !== undefined ? { cwd: effectiveCwd } : {}),
+          workspaceBound,
+          ...(req.disableAllTools !== undefined ? { disableAllTools: req.disableAllTools } : {}),
+          ...(req.readOnly !== undefined ? { readOnly: req.readOnly } : {}),
+          ...(plannerReadOnlyExtraDirs !== undefined
+            ? { readOnlyExtraDirs: plannerReadOnlyExtraDirs }
+            : {}),
+          trustMode: effectiveTrustMode,
+          ...(effectiveModel !== undefined ? { model: effectiveModel } : {}),
+          ...(effectiveEffort !== undefined ? { effort: effectiveEffort } : {}),
+          ...(internalOpts?.isolationMode !== undefined
+            ? { isolationMode: internalOpts.isolationMode }
+            : {}),
+          ...(internalOpts?.worktreePath !== undefined
+            ? { worktreePath: internalOpts.worktreePath }
+            : {}),
+          ...(internalOpts?.snapshotId !== undefined
+            ? { snapshotId: internalOpts.snapshotId }
+            : {}),
+          ...(req.systemPrompt !== undefined ? { systemPrompt: req.systemPrompt } : {}),
+          ...(personaPrompt !== undefined ? { personaPrompt } : {}),
+          ...(internalOpts?.workspaceMemoryOverride !== undefined
+            ? { workspaceMemory: internalOpts.workspaceMemoryOverride }
+            : {}),
+          ...(workspaceMemoryPath !== undefined ? { workspaceMemoryPath } : {}),
+          ...(internalOpts?.agentMemoOverride !== undefined
+            ? { agentMemo: internalOpts.agentMemoOverride }
+            : {}),
+          ...(agentMemoPath !== undefined ? { agentMemoPath } : {}),
+          ...(internalOpts?.extraInstructions !== undefined
+            ? { extraInstructions: internalOpts.extraInstructions }
+            : {}),
+          ...(req.skillIds !== undefined ? { explicitSkillIds: req.skillIds } : {}),
+          ...(req.skillPaths !== undefined ? { explicitSkillPaths: req.skillPaths } : {}),
+          ...(mcpRefs.length > 0 ? { existingMcpRefs: mcpRefs } : {}),
+          ...(baseUrl.length > 0 ? { mcpUrl: `${baseUrl}/mcp`, mcpHubBaseUrl: baseUrl } : {}),
+          ...(retainedToken !== undefined ? { sessionMcpToken: retainedToken } : {}),
+          daemonToken: this.daemonToken,
+          ...(this.env !== undefined ? { baseEnv: this.env } : {}),
+          ...(this.userHomeDir !== undefined ? { userHomeDir: this.userHomeDir } : {}),
+          ...(internalOpts?.mcpToolMode !== undefined
+            ? { mcpToolMode: internalOpts.mcpToolMode }
+            : {}),
+          onMcpToolInvoked: (ev) => {
+            const changed = this.receiptTracker?.observeMcpHubInvocation(ev) ?? false;
+            if (changed) {
+              const target = this.runs.get(ev.runId);
+              const latest = this.receiptTracker?.getActiveReceipt(ev.runId) ?? null;
+              if (target !== undefined && latest !== null) {
+                target.contextReceipt = latest;
+              }
+            }
+          },
+        });
+      } catch (err) {
+        if (err instanceof DaemonServiceError && err.code === 'UNKNOWN_SKILL') {
+          throw new DriverRunServiceError('UNKNOWN_SKILL', err.message, {
+            details: err.details,
+          });
+        }
+        throw err;
       }
-      throw err;
+
+      hubRunToken = assembled.runToken;
+      scenarioAllowedMcpTools = assembled.allowedMcpTools;
+      assembledInitialReceipt = assembled.initialReceipt;
+      effectiveModel = assembled.initialReceipt.model ?? undefined;
+      effectiveEffort = assembled.initialReceipt.effort ?? undefined;
+      resolvedSkillRecords = [...assembled.resolvedSkillRecords];
+      resolvedSkillIdCanonicalSet = new Set(
+        assembled.resolvedSkillIdDirs.map(canonicalizeSkillDirPath),
+      );
+      combinedSkillPaths = (assembled.mountInput.skillPaths ?? []).map((entry) =>
+        typeof entry === 'string' ? entry : entry.sourcePath,
+      );
+
+      try {
+        sb = await this.mounter.mountSession(assembled.mountInput);
+      } catch (err) {
+        if (hubRunToken !== null && this.mcpHub !== undefined) {
+          await this.mcpHub.revokeRunToken(hubRunToken).catch(() => {});
+        }
+        if (isSkillIdMountFault(err, resolvedSkillIdCanonicalSet)) {
+          throw new DriverRunServiceError('INVALID_REQUEST', err.message);
+        }
+        throw err;
+      }
+    } else {
+      const mergedSkillIds = Array.from(
+        new Set([...(agent?.skillIds ?? []), ...(req.skillIds ?? [])]),
+      );
+      const resolvedSkillIdDirs: string[] = [];
+      if (mergedSkillIds.length > 0) {
+        if (this.skillsIndexRepo === undefined) {
+          throw new DriverRunServiceError(
+            'UNKNOWN_SKILL',
+            'SkillsIndexRepository is not configured to resolve skillIds.',
+          );
+        }
+        for (const skillId of mergedSkillIds) {
+          const skill = this.skillsIndexRepo.findById(skillId);
+          if (skill === null) {
+            throw new DriverRunServiceError('UNKNOWN_SKILL', `Unknown skill id "${skillId}".`, {
+              details: { skillId },
+            });
+          }
+          if (skill.enabled === false) {
+            continue;
+          }
+          const skillDir = path.dirname(skill.skillMdPath);
+          if (this.statePaths !== undefined) {
+            const resolvedSkillsRoot = path.resolve(this.statePaths.skillsDir);
+            const resolvedSkillDir = path.resolve(skillDir);
+            const rel = path.relative(resolvedSkillsRoot, resolvedSkillDir);
+            if (
+              rel !== '' &&
+              rel !== '.' &&
+              rel !== '..' &&
+              !rel.startsWith(`..${path.sep}`) &&
+              !path.isAbsolute(rel)
+            ) {
+              assertPathContained(this.statePaths.skillsDir, skillDir);
+            }
+          }
+          resolvedSkillIdDirs.push(skillDir);
+          resolvedSkillRecords.push({ skillId: skill.id, name: skill.name });
+        }
+      }
+
+      const explicitSkillPaths = req.skillPaths ?? [];
+      const canonicalExplicitSkillPaths = new Set(explicitSkillPaths.map(canonicalizeSkillDirPath));
+      const dedupedSkillIdDirs = resolvedSkillIdDirs.filter(
+        (dir) => !canonicalExplicitSkillPaths.has(canonicalizeSkillDirPath(dir)),
+      );
+      resolvedSkillIdCanonicalSet = new Set(dedupedSkillIdDirs.map(canonicalizeSkillDirPath));
+      combinedSkillPaths = [...dedupedSkillIdDirs, ...explicitSkillPaths];
+
+      try {
+        sb = await this.mounter.mountSession({
+          sessionId,
+          adapterId,
+          // Repo-less / toolless runs have no business cwd.
+          ...(workspaceBound && effectiveCwd !== undefined ? { cwd: effectiveCwd } : {}),
+          ...(req.systemPrompt !== undefined ? { systemPrompt: req.systemPrompt } : {}),
+          ...(personaPrompt !== undefined ? { personaPrompt } : {}),
+          ...(workspaceIdValidEntity ? { workspaceId } : {}),
+          ...(workspaceMemoryPath !== undefined ? { workspaceMemoryPath } : {}),
+          ...(internalOpts?.workspaceMemoryOverride !== undefined
+            ? { workspaceMemory: internalOpts.workspaceMemoryOverride }
+            : {}),
+          ...(agent !== null ? { rosterAgentId: agent.id } : {}),
+          ...(agentMemoPath !== undefined ? { agentMemoPath } : {}),
+          ...(internalOpts?.agentMemoOverride !== undefined
+            ? { agentMemo: internalOpts.agentMemoOverride }
+            : {}),
+          ...(internalOpts?.extraInstructions !== undefined &&
+          internalOpts.extraInstructions.length > 0
+            ? { extraInstructions: internalOpts.extraInstructions }
+            : {}),
+          ...(combinedSkillPaths.length > 0 ? { skillPaths: combinedSkillPaths } : {}),
+          ...(mcpRefs.length > 0 ? { mcpRefs } : {}),
+          ...(effectiveModel !== undefined ? { model: effectiveModel } : {}),
+          ...(req.disableAllTools !== undefined ? { disableAllTools: req.disableAllTools } : {}),
+          ...(req.readOnly !== undefined ? { readOnly: req.readOnly } : {}),
+          ...(plannerReadOnlyExtraDirs !== undefined ? { readOnlyExtraDirs: plannerReadOnlyExtraDirs } : {}),
+          trustMode: effectiveTrustMode,
+          workspaceBound,
+          ...(baseUrl.length > 0 ? { mcpUrl: `${baseUrl}/mcp` } : {}),
+          ...(retainedToken !== undefined ? { sessionMcpToken: retainedToken } : {}),
+          mcpServerName: 'agent-delegate',
+          daemonToken: this.daemonToken,
+          ...(this.env !== undefined ? { baseEnv: this.env } : {}),
+          ...(this.userHomeDir !== undefined ? { userHomeDir: this.userHomeDir } : {}),
+        });
+      } catch (err) {
+        if (isSkillIdMountFault(err, resolvedSkillIdCanonicalSet)) {
+          throw new DriverRunServiceError('INVALID_REQUEST', err.message);
+        }
+        throw err;
+      }
     }
 
+    const mergedRequestedAllowedMcpTools =
+      internalOpts?.allowedMcpTools !== undefined || scenarioAllowedMcpTools.length > 0
+        ? [...(internalOpts?.allowedMcpTools ?? []), ...scenarioAllowedMcpTools]
+        : undefined;
     const effectiveAllowedMcpTools = resolveAllowedMcpToolsForRole(
       effectiveMcpSessionRole,
-      internalOpts?.allowedMcpTools,
+      mergedRequestedAllowedMcpTools,
     );
 
     const trustContext = {
@@ -753,10 +1102,121 @@ export class DriverRunService {
         ? await this.mounter.captureWorkspaceBaseline(effectiveCwd)
         : null;
 
+    const isWritable =
+      req.readOnly !== true &&
+      req.disableAllTools !== true &&
+      internalOpts?.suppressBusEvents !== true &&
+      workspace !== null &&
+      workspace.kind !== 'virtual' &&
+      workspaceBound &&
+      effectiveCwd !== undefined;
+
+    const writableTurnContext: BeforeWritableTurnContext | null =
+      isWritable && workspace !== null && workspace.kind !== 'virtual'
+        ? {
+            workspaceId: workspace.id,
+            workspaceKind: workspace.kind,
+            channelId:
+              channelId !== null && EntityIdSchema.safeParse(channelId).success ? channelId : null,
+            runId,
+            roleCode: internalOpts?.roleCode ?? agent?.monogram ?? null,
+            targetDir: effectiveCwd,
+            worktreeSnapshotId: internalOpts?.worktreeSnapshotId ?? internalOpts?.snapshotId ?? null,
+            planId: internalOpts?.planId ?? null,
+            subtaskId: effectiveSubtaskId,
+          }
+        : null;
+
+    if (writableTurnContext !== null && this.onBeforeWritableTurn !== undefined) {
+      try {
+        await this.onBeforeWritableTurn(writableTurnContext);
+      } catch (err) {
+        if (hubRunToken !== null && this.mcpHub !== undefined) {
+          await this.mcpHub.revokeRunToken(hubRunToken).catch(() => {});
+        }
+        if (retainedToken === undefined) {
+          try {
+            this.mcpServer.revokeSession(sessionId, 'Pre-turn snapshot failed.');
+          } catch {
+            // Best-effort MCP cleanup on pre-turn failure.
+          }
+          this.sessionTokens.delete(sessionId);
+        }
+        throw err;
+      }
+    }
+
     let resolveCompletion!: (completion: DriverRunCompletion) => void;
     const completionPromise = new Promise<DriverRunCompletion>((resolve) => {
       resolveCompletion = resolve;
     });
+
+    let initialContextReceipt: ContextDeliveryReceipt | null = null;
+    if (internalOpts?.contextReceipt !== null) {
+      if (internalOpts?.contextReceipt !== undefined) {
+        initialContextReceipt = ContextDeliveryReceiptSchema.parse({
+          ...internalOpts.contextReceipt,
+          claudeConfigDir: internalOpts.contextReceipt.claudeConfigDir ?? sb.claudeConfigDir,
+        });
+      } else if (assembledInitialReceipt !== null) {
+        initialContextReceipt = ContextDeliveryReceiptSchema.parse({
+          ...assembledInitialReceipt,
+          claudeConfigDir: assembledInitialReceipt.claudeConfigDir ?? sb.claudeConfigDir,
+        });
+      } else if (EntityIdSchema.safeParse(runId).success) {
+        const ts = this.now();
+        const receiptSkills: ReceiptSkillItem[] = resolvedSkillRecords.map((item) => ({
+          skillId: item.skillId,
+          name: item.name,
+          status: 'mounted' as const,
+          verifiedAt: null,
+        }));
+        const validChannelId =
+          channelId !== null && EntityIdSchema.safeParse(channelId).success ? channelId : null;
+        const validRoleId =
+          effectiveAgentId !== null && EntityIdSchema.safeParse(effectiveAgentId).success
+            ? effectiveAgentId
+            : null;
+        const validScenarioProfileId =
+          internalOpts?.scenarioProfileId !== undefined &&
+          internalOpts.scenarioProfileId !== null &&
+          EntityIdSchema.safeParse(internalOpts.scenarioProfileId).success
+            ? internalOpts.scenarioProfileId
+            : null;
+        const validSnapshotId =
+          internalOpts?.snapshotId !== undefined &&
+          internalOpts.snapshotId !== null &&
+          EntityIdSchema.safeParse(internalOpts.snapshotId).success
+            ? internalOpts.snapshotId
+            : null;
+        const effectiveWorktreePath =
+          internalOpts?.worktreePath !== undefined
+            ? internalOpts.worktreePath
+            : workspaceBound && effectiveCwd !== undefined
+              ? effectiveCwd
+              : null;
+        initialContextReceipt = ContextDeliveryReceiptSchema.parse({
+          runId,
+          workspaceId: workspaceIdValidEntity ? workspaceId : null,
+          channelId: validChannelId,
+          roleId: validRoleId,
+          adapterId,
+          model: effectiveModel ?? null,
+          effort: effectiveEffort ?? null,
+          isolationMode: internalOpts?.isolationMode ?? 'worktree',
+          overlayDir: sb.overlayDir,
+          claudeConfigDir: sb.claudeConfigDir,
+          scenarioProfileId: validScenarioProfileId,
+          memoryBlocks: [],
+          skills: receiptSkills,
+          mcps: [],
+          worktreePath: effectiveWorktreePath,
+          snapshotId: validSnapshotId,
+          generatedAt: ts,
+          updatedAt: ts,
+        });
+      }
+    }
 
     const record: RunRecord = {
       runId,
@@ -773,8 +1233,18 @@ export class DriverRunService {
       error: null,
       workspaceId,
       channelId,
+      subtaskId: effectiveSubtaskId,
+      agentId: effectiveAgentId,
+      model: effectiveModel ?? null,
+      reasoningEffort: effectiveEffort ?? null,
+      claudeConfigDir: sb.claudeConfigDir,
+      overlaySkillsDir: sb.skillsDir,
+      hubRunToken,
+      contextReceipt: initialContextReceipt,
+      contextReceiptPersistedForProcessRunId: null,
       handle: null,
       eventsDrained: Promise.resolve(),
+      cleanupPromise: Promise.resolve(),
       abortRequested: false,
       timedOut: false,
       permissionDenied: false,
@@ -786,6 +1256,11 @@ export class DriverRunService {
       usageInputTokens: 0,
       usageOutputTokens: 0,
       turnCounted: false,
+      isWritable,
+      writableTurnContext,
+      toolInputsByCallId: new Map(),
+      hasEditTools: false,
+      hasUnflushedEditTools: false,
       suppressBusEvents: internalOpts?.suppressBusEvents === true,
       ...(internalOpts?.onProcessSpawned !== undefined
         ? { onProcessSpawned: internalOpts.onProcessSpawned }
@@ -793,7 +1268,17 @@ export class DriverRunService {
       completionPromise,
       resolveCompletion,
     };
+    this.sessionLatestRunId.set(sessionId, runId);
     this.runs.set(runId, record);
+    if (initialContextReceipt !== null && this.receiptTracker !== undefined) {
+      record.contextReceipt = this.receiptTracker.registerRun(initialContextReceipt, {
+        overlaySkillsDir: sb.skillsDir,
+        suppressBusEvents: record.suppressBusEvents,
+      });
+    }
+    if (workspaceBound && effectiveCwd !== undefined) {
+      this.sessionCwds.set(sessionId, effectiveCwd);
+    }
     // Register the exact process ids this run's adapter may spawn (documented driver contract):
     // claude/pi spawn `runId`; codex spawns `runId_appsrv` (app-server) or `runId` (exec fallback);
     // opencode spawns `runId_serve` (serve) or `runId` (run fallback). Lookup is verbatim — the
@@ -820,6 +1305,9 @@ export class DriverRunService {
         ...(req.resumeNativeSessionId !== undefined
           ? { resumeNativeSessionId: req.resumeNativeSessionId }
           : {}),
+        ...((internalOpts?.forkSession ?? req.forkSession) !== undefined
+          ? { forkSession: internalOpts?.forkSession ?? req.forkSession }
+          : {}),
         trustMode: effectiveTrustMode,
         ...(req.readOnly !== undefined ? { readOnly: req.readOnly } : {}),
         workspaceBound,
@@ -832,6 +1320,7 @@ export class DriverRunService {
           ? { allowedMcpTools: effectiveAllowedMcpTools }
           : {}),
         ...(effectiveModel !== undefined ? { model: effectiveModel } : {}),
+        ...(effectiveEffort !== undefined ? { reasoningEffort: effectiveEffort } : {}),
         ...(effectiveSystemPrompt !== undefined ? { systemPrompt: effectiveSystemPrompt } : {}),
         ...(combinedSkillPaths.length > 0 ? { skillPaths: combinedSkillPaths } : {}),
         ...(req.timeoutMs !== undefined ? { timeoutMs: req.timeoutMs } : {}),
@@ -874,7 +1363,7 @@ export class DriverRunService {
     //    by a result promise that settles in the same tick as the final events.
     const eventsDrained = this.consumeEvents(record, handle, abortController).then(() => undefined, () => undefined);
     record.eventsDrained = eventsDrained;
-    void this.awaitResult(
+    const cleanupPromise = this.awaitResult(
       record,
       handle,
       baseline,
@@ -882,9 +1371,24 @@ export class DriverRunService {
       req,
       eventsDrained,
       internalOpts?.allowWholeWorkspace === true,
-    );
+    ).catch(() => undefined);
+    record.cleanupPromise = cleanupPromise;
+    let cleanupSet = this.pendingSessionCleanups.get(sessionId);
+    if (cleanupSet === undefined) {
+      cleanupSet = new Set();
+      this.pendingSessionCleanups.set(sessionId, cleanupSet);
+    }
+    const cleanupEntry = { record, promise: cleanupPromise };
+    cleanupSet.add(cleanupEntry);
+    void cleanupPromise.finally(() => {
+      cleanupSet.delete(cleanupEntry);
+      if (cleanupSet.size === 0 && this.pendingSessionCleanups.get(sessionId) === cleanupSet) {
+        this.pendingSessionCleanups.delete(sessionId);
+      }
+    });
 
     return { runId, sessionId, adapterId, status: record.status };
+    });
   }
 
   /**
@@ -915,6 +1419,15 @@ export class DriverRunService {
     record.processRunId = info.processRunId;
     record.logPath = info.logPath;
     record.stderrPath = info.stderrPath;
+    if (this.receiptTracker !== undefined) {
+      this.receiptTracker.attachProcessRun(record.runId, info.processRunId);
+      const tracked = this.receiptTracker.getActiveReceipt(record.runId);
+      if (tracked !== null) {
+        record.contextReceipt = tracked;
+        record.contextReceiptPersistedForProcessRunId = info.processRunId;
+      }
+    }
+    this.persistContextReceipt(record, info.processRunId);
     try {
       this.mcpServer.updateSessionRun(record.sessionId, { processRunId: info.processRunId });
     } catch {
@@ -958,6 +1471,13 @@ export class DriverRunService {
         }
         switch (ev.type) {
           case 'turn_started':
+            if (
+              ev.nativeSessionId !== undefined &&
+              ev.nativeSessionId.length > 0 &&
+              record.nativeSessionId === null
+            ) {
+              record.nativeSessionId = ev.nativeSessionId;
+            }
             this.recordTurnStarted(record);
             if (record.status === 'starting') {
               this.transition(record, 'running');
@@ -966,6 +1486,45 @@ export class DriverRunService {
           case 'usage_updated':
             this.recordUsageSnapshot(record, ev.inputTokens, ev.outputTokens);
             break;
+          case 'tool_call_started':
+            record.toolInputsByCallId.set(ev.toolCallId, {
+              toolName: ev.toolName,
+              paths: extractPathsFromToolInput(ev.input),
+            });
+            if (this.receiptTracker !== undefined) {
+              const changed = this.receiptTracker.observeDriverEvent(record.runId, ev, {
+                overlaySkillsDir: record.overlaySkillsDir,
+              });
+              if (changed) {
+                const updatedReceipt = this.receiptTracker.getActiveReceipt(record.runId);
+                if (updatedReceipt !== null) {
+                  record.contextReceipt = updatedReceipt;
+                }
+              }
+            }
+            break;
+          case 'tool_call_finished': {
+            const tracked = record.toolInputsByCallId.get(ev.toolCallId);
+            record.toolInputsByCallId.delete(ev.toolCallId);
+            const effectiveToolName = ev.toolName ?? tracked?.toolName ?? null;
+            if (this.receiptTracker !== undefined) {
+              const changed = this.receiptTracker.observeDriverEvent(record.runId, ev, {
+                overlaySkillsDir: record.overlaySkillsDir,
+              });
+              if (changed) {
+                const updatedReceipt = this.receiptTracker.getActiveReceipt(record.runId);
+                if (updatedReceipt !== null) {
+                  record.contextReceipt = updatedReceipt;
+                }
+              }
+            }
+            if (!ev.isError && isFileWritingTool(ev.category, effectiveToolName ?? undefined)) {
+              record.hasEditTools = true;
+              record.hasUnflushedEditTools = true;
+              this.scheduleWorkspaceFilesChanged(record, effectiveToolName, tracked?.paths ?? []);
+            }
+            break;
+          }
           case 'turn_completed':
           case 'turn_failed':
             this.recordTurnStarted(record);
@@ -995,14 +1554,105 @@ export class DriverRunService {
     }
   }
 
+  private hasOtherActiveRunForSession(sessionId: string, excludeRunId: string): boolean {
+    for (const r of this.runs.values()) {
+      if (
+        r.sessionId === sessionId &&
+        r.runId !== excludeRunId &&
+        !isTerminalDriverRunStatus(r.status)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private isSessionOwnedByAnotherRun(record: RunRecord): boolean {
+    if (this.hasOtherActiveRunForSession(record.sessionId, record.runId)) {
+      return true;
+    }
+    const latestRunId = this.sessionLatestRunId.get(record.sessionId);
+    return latestRunId !== undefined && latestRunId !== record.runId;
+  }
+
+  private async withSessionSpawnLock<T>(sessionId: string, fn: () => Promise<T>): Promise<T> {
+    const prev = this.sessionSpawnQueues.get(sessionId) ?? Promise.resolve();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const tail = prev.then(() => gate, () => gate);
+    this.sessionSpawnQueues.set(sessionId, tail);
+    await prev.catch(() => undefined);
+    try {
+      return await fn();
+    } finally {
+      release();
+      if (this.sessionSpawnQueues.get(sessionId) === tail) {
+        this.sessionSpawnQueues.delete(sessionId);
+      }
+    }
+  }
+
+  /**
+   * Waits boundedly for any aborted/terminating prior run on `sessionId` to finish its
+   * `awaitResult()` + `finalizeWithCleanup()` teardown (so exiting CLI children release their
+   * native session store before a resumed turn spawns). Never blocks indefinitely on hung children.
+   */
+  async waitForSessionTeardown(
+    sessionId: string,
+    timeoutMs = this.sessionTeardownGraceMs,
+  ): Promise<void> {
+    const entries = this.pendingSessionCleanups.get(sessionId);
+    if (entries === undefined || entries.size === 0) {
+      return;
+    }
+    const pending: Promise<void>[] = [];
+    for (const entry of entries) {
+      if (
+        !this.exhaustedCleanupPromises.has(entry.promise) &&
+        (entry.record.abortRequested ||
+          entry.record.timedOut ||
+          isTerminalDriverRunStatus(entry.record.status))
+      ) {
+        pending.push(entry.promise);
+      }
+    }
+    if (pending.length === 0) {
+      return;
+    }
+    const combined = Promise.allSettled(pending).then(() => undefined);
+    if (timeoutMs > 0) {
+      await raceWithDeadline(combined, timeoutMs);
+    }
+    for (const entry of entries) {
+      if (pending.includes(entry.promise)) {
+        this.exhaustedCleanupPromises.add(entry.promise);
+      }
+    }
+  }
+
   private async finalizeWithCleanup(
     record: RunRecord,
     status: DriverRunStatus,
     error: string | null,
     result?: DriverTurnResult,
   ): Promise<void> {
+    if (this.mcpHub !== undefined) {
+      try {
+        if (record.hubRunToken !== null) {
+          const tokenToRevoke = record.hubRunToken;
+          record.hubRunToken = null;
+          await this.mcpHub.revokeRunToken(tokenToRevoke);
+        } else if (!this.disposed && !this.isSessionOwnedByAnotherRun(record)) {
+          await this.mcpHub.reapSession(record.sessionId);
+        }
+      } catch {
+        // Best-effort Delegate MCP Hub cleanup on turn exit.
+      }
+    }
     const keepSession = this.keepCompletedSessions && status === 'completed';
-    if (!keepSession) {
+    if (!keepSession && !this.disposed && !this.isSessionOwnedByAnotherRun(record)) {
       try {
         await this.registry.get(record.adapterId)?.disposeSession(record.sessionId);
       } catch {
@@ -1010,6 +1660,38 @@ export class DriverRunService {
       }
     }
     this.finalize(record, status, error, result);
+  }
+
+  private async capturePostTurnSnapshotIfNeeded(
+    record: RunRecord,
+    baseline: Awaited<ReturnType<SandboxMounter['captureWorkspaceBaseline']>> | null,
+    effectiveCwd: string | undefined,
+    status: DriverRunStatus,
+    verifiedChangedPaths: readonly string[] | null,
+  ): Promise<void> {
+    if (record.writableTurnContext === null || this.onAfterWritableTurn === undefined) {
+      return;
+    }
+    let changedPaths = verifiedChangedPaths;
+    if (changedPaths === null && baseline !== null && effectiveCwd !== undefined) {
+      try {
+        const verification = await this.mounter.verifyAllowPaths(effectiveCwd, baseline, [], {
+          allowWholeWorkspace: true,
+        });
+        changedPaths = verification.changedPaths;
+      } catch {
+        changedPaths = [];
+      }
+    }
+    try {
+      await this.onAfterWritableTurn({
+        ...record.writableTurnContext,
+        changedPaths: changedPaths ?? [],
+        status,
+      });
+    } catch {
+      // Best-effort post-turn snapshot capture; never block run finalization.
+    }
   }
 
   private async awaitResult(
@@ -1021,12 +1703,23 @@ export class DriverRunService {
     eventsDrained: Promise<void>,
     allowWholeWorkspace = false,
   ) {
+    let verifiedChangedPaths: readonly string[] | null = null;
+    const finish = async (
+      status: DriverRunStatus,
+      error: string | null,
+      res?: DriverTurnResult,
+      changedPaths: readonly string[] | null = verifiedChangedPaths,
+    ): Promise<void> => {
+      await this.capturePostTurnSnapshotIfNeeded(record, baseline, effectiveCwd, status, changedPaths);
+      await this.finalizeWithCleanup(record, status, error, res);
+    };
+
     let result: DriverTurnResult;
     try {
       result = await handle.result;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      await this.finalizeWithCleanup(record, 'failed', message);
+      await finish('failed', message);
       return;
     }
 
@@ -1038,8 +1731,7 @@ export class DriverRunService {
     const driverReportedOutOfScope = result.outOfScopePaths ?? [];
     if (driverReportedOutOfScope.length > 0) {
       record.policyFailureKind = 'allow_paths_violation';
-      await this.finalizeWithCleanup(
-        record,
+      await finish(
         'failed',
         `Out-of-scope edits detected: ${driverReportedOutOfScope.join(', ')}`,
         result,
@@ -1066,10 +1758,10 @@ export class DriverRunService {
               allowWholeWorkspace && req.readOnly !== true && req.disableAllTools !== true,
           },
         );
+        verifiedChangedPaths = verification.changedPaths;
         if (!verification.ok && verification.outOfScopePaths.length > 0) {
           record.policyFailureKind = 'allow_paths_violation';
-          await this.finalizeWithCleanup(
-            record,
+          await finish(
             'failed',
             `Out-of-scope edits detected: ${verification.outOfScopePaths.join(', ')}`,
             result,
@@ -1079,7 +1771,7 @@ export class DriverRunService {
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         record.policyFailureKind = 'allow_paths_violation';
-        await this.finalizeWithCleanup(record, 'failed', `allow_paths verification failed: ${message}`, result);
+        await finish('failed', `allow_paths verification failed: ${message}`, result);
         return;
       }
     }
@@ -1091,8 +1783,7 @@ export class DriverRunService {
 
     // Daemon-side timeout is authoritative over whatever the driver reports after being aborted.
     if (record.timedOut) {
-      await this.finalizeWithCleanup(
-        record,
+      await finish(
         'timed_out',
         `Driver run timed out after ${String(req.timeoutMs)}ms.`,
         result,
@@ -1102,7 +1793,7 @@ export class DriverRunService {
 
     // If abort was requested, the terminal status is always 'aborted' regardless of what the driver reported.
     if (record.abortRequested) {
-      await this.finalizeWithCleanup(record, 'aborted', result.errorMessage ?? 'Run aborted.', result);
+      await finish('aborted', result.errorMessage ?? 'Run aborted.', result);
       return;
     }
 
@@ -1111,7 +1802,7 @@ export class DriverRunService {
     // authorization it asked for, so it finalizes `failed` with the denial as the error.
     if (record.permissionDenied && result.status === 'completed') {
       record.policyFailureKind = 'permission_denied';
-      await this.finalizeWithCleanup(record, 'failed', 'Permission denied for this run.', result);
+      await finish('failed', 'Permission denied for this run.', result);
       return;
     }
 
@@ -1140,7 +1831,7 @@ export class DriverRunService {
         break;
     }
 
-    await this.finalizeWithCleanup(record, status, error, result);
+    await finish(status, error, result);
   }
 
   private transition(record: RunRecord, next: DriverRunStatus): void {
@@ -1166,13 +1857,30 @@ export class DriverRunService {
       record.timeoutTimer = null;
     }
     if (result !== undefined) {
-      record.nativeSessionId = result.nativeSessionId;
+      record.nativeSessionId = result.nativeSessionId ?? record.nativeSessionId;
       record.processRunId = result.processRunId;
       record.logPath = result.logPath;
       record.stderrPath = result.stderrPath;
       if (result.usage !== undefined) {
         this.recordUsageSnapshot(record, result.usage.inputTokens, result.usage.outputTokens);
       }
+    }
+    if (this.receiptTracker !== undefined) {
+      const finalizedReceipt = this.receiptTracker.finalizeRun(record.runId);
+      if (finalizedReceipt !== null) {
+        record.contextReceipt = finalizedReceipt;
+        if (record.processRunId !== null) {
+          record.contextReceiptPersistedForProcessRunId = record.processRunId;
+        }
+      }
+    }
+    if (record.processRunId !== null) {
+      this.persistContextReceipt(record, record.processRunId);
+    }
+    if (record.hubRunToken !== null && this.mcpHub !== undefined) {
+      const tokenToRevoke = record.hubRunToken;
+      record.hubRunToken = null;
+      void this.mcpHub.revokeRunToken(tokenToRevoke).catch(() => {});
     }
     const deltaText = collectDeltaText(record.events);
     record.text = result !== undefined && result.text.length > 0 ? result.text : deltaText;
@@ -1193,14 +1901,17 @@ export class DriverRunService {
     record.error = error;
     record.finishedAt = this.now();
     record.handle = null;
+    if (record.hasUnflushedEditTools && record.workspaceId !== null) {
+      this.flushWorkspaceFilesChanged(record.workspaceId, record);
+    }
     this.publishStatus(record, status);
 
     // Terminal: expire any pending permissions for this run. Revoke the MCP session UNLESS the
     // run completed and keepCompletedSessions is on — then a follow-up turn with the same
     // sessionId reuses the token and the broker's allow_session grants. Every non-completed
-    // terminal (failed/aborted/timed_out) always revokes.
+    // terminal (failed/aborted/timed_out) always revokes — unless another run already owns sessionId.
     const keepSession = this.keepCompletedSessions && status === 'completed';
-    if (!keepSession) {
+    if (!keepSession && !this.isSessionOwnedByAnotherRun(record)) {
       try {
         this.mcpServer.revokeSession(record.sessionId);
       } catch {
@@ -1214,6 +1925,148 @@ export class DriverRunService {
       // Closed-DB safe in broker; ignore defensive failures.
     }
     record.resolveCompletion(toCompletion(record));
+  }
+
+  private scheduleWorkspaceFilesChanged(
+    record: RunRecord,
+    sourceTool: string | null,
+    paths: readonly string[],
+  ): void {
+    if (
+      !record.isWritable ||
+      record.suppressBusEvents ||
+      record.workspaceId === null ||
+      !EntityIdSchema.safeParse(record.workspaceId).success
+    ) {
+      return;
+    }
+    const workspaceId = record.workspaceId;
+    let pending = this.filesChangedPendingByWorkspace.get(workspaceId);
+    if (pending === undefined) {
+      pending = {
+        timer: null,
+        paths: new Set<string>(),
+        lastChannelId: null,
+        lastRunId: null,
+        lastSourceTool: null,
+      };
+      this.filesChangedPendingByWorkspace.set(workspaceId, pending);
+    }
+    for (const p of paths) {
+      pending.paths.add(p);
+    }
+    const validChannelId =
+      record.channelId !== null && EntityIdSchema.safeParse(record.channelId).success
+        ? record.channelId
+        : null;
+    const validRunId = EntityIdSchema.safeParse(record.runId).success ? record.runId : null;
+    pending.lastChannelId = validChannelId;
+    pending.lastRunId = validRunId;
+    if (sourceTool !== null && sourceTool.trim().length > 0) {
+      pending.lastSourceTool = sourceTool.trim();
+    }
+
+    if (pending.timer !== null) {
+      clearTimeout(pending.timer);
+    }
+    pending.timer = setTimeout(() => {
+      this.flushWorkspaceFilesChanged(workspaceId);
+    }, WORKSPACE_FILES_CHANGED_DEBOUNCE_MS);
+    pending.timer.unref?.();
+  }
+
+  private flushWorkspaceFilesChanged(workspaceId: string, sourceRecord?: RunRecord): void {
+    const pending = this.filesChangedPendingByWorkspace.get(workspaceId);
+    if (pending !== undefined) {
+      if (pending.timer !== null) {
+        clearTimeout(pending.timer);
+        pending.timer = null;
+      }
+      this.filesChangedPendingByWorkspace.delete(workspaceId);
+    }
+
+    if (sourceRecord !== undefined) {
+      sourceRecord.hasUnflushedEditTools = false;
+    } else {
+      for (const r of this.runs.values()) {
+        if (r.workspaceId === workspaceId && r.hasUnflushedEditTools) {
+          r.hasUnflushedEditTools = false;
+        }
+      }
+    }
+
+    if (this.disposed || !EntityIdSchema.safeParse(workspaceId).success) {
+      return;
+    }
+
+    const validChannelId =
+      pending?.lastChannelId ??
+      (sourceRecord?.channelId !== undefined &&
+      sourceRecord.channelId !== null &&
+      EntityIdSchema.safeParse(sourceRecord.channelId).success
+        ? sourceRecord.channelId
+        : null);
+    const validRunId =
+      pending?.lastRunId ??
+      (sourceRecord !== undefined && EntityIdSchema.safeParse(sourceRecord.runId).success
+        ? sourceRecord.runId
+        : null);
+    const paths = pending !== undefined ? [...pending.paths] : [];
+    const sourceTool = pending?.lastSourceTool ?? null;
+
+    if (pending === undefined && !sourceRecord?.hasEditTools) {
+      return;
+    }
+
+    try {
+      this.eventBus.publish({
+        event_type: 'workspace.files_changed',
+        workspace_id: workspaceId,
+        channel_id: validChannelId,
+        run_id: validRunId,
+        payload: {
+          workspaceId,
+          channelId: validChannelId,
+          runId: validRunId,
+          paths,
+          sourceTool,
+        },
+      });
+    } catch {
+      // Bus closed during shutdown; ignore best-effort file change notification.
+    }
+  }
+
+  isRunActiveForWorkspace(workspaceId: string): boolean {
+    for (const record of this.runs.values()) {
+      if (
+        record.workspaceId === workspaceId &&
+        record.isWritable &&
+        !record.suppressBusEvents &&
+        !isTerminalDriverRunStatus(record.status)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private persistContextReceipt(record: RunRecord, processRunId: string): void {
+    if (
+      this.processRunsRepo === undefined ||
+      record.contextReceipt === null ||
+      record.contextReceiptPersistedForProcessRunId === processRunId
+    ) {
+      return;
+    }
+    try {
+      const updated = this.processRunsRepo.updateContextReceipt(processRunId, record.contextReceipt);
+      if (updated !== null) {
+        record.contextReceiptPersistedForProcessRunId = processRunId;
+      }
+    } catch {
+      // Best-effort persistence: process_runs row may be absent for synthetic drivers or closed DB.
+    }
   }
 
   private publishStatus(record: RunRecord, status: DriverRunStatus): void {
@@ -1294,7 +2147,130 @@ export class DriverRunService {
     if (record === undefined) {
       return null;
     }
-    return toDetail(record);
+    const liveReceipt = this.receiptTracker?.getActiveReceipt(runId) ?? null;
+    if (liveReceipt !== null) {
+      record.contextReceipt = liveReceipt;
+    }
+    return toDetail(record, liveReceipt ?? record.contextReceipt);
+  }
+
+  getContextReceipt(runId: string): ContextDeliveryReceipt | null {
+    const active = this.receiptTracker?.getActiveReceipt(runId) ?? null;
+    if (active !== null) {
+      return active;
+    }
+    const record = this.runs.get(runId);
+    if (record !== undefined) {
+      if (record.contextReceipt !== null) {
+        return record.contextReceipt;
+      }
+      if (record.processRunId !== null && this.processRunsRepo !== undefined) {
+        return this.processRunsRepo.findById(record.processRunId)?.contextReceipt ?? null;
+      }
+      return null;
+    }
+    if (this.processRunsRepo !== undefined && EntityIdSchema.safeParse(runId).success) {
+      return this.processRunsRepo.findById(runId)?.contextReceipt ?? null;
+    }
+    return null;
+  }
+
+  getActiveRunsForChannel(
+    channelId: string,
+    opts?: { readonly includeSubtasks?: boolean },
+  ): readonly ActiveChannelRunSummary[] {
+    const includeSubtasks = opts?.includeSubtasks === true;
+    const active: ActiveChannelRunSummary[] = [];
+    for (const record of this.runs.values()) {
+      if (record.channelId !== channelId) {
+        continue;
+      }
+      if (record.suppressBusEvents) {
+        continue;
+      }
+      if (isTerminalDriverRunStatus(record.status)) {
+        continue;
+      }
+      if (!includeSubtasks && record.subtaskId !== null) {
+        continue;
+      }
+      active.push({
+        runId: record.runId,
+        sessionId: record.sessionId,
+        adapterId: record.adapterId,
+        status: record.status,
+        channelId: record.channelId,
+        workspaceId: record.workspaceId,
+        subtaskId: record.subtaskId,
+        agentId: record.agentId,
+        model: record.model,
+        reasoningEffort: record.reasoningEffort,
+        startedAt: record.startedAt,
+      });
+    }
+    return active;
+  }
+
+  async steerRun(runId: string, prompt: string): Promise<SteerRunResult> {
+    const record = this.runs.get(runId);
+    if (record === undefined) {
+      throw new DriverRunServiceError('RUN_NOT_FOUND', `Unknown driver run "${runId}".`);
+    }
+    if (isTerminalDriverRunStatus(record.status)) {
+      throw new DriverRunServiceError(
+        'INVALID_REQUEST',
+        `Driver run "${runId}" is already in terminal status "${record.status}".`,
+      );
+    }
+    if (typeof prompt !== 'string' || prompt.trim().length === 0) {
+      throw new DriverRunServiceError('INVALID_REQUEST', 'Steer prompt must not be empty.');
+    }
+    const handle = record.handle;
+    if (handle === null || typeof handle.steer !== 'function') {
+      return { mode: 'unsupported' };
+    }
+    try {
+      await handle.steer(prompt);
+      return { mode: 'native' };
+    } catch (err) {
+      if (
+        err instanceof SteerFallbackError ||
+        (typeof err === 'object' &&
+          err !== null &&
+          'code' in err &&
+          (err as { readonly code?: unknown }).code === 'STEER_UNSUPPORTED_FALLBACK')
+      ) {
+        return { mode: 'unsupported' };
+      }
+      throw err;
+    }
+  }
+
+  async abortChannelRuns(
+    channelId: string,
+    opts?: { readonly includeSubtasks?: boolean },
+  ): Promise<readonly string[]> {
+    const active = this.getActiveRunsForChannel(channelId, opts);
+    if (active.length === 0) {
+      return [];
+    }
+    const abortedIds: string[] = [];
+    const results = await Promise.allSettled(
+      active.map(async (item) => {
+        const res = await this.abort(item.runId);
+        if (res.aborted) {
+          abortedIds.push(item.runId);
+        }
+      }),
+    );
+    for (const r of results) {
+      if (r.status === 'rejected') {
+        if (!(r.reason instanceof DriverRunServiceError && r.reason.code === 'RUN_NOT_FOUND')) {
+          throw r.reason;
+        }
+      }
+    }
+    return abortedIds;
   }
 
   async waitForRun(runId: string): Promise<DriverRunCompletion> {
@@ -1329,25 +2305,22 @@ export class DriverRunService {
         await handle.abort();
       }
       // Normally the driver's `result` promise settles ('aborted') right after abort() resolves
-      // and awaitResult() finalizes the record (after draining trailing events). Wait for the
-      // result AND the drained stream, each bounded, then force-finalize only if the record is
-      // still non-terminal (driver never settled) so abort() callers always observe a terminal
-      // status. The deadline timers stay ref'd while pending — an unref'd grace would let an
-      // otherwise-idle event loop drain before force-finalize could run.
-      await raceWithDeadline(
-        Promise.all([
-          handle?.result.then(() => undefined, () => undefined) ?? Promise.resolve(),
-          raceWithDeadline(record.eventsDrained, EVENT_DRAIN_GRACE_MS),
-        ]),
-        ABORT_GRACE_MS,
-      );
+      // and awaitResult() runs `finalizeWithCleanup()` -> `finalize()` (after draining trailing
+      // events and running driver.disposeSession). Wait (bounded by `abortGraceMs`) for the full
+      // `cleanupPromise` so we never race `finalize()` ahead of `finalizeWithCleanup()`, then
+      // force-finalize only if the record is still non-terminal (driver never settled) so abort()
+      // callers always observe a terminal status. The deadline timer stays ref'd while pending.
+      await raceWithDeadline(record.cleanupPromise, this.abortGraceMs);
       if (!isTerminalDriverRunStatus(record.status)) {
         this.finalize(record, record.timedOut ? 'timed_out' : 'aborted', record.timedOut ? 'Run timed out.' : 'Run aborted.');
       }
     })();
     record.abortPromise = abortPromise;
-    await abortPromise;
-    record.abortPromise = null;
+    try {
+      await abortPromise;
+    } finally {
+      record.abortPromise = null;
+    }
     return { runId, aborted: true, status: record.status };
   }
 
@@ -1392,19 +2365,72 @@ export class DriverRunService {
     } catch {
       // Session may already be revoked by the driver.
     }
+    if (this.mcpHub !== undefined) {
+      await this.mcpHub.reapSession(sessionId).catch(() => {});
+    }
     this.sessionTokens.delete(sessionId);
+    this.sessionCwds.delete(sessionId);
+    this.sessionLatestRunId.delete(sessionId);
     // Give every driver its documented disposal hook (aborts stray in-flight turns, releases
     // driver-side session state). Drivers must treat unknown sessions as a no-op.
     await this.registry.disposeSession(sessionId);
   }
 
+  /**
+   * Disposes every tracked session whose `cwd` equals or is contained inside `targetPath`.
+   * Used on Windows before archiving or deleting worktree directories so idle persistent CLI
+   * child processes (`claude-code`, `codex`, `opencode`) release their directory `cwd` lock.
+   */
+  async disposeSessionsUnderPath(targetPath: string): Promise<number> {
+    const canonicalize = (p: string): string => {
+      const resolved = path.resolve(p);
+      let real = resolved;
+      try {
+        real = fs.realpathSync.native(resolved);
+      } catch {
+        // Path may already be deleted or unmounted; compare resolved path.
+      }
+      return process.platform === 'win32' ? real.toLowerCase() : real;
+    };
+    const normTarget = canonicalize(targetPath);
+    const matchingSessionIds: string[] = [];
+    for (const [sessionId, cwd] of this.sessionCwds.entries()) {
+      const normCwd = canonicalize(cwd);
+      if (normCwd === normTarget || normCwd.startsWith(`${normTarget}${path.sep}`)) {
+        matchingSessionIds.push(sessionId);
+      }
+    }
+    let disposedCount = 0;
+    for (const sessionId of matchingSessionIds) {
+      const hasActiveRun = [...this.runs.values()].some(
+        (r) => r.sessionId === sessionId && !isTerminalDriverRunStatus(r.status),
+      );
+      if (hasActiveRun) {
+        continue;
+      }
+      await this.disposeSession(sessionId);
+      disposedCount += 1;
+    }
+    return disposedCount;
+  }
+
   /** Actively aborts every non-terminal run and clears all records. */
   async disposeAll(): Promise<void> {
     this.disposed = true;
+    for (const pending of this.filesChangedPendingByWorkspace.values()) {
+      if (pending.timer !== null) {
+        clearTimeout(pending.timer);
+      }
+    }
+    this.filesChangedPendingByWorkspace.clear();
     const active = [...this.runs.values()].filter((r) => !isTerminalDriverRunStatus(r.status));
     this.runs.clear();
     this.liveProcessRuns.clear();
     this.sessionTokens.clear();
+    this.sessionCwds.clear();
+    this.sessionLatestRunId.clear();
+    this.pendingSessionCleanups.clear();
+    this.sessionSpawnQueues.clear();
     await Promise.allSettled(
       active.map(async (record) => {
         if (record.timeoutTimer !== null) {
@@ -1433,6 +2459,7 @@ export class DriverRunService {
     await Promise.allSettled(
       this.registry.list().map((driver) => Promise.resolve(driver.disposeAll?.())),
     );
+    this.receiptTracker?.clear();
     this.permissionBroker.disposeAll();
   }
 }

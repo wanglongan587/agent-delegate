@@ -7,6 +7,10 @@ import {
   ApproveToolInputSchema,
   type ApproveToolOutput,
   ApproveToolOutputSchema,
+  type DelegateSubtaskInput,
+  DelegateSubtaskInputSchema,
+  type DelegateSubtaskOutput,
+  DelegateSubtaskOutputSchema,
   EntityIdSchema,
   type InspectSubtaskInput,
   InspectSubtaskInputSchema,
@@ -54,16 +58,17 @@ import {
   type ExtractedToolTargets,
   extractToolTargets,
 } from './tool-categorizer.js';
-import { evaluateTrustPolicy, findAmbiguousRawPathOperand, type TrustPolicyContext } from './trust-guard.js';
+import {
+  AMBIGUOUS_RAW_PATH_OPERAND_REASON,
+  evaluatePermissionPolicy,
+  findAmbiguousRawPathOperand,
+  type PermissionPolicyContext,
+} from './permission-policy.js';
 import { McpAuthConfigError } from './types.js';
 
 const DEFAULT_MAX_REQUEST_BODY_SIZE = 1 * 1024 * 1024; // 1 MiB
 const BEARER_HEADER_REGEX = /^Bearer ([\x21-\x7e]+)$/;
 const PRINTABLE_ASCII_TOKEN_REGEX = /^[\x21-\x7e]{1,512}$/;
-// Byte-identical to the raw-identity deny reason in evaluateTrustPolicy (trust-guard.ts Layer 0)
-// so the no-trustContext route reports the same message as the configured-session route.
-const AMBIGUOUS_RAW_PATH_OPERAND_REASON =
-  'Raw tool input path operand has leading or trailing whitespace; the forwarded spelling would name a different filesystem path than the authorised one.';
 
 /**
  * Constant-time string equality hiding length differences via SHA-256 + `crypto.timingSafeEqual`.
@@ -102,6 +107,10 @@ export interface PlannerMcpToolHandlers {
     input: SubmitFinalDeliveryInput,
     session: ActiveMcpSession,
   ) => Promise<SubmitFinalDeliveryOutput>;
+  readonly delegateSubtask?: (
+    input: DelegateSubtaskInput,
+    session: ActiveMcpSession,
+  ) => Promise<DelegateSubtaskOutput>;
 }
 
 export interface McpPermissionServerOptions {
@@ -125,7 +134,7 @@ export interface McpSessionRegistration {
   readonly subtaskId?: string | null;
   readonly agentId?: string | null;
   readonly mcpSessionRole?: McpSessionRole;
-  readonly trustContext?: TrustPolicyContext;
+  readonly trustContext?: PermissionPolicyContext;
   readonly onEvent?: PermissionEventListener;
 }
 
@@ -137,7 +146,7 @@ export interface McpSessionRunUpdate {
   readonly subtaskId?: string | null;
   readonly agentId?: string | null;
   readonly mcpSessionRole?: McpSessionRole;
-  readonly trustContext?: TrustPolicyContext;
+  readonly trustContext?: PermissionPolicyContext;
   readonly onEvent?: PermissionEventListener;
 }
 
@@ -159,7 +168,7 @@ export interface ActiveMcpSession {
   subtaskId: string | null;
   agentId: string | null;
   mcpSessionRole: McpSessionRole;
-  trustContext?: TrustPolicyContext;
+  trustContext?: PermissionPolicyContext;
   onEvent?: PermissionEventListener;
   readonly abortController: AbortController;
 }
@@ -700,35 +709,73 @@ export class McpPermissionServer {
       { name: this.serverName, version: this.serverVersion },
       { capabilities: { tools: {} } },
     );
+    const isClaudeCode = session.adapterId === 'claude-code';
+    const formatApproveAllow = (
+      decision: 'allow_once' | 'allow_session',
+      updatedInput: Record<string, unknown>,
+    ) => {
+      if (isClaudeCode) {
+        const payload = {
+          behavior: 'allow' as const,
+          updatedInput,
+        };
+        return {
+          content: [{ type: 'text' as const, text: JSON.stringify(payload) }],
+        };
+      }
+      const allowed: ApproveToolOutput = {
+        behavior: 'allow',
+        decision,
+        updatedInput,
+      };
+      return {
+        content: [{ type: 'text' as const, text: JSON.stringify(allowed) }],
+        structuredContent: allowed,
+      };
+    };
+    const formatApproveDeny = (message: string) => {
+      if (isClaudeCode) {
+        const payload = {
+          behavior: 'deny' as const,
+          message,
+        };
+        return {
+          content: [{ type: 'text' as const, text: JSON.stringify(payload) }],
+        };
+      }
+      const denied: ApproveToolOutput = {
+        behavior: 'deny',
+        decision: 'deny',
+        message,
+      };
+      return {
+        content: [{ type: 'text' as const, text: JSON.stringify(denied) }],
+        structuredContent: denied,
+      };
+    };
 
     // Register approve_tool strictly via server.registerTool (NEVER legacy server.tool(..., schema.shape, ...)).
+    // Claude Code 2.1.337 --permission-prompt-tool rejects outputSchema / structuredContent / extra fields;
+    // omit them for adapterId === 'claude-code' while preserving ApproveToolOutputSchema for all other adapters.
     mcpServer.registerTool(
       PERMISSION_MCP_TOOL_NAME,
       {
         title: 'Approve Tool Execution',
         description: 'Request runtime permission approval from the Agent Delegate daemon.',
         inputSchema: ApproveToolInputSchema,
-        outputSchema: ApproveToolOutputSchema,
+        ...(isClaudeCode ? {} : { outputSchema: ApproveToolOutputSchema }),
       },
       async (args, extra) => {
         if (session.abortController.signal.aborted) {
-          const denied: ApproveToolOutput = {
-            behavior: 'deny',
-            decision: 'deny',
-            message: 'Session MCP token has been revoked.',
-          };
-          return {
-            content: [{ type: 'text' as const, text: JSON.stringify(denied) }],
-            structuredContent: denied,
-          };
+          return formatApproveDeny('Session MCP token has been revoked.');
         }
 
         const category = categorizeTool(args.tool_name);
         const extracted = extractToolTargets(args.tool_name, args.input);
 
-        // Optional TrustGuard pre-evaluation when trustContext is configured on the session.
+        // Optional PermissionPolicy pre-evaluation when trustContext is configured on the session.
         if (session.trustContext !== undefined) {
-          const policy = evaluateTrustPolicy({
+          const policy = evaluatePermissionPolicy({
             toolName: args.tool_name,
             category,
             rawInput: args.input,
@@ -738,27 +785,11 @@ export class McpPermissionServer {
           });
 
           if (policy.decision === 'allow') {
-            const allowed: ApproveToolOutput = {
-              behavior: 'allow',
-              decision: 'allow_once',
-              updatedInput: args.input,
-            };
-            return {
-              content: [{ type: 'text' as const, text: JSON.stringify(allowed) }],
-              structuredContent: allowed,
-            };
+            return formatApproveAllow('allow_once', args.input);
           }
 
           if (policy.decision === 'deny') {
-            const denied: ApproveToolOutput = {
-              behavior: 'deny',
-              decision: 'deny',
-              message: policy.reason,
-            };
-            return {
-              content: [{ type: 'text' as const, text: JSON.stringify(denied) }],
-              structuredContent: denied,
-            };
+            return formatApproveDeny(policy.reason);
           }
         } else {
           // No trustContext configured: evaluateTrustPolicy is skipped, so apply its Layer 0
@@ -767,15 +798,7 @@ export class McpPermissionServer {
           // create) a grant for a different spelling than the one the adapter actually receives.
           // Benign operands are untouched and continue to interactive manual approval below.
           if (findAmbiguousRawPathOperand(args.input) !== null) {
-            const denied: ApproveToolOutput = {
-              behavior: 'deny',
-              decision: 'deny',
-              message: AMBIGUOUS_RAW_PATH_OPERAND_REASON,
-            };
-            return {
-              content: [{ type: 'text' as const, text: JSON.stringify(denied) }],
-              structuredContent: denied,
-            };
+            return formatApproveDeny(AMBIGUOUS_RAW_PATH_OPERAND_REASON);
           }
         }
 
@@ -824,15 +847,7 @@ export class McpPermissionServer {
         });
 
         if (approval.decision === 'allow_once' || approval.decision === 'allow_session') {
-          const allowed: ApproveToolOutput = {
-            behavior: 'allow',
-            decision: approval.decision,
-            updatedInput: args.input,
-          };
-          return {
-            content: [{ type: 'text' as const, text: JSON.stringify(allowed) }],
-            structuredContent: allowed,
-          };
+          return formatApproveAllow(approval.decision, args.input);
         }
 
         const denyMessage =
@@ -841,15 +856,7 @@ export class McpPermissionServer {
             : approval.expired
               ? 'Permission request expired before resolution.'
               : 'Permission denied.';
-        const denied: ApproveToolOutput = {
-          behavior: 'deny',
-          decision: 'deny',
-          message: denyMessage,
-        };
-        return {
-          content: [{ type: 'text' as const, text: JSON.stringify(denied) }],
-          structuredContent: denied,
-        };
+        return formatApproveDeny(denyMessage);
       },
     );
 
@@ -922,6 +929,20 @@ export class McpPermissionServer {
         (args) =>
           this.runPlannerToolCall(session, () => handlers.submitFinalDelivery(args, session)),
       );
+
+      if (handlers.delegateSubtask !== undefined) {
+        const delegateHandler = handlers.delegateSubtask;
+        mcpServer.registerTool(
+          PLANNER_MCP_TOOLS.DELEGATE_SUBTASK,
+          {
+            title: 'Delegate Subtask',
+            description: 'Delegate an isolated single-specialist subtask without multi-node plan approval.',
+            inputSchema: DelegateSubtaskInputSchema,
+            outputSchema: DelegateSubtaskOutputSchema,
+          },
+          (args) => this.runPlannerToolCall(session, () => delegateHandler(args, session)),
+        );
+      }
     }
 
     return mcpServer;

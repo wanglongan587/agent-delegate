@@ -13,7 +13,15 @@ import {
 import type { SandboxMounter, WorkspaceBaseline } from '../../sandbox/index.js';
 import type { ManagedExitResult, ManagedProcessHandle, ProcessSupervisor } from '../../supervisor/index.js';
 import type { OversizedLineInfo, StdoutLineFrame } from '../../supervisor/byte-offset-streamer.js';
-import { describeStartupFailure, isStartupFailure, looksLikeAuthFile, probeCliVersion, readTailOfFile, StderrTail } from '../_shared/driver-utils.js';
+import {
+  describeStartupFailure,
+  getAmbientProbeAbortSignal,
+  isStartupFailure,
+  looksLikeAuthFile,
+  probeCliVersion,
+  readTailOfFile,
+  StderrTail,
+} from '../_shared/driver-utils.js';
 import { withProcessSpawnObserver, type DriverProcessSpawnListener } from '../_shared/driver-process-info.js';
 import {
   AsyncEventQueue,
@@ -33,12 +41,14 @@ import {
   getStartupToolPolicy,
   type McpPermissionServer,
   type PermissionBroker,
+  type PermissionPolicyContext,
   type PooledSessionProcess,
   resolveAdapterBinary,
   SessionProcessPool,
-  type TrustPolicyContext,
+  SteerFallbackError,
 } from '../core/index.js';
 import {
+  type ClaudeResultFrame,
   ClaudeStreamParser,
   claudeFailureMessage,
   usageFromClaudeResult,
@@ -187,9 +197,15 @@ export function buildClaudeTurnPlan(
   const mode = startupPolicy.mode;
 
   const resumeArgs = req.resumeNativeSessionId !== undefined
-    ? buildSafeResumeArgs('claude-code', assertSafeNativeSessionId(req.resumeNativeSessionId))
+    ? [
+        ...buildSafeResumeArgs('claude-code', assertSafeNativeSessionId(req.resumeNativeSessionId)),
+        ...(req.forkSession === true ? ['--fork-session'] : []),
+      ]
     : [];
   const modelArgs = req.model !== undefined ? ['--model', assertSafeCliFlagValue(req.model, 'model')] : [];
+  const effortArgs = req.reasoningEffort !== undefined
+    ? ['--effort', assertSafeCliFlagValue(req.reasoningEffort === 'xhigh' ? 'high' : req.reasoningEffort, 'reasoningEffort')]
+    : [];
   const systemPromptArgs = req.systemPrompt !== undefined && req.systemPrompt.trim().length > 0
     ? ['--append-system-prompt', assertSafeCliFlagValue(req.systemPrompt, 'systemPrompt', { allowLeadingDash: true, allowMultiline: true })]
     : [];
@@ -233,10 +249,13 @@ export function buildClaudeTurnPlan(
     'stream-json',
     '--verbose',
     '--include-partial-messages',
+    // Empirical claude.exe 2.1.332 verification: '--setting-sources ""' disables CLAUDE_CONFIG_DIR/skills,
+    // whereas '--setting-sources user' loads CLAUDE_CONFIG_DIR/skills + settings while ignoring repo project/local .claude/.
     '--setting-sources',
-    '',
+    'user',
     ...resumeArgs,
     ...modelArgs,
+    ...effortArgs,
     ...systemPromptArgs,
     ...mcpConfigArgs,
     ...allowedArgs,
@@ -446,7 +465,7 @@ export class ClaudeCodeDriver {
     const capabilities = this.capabilities;
 
     const probe = await probeCliVersion({ binary: resolved.binary, env, cwd: probeCwd, timeoutMs: opts.timeoutMs });
-    if (!probe.ok) {
+    if (!probe.ok || getAmbientProbeAbortSignal()?.aborted === true) {
       return {
         adapterId: 'claude-code',
         capabilities,
@@ -455,7 +474,7 @@ export class ClaudeCodeDriver {
         version: null,
         authStatus: 'unknown',
         availableModels: [],
-        error: probe.error,
+        error: probe.ok ? 'Probe aborted.' : probe.error,
       };
     }
 
@@ -532,7 +551,15 @@ export class ClaudeCodeDriver {
 
     let handleRef: ManagedProcessHandle | null = null;
     let abortRequested = false;
+    let turnFinished = false;
     let stdinClosedForResult = false;
+    let pendingSteerCount = 0;
+    let inflightSteerWrites = 0;
+    let succeededSteerCount = 0;
+    let receivedResults = 0;
+    let turnResultCommitted = false;
+    let lastConsumedSteerResult: ClaudeResultFrame | null = null;
+    let activeSignalTurnDone: ((kind: 'result' | 'exited') => void) | null = null;
     let abortPromise: Promise<void> | null = null;
     let registeredMcp = false;
     let removeSignalListener: (() => void) | null = null;
@@ -611,6 +638,7 @@ export class ClaudeCodeDriver {
         return;
       }
       settled = true;
+      turnFinished = true;
       // Preserve the [turn_started, terminal] event shape on paths that finalize before the
       // post-spawn push (pre-abort, baseline capture failure, spawn failure).
       pushTurnStartedOnce();
@@ -763,6 +791,7 @@ export class ClaudeCodeDriver {
             binary: plan.binary,
             cwd: plan.cwd,
             model: req.model ?? null,
+            reasoningEffort: req.reasoningEffort ?? null,
             systemPrompt: req.systemPrompt ?? null,
             mcpConfigPath: req.mcpConfigPath ?? null,
             mcpEnabled: plan.mcpEnabled,
@@ -775,15 +804,18 @@ export class ClaudeCodeDriver {
             allowedMcpTools: req.allowedMcpTools ?? [],
             fakeScenario: env['FAKE_CLI_SCENARIO'] ?? null,
             claudeConfigDir: env['CLAUDE_CONFIG_DIR'] ?? null,
+            forkSession: req.forkSession === true,
           },
           configFilePaths: [req.mcpConfigPath],
         });
 
-        let proc = await this.pool.acquire(
-          sessionId,
-          fingerprint,
-          (entry) => resumeId === undefined || entry.nativeSessionId === resumeId,
-        );
+        let proc = req.forkSession === true
+          ? null
+          : await this.pool.acquire(
+              sessionId,
+              fingerprint,
+              (entry) => resumeId === undefined || entry.nativeSessionId === resumeId,
+            );
         const reused = proc !== null;
 
         if (abortRequested || req.signal?.aborted) {
@@ -897,9 +929,11 @@ export class ClaudeCodeDriver {
         const signalTurnDone = (kind: 'result' | 'exited'): void => {
           if (!turnDoneSettled) {
             turnDoneSettled = true;
+            turnResultCommitted = true;
             resolveTurnDone(kind);
           }
         };
+        activeSignalTurnDone = signalTurnDone;
 
         proc.attachSink({
           onStdoutLine: (frame: StdoutLineFrame) => {
@@ -907,6 +941,13 @@ export class ClaudeCodeDriver {
               queue.push(createCanonicalEvent(ev));
             }
             if (parser.snapshot().result !== null) {
+              receivedResults += 1;
+              if (pendingSteerCount > 0) {
+                pendingSteerCount -= 1;
+                lastConsumedSteerResult = parser.consumeSteerResult();
+                return;
+              }
+              lastConsumedSteerResult = null;
               signalTurnDone('result');
             }
           },
@@ -943,6 +984,8 @@ export class ClaudeCodeDriver {
         try {
           const doneKind = proc.exited ? 'exited' : await turnDonePromise;
           clearTurnTimer();
+          activeSignalTurnDone = null;
+          turnFinished = true;
           proc.detachSink();
           handleRef = null;
           this.finalizeMcp(runId, sessionId, registeredMcp);
@@ -1019,6 +1062,7 @@ export class ClaudeCodeDriver {
           finish(outcome.result, outcome.terminal);
         } catch (err) {
           clearTurnTimer();
+          activeSignalTurnDone = null;
           proc.detachSink();
           handleRef = null;
           await this.pool.release(sessionId, proc, false);
@@ -1056,9 +1100,19 @@ export class ClaudeCodeDriver {
             for (const ev of parser.ingest(frame, { runId, sessionId, timestamp: this.now() })) {
               queue.push(createCanonicalEvent(ev));
             }
-            if (!abortRequested && !stdinClosedForResult && parser.snapshot().result !== null) {
-              stdinClosedForResult = true;
-              void spawned.closeStdin().catch(() => {});
+            if (parser.snapshot().result !== null) {
+              receivedResults += 1;
+              if (pendingSteerCount > 0) {
+                pendingSteerCount -= 1;
+                lastConsumedSteerResult = parser.consumeSteerResult();
+                return;
+              }
+              lastConsumedSteerResult = null;
+              turnResultCommitted = true;
+              if (!abortRequested && !stdinClosedForResult) {
+                stdinClosedForResult = true;
+                void spawned.closeStdin().catch(() => {});
+              }
             }
           },
           onOversizedStdoutLine: (_info: OversizedLineInfo) => {
@@ -1104,6 +1158,7 @@ export class ClaudeCodeDriver {
 
       try {
         const exit = await spawned.wait();
+        turnFinished = true;
         const logPath = exit.logPath;
         const stderrPath = exit.stderrPath;
         handleRef = null;
@@ -1140,6 +1195,56 @@ export class ClaudeCodeDriver {
       removeSignalListener = () => signal.removeEventListener('abort', onAbort);
     }
 
+    const doSteer = async (prompt: string): Promise<void> => {
+      if (typeof prompt !== 'string' || prompt.trim().length === 0) {
+        throw new Error('Steer prompt must be a non-empty string.');
+      }
+      const live = handleRef;
+      if (
+        settled ||
+        turnFinished ||
+        abortRequested ||
+        stdinClosedForResult ||
+        turnResultCommitted ||
+        parser.snapshot().result !== null ||
+        live === null
+      ) {
+        throw new SteerFallbackError('Claude Code turn is no longer active for mid-flight steer.');
+      }
+      pendingSteerCount += 1;
+      inflightSteerWrites += 1;
+      try {
+        await live.writeStdin(
+          `${JSON.stringify({ type: 'user', message: { role: 'user', content: prompt } })}\n`,
+        );
+        inflightSteerWrites -= 1;
+        succeededSteerCount += 1;
+      } catch (err) {
+        inflightSteerWrites -= 1;
+        pendingSteerCount = Math.max(0, pendingSteerCount - 1);
+        if (
+          pendingSteerCount === 0 &&
+          inflightSteerWrites === 0 &&
+          lastConsumedSteerResult !== null &&
+          receivedResults >= 1 + succeededSteerCount
+        ) {
+          parser.restoreSteerResult(lastConsumedSteerResult);
+          lastConsumedSteerResult = null;
+          turnResultCommitted = true;
+          if (activeSignalTurnDone !== null) {
+            activeSignalTurnDone('result');
+          } else if (!abortRequested && !stdinClosedForResult) {
+            stdinClosedForResult = true;
+            void live.closeStdin().catch(() => {});
+          }
+        }
+        throw new SteerFallbackError(
+          'Claude Code stdin closed before mid-flight steer could be delivered.',
+          { cause: err },
+        );
+      }
+    };
+
     const handle: DriverTurnHandle = {
       runId,
       sessionId,
@@ -1147,6 +1252,7 @@ export class ClaudeCodeDriver {
       events: queue,
       result: resultPromise,
       abort: doAbort,
+      steer: doSteer,
     };
     this.inFlight.set(runId, { sessionId, abort: doAbort });
     void run();
@@ -1354,7 +1460,7 @@ export class ClaudeCodeDriver {
   // Helpers
   // ---------------------------------------------------------------------------------------
 
-  private trustContextFor(req: DriverTurnRequest, cwd: string): TrustPolicyContext {
+  private trustContextFor(req: DriverTurnRequest, cwd: string): PermissionPolicyContext {
     return {
       cwd,
       trustMode: req.trustMode,

@@ -448,7 +448,7 @@ export function HandoffModal({
                 ) : (
                   plannerEligibleAgents.map((agent) => (
                     <option key={agent.id} value={agent.id}>
-                      {agent.avatar ?? '🤖'} {agent.displayName} ({agent.adapterId})
+                      {agent.monogram ? `[${agent.monogram}] ` : ''}{agent.displayName} ({agent.adapterId})
                     </option>
                   ))
                 )}

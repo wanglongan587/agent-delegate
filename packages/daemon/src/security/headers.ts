@@ -55,6 +55,12 @@ const CONTROL_OR_WHITESPACE_REGEX = /[\s\x00-\x1f\x7f]/;
 const FORBIDDEN_ENCODED_PATH_CHARS_REGEX = /%(?:2f|5c|00)/i;
 const CONTROL_CHAR_REGEX = /[\x00-\x1f\x7f]/;
 
+export const TAURI_ALLOWED_ORIGINS = [
+  'http://tauri.localhost',
+  'https://tauri.localhost',
+  'tauri://localhost',
+] as const;
+
 function assertValidBoundPort(boundPort: number): void {
   if (!Number.isSafeInteger(boundPort) || boundPort < 1 || boundPort > 65535) {
     throw new LoopbackSecurityError(
@@ -169,6 +175,7 @@ export function buildAllowedOrigins(
     `http://127.0.0.1:${boundPort}`,
     `http://localhost:${boundPort}`,
     `http://[::1]:${boundPort}`,
+    ...TAURI_ALLOWED_ORIGINS,
   ]);
   if (boundPort === 80) {
     origins.add('http://127.0.0.1');

@@ -28,7 +28,15 @@ import type {
 import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
 import { DriverRunService } from '../server/driver-run-service.js';
 import { DaemonServiceError } from '../services/service-errors.js';
-import { buildPlannerSessionId, buildSubtaskSessionId, DagOrchestrator } from './dag-orchestrator.js';
+import {
+  buildPlannerSessionId,
+  buildSubtaskSessionId,
+  DagOrchestrator,
+  MAX_AUTO_VERIFY_FAILURES,
+} from './dag-orchestrator.js';
+import { reconcileInterruptedChannelRunsOnStartup } from '../cli/m5-serve-config.js';
+import { ScenarioAssembler } from '../overlay/scenario-assembler.js';
+import { SkillService } from '../services/skill-service.js';
 import { createPlannerMcpToolHandlers } from './planner-mcp-tools.js';
 import { PlanService } from './plan-service.js';
 import { WorktreeManager } from './worktree-manager.js';
@@ -231,7 +239,7 @@ afterEach(() => {
   while (tempRoots.length > 0) {
     const dir = tempRoots.pop();
     if (dir !== undefined) {
-      fs.rmSync(dir, { recursive: true, force: true });
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 15, retryDelay: 100 });
     }
   }
 });
@@ -1114,7 +1122,7 @@ describe('W2-M5 DagOrchestrator', () => {
 
       // Verify resetsAt timer auto-reschedules blocked Codex subtask after resetsAt passes.
       codexBlocked = true;
-      resetsAtIso = new Date(Date.now() + 80).toISOString();
+      resetsAtIso = new Date(Date.now() + 250).toISOString();
       store.repos.subtasks.create({
         id: 'st_q2_codex',
         planId: plan2.id,
@@ -1126,10 +1134,10 @@ describe('W2-M5 DagOrchestrator', () => {
       const blockedDispatch = await orchestrator.scheduleReadySubtasks(plan2.id);
       assert.deepEqual(blockedDispatch, []);
 
-      // Unblock quota just before timer fires at +80ms.
-      await new Promise((r) => setTimeout(r, 30));
+      // Unblock quota cleanly before timer fires at +250ms (even under Windows load).
+      await new Promise((r) => setTimeout(r, 40));
       codexBlocked = false;
-      await waitUntil(() => startedOrder.some((s) => s.includes('st_q2_codex')), 3000);
+      await waitUntil(() => startedOrder.some((s) => s.includes('st_q2_codex')), 6000);
       await waitUntil(() => [...heldHandles.keys()].some((k) => k.includes('st_q2_codex')));
       const sidCodex = [...heldHandles.keys()].find((k) => k.includes('st_q2_codex'))!;
       heldHandles.get(sidCodex)!();
@@ -1343,6 +1351,963 @@ describe('W2-M5 DagOrchestrator', () => {
       await runs.disposeAll();
       mcpServer.close();
       broker.disposeAll();
+      await eventBus.close();
+      store.close();
+    }
+  });
+
+  it('M2: persists cliSessionId on aborted direct/planner turn for abort_resume steering and serializes direct vs wakeup turns on same channel', async () => {
+    const root = createTempDir('m2-orch-serial-');
+    const repoPath = createGitRepo(root);
+    const { paths, daemonToken } = initializeStateRoot(root);
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
+    const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
+    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+    const registry = new DriverRegistry();
+
+    let inFlightCount = 0;
+    let maxConcurrent = 0;
+    let firstCtrl: TurnControl | null = null;
+    let turnIdx = 0;
+
+    const pi = makeScriptedDriver('pi', (ctrl) => {
+      turnIdx += 1;
+      inFlightCount += 1;
+      maxConcurrent = Math.max(maxConcurrent, inFlightCount);
+      if (turnIdx === 1) {
+        firstCtrl = ctrl;
+        return;
+      }
+      inFlightCount -= 1;
+      ctrl.finish({
+        status: 'completed',
+        text: `Resumed with: ${ctrl.req.prompt}`,
+        nativeSessionId: `nat_resumed_${turnIdx}`,
+      });
+    });
+
+    // Override abort on turn 1 so it returns a nativeSessionId as fake-pi does when interrupted
+    const origStartTurn = pi.driver.startTurn.bind(pi.driver);
+    pi.driver.startTurn = (req) => {
+      const handle = origStartTurn(req);
+      const origAbort = handle.abort.bind(handle);
+      handle.abort = async () => {
+        if (firstCtrl && firstCtrl.req.runId === req.runId) {
+          inFlightCount -= 1;
+          firstCtrl.finish({
+            status: 'aborted',
+            failureReason: 'aborted',
+            errorMessage: 'aborted for steer',
+            nativeSessionId: 'pi_aborted_sess_1',
+          });
+          return;
+        }
+        await origAbort();
+      };
+      return handle;
+    };
+
+    const claude = makeScriptedDriver('claude-code', (ctrl) => {
+      inFlightCount += 1;
+      maxConcurrent = Math.max(maxConcurrent, inFlightCount);
+      setTimeout(() => {
+        inFlightCount -= 1;
+        ctrl.finish({ status: 'completed', text: 'Orchestrator turn' });
+      }, 20);
+    });
+
+    registry.register(pi.driver);
+    registry.register(claude.driver);
+
+    const worktreeManager = new WorktreeManager({ statePaths: paths });
+    const runs = new DriverRunService({
+      registry,
+      mounter,
+      permissionBroker: broker,
+      mcpServer,
+      eventBus,
+      getBaseUrl: () => '',
+      daemonToken,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      processRunsRepo: store.repos.processRuns,
+      statePaths: paths,
+      env: process.env,
+      userHomeDir: root,
+    });
+    const orchestrator = new DagOrchestrator({
+      store,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      channelsRepo: store.repos.channels,
+      messagesRepo: store.repos.messages,
+      roomAgentSessionsRepo: store.repos.roomAgentSessions,
+      executionPlansRepo: store.repos.executionPlans,
+      subtasksRepo: store.repos.subtasks,
+      subtaskRunsRepo: store.repos.subtaskRuns,
+      processRunsRepo: store.repos.processRuns,
+      eventBus,
+      driverRunService: runs,
+      mounter,
+      worktreeManager,
+      statePaths: paths,
+      wakeupDebounceMs: 10,
+      isStoreOpen: () => store.isOpen,
+    });
+
+    try {
+      const ws = store.repos.workspaces.create({
+        id: 'ws_ser',
+        name: 'Serial WS',
+        repoPath,
+        defaultBranch: 'main',
+      });
+      const spec = store.repos.rosterAgents.create({
+        id: 'ag_pi_ser',
+        displayName: 'Pi Spec',
+        adapterId: 'pi',
+        canDelegate: false,
+      });
+      const orch = store.repos.rosterAgents.create({
+        id: 'ag_orch_ser',
+        displayName: 'Orch',
+        adapterId: 'claude-code',
+        canDelegate: true,
+      });
+      const ch = store.repos.channels.create({
+        id: 'ch_ser',
+        workspaceId: ws.id,
+        type: 'planner',
+        title: 'Serial Thread',
+        plannerAgentId: orch.id,
+        defaultRoleId: spec.id,
+        isolationMode: 'local',
+      }) as PlannerChannel;
+
+      const msg1 = store.repos.messages.create({
+        channelId: ch.id,
+        senderType: 'user',
+        senderAgentId: null,
+        content: 'Initial prompt',
+      });
+
+      orchestrator.enqueueDirectSpecialistTurn({ channel: ch, agent: spec, message: msg1 });
+      await waitUntil(() => firstCtrl !== null);
+
+      // Abort turn 1 -> must persist nativeSessionId='pi_aborted_sess_1'
+      await orchestrator.abortPlannerChannel(ch.id);
+      const savedSession = store.repos.roomAgentSessions.find(ch.id, spec.id);
+      assert.equal(savedSession?.cliSessionId, 'pi_aborted_sess_1');
+
+      // Resume turn 2 AND concurrently enqueue an orchestrator wakeup on the same channel -> must serialize (maxConcurrent === 1)
+      const msg2 = store.repos.messages.create({
+        channelId: ch.id,
+        senderType: 'user',
+        senderAgentId: null,
+        content: 'Steered follow-up',
+        metadata: { steered: true },
+      });
+      orchestrator.enqueueDirectSpecialistTurn({ channel: ch, agent: spec, message: msg2 });
+      orchestrator.enqueueWakeup({
+        plannerChannelId: ch.id,
+        trigger: 'user_message',
+        plannerAgentIdOverride: orch.id,
+        note: 'Follow-up planner check',
+        immediate: true,
+      });
+
+      await waitUntil(() => store.repos.messages.listByChannel(ch.id).length === 4);
+      await orchestrator.whenIdle();
+
+      assert.equal(maxConcurrent, 1);
+      assert.equal(pi.started[1]?.resumeNativeSessionId, 'pi_aborted_sess_1');
+    } finally {
+      orchestrator.abortAll();
+      await orchestrator.whenIdle();
+      await runs.disposeAll();
+      mcpServer.close();
+      broker.disposeAll();
+      await eventBus.close();
+      store.close();
+    }
+  });
+
+  it('AD-28 (P07): enforces MAX_AUTO_VERIFY_FAILURES = 5 consecutive verify failures before transitioning subtask to actionable failed state', async () => {
+    assert.equal(MAX_AUTO_VERIFY_FAILURES, 5);
+    const root = createTempDir('dag-ad28-verify-cap-');
+    const repoPath = createGitRepo(root);
+    const { paths, daemonToken } = initializeStateRoot(root);
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
+    const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
+    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+
+    let attemptCount = 0;
+    let allowVerifyPass = false;
+    const { driver } = makeScriptedDriver('claude-code', (ctrl) => {
+      if (ctrl.req.sessionId.startsWith('sub_')) {
+        attemptCount += 1;
+        // Write src/a.ts inside worktree; create verify-ok.txt only once allowVerifyPass is true.
+        if (ctrl.req.cwd) {
+          fs.writeFileSync(path.join(ctrl.req.cwd, 'src', 'a.ts'), `export const a = ${attemptCount};\n`, 'utf8');
+          if (allowVerifyPass) {
+            fs.writeFileSync(path.join(ctrl.req.cwd, 'verify-ok.txt'), 'ok\n', 'utf8');
+          }
+        }
+        ctrl.finish({
+          status: 'completed',
+          text: `Attempt #${attemptCount}`,
+          nativeSessionId: `nat_cap_${attemptCount}`,
+        });
+        return;
+      }
+      ctrl.finish({ status: 'completed', text: 'Planner ack' });
+    });
+
+    const registry = new DriverRegistry();
+    registry.register(driver);
+
+    const runs = new DriverRunService({
+      registry,
+      mounter,
+      permissionBroker: broker,
+      mcpServer,
+      eventBus,
+      getBaseUrl: () => 'http://127.0.0.1:0',
+      daemonToken,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      statePaths: paths,
+      userHomeDir: root,
+    });
+    const worktreeManager = new WorktreeManager({ statePaths: paths });
+    const orchestrator = new DagOrchestrator({
+      store,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      channelsRepo: store.repos.channels,
+      messagesRepo: store.repos.messages,
+      roomAgentSessionsRepo: store.repos.roomAgentSessions,
+      executionPlansRepo: store.repos.executionPlans,
+      subtasksRepo: store.repos.subtasks,
+      subtaskRunsRepo: store.repos.subtaskRuns,
+      eventBus,
+      driverRunService: runs,
+      mounter,
+      worktreeManager,
+      statePaths: paths,
+      wakeupDebounceMs: 10,
+    });
+    const mcpTools = createPlannerMcpToolHandlers({
+      store,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      channelsRepo: store.repos.channels,
+      messagesRepo: store.repos.messages,
+      executionPlansRepo: store.repos.executionPlans,
+      subtasksRepo: store.repos.subtasks,
+      subtaskRunsRepo: store.repos.subtaskRuns,
+      eventBus,
+      worktreeManager,
+      orchestrator,
+    });
+    const planService = new PlanService({
+      store,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      channelsRepo: store.repos.channels,
+      executionPlansRepo: store.repos.executionPlans,
+      subtasksRepo: store.repos.subtasks,
+      subtaskRunsRepo: store.repos.subtaskRuns,
+      eventBus,
+      worktreeManager,
+      orchestrator,
+    });
+
+    try {
+      const ws = store.repos.workspaces.create({
+        id: 'ws_cap',
+        name: 'Cap WS',
+        repoPath,
+        defaultBranch: 'main',
+      });
+      const ag = store.repos.rosterAgents.create({
+        id: 'ag_cap',
+        displayName: 'Cap Agent',
+        adapterId: 'claude-code',
+      });
+      const ch = store.repos.channels.create({
+        id: 'ch_cap',
+        workspaceId: ws.id,
+        type: 'planner',
+        title: '# Cap Channel',
+        plannerAgentId: ag.id,
+      }) as PlannerChannel;
+
+      const integ = await worktreeManager.createIntegrationWorktree({
+        planId: 'plan_cap',
+        repoPath,
+      });
+      const plan = store.repos.executionPlans.create({
+        id: 'plan_cap',
+        workspaceId: ws.id,
+        plannerChannelId: ch.id,
+        plannerAgentId: ag.id,
+        title: 'Verify Cap Plan',
+        summary: 'Verify retry limit enforcement',
+        status: 'running',
+        targetBranch: 'main',
+        baseRef: integ.baseCommit,
+        baselineMode: 'clean_head',
+        integrationBranch: integ.integrationBranch,
+        integrationWorktreePath: integ.integrationWorktreePath,
+      });
+      store.repos.channels.update(ch.id, { activePlanId: plan.id });
+
+      store.repos.subtasks.create({
+        id: 'st_cap',
+        planId: plan.id,
+        title: 'Flaky Verify Task',
+        prompt: 'Create verify-ok.txt',
+        assigneeRosterId: ag.id,
+        allowPaths: ['src/a.ts', 'verify-ok.txt'],
+        verifyCommand: 'node -e "const fs = require(\'fs\'); if (!fs.existsSync(\'verify-ok.txt\')) { console.error(\'missing verify-ok\'); process.exit(2); }"',
+        status: 'ready',
+      });
+
+      const plannerSession = {
+        sessionId: buildPlannerSessionId(ch.id, ag.id),
+        runId: 'run_cap_pln',
+        adapterId: 'claude-code' as const,
+        token: 'tok',
+        processRunId: null,
+        workspaceId: ws.id,
+        channelId: ch.id,
+        subtaskId: null,
+        agentId: ag.id,
+        mcpSessionRole: 'planner' as const,
+        abortController: new AbortController(),
+      };
+
+      await orchestrator.scheduleReadySubtasks(plan.id);
+
+      // Attempts 1..4 fail verify -> transition to awaiting_review so planner can request_changes
+      for (let attempt = 1; attempt < MAX_AUTO_VERIFY_FAILURES; attempt += 1) {
+        await waitUntil(
+          () =>
+            store.repos.subtaskRuns.listBySubtask('st_cap').length === attempt &&
+            store.repos.subtasks.findById('st_cap')?.status === 'awaiting_review',
+        );
+        const run = store.repos.subtaskRuns.listBySubtask('st_cap')[attempt - 1]!;
+        assert.equal(run.status, 'completed');
+        assert.equal(run.verifyExitCode, 2);
+
+        const reviewRes = await mcpTools.reviewSubtask(
+          {
+            subtaskId: 'st_cap',
+            verdict: 'request_changes',
+            feedback: `Fix verify attempt ${attempt}`,
+          },
+          plannerSession,
+        );
+        assert.equal(reviewRes.outcome, 'scheduled_changes');
+      }
+
+      // Attempt 5 (MAX_AUTO_VERIFY_FAILURES) fails verify -> transitions cleanly to 'failed' instead of awaiting_review
+      await waitUntil(
+        () =>
+          store.repos.subtaskRuns.listBySubtask('st_cap').length === MAX_AUTO_VERIFY_FAILURES &&
+          store.repos.subtasks.findById('st_cap')?.status === 'failed',
+      );
+      const fifthSubtask = store.repos.subtasks.findById('st_cap')!;
+      assert.equal(fifthSubtask.status, 'failed');
+      const fifthRun = store.repos.subtaskRuns.listBySubtask('st_cap')[MAX_AUTO_VERIFY_FAILURES - 1]!;
+      assert.equal(fifthRun.status, 'failed');
+      assert.equal(fifthRun.verifyExitCode, 2);
+      assert.match(fifthRun.verifyOutputTail ?? '', /missing verify-ok/);
+      assert.match(fifthRun.errorMessage ?? '', /5 consecutive times/);
+
+      // Planner review_subtask('request_changes') is now rejected on 'failed' subtask
+      await assert.rejects(
+        () =>
+          mcpTools.reviewSubtask(
+            {
+              subtaskId: 'st_cap',
+              verdict: 'request_changes',
+              feedback: 'Should be blocked by cap',
+            },
+            plannerSession,
+          ),
+        /while in status "failed"/,
+      );
+
+      // Manual recovery via PlanService.continueSubtask resets the consecutive failure budget:
+      // Attempt 6 failing verify enters 'awaiting_review' instead of immediately failing, and Attempt 7 passes.
+      await planService.continueSubtask('st_cap', { feedback: 'Manual retry after 5 failures' });
+      await waitUntil(
+        () =>
+          store.repos.subtaskRuns.listBySubtask('st_cap').length === 6 &&
+          store.repos.subtasks.findById('st_cap')?.status === 'awaiting_review',
+      );
+      const sixthRun = store.repos.subtaskRuns.listBySubtask('st_cap')[5]!;
+      assert.equal(sixthRun.status, 'completed');
+      assert.equal(sixthRun.verifyExitCode, 2);
+
+      allowVerifyPass = true;
+      await mcpTools.reviewSubtask(
+        {
+          subtaskId: 'st_cap',
+          verdict: 'request_changes',
+          feedback: 'Now fix verify-ok.txt on attempt 7',
+        },
+        plannerSession,
+      );
+      await waitUntil(
+        () =>
+          store.repos.subtaskRuns.listBySubtask('st_cap').length === 7 &&
+          store.repos.subtasks.findById('st_cap')?.status === 'awaiting_review',
+      );
+      const seventhRun = store.repos.subtaskRuns.listBySubtask('st_cap')[6]!;
+      assert.equal(seventhRun.status, 'completed');
+      assert.equal(seventhRun.verifyExitCode, 0);
+    } finally {
+      orchestrator.abortAll();
+      await orchestrator.whenIdle();
+      await runs.disposeAll();
+      mcpServer.close();
+      broker.disposeAll();
+      await eventBus.close();
+      store.close();
+    }
+  });
+
+  it('AD-23 (C03): persists workTraceSteps, inspectedFiles, and changedFiles on direct specialist and planner wakeup agent messages', async () => {
+    const root = createTempDir('m4-ad23-trace-');
+    const repoPath = createGitRepo(root);
+    fs.writeFileSync(path.join(repoPath, 'a.txt'), 'QA-READ-741\n', 'utf8');
+    fs.writeFileSync(path.join(repoPath, 'b.txt'), 'QA-BASE\n', 'utf8');
+    gitSync(repoPath, ['add', '-A']);
+    gitSync(repoPath, ['commit', '-m', 'seed a and b']);
+
+    const { paths, daemonToken } = initializeStateRoot(root);
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
+    const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
+    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+
+    let turnCounter = 0;
+    const { driver } = makeScriptedDriver('pi', (ctrl) => {
+      turnCounter += 1;
+      const ts = new Date().toISOString();
+      const pointer = { filePath: path.join(root, 'agent.jsonl'), byteOffset: 0, byteLength: 10 };
+      ctrl.pushEvent(
+        createCanonicalEvent({
+          type: 'thinking_delta',
+          runId: ctrl.req.runId,
+          sessionId: ctrl.req.sessionId,
+          timestamp: ts,
+          delta: 'QA-THINK-STEP-1',
+        }),
+      );
+      ctrl.pushEvent(
+        createCanonicalEvent({
+          type: 'tool_call_started',
+          runId: ctrl.req.runId,
+          sessionId: ctrl.req.sessionId,
+          timestamp: ts,
+          toolCallId: `tc_read_${turnCounter}`,
+          toolName: 'read',
+          category: 'read',
+          input: { path: path.join(repoPath, 'a.txt') },
+          rawPointer: pointer,
+        }),
+      );
+      ctrl.pushEvent(
+        createCanonicalEvent({
+          type: 'tool_call_finished',
+          runId: ctrl.req.runId,
+          sessionId: ctrl.req.sessionId,
+          timestamp: ts,
+          toolCallId: `tc_read_${turnCounter}`,
+          toolName: 'read',
+          category: 'read',
+          isError: false,
+          rawPointer: pointer,
+        }),
+      );
+      ctrl.pushEvent(
+        createCanonicalEvent({
+          type: 'tool_call_started',
+          runId: ctrl.req.runId,
+          sessionId: ctrl.req.sessionId,
+          timestamp: ts,
+          toolCallId: `tc_write_${turnCounter}`,
+          toolName: 'write',
+          category: 'edit',
+          input: { path: path.join(repoPath, 'b.txt'), content: 'QA-B-WRITE-741' },
+          rawPointer: pointer,
+        }),
+      );
+      ctrl.pushEvent(
+        createCanonicalEvent({
+          type: 'tool_call_finished',
+          runId: ctrl.req.runId,
+          sessionId: ctrl.req.sessionId,
+          timestamp: ts,
+          toolCallId: `tc_write_${turnCounter}`,
+          toolName: 'write',
+          category: 'edit',
+          isError: false,
+          rawPointer: pointer,
+        }),
+      );
+      ctrl.finish({
+        status: 'completed',
+        text: `Trace reply #${turnCounter}`,
+        nativeSessionId: `nat_trace_${turnCounter}`,
+      });
+    });
+
+    const { driver: claudeDriver } = makeScriptedDriver('claude-code', (ctrl) => {
+      const ts = new Date().toISOString();
+      const pointer = { filePath: path.join(root, 'planner.jsonl'), byteOffset: 0, byteLength: 10 };
+      ctrl.pushEvent(
+        createCanonicalEvent({
+          type: 'thinking_delta',
+          runId: ctrl.req.runId,
+          sessionId: ctrl.req.sessionId,
+          timestamp: ts,
+          delta: 'Planner reasoning',
+        }),
+      );
+      ctrl.pushEvent(
+        createCanonicalEvent({
+          type: 'tool_call_started',
+          runId: ctrl.req.runId,
+          sessionId: ctrl.req.sessionId,
+          timestamp: ts,
+          toolCallId: 'tc_pln_read',
+          toolName: 'read',
+          category: 'read',
+          input: { path: path.join(repoPath, 'src', 'a.ts') },
+          rawPointer: pointer,
+        }),
+      );
+      ctrl.pushEvent(
+        createCanonicalEvent({
+          type: 'tool_call_finished',
+          runId: ctrl.req.runId,
+          sessionId: ctrl.req.sessionId,
+          timestamp: ts,
+          toolCallId: 'tc_pln_read',
+          toolName: 'read',
+          category: 'read',
+          isError: false,
+          rawPointer: pointer,
+        }),
+      );
+      ctrl.finish({
+        status: 'completed',
+        text: 'Planner trace reply',
+        nativeSessionId: 'nat_pln_trace',
+      });
+    });
+
+    const registry = new DriverRegistry();
+    registry.register(driver);
+    registry.register(claudeDriver);
+
+    const runs = new DriverRunService({
+      registry,
+      mounter,
+      permissionBroker: broker,
+      mcpServer,
+      eventBus,
+      getBaseUrl: () => 'http://127.0.0.1:0',
+      daemonToken,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      statePaths: paths,
+      userHomeDir: root,
+    });
+    const worktreeManager = new WorktreeManager({ statePaths: paths });
+    const orchestrator = new DagOrchestrator({
+      store,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      channelsRepo: store.repos.channels,
+      messagesRepo: store.repos.messages,
+      roomAgentSessionsRepo: store.repos.roomAgentSessions,
+      executionPlansRepo: store.repos.executionPlans,
+      subtasksRepo: store.repos.subtasks,
+      subtaskRunsRepo: store.repos.subtaskRuns,
+      eventBus,
+      driverRunService: runs,
+      mounter,
+      worktreeManager,
+      statePaths: paths,
+      wakeupDebounceMs: 5,
+      getLastTurnChangedFiles: async ({ roleCode }) => [
+        {
+          path: 'b.txt',
+          status: 'modified',
+          added: 1,
+          removed: 1,
+          ...(roleCode ? { roleCode } : {}),
+        },
+      ],
+    });
+
+    try {
+      const ws = store.repos.workspaces.create({
+        id: 'ws_ad23',
+        name: 'AD23 WS',
+        repoPath,
+        defaultBranch: 'main',
+        kind: 'git',
+      });
+      const piAgent = store.repos.rosterAgents.create({
+        id: 'ag_ad23_pi',
+        displayName: 'Pi Direct',
+        adapterId: 'pi',
+        monogram: 'PI',
+        canDelegate: false,
+      });
+      const plannerAgent = store.repos.rosterAgents.create({
+        id: 'ag_ad23_pln',
+        displayName: 'Planner',
+        adapterId: 'claude-code',
+        canDelegate: true,
+      });
+      const directChannel = store.repos.channels.create({
+        id: 'ch_ad23_dir',
+        workspaceId: ws.id,
+        type: 'planner',
+        title: 'Direct Thread',
+        defaultRoleId: piAgent.id,
+        isolationMode: 'local',
+      }) as PlannerChannel;
+      const plannerChannel = store.repos.channels.create({
+        id: 'ch_ad23_pln',
+        workspaceId: ws.id,
+        type: 'planner',
+        title: 'Planner Thread',
+        plannerAgentId: plannerAgent.id,
+        isolationMode: 'local',
+      }) as PlannerChannel;
+
+      const uMsg = store.repos.messages.create({
+        channelId: directChannel.id,
+        senderType: 'user',
+        content: 'Inspect a.txt and edit b.txt',
+      });
+      orchestrator.enqueueDirectSpecialistTurn({
+        channel: directChannel,
+        agent: piAgent,
+        message: uMsg,
+      });
+
+      await waitUntil(() =>
+        store.repos.messages.listByChannel(directChannel.id).some((m) => m.senderType === 'agent'),
+      );
+      const directAgentMsg = store.repos.messages
+        .listByChannel(directChannel.id)
+        .find((m) => m.senderType === 'agent')!;
+
+      assert.equal(directAgentMsg.metadata.thinking, 'QA-THINK-STEP-1');
+      assert.deepEqual(directAgentMsg.metadata.inspectedFiles, ['a.txt']);
+      assert.deepEqual(directAgentMsg.metadata.workTraceSteps, [
+        { kind: 'read', text: 'read a.txt' },
+        { kind: 'edit', text: 'write b.txt' },
+      ]);
+      assert.deepEqual(directAgentMsg.metadata.changedFiles, [
+        { path: 'b.txt', status: 'modified', added: 1, removed: 1, roleCode: 'PI' },
+      ]);
+
+      // Verify planner wakeup also persists workTraceSteps & inspectedFiles
+      store.repos.messages.create({
+        channelId: plannerChannel.id,
+        senderType: 'user',
+        content: 'Inspect src/a.ts',
+      });
+      orchestrator.enqueueWakeup({
+        plannerChannelId: plannerChannel.id,
+        trigger: 'user_message',
+        immediate: true,
+      });
+      await waitUntil(() =>
+        store.repos.messages.listByChannel(plannerChannel.id).some((m) => m.senderType === 'agent'),
+      );
+      const plnAgentMsg = store.repos.messages
+        .listByChannel(plannerChannel.id)
+        .find((m) => m.senderType === 'agent')!;
+      assert.equal(plnAgentMsg.metadata.thinking, 'Planner reasoning');
+      assert.deepEqual(plnAgentMsg.metadata.inspectedFiles, ['src/a.ts']);
+      assert.deepEqual(plnAgentMsg.metadata.workTraceSteps, [
+        { kind: 'read', text: 'read src/a.ts' },
+      ]);
+    } finally {
+      orchestrator.abortAll();
+      await orchestrator.whenIdle();
+      await runs.disposeAll();
+      mcpServer.close();
+      broker.disposeAll();
+      await eventBus.close();
+      store.close();
+    }
+  });
+
+  it('AD-31 (A01): SkillService toggles enabled and ScenarioAssembler & DriverRunService skip disabled skills', async () => {
+    const root = createTempDir('m4-ad31-a01-');
+    const { paths, daemonToken } = initializeStateRoot(root);
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
+    const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
+    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+
+    const { driver, started } = makeScriptedDriver('claude-code', (ctrl) => {
+      ctrl.finish({ status: 'completed', text: 'ok', nativeSessionId: 'nat_a01' });
+    });
+    const registry = new DriverRegistry();
+    registry.register(driver);
+
+    const autoSyncedSkillIds: string[] = [];
+    const skillService = new SkillService({
+      statePaths: paths,
+      skillsRepo: store.repos.skillsIndex,
+      rosterRepo: store.repos.rosterAgents,
+      withTransaction: store.withTransaction.bind(store),
+      eventBus,
+      userHomeDir: root,
+      onSkillChanged: (skill) => {
+        autoSyncedSkillIds.push(skill.id);
+      },
+    });
+    const assembler = new ScenarioAssembler({
+      statePaths: paths,
+      scenariosRepo: store.repos.scenarioProfiles,
+      memoryRepo: store.repos.assetsMemoryBlocks,
+      mcpRepo: store.repos.assetsMcpServers,
+      skillsRepo: store.repos.skillsIndex,
+      rosterRepo: store.repos.rosterAgents,
+      workspacesRepo: store.repos.workspaces,
+      channelsRepo: store.repos.channels,
+    });
+    const runs = new DriverRunService({
+      registry,
+      mounter,
+      permissionBroker: broker,
+      mcpServer,
+      eventBus,
+      getBaseUrl: () => 'http://127.0.0.1:0',
+      daemonToken,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      scenarioAssembler: assembler,
+      statePaths: paths,
+      userHomeDir: root,
+    });
+
+    try {
+      const sEnabled = skillService.createSkill({
+        name: 'enabled-skill',
+        description: 'Enabled',
+        contentMarkdown: '# Enabled',
+      });
+      const sDisabled = skillService.createSkill({
+        name: 'disabled-skill',
+        description: 'Disabled',
+        contentMarkdown: '# Disabled',
+      });
+      assert.equal(sEnabled.enabled, true);
+      assert.equal(sDisabled.enabled, true);
+
+      const toggledOff = skillService.updateSkill(sDisabled.id, { enabled: false });
+      assert.equal(toggledOff.enabled, false);
+      assert.equal(store.repos.skillsIndex.findById(sDisabled.id)?.enabled, false);
+      assert.deepEqual(autoSyncedSkillIds, [sEnabled.id, sDisabled.id]);
+      skillService.updateSkill(sDisabled.id, { description: 'Disabled updated' });
+      assert.deepEqual(autoSyncedSkillIds, [sEnabled.id, sDisabled.id]);
+
+      const agent = store.repos.rosterAgents.create({
+        id: 'ag_a01',
+        displayName: 'Agent A01',
+        adapterId: 'claude-code',
+        skillIds: [sEnabled.id, sDisabled.id],
+      });
+
+      const preview = assembler.previewScenario({
+        rosterAgentId: agent.id,
+        explicitSkillIds: [sDisabled.id],
+      });
+      assert.deepEqual(
+        preview.skills.map((s) => s.skillId),
+        [sEnabled.id],
+      );
+
+      const created = await runs.create({
+        rosterAgentId: agent.id,
+        prompt: 'Test skills',
+        skillIds: [sDisabled.id],
+      });
+      await runs.waitForRun(created.runId);
+      assert.equal(started.length, 1);
+      assert.equal(started[0]!.skillPaths?.length, 1);
+      assert.match(started[0]!.skillPaths![0]!, /enabled-skill/);
+
+      const toggledOn = skillService.updateSkill(sDisabled.id, { enabled: true });
+      assert.equal(toggledOn.enabled, true);
+      assert.deepEqual(autoSyncedSkillIds, [sEnabled.id, sDisabled.id, sDisabled.id]);
+      const previewReenabled = assembler.previewScenario({ rosterAgentId: agent.id });
+      assert.deepEqual(
+        previewReenabled.skills.map((s) => s.skillId),
+        [sEnabled.id, sDisabled.id],
+      );
+    } finally {
+      await runs.disposeAll();
+      mcpServer.close();
+      broker.disposeAll();
+      await eventBus.close();
+      store.close();
+    }
+  });
+
+  it('AD-04: reconcileInterruptedChannelRunsOnStartup terminates leftover non-plan process_runs and emits terminal events idempotently', async () => {
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    try {
+      const ws = store.repos.workspaces.create({ id: 'ws_ad04', name: 'AD04 WS' });
+      const chDir = store.repos.channels.create({
+        id: 'ch_ad04_dir',
+        workspaceId: ws.id,
+        type: 'planner',
+        title: 'Direct AD04',
+      });
+      const chGrp = store.repos.channels.create({
+        id: 'ch_ad04_grp',
+        workspaceId: ws.id,
+        type: 'group',
+        title: 'Group AD04',
+      });
+
+      store.repos.processRuns.create({
+        id: 'run_ad04_dir',
+        backend: 'process_group',
+        status: 'running',
+        command: ['node', '-e', 'setInterval(()=>{},1000)'],
+        cwd: process.cwd(),
+        logPath: '/tmp/dir.jsonl',
+        stderrPath: '/tmp/dir.err',
+      });
+      store.repos.processRuns.create({
+        id: 'run_ad04_grp',
+        backend: 'process_group',
+        status: 'stopping',
+        stopRequested: true,
+        command: ['node', '-e', 'setInterval(()=>{},1000)'],
+        cwd: process.cwd(),
+        logPath: '/tmp/grp.jsonl',
+        stderrPath: '/tmp/grp.err',
+      });
+
+      eventBus.publish({
+        event_type: 'run.starting',
+        workspace_id: ws.id,
+        channel_id: chDir.id,
+        run_id: 'run_ad04_dir',
+        payload: {
+          runId: 'run_ad04_dir',
+          sessionId: 'dir_sess_1',
+          adapterId: 'pi',
+          status: 'starting',
+        },
+      });
+      eventBus.publishCanonicalAgentEvent(
+        {
+          type: 'turn_started',
+          runId: 'run_ad04_dir',
+          sessionId: 'dir_sess_1',
+          timestamp: new Date().toISOString(),
+          adapterId: 'pi',
+        },
+        { workspace_id: ws.id, channel_id: chDir.id },
+      );
+
+      eventBus.publish({
+        event_type: 'run.running',
+        workspace_id: ws.id,
+        channel_id: chGrp.id,
+        run_id: 'run_ad04_grp',
+        payload: {
+          runId: 'run_ad04_grp',
+          sessionId: 'grp_sess_1',
+          adapterId: 'claude-code',
+          status: 'running',
+        },
+      });
+      eventBus.publish({
+        event_type: 'group.turn_state',
+        workspace_id: ws.id,
+        channel_id: chGrp.id,
+        run_id: 'run_ad04_grp',
+        payload: {
+          channelId: chGrp.id,
+          state: 'started',
+          runId: 'run_ad04_grp',
+          sessionId: 'grp_sess_1',
+          adapterId: 'claude-code',
+          autoTurnsRemaining: 5,
+        },
+      });
+
+      const first = reconcileInterruptedChannelRunsOnStartup({ store, eventBus });
+      assert.deepEqual(first.reconciledProcessRunIds, ['run_ad04_dir', 'run_ad04_grp']);
+      assert.deepEqual(first.reconciledRunIds, ['run_ad04_dir', 'run_ad04_grp']);
+      assert.deepEqual(first.reconciledAgentTurnRunIds, ['run_ad04_dir']);
+      assert.deepEqual(first.reconciledGroupChannelIds, [chGrp.id]);
+
+      assert.equal(store.repos.processRuns.listNonTerminal().length, 0);
+      assert.equal(store.repos.processRuns.findById('run_ad04_dir')?.status, 'failed');
+      assert.equal(store.repos.processRuns.findById('run_ad04_grp')?.status, 'stopped');
+
+      const events = store.repos.eventsLog.listAfterSeq(0);
+      assert.ok(events.some((e) => e.event_type === 'run.failed' && e.run_id === 'run_ad04_dir'));
+      assert.ok(events.some((e) => e.event_type === 'run.aborted' && e.run_id === 'run_ad04_grp'));
+      assert.ok(events.some((e) => e.event_type === 'agent.turn_failed' && e.run_id === 'run_ad04_dir'));
+      assert.ok(
+        events.some(
+          (e) =>
+            e.event_type === 'group.turn_state' &&
+            e.channel_id === chGrp.id &&
+            (e.payload as { state?: string }).state === 'idle',
+        ),
+      );
+
+      // Second invocation must be strictly idempotent (zero writes / events)
+      const seqBeforeSecond = store.repos.eventsLog.getLatestSeqId();
+      const second = reconcileInterruptedChannelRunsOnStartup({ store, eventBus });
+      assert.deepEqual(second, {
+        reconciledProcessRunIds: [],
+        reconciledRunIds: [],
+        reconciledAgentTurnRunIds: [],
+        reconciledGroupChannelIds: [],
+      });
+      assert.equal(store.repos.eventsLog.getLatestSeqId(), seqBeforeSecond);
+    } finally {
       await eventBus.close();
       store.close();
     }

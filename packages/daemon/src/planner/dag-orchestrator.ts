@@ -8,16 +8,22 @@ import {
   CanonicalAgentEventSchema,
   DEFAULT_DRIVER_CAPABILITIES,
   DEFAULT_TRUST_MODE,
+  type DelegateSubtaskInput,
+  type DelegateSubtaskOutput,
+  DelegateSubtaskOutputSchema,
   type DriverCapabilities,
   EntityIdSchema,
   type ExecutionPlan,
+  type IsolationMode,
   type Message,
+  type MessageChangedFileRef,
   type MessageMetadata,
   parseSafeNativeSessionId,
   type PlannerChannel,
   type PlannerWakeupTrigger,
   type QuotaSnapshot,
   type QuotaWindow,
+  type ReasoningEffort,
   type RosterAgent,
   type SafeSessionId,
   SafeSessionIdSchema,
@@ -25,6 +31,7 @@ import {
   type SubtaskLogEntry,
   type SubtaskRun,
   type SubtaskStatus,
+  type WorkTraceStepMetadata,
   type Workspace,
   isTerminalDriverRunStatus,
 } from '@agent-delegate/shared';
@@ -55,23 +62,179 @@ import type { CodexQuotaClient } from '../doctor/codex-quota-client.js';
 import type { DoctorService } from '../doctor/doctor-service.js';
 import {
   buildDeltaTranscript,
+  extractInspectedFiles,
   extractThinkingText,
   hasPiSessionFile,
   isPolicyFailureCompletion,
   safeUnlinkPiSessionFile,
 } from '../group/delta-envelope.js';
+import { extractToolTargets } from '../drivers/core/tool-categorizer.js';
 import type { SandboxMounter } from '../sandbox/sandbox-mounter.js';
+import type { WorkspaceBaseline } from '../sandbox/types.js';
 import type { DriverRunCompletion, DriverRunService } from '../server/driver-run-service.js';
+import type { McpHubService } from '../mcp-hub/index.js';
+import type { ScenarioAssembler } from '../overlay/index.js';
+import type { ReceiptTracker } from '../services/receipt-tracker.js';
 import { DaemonServiceError } from '../services/service-errors.js';
+import { stopWin32ProcessTree } from '../supervisor/process-supervisor.js';
 import type { WorktreeManager } from './worktree-manager.js';
+import {
+  DEFAULT_WORKTREE_MAX_SLOTS,
+  type WorktreeSnapshotService,
+} from './worktree-snapshot-service.js';
 
 export const DEFAULT_GLOBAL_MAX_PARALLEL = 4;
 export const DEFAULT_WAKEUP_DEBOUNCE_MS = 200;
 export const DEFAULT_QUOTA_CACHE_TTL_MS = 20_000;
 export const DEFAULT_VERIFY_TIMEOUT_MS = 120_000;
+export const MAX_AUTO_VERIFY_FAILURES = 5;
+export const TIER1_PLAN_SUMMARY_PREFIX = '[tier1] ';
 const MAX_VERIFY_CAPTURE_BYTES = 64 * 1024;
 const VERIFY_OUTPUT_TAIL_CHARS = 8192;
 const MAX_SUBTASK_SUMMARY_CHARS = 2000;
+const MAX_PERSISTED_WORK_TRACE_STEPS = 200;
+
+function normalizeTurnTracePath(rawTarget: string, repoPath: string | null): string | null {
+  const trimmed = rawTarget.trim();
+  if (trimmed.length === 0) {
+    return null;
+  }
+  if (repoPath !== null) {
+    const resolvedRepo = path.resolve(repoPath);
+    const resolvedTarget = path.isAbsolute(trimmed)
+      ? path.resolve(trimmed)
+      : path.resolve(resolvedRepo, trimmed);
+    const rel = path.relative(resolvedRepo, resolvedTarget);
+    if (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)) {
+      const posix = rel === '' ? '.' : rel.split(path.sep).join('/');
+      const normalized = posix.length > 1 && posix.endsWith('/') ? posix.slice(0, -1) : posix;
+      return normalized.length > 0 ? normalized : null;
+    }
+  }
+  const fallback = trimmed.replace(/\\/g, '/').replace(/^\.\//, '');
+  const normalizedFallback =
+    fallback.length > 1 && fallback.endsWith('/') ? fallback.slice(0, -1) : fallback;
+  return normalizedFallback.length > 0 ? normalizedFallback : null;
+}
+
+export function extractWorkTraceSteps(
+  events: readonly CanonicalAgentEvent[],
+  repoPath: string | null,
+): WorkTraceStepMetadata[] {
+  interface PendingTraceStep {
+    readonly kind: string;
+    readonly toolName: string;
+    detail: string;
+    isError: boolean;
+  }
+  const steps: PendingTraceStep[] = [];
+  const indexByCallId = new Map<string, number>();
+
+  const summarizeDetail = (toolName: string, payload: unknown): string => {
+    if (payload === undefined) {
+      return '';
+    }
+    const targets = extractToolTargets(toolName, payload);
+    const normalizedPaths = targets.targetPaths
+      .map((p) => normalizeTurnTracePath(p, repoPath))
+      .filter((p): p is string => p !== null);
+    if (normalizedPaths.length > 0) {
+      return normalizedPaths.slice(0, 4).join(', ');
+    }
+    if (targets.command !== undefined && targets.command.length > 0) {
+      return targets.command.slice(0, 120);
+    }
+    return '';
+  };
+
+  for (const ev of events) {
+    if (ev.type === 'tool_call_started') {
+      if (steps.length >= MAX_PERSISTED_WORK_TRACE_STEPS && !indexByCallId.has(ev.toolCallId)) {
+        continue;
+      }
+      const idx = steps.length;
+      steps.push({
+        kind: ev.category,
+        toolName: ev.toolName,
+        detail: summarizeDetail(ev.toolName, ev.input),
+        isError: false,
+      });
+      indexByCallId.set(ev.toolCallId, idx);
+    } else if (ev.type === 'tool_call_finished') {
+      const existingIdx = indexByCallId.get(ev.toolCallId);
+      if (existingIdx !== undefined) {
+        const entry = steps[existingIdx]!;
+        entry.isError = ev.isError;
+        if (entry.detail.length === 0 && ev.output !== undefined) {
+          entry.detail = summarizeDetail(entry.toolName, ev.output);
+        }
+      } else if (steps.length < MAX_PERSISTED_WORK_TRACE_STEPS) {
+        const effectiveToolName = ev.toolName ?? 'tool';
+        steps.push({
+          kind: ev.category,
+          toolName: effectiveToolName,
+          detail: summarizeDetail(effectiveToolName, ev.output),
+          isError: ev.isError,
+        });
+        indexByCallId.set(ev.toolCallId, steps.length - 1);
+      }
+    }
+  }
+
+  return steps.map((step) => {
+    const base = step.detail.length > 0 ? `${step.toolName} ${step.detail}` : step.toolName;
+    return {
+      kind: step.kind,
+      text: step.isError ? `${base} (error)` : base,
+    };
+  });
+}
+
+function extractFallbackChangedFilesFromEvents(
+  events: readonly CanonicalAgentEvent[],
+  repoPath: string | null,
+  roleCode: string | null,
+): MessageChangedFileRef[] {
+  const pathsByCallId = new Map<string, string[]>();
+  const seen = new Set<string>();
+  const out: MessageChangedFileRef[] = [];
+
+  for (const ev of events) {
+    if (ev.type === 'tool_call_started' && ev.category === 'edit') {
+      const targets = extractToolTargets(ev.toolName, ev.input).targetPaths;
+      pathsByCallId.set(ev.toolCallId, [...targets]);
+    } else if (ev.type === 'tool_call_finished' && ev.category === 'edit') {
+      const startedPaths = pathsByCallId.get(ev.toolCallId) ?? [];
+      pathsByCallId.delete(ev.toolCallId);
+      if (ev.isError) {
+        continue;
+      }
+      const outputPaths =
+        ev.output !== undefined
+          ? extractToolTargets(ev.toolName ?? 'edit', ev.output).targetPaths
+          : [];
+      for (const rawPath of [...startedPaths, ...outputPaths]) {
+        const normalized = normalizeTurnTracePath(rawPath, repoPath);
+        if (normalized !== null && !seen.has(normalized)) {
+          seen.add(normalized);
+          out.push({
+            path: normalized,
+            status: 'modified',
+            added: 0,
+            removed: 0,
+            ...(roleCode ? { roleCode } : {}),
+          });
+        }
+      }
+    }
+  }
+
+  return out;
+}
+
+export function isTier1ExecutionPlan(plan: Pick<ExecutionPlan, 'summary'>): boolean {
+  return plan.summary.startsWith(TIER1_PLAN_SUMMARY_PREFIX);
+}
 
 const SENSITIVE_VERIFY_ENV_KEYS = new Set<string>([
   'DAEMON_TOKEN',
@@ -94,8 +257,12 @@ export interface DagOrchestratorOptions {
   readonly driverRunService: DriverRunService;
   readonly mounter: SandboxMounter;
   readonly worktreeManager: WorktreeManager;
+  readonly worktreeSnapshotService?: WorktreeSnapshotService;
   readonly doctorService?: DoctorService;
   readonly quotaClient?: Pick<CodexQuotaClient, 'fetchQuota'>;
+  readonly scenarioAssembler?: ScenarioAssembler;
+  readonly receiptTracker?: ReceiptTracker;
+  readonly mcpHub?: Pick<McpHubService, 'reapSession' | 'reapWorktree'>;
   readonly statePaths: StatePaths;
   readonly globalMaxParallel?: number;
   readonly wakeupDebounceMs?: number;
@@ -104,6 +271,14 @@ export interface DagOrchestratorOptions {
   readonly isStoreOpen?: () => boolean;
   readonly now?: () => string;
   readonly idGenerator?: () => string;
+  readonly stopWin32ProcessTreeFn?: typeof stopWin32ProcessTree;
+  readonly onChannelTurnIdle?: (channelId: string) => Promise<unknown> | void;
+  readonly getLastTurnChangedFiles?: (input: {
+    readonly workspaceId: string;
+    readonly channelId: string;
+    readonly runId: string;
+    readonly roleCode: string | null;
+  }) => Promise<readonly MessageChangedFileRef[]>;
 }
 
 export interface EnqueueWakeupInput {
@@ -114,6 +289,25 @@ export interface EnqueueWakeupInput {
   readonly note?: string;
   readonly skillIds?: readonly string[];
   readonly immediate?: boolean;
+  readonly plannerAgentIdOverride?: string | null;
+  readonly modelOverride?: string | null;
+  readonly effortOverride?: ReasoningEffort | null;
+}
+
+export interface DirectSpecialistTurnInput {
+  readonly channel: PlannerChannel;
+  readonly agent: RosterAgent;
+  readonly message?: Message;
+  readonly skillIds?: readonly string[];
+  readonly modelOverride?: string | null;
+  readonly effortOverride?: ReasoningEffort | null;
+}
+
+export interface StartTier1DelegationInput {
+  readonly channel: PlannerChannel;
+  readonly workspace: Workspace;
+  readonly plannerAgent: RosterAgent;
+  readonly input: DelegateSubtaskInput;
 }
 
 interface ActiveSubtaskExecution {
@@ -151,6 +345,10 @@ interface WakeupChannelState {
   readonly pendingNotes: string[];
   readonly pendingSkillIds: Set<string>;
   pendingPlanId: string | null;
+  plannerAgentIdOverride: string | null;
+  modelOverride: string | null | undefined;
+  effortOverride: ReasoningEffort | null | undefined;
+  readonly pendingDirectTurns: DirectSpecialistTurnInput[];
 }
 
 function buildBoundedSessionId(prefix: string, parts: readonly string[]): SafeSessionId {
@@ -171,6 +369,12 @@ export function buildPlannerSessionId(plannerChannelId: string, plannerAgentId: 
   const validChannelId = EntityIdSchema.parse(plannerChannelId);
   const validAgentId = EntityIdSchema.parse(plannerAgentId);
   return buildBoundedSessionId('pln', [validChannelId, validAgentId]);
+}
+
+export function buildDirectSpecialistSessionId(channelId: string, agentId: string): SafeSessionId {
+  const validChannelId = EntityIdSchema.parse(channelId);
+  const validAgentId = EntityIdSchema.parse(agentId);
+  return buildBoundedSessionId('dir', [validChannelId, validAgentId]);
 }
 
 export function buildSubtaskSessionId(subtask: Pick<Subtask, 'planId' | 'id' | 'assigneeRosterId' | 'ephemeralSpec'>): SafeSessionId {
@@ -293,8 +497,12 @@ export class DagOrchestrator {
   private readonly driverRunService: DriverRunService;
   private readonly mounter: SandboxMounter;
   private readonly worktreeManager: WorktreeManager;
+  private readonly worktreeSnapshotService: WorktreeSnapshotService | undefined;
   private readonly doctorService: DoctorService | undefined;
   private readonly quotaClient: Pick<CodexQuotaClient, 'fetchQuota'> | undefined;
+  private readonly scenarioAssembler: ScenarioAssembler | undefined;
+  private readonly receiptTracker: ReceiptTracker | undefined;
+  private readonly mcpHub: Pick<McpHubService, 'reapSession' | 'reapWorktree'> | undefined;
   private readonly statePaths: StatePaths;
   readonly globalMaxParallel: number;
   private readonly wakeupDebounceMs: number;
@@ -303,6 +511,16 @@ export class DagOrchestrator {
   private readonly isStoreOpen: () => boolean;
   private readonly now: () => string;
   private readonly idGenerator: () => string;
+  private readonly stopWin32ProcessTreeFn: typeof stopWin32ProcessTree;
+  private readonly onChannelTurnIdle: ((channelId: string) => Promise<unknown> | void) | undefined;
+  private getLastTurnChangedFiles:
+    | ((input: {
+        readonly workspaceId: string;
+        readonly channelId: string;
+        readonly runId: string;
+        readonly roleCode: string | null;
+      }) => Promise<readonly MessageChangedFileRef[]>)
+    | undefined;
 
   private readonly activeSubtasks = new Map<string, ActiveSubtaskExecution>();
   private readonly startingSubtasks = new Map<string, StartingSubtaskExecution>();
@@ -333,8 +551,12 @@ export class DagOrchestrator {
     this.driverRunService = options.driverRunService;
     this.mounter = options.mounter;
     this.worktreeManager = options.worktreeManager;
+    this.worktreeSnapshotService = options.worktreeSnapshotService;
     this.doctorService = options.doctorService;
     this.quotaClient = options.quotaClient;
+    this.scenarioAssembler = options.scenarioAssembler;
+    this.receiptTracker = options.receiptTracker;
+    this.mcpHub = options.mcpHub;
     this.statePaths = options.statePaths;
     this.globalMaxParallel = Math.max(1, options.globalMaxParallel ?? DEFAULT_GLOBAL_MAX_PARALLEL);
     this.wakeupDebounceMs = Math.max(0, options.wakeupDebounceMs ?? DEFAULT_WAKEUP_DEBOUNCE_MS);
@@ -343,6 +565,20 @@ export class DagOrchestrator {
     this.isStoreOpen = options.isStoreOpen ?? (() => options.store.isOpen);
     this.now = options.now ?? (() => new Date().toISOString());
     this.idGenerator = options.idGenerator ?? (() => crypto.randomUUID());
+    this.stopWin32ProcessTreeFn = options.stopWin32ProcessTreeFn ?? stopWin32ProcessTree;
+    this.onChannelTurnIdle = options.onChannelTurnIdle;
+    this.getLastTurnChangedFiles = options.getLastTurnChangedFiles;
+  }
+
+  setGetLastTurnChangedFiles(
+    fn: (input: {
+      readonly workspaceId: string;
+      readonly channelId: string;
+      readonly runId: string;
+      readonly roleCode: string | null;
+    }) => Promise<readonly MessageChangedFileRef[]>,
+  ): void {
+    this.getLastTurnChangedFiles = fn;
   }
 
   private safePublish(input: Parameters<EventBus['publish']>[0]): void {
@@ -661,9 +897,6 @@ export class DagOrchestrator {
       if (workspace === null || workspace.repoPath === null) {
         return [];
       }
-      if (plan.integrationWorktreePath === null || plan.integrationBranch === null) {
-        return [];
-      }
 
       this.advanceReadySubtasks(plan.id);
       const subtasks = this.subtasksRepo.listByPlan(plan.id);
@@ -799,7 +1032,9 @@ export class DagOrchestrator {
       '### Scope & Verification Constraints',
       subtask.allowPaths.length > 0
         ? `- You MUST only create, modify, or delete files within allowPaths: ${subtask.allowPaths.join(', ')}. Any edit outside these paths will fail verification.`
-        : '- No allowPaths restriction is set; keep all edits confined to this subtask worktree.',
+        : subtask.subtaskWorktreePath !== null
+          ? '- No allowPaths restriction is set; keep all edits confined to this subtask worktree.'
+          : '- No allowPaths restriction is set; keep all edits confined to the workspace directory.',
     ];
 
     if (subtask.verifyCommand !== null) {
@@ -838,8 +1073,6 @@ export class DagOrchestrator {
 
     if (
       workspace.repoPath === null ||
-      plan.integrationWorktreePath === null ||
-      plan.integrationBranch === null ||
       isStartInvalidated()
     ) {
       return false;
@@ -882,21 +1115,27 @@ export class DagOrchestrator {
         ? (currentSubtask.ephemeralSpec.model ?? undefined)
         : (rosterAgent!.model ?? undefined);
 
+    const isWorktreeMode =
+      workspace.kind === 'git' &&
+      plan.integrationWorktreePath !== null &&
+      plan.integrationBranch !== null;
+
     const hasExistingWorktree =
       currentSubtask.subtaskWorktreePath !== null &&
       currentSubtask.subtaskBranch !== null &&
       currentSubtask.baseCommit !== null &&
       fs.existsSync(currentSubtask.subtaskWorktreePath);
 
-    if (!hasExistingWorktree) {
+    if (isWorktreeMode && !hasExistingWorktree) {
       try {
         const wt = await this.worktreeManager.createSubtaskWorktree({
           planId: plan.id,
           subtaskId: currentSubtask.id,
           repoPath: workspace.repoPath,
-          integrationWorktreePath: plan.integrationWorktreePath,
-          integrationBranch: plan.integrationBranch,
+          integrationWorktreePath: plan.integrationWorktreePath!,
+          integrationBranch: plan.integrationBranch!,
           worktreeInitHook: workspace.worktreeInitHook,
+          worktreeInclude: workspace.worktreeInclude,
         });
 
         if (isStartInvalidated()) {
@@ -931,7 +1170,7 @@ export class DagOrchestrator {
             subtaskWorktree: {
               subtaskId: currentSubtask.id,
               planId: plan.id,
-              integrationBranch: plan.integrationBranch,
+              integrationBranch: plan.integrationBranch!,
               baseCommit: wt.baseCommit,
               branchName: wt.subtaskBranch,
               worktreePath: wt.subtaskWorktreePath,
@@ -973,6 +1212,36 @@ export class DagOrchestrator {
 
     if (isStartInvalidated()) {
       return false;
+    }
+
+    let subtaskWorktreeSnapshotId: string | null = null;
+    if (
+      isWorktreeMode &&
+      this.worktreeSnapshotService !== undefined &&
+      currentSubtask.subtaskWorktreePath !== null &&
+      currentSubtask.baseCommit !== null
+    ) {
+      const subSnap = this.worktreeSnapshotService.registerOrTouchWorktreeSnapshot({
+        workspaceId: plan.workspaceId,
+        planId: plan.id,
+        channelId: plan.plannerChannelId,
+        worktreePath: currentSubtask.subtaskWorktreePath,
+        baseCommit: currentSubtask.baseCommit,
+        headCommit: currentSubtask.baseCommit,
+        branchName: currentSubtask.subtaskBranch,
+        state: 'active',
+      });
+      subtaskWorktreeSnapshotId = subSnap.id;
+      if (!hasExistingWorktree) {
+        await this.worktreeSnapshotService.enforceRollingRetentionLimit(
+          plan.workspaceId,
+          DEFAULT_WORKTREE_MAX_SLOTS,
+          {
+            repoPath: workspace.repoPath,
+            protectedSnapshotIds: new Set([subSnap.id]),
+          },
+        );
+      }
     }
 
     const existingRuns = this.subtaskRunsRepo.listBySubtask(currentSubtask.id);
@@ -1037,7 +1306,16 @@ export class DagOrchestrator {
       promise: Promise.resolve(),
     };
 
-    const runPromise = this.runSubtaskLifecycle(plan, runningSubtask, subtaskRun, exec, model)
+    const runPromise = this.runSubtaskLifecycle(
+      plan,
+      runningSubtask,
+      subtaskRun,
+      exec,
+      model,
+      workspace.repoPath,
+      rosterAgent?.monogram ?? null,
+      subtaskWorktreeSnapshotId,
+    )
       .catch(() => {
         // Isolate background subtask execution errors from crashing the daemon.
       })
@@ -1046,6 +1324,7 @@ export class DagOrchestrator {
           this.activeSubtasks.delete(currentSubtask.id);
         }
         this.scheduleAsyncReschedule();
+        this.notifyChannelTurnIdleIfReady(plan.plannerChannelId);
       });
 
     exec.promise = runPromise;
@@ -1059,12 +1338,46 @@ export class DagOrchestrator {
     subtaskRun: SubtaskRun,
     exec: ActiveSubtaskExecution,
     model: string | undefined,
+    workspaceRepoPath: string,
+    roleCode: string | null = null,
+    worktreeSnapshotId: string | null = null,
   ): Promise<void> {
-    const worktreePath = subtask.subtaskWorktreePath!;
-    const baseCommit = subtask.baseCommit!;
+    const isWorktreeMode =
+      subtask.subtaskWorktreePath !== null &&
+      subtask.baseCommit !== null &&
+      plan.integrationWorktreePath !== null;
+    const effectiveCwd = isWorktreeMode ? subtask.subtaskWorktreePath! : workspaceRepoPath;
+    const baseCommit = subtask.baseCommit;
     const prompt = this.buildSubtaskExecutorPrompt(subtask);
     const isEphemeral = subtask.ephemeralSpec !== null;
 
+    let localBaseline: WorkspaceBaseline | null = null;
+    if (!isWorktreeMode && subtask.allowPaths.length > 0) {
+      try {
+        localBaseline = await this.mounter.captureWorkspaceBaseline(effectiveCwd);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        this.finalizeSubtaskFailure({
+          plan,
+          subtask,
+          subtaskRun,
+          exec,
+          subtaskStatus: 'failed',
+          runStatus: 'failed',
+          failureReason: 'error',
+          errorMessage: `Failed to capture workspace baseline: ${msg}`,
+          cliSessionId: subtask.cliSessionId,
+          processRunId: null,
+          outOfScopePaths: [],
+          verifyExitCode: null,
+          verifyOutputTail: null,
+          summary: null,
+        });
+        return;
+      }
+    }
+
+    const plannerChannel = this.channelsRepo.findById(plan.plannerChannelId);
     let createdRunId: string;
     try {
       const created = await this.driverRunService.create(
@@ -1079,7 +1392,7 @@ export class DagOrchestrator {
             : {}),
           sessionId: exec.sessionId,
           prompt,
-          cwd: worktreePath,
+          cwd: effectiveCwd,
           workspaceBound: true,
           readOnly: false,
           allowPaths: subtask.allowPaths,
@@ -1091,7 +1404,16 @@ export class DagOrchestrator {
         {
           mcpSessionRole: 'executor',
           subtaskId: subtask.id,
+          planId: plan.id,
+          roleCode,
+          worktreeSnapshotId,
+          ...(worktreeSnapshotId !== null ? { snapshotId: worktreeSnapshotId } : {}),
+          ...(plannerChannel?.activeScenarioId != null
+            ? { scenarioProfileId: plannerChannel.activeScenarioId }
+            : {}),
           allowWholeWorkspace: subtask.allowPaths.length === 0,
+          isolationMode: isWorktreeMode ? 'worktree' : 'local',
+          worktreePath: isWorktreeMode ? subtask.subtaskWorktreePath : null,
           ...(isEphemeral ? { personaPromptOverride: subtask.ephemeralSpec!.personaPrompt } : {}),
           onProcessSpawned: (info) => {
             if (!this.isStoreOpen()) {
@@ -1220,15 +1542,25 @@ export class DagOrchestrator {
       let outOfScopePaths: string[] = [];
       if (completion.policyFailureKind === 'allow_paths_violation') {
         try {
-          const check = await this.worktreeManager.verifySubtaskAllowPaths({
-            subtaskWorktreePath: worktreePath,
-            baseCommit,
-            allowPaths: subtask.allowPaths,
-            ...(plan.integrationBranch !== null ? { integrationBranch: plan.integrationBranch } : {}),
-            planId: plan.id,
-            subtaskId: subtask.id,
-          });
-          outOfScopePaths = [...check.outOfScopePaths];
+          if (isWorktreeMode && baseCommit !== null) {
+            const check = await this.worktreeManager.verifySubtaskAllowPaths({
+              subtaskWorktreePath: effectiveCwd,
+              baseCommit,
+              allowPaths: subtask.allowPaths,
+              ...(plan.integrationBranch !== null ? { integrationBranch: plan.integrationBranch } : {}),
+              planId: plan.id,
+              subtaskId: subtask.id,
+            });
+            outOfScopePaths = [...check.outOfScopePaths];
+          } else if (localBaseline !== null && subtask.allowPaths.length > 0) {
+            const check = await this.mounter.verifyAllowPaths(
+              effectiveCwd,
+              localBaseline,
+              subtask.allowPaths,
+              { readOnly: false, allowWholeWorkspace: false },
+            );
+            outOfScopePaths = [...check.outOfScopePaths];
+          }
         } catch {
           // Best-effort collection of outOfScopePaths.
         }
@@ -1281,7 +1613,7 @@ export class DagOrchestrator {
       ]);
       const verifyResult = await this.runVerifyCommand(
         subtask.verifyCommand,
-        worktreePath,
+        effectiveCwd,
         combinedVerifySignal,
       );
       exec.verifyAbortController = null;
@@ -1319,19 +1651,33 @@ export class DagOrchestrator {
     let allowErrorMessage: string | null = null;
     let effectiveBaseCommit = baseCommit;
     try {
-      const allowResult = await this.worktreeManager.verifySubtaskAllowPaths({
-        subtaskWorktreePath: worktreePath,
-        baseCommit,
-        allowPaths: subtask.allowPaths,
-        ...(plan.integrationBranch !== null ? { integrationBranch: plan.integrationBranch } : {}),
-        planId: plan.id,
-        subtaskId: subtask.id,
-      });
-      effectiveBaseCommit = allowResult.effectiveBaseCommit;
-      allowCheckOk = allowResult.ok;
-      outOfScopePaths = [...allowResult.outOfScopePaths];
-      if (!allowCheckOk) {
-        allowErrorMessage = `Out-of-scope edits detected: ${outOfScopePaths.join(', ')}`;
+      if (isWorktreeMode && baseCommit !== null) {
+        const allowResult = await this.worktreeManager.verifySubtaskAllowPaths({
+          subtaskWorktreePath: effectiveCwd,
+          baseCommit,
+          allowPaths: subtask.allowPaths,
+          ...(plan.integrationBranch !== null ? { integrationBranch: plan.integrationBranch } : {}),
+          planId: plan.id,
+          subtaskId: subtask.id,
+        });
+        effectiveBaseCommit = allowResult.effectiveBaseCommit;
+        allowCheckOk = allowResult.ok;
+        outOfScopePaths = [...allowResult.outOfScopePaths];
+        if (!allowCheckOk) {
+          allowErrorMessage = `Out-of-scope edits detected: ${outOfScopePaths.join(', ')}`;
+        }
+      } else if (subtask.allowPaths.length > 0 && localBaseline !== null) {
+        const allowResult = await this.mounter.verifyAllowPaths(
+          effectiveCwd,
+          localBaseline,
+          subtask.allowPaths,
+          { readOnly: false, allowWholeWorkspace: false },
+        );
+        allowCheckOk = allowResult.ok;
+        outOfScopePaths = [...allowResult.outOfScopePaths];
+        if (!allowCheckOk) {
+          allowErrorMessage = `Out-of-scope edits detected: ${outOfScopePaths.join(', ')}`;
+        }
       }
     } catch (err) {
       allowCheckOk = false;
@@ -1366,6 +1712,30 @@ export class DagOrchestrator {
       return;
     }
 
+    if (verifyExitCode !== null && verifyExitCode !== 0) {
+      const consecutiveVerifyFailures = this.countConsecutiveVerifyFailures(subtask.id, subtaskRun.id);
+      if (consecutiveVerifyFailures >= MAX_AUTO_VERIFY_FAILURES) {
+        this.finalizeSubtaskFailure({
+          plan,
+          subtask,
+          subtaskRun,
+          exec,
+          subtaskStatus: 'failed',
+          runStatus: 'failed',
+          failureReason: 'error',
+          errorMessage: `Verification command failed ${consecutiveVerifyFailures} consecutive times (max auto-verify failures: ${MAX_AUTO_VERIFY_FAILURES}); manual intervention required via continue or reassign.`,
+          cliSessionId: nextCliSessionId,
+          sandboxPath: nextSandboxPath,
+          processRunId: validProcessRunId,
+          outOfScopePaths: [],
+          verifyExitCode,
+          verifyOutputTail,
+          summary,
+        });
+        return;
+      }
+    }
+
     const updatedRun =
       this.subtaskRunsRepo.update(subtaskRun.id, {
         processRunId: validProcessRunId,
@@ -1387,7 +1757,9 @@ export class DagOrchestrator {
         status: 'awaiting_review',
         cliSessionId: nextCliSessionId,
         sandboxPath: nextSandboxPath,
-        ...(effectiveBaseCommit !== baseCommit ? { baseCommit: effectiveBaseCommit } : {}),
+        ...(effectiveBaseCommit !== null && effectiveBaseCommit !== baseCommit
+          ? { baseCommit: effectiveBaseCommit }
+          : {}),
         latestSummary: summary,
         updatedAt: finishedAt,
       }) ?? latestSubtask;
@@ -1423,6 +1795,23 @@ export class DagOrchestrator {
           ? `Subtask "${updatedSubtask.title}" completed with verifyExitCode=${verifyExitCode}.`
           : `Subtask "${updatedSubtask.title}" completed and awaits review.`,
     });
+  }
+
+  private countConsecutiveVerifyFailures(subtaskId: string, currentRunId: string): number {
+    const runs = this.subtaskRunsRepo.listBySubtask(subtaskId);
+    let consecutive = 1;
+    for (let i = runs.length - 1; i >= 0; i -= 1) {
+      const run = runs[i]!;
+      if (run.id === currentRunId) {
+        continue;
+      }
+      if (run.status === 'completed' && run.verifyExitCode !== null && run.verifyExitCode !== 0) {
+        consecutive += 1;
+      } else {
+        break;
+      }
+    }
+    return consecutive;
   }
 
   private finalizeSubtaskFailure(input: {
@@ -1526,6 +1915,7 @@ export class DagOrchestrator {
           shell: true,
           stdio: ['ignore', 'pipe', 'pipe'],
           detached: process.platform !== 'win32',
+          windowsHide: true,
         });
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -1533,21 +1923,41 @@ export class DagOrchestrator {
         return;
       }
 
+      let resolveChildClosed!: () => void;
+      const childClosedPromise = new Promise<void>((res) => {
+        resolveChildClosed = res;
+      });
+
       let settled = false;
+      let killed = false;
       let timedOut = false;
       let aborted = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let onAbort: (() => void) | undefined;
 
       const killChild = (): void => {
+        if (killed) {
+          return;
+        }
+        killed = true;
+        if (timer !== undefined) {
+          clearTimeout(timer);
+        }
+        if (onAbort !== undefined) {
+          signal?.removeEventListener('abort', onAbort);
+        }
         if (child.pid === undefined) {
           return;
         }
-        if (process.platform !== 'win32') {
-          try {
-            process.kill(-child.pid, 'SIGKILL');
-            return;
-          } catch {
-            // Process group may already have exited; fall back to direct child kill.
-          }
+        if (process.platform === 'win32') {
+          void this.stopWin32ProcessTreeFn(child.pid, 0, childClosedPromise);
+          return;
+        }
+        try {
+          process.kill(-child.pid, 'SIGKILL');
+          return;
+        } catch {
+          // Process group may already have exited; fall back to direct child kill.
         }
         try {
           child.kill('SIGKILL');
@@ -1561,13 +1971,17 @@ export class DagOrchestrator {
           return;
         }
         settled = true;
-        clearTimeout(timer);
-        signal?.removeEventListener('abort', onAbort);
+        if (timer !== undefined) {
+          clearTimeout(timer);
+        }
+        if (onAbort !== undefined) {
+          signal?.removeEventListener('abort', onAbort);
+        }
         const tail = formatVerifyTail([...stdoutChunks, ...stderrChunks]);
         resolve({ exitCode, outputTail: tail });
       };
 
-      const onAbort = (): void => {
+      onAbort = (): void => {
         aborted = true;
         killChild();
       };
@@ -1581,23 +1995,27 @@ export class DagOrchestrator {
         }
       }
 
-      const timer = setTimeout(() => {
-        timedOut = true;
-        killChild();
-      }, this.verifyTimeoutMs);
-      timer.unref?.();
+      if (!killed && !settled) {
+        timer = setTimeout(() => {
+          timedOut = true;
+          killChild();
+        }, this.verifyTimeoutMs);
+        timer.unref?.();
+      }
 
       child.stdout?.on('data', (chunk: Buffer) => appendBoundedBuffer(stdoutChunks, totalBytes, chunk));
       child.stderr?.on('data', (chunk: Buffer) => appendBoundedBuffer(stderrChunks, totalBytes, chunk));
 
       child.on('error', (err) => {
+        resolveChildClosed();
         appendBoundedBuffer(stderrChunks, totalBytes, Buffer.from(err.message, 'utf8'));
         finish(1);
       });
 
       child.on('close', (code) => {
+        resolveChildClosed();
         if (aborted || timedOut) {
-          finish(code ?? -1);
+          finish(code !== null && code !== 0 ? code : -1);
           return;
         }
         finish(code ?? 1);
@@ -1606,10 +2024,18 @@ export class DagOrchestrator {
   }
 
   async disposeSubtaskSession(
-    subtask: Pick<Subtask, 'planId' | 'id' | 'assigneeRosterId' | 'ephemeralSpec'>,
+    subtask: Pick<Subtask, 'planId' | 'id' | 'assigneeRosterId' | 'ephemeralSpec'> & {
+      readonly subtaskWorktreePath?: string | null;
+    },
   ): Promise<void> {
     const sessionId = buildSubtaskSessionId(subtask);
     await this.driverRunService.disposeSession(sessionId);
+    if (this.mcpHub !== undefined) {
+      await this.mcpHub.reapSession(sessionId).catch(() => {});
+      if (subtask.subtaskWorktreePath) {
+        await this.mcpHub.reapWorktree(subtask.subtaskWorktreePath).catch(() => {});
+      }
+    }
     try {
       await this.mounter.disposeSandbox(sessionId);
     } catch {
@@ -1697,10 +2123,555 @@ export class DagOrchestrator {
         pendingNotes: [],
         pendingSkillIds: new Set<string>(),
         pendingPlanId: null,
+        plannerAgentIdOverride: null,
+        modelOverride: undefined,
+        effortOverride: undefined,
+        pendingDirectTurns: [],
       };
       this.wakeupStates.set(plannerChannelId, state);
     }
     return state;
+  }
+
+  isChannelBusy(channelId: string): boolean {
+    const state = this.wakeupStates.get(channelId);
+    if (
+      state !== undefined &&
+      (state.inFlightPromise !== null ||
+        state.debounceTimer !== null ||
+        state.pendingTriggers.size > 0 ||
+        state.pendingDirectTurns.length > 0)
+    ) {
+      return true;
+    }
+    for (const exec of this.activeSubtasks.values()) {
+      const plan = this.isStoreOpen() ? this.executionPlansRepo.findById(exec.planId) : null;
+      if (plan?.plannerChannelId === channelId) {
+        return true;
+      }
+    }
+    for (const starting of this.startingSubtasks.values()) {
+      const plan = this.isStoreOpen() ? this.executionPlansRepo.findById(starting.planId) : null;
+      if (plan?.plannerChannelId === channelId) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private notifyChannelTurnIdleIfReady(channelId: string): void {
+    if (this.disposed || !this.isStoreOpen() || this.onChannelTurnIdle === undefined) {
+      return;
+    }
+    if (this.isChannelBusy(channelId)) {
+      return;
+    }
+    void Promise.resolve(this.onChannelTurnIdle(channelId)).catch(() => {
+      // Keep queue drain failures isolated from orchestrator lifecycle.
+    });
+  }
+
+  enqueueDirectSpecialistTurn(input: DirectSpecialistTurnInput): void {
+    if (this.disposed || !this.isStoreOpen()) {
+      return;
+    }
+
+    const state = this.getOrCreateWakeupState(input.channel.id);
+    state.pendingDirectTurns.push(input);
+
+    if (state.inFlightPromise !== null) {
+      return;
+    }
+
+    if (state.debounceTimer !== null) {
+      clearTimeout(state.debounceTimer);
+      state.debounceTimer = null;
+    }
+
+    const myGen = state.generation;
+    this.startDirectSpecialistTurn(input.channel.id, state, myGen);
+  }
+
+  private startDirectSpecialistTurn(
+    channelId: string,
+    state: WakeupChannelState,
+    myGen: number,
+  ): void {
+    if (
+      this.disposed ||
+      !this.isStoreOpen() ||
+      state.inFlightPromise !== null ||
+      state.pendingDirectTurns.length === 0
+    ) {
+      return;
+    }
+
+    const nextReq = state.pendingDirectTurns.shift()!;
+    const controller = new AbortController();
+    state.activeAbortController = controller;
+
+    let p: Promise<void>;
+    p = this.executeDirectSpecialistTurn({
+      req: nextReq,
+      state,
+      myGen,
+      controller,
+    })
+      .catch(() => {
+        // Keep specialist turn failures isolated from crashing daemon process.
+      })
+      .finally(() => {
+        if (state.inFlightPromise === p) {
+          state.inFlightPromise = null;
+        }
+        if (state.activeAbortController === controller) {
+          state.activeAbortController = null;
+        }
+        state.activeRunId = null;
+
+        if (!this.disposed && this.isStoreOpen() && state.generation === myGen) {
+          if (state.pendingDirectTurns.length > 0) {
+            this.startDirectSpecialistTurn(channelId, state, myGen);
+          } else if (state.pendingTriggers.size > 0) {
+            this.armWakeupTimer(channelId, state, this.wakeupDebounceMs);
+          } else {
+            this.notifyChannelTurnIdleIfReady(channelId);
+          }
+        }
+      });
+
+    state.inFlightPromise = p;
+  }
+
+  private async executeDirectSpecialistTurn(input: {
+    readonly req: DirectSpecialistTurnInput;
+    readonly state: WakeupChannelState;
+    readonly myGen: number;
+    readonly controller: AbortController;
+  }): Promise<void> {
+    const isCancelled = (): boolean =>
+      this.disposed ||
+      !this.isStoreOpen() ||
+      input.myGen !== input.state.generation ||
+      input.controller.signal.aborted;
+
+    if (isCancelled()) {
+      return;
+    }
+
+    const rawChannel = this.channelsRepo.findById(input.req.channel.id);
+    if (rawChannel === null || rawChannel.type !== 'planner') {
+      return;
+    }
+    const workspace = this.workspacesRepo.findById(rawChannel.workspaceId);
+    if (workspace === null) {
+      return;
+    }
+    const agent = this.rosterAgentsRepo.findById(input.req.agent.id);
+    if (agent === null || !agent.enabled) {
+      return;
+    }
+
+    const effectiveModel =
+      input.req.modelOverride ?? rawChannel.sessionModelOverride ?? agent.model ?? undefined;
+    const effectiveEffort =
+      input.req.effortOverride ??
+      rawChannel.sessionEffortOverride ??
+      agent.reasoningEffort ??
+      undefined;
+
+    const publishSpecialistFailure = (detail: string, runId: string | null): void => {
+      if (isCancelled() || !this.isStoreOpen()) {
+        return;
+      }
+      const cleanDetail =
+        detail.trim().length > 0 ? detail.trim() : 'Specialist run did not complete.';
+      const metadata: MessageMetadata = {
+        adapterId: agent.adapterId,
+        ...(runId !== null ? { runId } : {}),
+        ...(effectiveModel !== undefined ? { model: effectiveModel } : {}),
+        ...(effectiveEffort !== undefined ? { effort: effectiveEffort } : {}),
+      };
+      const sysMessage = this.messagesRepo.create({
+        channelId: rawChannel.id,
+        senderType: 'system',
+        senderAgentId: null,
+        content: `[system] ${agent.displayName} (${agent.adapterId}) failed: ${cleanDetail}`,
+        metadata,
+        createdAt: this.now(),
+      });
+      this.safePublish({
+        event_type: 'message.created',
+        workspace_id: rawChannel.workspaceId,
+        channel_id: rawChannel.id,
+        ...(runId !== null ? { run_id: runId } : {}),
+        payload: { message: sysMessage },
+      });
+    };
+
+    const useWorktree =
+      rawChannel.isolationMode === 'worktree' &&
+      workspace.kind === 'git' &&
+      workspace.repoPath !== null;
+    let effectiveCwd: string | undefined = workspace.repoPath ?? undefined;
+    let effectiveIsolationMode: IsolationMode = 'local';
+    let effectiveWorktreePath: string | null = null;
+    let directWorktreeSnapshotId: string | null = null;
+
+    if (useWorktree) {
+      try {
+        const wt = await this.worktreeManager.ensureDirectChannelWorktree({
+          workspaceId: workspace.id,
+          workspace,
+          channelId: rawChannel.id,
+          worktreeInclude: workspace.worktreeInclude,
+        });
+        if (isCancelled()) {
+          return;
+        }
+        effectiveCwd = wt.worktreePath;
+        effectiveIsolationMode = 'worktree';
+        effectiveWorktreePath = wt.worktreePath;
+        if (this.worktreeSnapshotService !== undefined) {
+          const snap = this.worktreeSnapshotService.registerOrTouchWorktreeSnapshot({
+            workspaceId: workspace.id,
+            channelId: rawChannel.id,
+            worktreePath: wt.worktreePath,
+            baseCommit: wt.baseCommit,
+            headCommit: wt.baseCommit,
+            branchName: `refs/delegate/channels/${rawChannel.id}`,
+            state: 'active',
+          });
+          directWorktreeSnapshotId = snap.id;
+          if (wt.created) {
+            await this.worktreeSnapshotService.enforceRollingRetentionLimit(
+              workspace.id,
+              DEFAULT_WORKTREE_MAX_SLOTS,
+              {
+                repoPath: workspace.repoPath,
+                protectedSnapshotIds: new Set([snap.id]),
+              },
+            );
+          }
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        publishSpecialistFailure(`Failed to prepare direct channel worktree: ${msg}`, null);
+        return;
+      }
+    }
+
+    const sessionId = buildDirectSpecialistSessionId(rawChannel.id, agent.id);
+    const existingSession = this.roomAgentSessionsRepo.find(rawChannel.id, agent.id);
+    const defaultSandboxPath = resolveSandboxDir(this.statePaths, sessionId);
+    const knownSandboxPath = existingSession?.sandboxPath ?? defaultSandboxPath;
+    const consumePendingForkMarker = (sandboxDir: string): { nativeSessionId?: string } | null => {
+      try {
+        const resolvedRoot = fs.realpathSync(path.resolve(this.statePaths.sandboxesDir));
+        const resolvedSandbox = path.resolve(sandboxDir);
+        const sbStat = fs.lstatSync(resolvedSandbox);
+        if (sbStat.isSymbolicLink() || !sbStat.isDirectory()) {
+          return null;
+        }
+        const realSandbox = fs.realpathSync(resolvedSandbox);
+        assertPathContained(resolvedRoot, realSandbox);
+        const markerPath = path.join(realSandbox, 'pending-fork.json');
+        const markerStat = fs.lstatSync(markerPath);
+        if (markerStat.isSymbolicLink() || !markerStat.isFile()) {
+          return null;
+        }
+        const raw = fs.readFileSync(markerPath, 'utf8');
+        fs.unlinkSync(markerPath);
+        const parsed = JSON.parse(raw) as unknown;
+        if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+          const rec = parsed as Record<string, unknown>;
+          return typeof rec['nativeSessionId'] === 'string' && rec['nativeSessionId'].trim().length > 0
+            ? { nativeSessionId: rec['nativeSessionId'].trim() }
+            : {};
+        }
+        return {};
+      } catch {
+        return null;
+      }
+    };
+    const pendingForkMarker =
+      consumePendingForkMarker(knownSandboxPath) ??
+      (knownSandboxPath !== defaultSandboxPath ? consumePendingForkMarker(defaultSandboxPath) : null);
+    const pendingFork = pendingForkMarker !== null;
+    const effectiveInitialResumeId =
+      existingSession?.cliSessionId ??
+      parseSafeNativeSessionId(pendingForkMarker?.nativeSessionId) ??
+      undefined;
+    const hadPriorSession =
+      Boolean(effectiveInitialResumeId) ||
+      hasPiSessionFile(knownSandboxPath, this.statePaths.sandboxesDir);
+
+    const lastSeenMsgId = existingSession?.lastSeenMsgId ?? 0;
+    const unseenMessages = this.loadMessagesAfter(rawChannel.id, lastSeenMsgId);
+    let maxInputMsgId =
+      unseenMessages.length > 0 ? unseenMessages[unseenMessages.length - 1]!.id : lastSeenMsgId;
+    const promptMessages = hadPriorSession
+      ? unseenMessages.filter(
+          (m) => !(m.senderType === 'agent' && m.senderAgentId === agent.id),
+        )
+      : unseenMessages;
+
+    const agentNamesById = new Map(this.rosterAgentsRepo.list().map((a) => [a.id, a.displayName]));
+    const buildDirectPrompt = (messages: readonly Message[]): string => {
+      if (messages.length === 1 && messages[0]!.senderType === 'user') {
+        return messages[0]!.content;
+      }
+      if (messages.length > 0) {
+        return buildDeltaTranscript(messages, agentNamesById);
+      }
+      return input.req.message?.content ?? 'Continue.';
+    };
+
+    const skillIds = input.req.skillIds ?? input.req.message?.metadata.mentionedSkillIds ?? [];
+    const workspaceBound = effectiveCwd !== undefined;
+
+    const runDirectAttempt = async (
+      prompt: string,
+      resumeNativeSessionId: string | undefined,
+      forkSession?: boolean,
+    ): Promise<{ completion: DriverRunCompletion | null; runId: string | null; error: string | null }> => {
+      let runId: string;
+      try {
+        const created = await this.driverRunService.create(
+          {
+            workspaceId: rawChannel.workspaceId,
+            channelId: rawChannel.id,
+            rosterAgentId: agent.id,
+            sessionId,
+            prompt,
+            ...(effectiveModel !== undefined ? { model: effectiveModel } : {}),
+            ...(effectiveEffort !== undefined ? { effort: effectiveEffort } : {}),
+            ...(skillIds.length > 0 ? { skillIds } : {}),
+            ...(resumeNativeSessionId !== undefined ? { resumeNativeSessionId } : {}),
+            ...(forkSession === true ? { forkSession: true } : {}),
+            ...(effectiveCwd !== undefined ? { cwd: effectiveCwd } : {}),
+            readOnly: false,
+            workspaceBound,
+          },
+          {
+            mcpSessionRole: 'executor',
+            allowWholeWorkspace: true,
+            isolationMode: effectiveIsolationMode,
+            roleCode: agent.monogram ?? null,
+            worktreeSnapshotId: directWorktreeSnapshotId,
+            ...(directWorktreeSnapshotId !== null ? { snapshotId: directWorktreeSnapshotId } : {}),
+            ...(rawChannel.activeScenarioId !== null
+              ? { scenarioProfileId: rawChannel.activeScenarioId }
+              : {}),
+            ...(effectiveEffort !== undefined ? { effort: effectiveEffort } : {}),
+            ...(forkSession === true ? { forkSession: true } : {}),
+            worktreePath: effectiveWorktreePath,
+          },
+        );
+        runId = created.runId;
+        input.state.activeRunId = runId;
+      } catch (err) {
+        return {
+          completion: null,
+          runId: null,
+          error: err instanceof Error ? err.message : String(err),
+        };
+      }
+
+      let onAbort: (() => void) | undefined;
+      if (input.controller.signal.aborted) {
+        void this.driverRunService.abort(runId).catch(() => {});
+      } else {
+        onAbort = () => {
+          void this.driverRunService.abort(runId).catch(() => {});
+        };
+        input.controller.signal.addEventListener('abort', onAbort, { once: true });
+      }
+
+      try {
+        const completion = await this.driverRunService.waitForRun(runId);
+        return { completion, runId, error: null };
+      } catch (err) {
+        return {
+          completion: null,
+          runId,
+          error: err instanceof Error ? err.message : String(err),
+        };
+      } finally {
+        input.state.activeRunId = null;
+        if (onAbort !== undefined) {
+          input.controller.signal.removeEventListener('abort', onAbort);
+        }
+      }
+    };
+
+    let recoveredFromStaleSession = false;
+    let attempt = await runDirectAttempt(
+      buildDirectPrompt(promptMessages),
+      effectiveInitialResumeId,
+      pendingFork,
+    );
+
+    const persistAbortedNativeSession = (completion: DriverRunCompletion | null): void => {
+      if (this.disposed || !this.isStoreOpen() || completion === null) {
+        return;
+      }
+      const abortedNativeId = parseSafeNativeSessionId(completion.nativeSessionId);
+      if (abortedNativeId !== null || existingSession !== null) {
+        this.roomAgentSessionsRepo.upsert({
+          channelId: rawChannel.id,
+          rosterAgentId: agent.id,
+          cliSessionId: abortedNativeId ?? existingSession?.cliSessionId ?? null,
+          sandboxPath: existingSession?.sandboxPath ?? defaultSandboxPath,
+          lastSeenMsgId: existingSession?.lastSeenMsgId ?? 0,
+          updatedAt: this.now(),
+        });
+      }
+    };
+
+    if (isCancelled()) {
+      persistAbortedNativeSession(attempt.completion);
+      return;
+    }
+    if (attempt.completion === null) {
+      publishSpecialistFailure(attempt.error ?? 'Failed to start Specialist CLI run.', attempt.runId);
+      return;
+    }
+
+    if (
+      hadPriorSession &&
+      !pendingFork &&
+      attempt.completion.status === 'failed' &&
+      attempt.completion.failureReason === 'error' &&
+      !isPolicyFailureCompletion(attempt.completion) &&
+      !isCancelled()
+    ) {
+      this.roomAgentSessionsRepo.clearCliSession(rawChannel.id, agent.id, {
+        resetLastSeen: true,
+      });
+      await this.driverRunService.disposeSession(sessionId);
+      if (existingSession?.sandboxPath) {
+        safeUnlinkPiSessionFile(existingSession.sandboxPath, this.statePaths.sandboxesDir);
+      }
+      safeUnlinkPiSessionFile(defaultSandboxPath, this.statePaths.sandboxesDir);
+
+      if (isCancelled()) {
+        return;
+      }
+
+      recoveredFromStaleSession = true;
+      const fullMessages = this.loadMessagesAfter(rawChannel.id, 0);
+      maxInputMsgId = fullMessages.length > 0 ? fullMessages[fullMessages.length - 1]!.id : 0;
+      attempt = await runDirectAttempt(buildDirectPrompt(fullMessages), undefined);
+
+      if (isCancelled()) {
+        persistAbortedNativeSession(attempt.completion);
+        return;
+      }
+      if (attempt.completion === null) {
+        publishSpecialistFailure(
+          attempt.error ?? 'Failed to restart Specialist CLI run.',
+          attempt.runId,
+        );
+        return;
+      }
+    }
+
+    const completion = attempt.completion;
+    if (completion.status !== 'completed') {
+      if (completion.status === 'aborted' || completion.status === 'stopped') {
+        persistAbortedNativeSession(completion);
+      }
+      if (!isCancelled()) {
+        const reason =
+          completion.error ??
+          (completion.status === 'timed_out'
+            ? 'Specialist turn timed out.'
+            : completion.status === 'aborted'
+              ? 'Specialist turn was aborted.'
+              : `Specialist exited with status "${completion.status}".`);
+        publishSpecialistFailure(reason, completion.runId);
+      }
+      return;
+    }
+
+    const trimmedText = completion.text.trim();
+    let createdMessageId: number | null = null;
+    if (trimmedText.length > 0) {
+      const traceRepoPath = effectiveCwd ?? workspace.repoPath ?? null;
+      const thinking = extractThinkingText(completion.events);
+      const workTraceSteps = extractWorkTraceSteps(completion.events, traceRepoPath);
+      const inspectedFiles = extractInspectedFiles(completion.events, traceRepoPath);
+      const roleCode = agent.monogram?.trim() ? agent.monogram.trim() : null;
+      let changedFiles: readonly MessageChangedFileRef[] = [];
+      if (this.getLastTurnChangedFiles !== undefined && workspace.kind !== 'virtual') {
+        try {
+          changedFiles = await this.getLastTurnChangedFiles({
+            workspaceId: rawChannel.workspaceId,
+            channelId: rawChannel.id,
+            runId: completion.runId,
+            roleCode,
+          });
+        } catch {
+          changedFiles = [];
+        }
+      } else if (workspace.kind !== 'virtual') {
+        changedFiles = extractFallbackChangedFilesFromEvents(
+          completion.events,
+          traceRepoPath,
+          roleCode,
+        );
+      }
+      const resolvedModelMeta = effectiveModel ?? agent.model ?? undefined;
+      const metadata: MessageMetadata = {
+        runId: completion.runId,
+        adapterId: completion.adapterId,
+        ...(resolvedModelMeta !== undefined ? { model: resolvedModelMeta } : {}),
+        ...(effectiveEffort !== undefined ? { effort: effectiveEffort } : {}),
+        ...(thinking !== undefined ? { thinking } : {}),
+        ...(workTraceSteps.length > 0 ? { workTraceSteps } : {}),
+        ...(inspectedFiles.length > 0 ? { inspectedFiles } : {}),
+        ...(changedFiles.length > 0 ? { changedFiles: [...changedFiles] } : {}),
+      };
+      const agentMessage = this.messagesRepo.create({
+        channelId: rawChannel.id,
+        senderType: 'agent',
+        senderAgentId: agent.id,
+        content: trimmedText,
+        metadata,
+        createdAt: this.now(),
+      });
+      createdMessageId = agentMessage.id;
+      this.safePublish({
+        event_type: 'message.created',
+        workspace_id: rawChannel.workspaceId,
+        channel_id: rawChannel.id,
+        run_id: completion.runId,
+        created_at: agentMessage.createdAt,
+        payload: { message: agentMessage },
+      });
+    }
+
+    const nextCliSessionId =
+      parseSafeNativeSessionId(completion.nativeSessionId) ??
+      (recoveredFromStaleSession ? null : (existingSession?.cliSessionId ?? null));
+
+    const concurrentUnseen = this.loadMessagesAfter(rawChannel.id, maxInputMsgId).filter(
+      (m) => createdMessageId === null || (m.id !== createdMessageId && m.id < createdMessageId),
+    );
+    const nextLastSeenMsgId =
+      concurrentUnseen.length === 0
+        ? (createdMessageId ?? maxInputMsgId)
+        : Math.max(maxInputMsgId, concurrentUnseen[0]!.id - 1);
+
+    this.roomAgentSessionsRepo.upsert({
+      channelId: rawChannel.id,
+      rosterAgentId: agent.id,
+      cliSessionId: nextCliSessionId,
+      sandboxPath: existingSession?.sandboxPath ?? defaultSandboxPath,
+      lastSeenMsgId: nextLastSeenMsgId,
+      updatedAt: this.now(),
+    });
   }
 
   enqueueWakeup(input: EnqueueWakeupInput): void {
@@ -1724,8 +2695,17 @@ export class DagOrchestrator {
     if (input.planId !== undefined) {
       state.pendingPlanId = input.planId;
     }
+    if (input.plannerAgentIdOverride !== undefined) {
+      state.plannerAgentIdOverride = input.plannerAgentIdOverride;
+    }
+    if (input.modelOverride !== undefined) {
+      state.modelOverride = input.modelOverride;
+    }
+    if (input.effortOverride !== undefined) {
+      state.effortOverride = input.effortOverride;
+    }
 
-    // If a Planner turn is currently running, buffer into pending* and let finally() flush next turn.
+    // If a turn is currently running, buffer into pending* and let finally() flush next turn.
     if (state.inFlightPromise !== null) {
       return;
     }
@@ -1777,11 +2757,17 @@ export class DagOrchestrator {
     const notes = [...state.pendingNotes];
     const skillIds = [...state.pendingSkillIds];
     const hintedPlanId = state.pendingPlanId;
+    const plannerAgentIdOverride = state.plannerAgentIdOverride;
+    const modelOverride = state.modelOverride;
+    const effortOverride = state.effortOverride;
     state.pendingTriggers.clear();
     state.pendingSubtaskIds.clear();
     state.pendingNotes.length = 0;
     state.pendingSkillIds.clear();
     state.pendingPlanId = null;
+    state.plannerAgentIdOverride = null;
+    state.modelOverride = undefined;
+    state.effortOverride = undefined;
 
     const controller = new AbortController();
     state.activeAbortController = controller;
@@ -1794,6 +2780,9 @@ export class DagOrchestrator {
       notes,
       skillIds,
       hintedPlanId,
+      plannerAgentIdOverride,
+      modelOverride,
+      effortOverride,
       state,
       myGen,
       controller,
@@ -1810,13 +2799,14 @@ export class DagOrchestrator {
         }
         state.activeRunId = null;
 
-        if (
-          !this.disposed &&
-          this.isStoreOpen() &&
-          state.generation === myGen &&
-          state.pendingTriggers.size > 0
-        ) {
-          this.armWakeupTimer(plannerChannelId, state, this.wakeupDebounceMs);
+        if (!this.disposed && this.isStoreOpen() && state.generation === myGen) {
+          if (state.pendingDirectTurns.length > 0) {
+            this.startDirectSpecialistTurn(plannerChannelId, state, myGen);
+          } else if (state.pendingTriggers.size > 0) {
+            this.armWakeupTimer(plannerChannelId, state, this.wakeupDebounceMs);
+          } else {
+            this.notifyChannelTurnIdleIfReady(plannerChannelId);
+          }
         }
       });
 
@@ -1932,11 +2922,20 @@ export class DagOrchestrator {
     readonly prompt: string;
     readonly skillIds: readonly string[];
     readonly resumeNativeSessionId: string | undefined;
+    readonly modelOverride?: string | null | undefined;
+    readonly effortOverride?: ReasoningEffort | null | undefined;
     readonly state: WakeupChannelState;
     readonly abortSignal: AbortSignal;
   }): Promise<{ completion: DriverRunCompletion | null; runId: string | null; error: string | null }> {
     const cwd = input.workspace.repoPath ?? undefined;
     const workspaceBound = input.workspace.repoPath !== null;
+    const effectiveModel =
+      input.modelOverride ?? input.channel.sessionModelOverride ?? input.plannerAgent.model ?? undefined;
+    const effectiveEffort =
+      input.effortOverride ??
+      input.channel.sessionEffortOverride ??
+      input.plannerAgent.reasoningEffort ??
+      undefined;
 
     let runId: string;
     try {
@@ -1947,6 +2946,8 @@ export class DagOrchestrator {
           rosterAgentId: input.plannerAgent.id,
           sessionId: input.sessionId,
           prompt: input.prompt,
+          ...(effectiveModel !== undefined ? { model: effectiveModel } : {}),
+          ...(effectiveEffort !== undefined ? { effort: effectiveEffort } : {}),
           ...(input.skillIds.length > 0 ? { skillIds: input.skillIds } : {}),
           ...(input.resumeNativeSessionId !== undefined
             ? { resumeNativeSessionId: input.resumeNativeSessionId }
@@ -1957,6 +2958,13 @@ export class DagOrchestrator {
         },
         {
           mcpSessionRole: 'planner',
+          isolationMode: input.channel.isolationMode,
+          roleCode: input.plannerAgent.monogram ?? null,
+          planId: input.plan?.id ?? null,
+          ...(input.channel.activeScenarioId !== null
+            ? { scenarioProfileId: input.channel.activeScenarioId }
+            : {}),
+          ...(effectiveEffort !== undefined ? { effort: effectiveEffort } : {}),
         },
       );
       runId = created.runId;
@@ -2007,6 +3015,9 @@ export class DagOrchestrator {
     readonly notes: readonly string[];
     readonly skillIds: readonly string[];
     readonly hintedPlanId: string | null;
+    readonly plannerAgentIdOverride?: string | null;
+    readonly modelOverride?: string | null | undefined;
+    readonly effortOverride?: ReasoningEffort | null | undefined;
     readonly state: WakeupChannelState;
     readonly myGen: number;
     readonly controller: AbortController;
@@ -2032,7 +3043,12 @@ export class DagOrchestrator {
 
     const planId = rawChannel.activePlanId ?? input.hintedPlanId;
     const plan = planId !== null ? this.executionPlansRepo.findById(planId) : null;
-    const effectiveAgentId = rawChannel.plannerAgentId ?? plan?.plannerAgentId ?? null;
+    const effectiveAgentId =
+      input.plannerAgentIdOverride ??
+      rawChannel.defaultRoleId ??
+      rawChannel.plannerAgentId ??
+      plan?.plannerAgentId ??
+      null;
     if (effectiveAgentId === null) {
       return;
     }
@@ -2044,6 +3060,14 @@ export class DagOrchestrator {
     if (!this.isPlannerCompatibleAdapter(plannerAgent.adapterId)) {
       return;
     }
+
+    const effectiveModel =
+      input.modelOverride ?? rawChannel.sessionModelOverride ?? plannerAgent.model ?? undefined;
+    const effectiveEffort =
+      input.effortOverride ??
+      rawChannel.sessionEffortOverride ??
+      plannerAgent.reasoningEffort ??
+      undefined;
 
     const primaryTrigger = input.triggers[0]!;
     const summaryText =
@@ -2107,9 +3131,28 @@ export class DagOrchestrator {
       prompt,
       skillIds: input.skillIds,
       resumeNativeSessionId: existingSession?.cliSessionId ?? undefined,
+      modelOverride: input.modelOverride,
+      effortOverride: input.effortOverride,
       state: input.state,
       abortSignal: input.controller.signal,
     });
+
+    const persistAbortedPlannerSession = (completion: DriverRunCompletion | null): void => {
+      if (this.disposed || !this.isStoreOpen() || completion === null) {
+        return;
+      }
+      const abortedNativeId = parseSafeNativeSessionId(completion.nativeSessionId);
+      if (abortedNativeId !== null || existingSession !== null) {
+        this.roomAgentSessionsRepo.upsert({
+          channelId: rawChannel.id,
+          rosterAgentId: plannerAgent.id,
+          cliSessionId: abortedNativeId ?? existingSession?.cliSessionId ?? null,
+          sandboxPath: existingSession?.sandboxPath ?? defaultSandboxPath,
+          lastSeenMsgId: existingSession?.lastSeenMsgId ?? 0,
+          updatedAt: this.now(),
+        });
+      }
+    };
 
     const publishPlannerFailure = (detail: string, runId: string | null): void => {
       if (isCancelled() || !this.isStoreOpen()) {
@@ -2124,7 +3167,8 @@ export class DagOrchestrator {
       const metadata: MessageMetadata = {
         adapterId: plannerAgent.adapterId,
         ...(runId !== null ? { runId } : {}),
-        ...(plannerAgent.model !== null ? { model: plannerAgent.model } : {}),
+        ...(effectiveModel !== undefined ? { model: effectiveModel } : {}),
+        ...(effectiveEffort !== undefined ? { effort: effectiveEffort } : {}),
         ...(currentPlanId !== null ? { planId: currentPlanId } : {}),
       };
       const sysMessage = this.messagesRepo.create({
@@ -2145,6 +3189,7 @@ export class DagOrchestrator {
     };
 
     if (isCancelled()) {
+      persistAbortedPlannerSession(attempt.completion);
       return;
     }
     if (attempt.completion === null) {
@@ -2197,11 +3242,14 @@ export class DagOrchestrator {
         prompt: fullPrompt,
         skillIds: input.skillIds,
         resumeNativeSessionId: undefined,
+        modelOverride: input.modelOverride,
+        effortOverride: input.effortOverride,
         state: input.state,
         abortSignal: input.controller.signal,
       });
 
       if (isCancelled()) {
+        persistAbortedPlannerSession(attempt.completion);
         return;
       }
       if (attempt.completion === null) {
@@ -2212,6 +3260,9 @@ export class DagOrchestrator {
 
     const completion = attempt.completion;
     if (completion.status !== 'completed') {
+      if (completion.status === 'aborted' || completion.status === 'stopped') {
+        persistAbortedPlannerSession(completion);
+      }
       if (!isCancelled()) {
         const reason =
           completion.error ??
@@ -2232,12 +3283,19 @@ export class DagOrchestrator {
       const currentPlanId =
         latestChannel?.type === 'planner' ? (latestChannel.activePlanId ?? plan?.id) : plan?.id;
       const thinking = extractThinkingText(completion.events);
+      const traceRepoPath = workspace.repoPath ?? null;
+      const workTraceSteps = extractWorkTraceSteps(completion.events, traceRepoPath);
+      const inspectedFiles = extractInspectedFiles(completion.events, traceRepoPath);
+      const resolvedModelMeta = effectiveModel ?? plannerAgent.model ?? undefined;
       const metadata: MessageMetadata = {
         runId: completion.runId,
         adapterId: completion.adapterId,
-        ...(plannerAgent.model !== null ? { model: plannerAgent.model } : {}),
+        ...(resolvedModelMeta !== undefined ? { model: resolvedModelMeta } : {}),
+        ...(effectiveEffort !== undefined ? { effort: effectiveEffort } : {}),
         ...(currentPlanId !== null && currentPlanId !== undefined ? { planId: currentPlanId } : {}),
         ...(thinking !== undefined ? { thinking } : {}),
+        ...(workTraceSteps.length > 0 ? { workTraceSteps } : {}),
+        ...(inspectedFiles.length > 0 ? { inspectedFiles } : {}),
       };
       const agentMessage = this.messagesRepo.create({
         channelId: rawChannel.id,
@@ -2278,51 +3336,530 @@ export class DagOrchestrator {
       lastSeenMsgId: nextLastSeenMsgId,
       updatedAt: this.now(),
     });
+
+    // Deterministic Tier-1 completion for local/folder plans (no Git integration branch to merge):
+    // once the orchestrator finishes its summary turn without scheduling a retry, transition to terminal.
+    const latestChannelAfter = this.channelsRepo.findById(rawChannel.id);
+    const tier1CandidateId =
+      (latestChannelAfter?.type === 'planner' ? latestChannelAfter.activePlanId : null) ??
+      plan?.id ??
+      null;
+    if (tier1CandidateId !== null) {
+      const freshPlan = this.executionPlansRepo.findById(tier1CandidateId);
+      if (
+        freshPlan !== null &&
+        isTier1ExecutionPlan(freshPlan) &&
+        freshPlan.status === 'running' &&
+        freshPlan.integrationWorktreePath === null
+      ) {
+        const freshSubtasks = this.subtasksRepo.listByPlan(freshPlan.id);
+        const hasPendingOrRunning = freshSubtasks.some(
+          (st) =>
+            this.isSubtaskActive(st.id) ||
+            st.status === 'pending' ||
+            st.status === 'ready' ||
+            st.status === 'running' ||
+            st.status === 'changes_requested',
+        );
+        if (!hasPendingOrRunning && freshSubtasks.length > 0) {
+          const allSucceeded = freshSubtasks.every(
+            (st) => st.status === 'awaiting_review' || st.status === 'merged',
+          );
+          const finishTs = this.now();
+          const terminalStatus: ExecutionPlan['status'] = allSucceeded ? 'merged' : 'failed';
+          const { updatedPlan, updatedSubtasks, updatedChannel } = this.store.withTransaction(() => {
+            const changedSubs: Array<{ previousStatus: SubtaskStatus; subtask: Subtask }> = [];
+            if (allSucceeded) {
+              for (const st of freshSubtasks) {
+                if (st.status === 'awaiting_review') {
+                  const mergedSt = this.subtasksRepo.update(st.id, {
+                    status: 'merged',
+                    updatedAt: finishTs,
+                  });
+                  if (mergedSt !== null) {
+                    changedSubs.push({ previousStatus: st.status, subtask: mergedSt });
+                  }
+                }
+              }
+            }
+            const nextPlan =
+              this.executionPlansRepo.update(freshPlan.id, {
+                status: terminalStatus,
+                ...(allSucceeded ? { mergedAt: finishTs } : {}),
+                ...(trimmedText.length > 0 ? { deliverySummary: trimmedText } : {}),
+                updatedAt: finishTs,
+              }) ?? freshPlan;
+            const ch = this.channelsRepo.findById(freshPlan.plannerChannelId);
+            const nextCh =
+              ch !== null && ch.type === 'planner' && ch.activePlanId === freshPlan.id
+                ? this.channelsRepo.update(ch.id, { activePlanId: null, updatedAt: finishTs })
+                : null;
+            return { updatedPlan: nextPlan, updatedSubtasks: changedSubs, updatedChannel: nextCh };
+          });
+
+          for (const item of updatedSubtasks) {
+            this.safePublish({
+              event_type: 'subtask.status_changed',
+              workspace_id: updatedPlan.workspaceId,
+              channel_id: updatedPlan.plannerChannelId,
+              payload: {
+                planId: updatedPlan.id,
+                subtask: item.subtask,
+                previousStatus: item.previousStatus,
+              },
+            });
+          }
+          this.safePublish({
+            event_type: 'plan.status_changed',
+            workspace_id: updatedPlan.workspaceId,
+            channel_id: updatedPlan.plannerChannelId,
+            created_at: finishTs,
+            payload: {
+              planId: updatedPlan.id,
+              workspaceId: updatedPlan.workspaceId,
+              plannerChannelId: updatedPlan.plannerChannelId,
+              previousStatus: freshPlan.status,
+              status: updatedPlan.status,
+            },
+          });
+          if (updatedChannel !== null) {
+            this.safePublish({
+              event_type: 'channel.updated',
+              workspace_id: updatedChannel.workspaceId,
+              channel_id: updatedChannel.id,
+              created_at: finishTs,
+              payload: { channel: updatedChannel },
+            });
+          }
+        }
+      }
+    }
   }
 
-  async abortPlannerChannel(plannerChannelId: string): Promise<void> {
-    const state = this.wakeupStates.get(plannerChannelId);
-    if (state === undefined) {
+  async startTier1Delegation(params: StartTier1DelegationInput): Promise<DelegateSubtaskOutput> {
+    const { channel, workspace, plannerAgent, input } = params;
+    if (workspace.repoPath === null) {
+      throw new DaemonServiceError(
+        400,
+        'NOT_GIT_BOUND',
+        `Workspace "${workspace.id}" has no directory path for subtask delegation.`,
+      );
+    }
+
+    const planId = EntityIdSchema.parse(`plan_${this.idGenerator()}`);
+    const subtaskId = EntityIdSchema.parse(`st_${this.idGenerator()}`);
+    const timestamp = this.now();
+
+    const useWorktree =
+      input.isolationPreference === 'worktree' &&
+      workspace.kind === 'git' &&
+      workspace.repoPath !== null;
+
+    let wt: Awaited<ReturnType<WorktreeManager['createIntegrationWorktree']>> | null = null;
+    if (useWorktree) {
+      const repoState = await this.worktreeManager.inspectRepoState(
+        workspace.repoPath,
+        workspace.defaultBranch ?? undefined,
+      );
+      const autoBaselineMode = repoState.changedFiles.length > 0 ? 'dirty_snapshot' : 'clean_head';
+      wt = await this.worktreeManager.createIntegrationWorktree({
+        planId,
+        repoPath: workspace.repoPath,
+        targetBranch: repoState.targetBranch,
+        baselineMode: autoBaselineMode,
+        worktreeInitHook: workspace.worktreeInitHook,
+        worktreeInclude: workspace.worktreeInclude,
+      });
+    }
+
+    const summaryText = input.parentContextSummary?.trim()
+      ? `${TIER1_PLAN_SUMMARY_PREFIX}${input.parentContextSummary.trim()}`
+      : `${TIER1_PLAN_SUMMARY_PREFIX}${input.title}`;
+
+    let createdPlan: ExecutionPlan;
+    let createdSubtask: Subtask;
+    let updatedChannel: PlannerChannel | null = null;
+
+    try {
+      const tx = this.store.withTransaction(() => {
+        const plan = this.executionPlansRepo.create({
+          id: planId,
+          workspaceId: channel.workspaceId,
+          plannerChannelId: channel.id,
+          requirementCardId: null,
+          plannerAgentId: plannerAgent.id,
+          title: input.title,
+          summary: summaryText,
+          status: 'running',
+          targetBranch: wt?.targetBranch ?? null,
+          baseRef: wt?.baseCommit ?? null,
+          baselineMode: wt?.baselineMode ?? null,
+          dirtySnapshotCommit: wt?.dirtySnapshotCommit ?? null,
+          integrationBranch: wt?.integrationBranch ?? null,
+          integrationWorktreePath: wt?.integrationWorktreePath ?? null,
+          approvedAt: timestamp,
+          createdAt: timestamp,
+          updatedAt: timestamp,
+        });
+
+        const subtask = this.subtasksRepo.create({
+          id: subtaskId,
+          planId: plan.id,
+          title: input.title,
+          prompt: input.prompt,
+          dependsOn: [],
+          assigneeRosterId: input.assigneeRosterId,
+          ephemeralSpec: null,
+          allowPaths: [...input.allowPaths],
+          verifyCommand: input.verifyCommand ?? null,
+          optional: false,
+          status: 'ready',
+          createdAt: timestamp,
+          updatedAt: timestamp,
+        });
+
+        const ch = this.channelsRepo.update(channel.id, {
+          activePlanId: plan.id,
+          updatedAt: timestamp,
+        });
+
+        return {
+          plan,
+          subtask,
+          updatedChannel: ch !== null && ch.type === 'planner' ? ch : null,
+        };
+      });
+      createdPlan = tx.plan;
+      createdSubtask = tx.subtask;
+      updatedChannel = tx.updatedChannel;
+    } catch (err) {
+      if (wt !== null) {
+        await this.worktreeManager
+          .cleanupPlanWorktrees({
+            planId,
+            repoPath: wt.repoPath,
+            integrationWorktreePath: wt.integrationWorktreePath,
+            integrationBranch: wt.integrationBranch,
+          })
+          .catch(() => {});
+      }
+      throw err;
+    }
+
+    if (wt !== null) {
+      if (this.worktreeSnapshotService !== undefined) {
+        const intSnap = this.worktreeSnapshotService.registerOrTouchWorktreeSnapshot({
+          workspaceId: createdPlan.workspaceId,
+          planId: createdPlan.id,
+          channelId: createdPlan.plannerChannelId,
+          worktreePath: wt.integrationWorktreePath,
+          baseCommit: wt.dirtySnapshotCommit ?? wt.baseCommit,
+          headCommit: wt.dirtySnapshotCommit ?? wt.baseCommit,
+          branchName: wt.integrationBranch,
+          state: 'active',
+        });
+        await this.worktreeSnapshotService.enforceRollingRetentionLimit(
+          createdPlan.workspaceId,
+          DEFAULT_WORKTREE_MAX_SLOTS,
+          {
+            repoPath: workspace.repoPath,
+            protectedSnapshotIds: new Set([intSnap.id]),
+          },
+        );
+      }
+      this.safePublish({
+        event_type: 'worktree.integration_created',
+        workspace_id: createdPlan.workspaceId,
+        channel_id: createdPlan.plannerChannelId,
+        created_at: wt.createdAt,
+        payload: {
+          integrationWorktree: {
+            planId: createdPlan.id,
+            workspaceId: createdPlan.workspaceId,
+            repoPath: wt.repoPath,
+            targetBranch: wt.targetBranch,
+            baseRef: wt.baseCommit,
+            baselineMode: wt.baselineMode,
+            dirtySnapshotCommit: wt.dirtySnapshotCommit,
+            branchName: wt.integrationBranch,
+            worktreePath: wt.integrationWorktreePath,
+            status: 'active',
+            createdAt: wt.createdAt,
+            cleanedAt: null,
+          },
+        },
+      });
+    }
+
+    this.safePublish({
+      event_type: 'plan.created',
+      workspace_id: createdPlan.workspaceId,
+      channel_id: createdPlan.plannerChannelId,
+      created_at: createdPlan.createdAt,
+      payload: {
+        plan: createdPlan,
+        subtasks: [createdSubtask],
+      },
+    });
+    if (updatedChannel !== null) {
+      this.safePublish({
+        event_type: 'channel.updated',
+        workspace_id: updatedChannel.workspaceId,
+        channel_id: updatedChannel.id,
+        created_at: timestamp,
+        payload: { channel: updatedChannel },
+      });
+    }
+
+    await this.scheduleReadySubtasks(createdPlan.id);
+
+    const freshSubtask = this.subtasksRepo.findById(createdSubtask.id) ?? createdSubtask;
+    const isolationUsed: IsolationMode = useWorktree ? 'worktree' : 'local';
+
+    return DelegateSubtaskOutputSchema.parse({
+      delegationId: createdPlan.id,
+      subtaskId: freshSubtask.id,
+      status: freshSubtask.status,
+      assigneeRosterId: input.assigneeRosterId,
+      isolationUsed,
+      summary: `Delegated "${input.title}" (${isolationUsed}) as subtask ${freshSubtask.id} in plan ${createdPlan.id}.`,
+      worktreePath:
+        freshSubtask.subtaskWorktreePath ?? (isolationUsed === 'local' ? workspace.repoPath : null),
+    });
+  }
+
+  async cancelTier1Plan(planId: string, reason = 'Cancelled unfinished Tier-1 delegation'): Promise<void> {
+    const plan = this.executionPlansRepo.findById(planId);
+    if (plan === null || !isTier1ExecutionPlan(plan) || !isPlanNonTerminalActiveStatus(plan.status)) {
       return;
     }
-    state.generation += 1;
-    if (state.debounceTimer !== null) {
-      clearTimeout(state.debounceTimer);
-      state.debounceTimer = null;
-    }
-    state.pendingTriggers.clear();
-    state.pendingSubtaskIds.clear();
-    state.pendingNotes.length = 0;
-    state.pendingPlanId = null;
 
-    state.activeAbortController?.abort(new Error('Planner channel aborted.'));
-    if (state.activeRunId !== null) {
-      await this.driverRunService.abort(state.activeRunId).catch(() => {
-        // Ignore abort errors when planner run already settled.
+    this.beginPlanCancellation(plan.id);
+    try {
+      await this.abortPlanExecutions(plan.id, 'cancel');
+      const subtasks = this.subtasksRepo.listByPlan(plan.id);
+      for (const st of subtasks) {
+        await this.disposeSubtaskSession(st);
+      }
+
+      const workspace = this.workspacesRepo.findById(plan.workspaceId);
+      let cleanedWorktreePaths: string[] = [];
+      if (
+        workspace !== null &&
+        workspace.repoPath !== null &&
+        (plan.integrationBranch !== null || plan.integrationWorktreePath !== null)
+      ) {
+        const cleanup = await this.worktreeManager.cleanupPlanWorktrees({
+          planId: plan.id,
+          repoPath: workspace.repoPath,
+          integrationWorktreePath: plan.integrationWorktreePath,
+          integrationBranch: plan.integrationBranch,
+          subtaskWorktrees: subtasks
+            .filter((s) => s.subtaskWorktreePath !== null && s.subtaskBranch !== null)
+            .map((s) => ({
+              subtaskWorktreePath: s.subtaskWorktreePath!,
+              subtaskBranch: s.subtaskBranch!,
+            })),
+        });
+        cleanedWorktreePaths = [...cleanup.cleanedWorktreePaths];
+        if (this.worktreeSnapshotService !== undefined) {
+          this.worktreeSnapshotService.markPlanWorktreesState(plan.workspaceId, plan.id, 'abandoned');
+        }
+      }
+
+      const timestamp = this.now();
+      const { updatedPlan, cancelledSubtasks, updatedChannel } = this.store.withTransaction(() => {
+        const nextPlan =
+          this.executionPlansRepo.update(plan.id, {
+            status: 'cancelled',
+            updatedAt: timestamp,
+          }) ?? plan;
+
+        const changed: Array<{ previousStatus: SubtaskStatus; subtask: Subtask }> = [];
+        for (const st of this.subtasksRepo.listByPlan(plan.id)) {
+          if (st.status !== 'merged' && st.status !== 'cancelled') {
+            const updatedSt = this.subtasksRepo.update(st.id, {
+              status: 'cancelled',
+              updatedAt: timestamp,
+            });
+            if (updatedSt !== null) {
+              changed.push({ previousStatus: st.status, subtask: updatedSt });
+            }
+          }
+        }
+
+        const ch = this.channelsRepo.findById(plan.plannerChannelId);
+        const nextCh =
+          ch !== null && ch.type === 'planner' && ch.activePlanId === plan.id
+            ? this.channelsRepo.update(ch.id, { activePlanId: null, updatedAt: timestamp })
+            : null;
+
+        return { updatedPlan: nextPlan, cancelledSubtasks: changed, updatedChannel: nextCh };
       });
-    }
-    if (state.inFlightPromise !== null) {
-      await state.inFlightPromise.catch(() => {
-        // Wakeup errors are already isolated inside startPlannerTurn.
+
+      for (const item of cancelledSubtasks) {
+        this.safePublish({
+          event_type: 'subtask.status_changed',
+          workspace_id: updatedPlan.workspaceId,
+          channel_id: updatedPlan.plannerChannelId,
+          payload: {
+            planId: updatedPlan.id,
+            subtask: item.subtask,
+            previousStatus: item.previousStatus,
+          },
+        });
+      }
+      for (const cleanedPath of cleanedWorktreePaths) {
+        this.safePublish({
+          event_type: 'worktree.cleaned',
+          workspace_id: updatedPlan.workspaceId,
+          channel_id: updatedPlan.plannerChannelId,
+          payload: {
+            planId: updatedPlan.id,
+            subtaskId: null,
+            worktreePath: cleanedPath,
+            branchName: null,
+          },
+        });
+      }
+      this.safePublish({
+        event_type: 'plan.status_changed',
+        workspace_id: updatedPlan.workspaceId,
+        channel_id: updatedPlan.plannerChannelId,
+        created_at: timestamp,
+        payload: {
+          planId: updatedPlan.id,
+          workspaceId: updatedPlan.workspaceId,
+          plannerChannelId: updatedPlan.plannerChannelId,
+          previousStatus: plan.status,
+          status: updatedPlan.status,
+          reason,
+        },
       });
+      if (updatedChannel !== null) {
+        this.safePublish({
+          event_type: 'channel.updated',
+          workspace_id: updatedChannel.workspaceId,
+          channel_id: updatedChannel.id,
+          created_at: timestamp,
+          payload: { channel: updatedChannel },
+        });
+      }
+    } finally {
+      this.endPlanCancellation(plan.id);
     }
+  }
+
+  async abortPlannerChannel(
+    plannerChannelId: string,
+    opts?: { readonly includeSubtasks?: boolean },
+  ): Promise<readonly string[]> {
+    const abortedRunIds: string[] = [];
+    const state = this.wakeupStates.get(plannerChannelId);
+    if (state !== undefined) {
+      state.generation += 1;
+      if (state.debounceTimer !== null) {
+        clearTimeout(state.debounceTimer);
+        state.debounceTimer = null;
+      }
+      state.pendingTriggers.clear();
+      state.pendingSubtaskIds.clear();
+      state.pendingNotes.length = 0;
+      state.pendingSkillIds.clear();
+      state.pendingPlanId = null;
+      state.plannerAgentIdOverride = null;
+      state.modelOverride = undefined;
+      state.effortOverride = undefined;
+      state.pendingDirectTurns.length = 0;
+
+      state.activeAbortController?.abort(new Error('Planner channel aborted.'));
+      if (state.activeRunId !== null) {
+        const primaryRunId = state.activeRunId;
+        try {
+          const res = await this.driverRunService.abort(primaryRunId);
+          if (res.aborted) {
+            abortedRunIds.push(primaryRunId);
+          }
+        } catch {
+          // Ignore abort errors when planner run already settled.
+        }
+      }
+      if (state.inFlightPromise !== null) {
+        await state.inFlightPromise.catch(() => {
+          // Wakeup errors are already isolated inside startPlannerTurn.
+        });
+      }
+    }
+
+    if (opts?.includeSubtasks === true) {
+      const planIds = new Set<string>();
+      for (const plan of this.executionPlansRepo.listByChannel(plannerChannelId)) {
+        if (isPlanNonTerminalActiveStatus(plan.status)) {
+          planIds.add(plan.id);
+        }
+      }
+      for (const exec of this.activeSubtasks.values()) {
+        const plan = this.executionPlansRepo.findById(exec.planId);
+        if (plan?.plannerChannelId === plannerChannelId) {
+          planIds.add(plan.id);
+        }
+      }
+      for (const starting of this.startingSubtasks.values()) {
+        const plan = this.executionPlansRepo.findById(starting.planId);
+        if (plan?.plannerChannelId === plannerChannelId) {
+          planIds.add(plan.id);
+        }
+      }
+      for (const exec of this.activeSubtasks.values()) {
+        if (planIds.has(exec.planId) && exec.runId !== null) {
+          abortedRunIds.push(exec.runId);
+        }
+      }
+      for (const planId of planIds) {
+        await this.abortPlanExecutions(planId, 'cancel');
+      }
+    }
+
+    return [...new Set(abortedRunIds)];
   }
 
   async disposePlannerChannelSessions(channelId: string): Promise<void> {
     const sessions = this.roomAgentSessionsRepo.listByChannel(channelId);
     const agentIds = new Set(sessions.map((s) => s.rosterAgentId));
     const channel = this.channelsRepo.findById(channelId);
-    if (channel?.type === 'planner' && channel.plannerAgentId !== null) {
-      agentIds.add(channel.plannerAgentId);
+    if (channel?.type === 'planner') {
+      if (channel.plannerAgentId !== null) {
+        agentIds.add(channel.plannerAgentId);
+      }
+      if (channel.defaultRoleId !== null) {
+        agentIds.add(channel.defaultRoleId);
+      }
     }
     for (const agentId of agentIds) {
-      const sessionId = buildPlannerSessionId(channelId, agentId);
-      await this.driverRunService.disposeSession(sessionId);
-      try {
-        await this.mounter.disposeSandbox(sessionId);
-      } catch {
-        // Ignore already-absent sandbox.
+      for (const sessionId of [
+        buildPlannerSessionId(channelId, agentId),
+        buildDirectSpecialistSessionId(channelId, agentId),
+      ]) {
+        await this.driverRunService.disposeSession(sessionId);
+        await this.mcpHub?.reapSession(sessionId).catch(() => {});
+        try {
+          await this.mounter.disposeSandbox(sessionId);
+        } catch {
+          // Ignore already-absent sandbox.
+        }
       }
+    }
+    if (channel !== null) {
+      const workspace = this.workspacesRepo.findById(channel.workspaceId);
+      await this.worktreeManager
+        .removeDirectChannelWorktree({
+          workspaceId: channel.workspaceId,
+          channelId: channel.id,
+          workspace,
+        })
+        .catch(() => {
+          // Best-effort cleanup for direct channel worktree.
+        });
     }
   }
 
@@ -2444,6 +3981,10 @@ export class DagOrchestrator {
       state.pendingNotes.length = 0;
       state.pendingSkillIds.clear();
       state.pendingPlanId = null;
+      state.plannerAgentIdOverride = null;
+      state.modelOverride = undefined;
+      state.effortOverride = undefined;
+      state.pendingDirectTurns.length = 0;
       state.activeAbortController?.abort(new Error('DagOrchestrator disposed.'));
       if (state.activeRunId !== null) {
         void this.driverRunService.abort(state.activeRunId).catch(() => {

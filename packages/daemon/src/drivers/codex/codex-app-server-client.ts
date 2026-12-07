@@ -1,4 +1,4 @@
-import { computeQuotaAdmission } from '@agent-delegate/shared';
+import { computeQuotaAdmission, type ReasoningEffort } from '@agent-delegate/shared';
 import type { ManagedExitResult, ManagedProcessHandle, ProcessSupervisor } from '../../supervisor/process-supervisor.js';
 import type { StdoutLineFrame } from '../../supervisor/byte-offset-streamer.js';
 import type { CodexApprovalPolicy, CodexSandboxMode } from '../../sandbox/index.js';
@@ -23,12 +23,22 @@ export const CODEX_APP_SERVER_METHOD_INITIALIZE = 'initialize';
 export const CODEX_APP_SERVER_METHOD_INITIALIZED = 'initialized';
 export const CODEX_APP_SERVER_METHOD_THREAD_START = 'thread/start';
 export const CODEX_APP_SERVER_METHOD_THREAD_RESUME = 'thread/resume';
+export const CODEX_APP_SERVER_METHOD_THREAD_FORK = 'thread/fork';
 export const CODEX_APP_SERVER_METHOD_TURN_START = 'turn/start';
+export const CODEX_APP_SERVER_METHOD_TURN_STEER = 'turn/steer';
 export const CODEX_APP_SERVER_METHOD_TURN_INTERRUPT = 'turn/interrupt';
 export const CODEX_APP_SERVER_METHOD_RATE_LIMITS = 'account/rateLimits/read';
 export const CODEX_APP_SERVER_APPROVAL_METHOD = 'item/commandExecution/requestApproval';
 export const CODEX_APP_SERVER_FILE_CHANGE_APPROVAL_METHOD = 'item/fileChange/requestApproval';
 export const CODEX_APP_SERVER_PERMISSIONS_APPROVAL_METHOD = 'item/permissions/requestApproval';
+
+export type CodexMcpElicitationAction = 'accept' | 'decline' | 'cancel';
+
+export interface CodexMcpElicitationResponse {
+  readonly action: CodexMcpElicitationAction;
+  readonly content: Record<string, unknown> | null;
+  readonly _meta: Record<string, unknown> | null;
+}
 
 export const CODEX_APP_SERVER_CLIENT_INFO = { name: 'agent-delegate', version: '2.0.0' } as const;
 
@@ -310,10 +320,36 @@ export class CodexAppServerClient {
     return toThreadHandle(result, true);
   }
 
-  async startTurn(params: { readonly threadId: string; readonly prompt: string }): Promise<CodexTurnHandle> {
+  async forkThread(params: {
+    readonly threadId: string;
+    readonly cwd: string;
+    readonly model?: string;
+    readonly approvalPolicy?: CodexApprovalPolicy;
+    readonly sandbox?: CodexSandboxMode;
+    readonly developerInstructions?: string;
+  }): Promise<CodexThreadHandle> {
+    const result = await this.client.request(this.write.bind(this), CODEX_APP_SERVER_METHOD_THREAD_FORK, {
+      threadId: params.threadId,
+      cwd: params.cwd,
+      ...(params.model !== undefined ? { model: params.model } : {}),
+      ...(params.approvalPolicy !== undefined ? { approvalPolicy: params.approvalPolicy } : {}),
+      ...(params.sandbox !== undefined ? { sandbox: params.sandbox } : {}),
+      ...(params.developerInstructions !== undefined && params.developerInstructions.trim().length > 0
+        ? { developerInstructions: params.developerInstructions }
+        : {}),
+    });
+    return toThreadHandle(result, true);
+  }
+
+  async startTurn(params: {
+    readonly threadId: string;
+    readonly prompt: string;
+    readonly effort?: ReasoningEffort;
+  }): Promise<CodexTurnHandle> {
     const result = await this.client.request(this.write.bind(this), CODEX_APP_SERVER_METHOD_TURN_START, {
       threadId: params.threadId,
       input: [{ type: 'text', text: params.prompt }],
+      ...(params.effort !== undefined ? { effort: params.effort } : {}),
     });
     if (!isRecord(result)) {
       throw new JsonRpcRequestError('INVALID_RESPONSE', 'turn/start returned a non-object result.');
@@ -335,6 +371,24 @@ export class CodexAppServerClient {
       throw new JsonRpcRequestError('INVALID_RESPONSE', 'turn/start result is missing turnId.');
     }
     return { threadId, turnId };
+  }
+
+  /** Sends `turn/steer` to inject a mid-flight user steering prompt into an active turn. */
+  async steerTurn(params: {
+    readonly threadId: string;
+    readonly expectedTurnId: string;
+    readonly prompt: string;
+  }): Promise<void> {
+    await this.client.request(
+      this.write.bind(this),
+      CODEX_APP_SERVER_METHOD_TURN_STEER,
+      {
+        threadId: params.threadId,
+        expectedTurnId: params.expectedTurnId,
+        input: [{ type: 'text', text: params.prompt }],
+      },
+      Math.min(this.options.requestTimeoutMs, 5000),
+    );
   }
 
   /** Sends `turn/interrupt`; the server answers `{interrupted:true}` then emits `turn/completed(interrupted)`. */
@@ -365,6 +419,18 @@ export class CodexAppServerClient {
     result: { readonly permissions: Record<string, unknown>; readonly scope?: 'turn' | 'session' },
   ): Promise<void> {
     await this.client.respond(this.write.bind(this), id, result);
+  }
+
+  /** Answers `mcpServer/elicitation/request` with `{ action, content, _meta }`. */
+  async respondMcpElicitation(
+    id: string | number,
+    response: CodexMcpElicitationResponse,
+  ): Promise<void> {
+    await this.client.respond(this.write.bind(this), id, {
+      action: response.action,
+      content: response.content,
+      _meta: response._meta,
+    });
   }
 
   /** Answers a server request with a JSON-RPC error (used when the transport is going away). */

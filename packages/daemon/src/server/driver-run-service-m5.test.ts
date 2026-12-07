@@ -17,7 +17,7 @@ import { DriverRegistry } from '../drivers/core/driver-registry.js';
 import { createCanonicalEvent } from '../drivers/core/event-stream.js';
 import { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
 import { PermissionBroker } from '../drivers/core/permission-broker.js';
-import { evaluateTrustPolicy, getStartupToolPolicy } from '../drivers/core/trust-guard.js';
+import { evaluatePermissionPolicy, getStartupToolPolicy } from '../drivers/core/permission-policy.js';
 import type {
   AgentDriver,
   DriverTurnHandle,
@@ -172,9 +172,9 @@ describe('W2-M5 DriverRunService, TrustGuard & Driver Wiring', { timeout: 60_000
       assert.ok(plannerReq.allowedMcpTools.includes('mcp__agent-delegate__approve_tool'));
       assert.ok(plannerReq.allowedMcpTools.includes('mcp__agent_delegate__approve_tool'));
 
-      // TrustGuard allows planner MCP tools even under readOnly: true, while denying Edit
+      // PermissionPolicy allows planner MCP tools even under readOnly: true, while denying Edit
       for (const allowedName of plannerReq.allowedMcpTools) {
-        const decision = evaluateTrustPolicy({
+        const decision = evaluatePermissionPolicy({
           toolName: allowedName,
           rawInput: {},
           context: {
@@ -187,7 +187,7 @@ describe('W2-M5 DriverRunService, TrustGuard & Driver Wiring', { timeout: 60_000
         assert.equal(decision.decision, 'allow', `Expected allow for ${allowedName}`);
       }
       assert.equal(
-        evaluateTrustPolicy({
+        evaluatePermissionPolicy({
           toolName: 'Edit',
           rawInput: { file_path: 'README.md' },
           context: {
@@ -430,9 +430,16 @@ describe('W2-M5 DriverRunService, TrustGuard & Driver Wiring', { timeout: 60_000
       );
       assert.equal(webApprove.status, 200);
       const approvePayload = (await webApprove.json()) as {
-        result?: { structuredContent?: { behavior: string } };
+        result?: {
+          content?: Array<{ type?: string; text?: string }>;
+          structuredContent?: unknown;
+        };
       };
-      assert.equal(approvePayload.result?.structuredContent?.behavior, 'allow');
+      assert.equal(approvePayload.result?.structuredContent, undefined);
+      const approveTextPayload = JSON.parse(approvePayload.result?.content?.[0]?.text ?? '{}') as {
+        behavior?: string;
+      };
+      assert.equal(approveTextPayload.behavior, 'allow');
 
       // Writable Claude turn with explicit allowWholeWorkspace: true
       const h2 = claude.startTurn({

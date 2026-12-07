@@ -66,6 +66,7 @@ function createGitRepo(parentDir: string, name = 'repo'): string {
   const repoPath = path.join(parentDir, name);
   fs.mkdirSync(repoPath, { recursive: true });
   gitSync(repoPath, ['init', '-b', 'main']);
+  gitSync(repoPath, ['config', 'core.autocrlf', 'false']);
   gitSync(repoPath, ['config', 'user.name', 'Test User']);
   gitSync(repoPath, ['config', 'user.email', 'test@example.com']);
   fs.writeFileSync(path.join(repoPath, 'README.md'), '# Repo\n', 'utf8');
@@ -1217,6 +1218,334 @@ describe('W2-M5 Planner MCP Tool Handlers', () => {
       mcpServer.close();
       broker.disposeAll();
       await new Promise<void>((resolve) => server.close(() => resolve()));
+      await eventBus.close();
+      store.close();
+    }
+  });
+
+  it('AD-28 (P01 & P07): auto-supersedes awaiting_approval plan with previousPlanId/events, and unblocks Plan #2 after PR with cleanupWorktrees: false', async () => {
+    const root = createTempDir('m5-mcp-ad28-');
+    const repoPath = createGitRepo(root);
+    const { paths, daemonToken } = initializeStateRoot(root);
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
+    const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
+    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+
+    const claude = makeFakeDriver('claude-code', async (req) => {
+      if (req.sessionId.startsWith('sub_') && req.cwd) {
+        fs.writeFileSync(path.join(req.cwd, 'src', 'index.ts'), 'export const v = 42;\n', 'utf8');
+      }
+      return { text: `Done in ${req.cwd}` };
+    });
+    const registry = new DriverRegistry();
+    registry.register(claude.driver);
+
+    const runs = new DriverRunService({
+      registry,
+      mounter,
+      permissionBroker: broker,
+      mcpServer,
+      eventBus,
+      getBaseUrl: () => 'http://127.0.0.1:0',
+      daemonToken,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      statePaths: paths,
+      userHomeDir: root,
+      keepCompletedSessions: true,
+    });
+    const worktreeManager = new WorktreeManager({
+      statePaths: paths,
+      prCommandRunner: async (inv) => {
+        if (inv.command === 'gh') {
+          return { exitCode: 0, stdout: 'https://github.com/acme/repo/pull/101\n', stderr: '' };
+        }
+        return { exitCode: 0, stdout: 'pushed\n', stderr: '' };
+      },
+    });
+    const orchestrator = new DagOrchestrator({
+      store,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      channelsRepo: store.repos.channels,
+      messagesRepo: store.repos.messages,
+      roomAgentSessionsRepo: store.repos.roomAgentSessions,
+      executionPlansRepo: store.repos.executionPlans,
+      subtasksRepo: store.repos.subtasks,
+      subtaskRunsRepo: store.repos.subtaskRuns,
+      eventBus,
+      driverRunService: runs,
+      mounter,
+      worktreeManager,
+      statePaths: paths,
+      wakeupDebounceMs: 10,
+    });
+    const handlers = createPlannerMcpToolHandlers({
+      store,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      channelsRepo: store.repos.channels,
+      messagesRepo: store.repos.messages,
+      executionPlansRepo: store.repos.executionPlans,
+      subtasksRepo: store.repos.subtasks,
+      subtaskRunsRepo: store.repos.subtaskRuns,
+      eventBus,
+      worktreeManager,
+      orchestrator,
+    });
+    const planService = new PlanService({
+      store,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      channelsRepo: store.repos.channels,
+      executionPlansRepo: store.repos.executionPlans,
+      subtasksRepo: store.repos.subtasks,
+      subtaskRunsRepo: store.repos.subtaskRuns,
+      eventBus,
+      worktreeManager,
+      orchestrator,
+    });
+
+    try {
+      const ws = store.repos.workspaces.create({
+        id: 'ws_ad28',
+        name: 'WS AD28',
+        repoPath,
+        defaultBranch: 'main',
+      });
+      const plannerAgent = store.repos.rosterAgents.create({
+        id: 'ag_pln_ad28',
+        displayName: 'Lead Planner AD28',
+        adapterId: 'claude-code',
+      });
+      const plannerChannel = store.repos.channels.create({
+        id: 'ch_plan_ad28',
+        workspaceId: ws.id,
+        type: 'planner',
+        title: '# AD28 Plan',
+        plannerAgentId: plannerAgent.id,
+      }) as PlannerChannel;
+
+      const session: ActiveMcpSession = {
+        sessionId: 'pln_ad28_client',
+        runId: 'run_pln_ad28',
+        adapterId: 'claude-code',
+        token: 'tok-ad28',
+        processRunId: null,
+        workspaceId: ws.id,
+        channelId: plannerChannel.id,
+        subtaskId: null,
+        agentId: plannerAgent.id,
+        mcpSessionRole: 'planner',
+        abortController: new AbortController(),
+      };
+
+      // P01 Step 1: Propose v1 (stays awaiting_approval with pending subtasks)
+      const v1 = await handlers.proposePlan(
+        {
+          title: 'Plan v1',
+          summary: 'Initial proposal',
+          subtasks: [
+            {
+              id: 'st_p01_v1_a',
+              title: 'V1 Task A',
+              prompt: 'Edit src/index.ts',
+              dependsOn: [],
+              assigneeRosterId: plannerAgent.id,
+              allowPaths: ['src/index.ts'],
+              optional: false,
+            },
+            {
+              id: 'st_p01_v1_b',
+              title: 'V1 Task B',
+              prompt: 'Follow-up after A',
+              dependsOn: ['st_p01_v1_a'],
+              assigneeRosterId: plannerAgent.id,
+              allowPaths: ['src/index.ts'],
+              optional: false,
+            },
+          ],
+        },
+        session,
+      );
+      assert.equal(v1.status, 'awaiting_approval');
+      assert.equal(store.repos.executionPlans.findById(v1.planId)?.previousPlanId, null);
+
+      const capturedEvents: Array<{ event_type: string; payload: unknown }> = [];
+      const unsubscribe = eventBus.addListener((ev) => {
+        capturedEvents.push({ event_type: ev.event_type, payload: ev.payload });
+      });
+
+      // P01 Step 2: Propose adjusted v2 WITHOUT manually cancelling v1
+      const v2 = await handlers.proposePlan(
+        {
+          title: 'Plan v2 (Adjusted)',
+          summary: 'Supersedes v1',
+          subtasks: [
+            {
+              id: 'st_p01_v2_a',
+              title: 'V2 Adjusted Task',
+              prompt: 'Edit src/index.ts with adjusted scope',
+              dependsOn: [],
+              assigneeRosterId: plannerAgent.id,
+              allowPaths: ['src/index.ts'],
+              optional: false,
+            },
+          ],
+        },
+        session,
+      );
+      unsubscribe();
+
+      assert.equal(v2.status, 'awaiting_approval');
+      assert.notEqual(v2.planId, v1.planId);
+
+      // Prior v1 plan & pending subtasks must be cancelled with zero runs
+      const persistedV1 = store.repos.executionPlans.findById(v1.planId)!;
+      assert.equal(persistedV1.status, 'cancelled');
+      assert.equal(store.repos.subtasks.findById('st_p01_v1_a')?.status, 'cancelled');
+      assert.equal(store.repos.subtasks.findById('st_p01_v1_b')?.status, 'cancelled');
+      assert.equal(store.repos.subtaskRuns.listBySubtask('st_p01_v1_a').length, 0);
+      assert.equal(store.repos.subtaskRuns.listBySubtask('st_p01_v1_b').length, 0);
+
+      // New v2 plan links previousPlanId -> v1.planId and becomes channel.activePlanId
+      const persistedV2 = store.repos.executionPlans.findById(v2.planId)!;
+      assert.equal(persistedV2.previousPlanId, v1.planId);
+      assert.equal((store.repos.channels.findById(plannerChannel.id) as PlannerChannel).activePlanId, v2.planId);
+
+      // Verify plan.updated, plan.status_changed, and subtask.status_changed events emitted for superseded v1
+      const v1PlanUpdated = capturedEvents.find(
+        (e) =>
+          e.event_type === 'plan.updated' &&
+          (e.payload as { plan: { id: string } }).plan.id === v1.planId,
+      );
+      assert.ok(v1PlanUpdated !== undefined, 'Expected plan.updated for superseded plan v1');
+      assert.equal((v1PlanUpdated.payload as { plan: { status: string } }).plan.status, 'cancelled');
+      assert.deepEqual(
+        [...(v1PlanUpdated.payload as { cancelledSubtaskIds: string[] }).cancelledSubtaskIds].sort(),
+        ['st_p01_v1_a', 'st_p01_v1_b'],
+      );
+      assert.ok(
+        capturedEvents.some(
+          (e) =>
+            e.event_type === 'plan.status_changed' &&
+            (e.payload as { planId: string; status: string }).planId === v1.planId &&
+            (e.payload as { status: string }).status === 'cancelled',
+        ),
+      );
+      assert.equal(
+        capturedEvents.filter(
+          (e) =>
+            e.event_type === 'subtask.status_changed' &&
+            (e.payload as { planId: string; subtask: { status: string } }).planId === v1.planId &&
+            (e.payload as { subtask: { status: string } }).subtask.status === 'cancelled',
+        ).length,
+        2,
+      );
+
+      // Approve & execute v2 -> ready_to_merge
+      await planService.approvePlan(v2.planId, { baselineMode: 'clean_head' });
+      await waitUntil(() => store.repos.subtasks.findById('st_p01_v2_a')?.status === 'awaiting_review');
+
+      // While running, proposing another Tier-2 plan must still be rejected
+      await assert.rejects(
+        () =>
+          handlers.proposePlan(
+            {
+              title: 'Blocked While Running',
+              summary: 'Should fail',
+              subtasks: [
+                {
+                  id: 'st_blk_run',
+                  title: 'Blocked',
+                  prompt: 'Noop',
+                  dependsOn: [],
+                  assigneeRosterId: plannerAgent.id,
+                  allowPaths: ['src/index.ts'],
+                  optional: false,
+                },
+              ],
+            },
+            session,
+          ),
+        /already has an active plan/,
+      );
+
+      await handlers.reviewSubtask({ subtaskId: 'st_p01_v2_a', verdict: 'accept_and_merge' }, session);
+      await handlers.submitFinalDelivery(
+        { summary: 'V2 delivered', verificationNotes: 'Verified' },
+        session,
+      );
+
+      // Un-PRed ready_to_merge plan must still block new proposals
+      await assert.rejects(
+        () =>
+          handlers.proposePlan(
+            {
+              title: 'Blocked Before PR',
+              summary: 'Should fail',
+              subtasks: [
+                {
+                  id: 'st_blk_pr',
+                  title: 'Blocked',
+                  prompt: 'Noop',
+                  dependsOn: [],
+                  assigneeRosterId: plannerAgent.id,
+                  allowPaths: ['src/index.ts'],
+                  optional: false,
+                },
+              ],
+            },
+            session,
+          ),
+        /already has an active plan/,
+      );
+
+      // P07: createPlanPr with cleanupWorktrees: false retains integrationWorktreePath
+      // AND unblocks proposing Plan #2 (and delegateSubtask)!
+      const prOut = await planService.createPlanPr(v2.planId, { cleanupWorktrees: false });
+      assert.equal(prOut.prUrl, 'https://github.com/acme/repo/pull/101');
+      assert.ok(prOut.plan.integrationWorktreePath !== null);
+      assert.equal((store.repos.channels.findById(plannerChannel.id) as PlannerChannel).activePlanId, null);
+
+      const plan3 = await handlers.proposePlan(
+        {
+          title: 'Plan #3 After PR Without Cleanup',
+          summary: 'Must succeed even when Plan #2 retained its worktree',
+          subtasks: [
+            {
+              id: 'st_p07_plan3',
+              title: 'Follow-up Task',
+              prompt: 'Edit src/index.ts',
+              dependsOn: [],
+              assigneeRosterId: plannerAgent.id,
+              allowPaths: ['src/index.ts'],
+              optional: false,
+            },
+          ],
+        },
+        session,
+      );
+      assert.equal(plan3.status, 'awaiting_approval');
+      assert.equal(store.repos.executionPlans.findById(plan3.planId)?.previousPlanId, null);
+      assert.equal((store.repos.channels.findById(plannerChannel.id) as PlannerChannel).activePlanId, plan3.planId);
+      // Plan #2 remains intact
+      const v2After = store.repos.executionPlans.findById(v2.planId)!;
+      assert.equal(v2After.status, 'ready_to_merge');
+      assert.equal(v2After.prUrl, 'https://github.com/acme/repo/pull/101');
+      assert.ok(v2After.integrationWorktreePath !== null);
+    } finally {
+      orchestrator.abortAll();
+      await orchestrator.whenIdle();
+      await runs.disposeAll();
+      mcpServer.close();
+      broker.disposeAll();
       await eventBus.close();
       store.close();
     }

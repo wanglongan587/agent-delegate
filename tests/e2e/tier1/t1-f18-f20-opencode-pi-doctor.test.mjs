@@ -10,6 +10,7 @@ import {
   assertMode,
   assertNoGroupOrWorldBits,
   assertRawLogPointerSlice,
+  assertSandboxAuthMounted,
   callMcpJsonRpc,
   collectTextDeltas,
   connectBrowserWs,
@@ -342,7 +343,7 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
         adapterId: 'opencode',
         prompt: '[scenario:permission-hang] opencode permission',
         cwd: repo.repoDir,
-        trustMode: 'sandbox_smart',
+        trustMode: 'strict',
         allowPaths: ['allowed'],
       });
 
@@ -537,14 +538,19 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
           );
           assert.equal(rec.env.DAEMON_TOKEN, undefined);
 
-          const authLink = path.join(piAgentDir, 'auth.json');
-          const modelsLink = path.join(piAgentDir, 'models.json');
-          assert.equal(fs.lstatSync(authLink).isSymbolicLink(), true);
-          assert.equal(fs.lstatSync(modelsLink).isSymbolicLink(), true);
-          assert.equal(fs.realpathSync(authLink), fs.realpathSync(path.join(world.fakeHome, '.pi/agent/auth.json')));
-          assert.equal(fs.realpathSync(modelsLink), fs.realpathSync(path.join(world.fakeHome, '.pi/agent/models.json')));
-
           const walked = walkSandboxEntries(daemon.stateDir, sessionId);
+          assertSandboxAuthMounted(
+            walked,
+            path.join(world.fakeHome, '.pi/agent/auth.json'),
+            'auth.json',
+            'PI_CODING_AGENT_DIR/auth.json'
+          );
+          assertSandboxAuthMounted(
+            walked,
+            path.join(world.fakeHome, '.pi/agent/models.json'),
+            'models.json',
+            'PI_CODING_AGENT_DIR/models.json'
+          );
           assert.ok(
             walked.files.some((f) => f.name.endsWith('.jsonl')),
             `Expected session .jsonl inside ${sandboxDir}`
@@ -856,7 +862,7 @@ describe('[T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)',
         adapterId: 'codex',
         prompt: '[scenario:permission-hang] rest perm',
         cwd: repo.repoDir,
-        trustMode: 'sandbox_smart',
+        trustMode: 'strict',
         allowPaths: ['allowed'],
       });
       const { request } = await waitForPendingPermission(daemon, { runId: permRun.runId });

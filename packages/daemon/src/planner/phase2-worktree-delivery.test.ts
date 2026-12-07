@@ -39,6 +39,7 @@ function createTempRepo(parentDir: string, name: string): string {
   const repoDir = path.join(parentDir, name);
   fs.mkdirSync(repoDir, { recursive: true });
   git(repoDir, ['init', '-b', 'main']);
+  git(repoDir, ['config', 'core.autocrlf', 'false']);
   git(repoDir, ['config', 'user.name', 'Test User']);
   git(repoDir, ['config', 'user.email', 'test@example.com']);
   fs.mkdirSync(path.join(repoDir, 'src'), { recursive: true });
@@ -52,7 +53,7 @@ function createTempRepo(parentDir: string, name: string): string {
 
 describe('Phase 2: Two-Tier Git Worktree Delivery Loop (dirty_snapshot merge, post-GC diff, conflict auto-sync, PR persistence)', { timeout: 60_000 }, () => {
   it('handles dirty_snapshot net-delta merge preserving disjoint WIP and isolates post-GC parallel subtask diffs', async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-p2-dirty-merge-'));
+    const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ad-p2-dirty-merge-')));
     const { paths } = initializeStateRoot(tmp);
     const wt = new WorktreeManager({ statePaths: paths });
 
@@ -72,6 +73,13 @@ describe('Phase 2: Two-Tier Git Worktree Delivery Loop (dirty_snapshot merge, po
       });
       assert.equal(integ.baselineMode, 'dirty_snapshot');
       assert.ok(integ.dirtySnapshotCommit !== null);
+      assert.equal(
+        git(repoDir, ['for-each-ref', '--format=%(refname)', 'refs/heads/integration/']).trim(),
+        '',
+      );
+      assert.ok(
+        git(repoDir, ['rev-parse', '--verify', 'refs/delegate/plans/plan_dirty_1/integration']).trim().length >= 40,
+      );
 
       // Cut 2 parallel subtasks from the SAME integration base commit
       const stA = await wt.createSubtaskWorktree({
@@ -157,6 +165,9 @@ describe('Phase 2: Two-Tier Git Worktree Delivery Loop (dirty_snapshot merge, po
         'Post-GC diff for parallel subtask B must NOT include sibling subtask A files',
       );
 
+      const preMainHead = git(repoDir, ['rev-parse', 'HEAD']).trim();
+      const integHead = git(integ.integrationWorktreePath, ['rev-parse', 'HEAD']).trim();
+
       // Final merge onto dirty main repo MUST succeed WITHOUT deleting local-wip.txt or reverting README.md!
       const finalMerge = await wt.mergeIntegrationToTarget({
         planId: 'plan_dirty_1',
@@ -170,8 +181,15 @@ describe('Phase 2: Two-Tier Git Worktree Delivery Loop (dirty_snapshot merge, po
       });
       assert.ok(finalMerge.mergedCommit.length >= 7);
 
-      // Verify HEAD commit contains ONLY the plan's net delta (src/a.ts & src/b.ts)
-      const headFiles = git(repoDir, ['show', '--name-only', '--format=', 'HEAD'])
+      // AD-19: Plan-level merge_commit on dirty_snapshot MUST create a 2-parent merge commit [preHead, integrationHead]
+      const parentsLine = git(repoDir, ['rev-list', '--parents', '-n', '1', 'HEAD']).trim().split(/\s+/);
+      assert.equal(parentsLine.length, 3, `Expected 2-parent merge commit, got ${parentsLine.join(' ')}`);
+      assert.equal(parentsLine[0], finalMerge.mergedCommit);
+      assert.equal(parentsLine[1], preMainHead);
+      assert.equal(parentsLine[2], integHead);
+
+      // Verify first-parent diff contains ONLY the plan's net delta (src/a.ts & src/b.ts)
+      const headFiles = git(repoDir, ['diff', '--name-only', 'HEAD^1', 'HEAD'])
         .split(/\r?\n/)
         .map((s) => s.trim())
         .filter(Boolean)
@@ -258,7 +276,7 @@ describe('Phase 2: Two-Tier Git Worktree Delivery Loop (dirty_snapshot merge, po
   });
 
   it('auto-syncs merge_conflict worktree with integrationBranch on review_subtask(request_changes) without false allow_paths violation on sibling files', async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-p2-conflict-sync-'));
+    const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ad-p2-conflict-sync-')));
     const { paths, daemonToken } = initializeStateRoot(tmp);
     const store = new SqliteStore({ dbPath: ':memory:' });
     const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
@@ -514,7 +532,7 @@ describe('Phase 2: Two-Tier Git Worktree Delivery Loop (dirty_snapshot merge, po
   });
 
   it('persists prUrl/prNumber across SQLite restart, releases channel.activePlanId on cleanupWorktrees:true, and unblocks proposing a second plan', async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-p2-pr-persist-'));
+    const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ad-p2-pr-persist-')));
     const { paths, daemonToken } = initializeStateRoot(tmp);
     const dbPath = path.join(paths.stateDir, 'state.sqlite');
     const repoDir = createTempRepo(tmp, 'repo-pr');

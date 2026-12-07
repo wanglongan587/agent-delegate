@@ -22,6 +22,7 @@ export interface WsControllerOptions {
   readonly policy: LoopbackSecurityPolicy;
   readonly daemonToken: string;
   readonly eventBus: DaemonEventBusLike;
+  readonly daemonInstanceId?: string;
   readonly authTimeoutMs?: number;
   readonly maxAuthFrameBytes?: number;
   readonly maxClientFrameBytes?: number;
@@ -46,6 +47,7 @@ export class WsController {
   private readonly policy: LoopbackSecurityPolicy;
   private readonly daemonToken: string;
   private readonly eventBus: DaemonEventBusLike;
+  private readonly daemonInstanceId?: string;
   private readonly authTimeoutMs: number;
   private readonly maxAuthFrameBytes: number;
   private readonly maxClientFrameBytes: number;
@@ -60,6 +62,7 @@ export class WsController {
     this.policy = options.policy;
     this.daemonToken = options.daemonToken;
     this.eventBus = options.eventBus;
+    this.daemonInstanceId = options.daemonInstanceId;
     this.authTimeoutMs = options.authTimeoutMs ?? DEFAULT_WS_AUTH_TIMEOUT_MS;
     this.maxAuthFrameBytes = options.maxAuthFrameBytes ?? DEFAULT_WS_MAX_AUTH_FRAME_BYTES;
     this.maxClientFrameBytes = options.maxClientFrameBytes ?? DEFAULT_WS_MAX_CLIENT_FRAME_BYTES;
@@ -219,6 +222,9 @@ export class WsController {
 
       session = this.eventBus.attachSubscriber(ws, {
         afterSeq: effectiveAfterSeq,
+        ...(this.daemonInstanceId !== undefined
+          ? { daemonInstanceId: this.daemonInstanceId }
+          : {}),
         onDetach: () => {
           session = null;
         },

@@ -40,7 +40,7 @@ import { type PrCommandInvocation, WorktreeManager } from './worktree-manager.js
 const tempRoots: string[] = [];
 
 function createTempDir(prefix: string): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
   tempRoots.push(dir);
   return dir;
 }
@@ -57,6 +57,7 @@ function createGitRepo(parentDir: string, name = 'repo'): string {
   const repoPath = path.join(parentDir, name);
   fs.mkdirSync(repoPath, { recursive: true });
   gitSync(repoPath, ['init', '-b', 'main']);
+  gitSync(repoPath, ['config', 'core.autocrlf', 'false']);
   gitSync(repoPath, ['config', 'user.name', 'Test User']);
   gitSync(repoPath, ['config', 'user.email', 'test@example.com']);
   fs.writeFileSync(path.join(repoPath, 'README.md'), '# Plan Service Repo\n', 'utf8');
@@ -1266,24 +1267,32 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
           plannerSession,
         );
 
-        const intBranchSha = gitSync(repoPath, ['rev-parse', `refs/heads/integration/${plan.id}`]).trim();
+        assert.equal(
+          gitSync(repoPath, ['for-each-ref', 'refs/heads/integration/']).trim(),
+          '',
+          'detached HEAD workflow must not create refs/heads/integration/* branches during execution',
+        );
+        const intBranchSha = gitSync(repoPath, [
+          'rev-parse',
+          `refs/delegate/plans/${plan.id}/integration`,
+        ]).trim();
         const prOut = await planService.createPlanPr(plan.id, {
           draft: true,
           cleanupWorktrees: true,
         });
         assert.equal(prOut.prUrl, 'https://github.com/acme/agent-delegate/pull/77');
         assert.equal(prOut.prNumber, 77);
-        assert.equal(prOut.headBranch, `integration/${plan.id}`);
+        assert.equal(prOut.headBranch, `delegate/${plan.id}`);
         assert.equal(prOut.baseBranch, 'main');
         assert.equal(prOut.plan.integrationWorktreePath, null);
         assert.equal(prOut.plan.integrationBranch, null);
 
-        // Verify bare remote received the integration branch at the exact commit SHA.
+        // Verify bare remote received the on-demand delegate/<planId> PR branch at the exact commit SHA.
         const remoteRefs = gitSync(repoPath, [
           'ls-remote',
           '--heads',
           bareRemote,
-          `integration/${plan.id}`,
+          `delegate/${plan.id}`,
         ]).trim();
         assert.ok(remoteRefs.startsWith(intBranchSha), `Expected bare remote SHA ${intBranchSha}, got: ${remoteRefs}`);
 
@@ -1297,7 +1306,7 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
         assert.equal(ghInv.cwd, fs.realpathSync(repoPath));
         assert.ok(ghInv.argv.includes('--draft'));
         assert.ok(ghInv.argv.includes('--head'));
-        assert.ok(ghInv.argv.includes(`integration/${plan.id}`));
+        assert.ok(ghInv.argv.includes(`delegate/${plan.id}`));
         assert.equal(ghInv.hasDaemonToken, false);
         assert.equal(ghInv.hasAgentDelegateEnv, false);
 
@@ -1341,4 +1350,215 @@ process.stdout.write('https://github.com/acme/agent-delegate/pull/77\\n');
       }
     },
   );
+
+  it('AD-28 (P07): createPlanPr with cleanupWorktrees: false clears channel.activePlanId while retaining worktrees/diff/merge and allows channel deletion & Plan #2', async () => {
+    const root = createTempDir('m5-p07-noclean-');
+    const repoPath = createGitRepo(root);
+    const { paths, daemonToken } = initializeStateRoot(root);
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
+    const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
+    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+
+    const claude = makeControllableDriver('claude-code');
+    const registry = new DriverRegistry();
+    registry.register(claude.driver);
+
+    const worktreeManager = new WorktreeManager({
+      statePaths: paths,
+      prCommandRunner: async (inv) => {
+        if (inv.command === 'gh') {
+          return { exitCode: 0, stdout: 'https://github.com/acme/repo/pull/55\n', stderr: '' };
+        }
+        return { exitCode: 0, stdout: 'pushed\n', stderr: '' };
+      },
+    });
+
+    const runs = new DriverRunService({
+      registry,
+      mounter,
+      permissionBroker: broker,
+      mcpServer,
+      eventBus,
+      getBaseUrl: () => 'http://127.0.0.1:0',
+      daemonToken,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      statePaths: paths,
+      userHomeDir: root,
+      keepCompletedSessions: true,
+    });
+    const orchestrator = new DagOrchestrator({
+      store,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      channelsRepo: store.repos.channels,
+      messagesRepo: store.repos.messages,
+      roomAgentSessionsRepo: store.repos.roomAgentSessions,
+      executionPlansRepo: store.repos.executionPlans,
+      subtasksRepo: store.repos.subtasks,
+      subtaskRunsRepo: store.repos.subtaskRuns,
+      eventBus,
+      driverRunService: runs,
+      mounter,
+      worktreeManager,
+      statePaths: paths,
+      wakeupDebounceMs: 10,
+    });
+    const mcpTools = createPlannerMcpToolHandlers({
+      store,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      channelsRepo: store.repos.channels,
+      messagesRepo: store.repos.messages,
+      executionPlansRepo: store.repos.executionPlans,
+      subtasksRepo: store.repos.subtasks,
+      subtaskRunsRepo: store.repos.subtaskRuns,
+      eventBus,
+      worktreeManager,
+      orchestrator,
+    });
+    const planService = new PlanService({
+      store,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      channelsRepo: store.repos.channels,
+      executionPlansRepo: store.repos.executionPlans,
+      subtasksRepo: store.repos.subtasks,
+      subtaskRunsRepo: store.repos.subtaskRuns,
+      eventBus,
+      worktreeManager,
+      orchestrator,
+    });
+
+    try {
+      const ws = store.repos.workspaces.create({
+        id: 'ws_p07',
+        name: 'P07 WS',
+        repoPath,
+        defaultBranch: 'main',
+      });
+      const ag = store.repos.rosterAgents.create({
+        id: 'ag_p07',
+        displayName: 'Planner P07',
+        adapterId: 'claude-code',
+      });
+      const ch = store.repos.channels.create({
+        id: 'ch_p07',
+        workspaceId: ws.id,
+        type: 'planner',
+        title: '# P07 Channel',
+        plannerAgentId: ag.id,
+      }) as PlannerChannel;
+
+      const session = {
+        sessionId: 'pln_ch_p07_ag_p07',
+        runId: 'r_p07',
+        adapterId: 'claude-code' as const,
+        token: 't',
+        processRunId: null,
+        workspaceId: ws.id,
+        channelId: ch.id,
+        subtaskId: null,
+        agentId: ag.id,
+        mcpSessionRole: 'planner' as const,
+        abortController: new AbortController(),
+      };
+
+      const p1 = await mcpTools.proposePlan(
+        {
+          title: 'Plan #1',
+          summary: 'First PR plan',
+          subtasks: [
+            {
+              id: 'st_p07_1',
+              title: 'Edit app',
+              prompt: 'Edit src/app.ts',
+              dependsOn: [],
+              assigneeRosterId: ag.id,
+              allowPaths: ['src/app.ts'],
+              optional: false,
+            },
+          ],
+        },
+        session,
+      );
+      await planService.approvePlan(p1.planId, { baselineMode: 'clean_head' });
+      await waitUntil(() => store.repos.subtasks.findById('st_p07_1')?.status === 'awaiting_review');
+      await mcpTools.reviewSubtask({ subtaskId: 'st_p07_1', verdict: 'accept_and_merge' }, session);
+      await mcpTools.submitFinalDelivery({ summary: 'Done #1', verificationNotes: 'OK' }, session);
+
+      const events: string[] = [];
+      const unsub = eventBus.addListener((ev) => {
+        if (ev.event_type === 'channel.updated') {
+          events.push(ev.event_type);
+        }
+      });
+      const prRes = await planService.createPlanPr(p1.planId, { cleanupWorktrees: false });
+      unsub();
+
+      assert.equal(prRes.prNumber, 55);
+      assert.equal(prRes.prUrl, 'https://github.com/acme/repo/pull/55');
+      assert.ok(prRes.plan.integrationWorktreePath !== null);
+      assert.ok(prRes.plan.integrationBranch !== null);
+      assert.equal((store.repos.channels.findById(ch.id) as PlannerChannel).activePlanId, null);
+      assert.ok(events.includes('channel.updated'));
+
+      // Plan #1's diff remains inspectable while worktrees are retained
+      const diff1 = await planService.getPlanDiff(p1.planId);
+      assert.deepEqual(
+        diff1.files.map((f) => f.path),
+        ['src/app.ts'],
+      );
+
+      // handleBeforeDeletePlannerChannel must not block on PR-delivered plan
+      await planService.handleBeforeDeletePlannerChannel(
+        store.repos.channels.findById(ch.id) as PlannerChannel,
+      );
+
+      // Plan #2 can be proposed & approved on the same channel without cleaning Plan #1's worktree
+      const p2 = await mcpTools.proposePlan(
+        {
+          title: 'Plan #2',
+          summary: 'Follow-up plan',
+          subtasks: [
+            {
+              id: 'st_p07_2',
+              title: 'Edit app again',
+              prompt: 'Edit src/app.ts',
+              dependsOn: [],
+              assigneeRosterId: ag.id,
+              allowPaths: ['src/app.ts'],
+              optional: false,
+            },
+          ],
+        },
+        session,
+      );
+      assert.equal((store.repos.channels.findById(ch.id) as PlannerChannel).activePlanId, p2.planId);
+      const approved2 = await planService.approvePlan(p2.planId, { baselineMode: 'clean_head' });
+      assert.equal(approved2.plan.status, 'running');
+      await waitUntil(() => store.repos.subtasks.findById('st_p07_2')?.status === 'awaiting_review');
+
+      // Plan #1 can still be merged independently using its retained integration worktree
+      const merged1 = await planService.mergePlan(p1.planId, {
+        strategy: 'squash',
+        cleanupWorktrees: true,
+      });
+      assert.equal(merged1.plan.status, 'merged');
+    } finally {
+      planService.abortAll();
+      await planService.whenIdle();
+      await runs.disposeAll();
+      mcpServer.close();
+      broker.disposeAll();
+      await eventBus.close();
+      store.close();
+    }
+  });
 });

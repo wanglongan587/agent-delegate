@@ -1,4 +1,6 @@
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 import { readDaemonInfo } from '../../config/daemon-info.js';
 import { readDaemonToken } from '../../config/daemon-token.js';
 import { resolveStatePaths } from '../../config/state-paths.js';
@@ -29,6 +31,95 @@ function hostsCompatible(requestedHost: string, runningHost: string): boolean {
 
 function isNonEmptyEnv(value: string | undefined): value is string {
   return typeof value === 'string' && value.trim().length > 0;
+}
+
+function isExistingFile(filePath: string): boolean {
+  try {
+    return fs.existsSync(filePath) && fs.statSync(filePath).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function joinTargetPlatformPath(baseDir: string, ...segments: string[]): string {
+  const trimmed = baseDir.trim();
+  // When running cross-platform tests on POSIX with a POSIX LOCALAPPDATA (e.g. /tmp/...),
+  // preserve POSIX separators so fs.existsSync resolves the file on POSIX hosts too.
+  if (trimmed.startsWith('/') && !trimmed.includes('\\')) {
+    return path.posix.join(trimmed, ...segments);
+  }
+  return path.win32.join(trimmed, ...segments);
+}
+
+/**
+ * Resolves the native desktop shell executable path when installed and desktop launch is permitted.
+ * Respects `AGENT_DELEGATE_NO_BROWSER`, `CI`, `NODE_TEST_CONTEXT`, and explicit `BROWSER` overrides.
+ */
+export function resolveDesktopExecutablePath(
+  platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env,
+): string | null {
+  if (env['AGENT_DELEGATE_NO_BROWSER'] === '1' || env['AGENT_DELEGATE_NO_BROWSER'] === 'true') {
+    return null;
+  }
+  if (isNonEmptyEnv(env['CI']) || isNonEmptyEnv(env['NODE_TEST_CONTEXT'])) {
+    return null;
+  }
+  const customBrowser = env['BROWSER'];
+  if (isNonEmptyEnv(customBrowser) && customBrowser.trim().toLowerCase() !== 'none') {
+    return null;
+  }
+
+  const explicitBin = env['AGENT_DELEGATE_DESKTOP_BIN'];
+  if (isNonEmptyEnv(explicitBin)) {
+    const candidate = explicitBin.trim();
+    return isExistingFile(candidate) ? candidate : null;
+  }
+
+  if (platform === 'win32') {
+    const candidates: string[] = [];
+    const localAppData = env['LOCALAPPDATA'];
+    if (isNonEmptyEnv(localAppData)) {
+      candidates.push(joinTargetPlatformPath(localAppData, 'agent-delegate', 'agent-delegate.exe'));
+    }
+    const programFiles = env['ProgramFiles'] ?? env['PROGRAMFILES'];
+    if (isNonEmptyEnv(programFiles)) {
+      candidates.push(joinTargetPlatformPath(programFiles, 'agent-delegate', 'agent-delegate.exe'));
+    }
+    for (const candidate of candidates) {
+      if (isExistingFile(candidate)) {
+        return candidate;
+      }
+    }
+  }
+
+  return null;
+}
+
+export function launchDesktopApp(
+  executablePath: string,
+  stateDir: string | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  try {
+    const childEnv: NodeJS.ProcessEnv =
+      stateDir !== undefined
+        ? { ...env, AGENT_DELEGATE_STATE_DIR: stateDir }
+        : env;
+    const child = spawn(executablePath, [], {
+      detached: true,
+      stdio: 'ignore',
+      env: childEnv,
+      windowsHide: true,
+    });
+    child.on('error', () => {
+      // Best-effort desktop launch; never fail or pollute stderr.
+    });
+    child.unref();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -200,7 +291,16 @@ async function handleUiCommand(ctx: CliExecutionContext): Promise<number> {
     } else {
       if (!noOpen) {
         const isInteractive = Boolean((ctx.stdout as { isTTY?: boolean }).isTTY);
-        launchBrowserUrl(url, process.platform, ctx.env, { isInteractive });
+        const desktopBin = isInteractive
+          ? resolveDesktopExecutablePath(process.platform, ctx.env)
+          : null;
+        if (desktopBin !== null) {
+          const hasCustomStateDir =
+            ctx.global.stateDir !== undefined || isNonEmptyEnv(ctx.env['AGENT_DELEGATE_STATE_DIR']);
+          launchDesktopApp(desktopBin, hasCustomStateDir ? paths.stateDir : undefined, ctx.env);
+        } else {
+          launchBrowserUrl(url, process.platform, ctx.env, { isInteractive });
+        }
       }
       writeStreamSafe(ctx.stdout, `${url}\n`);
     }

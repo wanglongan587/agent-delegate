@@ -76,7 +76,16 @@ function execGitChecked(cwd, args) {
     cwd,
     encoding: 'utf8',
     env: {
-      PATH: process.env.PATH || '/usr/bin:/bin',
+      PATH: process.env.PATH || (process.platform === 'win32' ? '' : '/usr/bin:/bin'),
+      ...(process.platform === 'win32'
+        ? {
+            SystemRoot: process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows',
+            ComSpec: process.env.ComSpec || 'C:\\Windows\\System32\\cmd.exe',
+            PATHEXT: process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD',
+            ...(process.env.TMP ? { TMP: process.env.TMP } : {}),
+            ...(process.env.TEMP ? { TEMP: process.env.TEMP } : {}),
+          }
+        : {}),
       GIT_AUTHOR_NAME: 'E2E Test',
       GIT_AUTHOR_EMAIL: 'e2e@agent-delegate.local',
       GIT_COMMITTER_NAME: 'E2E Test',
@@ -152,9 +161,71 @@ export function writeCustomCliStub(
   fs.mkdirSync(dir, { recursive: true });
   const stubPath = path.join(dir, name);
   const fullContent = bodySource.startsWith('#!') ? bodySource : `${shebang}${bodySource}`;
-  fs.writeFileSync(stubPath, fullContent.replace(/\r\n/g, '\n'), { mode });
+  const normalized = fullContent.replace(/\r\n/g, '\n');
+  fs.writeFileSync(stubPath, normalized, { mode });
   fs.chmodSync(stubPath, mode);
+  if (
+    process.platform === 'win32' &&
+    (mode & 0o111) !== 0 &&
+    /^#!\/usr\/bin\/env(?:\s+-S)?\s+node\b/.test(normalized)
+  ) {
+    const cmdPath = `${stubPath}.cmd`;
+    fs.writeFileSync(cmdPath, `@echo off\r\n"${process.execPath}" "${stubPath}" %*\r\n`, 'utf8');
+  }
   return stubPath;
+}
+
+export function installCliTrampoline(targetBin, destPath) {
+  fs.mkdirSync(path.dirname(destPath), { recursive: true });
+  if (process.platform !== 'win32') {
+    fs.symlinkSync(targetBin, destPath);
+    return destPath;
+  }
+  try {
+    fs.symlinkSync(targetBin, destPath);
+    return destPath;
+  } catch (err) {
+    if (!err || typeof err !== 'object' || err.code !== 'EPERM') {
+      throw err;
+    }
+  }
+  const ext = path.extname(targetBin).toLowerCase();
+  if (ext === '.exe' || ext === '.com') {
+    const destExe = path.extname(destPath) ? destPath : `${destPath}${ext}`;
+    try {
+      fs.linkSync(targetBin, destExe);
+    } catch {
+      fs.copyFileSync(targetBin, destExe);
+    }
+    return destExe;
+  }
+  const wrapper = `#!/usr/bin/env node
+const { spawn } = require('node:child_process');
+const child = spawn(process.execPath, [${JSON.stringify(targetBin)}, ...process.argv.slice(2)], {
+  stdio: 'inherit',
+  env: process.env,
+});
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.on(sig, () => {
+    try { child.kill(sig); } catch {}
+  });
+}
+child.on('error', (err) => {
+  process.stderr.write(String(err && err.message ? err.message : err) + '\\n');
+  process.exit(127);
+});
+child.on('close', (code, signal) => {
+  if (signal) {
+    process.removeAllListeners(signal);
+    try { process.kill(process.pid, signal); } catch { process.exit(1); }
+    return;
+  }
+  process.exit(code ?? 0);
+});
+`;
+  fs.writeFileSync(destPath, wrapper, { mode: 0o755 });
+  fs.writeFileSync(`${destPath}.cmd`, `@echo off\r\n"${process.execPath}" "${targetBin}" %*\r\n`, 'utf8');
+  return destPath;
 }
 
 export function writeScenarioFile(dir, scenarioObject, filename = 'scenario.json') {

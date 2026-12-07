@@ -16,7 +16,7 @@ import {
   type Workspace,
 } from '@agent-delegate/shared';
 import { EventBus } from '../bus/event-bus.js';
-import { initializeStateRoot, resolveSandboxDir } from '../config/index.js';
+import { initializeStateRoot, isPosixPlatform, resolveSandboxDir } from '../config/index.js';
 import { SqliteStore } from '../db/sqlite-store.js';
 import { CodexQuotaClient } from '../doctor/codex-quota-client.js';
 import { DoctorService } from '../doctor/doctor-service.js';
@@ -59,9 +59,13 @@ function makeRosterAgent(overrides: Partial<RosterAgent> & { id: string; display
     id: overrides.id,
     displayName: overrides.displayName,
     avatar: overrides.avatar ?? null,
+    monogram: overrides.monogram ?? null,
+    domain: overrides.domain ?? 'engineering',
+    canDelegate: overrides.canDelegate ?? false,
     specialtySummary: overrides.specialtySummary ?? '',
     adapterId: overrides.adapterId ?? 'claude-code',
     model: overrides.model ?? null,
+    reasoningEffort: overrides.reasoningEffort ?? null,
     personaPrompt: overrides.personaPrompt ?? `You are ${overrides.displayName}.`,
     skillIds: overrides.skillIds ?? [],
     mcpRefs: overrides.mcpRefs ?? [],
@@ -81,6 +85,14 @@ function makeRoom(overrides?: Partial<GroupRoom>): GroupRoom {
     workspaceId: overrides?.workspaceId ?? 'ws_1',
     type: 'group',
     title: overrides?.title ?? 'Architecture Review',
+    pinned: overrides?.pinned ?? false,
+    activeScenarioId: overrides?.activeScenarioId ?? null,
+    isolationMode: overrides?.isolationMode ?? 'worktree',
+    rfcRule: overrides?.rfcRule ?? 'debate',
+    defaultRoleId: overrides?.defaultRoleId ?? null,
+    sessionModelOverride: overrides?.sessionModelOverride ?? null,
+    sessionEffortOverride: overrides?.sessionEffortOverride ?? null,
+    autoApprovePlans: overrides?.autoApprovePlans ?? false,
     roomMode: overrides?.roomMode ?? 'consensus',
     scenarioPrompt: overrides?.scenarioPrompt ?? 'Review the API design carefully.',
     maxAutoTurns: overrides?.maxAutoTurns ?? 5,
@@ -97,10 +109,12 @@ function makeWorkspace(overrides?: Partial<Workspace>): Workspace {
   return {
     id: overrides?.id ?? 'ws_1',
     name: overrides?.name ?? 'Main Workspace',
+    kind: overrides?.kind ?? 'git',
     repoPath: overrides?.repoPath ?? null,
     defaultBranch: overrides?.defaultBranch ?? null,
     defaultTrustMode: overrides?.defaultTrustMode ?? 'sandbox_smart',
     worktreeInitHook: overrides?.worktreeInitHook ?? null,
+    worktreeInclude: overrides?.worktreeInclude ?? [],
     memoryPath: overrides?.memoryPath ?? null,
     linkedRepoDocPaths: overrides?.linkedRepoDocPaths ?? [],
     createdAt: overrides?.createdAt ?? now,
@@ -736,36 +750,38 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
       assert.equal(piRes.recoveredFromStaleSession, true);
       assert.equal(piRuns.length, 2);
 
-      // Symlinked session.jsonl must NOT be unlinked by recovery
-      const symTarget = path.join(tmp, 'do-not-delete.txt');
-      fs.writeFileSync(symTarget, 'keep-me', 'utf8');
-      const piAgentDir = path.dirname(piSb.piSessionPath);
-      fs.rmSync(piSb.piSessionPath, { force: true });
-      fs.symlinkSync(symTarget, piSb.piSessionPath);
-      store.repos.roomAgentSessions.upsert({
-        channelId: room.id,
-        rosterAgentId: piAgent.id,
-        cliSessionId: 'stale_pi_sym',
-        sandboxPath: piSb.sandboxDir,
-        lastSeenMsgId: msg1.id,
-      });
-      await runner.runTurn({
-        room,
-        workspace: ws,
-        agent: piAgent,
-        roleInRoom: null,
-        participants: [
-          { agent: claudeAgent, roleInRoom: null },
-          { agent: piAgent, roleInRoom: null },
-        ],
-        agentNamesById: new Map([
-          [claudeAgent.id, claudeAgent.displayName],
-          [piAgent.id, piAgent.displayName],
-        ]),
-      });
-      assert.equal(fs.readFileSync(symTarget, 'utf8'), 'keep-me');
-      assert.equal(fs.lstatSync(piSb.piSessionPath).isSymbolicLink(), true);
-      assert.ok(fs.existsSync(piAgentDir));
+      if (isPosixPlatform()) {
+        // Symlinked session.jsonl must NOT be unlinked by recovery
+        const symTarget = path.join(tmp, 'do-not-delete.txt');
+        fs.writeFileSync(symTarget, 'keep-me', 'utf8');
+        const piAgentDir = path.dirname(piSb.piSessionPath);
+        fs.rmSync(piSb.piSessionPath, { force: true });
+        fs.symlinkSync(symTarget, piSb.piSessionPath);
+        store.repos.roomAgentSessions.upsert({
+          channelId: room.id,
+          rosterAgentId: piAgent.id,
+          cliSessionId: 'stale_pi_sym',
+          sandboxPath: piSb.sandboxDir,
+          lastSeenMsgId: msg1.id,
+        });
+        await runner.runTurn({
+          room,
+          workspace: ws,
+          agent: piAgent,
+          roleInRoom: null,
+          participants: [
+            { agent: claudeAgent, roleInRoom: null },
+            { agent: piAgent, roleInRoom: null },
+          ],
+          agentNamesById: new Map([
+            [claudeAgent.id, claudeAgent.displayName],
+            [piAgent.id, piAgent.displayName],
+          ]),
+        });
+        assert.equal(fs.readFileSync(symTarget, 'utf8'), 'keep-me');
+        assert.equal(fs.lstatSync(piSb.piSessionPath).isSymbolicLink(), true);
+        assert.ok(fs.existsSync(piAgentDir));
+      }
 
       // Non-retryable rate_limited failure must NOT retry
       store.repos.messages.create({

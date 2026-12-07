@@ -440,4 +440,107 @@ describe('F20 DoctorService', () => {
     assert.equal(detectWsl('10.0.22631', 'win32'), false);
     assert.equal(detectWsl('Darwin Kernel 24', 'darwin'), false);
   });
+
+  it('dispose() aborts and reaps in-flight hung probe subprocesses promptly', async () => {
+    const tmp = makeTempDir('ad-doctor-dispose-');
+    const pidLog = path.join(tmp, 'hung-pids.log');
+    const readPids = (): number[] =>
+      fs.existsSync(pidLog)
+        ? fs
+            .readFileSync(pidLog, 'utf8')
+            .split(/\r?\n/)
+            .map((s) => Number(s.trim()))
+            .filter((n) => Number.isInteger(n) && n > 1)
+        : [];
+    const isAlive = (pid: number): boolean => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    try {
+      const { probeCliVersion } = await import('../drivers/_shared/driver-utils.js');
+      const hungScript = path.join(tmp, 'hung-probe.cjs');
+      fs.writeFileSync(
+        hungScript,
+        `require('node:fs').appendFileSync(${JSON.stringify(pidLog)}, String(process.pid) + '\\n'); setInterval(() => {}, 1000);`,
+        'utf8',
+      );
+
+      const registry = new DriverRegistry();
+      for (const id of ADAPTER_IDS) {
+        if (id === 'pi') {
+          registry.register({
+            adapterId: 'pi',
+            capabilities: STUB_CAPABILITIES,
+            async probe(opts) {
+              const r = await probeCliVersion({
+                binary: process.execPath,
+                args: [hungScript],
+                env: { PATH: process.env['PATH'] ?? '' },
+                cwd: tmp,
+                timeoutMs: opts?.timeoutMs ?? 10_000,
+              });
+              return {
+                adapterId: 'pi',
+                installed: false,
+                executablePath: null,
+                version: null,
+                authStatus: 'unknown',
+                availableModels: [],
+                capabilities: STUB_CAPABILITIES,
+                error: r.ok ? undefined : r.error,
+              };
+            },
+            startTurn() {
+              throw new Error('unused');
+            },
+            async resolvePermission() {
+              throw new Error('unused');
+            },
+            async disposeSession() {},
+          });
+        } else {
+          registry.register(makeStubDriver(id, { installed: true }));
+        }
+      }
+
+      const service = new DoctorService({
+        registry,
+        quotaClient: new CodexQuotaClient({ env: {} }),
+        stateDir: tmp,
+        supervisorBackend: 'process_group',
+        sqliteWal: true,
+        env: { PATH: process.env['PATH'] ?? '' },
+        userHomeDir: tmp,
+        probeCwd: tmp,
+      });
+
+      const scanPromise = service.startStartupScan();
+      const deadline = Date.now() + 3000;
+      while (readPids().length < 1 && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      const pids = readPids();
+      assert.equal(pids.length, 1);
+      assert.equal(isAlive(pids[0]!), true);
+
+      await service.dispose();
+      await scanPromise;
+      assert.equal(isAlive(pids[0]!), false, `DoctorService.dispose() must reap probe child ${pids[0]}`);
+    } finally {
+      for (const pid of readPids()) {
+        if (isAlive(pid)) {
+          try {
+            process.kill(pid, 'SIGKILL');
+          } catch {
+            // Already dead.
+          }
+        }
+      }
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 });

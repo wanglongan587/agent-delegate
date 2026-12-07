@@ -1,4 +1,5 @@
 import type { CanonicalAgentEvent, RawLogPointer, ToolCategory } from '@agent-delegate/shared';
+import { toRawLogPointer } from '../_shared/driver-utils.js';
 import { categorizeTool } from '../core/tool-categorizer.js';
 import { createCanonicalEvent } from '../core/event-stream.js';
 
@@ -80,7 +81,7 @@ function num(v: unknown): number | undefined {
 }
 
 function pointer(frame: RawLogPointer): RawLogPointer {
-  return { filePath: frame.filePath, byteOffset: frame.byteOffset, byteLength: frame.byteLength };
+  return toRawLogPointer(frame);
 }
 
 export function parseOpenCodeRunLine(
@@ -146,7 +147,17 @@ export function parseOpenCodeRunLine(
           ...base,
         }),
       );
-      const output = stateRec['output'];
+      const rawOutput = stateRec['output'];
+      const rawError = stateRec['error'];
+      const hasNonEmptyOutput =
+        typeof rawOutput === 'string' ? rawOutput.length > 0 : rawOutput !== undefined;
+      const hasNonEmptyError =
+        typeof rawError === 'string' ? rawError.length > 0 : rawError !== undefined;
+      const output = hasNonEmptyOutput
+        ? rawOutput
+        : status !== 'completed' && hasNonEmptyError
+          ? rawError
+          : rawOutput;
       events.push(
         createCanonicalEvent({
           type: 'tool_call_finished',

@@ -8,18 +8,44 @@ import type {
   AgentMemo,
   Channel,
   ChannelMember,
+  DiffDecisionResponse,
+  DiffRevertResponse,
+  DiffUndoResponse,
+  DriversModelsResponse,
   EventEnvelope,
   ExecutionPlan,
+  ForkNativeSessionResponse,
+  GetNativeSessionTranscriptResponse,
+  HandoffNativeSessionResponse,
+  ListNativeSessionsResponse,
   Message,
+  NativeSessionScanRootsConfig,
+  NativeSessionSummary,
   PlanDetailResponse,
+  ReindexNativeSessionsResponse,
+  RequirementCard,
+  RestoreWorktreeSnapshotResponse,
   RosterAgent,
+  ScenarioProfile,
+  ScopedDiffResponse,
+  SilentGitInitResponse,
   Skill,
   Subtask,
   SubtaskRun,
   Workspace,
+  WorkspaceApplyResponse,
   WorkspaceMemory,
+  WorkspaceWorktreesResponse,
 } from '@agent-delegate/shared';
 import { ApiClient, ApiClientError } from './client/lib/api-client.js';
+import {
+  getTauriDaemonConnection,
+  isTauriDesktop,
+  listenDaemonReconnected,
+  openExternalEditor,
+  pickLocalFolder,
+} from './client/lib/desktop-bridge.js';
+import { getVocab } from './client/lib/vocab.js';
 import {
   bootstrapTokenFromLocation,
   clearStoredToken,
@@ -36,8 +62,19 @@ import {
   type WebSocketLike,
   type WsConnectionStatus,
 } from './client/lib/ws-client.js';
-import { createAppStore } from './client/stores/app-store.js';
+import {
+  createAppStore,
+  makeScopedDiffKey,
+  setSharedApiClient,
+  useAppStore,
+} from './client/stores/app-store.js';
 import { createChatStore } from './client/stores/chat-store.js';
+import {
+  createNativeSessionStore,
+  makeBriefingKey,
+  makeTranscriptKey,
+  useNativeSessionStore,
+} from './client/stores/native-session-store.js';
 import { createPlanStore } from './client/stores/plan-store.js';
 import { App } from './client/App.js';
 
@@ -552,6 +589,9 @@ describe('Zustand stores (app-store, chat-store, plan-store)', () => {
         if (url.endsWith('/api/room-templates')) {
           return makeMockResponse(200, { templates: [] });
         }
+        if (url.endsWith('/api/scenarios')) {
+          return makeMockResponse(200, { scenarios: [] });
+        }
         if (url.includes('/api/permissions?status=pending')) {
           return makeMockResponse(200, {
             requests: [
@@ -732,6 +772,9 @@ describe('Zustand stores (app-store, chat-store, plan-store)', () => {
         }
         if (url.endsWith('/api/room-templates')) {
           return makeMockResponse(200, { templates: [] });
+        }
+        if (url.endsWith('/api/scenarios')) {
+          return makeMockResponse(200, { scenarios: [] });
         }
         if (url.includes('/api/permissions?status=pending')) {
           return makeMockResponse(200, { requests: [] });
@@ -1079,10 +1122,12 @@ describe('Zustand stores (app-store, chat-store, plan-store)', () => {
     const ws1: Workspace = {
       id: 'ws_1',
       name: 'Alpha',
+      kind: 'git',
       repoPath: '/repo/alpha',
       defaultBranch: 'main',
       defaultTrustMode: 'sandbox_smart',
       worktreeInitHook: null,
+      worktreeInclude: [],
       memoryPath: '/mem/ws_1.md',
       linkedRepoDocPaths: [],
       createdAt: '2026-11-30T00:00:00.000Z',
@@ -1099,9 +1144,13 @@ describe('Zustand stores (app-store, chat-store, plan-store)', () => {
       id: 'ag_1',
       displayName: 'Architect',
       avatar: null,
+      monogram: null,
+      domain: 'engineering',
+      canDelegate: false,
       specialtySummary: 'System design',
       adapterId: 'claude-code',
       model: null,
+      reasoningEffort: null,
       personaPrompt: 'Design carefully',
       skillIds: [],
       mcpRefs: [],
@@ -1295,6 +1344,14 @@ describe('Zustand stores (app-store, chat-store, plan-store)', () => {
       workspaceId: 'ws_1',
       type: 'group',
       title: 'Design Arena',
+      pinned: false,
+      activeScenarioId: null,
+      isolationMode: 'worktree',
+      rfcRule: 'debate',
+      defaultRoleId: null,
+      sessionModelOverride: null,
+      sessionEffortOverride: null,
+      autoApprovePlans: false,
       roomMode: 'debate',
       scenarioPrompt: 'Debate API shape',
       maxAutoTurns: 5,
@@ -1308,6 +1365,7 @@ describe('Zustand stores (app-store, chat-store, plan-store)', () => {
       channelId: 'ch_1',
       rosterAgentId: 'ag_1',
       roleInRoom: 'Reviewer',
+      stanceRole: null,
       addedAt: '2026-11-30T00:00:00.000Z',
     };
     const msg: Message = {
@@ -1486,6 +1544,14 @@ describe('Zustand stores (app-store, chat-store, plan-store)', () => {
       workspaceId: 'ws_1',
       type: 'planner',
       title: 'Planner 1',
+      pinned: false,
+      activeScenarioId: null,
+      isolationMode: 'worktree',
+      rfcRule: 'debate',
+      defaultRoleId: null,
+      sessionModelOverride: null,
+      sessionEffortOverride: null,
+      autoApprovePlans: false,
       plannerAgentId: 'ag_1',
       activePlanId: null,
       createdAt: '2026-11-30T00:00:00.000Z',
@@ -1496,6 +1562,14 @@ describe('Zustand stores (app-store, chat-store, plan-store)', () => {
       workspaceId: 'ws_1',
       type: 'planner',
       title: 'Planner 2',
+      pinned: false,
+      activeScenarioId: null,
+      isolationMode: 'worktree',
+      rfcRule: 'debate',
+      defaultRoleId: null,
+      sessionModelOverride: null,
+      sessionEffortOverride: null,
+      autoApprovePlans: false,
       plannerAgentId: 'ag_fallback',
       activePlanId: null,
       createdAt: '2026-11-30T00:01:00.000Z',
@@ -1731,5 +1805,1858 @@ describe('Starter App SSR & happy-dom DOM smoke check', () => {
       }
       await win.close();
     }
+  });
+});
+
+describe('v4 Studio contracts (desktop-bridge, vocab, Tauri auth bypass, 3-state theme, scenarios, importWorkspace, toggleChannelPin)', () => {
+  it('vocab.ts maps git, folder (office), and virtual workspace vocabulary accurately', () => {
+    const gitWs: Workspace = {
+      id: 'ws_git',
+      name: 'Repo',
+      kind: 'git',
+      repoPath: '/repo',
+      defaultBranch: 'develop',
+      defaultTrustMode: 'sandbox_smart',
+      worktreeInitHook: null,
+      worktreeInclude: [],
+      memoryPath: '/mem/ws_git.md',
+      linkedRepoDocPaths: [],
+      createdAt: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    };
+    const folderWs: Workspace = {
+      ...gitWs,
+      id: 'ws_folder',
+      name: 'Q4 PRD',
+      kind: 'folder',
+      repoPath: '/docs/q4',
+      defaultBranch: null,
+    };
+    const virtualWs: Workspace = {
+      ...gitWs,
+      id: 'ws_virtual',
+      name: 'Scratch',
+      kind: 'virtual',
+      repoPath: null,
+      defaultBranch: null,
+    };
+
+    const gitVocab = getVocab(gitWs);
+    assert.equal(gitVocab.isOffice, false);
+    assert.equal(gitVocab.isVirtual, false);
+    assert.equal(gitVocab.threadsHeading, '开发对话');
+    assert.equal(gitVocab.paneTitle, '代码 Diff 审阅');
+    assert.equal(gitVocab.splitTabLabel, '审阅');
+    assert.equal(gitVocab.applyCta, 'Apply to main');
+    assert.equal(gitVocab.envMeta, 'develop');
+
+    const officeVocab = getVocab(folderWs);
+    assert.equal(officeVocab.isOffice, true);
+    assert.equal(officeVocab.isVirtual, false);
+    assert.equal(officeVocab.threadsHeading, '协同对话');
+    assert.equal(officeVocab.paneTitle, '文档修订对比');
+    assert.equal(officeVocab.splitTabLabel, '修订');
+    assert.equal(officeVocab.scopeLastTurn, '本轮修订');
+    assert.equal(officeVocab.scopeRolePrefix, '协作者: ');
+    assert.equal(officeVocab.scopeAllPlan, '全部修订');
+    assert.equal(officeVocab.scopeWorkingTree, '当前草稿');
+    assert.equal(officeVocab.viewUnified, '行内修订');
+    assert.equal(officeVocab.viewSplit, '双栏对照');
+    assert.equal(officeVocab.keepLabel, '保留');
+    assert.equal(officeVocab.revertLabel, '还原');
+    assert.equal(officeVocab.applyCta, '确认全部修订');
+    assert.equal(officeVocab.envMeta, '本地文档目录 · 原地读写');
+
+    const virtualVocab = getVocab(virtualWs);
+    assert.equal(virtualVocab.isOffice, false);
+    assert.equal(virtualVocab.isVirtual, true);
+    assert.equal(virtualVocab.envMeta, '自由空间 · 无本地目录');
+
+    assert.equal(getVocab(null).envMeta, '未选择工作空间');
+  });
+
+  it('desktop-bridge.ts falls back cleanly in browser mode and bridges Tauri IPC & daemon:reconnected', async () => {
+    const prevWin = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    const winBrowser = new Window({ url: 'http://127.0.0.1:4123/' });
+    Object.defineProperty(globalThis, 'window', { value: winBrowser, configurable: true });
+    try {
+      assert.equal(isTauriDesktop(), false);
+      assert.equal(await getTauriDaemonConnection(), null);
+      assert.equal(await pickLocalFolder(), null);
+      await assert.rejects(() => openExternalEditor('code', '/repo'), /桌面客户端模式/);
+      const unlistenNoop = await listenDaemonReconnected(() => undefined);
+      unlistenNoop();
+    } finally {
+      if (prevWin) {
+        Object.defineProperty(globalThis, 'window', prevWin);
+      } else {
+        Reflect.deleteProperty(globalThis, 'window');
+      }
+      await winBrowser.close();
+    }
+
+    const invoked: Array<{ cmd: string; args?: Record<string, unknown> }> = [];
+    const callbacks = new Map<number, (payload: unknown) => void>();
+    let nextCbId = 1;
+    const winTauri = new Window({ url: 'http://tauri.localhost/' });
+    (winTauri as unknown as Record<string, unknown>)['__TAURI_INTERNALS__'] = {
+      invoke: async (cmd: string, args?: Record<string, unknown>) => {
+        invoked.push({ cmd, args });
+        if (cmd === 'get_daemon_connection') {
+          return {
+            baseUrl: 'http://127.0.0.1:43123',
+            wsUrl: 'ws://127.0.0.1:43123/ws',
+            token: 'tauri_tok_abc',
+          };
+        }
+        if (cmd === 'pick_local_folder') {
+          return 'D:\\Documents\\Q4-PRD';
+        }
+        if (cmd === 'plugin:event|listen') {
+          return 77;
+        }
+        return null;
+      },
+      transformCallback: (cb: (payload: unknown) => void) => {
+        const id = nextCbId++;
+        callbacks.set(id, cb);
+        return id;
+      },
+      unregisterCallback: (id: number) => {
+        callbacks.delete(id);
+      },
+    };
+    Object.defineProperty(globalThis, 'window', { value: winTauri, configurable: true });
+    try {
+      assert.equal(isTauriDesktop(), true);
+      const conn = await getTauriDaemonConnection();
+      assert.deepEqual(conn, {
+        baseUrl: 'http://127.0.0.1:43123',
+        wsUrl: 'ws://127.0.0.1:43123/ws',
+        token: 'tauri_tok_abc',
+      });
+      assert.equal(await pickLocalFolder(), 'D:\\Documents\\Q4-PRD');
+      await openExternalEditor('cursor', 'D:\\project\\repo');
+      assert.ok(
+        invoked.some(
+          (i) =>
+            i.cmd === 'open_external_editor' &&
+            i.args?.['editor'] === 'cursor' &&
+            i.args?.['targetPath'] === 'D:\\project\\repo',
+        ),
+      );
+
+      let reconnectEvents = 0;
+      const unlisten = await listenDaemonReconnected(() => {
+        reconnectEvents += 1;
+      });
+      assert.equal(callbacks.size, 1);
+      callbacks.get(1)?.({});
+      assert.equal(reconnectEvents, 1);
+      unlisten();
+      assert.equal(callbacks.size, 0);
+      assert.ok(
+        invoked.some((i) => i.cmd === 'plugin:event|unlisten' && i.args?.['eventId'] === 77),
+      );
+    } finally {
+      if (prevWin) {
+        Object.defineProperty(globalThis, 'window', prevWin);
+      } else {
+        Reflect.deleteProperty(globalThis, 'window');
+      }
+      await winTauri.close();
+    }
+  });
+
+  it('appStore bypasses TokenGate via Tauri get_daemon_connection, handles daemon:reconnected, and falls back to #token= in browser', async () => {
+    const prevWin = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    const prevLoc = Object.getOwnPropertyDescriptor(globalThis, 'location');
+    const prevHist = Object.getOwnPropertyDescriptor(globalThis, 'history');
+    const prevStorage = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
+
+    // 1. Tauri Desktop silent TokenGate bypass + daemon:reconnected
+    let currentConn = {
+      baseUrl: 'http://127.0.0.1:44001',
+      wsUrl: 'ws://127.0.0.1:44001/ws',
+      token: 'tok_tauri_1',
+    };
+    const callbacks = new Map<number, (payload: unknown) => void>();
+    let cbSeq = 1;
+
+    const winTauri = new Window({ url: 'http://tauri.localhost/' });
+    (winTauri as unknown as Record<string, unknown>)['__TAURI_INTERNALS__'] = {
+      invoke: async (cmd: string) => {
+        if (cmd === 'get_daemon_connection') {
+          return currentConn;
+        }
+        if (cmd === 'plugin:event|listen') {
+          return 99;
+        }
+        return null;
+      },
+      transformCallback: (cb: (payload: unknown) => void) => {
+        const id = cbSeq++;
+        callbacks.set(id, cb);
+        return id;
+      },
+      unregisterCallback: (id: number) => {
+        callbacks.delete(id);
+      },
+    };
+    Object.defineProperty(globalThis, 'window', { value: winTauri, configurable: true });
+    Object.defineProperty(globalThis, 'location', { value: winTauri.location, configurable: true });
+    Object.defineProperty(globalThis, 'history', { value: winTauri.history, configurable: true });
+    Object.defineProperty(globalThis, 'sessionStorage', {
+      value: winTauri.sessionStorage,
+      configurable: true,
+    });
+
+    try {
+      const api = new ApiClient({
+        getToken: () => appStore.getState().token,
+        fetchImpl: async (url) => {
+          if (url.endsWith('/api/health')) {
+            return makeMockResponse(200, {
+              ok: true,
+              pid: 100,
+              version: '0.1.0',
+              uptimeMs: 10,
+              sqliteWal: true,
+              supervisorBackend: 'process_group',
+              latestSeqId: 5,
+            });
+          }
+          if (url.endsWith('/api/runtime/status')) {
+            return makeMockResponse(200, {
+              activeRuns: 0,
+              globalMaxParallel: 4,
+              perAdapterActive: { 'claude-code': 0, codex: 0, opencode: 0, pi: 0 },
+              codexQuota: null,
+              usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, turns: 0 },
+              latestSeqId: 5,
+              activePlanRuns: 0,
+            });
+          }
+          if (url.endsWith('/api/doctor')) {
+            return makeMockResponse(200, {
+              ok: true,
+              scannedAt: '2026-12-01T00:00:00.000Z',
+              host: { platform: 'win32', arch: 'x64', release: '10.0', nodeVersion: 'v22.22.0', isWsl: false },
+              supervisorBackend: 'process_group',
+              sqliteWal: true,
+              stateDir: 'C:\\state',
+              git: { installed: true, executablePath: 'git', version: '2.43.0' },
+              adapters: [],
+            });
+          }
+          if (url.endsWith('/api/workspaces')) {
+            return makeMockResponse(200, { workspaces: [] });
+          }
+          if (url.endsWith('/api/roster-agents')) {
+            return makeMockResponse(200, { agents: [] });
+          }
+          if (url.endsWith('/api/skills')) {
+            return makeMockResponse(200, { skills: [] });
+          }
+          if (url.endsWith('/api/room-templates')) {
+            return makeMockResponse(200, { templates: [] });
+          }
+          if (url.endsWith('/api/scenarios')) {
+            return makeMockResponse(200, { scenarios: [] });
+          }
+          if (url.includes('/api/permissions')) {
+            return makeMockResponse(200, { requests: [] });
+          }
+          return makeMockResponse(200, {});
+        },
+      });
+      const wsClient = new DaemonWsClient({
+        fetchEvents: async () => ({ events: [], latestSeqId: 0 }),
+        onEvent: () => undefined,
+        webSocketFactory: () => new MockWebSocket(),
+      });
+      const authedTokens: string[] = [];
+      const appStore = createAppStore({
+        getApiClient: () => api,
+        getWsClient: () => wsClient,
+        onAuthenticated: (tok) => authedTokens.push(tok),
+      });
+
+      const bootToken = await appStore.getState().bootstrapAuth();
+      assert.equal(bootToken, 'tok_tauri_1');
+      assert.equal(appStore.getState().authStatus, 'authenticated');
+      assert.equal(api.getBaseUrl(), 'http://127.0.0.1:44001');
+      assert.equal(wsClient.getWsUrl(), 'ws://127.0.0.1:44001/ws');
+
+      // Simulate tray "重启后台引擎" emitting daemon:reconnected with new port/token
+      currentConn = {
+        baseUrl: 'http://127.0.0.1:44002',
+        wsUrl: 'ws://127.0.0.1:44002/ws',
+        token: 'tok_tauri_2',
+      };
+      callbacks.get(1)?.({});
+      await new Promise((resolve) => setTimeout(resolve, 30));
+
+      assert.equal(api.getBaseUrl(), 'http://127.0.0.1:44002');
+      assert.equal(wsClient.getWsUrl(), 'ws://127.0.0.1:44002/ws');
+      assert.deepEqual(authedTokens, ['tok_tauri_1', 'tok_tauri_2']);
+      wsClient.dispose();
+    } finally {
+      await winTauri.close();
+    }
+
+    // 2. Browser #token= fallback when __TAURI_INTERNALS__ is absent
+    const winBrowser = new Window({ url: 'http://127.0.0.1:4123/#token=tok_browser_hash' });
+    Object.defineProperty(globalThis, 'window', { value: winBrowser, configurable: true });
+    Object.defineProperty(globalThis, 'location', { value: winBrowser.location, configurable: true });
+    Object.defineProperty(globalThis, 'history', { value: winBrowser.history, configurable: true });
+    Object.defineProperty(globalThis, 'sessionStorage', {
+      value: winBrowser.sessionStorage,
+      configurable: true,
+    });
+    try {
+      const api = new ApiClient({
+        baseUrl: 'http://127.0.0.1:4123',
+        getToken: () => browserStore.getState().token,
+        fetchImpl: async (url) => {
+          if (url.endsWith('/api/health')) {
+            return makeMockResponse(200, {
+              ok: true,
+              pid: 101,
+              version: '0.1.0',
+              uptimeMs: 10,
+              sqliteWal: true,
+              supervisorBackend: 'process_group',
+              latestSeqId: 1,
+            });
+          }
+          return makeMockResponse(200, {});
+        },
+      });
+      const browserStore = createAppStore({ getApiClient: () => api });
+      const tok = await browserStore.getState().bootstrapAuth();
+      assert.equal(tok, 'tok_browser_hash');
+      assert.equal(browserStore.getState().authStatus, 'authenticated');
+      assert.equal(winBrowser.location.hash, '');
+    } finally {
+      await winBrowser.close();
+      if (prevWin) Object.defineProperty(globalThis, 'window', prevWin);
+      else Reflect.deleteProperty(globalThis, 'window');
+      if (prevLoc) Object.defineProperty(globalThis, 'location', prevLoc);
+      else Reflect.deleteProperty(globalThis, 'location');
+      if (prevHist) Object.defineProperty(globalThis, 'history', prevHist);
+      else Reflect.deleteProperty(globalThis, 'history');
+      if (prevStorage) Object.defineProperty(globalThis, 'sessionStorage', prevStorage);
+      else Reflect.deleteProperty(globalThis, 'sessionStorage');
+    }
+  });
+
+  it('appStore handles 3-state theme cycling, two-tier Settings with composerDraft preservation, importWorkspace, toggleChannelPin, and scenarios', async () => {
+    const prevWin = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    const prevDoc = Object.getOwnPropertyDescriptor(globalThis, 'document');
+    const prevLs = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+
+    const win = new Window({ url: 'http://127.0.0.1:4123/' });
+    const meta = win.document.createElement('meta');
+    meta.setAttribute('name', 'color-scheme');
+    meta.setAttribute('content', 'light dark');
+    win.document.head.appendChild(meta);
+
+    Object.defineProperty(globalThis, 'window', { value: win, configurable: true });
+    Object.defineProperty(globalThis, 'document', { value: win.document, configurable: true });
+    Object.defineProperty(globalThis, 'localStorage', { value: win.localStorage, configurable: true });
+
+    try {
+      const scenario1: ScenarioProfile = {
+        id: 'scenario_code_audit_fix',
+        name: '代码审计与修复',
+        description: 'Audit and fix',
+        workspaceId: null,
+        preferredDomain: 'engineering',
+        defaultRoleId: 'preset_main_planner',
+        modelOverride: null,
+        effortOverride: null,
+        isolationMode: 'worktree',
+        autoApprovePlans: false,
+        roleSkillGrants: [],
+        memoryBlockIds: [],
+        mcpMounts: [],
+        isBuiltin: true,
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+      };
+      const officeWs: Workspace = {
+        id: 'ws_office_1',
+        name: 'Q4-PRD',
+        kind: 'folder',
+        repoPath: '/docs/Q4-PRD',
+        defaultBranch: null,
+        defaultTrustMode: 'sandbox_smart',
+        worktreeInitHook: null,
+        worktreeInclude: [],
+        memoryPath: '/mem/ws_office_1.md',
+        linkedRepoDocPaths: ['CLAUDE.md'],
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+      };
+      const pinnedUpdates: Channel[] = [];
+
+      const api = new ApiClient({
+        baseUrl: 'http://127.0.0.1:4123',
+        getToken: () => 'tok_1',
+        fetchImpl: async (url, init) => {
+          if (url.endsWith('/api/scenarios')) {
+            return makeMockResponse(200, { scenarios: [scenario1] });
+          }
+          if (url.endsWith('/api/workspaces') && init?.method === 'POST') {
+            return makeMockResponse(201, { workspace: officeWs });
+          }
+          if (url.endsWith('/api/channels/ch_1') && init?.method === 'PATCH') {
+            const body = JSON.parse(String(init.body)) as { pinned?: boolean };
+            const updated: Channel = {
+              id: 'ch_1',
+              workspaceId: 'ws_office_1',
+              type: 'planner',
+              title: 'Doc Review',
+              pinned: Boolean(body.pinned),
+              activeScenarioId: null,
+              isolationMode: 'local',
+              rfcRule: 'debate',
+              defaultRoleId: null,
+              sessionModelOverride: null,
+              sessionEffortOverride: null,
+              autoApprovePlans: false,
+              plannerAgentId: null,
+              activePlanId: null,
+              createdAt: '2026-12-01T00:00:00.000Z',
+              updatedAt: '2026-12-01T00:00:01.000Z',
+            };
+            return makeMockResponse(200, { channel: updated });
+          }
+          return makeMockResponse(200, {});
+        },
+      });
+
+      const appStore = createAppStore({
+        getApiClient: () => api,
+        onChannelUpdated: (ch) => pinnedUpdates.push(ch),
+      });
+
+      // 3-state theme cycling: system -> light -> dark -> system
+      assert.equal(appStore.getState().themePreference, 'system');
+      appStore.getState().cycleThemePreference();
+      assert.equal(appStore.getState().themePreference, 'light');
+      assert.equal(win.localStorage.getItem('color-scheme'), 'light');
+      assert.equal(meta.getAttribute('content'), 'light');
+      assert.equal(win.document.documentElement.getAttribute('data-theme'), 'light');
+
+      appStore.getState().cycleThemePreference();
+      assert.equal(appStore.getState().themePreference, 'dark');
+      assert.equal(win.localStorage.getItem('color-scheme'), 'dark');
+      assert.equal(meta.getAttribute('content'), 'dark');
+      assert.equal(win.document.documentElement.getAttribute('data-theme'), 'dark');
+
+      appStore.getState().cycleThemePreference();
+      assert.equal(appStore.getState().themePreference, 'system');
+      assert.equal(win.localStorage.getItem('color-scheme'), null);
+      assert.equal(meta.getAttribute('content'), 'light dark');
+
+      // Settings transition preserves composerDraft
+      appStore.getState().setComposerDraft('Keep my draft across Settings!');
+      appStore.getState().openSettings('roster');
+      assert.equal(appStore.getState().activeView, 'settings');
+      assert.equal(appStore.getState().settingsSection, 'roster');
+      assert.equal(appStore.getState().composerDraft, 'Keep my draft across Settings!');
+      appStore.getState().exitSettings();
+      assert.equal(appStore.getState().activeView, 'workspaces');
+      assert.equal(appStore.getState().composerDraft, 'Keep my draft across Settings!');
+
+      // DiffPaneWidth clamping (340..680)
+      appStore.getState().setDiffPaneWidth(200);
+      assert.equal(appStore.getState().diffPaneWidth, 340);
+      appStore.getState().setDiffPaneWidth(900);
+      assert.equal(appStore.getState().diffPaneWidth, 680);
+
+      // Scenarios, importWorkspace, toggleChannelPin
+      const scenarios = await appStore.getState().loadScenarios();
+      assert.equal(scenarios.length, 1);
+      assert.equal(appStore.getState().scenarios[0]?.id, 'scenario_code_audit_fix');
+
+      const imported = await appStore.getState().importWorkspace({ path: '/docs/Q4-PRD' });
+      assert.equal(imported.kind, 'folder');
+      assert.equal(appStore.getState().selectedWorkspaceId, 'ws_office_1');
+
+      const pinnedCh = await appStore.getState().toggleChannelPin('ch_1', true);
+      assert.equal(pinnedCh.pinned, true);
+      assert.equal(pinnedUpdates.length, 1);
+      assert.equal(pinnedUpdates[0]?.pinned, true);
+    } finally {
+      await win.close();
+      if (prevWin) Object.defineProperty(globalThis, 'window', prevWin);
+      else Reflect.deleteProperty(globalThis, 'window');
+      if (prevDoc) Object.defineProperty(globalThis, 'document', prevDoc);
+      else Reflect.deleteProperty(globalThis, 'document');
+      if (prevLs) Object.defineProperty(globalThis, 'localStorage', prevLs);
+      else Reflect.deleteProperty(globalThis, 'localStorage');
+    }
+  });
+
+  it('M2 appStore & chatStore: loadDriversModels, composerAnchors, focusedDiffFilePath, steer/queue/abort, and RFC synthesis/handoff', async () => {
+    const requested: Array<{ method: string; url: string; body?: unknown }> = [];
+    const modelsPayload: DriversModelsResponse = {
+      probedAt: '2026-12-05T00:00:00.000Z',
+      cached: false,
+      engines: [
+        {
+          adapterId: 'claude-code',
+          displayName: 'Claude Code',
+          executable: true,
+          installed: true,
+          executablePath: '/usr/bin/claude',
+          version: '1.0.50',
+          authStatus: 'authenticated',
+          credentialSource: '~/.claude/.credentials.json',
+          models: ['claude-sonnet-4-5', 'claude-opus-4-1'],
+          defaultModel: 'claude-sonnet-4-5',
+          modelVariants: {},
+          supportedEfforts: ['low', 'medium', 'high'],
+          defaultEffort: 'medium',
+          supportsManualModel: true,
+          configSources: [],
+          quota: null,
+          probedAt: '2026-12-05T00:00:00.000Z',
+          error: null,
+        },
+      ],
+      readonlyIntegrations: [
+        {
+          source: 'cursor',
+          displayName: 'Cursor IDE',
+          executable: false,
+          detected: true,
+          version: '0.49.0',
+          binaryAvailable: true,
+          executablePath: '/usr/bin/cursor',
+          configPath: '~/.cursor/mcp.json',
+          configExists: true,
+          dbPath: null,
+          dbExists: false,
+          probedAt: '2026-12-05T00:00:00.000Z',
+          error: null,
+        },
+      ],
+    };
+    const rfcCard: RequirementCard = {
+      id: 'card_rfc_1',
+      workspaceId: 'ws_1',
+      sourceGroupRoomId: 'ch_rfc',
+      targetPlannerChannelId: null,
+      sourceMessageIds: [1, 2],
+      title: 'Lock M2 Auth Spec',
+      backgroundGoal: 'Harden session token lifecycle',
+      agreedDecisions: ['Use Bearer headers'],
+      excludedScope: ['OAuth UI'],
+      relatedCodePaths: ['packages/web/src/client/lib/auth.ts'],
+      status: 'confirmed',
+      createdAt: '2026-12-05T00:00:00.000Z',
+      updatedAt: '2026-12-05T00:00:00.000Z',
+    };
+    const handedPlanner: Channel = {
+      id: 'ch_from_rfc',
+      workspaceId: 'ws_1',
+      type: 'planner',
+      title: 'Exec: Lock M2 Auth Spec',
+      pinned: false,
+      activeScenarioId: 'sc_audit',
+      isolationMode: 'worktree',
+      rfcRule: 'debate',
+      defaultRoleId: 'ag_planner',
+      sessionModelOverride: null,
+      sessionEffortOverride: null,
+      autoApprovePlans: false,
+      plannerAgentId: 'ag_planner',
+      activePlanId: null,
+      createdAt: '2026-12-05T00:00:01.000Z',
+      updatedAt: '2026-12-05T00:00:01.000Z',
+    };
+
+    const api = new ApiClient({
+      baseUrl: 'http://127.0.0.1:4123',
+      getToken: () => 'tok_m2',
+      fetchImpl: async (url, init) => {
+        const method = init?.method ?? 'GET';
+        const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
+        requested.push({ method, url, body });
+
+        if (url.includes('/api/drivers/models')) {
+          return makeMockResponse(200, modelsPayload);
+        }
+        if (url.endsWith('/api/channels/ch_1/steer')) {
+          return makeMockResponse(200, {
+            channelId: 'ch_1',
+            runId: 'run_active_1',
+            adapterId: 'claude-code',
+            mode: 'native',
+            newRunId: null,
+          });
+        }
+        if (url.endsWith('/api/channels/ch_1/queue')) {
+          return makeMockResponse(201, {
+            channelId: 'ch_1',
+            queueItemId: 'q_1',
+            position: 1,
+            queuedCount: 1,
+            queuedRunIds: ['q_1'],
+          });
+        }
+        if (url.endsWith('/api/channels/ch_1/abort')) {
+          return makeMockResponse(200, {
+            channelId: 'ch_1',
+            abortedRunIds: ['run_active_1'],
+            clearedQueueCount: 1,
+            status: 'aborted',
+          });
+        }
+        if (url.endsWith('/api/channels/ch_rfc/rfc-synthesize')) {
+          return makeMockResponse(200, {
+            channelId: 'ch_rfc',
+            card: rfcCard,
+            extractionMode: 'llm',
+            rfcRule: 'debate',
+            consensusLocked: true,
+          });
+        }
+        if (url.endsWith('/api/plans/from-rfc')) {
+          return makeMockResponse(201, {
+            card: {
+              ...rfcCard,
+              status: 'handed_off',
+              targetPlannerChannelId: 'ch_from_rfc',
+            },
+            plannerChannel: handedPlanner,
+            handoffMessage: {
+              id: 88,
+              channelId: 'ch_from_rfc',
+              senderType: 'system',
+              senderAgentId: null,
+              content: 'Handoff from RFC',
+              metadata: { requirementCardId: 'card_rfc_1' },
+              createdAt: '2026-12-05T00:00:01.000Z',
+            },
+            inheritedScenarioId: 'sc_audit',
+          });
+        }
+        return makeMockResponse(200, {});
+      },
+    });
+
+    const appStore = createAppStore({ getApiClient: () => api });
+    appStore.setState({ selectedWorkspaceId: 'ws_1' });
+    const probed = await appStore.getState().loadDriversModels(true);
+    assert.equal(probed.engines[0]?.adapterId, 'claude-code');
+    assert.equal(appStore.getState().driversModels?.readonlyIntegrations.length, 1);
+    assert.ok(
+      requested.some((r) => r.url.includes('/api/drivers/models?refresh=1&workspaceId=ws_1')),
+    );
+
+    appStore.getState().setFocusedDiffFilePath('packages/web/src/client/App.tsx');
+    assert.equal(appStore.getState().focusedDiffFilePath, 'packages/web/src/client/App.tsx');
+
+    appStore.getState().addComposerAnchor({
+      filePath: 'packages/web/src/client/App.tsx',
+      lineNo: 42,
+      comment: 'Extract helper',
+    });
+    // Duplicate anchor with same file/line/comment is deduplicated
+    appStore.getState().addComposerAnchor({
+      filePath: 'packages/web/src/client/App.tsx',
+      lineNo: 42,
+      comment: 'Extract helper',
+    });
+    assert.equal(appStore.getState().composerAnchors.length, 1);
+    const anchorId = appStore.getState().composerAnchors[0]?.id;
+    assert.ok(anchorId);
+    appStore.getState().removeComposerAnchor(anchorId);
+    assert.equal(appStore.getState().composerAnchors.length, 0);
+
+    appStore.getState().setDirectorMode(true);
+    assert.equal(appStore.getState().directorMode, true);
+
+    const chatStore = createChatStore({ getApiClient: () => api });
+    chatStore.setState({
+      activeRunIdsByChannel: { ch_1: ['run_active_1'] },
+      liveStreamsByRunId: {
+        run_active_1: {
+          runId: 'run_active_1',
+          sessionId: 'sess_1',
+          channelId: 'ch_1',
+          workspaceId: 'ws_1',
+          status: 'running',
+          text: 'working...',
+          thinking: '',
+          toolCalls: [],
+          inspectedFiles: [],
+          usage: null,
+          errorMessage: null,
+          failureReason: null,
+          startedAt: '2026-12-05T00:00:00.000Z',
+          finishedAt: null,
+        },
+      },
+    });
+
+    const steerRes = await chatStore.getState().steerChannel('ch_1', {
+      prompt: 'Focus on error handling',
+    });
+    assert.equal(steerRes.mode, 'native');
+
+    const queueRes = await chatStore.getState().queueChannelMessage('ch_1', {
+      content: 'Follow-up check',
+    });
+    assert.equal(queueRes.queuedCount, 1);
+    assert.equal(chatStore.getState().queuedCountByChannel['ch_1'], 1);
+    assert.equal(chatStore.getState().queuedItemsByChannel['ch_1']?.[0]?.preview, 'Follow-up check');
+
+    chatStore.getState().handleDomainEvent(
+      makeEnvelope(30, 'channel.queue_updated', {
+        workspaceId: 'ws_1',
+        channelId: 'ch_1',
+        queuedCount: 1,
+        queuedRunIds: ['q_1'],
+      }),
+    );
+    assert.equal(chatStore.getState().queuedItemsByChannel['ch_1']?.[0]?.position, 1);
+
+    const abortRes = await chatStore.getState().abortChannel('ch_1');
+    assert.equal(abortRes.status, 'aborted');
+    assert.equal(chatStore.getState().queuedCountByChannel['ch_1'], 0);
+    assert.equal(chatStore.getState().activeRunIdsByChannel['ch_1']?.length, 0);
+    assert.equal(chatStore.getState().liveStreamsByRunId['run_active_1']?.failureReason, 'aborted');
+
+    // RFC synthesize + WS rfc.consensus_locked + one-click createPlanFromRfc
+    const synthRes = await chatStore.getState().synthesizeRfc('ch_rfc', { lock: true });
+    assert.equal(synthRes.consensusLocked, true);
+    assert.equal(chatStore.getState().consensusCardByChannel['ch_rfc']?.id, 'card_rfc_1');
+
+    chatStore.getState().handleDomainEvent(
+      makeEnvelope(31, 'rfc.consensus_locked', {
+        workspaceId: 'ws_1',
+        channelId: 'ch_rfc_ws',
+        requirementCardId: 'card_rfc_1',
+        rfcRule: 'audit',
+        summary: 'Lock M2 Auth Spec',
+      }),
+    );
+    assert.equal(chatStore.getState().consensusCardByChannel['ch_rfc_ws']?.id, 'card_rfc_1');
+
+    const handoffRes = await chatStore.getState().createPlanFromRfc({
+      requirementCardId: 'card_rfc_1',
+      startPlannerTurn: true,
+    });
+    assert.equal(handoffRes.inheritedScenarioId, 'sc_audit');
+    assert.equal(handoffRes.plannerChannel.id, 'ch_from_rfc');
+    assert.equal(
+      chatStore.getState().consensusCardByChannel['ch_rfc']?.targetPlannerChannelId,
+      'ch_from_rfc',
+    );
+    assert.equal(chatStore.getState().messagesByChannel['ch_from_rfc']?.[0]?.id, 88);
+
+    chatStore.getState().openSubtaskDrawer('st_99');
+    assert.equal(chatStore.getState().subtaskDrawerId, 'st_99');
+  });
+
+  it('M3 ApiClient, appStore, planStore syncAfterWorkspaceApply, silentGitInit, worktree GC & WS reducers', async () => {
+    const apiCalls: Array<{ method: string; url: string; body?: unknown }> = [];
+    const folderWs: Workspace = {
+      id: 'ws_m3',
+      name: 'M3 Docs',
+      kind: 'folder',
+      repoPath: '/docs/m3',
+      defaultBranch: null,
+      defaultTrustMode: 'sandbox_smart',
+      worktreeInitHook: null,
+      worktreeInclude: ['.env'],
+      memoryPath: '/state/memories/workspaces/ws_m3.md',
+      linkedRepoDocPaths: [],
+      createdAt: '2026-12-05T00:00:00.000Z',
+      updatedAt: '2026-12-05T00:00:00.000Z',
+    };
+    const gitWs: Workspace = {
+      ...folderWs,
+      kind: 'git',
+      defaultBranch: 'main',
+    };
+    const activePlan: ExecutionPlan = {
+      id: 'plan_m3',
+      workspaceId: 'ws_m3',
+      plannerChannelId: 'ch_m3',
+      requirementCardId: null,
+      plannerAgentId: 'ag_1',
+      title: 'M3 Plan',
+      summary: 'Deliver diff workbench',
+      status: 'ready_to_merge',
+      targetBranch: 'main',
+      baseRef: 'HEAD',
+      baselineMode: 'clean_head',
+      dirtySnapshotCommit: null,
+      integrationBranch: 'integration/plan_m3',
+      integrationWorktreePath: '/state/worktrees/ws_m3/int',
+      deliverySummary: null,
+      verificationNotes: null,
+      approvedAt: '2026-12-05T00:00:01.000Z',
+      mergedAt: null,
+      createdAt: '2026-12-05T00:00:00.000Z',
+      updatedAt: '2026-12-05T00:00:01.000Z',
+    };
+    const planDetail: PlanDetailResponse = {
+      plan: activePlan,
+      subtasks: [],
+      runs: [],
+      integrationWorktree: {
+        planId: 'plan_m3',
+        workspaceId: 'ws_m3',
+        repoPath: '/docs/m3',
+        targetBranch: 'main',
+        baseRef: 'HEAD',
+        baselineMode: 'clean_head',
+        dirtySnapshotCommit: null,
+        branchName: 'integration/plan_m3',
+        worktreePath: '/state/worktrees/ws_m3/int',
+        status: 'active',
+        createdAt: '2026-12-05T00:00:01.000Z',
+        cleanedAt: null,
+      },
+      subtaskWorktrees: [],
+    };
+
+    const makeDiff = (
+      scope: ScopedDiffResponse['scope'],
+      fileDecision: 'kept' | 'reverted' | null = null,
+      hunkDecision: 'kept' | 'reverted' | null = null,
+      planStatus: ExecutionPlan['status'] | null = 'ready_to_merge',
+    ): ScopedDiffResponse => ({
+      workspaceId: 'ws_m3',
+      workspaceKind: 'git',
+      scope,
+      scopeLabel: scope,
+      totalAdditions: 2,
+      totalDeletions: 1,
+      files: [
+        {
+          filePath: 'src/index.ts',
+          status: 'modified',
+          oldPath: null,
+          additions: 2,
+          deletions: 1,
+          isBinary: false,
+          tooLarge: false,
+          skippedReason: null,
+          fileDecision,
+          hunks: [
+            {
+              hunkKey: 'hk_1',
+              oldStart: 1,
+              oldLines: 2,
+              newStart: 1,
+              newLines: 3,
+              header: '@@ -1,2 +1,3 @@',
+              decision: hunkDecision,
+              lines: [
+                { kind: 'context', oldLineNo: 1, newLineNo: 1, content: 'const a = 1;' },
+                { kind: 'remove', oldLineNo: 2, newLineNo: null, content: 'const b = 2;' },
+                { kind: 'add', oldLineNo: null, newLineNo: 2, content: 'const b = 3;' },
+              ],
+            },
+          ],
+        },
+      ],
+      generatedAt: '2026-12-05T00:00:00.000Z',
+      targetPath: '/docs/m3',
+      availableRoleCodes: ['BE'],
+      activePlanId: 'plan_m3',
+      planStatus,
+      targetBranch: 'main',
+      canApply: planStatus === 'ready_to_merge',
+      snapshotId: null,
+      truncated: false,
+    });
+
+    let worktreeActiveCount = 2;
+    const worktreesPayload = (): WorkspaceWorktreesResponse => ({
+      workspaceId: 'ws_m3',
+      maxSlots: 15,
+      activeCount: worktreeActiveCount,
+      worktreeInclude: ['.env'],
+      snapshots: [
+        {
+          id: 'snap_1',
+          workspaceId: 'ws_m3',
+          planId: 'plan_m3',
+          channelId: null,
+          worktreePath: '/state/worktrees/ws_m3/snap_1',
+          baseCommit: '1111111',
+          headCommit: '2222222',
+          snapshotRef: 'refs/delegate/snapshots/snap_1',
+          branchName: 'integration/plan_m3',
+          state: worktreeActiveCount > 2 ? 'active' : 'pruned',
+          lastUsedAt: '2026-12-05T00:00:00.000Z',
+          createdAt: '2026-12-05T00:00:00.000Z',
+          protected: false,
+          protectedReason: null,
+          roleTag: 'BE',
+          changedFilesCount: 1,
+        },
+      ],
+    });
+
+    const api = new ApiClient({
+      baseUrl: 'http://127.0.0.1:4123',
+      getToken: () => 'tok_m3',
+      fetchImpl: async (url, init) => {
+        const method = init?.method ?? 'GET';
+        const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
+        apiCalls.push({ method, url, body });
+
+        if (url.includes('/api/workspaces/ws_m3/diff/decision')) {
+          const b = body as { decision: 'kept' | null; hunkKey?: string };
+          const res: DiffDecisionResponse = {
+            workspaceId: 'ws_m3',
+            mark: b.decision
+              ? {
+                  id: 'mark_1',
+                  workspaceId: 'ws_m3',
+                  diffScope: 'last_turn',
+                  filePath: 'src/index.ts',
+                  hunkKey: b.hunkKey ?? '__file__',
+                  decision: 'kept',
+                  undoPayloadJson: null,
+                  updatedAt: '2026-12-05T00:00:00.000Z',
+                }
+              : null,
+            cleared: b.decision === null,
+            diff: makeDiff('last_turn', b.decision, null),
+          };
+          return makeMockResponse(200, res);
+        }
+        if (url.includes('/api/workspaces/ws_m3/diff/revert')) {
+          const res: DiffRevertResponse = {
+            workspaceId: 'ws_m3',
+            mark: {
+              id: 'mark_rev',
+              workspaceId: 'ws_m3',
+              diffScope: 'last_turn',
+              filePath: 'src/index.ts',
+              hunkKey: 'hk_1',
+              decision: 'reverted',
+              undoPayloadJson: '{"mode":"hunk"}',
+              updatedAt: '2026-12-05T00:00:00.000Z',
+            },
+            revertedPaths: ['src/index.ts'],
+            diff: makeDiff('last_turn', null, 'reverted'),
+          };
+          return makeMockResponse(200, res);
+        }
+        if (url.includes('/api/workspaces/ws_m3/diff/undo')) {
+          const res: DiffUndoResponse = {
+            workspaceId: 'ws_m3',
+            clearedMarkId: 'mark_rev',
+            restoredPaths: ['src/index.ts'],
+            diff: makeDiff('last_turn', null, null),
+          };
+          return makeMockResponse(200, res);
+        }
+        if (url.includes('/api/workspaces/ws_m3/diff')) {
+          const parsed = new URL(url);
+          const scope = (parsed.searchParams.get('scope') ?? 'last_turn') as ScopedDiffResponse['scope'];
+          const snapshotId = parsed.searchParams.get('snapshotId');
+          return makeMockResponse(200, {
+            ...makeDiff(scope),
+            snapshotId,
+          });
+        }
+        if (url.endsWith('/api/workspaces/ws_m3/apply')) {
+          const b = body as { mode?: WorkspaceApplyResponse['mode'] };
+          if (b.mode === 'create_pr') {
+            const res: WorkspaceApplyResponse = {
+              workspaceId: 'ws_m3',
+              mode: 'create_pr',
+              applied: true,
+              prUrl: 'https://github.com/org/repo/pull/77',
+              prNumber: 77,
+              cleanedWorktreePaths: [],
+              diff: makeDiff('last_turn', null, null, 'ready_to_merge'),
+            };
+            return makeMockResponse(200, res);
+          }
+          const res: WorkspaceApplyResponse = {
+            workspaceId: 'ws_m3',
+            mode: b.mode ?? 'merge_commit',
+            applied: true,
+            mergedCommit: 'abc9999',
+            targetBranch: 'main',
+            cleanedWorktreePaths: ['/state/worktrees/ws_m3/int'],
+            diff: makeDiff('last_turn', null, null, 'merged'),
+          };
+          return makeMockResponse(200, res);
+        }
+        if (url.endsWith('/api/workspaces/ws_m3/git-init')) {
+          const res: SilentGitInitResponse = {
+            workspace: gitWs,
+            initialCommit: '0000111',
+            defaultBranch: 'main',
+          };
+          return makeMockResponse(200, res);
+        }
+        if (url.endsWith('/api/workspaces/ws_m3/worktrees/snap_1/restore')) {
+          worktreeActiveCount = 3;
+          const res: RestoreWorktreeSnapshotResponse = {
+            workspaceId: 'ws_m3',
+            snapshot: {
+              id: 'snap_1',
+              workspaceId: 'ws_m3',
+              planId: 'plan_m3',
+              channelId: null,
+              worktreePath: '/state/worktrees/restored/ws_m3/snap_1',
+              baseCommit: '1111111',
+              headCommit: '2222222',
+              snapshotRef: 'refs/delegate/snapshots/snap_1',
+              branchName: 'integration/plan_m3',
+              state: 'active',
+              lastUsedAt: '2026-12-05T00:01:00.000Z',
+              createdAt: '2026-12-05T00:00:00.000Z',
+            },
+            worktreePath: '/state/worktrees/restored/ws_m3/snap_1',
+            activeCount: 3,
+          };
+          return makeMockResponse(200, res);
+        }
+        if (url.endsWith('/api/workspaces/ws_m3/worktrees')) {
+          return makeMockResponse(200, worktreesPayload());
+        }
+        return makeMockResponse(200, {});
+      },
+    });
+
+    let onAppliedHook: ((res: WorkspaceApplyResponse, req?: unknown) => void) | undefined;
+    const planStore = createPlanStore({ getApiClient: () => api });
+    planStore.setState({
+      plansByWorkspace: { ws_m3: [activePlan] },
+      selectedPlanId: 'plan_m3',
+      planDetailsById: { plan_m3: planDetail },
+    });
+
+    const appStore = createAppStore({
+      getApiClient: () => api,
+      onWorkspaceApplied: (res, req) => {
+        onAppliedHook?.(res, req);
+        planStore.getState().syncAfterWorkspaceApply(res, req);
+      },
+    });
+    appStore.setState({
+      workspaces: [folderWs],
+      selectedWorkspaceId: 'ws_m3',
+      diffPaneCollapsed: true,
+      diffPaneExplicitlyCollapsed: false,
+    });
+
+    // 1. silentGitInit upgrades folder -> git, purges stale scoped diffs, and loads worktrees
+    await appStore.getState().loadWorkspaceDiff('ws_m3', { scope: 'last_turn', statOnly: true });
+    assert.ok(apiCalls.some((c) => c.url.includes('/api/workspaces/ws_m3/diff?scope=last_turn&statOnly=true')));
+    assert.ok(appStore.getState().scopedDiffsByKey[makeScopedDiffKey('ws_m3', 'last_turn')]);
+
+    const initRes = await appStore.getState().silentGitInit('ws_m3', { defaultBranch: 'main' });
+    assert.equal(initRes.workspace.kind, 'git');
+    assert.equal(appStore.getState().workspaces[0]?.kind, 'git');
+    assert.equal(appStore.getState().scopedDiffsByKey[makeScopedDiffKey('ws_m3', 'last_turn')], undefined);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(appStore.getState().worktreesByWorkspace['ws_m3']?.activeCount, 2);
+
+    // 2. loadWorkspaceDiff with snapshotId sets activeDiffSnapshotId; setActiveDiffScope clears it
+    await appStore.getState().loadWorkspaceDiff('ws_m3', {
+      scope: 'working_tree',
+      snapshotId: 'snap_1',
+    });
+    assert.equal(appStore.getState().activeDiffScope, 'working_tree');
+    assert.equal(appStore.getState().activeDiffSnapshotId, 'snap_1');
+
+    appStore.getState().setActiveDiffScope('last_turn');
+    assert.equal(appStore.getState().activeDiffScope, 'last_turn');
+    assert.equal(appStore.getState().activeDiffSnapshotId, null);
+
+    appStore.getState().setDiffViewMode('split');
+    assert.equal(appStore.getState().diffViewMode, 'split');
+
+    // 3. markDiffDecision, revertDiff, undoDiff
+    await appStore.getState().markDiffDecision('ws_m3', {
+      diffScope: 'last_turn',
+      filePath: 'src/index.ts',
+      decision: 'kept',
+    });
+    assert.equal(
+      appStore.getState().scopedDiffsByKey[makeScopedDiffKey('ws_m3', 'last_turn')]?.files[0]?.fileDecision,
+      'kept',
+    );
+
+    await appStore.getState().revertDiff('ws_m3', {
+      diffScope: 'last_turn',
+      filePath: 'src/index.ts',
+      hunkKey: 'hk_1',
+    });
+    assert.equal(
+      appStore.getState().scopedDiffsByKey[makeScopedDiffKey('ws_m3', 'last_turn')]?.files[0]?.hunks[0]?.decision,
+      'reverted',
+    );
+
+    await appStore.getState().undoDiff('ws_m3', {
+      diffScope: 'last_turn',
+      filePath: 'src/index.ts',
+      hunkKey: 'hk_1',
+    });
+    assert.equal(
+      appStore.getState().scopedDiffsByKey[makeScopedDiffKey('ws_m3', 'last_turn')]?.files[0]?.hunks[0]?.decision,
+      null,
+    );
+
+    // 4. applyWorkspace (create_pr then merge_commit) syncs planStore immediately
+    const prRes = await appStore.getState().applyWorkspace('ws_m3', {
+      mode: 'create_pr',
+      planId: 'plan_m3',
+      prTitle: 'M3 PR',
+      baseBranch: 'main',
+    });
+    assert.equal(prRes.prNumber, 77);
+    assert.equal(
+      planStore.getState().planDetailsById['plan_m3']?.plan.prUrl,
+      'https://github.com/org/repo/pull/77',
+    );
+
+    let appliedCalled = 0;
+    onAppliedHook = () => {
+      appliedCalled += 1;
+    };
+    await appStore.getState().applyWorkspace('ws_m3', {
+      mode: 'merge_commit',
+      planId: 'plan_m3',
+    });
+    assert.equal(appliedCalled, 1);
+    assert.equal(planStore.getState().plansByWorkspace['ws_m3']?.[0]?.status, 'merged');
+    assert.equal(planStore.getState().plansByWorkspace['ws_m3']?.[0]?.integrationWorktreePath, null);
+
+    // 5. Worktree GC modal + restoreWorktreeSnapshot
+    appStore.getState().setWorktreeGcOpen(true);
+    assert.equal(appStore.getState().worktreeGcOpen, true);
+    const restored = await appStore.getState().restoreWorktreeSnapshot('ws_m3', 'snap_1');
+    assert.equal(restored.activeCount, 3);
+    assert.equal(appStore.getState().worktreesByWorkspace['ws_m3']?.activeCount, 3);
+
+    // 6. WS events: workspace.files_changed & worktree.snapshot_updated
+    appStore.getState().handleDomainEvent(
+      makeEnvelope(50, 'workspace.files_changed', {
+        workspaceId: 'ws_m3',
+        channelId: 'ch_m3',
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(appStore.getState().diffPaneCollapsed, false);
+
+    // Explicit collapse prevents auto-expand on subsequent workspace.files_changed
+    appStore.getState().setDiffPaneCollapsed(true, { explicit: true });
+    appStore.getState().handleDomainEvent(
+      makeEnvelope(51, 'workspace.files_changed', {
+        workspaceId: 'ws_m3',
+        channelId: 'ch_m3',
+      }),
+    );
+    assert.equal(appStore.getState().diffPaneCollapsed, true);
+
+    appStore.getState().handleDomainEvent(
+      makeEnvelope(52, 'worktree.snapshot_updated', {
+        workspaceId: 'ws_m3',
+        snapshotId: 'snap_1',
+        state: 'pruned',
+        activeCount: 1,
+      }),
+    );
+    assert.equal(appStore.getState().worktreesByWorkspace['ws_m3']?.activeCount, 1);
+    assert.equal(appStore.getState().worktreesByWorkspace['ws_m3']?.snapshots[0]?.state, 'pruned');
+  });
+
+  it('M4 ApiClient 8 native-session methods, createNativeSessionStore debounce/race-guards/reset, and appStore native_session.indexed WS refresh', async () => {
+    const apiCalls: Array<{ method: string; url: string; body?: unknown }> = [];
+
+    const makeSession = (
+      id: string,
+      overrides?: Partial<NativeSessionSummary>,
+    ): NativeSessionSummary => ({
+      id,
+      source: 'codex',
+      nativeSessionId: `native_${id}`,
+      title: `Session ${id}`,
+      cwd: 'D:\\repo\\app',
+      projectName: 'app',
+      branch: 'main',
+      model: 'gpt-5.3-codex',
+      turnCount: 4,
+      endReason: 'completed',
+      supportsNativeResume: true,
+      resumeDisabledReason: null,
+      transcriptExcerpt: 'excerpt',
+      filePath: `C:\\Users\\dev\\.codex\\sessions\\${id}.jsonl.zst`,
+      fileMtimeMs: 1700000000000,
+      indexedAt: '2026-12-05T10:00:00.000Z',
+      storageKind: 'jsonl_zst',
+      resumeCommandHint: `codex exec resume native_${id}`,
+      hasEncryptedReasoning: false,
+      compactionFilteredCount: 0,
+      hasBranching: false,
+      ...overrides,
+    });
+
+    const s1 = makeSession('ns_1');
+    const s2 = makeSession('ns_2', {
+      source: 'pi',
+      hasBranching: true,
+      storageKind: 'tree_jsonl',
+      resumeCommandHint: 'pi --session <cloned>',
+    });
+
+    const deferredListResolvers: Array<(res: ListNativeSessionsResponse) => void> = [];
+    const deferredTranscriptResolvers: Array<
+      (res: GetNativeSessionTranscriptResponse) => void
+    > = [];
+    let deferListCalls = false;
+    let deferTranscriptCalls = false;
+    let listCallCount = 0;
+
+    const api = new ApiClient({
+      baseUrl: 'http://127.0.0.1:4123',
+      getToken: () => 'tok_m4',
+      fetchImpl: async (url, init) => {
+        const method = init?.method ?? 'GET';
+        const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
+        apiCalls.push({ method, url, body });
+
+        if (url.includes('/api/native-sessions/reindex') && method === 'POST') {
+          const res: ReindexNativeSessionsResponse = {
+            upsertedCount: 2,
+            skippedCount: 1,
+            removedCount: 0,
+            totalIndexed: 2,
+            bySource: {
+              'claude-code': { discovered: 0, upserted: 0, skipped: 0, removed: 0 },
+              codex: { discovered: 2, upserted: 1, skipped: 1, removed: 0 },
+              opencode: { discovered: 0, upserted: 0, skipped: 0, removed: 0 },
+              pi: { discovered: 1, upserted: 1, skipped: 0, removed: 0 },
+              cursor: { discovered: 0, upserted: 0, skipped: 0, removed: 0 },
+              antigravity: { discovered: 0, upserted: 0, skipped: 0, removed: 0 },
+            },
+            diagnostics: [],
+            scannedAt: '2026-12-05T10:05:00.000Z',
+          };
+          return makeMockResponse(200, res);
+        }
+
+        if (url.includes('/api/native-sessions/scan-roots') && method === 'GET') {
+          const cfg: NativeSessionScanRootsConfig = {
+            includeDefaultWindowsRoots: true,
+            extraRoots: ['D:\\extra\\.claude'],
+          };
+          return makeMockResponse(200, cfg);
+        }
+
+        if (url.includes('/api/native-sessions/scan-roots') && method === 'PUT') {
+          const input = body as NativeSessionScanRootsConfig;
+          return makeMockResponse(200, input);
+        }
+
+        if (url.includes('/transcript')) {
+          if (deferTranscriptCalls) {
+            return new Promise<Response>((resolve) => {
+              deferredTranscriptResolvers.push((payload) => {
+                resolve(makeMockResponse(200, payload));
+              });
+            });
+          }
+          const res: GetNativeSessionTranscriptResponse = {
+            session: s2,
+            branches: [
+              { branchId: 'main', label: 'main', leafNodeId: 'n2', nodeCount: 2, isDefault: true },
+              {
+                branchId: 'alt',
+                label: '分支 2',
+                leafNodeId: 'n3',
+                nodeCount: 2,
+                isDefault: false,
+              },
+            ],
+            activeBranchId: 'main',
+            nodes: [
+              {
+                nodeId: 'n1',
+                parentNodeId: null,
+                role: 'user',
+                text: 'Inspect auth flow',
+                toolName: null,
+                toolCategory: null,
+                timestamp: '2026-12-05T10:00:00.000Z',
+                isBranchHead: false,
+                redactedZdr: false,
+                interrupted: false,
+              },
+            ],
+            redactedZdrCount: 0,
+            compactionFilteredCount: 0,
+            warnings: [],
+          };
+          return makeMockResponse(200, res);
+        }
+
+        if (url.includes('/briefing')) {
+          return makeMockResponse(200, {
+            briefing: {
+              sourceSessionId: 'ns_1',
+              source: 'codex',
+              title: 'Session ns_1',
+              goalSummary: 'Fix auth bug',
+              modifiedFiles: ['src/auth.ts'],
+              inspectedFiles: ['src/index.ts'],
+              keyConclusions: ['Fixed token check'],
+              stopReason: 'completed',
+              stopReasonDetail: null,
+              gitStatusHint: 'M src/auth.ts',
+              byteLength: 2300,
+              markdown: '# 跨工具会话交接简报\n' + 'x'.repeat(2260),
+              generatedAt: '2026-12-05T10:06:00.000Z',
+            },
+          });
+        }
+
+        if (url.includes('/fork') && method === 'POST') {
+          const res: ForkNativeSessionResponse = {
+            sourceSessionId: 'ns_1',
+            source: 'codex',
+            channel: {
+              id: 'ch_forked',
+              workspaceId: 'ws_1',
+              type: 'planner',
+              title: 'Fork: Session ns_1',
+              pinned: false,
+              activeScenarioId: null,
+              isolationMode: 'worktree',
+              rfcRule: 'debate',
+              defaultRoleId: 'ag_exec',
+              sessionModelOverride: null,
+              sessionEffortOverride: null,
+              autoApprovePlans: false,
+              plannerAgentId: null,
+              activePlanId: null,
+              createdAt: '2026-12-05T10:07:00.000Z',
+              updatedAt: '2026-12-05T10:07:00.000Z',
+            },
+            targetCwd: 'D:\\worktrees\\direct_ch_forked',
+            isolationMode: 'worktree',
+            adapterId: 'codex',
+            forkedNativeSessionId: 'native_ns_1_forked',
+            resumeCommand: 'codex exec resume native_ns_1',
+            launchedExternalApp: false,
+            runTriggered: false,
+            runId: null,
+          };
+          return makeMockResponse(200, res);
+        }
+
+        if (url.includes('/handoff') && method === 'POST') {
+          const res: HandoffNativeSessionResponse = {
+            channel: {
+              id: 'ch_handoff',
+              workspaceId: 'ws_1',
+              type: 'planner',
+              title: 'Handoff: Session ns_1',
+              pinned: false,
+              activeScenarioId: null,
+              isolationMode: 'worktree',
+              rfcRule: 'debate',
+              defaultRoleId: 'ag_planner',
+              sessionModelOverride: null,
+              sessionEffortOverride: null,
+              autoApprovePlans: false,
+              plannerAgentId: 'ag_planner',
+              activePlanId: null,
+              createdAt: '2026-12-05T10:08:00.000Z',
+              updatedAt: '2026-12-05T10:08:00.000Z',
+            },
+            message: {
+              id: 401,
+              channelId: 'ch_handoff',
+              senderType: 'user',
+              senderAgentId: null,
+              content: 'Briefing',
+              metadata: {},
+              createdAt: '2026-12-05T10:08:00.000Z',
+            },
+            briefing: {
+              sourceSessionId: 'ns_1',
+              source: 'codex',
+              title: 'Session ns_1',
+              goalSummary: 'Fix auth bug',
+              modifiedFiles: ['src/auth.ts'],
+              inspectedFiles: [],
+              keyConclusions: [],
+              stopReason: 'completed',
+              stopReasonDetail: null,
+              gitStatusHint: null,
+              byteLength: 2400,
+              markdown: '# Briefing',
+              generatedAt: '2026-12-05T10:08:00.000Z',
+            },
+            runTriggered: true,
+          };
+          return makeMockResponse(200, res);
+        }
+
+        if (url.includes('/api/native-sessions') && method === 'GET') {
+          listCallCount += 1;
+          if (deferListCalls) {
+            return new Promise<Response>((resolve) => {
+              deferredListResolvers.push((payload) => {
+                resolve(makeMockResponse(200, payload));
+              });
+            });
+          }
+          const res: ListNativeSessionsResponse = {
+            sessions: [s1, s2],
+            total: 2,
+            bySourceCount: {
+              'claude-code': 0,
+              codex: 1,
+              opencode: 0,
+              pi: 1,
+              cursor: 0,
+              antigravity: 0,
+            },
+            ftsReady: true,
+            lastScannedAt: '2026-12-05T10:05:00.000Z',
+          };
+          return makeMockResponse(200, res);
+        }
+
+        return makeMockResponse(200, {});
+      },
+    });
+
+    // 1. Verify all 8 ApiClient M4 endpoints
+    await api.listNativeSessions({
+      q: '鉴权',
+      source: 'codex',
+      endReason: 'interrupted',
+      limit: 25,
+      offset: 5,
+    });
+    await api.reindexNativeSessions({ sources: ['codex'], fullRescan: true });
+    await api.getNativeSessionTranscript('ns_2', { branchId: 'alt' });
+    await api.getNativeSessionBriefing('ns_1', { targetWorkspaceId: 'ws_1', branchId: 'main' });
+    await api.forkNativeSession('ns_1', { targetWorkspaceId: 'ws_1', isolationMode: 'worktree' });
+    await api.handoffNativeSession('ns_1', {
+      targetWorkspaceId: 'ws_1',
+      autoSend: true,
+    });
+    await api.getNativeSessionScanRoots();
+    await api.updateNativeSessionScanRoots({
+      includeDefaultWindowsRoots: false,
+      extraRoots: ['D:\\custom\\.pi'],
+    });
+
+    assert.ok(
+      apiCalls.some(
+        (c) =>
+          c.method === 'GET' &&
+          c.url.includes(
+            '/api/native-sessions?q=%E9%89%B4%E6%9D%83&source=codex&endReason=interrupted&limit=25&offset=5',
+          ),
+      ),
+    );
+    assert.ok(
+      apiCalls.some((c) => c.method === 'POST' && c.url.endsWith('/api/native-sessions/reindex')),
+    );
+    assert.ok(
+      apiCalls.some(
+        (c) =>
+          c.method === 'GET' &&
+          c.url.endsWith('/api/native-sessions/ns_2/transcript?branchId=alt'),
+      ),
+    );
+    assert.ok(
+      apiCalls.some(
+        (c) =>
+          c.method === 'GET' &&
+          c.url.endsWith('/api/native-sessions/ns_1/briefing?targetWorkspaceId=ws_1&branchId=main'),
+      ),
+    );
+    assert.ok(
+      apiCalls.some((c) => c.method === 'POST' && c.url.endsWith('/api/native-sessions/ns_1/fork')),
+    );
+    assert.ok(
+      apiCalls.some(
+        (c) => c.method === 'POST' && c.url.endsWith('/api/native-sessions/ns_1/handoff'),
+      ),
+    );
+    assert.ok(
+      apiCalls.some(
+        (c) => c.method === 'GET' && c.url.endsWith('/api/native-sessions/scan-roots'),
+      ),
+    );
+    assert.ok(
+      apiCalls.some(
+        (c) => c.method === 'PUT' && c.url.endsWith('/api/native-sessions/scan-roots'),
+      ),
+    );
+
+    // 2. Verify createNativeSessionStore search debounce, monotonic race guards, and reset()
+    const store = createNativeSessionStore({
+      getApiClient: () => api,
+      searchDebounceMs: 25,
+    });
+
+    const callsBeforeSearch = listCallCount;
+    store.getState().setSearchQuery('first');
+    assert.equal(store.getState().searchQuery, 'first');
+    store.getState().setSearchQuery('second');
+    assert.equal(store.getState().searchQuery, 'second');
+    assert.equal(listCallCount, callsBeforeSearch);
+
+    await new Promise((resolve) => setTimeout(resolve, 45));
+    assert.equal(listCallCount, callsBeforeSearch + 1);
+    assert.ok(apiCalls[apiCalls.length - 1]?.url.includes('q=second'));
+
+    // Monotonic listRequestSeq guard: out-of-order older response is discarded
+    deferListCalls = true;
+    const pListOld = store.getState().loadSessions({ q: 'stale_query' });
+    const pListNew = store.getState().loadSessions({ q: 'fresh_query' });
+    assert.equal(deferredListResolvers.length, 2);
+
+    deferredListResolvers[1]?.({
+      sessions: [s2],
+      total: 1,
+      bySourceCount: {
+        'claude-code': 0,
+        codex: 0,
+        opencode: 0,
+        pi: 1,
+        cursor: 0,
+        antigravity: 0,
+      },
+      ftsReady: true,
+      lastScannedAt: null,
+    });
+    await pListNew;
+    assert.deepEqual(
+      store.getState().sessions.map((s) => s.id),
+      ['ns_2'],
+    );
+
+    deferredListResolvers[0]?.({
+      sessions: [s1],
+      total: 1,
+      bySourceCount: {
+        'claude-code': 0,
+        codex: 1,
+        opencode: 0,
+        pi: 0,
+        cursor: 0,
+        antigravity: 0,
+      },
+      ftsReady: true,
+      lastScannedAt: null,
+    });
+    const staleResult = await pListOld;
+    assert.equal(staleResult, null);
+    assert.deepEqual(
+      store.getState().sessions.map((s) => s.id),
+      ['ns_2'],
+    );
+    deferListCalls = false;
+
+    // Monotonic transcriptRequestSeq guard: out-of-order older branch transcript is discarded
+    deferTranscriptCalls = true;
+    const pTrOld = store.getState().selectSession('ns_2', 'main');
+    const pTrNew = store.getState().selectSession('ns_2', 'alt');
+    assert.equal(deferredTranscriptResolvers.length, 2);
+
+    deferredTranscriptResolvers[1]?.({
+      session: s2,
+      branches: [
+        { branchId: 'main', label: 'main', leafNodeId: 'n2', nodeCount: 1, isDefault: true },
+        { branchId: 'alt', label: '分支 2', leafNodeId: 'n3', nodeCount: 1, isDefault: false },
+      ],
+      activeBranchId: 'alt',
+      nodes: [
+        {
+          nodeId: 'n3',
+          parentNodeId: null,
+          role: 'assistant',
+          text: 'Fresh alt branch',
+          toolName: null,
+          toolCategory: null,
+          timestamp: null,
+          isBranchHead: true,
+          redactedZdr: false,
+          interrupted: false,
+        },
+      ],
+      redactedZdrCount: 0,
+      compactionFilteredCount: 0,
+      warnings: [],
+    });
+    await pTrNew;
+    assert.equal(store.getState().selectedBranchBySessionId['ns_2'], 'alt');
+    assert.ok(store.getState().transcriptsByKey[makeTranscriptKey('ns_2', 'alt')]);
+
+    deferredTranscriptResolvers[0]?.({
+      session: s2,
+      branches: [],
+      activeBranchId: 'main',
+      nodes: [],
+      redactedZdrCount: 0,
+      compactionFilteredCount: 0,
+      warnings: [],
+    });
+    const staleTr = await pTrOld;
+    assert.equal(staleTr, null);
+    assert.equal(store.getState().transcriptsByKey[makeTranscriptKey('ns_2', 'main')], undefined);
+    deferTranscriptCalls = false;
+
+    // loadBriefing, scanRoots, and reset() canceling pending debounce timer
+    await store.getState().loadBriefing('ns_1', 'ws_1', 'main');
+    assert.ok(store.getState().briefingsByKey[makeBriefingKey('ns_1', 'ws_1', 'main')]);
+    await store.getState().loadScanRoots();
+    assert.deepEqual(store.getState().scanRootsConfig?.extraRoots, ['D:\\extra\\.claude']);
+
+    const callsBeforeReset = listCallCount;
+    store.getState().setSearchQuery('cancelled_by_reset');
+    store.getState().reset();
+    await new Promise((resolve) => setTimeout(resolve, 45));
+    assert.equal(listCallCount, callsBeforeReset);
+    assert.equal(store.getState().searchQuery, '');
+    assert.equal(store.getState().sessions.length, 0);
+
+    // 3. Verify appStore native_session.indexed WS event handling (stale-mark vs immediate refresh)
+    let indexedRefreshCount = 0;
+    const appStore = createAppStore({
+      getApiClient: () => api,
+      onNativeSessionsIndexed: () => {
+        indexedRefreshCount += 1;
+      },
+    });
+
+    // When activeView !== 'sessions', event marks stale without immediate refresh
+    assert.equal(appStore.getState().activeView, 'workspaces');
+    appStore.getState().handleDomainEvent(
+      makeEnvelope(60, 'native_session.indexed', {
+        source: 'codex',
+        upsertedCount: 2,
+        removedCount: 0,
+      }),
+    );
+    assert.equal(indexedRefreshCount, 0);
+
+    // Switching into 'sessions' triggers the deferred refresh once
+    appStore.getState().setActiveView('sessions');
+    assert.equal(indexedRefreshCount, 1);
+
+    // Re-entering 'sessions' when not stale does not redundantly trigger
+    appStore.getState().setActiveView('workspaces');
+    appStore.getState().setActiveView('sessions');
+    assert.equal(indexedRefreshCount, 1);
+
+    // While activeView === 'sessions', native_session.indexed refreshes immediately
+    appStore.getState().handleDomainEvent(
+      makeEnvelope(61, 'native_session.indexed', {
+        source: 'pi',
+        upsertedCount: 1,
+        removedCount: 0,
+      }),
+    );
+    assert.equal(indexedRefreshCount, 2);
+
+    // Verify shared useAppStore -> useNativeSessionStore integration
+    useAppStore.getState().reset();
+    useNativeSessionStore.getState().reset();
+    setSharedApiClient(api);
+    useAppStore.getState().setActiveView('sessions');
+    const callsBeforeSharedWs = listCallCount;
+    useAppStore.getState().handleDomainEvent(
+      makeEnvelope(62, 'native_session.indexed', {
+        source: 'codex',
+        upsertedCount: 1,
+        removedCount: 0,
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    assert.equal(listCallCount, callsBeforeSharedWs + 1);
+    assert.equal(useNativeSessionStore.getState().sessions.length, 2);
+    useNativeSessionStore.getState().reset();
+    useAppStore.getState().reset();
+    setSharedApiClient(null);
+  });
+
+  it('AD-04, AD-22, AD-28 (W03): reconciles stale runs on daemonInstanceId change, isolates per-channel drafts, and falls back to sibling channel on delete', async () => {
+    let instanceId = 'inst_old';
+    let serverActiveRuns = 0;
+    const api = new ApiClient({
+      baseUrl: 'http://127.0.0.1:4123',
+      getToken: () => 'tok_m4_store',
+      fetchImpl: async (url, init) => {
+        const method = init?.method ?? 'GET';
+        if (url.endsWith('/api/health')) {
+          return makeMockResponse(200, {
+            ok: true,
+            status: 'ok',
+            version: '0.1.0',
+            pid: 999,
+            uptimeMs: 1000,
+            sqliteWal: true,
+            supervisorBackend: 'node',
+            latestSeqId: 12,
+            daemonInstanceId: instanceId,
+          });
+        }
+        if (url.startsWith('http://127.0.0.1:4123/api/runtime/status')) {
+          return makeMockResponse(200, {
+            activeRuns: serverActiveRuns,
+            globalMaxParallel: 4,
+            perAdapterActive: {},
+            codexQuota: null,
+            usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, turns: 0 },
+            latestSeqId: 12,
+          });
+        }
+        if (url.endsWith('/api/workspaces/ws_w03/channels')) {
+          return makeMockResponse(200, { channels: [] });
+        }
+        if (url.endsWith('/api/channels/ch_1') && method === 'DELETE') {
+          return makeMockResponse(200, { id: 'ch_1', deleted: true });
+        }
+        if (url.endsWith('/api/channels/ch_2') && method === 'DELETE') {
+          return makeMockResponse(200, { id: 'ch_2', deleted: true });
+        }
+        if (url.endsWith('/api/channels/ch_3') && method === 'DELETE') {
+          return makeMockResponse(200, { id: 'ch_3', deleted: true });
+        }
+        if (url.endsWith('/api/channels/ch_2')) {
+          return makeMockResponse(200, {
+            channel: makePlannerChannel('ch_2', 'ws_w03', 'Second'),
+            members: [],
+            sessions: [],
+          });
+        }
+        if (url.includes('/api/channels/ch_2/messages')) {
+          return makeMockResponse(200, { messages: [] });
+        }
+        return makeMockResponse(200, {});
+      },
+    });
+
+    function makePlannerChannel(id: string, workspaceId: string, title: string): Channel {
+      return {
+        id,
+        workspaceId,
+        type: 'planner',
+        title,
+        pinned: false,
+        activeScenarioId: null,
+        isolationMode: 'worktree',
+        rfcRule: 'debate',
+        defaultRoleId: null,
+        sessionModelOverride: null,
+        sessionEffortOverride: null,
+        autoApprovePlans: false,
+        plannerAgentId: null,
+        activePlanId: null,
+        createdAt: '2026-12-06T00:00:00.000Z',
+        updatedAt: '2026-12-06T00:00:00.000Z',
+      };
+    }
+
+    const chatStore = createChatStore({ getApiClient: () => api });
+    const appStore = createAppStore({
+      getApiClient: () => api,
+      onDaemonReconnected: (info) => chatStore.getState().reconcileAfterDaemonReconnect(info),
+    });
+
+    // AD-22: Per-channel draft isolation
+    chatStore.getState().setChannelDraft('ch_1', 'Draft for ch_1');
+    chatStore.getState().setChannelDraft('ch_2', 'Draft for ch_2');
+    assert.equal(chatStore.getState().draftByChannelId['ch_1'], 'Draft for ch_1');
+    assert.equal(chatStore.getState().draftByChannelId['ch_2'], 'Draft for ch_2');
+    chatStore.getState().clearChannelDraft('ch_1');
+    assert.equal(chatStore.getState().draftByChannelId['ch_1'], undefined);
+    assert.equal(chatStore.getState().draftByChannelId['ch_2'], 'Draft for ch_2');
+
+    // AD-28 (W03): Sibling fallback on deleteChannel & channel.deleted
+    chatStore.setState({
+      channelsByWorkspace: {
+        ws_w03: [
+          makePlannerChannel('ch_1', 'ws_w03', 'First'),
+          makePlannerChannel('ch_2', 'ws_w03', 'Second'),
+          makePlannerChannel('ch_3', 'ws_w03', 'Third'),
+        ],
+      },
+      selectedChannelId: 'ch_1',
+    });
+    await chatStore.getState().deleteChannel('ch_1');
+    assert.equal(chatStore.getState().selectedChannelId, 'ch_2');
+
+    chatStore.getState().handleDomainEvent(
+      makeEnvelope(20, 'channel.deleted', { channelId: 'ch_2', workspaceId: 'ws_w03' }),
+    );
+    assert.equal(chatStore.getState().selectedChannelId, 'ch_3');
+
+    await chatStore.getState().deleteChannel('ch_3');
+    assert.equal(chatStore.getState().selectedChannelId, null);
+
+    // AD-04: Reconcile hanging prior-channel runs on daemonInstanceId change via WS reconnect
+    await appStore.getState().loginWithToken('tok_m4_store');
+    appStore.setState({ selectedWorkspaceId: 'ws_w03' });
+    appStore.getState().setWsStatus('LIVE', 12);
+    await new Promise((r) => setTimeout(r, 20));
+
+    chatStore.setState({
+      channelsByWorkspace: { ws_w03: [makePlannerChannel('ch_2', 'ws_w03', 'Second')] },
+      selectedChannelId: 'ch_2',
+      sendingMessage: true,
+      activeRunIdsByChannel: { ch_2: ['run_hanging_1'] },
+      liveStreamsByRunId: {
+        run_hanging_1: {
+          runId: 'run_hanging_1',
+          sessionId: 'sess_1',
+          channelId: 'ch_2',
+          workspaceId: 'ws_w03',
+          status: 'running',
+          text: 'partial...',
+          thinking: '',
+          toolCalls: [],
+          inspectedFiles: [],
+          usage: null,
+          errorMessage: null,
+          failureReason: null,
+          startedAt: '2026-12-06T00:00:00.000Z',
+          finishedAt: null,
+        },
+      },
+    });
+
+    instanceId = 'inst_new_after_tray_restart';
+    serverActiveRuns = 0;
+    appStore.getState().setWsStatus('DISCONNECTED');
+    appStore.getState().setWsStatus('REPLAYING', 12);
+    await new Promise((r) => setTimeout(r, 40));
+
+    assert.equal(chatStore.getState().sendingMessage, false);
+    assert.deepEqual(chatStore.getState().activeRunIdsByChannel, {});
+    assert.equal(chatStore.getState().liveStreamsByRunId['run_hanging_1']?.status, 'failed');
+    assert.equal(
+      chatStore.getState().liveStreamsByRunId['run_hanging_1']?.failureReason,
+      'daemon_restarted',
+    );
   });
 });

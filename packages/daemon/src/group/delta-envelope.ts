@@ -9,6 +9,8 @@ import {
   type Message,
   type MessageMetadata,
   parseSafeNativeSessionId,
+  type ReasoningEffort,
+  type RebuttalTarget,
   type RosterAgent,
   type SafeSessionId,
   SafeSessionIdSchema,
@@ -18,11 +20,15 @@ import {
 import { resolveSandboxDir, type StatePaths } from '../config/index.js';
 import type { MessagesRepository, RoomAgentSessionsRepository } from '../db/repositories/channels.js';
 import { extractToolTargets } from '../drivers/core/tool-categorizer.js';
+import type { McpHubService } from '../mcp-hub/index.js';
+import type { ScenarioAssembler } from '../overlay/index.js';
 import type { DriverRunCompletion, DriverRunService } from '../server/driver-run-service.js';
+import type { ReceiptTracker } from '../services/receipt-tracker.js';
 
 export interface GroupParticipant {
   readonly agent: RosterAgent;
   readonly roleInRoom: string | null;
+  readonly stanceRole?: string | null;
 }
 
 export type MentionableMember =
@@ -324,6 +330,7 @@ export interface BuildRoomSystemInstructionsInput {
   readonly workspace: Workspace;
   readonly agent: RosterAgent;
   readonly roleInRoom: string | null;
+  readonly stanceRole?: string | null;
   readonly participants: readonly GroupParticipant[];
 }
 
@@ -338,15 +345,27 @@ function getRoomModeDirective(roomMode: GroupRoom['roomMode']): string {
   }
 }
 
+function getRfcRuleDirective(rfcRule: GroupRoom['rfcRule']): string {
+  switch (rfcRule) {
+    case 'debate':
+      return 'RFC review rule is "debate": apply Red/Blue adversarial critique — challenge unstated assumptions, probe edge cases and failure modes, and explicitly rebut opposing claims.';
+    case 'audit':
+      return 'RFC review rule is "audit": apply strict boundary, security, and contract auditing — hunt regressions, concurrency hazards, missing validation guards, and compliance gaps.';
+    case 'roundtable':
+      return 'RFC review rule is "roundtable": apply multi-perspective collaborative synthesis — compare architectural and operational trade-offs across roles to reach clear consensus.';
+  }
+}
+
 /**
  * Builds `extraInstructions` for a GroupRoom member turn, injected into `<sandbox>/system-prompt.md`.
  */
 export function buildRoomSystemInstructions(input: BuildRoomSystemInstructionsInput): string[] {
-  const { room, workspace, agent, roleInRoom, participants } = input;
+  const { room, workspace, agent, roleInRoom, stanceRole, participants } = input;
   const instructions: string[] = [];
 
-  instructions.push(`You are participating in Group Room "${room.title}" (roomMode: ${room.roomMode}).`);
+  instructions.push(`You are participating in Group Room "${room.title}" (roomMode: ${room.roomMode}, rfcRule: ${room.rfcRule ?? 'debate'}).`);
   instructions.push(getRoomModeDirective(room.roomMode));
+  instructions.push(getRfcRuleDirective(room.rfcRule ?? 'debate'));
 
   if (room.scenarioPrompt !== null && room.scenarioPrompt.trim().length > 0) {
     instructions.push(`Room scenario / background: ${room.scenarioPrompt.trim()}`);
@@ -356,11 +375,18 @@ export function buildRoomSystemInstructions(input: BuildRoomSystemInstructionsIn
     instructions.push(`Your assigned role in this room: ${roleInRoom.trim()}.`);
   }
 
+  if (stanceRole !== undefined && stanceRole !== null && stanceRole.trim().length > 0) {
+    instructions.push(`Your RFC stance role: ${stanceRole.trim()}.`);
+  }
+
   if (participants.length > 0) {
     const rosterLines = participants.map((p) => {
       const parts = [p.agent.displayName];
       if (p.roleInRoom !== null && p.roleInRoom.trim().length > 0) {
         parts.push(`role: ${p.roleInRoom.trim()}`);
+      }
+      if (p.stanceRole !== undefined && p.stanceRole !== null && p.stanceRole.trim().length > 0) {
+        parts.push(`stance: ${p.stanceRole.trim()}`);
       }
       if (p.agent.specialtySummary.trim().length > 0) {
         parts.push(`specialty: ${p.agent.specialtySummary.trim()}`);
@@ -370,6 +396,9 @@ export function buildRoomSystemInstructions(input: BuildRoomSystemInstructionsIn
     instructions.push(`Room participants: ${rosterLines.join(' | ')}.`);
   }
 
+  instructions.push(
+    'When challenging or responding to a specific earlier claim, cite it using [rebuttal:<AuthorName>|<short quote>] at the start of your response (or a standard blockquote "> @<AuthorName>: <short quote>").',
+  );
   instructions.push(
     'Stage cues marked [🎬 Director] are out-of-character background shifts or steering instructions: adjust your stance and actions accordingly, and NEVER address or reply to [🎬 Director] as an in-room character.',
   );
@@ -383,11 +412,107 @@ export function buildRoomSystemInstructions(input: BuildRoomSystemInstructionsIn
     );
   } else {
     instructions.push(
-      'Workspace boundary: this is a repo-less discussion space in toolless mode (no filesystem or shell tools available).',
+      'Workspace boundary: this is a strictly read-only, repo-less discussion space in toolless mode (no filesystem or shell tools available).',
     );
   }
 
   return instructions;
+}
+
+export interface ParsedRebuttalOutput {
+  readonly cleanContent: string;
+  readonly rebuttalTarget?: RebuttalTarget;
+}
+
+function resolveRebuttalMessageId(
+  author: string,
+  quote: string,
+  recentMessages: readonly Message[],
+  agentNamesById: ReadonlyMap<string, string>,
+): number | undefined {
+  const authorLower = author.trim().toLowerCase();
+  const quoteLower = quote.trim().toLowerCase();
+  let fallbackAuthorMsgId: number | undefined;
+
+  for (let i = recentMessages.length - 1; i >= 0; i -= 1) {
+    const msg = recentMessages[i]!;
+    let senderName = '';
+    if (msg.senderType === 'agent' && msg.senderAgentId !== null) {
+      senderName = agentNamesById.get(msg.senderAgentId) ?? msg.senderAgentId;
+    } else if (msg.senderType === 'user') {
+      senderName = 'User';
+    } else {
+      continue;
+    }
+    const matchesAuthor =
+      senderName.trim().toLowerCase() === authorLower ||
+      (msg.senderAgentId !== null && msg.senderAgentId.trim().toLowerCase() === authorLower);
+    if (!matchesAuthor) {
+      continue;
+    }
+    if (fallbackAuthorMsgId === undefined) {
+      fallbackAuthorMsgId = msg.id;
+    }
+    if (quoteLower.length > 0 && msg.content.toLowerCase().includes(quoteLower)) {
+      return msg.id;
+    }
+  }
+  return fallbackAuthorMsgId;
+}
+
+/**
+ * Extracts `[rebuttal:<author>|<quote>]` (stripping the machine tag from visible content) or a
+ * leading `> @<author>: <quote>` blockquote (preserving it in visible content).
+ */
+export function parseRebuttalFromOutput(
+  rawContent: string,
+  recentMessages: readonly Message[] = [],
+  agentNamesById: ReadonlyMap<string, string> = new Map(),
+): ParsedRebuttalOutput {
+  const trimmed = rawContent.trim();
+  if (trimmed.length === 0) {
+    return { cleanContent: trimmed };
+  }
+
+  const tagRegex = /\[rebuttal\s*:\s*([^|\]]+?)\s*\|\s*([^\]]+?)\s*\]/i;
+  const tagMatch = tagRegex.exec(trimmed);
+  if (tagMatch && tagMatch[1] && tagMatch[2]) {
+    const author = tagMatch[1].trim();
+    const quote = tagMatch[2].trim();
+    const stripped = trimmed
+      .replace(/\[rebuttal\s*:\s*[^|\]]+?\s*\|\s*[^\]]+?\s*\]\s*/gi, '')
+      .trim();
+    const messageId = resolveRebuttalMessageId(author, quote, recentMessages, agentNamesById);
+    return {
+      cleanContent: stripped.length > 0 ? stripped : trimmed,
+      rebuttalTarget: {
+        author,
+        quote,
+        ...(messageId !== undefined ? { messageId } : {}),
+      },
+    };
+  }
+
+  const quoteRegex = /^>\s*@(?:"([^"]+)"|([^:\n]+?))\s*:\s*(.+)$/m;
+  const firstLine = trimmed.split(/\r?\n/, 1)[0] ?? '';
+  const quoteMatch = quoteRegex.exec(firstLine);
+  if (quoteMatch) {
+    const author = (quoteMatch[1] ?? quoteMatch[2] ?? '').trim();
+    const quote = (quoteMatch[3] ?? '').trim();
+    if (author.length > 0 && quote.length > 0) {
+      const messageId = resolveRebuttalMessageId(author, quote, recentMessages, agentNamesById);
+      return {
+        cleanContent: trimmed,
+        rebuttalTarget: {
+          author,
+          quote,
+          ...(messageId !== undefined ? { messageId } : {}),
+        },
+      };
+    }
+  }
+
+  return { cleanContent: trimmed };
 }
 
 /**
@@ -577,6 +702,9 @@ export interface DeltaEnvelopeRunnerOptions {
   readonly messagesRepo: MessagesRepository;
   readonly driverRunService: DriverRunService;
   readonly statePaths: StatePaths;
+  readonly scenarioAssembler?: ScenarioAssembler;
+  readonly receiptTracker?: ReceiptTracker;
+  readonly mcpHub?: Pick<McpHubService, 'reapSession' | 'reapWorktree'>;
   readonly isStoreOpen?: () => boolean;
 }
 
@@ -585,9 +713,12 @@ export interface DeltaEnvelopeTurnInput {
   readonly workspace: Workspace;
   readonly agent: RosterAgent;
   readonly roleInRoom: string | null;
+  readonly stanceRole?: string | null;
   readonly participants: readonly GroupParticipant[];
   readonly agentNamesById: ReadonlyMap<string, string>;
   readonly transientSkillIds?: readonly string[];
+  readonly modelOverride?: string | null;
+  readonly effortOverride?: ReasoningEffort | null;
   readonly onRunStarted?: (runId: string) => void;
   readonly timeoutMs?: number;
   readonly abortSignal?: AbortSignal;
@@ -629,6 +760,9 @@ export class DeltaEnvelopeRunner {
   private readonly messagesRepo: MessagesRepository;
   private readonly driverRunService: DriverRunService;
   private readonly statePaths: StatePaths;
+  private readonly scenarioAssembler: ScenarioAssembler | undefined;
+  private readonly receiptTracker: ReceiptTracker | undefined;
+  private readonly mcpHub: Pick<McpHubService, 'reapSession' | 'reapWorktree'> | undefined;
   private readonly isStoreOpen: () => boolean;
 
   constructor(options: DeltaEnvelopeRunnerOptions) {
@@ -636,6 +770,9 @@ export class DeltaEnvelopeRunner {
     this.messagesRepo = options.messagesRepo;
     this.driverRunService = options.driverRunService;
     this.statePaths = options.statePaths;
+    this.scenarioAssembler = options.scenarioAssembler;
+    this.receiptTracker = options.receiptTracker;
+    this.mcpHub = options.mcpHub;
     this.isStoreOpen = options.isStoreOpen ?? (() => true);
   }
 
@@ -667,6 +804,8 @@ export class DeltaEnvelopeRunner {
     prompt: string,
     extraInstructions: readonly string[],
     resumeNativeSessionId: string | undefined,
+    effectiveModel: string | undefined,
+    effectiveEffort: ReasoningEffort | undefined,
   ): Promise<{ completion: DriverRunCompletion | null; runId: string | null; startError: string | null }> {
     let createdRunId: string;
     try {
@@ -677,6 +816,8 @@ export class DeltaEnvelopeRunner {
           rosterAgentId: input.agent.id,
           sessionId,
           prompt,
+          ...(effectiveModel !== undefined ? { model: effectiveModel } : {}),
+          ...(effectiveEffort !== undefined ? { effort: effectiveEffort } : {}),
           ...(input.transientSkillIds !== undefined && input.transientSkillIds.length > 0
             ? { skillIds: input.transientSkillIds }
             : {}),
@@ -690,6 +831,12 @@ export class DeltaEnvelopeRunner {
           mcpSessionRole: 'group_member',
           allowDisabledRosterAgent: false,
           extraInstructions,
+          isolationMode: input.room.isolationMode,
+          roleCode: input.agent.monogram ?? null,
+          ...(input.room.activeScenarioId !== null
+            ? { scenarioProfileId: input.room.activeScenarioId }
+            : {}),
+          ...(effectiveEffort !== undefined ? { effort: effectiveEffort } : {}),
         },
       );
       createdRunId = created.runId;
@@ -769,11 +916,20 @@ export class DeltaEnvelopeRunner {
       ? unseenMessages.filter((m) => !(m.senderType === 'agent' && m.senderAgentId === input.agent.id))
       : unseenMessages;
     const prompt = this.buildPrompt(promptMessages, input.agentNamesById);
+    const effectiveStanceRole = (input.stanceRole ?? null)?.trim() || null;
+    const effectiveModel =
+      input.modelOverride ?? input.room.sessionModelOverride ?? input.agent.model ?? undefined;
+    const effectiveEffort =
+      input.effortOverride ??
+      input.room.sessionEffortOverride ??
+      input.agent.reasoningEffort ??
+      undefined;
     const extraInstructions = buildRoomSystemInstructions({
       room: input.room,
       workspace: input.workspace,
       agent: input.agent,
       roleInRoom: input.roleInRoom,
+      stanceRole: effectiveStanceRole,
       participants: input.participants,
     });
 
@@ -784,6 +940,8 @@ export class DeltaEnvelopeRunner {
       prompt,
       extraInstructions,
       existingSession?.cliSessionId ?? undefined,
+      effectiveModel,
+      effectiveEffort,
     );
 
     if (attempt.completion === null) {
@@ -826,7 +984,15 @@ export class DeltaEnvelopeRunner {
         maxInputMsgId =
           fullMessages.length > 0 ? fullMessages[fullMessages.length - 1]!.id : 0;
         const fullPrompt = this.buildPrompt(fullMessages, input.agentNamesById);
-        attempt = await this.executeRun(input, sessionId, fullPrompt, extraInstructions, undefined);
+        attempt = await this.executeRun(
+          input,
+          sessionId,
+          fullPrompt,
+          extraInstructions,
+          undefined,
+          effectiveModel,
+          effectiveEffort,
+        );
 
         if (attempt.completion === null) {
           return {
@@ -844,8 +1010,25 @@ export class DeltaEnvelopeRunner {
       }
     }
 
+    const persistAbortedSession = (abortedCompletion: DriverRunCompletion): void => {
+      if (!this.isStoreOpen()) {
+        return;
+      }
+      const abortedNativeId = parseSafeNativeSessionId(abortedCompletion.nativeSessionId);
+      if (abortedNativeId !== null || existingSession !== null) {
+        this.roomAgentSessionsRepo.upsert({
+          channelId: input.room.id,
+          rosterAgentId: input.agent.id,
+          cliSessionId: abortedNativeId ?? existingSession?.cliSessionId ?? null,
+          sandboxPath: existingSession?.sandboxPath ?? defaultSandboxPath,
+          lastSeenMsgId: existingSession?.lastSeenMsgId ?? 0,
+        });
+      }
+    };
+
     const completion = attempt.completion;
     if (input.abortSignal?.aborted || !this.isStoreOpen()) {
+      persistAbortedSession(completion);
       return {
         status: 'aborted',
         runId: completion.runId,
@@ -866,6 +1049,9 @@ export class DeltaEnvelopeRunner {
           : completion.status === 'timed_out'
             ? 'timed_out'
             : 'failed';
+      if (normalizedStatus === 'aborted') {
+        persistAbortedSession(completion);
+      }
       return {
         status: normalizedStatus,
         runId: completion.runId,
@@ -894,12 +1080,26 @@ export class DeltaEnvelopeRunner {
       };
     }
 
+    const recentMessages = this.messagesRepo.listRecent(input.room.id, 30);
+    const parsedRebuttal = parseRebuttalFromOutput(
+      trimmedContent,
+      recentMessages,
+      input.agentNamesById,
+    );
+    const finalContent = parsedRebuttal.cleanContent;
+
     const inspectedFiles = extractInspectedFiles(completion.events, input.workspace.repoPath);
     const thinking = extractThinkingText(completion.events);
+    const resolvedModelMeta = effectiveModel ?? input.agent.model ?? undefined;
     const metadata: MessageMetadata = {
       runId: completion.runId,
       adapterId: completion.adapterId,
-      ...(input.agent.model !== null ? { model: input.agent.model } : {}),
+      ...(resolvedModelMeta !== undefined ? { model: resolvedModelMeta } : {}),
+      ...(effectiveEffort !== undefined ? { effort: effectiveEffort } : {}),
+      ...(effectiveStanceRole !== null ? { stanceRole: effectiveStanceRole } : {}),
+      ...(parsedRebuttal.rebuttalTarget !== undefined
+        ? { rebuttalTarget: parsedRebuttal.rebuttalTarget }
+        : {}),
       ...(inspectedFiles.length > 0 ? { inspectedFiles } : {}),
       ...(thinking !== undefined ? { thinking } : {}),
     };
@@ -908,7 +1108,7 @@ export class DeltaEnvelopeRunner {
       channelId: input.room.id,
       senderType: 'agent',
       senderAgentId: input.agent.id,
-      content: trimmedContent,
+      content: finalContent,
       metadata,
     });
 

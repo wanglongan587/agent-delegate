@@ -1,9 +1,13 @@
 import type {
+  AbortChannelResponse,
   AddChannelMemberRequest,
   Channel,
   ChannelMember,
+  ChannelQueueUpdatedPayload,
   ContinueGroupRoomRequest,
   CreateChannelRequestInput,
+  CreatePlanFromRfcRequestInput,
+  CreatePlanFromRfcResponse,
   EventEnvelope,
   ExtractRequirementCardRequest,
   GroupPausedForUserPayload,
@@ -14,9 +18,16 @@ import type {
   Message,
   PostChannelMessageRequestInput,
   PostDirectorInstructionRequestInput,
+  QueueChannelMessageRequest,
+  QueueChannelMessageResponse,
   RequirementCard,
   RequirementCardHandedOffPayload,
+  RfcConsensusLockedPayload,
+  RfcSynthesizeRequestInput,
+  RfcSynthesizeResponse,
   RoomAgentSession,
+  SteerChannelRequest,
+  SteerChannelResponse,
   SubtaskRunOutputPayload,
   ToolCategory,
   UpdateChannelMemberRequest,
@@ -26,8 +37,19 @@ import type {
 } from '@agent-delegate/shared';
 import { create } from 'zustand';
 import type { ApiClient } from '../lib/api-client.js';
-import { getSharedApiClient, registerDomainEventListener } from './app-store.js';
-import type { ChatStoreSnapshot, RunStreamBuffer, ToolCallEntry } from './types.js';
+import {
+  type DaemonReconnectedInfo,
+  getSharedApiClient,
+  registerDaemonReconnectedListener,
+  registerDomainEventListener,
+  registerReplayTruncatedListener,
+} from './app-store.js';
+import type {
+  ChatStoreSnapshot,
+  QueuedMessageItem,
+  RunStreamBuffer,
+  ToolCallEntry,
+} from './types.js';
 
 export interface ChatStoreActions {
   loadWorkspaceChannels(workspaceId: string): Promise<readonly Channel[]>;
@@ -70,11 +92,31 @@ export interface ChatStoreActions {
       readonly autoCreatePlannerChannel?: boolean;
     },
   ): Promise<HandoffRequirementCardResponse>;
+  steerChannel(channelId: string, body: SteerChannelRequest): Promise<SteerChannelResponse>;
+  queueChannelMessage(
+    channelId: string,
+    body: QueueChannelMessageRequest,
+  ): Promise<QueueChannelMessageResponse>;
+  abortChannel(channelId: string): Promise<AbortChannelResponse>;
+  synthesizeRfc(
+    channelId: string,
+    body?: RfcSynthesizeRequestInput,
+  ): Promise<RfcSynthesizeResponse>;
+  createPlanFromRfc(body: CreatePlanFromRfcRequestInput): Promise<CreatePlanFromRfcResponse>;
+  openSubtaskDrawer(subtaskId: string | null): void;
+  setChannelDraft(channelId: string, draft: string): void;
+  clearChannelDraft(channelId: string): void;
+  reconcileAfterDaemonReconnect(info: DaemonReconnectedInfo): Promise<void>;
+  resyncAfterReplayTruncated(workspaceId: string | null): Promise<void>;
   handleDomainEvent(event: EventEnvelope): void;
   reset(): void;
 }
 
-export type ChatStore = ChatStoreSnapshot & ChatStoreActions;
+export interface ChatStoreExtendedSnapshot extends ChatStoreSnapshot {
+  readonly draftByChannelId: Readonly<Record<string, string>>;
+}
+
+export type ChatStore = ChatStoreExtendedSnapshot & ChatStoreActions;
 
 export interface ChatStoreDeps {
   getApiClient: () => ApiClient;
@@ -102,6 +144,22 @@ function upsertMessage(list: readonly Message[], msg: Message): readonly Message
     return next;
   }
   const merged = [...list, msg];
+  merged.sort((a, b) => a.id - b.id);
+  return merged;
+}
+
+function mergeMessagesById(
+  existing: readonly Message[],
+  incoming: readonly Message[],
+): readonly Message[] {
+  const byId = new Map<number, Message>();
+  for (const msg of existing) {
+    byId.set(msg.id, msg);
+  }
+  for (const msg of incoming) {
+    byId.set(msg.id, msg);
+  }
+  const merged = Array.from(byId.values());
   merged.sort((a, b) => a.id - b.id);
   return merged;
 }
@@ -189,19 +247,55 @@ function findCardWorkspace(
   return null;
 }
 
-function toInitialChatSnapshot(): ChatStoreSnapshot {
+function findChannelWorkspace(
+  byWorkspace: Readonly<Record<string, readonly Channel[]>>,
+  channelId: string,
+): string | null {
+  for (const [workspaceId, channels] of Object.entries(byWorkspace)) {
+    if (channels.some((c) => c.id === channelId)) {
+      return workspaceId;
+    }
+  }
+  return null;
+}
+
+function selectAdjacentSiblingChannel(
+  byWorkspace: Readonly<Record<string, readonly Channel[]>>,
+  deletedChannelId: string,
+  explicitWorkspaceId?: string,
+): string | null {
+  const wsId = explicitWorkspaceId ?? findChannelWorkspace(byWorkspace, deletedChannelId);
+  if (wsId === null) {
+    return null;
+  }
+  const list = byWorkspace[wsId] ?? [];
+  const idx = list.findIndex((c) => c.id === deletedChannelId);
+  const remaining = list.filter((c) => c.id !== deletedChannelId);
+  if (remaining.length === 0) {
+    return null;
+  }
+  const fallbackIdx = idx >= 0 ? Math.min(idx, remaining.length - 1) : 0;
+  return remaining[fallbackIdx]?.id ?? remaining[0]?.id ?? null;
+}
+
+function toInitialChatSnapshot(): ChatStoreExtendedSnapshot {
   return {
     channelsByWorkspace: {},
     selectedChannelId: null,
     channelMembers: {},
     channelSessions: {},
     messagesByChannel: {},
+    draftByChannelId: {},
     requirementCardsByWorkspace: {},
     extractionModeByCardId: {},
     routingStatusByChannel: {},
     liveStreamsByRunId: {},
     subtaskDriverRunMetaByRunId: {},
     activeRunIdsByChannel: {},
+    queuedCountByChannel: {},
+    queuedItemsByChannel: {},
+    consensusCardByChannel: {},
+    subtaskDrawerId: null,
     loadingChannels: false,
     loadingMessages: false,
     sendingMessage: false,
@@ -267,7 +361,10 @@ export function createChatStore(deps: ChatStoreDeps) {
           },
           messagesByChannel: {
             ...state.messagesByChannel,
-            [channelId]: messagesRes.messages,
+            [channelId]: mergeMessagesById(
+              state.messagesByChannel[channelId] ?? [],
+              messagesRes.messages,
+            ),
           },
           loadingMessages: false,
         }));
@@ -310,17 +407,32 @@ export function createChatStore(deps: ChatStoreDeps) {
 
     async deleteChannel(channelId) {
       await deps.getApiClient().deleteChannel(channelId);
+      const prevSelected = get().selectedChannelId;
+      const wasSelected = prevSelected === channelId;
+      let fallbackSiblingId: string | null = null;
       set((state) => {
+        const nextSelected = wasSelected
+          ? selectAdjacentSiblingChannel(state.channelsByWorkspace, channelId)
+          : state.selectedChannelId;
+        fallbackSiblingId = wasSelected ? nextSelected : null;
         const nextChannels: Record<string, readonly Channel[]> = {};
         for (const [wsId, list] of Object.entries(state.channelsByWorkspace)) {
           nextChannels[wsId] = list.filter((c) => c.id !== channelId);
         }
+        const { [channelId]: _removedDraft, ...remainingDrafts } = state.draftByChannelId;
         return {
           channelsByWorkspace: nextChannels,
-          selectedChannelId:
-            state.selectedChannelId === channelId ? null : state.selectedChannelId,
+          draftByChannelId: remainingDrafts,
+          selectedChannelId: nextSelected,
         };
       });
+      if (
+        wasSelected &&
+        fallbackSiblingId !== null &&
+        get().messagesByChannel[fallbackSiblingId] === undefined
+      ) {
+        await get().selectChannel(fallbackSiblingId).catch(() => {});
+      }
     },
 
     async addChannelMember(channelId, body) {
@@ -361,26 +473,15 @@ export function createChatStore(deps: ChatStoreDeps) {
       const res = await deps
         .getApiClient()
         .listMessages(channelId, afterId !== undefined ? { afterId, limit: 500 } : { limit: 200 });
-      set((state) => {
-        if (afterId === undefined) {
-          return {
-            messagesByChannel: {
-              ...state.messagesByChannel,
-              [channelId]: res.messages,
-            },
-          };
-        }
-        let existing = state.messagesByChannel[channelId] ?? [];
-        for (const msg of res.messages) {
-          existing = upsertMessage(existing, msg);
-        }
-        return {
-          messagesByChannel: {
-            ...state.messagesByChannel,
-            [channelId]: existing,
-          },
-        };
-      });
+      set((state) => ({
+        messagesByChannel: {
+          ...state.messagesByChannel,
+          [channelId]: mergeMessagesById(
+            state.messagesByChannel[channelId] ?? [],
+            res.messages,
+          ),
+        },
+      }));
       return res.messages;
     },
 
@@ -549,6 +650,305 @@ export function createChatStore(deps: ChatStoreDeps) {
       return res;
     },
 
+    async steerChannel(channelId, body) {
+      const res = await deps.getApiClient().steerChannel(channelId, body);
+      return res;
+    },
+
+    async queueChannelMessage(channelId, body) {
+      const res = await deps.getApiClient().queueChannelMessage(channelId, body);
+      set((state) => {
+        const existing = state.queuedItemsByChannel[channelId] ?? [];
+        const withoutDup = existing.filter((item) => item.queueItemId !== res.queueItemId);
+        const nextItem: QueuedMessageItem = {
+          queueItemId: res.queueItemId,
+          position: res.position,
+          preview: body.content,
+        };
+        return {
+          queuedCountByChannel: {
+            ...state.queuedCountByChannel,
+            [channelId]: res.queuedCount,
+          },
+          queuedItemsByChannel: {
+            ...state.queuedItemsByChannel,
+            [channelId]: [...withoutDup, nextItem],
+          },
+        };
+      });
+      return res;
+    },
+
+    async abortChannel(channelId) {
+      const res = await deps.getApiClient().abortChannel(channelId);
+      const nowIso = new Date().toISOString();
+      set((state) => {
+        const nextStreams: Record<string, RunStreamBuffer> = { ...state.liveStreamsByRunId };
+        for (const [runId, stream] of Object.entries(state.liveStreamsByRunId)) {
+          if (stream.channelId === channelId && stream.status === 'running') {
+            nextStreams[runId] = {
+              ...stream,
+              status: 'failed',
+              failureReason: 'aborted',
+              finishedAt: nowIso,
+            };
+          }
+        }
+        return {
+          queuedCountByChannel: {
+            ...state.queuedCountByChannel,
+            [channelId]: 0,
+          },
+          queuedItemsByChannel: {
+            ...state.queuedItemsByChannel,
+            [channelId]: [],
+          },
+          activeRunIdsByChannel: {
+            ...state.activeRunIdsByChannel,
+            [channelId]: [],
+          },
+          liveStreamsByRunId: nextStreams,
+        };
+      });
+      return res;
+    },
+
+    async synthesizeRfc(channelId, body) {
+      set({ extractingCard: true, error: null });
+      try {
+        const res = await deps.getApiClient().synthesizeRfc(channelId, body);
+        const wsId = res.card.workspaceId;
+        set((state) => ({
+          requirementCardsByWorkspace: {
+            ...state.requirementCardsByWorkspace,
+            [wsId]: upsertCard(state.requirementCardsByWorkspace[wsId] ?? [], res.card),
+          },
+          extractionModeByCardId: {
+            ...state.extractionModeByCardId,
+            [res.card.id]: res.extractionMode,
+          },
+          ...(res.consensusLocked ||
+          res.card.status === 'confirmed' ||
+          res.card.status === 'handed_off'
+            ? {
+                consensusCardByChannel: {
+                  ...state.consensusCardByChannel,
+                  [channelId]: res.card,
+                },
+              }
+            : {}),
+          extractingCard: false,
+        }));
+        return res;
+      } catch (err) {
+        set({
+          extractingCard: false,
+          error: err instanceof Error ? err.message : '收敛架构决议失败。',
+        });
+        throw err;
+      }
+    },
+
+    async createPlanFromRfc(body) {
+      const res = await deps.getApiClient().createPlanFromRfc(body);
+      const wsId = res.card.workspaceId;
+      set((state) => ({
+        requirementCardsByWorkspace: {
+          ...state.requirementCardsByWorkspace,
+          [wsId]: upsertCard(state.requirementCardsByWorkspace[wsId] ?? [], res.card),
+        },
+        consensusCardByChannel: {
+          ...state.consensusCardByChannel,
+          [res.card.sourceGroupRoomId]: res.card,
+        },
+        channelsByWorkspace: {
+          ...state.channelsByWorkspace,
+          [wsId]: upsertChannel(state.channelsByWorkspace[wsId] ?? [], res.plannerChannel),
+        },
+        messagesByChannel: {
+          ...state.messagesByChannel,
+          [res.plannerChannel.id]: upsertMessage(
+            state.messagesByChannel[res.plannerChannel.id] ?? [],
+            res.handoffMessage,
+          ),
+        },
+      }));
+      return res;
+    },
+
+    openSubtaskDrawer(subtaskDrawerId) {
+      set({ subtaskDrawerId });
+    },
+
+    setChannelDraft(channelId, draft) {
+      set((state) => {
+        if ((state.draftByChannelId[channelId] ?? '') === draft) {
+          return state;
+        }
+        return {
+          draftByChannelId: {
+            ...state.draftByChannelId,
+            [channelId]: draft,
+          },
+        };
+      });
+    },
+
+    clearChannelDraft(channelId) {
+      set((state) => {
+        if (!(channelId in state.draftByChannelId)) {
+          return state;
+        }
+        const { [channelId]: _removed, ...rest } = state.draftByChannelId;
+        return { draftByChannelId: rest };
+      });
+    },
+
+    async reconcileAfterDaemonReconnect(info) {
+      const shouldClearAllRuns =
+        info.daemonRestarted || info.serverActiveRunCount === 0;
+      if (shouldClearAllRuns) {
+        const nowIso = new Date().toISOString();
+        set((state) => {
+          let streamsChanged = false;
+          const nextStreams: Record<string, RunStreamBuffer> = {};
+          for (const [runId, buf] of Object.entries(state.liveStreamsByRunId)) {
+            if (buf.status === 'running') {
+              streamsChanged = true;
+              nextStreams[runId] = {
+                ...buf,
+                status: 'failed',
+                failureReason: info.daemonRestarted ? 'daemon_restarted' : 'reconciled',
+                errorMessage: info.daemonRestarted
+                  ? '后台引擎已重启，上一轮执行已中断。'
+                  : '连接恢复后检测到该轮执行已结束。',
+                finishedAt: nowIso,
+              };
+            } else {
+              nextStreams[runId] = buf;
+            }
+          }
+
+          return {
+            sendingMessage: false,
+            extractingCard: false,
+            activeRunIdsByChannel: {},
+            ...(streamsChanged ? { liveStreamsByRunId: nextStreams } : {}),
+          };
+        });
+      } else {
+        set({ sendingMessage: false, extractingCard: false });
+      }
+
+      const activeChannelId = get().selectedChannelId;
+      const wsId =
+        info.workspaceId ??
+        (activeChannelId !== null
+          ? findChannelWorkspace(get().channelsByWorkspace, activeChannelId)
+          : null);
+      await get().resyncAfterReplayTruncated(wsId);
+    },
+
+    async resyncAfterReplayTruncated(workspaceId) {
+      const api = deps.getApiClient();
+      const state = get();
+      const activeChannelId = state.selectedChannelId;
+      const targetWorkspaceId =
+        workspaceId ??
+        (activeChannelId !== null
+          ? findChannelWorkspace(state.channelsByWorkspace, activeChannelId)
+          : null);
+
+      const tasks: Array<Promise<unknown>> = [];
+      if (targetWorkspaceId !== null) {
+        tasks.push(
+          api
+            .listChannels(targetWorkspaceId)
+            .then((res) => {
+              if (Array.isArray(res?.channels)) {
+                set((s) => ({
+                  channelsByWorkspace: {
+                    ...s.channelsByWorkspace,
+                    [targetWorkspaceId]: res.channels,
+                  },
+                }));
+              }
+            })
+            .catch(() => {}),
+        );
+        tasks.push(
+          api
+            .listWorkspaceRequirementCards(targetWorkspaceId)
+            .then((res) => {
+              if (Array.isArray(res?.cards)) {
+                set((s) => ({
+                  requirementCardsByWorkspace: {
+                    ...s.requirementCardsByWorkspace,
+                    [targetWorkspaceId]: res.cards,
+                  },
+                }));
+              }
+            })
+            .catch(() => {}),
+        );
+      }
+
+      if (activeChannelId !== null) {
+        tasks.push(
+          api
+            .listMessages(activeChannelId, { limit: 500 })
+            .then((messagesRes) => {
+              if (Array.isArray(messagesRes?.messages)) {
+                set((s) => ({
+                  messagesByChannel: {
+                    ...s.messagesByChannel,
+                    [activeChannelId]: mergeMessagesById(
+                      s.messagesByChannel[activeChannelId] ?? [],
+                      messagesRes.messages,
+                    ),
+                  },
+                }));
+              }
+            })
+            .catch(() => {}),
+        );
+        tasks.push(
+          api
+            .getChannel(activeChannelId)
+            .then((detail) => {
+              if (isObjectRecord(detail) && isObjectRecord(detail.channel)) {
+                const wsId = detail.channel.workspaceId;
+                set((s) => ({
+                  channelsByWorkspace: {
+                    ...s.channelsByWorkspace,
+                    [wsId]: upsertChannel(s.channelsByWorkspace[wsId] ?? [], detail.channel),
+                  },
+                  ...(Array.isArray(detail.members)
+                    ? {
+                        channelMembers: {
+                          ...s.channelMembers,
+                          [activeChannelId]: detail.members,
+                        },
+                      }
+                    : {}),
+                  ...(Array.isArray(detail.sessions)
+                    ? {
+                        channelSessions: {
+                          ...s.channelSessions,
+                          [activeChannelId]: detail.sessions,
+                        },
+                      }
+                    : {}),
+                }));
+              }
+            })
+            .catch(() => {}),
+        );
+      }
+
+      await Promise.all(tasks);
+    },
+
     handleDomainEvent(event) {
       const payload = event.payload;
       switch (event.event_type) {
@@ -572,16 +972,33 @@ export function createChatStore(deps: ChatStoreDeps) {
             typeof payload['workspaceId'] === 'string'
           ) {
             const { channelId, workspaceId } = payload;
-            set((state) => ({
-              channelsByWorkspace: {
-                ...state.channelsByWorkspace,
-                [workspaceId]: (state.channelsByWorkspace[workspaceId] ?? []).filter(
-                  (c) => c.id !== channelId,
-                ),
-              },
-              selectedChannelId:
-                state.selectedChannelId === channelId ? null : state.selectedChannelId,
-            }));
+            const wasSelected = get().selectedChannelId === channelId;
+            let fallbackSiblingId: string | null = null;
+            set((state) => {
+              const nextSelected =
+                state.selectedChannelId === channelId
+                  ? selectAdjacentSiblingChannel(state.channelsByWorkspace, channelId, workspaceId)
+                  : state.selectedChannelId;
+              fallbackSiblingId = wasSelected ? nextSelected : null;
+              const { [channelId]: _removedDraft, ...remainingDrafts } = state.draftByChannelId;
+              return {
+                channelsByWorkspace: {
+                  ...state.channelsByWorkspace,
+                  [workspaceId]: (state.channelsByWorkspace[workspaceId] ?? []).filter(
+                    (c) => c.id !== channelId,
+                  ),
+                },
+                draftByChannelId: remainingDrafts,
+                selectedChannelId: nextSelected,
+              };
+            });
+            if (
+              wasSelected &&
+              fallbackSiblingId !== null &&
+              get().messagesByChannel[fallbackSiblingId] === undefined
+            ) {
+              void get().selectChannel(fallbackSiblingId).catch(() => {});
+            }
           }
           break;
         }
@@ -754,6 +1171,14 @@ export function createChatStore(deps: ChatStoreDeps) {
                   card,
                 ),
               },
+              ...(card.status === 'confirmed' || card.status === 'handed_off'
+                ? {
+                    consensusCardByChannel: {
+                      ...state.consensusCardByChannel,
+                      [card.sourceGroupRoomId]: card,
+                    },
+                  }
+                : {}),
             }));
           }
           break;
@@ -769,7 +1194,122 @@ export function createChatStore(deps: ChatStoreDeps) {
                   handed.card,
                 ),
               },
+              consensusCardByChannel: {
+                ...state.consensusCardByChannel,
+                [handed.card.sourceGroupRoomId]: handed.card,
+              },
             }));
+          }
+          break;
+        }
+        case 'channel.queue_updated': {
+          if (
+            isObjectRecord(payload) &&
+            typeof payload['channelId'] === 'string' &&
+            typeof payload['queuedCount'] === 'number'
+          ) {
+            const typed = payload as ChannelQueueUpdatedPayload;
+            const queuedIds = Array.isArray(typed.queuedRunIds) ? typed.queuedRunIds : [];
+            set((state) => {
+              const prevItems = state.queuedItemsByChannel[typed.channelId] ?? [];
+              let nextItems: readonly QueuedMessageItem[];
+              if (typed.queuedCount <= 0) {
+                nextItems = [];
+              } else if (queuedIds.length > 0) {
+                const matched = queuedIds.some((id) =>
+                  prevItems.some((item) => item.queueItemId === id),
+                );
+                if (matched) {
+                  nextItems = queuedIds.map((id, idx) => {
+                    const existing = prevItems.find((item) => item.queueItemId === id);
+                    return existing
+                      ? { ...existing, position: idx + 1 }
+                      : { queueItemId: id, position: idx + 1 };
+                  });
+                } else if (prevItems.length >= typed.queuedCount) {
+                  nextItems = prevItems
+                    .slice(prevItems.length - typed.queuedCount)
+                    .map((item, idx) => ({ ...item, position: idx + 1 }));
+                } else {
+                  nextItems = queuedIds.map((id, idx) => ({
+                    queueItemId: id,
+                    position: idx + 1,
+                    ...(prevItems[idx]?.preview !== undefined
+                      ? { preview: prevItems[idx].preview }
+                      : {}),
+                  }));
+                }
+              } else if (prevItems.length >= typed.queuedCount) {
+                nextItems = prevItems
+                  .slice(prevItems.length - typed.queuedCount)
+                  .map((item, idx) => ({ ...item, position: idx + 1 }));
+              } else {
+                nextItems = prevItems;
+              }
+
+              return {
+                queuedCountByChannel: {
+                  ...state.queuedCountByChannel,
+                  [typed.channelId]: typed.queuedCount,
+                },
+                queuedItemsByChannel: {
+                  ...state.queuedItemsByChannel,
+                  [typed.channelId]: nextItems,
+                },
+              };
+            });
+          }
+          break;
+        }
+        case 'rfc.consensus_locked': {
+          if (
+            isObjectRecord(payload) &&
+            typeof payload['channelId'] === 'string' &&
+            typeof payload['requirementCardId'] === 'string' &&
+            typeof payload['workspaceId'] === 'string'
+          ) {
+            const locked = payload as RfcConsensusLockedPayload;
+            const existingCards = get().requirementCardsByWorkspace[locked.workspaceId] ?? [];
+            const found = existingCards.find((c) => c.id === locked.requirementCardId);
+            if (found !== undefined) {
+              const confirmed: RequirementCard =
+                found.status === 'draft' ? { ...found, status: 'confirmed' } : found;
+              set((state) => ({
+                requirementCardsByWorkspace: {
+                  ...state.requirementCardsByWorkspace,
+                  [locked.workspaceId]: upsertCard(
+                    state.requirementCardsByWorkspace[locked.workspaceId] ?? [],
+                    confirmed,
+                  ),
+                },
+                consensusCardByChannel: {
+                  ...state.consensusCardByChannel,
+                  [locked.channelId]: confirmed,
+                },
+              }));
+            } else {
+              void deps
+                .getApiClient()
+                .getRequirementCard(locked.requirementCardId)
+                .then((res) => {
+                  set((state) => ({
+                    requirementCardsByWorkspace: {
+                      ...state.requirementCardsByWorkspace,
+                      [res.card.workspaceId]: upsertCard(
+                        state.requirementCardsByWorkspace[res.card.workspaceId] ?? [],
+                        res.card,
+                      ),
+                    },
+                    consensusCardByChannel: {
+                      ...state.consensusCardByChannel,
+                      [locked.channelId]: res.card,
+                    },
+                  }));
+                })
+                .catch(() => {
+                  // Best-effort fetch; channel still retains requirementCardsByWorkspace if refreshed.
+                });
+            }
           }
           break;
         }
@@ -977,11 +1517,42 @@ export function createChatStore(deps: ChatStoreDeps) {
               break;
           }
 
+          const channelId = prev.channelId ?? event.channel_id;
+          const isSubtaskStream =
+            next.subtaskId !== undefined ||
+            next.sessionId.startsWith('sub_') ||
+            knownSubtaskMeta !== undefined;
+          let nextActiveRunsUpdate: ChatStoreSnapshot['activeRunIdsByChannel'] | undefined;
+          if (channelId !== null && !isSubtaskStream) {
+            const curRuns = state.activeRunIdsByChannel[channelId] ?? [];
+            if (event.event_type === 'agent.turn_started') {
+              if (!curRuns.includes(runId)) {
+                nextActiveRunsUpdate = {
+                  ...state.activeRunIdsByChannel,
+                  [channelId]: [...curRuns, runId],
+                };
+              }
+            } else if (
+              event.event_type === 'agent.turn_completed' ||
+              event.event_type === 'agent.turn_failed'
+            ) {
+              if (curRuns.includes(runId)) {
+                nextActiveRunsUpdate = {
+                  ...state.activeRunIdsByChannel,
+                  [channelId]: curRuns.filter((id) => id !== runId),
+                };
+              }
+            }
+          }
+
           return {
             liveStreamsByRunId: {
               ...state.liveStreamsByRunId,
               [runId]: next,
             },
+            ...(nextActiveRunsUpdate !== undefined
+              ? { activeRunIdsByChannel: nextActiveRunsUpdate }
+              : {}),
           };
         });
       }
@@ -1000,3 +1571,11 @@ export const useChatStore = createChatStore({
 registerDomainEventListener((event) => {
   useChatStore.getState().handleDomainEvent(event);
 });
+
+registerReplayTruncatedListener((workspaceId) =>
+  useChatStore.getState().resyncAfterReplayTruncated(workspaceId),
+);
+
+registerDaemonReconnectedListener((info) =>
+  useChatStore.getState().reconcileAfterDaemonReconnect(info),
+);

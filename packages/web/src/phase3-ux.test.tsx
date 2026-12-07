@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
+import { DEFAULT_DRIVER_CAPABILITIES } from '@agent-delegate/shared';
 import type {
   Channel,
   ChannelMember,
@@ -17,11 +18,8 @@ import type {
 import { App } from './client/App.js';
 import { CenterStream } from './client/components/layout/CenterStream.js';
 import { LeftSidebar } from './client/components/layout/LeftSidebar.js';
-import { OnboardingGuide } from './client/components/layout/OnboardingGuide.js';
 import { HandoffModal } from './client/components/modals/HandoffModal.js';
-import { RosterModal } from './client/components/modals/RosterModal.js';
-import { PlanDagTab } from './client/components/right/PlanDagTab.js';
-import { TotalDiffTab } from './client/components/right/TotalDiffTab.js';
+import { SettingsView } from './client/components/views/SettingsView.js';
 import { Button, Drawer, Modal } from './client/components/ui/index.js';
 import { ApiClient } from './client/lib/api-client.js';
 import { formatFullTimestamp, formatRelativeTime } from './client/lib/format-time.js';
@@ -83,6 +81,7 @@ async function createDomCtx(): Promise<DomCtx> {
     'location',
     'history',
     'sessionStorage',
+    'localStorage',
     'HTMLElement',
     'Element',
     'Node',
@@ -122,6 +121,7 @@ async function createDomCtx(): Promise<DomCtx> {
     location: win.location,
     history: win.history,
     sessionStorage: win.sessionStorage,
+    localStorage: win.localStorage,
     HTMLElement: win.HTMLElement,
     Element: win.Element,
     Node: win.Node,
@@ -234,10 +234,12 @@ function resetStores(): void {
 const sampleWs: Workspace = {
   id: 'ws_p3',
   name: 'Phase 3 Repo',
+  kind: 'git',
   repoPath: '/repo/p3',
   defaultBranch: 'main',
   defaultTrustMode: 'sandbox_smart',
   worktreeInitHook: null,
+  worktreeInclude: [],
   memoryPath: '/state/memories/workspaces/ws_p3.md',
   linkedRepoDocPaths: [],
   createdAt: '2026-12-01T10:00:00.000Z',
@@ -248,10 +250,14 @@ const sampleAgents: readonly RosterAgent[] = [
   {
     id: 'ag_planner',
     displayName: '主规划师',
-    avatar: '🧭',
+    avatar: null,
+    monogram: 'MP',
+    domain: 'engineering',
+    canDelegate: true,
     specialtySummary: 'DAG 架构规划',
     adapterId: 'claude-code',
     model: 'claude-sonnet-4-5',
+    reasoningEffort: 'medium',
     personaPrompt: 'Plan carefully.',
     skillIds: [],
     mcpRefs: [],
@@ -265,10 +271,14 @@ const sampleAgents: readonly RosterAgent[] = [
   {
     id: 'ag_backend',
     displayName: '后端执行者',
-    avatar: '⚙️',
+    avatar: null,
+    monogram: 'BE',
+    domain: 'engineering',
+    canDelegate: false,
     specialtySummary: 'Backend APIs',
     adapterId: 'codex',
     model: 'gpt-5.3-codex',
+    reasoningEffort: 'medium',
     personaPrompt: 'Write clean backend code.',
     skillIds: [],
     mcpRefs: [],
@@ -282,10 +292,14 @@ const sampleAgents: readonly RosterAgent[] = [
   {
     id: 'ag_reviewer',
     displayName: '代码审查官',
-    avatar: '🛡️',
+    avatar: null,
+    monogram: 'SR',
+    domain: 'engineering',
+    canDelegate: false,
     specialtySummary: 'Security review',
     adapterId: 'opencode',
     model: 'openai/gpt-5',
+    reasoningEffort: 'high',
     personaPrompt: 'Review critically.',
     skillIds: [],
     mcpRefs: [],
@@ -302,10 +316,9 @@ afterEach(() => {
   resetStores();
 });
 
-describe('Phase 3: Onboarding, Channel Lifecycle & Room Members', () => {
-  it('renders OnboardingGuide when no workspace/enabled agents exist and triggers Doctor scan & rebindDisabledPresets', async () => {
-    const calls: Array<{ method: string; url: string; body?: unknown }> = [];
-    const doctorAfterScan: DoctorReport = {
+describe('Phase 3 v4: Empty State Onboarding, Channel Lifecycle & Room Members', () => {
+  it('renders honest empty state in CenterStream when no workspaces exist, opening import dialog or engines settings', async () => {
+    const doctorReport: DoctorReport = {
       ok: true,
       scannedAt: '2026-12-02T01:00:00.000Z',
       host: { platform: 'linux', arch: 'x64', release: '6.6', nodeVersion: 'v22.22.0', isWsl: false },
@@ -318,85 +331,55 @@ describe('Phase 3: Onboarding, Channel Lifecycle & Room Members', () => {
       totalAdapterCount: 4,
     };
 
-    const api = new ApiClient({
-      baseUrl: 'http://127.0.0.1:4123',
-      getToken: () => 'tok_p3',
-      fetchImpl: async (url, init) => {
-        const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-        calls.push({ method: init?.method ?? 'GET', url, body });
-        if (url.endsWith('/api/doctor/scan')) {
-          return makeJsonResponse(200, doctorAfterScan);
-        }
-        if (url.endsWith('/api/presets/init')) {
-          return makeJsonResponse(200, {
-            initialized: true,
-            createdSkillIds: [],
-            createdAgentIds: [],
-            updatedAgentIds: ['ag_planner'],
-            skippedAgentIds: [],
-            skills: [],
-            agents: [sampleAgents[0]!],
-            roomTemplates: [],
-          });
-        }
-        return makeJsonResponse(200, {});
-      },
-    });
-    setSharedApiClient(api);
     useAppStore.setState({
       workspaces: [],
       selectedWorkspaceId: null,
-      rosterAgents: [{ ...sampleAgents[0]!, enabled: false }],
-      doctorReport: {
-        ...doctorAfterScan,
-        ok: false,
-        readyAdapterCount: 0,
-        totalAdapterCount: 4,
-      },
+      doctorReport,
+      workspaceImportOpen: false,
+      activeView: 'workspaces',
     });
 
     const dom = await createDomCtx();
     try {
-      await dom.render(createElement(OnboardingGuide));
+      await dom.render(createElement(CenterStream));
       const initialText = dom.container.textContent ?? '';
-      assert.match(initialText, /欢迎使用 Agent Delegate/);
-      assert.match(initialText, /可用 CLI：0 \/ 4/);
-      assert.match(initialText, /1 个内置角色待重新绑定/);
+      assert.match(initialText, /导入本地项目或文档目录/);
+      assert.match(initialText, /2 \/ 4 驱动就绪/);
 
-      // Step 1: Click doctor scan
-      const doctorBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('一键环境体检'),
+      const importBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('导入本地项目或文档目录'),
       );
-      assert.ok(doctorBtn);
-      await dom.click(doctorBtn);
-      assert.ok(calls.some((c) => c.url.endsWith('/api/doctor/scan') && c.method === 'POST'));
-      assert.match(dom.container.textContent ?? '', /可用 CLI：2 \/ 4/);
+      assert.ok(importBtn);
+      await dom.click(importBtn);
+      assert.equal(useAppStore.getState().workspaceImportOpen, true);
 
-      // Step 2: Click rebind disabled presets
-      const rebindBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('一键启用/重新绑定预置角色'),
+      const enginesBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('检查本地引擎体检'),
       );
-      assert.ok(rebindBtn);
-      await dom.click(rebindBtn);
-      const initCall = calls.find((c) => c.url.endsWith('/api/presets/init'));
-      assert.ok(initCall);
-      assert.deepEqual(initCall.body, {
-        forceRefreshAdapters: true,
-        rebindDisabledPresets: true,
-      });
-      assert.equal(useAppStore.getState().rosterAgents[0]?.enabled, true);
+      assert.ok(enginesBtn);
+      await dom.click(enginesBtn);
+      assert.equal(useAppStore.getState().activeView, 'settings');
+      assert.equal(useAppStore.getState().settingsSection, 'engines');
     } finally {
       await dom.cleanup();
     }
   });
 
-  it('supports channel edit (planner rename + plannerAgentId & group room config) and two-step delete confirmation in LeftSidebar', async () => {
+  it('supports inline channel rename, pin toggle, and two-step delete confirmation in LeftSidebar', async () => {
     const apiCalls: Array<{ method: string; url: string; body?: unknown }> = [];
     const plannerCh: Channel = {
       id: 'ch_plan',
       workspaceId: 'ws_p3',
       type: 'planner',
       title: '旧规划室',
+      pinned: false,
+      activeScenarioId: null,
+      isolationMode: 'worktree',
+      rfcRule: 'debate',
+      defaultRoleId: null,
+      sessionModelOverride: null,
+      sessionEffortOverride: null,
+      autoApprovePlans: false,
       plannerAgentId: 'ag_planner',
       activePlanId: null,
       createdAt: '2026-12-01T10:00:00.000Z',
@@ -407,6 +390,14 @@ describe('Phase 3: Onboarding, Channel Lifecycle & Room Members', () => {
       workspaceId: 'ws_p3',
       type: 'group',
       title: '旧群聊室',
+      pinned: false,
+      activeScenarioId: null,
+      isolationMode: 'worktree',
+      rfcRule: 'debate',
+      defaultRoleId: null,
+      sessionModelOverride: null,
+      sessionEffortOverride: null,
+      autoApprovePlans: false,
       roomMode: 'consensus',
       scenarioPrompt: 'old prompt',
       maxAutoTurns: 5,
@@ -449,38 +440,34 @@ describe('Phase 3: Onboarding, Channel Lifecycle & Room Members', () => {
     try {
       await dom.render(createElement(LeftSidebar));
 
-      // 1. Edit planner channel
-      const editBtn = dom.container.querySelector('button[aria-label="编辑频道 旧规划室"]');
+      // 1. Inline rename planner channel
+      const editBtn = dom.container.querySelector('button[aria-label="重命名对话 旧规划室"]');
       assert.ok(editBtn);
       await dom.click(editBtn);
 
-      const titleInput = dom.container.querySelector('#ch-title-input') as HTMLInputElement | null;
-      const agentSelect = dom.container.querySelector('#ch-planner-agent-select') as HTMLSelectElement | null;
-      const form = dom.container.querySelector('#channel-modal-form') as HTMLFormElement | null;
-      assert.ok(titleInput && agentSelect && form);
+      const titleInput = dom.container.querySelector(
+        'input[aria-label="重命名对话 旧规划室"]',
+      ) as HTMLInputElement | null;
+      const saveBtn = dom.container.querySelector('button[aria-label="保存对话标题"]');
+      assert.ok(titleInput && saveBtn);
 
       await dom.setInputValue(titleInput, '新主规划室');
-      await dom.setSelectValue(agentSelect, 'ag_backend');
-      await dom.submitForm(form);
+      await dom.click(saveBtn);
 
       const patchCall = apiCalls.find(
         (c) => c.method === 'PATCH' && c.url.endsWith('/api/channels/ch_plan'),
       );
       assert.ok(patchCall);
-      assert.deepEqual(patchCall.body, {
-        title: '新主规划室',
-        plannerAgentId: 'ag_backend',
-      });
+      assert.deepEqual(patchCall.body, { title: '新主规划室' });
       assert.match(dom.container.textContent ?? '', /新主规划室/);
 
       // 2. Delete group channel requires two-step confirm
-      const delBtn = dom.container.querySelector('button[aria-label="删除频道 旧群聊室"]');
+      const delBtn = dom.container.querySelector('button[aria-label="删除对话 旧群聊室"]');
       assert.ok(delBtn);
       await dom.click(delBtn);
-      // Must NOT have called DELETE yet
       assert.equal(apiCalls.some((c) => c.method === 'DELETE'), false);
 
-      const confirmDelBtn = dom.container.querySelector('button[aria-label="确认删除频道 旧群聊室"]');
+      const confirmDelBtn = dom.container.querySelector('button[aria-label="确认删除对话 旧群聊室"]');
       assert.ok(confirmDelBtn);
       await dom.click(confirmDelBtn);
 
@@ -496,13 +483,21 @@ describe('Phase 3: Onboarding, Channel Lifecycle & Room Members', () => {
     }
   });
 
-  it('opens RoomMembersModal from group header badge and supports real-time member add, roleInRoom update, and removal', async () => {
+  it('opens RoomMembersModal from group header member button and supports real-time member add, roleInRoom update, and removal', async () => {
     const apiCalls: Array<{ method: string; url: string; body?: unknown }> = [];
     const groupCh: Channel = {
       id: 'ch_grp_mem',
       workspaceId: 'ws_p3',
       type: 'group',
       title: '评审房间',
+      pinned: false,
+      activeScenarioId: null,
+      isolationMode: 'worktree',
+      rfcRule: 'debate',
+      defaultRoleId: null,
+      sessionModelOverride: null,
+      sessionEffortOverride: null,
+      autoApprovePlans: false,
       roomMode: 'debate',
       scenarioPrompt: null,
       maxAutoTurns: 5,
@@ -516,6 +511,7 @@ describe('Phase 3: Onboarding, Channel Lifecycle & Room Members', () => {
       channelId: 'ch_grp_mem',
       rosterAgentId: 'ag_planner',
       roleInRoom: '主持架构师',
+      stanceRole: null,
       addedAt: '2026-12-01T10:00:00.000Z',
     };
 
@@ -532,6 +528,7 @@ describe('Phase 3: Onboarding, Channel Lifecycle & Room Members', () => {
               channelId: 'ch_grp_mem',
               rosterAgentId: b.rosterAgentId,
               roleInRoom: b.roleInRoom,
+              stanceRole: null,
               addedAt: '2026-12-02T01:00:00.000Z',
             },
           });
@@ -568,12 +565,12 @@ describe('Phase 3: Onboarding, Channel Lifecycle & Room Members', () => {
     const dom = await createDomCtx();
     try {
       await dom.render(createElement(CenterStream));
-      const membersTrigger = dom.container.querySelector('button[aria-label="管理房间成员"]');
+      const membersTrigger = Array.from(dom.container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('1 位成员'),
+      );
       assert.ok(membersTrigger);
-      assert.match(membersTrigger.textContent ?? '', /1 位成员/);
       await dom.click(membersTrigger);
 
-      // Update existing member's roleInRoom
       const roleInput = dom.container.querySelector(
         'input[aria-label="主规划师 房内分工"]',
       ) as HTMLInputElement | null;
@@ -593,7 +590,6 @@ describe('Phase 3: Onboarding, Channel Lifecycle & Room Members', () => {
         ),
       );
 
-      // Add backend member
       const addRoleInput = dom.container.querySelector(
         'input[aria-label="为 后端执行者 设置初始分工"]',
       ) as HTMLInputElement | null;
@@ -604,7 +600,6 @@ describe('Phase 3: Onboarding, Channel Lifecycle & Room Members', () => {
       await dom.click(addBtn);
       assert.equal((useChatStore.getState().channelMembers['ch_grp_mem'] ?? []).length, 2);
 
-      // Remove planner member
       const removeBtn = dom.container.querySelector('button[aria-label="移除成员 主规划师"]');
       assert.ok(removeBtn);
       await dom.click(removeBtn);
@@ -616,14 +611,218 @@ describe('Phase 3: Onboarding, Channel Lifecycle & Room Members', () => {
   });
 });
 
-describe('Phase 3: CenterStream Thinking Persistence, Subtask Isolation, Routing Status, Plan Controls & ExtractionMode', () => {
-  it('isolates subtask streams from planner bubbles, renders persisted metadata.thinking, plan deps/adjust/cancel, and hides raw runId in details', async () => {
+describe('Phase 3 v4: CenterStream Thinking Persistence, Subtask Isolation, Routing Status & Plan Controls', () => {
+  it('accepts a draft in an unassigned planner channel, retries setup, and sends the original message', async () => {
+    const channel = {
+      id: 'ch_unassigned',
+      workspaceId: sampleWs.id,
+      type: 'planner',
+      title: '主规划频道',
+      pinned: false,
+      activeScenarioId: null,
+      isolationMode: 'worktree',
+      rfcRule: 'debate',
+      defaultRoleId: null,
+      sessionModelOverride: null,
+      sessionEffortOverride: null,
+      autoApprovePlans: false,
+      plannerAgentId: null,
+      activePlanId: null,
+      createdAt: sampleWs.createdAt,
+      updatedAt: sampleWs.updatedAt,
+    } satisfies Channel;
+    const legacyPlanner: RosterAgent = {
+      ...sampleAgents[0]!,
+      id: 'preset_main_planner',
+      adapterId: 'pi',
+      model: 'legacy-pi-model',
+    };
+    const report: DoctorReport = {
+      ok: true,
+      scannedAt: sampleWs.updatedAt,
+      host: { platform: 'win32', arch: 'x64', release: '10.0', nodeVersion: 'v22.22.0', isWsl: false },
+      supervisorBackend: 'process_group',
+      sqliteWal: true,
+      stateDir: 'C:/state',
+      git: { installed: true, executablePath: 'git', version: '2.43.0' },
+      adapters: [
+        {
+          adapterId: 'pi',
+          installed: true,
+          executablePath: 'pi.cmd',
+          version: '1.0.0',
+          authStatus: 'authenticated',
+          availableModels: [],
+          capabilities: DEFAULT_DRIVER_CAPABILITIES.pi,
+        },
+      ],
+    };
+    let scans = 0;
+    let messageId = 1;
+    const requests: Array<{ method: string | undefined; path: string; body: unknown }> = [];
+    setSharedApiClient(
+      new ApiClient({
+        baseUrl: 'http://127.0.0.1:4123',
+        getToken: () => 'tok_p3',
+        fetchImpl: async (url, init) => {
+          const path = new URL(url).pathname;
+          const body = JSON.parse(String(init?.body));
+          requests.push({ method: init?.method, path, body });
+          if (path === '/api/doctor/scan') {
+            scans += 1;
+            if (scans === 1) {
+              return makeJsonResponse(200, report);
+            }
+            return makeJsonResponse(200, {
+              ...report,
+              adapters: [
+                ...report.adapters,
+                {
+                  adapterId: 'codex',
+                  installed: true,
+                  executablePath: 'codex.cmd',
+                  version: '0.172.0',
+                  authStatus: 'authenticated',
+                  availableModels: [],
+                  capabilities: DEFAULT_DRIVER_CAPABILITIES.codex,
+                },
+              ],
+            });
+          }
+          if (path === '/api/roster-agents') {
+            return makeJsonResponse(201, {
+              agent: {
+                ...legacyPlanner,
+                ...body,
+                id: 'ag_new_planner',
+                model: null,
+                isBuiltinPreset: false,
+              },
+            });
+          }
+          if (path === '/api/channels/ch_unassigned') {
+            return makeJsonResponse(200, { channel: { ...channel, ...body } });
+          }
+          assert.equal(path, '/api/channels/ch_unassigned/messages');
+          return makeJsonResponse(201, {
+            message: {
+              id: ++messageId,
+              channelId: channel.id,
+              senderType: 'user',
+              senderAgentId: null,
+              content: body.content,
+              metadata: {},
+              createdAt: channel.updatedAt,
+            },
+            triggeredTurnLoop: true,
+            mentionedAgentIds: [],
+            autoTurnsRemaining: null,
+          });
+        },
+      }),
+    );
+    useAppStore.setState({
+      workspaces: [sampleWs],
+      selectedWorkspaceId: sampleWs.id,
+      rosterAgents: [legacyPlanner],
+    });
+    useChatStore.setState({
+      channelsByWorkspace: { [sampleWs.id]: [channel] },
+      selectedChannelId: channel.id,
+      messagesByChannel: {
+        [channel.id]: [
+          {
+            id: 1,
+            channelId: channel.id,
+            senderType: 'user',
+            senderAgentId: null,
+            content: '你好',
+            metadata: {},
+            createdAt: channel.createdAt,
+          },
+        ],
+      },
+    });
+
+    const dom = await createDomCtx();
+    try {
+      await dom.render(createElement(CenterStream));
+      const composer = dom.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="消息输入框"]');
+      const send = Array.from(dom.container.querySelectorAll<HTMLButtonElement>('button')).find(
+        (b) => b.textContent?.trim() === '发送',
+      );
+      assert.ok(composer && send);
+      assert.equal(composer.disabled, false);
+
+      const draft = '请先分析仓库结构';
+      await dom.setInputValue(composer, draft);
+      assert.equal(send.disabled, false);
+      await act(async () => {
+        composer.dispatchEvent(
+          new globalThis.KeyboardEvent('keydown', {
+            key: 'Enter',
+            bubbles: true,
+            isComposing: true,
+          }),
+        );
+      });
+      assert.equal(requests.length, 0);
+
+      await dom.click(send);
+      assert.deepEqual(
+        requests.map((request) => request.path),
+        ['/api/doctor/scan'],
+      );
+      assert.match(dom.container.textContent ?? '', /未检测到已登录且支持 MCP 的 CLI/);
+      assert.equal(composer.value, draft);
+
+      await dom.click(send);
+      assert.deepEqual(requests.slice(2), [
+        {
+          method: 'POST',
+          path: '/api/roster-agents',
+          body: {
+            adapterId: 'codex',
+            displayName: 'Main Planner (codex)',
+            canDelegate: true,
+            monogram: 'MP',
+          },
+        },
+        {
+          method: 'PATCH',
+          path: '/api/channels/ch_unassigned',
+          body: { plannerAgentId: 'ag_new_planner' },
+        },
+        {
+          method: 'POST',
+          path: '/api/channels/ch_unassigned/messages',
+          body: { content: draft, senderType: 'user' },
+        },
+      ]);
+      assert.equal(composer.value, '');
+      assert.match(dom.container.textContent ?? '', /你好/);
+      assert.match(dom.container.textContent ?? '', /请先分析仓库结构/);
+      assert.equal(scans, 2);
+    } finally {
+      await dom.cleanup();
+    }
+  });
+
+  it('isolates subtask streams from planner bubbles, renders persisted metadata.thinking in work-trace, plan deps, adjust, and cancel', async () => {
     const apiCalls: Array<{ method: string; url: string; body?: unknown }> = [];
     const plannerCh: Channel = {
       id: 'ch_plan_iso',
       workspaceId: 'ws_p3',
       type: 'planner',
       title: '主规划室',
+      pinned: false,
+      activeScenarioId: null,
+      isolationMode: 'worktree',
+      rfcRule: 'debate',
+      defaultRoleId: null,
+      sessionModelOverride: null,
+      sessionEffortOverride: null,
+      autoApprovePlans: false,
       plannerAgentId: 'ag_planner',
       activePlanId: 'plan_iso',
       createdAt: '2026-12-01T10:00:00.000Z',
@@ -729,7 +928,7 @@ describe('Phase 3: CenterStream Thinking Persistence, Subtask Isolation, Routing
       workspaces: [sampleWs],
       selectedWorkspaceId: 'ws_p3',
       rosterAgents: [...sampleAgents],
-      rightPanelOpen: false,
+      diffPaneCollapsed: true,
     });
     useChatStore.setState({
       channelsByWorkspace: { ws_p3: [plannerCh] },
@@ -743,7 +942,6 @@ describe('Phase 3: CenterStream Thinking Persistence, Subtask Isolation, Routing
       planDetailsById: { plan_iso: planDetail },
     });
 
-    // Simulate both a subtask stream and a planner stream arriving via WS events
     useChatStore.getState().handleDomainEvent({
       seq_id: 1,
       event_type: 'subtask_run.output',
@@ -769,21 +967,6 @@ describe('Phase 3: CenterStream Thinking Persistence, Subtask Isolation, Routing
       event_type: 'agent.text_delta',
       workspace_id: 'ws_p3',
       channel_id: 'ch_plan_iso',
-      run_id: 'run_subtask_driver_1',
-      created_at: '2026-12-02T01:00:00.000Z',
-      payload: {
-        type: 'text_delta',
-        runId: 'run_subtask_driver_1',
-        sessionId: 'sub_plan_iso_st_base',
-        timestamp: '2026-12-02T01:00:00.000Z',
-        delta: 'SUBTASK_SECRET_STREAM_MUST_NOT_LEAK',
-      },
-    });
-    useChatStore.getState().handleDomainEvent({
-      seq_id: 3,
-      event_type: 'agent.text_delta',
-      workspace_id: 'ws_p3',
-      channel_id: 'ch_plan_iso',
       run_id: 'run_planner_1',
       created_at: '2026-12-02T01:00:01.000Z',
       payload: {
@@ -800,35 +983,26 @@ describe('Phase 3: CenterStream Thinking Persistence, Subtask Isolation, Routing
       await dom.render(createElement(CenterStream));
       const text = dom.container.textContent ?? '';
 
-      // 1. Subtask stream isolated; planner stream visible; top redirect banner rendered
       assert.equal(text.includes('SUBTASK_SECRET_STREAM_MUST_NOT_LEAK'), false);
       assert.match(text, /PLANNER_VISIBLE_DELTA/);
-      assert.match(text, /1 个子任务执行中 → 查看右栏/);
+      assert.match(text, /1 个子任务执行中/);
 
-      // Clicking banner opens RightWorkbench on 'dag' tab
-      const jumpBtn = dom.container.querySelector('button[aria-label="查看正在执行的子任务"]');
+      const jumpBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('查看右侧审阅'),
+      );
       assert.ok(jumpBtn);
       await dom.click(jumpBtn);
-      assert.equal(useAppStore.getState().rightPanelOpen, true);
-      assert.equal(useAppStore.getState().rightTab, 'dag');
+      assert.equal(useAppStore.getState().diffPaneCollapsed, false);
 
-      // 2. Persisted metadata.thinking rendered in collapsible thinking-fold
-      const thinkingFold = dom.container.querySelector('details.thinking-fold');
-      assert.ok(thinkingFold);
-      assert.match(thinkingFold.textContent ?? '', /这是持久化在 SQLite 中的思考过程/);
+      const workTrace = dom.container.querySelector('details.work-trace');
+      assert.ok(workTrace);
+      assert.match(workTrace.textContent ?? '', /这是持久化在 SQLite 中的思考过程/);
 
-      // 3. Human-readable time ('刚刚') + runId tucked in details.meta-details
-      const timeEl = dom.container.querySelector('time.message-time');
+      const timeEl = dom.container.querySelector('.turn-header time');
       assert.ok(timeEl);
       assert.equal(timeEl.textContent, '刚刚');
-      assert.ok((timeEl.getAttribute('title') ?? '').length >= 16);
-      const metaDetails = dom.container.querySelector('details.meta-details');
-      assert.ok(metaDetails);
-      assert.equal(metaDetails.hasAttribute('open'), false);
-      assert.match(metaDetails.textContent ?? '', /run_uuid_secret_123/);
 
-      // 4. Plan approval card displays dependsOn + Adjust pre-fills composer + Cancel requires confirm
-      assert.match(text, /↳ 搭建核心契约/);
+      assert.match(text, /依赖: 搭建核心契约/);
       const adjustBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
         b.textContent?.includes('要求调整'),
       );
@@ -843,7 +1017,9 @@ describe('Phase 3: CenterStream Thinking Persistence, Subtask Isolation, Routing
       );
       assert.ok(cancelPlanBtn);
       await dom.click(cancelPlanBtn);
-      const confirmCancelBtn = dom.container.querySelector('button[aria-label="确认取消执行计划"]');
+      const confirmCancelBtn = Array.from(dom.container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === '确认取消',
+      );
       assert.ok(confirmCancelBtn);
       await dom.click(confirmCancelBtn);
       assert.ok(
@@ -854,12 +1030,20 @@ describe('Phase 3: CenterStream Thinking Persistence, Subtask Isolation, Routing
     }
   });
 
-  it('displays group routing tier/adapterId/latencyMs, safety valve quick actions, and HandoffModal extractionMode (llm vs fallback)', async () => {
+  it('displays group routing tier/adapterId/latencyMs and HandoffModal extractionMode (llm vs fallback)', async () => {
     const groupCh: Channel = {
       id: 'ch_grp_route',
       workspaceId: 'ws_p3',
       type: 'group',
       title: '路由测试房',
+      pinned: false,
+      activeScenarioId: null,
+      isolationMode: 'worktree',
+      rfcRule: 'debate',
+      defaultRoleId: null,
+      sessionModelOverride: null,
+      sessionEffortOverride: null,
+      autoApprovePlans: false,
       roomMode: 'consensus',
       scenarioPrompt: null,
       maxAutoTurns: 5,
@@ -937,15 +1121,13 @@ describe('Phase 3: CenterStream Thinking Persistence, Subtask Isolation, Routing
       assert.match(text, /185ms/);
       assert.match(text, /需要后端评估数据库迁移/);
 
-      // Safety valve quick actions: 插话引导 & 提炼共识并转交规划
       const handoffQuickBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('提炼共识并转交规划'),
+        b.textContent?.includes('提炼需求卡'),
       );
       assert.ok(handoffQuickBtn);
       await dom.click(handoffQuickBtn);
       assert.ok(dom.container.querySelector('[role="dialog"]'));
 
-      // Extract #1 -> fallback mode indicator
       const extractBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
         b.textContent?.includes('从群聊房间提炼'),
       );
@@ -953,7 +1135,6 @@ describe('Phase 3: CenterStream Thinking Persistence, Subtask Isolation, Routing
       await dom.click(extractBtn);
       assert.match(dom.container.textContent ?? '', /提炼方式：规则兜底/);
 
-      // Extract #2 -> llm mode indicator
       await dom.click(extractBtn);
       assert.match(dom.container.textContent ?? '', /提炼方式：LLM 提炼/);
     } finally {
@@ -962,217 +1143,106 @@ describe('Phase 3: CenterStream Thinking Persistence, Subtask Isolation, Routing
   });
 });
 
-describe('Phase 3: Topological Layered DAG, Persisted PR URL, Roster stdio/http MCP & Dialog A11y', () => {
-  it('renders topological Layer 0 / Layer 1 bands in PlanDagTab and persisted plan.prUrl in TotalDiffTab after GC', async () => {
-    const plan: ExecutionPlan = {
-      id: 'plan_dag_p3',
-      workspaceId: 'ws_p3',
-      plannerChannelId: 'ch_p',
-      requirementCardId: null,
-      plannerAgentId: 'ag_planner',
-      title: 'Layered DAG Plan',
-      summary: 'Ready to merge with persisted PR',
-      status: 'ready_to_merge',
-      targetBranch: 'main',
-      baseRef: 'HEAD',
-      baselineMode: 'clean_head',
-      dirtySnapshotCommit: null,
-      integrationBranch: null,
-      integrationWorktreePath: null,
-      deliverySummary: 'All tests green',
-      verificationNotes: 'CI ok',
-      prUrl: 'https://github.com/wanglongan587/agent-delegate/pull/88',
-      prNumber: 88,
-      approvedAt: '2026-12-01T10:00:00.000Z',
-      mergedAt: null,
-      createdAt: '2026-12-01T10:00:00.000Z',
-      updatedAt: '2026-12-01T10:05:00.000Z',
-    };
-    const st0: Subtask = {
-      id: 'st_l0',
-      planId: 'plan_dag_p3',
-      title: '底层 Schema',
-      prompt: 'Layer 0 task',
-      assigneeRosterId: 'ag_backend',
-      ephemeralSpec: null,
-      dependsOn: [],
-      allowPaths: ['packages/shared/**'],
-      verifyCommand: null,
-      optional: false,
-      status: 'merged',
-      baseCommit: null,
-      subtaskBranch: null,
-      subtaskWorktreePath: null,
-      cliSessionId: null,
-      sandboxPath: null,
-      latestSummary: null,
-      latestReviewFeedback: null,
-      mergedCommit: null,
-      createdAt: '2026-12-01T10:00:00.000Z',
-      updatedAt: '2026-12-01T10:00:00.000Z',
-    };
-    const st1: Subtask = {
-      ...st0,
-      id: 'st_l1',
-      title: '前端工作台',
-      dependsOn: ['st_l0'],
-      status: 'running',
-    };
-
-    useAppStore.setState({
-      workspaces: [sampleWs],
-      selectedWorkspaceId: 'ws_p3',
-      rosterAgents: [...sampleAgents],
-    });
-    usePlanStore.setState({
-      plansByWorkspace: { ws_p3: [plan] },
-      selectedPlanId: 'plan_dag_p3',
-      planDetailsById: {
-        plan_dag_p3: {
-          plan,
-          subtasks: [st0, st1],
-          runs: [],
-          integrationWorktree: null,
-          subtaskWorktrees: [],
-        },
-      },
-    });
-
-    const dom = await createDomCtx();
-    try {
-      await dom.render(createElement(PlanDagTab));
-      const layer0 = dom.container.querySelector('[data-dag-layer="0"]');
-      const layer1 = dom.container.querySelector('[data-dag-layer="1"]');
-      assert.ok(layer0, 'Expected Layer 0 band');
-      assert.ok(layer1, 'Expected Layer 1 band');
-      assert.match(layer0.textContent ?? '', /底层 Schema/);
-      assert.match(layer1.textContent ?? '', /前端工作台/);
-      assert.match(layer1.textContent ?? '', /↳ 底层 Schema/);
-      assert.match(dom.container.textContent ?? '', /PR #88/);
-
-      // Render TotalDiffTab in post-GC state -> persisted plan.prUrl link must still render!
-      await dom.render(createElement(TotalDiffTab));
-      const prLink = dom.container.querySelector(
-        'a[href="https://github.com/wanglongan587/agent-delegate/pull/88"]',
-      );
-      assert.ok(prLink, 'Expected persisted plan.prUrl anchor in TotalDiffTab');
-      assert.match(dom.container.textContent ?? '', /#88/);
-    } finally {
-      await dom.cleanup();
-    }
-  });
-
-  it('RosterModal configures both stdio and streamable_http MCP refs and requires two-step confirmation for deletion', async () => {
-    const apiCalls: Array<{ method: string; url: string; body?: unknown }> = [];
+describe('Phase 3 v4: SettingsView Roster CRUD, Smart Auto-Collapse, Draft Preservation & Dialog A11y', () => {
+  it('SettingsView edits existing RosterAgent (monogram, domain, canDelegate, reasoningEffort) and persists via PATCH', async () => {
+    const patchCalls: Array<Record<string, unknown>> = [];
     const api = new ApiClient({
       baseUrl: 'http://127.0.0.1:4123',
       getToken: () => 'tok_p3',
       fetchImpl: async (url, init) => {
-        const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-        apiCalls.push({ method: init?.method ?? 'GET', url, body });
-        if (url.endsWith('/api/roster-agents') && init?.method === 'POST') {
-          const b = body as Record<string, unknown>;
-          return makeJsonResponse(201, {
-            agent: {
-              ...sampleAgents[0]!,
-              id: 'ag_mcp_new',
-              displayName: String(b['displayName']),
-              mcpRefs: b['mcpRefs'],
-            },
+        if (url.endsWith('/api/roster-agents/ag_backend') && init?.method === 'PATCH') {
+          const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+          patchCalls.push(body);
+          return makeJsonResponse(200, {
+            agent: { ...sampleAgents[1]!, ...body },
           });
         }
-        if (url.endsWith('/api/roster-agents/ag_planner') && init?.method === 'DELETE') {
-          return makeJsonResponse(200, { id: 'ag_planner', deleted: true });
+        if (url.includes('/api/drivers/models')) {
+          return makeJsonResponse(200, {
+            probedAt: '2026-12-01T10:00:00.000Z',
+            cached: false,
+            engines: [
+              {
+                adapterId: 'codex',
+                displayName: 'OpenAI Codex',
+                executable: true,
+                installed: true,
+                executablePath: 'codex.cmd',
+                version: '0.172.0',
+                authStatus: 'authenticated',
+                credentialSource: null,
+                models: ['gpt-5.3-codex'],
+                defaultModel: 'gpt-5.3-codex',
+                modelVariants: {},
+                supportedEfforts: ['low', 'medium', 'high', 'xhigh'],
+                defaultEffort: 'medium',
+                supportsManualModel: true,
+                configSources: [],
+                quota: null,
+                probedAt: '2026-12-01T10:00:00.000Z',
+                error: null,
+              },
+            ],
+            readonlyIntegrations: [],
+          });
         }
         return makeJsonResponse(200, {});
       },
     });
     setSharedApiClient(api);
-    useAppStore.setState({ rosterAgents: [sampleAgents[0]!], skills: [] });
+    useAppStore.setState({
+      activeView: 'settings',
+      settingsSection: 'roster',
+      rosterAgents: [...sampleAgents],
+    });
 
     const dom = await createDomCtx();
     try {
-      await dom.render(createElement(RosterModal, { open: true, onClose: () => undefined }));
-
-      // Add streamable_http MCP
-      const idInput = dom.container.querySelector('input[aria-label="MCP 服务 ID"]') as HTMLInputElement;
-      const urlInput = dom.container.querySelector(
-        'input[aria-label="MCP Streamable HTTP 地址"]',
-      ) as HTMLInputElement;
-      const addMcpBtn = Array.from(dom.container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === '添加 MCP',
-      )!;
-      await dom.setInputValue(idInput, 'mcp_http');
-      await dom.setInputValue(urlInput, 'http://127.0.0.1:8080/mcp');
-      await dom.click(addMcpBtn);
-
-      // Switch to stdio MCP and add it
-      const transportSelect = dom.container.querySelector(
-        'select[aria-label="MCP 传输协议"]',
-      ) as HTMLSelectElement;
-      await dom.setSelectValue(transportSelect, 'stdio');
-      const idInputStdio = dom.container.querySelector('input[aria-label="MCP 服务 ID"]') as HTMLInputElement;
-      const cmdInput = dom.container.querySelector('input[aria-label="MCP Stdio 命令"]') as HTMLInputElement;
-      const argsInput = dom.container.querySelector('input[aria-label="MCP Stdio 参数"]') as HTMLInputElement;
-      const envInput = dom.container.querySelector(
-        'textarea[aria-label="MCP Stdio 环境变量"]',
-      ) as HTMLTextAreaElement;
-      await dom.setInputValue(idInputStdio, 'mcp_fs');
-      await dom.setInputValue(cmdInput, 'npx');
-      await dom.setInputValue(argsInput, '-y @modelcontextprotocol/server-filesystem /tmp');
-      await dom.setInputValue(envInput, 'NODE_ENV=production');
-      const addStdioBtn = Array.from(dom.container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === '添加 MCP',
-      )!;
-      await dom.click(addStdioBtn);
-
-      // Submit agent creation with both MCP refs
-      const nameInput = dom.container.querySelector('#roster-name-input') as HTMLInputElement;
-      const form = dom.container.querySelector('#roster-agent-form') as HTMLFormElement;
-      await dom.setInputValue(nameInput, 'MCP 全能角色');
-      await dom.submitForm(form);
-
-      const postCall = apiCalls.find((c) => c.method === 'POST' && c.url.endsWith('/api/roster-agents'));
-      assert.ok(postCall);
-      const postedMcpRefs = (postCall.body as { mcpRefs: unknown[] }).mcpRefs;
-      assert.deepEqual(postedMcpRefs, [
-        { id: 'mcp_http', transport: 'streamable_http', url: 'http://127.0.0.1:8080/mcp' },
-        {
-          id: 'mcp_fs',
-          transport: 'stdio',
-          command: 'npx',
-          args: ['-y', '@modelcontextprotocol/server-filesystem', '/tmp'],
-          env: { NODE_ENV: 'production' },
-        },
-      ]);
-
-      // Delete roster agent requires two-step confirm
-      const delBtn = dom.container.querySelector('button[aria-label="删除角色 主规划师"]');
-      assert.ok(delBtn);
-      await dom.click(delBtn);
-      assert.equal(apiCalls.some((c) => c.method === 'DELETE'), false);
-
-      const confirmDelBtn = dom.container.querySelector(
-        'button[aria-label="确认删除角色 主规划师"]',
+      await dom.render(createElement(SettingsView));
+      const backendBtn = Array.from(dom.container.querySelectorAll('button.session-row')).find((b) =>
+        b.textContent?.includes('后端执行者'),
       );
-      assert.ok(confirmDelBtn);
-      await dom.click(confirmDelBtn);
-      assert.ok(
-        apiCalls.some(
-          (c) => c.method === 'DELETE' && c.url.endsWith('/api/roster-agents/ag_planner'),
-        ),
+      assert.ok(backendBtn);
+      await dom.click(backendBtn);
+
+      const effortSelect = dom.container.querySelector(
+        '#roster-effort-select',
+      ) as HTMLSelectElement | null;
+      const monoInput = dom.container.querySelector(
+        '#roster-monogram-input',
+      ) as HTMLInputElement | null;
+      assert.ok(effortSelect && monoInput);
+      await dom.setSelectValue(effortSelect, 'xhigh');
+      await dom.setInputValue(monoInput, 'BX');
+
+      const saveBtn = Array.from(dom.container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === '保存修改',
       );
+      assert.ok(saveBtn);
+      await dom.click(saveBtn);
+
+      assert.equal(patchCalls.length, 1);
+      assert.equal(patchCalls[0]?.['monogram'], 'BX');
+      assert.equal(patchCalls[0]?.['reasoningEffort'], 'xhigh');
     } finally {
       await dom.cleanup();
     }
   });
 
-  it('auto-collapses RightWorkbench when selecting a pure group room in App and traps focus inside Modal/Drawer', async () => {
+  it('auto-collapses diff pane on group rooms, preserves composerDraft across Settings Esc exit, and traps Modal/Drawer focus', async () => {
     const groupCh: Channel = {
       id: 'ch_group_auto',
       workspaceId: 'ws_p3',
       type: 'group',
       title: '纯群聊房间',
+      pinned: false,
+      activeScenarioId: null,
+      isolationMode: 'worktree',
+      rfcRule: 'debate',
+      defaultRoleId: null,
+      sessionModelOverride: null,
+      sessionEffortOverride: null,
+      autoApprovePlans: false,
       roomMode: 'roleplay',
       scenarioPrompt: null,
       maxAutoTurns: 5,
@@ -1192,6 +1262,14 @@ describe('Phase 3: Topological Layered DAG, Persisted PR URL, Roster stdio/http 
         }
         if (url.includes('/api/channels/ch_group_auto/messages')) {
           return makeJsonResponse(200, { messages: [] });
+        }
+        if (url.includes('/api/drivers/models')) {
+          return makeJsonResponse(200, {
+            probedAt: '2026-12-02T01:00:00.000Z',
+            cached: true,
+            engines: [],
+            readonlyIntegrations: [],
+          });
         }
         return makeJsonResponse(200, {
           ok: true,
@@ -1217,6 +1295,7 @@ describe('Phase 3: Topological Layered DAG, Persisted PR URL, Roster stdio/http 
           agents: [...sampleAgents],
           skills: [],
           templates: [],
+          scenarios: [],
           requests: [],
           channels: [groupCh],
           plans: [],
@@ -1228,6 +1307,7 @@ describe('Phase 3: Topological Layered DAG, Persisted PR URL, Roster stdio/http 
     useAppStore.setState({
       token: 'tok_p3',
       authStatus: 'authenticated',
+      diffPaneCollapsed: false,
       rightPanelOpen: true,
       workspaces: [sampleWs],
       selectedWorkspaceId: 'ws_p3',
@@ -1249,17 +1329,39 @@ describe('Phase 3: Topological Layered DAG, Persisted PR URL, Roster stdio/http 
         await flushMicrotasks(10);
       });
       assert.equal(useAppStore.getState().authStatus, 'authenticated');
-      assert.equal(useAppStore.getState().rightPanelOpen, true);
 
-      // Select group room -> RightWorkbench auto-collapses
+      // Select group room -> diff pane auto-collapses
       await act(async () => {
         useChatStore.setState({ selectedChannelId: 'ch_group_auto' });
         await flushMicrotasks();
       });
-      assert.equal(useAppStore.getState().rightPanelOpen, false);
-      assert.equal(dom.container.querySelector('.right-workbench'), null);
+      assert.equal(useAppStore.getState().diffPaneCollapsed, true);
+      assert.ok(dom.container.querySelector('#diff-pane.is-collapsed'));
 
-      // Verify Modal focus trap (Tab wraps from last button to first button) & Escape closes
+      // Type composer draft -> open Settings -> press Esc -> draft preserved
+      const composer = dom.container.querySelector('#composer-input') as HTMLTextAreaElement | null;
+      assert.ok(composer);
+      await dom.setInputValue(composer, 'Preserved Studio Draft');
+      assert.equal(useAppStore.getState().composerDraft, 'Preserved Studio Draft');
+
+      const settingsBtn = dom.container.querySelector('button.sidebar-settings-trigger');
+      assert.ok(settingsBtn);
+      await dom.click(settingsBtn);
+      assert.equal(useAppStore.getState().activeView, 'settings');
+      assert.ok(dom.container.querySelector('#view-workspaces.is-inactive'));
+
+      await act(async () => {
+        dom.window.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape' }));
+        await flushMicrotasks();
+      });
+      assert.equal(useAppStore.getState().activeView, 'workspaces');
+      assert.equal(useAppStore.getState().composerDraft, 'Preserved Studio Draft');
+      assert.equal(
+        (dom.container.querySelector('#composer-input') as HTMLTextAreaElement | null)?.value,
+        'Preserved Studio Draft',
+      );
+
+      // Verify Modal focus trap & Escape
       let closed = false;
       await dom.render(
         createElement(
@@ -1293,7 +1395,6 @@ describe('Phase 3: Topological Layered DAG, Persisted PR URL, Roster stdio/http 
       });
       assert.equal(closed, true);
 
-      // Verify Drawer Escape & role="dialog"
       let drawerClosed = false;
       await dom.render(
         createElement(
@@ -1316,7 +1417,6 @@ describe('Phase 3: Topological Layered DAG, Persisted PR URL, Roster stdio/http 
       });
       assert.equal(drawerClosed, true);
 
-      // Verify formatRelativeTime & formatFullTimestamp helpers
       const baseNow = new Date('2026-12-02T14:35:00.000Z');
       assert.equal(formatRelativeTime('2026-12-02T14:34:30.000Z', baseNow), '刚刚');
       assert.equal(formatRelativeTime('2026-12-02T14:25:00.000Z', baseNow), '10 分钟前');

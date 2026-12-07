@@ -1,9 +1,12 @@
 import {
   type AdapterId,
   AdapterIdSchema,
+  type AgentDomain,
+  AgentDomainSchema,
   DEFAULT_TRUST_MODE,
   EntityIdSchema,
   type McpServerRef,
+  type ReasoningEffort,
   type RosterAgent,
   RosterAgentSchema,
   type TrustMode,
@@ -21,9 +24,13 @@ export interface CreateRosterAgentInput {
   id: string;
   displayName: string;
   avatar?: string | null;
+  monogram?: string | null;
+  domain?: AgentDomain;
+  canDelegate?: boolean;
   specialtySummary?: string;
   adapterId: AdapterId;
   model?: string | null;
+  reasoningEffort?: ReasoningEffort | null;
   personaPrompt?: string;
   skillIds?: string[];
   mcpRefs?: McpServerRef[];
@@ -38,9 +45,13 @@ export interface CreateRosterAgentInput {
 export interface UpdateRosterAgentInput {
   displayName?: string;
   avatar?: string | null;
+  monogram?: string | null;
+  domain?: AgentDomain;
+  canDelegate?: boolean;
   specialtySummary?: string;
   adapterId?: AdapterId;
   model?: string | null;
+  reasoningEffort?: ReasoningEffort | null;
   personaPrompt?: string;
   skillIds?: string[];
   mcpRefs?: McpServerRef[];
@@ -52,8 +63,8 @@ export interface UpdateRosterAgentInput {
 }
 
 const SELECT_ROSTER_AGENT_COLUMNS = `
-  id, display_name, avatar, specialty_summary, adapter_id, model,
-  persona_prompt, skill_ids_json, mcp_refs_json, default_trust_mode,
+  id, display_name, avatar, monogram, domain, can_delegate, specialty_summary, adapter_id, model,
+  reasoning_effort, persona_prompt, skill_ids_json, mcp_refs_json, default_trust_mode,
   memo_path, is_builtin_preset, enabled, created_at, updated_at
 `;
 
@@ -62,9 +73,13 @@ function mapRosterAgentRow(row: Record<string, unknown>): RosterAgent {
     id: expectString(row['id'], 'id'),
     displayName: expectString(row['display_name'], 'display_name'),
     avatar: expectNullableString(row['avatar'], 'avatar'),
+    monogram: expectNullableString(row['monogram'], 'monogram'),
+    domain: expectString(row['domain'], 'domain'),
+    canDelegate: fromSqliteBool(row['can_delegate'], 'can_delegate'),
     specialtySummary: expectString(row['specialty_summary'], 'specialty_summary'),
     adapterId: expectString(row['adapter_id'], 'adapter_id'),
     model: expectNullableString(row['model'], 'model'),
+    reasoningEffort: expectNullableString(row['reasoning_effort'], 'reasoning_effort'),
     personaPrompt: expectString(row['persona_prompt'], 'persona_prompt'),
     skillIds: parseJsonColumn<unknown>(row['skill_ids_json'], 'skill_ids_json'),
     mcpRefs: parseJsonColumn<unknown>(row['mcp_refs_json'], 'mcp_refs_json'),
@@ -86,9 +101,13 @@ export class RosterAgentsRepository {
       id: input.id,
       displayName: input.displayName,
       avatar: input.avatar ?? null,
+      monogram: input.monogram ?? null,
+      domain: input.domain ?? 'engineering',
+      canDelegate: input.canDelegate ?? false,
       specialtySummary: input.specialtySummary ?? '',
       adapterId: input.adapterId,
       model: input.model ?? null,
+      reasoningEffort: input.reasoningEffort ?? null,
       personaPrompt: input.personaPrompt ?? '',
       skillIds: input.skillIds ?? [],
       mcpRefs: input.mcpRefs ?? [],
@@ -102,16 +121,20 @@ export class RosterAgentsRepository {
 
     this.store.run(
       `INSERT INTO roster_agents (
-        id, display_name, avatar, specialty_summary, adapter_id, model,
-        persona_prompt, skill_ids_json, mcp_refs_json, default_trust_mode,
+        id, display_name, avatar, monogram, domain, can_delegate, specialty_summary, adapter_id, model,
+        reasoning_effort, persona_prompt, skill_ids_json, mcp_refs_json, default_trust_mode,
         memo_path, is_builtin_preset, enabled, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       parsed.id,
       parsed.displayName,
       parsed.avatar,
+      parsed.monogram,
+      parsed.domain,
+      toSqliteBool(parsed.canDelegate),
       parsed.specialtySummary,
       parsed.adapterId,
       parsed.model,
+      parsed.reasoningEffort,
       parsed.personaPrompt,
       JSON.stringify(parsed.skillIds),
       JSON.stringify(parsed.mcpRefs),
@@ -134,7 +157,7 @@ export class RosterAgentsRepository {
     return row === null ? null : mapRosterAgentRow(row);
   }
 
-  list(options?: { enabledOnly?: boolean; adapterId?: AdapterId }): RosterAgent[] {
+  list(options?: { enabledOnly?: boolean; adapterId?: AdapterId; domain?: AgentDomain }): RosterAgent[] {
     const clauses: string[] = [];
     const params: Array<string | number> = [];
     if (options?.enabledOnly) {
@@ -143,6 +166,10 @@ export class RosterAgentsRepository {
     if (options?.adapterId !== undefined) {
       clauses.push('adapter_id = ?');
       params.push(AdapterIdSchema.parse(options.adapterId));
+    }
+    if (options?.domain !== undefined) {
+      clauses.push('domain = ?');
+      params.push(AgentDomainSchema.parse(options.domain));
     }
     const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
     const rows = this.store.queryAll<Record<string, unknown>>(
@@ -163,11 +190,17 @@ export class RosterAgentsRepository {
         ...existing,
         ...(patch.displayName !== undefined ? { displayName: patch.displayName } : {}),
         ...(patch.avatar !== undefined ? { avatar: patch.avatar } : {}),
+        ...(patch.monogram !== undefined ? { monogram: patch.monogram } : {}),
+        ...(patch.domain !== undefined ? { domain: patch.domain } : {}),
+        ...(patch.canDelegate !== undefined ? { canDelegate: patch.canDelegate } : {}),
         ...(patch.specialtySummary !== undefined
           ? { specialtySummary: patch.specialtySummary }
           : {}),
         ...(patch.adapterId !== undefined ? { adapterId: patch.adapterId } : {}),
         ...(patch.model !== undefined ? { model: patch.model } : {}),
+        ...(patch.reasoningEffort !== undefined
+          ? { reasoningEffort: patch.reasoningEffort }
+          : {}),
         ...(patch.personaPrompt !== undefined ? { personaPrompt: patch.personaPrompt } : {}),
         ...(patch.skillIds !== undefined ? { skillIds: patch.skillIds } : {}),
         ...(patch.mcpRefs !== undefined ? { mcpRefs: patch.mcpRefs } : {}),
@@ -182,15 +215,20 @@ export class RosterAgentsRepository {
 
       this.store.run(
         `UPDATE roster_agents
-         SET display_name = ?, avatar = ?, specialty_summary = ?, adapter_id = ?, model = ?,
+         SET display_name = ?, avatar = ?, monogram = ?, domain = ?, can_delegate = ?,
+             specialty_summary = ?, adapter_id = ?, model = ?, reasoning_effort = ?,
              persona_prompt = ?, skill_ids_json = ?, mcp_refs_json = ?, default_trust_mode = ?,
              memo_path = ?, is_builtin_preset = ?, enabled = ?, updated_at = ?
          WHERE id = ?`,
         merged.displayName,
         merged.avatar,
+        merged.monogram,
+        merged.domain,
+        toSqliteBool(merged.canDelegate),
         merged.specialtySummary,
         merged.adapterId,
         merged.model,
+        merged.reasoningEffort,
         merged.personaPrompt,
         JSON.stringify(merged.skillIds),
         JSON.stringify(merged.mcpRefs),

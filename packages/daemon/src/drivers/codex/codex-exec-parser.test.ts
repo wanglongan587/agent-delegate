@@ -109,6 +109,78 @@ describe('codex-exec-parser (pure)', () => {
     state = parsed2.state;
     assert.equal(state.terminal, null);
   });
+
+  it('AD-17: detects permission/sandbox denial on mutating tools while ignoring benign ENOENT failures', () => {
+    // 1. Real Codex exec sandbox/approval rejection: command_execution status=failed, exit_code=null, empty output
+    let deniedNullExit = createCodexExecState();
+    for (const raw of [
+      JSON.stringify({ type: 'thread.started', thread_id: 'thr_ad17_1' }),
+      JSON.stringify({ type: 'turn.started' }),
+      JSON.stringify({
+        type: 'item.completed',
+        item: { id: 'cmd_1', type: 'command_execution', command: 'echo hi > out.txt', aggregated_output: '', exit_code: null, status: 'failed' },
+      }),
+      JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 10, output_tokens: 5 } }),
+    ]) {
+      deniedNullExit = parseCodexExecLine(raw, deniedNullExit, F, CTX).state;
+    }
+    assert.equal(deniedNullExit.terminal, 'completed');
+    assert.ok(deniedNullExit.permissionDeniedError !== null);
+    assert.match(deniedNullExit.permissionDeniedError!, /permission\/sandbox denial/i);
+
+    // 2. Explicit permission/sandbox error with exit_code=1
+    let deniedMsg = createCodexExecState();
+    deniedMsg = parseCodexExecLine(
+      JSON.stringify({
+        type: 'item.completed',
+        item: {
+          id: 'cmd_2',
+          type: 'command_execution',
+          command: 'touch out.txt',
+          aggregated_output: 'touch: cannot touch out.txt: Read-only file system',
+          exit_code: 1,
+          status: 'failed',
+        },
+      }),
+      deniedMsg,
+      F,
+      CTX,
+    ).state;
+    assert.ok(deniedMsg.permissionDeniedError !== null);
+
+    // 3. file_change declined
+    let fileDeclined = createCodexExecState();
+    fileDeclined = parseCodexExecLine(
+      JSON.stringify({
+        type: 'item.completed',
+        item: { id: 'fc_1', type: 'file_change', changes: [{ path: 'a.txt', kind: 'add' }], status: 'declined' },
+      }),
+      fileDeclined,
+      F,
+      CTX,
+    ).state;
+    assert.ok(fileDeclined.permissionDeniedError !== null);
+
+    // 4. Benign read probe ENOENT with exit_code=1 -> permissionDeniedError stays null
+    let benignEnoent = createCodexExecState();
+    benignEnoent = parseCodexExecLine(
+      JSON.stringify({
+        type: 'item.completed',
+        item: {
+          id: 'cmd_read',
+          type: 'command_execution',
+          command: 'cat missing.txt',
+          aggregated_output: 'cat: missing.txt: No such file or directory',
+          exit_code: 1,
+          status: 'failed',
+        },
+      }),
+      benignEnoent,
+      F,
+      CTX,
+    ).state;
+    assert.equal(benignEnoent.permissionDeniedError, null);
+  });
 });
 
 describe('codex-test-fixtures (exec line builder)', () => {

@@ -43,18 +43,29 @@ const HOST_LEAKING_ENV_KEYS = [
   'FAKE_CLI_SCENARIO_FILE',
   'AGENT_DELEGATE_DAEMON_TOKEN',
   'DAEMON_TOKEN',
+  'AGENT_DELEGATE_AUTO_SCAN_NATIVE_SESSIONS',
 ] as const;
 
-/** Builds an isolated env: private HOME + TMPDIR, all four `AGENT_DELEGATE_*_BIN` → fake CLIs. */
+/** Builds an isolated env: private HOME/USERPROFILE + APPDATA/LOCALAPPDATA/XDG_DATA_HOME + TMPDIR, all four `AGENT_DELEGATE_*_BIN` → fake CLIs. */
 export function makeIsolatedEnv(prefix: string, extra: NodeJS.ProcessEnv = {}): IsolatedEnv {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   const home = path.join(tmp, 'home');
   const tmpDir = path.join(tmp, 'tmp');
+  const appData = path.join(home, 'AppData', 'Roaming');
+  const localAppData = path.join(home, 'AppData', 'Local');
+  const xdgDataHome = path.join(home, '.local', 'share');
   fs.mkdirSync(home, { recursive: true });
   fs.mkdirSync(tmpDir, { recursive: true });
+  fs.mkdirSync(appData, { recursive: true });
+  fs.mkdirSync(localAppData, { recursive: true });
+  fs.mkdirSync(xdgDataHome, { recursive: true });
   const env: NodeJS.ProcessEnv = {
     PATH: process.env['PATH'] ?? '',
     HOME: home,
+    USERPROFILE: home,
+    APPDATA: appData,
+    LOCALAPPDATA: localAppData,
+    XDG_DATA_HOME: xdgDataHome,
     TMPDIR: tmpDir,
     TMP: tmpDir,
     TEMP: tmpDir,
@@ -226,5 +237,5 @@ export async function waitForNewRunId(handle: RunningDaemonHandle, exclude: read
 }
 
 export async function cleanupDir(dir: string): Promise<void> {
-  await fs.promises.rm(dir, { recursive: true, force: true });
+  await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 15, retryDelay: 100 });
 }

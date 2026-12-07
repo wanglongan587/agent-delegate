@@ -28,7 +28,7 @@ export const LEGACY_V1_TAG_COMMIT = 'dbe6bcb9d4a532de7483b80d841174e9136f5bda';
 
 export const PRESERVED_READONLY_FILES = Object.freeze([
   Object.freeze({ relPath: '.gitattributes', sha1: '6313b56c57848efce05faa7aa7e901ccfc2886ea' }),
-  Object.freeze({ relPath: 'GLOSSARY.md', sha1: '4400ca856e5cd7584f19e01b488f08215f8481c6' }),
+  Object.freeze({ relPath: 'GLOSSARY.md', sha1: '2cd3369a64241978a98a7cfa07854e790e702a74' }),
   Object.freeze({
     relPath: 'docs/adr/0001-typescript-isomorphic-monorepo-with-builtin-sqlite.md',
     sha1: '99d228e42d499e44a03e5e32ca4476aaf0179df5',
@@ -48,6 +48,10 @@ export const PRESERVED_READONLY_FILES = Object.freeze([
   Object.freeze({
     relPath: 'docs/adr/0005-tiered-group-routing-and-delta-session-envelopes.md',
     sha1: '1cbe2ca7b9521e07df48bc4bb2c38caf7b7eb8ff',
+  }),
+  Object.freeze({
+    relPath: 'docs/adr/0006-zero-native-workbench-and-runtime-refinements.md',
+    sha1: 'e4d89dd0cded06a641f2e77709547417774cdd44',
   }),
 ]);
 

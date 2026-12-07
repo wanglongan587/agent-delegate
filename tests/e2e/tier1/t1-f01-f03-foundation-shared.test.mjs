@@ -19,31 +19,38 @@ import {
   runSharedContractProbe,
 } from '../harness/index.mjs';
 
+const PNPM_CMD = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
+const PNPM_SPAWN_OPTS = process.platform === 'win32' ? { shell: true } : {};
+
 function readJson(relPath) {
   return JSON.parse(fs.readFileSync(path.join(REPO_ROOT, relPath), 'utf8'));
 }
 
 describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => {
-  describe('[T1][F1] Pure pnpm 3-Package Monorepo & Preservation', () => {
-    it('[T1][F1] F1-T1-01: discovers exact 3 workspace packages (@agent-delegate/shared, daemon, web)', () => {
+  describe('[T1][F1] Pure pnpm Workspace Monorepo & Preservation', () => {
+    it('[T1][F1] F1-T1-01: discovers workspace packages (@agent-delegate/shared, daemon, web, desktop)', () => {
       const wsYamlPath = path.join(REPO_ROOT, 'pnpm-workspace.yaml');
       assert.equal(fs.existsSync(wsYamlPath), true, 'pnpm-workspace.yaml must exist');
       const wsYaml = fs.readFileSync(wsYamlPath, 'utf8');
       assert.match(wsYaml, /packages/, 'pnpm-workspace.yaml must declare packages');
 
-      const res = spawnSync('pnpm', ['-r', 'list', '--json', '--depth', '-1'], {
+      const res = spawnSync(PNPM_CMD, ['-r', 'list', '--json', '--depth', '-1'], {
         cwd: REPO_ROOT,
         encoding: 'utf8',
         timeout: 30_000,
+        ...PNPM_SPAWN_OPTS,
       });
       assert.equal(res.status, 0, `pnpm -r list failed: ${res.stderr}`);
       const list = JSON.parse(res.stdout);
-      assert.ok(Array.isArray(list) && list.length >= 3, 'Expected workspace package list');
+      assert.ok(Array.isArray(list) && list.length >= 4, 'Expected workspace package list (>= 4 packages)');
 
-      const byName = new Map(list.map((pkg) => [pkg.name, path.relative(REPO_ROOT, pkg.path)]));
+      const byName = new Map(
+        list.map((pkg) => [pkg.name, path.relative(REPO_ROOT, pkg.path).replace(/\\/g, '/')])
+      );
       assert.equal(byName.get('@agent-delegate/shared'), 'packages/shared');
       assert.equal(byName.get('@agent-delegate/daemon'), 'packages/daemon');
       assert.equal(byName.get('@agent-delegate/web'), 'packages/web');
+      assert.equal(byName.get('@agent-delegate/desktop'), 'packages/desktop');
     });
 
     it('[T1][F1] F1-T1-02: enforces Node >= 22.19 engine, TypeScript ~5.9.3 (<6.0.0), and strict tsconfig', () => {
@@ -58,10 +65,11 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
         '';
       assert.match(String(tsSpec), /^~?5\.9\./, `Expected TypeScript ~5.9.x, got "${tsSpec}"`);
 
-      const tscRes = spawnSync('pnpm', ['exec', 'tsc', '--version'], {
+      const tscRes = spawnSync(PNPM_CMD, ['exec', 'tsc', '--version'], {
         cwd: REPO_ROOT,
         encoding: 'utf8',
         timeout: 20_000,
+        ...PNPM_SPAWN_OPTS,
       });
       assert.equal(tscRes.status, 0, `pnpm exec tsc --version failed: ${tscRes.stderr}`);
       assert.match(tscRes.stdout.trim(), /^Version 5\.9\.\d+$/);
@@ -72,10 +80,11 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
 
     it('[T1][F1] F1-T1-03: executes canonical pnpm -r typecheck, build, and test pipeline cleanly', () => {
       for (const cmd of ['typecheck', 'build', 'test']) {
-        const res = spawnSync('pnpm', ['-r', cmd], {
+        const res = spawnSync(PNPM_CMD, ['-r', cmd], {
           cwd: REPO_ROOT,
           encoding: 'utf8',
           timeout: 180_000,
+          ...PNPM_SPAWN_OPTS,
         });
         assert.equal(
           res.status,
@@ -318,8 +327,17 @@ describe('[T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)', () => 
       const sharedPkg = readJson('packages/shared/package.json');
       const daemonPkg = readJson('packages/daemon/package.json');
 
-      assert.match(String(sharedPkg.scripts?.test || ''), /--test/);
-      assert.match(String(daemonPkg.scripts?.test || ''), /--test/);
+      const sharedTest = String(sharedPkg.scripts?.test || '');
+      const daemonTest = String(daemonPkg.scripts?.test || '');
+      assert.match(sharedTest, /--test|run-tests\.mjs/);
+      assert.match(daemonTest, /--test|run-tests\.mjs/);
+
+      if (sharedTest.includes('run-tests.mjs') || daemonTest.includes('run-tests.mjs')) {
+        const runnerPath = path.join(REPO_ROOT, 'scripts/run-tests.mjs');
+        assert.equal(fs.existsSync(runnerPath), true, 'scripts/run-tests.mjs must exist');
+        const runnerSrc = fs.readFileSync(runnerPath, 'utf8');
+        assert.match(runnerSrc, /'--test'|"--test"/, 'scripts/run-tests.mjs must invoke node --test');
+      }
 
       for (const pkg of [sharedPkg, daemonPkg, readJson('package.json')]) {
         const deps = { ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) };

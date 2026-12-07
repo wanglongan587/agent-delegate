@@ -581,12 +581,7 @@ describe('[T2] Security, Boundary & Failure Tests for State Root, SQLite & Super
         assert.ok(entries.length >= 1, 'Expected state.sqlite* files in stateDir');
         for (const name of entries) {
           const full = path.join(daemon.stateDir, name);
-          const stat = fs.statSync(full);
-          assert.equal(
-            stat.mode & 0o002,
-            0,
-            `SQLite file ${name} must never be world-writable`
-          );
+          assertNoGroupOrWorldBits(full, `SQLite file ${name}`);
         }
       });
     });
@@ -630,7 +625,7 @@ setInterval(() => {}, 1000);
         daemon = await startDaemon({
           stateDir: world.stateDir,
           fakeHome: world.fakeHome,
-          supervisorBackend: 'subreaper',
+          supervisorBackend: process.platform === 'linux' ? 'subreaper' : 'process_group',
           binOverrides: { pi: customPi },
           tracker: world.tracker,
         });
@@ -652,9 +647,13 @@ setInterval(() => {}, 1000);
         const { parentPid, grandchildPid } = JSON.parse(fs.readFileSync(gcInfoPath, 'utf8'));
         world.tracker.trackPid(grandchildPid, grandchildPid, 'safety-net-grandchild');
 
-        const gcStat = readProcStat(grandchildPid);
-        assert.ok(gcStat, 'Grandchild must be alive before abort');
-        assert.equal(gcStat.sid, grandchildPid, 'Grandchild must be a detached setsid() session leader');
+        if (process.platform === 'linux') {
+          const gcStat = readProcStat(grandchildPid);
+          assert.ok(gcStat, 'Grandchild must be alive before abort');
+          assert.equal(gcStat.sid, grandchildPid, 'Grandchild must be a detached setsid() session leader');
+        } else {
+          assert.equal(isProcessAlive(grandchildPid), true, 'Grandchild must be alive before abort');
+        }
 
         const abortRes = await daemon.http.abortDriverRun(runId);
         assert.equal(abortRes.status, 200);
@@ -663,7 +662,7 @@ setInterval(() => {}, 1000);
           () => isProcessFullyReaped(parentPid) && isProcessFullyReaped(grandchildPid),
           {
             timeoutMs: 8_000,
-            message: `subreaper failed to SIGKILL & waitpid setsid grandchild ${grandchildPid}`,
+            message: `supervisor failed to SIGKILL & reap grandchild ${grandchildPid}`,
           }
         );
 
@@ -676,6 +675,20 @@ setInterval(() => {}, 1000);
 
     it('[T2][F6] F6-T2-02: reaps lingering background setsid() + SIGTERM-ignoring grandchild on natural parent exit 0', async () => {
       const world = createTestWorld({ label: 'f6-orphan-natural' });
+      if (process.platform !== 'linux') {
+        try {
+          const fail = await expectDaemonStartupFailure({
+            stateDir: world.stateDir,
+            fakeHome: world.fakeHome,
+            supervisorBackend: 'subreaper',
+            tracker: world.tracker,
+          });
+          assert.match(`${fail.stderr}\n${fail.stdout}`, /subreaper|Linux-only/i);
+        } finally {
+          await world.cleanup();
+        }
+        return;
+      }
       const gcInfoPath = path.join(world.rootDir, 'grandchild-natural.json');
 
       const customPi = world.writeCliStub(

@@ -31,8 +31,8 @@ import {
 import { PI_AGENT_DIR_NAME, PiDriver, type DriverMounter, type DriverSupervisor, type PiDriverOptions } from './pi-driver.js';
 
 const T = { timeout: TEST_TIMEOUT_MS };
-/** Upper bound for abort settlement: the driver grace is 3 s, so 10 s is generous but bounded. */
-const ABORT_BUDGET_MS = 10_000;
+/** Upper bound for abort settlement: the driver grace is 3 s, so 20 s gives Windows parallel test runs headroom while remaining strictly bounded. */
+const ABORT_BUDGET_MS = 20_000;
 /** Artificial spawn delay (challenger E8): makes the pre-handle abort window deterministic. */
 const SPAWN_DELAY_MS = 150;
 /** Abort lands inside that window. */

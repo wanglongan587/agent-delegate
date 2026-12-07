@@ -7,7 +7,9 @@ export interface ResolvedSpawnTarget {
 }
 
 const DEFAULT_WIN32_PATHEXT = ['.EXE', '.CMD', '.BAT', '.COM'];
+const NON_SHEBANG_WIN32_EXTS = new Set(['.exe', '.cmd', '.bat', '.ps1', '.com']);
 const MAX_CMD_SHIM_BYTES = 16 * 1024;
+const MAX_SHEBANG_READ_BYTES = 512;
 
 function isExistingFile(filePath: string): boolean {
   try {
@@ -162,12 +164,74 @@ export function unwrapWin32CmdShim(
     }
   }
 
+  // Pattern 3: direct node wrapper shim -> "C:\...\node.exe" "D:\...\script" %*
+  const directNodeShimMatch = content.match(/"([^"]+)"\s+"([^"]+)"\s+%\*/);
+  if (directNodeShimMatch?.[1] && directNodeShimMatch?.[2]) {
+    const shimExe = directNodeShimMatch[1];
+    const scriptPath = directNodeShimMatch[2];
+    if (
+      path.basename(shimExe).toLowerCase().startsWith('node') &&
+      isExistingFile(shimExe) &&
+      isExistingFile(scriptPath)
+    ) {
+      return {
+        command: shimExe,
+        args: [scriptPath, ...args],
+      };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Unwraps extensionless Node.js shebang scripts (`#!/usr/bin/env node`) on Windows into
+ * `[nodeExecPath, [scriptPath, ...args]]` so `shell: false` execution works without `.cmd` shims.
+ */
+export function unwrapWin32NodeShebang(
+  targetPath: string,
+  args: readonly string[],
+  nodeExecPath: string = process.execPath,
+): ResolvedSpawnTarget | null {
+  const ext = path.extname(targetPath).toLowerCase();
+  if (NON_SHEBANG_WIN32_EXTS.has(ext) || !isExistingFile(targetPath)) {
+    return null;
+  }
+
+  let fd: number | null = null;
+  try {
+    fd = fs.openSync(targetPath, 'r');
+    const buf = Buffer.alloc(MAX_SHEBANG_READ_BYTES);
+    const bytesRead = fs.readSync(fd, buf, 0, MAX_SHEBANG_READ_BYTES, 0);
+    if (bytesRead <= 0) {
+      return null;
+    }
+    const firstLine = buf.subarray(0, bytesRead).toString('utf8').split(/\r?\n/, 1)[0]?.trim() ?? '';
+    if (firstLine === '#!/usr/bin/env node' || /^#!\/usr\/bin\/env(?:\s+-S)?\s+node(?:\s|$)/.test(firstLine)) {
+      return {
+        command: nodeExecPath,
+        args: [targetPath, ...args],
+      };
+    }
+  } catch {
+    return null;
+  } finally {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        // Ignore close errors.
+      }
+    }
+  }
+
   return null;
 }
 
 /**
  * Resolves a command + argv pair for `shell: false` execution.
- * No-op on POSIX platforms; on `win32`, resolves `PATH` + `PATHEXT` and unwraps npm `.cmd` shims.
+ * No-op on POSIX platforms; on `win32`, resolves `PATH` + `PATHEXT`, unwraps `.cmd` shims,
+ * and unwraps `#!/usr/bin/env node` extensionless scripts.
  */
 export function resolveSpawnTarget(
   command: string,
@@ -182,6 +246,10 @@ export function resolveSpawnTarget(
   const unwrapped = unwrapWin32CmdShim(resolvedPath, args);
   if (unwrapped !== null) {
     return unwrapped;
+  }
+  const shebangUnwrapped = unwrapWin32NodeShebang(resolvedPath, args, process.execPath);
+  if (shebangUnwrapped !== null) {
+    return shebangUnwrapped;
   }
   return { command: resolvedPath, args };
 }

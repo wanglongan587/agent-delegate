@@ -5,12 +5,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { writeDaemonInfo } from '../config/daemon-info.js';
-import { initializeStateRoot } from '../config/index.js';
+import { initializeStateRoot, isPosixPlatform } from '../config/index.js';
 import { makeIsolatedEnv, startM5Daemon } from '../server/m5-test-fixture.js';
 import { M5_CLI_COMMANDS } from './commands/m5.js';
-import { resolveBrowserLaunchCommand } from './commands/ui.js';
+import { resolveBrowserLaunchCommand, resolveDesktopExecutablePath } from './commands/ui.js';
 import { runCli } from './main.js';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -80,8 +80,8 @@ describe('W2-M6 agent-delegate ui CLI Command Suite', () => {
             return nextResolve(specifier, ctx);
           },
         });
-        await import(${JSON.stringify(uiModulePath)});
-        await import(${JSON.stringify(m5ModulePath)});
+        await import(${JSON.stringify(pathToFileURL(uiModulePath).href)});
+        await import(${JSON.stringify(pathToFileURL(m5ModulePath).href)});
         console.log('UI_SQLITE_FREE_OK');
         `,
       ],
@@ -255,15 +255,17 @@ describe('W2-M6 agent-delegate ui CLI Command Suite', () => {
     const handle = await startM5Daemon(iso);
     const captureFile = path.join(iso.tmp, 'opened-urls.log');
     const fakeBrowserPath = path.join(iso.tmp, 'fake-browser.sh');
-    fs.writeFileSync(
-      fakeBrowserPath,
-      `#!/bin/sh\nprintf '%s\\n' "$1" >> ${JSON.stringify(captureFile)}\n`,
-      { mode: 0o755 },
-    );
+    if (isPosixPlatform()) {
+      fs.writeFileSync(
+        fakeBrowserPath,
+        `#!/bin/sh\nprintf '%s\\n' "$1" >> ${JSON.stringify(captureFile)}\n`,
+        { mode: 0o755 },
+      );
+    }
 
     const browserEnv: NodeJS.ProcessEnv = {
       ...iso.env,
-      BROWSER: fakeBrowserPath,
+      ...(isPosixPlatform() ? { BROWSER: fakeBrowserPath } : { AGENT_DELEGATE_NO_BROWSER: '1' }),
     };
 
     try {
@@ -289,7 +291,7 @@ describe('W2-M6 agent-delegate ui CLI Command Suite', () => {
       assert.equal(JSON.parse(jsonRes.stdout).url, expectedUrl);
       assert.equal(fs.existsSync(captureFile), false);
 
-      // 3. Default `ui` invokes BROWSER with exact #token= URL
+      // 3. Default `ui` invokes BROWSER with exact #token= URL on POSIX (and prints cleanly on win32)
       const defaultRes = await runCliInMemory(
         ['ui', '--state-dir', handle.paths.stateDir],
         browserEnv,
@@ -298,13 +300,80 @@ describe('W2-M6 agent-delegate ui CLI Command Suite', () => {
       assert.equal(defaultRes.stderr, '');
       assert.equal(defaultRes.stdout.trim(), expectedUrl);
 
-      // Wait briefly for detached script to flush URL to captureFile
-      const deadline = Date.now() + 3000;
-      while (!fs.existsSync(captureFile) && Date.now() < deadline) {
-        await new Promise((r) => setTimeout(r, 25));
+      if (isPosixPlatform()) {
+        // Wait briefly for detached script to flush URL to captureFile
+        const deadline = Date.now() + 3000;
+        while (!fs.existsSync(captureFile) && Date.now() < deadline) {
+          await new Promise((r) => setTimeout(r, 25));
+        }
+        assert.equal(fs.existsSync(captureFile), true, 'Expected default ui command to launch BROWSER');
+        assert.equal(fs.readFileSync(captureFile, 'utf8').trim(), expectedUrl);
       }
-      assert.equal(fs.existsSync(captureFile), true, 'Expected default ui command to launch BROWSER');
-      assert.equal(fs.readFileSync(captureFile, 'utf8').trim(), expectedUrl);
+
+      // 4. Desktop binary resolution respects CI / NODE_TEST_CONTEXT / NO_BROWSER / BROWSER and resolves AGENT_DELEGATE_DESKTOP_BIN
+      const fakeDesktopBin = path.join(iso.tmp, 'fake-desktop-bin');
+      fs.writeFileSync(fakeDesktopBin, 'stub', 'utf8');
+      assert.equal(
+        resolveDesktopExecutablePath('win32', { AGENT_DELEGATE_DESKTOP_BIN: fakeDesktopBin }),
+        fakeDesktopBin,
+      );
+      assert.equal(
+        resolveDesktopExecutablePath('win32', {
+          AGENT_DELEGATE_DESKTOP_BIN: fakeDesktopBin,
+          CI: 'true',
+        }),
+        null,
+      );
+      assert.equal(
+        resolveDesktopExecutablePath('win32', {
+          AGENT_DELEGATE_DESKTOP_BIN: fakeDesktopBin,
+          NODE_TEST_CONTEXT: 'child-v8',
+        }),
+        null,
+      );
+      assert.equal(
+        resolveDesktopExecutablePath('win32', {
+          AGENT_DELEGATE_DESKTOP_BIN: fakeDesktopBin,
+          AGENT_DELEGATE_NO_BROWSER: '1',
+        }),
+        null,
+      );
+      assert.equal(
+        resolveDesktopExecutablePath('win32', {
+          AGENT_DELEGATE_DESKTOP_BIN: fakeDesktopBin,
+          BROWSER: '/usr/bin/firefox',
+        }),
+        null,
+      );
+      assert.equal(
+        resolveDesktopExecutablePath('win32', {
+          AGENT_DELEGATE_DESKTOP_BIN: path.join(iso.tmp, 'missing-bin'),
+        }),
+        null,
+      );
+
+      // Standard win32 install path detection via LOCALAPPDATA (including POSIX-style paths in Linux CI)
+      const fakeLocalAppData = path.join(iso.tmp, 'local-app-data');
+      const winExeDir = path.join(fakeLocalAppData, 'agent-delegate');
+      fs.mkdirSync(winExeDir, { recursive: true });
+      const winExePath = path.join(winExeDir, 'agent-delegate.exe');
+      fs.writeFileSync(winExePath, 'exe-stub', 'utf8');
+      assert.equal(
+        resolveDesktopExecutablePath('win32', { LOCALAPPDATA: fakeLocalAppData }),
+        winExePath,
+      );
+      if (isPosixPlatform()) {
+        assert.equal(
+          resolveDesktopExecutablePath('win32', {
+            LOCALAPPDATA: fakeLocalAppData.split(path.sep).join('/'),
+          }),
+          winExePath,
+        );
+      }
+      assert.equal(
+        resolveDesktopExecutablePath('linux', { LOCALAPPDATA: fakeLocalAppData }),
+        null,
+      );
     } finally {
       await handle.shutdown();
       fs.rmSync(iso.tmp, { recursive: true, force: true });

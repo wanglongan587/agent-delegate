@@ -3,6 +3,7 @@ import {
   EntityIdSchema,
   type TrustMode,
   type Workspace,
+  type WorkspaceKind,
   WorkspaceSchema,
 } from '@agent-delegate/shared';
 import {
@@ -15,10 +16,12 @@ import {
 export interface CreateWorkspaceInput {
   id: string;
   name: string;
+  kind?: WorkspaceKind;
   repoPath?: string | null;
   defaultBranch?: string | null;
   defaultTrustMode?: TrustMode;
   worktreeInitHook?: string | null;
+  worktreeInclude?: string[];
   memoryPath?: string | null;
   linkedRepoDocPaths?: string[];
   createdAt?: string;
@@ -27,18 +30,20 @@ export interface CreateWorkspaceInput {
 
 export interface UpdateWorkspaceInput {
   name?: string;
+  kind?: WorkspaceKind;
   repoPath?: string | null;
   defaultBranch?: string | null;
   defaultTrustMode?: TrustMode;
   worktreeInitHook?: string | null;
+  worktreeInclude?: string[];
   memoryPath?: string | null;
   linkedRepoDocPaths?: string[];
   updatedAt?: string;
 }
 
 const SELECT_WORKSPACE_COLUMNS = `
-  id, name, repo_path, default_branch, default_trust_mode,
-  worktree_init_hook, memory_path, linked_repo_doc_paths_json,
+  id, name, kind, repo_path, default_branch, default_trust_mode,
+  worktree_init_hook, worktree_include_json, memory_path, linked_repo_doc_paths_json,
   created_at, updated_at
 `;
 
@@ -46,10 +51,15 @@ function mapWorkspaceRow(row: Record<string, unknown>): Workspace {
   return WorkspaceSchema.parse({
     id: expectString(row['id'], 'id'),
     name: expectString(row['name'], 'name'),
+    kind: expectString(row['kind'], 'kind'),
     repoPath: expectNullableString(row['repo_path'], 'repo_path'),
     defaultBranch: expectNullableString(row['default_branch'], 'default_branch'),
     defaultTrustMode: expectString(row['default_trust_mode'], 'default_trust_mode'),
     worktreeInitHook: expectNullableString(row['worktree_init_hook'], 'worktree_init_hook'),
+    worktreeInclude: parseJsonColumn<unknown>(
+      row['worktree_include_json'],
+      'worktree_include_json',
+    ),
     memoryPath: expectNullableString(row['memory_path'], 'memory_path'),
     linkedRepoDocPaths: parseJsonColumn<unknown>(
       row['linked_repo_doc_paths_json'],
@@ -65,13 +75,16 @@ export class WorkspacesRepository {
 
   create(input: CreateWorkspaceInput): Workspace {
     const now = new Date().toISOString();
+    const repoPath = input.repoPath ?? null;
     const parsed = WorkspaceSchema.parse({
       id: input.id,
       name: input.name,
-      repoPath: input.repoPath ?? null,
+      kind: input.kind ?? (repoPath === null ? 'virtual' : 'git'),
+      repoPath,
       defaultBranch: input.defaultBranch ?? null,
       defaultTrustMode: input.defaultTrustMode ?? DEFAULT_TRUST_MODE,
       worktreeInitHook: input.worktreeInitHook ?? null,
+      worktreeInclude: input.worktreeInclude ?? [],
       memoryPath: input.memoryPath ?? null,
       linkedRepoDocPaths: input.linkedRepoDocPaths ?? [],
       createdAt: input.createdAt ?? now,
@@ -80,16 +93,18 @@ export class WorkspacesRepository {
 
     this.store.run(
       `INSERT INTO workspaces (
-        id, name, repo_path, default_branch, default_trust_mode,
-        worktree_init_hook, memory_path, linked_repo_doc_paths_json,
+        id, name, kind, repo_path, default_branch, default_trust_mode,
+        worktree_init_hook, worktree_include_json, memory_path, linked_repo_doc_paths_json,
         created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       parsed.id,
       parsed.name,
+      parsed.kind,
       parsed.repoPath,
       parsed.defaultBranch,
       parsed.defaultTrustMode,
       parsed.worktreeInitHook,
+      JSON.stringify(parsed.worktreeInclude),
       parsed.memoryPath,
       JSON.stringify(parsed.linkedRepoDocPaths),
       parsed.createdAt,
@@ -124,6 +139,7 @@ export class WorkspacesRepository {
       const merged = WorkspaceSchema.parse({
         ...existing,
         ...(patch.name !== undefined ? { name: patch.name } : {}),
+        ...(patch.kind !== undefined ? { kind: patch.kind } : {}),
         ...(patch.repoPath !== undefined ? { repoPath: patch.repoPath } : {}),
         ...(patch.defaultBranch !== undefined ? { defaultBranch: patch.defaultBranch } : {}),
         ...(patch.defaultTrustMode !== undefined
@@ -131,6 +147,9 @@ export class WorkspacesRepository {
           : {}),
         ...(patch.worktreeInitHook !== undefined
           ? { worktreeInitHook: patch.worktreeInitHook }
+          : {}),
+        ...(patch.worktreeInclude !== undefined
+          ? { worktreeInclude: patch.worktreeInclude }
           : {}),
         ...(patch.memoryPath !== undefined ? { memoryPath: patch.memoryPath } : {}),
         ...(patch.linkedRepoDocPaths !== undefined
@@ -141,15 +160,17 @@ export class WorkspacesRepository {
 
       this.store.run(
         `UPDATE workspaces
-         SET name = ?, repo_path = ?, default_branch = ?, default_trust_mode = ?,
-             worktree_init_hook = ?, memory_path = ?, linked_repo_doc_paths_json = ?,
-             updated_at = ?
+         SET name = ?, kind = ?, repo_path = ?, default_branch = ?, default_trust_mode = ?,
+             worktree_init_hook = ?, worktree_include_json = ?, memory_path = ?,
+             linked_repo_doc_paths_json = ?, updated_at = ?
          WHERE id = ?`,
         merged.name,
+        merged.kind,
         merged.repoPath,
         merged.defaultBranch,
         merged.defaultTrustMode,
         merged.worktreeInitHook,
+        JSON.stringify(merged.worktreeInclude),
         merged.memoryPath,
         JSON.stringify(merged.linkedRepoDocPaths),
         merged.updatedAt,

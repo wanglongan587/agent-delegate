@@ -79,3 +79,45 @@ _Avoid_: 知识库索引, 历史缓存
 **角色备忘卡（Agent Memo）**:
 归属单个**常驻角色（Roster Agent）**、由用户可见可控的明文偏好记录与角色关系备忘。
 _Avoid_: 长期上下文向量, 隐式画像
+
+### v4 桌面工作台与配置叠加
+
+**工作空间类型（Workspace Kind）**:
+区分受 Git 版本控制的代码库（`git`）、普通非 Git 本地办公文件夹（`folder`）与无绑目录自由空间（`virtual`）的协作容器分类，驱动隔离策略与双词表映射。
+_Avoid_: 仓库标识位, 文件夹模式
+
+**运行态配置叠加（SessionOverlay）**:
+在受管状态目录（`<stateDir>/sessions/`）内按会话独立构建的外部配置目录，注入隔离的 `CLAUDE_CONFIG_DIR`、技能联接与 MCP 配置，绝不污染目标项目目录。
+_Avoid_: 仓库内配置注入, 项目目录配置
+
+**技能挂载（SkillMount）**:
+通过只读路径联接（Windows NTFS Junction / POSIX Symlink）将中央技能库映射至运行态叠加层的无拷贝投射单元，卸载时严禁递归删除源库文件。
+_Avoid_: 技能拷贝挂载, 破坏性卸载
+
+**目录快照（FolderSnapshot）**:
+面向非 Git 办公文件夹（`folder`）在 `<stateDir>/folder-snapshots/` 下捕获的回合前文件基线快照，支持无 Git 环境下的增量对比与原子还原。
+_Avoid_: 伪造Git提交, 隐藏仓库
+
+**业务场景（ScenarioProfile）**:
+可复用的运行时上下文装配预设，按场景动态叠加记忆块、按工具白名单裁剪的 MCP 挂载与按角色授权的临时技能。
+_Avoid_: 硬编码场景, 杂项预设
+
+**上下文回执（ContextDeliveryReceipt）**:
+持久化于进程运行记录中的真实送达审计凭证，区分记忆字节实测（`injected`）、技能/MCP 挂载（`mounted`）与运行期真实观测调用（`verified_used`）。
+_Avoid_: 估算回执, 虚假Token统计
+
+**委派任务包（DelegationPacket）**:
+主控角色通过轻量规划工具 `delegate_subtask` 发起的单专长隔离委派载荷，免除多节点计划审批卡并直返结构化交付状态。
+_Avoid_: 自由派工文本, 无约束并发
+
+**RFC 方案评审室（RfcRoom）**:
+基于 `group` 通道演进的多智能体只读方案评审场域，支持 `debate` / `audit` / `roundtable` 规则、席位立场与一键共识锁定转交。
+_Avoid_: 自由聊天室, 无结构讨论串
+
+**外部会话（NativeSession）**:
+从本机六类编程工具（`claude-code`、`codex`、`opencode`、`pi`、`cursor`、`antigravity`）只读索引并经 `FTS5 trigram` 检索的历史会话记录，支持安全分叉与简报接力。
+_Avoid_: 重复托管会话, 在线同步记录
+
+**资产同步中心（Asset Hub）**:
+统一治理 `<stateDir>/library/` 下的技能、MCP 服务与记忆块真源，通过无损 AST 补丁与 30 份滚动备份实现可控双向同步。
+_Avoid_: 正则文本覆盖, 静默改写配置

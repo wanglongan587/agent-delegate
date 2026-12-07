@@ -9,6 +9,12 @@ import {
 } from '../domain/primitives.js';
 import { PermissionRequestSchema } from '../domain/permissions.js';
 import {
+  DriversModelsResponseSchema,
+  ModelProbeEngineEntrySchema,
+  ReadonlyEngineProbeSchema,
+} from '../drivers/doctor.js';
+import {
+  AbortChannelResponseSchema,
   AbortDriverRunResponseSchema,
   AddChannelMemberRequestSchema,
   AgentMemoResponseSchema,
@@ -28,6 +34,8 @@ import {
   CreateDriverRunResponseSchema,
   CreateGroupRoomRequestSchema,
   CreatePlannerChannelRequestSchema,
+  CreatePlanFromRfcRequestSchema,
+  CreatePlanFromRfcResponseSchema,
   CreatePlanPrRequestSchema,
   CreatePlanPrResponseSchema,
   CreateRosterAgentRequestSchema,
@@ -40,19 +48,35 @@ import {
   DeleteRosterAgentResponseSchema,
   DeleteSkillResponseSchema,
   DeleteWorkspaceResponseSchema,
+  DEFAULT_NATIVE_SESSIONS_LIMIT,
   DIFF_FILE_STATUSES,
+  DiffDecisionRequestSchema,
+  DiffDecisionResponseSchema,
   DiffFileStatSchema,
   DiffFileStatusSchema,
+  DiffRevertRequestSchema,
+  DiffRevertResponseSchema,
+  DiffUndoRequestSchema,
+  DiffUndoResponseSchema,
   DiscoveredLocalSkillSchema,
   DoctorScanRequestSchema,
   DriverRunDetailResponseSchema,
   EventsPageResponseSchema,
   EventsQuerySchema,
   ExtractRequirementCardRequestSchema,
+  ForkNativeSessionRequestSchema,
+  ForkNativeSessionResponseSchema,
+  GetNativeSessionBriefingQuerySchema,
+  GetNativeSessionBriefingResponseSchema,
+  GetNativeSessionTranscriptQuerySchema,
+  GetNativeSessionTranscriptResponseSchema,
   GetPlanDiffQuerySchema,
   GetSubtaskDiffQuerySchema,
   GetSubtaskLogsQuerySchema,
+  GetWorkspaceDiffQuerySchema,
   GroupRoomDetailResponseSchema,
+  HandoffNativeSessionRequestSchema,
+  HandoffNativeSessionResponseSchema,
   HandoffRequirementCardRequestSchema,
   HandoffRequirementCardResponseSchema,
   HealthResponseSchema,
@@ -66,6 +90,8 @@ import {
   ListChannelMessagesResponseSchema,
   ListChannelsQuerySchema,
   ListChannelsResponseSchema,
+  ListNativeSessionsQuerySchema,
+  ListNativeSessionsResponseSchema,
   ListPermissionsQuerySchema,
   ListPermissionsResponseSchema,
   ListPlansQuerySchema,
@@ -74,14 +100,19 @@ import {
   ListRoomTemplatesResponseSchema,
   ListRosterAgentsQuerySchema,
   ListRosterAgentsResponseSchema,
+  ListScenariosQuerySchema,
+  ListScenariosResponseSchema,
   ListSkillsResponseSchema,
   ListWorkspacesResponseSchema,
   MAX_CHANNEL_MESSAGES_LIMIT,
+  MAX_NATIVE_SESSION_EXTRA_ROOTS,
+  MAX_NATIVE_SESSIONS_LIMIT,
   MAX_SUBTASK_LOGS_TAIL_LINES,
   MERGE_STRATEGIES,
   MergePlanRequestSchema,
   MergePlanResponseSchema,
   MergeStrategySchema,
+  NativeSessionScanRootsConfigSchema,
   PauseGroupRoomResponseSchema,
   PausePlanRequestSchema,
   PauseSubtaskRequestSchema,
@@ -94,21 +125,32 @@ import {
   PostChannelMessageResponseSchema,
   PostDirectorInstructionRequestSchema,
   PostDirectorInstructionResponseSchema,
+  QueueChannelMessageRequestSchema,
+  QueueChannelMessageResponseSchema,
   ReassignSubtaskRequestSchema,
+  ReindexNativeSessionsRequestSchema,
+  ReindexNativeSessionsResponseSchema,
   RemoveChannelMemberResponseSchema,
   RequirementCardResponseSchema,
   ResolvePermissionRequestSchema,
   ResolvePermissionResponseSchema,
+  RestoreWorktreeSnapshotResponseSchema,
   ResumePlanRequestSchema,
+  RfcSynthesizeRequestSchema,
+  RfcSynthesizeResponseSchema,
   RoomTemplateRoleSlotSchema,
   RoomTemplateSchema,
   RosterAgentResponseSchema,
   ScanLocalSkillsRequestSchema,
   ScanLocalSkillsResponseSchema,
+  SilentGitInitRequestSchema,
+  SilentGitInitResponseSchema,
   SkillDetailResponseSchema,
   SkillDetailSchema,
   SkillResponseSchema,
   SkillTemplateFileSchema,
+  SteerChannelRequestSchema,
+  SteerChannelResponseSchema,
   SUBTASK_LOG_STREAMS,
   SubtaskLogEntrySchema,
   SubtaskLogsResponseSchema,
@@ -120,15 +162,22 @@ import {
   UpdateAgentMemoRequestSchema,
   UpdateChannelMemberRequestSchema,
   UpdateGroupRoomRequestSchema,
+  UpdateNativeSessionScanRootsRequestSchema,
   UpdateRequirementCardRequestSchema,
   UpdateRosterAgentRequestSchema,
   UpdateSkillRequestSchema,
   UpdateWorkspaceMemoryRequestSchema,
   UpdateWorkspaceRequestSchema,
+  WORKSPACE_APPLY_MODES,
   WORKSPACE_MEMORY_SYNC_DIRECTIONS,
+  WorkspaceApplyModeSchema,
+  WorkspaceApplyRequestSchema,
+  WorkspaceApplyResponseSchema,
   WorkspaceMemoryResponseSchema,
   WorkspaceMemorySyncDirectionSchema,
   WorkspaceResponseSchema,
+  WorkspaceWorktreesResponseSchema,
+  WorktreeSnapshotItemSchema,
 } from './index.js';
 
 const NOW = '2026-11-26T09:00:00.000Z';
@@ -649,6 +698,11 @@ describe('W2-M3 Primitives, Workspaces, Roster, Skills, Presets & DriverRun Enri
     );
     assert.equal(UpdateSkillRequestSchema.safeParse({}).success, false);
     assert.equal(UpdateSkillRequestSchema.parse({ description: 'Updated' }).description, 'Updated');
+    assert.equal(UpdateSkillRequestSchema.parse({ enabled: false }).enabled, false);
+    assert.equal(
+      SkillResponseSchema.parse({ skill: { ...skill, enabled: false } }).skill.enabled,
+      false,
+    );
     assert.equal(DeleteSkillResponseSchema.parse({ id: 'skill_tdd', deleted: true }).deleted, true);
 
     assert.equal(ScanLocalSkillsRequestSchema.parse(undefined), undefined);
@@ -1587,6 +1641,933 @@ describe('W2-M5 ExecutionPlan, Worktree, Diff, Merge, PR & Subtask Steering DTOs
         verifyOutputTail: 'PASS',
       }).entries.length,
       1,
+    );
+  });
+});
+
+describe('v4-M1 Zero-Config Workspace Import & ScenarioProfile REST DTOs', () => {
+  it('validates CreateWorkspaceRequestSchema zero-config path import, conflicts, kind/worktreeInclude & ListScenarios DTOs', () => {
+    // Zero-config path import without name
+    const zeroConfig = CreateWorkspaceRequestSchema.parse({ path: 'D:/repo' });
+    assert.equal(zeroConfig.path, 'D:/repo');
+    assert.equal(zeroConfig.name, undefined);
+    assert.equal(zeroConfig.defaultTrustMode, 'sandbox_smart');
+
+    // Explicit folder with path
+    const folderReq = CreateWorkspaceRequestSchema.parse({
+      path: 'D:/office-docs',
+      kind: 'folder',
+    });
+    assert.equal(folderReq.kind, 'folder');
+
+    // Matching path and repoPath is permitted
+    assert.equal(
+      CreateWorkspaceRequestSchema.parse({ path: 'D:/repo', repoPath: 'D:/repo' }).path,
+      'D:/repo',
+    );
+
+    // Reject missing both name and path, conflicting path/repoPath, virtual+path, folder+defaultBranch
+    for (const badReq of [
+      {},
+      { path: 'D:/repo-a', repoPath: 'D:/repo-b' },
+      { name: 'VirtualWithPath', kind: 'virtual', path: 'D:/repo' },
+      { name: 'VirtualWithRepo', kind: 'virtual', repoPath: 'D:/repo' },
+      { path: 'D:/docs', kind: 'folder', defaultBranch: 'main' },
+    ]) {
+      assert.equal(
+        CreateWorkspaceRequestSchema.safeParse(badReq).success,
+        false,
+        `Expected CreateWorkspaceRequestSchema to reject: ${JSON.stringify(badReq)}`,
+      );
+    }
+
+    // WorkspaceResponseSchema preserves kind and worktreeInclude
+    const folderWs = WorkspaceResponseSchema.parse({
+      workspace: {
+        id: 'ws_folder_1',
+        name: 'Office Docs',
+        kind: 'folder',
+        repoPath: 'D:/office-docs',
+        defaultBranch: null,
+        defaultTrustMode: 'sandbox_smart',
+        worktreeInitHook: null,
+        worktreeInclude: [],
+        memoryPath: '/state/memories/workspaces/ws_folder_1.md',
+        linkedRepoDocPaths: ['CLAUDE.md'],
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+    }).workspace;
+    assert.equal(folderWs.kind, 'folder');
+    assert.deepEqual(folderWs.worktreeInclude, []);
+
+    const gitWs = WorkspaceResponseSchema.parse({
+      workspace: {
+        id: 'ws_git_1',
+        name: 'My Repo',
+        kind: 'git',
+        repoPath: 'D:/repo',
+        defaultBranch: 'main',
+        defaultTrustMode: 'sandbox_smart',
+        worktreeInitHook: null,
+        worktreeInclude: ['.env.local', 'node_modules/'],
+        memoryPath: '/state/memories/workspaces/ws_git_1.md',
+        linkedRepoDocPaths: ['AGENTS.md'],
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+    }).workspace;
+    assert.equal(gitWs.kind, 'git');
+    assert.deepEqual(gitWs.worktreeInclude, ['.env.local', 'node_modules/']);
+
+    // ListScenariosQuerySchema & ListScenariosResponseSchema
+    assert.deepEqual(ListScenariosQuerySchema.parse({}), {});
+    assert.equal(ListScenariosQuerySchema.parse({ workspaceId: 'ws_1' }).workspaceId, 'ws_1');
+    assert.equal(ListScenariosQuerySchema.safeParse({ workspaceId: '../bad' }).success, false);
+
+    const scenariosResp = ListScenariosResponseSchema.parse({
+      scenarios: [
+        {
+          id: 'scenario_code_audit_fix',
+          name: '代码审计与修复',
+          description: 'Code audit and fix workflow',
+          workspaceId: null,
+          preferredDomain: 'engineering',
+          defaultRoleId: 'preset_main_planner',
+          memoryBlockIds: [],
+          mcpMounts: [],
+          roleSkillGrants: [
+            { roleId: 'ALL', skillIds: ['builtin_skill_code_review', 'builtin_skill_tdd'] },
+          ],
+          isolationMode: 'worktree',
+          modelOverride: null,
+          effortOverride: null,
+          autoApprovePlans: false,
+          isBuiltin: true,
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+      ],
+    });
+    assert.equal(scenariosResp.scenarios.length, 1);
+    assert.equal(scenariosResp.scenarios[0]?.id, 'scenario_code_audit_fix');
+  });
+});
+
+describe('v4-M2 ModelProbe, DriverRun Effort & V4 Runtime REST DTOs', () => {
+  it('validates DriversModelsResponseSchema, ModelProbeEngineEntrySchema & ReadonlyEngineProbeSchema', () => {
+    const engine = ModelProbeEngineEntrySchema.parse({
+      adapterId: 'opencode',
+      displayName: 'OpenCode',
+      executable: true,
+      installed: true,
+      executablePath: 'C:\\tools\\opencode.exe',
+      version: '1.2.0',
+      authStatus: 'authenticated',
+      credentialSource: 'file:auth.json',
+      models: ['openai/gpt-5#high', 'ollama/qwen3:32b'],
+      defaultModel: 'openai/gpt-5',
+      modelVariants: { 'openai/gpt-5': ['high', 'max'] },
+      supportedEfforts: ['low', 'medium', 'high'],
+      defaultEffort: 'medium',
+      supportsManualModel: true,
+      configSources: ['C:\\Users\\dev\\.config\\opencode\\opencode.jsonc'],
+      probedAt: NOW,
+    });
+    assert.equal(engine.executable, true);
+    assert.equal(engine.quota, null);
+    assert.equal(engine.error, null);
+    assert.deepEqual(engine.modelVariants['openai/gpt-5'], ['high', 'max']);
+
+    const readonlyEntry = ReadonlyEngineProbeSchema.parse({
+      source: 'cursor',
+      displayName: 'Cursor IDE',
+      executable: false,
+      detected: true,
+      version: '0.48.0',
+      binaryAvailable: true,
+      executablePath: 'cursor',
+      configPath: 'C:\\Users\\dev\\.cursor\\mcp.json',
+      configExists: true,
+      dbPath: 'C:\\Users\\dev\\AppData\\Roaming\\Cursor\\User\\globalStorage\\state.vscdb',
+      dbExists: true,
+      probedAt: NOW,
+    });
+    assert.equal(readonlyEntry.executable, false);
+    assert.equal(readonlyEntry.error, null);
+
+    const modelsResp = DriversModelsResponseSchema.parse({
+      probedAt: NOW,
+      cached: false,
+      engines: [engine],
+      readonlyIntegrations: [readonlyEntry],
+    });
+    assert.equal(modelsResp.engines.length, 1);
+    assert.equal(modelsResp.readonlyIntegrations[0]?.source, 'cursor');
+
+    assert.equal(
+      ModelProbeEngineEntrySchema.safeParse({ ...engine, executable: false }).success,
+      false,
+    );
+    assert.equal(
+      ReadonlyEngineProbeSchema.safeParse({ ...readonlyEntry, executable: true }).success,
+      false,
+    );
+    assert.equal(
+      ReadonlyEngineProbeSchema.safeParse({ ...readonlyEntry, source: 'vscode' }).success,
+      false,
+    );
+  });
+
+  it('validates CreateDriverRunRequestSchema.effort and all 9 v4-runtime DTO schemas', () => {
+    const runWithEffort = CreateDriverRunRequestSchema.parse({
+      adapterId: 'codex',
+      prompt: 'Audit M2 schemas',
+      effort: 'xhigh',
+    });
+    assert.equal(runWithEffort.effort, 'xhigh');
+    assert.equal(
+      CreateDriverRunRequestSchema.safeParse({
+        adapterId: 'codex',
+        prompt: 'Audit',
+        effort: 'max',
+      }).success,
+      false,
+    );
+
+    const steerReq = SteerChannelRequestSchema.parse({
+      prompt: 'Focus on error paths instead',
+      modelOverride: null,
+      effortOverride: 'high',
+    });
+    assert.equal(steerReq.effortOverride, 'high');
+    assert.equal(SteerChannelRequestSchema.safeParse({ prompt: '  ' }).success, false);
+
+    const steerResp = SteerChannelResponseSchema.parse({
+      channelId: 'ch_1',
+      runId: 'run_1',
+      adapterId: 'claude-code',
+      mode: 'native',
+      newRunId: null,
+    });
+    assert.equal(steerResp.mode, 'native');
+    assert.equal(
+      SteerChannelResponseSchema.parse({
+        channelId: 'ch_1',
+        runId: 'run_1',
+        adapterId: 'pi',
+        mode: 'abort_resume',
+        newRunId: 'run_2',
+      }).newRunId,
+      'run_2',
+    );
+
+    const queueReq = QueueChannelMessageRequestSchema.parse({
+      content: 'Follow up after current turn',
+      mentionedAgentIds: ['agent_1'],
+      mentionedSkillIds: ['skill_tdd'],
+      roleId: 'agent_1',
+      modelOverride: 'gpt-5-codex',
+      effortOverride: 'medium',
+    });
+    assert.equal(queueReq.roleId, 'agent_1');
+
+    const queueResp = QueueChannelMessageResponseSchema.parse({
+      channelId: 'ch_1',
+      queueItemId: 'q_1',
+      position: 1,
+      queuedCount: 1,
+      queuedRunIds: ['q_1'],
+    });
+    assert.equal(queueResp.position, 1);
+    assert.equal(
+      QueueChannelMessageResponseSchema.safeParse({ ...queueResp, position: 0 }).success,
+      false,
+    );
+
+    const abortResp = AbortChannelResponseSchema.parse({
+      channelId: 'ch_1',
+      abortedRunIds: ['run_1'],
+      clearedQueueCount: 2,
+      status: 'aborted',
+    });
+    assert.equal(abortResp.clearedQueueCount, 2);
+    assert.equal(
+      AbortChannelResponseSchema.parse({
+        channelId: 'ch_1',
+        abortedRunIds: [],
+        clearedQueueCount: 0,
+        status: 'idle',
+      }).status,
+      'idle',
+    );
+
+    assert.equal(RfcSynthesizeRequestSchema.parse(undefined), undefined);
+    assert.equal(RfcSynthesizeRequestSchema.parse({})?.lock, true);
+    assert.equal(RfcSynthesizeRequestSchema.parse({ lock: false, messageLimit: 50 })?.lock, false);
+    assert.equal(RfcSynthesizeRequestSchema.safeParse({ messageLimit: 501 }).success, false);
+
+    const card = {
+      id: 'rc_1',
+      workspaceId: 'ws_1',
+      sourceGroupRoomId: 'ch_rfc',
+      targetPlannerChannelId: null,
+      sourceMessageIds: [1, 2],
+      title: 'RFC Consensus',
+      backgroundGoal: 'Adopt M2 runtime controls',
+      agreedDecisions: ['Native steer first'],
+      excludedScope: [],
+      relatedCodePaths: ['packages/shared/src/api/v4-runtime.ts'],
+      status: 'confirmed' as const,
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+
+    const synthResp = RfcSynthesizeResponseSchema.parse({
+      channelId: 'ch_rfc',
+      card,
+      extractionMode: 'llm',
+      rfcRule: 'debate',
+      consensusLocked: true,
+    });
+    assert.equal(synthResp.consensusLocked, true);
+
+    const fromRfcReq = CreatePlanFromRfcRequestSchema.parse({
+      requirementCardId: 'rc_1',
+    });
+    assert.equal(fromRfcReq.startPlannerTurn, true);
+
+    const fromRfcResp = CreatePlanFromRfcResponseSchema.parse({
+      card: { ...card, status: 'handed_off', targetPlannerChannelId: 'ch_plan_2' },
+      plannerChannel: {
+        id: 'ch_plan_2',
+        workspaceId: 'ws_1',
+        type: 'planner',
+        title: 'RFC Consensus',
+        plannerAgentId: 'agent_planner',
+        activePlanId: null,
+        activeScenarioId: 'scen_audit',
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+      handoffMessage: {
+        id: 10,
+        channelId: 'ch_plan_2',
+        senderType: 'system',
+        senderAgentId: null,
+        content: 'Handed off from RFC',
+        metadata: { requirementCardId: 'rc_1' },
+        createdAt: NOW,
+      },
+      inheritedScenarioId: 'scen_audit',
+    });
+    assert.equal(fromRfcResp.inheritedScenarioId, 'scen_audit');
+  });
+});
+
+describe('v4-M3 Scoped Diff, Revert/Undo, Apply, Silent Git Init & Worktree Snapshots REST DTOs', () => {
+  it('validates GetWorkspaceDiffQuerySchema defaults, boolean coercion & rejections', () => {
+    assert.deepEqual(GetWorkspaceDiffQuerySchema.parse({}), {
+      scope: 'last_turn',
+      statOnly: false,
+    });
+    assert.deepEqual(
+      GetWorkspaceDiffQuerySchema.parse({
+        scope: 'role:BE',
+        channelId: 'ch_1',
+        planId: 'plan_1',
+        snapshotId: 'wts_1',
+        statOnly: '1',
+      }),
+      {
+        scope: 'role:BE',
+        channelId: 'ch_1',
+        planId: 'plan_1',
+        snapshotId: 'wts_1',
+        statOnly: true,
+      },
+    );
+    assert.equal(GetWorkspaceDiffQuerySchema.parse({ statOnly: 'true' }).statOnly, true);
+    assert.equal(GetWorkspaceDiffQuerySchema.parse({ statOnly: 'false' }).statOnly, false);
+    assert.equal(GetWorkspaceDiffQuerySchema.parse({ statOnly: '0' }).statOnly, false);
+
+    assert.equal(GetWorkspaceDiffQuerySchema.safeParse({ statOnly: 'yes' }).success, false);
+    assert.equal(GetWorkspaceDiffQuerySchema.safeParse({ scope: 'bad_scope' }).success, false);
+    assert.equal(GetWorkspaceDiffQuerySchema.safeParse({ snapshotId: '../bad' }).success, false);
+  });
+
+  it('validates DiffDecision, DiffRevert, DiffUndo, WorkspaceApply, SilentGitInit & WorktreeSnapshot DTOs', () => {
+    const sampleDiff = {
+      workspaceId: 'ws_1',
+      workspaceKind: 'git' as const,
+      scope: 'last_turn' as const,
+      scopeLabel: 'Last Turn',
+      totalAdditions: 2,
+      totalDeletions: 1,
+      files: [],
+      generatedAt: NOW,
+      targetPath: 'D:\\state\\worktrees\\integration\\plan_1',
+      availableRoleCodes: ['BE'],
+      activePlanId: 'plan_1',
+      planStatus: 'ready_to_merge' as const,
+      targetBranch: 'main',
+      canApply: true,
+      snapshotId: 'wts_1',
+      truncated: false,
+    };
+
+    const sampleMark = {
+      id: 'mark_1',
+      workspaceId: 'ws_1',
+      diffScope: 'last_turn' as const,
+      filePath: 'src/index.ts',
+      hunkKey: '__file__',
+      decision: 'kept' as const,
+      undoPayloadJson: null,
+      updatedAt: NOW,
+    };
+
+    const decisionReq = DiffDecisionRequestSchema.parse({
+      diffScope: 'last_turn',
+      filePath: 'src/index.ts',
+      decision: 'kept',
+    });
+    assert.equal(decisionReq.hunkKey, '__file__');
+    assert.equal(
+      DiffDecisionRequestSchema.parse({
+        diffScope: 'all_plan',
+        filePath: 'src/index.ts',
+        hunkKey: 'abc123',
+        decision: null,
+      }).decision,
+      null,
+    );
+    assert.equal(
+      DiffDecisionRequestSchema.safeParse({
+        diffScope: 'last_turn',
+        filePath: 'src/index.ts',
+        decision: 'reverted',
+      }).success,
+      false,
+    );
+    assert.equal(
+      DiffDecisionResponseSchema.parse({
+        workspaceId: 'ws_1',
+        mark: sampleMark,
+        cleared: false,
+        diff: sampleDiff,
+      }).cleared,
+      false,
+    );
+
+    const revertReq = DiffRevertRequestSchema.parse({
+      diffScope: 'working_tree',
+      filePath: 'src/a.ts',
+    });
+    assert.equal(revertReq.hunkKey, '__file__');
+    assert.equal(revertReq.expectedSha, undefined);
+
+    const revertReqWithSha = DiffRevertRequestSchema.parse({
+      diffScope: 'working_tree',
+      filePath: 'src/a.ts',
+      expectedSha: 'abc123',
+    });
+    assert.equal(revertReqWithSha.expectedSha, 'abc123');
+    assert.equal(
+      DiffRevertRequestSchema.safeParse({
+        diffScope: 'working_tree',
+        filePath: 'src/a.ts',
+        expectedSha: '',
+      }).success,
+      false,
+    );
+    assert.deepEqual(
+      DiffRevertResponseSchema.parse({
+        workspaceId: 'ws_1',
+        mark: { ...sampleMark, decision: 'reverted', undoPayloadJson: '{"mode":"file"}' },
+        revertedPaths: ['src/a.ts'],
+        diff: sampleDiff,
+      }).revertedPaths,
+      ['src/a.ts'],
+    );
+
+    const undoReq = DiffUndoRequestSchema.parse({
+      diffScope: 'working_tree',
+      filePath: 'src/a.ts',
+      hunkKey: 'hunk_1',
+    });
+    assert.equal(undoReq.hunkKey, 'hunk_1');
+    assert.deepEqual(
+      DiffUndoResponseSchema.parse({
+        workspaceId: 'ws_1',
+        clearedMarkId: 'mark_1',
+        restoredPaths: ['src/a.ts'],
+        diff: sampleDiff,
+      }).restoredPaths,
+      ['src/a.ts'],
+    );
+
+    assert.deepEqual(WORKSPACE_APPLY_MODES, [
+      'merge_commit',
+      'squash',
+      'ff_only',
+      'create_pr',
+      'commit_local',
+      'archive_folder',
+    ]);
+    for (const mode of WORKSPACE_APPLY_MODES) {
+      assert.equal(WorkspaceApplyModeSchema.parse(mode), mode);
+    }
+
+    const applyReq = WorkspaceApplyRequestSchema.parse({ mode: 'create_pr', prTitle: 'feat: M3' });
+    assert.equal(applyReq.remote, 'origin');
+    assert.equal(applyReq.draft, false);
+    assert.equal(applyReq.cleanupWorktrees, true);
+
+    const applyResp = WorkspaceApplyResponseSchema.parse({
+      workspaceId: 'ws_1',
+      mode: 'create_pr',
+      applied: true,
+      mergedCommit: null,
+      targetBranch: 'main',
+      prUrl: 'https://github.com/org/repo/pull/99',
+      prNumber: 99,
+      snapshotId: 'wts_1',
+      diff: sampleDiff,
+    });
+    assert.deepEqual(applyResp.cleanedWorktreePaths, []);
+    assert.equal(applyResp.prNumber, 99);
+
+    assert.equal(SilentGitInitRequestSchema.parse(undefined), undefined);
+    const gitInitReq = SilentGitInitRequestSchema.parse({});
+    assert.equal(gitInitReq?.defaultBranch, 'main');
+    assert.equal(
+      gitInitReq?.initialCommitMessage,
+      'chore: initialize git repository for isolated worktrees',
+    );
+    const gitInitResp = SilentGitInitResponseSchema.parse({
+      workspace: {
+        id: 'ws_1',
+        name: 'Office Docs',
+        kind: 'git',
+        repoPath: 'D:\\docs',
+        defaultBranch: 'main',
+        defaultTrustMode: 'sandbox_smart',
+        worktreeInitHook: null,
+        worktreeInclude: [],
+        memoryPath: null,
+        linkedRepoDocPaths: [],
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+      initialCommit: 'abc1234',
+      defaultBranch: 'main',
+    });
+    assert.equal(gitInitResp.defaultBranch, 'main');
+
+    const wtSnapBase = {
+      id: 'wts_1',
+      workspaceId: 'ws_1',
+      planId: 'plan_1',
+      channelId: null,
+      worktreePath: 'D:\\state\\worktrees\\ws_1\\plan_1',
+      baseCommit: 'deadbeef',
+      headCommit: 'cafebabe',
+      snapshotRef: 'refs/delegate/snapshots/wts_1',
+      branchName: null,
+      state: 'active' as const,
+      lastUsedAt: NOW,
+      createdAt: NOW,
+    };
+    const wtItem = WorktreeSnapshotItemSchema.parse({
+      ...wtSnapBase,
+      protected: true,
+      protectedReason: 'running',
+      roleTag: 'BE',
+    });
+    assert.equal(wtItem.changedFilesCount, 0);
+    assert.equal(wtItem.protectedReason, 'running');
+
+    const listWtResp = WorkspaceWorktreesResponseSchema.parse({
+      workspaceId: 'ws_1',
+      maxSlots: 15,
+      activeCount: 1,
+      worktreeInclude: ['.env.local'],
+      snapshots: [wtItem],
+    });
+    assert.equal(listWtResp.maxSlots, 15);
+
+    const restoreResp = RestoreWorktreeSnapshotResponseSchema.parse({
+      workspaceId: 'ws_1',
+      snapshot: wtSnapBase,
+      worktreePath: 'D:\\state\\worktrees\\restored\\ws_1\\wts_1',
+      activeCount: 2,
+    });
+    assert.equal(restoreResp.activeCount, 2);
+
+    assert.equal(
+      WorktreeSnapshotItemSchema.safeParse({
+        ...wtSnapBase,
+        protected: true,
+        protectedReason: 'other',
+      }).success,
+      false,
+    );
+  });
+});
+
+describe('v4-M4 External NativeSessions, Reindex, Transcript, Briefing, Fork, Handoff & ScanRoots REST DTOs', () => {
+  it('validates CreateDriverRunRequestSchema.forkSession optional boolean', () => {
+    const legacy = CreateDriverRunRequestSchema.parse({
+      adapterId: 'claude-code',
+      prompt: 'Continue run',
+    });
+    assert.equal(legacy.forkSession, undefined);
+
+    const forked = CreateDriverRunRequestSchema.parse({
+      adapterId: 'claude-code',
+      prompt: 'Fork from native session',
+      resumeNativeSessionId: '550e8400-e29b-41d4-a716-446655440000',
+      forkSession: true,
+    });
+    assert.equal(forked.forkSession, true);
+
+    assert.equal(
+      CreateDriverRunRequestSchema.safeParse({
+        adapterId: 'claude-code',
+        prompt: 'Bad forkSession',
+        forkSession: 'true',
+      }).success,
+      false,
+    );
+  });
+
+  it('validates ListNativeSessionsQuerySchema string coercion, defaults, bounds & ListNativeSessionsResponseSchema', () => {
+    assert.equal(DEFAULT_NATIVE_SESSIONS_LIMIT, 50);
+    assert.equal(MAX_NATIVE_SESSIONS_LIMIT, 200);
+
+    assert.deepEqual(ListNativeSessionsQuerySchema.parse({}), {
+      limit: 50,
+      offset: 0,
+    });
+
+    assert.deepEqual(
+      ListNativeSessionsQuerySchema.parse({
+        q: '工作区隔离',
+        source: 'codex',
+        endReason: 'interrupted',
+        limit: '25',
+        offset: '10',
+      }),
+      {
+        q: '工作区隔离',
+        source: 'codex',
+        endReason: 'interrupted',
+        limit: 25,
+        offset: 10,
+      },
+    );
+
+    assert.deepEqual(
+      ListNativeSessionsQuerySchema.parse({
+        limit: 200,
+        offset: 0,
+      }),
+      {
+        limit: 200,
+        offset: 0,
+      },
+    );
+
+    for (const badQuery of [
+      { limit: '0' },
+      { limit: 0 },
+      { limit: '201' },
+      { limit: 201 },
+      { limit: 'abc' },
+      { limit: '1.5' },
+      { offset: '-1' },
+      { offset: -1 },
+      { offset: '1.5' },
+      { offset: '9007199254740992' },
+      { offset: 2 ** 53 },
+      { source: 'vscode' },
+      { endReason: 'crashed' },
+    ]) {
+      assert.equal(
+        ListNativeSessionsQuerySchema.safeParse(badQuery).success,
+        false,
+        `Expected ListNativeSessionsQuerySchema to reject: ${JSON.stringify(badQuery)}`,
+      );
+    }
+
+    const summary = {
+      id: 'ns_1',
+      source: 'codex' as const,
+      nativeSessionId: 'thr_1',
+      title: 'Fix Windows encoding',
+      cwd: 'D:\\project\\agent-delegate',
+      projectName: 'agent-delegate',
+      branch: 'main',
+      model: 'gpt-5-codex',
+      turnCount: 4,
+      endReason: 'completed' as const,
+      supportsNativeResume: true,
+      resumeDisabledReason: null,
+      filePath: 'C:\\Users\\dev\\.codex\\sessions\\2026\\rollout.jsonl.zst',
+      fileMtimeMs: 1764000000000,
+      indexedAt: NOW,
+      storageKind: 'jsonl_zst' as const,
+      resumeCommandHint: 'codex exec resume thr_1',
+    };
+
+    const listResp = ListNativeSessionsResponseSchema.parse({
+      sessions: [summary],
+      total: 1,
+      bySourceCount: {
+        'claude-code': 0,
+        codex: 1,
+        opencode: 0,
+        pi: 0,
+        cursor: 0,
+        antigravity: 0,
+      },
+      ftsReady: true,
+      lastScannedAt: NOW,
+    });
+    assert.equal(listResp.total, 1);
+    assert.equal(listResp.sessions[0]?.hasEncryptedReasoning, false);
+    assert.equal(listResp.bySourceCount.codex, 1);
+  });
+
+  it('validates Reindex, Transcript, Briefing, Fork, Handoff & ScanRoots schemas', () => {
+    assert.equal(ReindexNativeSessionsRequestSchema.parse(undefined), undefined);
+    assert.deepEqual(ReindexNativeSessionsRequestSchema.parse({}), { fullRescan: false });
+    assert.deepEqual(
+      ReindexNativeSessionsRequestSchema.parse({ sources: ['claude-code', 'pi'], fullRescan: true }),
+      { sources: ['claude-code', 'pi'], fullRescan: true },
+    );
+
+    const zeroStats = { discovered: 0, upserted: 0, skipped: 0, removed: 0 };
+    const reindexResp = ReindexNativeSessionsResponseSchema.parse({
+      upsertedCount: 2,
+      skippedCount: 1,
+      removedCount: 0,
+      totalIndexed: 3,
+      bySource: {
+        'claude-code': { discovered: 2, upserted: 2, skipped: 0, removed: 0 },
+        codex: { discovered: 1, upserted: 0, skipped: 1, removed: 0 },
+        opencode: zeroStats,
+        pi: zeroStats,
+        cursor: zeroStats,
+        antigravity: zeroStats,
+      },
+      diagnostics: [
+        {
+          source: 'cursor',
+          level: 'info',
+          path: null,
+          code: 'ROOT_NOT_FOUND',
+          message: 'Cursor storage directory not found.',
+        },
+      ],
+      scannedAt: NOW,
+    });
+    assert.equal(reindexResp.upsertedCount, 2);
+    assert.equal(reindexResp.diagnostics.length, 1);
+
+    assert.deepEqual(GetNativeSessionTranscriptQuerySchema.parse({}), {});
+    assert.equal(
+      GetNativeSessionTranscriptQuerySchema.parse({ branchId: 'leaf_2' }).branchId,
+      'leaf_2',
+    );
+    assert.equal(
+      GetNativeSessionTranscriptQuerySchema.safeParse({ branchId: '   ' }).success,
+      false,
+    );
+
+    const sampleSession = {
+      id: 'ns_1',
+      source: 'pi' as const,
+      nativeSessionId: 'pi_ses_1',
+      title: 'Refactor parser',
+      cwd: 'D:\\repo',
+      projectName: 'repo',
+      branch: 'main',
+      model: 'claude-sonnet-4-5',
+      turnCount: 2,
+      endReason: 'completed' as const,
+      supportsNativeResume: true,
+      resumeDisabledReason: null,
+      filePath: 'C:\\Users\\dev\\.pi\\agent\\sessions\\s1.jsonl',
+      fileMtimeMs: 1764000000000,
+      indexedAt: NOW,
+      storageKind: 'tree_jsonl' as const,
+      hasBranching: true,
+    };
+
+    const transcriptResp = GetNativeSessionTranscriptResponseSchema.parse({
+      session: sampleSession,
+      branches: [
+        {
+          branchId: 'main',
+          label: 'main',
+          leafNodeId: 'n_2',
+          nodeCount: 2,
+          isDefault: true,
+        },
+      ],
+      activeBranchId: 'main',
+      nodes: [
+        {
+          nodeId: 'n_1',
+          parentNodeId: null,
+          role: 'user',
+          text: 'Check status',
+          toolName: null,
+          toolCategory: null,
+          timestamp: NOW,
+        },
+        {
+          nodeId: 'n_2',
+          parentNodeId: 'n_1',
+          role: 'tool',
+          text: 'git status',
+          toolName: 'Bash',
+          toolCategory: 'bash',
+          timestamp: NOW,
+          interrupted: true,
+          rawToolCommand: 'git status --short',
+        },
+      ],
+      redactedZdrCount: 0,
+      compactionFilteredCount: 0,
+      warnings: [],
+    });
+    assert.equal(transcriptResp.nodes[1]?.interrupted, true);
+    assert.equal(transcriptResp.nodes[1]?.rawToolCommand, 'git status --short');
+
+    assert.deepEqual(GetNativeSessionBriefingQuerySchema.parse({}), {});
+    assert.equal(
+      GetNativeSessionBriefingQuerySchema.parse({
+        targetWorkspaceId: 'ws_1',
+        branchId: 'main',
+      }).targetWorkspaceId,
+      'ws_1',
+    );
+    assert.equal(
+      GetNativeSessionBriefingQuerySchema.safeParse({ targetWorkspaceId: '../bad' }).success,
+      false,
+    );
+
+    const sampleBriefing = {
+      sourceSessionId: 'ns_1',
+      source: 'pi' as const,
+      title: 'Refactor parser',
+      goalSummary: 'Verify briefing bounds',
+      modifiedFiles: ['packages/shared/src/api/v4-sessions.ts'],
+      inspectedFiles: ['SPEC_M4.md'],
+      keyConclusions: ['All 7 endpoints defined cleanly'],
+      stopReason: 'completed' as const,
+      stopReasonDetail: null,
+      gitStatusHint: 'M packages/shared/src/api/v4-sessions.ts',
+      byteLength: 2560,
+      markdown: '# 跨工具会话交接简报\n',
+      generatedAt: NOW,
+    };
+    assert.equal(
+      GetNativeSessionBriefingResponseSchema.parse({ briefing: sampleBriefing }).briefing.byteLength,
+      2560,
+    );
+
+    const forkReq = ForkNativeSessionRequestSchema.parse({
+      targetWorkspaceId: 'ws_1',
+      branchId: 'main',
+      isolationMode: 'worktree',
+      prompt: 'Continue implementation',
+    });
+    assert.equal(forkReq.autoStartRun, false);
+    assert.equal(
+      ForkNativeSessionRequestSchema.safeParse({ targetWorkspaceId: '../bad' }).success,
+      false,
+    );
+
+    const sampleChannel = {
+      id: 'ch_plan_1',
+      workspaceId: 'ws_1',
+      type: 'planner' as const,
+      title: 'Safe Fork Session',
+      plannerAgentId: null,
+      activePlanId: null,
+      defaultRoleId: 'preset_backend_executor',
+      isolationMode: 'worktree' as const,
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+
+    const forkResp = ForkNativeSessionResponseSchema.parse({
+      sourceSessionId: 'ns_1',
+      source: 'pi',
+      channel: sampleChannel,
+      targetCwd: 'D:\\state\\worktrees\\direct_ch_plan_1',
+      isolationMode: 'worktree',
+      adapterId: 'pi',
+      forkedNativeSessionId: 'forked_123',
+      resumeCommand: 'pi --session D:\\state\\sandboxes\\s1\\pi-agent\\session.jsonl',
+      runId: null,
+    });
+    assert.equal(forkResp.launchedExternalApp, false);
+    assert.equal(forkResp.runTriggered, false);
+    assert.equal(forkResp.runId, null);
+
+    const handoffReq = HandoffNativeSessionRequestSchema.parse({
+      targetWorkspaceId: 'ws_1',
+      scenarioProfileId: null,
+      extraNote: 'Please verify tests first.',
+    });
+    assert.equal(handoffReq.autoSend, true);
+
+    const handoffResp = HandoffNativeSessionResponseSchema.parse({
+      channel: sampleChannel,
+      message: {
+        id: 1,
+        channelId: 'ch_plan_1',
+        senderType: 'user',
+        senderAgentId: null,
+        content: sampleBriefing.markdown,
+        createdAt: NOW,
+      },
+      briefing: sampleBriefing,
+      runTriggered: true,
+    });
+    assert.equal(handoffResp.runTriggered, true);
+
+    assert.equal(MAX_NATIVE_SESSION_EXTRA_ROOTS, 32);
+    assert.deepEqual(NativeSessionScanRootsConfigSchema.parse({}), {
+      includeDefaultWindowsRoots: true,
+      extraRoots: [],
+    });
+    assert.deepEqual(
+      UpdateNativeSessionScanRootsRequestSchema.parse({
+        includeDefaultWindowsRoots: false,
+        extraRoots: ['D:\\archived-sessions'],
+      }),
+      {
+        includeDefaultWindowsRoots: false,
+        extraRoots: ['D:\\archived-sessions'],
+      },
+    );
+    assert.equal(
+      UpdateNativeSessionScanRootsRequestSchema.safeParse({
+        extraRoots: Array.from({ length: 33 }, (_, i) => `D:\\root_${i}`),
+      }).success,
+      false,
+    );
+    assert.equal(
+      UpdateNativeSessionScanRootsRequestSchema.safeParse({
+        extraRoots: ['   '],
+      }).success,
+      false,
     );
   });
 });

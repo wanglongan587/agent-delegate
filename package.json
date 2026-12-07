@@ -10,7 +10,10 @@
     "clean": "pnpm -r clean",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r test"
+    "test": "pnpm -r test",
+    "desktop:check": "pnpm --filter @agent-delegate/web run build && pnpm --filter @agent-delegate/desktop run desktop:check",
+    "desktop:dev": "pnpm -r build && pnpm --filter @agent-delegate/desktop run desktop:dev",
+    "desktop:build": "pnpm -r build && pnpm --filter @agent-delegate/desktop run desktop:build"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",

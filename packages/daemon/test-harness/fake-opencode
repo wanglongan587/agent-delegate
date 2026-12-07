@@ -8,6 +8,7 @@ import {
   buildGiantPayload,
   buildGroupRouteReply,
   buildRequirementCardReply,
+  buildRfcDebateSynthesizeReply,
   executePlannerMcpTurn,
   expandEqualsFlags,
   generateSafeSessionId,
@@ -44,6 +45,7 @@ const OPENCODE_VALUE_FLAGS = new Set([
   '-s',
   '--model',
   '-m',
+  '--variant',
   '--agent',
 ]);
 
@@ -56,6 +58,7 @@ function parseArgs(argv) {
     format: 'text',
     session: null,
     model: 'anthropic/claude-sonnet-4-5',
+    variant: null,
     agent: null,
     positional: [],
   };
@@ -76,7 +79,7 @@ function parseArgs(argv) {
       opts.version = true;
       continue;
     }
-    if (opts.subcommand === null && (arg === 'serve' || arg === 'run')) {
+    if (opts.subcommand === null && (arg === 'serve' || arg === 'run' || arg === 'models')) {
       opts.subcommand = arg;
       continue;
     }
@@ -101,6 +104,10 @@ function parseArgs(argv) {
     }
     if (arg === '--model' || arg === '-m') {
       opts.model = expanded[++i] ?? opts.model;
+      continue;
+    }
+    if (arg === '--variant') {
+      opts.variant = expanded[++i] ?? null;
       continue;
     }
     if (arg === '--agent') {
@@ -368,6 +375,81 @@ async function runServe(opts) {
         type: 'session.status',
         properties: { sessionID: session.id, status: { type: 'busy' } },
       });
+
+      if (session.steeredFromAbort) {
+        session.steeredFromAbort = false;
+        const steeredReply =
+          scenarioCfg.replyText ||
+          `Steered opencode response: ${stripScenarioMarkers(promptText)}`;
+        const textPart = {
+          id: generateSafeSessionId('prt'),
+          sessionID: session.id,
+          messageID: messageId,
+          type: 'text',
+          text: steeredReply,
+        };
+        parts.push(textPart);
+        broadcastSse({
+          type: 'message.part.updated',
+          properties: { part: textPart, delta: steeredReply },
+        });
+        const tokens = { input: 105, output: 38, reasoning: 10, cache: { read: 12, write: 0 } };
+        broadcastSse({
+          type: 'message.part.updated',
+          properties: {
+            part: {
+              id: generateSafeSessionId('prt'),
+              sessionID: session.id,
+              messageID: messageId,
+              type: 'step-finish',
+              reason: 'stop',
+              cost: 0.0018,
+              tokens,
+            },
+          },
+        });
+        emitIdle();
+        return {
+          info: {
+            id: messageId,
+            sessionID: session.id,
+            role: 'assistant',
+            tokens,
+            cost: 0.0018,
+            finish: 'stop',
+          },
+          parts,
+        };
+      }
+
+      if (scenario === 'midflight-steer') {
+        const textPart = {
+          id: generateSafeSessionId('prt'),
+          sessionID: session.id,
+          messageID: messageId,
+          type: 'text',
+          text: 'Initial opencode progress before steer. ',
+        };
+        parts.push(textPart);
+        broadcastSse({
+          type: 'message.part.updated',
+          properties: { part: textPart, delta: textPart.text },
+        });
+        await waitUntilAborted(abortController.signal);
+        session.steeredFromAbort = true;
+        broadcastSse({
+          type: 'session.error',
+          properties: {
+            sessionID: session.id,
+            error: { name: 'MessageAbortedError', data: { message: 'Turn aborted' } },
+          },
+        });
+        emitIdle();
+        return {
+          info: { id: messageId, sessionID: session.id, role: 'assistant', finish: 'aborted' },
+          parts,
+        };
+      }
 
       if (scenario === 'crash') {
         await writeStreamChunk(
@@ -778,7 +860,21 @@ async function runServe(opts) {
           type: 'message.part.updated',
           properties: { part: textPart, delta: reply },
         });
-      } else if (scenario === 'planner-mcp') {
+      } else if (scenario === 'rfc-debate-synthesize') {
+        const reply = buildRfcDebateSynthesizeReply(promptText, scenarioCfg);
+        const textPart = {
+          id: generateSafeSessionId('prt'),
+          sessionID: session.id,
+          messageID: messageId,
+          type: 'text',
+          text: reply,
+        };
+        parts.push(textPart);
+        broadcastSse({
+          type: 'message.part.updated',
+          properties: { part: textPart, delta: reply },
+        });
+      } else if (scenario === 'planner-mcp' || scenario === 'tier1-delegate') {
         const mcpServer = resolveMcpServerFromEnv(process.env, 'agent-delegate');
         const res = await executePlannerMcpTurn({
           prompt: promptText,
@@ -1065,6 +1161,9 @@ async function runServe(opts) {
         if (body && typeof body.model === 'object' && body.model !== null) {
           sess.lastModel = body.model;
         }
+        if (body && typeof body.variant === 'string') {
+          sess.lastVariant = body.variant;
+        }
         const promptText = extractPromptFromRequestBody(body);
         res.writeHead(204);
         res.end();
@@ -1327,7 +1426,7 @@ async function runBatch(opts) {
     return;
   }
 
-  if (scenario === 'hang' || scenario === 'permission-hang') {
+  if (scenario === 'hang' || scenario === 'permission-hang' || scenario === 'midflight-steer') {
     await writeJsonLine({
       type: 'text',
       timestamp: now(),
@@ -1556,7 +1655,28 @@ async function runBatch(opts) {
     return;
   }
 
-  if (scenario === 'planner-mcp') {
+  if (scenario === 'rfc-debate-synthesize') {
+    await writeJsonLine({
+      type: 'text',
+      timestamp: now(),
+      sessionID: sessionId,
+      part: { type: 'text', text: buildRfcDebateSynthesizeReply(promptText, scenarioCfg) },
+    });
+    await writeJsonLine({
+      type: 'step_finish',
+      timestamp: now(),
+      sessionID: sessionId,
+      part: {
+        type: 'step-finish',
+        reason: 'stop',
+        cost: 0.0012,
+        tokens: { input: 90, output: 45, reasoning: 5, cache: { read: 5, write: 0 } },
+      },
+    });
+    return;
+  }
+
+  if (scenario === 'planner-mcp' || scenario === 'tier1-delegate') {
     const mcpServer = resolveMcpServerFromEnv(process.env, 'agent-delegate');
     const res = await executePlannerMcpTurn({
       prompt: promptText,
@@ -1663,11 +1783,32 @@ async function runBatch(opts) {
   }
 }
 
+const DEFAULT_OPENCODE_MODELS = [
+  'anthropic/claude-sonnet-4-5',
+  'anthropic/claude-sonnet-4-5#thinking',
+  'anthropic/claude-sonnet-4-5#high',
+  'openai/gpt-5-codex',
+  'openai/gpt-5-codex#high',
+];
+
+async function runModels() {
+  const custom = typeof process.env.FAKE_OPENCODE_MODELS === 'string'
+    ? process.env.FAKE_OPENCODE_MODELS.split(/[\r\n,]+/).map((s) => s.trim()).filter(Boolean)
+    : [];
+  const models = custom.length > 0 ? custom : DEFAULT_OPENCODE_MODELS;
+  await writeStreamChunk(process.stdout, `${models.join('\n')}\n`);
+  process.exit(0);
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.version) {
     await writeStreamChunk(process.stdout, '1.2.0 (fake-opencode)\n');
     process.exit(0);
+  }
+  if (opts.subcommand === 'models') {
+    await runModels();
+    return;
   }
   if (opts.subcommand === 'serve') {
     await runServe(opts);

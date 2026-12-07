@@ -2,20 +2,21 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
 import type {
   AdapterDoctorStatus,
   CanonicalAgentEvent,
   PermissionDecision,
   QuotaSnapshot,
+  ReasoningEffort,
   ToolCategory,
+  TrustMode,
 } from '@agent-delegate/shared';
 import { DEFAULT_DRIVER_CAPABILITIES } from '@agent-delegate/shared';
 import { resolveCodexSandboxPolicy, type SandboxMounter, type WorkspaceBaseline } from '../../sandbox/index.js';
 import { getErrnoCode } from '../../config/index.js';
 import { resolveCodexAuthJsonPath } from '../../doctor/codex-quota-client.js';
 import type { ManagedExitResult, ProcessSupervisor } from '../../supervisor/process-supervisor.js';
-import { resolveSpawnTarget } from '../../supervisor/win32-spawn.js';
+import { runProbeCommand } from '../_shared/driver-utils.js';
 import { AsyncEventQueue, createCanonicalEvent } from '../core/event-stream.js';
 import type { PermissionBroker } from '../core/permission-broker.js';
 import {
@@ -26,7 +27,7 @@ import {
   classifyTurnFailure,
   sanitizeNativeSessionId,
 } from '../core/tool-categorizer.js';
-import { evaluateTrustPolicy, type TrustPolicyContext } from '../core/trust-guard.js';
+import { evaluatePermissionPolicy, type PermissionPolicyContext } from '../core/permission-policy.js';
 import {
   type DriverProbeOptions,
   type DriverTurnHandle,
@@ -35,6 +36,7 @@ import {
   type DriverTurnUsage,
   type AgentDriver,
   resolveAdapterBinary,
+  SteerFallbackError,
 } from '../core/types.js';
 import {
   CODEX_APP_SERVER_APPROVAL_METHOD,
@@ -51,6 +53,7 @@ import {
 } from '../core/session-process-pool.js';
 import { JsonRpcRequestError } from './jsonrpc-lines.js';
 import {
+  CODEX_APP_SERVER_MCP_ELICITATION_METHOD,
   mapAppServerNotification,
   parseCodexServerApprovalRequest,
   toCodexApprovalDecision,
@@ -185,6 +188,31 @@ export function describeCodexBinaryMissing(binary: string): string {
   return `Codex binary not found: "${binary}" (set AGENT_DELEGATE_CODEX_BIN)`;
 }
 
+const CODEX_EXEC_STDERR_POLICY_REJECTION_PATTERNS: readonly RegExp[] = [
+  /rejected:\s*blocked by policy/i,
+  /CreateProcess\s*\{\s*message:\s*"Rejected\(/i,
+  /client approval request failed/i,
+  /exec_command failed:.*(?:CreateProcess|rejected|blocked by policy|approval request failed|permission denied|access is denied|sandbox)/i,
+  /(?:apply_patch|file_change|command_execution).*?(?:rejected:\s*blocked by policy|approval request failed|permission denied|blocked by sandbox)/i,
+];
+
+export function detectCodexExecStderrPolicyRejection(stderr: string): string | null {
+  if (typeof stderr !== 'string' || stderr.trim().length === 0) {
+    return null;
+  }
+  const lines = stderr.split(/\r?\n/);
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (line.length === 0) {
+      continue;
+    }
+    if (CODEX_EXEC_STDERR_POLICY_REJECTION_PATTERNS.some((re) => re.test(line))) {
+      return `Codex exec command failed due to policy/sandbox rejection: ${line.slice(0, 300)}`;
+    }
+  }
+  return null;
+}
+
 /** `codex-cli 0.42.0 (fake-codex)` -> `0.42.0`. */
 export function parseCodexVersion(stdout: string): string | null {
   const match = /(?:codex-cli|codex)\s+(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)/i.exec(stdout);
@@ -198,6 +226,12 @@ interface TurnRuntime {
   readonly startedAt: number;
   readonly env: NodeJS.ProcessEnv;
   readonly cwd: string;
+  readonly reasoningEffort: ReasoningEffort | undefined;
+  activeClient: CodexAppServerClient | null;
+  activeThreadId: string | null;
+  activeTurnId: string | null;
+  isExecFallback: boolean;
+  turnFinished: boolean;
   nativeSessionId: string | null;
   text: string;
   usage: DriverTurnUsage | undefined;
@@ -374,34 +408,18 @@ export class CodexDriver implements AgentDriver {
       availableModels: [],
       capabilities: this.capabilities,
     };
-    let stdout: string;
-    try {
-      stdout = await new Promise<string>((resolve, reject) => {
-        const target = resolveSpawnTarget(resolved.binary, ['--version'], env);
-        execFile(
-          target.command,
-          [...target.args],
-          {
-            cwd: opts.cwd ?? os.tmpdir(),
-            env,
-            timeout: opts.timeoutMs ?? this.probeMs,
-            encoding: 'utf8',
-            maxBuffer: 1024 * 1024,
-            windowsHide: true,
-          },
-          (err, out) => {
-            if (err) {
-              reject(err);
-              return;
-            }
-            resolve(typeof out === 'string' ? out : Buffer.from(out).toString('utf8'));
-          },
-        );
-      });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      return { ...base, error: `codex --version failed: ${message}` };
+    const probeRes = await runProbeCommand({
+      binary: resolved.binary,
+      args: ['--version'],
+      env,
+      cwd: opts.cwd ?? os.tmpdir(),
+      timeoutMs: opts.timeoutMs ?? this.probeMs,
+      maxBytes: 1024 * 1024,
+    });
+    if (!probeRes.ok) {
+      return { ...base, error: `codex --version failed: ${probeRes.error ?? probeRes.code}` };
     }
+    const stdout = probeRes.stdout;
     const home = opts.userHomeDir ?? this.userHomeDir ?? os.homedir();
     const codexHomeSet = typeof env['CODEX_HOME'] === 'string' && env['CODEX_HOME'].trim().length > 0;
     const authJsonPath = resolveCodexAuthJsonPath(env, home);
@@ -481,6 +499,9 @@ export class CodexDriver implements AgentDriver {
     assertSafeSessionId(req.sessionId);
     const resumeId = req.resumeNativeSessionId !== undefined ? assertSafeNativeSessionId(req.resumeNativeSessionId) : undefined;
     const model = req.model !== undefined ? assertSafeCliFlagValue(req.model, 'model') : undefined;
+    const reasoningEffort = req.reasoningEffort !== undefined
+      ? (assertSafeCliFlagValue(req.reasoningEffort, 'reasoningEffort') as ReasoningEffort)
+      : undefined;
 
     const queue = new AsyncEventQueue<CanonicalAgentEvent>();
     const rt: TurnRuntime = {
@@ -490,6 +511,12 @@ export class CodexDriver implements AgentDriver {
       startedAt: Date.now(),
       env: req.env ?? this.env,
       cwd: req.cwd ?? req.sandboxDir ?? os.tmpdir(),
+      reasoningEffort,
+      activeClient: null,
+      activeThreadId: null,
+      activeTurnId: null,
+      isExecFallback: false,
+      turnFinished: false,
       nativeSessionId: null,
       text: '',
       usage: undefined,
@@ -520,7 +547,39 @@ export class CodexDriver implements AgentDriver {
       abort: async () => {
         await this.requestAbort(rt, true);
       },
+      steer: async (prompt: string) => {
+        await this.steerTurn(rt, prompt);
+      },
     };
+  }
+
+  private async steerTurn(rt: TurnRuntime, prompt: string): Promise<void> {
+    if (typeof prompt !== 'string' || prompt.trim().length === 0) {
+      throw new Error('Steer prompt must be a non-empty string.');
+    }
+    const client = rt.activeClient;
+    const threadId = rt.activeThreadId;
+    const turnId = rt.activeTurnId;
+    if (
+      rt.turnFinished ||
+      rt.abortRequested ||
+      rt.timedOut ||
+      rt.isExecFallback ||
+      client === null ||
+      !client.isAlive ||
+      threadId === null ||
+      turnId === null
+    ) {
+      throw new SteerFallbackError('Codex turn is not eligible for native mid-flight steer.');
+    }
+    try {
+      await client.steerTurn({ threadId, expectedTurnId: turnId, prompt });
+    } catch (err) {
+      throw new SteerFallbackError(
+        err instanceof Error ? err.message : 'Codex turn/steer failed; falling back to abort-and-resume.',
+        { cause: err },
+      );
+    }
   }
 
   private async requestAbort(rt: TurnRuntime, userInitiated: boolean): Promise<void> {
@@ -606,6 +665,9 @@ export class CodexDriver implements AgentDriver {
         }
       }
     } finally {
+      rt.turnFinished = true;
+      rt.activeTurnId = null;
+      rt.activeClient = null;
       if (timeoutHandle !== undefined) {
         clearTimeout(timeoutHandle);
       }
@@ -738,6 +800,7 @@ export class CodexDriver implements AgentDriver {
           }
         } else if (mapped.kind === 'terminal' && terminal === null) {
           terminal = mapped;
+          rt.activeTurnId = null;
           for (const w of terminalWaiters) {
             w(mapped);
           }
@@ -761,7 +824,7 @@ export class CodexDriver implements AgentDriver {
     });
 
     let pooled: CodexPersistentProcess | null =
-      usePool && allowPooledReuse
+      usePool && allowPooledReuse && rt.req.forkSession !== true
         ? await this.pool.acquire(
             rt.req.sessionId,
             fingerprint,
@@ -850,22 +913,49 @@ export class CodexDriver implements AgentDriver {
           rt.req.systemPrompt !== undefined && rt.req.systemPrompt.trim().length > 0
             ? rt.req.systemPrompt
             : undefined;
-        const thread = resumeId !== undefined
-          ? await client.resumeThread({
+        let thread;
+        if (resumeId !== undefined && rt.req.forkSession === true) {
+          try {
+            thread = await client.forkThread({
               threadId: resumeId,
               cwd: rt.cwd,
               model,
               approvalPolicy: sandboxPolicy.approvalPolicy,
               sandbox: sandboxPolicy.sandboxMode,
               ...(developerInstructions !== undefined ? { developerInstructions } : {}),
-            })
-          : await client.startThread({
-              cwd: rt.cwd,
-              model,
-              approvalPolicy: sandboxPolicy.approvalPolicy,
-              sandbox: sandboxPolicy.sandboxMode,
-              ...(developerInstructions !== undefined ? { developerInstructions } : {}),
             });
+          } catch (forkErr) {
+            if (forkErr instanceof JsonRpcRequestError && forkErr.code === 'METHOD_NOT_FOUND') {
+              thread = await client.resumeThread({
+                threadId: resumeId,
+                cwd: rt.cwd,
+                model,
+                approvalPolicy: sandboxPolicy.approvalPolicy,
+                sandbox: sandboxPolicy.sandboxMode,
+                ...(developerInstructions !== undefined ? { developerInstructions } : {}),
+              });
+            } else {
+              throw forkErr;
+            }
+          }
+        } else if (resumeId !== undefined) {
+          thread = await client.resumeThread({
+            threadId: resumeId,
+            cwd: rt.cwd,
+            model,
+            approvalPolicy: sandboxPolicy.approvalPolicy,
+            sandbox: sandboxPolicy.sandboxMode,
+            ...(developerInstructions !== undefined ? { developerInstructions } : {}),
+          });
+        } else {
+          thread = await client.startThread({
+            cwd: rt.cwd,
+            model,
+            approvalPolicy: sandboxPolicy.approvalPolicy,
+            sandbox: sandboxPolicy.sandboxMode,
+            ...(developerInstructions !== undefined ? { developerInstructions } : {}),
+          });
+        }
         currentThreadId = thread.threadId;
         rt.nativeSessionId = sanitizeNativeSessionId(thread.threadId);
         if (usePool) {
@@ -874,8 +964,15 @@ export class CodexDriver implements AgentDriver {
         }
       }
 
-      const turn = await client.startTurn({ threadId: currentThreadId!, prompt: rt.req.prompt });
+      const turn = await client.startTurn({
+        threadId: currentThreadId!,
+        prompt: rt.req.prompt,
+        ...(rt.reasoningEffort !== undefined ? { effort: rt.reasoningEffort } : {}),
+      });
       currentTurnId = turn.turnId;
+      rt.activeClient = client;
+      rt.activeThreadId = currentThreadId;
+      rt.activeTurnId = currentTurnId;
 
       queue.push(createCanonicalEvent({
         type: 'turn_started',
@@ -888,6 +985,8 @@ export class CodexDriver implements AgentDriver {
 
       outcome = await Promise.race([waitTerminal(), waitForAbort(), waitForTransportClosed()]);
     } catch (err) {
+      rt.activeTurnId = null;
+      rt.activeClient = null;
       await client.kill();
       if (pooled !== null) {
         await this.pool.release(rt.req.sessionId, pooled, false);
@@ -1006,7 +1105,8 @@ export class CodexDriver implements AgentDriver {
     if (
       request.method !== CODEX_APP_SERVER_APPROVAL_METHOD &&
       request.method !== CODEX_APP_SERVER_FILE_CHANGE_APPROVAL_METHOD &&
-      request.method !== CODEX_APP_SERVER_PERMISSIONS_APPROVAL_METHOD
+      request.method !== CODEX_APP_SERVER_PERMISSIONS_APPROVAL_METHOD &&
+      request.method !== CODEX_APP_SERVER_MCP_ELICITATION_METHOD
     ) {
       await client.respondServerError(request.id, -32601, `Unsupported server request: ${request.method}`);
       return;
@@ -1022,6 +1122,27 @@ export class CodexDriver implements AgentDriver {
           permissions: decision === 'deny' ? {} : (parsed.requestedPermissions ?? {}),
           scope: decision === 'allow_session' ? 'session' : 'turn',
         });
+      } else if (request.method === CODEX_APP_SERVER_MCP_ELICITATION_METHOD) {
+        const acceptContent = parsed.mcpElicitationMode === 'url' ? null : {};
+        if (decision === 'allow_session') {
+          await client.respondMcpElicitation(request.id, {
+            action: 'accept',
+            content: acceptContent,
+            _meta: { persist: 'session' },
+          });
+        } else if (decision === 'allow_once') {
+          await client.respondMcpElicitation(request.id, {
+            action: 'accept',
+            content: acceptContent,
+            _meta: null,
+          });
+        } else {
+          await client.respondMcpElicitation(request.id, {
+            action: 'decline',
+            content: null,
+            _meta: null,
+          });
+        }
       } else {
         await client.respondApproval(request.id, toCodexApprovalDecision(decision));
       }
@@ -1031,13 +1152,96 @@ export class CodexDriver implements AgentDriver {
       return;
     }
 
+    const trustContext = this.trustContext(rt);
+    if (request.method === CODEX_APP_SERVER_MCP_ELICITATION_METHOD) {
+      const candidateToolNames: string[] = [parsed.toolName];
+      if (parsed.mcpToolName !== undefined && parsed.mcpServerName !== undefined) {
+        candidateToolNames.push(
+          parsed.mcpToolName,
+          `mcp__${parsed.mcpServerName.replace(/-/g, '_')}__${parsed.mcpToolName}`,
+          `${parsed.mcpServerName}__${parsed.mcpToolName}`,
+        );
+      }
+      let policy = evaluatePermissionPolicy({
+        toolName: parsed.toolName,
+        category: parsed.category,
+        rawInput: parsed.rawInput,
+        targetPaths: parsed.targetPaths,
+        context: trustContext,
+      });
+      if (
+        policy.decision === 'ask' &&
+        trustContext.allowedMcpTools !== undefined &&
+        trustContext.allowedMcpTools.length > 0
+      ) {
+        for (let i = 1; i < candidateToolNames.length; i += 1) {
+          const altPolicy = evaluatePermissionPolicy({
+            toolName: candidateToolNames[i]!,
+            category: parsed.category,
+            rawInput: parsed.rawInput,
+            targetPaths: parsed.targetPaths,
+            context: trustContext,
+          });
+          if (altPolicy.decision === 'deny') {
+            policy = altPolicy;
+            break;
+          }
+          if (altPolicy.decision === 'allow') {
+            policy = altPolicy;
+            break;
+          }
+        }
+      }
+
+      if (parsed.mcpServerName === 'agent-delegate') {
+        await respond(policy.decision === 'allow' ? 'allow_session' : 'deny');
+        return;
+      }
+
+      let decision: PermissionDecision;
+      if (policy.decision === 'allow') {
+        decision = 'allow_once';
+      } else if (policy.decision === 'deny' || !this.capabilities.interactiveApproval) {
+        decision = 'deny';
+      } else {
+        const description =
+          parsed.reason.length > 0
+            ? parsed.reason
+            : buildToolDescription(parsed.toolName, {
+                targetPaths: parsed.targetPaths,
+                cwdPaths: [],
+              });
+        const outcome = await this.broker.requestApproval({
+          runId: rt.req.runId,
+          sessionId: rt.req.sessionId,
+          adapterId: 'codex',
+          toolName: parsed.toolName,
+          category: policy.category,
+          description,
+          targetPaths: parsed.targetPaths,
+          rawInput: parsed.rawInput,
+          processRunId: rt.processRunId,
+          workspaceId: rt.req.workspaceId ?? null,
+          channelId: rt.req.channelId ?? null,
+          subtaskId: rt.req.subtaskId ?? null,
+          agentId: rt.req.agentId ?? null,
+          signal: rt.abortCtl.signal,
+          onEvent: (ev) => {
+            rt.queue.push(createCanonicalEvent(ev));
+          },
+        });
+        decision = outcome.decision === 'allow_session' ? 'allow_session' : outcome.decision === 'allow_once' ? 'allow_once' : 'deny';
+      }
+      await respond(decision);
+      return;
+    }
+
     const categoriesToEvaluate: readonly ToolCategory[] =
       parsed.permissionCategories !== undefined && parsed.permissionCategories.length > 0
         ? parsed.permissionCategories
         : [parsed.category];
-    const trustContext = this.trustContext(rt);
     const decisionRank = { allow: 0, ask: 1, deny: 2 } as const;
-    let policy = evaluateTrustPolicy({
+    let policy = evaluatePermissionPolicy({
       toolName: parsed.toolName,
       category: categoriesToEvaluate[0]!,
       rawInput: parsed.rawInput,
@@ -1046,7 +1250,7 @@ export class CodexDriver implements AgentDriver {
       context: trustContext,
     });
     for (let i = 1; i < categoriesToEvaluate.length; i += 1) {
-      const next = evaluateTrustPolicy({
+      const next = evaluatePermissionPolicy({
         toolName: parsed.toolName,
         category: categoriesToEvaluate[i]!,
         rawInput: parsed.rawInput,
@@ -1098,7 +1302,7 @@ export class CodexDriver implements AgentDriver {
     await respond(decision);
   }
 
-  private trustContext(rt: TurnRuntime): TrustPolicyContext {
+  private trustContext(rt: TurnRuntime): PermissionPolicyContext {
     return {
       cwd: rt.req.cwd,
       trustMode: rt.req.trustMode,
@@ -1115,12 +1319,60 @@ export class CodexDriver implements AgentDriver {
   // Fallback: codex exec [resume <threadId>] --json  (prompt on stdin)
   // ---------------------------------------------------------------------------------------------
 
-  buildExecArgs(resumeId: string | undefined, model: string | undefined, cwd: string | undefined): string[] {
+  buildExecArgs(
+    resumeId: string | undefined,
+    model: string | undefined,
+    cwd: string | undefined,
+    reasoningEffort?: ReasoningEffort,
+    policy?: {
+      readonly trustMode?: TrustMode;
+      readonly readOnly?: boolean;
+      readonly disableAllTools?: boolean;
+      readonly workspaceBound?: boolean;
+      readonly platform?: NodeJS.Platform;
+    },
+  ): string[] {
+    const isResume = resumeId !== undefined;
+    const sandboxArgs: string[] = [];
+    if (policy !== undefined) {
+      const restricted =
+        policy.readOnly === true ||
+        policy.disableAllTools === true ||
+        policy.workspaceBound === false ||
+        policy.trustMode === 'strict';
+      if (restricted) {
+        if (isResume) {
+          sandboxArgs.push('-c', 'sandbox_mode="read-only"');
+        } else {
+          sandboxArgs.push('-s', 'read-only');
+        }
+      } else if (policy.trustMode === 'full_trust') {
+        sandboxArgs.push('--dangerously-bypass-approvals-and-sandbox');
+      } else {
+        // On Windows (Codex 0.174.0), `--sandbox workspace-write` in non-interactive `exec`
+        // blocks `exec_command` with `rejected: blocked by policy` (Windows sandbox disabled)
+        // or `CreateProcessAsUserW failed: 5`. Use `danger-full-access` + `approval_policy="never"`
+        // on win32 so `sandbox_smart` can write inside cwd while `SandboxMounter.verifyAllowPaths`
+        // still enforces workspace & allowPaths bounds on turn completion.
+        const platform = policy.platform ?? process.platform;
+        const smartSandboxMode = platform === 'win32' ? 'danger-full-access' : 'workspace-write';
+        if (isResume) {
+          sandboxArgs.push('-c', `sandbox_mode="${smartSandboxMode}"`, '-c', 'approval_policy="never"');
+        } else {
+          sandboxArgs.push('--sandbox', smartSandboxMode, '-c', 'approval_policy="never"');
+        }
+      }
+    }
+    const effortArgs = reasoningEffort !== undefined
+      ? ['-c', `model_reasoning_effort=${assertSafeCliFlagValue(reasoningEffort, 'reasoningEffort')}`]
+      : [];
     return [
-      ...(resumeId !== undefined ? buildSafeResumeArgs('codex', resumeId) : ['exec']),
+      ...(isResume ? buildSafeResumeArgs('codex', resumeId) : ['exec']),
+      ...sandboxArgs,
+      ...effortArgs,
       '--json',
       ...(model !== undefined ? ['-m', model] : []),
-      ...(resumeId === undefined && cwd !== undefined ? ['-C', cwd] : []),
+      ...(!isResume && cwd !== undefined ? ['-C', cwd] : []),
       '-',
     ];
   }
@@ -1132,13 +1384,22 @@ export class CodexDriver implements AgentDriver {
     model: string | undefined,
     baseline: WorkspaceBaseline | null,
   ): Promise<DriverTurnResult> {
+    rt.isExecFallback = true;
+    rt.activeClient = null;
+    rt.activeThreadId = null;
+    rt.activeTurnId = null;
     const queue = rt.queue;
     let state = createCodexExecState();
 
     const handle = await this.supervisor.spawnManaged({
       runId: rt.req.runId,
       command: binary,
-      args: this.buildExecArgs(resumeId, model, rt.req.cwd),
+      args: this.buildExecArgs(resumeId, model, rt.req.cwd, rt.reasoningEffort, {
+        trustMode: rt.req.trustMode,
+        readOnly: rt.req.readOnly,
+        disableAllTools: rt.req.disableAllTools,
+        workspaceBound: rt.req.workspaceBound,
+      }),
       cwd: rt.cwd,
       env: rt.env,
       graceMs: STOP_GRACE_MS,
@@ -1207,10 +1468,19 @@ export class CodexDriver implements AgentDriver {
       rt.stopReason = 'error';
       return this.finishFailed(rt, 'error', describeCodexBinaryMissing(binary));
     }
+    const stderrRejection = detectCodexExecStderrPolicyRejection(stderr);
+    const denialMessage = state.permissionDeniedError ?? stderrRejection;
     if (state.terminal === 'completed') {
+      if (denialMessage !== null) {
+        rt.stopReason = 'failed';
+        return this.finishFailed(rt, 'error', denialMessage);
+      }
       return this.finishCompleted(rt, baseline);
     }
-    const message = state.errorMessage ?? (stderr.trim().length > 0 ? stderr.trim() : `codex exec exited with code ${exit.exitCode}`);
+    const message =
+      state.errorMessage ??
+      denialMessage ??
+      (stderr.trim().length > 0 ? stderr.trim() : `codex exec exited with code ${exit.exitCode}`);
     const reason = classifyTurnFailure({
       aborted: false,
       timedOut: false,

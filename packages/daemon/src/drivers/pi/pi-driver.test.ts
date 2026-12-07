@@ -3,8 +3,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
+import { isPosixPlatform } from '../../config/index.js';
 import { SqliteStore } from '../../db/index.js';
 import { checkGitClean } from '../../sandbox/index.js';
+import { resolveSpawnTarget } from '../../supervisor/index.js';
 import { InvalidSessionIdError, PermissionBroker } from '../core/index.js';
 import type { DriverTurnRequest } from '../core/index.js';
 import {
@@ -123,8 +125,10 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
 
       const sessionPath = path.join(h.sandboxDir, 'pi-agent', 'session.jsonl');
       assert.equal(fs.existsSync(sessionPath), true);
-      assert.equal(fs.statSync(path.dirname(sessionPath)).mode & 0o777, 0o700);
-      assert.equal(fs.statSync(sessionPath).mode & 0o777, 0o600);
+      if (isPosixPlatform()) {
+        assert.equal(fs.statSync(path.dirname(sessionPath)).mode & 0o777, 0o700);
+        assert.equal(fs.statSync(sessionPath).mode & 0o777, 0o600);
+      }
       const header = JSON.parse(fs.readFileSync(sessionPath, 'utf8').split('\n')[0]!) as { type: string; id: string };
       assert.equal(header.type, 'session');
       assert.equal(header.id, result.nativeSessionId);
@@ -306,7 +310,7 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
       // the runId — a unit leaked by an earlier killed run (or a concurrent suite reusing the id)
       // then makes the spawn fail instantly. The explicit pin here (and the harness default)
       // removes that whole class of load-dependent failure.
-      assert.equal(h.detectBackend(), DETERMINISTIC_REAP_BACKEND);
+      assert.equal(h.detectBackend(), DETERMINISTIC_REAP_BACKEND ?? 'process_group');
       const handle = makeDriver(h).startTurn(
         baseRequest(h, {
           runId: h.runId('run_pi_orphan'),
@@ -441,25 +445,28 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
     } finally {
       store.close();
     }
-    const envRes = resolvePiSessionPath({ runId: 'r', sessionId: 's', prompt: 'x', env: { PI_CODING_AGENT_DIR: '/pi/agent' } });
+    const piAgentDir = path.resolve('/pi/agent');
+    const envRes = resolvePiSessionPath({ runId: 'r', sessionId: 's', prompt: 'x', env: { PI_CODING_AGENT_DIR: piAgentDir } });
     assert.equal(envRes.ok, true);
     if (envRes.ok) {
-      assert.equal(envRes.sessionPath, path.join('/pi/agent', 'session.jsonl'));
-      assert.equal(envRes.agentDir, '/pi/agent');
+      assert.equal(envRes.sessionPath, path.join(piAgentDir, 'session.jsonl'));
+      assert.equal(envRes.agentDir, piAgentDir);
     }
     assert.equal(resolvePiSessionPath({ runId: 'r', sessionId: 's', prompt: 'x' }).ok, false);
   });
 
   it('argv & env exact via buildPiTurnPlan: model / systemPrompt / tools flags / "--" positional / PI_CODING_AGENT_DIR forced', () => {
+    const sandboxDir = path.resolve('/sb');
+    const fromEnvDir = path.resolve('/from-env');
     const env: NodeJS.ProcessEnv = { AGENT_DELEGATE_PI_BIN: '/bin/pi-x', PI_CODING_AGENT_DIR: '/stale/agent' };
-    const base = { runId: 'run_argv', sessionId: 'sess_argv', prompt: '[scenario:x] --not-a-flag', cwd: '/repo', sandboxDir: '/sb', env } as const;
+    const base = { runId: 'run_argv', sessionId: 'sess_argv', prompt: '[scenario:x] --not-a-flag', cwd: '/repo', sandboxDir, env } as const;
     const plan = (req: Partial<DriverTurnRequest>) => buildPiTurnPlan({ ...base, ...req } as DriverTurnRequest, { env });
 
     const writable = plan({});
     assert.equal(writable.binary, '/bin/pi-x');
-    const sessionPath = path.join('/sb', 'pi-agent', 'session.jsonl');
+    const sessionPath = path.join(sandboxDir, 'pi-agent', 'session.jsonl');
     assert.deepEqual(writable.args, ['--mode', 'json', '--session', sessionPath, '-nc', '-ne', '--no-mcp']);
-    assert.equal(writable.env.PI_CODING_AGENT_DIR, path.join('/sb', 'pi-agent'));
+    assert.equal(writable.env.PI_CODING_AGENT_DIR, path.join(sandboxDir, 'pi-agent'));
     assert.equal(writable.policyMode, 'writable');
 
     const full = plan({ model: 'anthropic/claude-sonnet-4-5', systemPrompt: '- be brief', readOnly: true });
@@ -471,10 +478,10 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
       '--tools', 'read,grep,find,ls',
     ]);
     const envDir = buildPiTurnPlan(
-      { runId: 'r', sessionId: 's', prompt: 'p', env: { PI_CODING_AGENT_DIR: '/from-env' } } as DriverTurnRequest,
-      { env: { PI_CODING_AGENT_DIR: '/from-env' } },
+      { runId: 'r', sessionId: 's', prompt: 'p', env: { PI_CODING_AGENT_DIR: fromEnvDir } } as DriverTurnRequest,
+      { env: { PI_CODING_AGENT_DIR: fromEnvDir } },
     );
-    assert.equal(envDir.sessionPath, path.join('/from-env', 'session.jsonl'));
+    assert.equal(envDir.sessionPath, path.join(fromEnvDir, 'session.jsonl'));
   });
 
   it('out-of-scope (structural mounter stub) → failed/error with outOfScopePaths', T, async () => {
@@ -952,7 +959,8 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
       assert.equal(atRes.text, 'Hello from fake-pi! Echo: @Architect please inspect src/app.ts');
 
       const { spawnSync } = await import('node:child_process');
-      const badPositional = spawnSync(FAKE_PI, ['--mode', 'json', '--', '@Architect hello'], {
+      const badTarget = resolveSpawnTarget(FAKE_PI, ['--mode', 'json', '--', '@Architect hello'], h.env);
+      const badPositional = spawnSync(badTarget.command, [...badTarget.args], {
         env: h.env,
         encoding: 'utf8',
       });
@@ -1013,6 +1021,58 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
     try {
       assert.equal(await checkGitClean(h.repoDir), true);
       assert.equal(fs.existsSync(path.join(h.repoDir, 'session.jsonl')), false);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('M2 reasoningEffort -> --thinking pass-through (omitted when undefined), steer omitted, and midflight-steer abort+resume', T, async () => {
+    const h = await createHarness('ad-m2-pi-thinking-');
+    try {
+      const noThinkingPlan = buildPiTurnPlan(baseRequest(h), { env: h.env });
+      assert.equal(noThinkingPlan.args.includes('--thinking'), false);
+
+      const xhighPlan = buildPiTurnPlan(baseRequest(h, { reasoningEffort: 'xhigh' }), { env: h.env });
+      assert.equal(xhighPlan.args[xhighPlan.args.indexOf('--thinking') + 1], 'xhigh');
+
+      const driver = makeDriver(h);
+      const t1 = driver.startTurn(
+        baseRequest(h, {
+          runId: h.runId('run_pi_steer_1'),
+          prompt: '[scenario:midflight-steer] Draft initial plan',
+          reasoningEffort: 'high',
+        }),
+      );
+      assert.equal(t1.steer, undefined, 'PiDriver must omit handle.steer');
+
+      let abortedMidTurn = false;
+      const drain1 = (async () => {
+        for await (const ev of t1.events) {
+          if (ev.type === 'text_delta' && !abortedMidTurn) {
+            abortedMidTurn = true;
+            await t1.abort();
+          }
+        }
+      })();
+      const r1 = await t1.result;
+      await drain1;
+      assert.equal(abortedMidTurn, true);
+      assert.equal(r1.status, 'aborted');
+      assert.equal(h.supervisor.specs[0]!.args![h.supervisor.specs[0]!.args!.indexOf('--thinking') + 1], 'high');
+
+      // Immediate resume turn with steering prompt uses persisted session.jsonl
+      const t2 = driver.startTurn(
+        baseRequest(h, {
+          runId: h.runId('run_pi_steer_2'),
+          prompt: '[scenario:midflight-steer] Focus on security first',
+          reasoningEffort: 'xhigh',
+        }),
+      );
+      const r2 = await t2.result;
+      assert.equal(r2.status, 'completed');
+      assert.ok(r2.text.includes('Draft initial plan'));
+      assert.ok(r2.text.includes('Focus on security first'));
+      assert.equal(h.supervisor.specs[1]!.args![h.supervisor.specs[1]!.args!.indexOf('--thinking') + 1], 'xhigh');
     } finally {
       await h.cleanup();
     }

@@ -49,6 +49,11 @@ import {
   updateSkillFrontmatterMetadata,
 } from './skill-frontmatter.js';
 
+export interface SkillServiceLifecycleHooks {
+  readonly onSkillChanged?: (skill: Skill) => void;
+  readonly onBeforeDeleteSkill?: (skill: Skill) => void;
+}
+
 export interface SkillServiceOptions {
   readonly statePaths: StatePaths;
   readonly skillsRepo: SkillsIndexRepository;
@@ -57,6 +62,8 @@ export interface SkillServiceOptions {
   readonly eventBus: Pick<EventBus, 'publish'>;
   readonly userHomeDir?: string;
   readonly defaultScanRoots?: readonly string[];
+  readonly onSkillChanged?: (skill: Skill) => void;
+  readonly onBeforeDeleteSkill?: (skill: Skill) => void;
   readonly idGenerator?: () => string;
   readonly now?: () => string;
 }
@@ -66,10 +73,12 @@ export interface CreateSkillServiceOptions {
   readonly source?: SkillSource;
   readonly originPath?: string | null;
   readonly emitEvents?: boolean;
+  readonly skipAutoSync?: boolean;
 }
 
 export interface MutateSkillServiceOptions {
   readonly emitEvents?: boolean;
+  readonly skipAutoSync?: boolean;
 }
 
 interface ScannedTreeEntry {
@@ -516,6 +525,8 @@ export class SkillService {
   private readonly eventBus: Pick<EventBus, 'publish'>;
   private readonly userHomeDir: string;
   private readonly defaultScanRoots?: readonly string[];
+  private onSkillChanged?: (skill: Skill) => void;
+  private onBeforeDeleteSkill?: (skill: Skill) => void;
   private readonly idGenerator: () => string;
   private readonly now: () => string;
 
@@ -527,8 +538,21 @@ export class SkillService {
     this.eventBus = options.eventBus;
     this.userHomeDir = options.userHomeDir ?? os.homedir();
     this.defaultScanRoots = options.defaultScanRoots;
+    this.onSkillChanged = options.onSkillChanged;
+    this.onBeforeDeleteSkill = options.onBeforeDeleteSkill;
     this.idGenerator = options.idGenerator ?? (() => `skill_${randomUUIDFallback()}`);
     this.now = options.now ?? (() => new Date().toISOString());
+  }
+
+  setLifecycleHooks(hooks: SkillServiceLifecycleHooks): void {
+    this.onSkillChanged = hooks.onSkillChanged;
+    this.onBeforeDeleteSkill = hooks.onBeforeDeleteSkill;
+  }
+
+  private notifySkillChanged(skill: Skill, opts?: MutateSkillServiceOptions): void {
+    if (opts?.skipAutoSync !== true && this.onSkillChanged !== undefined && skill.enabled !== false) {
+      this.onSkillChanged(skill);
+    }
   }
 
   listSkills(): Skill[] {
@@ -715,6 +739,8 @@ export class SkillService {
         });
       }
 
+      this.notifySkillChanged(skill, opts);
+
       return SkillDetailSchema.parse({
         ...skill,
         contentMarkdown: formattedMarkdown,
@@ -844,7 +870,14 @@ export class SkillService {
     }
 
     try {
-      writePrivateFileAtomic(newMdPath, nextMarkdown, { mode: PRIVATE_FILE_MODE });
+      if (
+        renamed ||
+        patch.contentMarkdown !== undefined ||
+        patch.name !== undefined ||
+        patch.description !== undefined
+      ) {
+        writePrivateFileAtomic(newMdPath, nextMarkdown, { mode: PRIVATE_FILE_MODE });
+      }
 
       if (patch.templates !== undefined) {
         removeNonSkillMdEntries(newDir);
@@ -861,6 +894,7 @@ export class SkillService {
         description: nextDescription,
         skillMdPath: newMdPath,
         hasTemplates,
+        ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
         updatedAt,
       });
       if (updated === null) {
@@ -875,6 +909,8 @@ export class SkillService {
           payload: { skill: updated },
         });
       }
+
+      this.notifySkillChanged(updated, opts);
 
       return SkillDetailSchema.parse({
         ...updated,
@@ -940,6 +976,10 @@ export class SkillService {
     };
 
     const updatedAgents = this.withTransaction ? this.withTransaction(runDbWork) : runDbWork();
+
+    if (this.onBeforeDeleteSkill !== undefined) {
+      this.onBeforeDeleteSkill(existing);
+    }
 
     const skillDir = resolveSkillDir(this.statePaths, existing.name);
     removeManagedSkillDirectory(this.statePaths.skillsDir, skillDir);
@@ -1469,6 +1509,8 @@ export class SkillService {
           payload: { skill },
         });
       }
+
+      this.notifySkillChanged(skill, opts);
 
       return skill;
     } finally {

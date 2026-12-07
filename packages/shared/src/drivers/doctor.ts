@@ -4,13 +4,14 @@ import {
   AdapterAuthStatusSchema,
   AdapterIdSchema,
   ProcessBackendSchema,
+  ReasoningEffortSchema,
 } from '../domain/enums.js';
 import {
   IsoTimestampSchema,
   NonEmptyStringSchema,
   NonNegativeSafeIntSchema,
 } from '../domain/primitives.js';
-import { DriverCapabilitiesSchema } from './capabilities.js';
+import { DEFAULT_DRIVER_CAPABILITIES, DriverCapabilitiesSchema } from './capabilities.js';
 import { QuotaSnapshotSchema } from './quota.js';
 
 export const GitDoctorStatusSchema = z.object({
@@ -64,3 +65,57 @@ export function findAdapterDoctorStatus(
 ): AdapterDoctorStatus | undefined {
   return report.adapters.find((entry) => entry.adapterId === adapterId);
 }
+
+export function supportsPlannerMcp(adapterId: AdapterId, report?: DoctorReport | null): boolean {
+  const capabilities =
+    report?.adapters.find((entry) => entry.adapterId === adapterId)?.capabilities ??
+    DEFAULT_DRIVER_CAPABILITIES[adapterId];
+  return capabilities.mcpStreamableHttp || capabilities.mcpStdio;
+}
+
+export const ModelProbeEngineEntrySchema = z.object({
+  adapterId: AdapterIdSchema,
+  displayName: NonEmptyStringSchema,
+  executable: z.literal(true),
+  installed: z.boolean(),
+  executablePath: NonEmptyStringSchema.nullable(),
+  version: NonEmptyStringSchema.nullable(),
+  authStatus: AdapterAuthStatusSchema,
+  credentialSource: NonEmptyStringSchema.nullable(),
+  models: z.array(NonEmptyStringSchema),
+  defaultModel: NonEmptyStringSchema.nullable(),
+  modelVariants: z.record(z.string(), z.array(NonEmptyStringSchema)).default({}),
+  supportedEfforts: z.array(ReasoningEffortSchema),
+  defaultEffort: ReasoningEffortSchema.nullable(),
+  supportsManualModel: z.boolean(),
+  configSources: z.array(NonEmptyStringSchema).default([]),
+  quota: QuotaSnapshotSchema.nullable().default(null),
+  probedAt: IsoTimestampSchema,
+  error: z.string().nullable().default(null),
+});
+export type ModelProbeEngineEntry = z.infer<typeof ModelProbeEngineEntrySchema>;
+
+export const ReadonlyEngineProbeSchema = z.object({
+  source: z.enum(['cursor', 'antigravity']),
+  displayName: NonEmptyStringSchema,
+  executable: z.literal(false),
+  detected: z.boolean(),
+  version: NonEmptyStringSchema.nullable(),
+  binaryAvailable: z.boolean(),
+  executablePath: NonEmptyStringSchema.nullable(),
+  configPath: NonEmptyStringSchema.nullable(),
+  configExists: z.boolean(),
+  dbPath: NonEmptyStringSchema.nullable(),
+  dbExists: z.boolean(),
+  probedAt: IsoTimestampSchema,
+  error: z.string().nullable().default(null),
+});
+export type ReadonlyEngineProbe = z.infer<typeof ReadonlyEngineProbeSchema>;
+
+export const DriversModelsResponseSchema = z.object({
+  probedAt: IsoTimestampSchema,
+  cached: z.boolean(),
+  engines: z.array(ModelProbeEngineEntrySchema),
+  readonlyIntegrations: z.array(ReadonlyEngineProbeSchema),
+});
+export type DriversModelsResponse = z.infer<typeof DriversModelsResponseSchema>;

@@ -14,6 +14,7 @@ import {
   buildGiantPayload,
   buildGroupRouteReply,
   buildRequirementCardReply,
+  buildRfcDebateSynthesizeReply,
   executePlannerMcpTurn,
   expandEqualsFlags,
   generateSafeSessionId,
@@ -46,6 +47,7 @@ const CLAUDE_VALUE_FLAGS = new Set([
   '--resume',
   '-r',
   '--model',
+  '--effort',
   '--append-system-prompt',
   '--system-prompt',
   '--mcp-config',
@@ -100,6 +102,7 @@ function parseArgs(argv) {
     includePartialMessages: false,
     resume: null,
     model: 'claude-sonnet-4-5',
+    effort: null,
     appendSystemPrompt: null,
     systemPrompt: null,
     mcpConfigs: [],
@@ -156,6 +159,9 @@ function parseArgs(argv) {
         break;
       case '--model':
         opts.model = expanded[++i] ?? opts.model;
+        break;
+      case '--effort':
+        opts.effort = expanded[++i] ?? null;
         break;
       case '--append-system-prompt':
         opts.appendSystemPrompt = expanded[++i] ?? '';
@@ -295,9 +301,11 @@ async function main() {
   let emittedInit = false;
   let turnIndex = 0;
   let activeTurnAbort = null;
+  let activeSteerHandler = null;
   let activeRl = null;
   let shuttingDown = false;
   let receivedSignal = null;
+  let stdinEnded = false;
 
   const handleSignal = (sig) => {
     if (receivedSignal !== null) {
@@ -326,6 +334,7 @@ async function main() {
       tools: defaultTools,
       mcp_servers: mcpServer ? [{ name: mcpServer.name, status: 'connected' }] : [],
       model: opts.model,
+      ...(opts.effort !== null ? { effort: opts.effort } : {}),
       permissionMode: opts.permissionMode,
     });
   }
@@ -882,7 +891,91 @@ async function main() {
         return;
       }
 
-      if (scenario === 'planner-mcp') {
+      if (scenario === 'midflight-steer') {
+        if (opts.outputFormat === 'stream-json') {
+          await writeJsonLine({
+            type: 'stream_event',
+            session_id: sessionId,
+            event: {
+              type: 'content_block_delta',
+              index: 0,
+              delta: { type: 'thinking_delta', thinking: 'Starting initial execution...' },
+            },
+          });
+          await writeJsonLine({
+            type: 'stream_event',
+            session_id: sessionId,
+            event: {
+              type: 'content_block_delta',
+              index: 1,
+              delta: { type: 'text_delta', text: 'Initial claude progress before steer. ' },
+            },
+          });
+        }
+        let steerPrompt = null;
+        if (opts.inputFormat === 'stream-json' && !stdinEnded && !turnAbort.signal.aborted) {
+          steerPrompt = await new Promise((resolve) => {
+            const onAbort = () => {
+              activeSteerHandler = null;
+              resolve(null);
+            };
+            turnAbort.signal.addEventListener('abort', onAbort, { once: true });
+            activeSteerHandler = (incomingPrompt) => {
+              turnAbort.signal.removeEventListener('abort', onAbort);
+              activeSteerHandler = null;
+              resolve(incomingPrompt);
+            };
+          });
+        }
+        if (turnAbort.signal.aborted) {
+          await emitInterruptedResult(startedAt);
+          return;
+        }
+        if (steerPrompt !== null) {
+          if (opts.outputFormat === 'stream-json') {
+            await writeJsonLine({
+              type: 'assistant',
+              session_id: sessionId,
+              message: {
+                id: `msg_${turnIndex}_${Date.now()}`,
+                type: 'message',
+                role: 'assistant',
+                model: opts.model,
+                content: [
+                  { type: 'thinking', thinking: 'Starting initial execution...' },
+                  { type: 'text', text: 'Initial claude progress before steer. ' },
+                ],
+                usage: { input_tokens: 120, output_tokens: 45, cache_read_input_tokens: 20 },
+              },
+            });
+            await writeJsonLine({
+              type: 'result',
+              subtype: 'success',
+              is_error: false,
+              duration_ms: 25,
+              num_turns: turnIndex + 1,
+              result: 'Initial claude progress before steer. ',
+              session_id: sessionId,
+              total_cost_usd: 0.0021,
+              usage: { input_tokens: 120, output_tokens: 45, cache_read_input_tokens: 20 },
+            });
+            turnIndex += 1;
+          }
+          const reply =
+            scenarioCfg.replyText || `Steered response: ${stripScenarioMarkers(steerPrompt)}`;
+          await emitTextResponse(reply, null);
+          return;
+        }
+        await emitTextResponse(scenarioCfg.replyText || 'Completed without steer input.', null);
+        return;
+      }
+
+      if (scenario === 'rfc-debate-synthesize') {
+        await emitTextResponse(buildRfcDebateSynthesizeReply(promptText, scenarioCfg), null);
+        return;
+      }
+
+      if (scenario === 'planner-mcp' || scenario === 'tier1-delegate') {
         const res = await executePlannerMcpTurn({
           prompt: promptText,
           scenarioCfg,
@@ -1006,7 +1099,6 @@ async function main() {
     const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
     activeRl = rl;
     const promptQueue = [];
-    let stdinEnded = false;
     let processing = false;
     let resolveDone = null;
     const donePromise = new Promise((resolve) => {
@@ -1061,6 +1153,12 @@ async function main() {
 
       const prompt = extractUserPromptFromStreamMessage(parsed);
       if (prompt !== null) {
+        if (activeSteerHandler !== null) {
+          const handler = activeSteerHandler;
+          activeSteerHandler = null;
+          handler(prompt);
+          return;
+        }
         promptQueue.push(prompt);
         void drainQueue().catch(() => {});
       }
@@ -1068,6 +1166,11 @@ async function main() {
 
     rl.once('close', () => {
       stdinEnded = true;
+      if (activeSteerHandler !== null) {
+        const handler = activeSteerHandler;
+        activeSteerHandler = null;
+        handler(null);
+      }
       if (!processing && (promptQueue.length === 0 || shuttingDown)) {
         resolveDone?.();
       }

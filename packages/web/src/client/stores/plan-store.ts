@@ -20,6 +20,7 @@ import type {
   PlanDetailResponse,
   PlanDiffResponse,
   PlanMergedPayload,
+  PlanPrCreatedPayload,
   PlanStatusChangedPayload,
   PlanUpdatedPayload,
   ReassignSubtaskRequestInput,
@@ -33,6 +34,8 @@ import type {
   SubtaskRunStartedPayload,
   SubtaskStatusChangedPayload,
   SubtaskWorktree,
+  WorkspaceApplyRequestInput,
+  WorkspaceApplyResponse,
   WorktreeCleanedPayload,
   WorktreeIntegrationCreatedPayload,
   WorktreeMergeConflictPayload,
@@ -40,7 +43,12 @@ import type {
 } from '@agent-delegate/shared';
 import { create } from 'zustand';
 import { ApiClient, ApiClientError } from '../lib/api-client.js';
-import { getSharedApiClient, registerDomainEventListener } from './app-store.js';
+import {
+  getSharedApiClient,
+  registerDomainEventListener,
+  registerReplayTruncatedListener,
+  registerWorkspaceAppliedListener,
+} from './app-store.js';
 import type { ApprovePlanOutcome, PlanStoreSnapshot } from './types.js';
 
 export interface PlanStoreActions {
@@ -67,6 +75,8 @@ export interface PlanStoreActions {
     subtaskId: string,
     query?: GetSubtaskLogsQueryInput,
   ): Promise<SubtaskLogsResponse>;
+  syncAfterWorkspaceApply(res: WorkspaceApplyResponse, req?: WorkspaceApplyRequestInput): void;
+  resyncAfterReplayTruncated(workspaceId: string | null): Promise<void>;
   handleDomainEvent(event: EventEnvelope): void;
   reset(): void;
 }
@@ -155,6 +165,7 @@ function isWorktreeCleanedState(
     (plan !== null &&
       plan !== undefined &&
       plan.approvedAt !== null &&
+      plan.baselineMode !== null &&
       (plan.integrationWorktreePath === null || plan.integrationBranch === null))
   );
 }
@@ -664,6 +675,153 @@ export function createPlanStore(deps: PlanStoreDeps) {
       return logs;
     },
 
+    syncAfterWorkspaceApply(res, req) {
+      if (!res.applied) {
+        return;
+      }
+      if (
+        res.mode !== 'merge_commit' &&
+        res.mode !== 'squash' &&
+        res.mode !== 'ff_only' &&
+        res.mode !== 'create_pr'
+      ) {
+        return;
+      }
+      set((state) => {
+        const wsPlans = state.plansByWorkspace[res.workspaceId] ?? [];
+        const candidatePlanId =
+          req?.planId ??
+          res.diff.activePlanId ??
+          (state.selectedPlanId !== null && wsPlans.some((p) => p.id === state.selectedPlanId)
+            ? state.selectedPlanId
+            : null) ??
+          wsPlans.find((p) => p.status === 'ready_to_merge')?.id ??
+          null;
+        if (candidatePlanId === null) {
+          return state;
+        }
+        const existingPlan = findPlanById(
+          state.plansByWorkspace,
+          state.planDetailsById,
+          candidatePlanId,
+        );
+        if (existingPlan === null || existingPlan.workspaceId !== res.workspaceId) {
+          return state;
+        }
+
+        const nowIso = new Date().toISOString();
+        const isMerge =
+          res.mode === 'merge_commit' || res.mode === 'squash' || res.mode === 'ff_only';
+        const nextPlan: ExecutionPlan = isMerge
+          ? {
+              ...existingPlan,
+              status: res.diff.planStatus ?? 'merged',
+              mergedAt: existingPlan.mergedAt ?? nowIso,
+              updatedAt: nowIso,
+            }
+          : {
+              ...existingPlan,
+              ...(res.diff.planStatus ? { status: res.diff.planStatus } : {}),
+              ...(res.prUrl !== undefined ? { prUrl: res.prUrl } : {}),
+              ...(res.prNumber !== undefined ? { prNumber: res.prNumber } : {}),
+              updatedAt: nowIso,
+            };
+
+        const prevDetail = state.planDetailsById[candidatePlanId];
+        const nextState: PlanStoreSnapshot = {
+          ...state,
+          plansByWorkspace: {
+            ...state.plansByWorkspace,
+            [res.workspaceId]: upsertPlan(wsPlans, nextPlan),
+          },
+          ...(prevDetail !== undefined
+            ? {
+                planDetailsById: {
+                  ...state.planDetailsById,
+                  [candidatePlanId]: { ...prevDetail, plan: nextPlan },
+                },
+              }
+            : {}),
+        };
+
+        const shouldClean =
+          res.cleanedWorktreePaths.length > 0 || (isMerge && req?.cleanupWorktrees !== false);
+        if (shouldClean) {
+          return {
+            ...nextState,
+            ...markPlanWorktreeCleaned(nextState, candidatePlanId, nowIso),
+          };
+        }
+        return nextState;
+      });
+    },
+
+    async resyncAfterReplayTruncated(workspaceId) {
+      const api = deps.getApiClient();
+      const state = get();
+      const selectedPlan =
+        state.selectedPlanId !== null
+          ? findPlanById(state.plansByWorkspace, state.planDetailsById, state.selectedPlanId)
+          : null;
+      const targetWorkspaceId = workspaceId ?? selectedPlan?.workspaceId ?? null;
+
+      const tasks: Array<Promise<unknown>> = [];
+      if (targetWorkspaceId !== null) {
+        tasks.push(
+          api
+            .listPlans(targetWorkspaceId)
+            .then((res) => {
+              if (Array.isArray(res?.plans)) {
+                set((s) => ({
+                  plansByWorkspace: {
+                    ...s.plansByWorkspace,
+                    [targetWorkspaceId]: res.plans,
+                  },
+                }));
+              }
+            })
+            .catch(() => {}),
+        );
+      }
+
+      const planIdsToRefresh = new Set<string>();
+      if (state.selectedPlanId !== null) {
+        planIdsToRefresh.add(state.selectedPlanId);
+      }
+      for (const [planId, detail] of Object.entries(state.planDetailsById)) {
+        if (targetWorkspaceId === null || detail.plan.workspaceId === targetWorkspaceId) {
+          planIdsToRefresh.add(planId);
+        }
+      }
+
+      for (const planId of planIdsToRefresh) {
+        tasks.push(
+          api
+            .getPlan(planId)
+            .then((detail) => {
+              if (isObjectRecord(detail) && isObjectRecord(detail.plan)) {
+                set((s) => ({
+                  plansByWorkspace: {
+                    ...s.plansByWorkspace,
+                    [detail.plan.workspaceId]: upsertPlan(
+                      s.plansByWorkspace[detail.plan.workspaceId] ?? [],
+                      detail.plan,
+                    ),
+                  },
+                  planDetailsById: {
+                    ...s.planDetailsById,
+                    [planId]: detail,
+                  },
+                }));
+              }
+            })
+            .catch(() => {}),
+        );
+      }
+
+      await Promise.all(tasks);
+    },
+
     handleDomainEvent(event) {
       const payload = event.payload;
       switch (event.event_type) {
@@ -766,6 +924,50 @@ export function createPlanStore(deps: PlanStoreDeps) {
                       planDetailsById: {
                         ...state.planDetailsById,
                         [merged.plan.id]: { ...prevDetail, plan: merged.plan },
+                      },
+                    }
+                  : {}),
+              };
+            });
+          }
+          break;
+        }
+        case 'plan.pr_created': {
+          if (
+            isObjectRecord(payload) &&
+            typeof payload['planId'] === 'string' &&
+            typeof payload['workspaceId'] === 'string'
+          ) {
+            const prCreated = payload as PlanPrCreatedPayload;
+            set((state) => {
+              const existingPlan = findPlanById(
+                state.plansByWorkspace,
+                state.planDetailsById,
+                prCreated.planId,
+              );
+              if (existingPlan === null) {
+                return state;
+              }
+              const nextPlan: ExecutionPlan = {
+                ...existingPlan,
+                prUrl: prCreated.prUrl,
+                prNumber: prCreated.prNumber,
+                updatedAt: event.created_at,
+              };
+              const prevDetail = state.planDetailsById[prCreated.planId];
+              return {
+                plansByWorkspace: {
+                  ...state.plansByWorkspace,
+                  [prCreated.workspaceId]: upsertPlan(
+                    state.plansByWorkspace[prCreated.workspaceId] ?? [],
+                    nextPlan,
+                  ),
+                },
+                ...(prevDetail !== undefined
+                  ? {
+                      planDetailsById: {
+                        ...state.planDetailsById,
+                        [prCreated.planId]: { ...prevDetail, plan: nextPlan },
                       },
                     }
                   : {}),
@@ -937,3 +1139,11 @@ export const usePlanStore = createPlanStore({
 registerDomainEventListener((event) => {
   usePlanStore.getState().handleDomainEvent(event);
 });
+
+registerWorkspaceAppliedListener((res, req) => {
+  usePlanStore.getState().syncAfterWorkspaceApply(res, req);
+});
+
+registerReplayTruncatedListener((workspaceId) =>
+  usePlanStore.getState().resyncAfterReplayTruncated(workspaceId),
+);

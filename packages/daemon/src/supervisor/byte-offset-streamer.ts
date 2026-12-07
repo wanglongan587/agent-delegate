@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -18,6 +19,45 @@ import {
 } from '../config/fs-security.js';
 
 export const DEFAULT_MAX_LINE_BYTES = 4 * 1024 * 1024; // 4 MiB
+export const RAW_LOG_POINTER_HEADER_MAX_BYTES = 256;
+
+export class LogPointerMismatchError extends RangeError {
+  readonly code = 'LOG_POINTER_MISMATCH' as const;
+
+  constructor(message: string) {
+    super(message);
+    this.name = 'LogPointerMismatchError';
+  }
+}
+
+function readExactSliceFromFd(fd: number, offset: number, length: number): Buffer {
+  if (length === 0) {
+    return Buffer.alloc(0);
+  }
+  const out = Buffer.allocUnsafe(length);
+  let totalRead = 0;
+  while (totalRead < length) {
+    const n = fs.readSync(fd, out, totalRead, length - totalRead, offset + totalRead);
+    if (n === 0) {
+      return out.subarray(0, totalRead);
+    }
+    totalRead += n;
+  }
+  return out;
+}
+
+function computeFileSha256PrefixFromFd(fd: number, byteLength: number): string {
+  if (byteLength <= 0) {
+    return crypto.createHash('sha256').update(Buffer.alloc(0)).digest('hex');
+  }
+  const slice = readExactSliceFromFd(fd, 0, byteLength);
+  if (slice.byteLength < byteLength) {
+    throw new LogPointerMismatchError(
+      `Unexpected EOF reading ${byteLength}-byte RawLogPointer header prefix (read ${slice.byteLength} bytes).`,
+    );
+  }
+  return crypto.createHash('sha256').update(slice).digest('hex');
+}
 
 export type LineTerminatorKind = 'lf' | 'crlf' | 'eof';
 
@@ -47,6 +87,7 @@ export class ByteOffsetLineFramer {
   readonly filePath: string;
   readonly maxLineBytes: number;
 
+  private readonly resolvedFilePath: string;
   private readonly onLine: (frame: StdoutLineFrame) => void;
   private readonly onOversizedLine?: (info: OversizedLineInfo) => void;
 
@@ -58,12 +99,16 @@ export class ByteOffsetLineFramer {
   private oversized = false;
   private emittedLines = 0;
   private emittedOversizedLines = 0;
+  private cachedFileIno: string | null = null;
+  private cachedHeaderByteLength = -1;
+  private cachedHeaderSha256: string | null = null;
 
   constructor(options: ByteOffsetLineFramerOptions) {
     if (typeof options.filePath !== 'string' || options.filePath.trim().length === 0) {
       throw new TypeError('ByteOffsetLineFramer requires a non-empty filePath.');
     }
     this.filePath = options.filePath;
+    this.resolvedFilePath = path.resolve(options.filePath);
     this.maxLineBytes = PositiveSafeIntSchema.parse(
       options.maxLineBytes ?? DEFAULT_MAX_LINE_BYTES,
     );
@@ -141,12 +186,14 @@ export class ByteOffsetLineFramer {
       this.oversized = false;
       pos = nlIdx + 1;
 
+      const diskMeta = this.captureDiskMetadata();
       if (isOversized) {
         this.emittedOversizedLines += 1;
         this.onOversizedLine?.({
           filePath: this.filePath,
           byteOffset,
           byteLength: payloadByteLength,
+          ...diskMeta,
           maxLineBytes: this.maxLineBytes,
           terminatedBy,
         });
@@ -156,6 +203,7 @@ export class ByteOffsetLineFramer {
           filePath: this.filePath,
           byteOffset,
           byteLength: payloadByteLength,
+          ...diskMeta,
           line: lineStr!,
           terminatedBy,
         });
@@ -184,12 +232,14 @@ export class ByteOffsetLineFramer {
     this.lastByteWasCR = false;
     this.oversized = false;
 
+    const diskMeta = this.captureDiskMetadata();
     if (isOversized) {
       this.emittedOversizedLines += 1;
       this.onOversizedLine?.({
         filePath: this.filePath,
         byteOffset,
         byteLength: payloadByteLength,
+        ...diskMeta,
         maxLineBytes: this.maxLineBytes,
         terminatedBy: 'eof',
       });
@@ -199,9 +249,82 @@ export class ByteOffsetLineFramer {
         filePath: this.filePath,
         byteOffset,
         byteLength: payloadByteLength,
+        ...diskMeta,
         line: lineStr!,
         terminatedBy: 'eof',
       });
+    }
+  }
+
+  private captureDiskMetadata(): Partial<
+    Pick<RawLogPointer, 'fileIno' | 'fileSize' | 'headerByteLength' | 'headerSha256'>
+  > {
+    let lst: fs.BigIntStats;
+    try {
+      lst = fs.lstatSync(this.resolvedFilePath, { bigint: true });
+    } catch {
+      // Tolerate diskless unit tests where filePath does not exist on disk.
+      return {};
+    }
+    if (lst.isSymbolicLink() || !lst.isFile()) {
+      return {};
+    }
+    if (lst.size < 0n || lst.size > BigInt(Number.MAX_SAFE_INTEGER)) {
+      return {};
+    }
+    const fileSize = Number(lst.size);
+    const fileIno = lst.ino.toString();
+    const headerByteLength = Math.min(RAW_LOG_POINTER_HEADER_MAX_BYTES, fileSize);
+
+    if (
+      this.cachedFileIno === fileIno &&
+      this.cachedHeaderByteLength === headerByteLength &&
+      this.cachedHeaderSha256 !== null
+    ) {
+      return {
+        fileIno,
+        fileSize,
+        headerByteLength,
+        headerSha256: this.cachedHeaderSha256,
+      };
+    }
+
+    if (headerByteLength === 0) {
+      const emptyHash = crypto.createHash('sha256').update(Buffer.alloc(0)).digest('hex');
+      this.cachedFileIno = fileIno;
+      this.cachedHeaderByteLength = 0;
+      this.cachedHeaderSha256 = emptyHash;
+      return {
+        fileIno,
+        fileSize,
+        headerByteLength: 0,
+        headerSha256: emptyHash,
+      };
+    }
+
+    const flags =
+      fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0);
+    let fd: number;
+    try {
+      fd = fs.openSync(this.resolvedFilePath, flags);
+    } catch {
+      return {};
+    }
+    try {
+      const headerSha256 = computeFileSha256PrefixFromFd(fd, headerByteLength);
+      this.cachedFileIno = fileIno;
+      this.cachedHeaderByteLength = headerByteLength;
+      this.cachedHeaderSha256 = headerSha256;
+      return {
+        fileIno,
+        fileSize,
+        headerByteLength,
+        headerSha256,
+      };
+    } catch {
+      return {};
+    } finally {
+      fs.closeSync(fd);
     }
   }
 
@@ -470,6 +593,38 @@ export function readRawLogPointer(pointer: RawLogPointer): Buffer {
       );
     }
     assertOwnedByCurrentUid(stat, resolved);
+
+    // Generation / rotation / replacement validation (when recorded on the pointer).
+    // Legacy pointers without these optional fields remain backward-compatible.
+    if (valid.fileIno !== undefined) {
+      const bigStat = fs.fstatSync(fd, { bigint: true });
+      const actualIno = bigStat.ino.toString();
+      const expectedIno = String(valid.fileIno);
+      if (actualIno !== expectedIno) {
+        throw new LogPointerMismatchError(
+          `RawLogPointer inode mismatch for ${resolved}: expected ${expectedIno}, got ${actualIno} (log file rotated or replaced).`,
+        );
+      }
+    }
+    if (valid.fileSize !== undefined && stat.size < valid.fileSize) {
+      throw new LogPointerMismatchError(
+        `RawLogPointer file size ${stat.size} is smaller than captured size ${valid.fileSize} (${resolved}; log file truncated or replaced).`,
+      );
+    }
+    if (valid.headerByteLength !== undefined && valid.headerSha256 !== undefined) {
+      if (stat.size < valid.headerByteLength) {
+        throw new LogPointerMismatchError(
+          `RawLogPointer header prefix (${valid.headerByteLength} bytes) exceeds file size ${stat.size} (${resolved}).`,
+        );
+      }
+      const actualHeaderSha256 = computeFileSha256PrefixFromFd(fd, valid.headerByteLength);
+      if (actualHeaderSha256 !== valid.headerSha256) {
+        throw new LogPointerMismatchError(
+          `RawLogPointer header digest mismatch for ${resolved} (log file rotated or replaced).`,
+        );
+      }
+    }
+
     if (valid.byteOffset > stat.size || valid.byteLength > stat.size - valid.byteOffset) {
       throw new RangeError(
         `RawLogPointer range [${valid.byteOffset}, +${valid.byteLength}) exceeds file size ${stat.size} (${resolved}).`,

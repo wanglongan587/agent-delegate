@@ -9,6 +9,7 @@ import {
   DEFAULT_ROOM_MODE,
   EntityIdSchema,
   type GroupRoom,
+  type IsolationMode,
   IsoDateTimeSchema,
   type Message,
   type MessageMetadata,
@@ -17,9 +18,11 @@ import {
   NonNegativeSafeIntSchema,
   type PlannerChannel,
   PositiveSafeIntSchema,
+  type ReasoningEffort,
   type RequirementCard,
   RequirementCardSchema,
   type RequirementCardStatus,
+  type RfcRule,
   type RoomAgentSession,
   RoomAgentSessionSchema,
   type RoomMode,
@@ -41,6 +44,14 @@ export type CreatePlannerChannelInput = {
   title: string;
   plannerAgentId?: string | null;
   activePlanId?: string | null;
+  pinned?: boolean;
+  activeScenarioId?: string | null;
+  isolationMode?: IsolationMode;
+  rfcRule?: RfcRule;
+  defaultRoleId?: string | null;
+  sessionModelOverride?: string | null;
+  sessionEffortOverride?: ReasoningEffort | null;
+  autoApprovePlans?: boolean;
   createdAt?: string;
   updatedAt?: string;
 };
@@ -56,6 +67,14 @@ export type CreateGroupRoomInput = {
   autoTurnsRemaining?: number;
   isPausedForUser?: boolean;
   templateId?: string | null;
+  pinned?: boolean;
+  activeScenarioId?: string | null;
+  isolationMode?: IsolationMode;
+  rfcRule?: RfcRule;
+  defaultRoleId?: string | null;
+  sessionModelOverride?: string | null;
+  sessionEffortOverride?: ReasoningEffort | null;
+  autoApprovePlans?: boolean;
   createdAt?: string;
   updatedAt?: string;
 };
@@ -72,17 +91,44 @@ export interface UpdateChannelInput {
   autoTurnsRemaining?: number;
   isPausedForUser?: boolean;
   templateId?: string | null;
+  pinned?: boolean;
+  activeScenarioId?: string | null;
+  isolationMode?: IsolationMode;
+  rfcRule?: RfcRule;
+  defaultRoleId?: string | null;
+  sessionModelOverride?: string | null;
+  sessionEffortOverride?: ReasoningEffort | null;
+  autoApprovePlans?: boolean;
   updatedAt?: string;
 }
 
 const SELECT_CHANNEL_COLUMNS = `
   id, workspace_id, type, title, planner_agent_id, active_plan_id,
   room_mode, scenario_prompt, max_auto_turns, auto_turns_remaining,
-  is_paused_for_user, template_id, created_at, updated_at
+  is_paused_for_user, template_id,
+  pinned, active_scenario_id, isolation_mode, rfc_rule, default_role_id,
+  session_model_override, session_effort_override, auto_approve_plans,
+  created_at, updated_at
 `;
 
 function mapChannelRow(row: Record<string, unknown>): Channel {
   const type = expectString(row['type'], 'type');
+  const commonV4Fields = {
+    pinned: fromSqliteBool(row['pinned'], 'pinned'),
+    activeScenarioId: expectNullableString(row['active_scenario_id'], 'active_scenario_id'),
+    isolationMode: expectString(row['isolation_mode'], 'isolation_mode'),
+    rfcRule: expectString(row['rfc_rule'], 'rfc_rule'),
+    defaultRoleId: expectNullableString(row['default_role_id'], 'default_role_id'),
+    sessionModelOverride: expectNullableString(
+      row['session_model_override'],
+      'session_model_override',
+    ),
+    sessionEffortOverride: expectNullableString(
+      row['session_effort_override'],
+      'session_effort_override',
+    ),
+    autoApprovePlans: fromSqliteBool(row['auto_approve_plans'], 'auto_approve_plans'),
+  };
   if (type === 'planner') {
     return ChannelSchema.parse({
       id: expectString(row['id'], 'id'),
@@ -91,6 +137,7 @@ function mapChannelRow(row: Record<string, unknown>): Channel {
       title: expectString(row['title'], 'title'),
       plannerAgentId: expectNullableString(row['planner_agent_id'], 'planner_agent_id'),
       activePlanId: expectNullableString(row['active_plan_id'], 'active_plan_id'),
+      ...commonV4Fields,
       createdAt: expectString(row['created_at'], 'created_at'),
       updatedAt: expectString(row['updated_at'], 'updated_at'),
     });
@@ -106,6 +153,7 @@ function mapChannelRow(row: Record<string, unknown>): Channel {
     autoTurnsRemaining: expectInt(row['auto_turns_remaining'], 'auto_turns_remaining'),
     isPausedForUser: fromSqliteBool(row['is_paused_for_user'], 'is_paused_for_user'),
     templateId: expectNullableString(row['template_id'], 'template_id'),
+    ...commonV4Fields,
     createdAt: expectString(row['created_at'], 'created_at'),
     updatedAt: expectString(row['updated_at'], 'updated_at'),
   });
@@ -116,6 +164,17 @@ export class ChannelsRepository {
 
   create(input: CreateChannelInput): Channel {
     const now = new Date().toISOString();
+    const commonV4Input = {
+      pinned: input.pinned ?? false,
+      activeScenarioId: input.activeScenarioId ?? null,
+      isolationMode: input.isolationMode ?? 'worktree',
+      rfcRule: input.rfcRule ?? 'debate',
+      defaultRoleId: input.defaultRoleId ?? null,
+      sessionModelOverride: input.sessionModelOverride ?? null,
+      sessionEffortOverride: input.sessionEffortOverride ?? null,
+      autoApprovePlans: input.autoApprovePlans ?? false,
+    };
+
     if (input.type === 'planner') {
       const parsed = ChannelSchema.parse({
         id: input.id,
@@ -124,6 +183,7 @@ export class ChannelsRepository {
         title: input.title,
         plannerAgentId: input.plannerAgentId ?? null,
         activePlanId: input.activePlanId ?? null,
+        ...commonV4Input,
         createdAt: input.createdAt ?? now,
         updatedAt: input.updatedAt ?? input.createdAt ?? now,
       }) as PlannerChannel;
@@ -132,13 +192,24 @@ export class ChannelsRepository {
         `INSERT INTO channels (
           id, workspace_id, type, title, planner_agent_id, active_plan_id,
           room_mode, scenario_prompt, max_auto_turns, auto_turns_remaining,
-          is_paused_for_user, template_id, created_at, updated_at
-        ) VALUES (?, ?, 'planner', ?, ?, ?, NULL, NULL, NULL, NULL, NULL, NULL, ?, ?)`,
+          is_paused_for_user, template_id,
+          pinned, active_scenario_id, isolation_mode, rfc_rule, default_role_id,
+          session_model_override, session_effort_override, auto_approve_plans,
+          created_at, updated_at
+        ) VALUES (?, ?, 'planner', ?, ?, ?, NULL, NULL, NULL, NULL, NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         parsed.id,
         parsed.workspaceId,
         parsed.title,
         parsed.plannerAgentId,
         parsed.activePlanId,
+        toSqliteBool(parsed.pinned),
+        parsed.activeScenarioId,
+        parsed.isolationMode,
+        parsed.rfcRule,
+        parsed.defaultRoleId,
+        parsed.sessionModelOverride,
+        parsed.sessionEffortOverride,
+        toSqliteBool(parsed.autoApprovePlans),
         parsed.createdAt,
         parsed.updatedAt,
       );
@@ -157,6 +228,7 @@ export class ChannelsRepository {
       autoTurnsRemaining: input.autoTurnsRemaining ?? maxAutoTurns,
       isPausedForUser: input.isPausedForUser ?? false,
       templateId: input.templateId ?? null,
+      ...commonV4Input,
       createdAt: input.createdAt ?? now,
       updatedAt: input.updatedAt ?? input.createdAt ?? now,
     }) as GroupRoom;
@@ -165,8 +237,11 @@ export class ChannelsRepository {
       `INSERT INTO channels (
         id, workspace_id, type, title, planner_agent_id, active_plan_id,
         room_mode, scenario_prompt, max_auto_turns, auto_turns_remaining,
-        is_paused_for_user, template_id, created_at, updated_at
-      ) VALUES (?, ?, 'group', ?, NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        is_paused_for_user, template_id,
+        pinned, active_scenario_id, isolation_mode, rfc_rule, default_role_id,
+        session_model_override, session_effort_override, auto_approve_plans,
+        created_at, updated_at
+      ) VALUES (?, ?, 'group', ?, NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       parsed.id,
       parsed.workspaceId,
       parsed.title,
@@ -176,6 +251,14 @@ export class ChannelsRepository {
       parsed.autoTurnsRemaining,
       toSqliteBool(parsed.isPausedForUser),
       parsed.templateId,
+      toSqliteBool(parsed.pinned),
+      parsed.activeScenarioId,
+      parsed.isolationMode,
+      parsed.rfcRule,
+      parsed.defaultRoleId,
+      parsed.sessionModelOverride,
+      parsed.sessionEffortOverride,
+      toSqliteBool(parsed.autoApprovePlans),
       parsed.createdAt,
       parsed.updatedAt,
     );
@@ -224,22 +307,53 @@ export class ChannelsRepository {
       }
       const updatedAt = patch.updatedAt ?? new Date().toISOString();
 
+      const commonPatch = {
+        ...(patch.pinned !== undefined ? { pinned: patch.pinned } : {}),
+        ...(patch.activeScenarioId !== undefined
+          ? { activeScenarioId: patch.activeScenarioId }
+          : {}),
+        ...(patch.isolationMode !== undefined ? { isolationMode: patch.isolationMode } : {}),
+        ...(patch.rfcRule !== undefined ? { rfcRule: patch.rfcRule } : {}),
+        ...(patch.defaultRoleId !== undefined ? { defaultRoleId: patch.defaultRoleId } : {}),
+        ...(patch.sessionModelOverride !== undefined
+          ? { sessionModelOverride: patch.sessionModelOverride }
+          : {}),
+        ...(patch.sessionEffortOverride !== undefined
+          ? { sessionEffortOverride: patch.sessionEffortOverride }
+          : {}),
+        ...(patch.autoApprovePlans !== undefined
+          ? { autoApprovePlans: patch.autoApprovePlans }
+          : {}),
+      };
+
       if (existing.type === 'planner') {
         const merged = ChannelSchema.parse({
           ...existing,
           ...(patch.title !== undefined ? { title: patch.title } : {}),
           ...(patch.plannerAgentId !== undefined ? { plannerAgentId: patch.plannerAgentId } : {}),
           ...(patch.activePlanId !== undefined ? { activePlanId: patch.activePlanId } : {}),
+          ...commonPatch,
           updatedAt,
         }) as PlannerChannel;
 
         this.store.run(
           `UPDATE channels
-           SET title = ?, planner_agent_id = ?, active_plan_id = ?, updated_at = ?
+           SET title = ?, planner_agent_id = ?, active_plan_id = ?,
+               pinned = ?, active_scenario_id = ?, isolation_mode = ?, rfc_rule = ?,
+               default_role_id = ?, session_model_override = ?, session_effort_override = ?,
+               auto_approve_plans = ?, updated_at = ?
            WHERE id = ?`,
           merged.title,
           merged.plannerAgentId,
           merged.activePlanId,
+          toSqliteBool(merged.pinned),
+          merged.activeScenarioId,
+          merged.isolationMode,
+          merged.rfcRule,
+          merged.defaultRoleId,
+          merged.sessionModelOverride,
+          merged.sessionEffortOverride,
+          toSqliteBool(merged.autoApprovePlans),
           merged.updatedAt,
           merged.id,
         );
@@ -257,13 +371,17 @@ export class ChannelsRepository {
           : {}),
         ...(patch.isPausedForUser !== undefined ? { isPausedForUser: patch.isPausedForUser } : {}),
         ...(patch.templateId !== undefined ? { templateId: patch.templateId } : {}),
+        ...commonPatch,
         updatedAt,
       }) as GroupRoom;
 
       this.store.run(
         `UPDATE channels
          SET title = ?, room_mode = ?, scenario_prompt = ?, max_auto_turns = ?,
-             auto_turns_remaining = ?, is_paused_for_user = ?, template_id = ?, updated_at = ?
+             auto_turns_remaining = ?, is_paused_for_user = ?, template_id = ?,
+             pinned = ?, active_scenario_id = ?, isolation_mode = ?, rfc_rule = ?,
+             default_role_id = ?, session_model_override = ?, session_effort_override = ?,
+             auto_approve_plans = ?, updated_at = ?
          WHERE id = ?`,
         merged.title,
         merged.roomMode,
@@ -272,6 +390,14 @@ export class ChannelsRepository {
         merged.autoTurnsRemaining,
         toSqliteBool(merged.isPausedForUser),
         merged.templateId,
+        toSqliteBool(merged.pinned),
+        merged.activeScenarioId,
+        merged.isolationMode,
+        merged.rfcRule,
+        merged.defaultRoleId,
+        merged.sessionModelOverride,
+        merged.sessionEffortOverride,
+        toSqliteBool(merged.autoApprovePlans),
         merged.updatedAt,
         merged.id,
       );
@@ -290,6 +416,7 @@ export interface AddChannelMemberInput {
   channelId: string;
   rosterAgentId: string;
   roleInRoom?: string | null;
+  stanceRole?: string | null;
   addedAt?: string;
 }
 
@@ -298,6 +425,7 @@ function mapChannelMemberRow(row: Record<string, unknown>): ChannelMember {
     channelId: expectString(row['channel_id'], 'channel_id'),
     rosterAgentId: expectString(row['roster_agent_id'], 'roster_agent_id'),
     roleInRoom: expectNullableString(row['role_in_room'], 'role_in_room'),
+    stanceRole: expectNullableString(row['stance_role'], 'stance_role'),
     addedAt: expectString(row['added_at'], 'added_at'),
   });
 }
@@ -310,14 +438,16 @@ export class ChannelMembersRepository {
       channelId: input.channelId,
       rosterAgentId: input.rosterAgentId,
       roleInRoom: input.roleInRoom ?? null,
+      stanceRole: input.stanceRole ?? null,
       addedAt: input.addedAt ?? new Date().toISOString(),
     });
     this.store.run(
-      `INSERT INTO channel_members (channel_id, roster_agent_id, role_in_room, added_at)
-       VALUES (?, ?, ?, ?)`,
+      `INSERT INTO channel_members (channel_id, roster_agent_id, role_in_room, stance_role, added_at)
+       VALUES (?, ?, ?, ?, ?)`,
       parsed.channelId,
       parsed.rosterAgentId,
       parsed.roleInRoom,
+      parsed.stanceRole,
       parsed.addedAt,
     );
     return parsed;
@@ -327,7 +457,7 @@ export class ChannelMembersRepository {
     const validChannelId = EntityIdSchema.parse(channelId);
     const validAgentId = EntityIdSchema.parse(rosterAgentId);
     const row = this.store.queryOne<Record<string, unknown>>(
-      `SELECT channel_id, roster_agent_id, role_in_room, added_at
+      `SELECT channel_id, roster_agent_id, role_in_room, stance_role, added_at
        FROM channel_members
        WHERE channel_id = ? AND roster_agent_id = ?`,
       validChannelId,
@@ -339,7 +469,7 @@ export class ChannelMembersRepository {
   listByChannel(channelId: string): ChannelMember[] {
     const validChannelId = EntityIdSchema.parse(channelId);
     const rows = this.store.queryAll<Record<string, unknown>>(
-      `SELECT channel_id, roster_agent_id, role_in_room, added_at
+      `SELECT channel_id, roster_agent_id, role_in_room, stance_role, added_at
        FROM channel_members
        WHERE channel_id = ?
        ORDER BY added_at ASC, roster_agent_id ASC`,
@@ -351,7 +481,7 @@ export class ChannelMembersRepository {
   listByAgent(rosterAgentId: string): ChannelMember[] {
     const validAgentId = EntityIdSchema.parse(rosterAgentId);
     const rows = this.store.queryAll<Record<string, unknown>>(
-      `SELECT channel_id, roster_agent_id, role_in_room, added_at
+      `SELECT channel_id, roster_agent_id, role_in_room, stance_role, added_at
        FROM channel_members
        WHERE roster_agent_id = ?
        ORDER BY added_at ASC, channel_id ASC`,
@@ -360,13 +490,54 @@ export class ChannelMembersRepository {
     return rows.map(mapChannelMemberRow);
   }
 
-  updateRole(channelId: string, rosterAgentId: string, roleInRoom: string | null): ChannelMember | null {
+  updateRole(
+    channelId: string,
+    rosterAgentId: string,
+    roleInRoom: string | null,
+    stanceRole?: string | null,
+  ): ChannelMember | null {
     const validChannelId = EntityIdSchema.parse(channelId);
     const validAgentId = EntityIdSchema.parse(rosterAgentId);
     const validRoleInRoom = ChannelMemberSchema.shape.roleInRoom.parse(roleInRoom);
+    if (stanceRole !== undefined) {
+      const validStanceRole = ChannelMemberSchema.shape.stanceRole.parse(stanceRole);
+      const res = this.store.run(
+        `UPDATE channel_members
+         SET role_in_room = ?, stance_role = ?
+         WHERE channel_id = ? AND roster_agent_id = ?`,
+        validRoleInRoom,
+        validStanceRole,
+        validChannelId,
+        validAgentId,
+      );
+      if (res.changes === 0) {
+        return null;
+      }
+      return this.find(validChannelId, validAgentId);
+    }
     const res = this.store.run(
       `UPDATE channel_members SET role_in_room = ? WHERE channel_id = ? AND roster_agent_id = ?`,
       validRoleInRoom,
+      validChannelId,
+      validAgentId,
+    );
+    if (res.changes === 0) {
+      return null;
+    }
+    return this.find(validChannelId, validAgentId);
+  }
+
+  updateStanceRole(
+    channelId: string,
+    rosterAgentId: string,
+    stanceRole: string | null,
+  ): ChannelMember | null {
+    const validChannelId = EntityIdSchema.parse(channelId);
+    const validAgentId = EntityIdSchema.parse(rosterAgentId);
+    const validStanceRole = ChannelMemberSchema.shape.stanceRole.parse(stanceRole);
+    const res = this.store.run(
+      `UPDATE channel_members SET stance_role = ? WHERE channel_id = ? AND roster_agent_id = ?`,
+      validStanceRole,
       validChannelId,
       validAgentId,
     );

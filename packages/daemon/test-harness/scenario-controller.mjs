@@ -30,10 +30,17 @@ export const M5_SCENARIO_NAMES = Object.freeze([
   'allow-paths-violation',
 ]);
 
+export const M2_SCENARIO_NAMES = Object.freeze([
+  'tier1-delegate',
+  'midflight-steer',
+  'rfc-debate-synthesize',
+]);
+
 const SCENARIO_SET = new Set([
   ...SCENARIO_NAMES,
   ...M4_SCENARIO_NAMES,
   ...M5_SCENARIO_NAMES,
+  ...M2_SCENARIO_NAMES,
 ]);
 const SAFE_ID_REGEX = /^[A-Za-z0-9_][A-Za-z0-9._:-]{0,127}$/;
 const SCENARIO_MARKER_REGEX = /\[scenario:([a-z0-9-]+)\]/i;
@@ -788,6 +795,28 @@ export function buildRequirementCardReply(prompt, scenarioCfg = {}) {
   });
 }
 
+export function buildRfcDebateSynthesizeReply(prompt, scenarioCfg = {}) {
+  if (typeof scenarioCfg?.replyText === 'string' && scenarioCfg.replyText.trim().length > 0) {
+    return scenarioCfg.replyText;
+  }
+  const text = typeof prompt === 'string' ? prompt : '';
+  if (/\b(?:agreedDecisions|excludedScope|RequirementCard|relatedCodePaths)\b/i.test(text)) {
+    return buildRequirementCardReply(text, scenarioCfg);
+  }
+  const priorAuthorMatch = /(?:^|\n)\s*([A-Za-z0-9_\u4e00-\u9fa5 -]{2,40}):\s+([^\n]{6,120})/m.exec(
+    stripScenarioMarkers(text),
+  );
+  const rebuttalAuthor = priorAuthorMatch?.[1]?.trim() || 'Architect';
+  const rebuttalQuote = priorAuthorMatch?.[2]?.trim().slice(0, 60) || 'Initial architecture scope';
+  if (/\b(?:audit|边界挑刺)\b/i.test(text)) {
+    return `[rebuttal:${rebuttalAuthor}|${rebuttalQuote}] Audit check: verify boundary validation, error fallback paths, and concurrency locks.`;
+  }
+  if (/\b(?:roundtable|自由研讨)\b/i.test(text)) {
+    return `Roundtable synthesis: balancing modularity, testability, and operational safety across roles.`;
+  }
+  return `[rebuttal:${rebuttalAuthor}|${rebuttalQuote}] Adversarial critique: challenge hidden assumptions, race conditions, and rollback paths.`;
+}
+
 function isContainedRelativePath(rootDir, targetPath) {
   const rel = path.relative(rootDir, targetPath);
   return rel.length > 0 && !rel.startsWith('..') && !path.isAbsolute(rel);
@@ -1092,10 +1121,77 @@ export async function executePlannerMcpTurn({
   }
 
   // Prompt-phase detection mode
+  const isTier1Delegate =
+    scenarioCfg?.scenario === 'tier1-delegate' || /\[scenario:tier1-delegate\]/i.test(prompt);
   const hasActivePlanNone = /Active Plan:\s*none\b/i.test(prompt);
   const isRunningPlan = /Active Plan:.*\|\s*status=running\b/i.test(prompt);
   const attentionItems = parsePlannerAttentionLines(prompt);
   const counts = parsePlannerSubtaskCounts(prompt);
+
+  if (isTier1Delegate) {
+    if (hasActivePlanNone || (!/\[Planner Wakeup\]/i.test(prompt) && attentionItems.length === 0)) {
+      const rosterRes = await invoke('list_roster_agents', { includeUnavailable: false });
+      const agents = Array.isArray(rosterRes.structuredContent?.agents)
+        ? rosterRes.structuredContent.agents
+        : [];
+      const available = agents.filter((a) => a && a.availability === 'available');
+      const picked = available[0] ?? agents[0] ?? null;
+      if (picked && typeof picked.id === 'string') {
+        const customDelegate =
+          scenarioCfg?.delegateSubtask && typeof scenarioCfg.delegateSubtask === 'object'
+            ? scenarioCfg.delegateSubtask
+            : null;
+        const delegateArgs = customDelegate ?? {
+          title: 'Tier-1 delegated subtask',
+          prompt: '[scenario:worktree-edit] [edit:src/tier1-output.ts] Execute tier-1 task',
+          assigneeRosterId: picked.id,
+          allowPaths: ['src/tier1-output.ts'],
+          ...(typeof scenarioCfg?.isolationPreference === 'string'
+            ? { isolationPreference: scenarioCfg.isolationPreference }
+            : {}),
+        };
+        await invoke('delegate_subtask', delegateArgs);
+      }
+    } else {
+      const awaiting = attentionItems.filter((item) => item.status === 'awaiting_review');
+      let mergedCountThisTurn = 0;
+      for (const item of awaiting) {
+        await invoke('inspect_subtask', {
+          subtaskId: item.subtaskId,
+          includeDiff: true,
+          logTailLines: 50,
+        });
+        const canMerge =
+          (item.verifyExitCode === null || item.verifyExitCode === 0) &&
+          item.outOfScopePaths.length === 0;
+        const reviewRes = await invoke(
+          'review_subtask',
+          canMerge
+            ? { subtaskId: item.subtaskId, verdict: 'accept_and_merge', feedback: 'Verified Tier-1 subtask.' }
+            : { subtaskId: item.subtaskId, verdict: 'request_changes', feedback: 'Verification failed; please fix.' },
+        );
+        if (reviewRes.ok && reviewRes.structuredContent?.outcome === 'merged') {
+          mergedCountThisTurn += 1;
+        }
+      }
+      if (awaiting.length > 0 && mergedCountThisTurn === awaiting.length) {
+        await invoke('submit_final_delivery', {
+          summary: 'Tier-1 delegated subtask completed and merged.',
+          verificationNotes: 'Inspected diff and verification passed.',
+        });
+      }
+    }
+    const summary = calls.map((c) => `${c.toolName}:${c.ok ? 'ok' : 'err'}`).join(', ');
+    return {
+      ok: calls.every((c) => c.ok),
+      calls,
+      replyText:
+        scenarioCfg?.replyText ||
+        (summary.length > 0
+          ? `Tier-1 delegation complete (${summary}).`
+          : 'Tier-1 delegation consolidated response.'),
+    };
+  }
 
   if (hasActivePlanNone || (!/\[Planner Wakeup\]/i.test(prompt) && attentionItems.length === 0)) {
     const rosterRes = await invoke('list_roster_agents', { includeUnavailable: false });

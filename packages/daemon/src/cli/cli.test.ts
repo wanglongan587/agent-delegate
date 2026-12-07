@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { PassThrough, Writable } from 'node:stream';
 import { describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   DaemonListeningBannerSchema,
   DaemonStatusResponseSchema,
@@ -16,6 +16,7 @@ import {
 } from '@agent-delegate/shared';
 import {
   initializeStateRoot,
+  isPosixPlatform,
   readDaemonInfo,
   writeDaemonInfo,
 } from '../config/index.js';
@@ -97,10 +98,12 @@ async function runCliInMemory(
 
 describe('F12 Thin agent-delegate CLI & Daemon Lifecycle Suite', () => {
   it('verifies bin/agent-delegate.js permissions, zero static node:sqlite imports, and exact 0-byte stderr without --disable-warning', () => {
-    const stat = fs.statSync(BIN_PATH);
-    assert.equal(stat.mode & 0o111, 0o111, 'bin/agent-delegate.js must be executable (0755)');
+    if (isPosixPlatform()) {
+      const stat = fs.statSync(BIN_PATH);
+      assert.equal(stat.mode & 0o111, 0o111, 'bin/agent-delegate.js must be executable (0755)');
+    }
     const binContent = fs.readFileSync(BIN_PATH, 'utf8');
-    assert.ok(binContent.startsWith('#!/usr/bin/env node\n'));
+    assert.ok(binContent.startsWith('#!/usr/bin/env node'));
 
     // Prove via module.registerHooks in an isolated child process (NO warning flags!) that loading
     // dist/cli/main.js and dist/cli/index.js NEVER resolves or imports node:sqlite!
@@ -124,10 +127,10 @@ describe('F12 Thin agent-delegate CLI & Daemon Lifecycle Suite', () => {
             return nextResolve(specifier, ctx);
           },
         });
-        await import(${JSON.stringify(mainModulePath)});
-        await import(${JSON.stringify(indexModulePath)});
-        await import(${JSON.stringify(m5ModulePath)});
-        await import(${JSON.stringify(m5SharedModulePath)});
+        await import(${JSON.stringify(pathToFileURL(mainModulePath).href)});
+        await import(${JSON.stringify(pathToFileURL(indexModulePath).href)});
+        await import(${JSON.stringify(pathToFileURL(m5ModulePath).href)});
+        await import(${JSON.stringify(pathToFileURL(m5SharedModulePath).href)});
         console.log('SQLITE_FREE_OK');
         `,
       ],
@@ -398,9 +401,11 @@ describe('F12 Thin agent-delegate CLI & Daemon Lifecycle Suite', () => {
         assert.equal(banner.host, '127.0.0.1');
         assert.equal(banner.stateDir, tmpDir);
 
-        // Verify daemon.json and daemon_token modes are 0600.
-        assert.equal(fs.lstatSync(paths.daemonInfoPath).mode & 0o777, 0o600);
-        assert.equal(fs.lstatSync(paths.tokenPath).mode & 0o777, 0o600);
+        if (isPosixPlatform()) {
+          // Verify daemon.json and daemon_token modes are 0600.
+          assert.equal(fs.lstatSync(paths.daemonInfoPath).mode & 0o777, 0o600);
+          assert.equal(fs.lstatSync(paths.tokenPath).mode & 0o777, 0o600);
+        }
 
         // Verify process.reconciled event is visible via health & events watch --replay-only --json!
         const healthRes = runBinSync(['health', '--state-dir', tmpDir, '--json']);
@@ -428,13 +433,28 @@ describe('F12 Thin agent-delegate CLI & Daemon Lifecycle Suite', () => {
           .map((l) => EventEnvelopeSchema.parse(JSON.parse(l)));
         assert.ok(events.some((e) => e.event_type === 'process.reconciled' && e.run_id === 'orphan_run_1'));
 
-        // Send SIGTERM -> clean exit 0 & daemon.json removed!
-        const exitCode = await new Promise<number | null>((resolve) => {
-          child.once('exit', (code) => resolve(code));
-          child.kill('SIGTERM');
-        });
-        assert.equal(exitCode, 0);
-        assert.equal(readDaemonInfo(paths), null);
+        if (isPosixPlatform()) {
+          // Send SIGTERM -> clean exit 0 & daemon.json removed!
+          const exitCode = await new Promise<number | null>((resolve) => {
+            child.once('exit', (code) => resolve(code));
+            child.kill('SIGTERM');
+          });
+          assert.equal(exitCode, 0);
+          assert.equal(readDaemonInfo(paths), null);
+        } else {
+          // On Windows, child.kill('SIGTERM') is TerminateProcess; stop cleanly via `daemon stop`.
+          const stopRes = runBinSync(['daemon', 'stop', '--state-dir', tmpDir, '--json']);
+          assert.equal(stopRes.status, 0, stopRes.stderr);
+          const exitCode = await new Promise<number | null>((resolve) => {
+            if (child.exitCode !== null) {
+              resolve(child.exitCode);
+              return;
+            }
+            child.once('exit', (code) => resolve(code));
+          });
+          assert.equal(exitCode, 0);
+          assert.equal(readDaemonInfo(paths), null);
+        }
       } finally {
         if (child.exitCode === null) {
           child.kill('SIGKILL');
@@ -660,20 +680,22 @@ describe('F12 Thin agent-delegate CLI & Daemon Lifecycle Suite', () => {
       assert.equal(missingRes.stdout, '');
       assert.ok(missingRes.stderr.length > 0);
 
-      // Symlink daemon.json -> status/health/stop exit 1 and symlink stays intact.
-      const victim = path.join(tmpDir, 'victim.json');
-      fs.writeFileSync(victim, '{"keep":true}');
-      fs.symlinkSync(victim, path.join(tmpDir, 'daemon.json'));
-      for (const cmd of [
-        ['health', '--state-dir', tmpDir],
-        ['daemon', 'status', '--state-dir', tmpDir],
-        ['daemon', 'stop', '--state-dir', tmpDir],
-      ]) {
-        const res = runBinSync(cmd);
-        assert.equal(res.status, 1, `Expected exit 1 for symlinked daemon.json on ${cmd.join(' ')}`);
+      if (isPosixPlatform()) {
+        // Symlink daemon.json -> status/health/stop exit 1 and symlink stays intact.
+        const victim = path.join(tmpDir, 'victim.json');
+        fs.writeFileSync(victim, '{"keep":true}');
+        fs.symlinkSync(victim, path.join(tmpDir, 'daemon.json'));
+        for (const cmd of [
+          ['health', '--state-dir', tmpDir],
+          ['daemon', 'status', '--state-dir', tmpDir],
+          ['daemon', 'stop', '--state-dir', tmpDir],
+        ]) {
+          const res = runBinSync(cmd);
+          assert.equal(res.status, 1, `Expected exit 1 for symlinked daemon.json on ${cmd.join(' ')}`);
+        }
+        assert.equal(fs.lstatSync(path.join(tmpDir, 'daemon.json')).isSymbolicLink(), true);
+        assert.equal(fs.readFileSync(victim, 'utf8'), '{"keep":true}');
       }
-      assert.equal(fs.lstatSync(path.join(tmpDir, 'daemon.json')).isSymbolicLink(), true);
-      assert.equal(fs.readFileSync(victim, 'utf8'), '{"keep":true}');
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
@@ -799,11 +821,15 @@ describe('F12 Thin agent-delegate CLI & Daemon Lifecycle Suite', () => {
         while (handle.eventBus.subscriberCount < 1 && Date.now() < deadline) {
           await new Promise((r) => setTimeout(r, 15));
         }
-        const sigExit = await new Promise<number | null>((resolve) => {
-          watchChild.once('exit', (code) => resolve(code));
+        const sigResult = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => {
+          watchChild.once('exit', (code, signal) => resolve({ code, signal }));
           watchChild.kill('SIGINT');
         });
-        assert.equal(sigExit, 0);
+        if (isPosixPlatform()) {
+          assert.equal(sigResult.code, 0);
+        } else {
+          assert.ok(sigResult.code === 0 || (sigResult.code === null && sigResult.signal === 'SIGINT'));
+        }
       } finally {
         if (watchChild.exitCode === null) {
           watchChild.kill('SIGKILL');

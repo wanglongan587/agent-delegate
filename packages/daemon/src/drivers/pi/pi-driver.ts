@@ -15,7 +15,16 @@ import type { SandboxMounter, WorkspaceBaseline } from '../../sandbox/index.js';
 import type { ManagedExitResult, ManagedProcessHandle, ProcessSupervisor } from '../../supervisor/index.js';
 import { resolveSpawnTarget } from '../../supervisor/win32-spawn.js';
 import type { OversizedLineInfo, StdoutLineFrame } from '../../supervisor/byte-offset-streamer.js';
-import { describeStartupFailure, isStartupFailure, looksLikeAuthFile, probeCliVersion, readTailOfFile, StderrTail } from '../_shared/driver-utils.js';
+import {
+  describeStartupFailure,
+  getAmbientProbeAbortSignal,
+  isStartupFailure,
+  looksLikeAuthFile,
+  probeCliVersion,
+  readTailOfFile,
+  runProbeCommand,
+  StderrTail,
+} from '../_shared/driver-utils.js';
 import { withProcessSpawnObserver, type DriverProcessSpawnListener } from '../_shared/driver-process-info.js';
 import {
   AsyncEventQueue,
@@ -185,6 +194,9 @@ export function buildPiTurnPlan(
   }
 
   const modelArgs = req.model !== undefined ? ['--model', assertSafeCliFlagValue(req.model, 'model')] : [];
+  const thinkingArgs = req.reasoningEffort !== undefined
+    ? ['--thinking', assertSafeCliFlagValue(req.reasoningEffort, 'reasoningEffort')]
+    : [];
   const systemPromptArgs = req.systemPrompt !== undefined && req.systemPrompt.trim().length > 0
     ? ['--append-system-prompt', assertSafeCliFlagValue(req.systemPrompt, 'systemPrompt', { allowLeadingDash: true, allowMultiline: true })]
     : [];
@@ -197,6 +209,7 @@ export function buildPiTurnPlan(
     session.sessionPath,
     ...isolationArgs,
     ...modelArgs,
+    ...thinkingArgs,
     ...systemPromptArgs,
     ...toolsFlag,
   ];
@@ -306,7 +319,7 @@ export class PiDriver {
     const capabilities = this.capabilities;
 
     const probe = await probeCliVersion({ binary: resolved.binary, env, cwd: probeCwd, timeoutMs: opts.timeoutMs });
-    if (!probe.ok) {
+    if (!probe.ok || getAmbientProbeAbortSignal()?.aborted === true) {
       return {
         adapterId: 'pi',
         capabilities,
@@ -315,7 +328,7 @@ export class PiDriver {
         version: null,
         authStatus: 'unknown',
         availableModels: [],
-        error: probe.error,
+        error: probe.ok ? 'Probe aborted.' : probe.error,
       };
     }
 
@@ -337,31 +350,20 @@ export class PiDriver {
     };
   }
 
-  /** `pi --list-models` → one model id per line; any failure degrades to `[]`. */
-  private listModels(binary: string, env: NodeJS.ProcessEnv, cwd: string): Promise<string[]> {
-    return new Promise<string[]>((resolve) => {
-      const target = resolveSpawnTarget(binary, ['--list-models'], env);
-      execFile(
-        target.command,
-        [...target.args],
-        {
-          cwd,
-          env,
-          timeout: DEFAULT_LIST_MODELS_TIMEOUT_MS,
-          shell: false,
-          windowsHide: true,
-          encoding: 'utf8',
-          maxBuffer: 1024 * 1024,
-        },
-        (err, stdout) => {
-          if (err !== null && err !== undefined) {
-            resolve([]);
-            return;
-          }
-          resolve(parsePiListModelsOutput(stdout));
-        },
-      ).stdin?.end();
+  /** `pi --list-models` → one model id per line; any failure or abort degrades to `[]`. */
+  private async listModels(binary: string, env: NodeJS.ProcessEnv, cwd: string): Promise<string[]> {
+    const res = await runProbeCommand({
+      binary,
+      args: ['--list-models'],
+      env,
+      cwd,
+      timeoutMs: DEFAULT_LIST_MODELS_TIMEOUT_MS,
+      maxBytes: 1024 * 1024,
     });
+    if (!res.ok) {
+      return [];
+    }
+    return parsePiListModelsOutput(res.stdout);
   }
 
   /**

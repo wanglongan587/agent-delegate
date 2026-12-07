@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process';
 import os from 'node:os';
 import {
   type AdapterDoctorStatus,
@@ -9,7 +8,7 @@ import {
   type ProcessBackend,
 } from '@agent-delegate/shared';
 import type { DriverRegistry } from '../drivers/core/driver-registry.js';
-import { withProbeAbortSignal } from '../drivers/_shared/driver-utils.js';
+import { awaitAbortedProbes, runProbeCommand, withProbeAbortSignal } from '../drivers/_shared/driver-utils.js';
 import type { CodexQuotaClient } from './codex-quota-client.js';
 
 export const DEFAULT_DOCTOR_PROBE_TIMEOUT_MS = 10_000;
@@ -89,6 +88,10 @@ export class DoctorService {
   /** Cancels a superseded quota scan's enrichment phase (its base is aborted via inflightAbort). */
   private quotaInflightAbort: AbortController | null = null;
   private startupScanStarted = false;
+  private disposed = false;
+  private readonly disposalController = new AbortController();
+  private readonly activeScanSignals = new Set<AbortSignal>();
+  private disposePromise: Promise<void> | null = null;
 
   constructor(options: DoctorServiceOptions) {
     this.registry = options.registry;
@@ -109,6 +112,11 @@ export class DoctorService {
     return this.cached;
   }
 
+  /** Signal aborted synchronously when `dispose()` is invoked (used to cascade shutdown to `ModelProbeService`). */
+  getDisposalSignal(): AbortSignal {
+    return this.disposalController.signal;
+  }
+
   /**
    * Runs (or joins) a scan. Concurrent callers share the same in-flight promise; `opts` of the
    * first caller win for a joined scan — EXCEPT that an `includeQuota` request never receives a
@@ -125,6 +133,11 @@ export class DoctorService {
    * startup scan's hung child is reaped immediately instead of lingering for 10s.
    */
   scan(opts: DoctorScanOptions = {}): Promise<DoctorReport> {
+    if (this.disposed) {
+      const controller = new AbortController();
+      controller.abort();
+      return this.performScan(opts, controller.signal);
+    }
     if (opts.includeQuota === true) {
       return this.scanWithQuota(opts);
     }
@@ -141,6 +154,7 @@ export class DoctorService {
     // spawned it by seconds after a stricter-budget caller replaced that scan.
     this.inflightAbort?.abort();
     const controller = new AbortController();
+    this.activeScanSignals.add(controller.signal);
     const startedAt = this.now();
     const promise = this.performScan(opts, controller.signal).then((report) => {
       if (controller.signal.aborted) {
@@ -152,6 +166,7 @@ export class DoctorService {
       return report;
     });
     const tracked: Promise<DoctorReport> = promise.finally(() => {
+      this.activeScanSignals.delete(controller.signal);
       if (this.inflight === tracked) {
         this.inflight = null;
         this.inflightTimeoutMs = null;
@@ -185,6 +200,7 @@ export class DoctorService {
     // phase. The base scan is aborted by scan() below when it too is superseded.
     this.quotaInflightAbort?.abort();
     const quotaController = new AbortController();
+    this.activeScanSignals.add(quotaController.signal);
     const base =
       this.inflight !== null && this.inflightTimeoutMs !== null && timeoutMs >= this.inflightTimeoutMs
         ? this.inflight
@@ -206,6 +222,7 @@ export class DoctorService {
         return report;
       });
     const tracked: Promise<DoctorReport> = promise.finally(() => {
+      this.activeScanSignals.delete(quotaController.signal);
       if (this.quotaInflight === tracked) {
         this.quotaInflight = null;
         this.quotaInflightTimeoutMs = null;
@@ -297,103 +314,78 @@ export class DoctorService {
     return promise;
   }
 
-  /** Aborts any in-flight base or quota doctor scans (invoked on daemon shutdown). */
-  dispose(): void {
+  /**
+   * Aborts any in-flight base or quota doctor scans synchronously (invoked on daemon shutdown)
+   * and returns a promise that resolves once all aborted probe child trees have been reaped.
+   */
+  dispose(): Promise<void> {
+    this.disposed = true;
+    this.disposalController.abort();
     this.inflightAbort?.abort();
     this.quotaInflightAbort?.abort();
+    if (this.disposePromise !== null) {
+      return this.disposePromise;
+    }
+    const signals = Array.from(this.activeScanSignals);
+    const pendingScans = [this.inflight, this.quotaInflight].filter(
+      (p): p is Promise<DoctorReport> => p !== null,
+    );
+    this.disposePromise = Promise.allSettled([
+      ...signals.map((sig) => awaitAbortedProbes(sig, 2000)),
+      ...pendingScans,
+    ]).then(() => {});
+    return this.disposePromise;
   }
 
-  private probeGit(timeoutMs: number, signal?: AbortSignal): Promise<GitDoctorStatus> {
-    return new Promise((resolve) => {
-      let settled = false;
-      const finish = (status: GitDoctorStatus): void => {
-        if (!settled) {
-          settled = true;
-          clearTimeout(timer);
-          signal?.removeEventListener('abort', onAbort);
-          resolve(status);
-        }
-      };
-      const timer = setTimeout(() => {
-        child.kill('SIGKILL');
-        finish({
-          installed: false,
-          executablePath: null,
-          version: null,
-          error: `git --version timed out after ${timeoutMs}ms.`,
-        });
-      }, timeoutMs);
-      timer.unref?.();
-
-      const executablePath = pathLikeBinary(this.gitBinary) ? this.gitBinary : 'git';
-      const child = execFile(
-        this.gitBinary,
-        ['--version'],
-        {
-          cwd: this.probeCwd,
-          env: this.env ?? process.env,
-          timeout: 0,
-          ...(signal !== undefined ? { signal } : {}),
-        },
-        (err, stdout) => {
-          if (err) {
-            if (signal?.aborted === true) {
-              finish({
-                installed: false,
-                executablePath: null,
-                version: null,
-                error: 'git --version probe aborted (scan superseded by a stricter-budget caller).',
-              });
-              return;
-            }
-            const code = (err as NodeJS.ErrnoException).code;
-            finish({
-              installed: false,
-              executablePath: null,
-              version: null,
-              error:
-                code === 'ENOENT'
-                  ? `git executable not found (${this.gitBinary}).`
-                  : `git --version failed: ${err.message.split('\n')[0] ?? err.message}`,
-            });
-            return;
-          }
-          const match = /git version (\S+)/.exec(stdout);
-          finish({
-            installed: true,
-            executablePath,
-            version: match?.[1] ?? stdout.trim(),
-          });
-        },
-      );
-      child.once('error', (err: NodeJS.ErrnoException) => {
-        finish({
-          installed: false,
-          executablePath: null,
-          version: null,
-          error:
-            err.code === 'ENOENT'
-              ? `git executable not found (${this.gitBinary}).`
-              : `git --version failed: ${err.message}`,
-        });
-      });
-      const onAbort = (): void => {
-        child.kill('SIGKILL');
-        finish({
+  private async probeGit(timeoutMs: number, signal?: AbortSignal): Promise<GitDoctorStatus> {
+    const executablePath = pathLikeBinary(this.gitBinary) ? this.gitBinary : 'git';
+    const res = await runProbeCommand({
+      binary: this.gitBinary,
+      args: ['--version'],
+      env: this.env ?? process.env,
+      cwd: this.probeCwd,
+      timeoutMs,
+      signal,
+    });
+    if (!res.ok) {
+      if (res.code === 'ABORTED' || signal?.aborted === true) {
+        return {
           installed: false,
           executablePath: null,
           version: null,
           error: 'git --version probe aborted (scan superseded by a stricter-budget caller).',
-        });
-      };
-      if (signal !== undefined) {
-        if (signal.aborted) {
-          onAbort();
-        } else {
-          signal.addEventListener('abort', onAbort, { once: true });
-        }
+        };
       }
-    });
+      if (res.code === 'TIMEOUT') {
+        return {
+          installed: false,
+          executablePath: null,
+          version: null,
+          error: `git --version timed out after ${timeoutMs}ms.`,
+        };
+      }
+      if (res.code === 'ENOENT') {
+        return {
+          installed: false,
+          executablePath: null,
+          version: null,
+          error: `git executable not found (${this.gitBinary}).`,
+        };
+      }
+      const errMsg = res.error ?? res.code;
+      return {
+        installed: false,
+        executablePath: null,
+        version: null,
+        error: `git --version failed: ${errMsg.split('\n')[0] ?? errMsg}`,
+      };
+    }
+    const match = /git version (\S+)/.exec(res.stdout);
+    return {
+      installed: true,
+      executablePath,
+      version: match?.[1] ?? res.stdout.trim(),
+    };
   }
 
   private async performScan(opts: DoctorScanOptions, signal?: AbortSignal): Promise<DoctorReport> {
@@ -417,7 +409,7 @@ export class DoctorService {
     ]);
 
     let enriched: AdapterDoctorStatus[] = adapters;
-    if (opts.includeQuota) {
+    if (opts.includeQuota && !signal?.aborted) {
       const quota = await this.quotaClient.fetchQuota({
         timeoutMs,
         ...(this.env !== undefined ? { env: this.env } : {}),

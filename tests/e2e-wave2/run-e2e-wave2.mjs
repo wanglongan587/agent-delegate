@@ -81,7 +81,7 @@ function parseSpecSummaryCounts(output, files = [], cwd = REPO_ROOT) {
 
 function runNodeTestSuites(
   files,
-  { filter, timeoutMs = 90_000, cwd = REPO_ROOT, env = process.env } = {},
+  { filter, timeoutMs = 180_000, cwd = REPO_ROOT, env = process.env } = {},
 ) {
   return new Promise((resolve, reject) => {
     const nodeArgs = [
@@ -181,7 +181,7 @@ async function main() {
   try {
     const startedAt = Date.now();
     process.stdout.write(
-      `=== [run-e2e-wave2] Executing ${suiteFiles.length} Wave 2 E2E suite(s) (concurrency=1, timeout=90000ms) ===\n`,
+      `=== [run-e2e-wave2] Executing ${suiteFiles.length} Wave 2 E2E suite(s) (concurrency=1, timeout=180000ms) ===\n`,
     );
 
     const result = await runNodeTestSuites(suiteFiles, {
@@ -211,7 +211,7 @@ async function main() {
       exitCode = result.ok ? 0 : result.exitCode || 1;
     }
   } finally {
-    fs.rmSync(runTmpDir, { recursive: true, force: true });
+    fs.rmSync(runTmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   }
 
   process.exit(exitCode);

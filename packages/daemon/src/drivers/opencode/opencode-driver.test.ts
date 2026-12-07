@@ -3,14 +3,22 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import type { CanonicalAgentEvent, PermissionDecision } from '@agent-delegate/shared';
-import { InvalidSessionIdError } from '../core/types.js';
-import { evaluateTrustPolicy } from '../core/trust-guard.js';
+import { InvalidSessionIdError, SteerFallbackError } from '../core/types.js';
+import { evaluatePermissionPolicy } from '../core/permission-policy.js';
 import { LiveSecretRegistry } from '../_shared/live-secret-registry.js';
 import {
   OpenCodeDriver,
   buildOpenCodePermissionTrustInput,
+  buildOpenCodeRunEnv,
+  buildOpenCodeRunPermissionConfig,
   describeOpenCodeBinaryMissing,
+  detectOpenCodeRunInvalidMutatingToolStart,
+  detectOpenCodeRunMutatingPermissionRejection,
 } from './opencode-driver.js';
+import {
+  parseOpenCodeModelRef,
+  splitOpenCodeModelVariant,
+} from './opencode-serve-client.js';
 import { parsePermissionRecord } from './opencode-sse-mapper.js';
 import { readDriverFrame, DriverFrameLog } from './driver-frame-log.js';
 import {
@@ -74,7 +82,7 @@ describe('F18 OpenCodeDriver — live fake-opencode (serve + SSE primary)', () =
       assert.equal(result.text, 'Hello from fake-opencode! Echo: hi there');
       assert.equal(result.nativeSessionId, started.nativeSessionId);
       assert.equal(result.processRunId, `${result.runId}_serve`);
-      assert.ok(result.logPath?.endsWith(`${result.runId}_serve/agent.jsonl`));
+      assert.ok(result.logPath?.endsWith(path.join(`${result.runId}_serve`, 'agent.jsonl')));
       assert.equal(await checkGitClean(h.repoDir), true);
       // argv: serve --hostname 127.0.0.1 --port 0
       assert.deepEqual(h.spawns[0]!.spec.args, ['serve', '--hostname', '127.0.0.1', '--port', '0']);
@@ -435,22 +443,27 @@ describe('F18 OpenCodeDriver — live fake-opencode (serve + SSE primary)', () =
   });
 
   it('orphan-grandchild: natural completion reaps the detached grandchild (F6 contract); abort reaps it too', { timeout: 60_000 }, async () => {
-    // Force Tier-2 subreaper explicitly so the F6 natural-exit reap contract is
+    // Force Tier-2 subreaper explicitly on Linux so the F6 natural-exit reap contract is
     // asserted against the backend that guarantees it (host auto-detection varies).
-    const h = createLiveHarness('ad-m5-oc-orphan-', { backend: 'subreaper' });
+    const h = createLiveHarness(
+      'ad-m5-oc-orphan-',
+      process.platform === 'linux' ? { backend: 'subreaper' } : {},
+    );
     try {
       const driver = makeDriver(h);
-      // F6 supervisor contract: the subreaper owns setsid grandchildren and MUST
-      // reap them when the managed serve tree exits (SPEC §process-tree; M4
-      // supervisor.test.ts natural-exit scenario). SIGKILL in cleanup is a safety net.
-      const natural = await runTurn(driver, h, '[scenario:orphan-grandchild] spawn', { sessionId: 'sess_oorph1' });
-      assert.equal(natural.result.status, 'completed');
-      const m = /ORPHAN_GRANDCHILD_PID=(\d+)/.exec(natural.result.text);
-      assert.ok(m?.[1]);
-      const pid = Number(m[1]);
-      h.orphanPids.push(pid);
-      await waitForCondition(() => !isPidAlive(pid), 8000);
-      assert.equal(isPidAlive(pid), false, 'supervisor must reap the orphan grandchild after natural clean exit');
+      if (process.platform === 'linux') {
+        // F6 supervisor contract: the subreaper owns setsid grandchildren and MUST
+        // reap them when the managed serve tree exits (SPEC §process-tree; M4
+        // supervisor.test.ts natural-exit scenario). SIGKILL in cleanup is a safety net.
+        const natural = await runTurn(driver, h, '[scenario:orphan-grandchild] spawn', { sessionId: 'sess_oorph1' });
+        assert.equal(natural.result.status, 'completed');
+        const m = /ORPHAN_GRANDCHILD_PID=(\d+)/.exec(natural.result.text);
+        assert.ok(m?.[1]);
+        const pid = Number(m[1]);
+        h.orphanPids.push(pid);
+        await waitForCondition(() => !isPidAlive(pid), 8000);
+        assert.equal(isPidAlive(pid), false, 'supervisor must reap the orphan grandchild after natural clean exit');
+      }
 
       const env = { ...h.env, FAKE_CLI_SCENARIO: JSON.stringify({ scenario: 'orphan-grandchild', delayMs: 15_000, orphanTtlMs: 30_000 }) };
       const handle = driver.startTurn({ runId: h.runId('run_o_orph2'), sessionId: 'sess_oorph2', prompt: 'spawn worker', cwd: h.repoDir, env });
@@ -696,23 +709,28 @@ describe('F18 OpenCodeDriver — run fallback (forced and auto)', () => {
   });
 
   it('mode:"run" orphan-grandchild: natural exit reaps the detached grandchild (F6 contract); abort reaps it too', { timeout: 60_000 }, async () => {
-    // Force Tier-2 subreaper explicitly: the F6 natural-exit reap contract is
+    // Force Tier-2 subreaper explicitly on Linux: the F6 natural-exit reap contract is
     // guaranteed by the subreaper wrapper regardless of host auto-detection.
-    const h = createLiveHarness('ad-m5-oc-run-orphan-', { backend: 'subreaper' });
+    const h = createLiveHarness(
+      'ad-m5-oc-run-orphan-',
+      process.platform === 'linux' ? { backend: 'subreaper' } : {},
+    );
     try {
       const driver = makeDriver(h, { mode: 'run' });
-      const natural = await runTurn(driver, h, '[scenario:orphan-grandchild] spawn', { sessionId: 'sess_runorph1' });
-      assert.equal(natural.result.status, 'completed');
-      // The run fake emits the marker in the tool_use output AND in the final text part.
-      const m = /ORPHAN_GRANDCHILD_PID=(\d+)/.exec(natural.result.text);
-      assert.ok(m?.[1]);
-      const pid = Number(m[1]);
-      h.orphanPids.push(pid);
-      const finished = firstOfType(natural.events, 'tool_call_finished')!;
-      assert.equal(finished.isError, false);
-      assert.ok(JSON.stringify(finished.output).includes(`ORPHAN_GRANDCHILD_PID=${pid}`));
-      await waitForCondition(() => !isPidAlive(pid), 8000);
-      assert.equal(isPidAlive(pid), false, 'supervisor must reap the orphan grandchild after natural clean exit');
+      if (process.platform === 'linux') {
+        const natural = await runTurn(driver, h, '[scenario:orphan-grandchild] spawn', { sessionId: 'sess_runorph1' });
+        assert.equal(natural.result.status, 'completed');
+        // The run fake emits the marker in the tool_use output AND in the final text part.
+        const m = /ORPHAN_GRANDCHILD_PID=(\d+)/.exec(natural.result.text);
+        assert.ok(m?.[1]);
+        const pid = Number(m[1]);
+        h.orphanPids.push(pid);
+        const finished = firstOfType(natural.events, 'tool_call_finished')!;
+        assert.equal(finished.isError, false);
+        assert.ok(JSON.stringify(finished.output).includes(`ORPHAN_GRANDCHILD_PID=${pid}`));
+        await waitForCondition(() => !isPidAlive(pid), 8000);
+        assert.equal(isPidAlive(pid), false, 'supervisor must reap the orphan grandchild after natural clean exit');
+      }
 
       // With delayMs the run turn hangs after the tool_use line; abort() -> SIGTERM -> subreaper reaps the grandchild.
       const env = { ...h.env, FAKE_CLI_SCENARIO: JSON.stringify({ scenario: 'orphan-grandchild', delayMs: 15_000, orphanTtlMs: 30_000 }) };
@@ -759,7 +777,7 @@ if (args[0] === 'serve') {
   process.stderr.write('serve is unavailable in this build\\n');
   process.exit(1);
 }
-const child = spawn(${JSON.stringify(fake)}, args, { stdio: 'inherit' });
+const child = spawn(process.execPath, [${JSON.stringify(fake)}, ...args], { stdio: 'inherit' });
 child.on('exit', (code, signal) => { if (signal) process.kill(process.pid, signal); else process.exit(code ?? 1); });
 `,
         FAKE_OPENCODE,
@@ -832,7 +850,7 @@ describe('F18 OpenCodeDriver — misc contracts', () => {
       assert.equal(result.status, 'completed');
       assert.equal(seen.length, 1, 'one serve spawn on the primary path');
       assert.equal(seen[0]!.processRunId, `${liveRunId}_serve`);
-      assert.ok(seen[0]!.logPath.endsWith(`${liveRunId}_serve/agent.jsonl`));
+      assert.ok(seen[0]!.logPath.endsWith(path.join(`${liveRunId}_serve`, 'agent.jsonl')));
       assert.equal(seen[0]!.logPath, result.logPath);
       assert.equal(seen[0]!.stderrPath, result.stderrPath);
       assert.ok(fs.existsSync(seen[0]!.logPath));
@@ -873,7 +891,7 @@ if (args[0] === 'serve') {
   process.stderr.write('serve is unavailable in this build\\n');
   process.exit(1);
 }
-const child = spawn(${JSON.stringify(fake)}, args, { stdio: 'inherit' });
+const child = spawn(process.execPath, [${JSON.stringify(fake)}, ...args], { stdio: 'inherit' });
 child.on('exit', (code, signal) => { if (signal) process.kill(process.pid, signal); else process.exit(code ?? 1); });
 `,
         FAKE_OPENCODE,
@@ -1070,7 +1088,7 @@ child.on('exit', (code, signal) => { if (signal) process.kill(process.pid, signa
       assert.match(inScope.result.text, /Approved \(once\) and executed: src\/allowed\.ts/);
       assert.equal(inScope.events.some((e) => e.type === 'permission_requested'), false);
 
-      // Edit outside allowPaths in sandbox_smart -> asks broker; whitespace-padded filepath -> Layer 0 deny
+      // Edit under strict -> asks broker; whitespace-padded filepath -> Layer 0 deny
       const editOosEnv = {
         ...h.env,
         FAKE_CLI_SCENARIO: JSON.stringify({
@@ -1084,7 +1102,7 @@ child.on('exit', (code, signal) => { if (signal) process.kill(process.pid, signa
         prompt: 'edit outside',
         cwd: h.repoDir,
         env: editOosEnv,
-        trustMode: 'sandbox_smart',
+        trustMode: 'strict',
         allowPaths: ['src/'],
       });
       const askEvents: Array<{ type: string; requestId?: string; targetPaths?: readonly string[] }> = [];
@@ -1134,7 +1152,7 @@ child.on('exit', (code, signal) => { if (signal) process.kill(process.pid, signa
     assert.ok(parsed !== null);
     const trustInput = buildOpenCodePermissionTrustInput(parsed);
     assert.deepEqual(trustInput.rawInput['paths'], ['src/a.ts ', 'src/a.ts']);
-    const policy = evaluateTrustPolicy({
+    const policy = evaluatePermissionPolicy({
       toolName: trustInput.toolName,
       category: trustInput.category,
       rawInput: trustInput.rawInput,
@@ -1273,7 +1291,7 @@ process.on('SIGTERM', () => {
     assert.equal(outsideInput.category, 'edit');
     assert.deepEqual(outsideInput.targetPaths, ['../outside.ts']);
     assert.equal(
-      evaluateTrustPolicy({
+      evaluatePermissionPolicy({
         toolName: outsideInput.toolName,
         category: outsideInput.category,
         rawInput: outsideInput.rawInput,
@@ -1302,7 +1320,7 @@ process.on('SIGTERM', () => {
       const badInput = buildOpenCodePermissionTrustInput(parsedBad);
       assert.equal(badInput.category, 'edit');
       assert.equal(
-        evaluateTrustPolicy({
+        evaluatePermissionPolicy({
           toolName: badInput.toolName,
           category: badInput.category,
           rawInput: badInput.rawInput,
@@ -1516,6 +1534,819 @@ process.on('SIGTERM', () => {
         assert.equal(badRes.result.text, 'Reply:reject');
         assert.equal(badRes.events.some((e) => e.type === 'permission_requested'), false);
       }
+    } finally {
+      await h.cleanup();
+    }
+  });
+});
+
+describe('M2 OpenCodeDriver — splitOpenCodeModelVariant, --variant, SSE terminal-guard steer & SteerFallbackError', () => {
+  it('splitOpenCodeModelVariant strips #variant before parseOpenCodeModelRef and buildRunArgs omits --variant when undefined', () => {
+    const explicit = splitOpenCodeModelVariant('anthropic/claude-sonnet-4-5#thinking', 'low');
+    assert.deepEqual(explicit, { baseModel: 'anthropic/claude-sonnet-4-5', variant: 'thinking' });
+    assert.deepEqual(parseOpenCodeModelRef(explicit.baseModel), {
+      providerID: 'anthropic',
+      modelID: 'claude-sonnet-4-5',
+    });
+
+    const mappedXhigh = splitOpenCodeModelVariant('openai/gpt-5-codex', 'xhigh');
+    assert.deepEqual(mappedXhigh, { baseModel: 'openai/gpt-5-codex', variant: 'high' });
+
+    const none = splitOpenCodeModelVariant('openai/gpt-5-codex', undefined);
+    assert.deepEqual(none, { baseModel: 'openai/gpt-5-codex', variant: undefined });
+
+    const h = createLiveHarness('ad-m2-oc-runargs-');
+    try {
+      const driver = makeDriver(h);
+      assert.deepEqual(driver.buildRunArgs(undefined, 'anthropic/claude-sonnet-4-5'), [
+        'run',
+        '--format',
+        'json',
+        '-m',
+        'anthropic/claude-sonnet-4-5',
+      ]);
+      assert.deepEqual(driver.buildRunArgs(undefined, 'anthropic/claude-sonnet-4-5#thinking'), [
+        'run',
+        '--format',
+        'json',
+        '-m',
+        'anthropic/claude-sonnet-4-5',
+        '--variant',
+        'thinking',
+      ]);
+    } finally {
+      void h.cleanup();
+    }
+  });
+
+  it('serve mode midflight-steer absorbs abort/idle and delivers steered promptAsync; run fallback throws SteerFallbackError', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m2-oc-steer-');
+    try {
+      const driver = makeDriver(h, { mode: 'serve' });
+      const handle = driver.startTurn({
+        runId: h.runId('run_oc_steer'),
+        sessionId: 'sess_oc_steer',
+        prompt: '[scenario:midflight-steer] initial task',
+        cwd: h.repoDir,
+        env: h.env,
+        model: 'anthropic/claude-sonnet-4-5#thinking',
+      });
+      let steered = false;
+      const drain = (async () => {
+        for await (const ev of handle.events) {
+          if (ev.type === 'text_delta' && !steered) {
+            steered = true;
+            await handle.steer!('Switch to minimal patch');
+          }
+        }
+      })();
+      const result = await handle.result;
+      await drain;
+      assert.equal(steered, true);
+      assert.equal(result.status, 'completed');
+      assert.ok(result.text.includes('Initial opencode progress before steer.'));
+      assert.ok(result.text.includes('Switch to minimal patch'));
+
+      await assert.rejects(
+        () => handle.steer!('too late'),
+        (err: unknown) => err instanceof SteerFallbackError && err.code === 'STEER_UNSUPPORTED_FALLBACK',
+      );
+
+      // opencode run fallback mode throws SteerFallbackError
+      const runDriver = makeDriver(h, { mode: 'run' });
+      const runHandle = runDriver.startTurn({
+        runId: h.runId('run_oc_run_steer'),
+        sessionId: 'sess_oc_run_steer',
+        prompt: '[scenario:hang] wait',
+        cwd: h.repoDir,
+        env: h.env,
+        reasoningEffort: 'high',
+      });
+      let testedRunFallback = false;
+      const drainRun = (async () => {
+        for await (const ev of runHandle.events) {
+          if (ev.type === 'turn_started' && !testedRunFallback) {
+            testedRunFallback = true;
+            await assert.rejects(
+              () => runHandle.steer!('fallback run'),
+              (err: unknown) => err instanceof SteerFallbackError && err.code === 'STEER_UNSUPPORTED_FALLBACK',
+            );
+            await runHandle.abort();
+          }
+        }
+      })();
+      await runHandle.result;
+      await drainRun;
+      assert.equal(testedRunFallback, true);
+      const runArgs = h.spawns.at(-1)!.spec.args!;
+      assert.equal(runArgs[runArgs.indexOf('--variant') + 1], 'high');
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('serve mode midflight-steer absorbs delayed trailing session.idle (80ms after MessageAbortedError) before dispatching steered promptAsync', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m2-oc-delayed-idle-');
+    try {
+      const delayedIdleBin = writeFallbackWrapper(
+        h.tmp,
+        'oc-delayed-idle.mjs',
+        () => `import http from 'node:http';
+const sseClients = new Set();
+const sendSse = (obj) => {
+  const payload = 'data: ' + JSON.stringify(obj) + '\\n\\n';
+  for (const res of sseClients) res.write(payload);
+};
+let promptCount = 0;
+let delayedIdleEmitted = false;
+const server = http.createServer((req, res) => {
+  let body = '';
+  req.on('data', (c) => { body += c.toString('utf8'); });
+  req.on('end', () => {
+    if (req.method === 'GET' && req.url === '/event') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+      res.write('data: {"type":"server.connected","properties":{}}\\n\\n');
+      sseClients.add(res);
+      res.once('close', () => sseClients.delete(res));
+      return;
+    }
+    if (req.method === 'POST' && req.url === '/session') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ id: 'ses_delayed_idle', title: 'delayed', directory: process.cwd() }));
+      return;
+    }
+    if (req.method === 'POST' && req.url === '/session/ses_delayed_idle/prompt_async') {
+      promptCount += 1;
+      const parsed = JSON.parse(body || '{}');
+      const text = Array.isArray(parsed.parts) ? parsed.parts.map((p) => p.text || '').join('') : '';
+      res.writeHead(204);
+      res.end();
+      if (promptCount === 1) {
+        sendSse({ type: 'session.status', properties: { sessionID: 'ses_delayed_idle', status: { type: 'busy' } } });
+        sendSse({
+          type: 'message.part.updated',
+          properties: {
+            part: { id: 'prt_1', sessionID: 'ses_delayed_idle', messageID: 'msg_1', type: 'text', text: 'Initial work. ' },
+            delta: 'Initial work. ',
+          },
+        });
+      } else {
+        const reply = delayedIdleEmitted
+          ? 'Steered after delayed idle: ' + text
+          : 'ERROR_PROMPT_SENT_BEFORE_DELAYED_IDLE';
+        sendSse({ type: 'session.status', properties: { sessionID: 'ses_delayed_idle', status: { type: 'busy' } } });
+        sendSse({
+          type: 'message.part.updated',
+          properties: {
+            part: { id: 'prt_2', sessionID: 'ses_delayed_idle', messageID: 'msg_2', type: 'text', text: reply },
+            delta: reply,
+          },
+        });
+        sendSse({
+          type: 'message.part.updated',
+          properties: {
+            part: {
+              id: 'prt_fin',
+              sessionID: 'ses_delayed_idle',
+              messageID: 'msg_2',
+              type: 'step-finish',
+              reason: 'stop',
+              cost: 0.001,
+              tokens: { input: 10, output: 10, reasoning: 0, cache: { read: 0, write: 0 } },
+            },
+          },
+        });
+        sendSse({ type: 'session.idle', properties: { sessionID: 'ses_delayed_idle' } });
+      }
+      return;
+    }
+    if (req.method === 'POST' && req.url === '/session/ses_delayed_idle/abort') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ aborted: true }));
+      sendSse({
+        type: 'session.error',
+        properties: {
+          sessionID: 'ses_delayed_idle',
+          error: { name: 'MessageAbortedError', data: { message: 'Turn aborted' } },
+        },
+      });
+      setTimeout(() => {
+        delayedIdleEmitted = true;
+        sendSse({ type: 'session.idle', properties: { sessionID: 'ses_delayed_idle' } });
+      }, 80);
+      return;
+    }
+    res.writeHead(404);
+    res.end(JSON.stringify({ error: 'not found' }));
+  });
+});
+server.listen(0, '127.0.0.1', () => {
+  const addr = server.address();
+  process.stdout.write('opencode server listening on http://127.0.0.1:' + addr.port + '\\n');
+});
+process.on('SIGTERM', () => {
+  for (const res of sseClients) res.end();
+  sseClients.clear();
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 20);
+});
+`,
+        FAKE_OPENCODE,
+      );
+
+      const driver = makeDriver(h, { mode: 'serve' });
+      const handle = driver.startTurn({
+        runId: h.runId('run_oc_delayed_idle'),
+        sessionId: 'sess_oc_delayed_idle',
+        prompt: 'initial',
+        cwd: h.repoDir,
+        env: { ...h.env, AGENT_DELEGATE_OPENCODE_BIN: delayedIdleBin },
+      });
+      let steered = false;
+      const drain = (async () => {
+        for await (const ev of handle.events) {
+          if (ev.type === 'text_delta' && !steered) {
+            steered = true;
+            await handle.steer!('Delayed idle steer');
+          }
+        }
+      })();
+      const result = await handle.result;
+      await drain;
+      assert.equal(steered, true);
+      assert.equal(result.status, 'completed');
+      assert.ok(result.text.includes('Initial work.'));
+      assert.ok(result.text.includes('Steered after delayed idle: Delayed idle steer'));
+      assert.equal(result.text.includes('ERROR_PROMPT_SENT_BEFORE_DELAYED_IDLE'), false);
+    } finally {
+      await h.cleanup();
+    }
+  });
+});
+
+describe('M1 OpenCodeDriver regressions — AD-10, AD-11, AD-17', () => {
+  it('AD-10: serve suppresses user and system message.updated prompt echoes from text_delta and result.text', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m1-oc-ad10-');
+    try {
+      const echoServeBin = writeFallbackWrapper(
+        h.tmp,
+        'oc-ad10-echo.mjs',
+        () => `import http from 'node:http';
+const sseClients = new Set();
+const sendSse = (obj) => {
+  const payload = 'data: ' + JSON.stringify(obj) + '\\n\\n';
+  for (const res of sseClients) res.write(payload);
+};
+const server = http.createServer((req, res) => {
+  let body = '';
+  req.on('data', (c) => { body += c.toString('utf8'); });
+  req.on('end', () => {
+    if (req.method === 'GET' && req.url === '/event') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+      res.write('data: {"type":"server.connected","properties":{}}\\n\\n');
+      sseClients.add(res);
+      res.once('close', () => sseClients.delete(res));
+      return;
+    }
+    if (req.method === 'POST' && req.url === '/session') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ id: 'ses_ad10', title: 'ad10', directory: process.cwd() }));
+      return;
+    }
+    if (req.method === 'POST' && req.url === '/session/ses_ad10/prompt_async') {
+      const parsed = JSON.parse(body || '{}');
+      const userPrompt = Array.isArray(parsed.parts) ? parsed.parts.map((p) => p.text || '').join('') : '';
+      res.writeHead(204);
+      res.end();
+      const emit = () => {
+        if (sseClients.size === 0) {
+          setTimeout(emit, 10);
+          return;
+        }
+        sendSse({ type: 'session.status', properties: { sessionID: 'ses_ad10', status: { type: 'busy' } } });
+        sendSse({ type: 'message.updated', properties: { info: { id: 'msg_sys_1', sessionID: 'ses_ad10', role: 'system' } } });
+        sendSse({ type: 'message.part.updated', properties: { part: { id: 'prt_sys_1', sessionID: 'ses_ad10', messageID: 'msg_sys_1', type: 'text', text: '[System Prompt]' } } });
+        sendSse({ type: 'message.updated', properties: { info: { id: 'msg_usr_1', sessionID: 'ses_ad10', role: 'user' } } });
+        sendSse({ type: 'message.part.updated', properties: { part: { id: 'prt_usr_1', sessionID: 'ses_ad10', messageID: 'msg_usr_1', type: 'text', text: '' } } });
+        sendSse({ type: 'message.part.delta', properties: { sessionID: 'ses_ad10', messageID: 'msg_usr_1', partID: 'prt_usr_1', field: 'text', delta: userPrompt } });
+        sendSse({ type: 'message.part.updated', properties: { part: { id: 'prt_usr_1', sessionID: 'ses_ad10', messageID: 'msg_usr_1', type: 'text', text: userPrompt } } });
+        sendSse({ type: 'message.updated', properties: { info: { id: 'msg_ast_1', sessionID: 'ses_ad10', role: 'assistant' } } });
+        sendSse({ type: 'message.part.delta', properties: { sessionID: 'ses_ad10', messageID: 'msg_ast_1', partID: 'prt_ast_1', field: 'text', delta: 'QA-REPLY-T0' } });
+        sendSse({ type: 'message.part.updated', properties: { part: { id: 'prt_ast_1', sessionID: 'ses_ad10', messageID: 'msg_ast_1', type: 'text', text: 'QA-REPLY-T0' } } });
+        sendSse({ type: 'session.idle', properties: { sessionID: 'ses_ad10' } });
+      };
+      setTimeout(emit, 10);
+      return;
+    }
+    res.writeHead(404);
+    res.end(JSON.stringify({ error: 'not found' }));
+  });
+});
+server.listen(0, '127.0.0.1', () => {
+  const addr = server.address();
+  process.stdout.write('opencode server listening on http://127.0.0.1:' + addr.port + '\\n');
+});
+process.on('SIGTERM', () => {
+  for (const res of sseClients) res.end();
+  sseClients.clear();
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 20);
+});
+`,
+        FAKE_OPENCODE,
+      );
+
+      const driver = makeDriver(h, { mode: 'serve' });
+      const { events, result } = await runTurn(driver, h, '[Planner Wakeup] QA-T0 reply inline', {
+        env: { ...h.env, AGENT_DELEGATE_OPENCODE_BIN: echoServeBin },
+      });
+      assert.equal(result.status, 'completed');
+      assert.equal(result.text, 'QA-REPLY-T0');
+      const deltas = events.filter((e) => e.type === 'text_delta').map((e) => (e as { delta: string }).delta);
+      assert.deepEqual(deltas, ['QA-REPLY-T0']);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('AD-11: warm-pool reuse cycles GET /event across allow_once -> allow_once -> allow_session -> deny even when SSE drops between turns, bounds unexpected SSE close, and cleans up all serve PIDs', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m1-oc-ad11-');
+    try {
+      const warmMockBin = writeFallbackWrapper(
+        h.tmp,
+        'oc-ad11-warm.mjs',
+        () => `import http from 'node:http';
+let sseConnCounter = 0;
+const sseClients = new Set();
+const sendSse = (obj) => {
+  const payload = 'data: ' + JSON.stringify(obj) + '\\n\\n';
+  for (const res of [...sseClients]) {
+    if (!res.writableEnded && !res.destroyed) res.write(payload);
+  }
+};
+const sessions = new Map();
+let turnSeq = 0;
+const server = http.createServer((req, res) => {
+  let body = '';
+  req.on('data', (c) => { body += c.toString('utf8'); });
+  req.on('end', () => {
+    const url = req.url || '/';
+    if (req.method === 'GET' && url === '/global/health') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ healthy: true, version: '1.19.6-mock' }));
+      return;
+    }
+    if (req.method === 'GET' && url === '/event') {
+      sseConnCounter += 1;
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+      res.write('data: {"type":"server.connected","properties":{}}\\n\\n');
+      sseClients.add(res);
+      res.once('close', () => sseClients.delete(res));
+      return;
+    }
+    if (req.method === 'POST' && url === '/session') {
+      const id = 'ses_warm_' + (sessions.size + 1);
+      sessions.set(id, { id, title: 'warm', directory: process.cwd(), alwaysAllowed: false });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(sessions.get(id)));
+      return;
+    }
+    if (req.method === 'GET' && url.startsWith('/session/')) {
+      const id = decodeURIComponent(url.slice('/session/'.length));
+      const sess = sessions.get(id);
+      if (!sess) {
+        res.writeHead(404);
+        res.end(JSON.stringify({ error: 'not found' }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(sess));
+      return;
+    }
+    if (req.method === 'POST' && url.endsWith('/prompt_async')) {
+      const id = decodeURIComponent(url.slice('/session/'.length, -'/prompt_async'.length));
+      const sess = sessions.get(id);
+      if (!sess) {
+        res.writeHead(404);
+        res.end(JSON.stringify({ error: 'not found' }));
+        return;
+      }
+      const parsed = JSON.parse(body || '{}');
+      const prompt = Array.isArray(parsed.parts) ? parsed.parts.map((p) => p.text || '').join('') : '';
+      res.writeHead(204);
+      res.end();
+      if (prompt.includes('[drop-sse-midturn]')) {
+        setTimeout(() => {
+          for (const clientRes of [...sseClients]) {
+            clientRes.end();
+          }
+          sseClients.clear();
+        }, 25);
+        return;
+      }
+      turnSeq += 1;
+      const permId = 'perm_warm_' + turnSeq;
+      const callId = 'call_warm_' + turnSeq;
+      sess.pendingPerm = { id: permId, callId, prompt, sseConn: sseConnCounter };
+      if (sess.alwaysAllowed) {
+        setTimeout(() => {
+          sendSse({ type: 'message.part.updated', properties: { part: { id: 'prt_' + turnSeq, sessionID: id, messageID: 'msg_' + turnSeq, type: 'text', text: 'Auto:' + prompt + ':sse' + sseConnCounter } } });
+          sendSse({ type: 'session.idle', properties: { sessionID: id } });
+        }, 15);
+        return;
+      }
+      setTimeout(() => {
+        sendSse({
+          type: 'permission.asked',
+          properties: {
+            id: permId,
+            sessionID: id,
+            permission: 'write',
+            patterns: ['f.txt'],
+            metadata: { filepath: 'f.txt' },
+            tool: { callID: callId, messageID: 'msg_' + turnSeq },
+          },
+        });
+      }, 15);
+      return;
+    }
+    if (req.method === 'POST' && url.startsWith('/permission/') && url.endsWith('/reply')) {
+      const permId = decodeURIComponent(url.slice('/permission/'.length, -'/reply'.length));
+      const parsed = JSON.parse(body || '{}');
+      const reply = parsed.reply || 'reject';
+      let targetSess = null;
+      for (const s of sessions.values()) {
+        if (s.pendingPerm && s.pendingPerm.id === permId) {
+          targetSess = s;
+          break;
+        }
+      }
+      if (!targetSess) {
+        res.writeHead(404);
+        res.end(JSON.stringify({ error: 'perm not found' }));
+        return;
+      }
+      if (reply === 'always') {
+        targetSess.alwaysAllowed = true;
+      }
+      const info = targetSess.pendingPerm;
+      targetSess.pendingPerm = null;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ resolved: true, id: permId, reply }));
+      sendSse({
+        type: 'message.part.updated',
+        properties: {
+          part: {
+            id: 'prt_t_' + permId,
+            sessionID: targetSess.id,
+            messageID: 'msg_' + permId,
+            type: 'text',
+            text: 'Reply:' + reply + ':sse' + info.sseConn,
+          },
+        },
+      });
+      sendSse({ type: 'session.idle', properties: { sessionID: targetSess.id } });
+      // Simulate real-world SSE stream drop right after turn 1 finishes so turn 2 MUST reopen GET /event!
+      if (info.prompt.includes('[drop-after-turn]')) {
+        setTimeout(() => {
+          for (const clientRes of [...sseClients]) {
+            clientRes.end();
+          }
+          sseClients.clear();
+        }, 15);
+      }
+      return;
+    }
+    res.writeHead(404);
+    res.end(JSON.stringify({ error: 'not found' }));
+  });
+});
+server.listen(0, '127.0.0.1', () => {
+  const addr = server.address();
+  process.stdout.write('opencode server listening on http://127.0.0.1:' + addr.port + '\\n');
+});
+process.on('SIGTERM', () => {
+  for (const res of sseClients) res.end();
+  sseClients.clear();
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 20);
+});
+`,
+        FAKE_OPENCODE,
+      );
+
+      const env = { ...h.env, AGENT_DELEGATE_OPENCODE_BIN: warmMockBin };
+      const driver = makeDriver(h, {
+        env,
+        mode: 'serve',
+        persistentSessionPool: true,
+        persistentIdleTtlMs: 60_000,
+      });
+
+      const runInteractiveTurn = async (sessionId: string, prompt: string, decision: PermissionDecision | null, resumeNativeSessionId?: string) => {
+        const handle = driver.startTurn({
+          runId: h.runId('run_warm'),
+          sessionId,
+          prompt,
+          cwd: h.repoDir,
+          env,
+          trustMode: 'strict',
+          allowPaths: ['f.txt'],
+          ...(resumeNativeSessionId !== undefined ? { resumeNativeSessionId } : {}),
+        });
+        let askedCount = 0;
+        const drain = (async () => {
+          for await (const ev of handle.events) {
+            if (ev.type === 'permission_requested') {
+              askedCount += 1;
+              await driver.resolvePermission(ev.requestId, decision ?? 'allow_once');
+            }
+          }
+        })();
+        const result = await handle.result;
+        await drain;
+        return { result, askedCount };
+      };
+
+      // f1: allow_once -> drops SSE after idle
+      const f1 = await runInteractiveTurn('sess_warm_1', 'f1 [drop-after-turn]', 'allow_once');
+      assert.equal(f1.result.status, 'completed');
+      assert.equal(f1.askedCount, 1);
+      assert.equal(f1.result.text, 'Reply:once:sse1');
+      assert.equal(h.spawns.length, 1);
+
+      // Give post-idle SSE drop 50ms to occur before Turn 2 acquires the pooled serve client
+      await new Promise((r) => setTimeout(r, 60));
+
+      // f2: same session reuse after allow_once -> MUST reopen GET /event (sse2) and prompt again!
+      const f2 = await runInteractiveTurn('sess_warm_1', 'f2 second allow_once', 'allow_once', f1.result.nativeSessionId!);
+      assert.equal(f2.result.status, 'completed');
+      assert.equal(f2.askedCount, 1);
+      assert.equal(f2.result.text, 'Reply:once:sse2');
+      assert.equal(h.spawns.length, 1, 'f2 must reuse the exact same warm serve process');
+      assert.equal(f2.result.processRunId, f1.result.processRunId);
+
+      // f3: allow_session on new session -> f4 auto-allows without prompting on reused serve
+      const f3 = await runInteractiveTurn('sess_warm_2', 'f3 allow_session', 'allow_session');
+      assert.equal(f3.result.status, 'completed');
+      assert.equal(f3.askedCount, 1);
+      assert.equal(h.spawns.length, 2);
+
+      const f4 = await runInteractiveTurn('sess_warm_2', 'f4 after grant', null, f3.result.nativeSessionId!);
+      assert.equal(f4.result.status, 'completed');
+      assert.equal(f4.askedCount, 0);
+      assert.match(f4.result.text, /^Auto:f4 after grant:sse/);
+      assert.equal(h.spawns.length, 2, 'f4 must reuse sess_warm_2 pooled serve process');
+
+      // Unexpected mid-turn SSE close settles cleanly in bounded time (not 180s) and evicts pooled serve
+      const sseDropRes = await runInteractiveTurn('sess_warm_2', '[drop-sse-midturn]', null, f3.result.nativeSessionId!);
+      assert.equal(sseDropRes.result.status, 'failed');
+      assert.match(sseDropRes.result.errorMessage ?? '', /SSE event stream closed unexpectedly/i);
+
+      await driver.disposeAll();
+      assert.equal(h.supervisor.activeCount, 0, 'disposeAll must leave zero live opencode serve processes');
+
+      // First-turn (non-reused, persistentSessionPool: false) mid-turn SSE drop must also settle fast via onSseClosed
+      const nonPooledDriver = makeDriver(h, { env, mode: 'serve', persistentSessionPool: false });
+      const startedAt = Date.now();
+      const nonPooledDrop = await runTurn(nonPooledDriver, h, '[drop-sse-midturn]', {
+        env,
+        timeoutMs: 10_000,
+      });
+      assert.equal(nonPooledDrop.result.status, 'failed');
+      assert.match(nonPooledDrop.result.errorMessage ?? '', /SSE event stream closed unexpectedly/i);
+      assert.ok(Date.now() - startedAt < 5_000, 'first-turn SSE drop must not hang until 10s timeoutMs');
+      assert.equal(h.supervisor.activeCount, 0);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('AD-17: buildOpenCodeRunPermissionConfig / buildOpenCodeRunEnv maps trustMode and readOnly/disableAllTools accurately', () => {
+    assert.deepEqual(buildOpenCodeRunPermissionConfig({ disableAllTools: true, trustMode: 'full_trust' }), { '*': 'deny' });
+    assert.deepEqual(buildOpenCodeRunPermissionConfig({ workspaceBound: false, trustMode: 'full_trust' }), {
+      edit: 'deny',
+      write: 'deny',
+      patch: 'deny',
+      multiedit: 'deny',
+      bash: 'deny',
+      read: 'deny',
+      glob: 'deny',
+      grep: 'deny',
+      list: 'deny',
+      external_directory: 'deny',
+    });
+    assert.deepEqual(buildOpenCodeRunPermissionConfig({ readOnly: true, trustMode: 'full_trust' }), {
+      edit: 'deny',
+      write: 'deny',
+      patch: 'deny',
+      multiedit: 'deny',
+      bash: 'deny',
+      external_directory: 'deny',
+      read: 'allow',
+      glob: 'allow',
+      grep: 'allow',
+      list: 'allow',
+    });
+    assert.deepEqual(buildOpenCodeRunPermissionConfig({ trustMode: 'strict' }), {
+      edit: 'ask',
+      write: 'ask',
+      patch: 'ask',
+      multiedit: 'ask',
+      bash: 'ask',
+      external_directory: 'ask',
+      read: 'allow',
+      glob: 'allow',
+      grep: 'allow',
+      list: 'allow',
+    });
+    assert.deepEqual(buildOpenCodeRunPermissionConfig({ trustMode: 'sandbox_smart' }), {
+      edit: 'allow',
+      write: 'allow',
+      patch: 'allow',
+      multiedit: 'allow',
+      bash: 'allow',
+      external_directory: 'ask',
+      read: 'allow',
+      glob: 'allow',
+      grep: 'allow',
+      list: 'allow',
+    });
+    assert.deepEqual(buildOpenCodeRunPermissionConfig({ trustMode: 'full_trust' }), { '*': 'allow' });
+
+    const env = buildOpenCodeRunEnv({ trustMode: 'sandbox_smart' }, { PATH: '/usr/bin' });
+    assert.equal(JSON.parse(env['OPENCODE_PERMISSION'] ?? '{}')['write'], 'allow');
+    assert.equal(env['PATH'], '/usr/bin');
+
+    // Pure detector sanity: read ENOENT -> null; mutating permission rejection -> message
+    assert.equal(
+      detectOpenCodeRunMutatingPermissionRejection(
+        {
+          type: 'tool_call_finished',
+          runId: 'r',
+          sessionId: 's',
+          timestamp: new Date().toISOString(),
+          toolCallId: 'c1',
+          toolName: 'read',
+          category: 'read',
+          output: 'ENOENT: no such file or directory',
+          isError: true,
+          rawPointer: { filePath: '/tmp/a', byteOffset: 0, byteLength: 10 },
+        },
+        { trustMode: 'strict' },
+      ),
+      null,
+    );
+    assert.ok(
+      detectOpenCodeRunMutatingPermissionRejection(
+        {
+          type: 'tool_call_finished',
+          runId: 'r',
+          sessionId: 's',
+          timestamp: new Date().toISOString(),
+          toolCallId: 'c2',
+          toolName: 'write',
+          category: 'edit',
+          output: 'The user rejected permission to use this specific tool call.',
+          isError: true,
+          rawPointer: { filePath: '/tmp/a', byteOffset: 0, byteLength: 10 },
+        },
+        { trustMode: 'sandbox_smart' },
+      ) !== null,
+    );
+
+    // Safety net: tool === 'invalid' attempting a mutating tool under restrictive policy fails; non-mutating does not
+    assert.ok(
+      detectOpenCodeRunInvalidMutatingToolStart(
+        {
+          type: 'tool_call_started',
+          runId: 'r',
+          sessionId: 's',
+          timestamp: new Date().toISOString(),
+          toolCallId: 'c3',
+          toolName: 'invalid',
+          category: 'other',
+          input: { tool: 'write', error: "Model tried to call unavailable tool 'write'." },
+          rawPointer: { filePath: '/tmp/a', byteOffset: 0, byteLength: 10 },
+        },
+        { trustMode: 'strict' },
+      ) !== null,
+    );
+    assert.equal(
+      detectOpenCodeRunInvalidMutatingToolStart(
+        {
+          type: 'tool_call_started',
+          runId: 'r',
+          sessionId: 's',
+          timestamp: new Date().toISOString(),
+          toolCallId: 'c4',
+          toolName: 'invalid',
+          category: 'other',
+          input: { tool: 'read', error: "Model tried to call unavailable tool 'read'." },
+          rawPointer: { filePath: '/tmp/a', byteOffset: 0, byteLength: 10 },
+        },
+        { trustMode: 'strict' },
+      ),
+      null,
+    );
+  });
+
+  it('AD-17: opencode run fallback injects OPENCODE_PERMISSION per trustMode, fails on mutating permission rejection, and keeps benign read ENOENT completed', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m1-oc-ad17-');
+    try {
+      const runMockBin = writeFallbackWrapper(
+        h.tmp,
+        'oc-ad17-run.mjs',
+        () => `import fs from 'node:fs';
+const prompt = fs.readFileSync(0, 'utf8');
+const perm = JSON.parse(process.env.OPENCODE_PERMISSION || '{}');
+const emit = (obj) => process.stdout.write(JSON.stringify({ timestamp: Date.now(), sessionID: 'ses_run_ad17', ...obj }) + '\\n');
+emit({ type: 'step_start', part: { type: 'step-start' } });
+if (prompt.includes('CASE_READ_ENOENT')) {
+  emit({ type: 'tool_use', part: { type: 'tool', callID: 'call_r1', tool: 'read', state: { status: 'error', input: { filePath: 'missing.txt' }, error: 'ENOENT: no such file or directory' } } });
+  emit({ type: 'text', part: { type: 'text', text: 'Missing file observed' } });
+} else if (prompt.includes('CASE_BASH_EXIT1')) {
+  emit({ type: 'tool_use', part: { type: 'tool', callID: 'call_b1', tool: 'bash', state: { status: 'error', input: { command: 'npm test' }, error: 'Command failed with exit code 1' } } });
+  emit({ type: 'text', part: { type: 'text', text: 'Tests failed with exit code 1' } });
+} else if (prompt.includes('CASE_WRITE_PERM_EMPTY_STRICT')) {
+  emit({ type: 'tool_use', part: { type: 'tool', callID: 'call_w0', tool: 'write', state: { status: 'error', input: { filePath: 'out.txt', content: 'x' } } } });
+} else if (prompt.includes('CASE_INVALID_MUTATING_TOOL')) {
+  emit({
+    type: 'tool_use',
+    part: {
+      type: 'tool',
+      callID: 'call_inv',
+      tool: 'invalid',
+      state: {
+        status: 'completed',
+        input: { tool: 'write', error: "Model tried to call unavailable tool 'write'." },
+        output: "The arguments provided to the tool are invalid: Model tried to call unavailable tool 'write'.",
+      },
+    },
+  });
+  emit({ type: 'text', part: { type: 'text', text: 'Cannot write' } });
+} else {
+  const writeRule = perm.write ?? perm['*'] ?? 'ask';
+  if (writeRule === 'allow') {
+    emit({ type: 'tool_use', part: { type: 'tool', callID: 'call_w1', tool: 'write', state: { status: 'completed', input: { filePath: 'out.txt', content: 'x' }, output: 'Wrote file successfully.' } } });
+    emit({ type: 'text', part: { type: 'text', text: 'Wrote with rule=' + writeRule } });
+  } else {
+    emit({ type: 'tool_use', part: { type: 'tool', callID: 'call_w2', tool: 'write', state: { status: 'error', input: { filePath: 'out.txt', content: 'x' }, output: '', error: 'The user rejected permission to use this specific tool call.' } } });
+    emit({ type: 'text', part: { type: 'text', text: 'Cannot write' } });
+  }
+}
+emit({ type: 'step_finish', part: { type: 'step-finish', reason: 'stop', cost: 0, tokens: { input: 1, output: 1 } } });
+process.exit(0);
+`,
+        FAKE_OPENCODE,
+      );
+
+      const env = { ...h.env, AGENT_DELEGATE_OPENCODE_BIN: runMockBin };
+      const driver = makeDriver(h, { env, mode: 'run' });
+
+      // 1. sandbox_smart -> OPENCODE_PERMISSION allows write -> completed
+      const smart = await runTurn(driver, h, 'CASE_WRITE_TEST', { env, trustMode: 'sandbox_smart' });
+      assert.equal(smart.result.status, 'completed');
+      assert.equal(smart.result.text, 'Wrote with rule=allow');
+      assert.equal(JSON.parse(h.spawns[0]!.spec.env?.['OPENCODE_PERMISSION'] ?? '{}')['write'], 'allow');
+
+      // 2. full_trust -> OPENCODE_PERMISSION {"*":"allow"} -> completed
+      const full = await runTurn(driver, h, 'CASE_WRITE_TEST', { env, trustMode: 'full_trust' });
+      assert.equal(full.result.status, 'completed');
+      assert.equal(full.result.text, 'Wrote with rule=allow');
+      assert.deepEqual(JSON.parse(h.spawns[1]!.spec.env?.['OPENCODE_PERMISSION'] ?? '{}'), { '*': 'allow' });
+
+      // 3. strict -> OPENCODE_PERMISSION sets write='ask' (auto-rejected by run) -> exit 0 + step_finish MUST map to failed!
+      const strictRes = await runTurn(driver, h, 'CASE_WRITE_TEST', { env, trustMode: 'strict' });
+      assert.equal(strictRes.result.status, 'failed');
+      assert.equal(strictRes.result.failureReason, 'error');
+      assert.equal(JSON.parse(h.spawns[2]!.spec.env?.['OPENCODE_PERMISSION'] ?? '{}')['write'], 'ask');
+      assert.match(strictRes.result.errorMessage ?? '', /rejected by permission\/sandbox policy/i);
+      assert.equal(strictRes.events.some((e) => e.type === 'turn_failed'), true);
+      assert.equal(strictRes.events.some((e) => e.type === 'turn_completed'), false);
+
+      // 4. strict with empty error output on write -> still maps to failed!
+      const strictEmpty = await runTurn(driver, h, 'CASE_WRITE_PERM_EMPTY_STRICT', { env, trustMode: 'strict' });
+      assert.equal(strictEmpty.result.status, 'failed');
+      assert.equal(strictEmpty.result.failureReason, 'error');
+
+      // 4b. strict/readOnly where OpenCode emits tool:'invalid' for unavailable mutating 'write' -> still maps to failed!
+      const invalidMutating = await runTurn(driver, h, 'CASE_INVALID_MUTATING_TOOL', { env, trustMode: 'strict' });
+      assert.equal(invalidMutating.result.status, 'failed');
+      assert.equal(invalidMutating.result.failureReason, 'error');
+      assert.match(invalidMutating.result.errorMessage ?? '', /blocked by permission\/sandbox policy/i);
+
+      // 5. Benign read ENOENT (R06) -> MUST still complete without false failure!
+      const readEnoent = await runTurn(driver, h, 'CASE_READ_ENOENT', { env, trustMode: 'strict' });
+      assert.equal(readEnoent.result.status, 'completed');
+      assert.equal(readEnoent.result.text, 'Missing file observed');
+
+      // 6. Benign non-permission bash exit 1 in sandbox_smart -> MUST still complete!
+      const bashExit1 = await runTurn(driver, h, 'CASE_BASH_EXIT1', { env, trustMode: 'sandbox_smart' });
+      assert.equal(bashExit1.result.status, 'completed');
+      assert.equal(bashExit1.result.text, 'Tests failed with exit code 1');
+
+      assert.equal(h.supervisor.activeCount, 0);
     } finally {
       await h.cleanup();
     }

@@ -7,27 +7,25 @@ import type {
   Channel,
   DoctorReport,
   ExecutionPlan,
-  IntegrationWorktree,
   PlanDetailResponse,
-  PlanDiffResponse,
   RoomTemplate,
   RosterAgent,
   RuntimeStatusResponse,
+  ScenarioProfile,
+  ScopedDiffResponse,
   Skill,
   Subtask,
-  SubtaskLogsResponse,
   SubtaskRun,
   Workspace,
+  WorkspaceWorktreesResponse,
 } from '@agent-delegate/shared';
 import { App } from './client/App.js';
 import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
-import { ExecutionStreamTab } from './client/components/right/ExecutionStreamTab.js';
-import { PlanDagTab } from './client/components/right/PlanDagTab.js';
-import { TotalDiffTab } from './client/components/right/TotalDiffTab.js';
 import { ApiClient } from './client/lib/api-client.js';
 import { SESSION_STORAGE_TOKEN_KEY } from './client/lib/auth.js';
 import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/stores/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
+import { useNativeSessionStore } from './client/stores/native-session-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 
 function makeJsonResponse(status: number, body: unknown): Response {
@@ -60,9 +58,7 @@ class StubWebSocket {
   onclose: ((ev: { readonly code?: number; readonly reason?: string }) => void) | null = null;
   private readonly listeners = new Map<string, Array<(ev: unknown) => void>>();
 
-  constructor(_url: string) {
-    // No-op socket for isolated DOM tests
-  }
+  constructor(_url: string) {}
 
   addEventListener(type: string, fn: (ev: unknown) => void): void {
     const existing = this.listeners.get(type) ?? [];
@@ -103,6 +99,7 @@ async function createDomTestContext(options?: {
     'location',
     'history',
     'sessionStorage',
+    'localStorage',
     'HTMLElement',
     'Element',
     'Node',
@@ -123,19 +120,6 @@ async function createDomTestContext(options?: {
   for (const key of keys) {
     prevDescriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
   }
-  const prevCanvasGetContext = Object.getOwnPropertyDescriptor(
-    win.HTMLCanvasElement.prototype,
-    'getContext',
-  );
-
-  Object.defineProperty(win.HTMLCanvasElement.prototype, 'getContext', {
-    value: () => ({
-      font: '',
-      measureText: (text: string) => ({ width: text.length * 7 }),
-    }),
-    configurable: true,
-    writable: true,
-  });
 
   const nextValues: Record<(typeof keys)[number], unknown> = {
     window: win,
@@ -143,6 +127,7 @@ async function createDomTestContext(options?: {
     location: win.location,
     history: win.history,
     sessionStorage: win.sessionStorage,
+    localStorage: win.localStorage,
     HTMLElement: win.HTMLElement,
     Element: win.Element,
     Node: win.Node,
@@ -230,9 +215,6 @@ async function createDomTestContext(options?: {
       await act(async () => {
         root.unmount();
       });
-      if (prevCanvasGetContext !== undefined) {
-        Object.defineProperty(win.HTMLCanvasElement.prototype, 'getContext', prevCanvasGetContext);
-      }
       await win.close();
       for (const key of keys) {
         const prev = prevDescriptors.get(key);
@@ -252,29 +234,45 @@ function resetAllStores(): void {
   useAppStore.getState().reset();
   useChatStore.getState().reset();
   usePlanStore.getState().reset();
+  useNativeSessionStore.getState().reset();
 }
 
 const sampleWorkspace: Workspace = {
   id: 'ws_1',
   name: 'Workbench Repo',
+  kind: 'git',
   repoPath: '/repo/workbench',
   defaultBranch: 'main',
   defaultTrustMode: 'sandbox_smart',
   worktreeInitHook: null,
+  worktreeInclude: [],
   memoryPath: '/state/memories/workspaces/ws_1.md',
   linkedRepoDocPaths: [],
   createdAt: '2026-11-30T00:00:00.000Z',
   updatedAt: '2026-11-30T00:00:00.000Z',
 };
 
+const sampleOfficeWorkspace: Workspace = {
+  ...sampleWorkspace,
+  id: 'ws_office',
+  name: 'Q4-PRD',
+  kind: 'folder',
+  repoPath: '/docs/q4-prd',
+  defaultBranch: null,
+};
+
 const sampleAgents: readonly RosterAgent[] = [
   {
     id: 'ag_planner',
     displayName: 'Lead Planner',
-    avatar: '🧭',
+    avatar: null,
+    monogram: 'MP',
+    domain: 'engineering',
+    canDelegate: true,
     specialtySummary: 'Architecture',
     adapterId: 'claude-code',
     model: 'claude-sonnet-4-5',
+    reasoningEffort: 'medium',
     personaPrompt: 'Plan work.',
     skillIds: [],
     mcpRefs: [],
@@ -288,10 +286,14 @@ const sampleAgents: readonly RosterAgent[] = [
   {
     id: 'ag_exec',
     displayName: 'Code Executor',
-    avatar: '⚙️',
+    avatar: null,
+    monogram: 'BE',
+    domain: 'engineering',
+    canDelegate: false,
     specialtySummary: 'Implementation',
     adapterId: 'codex',
     model: 'gpt-5.3-codex',
+    reasoningEffort: 'medium',
     personaPrompt: 'Write code and tests.',
     skillIds: [],
     mcpRefs: [],
@@ -311,8 +313,8 @@ const samplePlan: ExecutionPlan = {
   requirementCardId: null,
   plannerAgentId: 'ag_planner',
   title: 'Deliver Right Workbench',
-  summary: 'Build DAG, Stream, and Diff views',
-  status: 'running',
+  summary: 'Build Studio diff review',
+  status: 'ready_to_merge',
   targetBranch: 'main',
   baseRef: 'HEAD',
   baselineMode: 'dirty_snapshot',
@@ -331,12 +333,12 @@ const sampleSubtasks: readonly Subtask[] = [
   {
     id: 'st_1',
     planId: 'plan_1',
-    title: 'Implement DAG Canvas',
-    prompt: 'Build PlanDagTab with React Flow',
+    title: 'Implement Studio Diff',
+    prompt: 'Build RightWorkbench',
     dependsOn: [],
     assigneeRosterId: 'ag_exec',
     ephemeralSpec: null,
-    allowPaths: ['packages/web/src/client/components/right/PlanDagTab.tsx'],
+    allowPaths: ['packages/web/src/client/components/layout/RightWorkbench.tsx'],
     verifyCommand: 'pnpm --filter @agent-delegate/web typecheck',
     optional: false,
     status: 'running',
@@ -345,35 +347,6 @@ const sampleSubtasks: readonly Subtask[] = [
     subtaskWorktreePath: '/state/worktrees/subtasks/st_1',
     cliSessionId: 'sess_1',
     sandboxPath: '/state/sandboxes/sess_1',
-    latestSummary: null,
-    latestReviewFeedback: 'Ensure allowPaths badges are compact.',
-    mergedCommit: null,
-    createdAt: '2026-11-30T00:00:00.000Z',
-    updatedAt: '2026-11-30T00:00:01.000Z',
-  },
-  {
-    id: 'st_2',
-    planId: 'plan_1',
-    title: 'Wire Total Diff',
-    prompt: 'Build TotalDiffTab with git-diff-view',
-    dependsOn: ['st_1'],
-    assigneeRosterId: null,
-    ephemeralSpec: {
-      displayName: 'Diff Specialist',
-      adapterId: 'opencode',
-      model: 'openai/gpt-5',
-      personaPrompt: 'Focus on diff rendering.',
-      skillIds: [],
-    },
-    allowPaths: ['packages/web/src/client/components/right/TotalDiffTab.tsx'],
-    verifyCommand: null,
-    optional: false,
-    status: 'pending',
-    baseCommit: null,
-    subtaskBranch: null,
-    subtaskWorktreePath: null,
-    cliSessionId: null,
-    sandboxPath: null,
     latestSummary: null,
     latestReviewFeedback: null,
     mergedCommit: null,
@@ -440,735 +413,221 @@ afterEach(() => {
   resetAllStores();
 });
 
-describe('PlanDagTab', () => {
-  it('renders @xyflow/react DAG graph, toggles Kanban summary, and triggers plan & subtask steering', async () => {
-    const calls: Array<{ url: string; body?: Record<string, unknown> }> = [];
+describe('v4 RightWorkbench (Unified/Split Diff, Vocab, Role Scope, Apply & Tauri Editor)', () => {
+  it('renders unified & split diff, filters 4-scope selector, pauses subtask, applies workspace, and invokes Tauri open_external_editor', async () => {
+    const diffCalls: string[] = [];
+    let appliedCount = 0;
+    let pausedCount = 0;
+    const editorCalls: Array<{ cmd: string; args?: Record<string, unknown> }> = [];
+
+    const makeScopedDiff = (
+      workspaceId: string,
+      workspaceKind: Workspace['kind'],
+      scope: ScopedDiffResponse['scope'],
+      planStatus: ExecutionPlan['status'] = 'ready_to_merge',
+    ): ScopedDiffResponse => ({
+      workspaceId,
+      workspaceKind,
+      scope,
+      scopeLabel: scope,
+      totalAdditions: 1,
+      totalDeletions: 1,
+      files: [
+        {
+          filePath: 'packages/web/src/client/App.tsx',
+          status: 'modified',
+          oldPath: null,
+          additions: 1,
+          deletions: 1,
+          isBinary: false,
+          tooLarge: false,
+          skippedReason: null,
+          fileDecision: null,
+          hunks: [
+            {
+              hunkKey: 'hunk_app_1',
+              oldStart: 1,
+              oldLines: 3,
+              newStart: 1,
+              newLines: 4,
+              header: '@@ -1,3 +1,4 @@',
+              decision: null,
+              lines: [
+                { kind: 'context', oldLineNo: 1, newLineNo: 1, content: 'export function App() {' },
+                { kind: 'remove', oldLineNo: 2, newLineNo: null, content: '  return null;' },
+                {
+                  kind: 'add',
+                  oldLineNo: null,
+                  newLineNo: 2,
+                  content: '  return <div>Workbench</div>;',
+                },
+                { kind: 'context', oldLineNo: 3, newLineNo: 3, content: '}' },
+              ],
+            },
+          ],
+        },
+      ],
+      generatedAt: '2026-11-30T00:00:00.000Z',
+      targetPath: workspaceKind === 'folder' ? '/docs/q4-prd' : '/repo/workbench',
+      availableRoleCodes: ['BE'],
+      activePlanId: workspaceKind === 'folder' ? null : 'plan_1',
+      planStatus: workspaceKind === 'folder' ? null : planStatus,
+      targetBranch: workspaceKind === 'folder' ? null : 'main',
+      canApply: true,
+      truncated: false,
+    });
+
     const api = new ApiClient({
       baseUrl: 'http://127.0.0.1:4123',
       getToken: () => 'tok_1',
-      fetchImpl: async (url, init) => {
-        const parsedBody =
-          typeof init?.body === 'string'
-            ? (JSON.parse(init.body) as Record<string, unknown>)
-            : undefined;
-        calls.push({ url, body: parsedBody });
-
-        if (url.endsWith('/api/plans/plan_1/pause')) {
-          return makeJsonResponse(200, {
-            plan: { ...samplePlan, status: 'paused' },
-            subtasks: [...sampleSubtasks],
-          });
+      fetchImpl: async (url) => {
+        if (url.includes('/api/workspaces/ws_1/diff')) {
+          diffCalls.push(url);
+          const parsed = new URL(url);
+          const scope = (parsed.searchParams.get('scope') ?? 'last_turn') as ScopedDiffResponse['scope'];
+          return makeJsonResponse(200, makeScopedDiff('ws_1', 'git', scope));
         }
-        if (url.endsWith('/api/plans/plan_1/resume')) {
-          return makeJsonResponse(200, {
-            plan: { ...samplePlan, status: 'running' },
-            subtasks: [...sampleSubtasks],
-          });
-        }
-        if (url.endsWith('/api/plans/plan_1/cancel')) {
-          return makeJsonResponse(200, {
-            plan: { ...samplePlan, status: 'cancelled' },
-            subtasks: [...sampleSubtasks],
-            cleanedWorktreePaths: ['/state/worktrees/integration/plan_1'],
-          });
+        if (url.includes('/api/workspaces/ws_office/diff')) {
+          diffCalls.push(url);
+          const parsed = new URL(url);
+          const scope = (parsed.searchParams.get('scope') ?? 'last_turn') as ScopedDiffResponse['scope'];
+          return makeJsonResponse(200, makeScopedDiff('ws_office', 'folder', scope));
         }
         if (url.endsWith('/api/subtasks/st_1/pause')) {
+          pausedCount += 1;
           return makeJsonResponse(200, {
             subtask: { ...sampleSubtasks[0], status: 'paused' },
             run: null,
           });
         }
-        if (url.endsWith('/api/subtasks/st_1/continue')) {
+        if (url.endsWith('/api/workspaces/ws_1/apply')) {
+          appliedCount += 1;
           return makeJsonResponse(200, {
-            subtask: { ...sampleSubtasks[0], status: 'running' },
-            run: sampleRuns[0],
-          });
-        }
-        if (url.endsWith('/api/subtasks/st_1/reassign')) {
-          return makeJsonResponse(200, {
-            subtask: { ...sampleSubtasks[0], assigneeRosterId: 'ag_planner' },
-            run: sampleRuns[0],
+            workspaceId: 'ws_1',
+            mode: 'merge_commit',
+            applied: true,
+            mergedCommit: 'fedcba9876',
+            targetBranch: 'main',
+            cleanedWorktreePaths: ['/state/worktrees/integration/plan_1'],
+            diff: {
+              ...makeScopedDiff('ws_1', 'git', 'last_turn', 'merged'),
+              files: [],
+              totalAdditions: 0,
+              totalDeletions: 0,
+              canApply: false,
+            },
           });
         }
         return makeJsonResponse(200, {});
       },
     });
-
     setSharedApiClient(api);
     useAppStore.setState({
+      workspaces: [sampleWorkspace, sampleOfficeWorkspace],
       selectedWorkspaceId: 'ws_1',
       rosterAgents: [...sampleAgents],
+      diffPaneCollapsed: false,
     });
     usePlanStore.setState({
       plansByWorkspace: { ws_1: [samplePlan] },
       selectedPlanId: 'plan_1',
       planDetailsById: { plan_1: samplePlanDetail },
-      selectedSubtaskId: 'st_1',
     });
 
-    // SSR smoke check (React 19 renders server snapshot without crashing)
-    const ssrHtml = renderToStaticMarkup(createElement(PlanDagTab));
-    assert.match(ssrHtml, /暂未选择执行计划/);
+    const ssrHtml = renderToStaticMarkup(createElement(RightWorkbench));
+    assert.match(ssrHtml, /代码 Diff 审阅/);
 
     const dom = await createDomTestContext();
-    try {
-      let inspectedLogsFor: string | null = null;
-      let inspectedDiffFor: string | null = null;
-      await dom.render(
-        createElement(PlanDagTab, {
-          onInspectSubtaskLogs: (id) => {
-            inspectedLogsFor = id;
-          },
-          onInspectSubtaskDiff: (id) => {
-            inspectedDiffFor = id;
-          },
-        }),
-      );
-
-      assert.ok(dom.container.querySelector('.react-flow'));
-      const renderedText = dom.container.textContent ?? '';
-      assert.match(renderedText, /Implement DAG Canvas/);
-      assert.match(renderedText, /Wire Total Diff/);
-      assert.match(renderedText, /Diff Specialist/);
-      assert.match(renderedText, /临时专家/);
-      assert.match(renderedText, /1 次运行/);
-
-      // Toggle to Kanban view
-      const kanbanBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('看板'),
-      );
-      assert.ok(kanbanBtn);
-      await dom.click(kanbanBtn);
-      assert.ok(dom.container.querySelector('.kanban-board'));
-      assert.match(dom.container.textContent ?? '', /层级 1/);
-
-      // Quick-links
-      const logsBtn = Array.from(dom.container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === '查看执行流',
-      );
-      const diffBtn = Array.from(dom.container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === '查看 Diff',
-      );
-      assert.ok(logsBtn);
-      assert.ok(diffBtn);
-      await dom.click(logsBtn);
-      await dom.click(diffBtn);
-      assert.equal(inspectedLogsFor, 'st_1');
-      assert.equal(inspectedDiffFor, 'st_1');
-
-      // Subtask steering: Pause -> Continue with feedback & resetSession
-      const pauseStBtn = Array.from(dom.container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === '暂停',
-      );
-      assert.ok(pauseStBtn);
-      await dom.click(pauseStBtn);
-
-      const feedbackInput = dom.container.querySelector(
-        'input[aria-label="继续执行反馈"]',
-      ) as HTMLInputElement | null;
-      const continueStBtn = Array.from(dom.container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === '继续',
-      );
-      assert.ok(feedbackInput);
-      assert.ok(continueStBtn);
-      await dom.setInputValue(feedbackInput, 'Check edge cases');
-      await dom.click(continueStBtn);
-
-      const continueCall = calls.find((c) => c.url.endsWith('/api/subtasks/st_1/continue'));
-      assert.equal(continueCall?.body?.['feedback'], 'Check edge cases');
-
-      // Reassign subtask (toggle Roster vs Ephemeral, then confirm Ephemeral)
-      const reassignToggleBtn = Array.from(dom.container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === '重派',
-      );
-      assert.ok(reassignToggleBtn);
-      await dom.click(reassignToggleBtn);
-      const ephTabBtn = Array.from(dom.container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === '临时专家',
-      );
-      assert.ok(ephTabBtn);
-      await dom.click(ephTabBtn);
-      const ephNameInput = dom.container.querySelector(
-        'input[aria-label="临时专家名称"]',
-      ) as HTMLInputElement | null;
-      const ephPersonaInput = dom.container.querySelector(
-        'textarea[aria-label="临时专家角色提示词"]',
-      ) as HTMLTextAreaElement | null;
-      assert.ok(ephNameInput);
-      assert.ok(ephPersonaInput);
-      await dom.setInputValue(ephNameInput, 'Hotfix Agent');
-      await dom.setInputValue(ephPersonaInput, 'Fix remaining issues.');
-      const confirmReassignBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('确认重派'),
-      );
-      assert.ok(confirmReassignBtn);
-      await dom.click(confirmReassignBtn);
-      const reassignCall = calls.find((c) => c.url.endsWith('/api/subtasks/st_1/reassign'));
-      assert.ok(reassignCall);
-      assert.equal(reassignCall.body?.['keepChanges'], true);
-
-      // Plan-level Pause -> Resume -> Cancel
-      const pausePlanBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('暂停计划'),
-      );
-      assert.ok(pausePlanBtn);
-      await dom.click(pausePlanBtn);
-
-      const resumePlanBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('继续计划'),
-      );
-      assert.ok(resumePlanBtn);
-      await dom.click(resumePlanBtn);
-
-      const cancelPlanBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('取消计划'),
-      );
-      assert.ok(cancelPlanBtn);
-      await dom.click(cancelPlanBtn);
-      const cancelCall = calls.find((c) => c.url.endsWith('/api/plans/plan_1/cancel'));
-      assert.equal(cancelCall?.body?.['cleanupWorktrees'], true);
-    } finally {
-      await dom.cleanup();
-    }
-  });
-});
-
-describe('ExecutionStreamTab', () => {
-  it('renders live tool-call timeline, thinking/text deltas, and fetches structured subtask logs', async () => {
-    const requestedUrls: string[] = [];
-    const logsResponse: SubtaskLogsResponse = {
-      subtaskId: 'st_1',
-      run: sampleRuns[0] ?? null,
-      entries: [
-        {
-          seq: 1,
-          ts: '2026-11-30T00:00:03.000Z',
-          stream: 'canonical',
-          text: '{"type":"turn_started"}',
-          event: {
-            type: 'turn_started',
-            runId: 'srun_1',
-            sessionId: 'sess_1',
-            timestamp: '2026-11-30T00:00:03.000Z',
-            adapterId: 'codex',
-          },
-        },
-        {
-          seq: 2,
-          ts: '2026-11-30T00:00:04.000Z',
-          stream: 'verify',
-          text: 'All 4 checks passed',
-        },
-      ],
-      verifyOutputTail: 'typecheck ok (0 errors)',
+    (dom.window as unknown as Record<string, unknown>)['__TAURI_INTERNALS__'] = {
+      invoke: async (cmd: string, args?: Record<string, unknown>) => {
+        editorCalls.push({ cmd, args });
+        return null;
+      },
     };
 
-    const api = new ApiClient({
-      baseUrl: 'http://127.0.0.1:4123',
-      getToken: () => 'tok_1',
-      fetchImpl: async (url) => {
-        requestedUrls.push(url);
-        if (url.includes('/api/subtasks/st_1/logs')) {
-          return makeJsonResponse(200, logsResponse);
-        }
-        return makeJsonResponse(200, {});
-      },
-    });
-    setSharedApiClient(api);
-    useAppStore.setState({ selectedWorkspaceId: 'ws_1' });
-    usePlanStore.setState({
-      plansByWorkspace: { ws_1: [samplePlan] },
-      selectedPlanId: 'plan_1',
-      planDetailsById: { plan_1: samplePlanDetail },
-      selectedSubtaskId: 'st_1',
-      liveSubtaskEventsByRunId: {
-        srun_1: [
-          {
-            type: 'thinking_delta',
-            runId: 'srun_1',
-            sessionId: 'sess_1',
-            timestamp: '2026-11-30T00:00:02.100Z',
-            delta: 'Checking imports...',
-          },
-          {
-            type: 'tool_call_started',
-            runId: 'srun_1',
-            sessionId: 'sess_1',
-            timestamp: '2026-11-30T00:00:02.200Z',
-            toolCallId: 'tc_1',
-            toolName: 'read_file',
-            category: 'read',
-            input: { path: 'packages/web/src/client/App.tsx' },
-            rawPointer: { filePath: '/logs/srun_1/agent.jsonl', byteOffset: 0, byteLength: 128 },
-          },
-          {
-            type: 'tool_call_finished',
-            runId: 'srun_1',
-            sessionId: 'sess_1',
-            timestamp: '2026-11-30T00:00:02.400Z',
-            toolCallId: 'tc_1',
-            toolName: 'read_file',
-            category: 'read',
-            output: 'OK',
-            isError: false,
-            rawPointer: { filePath: '/logs/srun_1/agent.jsonl', byteOffset: 128, byteLength: 64 },
-          },
-          {
-            type: 'text_delta',
-            runId: 'srun_1',
-            sessionId: 'sess_1',
-            timestamp: '2026-11-30T00:00:02.500Z',
-            delta: 'Implemented PlanDagTab cleanly.',
-          },
-        ],
-      },
-    });
-
-    const dom = await createDomTestContext();
     try {
-      await dom.render(createElement(ExecutionStreamTab));
-
-      assert.ok(requestedUrls.some((u) => u.includes('/api/subtasks/st_1/logs?runId=srun_1&tailLines=200')));
+      await dom.render(createElement(RightWorkbench));
+      assert.ok(dom.container.querySelector('table.diff-code-table'));
       const text = dom.container.textContent ?? '';
-      assert.match(text, /Checking imports\.\.\./);
-      assert.match(text, /Implemented PlanDagTab cleanly\./);
-      assert.match(text, /read_file/);
-      assert.match(text, /typecheck ok/);
-      assert.match(text, /turn_started \(codex\)/);
+      assert.match(text, /代码 Diff 审阅/);
+      assert.match(text, /\+1/);
+      assert.match(text, /-1/);
+      assert.match(text, /Workbench/);
 
-      const tailSelect = dom.container.querySelector(
-        'select[aria-label="日志末尾行数"]',
-      ) as HTMLSelectElement | null;
-      assert.ok(tailSelect);
-      await dom.setSelectValue(tailSelect, '500');
-      assert.ok(requestedUrls.some((u) => u.includes('tailLines=500')));
-    } finally {
-      await dom.cleanup();
-    }
-  });
-});
-
-describe('TotalDiffTab', () => {
-  it('renders @git-diff-view/react unified diff, subtask filter, dirtySnapshotCommit badge, conflict banner, and safe malformed fallback', async () => {
-    const diffCalls: string[] = [];
-    const fullDiff: PlanDiffResponse = {
-      planId: 'plan_1',
-      subtaskId: null,
-      baseRef: 'HEAD',
-      headRef: 'integration/plan_1',
-      dirtySnapshotCommit: 'abc1234567890',
-      files: [
-        {
-          path: 'packages/web/src/client/App.tsx',
-          status: 'modified',
-          additions: 1,
-          deletions: 1,
-          previousPath: null,
-        },
-      ],
-      unifiedDiff: sampleUnifiedDiff,
-      truncated: false,
-    };
-    const malformedDiff: PlanDiffResponse = {
-      planId: 'plan_1',
-      subtaskId: 'st_1',
-      baseRef: 'HEAD',
-      headRef: 'subtask/plan_1/st_1',
-      dirtySnapshotCommit: null,
-      files: [],
-      unifiedDiff: 'not-a-valid-unified-diff-hunk',
-      truncated: false,
-    };
-
-    const api = new ApiClient({
-      baseUrl: 'http://127.0.0.1:4123',
-      getToken: () => 'tok_1',
-      fetchImpl: async (url) => {
-        if (url.includes('/api/plans/plan_1/diff')) {
-          diffCalls.push(url);
-          if (url.includes('subtaskId=st_1')) {
-            return makeJsonResponse(200, malformedDiff);
-          }
-          return makeJsonResponse(200, fullDiff);
-        }
-        return makeJsonResponse(200, {});
-      },
-    });
-    setSharedApiClient(api);
-    useAppStore.setState({ selectedWorkspaceId: 'ws_1' });
-    usePlanStore.setState({
-      plansByWorkspace: { ws_1: [samplePlan] },
-      selectedPlanId: 'plan_1',
-      planDetailsById: { plan_1: samplePlanDetail },
-      planDiffsByKey: { plan_1: fullDiff },
-      mergeConflictsByPlanId: {
-        plan_1: [
-          {
-            planId: 'plan_1',
-            subtaskId: 'st_2',
-            integrationBranch: 'integration/plan_1',
-            subtaskBranch: 'subtask/plan_1/st_2',
-            conflictFiles: ['packages/web/src/client/App.tsx'],
-          },
-        ],
-      },
-    });
-
-    const ssrHtml = renderToStaticMarkup(createElement(TotalDiffTab));
-    assert.match(ssrHtml, /暂无可查看的计划 Diff/);
-
-    const dom = await createDomTestContext();
-    try {
-      await dom.render(createElement(TotalDiffTab));
-      assert.ok(dom.container.querySelector('[data-component="git-diff-view"]'));
-      const diffText = dom.container.textContent ?? '';
-      assert.match(diffText, /脏工作区快照: abc1234/);
-      assert.match(diffText, /检测到合并冲突/);
-      assert.match(diffText, /Workbench/);
-
-      // Verify long git ref badge carries badge-wrap class (AUD-P2-06)
-      const refBadge = Array.from(dom.container.querySelectorAll('.badge')).find((el) =>
-        el.textContent?.includes('HEAD..integration/plan_1'),
-      );
-      assert.ok(refBadge);
-      assert.ok(refBadge.classList.contains('badge-wrap'));
-
-      // Toggle to Split diff view mode
+      // Switch to Split view
       const splitBtn = Array.from(dom.container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === '双栏对比',
+        (b) => b.textContent?.trim() === 'Split',
       );
       assert.ok(splitBtn);
       await dom.click(splitBtn);
-      assert.ok(dom.container.querySelector('[data-component="git-diff-view"]'));
+      assert.ok(dom.container.querySelector('.diff-split-grid'));
 
-      // Filter by st_1 returning malformed diff text -> graceful fallback without crash
-      const filterSelect = dom.container.querySelector(
-        'select[aria-label="按子任务筛选 Diff"]',
+      // Filter scope by role:BE
+      const scopeSelect = dom.container.querySelector(
+        'select[aria-label="选择审阅作用域"]',
       ) as HTMLSelectElement | null;
-      assert.ok(filterSelect);
-      await dom.setSelectValue(filterSelect, 'st_1');
-      assert.ok(diffCalls.some((u) => u.includes('subtaskId=st_1')));
-      assert.match(dom.container.textContent ?? '', /not-a-valid-unified-diff-hunk/);
-    } finally {
-      await dom.cleanup();
-    }
-  });
+      assert.ok(scopeSelect);
+      await dom.setSelectValue(scopeSelect, 'role:BE');
+      assert.ok(diffCalls.some((u) => u.includes('scope=role%3ABE') || u.includes('scope=role:BE')));
 
-  it('executes Merge Plan and Create PR on ready_to_merge and enforces post-GC guard', async () => {
-    let diffCallsAfterReady = 0;
-    const readyPlan: ExecutionPlan = {
-      ...samplePlan,
-      status: 'ready_to_merge',
-    };
-    const mergedPlan: ExecutionPlan = {
-      ...readyPlan,
-      status: 'merged',
-      mergedAt: '2026-11-30T00:05:00.000Z',
-    };
-    const cleanedIntegration: IntegrationWorktree = {
-      ...samplePlanDetail.integrationWorktree!,
-      status: 'cleaned',
-      cleanedAt: '2026-11-30T00:05:00.000Z',
-    };
+      // Pause running subtask
+      const pauseBtn = dom.container.querySelector('.delegation-row-meta button');
+      assert.ok(pauseBtn);
+      await dom.click(pauseBtn);
+      assert.equal(pausedCount, 1);
 
-    let mergeBody: Record<string, unknown> | undefined;
-    let prBody: Record<string, unknown> | undefined;
-
-    const api = new ApiClient({
-      baseUrl: 'http://127.0.0.1:4123',
-      getToken: () => 'tok_1',
-      fetchImpl: async (url, init) => {
-        if (url.includes('/api/plans/plan_1/diff')) {
-          diffCallsAfterReady += 1;
-          return makeJsonResponse(200, {
-            planId: 'plan_1',
-            subtaskId: null,
-            baseRef: 'HEAD',
-            headRef: 'integration/plan_1',
-            dirtySnapshotCommit: 'abc1234567890',
-            files: [],
-            unifiedDiff: sampleUnifiedDiff,
-            truncated: false,
-          });
-        }
-        if (url.endsWith('/api/plans/plan_1/create-pr')) {
-          prBody = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
-          return makeJsonResponse(200, {
-            plan: readyPlan,
-            headBranch: 'integration/plan_1',
-            baseBranch: 'main',
-            remote: 'origin',
-            prUrl: 'https://github.com/org/repo/pull/42',
-            prNumber: 42,
-            commandRan: 'gh pr create --draft',
-          });
-        }
-        if (url.endsWith('/api/plans/plan_1/merge')) {
-          mergeBody = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
-          return makeJsonResponse(200, {
-            plan: mergedPlan,
-            mergedCommit: 'fedcba9876543',
-            targetBranch: 'main',
-            cleanedWorktreePaths: ['/state/worktrees/integration/plan_1'],
-          });
-        }
-        return makeJsonResponse(200, {});
-      },
-    });
-
-    setSharedApiClient(api);
-    useAppStore.setState({ selectedWorkspaceId: 'ws_1' });
-    usePlanStore.setState({
-      plansByWorkspace: { ws_1: [readyPlan] },
-      selectedPlanId: 'plan_1',
-      planDetailsById: { plan_1: { ...samplePlanDetail, plan: readyPlan } },
-    });
-
-    const dom = await createDomTestContext();
-    try {
-      await dom.render(createElement(TotalDiffTab));
-      assert.equal(diffCallsAfterReady, 1);
-
-      const strategySelect = dom.container.querySelector(
-        'select[aria-label="合并策略"]',
-      ) as HTMLSelectElement | null;
-      const msgInput = dom.container.querySelector(
-        'input[aria-label="合并提交说明"]',
-      ) as HTMLInputElement | null;
-      assert.ok(strategySelect);
-      assert.ok(msgInput);
-
-      await dom.setSelectValue(strategySelect, 'squash');
-      await dom.setInputValue(msgInput, 'feat: deliver workbench');
-
-      const prBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('创建 PR'),
+      // Tauri external editor menu
+      const openBtn = Array.from(dom.container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === '打开',
       );
-      assert.ok(prBtn);
-      await dom.click(prBtn);
-      assert.equal(prBody?.['remote'], 'origin');
-      assert.match(dom.container.textContent ?? '', /github\.com\/org\/repo\/pull\/42/);
-
-      const mergeBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('合入主分支'),
+      assert.ok(openBtn);
+      await dom.click(openBtn);
+      const cursorBtn = Array.from(dom.container.querySelectorAll('[role="menuitem"]')).find((b) =>
+        b.textContent?.includes('Cursor IDE'),
       );
-      assert.ok(mergeBtn);
-      await dom.click(mergeBtn);
-      assert.equal(mergeBody?.['strategy'], 'squash');
-      assert.equal(mergeBody?.['commitMessage'], 'feat: deliver workbench');
-      assert.equal(mergeBody?.['cleanupWorktrees'], true);
-
-      // Post-GC guard: merged plan must show post-merge summary & never re-fetch diff
-      assert.match(dom.container.textContent ?? '', /计划已合入且 Worktree 已清理/);
-      assert.match(dom.container.textContent ?? '', /fedcba9876543/);
-      assert.equal(diffCallsAfterReady, 1);
-
-      // Also verify cleaned integrationWorktree guard on a non-merged plan
-      await act(async () => {
-        usePlanStore.setState({
-          plansByWorkspace: { ws_1: [readyPlan] },
-          planDetailsById: {
-            plan_1: { ...samplePlanDetail, plan: readyPlan, integrationWorktree: cleanedIntegration },
-          },
-        });
-      });
-      await dom.render(createElement(TotalDiffTab));
-      assert.match(dom.container.textContent ?? '', /集成 Worktree 已清理（GC 后摘要）/);
-      assert.equal(diffCallsAfterReady, 1);
-    } finally {
-      await dom.cleanup();
-    }
-  });
-
-  it('supports Cleanup worktrees after PR while keeping PR card visible, plus Workspace Memory save checkboxes (AUD-P2-02, AUD-P2-08)', async () => {
-    const readyPlan: ExecutionPlan = {
-      ...samplePlan,
-      status: 'ready_to_merge',
-    };
-    let prBody: Record<string, unknown> | undefined;
-    let savedMemoryMarkdown: string | undefined;
-    let memoryGetCount = 0;
-
-    const api = new ApiClient({
-      baseUrl: 'http://127.0.0.1:4123',
-      getToken: () => 'tok_1',
-      fetchImpl: async (url, init) => {
-        if (url.includes('/api/plans/plan_1/diff')) {
-          return makeJsonResponse(200, {
-            planId: 'plan_1',
-            subtaskId: null,
-            baseRef: 'HEAD',
-            headRef: 'integration/plan_1',
-            dirtySnapshotCommit: null,
-            files: [],
-            unifiedDiff: sampleUnifiedDiff,
-            truncated: false,
-          });
-        }
-        if (url.endsWith('/api/plans/plan_1/create-pr')) {
-          prBody = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
-          return makeJsonResponse(200, {
-            plan: {
-              ...readyPlan,
-              integrationBranch: null,
-              integrationWorktreePath: null,
-            },
-            headBranch: 'integration/plan_1',
-            baseBranch: 'main',
-            remote: 'origin',
-            prUrl: 'https://github.com/org/repo/pull/88',
-            prNumber: 88,
-            commandRan: 'gh pr create',
-          });
-        }
-        if (url.endsWith('/api/workspaces/ws_1/memory') && (init?.method ?? 'GET') === 'GET') {
-          memoryGetCount += 1;
-          return makeJsonResponse(200, {
-            memory: {
-              workspaceId: 'ws_1',
-              filePath: '/state/memories/workspaces/ws_1.md',
-              contentMarkdown: '# Existing Memory',
-              syncedRepoDocPath: null,
-              updatedAt: '2026-11-30T00:00:00.000Z',
-            },
-          });
-        }
-        if (url.endsWith('/api/workspaces/ws_1/memory') && init?.method === 'PUT') {
-          const parsed = JSON.parse(String(init.body)) as { contentMarkdown: string };
-          savedMemoryMarkdown = parsed.contentMarkdown;
-          return makeJsonResponse(500, {
-            code: 'MEMORY_WRITE_ERROR',
-            message: 'Disk full',
-          });
-        }
-        return makeJsonResponse(200, {});
-      },
-    });
-    setSharedApiClient(api);
-    useAppStore.setState({ selectedWorkspaceId: 'ws_1' });
-    usePlanStore.setState({
-      plansByWorkspace: { ws_1: [readyPlan] },
-      selectedPlanId: 'plan_1',
-      planDetailsById: { plan_1: { ...samplePlanDetail, plan: readyPlan } },
-    });
-
-    const dom = await createDomTestContext();
-    try {
-      await dom.render(createElement(TotalDiffTab));
-
-      const cleanupPrCheckbox = Array.from(dom.container.querySelectorAll('label')).find((l) =>
-        l.textContent?.includes('创建 PR 后自动清理计划 Worktree'),
-      )?.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
-      const saveMemPrCheckbox = dom.container.querySelector(
-        'input[aria-label="创建 PR 后将本次结论沉淀至工作空间记忆"]',
-      ) as HTMLInputElement | null;
-      assert.ok(cleanupPrCheckbox);
-      assert.ok(saveMemPrCheckbox);
-
-      await dom.click(cleanupPrCheckbox);
-      await dom.click(saveMemPrCheckbox);
-      assert.equal(cleanupPrCheckbox.checked, true);
-      assert.equal(saveMemPrCheckbox.checked, true);
-
-      const prBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('创建 PR'),
-      );
-      assert.ok(prBtn);
-      await dom.click(prBtn);
-
-      assert.equal(prBody?.['cleanupWorktrees'], true);
-      assert.equal(memoryGetCount, 1);
-      assert.match(savedMemoryMarkdown ?? '', /^# Existing Memory\n\n## 计划已创建 PR：/);
-      assert.match(savedMemoryMarkdown ?? '', /github\.com\/org\/repo\/pull\/88/);
-
-      // Transitions to Post-GC cleaned view while keeping Pull Request Created card visible
-      assert.match(dom.container.textContent ?? '', /集成 Worktree 已清理（GC 后摘要）/);
-      assert.match(dom.container.textContent ?? '', /PR 已创建/);
-      assert.match(dom.container.textContent ?? '', /github\.com\/org\/repo\/pull\/88/);
-
-      // Non-blocking warning notification when Workspace Memory save fails
+      assert.ok(cursorBtn);
+      await dom.click(cursorBtn);
       assert.ok(
-        useAppStore
-          .getState()
-          .notifications.some((n) => n.level === 'warning' && n.title === '工作空间记忆保存失败'),
+        editorCalls.some(
+          (c) =>
+            c.cmd === 'open_external_editor' &&
+            c.args?.['editor'] === 'cursor' &&
+            c.args?.['targetPath'] === '/repo/workbench',
+        ),
       );
+
+      // Switch to Office workspace -> verifies office vocab in RightWorkbench
+      await act(async () => {
+        useAppStore.getState().selectWorkspace('ws_office');
+        await flushMicrotasks();
+      });
+      const officeText = dom.container.textContent ?? '';
+      assert.match(officeText, /文档修订对比/);
+      assert.match(officeText, /行内修订/);
+      assert.match(officeText, /双栏对照/);
+      assert.match(officeText, /确认全部修订/);
+
+      // Switch back to Git workspace and click Apply to main
+      await act(async () => {
+        useAppStore.getState().selectWorkspace('ws_1');
+        await flushMicrotasks();
+      });
+      const applyBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Apply to main'),
+      );
+      assert.ok(applyBtn);
+      await dom.click(applyBtn);
+      assert.equal(appliedCount, 1);
+      assert.equal(usePlanStore.getState().plansByWorkspace['ws_1']?.[0]?.status, 'merged');
+      assert.match(dom.container.textContent ?? '', /当前作用域暂无变更/);
     } finally {
       await dom.cleanup();
     }
   });
 });
 
-describe('RightWorkbench', () => {
-  it('switches across DAG Kanban, Execution Stream, and Total Diff tabs and collapses cleanly', async () => {
-    const api = new ApiClient({
-      baseUrl: 'http://127.0.0.1:4123',
-      getToken: () => 'tok_1',
-      fetchImpl: async (url) => {
-        if (url.includes('/logs')) {
-          return makeJsonResponse(200, {
-            subtaskId: 'st_1',
-            run: null,
-            entries: [],
-            verifyOutputTail: null,
-          });
-        }
-        if (url.includes('/diff')) {
-          return makeJsonResponse(200, {
-            planId: 'plan_1',
-            subtaskId: null,
-            baseRef: 'HEAD',
-            headRef: 'integration/plan_1',
-            dirtySnapshotCommit: null,
-            files: [],
-            unifiedDiff: '',
-            truncated: false,
-          });
-        }
-        return makeJsonResponse(200, {});
-      },
-    });
-    setSharedApiClient(api);
-    useAppStore.setState({ selectedWorkspaceId: 'ws_1', rightPanelOpen: true, rightTab: 'dag' });
-    usePlanStore.setState({
-      plansByWorkspace: { ws_1: [samplePlan] },
-      selectedPlanId: 'plan_1',
-      planDetailsById: { plan_1: samplePlanDetail },
-    });
-
-    const dom = await createDomTestContext();
-    try {
-      await dom.render(createElement(RightWorkbench));
-      assert.match(dom.container.textContent ?? '', /执行中/);
-
-      const streamTab = Array.from(dom.container.querySelectorAll('[role="tab"]')).find((t) =>
-        t.textContent?.includes('执行流'),
-      );
-      assert.ok(streamTab);
-      await dom.click(streamTab);
-      assert.equal(useAppStore.getState().rightTab, 'stream');
-
-      const diffTab = Array.from(dom.container.querySelectorAll('[role="tab"]')).find((t) =>
-        t.textContent?.includes('总 Diff'),
-      );
-      assert.ok(diffTab);
-      await dom.click(diffTab);
-      assert.equal(useAppStore.getState().rightTab, 'diff');
-
-      const collapseBtn = dom.container.querySelector(
-        'button[aria-label="Collapse right workbench"]',
-      );
-      assert.ok(collapseBtn);
-      await dom.click(collapseBtn);
-      assert.equal(useAppStore.getState().rightPanelOpen, false);
-      assert.equal(dom.container.querySelector('.right-workbench'), null);
-    } finally {
-      await dom.cleanup();
-    }
-  });
-});
-
-describe('Full App composition (TokenGate -> 3-column workbench & modals)', () => {
-  it('bootstraps TokenGate, authenticates into 3-column workbench, mounts modals, and toggles RightWorkbench', async () => {
+describe('Full v4 Studio App composition (TokenGate, Tauri silent bypass, Shortcuts, Responsive Split)', () => {
+  it('bootstraps TokenGate, authenticates into Studio, toggles CommandPalette/Diff/Settings, and renders notifications', async () => {
     const runtimeStatus: RuntimeStatusResponse = {
       activeRuns: 1,
       globalMaxParallel: 4,
@@ -1181,18 +640,28 @@ describe('Full App composition (TokenGate -> 3-column workbench & modals)', () =
     const doctorReport: DoctorReport = {
       ok: true,
       scannedAt: '2026-11-30T00:00:00.000Z',
-      host: { platform: 'linux', arch: 'x64', release: '6.6', nodeVersion: 'v22.22.1', isWsl: true },
+      host: { platform: 'win32', arch: 'x64', release: '10.0', nodeVersion: 'v22.22.0', isWsl: false },
       supervisorBackend: 'process_group',
       sqliteWal: true,
-      stateDir: '/state',
-      git: { installed: true, executablePath: '/usr/bin/git', version: '2.43.0' },
+      stateDir: 'C:/state',
+      git: { installed: true, executablePath: 'git', version: '2.43.0' },
       adapters: [],
+      readyAdapterCount: 2,
+      totalAdapterCount: 4,
     };
     const plannerChannel: Channel = {
       id: 'ch_planner',
       workspaceId: 'ws_1',
       type: 'planner',
       title: 'Main Planner',
+      pinned: false,
+      activeScenarioId: null,
+      isolationMode: 'worktree',
+      rfcRule: 'debate',
+      defaultRoleId: null,
+      sessionModelOverride: null,
+      sessionEffortOverride: null,
+      autoApprovePlans: false,
       plannerAgentId: 'ag_planner',
       activePlanId: 'plan_1',
       createdAt: '2026-11-30T00:00:00.000Z',
@@ -1200,6 +669,7 @@ describe('Full App composition (TokenGate -> 3-column workbench & modals)', () =
     };
     const emptySkills: readonly Skill[] = [];
     const emptyTemplates: readonly RoomTemplate[] = [];
+    const emptyScenarios: readonly ScenarioProfile[] = [];
 
     const api = new ApiClient({
       baseUrl: 'http://127.0.0.1:4123',
@@ -1234,6 +704,9 @@ describe('Full App composition (TokenGate -> 3-column workbench & modals)', () =
         if (url.endsWith('/api/room-templates')) {
           return makeJsonResponse(200, { templates: emptyTemplates });
         }
+        if (url.endsWith('/api/scenarios')) {
+          return makeJsonResponse(200, { scenarios: emptyScenarios });
+        }
         if (url.includes('/api/permissions?status=pending')) {
           return makeJsonResponse(200, { requests: [] });
         }
@@ -1246,8 +719,80 @@ describe('Full App composition (TokenGate -> 3-column workbench & modals)', () =
         if (url.endsWith('/api/workspaces/ws_1/requirement-cards')) {
           return makeJsonResponse(200, { cards: [] });
         }
+        if (url.endsWith('/api/channels/ch_planner')) {
+          return makeJsonResponse(200, { channel: plannerChannel, members: [], sessions: [] });
+        }
+        if (url.includes('/api/channels/ch_planner/messages')) {
+          return makeJsonResponse(200, { messages: [] });
+        }
         if (url.endsWith('/api/plans/plan_1')) {
           return makeJsonResponse(200, samplePlanDetail);
+        }
+        if (url.endsWith('/api/workspaces/ws_1/worktrees')) {
+          const wtRes: WorkspaceWorktreesResponse = {
+            workspaceId: 'ws_1',
+            maxSlots: 15,
+            activeCount: 3,
+            worktreeInclude: ['.env'],
+            snapshots: [],
+          };
+          return makeJsonResponse(200, wtRes);
+        }
+        if (url.includes('/api/workspaces/ws_1/diff')) {
+          return makeJsonResponse(200, {
+            workspaceId: 'ws_1',
+            workspaceKind: 'git',
+            scope: 'last_turn',
+            scopeLabel: 'Last Turn',
+            totalAdditions: 0,
+            totalDeletions: 0,
+            files: [],
+            generatedAt: '2026-11-30T00:00:00.000Z',
+            availableRoleCodes: [],
+            truncated: false,
+          } satisfies ScopedDiffResponse);
+        }
+        if (url.includes('/api/plans/plan_1/diff')) {
+          return makeJsonResponse(200, {
+            planId: 'plan_1',
+            subtaskId: null,
+            baseRef: 'HEAD',
+            headRef: 'integration/plan_1',
+            dirtySnapshotCommit: null,
+            files: [],
+            unifiedDiff: sampleUnifiedDiff,
+            truncated: false,
+          });
+        }
+        if (url.includes('/api/drivers/models')) {
+          return makeJsonResponse(200, {
+            probedAt: '2026-11-30T00:00:00.000Z',
+            cached: true,
+            engines: [],
+            readonlyIntegrations: [],
+          });
+        }
+        if (url.endsWith('/api/native-sessions/scan-roots')) {
+          return makeJsonResponse(200, {
+            includeDefaultWindowsRoots: true,
+            extraRoots: [],
+          });
+        }
+        if (url.includes('/api/native-sessions')) {
+          return makeJsonResponse(200, {
+            sessions: [],
+            total: 0,
+            bySourceCount: {
+              'claude-code': 0,
+              codex: 0,
+              opencode: 0,
+              pi: 0,
+              cursor: 0,
+              antigravity: 0,
+            },
+            ftsReady: true,
+            lastScannedAt: null,
+          });
         }
         return makeJsonResponse(200, {});
       },
@@ -1258,14 +803,12 @@ describe('Full App composition (TokenGate -> 3-column workbench & modals)', () =
     try {
       await dom.render(createElement(App));
 
-      // Initially unauthenticated -> TokenGate mounted
       assert.ok(dom.container.querySelector('.token-gate'));
       assert.equal(dom.container.querySelector('.left-sidebar'), null);
 
       const tokenInput = dom.container.querySelector('#daemon-token-input') as HTMLInputElement | null;
       const form = dom.container.querySelector('form') as HTMLFormElement | null;
-      assert.ok(tokenInput);
-      assert.ok(form);
+      assert.ok(tokenInput && form);
       await dom.setInputValue(tokenInput, 'tok_workbench_123');
       await dom.submitForm(form);
       await act(async () => {
@@ -1274,95 +817,115 @@ describe('Full App composition (TokenGate -> 3-column workbench & modals)', () =
 
       assert.equal(dom.window.sessionStorage.getItem(SESSION_STORAGE_TOKEN_KEY), 'tok_workbench_123');
       assert.equal(useAppStore.getState().authStatus, 'authenticated');
-      assert.ok(dom.container.querySelector('.left-sidebar'));
-      assert.ok(dom.container.querySelector('.center-stream'));
-      assert.ok(dom.container.querySelector('.right-workbench'));
+      assert.ok(dom.container.querySelector('#left-sidebar'));
+      assert.ok(dom.container.querySelector('#center-pane'));
+      assert.ok(dom.container.querySelector('#diff-pane'));
       assert.match(dom.container.textContent ?? '', /Main Planner/);
-      assert.match(dom.container.textContent ?? '', /Deliver Right Workbench/);
 
-      // Open RosterModal from LeftSidebar to verify modal wiring
-      const rosterBtn = Array.from(dom.container.querySelectorAll('button')).find(
-        (b) => b.textContent?.includes('角色花名册') || b.textContent?.includes('Agent Roster'),
+      // Select Main Planner (activePlanId: plan_1) -> auto-expands diff pane
+      const mainPlannerBtn = Array.from(dom.container.querySelectorAll('button.thread-item')).find((b) =>
+        b.textContent?.includes('Main Planner'),
       );
-      assert.ok(rosterBtn);
-      await dom.click(rosterBtn);
-      assert.ok(dom.container.querySelector('[role="dialog"][aria-modal="true"]'));
+      assert.ok(mainPlannerBtn);
+      await dom.click(mainPlannerBtn);
+      assert.equal(useAppStore.getState().diffPaneCollapsed, false);
 
-      const closeRosterBtn =
-        dom.container.querySelector('button[aria-label="Close modal"]') ??
-        Array.from(dom.container.querySelectorAll('button')).find(
-          (b) => b.textContent?.trim() === '关闭' || b.textContent?.trim() === 'Close',
-        );
-      assert.ok(closeRosterBtn);
-      await dom.click(closeRosterBtn);
-
-      // Collapse and re-open RightWorkbench
-      const collapseBtn = dom.container.querySelector(
-        'button[aria-label="Collapse right workbench"]',
-      );
-      assert.ok(collapseBtn);
-      await dom.click(collapseBtn);
-      assert.equal(dom.container.querySelector('.right-workbench'), null);
-      assert.ok(dom.container.querySelector('.app-shell.workbench-collapsed'));
-
-      const showBtn = dom.container.querySelector(
-        'button[aria-label="Show right workbench"]',
-      );
-      assert.ok(showBtn);
-      await dom.click(showBtn);
-      assert.ok(dom.container.querySelector('.right-workbench'));
-
-      // AUD-P1-08: Toast aside sits at top-right below 52px topbar, never bottom-right
+      // Ctrl+K opens CommandPalette
       await act(async () => {
-        useAppStore.getState().pushNotification('info', 'Top-Right Toast', 'Never overlaps bottom buttons');
+        dom.window.dispatchEvent(
+          new dom.window.KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }),
+        );
+        await flushMicrotasks();
+      });
+      assert.equal(useAppStore.getState().commandPaletteOpen, true);
+      assert.ok(dom.container.querySelector('#cmd-palette-input'));
+      await act(async () => {
+        dom.window.document.dispatchEvent(
+          new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+        );
+        await flushMicrotasks();
+      });
+      assert.equal(useAppStore.getState().commandPaletteOpen, false);
+
+      // Ctrl+\ collapses & expands diff pane
+      await act(async () => {
+        dom.window.dispatchEvent(
+          new dom.window.KeyboardEvent('keydown', { key: '\\', ctrlKey: true, bubbles: true }),
+        );
+        await flushMicrotasks();
+      });
+      assert.equal(useAppStore.getState().diffPaneCollapsed, true);
+      assert.ok(dom.container.querySelector('#diff-pane.is-collapsed'));
+
+      await act(async () => {
+        dom.window.dispatchEvent(
+          new dom.window.KeyboardEvent('keydown', { key: '\\', ctrlKey: true, bubbles: true }),
+        );
+        await flushMicrotasks();
+      });
+      assert.equal(useAppStore.getState().diffPaneCollapsed, false);
+
+      // Topbar #btn-worktree-gc displays live activeCount/15 WT and opens <WorktreeGcDialog />
+      const wtBtn = dom.container.querySelector('#btn-worktree-gc');
+      assert.ok(wtBtn);
+      assert.match(wtBtn.textContent ?? '', /3\/15 WT/);
+      await dom.click(wtBtn);
+      assert.equal(useAppStore.getState().worktreeGcOpen, true);
+      assert.match(dom.container.textContent ?? '', /双层隔离工作树与快照回收/);
+      await act(async () => {
+        dom.window.document.dispatchEvent(
+          new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+        );
+        await flushMicrotasks();
+      });
+      assert.equal(useAppStore.getState().worktreeGcOpen, false);
+
+      // Ctrl+2 switches to SessionsView
+      await act(async () => {
+        dom.window.dispatchEvent(
+          new dom.window.KeyboardEvent('keydown', { key: '2', ctrlKey: true, bubbles: true }),
+        );
+        await flushMicrotasks();
+      });
+      assert.equal(useAppStore.getState().activeView, 'sessions');
+      const sessionsSection = dom.container.querySelector('#view-sessions');
+      assert.ok(sessionsSection);
+      assert.equal(sessionsSection.classList.contains('is-inactive'), false);
+      assert.ok(sessionsSection.querySelector('#input-fts-search'));
+      assert.match(sessionsSection.textContent ?? '', /跨工具历史会话/);
+      assert.match(sessionsSection.textContent ?? '', /立即扫描本机历史/);
+
+      // Notifications stack
+      await act(async () => {
+        useAppStore.getState().pushNotification('info', 'Top-Right Toast', 'Studio toast');
         await flushMicrotasks();
       });
       const toastAside = dom.container.querySelector('aside[aria-label="Notifications"]') as HTMLElement | null;
       assert.ok(toastAside);
       assert.equal(toastAside.classList.contains('toast-stack'), true);
-      assert.equal(toastAside.style.bottom, '');
     } finally {
       await dom.cleanup();
     }
   });
 
-  it('defaults RightWorkbench collapsed at <=1080px, toggles drawer with backdrop & Escape, and handles TokenGate hashchange & RosterModal active ephemeral (AUD-P1-07, AUD-P2-08, AUD-P2-09)', async () => {
+  it('handles narrow <=1023px responsive split-pane & drawer and bypasses TokenGate in Tauri Desktop mode', async () => {
     const plannerChannel: Channel = {
       id: 'ch_planner',
       workspaceId: 'ws_1',
       type: 'planner',
       title: 'Main Planner',
+      pinned: false,
+      activeScenarioId: null,
+      isolationMode: 'worktree',
+      rfcRule: 'debate',
+      defaultRoleId: null,
+      sessionModelOverride: null,
+      sessionEffortOverride: null,
+      autoApprovePlans: false,
       plannerAgentId: 'ag_planner',
       activePlanId: 'plan_1',
       createdAt: '2026-11-30T00:00:00.000Z',
       updatedAt: '2026-11-30T00:00:00.000Z',
-    };
-    const terminalPlan: ExecutionPlan = {
-      ...samplePlan,
-      id: 'plan_done',
-      title: 'Merged Plan',
-      status: 'merged',
-    };
-    let fetchedBgPlanDetail = false;
-    const bgActivePlan: ExecutionPlan = {
-      ...samplePlan,
-      id: 'plan_bg',
-      title: 'Background Active Plan',
-      status: 'running',
-    };
-    const bgSubtask: Subtask = {
-      ...sampleSubtasks[1]!,
-      id: 'st_bg_eph',
-      planId: 'plan_bg',
-      title: 'Audit Security',
-      status: 'running',
-      ephemeralSpec: {
-        displayName: 'Security Auditor',
-        adapterId: 'codex',
-        model: 'gpt-5.3-codex',
-        personaPrompt: 'Check auth boundaries.',
-        skillIds: [],
-      },
     };
 
     const api = new ApiClient({
@@ -1382,24 +945,24 @@ describe('Full App composition (TokenGate -> 3-column workbench & modals)', () =
         }
         if (url.endsWith('/api/runtime/status')) {
           return makeJsonResponse(200, {
-            activeRuns: 1,
+            activeRuns: 0,
             globalMaxParallel: 4,
-            perAdapterActive: { 'claude-code': 1, codex: 0, opencode: 0, pi: 0 },
+            perAdapterActive: { 'claude-code': 0, codex: 0, opencode: 0, pi: 0 },
             codexQuota: null,
-            usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15, turns: 1 },
+            usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, turns: 0 },
             latestSeqId: 5,
-            activePlanRuns: 1,
+            activePlanRuns: 0,
           } satisfies RuntimeStatusResponse);
         }
         if (url.endsWith('/api/doctor')) {
           return makeJsonResponse(200, {
             ok: true,
             scannedAt: '2026-11-30T00:00:00.000Z',
-            host: { platform: 'linux', arch: 'x64', release: '6.6', nodeVersion: 'v22.22.1', isWsl: true },
+            host: { platform: 'win32', arch: 'x64', release: '10.0', nodeVersion: 'v22.22.0', isWsl: false },
             supervisorBackend: 'process_group',
             sqliteWal: true,
-            stateDir: '/state',
-            git: { installed: true, executablePath: '/usr/bin/git', version: '2.43.0' },
+            stateDir: 'C:/state',
+            git: { installed: true, executablePath: 'git', version: '2.43.0' },
             adapters: [],
           });
         }
@@ -1415,6 +978,9 @@ describe('Full App composition (TokenGate -> 3-column workbench & modals)', () =
         if (url.endsWith('/api/room-templates')) {
           return makeJsonResponse(200, { templates: [] });
         }
+        if (url.endsWith('/api/scenarios')) {
+          return makeJsonResponse(200, { scenarios: [] });
+        }
         if (url.includes('/api/permissions?status=pending')) {
           return makeJsonResponse(200, { requests: [] });
         }
@@ -1422,21 +988,43 @@ describe('Full App composition (TokenGate -> 3-column workbench & modals)', () =
           return makeJsonResponse(200, { channels: [plannerChannel] });
         }
         if (url.endsWith('/api/workspaces/ws_1/plans')) {
-          return makeJsonResponse(200, { plans: [samplePlan, bgActivePlan, terminalPlan] });
+          return makeJsonResponse(200, { plans: [samplePlan] });
         }
         if (url.endsWith('/api/workspaces/ws_1/requirement-cards')) {
           return makeJsonResponse(200, { cards: [] });
         }
+        if (url.endsWith('/api/channels/ch_planner')) {
+          return makeJsonResponse(200, { channel: plannerChannel, members: [], sessions: [] });
+        }
+        if (url.includes('/api/channels/ch_planner/messages')) {
+          return makeJsonResponse(200, { messages: [] });
+        }
         if (url.endsWith('/api/plans/plan_1')) {
           return makeJsonResponse(200, samplePlanDetail);
         }
-        if (url.endsWith('/api/plans/plan_bg')) {
-          fetchedBgPlanDetail = true;
+        if (url.endsWith('/api/workspaces/ws_1/worktrees')) {
+          const wtRes: WorkspaceWorktreesResponse = {
+            workspaceId: 'ws_1',
+            maxSlots: 15,
+            activeCount: 3,
+            worktreeInclude: ['.env'],
+            snapshots: [],
+          };
+          return makeJsonResponse(200, wtRes);
+        }
+        if (url.includes('/api/workspaces/ws_1/diff')) {
           return makeJsonResponse(200, {
-            ...samplePlanDetail,
-            plan: bgActivePlan,
-            subtasks: [bgSubtask],
-          });
+            workspaceId: 'ws_1',
+            workspaceKind: 'git',
+            scope: 'last_turn',
+            scopeLabel: 'Last Turn',
+            totalAdditions: 0,
+            totalDeletions: 0,
+            files: [],
+            generatedAt: '2026-11-30T00:00:00.000Z',
+            availableRoleCodes: [],
+            truncated: false,
+          } satisfies ScopedDiffResponse);
         }
         if (url.includes('/api/plans/plan_1/diff')) {
           return makeJsonResponse(200, {
@@ -1450,12 +1038,34 @@ describe('Full App composition (TokenGate -> 3-column workbench & modals)', () =
             truncated: false,
           });
         }
-        if (url.includes('/logs')) {
+        if (url.includes('/api/drivers/models')) {
           return makeJsonResponse(200, {
-            subtaskId: 'st_1',
-            run: null,
-            entries: [],
-            verifyOutputTail: null,
+            probedAt: '2026-11-30T00:00:00.000Z',
+            cached: true,
+            engines: [],
+            readonlyIntegrations: [],
+          });
+        }
+        if (url.endsWith('/api/native-sessions/scan-roots')) {
+          return makeJsonResponse(200, {
+            includeDefaultWindowsRoots: true,
+            extraRoots: [],
+          });
+        }
+        if (url.includes('/api/native-sessions')) {
+          return makeJsonResponse(200, {
+            sessions: [],
+            total: 0,
+            bySourceCount: {
+              'claude-code': 0,
+              codex: 0,
+              opencode: 0,
+              pi: 0,
+              cursor: 0,
+              antigravity: 0,
+            },
+            ftsReady: true,
+            lastScannedAt: null,
           });
         }
         return makeJsonResponse(200, {});
@@ -1463,88 +1073,82 @@ describe('Full App composition (TokenGate -> 3-column workbench & modals)', () =
     });
     setSharedApiClient(api);
 
-    // 1024px narrow viewport context
-    const dom = await createDomTestContext({ width: 1024, height: 768 });
+    // 1. Narrow 900x800 browser viewport: hashchange + split switcher + drawer
+    const domNarrow = await createDomTestContext({ width: 900, height: 800 });
     try {
-      await dom.render(createElement(App));
-      assert.ok(dom.container.querySelector('.token-gate'));
+      await domNarrow.render(createElement(App));
+      assert.ok(domNarrow.container.querySelector('.token-gate'));
 
-      // AUD-P2-09: hashchange on TokenGate authenticates and scrubs hash
       await act(async () => {
-        dom.window.location.hash = '#token=valid_hash_tok';
-        dom.window.dispatchEvent(new dom.window.Event('hashchange'));
+        domNarrow.window.location.hash = '#token=valid_hash_tok';
+        domNarrow.window.dispatchEvent(new domNarrow.window.Event('hashchange'));
         await flushMicrotasks(12);
       });
       assert.equal(useAppStore.getState().authStatus, 'authenticated');
-      assert.equal(dom.window.location.hash, '');
+      assert.equal(domNarrow.window.location.hash, '');
 
-      // AUD-P1-07: right-workbench defaults collapsed at 1024px
-      assert.equal(useAppStore.getState().rightPanelOpen, false);
-      assert.equal(dom.container.querySelector('.right-workbench'), null);
-      assert.equal(dom.container.querySelector('.workbench-drawer-backdrop'), null);
-
-      // Click Show Workbench -> opens drawer + backdrop with full tab access
-      const showBtn = dom.container.querySelector('button[aria-label="Show right workbench"]');
-      assert.ok(showBtn);
-      await dom.click(showBtn);
-      assert.equal(useAppStore.getState().rightPanelOpen, true);
-      assert.ok(dom.container.querySelector('.right-workbench'));
-      const backdrop = dom.container.querySelector('.workbench-drawer-backdrop');
-      assert.ok(backdrop);
-
-      // Switch to Total Diff inside drawer
-      const diffTab = Array.from(dom.container.querySelectorAll('[role="tab"]')).find((t) =>
-        t.textContent?.includes('总 Diff'),
+      // Narrow viewport defaults diffPaneCollapsed = true and splitActivePane = 'stream'
+      assert.equal(useAppStore.getState().diffPaneCollapsed, true);
+      assert.equal(
+        domNarrow.container.querySelector('.app-shell')?.getAttribute('data-split-pane'),
+        'stream',
       );
-      assert.ok(diffTab);
-      await dom.click(diffTab);
-      assert.equal(useAppStore.getState().rightTab, 'diff');
 
-      // Backdrop click closes drawer
-      await dom.click(backdrop);
-      assert.equal(useAppStore.getState().rightPanelOpen, false);
-      assert.equal(dom.container.querySelector('.right-workbench'), null);
-
-      // Re-open, open RosterModal (aria-modal="true") -> Escape should NOT close drawer while modal is open
-      const showBtnAgain = dom.container.querySelector('button[aria-label="Show right workbench"]');
-      assert.ok(showBtnAgain);
-      await dom.click(showBtnAgain);
-      const rosterBtn = Array.from(dom.container.querySelectorAll('button')).find(
-        (b) => b.textContent?.includes('角色花名册') || b.textContent?.includes('Agent Roster'),
+      // Click "审阅" in topbar split switcher
+      const diffSwitchBtn = Array.from(
+        domNarrow.container.querySelectorAll('#split-pane-switch button'),
+      ).find((b) => b.textContent?.trim() === '审阅');
+      assert.ok(diffSwitchBtn);
+      await domNarrow.click(diffSwitchBtn);
+      assert.equal(
+        domNarrow.container.querySelector('.app-shell')?.getAttribute('data-split-pane'),
+        'diff',
       );
-      assert.ok(rosterBtn);
-      await dom.click(rosterBtn);
 
-      // AUD-P2-08: RosterModal loads missing active plan detail without mutating selectedPlanId and shows active ephemerals
-      assert.equal(fetchedBgPlanDetail, true);
-      assert.equal(usePlanStore.getState().selectedPlanId, 'plan_1');
-      const modalText = dom.container.textContent ?? '';
-      assert.match(modalText, /Diff Specialist/);
-      assert.match(modalText, /Security Auditor/);
+      // Open & close mobile drawer via sidebar toggle and Escape
+      const sidebarToggle = domNarrow.container.querySelector('#btn-toggle-sidebar');
+      assert.ok(sidebarToggle);
+      await domNarrow.click(sidebarToggle);
+      assert.equal(useAppStore.getState().mobileDrawerOpen, true);
+      assert.ok(domNarrow.container.querySelector('#left-sidebar.is-drawer-open'));
 
-      // Escape while modal is open does not close right drawer
       await act(async () => {
-        dom.window.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape' }));
+        domNarrow.window.dispatchEvent(new domNarrow.window.KeyboardEvent('keydown', { key: 'Escape' }));
         await flushMicrotasks();
       });
-      assert.equal(useAppStore.getState().rightPanelOpen, true);
-
-      const closeRosterBtn =
-        dom.container.querySelector('button[aria-label="Close modal"]') ??
-        Array.from(dom.container.querySelectorAll('button')).find(
-          (b) => b.textContent?.trim() === '关闭' || b.textContent?.trim() === 'Close',
-        );
-      assert.ok(closeRosterBtn);
-      await dom.click(closeRosterBtn);
-
-      // Escape with no modal open closes narrow right drawer
-      await act(async () => {
-        dom.window.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape' }));
-        await flushMicrotasks();
-      });
-      assert.equal(useAppStore.getState().rightPanelOpen, false);
+      assert.equal(useAppStore.getState().mobileDrawerOpen, false);
     } finally {
-      await dom.cleanup();
+      await domNarrow.cleanup();
+    }
+
+    // 2. Tauri Desktop silent TokenGate bypass inside <App />
+    resetAllStores();
+    setSharedApiClient(api);
+    const domTauri = await createDomTestContext({ width: 1440, height: 900 });
+    (domTauri.window as unknown as Record<string, unknown>)['__TAURI_INTERNALS__'] = {
+      invoke: async (cmd: string) => {
+        if (cmd === 'get_daemon_connection') {
+          return {
+            baseUrl: 'http://127.0.0.1:4123',
+            wsUrl: 'ws://127.0.0.1:4123/ws',
+            token: 'tauri_silent_tok',
+          };
+        }
+        return null;
+      },
+      transformCallback: () => 1,
+      unregisterCallback: () => {},
+    };
+    try {
+      await domTauri.render(createElement(App));
+      await act(async () => {
+        await flushMicrotasks(12);
+      });
+      assert.equal(useAppStore.getState().authStatus, 'authenticated');
+      assert.equal(domTauri.container.querySelector('.token-gate'), null);
+      assert.ok(domTauri.container.querySelector('#left-sidebar'));
+    } finally {
+      await domTauri.cleanup();
     }
   });
 });

@@ -2,8 +2,11 @@ import { z } from 'zod/v4';
 import {
   AdapterIdSchema,
   DEFAULT_ROOM_MODE,
+  IsolationModeSchema,
   MessageSenderTypeSchema,
+  ReasoningEffortSchema,
   RequirementCardStatusSchema,
+  RfcRuleSchema,
   RoomModeSchema,
 } from './enums.js';
 import {
@@ -18,20 +21,32 @@ import {
 
 export const DEFAULT_GROUP_MAX_AUTO_TURNS = 5;
 
+const BaseChannelFields = {
+  id: EntityIdSchema,
+  workspaceId: EntityIdSchema,
+  title: NonEmptyStringSchema,
+  pinned: z.boolean().default(false),
+  activeScenarioId: EntityIdSchema.nullable().default(null),
+  isolationMode: IsolationModeSchema.default('worktree'),
+  rfcRule: RfcRuleSchema.default('debate'),
+  defaultRoleId: EntityIdSchema.nullable().default(null),
+  sessionModelOverride: NonEmptyStringSchema.nullable().default(null),
+  sessionEffortOverride: ReasoningEffortSchema.nullable().default(null),
+  autoApprovePlans: z.boolean().default(false),
+  createdAt: IsoDateTimeSchema,
+  updatedAt: IsoDateTimeSchema,
+};
+
 const GroupRoomBaseSchema = z
   .object({
-    id: EntityIdSchema,
-    workspaceId: EntityIdSchema,
+    ...BaseChannelFields,
     type: z.literal('group'),
-    title: NonEmptyStringSchema,
     roomMode: RoomModeSchema.default(DEFAULT_ROOM_MODE),
     scenarioPrompt: z.string().nullable(),
     maxAutoTurns: z.number().int().safe().min(1).max(50).default(DEFAULT_GROUP_MAX_AUTO_TURNS),
     autoTurnsRemaining: z.number().int().safe().min(0).max(50).optional(),
     isPausedForUser: z.boolean().default(false),
     templateId: NonEmptyStringSchema.nullable(),
-    createdAt: IsoDateTimeSchema,
-    updatedAt: IsoDateTimeSchema,
   })
   .superRefine((room, ctx) => {
     if (room.autoTurnsRemaining !== undefined && room.autoTurnsRemaining > room.maxAutoTurns) {
@@ -56,14 +71,10 @@ export type GroupRoom = z.infer<typeof GroupRoomSchema>;
  * PlannerChannel — dedicated delivery channel between the user and a single Planner.
  */
 export const PlannerChannelSchema = z.object({
-  id: EntityIdSchema,
-  workspaceId: EntityIdSchema,
+  ...BaseChannelFields,
   type: z.literal('planner'),
-  title: NonEmptyStringSchema,
   plannerAgentId: EntityIdSchema.nullable(),
   activePlanId: EntityIdSchema.nullable(),
-  createdAt: IsoDateTimeSchema,
-  updatedAt: IsoDateTimeSchema,
 });
 export type PlannerChannel = z.infer<typeof PlannerChannelSchema>;
 
@@ -82,6 +93,7 @@ export const ChannelMemberSchema = z.object({
   channelId: EntityIdSchema,
   rosterAgentId: EntityIdSchema,
   roleInRoom: z.string().nullable(),
+  stanceRole: NonEmptyStringSchema.nullable().default(null),
   addedAt: IsoDateTimeSchema,
 });
 export type ChannelMember = z.infer<typeof ChannelMemberSchema>;
@@ -97,6 +109,28 @@ export const RoomAgentSessionSchema = z.object({
 });
 export type RoomAgentSession = z.infer<typeof RoomAgentSessionSchema>;
 
+export const RebuttalTargetSchema = z.object({
+  author: NonEmptyStringSchema,
+  quote: NonEmptyStringSchema,
+  messageId: PositiveSafeIntSchema.optional(),
+});
+export type RebuttalTarget = z.infer<typeof RebuttalTargetSchema>;
+
+export const WorkTraceStepMetadataSchema = z.object({
+  kind: NonEmptyStringSchema,
+  text: NonEmptyStringSchema,
+});
+export type WorkTraceStepMetadata = z.infer<typeof WorkTraceStepMetadataSchema>;
+
+export const MessageChangedFileRefSchema = z.object({
+  path: NonEmptyStringSchema,
+  status: z.enum(['added', 'modified', 'deleted']),
+  added: NonNegativeSafeIntSchema,
+  removed: NonNegativeSafeIntSchema,
+  roleCode: NonEmptyStringSchema.optional(),
+});
+export type MessageChangedFileRef = z.infer<typeof MessageChangedFileRefSchema>;
+
 /** Structured provenance metadata attached to a Message. */
 export const MessageMetadataSchema = z.object({
   mentionedAgentIds: z.array(EntityIdSchema).optional(),
@@ -109,6 +143,14 @@ export const MessageMetadataSchema = z.object({
   runId: EntityIdSchema.optional(),
   adapterId: AdapterIdSchema.optional(),
   model: NonEmptyStringSchema.optional(),
+  stanceRole: NonEmptyStringSchema.optional(),
+  rebuttalTarget: RebuttalTargetSchema.optional(),
+  tier: z.enum(['tier0', 'tier1', 'tier2']).optional(),
+  subtaskId: EntityIdSchema.optional(),
+  workTraceSteps: z.array(WorkTraceStepMetadataSchema).optional(),
+  effort: ReasoningEffortSchema.optional(),
+  steered: z.boolean().optional(),
+  changedFiles: z.array(MessageChangedFileRefSchema).optional(),
 });
 export type MessageMetadata = z.infer<typeof MessageMetadataSchema>;
 

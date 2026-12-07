@@ -12,23 +12,27 @@ export function assertMode(targetPath, expectedOctal, context = '') {
     `${context ? `${context}: ` : ''}Expected path to exist: ${targetPath}`
   );
   const stat = fs.statSync(targetPath);
-  const actual = stat.mode & 0o777;
-  assert.equal(
-    actual,
-    expectedOctal,
-    `${context ? `${context}: ` : ''}Expected mode 0o${expectedOctal.toString(8)} on ${targetPath}, got 0o${actual.toString(8)}`
-  );
+  if (process.platform !== 'win32') {
+    const actual = stat.mode & 0o777;
+    assert.equal(
+      actual,
+      expectedOctal,
+      `${context ? `${context}: ` : ''}Expected mode 0o${expectedOctal.toString(8)} on ${targetPath}, got 0o${actual.toString(8)}`
+    );
+  }
   return stat;
 }
 
 export function assertNoGroupOrWorldBits(targetPath, context = '') {
   const stat = fs.statSync(targetPath);
-  const leaked = stat.mode & 0o077;
-  assert.equal(
-    leaked,
-    0,
-    `${context ? `${context}: ` : ''}Expected zero group/world permission bits on ${targetPath}, got mode 0o${(stat.mode & 0o777).toString(8)}`
-  );
+  if (process.platform !== 'win32') {
+    const leaked = stat.mode & 0o077;
+    assert.equal(
+      leaked,
+      0,
+      `${context ? `${context}: ` : ''}Expected zero group/world permission bits on ${targetPath}, got mode 0o${(stat.mode & 0o777).toString(8)}`
+    );
+  }
   return stat;
 }
 

@@ -8,6 +8,8 @@ import {
   InitPresetsResponseSchema,
   ListRoomTemplatesResponseSchema,
   ListRosterAgentsResponseSchema,
+  ListScenariosQuerySchema,
+  ListScenariosResponseSchema,
   ListSkillsResponseSchema,
   ListWorkspacesResponseSchema,
   RosterAgentResponseSchema,
@@ -18,6 +20,7 @@ import {
   WorkspaceResponseSchema,
 } from '@agent-delegate/shared';
 import { StateRootSecurityError } from '../config/index.js';
+import type { ScenarioProfilesRepository } from '../db/repositories/scenarios.js';
 import type { DoctorService } from '../doctor/doctor-service.js';
 import {
   DaemonServiceError,
@@ -68,6 +71,7 @@ export interface M3RouteDeps {
   readonly doctor: Pick<DoctorService, 'getCachedReport' | 'getOrScan' | 'scan'>;
   readonly presets: Pick<PresetInitializer, 'initialize' | 'getRoomTemplates'> &
     Partial<Pick<PresetInitializer, 'waitForStartup'>>;
+  readonly scenarios?: Pick<ScenarioProfilesRepository, 'list'>;
   readonly defaultBodyMaxBytes?: number;
   readonly memoryBodyMaxBytes?: number;
   readonly skillBodyMaxBytes?: number;
@@ -417,6 +421,39 @@ export function createM3Routes(deps: M3RouteDeps): readonly DaemonRouteDefinitio
       handler: wrapHandler((ctx) => {
         const templates = deps.presets.getRoomTemplates();
         ctx.sendJson(200, ListRoomTemplatesResponseSchema.parse({ templates }));
+      }),
+    },
+    {
+      method: 'GET',
+      path: '/api/scenarios',
+      auth: 'daemon_bearer',
+      handler: wrapHandler(async (ctx) => {
+        if (ctx.searchParams.getAll('workspaceId').length > 1) {
+          throw new HttpRequestError(400, 'INVALID_QUERY', 'Duplicate workspaceId query parameter.');
+        }
+        const workspaceIdParam = ctx.searchParams.get('workspaceId');
+        const parsedQuery = ListScenariosQuerySchema.safeParse(
+          workspaceIdParam !== null ? { workspaceId: workspaceIdParam } : {},
+        );
+        if (!parsedQuery.success) {
+          throw new HttpRequestError(400, 'INVALID_QUERY', 'Invalid list scenarios query.', {
+            details: parsedQuery.error.issues,
+          });
+        }
+        const filter =
+          parsedQuery.data.workspaceId !== undefined
+            ? { workspaceId: parsedQuery.data.workspaceId }
+            : undefined;
+        let scenarios = deps.scenarios !== undefined ? deps.scenarios.list(filter) : [];
+        if (
+          scenarios.length === 0 &&
+          deps.scenarios !== undefined &&
+          deps.presets.waitForStartup !== undefined
+        ) {
+          await deps.presets.waitForStartup(2000);
+          scenarios = deps.scenarios.list(filter);
+        }
+        ctx.sendJson(200, ListScenariosResponseSchema.parse({ scenarios }));
       }),
     },
   ];

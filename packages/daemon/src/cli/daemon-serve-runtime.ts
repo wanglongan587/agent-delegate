@@ -1,9 +1,11 @@
 import type { Writable } from 'node:stream';
 import type { DaemonInfo } from '@agent-delegate/shared';
 import { EventBus } from '../bus/event-bus.js';
-import { removeDaemonInfoIfMatches } from '../config/daemon-info.js';
+import { readDaemonInfo, removeDaemonInfoIfMatches } from '../config/daemon-info.js';
+import { readDaemonToken } from '../config/daemon-token.js';
+import { StateRootSecurityError } from '../config/fs-security.js';
 import { initializeStateRoot } from '../config/index.js';
-import type { StatePaths } from '../config/state-paths.js';
+import { resolveStatePaths, type StatePaths } from '../config/state-paths.js';
 import { SqliteStore } from '../db/sqlite-store.js';
 import {
   type PlanStartupReconciliationResult,
@@ -14,8 +16,10 @@ import { resolveListenConfig } from '../security/loopback.js';
 import { DaemonServer } from '../server/daemon-server.js';
 import { createListeningBanner, DAEMON_VERSION } from '../server/metadata.js';
 import type { DaemonRouteDefinition, DaemonServerAddress } from '../server/types.js';
+import { isDeadProcState, isPidAlive, readProcStat } from '../supervisor/proc-identity.js';
 import { ProcessSupervisor } from '../supervisor/process-supervisor.js';
 import type { ReconciledRunSummary } from '../supervisor/reconciler.js';
+import { probeDaemonHealth } from './http-client.js';
 
 export interface DaemonServeConfigureContext {
   readonly server: DaemonServer;
@@ -28,6 +32,8 @@ export interface DaemonServeConfigureContext {
 
 /** Optional handle returned by `configureServer` so M5 bundles can release resources on shutdown. */
 export interface DaemonServeConfigureResult {
+  readonly onAfterStart?: () => Promise<void> | void;
+  readonly prepareShutdown?: () => Promise<void> | void;
   readonly dispose?: () => Promise<void> | void;
 }
 
@@ -68,9 +74,54 @@ export interface RunningDaemonHandle {
   shutdown(): Promise<void>;
 }
 
+function isLiveNonZombiePid(pid: number): boolean {
+  if (process.platform === 'linux') {
+    const stat = readProcStat(pid);
+    return stat !== null && !isDeadProcState(stat.state);
+  }
+  return isPidAlive(pid);
+}
+
+async function assertNoLiveDaemonForStateDir(paths: StatePaths): Promise<void> {
+  let existingInfo: DaemonInfo | null = null;
+  try {
+    existingInfo = readDaemonInfo(paths);
+  } catch (err) {
+    if (err instanceof StateRootSecurityError && err.code === 'INVALID_DAEMON_INFO') {
+      return;
+    }
+    throw err;
+  }
+
+  if (existingInfo === null || !isLiveNonZombiePid(existingInfo.pid)) {
+    return;
+  }
+
+  let existingToken: string | null = null;
+  try {
+    existingToken = readDaemonToken(paths);
+  } catch (err) {
+    if (err instanceof StateRootSecurityError && err.code === 'INVALID_TOKEN') {
+      return;
+    }
+    throw err;
+  }
+
+  if (existingToken === null) {
+    return;
+  }
+
+  const probe = await probeDaemonHealth(existingInfo, existingToken, 1500);
+  if (probe.ok && probe.health.pid === existingInfo.pid) {
+    throw new Error(
+      `Daemon is already running for stateDir ${paths.stateDir} (pid=${existingInfo.pid}, port=${existingInfo.port}). Refusing duplicate daemon serve.`,
+    );
+  }
+}
+
 /**
  * Starts the full M2 + M3 daemon runtime in strict order:
- * 1. Validate loopback bind host & port
+ * 1. Validate loopback bind host & port (and verify no live daemon already owns `stateDir`)
  * 2. Initialize private state root (`0700`) & `daemon_token` (`0600`)
  * 3. Open `SqliteStore` (WAL, `foreign_keys = ON`, `busy_timeout = 5000`, 14-table migrations)
  * 4. Construct `ProcessSupervisor` (with `eventsRepo: store.repos.eventsLog`) & detect backend
@@ -95,6 +146,10 @@ export async function startDaemonRuntime(
     env,
   });
 
+  // Guard against duplicate `daemon serve` on the same active stateDir before mutating SQLite or daemon.json.
+  const candidatePaths = resolveStatePaths(options.stateDir, env);
+  await assertNoLiveDaemonForStateDir(candidatePaths);
+
   // Step 2: Initialize private state root and daemon token.
   const { paths, daemonToken } = initializeStateRoot(options.stateDir, env);
 
@@ -109,6 +164,8 @@ export async function startDaemonRuntime(
   });
 
   let shutdownFn: (() => Promise<void>) | null = null;
+  let configureOnAfterStart: (() => Promise<void> | void) | null = null;
+  let configurePrepareShutdown: (() => Promise<void> | void) | null = null;
   let configureDispose: (() => Promise<void> | void) | null = null;
 
   try {
@@ -178,13 +235,27 @@ export async function startDaemonRuntime(
         paths,
         daemonToken,
       });
-      if (configured !== undefined && configured !== null && typeof configured.dispose === 'function') {
-        configureDispose = configured.dispose;
+      if (configured !== undefined && configured !== null) {
+        if (typeof configured.onAfterStart === 'function') {
+          configureOnAfterStart = configured.onAfterStart;
+        }
+        if (typeof configured.prepareShutdown === 'function') {
+          configurePrepareShutdown = configured.prepareShutdown;
+        }
+        if (typeof configured.dispose === 'function') {
+          configureDispose = configured.dispose;
+        }
       }
     }
 
     const address = await server.start();
     const daemonInfo = address.daemonInfo;
+
+    if (configureOnAfterStart !== null) {
+      const afterStartFn = configureOnAfterStart;
+      configureOnAfterStart = null;
+      await afterStartFn();
+    }
 
     const boundStore = store;
     const boundSupervisor = supervisor;
@@ -199,6 +270,16 @@ export async function startDaemonRuntime(
 
       shutdownPromise = (async () => {
         try {
+          if (configurePrepareShutdown !== null) {
+            const prepareFn = configurePrepareShutdown;
+            configurePrepareShutdown = null;
+            try {
+              await prepareFn();
+            } catch {
+              // Continue teardown even if prepareShutdown fails.
+            }
+          }
+
           try {
             // Reap all managed child trees BEFORE closing SQLite so terminal 'stopped' rows persist.
             await boundSupervisor.shutdownAll();
@@ -272,6 +353,15 @@ export async function startDaemonRuntime(
     };
   } catch (err) {
     // Full reverse-order rollback on any startup error.
+    if (configurePrepareShutdown !== null) {
+      const prepareFn = configurePrepareShutdown;
+      configurePrepareShutdown = null;
+      try {
+        await prepareFn();
+      } catch {
+        // Ignore rollback errors.
+      }
+    }
     if (configureDispose !== null) {
       const disposeFn = configureDispose;
       configureDispose = null;

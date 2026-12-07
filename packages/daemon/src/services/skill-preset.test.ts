@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import {
+  DEFAULT_DRIVER_CAPABILITIES,
   type DoctorReport,
   EventEnvelopeSchema,
   M3DomainEventSchema,
@@ -26,10 +27,12 @@ import { SqliteStore } from '../db/index.js';
 import {
   BUILTIN_ROOM_TEMPLATES,
   BUILTIN_ROSTER_PRESETS,
+  BUILTIN_SCENARIO_PROFILES,
   BUILTIN_SKILL_SPECS,
   DaemonServiceError,
   getDefaultSkillScanRoots,
   PRESETS_INITIALIZED_MARKER_FILENAME,
+  PRESETS_V4_INITIALIZED_MARKER_FILENAME,
   PresetInitializer,
   RosterService,
   SkillService,
@@ -37,8 +40,26 @@ import {
   parseSkillFrontmatter,
 } from './index.js';
 
+const DIR_SYMLINK_TYPE: 'dir' | 'junction' = isPosixPlatform() ? 'dir' : 'junction';
+
+function canCreateFileSymlinks(): boolean {
+  if (isPosixPlatform()) {
+    return true;
+  }
+  const probeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-sym-probe-'));
+  try {
+    fs.writeFileSync(path.join(probeDir, 'target'), '1', 'utf8');
+    fs.symlinkSync(path.join(probeDir, 'target'), path.join(probeDir, 'link'));
+    return true;
+  } catch {
+    return false;
+  } finally {
+    fs.rmSync(probeDir, { recursive: true, force: true });
+  }
+}
+
 function makeTempDir(prefix: string): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  return fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
 }
 
 function getPosixMode(targetPath: string): number {
@@ -78,12 +99,7 @@ function makeDoctorReport(
       version: a.installed ? '1.0.0' : null,
       authStatus: a.authStatus,
       availableModels: a.availableModels ?? [],
-      capabilities: {
-        interactiveApproval: a.adapterId !== 'pi',
-        mcpStreamableHttp: true,
-        mcpStdio: true,
-        persistentProcess: true,
-      },
+      capabilities: DEFAULT_DRIVER_CAPABILITIES[a.adapterId],
     })),
   };
 }
@@ -427,15 +443,26 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
       fs.mkdirSync(outsideSkill, { recursive: true });
       fs.writeFileSync(path.join(outsideSkill, 'SKILL.md'), '---\nname: outside\n---\n# Out\n');
       fs.mkdirSync(path.join(homeDir, '.opencode', 'skills'), { recursive: true });
-      fs.symlinkSync(outsideSkill, path.join(homeDir, '.opencode', 'skills', 'sym-skill'));
+      fs.symlinkSync(
+        outsideSkill,
+        path.join(homeDir, '.opencode', 'skills', 'sym-skill'),
+        DIR_SYMLINK_TYPE,
+      );
 
       // 4. Nested symlink escape inside skill dir
       const escapeSkill = path.join(homeDir, '.config', 'opencode', 'skills', 'escape-skill');
       fs.mkdirSync(escapeSkill, { recursive: true });
       fs.writeFileSync(path.join(escapeSkill, 'SKILL.md'), '---\nname: escape-skill\n---\n# Esc\n');
-      const outsideSecret = path.join(rootDir, 'outside-secret.txt');
-      fs.writeFileSync(outsideSecret, 'TOP SECRET');
-      fs.symlinkSync(outsideSecret, path.join(escapeSkill, 'leak.txt'));
+      if (canCreateFileSymlinks()) {
+        const outsideSecret = path.join(rootDir, 'outside-secret.txt');
+        fs.writeFileSync(outsideSecret, 'TOP SECRET');
+        fs.symlinkSync(outsideSecret, path.join(escapeSkill, 'leak.txt'));
+      } else {
+        const outsideSecretDir = path.join(rootDir, 'outside-secret-dir');
+        fs.mkdirSync(outsideSecretDir, { recursive: true });
+        fs.writeFileSync(path.join(outsideSecretDir, 'secret.txt'), 'TOP SECRET');
+        fs.symlinkSync(outsideSecretDir, path.join(escapeSkill, 'leak-dir'), DIR_SYMLINK_TYPE);
+      }
 
       // Pre-create 'alpha-review' in DB to verify alreadyImported & conflictingSkillId
       const existing = skillService.createSkill({
@@ -484,19 +511,29 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
         '---\nname: my-imported\ndescription: Imported skill\n---\n# Imported\n',
       );
       fs.writeFileSync(path.join(validDir, 'helpers', 'template.txt'), 'hello template\n');
-      // Intra-root symlink to a regular file -> safely dereferenced into a 0600 regular file
-      fs.symlinkSync(
-        path.join(validDir, 'helpers', 'template.txt'),
-        path.join(validDir, 'alias.txt'),
-      );
+      const fileSymlinksSupported = canCreateFileSymlinks();
+      if (fileSymlinksSupported) {
+        // Intra-root symlink to a regular file -> safely dereferenced into a 0600 regular file
+        fs.symlinkSync(
+          path.join(validDir, 'helpers', 'template.txt'),
+          path.join(validDir, 'alias.txt'),
+        );
+      }
 
       // Bad skill with escaping symlink
       const badDir = path.join(homeDir, '.claude', 'skills', 'bad-escape');
       fs.mkdirSync(badDir, { recursive: true });
       fs.writeFileSync(path.join(badDir, 'SKILL.md'), '---\nname: bad-escape\n---\n# Bad\n');
-      const outsideFile = path.join(rootDir, 'secret.txt');
-      fs.writeFileSync(outsideFile, 'nope');
-      fs.symlinkSync(outsideFile, path.join(badDir, 'leak.txt'));
+      if (fileSymlinksSupported) {
+        const outsideFile = path.join(rootDir, 'secret.txt');
+        fs.writeFileSync(outsideFile, 'nope');
+        fs.symlinkSync(outsideFile, path.join(badDir, 'leak.txt'));
+      } else {
+        const outsideEscapeDir = path.join(rootDir, 'outside-bad-dir');
+        fs.mkdirSync(outsideEscapeDir, { recursive: true });
+        fs.writeFileSync(path.join(outsideEscapeDir, 'secret.txt'), 'nope');
+        fs.symlinkSync(outsideEscapeDir, path.join(badDir, 'leak-dir'), DIR_SYMLINK_TYPE);
+      }
 
       // Pre-validation rejects entire batch if ANY item is invalid (validDir must NOT be imported!)
       assert.throws(
@@ -566,13 +603,19 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
       assert.equal(imp.hasTemplates, true);
 
       const managedDir = resolveSkillDir(statePaths, 'my-imported');
-      const aliasCopy = path.join(managedDir, 'alias.txt');
-      assert.equal(fs.lstatSync(aliasCopy).isSymbolicLink(), false);
-      assert.equal(fs.lstatSync(aliasCopy).isFile(), true);
-      assert.equal(fs.readFileSync(aliasCopy, 'utf8'), 'hello template\n');
-      if (isPosixPlatform()) {
-        assert.equal(getPosixMode(managedDir), PRIVATE_DIR_MODE);
-        assert.equal(getPosixMode(aliasCopy), PRIVATE_FILE_MODE);
+      if (fileSymlinksSupported) {
+        const aliasCopy = path.join(managedDir, 'alias.txt');
+        assert.equal(fs.lstatSync(aliasCopy).isSymbolicLink(), false);
+        assert.equal(fs.lstatSync(aliasCopy).isFile(), true);
+        assert.equal(fs.readFileSync(aliasCopy, 'utf8'), 'hello template\n');
+        if (isPosixPlatform()) {
+          assert.equal(getPosixMode(managedDir), PRIVATE_DIR_MODE);
+          assert.equal(getPosixMode(aliasCopy), PRIVATE_FILE_MODE);
+        }
+      } else {
+        const templateCopy = path.join(managedDir, 'helpers', 'template.txt');
+        assert.equal(fs.lstatSync(templateCopy).isFile(), true);
+        assert.equal(fs.readFileSync(templateCopy, 'utf8'), 'hello template\n');
       }
 
       // Duplicate import without overwrite fails 409
@@ -637,6 +680,7 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
         statePaths,
         skillsRepo: store.repos.skillsIndex,
         rosterRepo: store.repos.rosterAgents,
+        scenariosRepo: store.repos.scenarioProfiles,
         skillService,
         rosterService,
         eventBus,
@@ -645,10 +689,24 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
       });
     });
 
-    it('exposes 3 valid GroupRoom templates and expected builtin skill/agent specs', () => {
+    it('exposes 3 valid GroupRoom templates, 3 ScenarioProfiles, and 7 v4 builtin roster specs', () => {
       assert.equal(BUILTIN_SKILL_SPECS.length, 3);
-      assert.equal(BUILTIN_ROSTER_PRESETS.length, 5);
+      assert.equal(BUILTIN_ROSTER_PRESETS.length, 7);
+      assert.equal(BUILTIN_SCENARIO_PROFILES.length, 3);
       assert.equal(BUILTIN_ROOM_TEMPLATES.length, 3);
+
+      assert.deepEqual(
+        BUILTIN_ROSTER_PRESETS.map((p) => [p.id, p.monogram, p.domain, p.canDelegate]),
+        [
+          ['preset_main_planner', 'MP', 'engineering', true],
+          ['preset_architect', 'AR', 'engineering', false],
+          ['preset_backend_executor', 'BE', 'engineering', false],
+          ['preset_frontend_executor', 'FE', 'engineering', false],
+          ['preset_code_reviewer', 'SR', 'engineering', false],
+          ['preset_product_strategist', 'PM', 'office', true],
+          ['preset_data_compliance', 'DA', 'office', false],
+        ],
+      );
 
       const templates = initializer.getRoomTemplates();
       assert.deepEqual(
@@ -678,41 +736,72 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
         firstBoot.createdSkillIds.slice().sort(),
         ['builtin_skill_code_review', 'builtin_skill_grilling', 'builtin_skill_tdd'],
       );
-      assert.equal(firstBoot.createdAgentIds.length, 5);
+      assert.equal(firstBoot.createdAgentIds.length, 7);
       assert.equal(firstBoot.updatedAgentIds.length, 0);
-      assert.equal(firstBoot.agents.length, 5);
+      assert.equal(firstBoot.agents.length, 7);
       for (const agent of firstBoot.agents) {
         assert.equal(agent.isBuiltinPreset, true);
         assert.equal(agent.enabled, false);
         assert.equal(agent.model, null);
       }
 
+      // All 3 ScenarioProfiles seeded idempotently with 0 events
+      const scenarios = store.repos.scenarioProfiles.list();
+      assert.equal(scenarios.length, 3);
+      assert.equal(scenarios.every((s) => s.isBuiltin), true);
+
       // Critical Wave 1 invariant: boot initialization emits ZERO EventBus events
       assert.equal(eventBus.getLatestSeqId(), 0);
       assert.equal(eventBus.listEventsAfter(0).events.length, 0);
 
-      // Marker file exists with 0600 mode
+      // Both v1 and v4 marker files exist with 0600 mode
       const markerPath = path.join(statePaths.stateDir, PRESETS_INITIALIZED_MARKER_FILENAME);
+      const v4MarkerPath = path.join(statePaths.stateDir, PRESETS_V4_INITIALIZED_MARKER_FILENAME);
       assert.equal(fs.existsSync(markerPath), true);
+      assert.equal(fs.existsSync(v4MarkerPath), true);
       if (isPosixPlatform()) {
         assert.equal(getPosixMode(markerPath), PRIVATE_FILE_MODE);
+        assert.equal(getPosixMode(v4MarkerPath), PRIVATE_FILE_MODE);
       }
 
       // User deletes one preset agent; subsequent startup MUST NOT resurrect it or emit events
-      rosterService.deleteAgent('preset_test_expert', { emitEvents: false });
+      rosterService.deleteAgent('preset_data_compliance', { emitEvents: false });
       const secondBoot = await initializer.initializeOnStartup(zeroDoctor);
       assert.equal(secondBoot.initialized, false);
       assert.equal(secondBoot.createdSkillIds.length, 0);
       assert.equal(secondBoot.createdAgentIds.length, 0);
-      assert.equal(rosterService.listAgents().length, 4);
+      assert.equal(rosterService.listAgents().length, 6);
       assert.equal(eventBus.getLatestSeqId(), 0);
 
       // Explicit initialize() restores ONLY the missing preset and publishes events
       const explicitInit = await initializer.initialize(zeroDoctor);
       assert.equal(explicitInit.initialized, true);
-      assert.deepEqual(explicitInit.createdAgentIds, ['preset_test_expert']);
+      assert.deepEqual(explicitInit.createdAgentIds, ['preset_data_compliance']);
       assert.equal(explicitInit.updatedAgentIds.length, 0);
-      assert.equal(explicitInit.skippedAgentIds.length, 4);
+      assert.equal(explicitInit.skippedAgentIds.length, 6);
+
+      // rebindDisabledPresets binds newly created presets with 0 events when emitEvents: false
+      const seqBeforeRebind = eventBus.getLatestSeqId();
+      const readyDoctor = makeDoctorReport([
+        {
+          adapterId: 'claude-code',
+          installed: true,
+          authStatus: 'authenticated',
+          availableModels: ['claude-sonnet-4-5'],
+        },
+        { adapterId: 'codex', installed: false, authStatus: 'unknown' },
+        { adapterId: 'opencode', installed: false, authStatus: 'unknown' },
+        { adapterId: 'pi', installed: false, authStatus: 'unknown' },
+      ]);
+      const reboundRes = await initializer.rebindDisabledPresets(readyDoctor, {
+        targetAgentIds: ['preset_data_compliance'],
+        emitEvents: false,
+      });
+      assert.deepEqual(reboundRes.updatedAgentIds, ['preset_data_compliance']);
+      assert.equal(rosterService.getAgent('preset_data_compliance').enabled, true);
+      assert.equal(rosterService.getAgent('preset_data_compliance').adapterId, 'claude-code');
+      assert.equal(rosterService.getAgent('preset_main_planner').enabled, false);
+      assert.equal(eventBus.getLatestSeqId(), seqBeforeRebind);
 
       const events = eventBus.listEventsAfter(0).events;
       assert.deepEqual(
@@ -722,6 +811,97 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
       for (const env of events) {
         M3DomainEventSchema.parse({ event_type: env.event_type, payload: env.payload });
       }
+    });
+
+    it('upgrades v1 DB safely via presets_v4_initialized.json and decoupled ScenarioProfile seeding', async () => {
+      // Simulate pre-existing M0/v1 state: v1 marker present, v4 marker absent,
+      // custom Main Planner + legacy preset_test_expert, user deleted preset_backend_executor, 0 scenarios.
+      fs.writeFileSync(
+        path.join(statePaths.stateDir, PRESETS_INITIALIZED_MARKER_FILENAME),
+        JSON.stringify({ version: 1, initializedAt: '2026-11-01T00:00:00.000Z' }),
+        { mode: 0o600 },
+      );
+      rosterService.createAgent(
+        { displayName: 'Legacy Custom Planner', adapterId: 'claude-code' },
+        { id: 'preset_main_planner', isBuiltinPreset: true, emitEvents: false },
+      );
+      rosterService.createAgent(
+        { displayName: 'Test Expert', adapterId: 'pi' },
+        { id: 'preset_test_expert', isBuiltinPreset: true, emitEvents: false },
+      );
+
+      const zeroDoctor = makeDoctorReport([
+        { adapterId: 'claude-code', installed: false, authStatus: 'unknown' },
+        { adapterId: 'codex', installed: false, authStatus: 'unknown' },
+        { adapterId: 'opencode', installed: false, authStatus: 'unknown' },
+        { adapterId: 'pi', installed: false, authStatus: 'unknown' },
+      ]);
+
+      const upgradeBoot = await initializer.initializeOnStartup(zeroDoctor);
+      assert.equal(upgradeBoot.initialized, true);
+      assert.deepEqual(
+        upgradeBoot.createdAgentIds.slice().sort(),
+        ['preset_architect', 'preset_data_compliance', 'preset_product_strategist'],
+      );
+      assert.equal(eventBus.getLatestSeqId(), 0);
+
+      // Existing user edits and legacy preset_test_expert preserved; deleted v1 preset not resurrected
+      assert.equal(rosterService.getAgent('preset_main_planner').displayName, 'Legacy Custom Planner');
+      assert.equal(rosterService.getAgent('preset_test_expert').displayName, 'Test Expert');
+      assert.equal(store.repos.rosterAgents.findById('preset_backend_executor'), null);
+
+      // All 3 ScenarioProfiles seeded decoupled from v1 marker
+      assert.equal(store.repos.scenarioProfiles.list().length, 3);
+
+      // User deletes a v4 role & customizes a scenario; subsequent startup respects both!
+      rosterService.deleteAgent('preset_data_compliance', { emitEvents: false });
+      store.repos.scenarioProfiles.update('scenario_code_audit_fix', {
+        description: 'User custom scenario description',
+      });
+      // Even if one scenario was deleted, it gets re-seeded decoupled from markers without resurrecting deleted roles
+      store.repos.scenarioProfiles.delete('scenario_office_doc_review');
+
+      const nextBoot = await initializer.initializeOnStartup(zeroDoctor);
+      assert.equal(nextBoot.initialized, false);
+      assert.equal(store.repos.rosterAgents.findById('preset_data_compliance'), null);
+      assert.equal(store.repos.scenarioProfiles.list().length, 3);
+      assert.equal(
+        store.repos.scenarioProfiles.findById('scenario_code_audit_fix')?.description,
+        'User custom scenario description',
+      );
+      assert.equal(eventBus.getLatestSeqId(), 0);
+    });
+
+    it('keeps Pi available for other presets and repairs a legacy Pi planner only on explicit rebinding', async () => {
+      const pi = { adapterId: 'pi', installed: true, authStatus: 'authenticated' } as const;
+      await initializer.initialize(makeDoctorReport([
+        pi,
+        { adapterId: 'codex', installed: true, authStatus: 'unauthenticated' },
+      ]));
+      const plannerId = 'preset_main_planner';
+      assert.equal(rosterService.getAgent(plannerId).enabled, false);
+      assert.equal(rosterService.getAgent('preset_code_reviewer').adapterId, 'pi');
+      assert.equal(rosterService.getAgent('preset_code_reviewer').enabled, true);
+
+      rosterService.updateAgent(plannerId, {
+        adapterId: 'pi',
+        enabled: true,
+        displayName: 'My planner',
+      });
+      const doctor = makeDoctorReport([
+        pi,
+        { adapterId: 'codex', installed: true, authStatus: 'authenticated', availableModels: ['gpt-5'] },
+      ]);
+      const normalInit = await initializer.initialize(doctor);
+      assert.deepEqual(normalInit.updatedAgentIds, []);
+      assert.equal(rosterService.getAgent(plannerId).adapterId, 'pi');
+
+      const rebind = await initializer.initialize(doctor, { rebindDisabledPresets: true });
+      assert.deepEqual(rebind.updatedAgentIds, [plannerId]);
+      const planner = rosterService.getAgent(plannerId);
+      assert.equal(planner.adapterId, 'codex');
+      assert.equal(planner.enabled, true);
+      assert.equal(planner.displayName, 'My planner');
     });
 
     it('initialize binds authenticated installed adapters, preserves user edits, and serializes concurrent calls safely', async () => {
@@ -759,7 +939,7 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
       await initializer.whenIdle();
 
       assert.equal(resA.initialized, true);
-      assert.equal(resA.createdAgentIds.length, 5);
+      assert.equal(resA.createdAgentIds.length, 7);
       assert.equal(resB.initialized, false);
       assert.equal(resB.createdAgentIds.length, 0);
 
@@ -768,11 +948,21 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
       assert.equal(planner.adapterId, 'codex');
       assert.equal(planner.model, 'gpt-5');
       assert.equal(planner.enabled, true);
+      assert.equal(planner.monogram, 'MP');
+      assert.equal(planner.domain, 'engineering');
+      assert.equal(planner.canDelegate, true);
 
-      // Test Expert prefers ['pi', ...]; pi is installed & authenticated
-      const testExpert = rosterService.getAgent('preset_test_expert');
-      assert.equal(testExpert.adapterId, 'pi');
-      assert.equal(testExpert.enabled, true);
+      // Security Reviewer preserves preset_code_reviewer ID and monogram SR
+      const reviewer = rosterService.getAgent('preset_code_reviewer');
+      assert.equal(reviewer.displayName, 'Security Reviewer');
+      assert.equal(reviewer.monogram, 'SR');
+      assert.equal(reviewer.adapterId, 'codex');
+      assert.equal(reviewer.enabled, true);
+
+      const pm = rosterService.getAgent('preset_product_strategist');
+      assert.equal(pm.monogram, 'PM');
+      assert.equal(pm.domain, 'office');
+      assert.equal(pm.canDelegate, true);
 
       // User modifies planner displayName and builtin skill SKILL.md
       rosterService.updateAgent('preset_main_planner', {
@@ -786,7 +976,7 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
       const reinit = await initializer.initialize(doctor);
       assert.equal(reinit.initialized, false);
       assert.deepEqual(reinit.updatedAgentIds, []);
-      assert.equal(reinit.skippedAgentIds.length, 5);
+      assert.equal(reinit.skippedAgentIds.length, 7);
 
       const plannerAfter = rosterService.getAgent('preset_main_planner');
       assert.equal(plannerAfter.displayName, 'Custom Chief Architect');

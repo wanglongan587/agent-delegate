@@ -129,6 +129,7 @@ describe('W2-M4 REST API routes + EventBus + GroupRoom end-to-end flow', { timeo
     });
     try {
       assert.ok(bundle !== undefined);
+      await bundle.presets.waitForStartup(5000);
       await bundle.presets.whenIdle();
       const startupEvents = await listEvents(handle);
       assert.equal(startupEvents.length, 0, 'Daemon boot must persist 0 events_log rows');
@@ -611,6 +612,7 @@ process.exit(res.status ?? 1);
 
     try {
       assert.ok(bundle !== undefined);
+      await bundle.presets.waitForStartup(5000);
       await bundle.presets.whenIdle();
 
       const ws = WorkspaceResponseSchema.parse(
@@ -635,13 +637,14 @@ process.exit(res.status ?? 1);
       ).agent;
 
       // Create a skill in skillsIndex
-      const skillDir = path.join(handle.paths.skillsDir, 'tdd');
+      const skillName = 'route-tdd';
+      const skillDir = path.join(handle.paths.skillsDir, skillName);
       fs.mkdirSync(skillDir, { recursive: true });
       const skillMd = path.join(skillDir, 'SKILL.md');
       fs.writeFileSync(skillMd, '# TDD Route Skill\nWrite failing test first.\n', 'utf8');
       const skillTdd = handle.store.repos.skillsIndex.create({
         id: 'sk_route_tdd',
-        name: 'tdd',
+        name: skillName,
         skillMdPath: skillMd,
         source: 'builtin',
       });
@@ -657,9 +660,9 @@ process.exit(res.status ?? 1);
         ).body,
       ).channel;
 
-      // Turn 1: send message with /tdd (no @mention -> L2 router chooses Alice!)
+      // Turn 1: send message with /route-tdd (no @mention -> L2 router chooses Alice!)
       const msg1Res = await m3Api<unknown>(handle, 'POST', `/api/channels/${room.id}/messages`, {
-        content: 'Please implement feature using /tdd',
+        content: `Please implement feature using /${skillName}`,
       });
       assert.equal(msg1Res.status, 201);
       const msg1 = PostChannelMessageResponseSchema.parse(msg1Res.body);
@@ -686,14 +689,14 @@ process.exit(res.status ?? 1);
       const envCheck = JSON.parse(fs.readFileSync(envProbeLog, 'utf8')) as { hasL2Key: boolean };
       assert.equal(envCheck.hasL2Key, false);
 
-      // Verify Turn 1 mounted skill 'tdd' in Alice's sandbox
+      // Verify Turn 1 mounted skill 'route-tdd' in Alice's sandbox
       const aliceSandbox = resolveSandboxDir(
         handle.paths,
         buildGroupSessionId(room.id, agA.id),
       );
-      assert.equal(fs.existsSync(path.join(aliceSandbox, 'skills', 'tdd')), true);
+      assert.equal(fs.existsSync(path.join(aliceSandbox, 'skills', skillName)), true);
 
-      // Turn 2: send message WITHOUT /tdd -> skill 'tdd' MUST unmount from Alice's sandbox
+      // Turn 2: send message WITHOUT /route-tdd -> skill 'route-tdd' MUST unmount from Alice's sandbox
       const msg2Res = await m3Api<unknown>(handle, 'POST', `/api/channels/${room.id}/messages`, {
         content: 'Now summarize without any skill',
       });
@@ -707,7 +710,7 @@ process.exit(res.status ?? 1);
         ).messages;
         return msgs.filter((m) => m.senderType === 'agent').length >= 2;
       });
-      assert.equal(fs.existsSync(path.join(aliceSandbox, 'skills', 'tdd')), false);
+      assert.equal(fs.existsSync(path.join(aliceSandbox, 'skills', skillName)), false);
 
       // AUD-P1-15: Workspace currently has 0 planner channels; handoff with autoCreatePlannerChannel: true creates one!
       const cardRes = await m3Api<unknown>(

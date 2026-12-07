@@ -1,0 +1,34 @@
+{
+  "productName": "Agent Delegate",
+  "version": "0.1.0",
+  "identifier": "dev.agentdelegate.workbench",
+  "build": {
+    "frontendDist": "../../web/dist/client"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Agent Delegate v4",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 768,
+        "minHeight": 640,
+        "theme": null
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/icon.png",
+      "icons/icon.ico"
+    ]
+  }
+}

@@ -1,15 +1,26 @@
 import type {
   AgentMemo,
+  AssetBackupEntry,
+  AssetConflictDetail,
+  AssetSyncRecord,
+  AssetSyncSettings,
   CanonicalAgentEvent,
   Channel,
   ChannelMember,
+  ContextDeliveryReceipt,
+  DiffScope,
   DiscoveredLocalSkill,
   DoctorReport,
+  DriversModelsResponse,
   ExecutionPlan,
   GroupPausedForUserPayload,
   GroupRoutingDecisionPayload,
   GroupTurnStatePayload,
   HealthResponse,
+  McpAssetServer,
+  McpHubServerRuntimeStatus,
+  MemoryAssetBlock,
+  MemoryGuardrailWarning,
   Message,
   PermissionRequestRecord,
   PlanDetailResponse,
@@ -20,12 +31,16 @@ import type {
   RoomTemplate,
   RosterAgent,
   RuntimeStatusResponse,
+  ScenarioProfile,
+  ScopedDiffResponse,
   Skill,
   SkillDetail,
+  SkillMatrixRow,
   SubtaskLogsResponse,
   ToolCategory,
   Workspace,
   WorkspaceMemory,
+  WorkspaceWorktreesResponse,
   WorktreeMergeConflictPayload,
 } from '@agent-delegate/shared';
 import type { ApiClientError } from '../lib/api-client.js';
@@ -33,7 +48,12 @@ import type { WsConnectionStatus } from '../lib/ws-client.js';
 
 export type AuthStatus = 'checking' | 'unauthenticated' | 'authenticated' | 'invalid_token';
 export type ThemeMode = 'dark' | 'light';
+export type ThemePreference = 'system' | 'light' | 'dark';
 export type RightWorkbenchTab = 'dag' | 'stream' | 'diff';
+export type StudioActiveView = 'workspaces' | 'sessions' | 'settings';
+export type SettingsSection = 'scenarios' | 'assets' | 'roster' | 'engines';
+export type SplitActivePane = 'stream' | 'diff';
+export type DiffViewMode = 'unified' | 'split';
 
 export interface ToolCallEntry {
   readonly toolCallId: string;
@@ -109,6 +129,19 @@ export type ApprovePlanOutcome =
   | { readonly ok: true; readonly dirtyWorkingTree: false }
   | { readonly ok: false; readonly dirtyWorkingTree: true; readonly error: ApiClientError };
 
+export interface ComposerAnchor {
+  readonly id: string;
+  readonly filePath: string;
+  readonly lineNo: number;
+  readonly comment: string;
+}
+
+export interface QueuedMessageItem {
+  readonly queueItemId: string;
+  readonly position?: number;
+  readonly preview?: string;
+}
+
 export interface AppStoreSnapshot {
   readonly token: string | null;
   readonly authStatus: AuthStatus;
@@ -116,6 +149,25 @@ export interface AppStoreSnapshot {
   readonly wsStatus: WsConnectionStatus;
   readonly latestSeqId: number;
   readonly theme: ThemeMode;
+  readonly themePreference: ThemePreference;
+  readonly activeView: StudioActiveView;
+  readonly settingsSection: SettingsSection;
+  readonly sidebarCollapsed: boolean;
+  readonly mobileDrawerOpen: boolean;
+  readonly splitActivePane: SplitActivePane;
+  readonly diffPaneCollapsed: boolean;
+  readonly diffPaneExplicitlyCollapsed: boolean;
+  readonly diffPaneWidth: number;
+  readonly scopedDiffsByKey: Readonly<Record<string, ScopedDiffResponse>>;
+  readonly activeDiffScope: DiffScope;
+  readonly activeDiffSnapshotId: string | null;
+  readonly diffViewMode: DiffViewMode;
+  readonly worktreesByWorkspace: Readonly<Record<string, WorkspaceWorktreesResponse>>;
+  readonly worktreeGcOpen: boolean;
+  readonly composerDraft: string;
+  readonly selectedScenarioId: string | null;
+  readonly commandPaletteOpen: boolean;
+  readonly workspaceImportOpen: boolean;
   readonly rightTab: RightWorkbenchTab;
   readonly rightPanelOpen: boolean;
   readonly health: HealthResponse | null;
@@ -124,6 +176,11 @@ export interface AppStoreSnapshot {
   readonly runUsageWatermarks: Readonly<Record<string, RunUsageWatermark>>;
   readonly doctorReport: DoctorReport | null;
   readonly doctorScanning: boolean;
+  readonly driversModels: DriversModelsResponse | null;
+  readonly modelsLoading: boolean;
+  readonly focusedDiffFilePath: string | null;
+  readonly composerAnchors: readonly ComposerAnchor[];
+  readonly directorMode: boolean;
   readonly workspaces: readonly Workspace[];
   readonly selectedWorkspaceId: string | null;
   readonly workspaceMemories: Readonly<Record<string, WorkspaceMemory>>;
@@ -133,6 +190,9 @@ export interface AppStoreSnapshot {
   readonly skillDetails: Readonly<Record<string, SkillDetail>>;
   readonly scannedSkills: readonly DiscoveredLocalSkill[];
   readonly roomTemplates: readonly RoomTemplate[];
+  readonly scenarios: readonly ScenarioProfile[];
+  readonly channelReceipts: Readonly<Record<string, ContextDeliveryReceipt>>;
+  readonly latestReceiptByRunId: Readonly<Record<string, ContextDeliveryReceipt>>;
   readonly pendingPermissions: readonly PermissionRequestRecord[];
   readonly activeRunsByAgentId: Readonly<Record<string, AgentLiveStatus>>;
   readonly notifications: readonly ClientNotification[];
@@ -154,6 +214,10 @@ export interface ChatStoreSnapshot {
     Record<string, { readonly planId: string; readonly subtaskId: string }>
   >;
   readonly activeRunIdsByChannel: Readonly<Record<string, readonly string[]>>;
+  readonly queuedCountByChannel: Readonly<Record<string, number>>;
+  readonly queuedItemsByChannel: Readonly<Record<string, readonly QueuedMessageItem[]>>;
+  readonly consensusCardByChannel: Readonly<Record<string, RequirementCard>>;
+  readonly subtaskDrawerId: string | null;
   readonly loadingChannels: boolean;
   readonly loadingMessages: boolean;
   readonly sendingMessage: boolean;
@@ -174,5 +238,28 @@ export interface PlanStoreSnapshot {
   readonly loadingPlans: boolean;
   readonly loadingPlanDetail: boolean;
   readonly mutatingPlan: boolean;
+  readonly error: string | null;
+}
+
+export interface AssetScenarioStoreSnapshot {
+  readonly skillsMatrix: readonly SkillMatrixRow[];
+  readonly skillsGuardrails: readonly string[];
+  readonly toolSyncSettings: readonly AssetSyncSettings[];
+  readonly mcpServers: readonly McpAssetServer[];
+  readonly mcpStatuses: readonly McpHubServerRuntimeStatus[];
+  readonly mcpSyncRecords: readonly AssetSyncRecord[];
+  readonly memoryBlocks: readonly MemoryAssetBlock[];
+  readonly memorySyncRecords: readonly AssetSyncRecord[];
+  readonly memoryWarnings: readonly MemoryGuardrailWarning[];
+  readonly backups: readonly AssetBackupEntry[];
+  readonly pendingConflicts: readonly AssetConflictDetail[];
+  readonly scenarios: readonly ScenarioProfile[];
+  readonly assetsMounted: boolean;
+  readonly syncStale: boolean;
+  readonly loadingOverview: boolean;
+  readonly loadingMatrix: boolean;
+  readonly loadingBackups: boolean;
+  readonly syncing: boolean;
+  readonly mutating: boolean;
   readonly error: string | null;
 }

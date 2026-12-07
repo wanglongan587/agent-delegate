@@ -215,3 +215,79 @@ export const TERMINAL_DRIVER_RUN_STATUSES = [
 export function isTerminalDriverRunStatus(status: DriverRunStatus): boolean {
   return (TERMINAL_DRIVER_RUN_STATUSES as readonly string[]).includes(status);
 }
+
+export const WORKSPACE_KINDS = ['git', 'folder', 'virtual'] as const;
+export const WorkspaceKindSchema = z.enum(WORKSPACE_KINDS);
+export type WorkspaceKind = z.infer<typeof WorkspaceKindSchema>;
+
+export const ISOLATION_MODES = ['worktree', 'local'] as const;
+export const IsolationModeSchema = z.enum(ISOLATION_MODES);
+export type IsolationMode = z.infer<typeof IsolationModeSchema>;
+
+export const RFC_RULES = ['debate', 'audit', 'roundtable'] as const;
+export const RfcRuleSchema = z.enum(RFC_RULES);
+export type RfcRule = z.infer<typeof RfcRuleSchema>;
+
+export const AGENT_DOMAINS = ['engineering', 'office'] as const;
+export const AgentDomainSchema = z.enum(AGENT_DOMAINS);
+export type AgentDomain = z.infer<typeof AgentDomainSchema>;
+
+export const REASONING_EFFORTS = ['low', 'medium', 'high', 'xhigh'] as const;
+export const ReasoningEffortSchema = z.enum(REASONING_EFFORTS);
+export type ReasoningEffort = z.infer<typeof ReasoningEffortSchema>;
+
+export const NATIVE_AGENT_SOURCES = [
+  'claude-code',
+  'codex',
+  'opencode',
+  'pi',
+  'cursor',
+  'antigravity',
+] as const;
+export const NativeAgentSourceSchema = z.enum(NATIVE_AGENT_SOURCES);
+export type NativeAgentSource = z.infer<typeof NativeAgentSourceSchema>;
+
+export const NATIVE_SESSION_SOURCES = NATIVE_AGENT_SOURCES;
+export const NativeSessionSourceSchema = NativeAgentSourceSchema;
+export type NativeSessionSource = NativeAgentSource;
+
+export const ASSET_TARGET_CLI_IDS = NATIVE_AGENT_SOURCES;
+export const AssetTargetCliIdSchema = z.enum(ASSET_TARGET_CLI_IDS);
+export type AssetTargetCliId = z.infer<typeof AssetTargetCliIdSchema>;
+
+export const NATIVE_SESSION_END_REASONS = [
+  'completed',
+  'interrupted',
+  'error_cascade',
+  'abandoned',
+] as const;
+export const NativeSessionEndReasonSchema = z.enum(NATIVE_SESSION_END_REASONS);
+export type NativeSessionEndReason = z.infer<typeof NativeSessionEndReasonSchema>;
+
+export const RECEIPT_ITEM_STATUSES = ['injected', 'mounted', 'verified_used'] as const;
+export const ReceiptItemStatusSchema = z.enum(RECEIPT_ITEM_STATUSES);
+export type ReceiptItemStatus = z.infer<typeof ReceiptItemStatusSchema>;
+
+export const DIFF_REVIEW_DECISIONS = ['kept', 'reverted'] as const;
+export const DiffReviewDecisionSchema = z.enum(DIFF_REVIEW_DECISIONS);
+export type DiffReviewDecision = z.infer<typeof DiffReviewDecisionSchema>;
+
+export const WORKTREE_SNAPSHOT_STATES = ['active', 'merged', 'abandoned', 'pruned'] as const;
+export const WorktreeSnapshotStateSchema = z.enum(WORKTREE_SNAPSHOT_STATES);
+export type WorktreeSnapshotState = z.infer<typeof WorktreeSnapshotStateSchema>;
+
+export const ASSET_KINDS = ['skill', 'mcp_server', 'memory_block'] as const;
+export const AssetKindSchema = z.enum(ASSET_KINDS);
+export type AssetKind = z.infer<typeof AssetKindSchema>;
+
+export const ASSET_SYNC_MODES = ['manual', 'auto_symlink', 'auto_copy'] as const;
+export const AssetSyncModeSchema = z.enum(ASSET_SYNC_MODES);
+export type AssetSyncMode = z.infer<typeof AssetSyncModeSchema>;
+
+export const ASSET_SYNC_STATUSES = ['synced', 'drifted', 'error'] as const;
+export const AssetSyncStatusSchema = z.enum(ASSET_SYNC_STATUSES);
+export type AssetSyncStatus = z.infer<typeof AssetSyncStatusSchema>;
+
+export const MCP_ASSET_LIFECYCLES = ['stateless', 'session_scoped'] as const;
+export const McpAssetLifecycleSchema = z.enum(MCP_ASSET_LIFECYCLES);
+export type McpAssetLifecycle = z.infer<typeof McpAssetLifecycleSchema>;

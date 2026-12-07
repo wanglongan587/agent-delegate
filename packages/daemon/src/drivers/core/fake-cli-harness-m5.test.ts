@@ -151,6 +151,17 @@ function makeStubPlannerHandlers(calls: Array<{ tool: string; input: unknown }>)
         turnDirective: 'delivery_submitted',
       };
     },
+    async delegateSubtask(input) {
+      calls.push({ tool: 'delegate_subtask', input });
+      return {
+        delegationId: 'del_stub_1',
+        subtaskId: 'st_delegated_1',
+        status: 'pending',
+        assigneeRosterId: input.assigneeRosterId,
+        isolationUsed: input.isolationPreference,
+        summary: `Delegated ${input.title}`,
+      };
+    },
   };
 }
 
@@ -467,6 +478,16 @@ describe('W2-M5 Fake CLI Additive Scenarios & /mcp Client Support', { timeout: 9
               tool: 'submit_final_delivery',
               arguments: { summary: 'Done', verificationNotes: 'All good' },
             },
+            {
+              tool: 'delegate_subtask',
+              arguments: {
+                title: 'Quick task',
+                prompt: 'Do quick task',
+                assigneeRosterId: 'ag_exec_1',
+                allowPaths: ['src/feature.ts'],
+                isolationPreference: 'worktree',
+              },
+            },
           ],
         });
 
@@ -491,6 +512,7 @@ describe('W2-M5 Fake CLI Additive Scenarios & /mcp Client Support', { timeout: 9
           'review_subtask',
           'update_plan_dag',
           'submit_final_delivery',
+          'delegate_subtask',
         ]);
         for (const expectedTool of PLANNER_MCP_TOOL_NAMES) {
           assert.ok(newCalls.includes(expectedTool), `${id} missing ${expectedTool}`);

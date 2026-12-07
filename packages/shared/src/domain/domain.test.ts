@@ -3,9 +3,29 @@ import { describe, it } from 'node:test';
 import { z } from 'zod/v4';
 import {
   ADAPTER_IDS,
+  AGENT_DOMAINS,
+  AgentDomainSchema,
   AgentMemoSchema,
+  ASSET_KINDS,
+  ASSET_SYNC_MODES,
+  ASSET_SYNC_STATUSES,
+  ASSET_TARGET_CLI_IDS,
+  AssetKindSchema,
+  AssetSyncModeSchema,
+  AssetSyncRecordSchema,
+  AssetSyncSettingsSchema,
+  AssetSyncStatusSchema,
+  AssetTargetCliIdSchema,
   ChannelMemberSchema,
   ChannelSchema,
+  ContextBriefingPayloadSchema,
+  ContextDeliveryReceiptSchema,
+  DIFF_REVIEW_DECISIONS,
+  DiffFileEntrySchema,
+  DiffHunkSchema,
+  DiffReviewDecisionSchema,
+  DiffReviewMarkSchema,
+  DiffScopeSchema,
   DirectorInstructionSchema,
   EntityIdSchema,
   EphemeralAgentSchema,
@@ -14,6 +34,8 @@ import {
   GroupRoomSchema,
   GroupRoutingDecisionSchema,
   IntegrationWorktreeSchema,
+  ISOLATION_MODES,
+  IsolationModeSchema,
   IsoDateTimeSchema,
   IsoTimestampSchema,
   isSafeNativeSessionId,
@@ -21,31 +43,72 @@ import {
   isTerminalDriverRunStatus,
   isValidIsoTimestamp,
   isValidRelativeAllowPath,
+  MCP_ASSET_LIFECYCLES,
+  McpAssetLifecycleSchema,
+  McpAssetServerSchema,
   McpServerRefSchema,
+  MemoryAssetBlockSchema,
+  MessageChangedFileRefSchema,
+  MessageMetadataSchema,
   MessageSchema,
+  NATIVE_AGENT_SOURCES,
+  NATIVE_SESSION_END_REASONS,
+  NATIVE_SESSION_SCAN_DIAGNOSTIC_LEVELS,
+  NATIVE_SESSION_SOURCES,
+  NATIVE_SESSION_STORAGE_KINDS,
+  NativeAgentSourceSchema,
+  NativeSessionBranchSchema,
+  NativeSessionEndReasonSchema,
+  NativeSessionScanDiagnosticLevelSchema,
+  NativeSessionScanDiagnosticSchema,
+  NativeSessionSourceSchema,
+  NativeSessionStorageKindSchema,
+  NativeSessionSummarySchema,
   normalizeAllowPath,
+  NormalizedSessionNodeSchema,
   parseSafeNativeSessionId,
   PermissionRequestSchema,
   PlannerChannelSchema,
   PlannerSchema,
   ProcessRunRecordSchema,
+  REASONING_EFFORTS,
+  RebuttalTargetSchema,
+  RECEIPT_ITEM_STATUSES,
+  ReasoningEffortSchema,
+  ReceiptItemStatusSchema,
+  ReceiptMcpItemSchema,
+  ReceiptMemoryItemSchema,
+  ReceiptSkillItemSchema,
   RelativeAllowPathSchema,
   RepoRelativeAllowPathSchema,
   RequirementCardSchema,
+  RFC_RULES,
+  RfcRuleSchema,
   ROOM_MODES,
   RoomAgentSessionSchema,
   RosterAgentSchema,
   SafeCliSessionIdSchema,
   SafeNativeSessionIdSchema,
   SafeSessionIdSchema,
+  ScenarioMcpMountSchema,
+  ScenarioProfileSchema,
+  ScenarioRoleSkillGrantSchema,
+  ScopedDiffResponseSchema,
   SkillSchema,
   StreamableHttpMcpServerRefSchema,
   SubtaskRunSchema,
   SubtaskSchema,
   SubtaskWorktreeSchema,
   TRUST_MODES,
+  TurnFsSnapshotSchema,
+  WORKSPACE_KINDS,
+  WORKTREE_SNAPSHOT_STATES,
+  WorkspaceKindSchema,
   WorkspaceMemorySchema,
   WorkspaceSchema,
+  WorktreeSnapshotSchema,
+  WorktreeSnapshotStateSchema,
+  WorkTraceStepMetadataSchema,
 } from './index.js';
 
 const NOW = '2026-11-26T09:00:00.000Z';
@@ -1084,6 +1147,732 @@ describe('All 17 GLOSSARY.md Domain Models & Relational Bridge Schemas', () => {
         updatedAt: NOW,
       }).success,
       false,
+    );
+  });
+});
+
+describe('v4 Unified Workbench Domain Contracts & Enums', () => {
+  it('validates all authoritative v4 enums and backward-compatible defaults on Workspace, RosterAgent, Channel & ProcessRunRecord', () => {
+    assert.deepEqual(WORKSPACE_KINDS, ['git', 'folder', 'virtual']);
+    assert.deepEqual(ISOLATION_MODES, ['worktree', 'local']);
+    assert.deepEqual(RFC_RULES, ['debate', 'audit', 'roundtable']);
+    assert.deepEqual(AGENT_DOMAINS, ['engineering', 'office']);
+    assert.deepEqual(REASONING_EFFORTS, ['low', 'medium', 'high', 'xhigh']);
+    assert.deepEqual(NATIVE_AGENT_SOURCES, [
+      'claude-code',
+      'codex',
+      'opencode',
+      'pi',
+      'cursor',
+      'antigravity',
+    ]);
+    assert.deepEqual(NATIVE_SESSION_SOURCES, NATIVE_AGENT_SOURCES);
+    assert.deepEqual(ASSET_TARGET_CLI_IDS, NATIVE_AGENT_SOURCES);
+    assert.deepEqual(NATIVE_SESSION_END_REASONS, [
+      'completed',
+      'interrupted',
+      'error_cascade',
+      'abandoned',
+    ]);
+    assert.deepEqual(RECEIPT_ITEM_STATUSES, ['injected', 'mounted', 'verified_used']);
+    assert.deepEqual(DIFF_REVIEW_DECISIONS, ['kept', 'reverted']);
+    assert.deepEqual(WORKTREE_SNAPSHOT_STATES, ['active', 'merged', 'abandoned', 'pruned']);
+    assert.deepEqual(ASSET_KINDS, ['skill', 'mcp_server', 'memory_block']);
+    assert.deepEqual(ASSET_SYNC_MODES, ['manual', 'auto_symlink', 'auto_copy']);
+    assert.deepEqual(ASSET_SYNC_STATUSES, ['synced', 'drifted', 'error']);
+    assert.deepEqual(MCP_ASSET_LIFECYCLES, ['stateless', 'session_scoped']);
+
+    for (const k of WORKSPACE_KINDS) assert.equal(WorkspaceKindSchema.parse(k), k);
+    for (const m of ISOLATION_MODES) assert.equal(IsolationModeSchema.parse(m), m);
+    for (const r of RFC_RULES) assert.equal(RfcRuleSchema.parse(r), r);
+    for (const d of AGENT_DOMAINS) assert.equal(AgentDomainSchema.parse(d), d);
+    for (const e of REASONING_EFFORTS) assert.equal(ReasoningEffortSchema.parse(e), e);
+    for (const s of NATIVE_AGENT_SOURCES) {
+      assert.equal(NativeAgentSourceSchema.parse(s), s);
+      assert.equal(NativeSessionSourceSchema.parse(s), s);
+      assert.equal(AssetTargetCliIdSchema.parse(s), s);
+    }
+    for (const er of NATIVE_SESSION_END_REASONS) {
+      assert.equal(NativeSessionEndReasonSchema.parse(er), er);
+    }
+    for (const rs of RECEIPT_ITEM_STATUSES) assert.equal(ReceiptItemStatusSchema.parse(rs), rs);
+    for (const dd of DIFF_REVIEW_DECISIONS) assert.equal(DiffReviewDecisionSchema.parse(dd), dd);
+    for (const ws of WORKTREE_SNAPSHOT_STATES) assert.equal(WorktreeSnapshotStateSchema.parse(ws), ws);
+    for (const ak of ASSET_KINDS) assert.equal(AssetKindSchema.parse(ak), ak);
+    for (const sm of ASSET_SYNC_MODES) assert.equal(AssetSyncModeSchema.parse(sm), sm);
+    for (const ss of ASSET_SYNC_STATUSES) assert.equal(AssetSyncStatusSchema.parse(ss), ss);
+    for (const lc of MCP_ASSET_LIFECYCLES) assert.equal(McpAssetLifecycleSchema.parse(lc), lc);
+
+    const folderWs = WorkspaceSchema.parse({
+      id: 'ws_folder',
+      name: 'Q4 Office Docs',
+      kind: 'folder',
+      repoPath: 'D:\\docs\\q4',
+      defaultBranch: null,
+      worktreeInitHook: null,
+      worktreeInclude: ['.env.local'],
+      memoryPath: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    assert.equal(folderWs.kind, 'folder');
+    assert.deepEqual(folderWs.worktreeInclude, ['.env.local']);
+
+    const agent = RosterAgentSchema.parse({
+      id: 'preset_main_planner',
+      displayName: 'Main Planner',
+      avatar: null,
+      monogram: 'MP',
+      domain: 'office',
+      canDelegate: true,
+      adapterId: 'codex',
+      model: 'gpt-5-codex',
+      reasoningEffort: 'xhigh',
+      memoPath: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    assert.equal(agent.monogram, 'MP');
+    assert.equal(agent.domain, 'office');
+    assert.equal(agent.canDelegate, true);
+    assert.equal(agent.reasoningEffort, 'xhigh');
+    assert.equal(RosterAgentSchema.safeParse({ ...agent, monogram: 'TOOLONG' }).success, false);
+
+    const ch = ChannelSchema.parse({
+      id: 'ch_rfc_1',
+      workspaceId: 'ws_folder',
+      type: 'group',
+      title: 'Architecture RFC',
+      scenarioPrompt: null,
+      templateId: null,
+      pinned: true,
+      activeScenarioId: 'scen_1',
+      isolationMode: 'local',
+      rfcRule: 'audit',
+      defaultRoleId: 'preset_main_planner',
+      sessionModelOverride: 'claude-opus-4-5',
+      sessionEffortOverride: 'xhigh',
+      autoApprovePlans: true,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    assert.equal(ch.pinned, true);
+    assert.equal(ch.isolationMode, 'local');
+    assert.equal(ch.rfcRule, 'audit');
+    assert.equal(ch.sessionEffortOverride, 'xhigh');
+    assert.equal(ch.autoApprovePlans, true);
+
+    const member = ChannelMemberSchema.parse({
+      channelId: 'ch_rfc_1',
+      rosterAgentId: 'preset_main_planner',
+      roleInRoom: 'Reviewer',
+      stanceRole: 'Proponent',
+      addedAt: NOW,
+    });
+    assert.equal(member.stanceRole, 'Proponent');
+
+    const receipt = ContextDeliveryReceiptSchema.parse({
+      runId: 'prun_1',
+      workspaceId: 'ws_folder',
+      channelId: 'ch_rfc_1',
+      roleId: 'preset_main_planner',
+      adapterId: 'claude-code',
+      model: 'claude-sonnet-4-5',
+      effort: 'high',
+      isolationMode: 'worktree',
+      overlayDir: 'C:\\state\\sessions\\ses_1',
+      claudeConfigDir: 'C:\\state\\sessions\\ses_1\\claude-config',
+      scenarioProfileId: 'scen_1',
+      memoryBlocks: [
+        {
+          blockId: 'mem_1',
+          name: 'repo-rules',
+          title: 'Repo Rules',
+          bytes: 512,
+          status: 'injected',
+        },
+      ],
+      skills: [
+        {
+          skillId: 'skill_1',
+          name: 'tdd',
+          status: 'verified_used',
+          verifiedAt: NOW,
+        },
+      ],
+      mcps: [
+        {
+          mcpServerId: 'mcp_1',
+          name: 'github',
+          enabledTools: ['get_issue'],
+          status: 'mounted',
+        },
+      ],
+      worktreePath: null,
+      snapshotId: null,
+      generatedAt: NOW,
+      updatedAt: NOW,
+    });
+    assert.equal(receipt.skills[0]?.status, 'verified_used');
+    assert.equal(receipt.mcps[0]?.verifiedAt, null);
+
+    const procWithReceipt = ProcessRunRecordSchema.parse({
+      id: 'prun_1',
+      backend: 'process_group',
+      status: 'completed',
+      pid: 100,
+      pgid: null,
+      bootId: null,
+      processStartTicks: null,
+      systemdUnit: null,
+      command: ['claude', '-p', 'hi'],
+      cwd: 'D:\\repo',
+      logPath: 'D:\\state\\logs\\prun_1\\agent.jsonl',
+      stderrPath: 'D:\\state\\logs\\prun_1\\stderr.log',
+      stopRequested: false,
+      exitCode: 0,
+      signal: null,
+      startedAt: NOW,
+      finishedAt: NOW,
+      contextReceipt: receipt,
+    });
+    assert.equal(procWithReceipt.contextReceipt?.runId, 'prun_1');
+  });
+
+  it('validates ScenarioProfile, Asset Hub, NativeSession, Diff & Receipt schemas', () => {
+    const mcpMount = ScenarioMcpMountSchema.parse({
+      mcpServerId: 'mcp_1',
+      name: 'docs',
+      enabledTools: ['search_docs'],
+    });
+    const skillGrantAll = ScenarioRoleSkillGrantSchema.parse({
+      roleId: 'ALL',
+      skillIds: ['skill_1'],
+    });
+    assert.equal(skillGrantAll.roleId, 'ALL');
+
+    const scenario = ScenarioProfileSchema.parse({
+      id: 'scen_1',
+      name: 'Bug Triage',
+      description: 'Focused triage setup',
+      workspaceId: null,
+      preferredDomain: 'engineering',
+      defaultRoleId: 'preset_main_planner',
+      memoryBlockIds: ['mem_1'],
+      mcpMounts: [mcpMount],
+      roleSkillGrants: [skillGrantAll],
+      isolationMode: 'worktree',
+      modelOverride: null,
+      effortOverride: 'xhigh',
+      autoApprovePlans: false,
+      isBuiltin: true,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    assert.equal(scenario.mcpMounts.length, 1);
+
+    const mcpServer = McpAssetServerSchema.parse({
+      id: 'mcp_1',
+      name: 'filesystem',
+      transport: 'stdio',
+      command: 'npx',
+      args: ['-y', '@modelcontextprotocol/server-filesystem'],
+      url: null,
+      envKeys: ['FS_ROOT'],
+      bearerTokenEnvVar: null,
+      lifecycle: 'session_scoped',
+      scope: 'global',
+      enabled: true,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    assert.equal(mcpServer.lifecycle, 'session_scoped');
+
+    const memBlock = MemoryAssetBlockSchema.parse({
+      id: 'mem_1',
+      name: 'style-guide',
+      title: 'Style Guide',
+      scope: 'workspace',
+      targetId: 'ws_1',
+      contentMd: '# Rules',
+      priority: 10,
+      enabled: true,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    assert.equal(memBlock.priority, 10);
+
+    const syncRecord = AssetSyncRecordSchema.parse({
+      id: 'sync_1',
+      assetKind: 'skill',
+      assetId: 'skill_1',
+      targetCli: 'cursor',
+      targetPath: 'C:\\Users\\dev\\.cursor\\skills\\tdd',
+      syncMode: 'auto_symlink',
+      status: 'synced',
+      lastSyncedSha256: 'abc123',
+      lastSyncedAt: NOW,
+      errorMessage: null,
+    });
+    assert.equal(syncRecord.targetCli, 'cursor');
+
+    const syncSettings = AssetSyncSettingsSchema.parse({
+      targetCli: 'antigravity',
+      autoSyncSkills: true,
+      autoSyncMcp: false,
+      autoSyncMemory: true,
+      updatedAt: NOW,
+    });
+    assert.equal(syncSettings.targetCli, 'antigravity');
+
+    const nativeSummary = NativeSessionSummarySchema.parse({
+      id: 'ns_1',
+      source: 'codex',
+      nativeSessionId: '019a-session',
+      title: 'Fix Windows process tree',
+      cwd: 'D:\\project\\agent-delegate',
+      projectName: 'agent-delegate',
+      branch: 'main',
+      model: 'gpt-5-codex',
+      turnCount: 6,
+      endReason: 'completed',
+      supportsNativeResume: true,
+      resumeDisabledReason: null,
+      transcriptExcerpt: 'Fixed taskkill tree cleanup.',
+      filePath: 'C:\\Users\\dev\\.codex\\sessions\\2026\\session.jsonl.zst',
+      fileMtimeMs: 1764000000000,
+      indexedAt: NOW,
+    });
+    assert.equal(nativeSummary.source, 'codex');
+
+    const node = NormalizedSessionNodeSchema.parse({
+      nodeId: 'node_1',
+      parentNodeId: null,
+      role: 'assistant',
+      text: 'Checking logs',
+      toolName: 'Read',
+      toolCategory: 'read',
+      timestamp: NOW,
+    });
+    assert.equal(node.isBranchHead, false);
+    assert.equal(node.redactedZdr, false);
+
+    const briefing = ContextBriefingPayloadSchema.parse({
+      sourceSessionId: 'ns_1',
+      source: 'claude-code',
+      title: 'Handoff Briefing',
+      goalSummary: 'Complete M0 shared contracts',
+      modifiedFiles: ['packages/shared/src/domain/enums.ts'],
+      inspectedFiles: ['SPEC.md'],
+      keyConclusions: ['Keep pure ES2023'],
+      stopReason: 'interrupted',
+      stopReasonDetail: 'User paused turn',
+      gitStatusHint: '2 files modified',
+      byteLength: 1024,
+      markdown: '# Briefing\n...',
+      generatedAt: NOW,
+    });
+    assert.equal(briefing.byteLength, 1024);
+
+    // DiffScope validation
+    for (const validScope of ['last_turn', 'all_plan', 'working_tree', 'role:BE', 'role:MP_1']) {
+      assert.equal(DiffScopeSchema.parse(validScope), validScope);
+    }
+    for (const badScope of ['role:', 'role:way_too_long_role_code_here', 'unknown_scope', 'role:a/b']) {
+      assert.equal(DiffScopeSchema.safeParse(badScope).success, false);
+    }
+
+    const turnSnap = TurnFsSnapshotSchema.parse({
+      id: 'tsnap_1',
+      workspaceId: 'ws_1',
+      channelId: 'ch_1',
+      runId: 'run_1',
+      roleCode: 'BE',
+      kind: 'folder_snapshot',
+      treeOid: null,
+      backupDir: 'D:\\state\\folder-snapshots\\tsnap_1',
+      rolledBackAt: null,
+      createdAt: NOW,
+    });
+    assert.equal(turnSnap.baselineManifestJson, '[]');
+
+    const wtSnap = WorktreeSnapshotSchema.parse({
+      id: 'wts_1',
+      workspaceId: 'ws_1',
+      planId: 'plan_1',
+      channelId: null,
+      worktreePath: 'D:\\state\\worktrees\\wts_1',
+      baseCommit: 'deadbeef',
+      headCommit: 'cafebabe',
+      snapshotRef: 'refs/delegate/snapshots/wts_1',
+      branchName: null,
+      state: 'active',
+      lastUsedAt: NOW,
+      createdAt: NOW,
+    });
+    assert.equal(wtSnap.state, 'active');
+
+    const mark = DiffReviewMarkSchema.parse({
+      id: 'mark_1',
+      workspaceId: 'ws_1',
+      diffScope: 'role:BE',
+      filePath: 'src/index.ts',
+      hunkKey: 'hunk_0',
+      decision: 'kept',
+      undoPayloadJson: null,
+      updatedAt: NOW,
+    });
+    assert.equal(mark.decision, 'kept');
+
+    const hunk = DiffHunkSchema.parse({
+      hunkKey: 'hunk_0',
+      oldStart: 1,
+      oldLines: 2,
+      newStart: 1,
+      newLines: 3,
+      header: '@@ -1,2 +1,3 @@',
+      lines: [
+        { kind: 'context', oldLineNo: 1, newLineNo: 1, content: 'const a = 1;' },
+        { kind: 'add', oldLineNo: null, newLineNo: 2, content: 'const b = 2;' },
+      ],
+    });
+    const fileEntry = DiffFileEntrySchema.parse({
+      filePath: 'src/index.ts',
+      status: 'modified',
+      oldPath: null,
+      additions: 1,
+      deletions: 0,
+      hunks: [hunk],
+    });
+    const scopedDiff = ScopedDiffResponseSchema.parse({
+      workspaceId: 'ws_1',
+      workspaceKind: 'git',
+      scope: 'last_turn',
+      scopeLabel: 'Last Turn',
+      totalAdditions: 1,
+      totalDeletions: 0,
+      files: [fileEntry],
+      generatedAt: NOW,
+    });
+    assert.equal(scopedDiff.files[0]?.fileDecision, null);
+    assert.equal(ReceiptMemoryItemSchema.safeParse({
+      blockId: 'mem_1',
+      name: 'n',
+      title: 't',
+      bytes: -1,
+      status: 'injected',
+    }).success, false);
+    assert.equal(ReceiptSkillItemSchema.parse({
+      skillId: 'sk_1',
+      name: 'tdd',
+      status: 'mounted',
+    }).verifiedAt, null);
+    assert.equal(ReceiptMcpItemSchema.parse({
+      mcpServerId: 'mcp_1',
+      name: 'gh',
+      enabledTools: [],
+      status: 'mounted',
+    }).verifiedAt, null);
+  });
+
+  it('validates M2 MessageMetadataSchema extensions while preserving backward compatibility', () => {
+    const legacy = MessageMetadataSchema.parse({
+      mentionedAgentIds: ['agent_1'],
+      runId: 'run_1',
+      adapterId: 'codex',
+      model: 'gpt-5-codex',
+    });
+    assert.equal(legacy.steered, undefined);
+    assert.equal(legacy.rebuttalTarget, undefined);
+
+    const rebuttalTarget = RebuttalTargetSchema.parse({
+      author: 'Blue Architect',
+      quote: 'Use single-process SQLite.',
+      messageId: 42,
+    });
+    const traceStep = WorkTraceStepMetadataSchema.parse({
+      kind: 'tool',
+      text: 'Read packages/shared/src/domain/channels.ts',
+    });
+    const changedFile = MessageChangedFileRefSchema.parse({
+      path: 'packages/shared/src/domain/channels.ts',
+      status: 'modified',
+      added: 30,
+      removed: 0,
+      roleCode: 'M2A',
+    });
+
+    const enriched = MessageMetadataSchema.parse({
+      adapterId: 'claude-code',
+      model: 'claude-sonnet-4-5',
+      stanceRole: '红军反方质询',
+      rebuttalTarget,
+      tier: 'tier1',
+      subtaskId: 'sub_1',
+      workTraceSteps: [traceStep],
+      effort: 'high',
+      steered: true,
+      changedFiles: [changedFile],
+    });
+    assert.equal(enriched.stanceRole, '红军反方质询');
+    assert.equal(enriched.rebuttalTarget?.messageId, 42);
+    assert.equal(enriched.tier, 'tier1');
+    assert.equal(enriched.effort, 'high');
+    assert.equal(enriched.steered, true);
+    assert.equal(enriched.changedFiles?.[0]?.status, 'modified');
+
+    assert.equal(MessageMetadataSchema.safeParse({ tier: 'tier3' }).success, false);
+    assert.equal(MessageMetadataSchema.safeParse({ effort: 'ultra' }).success, false);
+    assert.equal(
+      MessageChangedFileRefSchema.safeParse({
+        path: 'a.ts',
+        status: 'renamed',
+        added: 1,
+        removed: 0,
+      }).success,
+      false,
+    );
+    assert.equal(
+      RebuttalTargetSchema.safeParse({ author: '   ', quote: 'x' }).success,
+      false,
+    );
+  });
+
+  it('validates M3 DiffHunk, DiffFileEntry & ScopedDiffResponse extensions while preserving backward compatibility', () => {
+    const minimalHunk = DiffHunkSchema.parse({
+      hunkKey: 'hunk_min',
+      oldStart: 1,
+      oldLines: 1,
+      newStart: 1,
+      newLines: 2,
+      header: '@@ -1,1 +1,2 @@',
+      lines: [{ kind: 'add', oldLineNo: null, newLineNo: 2, content: 'export const x = 1;' }],
+    });
+    assert.equal(minimalHunk.decision, null);
+
+    const minimalFile = DiffFileEntrySchema.parse({
+      filePath: 'assets/logo.png',
+      status: 'added',
+      oldPath: null,
+      additions: 0,
+      deletions: 0,
+      hunks: [],
+    });
+    assert.equal(minimalFile.isBinary, false);
+    assert.equal(minimalFile.tooLarge, false);
+    assert.equal(minimalFile.skippedReason, undefined);
+    assert.equal(minimalFile.fileDecision, null);
+
+    const minimalResp = ScopedDiffResponseSchema.parse({
+      workspaceId: 'ws_1',
+      workspaceKind: 'folder',
+      scope: 'last_turn',
+      scopeLabel: '本轮修订',
+      totalAdditions: 0,
+      totalDeletions: 0,
+      files: [minimalFile],
+      generatedAt: NOW,
+    });
+    assert.deepEqual(minimalResp.availableRoleCodes, []);
+    assert.equal(minimalResp.truncated, false);
+    assert.equal(minimalResp.targetPath, undefined);
+    assert.equal(minimalResp.canApply, undefined);
+
+    const enrichedHunk = DiffHunkSchema.parse({
+      ...minimalHunk,
+      decision: 'reverted',
+    });
+    assert.equal(enrichedHunk.decision, 'reverted');
+
+    const tooLargeFile = DiffFileEntrySchema.parse({
+      filePath: 'data/dump.csv',
+      status: 'modified',
+      oldPath: null,
+      additions: 0,
+      deletions: 0,
+      isBinary: false,
+      tooLarge: true,
+      skippedReason: 'too_large',
+      diskSha256: 'deadbeef',
+      eolChanged: true,
+      trailingNewlineChanged: false,
+      hunks: [enrichedHunk],
+      fileDecision: 'kept',
+    });
+    assert.equal(tooLargeFile.tooLarge, true);
+    assert.equal(tooLargeFile.skippedReason, 'too_large');
+    assert.equal(tooLargeFile.diskSha256, 'deadbeef');
+    assert.equal(tooLargeFile.eolChanged, true);
+    assert.equal(tooLargeFile.trailingNewlineChanged, false);
+    assert.equal(tooLargeFile.fileDecision, 'kept');
+
+    const enrichedResp = ScopedDiffResponseSchema.parse({
+      workspaceId: 'ws_1',
+      workspaceKind: 'git',
+      scope: 'all_plan',
+      scopeLabel: 'All Plan',
+      totalAdditions: 12,
+      totalDeletions: 3,
+      files: [tooLargeFile],
+      generatedAt: NOW,
+      targetPath: 'D:\\state\\worktrees\\integration\\plan_1',
+      availableRoleCodes: ['BE', 'FE'],
+      activePlanId: 'plan_1',
+      planStatus: 'ready_to_merge',
+      targetBranch: 'main',
+      canApply: true,
+      snapshotId: 'wts_1',
+      truncated: true,
+    });
+    assert.equal(enrichedResp.targetPath, 'D:\\state\\worktrees\\integration\\plan_1');
+    assert.deepEqual(enrichedResp.availableRoleCodes, ['BE', 'FE']);
+    assert.equal(enrichedResp.activePlanId, 'plan_1');
+    assert.equal(enrichedResp.planStatus, 'ready_to_merge');
+    assert.equal(enrichedResp.targetBranch, 'main');
+    assert.equal(enrichedResp.canApply, true);
+    assert.equal(enrichedResp.snapshotId, 'wts_1');
+    assert.equal(enrichedResp.truncated, true);
+
+    assert.equal(
+      DiffHunkSchema.safeParse({ ...minimalHunk, decision: 'comment' }).success,
+      false,
+    );
+    assert.equal(
+      DiffFileEntrySchema.safeParse({ ...minimalFile, skippedReason: '   ' }).success,
+      false,
+    );
+    assert.equal(
+      ScopedDiffResponseSchema.safeParse({ ...enrichedResp, planStatus: 'invalid_status' }).success,
+      false,
+    );
+  });
+
+  it('validates M4 NativeSessionStorageKind, NativeSessionBranch, NativeSessionScanDiagnostic & backward-compatible NativeSessionSummary/NormalizedSessionNode extensions', () => {
+    assert.deepEqual(NATIVE_SESSION_STORAGE_KINDS, [
+      'jsonl',
+      'jsonl_zst',
+      'sqlite_ro',
+      'tree_jsonl',
+      'vscdb_ro',
+      'antigravity_ro',
+    ]);
+    for (const kind of NATIVE_SESSION_STORAGE_KINDS) {
+      assert.equal(NativeSessionStorageKindSchema.parse(kind), kind);
+    }
+    assert.equal(NativeSessionStorageKindSchema.safeParse('leveldb').success, false);
+
+    assert.deepEqual(NATIVE_SESSION_SCAN_DIAGNOSTIC_LEVELS, ['info', 'warning']);
+    assert.equal(NativeSessionScanDiagnosticLevelSchema.parse('info'), 'info');
+    assert.equal(NativeSessionScanDiagnosticLevelSchema.parse('warning'), 'warning');
+    assert.equal(NativeSessionScanDiagnosticLevelSchema.safeParse('error').success, false);
+
+    const branch = NativeSessionBranchSchema.parse({
+      branchId: 'leaf_2',
+      label: '分支 2 · 14:22',
+      leafNodeId: 'leaf_2',
+      nodeCount: 12,
+    });
+    assert.equal(branch.isDefault, false);
+    assert.equal(
+      NativeSessionBranchSchema.parse({ ...branch, isDefault: true }).isDefault,
+      true,
+    );
+    assert.equal(
+      NativeSessionBranchSchema.safeParse({ ...branch, branchId: '   ' }).success,
+      false,
+    );
+    assert.equal(
+      NativeSessionBranchSchema.safeParse({ ...branch, nodeCount: -1 }).success,
+      false,
+    );
+
+    const diag = NativeSessionScanDiagnosticSchema.parse({
+      source: 'codex',
+      level: 'warning',
+      path: 'C:\\Users\\dev\\.codex\\state_5.sqlite',
+      code: 'SQLITE_BUSY',
+      message: 'Read-only open skipped locked database.',
+    });
+    assert.equal(diag.source, 'codex');
+    assert.equal(
+      NativeSessionScanDiagnosticSchema.parse({ ...diag, path: null }).path,
+      null,
+    );
+    assert.equal(
+      NativeSessionScanDiagnosticSchema.safeParse({ ...diag, code: '   ' }).success,
+      false,
+    );
+
+    // M0 backward compatibility: omitted M4 fields default cleanly
+    const legacySummary = NativeSessionSummarySchema.parse({
+      id: 'ns_legacy',
+      source: 'claude-code',
+      nativeSessionId: 'ses_legacy',
+      title: 'Legacy Session',
+      cwd: null,
+      projectName: null,
+      branch: null,
+      model: null,
+      turnCount: 3,
+      endReason: 'completed',
+      supportsNativeResume: true,
+      resumeDisabledReason: null,
+      filePath: 'C:\\Users\\dev\\.claude\\projects\\p\\ses_legacy.jsonl',
+      fileMtimeMs: 1764000000000,
+      indexedAt: NOW,
+    });
+    assert.equal(legacySummary.storageKind, undefined);
+    assert.equal(legacySummary.resumeCommandHint, undefined);
+    assert.equal(legacySummary.hasEncryptedReasoning, false);
+    assert.equal(legacySummary.compactionFilteredCount, 0);
+    assert.equal(legacySummary.hasBranching, false);
+
+    // M4 enriched summary
+    const enrichedSummary = NativeSessionSummarySchema.parse({
+      ...legacySummary,
+      source: 'codex',
+      storageKind: 'jsonl_zst',
+      resumeCommandHint: 'codex exec resume ses_legacy',
+      hasEncryptedReasoning: true,
+      compactionFilteredCount: 4,
+      hasBranching: true,
+    });
+    assert.equal(enrichedSummary.storageKind, 'jsonl_zst');
+    assert.equal(enrichedSummary.resumeCommandHint, 'codex exec resume ses_legacy');
+    assert.equal(enrichedSummary.hasEncryptedReasoning, true);
+    assert.equal(enrichedSummary.compactionFilteredCount, 4);
+    assert.equal(enrichedSummary.hasBranching, true);
+    assert.equal(
+      NativeSessionSummarySchema.safeParse({
+        ...legacySummary,
+        compactionFilteredCount: -1,
+      }).success,
+      false,
+    );
+
+    // M0 backward compatibility on NormalizedSessionNodeSchema
+    const legacyNode = NormalizedSessionNodeSchema.parse({
+      nodeId: 'n_1',
+      parentNodeId: null,
+      role: 'tool',
+      text: 'Ran tests',
+      toolName: 'Bash',
+      toolCategory: 'bash',
+      timestamp: NOW,
+    });
+    assert.equal(legacyNode.interrupted, false);
+    assert.equal(legacyNode.rawToolCommand, undefined);
+
+    const enrichedNode = NormalizedSessionNodeSchema.parse({
+      ...legacyNode,
+      interrupted: true,
+      rawToolCommand: 'pnpm --filter @agent-delegate/shared test',
+    });
+    assert.equal(enrichedNode.interrupted, true);
+    assert.equal(enrichedNode.rawToolCommand, 'pnpm --filter @agent-delegate/shared test');
+    assert.equal(
+      NormalizedSessionNodeSchema.parse({ ...legacyNode, rawToolCommand: null }).rawToolCommand,
+      null,
     );
   });
 });

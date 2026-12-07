@@ -248,4 +248,116 @@ describe('opencode-sse-mapper (pure)', () => {
     assert.equal(s2.kind === 'events' && s2.events[0]!.type === 'text_delta' ? s2.events[0]!.delta : '', 'def');
     assert.deepEqual(sDup, { kind: 'ignored' });
   });
+
+  it('AD-10: records message.updated roles and ignores user/system message parts & deltas while preserving assistant and unlabelled parts', () => {
+    const state = createOpenCodeSseMapperState();
+    const sCtx = { ...CTX, state };
+
+    // 1. User message recorded via props.info -> both message.part.updated and message.part.delta ignored
+    assert.deepEqual(
+      mapServeEvent(
+        { type: 'message.updated', properties: { info: { id: 'msg_user_1', sessionID: 'ses_abc', role: 'user' } } },
+        P,
+        sCtx,
+      ),
+      { kind: 'ignored' },
+    );
+    assert.deepEqual(
+      mapServeEvent(
+        {
+          type: 'message.part.updated',
+          properties: { part: { id: 'prt_u1', sessionID: 'ses_abc', messageID: 'msg_user_1', type: 'text', text: '[Planner Wakeup] secret prompt' } },
+        },
+        P,
+        sCtx,
+      ),
+      { kind: 'ignored' },
+    );
+    assert.deepEqual(
+      mapServeEvent(
+        {
+          type: 'message.part.delta',
+          properties: { sessionID: 'ses_abc', messageID: 'msg_user_1', partID: 'prt_u1', field: 'text', delta: 'echoed delta' },
+        },
+        P,
+        sCtx,
+      ),
+      { kind: 'ignored' },
+    );
+    // Even if a subsequent message.part.delta omits messageID, partID -> messageID mapping still suppresses it.
+    assert.deepEqual(
+      mapServeEvent(
+        {
+          type: 'message.part.delta',
+          properties: { sessionID: 'ses_abc', partID: 'prt_u1', field: 'text', delta: 'more user echo' },
+        },
+        P,
+        sCtx,
+      ),
+      { kind: 'ignored' },
+    );
+
+    // 2. System message recorded via flat props -> ignored
+    assert.deepEqual(
+      mapServeEvent({ type: 'message.updated', properties: { id: 'msg_sys_1', sessionID: 'ses_abc', role: 'system' } }, P, sCtx),
+      { kind: 'ignored' },
+    );
+    assert.deepEqual(
+      mapServeEvent(
+        {
+          type: 'message.part.updated',
+          properties: { messageID: 'msg_sys_1', part: { id: 'prt_s1', sessionID: 'ses_abc', type: 'text', text: 'System instructions' } },
+        },
+        P,
+        sCtx,
+      ),
+      { kind: 'ignored' },
+    );
+
+    // 3. Message from a DIFFERENT session is filtered out by sessionMatches even via info.sessionID
+    assert.deepEqual(
+      mapServeEvent(
+        { type: 'message.updated', properties: { info: { id: 'msg_other_sess', sessionID: 'ses_OTHER', role: 'user' } } },
+        P,
+        sCtx,
+      ),
+      { kind: 'ignored' },
+    );
+    assert.equal(state.messageRoles.has('msg_other_sess'), false);
+
+    // 4. Assistant message -> mapped normally
+    assert.deepEqual(
+      mapServeEvent(
+        { type: 'message.updated', properties: { info: { id: 'msg_asst_1', sessionID: 'ses_abc', role: 'assistant' } } },
+        P,
+        sCtx,
+      ),
+      { kind: 'ignored' },
+    );
+    const asstDelta = mapServeEvent(
+      {
+        type: 'message.part.delta',
+        properties: { sessionID: 'ses_abc', messageID: 'msg_asst_1', partID: 'prt_a1', field: 'text', delta: 'QA-REPLY-T0' },
+      },
+      P,
+      sCtx,
+    );
+    assert.equal(asstDelta.kind, 'events');
+    if (asstDelta.kind === 'events') {
+      assert.equal(asstDelta.events[0]!.type, 'text_delta');
+      assert.equal((asstDelta.events[0] as { delta: string }).delta, 'QA-REPLY-T0');
+    }
+
+    // 5. Unknown messageID (no prior message.updated) -> still mapped for backward compatibility
+    const unlabelled = mapServeEvent(
+      {
+        type: 'message.part.updated',
+        properties: { part: { id: 'prt_unk', sessionID: 'ses_abc', messageID: 'msg_unknown', type: 'text', text: 'OK' } },
+      },
+      P,
+      sCtx,
+    );
+    assert.equal(unlabelled.kind, 'events');
+    assert.equal(state.emittedAnyPart, true);
+  });
 });

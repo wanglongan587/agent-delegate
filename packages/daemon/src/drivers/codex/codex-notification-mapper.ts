@@ -1,4 +1,5 @@
 import type { CanonicalAgentEvent, RawLogPointer, ToolCategory } from '@agent-delegate/shared';
+import { toRawLogPointer } from '../_shared/driver-utils.js';
 import { categorizeTool, extractToolTargets } from '../core/tool-categorizer.js';
 import { createCanonicalEvent } from '../core/event-stream.js';
 
@@ -59,7 +60,7 @@ function base(ctx: CodexNotificationContext) {
 
 /** `rawPointer` for every app-server event is the exact stdout frame it came from. */
 export function toRawPointer(frame: RawLogPointer): RawLogPointer {
-  return { filePath: frame.filePath, byteOffset: frame.byteOffset, byteLength: frame.byteLength };
+  return toRawLogPointer(frame);
 }
 
 export type CodexTerminalStatus = 'completed' | 'failed' | 'interrupted';
@@ -380,7 +381,13 @@ export interface CodexParsedApprovalRequest {
   readonly rawInput: Record<string, unknown>;
   readonly requestedPermissions?: Record<string, unknown>;
   readonly permissionCategories?: readonly ToolCategory[];
+  readonly mcpServerName?: string;
+  readonly mcpToolName?: string;
+  readonly mcpElicitationMode?: string;
+  readonly mcpApprovalKind?: string;
 }
+
+export const CODEX_APP_SERVER_MCP_ELICITATION_METHOD = 'mcpServer/elicitation/request';
 
 const CHANGE_ENTRY_PATH_KEYS = [
   'path',
@@ -859,6 +866,54 @@ export function parseCodexServerApprovalRequest(
       rawInput,
       requestedPermissions: permissions,
       permissionCategories,
+    };
+  }
+
+  if (method === CODEX_APP_SERVER_MCP_ELICITATION_METHOD) {
+    const serverName = str(params['serverName']).trim();
+    if (serverName.length === 0) {
+      return null;
+    }
+    const mode = str(params['mode']).trim();
+    const meta = isRecord(params['_meta']) ? params['_meta'] : null;
+    const codexApprovalKind = meta !== null ? str(meta['codex_approval_kind']).trim() : '';
+    const mcpToolName = meta !== null ? str(meta['tool_name']).trim() : '';
+    const toolParams = meta !== null && isRecord(meta['tool_params']) ? meta['tool_params'] : undefined;
+    const toolName =
+      mcpToolName.length > 0
+        ? mcpToolName.startsWith('mcp__')
+          ? mcpToolName
+          : `mcp__${serverName}__${mcpToolName}`
+        : `mcp__${serverName}__elicitation`;
+    const message = str(params['message']).trim();
+    const effectiveReason = message.length > 0 ? message : reason;
+    const rawInput: Record<string, unknown> = {
+      serverName,
+      ...(mode.length > 0 ? { mode } : {}),
+      ...(codexApprovalKind.length > 0 ? { codexApprovalKind } : {}),
+      ...(mcpToolName.length > 0 ? { toolName: mcpToolName } : {}),
+      ...(toolParams !== undefined ? { arguments: toolParams } : {}),
+      ...(typeof params['url'] === 'string' && params['url'].length > 0 ? { url: params['url'] } : {}),
+      ...(typeof params['elicitationId'] === 'string' && params['elicitationId'].length > 0
+        ? { elicitationId: params['elicitationId'] }
+        : {}),
+    };
+    const targetPaths =
+      toolParams !== undefined ? [...extractToolTargets(toolName, toolParams).targetPaths] : [];
+    return {
+      method,
+      threadId,
+      turnId,
+      itemId,
+      toolName,
+      category: 'mcp',
+      reason: effectiveReason,
+      targetPaths,
+      rawInput,
+      mcpServerName: serverName,
+      ...(mcpToolName.length > 0 ? { mcpToolName } : {}),
+      ...(mode.length > 0 ? { mcpElicitationMode: mode } : {}),
+      ...(codexApprovalKind.length > 0 ? { mcpApprovalKind: codexApprovalKind } : {}),
     };
   }
 

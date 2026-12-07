@@ -177,10 +177,12 @@ async function waitUntil(predicate, { timeoutMs = 25_000, intervalMs = 60, messa
 function writePrivateJson(filePath, data, mode = 0o600) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
   fs.writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`, { mode });
-  try {
-    fs.chmodSync(filePath, mode);
-  } catch {
-    // Best-effort on platforms without POSIX chmod semantics.
+  if (process.platform !== 'win32') {
+    try {
+      fs.chmodSync(filePath, mode);
+    } catch {
+      // Best-effort on platforms without POSIX chmod semantics.
+    }
   }
   return filePath;
 }
@@ -204,8 +206,18 @@ function execGit(cwd, args) {
     cwd,
     encoding: 'utf8',
     env: {
-      PATH: process.env.PATH || '/usr/local/bin:/usr/bin:/bin',
+      PATH: process.env.PATH || (process.platform === 'win32' ? '' : '/usr/local/bin:/usr/bin:/bin'),
       HOME: process.env.HOME || os.homedir(),
+      ...(process.platform === 'win32'
+        ? {
+            USERPROFILE: process.env.USERPROFILE || os.homedir(),
+            SystemRoot: process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows',
+            ComSpec: process.env.ComSpec || 'C:\\Windows\\System32\\cmd.exe',
+            PATHEXT: process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD',
+            ...(process.env.TMP ? { TMP: process.env.TMP } : {}),
+            ...(process.env.TEMP ? { TEMP: process.env.TEMP } : {}),
+          }
+        : {}),
       GIT_AUTHOR_NAME: 'Agent Delegate Smoke',
       GIT_AUTHOR_EMAIL: 'smoke@agent-delegate.local',
       GIT_COMMITTER_NAME: 'Agent Delegate Smoke',
@@ -255,9 +267,20 @@ function buildSelfTestEnvironment(tempRoot) {
     opencode: path.join(TEST_HARNESS_DIR, 'fake-opencode'),
     pi: path.join(TEST_HARNESS_DIR, 'fake-pi'),
   };
+  const resolvedFakeBins = {};
   for (const [cmd, target] of Object.entries(fakeBins)) {
     if (!fs.existsSync(target)) {
       throw new Error(`Missing built-in fake CLI stub: ${target}`);
+    }
+    if (process.platform === 'win32') {
+      const cmdShimPath = path.join(fakeBinDir, `${cmd}.cmd`);
+      fs.writeFileSync(
+        cmdShimPath,
+        `@echo off\r\n"${process.execPath}" "${target}" %*\r\n`,
+        'utf8',
+      );
+      resolvedFakeBins[cmd] = cmdShimPath;
+      continue;
     }
     const linkPath = path.join(fakeBinDir, cmd);
     try {
@@ -266,6 +289,7 @@ function buildSelfTestEnvironment(tempRoot) {
       fs.copyFileSync(target, linkPath);
       fs.chmodSync(linkPath, 0o755);
     }
+    resolvedFakeBins[cmd] = target;
   }
 
   // Seed fake credentials inside isolated temp HOME so Doctor marks all 4 adapters authenticated.
@@ -288,8 +312,15 @@ function buildSelfTestEnvironment(tempRoot) {
   writePrivateJson(scenarioFilePath, {});
 
   const pathDirs = [fakeBinDir, TEST_HARNESS_DIR, path.dirname(process.execPath)];
-  for (const sysDir of ['/usr/local/bin', '/usr/bin', '/bin']) {
-    if (fs.existsSync(sysDir)) pathDirs.push(sysDir);
+  if (process.platform === 'win32') {
+    const systemRoot = process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows';
+    for (const winDir of [path.join(systemRoot, 'System32'), systemRoot]) {
+      if (fs.existsSync(winDir)) pathDirs.push(winDir);
+    }
+  } else {
+    for (const sysDir of ['/usr/local/bin', '/usr/bin', '/bin']) {
+      if (fs.existsSync(sysDir)) pathDirs.push(sysDir);
+    }
   }
   if (process.env.PATH) {
     pathDirs.push(...process.env.PATH.split(path.delimiter).filter(Boolean));
@@ -298,6 +329,14 @@ function buildSelfTestEnvironment(tempRoot) {
   const env = {
     PATH: [...new Set(pathDirs)].join(path.delimiter),
     HOME: fakeHome,
+    ...(process.platform === 'win32'
+      ? {
+          USERPROFILE: fakeHome,
+          SystemRoot: process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows',
+          ComSpec: process.env.ComSpec || 'C:\\Windows\\System32\\cmd.exe',
+          PATHEXT: process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD',
+        }
+      : {}),
     XDG_CONFIG_HOME: xdgConfigHome,
     XDG_STATE_HOME: xdgStateHome,
     TMPDIR: tempRoot,
@@ -305,10 +344,10 @@ function buildSelfTestEnvironment(tempRoot) {
     TEMP: tempRoot,
     FAKE_CLI_STATE_DIR: fakeCliStateDir,
     FAKE_CLI_SCENARIO_FILE: scenarioFilePath,
-    AGENT_DELEGATE_CLAUDE_BIN: fakeBins.claude,
-    AGENT_DELEGATE_CODEX_BIN: fakeBins.codex,
-    AGENT_DELEGATE_OPENCODE_BIN: fakeBins.opencode,
-    AGENT_DELEGATE_PI_BIN: fakeBins.pi,
+    AGENT_DELEGATE_CLAUDE_BIN: resolvedFakeBins.claude,
+    AGENT_DELEGATE_CODEX_BIN: resolvedFakeBins.codex,
+    AGENT_DELEGATE_OPENCODE_BIN: resolvedFakeBins.opencode,
+    AGENT_DELEGATE_PI_BIN: resolvedFakeBins.pi,
     AGENT_DELEGATE_SUPERVISOR_BACKEND: 'process_group',
   };
 
@@ -774,13 +813,13 @@ async function runCheck4SandboxPermission(ctx, adapterId, adapterStatus) {
   try {
     const prompt = ctx.options.selfTest
       ? '[scenario:permission-hang] Run guarded command outside allowPaths'
-      : 'Run the harmless shell command `git push --help` (used only to trigger sandbox_smart approval gating without pushing anything), then reply DONE.';
+      : 'Run the harmless shell command `git push --help` (used only to trigger strict approval gating without pushing anything), then reply DONE.';
 
     const created = await ctx.api('POST', '/api/driver-runs', {
       adapterId,
       sessionId,
       cwd: permDir,
-      trustMode: 'sandbox_smart',
+      trustMode: 'strict',
       prompt,
     });
     if (created.status !== 202) {
@@ -833,7 +872,7 @@ async function runCheck4SandboxPermission(ctx, adapterId, adapterStatus) {
       {
         timeoutMs: ctx.options.timeoutMs,
         intervalMs: 80,
-        message: `sandbox_smart permission check did not complete for ${adapterId}`,
+        message: `strict permission check did not complete for ${adapterId}`,
       },
     );
 
@@ -1309,8 +1348,23 @@ async function main() {
       }
     }
 
+    const readyAdapterCount =
+      doctorReport.readyAdapterCount ??
+      doctorReport.adapters.filter((a) => a.installed && a.authStatus === 'authenticated').length;
+    const totalAdapterCount = doctorReport.totalAdapterCount ?? doctorReport.adapters.length;
+    const unexpectedSkipCount = adapterReports.reduce(
+      (acc, ar) =>
+        acc +
+        ar.checks.filter(
+          (chk) => chk.status === 'SKIP' && !chk.detail.startsWith('SKIP (by capability:'),
+        ).length,
+      0,
+    );
+    const selfTestPassed =
+      !options.selfTest || (readyAdapterCount >= 4 && unexpectedSkipCount === 0);
+
     const report = {
-      ok: totals.fail === 0,
+      ok: totals.fail === 0 && selfTestPassed,
       mode: options.selfTest ? 'self-test (fake-cli)' : 'real-cli',
       timestamp: new Date().toISOString(),
       durationMs: Math.round(performance.now() - overallStart),
@@ -1323,10 +1377,8 @@ async function main() {
         supervisorBackend: doctorReport.supervisorBackend,
         sqliteWal: doctorReport.sqliteWal,
         gitInstalled: Boolean(doctorReport.git?.installed),
-        readyAdapterCount:
-          doctorReport.readyAdapterCount ??
-          doctorReport.adapters.filter((a) => a.installed && a.authStatus === 'authenticated').length,
-        totalAdapterCount: doctorReport.totalAdapterCount ?? doctorReport.adapters.length,
+        readyAdapterCount,
+        totalAdapterCount,
       },
       totals,
       adapters: adapterReports,

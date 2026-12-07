@@ -1963,16 +1963,17 @@ describe('F6 & F8: 3-Tier Process Tree Supervisor, Subreaper & Startup Crash Rec
     `;
 
     try {
-      // Defect 1a: Combined Tier 2 (subreaper + setsid grandchild) AND Tier 3 (process_group + DEVNULL subchild)
-      // in a single supervisor -> store.close() -> await supervisor.shutdownAll(150).
-      const d1aDir = path.join(tmp, 'd1a-shutdown-all');
-      fs.mkdirSync(d1aDir, { recursive: true });
-      const d1aPidFile = path.join(d1aDir, 'pids.json');
-      trackedPidFiles.push(d1aPidFile);
-      const d1aScript = path.join(d1aDir, 'run.mjs');
-      fs.writeFileSync(
-        d1aScript,
-        `
+      if (process.platform === 'linux') {
+        // Defect 1a: Combined Tier 2 (subreaper + setsid grandchild) AND Tier 3 (process_group + DEVNULL subchild)
+        // in a single supervisor -> store.close() -> await supervisor.shutdownAll(150).
+        const d1aDir = path.join(tmp, 'd1a-shutdown-all');
+        fs.mkdirSync(d1aDir, { recursive: true });
+        const d1aPidFile = path.join(d1aDir, 'pids.json');
+        trackedPidFiles.push(d1aPidFile);
+        const d1aScript = path.join(d1aDir, 'run.mjs');
+        fs.writeFileSync(
+          d1aScript,
+          `
         import fs from 'node:fs';
         import path from 'node:path';
         import { initializeStateRoot, SqliteStore, ProcessSupervisor } from ${JSON.stringify(daemonEntryUrl)};
@@ -2039,39 +2040,39 @@ describe('F6 & F8: 3-Tier Process Tree Supervisor, Subreaper & Startup Crash Rec
           pids,
         }) + '\\n');
         `,
-        'utf8',
-      );
+          'utf8',
+        );
 
-      const res1a = await runStandaloneScript(d1aScript, d1aDir);
-      assert.equal(res1a.signal, null, `Defect 1a unexpected signal: ${res1a.signal}`);
-      assert.equal(res1a.exitCode, 0, `Defect 1a expected exit 0, got ${res1a.exitCode}; stderr=${res1a.stderr}`);
-      assert.equal(Buffer.byteLength(res1a.stderr, 'utf8'), 0, `Defect 1a stderr must be 0 bytes: ${res1a.stderr}`);
-      const parsed1a = JSON.parse(res1a.stdout.trim()) as {
-        aliveBeforeCount: number;
-        trackedCount: number;
-        activeCount: number;
-        survivingPids: number[];
-        leakedLogFds: string[];
-        pids: number[];
-      };
-      assert.equal(parsed1a.trackedCount, 5);
-      assert.equal(parsed1a.aliveBeforeCount, 5, 'All 5 PIDs (Tier 2 + Tier 3) must be alive before shutdownAll');
-      assert.equal(parsed1a.activeCount, 0, 'shutdownAll() must drain activeHandles to 0 even when DB is closed');
-      assert.deepEqual(parsed1a.survivingPids, [], '100% of Tier 2 + Tier 3 PIDs must already be ESRCH when shutdownAll() resolves');
-      assert.deepEqual(parsed1a.leakedLogFds, [], '0 log FDs may leak after shutdownAll()');
-      for (const pid of parsed1a.pids) {
-        assert.equal(isPidAlive(pid), false, `PID ${pid} must be dead`);
-      }
+        const res1a = await runStandaloneScript(d1aScript, d1aDir);
+        assert.equal(res1a.signal, null, `Defect 1a unexpected signal: ${res1a.signal}`);
+        assert.equal(res1a.exitCode, 0, `Defect 1a expected exit 0, got ${res1a.exitCode}; stderr=${res1a.stderr}`);
+        assert.equal(Buffer.byteLength(res1a.stderr, 'utf8'), 0, `Defect 1a stderr must be 0 bytes: ${res1a.stderr}`);
+        const parsed1a = JSON.parse(res1a.stdout.trim()) as {
+          aliveBeforeCount: number;
+          trackedCount: number;
+          activeCount: number;
+          survivingPids: number[];
+          leakedLogFds: string[];
+          pids: number[];
+        };
+        assert.equal(parsed1a.trackedCount, 5);
+        assert.equal(parsed1a.aliveBeforeCount, 5, 'All 5 PIDs (Tier 2 + Tier 3) must be alive before shutdownAll');
+        assert.equal(parsed1a.activeCount, 0, 'shutdownAll() must drain activeHandles to 0 even when DB is closed');
+        assert.deepEqual(parsed1a.survivingPids, [], '100% of Tier 2 + Tier 3 PIDs must already be ESRCH when shutdownAll() resolves');
+        assert.deepEqual(parsed1a.leakedLogFds, [], '0 log FDs may leak after shutdownAll()');
+        for (const pid of parsed1a.pids) {
+          assert.equal(isPidAlive(pid), false, `PID ${pid} must be dead`);
+        }
 
-      // Defect 1b (Tier 2 subreaper): store.close() -> explicit handle.stop(150)
-      const d1bT2Dir = path.join(tmp, 'd1b-stop-tier2');
-      fs.mkdirSync(d1bT2Dir, { recursive: true });
-      const d1bT2PidFile = path.join(d1bT2Dir, 'pids.json');
-      trackedPidFiles.push(d1bT2PidFile);
-      const d1bT2Script = path.join(d1bT2Dir, 'run.mjs');
-      fs.writeFileSync(
-        d1bT2Script,
-        `
+        // Defect 1b (Tier 2 subreaper): store.close() -> explicit handle.stop(150)
+        const d1bT2Dir = path.join(tmp, 'd1b-stop-tier2');
+        fs.mkdirSync(d1bT2Dir, { recursive: true });
+        const d1bT2PidFile = path.join(d1bT2Dir, 'pids.json');
+        trackedPidFiles.push(d1bT2PidFile);
+        const d1bT2Script = path.join(d1bT2Dir, 'run.mjs');
+        fs.writeFileSync(
+          d1bT2Script,
+          `
         import fs from 'node:fs';
         import path from 'node:path';
         import { initializeStateRoot, SqliteStore, ProcessSupervisor } from ${JSON.stringify(daemonEntryUrl)};
@@ -2127,30 +2128,31 @@ describe('F6 & F8: 3-Tier Process Tree Supervisor, Subreaper & Startup Crash Rec
           pids,
         }) + '\\n');
         `,
-        'utf8',
-      );
+          'utf8',
+        );
 
-      const res1bT2 = await runStandaloneScript(d1bT2Script, d1bT2Dir);
-      assert.equal(res1bT2.signal, null, `Defect 1b Tier 2 unexpected signal: ${res1bT2.signal}`);
-      assert.equal(res1bT2.exitCode, 0, `Defect 1b Tier 2 expected exit 0, got ${res1bT2.exitCode}; stderr=${res1bT2.stderr}`);
-      assert.equal(Buffer.byteLength(res1bT2.stderr, 'utf8'), 0, `Defect 1b Tier 2 stderr must be 0 bytes: ${res1bT2.stderr}`);
-      const parsed1bT2 = JSON.parse(res1bT2.stdout.trim()) as {
-        caughtCode: string | null;
-        survivingImmediately: number[];
-        activeCount: number;
-        leakedLogFds: string[];
-        pids: number[];
-      };
-      assert.equal(parsed1bT2.caughtCode, 'ERR_INVALID_STATE');
-      assert.deepEqual(
-        parsed1bT2.survivingImmediately,
-        [],
-        'All Tier 2 PIDs (wrapper + child + setsid grandchild) must already be ESRCH immediately upon catching handle.stop() error',
-      );
-      assert.equal(parsed1bT2.activeCount, 0);
-      assert.deepEqual(parsed1bT2.leakedLogFds, []);
-      for (const pid of parsed1bT2.pids) {
-        assert.equal(isPidAlive(pid), false, `Tier 2 PID ${pid} must be dead`);
+        const res1bT2 = await runStandaloneScript(d1bT2Script, d1bT2Dir);
+        assert.equal(res1bT2.signal, null, `Defect 1b Tier 2 unexpected signal: ${res1bT2.signal}`);
+        assert.equal(res1bT2.exitCode, 0, `Defect 1b Tier 2 expected exit 0, got ${res1bT2.exitCode}; stderr=${res1bT2.stderr}`);
+        assert.equal(Buffer.byteLength(res1bT2.stderr, 'utf8'), 0, `Defect 1b Tier 2 stderr must be 0 bytes: ${res1bT2.stderr}`);
+        const parsed1bT2 = JSON.parse(res1bT2.stdout.trim()) as {
+          caughtCode: string | null;
+          survivingImmediately: number[];
+          activeCount: number;
+          leakedLogFds: string[];
+          pids: number[];
+        };
+        assert.equal(parsed1bT2.caughtCode, 'ERR_INVALID_STATE');
+        assert.deepEqual(
+          parsed1bT2.survivingImmediately,
+          [],
+          'All Tier 2 PIDs (wrapper + child + setsid grandchild) must already be ESRCH immediately upon catching handle.stop() error',
+        );
+        assert.equal(parsed1bT2.activeCount, 0);
+        assert.deepEqual(parsed1bT2.leakedLogFds, []);
+        for (const pid of parsed1bT2.pids) {
+          assert.equal(isPidAlive(pid), false, `Tier 2 PID ${pid} must be dead`);
+        }
       }
 
       // Defect 1b (Tier 3 process_group): store.close() -> explicit handle.stop(150)
@@ -2494,15 +2496,16 @@ describe('F6 & F8: 3-Tier Process Tree Supervisor, Subreaper & Startup Crash Rec
       assert.equal(parsedPg.pidFileAlive, false);
       assert.equal(parsedPg.activeCount, 0);
 
-      // 2. Tier 2 (subreaper): store.close() while awaiting 'spawn' -> markRunning() throws ERR_INVALID_STATE
-      const subDir = path.join(tmp, 'd2-subreaper');
-      fs.mkdirSync(subDir, { recursive: true });
-      const subPidFile = path.join(subDir, 'child.pid');
-      childPidFiles.push(subPidFile);
-      const subScript = path.join(subDir, 'run.mjs');
-      fs.writeFileSync(
-        subScript,
-        `
+      if (process.platform === 'linux') {
+        // 2. Tier 2 (subreaper): store.close() while awaiting 'spawn' -> markRunning() throws ERR_INVALID_STATE
+        const subDir = path.join(tmp, 'd2-subreaper');
+        fs.mkdirSync(subDir, { recursive: true });
+        const subPidFile = path.join(subDir, 'child.pid');
+        childPidFiles.push(subPidFile);
+        const subScript = path.join(subDir, 'run.mjs');
+        fs.writeFileSync(
+          subScript,
+          `
         import fs from 'node:fs';
         import path from 'node:path';
         import { initializeStateRoot, SqliteStore, ProcessSupervisor } from ${JSON.stringify(daemonEntryUrl)};
@@ -2560,25 +2563,26 @@ describe('F6 & F8: 3-Tier Process Tree Supervisor, Subreaper & Startup Crash Rec
         }) + '\\n');
         // Deliberately NO process.exit(0): standalone Node 22 MUST exit naturally!
         `,
-        'utf8',
-      );
+          'utf8',
+        );
 
-      const resSub = await runStandaloneScript(subScript, subDir);
-      assert.equal(resSub.signal, null, `Defect 2 Tier 2 unexpected signal: ${resSub.signal}`);
-      assert.equal(resSub.exitCode, 0, `Defect 2 Tier 2 expected natural exit 0, got ${resSub.exitCode}; stderr=${resSub.stderr}`);
-      assert.equal(Buffer.byteLength(resSub.stderr, 'utf8'), 0, `Defect 2 Tier 2 stderr must be 0 bytes: ${resSub.stderr}`);
-      const parsedSub = JSON.parse(resSub.stdout.trim()) as {
-        caughtCode: string | null;
-        leakedFds: string[];
-        survivingMarked: number[];
-        pidFileAlive: boolean;
-        activeCount: number;
-      };
-      assert.equal(parsedSub.caughtCode, 'ERR_INVALID_STATE');
-      assert.deepEqual(parsedSub.leakedFds, [], '0 log FDs may leak on Tier 2 markRunning failure');
-      assert.deepEqual(parsedSub.survivingMarked, [], '0 Tier 2 wrapper/child processes may survive markRunning failure');
-      assert.equal(parsedSub.pidFileAlive, false);
-      assert.equal(parsedSub.activeCount, 0);
+        const resSub = await runStandaloneScript(subScript, subDir);
+        assert.equal(resSub.signal, null, `Defect 2 Tier 2 unexpected signal: ${resSub.signal}`);
+        assert.equal(resSub.exitCode, 0, `Defect 2 Tier 2 expected natural exit 0, got ${resSub.exitCode}; stderr=${resSub.stderr}`);
+        assert.equal(Buffer.byteLength(resSub.stderr, 'utf8'), 0, `Defect 2 Tier 2 stderr must be 0 bytes: ${resSub.stderr}`);
+        const parsedSub = JSON.parse(resSub.stdout.trim()) as {
+          caughtCode: string | null;
+          leakedFds: string[];
+          survivingMarked: number[];
+          pidFileAlive: boolean;
+          activeCount: number;
+        };
+        assert.equal(parsedSub.caughtCode, 'ERR_INVALID_STATE');
+        assert.deepEqual(parsedSub.leakedFds, [], '0 log FDs may leak on Tier 2 markRunning failure');
+        assert.deepEqual(parsedSub.survivingMarked, [], '0 Tier 2 wrapper/child processes may survive markRunning failure');
+        assert.equal(parsedSub.pidFileAlive, false);
+        assert.equal(parsedSub.activeCount, 0);
+      }
 
       // 3. Async ENOENT + immediate store.close(): original ENOENT spawnErr is preserved (NOT masked by ERR_INVALID_STATE)
       const enoentDir = path.join(tmp, 'd2-enoent-closed');
@@ -3267,5 +3271,106 @@ describe('F6 & F8: 3-Tier Process Tree Supervisor, Subreaper & Startup Crash Rec
       ['/PID', '43210', '/T'],
       ['/PID', '43210', '/T', '/F'],
     ]);
+  });
+
+  it('AD-25: stopWin32ProcessTree budgets slow graceful taskkill strictly inside graceMs and escalates immediately', async () => {
+    const { stopWin32ProcessTree } = await import('./process-supervisor.js');
+    const calls: string[][] = [];
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    let releaseClose!: () => void;
+    const closed = new Promise<void>((resolve) => {
+      releaseClose = resolve;
+    });
+
+    const t0 = Date.now();
+    await stopWin32ProcessTree(43211, 50, closed, {
+      execFileFn: (_file, args, _opts, cb) => {
+        calls.push([...args]);
+        if (args.includes('/F')) {
+          releaseClose();
+          cb(null);
+          return;
+        }
+        // Simulate a slow Windows `taskkill /PID /T` (e.g. 600ms) exceeding graceMs=50ms.
+        const t = setTimeout(() => cb(null), 600);
+        t.unref?.();
+        timers.push(t);
+      },
+    });
+    const elapsedMs = Date.now() - t0;
+    for (const t of timers) {
+      clearTimeout(t);
+    }
+
+    assert.deepEqual(calls, [
+      ['/PID', '43211', '/T'],
+      ['/PID', '43211', '/T', '/F'],
+    ]);
+    assert.equal(elapsedMs < 350, true, `Expected escalation inside graceMs (~50ms), took ${elapsedMs}ms`);
+  });
+
+  it('AD-25: process_group timeoutMs=1100 + graceMs=120 completes well under 2000ms and reaps child + detached grandchild', { timeout: 15_000 }, async () => {
+    const tmp = makeTempDir('ad25-timeout-budget-');
+    let store: SqliteStore | undefined;
+    const cleanupPids: number[] = [];
+    try {
+      const { paths } = initializeStateRoot(path.join(tmp, 'state'));
+      store = new SqliteStore({ dbPath: paths.dbPath });
+      const supervisor = new ProcessSupervisor({
+        statePaths: paths,
+        processRunsRepo: store.repos.processRuns,
+        backend: 'process_group',
+      });
+
+      const readyFile = path.join(tmp, 'worker.ready');
+      const workerScript = path.join(tmp, 'worker.cjs');
+      fs.writeFileSync(
+        workerScript,
+        `require('node:fs').writeFileSync(${JSON.stringify(readyFile)}, String(process.pid)); setTimeout(() => {}, 15000);`,
+        'utf8',
+      );
+      const leaderScript = `const { spawn } = require('node:child_process'); const c = spawn(process.execPath, [${JSON.stringify(workerScript)}], { stdio: 'ignore', detached: true, windowsHide: true }); c.unref(); setTimeout(() => {}, 16000);`;
+
+      const t0 = Date.now();
+      const handle = await supervisor.spawnManaged({
+        runId: 'run_ad25_budget',
+        backend: 'process_group',
+        command: process.execPath,
+        args: ['-e', leaderScript],
+        cwd: tmp,
+        timeoutMs: 1100,
+        graceMs: 120,
+      });
+      assert.notEqual(handle.pid, null);
+      cleanupPids.push(handle.pid!);
+
+      assert.equal(
+        await waitForCondition(() => fs.existsSync(readyFile), 3000),
+        true,
+        'detached worker must start before timeoutMs fires',
+      );
+      const workerPid = Number(fs.readFileSync(readyFile, 'utf8').trim());
+      assert.ok(Number.isSafeInteger(workerPid) && workerPid > 1);
+      cleanupPids.push(workerPid);
+
+      const exit = await handle.wait();
+      const elapsedMs = Date.now() - t0;
+      assert.equal(exit.status, 'timed_out');
+      assert.equal(exit.timedOut, true);
+      assert.equal(supervisor.activeCount, 0);
+      assert.equal(
+        elapsedMs < 2000,
+        true,
+        `AD-25 regression: timeoutMs=1100, graceMs=120 took ${elapsedMs}ms (expected < 2000ms)`,
+      );
+      assert.equal(isPidAlive(handle.pid!), false, `Leader PID ${handle.pid} must be dead`);
+      assert.equal(isPidAlive(workerPid), false, `Detached worker PID ${workerPid} must be dead`);
+    } finally {
+      for (const pid of cleanupPids) {
+        safeForceKill(pid);
+      }
+      store?.close();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });
