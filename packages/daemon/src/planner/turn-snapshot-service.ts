@@ -540,6 +540,46 @@ function truncateUtf8BufferAtLineBoundary(buf: Buffer, maxBytes: number): { text
   };
 }
 
+const MAX_SNAPSHOT_UNTRACKED_FILES = 5_000;
+const MAX_SNAPSHOT_UNTRACKED_BYTES = 100 * 1024 * 1024; // 100 MiB
+
+function isUnbornNestedGitRepo(absDir: string): boolean {
+  const dotGit = path.join(absDir, '.git');
+  let st: fs.Stats;
+  try {
+    st = fs.lstatSync(dotGit);
+  } catch {
+    return false;
+  }
+  if (!st.isDirectory()) {
+    return false;
+  }
+  try {
+    const headRaw = fs.readFileSync(path.join(dotGit, 'HEAD'), 'utf8').trim();
+    if (/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i.test(headRaw)) {
+      return false;
+    }
+    const refMatch = /^ref:\s*(.+)$/.exec(headRaw);
+    if (!refMatch) {
+      return true;
+    }
+    const refRel = refMatch[1]!.trim();
+    if (fs.existsSync(path.join(dotGit, ...refRel.split('/')))) {
+      return false;
+    }
+    const packedPath = path.join(dotGit, 'packed-refs');
+    if (fs.existsSync(packedPath)) {
+      const packed = fs.readFileSync(packedPath, 'utf8');
+      if (packed.includes(` ${refRel}\n`) || packed.endsWith(` ${refRel}`)) {
+        return false;
+      }
+    }
+    return true;
+  } catch {
+    return true;
+  }
+}
+
 export class TurnSnapshotService {
   private readonly statePaths: StatePaths;
   private readonly turnSnapshotsRepo: TurnFsSnapshotsRepository;
@@ -566,12 +606,70 @@ export class TurnSnapshotService {
     return fs.realpathSync.native(targetDir);
   }
 
-  async captureWorkingTreeOid(targetDir: string): Promise<string> {
+  async captureWorkingTreeOid(
+    targetDir: string,
+    opts?: { readonly extraPaths?: readonly string[] },
+  ): Promise<string> {
     const realTargetDir = this.normalizeRealTargetDir(targetDir);
     const gitPathOut = (
       await this.worktreeManager.runGitOrThrow(realTargetDir, ['rev-parse', '--git-path', 'index'])
     ).trim();
     const realIndexPath = path.resolve(realTargetDir, gitPathOut);
+
+    // Inspect untracked volume and detect unborn nested Git repos proactively before staging,
+    // so massive dirty repos (tens of thousands of untracked artifacts / multi-GB tarballs) do
+    // not bloat `.git/objects` or time out, and empty `git init` subrepos never abort `git add`.
+    const statusRes = await this.worktreeManager.runGit(realTargetDir, [
+      'status',
+      '--porcelain=v1',
+      '-z',
+      '-uall',
+    ]);
+    let untrackedCount = 0;
+    let untrackedBytes = 0;
+    let skipBulkUntracked = false;
+    const proactiveUnbornSubrepos: string[] = [];
+    if (statusRes.ok && statusRes.stdout.length > 0) {
+      const tokens = statusRes.stdout.split('\0');
+      for (let i = 0; i < tokens.length; i += 1) {
+        const tok = tokens[i]!;
+        if (tok.length < 4 || tok[2] !== ' ') {
+          continue;
+        }
+        const xy = tok.slice(0, 2);
+        const rel = tok.slice(3);
+        if (xy[0] === 'R' || xy[0] === 'C' || xy[1] === 'R' || xy[1] === 'C') {
+          i += 1;
+          continue;
+        }
+        if (xy === '??') {
+          untrackedCount += 1;
+          if (rel.endsWith('/')) {
+            const cleanSub = rel.replace(/\/+$/, '');
+            if (cleanSub.length > 0 && isUnbornNestedGitRepo(path.join(realTargetDir, cleanSub))) {
+              proactiveUnbornSubrepos.push(cleanSub);
+            }
+            continue;
+          }
+          if (untrackedCount > MAX_SNAPSHOT_UNTRACKED_FILES) {
+            skipBulkUntracked = true;
+            break;
+          }
+          try {
+            const st = fs.lstatSync(path.join(realTargetDir, rel));
+            if (st.isFile()) {
+              untrackedBytes += st.size;
+              if (untrackedBytes > MAX_SNAPSHOT_UNTRACKED_BYTES) {
+                skipBulkUntracked = true;
+                break;
+              }
+            }
+          } catch {
+            // Ignore concurrently removed or unreadable untracked entry.
+          }
+        }
+      }
+    }
 
     fs.mkdirSync(this.statePaths.stateDir, { recursive: true });
     const tempIndexFile = path.join(this.statePaths.stateDir, `tmp-idx-${randomUUID()}`);
@@ -581,13 +679,57 @@ export class TurnSnapshotService {
 
     const indexEnv = { GIT_INDEX_FILE: tempIndexFile };
     try {
-      await this.worktreeManager.runGitOrThrow(
-        realTargetDir,
-        ['add', '-A'],
-        'GIT_COMMAND_FAILED',
-        500,
-        indexEnv,
-      );
+      if (skipBulkUntracked) {
+        // Stage all tracked modifications/deletions without bloating `.git/objects` with GBs of
+        // unrelated untracked artifacts, plus any explicit turn-changed paths.
+        await this.worktreeManager.runGitOrThrow(
+          realTargetDir,
+          ['add', '-u'],
+          'GIT_COMMAND_FAILED',
+          500,
+          indexEnv,
+        );
+        const explicitPaths = (opts?.extraPaths ?? [])
+          .map((p) => normalizeAllowPath(p.trim()))
+          .filter((p) => p.length > 0 && fs.existsSync(path.join(realTargetDir, p)));
+        if (explicitPaths.length > 0) {
+          await this.worktreeManager.runGit(
+            realTargetDir,
+            ['add', '-A', '--', ...explicitPaths],
+            indexEnv,
+          );
+        }
+      } else {
+        const excludedUnbornSubrepos = [...proactiveUnbornSubrepos];
+        const maxUnbornRetries = 32;
+        for (let attempt = 0; attempt <= maxUnbornRetries; attempt += 1) {
+          const addArgs =
+            excludedUnbornSubrepos.length === 0
+              ? ['add', '-A']
+              : ['add', '-A', '--', '.', ...excludedUnbornSubrepos.map((p) => `:(exclude)${p}`)];
+          const addRes = await this.worktreeManager.runGit(realTargetDir, addArgs, indexEnv);
+          if (addRes.ok) {
+            break;
+          }
+          const newlyFound: string[] = [];
+          const unbornRegex = /error:\s+'([^']+)'\s+does not have a commit checked out/g;
+          let match: RegExpExecArray | null;
+          while ((match = unbornRegex.exec(addRes.stderr)) !== null) {
+            const rawSub = match[1]!.replace(/\\/g, '/').replace(/\/+$/, '');
+            if (rawSub.length > 0 && !excludedUnbornSubrepos.includes(rawSub)) {
+              newlyFound.push(rawSub);
+            }
+          }
+          if (newlyFound.length === 0 || attempt === maxUnbornRetries) {
+            throw new DaemonServiceError(
+              500,
+              'GIT_COMMAND_FAILED',
+              `git ${addArgs.join(' ')} failed (exit ${addRes.exitCode ?? 'unknown'}): ${addRes.stderr.trim() || addRes.stdout.trim()}`,
+            );
+          }
+          excludedUnbornSubrepos.push(...newlyFound);
+        }
+      }
       const treeOid = (
         await this.worktreeManager.runGitOrThrow(
           realTargetDir,
@@ -637,7 +779,16 @@ export class TurnSnapshotService {
   async captureGitPostTurnSnapshot(input: CaptureGitPostTurnSnapshotInput): Promise<TurnFsSnapshot> {
     const validWsId = EntityIdSchema.parse(input.workspaceId);
     const realTargetDir = this.normalizeRealTargetDir(input.targetDir);
-    const afterTreeOid = await this.captureWorkingTreeOid(realTargetDir);
+    const normalizedChangedFiles = Array.from(
+      new Set(
+        input.changedFiles
+          .map((p) => normalizeAllowPath(p.trim()))
+          .filter((p) => p.length > 0),
+      ),
+    ).sort();
+    const afterTreeOid = await this.captureWorkingTreeOid(realTargetDir, {
+      extraPaths: normalizedChangedFiles,
+    });
 
     const workspaceSnaps = this.turnSnapshotsRepo
       .listByWorkspace(validWsId)
@@ -665,14 +816,6 @@ export class TurnSnapshotService {
       ]);
       beforeTreeOid = headRes.ok && headRes.stdout.trim().length > 0 ? headRes.stdout.trim() : EMPTY_GIT_TREE_OID;
     }
-
-    const normalizedChangedFiles = Array.from(
-      new Set(
-        input.changedFiles
-          .map((p) => normalizeAllowPath(p.trim()))
-          .filter((p) => p.length > 0),
-      ),
-    ).sort();
 
     const meta = buildTurnSnapshotMetaEntry({
       targetDir: realTargetDir,
@@ -714,7 +857,13 @@ export class TurnSnapshotService {
 
   async computeGitDiff(input: ComputeGitDiffInput): Promise<ComputedGitDiffResult> {
     const realTargetDir = this.normalizeRealTargetDir(input.targetDir);
-    const afterTreeOid = input.afterTreeOid ?? (await this.captureWorkingTreeOid(realTargetDir));
+    const afterTreeOid =
+      input.afterTreeOid ??
+      (await this.captureWorkingTreeOid(realTargetDir, {
+        ...(input.allowedPaths !== undefined && input.allowedPaths !== null
+          ? { extraPaths: input.allowedPaths }
+          : {}),
+      }));
     const effectiveDiskDir =
       input.liveDiskDir !== undefined
         ? input.liveDiskDir

@@ -419,6 +419,93 @@ describe('FolderSnapshotService', () => {
       store.close();
     }
   });
+
+  it('captures a Git working tree snapshot without crashing when an untracked unborn nested Git repo exists', async () => {
+    const root = createTempDir('tfs-unborn-nested-');
+    const { paths } = initializeStateRoot(path.join(root, 'state'));
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    try {
+      const repoDir = createGitRepo(root);
+      const nestedDir = path.join(repoDir, 'ora-space', 'empty-subrepo');
+      fs.mkdirSync(nestedDir, { recursive: true });
+      execFileSync('git', ['init', '-q'], { cwd: nestedDir, stdio: 'ignore' });
+      fs.writeFileSync(path.join(repoDir, 'normal.txt'), 'hello\n', 'utf8');
+
+      const ws = store.repos.workspaces.create({ id: 'ws_unborn_nested', name: 'Unborn Nested', repoPath: repoDir });
+      const wt = new WorktreeManager({ statePaths: paths });
+      const turnSvc = new TurnSnapshotService({
+        statePaths: paths,
+        turnSnapshotsRepo: store.repos.turnSnapshots,
+        worktreeManager: wt,
+      });
+
+      const snap = await turnSvc.captureGitSnapshot({
+        workspaceId: ws.id,
+        targetDir: repoDir,
+      });
+      assert.equal(snap.kind, 'git_tree');
+      assert.ok(typeof snap.treeOid === 'string' && snap.treeOid.length === 40);
+      const blob = await turnSvc.readBlobBuffer(repoDir, snap.treeOid!, 'normal.txt');
+      assert.equal(blob.toString('utf8'), 'hello\n');
+    } finally {
+      store.close();
+    }
+  });
+
+  it('fast-paths Git snapshots via tracked + turn-changed files when repo has >5000 untracked artifacts', async () => {
+    const root = createTempDir('tfs-bulk-untracked-');
+    const { paths } = initializeStateRoot(path.join(root, 'state'));
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    try {
+      const repoDir = createGitRepo(root);
+      const bulkDir = path.join(repoDir, 'junk');
+      fs.mkdirSync(bulkDir, { recursive: true });
+      for (let i = 0; i < 5010; i += 1) {
+        fs.writeFileSync(path.join(bulkDir, `u_${i}.txt`), 'x', 'utf8');
+      }
+
+      const ws = store.repos.workspaces.create({ id: 'ws_bulk_snap', name: 'Bulk Snap', repoPath: repoDir });
+      const wt = new WorktreeManager({ statePaths: paths });
+      const turnSvc = new TurnSnapshotService({
+        statePaths: paths,
+        turnSnapshotsRepo: store.repos.turnSnapshots,
+        worktreeManager: wt,
+      });
+
+      const pre = await turnSvc.captureGitSnapshot({
+        workspaceId: ws.id,
+        driverRunId: 'run_bulk_1',
+        targetDir: repoDir,
+      });
+      assert.ok(typeof pre.treeOid === 'string' && pre.treeOid.length === 40);
+
+      // Agent modifies a tracked file and creates a new file during the turn.
+      fs.writeFileSync(path.join(repoDir, 'README.md'), 'updated by agent\n', 'utf8');
+      fs.writeFileSync(path.join(repoDir, 'agent-created.txt'), 'brand new\n', 'utf8');
+
+      const post = await turnSvc.captureGitPostTurnSnapshot({
+        workspaceId: ws.id,
+        driverRunId: 'run_bulk_1',
+        targetDir: repoDir,
+        changedFiles: ['README.md', 'agent-created.txt'],
+      });
+      const meta = parseTurnSnapshotMeta(post)!;
+      assert.ok(meta.beforeTreeOid && meta.afterTreeOid);
+      const diff = await turnSvc.computeGitDiff({
+        targetDir: repoDir,
+        beforeTreeOid: meta.beforeTreeOid!,
+        afterTreeOid: meta.afterTreeOid!,
+        allowedPaths: ['README.md', 'agent-created.txt'],
+        liveDiskDir: repoDir,
+      });
+      assert.deepEqual(
+        diff.files.map((f) => f.filePath).sort(),
+        ['README.md', 'agent-created.txt'],
+      );
+    } finally {
+      store.close();
+    }
+  });
 });
 
 describe('WorktreeSnapshotService', () => {

@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -31,9 +31,13 @@ const GIT_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
 const GIT_EXEC_TIMEOUT_MS = 15_000;
 const DEFAULT_MAX_SNAPSHOT_FILES = 20_000;
 const DEFAULT_MAX_SNAPSHOT_DEPTH = 32;
-const DEFAULT_MAX_NESTED_GIT_SCAN_DIRS = 25_000;
-const DEFAULT_MAX_NESTED_GIT_SCAN_ENTRIES = 250_000;
+const DEFAULT_MAX_NESTED_GIT_SCAN_DIRS = 100_000;
+const DEFAULT_MAX_NESTED_GIT_SCAN_ENTRIES = 1_000_000;
 const DEFAULT_MAX_NESTED_GIT_SCAN_DEPTH = 64;
+const DEFAULT_MAX_DEFERRED_GIT_SCAN_DIRS = 500;
+const DEFAULT_MAX_DEFERRED_GIT_SCAN_ENTRIES = 5_000;
+const BULK_UNTRACKED_STAT_FINGERPRINT_THRESHOLD = 2_000;
+const LARGE_FILE_STAT_FINGERPRINT_BYTES = 4 * 1024 * 1024;
 const FILE_HASH_CHUNK_BYTES = 64 * 1024;
 const NON_REGULAR_HEAD_SENTINEL = '__NON_REGULAR_HEAD__';
 const ROOT_DOT_GIT_META_KEY = '__ROOT_DOT_GIT__';
@@ -45,9 +49,9 @@ const ANCESTOR_SCAN_MAX_HOPS = 128;
 const GIT_DIR_SYMLINK_SCAN_MAX_DIRS = 256;
 const GIT_DIR_SYMLINK_SCAN_MAX_ENTRIES = 4_096;
 const GIT_DIR_SYMLINK_SCAN_MAX_DEPTH = 8;
-const NESTED_GIT_DIR_SCAN_MAX_DIRS = 200;
-const NESTED_GIT_DIR_SCAN_MAX_ENTRIES = 5_000;
-const NESTED_GIT_DIR_SCAN_MAX_DEPTH = 8;
+const NESTED_GIT_DIR_SCAN_MAX_DIRS = 2_000;
+const NESTED_GIT_DIR_SCAN_MAX_ENTRIES = 50_000;
+const NESTED_GIT_DIR_SCAN_MAX_DEPTH = 16;
 const GIT_CONFIG_MAX_BYTES = 1024 * 1024;
 const GIT_CONFIG_MAX_INCLUDE_DEPTH = 10;
 const GIT_CONFIG_MAX_INCLUDE_VISITS = 256;
@@ -61,6 +65,40 @@ const WORKSPACE_GIT_CONTROL_FILES = new Set<string>([
   '.gitattributes',
   '.gitmodules',
 ]);
+
+/**
+ * High-volume generated/cache directories deferred behind primary source directories in
+ * `scanNestedGitEntries`. Any truncated deferred subtree is still verified via `git check-ignore`
+ * by `assertWorkspaceSafetyScanComplete` (unignored truncated subtrees still fail closed).
+ */
+const WORKSPACE_DEFERRED_BULKY_DIRS = new Set<string>([
+  'node_modules',
+  '.venv',
+  'venv',
+  'target',
+  '.next',
+  '.nuxt',
+  '.cache',
+  '.turbo',
+  '.pnpm-store',
+  '.gradle',
+  '__pycache__',
+]);
+
+const GIT_SCAN_LIMIT_OR_IO_KINDS = new Set<string>([
+  'git_dir_scan_limit_exceeded',
+  'git_dir_depth_exceeded',
+  'git_dir_unreadable',
+  'symlink_dir_limit_exceeded',
+  'ancestor_scan_depth_exceeded',
+]);
+
+function formatGitBlockingHitMessage(subject: string, entryPath: string, kind: string): string {
+  if (GIT_SCAN_LIMIT_OR_IO_KINDS.has(kind)) {
+    return `${subject} "${entryPath}" failed Git safety scan (${kind}).`;
+  }
+  return `${subject} "${entryPath}" is a non-regular special file (${kind}).`;
+}
 
 const FAST_GIT_META_KEY_REGEX =
   /^(?:common\/)?(?:config|config\.worktree|commondir|gitdir|info(?:\/(?:exclude|attributes|grafts|sparse-checkout))?|objects\/info(?:\/alternates)?)$/;
@@ -234,6 +272,123 @@ async function execGitRaw(cwd: string, args: readonly string[]): Promise<ExecGit
   }
 }
 
+async function execGitRawWithStdin(
+  cwd: string,
+  args: readonly string[],
+  stdinData: string,
+): Promise<ExecGitResult> {
+  return new Promise<ExecGitResult>((resolve) => {
+    const child = spawn(
+      'git',
+      ['--no-optional-locks', '-c', 'core.quotepath=false', '-C', cwd, ...args],
+      {
+        env: buildCleanGitEnv(),
+        stdio: ['pipe', 'pipe', 'pipe'],
+        windowsHide: true,
+      },
+    );
+    const stdoutChunks: Buffer[] = [];
+    const stderrChunks: Buffer[] = [];
+    let stdoutBytes = 0;
+    let settled = false;
+    const finish = (res: ExecGitResult): void => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      clearTimeout(timer);
+      resolve(res);
+    };
+    const timer = setTimeout(() => {
+      try {
+        child.kill('SIGKILL');
+      } catch {
+        // Ignore kill error on already-exited child.
+      }
+      finish({
+        ok: false,
+        stdout: Buffer.concat(stdoutChunks).toString('utf8'),
+        stderr: Buffer.concat(stderrChunks).toString('utf8') || 'git timed out',
+        exitCode: null,
+      });
+    }, GIT_EXEC_TIMEOUT_MS);
+    timer.unref?.();
+
+    child.stdout.on('data', (chunk: Buffer) => {
+      stdoutBytes += chunk.length;
+      if (stdoutBytes <= GIT_MAX_BUFFER_BYTES) {
+        stdoutChunks.push(chunk);
+      }
+    });
+    child.stderr.on('data', (chunk: Buffer) => {
+      stderrChunks.push(chunk);
+    });
+    child.on('error', (err) => {
+      finish({ ok: false, stdout: '', stderr: err.message, exitCode: null });
+    });
+    child.on('close', (code) => {
+      const stdout = Buffer.concat(stdoutChunks).toString('utf8');
+      const stderr = Buffer.concat(stderrChunks).toString('utf8');
+      finish({ ok: code === 0, stdout, stderr, exitCode: code });
+    });
+    child.stdin.on('error', () => {
+      // Ignore EPIPE when git exits early (e.g. nothing matched).
+    });
+    child.stdin.end(stdinData, 'utf8');
+  });
+}
+
+/**
+ * Resolves top-level directories under `gitTopLevel` that are ignored by Git so
+ * `scanNestedGitEntries` can place them into its low-priority `deferredQueue` (matching
+ * `node_modules`) instead of letting massive ignored trees (e.g. `/ora-space/`, `.local/`)
+ * exhaust the primary workspace directory budget.
+ *
+ * FIFO-safe: verifies root `.gitignore`/`.gitattributes`/`.gitmodules` with `lstat` BEFORE
+ * calling `git check-ignore`; never opens subdirectories or nested `.gitignore` files.
+ */
+async function collectGitIgnoredTopLevelDirs(gitTopLevel: string): Promise<ReadonlySet<string>> {
+  for (const ctrlName of WORKSPACE_GIT_CONTROL_FILES) {
+    if (detectBlockingSpecialEntry(path.join(gitTopLevel, ctrlName)) !== null) {
+      return new Set();
+    }
+  }
+  let dirents: fs.Dirent[];
+  try {
+    dirents = fs.readdirSync(gitTopLevel, { withFileTypes: true });
+  } catch {
+    return new Set();
+  }
+  const candidateDirs: string[] = [];
+  for (const d of dirents) {
+    if (d.name === '.git' || WORKSPACE_DEFERRED_BULKY_DIRS.has(d.name)) {
+      continue;
+    }
+    if (d.isDirectory() && !d.isSymbolicLink()) {
+      candidateDirs.push(d.name);
+    }
+  }
+  if (candidateDirs.length === 0) {
+    return new Set();
+  }
+  const res = await execGitRawWithStdin(
+    gitTopLevel,
+    ['check-ignore', '-z', '--stdin'],
+    `${candidateDirs.join('\0')}\0`,
+  );
+  if (res.exitCode !== 0 && res.exitCode !== 1) {
+    return new Set();
+  }
+  const ignored = new Set<string>();
+  for (const token of res.stdout.split('\0')) {
+    const cleaned = token.replace(/\\/g, '/').replace(/\/+$/, '');
+    if (cleaned.length > 0) {
+      ignored.add(cleaned);
+    }
+  }
+  return ignored;
+}
+
 async function execGitOrThrow(cwd: string, args: readonly string[]): Promise<string> {
   const result = await execGitRaw(cwd, args);
   if (!result.ok) {
@@ -291,7 +446,10 @@ function hashRegularFileNoFollow(filePath: string): {
   }
 }
 
-function fingerprintWorktreePath(absPath: string): WorktreeEntryFingerprint {
+function fingerprintWorktreePath(
+  absPath: string,
+  opts?: { readonly statOnly?: boolean },
+): WorktreeEntryFingerprint {
   let st: fs.Stats;
   try {
     st = fs.lstatSync(absPath);
@@ -328,6 +486,14 @@ function fingerprintWorktreePath(absPath: string): WorktreeEntryFingerprint {
   }
 
   if (st.isFile()) {
+    if (opts?.statOnly === true || st.size > LARGE_FILE_STAT_FINGERPRINT_BYTES) {
+      return {
+        kind: 'file',
+        size: st.size,
+        execMode: st.mode & 0o111,
+        sha256: `stat:${st.size}:${st.mtimeMs}:${st.ctimeMs}:${st.ino}`,
+      };
+    }
     const hashed = hashRegularFileNoFollow(absPath);
     if (hashed === null) {
       return { kind: 'special' };
@@ -1767,23 +1933,32 @@ function scanGitDirForBlockingEntries(
         symlinkDirsVisited += 1;
       } else {
         if (dirsVisited >= maxDirs || entriesScanned >= maxEntries) {
-          // Primary budget exhausted: the remaining queued directories are UNEXAMINED, so a
-          // clean result would be incomplete. Fail closed with an attributable path instead of
-          // silently returning success (R8 challenger finding 1).
-          const unexamined = primaryQueue[Math.min(primaryHead, primaryQueue.length - 1)]
-            ?? deferredQueue[Math.min(deferredHead, deferredQueue.length - 1)]
-            ?? cur;
-          return {
-            path: `.git/${prefix}${unexamined.rel}`,
-            kind: 'git_dir_scan_limit_exceeded',
-          };
+          if (fromPrimary) {
+            // Primary budget exhausted: `cur` and any remaining primary directories are UNEXAMINED,
+            // so a clean result would be incomplete. Fail closed with the actual unexamined path
+            // (`cur`, never a stale already-visited entry in `primaryQueue`).
+            return {
+              path: `.git/${prefix}${cur.rel}`,
+              kind: 'git_dir_scan_limit_exceeded',
+            };
+          }
+          // Deferred queue (`objects/[0-9a-f]{2}` loose-object fanout buckets & `logs/` reflogs)
+          // only runs AFTER `primaryQueue` and `symlinkQueue` completed cleanly and after active
+          // HEAD loose objects were verified in step 2. Drain deferred queue gracefully so normal
+          // repos with many loose objects / submodules do not falsely fail closed, while still
+          // allowing any remaining `symlinkQueue` items to finish.
+          deferredHead = deferredQueue.length;
+          continue;
         }
         if (cur.depth > maxDepth) {
-          // Depth budget exhausted: this subtree is UNEXAMINED. Fail closed rather than skip.
-          return {
-            path: `.git/${prefix}${cur.rel}`,
-            kind: 'git_dir_depth_exceeded',
-          };
+          if (fromPrimary) {
+            // Depth budget exhausted on a primary control subtree: fail closed rather than skip.
+            return {
+              path: `.git/${prefix}${cur.rel}`,
+              kind: 'git_dir_depth_exceeded',
+            };
+          }
+          continue;
         }
         dirsVisited += 1;
       }
@@ -1817,12 +1992,16 @@ function scanGitDirForBlockingEntries(
         } else {
           entriesScanned += 1;
           if (entriesScanned > maxEntries) {
-            // Entry budget exhausted mid-directory: the rest of this directory and all queued
-            // directories are UNEXAMINED. Fail closed.
-            return {
-              path: `.git/${prefix}${cur.rel}`,
-              kind: 'git_dir_scan_limit_exceeded',
-            };
+            if (fromPrimary) {
+              // Entry budget exhausted mid-directory on a primary control subtree: fail closed.
+              return {
+                path: `.git/${prefix}${cur.rel}`,
+                kind: 'git_dir_scan_limit_exceeded',
+              };
+            }
+            // Deferred loose-object/reflog scan capped cleanly; let any queued symlink dirs finish.
+            deferredHead = deferredQueue.length;
+            break;
           }
         }
 
@@ -1919,11 +2098,13 @@ function scanGitDirForBlockingEntries(
               viaSymlinkRootRel: null,
               symlinkDepth: 0,
             };
-            if (
-              !fromPrimary ||
-              (cur.rel === 'objects' && /^[0-9a-f]{2}$/i.test(dirent.name)) ||
-              (cur.depth === 0 && dirent.name === 'logs')
-            ) {
+            const isLooseObjectFanout =
+              (cur.rel === 'objects' || cur.rel.endsWith('/objects')) &&
+              /^[0-9a-f]{2}$/i.test(dirent.name);
+            const isReflogDir =
+              (cur.depth === 0 && dirent.name === 'logs') ||
+              (cur.rel.startsWith('modules/') && dirent.name === 'logs');
+            if (!fromPrimary || isLooseObjectFanout || isReflogDir) {
               deferredQueue.push(nextItem);
             } else {
               primaryQueue.push(nextItem);
@@ -2438,6 +2619,7 @@ interface BfsQueueItem {
   readonly absDir: string;
   readonly relPrefix: string;
   readonly depth: number;
+  readonly deferredRootRel: string | null;
 }
 
 function scanNestedGitEntries(
@@ -2452,12 +2634,15 @@ function scanNestedGitEntries(
     readonly failFastOnBlocking?: boolean;
     readonly realCwdForAncestorCheck?: string | null;
     readonly skipFingerprinting?: boolean;
+    readonly deferredTopLevelDirs?: ReadonlySet<string>;
   },
 ): NestedGitScanResult {
   const startRelPrefix = opts.startRelPrefix ?? '';
   const skipExactRootDotGit = opts.skipExactRootDotGit ?? startRelPrefix === '';
   const checkBlocking = opts.checkBlockingGitEntries === true;
   const failFastOnBlocking = opts.failFastOnBlocking ?? checkBlocking;
+  const maxDeferredDirs = Math.min(DEFAULT_MAX_DEFERRED_GIT_SCAN_DIRS, opts.maxDirs);
+  const maxDeferredEntries = Math.min(DEFAULT_MAX_DEFERRED_GIT_SCAN_ENTRIES, opts.maxEntries);
   const entries = new Map<string, string>();
   const blockingEntries: WorkspaceBlockingHit[] = [];
   const seenBlockingKeys = new Set<string>();
@@ -2469,10 +2654,13 @@ function scanNestedGitEntries(
     }
   };
   const deferredTruncatedPaths: string[] = [];
-  const recordDeferredTruncation = (currentRel: string, deferredFrom = deferredHead): void => {
+  const recordDeferredTruncation = (currentRootRel: string, deferredFrom = deferredHead): void => {
     const seen = new Set(deferredTruncatedPaths);
-    for (const rel of [currentRel, ...deferredQueue.slice(deferredFrom).map((d) => d.relPrefix)]) {
-      if (!seen.has(rel)) {
+    for (const rel of [
+      currentRootRel,
+      ...deferredQueue.slice(deferredFrom).map((d) => d.deferredRootRel ?? d.relPrefix),
+    ]) {
+      if (rel.length > 0 && !seen.has(rel)) {
         seen.add(rel);
         deferredTruncatedPaths.push(rel);
       }
@@ -2559,12 +2747,16 @@ function scanNestedGitEntries(
     }
   }
 
-  const primaryQueue: BfsQueueItem[] = [{ absDir: rootDir, relPrefix: startRelPrefix, depth: 0 }];
+  const primaryQueue: BfsQueueItem[] = [
+    { absDir: rootDir, relPrefix: startRelPrefix, depth: 0, deferredRootRel: null },
+  ];
   const deferredQueue: BfsQueueItem[] = [];
   let primaryHead = 0;
   let deferredHead = 0;
   let dirsVisited = 0;
   let entriesScanned = 0;
+  let deferredDirsVisited = 0;
+  let deferredEntriesScanned = 0;
   let truncated = false;
   let nonNodeModulesTruncated = false;
 
@@ -2572,7 +2764,10 @@ function scanNestedGitEntries(
     const fromPrimary = primaryHead < primaryQueue.length;
     const item = fromPrimary ? primaryQueue[primaryHead++]! : deferredQueue[deferredHead++]!;
 
-    if (dirsVisited >= opts.maxDirs) {
+    if (
+      dirsVisited >= opts.maxDirs ||
+      (!fromPrimary && deferredDirsVisited >= maxDeferredDirs)
+    ) {
       truncated = true;
       if (fromPrimary) {
         nonNodeModulesTruncated = true;
@@ -2580,7 +2775,7 @@ function scanNestedGitEntries(
           `workspace_scan_dir_limit_exceeded: directory budget (${opts.maxDirs}) exhausted before examining "${item.relPrefix || '.'}"`,
         );
       } else {
-        recordDeferredTruncation(item.relPrefix, deferredHead - 1);
+        recordDeferredTruncation(item.deferredRootRel ?? item.relPrefix, deferredHead - 1);
       }
       break;
     }
@@ -2593,12 +2788,15 @@ function scanNestedGitEntries(
           `workspace_scan_depth_exceeded: depth budget (${opts.maxDepth}) exceeded at "${item.relPrefix}"`,
         );
       } else {
-        recordDeferredTruncation(item.relPrefix, deferredHead - 1);
+        recordDeferredTruncation(item.deferredRootRel ?? item.relPrefix, deferredHead - 1);
       }
       continue;
     }
 
     dirsVisited += 1;
+    if (!fromPrimary) {
+      deferredDirsVisited += 1;
+    }
 
     let dirents: fs.Dirent[];
     try {
@@ -2609,7 +2807,7 @@ function scanNestedGitEntries(
         // Permission / I/O error: the entries of this primary directory are UNEXAMINED.
         markSafetyIncomplete(`workspace_scan_unreadable: cannot read "${item.relPrefix || '.'}" (${code ?? 'error'})`);
       } else if (!fromPrimary && code !== 'ENOENT' && code !== 'ENOTDIR') {
-        recordDeferredTruncation(item.relPrefix, deferredHead - 1);
+        recordDeferredTruncation(item.deferredRootRel ?? item.relPrefix, deferredHead - 1);
       }
       continue;
     }
@@ -2618,7 +2816,13 @@ function scanNestedGitEntries(
 
     for (const dirent of dirents) {
       entriesScanned += 1;
-      if (entriesScanned > opts.maxEntries) {
+      if (!fromPrimary) {
+        deferredEntriesScanned += 1;
+      }
+      if (
+        entriesScanned > opts.maxEntries ||
+        (!fromPrimary && deferredEntriesScanned > maxDeferredEntries)
+      ) {
         truncated = true;
         if (fromPrimary) {
           nonNodeModulesTruncated = true;
@@ -2626,7 +2830,7 @@ function scanNestedGitEntries(
             `workspace_scan_entry_limit_exceeded: entry budget (${opts.maxEntries}) exhausted before examining "${item.relPrefix || '.'}/${dirent.name}"`,
           );
         } else {
-          recordDeferredTruncation(item.relPrefix, deferredHead - 1);
+          recordDeferredTruncation(item.deferredRootRel ?? item.relPrefix, deferredHead - 1);
         }
         break;
       }
@@ -2656,7 +2860,12 @@ function scanNestedGitEntries(
           });
         }
         if (info.isNonSymlinkDir) {
-          const nextItem: BfsQueueItem = { absDir: abs, relPrefix: rel, depth: item.depth + 1 };
+          const nextItem: BfsQueueItem = {
+            absDir: abs,
+            relPrefix: rel,
+            depth: item.depth + 1,
+            deferredRootRel: fromPrimary ? null : (item.deferredRootRel ?? rel),
+          };
           if (!fromPrimary) {
             deferredQueue.push(nextItem);
           } else {
@@ -2726,8 +2935,17 @@ function scanNestedGitEntries(
       }
 
       if (isNonSymlinkDir) {
-        const nextItem: BfsQueueItem = { absDir: abs, relPrefix: rel, depth: item.depth + 1 };
-        if (!fromPrimary || dirent.name === 'node_modules') {
+        const shouldDefer =
+          !fromPrimary ||
+          WORKSPACE_DEFERRED_BULKY_DIRS.has(dirent.name) ||
+          (item.depth === 0 && opts.deferredTopLevelDirs?.has(dirent.name) === true);
+        const nextItem: BfsQueueItem = {
+          absDir: abs,
+          relPrefix: rel,
+          depth: item.depth + 1,
+          deferredRootRel: shouldDefer ? (item.deferredRootRel ?? rel) : null,
+        };
+        if (shouldDefer) {
           deferredQueue.push(nextItem);
         } else {
           primaryQueue.push(nextItem);
@@ -2739,7 +2957,10 @@ function scanNestedGitEntries(
       break;
     }
 
-    if (entriesScanned > opts.maxEntries) {
+    if (
+      entriesScanned > opts.maxEntries ||
+      (!fromPrimary && deferredEntriesScanned > maxDeferredEntries)
+    ) {
       break;
     }
   }
@@ -3635,14 +3856,30 @@ async function assertWorkspaceSafetyScanComplete(
       { targetPath: gitTopLevel },
     );
   }
-  for (const deferredRel of scan.deferredTruncatedPaths) {
-    const ignored = await execGitRaw(gitTopLevel, ['check-ignore', '-q', '--', deferredRel]);
-    if (!ignored.ok) {
-      throw new SandboxError(
-        errorKind,
-        `Workspace safety scan incomplete; refusing to run Git (workspace_scan_deferred_unignored: unexamined deferred subtree "${deferredRel}" is not ignored by Git).`,
-        { targetPath: gitTopLevel },
-      );
+  if (scan.deferredTruncatedPaths.length > 0) {
+    const res = await execGitRawWithStdin(
+      gitTopLevel,
+      ['check-ignore', '-z', '--stdin'],
+      `${scan.deferredTruncatedPaths.join('\0')}\0`,
+    );
+    const ignoredSet = new Set<string>();
+    if (res.exitCode === 0 || res.exitCode === 1) {
+      for (const token of res.stdout.split('\0')) {
+        const cleaned = token.replace(/\\/g, '/').replace(/\/+$/, '');
+        if (cleaned.length > 0) {
+          ignoredSet.add(cleaned);
+        }
+      }
+    }
+    for (const deferredRel of scan.deferredTruncatedPaths) {
+      const normalized = deferredRel.replace(/\\/g, '/').replace(/\/+$/, '');
+      if (!ignoredSet.has(normalized)) {
+        throw new SandboxError(
+          errorKind,
+          `Workspace safety scan incomplete; refusing to run Git (workspace_scan_deferred_unignored: unexamined deferred subtree "${deferredRel}" is not ignored by Git).`,
+          { targetPath: gitTopLevel },
+        );
+      }
     }
   }
 }
@@ -3685,7 +3922,7 @@ export async function checkGitClean(cwd: string): Promise<boolean> {
     if (hit !== null) {
       throw new SandboxError(
         'GIT_COMMAND_FAILED',
-        `Protected Git plumbing entry "${hit.path}" is a non-regular special file (${hit.kind}).`,
+        formatGitBlockingHitMessage('Protected Git plumbing entry', hit.path, hit.kind),
         { targetPath: real },
       );
     }
@@ -3696,6 +3933,7 @@ export async function checkGitClean(cwd: string): Promise<boolean> {
     const gitTopLevel = safeRealpathOrSelf(topLevelOut.trim());
 
     // 3. Pre-`git status` workspace `.gitignore`/`.gitattributes`/`.gitmodules` & nested `.git` FIFO sweep.
+    const ignoredTopDirs = await collectGitIgnoredTopLevelDirs(gitTopLevel);
     const wsScan = scanNestedGitEntries(gitTopLevel, {
       maxDirs: DEFAULT_MAX_NESTED_GIT_SCAN_DIRS,
       maxEntries: DEFAULT_MAX_NESTED_GIT_SCAN_ENTRIES,
@@ -3704,12 +3942,13 @@ export async function checkGitClean(cwd: string): Promise<boolean> {
       failFastOnBlocking: true,
       realCwdForAncestorCheck: real,
       skipFingerprinting: true,
+      deferredTopLevelDirs: ignoredTopDirs,
     });
     if (wsScan.blockingEntries.length > 0) {
       const first = wsScan.blockingEntries[0]!;
       throw new SandboxError(
         'GIT_COMMAND_FAILED',
-        `Workspace Git entry "${first.path}" is a non-regular special file (${first.kind}).`,
+        formatGitBlockingHitMessage('Workspace Git entry', first.path, first.kind),
         { targetPath: gitTopLevel },
       );
     }
@@ -3795,7 +4034,7 @@ async function captureWorkspaceBaselineInternal(
   if (ancestorFifoHit !== null) {
     throw new SandboxError(
       'GIT_COMMAND_FAILED',
-      `Protected Git plumbing entry "${ancestorFifoHit.path}" is a non-regular special file (${ancestorFifoHit.kind}).`,
+      formatGitBlockingHitMessage('Protected Git plumbing entry', ancestorFifoHit.path, ancestorFifoHit.kind),
       { targetPath: realCwd },
     );
   }
@@ -3825,7 +4064,7 @@ async function captureWorkspaceBaselineInternal(
     if (postDiscoveryHit !== null) {
       throw new SandboxError(
         'GIT_COMMAND_FAILED',
-        `Protected Git plumbing entry "${postDiscoveryHit.path}" is a non-regular special file (${postDiscoveryHit.kind}).`,
+        formatGitBlockingHitMessage('Protected Git plumbing entry', postDiscoveryHit.path, postDiscoveryHit.kind),
         { targetPath: gitTopLevel },
       );
     }
@@ -3841,12 +4080,13 @@ async function captureWorkspaceBaselineInternal(
             checkBlockingGitEntries: true,
             failFastOnBlocking: true,
             realCwdForAncestorCheck: realCwd,
+            deferredTopLevelDirs: await collectGitIgnoredTopLevelDirs(gitTopLevel),
           });
     if (nestedScan.blockingEntries.length > 0) {
       const first = nestedScan.blockingEntries[0]!;
       throw new SandboxError(
         'GIT_COMMAND_FAILED',
-        `Workspace Git entry "${first.path}" is a non-regular special file (${first.kind}).`,
+        formatGitBlockingHitMessage('Workspace Git entry', first.path, first.kind),
         { targetPath: gitTopLevel },
       );
     }
@@ -3884,6 +4124,14 @@ async function captureWorkspaceBaselineInternal(
 
     const stagedIndexMap = await queryGitStagedIndexFingerprints(gitTopLevel, stagedPaths);
 
+    let untrackedCount = 0;
+    for (const rec of parsedRecords) {
+      if (rec.xy === '??') {
+        untrackedCount += 1;
+      }
+    }
+    const useStatOnlyForUntracked = untrackedCount > BULK_UNTRACKED_STAT_FINGERPRINT_THRESHOLD;
+
     const gitEntries = new Map<string, GitStatusEntryFingerprint>();
     for (const rec of parsedRecords) {
       const normalizedRel = normalizeAllowPath(rec.path);
@@ -3894,7 +4142,10 @@ async function captureWorkspaceBaselineInternal(
         ...(rec.origPath !== undefined ? { origPath: rec.origPath } : {}),
         xy: rec.xy,
         ...(indexFp !== undefined ? { indexMode: indexFp.mode, indexSha: indexFp.sha } : {}),
-        worktree: fingerprintWorktreePath(absPath),
+        worktree: fingerprintWorktreePath(
+          absPath,
+          rec.xy === '??' && useStatOnlyForUntracked ? { statOnly: true } : undefined,
+        ),
       });
     }
 
@@ -4250,7 +4501,7 @@ export async function verifyAllowPaths(
             {
               path: fifoHit.path,
               reason: 'git_metadata_protected',
-              message: `Protected Git plumbing entry "${fifoHit.path}" is a non-regular special file (${fifoHit.kind}).`,
+              message: formatGitBlockingHitMessage('Protected Git plumbing entry', fifoHit.path, fifoHit.kind),
             },
           ],
         };
@@ -4260,6 +4511,7 @@ export async function verifyAllowPaths(
     // Step (2d): Single-pass pre-`git` working-tree safety & nested-`.git` BFS sweep
     // (reused directly inside `captureWorkspaceBaselineInternal` on clean runs -> zero double-scan).
     if (withinBaselineTopLevel && baselineGitTopLevel !== null && rootDotGitNow !== null) {
+      const ignoredTopDirs = await collectGitIgnoredTopLevelDirs(baselineGitTopLevel);
       precomputedWorkspaceScan = scanNestedGitEntries(baselineGitTopLevel, {
         maxDirs: maxNestedDirs,
         maxEntries: maxNestedEntries,
@@ -4267,6 +4519,7 @@ export async function verifyAllowPaths(
         checkBlockingGitEntries: true,
         failFastOnBlocking: true,
         realCwdForAncestorCheck: realCheckCwd,
+        deferredTopLevelDirs: ignoredTopDirs,
       });
       if (precomputedWorkspaceScan.blockingEntries.length > 0) {
         const wsViolations: AllowPathViolation[] = [];
@@ -4297,7 +4550,7 @@ export async function verifyAllowPaths(
             wsViolations.push({
               path: hit.path,
               reason: 'git_metadata_protected',
-              message: `Protected nested Git entry "${hit.path}" is a non-regular special file (${hit.kind}).`,
+              message: formatGitBlockingHitMessage('Protected nested Git entry', hit.path, hit.kind),
             });
           }
         }
@@ -4915,7 +5168,7 @@ export async function verifyAllowPaths(
               });
             }
           }
-          if (targeted.truncated) {
+          if (targeted.nonNodeModulesTruncated) {
             throw new SandboxError(
               'SNAPSHOT_LIMIT_EXCEEDED',
               `Targeted nested .git scan under "${allowRel}" exceeded safe directory/depth limits.`,

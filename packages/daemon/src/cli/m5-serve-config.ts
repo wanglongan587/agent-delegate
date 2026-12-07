@@ -766,27 +766,33 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
       if (!ctx.store.isOpen) {
         return;
       }
-      if (turnCtx.workspaceKind === 'folder') {
-        folderSnapshots.captureFolderSnapshot({
-          workspaceId: turnCtx.workspaceId,
-          channelId: turnCtx.channelId,
-          runId: null,
-          roleCode: turnCtx.roleCode,
-          targetDir: turnCtx.targetDir,
-          driverRunId: turnCtx.runId,
-        });
-      } else if (turnCtx.workspaceKind === 'git') {
-        await turnSnapshots.captureGitSnapshot({
-          workspaceId: turnCtx.workspaceId,
-          channelId: turnCtx.channelId,
-          runId: null,
-          roleCode: turnCtx.roleCode,
-          targetDir: turnCtx.targetDir,
-          driverRunId: turnCtx.runId,
-          worktreeSnapshotId: turnCtx.worktreeSnapshotId,
-          planId: turnCtx.planId,
-          subtaskId: turnCtx.subtaskId,
-        });
+      try {
+        if (turnCtx.workspaceKind === 'folder') {
+          folderSnapshots.captureFolderSnapshot({
+            workspaceId: turnCtx.workspaceId,
+            channelId: turnCtx.channelId,
+            runId: null,
+            roleCode: turnCtx.roleCode,
+            targetDir: turnCtx.targetDir,
+            driverRunId: turnCtx.runId,
+          });
+        } else if (turnCtx.workspaceKind === 'git') {
+          await turnSnapshots.captureGitSnapshot({
+            workspaceId: turnCtx.workspaceId,
+            channelId: turnCtx.channelId,
+            runId: null,
+            roleCode: turnCtx.roleCode,
+            targetDir: turnCtx.targetDir,
+            driverRunId: turnCtx.runId,
+            worktreeSnapshotId: turnCtx.worktreeSnapshotId,
+            planId: turnCtx.planId,
+            subtaskId: turnCtx.subtaskId,
+          });
+        }
+      } catch (err) {
+        // Best-effort pre-turn snapshot capture; never abort user conversation on dirty/exotic repos.
+        const msg = err instanceof Error ? err.message : String(err);
+        process.stderr.write(`agent-delegate-daemon: pre-turn snapshot skipped (${turnCtx.targetDir}): ${msg}\n`);
       }
     },
     onAfterWritableTurn: async (turnCtx) => {

@@ -3577,6 +3577,127 @@ describe('F13 SandboxMounter, Auth Symlinking, Env Sanitizer & AllowPaths Verifi
       fs.rmSync(tmpBase, { recursive: true, force: true });
     }
   });
+
+  it('Real-world nested Git repo regression: nested .git with full 256 objects/00..ff fanout, remote branch namespaces, and logs succeeds on all three entry points', async () => {
+    const tmpBase = makeTempDir('ad-nested-git-realworld-');
+    try {
+      const repo = path.join(tmpBase, 'circus');
+      initGitRepo(repo);
+
+      // Replicate a real workspace containing a nested Git repo (`ora-space/claude-code-agent/.git`)
+      // with all 256 loose-object fanout buckets (`objects/00`..`ff`), remote branch namespaces,
+      // and reflogs (`logs/refs/remotes/origin/refactor`).
+      const nested = path.join(repo, 'ora-space', 'claude-code-agent');
+      fs.mkdirSync(nested, { recursive: true });
+      runGit(nested, ['init', '-q']);
+      fs.writeFileSync(path.join(nested, 'README.md'), 'nested\n', 'utf8');
+      runGit(nested, ['add', 'README.md']);
+      runGit(nested, ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-q', '-m', 'nested init']);
+
+      fs.mkdirSync(path.join(nested, '.git', 'refs', 'remotes', 'origin', 'refactor'), { recursive: true });
+      fs.writeFileSync(
+        path.join(nested, '.git', 'refs', 'remotes', 'origin', 'refactor', 'v2'),
+        `${runGit(nested, ['rev-parse', 'HEAD']).trim()}\n`,
+        'utf8',
+      );
+      fs.mkdirSync(path.join(nested, '.git', 'logs', 'refs', 'remotes', 'origin', 'refactor'), { recursive: true });
+      fs.writeFileSync(
+        path.join(nested, '.git', 'logs', 'refs', 'remotes', 'origin', 'refactor', 'v2'),
+        '0000000000000000000000000000000000000000 1111111111111111111111111111111111111111 Test <t@e> 1 +0000\tclone\n',
+        'utf8',
+      );
+      for (let i = 0; i < 256; i += 1) {
+        fs.mkdirSync(path.join(nested, '.git', 'objects', i.toString(16).padStart(2, '0')), { recursive: true });
+      }
+
+      // First verify nested repo alone (exact repro of `circus/ora-space/claude-code-agent/.git`).
+      assert.equal(await checkGitClean(repo), false, 'untracked nested repo makes outer repo dirty, not throwing');
+      const baselineNestedOnly = await captureWorkspaceBaseline(repo);
+      assert.equal(baselineNestedOnly.mode, 'git');
+      assert.ok(baselineNestedOnly.nestedGitEntries.has('ora-space/claude-code-agent/.git'));
+      const verifyNestedOnly = await verifyAllowPaths(repo, baselineNestedOnly, [], { allowWholeWorkspace: true });
+      assert.equal(
+        verifyNestedOnly.ok,
+        true,
+        `expected clean verifyAllowPaths with nested repo, got ${JSON.stringify(verifyNestedOnly.violations)}`,
+      );
+
+      // Next verify primary repo with 8 submodules having 256 loose-object fanout buckets each
+      // doesn't falsely trip the primary `.git` scan dir limit.
+      for (let m = 0; m < 8; m += 1) {
+        const modObj = path.join(repo, '.git', 'modules', `sub_${m}`, 'objects');
+        for (let i = 0; i < 256; i += 1) {
+          fs.mkdirSync(path.join(modObj, i.toString(16).padStart(2, '0')), { recursive: true });
+        }
+      }
+
+      assert.equal(await checkGitClean(repo), false, 'untracked nested repo + submodules must not throw');
+      const baseline = await captureWorkspaceBaseline(repo);
+      assert.equal(baseline.mode, 'git');
+      assert.ok(baseline.nestedGitEntries.has('ora-space/claude-code-agent/.git'));
+
+      const verifyRes = await verifyAllowPaths(repo, baseline, [], { allowWholeWorkspace: true });
+      assert.equal(verifyRes.ok, true, `expected clean verifyAllowPaths, got ${JSON.stringify(verifyRes.violations)}`);
+    } finally {
+      fs.rmSync(tmpBase, { recursive: true, force: true });
+    }
+  });
+
+  it('Real-world large repo regression: git-ignored top-level dirs are deferred past primary budget and bulk untracked files (>2000) still detect edits via stat-cache', async () => {
+    const tmpBase = makeTempDir('ad-large-repo-realworld-');
+    try {
+      // (A) Massive gitignored top-level directory (`/ora-space/`) with 600 subdirs must NOT
+      //     exhaust the primary workspace directory budget even under a tight primary cap.
+      const repo = path.join(tmpBase, 'circus-like');
+      initGitRepo(repo);
+      fs.writeFileSync(path.join(repo, '.gitignore'), '/ora-space/\n', 'utf8');
+      runGit(repo, ['add', '.gitignore']);
+      runGit(repo, ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-q', '-m', 'ignore ora-space']);
+
+      for (let i = 0; i < 600; i += 1) {
+        fs.mkdirSync(path.join(repo, 'ora-space', `pkg_${String(i).padStart(4, '0')}`), { recursive: true });
+      }
+      fs.mkdirSync(path.join(repo, 'src', 'app'), { recursive: true });
+      fs.writeFileSync(path.join(repo, 'src', 'app', 'index.ts'), 'export const x = 1;\n', 'utf8');
+
+      // Primary dir budget of 20 easily covers root + src + src/app, while 600 dirs in ignored
+      // `ora-space/` are deferred and verified via `git check-ignore`.
+      const tightBase = await captureWorkspaceBaseline(repo, { maxNestedGitScanDirs: 20 });
+      assert.equal(tightBase.mode, 'git');
+      assert.equal(tightBase.nestedGitScanTruncated, true);
+      assert.equal(tightBase.nestedGitNonNodeModulesTruncated, false);
+      const tightVer = await verifyAllowPaths(repo, tightBase, [], {
+        readOnly: true,
+        maxNestedGitScanDirs: 20,
+      });
+      assert.equal(tightVer.ok, true, `expected clean readOnly verify, got ${JSON.stringify(tightVer.violations)}`);
+
+      // (B) Bulk untracked files (>2000) switch untracked entries to stat-cache fingerprinting
+      //     yet still detect edits to existing untracked files and new files in readOnly mode.
+      const bulkDir = path.join(repo, 'bulk');
+      fs.mkdirSync(bulkDir, { recursive: true });
+      for (let i = 0; i < 2050; i += 1) {
+        fs.writeFileSync(path.join(bulkDir, `f_${i}.txt`), 'v1\n', 'utf8');
+      }
+      const bulkBase = await captureWorkspaceBaseline(repo);
+      assert.equal(bulkBase.mode, 'git');
+      assert.ok(bulkBase.gitEntries.size >= 2050);
+
+      const bulkCleanVer = await verifyAllowPaths(repo, bulkBase, [], { readOnly: true });
+      assert.equal(bulkCleanVer.ok, true, `clean bulk untracked verify failed: ${JSON.stringify(bulkCleanVer.violations)}`);
+
+      // Mutate one untracked file -> MUST still be caught as a read_only_violation!
+      fs.writeFileSync(path.join(bulkDir, 'f_42.txt'), 'v2-modified\n', 'utf8');
+      const bulkDirtyVer = await verifyAllowPaths(repo, bulkBase, [], { readOnly: true });
+      assert.equal(bulkDirtyVer.ok, false, 'mutation of bulk untracked file must fail readOnly verification');
+      assert.ok(
+        bulkDirtyVer.changedPaths.includes('bulk/f_42.txt'),
+        `expected bulk/f_42.txt in changedPaths, got ${JSON.stringify(bulkDirtyVer.changedPaths)}`,
+      );
+    } finally {
+      fs.rmSync(tmpBase, { recursive: true, force: true });
+    }
+  });
 });
 
 
