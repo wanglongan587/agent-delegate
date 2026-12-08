@@ -2,28 +2,20 @@ import {
   type Channel,
   type ChannelMember,
   type ExecutionPlan,
-  type GroupRoutingTier,
   type Message,
   type PermissionDecision,
   type PermissionRequestRecord,
-  type RequirementCard,
-  type RfcRule,
   type RosterAgent,
-  supportsPlannerMcp,
 } from '@agent-delegate/shared';
 import {
   ArrowDown,
   ArrowRight,
   CheckCircle2,
-  Clapperboard,
   ExternalLink,
+  FolderTree,
   GitBranch,
   Hash,
   ListOrdered,
-  MessageSquare,
-  PanelRightOpen,
-  Pause,
-  Play,
   RotateCcw,
   ShieldAlert,
   Users,
@@ -34,15 +26,13 @@ import { getVocab } from '../../lib/vocab.js';
 import { makeScopedDiffKey, useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
-import { HandoffModal } from '../modals/HandoffModal.js';
+import { useWorkbenchStore } from '../../stores/workbench-store.js';
 import { RoomMembersModal } from '../modals/RoomMembersModal.js';
 import { Badge, Button, MarkdownView } from '../ui/index.js';
 import { type ChangedFileItem, ChangedFilesStrip } from './ChangedFilesStrip.js';
 import { DelegationList } from './DelegationList.js';
 import { EmptyThreadStarter } from './EmptyThreadStarter.js';
 import { PlanApprovalCard } from './PlanApprovalCard.js';
-import { RfcConsensusCard } from './RfcConsensusCard.js';
-import { RfcFooterControls, RfcSeatStrip, rfcRuleLabel } from './RfcReviewControls.js';
 import { SubtaskDetailDrawer } from './SubtaskDetailDrawer.js';
 import { UnifiedComposer } from './UnifiedComposer.js';
 import { WorkTrace, type WorkTraceStep } from './WorkTrace.js';
@@ -74,25 +64,10 @@ function resolveSenderClass(senderType: Message['senderType']): string {
   switch (senderType) {
     case 'user':
       return 'turn-entry turn-entry--user';
-    case 'director':
-      return 'turn-entry turn-entry--director';
     case 'system':
       return 'turn-entry turn-entry--system';
-    case 'agent':
+    default:
       return 'turn-entry';
-  }
-}
-
-function routingTierLabel(tier: GroupRoutingTier): string {
-  switch (tier) {
-    case 'L0':
-      return 'L0 规则快筛';
-    case 'L1':
-      return 'L1 预热路由';
-    case 'L2':
-      return 'L2 轻量 API';
-    case 'fallback':
-      return '兜底路由';
   }
 }
 
@@ -135,27 +110,14 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   const driversModels = useAppStore((s) => s.driversModels);
   const rosterAgents = useAppStore((s) => s.rosterAgents);
   const skills = useAppStore((s) => s.skills);
-  const scenarios = useAppStore((s) => s.scenarios);
-  const selectedScenarioId = useAppStore((s) => s.selectedScenarioId);
   const composerDraft = useAppStore((s) => s.composerDraft);
-  const composerAnchors = useAppStore((s) => s.composerAnchors);
-  const composerAnchorsByChannelId = useAppStore((s) => s.composerAnchorsByChannelId);
-  const directorMode = useAppStore((s) => s.directorMode);
-  const diffPaneCollapsed = useAppStore((s) => s.diffPaneCollapsed);
   const focusedDiffFilePath = useAppStore((s) => s.focusedDiffFilePath);
   const scopedDiffsByKey = useAppStore((s) => s.scopedDiffsByKey);
-  const activeDiffScope = useAppStore((s) => s.activeDiffScope);
   const pendingPermissions = useAppStore((s) => s.pendingPermissions);
 
   const setComposerDraft = useAppStore((s) => s.setComposerDraft);
-  const removeComposerAnchor = useAppStore((s) => s.removeComposerAnchor);
-  const clearComposerAnchors = useAppStore((s) => s.clearComposerAnchors);
-  const setDirectorMode = useAppStore((s) => s.setDirectorMode);
-  const selectScenario = useAppStore((s) => s.selectScenario);
   const setDiffPaneCollapsed = useAppStore((s) => s.setDiffPaneCollapsed);
   const setFocusedDiffFilePath = useAppStore((s) => s.setFocusedDiffFilePath);
-  const setActiveDiffScope = useAppStore((s) => s.setActiveDiffScope);
-  const silentGitInit = useAppStore((s) => s.silentGitInit);
   const setSplitActivePane = useAppStore((s) => s.setSplitActivePane);
   const setRightTab = useAppStore((s) => s.setRightTab);
   const setWorkspaceImportOpen = useAppStore((s) => s.setWorkspaceImportOpen);
@@ -171,29 +133,18 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   const draftByChannelId = useChatStore((s) => s.draftByChannelId);
   const setChannelDraft = useChatStore((s) => s.setChannelDraft);
   const clearChannelDraft = useChatStore((s) => s.clearChannelDraft);
-  const requirementCardsByWorkspace = useChatStore((s) => s.requirementCardsByWorkspace);
-  const routingStatusByChannel = useChatStore((s) => s.routingStatusByChannel);
   const liveStreamsByRunId = useChatStore((s) => s.liveStreamsByRunId);
   const activeRunIdsByChannel = useChatStore((s) => s.activeRunIdsByChannel);
   const queuedCountByChannel = useChatStore((s) => s.queuedCountByChannel);
   const queuedItemsByChannel = useChatStore((s) => s.queuedItemsByChannel);
-  const consensusCardByChannel = useChatStore((s) => s.consensusCardByChannel);
   const subtaskDrawerId = useChatStore((s) => s.subtaskDrawerId);
-  const extractingCard = useChatStore((s) => s.extractingCard);
 
   const createChannel = useChatStore((s) => s.createChannel);
   const updateChannel = useChatStore((s) => s.updateChannel);
-  const updateGroupRoom = useChatStore((s) => s.updateGroupRoom);
   const sendMessage = useChatStore((s) => s.sendMessage);
-  const sendDirectorInstruction = useChatStore((s) => s.sendDirectorInstruction);
-  const continueGroupRoom = useChatStore((s) => s.continueGroupRoom);
-  const pauseGroupRoom = useChatStore((s) => s.pauseGroupRoom);
   const selectChannel = useChatStore((s) => s.selectChannel);
-  const steerChannel = useChatStore((s) => s.steerChannel);
   const queueChannelMessage = useChatStore((s) => s.queueChannelMessage);
   const abortChannel = useChatStore((s) => s.abortChannel);
-  const synthesizeRfc = useChatStore((s) => s.synthesizeRfc);
-  const createPlanFromRfc = useChatStore((s) => s.createPlanFromRfc);
   const openSubtaskDrawer = useChatStore((s) => s.openSubtaskDrawer);
 
   const plansByWorkspace = usePlanStore((s) => s.plansByWorkspace);
@@ -210,12 +161,9 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   const pauseSubtask = usePlanStore((s) => s.pauseSubtask);
   const continueSubtask = usePlanStore((s) => s.continueSubtask);
 
-  const [continueTurnsInput, setContinueTurnsInput] = useState(5);
-  const [handoffModalOpen, setHandoffModalOpen] = useState(false);
   const [membersModalOpen, setMembersModalOpen] = useState(false);
   const [composerError, setComposerError] = useState<string | null>(null);
   const [composerSubmitting, setComposerSubmitting] = useState(false);
-  const [handingOffRfc, setHandingOffRfc] = useState(false);
   const [resolvingPermIds, setResolvingPermIds] = useState<ReadonlySet<string>>(new Set());
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [creatingStarterChannel, setCreatingStarterChannel] = useState(false);
@@ -256,9 +204,6 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   const vocab = useMemo(() => getVocab(channelWorkspace), [channelWorkspace]);
 
   useEffect(() => {
-    if (activeChannel?.type !== 'group' && directorMode) {
-      setDirectorMode(false);
-    }
     setComposerError(null);
     composerSubmissionRef.current = false;
     setComposerSubmitting(false);
@@ -278,7 +223,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
       }
     }
     prevChannelIdRef.current = nextId;
-  }, [activeChannel?.id, activeChannel?.type, directorMode, setChannelDraft, setComposerDraft, setDirectorMode]);
+  }, [activeChannel?.id, setChannelDraft, setComposerDraft]);
 
   const activeChannelDraft =
     activeChannel !== null ? (draftByChannelId[activeChannel.id] ?? '') : composerDraft;
@@ -310,68 +255,17 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
           : plannerAgent) ?? rosterAgents.find((a) => a.enabled)
       : rosterAgents.find((a) => a.enabled);
 
-  // Only enforce Planner MCP setup when channel is using an orchestrator or unassigned planner slot.
-  // Explicit specialist direct chat (defaultRoleId pointing to canDelegate === false) never needs planner setup!
-  const isSpecialistDirectMode =
-    activeChannel?.type === 'planner' &&
-    activeChannel.defaultRoleId !== null &&
-    activeRole?.canDelegate === false;
-
-  const plannerNeedsSetup =
-    activeChannel?.type === 'planner' &&
-    !isSpecialistDirectMode &&
-    (plannerAgent === undefined ||
-      !plannerAgent.enabled ||
-      !supportsPlannerMcp(plannerAgent.adapterId, doctorReport));
-
   const workspaceId = activeChannel?.workspaceId ?? selectedWorkspaceId;
-  const channelMap = useMemo(() => {
-    const map = new Map<string, Channel>();
-    const wsChannels = workspaceId !== null ? (channelsByWorkspace[workspaceId] ?? []) : [];
-    for (const ch of wsChannels) {
-      map.set(ch.id, ch);
-    }
-    return map;
-  }, [channelsByWorkspace, workspaceId]);
 
   const messages = activeChannel !== null ? (messagesByChannel[activeChannel.id] ?? []) : [];
   const members: readonly ChannelMember[] =
     activeChannel !== null ? (channelMembers[activeChannel.id] ?? []) : [];
-  const routingStatus =
-    activeChannel !== null ? routingStatusByChannel[activeChannel.id] : undefined;
   const activeRunIds =
     activeChannel !== null ? (activeRunIdsByChannel[activeChannel.id] ?? []) : [];
   const queuedCount =
     activeChannel !== null ? (queuedCountByChannel[activeChannel.id] ?? 0) : 0;
   const queuedItems =
     activeChannel !== null ? (queuedItemsByChannel[activeChannel.id] ?? []) : [];
-  const workspaceCards =
-    workspaceId !== null ? (requirementCardsByWorkspace[workspaceId] ?? []) : [];
-
-  const activeConsensusCard: RequirementCard | null = useMemo(() => {
-    if (activeChannel === null || activeChannel.type !== 'group') {
-      return null;
-    }
-    const mapped = consensusCardByChannel[activeChannel.id];
-    if (mapped !== undefined) {
-      return mapped;
-    }
-    const confirmedCards = workspaceCards.filter(
-      (c) =>
-        c.sourceGroupRoomId === activeChannel.id &&
-        (c.status === 'confirmed' || c.status === 'handed_off'),
-    );
-    return confirmedCards[confirmedCards.length - 1] ?? null;
-  }, [activeChannel, consensusCardByChannel, workspaceCards]);
-
-  const activeScenario = useMemo(() => {
-    const effectiveScenarioId =
-      activeChannel !== null ? activeChannel.activeScenarioId : selectedScenarioId;
-    if (!effectiveScenarioId) {
-      return null;
-    }
-    return scenarios.find((s) => s.id === effectiveScenarioId) ?? null;
-  }, [activeChannel, selectedScenarioId, scenarios]);
 
   const { channelLiveStreams, runningChannelStreamCount, activeSubtaskStreamCount } = useMemo(() => {
     if (activeChannel === null) {
@@ -442,18 +336,13 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   const activePlanDiff =
     activePlannerPlan !== null ? planDiffsByKey[activePlannerPlan.id] : undefined;
 
-  const lastTurnScopedDiff =
-    workspaceId !== null
-      ? scopedDiffsByKey[makeScopedDiffKey(workspaceId, 'last_turn')]
-      : undefined;
-  const activeScopedDiff =
-    workspaceId !== null
-      ? scopedDiffsByKey[makeScopedDiffKey(workspaceId, activeDiffScope)]
+  const workingTreeDiff =
+    workspaceId !== null && activeChannel !== null
+      ? scopedDiffsByKey[makeScopedDiffKey(workspaceId, 'working_tree', activeChannel.id)]
       : undefined;
 
   const liveScopedFiles: readonly ChangedFileItem[] = useMemo(() => {
-    const sourceDiff = activeScopedDiff ?? lastTurnScopedDiff;
-    const raw = Array.isArray(sourceDiff?.files) ? sourceDiff.files : [];
+    const raw = Array.isArray(workingTreeDiff?.files) ? workingTreeDiff.files : [];
     return raw.map((f) => ({
       path: f.filePath,
       status: f.status,
@@ -463,7 +352,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
       isBinary: f.isBinary,
       tooLarge: f.tooLarge,
     }));
-  }, [activeScopedDiff, lastTurnScopedDiff]);
+  }, [workingTreeDiff]);
 
   const runningSubtasksFromPlan = useMemo(() => {
     if (activePlannerPlanDetail === undefined) {
@@ -594,9 +483,6 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   }
 
   function focusComposerWithPrefix(prefix?: string): void {
-    if (directorMode) {
-      setDirectorMode(false);
-    }
     if (prefix !== undefined) {
       if (activeChannel !== null) {
         setChannelDraft(activeChannel.id, prefix);
@@ -606,17 +492,96 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     composerRef.current?.focus();
   }
 
-  function handleFocusDiffFile(filePath: string): void {
-    setFocusedDiffFilePath(filePath);
-    const activeFiles = Array.isArray(activeScopedDiff?.files) ? activeScopedDiff.files : [];
-    const inActiveScope = activeFiles.some((f) => f.filePath === filePath);
-    const inLastTurn = liveScopedFiles.some((f) => f.path === filePath);
-    if (!inActiveScope && inLastTurn && activeDiffScope !== 'last_turn') {
-      setActiveDiffScope('last_turn');
+  const openFileTab = useWorkbenchStore((s) => s.openFileTab);
+  const openAllChangesTab = useWorkbenchStore((s) => s.openAllChangesTab);
+  const toggleWorkbenchForChannel = useWorkbenchStore((s) => s.toggleWorkbenchForChannel);
+  const rootEntriesByScope = useWorkbenchStore((s) => s.rootEntriesByScope);
+  const diffPaneCollapsed = useAppStore((s) => s.diffPaneCollapsed);
+
+  const channelEffectiveRoot = useMemo(() => {
+    const chScoped =
+      workspaceId !== null && activeChannel !== null
+        ? scopedDiffsByKey[makeScopedDiffKey(workspaceId, 'working_tree', activeChannel.id)]
+        : undefined;
+    return chScoped?.targetPath ?? channelWorkspace?.repoPath ?? null;
+  }, [workspaceId, activeChannel, scopedDiffsByKey, channelWorkspace?.repoPath]);
+
+  const { knownFiles, knownTopLevelDirs } = useMemo(() => {
+    const known = new Set<string>();
+    const topDirs = new Set<string>();
+    const scopeKey = `${workspaceId ?? ''}:${activeChannel?.id ?? ''}`;
+    const root = rootEntriesByScope[scopeKey];
+    if (root !== undefined) {
+      for (const f of root.files) {
+        known.add(f);
+        known.add(f.toLowerCase());
+      }
+      for (const d of root.dirs) {
+        topDirs.add(d);
+      }
     }
-    setDiffPaneCollapsed(false);
-    setRightTab('diff');
-    setSplitActivePane('diff');
+    const chScoped =
+      workspaceId !== null && activeChannel !== null
+        ? scopedDiffsByKey[makeScopedDiffKey(workspaceId, 'working_tree', activeChannel.id)]
+        : undefined;
+    for (const f of chScoped?.files ?? []) {
+      known.add(f.filePath);
+      known.add(f.filePath.toLowerCase());
+    }
+    for (const msg of messages) {
+      for (const inf of msg.metadata.inspectedFiles ?? []) {
+        known.add(inf);
+        known.add(inf.toLowerCase());
+      }
+      for (const cf of msg.metadata.changedFiles ?? []) {
+        known.add(cf.path);
+        known.add(cf.path.toLowerCase());
+      }
+    }
+    for (const stream of channelLiveStreams) {
+      for (const inf of stream.inspectedFiles) {
+        known.add(inf);
+        known.add(inf.toLowerCase());
+      }
+      for (const ef of stream.editedFiles ?? []) {
+        known.add(ef);
+        known.add(ef.toLowerCase());
+      }
+    }
+    return { knownFiles: known, knownTopLevelDirs: topDirs };
+  }, [workspaceId, activeChannel?.id, rootEntriesByScope, scopedDiffsByKey, messages, channelLiveStreams]);
+
+  function handleOpenContentFile(rawPath: string): void {
+    const chKey = activeChannel?.id ?? '__default__';
+    setFocusedDiffFilePath(rawPath);
+    openFileTab({
+      channelId: chKey,
+      workspaceId: workspaceId ?? undefined,
+      path: rawPath,
+      intent: 'content',
+      source: 'chat',
+      pin: true,
+      effectiveRoot: channelEffectiveRoot,
+    });
+  }
+
+  function handleFocusDiffFile(filePath: string): void {
+    const chKey = activeChannel?.id ?? '__default__';
+    setFocusedDiffFilePath(filePath);
+    openFileTab({
+      channelId: chKey,
+      workspaceId: workspaceId ?? undefined,
+      path: filePath,
+      intent: 'diff',
+      source: 'chat',
+      pin: true,
+      effectiveRoot: channelEffectiveRoot,
+    });
+  }
+
+  function handleOpenAllChanges(): void {
+    const chKey = activeChannel?.id ?? '__default__';
+    openAllChangesTab(chKey);
   }
 
   async function handleSendRegular(
@@ -632,9 +597,12 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     setComposerError(null);
     isNearBottomRef.current = true;
     try {
-      if (plannerNeedsSetup) {
-        const planner = await findOrCreatePlannerAgent();
-        await updateChannel(activeChannel.id, { plannerAgentId: planner.id });
+      if (activeChannel.type === 'planner' && activeRole === undefined) {
+        const agent = await findOrCreatePlannerAgent();
+        await updateChannel(activeChannel.id, {
+          defaultRoleId: agent.id,
+          plannerAgentId: agent.id,
+        });
       }
       await sendMessage(activeChannel.id, {
         content,
@@ -644,61 +612,8 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
       });
       clearChannelDraft(activeChannel.id);
       setComposerDraft('');
-      clearComposerAnchors(activeChannel.id);
     } catch (err) {
       setComposerError(err instanceof Error ? err.message : '发送消息失败。');
-    } finally {
-      composerSubmissionRef.current = false;
-      setComposerSubmitting(false);
-    }
-  }
-
-  async function handleSendDirector(content: string, triggerTurnLoop: boolean): Promise<void> {
-    if (activeChannel === null || activeChannel.type !== 'group' || composerSubmissionRef.current) {
-      return;
-    }
-    composerSubmissionRef.current = true;
-    setComposerSubmitting(true);
-    setComposerError(null);
-    isNearBottomRef.current = true;
-    try {
-      await sendDirectorInstruction(activeChannel.id, {
-        content,
-        triggerTurnLoop,
-      });
-      clearChannelDraft(activeChannel.id);
-      setComposerDraft('');
-      clearComposerAnchors(activeChannel.id);
-    } catch (err) {
-      setComposerError(err instanceof Error ? err.message : '注入导演指令失败。');
-    } finally {
-      composerSubmissionRef.current = false;
-      setComposerSubmitting(false);
-    }
-  }
-
-  async function handleSteerRun(prompt: string): Promise<void> {
-    if (activeChannel === null || composerSubmissionRef.current) {
-      return;
-    }
-    composerSubmissionRef.current = true;
-    setComposerSubmitting(true);
-    setComposerError(null);
-    try {
-      await steerChannel(activeChannel.id, {
-        prompt,
-        ...(activeChannel.sessionModelOverride !== null
-          ? { modelOverride: activeChannel.sessionModelOverride }
-          : {}),
-        ...(activeChannel.sessionEffortOverride !== null
-          ? { effortOverride: activeChannel.sessionEffortOverride }
-          : {}),
-      });
-      clearChannelDraft(activeChannel.id);
-      setComposerDraft('');
-      clearComposerAnchors(activeChannel.id);
-    } catch (err) {
-      setComposerError(err instanceof Error ? err.message : '发送盘中纠偏失败。');
     } finally {
       composerSubmissionRef.current = false;
       setComposerSubmitting(false);
@@ -731,7 +646,6 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
       });
       clearChannelDraft(activeChannel.id);
       setComposerDraft('');
-      clearComposerAnchors(activeChannel.id);
     } catch (err) {
       setComposerError(err instanceof Error ? err.message : '排队消息失败。');
     } finally {
@@ -749,32 +663,49 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     setComposerError(null);
     try {
       await abortChannel(activeChannel.id);
-      pushNotification('info', '已中止当前运行', '活动进程已中止并清空待发队列。');
+      pushNotification('info', '已停止当前运行', '活动进程已停止并清空待发队列。');
     } catch (err) {
-      setComposerError(err instanceof Error ? err.message : '中止运行失败。');
+      setComposerError(err instanceof Error ? err.message : '停止运行失败。');
     } finally {
       composerSubmissionRef.current = false;
       setComposerSubmitting(false);
     }
   }
 
-  async function handleQuickCreateChannel(type: 'planner' | 'group'): Promise<void> {
+  async function handleQuickCreateChannel(
+    type: 'planner' | 'group',
+    isolationMode: 'local' | 'worktree' = 'local',
+  ): Promise<void> {
     if (channelWorkspace === null || creatingStarterChannel) {
       return;
     }
     setCreatingStarterChannel(true);
     try {
-      const existing = channelsByWorkspace[channelWorkspace.id] ?? [];
-      const count = existing.filter((c) => c.type === type).length + 1;
+      const enabled = rosterAgents.filter((a) => a.enabled);
+      const defaultAgentId = (enabled.find((a) => a.canDelegate) ?? enabled[0])?.id ?? null;
       const title =
         type === 'group'
-          ? `${vocab.isOffice ? '文档评审室' : '方案评审室'} ${count}`
-          : `新对话 · ${channelWorkspace.name}`;
-      const ch = await createChannel(channelWorkspace.id, {
-        type,
-        title,
-        isolationMode: vocab.isOffice || channelWorkspace.repoPath === null ? 'local' : 'worktree',
-      });
+          ? '群聊'
+          : isolationMode === 'worktree'
+            ? '工作树对话'
+            : '新对话';
+      const ch = await createChannel(
+        channelWorkspace.id,
+        type === 'group'
+          ? {
+              type: 'group',
+              title,
+              isolationMode: 'local',
+              defaultResponderMode: 'auto',
+              members: enabled.slice(0, 2).map((a) => ({ rosterAgentId: a.id })),
+            }
+          : {
+              type: 'planner',
+              title,
+              isolationMode: channelWorkspace.kind === 'git' ? isolationMode : 'local',
+              ...(defaultAgentId !== null ? { plannerAgentId: defaultAgentId } : {}),
+            },
+      );
       await selectChannel(ch.id);
     } catch (err) {
       pushNotification(
@@ -784,88 +715,6 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
       );
     } finally {
       setCreatingStarterChannel(false);
-    }
-  }
-
-  async function handleSwitchEmptyMode(mode: 'thread' | 'rfc'): Promise<void> {
-    if (activeChannel === null || channelWorkspace === null || creatingStarterChannel) {
-      return;
-    }
-    const targetType = mode === 'rfc' ? 'group' : 'planner';
-    if (activeChannel.type === targetType) {
-      return;
-    }
-    const existing = channelsByWorkspace[channelWorkspace.id] ?? [];
-    const matching = existing.find(
-      (c) => c.type === targetType && (messagesByChannel[c.id]?.length ?? 0) === 0,
-    );
-    if (matching !== undefined) {
-      await selectChannel(matching.id);
-      return;
-    }
-    await handleQuickCreateChannel(targetType);
-  }
-
-  async function handleRfcRuleChange(rule: RfcRule): Promise<void> {
-    if (activeChannel === null || activeChannel.type !== 'group') {
-      return;
-    }
-    const roomMode = rule === 'roundtable' ? 'roleplay' : 'debate';
-    try {
-      await updateGroupRoom(activeChannel.id, { rfcRule: rule, roomMode });
-    } catch (err) {
-      pushNotification(
-        'error',
-        '切换评审规则失败',
-        err instanceof Error ? err.message : '无法切换评审议事规则。',
-      );
-    }
-  }
-
-  async function handleSynthesizeRfc(): Promise<void> {
-    if (activeChannel === null || activeChannel.type !== 'group') {
-      return;
-    }
-    try {
-      const res = await synthesizeRfc(activeChannel.id, { lock: true });
-      pushNotification(
-        'success',
-        '架构决议已锁定',
-        `已收敛「${res.card.title}」，可直接转交主控启动执行。`,
-      );
-    } catch (err) {
-      pushNotification(
-        'error',
-        '收敛决议失败',
-        err instanceof Error ? err.message : '无法从当前评审记录收敛决议。',
-      );
-    }
-  }
-
-  async function handleHandoffFromRfc(): Promise<void> {
-    if (activeConsensusCard === null || handingOffRfc) {
-      return;
-    }
-    setHandingOffRfc(true);
-    try {
-      const res = await createPlanFromRfc({
-        requirementCardId: activeConsensusCard.id,
-        startPlannerTurn: true,
-      });
-      await selectChannel(res.plannerChannel.id);
-      pushNotification(
-        'success',
-        '已转交主控启动执行',
-        `已创建执行线程「${res.plannerChannel.title}」并继承业务场景上下文。`,
-      );
-    } catch (err) {
-      pushNotification(
-        'error',
-        '转交主控失败',
-        err instanceof Error ? err.message : '无法转交至主控线程。',
-      );
-    } finally {
-      setHandingOffRfc(false);
     }
   }
 
@@ -934,20 +783,14 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
         <div id="center-header" className="center-header">
           <div className="center-header-title">
             <Hash size={14} strokeWidth={1.5} />
-            <h1>{workspaces.length === 0 ? (initialDataLoaded ? '工作台准备就绪' : '正在加载工作空间…') : (channelWorkspace?.name ?? '选择或新建对话')}</h1>
+            <h1>
+              {workspaces.length === 0
+                ? initialDataLoaded
+                  ? '工作台准备就绪'
+                  : '正在加载工作空间…'
+                : (channelWorkspace?.name ?? '选择或新建对话')}
+            </h1>
           </div>
-          {workspaces.length > 0 && diffPaneCollapsed ? (
-            <div className="center-header-actions">
-              <Button
-                size="sm"
-                className="hide-split"
-                onClick={() => setDiffPaneCollapsed(false)}
-              >
-                <PanelRightOpen size={14} strokeWidth={1.5} />
-                <span>展开{vocab.splitTabLabel}</span>
-              </Button>
-            </div>
-          ) : null}
         </div>
         <div id="center-stream" className="stream-scroll scroller">
           <div className="stream-inner">
@@ -959,16 +802,12 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
               <EmptyThreadStarter
                 workspace={channelWorkspace}
                 channel={null}
-                activeScenario={activeScenario}
                 doctorReport={doctorReport}
                 creatingChannel={creatingStarterChannel}
                 onOpenWorkspaceImport={() => setWorkspaceImportOpen(true)}
                 onOpenEnginesSettings={() => openSettings('engines')}
-                onQuickCreateChannel={(type) => {
-                  void handleQuickCreateChannel(type);
-                }}
-                onSwitchEmptyMode={(mode) => {
-                  void handleSwitchEmptyMode(mode);
+                onQuickCreateChannel={(type, iso) => {
+                  void handleQuickCreateChannel(type, iso);
                 }}
                 onSelectStarterPrompt={(prompt) => focusComposerWithPrefix(prompt)}
               />
@@ -978,13 +817,6 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
       </main>
     );
   }
-
-  const showSafetyValveBar =
-    activeChannel.type === 'group' &&
-    (activeChannel.isPausedForUser ||
-      activeChannel.autoTurnsRemaining <= 0 ||
-      activeRunIds.length > 0 ||
-      routingStatus?.pausedForUser !== undefined);
 
   const showReadyToMergeBanner =
     activeChannel.type === 'planner' &&
@@ -1020,6 +852,14 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     );
   const showLiveScopedStrip = liveScopedFiles.length > 0 && !latestMsgMatchesLive;
 
+  const groupStrategyLabel =
+    activeChannel.type === 'group'
+      ? activeChannel.defaultResponderMode === 'member' &&
+        activeChannel.defaultResponderMemberId != null
+        ? (rosterMap.get(activeChannel.defaultResponderMemberId)?.displayName ?? '指定成员')
+        : 'Auto'
+      : null;
+
   return (
     <main
       id="center-pane"
@@ -1028,68 +868,39 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
       <div id="center-header" className="center-header">
         <div className="center-header-title">
           {activeChannel.type === 'group' ? (
-            <MessageSquare size={14} strokeWidth={1.5} />
+            <Users size={14} strokeWidth={1.5} />
+          ) : activeChannel.isolationMode === 'worktree' ? (
+            <GitBranch size={14} strokeWidth={1.5} />
           ) : (
             <Hash size={14} strokeWidth={1.5} />
           )}
           <h1>{activeChannel.title}</h1>
+          {activeChannel.type === 'planner' && activeChannel.isolationMode === 'worktree' ? (
+            <Badge variant="info">Worktree</Badge>
+          ) : null}
         </div>
 
         <div className="center-header-actions">
           {activeChannel.type === 'group' ? (
-            <>
-              <div className="segmented" role="group" aria-label="评审室模式">
-                {(['debate', 'audit', 'roundtable'] as const).map((rule) => (
-                  <button
-                    key={rule}
-                    type="button"
-                    className="segmented-btn"
-                    aria-pressed={activeChannel.rfcRule === rule}
-                    onClick={() => {
-                      void handleRfcRuleChange(rule);
-                    }}
-                  >
-                    {rfcRuleLabel(rule)}
-                  </button>
-                ))}
-              </div>
-              <Button size="sm" onClick={() => setMembersModalOpen(true)}>
-                <Users size={14} strokeWidth={1.5} />
-                <span>{members.length} 位成员</span>
-              </Button>
-              <Button size="sm" variant="primary" onClick={() => setHandoffModalOpen(true)}>
-                <GitBranch size={14} strokeWidth={1.5} />
-                <span>提炼需求卡</span>
-              </Button>
-            </>
-          ) : (
-            <span className="meta-line mono text-xs">
-              {vocab.isOffice
-                ? '原地安全修订'
-                : activeChannel.isolationMode === 'worktree'
-                  ? 'Worktree 隔离'
-                  : 'Local 直改'}
-              {activeRole !== undefined ? (
-                <span className="meta-dot">
-                  {activeRole.canDelegate ? '主控委派' : '直连专项'}
-                </span>
+            <Button size="sm" onClick={() => setMembersModalOpen(true)}>
+              <Users size={14} strokeWidth={1.5} />
+              <span>成员 ({members.length})</span>
+              {groupStrategyLabel ? (
+                <Badge>{groupStrategyLabel}</Badge>
               ) : null}
-            </span>
-          )}
-
-          {diffPaneCollapsed ? (
-            <Button
-              size="sm"
-              className="hide-split"
-              onClick={() => {
-                setDiffPaneCollapsed(false);
-                setSplitActivePane('diff');
-              }}
-            >
-              <PanelRightOpen size={14} strokeWidth={1.5} />
-              <span>展开{vocab.splitTabLabel}</span>
             </Button>
           ) : null}
+          <Button
+            id="btn-toggle-workbench"
+            size="sm"
+            variant={!diffPaneCollapsed ? 'default' : 'ghost'}
+            aria-pressed={!diffPaneCollapsed}
+            title={diffPaneCollapsed ? '展开右侧文件与代码工作台' : '收起右侧文件与代码工作台'}
+            onClick={() => toggleWorkbenchForChannel(activeChannel.id)}
+          >
+            <FolderTree size={14} strokeWidth={1.5} />
+            <span>文件</span>
+          </Button>
         </div>
       </div>
 
@@ -1098,7 +909,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
           <div className="row-sm">
             <Badge variant="info">执行中</Badge>
             <span>
-              <strong>{runningSubtasksCount} 个子任务执行中</strong>，详细状态已同步至右侧审阅面板。
+              <strong>{runningSubtasksCount} 个子任务执行中</strong>，详细状态已同步至右侧变更面板。
             </span>
           </div>
           <Button
@@ -1108,11 +919,10 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
               if (activePlannerPlan !== null) {
                 void selectPlan(activePlannerPlan.id);
               }
-              setDiffPaneCollapsed(false);
-              setSplitActivePane('diff');
+              handleOpenAllChanges();
             }}
           >
-            <span>查看右侧审阅</span>
+            <span>查看变更</span>
             <ArrowRight size={14} strokeWidth={1.5} />
           </Button>
         </div>
@@ -1146,37 +956,12 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
             variant="primary"
             onClick={() => {
               void selectPlan(activePlannerPlan.id);
-              setRightTab('diff');
-              setSplitActivePane('diff');
+              handleOpenAllChanges();
             }}
           >
             <span>前往{vocab.paneTitle}</span>
             <ArrowRight size={14} strokeWidth={1.5} />
           </Button>
-        </div>
-      ) : null}
-
-      {activeChannel.type === 'group' && routingStatus?.lastDecision !== undefined ? (
-        <div className="stream-subbar" role="status" aria-label="群聊主持路由状态">
-          <div className="row-wrap">
-            <Badge variant="info">{routingTierLabel(routingStatus.lastDecision.tier)}</Badge>
-            {routingStatus.lastDecision.adapterId ? (
-              <Badge adapterId={routingStatus.lastDecision.adapterId}>
-                {routingStatus.lastDecision.adapterId}
-              </Badge>
-            ) : null}
-            {routingStatus.lastDecision.latencyMs !== undefined ? (
-              <Badge className="mono">{routingStatus.lastDecision.latencyMs}ms</Badge>
-            ) : null}
-            {routingStatus.lastDecision.decision.reason ? (
-              <span className="text-muted truncate">
-                {routingStatus.lastDecision.decision.reason}
-              </span>
-            ) : null}
-          </div>
-          <span className="text-muted nowrap text-xs">
-            剩余自动轮数：{routingStatus.lastDecision.autoTurnsRemaining}
-          </span>
         </div>
       ) : null}
 
@@ -1189,28 +974,16 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
           onScroll={handleMessageListScroll}
         >
           <div className="stream-inner">
-            {activeChannel.type === 'group' ? (
-              <RfcSeatStrip
-                members={members}
-                rosterMap={rosterMap}
-                onOpenMembers={() => setMembersModalOpen(true)}
-              />
-            ) : null}
-
             {messages.length === 0 && channelLiveStreams.length === 0 ? (
               <EmptyThreadStarter
                 workspace={channelWorkspace}
                 channel={activeChannel}
-                activeScenario={activeScenario}
                 doctorReport={doctorReport}
                 creatingChannel={creatingStarterChannel}
                 onOpenWorkspaceImport={() => setWorkspaceImportOpen(true)}
                 onOpenEnginesSettings={() => openSettings('engines')}
-                onQuickCreateChannel={(type) => {
-                  void handleQuickCreateChannel(type);
-                }}
-                onSwitchEmptyMode={(mode) => {
-                  void handleSwitchEmptyMode(mode);
+                onQuickCreateChannel={(type, iso) => {
+                  void handleQuickCreateChannel(type, iso);
                 }}
                 onSelectStarterPrompt={(prompt) => focusComposerWithPrefix(prompt)}
               />
@@ -1245,13 +1018,6 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                   roleCode: f.roleCode,
                 }),
               );
-              const linkedCard =
-                msg.metadata.requirementCardId !== undefined
-                  ? workspaceCards.find((c) => c.id === msg.metadata.requirementCardId)
-                  : undefined;
-              const mono =
-                agent?.monogram ??
-                (agent?.displayName ?? msg.senderAgentId ?? 'AG').slice(0, 2).toUpperCase();
               const isFailureCard =
                 (msg.senderType === 'system' &&
                   /失败|中断|错误|异常|超时|不可用|failed|aborted|error/i.test(msg.content)) ||
@@ -1273,30 +1039,14 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                   {msg.senderType !== 'user' ? (
                     <div className="turn-header">
                       <span className="turn-author">
-                        {msg.senderType === 'director' ? (
-                          <>
-                            <Clapperboard size={14} strokeWidth={1.5} />
-                            <span>场外导演指令</span>
-                            <span className="turn-meta">仅注入上下文，不直接作为台词回复</span>
-                          </>
-                        ) : msg.senderType === 'system' ? (
+                        {msg.senderType === 'system' ? (
                           <>
                             <ShieldAlert size={14} strokeWidth={1.5} />
                             <span>系统通知</span>
                           </>
                         ) : (
                           <>
-                            <span
-                              className={`monogram ${agent?.canDelegate ? 'monogram--orchestrator' : 'monogram--specialist'}`}
-                            >
-                              {mono}
-                            </span>
                             <span>{agent?.displayName ?? msg.senderAgentId ?? '智能体'}</span>
-                            {msg.metadata.stanceRole ? (
-                              <span className="accent-text" style={{ fontWeight: 500 }}>
-                                · {msg.metadata.stanceRole}
-                              </span>
-                            ) : null}
                             <span className="turn-meta mono">
                               {[msg.metadata.adapterId, msg.metadata.model, msg.metadata.effort]
                                 .filter(Boolean)
@@ -1315,61 +1065,24 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                     </div>
                   ) : null}
 
-                  {msg.metadata.rebuttalTarget !== undefined ? (
-                    <div className="rebuttal-quote">
-                      <span className="muted mono text-xs" style={{ marginRight: '6px' }}>
-                        质询 {msg.metadata.rebuttalTarget.author}
-                      </span>
-                      <span>“{msg.metadata.rebuttalTarget.quote}”</span>
-                    </div>
-                  ) : null}
-
-                  {linkedCard !== undefined ? (
-                    <div className="row-wrap">
-                      {activeChannel.id === linkedCard.sourceGroupRoomId ? (
-                        linkedCard.targetPlannerChannelId !== null ? (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => {
-                              if (linkedCard.targetPlannerChannelId !== null) {
-                                void selectChannel(linkedCard.targetPlannerChannelId);
-                              }
-                            }}
-                          >
-                            目标规划频道：
-                            {channelMap.get(linkedCard.targetPlannerChannelId)?.title ??
-                              linkedCard.targetPlannerChannelId}
-                          </Button>
-                        ) : (
-                          <Badge>目标规划频道：未指定</Badge>
-                        )
-                      ) : (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => {
-                            void selectChannel(linkedCard.sourceGroupRoomId);
-                          }}
-                        >
-                          来源评审室：
-                          {channelMap.get(linkedCard.sourceGroupRoomId)?.title ?? linkedCard.title}
-                        </Button>
-                      )}
-                    </div>
-                  ) : null}
-
                   <WorkTrace
                     turnKey={`msg-${msg.id}`}
                     hasError={isFailureCard}
                     steps={traceSteps}
                     thinkingText={thinkingText}
                     inspectedFiles={inspectedFiles}
-                    onSelectInspectedFile={handleFocusDiffFile}
+                    onSelectInspectedFile={handleOpenContentFile}
                   />
 
                   <div className="turn-body">
-                    <MarkdownView content={parsed.body || msg.content} />
+                    <MarkdownView
+                      content={parsed.body || msg.content}
+                      workspaceId={workspaceId}
+                      channelId={activeChannel.id}
+                      knownFiles={knownFiles}
+                      knownTopLevelDirs={knownTopLevelDirs}
+                      onOpenFilePath={handleOpenContentFile}
+                    />
                   </div>
 
                   {isFailureCard && prevUserMessage !== null ? (
@@ -1397,7 +1110,6 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                   {changedFiles.length > 0 ? (
                     <ChangedFilesStrip
                       files={changedFiles}
-                      isOffice={vocab.isOffice}
                       focusedPath={focusedDiffFilePath}
                       onSelectFile={handleFocusDiffFile}
                     />
@@ -1412,7 +1124,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                             key={filePath}
                             type="button"
                             className={`changed-file-row inspected-file-row${focusedDiffFilePath === filePath ? ' is-focused' : ''}`}
-                            onClick={() => handleFocusDiffFile(filePath)}
+                            onClick={() => handleOpenContentFile(filePath)}
                           >
                             <span className="changed-file-path">
                               <span className="file-basename mono">{filePath}</span>
@@ -1426,9 +1138,6 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
 
                   {msg.senderType === 'user' ? (
                     <div className="row-end">
-                      {msg.metadata.steered ? (
-                        <span className="alert-pill alert-pill--accent mono">盘中纠偏</span>
-                      ) : null}
                       <time
                         className="muted mono text-xs"
                         style={{ opacity: 0.78 }}
@@ -1492,12 +1201,21 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                     steps={liveSteps}
                     thinkingText={stream.thinking.length > 0 ? stream.thinking : null}
                     inspectedFiles={stream.inspectedFiles}
-                    onSelectInspectedFile={handleFocusDiffFile}
+                    editedFiles={stream.editedFiles ?? []}
+                    onSelectInspectedFile={handleOpenContentFile}
+                    onSelectEditedFile={handleFocusDiffFile}
                   />
 
                   {stream.text.length > 0 ? (
                     <div className="turn-body">
-                      <MarkdownView content={stream.text} />
+                      <MarkdownView
+                        content={stream.text}
+                        workspaceId={workspaceId}
+                        channelId={activeChannel.id}
+                        knownFiles={knownFiles}
+                        knownTopLevelDirs={knownTopLevelDirs}
+                        onOpenFilePath={handleOpenContentFile}
+                      />
                     </div>
                   ) : stream.status === 'failed' ? (
                     <div className="turn-body">
@@ -1561,7 +1279,6 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                 subtasks={activePlannerPlanDetail.subtasks}
                 runs={activePlannerPlanDetail.runs}
                 rosterMap={rosterMap}
-                isOffice={vocab.isOffice}
                 selectedSubtaskId={selectedSubtaskId}
                 onPauseSubtask={(subId) => {
                   void pauseSubtask(subId);
@@ -1571,16 +1288,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                 }}
                 onFocusSubtaskDiff={(subId) => {
                   selectSubtask(subId);
-                  const sub = activePlannerPlanDetail.subtasks.find((s) => s.id === subId);
-                  const assignee = sub?.assigneeRosterId
-                    ? rosterMap.get(sub.assigneeRosterId)
-                    : undefined;
-                  if (assignee?.monogram) {
-                    setActiveDiffScope(`role:${assignee.monogram}`);
-                  }
-                  setDiffPaneCollapsed(false);
-                  setRightTab('diff');
-                  setSplitActivePane('diff');
+                  handleOpenAllChanges();
                 }}
                 onOpenSubtaskDrawer={(subId) => openSubtaskDrawer(subId)}
               />
@@ -1589,14 +1297,12 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
             {showLiveScopedStrip ? (
               <ChangedFilesStrip
                 files={liveScopedFiles}
-                isOffice={vocab.isOffice}
                 focusedPath={focusedDiffFilePath}
                 onSelectFile={handleFocusDiffFile}
               />
             ) : !anyMessageHasChangedFiles && planDiffFiles.length > 0 ? (
               <ChangedFilesStrip
                 files={planDiffFiles}
-                isOffice={vocab.isOffice}
                 focusedPath={focusedDiffFilePath}
                 onSelectFile={handleFocusDiffFile}
               />
@@ -1625,8 +1331,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                 onClearDirtyConflict={clearDirtyTreeConflict}
                 onInspectRight={(planId) => {
                   void selectPlan(planId);
-                  setDiffPaneCollapsed(false);
-                  setSplitActivePane('diff');
+                  handleOpenAllChanges();
                 }}
               />
             ) : null}
@@ -1695,44 +1400,6 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
               );
             })}
 
-            {activeChannel.type === 'group' ? (
-              <>
-                <RfcFooterControls
-                  rfcRule={activeChannel.rfcRule}
-                  hasMessages={messages.length > 0}
-                  consensusLocked={activeConsensusCard !== null}
-                  synthesizing={extractingCard}
-                  onChangeRule={(rule) => {
-                    void handleRfcRuleChange(rule);
-                  }}
-                  onNextRound={() => {
-                    void continueGroupRoom(activeChannel.id, { turns: 1 });
-                  }}
-                  onSynthesize={() => {
-                    void handleSynthesizeRfc();
-                  }}
-                />
-                {activeConsensusCard !== null ? (
-                  <RfcConsensusCard
-                    card={activeConsensusCard}
-                    scenarioName={activeScenario?.name ?? null}
-                    targetPlannerTitle={
-                      activeConsensusCard.targetPlannerChannelId !== null
-                        ? (channelMap.get(activeConsensusCard.targetPlannerChannelId)?.title ?? null)
-                        : null
-                    }
-                    handingOff={handingOffRfc}
-                    onHandoff={() => {
-                      void handleHandoffFromRfc();
-                    }}
-                    onNavigateToPlanner={(plannerChannelId) => {
-                      void selectChannel(plannerChannelId);
-                    }}
-                  />
-                ) : null}
-              </>
-            ) : null}
-
             {queuedCount > 0 ? (
               <div className="rfc-strip" role="status" aria-label="排队消息状态">
                 <span className="flex-row text-xs">
@@ -1763,88 +1430,22 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
         ) : null}
       </div>
 
-      {showSafetyValveBar && activeChannel.type === 'group' ? (
-        <div className="stream-subbar" role="region" aria-label="自动轮数安全阀">
-          <div className="row-wrap">
-            <Badge variant={activeChannel.isPausedForUser ? 'warning' : 'info'}>
-              {activeChannel.isPausedForUser
-                ? activeChannel.autoTurnsRemaining <= 0
-                  ? '已达自动轮数上限'
-                  : '运行已暂停'
-                : '自动轮数安全阀'}
-            </Badge>
-            <span className="text-xs">
-              剩余自动轮数：{activeChannel.autoTurnsRemaining} / {activeChannel.maxAutoTurns}
-            </span>
-          </div>
-          <div className="row-wrap shrink-0">
-            <input
-              aria-label="继续运行的轮数"
-              type="number"
-              min={1}
-              max={50}
-              className="input input-turns"
-              value={continueTurnsInput}
-              onChange={(e) =>
-                setContinueTurnsInput(Math.min(50, Math.max(1, Number(e.target.value) || 5)))
-              }
-            />
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() => {
-                void continueGroupRoom(activeChannel.id, { turns: continueTurnsInput });
-              }}
-            >
-              <Play size={14} strokeWidth={1.5} />
-              <span>继续 {continueTurnsInput} 轮</span>
-            </Button>
-            {!activeChannel.isPausedForUser ? (
-              <Button
-                size="sm"
-                onClick={() => {
-                  void pauseGroupRoom(activeChannel.id);
-                }}
-              >
-                <Pause size={14} strokeWidth={1.5} />
-                <span>暂停</span>
-              </Button>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
-
       <UnifiedComposer
         channel={activeChannel}
-        workspace={channelWorkspace}
         activeRole={activeRole}
-        activeScenario={activeScenario}
         rosterAgents={rosterAgents}
         members={members}
         skills={skills}
-        scenarios={scenarios}
         driversModels={driversModels}
         draft={activeChannelDraft}
-        anchors={
-          activeChannel !== null
-            ? (composerAnchorsByChannelId[activeChannel.id] ?? [])
-            : composerAnchors
-        }
         hasActiveRun={hasActiveChannelRun}
         submitting={composerSubmitting}
         composerError={composerError}
-        directorMode={directorMode}
         composerRef={composerRef}
         onChangeDraft={handleChangeChannelDraft}
-        onRemoveAnchor={(id) => removeComposerAnchor(id, activeChannel.id)}
-        onSetDirectorMode={setDirectorMode}
-        onSelectScenario={selectScenario}
         onUpdateChannel={(patch) => updateChannel(activeChannel.id, patch).then(() => undefined)}
-        onSilentGitInit={(wsId, req) => silentGitInit(wsId, req).then(() => undefined)}
         onOpenSettings={openSettings}
         onSendMessage={handleSendRegular}
-        onSendDirector={handleSendDirector}
-        onSteer={handleSteerRun}
         onQueue={handleQueueMessage}
         onAbort={handleAbortRun}
       />
@@ -1857,20 +1458,12 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
       />
 
       {activeChannel.type === 'group' ? (
-        <>
-          <RoomMembersModal
-            open={membersModalOpen}
-            onClose={() => setMembersModalOpen(false)}
-            channelId={activeChannel.id}
-            channelTitle={activeChannel.title}
-          />
-          <HandoffModal
-            open={handoffModalOpen}
-            onClose={() => setHandoffModalOpen(false)}
-            workspaceId={activeChannel.workspaceId}
-            sourceRoomId={activeChannel.id}
-          />
-        </>
+        <RoomMembersModal
+          open={membersModalOpen}
+          onClose={() => setMembersModalOpen(false)}
+          channelId={activeChannel.id}
+          channelTitle={activeChannel.title}
+        />
       ) : null}
     </main>
   );

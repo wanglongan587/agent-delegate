@@ -409,7 +409,7 @@ describe('[T2] Boundary, Negative & Guardrail Tests for Foundation & Shared (F1-
         const badCases = [
           ['AdapterId', ['deepseek', 'cursor', '', 'CLAUDE-CODE', 123]],
           ['TrustMode', ['bypass', 'yolo', 'default', '']],
-          ['RoomMode', ['chat', 'freeform', '']],
+          ['DefaultResponderMode', ['consensus', 'debate', '']],
           ['ToolCategory', ['write', 'shell', 'exec', '']],
           ['TurnFailureReason', ['timeout', 'crash', 'cancelled', '']],
           ['PermissionDecision', ['allow_always', 'accept', 'reject', '']],

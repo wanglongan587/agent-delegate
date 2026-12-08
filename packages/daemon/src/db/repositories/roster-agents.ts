@@ -103,7 +103,7 @@ export class RosterAgentsRepository {
       avatar: input.avatar ?? null,
       monogram: input.monogram ?? null,
       domain: input.domain ?? 'engineering',
-      canDelegate: input.canDelegate ?? false,
+      canDelegate: input.canDelegate ?? true,
       specialtySummary: input.specialtySummary ?? '',
       adapterId: input.adapterId,
       model: input.model ?? null,

@@ -734,7 +734,7 @@ export function extractFirstGroupCandidateId(prompt) {
   }
 
   const labelMatch =
-    /(?:candidates?|members?|speakers?|participants?|roster)\s*[:=]\s*\[?([^\n\]}]+)/i.exec(
+    /(?:candidate\s+targets?|candidates?|members?|speakers?|participants?|roster)\s*[:=]\s*\[?([^\n\]}]+)/i.exec(
       cleaned,
     );
   if (labelMatch && labelMatch[1]) {
@@ -772,8 +772,8 @@ export function buildGroupRouteReply(prompt, scenarioCfg = {}) {
   }
   const speakerId = extractFirstGroupCandidateId(prompt);
   return JSON.stringify({
-    nextSpeakerIds: [speakerId],
-    shouldPauseForUser: false,
+    target: speakerId,
+    confidence: 'high',
     reason: 'fake L1 routing',
   });
 }

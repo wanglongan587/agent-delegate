@@ -6,6 +6,11 @@ export interface TauriDaemonConnection {
 
 export type ExternalEditorId = 'agy' | 'cursor' | 'code';
 
+export interface OpenExternalEditorOptions {
+  readonly line?: number;
+  readonly column?: number;
+}
+
 interface TauriInternalsLike {
   invoke?: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
   transformCallback?: (callback: (payload: unknown) => void, once?: boolean) => number;
@@ -109,10 +114,24 @@ export async function pickLocalFolder(): Promise<string | null> {
 export async function openExternalEditor(
   editor: ExternalEditorId,
   targetPath: string,
+  options?: OpenExternalEditorOptions,
 ): Promise<void> {
   const internals = getTauriInternals();
   if (internals?.invoke === undefined) {
     throw new Error('外部编辑器唤起仅支持桌面客户端模式。');
   }
-  await internals.invoke('open_external_editor', { editor, targetPath });
+  await internals.invoke('open_external_editor', {
+    editor,
+    targetPath,
+    ...(options?.line !== undefined ? { line: options.line } : {}),
+    ...(options?.column !== undefined ? { column: options.column } : {}),
+  });
+}
+
+export async function revealInFileExplorer(targetPath: string): Promise<void> {
+  const internals = getTauriInternals();
+  if (internals?.invoke === undefined) {
+    throw new Error('在文件资源管理器中定位仅支持桌面客户端模式。');
+  }
+  await internals.invoke('reveal_in_file_explorer', { targetPath });
 }

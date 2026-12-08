@@ -2,33 +2,26 @@ import { z } from 'zod/v4';
 import {
   ChannelMemberSchema,
   ChannelSchema,
-  DirectorInstructionSchema,
-  GroupRoomSchema,
   MessageSchema,
-  PlannerChannelSchema,
-  RequirementCardSchema,
   RoomAgentSessionSchema,
 } from '../domain/channels.js';
 import {
   ChannelTypeSchema,
+  DEFAULT_CHANNEL_ISOLATION_MODE,
+  DefaultResponderModeSchema,
   IsolationModeSchema,
   ReasoningEffortSchema,
-  RfcRuleSchema,
-  RoomModeSchema,
 } from '../domain/enums.js';
 import {
   EntityIdSchema,
   NonEmptyStringSchema,
   NonNegativeSafeIntSchema,
   PositiveSafeIntSchema,
-  RepoRelativeAllowPathSchema,
 } from '../domain/primitives.js';
 
 const OptionalV4ChannelFields = {
   pinned: z.boolean().optional(),
-  activeScenarioId: EntityIdSchema.nullable().optional(),
   isolationMode: IsolationModeSchema.optional(),
-  rfcRule: RfcRuleSchema.optional(),
   defaultRoleId: EntityIdSchema.nullable().optional(),
   sessionModelOverride: NonEmptyStringSchema.nullable().optional(),
   sessionEffortOverride: ReasoningEffortSchema.nullable().optional(),
@@ -38,19 +31,17 @@ const OptionalV4ChannelFields = {
 export const CreateChannelMemberInputSchema = z.object({
   rosterAgentId: EntityIdSchema,
   roleInRoom: z.string().nullable().optional(),
-  stanceRole: NonEmptyStringSchema.nullable().optional(),
 });
 export type CreateChannelMemberInput = z.infer<typeof CreateChannelMemberInputSchema>;
 
 export const CreateGroupRoomRequestSchema = z.object({
   type: z.literal('group').default('group'),
   title: NonEmptyStringSchema,
-  roomMode: RoomModeSchema.optional(),
-  scenarioPrompt: z.string().nullable().optional(),
-  maxAutoTurns: z.number().int().safe().min(1).max(50).optional(),
-  templateId: NonEmptyStringSchema.nullable().optional(),
   members: z.array(CreateChannelMemberInputSchema).optional(),
+  defaultResponderMode: DefaultResponderModeSchema.optional(),
+  defaultResponderMemberId: EntityIdSchema.nullable().optional(),
   ...OptionalV4ChannelFields,
+  isolationMode: IsolationModeSchema.default(DEFAULT_CHANNEL_ISOLATION_MODE),
 });
 export type CreateGroupRoomRequest = z.infer<typeof CreateGroupRoomRequestSchema>;
 export type CreateGroupRoomRequestInput = z.input<typeof CreateGroupRoomRequestSchema>;
@@ -60,6 +51,7 @@ export const CreatePlannerChannelRequestSchema = z.object({
   title: NonEmptyStringSchema,
   plannerAgentId: EntityIdSchema.nullable().optional(),
   ...OptionalV4ChannelFields,
+  isolationMode: IsolationModeSchema.default(DEFAULT_CHANNEL_ISOLATION_MODE),
 });
 export type CreatePlannerChannelRequest = z.infer<typeof CreatePlannerChannelRequestSchema>;
 
@@ -73,10 +65,8 @@ export type CreateChannelRequestInput = z.input<typeof CreateChannelRequestSchem
 export const UpdateGroupRoomRequestSchema = z
   .object({
     title: NonEmptyStringSchema.optional(),
-    roomMode: RoomModeSchema.optional(),
-    scenarioPrompt: z.string().nullable().optional(),
-    maxAutoTurns: z.number().int().safe().min(1).max(50).optional(),
-    isPausedForUser: z.boolean().optional(),
+    defaultResponderMode: DefaultResponderModeSchema.optional(),
+    defaultResponderMemberId: EntityIdSchema.nullable().optional(),
     ...OptionalV4ChannelFields,
   })
   .superRefine((patch, ctx) => {
@@ -144,7 +134,6 @@ export type AddChannelMemberRequest = z.infer<typeof AddChannelMemberRequestSche
 
 export const UpdateChannelMemberRequestSchema = z.object({
   roleInRoom: z.string().nullable(),
-  stanceRole: NonEmptyStringSchema.nullable().optional(),
 });
 export type UpdateChannelMemberRequest = z.infer<typeof UpdateChannelMemberRequestSchema>;
 
@@ -203,7 +192,7 @@ export type ListChannelMessagesResponse = z.infer<typeof ListChannelMessagesResp
 
 export const PostChannelMessageRequestSchema = z.object({
   content: NonEmptyStringSchema,
-  senderType: z.enum(['user', 'director']).default('user'),
+  senderType: z.literal('user').default('user'),
   mentionedAgentIds: z.array(EntityIdSchema).optional(),
   mentionedSkillIds: z.array(EntityIdSchema).optional(),
   triggerTurnLoop: z.boolean().optional(),
@@ -216,99 +205,5 @@ export const PostChannelMessageResponseSchema = z.object({
   triggeredTurnLoop: z.boolean(),
   mentionedAgentIds: z.array(EntityIdSchema),
   mentionedSkillIds: z.array(EntityIdSchema).optional(),
-  autoTurnsRemaining: NonNegativeSafeIntSchema.nullable(),
 });
 export type PostChannelMessageResponse = z.infer<typeof PostChannelMessageResponseSchema>;
-
-export const PostDirectorInstructionRequestSchema = z.object({
-  content: NonEmptyStringSchema,
-  triggerTurnLoop: z.boolean().default(false),
-});
-export type PostDirectorInstructionRequest = z.infer<typeof PostDirectorInstructionRequestSchema>;
-export type PostDirectorInstructionRequestInput = z.input<
-  typeof PostDirectorInstructionRequestSchema
->;
-
-export const PostDirectorInstructionResponseSchema = z.object({
-  message: DirectorInstructionSchema,
-  triggeredTurnLoop: z.boolean(),
-});
-export type PostDirectorInstructionResponse = z.infer<
-  typeof PostDirectorInstructionResponseSchema
->;
-
-export const ContinueGroupRoomRequestSchema = z
-  .object({
-    turns: z.number().int().safe().min(1).max(50).optional(),
-  })
-  .optional();
-export type ContinueGroupRoomRequest = z.infer<typeof ContinueGroupRoomRequestSchema>;
-
-export const ContinueGroupRoomResponseSchema = z.object({
-  channel: GroupRoomSchema,
-  triggeredTurnLoop: z.boolean(),
-});
-export type ContinueGroupRoomResponse = z.infer<typeof ContinueGroupRoomResponseSchema>;
-
-export const PauseGroupRoomResponseSchema = z.object({
-  channel: GroupRoomSchema,
-  abortedRunIds: z.array(NonEmptyStringSchema),
-});
-export type PauseGroupRoomResponse = z.infer<typeof PauseGroupRoomResponseSchema>;
-
-export const ExtractRequirementCardRequestSchema = z
-  .object({
-    title: NonEmptyStringSchema.optional(),
-    messageLimit: z.number().int().safe().min(1).max(500).optional(),
-  })
-  .optional();
-export type ExtractRequirementCardRequest = z.infer<typeof ExtractRequirementCardRequestSchema>;
-
-export const RequirementCardExtractionModeSchema = z.enum(['llm', 'fallback']);
-export type RequirementCardExtractionMode = z.infer<typeof RequirementCardExtractionModeSchema>;
-
-export const RequirementCardResponseSchema = z.object({
-  card: RequirementCardSchema,
-  extractionMode: RequirementCardExtractionModeSchema.optional(),
-});
-export type RequirementCardResponse = z.infer<typeof RequirementCardResponseSchema>;
-
-export const ListRequirementCardsResponseSchema = z.object({
-  cards: z.array(RequirementCardSchema),
-});
-export type ListRequirementCardsResponse = z.infer<typeof ListRequirementCardsResponseSchema>;
-
-export const UpdateRequirementCardRequestSchema = z
-  .object({
-    title: NonEmptyStringSchema.optional(),
-    backgroundGoal: NonEmptyStringSchema.optional(),
-    agreedDecisions: z.array(NonEmptyStringSchema).optional(),
-    excludedScope: z.array(NonEmptyStringSchema).optional(),
-    relatedCodePaths: z.array(RepoRelativeAllowPathSchema).optional(),
-    status: z.enum(['draft', 'confirmed', 'archived']).optional(),
-  })
-  .superRefine((patch, ctx) => {
-    if (!Object.values(patch).some((v) => v !== undefined)) {
-      ctx.addIssue({
-        code: 'custom',
-        message: 'At least one field must be provided to update a RequirementCard.',
-      });
-    }
-  });
-export type UpdateRequirementCardRequest = z.infer<typeof UpdateRequirementCardRequestSchema>;
-
-export const HandoffRequirementCardRequestSchema = z
-  .object({
-    targetPlannerChannelId: EntityIdSchema.optional(),
-    startPlannerTurn: z.boolean().optional(),
-    autoCreatePlannerChannel: z.boolean().optional(),
-  })
-  .optional();
-export type HandoffRequirementCardRequest = z.infer<typeof HandoffRequirementCardRequestSchema>;
-
-export const HandoffRequirementCardResponseSchema = z.object({
-  card: RequirementCardSchema,
-  plannerChannel: PlannerChannelSchema,
-  handoffMessage: MessageSchema,
-});
-export type HandoffRequirementCardResponse = z.infer<typeof HandoffRequirementCardResponseSchema>;

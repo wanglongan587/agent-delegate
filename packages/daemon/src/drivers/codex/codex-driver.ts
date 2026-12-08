@@ -629,7 +629,12 @@ export class CodexDriver implements AgentDriver {
         return this.finishAborted(rt, null);
       }
       const baseline = rt.req.workspaceBound !== false && rt.req.cwd
-        ? await this.mounter.captureWorkspaceBaseline(rt.req.cwd, { requireGitRepo: false })
+        ? await this.mounter.captureWorkspaceBaseline(rt.req.cwd, {
+            requireGitRepo: false,
+            ...(rt.req.skipNestedGitScan !== undefined
+              ? { skipNestedGitScan: rt.req.skipNestedGitScan }
+              : {}),
+          })
         : null;
       if (rt.abortRequested) {
         return this.finishAborted(rt, null);
@@ -1534,6 +1539,9 @@ export class CodexDriver implements AgentDriver {
         readOnly: rt.req.readOnly,
         allowWholeWorkspace,
         requireGitRepo: false,
+        ...(rt.req.skipNestedGitScan !== undefined
+          ? { skipNestedGitScan: rt.req.skipNestedGitScan }
+          : {}),
       });
       if (!verification.ok) {
         rt.stopReason = 'error';

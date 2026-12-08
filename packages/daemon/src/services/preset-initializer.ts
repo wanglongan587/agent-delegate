@@ -4,7 +4,6 @@ import {
   type DoctorReport,
   type InitPresetsResponse,
   InitPresetsResponseSchema,
-  type RoomTemplate,
   supportsPlannerMcp,
 } from '@agent-delegate/shared';
 import type { EventBus } from '../bus/event-bus.js';
@@ -16,13 +15,10 @@ import {
   writePrivateFileAtomic,
 } from '../config/index.js';
 import type { RosterAgentsRepository } from '../db/repositories/roster-agents.js';
-import type { ScenarioProfilesRepository } from '../db/repositories/scenarios.js';
 import type { SkillsIndexRepository } from '../db/repositories/skills-index.js';
 import {
-  BUILTIN_ROOM_TEMPLATES,
   BUILTIN_ROSTER_PRESETS,
   type BuiltinRosterPresetSpec,
-  BUILTIN_SCENARIO_PROFILES,
   BUILTIN_SKILL_SPECS,
   resolvePresetAdapterBinding,
 } from './builtin-presets.js';
@@ -42,7 +38,6 @@ export interface PresetInitializerOptions {
   readonly statePaths: StatePaths;
   readonly skillsRepo: SkillsIndexRepository;
   readonly rosterRepo: RosterAgentsRepository;
-  readonly scenariosRepo?: ScenarioProfilesRepository;
   readonly skillService: Pick<SkillService, 'createSkill' | 'listSkills'>;
   readonly rosterService: Pick<RosterService, 'createAgent' | 'updateAgent' | 'listAgents'>;
   readonly eventBus: Pick<EventBus, 'publish'>;
@@ -59,7 +54,6 @@ export class PresetInitializer {
   private readonly statePaths: StatePaths;
   private readonly skillsRepo: SkillsIndexRepository;
   private readonly rosterRepo: RosterAgentsRepository;
-  private readonly scenariosRepo: ScenarioProfilesRepository | undefined;
   private readonly skillService: Pick<SkillService, 'createSkill' | 'listSkills'>;
   private readonly rosterService: Pick<RosterService, 'createAgent' | 'updateAgent' | 'listAgents'>;
   private readonly eventBus: Pick<EventBus, 'publish'>;
@@ -73,19 +67,11 @@ export class PresetInitializer {
     this.statePaths = options.statePaths;
     this.skillsRepo = options.skillsRepo;
     this.rosterRepo = options.rosterRepo;
-    this.scenariosRepo = options.scenariosRepo;
     this.skillService = options.skillService;
     this.rosterService = options.rosterService;
     this.eventBus = options.eventBus;
     this.isStoreOpen = options.isStoreOpen ?? (() => true);
     this.now = options.now ?? (() => new Date().toISOString());
-  }
-
-  getRoomTemplates(): RoomTemplate[] {
-    return BUILTIN_ROOM_TEMPLATES.map((tpl) => ({
-      ...tpl,
-      recommendedRoleSlots: tpl.recommendedRoleSlots.map((slot) => ({ ...slot })),
-    }));
   }
 
   /**
@@ -179,7 +165,6 @@ export class PresetInitializer {
             createdAgentIds.push(created.id);
           }
 
-          this.seedMissingScenarios();
           this.writeMarkerIfAbsent(PRESETS_INITIALIZED_MARKER_FILENAME, 1);
           this.writeMarkerIfAbsent(PRESETS_V4_INITIALIZED_MARKER_FILENAME, 4);
 
@@ -191,11 +176,9 @@ export class PresetInitializer {
             skippedAgentIds,
             skills: this.skillsRepo.list(),
             agents: this.rosterRepo.list(),
-            roomTemplates: this.getRoomTemplates(),
           });
         }
 
-        this.seedMissingScenarios();
         const existingIds = new Set(existingAgents.map((a) => a.id));
         const skippedAgentIds = BUILTIN_ROSTER_PRESETS.filter((p) => existingIds.has(p.id)).map(
           (p) => p.id,
@@ -208,7 +191,6 @@ export class PresetInitializer {
           skippedAgentIds,
           skills: this.skillsRepo.list(),
           agents: existingAgents,
-          roomTemplates: this.getRoomTemplates(),
         });
       }
 
@@ -242,7 +224,6 @@ export class PresetInitializer {
           skippedAgentIds: [],
           skills: this.skillsRepo.list(),
           agents: this.rosterRepo.list(),
-          roomTemplates: this.getRoomTemplates(),
         });
       }
 
@@ -291,7 +272,6 @@ export class PresetInitializer {
         skippedAgentIds,
         skills: this.skillsRepo.list(),
         agents: this.rosterRepo.list(),
-        roomTemplates: this.getRoomTemplates(),
       });
     });
   }
@@ -412,44 +392,6 @@ export class PresetInitializer {
     );
   }
 
-  private seedMissingScenarios(): void {
-    if (this.scenariosRepo === undefined) {
-      return;
-    }
-    for (const spec of BUILTIN_SCENARIO_PROFILES) {
-      const existing = this.scenariosRepo.findById(spec.id);
-      if (existing !== null) {
-        continue;
-      }
-      const defaultRoleExists = this.rosterRepo.findById(spec.defaultRoleId) !== null;
-      const ts = this.now();
-      this.scenariosRepo.create({
-        id: spec.id,
-        name: spec.name,
-        description: spec.description,
-        workspaceId: spec.workspaceId,
-        preferredDomain: spec.preferredDomain,
-        defaultRoleId: defaultRoleExists ? spec.defaultRoleId : null,
-        memoryBlockIds: [...spec.memoryBlockIds],
-        mcpMounts: spec.mcpMounts.map((mount) => ({
-          ...mount,
-          enabledTools: [...mount.enabledTools],
-        })),
-        roleSkillGrants: spec.roleSkillGrants.map((grant) => ({
-          ...grant,
-          skillIds: [...grant.skillIds],
-        })),
-        isolationMode: spec.isolationMode,
-        modelOverride: spec.modelOverride,
-        effortOverride: spec.effortOverride,
-        autoApprovePlans: spec.autoApprovePlans,
-        isBuiltin: true,
-        createdAt: ts,
-        updatedAt: ts,
-      });
-    }
-  }
-
   private seedMissingPresets(
     doctorReport: DoctorReport | null,
     emitEvents: boolean,
@@ -523,7 +465,6 @@ export class PresetInitializer {
       createdAgentIds.push(createdAgent.id);
     }
 
-    this.seedMissingScenarios();
     this.writeMarkerIfAbsent(PRESETS_INITIALIZED_MARKER_FILENAME, 1);
     this.writeMarkerIfAbsent(PRESETS_V4_INITIALIZED_MARKER_FILENAME, 4);
 
@@ -549,7 +490,6 @@ export class PresetInitializer {
       skippedAgentIds,
       skills: this.skillService.listSkills(),
       agents: this.rosterService.listAgents(),
-      roomTemplates: this.getRoomTemplates(),
     });
   }
 
@@ -562,7 +502,6 @@ export class PresetInitializer {
       skippedAgentIds: [],
       skills: [],
       agents: [],
-      roomTemplates: this.getRoomTemplates(),
     });
   }
 }

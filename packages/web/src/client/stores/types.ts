@@ -1,41 +1,25 @@
 import type {
-  AgentMemo,
-  AssetBackupEntry,
-  AssetConflictDetail,
-  AssetSyncRecord,
-  AssetSyncSettings,
   CanonicalAgentEvent,
   Channel,
   ChannelMember,
-  ContextDeliveryReceipt,
   DiffScope,
   DiscoveredLocalSkill,
   DoctorReport,
   DriversModelsResponse,
   ExecutionPlan,
-  GroupPausedForUserPayload,
   GroupRoutingDecisionPayload,
   GroupTurnStatePayload,
   HealthResponse,
-  McpAssetServer,
-  McpHubServerRuntimeStatus,
-  MemoryAssetBlock,
-  MemoryGuardrailWarning,
   Message,
   PermissionRequestRecord,
   PlanDetailResponse,
   PlanDiffResponse,
-  RequirementCard,
-  RequirementCardExtractionMode,
   RoomAgentSession,
-  RoomTemplate,
   RosterAgent,
   RuntimeStatusResponse,
-  ScenarioProfile,
   ScopedDiffResponse,
   Skill,
   SkillDetail,
-  SkillMatrixRow,
   SubtaskLogsResponse,
   ToolCategory,
   Workspace,
@@ -50,8 +34,8 @@ export type AuthStatus = 'checking' | 'unauthenticated' | 'authenticated' | 'inv
 export type ThemeMode = 'dark' | 'light';
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type RightWorkbenchTab = 'dag' | 'stream' | 'diff';
-export type StudioActiveView = 'workspaces' | 'sessions' | 'settings';
-export type SettingsSection = 'scenarios' | 'assets' | 'roster' | 'engines';
+export type StudioActiveView = 'workspaces' | 'settings';
+export type SettingsSection = 'engines' | 'roster';
 export type SplitActivePane = 'stream' | 'diff';
 export type DiffViewMode = 'unified' | 'split';
 
@@ -92,6 +76,7 @@ export interface RunStreamBuffer {
   readonly thinking: string;
   readonly toolCalls: readonly ToolCallEntry[];
   readonly inspectedFiles: readonly string[];
+  readonly editedFiles?: readonly string[];
   readonly usage: RunStreamUsage | null;
   readonly errorMessage: string | null;
   readonly failureReason: string | null;
@@ -122,19 +107,11 @@ export interface ClientNotification {
 export interface ChannelRoutingStatus {
   readonly lastDecision?: GroupRoutingDecisionPayload;
   readonly turnState?: GroupTurnStatePayload;
-  readonly pausedForUser?: GroupPausedForUserPayload;
 }
 
 export type ApprovePlanOutcome =
   | { readonly ok: true; readonly dirtyWorkingTree: false }
   | { readonly ok: false; readonly dirtyWorkingTree: true; readonly error: ApiClientError };
-
-export interface ComposerAnchor {
-  readonly id: string;
-  readonly filePath: string;
-  readonly lineNo: number;
-  readonly comment: string;
-}
 
 export interface QueuedMessageItem {
   readonly queueItemId: string;
@@ -159,14 +136,12 @@ export interface AppStoreSnapshot {
   readonly diffPaneExplicitlyCollapsed: boolean;
   readonly diffPaneWidth: number;
   readonly scopedDiffsByKey: Readonly<Record<string, ScopedDiffResponse>>;
+  readonly scopedDiffStatOnlyByKey: Readonly<Record<string, boolean>>;
   readonly activeDiffScope: DiffScope;
   readonly activeDiffSnapshotId: string | null;
   readonly diffViewMode: DiffViewMode;
   readonly worktreesByWorkspace: Readonly<Record<string, WorkspaceWorktreesResponse>>;
-  readonly worktreeGcOpen: boolean;
   readonly composerDraft: string;
-  readonly selectedScenarioId: string | null;
-  readonly commandPaletteOpen: boolean;
   readonly workspaceImportOpen: boolean;
   readonly rightTab: RightWorkbenchTab;
   readonly rightPanelOpen: boolean;
@@ -179,20 +154,13 @@ export interface AppStoreSnapshot {
   readonly driversModels: DriversModelsResponse | null;
   readonly modelsLoading: boolean;
   readonly focusedDiffFilePath: string | null;
-  readonly composerAnchors: readonly ComposerAnchor[];
-  readonly directorMode: boolean;
   readonly workspaces: readonly Workspace[];
   readonly selectedWorkspaceId: string | null;
   readonly workspaceMemories: Readonly<Record<string, WorkspaceMemory>>;
   readonly rosterAgents: readonly RosterAgent[];
-  readonly agentMemos: Readonly<Record<string, AgentMemo>>;
   readonly skills: readonly Skill[];
   readonly skillDetails: Readonly<Record<string, SkillDetail>>;
   readonly scannedSkills: readonly DiscoveredLocalSkill[];
-  readonly roomTemplates: readonly RoomTemplate[];
-  readonly scenarios: readonly ScenarioProfile[];
-  readonly channelReceipts: Readonly<Record<string, ContextDeliveryReceipt>>;
-  readonly latestReceiptByRunId: Readonly<Record<string, ContextDeliveryReceipt>>;
   readonly pendingPermissions: readonly PermissionRequestRecord[];
   readonly activeRunsByAgentId: Readonly<Record<string, AgentLiveStatus>>;
   readonly notifications: readonly ClientNotification[];
@@ -208,8 +176,6 @@ export interface ChatStoreSnapshot {
   readonly channelMembers: Readonly<Record<string, readonly ChannelMember[]>>;
   readonly channelSessions: Readonly<Record<string, readonly RoomAgentSession[]>>;
   readonly messagesByChannel: Readonly<Record<string, readonly Message[]>>;
-  readonly requirementCardsByWorkspace: Readonly<Record<string, readonly RequirementCard[]>>;
-  readonly extractionModeByCardId: Readonly<Record<string, RequirementCardExtractionMode>>;
   readonly routingStatusByChannel: Readonly<Record<string, ChannelRoutingStatus>>;
   readonly liveStreamsByRunId: Readonly<Record<string, RunStreamBuffer>>;
   readonly subtaskDriverRunMetaByRunId: Readonly<
@@ -218,12 +184,10 @@ export interface ChatStoreSnapshot {
   readonly activeRunIdsByChannel: Readonly<Record<string, readonly string[]>>;
   readonly queuedCountByChannel: Readonly<Record<string, number>>;
   readonly queuedItemsByChannel: Readonly<Record<string, readonly QueuedMessageItem[]>>;
-  readonly consensusCardByChannel: Readonly<Record<string, RequirementCard>>;
   readonly subtaskDrawerId: string | null;
   readonly loadingChannels: boolean;
   readonly loadingMessages: boolean;
   readonly sendingMessage: boolean;
-  readonly extractingCard: boolean;
   readonly error: string | null;
 }
 
@@ -240,28 +204,5 @@ export interface PlanStoreSnapshot {
   readonly loadingPlans: boolean;
   readonly loadingPlanDetail: boolean;
   readonly mutatingPlan: boolean;
-  readonly error: string | null;
-}
-
-export interface AssetScenarioStoreSnapshot {
-  readonly skillsMatrix: readonly SkillMatrixRow[];
-  readonly skillsGuardrails: readonly string[];
-  readonly toolSyncSettings: readonly AssetSyncSettings[];
-  readonly mcpServers: readonly McpAssetServer[];
-  readonly mcpStatuses: readonly McpHubServerRuntimeStatus[];
-  readonly mcpSyncRecords: readonly AssetSyncRecord[];
-  readonly memoryBlocks: readonly MemoryAssetBlock[];
-  readonly memorySyncRecords: readonly AssetSyncRecord[];
-  readonly memoryWarnings: readonly MemoryGuardrailWarning[];
-  readonly backups: readonly AssetBackupEntry[];
-  readonly pendingConflicts: readonly AssetConflictDetail[];
-  readonly scenarios: readonly ScenarioProfile[];
-  readonly assetsMounted: boolean;
-  readonly syncStale: boolean;
-  readonly loadingOverview: boolean;
-  readonly loadingMatrix: boolean;
-  readonly loadingBackups: boolean;
-  readonly syncing: boolean;
-  readonly mutating: boolean;
   readonly error: string | null;
 }

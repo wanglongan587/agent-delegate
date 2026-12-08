@@ -153,9 +153,9 @@ export function EnginesView(): ReactElement {
     <div className="full-view">
       <div className="view-header">
         <div>
-          <h2>本地引擎体检与模型探测</h2>
+          <h2>引擎管理</h2>
           <div className="view-subtitle">
-            复用本机已有订阅（BYOS/BYOK），探测四大双向执行驱动可用模型、推理强度与两类只读集成状态
+            复用本机已有订阅（BYOS/BYOK），探测本地 CLI 引擎状态、可用模型与推理强度
           </div>
         </div>
         <div className="row-sm">
@@ -223,7 +223,7 @@ export function EnginesView(): ReactElement {
             <div className="studio-section-head">
               <h3>本地 CLI 引擎与模型探测</h3>
               <span className="muted mono text-xs">
-                4 双向执行驱动 · 2 只读索引与资产同步集成
+                Claude Code · Codex · OpenCode · Pi
               </span>
             </div>
 
@@ -311,7 +311,7 @@ export function EnginesView(): ReactElement {
                       </span>
                     </div>
                     <div className="secondary text-xs">
-                      仅只读索引与资产同步集成 · 不参与命令执行
+                      本地配置探测（只读）
                     </div>
                     <div
                       className="muted mono text-xs"

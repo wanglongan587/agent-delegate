@@ -27,7 +27,6 @@ import { DriverRunService } from '../../server/driver-run-service.js';
 import type { DaemonRequestContext } from '../../server/types.js';
 import { createV4RuntimeRoutes } from '../../server/v4-runtime-routes.js';
 import { ChannelQueueService } from '../../services/channel-queue-service.js';
-import { NativeSessionIndexer, SafeForkService } from '../../sessions/index.js';
 import { ProcessSupervisor } from '../../supervisor/process-supervisor.js';
 import { ClaudeCodeDriver } from '../claude-code/claude-code-driver.js';
 import { CodexDriver } from '../codex/codex-driver.js';
@@ -613,169 +612,6 @@ setInterval(() => {}, 10000);
     }
   });
 
-  it('AD-12/AD-13: Safe Fork tolerates corrupt Codex rollout lines & OpenCode self-parent cycle while preserving source SHA-256', async () => {
-    const tmp = makeTempDir('m1-ad12-ad13-edge-');
-    const home = path.join(tmp, 'home');
-    const state = initializeStateRoot(path.join(tmp, 'state'));
-    const repoPath = path.join(tmp, 'repo');
-    initGitRepo(repoPath);
-
-    const codexDir = path.join(home, '.codex', 'sessions', '2026', '12', '06');
-    fs.mkdirSync(codexDir, { recursive: true });
-    const corruptRollout = path.join(
-      codexDir,
-      'rollout-2026-12-06T10-00-00-11111111-1111-4111-8111-111111111111.jsonl',
-    );
-    fs.writeFileSync(
-      corruptRollout,
-      '{broken json\n' +
-        JSON.stringify({
-          timestamp: '2026-12-06T10:00:00.000Z',
-          type: 'event_msg',
-          payload: { type: 'user_message', message: 'valid line' },
-        }) +
-        '\n{truncated',
-      'utf8',
-    );
-    const codexHashBefore = sha256File(corruptRollout);
-
-    const ocDir = path.join(home, '.local', 'share', 'opencode');
-    fs.mkdirSync(ocDir, { recursive: true });
-    const ocDbPath = path.join(ocDir, 'opencode.db');
-    const srcDb = new DatabaseSync(ocDbPath);
-    srcDb.exec(`
-      PRAGMA foreign_keys = OFF;
-      CREATE TABLE migration (id INTEGER PRIMARY KEY, name TEXT);
-      CREATE TABLE project (id TEXT PRIMARY KEY, worktree TEXT NOT NULL);
-      CREATE TABLE workspace (id TEXT PRIMARY KEY, directory TEXT NOT NULL, project_id TEXT NOT NULL REFERENCES project(id));
-      CREATE TABLE session (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES project(id), workspace_id TEXT REFERENCES workspace(id), parent_id TEXT REFERENCES session(id), directory TEXT NOT NULL, title TEXT NOT NULL, time_created INTEGER NOT NULL, time_updated INTEGER NOT NULL);
-      CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES session(id), time_created INTEGER NOT NULL, data TEXT NOT NULL);
-      CREATE TABLE part (id TEXT PRIMARY KEY, message_id TEXT NOT NULL REFERENCES message(id), session_id TEXT NOT NULL REFERENCES session(id), time_created INTEGER NOT NULL, data TEXT NOT NULL);
-      INSERT INTO migration VALUES (1, '0001');
-      INSERT INTO project VALUES ('p1', 'D:\\src');
-      INSERT INTO workspace VALUES ('w1', 'D:\\src', 'p1');
-      INSERT INTO session VALUES ('ses_self', 'p1', 'w1', 'ses_self', 'D:\\src', 'SelfCycle', 100, 100);
-      INSERT INTO message VALUES ('m_self', 'ses_self', 101, '{"role":"user"}');
-      INSERT INTO part VALUES ('pt_self', 'm_self', 'ses_self', 101, '{"type":"text","text":"hi"}');
-    `);
-    srcDb.close();
-    const ocHashBefore = sha256File(ocDbPath);
-
-    const store = new SqliteStore({ dbPath: state.paths.dbPath });
-    const bus = new EventBus({ eventsLog: store.repos.eventsLog });
-    const registry = new DriverRegistry();
-    const mounter = new SandboxMounter({ statePaths: state.paths, daemonToken: state.daemonToken });
-    const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
-    const driverRunService = new DriverRunService({
-      registry,
-      mounter,
-      permissionBroker: broker,
-      mcpServer: new McpPermissionServer({ permissionBroker: broker, daemonToken: state.daemonToken }),
-      eventBus: bus,
-      getBaseUrl: () => 'http://127.0.0.1:0',
-      daemonToken: state.daemonToken,
-      workspacesRepo: store.repos.workspaces,
-      rosterAgentsRepo: store.repos.rosterAgents,
-      skillsIndexRepo: store.repos.skillsIndex,
-      processRunsRepo: store.repos.processRuns,
-      statePaths: state.paths,
-    });
-    const worktreeManager = new WorktreeManager({ statePaths: state.paths });
-    const router = new GroupRouter({ driverRunService, statePaths: state.paths });
-    const envelopeRunner = new DeltaEnvelopeRunner({
-      roomAgentSessionsRepo: store.repos.roomAgentSessions,
-      messagesRepo: store.repos.messages,
-      driverRunService,
-      statePaths: state.paths,
-    });
-    const groupService = new GroupService({
-      withTransaction: (fn) => store.withTransaction(fn),
-      workspacesRepo: store.repos.workspaces,
-      channelsRepo: store.repos.channels,
-      channelMembersRepo: store.repos.channelMembers,
-      messagesRepo: store.repos.messages,
-      roomAgentSessionsRepo: store.repos.roomAgentSessions,
-      rosterAgentsRepo: store.repos.rosterAgents,
-      skillsIndexRepo: store.repos.skillsIndex,
-      eventBus: bus,
-      driverRunService,
-      envelopeRunner,
-      router,
-    });
-    const indexer = new NativeSessionIndexer({
-      statePaths: state.paths,
-      nativeSessionsRepo: store.repos.nativeSessions,
-      eventBus: bus,
-      env: {
-        APPDATA: path.join(home, 'AppData', 'Roaming'),
-        LOCALAPPDATA: path.join(home, 'AppData', 'Local'),
-        XDG_DATA_HOME: path.join(home, '.local', 'share'),
-      },
-      userHomeDir: home,
-    });
-    const ws = store.repos.workspaces.create({
-      id: 'ws_edge',
-      name: 'ws',
-      kind: 'git',
-      repoPath,
-      defaultBranch: 'main',
-    });
-    const agCodex = store.repos.rosterAgents.create({
-      id: 'ag_c_edge',
-      displayName: 'C',
-      adapterId: 'codex',
-      canDelegate: false,
-      enabled: true,
-    });
-    const agOc = store.repos.rosterAgents.create({
-      id: 'ag_o_edge',
-      displayName: 'O',
-      adapterId: 'opencode',
-      canDelegate: false,
-      enabled: true,
-    });
-    const safeFork = new SafeForkService({
-      statePaths: state.paths,
-      nativeSessionIndexer: indexer,
-      workspacesRepo: store.repos.workspaces,
-      channelsRepo: store.repos.channels,
-      rosterAgentsRepo: store.repos.rosterAgents,
-      roomAgentSessionsRepo: store.repos.roomAgentSessions,
-      groupService,
-      worktreeManager,
-      driverRunService,
-      env: {},
-    });
-
-    try {
-      await indexer.reindex();
-      const sessions = indexer.listSessions().sessions;
-      const codexSess = sessions.find((s) => s.source === 'codex')!;
-      const ocSess = sessions.find((s) => s.source === 'opencode' && s.nativeSessionId === 'ses_self')!;
-
-      const forkCodex = await safeFork.forkSession(codexSess.id, {
-        targetWorkspaceId: ws.id,
-        rosterAgentId: agCodex.id,
-        isolationMode: 'local',
-      });
-      assert.match(forkCodex.forkedNativeSessionId, /^[0-9a-f-]{36}$/);
-
-      const forkOc = await safeFork.forkSession(ocSess.id, {
-        targetWorkspaceId: ws.id,
-        rosterAgentId: agOc.id,
-        isolationMode: 'local',
-      });
-      assert.equal(forkOc.forkedNativeSessionId, 'ses_self');
-
-      assert.equal(sha256File(corruptRollout), codexHashBefore);
-      assert.equal(sha256File(ocDbPath), ocHashBefore);
-    } finally {
-      await driverRunService.disposeAll();
-      await indexer.dispose();
-      store.close();
-    }
-  });
-
   it('AD-16: Claude double-steer where 2nd steer writeStdin fails across Turn 1 result does not leak pendingSteerCount', async () => {
     const tmp = makeTempDir('m1-ad16-claude-dbl-');
     const { paths, daemonToken } = initializeStateRoot(tmp);
@@ -1070,18 +906,7 @@ rl.on('close', () => { process.exit(0); });
       driverRunService,
       channelQueue,
       groups: groupService,
-      requirementExtractor: {
-        get: () => {
-          throw new Error('unused');
-        },
-        handoff: () => {
-          throw new Error('unused');
-        },
-        synthesizeRfcConsensus: async () => {
-          throw new Error('unused');
-        },
-      },
-      dagOrchestrator: { abortPlannerChannel: async () => [], isPlannerCompatibleAdapter: () => true },
+      dagOrchestrator: { abortPlannerChannel: async () => [] },
       workspacesRepo: store.repos.workspaces,
       channelsRepo: store.repos.channels,
       messagesRepo: store.repos.messages,

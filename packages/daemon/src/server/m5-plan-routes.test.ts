@@ -11,14 +11,12 @@ import {
   DriverRunDetailResponseSchema,
   type EventEnvelope,
   type ExecutionPlan,
-  HandoffRequirementCardResponseSchema,
   ListPlansResponseSchema,
   MergePlanResponseSchema,
   PlanDetailResponseSchema,
   PlanDiffResponseSchema,
   PlanStateMutationResponseSchema,
   PostChannelMessageResponseSchema,
-  RequirementCardResponseSchema,
   RosterAgentResponseSchema,
   SubtaskLogsResponseSchema,
   SubtaskMutationResponseSchema,
@@ -267,7 +265,7 @@ describe('W2-M5 Plan REST Routes, m5-serve-config Composition, /mcp & Git Worktr
 
       // PATCH /api/channels/:id must reject group-only fields on planner channel with 400
       const patchPlannerErr = await m3Api<ApiErrorBody>(handle, 'PATCH', `/api/channels/${plannerCh.id}`, {
-        roomMode: 'debate',
+        defaultResponderMode: 'auto',
       });
       assert.equal(patchPlannerErr.status, 400);
       assert.equal(patchPlannerErr.body.code, 'INVALID_CHANNEL_TYPE');
@@ -599,33 +597,7 @@ describe('W2-M5 Plan REST Routes, m5-serve-config Composition, /mcp & Git Worktr
       assert.ok(violDetail.runs[0]!.outOfScopePaths.length > 0);
       await m3Api(handle, 'POST', `/api/plans/${planViolation.id}/cancel`, {});
 
-      // 3. Test RequirementCard handoff with startPlannerTurn: true
-      await m3Api(handle, 'POST', `/api/channels/${groupRoom.id}/messages`, {
-        content: '[scenario:extract-requirement-card] Build feature X',
-        triggerTurnLoop: false,
-      });
-      const cardRes = await m3Api<unknown>(
-        handle,
-        'POST',
-        `/api/channels/${groupRoom.id}/extract-requirement`,
-        {},
-      );
-      assert.equal(cardRes.status, 201);
-      const card = RequirementCardResponseSchema.parse(cardRes.body).card;
-      const handoffRes = await m3Api<unknown>(
-        handle,
-        'POST',
-        `/api/requirement-cards/${card.id}/handoff`,
-        { plannerChannelId: plannerCh.id, startPlannerTurn: true },
-      );
-      assert.equal(handoffRes.status, 200);
-      HandoffRequirementCardResponseSchema.parse(handoffRes.body);
-      await waitUntil(async () => {
-        const evs = await listEvents(handle);
-        return evs.some((e) => e.event_type === 'plan.planner_wakeup' && e.channel_id === plannerCh.id);
-      });
-
-      // 4. Test create-pr error mapping when branch/remote missing (400 PR_CREATION_FAILED)
+      // 3. Test create-pr error mapping when branch/remote missing (400 PR_CREATION_FAILED)
       const planPrErr = handle.store.repos.executionPlans.create({
         id: 'plan_pr_err',
         workspaceId: ws.id,

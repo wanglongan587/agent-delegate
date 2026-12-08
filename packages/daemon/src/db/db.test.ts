@@ -17,6 +17,7 @@ import {
   V3_UNIFIED_WORKBENCH_MIGRATION,
   V4_CHANNEL_QUEUE_AND_PREVIOUS_PLAN_MIGRATION,
   V5_SKILLS_ENABLED_MIGRATION,
+  V6_OPENMAUS_CHANNEL_DEFAULTS_MIGRATION,
 } from './index.js';
 
 const execFileAsync = promisify(execFile);
@@ -443,9 +444,6 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
         workspaceId: ws.id,
         type: 'group',
         title: 'Architecture Room',
-        roomMode: 'debate',
-        maxAutoTurns: 6,
-        autoTurnsRemaining: 4,
       });
       store.repos.channelMembers.add({
         channelId: groupCh.id,
@@ -465,21 +463,10 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
         sandboxPath: '/tmp/sb/sess_123',
         lastSeenMsgId: msg.id,
       });
-      const card = store.repos.requirementCards.create({
-        id: 'card_1',
-        workspaceId: ws.id,
-        sourceGroupRoomId: groupCh.id,
-        targetPlannerChannelId: plannerCh.id,
-        sourceMessageIds: [msg.id],
-        title: 'Add M2',
-        backgroundGoal: 'Implement WAL storage and process supervisor.',
-        status: 'handed_off',
-      });
       const plan = store.repos.executionPlans.create({
         id: 'plan_1',
         workspaceId: ws.id,
         plannerChannelId: plannerCh.id,
-        requirementCardId: card.id,
         plannerAgentId: agent.id,
         title: 'M2 Plan',
         summary: 'Deliver F4-F8',
@@ -529,13 +516,10 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
       // ON DELETE RESTRICT protects roster_agent while referenced by messages / plans / subtasks
       assert.throws(() => store.repos.rosterAgents.delete(agent.id));
 
-      // DEFERRABLE NO ACTION protects standalone deletion of planner channel while handed_off card references it
-      assert.throws(() => store.repos.channels.delete(plannerCh.id));
-
-      // Deferred FK failing at withTransaction() COMMIT must cleanly ROLLBACK so subsequent transactions succeed
+      // Failed transaction rolls back cleanly so subsequent transactions succeed
       assert.throws(() => {
         store.withTransaction(() => {
-          store.repos.channels.delete(plannerCh.id);
+          store.repos.rosterAgents.delete(agent.id);
         });
       });
       assert.ok(store.repos.channels.findById(plannerCh.id) !== null);
@@ -544,11 +528,10 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
       );
       assert.equal(afterDeferredRollback.seq_id, 1);
 
-      // Deleting the ENTIRE workspace cascades cleanly across channels + handed_off card + plans + subtasks + subtask_runs + permissions!
+      // Deleting the ENTIRE workspace cascades cleanly across channels + plans + subtasks + subtask_runs + permissions!
       assert.equal(store.repos.workspaces.delete(ws.id), true);
       assert.equal(store.repos.channels.findById(plannerCh.id), null);
       assert.equal(store.repos.channels.findById(groupCh.id), null);
-      assert.equal(store.repos.requirementCards.findById(card.id), null);
       assert.equal(store.repos.executionPlans.findById(plan.id), null);
       assert.equal(store.repos.subtasks.findById(subtask.id), null);
       assert.equal(store.repos.subtaskRuns.findById('srun_1'), null);
@@ -655,7 +638,7 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
       assert.equal(store.repos.channels.listByWorkspace(ws.id).length, 2);
       assert.equal(store.repos.channels.listByWorkspace(ws.id, 'group').length, 1);
       assert.equal(
-        store.repos.channels.update(chGroup.id, { isPausedForUser: true })?.type,
+        store.repos.channels.update(chGroup.id, { title: 'G1 Renamed' })?.type,
         'group',
       );
 
@@ -705,29 +688,11 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
       );
       assert.equal(store.repos.roomAgentSessions.listByChannel(chGroup.id).length, 1);
 
-      // 8. requirement_cards
-      const card = store.repos.requirementCards.create({
-        id: 'rc_1',
-        workspaceId: ws.id,
-        sourceGroupRoomId: chGroup.id,
-        title: 'Card 1',
-        backgroundGoal: 'Goal 1',
-      });
-      assert.equal(store.repos.requirementCards.listBySourceRoom(chGroup.id).length, 1);
-      assert.equal(
-        store.repos.requirementCards.update(card.id, {
-          status: 'handed_off',
-          targetPlannerChannelId: chPlanner.id,
-        })?.status,
-        'handed_off',
-      );
-
       // 9. execution_plans
       const plan = store.repos.executionPlans.create({
         id: 'ep_1',
         workspaceId: ws.id,
         plannerChannelId: chPlanner.id,
-        requirementCardId: card.id,
         plannerAgentId: agent.id,
         title: 'Plan 1',
         summary: 'Summary',
@@ -893,7 +858,6 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
       assert.equal(store.repos.subtaskRuns.delete(sr.id), true);
       assert.equal(store.repos.subtasks.delete(st.id), true);
       assert.equal(store.repos.executionPlans.delete(plan.id), true);
-      assert.equal(store.repos.requirementCards.delete(card.id), true);
       assert.equal(store.repos.roomAgentSessions.delete(chGroup.id, agent.id), true);
       assert.equal(store.repos.channelMembers.remove(chGroup.id, agent.id), true);
       assert.equal(store.repos.messages.delete(m1.id), true);
@@ -1255,10 +1219,6 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
         workspaceId: ws.id,
         type: 'group',
         title: 'Group',
-        roomMode: 'consensus',
-        maxAutoTurns: 5,
-        autoTurnsRemaining: 5,
-        isPausedForUser: false,
       });
       const plan = store.repos.executionPlans.create({
         id: 'ep_pk_null',
@@ -1509,145 +1469,7 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
     }
   });
 
-  it('NativeSessionsIndexRepository: supports Chinese FTS5 trigram search (>=3 chars), LIKE fallback (1..2 chars), and transactional FTS sync on update/delete', () => {
-    const store = new SqliteStore({ dbPath: ':memory:' });
-    try {
-      const s1 = store.repos.nativeSessions.upsert({
-        id: 'ns_1',
-        source: 'claude-code',
-        nativeSessionId: 'cc_001',
-        title: '重构任务编排引擎',
-        cwd: 'D:\\project\\agent-delegate',
-        projectName: 'agent-delegate',
-        branch: 'feat/v4',
-        model: 'claude-sonnet-4-5',
-        turnCount: 8,
-        endReason: 'completed',
-        supportsNativeResume: true,
-        transcriptExcerpt: '修复了 Windows 进程树清理与上下文回执逻辑，保留 100% 兼容性',
-        filePath: 'C:\\Users\\demo\\.claude\\projects\\p1\\cc_001.jsonl',
-        fileMtimeMs: 1700000002000,
-      });
-      const s2 = store.repos.nativeSessions.upsert({
-        id: 'ns_2',
-        source: 'codex',
-        nativeSessionId: 'cx_002',
-        title: '实现资产同步中心',
-        cwd: 'D:\\docs\\quarterly-report',
-        projectName: 'quarterly-report',
-        turnCount: 3,
-        endReason: 'interrupted',
-        supportsNativeResume: false,
-        resumeDisabledReason: 'Corrupt rollout tail',
-        transcriptExcerpt: '采用无损 AST 补丁与 30 份滚动备份策略，避免 50%_100% 误匹配',
-        filePath: 'C:\\Users\\demo\\.codex\\sessions\\cx_002.jsonl',
-        fileMtimeMs: 1700000001000,
-      });
-      assert.equal(s1.id, 'ns_1');
-      assert.equal(s2.id, 'ns_2');
-
-      // Empty query returns []
-      assert.deepEqual(store.repos.nativeSessions.searchFts('   '), []);
-
-      // >=3 Chinese characters via FTS5 trigram across title and transcript_excerpt
-      assert.deepEqual(
-        store.repos.nativeSessions.searchFts('任务编').map((r) => r.id),
-        ['ns_1'],
-      );
-      assert.deepEqual(
-        store.repos.nativeSessions.searchFts('上下文回执').map((r) => r.id),
-        ['ns_1'],
-      );
-      assert.deepEqual(
-        store.repos.nativeSessions.searchFts('资产同步').map((r) => r.id),
-        ['ns_2'],
-      );
-
-      // >=3 ASCII / path substring via FTS5 trigram
-      assert.deepEqual(
-        store.repos.nativeSessions.searchFts('quarterly').map((r) => r.id),
-        ['ns_2'],
-      );
-      assert.deepEqual(
-        store.repos.nativeSessions.searchFts('agent-delegate').map((r) => r.id),
-        ['ns_1'],
-      );
-
-      // 1..2 characters via escaped LIKE fallback
-      assert.deepEqual(
-        store.repos.nativeSessions.searchFts('回执').map((r) => r.id),
-        ['ns_1'],
-      );
-      assert.deepEqual(
-        store.repos.nativeSessions.searchFts('树').map((r) => r.id),
-        ['ns_1'],
-      );
-      // LIKE metacharacters '%' and '_' must be escaped literally
-      assert.deepEqual(
-        store.repos.nativeSessions.searchFts('%_').map((r) => r.id),
-        ['ns_2'],
-      );
-      assert.deepEqual(store.repos.nativeSessions.searchFts('%%'), []);
-
-      // Update sync: old title/excerpt removed from FTS, new title/excerpt indexed
-      store.repos.nativeSessions.upsert({
-        id: 'ns_1_ignored_conflict_id',
-        source: 'claude-code',
-        nativeSessionId: 'cc_001',
-        title: '全新桌面端托盘调度',
-        cwd: 'D:\\project\\agent-delegate',
-        transcriptExcerpt: '迁移到 Tauri 桌面壳与进程回收',
-        filePath: 'C:\\Users\\demo\\.claude\\projects\\p1\\cc_001.jsonl',
-        fileMtimeMs: 1700000003000,
-      });
-      assert.deepEqual(store.repos.nativeSessions.searchFts('任务编'), []);
-      assert.deepEqual(
-        store.repos.nativeSessions.searchFts('托盘调度').map((r) => r.id),
-        ['ns_1'],
-      );
-
-      // Delete sync: removes from both native_sessions_index and native_sessions_fts
-      assert.equal(store.repos.nativeSessions.delete('ns_1'), true);
-      assert.deepEqual(store.repos.nativeSessions.searchFts('托盘调度'), []);
-      assert.equal(store.repos.nativeSessions.deleteBySourceAndNativeId('codex', 'cx_002'), true);
-      assert.deepEqual(store.repos.nativeSessions.searchFts('资产同步'), []);
-      assert.equal(store.repos.nativeSessions.list().length, 0);
-    } finally {
-      store.close();
-    }
-  });
-
-  it('NativeSessionsIndexRepository.searchFts: rejects or strips NUL bytes and handles FTS5 operators safely without crashing', () => {
-    const store = new SqliteStore({ dbPath: ':memory:' });
-    try {
-      store.repos.nativeSessions.upsert({
-        id: 'ns_nul_1',
-        source: 'claude-code',
-        nativeSessionId: 'cc_nul_1',
-        title: '中文-检索"测试*用例',
-        cwd: 'D:\\project\\agent-delegate',
-        transcriptExcerpt: '包含 foo-bar 与 中文检索 的摘要',
-        filePath: 'C:\\Users\\demo\\.claude\\projects\\p1\\cc_nul_1.jsonl',
-        fileMtimeMs: 1700000001000,
-      });
-
-      // FTS5 special characters/operators >= 3 chars must never throw FTS5 syntax errors.
-      for (const q of ['---', '"""', '***', 'a"b', 'AND OR NOT', 'NEAR(a b)', 'title:test', '中文-检索']) {
-        assert.doesNotThrow(() => store.repos.nativeSessions.searchFts(q));
-      }
-
-      // Regression: NUL bytes (\0) in >= 3-char queries previously truncated the C FTS5 phrase string
-      // and crashed SQLite with `ERR_SQLITE_ERROR: unterminated string`.
-      for (const nulQuery of ['x\0y', '\0abc', 'abc\0', '中文\0检索']) {
-        const res = store.repos.nativeSessions.searchFts(nulQuery);
-        assert.ok(Array.isArray(res));
-      }
-    } finally {
-      store.close();
-    }
-  });
-
-  it('exercises full CRUD across all 6 new v4 repository modules and ProcessRun.contextReceipt', () => {
+  it('exercises full CRUD across retained v4 repository modules', () => {
     const store = new SqliteStore({ dbPath: ':memory:' });
     try {
       const ws = store.repos.workspaces.create({
@@ -1676,10 +1498,10 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
         id: 'ch_v4',
         workspaceId: ws.id,
         type: 'group',
-        title: 'RFC Room',
+        title: 'OpenMaus Room',
         pinned: true,
         isolationMode: 'local',
-        rfcRule: 'audit',
+        defaultResponderMode: 'auto',
         defaultRoleId: agent.id,
         sessionModelOverride: 'gpt-5',
         sessionEffortOverride: 'xhigh',
@@ -1687,22 +1509,16 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
       });
       assert.equal(ch.pinned, true);
       assert.equal(ch.isolationMode, 'local');
-      assert.equal(ch.rfcRule, 'audit');
+      assert.equal(ch.type === 'group' ? ch.defaultResponderMode : null, 'auto');
       assert.equal(ch.autoApprovePlans, true);
 
       const member = store.repos.channelMembers.add({
         channelId: ch.id,
         rosterAgentId: agent.id,
         roleInRoom: 'auditor',
-        stanceRole: 'security_skeptic',
       });
-      assert.equal(member.stanceRole, 'security_skeptic');
-      assert.equal(
-        store.repos.channelMembers.updateStanceRole(ch.id, agent.id, 'pragmatist')?.stanceRole,
-        'pragmatist',
-      );
+      assert.equal(member.roleInRoom, 'auditor');
 
-      // ProcessRun without receipt -> exact 17 keys; with receipt -> round-trips cleanly
       const prPlain = store.repos.processRuns.create({
         id: 'pr_plain',
         backend: 'process_group',
@@ -1713,46 +1529,6 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
       });
       assert.equal('contextReceipt' in prPlain, false);
       assert.equal(Object.keys(prPlain).length, 17);
-
-      const now = new Date().toISOString();
-      const updatedReceiptRun = store.repos.processRuns.updateContextReceipt(prPlain.id, {
-        runId: prPlain.id,
-        workspaceId: ws.id,
-        channelId: ch.id,
-        roleId: agent.id,
-        adapterId: 'codex',
-        model: 'gpt-5',
-        effort: 'high',
-        isolationMode: 'local',
-        overlayDir: 'D:\\state\\sessions\\s1',
-        claudeConfigDir: null,
-        scenarioProfileId: null,
-        memoryBlocks: [
-          {
-            blockId: 'mem_1',
-            name: 'rules',
-            title: 'Rules',
-            bytes: 128,
-            status: 'injected',
-          },
-        ],
-        skills: [{ skillId: 'sk_1', name: 'tdd', status: 'mounted', verifiedAt: null }],
-        mcps: [
-          {
-            mcpServerId: 'mcp_1',
-            name: 'github',
-            enabledTools: ['get_issue'],
-            status: 'verified_used',
-            verifiedAt: now,
-          },
-        ],
-        worktreePath: null,
-        snapshotId: null,
-        generatedAt: now,
-        updatedAt: now,
-      });
-      assert.equal(updatedReceiptRun?.contextReceipt?.memoryBlocks[0]?.bytes, 128);
-      assert.equal(updatedReceiptRun?.contextReceipt?.mcps[0]?.status, 'verified_used');
 
       // 1. TurnFsSnapshotsRepository
       const turnSnap = store.repos.turnSnapshots.create({
@@ -1826,102 +1602,7 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
       assert.equal(store.repos.diffMarks.listByScope(ws.id, 'role:AR').length, 1);
       assert.equal(store.repos.diffMarks.clearScope(ws.id, 'role:AR'), 1);
 
-      // 4. Assets repositories (MCP, Memory, SyncLedger, SyncSettings)
-      const mcp = store.repos.assetsMcpServers.create({
-        id: 'mcp_srv_1',
-        name: 'filesystem',
-        transport: 'stdio',
-        command: 'npx',
-        args: ['-y', '@modelcontextprotocol/server-filesystem'],
-        envKeys: ['FS_ROOT'],
-        lifecycle: 'session_scoped',
-      });
-      assert.equal(store.repos.assetsMcpServers.findByName('filesystem')?.id, mcp.id);
-      assert.equal(
-        store.repos.assetsMcpServers.update(mcp.id, { enabled: false })?.enabled,
-        false,
-      );
-
-      const mem = store.repos.assetsMemoryBlocks.create({
-        id: 'mem_blk_1',
-        name: 'win32-rules',
-        title: 'Windows Rules',
-        scope: 'workspace',
-        targetId: ws.id,
-        contentMd: '# Rules\nUse PowerShell.',
-        priority: 10,
-      });
-      assert.equal(
-        store.repos.assetsMemoryBlocks.list({ scope: 'workspace', targetId: ws.id }).length,
-        1,
-      );
-      assert.equal(store.repos.assetsMemoryBlocks.update(mem.id, { priority: 5 })?.priority, 5);
-
-      const syncRec = store.repos.assetSyncLedger.upsert({
-        id: 'sync_1',
-        assetKind: 'memory_block',
-        assetId: mem.id,
-        targetCli: 'claude-code',
-        targetPath: 'C:\\Users\\demo\\.claude\\CLAUDE.md',
-        syncMode: 'auto_copy',
-        status: 'synced',
-        lastSyncedSha256: 'deadbeef',
-      });
-      assert.equal(syncRec.status, 'synced');
-      assert.equal(
-        store.repos.assetSyncLedger.upsert({
-          id: 'sync_2_ignored',
-          assetKind: 'memory_block',
-          assetId: mem.id,
-          targetCli: 'claude-code',
-          targetPath: 'C:\\Users\\demo\\.claude\\CLAUDE.md',
-          status: 'drifted',
-          lastSyncedSha256: 'cafebabe',
-        }).id,
-        syncRec.id,
-      );
-      assert.equal(store.repos.assetSyncLedger.list({ status: 'drifted' }).length, 1);
-
-      const syncSettings = store.repos.assetSyncSettings.upsert({
-        targetCli: 'codex',
-        autoSyncSkills: true,
-        autoSyncMcp: true,
-        autoSyncMemory: false,
-      });
-      assert.equal(syncSettings.autoSyncSkills, true);
-      assert.equal(store.repos.assetSyncSettings.get('codex')?.autoSyncMcp, true);
-
-      // 5. ScenarioProfilesRepository
-      const scenario = store.repos.scenarioProfiles.create({
-        id: 'sc_1',
-        name: 'Fullstack PR Review',
-        description: 'Code review preset',
-        workspaceId: ws.id,
-        preferredDomain: 'engineering',
-        defaultRoleId: agent.id,
-        memoryBlockIds: [mem.id],
-        mcpMounts: [{ mcpServerId: mcp.id, name: 'filesystem', enabledTools: ['read_file'] }],
-        roleSkillGrants: [{ roleId: 'ALL', skillIds: ['sk_1'] }],
-        isolationMode: 'worktree',
-        effortOverride: 'high',
-        isBuiltin: true,
-      });
-      assert.equal(
-        store.repos.scenarioProfiles.list({ workspaceId: ws.id, isBuiltin: true }).length,
-        1,
-      );
-      assert.equal(
-        store.repos.scenarioProfiles.update(scenario.id, { autoApprovePlans: true })
-          ?.autoApprovePlans,
-        true,
-      );
-
       // Clean deletes
-      assert.equal(store.repos.scenarioProfiles.delete(scenario.id), true);
-      assert.equal(store.repos.assetSyncSettings.delete('codex'), true);
-      assert.equal(store.repos.assetSyncLedger.delete(syncRec.id), true);
-      assert.equal(store.repos.assetsMemoryBlocks.delete(mem.id), true);
-      assert.equal(store.repos.assetsMcpServers.delete(mcp.id), true);
       assert.equal(store.repos.worktreeSnapshots.delete(wt1.id), true);
       assert.equal(store.repos.worktreeSnapshots.delete(wt2.id), true);
       assert.equal(store.repos.turnSnapshots.delete(turnSnap.id), true);
@@ -1957,13 +1638,11 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
           adapterId: 'claude-code',
           canDelegate: true,
         });
-        v3Store.repos.channels.create({
-          id: 'ch_v4',
-          workspaceId: 'ws_v4',
-          type: 'planner',
-          title: 'V4 Channel',
-          plannerAgentId: 'ag_v4',
-        });
+        v3Store.run(
+          `INSERT INTO channels (
+            id, workspace_id, type, title, planner_agent_id, created_at, updated_at
+          ) VALUES ('ch_v4', 'ws_v4', 'planner', 'V4 Channel', 'ag_v4', '2026-12-06T00:00:00.000Z', '2026-12-06T00:00:00.000Z')`,
+        );
         v3Store.run(
           `INSERT INTO execution_plans (
             id, workspace_id, planner_channel_id, planner_agent_id, title, summary, status, created_at, updated_at
@@ -2155,6 +1834,110 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
         assert.equal(reopened.repos.skillsIndex.update('sk_legacy', { enabled: true })?.enabled, true);
       } finally {
         reopened.close();
+      }
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('Migration v6 (OpenMaus channel defaults): upgrades v5->v6 idempotently, preserves legacy rows, enforces defaults & FK ON DELETE SET NULL', () => {
+    const tmp = makeTempDir('ad-v6-mig-');
+    try {
+      const dbPath = path.join(tmp, 'v6-upgrade.sqlite');
+      const v1ToV5 = [
+        V1_INITIAL_SCHEMA_MIGRATION,
+        V2_EXECUTION_PLAN_PR_FIELDS_MIGRATION,
+        V3_UNIFIED_WORKBENCH_MIGRATION,
+        V4_CHANNEL_QUEUE_AND_PREVIOUS_PLAN_MIGRATION,
+        V5_SKILLS_ENABLED_MIGRATION,
+      ] as const;
+
+      const v5Store = new SqliteStore({ dbPath, migrations: v1ToV5 });
+      try {
+        assert.equal(v5Store.listAppliedMigrations().length, 5);
+        v5Store.run(
+          `INSERT INTO workspaces (id, name, kind, repo_path, default_branch, default_trust_mode, created_at, updated_at)
+           VALUES ('ws_v5', 'Legacy WS', 'virtual', NULL, NULL, 'sandbox_smart', ?, ?)`,
+          '2026-12-06T00:00:00.000Z',
+          '2026-12-06T00:00:00.000Z',
+        );
+        v5Store.run(
+          `INSERT INTO roster_agents (
+             id, display_name, adapter_id, persona_prompt, default_trust_mode, enabled, created_at, updated_at
+           ) VALUES ('ag_v5', 'Legacy Agent', 'claude-code', 'Help', 'sandbox_smart', 1, ?, ?)`,
+          '2026-12-06T00:00:00.000Z',
+          '2026-12-06T00:00:00.000Z',
+        );
+        v5Store.run(
+          `INSERT INTO channels (
+             id, workspace_id, type, title, room_mode, max_auto_turns, auto_turns_remaining, is_paused_for_user, created_at, updated_at
+           ) VALUES ('ch_v5_grp', 'ws_v5', 'group', 'Legacy Group', 'consensus', 5, 5, 0, ?, ?)`,
+          '2026-12-06T00:00:00.000Z',
+          '2026-12-06T00:00:00.000Z',
+        );
+        v5Store.run(
+          `INSERT INTO messages (channel_id, sender_type, sender_agent_id, content, metadata_json, created_at)
+           VALUES ('ch_v5_grp', 'user', NULL, 'Legacy message', '{}', ?)`,
+          '2026-12-06T00:00:00.000Z',
+        );
+      } finally {
+        v5Store.close();
+      }
+
+      const v6Store = new SqliteStore({ dbPath });
+      try {
+        const applied = v6Store.listAppliedMigrations();
+        assert.equal(applied.length, DEFAULT_MIGRATIONS.length);
+        assert.equal(applied[5]?.version, 6);
+        assert.equal(applied[5]?.name, V6_OPENMAUS_CHANNEL_DEFAULTS_MIGRATION.name);
+        assert.deepEqual(v6Store.runMigrations(DEFAULT_MIGRATIONS), []);
+
+        const cols = v6Store.queryAll<{ name: string }>('PRAGMA table_info(channels)');
+        assert.equal(cols.some((c) => c.name === 'default_responder_mode'), true);
+        assert.equal(cols.some((c) => c.name === 'default_responder_member_id'), true);
+
+        // Legacy V5 group & message readable cleanly with normalized OpenMaus defaults
+        const legacyCh = v6Store.repos.channels.findById('ch_v5_grp');
+        assert.ok(legacyCh !== null && legacyCh.type === 'group');
+        assert.equal(legacyCh.defaultResponderMode, 'auto');
+        assert.equal(legacyCh.defaultResponderMemberId, null);
+        assert.equal(v6Store.repos.messages.listByChannel('ch_v5_grp').length, 1);
+
+        // CHECK constraint rejects invalid default_responder_mode
+        assert.throws(() => {
+          v6Store.run(
+            `UPDATE channels SET default_responder_mode = 'invalid_mode' WHERE id = 'ch_v5_grp'`,
+          );
+        });
+
+        // ON DELETE SET NULL on default_responder_member_id
+        v6Store.repos.channels.update('ch_v5_grp', {
+          defaultResponderMode: 'member',
+          defaultResponderMemberId: 'ag_v5',
+        });
+        v6Store.repos.rosterAgents.delete('ag_v5');
+        const rowAfterAgentDelete = v6Store.queryOne<{ default_responder_member_id: string | null }>(
+          'SELECT default_responder_member_id FROM channels WHERE id = ?',
+          'ch_v5_grp',
+        );
+        assert.equal(rowAfterAgentDelete?.default_responder_member_id, null);
+
+        // New inserts enforce isolationMode='local' & canDelegate=true defaults at repository layer
+        const newPlanner = v6Store.repos.channels.create({
+          id: 'ch_v6_plan',
+          workspaceId: 'ws_v5',
+          type: 'planner',
+          title: 'V6 Direct',
+        });
+        assert.equal(newPlanner.isolationMode, 'local');
+        const newAgent = v6Store.repos.rosterAgents.create({
+          id: 'ag_v6_new',
+          displayName: 'V6 Agent',
+          adapterId: 'codex',
+        });
+        assert.equal(newAgent.canDelegate, true);
+      } finally {
+        v6Store.close();
       }
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });

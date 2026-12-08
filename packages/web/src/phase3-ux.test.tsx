@@ -10,7 +10,6 @@ import type {
   ExecutionPlan,
   Message,
   PlanDetailResponse,
-  RequirementCard,
   RosterAgent,
   Subtask,
   Workspace,
@@ -18,7 +17,6 @@ import type {
 import { App } from './client/App.js';
 import { CenterStream } from './client/components/layout/CenterStream.js';
 import { LeftSidebar } from './client/components/layout/LeftSidebar.js';
-import { HandoffModal } from './client/components/modals/HandoffModal.js';
 import { SettingsView } from './client/components/views/SettingsView.js';
 import { Button, Drawer, Modal } from './client/components/ui/index.js';
 import { ApiClient } from './client/lib/api-client.js';
@@ -344,18 +342,18 @@ describe('Phase 3 v4: Empty State Onboarding, Channel Lifecycle & Room Members',
     try {
       await dom.render(createElement(CenterStream));
       const initialText = dom.container.textContent ?? '';
-      assert.match(initialText, /导入本地项目或文档目录/);
-      assert.match(initialText, /2 \/ 4 驱动就绪/);
+      assert.match(initialText, /导入本地项目或目录/);
+      assert.match(initialText, /2 \/ 4 引擎就绪/);
 
       const importBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('导入本地项目或文档目录'),
+        b.textContent?.includes('导入本地项目或目录'),
       );
       assert.ok(importBtn);
       await dom.click(importBtn);
       assert.equal(useAppStore.getState().workspaceImportOpen, true);
 
       const enginesBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('检查本地引擎体检'),
+        b.textContent?.includes('检查引擎管理'),
       );
       assert.ok(enginesBtn);
       await dom.click(enginesBtn);
@@ -374,9 +372,7 @@ describe('Phase 3 v4: Empty State Onboarding, Channel Lifecycle & Room Members',
       type: 'planner',
       title: '旧规划室',
       pinned: false,
-      activeScenarioId: null,
       isolationMode: 'worktree',
-      rfcRule: 'debate',
       defaultRoleId: null,
       sessionModelOverride: null,
       sessionEffortOverride: null,
@@ -392,19 +388,13 @@ describe('Phase 3 v4: Empty State Onboarding, Channel Lifecycle & Room Members',
       type: 'group',
       title: '旧群聊室',
       pinned: false,
-      activeScenarioId: null,
       isolationMode: 'worktree',
-      rfcRule: 'debate',
+      defaultResponderMode: 'auto',
+      defaultResponderMemberId: null,
       defaultRoleId: null,
       sessionModelOverride: null,
       sessionEffortOverride: null,
       autoApprovePlans: false,
-      roomMode: 'consensus',
-      scenarioPrompt: 'old prompt',
-      maxAutoTurns: 5,
-      autoTurnsRemaining: 5,
-      isPausedForUser: false,
-      templateId: null,
       createdAt: '2026-12-01T10:00:00.000Z',
       updatedAt: '2026-12-01T10:00:00.000Z',
     };
@@ -492,19 +482,13 @@ describe('Phase 3 v4: Empty State Onboarding, Channel Lifecycle & Room Members',
       type: 'group',
       title: '评审房间',
       pinned: false,
-      activeScenarioId: null,
       isolationMode: 'worktree',
-      rfcRule: 'debate',
+      defaultResponderMode: 'auto',
+      defaultResponderMemberId: null,
       defaultRoleId: null,
       sessionModelOverride: null,
       sessionEffortOverride: null,
       autoApprovePlans: false,
-      roomMode: 'debate',
-      scenarioPrompt: null,
-      maxAutoTurns: 5,
-      autoTurnsRemaining: 5,
-      isPausedForUser: false,
-      templateId: null,
       createdAt: '2026-12-01T10:00:00.000Z',
       updatedAt: '2026-12-01T10:00:00.000Z',
     };
@@ -512,7 +496,6 @@ describe('Phase 3 v4: Empty State Onboarding, Channel Lifecycle & Room Members',
       channelId: 'ch_grp_mem',
       rosterAgentId: 'ag_planner',
       roleInRoom: '主持架构师',
-      stanceRole: null,
       addedAt: '2026-12-01T10:00:00.000Z',
     };
 
@@ -567,13 +550,13 @@ describe('Phase 3 v4: Empty State Onboarding, Channel Lifecycle & Room Members',
     try {
       await dom.render(createElement(CenterStream));
       const membersTrigger = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('1 位成员'),
+        b.textContent?.includes('成员 (1)'),
       );
       assert.ok(membersTrigger);
       await dom.click(membersTrigger);
 
       const roleInput = dom.container.querySelector(
-        'input[aria-label="主规划师 房内分工"]',
+        'input[aria-label="主规划师 群内分工"]',
       ) as HTMLInputElement | null;
       assert.ok(roleInput);
       await dom.setInputValue(roleInput, '首席架构评审');
@@ -620,9 +603,7 @@ describe('Phase 3 v4: CenterStream Thinking Persistence, Subtask Isolation, Rout
       type: 'planner',
       title: '主规划频道',
       pinned: false,
-      activeScenarioId: null,
       isolationMode: 'worktree',
-      rfcRule: 'debate',
       defaultRoleId: null,
       sessionModelOverride: null,
       sessionEffortOverride: null,
@@ -652,7 +633,7 @@ describe('Phase 3 v4: CenterStream Thinking Persistence, Subtask Isolation, Rout
           installed: true,
           executablePath: 'pi.cmd',
           version: '1.0.0',
-          authStatus: 'authenticated',
+          authStatus: 'unauthenticated',
           availableModels: [],
           capabilities: DEFAULT_DRIVER_CAPABILITIES.pi,
         },
@@ -667,7 +648,7 @@ describe('Phase 3 v4: CenterStream Thinking Persistence, Subtask Isolation, Rout
         getToken: () => 'tok_p3',
         fetchImpl: async (url, init) => {
           const path = new URL(url).pathname;
-          const body = JSON.parse(String(init?.body));
+          const body = init?.body ? JSON.parse(String(init.body)) : undefined;
           requests.push({ method: init?.method, path, body });
           if (path === '/api/doctor/scan') {
             scans += 1;
@@ -694,7 +675,7 @@ describe('Phase 3 v4: CenterStream Thinking Persistence, Subtask Isolation, Rout
             return makeJsonResponse(201, {
               agent: {
                 ...legacyPlanner,
-                ...body,
+                ...(body as Record<string, unknown>),
                 id: 'ag_new_planner',
                 model: null,
                 isBuiltinPreset: false,
@@ -702,7 +683,7 @@ describe('Phase 3 v4: CenterStream Thinking Persistence, Subtask Isolation, Rout
             });
           }
           if (path === '/api/channels/ch_unassigned') {
-            return makeJsonResponse(200, { channel: { ...channel, ...body } });
+            return makeJsonResponse(200, { channel: { ...channel, ...(body as Record<string, unknown>) } });
           }
           assert.equal(path, '/api/channels/ch_unassigned/messages');
           return makeJsonResponse(201, {
@@ -711,7 +692,7 @@ describe('Phase 3 v4: CenterStream Thinking Persistence, Subtask Isolation, Rout
               channelId: channel.id,
               senderType: 'user',
               senderAgentId: null,
-              content: body.content,
+              content: (body as { content: string }).content,
               metadata: {},
               createdAt: channel.updatedAt,
             },
@@ -725,7 +706,7 @@ describe('Phase 3 v4: CenterStream Thinking Persistence, Subtask Isolation, Rout
     useAppStore.setState({
       workspaces: [sampleWs],
       selectedWorkspaceId: sampleWs.id,
-      rosterAgents: [legacyPlanner],
+      rosterAgents: [],
     });
     useChatStore.setState({
       channelsByWorkspace: { [sampleWs.id]: [channel] },
@@ -774,7 +755,7 @@ describe('Phase 3 v4: CenterStream Thinking Persistence, Subtask Isolation, Rout
         requests.map((request) => request.path),
         ['/api/doctor/scan'],
       );
-      assert.match(dom.container.textContent ?? '', /未检测到已登录且支持 MCP 的 CLI/);
+      assert.match(dom.container.textContent ?? '', /未检测到已登录的本地 CLI 引擎/);
       assert.equal(composer.value, draft);
 
       await dom.click(send);
@@ -783,16 +764,16 @@ describe('Phase 3 v4: CenterStream Thinking Persistence, Subtask Isolation, Rout
           method: 'POST',
           path: '/api/roster-agents',
           body: {
+            displayName: '默认智能体 (codex)',
             adapterId: 'codex',
-            displayName: 'Main Planner (codex)',
             canDelegate: true,
-            monogram: 'MP',
+            defaultTrustMode: 'sandbox_smart',
           },
         },
         {
           method: 'PATCH',
           path: '/api/channels/ch_unassigned',
-          body: { plannerAgentId: 'ag_new_planner' },
+          body: { defaultRoleId: 'ag_new_planner', plannerAgentId: 'ag_new_planner' },
         },
         {
           method: 'POST',
@@ -817,9 +798,7 @@ describe('Phase 3 v4: CenterStream Thinking Persistence, Subtask Isolation, Rout
       type: 'planner',
       title: '主规划室',
       pinned: false,
-      activeScenarioId: null,
       isolationMode: 'worktree',
-      rfcRule: 'debate',
       defaultRoleId: null,
       sessionModelOverride: null,
       sessionEffortOverride: null,
@@ -989,7 +968,7 @@ describe('Phase 3 v4: CenterStream Thinking Persistence, Subtask Isolation, Rout
       assert.match(text, /1 个子任务执行中/);
 
       const jumpBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('查看右侧审阅'),
+        b.textContent?.includes('查看变更'),
       );
       assert.ok(jumpBtn);
       await dom.click(jumpBtn);
@@ -1030,122 +1009,10 @@ describe('Phase 3 v4: CenterStream Thinking Persistence, Subtask Isolation, Rout
       await dom.cleanup();
     }
   });
-
-  it('displays group routing tier/adapterId/latencyMs and HandoffModal extractionMode (llm vs fallback)', async () => {
-    const groupCh: Channel = {
-      id: 'ch_grp_route',
-      workspaceId: 'ws_p3',
-      type: 'group',
-      title: '路由测试房',
-      pinned: false,
-      activeScenarioId: null,
-      isolationMode: 'worktree',
-      rfcRule: 'debate',
-      defaultRoleId: null,
-      sessionModelOverride: null,
-      sessionEffortOverride: null,
-      autoApprovePlans: false,
-      roomMode: 'consensus',
-      scenarioPrompt: null,
-      maxAutoTurns: 5,
-      autoTurnsRemaining: 0,
-      isPausedForUser: true,
-      templateId: null,
-      createdAt: '2026-12-01T10:00:00.000Z',
-      updatedAt: '2026-12-01T10:00:00.000Z',
-    };
-    const card: RequirementCard = {
-      id: 'card_fb',
-      workspaceId: 'ws_p3',
-      sourceGroupRoomId: 'ch_grp_route',
-      targetPlannerChannelId: null,
-      title: '兜底提炼卡',
-      backgroundGoal: '背景说明',
-      agreedDecisions: ['决定 A'],
-      excludedScope: [],
-      relatedCodePaths: [],
-      sourceMessageIds: [1],
-      status: 'draft',
-      createdAt: '2026-12-02T01:00:00.000Z',
-      updatedAt: '2026-12-02T01:00:00.000Z',
-    };
-
-    let extractCount = 0;
-    const api = new ApiClient({
-      baseUrl: 'http://127.0.0.1:4123',
-      getToken: () => 'tok_p3',
-      fetchImpl: async (url, init) => {
-        if (url.endsWith('/api/channels/ch_grp_route/extract-requirement') && init?.method === 'POST') {
-          extractCount += 1;
-          return makeJsonResponse(201, {
-            card: { ...card, id: extractCount === 1 ? 'card_fb' : 'card_llm' },
-            extractionMode: extractCount === 1 ? 'fallback' : 'llm',
-          });
-        }
-        return makeJsonResponse(200, {});
-      },
-    });
-    setSharedApiClient(api);
-    useAppStore.setState({
-      workspaces: [sampleWs],
-      selectedWorkspaceId: 'ws_p3',
-      rosterAgents: [...sampleAgents],
-    });
-    useChatStore.setState({
-      channelsByWorkspace: { ws_p3: [groupCh] },
-      selectedChannelId: 'ch_grp_route',
-      messagesByChannel: { ch_grp_route: [] },
-      routingStatusByChannel: {
-        ch_grp_route: {
-          lastDecision: {
-            channelId: 'ch_grp_route',
-            tier: 'L1',
-            decision: {
-              nextSpeakerIds: ['ag_backend'],
-              shouldPauseForUser: false,
-              reason: '需要后端评估数据库迁移',
-            },
-            autoTurnsRemaining: 3,
-            adapterId: 'claude-code',
-            latencyMs: 185,
-          },
-        },
-      },
-    });
-
-    const dom = await createDomCtx();
-    try {
-      await dom.render(createElement(CenterStream));
-      const text = dom.container.textContent ?? '';
-      assert.match(text, /L1 预热路由/);
-      assert.match(text, /claude-code/);
-      assert.match(text, /185ms/);
-      assert.match(text, /需要后端评估数据库迁移/);
-
-      const handoffQuickBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('提炼需求卡'),
-      );
-      assert.ok(handoffQuickBtn);
-      await dom.click(handoffQuickBtn);
-      assert.ok(dom.container.querySelector('[role="dialog"]'));
-
-      const extractBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('从群聊房间提炼'),
-      );
-      assert.ok(extractBtn);
-      await dom.click(extractBtn);
-      assert.match(dom.container.textContent ?? '', /提炼方式：规则兜底/);
-
-      await dom.click(extractBtn);
-      assert.match(dom.container.textContent ?? '', /提炼方式：LLM 提炼/);
-    } finally {
-      await dom.cleanup();
-    }
-  });
 });
 
 describe('Phase 3 v4: SettingsView Roster CRUD, Smart Auto-Collapse, Draft Preservation & Dialog A11y', () => {
-  it('SettingsView edits existing RosterAgent (monogram, domain, canDelegate, reasoningEffort) and persists via PATCH', async () => {
+  it('SettingsView edits existing RosterAgent (5-field view: displayName, reasoningEffort, systemPrompt) and persists via PATCH', async () => {
     const patchCalls: Array<Record<string, unknown>> = [];
     const api = new ApiClient({
       baseUrl: 'http://127.0.0.1:4123',
@@ -1206,15 +1073,15 @@ describe('Phase 3 v4: SettingsView Roster CRUD, Smart Auto-Collapse, Draft Prese
       assert.ok(backendBtn);
       await dom.click(backendBtn);
 
-      const effortSelect = dom.container.querySelector(
-        '#roster-effort-select',
-      ) as HTMLSelectElement | null;
-      const monoInput = dom.container.querySelector(
-        '#roster-monogram-input',
-      ) as HTMLInputElement | null;
-      assert.ok(effortSelect && monoInput);
-      await dom.setSelectValue(effortSelect, 'xhigh');
-      await dom.setInputValue(monoInput, 'BX');
+      const nameInput = dom.container.querySelector('#roster-name-input') as HTMLInputElement | null;
+      const effortRadio = Array.from(
+        dom.container.querySelectorAll('[role="radiogroup"][aria-label="推理强度"] button[role="radio"]'),
+      ).find((b) => b.textContent?.trim() === 'xhigh');
+      const promptInput = dom.container.querySelector('#roster-prompt-input') as HTMLTextAreaElement | null;
+      assert.ok(nameInput && effortRadio && promptInput);
+      await dom.setInputValue(nameInput, '后端架构师');
+      await dom.click(effortRadio);
+      await dom.setInputValue(promptInput, '负责核心服务设计与交付。');
 
       const saveBtn = Array.from(dom.container.querySelectorAll('button')).find(
         (b) => b.textContent?.trim() === '保存修改',
@@ -1223,8 +1090,10 @@ describe('Phase 3 v4: SettingsView Roster CRUD, Smart Auto-Collapse, Draft Prese
       await dom.click(saveBtn);
 
       assert.equal(patchCalls.length, 1);
-      assert.equal(patchCalls[0]?.['monogram'], 'BX');
+      assert.equal(patchCalls[0]?.['displayName'], '后端架构师');
       assert.equal(patchCalls[0]?.['reasoningEffort'], 'xhigh');
+      assert.equal(patchCalls[0]?.['personaPrompt'], '负责核心服务设计与交付。');
+      assert.equal(patchCalls[0]?.['canDelegate'], true);
     } finally {
       await dom.cleanup();
     }
@@ -1237,19 +1106,13 @@ describe('Phase 3 v4: SettingsView Roster CRUD, Smart Auto-Collapse, Draft Prese
       type: 'group',
       title: '纯群聊房间',
       pinned: false,
-      activeScenarioId: null,
       isolationMode: 'worktree',
-      rfcRule: 'debate',
+      defaultResponderMode: 'auto',
+      defaultResponderMemberId: null,
       defaultRoleId: null,
       sessionModelOverride: null,
       sessionEffortOverride: null,
       autoApprovePlans: false,
-      roomMode: 'roleplay',
-      scenarioPrompt: null,
-      maxAutoTurns: 5,
-      autoTurnsRemaining: 5,
-      isPausedForUser: false,
-      templateId: null,
       createdAt: '2026-12-01T10:00:00.000Z',
       updatedAt: '2026-12-01T10:00:00.000Z',
     };

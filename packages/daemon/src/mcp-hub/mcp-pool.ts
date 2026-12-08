@@ -1,10 +1,6 @@
 import { type ChildProcessByStdio, execFile, spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import type { Readable, Writable } from 'node:stream';
-import {
-  type McpAssetServer,
-  type McpHubServerRuntimeStatus,
-} from '@agent-delegate/shared';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { ReadBuffer, serializeMessage } from '@modelcontextprotocol/sdk/shared/stdio.js';
@@ -13,7 +9,9 @@ import { ErrorCode, type JSONRPCMessage, McpError } from '@modelcontextprotocol/
 import { FORBIDDEN_TOKEN_ENV_KEYS, sanitizeSecretEnv } from '../overlay/env-sanitizer.js';
 import { resolveSpawnTarget } from '../supervisor/win32-spawn.js';
 import type {
+  McpAssetServer,
   McpHubPoolLike,
+  McpHubServerRuntimeStatus,
   McpPoolAcquireScope,
   McpPoolExecFileFn,
   McpPoolKillFn,

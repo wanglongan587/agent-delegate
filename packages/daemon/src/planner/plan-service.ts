@@ -6,6 +6,7 @@ import {
   CancelPlanRequestSchema,
   type CancelPlanResponse,
   CancelPlanResponseSchema,
+  type Channel,
   ContinueSubtaskRequestSchema,
   CreatePlanPrRequestSchema,
   type CreatePlanPrResponse,
@@ -33,7 +34,6 @@ import {
   type PlannerChannel,
   type ReasoningEffort,
   ReassignSubtaskRequestSchema,
-  type RequirementCard,
   ResumePlanRequestSchema,
   type Subtask,
   type SubtaskLogsResponse,
@@ -1978,7 +1978,7 @@ export class PlanService {
         return false;
       }
 
-      if (!targetAgent.canDelegate) {
+      if (!targetAgent.canDelegate || !this.orchestrator.isPlannerCompatibleAdapter(targetAgent.adapterId)) {
         this.orchestrator.enqueueDirectSpecialistTurn({
           channel: input.channel,
           agent: targetAgent,
@@ -1993,7 +1993,6 @@ export class PlanService {
         return true;
       }
 
-      this.orchestrator.assertPlannerAgentCompatible(targetAgent);
       this.orchestrator.enqueueWakeup({
         plannerChannelId: input.channel.id,
         planId: input.channel.activePlanId,
@@ -2018,7 +2017,20 @@ export class PlanService {
     if (plannerAgent === null || !plannerAgent.enabled) {
       return false;
     }
-    this.orchestrator.assertPlannerAgentCompatible(plannerAgent);
+    if (!plannerAgent.canDelegate || !this.orchestrator.isPlannerCompatibleAdapter(plannerAgent.adapterId)) {
+      this.orchestrator.enqueueDirectSpecialistTurn({
+        channel: input.channel,
+        agent: plannerAgent,
+        message: input.message,
+        ...(input.message.metadata.mentionedSkillIds !== undefined &&
+        input.message.metadata.mentionedSkillIds.length > 0
+          ? { skillIds: input.message.metadata.mentionedSkillIds }
+          : {}),
+        ...(input.modelOverride !== undefined ? { modelOverride: input.modelOverride } : {}),
+        ...(input.effortOverride !== undefined ? { effortOverride: input.effortOverride } : {}),
+      });
+      return true;
+    }
 
     this.orchestrator.enqueueWakeup({
       plannerChannelId: input.channel.id,
@@ -2034,33 +2046,6 @@ export class PlanService {
         : {}),
     });
     return true;
-  }
-
-  async handlePlannerHandoff(input: {
-    readonly card: RequirementCard;
-    readonly plannerChannel: PlannerChannel;
-    readonly handoffMessage: Message;
-    readonly startPlannerTurn: boolean;
-  }): Promise<void> {
-    const targetAgentId =
-      input.plannerChannel.plannerAgentId ?? input.plannerChannel.defaultRoleId;
-    if (!input.startPlannerTurn || targetAgentId === null) {
-      return;
-    }
-    const plannerAgent = this.rosterAgentsRepo.findById(targetAgentId);
-    if (plannerAgent === null || !plannerAgent.enabled) {
-      return;
-    }
-    if (!this.orchestrator.isPlannerCompatibleAdapter(plannerAgent.adapterId)) {
-      return;
-    }
-
-    this.orchestrator.enqueueWakeup({
-      plannerChannelId: input.plannerChannel.id,
-      planId: input.plannerChannel.activePlanId,
-      trigger: 'user_message',
-      note: `Requirement Card "${input.card.title}" (${input.card.id}) handed off to planner channel.`,
-    });
   }
 
   async handlePlanProposed(planId: string): Promise<void> {
@@ -2109,6 +2094,43 @@ export class PlanService {
     });
   }
 
+  async ensureDirectChannelWorktreeForChannel(channel: Channel): Promise<void> {
+    if (channel.type !== 'planner' || channel.isolationMode !== 'worktree') {
+      return;
+    }
+    const workspace = this.workspacesRepo.findById(channel.workspaceId);
+    if (workspace === null || workspace.kind !== 'git' || workspace.repoPath === null) {
+      return;
+    }
+    const wt = await this.worktreeManager.ensureDirectChannelWorktree({
+      workspaceId: workspace.id,
+      workspace,
+      channelId: channel.id,
+      worktreeInclude: workspace.worktreeInclude,
+    });
+    if (this.worktreeSnapshotService !== undefined) {
+      const snap = this.worktreeSnapshotService.registerOrTouchWorktreeSnapshot({
+        workspaceId: workspace.id,
+        channelId: channel.id,
+        worktreePath: wt.worktreePath,
+        baseCommit: wt.baseCommit,
+        headCommit: wt.baseCommit,
+        branchName: `refs/delegate/channels/${channel.id}`,
+        state: 'active',
+      });
+      if (wt.created) {
+        await this.worktreeSnapshotService.enforceRollingRetentionLimit(
+          workspace.id,
+          DEFAULT_WORKTREE_MAX_SLOTS,
+          {
+            repoPath: workspace.repoPath,
+            protectedSnapshotIds: new Set([snap.id]),
+          },
+        );
+      }
+    }
+  }
+
   async handleBeforeDeletePlannerChannel(channel: PlannerChannel): Promise<void> {
     const plans = this.executionPlansRepo.listByChannel(channel.id);
     const activeTier2Plan = plans.find(
@@ -2150,6 +2172,20 @@ export class PlanService {
           cleanedPath,
           'abandoned',
         );
+      }
+      try {
+        const listed = await this.worktreeSnapshotService.listWorkspaceWorktrees(channel.workspaceId);
+        for (const snap of listed.snapshots) {
+          if (snap.channelId === channel.id && snap.state === 'active') {
+            this.worktreeSnapshotService.markWorktreeStateByPath(
+              channel.workspaceId,
+              snap.worktreePath,
+              'abandoned',
+            );
+          }
+        }
+      } catch {
+        // Best-effort snapshot cleanup.
       }
     }
   }

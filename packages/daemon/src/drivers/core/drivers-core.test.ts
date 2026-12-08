@@ -3618,9 +3618,7 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
       store.repos.workspaces.create({ id: 'ws_r10_raw', name: 'R10 Raw', repoPath: repoDir, defaultBranch: 'main', linkedRepoDocPaths: [] });
       store.repos.rosterAgents.create({ id: 'agent_r10_raw', displayName: 'R10 Agent', adapterId: 'claude-code', model: 'default-model' });
       store.repos.channels.create({ id: 'chan_r10_raw', workspaceId: 'ws_r10_raw', type: 'planner', title: 'R10 Planner', plannerAgentId: 'agent_r10_raw' });
-      store.repos.channels.create({ id: 'chan_r10_room', workspaceId: 'ws_r10_raw', type: 'group', title: 'R10 Room', roomMode: 'debate', maxAutoTurns: 6, autoTurnsRemaining: 4 });
-      store.repos.requirementCards.create({ id: 'card_r10_raw', workspaceId: 'ws_r10_raw', sourceGroupRoomId: 'chan_r10_room', targetPlannerChannelId: 'chan_r10_raw', sourceMessageIds: [], title: 'R10', backgroundGoal: 'Raw identity regression.', status: 'handed_off' });
-      store.repos.executionPlans.create({ id: 'plan_r10_raw', workspaceId: 'ws_r10_raw', plannerChannelId: 'chan_r10_raw', requirementCardId: 'card_r10_raw', plannerAgentId: 'agent_r10_raw', title: 'R10 Plan', summary: 'Raw identity regression.', status: 'running', baselineMode: 'dirty_snapshot', dirtySnapshotCommit: 'deadbeef' });
+      store.repos.executionPlans.create({ id: 'plan_r10_raw', workspaceId: 'ws_r10_raw', plannerChannelId: 'chan_r10_raw', plannerAgentId: 'agent_r10_raw', title: 'R10 Plan', summary: 'Raw identity regression.', status: 'running', baselineMode: 'dirty_snapshot', dirtySnapshotCommit: 'deadbeef' });
       store.repos.subtasks.create({ id: 'sub_r10_raw', planId: 'plan_r10_raw', title: 'Raw identity', prompt: 'Regression', assigneeRosterId: 'agent_r10_raw', allowPaths: ['src'], status: 'running' });
       store.repos.processRuns.create({ id: 'prun_r10_raw', backend: 'subreaper', command: ['node', '-v'], cwd: repoDir, logPath: path.join(tmpBase, 'logs', 'prun_r10_raw', 'agent.jsonl'), stderrPath: path.join(tmpBase, 'logs', 'prun_r10_raw', 'stderr.log') });
       const pending: string[] = [];
@@ -3766,9 +3764,7 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
     store.repos.workspaces.create({ id: p('ws'), name: 'R11 NoCtx', repoPath: repoDir, defaultBranch: 'main', linkedRepoDocPaths: [] });
     store.repos.rosterAgents.create({ id: p('agent'), displayName: 'R11 Agent', adapterId: 'claude-code', model: 'default-model' });
     store.repos.channels.create({ id: p('chan'), workspaceId: p('ws'), type: 'planner', title: 'R11 Planner', plannerAgentId: p('agent') });
-    store.repos.channels.create({ id: p('room'), workspaceId: p('ws'), type: 'group', title: 'R11 Room', roomMode: 'debate', maxAutoTurns: 6, autoTurnsRemaining: 4 });
-    store.repos.requirementCards.create({ id: p('card'), workspaceId: p('ws'), sourceGroupRoomId: p('room'), targetPlannerChannelId: p('chan'), sourceMessageIds: [], title: 'R11', backgroundGoal: 'No-context raw identity regression.', status: 'handed_off' });
-    store.repos.executionPlans.create({ id: p('plan'), workspaceId: p('ws'), plannerChannelId: p('chan'), requirementCardId: p('card'), plannerAgentId: p('agent'), title: 'R11 Plan', summary: 'No-context raw identity regression.', status: 'running', baselineMode: 'dirty_snapshot', dirtySnapshotCommit: 'deadbeef' });
+    store.repos.executionPlans.create({ id: p('plan'), workspaceId: p('ws'), plannerChannelId: p('chan'), plannerAgentId: p('agent'), title: 'R11 Plan', summary: 'No-context raw identity regression.', status: 'running', baselineMode: 'dirty_snapshot', dirtySnapshotCommit: 'deadbeef' });
     store.repos.subtasks.create({ id: p('sub'), planId: p('plan'), title: 'Raw identity', prompt: 'Regression', assigneeRosterId: p('agent'), allowPaths: ['src'], status: 'running' });
     store.repos.processRuns.create({ id: p('prun'), backend: 'subreaper', command: ['node', '-v'], cwd: repoDir, logPath: path.join(tmpBase, 'logs', p('prun'), 'agent.jsonl'), stderrPath: path.join(tmpBase, 'logs', p('prun'), 'stderr.log') });
 

@@ -177,7 +177,7 @@ export class RosterService {
         avatar: input.avatar ?? null,
         monogram: input.monogram ?? null,
         ...(input.domain !== undefined ? { domain: input.domain } : {}),
-        ...(input.canDelegate !== undefined ? { canDelegate: input.canDelegate } : {}),
+        canDelegate: input.canDelegate ?? true,
         specialtySummary: input.specialtySummary,
         adapterId: input.adapterId,
         model: input.model ?? null,

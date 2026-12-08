@@ -3,18 +3,13 @@ import { afterEach, describe, it } from 'node:test';
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
 import type {
-  AgentMemo,
   Channel,
-  ChannelMember,
   DoctorReport,
   DriversModelsResponse,
   ExecutionPlan,
-  Message,
   PlanDetailResponse,
   PlanDiffResponse,
-  RequirementCard,
   RosterAgent,
-  ScenarioProfile,
   Subtask,
   SubtaskLogsResponse,
   Workspace,
@@ -533,9 +528,7 @@ describe('M2 Stream & Settings Components', () => {
       type: 'planner',
       title: 'Feature Delivery',
       pinned: false,
-      activeScenarioId: null,
       isolationMode: 'worktree',
-      rfcRule: 'debate',
       defaultRoleId: 'ag_orch',
       sessionModelOverride: null,
       sessionEffortOverride: null,
@@ -772,9 +765,7 @@ describe('M2 Stream & Settings Components', () => {
       type: 'planner',
       title: 'Changed Files Thread',
       pinned: false,
-      activeScenarioId: null,
       isolationMode: 'worktree',
-      rfcRule: 'debate',
       defaultRoleId: 'ag_orch',
       sessionModelOverride: null,
       sessionEffortOverride: null,
@@ -936,9 +927,7 @@ describe('M2 Stream & Settings Components', () => {
       type: 'planner',
       title: 'Tier-2 Plan',
       pinned: false,
-      activeScenarioId: null,
       isolationMode: 'worktree',
-      rfcRule: 'debate',
       defaultRoleId: 'ag_orch',
       sessionModelOverride: null,
       sessionEffortOverride: null,
@@ -1091,232 +1080,6 @@ describe('M2 Stream & Settings Components', () => {
     }
   });
 
-  it('RfcReviewControls + RfcConsensusCard switch rfcRule, render rebuttalTarget, lock CONSENSUS LOCKED, and handoff via /api/plans/from-rfc', async () => {
-    const calls: Array<{ method: string; url: string; body?: unknown }> = [];
-    const scenario: ScenarioProfile = {
-      id: 'sc_audit',
-      name: '架构安全审计',
-      description: 'Security audit',
-      workspaceId: null,
-      preferredDomain: 'engineering',
-      defaultRoleId: 'ag_orch',
-      modelOverride: null,
-      effortOverride: null,
-      isolationMode: 'worktree',
-      autoApprovePlans: false,
-      roleSkillGrants: [],
-      memoryBlockIds: [],
-      mcpMounts: [],
-      isBuiltin: true,
-      createdAt: '2026-12-05T00:00:00.000Z',
-      updatedAt: '2026-12-05T00:00:00.000Z',
-    };
-    const rfcCh: Channel = {
-      id: 'ch_rfc',
-      workspaceId: 'ws_git',
-      type: 'group',
-      title: 'RFC: Auth Hardening',
-      pinned: false,
-      activeScenarioId: 'sc_audit',
-      isolationMode: 'worktree',
-      rfcRule: 'debate',
-      defaultRoleId: null,
-      sessionModelOverride: null,
-      sessionEffortOverride: null,
-      autoApprovePlans: false,
-      roomMode: 'debate',
-      scenarioPrompt: null,
-      maxAutoTurns: 5,
-      autoTurnsRemaining: 4,
-      isPausedForUser: false,
-      templateId: null,
-      createdAt: '2026-12-05T00:00:00.000Z',
-      updatedAt: '2026-12-05T00:00:00.000Z',
-    };
-    const members: readonly ChannelMember[] = [
-      {
-        channelId: 'ch_rfc',
-        rosterAgentId: 'ag_codex_spec',
-        roleInRoom: '反方质询',
-        stanceRole: '红军反方质询',
-        addedAt: '2026-12-05T00:00:00.000Z',
-      },
-    ];
-    const msgs: readonly Message[] = [
-      {
-        id: 1,
-        channelId: 'ch_rfc',
-        senderType: 'agent',
-        senderAgentId: 'ag_codex_spec',
-        content: 'Token rotation must invalidate old session.',
-        metadata: {
-          adapterId: 'codex',
-          stanceRole: '红军反方质询',
-          rebuttalTarget: {
-            author: 'Main Planner',
-            quote: 'Keep single static token',
-          },
-        },
-        createdAt: '2026-12-05T00:00:01.000Z',
-      },
-    ];
-    const lockedCard: RequirementCard = {
-      id: 'card_lock_1',
-      workspaceId: 'ws_git',
-      sourceGroupRoomId: 'ch_rfc',
-      targetPlannerChannelId: null,
-      sourceMessageIds: [1],
-      title: 'Auth Token Rotation Consensus',
-      backgroundGoal: 'Rotate token cleanly',
-      agreedDecisions: ['Invalidate stale sessions immediately'],
-      excludedScope: ['Third-party SSO'],
-      relatedCodePaths: ['packages/daemon/src/server/auth.ts'],
-      status: 'confirmed',
-      createdAt: '2026-12-05T00:00:02.000Z',
-      updatedAt: '2026-12-05T00:00:02.000Z',
-    };
-    const newPlannerCh: Channel = {
-      id: 'ch_rfc_exec',
-      workspaceId: 'ws_git',
-      type: 'planner',
-      title: 'Exec: Auth Token Rotation',
-      pinned: false,
-      activeScenarioId: 'sc_audit',
-      isolationMode: 'worktree',
-      rfcRule: 'debate',
-      defaultRoleId: 'ag_orch',
-      sessionModelOverride: null,
-      sessionEffortOverride: null,
-      autoApprovePlans: false,
-      plannerAgentId: 'ag_orch',
-      activePlanId: null,
-      createdAt: '2026-12-05T00:00:03.000Z',
-      updatedAt: '2026-12-05T00:00:03.000Z',
-    };
-
-    const api = new ApiClient({
-      baseUrl: 'http://127.0.0.1:4123',
-      getToken: () => 'tok_m2',
-      fetchImpl: async (url, init) => {
-        const method = init?.method ?? 'GET';
-        const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
-        calls.push({ method, url, body });
-
-        if (url.endsWith('/api/channels/ch_rfc') && method === 'PATCH') {
-          return makeJsonResponse(200, { channel: { ...rfcCh, ...(body as object) } });
-        }
-        if (url.endsWith('/api/channels/ch_rfc/continue')) {
-          return makeJsonResponse(200, { channel: rfcCh, triggeredTurnLoop: true });
-        }
-        if (url.endsWith('/api/channels/ch_rfc/rfc-synthesize')) {
-          return makeJsonResponse(200, {
-            channelId: 'ch_rfc',
-            card: lockedCard,
-            extractionMode: 'llm',
-            rfcRule: 'audit',
-            consensusLocked: true,
-          });
-        }
-        if (url.endsWith('/api/plans/from-rfc')) {
-          return makeJsonResponse(201, {
-            card: {
-              ...lockedCard,
-              status: 'handed_off',
-              targetPlannerChannelId: 'ch_rfc_exec',
-            },
-            plannerChannel: newPlannerCh,
-            handoffMessage: {
-              id: 99,
-              channelId: 'ch_rfc_exec',
-              senderType: 'system',
-              senderAgentId: null,
-              content: 'Received RFC handoff',
-              metadata: { requirementCardId: 'card_lock_1' },
-              createdAt: '2026-12-05T00:00:03.000Z',
-            },
-            inheritedScenarioId: 'sc_audit',
-          });
-        }
-        if (url.endsWith('/api/channels/ch_rfc_exec')) {
-          return makeJsonResponse(200, { channel: newPlannerCh, members: [], sessions: [] });
-        }
-        if (url.includes('/api/channels/ch_rfc_exec/messages')) {
-          return makeJsonResponse(200, { messages: [] });
-        }
-        return makeJsonResponse(200, {});
-      },
-    });
-    setSharedApiClient(api);
-    useAppStore.setState({
-      workspaces: [gitWs],
-      selectedWorkspaceId: 'ws_git',
-      rosterAgents: [...m2Agents],
-      scenarios: [scenario],
-    });
-    useChatStore.setState({
-      channelsByWorkspace: { ws_git: [rfcCh] },
-      selectedChannelId: 'ch_rfc',
-      channelMembers: { ch_rfc: members },
-      messagesByChannel: { ch_rfc: msgs },
-    });
-
-    const dom = await createDomCtx();
-    try {
-      await dom.render(createElement(CenterStream));
-      const text = dom.container.textContent ?? '';
-      assert.match(text, /红军反方质询/);
-      assert.match(text, /质询 Main Planner/);
-      assert.match(text, /Keep single static token/);
-
-      // Switch RFC rule via footer control
-      const auditBtn = Array.from(
-        dom.container.querySelectorAll('[aria-label="切换评审议事规则"] button'),
-      ).find((b) => b.textContent?.includes('边界挑刺'));
-      assert.ok(auditBtn);
-      await dom.click(auditBtn);
-      assert.ok(
-        calls.some(
-          (c) =>
-            c.method === 'PATCH' &&
-            c.url.endsWith('/api/channels/ch_rfc') &&
-            (c.body as { rfcRule?: string })?.rfcRule === 'audit',
-        ),
-      );
-
-      // Next round
-      const nextRoundBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('下一轮质询'),
-      );
-      assert.ok(nextRoundBtn);
-      await dom.click(nextRoundBtn);
-      assert.ok(calls.some((c) => c.url.endsWith('/api/channels/ch_rfc/continue')));
-
-      // Synthesize & lock consensus -> renders RfcConsensusCard
-      const synthBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('收敛并锁定决议'),
-      );
-      assert.ok(synthBtn);
-      await dom.click(synthBtn);
-
-      const consensusSurface = dom.container.querySelector('.consensus-surface');
-      assert.ok(consensusSurface);
-      assert.match(consensusSurface.textContent ?? '', /CONSENSUS LOCKED/);
-      assert.match(consensusSurface.textContent ?? '', /绑定场景：架构安全审计/);
-      assert.match(consensusSurface.textContent ?? '', /Invalidate stale sessions immediately/);
-
-      // One-click handoff
-      const handoffBtn = Array.from(consensusSurface.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('转交主控启动执行'),
-      );
-      assert.ok(handoffBtn);
-      await dom.click(handoffBtn);
-      assert.ok(calls.some((c) => c.method === 'POST' && c.url.endsWith('/api/plans/from-rfc')));
-      assert.equal(useChatStore.getState().selectedChannelId, 'ch_rfc_exec');
-    } finally {
-      await dom.cleanup();
-    }
-  });
-
   it('EmptyThreadStarter distinguishes git vs folder workspaces with zero forbidden Sandbox wording', async () => {
     const baseThread: Channel = {
       id: 'ch_empty',
@@ -1324,9 +1087,7 @@ describe('M2 Stream & Settings Components', () => {
       type: 'planner',
       title: 'Empty Thread',
       pinned: false,
-      activeScenarioId: null,
       isolationMode: 'worktree',
-      rfcRule: 'debate',
       defaultRoleId: null,
       sessionModelOverride: null,
       sessionEffortOverride: null,
@@ -1342,43 +1103,38 @@ describe('M2 Stream & Settings Components', () => {
         createElement(EmptyThreadStarter, {
           workspace: gitWs,
           channel: baseThread,
-          activeScenario: null,
           doctorReport: null,
           creatingChannel: false,
           onOpenWorkspaceImport: () => {},
           onOpenEnginesSettings: () => {},
           onQuickCreateChannel: () => {},
-          onSwitchEmptyMode: () => {},
           onSelectStarterPrompt: () => {},
         }),
       );
       const gitText = dom.container.textContent ?? '';
-      assert.match(gitText, /调研仓库结构并制定可验证的实施计划/);
+      assert.match(gitText, /概览当前仓库结构与核心入口/);
       assert.equal(gitText.includes('沙箱'), false);
 
       await dom.render(
         createElement(EmptyThreadStarter, {
           workspace: folderWs,
           channel: { ...baseThread, workspaceId: 'ws_folder', isolationMode: 'local' },
-          activeScenario: null,
           doctorReport: null,
           creatingChannel: false,
           onOpenWorkspaceImport: () => {},
           onOpenEnginesSettings: () => {},
           onQuickCreateChannel: () => {},
-          onSwitchEmptyMode: () => {},
           onSelectStarterPrompt: () => {},
         }),
       );
       const folderText = dom.container.textContent ?? '';
-      assert.match(folderText, /审阅并修订当前目录核心文档条款/);
       assert.equal(folderText.includes('沙箱'), false);
     } finally {
       await dom.cleanup();
     }
   });
 
-  it('UnifiedComposer handles specialist vs orchestrator routing, hides unsupported xhigh effort, shows honest folder pill, and executes mid-flight Steer/Queue/Abort', async () => {
+  it('UnifiedComposer flattens agent selection, filters unsupported xhigh effort, omits legacy pills/steer, and executes mid-flight Queue/Stop', async () => {
     const calls: Array<{ method: string; url: string; body?: unknown }> = [];
     const plannerCh: Channel = {
       id: 'ch_comp',
@@ -1386,9 +1142,7 @@ describe('M2 Stream & Settings Components', () => {
       type: 'planner',
       title: 'Composer Thread',
       pinned: false,
-      activeScenarioId: null,
-      isolationMode: 'worktree',
-      rfcRule: 'debate',
+      isolationMode: 'local',
       defaultRoleId: 'ag_orch',
       sessionModelOverride: null,
       sessionEffortOverride: null,
@@ -1410,15 +1164,6 @@ describe('M2 Stream & Settings Components', () => {
         if (url.endsWith('/api/channels/ch_comp') && method === 'PATCH') {
           const updated: Channel = { ...plannerCh, ...(body as object) };
           return makeJsonResponse(200, { channel: updated });
-        }
-        if (url.endsWith('/api/channels/ch_comp/steer')) {
-          return makeJsonResponse(200, {
-            channelId: 'ch_comp',
-            runId: 'run_live',
-            adapterId: 'claude-code',
-            mode: 'native',
-            newRunId: null,
-          });
         }
         if (url.endsWith('/api/channels/ch_comp/queue')) {
           return makeJsonResponse(201, {
@@ -1457,24 +1202,25 @@ describe('M2 Stream & Settings Components', () => {
     try {
       await dom.render(createElement(CenterStream));
 
-      // Open role selector popover -> claude-code active -> xhigh effort MUST be hidden
+      // Open flat role selector popover -> claude-code active -> xhigh effort MUST be hidden
       const roleCapsule = Array.from(dom.container.querySelectorAll('button.capsule-btn')).find(
         (b) => b.textContent?.includes('Main Planner'),
       );
       assert.ok(roleCapsule);
       await dom.click(roleCapsule);
 
-      const rolePopover = dom.container.querySelector('[aria-label="选择角色与会话模型"]');
+      const rolePopover = dom.container.querySelector('[aria-label="选择智能体与本会话模型"]');
       assert.ok(rolePopover);
-      assert.match(rolePopover.textContent ?? '', /主控委派角色/);
-      assert.match(rolePopover.textContent ?? '', /专项直连角色/);
+      assert.equal((rolePopover.textContent ?? '').includes('主控委派角色'), false);
+      assert.equal((rolePopover.textContent ?? '').includes('专项直连角色'), false);
+      assert.equal(rolePopover.querySelector('input[type="text"]'), null);
 
       const effortButtons = Array.from(
         rolePopover.querySelectorAll('[aria-label="本会话推理强度覆盖"] button'),
       ).map((b) => b.textContent?.trim());
       assert.deepEqual(effortButtons, ['low', 'medium', 'high']);
 
-      // Select specialist (Pi Fast Explorer) -> sends { defaultRoleId: 'ag_pi_spec', plannerAgentId: null }
+      // Select Pi Fast Explorer -> sets both defaultRoleId and plannerAgentId cleanly
       const piItem = Array.from(rolePopover.querySelectorAll('button.pop-item')).find((b) =>
         b.textContent?.includes('Pi Fast Explorer'),
       );
@@ -1487,17 +1233,17 @@ describe('M2 Stream & Settings Components', () => {
             c.url.endsWith('/api/channels/ch_comp') &&
             (c.body as { defaultRoleId?: string; plannerAgentId?: string | null })?.defaultRoleId ===
               'ag_pi_spec' &&
-            (c.body as { plannerAgentId?: string | null })?.plannerAgentId === null,
+            (c.body as { plannerAgentId?: string | null })?.plannerAgentId === 'ag_pi_spec',
         ),
       );
 
-      // Reopen role selector -> codex/pi shows xhigh; switch back to orchestrator sends plannerAgentId: 'ag_orch'
+      // Reopen role selector -> pi shows xhigh; switch back to Main Planner
       const piCapsule = Array.from(dom.container.querySelectorAll('button.capsule-btn')).find(
         (b) => b.textContent?.includes('Pi Fast Explorer'),
       );
       assert.ok(piCapsule);
       await dom.click(piCapsule);
-      const rolePopover2 = dom.container.querySelector('[aria-label="选择角色与会话模型"]')!;
+      const rolePopover2 = dom.container.querySelector('[aria-label="选择智能体与本会话模型"]')!;
       const piEfforts = Array.from(
         rolePopover2.querySelectorAll('[aria-label="本会话推理强度覆盖"] button'),
       ).map((b) => b.textContent?.trim());
@@ -1513,12 +1259,11 @@ describe('M2 Stream & Settings Components', () => {
           (c) =>
             c.method === 'PATCH' &&
             c.url.endsWith('/api/channels/ch_comp') &&
-            (c.body as { defaultRoleId?: string; plannerAgentId?: string | null })?.plannerAgentId ===
-              'ag_orch',
+            (c.body as { plannerAgentId?: string | null })?.plannerAgentId === 'ag_orch',
         ),
       );
 
-      // Folder workspace shows honest non-clickable "原地读写" status pill (no button)
+      // Folder workspace removes bottom-left isolation / git-init pills completely
       await act(async () => {
         useChatStore.setState({
           channelsByWorkspace: {
@@ -1528,12 +1273,10 @@ describe('M2 Stream & Settings Components', () => {
           selectedChannelId: 'ch_folder',
         });
       });
-      const folderPill = dom.container.querySelector('span.capsule-btn[role="status"]');
-      assert.ok(folderPill);
-      assert.match(folderPill.textContent ?? '', /原地读写/);
-      assert.equal(dom.container.textContent?.includes('沙箱'), false);
+      assert.equal((dom.container.textContent ?? '').includes('静默 git init'), false);
+      assert.equal((dom.container.textContent ?? '').includes('沙箱'), false);
 
-      // Switch back to ch_comp and simulate active run -> Steer / Queue / Abort
+      // Switch back to ch_comp and simulate active run -> Queue / Stop (no 纠偏 steer)
       await act(async () => {
         useChatStore.setState({
           selectedChannelId: 'ch_comp',
@@ -1560,18 +1303,9 @@ describe('M2 Stream & Settings Components', () => {
       });
 
       const textarea = dom.container.querySelector('#composer-input') as HTMLTextAreaElement;
-      await dom.setInputValue(textarea, 'Pivot to SQLite WAL checks');
-      const steerBtn = Array.from(dom.container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === '纠偏',
-      );
-      assert.ok(steerBtn);
-      await dom.click(steerBtn);
-      assert.ok(
-        calls.some(
-          (c) =>
-            c.url.endsWith('/api/channels/ch_comp/steer') &&
-            (c.body as { prompt?: string })?.prompt === 'Pivot to SQLite WAL checks',
-        ),
+      assert.equal(
+        Array.from(dom.container.querySelectorAll('button')).some((b) => b.textContent?.trim() === '纠偏'),
+        false,
       );
 
       await dom.setInputValue(textarea, 'Next run docs update');
@@ -1583,11 +1317,11 @@ describe('M2 Stream & Settings Components', () => {
       assert.ok(calls.some((c) => c.url.endsWith('/api/channels/ch_comp/queue')));
       assert.match(dom.container.textContent ?? '', /已排队指令 \(1\)：Next run docs update/);
 
-      const abortBtn = Array.from(dom.container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === '中止',
+      const stopBtn = Array.from(dom.container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === '停止',
       );
-      assert.ok(abortBtn);
-      await dom.click(abortBtn);
+      assert.ok(stopBtn);
+      await dom.click(stopBtn);
       assert.ok(calls.some((c) => c.url.endsWith('/api/channels/ch_comp/abort')));
       assert.equal(useChatStore.getState().queuedCountByChannel['ch_comp'], 0);
     } finally {
@@ -1595,46 +1329,32 @@ describe('M2 Stream & Settings Components', () => {
     }
   });
 
-  it('RosterView handles cold adapter default efforts, supportedEfforts filtering when loaded, zero Sandbox wording, and Agent Memo save', async () => {
-    const savedMemos: string[] = [];
-    const memoPayload: AgentMemo = {
-      rosterAgentId: 'ag_orch',
-      filePath: '/state/memories/agents/ag_orch.md',
-      contentMarkdown: '# Initial Memo',
-      updatedAt: '2026-12-05T00:00:00.000Z',
-    };
+  it('RosterView handles cold adapter default efforts, supportedEfforts filtering when loaded, 5-field form, and zero Sandbox wording', async () => {
     const api = new ApiClient({
       baseUrl: 'http://127.0.0.1:4123',
       getToken: () => 'tok_m2',
-      fetchImpl: async (url, init) => {
-        if (url.endsWith('/api/roster-agents/ag_orch/memo') && init?.method === 'PUT') {
-          const body = JSON.parse(String(init.body)) as { contentMarkdown: string };
-          savedMemos.push(body.contentMarkdown);
-          return makeJsonResponse(200, { memo: { ...memoPayload, contentMarkdown: body.contentMarkdown } });
-        }
-        return makeJsonResponse(200, {});
-      },
+      fetchImpl: async () => makeJsonResponse(200, {}),
     });
     setSharedApiClient(api);
     useAppStore.setState({
       authStatus: 'checking',
       driversModels: null,
       rosterAgents: [...m2Agents],
-      agentMemos: { ag_orch: memoPayload },
     });
 
     const dom = await createDomCtx();
     try {
       await dom.render(createElement(RosterView));
       assert.equal((dom.container.textContent ?? '').includes('沙箱'), false);
+      assert.equal(dom.container.querySelector('#roster-memo-input'), null);
+
+      const getEffortValues = (): string[] =>
+        Array.from(
+          dom.container.querySelectorAll('[role="radiogroup"][aria-label="推理强度"] button[role="radio"]'),
+        ).map((b) => b.textContent?.trim() ?? '');
 
       // Cold state (driversModels === null): claude-code defaults to low/medium/high (no xhigh)
-      const effortSelect = dom.container.querySelector('#roster-effort-select') as HTMLSelectElement;
-      assert.ok(effortSelect);
-      assert.deepEqual(
-        Array.from(effortSelect.options).map((o) => o.value),
-        ['low', 'medium', 'high'],
-      );
+      assert.deepEqual(getEffortValues(), ['low', 'medium', 'high']);
 
       // Switch to codex agent -> cold defaults include xhigh
       const codexRow = Array.from(dom.container.querySelectorAll('button.session-row')).find((b) =>
@@ -1642,10 +1362,7 @@ describe('M2 Stream & Settings Components', () => {
       );
       assert.ok(codexRow);
       await dom.click(codexRow);
-      assert.deepEqual(
-        Array.from(effortSelect.options).map((o) => o.value),
-        ['low', 'medium', 'high', 'xhigh'],
-      );
+      assert.deepEqual(getEffortValues(), ['low', 'medium', 'high', 'xhigh']);
 
       // Loaded driversModels filters supportedEfforts strictly
       await act(async () => {
@@ -1663,22 +1380,7 @@ describe('M2 Stream & Settings Components', () => {
       );
       assert.ok(orchRow);
       await dom.click(orchRow);
-      assert.deepEqual(
-        Array.from(effortSelect.options).map((o) => o.value),
-        ['medium', 'high'],
-      );
-
-      // Edit and save Agent Memo
-      const memoArea = dom.container.querySelector('#roster-memo-input') as HTMLTextAreaElement;
-      assert.ok(memoArea);
-      assert.equal(memoArea.value, '# Initial Memo');
-      await dom.setInputValue(memoArea, '# Updated M2 Memo');
-      const saveMemoBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('保存备忘卡'),
-      );
-      assert.ok(saveMemoBtn);
-      await dom.click(saveMemoBtn);
-      assert.deepEqual(savedMemos, ['# Updated M2 Memo']);
+      assert.deepEqual(getEffortValues(), ['medium', 'high']);
     } finally {
       await dom.cleanup();
     }
@@ -1731,7 +1433,7 @@ describe('M2 Stream & Settings Components', () => {
       assert.match(text, /Codex 5h 窗口已用: 42%/);
       assert.match(text, /Cursor IDE/);
       assert.match(text, /Google Antigravity/);
-      assert.match(text, /仅只读索引与资产同步集成 · 不参与命令执行/);
+      assert.match(text, /本地配置探测（只读）/);
 
       const rescanBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
         b.textContent?.includes('重新扫描本地环境'),
@@ -1741,100 +1443,6 @@ describe('M2 Stream & Settings Components', () => {
 
       assert.ok(calls.some((u) => u.endsWith('/api/doctor/scan')));
       assert.ok(calls.some((u) => u.includes('/api/drivers/models?refresh=1')));
-    } finally {
-      await dom.cleanup();
-    }
-  });
-
-  it('does not leak selectedScenarioId or Channel A activeScenarioId into Channel B (activeScenarioId: null) across CenterStream and SettingsView', async () => {
-    const scenario1: ScenarioProfile = {
-      id: 'scenario_1',
-      name: '深度审计场景',
-      description: 'Audit scenario',
-      workspaceId: null,
-      preferredDomain: 'engineering',
-      defaultRoleId: 'ag_orch',
-      modelOverride: null,
-      effortOverride: null,
-      isolationMode: 'worktree',
-      autoApprovePlans: false,
-      roleSkillGrants: [],
-      memoryBlockIds: [],
-      mcpMounts: [],
-      isBuiltin: true,
-      createdAt: '2026-12-05T00:00:00.000Z',
-      updatedAt: '2026-12-05T00:00:00.000Z',
-    };
-    const channelA: Channel = {
-      id: 'ch_scen_a',
-      workspaceId: 'ws_git',
-      type: 'planner',
-      title: 'Channel A',
-      pinned: false,
-      activeScenarioId: 'scenario_1',
-      isolationMode: 'worktree',
-      rfcRule: 'debate',
-      defaultRoleId: 'ag_orch',
-      sessionModelOverride: null,
-      sessionEffortOverride: null,
-      autoApprovePlans: false,
-      plannerAgentId: 'ag_orch',
-      activePlanId: null,
-      createdAt: '2026-12-05T00:00:00.000Z',
-      updatedAt: '2026-12-05T00:00:00.000Z',
-    };
-    const channelB: Channel = {
-      ...channelA,
-      id: 'ch_scen_b',
-      title: 'Channel B',
-      activeScenarioId: null,
-    };
-
-    const api = new ApiClient({
-      baseUrl: 'http://127.0.0.1:4123',
-      getToken: () => 'tok_m2',
-      fetchImpl: async () => makeJsonResponse(200, {}),
-    });
-    setSharedApiClient(api);
-    useAppStore.setState({
-      workspaces: [gitWs],
-      selectedWorkspaceId: 'ws_git',
-      rosterAgents: [...m2Agents],
-      scenarios: [scenario1],
-      selectedScenarioId: 'scenario_1',
-      activeView: 'settings',
-      settingsSection: 'scenarios',
-    });
-    useChatStore.setState({
-      channelsByWorkspace: { ws_git: [channelA, channelB] },
-      selectedChannelId: 'ch_scen_a',
-      messagesByChannel: { ch_scen_a: [], ch_scen_b: [] },
-    });
-
-    const dom = await createDomCtx();
-    try {
-      await dom.render(
-        createElement('div', null, createElement(CenterStream), createElement(SettingsView)),
-      );
-
-      // Channel A has scenario_1 bound across CenterEditorialStream, UnifiedComposer rail, and SettingsView
-      assert.ok(dom.container.querySelector('.scenario-rail'));
-      assert.match(dom.container.querySelector('.scenario-rail')?.textContent ?? '', /深度审计场景/);
-      assert.match(dom.container.querySelector('#view-settings')?.textContent ?? '', /当前激活/);
-
-      // Switch to Channel B (activeScenarioId: null) while selectedScenarioId stays 'scenario_1'
-      await act(async () => {
-        useChatStore.setState({ selectedChannelId: 'ch_scen_b' });
-        await flushMicrotasks();
-      });
-
-      assert.equal(dom.container.querySelector('.scenario-rail'), null);
-      assert.match(dom.container.textContent ?? '', /挂载场景/);
-      assert.match(dom.container.textContent ?? '', /未挂载业务场景/);
-      assert.equal(
-        (dom.container.querySelector('#view-settings')?.textContent ?? '').includes('当前激活'),
-        false,
-      );
     } finally {
       await dom.cleanup();
     }

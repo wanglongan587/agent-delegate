@@ -5,13 +5,11 @@ import { describe, it } from 'node:test';
 import {
   AbortChannelResponseSchema,
   ChannelResponseSchema,
-  CreatePlanFromRfcResponseSchema,
   DriversModelsResponseSchema,
   type GroupRoom,
   type Message,
   type PlannerChannel,
   QueueChannelMessageResponseSchema,
-  RfcSynthesizeResponseSchema,
   type RosterAgent,
   SteerChannelResponseSchema,
   type Workspace,
@@ -741,18 +739,10 @@ describe('M2-C2 v4-runtime-routes end-to-end suite', { timeout: 180_000 }, () =>
 
       const repoDir = createTempGitRepo(iso.tmp, 'rfc-repo', 'main');
       const wsRes = await m3Api<{ workspace: { id: string } }>(handle, 'POST', '/api/workspaces', {
-        name: 'RFC E2E WS',
+        name: 'OpenMaus Group WS',
         repoPath: repoDir,
       });
       const workspaceId = wsRes.body.workspace.id;
-
-      // Pick an existing builtin scenario
-      const scenariosRes = await m3Api<{ scenarios: Array<{ id: string }> }>(
-        handle,
-        'GET',
-        '/api/scenarios',
-      );
-      const scenarioId = scenariosRes.body.scenarios[0]!.id;
 
       const blueRes = await m3Api<{ agent: RosterAgent }>(handle, 'POST', '/api/roster-agents', {
         displayName: 'Blue Architect',
@@ -764,50 +754,27 @@ describe('M2-C2 v4-runtime-routes end-to-end suite', { timeout: 180_000 }, () =>
         adapterId: 'claude-code',
         canDelegate: false,
       });
-      const plannerRes = await m3Api<{ agent: RosterAgent }>(handle, 'POST', '/api/roster-agents', {
-        displayName: 'Delegator Lead',
-        adapterId: 'claude-code',
-        canDelegate: true,
-      });
       const blue = blueRes.body.agent;
       const red = redRes.body.agent;
-      const planner = plannerRes.body.agent;
 
-      // Create an existing planner channel first so POST /api/plans/from-rfc proves forceNewPlannerChannel: true!
-      const existingPlannerRes = await m3Api<{ channel: PlannerChannel }>(
-        handle,
-        'POST',
-        `/api/workspaces/${workspaceId}/channels`,
-        {
-          type: 'planner',
-          title: 'Pre-existing Planner',
-          plannerAgentId: planner.id,
-        },
-      );
-      const existingPlannerId = existingPlannerRes.body.channel.id;
-
-      // Create RFC room with rfcRule: 'debate', stanceRoles, activeScenarioId, and isolationMode: 'local'
       const rfcRes = await m3Api<{ channel: GroupRoom }>(
         handle,
         'POST',
         `/api/workspaces/${workspaceId}/channels`,
         {
           type: 'group',
-          title: 'Auth Token RFC',
-          rfcRule: 'debate',
-          maxAutoTurns: 2,
-          activeScenarioId: scenarioId,
+          title: 'Auth Token OpenMaus Room',
           isolationMode: 'local',
           members: [
-            { rosterAgentId: blue.id, roleInRoom: 'Blue Lead', stanceRole: '蓝军立项主笔' },
-            { rosterAgentId: red.id, roleInRoom: 'Red Team', stanceRole: '红军反方质询' },
+            { rosterAgentId: blue.id, roleInRoom: 'Blue Lead' },
+            { rosterAgentId: red.id, roleInRoom: 'Red Team' },
           ],
         },
       );
       const rfcRoomId = rfcRes.body.channel.id;
 
       await m3Api(handle, 'POST', `/api/channels/${rfcRoomId}/messages`, {
-        content: '[scenario:rfc-debate-synthesize] @Blue Architect Please evaluate JWT vs opaque token',
+        content: '@Blue Architect Please evaluate JWT vs opaque token',
       });
 
       await waitUntil(async () => {
@@ -816,95 +783,12 @@ describe('M2-C2 v4-runtime-routes end-to-end suite', { timeout: 180_000 }, () =>
           'GET',
           `/api/channels/${rfcRoomId}/messages`,
         );
-        return msgs.body.messages.filter((m) => m.senderType === 'agent').length >= 2;
+        return msgs.body.messages.filter((m) => m.senderType === 'agent').length >= 1;
       });
-
-      const rfcMsgs = await m3Api<{ messages: Message[] }>(
-        handle,
-        'GET',
-        `/api/channels/${rfcRoomId}/messages`,
-      );
-      const agentTurns = rfcMsgs.body.messages.filter((m) => m.senderType === 'agent');
-      assert.ok(agentTurns.some((m) => m.metadata.rebuttalTarget !== undefined));
-      assert.ok(agentTurns.some((m) => m.metadata.stanceRole === '蓝军立项主笔' || m.metadata.stanceRole === '红军反方质询'));
-      assert.ok(agentTurns.every((m) => !m.content.includes('[rebuttal:')));
-
-      // Synthesize & lock RFC consensus
-      const synthRes = await m3Api<unknown>(
-        handle,
-        'POST',
-        `/api/channels/${rfcRoomId}/rfc-synthesize`,
-        { title: 'Locked Auth Token RFC', lock: true },
-      );
-      assert.equal(synthRes.status, 200);
-      const parsedSynth = RfcSynthesizeResponseSchema.parse(synthRes.body);
-      assert.equal(parsedSynth.channelId, rfcRoomId);
-      assert.equal(parsedSynth.card.status, 'confirmed');
-      assert.equal(parsedSynth.consensusLocked, true);
-      assert.equal(parsedSynth.rfcRule, 'debate');
-
-      // Explicit non-delegating plannerAgentId on POST /api/plans/from-rfc must return 400 INVALID_PLANNER_AGENT
-      const invalidFromRfcRes = await m3Api<{ code?: string }>(
-        handle,
-        'POST',
-        '/api/plans/from-rfc',
-        {
-          requirementCardId: parsedSynth.card.id,
-          title: 'Invalid Non-Delegating Planner',
-          plannerAgentId: blue.id,
-        },
-      );
-      assert.equal(invalidFromRfcRes.status, 400);
-      assert.equal(invalidFromRfcRes.body.code, 'INVALID_PLANNER_AGENT');
-
-      // Handoff via POST /api/plans/from-rfc -> creates NEW planner channel inheriting scenario & isolation
-      const fromRfcRes = await m3Api<unknown>(handle, 'POST', '/api/plans/from-rfc', {
-        requirementCardId: parsedSynth.card.id,
-        title: 'Auth Token Execution Thread',
-        startPlannerTurn: true,
-      });
-      assert.equal(fromRfcRes.status, 201);
-      const parsedFromRfc = CreatePlanFromRfcResponseSchema.parse(fromRfcRes.body);
-      assert.notEqual(parsedFromRfc.plannerChannel.id, existingPlannerId);
-      assert.equal(parsedFromRfc.plannerChannel.title, 'Auth Token Execution Thread');
-      assert.equal(parsedFromRfc.inheritedScenarioId, scenarioId);
-      assert.equal(parsedFromRfc.plannerChannel.activeScenarioId, scenarioId);
-      assert.equal(parsedFromRfc.plannerChannel.isolationMode, 'local');
-      assert.ok(parsedFromRfc.plannerChannel.plannerAgentId !== null);
-      assert.equal(parsedFromRfc.card.status, 'handed_off');
-      assert.equal(parsedFromRfc.card.targetPlannerChannelId, parsedFromRfc.plannerChannel.id);
-
-      // Verify planner reply arrives on the newly created thread
-      await waitUntil(async () => {
-        const msgs = await m3Api<{ messages: Message[] }>(
-          handle,
-          'GET',
-          `/api/channels/${parsedFromRfc.plannerChannel.id}/messages`,
-        );
-        return msgs.body.messages.some((m) => m.senderType === 'agent');
-      });
-
-      // Verify bidirectional source link message in RFC room
-      const rfcMsgsAfter = await m3Api<{ messages: Message[] }>(
-        handle,
-        'GET',
-        `/api/channels/${rfcRoomId}/messages`,
-      );
-      assert.ok(
-        rfcMsgsAfter.body.messages.some(
-          (m) =>
-            m.senderType === 'system' &&
-            m.metadata.requirementCardId === parsedSynth.card.id &&
-            m.content.includes(parsedFromRfc.plannerChannel.id),
-        ),
-      );
 
       stopWs();
       const wsFrames = await framesPromise;
-      const lockedEv = wsFrames.find((e) => e.event_type === 'rfc.consensus_locked');
-      assert.ok(lockedEv);
-      const events = await listEvents(handle);
-      assert.ok(events.some((e) => e.event_type === 'rfc.consensus_locked'));
+      assert.ok(wsFrames.some((e) => e.event_type === 'message.created'));
     } finally {
       await handle.shutdown();
       await cleanupDir(iso.tmp);

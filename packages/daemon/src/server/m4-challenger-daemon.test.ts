@@ -9,7 +9,6 @@ import { configureM5Server } from '../cli/m5-serve-config.js';
 import { initializeStateRoot, resolveStatePaths } from '../config/index.js';
 import { SqliteStore } from '../db/sqlite-store.js';
 import { GroupService } from '../group/group-service.js';
-import { ScenarioAssembler } from '../overlay/scenario-assembler.js';
 import { WorktreeManager } from '../planner/worktree-manager.js';
 import { WorktreeSnapshotService } from '../planner/worktree-snapshot-service.js';
 import { SkillService } from '../services/skill-service.js';
@@ -149,7 +148,6 @@ describe('M4 Challenger Daemon Regressions (AD-04, AD-07, AD-22, AD-30, AD-31)',
           const bundle = configureM5Server({
             ...ctx,
             baseUrlGetter: () => ctx.server.address?.baseUrl ?? '',
-            autoScanNativeSessions: false,
           });
           bundleDispose = () => bundle.dispose();
           return { dispose: bundleDispose };
@@ -257,30 +255,6 @@ describe('M4 Challenger Daemon Regressions (AD-04, AD-07, AD-22, AD-30, AD-31)',
       assert.deepEqual(posted.mentionedAgentIds, [spec.id]);
       assert.deepEqual(posted.message.metadata.mentionedAgentIds, [spec.id]);
       assert.deepEqual(posted.message.metadata.mentionedSkillIds, [skOn.id]);
-
-      const assembler = new ScenarioAssembler({
-        statePaths: paths,
-        scenariosRepo: store.repos.scenarioProfiles,
-        memoryRepo: store.repos.assetsMemoryBlocks,
-        mcpRepo: store.repos.assetsMcpServers,
-        skillsRepo: store.repos.skillsIndex,
-        rosterRepo: store.repos.rosterAgents,
-        workspacesRepo: store.repos.workspaces,
-        channelsRepo: store.repos.channels,
-      });
-      const assembled = assembler.assemble({
-        runId: 'run_sk_chal',
-        sessionId: 'sess_sk_chal',
-        adapterId: 'codex',
-        rootKind: 'sandboxes',
-        workspaceId: ws.id,
-        channelId: ch.id,
-        rosterAgentId: spec.id,
-        explicitSkillIds: [skOn.id, skOff.id],
-        workspaceBound: false,
-        trustMode: 'sandbox_smart',
-      });
-      assert.deepEqual(assembled.resolvedSkillRecords.map((s) => s.skillId), [skOn.id]);
 
       for (let i = 0; i < 16; i += 1) {
         const pinnedCh = store.repos.channels.create({

@@ -28,7 +28,7 @@ import type {
   DriverTurnRequest,
   DriverTurnResult,
 } from '../drivers/core/types.js';
-import { DeltaEnvelopeRunner, GroupRouter, GroupService, RequirementExtractor } from '../group/index.js';
+import { DeltaEnvelopeRunner, GroupRouter, GroupService } from '../group/index.js';
 import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
 import { DriverRunService } from '../server/driver-run-service.js';
 import { DaemonServiceError } from '../services/service-errors.js';
@@ -668,17 +668,6 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
       onBeforeDeletePlannerChannel: (ch) => planService.handleBeforeDeletePlannerChannel(ch),
     });
 
-    const extractor = new RequirementExtractor({
-      store,
-      workspacesRepo: store.repos.workspaces,
-      channelsRepo: store.repos.channels,
-      messagesRepo: store.repos.messages,
-      requirementCardsRepo: store.repos.requirementCards,
-      rosterAgentsRepo: store.repos.rosterAgents,
-      eventBus,
-      onPlannerHandoff: (input) => planService.handlePlannerHandoff(input),
-    });
-
     try {
       const ws = store.repos.workspaces.create({ id: 'ws_h', name: 'Hook WS', repoPath });
       const ag = store.repos.rosterAgents.create({
@@ -691,32 +680,13 @@ describe('W2-M5 PlanService & M4 Planner Hooks', () => {
         title: '# Hook Planner',
         plannerAgentId: ag.id,
       }) as PlannerChannel;
-      const room = groups.createChannel(ws.id, {
-        type: 'group',
-        title: 'Design Room',
-      }) as GroupRoom;
-      store.repos.messages.create({
-        channelId: room.id,
-        senderType: 'user',
-        content: 'Decision: implement auth module.',
-      });
 
       // 1. User message on planner channel triggers Planner wakeup
       const postRes = await groups.postMessage(plannerCh.id, { content: 'Start planning!' });
       assert.equal(postRes.triggeredTurnLoop, true);
       await waitUntil(() => claude.started.some((r) => r.sessionId.startsWith('pln_')));
 
-      // 2. Synchronous RequirementExtractor.handoff with startPlannerTurn: true triggers wakeup
-      const card = await extractor.extract(room.id);
-      const countBeforeHandoff = claude.started.length;
-      const handoffRes = extractor.handoff(card.id, {
-        targetPlannerChannelId: plannerCh.id,
-        startPlannerTurn: true,
-      });
-      assert.equal(handoffRes.card.status, 'handed_off');
-      await waitUntil(() => claude.started.length > countBeforeHandoff);
-
-      // 3. Deleting planner channel while active plan exists -> 409 CHANNEL_IN_USE
+      // 2. Deleting planner channel while active plan exists -> 409 CHANNEL_IN_USE
       store.repos.executionPlans.create({
         id: 'plan_active_blk',
         workspaceId: ws.id,

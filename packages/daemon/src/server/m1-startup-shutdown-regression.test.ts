@@ -4,7 +4,6 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import {
   ListRosterAgentsResponseSchema,
-  ListScenariosResponseSchema,
 } from '@agent-delegate/shared';
 import { api, cleanupDir, makeIsolatedEnv, startM5Daemon } from './m5-test-fixture.js';
 
@@ -85,8 +84,8 @@ function writeHungProbeStub(stubPath: string, pidLog: string, mode: 'version' | 
   fs.chmodSync(stubPath, 0o755);
 }
 
-describe('M1 Gate 2 regressions: cold-boot preset/scenario race & doctor probe shutdown cleanup', { timeout: 60_000 }, () => {
-  it('returns 3 builtin ScenarioProfiles and 7 builtin RosterAgents immediately on cold boot even when CLI probing takes > 2s', async () => {
+describe('M1 Gate 2 regressions: cold-boot preset race & doctor probe shutdown cleanup', { timeout: 60_000 }, () => {
+  it('returns 7 builtin RosterAgents immediately on cold boot even when CLI probing takes > 2s', async () => {
     const iso = makeIsolatedEnv('ad-m1-cold-boot-race-');
     const slowPiPath = path.join(iso.tmp, 'slow-pi');
     writeSlowPiStub(slowPiPath, 3500);
@@ -98,18 +97,7 @@ describe('M1 Gate 2 regressions: cold-boot preset/scenario race & doctor probe s
     try {
       // Simulate immediate desktop/browser boot requests right after DaemonListeningBanner
       // without waiting for doctor.startStartupScan() (~3.5s) to finish.
-      const [scenariosRes, rosterRes] = await Promise.all([
-        api<unknown>(handle, 'GET', '/api/scenarios'),
-        api<unknown>(handle, 'GET', '/api/roster-agents'),
-      ]);
-
-      assert.equal(scenariosRes.status, 200);
-      const scenarios = ListScenariosResponseSchema.parse(scenariosRes.body).scenarios;
-      assert.equal(
-        scenarios.length,
-        3,
-        `Expected 3 builtin ScenarioProfiles on cold boot even while slow CLI probe is running, got ${scenarios.length}`,
-      );
+      const rosterRes = await api<unknown>(handle, 'GET', '/api/roster-agents');
 
       assert.equal(rosterRes.status, 200);
       const agents = ListRosterAgentsResponseSchema.parse(rosterRes.body).agents;

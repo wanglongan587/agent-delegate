@@ -272,17 +272,6 @@ describe('Phase 1 — Live subtask processRunId persistence, startup pending per
         plannerAgentId: plannerAgent.id,
       });
 
-      // 1. Handed-off RequirementCard -> propose_plan links requirementCardId!
-      const card = runtime.store.repos.requirementCards.create({
-        id: 'card_p1_1',
-        workspaceId: ws.id,
-        sourceGroupRoomId: groupRoom.id,
-        targetPlannerChannelId: plannerChannel.id,
-        title: 'Add feature X',
-        backgroundGoal: 'Build feature X cleanly.',
-        status: 'handed_off',
-      });
-
       fs.writeFileSync(
         scenarioFile,
         JSON.stringify({
@@ -329,13 +318,13 @@ describe('Phase 1 — Live subtask processRunId persistence, startup pending per
       });
       await bundle!.orchestrator.whenIdle();
       const proposedPlan = runtime.store.repos.executionPlans.findById(proposedPlanId!)!;
-      assert.equal(proposedPlan.requirementCardId, card.id, 'propose_plan must link handed-off RequirementCard');
+      assert.equal(proposedPlan.requirementCardId, null);
 
       // Reset scenario file before follow-up wakeups.
       fs.writeFileSync(scenarioFile, '{}', 'utf8');
 
-      // 2. Approve plan (creates integrationWorktreePath) -> verify Planner sandbox grants read-only
-      //    external_directory access to worktreesDir while keeping cwd === repoPath across turns!
+      // 2. Approve plan (creates integrationWorktreePath) -> verify M2 unified readOnly: false
+      //    Planner sandbox grants sandbox_smart permissions while keeping cwd === repoPath!
       const approved = await bundle!.plans.approvePlan(proposedPlan.id);
       const integrationDir = approved.plan.integrationWorktreePath!;
       assert.ok(fs.existsSync(integrationDir));
@@ -346,13 +335,10 @@ describe('Phase 1 — Live subtask processRunId persistence, startup pending per
       const ocCfg = JSON.parse(fs.readFileSync(opencodeJsonPath, 'utf8')) as {
         permission?: Record<string, unknown>;
       };
-      const extDir = ocCfg.permission?.['external_directory'] as Record<string, string> | undefined;
-      assert.ok(extDir && typeof extDir === 'object', `Expected structured external_directory permission in ${opencodeJsonPath}`);
-      const expectedWorktreesGlob = `${path.resolve(runtime.paths.worktreesDir).replace(/\\/g, '/').replace(/\/+$/, '')}/**`;
-      assert.equal(extDir['*'], 'deny');
-      assert.equal(extDir[expectedWorktreesGlob], 'allow');
-      assert.equal(ocCfg.permission?.['edit'], 'deny');
-      assert.equal(ocCfg.permission?.['bash'], 'deny');
+      assert.equal(ocCfg.permission?.['external_directory'], 'ask');
+      assert.equal(ocCfg.permission?.['edit'], 'ask');
+      assert.equal(ocCfg.permission?.['bash'], 'ask');
+      assert.equal(ocCfg.permission?.['read'], 'allow');
 
       await bundle!.orchestrator.whenIdle();
 

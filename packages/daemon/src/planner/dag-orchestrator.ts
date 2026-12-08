@@ -72,9 +72,6 @@ import { extractToolTargets } from '../drivers/core/tool-categorizer.js';
 import type { SandboxMounter } from '../sandbox/sandbox-mounter.js';
 import type { WorkspaceBaseline } from '../sandbox/types.js';
 import type { DriverRunCompletion, DriverRunService } from '../server/driver-run-service.js';
-import type { McpHubService } from '../mcp-hub/index.js';
-import type { ScenarioAssembler } from '../overlay/index.js';
-import type { ReceiptTracker } from '../services/receipt-tracker.js';
 import { DaemonServiceError } from '../services/service-errors.js';
 import { stopWin32ProcessTree } from '../supervisor/process-supervisor.js';
 import type { WorktreeManager } from './worktree-manager.js';
@@ -260,9 +257,6 @@ export interface DagOrchestratorOptions {
   readonly worktreeSnapshotService?: WorktreeSnapshotService;
   readonly doctorService?: DoctorService;
   readonly quotaClient?: Pick<CodexQuotaClient, 'fetchQuota'>;
-  readonly scenarioAssembler?: ScenarioAssembler;
-  readonly receiptTracker?: ReceiptTracker;
-  readonly mcpHub?: Pick<McpHubService, 'reapSession' | 'reapWorktree'>;
   readonly statePaths: StatePaths;
   readonly globalMaxParallel?: number;
   readonly wakeupDebounceMs?: number;
@@ -500,9 +494,6 @@ export class DagOrchestrator {
   private readonly worktreeSnapshotService: WorktreeSnapshotService | undefined;
   private readonly doctorService: DoctorService | undefined;
   private readonly quotaClient: Pick<CodexQuotaClient, 'fetchQuota'> | undefined;
-  private readonly scenarioAssembler: ScenarioAssembler | undefined;
-  private readonly receiptTracker: ReceiptTracker | undefined;
-  private readonly mcpHub: Pick<McpHubService, 'reapSession' | 'reapWorktree'> | undefined;
   private readonly statePaths: StatePaths;
   readonly globalMaxParallel: number;
   private readonly wakeupDebounceMs: number;
@@ -554,9 +545,6 @@ export class DagOrchestrator {
     this.worktreeSnapshotService = options.worktreeSnapshotService;
     this.doctorService = options.doctorService;
     this.quotaClient = options.quotaClient;
-    this.scenarioAssembler = options.scenarioAssembler;
-    this.receiptTracker = options.receiptTracker;
-    this.mcpHub = options.mcpHub;
     this.statePaths = options.statePaths;
     this.globalMaxParallel = Math.max(1, options.globalMaxParallel ?? DEFAULT_GLOBAL_MAX_PARALLEL);
     this.wakeupDebounceMs = Math.max(0, options.wakeupDebounceMs ?? DEFAULT_WAKEUP_DEBOUNCE_MS);
@@ -1342,17 +1330,86 @@ export class DagOrchestrator {
     roleCode: string | null = null,
     worktreeSnapshotId: string | null = null,
   ): Promise<void> {
-    const isWorktreeMode =
+    const plannerChannel = this.channelsRepo.findById(plan.plannerChannelId);
+    const isSubtaskWorktreeMode =
       subtask.subtaskWorktreePath !== null &&
       subtask.baseCommit !== null &&
       plan.integrationWorktreePath !== null;
-    const effectiveCwd = isWorktreeMode ? subtask.subtaskWorktreePath! : workspaceRepoPath;
+    const isChannelWorktreeMode =
+      !isSubtaskWorktreeMode &&
+      plan.integrationWorktreePath === null &&
+      plannerChannel?.type === 'planner' &&
+      plannerChannel.isolationMode === 'worktree';
+
+    let effectiveCwd = isSubtaskWorktreeMode ? subtask.subtaskWorktreePath! : workspaceRepoPath;
+    let effectiveIsolationMode: IsolationMode = isSubtaskWorktreeMode ? 'worktree' : 'local';
+    let effectiveWorktreePath: string | null = isSubtaskWorktreeMode ? subtask.subtaskWorktreePath : null;
+    let effectiveWorktreeSnapshotId: string | null = worktreeSnapshotId;
+
+    if (isChannelWorktreeMode && plannerChannel !== null) {
+      const workspace = this.workspacesRepo.findById(plan.workspaceId);
+      if (workspace !== null && workspace.kind === 'git' && workspace.repoPath !== null) {
+        try {
+          const wt = await this.worktreeManager.ensureDirectChannelWorktree({
+            workspaceId: workspace.id,
+            workspace,
+            channelId: plannerChannel.id,
+            worktreeInclude: workspace.worktreeInclude,
+          });
+          effectiveCwd = wt.worktreePath;
+          effectiveIsolationMode = 'worktree';
+          effectiveWorktreePath = wt.worktreePath;
+          if (this.worktreeSnapshotService !== undefined) {
+            const snap = this.worktreeSnapshotService.registerOrTouchWorktreeSnapshot({
+              workspaceId: workspace.id,
+              channelId: plannerChannel.id,
+              worktreePath: wt.worktreePath,
+              baseCommit: wt.baseCommit,
+              headCommit: wt.baseCommit,
+              branchName: `refs/delegate/channels/${plannerChannel.id}`,
+              state: 'active',
+            });
+            effectiveWorktreeSnapshotId = snap.id;
+            if (wt.created) {
+              await this.worktreeSnapshotService.enforceRollingRetentionLimit(
+                workspace.id,
+                DEFAULT_WORKTREE_MAX_SLOTS,
+                {
+                  repoPath: workspace.repoPath,
+                  protectedSnapshotIds: new Set([snap.id]),
+                },
+              );
+            }
+          }
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          this.finalizeSubtaskFailure({
+            plan,
+            subtask,
+            subtaskRun,
+            exec,
+            subtaskStatus: 'failed',
+            runStatus: 'failed',
+            failureReason: 'error',
+            errorMessage: `Failed to prepare direct channel worktree: ${msg}`,
+            cliSessionId: subtask.cliSessionId,
+            processRunId: null,
+            outOfScopePaths: [],
+            verifyExitCode: null,
+            verifyOutputTail: null,
+            summary: null,
+          });
+          return;
+        }
+      }
+    }
+
     const baseCommit = subtask.baseCommit;
     const prompt = this.buildSubtaskExecutorPrompt(subtask);
     const isEphemeral = subtask.ephemeralSpec !== null;
 
     let localBaseline: WorkspaceBaseline | null = null;
-    if (!isWorktreeMode && subtask.allowPaths.length > 0) {
+    if (!isSubtaskWorktreeMode && subtask.allowPaths.length > 0) {
       try {
         localBaseline = await this.mounter.captureWorkspaceBaseline(effectiveCwd);
       } catch (err) {
@@ -1377,7 +1434,6 @@ export class DagOrchestrator {
       }
     }
 
-    const plannerChannel = this.channelsRepo.findById(plan.plannerChannelId);
     let createdRunId: string;
     try {
       const created = await this.driverRunService.create(
@@ -1406,14 +1462,11 @@ export class DagOrchestrator {
           subtaskId: subtask.id,
           planId: plan.id,
           roleCode,
-          worktreeSnapshotId,
-          ...(worktreeSnapshotId !== null ? { snapshotId: worktreeSnapshotId } : {}),
-          ...(plannerChannel?.activeScenarioId != null
-            ? { scenarioProfileId: plannerChannel.activeScenarioId }
-            : {}),
+          worktreeSnapshotId: effectiveWorktreeSnapshotId,
+          ...(effectiveWorktreeSnapshotId !== null ? { snapshotId: effectiveWorktreeSnapshotId } : {}),
           allowWholeWorkspace: subtask.allowPaths.length === 0,
-          isolationMode: isWorktreeMode ? 'worktree' : 'local',
-          worktreePath: isWorktreeMode ? subtask.subtaskWorktreePath : null,
+          isolationMode: effectiveIsolationMode,
+          worktreePath: effectiveWorktreePath,
           ...(isEphemeral ? { personaPromptOverride: subtask.ephemeralSpec!.personaPrompt } : {}),
           onProcessSpawned: (info) => {
             if (!this.isStoreOpen()) {
@@ -1542,7 +1595,7 @@ export class DagOrchestrator {
       let outOfScopePaths: string[] = [];
       if (completion.policyFailureKind === 'allow_paths_violation') {
         try {
-          if (isWorktreeMode && baseCommit !== null) {
+          if (isSubtaskWorktreeMode && baseCommit !== null) {
             const check = await this.worktreeManager.verifySubtaskAllowPaths({
               subtaskWorktreePath: effectiveCwd,
               baseCommit,
@@ -1651,7 +1704,7 @@ export class DagOrchestrator {
     let allowErrorMessage: string | null = null;
     let effectiveBaseCommit = baseCommit;
     try {
-      if (isWorktreeMode && baseCommit !== null) {
+      if (isSubtaskWorktreeMode && baseCommit !== null) {
         const allowResult = await this.worktreeManager.verifySubtaskAllowPaths({
           subtaskWorktreePath: effectiveCwd,
           baseCommit,
@@ -2030,12 +2083,6 @@ export class DagOrchestrator {
   ): Promise<void> {
     const sessionId = buildSubtaskSessionId(subtask);
     await this.driverRunService.disposeSession(sessionId);
-    if (this.mcpHub !== undefined) {
-      await this.mcpHub.reapSession(sessionId).catch(() => {});
-      if (subtask.subtaskWorktreePath) {
-        await this.mcpHub.reapWorktree(subtask.subtaskWorktreePath).catch(() => {});
-      }
-    }
     try {
       await this.mounter.disposeSandbox(sessionId);
     } catch {
@@ -2460,9 +2507,6 @@ export class DagOrchestrator {
             roleCode: agent.monogram ?? null,
             worktreeSnapshotId: directWorktreeSnapshotId,
             ...(directWorktreeSnapshotId !== null ? { snapshotId: directWorktreeSnapshotId } : {}),
-            ...(rawChannel.activeScenarioId !== null
-              ? { scenarioProfileId: rawChannel.activeScenarioId }
-              : {}),
             ...(effectiveEffort !== undefined ? { effort: effectiveEffort } : {}),
             ...(forkSession === true ? { forkSession: true } : {}),
             worktreePath: effectiveWorktreePath,
@@ -2839,11 +2883,16 @@ export class DagOrchestrator {
     readonly notes: readonly string[];
     readonly unseenMessages: readonly Message[];
     readonly agentNamesById: ReadonlyMap<string, string>;
+    readonly hasPlannerMcp?: boolean;
+    readonly effectiveCwd?: string | null;
   }): string {
     const lines: string[] = [
       `[Planner Wakeup] Triggers: ${input.triggers.join(', ')}`,
       `Channel: "${input.channel.title}" (${input.channel.id})`,
     ];
+    if (input.effectiveCwd !== undefined && input.effectiveCwd !== null) {
+      lines.push(`Working Directory: ${input.effectiveCwd}`);
+    }
 
     if (input.plan !== null) {
       const counts = new Map<SubtaskStatus, number>();
@@ -2907,7 +2956,9 @@ export class DagOrchestrator {
     lines.push(
       '',
       '### Instructions',
-      'Use the Planner MCP tools (`list_roster_agents`, `propose_plan`, `update_plan_dag`, `inspect_subtask`, `review_subtask`, `submit_final_delivery`) to manage the DAG. Call `inspect_subtask` to read diffs/logs before reviewing.',
+      input.hasPlannerMcp !== false
+        ? 'Handle reads, edits, and commands directly in the working directory (`cwd`) as your primary workflow. For multi-specialty parallel work or structured DAG execution, you may optionally use Planner MCP tools (`list_roster_agents`, `delegate_subtask`, `propose_plan`, `update_plan_dag`, `inspect_subtask`, `review_subtask`, `submit_final_delivery`).'
+        : 'Handle reads, edits, and commands directly in the working directory (`cwd`) and reply concisely with your findings or completed changes.',
     );
 
     return lines.join('\n');
@@ -2922,13 +2973,18 @@ export class DagOrchestrator {
     readonly prompt: string;
     readonly skillIds: readonly string[];
     readonly resumeNativeSessionId: string | undefined;
+    readonly effectiveCwd: string | undefined;
+    readonly isolationMode: IsolationMode;
+    readonly worktreePath: string | null;
+    readonly worktreeSnapshotId: string | null;
+    readonly hasPlannerMcp: boolean;
     readonly modelOverride?: string | null | undefined;
     readonly effortOverride?: ReasoningEffort | null | undefined;
     readonly state: WakeupChannelState;
     readonly abortSignal: AbortSignal;
   }): Promise<{ completion: DriverRunCompletion | null; runId: string | null; error: string | null }> {
-    const cwd = input.workspace.repoPath ?? undefined;
-    const workspaceBound = input.workspace.repoPath !== null;
+    const cwd = input.effectiveCwd;
+    const workspaceBound = cwd !== undefined;
     const effectiveModel =
       input.modelOverride ?? input.channel.sessionModelOverride ?? input.plannerAgent.model ?? undefined;
     const effectiveEffort =
@@ -2953,17 +3009,19 @@ export class DagOrchestrator {
             ? { resumeNativeSessionId: input.resumeNativeSessionId }
             : {}),
           ...(cwd !== undefined ? { cwd } : {}),
-          readOnly: true,
+          readOnly: false,
           workspaceBound,
+          ...(!workspaceBound ? { disableAllTools: true } : {}),
         },
         {
-          mcpSessionRole: 'planner',
-          isolationMode: input.channel.isolationMode,
+          ...(input.hasPlannerMcp ? { mcpSessionRole: 'planner' as const } : {}),
+          allowWholeWorkspace: true,
+          isolationMode: input.isolationMode,
           roleCode: input.plannerAgent.monogram ?? null,
           planId: input.plan?.id ?? null,
-          ...(input.channel.activeScenarioId !== null
-            ? { scenarioProfileId: input.channel.activeScenarioId }
-            : {}),
+          worktreeSnapshotId: input.worktreeSnapshotId,
+          ...(input.worktreeSnapshotId !== null ? { snapshotId: input.worktreeSnapshotId } : {}),
+          worktreePath: input.worktreePath,
           ...(effectiveEffort !== undefined ? { effort: effectiveEffort } : {}),
         },
       );
@@ -3057,9 +3115,8 @@ export class DagOrchestrator {
     if (plannerAgent === null || !plannerAgent.enabled) {
       return;
     }
-    if (!this.isPlannerCompatibleAdapter(plannerAgent.adapterId)) {
-      return;
-    }
+    const hasPlannerMcp =
+      this.isPlannerCompatibleAdapter(plannerAgent.adapterId) && plannerAgent.canDelegate;
 
     const effectiveModel =
       input.modelOverride ?? rawChannel.sessionModelOverride ?? plannerAgent.model ?? undefined;
@@ -3068,6 +3125,92 @@ export class DagOrchestrator {
       rawChannel.sessionEffortOverride ??
       plannerAgent.reasoningEffort ??
       undefined;
+
+    const publishPlannerFailure = (detail: string, runId: string | null): void => {
+      if (isCancelled() || !this.isStoreOpen()) {
+        return;
+      }
+      const latestChannel = this.channelsRepo.findById(rawChannel.id);
+      if (latestChannel === null || latestChannel.type !== 'planner') {
+        return;
+      }
+      const currentPlanId = latestChannel.activePlanId ?? plan?.id ?? null;
+      const cleanDetail = detail.trim().length > 0 ? detail.trim() : 'Planner run did not complete.';
+      const metadata: MessageMetadata = {
+        adapterId: plannerAgent.adapterId,
+        ...(runId !== null ? { runId } : {}),
+        ...(effectiveModel !== undefined ? { model: effectiveModel } : {}),
+        ...(effectiveEffort !== undefined ? { effort: effectiveEffort } : {}),
+        ...(currentPlanId !== null ? { planId: currentPlanId } : {}),
+      };
+      const sysMessage = this.messagesRepo.create({
+        channelId: rawChannel.id,
+        senderType: 'system',
+        senderAgentId: null,
+        content: `[system] Planner (${plannerAgent.displayName} / ${plannerAgent.adapterId}) failed: ${cleanDetail}`,
+        metadata,
+        createdAt: this.now(),
+      });
+      this.safePublish({
+        event_type: 'message.created',
+        workspace_id: rawChannel.workspaceId,
+        channel_id: rawChannel.id,
+        ...(runId !== null ? { run_id: runId } : {}),
+        payload: { message: sysMessage },
+      });
+    };
+
+    const useWorktree =
+      rawChannel.isolationMode === 'worktree' &&
+      workspace.kind === 'git' &&
+      workspace.repoPath !== null;
+    let effectiveCwd: string | undefined = workspace.repoPath ?? undefined;
+    let effectiveIsolationMode: IsolationMode = 'local';
+    let effectiveWorktreePath: string | null = null;
+    let directWorktreeSnapshotId: string | null = null;
+
+    if (useWorktree) {
+      try {
+        const wt = await this.worktreeManager.ensureDirectChannelWorktree({
+          workspaceId: workspace.id,
+          workspace,
+          channelId: rawChannel.id,
+          worktreeInclude: workspace.worktreeInclude,
+        });
+        if (isCancelled()) {
+          return;
+        }
+        effectiveCwd = wt.worktreePath;
+        effectiveIsolationMode = 'worktree';
+        effectiveWorktreePath = wt.worktreePath;
+        if (this.worktreeSnapshotService !== undefined) {
+          const snap = this.worktreeSnapshotService.registerOrTouchWorktreeSnapshot({
+            workspaceId: workspace.id,
+            channelId: rawChannel.id,
+            worktreePath: wt.worktreePath,
+            baseCommit: wt.baseCommit,
+            headCommit: wt.baseCommit,
+            branchName: `refs/delegate/channels/${rawChannel.id}`,
+            state: 'active',
+          });
+          directWorktreeSnapshotId = snap.id;
+          if (wt.created) {
+            await this.worktreeSnapshotService.enforceRollingRetentionLimit(
+              workspace.id,
+              DEFAULT_WORKTREE_MAX_SLOTS,
+              {
+                repoPath: workspace.repoPath,
+                protectedSnapshotIds: new Set([snap.id]),
+              },
+            );
+          }
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        publishPlannerFailure(`Failed to prepare direct channel worktree: ${msg}`, null);
+        return;
+      }
+    }
 
     const primaryTrigger = input.triggers[0]!;
     const summaryText =
@@ -3119,6 +3262,8 @@ export class DagOrchestrator {
       notes: input.notes,
       unseenMessages: promptMessages,
       agentNamesById,
+      hasPlannerMcp,
+      effectiveCwd: effectiveCwd ?? null,
     });
 
     let recoveredFromStaleSession = false;
@@ -3131,6 +3276,11 @@ export class DagOrchestrator {
       prompt,
       skillIds: input.skillIds,
       resumeNativeSessionId: existingSession?.cliSessionId ?? undefined,
+      effectiveCwd,
+      isolationMode: effectiveIsolationMode,
+      worktreePath: effectiveWorktreePath,
+      worktreeSnapshotId: directWorktreeSnapshotId,
+      hasPlannerMcp,
       modelOverride: input.modelOverride,
       effortOverride: input.effortOverride,
       state: input.state,
@@ -3152,40 +3302,6 @@ export class DagOrchestrator {
           updatedAt: this.now(),
         });
       }
-    };
-
-    const publishPlannerFailure = (detail: string, runId: string | null): void => {
-      if (isCancelled() || !this.isStoreOpen()) {
-        return;
-      }
-      const latestChannel = this.channelsRepo.findById(rawChannel.id);
-      if (latestChannel === null || latestChannel.type !== 'planner') {
-        return;
-      }
-      const currentPlanId = latestChannel.activePlanId ?? plan?.id ?? null;
-      const cleanDetail = detail.trim().length > 0 ? detail.trim() : 'Planner run did not complete.';
-      const metadata: MessageMetadata = {
-        adapterId: plannerAgent.adapterId,
-        ...(runId !== null ? { runId } : {}),
-        ...(effectiveModel !== undefined ? { model: effectiveModel } : {}),
-        ...(effectiveEffort !== undefined ? { effort: effectiveEffort } : {}),
-        ...(currentPlanId !== null ? { planId: currentPlanId } : {}),
-      };
-      const sysMessage = this.messagesRepo.create({
-        channelId: rawChannel.id,
-        senderType: 'system',
-        senderAgentId: null,
-        content: `[system] Planner (${plannerAgent.displayName} / ${plannerAgent.adapterId}) failed: ${cleanDetail}`,
-        metadata,
-        createdAt: this.now(),
-      });
-      this.safePublish({
-        event_type: 'message.created',
-        workspace_id: rawChannel.workspaceId,
-        channel_id: rawChannel.id,
-        ...(runId !== null ? { run_id: runId } : {}),
-        payload: { message: sysMessage },
-      });
     };
 
     if (isCancelled()) {
@@ -3231,6 +3347,8 @@ export class DagOrchestrator {
         notes: input.notes,
         unseenMessages: fullMessages,
         agentNamesById,
+        hasPlannerMcp,
+        effectiveCwd: effectiveCwd ?? null,
       });
 
       attempt = await this.executePlannerRun({
@@ -3242,6 +3360,11 @@ export class DagOrchestrator {
         prompt: fullPrompt,
         skillIds: input.skillIds,
         resumeNativeSessionId: undefined,
+        effectiveCwd,
+        isolationMode: effectiveIsolationMode,
+        worktreePath: effectiveWorktreePath,
+        worktreeSnapshotId: directWorktreeSnapshotId,
+        hasPlannerMcp,
         modelOverride: input.modelOverride,
         effortOverride: input.effortOverride,
         state: input.state,
@@ -3283,9 +3406,29 @@ export class DagOrchestrator {
       const currentPlanId =
         latestChannel?.type === 'planner' ? (latestChannel.activePlanId ?? plan?.id) : plan?.id;
       const thinking = extractThinkingText(completion.events);
-      const traceRepoPath = workspace.repoPath ?? null;
+      const traceRepoPath = effectiveCwd ?? workspace.repoPath ?? null;
       const workTraceSteps = extractWorkTraceSteps(completion.events, traceRepoPath);
       const inspectedFiles = extractInspectedFiles(completion.events, traceRepoPath);
+      const roleCode = plannerAgent.monogram?.trim() ? plannerAgent.monogram.trim() : null;
+      let changedFiles: readonly MessageChangedFileRef[] = [];
+      if (this.getLastTurnChangedFiles !== undefined && workspace.kind !== 'virtual') {
+        try {
+          changedFiles = await this.getLastTurnChangedFiles({
+            workspaceId: rawChannel.workspaceId,
+            channelId: rawChannel.id,
+            runId: completion.runId,
+            roleCode,
+          });
+        } catch {
+          changedFiles = [];
+        }
+      } else if (workspace.kind !== 'virtual') {
+        changedFiles = extractFallbackChangedFilesFromEvents(
+          completion.events,
+          traceRepoPath,
+          roleCode,
+        );
+      }
       const resolvedModelMeta = effectiveModel ?? plannerAgent.model ?? undefined;
       const metadata: MessageMetadata = {
         runId: completion.runId,
@@ -3296,6 +3439,7 @@ export class DagOrchestrator {
         ...(thinking !== undefined ? { thinking } : {}),
         ...(workTraceSteps.length > 0 ? { workTraceSteps } : {}),
         ...(inspectedFiles.length > 0 ? { inspectedFiles } : {}),
+        ...(changedFiles.length > 0 ? { changedFiles: [...changedFiles] } : {}),
       };
       const agentMessage = this.messagesRepo.create({
         channelId: rawChannel.id,
@@ -3450,10 +3594,47 @@ export class DagOrchestrator {
     const subtaskId = EntityIdSchema.parse(`st_${this.idGenerator()}`);
     const timestamp = this.now();
 
+    const isChannelWorktree =
+      channel.isolationMode === 'worktree' &&
+      workspace.kind === 'git' &&
+      workspace.repoPath !== null;
     const useWorktree =
+      !isChannelWorktree &&
       input.isolationPreference === 'worktree' &&
       workspace.kind === 'git' &&
       workspace.repoPath !== null;
+
+    let channelWorktreePath: string | null = null;
+    if (isChannelWorktree) {
+      const channelWt = await this.worktreeManager.ensureDirectChannelWorktree({
+        workspaceId: workspace.id,
+        workspace,
+        channelId: channel.id,
+        worktreeInclude: workspace.worktreeInclude,
+      });
+      channelWorktreePath = channelWt.worktreePath;
+      if (this.worktreeSnapshotService !== undefined) {
+        const snap = this.worktreeSnapshotService.registerOrTouchWorktreeSnapshot({
+          workspaceId: workspace.id,
+          channelId: channel.id,
+          worktreePath: channelWt.worktreePath,
+          baseCommit: channelWt.baseCommit,
+          headCommit: channelWt.baseCommit,
+          branchName: `refs/delegate/channels/${channel.id}`,
+          state: 'active',
+        });
+        if (channelWt.created) {
+          await this.worktreeSnapshotService.enforceRollingRetentionLimit(
+            workspace.id,
+            DEFAULT_WORKTREE_MAX_SLOTS,
+            {
+              repoPath: workspace.repoPath,
+              protectedSnapshotIds: new Set([snap.id]),
+            },
+          );
+        }
+      }
+    }
 
     let wt: Awaited<ReturnType<WorktreeManager['createIntegrationWorktree']>> | null = null;
     if (useWorktree) {
@@ -3614,7 +3795,7 @@ export class DagOrchestrator {
     await this.scheduleReadySubtasks(createdPlan.id);
 
     const freshSubtask = this.subtasksRepo.findById(createdSubtask.id) ?? createdSubtask;
-    const isolationUsed: IsolationMode = useWorktree ? 'worktree' : 'local';
+    const isolationUsed: IsolationMode = isChannelWorktree || useWorktree ? 'worktree' : 'local';
 
     return DelegateSubtaskOutputSchema.parse({
       delegationId: createdPlan.id,
@@ -3624,7 +3805,8 @@ export class DagOrchestrator {
       isolationUsed,
       summary: `Delegated "${input.title}" (${isolationUsed}) as subtask ${freshSubtask.id} in plan ${createdPlan.id}.`,
       worktreePath:
-        freshSubtask.subtaskWorktreePath ?? (isolationUsed === 'local' ? workspace.repoPath : null),
+        freshSubtask.subtaskWorktreePath ??
+        (isChannelWorktree ? channelWorktreePath : isolationUsed === 'local' ? workspace.repoPath : null),
     });
   }
 
@@ -3841,7 +4023,6 @@ export class DagOrchestrator {
         buildDirectSpecialistSessionId(channelId, agentId),
       ]) {
         await this.driverRunService.disposeSession(sessionId);
-        await this.mcpHub?.reapSession(sessionId).catch(() => {});
         try {
           await this.mounter.disposeSandbox(sessionId);
         } catch {
@@ -3851,15 +4032,22 @@ export class DagOrchestrator {
     }
     if (channel !== null) {
       const workspace = this.workspacesRepo.findById(channel.workspaceId);
-      await this.worktreeManager
+      const directRes = await this.worktreeManager
         .removeDirectChannelWorktree({
           workspaceId: channel.workspaceId,
           channelId: channel.id,
           workspace,
         })
-        .catch(() => {
-          // Best-effort cleanup for direct channel worktree.
-        });
+        .catch(() => ({ cleanedWorktreePaths: [] as string[] }));
+      if (this.worktreeSnapshotService !== undefined) {
+        for (const cleanedPath of directRes.cleanedWorktreePaths) {
+          this.worktreeSnapshotService.markWorktreeStateByPath(
+            channel.workspaceId,
+            cleanedPath,
+            'abandoned',
+          );
+        }
+      }
     }
   }
 

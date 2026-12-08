@@ -7,5 +7,4 @@ export * from './skill-service.js';
 export * from './builtin-presets.js';
 export * from './preset-initializer.js';
 export * from './channel-queue-service.js';
-export * from './scenario-service.js';
-export * from './receipt-tracker.js';
+export * from './workspace-file-service.js';

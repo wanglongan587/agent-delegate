@@ -671,12 +671,26 @@ export const V5_SKILLS_ENABLED_MIGRATION: SqliteMigration = {
   sql: V5_SKILLS_ENABLED_SQL,
 };
 
+export const V6_OPENMAUS_CHANNEL_DEFAULTS_SQL = `
+ALTER TABLE channels ADD COLUMN default_responder_mode TEXT NOT NULL DEFAULT 'auto'
+  CHECK (default_responder_mode IN ('auto', 'member'));
+ALTER TABLE channels ADD COLUMN default_responder_member_id TEXT
+  REFERENCES roster_agents(id) ON DELETE SET NULL;
+`;
+
+export const V6_OPENMAUS_CHANNEL_DEFAULTS_MIGRATION: SqliteMigration = {
+  version: 6,
+  name: '0006_openmaus_channel_defaults',
+  sql: V6_OPENMAUS_CHANNEL_DEFAULTS_SQL,
+};
+
 export const DEFAULT_MIGRATIONS: readonly SqliteMigration[] = [
   V1_INITIAL_SCHEMA_MIGRATION,
   V2_EXECUTION_PLAN_PR_FIELDS_MIGRATION,
   V3_UNIFIED_WORKBENCH_MIGRATION,
   V4_CHANNEL_QUEUE_AND_PREVIOUS_PLAN_MIGRATION,
   V5_SKILLS_ENABLED_MIGRATION,
+  V6_OPENMAUS_CHANNEL_DEFAULTS_MIGRATION,
 ];
 
 function hasSchemaMigrationsTable(store: SqliteStoreLike): boolean {

@@ -37,7 +37,12 @@ pub async fn pick_local_folder(app: tauri::AppHandle) -> Result<Option<String>, 
 }
 
 #[tauri::command]
-pub fn open_external_editor(editor: String, target_path: String) -> Result<(), String> {
+pub fn open_external_editor(
+    editor: String,
+    target_path: String,
+    line: Option<u32>,
+    column: Option<u32>,
+) -> Result<(), String> {
     let exe_stem = match editor.as_str() {
         "agy" => "agy",
         "cursor" => "cursor",
@@ -54,7 +59,23 @@ pub fn open_external_editor(editor: String, target_path: String) -> Result<(), S
     let clean_target = strip_windows_verbatim_prefix(&canonical);
     validate_safe_arg(&clean_target, "target path")?;
 
-    spawn_whitelisted_editor(exe_stem, &clean_target)
+    let args = build_editor_args(&clean_target, canonical.is_file(), line, column);
+    let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    spawn_whitelisted_editor(exe_stem, &arg_refs)
+}
+
+#[tauri::command]
+pub fn reveal_in_file_explorer(target_path: String) -> Result<(), String> {
+    let canonical = std::fs::canonicalize(&target_path)
+        .map_err(|err| format!("Failed to resolve target path '{}': {}", target_path, err))?;
+    if !canonical.exists() {
+        return Err(format!("Target path does not exist: {}", canonical.display()));
+    }
+
+    let clean_target = strip_windows_verbatim_prefix(&canonical);
+    validate_safe_arg(&clean_target, "target path")?;
+
+    spawn_file_explorer(&canonical, &clean_target)
 }
 
 #[tauri::command]
@@ -100,6 +121,9 @@ fn validate_safe_arg(value: &str, label: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Validates an argument that will ALWAYS be wrapped in double quotes for `cmd.exe /d /s /c`.
+/// Parentheses `(` and `)` are safe literal characters inside double quotes (needed for
+/// `C:\Program Files (x86)\...` and Next.js route groups like `app/(auth)/page.tsx`).
 fn validate_safe_cmd_arg(value: &str, label: &str) -> Result<(), String> {
     if value.is_empty() {
         return Err(format!("Empty {}", label));
@@ -107,7 +131,7 @@ fn validate_safe_cmd_arg(value: &str, label: &str) -> Result<(), String> {
     if value.chars().any(|c| {
         matches!(
             c,
-            '&' | '|' | '<' | '>' | '(' | ')' | '^' | '%' | '!' | '"' | '\r' | '\n' | '\0'
+            '&' | '|' | '<' | '>' | '^' | '%' | '!' | '"' | '\r' | '\n' | '\0'
         )
     }) {
         return Err(format!("Unsafe cmd.exe metacharacter in {}", label));
@@ -115,15 +139,48 @@ fn validate_safe_cmd_arg(value: &str, label: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn build_editor_args(
+    clean_target: &str,
+    is_file: bool,
+    line: Option<u32>,
+    column: Option<u32>,
+) -> Vec<String> {
+    if is_file {
+        if let Some(line_no) = line {
+            let safe_line = line_no.max(1);
+            let safe_col = column.unwrap_or(1).max(1);
+            return vec![
+                "--goto".to_string(),
+                format!("{}:{}:{}", clean_target, safe_line, safe_col),
+            ];
+        }
+    }
+    vec![clean_target.to_string()]
+}
+
 #[cfg(any(windows, test))]
-fn build_windows_cmd_raw_arg(cmd_path: &str, clean_target: &str) -> Result<String, String> {
+fn build_windows_cmd_raw_args(cmd_path: &str, args: &[&str]) -> Result<String, String> {
     validate_safe_cmd_arg(cmd_path, "editor launcher path")?;
-    validate_safe_cmd_arg(clean_target, "target path")?;
-    Ok(format!("\"\"{}\" \"{}\"\"", cmd_path, clean_target))
+    if args.is_empty() {
+        return Err("Empty editor arguments".to_string());
+    }
+    let mut quoted_parts = Vec::with_capacity(args.len() + 1);
+    quoted_parts.push(format!("\"{}\"", cmd_path));
+    for arg in args {
+        validate_safe_cmd_arg(arg, "editor argument")?;
+        quoted_parts.push(format!("\"{}\"", arg));
+    }
+    Ok(format!("\"{}\"", quoted_parts.join(" ")))
+}
+
+#[cfg(any(windows, test))]
+fn build_windows_explorer_select_raw_arg(clean_target: &str) -> Result<String, String> {
+    validate_safe_arg(clean_target, "target path")?;
+    Ok(format!("/select,\"{}\"", clean_target))
 }
 
 #[cfg(windows)]
-fn spawn_whitelisted_editor(exe_stem: &str, clean_target: &str) -> Result<(), String> {
+fn spawn_whitelisted_editor(exe_stem: &str, args: &[&str]) -> Result<(), String> {
     let path_var = std::env::var_os("PATH").unwrap_or_default();
     let search_dirs: Vec<PathBuf> = std::env::split_paths(&path_var).collect();
 
@@ -132,7 +189,7 @@ fn spawn_whitelisted_editor(exe_stem: &str, clean_target: &str) -> Result<(), St
         let candidate = dir.join(&exe_name);
         if candidate.is_file() {
             Command::new(&candidate)
-                .arg(clean_target)
+                .args(args)
                 .creation_flags(CREATE_NO_WINDOW)
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
@@ -148,7 +205,7 @@ fn spawn_whitelisted_editor(exe_stem: &str, clean_target: &str) -> Result<(), St
         let candidate = dir.join(&cmd_name);
         if candidate.is_file() {
             let cmd_path = candidate.to_string_lossy().into_owned();
-            let raw_cmdline = build_windows_cmd_raw_arg(&cmd_path, clean_target)?;
+            let raw_cmdline = build_windows_cmd_raw_args(&cmd_path, args)?;
             let comspec = std::env::var_os("ComSpec")
                 .map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from("cmd.exe"));
@@ -172,13 +229,13 @@ fn spawn_whitelisted_editor(exe_stem: &str, clean_target: &str) -> Result<(), St
 }
 
 #[cfg(not(windows))]
-fn spawn_whitelisted_editor(exe_stem: &str, clean_target: &str) -> Result<(), String> {
+fn spawn_whitelisted_editor(exe_stem: &str, args: &[&str]) -> Result<(), String> {
     let path_var = std::env::var_os("PATH").unwrap_or_default();
     for dir in std::env::split_paths(&path_var) {
         let candidate = dir.join(exe_stem);
         if candidate.is_file() {
             Command::new(&candidate)
-                .arg(clean_target)
+                .args(args)
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
@@ -191,9 +248,65 @@ fn spawn_whitelisted_editor(exe_stem: &str, clean_target: &str) -> Result<(), St
     Err(format!("Editor executable '{}' was not found on PATH", exe_stem))
 }
 
+#[cfg(windows)]
+fn spawn_file_explorer(canonical: &Path, clean_target: &str) -> Result<(), String> {
+    let mut cmd = Command::new("explorer.exe");
+    if canonical.is_file() {
+        let raw_select = build_windows_explorer_select_raw_arg(clean_target)?;
+        cmd.raw_arg(&raw_select);
+    } else {
+        cmd.arg(clean_target);
+    }
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|err| format!("Failed to open File Explorer for '{}': {}", clean_target, err))?;
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn spawn_file_explorer(canonical: &Path, clean_target: &str) -> Result<(), String> {
+    let mut cmd = Command::new("open");
+    if canonical.is_file() {
+        cmd.arg("-R").arg(clean_target);
+    } else {
+        cmd.arg(clean_target);
+    }
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|err| format!("Failed to reveal '{}' in Finder: {}", clean_target, err))?;
+    Ok(())
+}
+
+#[cfg(all(not(windows), not(target_os = "macos")))]
+fn spawn_file_explorer(canonical: &Path, clean_target: &str) -> Result<(), String> {
+    let dir_target = if canonical.is_file() {
+        canonical
+            .parent()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|| clean_target.to_string())
+    } else {
+        clean_target.to_string()
+    };
+    Command::new("xdg-open")
+        .arg(&dir_target)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|err| format!("Failed to open '{}' in file manager: {}", dir_target, err))?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{build_windows_cmd_raw_arg, strip_windows_verbatim_prefix, validate_safe_cmd_arg};
+    use super::{
+        build_editor_args, build_windows_cmd_raw_args, build_windows_explorer_select_raw_arg,
+        strip_windows_verbatim_prefix, validate_safe_cmd_arg,
+    };
     use std::path::Path;
 
     #[test]
@@ -213,11 +326,16 @@ mod tests {
     }
 
     #[test]
-    fn validate_safe_cmd_arg_allows_spaces_and_rejects_cmd_metacharacters() {
+    fn validate_safe_cmd_arg_allows_spaces_and_parentheses_and_rejects_cmd_metacharacters() {
         assert!(validate_safe_cmd_arg(r"D:\project\my repo", "target path").is_ok());
         assert!(validate_safe_cmd_arg(
-            r"C:\Program Files\Microsoft VS Code\bin\code.cmd",
+            r"C:\Program Files (x86)\Microsoft VS Code\bin\code.cmd",
             "editor launcher path"
+        )
+        .is_ok());
+        assert!(validate_safe_cmd_arg(
+            r"D:\project\app\(auth)\page.tsx:42:1",
+            "editor argument"
         )
         .is_ok());
 
@@ -227,7 +345,6 @@ mod tests {
             r"D:\repo|whoami",
             r"D:\repo<in",
             r"D:\repo>out",
-            r"D:\repo(1)",
             r"D:\repo^caret",
             r"D:\repo\%PATH%",
             r"D:\repo!VAR!",
@@ -245,24 +362,43 @@ mod tests {
     }
 
     #[test]
-    fn build_windows_cmd_raw_arg_quotes_cmd_and_target_with_spaces() {
-        let raw = build_windows_cmd_raw_arg(
-            r"C:\Program Files\Microsoft VS Code\bin\code.cmd",
-            r"D:\project\my repo",
-        )
-        .expect("safe paths with spaces should format cleanly");
+    fn build_editor_args_and_windows_cmd_raw_args_support_goto_and_parentheses() {
+        let goto_args = build_editor_args(r"D:\project\app\(auth)\page.tsx", true, Some(42), None);
         assert_eq!(
-            raw,
-            r#"""C:\Program Files\Microsoft VS Code\bin\code.cmd" "D:\project\my repo"""#
+            goto_args,
+            vec!["--goto", r"D:\project\app\(auth)\page.tsx:42:1"]
         );
 
-        assert!(build_windows_cmd_raw_arg(
+        let dir_args = build_editor_args(r"D:\project\my repo", false, Some(10), Some(5));
+        assert_eq!(dir_args, vec![r"D:\project\my repo"]);
+
+        let raw = build_windows_cmd_raw_args(
+            r"C:\Program Files (x86)\Microsoft VS Code\bin\code.cmd",
+            &["--goto", r"D:\project\app\(auth)\page.tsx:42:1"],
+        )
+        .expect("safe paths with spaces and parens should format cleanly");
+        assert_eq!(
+            raw,
+            r#"""C:\Program Files (x86)\Microsoft VS Code\bin\code.cmd" "--goto" "D:\project\app\(auth)\page.tsx:42:1"""#
+        );
+
+        assert!(build_windows_cmd_raw_args(
             r"C:\Program Files\VS Code\bin\code.cmd",
-            r"D:\repo&calc"
+            &[r"D:\repo&calc"]
         )
         .is_err());
-        assert!(
-            build_windows_cmd_raw_arg(r"C:\bad&path\code.cmd", r"D:\project\my repo").is_err()
-        );
+        assert!(build_windows_cmd_raw_args(
+            r"C:\bad&path\code.cmd",
+            &[r"D:\project\my repo"]
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn build_windows_explorer_select_raw_arg_formats_without_escaping_quotes() {
+        let raw = build_windows_explorer_select_raw_arg(r"D:\project\my repo\app (1)\README.md")
+            .expect("valid path");
+        assert_eq!(raw, r#"/select,"D:\project\my repo\app (1)\README.md""#);
+        assert!(build_windows_explorer_select_raw_arg("D:\\bad\"quote").is_err());
     }
 }

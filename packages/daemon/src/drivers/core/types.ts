@@ -188,6 +188,8 @@ export interface DriverTurnRequest {
   readonly allowPaths?: readonly string[];
   /** Explicitly permits modifying any non-`.git` workspace path when `allowPaths` is empty and `readOnly !== true`. Defaults to `false`. */
   readonly allowWholeWorkspace?: boolean;
+  /** Skips recursive workspace/nested-`.git` safety scans on whole-workspace turns. */
+  readonly skipNestedGitScan?: boolean;
   /** Session-authorized MCP tool names allowed even in `readOnly` mode (e.g. Planner MCP tools). */
   readonly allowedMcpTools?: readonly string[];
   /** Optional model identifier (e.g. `claude-sonnet-4-5`, `openai/gpt-5`, `anthropic/claude-sonnet`). */

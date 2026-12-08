@@ -697,8 +697,8 @@ describe('W2-M3 Domain Event discriminated union contracts', () => {
 });
 
 describe('W2-M4 Domain Event discriminated union contracts', () => {
-  it('parses and narrows all 14 M4 domain event types, combined DomainEventSchema, and EventEnvelope compatibility', () => {
-    assert.equal(M4_DOMAIN_EVENT_TYPES.length, 14);
+  it('parses and narrows all 9 M4 domain event types, combined DomainEventSchema, and EventEnvelope compatibility', () => {
+    assert.equal(M4_DOMAIN_EVENT_TYPES.length, 9);
     for (const t of M4_DOMAIN_EVENT_TYPES) {
       assert.equal(M4DomainEventTypeSchema.parse(t), t);
       assert.equal(DomainEventTypeSchema.parse(t), t);
@@ -717,12 +717,8 @@ describe('W2-M4 Domain Event discriminated union contracts', () => {
       workspaceId: 'ws_1',
       type: 'group' as const,
       title: 'Design Room',
-      roomMode: 'consensus' as const,
-      scenarioPrompt: 'Review API contracts.',
-      maxAutoTurns: 5,
-      autoTurnsRemaining: 5,
-      isPausedForUser: false,
-      templateId: null,
+      defaultResponderMode: 'auto' as const,
+      defaultResponderMemberId: null,
       createdAt: now,
       updatedAt: now,
     };
@@ -740,26 +736,6 @@ describe('W2-M4 Domain Event discriminated union contracts', () => {
       content: 'Let us converge on Zod v4 schemas.',
       metadata: { runId: 'run_1', adapterId: 'codex' as const },
       createdAt: now,
-    };
-    const card = {
-      id: 'card_1',
-      workspaceId: 'ws_1',
-      sourceGroupRoomId: 'ch_group_1',
-      targetPlannerChannelId: null,
-      sourceMessageIds: [41, 42],
-      title: 'M4 Shared DTOs',
-      backgroundGoal: 'Define channel DTOs and events.',
-      agreedDecisions: ['Use discriminated unions'],
-      excludedScope: [],
-      relatedCodePaths: ['packages/shared/src/api/channels.ts'],
-      status: 'draft' as const,
-      createdAt: now,
-      updatedAt: now,
-    };
-    const handedOffCard = {
-      ...card,
-      status: 'handed_off' as const,
-      targetPlannerChannelId: 'ch_planner_1',
     };
 
     const events: unknown[] = [
@@ -780,10 +756,10 @@ describe('W2-M4 Domain Event discriminated union contracts', () => {
           tier: 'L1',
           decision: {
             nextSpeakerIds: ['agent_1'],
-            shouldPauseForUser: false,
+            target: 'agent_1',
+            confidence: 'high',
             reason: 'Architect has context.',
           },
-          autoTurnsRemaining: 4,
         },
       },
       {
@@ -798,7 +774,6 @@ describe('W2-M4 Domain Event discriminated union contracts', () => {
           messageId: null,
           error: null,
           failureReason: null,
-          autoTurnsRemaining: 4,
         },
       },
       {
@@ -806,32 +781,6 @@ describe('W2-M4 Domain Event discriminated union contracts', () => {
         payload: {
           channelId: 'ch_group_1',
           state: 'idle',
-          autoTurnsRemaining: 0,
-        },
-      },
-      {
-        event_type: 'group.paused_for_user',
-        payload: {
-          channelId: 'ch_group_1',
-          reason: 'Auto-turn limit reached.',
-          autoTurnsRemaining: 0,
-        },
-      },
-      {
-        event_type: 'group.resumed',
-        payload: {
-          channelId: 'ch_group_1',
-          autoTurnsRemaining: 5,
-        },
-      },
-      { event_type: 'requirement_card.created', payload: { card } },
-      { event_type: 'requirement_card.updated', payload: { card } },
-      {
-        event_type: 'requirement_card.handed_off',
-        payload: {
-          card: handedOffCard,
-          targetPlannerChannelId: 'ch_planner_1',
-          handoffMessageId: 100,
         },
       },
     ];
@@ -854,7 +803,7 @@ describe('W2-M4 Domain Event discriminated union contracts', () => {
       });
       assert.equal(envelope.event_type, parsed.event_type);
     }
-    assert.equal(seen.size, 14);
+    assert.equal(seen.size, 9);
 
     // Rejects invalid tiers, states, messageIds, and mismatched payloads
     for (const badEvent of [
@@ -864,8 +813,7 @@ describe('W2-M4 Domain Event discriminated union contracts', () => {
         payload: {
           channelId: 'ch_group_1',
           tier: 'L3',
-          decision: { nextSpeakerIds: [], shouldPauseForUser: true, reason: 'bad' },
-          autoTurnsRemaining: 0,
+          decision: { nextSpeakerIds: [], reason: 'bad' },
         },
       },
       {
@@ -873,7 +821,6 @@ describe('W2-M4 Domain Event discriminated union contracts', () => {
         payload: {
           channelId: 'ch_group_1',
           state: 'queued',
-          autoTurnsRemaining: 1,
         },
       },
       {
@@ -882,15 +829,6 @@ describe('W2-M4 Domain Event discriminated union contracts', () => {
           channelId: 'ch_group_1',
           state: 'completed',
           messageId: 0,
-          autoTurnsRemaining: 1,
-        },
-      },
-      {
-        event_type: 'requirement_card.handed_off',
-        payload: {
-          card: handedOffCard,
-          targetPlannerChannelId: 'ch_planner_1',
-          handoffMessageId: 0,
         },
       },
       {
@@ -1198,8 +1136,8 @@ describe('W2-M5 Domain Event discriminated union contracts', () => {
 });
 
 describe('v4 Domain Event discriminated union contracts', () => {
-  it('parses and narrows all 7 v4 domain event types, DOMAIN_EVENT_PAYLOAD_SCHEMAS, DomainEventSchema, and EventEnvelope compatibility', () => {
-    assert.equal(V4_DOMAIN_EVENT_TYPES.length, 7);
+  it('parses and narrows all 3 v4 domain event types, DOMAIN_EVENT_PAYLOAD_SCHEMAS, DomainEventSchema, and EventEnvelope compatibility', () => {
+    assert.equal(V4_DOMAIN_EVENT_TYPES.length, 3);
     for (const t of V4_DOMAIN_EVENT_TYPES) {
       assert.equal(V4DomainEventTypeSchema.parse(t), t);
       assert.equal(DomainEventTypeSchema.parse(t), t);
@@ -1207,49 +1145,6 @@ describe('v4 Domain Event discriminated union contracts', () => {
     }
 
     const now = '2026-12-04T09:00:00.000Z';
-    const receipt = {
-      runId: 'run_1',
-      workspaceId: 'ws_1',
-      channelId: 'ch_1',
-      roleId: 'preset_main_planner',
-      adapterId: 'claude-code' as const,
-      model: 'claude-sonnet-4-5',
-      effort: 'high' as const,
-      isolationMode: 'worktree' as const,
-      overlayDir: 'C:\\state\\sessions\\ses_1',
-      claudeConfigDir: 'C:\\state\\sessions\\ses_1\\claude-config',
-      scenarioProfileId: null,
-      memoryBlocks: [
-        {
-          blockId: 'mem_1',
-          name: 'repo-rules',
-          title: 'Repo Rules',
-          bytes: 256,
-          status: 'injected' as const,
-        },
-      ],
-      skills: [
-        {
-          skillId: 'sk_1',
-          name: 'tdd',
-          status: 'verified_used' as const,
-          verifiedAt: now,
-        },
-      ],
-      mcps: [
-        {
-          mcpServerId: 'mcp_1',
-          name: 'github',
-          enabledTools: ['get_issue'],
-          status: 'mounted' as const,
-          verifiedAt: null,
-        },
-      ],
-      worktreePath: 'D:\\state\\worktrees\\wt_1',
-      snapshotId: null,
-      generatedAt: now,
-      updatedAt: now,
-    };
 
     const events: unknown[] = [
       {
@@ -1269,42 +1164,6 @@ describe('v4 Domain Event discriminated union contracts', () => {
           channelId: 'ch_1',
           queuedCount: 2,
           queuedRunIds: ['run_2', 'run_3'],
-        },
-      },
-      {
-        event_type: 'rfc.consensus_locked',
-        payload: {
-          workspaceId: 'ws_1',
-          channelId: 'ch_rfc_1',
-          requirementCardId: 'card_1',
-          rfcRule: 'debate',
-          summary: 'Agreed on v4 unified workbench contracts.',
-        },
-      },
-      {
-        event_type: 'context.receipt_updated',
-        payload: {
-          workspaceId: 'ws_1',
-          channelId: 'ch_1',
-          runId: 'run_1',
-          receipt,
-        },
-      },
-      {
-        event_type: 'native_session.indexed',
-        payload: {
-          source: 'cursor',
-          upsertedCount: 5,
-          removedCount: 1,
-        },
-      },
-      {
-        event_type: 'asset.sync_status_changed',
-        payload: {
-          assetKind: 'skill',
-          assetId: 'sk_1',
-          targetCli: 'antigravity',
-          status: 'synced',
         },
       },
       {
@@ -1338,28 +1197,10 @@ describe('v4 Domain Event discriminated union contracts', () => {
       });
       assert.equal(envelope.event_type, parsed.event_type);
     }
-    assert.equal(seen.size, 7);
+    assert.equal(seen.size, 3);
 
-    // Rejects invalid RFC rule, native source, asset status, snapshot state, negative counts
+    // Rejects invalid snapshot state and negative counts
     for (const badEvent of [
-      {
-        event_type: 'rfc.consensus_locked',
-        payload: {
-          workspaceId: 'ws_1',
-          channelId: 'ch_rfc_1',
-          requirementCardId: 'card_1',
-          rfcRule: 'consensus',
-          summary: 'Invalid rfc rule',
-        },
-      },
-      {
-        event_type: 'native_session.indexed',
-        payload: {
-          source: 'vscode',
-          upsertedCount: 1,
-          removedCount: 0,
-        },
-      },
       {
         event_type: 'channel.queue_updated',
         payload: {
@@ -1367,15 +1208,6 @@ describe('v4 Domain Event discriminated union contracts', () => {
           channelId: 'ch_1',
           queuedCount: -1,
           queuedRunIds: [],
-        },
-      },
-      {
-        event_type: 'asset.sync_status_changed',
-        payload: {
-          assetKind: 'skill',
-          assetId: 'sk_1',
-          targetCli: 'cursor',
-          status: 'deleted',
         },
       },
       {

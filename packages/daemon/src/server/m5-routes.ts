@@ -6,8 +6,6 @@ import {
   DoctorReportSchema,
   DoctorScanRequestSchema,
   DriverRunDetailResponseSchema,
-  DriverRunReceiptResponseSchema,
-  EntityIdSchema,
   ListPermissionsQuerySchema,
   ListPermissionsResponseSchema,
   permissionDecisionToStatus,
@@ -24,8 +22,6 @@ import { SandboxError, type SandboxErrorCode } from '../sandbox/types.js';
 import type { CodexQuotaClient } from '../doctor/codex-quota-client.js';
 import type { DoctorService } from '../doctor/doctor-service.js';
 import type { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
-import type { ProcessRunsRepository } from '../db/repositories/process-runs.js';
-import type { ReceiptTracker } from '../services/receipt-tracker.js';
 import type { DaemonRouteDefinition, DaemonRouteHandler } from './types.js';
 
 /**
@@ -37,14 +33,9 @@ export interface M5RouteDeps {
   readonly doctor: Pick<DoctorService, 'getCachedReport' | 'getOrScan' | 'scan'>;
   readonly runs: Pick<DriverRunService, 'abort' | 'create' | 'get' | 'listPermissions' | 'resolvePermission'> & {
     readonly getRuntimeSummary?: DriverRunService['getRuntimeSummary'];
-    readonly getContextReceipt?: DriverRunService['getContextReceipt'];
   };
   /** Must be constructed with `daemonToken` so `/mcp` rejects the master token with 403 and unknown tokens with 401. */
   readonly mcpServer: Pick<McpPermissionServer, 'handleNodeRequest'>;
-  /** Optional process runs repo for receipt fallback after restart. */
-  readonly processRunsRepo?: Pick<ProcessRunsRepository, 'findById'>;
-  /** Optional live receipt tracker for active runs. */
-  readonly receiptTracker?: Pick<ReceiptTracker, 'getActiveReceipt'>;
   /** Optional Codex quota client for `GET /api/runtime/status?refreshQuota=1`. */
   readonly quotaClient?: Pick<CodexQuotaClient, 'fetchQuota'>;
   /** Optional latest event sequence ID getter for `GET /api/runtime/status`. */
@@ -300,64 +291,7 @@ function buildGetDriverRunHandler(deps: M5RouteDeps): DaemonRouteHandler {
     if (detail === null) {
       throw new HttpRequestError(404, 'RUN_NOT_FOUND', `Unknown driver run "${runId}".`);
     }
-    const resolvedReceipt =
-      deps.receiptTracker?.getActiveReceipt(runId) ??
-      deps.runs.getContextReceipt?.(runId) ??
-      detail.contextReceipt ??
-      (detail.processRunId !== null
-        ? (deps.processRunsRepo?.findById(detail.processRunId)?.contextReceipt ?? null)
-        : null);
-    const enriched =
-      resolvedReceipt !== null && resolvedReceipt !== undefined
-        ? { ...detail, contextReceipt: resolvedReceipt }
-        : detail;
-    ctx.sendJson(200, DriverRunDetailResponseSchema.parse(enriched));
-  };
-}
-
-function buildGetDriverRunReceiptHandler(deps: M5RouteDeps): DaemonRouteHandler {
-  return (ctx) => {
-    const runId = ctx.params['runId'];
-    if (runId === undefined || runId.length === 0) {
-      throw new HttpRequestError(404, 'RUN_NOT_FOUND', 'Missing run id.');
-    }
-    const detail = deps.runs.get(runId);
-    if (detail !== null) {
-      const receipt =
-        deps.receiptTracker?.getActiveReceipt(runId) ??
-        deps.runs.getContextReceipt?.(runId) ??
-        detail.contextReceipt ??
-        (detail.processRunId !== null
-          ? (deps.processRunsRepo?.findById(detail.processRunId)?.contextReceipt ?? null)
-          : null) ??
-        null;
-      ctx.sendJson(
-        200,
-        DriverRunReceiptResponseSchema.parse({
-          runId,
-          processRunId: detail.processRunId,
-          receipt,
-        }),
-      );
-      return;
-    }
-
-    if (deps.processRunsRepo !== undefined && EntityIdSchema.safeParse(runId).success) {
-      const processRun = deps.processRunsRepo.findById(runId);
-      if (processRun !== null) {
-        ctx.sendJson(
-          200,
-          DriverRunReceiptResponseSchema.parse({
-            runId,
-            processRunId: processRun.id,
-            receipt: processRun.contextReceipt ?? null,
-          }),
-        );
-        return;
-      }
-    }
-
-    throw new HttpRequestError(404, 'RUN_NOT_FOUND', `Unknown driver run "${runId}".`);
+    ctx.sendJson(200, DriverRunDetailResponseSchema.parse(detail));
   };
 }
 
@@ -546,12 +480,6 @@ export function createM5Routes(deps: M5RouteDeps): DaemonRouteDefinition[] {
     { method: 'GET', path: '/api/runtime/status', auth: 'daemon_bearer', handler: buildRuntimeStatusHandler(deps) },
     { method: 'POST', path: '/api/driver-runs', auth: 'daemon_bearer', handler: buildCreateDriverRunHandler(deps) },
     { method: 'GET', path: '/api/driver-runs/:runId', auth: 'daemon_bearer', handler: buildGetDriverRunHandler(deps) },
-    {
-      method: 'GET',
-      path: '/api/driver-runs/:runId/receipt',
-      auth: 'daemon_bearer',
-      handler: buildGetDriverRunReceiptHandler(deps),
-    },
     {
       method: 'POST',
       path: '/api/driver-runs/:runId/abort',

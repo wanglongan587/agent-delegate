@@ -12,6 +12,8 @@ import {
   type DiffScope,
   type DiffUndoResponse,
   DiffUndoResponseSchema,
+  type DiscardChannelWorktreeResponse,
+  DiscardChannelWorktreeResponseSchema,
   EntityIdSchema,
   type ExecutionPlan,
   type GetWorkspaceDiffQuery,
@@ -2314,6 +2316,104 @@ export class DiffRevertService {
       prNumber: null,
       cleanedWorktreePaths: [],
       snapshotId: confirmedSnap.id,
+      diff,
+    });
+  }
+
+  async discardChannelWorktree(
+    channelId: string,
+    opts?: {
+      readonly onBeforeDiscard?: (workspaceId: string, channelId: string) => Promise<void> | void;
+    },
+  ): Promise<DiscardChannelWorktreeResponse> {
+    const validChannelId = EntityIdSchema.safeParse(channelId);
+    if (!validChannelId.success) {
+      throw new DaemonServiceError(400, 'INVALID_ID', `Invalid channel id "${channelId}".`, {
+        details: validChannelId.error.issues,
+      });
+    }
+    if (this.channelsRepo === undefined) {
+      throw new DaemonServiceError(
+        500,
+        'CHANNELS_REPO_MISSING',
+        'ChannelsRepository is not configured.',
+      );
+    }
+    const channel = this.channelsRepo.findById(validChannelId.data);
+    if (channel === null) {
+      throw new DaemonServiceError(
+        404,
+        'CHANNEL_NOT_FOUND',
+        `Channel "${validChannelId.data}" not found.`,
+      );
+    }
+    if (channel.type !== 'planner' || channel.isolationMode !== 'worktree') {
+      throw new DaemonServiceError(
+        400,
+        'INVALID_CHANNEL_MODE',
+        `Channel "${channel.id}" is not a worktree channel.`,
+      );
+    }
+    const ws = this.requireWorkspace(channel.workspaceId);
+    if (ws.kind !== 'git' || ws.repoPath === null) {
+      throw new DaemonServiceError(
+        400,
+        'NOT_GIT_BOUND',
+        `Workspace "${ws.id}" is not bound to a Git repository.`,
+      );
+    }
+    if (this.isRunActiveForWorkspace?.(ws.id) === true) {
+      throw new DaemonServiceError(
+        409,
+        'ACTIVE_RUN_IN_PROGRESS',
+        `Workspace "${ws.id}" has an active run in progress; wait for completion before discarding worktree changes.`,
+      );
+    }
+    const directWorktree = this.resolveDirectWorktreeSnapshot(ws, channel.id);
+    if (directWorktree === null || !fs.existsSync(directWorktree.worktreePath)) {
+      throw new DaemonServiceError(
+        409,
+        'WORKTREE_NOT_ON_DISK',
+        `Channel "${channel.id}" does not have an active worktree on disk.`,
+      );
+    }
+
+    if (opts?.onBeforeDiscard !== undefined) {
+      await opts.onBeforeDiscard(ws.id, channel.id);
+    }
+
+    await this.worktreeManager.runGitOrThrow(directWorktree.worktreePath, [
+      'reset',
+      '--hard',
+      directWorktree.baseCommit,
+    ]);
+    await this.worktreeManager.runGitOrThrow(directWorktree.worktreePath, ['clean', '-fd']);
+    await this.worktreeManager.runGit(ws.repoPath, [
+      'update-ref',
+      `refs/delegate/channels/${channel.id}`,
+      directWorktree.baseCommit,
+    ]);
+
+    if (this.worktreeSnapshotService !== undefined) {
+      this.worktreeSnapshotService.registerOrTouchWorktreeSnapshot({
+        workspaceId: ws.id,
+        channelId: channel.id,
+        worktreePath: directWorktree.worktreePath,
+        baseCommit: directWorktree.baseCommit,
+        headCommit: directWorktree.baseCommit,
+        branchName: directWorktree.branchName,
+        state: 'active',
+      });
+    }
+
+    this.clearAllDiffMarksForWorkspace(ws.id);
+    const diff = await this.getScopedDiff(ws.id, {
+      scope: 'working_tree',
+      channelId: channel.id,
+    });
+
+    return DiscardChannelWorktreeResponseSchema.parse({
+      discarded: true,
       diff,
     });
   }

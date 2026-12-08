@@ -14,19 +14,10 @@ import type {
   DriversModelsResponse,
   EventEnvelope,
   ExecutionPlan,
-  ForkNativeSessionResponse,
-  GetNativeSessionTranscriptResponse,
-  HandoffNativeSessionResponse,
-  ListNativeSessionsResponse,
   Message,
-  NativeSessionScanRootsConfig,
-  NativeSessionSummary,
   PlanDetailResponse,
-  ReindexNativeSessionsResponse,
-  RequirementCard,
   RestoreWorktreeSnapshotResponse,
   RosterAgent,
-  ScenarioProfile,
   ScopedDiffResponse,
   SilentGitInitResponse,
   Skill,
@@ -69,12 +60,6 @@ import {
   useAppStore,
 } from './client/stores/app-store.js';
 import { createChatStore } from './client/stores/chat-store.js';
-import {
-  createNativeSessionStore,
-  makeBriefingKey,
-  makeTranscriptKey,
-  useNativeSessionStore,
-} from './client/stores/native-session-store.js';
 import { createPlanStore } from './client/stores/plan-store.js';
 import { App } from './client/App.js';
 
@@ -230,14 +215,13 @@ describe('ApiClient REST contracts and error handling', () => {
     await client.syncWorkspaceMemory('ws_1', { direction: 'from_repo', repoDocPath: 'SPEC.md' });
     await client.initPresets({ forceRefreshAdapters: true });
     await client.listChannels('ws_1', { type: 'group' });
-    await client.postDirectorInstruction('ch_1', { content: 'Focus on tests', triggerTurnLoop: true });
     await client.getSubtaskLogs('st_1', { tailLines: 100 });
     await client.resolvePermission('perm_1', { decision: 'allow_once' });
 
     assert.equal(calls[0]?.auth, 'Bearer tok_api');
     assert.equal(calls[1]?.url, 'http://127.0.0.1:4123/api/runtime/status?refreshQuota=1');
     assert.equal(calls[2]?.url, 'http://127.0.0.1:4123/api/events?after_seq=10&limit=500');
-    assert.equal(calls[9]?.url, 'http://127.0.0.1:4123/api/subtasks/st_1/logs?tailLines=100');
+    assert.equal(calls[8]?.url, 'http://127.0.0.1:4123/api/subtasks/st_1/logs?tailLines=100');
 
     await assert.rejects(
       () => client.approvePlan('plan_dirty'),
@@ -1064,12 +1048,6 @@ describe('Zustand stores (app-store, chat-store, plan-store)', () => {
     });
 
     const chatStore = createChatStore({ getApiClient: () => api });
-    const card = await chatStore.getState().extractRequirementCard('ch_group');
-    assert.equal(card.id, 'card_1');
-
-    const handoff = await chatStore.getState().handoffRequirementCard('card_1');
-    assert.equal(handoff.card.status, 'handed_off');
-    assert.equal(handoff.plannerChannel.id, 'ch_planner_auto');
 
     // Live stream delta + inspectedFiles + pause/resume events
     chatStore.getState().handleDomainEvent(
@@ -1422,8 +1400,6 @@ describe('Zustand stores (app-store, chat-store, plan-store)', () => {
     await appStore.getState().createRosterAgent({ displayName: 'Architect', adapterId: 'claude-code' });
     await appStore.getState().updateRosterAgent('ag_1', { enabled: false });
     assert.equal(appStore.getState().rosterAgents[0]?.enabled, false);
-    await appStore.getState().saveAgentMemo('ag_1', { contentMarkdown: 'Prefers concise diffs' });
-    assert.equal(appStore.getState().agentMemos['ag_1']?.contentMarkdown, 'Prefers concise diffs');
 
     await appStore.getState().createSkill({ name: 'tdd', contentMarkdown: '# TDD' });
     await appStore.getState().scanLocalSkills();
@@ -1465,19 +1441,13 @@ describe('Zustand stores (app-store, chat-store, plan-store)', () => {
       type: 'group',
       title: 'Design Arena',
       pinned: false,
-      activeScenarioId: null,
       isolationMode: 'worktree',
-      rfcRule: 'debate',
+      defaultResponderMode: 'auto',
+      defaultResponderMemberId: null,
       defaultRoleId: null,
       sessionModelOverride: null,
       sessionEffortOverride: null,
       autoApprovePlans: false,
-      roomMode: 'debate',
-      scenarioPrompt: 'Debate API shape',
-      maxAutoTurns: 5,
-      autoTurnsRemaining: 5,
-      isPausedForUser: false,
-      templateId: null,
       createdAt: '2026-11-30T00:00:00.000Z',
       updatedAt: '2026-11-30T00:00:00.000Z',
     };
@@ -1485,7 +1455,6 @@ describe('Zustand stores (app-store, chat-store, plan-store)', () => {
       channelId: 'ch_1',
       rosterAgentId: 'ag_1',
       roleInRoom: 'Reviewer',
-      stanceRole: null,
       addedAt: '2026-11-30T00:00:00.000Z',
     };
     const msg: Message = {
@@ -1508,24 +1477,10 @@ describe('Zustand stores (app-store, chat-store, plan-store)', () => {
     chatStore.getState().handleDomainEvent(makeEnvelope(1, 'channel.created', { channel }));
     chatStore.getState().handleDomainEvent(makeEnvelope(2, 'channel.member_added', { member }));
     chatStore.getState().handleDomainEvent(makeEnvelope(3, 'message.created', { message: msg }));
-    chatStore.getState().handleDomainEvent(
-      makeEnvelope(4, 'group.paused_for_user', {
-        channelId: 'ch_1',
-        reason: 'Max auto turns reached',
-        autoTurnsRemaining: 0,
-      }),
-    );
 
-    const pausedRoom = chatStore.getState().channelsByWorkspace['ws_1']?.[0];
-    assert.equal(pausedRoom?.type === 'group' && pausedRoom.isPausedForUser, true);
+    assert.equal(chatStore.getState().channelsByWorkspace['ws_1']?.[0]?.id, 'ch_1');
     assert.equal(chatStore.getState().channelMembers['ch_1']?.length, 1);
     assert.equal(chatStore.getState().messagesByChannel['ch_1']?.length, 1);
-
-    chatStore.getState().handleDomainEvent(
-      makeEnvelope(5, 'group.resumed', { channelId: 'ch_1', autoTurnsRemaining: 5 }),
-    );
-    const resumedRoom = chatStore.getState().channelsByWorkspace['ws_1']?.[0];
-    assert.equal(resumedRoom?.type === 'group' && resumedRoom.isPausedForUser, false);
 
     // Plan & Subtask WS events
     const plan: ExecutionPlan = {
@@ -1654,125 +1609,6 @@ describe('Zustand stores (app-store, chat-store, plan-store)', () => {
     assert.equal(appStore.getState().notifications.length, 20);
     appStore.getState().reset();
     assert.equal(appStore.getState().notifications.length, 0);
-  });
-
-  it('chatStore creates a new planner channel when autoCreatePlannerChannel is true even if planners exist (AUD-P1-15)', async () => {
-    let createPayload: Record<string, unknown> | undefined;
-    let handoffPayload: Record<string, unknown> | undefined;
-    const existingPlanner: Channel = {
-      id: 'ch_planner_existing',
-      workspaceId: 'ws_1',
-      type: 'planner',
-      title: 'Planner 1',
-      pinned: false,
-      activeScenarioId: null,
-      isolationMode: 'worktree',
-      rfcRule: 'debate',
-      defaultRoleId: null,
-      sessionModelOverride: null,
-      sessionEffortOverride: null,
-      autoApprovePlans: false,
-      plannerAgentId: 'ag_1',
-      activePlanId: null,
-      createdAt: '2026-11-30T00:00:00.000Z',
-      updatedAt: '2026-11-30T00:00:00.000Z',
-    };
-    const newPlanner: Channel = {
-      id: 'ch_planner_2',
-      workspaceId: 'ws_1',
-      type: 'planner',
-      title: 'Planner 2',
-      pinned: false,
-      activeScenarioId: null,
-      isolationMode: 'worktree',
-      rfcRule: 'debate',
-      defaultRoleId: null,
-      sessionModelOverride: null,
-      sessionEffortOverride: null,
-      autoApprovePlans: false,
-      plannerAgentId: 'ag_fallback',
-      activePlanId: null,
-      createdAt: '2026-11-30T00:01:00.000Z',
-      updatedAt: '2026-11-30T00:01:00.000Z',
-    };
-
-    const api = new ApiClient({
-      baseUrl: 'http://127.0.0.1:4123',
-      getToken: () => 'tok_1',
-      fetchImpl: async (url, init) => {
-        const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : undefined;
-        if (url.endsWith('/api/workspaces/ws_1/channels') && init?.method === 'POST') {
-          createPayload = body;
-          return makeMockResponse(201, { channel: newPlanner });
-        }
-        if (url.endsWith('/api/requirement-cards/card_auto/handoff')) {
-          handoffPayload = body;
-          return makeMockResponse(200, {
-            card: {
-              id: 'card_auto',
-              workspaceId: 'ws_1',
-              sourceGroupRoomId: 'ch_group',
-              targetPlannerChannelId: 'ch_planner_2',
-              sourceMessageIds: [1],
-              title: 'Auto Card',
-              backgroundGoal: 'Test auto-create',
-              agreedDecisions: [],
-              excludedScope: [],
-              relatedCodePaths: [],
-              status: 'handed_off',
-              createdAt: '2026-11-30T00:00:00.000Z',
-              updatedAt: '2026-11-30T00:01:00.000Z',
-            },
-            plannerChannel: newPlanner,
-            handoffMessage: {
-              id: 11,
-              channelId: 'ch_planner_2',
-              senderType: 'system',
-              senderAgentId: null,
-              content: 'Handoff',
-              metadata: { requirementCardId: 'card_auto' },
-              createdAt: '2026-11-30T00:01:00.000Z',
-            },
-          });
-        }
-        return makeMockResponse(200, {});
-      },
-    });
-
-    const chatStore = createChatStore({ getApiClient: () => api });
-    chatStore.setState({
-      channelsByWorkspace: { ws_1: [existingPlanner] },
-      requirementCardsByWorkspace: {
-        ws_1: [
-          {
-            id: 'card_auto',
-            workspaceId: 'ws_1',
-            sourceGroupRoomId: 'ch_group',
-            targetPlannerChannelId: null,
-            sourceMessageIds: [1],
-            title: 'Auto Card',
-            backgroundGoal: 'Test auto-create',
-            agreedDecisions: [],
-            excludedScope: [],
-            relatedCodePaths: [],
-            status: 'confirmed',
-            createdAt: '2026-11-30T00:00:00.000Z',
-            updatedAt: '2026-11-30T00:00:00.000Z',
-          },
-        ],
-      },
-    });
-
-    const res = await chatStore.getState().handoffRequirementCard('card_auto', {
-      autoCreatePlannerChannel: true,
-      fallbackPlannerAgentId: 'ag_fallback',
-      startPlannerTurn: true,
-    });
-    assert.equal(createPayload?.['type'], 'planner');
-    assert.equal(createPayload?.['title'], '规划频道 2');
-    assert.equal(createPayload?.['plannerAgentId'], 'ag_fallback');
-    assert.equal(handoffPayload?.['targetPlannerChannelId'], 'ch_planner_2');
-    assert.equal(res.plannerChannel.id, 'ch_planner_2');
   });
 
   it('planStore handles createPlanPr({ cleanupWorktrees: true }), 409 WORKTREE_CLEANED, and loadPlanDetail without mutating selectedPlanId (AUD-P2-02, AUD-P2-08)', async () => {
@@ -1962,33 +1798,29 @@ describe('v4 Studio contracts (desktop-bridge, vocab, Tauri auth bypass, 3-state
     };
 
     const gitVocab = getVocab(gitWs);
-    assert.equal(gitVocab.isOffice, false);
     assert.equal(gitVocab.isVirtual, false);
-    assert.equal(gitVocab.threadsHeading, '开发对话');
-    assert.equal(gitVocab.paneTitle, '代码 Diff 审阅');
-    assert.equal(gitVocab.splitTabLabel, '审阅');
-    assert.equal(gitVocab.applyCta, 'Apply to main');
+    assert.equal(gitVocab.threadsHeading, '对话');
+    assert.equal(gitVocab.paneTitle, '代码变更');
+    assert.equal(gitVocab.splitTabLabel, '变更');
+    assert.equal(gitVocab.applyCta, '合入主分支');
     assert.equal(gitVocab.envMeta, 'develop');
 
-    const officeVocab = getVocab(folderWs);
-    assert.equal(officeVocab.isOffice, true);
-    assert.equal(officeVocab.isVirtual, false);
-    assert.equal(officeVocab.threadsHeading, '协同对话');
-    assert.equal(officeVocab.paneTitle, '文档修订对比');
-    assert.equal(officeVocab.splitTabLabel, '修订');
-    assert.equal(officeVocab.scopeLastTurn, '本轮修订');
-    assert.equal(officeVocab.scopeRolePrefix, '协作者: ');
-    assert.equal(officeVocab.scopeAllPlan, '全部修订');
-    assert.equal(officeVocab.scopeWorkingTree, '当前草稿');
-    assert.equal(officeVocab.viewUnified, '行内修订');
-    assert.equal(officeVocab.viewSplit, '双栏对照');
-    assert.equal(officeVocab.keepLabel, '保留');
-    assert.equal(officeVocab.revertLabel, '还原');
-    assert.equal(officeVocab.applyCta, '确认全部修订');
-    assert.equal(officeVocab.envMeta, '本地文档目录 · 原地读写');
+    const folderVocab = getVocab(folderWs);
+    assert.equal(folderVocab.isVirtual, false);
+    assert.equal(folderVocab.threadsHeading, '对话');
+    assert.equal(folderVocab.paneTitle, '代码变更');
+    assert.equal(folderVocab.splitTabLabel, '变更');
+    assert.equal(folderVocab.scopeLastTurn, '本轮变更');
+    assert.equal(folderVocab.scopeRolePrefix, '角色: ');
+    assert.equal(folderVocab.scopeAllPlan, '全部变更');
+    assert.equal(folderVocab.scopeWorkingTree, '工作区变更');
+    assert.equal(folderVocab.viewUnified, '统一视图');
+    assert.equal(folderVocab.viewSplit, '双栏对比');
+    assert.equal(folderVocab.revertLabel, '还原');
+    assert.equal(folderVocab.applyCta, '合入主分支');
+    assert.equal(folderVocab.envMeta, '本地目录');
 
     const virtualVocab = getVocab(virtualWs);
-    assert.equal(virtualVocab.isOffice, false);
     assert.equal(virtualVocab.isVirtual, true);
     assert.equal(virtualVocab.envMeta, '自由空间 · 无本地目录');
 
@@ -2287,16 +2119,16 @@ describe('v4 Studio contracts (desktop-bridge, vocab, Tauri auth bypass, 3-state
     Object.defineProperty(globalThis, 'localStorage', { value: win.localStorage, configurable: true });
 
     try {
-      const scenario1: ScenarioProfile = {
+      const scenario1 = {
         id: 'scenario_code_audit_fix',
         name: '代码审计与修复',
         description: 'Audit and fix',
         workspaceId: null,
-        preferredDomain: 'engineering',
+        preferredDomain: 'engineering' as const,
         defaultRoleId: 'preset_main_planner',
         modelOverride: null,
         effortOverride: null,
-        isolationMode: 'worktree',
+        isolationMode: 'worktree' as const,
         autoApprovePlans: false,
         roleSkillGrants: [],
         memoryBlockIds: [],
@@ -2339,9 +2171,7 @@ describe('v4 Studio contracts (desktop-bridge, vocab, Tauri auth bypass, 3-state
               type: 'planner',
               title: 'Doc Review',
               pinned: Boolean(body.pinned),
-              activeScenarioId: null,
               isolationMode: 'local',
-              rfcRule: 'debate',
               defaultRoleId: null,
               sessionModelOverride: null,
               sessionEffortOverride: null,
@@ -2397,10 +2227,7 @@ describe('v4 Studio contracts (desktop-bridge, vocab, Tauri auth bypass, 3-state
       appStore.getState().setDiffPaneWidth(900);
       assert.equal(appStore.getState().diffPaneWidth, 680);
 
-      // Scenarios, importWorkspace, toggleChannelPin
-      const scenarios = await appStore.getState().loadScenarios();
-      assert.equal(scenarios.length, 1);
-      assert.equal(appStore.getState().scenarios[0]?.id, 'scenario_code_audit_fix');
+      // importWorkspace, toggleChannelPin
 
       const imported = await appStore.getState().importWorkspace({ path: '/docs/Q4-PRD' });
       assert.equal(imported.kind, 'folder');
@@ -2466,7 +2293,7 @@ describe('v4 Studio contracts (desktop-bridge, vocab, Tauri auth bypass, 3-state
         },
       ],
     };
-    const rfcCard: RequirementCard = {
+    const rfcCard = {
       id: 'card_rfc_1',
       workspaceId: 'ws_1',
       sourceGroupRoomId: 'ch_rfc',
@@ -2477,7 +2304,7 @@ describe('v4 Studio contracts (desktop-bridge, vocab, Tauri auth bypass, 3-state
       agreedDecisions: ['Use Bearer headers'],
       excludedScope: ['OAuth UI'],
       relatedCodePaths: ['packages/web/src/client/lib/auth.ts'],
-      status: 'confirmed',
+      status: 'confirmed' as const,
       createdAt: '2026-12-05T00:00:00.000Z',
       updatedAt: '2026-12-05T00:00:00.000Z',
     };
@@ -2487,9 +2314,7 @@ describe('v4 Studio contracts (desktop-bridge, vocab, Tauri auth bypass, 3-state
       type: 'planner',
       title: 'Exec: Lock M2 Auth Spec',
       pinned: false,
-      activeScenarioId: 'sc_audit',
       isolationMode: 'worktree',
-      rfcRule: 'debate',
       defaultRoleId: 'ag_planner',
       sessionModelOverride: null,
       sessionEffortOverride: null,
@@ -2582,26 +2407,6 @@ describe('v4 Studio contracts (desktop-bridge, vocab, Tauri auth bypass, 3-state
     appStore.getState().setFocusedDiffFilePath('packages/web/src/client/App.tsx');
     assert.equal(appStore.getState().focusedDiffFilePath, 'packages/web/src/client/App.tsx');
 
-    appStore.getState().addComposerAnchor({
-      filePath: 'packages/web/src/client/App.tsx',
-      lineNo: 42,
-      comment: 'Extract helper',
-    });
-    // Duplicate anchor with same file/line/comment is deduplicated
-    appStore.getState().addComposerAnchor({
-      filePath: 'packages/web/src/client/App.tsx',
-      lineNo: 42,
-      comment: 'Extract helper',
-    });
-    assert.equal(appStore.getState().composerAnchors.length, 1);
-    const anchorId = appStore.getState().composerAnchors[0]?.id;
-    assert.ok(anchorId);
-    appStore.getState().removeComposerAnchor(anchorId);
-    assert.equal(appStore.getState().composerAnchors.length, 0);
-
-    appStore.getState().setDirectorMode(true);
-    assert.equal(appStore.getState().directorMode, true);
-
     const chatStore = createChatStore({ getApiClient: () => api });
     chatStore.setState({
       activeRunIdsByChannel: { ch_1: ['run_active_1'] },
@@ -2652,34 +2457,6 @@ describe('v4 Studio contracts (desktop-bridge, vocab, Tauri auth bypass, 3-state
     assert.equal(chatStore.getState().queuedCountByChannel['ch_1'], 0);
     assert.equal(chatStore.getState().activeRunIdsByChannel['ch_1']?.length, 0);
     assert.equal(chatStore.getState().liveStreamsByRunId['run_active_1']?.failureReason, 'aborted');
-
-    // RFC synthesize + WS rfc.consensus_locked + one-click createPlanFromRfc
-    const synthRes = await chatStore.getState().synthesizeRfc('ch_rfc', { lock: true });
-    assert.equal(synthRes.consensusLocked, true);
-    assert.equal(chatStore.getState().consensusCardByChannel['ch_rfc']?.id, 'card_rfc_1');
-
-    chatStore.getState().handleDomainEvent(
-      makeEnvelope(31, 'rfc.consensus_locked', {
-        workspaceId: 'ws_1',
-        channelId: 'ch_rfc_ws',
-        requirementCardId: 'card_rfc_1',
-        rfcRule: 'audit',
-        summary: 'Lock M2 Auth Spec',
-      }),
-    );
-    assert.equal(chatStore.getState().consensusCardByChannel['ch_rfc_ws']?.id, 'card_rfc_1');
-
-    const handoffRes = await chatStore.getState().createPlanFromRfc({
-      requirementCardId: 'card_rfc_1',
-      startPlannerTurn: true,
-    });
-    assert.equal(handoffRes.inheritedScenarioId, 'sc_audit');
-    assert.equal(handoffRes.plannerChannel.id, 'ch_from_rfc');
-    assert.equal(
-      chatStore.getState().consensusCardByChannel['ch_rfc']?.targetPlannerChannelId,
-      'ch_from_rfc',
-    );
-    assert.equal(chatStore.getState().messagesByChannel['ch_from_rfc']?.[0]?.id, 88);
 
     chatStore.getState().openSubtaskDrawer('st_99');
     assert.equal(chatStore.getState().subtaskDrawerId, 'st_99');
@@ -2979,17 +2756,10 @@ describe('v4 Studio contracts (desktop-bridge, vocab, Tauri auth bypass, 3-state
       diffPaneExplicitlyCollapsed: false,
     });
 
-    // 1. silentGitInit upgrades folder -> git, purges stale scoped diffs, and loads worktrees
+    // 1. loadWorkspaceDiff statOnly
     await appStore.getState().loadWorkspaceDiff('ws_m3', { scope: 'last_turn', statOnly: true });
     assert.ok(apiCalls.some((c) => c.url.includes('/api/workspaces/ws_m3/diff?scope=last_turn&statOnly=true')));
     assert.ok(appStore.getState().scopedDiffsByKey[makeScopedDiffKey('ws_m3', 'last_turn')]);
-
-    const initRes = await appStore.getState().silentGitInit('ws_m3', { defaultBranch: 'main' });
-    assert.equal(initRes.workspace.kind, 'git');
-    assert.equal(appStore.getState().workspaces[0]?.kind, 'git');
-    assert.equal(appStore.getState().scopedDiffsByKey[makeScopedDiffKey('ws_m3', 'last_turn')], undefined);
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    assert.equal(appStore.getState().worktreesByWorkspace['ws_m3']?.activeCount, 2);
 
     // 2. loadWorkspaceDiff with snapshotId sets activeDiffSnapshotId; setActiveDiffScope clears it
     await appStore.getState().loadWorkspaceDiff('ws_m3', {
@@ -3006,17 +2776,7 @@ describe('v4 Studio contracts (desktop-bridge, vocab, Tauri auth bypass, 3-state
     appStore.getState().setDiffViewMode('split');
     assert.equal(appStore.getState().diffViewMode, 'split');
 
-    // 3. markDiffDecision, revertDiff, undoDiff
-    await appStore.getState().markDiffDecision('ws_m3', {
-      diffScope: 'last_turn',
-      filePath: 'src/index.ts',
-      decision: 'kept',
-    });
-    assert.equal(
-      appStore.getState().scopedDiffsByKey[makeScopedDiffKey('ws_m3', 'last_turn')]?.files[0]?.fileDecision,
-      'kept',
-    );
-
+    // 3. revertDiff, undoDiff
     await appStore.getState().revertDiff('ws_m3', {
       diffScope: 'last_turn',
       filePath: 'src/index.ts',
@@ -3062,14 +2822,12 @@ describe('v4 Studio contracts (desktop-bridge, vocab, Tauri auth bypass, 3-state
     assert.equal(planStore.getState().plansByWorkspace['ws_m3']?.[0]?.status, 'merged');
     assert.equal(planStore.getState().plansByWorkspace['ws_m3']?.[0]?.integrationWorktreePath, null);
 
-    // 5. Worktree GC modal + restoreWorktreeSnapshot
-    appStore.getState().setWorktreeGcOpen(true);
-    assert.equal(appStore.getState().worktreeGcOpen, true);
+    // 5. restoreWorktreeSnapshot
     const restored = await appStore.getState().restoreWorktreeSnapshot('ws_m3', 'snap_1');
     assert.equal(restored.activeCount, 3);
     assert.equal(appStore.getState().worktreesByWorkspace['ws_m3']?.activeCount, 3);
 
-    // 6. WS events: workspace.files_changed & worktree.snapshot_updated
+    // 6. WS events: workspace.files_changed stays collapsed & worktree.snapshot_updated
     appStore.getState().handleDomainEvent(
       makeEnvelope(50, 'workspace.files_changed', {
         workspaceId: 'ws_m3',
@@ -3077,16 +2835,6 @@ describe('v4 Studio contracts (desktop-bridge, vocab, Tauri auth bypass, 3-state
       }),
     );
     await new Promise((resolve) => setTimeout(resolve, 10));
-    assert.equal(appStore.getState().diffPaneCollapsed, false);
-
-    // Explicit collapse prevents auto-expand on subsequent workspace.files_changed
-    appStore.getState().setDiffPaneCollapsed(true, { explicit: true });
-    appStore.getState().handleDomainEvent(
-      makeEnvelope(51, 'workspace.files_changed', {
-        workspaceId: 'ws_m3',
-        channelId: 'ch_m3',
-      }),
-    );
     assert.equal(appStore.getState().diffPaneCollapsed, true);
 
     appStore.getState().handleDomainEvent(
@@ -3099,524 +2847,6 @@ describe('v4 Studio contracts (desktop-bridge, vocab, Tauri auth bypass, 3-state
     );
     assert.equal(appStore.getState().worktreesByWorkspace['ws_m3']?.activeCount, 1);
     assert.equal(appStore.getState().worktreesByWorkspace['ws_m3']?.snapshots[0]?.state, 'pruned');
-  });
-
-  it('M4 ApiClient 8 native-session methods, createNativeSessionStore debounce/race-guards/reset, and appStore native_session.indexed WS refresh', async () => {
-    const apiCalls: Array<{ method: string; url: string; body?: unknown }> = [];
-
-    const makeSession = (
-      id: string,
-      overrides?: Partial<NativeSessionSummary>,
-    ): NativeSessionSummary => ({
-      id,
-      source: 'codex',
-      nativeSessionId: `native_${id}`,
-      title: `Session ${id}`,
-      cwd: 'D:\\repo\\app',
-      projectName: 'app',
-      branch: 'main',
-      model: 'gpt-5.3-codex',
-      turnCount: 4,
-      endReason: 'completed',
-      supportsNativeResume: true,
-      resumeDisabledReason: null,
-      transcriptExcerpt: 'excerpt',
-      filePath: `C:\\Users\\dev\\.codex\\sessions\\${id}.jsonl.zst`,
-      fileMtimeMs: 1700000000000,
-      indexedAt: '2026-12-05T10:00:00.000Z',
-      storageKind: 'jsonl_zst',
-      resumeCommandHint: `codex exec resume native_${id}`,
-      hasEncryptedReasoning: false,
-      compactionFilteredCount: 0,
-      hasBranching: false,
-      ...overrides,
-    });
-
-    const s1 = makeSession('ns_1');
-    const s2 = makeSession('ns_2', {
-      source: 'pi',
-      hasBranching: true,
-      storageKind: 'tree_jsonl',
-      resumeCommandHint: 'pi --session <cloned>',
-    });
-
-    const deferredListResolvers: Array<(res: ListNativeSessionsResponse) => void> = [];
-    const deferredTranscriptResolvers: Array<
-      (res: GetNativeSessionTranscriptResponse) => void
-    > = [];
-    let deferListCalls = false;
-    let deferTranscriptCalls = false;
-    let listCallCount = 0;
-
-    const api = new ApiClient({
-      baseUrl: 'http://127.0.0.1:4123',
-      getToken: () => 'tok_m4',
-      fetchImpl: async (url, init) => {
-        const method = init?.method ?? 'GET';
-        const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
-        apiCalls.push({ method, url, body });
-
-        if (url.includes('/api/native-sessions/reindex') && method === 'POST') {
-          const res: ReindexNativeSessionsResponse = {
-            upsertedCount: 2,
-            skippedCount: 1,
-            removedCount: 0,
-            totalIndexed: 2,
-            bySource: {
-              'claude-code': { discovered: 0, upserted: 0, skipped: 0, removed: 0 },
-              codex: { discovered: 2, upserted: 1, skipped: 1, removed: 0 },
-              opencode: { discovered: 0, upserted: 0, skipped: 0, removed: 0 },
-              pi: { discovered: 1, upserted: 1, skipped: 0, removed: 0 },
-              cursor: { discovered: 0, upserted: 0, skipped: 0, removed: 0 },
-              antigravity: { discovered: 0, upserted: 0, skipped: 0, removed: 0 },
-            },
-            diagnostics: [],
-            scannedAt: '2026-12-05T10:05:00.000Z',
-          };
-          return makeMockResponse(200, res);
-        }
-
-        if (url.includes('/api/native-sessions/scan-roots') && method === 'GET') {
-          const cfg: NativeSessionScanRootsConfig = {
-            includeDefaultWindowsRoots: true,
-            extraRoots: ['D:\\extra\\.claude'],
-          };
-          return makeMockResponse(200, cfg);
-        }
-
-        if (url.includes('/api/native-sessions/scan-roots') && method === 'PUT') {
-          const input = body as NativeSessionScanRootsConfig;
-          return makeMockResponse(200, input);
-        }
-
-        if (url.includes('/transcript')) {
-          if (deferTranscriptCalls) {
-            return new Promise<Response>((resolve) => {
-              deferredTranscriptResolvers.push((payload) => {
-                resolve(makeMockResponse(200, payload));
-              });
-            });
-          }
-          const res: GetNativeSessionTranscriptResponse = {
-            session: s2,
-            branches: [
-              { branchId: 'main', label: 'main', leafNodeId: 'n2', nodeCount: 2, isDefault: true },
-              {
-                branchId: 'alt',
-                label: '分支 2',
-                leafNodeId: 'n3',
-                nodeCount: 2,
-                isDefault: false,
-              },
-            ],
-            activeBranchId: 'main',
-            nodes: [
-              {
-                nodeId: 'n1',
-                parentNodeId: null,
-                role: 'user',
-                text: 'Inspect auth flow',
-                toolName: null,
-                toolCategory: null,
-                timestamp: '2026-12-05T10:00:00.000Z',
-                isBranchHead: false,
-                redactedZdr: false,
-                interrupted: false,
-              },
-            ],
-            redactedZdrCount: 0,
-            compactionFilteredCount: 0,
-            warnings: [],
-          };
-          return makeMockResponse(200, res);
-        }
-
-        if (url.includes('/briefing')) {
-          return makeMockResponse(200, {
-            briefing: {
-              sourceSessionId: 'ns_1',
-              source: 'codex',
-              title: 'Session ns_1',
-              goalSummary: 'Fix auth bug',
-              modifiedFiles: ['src/auth.ts'],
-              inspectedFiles: ['src/index.ts'],
-              keyConclusions: ['Fixed token check'],
-              stopReason: 'completed',
-              stopReasonDetail: null,
-              gitStatusHint: 'M src/auth.ts',
-              byteLength: 2300,
-              markdown: '# 跨工具会话交接简报\n' + 'x'.repeat(2260),
-              generatedAt: '2026-12-05T10:06:00.000Z',
-            },
-          });
-        }
-
-        if (url.includes('/fork') && method === 'POST') {
-          const res: ForkNativeSessionResponse = {
-            sourceSessionId: 'ns_1',
-            source: 'codex',
-            channel: {
-              id: 'ch_forked',
-              workspaceId: 'ws_1',
-              type: 'planner',
-              title: 'Fork: Session ns_1',
-              pinned: false,
-              activeScenarioId: null,
-              isolationMode: 'worktree',
-              rfcRule: 'debate',
-              defaultRoleId: 'ag_exec',
-              sessionModelOverride: null,
-              sessionEffortOverride: null,
-              autoApprovePlans: false,
-              plannerAgentId: null,
-              activePlanId: null,
-              createdAt: '2026-12-05T10:07:00.000Z',
-              updatedAt: '2026-12-05T10:07:00.000Z',
-            },
-            targetCwd: 'D:\\worktrees\\direct_ch_forked',
-            isolationMode: 'worktree',
-            adapterId: 'codex',
-            forkedNativeSessionId: 'native_ns_1_forked',
-            resumeCommand: 'codex exec resume native_ns_1',
-            launchedExternalApp: false,
-            runTriggered: false,
-            runId: null,
-          };
-          return makeMockResponse(200, res);
-        }
-
-        if (url.includes('/handoff') && method === 'POST') {
-          const res: HandoffNativeSessionResponse = {
-            channel: {
-              id: 'ch_handoff',
-              workspaceId: 'ws_1',
-              type: 'planner',
-              title: 'Handoff: Session ns_1',
-              pinned: false,
-              activeScenarioId: null,
-              isolationMode: 'worktree',
-              rfcRule: 'debate',
-              defaultRoleId: 'ag_planner',
-              sessionModelOverride: null,
-              sessionEffortOverride: null,
-              autoApprovePlans: false,
-              plannerAgentId: 'ag_planner',
-              activePlanId: null,
-              createdAt: '2026-12-05T10:08:00.000Z',
-              updatedAt: '2026-12-05T10:08:00.000Z',
-            },
-            message: {
-              id: 401,
-              channelId: 'ch_handoff',
-              senderType: 'user',
-              senderAgentId: null,
-              content: 'Briefing',
-              metadata: {},
-              createdAt: '2026-12-05T10:08:00.000Z',
-            },
-            briefing: {
-              sourceSessionId: 'ns_1',
-              source: 'codex',
-              title: 'Session ns_1',
-              goalSummary: 'Fix auth bug',
-              modifiedFiles: ['src/auth.ts'],
-              inspectedFiles: [],
-              keyConclusions: [],
-              stopReason: 'completed',
-              stopReasonDetail: null,
-              gitStatusHint: null,
-              byteLength: 2400,
-              markdown: '# Briefing',
-              generatedAt: '2026-12-05T10:08:00.000Z',
-            },
-            runTriggered: true,
-          };
-          return makeMockResponse(200, res);
-        }
-
-        if (url.includes('/api/native-sessions') && method === 'GET') {
-          listCallCount += 1;
-          if (deferListCalls) {
-            return new Promise<Response>((resolve) => {
-              deferredListResolvers.push((payload) => {
-                resolve(makeMockResponse(200, payload));
-              });
-            });
-          }
-          const res: ListNativeSessionsResponse = {
-            sessions: [s1, s2],
-            total: 2,
-            bySourceCount: {
-              'claude-code': 0,
-              codex: 1,
-              opencode: 0,
-              pi: 1,
-              cursor: 0,
-              antigravity: 0,
-            },
-            ftsReady: true,
-            lastScannedAt: '2026-12-05T10:05:00.000Z',
-          };
-          return makeMockResponse(200, res);
-        }
-
-        return makeMockResponse(200, {});
-      },
-    });
-
-    // 1. Verify all 8 ApiClient M4 endpoints
-    await api.listNativeSessions({
-      q: '鉴权',
-      source: 'codex',
-      endReason: 'interrupted',
-      limit: 25,
-      offset: 5,
-    });
-    await api.reindexNativeSessions({ sources: ['codex'], fullRescan: true });
-    await api.getNativeSessionTranscript('ns_2', { branchId: 'alt' });
-    await api.getNativeSessionBriefing('ns_1', { targetWorkspaceId: 'ws_1', branchId: 'main' });
-    await api.forkNativeSession('ns_1', { targetWorkspaceId: 'ws_1', isolationMode: 'worktree' });
-    await api.handoffNativeSession('ns_1', {
-      targetWorkspaceId: 'ws_1',
-      autoSend: true,
-    });
-    await api.getNativeSessionScanRoots();
-    await api.updateNativeSessionScanRoots({
-      includeDefaultWindowsRoots: false,
-      extraRoots: ['D:\\custom\\.pi'],
-    });
-
-    assert.ok(
-      apiCalls.some(
-        (c) =>
-          c.method === 'GET' &&
-          c.url.includes(
-            '/api/native-sessions?q=%E9%89%B4%E6%9D%83&source=codex&endReason=interrupted&limit=25&offset=5',
-          ),
-      ),
-    );
-    assert.ok(
-      apiCalls.some((c) => c.method === 'POST' && c.url.endsWith('/api/native-sessions/reindex')),
-    );
-    assert.ok(
-      apiCalls.some(
-        (c) =>
-          c.method === 'GET' &&
-          c.url.endsWith('/api/native-sessions/ns_2/transcript?branchId=alt'),
-      ),
-    );
-    assert.ok(
-      apiCalls.some(
-        (c) =>
-          c.method === 'GET' &&
-          c.url.endsWith('/api/native-sessions/ns_1/briefing?targetWorkspaceId=ws_1&branchId=main'),
-      ),
-    );
-    assert.ok(
-      apiCalls.some((c) => c.method === 'POST' && c.url.endsWith('/api/native-sessions/ns_1/fork')),
-    );
-    assert.ok(
-      apiCalls.some(
-        (c) => c.method === 'POST' && c.url.endsWith('/api/native-sessions/ns_1/handoff'),
-      ),
-    );
-    assert.ok(
-      apiCalls.some(
-        (c) => c.method === 'GET' && c.url.endsWith('/api/native-sessions/scan-roots'),
-      ),
-    );
-    assert.ok(
-      apiCalls.some(
-        (c) => c.method === 'PUT' && c.url.endsWith('/api/native-sessions/scan-roots'),
-      ),
-    );
-
-    // 2. Verify createNativeSessionStore search debounce, monotonic race guards, and reset()
-    const store = createNativeSessionStore({
-      getApiClient: () => api,
-      searchDebounceMs: 25,
-    });
-
-    const callsBeforeSearch = listCallCount;
-    store.getState().setSearchQuery('first');
-    assert.equal(store.getState().searchQuery, 'first');
-    store.getState().setSearchQuery('second');
-    assert.equal(store.getState().searchQuery, 'second');
-    assert.equal(listCallCount, callsBeforeSearch);
-
-    await new Promise((resolve) => setTimeout(resolve, 45));
-    assert.equal(listCallCount, callsBeforeSearch + 1);
-    assert.ok(apiCalls[apiCalls.length - 1]?.url.includes('q=second'));
-
-    // Monotonic listRequestSeq guard: out-of-order older response is discarded
-    deferListCalls = true;
-    const pListOld = store.getState().loadSessions({ q: 'stale_query' });
-    const pListNew = store.getState().loadSessions({ q: 'fresh_query' });
-    assert.equal(deferredListResolvers.length, 2);
-
-    deferredListResolvers[1]?.({
-      sessions: [s2],
-      total: 1,
-      bySourceCount: {
-        'claude-code': 0,
-        codex: 0,
-        opencode: 0,
-        pi: 1,
-        cursor: 0,
-        antigravity: 0,
-      },
-      ftsReady: true,
-      lastScannedAt: null,
-    });
-    await pListNew;
-    assert.deepEqual(
-      store.getState().sessions.map((s) => s.id),
-      ['ns_2'],
-    );
-
-    deferredListResolvers[0]?.({
-      sessions: [s1],
-      total: 1,
-      bySourceCount: {
-        'claude-code': 0,
-        codex: 1,
-        opencode: 0,
-        pi: 0,
-        cursor: 0,
-        antigravity: 0,
-      },
-      ftsReady: true,
-      lastScannedAt: null,
-    });
-    const staleResult = await pListOld;
-    assert.equal(staleResult, null);
-    assert.deepEqual(
-      store.getState().sessions.map((s) => s.id),
-      ['ns_2'],
-    );
-    deferListCalls = false;
-
-    // Monotonic transcriptRequestSeq guard: out-of-order older branch transcript is discarded
-    deferTranscriptCalls = true;
-    const pTrOld = store.getState().selectSession('ns_2', 'main');
-    const pTrNew = store.getState().selectSession('ns_2', 'alt');
-    assert.equal(deferredTranscriptResolvers.length, 2);
-
-    deferredTranscriptResolvers[1]?.({
-      session: s2,
-      branches: [
-        { branchId: 'main', label: 'main', leafNodeId: 'n2', nodeCount: 1, isDefault: true },
-        { branchId: 'alt', label: '分支 2', leafNodeId: 'n3', nodeCount: 1, isDefault: false },
-      ],
-      activeBranchId: 'alt',
-      nodes: [
-        {
-          nodeId: 'n3',
-          parentNodeId: null,
-          role: 'assistant',
-          text: 'Fresh alt branch',
-          toolName: null,
-          toolCategory: null,
-          timestamp: null,
-          isBranchHead: true,
-          redactedZdr: false,
-          interrupted: false,
-        },
-      ],
-      redactedZdrCount: 0,
-      compactionFilteredCount: 0,
-      warnings: [],
-    });
-    await pTrNew;
-    assert.equal(store.getState().selectedBranchBySessionId['ns_2'], 'alt');
-    assert.ok(store.getState().transcriptsByKey[makeTranscriptKey('ns_2', 'alt')]);
-
-    deferredTranscriptResolvers[0]?.({
-      session: s2,
-      branches: [],
-      activeBranchId: 'main',
-      nodes: [],
-      redactedZdrCount: 0,
-      compactionFilteredCount: 0,
-      warnings: [],
-    });
-    const staleTr = await pTrOld;
-    assert.equal(staleTr, null);
-    assert.equal(store.getState().transcriptsByKey[makeTranscriptKey('ns_2', 'main')], undefined);
-    deferTranscriptCalls = false;
-
-    // loadBriefing, scanRoots, and reset() canceling pending debounce timer
-    await store.getState().loadBriefing('ns_1', 'ws_1', 'main');
-    assert.ok(store.getState().briefingsByKey[makeBriefingKey('ns_1', 'ws_1', 'main')]);
-    await store.getState().loadScanRoots();
-    assert.deepEqual(store.getState().scanRootsConfig?.extraRoots, ['D:\\extra\\.claude']);
-
-    const callsBeforeReset = listCallCount;
-    store.getState().setSearchQuery('cancelled_by_reset');
-    store.getState().reset();
-    await new Promise((resolve) => setTimeout(resolve, 45));
-    assert.equal(listCallCount, callsBeforeReset);
-    assert.equal(store.getState().searchQuery, '');
-    assert.equal(store.getState().sessions.length, 0);
-
-    // 3. Verify appStore native_session.indexed WS event handling (stale-mark vs immediate refresh)
-    let indexedRefreshCount = 0;
-    const appStore = createAppStore({
-      getApiClient: () => api,
-      onNativeSessionsIndexed: () => {
-        indexedRefreshCount += 1;
-      },
-    });
-
-    // When activeView !== 'sessions', event marks stale without immediate refresh
-    assert.equal(appStore.getState().activeView, 'workspaces');
-    appStore.getState().handleDomainEvent(
-      makeEnvelope(60, 'native_session.indexed', {
-        source: 'codex',
-        upsertedCount: 2,
-        removedCount: 0,
-      }),
-    );
-    assert.equal(indexedRefreshCount, 0);
-
-    // Switching into 'sessions' triggers the deferred refresh once
-    appStore.getState().setActiveView('sessions');
-    assert.equal(indexedRefreshCount, 1);
-
-    // Re-entering 'sessions' when not stale does not redundantly trigger
-    appStore.getState().setActiveView('workspaces');
-    appStore.getState().setActiveView('sessions');
-    assert.equal(indexedRefreshCount, 1);
-
-    // While activeView === 'sessions', native_session.indexed refreshes immediately
-    appStore.getState().handleDomainEvent(
-      makeEnvelope(61, 'native_session.indexed', {
-        source: 'pi',
-        upsertedCount: 1,
-        removedCount: 0,
-      }),
-    );
-    assert.equal(indexedRefreshCount, 2);
-
-    // Verify shared useAppStore -> useNativeSessionStore integration
-    useAppStore.getState().reset();
-    useNativeSessionStore.getState().reset();
-    setSharedApiClient(api);
-    useAppStore.getState().setActiveView('sessions');
-    const callsBeforeSharedWs = listCallCount;
-    useAppStore.getState().handleDomainEvent(
-      makeEnvelope(62, 'native_session.indexed', {
-        source: 'codex',
-        upsertedCount: 1,
-        removedCount: 0,
-      }),
-    );
-    await new Promise((resolve) => setTimeout(resolve, 15));
-    assert.equal(listCallCount, callsBeforeSharedWs + 1);
-    assert.equal(useNativeSessionStore.getState().sessions.length, 2);
-    useNativeSessionStore.getState().reset();
-    useAppStore.getState().reset();
-    setSharedApiClient(null);
   });
 
   it('AD-04, AD-22, AD-28 (W03): reconciles stale runs on daemonInstanceId change, isolates per-channel drafts, and falls back to sibling channel on delete', async () => {
@@ -3683,9 +2913,7 @@ describe('v4 Studio contracts (desktop-bridge, vocab, Tauri auth bypass, 3-state
         type: 'planner',
         title,
         pinned: false,
-        activeScenarioId: null,
         isolationMode: 'worktree',
-        rfcRule: 'debate',
         defaultRoleId: null,
         sessionModelOverride: null,
         sessionEffortOverride: null,

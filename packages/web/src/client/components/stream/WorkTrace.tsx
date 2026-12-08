@@ -1,4 +1,4 @@
-import { FileText, FolderSearch } from 'lucide-react';
+import { FileDiff, FileText, FolderSearch } from 'lucide-react';
 import { type MouseEvent, type ReactElement, useEffect, useRef, useState } from 'react';
 
 export interface WorkTraceStep {
@@ -18,8 +18,10 @@ export interface WorkTraceProps {
   readonly steps?: readonly WorkTraceStep[];
   readonly thinkingText?: string | null;
   readonly inspectedFiles?: readonly string[];
+  readonly editedFiles?: readonly string[];
   readonly defaultOpen?: boolean;
   readonly onSelectInspectedFile?: (filePath: string) => void;
+  readonly onSelectEditedFile?: (filePath: string) => void;
 }
 
 export function WorkTrace({
@@ -32,8 +34,10 @@ export function WorkTrace({
   steps = [],
   thinkingText,
   inspectedFiles = [],
+  editedFiles = [],
   defaultOpen = false,
   onSelectInspectedFile,
+  onSelectEditedFile,
 }: WorkTraceProps): ReactElement | null {
   const [manualOpen, setManualOpen] = useState<boolean | null>(null);
   const prevTurnKeyRef = useRef(turnKey);
@@ -60,7 +64,8 @@ export function WorkTrace({
     hasPendingPermission ||
     steps.length > 0 ||
     trimmedThinking.length > 0 ||
-    inspectedFiles.length > 0;
+    inspectedFiles.length > 0 ||
+    editedFiles.length > 0;
 
   if (!hasContent) {
     return null;
@@ -174,10 +179,11 @@ export function WorkTrace({
 
         {inspectedFiles.length > 0 ? (
           <div className="stack-xs">
+            <div className="text-xs muted">查看/检索文件</div>
             {inspectedFiles.map((filePath) =>
               onSelectInspectedFile !== undefined ? (
                 <button
-                  key={filePath}
+                  key={`insp-${filePath}`}
                   type="button"
                   className="btn btn-ghost btn-sm row-xs inspected-file-row"
                   style={{ justifyContent: 'flex-start' }}
@@ -187,8 +193,33 @@ export function WorkTrace({
                   <span className="mono">{filePath}</span>
                 </button>
               ) : (
-                <div key={filePath} className="row-xs inspected-file-row">
+                <div key={`insp-${filePath}`} className="row-xs inspected-file-row">
                   <FileText size={14} strokeWidth={1.5} />
+                  <span className="mono">{filePath}</span>
+                </div>
+              ),
+            )}
+          </div>
+        ) : null}
+
+        {editedFiles.length > 0 ? (
+          <div className="stack-xs">
+            <div className="text-xs muted">正在修改文件</div>
+            {editedFiles.map((filePath) =>
+              onSelectEditedFile !== undefined ? (
+                <button
+                  key={`edit-${filePath}`}
+                  type="button"
+                  className="btn btn-ghost btn-sm row-xs inspected-file-row"
+                  style={{ justifyContent: 'flex-start' }}
+                  onClick={() => onSelectEditedFile(filePath)}
+                >
+                  <FileDiff size={14} strokeWidth={1.5} />
+                  <span className="mono">{filePath}</span>
+                </button>
+              ) : (
+                <div key={`edit-${filePath}`} className="row-xs inspected-file-row">
+                  <FileDiff size={14} strokeWidth={1.5} />
                   <span className="mono">{filePath}</span>
                 </div>
               ),

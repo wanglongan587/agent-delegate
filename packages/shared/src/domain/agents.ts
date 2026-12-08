@@ -45,7 +45,7 @@ export const RosterAgentSchema = z.object({
   avatar: NonEmptyStringSchema.nullable(),
   monogram: z.string().max(4).nullable().default(null),
   domain: AgentDomainSchema.default('engineering'),
-  canDelegate: z.boolean().default(false),
+  canDelegate: z.boolean().default(true),
   specialtySummary: z.string().default(''),
   adapterId: AdapterIdSchema,
   model: NonEmptyStringSchema.nullable(),

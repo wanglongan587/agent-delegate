@@ -3448,12 +3448,17 @@ function captureDirectorySnapshot(
   realCwd: string,
   maxFiles: number,
   maxDepth: number,
+  opts?: { readonly tolerateLimitExceeded?: boolean },
 ): Map<string, WorktreeEntryFingerprint> {
   const entries = new Map<string, WorktreeEntryFingerprint>();
+  const tolerateLimit = opts?.tolerateLimitExceeded === true;
   let fileCount = 0;
 
   const walk = (dir: string, relPrefix: string, depth: number): void => {
     if (depth > maxDepth) {
+      if (tolerateLimit) {
+        return;
+      }
       throw new SandboxError(
         'SNAPSHOT_LIMIT_EXCEEDED',
         `Directory snapshot exceeded maximum depth (${maxDepth}) in ${realCwd}.`,
@@ -3465,6 +3470,9 @@ function captureDirectorySnapshot(
     for (const dirent of dirents) {
       fileCount += 1;
       if (fileCount > maxFiles) {
+        if (tolerateLimit) {
+          return;
+        }
         throw new SandboxError(
           'SNAPSHOT_LIMIT_EXCEEDED',
           `Directory snapshot exceeded maximum entry limit (${maxFiles}) in ${realCwd}.`,
@@ -3979,6 +3987,7 @@ async function captureWorkspaceBaselineInternal(
   precomputedWorkspaceScan: NestedGitScanResult | undefined,
 ): Promise<WorkspaceBaseline> {
   const capturedAt = new Date().toISOString();
+  const skipNestedGitScan = opts?.skipNestedGitScan === true;
 
   if (cwd === undefined || cwd === null) {
     if (opts?.requireGitRepo === true) {
@@ -4003,6 +4012,7 @@ async function captureWorkspaceBaselineInternal(
       nestedGitEntries: new Map(),
       nestedGitScanTruncated: false,
       nestedGitNonNodeModulesTruncated: false,
+      skipNestedGitScan,
       directoryEntries: new Map(),
       capturedAt,
     };
@@ -4030,13 +4040,15 @@ async function captureWorkspaceBaselineInternal(
   // Native realpath on the ORIGINAL spelling: kernel component order (symlink expansion before
   // `..`), never a lexical collapse of the supplied root.
   const realCwd = fs.realpathSync.native(resolvedCwd);
-  const ancestorFifoHit = scanAncestorGitDiscoveryForBlockingEntries(realCwd);
-  if (ancestorFifoHit !== null) {
-    throw new SandboxError(
-      'GIT_COMMAND_FAILED',
-      formatGitBlockingHitMessage('Protected Git plumbing entry', ancestorFifoHit.path, ancestorFifoHit.kind),
-      { targetPath: realCwd },
-    );
+  if (!skipNestedGitScan) {
+    const ancestorFifoHit = scanAncestorGitDiscoveryForBlockingEntries(realCwd);
+    if (ancestorFifoHit !== null) {
+      throw new SandboxError(
+        'GIT_COMMAND_FAILED',
+        formatGitBlockingHitMessage('Protected Git plumbing entry', ancestorFifoHit.path, ancestorFifoHit.kind),
+        { targetPath: realCwd },
+      );
+    }
   }
 
   const insideCheck = await execGitRaw(realCwd, ['rev-parse', '--is-inside-work-tree']);
@@ -4055,42 +4067,56 @@ async function captureWorkspaceBaselineInternal(
         ? fs.realpathSync(path.resolve(realCwd, gitCommonDirRes.stdout.trim()))
         : gitDir;
 
-    // Defense-in-depth post-discovery GitDir check before running git status/for-each-ref.
-    const postDiscoveryHit = scanGitDirForBlockingEntries(
-      gitDir,
-      gitCommonDir !== gitDir ? gitCommonDir : null,
-      gitTopLevel,
-    );
-    if (postDiscoveryHit !== null) {
-      throw new SandboxError(
-        'GIT_COMMAND_FAILED',
-        formatGitBlockingHitMessage('Protected Git plumbing entry', postDiscoveryHit.path, postDiscoveryHit.kind),
-        { targetPath: gitTopLevel },
+    let nestedScan: {
+      readonly entries: Map<string, string>;
+      readonly truncated: boolean;
+      readonly nonNodeModulesTruncated: boolean;
+    };
+    if (skipNestedGitScan) {
+      nestedScan = {
+        entries: new Map(),
+        truncated: false,
+        nonNodeModulesTruncated: false,
+      };
+    } else {
+      // Defense-in-depth post-discovery GitDir check before running git status/for-each-ref.
+      const postDiscoveryHit = scanGitDirForBlockingEntries(
+        gitDir,
+        gitCommonDir !== gitDir ? gitCommonDir : null,
+        gitTopLevel,
       );
-    }
+      if (postDiscoveryHit !== null) {
+        throw new SandboxError(
+          'GIT_COMMAND_FAILED',
+          formatGitBlockingHitMessage('Protected Git plumbing entry', postDiscoveryHit.path, postDiscoveryHit.kind),
+          { targetPath: gitTopLevel },
+        );
+      }
 
-    // Single-pass workspace safety + nested `.git` BFS runs BEFORE `git status` (reused when precomputed).
-    const nestedScan =
-      precomputedWorkspaceScan !== undefined && precomputedWorkspaceScan.rootDir === gitTopLevel
-        ? precomputedWorkspaceScan
-        : scanNestedGitEntries(gitTopLevel, {
-            maxDirs: opts?.maxNestedGitScanDirs ?? DEFAULT_MAX_NESTED_GIT_SCAN_DIRS,
-            maxEntries: opts?.maxNestedGitScanEntries ?? DEFAULT_MAX_NESTED_GIT_SCAN_ENTRIES,
-            maxDepth: opts?.maxNestedGitScanDepth ?? DEFAULT_MAX_NESTED_GIT_SCAN_DEPTH,
-            checkBlockingGitEntries: true,
-            failFastOnBlocking: true,
-            realCwdForAncestorCheck: realCwd,
-            deferredTopLevelDirs: await collectGitIgnoredTopLevelDirs(gitTopLevel),
-          });
-    if (nestedScan.blockingEntries.length > 0) {
-      const first = nestedScan.blockingEntries[0]!;
-      throw new SandboxError(
-        'GIT_COMMAND_FAILED',
-        formatGitBlockingHitMessage('Workspace Git entry', first.path, first.kind),
-        { targetPath: gitTopLevel },
-      );
+      // Single-pass workspace safety + nested `.git` BFS runs BEFORE `git status` (reused when precomputed).
+      const computedScan =
+        precomputedWorkspaceScan !== undefined && precomputedWorkspaceScan.rootDir === gitTopLevel
+          ? precomputedWorkspaceScan
+          : scanNestedGitEntries(gitTopLevel, {
+              maxDirs: opts?.maxNestedGitScanDirs ?? DEFAULT_MAX_NESTED_GIT_SCAN_DIRS,
+              maxEntries: opts?.maxNestedGitScanEntries ?? DEFAULT_MAX_NESTED_GIT_SCAN_ENTRIES,
+              maxDepth: opts?.maxNestedGitScanDepth ?? DEFAULT_MAX_NESTED_GIT_SCAN_DEPTH,
+              checkBlockingGitEntries: true,
+              failFastOnBlocking: true,
+              realCwdForAncestorCheck: realCwd,
+              deferredTopLevelDirs: await collectGitIgnoredTopLevelDirs(gitTopLevel),
+            });
+      if (computedScan.blockingEntries.length > 0) {
+        const first = computedScan.blockingEntries[0]!;
+        throw new SandboxError(
+          'GIT_COMMAND_FAILED',
+          formatGitBlockingHitMessage('Workspace Git entry', first.path, first.kind),
+          { targetPath: gitTopLevel },
+        );
+      }
+      await assertWorkspaceSafetyScanComplete(computedScan, gitTopLevel, 'GIT_COMMAND_FAILED');
+      nestedScan = computedScan;
     }
-    await assertWorkspaceSafetyScanComplete(nestedScan, gitTopLevel, 'GIT_COMMAND_FAILED');
 
     const preOwnedByOtherCheckouts = collectOtherCheckoutBranchRefs(gitTopLevel, gitDir, gitCommonDir);
     const [headRes, statusStdout, forEachRefStdout] = await Promise.all([
@@ -4175,6 +4201,7 @@ async function captureWorkspaceBaselineInternal(
       nestedGitEntries: nestedScan.entries,
       nestedGitScanTruncated: nestedScan.truncated,
       nestedGitNonNodeModulesTruncated: nestedScan.nonNodeModulesTruncated,
+      skipNestedGitScan,
       directoryEntries: new Map(),
       capturedAt,
     };
@@ -4190,7 +4217,9 @@ async function captureWorkspaceBaselineInternal(
 
   const maxFiles = opts?.maxSnapshotFiles ?? DEFAULT_MAX_SNAPSHOT_FILES;
   const maxDepth = opts?.maxSnapshotDepth ?? DEFAULT_MAX_SNAPSHOT_DEPTH;
-  const directoryEntries = captureDirectorySnapshot(realCwd, maxFiles, maxDepth);
+  const directoryEntries = captureDirectorySnapshot(realCwd, maxFiles, maxDepth, {
+    tolerateLimitExceeded: skipNestedGitScan,
+  });
 
   return {
     mode: 'directory_snapshot',
@@ -4208,6 +4237,7 @@ async function captureWorkspaceBaselineInternal(
     nestedGitEntries: new Map(),
     nestedGitScanTruncated: false,
     nestedGitNonNodeModulesTruncated: false,
+    skipNestedGitScan,
     directoryEntries,
     capturedAt,
   };
@@ -4335,6 +4365,7 @@ export async function verifyAllowPaths(
   const maxNestedDirs = opts?.maxNestedGitScanDirs ?? DEFAULT_MAX_NESTED_GIT_SCAN_DIRS;
   const maxNestedEntries = opts?.maxNestedGitScanEntries ?? DEFAULT_MAX_NESTED_GIT_SCAN_ENTRIES;
   const maxNestedDepth = opts?.maxNestedGitScanDepth ?? DEFAULT_MAX_NESTED_GIT_SCAN_DEPTH;
+  const skipNestedGitScan = opts?.skipNestedGitScan === true || baseline.skipNestedGitScan === true;
 
   // Structural pre-`git` safety sweep (Steps 2a-2d): guarantees zero 15s FIFO hangs across
   // `.git/**`, config `[include]`/`[includeIf]`/`core.*`, `HEAD` symref chains, loose objects,
@@ -4357,6 +4388,7 @@ export async function verifyAllowPaths(
 
     // Step (2a): Subdir ancestor nested `.git` & bare-repo lookalike check.
     if (
+      !skipNestedGitScan &&
       realCheckCwd !== null &&
       baselineGitTopLevel !== null &&
       isStrictlyInside(baselineGitTopLevel, realCheckCwd)
@@ -4483,7 +4515,7 @@ export async function verifyAllowPaths(
     }
 
     // Step (2c): Complete structural non-blocking Git plumbing sweep.
-    if (baselineGitDir !== null) {
+    if (!skipNestedGitScan && baselineGitDir !== null) {
       const fifoHit = scanGitDirForBlockingEntries(
         baselineGitDir,
         baselineGitCommonDir ?? resolveOptionalGitCommonDir(baselineGitDir),
@@ -4510,7 +4542,7 @@ export async function verifyAllowPaths(
 
     // Step (2d): Single-pass pre-`git` working-tree safety & nested-`.git` BFS sweep
     // (reused directly inside `captureWorkspaceBaselineInternal` on clean runs -> zero double-scan).
-    if (withinBaselineTopLevel && baselineGitTopLevel !== null && rootDotGitNow !== null) {
+    if (!skipNestedGitScan && withinBaselineTopLevel && baselineGitTopLevel !== null && rootDotGitNow !== null) {
       const ignoredTopDirs = await collectGitIgnoredTopLevelDirs(baselineGitTopLevel);
       precomputedWorkspaceScan = scanNestedGitEntries(baselineGitTopLevel, {
         maxDirs: maxNestedDirs,
@@ -4575,6 +4607,7 @@ export async function verifyAllowPaths(
   const current = await captureWorkspaceBaselineInternal(
     cwd,
     {
+      ...(skipNestedGitScan ? { skipNestedGitScan: true } : {}),
       ...(opts?.requireGitRepo !== undefined ? { requireGitRepo: opts.requireGitRepo } : {}),
       ...(opts?.maxSnapshotFiles !== undefined ? { maxSnapshotFiles: opts.maxSnapshotFiles } : {}),
       ...(opts?.maxSnapshotDepth !== undefined ? { maxSnapshotDepth: opts.maxSnapshotDepth } : {}),
@@ -5068,7 +5101,7 @@ export async function verifyAllowPaths(
   }
 
   // Check 5 (3-Layer Nested `.git` Verification in Git Mode):
-  if (baseline.mode === 'git') {
+  if (baseline.mode === 'git' && !skipNestedGitScan) {
     const baselineNestedGit = baselineNestedGitEntries;
     const currentNestedGit = current.nestedGitEntries;
 

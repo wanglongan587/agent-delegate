@@ -5,7 +5,6 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import type { McpAssetServer } from '@agent-delegate/shared';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
@@ -13,7 +12,6 @@ import { EventBus } from '../bus/event-bus.js';
 import { initializeStateRoot } from '../config/index.js';
 import { SqliteStore } from '../db/sqlite-store.js';
 import { DaemonServer } from '../server/daemon-server.js';
-import { ReceiptTracker } from '../services/receipt-tracker.js';
 import {
   DELEGATE_RUN_TOKEN_HEADER,
   McpHubService,
@@ -22,6 +20,7 @@ import {
   ON_DEMAND_INVOKE_TOOL_NAME,
   ON_DEMAND_SEARCH_TOOL_NAME,
 } from './index.js';
+import type { McpAssetServer } from './types.js';
 
 function createTestServerConfig(
   overrides: Partial<McpAssetServer> & { id: string; name: string },
@@ -576,37 +575,6 @@ describe('McpHubService (M5-C)', () => {
     await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
     const addr = httpServer.address() as { port: number };
 
-    const tracker = new ReceiptTracker();
-    const nowIso = new Date().toISOString();
-    tracker.registerRun({
-      runId: 'run-ad01-hub',
-      workspaceId: 'ws_1',
-      channelId: 'ch_1',
-      roleId: 'role_1',
-      adapterId: 'claude-code',
-      model: 'claude-sonnet',
-      effort: 'medium',
-      isolationMode: 'local',
-      overlayDir: path.join(tmpDir, 'overlay-ad01'),
-      claudeConfigDir: null,
-      scenarioProfileId: 'scen_1',
-      memoryBlocks: [],
-      skills: [],
-      mcps: [
-        {
-          mcpServerId: serverAlpha.id,
-          name: 'alpha',
-          enabledTools: ['error_op', 'allowed_op'],
-          status: 'mounted',
-          verifiedAt: null,
-        },
-      ],
-      worktreePath: null,
-      snapshotId: null,
-      generatedAt: nowIso,
-      updatedAt: nowIso,
-    });
-
     const invokedEvents: McpHubToolInvokedEvent[] = [];
     const runToken = hub.issueRunToken({
       runId: 'run-ad01-hub',
@@ -621,25 +589,22 @@ describe('McpHubService (M5-C)', () => {
       ],
       onToolInvoked: (ev) => {
         invokedEvents.push(ev);
-        tracker.observeMcpHubInvocation(ev);
       },
     });
 
     try {
-      // 1. Eager mode upstream isError: true must NOT fire onToolInvoked or promote receipt
+      // 1. Eager mode upstream isError: true must NOT fire onToolInvoked
       const eagerClient = await connectHubClient(`http://127.0.0.1:${addr.port}/api/mcp/hub`, runToken);
       try {
         const errRes = await eagerClient.callTool({ name: 'alpha__error_op', arguments: {} });
         assert.equal(errRes.isError, true);
         assert.equal(extractFirstText(errRes), 'QA upstream failure');
         assert.equal(invokedEvents.length, 0);
-        assert.equal(tracker.getActiveReceipt('run-ad01-hub')?.mcps[0]?.status, 'mounted');
-        assert.equal(tracker.getActiveReceipt('run-ad01-hub')?.mcps[0]?.verifiedAt, null);
       } finally {
         await eagerClient.close();
       }
 
-      // 2. On-demand mode upstream isError: true must NOT fire onToolInvoked or promote receipt
+      // 2. On-demand mode upstream isError: true must NOT fire onToolInvoked
       const odClient = await connectHubClient(
         `http://127.0.0.1:${addr.port}/api/mcp/hub?tools=on_demand`,
         runToken,
@@ -651,32 +616,17 @@ describe('McpHubService (M5-C)', () => {
         });
         assert.equal(odErrRes.isError, true);
         assert.equal(invokedEvents.length, 0);
-        assert.equal(tracker.getActiveReceipt('run-ad01-hub')?.mcps[0]?.status, 'mounted');
 
-        // 3. Successful call after tool_call_started sets verifiedAt >= tool_call_started
+        // 3. Successful call fires onToolInvoked with invokedAt >= startedAt
         const startedAt = new Date().toISOString();
-        tracker.observeDriverEvent('run-ad01-hub', {
-          type: 'tool_call_started',
-          runId: 'run-ad01-hub',
-          sessionId: 'sess-ad01-hub',
-          timestamp: startedAt,
-          toolCallId: 'tc_hub_ok',
-          toolName: ON_DEMAND_INVOKE_TOOL_NAME,
-          category: 'mcp',
-          input: { serverName: 'alpha', toolName: 'allowed_op' },
-          rawPointer: { filePath: '/tmp/run.log', byteOffset: 0, byteLength: 5 },
-        });
-
         const okRes = await odClient.callTool({
           name: ON_DEMAND_INVOKE_TOOL_NAME,
           arguments: { serverName: 'alpha', toolName: 'allowed_op', arguments: { msg: 'pass' } },
         });
         assert.notEqual(okRes.isError, true);
         assert.equal(invokedEvents.length, 1);
-        const receiptMcp = tracker.getActiveReceipt('run-ad01-hub')?.mcps[0];
-        assert.equal(receiptMcp?.status, 'verified_used');
-        assert.ok(receiptMcp?.verifiedAt !== null && receiptMcp?.verifiedAt !== undefined);
-        assert.ok(Date.parse(receiptMcp.verifiedAt) >= Date.parse(startedAt));
+        assert.equal(invokedEvents[0]?.toolName, 'allowed_op');
+        assert.ok(Date.parse(invokedEvents[0]!.invokedAt) >= Date.parse(startedAt));
       } finally {
         await odClient.close();
       }

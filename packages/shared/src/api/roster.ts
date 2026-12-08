@@ -10,7 +10,6 @@ import {
   AgentDomainSchema,
   DEFAULT_TRUST_MODE,
   ReasoningEffortSchema,
-  RoomModeSchema,
   TrustModeSchema,
 } from '../domain/enums.js';
 import {
@@ -26,7 +25,7 @@ export const CreateRosterAgentRequestSchema = z.object({
   avatar: NonEmptyStringSchema.nullable().optional(),
   monogram: z.string().max(4).nullable().optional(),
   domain: AgentDomainSchema.optional(),
-  canDelegate: z.boolean().optional(),
+  canDelegate: z.boolean().default(true),
   specialtySummary: z.string().default(''),
   adapterId: AdapterIdSchema,
   model: NonEmptyStringSchema.nullable().optional(),
@@ -197,30 +196,6 @@ export const ImportLocalSkillsResponseSchema = z.object({
 });
 export type ImportLocalSkillsResponse = z.infer<typeof ImportLocalSkillsResponseSchema>;
 
-export const RoomTemplateRoleSlotSchema = z.object({
-  roleKey: NonEmptyStringSchema,
-  label: NonEmptyStringSchema,
-  roleInRoom: NonEmptyStringSchema,
-  specialtyHint: z.string(),
-});
-export type RoomTemplateRoleSlot = z.infer<typeof RoomTemplateRoleSlotSchema>;
-
-export const RoomTemplateSchema = z.object({
-  id: EntityIdSchema,
-  title: NonEmptyStringSchema,
-  description: NonEmptyStringSchema,
-  roomMode: RoomModeSchema,
-  scenarioPrompt: NonEmptyStringSchema,
-  maxAutoTurns: z.number().int().safe().min(1).max(50),
-  recommendedRoleSlots: z.array(RoomTemplateRoleSlotSchema),
-});
-export type RoomTemplate = z.infer<typeof RoomTemplateSchema>;
-
-export const ListRoomTemplatesResponseSchema = z.object({
-  templates: z.array(RoomTemplateSchema),
-});
-export type ListRoomTemplatesResponse = z.infer<typeof ListRoomTemplatesResponseSchema>;
-
 export const InitPresetsRequestSchema = z
   .object({
     forceRefreshAdapters: z.boolean().default(false),
@@ -237,6 +212,5 @@ export const InitPresetsResponseSchema = z.object({
   skippedAgentIds: z.array(EntityIdSchema),
   skills: z.array(SkillSchema),
   agents: z.array(RosterAgentSchema),
-  roomTemplates: z.array(RoomTemplateSchema),
 });
 export type InitPresetsResponse = z.infer<typeof InitPresetsResponseSchema>;

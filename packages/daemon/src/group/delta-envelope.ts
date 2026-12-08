@@ -9,8 +9,8 @@ import {
   type Message,
   type MessageMetadata,
   parseSafeNativeSessionId,
+  PositiveSafeIntSchema,
   type ReasoningEffort,
-  type RebuttalTarget,
   type RosterAgent,
   type SafeSessionId,
   SafeSessionIdSchema,
@@ -20,15 +20,11 @@ import {
 import { resolveSandboxDir, type StatePaths } from '../config/index.js';
 import type { MessagesRepository, RoomAgentSessionsRepository } from '../db/repositories/channels.js';
 import { extractToolTargets } from '../drivers/core/tool-categorizer.js';
-import type { McpHubService } from '../mcp-hub/index.js';
-import type { ScenarioAssembler } from '../overlay/index.js';
 import type { DriverRunCompletion, DriverRunService } from '../server/driver-run-service.js';
-import type { ReceiptTracker } from '../services/receipt-tracker.js';
 
 export interface GroupParticipant {
   readonly agent: RosterAgent;
   readonly roleInRoom: string | null;
-  readonly stanceRole?: string | null;
 }
 
 export type MentionableMember =
@@ -76,11 +72,14 @@ function isSafeMentionStartBoundary(content: string, atIndex: number): boolean {
   return !/[A-Za-z0-9_]/.test(prev);
 }
 
-function isSafeMentionEndBoundary(content: string, endIndex: number): boolean {
+function isSafeMentionEndBoundary(content: string, endIndex: number, matchedToken?: string): boolean {
   if (endIndex >= content.length) {
     return true;
   }
   const next = content[endIndex] ?? '';
+  if (matchedToken !== undefined && /\p{Script=Han}$/u.test(matchedToken) && /\p{Script=Han}/u.test(next)) {
+    return true;
+  }
   if (/[\p{L}\p{N}_-]/u.test(next)) {
     return false;
   }
@@ -91,6 +90,37 @@ function isSafeMentionEndBoundary(content: string, endIndex: number): boolean {
     }
   }
   return true;
+}
+
+const EVERYONE_MENTION_TOKENS = ['所有人', 'everyone'] as const;
+
+/**
+ * Detects `@所有人` or `@everyone` (case-insensitive) with safe start/end boundaries
+ * so email addresses and code identifiers (e.g. `foo@everyone.com`) are ignored.
+ */
+export function parseEveryoneMention(content: string): boolean {
+  if (content.length === 0) {
+    return false;
+  }
+  for (let i = 0; i < content.length; i += 1) {
+    if (content[i] !== '@') {
+      continue;
+    }
+    if (!isSafeMentionStartBoundary(content, i)) {
+      continue;
+    }
+    for (const token of EVERYONE_MENTION_TOKENS) {
+      const endIdx = i + 1 + token.length;
+      if (endIdx > content.length) {
+        continue;
+      }
+      const slice = content.slice(i + 1, endIdx).toLowerCase();
+      if (slice === token && isSafeMentionEndBoundary(content, endIdx, token)) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 /**
@@ -187,7 +217,7 @@ export function parseAgentMentions(
         continue;
       }
       const sliceLower = content.slice(i + 1, endIdx).toLowerCase();
-      if (sliceLower === cand.tokenLower && isSafeMentionEndBoundary(content, endIdx)) {
+      if (sliceLower === cand.tokenLower && isSafeMentionEndBoundary(content, endIdx, cand.tokenLower)) {
         pushUnique(cand.id);
         i = endIdx - 1;
         break;
@@ -330,53 +360,20 @@ export interface BuildRoomSystemInstructionsInput {
   readonly workspace: Workspace;
   readonly agent: RosterAgent;
   readonly roleInRoom: string | null;
-  readonly stanceRole?: string | null;
   readonly participants: readonly GroupParticipant[];
 }
 
-function getRoomModeDirective(roomMode: GroupRoom['roomMode']): string {
-  switch (roomMode) {
-    case 'consensus':
-      return 'Room mode is "consensus": collaborate constructively, surface key trade-offs, resolve disagreements, and converge on clear actionable decisions.';
-    case 'debate':
-      return 'Room mode is "debate": rigorously stress-test assumptions, edge cases, and failure modes; challenge weak claims with concrete evidence rather than agreeing prematurely.';
-    case 'roleplay':
-      return 'Room mode is "roleplay": stay strictly in your assigned persona, voice, and perspective; react authentically to participants and stage cues.';
-  }
-}
-
-function getRfcRuleDirective(rfcRule: GroupRoom['rfcRule']): string {
-  switch (rfcRule) {
-    case 'debate':
-      return 'RFC review rule is "debate": apply Red/Blue adversarial critique — challenge unstated assumptions, probe edge cases and failure modes, and explicitly rebut opposing claims.';
-    case 'audit':
-      return 'RFC review rule is "audit": apply strict boundary, security, and contract auditing — hunt regressions, concurrency hazards, missing validation guards, and compliance gaps.';
-    case 'roundtable':
-      return 'RFC review rule is "roundtable": apply multi-perspective collaborative synthesis — compare architectural and operational trade-offs across roles to reach clear consensus.';
-  }
-}
-
 /**
- * Builds `extraInstructions` for a GroupRoom member turn, injected into `<sandbox>/system-prompt.md`.
+ * Builds `extraInstructions` for an OpenMaus Group Chat member turn, injected into `<sandbox>/system-prompt.md`.
  */
 export function buildRoomSystemInstructions(input: BuildRoomSystemInstructionsInput): string[] {
-  const { room, workspace, agent, roleInRoom, stanceRole, participants } = input;
+  const { room, workspace, agent, roleInRoom, participants } = input;
   const instructions: string[] = [];
 
-  instructions.push(`You are participating in Group Room "${room.title}" (roomMode: ${room.roomMode}, rfcRule: ${room.rfcRule ?? 'debate'}).`);
-  instructions.push(getRoomModeDirective(room.roomMode));
-  instructions.push(getRfcRuleDirective(room.rfcRule ?? 'debate'));
-
-  if (room.scenarioPrompt !== null && room.scenarioPrompt.trim().length > 0) {
-    instructions.push(`Room scenario / background: ${room.scenarioPrompt.trim()}`);
-  }
+  instructions.push(`You are participating in Group Chat "${room.title}".`);
 
   if (roleInRoom !== null && roleInRoom.trim().length > 0) {
-    instructions.push(`Your assigned role in this room: ${roleInRoom.trim()}.`);
-  }
-
-  if (stanceRole !== undefined && stanceRole !== null && stanceRole.trim().length > 0) {
-    instructions.push(`Your RFC stance role: ${stanceRole.trim()}.`);
+    instructions.push(`Your assigned role in this group: ${roleInRoom.trim()}.`);
   }
 
   if (participants.length > 0) {
@@ -385,134 +382,32 @@ export function buildRoomSystemInstructions(input: BuildRoomSystemInstructionsIn
       if (p.roleInRoom !== null && p.roleInRoom.trim().length > 0) {
         parts.push(`role: ${p.roleInRoom.trim()}`);
       }
-      if (p.stanceRole !== undefined && p.stanceRole !== null && p.stanceRole.trim().length > 0) {
-        parts.push(`stance: ${p.stanceRole.trim()}`);
-      }
       if (p.agent.specialtySummary.trim().length > 0) {
         parts.push(`specialty: ${p.agent.specialtySummary.trim()}`);
       }
       return `${parts[0]} (${parts.slice(1).join('; ') || p.agent.id})`;
     });
-    instructions.push(`Room participants: ${rosterLines.join(' | ')}.`);
+    instructions.push(`Group members: ${rosterLines.join(' | ')}.`);
   }
 
   instructions.push(
-    'When challenging or responding to a specific earlier claim, cite it using [rebuttal:<AuthorName>|<short quote>] at the start of your response (or a standard blockquote "> @<AuthorName>: <short quote>").',
+    `Output ONLY your own single turn as "${agent.displayName}". NEVER impersonate or write dialogue for other members or [User].`,
   );
   instructions.push(
-    'Stage cues marked [🎬 Director] are out-of-character background shifts or steering instructions: adjust your stance and actions accordingly, and NEVER address or reply to [🎬 Director] as an in-room character.',
-  );
-  instructions.push(
-    `Output ONLY your own single turn as "${agent.displayName}". NEVER impersonate or write dialogue for other agents or [User].`,
+    'If you want a specific teammate in the group to follow up next, mention them explicitly using @MemberName (for example @"<Name>" or @<Name>). NEVER use @everyone or @所有人 in your reply.',
   );
 
   if (workspace.repoPath !== null) {
     instructions.push(
-      'Workspace boundary: this Group Room is strictly read-only. You may use read/search tools to inspect repository files, and must NEVER modify files, create commits, or execute mutating commands.',
+      `Shared workspace directory: ${workspace.repoPath}. You have normal read/write and tool execution access within this workspace; out-of-bounds operations require user permission approval.`,
     );
   } else {
     instructions.push(
-      'Workspace boundary: this is a strictly read-only, repo-less discussion space in toolless mode (no filesystem or shell tools available).',
+      'Workspace boundary: this is a virtual repo-less group chat in toolless mode (no filesystem or shell tools available).',
     );
   }
 
   return instructions;
-}
-
-export interface ParsedRebuttalOutput {
-  readonly cleanContent: string;
-  readonly rebuttalTarget?: RebuttalTarget;
-}
-
-function resolveRebuttalMessageId(
-  author: string,
-  quote: string,
-  recentMessages: readonly Message[],
-  agentNamesById: ReadonlyMap<string, string>,
-): number | undefined {
-  const authorLower = author.trim().toLowerCase();
-  const quoteLower = quote.trim().toLowerCase();
-  let fallbackAuthorMsgId: number | undefined;
-
-  for (let i = recentMessages.length - 1; i >= 0; i -= 1) {
-    const msg = recentMessages[i]!;
-    let senderName = '';
-    if (msg.senderType === 'agent' && msg.senderAgentId !== null) {
-      senderName = agentNamesById.get(msg.senderAgentId) ?? msg.senderAgentId;
-    } else if (msg.senderType === 'user') {
-      senderName = 'User';
-    } else {
-      continue;
-    }
-    const matchesAuthor =
-      senderName.trim().toLowerCase() === authorLower ||
-      (msg.senderAgentId !== null && msg.senderAgentId.trim().toLowerCase() === authorLower);
-    if (!matchesAuthor) {
-      continue;
-    }
-    if (fallbackAuthorMsgId === undefined) {
-      fallbackAuthorMsgId = msg.id;
-    }
-    if (quoteLower.length > 0 && msg.content.toLowerCase().includes(quoteLower)) {
-      return msg.id;
-    }
-  }
-  return fallbackAuthorMsgId;
-}
-
-/**
- * Extracts `[rebuttal:<author>|<quote>]` (stripping the machine tag from visible content) or a
- * leading `> @<author>: <quote>` blockquote (preserving it in visible content).
- */
-export function parseRebuttalFromOutput(
-  rawContent: string,
-  recentMessages: readonly Message[] = [],
-  agentNamesById: ReadonlyMap<string, string> = new Map(),
-): ParsedRebuttalOutput {
-  const trimmed = rawContent.trim();
-  if (trimmed.length === 0) {
-    return { cleanContent: trimmed };
-  }
-
-  const tagRegex = /\[rebuttal\s*:\s*([^|\]]+?)\s*\|\s*([^\]]+?)\s*\]/i;
-  const tagMatch = tagRegex.exec(trimmed);
-  if (tagMatch && tagMatch[1] && tagMatch[2]) {
-    const author = tagMatch[1].trim();
-    const quote = tagMatch[2].trim();
-    const stripped = trimmed
-      .replace(/\[rebuttal\s*:\s*[^|\]]+?\s*\|\s*[^\]]+?\s*\]\s*/gi, '')
-      .trim();
-    const messageId = resolveRebuttalMessageId(author, quote, recentMessages, agentNamesById);
-    return {
-      cleanContent: stripped.length > 0 ? stripped : trimmed,
-      rebuttalTarget: {
-        author,
-        quote,
-        ...(messageId !== undefined ? { messageId } : {}),
-      },
-    };
-  }
-
-  const quoteRegex = /^>\s*@(?:"([^"]+)"|([^:\n]+?))\s*:\s*(.+)$/m;
-  const firstLine = trimmed.split(/\r?\n/, 1)[0] ?? '';
-  const quoteMatch = quoteRegex.exec(firstLine);
-  if (quoteMatch) {
-    const author = (quoteMatch[1] ?? quoteMatch[2] ?? '').trim();
-    const quote = (quoteMatch[3] ?? '').trim();
-    if (author.length > 0 && quote.length > 0) {
-      const messageId = resolveRebuttalMessageId(author, quote, recentMessages, agentNamesById);
-      return {
-        cleanContent: trimmed,
-        rebuttalTarget: {
-          author,
-          quote,
-          ...(messageId !== undefined ? { messageId } : {}),
-        },
-      };
-    }
-  }
-
-  return { cleanContent: trimmed };
 }
 
 /**
@@ -542,8 +437,6 @@ export function buildDeltaTranscript(
         blocks.push(`[${getName(msg.senderAgentId)}]: ${msg.content}`);
         break;
       case 'director':
-        blocks.push(`[🎬 Director]: ${msg.content}`);
-        break;
       case 'system':
         blocks.push(`[System]: ${msg.content}`);
         break;
@@ -702,9 +595,6 @@ export interface DeltaEnvelopeRunnerOptions {
   readonly messagesRepo: MessagesRepository;
   readonly driverRunService: DriverRunService;
   readonly statePaths: StatePaths;
-  readonly scenarioAssembler?: ScenarioAssembler;
-  readonly receiptTracker?: ReceiptTracker;
-  readonly mcpHub?: Pick<McpHubService, 'reapSession' | 'reapWorktree'>;
   readonly isStoreOpen?: () => boolean;
 }
 
@@ -713,12 +603,12 @@ export interface DeltaEnvelopeTurnInput {
   readonly workspace: Workspace;
   readonly agent: RosterAgent;
   readonly roleInRoom: string | null;
-  readonly stanceRole?: string | null;
   readonly participants: readonly GroupParticipant[];
   readonly agentNamesById: ReadonlyMap<string, string>;
   readonly transientSkillIds?: readonly string[];
   readonly modelOverride?: string | null;
   readonly effortOverride?: ReasoningEffort | null;
+  readonly relayHop?: number;
   readonly onRunStarted?: (runId: string) => void;
   readonly timeoutMs?: number;
   readonly abortSignal?: AbortSignal;
@@ -760,9 +650,6 @@ export class DeltaEnvelopeRunner {
   private readonly messagesRepo: MessagesRepository;
   private readonly driverRunService: DriverRunService;
   private readonly statePaths: StatePaths;
-  private readonly scenarioAssembler: ScenarioAssembler | undefined;
-  private readonly receiptTracker: ReceiptTracker | undefined;
-  private readonly mcpHub: Pick<McpHubService, 'reapSession' | 'reapWorktree'> | undefined;
   private readonly isStoreOpen: () => boolean;
 
   constructor(options: DeltaEnvelopeRunnerOptions) {
@@ -770,9 +657,6 @@ export class DeltaEnvelopeRunner {
     this.messagesRepo = options.messagesRepo;
     this.driverRunService = options.driverRunService;
     this.statePaths = options.statePaths;
-    this.scenarioAssembler = options.scenarioAssembler;
-    this.receiptTracker = options.receiptTracker;
-    this.mcpHub = options.mcpHub;
     this.isStoreOpen = options.isStoreOpen ?? (() => true);
   }
 
@@ -807,6 +691,7 @@ export class DeltaEnvelopeRunner {
     effectiveModel: string | undefined,
     effectiveEffort: ReasoningEffort | undefined,
   ): Promise<{ completion: DriverRunCompletion | null; runId: string | null; startError: string | null }> {
+    const isRepoBound = input.workspace.repoPath !== null;
     let createdRunId: string;
     try {
       const created = await this.driverRunService.create(
@@ -816,26 +701,25 @@ export class DeltaEnvelopeRunner {
           rosterAgentId: input.agent.id,
           sessionId,
           prompt,
+          ...(isRepoBound && input.workspace.repoPath !== null ? { cwd: input.workspace.repoPath } : {}),
           ...(effectiveModel !== undefined ? { model: effectiveModel } : {}),
           ...(effectiveEffort !== undefined ? { effort: effectiveEffort } : {}),
           ...(input.transientSkillIds !== undefined && input.transientSkillIds.length > 0
             ? { skillIds: input.transientSkillIds }
             : {}),
           ...(resumeNativeSessionId !== undefined ? { resumeNativeSessionId } : {}),
-          readOnly: true,
-          workspaceBound: input.workspace.repoPath !== null,
-          disableAllTools: input.workspace.repoPath === null,
+          readOnly: !isRepoBound,
+          workspaceBound: isRepoBound,
+          disableAllTools: !isRepoBound,
           ...(input.timeoutMs !== undefined ? { timeoutMs: input.timeoutMs } : {}),
         },
         {
           mcpSessionRole: 'group_member',
           allowDisabledRosterAgent: false,
           extraInstructions,
+          allowWholeWorkspace: isRepoBound,
           isolationMode: input.room.isolationMode,
           roleCode: input.agent.monogram ?? null,
-          ...(input.room.activeScenarioId !== null
-            ? { scenarioProfileId: input.room.activeScenarioId }
-            : {}),
           ...(effectiveEffort !== undefined ? { effort: effectiveEffort } : {}),
         },
       );
@@ -916,7 +800,6 @@ export class DeltaEnvelopeRunner {
       ? unseenMessages.filter((m) => !(m.senderType === 'agent' && m.senderAgentId === input.agent.id))
       : unseenMessages;
     const prompt = this.buildPrompt(promptMessages, input.agentNamesById);
-    const effectiveStanceRole = (input.stanceRole ?? null)?.trim() || null;
     const effectiveModel =
       input.modelOverride ?? input.room.sessionModelOverride ?? input.agent.model ?? undefined;
     const effectiveEffort =
@@ -929,7 +812,6 @@ export class DeltaEnvelopeRunner {
       workspace: input.workspace,
       agent: input.agent,
       roleInRoom: input.roleInRoom,
-      stanceRole: effectiveStanceRole,
       participants: input.participants,
     });
 
@@ -1080,13 +962,9 @@ export class DeltaEnvelopeRunner {
       };
     }
 
-    const recentMessages = this.messagesRepo.listRecent(input.room.id, 30);
-    const parsedRebuttal = parseRebuttalFromOutput(
-      trimmedContent,
-      recentMessages,
-      input.agentNamesById,
-    );
-    const finalContent = parsedRebuttal.cleanContent;
+    const finalContent = trimmedContent;
+    const validRelayHop =
+      input.relayHop !== undefined ? PositiveSafeIntSchema.parse(input.relayHop) : undefined;
 
     const inspectedFiles = extractInspectedFiles(completion.events, input.workspace.repoPath);
     const thinking = extractThinkingText(completion.events);
@@ -1096,10 +974,7 @@ export class DeltaEnvelopeRunner {
       adapterId: completion.adapterId,
       ...(resolvedModelMeta !== undefined ? { model: resolvedModelMeta } : {}),
       ...(effectiveEffort !== undefined ? { effort: effectiveEffort } : {}),
-      ...(effectiveStanceRole !== null ? { stanceRole: effectiveStanceRole } : {}),
-      ...(parsedRebuttal.rebuttalTarget !== undefined
-        ? { rebuttalTarget: parsedRebuttal.rebuttalTarget }
-        : {}),
+      ...(validRelayHop !== undefined ? { relayHop: validRelayHop } : {}),
       ...(inspectedFiles.length > 0 ? { inspectedFiles } : {}),
       ...(thinking !== undefined ? { thinking } : {}),
     };

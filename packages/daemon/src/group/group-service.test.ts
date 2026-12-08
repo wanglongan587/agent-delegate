@@ -25,11 +25,9 @@ import type { AgentDriver, DriverTurnHandle, DriverTurnRequest, DriverTurnResult
 import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
 import { DriverRunService } from '../server/driver-run-service.js';
 import { DaemonServiceError } from '../services/service-errors.js';
-import { BUILTIN_ROOM_TEMPLATES } from '../services/builtin-presets.js';
 import { DeltaEnvelopeRunner, buildGroupSessionId } from './delta-envelope.js';
 import { GroupRouter } from './group-router.js';
 import { GroupService, type GroupServiceOptions } from './group-service.js';
-import { RequirementExtractor } from './requirement-extractor.js';
 
 const MOCK_CAPS = {
   interactiveApproval: true,
@@ -341,18 +339,6 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
         groupService.postMessage(channel.id, { content: 'Missing planner' }),
         { code: 'PLANNER_AGENT_REQUIRED' },
       );
-      assert.throws(
-        () => groupService.createChannel(workspace.id, {
-          type: 'planner',
-          title: 'Pi Planner',
-          plannerAgentId: pi.id,
-        }),
-        { code: 'INVALID_PLANNER_AGENT' },
-      );
-      assert.throws(
-        () => groupService.updateChannel(channel.id, { plannerAgentId: pi.id }),
-        { code: 'INVALID_PLANNER_AGENT' },
-      );
       assert.deepEqual(groupService.listMessages(channel.id).map((message) => message.content), ['History']);
 
       groupService.updateChannel(channel.id, { plannerAgentId: codex.id });
@@ -385,14 +371,10 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
         enabled: false,
       });
 
-      // Unknown workspace / unknown template
+      // Unknown workspace
       assert.throws(
         () => groupService.createChannel('ws_missing', { title: 'Nope' }),
         (e: unknown) => e instanceof DaemonServiceError && e.statusCode === 404 && e.code === 'WORKSPACE_NOT_FOUND',
-      );
-      assert.throws(
-        () => groupService.createChannel(ws.id, { title: 'Bad Tpl', templateId: 'tpl_unknown' }),
-        (e: unknown) => e instanceof DaemonServiceError && e.statusCode === 400 && e.code === 'UNKNOWN_TEMPLATE',
       );
 
       // Duplicate initial member -> 409, disabled -> 400, missing -> 404
@@ -413,26 +395,24 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
         (e: unknown) => e instanceof DaemonServiceError && e.statusCode === 404 && e.code === 'ROSTER_AGENT_NOT_FOUND',
       );
 
-      // Create GroupRoom from builtin template with initial member + custom maxAutoTurns override
-      const debateTpl = BUILTIN_ROOM_TEMPLATES.find((t) => t.id === 'tpl_red_blue_debate')!;
+      // Create OpenMaus GroupRoom with initial member + updateGroupRoom
       const room = groupService.createChannel(ws.id, {
         type: 'group',
         title: 'Red-Blue Room',
-        templateId: debateTpl.id,
-        maxAutoTurns: 8,
+        defaultResponderMode: 'member',
+        defaultResponderMemberId: ag1.id,
         members: [{ rosterAgentId: ag1.id, roleInRoom: 'Blue Lead' }],
       }) as GroupRoom;
       GroupRoomSchema.parse(room);
-      assert.equal(room.roomMode, 'debate');
-      assert.equal(room.scenarioPrompt, debateTpl.scenarioPrompt);
-      assert.equal(room.maxAutoTurns, 8);
-      assert.equal(room.autoTurnsRemaining, 8);
-      assert.equal(room.templateId, debateTpl.id);
+      assert.equal(room.defaultResponderMode, 'member');
+      assert.equal(room.defaultResponderMemberId, ag1.id);
 
-      // Shrink maxAutoTurns -> clamps autoTurnsRemaining to <= new maxAutoTurns
-      const shrunk = groupService.updateGroupRoom(room.id, { maxAutoTurns: 3 });
-      assert.equal(shrunk.maxAutoTurns, 3);
-      assert.equal(shrunk.autoTurnsRemaining, 3);
+      const updatedAuto = groupService.updateGroupRoom(room.id, {
+        defaultResponderMode: 'auto',
+        defaultResponderMemberId: null,
+      });
+      assert.equal(updatedAuto.defaultResponderMode, 'auto');
+      assert.equal(updatedAuto.defaultResponderMemberId, null);
 
       // Create PlannerChannel & verify planner 400 guards
       assert.throws(
@@ -499,11 +479,9 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
 
       const pinnedRoom = groupService.updateChannel(room.id, {
         pinned: true,
-        rfcRule: 'audit',
         defaultRoleId: ag1.id,
       }) as GroupRoom;
       assert.equal(pinnedRoom.pinned, true);
-      assert.equal(pinnedRoom.rfcRule, 'audit');
       assert.equal(pinnedRoom.defaultRoleId, ag1.id);
       assert.equal((store.repos.channels.findById(room.id) as GroupRoom).pinned, true);
 
@@ -539,7 +517,7 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
     }
   });
 
-  it('Multi-turn @mention L0 routing, director cue (no direct reply), autoTurnsRemaining pause, continue, and mid-turn pause abort', async () => {
+  it('Single-turn @mention OpenMaus routing and mid-turn abortChannelTurn', async () => {
     const { store, groupService, ctrl, cleanup } = setupHarness();
     try {
       const ws = store.repos.workspaces.create({ id: 'ws_chat', name: 'Chat WS' });
@@ -563,7 +541,6 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
       const room = groupService.createChannel(ws.id, {
         type: 'group',
         title: 'Design Discussion',
-        maxAutoTurns: 2,
         members: [
           { rosterAgentId: alice.id, roleInRoom: 'Architect' },
           { rosterAgentId: bob.id, roleInRoom: 'Reviewer' },
@@ -573,61 +550,30 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
       // Posting to planner stores user message with triggeredTurnLoop: false
       const plannerPost = await groupService.postMessage(planner.id, { content: 'Plan feature X' });
       assert.equal(plannerPost.triggeredTurnLoop, false);
-      assert.equal(plannerPost.autoTurnsRemaining, null);
 
-      // Director cue rejects planner, persists on group without triggering direct reply
-      await assert.rejects(
-        () => groupService.postDirectorInstruction(planner.id, { content: 'No cues here' }),
-        (e: unknown) => e instanceof DaemonServiceError && e.statusCode === 400 && e.code === 'INVALID_CHANNEL_TYPE',
-      );
-      const dirRes = await groupService.postDirectorInstruction(room.id, {
-        content: 'Scene shift: security audit deadline moved to tomorrow.',
-      });
-      assert.equal(dirRes.message.senderType, 'director');
-      assert.equal(dirRes.triggeredTurnLoop, false);
-      assert.equal(ctrl.turnsStarted.length, 0);
-
-      // User @mentions Bob -> L0 routes turn 1 to Bob, turn 2 to Alice (fallback round-robin), then pauses at 0!
+      // User @mentions Bob -> L0 routes single reply to Bob
       const userPost = await groupService.postMessage(room.id, {
         content: 'Hey @Bob, please start the security review.',
       });
       assert.equal(userPost.triggeredTurnLoop, true);
       assert.deepEqual(userPost.mentionedAgentIds, [bob.id]);
-      assert.equal(userPost.autoTurnsRemaining, 2);
 
-      await waitUntil(() => {
-        const ch = store.repos.channels.findById(room.id) as GroupRoom | null;
-        return ch !== null && ch.isPausedForUser && ch.autoTurnsRemaining === 0;
-      });
       await groupService.whenIdle();
 
       const msgs = groupService.listMessages(room.id);
-      assert.equal(msgs.length, 4); // director + user + bob + alice
-      assert.equal(msgs[2]!.senderAgentId, bob.id);
-      assert.equal(msgs[3]!.senderAgentId, alice.id);
+      assert.equal(msgs.length, 2); // user + bob
+      assert.equal(msgs[1]!.senderAgentId, bob.id);
 
-      // Continue 1 more turn (should resume, run Bob, and pause again)
-      const contRes = await groupService.continueGroupRoom(room.id, { turns: 1 });
-      assert.equal(contRes.triggeredTurnLoop, true);
-      assert.equal(contRes.channel.autoTurnsRemaining, 1);
-
-      await waitUntil(() => {
-        const ch = store.repos.channels.findById(room.id) as GroupRoom | null;
-        return ch !== null && ch.isPausedForUser && ch.autoTurnsRemaining === 0;
-      });
-      await groupService.whenIdle();
-      assert.equal(groupService.listMessages(room.id).length, 5);
-
-      // Mid-turn pause aborts in-flight driver run cleanly
+      // Mid-turn abortChannelTurn aborts in-flight driver run cleanly
       ctrl.setMode('manual');
-      const startedBeforePause = store.repos.eventsLog
+      const startedBeforeAbort = store.repos.eventsLog
         .listAfterSeq(0)
         .filter(
           (e) =>
             e.event_type === 'group.turn_state' &&
             (e.payload as { state?: string }).state === 'started',
         ).length;
-      await groupService.postMessage(room.id, { content: 'Start another turn so we can pause mid-flight.' });
+      await groupService.postMessage(room.id, { content: '@Alice Start another turn so we can abort mid-flight.' });
       await waitUntil(
         () =>
           store.repos.eventsLog
@@ -636,343 +582,17 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
               (e) =>
                 e.event_type === 'group.turn_state' &&
                 (e.payload as { state?: string }).state === 'started',
-            ).length > startedBeforePause,
+            ).length > startedBeforeAbort,
       );
 
-      const paused = await groupService.pauseGroupRoom(room.id);
-      assert.equal(paused.channel.isPausedForUser, true);
-      assert.equal(paused.abortedRunIds.length, 1);
+      const aborted = await groupService.abortChannelTurn(room.id);
+      assert.equal(aborted.abortedRunIds.length, 1);
       await groupService.whenIdle();
 
       // No message was persisted for the aborted turn
-      assert.equal(groupService.listMessages(room.id).length, 6); // 5 + user msg
+      assert.equal(groupService.listMessages(room.id).length, 3); // 2 + user msg
     } finally {
       await cleanup();
-    }
-  });
-
-  it('Mid-turn director cue via GroupService is delivered to active speaker on next turn, and updateGroupRoom(isPausedForUser:true) aborts active run', async () => {
-    const { store, groupService, ctrl, cleanup } = setupHarness();
-    try {
-      const ws = store.repos.workspaces.create({ id: 'ws_mid_svc', name: 'Mid Svc WS' });
-      const alice = store.repos.rosterAgents.create({
-        id: 'ag_alice_mid',
-        displayName: 'Alice',
-        adapterId: 'claude-code',
-      });
-      const bob = store.repos.rosterAgents.create({
-        id: 'ag_bob_mid',
-        displayName: 'Bob',
-        adapterId: 'claude-code',
-      });
-      const room = groupService.createChannel(ws.id, {
-        type: 'group',
-        title: 'Mid Cue Svc Room',
-        maxAutoTurns: 3,
-        members: [
-          { rosterAgentId: alice.id, roleInRoom: 'Architect' },
-          { rosterAgentId: bob.id, roleInRoom: 'Reviewer' },
-        ],
-      }) as GroupRoom;
-
-      ctrl.setMode('manual');
-      await groupService.postMessage(room.id, {
-        content: 'Hey @Alice start the review.',
-      });
-      await waitUntil(() => ctrl.turnsStarted.length === 1);
-
-      // Post director cue while Alice's Turn 1 is in flight (triggeredTurnLoop: false)
-      const cueRes = await groupService.postDirectorInstruction(room.id, {
-        content: 'LIVE_MID_TURN_CUE_ALPHA',
-      });
-      assert.equal(cueRes.triggeredTurnLoop, false);
-
-      // Finish Alice Turn 1, then Bob Turn 2, then Alice Turn 3
-      ctrl.resolveNextTurn?.('Alice Turn 1 reply');
-      await waitUntil(() => ctrl.turnsStarted.length === 2);
-      ctrl.resolveNextTurn?.('Bob Turn 2 reply');
-      await waitUntil(() => ctrl.turnsStarted.length === 3);
-      ctrl.resolveNextTurn?.('Alice Turn 3 reply');
-
-      await waitUntil(() => {
-        const ch = store.repos.channels.findById(room.id) as GroupRoom | null;
-        return ch !== null && ch.isPausedForUser && ch.autoTurnsRemaining === 0;
-      });
-      await groupService.whenIdle();
-
-      const aliceTurn3Req = ctrl.turnsStarted[2]!;
-      assert.equal(aliceTurn3Req.agentId, alice.id);
-      assert.match(aliceTurn3Req.prompt, /\[🎬 Director\]: LIVE_MID_TURN_CUE_ALPHA/);
-      assert.match(aliceTurn3Req.prompt, /\[Bob\]: Bob Turn 2 reply/);
-      assert.doesNotMatch(aliceTurn3Req.prompt, /Alice Turn 1 reply/);
-
-      // Also verify updateGroupRoom({ isPausedForUser: true }) aborts active run cleanly
-      await groupService.continueGroupRoom(room.id, { turns: 1 });
-      await waitUntil(() => ctrl.turnsStarted.length === 4);
-      const patched = groupService.updateGroupRoom(room.id, { isPausedForUser: true });
-      assert.equal(patched.isPausedForUser, true);
-      await groupService.whenIdle();
-      assert.equal(ctrl.turnsStarted.length, 4);
-    } finally {
-      await cleanup();
-    }
-  });
-
-  it('AUD-P1-03: pauseGroupRoom concurrent with continueGroupRoom does not abort new turn or emit stale paused/idle events', async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-group-p1-03-'));
-    const { paths: statePaths, daemonToken } = initializeStateRoot(path.join(tmp, 'state'));
-    const store = new SqliteStore({ dbPath: ':memory:' });
-    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
-    const permissionBroker = new PermissionBroker({ repository: store.repos.permissionRequests });
-    const mcpServer = new McpPermissionServer({ permissionBroker, daemonToken });
-    const mounter = new SandboxMounter({ statePaths, daemonToken, userHomeDir: tmp });
-
-    let releaseFirstAbort!: () => void;
-    const firstAbortGate = new Promise<void>((r) => {
-      releaseFirstAbort = r;
-    });
-    const turnAborted: boolean[] = [];
-    const finishTurn: Array<(text: string) => void> = [];
-    let turnNum = 0;
-
-    const slowAbortDriver: AgentDriver = {
-      adapterId: 'claude-code',
-      capabilities: MOCK_CAPS,
-      async probe() {
-        return {
-          adapterId: 'claude-code',
-          installed: true,
-          executablePath: '/bin/fake-claude',
-          version: '1.0.0',
-          authStatus: 'authenticated',
-          availableModels: [],
-          capabilities: MOCK_CAPS,
-        };
-      },
-      startTurn(req): DriverTurnHandle {
-        const myIdx = turnNum++;
-        turnAborted[myIdx] = false;
-        const queue: CanonicalAgentEvent[] = [];
-        let wake: (() => void) | null = null;
-        let closed = false;
-        let settled = false;
-        let resolveRes!: (r: DriverTurnResult) => void;
-        const result = new Promise<DriverTurnResult>((r) => {
-          resolveRes = r;
-        });
-
-        const close = () => {
-          closed = true;
-          wake?.();
-        };
-        const finish = (status: DriverTurnResult['status'], text = '') => {
-          if (settled) return;
-          settled = true;
-          const ts = new Date().toISOString();
-          if (status === 'completed') {
-            queue.push(
-              createCanonicalEvent({
-                type: 'text_delta',
-                runId: req.runId,
-                sessionId: req.sessionId,
-                timestamp: ts,
-                delta: text,
-              }),
-            );
-            queue.push(
-              createCanonicalEvent({
-                type: 'turn_completed',
-                runId: req.runId,
-                sessionId: req.sessionId,
-                timestamp: ts,
-                nativeSessionId: `nat_${myIdx}`,
-              }),
-            );
-          } else {
-            queue.push(
-              createCanonicalEvent({
-                type: 'turn_failed',
-                runId: req.runId,
-                sessionId: req.sessionId,
-                timestamp: ts,
-                reason: 'aborted',
-                message: 'aborted',
-              }),
-            );
-          }
-          close();
-          resolveRes({
-            runId: req.runId,
-            sessionId: req.sessionId,
-            adapterId: 'claude-code',
-            status,
-            nativeSessionId: status === 'completed' ? `nat_${myIdx}` : null,
-            processRunId: req.runId,
-            logPath: null,
-            stderrPath: null,
-            text,
-            durationMs: 2,
-            exitCode: status === 'completed' ? 0 : null,
-            ...(status !== 'completed' ? { failureReason: 'aborted', errorMessage: 'aborted' } : {}),
-          });
-        };
-
-        queueMicrotask(() => {
-          queue.push(
-            createCanonicalEvent({
-              type: 'turn_started',
-              runId: req.runId,
-              sessionId: req.sessionId,
-              timestamp: new Date().toISOString(),
-              adapterId: 'claude-code',
-            }),
-          );
-          wake?.();
-          finishTurn[myIdx] = (text: string) => finish('completed', text);
-        });
-
-        async function* events(): AsyncIterableIterator<CanonicalAgentEvent> {
-          let i = 0;
-          while (!closed || i < queue.length) {
-            if (i < queue.length) {
-              yield queue[i++]!;
-            } else {
-              await new Promise<void>((r) => {
-                wake = r;
-              });
-            }
-          }
-        }
-
-        return {
-          runId: req.runId,
-          sessionId: req.sessionId,
-          adapterId: 'claude-code',
-          events: events(),
-          result,
-          async abort() {
-            turnAborted[myIdx] = true;
-            if (myIdx === 0) {
-              await firstAbortGate;
-            }
-            finish('aborted');
-          },
-        };
-      },
-      async resolvePermission() {},
-      async disposeSession() {},
-    };
-
-    const registry = new DriverRegistry();
-    registry.register(slowAbortDriver);
-    const doctor = new DoctorService({
-      registry,
-      quotaClient: new CodexQuotaClient({ userHomeDir: tmp }),
-      stateDir: statePaths.stateDir,
-      supervisorBackend: 'process_group',
-      sqliteWal: true,
-      userHomeDir: tmp,
-    });
-    const driverRunService = new DriverRunService({
-      registry,
-      mounter,
-      permissionBroker,
-      mcpServer,
-      eventBus,
-      getBaseUrl: () => 'http://127.0.0.1:0',
-      daemonToken,
-      workspacesRepo: store.repos.workspaces,
-      rosterAgentsRepo: store.repos.rosterAgents,
-      skillsIndexRepo: store.repos.skillsIndex,
-      statePaths,
-      userHomeDir: tmp,
-      keepCompletedSessions: true,
-    });
-    const groupService = new GroupService({
-      withTransaction: store.withTransaction.bind(store),
-      workspacesRepo: store.repos.workspaces,
-      channelsRepo: store.repos.channels,
-      channelMembersRepo: store.repos.channelMembers,
-      messagesRepo: store.repos.messages,
-      roomAgentSessionsRepo: store.repos.roomAgentSessions,
-      rosterAgentsRepo: store.repos.rosterAgents,
-      skillsIndexRepo: store.repos.skillsIndex,
-      eventBus,
-      driverRunService,
-      envelopeRunner: new DeltaEnvelopeRunner({
-        roomAgentSessionsRepo: store.repos.roomAgentSessions,
-        messagesRepo: store.repos.messages,
-        driverRunService,
-        statePaths,
-        isStoreOpen: () => store.isOpen,
-      }),
-      router: new GroupRouter({ driverRunService, doctorService: doctor }),
-      isStoreOpen: () => store.isOpen,
-    });
-
-    try {
-      const ws = store.repos.workspaces.create({ id: 'ws_p103', name: 'PauseRace WS' });
-      const alice = store.repos.rosterAgents.create({
-        id: 'ag_alice_p103',
-        displayName: 'Alice',
-        adapterId: 'claude-code',
-      });
-      const room = groupService.createChannel(ws.id, {
-        type: 'group',
-        title: 'Pause Race Room',
-        maxAutoTurns: 2,
-        members: [{ rosterAgentId: alice.id }],
-      }) as GroupRoom;
-
-      await groupService.postMessage(room.id, { content: '@Alice turn 0' });
-      await waitUntil(() => finishTurn[0] !== undefined);
-
-      // Start pauseGroupRoom (suspends inside slowAbortDriver.abort() for turn 0)
-      const pausePromise = groupService.pauseGroupRoom(room.id);
-      await waitUntil(() => turnAborted[0] === true);
-
-      // Concurrently resume via continueGroupRoom while pausePromise is still suspended!
-      const contRes = await groupService.continueGroupRoom(room.id, { turns: 1 });
-      assert.equal(contRes.channel.isPausedForUser, false);
-      const seqAtResume = store.repos.eventsLog.listAfterSeq(0).slice(-1)[0]?.seq_id ?? 0;
-
-      // Release turn 0's abort gate -> pausePromise resolves without polluting the new turn!
-      releaseFirstAbort();
-      const pauseRes = await pausePromise;
-      assert.equal(pauseRes.abortedRunIds.length, 1);
-
-      // New turn (turn 1) starts and is NOT aborted!
-      await waitUntil(() => finishTurn[1] !== undefined);
-      assert.equal(turnAborted[1], false);
-      const eventsBetweenResumeAndTurn1 = store.repos.eventsLog.listAfterSeq(seqAtResume);
-      assert.equal(
-        eventsBetweenResumeAndTurn1.some((e) => e.event_type === 'group.paused_for_user'),
-        false,
-        'Superseded pauseGroupRoom must NOT emit stale group.paused_for_user after group.resumed',
-      );
-      assert.equal(
-        eventsBetweenResumeAndTurn1.some(
-          (e) =>
-            e.event_type === 'group.turn_state' &&
-            (e.payload as { state?: string }).state === 'idle',
-        ),
-        false,
-        'Superseded pauseGroupRoom must NOT emit stale idle turn_state after group.resumed',
-      );
-
-      finishTurn[1]!('Alice resumed reply');
-      await groupService.whenIdle();
-      const msgs = groupService.listMessages(room.id);
-      assert.ok(msgs.some((m) => m.senderType === 'agent' && m.content === 'Alice resumed reply'));
-    } finally {
-      groupService.abortAll();
-      await driverRunService.disposeAll();
-      await groupService.whenIdle();
-      mcpServer.close();
-      permissionBroker.disposeAll();
-      eventBus.close();
-      store.close();
-      fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
 
@@ -1017,7 +637,6 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
       const room = groupService.createChannel(ws.id, {
         type: 'group',
         title: 'Skill Room',
-        maxAutoTurns: 2,
         members: [{ rosterAgentId: alice.id }, { rosterAgentId: bob.id }],
       }) as GroupRoom;
 
@@ -1037,7 +656,7 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
       assert.equal(fs.existsSync(path.join(turn1Req.sandboxDir, 'skills', 'domain-perm')), true);
       assert.match(fs.readFileSync(path.join(turn1Req.sandboxDir, 'system-prompt.md'), 'utf8'), /tdd/);
 
-      ctrl.resolveNextTurn?.('Alice Turn 1 done');
+      ctrl.resolveNextTurn?.('Alice Turn 1 done @Bob');
       await waitUntil(() => ctrl.turnsStarted.length === 2);
 
       // Turn 2 (Bob, who permanently owns 'tdd') keeps 'tdd'
@@ -1047,14 +666,9 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
       assert.equal(fs.existsSync(path.join(turn2Req.sandboxDir, 'skills', 'tdd')), true);
       ctrl.resolveNextTurn?.('Bob Turn 2 done');
 
-      await waitUntil(() => {
-        const ch = store.repos.channels.findById(room.id) as GroupRoom | null;
-        return ch !== null && ch.isPausedForUser;
-      });
       await groupService.whenIdle();
 
       // New user message WITHOUT /tdd mentioning @Alice -> Alice Turn 3 MUST unmount 'tdd' while retaining 'domain-perm'!
-      groupService.updateGroupRoom(room.id, { maxAutoTurns: 1 });
       const post2 = await groupService.postMessage(room.id, {
         content: '@Alice follow up without skill',
       });
@@ -1120,42 +734,13 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
         isBuiltinPreset: true,
       });
 
-      // plannerAgentId still rejects Pi with INVALID_PLANNER_AGENT
-      assert.throws(
-        () =>
-          groupService.createChannel(ws.id, {
-            type: 'planner',
-            title: 'Invalid Pi Planner',
-            plannerAgentId: piSpecialist.id,
-          }),
-        { code: 'INVALID_PLANNER_AGENT' },
-      );
-
-      // plannerAgentId also rejects built-in non-delegating specialists with INVALID_PLANNER_AGENT
-      assert.throws(
-        () =>
-          groupService.createChannel(ws.id, {
-            type: 'planner',
-            title: 'Invalid Builtin Specialist Planner',
-            plannerAgentId: builtinSpecialist.id,
-          }),
-        { code: 'INVALID_PLANNER_AGENT' },
-      );
-
-      // defaultRoleId succeeds with built-in non-delegating specialist, while updateChannel still rejects it as plannerAgentId
+      // defaultRoleId succeeds with built-in non-delegating specialist
       const builtinRoleChannel = groupService.createChannel(ws.id, {
         type: 'planner',
         title: 'Builtin Role Channel',
         defaultRoleId: builtinSpecialist.id,
       });
       assert.equal(builtinRoleChannel.defaultRoleId, builtinSpecialist.id);
-      assert.throws(
-        () =>
-          groupService.updateChannel(builtinRoleChannel.id, {
-            plannerAgentId: builtinSpecialist.id,
-          }),
-        { code: 'INVALID_PLANNER_AGENT' },
-      );
 
       // defaultRoleId binds a Pi specialist cleanly on a planner channel!
       const specialistChannel = groupService.createChannel(ws.id, {
@@ -1199,224 +784,6 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
       assert.equal(plannerCalls.length, 2);
       assert.equal(plannerCalls[1]?.roleId, claudeSpecialist.id);
     } finally {
-      await cleanup();
-    }
-  });
-
-  it('M2-C2: injects rfcRule + stanceRole into system-prompt.md, strips [rebuttal:...], preserves blockquote, and persists metadata before message.created', async () => {
-    const { store, eventBus, groupService, ctrl, cleanup } = setupHarness();
-    const emittedMessages: Array<{
-      content: string;
-      metadata: Record<string, unknown>;
-    }> = [];
-    const unsubscribe = eventBus.addListener((env) => {
-      if (env.event_type === 'message.created') {
-        const msg = (env.payload as { message: { content: string; metadata: Record<string, unknown> } }).message;
-        emittedMessages.push(msg);
-      }
-    });
-
-    try {
-      const ws = store.repos.workspaces.create({ id: 'ws_rfc', name: 'RFC WS' });
-      const blue = store.repos.rosterAgents.create({
-        id: 'ag_blue',
-        displayName: 'Architect',
-        adapterId: 'claude-code',
-      });
-      const red = store.repos.rosterAgents.create({
-        id: 'ag_red',
-        displayName: 'Challenger',
-        adapterId: 'claude-code',
-        reasoningEffort: 'medium',
-      });
-
-      const room = groupService.createChannel(ws.id, {
-        type: 'group',
-        title: 'RFC Lock Review',
-        rfcRule: 'audit',
-        maxAutoTurns: 3,
-        members: [
-          { rosterAgentId: blue.id, roleInRoom: 'Blue Lead', stanceRole: '蓝军立项主笔' },
-          { rosterAgentId: red.id, roleInRoom: 'Red Team', stanceRole: '红军反方质询' },
-        ],
-      }) as GroupRoom;
-      assert.equal(room.rfcRule, 'audit');
-
-      ctrl.setMode('manual');
-      await groupService.postMessage(room.id, { content: '@Architect Propose lock strategy' });
-      await waitUntil(() => ctrl.turnsStarted.length === 1);
-
-      const turn1Prompt = fs.readFileSync(
-        path.join(ctrl.turnsStarted[0]!.sandboxDir!, 'system-prompt.md'),
-        'utf8',
-      );
-      assert.match(turn1Prompt, /rfcRule: audit/i);
-      assert.match(turn1Prompt, /蓝军立项主笔/);
-      assert.match(turn1Prompt, /红军反方质询/);
-      assert.match(turn1Prompt, /\[rebuttal:<AuthorName>\|<short quote>\]/);
-      assert.match(turn1Prompt, /strictly read-only/i);
-
-      ctrl.resolveNextTurn?.('Use coarse lock across all channels.');
-      await waitUntil(() => ctrl.turnsStarted.length === 2);
-
-      // Turn 2: Challenger outputs [rebuttal:Architect|Use coarse lock] tag -> stripped from body, persisted in metadata
-      ctrl.resolveNextTurn?.(
-        '[rebuttal:Architect|Use coarse lock across all channels.] Coarse locks serialize unrelated rooms.',
-      );
-      await waitUntil(() => ctrl.turnsStarted.length === 3);
-
-      // Turn 3: Architect responds with standard blockquote > @Challenger: ... -> kept in visible body + rebuttalTarget
-      ctrl.resolveNextTurn?.('> @Challenger: Coarse locks serialize unrelated rooms.\nAgreed, switch to per-channel lock.');
-      await groupService.whenIdle();
-
-      const msgs = groupService.listMessages(room.id);
-      const blueMsg1 = msgs.find((m) => m.senderAgentId === blue.id)!;
-      const redMsg = msgs.find((m) => m.senderAgentId === red.id)!;
-      const blueMsg2 = msgs.filter((m) => m.senderAgentId === blue.id)[1]!;
-
-      assert.equal(redMsg.content, 'Coarse locks serialize unrelated rooms.');
-      assert.equal(redMsg.metadata.stanceRole, '红军反方质询');
-      assert.equal(redMsg.metadata.effort, 'medium');
-      assert.equal(redMsg.metadata.rebuttalTarget?.author, 'Architect');
-      assert.equal(redMsg.metadata.rebuttalTarget?.quote, 'Use coarse lock across all channels.');
-      assert.equal(redMsg.metadata.rebuttalTarget?.messageId, blueMsg1.id);
-
-      assert.match(blueMsg2.content, /^> @Challenger: Coarse locks serialize unrelated rooms\./);
-      assert.equal(blueMsg2.metadata.rebuttalTarget?.author, 'Challenger');
-      assert.equal(blueMsg2.metadata.rebuttalTarget?.messageId, redMsg.id);
-
-      // Verify message.created emitted WITH stanceRole & rebuttalTarget already attached
-      const emittedRed = emittedMessages.find(
-        (m) => m.content === 'Coarse locks serialize unrelated rooms.',
-      );
-      assert.ok(emittedRed);
-      assert.equal(emittedRed.metadata['stanceRole'], '红军反方质询');
-      assert.ok(emittedRed.metadata['rebuttalTarget']);
-    } finally {
-      unsubscribe();
-      await cleanup();
-    }
-  });
-
-  it('M2-C2: synthesizeRfcConsensus locks status + emits rfc.consensus_locked, and handoff inherits activeScenarioId & isolationMode even with >=2 planner channels', async () => {
-    const { store, eventBus, groupService, cleanup } = setupHarness();
-    const handoffHooks: Array<{
-      channelScenario: string | null;
-      channelIsolation: IsolationMode;
-    }> = [];
-
-    const extractor = new RequirementExtractor({
-      store,
-      workspacesRepo: store.repos.workspaces,
-      channelsRepo: store.repos.channels,
-      messagesRepo: store.repos.messages,
-      requirementCardsRepo: store.repos.requirementCards,
-      rosterAgentsRepo: store.repos.rosterAgents,
-      eventBus,
-      onPlannerHandoff: ({ plannerChannel }) => {
-        handoffHooks.push({
-          channelScenario: plannerChannel.activeScenarioId,
-          channelIsolation: plannerChannel.isolationMode,
-        });
-      },
-    });
-
-    const eventsSeen: Array<{ type: string; payload: unknown }> = [];
-    const unsub = eventBus.addListener((env) => {
-      eventsSeen.push({ type: env.event_type, payload: env.payload });
-    });
-
-    try {
-      const ws = store.repos.workspaces.create({ id: 'ws_synth', name: 'Synth WS' });
-      const sc = store.repos.scenarioProfiles.create({
-        id: 'sc_rfc',
-        name: 'RFC Scenario',
-        description: 'Scenario for RFC',
-        workspaceId: ws.id,
-        preferredDomain: 'engineering',
-      });
-      const planner = store.repos.rosterAgents.create({
-        id: 'ag_pln',
-        displayName: 'Main Planner',
-        adapterId: 'claude-code',
-        canDelegate: true,
-      });
-
-      // Pre-create 2 planner channels so default handoff would throw PLANNER_CHANNEL_REQUIRED
-      groupService.createChannel(ws.id, { type: 'planner', title: 'Planner A', plannerAgentId: planner.id });
-      groupService.createChannel(ws.id, { type: 'planner', title: 'Planner B', plannerAgentId: planner.id });
-
-      const rfcRoom = groupService.createChannel(ws.id, {
-        type: 'group',
-        title: 'API V4 RFC',
-        rfcRule: 'roundtable',
-        activeScenarioId: sc.id,
-        isolationMode: 'local',
-      }) as GroupRoom;
-
-      await assert.rejects(
-        extractor.synthesizeRfcConsensus(
-          groupService.listChannels(ws.id, { type: 'planner' })[0]!.id,
-        ),
-        { code: 'INVALID_CHANNEL_TYPE' },
-      );
-
-      await groupService.postMessage(rfcRoom.id, {
-        content: 'Decision: adopt token bucket rate limiter in packages/daemon/src/index.ts. Exclude UI changes.',
-        triggerTurnLoop: false,
-      });
-
-      const unlocked = await extractor.synthesizeRfcConsensus(rfcRoom.id, { lock: false });
-      assert.equal(unlocked.consensusLocked, false);
-      assert.equal(unlocked.card.status, 'draft');
-      assert.equal(eventsSeen.some((e) => e.type === 'rfc.consensus_locked'), false);
-
-      const locked = await extractor.synthesizeRfcConsensus(rfcRoom.id, {
-        title: 'Rate Limiter RFC',
-        lock: true,
-      });
-      assert.equal(locked.consensusLocked, true);
-      assert.equal(locked.rfcRule, 'roundtable');
-      assert.equal(locked.card.status, 'confirmed');
-      assert.equal(locked.card.title, 'Rate Limiter RFC');
-
-      const lockEvent = eventsSeen.find((e) => e.type === 'rfc.consensus_locked');
-      assert.ok(lockEvent);
-      assert.deepEqual(lockEvent.payload, {
-        workspaceId: ws.id,
-        channelId: rfcRoom.id,
-        requirementCardId: locked.card.id,
-        rfcRule: 'roundtable',
-        summary: 'Rate Limiter RFC',
-      });
-
-      // Handoff with forceNewPlannerChannel: true succeeds even with 2 existing planners and inherits scenario + isolation atomically
-      const seqBeforeHandoff = store.repos.eventsLog.listAfterSeq(0).slice(-1)[0]?.seq_id ?? 0;
-      const handedOff = extractor.handoff(locked.card.id, undefined, {
-        forceNewPlannerChannel: true,
-        plannerAgentId: planner.id,
-        channelTitle: 'Rate Limiter Execution',
-        activeScenarioId: rfcRoom.activeScenarioId,
-        isolationMode: rfcRoom.isolationMode,
-        startPlannerTurn: true,
-      });
-
-      assert.equal(handedOff.card.status, 'handed_off');
-      assert.equal(handedOff.plannerChannel.title, 'Rate Limiter Execution');
-      assert.equal(handedOff.plannerChannel.activeScenarioId, sc.id);
-      assert.equal(handedOff.plannerChannel.isolationMode, 'local');
-      assert.equal(handoffHooks.length, 1);
-      assert.equal(handoffHooks[0]?.channelScenario, sc.id);
-      assert.equal(handoffHooks[0]?.channelIsolation, 'local');
-
-      const handoffEvents = store.repos.eventsLog.listAfterSeq(seqBeforeHandoff);
-      const chCreatedEvent = handoffEvents.find((e) => e.event_type === 'channel.created');
-      assert.ok(chCreatedEvent);
-      const chPayload = (chCreatedEvent.payload as { channel: PlannerChannel }).channel;
-      assert.equal(chPayload.activeScenarioId, sc.id);
-      assert.equal(chPayload.isolationMode, 'local');
-    } finally {
-      unsub();
       await cleanup();
     }
   });

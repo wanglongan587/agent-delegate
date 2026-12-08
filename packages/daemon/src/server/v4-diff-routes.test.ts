@@ -266,11 +266,12 @@ describe('M3-C v4-diff-routes end-to-end suite', { timeout: 180_000 }, () => {
         })).body,
       ).agent;
 
-      // Direct channel with FS specialist
+      // Direct channel with FS specialist (explicit worktree isolationMode since M1/M2 default is 'local')
       const chFs = ChannelResponseSchema.parse(
         (await m3Api(handle, 'POST', `/api/workspaces/${ws.id}/channels`, {
           type: 'planner',
           title: '# Direct FS',
+          isolationMode: 'worktree',
           plannerAgentId: null,
           defaultRoleId: agFs.id,
         })).body,
@@ -605,6 +606,7 @@ describe('M3-C v4-diff-routes end-to-end suite', { timeout: 180_000 }, () => {
         (await m3Api(handle, 'POST', `/api/workspaces/${ws.id}/channels`, {
           type: 'planner',
           title: '# Direct QA',
+          isolationMode: 'worktree',
           plannerAgentId: null,
           defaultRoleId: agQa.id,
         })).body,

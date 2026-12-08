@@ -40,20 +40,11 @@ describe('Wave 2 M3: Doctor, Presets, Workspaces, Two-Level Memory, Roster & Ski
       assert.equal(codexEntry.quota.adapterId, 'codex');
       assert.equal(typeof codexEntry.quota.primary?.usedPercent, 'number');
 
-      // 2. Room templates & Presets init (preserving user edits)
-      const tplRes = await d.api('GET', '/api/room-templates');
-      assert.equal(tplRes.status, 200);
-      assert.equal(tplRes.json.templates.length, 3);
-      assert.deepEqual(
-        tplRes.json.templates.map((t) => t.id),
-        ['tpl_tech_proposal_review', 'tpl_red_blue_debate', 'tpl_free_roundtable'],
-      );
-
+      // 2. Presets init (preserving user edits)
       const initRes = await d.api('POST', '/api/presets/init', {});
       assert.equal(initRes.status, 200);
       assert.ok(initRes.json.skills.length >= 3);
       assert.equal(initRes.json.agents.length, 7);
-      assert.equal(initRes.json.roomTemplates.length, 3);
       await wsCollector.waitForEvent((ev) => ev.event_type === 'presets.initialized');
 
       const patchPreset = await d.api('PATCH', '/api/roster-agents/preset_main_planner', {

@@ -10,7 +10,6 @@ import { ApiClient } from './client/lib/api-client.js';
 import { getTauriDaemonConnection } from './client/lib/desktop-bridge.js';
 import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/stores/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
-import { useNativeSessionStore } from './client/stores/native-session-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 
 function makeJsonResponse(status: number, body: unknown): Response {
@@ -178,7 +177,6 @@ function resetStores(): void {
   useAppStore.getState().reset();
   useChatStore.getState().reset();
   usePlanStore.getState().reset();
-  useNativeSessionStore.getState().reset();
 }
 
 const sampleWs: Workspace = {
@@ -225,9 +223,7 @@ function makeChannel(id: string, title: string): Channel {
     type: 'planner',
     title,
     pinned: false,
-    activeScenarioId: null,
     isolationMode: 'worktree',
-    rfcRule: 'debate',
     defaultRoleId: 'ag_ch_orch',
     sessionModelOverride: null,
     sessionEffortOverride: null,
@@ -442,9 +438,6 @@ describe('M4 Challenger Web Regression Probes', () => {
       workspaces: [sampleWs],
       selectedWorkspaceId: 'ws_m4_ch',
       rosterAgents: [plannerAgent],
-      composerAnchors: [
-        { id: 'anc_a', filePath: 'src/auth.ts', lineNo: 11, comment: 'Channel A comment' },
-      ],
     });
     useChatStore.setState({
       channelsByWorkspace: { ws_m4_ch: [chA, chB] },
@@ -518,7 +511,7 @@ describe('M4 Challenger Web Regression Probes', () => {
     assert.equal(useChatStore.getState().messagesByChannel[ch2.id]?.length, 1);
   });
 
-  it('AD-06 & AD-18: scrubs #token=&view=diff while authenticated, rejects whitespace Tauri tokens, and rolls back Keep/Revert on null-mark/409', async () => {
+  it('AD-06 & AD-18: scrubs #token=&view=diff while authenticated, rejects whitespace Tauri tokens, and blocks Revert flip on 409 REVERT_CONFLICT', async () => {
     const dom = await createDomCtx();
     try {
       (dom.window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {
@@ -611,7 +604,13 @@ describe('M4 Challenger Web Regression Probes', () => {
           }
           if (url.includes('/api/doctor')) {
             return makeJsonResponse(200, {
-              probedAt: '2026-12-06T00:00:00.000Z',
+              ok: true,
+              scannedAt: '2026-12-06T00:00:00.000Z',
+              host: { platform: 'win32', arch: 'x64', release: '10.0', nodeVersion: 'v22.22.0', isWsl: false },
+              supervisorBackend: 'process_group',
+              sqliteWal: true,
+              stateDir: 'C:/state',
+              git: { installed: true, executablePath: 'git', version: '2.43.0' },
               adapters: [],
               readyAdapterCount: 0,
               totalAdapterCount: 0,
@@ -666,19 +665,14 @@ describe('M4 Challenger Web Regression Probes', () => {
       useAppStore.setState({ diffPaneCollapsed: false, activeDiffScope: 'working_tree' });
       await dom.render(createElement(DiffReviewPane));
       const block = dom.container.querySelector('.diff-file-block[data-diff-path="a.txt"]')!;
-      const keepBtn = Array.from(block.querySelectorAll('.diff-file-head button')).find(
-        (b) => b.textContent?.trim() === 'Keep',
-      )!;
-      await dom.click(keepBtn);
-      assert.equal(block.querySelector('.diff-file-head')?.textContent?.includes('取消保留'), false);
 
       const beforeConflict = diffRefreshCount;
       const revertBtn = Array.from(block.querySelectorAll('.diff-file-head button')).find(
-        (b) => b.textContent?.trim() === 'Revert',
+        (b) => b.textContent?.trim() === '还原',
       )!;
       await dom.click(revertBtn);
       assert.ok(diffRefreshCount > beforeConflict);
-      assert.equal(block.textContent?.includes('已Revert'), false);
+      assert.equal(block.textContent?.includes('已还原'), false);
     } finally {
       await dom.cleanup();
     }

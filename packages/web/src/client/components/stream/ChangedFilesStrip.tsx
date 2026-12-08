@@ -21,7 +21,6 @@ export interface ChangedFileItem {
 
 export interface ChangedFilesStripProps {
   readonly files: readonly ChangedFileItem[];
-  readonly isOffice?: boolean;
   readonly focusedPath?: string | null;
   readonly onSelectFile: (filePath: string) => void;
 }
@@ -58,7 +57,6 @@ function fileStatusLabel(status: ChangedFileItem['status']): string {
 
 export function ChangedFilesStrip({
   files,
-  isOffice = false,
   focusedPath = null,
   onSelectFile,
 }: ChangedFilesStripProps): ReactElement | null {
@@ -71,16 +69,11 @@ export function ChangedFilesStrip({
   const normalizedFocused = focusedPath !== null ? normalizePath(focusedPath) : null;
 
   return (
-    <section
-      className="flat-section"
-      aria-label={isOffice ? '已修订文档列表' : '已变更文件列表'}
-    >
+    <section className="flat-section" aria-label="已变更文件列表">
       <div className="flat-section-head">
         <span className="flex-row">
           <FileDiff size={14} strokeWidth={1.5} />
-          <strong>
-            {isOffice ? '已修订文档' : '已变更文件'} ({files.length})
-          </strong>
+          <strong>已变更文件 ({files.length})</strong>
           <span className="muted">点击定位右侧</span>
         </span>
         <span className="row-xs">
@@ -94,7 +87,6 @@ export function ChangedFilesStrip({
           const isFocused =
             normalizedFocused !== null && normalizedFocused === normalizePath(file.path);
           const isReverted = file.fileDecision === 'reverted';
-          const isKept = file.fileDecision === 'kept';
           const { base, dir } = splitPath(file.path);
           return (
             <button
@@ -105,22 +97,9 @@ export function ChangedFilesStrip({
               onClick={() => onSelectFile(file.path)}
             >
               <span className="changed-file-path">
-                {file.roleCode ? (
-                  <span className="monogram monogram--specialist monogram--sm">
-                    {file.roleCode.slice(0, 2).toUpperCase()}
-                  </span>
-                ) : null}
                 <span className="file-basename">{base}</span>
                 {dir ? <span className="file-dirname">{dir}</span> : null}
-                {isReverted ? (
-                  <span className="muted mono text-xs">
-                    已{isOffice ? '还原' : 'Revert'}
-                  </span>
-                ) : isKept ? (
-                  <span className="text-accent mono text-xs">
-                    {isOffice ? '已保留' : 'Keep'}
-                  </span>
-                ) : null}
+                {isReverted ? <span className="muted mono text-xs">已还原</span> : null}
               </span>
               <span className="row-sm shrink-0">
                 <span className="muted mono text-xs">{fileStatusLabel(file.status)}</span>

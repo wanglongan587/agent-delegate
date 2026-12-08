@@ -6,8 +6,4 @@ export * from './channels.js';
 export * from './plans.js';
 export * from './permissions.js';
 export * from './process-run.js';
-export * from './scenarios.js';
-export * from './assets.js';
-export * from './native-sessions.js';
 export * from './diff.js';
-export * from './receipts.js';

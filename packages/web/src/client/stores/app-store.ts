@@ -1,20 +1,15 @@
 import {
-  ContextDeliveryReceiptSchema,
-  supportsPlannerMcp,
   type AdapterId,
-  type AgentMemo,
   type CanonicalAgentEvent,
   type Channel,
-  type ContextDeliveryReceipt,
   type CreateRosterAgentRequest,
   type CreateSkillRequest,
-  type DiffDecisionRequestInput,
-  type DiffDecisionResponse,
   type DiffRevertRequestInput,
   type DiffRevertResponse,
   type DiffScope,
   type DiffUndoRequestInput,
   type DiffUndoResponse,
+  type DiscardChannelWorktreeResponse,
   type DoctorReport,
   type DriversModelsResponse,
   type EventEnvelope,
@@ -27,12 +22,8 @@ import {
   type RosterAgent,
   type RuntimeStatusResponse,
   type ScanLocalSkillsRequest,
-  type ScenarioProfile,
   type ScopedDiffResponse,
-  type SilentGitInitRequestInput,
-  type SilentGitInitResponse,
   type Skill,
-  type UpdateAgentMemoRequest,
   type UpdateRosterAgentRequest,
   type UpdateSkillRequest,
   type UpdateWorkspaceMemoryRequest,
@@ -65,13 +56,10 @@ import {
   listenDaemonReconnected,
 } from '../lib/desktop-bridge.js';
 import { DaemonWsClient, type WsConnectionStatus } from '../lib/ws-client.js';
-import { useAssetScenarioStore } from './asset-scenario-store.js';
-import { useNativeSessionStore } from './native-session-store.js';
 import type {
   AgentLiveStatus,
   AppStoreSnapshot,
   ClientNotification,
-  ComposerAnchor,
   DiffViewMode,
   RightWorkbenchTab,
   RunUsageWatermark,
@@ -106,48 +94,25 @@ export interface AppStoreActions {
   ): Promise<ScopedDiffResponse>;
   setActiveDiffScope(scope: DiffScope): void;
   setDiffViewMode(mode: DiffViewMode): void;
-  markDiffDecision(
-    workspaceId: string,
-    req: DiffDecisionRequestInput,
-  ): Promise<DiffDecisionResponse>;
   revertDiff(workspaceId: string, req: DiffRevertRequestInput): Promise<DiffRevertResponse>;
   undoDiff(workspaceId: string, req: DiffUndoRequestInput): Promise<DiffUndoResponse>;
   applyWorkspace(
     workspaceId: string,
     req?: WorkspaceApplyRequestInput,
   ): Promise<WorkspaceApplyResponse>;
-  silentGitInit(
-    workspaceId: string,
-    req?: SilentGitInitRequestInput,
-  ): Promise<SilentGitInitResponse>;
+  discardChannelWorktree(channelId: string): Promise<DiscardChannelWorktreeResponse>;
   loadWorkspaceWorktrees(workspaceId: string): Promise<WorkspaceWorktreesResponse>;
   restoreWorktreeSnapshot(
     workspaceId: string,
     snapId: string,
   ): Promise<RestoreWorktreeSnapshotResponse>;
-  setWorktreeGcOpen(open: boolean): void;
   setComposerDraft(draft: string): void;
   setFocusedDiffFilePath(path: string | null): void;
-  addComposerAnchor(
-    anchor: Omit<ComposerAnchor, 'id'> & { readonly id?: string },
-    channelId?: string | null,
-  ): void;
-  removeComposerAnchor(id: string, channelId?: string | null): void;
-  clearComposerAnchors(channelId?: string | null): void;
-  setDirectorMode(enabled: boolean): void;
-  selectScenario(scenarioId: string | null): void;
-  setChannelReceipt(channelId: string | null, receipt: ContextDeliveryReceipt): void;
-  hydrateRunReceipt(
-    runId: string,
-    options?: { readonly channelId?: string | null; readonly preferDetail?: boolean },
-  ): Promise<ContextDeliveryReceipt | null>;
-  setCommandPaletteOpen(open: boolean): void;
   setWorkspaceImportOpen(open: boolean): void;
   setRightTab(tab: RightWorkbenchTab): void;
   setRightPanelOpen(open: boolean): void;
   selectWorkspace(workspaceId: string | null): void;
   loadInitialData(): Promise<void>;
-  loadScenarios(workspaceId?: string): Promise<readonly ScenarioProfile[]>;
   importWorkspace(input: {
     readonly path?: string;
     readonly name?: string;
@@ -167,8 +132,6 @@ export interface AppStoreActions {
   createRosterAgent(input: CreateRosterAgentInput): Promise<RosterAgent>;
   updateRosterAgent(id: string, patch: UpdateRosterAgentRequest): Promise<RosterAgent>;
   deleteRosterAgent(id: string): Promise<void>;
-  loadAgentMemo(id: string): Promise<AgentMemo>;
-  saveAgentMemo(id: string, body: UpdateAgentMemoRequest): Promise<AgentMemo>;
   initPresets(input?: InitPresetsInput): Promise<void>;
   createSkill(input: CreateSkillInput): Promise<void>;
   updateSkill(id: string, patch: UpdateSkillRequest): Promise<void>;
@@ -193,11 +156,7 @@ export interface AppStoreActions {
   reset(): void;
 }
 
-export interface AppStoreExtendedSnapshot extends AppStoreSnapshot {
-  readonly composerAnchorsByChannelId: Readonly<Record<string, readonly ComposerAnchor[]>>;
-}
-
-export type AppStore = AppStoreExtendedSnapshot & AppStoreActions;
+export type AppStore = AppStoreSnapshot & AppStoreActions;
 
 export interface DaemonReconnectedInfo {
   readonly daemonRestarted: boolean;
@@ -208,20 +167,22 @@ export interface DaemonReconnectedInfo {
 export interface AppStoreDeps {
   getApiClient: () => ApiClient;
   getWsClient?: () => DaemonWsClient;
+  getSelectedChannelId?: () => string | null;
   onAuthenticated?: (token: string) => void;
   onLoggedOut?: () => void;
   onChannelUpdated?: (channel: Channel) => void;
   onWorkspaceApplied?: (res: WorkspaceApplyResponse, req?: WorkspaceApplyRequestInput) => void;
-  onNativeSessionsIndexed?: () => void;
-  onScenariosLoaded?: (scenarios: readonly ScenarioProfile[]) => void;
-  onAssetSyncStatusChanged?: (payload: unknown) => void;
   onReplayTruncated?: (workspaceId: string | null) => void | Promise<void>;
   onDaemonReconnected?: (info: DaemonReconnectedInfo) => void | Promise<void>;
   readonly notificationAutoDismissMs?: number;
 }
 
-export function makeScopedDiffKey(workspaceId: string, scope: DiffScope): string {
-  return `${workspaceId}:${scope}`;
+export function makeScopedDiffKey(
+  workspaceId: string,
+  scope: DiffScope,
+  channelId: string = '',
+): string {
+  return `${workspaceId}:${scope}:${channelId}`;
 }
 
 const COLOR_SCHEME_STORAGE_KEY = 'color-scheme';
@@ -359,7 +320,7 @@ function removeById<T extends { readonly id: string }>(
   return list.filter((item) => item.id !== id);
 }
 
-function toInitialAppSnapshot(): AppStoreExtendedSnapshot {
+function toInitialAppSnapshot(): AppStoreSnapshot {
   const themePreference = readInitialThemePreference();
   const theme = resolveEffectiveTheme(themePreference);
   return {
@@ -371,7 +332,7 @@ function toInitialAppSnapshot(): AppStoreExtendedSnapshot {
     theme,
     themePreference,
     activeView: 'workspaces',
-    settingsSection: 'scenarios',
+    settingsSection: 'engines',
     sidebarCollapsed: false,
     mobileDrawerOpen: false,
     splitActivePane: 'stream',
@@ -379,14 +340,12 @@ function toInitialAppSnapshot(): AppStoreExtendedSnapshot {
     diffPaneExplicitlyCollapsed: false,
     diffPaneWidth: DEFAULT_DIFF_PANE_WIDTH,
     scopedDiffsByKey: {},
-    activeDiffScope: 'last_turn',
+    scopedDiffStatOnlyByKey: {},
+    activeDiffScope: 'working_tree',
     activeDiffSnapshotId: null,
     diffViewMode: 'unified',
     worktreesByWorkspace: {},
-    worktreeGcOpen: false,
     composerDraft: '',
-    selectedScenarioId: null,
-    commandPaletteOpen: false,
     workspaceImportOpen: false,
     rightTab: 'dag',
     rightPanelOpen: false,
@@ -399,21 +358,13 @@ function toInitialAppSnapshot(): AppStoreExtendedSnapshot {
     driversModels: null,
     modelsLoading: false,
     focusedDiffFilePath: null,
-    composerAnchors: [],
-    composerAnchorsByChannelId: {},
-    directorMode: false,
     workspaces: [],
     selectedWorkspaceId: null,
     workspaceMemories: {},
     rosterAgents: [],
-    agentMemos: {},
     skills: [],
     skillDetails: {},
     scannedSkills: [],
-    roomTemplates: [],
-    scenarios: [],
-    channelReceipts: {},
-    latestReceiptByRunId: {},
     pendingPermissions: [],
     activeRunsByAgentId: {},
     notifications: [],
@@ -473,7 +424,6 @@ export function createAppStore(deps: AppStoreDeps) {
   let pendingPlannerSetup: Promise<RosterAgent> | undefined;
   let unlistenDaemonReconnect: (() => void) | null = null;
   let listeningReconnect = false;
-  let nativeSessionsStale = false;
   let activeResyncPromise: Promise<void> | null = null;
   let resyncQueued = false;
   let lastDaemonInstanceKey: string | null = null;
@@ -487,17 +437,6 @@ export function createAppStore(deps: AppStoreDeps) {
     const prevKey = lastDaemonInstanceKey;
     lastDaemonInstanceKey = nextKey;
     return prevKey !== null && prevKey !== nextKey;
-  }
-
-  function triggerNativeSessionsRefresh(): void {
-    if (deps.onNativeSessionsIndexed !== undefined) {
-      deps.onNativeSessionsIndexed();
-      return;
-    }
-    void useNativeSessionStore
-      .getState()
-      .loadSessions()
-      .catch(() => {});
   }
 
   function clearNotificationTimer(id: string): void {
@@ -720,10 +659,6 @@ export function createAppStore(deps: AppStoreDeps) {
 
     setActiveView(activeView) {
       set({ activeView, mobileDrawerOpen: false });
-      if (activeView === 'sessions' && nativeSessionsStale) {
-        nativeSessionsStale = false;
-        triggerNativeSessionsRefresh();
-      }
     },
 
     setSettingsSection(settingsSection) {
@@ -768,11 +703,12 @@ export function createAppStore(deps: AppStoreDeps) {
 
     async loadWorkspaceDiff(workspaceId, opts) {
       const scope = opts?.scope ?? get().activeDiffScope;
+      const channelKey = opts?.channelId ?? '';
       const diff = await deps.getApiClient().getWorkspaceDiff(workspaceId, {
         ...opts,
         scope,
       });
-      const requestedKey = makeScopedDiffKey(workspaceId, scope);
+      const requestedKey = makeScopedDiffKey(workspaceId, scope, channelKey);
       if (!isValidScopedDiffResponse(diff)) {
         set((state) => {
           if (!(requestedKey in state.scopedDiffsByKey)) {
@@ -787,12 +723,18 @@ export function createAppStore(deps: AppStoreDeps) {
           diff,
         );
       }
-      const responseKey = makeScopedDiffKey(workspaceId, diff.scope);
+      const responseKey = makeScopedDiffKey(workspaceId, diff.scope, channelKey);
+      const isStatOnly = opts?.statOnly === true;
       set((state) => ({
         scopedDiffsByKey: {
           ...state.scopedDiffsByKey,
           [requestedKey]: diff,
           [responseKey]: diff,
+        },
+        scopedDiffStatOnlyByKey: {
+          ...state.scopedDiffStatOnlyByKey,
+          [requestedKey]: isStatOnly,
+          [responseKey]: isStatOnly,
         },
         ...(opts?.snapshotId !== undefined
           ? {
@@ -812,37 +754,22 @@ export function createAppStore(deps: AppStoreDeps) {
       set({ diffViewMode });
     },
 
-    async markDiffDecision(workspaceId, req) {
-      const res = await deps.getApiClient().setDiffDecision(workspaceId, req);
-      if (!isValidScopedDiffResponse(res?.diff)) {
-        throw new InvalidScopedDiffError('审阅标记响应格式无效。', res);
-      }
-      if (req.decision === 'kept' && res.mark?.decision !== 'kept') {
-        throw new InvalidScopedDiffError('审阅标记未能在服务端持久化。', res);
-      }
-      set((state) => ({
-        scopedDiffsByKey: {
-          ...state.scopedDiffsByKey,
-          [makeScopedDiffKey(workspaceId, req.diffScope)]: res.diff,
-          [makeScopedDiffKey(workspaceId, res.diff.scope)]: res.diff,
-        },
-      }));
-      return res;
-    },
-
     async revertDiff(workspaceId, req) {
       const res = await deps.getApiClient().revertDiff(workspaceId, req);
       if (!isValidScopedDiffResponse(res?.diff)) {
         throw new InvalidScopedDiffError('还原响应格式无效。', res);
       }
-      if (res.mark?.decision !== 'reverted') {
-        throw new InvalidScopedDiffError('还原标记未能在服务端持久化。', res);
-      }
+      const channelKey = req.channelId ?? '';
       set((state) => ({
         scopedDiffsByKey: {
           ...state.scopedDiffsByKey,
-          [makeScopedDiffKey(workspaceId, req.diffScope)]: res.diff,
-          [makeScopedDiffKey(workspaceId, res.diff.scope)]: res.diff,
+          [makeScopedDiffKey(workspaceId, req.diffScope, channelKey)]: res.diff,
+          [makeScopedDiffKey(workspaceId, res.diff.scope, channelKey)]: res.diff,
+        },
+        scopedDiffStatOnlyByKey: {
+          ...state.scopedDiffStatOnlyByKey,
+          [makeScopedDiffKey(workspaceId, req.diffScope, channelKey)]: false,
+          [makeScopedDiffKey(workspaceId, res.diff.scope, channelKey)]: false,
         },
       }));
       return res;
@@ -853,11 +780,17 @@ export function createAppStore(deps: AppStoreDeps) {
       if (!isValidScopedDiffResponse(res?.diff)) {
         throw new InvalidScopedDiffError('撤销还原响应格式无效。', res);
       }
+      const channelKey = req.channelId ?? '';
       set((state) => ({
         scopedDiffsByKey: {
           ...state.scopedDiffsByKey,
-          [makeScopedDiffKey(workspaceId, req.diffScope)]: res.diff,
-          [makeScopedDiffKey(workspaceId, res.diff.scope)]: res.diff,
+          [makeScopedDiffKey(workspaceId, req.diffScope, channelKey)]: res.diff,
+          [makeScopedDiffKey(workspaceId, res.diff.scope, channelKey)]: res.diff,
+        },
+        scopedDiffStatOnlyByKey: {
+          ...state.scopedDiffStatOnlyByKey,
+          [makeScopedDiffKey(workspaceId, req.diffScope, channelKey)]: false,
+          [makeScopedDiffKey(workspaceId, res.diff.scope, channelKey)]: false,
         },
       }));
       return res;
@@ -866,12 +799,20 @@ export function createAppStore(deps: AppStoreDeps) {
     async applyWorkspace(workspaceId, req) {
       const res = await deps.getApiClient().applyWorkspace(workspaceId, req);
       const currentScope = get().activeDiffScope;
+      const channelKey = req?.channelId ?? '';
       set((state) => ({
         scopedDiffsByKey: {
           ...state.scopedDiffsByKey,
-          [makeScopedDiffKey(workspaceId, res.diff.scope)]: res.diff,
+          [makeScopedDiffKey(workspaceId, res.diff.scope, channelKey)]: res.diff,
           ...(currentScope !== res.diff.scope
-            ? { [makeScopedDiffKey(workspaceId, currentScope)]: res.diff }
+            ? { [makeScopedDiffKey(workspaceId, currentScope, channelKey)]: res.diff }
+            : {}),
+        },
+        scopedDiffStatOnlyByKey: {
+          ...state.scopedDiffStatOnlyByKey,
+          [makeScopedDiffKey(workspaceId, res.diff.scope, channelKey)]: false,
+          ...(currentScope !== res.diff.scope
+            ? { [makeScopedDiffKey(workspaceId, currentScope, channelKey)]: false }
             : {}),
         },
       }));
@@ -884,24 +825,30 @@ export function createAppStore(deps: AppStoreDeps) {
       return res;
     },
 
-    async silentGitInit(workspaceId, req) {
-      const res = await deps.getApiClient().silentGitInit(workspaceId, req);
-      set((state) => {
-        const nextScopedDiffs: Record<string, ScopedDiffResponse> = {};
-        const prefix = `${workspaceId}:`;
-        for (const [k, v] of Object.entries(state.scopedDiffsByKey)) {
-          if (!k.startsWith(prefix)) {
-            nextScopedDiffs[k] = v;
-          }
-        }
-        return {
-          workspaces: upsertById(state.workspaces, res.workspace),
-          scopedDiffsByKey: nextScopedDiffs,
-          activeDiffSnapshotId: null,
-        };
-      });
+    async discardChannelWorktree(channelId) {
+      const res = await deps.getApiClient().discardChannelWorktree(channelId);
+      const wsId = res.diff.workspaceId;
+      const currentScope = get().activeDiffScope;
+      set((state) => ({
+        scopedDiffsByKey: {
+          ...state.scopedDiffsByKey,
+          [makeScopedDiffKey(wsId, res.diff.scope, channelId)]: res.diff,
+          [makeScopedDiffKey(wsId, 'working_tree', channelId)]: res.diff,
+          ...(currentScope !== res.diff.scope && currentScope !== 'working_tree'
+            ? { [makeScopedDiffKey(wsId, currentScope, channelId)]: res.diff }
+            : {}),
+        },
+        scopedDiffStatOnlyByKey: {
+          ...state.scopedDiffStatOnlyByKey,
+          [makeScopedDiffKey(wsId, res.diff.scope, channelId)]: false,
+          [makeScopedDiffKey(wsId, 'working_tree', channelId)]: false,
+          ...(currentScope !== res.diff.scope && currentScope !== 'working_tree'
+            ? { [makeScopedDiffKey(wsId, currentScope, channelId)]: false }
+            : {}),
+        },
+      }));
       void get()
-        .loadWorkspaceWorktrees(workspaceId)
+        .loadWorkspaceWorktrees(wsId)
         .catch(() => {});
       return res;
     },
@@ -974,183 +921,12 @@ export function createAppStore(deps: AppStoreDeps) {
       return res;
     },
 
-    setWorktreeGcOpen(worktreeGcOpen) {
-      set({ worktreeGcOpen });
-    },
-
     setComposerDraft(composerDraft) {
       set({ composerDraft });
     },
 
     setFocusedDiffFilePath(focusedDiffFilePath) {
       set({ focusedDiffFilePath });
-    },
-
-    addComposerAnchor(anchor, channelId) {
-      const id =
-        anchor.id && anchor.id.trim().length > 0
-          ? anchor.id
-          : `anchor_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-      const entry: ComposerAnchor = {
-        id,
-        filePath: anchor.filePath,
-        lineNo: anchor.lineNo,
-        comment: anchor.comment,
-      };
-      const scopedChannelId =
-        typeof channelId === 'string' && channelId.trim().length > 0 ? channelId.trim() : null;
-      set((state) => {
-        const currentChannelAnchors =
-          scopedChannelId !== null ? (state.composerAnchorsByChannelId[scopedChannelId] ?? []) : [];
-        const existsInGlobal = state.composerAnchors.some(
-          (a) =>
-            a.id === id ||
-            (a.filePath === anchor.filePath &&
-              a.lineNo === anchor.lineNo &&
-              a.comment === anchor.comment),
-        );
-        const existsInChannel =
-          scopedChannelId !== null &&
-          currentChannelAnchors.some(
-            (a) =>
-              a.id === id ||
-              (a.filePath === anchor.filePath &&
-                a.lineNo === anchor.lineNo &&
-                a.comment === anchor.comment),
-          );
-        if (scopedChannelId !== null) {
-          if (existsInChannel && existsInGlobal) {
-            return state;
-          }
-          return {
-            ...(existsInGlobal ? {} : { composerAnchors: [...state.composerAnchors, entry] }),
-            ...(existsInChannel
-              ? {}
-              : {
-                  composerAnchorsByChannelId: {
-                    ...state.composerAnchorsByChannelId,
-                    [scopedChannelId]: [...currentChannelAnchors, entry],
-                  },
-                }),
-          };
-        }
-        if (existsInGlobal) {
-          return state;
-        }
-        return {
-          composerAnchors: [...state.composerAnchors, entry],
-        };
-      });
-    },
-
-    removeComposerAnchor(id, channelId) {
-      const scopedChannelId =
-        typeof channelId === 'string' && channelId.trim().length > 0 ? channelId.trim() : null;
-      set((state) => {
-        const nextByChannel: Record<string, readonly ComposerAnchor[]> = {
-          ...state.composerAnchorsByChannelId,
-        };
-        if (scopedChannelId !== null) {
-          nextByChannel[scopedChannelId] = (nextByChannel[scopedChannelId] ?? []).filter(
-            (a) => a.id !== id,
-          );
-        } else {
-          for (const [chId, list] of Object.entries(nextByChannel)) {
-            nextByChannel[chId] = list.filter((a) => a.id !== id);
-          }
-        }
-        return {
-          composerAnchors: state.composerAnchors.filter((a) => a.id !== id),
-          composerAnchorsByChannelId: nextByChannel,
-        };
-      });
-    },
-
-    clearComposerAnchors(channelId) {
-      const scopedChannelId =
-        typeof channelId === 'string' && channelId.trim().length > 0 ? channelId.trim() : null;
-      if (scopedChannelId === null) {
-        set({ composerAnchors: [], composerAnchorsByChannelId: {} });
-        return;
-      }
-      set((state) => {
-        const channelAnchors = state.composerAnchorsByChannelId[scopedChannelId] ?? [];
-        const removedIds = new Set(channelAnchors.map((a) => a.id));
-        const { [scopedChannelId]: _removed, ...restByChannel } = state.composerAnchorsByChannelId;
-        return {
-          composerAnchors: state.composerAnchors.filter((a) => !removedIds.has(a.id)),
-          composerAnchorsByChannelId: restByChannel,
-        };
-      });
-    },
-
-    setDirectorMode(directorMode) {
-      set({ directorMode });
-    },
-
-    selectScenario(selectedScenarioId) {
-      set({ selectedScenarioId });
-    },
-
-    setChannelReceipt(channelId, receipt) {
-      set((state) => ({
-        latestReceiptByRunId: {
-          ...state.latestReceiptByRunId,
-          [receipt.runId]: receipt,
-        },
-        ...(channelId !== null && channelId.length > 0
-          ? {
-              channelReceipts: {
-                ...state.channelReceipts,
-                [channelId]: receipt,
-              },
-            }
-          : {}),
-      }));
-    },
-
-    async hydrateRunReceipt(runId, options) {
-      if (!runId || runId.trim().length === 0) {
-        return null;
-      }
-      const api = deps.getApiClient();
-      let receipt: ContextDeliveryReceipt | null = null;
-      if (options?.preferDetail) {
-        try {
-          const detail = await api.getDriverRun(runId);
-          if (detail?.contextReceipt) {
-            const parsed = ContextDeliveryReceiptSchema.safeParse(detail.contextReceipt);
-            receipt = parsed.success ? parsed.data : detail.contextReceipt;
-          }
-        } catch {
-          // Fallback to /receipt endpoint below
-        }
-      }
-      if (receipt === null) {
-        try {
-          const res = await api.getDriverRunReceipt(runId);
-          receipt = res.receipt ?? null;
-        } catch {
-          try {
-            const detail = await api.getDriverRun(runId);
-            if (detail?.contextReceipt) {
-              const parsed = ContextDeliveryReceiptSchema.safeParse(detail.contextReceipt);
-              receipt = parsed.success ? parsed.data : detail.contextReceipt;
-            }
-          } catch {
-            receipt = null;
-          }
-        }
-      }
-      if (receipt !== null) {
-        const resolvedChannelId = options?.channelId ?? receipt.channelId ?? null;
-        get().setChannelReceipt(resolvedChannelId, receipt);
-      }
-      return receipt;
-    },
-
-    setCommandPaletteOpen(commandPaletteOpen) {
-      set({ commandPaletteOpen });
     },
 
     setWorkspaceImportOpen(workspaceImportOpen) {
@@ -1180,8 +956,6 @@ export function createAppStore(deps: AppStoreDeps) {
     async loadInitialData() {
       const api = deps.getApiClient();
       set({ loading: true, error: null });
-      // 引擎体检（GET /api/doctor）在守护进程冷启动、尚无缓存报告时会触发一次可达数秒的本地扫描。
-      // 它不能阻塞工作空间列表等首屏数据，否则侧边栏会先闪现「尚未导入项目」的空状态。
       void api.getDoctor().then(
         (report) => {
           set({ doctorReport: report });
@@ -1201,18 +975,14 @@ export function createAppStore(deps: AppStoreDeps) {
           wsRes,
           rosterRes,
           skillsRes,
-          templatesRes,
           permsRes,
-          scenariosRes,
         ] = await Promise.all([
           api.getHealth(),
           api.getRuntimeStatus(),
           api.listWorkspaces(),
           api.listRosterAgents(),
           api.listSkills(),
-          api.listRoomTemplates(),
           api.listPermissions({ status: 'pending' }),
-          api.listScenarios(),
         ]);
 
         const currentSelected = get().selectedWorkspaceId;
@@ -1221,12 +991,6 @@ export function createAppStore(deps: AppStoreDeps) {
         const nextSelected = selectedStillExists
           ? currentSelected
           : (wsRes.workspaces[0]?.id ?? null);
-
-        const currentScenario = get().selectedScenarioId;
-        const nextScenario =
-          currentScenario !== null && scenariosRes.scenarios.some((s) => s.id === currentScenario)
-            ? currentScenario
-            : null;
 
         const daemonRestarted = recordHealthAndDetectRestart(health);
         set((state) => ({
@@ -1237,15 +1001,11 @@ export function createAppStore(deps: AppStoreDeps) {
           selectedWorkspaceId: nextSelected,
           rosterAgents: rosterRes.agents,
           skills: skillsRes.skills,
-          roomTemplates: templatesRes.templates,
-          scenarios: scenariosRes.scenarios,
-          selectedScenarioId: nextScenario,
           pendingPermissions: permsRes.requests,
           latestSeqId: Math.max(state.latestSeqId, health.latestSeqId, runtimeStatus.latestSeqId),
           loading: false,
           initialDataLoaded: true,
         }));
-        deps.onScenariosLoaded?.(scenariosRes.scenarios);
         if (daemonRestarted) {
           await Promise.resolve(
             deps.onDaemonReconnected?.({
@@ -1263,15 +1023,6 @@ export function createAppStore(deps: AppStoreDeps) {
         });
         throw err;
       }
-    },
-
-    async loadScenarios(workspaceId) {
-      const res = await deps.getApiClient().listScenarios(
-        workspaceId !== undefined ? { workspaceId } : undefined,
-      );
-      set({ scenarios: res.scenarios });
-      deps.onScenariosLoaded?.(res.scenarios);
-      return res.scenarios;
     },
 
     async importWorkspace(input) {
@@ -1330,31 +1081,25 @@ export function createAppStore(deps: AppStoreDeps) {
       pendingPlannerSetup ??= get()
         .refreshDoctor()
         .then((report) => {
+          const existingEnabled = get().rosterAgents.find((agent) => agent.enabled);
+          if (existingEnabled !== undefined) {
+            return existingEnabled;
+          }
           const readyAdapters = report.adapters.filter(
-            (adapter) =>
-              adapter.installed &&
-              adapter.authStatus === 'authenticated' &&
-              supportsPlannerMcp(adapter.adapterId, report),
+            (adapter) => adapter.installed && adapter.authStatus === 'authenticated',
           );
           const adapter = readyAdapters[0];
           if (adapter === undefined) {
             throw new Error(
-              '未检测到已登录且支持 MCP 的 CLI。请在「设置 → 本地引擎体检」检查 Codex、Claude Code 或 OpenCode 的状态。',
+              '未检测到已登录的本地 CLI 引擎。请在「设置 → 引擎管理」检查连接状态。',
             );
           }
-          const existingPlanner = get().rosterAgents.find(
-            (agent) =>
-              agent.enabled && readyAdapters.some((entry) => entry.adapterId === agent.adapterId),
-          );
-          return (
-            existingPlanner ??
-            get().createRosterAgent({
-              displayName: `Main Planner (${adapter.adapterId})`,
-              adapterId: adapter.adapterId,
-              canDelegate: true,
-              monogram: 'MP',
-            })
-          );
+          return get().createRosterAgent({
+            displayName: `默认智能体 (${adapter.adapterId})`,
+            adapterId: adapter.adapterId,
+            canDelegate: true,
+            defaultTrustMode: 'sandbox_smart',
+          });
         })
         .finally(() => {
           pendingPlannerSetup = undefined;
@@ -1437,31 +1182,12 @@ export function createAppStore(deps: AppStoreDeps) {
       }));
     },
 
-    async loadAgentMemo(id) {
-      const res = await deps.getApiClient().getAgentMemo(id);
-      set((state) => ({
-        agentMemos: { ...state.agentMemos, [id]: res.memo },
-      }));
-      return res.memo;
-    },
-
-    async saveAgentMemo(id, body) {
-      const res = await deps.getApiClient().updateAgentMemo(id, body);
-      set((state) => ({
-        agentMemos: { ...state.agentMemos, [id]: res.memo },
-      }));
-      return res.memo;
-    },
-
     async initPresets(input) {
       const res = await deps.getApiClient().initPresets(input);
-      const scenariosRes = await deps.getApiClient().listScenarios().catch(() => null);
-      set((state) => ({
+      set({
         skills: res.skills,
         rosterAgents: res.agents,
-        roomTemplates: res.roomTemplates,
-        scenarios: scenariosRes !== null ? scenariosRes.scenarios : state.scenarios,
-      }));
+      });
     },
 
     async createSkill(input) {
@@ -1628,15 +1354,6 @@ export function createAppStore(deps: AppStoreDeps) {
           }
           break;
         }
-        case 'roster_agent.memo_updated': {
-          if (isObjectRecord(payload) && isObjectRecord(payload['memo'])) {
-            const memo = payload['memo'] as AgentMemo;
-            set((state) => ({
-              agentMemos: { ...state.agentMemos, [memo.rosterAgentId]: memo },
-            }));
-          }
-          break;
-        }
         case 'skill.created':
         case 'skill.updated':
         case 'skill.imported': {
@@ -1666,13 +1383,11 @@ export function createAppStore(deps: AppStoreDeps) {
           void Promise.all([
             deps.getApiClient().listRosterAgents(),
             deps.getApiClient().listSkills(),
-            deps.getApiClient().listScenarios(),
           ])
-            .then(([rosterRes, skillsRes, scenariosRes]) => {
+            .then(([rosterRes, skillsRes]) => {
               set({
                 rosterAgents: rosterRes.agents,
                 skills: skillsRes.skills,
-                scenarios: scenariosRes.scenarios,
               });
             })
             .catch(() => {
@@ -1754,30 +1469,30 @@ export function createAppStore(deps: AppStoreDeps) {
           }
           break;
         }
-        case 'workspace.files_changed': {
+        case 'workspace.files_changed':
+        case 'run.completed':
+        case 'driver_run.completed': {
           const workspaceId =
             isObjectRecord(payload) && typeof payload['workspaceId'] === 'string'
               ? payload['workspaceId']
               : event.workspace_id;
-          const channelId =
+          const rawChannelId =
             isObjectRecord(payload) && typeof payload['channelId'] === 'string'
               ? payload['channelId']
-              : undefined;
+              : event.channel_id;
+          const channelId =
+            typeof rawChannelId === 'string' && rawChannelId.length > 0
+              ? rawChannelId
+              : (deps.getSelectedChannelId?.() ?? undefined);
           if (typeof workspaceId === 'string') {
             const state = get();
-            if (workspaceId === state.selectedWorkspaceId) {
-              const isDesktop =
-                typeof globalThis.window === 'undefined' || globalThis.window.innerWidth > 1023;
-              if (isDesktop && !state.diffPaneExplicitlyCollapsed && state.diffPaneCollapsed) {
-                set({ diffPaneCollapsed: false, rightPanelOpen: true });
-              }
+            const ws = state.workspaces.find((w) => w.id === workspaceId);
+            if (workspaceId === state.selectedWorkspaceId && ws?.kind !== 'virtual') {
               void get()
                 .loadWorkspaceDiff(workspaceId, {
-                  scope: state.activeDiffScope,
+                  scope: 'working_tree',
                   ...(channelId !== undefined ? { channelId } : {}),
-                  ...(state.activeDiffSnapshotId !== null
-                    ? { snapshotId: state.activeDiffSnapshotId }
-                    : {}),
+                  ...(state.diffPaneCollapsed ? { statOnly: true } : {}),
                 })
                 .catch(() => {});
             }
@@ -1847,37 +1562,6 @@ export function createAppStore(deps: AppStoreDeps) {
                 .catch(() => {});
             }
           }
-          break;
-        }
-        case 'native_session.indexed': {
-          if (get().activeView === 'sessions') {
-            nativeSessionsStale = false;
-            triggerNativeSessionsRefresh();
-          } else {
-            nativeSessionsStale = true;
-          }
-          break;
-        }
-        case 'context.receipt_updated': {
-          if (isObjectRecord(payload) && isObjectRecord(payload['receipt'])) {
-            const parsed = ContextDeliveryReceiptSchema.safeParse(payload['receipt']);
-            const receipt = parsed.success
-              ? parsed.data
-              : (typeof payload['receipt']['runId'] === 'string'
-                  ? (payload['receipt'] as unknown as ContextDeliveryReceipt)
-                  : null);
-            if (receipt !== null) {
-              const payloadChannelId =
-                typeof payload['channelId'] === 'string'
-                  ? payload['channelId']
-                  : (receipt.channelId ?? event.channel_id ?? null);
-              get().setChannelReceipt(payloadChannelId, receipt);
-            }
-          }
-          break;
-        }
-        case 'asset.sync_status_changed': {
-          deps.onAssetSyncStatusChanged?.(payload);
           break;
         }
         default:
@@ -2010,6 +1694,7 @@ export function createAppStore(deps: AppStoreDeps) {
       const runPass = async (): Promise<void> => {
         const state = get();
         const wsId = state.selectedWorkspaceId;
+        const selectedChId = deps.getSelectedChannelId?.() ?? undefined;
         const tasks: Array<Promise<unknown>> = [
           get().refreshPendingPermissions().catch(() => {}),
         ];
@@ -2018,17 +1703,13 @@ export function createAppStore(deps: AppStoreDeps) {
           if (ws?.kind === 'git') {
             tasks.push(get().loadWorkspaceWorktrees(wsId).catch(() => {}));
           }
-          const hasCachedDiff = Object.keys(state.scopedDiffsByKey).some((k) =>
-            k.startsWith(`${wsId}:`),
-          );
-          if (ws?.kind !== 'virtual' && (!state.diffPaneCollapsed || hasCachedDiff)) {
+          if (ws?.kind !== 'virtual') {
             tasks.push(
               get()
                 .loadWorkspaceDiff(wsId, {
-                  scope: state.activeDiffScope,
-                  ...(state.activeDiffSnapshotId !== null
-                    ? { snapshotId: state.activeDiffSnapshotId }
-                    : {}),
+                  scope: 'working_tree',
+                  ...(selectedChId !== undefined ? { channelId: selectedChId } : {}),
+                  ...(state.diffPaneCollapsed ? { statOnly: true } : {}),
                 })
                 .catch(() => {}),
             );
@@ -2061,7 +1742,6 @@ export function createAppStore(deps: AppStoreDeps) {
       unlistenDaemonReconnect?.();
       unlistenDaemonReconnect = null;
       listeningReconnect = false;
-      nativeSessionsStale = false;
       activeResyncPromise = null;
       resyncQueued = false;
       lastDaemonInstanceKey = null;
@@ -2123,6 +1803,13 @@ export function registerDaemonReconnectedListener(
   };
 }
 
+type SelectedChannelIdGetter = () => string | null;
+let selectedChannelIdGetter: SelectedChannelIdGetter | null = null;
+
+export function registerSelectedChannelIdGetter(getter: SelectedChannelIdGetter): void {
+  selectedChannelIdGetter = getter;
+}
+
 export function dispatchDomainEvent(event: EventEnvelope): void {
   useAppStore.getState().handleDomainEvent(event);
   for (const listener of domainEventListeners) {
@@ -2177,46 +1864,41 @@ export function getSharedWsClient(): DaemonWsClient {
 export const useAppStore = createAppStore({
   getApiClient: getSharedApiClient,
   getWsClient: getSharedWsClient,
+  getSelectedChannelId: () => selectedChannelIdGetter?.() ?? null,
   onAuthenticated: (token) => {
     getSharedWsClient().connect(token, useAppStore.getState().latestSeqId);
   },
   onLoggedOut: () => {
     sharedWsClient?.close();
   },
-    onChannelUpdated: (channel) => {
-      dispatchDomainEvent({
-        seq_id: useAppStore.getState().latestSeqId,
-        event_type: 'channel.updated',
-        workspace_id: channel.workspaceId,
-        channel_id: channel.id,
-        run_id: null,
-        created_at: channel.updatedAt,
-        payload: { channel },
-      });
-    },
-    onWorkspaceApplied: (res, req) => {
-      for (const listener of workspaceAppliedListeners) {
-        listener(res, req);
-      }
-    },
-    onScenariosLoaded: (scenarios) => {
-      useAssetScenarioStore.getState().setScenarios(scenarios);
-    },
-    onAssetSyncStatusChanged: (payload) => {
-      void useAssetScenarioStore.getState().refreshAfterSyncEvent(payload);
-    },
-    onReplayTruncated: async (workspaceId) => {
-      await Promise.all(
-        Array.from(replayTruncatedListeners).map((listener) =>
-          Promise.resolve(listener(workspaceId)).catch(() => {}),
-        ),
-      );
-    },
-    onDaemonReconnected: async (info) => {
-      await Promise.all(
-        Array.from(daemonReconnectedListeners).map((listener) =>
-          Promise.resolve(listener(info)).catch(() => {}),
-        ),
-      );
-    },
-  });
+  onChannelUpdated: (channel) => {
+    dispatchDomainEvent({
+      seq_id: useAppStore.getState().latestSeqId,
+      event_type: 'channel.updated',
+      workspace_id: channel.workspaceId,
+      channel_id: channel.id,
+      run_id: null,
+      created_at: channel.updatedAt,
+      payload: { channel },
+    });
+  },
+  onWorkspaceApplied: (res, req) => {
+    for (const listener of workspaceAppliedListeners) {
+      listener(res, req);
+    }
+  },
+  onReplayTruncated: async (workspaceId) => {
+    await Promise.all(
+      Array.from(replayTruncatedListeners).map((listener) =>
+        Promise.resolve(listener(workspaceId)).catch(() => {}),
+      ),
+    );
+  },
+  onDaemonReconnected: async (info) => {
+    await Promise.all(
+      Array.from(daemonReconnectedListeners).map((listener) =>
+        Promise.resolve(listener(info)).catch(() => {}),
+      ),
+    );
+  },
+});

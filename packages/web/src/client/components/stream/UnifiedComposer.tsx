@@ -1,83 +1,52 @@
 import {
-  supportsPlannerMcp,
   type AdapterId,
   type Channel,
   type ChannelMember,
   type DriversModelsResponse,
   type ReasoningEffort,
   type RosterAgent,
-  type ScenarioProfile,
-  type SilentGitInitRequestInput,
   type Skill,
   type UpdateChannelRequest,
-  type Workspace,
 } from '@agent-delegate/shared';
 import {
-  AlertTriangle,
   ArrowRight,
   Check,
   ChevronDown,
-  Clapperboard,
-  CornerDownLeft,
-  Folder,
-  GitBranch,
-  Layers,
   ListPlus,
   Send,
   Square,
-  X,
 } from 'lucide-react';
 import {
-  type FormEvent,
   type KeyboardEvent,
   type ReactElement,
   type RefObject,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from 'react';
-import { getVocab } from '../../lib/vocab.js';
-import { useAppStore } from '../../stores/app-store.js';
-import { useChatStore } from '../../stores/chat-store.js';
-import type { ComposerAnchor, SettingsSection } from '../../stores/types.js';
-import { Badge, Button, Modal } from '../ui/index.js';
-import { ScenarioReceiptRail } from './ScenarioReceiptRail.js';
+import type { SettingsSection } from '../../stores/types.js';
+import { Badge, Button } from '../ui/index.js';
 
 export interface UnifiedComposerProps {
   readonly channel: Channel;
-  readonly workspace: Workspace | null;
   readonly activeRole: RosterAgent | undefined;
-  readonly activeScenario: ScenarioProfile | null;
   readonly rosterAgents: readonly RosterAgent[];
   readonly members: readonly ChannelMember[];
   readonly skills: readonly Skill[];
-  readonly scenarios: readonly ScenarioProfile[];
   readonly driversModels: DriversModelsResponse | null;
   readonly draft: string;
-  readonly anchors: readonly ComposerAnchor[];
   readonly hasActiveRun: boolean;
   readonly submitting: boolean;
   readonly composerError: string | null;
-  readonly directorMode: boolean;
   readonly composerRef: RefObject<HTMLTextAreaElement | null>;
   readonly onChangeDraft: (draft: string) => void;
-  readonly onRemoveAnchor: (anchorId: string) => void;
-  readonly onSetDirectorMode: (enabled: boolean) => void;
-  readonly onSelectScenario: (scenarioId: string | null) => void;
   readonly onUpdateChannel: (patch: UpdateChannelRequest) => Promise<void>;
-  readonly onSilentGitInit?: (
-    workspaceId: string,
-    req?: SilentGitInitRequestInput,
-  ) => Promise<void>;
   readonly onOpenSettings: (section: SettingsSection) => void;
   readonly onSendMessage: (
     content: string,
     mentionedAgentIds: readonly string[],
     mentionedSkillIds: readonly string[],
   ) => Promise<void>;
-  readonly onSendDirector: (content: string, triggerTurnLoop: boolean) => Promise<void>;
-  readonly onSteer: (prompt: string) => Promise<void>;
   readonly onQueue: (
     content: string,
     mentionedAgentIds: readonly string[],
@@ -92,6 +61,11 @@ interface AutocompleteTrigger {
   readonly startIndex: number;
   readonly endIndex: number;
 }
+
+type AutocompleteItem =
+  | { readonly kind: 'everyone' }
+  | { readonly kind: 'mention'; readonly agent: RosterAgent }
+  | { readonly kind: 'skill'; readonly skill: Skill };
 
 function detectAutocompleteTrigger(text: string, cursorPos: number): AutocompleteTrigger | null {
   const beforeCursor = text.slice(0, cursorPos);
@@ -119,10 +93,223 @@ function defaultEffortsForAdapter(adapterId: AdapterId): readonly ReasoningEffor
     : ['low', 'medium', 'high'];
 }
 
-function splitPathBase(fullPath: string): string {
-  const clean = fullPath.replace(/\\/g, '/');
-  const idx = clean.lastIndexOf('/');
-  return idx === -1 ? clean : clean.slice(idx + 1);
+function isSafeMentionStart(content: string, atIndex: number): boolean {
+  if (atIndex === 0) {
+    return true;
+  }
+  return !/[A-Za-z0-9_]/.test(content[atIndex - 1] ?? '');
+}
+
+function isSafeSkillStart(content: string, slashIndex: number): boolean {
+  if (slashIndex === 0) {
+    return true;
+  }
+  return !/[A-Za-z0-9._:/\\-]/.test(content[slashIndex - 1] ?? '');
+}
+
+function isSafeTokenEnd(
+  content: string,
+  endIndex: number,
+  token: string,
+  extraAsciiBlock: string = '',
+): boolean {
+  if (endIndex >= content.length) {
+    return true;
+  }
+  const next = content[endIndex] ?? '';
+  if (next === '.' && endIndex + 1 < content.length) {
+    const afterDot = content[endIndex + 1] ?? '';
+    if (/[A-Za-z0-9_]/.test(afterDot) || (extraAsciiBlock.includes('/') && afterDot === '/')) {
+      return false;
+    }
+  }
+  const lastChar = token[token.length - 1] ?? '';
+  if (/[A-Za-z0-9_-]/.test(lastChar)) {
+    const blocked = extraAsciiBlock.includes('/') ? /[A-Za-z0-9_/-]/ : /[A-Za-z0-9_-]/;
+    if (blocked.test(next)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function resolveMentionsFromText(
+  content: string,
+  candidates: readonly RosterAgent[],
+  trackedIds: readonly string[],
+  allowEveryone: boolean,
+): readonly string[] {
+  if (content.length === 0 || candidates.length === 0) {
+    return [];
+  }
+  const trackedSet = new Set(trackedIds);
+  const candidateById = new Set(candidates.map((c) => c.id));
+  const resolved: string[] = [];
+  const seen = new Set<string>();
+  const addId = (id: string): void => {
+    if (candidateById.has(id) && !seen.has(id)) {
+      seen.add(id);
+      resolved.push(id);
+    }
+  };
+
+  type TokenCand =
+    | { readonly kind: 'everyone'; readonly tokenLower: string }
+    | {
+        readonly kind: 'agent';
+        readonly tokenLower: string;
+        readonly isId: boolean;
+        readonly id: string;
+      };
+
+  const tokens: TokenCand[] = [];
+  const quotedLookup = new Map<string, string>();
+  if (allowEveryone) {
+    tokens.push({ kind: 'everyone', tokenLower: '所有人' });
+    tokens.push({ kind: 'everyone', tokenLower: 'everyone' });
+  }
+  for (const agent of candidates) {
+    const nameLower = agent.displayName.trim().toLowerCase();
+    const idLower = agent.id.trim().toLowerCase();
+    if (nameLower.length > 0) {
+      if (!quotedLookup.has(nameLower) || trackedSet.has(agent.id)) {
+        quotedLookup.set(nameLower, agent.id);
+      }
+      tokens.push({ kind: 'agent', tokenLower: nameLower, isId: false, id: agent.id });
+    }
+    if (idLower.length > 0) {
+      if (!quotedLookup.has(idLower) || trackedSet.has(agent.id)) {
+        quotedLookup.set(idLower, agent.id);
+      }
+      tokens.push({ kind: 'agent', tokenLower: idLower, isId: true, id: agent.id });
+    }
+  }
+
+  tokens.sort((a, b) => {
+    if (b.tokenLower.length !== a.tokenLower.length) {
+      return b.tokenLower.length - a.tokenLower.length;
+    }
+    if (a.kind !== b.kind) {
+      return a.kind === 'everyone' ? -1 : 1;
+    }
+    if (a.kind === 'agent' && b.kind === 'agent') {
+      const aTracked = trackedSet.has(a.id);
+      const bTracked = trackedSet.has(b.id);
+      if (aTracked !== bTracked) {
+        return aTracked ? -1 : 1;
+      }
+      if (a.isId !== b.isId) {
+        return a.isId ? -1 : 1;
+      }
+      return a.id.localeCompare(b.id);
+    }
+    return 0;
+  });
+
+  for (let i = 0; i < content.length; i += 1) {
+    if (content[i] !== '@' || !isSafeMentionStart(content, i)) {
+      continue;
+    }
+    if (content[i + 1] === '"') {
+      const closeIdx = content.indexOf('"', i + 2);
+      if (closeIdx > i + 2) {
+        const inner = content.slice(i + 2, closeIdx).trim().toLowerCase();
+        const quotedId = quotedLookup.get(inner);
+        if (quotedId !== undefined) {
+          addId(quotedId);
+          i = closeIdx;
+          continue;
+        }
+      }
+    }
+    for (const cand of tokens) {
+      const endIdx = i + 1 + cand.tokenLower.length;
+      if (endIdx > content.length) {
+        continue;
+      }
+      const sliceLower = content.slice(i + 1, endIdx).toLowerCase();
+      if (sliceLower === cand.tokenLower && isSafeTokenEnd(content, endIdx, cand.tokenLower)) {
+        if (cand.kind === 'everyone') {
+          for (const agent of candidates) {
+            addId(agent.id);
+          }
+        } else {
+          addId(cand.id);
+        }
+        i = endIdx - 1;
+        break;
+      }
+    }
+  }
+
+  return resolved;
+}
+
+function resolveSkillsFromText(
+  content: string,
+  enabledSkills: readonly Skill[],
+  trackedSkillIds: readonly string[],
+): readonly string[] {
+  if (content.length === 0 || enabledSkills.length === 0) {
+    return [];
+  }
+  const trackedSet = new Set(trackedSkillIds);
+  const resolved: string[] = [];
+  const seen = new Set<string>();
+  const addId = (id: string): void => {
+    if (!seen.has(id)) {
+      seen.add(id);
+      resolved.push(id);
+    }
+  };
+
+  const tokens: Array<{ readonly tokenLower: string; readonly isId: boolean; readonly id: string }> =
+    [];
+  for (const sk of enabledSkills) {
+    const nameLower = sk.name.trim().toLowerCase();
+    const idLower = sk.id.trim().toLowerCase();
+    if (nameLower.length > 0) {
+      tokens.push({ tokenLower: nameLower, isId: false, id: sk.id });
+    }
+    if (idLower.length > 0) {
+      tokens.push({ tokenLower: idLower, isId: true, id: sk.id });
+    }
+  }
+
+  tokens.sort((a, b) => {
+    if (b.tokenLower.length !== a.tokenLower.length) {
+      return b.tokenLower.length - a.tokenLower.length;
+    }
+    const aTracked = trackedSet.has(a.id);
+    const bTracked = trackedSet.has(b.id);
+    if (aTracked !== bTracked) {
+      return aTracked ? -1 : 1;
+    }
+    if (a.isId !== b.isId) {
+      return a.isId ? -1 : 1;
+    }
+    return a.id.localeCompare(b.id);
+  });
+
+  for (let i = 0; i < content.length; i += 1) {
+    if (content[i] !== '/' || !isSafeSkillStart(content, i)) {
+      continue;
+    }
+    for (const cand of tokens) {
+      const endIdx = i + 1 + cand.tokenLower.length;
+      if (endIdx > content.length) {
+        continue;
+      }
+      const sliceLower = content.slice(i + 1, endIdx).toLowerCase();
+      if (sliceLower === cand.tokenLower && isSafeTokenEnd(content, endIdx, cand.tokenLower, '/')) {
+        addId(cand.id);
+        i = endIdx - 1;
+        break;
+      }
+    }
+  }
+
+  return resolved;
 }
 
 function shortModelLabel(rawModel: string | null | undefined): string | null {
@@ -134,125 +321,45 @@ function shortModelLabel(rawModel: string | null | undefined): string | null {
 
 export function UnifiedComposer({
   channel,
-  workspace,
   activeRole,
-  activeScenario,
   rosterAgents,
   members,
   skills,
-  scenarios,
   driversModels,
   draft,
-  anchors,
   hasActiveRun,
   submitting,
   composerError,
-  directorMode,
   composerRef,
   onChangeDraft,
-  onRemoveAnchor,
-  onSetDirectorMode,
-  onSelectScenario,
   onUpdateChannel,
-  onSilentGitInit,
   onOpenSettings,
   onSendMessage,
-  onSendDirector,
-  onSteer,
   onQueue,
   onAbort,
 }: UnifiedComposerProps): ReactElement {
-  const vocab = getVocab(workspace);
-  const channelReceipts = useAppStore((s) => s.channelReceipts);
-  const latestReceiptByRunId = useAppStore((s) => s.latestReceiptByRunId);
-  const hydrateRunReceipt = useAppStore((s) => s.hydrateRunReceipt);
-  const activeRunIdsByChannel = useChatStore((s) => s.activeRunIdsByChannel);
-  const messagesByChannel = useChatStore((s) => s.messagesByChannel);
-  const liveStreamsByRunId = useChatStore((s) => s.liveStreamsByRunId);
-
   const [cursorPosition, setCursorPosition] = useState(0);
   const [mentionedIds, setMentionedIds] = useState<readonly string[]>([]);
   const [mentionedSkillIds, setMentionedSkillIds] = useState<readonly string[]>([]);
   const [activeAutocompleteIndex, setActiveAutocompleteIndex] = useState(0);
-  const [openPop, setOpenPop] = useState<'isolation' | 'scenario' | 'role' | null>(null);
-  const [directorTriggerTurnLoop, setDirectorTriggerTurnLoop] = useState(true);
-  const [customModelDraft, setCustomModelDraft] = useState('');
-  const [gitInitConfirmOpen, setGitInitConfirmOpen] = useState(false);
-  const [gitInitBranch, setGitInitBranch] = useState('main');
-  const [gitInitSubmitting, setGitInitSubmitting] = useState(false);
-  const [gitInitError, setGitInitError] = useState<string | null>(null);
-  const hydratedRunKeysRef = useRef<Set<string>>(new Set());
-
-  const latestChannelRunId = useMemo(() => {
-    const activeRuns = activeRunIdsByChannel[channel.id] ?? [];
-    if (activeRuns.length > 0) {
-      return activeRuns[activeRuns.length - 1] ?? null;
-    }
-    for (const stream of Object.values(liveStreamsByRunId)) {
-      if (stream.channelId === channel.id) {
-        return stream.runId;
-      }
-    }
-    const msgs = messagesByChannel[channel.id] ?? [];
-    for (let i = msgs.length - 1; i >= 0; i -= 1) {
-      const rid = msgs[i]?.metadata.runId;
-      if (typeof rid === 'string' && rid.length > 0) {
-        return rid;
-      }
-    }
-    return null;
-  }, [channel.id, activeRunIdsByChannel, liveStreamsByRunId, messagesByChannel]);
-
-  const activeReceipt = useMemo(() => {
-    if (latestChannelRunId !== null && latestReceiptByRunId[latestChannelRunId] !== undefined) {
-      return latestReceiptByRunId[latestChannelRunId] ?? null;
-    }
-    return channelReceipts[channel.id] ?? null;
-  }, [channel.id, channelReceipts, latestReceiptByRunId, latestChannelRunId]);
+  const [rolePopOpen, setRolePopOpen] = useState(false);
 
   useEffect(() => {
-    if (latestChannelRunId === null) {
-      return;
-    }
-    if (latestReceiptByRunId[latestChannelRunId] !== undefined) {
-      return;
-    }
-    const attemptKey = `${channel.id}:${latestChannelRunId}`;
-    if (hydratedRunKeysRef.current.has(attemptKey)) {
-      return;
-    }
-    hydratedRunKeysRef.current.add(attemptKey);
-    void hydrateRunReceipt(latestChannelRunId, { channelId: channel.id }).catch(() => undefined);
-  }, [channel.id, latestChannelRunId, latestReceiptByRunId, hydrateRunReceipt]);
-
-  useEffect(() => {
-    setOpenPop(null);
+    setRolePopOpen(false);
     setMentionedIds([]);
     setMentionedSkillIds([]);
     setCursorPosition(0);
-    setGitInitConfirmOpen(false);
-    setGitInitError(null);
   }, [channel.id]);
 
   useEffect(() => {
-    if (workspace?.kind !== 'folder') {
-      setGitInitConfirmOpen(false);
-    }
-  }, [workspace?.kind]);
-
-  useEffect(() => {
-    setCustomModelDraft(channel.sessionModelOverride ?? '');
-  }, [channel.id, channel.sessionModelOverride]);
-
-  useEffect(() => {
-    if (openPop === null || typeof globalThis.window === 'undefined') {
+    if (!rolePopOpen || typeof globalThis.window === 'undefined') {
       return;
     }
     const onKeyDown = (event: globalThis.KeyboardEvent): void => {
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
-        setOpenPop(null);
+        setRolePopOpen(false);
       }
     };
     const onPointerDown = (event: globalThis.PointerEvent): void => {
@@ -261,7 +368,7 @@ export function UnifiedComposer({
         target?.closest('.mention-popover, .studio-popover, .capsule-btn, .composer-capsules') ===
         null
       ) {
-        setOpenPop(null);
+        setRolePopOpen(false);
       }
     };
     globalThis.window.addEventListener('keydown', onKeyDown, true);
@@ -270,7 +377,7 @@ export function UnifiedComposer({
       globalThis.window.removeEventListener('keydown', onKeyDown, true);
       globalThis.window.removeEventListener('pointerdown', onPointerDown);
     };
-  }, [openPop]);
+  }, [rolePopOpen]);
 
   const rosterMap = useMemo(() => {
     const map = new Map<string, RosterAgent>();
@@ -281,14 +388,6 @@ export function UnifiedComposer({
   }, [rosterAgents]);
 
   const enabledAgents = useMemo(() => rosterAgents.filter((a) => a.enabled), [rosterAgents]);
-  const orchestrators = useMemo(
-    () => enabledAgents.filter((a) => a.canDelegate),
-    [enabledAgents],
-  );
-  const specialists = useMemo(
-    () => enabledAgents.filter((a) => !a.canDelegate),
-    [enabledAgents],
-  );
 
   const mentionCandidates: readonly RosterAgent[] = useMemo(() => {
     if (members.length > 0) {
@@ -302,24 +401,51 @@ export function UnifiedComposer({
     return enabledAgents;
   }, [members, rosterMap, enabledAgents]);
 
+  const enabledSkills = useMemo(() => skills.filter((sk) => sk.enabled !== false), [skills]);
+
+  useEffect(() => {
+    const trimmed = draft.trim();
+    setMentionedIds((prev) => {
+      if (prev.length === 0) {
+        return prev;
+      }
+      const present = new Set(
+        resolveMentionsFromText(trimmed, mentionCandidates, prev, channel.type === 'group'),
+      );
+      const next = prev.filter((id) => present.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+    setMentionedSkillIds((prev) => {
+      if (prev.length === 0) {
+        return prev;
+      }
+      const present = new Set(resolveSkillsFromText(trimmed, enabledSkills, prev));
+      const next = prev.filter((id) => present.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [draft, mentionCandidates, enabledSkills, channel.type]);
+
   const trigger = detectAutocompleteTrigger(draft, cursorPosition);
 
-  const autocompleteItems: Array<
-    | { readonly kind: 'mention'; readonly agent: RosterAgent }
-    | { readonly kind: 'skill'; readonly skill: Skill }
-  > = useMemo(() => {
+  const autocompleteItems: readonly AutocompleteItem[] = useMemo(() => {
     if (trigger === null) {
       return [];
     }
     const q = trigger.query.toLowerCase();
     if (trigger.kind === 'mention') {
-      return mentionCandidates
+      const agentItems: AutocompleteItem[] = mentionCandidates
         .filter(
           (a) =>
             a.displayName.toLowerCase().includes(q) || a.id.toLowerCase().includes(q),
         )
         .slice(0, 8)
         .map((agent) => ({ kind: 'mention' as const, agent }));
+
+      const includeEveryone =
+        channel.type === 'group' &&
+        (q.length === 0 || '所有人'.includes(q) || 'everyone'.includes(q) || 'all'.includes(q));
+
+      return includeEveryone ? [{ kind: 'everyone' as const }, ...agentItems] : agentItems;
     }
     return skills
       .filter(
@@ -329,7 +455,7 @@ export function UnifiedComposer({
       )
       .slice(0, 8)
       .map((skill) => ({ kind: 'skill' as const, skill }));
-  }, [trigger, mentionCandidates, skills]);
+  }, [trigger, mentionCandidates, skills, channel.type]);
 
   useEffect(() => {
     setActiveAutocompleteIndex(0);
@@ -361,25 +487,27 @@ export function UnifiedComposer({
     return ['low', 'medium', 'high'];
   }, [activeEngineProbe, activeRole]);
 
-  function applyAutocomplete(
-    item:
-      | { readonly kind: 'mention'; readonly agent: RosterAgent }
-      | { readonly kind: 'skill'; readonly skill: Skill },
-  ): void {
+  function applyAutocomplete(item: AutocompleteItem): void {
     if (trigger === null) {
       return;
     }
     const replacement =
-      item.kind === 'mention' ? `@${item.agent.displayName} ` : `/${item.skill.name} `;
+      item.kind === 'everyone'
+        ? '@所有人 '
+        : item.kind === 'mention'
+          ? `@${item.agent.displayName} `
+          : `/${item.skill.name} `;
     const nextText =
       draft.slice(0, trigger.startIndex) + replacement + draft.slice(trigger.endIndex);
     const nextCursor = trigger.startIndex + replacement.length;
     onChangeDraft(nextText);
     setCursorPosition(nextCursor);
-    if (item.kind === 'mention' && !mentionedIds.includes(item.agent.id)) {
+    if (item.kind === 'everyone') {
+      const allIds = mentionCandidates.map((a) => a.id);
+      setMentionedIds((prev) => Array.from(new Set([...prev, ...allIds])));
+    } else if (item.kind === 'mention' && !mentionedIds.includes(item.agent.id)) {
       setMentionedIds((prev) => [...prev, item.agent.id]);
-    }
-    if (item.kind === 'skill' && !mentionedSkillIds.includes(item.skill.id)) {
+    } else if (item.kind === 'skill' && !mentionedSkillIds.includes(item.skill.id)) {
       setMentionedSkillIds((prev) => [...prev, item.skill.id]);
     }
   }
@@ -393,35 +521,19 @@ export function UnifiedComposer({
     if (trimmed.length === 0) {
       return null;
     }
-    const anchorLines = anchors
-      .filter(
-        (a) =>
-          !trimmed.includes(`[批注 ${a.filePath}:L${a.lineNo}] ${a.comment}`) &&
-          !trimmed.includes(`[批注 ${splitPathBase(a.filePath)}:L${a.lineNo}] ${a.comment}`),
-      )
-      .map((a) => `[批注 ${splitPathBase(a.filePath)}:L${a.lineNo}] ${a.comment}`);
-    const content = anchorLines.length > 0 ? `${anchorLines.join('\n')}\n\n${trimmed}` : trimmed;
 
-    const matchedMentions = new Set(mentionedIds);
-    for (const agent of mentionCandidates) {
-      if (trimmed.includes(`@${agent.displayName}`) || trimmed.includes(`@${agent.id}`)) {
-        matchedMentions.add(agent.id);
-      }
-    }
-
-    const enabledSkills = skills.filter((sk) => sk.enabled !== false);
-    const enabledSkillIds = new Set(enabledSkills.map((sk) => sk.id));
-    const matchedSkills = new Set(mentionedSkillIds.filter((id) => enabledSkillIds.has(id)));
-    for (const sk of enabledSkills) {
-      if (trimmed.includes(`/${sk.name}`)) {
-        matchedSkills.add(sk.id);
-      }
-    }
+    const resolvedMentionIds = resolveMentionsFromText(
+      trimmed,
+      mentionCandidates,
+      mentionedIds,
+      channel.type === 'group',
+    );
+    const resolvedSkillIds = resolveSkillsFromText(trimmed, enabledSkills, mentionedSkillIds);
 
     return {
-      content,
-      resolvedMentionIds: Array.from(matchedMentions),
-      resolvedSkillIds: Array.from(matchedSkills),
+      content: trimmed,
+      resolvedMentionIds,
+      resolvedSkillIds,
     };
   }
 
@@ -435,25 +547,9 @@ export function UnifiedComposer({
     }
     if (hasActiveRun) {
       await onQueue(payload.content, payload.resolvedMentionIds, payload.resolvedSkillIds);
-    } else if (directorMode && channel.type === 'group') {
-      await onSendDirector(payload.content, directorTriggerTurnLoop);
     } else {
       await onSendMessage(payload.content, payload.resolvedMentionIds, payload.resolvedSkillIds);
     }
-    setMentionedIds([]);
-    setMentionedSkillIds([]);
-    setCursorPosition(0);
-  }
-
-  async function handleSteerClick(): Promise<void> {
-    if (submitting) {
-      return;
-    }
-    const payload = buildFinalPayloadText();
-    if (payload === null) {
-      return;
-    }
-    await onSteer(payload.content);
     setMentionedIds([]);
     setMentionedSkillIds([]);
     setCursorPosition(0);
@@ -505,93 +601,51 @@ export function UnifiedComposer({
       }
     }
 
-    if ((event.key === 'Enter' && !event.shiftKey) || (event.key === 'Enter' && (event.ctrlKey || event.metaKey))) {
+    if (
+      (event.key === 'Enter' && !event.shiftKey) ||
+      (event.key === 'Enter' && (event.ctrlKey || event.metaKey))
+    ) {
       event.preventDefault();
       void handlePrimarySubmit();
-    }
-  }
-
-  const isGitWorkspace = workspace?.kind === 'git' && workspace.repoPath !== null;
-  const isFolderWorkspace = workspace?.kind === 'folder' && workspace.repoPath !== null;
-  const isoLabel = vocab.isOffice
-    ? '原地读写'
-    : vocab.isVirtual
-      ? '自由空间'
-      : channel.isolationMode === 'worktree'
-        ? 'Worktree'
-        : 'Local';
-
-  async function handleConfirmSilentGitInit(event: FormEvent<HTMLFormElement>): Promise<void> {
-    event.preventDefault();
-    if (!isFolderWorkspace || workspace === null || gitInitSubmitting) {
-      return;
-    }
-    const cleanBranch = gitInitBranch.trim();
-    if (cleanBranch.length === 0) {
-      setGitInitError('默认分支名称不能为空。');
-      return;
-    }
-    setGitInitSubmitting(true);
-    setGitInitError(null);
-    try {
-      const req: SilentGitInitRequestInput = { defaultBranch: cleanBranch };
-      if (onSilentGitInit !== undefined) {
-        await onSilentGitInit(workspace.id, req);
-      } else {
-        await useAppStore.getState().silentGitInit(workspace.id, req);
-      }
-      setGitInitConfirmOpen(false);
-      useAppStore
-        .getState()
-        .pushNotification(
-          'success',
-          '已开启并发隔离保护',
-          `工作空间「${workspace.name}」已初始化 Git 仓库 (${cleanBranch})，现已解锁 Local / Worktree 切换。`,
-        );
-    } catch (err) {
-      setGitInitError(err instanceof Error ? err.message : '静默初始化 Git 仓库失败。');
-    } finally {
-      setGitInitSubmitting(false);
     }
   }
 
   const effectiveModel = channel.sessionModelOverride ?? activeRole?.model ?? null;
   const effectiveEffort = channel.sessionEffortOverride ?? activeRole?.reasoningEffort ?? null;
   const shortModel = shortModelLabel(effectiveModel);
+  const hasDraftText = draft.trim().length > 0;
 
-  const placeholder = directorMode
-    ? '输入场外导演指令（将注入各席位上下文，不直接作为台词回复）…'
-    : channel.type === 'group'
-      ? '向评审室发送消息（@ 提及角色、/ 调用技能，Enter 发送）…'
-      : vocab.isOffice
-        ? '输入文档协同或修订要求（Enter 发送）…'
-        : activeRole?.canDelegate === false
-          ? `直连 ${activeRole.displayName}（跳过规划器零开销执行）…`
-          : `向 ${activeRole?.displayName ?? '主控角色'} 下达任务（按复杂度自动直答或委派）…`;
+  const placeholder =
+    channel.type === 'group'
+      ? '发送消息（@ 提及成员或 @所有人，Enter 发送）…'
+      : `向 ${activeRole?.displayName ?? '智能体'} 发送指令（Enter 发送，Shift+Enter 换行）…`;
 
   return (
     <div id="composer-mount" className="composer-wrap">
       <div className="composer-frame">
-        <ScenarioReceiptRail
-          activeScenario={activeScenario}
-          receipt={activeReceipt}
-          activeRole={activeRole}
-          hasActiveRun={hasActiveRun}
-          onOpenSettings={onOpenSettings}
-          onDetachScenario={() => {
-            onSelectScenario(null);
-            void onUpdateChannel({ activeScenarioId: null });
-          }}
-        />
-
         {autocompleteItems.length > 0 && trigger !== null ? (
           <div
             className="mention-popover"
             role="listbox"
-            aria-label={trigger.kind === 'mention' ? '提及智能体' : '插入技能'}
+            aria-label={trigger.kind === 'mention' ? '提及成员' : '插入技能'}
           >
             {autocompleteItems.map((item, index) => {
               const isActive = index === activeAutocompleteIndex;
+              if (item.kind === 'everyone') {
+                return (
+                  <button
+                    key="__everyone__"
+                    type="button"
+                    role="option"
+                    aria-selected={isActive}
+                    className={`mention-item${isActive ? ' active' : ''}`}
+                    onClick={() => applyAutocomplete(item)}
+                  >
+                    <span>@所有人</span>
+                    <span className="text-xs text-muted">通知群内全部成员</span>
+                  </button>
+                );
+              }
               if (item.kind === 'mention') {
                 return (
                   <button
@@ -630,109 +684,15 @@ export function UnifiedComposer({
           </div>
         ) : null}
 
-        {channel.type === 'planner' &&
-        !rosterAgents.some(
-          (a) => a.enabled && a.canDelegate && supportsPlannerMcp(a.adapterId),
-        ) ? (
-          <div role="status" className="status-banner warning row-between">
-            <span className="row-sm text-sm">
-              <AlertTriangle size={14} strokeWidth={1.5} />
-              <span>当前无可用的主策划智能体，请先启用支持规划委派的智能体后再发起规划任务。</span>
-            </span>
-            <Button size="sm" variant="ghost" onClick={() => onOpenSettings('roster')}>
-              <span>配置智能体</span>
-            </Button>
-          </div>
-        ) : null}
-
-        {openPop === 'isolation' && isGitWorkspace ? (
-          <div className="mention-popover" role="menu" aria-label="切换隔离模式">
-            <div className="pop-section-title">运行目录与隔离方式</div>
-            <button
-              type="button"
-              className={`pop-item${channel.isolationMode === 'worktree' ? ' is-selected' : ''}`}
-              onClick={() => {
-                setOpenPop(null);
-                void onUpdateChannel({ isolationMode: 'worktree' });
-              }}
-            >
-              <div>
-                <div style={{ fontWeight: 500 }}>Worktree 隔离工作树</div>
-                <div className="muted text-xs">Detached HEAD 隔离 · 自动同步 .worktreeinclude</div>
-              </div>
-              {channel.isolationMode === 'worktree' ? <Check size={14} strokeWidth={1.5} /> : null}
-            </button>
-            <button
-              type="button"
-              className={`pop-item${channel.isolationMode === 'local' ? ' is-selected' : ''}`}
-              onClick={() => {
-                setOpenPop(null);
-                void onUpdateChannel({ isolationMode: 'local' });
-              }}
-            >
-              <div>
-                <div style={{ fontWeight: 500 }}>Local 原地目录直改</div>
-                <div className="muted text-xs">直接编辑当前仓库工作区</div>
-              </div>
-              {channel.isolationMode === 'local' ? <Check size={14} strokeWidth={1.5} /> : null}
-            </button>
-          </div>
-        ) : null}
-
-        {openPop === 'scenario' ? (
-          <div className="mention-popover" role="menu" aria-label="选择业务场景">
-            <div className="pop-section-title">业务场景动态运行态配置叠加</div>
-            <button
-              type="button"
-              className={`pop-item${activeScenario === null ? ' is-selected' : ''}`}
-              onClick={() => {
-                onSelectScenario(null);
-                setOpenPop(null);
-                void onUpdateChannel({ activeScenarioId: null });
-              }}
-            >
-              <span>未启用业务场景</span>
-              {activeScenario === null ? <Check size={14} strokeWidth={1.5} /> : null}
-            </button>
-            {scenarios.map((sc) => (
-              <button
-                key={sc.id}
-                type="button"
-                className={`pop-item${activeScenario?.id === sc.id ? ' is-selected' : ''}`}
-                onClick={() => {
-                  onSelectScenario(sc.id);
-                  setOpenPop(null);
-                  void onUpdateChannel({ activeScenarioId: sc.id });
-                }}
-              >
-                <span>{sc.name}</span>
-                {activeScenario?.id === sc.id ? <Check size={14} strokeWidth={1.5} /> : null}
-              </button>
-            ))}
-            <div className="pop-divider" />
-            <button
-              type="button"
-              className="pop-item accent-text"
-              onClick={() => {
-                setOpenPop(null);
-                onOpenSettings('scenarios');
-              }}
-            >
-              <span>管理业务场景</span>
-              <ArrowRight size={14} strokeWidth={1.5} />
-            </button>
-          </div>
-        ) : null}
-
-        {openPop === 'role' ? (
+        {rolePopOpen && channel.type !== 'group' ? (
           <div
             className="mention-popover"
-            style={{ left: 'auto', right: 0, width: 'min(420px, 100%)', maxHeight: '360px' }}
+            style={{ left: 'auto', right: 0, width: 'min(400px, 100%)', maxHeight: '360px' }}
             role="menu"
-            aria-label="选择角色与会话模型"
+            aria-label="选择智能体与本会话模型"
           >
-            <div className="pop-section-title">主控委派角色 (canDelegate) · 自动分级调度</div>
-            {orchestrators.map((agent) => {
+            <div className="pop-section-title">选择智能体</div>
+            {enabledAgents.map((agent) => {
               const selected = activeRole?.id === agent.id;
               return (
                 <button
@@ -740,27 +700,16 @@ export function UnifiedComposer({
                   type="button"
                   className={`pop-item${selected ? ' is-selected' : ''}`}
                   onClick={() => {
-                    setOpenPop(null);
-                    void onUpdateChannel(
-                      channel.type === 'planner'
-                        ? {
-                            defaultRoleId: agent.id,
-                            plannerAgentId: agent.id,
-                            sessionModelOverride: null,
-                            sessionEffortOverride: null,
-                          }
-                        : {
-                            defaultRoleId: agent.id,
-                            sessionModelOverride: null,
-                            sessionEffortOverride: null,
-                          },
-                    );
+                    setRolePopOpen(false);
+                    void onUpdateChannel({
+                      defaultRoleId: agent.id,
+                      plannerAgentId: agent.id,
+                      sessionModelOverride: null,
+                      sessionEffortOverride: null,
+                    });
                   }}
                 >
                   <span className="flex-row">
-                    <span className="monogram monogram--orchestrator monogram--sm">
-                      {agent.monogram ?? agent.displayName.slice(0, 2).toUpperCase()}
-                    </span>
                     <span>
                       <div>{agent.displayName}</div>
                       <div className="muted mono text-xs">
@@ -774,59 +723,11 @@ export function UnifiedComposer({
               );
             })}
 
-            {specialists.length > 0 ? (
-              <>
-                <div className="pop-divider" />
-                <div className="pop-section-title">专项直连角色 · 跳过规划器零开销执行</div>
-                {specialists.map((agent) => {
-                  const selected = activeRole?.id === agent.id;
-                  return (
-                    <button
-                      key={agent.id}
-                      type="button"
-                      className={`pop-item${selected ? ' is-selected' : ''}`}
-                      onClick={() => {
-                        setOpenPop(null);
-                        void onUpdateChannel(
-                          channel.type === 'planner'
-                            ? {
-                                defaultRoleId: agent.id,
-                                plannerAgentId: null,
-                                sessionModelOverride: null,
-                                sessionEffortOverride: null,
-                              }
-                            : {
-                                defaultRoleId: agent.id,
-                                sessionModelOverride: null,
-                                sessionEffortOverride: null,
-                              },
-                        );
-                      }}
-                    >
-                      <span className="flex-row">
-                        <span className="monogram monogram--specialist monogram--sm">
-                          {agent.monogram ?? agent.displayName.slice(0, 2).toUpperCase()}
-                        </span>
-                        <span>
-                          <div>{agent.displayName}</div>
-                          <div className="muted mono text-xs">
-                            {agent.adapterId}
-                            {agent.model ? ` · ${agent.model}` : ''}
-                          </div>
-                        </span>
-                      </span>
-                      {selected ? <Check size={14} strokeWidth={1.5} /> : null}
-                    </button>
-                  );
-                })}
-              </>
-            ) : null}
-
             {activeRole !== undefined ? (
               <>
                 <div className="pop-divider" />
                 <div className="pop-section-title">
-                  本会话模型与推理覆盖（{activeRole.adapterId}）
+                  本会话模型与推理强度（{activeRole.adapterId}）
                 </div>
                 <div className="stack-sm" style={{ padding: '4px 8px' }}>
                   <select
@@ -842,7 +743,7 @@ export function UnifiedComposer({
                     }}
                   >
                     <option value="">
-                      跟随角色默认 ({activeRole.model ?? '驱动默认'})
+                      跟随角色默认 ({activeRole.model ?? '引擎默认'})
                     </option>
                     {availableModels.map((modelId) => (
                       <option key={modelId} value={modelId}>
@@ -850,45 +751,6 @@ export function UnifiedComposer({
                       </option>
                     ))}
                   </select>
-
-                  {activeEngineProbe?.supportsManualModel !== false ? (
-                    <div className="grid-input-action">
-                      <input
-                        aria-label="手动指定模型标识"
-                        className="input mono"
-                        style={{ height: '30px' }}
-                        placeholder="手动输入模型 ID（回车或点击应用）"
-                        value={customModelDraft}
-                        onChange={(e) => setCustomModelDraft(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.nativeEvent.isComposing) {
-                            return;
-                          }
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            const trimmed = customModelDraft.trim();
-                            setOpenPop(null);
-                            void onUpdateChannel({
-                              sessionModelOverride: trimmed.length > 0 ? trimmed : null,
-                            });
-                          }
-                        }}
-                      />
-                      <Button
-                        size="sm"
-                        onClick={() => {
-                          const trimmed = customModelDraft.trim();
-                          setOpenPop(null);
-                          void onUpdateChannel({
-                            sessionModelOverride: trimmed.length > 0 ? trimmed : null,
-                          });
-                        }}
-                      >
-                        应用
-                      </Button>
-                    </div>
-                  ) : null}
 
                   <div className="flex-between">
                     <span className="muted text-xs">推理强度</span>
@@ -920,37 +782,17 @@ export function UnifiedComposer({
               type="button"
               className="pop-item accent-text"
               onClick={() => {
-                setOpenPop(null);
+                setRolePopOpen(false);
                 onOpenSettings('roster');
               }}
             >
-              <span>管理角色工坊</span>
+              <span>管理智能体角色</span>
               <ArrowRight size={14} strokeWidth={1.5} />
             </button>
           </div>
         ) : null}
 
         <div className="composer-box">
-          {anchors.length > 0 ? (
-            <div className="composer-anchors" aria-label="行级批注返工锚点">
-              {anchors.map((a) => (
-                <span key={a.id} className="anchor-pill">
-                  <span className="mono">
-                    {splitPathBase(a.filePath)}:L{a.lineNo}
-                  </span>
-                  <span>{a.comment}</span>
-                  <button
-                    type="button"
-                    aria-label="移除批注"
-                    onClick={() => onRemoveAnchor(a.id)}
-                  >
-                    <X size={14} strokeWidth={1.5} />
-                  </button>
-                </span>
-              ))}
-            </div>
-          ) : null}
-
           <textarea
             id="composer-input"
             ref={composerRef}
@@ -970,83 +812,14 @@ export function UnifiedComposer({
             onKeyDown={handleKeyDown}
           />
 
-          <div className="composer-footer">
+          <div className="composer-footer" style={{ justifyContent: 'flex-end' }}>
             <div className="composer-capsules">
-              {isGitWorkspace ? (
+              {channel.type !== 'group' && activeRole !== undefined ? (
                 <button
                   type="button"
                   className="capsule-btn"
-                  onClick={() => setOpenPop((p) => (p === 'isolation' ? null : 'isolation'))}
+                  onClick={() => setRolePopOpen((p) => !p)}
                 >
-                  {channel.isolationMode === 'worktree' ? (
-                    <GitBranch size={14} strokeWidth={1.5} />
-                  ) : (
-                    <Folder size={14} strokeWidth={1.5} />
-                  )}
-                  <span>{isoLabel}</span>
-                  <ChevronDown size={14} strokeWidth={1.5} />
-                </button>
-              ) : (
-                <>
-                  <span className="capsule-btn" role="status" aria-label={isoLabel}>
-                    <Folder size={14} strokeWidth={1.5} />
-                    <span>{isoLabel}</span>
-                  </span>
-                  {isFolderWorkspace ? (
-                    <button
-                      type="button"
-                      className="capsule-btn"
-                      aria-haspopup="dialog"
-                      aria-expanded={gitInitConfirmOpen}
-                      onClick={() => {
-                        setOpenPop(null);
-                        setGitInitError(null);
-                        setGitInitBranch('main');
-                        setGitInitConfirmOpen(true);
-                      }}
-                    >
-                      <GitBranch size={14} strokeWidth={1.5} />
-                      <span>开启并发隔离保护 (静默 git init)</span>
-                    </button>
-                  ) : null}
-                </>
-              )}
-
-              <button
-                type="button"
-                className={`capsule-btn${activeScenario !== null ? ' is-active' : ''}`}
-                onClick={() => setOpenPop((p) => (p === 'scenario' ? null : 'scenario'))}
-              >
-                <Layers size={14} strokeWidth={1.5} />
-                <span>{activeScenario !== null ? '切换场景' : '挂载场景'}</span>
-                <ChevronDown size={14} strokeWidth={1.5} />
-              </button>
-
-              {channel.type === 'group' ? (
-                <button
-                  type="button"
-                  className={`capsule-btn${directorMode ? ' is-active' : ''}`}
-                  aria-pressed={directorMode}
-                  onClick={() => onSetDirectorMode(!directorMode)}
-                >
-                  <Clapperboard size={14} strokeWidth={1.5} />
-                  <span>{directorMode ? '导演: 开' : '导演指令'}</span>
-                </button>
-              ) : null}
-            </div>
-
-            <div className="composer-capsules">
-              {activeRole !== undefined ? (
-                <button
-                  type="button"
-                  className="capsule-btn"
-                  onClick={() => setOpenPop((p) => (p === 'role' ? null : 'role'))}
-                >
-                  <span
-                    className={`monogram monogram--sm ${activeRole.canDelegate ? 'monogram--orchestrator' : 'monogram--specialist'}`}
-                  >
-                    {activeRole.monogram ?? activeRole.displayName.slice(0, 2).toUpperCase()}
-                  </span>
                   <span className="capsule-role-label">{activeRole.displayName}</span>
                   {shortModel ? (
                     <span className="capsule-model-label">{shortModel}</span>
@@ -1060,41 +833,30 @@ export function UnifiedComposer({
 
               {hasActiveRun ? (
                 <>
-                  <Button
-                    size="sm"
-                    loading={submitting}
-                    disabled={draft.trim().length === 0}
-                    title="立即注入盘中纠偏"
-                    onClick={() => {
-                      void handleSteerClick();
-                    }}
-                  >
-                    <CornerDownLeft size={14} strokeWidth={1.5} />
-                    <span>纠偏</span>
-                  </Button>
-                  <Button
-                    size="sm"
-                    loading={submitting}
-                    disabled={draft.trim().length === 0}
-                    title="本轮结束后顺序执行"
-                    onClick={() => {
-                      void handleQueueClick();
-                    }}
-                  >
-                    <ListPlus size={14} strokeWidth={1.5} />
-                    <span>排队</span>
-                  </Button>
+                  {hasDraftText ? (
+                    <Button
+                      size="sm"
+                      loading={submitting}
+                      title="本轮结束后顺序执行"
+                      onClick={() => {
+                        void handleQueueClick();
+                      }}
+                    >
+                      <ListPlus size={14} strokeWidth={1.5} />
+                      <span>排队</span>
+                    </Button>
+                  ) : null}
                   <Button
                     size="sm"
                     variant="primary"
                     loading={submitting}
-                    title="中止当前运行并清空队列"
+                    title="停止当前运行并清空队列"
                     onClick={() => {
                       void onAbort();
                     }}
                   >
                     <Square size={14} strokeWidth={1.5} />
-                    <span>中止</span>
+                    <span>停止</span>
                   </Button>
                 </>
               ) : (
@@ -1102,87 +864,19 @@ export function UnifiedComposer({
                   size="sm"
                   variant="primary"
                   loading={submitting}
-                  disabled={draft.trim().length === 0}
+                  disabled={!hasDraftText}
                   onClick={() => {
                     void handlePrimarySubmit();
                   }}
                 >
                   <Send size={14} strokeWidth={1.5} />
-                  <span>{directorMode ? '注入' : '发送'}</span>
+                  <span>发送</span>
                 </Button>
               )}
             </div>
           </div>
         </div>
-
-        {directorMode && channel.type === 'group' ? (
-          <label className="checkbox-label text-xs">
-            <input
-              type="checkbox"
-              checked={directorTriggerTurnLoop}
-              onChange={(e) => setDirectorTriggerTurnLoop(e.target.checked)}
-            />
-            <span>注入后立即触发下一轮讨论</span>
-          </label>
-        ) : null}
       </div>
-
-      <Modal
-        open={gitInitConfirmOpen && isFolderWorkspace}
-        onClose={() => {
-          if (!gitInitSubmitting) {
-            setGitInitConfirmOpen(false);
-          }
-        }}
-        title="开启并发隔离保护 (静默 git init)"
-        subtitle={workspace?.name}
-        maxWidth={520}
-      >
-        <form className="stack-md" onSubmit={(e) => void handleConfirmSilentGitInit(e)}>
-          <div className="text-sm text-secondary">
-            将在目录 <code className="mono">{workspace?.repoPath}</code> 中初始化本地 Git 仓库并生成初始基线提交，
-            用于支持多智能体 Detached HEAD 隔离工作树（<code>Local | Worktree</code>）。
-            此操作不会覆盖或删除现有文件，并将清理该目录原有的文件夹快照基线标记。
-          </div>
-
-          <div className="field">
-            <label htmlFor="git-init-branch-input">默认基准分支名称</label>
-            <input
-              id="git-init-branch-input"
-              type="text"
-              value={gitInitBranch}
-              onChange={(e) => setGitInitBranch(e.target.value)}
-              placeholder="main"
-              disabled={gitInitSubmitting}
-            />
-          </div>
-
-          {gitInitError !== null ? (
-            <div className="form-error" role="alert">
-              {gitInitError}
-            </div>
-          ) : null}
-
-          <div className="row-end">
-            <Button
-              variant="ghost"
-              disabled={gitInitSubmitting}
-              onClick={() => setGitInitConfirmOpen(false)}
-            >
-              取消
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              loading={gitInitSubmitting}
-              disabled={gitInitSubmitting || gitInitBranch.trim().length === 0}
-            >
-              <GitBranch size={14} strokeWidth={1.5} />
-              <span>确认初始化并开启隔离</span>
-            </Button>
-          </div>
-        </form>
-      </Modal>
     </div>
   );
 }

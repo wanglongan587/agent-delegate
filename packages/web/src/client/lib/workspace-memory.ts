@@ -2,7 +2,6 @@ import {
   type ExecutionPlan,
   getUtf8ByteLength,
   MAX_MEMORY_MARKDOWN_BYTES,
-  type RequirementCard,
   type WorkspaceMemory,
 } from '@agent-delegate/shared';
 
@@ -39,36 +38,6 @@ export async function appendWorkspaceMemoryConclusion(
   return params.saveWorkspaceMemory(params.workspaceId, {
     contentMarkdown: nextContent,
   });
-}
-
-export function formatRequirementCardMemoryMarkdown(input: {
-  readonly card: RequirementCard;
-  readonly plannerChannelTitle?: string;
-}): string {
-  const lines: string[] = [
-    `## 需求结论：${input.card.title}`,
-    '',
-    `- **目标**：${input.card.backgroundGoal}`,
-  ];
-  if (input.plannerChannelTitle) {
-    lines.push(`- **目标规划频道**：${input.plannerChannelTitle}`);
-  }
-  if (input.card.agreedDecisions.length > 0) {
-    lines.push('- **已达成共识**：');
-    for (const item of input.card.agreedDecisions) {
-      lines.push(`  - ${item}`);
-    }
-  }
-  if (input.card.excludedScope.length > 0) {
-    lines.push('- **排除范围**：');
-    for (const item of input.card.excludedScope) {
-      lines.push(`  - ${item}`);
-    }
-  }
-  if (input.card.relatedCodePaths.length > 0) {
-    lines.push(`- **相关代码路径**：${input.card.relatedCodePaths.map((p) => `\`${p}\``).join(', ')}`);
-  }
-  return lines.join('\n');
 }
 
 export function formatPlanMergeMemoryMarkdown(input: {

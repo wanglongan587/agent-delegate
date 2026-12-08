@@ -4,8 +4,8 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { startWave2Daemon } from '../harness/wave2-client.mjs';
 
-describe('Wave 2 M4: GroupRoom Templates, Modes, L0/L1 Routing, Director Cues, Delta Envelopes & Requirement Cards E2E', () => {
-  it('verifies GroupRoom modes, L0/L1 routing, safety valve pause/continue, Director Cue, delta session reuse, read-only/toolless enforcement, and RequirementCard handoff', async () => {
+describe('Wave 2 M4: OpenMaus Group Chat (L0 @mention/@所有人, member/auto modes, L1 router, teammate relay & R/W permissions) E2E', () => {
+  it('verifies OpenMaus Group Chat L0/L1 routing, defaultResponderMode switching, delta session reuse, project R/W vs virtual toolless mode, and teammate relay', async () => {
     const d = await startWave2Daemon({
       label: 'm4',
       seedAuth: true,
@@ -20,7 +20,6 @@ describe('Wave 2 M4: GroupRoom Templates, Modes, L0/L1 Routing, Director Cues, D
     try {
       wsCollector = await d.openWsReplayCollector({ afterSeq: 0 });
 
-      // Ensure Doctor report is cached so GroupRouter L1 selects claude-code deterministically
       const doctorRes = await d.api('GET', '/api/doctor');
       assert.equal(doctorRes.status, 200);
       assert.equal(
@@ -36,7 +35,7 @@ describe('Wave 2 M4: GroupRoom Templates, Modes, L0/L1 Routing, Director Cues, D
       assert.equal(wsRes.status, 201);
       const ws = wsRes.json.workspace;
 
-      // Create RosterAgents: Critic (pi), Architect (codex), Planner (claude-code)
+      // Create RosterAgents: Critic (pi), Architect (codex)
       const criticRes = await d.api('POST', '/api/roster-agents', {
         displayName: 'Critic',
         specialtySummary: 'Code inspection and edge-case review',
@@ -53,13 +52,13 @@ describe('Wave 2 M4: GroupRoom Templates, Modes, L0/L1 Routing, Director Cues, D
       assert.equal(architectRes.status, 201);
       const architect = architectRes.json.agent;
 
-      // Deterministically route L1 group-route turns to critic.id regardless of random UUID sort order
+      // Deterministically route OpenMaus L1 auto-route turns to critic.id
       d.setScenario({
         'claude-code': {
           scenario: 'group-route',
           replyText: JSON.stringify({
-            nextSpeakerIds: [critic.id],
-            shouldPauseForUser: false,
+            target: critic.id,
+            confidence: 'high',
             reason: 'Critic should inspect README.md',
           }),
         },
@@ -67,28 +66,10 @@ describe('Wave 2 M4: GroupRoom Templates, Modes, L0/L1 Routing, Director Cues, D
         pi: { scenario: 'happy-tools' },
       });
 
-      const plannerAgentRes = await d.api('POST', '/api/roster-agents', {
-        displayName: 'Planner',
-        specialtySummary: 'Task decomposition',
-        adapterId: 'claude-code',
-      });
-      assert.equal(plannerAgentRes.status, 201);
-      const plannerAgent = plannerAgentRes.json.agent;
-
-      // Create PlannerChannel & GroupRoom from template
-      const plannerChRes = await d.api('POST', `/api/workspaces/${ws.id}/channels`, {
-        type: 'planner',
-        title: '# Main Planner',
-        plannerAgentId: plannerAgent.id,
-      });
-      assert.equal(plannerChRes.status, 201);
-      const plannerChannel = plannerChRes.json.channel;
-
       const roomRes = await d.api('POST', `/api/workspaces/${ws.id}/channels`, {
         type: 'group',
         title: '# Design Review',
-        templateId: 'tpl_tech_proposal_review',
-        maxAutoTurns: 2,
+        defaultResponderMode: 'auto',
         members: [
           { rosterAgentId: critic.id, roleInRoom: 'Inspector' },
           { rosterAgentId: architect.id, roleInRoom: 'Lead Architect' },
@@ -96,95 +77,118 @@ describe('Wave 2 M4: GroupRoom Templates, Modes, L0/L1 Routing, Director Cues, D
       });
       assert.equal(roomRes.status, 201);
       const room = roomRes.json.channel;
-      assert.equal(room.roomMode, 'consensus');
-      assert.equal(room.maxAutoTurns, 2);
+      assert.equal(room.defaultResponderMode, 'auto');
+      assert.equal(room.defaultResponderMemberId, null);
 
-      // Mode switching across consensus / debate / roleplay
-      for (const nextMode of ['debate', 'roleplay', 'consensus']) {
-        const patchMode = await d.api('PATCH', `/api/channels/${room.id}`, { roomMode: nextMode });
-        assert.equal(patchMode.status, 200);
-        assert.equal(patchMode.json.channel.roomMode, nextMode);
-      }
+      // Switch defaultResponderMode -> 'member' -> back to 'auto'
+      const patchMember = await d.api('PATCH', `/api/channels/${room.id}`, {
+        defaultResponderMode: 'member',
+        defaultResponderMemberId: architect.id,
+      });
+      assert.equal(patchMember.status, 200);
+      assert.equal(patchMember.json.channel.defaultResponderMode, 'member');
+      assert.equal(patchMember.json.channel.defaultResponderMemberId, architect.id);
 
-      // 1. User posts @Architect -> Turn 1 L0 (@mention) -> Architect (codex); Turn 2 L1 (fake-claude) -> Critic (pi, happy-tools); then safety valve pauses
+      const patchAuto = await d.api('PATCH', `/api/channels/${room.id}`, {
+        defaultResponderMode: 'auto',
+        defaultResponderMemberId: null,
+      });
+      assert.equal(patchAuto.status, 200);
+      assert.equal(patchAuto.json.channel.defaultResponderMode, 'auto');
+
+      // 1. User posts @Architect -> L0 @mention routes directly to Architect (codex), then idle
       const post1 = await d.api('POST', `/api/channels/${room.id}/messages`, {
-        content: '@Architect Please review our authentication module and check README.md',
+        content: '@Architect Please review our authentication module',
       });
       assert.equal(post1.status, 201);
       assert.equal(post1.json.triggeredTurnLoop, true);
       assert.deepEqual(post1.json.mentionedAgentIds, [architect.id]);
-      assert.equal(post1.json.autoTurnsRemaining, 2);
 
       await wsCollector.waitForEvent(
-        (ev) => ev.event_type === 'group.paused_for_user' && ev.channel_id === room.id,
+        (ev) =>
+          ev.event_type === 'group.turn_state' &&
+          ev.channel_id === room.id &&
+          ev.payload?.state === 'idle',
         25_000,
       );
 
-      const detail1 = await d.api('GET', `/api/channels/${room.id}`);
-      assert.equal(detail1.status, 200);
-      assert.equal(detail1.json.channel.isPausedForUser, true);
-      assert.equal(detail1.json.channel.autoTurnsRemaining, 0);
-      assert.equal(detail1.json.sessions.length, 2);
-
       const msgs1 = (await d.api('GET', `/api/channels/${room.id}/messages`)).json.messages;
-      assert.equal(msgs1.length, 3); // user + Architect + Critic
+      assert.equal(msgs1.length, 2); // user + Architect
       assert.equal(msgs1[1].senderAgentId, architect.id);
-      assert.equal(msgs1[2].senderAgentId, critic.id);
+
+      // 2. Unmentioned message -> L1 OpenMaus Auto Routing picks Critic (pi, happy-tools)
+      const idleBeforeL1 = wsCollector.events.filter(
+        (ev) =>
+          ev.event_type === 'group.turn_state' &&
+          ev.channel_id === room.id &&
+          ev.payload?.state === 'idle',
+      ).length;
+
+      const post2 = await d.api('POST', `/api/channels/${room.id}/messages`, {
+        content: 'Please inspect README.md and summarize risks',
+      });
+      assert.equal(post2.status, 201);
+      assert.equal(post2.json.triggeredTurnLoop, true);
+
+      await d.waitUntil(async () => {
+        const idleCount = wsCollector.events.filter(
+          (ev) =>
+            ev.event_type === 'group.turn_state' &&
+            ev.channel_id === room.id &&
+            ev.payload?.state === 'idle',
+        ).length;
+        if (idleCount <= idleBeforeL1) {
+          return false;
+        }
+        const mRes = await d.api('GET', `/api/channels/${room.id}/messages`);
+        return mRes.json.messages.length >= 4;
+      }, { message: 'OpenMaus L1 turn completion' });
+
+      const msgs2 = (await d.api('GET', `/api/channels/${room.id}/messages`)).json.messages;
+      assert.equal(msgs2[3].senderAgentId, critic.id);
       assert.ok(
-        Array.isArray(msgs1[2].metadata?.inspectedFiles) &&
-          msgs1[2].metadata.inspectedFiles.includes('README.md'),
-        `Expected Critic metadata.inspectedFiles to include README.md, got ${JSON.stringify(msgs1[2].metadata)}`,
+        Array.isArray(msgs2[3].metadata?.inspectedFiles) &&
+          msgs2[3].metadata.inspectedFiles.includes('README.md'),
+        `Expected Critic metadata.inspectedFiles to include README.md, got ${JSON.stringify(msgs2[3].metadata)}`,
       );
-      assert.equal(repo.statusPorcelain(), '', 'Git repo must remain strictly clean during GroupRoom read-only inspection');
 
       // Verify both L0 and L1 routing decisions occurred
       const routingEvents = wsCollector.events.filter(
         (ev) => ev.event_type === 'group.routing_decision' && ev.channel_id === room.id,
       );
-      assert.ok(
-        routingEvents.some((ev) => ev.payload?.tier === 'L0'),
-        'Expected L0 routing decision',
-      );
-      assert.ok(
-        routingEvents.some((ev) => ev.payload?.tier === 'L1'),
-        `Expected L1 Warm Router decision, got tiers: ${routingEvents.map((e) => e.payload?.tier).join(', ')}`,
-      );
+      assert.ok(routingEvents.some((ev) => ev.payload?.tier === 'L0'), 'Expected L0 routing decision');
+      assert.ok(routingEvents.some((ev) => ev.payload?.tier === 'L1'), 'Expected L1 routing decision');
 
-      // 2. Post Director Cue (triggerTurnLoop: false) + Continue 1 turn -> Critic reuses session with incremental delta envelope
-      const dirRes = await d.api('POST', `/api/channels/${room.id}/director`, {
-        content: 'Stage cue: focus strictly on token rotation and README.md',
-        triggerTurnLoop: false,
-      });
-      assert.equal(dirRes.status, 201);
-      assert.equal(dirRes.json.triggeredTurnLoop, false);
-      assert.equal(dirRes.json.message.senderType, 'director');
-
-      const pausedEventsBeforeContinue = wsCollector.events.filter(
-        (ev) => ev.event_type === 'group.paused_for_user' && ev.channel_id === room.id,
+      // 3. Follow-up @Critic reuses Pi session with incremental delta envelope
+      const idleBeforeReuse = wsCollector.events.filter(
+        (ev) =>
+          ev.event_type === 'group.turn_state' &&
+          ev.channel_id === room.id &&
+          ev.payload?.state === 'idle',
       ).length;
 
-      const contRes = await d.api('POST', `/api/channels/${room.id}/continue`, { turns: 1 });
-      assert.equal(contRes.status, 202);
-      assert.equal(contRes.json.triggeredTurnLoop, true);
-      assert.equal(contRes.json.channel.autoTurnsRemaining, 1);
+      await d.api('POST', `/api/channels/${room.id}/messages`, {
+        content: '@Critic Follow up strictly on token rotation and README.md',
+      });
 
       await d.waitUntil(async () => {
-        const pausedCount = wsCollector.events.filter(
-          (ev) => ev.event_type === 'group.paused_for_user' && ev.channel_id === room.id,
+        const idleCount = wsCollector.events.filter(
+          (ev) =>
+            ev.event_type === 'group.turn_state' &&
+            ev.channel_id === room.id &&
+            ev.payload?.state === 'idle',
         ).length;
-        if (pausedCount <= pausedEventsBeforeContinue) {
+        if (idleCount <= idleBeforeReuse) {
           return false;
         }
         const mRes = await d.api('GET', `/api/channels/${room.id}/messages`);
-        return mRes.json.messages.length === 5; // +director + Critic
-      }, { message: 'Continue turn completion and re-pause' });
+        return mRes.json.messages.length >= 6;
+      }, { message: 'Critic delta session reuse completion' });
 
       const detail2 = await d.api('GET', `/api/channels/${room.id}`);
-      assert.equal(detail2.json.sessions.length, 2);
       const criticSession = detail2.json.sessions.find((s) => s.rosterAgentId === critic.id);
       assert.ok(criticSession?.sandboxPath, 'Expected Critic RoomAgentSession sandboxPath');
 
-      // Inspect Critic's Pi session.jsonl to verify session reuse and incremental delta envelope
       const piSessionJsonlPath = path.join(criticSession.sandboxPath, 'pi-agent', 'session.jsonl');
       assert.equal(fs.existsSync(piSessionJsonlPath), true);
       const piUserPrompts = fs
@@ -195,24 +199,51 @@ describe('Wave 2 M4: GroupRoom Templates, Modes, L0/L1 Routing, Director Cues, D
         .filter((entry) => entry.type === 'message' && entry.message?.role === 'user')
         .map((entry) => entry.message.content.map((c) => c.text ?? '').join('\n'));
       assert.equal(piUserPrompts.length, 2, `Expected 2 user prompt envelopes in reused Pi session, got ${piUserPrompts.length}`);
-      assert.match(piUserPrompts[0], /\[User\]: @Architect/);
-      assert.doesNotMatch(piUserPrompts[0], /Stage cue: focus strictly on token rotation/);
-      assert.match(piUserPrompts[1], /\[🎬 Director\]: Stage cue: focus strictly on token rotation/);
       assert.doesNotMatch(
         piUserPrompts[1],
-        /\[User\]: @Architect Please review/,
-        'Delta envelope on turn 2 must NOT re-send already-seen turn 1 messages',
+        /Please inspect README\.md and summarize risks/,
+        'Delta envelope on turn 2 must NOT re-send already-seen messages',
       );
 
-      // 3. Verify toolless mode on repo-less workspace AND read-only mutation rejection on disposable git workspace
-      const repoLessWs = (
-        await d.api('POST', '/api/workspaces', { name: 'M4 RepoLess', repoPath: null })
+      // 4. @所有人 broadcast hits both Critic and Architect in one turn loop
+      const idleBeforeEveryone = wsCollector.events.filter(
+        (ev) =>
+          ev.event_type === 'group.turn_state' &&
+          ev.channel_id === room.id &&
+          ev.payload?.state === 'idle',
+      ).length;
+
+      await d.api('POST', `/api/channels/${room.id}/messages`, {
+        content: '@所有人 Share brief final sign-off',
+      });
+
+      await d.waitUntil(async () => {
+        const idleCount = wsCollector.events.filter(
+          (ev) =>
+            ev.event_type === 'group.turn_state' &&
+            ev.channel_id === room.id &&
+            ev.payload?.state === 'idle',
+        ).length;
+        if (idleCount <= idleBeforeEveryone) {
+          return false;
+        }
+        const mRes = await d.api('GET', `/api/channels/${room.id}/messages`);
+        return mRes.json.messages.length >= 9;
+      }, { message: '@所有人 broadcast completion' });
+
+      const msgsAfterEveryone = (await d.api('GET', `/api/channels/${room.id}/messages`)).json.messages;
+      const lastTwoSenders = msgsAfterEveryone.slice(-2).map((m) => m.senderAgentId);
+      assert.equal(lastTwoSenders.includes(critic.id), true);
+      assert.equal(lastTwoSenders.includes(architect.id), true);
+
+      // 5. Verify toolless mode on virtual workspace (repoPath: null) vs R/W enabled on project-bound room
+      const virtualWs = (
+        await d.api('POST', '/api/workspaces', { name: 'M4 Virtual Space', repoPath: null })
       ).json.workspace;
       const toollessRoom = (
-        await d.api('POST', `/api/workspaces/${repoLessWs.id}/channels`, {
+        await d.api('POST', `/api/workspaces/${virtualWs.id}/channels`, {
           type: 'group',
           title: '# Toolless Roundtable',
-          roomMode: 'roleplay',
           members: [{ rosterAgentId: critic.id }],
         })
       ).json.channel;
@@ -221,7 +252,10 @@ describe('Wave 2 M4: GroupRoom Templates, Modes, L0/L1 Routing, Director Cues, D
         content: '@Critic Summarize without tools',
       });
       await wsCollector.waitForEvent(
-        (ev) => ev.event_type === 'group.paused_for_user' && ev.channel_id === toollessRoom.id,
+        (ev) =>
+          ev.event_type === 'group.turn_state' &&
+          ev.channel_id === toollessRoom.id &&
+          ev.payload?.state === 'idle',
         15_000,
       );
       const toollessMsgs = (await d.api('GET', `/api/channels/${toollessRoom.id}/messages`)).json.messages;
@@ -229,87 +263,32 @@ describe('Wave 2 M4: GroupRoom Templates, Modes, L0/L1 Routing, Director Cues, D
       assert.match(toollessMsgs[1].content, /Tools disabled/);
       assert.equal(toollessMsgs[1].metadata?.inspectedFiles, undefined);
 
-      // Read-only mutation guard in git-bound GroupRoom
-      const roRepo = d.createGitRepo({ label: 'm4-ro-guard' });
-      const roWs = (
-        await d.api('POST', '/api/workspaces', { name: 'M4 RO Guard WS', repoPath: roRepo.repoDir })
+      // Project-bound GroupRoom runs with readOnly: false and cwd = repo.repoDir
+      const rwRepo = d.createGitRepo({ label: 'm4-rw-group' });
+      const rwWs = (
+        await d.api('POST', '/api/workspaces', { name: 'M4 RW Group WS', repoPath: rwRepo.repoDir })
       ).json.workspace;
-      const roRoom = (
-        await d.api('POST', `/api/workspaces/${roWs.id}/channels`, {
+      const rwRoom = (
+        await d.api('POST', `/api/workspaces/${rwWs.id}/channels`, {
           type: 'group',
-          title: '# RO Guard Room',
+          title: '# RW Project Group',
           members: [{ rosterAgentId: architect.id }],
         })
       ).json.channel;
-      await d.api('POST', `/api/channels/${roRoom.id}/messages`, {
-        content: '@Architect [scenario:worktree-edit] [edit:src/illegal.ts] Attempt write in group room',
+      await d.api('POST', `/api/channels/${rwRoom.id}/messages`, {
+        content: '@Architect [scenario:worktree-edit] [edit:src/group-fix.ts] Apply direct fix in group room',
       });
       await wsCollector.waitForEvent(
         (ev) =>
           ev.event_type === 'group.turn_state' &&
-          ev.channel_id === roRoom.id &&
-          ev.payload?.state === 'failed',
+          ev.channel_id === rwRoom.id &&
+          ev.payload?.state === 'idle',
         15_000,
       );
-      const roMsgs = (await d.api('GET', `/api/channels/${roRoom.id}/messages`)).json.messages;
-      assert.equal(roMsgs.length, 2, 'Expected original user message plus system error notice');
-      assert.equal(roMsgs[0].senderType, 'user');
-      assert.equal(
-        roMsgs.some((m) => m.senderType === 'agent'),
-        false,
-        'Failed readOnly mutation must NOT persist any senderType==="agent" message',
-      );
-      const roSystemMsgs = roMsgs.filter((m) => m.senderType === 'system');
-      assert.equal(
-        roSystemMsgs.length,
-        1,
-        'Failed readOnly mutation must persist a senderType==="system" error notice',
-      );
-      assert.equal(roSystemMsgs[0].senderAgentId, null);
-      assert.match(roSystemMsgs[0].content, /Architect/);
-      assert.match(roSystemMsgs[0].content, /回复失败/);
-
-      // 4. Requirement Card extraction -> PATCH -> Handoff into PlannerChannel
-      d.setScenario({
-        'claude-code': { scenario: 'extract-requirement-card' },
-        codex: { scenario: 'happy-chat' },
-        pi: { scenario: 'happy-tools' },
-      });
-
-      const extractRes = await d.api('POST', `/api/channels/${room.id}/extract-requirement`, {
-        title: 'Token Rotation Spec',
-      });
-      assert.equal(extractRes.status, 201);
-      const card = extractRes.json.card;
-      assert.equal(card.title, 'Token Rotation Spec');
-      assert.equal(card.status, 'draft');
-      assert.ok(
-        card.relatedCodePaths.includes('README.md'),
-        `Expected relatedCodePaths to preserve inspected README.md, got ${JSON.stringify(card.relatedCodePaths)}`,
-      );
-
-      const patchCardRes = await d.api('PATCH', `/api/requirement-cards/${card.id}`, {
-        status: 'confirmed',
-        agreedDecisions: ['Rotate tokens every 24h using HS256'],
-      });
-      assert.equal(patchCardRes.status, 200);
-      assert.equal(patchCardRes.json.card.status, 'confirmed');
-      assert.deepEqual(patchCardRes.json.card.agreedDecisions, ['Rotate tokens every 24h using HS256']);
-
-      const handoffRes = await d.api('POST', `/api/requirement-cards/${card.id}/handoff`, {
-        targetPlannerChannelId: plannerChannel.id,
-        startPlannerTurn: false,
-      });
-      assert.equal(handoffRes.status, 200);
-      assert.equal(handoffRes.json.card.status, 'handed_off');
-      assert.equal(handoffRes.json.plannerChannel.id, plannerChannel.id);
-      assert.equal(handoffRes.json.handoffMessage.channelId, plannerChannel.id);
-
-      const plannerMsgs = (await d.api('GET', `/api/channels/${plannerChannel.id}/messages`)).json.messages;
-      assert.ok(
-        plannerMsgs.some((m) => m.id === handoffRes.json.handoffMessage.id && m.content.includes(card.id)),
-        'PlannerChannel must contain the handed-off RequirementCard message',
-      );
+      const rwMsgs = (await d.api('GET', `/api/channels/${rwRoom.id}/messages`)).json.messages;
+      assert.equal(rwMsgs.length, 2);
+      assert.equal(rwMsgs[1].senderType, 'agent');
+      assert.equal(fs.existsSync(path.join(rwRepo.repoDir, 'src', 'group-fix.ts')), true);
     } finally {
       if (wsCollector) {
         await wsCollector.close();

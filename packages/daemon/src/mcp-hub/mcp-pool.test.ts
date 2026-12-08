@@ -6,11 +6,11 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import type { McpAssetServer } from '@agent-delegate/shared';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { McpPool, McpPoolError } from './index.js';
+import type { McpAssetServer } from './types.js';
 
 function createTestServerConfig(overrides: Partial<McpAssetServer> & { id: string; name: string }): McpAssetServer {
   const now = new Date().toISOString();

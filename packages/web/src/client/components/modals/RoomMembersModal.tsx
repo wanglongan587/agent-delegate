@@ -1,4 +1,9 @@
-import type { ChannelMember, RosterAgent } from '@agent-delegate/shared';
+import type {
+  ChannelMember,
+  DefaultResponderMode,
+  GroupRoom,
+  RosterAgent,
+} from '@agent-delegate/shared';
 import { Plus, Trash2 } from 'lucide-react';
 import { type ReactElement, useEffect, useMemo, useState } from 'react';
 import { useAppStore } from '../../stores/app-store.js';
@@ -20,10 +25,25 @@ export function RoomMembersModal({
 }: RoomMembersModalProps): ReactElement | null {
   const rosterAgents = useAppStore((s) => s.rosterAgents);
   const pushNotification = useAppStore((s) => s.pushNotification);
+  const channelsByWorkspace = useChatStore((s) => s.channelsByWorkspace);
   const channelMembers = useChatStore((s) => s.channelMembers);
   const addChannelMember = useChatStore((s) => s.addChannelMember);
   const updateChannelMember = useChatStore((s) => s.updateChannelMember);
   const removeChannelMember = useChatStore((s) => s.removeChannelMember);
+  const updateChannel = useChatStore((s) => s.updateChannel);
+
+  const activeGroupChannel: GroupRoom | null = useMemo(() => {
+    if (channelId === null) {
+      return null;
+    }
+    for (const list of Object.values(channelsByWorkspace)) {
+      const found = list.find((c) => c.id === channelId);
+      if (found !== undefined && found.type === 'group') {
+        return found;
+      }
+    }
+    return null;
+  }, [channelsByWorkspace, channelId]);
 
   const members: readonly ChannelMember[] =
     channelId !== null ? (channelMembers[channelId] ?? []) : [];
@@ -45,7 +65,14 @@ export function RoomMembersModal({
   const [roleDrafts, setRoleDrafts] = useState<Readonly<Record<string, string>>>({});
   const [newRoleDrafts, setNewRoleDrafts] = useState<Readonly<Record<string, string>>>({});
   const [busyAgentId, setBusyAgentId] = useState<string | null>(null);
+  const [savingStrategy, setSavingStrategy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const currentMode: DefaultResponderMode = activeGroupChannel?.defaultResponderMode ?? 'auto';
+  const currentMemberId = activeGroupChannel?.defaultResponderMemberId ?? null;
+  const leadAgentId = members[0]?.rosterAgentId ?? null;
+  const leadName =
+    leadAgentId !== null ? (rosterMap.get(leadAgentId)?.displayName ?? leadAgentId) : null;
 
   useEffect(() => {
     if (!open) {
@@ -59,7 +86,33 @@ export function RoomMembersModal({
     setNewRoleDrafts({});
     setError(null);
     setBusyAgentId(null);
+    setSavingStrategy(false);
   }, [open, channelId, members]);
+
+  async function handleStrategyChange(
+    mode: DefaultResponderMode,
+    memberId: string | null,
+  ): Promise<void> {
+    if (channelId === null || savingStrategy) {
+      return;
+    }
+    setSavingStrategy(true);
+    setError(null);
+    try {
+      const nextMemberId =
+        mode === 'member'
+          ? (memberId && memberIds.has(memberId) ? memberId : (members[0]?.rosterAgentId ?? null))
+          : null;
+      await updateChannel(channelId, {
+        defaultResponderMode: nextMemberId === null ? 'auto' : mode,
+        defaultResponderMemberId: nextMemberId,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '更新默认回复策略失败。');
+    } finally {
+      setSavingStrategy(false);
+    }
+  }
 
   async function handleSaveRole(agentId: string): Promise<void> {
     if (channelId === null) {
@@ -72,7 +125,7 @@ export function RoomMembersModal({
       await updateChannelMember(channelId, agentId, {
         roleInRoom: nextRole.length > 0 ? nextRole : null,
       });
-      pushNotification('success', '成员分工已更新', '房间内角色分工已实时生效。');
+      pushNotification('success', '成员分工已更新', '群聊成员分工已实时生效。');
     } catch (err) {
       setError(err instanceof Error ? err.message : '更新成员分工失败。');
     } finally {
@@ -88,7 +141,13 @@ export function RoomMembersModal({
     setError(null);
     try {
       await removeChannelMember(channelId, agentId);
-      pushNotification('info', '已移除房间成员', '成员已从当前群聊房间移出。');
+      if (currentMode === 'member' && currentMemberId === agentId) {
+        await updateChannel(channelId, {
+          defaultResponderMode: 'auto',
+          defaultResponderMemberId: null,
+        }).catch(() => {});
+      }
+      pushNotification('info', '已移除群聊成员', '成员已从当前群聊移出。');
     } catch (err) {
       setError(err instanceof Error ? err.message : '移除成员失败。');
     } finally {
@@ -113,7 +172,7 @@ export function RoomMembersModal({
         delete next[agentId];
         return next;
       });
-      pushNotification('success', '已添加房间成员', '新成员已加入当前群聊房间。');
+      pushNotification('success', '已添加群聊成员', '新成员已加入当前群聊。');
     } catch (err) {
       setError(err instanceof Error ? err.message : '添加成员失败。');
     } finally {
@@ -125,8 +184,8 @@ export function RoomMembersModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={`房间成员管理 · # ${channelTitle}`}
-      subtitle="实时增删群聊成员，或调整每位成员在本房间内的具体分工职责。"
+      title={`群成员与默认回复 · ${channelTitle}`}
+      subtitle="管理群成员、默认回复策略与成员职责分工（第 1 位成员为 Auto 兜底 Lead）。"
       maxWidth={680}
       footer={
         <Button variant="primary" onClick={onClose}>
@@ -140,39 +199,114 @@ export function RoomMembersModal({
         </div>
       ) : null}
 
-      <section className="stack-md" aria-label="当前房间成员">
+      <section className="stack-sm" aria-label="群默认回复策略">
         <div className="row-between">
-          <strong className="text-sm">当前房间成员（{members.length}）</strong>
-          <span className="form-hint">修改分工后点击「保存分工」即刻生效</span>
+          <strong className="text-sm">默认回复策略（未 @ 提及成员时）</strong>
+          <span className="form-hint">
+            {leadName !== null ? `当前 Lead：${leadName}` : '暂无成员'}
+          </span>
+        </div>
+
+        <div className="stack-xs">
+          <label className="check-row">
+            <span className="row-sm min-w-0">
+              <input
+                type="radio"
+                name="default-responder-mode"
+                value="auto"
+                checked={currentMode === 'auto'}
+                disabled={savingStrategy}
+                onChange={() => {
+                  void handleStrategyChange('auto', null);
+                }}
+              />
+              <span>
+                <strong>Auto 智能路由</strong>
+                <span className="muted text-xs" style={{ marginLeft: '8px' }}>
+                  自动匹配最合适成员，不确定时由 Lead 兜底作答
+                </span>
+              </span>
+            </span>
+          </label>
+
+          <label className="check-row">
+            <span className="row-sm min-w-0">
+              <input
+                type="radio"
+                name="default-responder-mode"
+                value="member"
+                checked={currentMode === 'member'}
+                disabled={savingStrategy || members.length === 0}
+                onChange={() => {
+                  void handleStrategyChange(
+                    'member',
+                    currentMemberId ?? members[0]?.rosterAgentId ?? null,
+                  );
+                }}
+              />
+              <span>
+                <strong>指定成员回复</strong>
+              </span>
+            </span>
+
+            {currentMode === 'member' && members.length > 0 ? (
+              <select
+                aria-label="指定默认回复成员"
+                className="select select-compact"
+                value={currentMemberId ?? members[0]?.rosterAgentId ?? ''}
+                disabled={savingStrategy}
+                onChange={(e) => {
+                  void handleStrategyChange('member', e.target.value);
+                }}
+              >
+                {members.map((m) => {
+                  const ag = rosterMap.get(m.rosterAgentId);
+                  return (
+                    <option key={m.rosterAgentId} value={m.rosterAgentId}>
+                      {ag?.displayName ?? m.rosterAgentId}
+                    </option>
+                  );
+                })}
+              </select>
+            ) : null}
+          </label>
+        </div>
+      </section>
+
+      <section className="stack-md section-divider" aria-label="当前群成员">
+        <div className="row-between">
+          <strong className="text-sm">当前群成员（{members.length}）</strong>
+          <span className="form-hint">修改分工后点击「保存分工」生效</span>
         </div>
 
         {members.length === 0 ? (
-          <div className="form-hint">当前房间暂无成员，请从下方可用角色中添加。</div>
+          <div className="form-hint">当前群聊暂无成员，请从下方可用角色中添加。</div>
         ) : (
           <div className="stack-sm">
-            {members.map((member) => {
+            {members.map((member, index) => {
               const agent = rosterMap.get(member.rosterAgentId);
               const draftRole = roleDrafts[member.rosterAgentId] ?? '';
               const isBusy = busyAgentId === member.rosterAgentId;
               const isDirty = draftRole.trim() !== (member.roleInRoom ?? '').trim();
+              const isLead = index === 0;
 
               return (
                 <div key={member.rosterAgentId} className="member-manage-row">
                   <div className="row-sm min-w-0">
-                    <span className="monogram monogram--specialist monogram--sm">
-                      {agent?.monogram ?? agent?.displayName.slice(0, 2).toUpperCase() ?? 'AG'}
-                    </span>
                     <div className="stack-xs min-w-0">
-                      <span className="font-semibold truncate">
-                        {agent?.displayName ?? member.rosterAgentId}
+                      <span className="row-xs">
+                        <span className="font-semibold truncate">
+                          {agent?.displayName ?? member.rosterAgentId}
+                        </span>
+                        {isLead ? <Badge variant="info">Lead</Badge> : null}
                       </span>
                       {agent ? <Badge adapterId={agent.adapterId}>{agent.adapterId}</Badge> : null}
                     </div>
                   </div>
                   <input
-                    aria-label={`${agent?.displayName ?? member.rosterAgentId} 房内分工`}
+                    aria-label={`${agent?.displayName ?? member.rosterAgentId} 群内分工`}
                     className="input"
-                    placeholder="房内分工（例如：安全审查官）"
+                    placeholder="群内分工（例如：后端架构）"
                     value={draftRole}
                     disabled={isBusy}
                     onChange={(e) =>
@@ -214,14 +348,14 @@ export function RoomMembersModal({
         )}
       </section>
 
-      <section className="stack-md section-divider" aria-label="可添加的花名册角色">
+      <section className="stack-md section-divider" aria-label="可添加的智能体角色">
         <div className="row-between">
           <strong className="text-sm">可添加的角色（{availableAgents.length}）</strong>
-          <span className="form-hint">仅展示已启用的花名册角色</span>
+          <span className="form-hint">仅展示已启用的智能体角色</span>
         </div>
 
         {availableAgents.length === 0 ? (
-          <div className="form-hint">所有已启用的花名册角色均已在此房间中。</div>
+          <div className="form-hint">所有已启用的智能体角色均已在此群聊中。</div>
         ) : (
           <div className="stack-sm">
             {availableAgents.map((agent) => {
@@ -229,9 +363,6 @@ export function RoomMembersModal({
               return (
                 <div key={agent.id} className="member-manage-row">
                   <div className="row-sm min-w-0">
-                    <span className="monogram monogram--specialist monogram--sm">
-                      {agent.monogram ?? agent.displayName.slice(0, 2).toUpperCase()}
-                    </span>
                     <div className="stack-xs min-w-0">
                       <span className="font-semibold truncate">{agent.displayName}</span>
                       <Badge adapterId={agent.adapterId}>{agent.adapterId}</Badge>
@@ -240,7 +371,7 @@ export function RoomMembersModal({
                   <input
                     aria-label={`为 ${agent.displayName} 设置初始分工`}
                     className="input"
-                    placeholder="初始房内分工（选填）"
+                    placeholder="初始群内分工（选填）"
                     value={newRoleDrafts[agent.id] ?? ''}
                     disabled={isBusy}
                     onChange={(e) =>

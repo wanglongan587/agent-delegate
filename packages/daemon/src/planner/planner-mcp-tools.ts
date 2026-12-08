@@ -34,7 +34,6 @@ import type { EventBus } from '../bus/event-bus.js';
 import type {
   ChannelsRepository,
   MessagesRepository,
-  RequirementCardsRepository,
 } from '../db/repositories/channels.js';
 import type {
   ExecutionPlansRepository,
@@ -62,7 +61,6 @@ export interface PlannerMcpToolsDeps {
   readonly skillsIndexRepo: SkillsIndexRepository;
   readonly channelsRepo: ChannelsRepository;
   readonly messagesRepo: MessagesRepository;
-  readonly requirementCardsRepo?: RequirementCardsRepository;
   readonly executionPlansRepo: ExecutionPlansRepository;
   readonly subtasksRepo: SubtasksRepository;
   readonly subtaskRunsRepo: SubtaskRunsRepository;
@@ -305,27 +303,6 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
       const timestamp = now();
       const planId = EntityIdSchema.parse(`plan_${idGenerator()}`);
 
-      let linkedRequirementCardId: string | null = null;
-      if (deps.requirementCardsRepo !== undefined) {
-        const linkedCardIds = new Set(
-          existingPlans
-            .map((p) => p.requirementCardId)
-            .filter((id): id is string => id !== null),
-        );
-        const candidates = deps.requirementCardsRepo
-          .listByWorkspace(channel.workspaceId)
-          .filter(
-            (card) =>
-              card.targetPlannerChannelId === channel.id && card.status === 'handed_off',
-          );
-        const unlinked = candidates.filter((card) => !linkedCardIds.has(card.id));
-        const pool = unlinked.length > 0 ? unlinked : candidates;
-        if (pool.length > 0) {
-          pool.sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
-          linkedRequirementCardId = pool[pool.length - 1]!.id;
-        }
-      }
-
       const txResult = deps.store.withTransaction(() => {
         const supersededPlans: Array<{
           previousStatus: ExecutionPlan['status'];
@@ -370,7 +347,7 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
           id: planId,
           workspaceId: channel.workspaceId,
           plannerChannelId: channel.id,
-          requirementCardId: linkedRequirementCardId,
+          requirementCardId: null,
           plannerAgentId: plannerAgent.id,
           previousPlanId,
           title: input.title,

@@ -186,3 +186,10 @@ export const RestoreWorktreeSnapshotResponseSchema = z.object({
   activeCount: NonNegativeSafeIntSchema,
 });
 export type RestoreWorktreeSnapshotResponse = z.infer<typeof RestoreWorktreeSnapshotResponseSchema>;
+
+/** `POST /api/channels/:id/worktree/discard` response body. */
+export const DiscardChannelWorktreeResponseSchema = z.object({
+  discarded: z.literal(true),
+  diff: ScopedDiffResponseSchema,
+});
+export type DiscardChannelWorktreeResponse = z.infer<typeof DiscardChannelWorktreeResponseSchema>;

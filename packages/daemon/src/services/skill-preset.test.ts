@@ -10,7 +10,6 @@ import {
   EventEnvelopeSchema,
   M3DomainEventSchema,
   MAX_MEMORY_MARKDOWN_BYTES,
-  RoomTemplateSchema,
 } from '@agent-delegate/shared';
 import { EventBus } from '../bus/event-bus.js';
 import {
@@ -25,9 +24,7 @@ import {
 } from '../config/index.js';
 import { SqliteStore } from '../db/index.js';
 import {
-  BUILTIN_ROOM_TEMPLATES,
   BUILTIN_ROSTER_PRESETS,
-  BUILTIN_SCENARIO_PROFILES,
   BUILTIN_SKILL_SPECS,
   DaemonServiceError,
   getDefaultSkillScanRoots,
@@ -680,7 +677,6 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
         statePaths,
         skillsRepo: store.repos.skillsIndex,
         rosterRepo: store.repos.rosterAgents,
-        scenariosRepo: store.repos.scenarioProfiles,
         skillService,
         rosterService,
         eventBus,
@@ -689,37 +685,22 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
       });
     });
 
-    it('exposes 3 valid GroupRoom templates, 3 ScenarioProfiles, and 7 v4 builtin roster specs', () => {
+    it('exposes 3 builtin skills and 7 v4 builtin roster specs with canDelegate=true', () => {
       assert.equal(BUILTIN_SKILL_SPECS.length, 3);
       assert.equal(BUILTIN_ROSTER_PRESETS.length, 7);
-      assert.equal(BUILTIN_SCENARIO_PROFILES.length, 3);
-      assert.equal(BUILTIN_ROOM_TEMPLATES.length, 3);
 
       assert.deepEqual(
         BUILTIN_ROSTER_PRESETS.map((p) => [p.id, p.monogram, p.domain, p.canDelegate]),
         [
           ['preset_main_planner', 'MP', 'engineering', true],
-          ['preset_architect', 'AR', 'engineering', false],
-          ['preset_backend_executor', 'BE', 'engineering', false],
-          ['preset_frontend_executor', 'FE', 'engineering', false],
-          ['preset_code_reviewer', 'SR', 'engineering', false],
+          ['preset_architect', 'AR', 'engineering', true],
+          ['preset_backend_executor', 'BE', 'engineering', true],
+          ['preset_frontend_executor', 'FE', 'engineering', true],
+          ['preset_code_reviewer', 'SR', 'engineering', true],
           ['preset_product_strategist', 'PM', 'office', true],
-          ['preset_data_compliance', 'DA', 'office', false],
+          ['preset_data_compliance', 'DA', 'office', true],
         ],
       );
-
-      const templates = initializer.getRoomTemplates();
-      assert.deepEqual(
-        templates.map((t) => [t.id, t.roomMode, t.maxAutoTurns]),
-        [
-          ['tpl_tech_proposal_review', 'consensus', 5],
-          ['tpl_red_blue_debate', 'debate', 6],
-          ['tpl_free_roundtable', 'roleplay', 5],
-        ],
-      );
-      for (const tpl of templates) {
-        RoomTemplateSchema.parse(tpl);
-      }
     });
 
     it('initializeOnStartup handles 0 CLIs installed without failing, preserves empty events_log, and honors marker persistence across restarts', async () => {
@@ -744,11 +725,6 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
         assert.equal(agent.enabled, false);
         assert.equal(agent.model, null);
       }
-
-      // All 3 ScenarioProfiles seeded idempotently with 0 events
-      const scenarios = store.repos.scenarioProfiles.list();
-      assert.equal(scenarios.length, 3);
-      assert.equal(scenarios.every((s) => s.isBuiltin), true);
 
       // Critical Wave 1 invariant: boot initialization emits ZERO EventBus events
       assert.equal(eventBus.getLatestSeqId(), 0);
@@ -850,25 +826,12 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
       assert.equal(rosterService.getAgent('preset_test_expert').displayName, 'Test Expert');
       assert.equal(store.repos.rosterAgents.findById('preset_backend_executor'), null);
 
-      // All 3 ScenarioProfiles seeded decoupled from v1 marker
-      assert.equal(store.repos.scenarioProfiles.list().length, 3);
-
-      // User deletes a v4 role & customizes a scenario; subsequent startup respects both!
+      // User deletes a v4 role; subsequent startup respects deletion!
       rosterService.deleteAgent('preset_data_compliance', { emitEvents: false });
-      store.repos.scenarioProfiles.update('scenario_code_audit_fix', {
-        description: 'User custom scenario description',
-      });
-      // Even if one scenario was deleted, it gets re-seeded decoupled from markers without resurrecting deleted roles
-      store.repos.scenarioProfiles.delete('scenario_office_doc_review');
 
       const nextBoot = await initializer.initializeOnStartup(zeroDoctor);
       assert.equal(nextBoot.initialized, false);
       assert.equal(store.repos.rosterAgents.findById('preset_data_compliance'), null);
-      assert.equal(store.repos.scenarioProfiles.list().length, 3);
-      assert.equal(
-        store.repos.scenarioProfiles.findById('scenario_code_audit_fix')?.description,
-        'User custom scenario description',
-      );
       assert.equal(eventBus.getLatestSeqId(), 0);
     });
 

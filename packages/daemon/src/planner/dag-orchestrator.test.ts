@@ -35,7 +35,6 @@ import {
   MAX_AUTO_VERIFY_FAILURES,
 } from './dag-orchestrator.js';
 import { reconcileInterruptedChannelRunsOnStartup } from '../cli/m5-serve-config.js';
-import { ScenarioAssembler } from '../overlay/scenario-assembler.js';
 import { SkillService } from '../services/skill-service.js';
 import { createPlannerMcpToolHandlers } from './planner-mcp-tools.js';
 import { PlanService } from './plan-service.js';
@@ -2069,7 +2068,7 @@ describe('W2-M5 DagOrchestrator', () => {
     }
   });
 
-  it('AD-31 (A01): SkillService toggles enabled and ScenarioAssembler & DriverRunService skip disabled skills', async () => {
+  it('AD-31 (A01): SkillService toggles enabled and DriverRunService skips disabled skills', async () => {
     const root = createTempDir('m4-ad31-a01-');
     const { paths, daemonToken } = initializeStateRoot(root);
     const store = new SqliteStore({ dbPath: ':memory:' });
@@ -2096,16 +2095,6 @@ describe('W2-M5 DagOrchestrator', () => {
         autoSyncedSkillIds.push(skill.id);
       },
     });
-    const assembler = new ScenarioAssembler({
-      statePaths: paths,
-      scenariosRepo: store.repos.scenarioProfiles,
-      memoryRepo: store.repos.assetsMemoryBlocks,
-      mcpRepo: store.repos.assetsMcpServers,
-      skillsRepo: store.repos.skillsIndex,
-      rosterRepo: store.repos.rosterAgents,
-      workspacesRepo: store.repos.workspaces,
-      channelsRepo: store.repos.channels,
-    });
     const runs = new DriverRunService({
       registry,
       mounter,
@@ -2117,7 +2106,6 @@ describe('W2-M5 DagOrchestrator', () => {
       workspacesRepo: store.repos.workspaces,
       rosterAgentsRepo: store.repos.rosterAgents,
       skillsIndexRepo: store.repos.skillsIndex,
-      scenarioAssembler: assembler,
       statePaths: paths,
       userHomeDir: root,
     });
@@ -2150,15 +2138,6 @@ describe('W2-M5 DagOrchestrator', () => {
         skillIds: [sEnabled.id, sDisabled.id],
       });
 
-      const preview = assembler.previewScenario({
-        rosterAgentId: agent.id,
-        explicitSkillIds: [sDisabled.id],
-      });
-      assert.deepEqual(
-        preview.skills.map((s) => s.skillId),
-        [sEnabled.id],
-      );
-
       const created = await runs.create({
         rosterAgentId: agent.id,
         prompt: 'Test skills',
@@ -2172,11 +2151,6 @@ describe('W2-M5 DagOrchestrator', () => {
       const toggledOn = skillService.updateSkill(sDisabled.id, { enabled: true });
       assert.equal(toggledOn.enabled, true);
       assert.deepEqual(autoSyncedSkillIds, [sEnabled.id, sDisabled.id, sDisabled.id]);
-      const previewReenabled = assembler.previewScenario({ rosterAgentId: agent.id });
-      assert.deepEqual(
-        previewReenabled.skills.map((s) => s.skillId),
-        [sEnabled.id, sDisabled.id],
-      );
     } finally {
       await runs.disposeAll();
       mcpServer.close();

@@ -15,11 +15,8 @@ import type {
   Message,
   PermissionRequestRecord,
   PlanDetailResponse,
-  RequirementCard,
-  RoomTemplate,
   RosterAgent,
   RuntimeStatusResponse,
-  ScenarioProfile,
   Skill,
   SkillDetail,
   Subtask,
@@ -28,12 +25,9 @@ import type {
 } from '@agent-delegate/shared';
 import { TokenGate } from './client/components/auth/TokenGate.js';
 import { CenterStream } from './client/components/layout/CenterStream.js';
-import { CommandPalette } from './client/components/layout/CommandPalette.js';
 import { LeftSidebar } from './client/components/layout/LeftSidebar.js';
 import { Topbar } from './client/components/layout/Topbar.js';
 import { WorkspaceImportDialog } from './client/components/layout/WorkspaceImportDialog.js';
-import { HandoffModal } from './client/components/modals/HandoffModal.js';
-import { MemoryDrawer } from './client/components/modals/MemoryDrawer.js';
 import {
   Badge,
   Button,
@@ -331,7 +325,7 @@ const sampleSkills: readonly Skill[] = [
   },
 ];
 
-const sampleTemplates: readonly RoomTemplate[] = [
+const sampleTemplates = [
   {
     id: 'tpl_tech_review',
     title: 'Technical Design Review',
@@ -343,7 +337,7 @@ const sampleTemplates: readonly RoomTemplate[] = [
   },
 ];
 
-const sampleScenarios: readonly ScenarioProfile[] = [
+const sampleScenarios = [
   {
     id: 'scenario_code_audit_fix',
     name: '代码审计与修复',
@@ -565,9 +559,7 @@ describe('v4 Studio Topbar & Two-Tier LeftSidebar navigation', () => {
       type: 'planner',
       title: 'Main Planner',
       pinned: false,
-      activeScenarioId: null,
       isolationMode: 'worktree',
-      rfcRule: 'debate',
       defaultRoleId: null,
       sessionModelOverride: null,
       sessionEffortOverride: null,
@@ -583,19 +575,13 @@ describe('v4 Studio Topbar & Two-Tier LeftSidebar navigation', () => {
       type: 'group',
       title: 'Architecture Review',
       pinned: false,
-      activeScenarioId: null,
       isolationMode: 'worktree',
-      rfcRule: 'debate',
+      defaultResponderMode: 'auto',
+      defaultResponderMemberId: null,
       defaultRoleId: null,
       sessionModelOverride: null,
       sessionEffortOverride: null,
       autoApprovePlans: false,
-      roomMode: 'debate',
-      scenarioPrompt: 'Debate edges',
-      maxAutoTurns: 5,
-      autoTurnsRemaining: 0,
-      isPausedForUser: true,
-      templateId: 'tpl_tech_review',
       createdAt: '2026-11-30T00:00:00.000Z',
       updatedAt: '2026-11-30T00:00:00.000Z',
     };
@@ -622,33 +608,59 @@ describe('v4 Studio Topbar & Two-Tier LeftSidebar navigation', () => {
           return makeJsonResponse(200, { id: 'ch_plan_1', deleted: true });
         }
         if (url.endsWith('/api/workspaces/ws_1/channels') && init?.method === 'POST') {
+          const reqBody = body as Record<string, unknown>;
+          if (reqBody['type'] === 'group') {
+            return makeJsonResponse(201, {
+              channel: {
+                ...groupCh,
+                id: 'ch_new_group',
+                type: 'group',
+                title: String(reqBody['title'] ?? '群聊'),
+                isolationMode: 'local',
+                defaultResponderMode: 'auto',
+                defaultResponderMemberId: null,
+              },
+            });
+          }
+          const iso = reqBody['isolationMode'] === 'worktree' ? 'worktree' : 'local';
           return makeJsonResponse(201, {
             channel: {
               ...plannerCh,
-              id: 'ch_new_rfc',
-              type: 'group',
-              title: String(body['title'] ?? '方案评审室 2'),
-              roomMode: 'debate',
-              scenarioPrompt: null,
-              maxAutoTurns: 5,
-              autoTurnsRemaining: 5,
-              isPausedForUser: false,
-              templateId: null,
+              id: iso === 'worktree' ? 'ch_new_wt' : 'ch_new_local',
+              type: 'planner',
+              title: String(reqBody['title'] ?? (iso === 'worktree' ? '工作树对话' : '新对话')),
+              isolationMode: iso,
             },
           });
         }
-        if (url.endsWith('/api/channels/ch_new_rfc')) {
+        if (url.endsWith('/api/channels/ch_new_local') || url.endsWith('/api/channels/ch_new_wt')) {
+          const isWt = url.endsWith('/api/channels/ch_new_wt');
           return makeJsonResponse(200, {
             channel: {
-              ...groupCh,
-              id: 'ch_new_rfc',
-              title: '方案评审室 2',
+              ...plannerCh,
+              id: isWt ? 'ch_new_wt' : 'ch_new_local',
+              title: isWt ? '工作树对话' : '新对话',
+              isolationMode: isWt ? 'worktree' : 'local',
             },
             members: [],
             sessions: [],
           });
         }
-        if (url.includes('/api/channels/ch_new_rfc/messages')) {
+        if (url.endsWith('/api/channels/ch_new_group')) {
+          return makeJsonResponse(200, {
+            channel: {
+              ...groupCh,
+              id: 'ch_new_group',
+              title: '架构评审群',
+              isolationMode: 'local',
+              defaultResponderMode: 'auto',
+              defaultResponderMemberId: null,
+            },
+            members: [],
+            sessions: [],
+          });
+        }
+        if (url.includes('/api/channels/ch_new_') && url.includes('/messages')) {
           return makeJsonResponse(200, { messages: [] });
         }
         if (url.endsWith('/channels')) {
@@ -656,9 +668,6 @@ describe('v4 Studio Topbar & Two-Tier LeftSidebar navigation', () => {
         }
         if (url.endsWith('/plans')) {
           return makeJsonResponse(200, { plans: [] });
-        }
-        if (url.endsWith('/requirement-cards')) {
-          return makeJsonResponse(200, { cards: [] });
         }
         return makeJsonResponse(200, {});
       },
@@ -670,8 +679,6 @@ describe('v4 Studio Topbar & Two-Tier LeftSidebar navigation', () => {
       workspaces: [sampleWorkspace, sampleOfficeWorkspace],
       selectedWorkspaceId: 'ws_1',
       rosterAgents: sampleAgents,
-      skills: sampleSkills,
-      roomTemplates: sampleTemplates,
       runtimeStatus: sampleRuntimeStatus,
       doctorReport: {
         ok: true,
@@ -701,7 +708,12 @@ describe('v4 Studio Topbar & Two-Tier LeftSidebar navigation', () => {
       assert.match(text, /Main Planner/);
       assert.match(text, /Architecture Review/);
       assert.match(text, /2 运行中/);
-      assert.ok(dom.container.querySelector('#btn-worktree-gc'));
+      // #btn-cmd-palette & #btn-worktree-gc removed; #btn-toggle-diff hidden when no changes
+      assert.equal(dom.container.querySelector('#btn-cmd-palette'), null);
+      assert.equal(dom.container.querySelector('#btn-worktree-gc'), null);
+      assert.equal(dom.container.querySelector('#btn-toggle-diff'), null);
+      // Worktree thread shows GitBranch icon in LeftSidebar
+      assert.ok(dom.container.querySelector('svg[aria-label="Worktree 对话"]'));
 
       // Pin Architecture Review -> calls toggleChannelPin -> updates channel in chatStore
       const pinBtn = dom.container.querySelector('button[aria-label="置顶 Architecture Review"]');
@@ -752,24 +764,25 @@ describe('v4 Studio Topbar & Two-Tier LeftSidebar navigation', () => {
       await dom.click(confirmDelBtn);
       assert.ok(requestedUrls.some((r) => r.method === 'DELETE' && r.url.endsWith('/api/channels/ch_plan_1')));
 
-      // Switch to Office workspace -> Topbar hides WT button and shows office envMeta
+      // Switch to Folder workspace -> Topbar shows unified envMeta '本地目录'
       const officeBtn = Array.from(dom.container.querySelectorAll('button.ws-header')).find((b) =>
         b.textContent?.includes('Q4-PRD'),
       );
       assert.ok(officeBtn);
       await dom.click(officeBtn);
       assert.equal(useAppStore.getState().selectedWorkspaceId, 'ws_office');
-      assert.equal(dom.container.querySelector('#btn-worktree-gc'), null);
-      assert.match(dom.container.querySelector('#topbar-breadcrumb')?.textContent ?? '', /本地文档目录 · 原地读写/);
+      assert.match(dom.container.querySelector('#topbar-breadcrumb')?.textContent ?? '', /本地目录/);
 
-      // Click ⚙ 设置 -> switches LeftSidebar to Settings Mode; click 返回工作区 -> returns
+      // Click ⚙ 设置 -> switches LeftSidebar to 2-tab Settings Mode (引擎管理 / 智能体角色); click 返回工作区 -> returns
+      assert.equal(dom.container.querySelector('button.sidebar-assets-trigger'), null);
       const settingsBtn = dom.container.querySelector('button.sidebar-settings-trigger');
       assert.ok(settingsBtn);
       await dom.click(settingsBtn);
       assert.equal(useAppStore.getState().activeView, 'settings');
       assert.ok(dom.container.querySelector('aside[aria-label="设置导航栏"]'));
-      assert.match(dom.container.textContent ?? '', /角色工坊/);
-      assert.match(dom.container.textContent ?? '', /本地引擎体检/);
+      assert.match(dom.container.textContent ?? '', /引擎管理/);
+      assert.match(dom.container.textContent ?? '', /智能体角色/);
+      assert.equal(dom.container.querySelectorAll('.settings-nav-item').length, 2);
 
       const backBtn = dom.container.querySelector('button.sidebar-back-btn');
       assert.ok(backBtn);
@@ -789,10 +802,244 @@ describe('v4 Studio Topbar & Two-Tier LeftSidebar navigation', () => {
       await dom.cleanup();
     }
   });
+
+  it('Sidebar + 3-in-1 menu creates local direct chat (zero modal), git-only worktree chat (branch icon + Worktree header badge), and >=2 member group chat', async () => {
+    const postCalls: Array<{ url: string; body: Record<string, unknown> }> = [];
+    const baseWsChannels: Record<string, Channel[]> = { ws_1: [], ws_office: [] };
+
+    const api = new ApiClient({
+      baseUrl: 'http://127.0.0.1:4123',
+      getToken: () => 'tok_plus',
+      fetchImpl: async (url, init) => {
+        const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : {};
+        if (init?.method === 'POST' && url.includes('/channels')) {
+          postCalls.push({ url, body });
+          if (body['type'] === 'group') {
+            return makeJsonResponse(201, {
+              channel: {
+                id: 'ch_plus_grp',
+                workspaceId: 'ws_1',
+                type: 'group',
+                title: String(body['title'] ?? '群聊'),
+                pinned: false,
+                isolationMode: 'local',
+                defaultResponderMode: 'auto',
+                defaultResponderMemberId: null,
+                defaultRoleId: null,
+                sessionModelOverride: null,
+                sessionEffortOverride: null,
+                autoApprovePlans: false,
+                createdAt: '2026-12-07T00:00:00.000Z',
+                updatedAt: '2026-12-07T00:00:00.000Z',
+              },
+            });
+          }
+          const iso = body['isolationMode'] === 'worktree' ? 'worktree' : 'local';
+          return makeJsonResponse(201, {
+            channel: {
+              id: iso === 'worktree' ? 'ch_plus_wt' : 'ch_plus_local',
+              workspaceId: 'ws_1',
+              type: 'planner',
+              title: String(body['title'] ?? (iso === 'worktree' ? '工作树对话' : '新对话')),
+              pinned: false,
+              isolationMode: iso,
+              defaultRoleId: null,
+              sessionModelOverride: null,
+              sessionEffortOverride: null,
+              autoApprovePlans: false,
+              plannerAgentId: String(body['plannerAgentId'] ?? 'ag_planner'),
+              activePlanId: null,
+              createdAt: '2026-12-07T00:00:00.000Z',
+              updatedAt: '2026-12-07T00:00:00.000Z',
+            },
+          });
+        }
+        if (url.endsWith('/api/channels/ch_plus_local')) {
+          return makeJsonResponse(200, {
+            channel: {
+              id: 'ch_plus_local',
+              workspaceId: 'ws_1',
+              type: 'planner',
+              title: '新对话',
+              pinned: false,
+              isolationMode: 'local',
+              defaultRoleId: null,
+              sessionModelOverride: null,
+              sessionEffortOverride: null,
+              autoApprovePlans: false,
+              plannerAgentId: 'ag_planner',
+              activePlanId: null,
+              createdAt: '2026-12-07T00:00:00.000Z',
+              updatedAt: '2026-12-07T00:00:00.000Z',
+            },
+            members: [],
+            sessions: [],
+          });
+        }
+        if (url.endsWith('/api/channels/ch_plus_wt')) {
+          return makeJsonResponse(200, {
+            channel: {
+              id: 'ch_plus_wt',
+              workspaceId: 'ws_1',
+              type: 'planner',
+              title: '工作树对话',
+              pinned: false,
+              isolationMode: 'worktree',
+              defaultRoleId: null,
+              sessionModelOverride: null,
+              sessionEffortOverride: null,
+              autoApprovePlans: false,
+              plannerAgentId: 'ag_planner',
+              activePlanId: null,
+              createdAt: '2026-12-07T00:00:00.000Z',
+              updatedAt: '2026-12-07T00:00:00.000Z',
+            },
+            members: [],
+            sessions: [],
+          });
+        }
+        if (url.endsWith('/api/channels/ch_plus_grp')) {
+          return makeJsonResponse(200, {
+            channel: {
+              id: 'ch_plus_grp',
+              workspaceId: 'ws_1',
+              type: 'group',
+              title: '群聊',
+              pinned: false,
+              isolationMode: 'local',
+              defaultResponderMode: 'auto',
+              defaultResponderMemberId: null,
+              defaultRoleId: null,
+              sessionModelOverride: null,
+              sessionEffortOverride: null,
+              autoApprovePlans: false,
+              createdAt: '2026-12-07T00:00:00.000Z',
+              updatedAt: '2026-12-07T00:00:00.000Z',
+            },
+            members: [
+              { channelId: 'ch_plus_grp', rosterAgentId: 'ag_planner', roleInRoom: null, addedAt: '2026-12-07T00:00:00.000Z' },
+              { channelId: 'ch_plus_grp', rosterAgentId: 'ag_reviewer', roleInRoom: null, addedAt: '2026-12-07T00:00:01.000Z' },
+            ],
+            sessions: [],
+          });
+        }
+        if (url.includes('/messages') || url.includes('/diff') || url.includes('/plans')) {
+          return makeJsonResponse(200, {
+            messages: [],
+            plans: [],
+            workspaceId: 'ws_1',
+            workspaceKind: 'git',
+            scope: 'working_tree',
+            scopeLabel: 'Working Tree',
+            totalAdditions: 0,
+            totalDeletions: 0,
+            files: [],
+            generatedAt: '2026-12-07T00:00:00.000Z',
+            availableRoleCodes: [],
+            truncated: false,
+          });
+        }
+        return makeJsonResponse(200, {});
+      },
+    });
+    setSharedApiClient(api);
+    useAppStore.setState({
+      wsStatus: 'LIVE',
+      workspaces: [sampleWorkspace, sampleOfficeWorkspace],
+      selectedWorkspaceId: 'ws_1',
+      rosterAgents: sampleAgents,
+    });
+    useChatStore.setState({
+      channelsByWorkspace: baseWsChannels,
+      selectedChannelId: null,
+    });
+
+    const dom = await createDomTestContext();
+    try {
+      await dom.render(
+        createElement('div', null, createElement(LeftSidebar), createElement(CenterStream)),
+      );
+
+      // 1. Folder workspace + menu hides 新建工作树
+      const folderPlusBtn = dom.container.querySelector('button[aria-label="新建 Q4-PRD 协作"]');
+      assert.ok(folderPlusBtn);
+      await dom.click(folderPlusBtn);
+      const folderMenu = dom.container.querySelector('[role="menu"][aria-label="Q4-PRD 新建菜单"]');
+      assert.ok(folderMenu);
+      const folderItems = Array.from(folderMenu.querySelectorAll('[role="menuitem"]')).map((el) =>
+        el.textContent?.trim(),
+      );
+      assert.deepEqual(folderItems, ['新建对话', '新建群聊']);
+
+      // 2. Git workspace + menu shows 新建对话, 新建工作树, 新建群聊
+      const gitPlusBtn = dom.container.querySelector('button[aria-label="新建 Core Repo 协作"]');
+      assert.ok(gitPlusBtn);
+      await dom.click(gitPlusBtn);
+      const gitMenu = dom.container.querySelector('[role="menu"][aria-label="Core Repo 新建菜单"]');
+      assert.ok(gitMenu);
+      const gitItems = Array.from(gitMenu.querySelectorAll('[role="menuitem"]'));
+      assert.deepEqual(
+        gitItems.map((el) => el.textContent?.trim()),
+        ['新建对话', '新建工作树', '新建群聊'],
+      );
+
+      // 2a. Click 新建对话 -> zero modal, creates local planner channel and selects it
+      await dom.click(gitItems[0]!);
+      assert.equal(dom.container.querySelector('[role="dialog"]'), null);
+      assert.equal(postCalls[0]?.body['type'], 'planner');
+      assert.equal(postCalls[0]?.body['isolationMode'], 'local');
+      assert.equal(useChatStore.getState().selectedChannelId, 'ch_plus_local');
+      assert.equal(dom.container.querySelector('#center-header')?.textContent?.includes('Worktree'), false);
+
+      // 2b. Click 新建工作树 -> zero modal, creates worktree channel, shows branch icon + Worktree header badge
+      await dom.click(dom.container.querySelector('button[aria-label="新建 Core Repo 协作"]')!);
+      const wtMenuItem = Array.from(
+        dom.container.querySelectorAll('[role="menu"][aria-label="Core Repo 新建菜单"] [role="menuitem"]'),
+      ).find((el) => el.textContent?.includes('新建工作树'));
+      assert.ok(wtMenuItem);
+      await dom.click(wtMenuItem);
+      assert.equal(dom.container.querySelector('[role="dialog"]'), null);
+      assert.equal(postCalls[1]?.body['type'], 'planner');
+      assert.equal(postCalls[1]?.body['isolationMode'], 'worktree');
+      assert.equal(useChatStore.getState().selectedChannelId, 'ch_plus_wt');
+      assert.ok(dom.container.querySelector('svg[aria-label="Worktree 对话"]'));
+      assert.match(dom.container.querySelector('#center-header')?.textContent ?? '', /Worktree/);
+
+      // 2c. Click 新建群聊 -> opens member checklist modal, <2 disabled, >=2 creates group with defaultResponderMode: 'auto'
+      await dom.click(dom.container.querySelector('button[aria-label="新建 Core Repo 协作"]')!);
+      const grpMenuItem = Array.from(
+        dom.container.querySelectorAll('[role="menu"][aria-label="Core Repo 新建菜单"] [role="menuitem"]'),
+      ).find((el) => el.textContent?.includes('新建群聊'));
+      assert.ok(grpMenuItem);
+      await dom.click(grpMenuItem);
+      const modal = dom.container.querySelector('[role="dialog"][aria-modal="true"]');
+      assert.ok(modal);
+      const confirmBtn = Array.from(modal.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('创建群聊'),
+      ) as HTMLButtonElement | undefined;
+      assert.ok(confirmBtn);
+      assert.equal(confirmBtn.disabled, true);
+
+      const checkboxes = Array.from(modal.querySelectorAll('input[type="checkbox"]')) as HTMLInputElement[];
+      assert.ok(checkboxes.length >= 2);
+      await dom.click(checkboxes[0]!);
+      assert.equal(confirmBtn.disabled, true, 'Confirm must remain disabled with only 1 member');
+      await dom.click(checkboxes[1]!);
+      assert.equal(confirmBtn.disabled, false, 'Confirm enabled with >= 2 members');
+
+      await dom.click(confirmBtn);
+      assert.equal(postCalls[2]?.body['type'], 'group');
+      assert.equal(postCalls[2]?.body['defaultResponderMode'], 'auto');
+      assert.equal((postCalls[2]?.body['members'] as unknown[]).length, 2);
+      assert.equal(useChatStore.getState().selectedChannelId, 'ch_plus_grp');
+    } finally {
+      await dom.cleanup();
+    }
+  });
 });
 
-describe('CenterStream message stream, approval cards, safety valve & composer', () => {
-  it('renders GroupRoom stream, live deltas, permission card, safety valve, @mention, /skill, and director cue', async () => {
+describe('CenterStream message stream, approval cards & composer', () => {
+  it('renders OpenMaus GroupRoom stream, live deltas, permission card, @mention + @所有人, and /skill', async () => {
     const apiCalls: Array<{ method: string; url: string; body?: unknown }> = [];
     const groupCh: Channel = {
       id: 'ch_g1',
@@ -800,19 +1047,13 @@ describe('CenterStream message stream, approval cards, safety valve & composer',
       type: 'group',
       title: 'Design Room',
       pinned: false,
-      activeScenarioId: null,
-      isolationMode: 'worktree',
-      rfcRule: 'debate',
+      isolationMode: 'local',
+      defaultResponderMode: 'auto',
+      defaultResponderMemberId: null,
       defaultRoleId: null,
       sessionModelOverride: null,
       sessionEffortOverride: null,
       autoApprovePlans: false,
-      roomMode: 'consensus',
-      scenarioPrompt: 'Review API',
-      maxAutoTurns: 5,
-      autoTurnsRemaining: 0,
-      isPausedForUser: true,
-      templateId: null,
       createdAt: '2026-11-30T00:00:00.000Z',
       updatedAt: '2026-11-30T00:00:00.000Z',
     };
@@ -821,7 +1062,6 @@ describe('CenterStream message stream, approval cards, safety valve & composer',
         channelId: 'ch_g1',
         rosterAgentId: 'ag_reviewer',
         roleInRoom: 'Critic',
-        stanceRole: null,
         addedAt: '2026-11-30T00:00:00.000Z',
       },
     ];
@@ -851,18 +1091,9 @@ describe('CenterStream message stream, approval cards, safety valve & composer',
       {
         id: 3,
         channelId: 'ch_g1',
-        senderType: 'director',
-        senderAgentId: null,
-        content: 'Focus on 401 expiry.',
-        metadata: {},
-        createdAt: '2026-11-30T00:00:03.000Z',
-      },
-      {
-        id: 4,
-        channelId: 'ch_g1',
         senderType: 'system',
         senderAgentId: null,
-        content: 'Paused after 5 turns.',
+        content: 'Turn completed.',
         metadata: {},
         createdAt: '2026-11-30T00:00:04.000Z',
       },
@@ -894,15 +1125,6 @@ describe('CenterStream message stream, approval cards, safety valve & composer',
         const parsedBody =
           typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
         apiCalls.push({ method: init?.method ?? 'GET', url, body: parsedBody });
-        if (url.endsWith('/api/channels/ch_g1') && (init?.method ?? 'GET') === 'PATCH') {
-          return makeJsonResponse(200, { channel: { ...groupCh, roomMode: 'debate' } });
-        }
-        if (url.endsWith('/api/channels/ch_g1/continue')) {
-          return makeJsonResponse(200, {
-            channel: { ...groupCh, isPausedForUser: false, autoTurnsRemaining: 5 },
-            triggeredTurnLoop: true,
-          });
-        }
         if (url.endsWith('/api/permissions/perm_99/resolve')) {
           return makeJsonResponse(200, {
             requestId: 'perm_99',
@@ -923,21 +1145,6 @@ describe('CenterStream message stream, approval cards, safety valve & composer',
             },
             triggeredTurnLoop: true,
             mentionedAgentIds: ['ag_reviewer'],
-            autoTurnsRemaining: 5,
-          });
-        }
-        if (url.endsWith('/api/channels/ch_g1/director')) {
-          return makeJsonResponse(201, {
-            message: {
-              id: 6,
-              channelId: 'ch_g1',
-              senderType: 'director',
-              senderAgentId: null,
-              content: (parsedBody as { content: string }).content,
-              metadata: {},
-              createdAt: '2026-11-30T00:00:07.000Z',
-            },
-            triggeredTurnLoop: true,
           });
         }
         return makeJsonResponse(200, {});
@@ -986,23 +1193,18 @@ describe('CenterStream message stream, approval cards, safety valve & composer',
 
       assert.ok(dom.container.querySelector('.turn-entry--user'));
       assert.match(text, /Red Reviewer/);
-      assert.match(text, /场外导演指令/);
       assert.match(text, /系统通知/);
       assert.match(text, /Checking token scrubbing/);
       assert.match(text, /已查看 2 个文件/);
       assert.match(text, /Partial live stream delta\.\.\./);
       assert.match(text, /需要权限审批：bash/);
-      assert.match(text, /剩余自动轮数：0 \/ 5/);
+      assert.match(text, /成员 \(1\)/);
+      assert.match(text, /Auto/);
 
-      // Switch RoomMode via segmented button
-      const debateBtn = Array.from(
-        dom.container.querySelectorAll('[aria-label="评审室模式"] button'),
-      ).find((b) => b.textContent?.includes('红蓝对抗'));
-      assert.ok(debateBtn);
-      await dom.click(debateBtn);
-      assert.ok(
-        apiCalls.some((c) => c.method === 'PATCH' && c.url.endsWith('/api/channels/ch_g1')),
-      );
+      // Removed legacy RFC/director controls must be absent
+      assert.equal(dom.container.querySelector('[aria-label="评审室模式"]'), null);
+      assert.equal(text.includes('导演指令'), false);
+      assert.equal(text.includes('剩余自动轮数'), false);
 
       // Resolve Permission (Allow Once)
       const allowOnceBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
@@ -1012,23 +1214,7 @@ describe('CenterStream message stream, approval cards, safety valve & composer',
       await dom.click(allowOnceBtn);
       assert.equal(useAppStore.getState().pendingPermissions.length, 0);
 
-      // Safety valve Continue 5 turns
-      const continueBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('继续 5 轮'),
-      );
-      assert.ok(continueBtn);
-      await dom.click(continueBtn);
-      assert.ok(apiCalls.some((c) => c.url.endsWith('/api/channels/ch_g1/continue')));
-
-      // Expand diff pane via header button
-      const expandBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('展开审阅'),
-      );
-      assert.ok(expandBtn);
-      await dom.click(expandBtn);
-      assert.equal(useAppStore.getState().diffPaneCollapsed, false);
-
-      // Complete live stream run so UnifiedComposer transitions from mid-flight controls back to idle 发送/注入
+      // Complete live stream run so UnifiedComposer transitions back to idle 发送
       await act(async () => {
         useChatStore.getState().handleDomainEvent({
           seq_id: 99,
@@ -1047,9 +1233,14 @@ describe('CenterStream message stream, approval cards, safety valve & composer',
         await flushMicrotasks();
       });
 
-      // @mention autocomplete & send
+      // @ mention autocomplete includes @所有人 and members
       const textarea = dom.container.querySelector('textarea[aria-label="消息输入框"]') as HTMLTextAreaElement | null;
       assert.ok(textarea);
+      await dom.setInputValue(textarea, '@');
+      const allOptions = Array.from(dom.container.querySelectorAll('.mention-popover [role="option"]'));
+      assert.ok(allOptions.some((o) => o.textContent?.includes('@所有人')));
+      assert.ok(allOptions.some((o) => o.textContent?.includes('Red Reviewer')));
+
       await dom.setInputValue(textarea, '@Red');
       const mentionOption = dom.container.querySelector('.mention-popover [role="option"]');
       assert.ok(mentionOption);
@@ -1076,20 +1267,33 @@ describe('CenterStream message stream, approval cards, safety valve & composer',
         'ag_reviewer',
       ]);
 
-      // Director cue toggle & send
-      const directorToggle = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('导演指令'),
+      // Gate 2 regression: selecting @所有人 then deleting it must NOT send stale mentionedAgentIds
+      await dom.setInputValue(textarea, '@');
+      const everyoneOpt = Array.from(
+        dom.container.querySelectorAll('.mention-popover [role="option"]'),
+      ).find((o) => o.textContent?.includes('@所有人'));
+      assert.ok(everyoneOpt);
+      await dom.click(everyoneOpt);
+      assert.match(textarea.value, /^@所有人 /);
+
+      await dom.setInputValue(textarea, 'hello');
+      await dom.click(sendBtn);
+      const msgCallsAfterClear = apiCalls.filter((c) => c.url.endsWith('/api/channels/ch_g1/messages'));
+      assert.equal(msgCallsAfterClear.length, 2);
+      assert.equal(
+        (msgCallsAfterClear[1]?.body as { mentionedAgentIds?: string[] }).mentionedAgentIds,
+        undefined,
       );
-      assert.ok(directorToggle);
-      await dom.click(directorToggle);
-      assert.equal(directorToggle.getAttribute('aria-pressed'), 'true');
-      await dom.setInputValue(textarea, 'Introduce latency spike');
-      const injectBtn = Array.from(dom.container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === '注入',
+
+      // Gate 2 regression: CJK adjacent @所有人怎么看 resolves all group member IDs
+      await dom.setInputValue(textarea, '@所有人怎么看');
+      await dom.click(sendBtn);
+      const msgCallsCjk = apiCalls.filter((c) => c.url.endsWith('/api/channels/ch_g1/messages'));
+      assert.equal(msgCallsCjk.length, 3);
+      assert.deepEqual(
+        (msgCallsCjk[2]?.body as { mentionedAgentIds?: string[] }).mentionedAgentIds,
+        ['ag_reviewer'],
       );
-      assert.ok(injectBtn);
-      await dom.click(injectBtn);
-      assert.ok(apiCalls.some((c) => c.url.endsWith('/api/channels/ch_g1/director')));
     } finally {
       await dom.cleanup();
     }
@@ -1103,9 +1307,7 @@ describe('CenterStream message stream, approval cards, safety valve & composer',
       type: 'planner',
       title: 'Planner Room',
       pinned: false,
-      activeScenarioId: null,
       isolationMode: 'worktree',
-      rfcRule: 'debate',
       defaultRoleId: null,
       sessionModelOverride: null,
       sessionEffortOverride: null,
@@ -1258,38 +1460,14 @@ describe('CenterStream message stream, approval cards, safety valve & composer',
     }
   });
 
-  it('renders bidirectional RequirementCard provenance links and auto-scrolls dirty tree & permission cards', async () => {
-    const groupCh: Channel = {
-      id: 'ch_group_src',
-      workspaceId: 'ws_1',
-      type: 'group',
-      title: 'Architecture Arena',
-      pinned: false,
-      activeScenarioId: null,
-      isolationMode: 'worktree',
-      rfcRule: 'debate',
-      defaultRoleId: null,
-      sessionModelOverride: null,
-      sessionEffortOverride: null,
-      autoApprovePlans: false,
-      roomMode: 'consensus',
-      scenarioPrompt: 'Align',
-      maxAutoTurns: 5,
-      autoTurnsRemaining: 5,
-      isPausedForUser: false,
-      templateId: null,
-      createdAt: '2026-11-30T00:00:00.000Z',
-      updatedAt: '2026-11-30T00:00:00.000Z',
-    };
+  it('auto-scrolls dirty tree & permission cards without disturbing composer typing', async () => {
     const plannerCh: Channel = {
       id: 'ch_plan_dest',
       workspaceId: 'ws_1',
       type: 'planner',
       title: 'Implementation Planner',
       pinned: false,
-      activeScenarioId: null,
       isolationMode: 'worktree',
-      rfcRule: 'debate',
       defaultRoleId: null,
       sessionModelOverride: null,
       sessionEffortOverride: null,
@@ -1299,55 +1477,14 @@ describe('CenterStream message stream, approval cards, safety valve & composer',
       createdAt: '2026-11-30T00:00:00.000Z',
       updatedAt: '2026-11-30T00:00:00.000Z',
     };
-    const handedCard: RequirementCard = {
-      id: 'card_link_1',
-      workspaceId: 'ws_1',
-      sourceGroupRoomId: 'ch_group_src',
-      targetPlannerChannelId: 'ch_plan_dest',
-      sourceMessageIds: [1],
-      title: 'Auth Spec Card',
-      backgroundGoal: 'Ship auth',
-      agreedDecisions: [],
-      excludedScope: [],
-      relatedCodePaths: [],
-      status: 'handed_off',
-      createdAt: '2026-11-30T00:00:00.000Z',
-      updatedAt: '2026-11-30T00:00:00.000Z',
-    };
-    const unassignedCard: RequirementCard = {
-      ...handedCard,
-      id: 'card_unassigned',
-      targetPlannerChannelId: null,
-      status: 'confirmed',
-    };
-    const groupMsgs: readonly Message[] = [
-      {
-        id: 1,
-        channelId: 'ch_group_src',
-        senderType: 'system',
-        senderAgentId: null,
-        content: 'Handed off to planner.',
-        metadata: { requirementCardId: 'card_link_1' },
-        createdAt: '2026-11-30T00:00:01.000Z',
-      },
-      {
-        id: 2,
-        channelId: 'ch_group_src',
-        senderType: 'system',
-        senderAgentId: null,
-        content: 'Draft card.',
-        metadata: { requirementCardId: 'card_unassigned' },
-        createdAt: '2026-11-30T00:00:02.000Z',
-      },
-    ];
     const plannerMsgs: readonly Message[] = [
       {
         id: 3,
         channelId: 'ch_plan_dest',
         senderType: 'system',
         senderAgentId: null,
-        content: 'Received handoff.',
-        metadata: { requirementCardId: 'card_link_1' },
+        content: 'Ready for plan approval.',
+        metadata: {},
         createdAt: '2026-11-30T00:00:03.000Z',
       },
     ];
@@ -1355,7 +1492,7 @@ describe('CenterStream message stream, approval cards, safety valve & composer',
       id: 'plan_scroll',
       workspaceId: 'ws_1',
       plannerChannelId: 'ch_plan_dest',
-      requirementCardId: 'card_link_1',
+      requirementCardId: null,
       plannerAgentId: 'ag_planner',
       title: 'Scroll Test Plan',
       summary: 'Check auto-scroll',
@@ -1378,18 +1515,6 @@ describe('CenterStream message stream, approval cards, safety valve & composer',
       baseUrl: 'http://127.0.0.1:4123',
       getToken: () => 'tok_1',
       fetchImpl: async (url) => {
-        if (url.endsWith('/api/channels/ch_plan_dest')) {
-          return makeJsonResponse(200, { channel: plannerCh, members: [], sessions: [] });
-        }
-        if (url.includes('/api/channels/ch_plan_dest/messages')) {
-          return makeJsonResponse(200, { messages: plannerMsgs });
-        }
-        if (url.endsWith('/api/channels/ch_group_src')) {
-          return makeJsonResponse(200, { channel: groupCh, members: [], sessions: [] });
-        }
-        if (url.includes('/api/channels/ch_group_src/messages')) {
-          return makeJsonResponse(200, { messages: groupMsgs });
-        }
         if (url.endsWith('/api/plans/plan_scroll')) {
           return makeJsonResponse(200, {
             plan: awaitingPlan,
@@ -1409,10 +1534,9 @@ describe('CenterStream message stream, approval cards, safety valve & composer',
       rosterAgents: sampleAgents,
     });
     useChatStore.setState({
-      channelsByWorkspace: { ws_1: [groupCh, plannerCh] },
-      selectedChannelId: 'ch_group_src',
-      messagesByChannel: { ch_group_src: groupMsgs, ch_plan_dest: plannerMsgs },
-      requirementCardsByWorkspace: { ws_1: [handedCard, unassignedCard] },
+      channelsByWorkspace: { ws_1: [plannerCh] },
+      selectedChannelId: 'ch_plan_dest',
+      messagesByChannel: { ch_plan_dest: plannerMsgs },
     });
     usePlanStore.setState({
       plansByWorkspace: { ws_1: [awaitingPlan] },
@@ -1444,20 +1568,6 @@ describe('CenterStream message stream, approval cards, safety valve & composer',
 
     try {
       await dom.render(createElement(CenterStream));
-
-      const targetBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('目标规划频道：Implementation Planner'),
-      );
-      assert.ok(targetBtn);
-      assert.match(dom.container.textContent ?? '', /目标规划频道：未指定/);
-
-      await dom.click(targetBtn);
-      assert.equal(useChatStore.getState().selectedChannelId, 'ch_plan_dest');
-
-      const sourceBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('来源评审室：Architecture Arena'),
-      );
-      assert.ok(sourceBtn);
 
       const beforeTypingCount = scrollCalls.length;
       const textarea = dom.container.querySelector('textarea[aria-label="消息输入框"]') as HTMLTextAreaElement | null;
@@ -1503,9 +1613,6 @@ describe('CenterStream message stream, approval cards, safety valve & composer',
             (c.arg as ScrollIntoViewOptions)?.block === 'nearest',
         ),
       );
-
-      await dom.click(sourceBtn);
-      assert.equal(useChatStore.getState().selectedChannelId, 'ch_group_src');
     } finally {
       dom.window.Element.prototype.scrollIntoView = origScrollIntoView;
       await dom.cleanup();
@@ -1598,225 +1705,7 @@ describe('v4 Studio Dialogs, CommandPalette, SettingsView & MemoryDrawer', () =>
     }
   });
 
-  it('CommandPalette filters commands, navigates to settings, and cycles theme', async () => {
-    useAppStore.setState({
-      commandPaletteOpen: true,
-      workspaces: [sampleWorkspace],
-      themePreference: 'system',
-    });
-
-    const dom = await createDomTestContext();
-    try {
-      await dom.render(createElement(CommandPalette));
-      const searchInput = dom.container.querySelector('#cmd-palette-input') as HTMLInputElement | null;
-      assert.ok(searchInput);
-
-      await dom.setInputValue(searchInput, '角色工坊');
-      const items = dom.container.querySelectorAll('#cmd-palette-list button');
-      assert.equal(items.length, 1);
-      await dom.click(items[0]!);
-
-      assert.equal(useAppStore.getState().activeView, 'settings');
-      assert.equal(useAppStore.getState().settingsSection, 'roster');
-      assert.equal(useAppStore.getState().commandPaletteOpen, false);
-    } finally {
-      await dom.cleanup();
-    }
-  });
-
-  it('MemoryDrawer loads, saves, and syncs WorkspaceMemory (from_repo/to_repo) and AgentMemo', async () => {
-    const syncCalls: string[] = [];
-    const wsMemory: WorkspaceMemory = {
-      workspaceId: 'ws_1',
-      filePath: '/state/memories/workspaces/ws_1.md',
-      contentMarkdown: '# Workspace Notes',
-      syncedRepoDocPath: 'AGENTS.md',
-      updatedAt: '2026-11-30T00:00:00.000Z',
-    };
-    const agentMemo: AgentMemo = {
-      rosterAgentId: 'ag_planner',
-      filePath: '/state/memories/agents/ag_planner.md',
-      contentMarkdown: '# Planner Memo',
-      updatedAt: '2026-11-30T00:00:00.000Z',
-    };
-
-    const api = new ApiClient({
-      baseUrl: 'http://127.0.0.1:4123',
-      getToken: () => 'tok_1',
-      fetchImpl: async (url, init) => {
-        if (url.endsWith('/api/workspaces/ws_1/memory') && (init?.method ?? 'GET') === 'GET') {
-          return makeJsonResponse(200, { memory: wsMemory });
-        }
-        if (url.endsWith('/api/workspaces/ws_1/memory/sync') && init?.method === 'POST') {
-          const body = JSON.parse(String(init.body)) as { direction: string };
-          syncCalls.push(body.direction);
-          return makeJsonResponse(200, {
-            memory: { ...wsMemory, contentMarkdown: `# Synced ${body.direction}` },
-            workspace: sampleWorkspace,
-            direction: body.direction,
-            repoDocPath: 'AGENTS.md',
-          });
-        }
-        if (url.endsWith('/api/roster-agents/ag_planner/memo') && (init?.method ?? 'GET') === 'GET') {
-          return makeJsonResponse(200, { memo: agentMemo });
-        }
-        if (url.endsWith('/api/roster-agents/ag_planner/memo') && init?.method === 'PUT') {
-          const body = JSON.parse(String(init.body)) as { contentMarkdown: string };
-          return makeJsonResponse(200, {
-            memo: { ...agentMemo, contentMarkdown: body.contentMarkdown },
-          });
-        }
-        return makeJsonResponse(200, {});
-      },
-    });
-    setSharedApiClient(api);
-    useAppStore.setState({
-      workspaces: [sampleWorkspace],
-      selectedWorkspaceId: 'ws_1',
-      rosterAgents: sampleAgents,
-    });
-
-    const dom = await createDomTestContext();
-    try {
-      await dom.render(
-        createElement(MemoryDrawer, { open: true, onClose: () => undefined }),
-      );
-      const wsArea = dom.container.querySelector(
-        'textarea[aria-label="工作空间记忆 Markdown"]',
-      ) as HTMLTextAreaElement | null;
-      assert.ok(wsArea);
-      assert.equal(wsArea.value, '# Workspace Notes');
-
-      const pullBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('from_repo'),
-      );
-      const pushBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('to_repo'),
-      );
-      assert.ok(pullBtn);
-      assert.ok(pushBtn);
-      await dom.click(pullBtn);
-      await dom.click(pushBtn);
-      assert.deepEqual(syncCalls, ['from_repo', 'to_repo']);
-
-      const agentTab = Array.from(dom.container.querySelectorAll('[role="tab"]')).find((t) =>
-        t.textContent?.includes('角色个人记忆'),
-      );
-      assert.ok(agentTab);
-      await dom.click(agentTab);
-      const memoArea = dom.container.querySelector(
-        'textarea[aria-label="角色个人记忆 Markdown"]',
-      ) as HTMLTextAreaElement | null;
-      assert.ok(memoArea);
-      assert.equal(memoArea.value, '# Planner Memo');
-
-      await dom.setInputValue(memoArea, '# Updated Memo');
-      const saveMemoBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('保存角色个人记忆'),
-      );
-      assert.ok(saveMemoBtn);
-      await dom.click(saveMemoBtn);
-      assert.equal(useAppStore.getState().agentMemos['ag_planner']?.contentMarkdown, '# Updated Memo');
-    } finally {
-      await dom.cleanup();
-    }
-  });
-
-  it('MemoryDrawer supports inline two-step Clear for Workspace Memory and Agent Memo', async () => {
-    const savedWsBodies: string[] = [];
-    const savedAgentBodies: string[] = [];
-    const wsMemory: WorkspaceMemory = {
-      workspaceId: 'ws_1',
-      filePath: '/state/memories/workspaces/ws_1.md',
-      contentMarkdown: '# Non-empty WS Memory',
-      syncedRepoDocPath: null,
-      updatedAt: '2026-11-30T00:00:00.000Z',
-    };
-    const agentMemo: AgentMemo = {
-      rosterAgentId: 'ag_planner',
-      filePath: '/state/memories/agents/ag_planner.md',
-      contentMarkdown: '# Non-empty Agent Memo',
-      updatedAt: '2026-11-30T00:00:00.000Z',
-    };
-
-    const api = new ApiClient({
-      baseUrl: 'http://127.0.0.1:4123',
-      getToken: () => 'tok_1',
-      fetchImpl: async (url, init) => {
-        if (url.endsWith('/api/workspaces/ws_1/memory') && (init?.method ?? 'GET') === 'GET') {
-          return makeJsonResponse(200, { memory: wsMemory });
-        }
-        if (url.endsWith('/api/workspaces/ws_1/memory') && init?.method === 'PUT') {
-          const body = JSON.parse(String(init.body)) as { contentMarkdown: string };
-          savedWsBodies.push(body.contentMarkdown);
-          return makeJsonResponse(200, {
-            memory: { ...wsMemory, contentMarkdown: body.contentMarkdown },
-          });
-        }
-        if (url.endsWith('/api/roster-agents/ag_planner/memo') && (init?.method ?? 'GET') === 'GET') {
-          return makeJsonResponse(200, { memo: agentMemo });
-        }
-        if (url.endsWith('/api/roster-agents/ag_planner/memo') && init?.method === 'PUT') {
-          const body = JSON.parse(String(init.body)) as { contentMarkdown: string };
-          savedAgentBodies.push(body.contentMarkdown);
-          return makeJsonResponse(200, {
-            memo: { ...agentMemo, contentMarkdown: body.contentMarkdown },
-          });
-        }
-        return makeJsonResponse(200, {});
-      },
-    });
-    setSharedApiClient(api);
-    useAppStore.setState({
-      workspaces: [sampleWorkspace],
-      selectedWorkspaceId: 'ws_1',
-      rosterAgents: sampleAgents,
-    });
-
-    const dom = await createDomTestContext();
-    try {
-      await dom.render(
-        createElement(MemoryDrawer, { open: true, onClose: () => undefined }),
-      );
-
-      const clearWsBtn = dom.container.querySelector(
-        'button[aria-label="清空工作空间记忆"]',
-      ) as HTMLButtonElement | null;
-      assert.ok(clearWsBtn);
-      await dom.click(clearWsBtn);
-
-      const confirmClearWsBtn = dom.container.querySelector(
-        'button[aria-label="确认清空工作空间记忆"]',
-      ) as HTMLButtonElement | null;
-      assert.ok(confirmClearWsBtn);
-      await dom.click(confirmClearWsBtn);
-
-      assert.deepEqual(savedWsBodies, ['']);
-
-      const agentTab = Array.from(dom.container.querySelectorAll('[role="tab"]')).find((t) =>
-        t.textContent?.includes('角色个人记忆'),
-      );
-      assert.ok(agentTab);
-      await dom.click(agentTab);
-
-      const clearAgentBtn = dom.container.querySelector(
-        'button[aria-label="清空角色个人记忆"]',
-      ) as HTMLButtonElement | null;
-      assert.ok(clearAgentBtn);
-      await dom.click(clearAgentBtn);
-      const confirmClearAgentBtn = dom.container.querySelector(
-        'button[aria-label="确认清空角色个人记忆"]',
-      ) as HTMLButtonElement | null;
-      assert.ok(confirmClearAgentBtn);
-      await dom.click(confirmClearAgentBtn);
-
-      assert.deepEqual(savedAgentBodies, ['']);
-    } finally {
-      await dom.cleanup();
-    }
-  });
-
-  it('SettingsView supports Roster CRUD (monogram, domain, canDelegate, toggle, delete), Scenarios, Assets skills scan/import, and Engines Doctor scan', async () => {
+  it('SettingsView supports Roster CRUD (toggle, delete) and Engines Doctor scan', async () => {
     let doctorIncludeQuota: boolean | undefined;
     const skillDetail: SkillDetail = {
       ...sampleSkills[0]!,
@@ -1966,36 +1855,24 @@ describe('v4 Studio Dialogs, CommandPalette, SettingsView & MemoryDrawer', () =>
     setSharedApiClient(api);
     useAppStore.setState({
       activeView: 'settings',
-      settingsSection: 'scenarios',
-      scenarios: [...sampleScenarios],
+      settingsSection: 'roster',
       rosterAgents: [sampleAgents[0]!],
-      skills: [...sampleSkills],
     });
 
     const dom = await createDomTestContext();
     try {
       await dom.render(createElement(SettingsView));
 
-      // 1. Scenarios section
-      assert.match(dom.container.textContent ?? '', /代码审计与修复/);
-
-      // 2. Roster section CRUD
-      await act(async () => {
-        useAppStore.getState().setSettingsSection('roster');
-      });
+      // Roster section CRUD
       const newBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('新建常驻角色'),
+        b.textContent?.includes('新建角色'),
       );
       assert.ok(newBtn);
       await dom.click(newBtn);
 
       const nameInput = dom.container.querySelector('#roster-name-input') as HTMLInputElement;
-      const monoInput = dom.container.querySelector('#roster-monogram-input') as HTMLInputElement;
-      const domainSelect = dom.container.querySelector('#roster-domain-select') as HTMLSelectElement;
-      assert.ok(nameInput && monoInput && domainSelect);
+      assert.ok(nameInput);
       await dom.setInputValue(nameInput, 'QA Specialist');
-      await dom.setInputValue(monoInput, 'QA');
-      await dom.setSelectValue(domainSelect, 'office');
 
       const createBtn = Array.from(dom.container.querySelectorAll('button')).find(
         (b) => b.textContent?.trim() === '创建角色',
@@ -2026,32 +1903,7 @@ describe('v4 Studio Dialogs, CommandPalette, SettingsView & MemoryDrawer', () =>
       await dom.click(confirmDelBtn);
       assert.equal(useAppStore.getState().rosterAgents.length, 1);
 
-      // 3. Assets section: inspect, scan, import
-      await act(async () => {
-        useAppStore.getState().setSettingsSection('assets');
-      });
-      const inspectBtn = Array.from(dom.container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === '查看',
-      );
-      assert.ok(inspectBtn);
-      await dom.click(inspectBtn);
-      assert.match(dom.container.textContent ?? '', /Check types/);
-
-      const scanBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('扫描本机技能'),
-      );
-      assert.ok(scanBtn);
-      await dom.click(scanBtn);
-      assert.match(dom.container.textContent ?? '', /grilling/);
-
-      const importBtn = Array.from(dom.container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === '导入',
-      );
-      assert.ok(importBtn);
-      await dom.click(importBtn);
-      assert.ok(useAppStore.getState().skills.some((s) => s.id === 'sk_grilling'));
-
-      // 4. Engines section: Doctor scan with includeQuota=true
+      // Engines section: Doctor scan with includeQuota=true
       await act(async () => {
         useAppStore.getState().setSettingsSection('engines');
       });
@@ -2062,140 +1914,6 @@ describe('v4 Studio Dialogs, CommandPalette, SettingsView & MemoryDrawer', () =>
       await dom.click(rescanBtn);
       assert.equal(doctorIncludeQuota, true);
       assert.match(dom.container.textContent ?? '', /OpenAI Codex/);
-    } finally {
-      await dom.cleanup();
-    }
-  });
-
-  it('HandoffModal extracts RequirementCard, confirms edits, and hands off to explicit or auto-created Planner', async () => {
-    let handoffBody: Record<string, unknown> | undefined;
-    const plannerA: Channel = {
-      id: 'ch_planner_a',
-      workspaceId: 'ws_1',
-      type: 'planner',
-      title: 'Planner Alpha',
-      pinned: false,
-      activeScenarioId: null,
-      isolationMode: 'worktree',
-      rfcRule: 'debate',
-      defaultRoleId: null,
-      sessionModelOverride: null,
-      sessionEffortOverride: null,
-      autoApprovePlans: false,
-      plannerAgentId: 'ag_planner',
-      activePlanId: null,
-      createdAt: '2026-11-30T00:00:00.000Z',
-      updatedAt: '2026-11-30T00:00:00.000Z',
-    };
-    const plannerB: Channel = {
-      ...plannerA,
-      id: 'ch_planner_b',
-      title: 'Planner Beta',
-    };
-    const extractedCard: RequirementCard = {
-      id: 'card_extract_1',
-      workspaceId: 'ws_1',
-      sourceGroupRoomId: 'ch_g1',
-      targetPlannerChannelId: null,
-      sourceMessageIds: [1, 2],
-      title: 'Initial Card',
-      backgroundGoal: 'Deliver M1 UI',
-      agreedDecisions: ['Use React 19'],
-      excludedScope: [],
-      relatedCodePaths: ['packages/web/src/client/'],
-      status: 'draft',
-      createdAt: '2026-11-30T00:00:00.000Z',
-      updatedAt: '2026-11-30T00:00:00.000Z',
-    };
-
-    const api = new ApiClient({
-      baseUrl: 'http://127.0.0.1:4123',
-      getToken: () => 'tok_1',
-      fetchImpl: async (url, init) => {
-        if (url.endsWith('/api/channels/ch_g1/extract-requirement')) {
-          return makeJsonResponse(201, { card: extractedCard, extractionMode: 'llm' });
-        }
-        if (url.endsWith('/api/requirement-cards/card_extract_1') && init?.method === 'PATCH') {
-          const patch = JSON.parse(String(init.body)) as Record<string, unknown>;
-          return makeJsonResponse(200, {
-            card: {
-              ...extractedCard,
-              title: String(patch['title'] ?? extractedCard.title),
-              status: 'confirmed',
-            },
-          });
-        }
-        if (url.endsWith('/api/requirement-cards/card_extract_1/handoff')) {
-          handoffBody = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
-          return makeJsonResponse(200, {
-            card: {
-              ...extractedCard,
-              title: 'Confirmed M1 Card',
-              status: 'handed_off',
-              targetPlannerChannelId: 'ch_planner_b',
-            },
-            plannerChannel: plannerB,
-            handoffMessage: {
-              id: 50,
-              channelId: 'ch_planner_b',
-              senderType: 'system',
-              senderAgentId: null,
-              content: 'Handed off card',
-              metadata: { requirementCardId: 'card_extract_1' },
-              createdAt: '2026-11-30T00:00:01.000Z',
-            },
-          });
-        }
-        if (url.endsWith('/api/channels/ch_planner_b')) {
-          return makeJsonResponse(200, { channel: plannerB, members: [], sessions: [] });
-        }
-        if (url.includes('/api/channels/ch_planner_b/messages')) {
-          return makeJsonResponse(200, { messages: [] });
-        }
-        return makeJsonResponse(200, {});
-      },
-    });
-    setSharedApiClient(api);
-    useChatStore.setState({
-      channelsByWorkspace: { ws_1: [plannerA, plannerB] },
-    });
-
-    const dom = await createDomTestContext();
-    try {
-      let handedOffTo: string | null = null;
-      await dom.render(
-        createElement(HandoffModal, {
-          open: true,
-          onClose: () => undefined,
-          workspaceId: 'ws_1',
-          sourceRoomId: 'ch_g1',
-          onHandedOff: (chId) => {
-            handedOffTo = chId;
-          },
-        }),
-      );
-
-      const extractBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('从群聊房间提炼'),
-      );
-      assert.ok(extractBtn);
-      await dom.click(extractBtn);
-      assert.match(dom.container.textContent ?? '', /提炼方式：LLM 提炼/);
-
-      const titleInput = dom.container.querySelector('#card-title-input') as HTMLInputElement | null;
-      const targetSelect = dom.container.querySelector(
-        '#handoff-target-planner-select',
-      ) as HTMLSelectElement | null;
-      const form = dom.container.querySelector('#handoff-modal-form') as HTMLFormElement | null;
-      assert.ok(titleInput && targetSelect && form);
-
-      await dom.setInputValue(titleInput, 'Confirmed M1 Card');
-      await dom.setSelectValue(targetSelect, 'ch_planner_b');
-      await dom.submitForm(form);
-
-      assert.equal(handoffBody?.['targetPlannerChannelId'], 'ch_planner_b');
-      assert.equal(handoffBody?.['startPlannerTurn'], true);
-      assert.equal(handedOffTo, 'ch_planner_b');
     } finally {
       await dom.cleanup();
     }

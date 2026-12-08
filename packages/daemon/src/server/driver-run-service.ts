@@ -4,8 +4,6 @@ import path from 'node:path';
 import {
   type AbortDriverRunResponse,
   type CanonicalAgentEvent,
-  type ContextDeliveryReceipt,
-  ContextDeliveryReceiptSchema,
   CreateDriverRunRequestSchema,
   type CreateDriverRunRequest,
   type CreateDriverRunResponse,
@@ -15,7 +13,6 @@ import {
   DriverRunDetailResponseSchema,
   EntityIdSchema,
   type IsolationMode,
-  type McpHubToolMode,
   type McpServerRef,
   type McpSessionRole,
   PERMISSION_MCP_TOOL_NAME,
@@ -23,7 +20,6 @@ import {
   type PermissionRequestRecord,
   PLANNER_MCP_TOOL_NAMES,
   type ReasoningEffort,
-  type ReceiptSkillItem,
   type RosterAgent,
   toPermissionRequestRecord,
   type AdapterId,
@@ -52,10 +48,6 @@ import type { WorkspacesRepository } from '../db/repositories/workspaces.js';
 import type { SandboxMounter } from '../sandbox/sandbox-mounter.js';
 import { SandboxError } from '../sandbox/types.js';
 import type { EventBus } from '../bus/event-bus.js';
-import type { AssetHubService } from '../assets/index.js';
-import type { McpHubService } from '../mcp-hub/index.js';
-import type { ScenarioAssembler } from '../overlay/index.js';
-import type { ReceiptTracker } from '../services/receipt-tracker.js';
 import { DaemonServiceError } from '../services/service-errors.js';
 
 export type DriverRunServiceErrorCode =
@@ -214,7 +206,6 @@ export class DriverRunServiceError extends Error {
 export interface DriverRunInternalOptions {
   readonly mcpRefs?: readonly McpServerRef[];
   readonly mcpSessionRole?: McpSessionRole;
-  readonly mcpToolMode?: McpHubToolMode;
   readonly subtaskId?: string | null;
   readonly extraInstructions?: readonly string[];
   readonly allowDisabledRosterAgent?: boolean;
@@ -225,14 +216,12 @@ export interface DriverRunInternalOptions {
   readonly allowWholeWorkspace?: boolean;
   readonly suppressBusEvents?: boolean;
   readonly isolationMode?: IsolationMode;
-  readonly scenarioProfileId?: string | null;
   readonly effort?: ReasoningEffort | null;
   readonly worktreePath?: string | null;
   readonly snapshotId?: string | null;
   readonly worktreeSnapshotId?: string | null;
   readonly planId?: string | null;
   readonly roleCode?: string | null;
-  readonly contextReceipt?: ContextDeliveryReceipt | null;
   readonly forkSession?: boolean;
   /** Optional per-run live process observer fired as soon as this run owns a spawned/reused CLI process. */
   readonly onProcessSpawned?: (info: DriverProcessSpawnInfo) => void;
@@ -297,7 +286,6 @@ export interface DriverRunCompletion {
   readonly startedAt: string;
   readonly finishedAt: string | null;
   readonly claudeConfigDir?: string | null;
-  readonly contextReceipt?: ContextDeliveryReceipt | null;
 }
 
 export interface DriverRunRuntimeSummary {
@@ -342,13 +330,6 @@ export interface DriverRunServiceOptions {
   readonly rosterAgentsRepo?: RosterAgentsRepository;
   readonly skillsIndexRepo?: SkillsIndexRepository;
   readonly processRunsRepo?: ProcessRunsRepository;
-  readonly scenarioAssembler?: ScenarioAssembler;
-  readonly receiptTracker?: ReceiptTracker;
-  readonly mcpHub?: Pick<
-    McpHubService,
-    'issueRunToken' | 'revokeRunToken' | 'revokeRunTokensByRunId' | 'reapSession' | 'reapWorktree'
-  >;
-  readonly assetSync?: AssetHubService;
   readonly statePaths?: StatePaths;
   readonly defaultCwd?: string;
   readonly env?: NodeJS.ProcessEnv;
@@ -430,9 +411,6 @@ interface RunRecord {
   readonly reasoningEffort: ReasoningEffort | null;
   readonly claudeConfigDir: string | null;
   readonly overlaySkillsDir: string;
-  hubRunToken: string | null;
-  contextReceipt: ContextDeliveryReceipt | null;
-  contextReceiptPersistedForProcessRunId: string | null;
   handle: DriverTurnHandle | null;
   /** Resolves when the driver's event stream has fully drained (closed) or errored. */
   eventsDrained: Promise<void>;
@@ -456,8 +434,11 @@ interface RunRecord {
   usageOutputTokens: number;
   turnCounted: boolean;
   readonly isWritable: boolean;
+  readonly effectiveCwd: string | null;
   readonly writableTurnContext: BeforeWritableTurnContext | null;
   readonly toolInputsByCallId: Map<string, { readonly toolName: string; readonly paths: string[] }>;
+  readonly referencedPaths: Set<string>;
+  referencedPathsGcTimer: NodeJS.Timeout | null;
   hasEditTools: boolean;
   hasUnflushedEditTools: boolean;
   readonly suppressBusEvents: boolean;
@@ -502,7 +483,6 @@ function toCompletion(record: RunRecord): DriverRunCompletion {
     startedAt: record.startedAt,
     finishedAt: record.finishedAt,
     ...(record.claudeConfigDir !== null ? { claudeConfigDir: record.claudeConfigDir } : {}),
-    ...(record.contextReceipt !== null ? { contextReceipt: record.contextReceipt } : {}),
   };
 }
 
@@ -514,8 +494,7 @@ export type RunStatusEventListener = (payload: {
   readonly error?: string;
 }) => void;
 
-function toDetail(record: RunRecord, liveReceipt?: ContextDeliveryReceipt | null): DriverRunDetailResponse {
-  const effectiveReceipt = liveReceipt !== undefined ? liveReceipt : record.contextReceipt;
+function toDetail(record: RunRecord): DriverRunDetailResponse {
   return DriverRunDetailResponseSchema.parse({
     runId: record.runId,
     sessionId: record.sessionId,
@@ -529,7 +508,6 @@ function toDetail(record: RunRecord, liveReceipt?: ContextDeliveryReceipt | null
     startedAt: record.startedAt,
     finishedAt: record.finishedAt,
     error: record.error,
-    ...(effectiveReceipt !== null ? { contextReceipt: effectiveReceipt } : {}),
   });
 }
 
@@ -600,10 +578,6 @@ export class DriverRunService {
   private readonly rosterAgentsRepo: RosterAgentsRepository | undefined;
   private readonly skillsIndexRepo: SkillsIndexRepository | undefined;
   private readonly processRunsRepo: ProcessRunsRepository | undefined;
-  private readonly scenarioAssembler: ScenarioAssembler | undefined;
-  private readonly receiptTracker: ReceiptTracker | undefined;
-  private readonly mcpHub: DriverRunServiceOptions['mcpHub'] | undefined;
-  private readonly assetSync: AssetHubService | undefined;
   private readonly statePaths: StatePaths | undefined;
   private readonly defaultCwd: string | undefined;
   private readonly env: NodeJS.ProcessEnv | undefined;
@@ -665,10 +639,6 @@ export class DriverRunService {
     this.rosterAgentsRepo = options.rosterAgentsRepo;
     this.skillsIndexRepo = options.skillsIndexRepo;
     this.processRunsRepo = options.processRunsRepo;
-    this.scenarioAssembler = options.scenarioAssembler;
-    this.receiptTracker = options.receiptTracker;
-    this.mcpHub = options.mcpHub;
-    this.assetSync = options.assetSync;
     this.statePaths = options.statePaths;
     this.defaultCwd = options.defaultCwd;
     this.env = options.env;
@@ -836,214 +806,104 @@ export class DriverRunService {
         ? [this.statePaths.worktreesDir]
         : undefined;
 
-    let resolvedSkillRecords: Array<{ readonly skillId: string; readonly name: string }> = [];
     let resolvedSkillIdCanonicalSet = new Set<string>();
     let combinedSkillPaths: string[] = [];
-    let hubRunToken: string | null = null;
-    let scenarioAllowedMcpTools: readonly string[] = [];
-    let assembledInitialReceipt: ContextDeliveryReceipt | null = null;
 
-    if (this.scenarioAssembler !== undefined && EntityIdSchema.safeParse(runId).success) {
-      let assembled: ReturnType<ScenarioAssembler['assemble']>;
-      try {
-        assembled = this.scenarioAssembler.assemble({
-          runId,
-          sessionId,
-          adapterId,
-          rootKind: 'sandboxes',
-          workspaceId,
-          channelId,
-          rosterAgentId: effectiveAgentId,
-          scenarioProfileId: internalOpts?.scenarioProfileId ?? null,
-          ...(workspaceBound && effectiveCwd !== undefined ? { cwd: effectiveCwd } : {}),
-          workspaceBound,
-          ...(req.disableAllTools !== undefined ? { disableAllTools: req.disableAllTools } : {}),
-          ...(req.readOnly !== undefined ? { readOnly: req.readOnly } : {}),
-          ...(plannerReadOnlyExtraDirs !== undefined
-            ? { readOnlyExtraDirs: plannerReadOnlyExtraDirs }
-            : {}),
-          trustMode: effectiveTrustMode,
-          ...(effectiveModel !== undefined ? { model: effectiveModel } : {}),
-          ...(effectiveEffort !== undefined ? { effort: effectiveEffort } : {}),
-          ...(internalOpts?.isolationMode !== undefined
-            ? { isolationMode: internalOpts.isolationMode }
-            : {}),
-          ...(internalOpts?.worktreePath !== undefined
-            ? { worktreePath: internalOpts.worktreePath }
-            : {}),
-          ...(internalOpts?.snapshotId !== undefined
-            ? { snapshotId: internalOpts.snapshotId }
-            : {}),
-          ...(req.systemPrompt !== undefined ? { systemPrompt: req.systemPrompt } : {}),
-          ...(personaPrompt !== undefined ? { personaPrompt } : {}),
-          ...(internalOpts?.workspaceMemoryOverride !== undefined
-            ? { workspaceMemory: internalOpts.workspaceMemoryOverride }
-            : {}),
-          ...(workspaceMemoryPath !== undefined ? { workspaceMemoryPath } : {}),
-          ...(internalOpts?.agentMemoOverride !== undefined
-            ? { agentMemo: internalOpts.agentMemoOverride }
-            : {}),
-          ...(agentMemoPath !== undefined ? { agentMemoPath } : {}),
-          ...(internalOpts?.extraInstructions !== undefined
-            ? { extraInstructions: internalOpts.extraInstructions }
-            : {}),
-          ...(req.skillIds !== undefined ? { explicitSkillIds: req.skillIds } : {}),
-          ...(req.skillPaths !== undefined ? { explicitSkillPaths: req.skillPaths } : {}),
-          ...(mcpRefs.length > 0 ? { existingMcpRefs: mcpRefs } : {}),
-          ...(baseUrl.length > 0 ? { mcpUrl: `${baseUrl}/mcp`, mcpHubBaseUrl: baseUrl } : {}),
-          ...(retainedToken !== undefined ? { sessionMcpToken: retainedToken } : {}),
-          daemonToken: this.daemonToken,
-          ...(this.env !== undefined ? { baseEnv: this.env } : {}),
-          ...(this.userHomeDir !== undefined ? { userHomeDir: this.userHomeDir } : {}),
-          ...(internalOpts?.mcpToolMode !== undefined
-            ? { mcpToolMode: internalOpts.mcpToolMode }
-            : {}),
-          onMcpToolInvoked: (ev) => {
-            const changed = this.receiptTracker?.observeMcpHubInvocation(ev) ?? false;
-            if (changed) {
-              const target = this.runs.get(ev.runId);
-              const latest = this.receiptTracker?.getActiveReceipt(ev.runId) ?? null;
-              if (target !== undefined && latest !== null) {
-                target.contextReceipt = latest;
-              }
-            }
-          },
-        });
-      } catch (err) {
-        if (err instanceof DaemonServiceError && err.code === 'UNKNOWN_SKILL') {
-          throw new DriverRunServiceError('UNKNOWN_SKILL', err.message, {
-            details: err.details,
+    const mergedSkillIds = Array.from(
+      new Set([...(agent?.skillIds ?? []), ...(req.skillIds ?? [])]),
+    );
+    const resolvedSkillIdDirs: string[] = [];
+    if (mergedSkillIds.length > 0) {
+      if (this.skillsIndexRepo === undefined) {
+        throw new DriverRunServiceError(
+          'UNKNOWN_SKILL',
+          'SkillsIndexRepository is not configured to resolve skillIds.',
+        );
+      }
+      for (const skillId of mergedSkillIds) {
+        const skill = this.skillsIndexRepo.findById(skillId);
+        if (skill === null) {
+          throw new DriverRunServiceError('UNKNOWN_SKILL', `Unknown skill id "${skillId}".`, {
+            details: { skillId },
           });
         }
-        throw err;
-      }
-
-      hubRunToken = assembled.runToken;
-      scenarioAllowedMcpTools = assembled.allowedMcpTools;
-      assembledInitialReceipt = assembled.initialReceipt;
-      effectiveModel = assembled.initialReceipt.model ?? undefined;
-      effectiveEffort = assembled.initialReceipt.effort ?? undefined;
-      resolvedSkillRecords = [...assembled.resolvedSkillRecords];
-      resolvedSkillIdCanonicalSet = new Set(
-        assembled.resolvedSkillIdDirs.map(canonicalizeSkillDirPath),
-      );
-      combinedSkillPaths = (assembled.mountInput.skillPaths ?? []).map((entry) =>
-        typeof entry === 'string' ? entry : entry.sourcePath,
-      );
-
-      try {
-        sb = await this.mounter.mountSession(assembled.mountInput);
-      } catch (err) {
-        if (hubRunToken !== null && this.mcpHub !== undefined) {
-          await this.mcpHub.revokeRunToken(hubRunToken).catch(() => {});
+        if (skill.enabled === false) {
+          continue;
         }
-        if (isSkillIdMountFault(err, resolvedSkillIdCanonicalSet)) {
-          throw new DriverRunServiceError('INVALID_REQUEST', err.message);
-        }
-        throw err;
-      }
-    } else {
-      const mergedSkillIds = Array.from(
-        new Set([...(agent?.skillIds ?? []), ...(req.skillIds ?? [])]),
-      );
-      const resolvedSkillIdDirs: string[] = [];
-      if (mergedSkillIds.length > 0) {
-        if (this.skillsIndexRepo === undefined) {
-          throw new DriverRunServiceError(
-            'UNKNOWN_SKILL',
-            'SkillsIndexRepository is not configured to resolve skillIds.',
-          );
-        }
-        for (const skillId of mergedSkillIds) {
-          const skill = this.skillsIndexRepo.findById(skillId);
-          if (skill === null) {
-            throw new DriverRunServiceError('UNKNOWN_SKILL', `Unknown skill id "${skillId}".`, {
-              details: { skillId },
-            });
+        const skillDir = path.dirname(skill.skillMdPath);
+        if (this.statePaths !== undefined) {
+          const resolvedSkillsRoot = path.resolve(this.statePaths.skillsDir);
+          const resolvedSkillDir = path.resolve(skillDir);
+          const rel = path.relative(resolvedSkillsRoot, resolvedSkillDir);
+          if (
+            rel !== '' &&
+            rel !== '.' &&
+            rel !== '..' &&
+            !rel.startsWith(`..${path.sep}`) &&
+            !path.isAbsolute(rel)
+          ) {
+            assertPathContained(this.statePaths.skillsDir, skillDir);
           }
-          if (skill.enabled === false) {
-            continue;
-          }
-          const skillDir = path.dirname(skill.skillMdPath);
-          if (this.statePaths !== undefined) {
-            const resolvedSkillsRoot = path.resolve(this.statePaths.skillsDir);
-            const resolvedSkillDir = path.resolve(skillDir);
-            const rel = path.relative(resolvedSkillsRoot, resolvedSkillDir);
-            if (
-              rel !== '' &&
-              rel !== '.' &&
-              rel !== '..' &&
-              !rel.startsWith(`..${path.sep}`) &&
-              !path.isAbsolute(rel)
-            ) {
-              assertPathContained(this.statePaths.skillsDir, skillDir);
-            }
-          }
-          resolvedSkillIdDirs.push(skillDir);
-          resolvedSkillRecords.push({ skillId: skill.id, name: skill.name });
         }
-      }
-
-      const explicitSkillPaths = req.skillPaths ?? [];
-      const canonicalExplicitSkillPaths = new Set(explicitSkillPaths.map(canonicalizeSkillDirPath));
-      const dedupedSkillIdDirs = resolvedSkillIdDirs.filter(
-        (dir) => !canonicalExplicitSkillPaths.has(canonicalizeSkillDirPath(dir)),
-      );
-      resolvedSkillIdCanonicalSet = new Set(dedupedSkillIdDirs.map(canonicalizeSkillDirPath));
-      combinedSkillPaths = [...dedupedSkillIdDirs, ...explicitSkillPaths];
-
-      try {
-        sb = await this.mounter.mountSession({
-          sessionId,
-          adapterId,
-          // Repo-less / toolless runs have no business cwd.
-          ...(workspaceBound && effectiveCwd !== undefined ? { cwd: effectiveCwd } : {}),
-          ...(req.systemPrompt !== undefined ? { systemPrompt: req.systemPrompt } : {}),
-          ...(personaPrompt !== undefined ? { personaPrompt } : {}),
-          ...(workspaceIdValidEntity ? { workspaceId } : {}),
-          ...(workspaceMemoryPath !== undefined ? { workspaceMemoryPath } : {}),
-          ...(internalOpts?.workspaceMemoryOverride !== undefined
-            ? { workspaceMemory: internalOpts.workspaceMemoryOverride }
-            : {}),
-          ...(agent !== null ? { rosterAgentId: agent.id } : {}),
-          ...(agentMemoPath !== undefined ? { agentMemoPath } : {}),
-          ...(internalOpts?.agentMemoOverride !== undefined
-            ? { agentMemo: internalOpts.agentMemoOverride }
-            : {}),
-          ...(internalOpts?.extraInstructions !== undefined &&
-          internalOpts.extraInstructions.length > 0
-            ? { extraInstructions: internalOpts.extraInstructions }
-            : {}),
-          ...(combinedSkillPaths.length > 0 ? { skillPaths: combinedSkillPaths } : {}),
-          ...(mcpRefs.length > 0 ? { mcpRefs } : {}),
-          ...(effectiveModel !== undefined ? { model: effectiveModel } : {}),
-          ...(req.disableAllTools !== undefined ? { disableAllTools: req.disableAllTools } : {}),
-          ...(req.readOnly !== undefined ? { readOnly: req.readOnly } : {}),
-          ...(plannerReadOnlyExtraDirs !== undefined ? { readOnlyExtraDirs: plannerReadOnlyExtraDirs } : {}),
-          trustMode: effectiveTrustMode,
-          workspaceBound,
-          ...(baseUrl.length > 0 ? { mcpUrl: `${baseUrl}/mcp` } : {}),
-          ...(retainedToken !== undefined ? { sessionMcpToken: retainedToken } : {}),
-          mcpServerName: 'agent-delegate',
-          daemonToken: this.daemonToken,
-          ...(this.env !== undefined ? { baseEnv: this.env } : {}),
-          ...(this.userHomeDir !== undefined ? { userHomeDir: this.userHomeDir } : {}),
-        });
-      } catch (err) {
-        if (isSkillIdMountFault(err, resolvedSkillIdCanonicalSet)) {
-          throw new DriverRunServiceError('INVALID_REQUEST', err.message);
-        }
-        throw err;
+        resolvedSkillIdDirs.push(skillDir);
       }
     }
 
-    const mergedRequestedAllowedMcpTools =
-      internalOpts?.allowedMcpTools !== undefined || scenarioAllowedMcpTools.length > 0
-        ? [...(internalOpts?.allowedMcpTools ?? []), ...scenarioAllowedMcpTools]
-        : undefined;
+    const explicitSkillPaths = req.skillPaths ?? [];
+    const canonicalExplicitSkillPaths = new Set(explicitSkillPaths.map(canonicalizeSkillDirPath));
+    const dedupedSkillIdDirs = resolvedSkillIdDirs.filter(
+      (dir) => !canonicalExplicitSkillPaths.has(canonicalizeSkillDirPath(dir)),
+    );
+    resolvedSkillIdCanonicalSet = new Set(dedupedSkillIdDirs.map(canonicalizeSkillDirPath));
+    combinedSkillPaths = [...dedupedSkillIdDirs, ...explicitSkillPaths];
+
+    try {
+      sb = await this.mounter.mountSession({
+        sessionId,
+        adapterId,
+        // Repo-less / toolless runs have no business cwd.
+        ...(workspaceBound && effectiveCwd !== undefined ? { cwd: effectiveCwd } : {}),
+        ...(req.systemPrompt !== undefined ? { systemPrompt: req.systemPrompt } : {}),
+        ...(personaPrompt !== undefined ? { personaPrompt } : {}),
+        ...(workspaceIdValidEntity ? { workspaceId } : {}),
+        ...(workspaceMemoryPath !== undefined ? { workspaceMemoryPath } : {}),
+        ...(internalOpts?.workspaceMemoryOverride !== undefined
+          ? { workspaceMemory: internalOpts.workspaceMemoryOverride }
+          : {}),
+        ...(agent !== null ? { rosterAgentId: agent.id } : {}),
+        ...(agentMemoPath !== undefined ? { agentMemoPath } : {}),
+        ...(internalOpts?.agentMemoOverride !== undefined
+          ? { agentMemo: internalOpts.agentMemoOverride }
+          : {}),
+        ...(internalOpts?.extraInstructions !== undefined &&
+        internalOpts.extraInstructions.length > 0
+          ? { extraInstructions: internalOpts.extraInstructions }
+          : {}),
+        ...(combinedSkillPaths.length > 0 ? { skillPaths: combinedSkillPaths } : {}),
+        ...(mcpRefs.length > 0 ? { mcpRefs } : {}),
+        ...(effectiveModel !== undefined ? { model: effectiveModel } : {}),
+        ...(req.disableAllTools !== undefined ? { disableAllTools: req.disableAllTools } : {}),
+        ...(req.readOnly !== undefined ? { readOnly: req.readOnly } : {}),
+        ...(plannerReadOnlyExtraDirs !== undefined ? { readOnlyExtraDirs: plannerReadOnlyExtraDirs } : {}),
+        trustMode: effectiveTrustMode,
+        workspaceBound,
+        ...(baseUrl.length > 0 ? { mcpUrl: `${baseUrl}/mcp` } : {}),
+        ...(retainedToken !== undefined ? { sessionMcpToken: retainedToken } : {}),
+        mcpServerName: 'agent-delegate',
+        daemonToken: this.daemonToken,
+        ...(this.env !== undefined ? { baseEnv: this.env } : {}),
+        ...(this.userHomeDir !== undefined ? { userHomeDir: this.userHomeDir } : {}),
+      });
+    } catch (err) {
+      if (isSkillIdMountFault(err, resolvedSkillIdCanonicalSet)) {
+        throw new DriverRunServiceError('INVALID_REQUEST', err.message);
+      }
+      throw err;
+    }
+
     const effectiveAllowedMcpTools = resolveAllowedMcpToolsForRole(
       effectiveMcpSessionRole,
-      mergedRequestedAllowedMcpTools,
+      internalOpts?.allowedMcpTools,
     );
 
     const trustContext = {
@@ -1097,9 +957,14 @@ export class DriverRunService {
     //    prompt, adapter session state). Verifying that directory against an allow-list would
     //    flag the sandbox's OWN infrastructure as out-of-scope edits, so it is deliberately
     //    skipped — driver-reported `outOfScopePaths` still always fails the run.
+    const skipNestedGitScan =
+      req.allowPaths === undefined ||
+      req.allowPaths.length === 0 ||
+      internalOpts?.allowWholeWorkspace === true;
+
     const baseline =
       workspaceBound && effectiveCwd !== undefined
-        ? await this.mounter.captureWorkspaceBaseline(effectiveCwd)
+        ? await this.mounter.captureWorkspaceBaseline(effectiveCwd, { skipNestedGitScan })
         : null;
 
     const isWritable =
@@ -1131,9 +996,6 @@ export class DriverRunService {
       try {
         await this.onBeforeWritableTurn(writableTurnContext);
       } catch (err) {
-        if (hubRunToken !== null && this.mcpHub !== undefined) {
-          await this.mcpHub.revokeRunToken(hubRunToken).catch(() => {});
-        }
         if (retainedToken === undefined) {
           try {
             this.mcpServer.revokeSession(sessionId, 'Pre-turn snapshot failed.');
@@ -1150,73 +1012,6 @@ export class DriverRunService {
     const completionPromise = new Promise<DriverRunCompletion>((resolve) => {
       resolveCompletion = resolve;
     });
-
-    let initialContextReceipt: ContextDeliveryReceipt | null = null;
-    if (internalOpts?.contextReceipt !== null) {
-      if (internalOpts?.contextReceipt !== undefined) {
-        initialContextReceipt = ContextDeliveryReceiptSchema.parse({
-          ...internalOpts.contextReceipt,
-          claudeConfigDir: internalOpts.contextReceipt.claudeConfigDir ?? sb.claudeConfigDir,
-        });
-      } else if (assembledInitialReceipt !== null) {
-        initialContextReceipt = ContextDeliveryReceiptSchema.parse({
-          ...assembledInitialReceipt,
-          claudeConfigDir: assembledInitialReceipt.claudeConfigDir ?? sb.claudeConfigDir,
-        });
-      } else if (EntityIdSchema.safeParse(runId).success) {
-        const ts = this.now();
-        const receiptSkills: ReceiptSkillItem[] = resolvedSkillRecords.map((item) => ({
-          skillId: item.skillId,
-          name: item.name,
-          status: 'mounted' as const,
-          verifiedAt: null,
-        }));
-        const validChannelId =
-          channelId !== null && EntityIdSchema.safeParse(channelId).success ? channelId : null;
-        const validRoleId =
-          effectiveAgentId !== null && EntityIdSchema.safeParse(effectiveAgentId).success
-            ? effectiveAgentId
-            : null;
-        const validScenarioProfileId =
-          internalOpts?.scenarioProfileId !== undefined &&
-          internalOpts.scenarioProfileId !== null &&
-          EntityIdSchema.safeParse(internalOpts.scenarioProfileId).success
-            ? internalOpts.scenarioProfileId
-            : null;
-        const validSnapshotId =
-          internalOpts?.snapshotId !== undefined &&
-          internalOpts.snapshotId !== null &&
-          EntityIdSchema.safeParse(internalOpts.snapshotId).success
-            ? internalOpts.snapshotId
-            : null;
-        const effectiveWorktreePath =
-          internalOpts?.worktreePath !== undefined
-            ? internalOpts.worktreePath
-            : workspaceBound && effectiveCwd !== undefined
-              ? effectiveCwd
-              : null;
-        initialContextReceipt = ContextDeliveryReceiptSchema.parse({
-          runId,
-          workspaceId: workspaceIdValidEntity ? workspaceId : null,
-          channelId: validChannelId,
-          roleId: validRoleId,
-          adapterId,
-          model: effectiveModel ?? null,
-          effort: effectiveEffort ?? null,
-          isolationMode: internalOpts?.isolationMode ?? 'worktree',
-          overlayDir: sb.overlayDir,
-          claudeConfigDir: sb.claudeConfigDir,
-          scenarioProfileId: validScenarioProfileId,
-          memoryBlocks: [],
-          skills: receiptSkills,
-          mcps: [],
-          worktreePath: effectiveWorktreePath,
-          snapshotId: validSnapshotId,
-          generatedAt: ts,
-          updatedAt: ts,
-        });
-      }
-    }
 
     const record: RunRecord = {
       runId,
@@ -1239,9 +1034,6 @@ export class DriverRunService {
       reasoningEffort: effectiveEffort ?? null,
       claudeConfigDir: sb.claudeConfigDir,
       overlaySkillsDir: sb.skillsDir,
-      hubRunToken,
-      contextReceipt: initialContextReceipt,
-      contextReceiptPersistedForProcessRunId: null,
       handle: null,
       eventsDrained: Promise.resolve(),
       cleanupPromise: Promise.resolve(),
@@ -1257,8 +1049,11 @@ export class DriverRunService {
       usageOutputTokens: 0,
       turnCounted: false,
       isWritable,
+      effectiveCwd: effectiveCwd ?? null,
       writableTurnContext,
       toolInputsByCallId: new Map(),
+      referencedPaths: new Set(),
+      referencedPathsGcTimer: null,
       hasEditTools: false,
       hasUnflushedEditTools: false,
       suppressBusEvents: internalOpts?.suppressBusEvents === true,
@@ -1270,12 +1065,6 @@ export class DriverRunService {
     };
     this.sessionLatestRunId.set(sessionId, runId);
     this.runs.set(runId, record);
-    if (initialContextReceipt !== null && this.receiptTracker !== undefined) {
-      record.contextReceipt = this.receiptTracker.registerRun(initialContextReceipt, {
-        overlaySkillsDir: sb.skillsDir,
-        suppressBusEvents: record.suppressBusEvents,
-      });
-    }
     if (workspaceBound && effectiveCwd !== undefined) {
       this.sessionCwds.set(sessionId, effectiveCwd);
     }
@@ -1316,6 +1105,7 @@ export class DriverRunService {
         ...(internalOpts?.allowWholeWorkspace !== undefined
           ? { allowWholeWorkspace: internalOpts.allowWholeWorkspace }
           : {}),
+        skipNestedGitScan,
         ...(effectiveAllowedMcpTools !== undefined
           ? { allowedMcpTools: effectiveAllowedMcpTools }
           : {}),
@@ -1371,6 +1161,7 @@ export class DriverRunService {
       req,
       eventsDrained,
       internalOpts?.allowWholeWorkspace === true,
+      skipNestedGitScan,
     ).catch(() => undefined);
     record.cleanupPromise = cleanupPromise;
     let cleanupSet = this.pendingSessionCleanups.get(sessionId);
@@ -1419,15 +1210,6 @@ export class DriverRunService {
     record.processRunId = info.processRunId;
     record.logPath = info.logPath;
     record.stderrPath = info.stderrPath;
-    if (this.receiptTracker !== undefined) {
-      this.receiptTracker.attachProcessRun(record.runId, info.processRunId);
-      const tracked = this.receiptTracker.getActiveReceipt(record.runId);
-      if (tracked !== null) {
-        record.contextReceipt = tracked;
-        record.contextReceiptPersistedForProcessRunId = info.processRunId;
-      }
-    }
-    this.persistContextReceipt(record, info.processRunId);
     try {
       this.mcpServer.updateSessionRun(record.sessionId, { processRunId: info.processRunId });
     } catch {
@@ -1486,37 +1268,34 @@ export class DriverRunService {
           case 'usage_updated':
             this.recordUsageSnapshot(record, ev.inputTokens, ev.outputTokens);
             break;
-          case 'tool_call_started':
+          case 'tool_call_started': {
+            const extractedPaths = extractPathsFromToolInput(ev.input);
             record.toolInputsByCallId.set(ev.toolCallId, {
               toolName: ev.toolName,
-              paths: extractPathsFromToolInput(ev.input),
+              paths: extractedPaths,
             });
-            if (this.receiptTracker !== undefined) {
-              const changed = this.receiptTracker.observeDriverEvent(record.runId, ev, {
-                overlaySkillsDir: record.overlaySkillsDir,
-              });
-              if (changed) {
-                const updatedReceipt = this.receiptTracker.getActiveReceipt(record.runId);
-                if (updatedReceipt !== null) {
-                  record.contextReceipt = updatedReceipt;
-                }
-              }
+            if (
+              ev.category === 'read' ||
+              ev.category === 'search' ||
+              ev.category === 'edit' ||
+              isFileWritingTool(ev.category, ev.toolName)
+            ) {
+              this.recordReferencedPaths(record, extractedPaths);
             }
             break;
+          }
           case 'tool_call_finished': {
             const tracked = record.toolInputsByCallId.get(ev.toolCallId);
             record.toolInputsByCallId.delete(ev.toolCallId);
             const effectiveToolName = ev.toolName ?? tracked?.toolName ?? null;
-            if (this.receiptTracker !== undefined) {
-              const changed = this.receiptTracker.observeDriverEvent(record.runId, ev, {
-                overlaySkillsDir: record.overlaySkillsDir,
-              });
-              if (changed) {
-                const updatedReceipt = this.receiptTracker.getActiveReceipt(record.runId);
-                if (updatedReceipt !== null) {
-                  record.contextReceipt = updatedReceipt;
-                }
-              }
+            if (
+              tracked &&
+              (ev.category === 'read' ||
+                ev.category === 'search' ||
+                ev.category === 'edit' ||
+                isFileWritingTool(ev.category, effectiveToolName ?? undefined))
+            ) {
+              this.recordReferencedPaths(record, tracked.paths);
             }
             if (!ev.isError && isFileWritingTool(ev.category, effectiveToolName ?? undefined)) {
               record.hasEditTools = true;
@@ -1638,19 +1417,6 @@ export class DriverRunService {
     error: string | null,
     result?: DriverTurnResult,
   ): Promise<void> {
-    if (this.mcpHub !== undefined) {
-      try {
-        if (record.hubRunToken !== null) {
-          const tokenToRevoke = record.hubRunToken;
-          record.hubRunToken = null;
-          await this.mcpHub.revokeRunToken(tokenToRevoke);
-        } else if (!this.disposed && !this.isSessionOwnedByAnotherRun(record)) {
-          await this.mcpHub.reapSession(record.sessionId);
-        }
-      } catch {
-        // Best-effort Delegate MCP Hub cleanup on turn exit.
-      }
-    }
     const keepSession = this.keepCompletedSessions && status === 'completed';
     if (!keepSession && !this.disposed && !this.isSessionOwnedByAnotherRun(record)) {
       try {
@@ -1677,6 +1443,7 @@ export class DriverRunService {
       try {
         const verification = await this.mounter.verifyAllowPaths(effectiveCwd, baseline, [], {
           allowWholeWorkspace: true,
+          skipNestedGitScan: true,
         });
         changedPaths = verification.changedPaths;
       } catch {
@@ -1702,6 +1469,7 @@ export class DriverRunService {
     req: CreateDriverRunRequest,
     eventsDrained: Promise<void>,
     allowWholeWorkspace = false,
+    skipNestedGitScan = true,
   ) {
     let verifiedChangedPaths: readonly string[] | null = null;
     const finish = async (
@@ -1756,6 +1524,7 @@ export class DriverRunService {
             readOnly: req.readOnly === true || req.disableAllTools === true,
             allowWholeWorkspace:
               allowWholeWorkspace && req.readOnly !== true && req.disableAllTools !== true,
+            skipNestedGitScan,
           },
         );
         verifiedChangedPaths = verification.changedPaths;
@@ -1865,23 +1634,6 @@ export class DriverRunService {
         this.recordUsageSnapshot(record, result.usage.inputTokens, result.usage.outputTokens);
       }
     }
-    if (this.receiptTracker !== undefined) {
-      const finalizedReceipt = this.receiptTracker.finalizeRun(record.runId);
-      if (finalizedReceipt !== null) {
-        record.contextReceipt = finalizedReceipt;
-        if (record.processRunId !== null) {
-          record.contextReceiptPersistedForProcessRunId = record.processRunId;
-        }
-      }
-    }
-    if (record.processRunId !== null) {
-      this.persistContextReceipt(record, record.processRunId);
-    }
-    if (record.hubRunToken !== null && this.mcpHub !== undefined) {
-      const tokenToRevoke = record.hubRunToken;
-      record.hubRunToken = null;
-      void this.mcpHub.revokeRunToken(tokenToRevoke).catch(() => {});
-    }
     const deltaText = collectDeltaText(record.events);
     record.text = result !== undefined && result.text.length > 0 ? result.text : deltaText;
     if (status === 'completed') {
@@ -1903,6 +1655,14 @@ export class DriverRunService {
     record.handle = null;
     if (record.hasUnflushedEditTools && record.workspaceId !== null) {
       this.flushWorkspaceFilesChanged(record.workspaceId, record);
+    }
+    if (record.referencedPaths.size > 0 && record.referencedPathsGcTimer === null) {
+      const gcTimer = setTimeout(() => {
+        record.referencedPathsGcTimer = null;
+        record.referencedPaths.clear();
+      }, 15_000);
+      gcTimer.unref?.();
+      record.referencedPathsGcTimer = gcTimer;
     }
     this.publishStatus(record, status);
 
@@ -2051,24 +1811,6 @@ export class DriverRunService {
     return false;
   }
 
-  private persistContextReceipt(record: RunRecord, processRunId: string): void {
-    if (
-      this.processRunsRepo === undefined ||
-      record.contextReceipt === null ||
-      record.contextReceiptPersistedForProcessRunId === processRunId
-    ) {
-      return;
-    }
-    try {
-      const updated = this.processRunsRepo.updateContextReceipt(processRunId, record.contextReceipt);
-      if (updated !== null) {
-        record.contextReceiptPersistedForProcessRunId = processRunId;
-      }
-    } catch {
-      // Best-effort persistence: process_runs row may be absent for synthetic drivers or closed DB.
-    }
-  }
-
   private publishStatus(record: RunRecord, status: DriverRunStatus): void {
     if (record.suppressBusEvents) {
       return;
@@ -2147,32 +1889,7 @@ export class DriverRunService {
     if (record === undefined) {
       return null;
     }
-    const liveReceipt = this.receiptTracker?.getActiveReceipt(runId) ?? null;
-    if (liveReceipt !== null) {
-      record.contextReceipt = liveReceipt;
-    }
-    return toDetail(record, liveReceipt ?? record.contextReceipt);
-  }
-
-  getContextReceipt(runId: string): ContextDeliveryReceipt | null {
-    const active = this.receiptTracker?.getActiveReceipt(runId) ?? null;
-    if (active !== null) {
-      return active;
-    }
-    const record = this.runs.get(runId);
-    if (record !== undefined) {
-      if (record.contextReceipt !== null) {
-        return record.contextReceipt;
-      }
-      if (record.processRunId !== null && this.processRunsRepo !== undefined) {
-        return this.processRunsRepo.findById(record.processRunId)?.contextReceipt ?? null;
-      }
-      return null;
-    }
-    if (this.processRunsRepo !== undefined && EntityIdSchema.safeParse(runId).success) {
-      return this.processRunsRepo.findById(runId)?.contextReceipt ?? null;
-    }
-    return null;
+    return toDetail(record);
   }
 
   getActiveRunsForChannel(
@@ -2209,6 +1926,53 @@ export class DriverRunService {
       });
     }
     return active;
+  }
+
+  private recordReferencedPaths(record: RunRecord, rawPaths: readonly string[]): void {
+    for (const raw of rawPaths) {
+      const trimmed = raw.trim();
+      if (trimmed.length === 0 || trimmed.includes('\0')) {
+        continue;
+      }
+      const candidate = path.isAbsolute(trimmed)
+        ? path.resolve(trimmed)
+        : record.effectiveCwd !== null
+          ? path.resolve(record.effectiveCwd, trimmed)
+          : trimmed;
+      record.referencedPaths.add(candidate);
+      try {
+        record.referencedPaths.add(fs.realpathSync.native(candidate));
+      } catch {
+        // File might not exist yet or be deleted; keep resolved path.
+      }
+    }
+  }
+
+  /**
+   * Returns canonicalized paths actively referenced by Agent tool calls (`read`/`search`/`edit`/`write`)
+   * in the given workspace & channel. Used as live runtime provenance for external read-only previews.
+   */
+  getActiveReferencedPaths(input: {
+    readonly workspaceId: string;
+    readonly channelId: string;
+  }): ReadonlySet<string> {
+    const result = new Set<string>();
+    for (const record of this.runs.values()) {
+      if (
+        record.workspaceId !== input.workspaceId ||
+        record.channelId !== input.channelId ||
+        record.referencedPaths.size === 0
+      ) {
+        continue;
+      }
+      // Include active runs and recently finished runs still in the short persistence grace window.
+      if (!isTerminalDriverRunStatus(record.status) || record.referencedPathsGcTimer !== null) {
+        for (const p of record.referencedPaths) {
+          result.add(p);
+        }
+      }
+    }
+    return result;
   }
 
   async steerRun(runId: string, prompt: string): Promise<SteerRunResult> {
@@ -2365,9 +2129,6 @@ export class DriverRunService {
     } catch {
       // Session may already be revoked by the driver.
     }
-    if (this.mcpHub !== undefined) {
-      await this.mcpHub.reapSession(sessionId).catch(() => {});
-    }
     this.sessionTokens.delete(sessionId);
     this.sessionCwds.delete(sessionId);
     this.sessionLatestRunId.delete(sessionId);
@@ -2423,6 +2184,13 @@ export class DriverRunService {
       }
     }
     this.filesChangedPendingByWorkspace.clear();
+    for (const r of this.runs.values()) {
+      if (r.referencedPathsGcTimer !== null) {
+        clearTimeout(r.referencedPathsGcTimer);
+        r.referencedPathsGcTimer = null;
+      }
+      r.referencedPaths.clear();
+    }
     const active = [...this.runs.values()].filter((r) => !isTerminalDriverRunStatus(r.status));
     this.runs.clear();
     this.liveProcessRuns.clear();
@@ -2459,7 +2227,6 @@ export class DriverRunService {
     await Promise.allSettled(
       this.registry.list().map((driver) => Promise.resolve(driver.disposeAll?.())),
     );
-    this.receiptTracker?.clear();
     this.permissionBroker.disposeAll();
   }
 }

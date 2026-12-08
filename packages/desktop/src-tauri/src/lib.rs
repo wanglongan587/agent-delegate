@@ -3,7 +3,8 @@ mod daemon_manager;
 mod tray;
 
 use commands::{
-    get_daemon_connection, open_external_editor, pick_local_folder, tray_quit_app, AppState,
+    get_daemon_connection, open_external_editor, pick_local_folder, reveal_in_file_explorer,
+    tray_quit_app, AppState,
 };
 use daemon_manager::{
     focus_existing_desktop_window, resolve_state_dir, DaemonManager, DesktopInstanceLock,
@@ -78,6 +79,7 @@ pub fn run() {
             get_daemon_connection,
             pick_local_folder,
             open_external_editor,
+            reveal_in_file_explorer,
             tray_quit_app
         ])
         .build(tauri::generate_context!())

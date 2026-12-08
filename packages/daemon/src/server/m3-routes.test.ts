@@ -9,9 +9,7 @@ import {
   DeleteWorkspaceResponseSchema,
   ImportLocalSkillsResponseSchema,
   InitPresetsResponseSchema,
-  ListRoomTemplatesResponseSchema,
   ListRosterAgentsResponseSchema,
-  ListScenariosResponseSchema,
   ListSkillsResponseSchema,
   ListWorkspacesResponseSchema,
   MAX_MEMORY_MARKDOWN_BYTES,
@@ -327,39 +325,12 @@ describe('W2-M3 REST API routes + EventBus + Startup Preset Seeding', { timeout:
       });
       const framesPromise = collectWsFrames(handle.address.baseUrl, handle.daemonToken, wsStopped);
 
-      // Room templates -> 3 templates
-      const templatesRes = await m3Api<unknown>(handle, 'GET', '/api/room-templates');
-      assert.equal(templatesRes.status, 200);
-      const templates = ListRoomTemplatesResponseSchema.parse(templatesRes.body).templates;
-      assert.equal(templates.length, 3);
-
-      // Scenarios -> 3 builtin scenarios seeded on startup with 0 events, plus ?workspaceId= filter & 400 validation
-      const scenariosRes = await m3Api<unknown>(handle, 'GET', '/api/scenarios');
-      assert.equal(scenariosRes.status, 200);
-      const scenarios = ListScenariosResponseSchema.parse(scenariosRes.body).scenarios;
-      assert.equal(scenarios.length, 3);
-      assert.deepEqual(
-        scenarios.map((s) => s.id),
-        ['scenario_code_audit_fix', 'scenario_feature_delivery', 'scenario_office_doc_review'],
-      );
-      const wsScenariosRes = await m3Api<unknown>(handle, 'GET', '/api/scenarios?workspaceId=ws_none');
-      assert.equal(wsScenariosRes.status, 200);
-      assert.equal(ListScenariosResponseSchema.parse(wsScenariosRes.body).scenarios.length, 0);
-      const badScenariosQuery = await m3Api<ApiErrorBody>(
-        handle,
-        'GET',
-        '/api/scenarios?workspaceId=a&workspaceId=b',
-      );
-      assert.equal(badScenariosQuery.status, 400);
-      assert.equal(badScenariosQuery.body.code, 'INVALID_QUERY');
-
       // Explicit POST /api/presets/init -> idempotent, emits events, preserves user edits
       const init1 = await m3Api<unknown>(handle, 'POST', '/api/presets/init', {});
       assert.equal(init1.status, 200);
       const init1Parsed = InitPresetsResponseSchema.parse(init1.body);
       assert.ok(init1Parsed.skills.length >= 3);
       assert.equal(init1Parsed.agents.length, 7);
-      assert.equal(init1Parsed.roomTemplates.length, 3);
 
       // Modify a preset agent, then re-run POST /api/presets/init -> must NOT overwrite user edit
       const plannerPreset = init1Parsed.agents.find((a) => a.id === 'preset_main_planner')!;

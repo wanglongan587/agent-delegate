@@ -1,10 +1,46 @@
-import type {
-  McpAssetServer,
-  McpHubServerRuntimeStatus,
-  McpHubToolMode,
-  ScenarioMcpMount,
-} from '@agent-delegate/shared';
-import type { AssetsMcpServersRepository } from '../db/repositories/assets.js';
+import { z } from 'zod/v4';
+import { EntityIdSchema, NonEmptyStringSchema } from '@agent-delegate/shared';
+
+export const McpHubToolModeSchema = z.enum(['eager', 'on_demand']);
+export type McpHubToolMode = z.infer<typeof McpHubToolModeSchema>;
+
+export const ScenarioMcpMountSchema = z.object({
+  mcpServerId: EntityIdSchema,
+  name: NonEmptyStringSchema,
+  enabledTools: z.array(NonEmptyStringSchema).default([]),
+  allowedToolsMode: z.enum(['all', 'allowlist']).optional(),
+});
+export type ScenarioMcpMount = z.infer<typeof ScenarioMcpMountSchema>;
+
+export interface McpAssetServer {
+  readonly id: string;
+  readonly name: string;
+  readonly transport: 'stdio' | 'streamable_http';
+  readonly command: string | null;
+  readonly args: readonly string[];
+  readonly url: string | null;
+  readonly envKeys: readonly string[];
+  readonly bearerTokenEnvVar: string | null;
+  readonly lifecycle: 'stateless' | 'session_scoped';
+  readonly scope: 'global' | 'workspace';
+  readonly enabled: boolean;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface McpHubServerRuntimeStatus {
+  readonly serverId: string;
+  readonly name: string;
+  readonly state: 'idle' | 'running' | 'error' | 'disabled';
+  readonly activeInstances: number;
+  readonly lastUsedAt: string | null;
+  readonly lastError: string | null;
+}
+
+export interface AssetsMcpServersRepoLike {
+  findById(id: string): McpAssetServer | null;
+  list(options?: { enabledOnly?: boolean }): McpAssetServer[];
+}
 
 export interface McpToolInputSchema {
   readonly type: 'object';
@@ -85,7 +121,7 @@ export type McpPoolExecFileFn = (
 export type McpPoolKillFn = (pid: number, signal: NodeJS.Signals) => void;
 
 export interface McpPoolOptions {
-  readonly serversRepo?: Pick<AssetsMcpServersRepository, 'findById' | 'list'>;
+  readonly serversRepo?: AssetsMcpServersRepoLike;
   readonly servers?: readonly McpAssetServer[];
   readonly resolveServer?: (serverId: string) => McpAssetServer | null | Promise<McpAssetServer | null>;
   readonly listServers?: () => readonly McpAssetServer[];

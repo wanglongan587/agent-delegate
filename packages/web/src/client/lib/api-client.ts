@@ -4,55 +4,43 @@ import type {
   AdapterId,
   AddChannelMemberRequest,
   AgentDomain,
-  AgentMemoResponse,
   ApprovePlanRequest,
   ApprovePlanResponse,
   CancelPlanRequestInput,
   CancelPlanResponse,
   ChannelMemberResponse,
   ChannelResponse,
-  ContinueGroupRoomRequest,
-  ContinueGroupRoomResponse,
   ContinueSubtaskRequest,
   CreateChannelRequestInput,
   CreateDriverRunRequest,
   CreateDriverRunResponse,
-  CreatePlanFromRfcRequestInput,
-  CreatePlanFromRfcResponse,
   CreatePlanPrRequestInput,
   CreatePlanPrResponse,
   DeleteChannelResponse,
   DeleteRosterAgentResponse,
   DeleteSkillResponse,
   DeleteWorkspaceResponse,
-  DiffDecisionRequestInput,
-  DiffDecisionResponse,
   DiffRevertRequestInput,
   DiffRevertResponse,
   DiffUndoRequestInput,
   DiffUndoResponse,
+  DiscardChannelWorktreeResponse,
   DoctorReport,
   DoctorScanRequest,
   DriverRunDetailResponse,
   DriversModelsResponse,
   EventsPageResponse,
   EventsQueryInput,
-  ExtractRequirementCardRequest,
-  ForkNativeSessionRequestInput,
-  ForkNativeSessionResponse,
-  GetNativeSessionBriefingQuery,
-  GetNativeSessionBriefingResponse,
-  GetNativeSessionTranscriptQuery,
-  GetNativeSessionTranscriptResponse,
+  FileContentResponse,
+  FileSearchResponse,
+  FileTreeResponse,
   GetPlanDiffQueryInput,
   GetSubtaskDiffQueryInput,
   GetSubtaskLogsQueryInput,
   GetWorkspaceDiffQueryInput,
+  GetWorkspaceFileContentQueryInput,
+  GetWorkspaceFileTreeQueryInput,
   GroupRoomDetailResponse,
-  HandoffNativeSessionRequestInput,
-  HandoffNativeSessionResponse,
-  HandoffRequirementCardRequest,
-  HandoffRequirementCardResponse,
   HealthResponse,
   ImportLocalSkillsResponse,
   InitPresetsResponse,
@@ -61,25 +49,17 @@ import type {
   ListChannelMessagesResponse,
   ListChannelsQuery,
   ListChannelsResponse,
-  ListNativeSessionsQueryInput,
-  ListNativeSessionsResponse,
   ListPermissionsQuery,
   ListPermissionsResponse,
   ListPlansQuery,
   ListPlansResponse,
-  ListRequirementCardsResponse,
-  ListRoomTemplatesResponse,
   ListRosterAgentsQuery,
   ListRosterAgentsResponse,
-  ListScenariosQuery,
-  ListScenariosResponse,
   ListSkillsResponse,
   ListWorkspacesResponse,
   McpServerRef,
   MergePlanRequestInput,
   MergePlanResponse,
-  NativeSessionScanRootsConfig,
-  PauseGroupRoomResponse,
   PausePlanRequestInput,
   PauseSubtaskRequest,
   PlanDetailResponse,
@@ -87,29 +67,21 @@ import type {
   PlanStateMutationResponse,
   PostChannelMessageRequestInput,
   PostChannelMessageResponse,
-  PostDirectorInstructionRequestInput,
-  PostDirectorInstructionResponse,
   QueueChannelMessageRequest,
   QueueChannelMessageResponse,
   ReasoningEffort,
   ReassignSubtaskRequestInput,
-  ReindexNativeSessionsRequestInput,
-  ReindexNativeSessionsResponse,
   RemoveChannelMemberResponse,
-  RequirementCardResponse,
   ResolvePermissionRequest,
   ResolvePermissionResponse,
   RestoreWorktreeSnapshotResponse,
   ResumePlanRequest,
-  RfcSynthesizeRequestInput,
-  RfcSynthesizeResponse,
   RosterAgentResponse,
   RuntimeStatusResponse,
   ScanLocalSkillsRequest,
   ScanLocalSkillsResponse,
   ScopedDiffResponse,
-  SilentGitInitRequestInput,
-  SilentGitInitResponse,
+  SearchWorkspaceFilesQueryInput,
   SkillDetailResponse,
   SkillTemplateFile,
   SteerChannelRequest,
@@ -118,12 +90,9 @@ import type {
   SubtaskMutationResponse,
   SyncWorkspaceMemoryResponse,
   TrustMode,
-  UpdateAgentMemoRequest,
   UpdateChannelMemberRequest,
   UpdateChannelRequest,
   UpdateGroupRoomRequest,
-  UpdateNativeSessionScanRootsRequestInput,
-  UpdateRequirementCardRequest,
   UpdateRosterAgentRequest,
   UpdateSkillRequest,
   UpdateWorkspaceMemoryRequest,
@@ -135,59 +104,6 @@ import type {
   WorkspaceMemorySyncDirection,
   WorkspaceResponse,
   WorkspaceWorktreesResponse,
-} from '@agent-delegate/shared';
-import {
-  AbsorbExternalAssetResponseSchema,
-  AssetsOverviewResponseSchema,
-  DeleteMcpAssetResponseSchema,
-  DeleteMemoryAssetResponseSchema,
-  DeleteScenarioResponseSchema,
-  DriverRunReceiptResponseSchema,
-  ListAssetBackupsResponseSchema,
-  ListMcpAssetsResponseSchema,
-  ListMemoryAssetsResponseSchema,
-  McpAssetResponseSchema,
-  MemoryAssetResponseSchema,
-  PromoteSkillResponseSchema,
-  RollbackBackupResponseSchema,
-  ScenarioResponseSchema,
-  SkillsMatrixResponseSchema,
-  SyncAssetResultResponseSchema,
-  SyncOperationResultItemSchema,
-  UpdateToolSyncSettingsResponseSchema,
-  type AbsorbExternalAssetRequest,
-  type AbsorbExternalAssetResponse,
-  type AssetsOverviewResponse,
-  type CreateMcpAssetRequestInput,
-  type CreateMemoryAssetRequestInput,
-  type CreateScenarioRequestInput,
-  type DeleteMcpAssetResponse,
-  type DeleteMemoryAssetResponse,
-  type DeleteScenarioResponse,
-  type DriverRunReceiptResponse,
-  type ListAssetBackupsResponse,
-  type ListMcpAssetsResponse,
-  type ListMemoryAssetsQuery,
-  type ListMemoryAssetsResponse,
-  type McpAssetResponse,
-  type MemoryAssetResponse,
-  type PromoteSkillRequestInput,
-  type PromoteSkillResponse,
-  type ResolveConflictRequest,
-  type RollbackBackupResponse,
-  type ScenarioResponse,
-  type SkillsMatrixResponse,
-  type SyncAssetResultResponse,
-  type SyncMcpTargetsRequest,
-  type SyncMemoryTargetsRequest,
-  type SyncOperationResultItem,
-  type SyncSkillTargetsRequest,
-  type UnifiedAssetSyncRequest,
-  type UpdateMcpAssetRequest,
-  type UpdateMemoryAssetRequest,
-  type UpdateScenarioRequest,
-  type UpdateToolSyncSettingsRequest,
-  type UpdateToolSyncSettingsResponse,
 } from '@agent-delegate/shared';
 
 export interface CreateWorkspaceInput {
@@ -431,14 +347,6 @@ export class ApiClient {
     );
   }
 
-  async getDriverRunReceipt(runId: string): Promise<DriverRunReceiptResponse> {
-    const raw = await this.request<unknown>(
-      'GET',
-      `/api/driver-runs/${encodeURIComponent(runId)}/receipt`,
-    );
-    return DriverRunReceiptResponseSchema.parse(raw);
-  }
-
   abortDriverRun(runId: string): Promise<AbortDriverRunResponse> {
     return this.request<AbortDriverRunResponse>(
       'POST',
@@ -525,7 +433,7 @@ export class ApiClient {
     );
   }
 
-  // --- Roster Agents & Memo ---
+  // --- Roster Agents ---
 
   listRosterAgents(query?: ListRosterAgentsQuery): Promise<ListRosterAgentsResponse> {
     const qs = buildQueryString({
@@ -558,22 +466,7 @@ export class ApiClient {
     );
   }
 
-  getAgentMemo(id: string): Promise<AgentMemoResponse> {
-    return this.request<AgentMemoResponse>(
-      'GET',
-      `/api/roster-agents/${encodeURIComponent(id)}/memo`,
-    );
-  }
-
-  updateAgentMemo(id: string, body: UpdateAgentMemoRequest): Promise<AgentMemoResponse> {
-    return this.request<AgentMemoResponse>(
-      'PUT',
-      `/api/roster-agents/${encodeURIComponent(id)}/memo`,
-      body,
-    );
-  }
-
-  // --- Skills, Presets & Room Templates ---
+  // --- Skills & Presets ---
 
   listSkills(): Promise<ListSkillsResponse> {
     return this.request<ListSkillsResponse>('GET', '/api/skills');
@@ -607,189 +500,7 @@ export class ApiClient {
     return this.request<InitPresetsResponse>('POST', '/api/presets/init', body ?? {});
   }
 
-  listRoomTemplates(): Promise<ListRoomTemplatesResponse> {
-    return this.request<ListRoomTemplatesResponse>('GET', '/api/room-templates');
-  }
-
-  listScenarios(query?: ListScenariosQuery): Promise<ListScenariosResponse> {
-    const qs = buildQueryString({
-      workspaceId: query?.workspaceId,
-    });
-    return this.request<ListScenariosResponse>('GET', `/api/scenarios${qs}`);
-  }
-
-  async getScenario(id: string): Promise<ScenarioResponse> {
-    const raw = await this.request<unknown>('GET', `/api/scenarios/${encodeURIComponent(id)}`);
-    return ScenarioResponseSchema.parse(raw);
-  }
-
-  async createScenario(body: CreateScenarioRequestInput): Promise<ScenarioResponse> {
-    const raw = await this.request<unknown>('POST', '/api/scenarios', body);
-    return ScenarioResponseSchema.parse(raw);
-  }
-
-  async updateScenario(id: string, body: UpdateScenarioRequest): Promise<ScenarioResponse> {
-    const raw = await this.request<unknown>(
-      'PATCH',
-      `/api/scenarios/${encodeURIComponent(id)}`,
-      body,
-    );
-    return ScenarioResponseSchema.parse(raw);
-  }
-
-  async deleteScenario(id: string): Promise<DeleteScenarioResponse> {
-    const raw = await this.request<unknown>('DELETE', `/api/scenarios/${encodeURIComponent(id)}`);
-    return DeleteScenarioResponseSchema.parse(raw);
-  }
-
-  async promoteSkillToRole(
-    scenarioId: string,
-    body: PromoteSkillRequestInput,
-  ): Promise<PromoteSkillResponse> {
-    const raw = await this.request<unknown>(
-      'POST',
-      `/api/scenarios/${encodeURIComponent(scenarioId)}/promote-skill`,
-      body,
-    );
-    return PromoteSkillResponseSchema.parse(raw);
-  }
-
-  // --- M5: Unified Asset Sync Center & Delegate MCP Hub ---
-
-  async getAssetsOverview(): Promise<AssetsOverviewResponse> {
-    const raw = await this.request<unknown>('GET', '/api/assets/overview');
-    return AssetsOverviewResponseSchema.parse(raw);
-  }
-
-  async syncAssets(body: UnifiedAssetSyncRequest): Promise<SyncAssetResultResponse> {
-    const raw = await this.request<unknown>('POST', '/api/assets/sync', body);
-    return SyncAssetResultResponseSchema.parse(raw);
-  }
-
-  async updateAutoReceive(
-    body: UpdateToolSyncSettingsRequest,
-  ): Promise<UpdateToolSyncSettingsResponse> {
-    const raw = await this.request<unknown>('PUT', '/api/assets/auto-receive', body);
-    return UpdateToolSyncSettingsResponseSchema.parse(raw);
-  }
-
-  async getSkillsMatrix(): Promise<SkillsMatrixResponse> {
-    const raw = await this.request<unknown>('GET', '/api/assets/skills/matrix');
-    return SkillsMatrixResponseSchema.parse(raw);
-  }
-
-  async syncSkills(body: SyncSkillTargetsRequest): Promise<SyncAssetResultResponse> {
-    const raw = await this.request<unknown>('POST', '/api/assets/skills/sync', body);
-    return SyncAssetResultResponseSchema.parse(raw);
-  }
-
-  async updateSkillSyncDefaults(
-    body: UpdateToolSyncSettingsRequest,
-  ): Promise<UpdateToolSyncSettingsResponse> {
-    const raw = await this.request<unknown>('PUT', '/api/assets/skills/defaults', body);
-    return UpdateToolSyncSettingsResponseSchema.parse(raw);
-  }
-
-  async listMcpAssets(): Promise<ListMcpAssetsResponse> {
-    const raw = await this.request<unknown>('GET', '/api/assets/mcp');
-    return ListMcpAssetsResponseSchema.parse(raw);
-  }
-
-  async createMcpAsset(body: CreateMcpAssetRequestInput): Promise<McpAssetResponse> {
-    const raw = await this.request<unknown>('POST', '/api/assets/mcp', body);
-    return McpAssetResponseSchema.parse(raw);
-  }
-
-  async updateMcpAsset(id: string, body: UpdateMcpAssetRequest): Promise<McpAssetResponse> {
-    const raw = await this.request<unknown>(
-      'PATCH',
-      `/api/assets/mcp/${encodeURIComponent(id)}`,
-      body,
-    );
-    return McpAssetResponseSchema.parse(raw);
-  }
-
-  async deleteMcpAsset(id: string): Promise<DeleteMcpAssetResponse> {
-    const raw = await this.request<unknown>('DELETE', `/api/assets/mcp/${encodeURIComponent(id)}`);
-    return DeleteMcpAssetResponseSchema.parse(raw);
-  }
-
-  async syncMcpTargets(body: SyncMcpTargetsRequest): Promise<SyncAssetResultResponse> {
-    const raw = await this.request<unknown>('POST', '/api/assets/mcp/sync', body);
-    return SyncAssetResultResponseSchema.parse(raw);
-  }
-
-  async listMemoryAssets(query?: ListMemoryAssetsQuery): Promise<ListMemoryAssetsResponse> {
-    const qs = buildQueryString({
-      scope: query?.scope,
-      targetId: query?.targetId,
-    });
-    const raw = await this.request<unknown>('GET', `/api/assets/memory${qs}`);
-    return ListMemoryAssetsResponseSchema.parse(raw);
-  }
-
-  async createMemoryAsset(body: CreateMemoryAssetRequestInput): Promise<MemoryAssetResponse> {
-    const raw = await this.request<unknown>('POST', '/api/assets/memory', body);
-    return MemoryAssetResponseSchema.parse(raw);
-  }
-
-  async updateMemoryAsset(
-    id: string,
-    body: UpdateMemoryAssetRequest,
-  ): Promise<MemoryAssetResponse> {
-    const raw = await this.request<unknown>(
-      'PATCH',
-      `/api/assets/memory/${encodeURIComponent(id)}`,
-      body,
-    );
-    return MemoryAssetResponseSchema.parse(raw);
-  }
-
-  async deleteMemoryAsset(id: string): Promise<DeleteMemoryAssetResponse> {
-    const raw = await this.request<unknown>(
-      'DELETE',
-      `/api/assets/memory/${encodeURIComponent(id)}`,
-    );
-    return DeleteMemoryAssetResponseSchema.parse(raw);
-  }
-
-  async syncMemoryTargets(body: SyncMemoryTargetsRequest): Promise<SyncAssetResultResponse> {
-    const raw = await this.request<unknown>('POST', '/api/assets/memory/sync', body);
-    return SyncAssetResultResponseSchema.parse(raw);
-  }
-
-  async absorbExternalAsset(
-    body: AbsorbExternalAssetRequest,
-  ): Promise<AbsorbExternalAssetResponse> {
-    const raw = await this.request<unknown>('POST', '/api/assets/absorb', body);
-    return AbsorbExternalAssetResponseSchema.parse(raw);
-  }
-
-  async resolveAssetConflict(body: ResolveConflictRequest): Promise<SyncOperationResultItem> {
-    const raw = await this.request<unknown>('POST', '/api/assets/resolve-conflict', body);
-    return SyncOperationResultItemSchema.parse(raw);
-  }
-
-  async listAssetBackups(): Promise<ListAssetBackupsResponse> {
-    const raw = await this.request<unknown>('GET', '/api/assets/backups');
-    return ListAssetBackupsResponseSchema.parse(raw);
-  }
-
-  async restoreAssetBackup(backupId: string): Promise<RollbackBackupResponse> {
-    const raw = await this.request<unknown>(
-      'POST',
-      `/api/assets/backups/${encodeURIComponent(backupId)}/restore`,
-      {},
-    );
-    return RollbackBackupResponseSchema.parse(raw);
-  }
-
-  async rollbackAssetBackup(backupId: string): Promise<RollbackBackupResponse> {
-    const raw = await this.request<unknown>('POST', '/api/assets/backups/rollback', { backupId });
-    return RollbackBackupResponseSchema.parse(raw);
-  }
-
-  // --- Channels, Members, Messages, Director & RequirementCards ---
+  // --- Channels, Members & Messages ---
 
   listChannels(workspaceId: string, query?: ListChannelsQuery): Promise<ListChannelsResponse> {
     const qs = buildQueryString({ type: query?.type });
@@ -897,90 +608,6 @@ export class ApiClient {
     );
   }
 
-  postDirectorInstruction(
-    channelId: string,
-    body: PostDirectorInstructionRequestInput,
-  ): Promise<PostDirectorInstructionResponse> {
-    return this.request<PostDirectorInstructionResponse>(
-      'POST',
-      `/api/channels/${encodeURIComponent(channelId)}/director`,
-      body,
-    );
-  }
-
-  continueGroupRoom(
-    channelId: string,
-    body?: ContinueGroupRoomRequest,
-  ): Promise<ContinueGroupRoomResponse> {
-    return this.request<ContinueGroupRoomResponse>(
-      'POST',
-      `/api/channels/${encodeURIComponent(channelId)}/continue`,
-      body ?? {},
-    );
-  }
-
-  pauseGroupRoom(channelId: string): Promise<PauseGroupRoomResponse> {
-    return this.request<PauseGroupRoomResponse>(
-      'POST',
-      `/api/channels/${encodeURIComponent(channelId)}/pause`,
-      {},
-    );
-  }
-
-  extractRequirementCard(
-    channelId: string,
-    body?: ExtractRequirementCardRequest,
-  ): Promise<RequirementCardResponse> {
-    return this.request<RequirementCardResponse>(
-      'POST',
-      `/api/channels/${encodeURIComponent(channelId)}/extract-requirement`,
-      body ?? {},
-    );
-  }
-
-  listChannelRequirementCards(channelId: string): Promise<ListRequirementCardsResponse> {
-    return this.request<ListRequirementCardsResponse>(
-      'GET',
-      `/api/channels/${encodeURIComponent(channelId)}/requirement-cards`,
-    );
-  }
-
-  listWorkspaceRequirementCards(workspaceId: string): Promise<ListRequirementCardsResponse> {
-    return this.request<ListRequirementCardsResponse>(
-      'GET',
-      `/api/workspaces/${encodeURIComponent(workspaceId)}/requirement-cards`,
-    );
-  }
-
-  getRequirementCard(cardId: string): Promise<RequirementCardResponse> {
-    return this.request<RequirementCardResponse>(
-      'GET',
-      `/api/requirement-cards/${encodeURIComponent(cardId)}`,
-    );
-  }
-
-  updateRequirementCard(
-    cardId: string,
-    body: UpdateRequirementCardRequest,
-  ): Promise<RequirementCardResponse> {
-    return this.request<RequirementCardResponse>(
-      'PATCH',
-      `/api/requirement-cards/${encodeURIComponent(cardId)}`,
-      body,
-    );
-  }
-
-  handoffRequirementCard(
-    cardId: string,
-    body?: HandoffRequirementCardRequest,
-  ): Promise<HandoffRequirementCardResponse> {
-    return this.request<HandoffRequirementCardResponse>(
-      'POST',
-      `/api/requirement-cards/${encodeURIComponent(cardId)}/handoff`,
-      body ?? {},
-    );
-  }
-
   steerChannel(channelId: string, body: SteerChannelRequest): Promise<SteerChannelResponse> {
     return this.request<SteerChannelResponse>(
       'POST',
@@ -1008,19 +635,12 @@ export class ApiClient {
     );
   }
 
-  synthesizeRfc(
-    channelId: string,
-    body?: RfcSynthesizeRequestInput,
-  ): Promise<RfcSynthesizeResponse> {
-    return this.request<RfcSynthesizeResponse>(
+  discardChannelWorktree(channelId: string): Promise<DiscardChannelWorktreeResponse> {
+    return this.request<DiscardChannelWorktreeResponse>(
       'POST',
-      `/api/channels/${encodeURIComponent(channelId)}/rfc-synthesize`,
-      body ?? {},
+      `/api/channels/${encodeURIComponent(channelId)}/worktree/discard`,
+      {},
     );
-  }
-
-  createPlanFromRfc(body: CreatePlanFromRfcRequestInput): Promise<CreatePlanFromRfcResponse> {
-    return this.request<CreatePlanFromRfcResponse>('POST', '/api/plans/from-rfc', body);
   }
 
   // --- Plans & Subtasks ---
@@ -1154,7 +774,7 @@ export class ApiClient {
     );
   }
 
-  // --- M3: Scoped Diff, Revert/Undo, Apply, Silent Git Init & Worktree GC ---
+  // --- Scoped Diff, Revert/Undo, Apply & Worktrees ---
 
   getWorkspaceDiff(
     workspaceId: string,
@@ -1170,17 +790,6 @@ export class ApiClient {
     return this.request<ScopedDiffResponse>(
       'GET',
       `/api/workspaces/${encodeURIComponent(workspaceId)}/diff${qs}`,
-    );
-  }
-
-  setDiffDecision(
-    workspaceId: string,
-    body: DiffDecisionRequestInput,
-  ): Promise<DiffDecisionResponse> {
-    return this.request<DiffDecisionResponse>(
-      'POST',
-      `/api/workspaces/${encodeURIComponent(workspaceId)}/diff/decision`,
-      body,
     );
   }
 
@@ -1214,17 +823,6 @@ export class ApiClient {
     );
   }
 
-  silentGitInit(
-    workspaceId: string,
-    body?: SilentGitInitRequestInput,
-  ): Promise<SilentGitInitResponse> {
-    return this.request<SilentGitInitResponse>(
-      'POST',
-      `/api/workspaces/${encodeURIComponent(workspaceId)}/git-init`,
-      body ?? {},
-    );
-  }
-
   listWorkspaceWorktrees(workspaceId: string): Promise<WorkspaceWorktreesResponse> {
     return this.request<WorkspaceWorktreesResponse>(
       'GET',
@@ -1243,92 +841,145 @@ export class ApiClient {
     );
   }
 
-  // --- M4: External Native Sessions (Strictly Read-Only Index, Safe Fork & Briefing Handoff) ---
+  // --- File Workbench (Tree, Search, Content, Authenticated Raw Image Blob) ---
 
-  listNativeSessions(query?: ListNativeSessionsQueryInput): Promise<ListNativeSessionsResponse> {
+  getWorkspaceFileTree(
+    workspaceId: string,
+    query?: GetWorkspaceFileTreeQueryInput,
+  ): Promise<FileTreeResponse> {
     const qs = buildQueryString({
+      channelId: query?.channelId,
+      dirPath: query?.dirPath,
+    });
+    return this.request<FileTreeResponse>(
+      'GET',
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/files/tree${qs}`,
+    );
+  }
+
+  searchWorkspaceFiles(
+    workspaceId: string,
+    query?: SearchWorkspaceFilesQueryInput,
+  ): Promise<FileSearchResponse> {
+    const qs = buildQueryString({
+      channelId: query?.channelId,
       q: query?.q,
-      source: query?.source,
-      endReason: query?.endReason,
       limit: query?.limit,
-      offset: query?.offset,
     });
-    return this.request<ListNativeSessionsResponse>('GET', `/api/native-sessions${qs}`);
-  }
-
-  reindexNativeSessions(
-    body?: ReindexNativeSessionsRequestInput,
-  ): Promise<ReindexNativeSessionsResponse> {
-    return this.request<ReindexNativeSessionsResponse>(
-      'POST',
-      '/api/native-sessions/reindex',
-      body ?? {},
+    return this.request<FileSearchResponse>(
+      'GET',
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/files/search${qs}`,
     );
   }
 
-  getNativeSessionTranscript(
-    id: string,
-    query?: GetNativeSessionTranscriptQuery,
-  ): Promise<GetNativeSessionTranscriptResponse> {
+  getWorkspaceFileContent(
+    workspaceId: string,
+    query: GetWorkspaceFileContentQueryInput,
+  ): Promise<FileContentResponse> {
     const qs = buildQueryString({
-      branchId: query?.branchId,
+      channelId: query.channelId,
+      path: query.path,
     });
-    return this.request<GetNativeSessionTranscriptResponse>(
+    return this.request<FileContentResponse>(
       'GET',
-      `/api/native-sessions/${encodeURIComponent(id)}/transcript${qs}`,
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/files/content${qs}`,
     );
   }
 
-  getNativeSessionBriefing(
-    id: string,
-    query?: GetNativeSessionBriefingQuery,
-  ): Promise<GetNativeSessionBriefingResponse> {
+  /**
+   * Fetches an image file as a Blob strictly via `Authorization: Bearer` Header (never `?token=`).
+   */
+  async getWorkspaceFileBlob(
+    workspaceId: string,
+    query: GetWorkspaceFileContentQueryInput,
+  ): Promise<{ readonly blob: Blob; readonly mimeType: string }> {
     const qs = buildQueryString({
-      targetWorkspaceId: query?.targetWorkspaceId,
-      branchId: query?.branchId,
+      channelId: query.channelId,
+      path: query.path,
     });
-    return this.request<GetNativeSessionBriefingResponse>(
-      'GET',
-      `/api/native-sessions/${encodeURIComponent(id)}/briefing${qs}`,
+    const headers: Record<string, string> = {};
+    const token = this.getToken();
+    if (token !== null && token.trim().length > 0) {
+      headers['Authorization'] = `Bearer ${token.trim()}`;
+    }
+    const res = await this.fetchImpl(
+      `${this.baseUrl}/api/workspaces/${encodeURIComponent(workspaceId)}/files/raw${qs}`,
+      { method: 'GET', headers },
     );
+    if (res.status === 401) {
+      this.onUnauthorized?.();
+    }
+    if (!res.ok) {
+      let code = `HTTP_${res.status}`;
+      let message = `HTTP ${res.status} loading image`;
+      try {
+        const parsed = (await res.json()) as unknown;
+        if (isErrorPayload(parsed)) {
+          if (typeof parsed.code === 'string' && parsed.code.length > 0) {
+            code = parsed.code;
+          }
+          if (typeof parsed.message === 'string' && parsed.message.length > 0) {
+            message = parsed.message;
+          }
+        }
+      } catch {
+        // Non-JSON error body
+      }
+      throw new ApiClientError(res.status, code, message);
+    }
+    const blob = await res.blob();
+    const mimeType = res.headers.get('content-type') ?? blob.type ?? 'application/octet-stream';
+    return { blob, mimeType };
   }
+}
 
-  forkNativeSession(
-    id: string,
-    body: ForkNativeSessionRequestInput,
-  ): Promise<ForkNativeSessionResponse> {
-    return this.request<ForkNativeSessionResponse>(
-      'POST',
-      `/api/native-sessions/${encodeURIComponent(id)}/fork`,
-      body,
-    );
-  }
+const BLOB_OBJECT_URL_CACHE_LIMIT = 32;
+const blobObjectUrlCache = new Map<string, string>();
 
-  handoffNativeSession(
-    id: string,
-    body: HandoffNativeSessionRequestInput,
-  ): Promise<HandoffNativeSessionResponse> {
-    return this.request<HandoffNativeSessionResponse>(
-      'POST',
-      `/api/native-sessions/${encodeURIComponent(id)}/handoff`,
-      body,
-    );
+export function getCachedBlobObjectUrl(cacheKey: string): string | undefined {
+  const existing = blobObjectUrlCache.get(cacheKey);
+  if (existing !== undefined) {
+    // Refresh LRU recency
+    blobObjectUrlCache.delete(cacheKey);
+    blobObjectUrlCache.set(cacheKey, existing);
   }
+  return existing;
+}
 
-  getNativeSessionScanRoots(): Promise<NativeSessionScanRootsConfig> {
-    return this.request<NativeSessionScanRootsConfig>(
-      'GET',
-      '/api/native-sessions/scan-roots',
-    );
+export function putCachedBlobObjectUrl(cacheKey: string, blob: Blob): string {
+  const existing = blobObjectUrlCache.get(cacheKey);
+  if (existing !== undefined) {
+    if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(existing);
+    }
+    blobObjectUrlCache.delete(cacheKey);
   }
+  while (blobObjectUrlCache.size >= BLOB_OBJECT_URL_CACHE_LIMIT) {
+    const oldestKey = blobObjectUrlCache.keys().next().value;
+    if (oldestKey === undefined) {
+      break;
+    }
+    const oldestUrl = blobObjectUrlCache.get(oldestKey);
+    blobObjectUrlCache.delete(oldestKey);
+    if (oldestUrl !== undefined && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(oldestUrl);
+    }
+  }
+  const url =
+    typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
+      ? URL.createObjectURL(blob)
+      : '';
+  if (url.length > 0) {
+    blobObjectUrlCache.set(cacheKey, url);
+  }
+  return url;
+}
 
-  updateNativeSessionScanRoots(
-    body: UpdateNativeSessionScanRootsRequestInput,
-  ): Promise<NativeSessionScanRootsConfig> {
-    return this.request<NativeSessionScanRootsConfig>(
-      'PUT',
-      '/api/native-sessions/scan-roots',
-      body,
-    );
+export function clearBlobObjectUrlCache(): void {
+  for (const url of blobObjectUrlCache.values()) {
+    if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(url);
+    }
   }
+  blobObjectUrlCache.clear();
 }

@@ -3,11 +3,12 @@ import {
   type AdapterDoctorStatus,
   type AdapterId,
   type DoctorReport,
+  GROUP_ROUTE_EVERYONE,
   type GroupRoom,
   type GroupRoutingDecision,
-  GroupRoutingDecisionSchema,
   type GroupRoutingTier,
   type Message,
+  OpenMausRouteModelOutputSchema,
   parseSafeNativeSessionId,
   type RosterAgent,
 } from '@agent-delegate/shared';
@@ -31,7 +32,6 @@ export const DEFAULT_L1_FAST_MODELS: Readonly<Partial<Record<AdapterId, string>>
 export const DEFAULT_L2_TIMEOUT_MS = 5000;
 export const DEFAULT_L1_TIMEOUT_MS = 20_000;
 export const DEFAULT_MAX_WARM_L1_TURNS = 20;
-const MAX_SPEAKERS_PER_TURN = 2;
 
 export function buildL1RouterSessionId(roomId: string, adapterId: AdapterId): string {
   const sanitized = roomId.replace(/[^A-Za-z0-9_-]/g, '_');
@@ -97,18 +97,16 @@ export interface GroupRouterOptions {
 export interface RouterMemberDescriptor {
   readonly agent: RosterAgent;
   readonly roleInRoom?: string | null;
-  readonly stanceRole?: string | null;
 }
 
 export type GroupRouterMemberInput = RosterAgent | RouterMemberDescriptor;
 
 export interface GroupRouteInput {
   readonly room: GroupRoom;
-  readonly enabledMembers: readonly GroupRouterMemberInput[];
+  readonly enabledMembers?: readonly GroupRouterMemberInput[];
+  readonly members?: readonly GroupRouterMemberInput[];
   readonly recentMessages: readonly Message[];
   readonly latestMessage?: Message | null;
-  readonly mentionedAgentIds: readonly string[];
-  readonly isFirstTurnAfterTrigger: boolean;
 }
 
 export interface GroupRouteResult {
@@ -121,7 +119,6 @@ export interface GroupRouteResult {
 interface NormalizedRouterMember {
   readonly agent: RosterAgent;
   readonly roleInRoom: string | null;
-  readonly stanceRole: string | null;
 }
 
 function normalizeRouterMember(entry: GroupRouterMemberInput): NormalizedRouterMember {
@@ -129,13 +126,11 @@ function normalizeRouterMember(entry: GroupRouterMemberInput): NormalizedRouterM
     return {
       agent: entry.agent,
       roleInRoom: entry.roleInRoom ?? null,
-      stanceRole: entry.stanceRole ?? null,
     };
   }
   return {
     agent: entry,
     roleInRoom: null,
-    stanceRole: null,
   };
 }
 
@@ -219,47 +214,48 @@ export function parseJsonObjectFromText(rawText: string): unknown {
   return null;
 }
 
-function sanitizeRoutingDecision(
+function sanitizeOpenMausDecision(
   rawText: string,
+  enabledMembers: readonly NormalizedRouterMember[],
   enabledIdSet: ReadonlySet<string>,
 ): GroupRoutingDecision | null {
   const parsedJson = parseJsonObjectFromText(rawText);
   if (parsedJson === null) {
     return null;
   }
-  const validated = GroupRoutingDecisionSchema.safeParse(parsedJson);
+  const validated = OpenMausRouteModelOutputSchema.safeParse(parsedJson);
   if (!validated.success) {
     return null;
   }
 
-  const seen = new Set<string>();
-  const validSpeakerIds: string[] = [];
-  for (const id of validated.data.nextSpeakerIds) {
-    if (enabledIdSet.has(id) && !seen.has(id)) {
-      seen.add(id);
-      validSpeakerIds.push(id);
-      if (validSpeakerIds.length >= MAX_SPEAKERS_PER_TURN) {
-        break;
-      }
-    }
+  // Only high-confidence choices are accepted directly; low confidence falls back silently to Lead.
+  if (validated.data.confidence !== 'high') {
+    return null;
   }
 
-  if (validated.data.shouldPauseForUser) {
+  const { target, reason } = validated.data;
+  const trimmedReason = reason.trim() || 'OpenMaus router selected target.';
+
+  if (target === GROUP_ROUTE_EVERYONE) {
     return {
-      nextSpeakerIds: [],
-      shouldPauseForUser: true,
-      reason: validated.data.reason.trim() || 'Moderator paused for user input.',
+      target: GROUP_ROUTE_EVERYONE,
+      confidence: 'high',
+      nextSpeakerIds: enabledMembers.map((m) => m.agent.id),
+      reason: trimmedReason,
+      isLeadFallback: false,
     };
   }
 
-  if (validSpeakerIds.length === 0) {
+  if (!enabledIdSet.has(target)) {
     return null;
   }
 
   return {
-    nextSpeakerIds: validSpeakerIds,
-    shouldPauseForUser: false,
-    reason: validated.data.reason.trim() || 'Moderator selected next speaker(s).',
+    target,
+    confidence: 'high',
+    nextSpeakerIds: [target],
+    reason: trimmedReason,
+    isLeadFallback: false,
   };
 }
 
@@ -269,8 +265,8 @@ function extractResponseContentFromL2Json(body: unknown): string | null {
   }
   const record = body as Record<string, unknown>;
 
-  // Direct GroupRoutingDecision JSON response
-  if ('nextSpeakerIds' in record && 'shouldPauseForUser' in record) {
+  // Direct OpenMaus JSON response
+  if ('target' in record && 'confidence' in record) {
     return JSON.stringify(record);
   }
 
@@ -313,7 +309,7 @@ function extractResponseContentFromL2Json(body: unknown): string | null {
   return null;
 }
 
-function buildModeratorPrompt(
+function buildOpenMausPrompt(
   room: GroupRoom,
   members: readonly NormalizedRouterMember[],
   recentMessages: readonly Message[],
@@ -321,30 +317,32 @@ function buildModeratorPrompt(
 ): string {
   const memberById = new Map(members.map((m) => [m.agent.id, m.agent.displayName]));
   const tailMessages = recentMessages.slice(-12);
+  const candidates = [...members.map((m) => m.agent.id), GROUP_ROUTE_EVERYONE];
 
   const lines: string[] = [];
   if (passthroughScenarioMarker !== null) {
     lines.push(passthroughScenarioMarker);
   }
   lines.push(
-    'You are the silent moderator for a multi-agent Group Room. Choose 1 or 2 next speakers or pause for the user.',
+    'You are the OpenMaus single-turn router for a multi-agent Group Chat. Select the best target to answer the user message.',
   );
-  lines.push(
-    `Room: "${room.title}" | Mode: ${room.roomMode} | RFC Rule: ${room.rfcRule ?? 'debate'} | Auto-turns remaining: ${room.autoTurnsRemaining}`,
-  );
-  if (room.scenarioPrompt !== null && room.scenarioPrompt.trim().length > 0) {
-    lines.push(`Scenario: ${room.scenarioPrompt.trim()}`);
-  }
-  lines.push(`Candidates: ${members.map((m) => m.agent.id).join(', ')}`);
-  lines.push('Participant cards:');
-  for (const m of members) {
+  lines.push(`Group Chat: "${room.title}"`);
+  lines.push(`Candidate targets: ${candidates.join(', ')}`);
+  lines.push('Members (first member is the group Lead):');
+  for (let i = 0; i < members.length; i += 1) {
+    const m = members[i]!;
+    const leadTag = i === 0 ? ' [Lead]' : '';
     const rolePart = m.roleInRoom ? ` | role: ${m.roleInRoom}` : '';
-    const stancePart = m.stanceRole ? ` | stance: ${m.stanceRole}` : '';
-    const specPart = m.agent.specialtySummary.trim() ? ` | specialty: ${m.agent.specialtySummary.trim()}` : '';
-    lines.push(`- ${m.agent.id} (${m.agent.displayName}${rolePart}${stancePart}${specPart})`);
+    const specPart = m.agent.specialtySummary.trim()
+      ? ` | specialty: ${m.agent.specialtySummary.trim()}`
+      : '';
+    lines.push(`- ${m.agent.id} (${m.agent.displayName}${leadTag}${rolePart}${specPart})`);
   }
+  lines.push(
+    `- ${GROUP_ROUTE_EVERYONE} (Select ONLY when the user explicitly asks the whole team / everyone for input)`,
+  );
 
-  lines.push('Recent transcript:');
+  lines.push('Recent messages:');
   if (tailMessages.length === 0) {
     lines.push('(empty)');
   } else {
@@ -352,18 +350,16 @@ function buildModeratorPrompt(
       const label =
         msg.senderType === 'agent'
           ? (memberById.get(msg.senderAgentId ?? '') ?? msg.senderAgentId ?? 'Agent')
-          : msg.senderType === 'director'
-            ? '🎬 Director'
-            : msg.senderType === 'user'
-              ? 'User'
-              : 'System';
+          : msg.senderType === 'user'
+            ? 'User'
+            : 'System';
       const snippet = msg.content.length > 400 ? `${msg.content.slice(0, 400)}...` : msg.content;
       lines.push(`[${label}]: ${snippet}`);
     }
   }
 
   lines.push(
-    'Respond with strict JSON only: {"nextSpeakerIds":["<id>"],"shouldPauseForUser":false,"reason":"<brief reason>"}',
+    `Respond with strict JSON only: {"target":"<memberId | ${GROUP_ROUTE_EVERYONE}>","confidence":"high" | "low","reason":"<brief reason>"}`,
   );
   return lines.join('\n');
 }
@@ -387,13 +383,11 @@ interface RoomL1SessionState {
 }
 
 const WARMUP_L1_PROMPT =
-  'Warm up silent group moderator session. Respond with strict JSON only: {"ready":true}';
+  'Warm up silent group router session. Respond with strict JSON only: {"ready":true}';
 
 /**
- * 3-tier GroupRoom moderator router (`L0 -> L2 -> L1 -> deterministic fallback`) per `ADR 0005`.
- * Lazy on boot (0 spawns until a multi-member GroupRoom explicitly warms up or routes via L1).
- * Maintains isolated per-room warm sessions (`l1_warm_router_<roomId>_<adapterId>`) so persistent
- * CLI drivers reuse the same OS process across turns with zero cross-room context bleed.
+ * OpenMaus Group Chat single-turn router (`L0 -> L2 -> L1 -> deterministic Lead fallback`).
+ * Lazy on boot (0 spawns until a multi-member Group Chat explicitly warms up or routes via L1).
  */
 export class GroupRouter {
   private readonly driverRunService: DriverRunService | undefined;
@@ -454,102 +448,6 @@ export class GroupRouter {
     return state;
   }
 
-  private evaluateL0(
-    input: GroupRouteInput,
-    enabledMembers: readonly NormalizedRouterMember[],
-    enabledIdSet: ReadonlySet<string>,
-    latestMessage: Message | null,
-  ): GroupRouteResult | null {
-    if (this.disposed) {
-      return {
-        tier: 'L0',
-        decision: {
-          nextSpeakerIds: [],
-          shouldPauseForUser: true,
-          reason: 'GroupRouter disposed.',
-        },
-        adapterId: null,
-      };
-    }
-
-    if (input.room.isPausedForUser || input.room.autoTurnsRemaining <= 0) {
-      return {
-        tier: 'L0',
-        decision: {
-          nextSpeakerIds: [],
-          shouldPauseForUser: true,
-          reason: input.room.isPausedForUser
-            ? 'Room is paused for user.'
-            : 'Auto-turn limit reached.',
-        },
-        adapterId: null,
-      };
-    }
-
-    if (enabledMembers.length === 0) {
-      return {
-        tier: 'L0',
-        decision: {
-          nextSpeakerIds: [],
-          shouldPauseForUser: true,
-          reason: 'No enabled members in room.',
-        },
-        adapterId: null,
-      };
-    }
-
-    if (input.isFirstTurnAfterTrigger && input.mentionedAgentIds.length > 0) {
-      const seen = new Set<string>();
-      const validMentions: string[] = [];
-      for (const id of input.mentionedAgentIds) {
-        if (enabledIdSet.has(id) && !seen.has(id)) {
-          seen.add(id);
-          validMentions.push(id);
-          if (validMentions.length >= MAX_SPEAKERS_PER_TURN) {
-            break;
-          }
-        }
-      }
-      if (validMentions.length > 0) {
-        return {
-          tier: 'L0',
-          decision: {
-            nextSpeakerIds: validMentions,
-            shouldPauseForUser: false,
-            reason: 'Explicit @mention routing.',
-          },
-          adapterId: null,
-        };
-      }
-    }
-
-    if (enabledMembers.length === 1) {
-      const soleId = enabledMembers[0]!.agent.id;
-      if (latestMessage?.senderType === 'agent' && latestMessage.senderAgentId === soleId) {
-        return {
-          tier: 'L0',
-          decision: {
-            nextSpeakerIds: [],
-            shouldPauseForUser: true,
-            reason: 'Single-member room awaiting user input.',
-          },
-          adapterId: null,
-        };
-      }
-      return {
-        tier: 'L0',
-        decision: {
-          nextSpeakerIds: [soleId],
-          shouldPauseForUser: false,
-          reason: 'Single-member room.',
-        },
-        adapterId: null,
-      };
-    }
-
-    return null;
-  }
-
   private async tryL2(
     input: GroupRouteInput,
     enabledMembers: readonly NormalizedRouterMember[],
@@ -566,7 +464,7 @@ export class GroupRouter {
     timer.unref?.();
 
     try {
-      const prompt = buildModeratorPrompt(input.room, enabledMembers, input.recentMessages, null);
+      const prompt = buildOpenMausPrompt(input.room, enabledMembers, input.recentMessages, null);
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
         ...(this.l2Config.headers ?? {}),
@@ -585,8 +483,7 @@ export class GroupRouter {
           messages: [
             {
               role: 'system',
-              content:
-                'You are a strict JSON moderator router. Output only valid JSON matching {"nextSpeakerIds": string[], "shouldPauseForUser": boolean, "reason": string}.',
+              content: `You are a strict JSON router. Output only valid JSON matching {"target": "<memberId | ${GROUP_ROUTE_EVERYONE}>", "confidence": "high" | "low", "reason": string}.`,
             },
             { role: 'user', content: prompt },
           ],
@@ -608,13 +505,12 @@ export class GroupRouter {
 
       const contentText =
         parsedBody !== null ? (extractResponseContentFromL2Json(parsedBody) ?? rawBody) : rawBody;
-      const decision = sanitizeRoutingDecision(contentText, enabledIdSet);
+      const decision = sanitizeOpenMausDecision(contentText, enabledMembers, enabledIdSet);
       if (decision === null) {
         return null;
       }
       return { tier: 'L2', decision, adapterId: null };
     } catch {
-      // Never log or propagate apiKey/headers; fall through cleanly to L1.
       return null;
     } finally {
       clearTimeout(timer);
@@ -641,7 +537,6 @@ export class GroupRouter {
       report.adapters.map((entry) => [entry.adapterId, entry]),
     );
 
-    // Prefer installed && authenticated first, then installed.
     for (const id of preference) {
       const st = byId.get(id);
       if (st?.installed && st.authStatus === 'authenticated') {
@@ -746,9 +641,7 @@ export class GroupRouter {
   }
 
   /**
-   * Lazily warms up a persistent toolless L1 router session for a specific GroupRoom so subsequent
-   * turns hit the warm pooled CLI process. Safe no-op when L2 is configured, disposed, or no L1
-   * adapter is available. Never invoked on daemon startup.
+   * Lazily warms up a persistent toolless L1 router session for a specific Group Chat.
    */
   async warmupRoom(
     roomId: string,
@@ -806,10 +699,6 @@ export class GroupRouter {
     });
   }
 
-  /**
-   * Aborts any in-flight L1 routing/warmup run for `roomId` and disposes all warm L1 CLI
-   * processes associated with that room.
-   */
   async disposeRoom(roomId: string): Promise<void> {
     if (this.driverRunService !== undefined) {
       const aborts: Promise<unknown>[] = [];
@@ -860,13 +749,12 @@ export class GroupRouter {
       }
       const state = this.getOrCreateRoomL1State(roomId, adapterId);
 
-      // Sliding window recycle: keep warm context compact by resetting after maxWarmL1Turns.
       if (state.turnCount >= this.maxWarmL1Turns) {
         await this.resetRoomL1SessionState(state);
       }
 
       const marker = detectRoutingScenarioMarker(input.recentMessages);
-      const prompt = buildModeratorPrompt(input.room, enabledMembers, input.recentMessages, marker);
+      const prompt = buildOpenMausPrompt(input.room, enabledMembers, input.recentMessages, marker);
       const sessionId = state.sessionId;
       const cachedNativeId = state.nativeSessionId;
       const piSandboxDir =
@@ -938,7 +826,7 @@ export class GroupRouter {
       }
       state.turnCount += 1;
 
-      const decision = sanitizeRoutingDecision(result.text, enabledIdSet);
+      const decision = sanitizeOpenMausDecision(result.text, enabledMembers, enabledIdSet);
       if (decision === null) {
         return null;
       }
@@ -946,72 +834,92 @@ export class GroupRouter {
     });
   }
 
-  private deterministicFallback(
+  private leadFallback(
     enabledMembers: readonly NormalizedRouterMember[],
-    recentMessages: readonly Message[],
-    latestMessage: Message | null,
+    reason = 'Deterministic Lead fallback.',
   ): GroupRouteResult {
-    const ids = enabledMembers.map((m) => m.agent.id);
-    if (ids.length === 0) {
+    if (enabledMembers.length === 0) {
       return {
         tier: 'fallback',
         decision: {
           nextSpeakerIds: [],
-          shouldPauseForUser: true,
           reason: 'No enabled members in room.',
+          isLeadFallback: false,
         },
         adapterId: null,
       };
     }
 
-    let lastAgentId: string | null = null;
-    for (let i = recentMessages.length - 1; i >= 0; i -= 1) {
-      const msg = recentMessages[i]!;
-      if (msg.senderType === 'agent' && msg.senderAgentId !== null) {
-        lastAgentId = msg.senderAgentId;
-        break;
-      }
-    }
-    if (lastAgentId === null && latestMessage?.senderType === 'agent') {
-      lastAgentId = latestMessage.senderAgentId;
-    }
-    const lastIdx = lastAgentId !== null ? ids.indexOf(lastAgentId) : -1;
-    const nextIdx = lastIdx >= 0 ? (lastIdx + 1) % ids.length : 0;
+    const leadId = enabledMembers[0]!.agent.id;
     return {
       tier: 'fallback',
       decision: {
-        nextSpeakerIds: [ids[nextIdx]!],
-        shouldPauseForUser: false,
-        reason: 'Deterministic round-robin fallback.',
+        target: leadId,
+        confidence: 'low',
+        nextSpeakerIds: [leadId],
+        reason,
+        isLeadFallback: true,
       },
       adapterId: null,
     };
   }
 
-  async route(input: GroupRouteInput): Promise<GroupRouteResult> {
-    return this.trackTask(this.routeInternal(input));
+  async routeOpenMaus(input: GroupRouteInput): Promise<GroupRouteResult> {
+    return this.trackTask(this.routeOpenMausInternal(input));
   }
 
-  private async routeInternal(input: GroupRouteInput): Promise<GroupRouteResult> {
+  async route(input: GroupRouteInput): Promise<GroupRouteResult> {
+    return this.routeOpenMaus(input);
+  }
+
+  private async routeOpenMausInternal(input: GroupRouteInput): Promise<GroupRouteResult> {
     const startedAtMs = Date.now();
     const withLatency = (res: GroupRouteResult): GroupRouteResult => ({
       ...res,
       latencyMs: Math.max(0, Date.now() - startedAtMs),
     });
 
-    const enabledMembers = input.enabledMembers
+    const rawMembers = input.enabledMembers ?? input.members ?? [];
+    const enabledMembers = rawMembers
       .map(normalizeRouterMember)
       .filter((m) => m.agent.enabled);
     const enabledIdSet = new Set(enabledMembers.map((m) => m.agent.id));
-    const latestMessage =
-      input.latestMessage !== undefined
-        ? input.latestMessage
-        : (input.recentMessages[input.recentMessages.length - 1] ?? null);
 
-    // Tier L0 (0ms deterministic fast filter)
-    const l0 = this.evaluateL0(input, enabledMembers, enabledIdSet, latestMessage);
-    if (l0 !== null) {
-      return withLatency(l0);
+    if (this.disposed) {
+      return withLatency({
+        tier: 'L0',
+        decision: {
+          nextSpeakerIds: [],
+          reason: 'GroupRouter disposed.',
+        },
+        adapterId: null,
+      });
+    }
+
+    if (enabledMembers.length === 0) {
+      return withLatency({
+        tier: 'L0',
+        decision: {
+          nextSpeakerIds: [],
+          reason: 'No enabled members in room.',
+        },
+        adapterId: null,
+      });
+    }
+
+    if (enabledMembers.length === 1) {
+      const soleId = enabledMembers[0]!.agent.id;
+      return withLatency({
+        tier: 'L0',
+        decision: {
+          target: soleId,
+          confidence: 'high',
+          nextSpeakerIds: [soleId],
+          reason: 'Single-member group.',
+          isLeadFallback: false,
+        },
+        adapterId: null,
+      });
     }
 
     // Tier L2 (optional direct HTTP LLM API)
@@ -1024,7 +932,6 @@ export class GroupRouter {
         tier: 'L0',
         decision: {
           nextSpeakerIds: [],
-          shouldPauseForUser: true,
           reason: 'GroupRouter disposed.',
         },
         adapterId: null,
@@ -1041,15 +948,19 @@ export class GroupRouter {
         tier: 'L0',
         decision: {
           nextSpeakerIds: [],
-          shouldPauseForUser: true,
           reason: 'GroupRouter disposed.',
         },
         adapterId: null,
       });
     }
 
-    // Tier Fallback (deterministic round-robin)
-    return withLatency(this.deterministicFallback(enabledMembers, input.recentMessages, latestMessage));
+    // Tier Fallback: silent deterministic Lead fallback (members[0])
+    return withLatency(
+      this.leadFallback(
+        enabledMembers,
+        'Router unavailable or uncertain; falling back to group Lead.',
+      ),
+    );
   }
 
   abortAll(): void {

@@ -1,24 +1,20 @@
 import {
-  GitBranch,
   Monitor,
   Moon,
   PanelLeft,
   PanelRight,
-  Search,
   Sun,
 } from 'lucide-react';
 import { type ReactElement, useMemo } from 'react';
 import { getVocab } from '../../lib/vocab.js';
-import { useAppStore } from '../../stores/app-store.js';
+import { makeScopedDiffKey, useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
-import { usePlanStore } from '../../stores/plan-store.js';
 import type { SettingsSection } from '../../stores/types.js';
+import { useWorkbenchStore } from '../../stores/workbench-store.js';
 
 const SETTINGS_LABELS: Readonly<Record<SettingsSection, string>> = {
-  scenarios: '业务场景',
-  assets: '资产同步中心',
-  roster: '角色工坊',
-  engines: '本地引擎体检',
+  engines: '引擎管理',
+  roster: '智能体角色',
 };
 
 export function Topbar(): ReactElement {
@@ -31,19 +27,16 @@ export function Topbar(): ReactElement {
   const themePreference = useAppStore((s) => s.themePreference);
   const workspaces = useAppStore((s) => s.workspaces);
   const selectedWorkspaceId = useAppStore((s) => s.selectedWorkspaceId);
-  const worktreesByWorkspace = useAppStore((s) => s.worktreesByWorkspace);
+  const scopedDiffsByKey = useAppStore((s) => s.scopedDiffsByKey);
 
   const setSidebarCollapsed = useAppStore((s) => s.setSidebarCollapsed);
   const setMobileDrawerOpen = useAppStore((s) => s.setMobileDrawerOpen);
   const setSplitActivePane = useAppStore((s) => s.setSplitActivePane);
   const setDiffPaneCollapsed = useAppStore((s) => s.setDiffPaneCollapsed);
-  const setCommandPaletteOpen = useAppStore((s) => s.setCommandPaletteOpen);
   const cycleThemePreference = useAppStore((s) => s.cycleThemePreference);
-  const setWorktreeGcOpen = useAppStore((s) => s.setWorktreeGcOpen);
 
   const channelsByWorkspace = useChatStore((s) => s.channelsByWorkspace);
   const selectedChannelId = useChatStore((s) => s.selectedChannelId);
-  const plansByWorkspace = usePlanStore((s) => s.plansByWorkspace);
 
   const selectedWorkspace = useMemo(
     () => workspaces.find((w) => w.id === selectedWorkspaceId) ?? null,
@@ -65,22 +58,25 @@ export function Topbar(): ReactElement {
 
   const vocab = useMemo(() => getVocab(selectedWorkspace), [selectedWorkspace]);
 
-  const activeWorktreeCount = useMemo(() => {
-    let count = 0;
-    for (const plans of Object.values(plansByWorkspace)) {
-      for (const plan of plans) {
-        if (plan.integrationWorktreePath !== null) {
-          count += 1;
-        }
-      }
+  const changedFileCount = useMemo(() => {
+    if (
+      selectedWorkspace === null ||
+      selectedWorkspace.kind === 'virtual' ||
+      activeChannel === null
+    ) {
+      return 0;
     }
-    return count;
-  }, [plansByWorkspace]);
+    const diff =
+      scopedDiffsByKey[makeScopedDiffKey(selectedWorkspace.id, 'working_tree', activeChannel.id)];
+    return Array.isArray(diff?.files) ? diff.files.length : 0;
+  }, [selectedWorkspace, activeChannel, scopedDiffsByKey]);
 
-  const selectedWorktrees =
-    selectedWorkspaceId !== null ? worktreesByWorkspace[selectedWorkspaceId] : undefined;
-  const displayWorktreeCount = selectedWorktrees?.activeCount ?? activeWorktreeCount;
-  const maxWorktreeSlots = selectedWorktrees?.maxSlots ?? 15;
+  const showDiffToggleButton =
+    activeView === 'workspaces' &&
+    activeChannel !== null &&
+    selectedWorkspace !== null &&
+    selectedWorkspace.kind !== 'virtual' &&
+    (changedFileCount > 0 || !diffPaneCollapsed);
 
   function handleToggleSidebar(): void {
     const isNarrow =
@@ -91,9 +87,6 @@ export function Topbar(): ReactElement {
       setSidebarCollapsed(!sidebarCollapsed);
     }
   }
-
-  const hideWorktreeBtn =
-    (activeView === 'workspaces' && vocab.isOffice) || activeView === 'settings';
 
   const themeTitle =
     themePreference === 'system'
@@ -143,11 +136,6 @@ export function Topbar(): ReactElement {
                 <span className="meta-dot muted">尚未导入本地目录</span>
               </>
             )
-          ) : activeView === 'sessions' ? (
-            <>
-              <strong>外部会话库</strong>
-              <span className="meta-dot muted">6 类本地工具只读索引</span>
-            </>
           ) : (
             <>
               <strong>设置</strong>
@@ -159,7 +147,7 @@ export function Topbar(): ReactElement {
       </div>
 
       <div className="topbar-group">
-        {activeView === 'workspaces' ? (
+        {showDiffToggleButton ? (
           <div
             id="split-pane-switch"
             className="segmented split-only"
@@ -186,34 +174,6 @@ export function Topbar(): ReactElement {
         ) : null}
 
         <button
-          id="btn-cmd-palette"
-          type="button"
-          className="btn"
-          title="打开命令面板 (Ctrl+K)"
-          onClick={() => setCommandPaletteOpen(true)}
-        >
-          <Search size={14} strokeWidth={1.5} />
-          <span className="hide-compact">命令</span>
-          <kbd className="kbd">Ctrl K</kbd>
-        </button>
-
-        {!hideWorktreeBtn ? (
-          <button
-            id="btn-worktree-gc"
-            type="button"
-            className="btn"
-            title="管理隔离工作树槽位与快照回收"
-            aria-label="管理隔离工作树与快照回收"
-            onClick={() => setWorktreeGcOpen(true)}
-          >
-            <GitBranch size={14} strokeWidth={1.5} />
-            <span id="top-wt-label" className="mono">
-              {displayWorktreeCount}/{maxWorktreeSlots} WT
-            </span>
-          </button>
-        ) : null}
-
-        <button
           id="btn-toggle-theme"
           type="button"
           className="btn btn--ghost btn--icon"
@@ -230,17 +190,32 @@ export function Topbar(): ReactElement {
           )}
         </button>
 
-        {activeView === 'workspaces' ? (
+        {showDiffToggleButton ? (
           <button
             id="btn-toggle-diff"
             type="button"
-            className="btn btn--ghost btn--icon hide-split"
-            title="折叠或展开右侧审阅面板 (Ctrl+\)"
-            aria-label="切换右侧审阅面板"
+            className="btn btn--sm hide-split"
+            title="查看或收起代码变更面板 (Ctrl+\)"
+            aria-label={diffPaneCollapsed ? '查看变更' : '收起变更'}
             aria-pressed={!diffPaneCollapsed}
-            onClick={() => setDiffPaneCollapsed(!diffPaneCollapsed)}
+            onClick={() => {
+              if (diffPaneCollapsed) {
+                useWorkbenchStore
+                  .getState()
+                  .openAllChangesTab(activeChannel?.id ?? '__default__');
+              } else {
+                if (activeChannel !== null) {
+                  useWorkbenchStore.getState().setChannelOpen(activeChannel.id, false);
+                }
+                setDiffPaneCollapsed(true);
+              }
+            }}
           >
             <PanelRight size={14} strokeWidth={1.5} />
+            <span>{diffPaneCollapsed ? '查看变更' : '收起变更'}</span>
+            {changedFileCount > 0 ? (
+              <span className="badge mono">{changedFileCount}</span>
+            ) : null}
           </button>
         ) : null}
       </div>

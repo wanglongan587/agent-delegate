@@ -1,5 +1,5 @@
 import type { ExecutionPlan, RosterAgent, Subtask, SubtaskRun } from '@agent-delegate/shared';
-import { FileText, GitBranch, Pause, Play } from 'lucide-react';
+import { GitBranch, Pause, Play } from 'lucide-react';
 import type { ReactElement } from 'react';
 import { Button } from '../ui/index.js';
 
@@ -8,7 +8,6 @@ export interface DelegationListProps {
   readonly subtasks: readonly Subtask[];
   readonly runs?: readonly SubtaskRun[];
   readonly rosterMap: ReadonlyMap<string, RosterAgent>;
-  readonly isOffice?: boolean;
   readonly selectedSubtaskId?: string | null;
   readonly onPauseSubtask: (subtaskId: string) => void;
   readonly onContinueSubtask: (subtaskId: string) => void;
@@ -74,7 +73,6 @@ export function DelegationList({
   plan,
   subtasks,
   rosterMap,
-  isOffice = false,
   selectedSubtaskId = null,
   onPauseSubtask,
   onContinueSubtask,
@@ -86,15 +84,13 @@ export function DelegationList({
   }
 
   const doneCount = subtasks.filter((st) => st.status === 'merged').length;
-  const tierLabel = plan.summary.startsWith('[tier1]') ? 'tier1' : 'tier2';
 
   return (
     <section className="flat-section" aria-label={`子任务委派进度：${plan.title}`}>
       <div className="flat-section-head">
         <div className="flex-row">
-          {isOffice ? <FileText size={14} strokeWidth={1.5} /> : <GitBranch size={14} strokeWidth={1.5} />}
+          <GitBranch size={14} strokeWidth={1.5} />
           <strong>{plan.title}</strong>
-          <span className="meta-dot muted mono text-xs">{tierLabel}</span>
         </div>
         <span className="muted mono text-xs">
           {doneCount} / {subtasks.length} 已完成
@@ -105,11 +101,6 @@ export function DelegationList({
         {subtasks.map((sub) => {
           const assignee =
             sub.assigneeRosterId !== null ? rosterMap.get(sub.assigneeRosterId) : undefined;
-          const mono =
-            assignee?.monogram ??
-            (assignee?.displayName ?? sub.ephemeralSpec?.displayName ?? 'EX')
-              .slice(0, 2)
-              .toUpperCase();
           const modelLabel = shortModelName(assignee?.model ?? sub.ephemeralSpec?.model);
           const isFocused = selectedSubtaskId === sub.id;
 
@@ -127,7 +118,6 @@ export function DelegationList({
                 onClick={() => onOpenSubtaskDrawer(sub.id)}
               >
                 <span className={`status-dot ${subtaskStatusDot(sub.status)}`} aria-hidden="true" />
-                <span className="monogram monogram--specialist monogram--sm">{mono}</span>
                 <span className="delegation-row-title">{sub.title}</span>
               </button>
 
@@ -160,7 +150,7 @@ export function DelegationList({
                   variant="ghost"
                   onClick={() => onFocusSubtaskDiff(sub.id)}
                 >
-                  {isOffice ? '修订' : 'Diff'}
+                  变更
                 </Button>
               </div>
             </div>

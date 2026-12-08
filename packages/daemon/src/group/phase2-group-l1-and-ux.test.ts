@@ -38,7 +38,6 @@ import {
   resolveL1RouterModel,
 } from './group-router.js';
 import { GroupService } from './group-service.js';
-import { RequirementExtractor } from './requirement-extractor.js';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const HARNESS_DIR = path.resolve(THIS_DIR, '../../test-harness');
@@ -96,19 +95,13 @@ function makeRoom(id: string, overrides?: Partial<GroupRoom>): GroupRoom {
     type: 'group',
     title: `Room ${id}`,
     pinned: false,
-    activeScenarioId: null,
-    isolationMode: 'worktree',
-    rfcRule: 'debate',
+    isolationMode: 'local',
+    defaultResponderMode: 'auto',
+    defaultResponderMemberId: null,
     defaultRoleId: null,
     sessionModelOverride: null,
     sessionEffortOverride: null,
     autoApprovePlans: false,
-    roomMode: 'consensus',
-    scenarioPrompt: 'Discuss architecture trade-offs.',
-    maxAutoTurns: 5,
-    autoTurnsRemaining: 5,
-    isPausedForUser: false,
-    templateId: null,
     createdAt: now,
     updatedAt: now,
     ...overrides,
@@ -290,8 +283,6 @@ describe('Phase 2: GroupRoom Warm L1 Router, Director Wakeup, Extraction Mode, T
         enabledMembers: [agA, agB],
         recentMessages: [msg1],
         latestMessage: msg1,
-        mentionedAgentIds: [],
-        isFirstTurnAfterTrigger: false,
       });
       assert.equal(r1.tier, 'L1');
       assert.equal(r1.adapterId, 'claude-code');
@@ -303,8 +294,6 @@ describe('Phase 2: GroupRoom Warm L1 Router, Director Wakeup, Extraction Mode, T
         enabledMembers: [agA, agB],
         recentMessages: [msg1],
         latestMessage: msg1,
-        mentionedAgentIds: [],
-        isFirstTurnAfterTrigger: false,
       });
       assert.equal(r2.tier, 'L1');
       assert.equal(listSpawnedProcessRuns(store).length, 1, 'Turn 2 must reuse the same warm L1 process');
@@ -316,8 +305,6 @@ describe('Phase 2: GroupRoom Warm L1 Router, Director Wakeup, Extraction Mode, T
         enabledMembers: [agA, agB],
         recentMessages: [betaMsg],
         latestMessage: betaMsg,
-        mentionedAgentIds: [],
-        isFirstTurnAfterTrigger: false,
       });
       assert.equal(rBeta.tier, 'L1');
       const spawnsAfterBeta = listSpawnedProcessRuns(store);
@@ -331,8 +318,6 @@ describe('Phase 2: GroupRoom Warm L1 Router, Director Wakeup, Extraction Mode, T
         enabledMembers: [agA, agB],
         recentMessages: [msg1],
         latestMessage: msg1,
-        mentionedAgentIds: [],
-        isFirstTurnAfterTrigger: false,
       });
       assert.equal(r3.tier, 'L1');
       const spawnsAfterRecycle = listSpawnedProcessRuns(store);
@@ -473,21 +458,15 @@ describe('Phase 2: GroupRoom Warm L1 Router, Director Wakeup, Extraction Mode, T
       const room = groupService.createChannel(ws.id, {
         type: 'group',
         title: 'Design Sync',
-        roomMode: 'debate',
-        maxAutoTurns: 1,
         members: [
           { rosterAgentId: alice.id, roleInRoom: 'Architect' },
           { rosterAgentId: bob.id, roleInRoom: 'Reviewer' },
         ],
       }) as GroupRoom;
 
-      // Turn 1 via @Alice hits safety valve (maxAutoTurns=1 -> paused at autoTurnsRemaining=0)
+      // Turn 1 via @Alice persists thinking_delta text in metadata.thinking
       await groupService.postMessage(room.id, {
         content: '@Alice please review the caching plan.',
-      });
-      await waitUntil(() => {
-        const current = store.repos.channels.findById(room.id) as GroupRoom | null;
-        return current !== null && current.isPausedForUser && current.autoTurnsRemaining === 0;
       });
       await groupService.whenIdle();
 
@@ -498,13 +477,10 @@ describe('Phase 2: GroupRoom Warm L1 Router, Director Wakeup, Extraction Mode, T
       assert.equal(typeof aliceReply.metadata.thinking, 'string');
       assert.ok(aliceReply.metadata.thinking!.length > 0, 'Agent thinking_delta must be persisted in metadata.thinking');
 
-      // Director cue with triggerTurnLoop: true MUST wake the paused/exhausted room and emit group.resumed!
-      const dirRes = await groupService.postDirectorInstruction(room.id, {
-        content: 'New constraint: budget cut by 50%, pivot the discussion.',
-        triggerTurnLoop: true,
+      // Second message routes cleanly via OpenMaus
+      await groupService.postMessage(room.id, {
+        content: '@Bob New constraint: budget cut by 50%, please review.',
       });
-      assert.equal(dirRes.triggeredTurnLoop, true);
-
       await waitUntil(() => {
         const msgs = store.repos.messages.listByChannel(room.id);
         return msgs.filter((m) => m.senderType === 'agent').length >= 2;
@@ -512,51 +488,12 @@ describe('Phase 2: GroupRoom Warm L1 Router, Director Wakeup, Extraction Mode, T
       await groupService.whenIdle();
 
       const events = eventBus.listEventsAfter(0).events;
-      assert.ok(
-        events.some((e) => e.event_type === 'group.resumed' && e.channel_id === room.id),
-        'Director triggerTurnLoop wakeup must emit group.resumed',
-      );
       const routingEvents = events.filter((e) => e.event_type === 'group.routing_decision');
       assert.ok(routingEvents.length >= 2);
       for (const re of routingEvents) {
         const payload = re.payload as Record<string, unknown>;
         assert.equal(typeof payload['latencyMs'], 'number');
       }
-
-      // RequirementExtractor.extractWithMeta -> 'llm' vs 'fallback'
-      const fallbackExtractor = new RequirementExtractor({
-        store,
-        workspacesRepo: store.repos.workspaces,
-        channelsRepo: store.repos.channels,
-        messagesRepo: store.repos.messages,
-        requirementCardsRepo: store.repos.requirementCards,
-        rosterAgentsRepo: store.repos.rosterAgents,
-        eventBus,
-      });
-      const fbRes = await fallbackExtractor.extractWithMeta(room.id);
-      assert.equal(fbRes.extractionMode, 'fallback');
-      assert.equal(fbRes.card.sourceGroupRoomId, room.id);
-
-      // Add [scenario:extract-requirement-card] message so fake-claude returns valid RequirementCard JSON
-      store.repos.messages.create({
-        channelId: room.id,
-        senderType: 'user',
-        content: '[scenario:extract-requirement-card] Summarize consensus for packages/daemon/src/group/group-router.ts',
-      });
-      const llmExtractor = new RequirementExtractor({
-        store,
-        workspacesRepo: store.repos.workspaces,
-        channelsRepo: store.repos.channels,
-        messagesRepo: store.repos.messages,
-        requirementCardsRepo: store.repos.requirementCards,
-        rosterAgentsRepo: store.repos.rosterAgents,
-        eventBus,
-        driverRunService,
-        doctorService,
-      });
-      const llmRes = await llmExtractor.extractWithMeta(room.id);
-      assert.equal(llmRes.extractionMode, 'llm');
-      assert.equal(llmRes.card.status, 'draft');
 
       groupService.abortAll();
       await groupService.whenIdle();

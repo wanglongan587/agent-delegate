@@ -205,6 +205,7 @@ export interface WorkspaceBaseline {
   readonly nestedGitEntries: ReadonlyMap<string, string>;
   readonly nestedGitScanTruncated: boolean;
   readonly nestedGitNonNodeModulesTruncated: boolean;
+  readonly skipNestedGitScan?: boolean;
   readonly directoryEntries: ReadonlyMap<string, WorktreeEntryFingerprint>;
   readonly capturedAt: string;
 }
@@ -225,6 +226,7 @@ export interface AllowPathViolation {
 export interface VerifyAllowPathsOptions {
   readonly readOnly?: boolean;
   readonly allowWholeWorkspace?: boolean;
+  readonly skipNestedGitScan?: boolean;
   readonly requireGitRepo?: boolean;
   readonly maxSnapshotFiles?: number;
   readonly maxSnapshotDepth?: number;
@@ -234,6 +236,7 @@ export interface VerifyAllowPathsOptions {
 }
 
 export interface CaptureBaselineOptions {
+  readonly skipNestedGitScan?: boolean;
   readonly requireGitRepo?: boolean;
   readonly maxSnapshotFiles?: number;
   readonly maxSnapshotDepth?: number;

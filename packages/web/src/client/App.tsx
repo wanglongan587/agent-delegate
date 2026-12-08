@@ -2,20 +2,22 @@ import type { ScopedDiffResponse } from '@agent-delegate/shared';
 import { X } from 'lucide-react';
 import { type ReactElement, useEffect, useRef, useState } from 'react';
 import { TokenGate } from './components/auth/TokenGate.js';
-import { WorktreeGcDialog } from './components/diff/WorktreeGcDialog.js';
 import { CenterStream } from './components/layout/CenterStream.js';
-import { CommandPalette } from './components/layout/CommandPalette.js';
 import { LeftSidebar } from './components/layout/LeftSidebar.js';
 import { RightWorkbench } from './components/layout/RightWorkbench.js';
 import { Topbar } from './components/layout/Topbar.js';
 import { WorkspaceImportDialog } from './components/layout/WorkspaceImportDialog.js';
 import { Badge, Button } from './components/ui/index.js';
-import { SessionsView } from './components/views/SessionsView.js';
 import { SettingsView } from './components/views/SettingsView.js';
 import { bootstrapTokenFromLocation, extractTokenFromHash } from './lib/auth.js';
-import { applyThemePreferenceToDocument, useAppStore } from './stores/app-store.js';
+import {
+  applyThemePreferenceToDocument,
+  makeScopedDiffKey,
+  useAppStore,
+} from './stores/app-store.js';
 import { useChatStore } from './stores/chat-store.js';
 import { usePlanStore } from './stores/plan-store.js';
+import { useWorkbenchStore } from './stores/workbench-store.js';
 
 const NARROW_VIEWPORT_QUERY = '(max-width: 1023px)';
 
@@ -64,9 +66,7 @@ export function App(): ReactElement {
   const setSidebarCollapsed = useAppStore((s) => s.setSidebarCollapsed);
   const setSplitActivePane = useAppStore((s) => s.setSplitActivePane);
   const setActiveView = useAppStore((s) => s.setActiveView);
-  const openSettings = useAppStore((s) => s.openSettings);
   const exitSettings = useAppStore((s) => s.exitSettings);
-  const setCommandPaletteOpen = useAppStore((s) => s.setCommandPaletteOpen);
   const setThemePreference = useAppStore((s) => s.setThemePreference);
   const dismissNotification = useAppStore((s) => s.dismissNotification);
   const pushNotification = useAppStore((s) => s.pushNotification);
@@ -74,12 +74,15 @@ export function App(): ReactElement {
   const channelsByWorkspace = useChatStore((s) => s.channelsByWorkspace);
   const selectedChannelId = useChatStore((s) => s.selectedChannelId);
   const loadWorkspaceChannels = useChatStore((s) => s.loadWorkspaceChannels);
-  const loadRequirementCards = useChatStore((s) => s.loadRequirementCards);
 
   const plansByWorkspace = usePlanStore((s) => s.plansByWorkspace);
   const selectedPlanId = usePlanStore((s) => s.selectedPlanId);
   const loadWorkspacePlans = usePlanStore((s) => s.loadWorkspacePlans);
   const selectPlan = usePlanStore((s) => s.selectPlan);
+
+  const workbenchMaximized = useWorkbenchStore((s) => s.workbenchMaximized);
+  const setWorkbenchMaximized = useWorkbenchStore((s) => s.setWorkbenchMaximized);
+  const setQuickOpenPopoverOpen = useWorkbenchStore((s) => s.setQuickOpenPopoverOpen);
 
   const [isNarrowViewport, setIsNarrowViewport] = useState<boolean>(
     () => getNarrowMediaQueryList()?.matches ?? false,
@@ -90,14 +93,12 @@ export function App(): ReactElement {
   const loadedWorkspacesRef = useRef<Set<string>>(new Set());
   const prevNarrowRef = useRef<boolean | null>(null);
   const savedDesktopCollapsedRef = useRef<boolean>(diffPaneCollapsed);
-  const lastAutoChannelIdRef = useRef<string | null>(null);
+  const lastChannelIdRef = useRef<string | null>(null);
 
-  // Sync themePreference to <meta name="color-scheme"> and data-theme
   useEffect(() => {
     applyThemePreferenceToDocument(themePreference);
   }, [themePreference]);
 
-  // Listen for OS prefers-color-scheme and cross-tab storage changes
   useEffect(() => {
     if (typeof globalThis.window === 'undefined') {
       return;
@@ -145,7 +146,6 @@ export function App(): ReactElement {
       const hasTokenFragment = rawHash.trim().length > 0 && new URLSearchParams(rawHash).has('token');
       const extracted = extractTokenFromHash(hash);
       if (hasTokenFragment) {
-        // Always scrub `#token=` from URL even when already authenticated (AD-06 D03).
         bootstrapTokenFromLocation();
       }
       const state = useAppStore.getState();
@@ -211,7 +211,7 @@ export function App(): ReactElement {
     };
   }, [setDiffPaneCollapsed, setMobileDrawerOpen]);
 
-  // Global Studio Keyboard Shortcuts (Ctrl+K, Ctrl+B, Ctrl+\, Ctrl+1..4, Esc)
+  // Global Studio Keyboard Shortcuts (Ctrl+B, Ctrl+\, Ctrl+1, Esc)
   useEffect(() => {
     if (authStatus !== 'authenticated' || typeof globalThis.window === 'undefined') {
       return;
@@ -223,6 +223,15 @@ export function App(): ReactElement {
           globalThis.document.querySelector('dialog[open]') !== null);
 
       if (event.key === 'Escape' && !hasOpenDialog) {
+        const wbState = useWorkbenchStore.getState();
+        if (wbState.quickOpenPopoverOpen) {
+          setQuickOpenPopoverOpen(false);
+          return;
+        }
+        if (wbState.workbenchMaximized) {
+          setWorkbenchMaximized(false);
+          return;
+        }
         const state = useAppStore.getState();
         if (state.mobileDrawerOpen) {
           setMobileDrawerOpen(false);
@@ -244,11 +253,7 @@ export function App(): ReactElement {
       }
 
       const key = event.key.toLowerCase();
-      if (key === 'k') {
-        event.preventDefault();
-        const current = useAppStore.getState().commandPaletteOpen;
-        setCommandPaletteOpen(!current);
-      } else if (key === 'b') {
+      if (key === 'b') {
         event.preventDefault();
         if (globalThis.window.innerWidth <= 1023) {
           setMobileDrawerOpen(!useAppStore.getState().mobileDrawerOpen);
@@ -256,20 +261,27 @@ export function App(): ReactElement {
           setSidebarCollapsed(!useAppStore.getState().sidebarCollapsed);
         }
       } else if (event.key === '\\') {
-        event.preventDefault();
-        setDiffPaneCollapsed(!useAppStore.getState().diffPaneCollapsed);
-      } else if (event.key === '1') {
+        const state = useAppStore.getState();
+        const chId = useChatStore.getState().selectedChannelId;
+        const wsId = state.selectedWorkspaceId;
+        const ws = wsId !== null ? state.workspaces.find((w) => w.id === wsId) : undefined;
+        const cached =
+          wsId !== null && chId !== null
+            ? state.scopedDiffsByKey[makeScopedDiffKey(wsId, 'working_tree', chId)]
+            : undefined;
+        const hasChanges = Array.isArray(cached?.files) && cached.files.length > 0;
+        if (
+          state.activeView === 'workspaces' &&
+          ws !== undefined &&
+          ws.kind !== 'virtual' &&
+          (!state.diffPaneCollapsed || hasChanges)
+        ) {
+          event.preventDefault();
+          setDiffPaneCollapsed(!state.diffPaneCollapsed);
+        }
+      } else if (key === '1') {
         event.preventDefault();
         setActiveView('workspaces');
-      } else if (event.key === '2') {
-        event.preventDefault();
-        setActiveView('sessions');
-      } else if (event.key === '3') {
-        event.preventDefault();
-        openSettings('scenarios');
-      } else if (event.key === '4') {
-        event.preventDefault();
-        openSettings('roster');
       }
     };
 
@@ -283,11 +295,11 @@ export function App(): ReactElement {
     setMobileDrawerOpen,
     exitSettings,
     setSplitActivePane,
-    setCommandPaletteOpen,
     setSidebarCollapsed,
     setDiffPaneCollapsed,
     setActiveView,
-    openSettings,
+    setWorkbenchMaximized,
+    setQuickOpenPopoverOpen,
   ]);
 
   useEffect(() => {
@@ -325,7 +337,6 @@ export function App(): ReactElement {
     void Promise.all([
       loadWorkspaceChannels(selectedWorkspaceId),
       loadWorkspacePlans(selectedWorkspaceId),
-      loadRequirementCards(selectedWorkspaceId),
     ]).catch((err) => {
       loadedWorkspacesRef.current.delete(selectedWorkspaceId);
       pushNotification(
@@ -341,7 +352,6 @@ export function App(): ReactElement {
     plansByWorkspace,
     loadWorkspaceChannels,
     loadWorkspacePlans,
-    loadRequirementCards,
     pushNotification,
   ]);
 
@@ -355,9 +365,11 @@ export function App(): ReactElement {
       return;
     }
     if (selectedWorkspaceKind !== 'virtual') {
-      const requestedScope = useAppStore.getState().activeDiffScope;
+      const isCollapsed = useAppStore.getState().diffPaneCollapsed;
       void loadWorkspaceDiff(selectedWorkspaceId, {
-        scope: requestedScope,
+        scope: 'working_tree',
+        ...(selectedChannelId !== null ? { channelId: selectedChannelId } : {}),
+        ...(isCollapsed ? { statOnly: true } : {}),
       })
         .then((diff) => {
           if (diff === null || typeof diff !== 'object' || !Array.isArray(diff.files)) {
@@ -381,11 +393,12 @@ export function App(): ReactElement {
     authStatus,
     selectedWorkspaceId,
     selectedWorkspaceKind,
+    selectedChannelId,
     loadWorkspaceWorktrees,
     loadWorkspaceDiff,
   ]);
 
-  // Smart auto-collapse: collapse Diff pane on empty threads or RFC group rooms; expand on active plan threads
+  // Restore per-channel workbench open/collapsed memory on channel switch; load plan detail if present
   useEffect(() => {
     if (authStatus !== 'authenticated' || selectedWorkspaceId === null) {
       return;
@@ -393,22 +406,19 @@ export function App(): ReactElement {
     const channels = channelsByWorkspace[selectedWorkspaceId] ?? [];
     const activeChannel = channels.find((c) => c.id === selectedChannelId);
     if (activeChannel === undefined) {
-      lastAutoChannelIdRef.current = null;
+      lastChannelIdRef.current = null;
+      setWorkbenchMaximized(false);
       setDiffPaneCollapsed(true);
       return;
     }
 
-    if (lastAutoChannelIdRef.current !== activeChannel.id) {
-      lastAutoChannelIdRef.current = activeChannel.id;
-      if (activeChannel.type === 'group') {
-        setDiffPaneCollapsed(true);
-      } else if (activeChannel.type === 'planner') {
-        if (activeChannel.activePlanId !== null && !isNarrowViewport) {
-          setDiffPaneCollapsed(false);
-        } else {
-          setDiffPaneCollapsed(true);
-        }
-      }
+    if (lastChannelIdRef.current !== activeChannel.id) {
+      lastChannelIdRef.current = activeChannel.id;
+      const wb = useWorkbenchStore.getState();
+      wb.setWorkbenchMaximized(false);
+      wb.setQuickOpenPopoverOpen(false);
+      const savedOpen = wb.getChannelState(activeChannel.id).open;
+      setDiffPaneCollapsed(!savedOpen);
     }
 
     if (
@@ -430,7 +440,6 @@ export function App(): ReactElement {
     channelsByWorkspace,
     selectedChannelId,
     selectedPlanId,
-    isNarrowViewport,
     setDiffPaneCollapsed,
     selectPlan,
     pushNotification,
@@ -461,21 +470,18 @@ export function App(): ReactElement {
         <main className="main-stage">
           <section
             id="view-workspaces"
-            className={`view-panel${activeView !== 'workspaces' ? ' is-inactive' : ''}`}
+            className={`view-panel${activeView !== 'workspaces' ? ' is-inactive' : ''}${workbenchMaximized && !diffPaneCollapsed ? ' is-workbench-maximized' : ''}`}
             aria-label="工作区对话与实时审阅"
           >
             <CenterStream />
             <RightWorkbench />
           </section>
 
-          <SessionsView />
           <SettingsView />
         </main>
       </div>
 
-      <CommandPalette />
       <WorkspaceImportDialog />
-      <WorktreeGcDialog />
 
       {notifications.length > 0 ? (
         <aside aria-label="Notifications" className="toast-stack">

@@ -242,9 +242,7 @@ const sampleChannel: Channel = {
   type: 'planner',
   title: 'QA C04 Thread',
   pinned: false,
-  activeScenarioId: null,
   isolationMode: 'local',
-  rfcRule: 'debate',
   defaultRoleId: null,
   sessionModelOverride: null,
   sessionEffortOverride: null,
@@ -424,8 +422,8 @@ describe('M2 Web Remediation: AD-15 (replay_truncated & seq gap REST resync), AD
     const updatedDiff: ScopedDiffResponse = {
       workspaceId: 'ws_m2_remed',
       workspaceKind: 'git',
-      scope: 'last_turn',
-      scopeLabel: 'Last Turn',
+      scope: 'working_tree',
+      scopeLabel: 'Working Tree',
       totalAdditions: 2,
       totalDeletions: 1,
       files: [],
@@ -485,7 +483,7 @@ describe('M2 Web Remediation: AD-15 (replay_truncated & seq gap REST resync), AD
       workspaces: [sampleGitWs],
       selectedWorkspaceId: 'ws_m2_remed',
       diffPaneCollapsed: false,
-      activeDiffScope: 'last_turn',
+      activeDiffScope: 'working_tree',
     });
     useChatStore.setState({
       channelsByWorkspace: { ws_m2_remed: [sampleChannel] },
@@ -541,8 +539,9 @@ describe('M2 Web Remediation: AD-15 (replay_truncated & seq gap REST resync), AD
       'ready_to_merge',
     );
     assert.equal(
-      useAppStore.getState().scopedDiffsByKey[makeScopedDiffKey('ws_m2_remed', 'last_turn')]
-        ?.totalAdditions,
+      useAppStore.getState().scopedDiffsByKey[
+        makeScopedDiffKey('ws_m2_remed', 'working_tree', 'ch_m2_remed')
+      ]?.totalAdditions,
       2,
     );
 
@@ -734,10 +733,10 @@ describe('M2 Web Remediation: AD-15 (replay_truncated & seq gap REST resync), AD
       assert.equal(diffFetchCount, 1);
       assert.match(dom.container.textContent ?? '', /AGENT-EDIT/);
 
-      // Whole-file Revert with stale diskSha256 -> 409 REVERT_CONFLICT
+      // Whole-file 还原 with stale diskSha256 -> 409 REVERT_CONFLICT
       const fileHead = dom.container.querySelector('.diff-file-head')!;
       const wholeFileRevertBtn = Array.from(fileHead.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === 'Revert',
+        (b) => b.textContent?.trim() === '还原',
       )!;
       assert.ok(wholeFileRevertBtn);
       await dom.click(wholeFileRevertBtn);
@@ -748,15 +747,15 @@ describe('M2 Web Remediation: AD-15 (replay_truncated & seq gap REST resync), AD
       assert.equal(revertRequests[0]?.['hunkKey'], '__file__');
       assert.equal(revertRequests[0]?.['expectedSha'], 'sha1_initial_baseline');
 
-      // 2) Never shows "已Revert" toast or flipped reverted state
+      // 2) Never shows "已还原" toast or flipped reverted state
       const notifications = useAppStore.getState().notifications;
       assert.equal(
-        notifications.some((n) => n.title.includes('已Revert')),
+        notifications.some((n) => n.title.includes('已还原')),
         false,
       );
       assert.ok(notifications.some((n) => n.level === 'error' && n.title.includes('冲突')));
       assert.equal(dom.container.querySelector('.diff-file-block.is-reverted'), null);
-      assert.equal((dom.container.textContent ?? '').includes('已Revert'), false);
+      assert.equal((dom.container.textContent ?? '').includes('已还原'), false);
 
       // 3) Clear conflict alert banner rendered AND fresh diff reloaded with updated disk marker
       const alert = dom.container.querySelector('[role="alert"]');
@@ -765,19 +764,17 @@ describe('M2 Web Remediation: AD-15 (replay_truncated & seq gap REST resync), AD
       assert.equal(diffFetchCount, 2);
       assert.match(dom.container.textContent ?? '', /EXTERNAL-UI-MARKER/);
 
-      // 4) Subsequent hunk-level Revert uses the refreshed diskSha256 ('sha2_external_disk')
+      // 4) Subsequent file-level 还原 uses the refreshed diskSha256 ('sha2_external_disk')
       conflictOnRevert = false;
-      const hunkBar = dom.container.querySelector('.diff-hunk-bar')!;
-      const hunkRevertBtn = Array.from(hunkBar.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === 'Revert',
-      )!;
-      assert.ok(hunkRevertBtn);
-      await dom.click(hunkRevertBtn);
+      const refreshedRevertBtn = Array.from(
+        dom.container.querySelector('.diff-file-head')!.querySelectorAll('button'),
+      ).find((b) => b.textContent?.trim() === '还原')!;
+      assert.ok(refreshedRevertBtn);
+      await dom.click(refreshedRevertBtn);
 
       assert.equal(revertRequests.length, 2);
-      assert.equal(revertRequests[1]?.['hunkKey'], 'hk_a_1');
+      assert.equal(revertRequests[1]?.['hunkKey'], '__file__');
       assert.equal(revertRequests[1]?.['expectedSha'], 'sha2_external_disk');
-      assert.ok(dom.container.querySelector('.diff-hunk-block.is-reverted'));
     } finally {
       await dom.cleanup();
     }

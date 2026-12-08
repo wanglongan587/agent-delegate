@@ -310,7 +310,6 @@ describe('AD-16 abort_resume steer race regressions', { timeout: 60_000 }, () =>
       mcpServer,
       eventBus,
       rosterAgentsRepo: store.repos.rosterAgents,
-      mcpHub: mockHub.hub,
       getBaseUrl: () => 'http://127.0.0.1:45678',
       daemonToken,
       userHomeDir: tmp,
@@ -428,7 +427,6 @@ describe('AD-16 abort_resume steer race regressions', { timeout: 60_000 }, () =>
       mcpServer,
       eventBus,
       rosterAgentsRepo: store.repos.rosterAgents,
-      mcpHub: mockHub.hub,
       getBaseUrl: () => 'http://127.0.0.1:45678',
       daemonToken,
       userHomeDir: tmp,
@@ -507,7 +505,7 @@ describe('AD-16 abort_resume steer race regressions', { timeout: 60_000 }, () =>
           async postMessage() {
             throw new Error('unused');
           },
-          async pauseGroupRoom() {
+          async abortChannelTurn() {
             await service.abort(oldRun.runId);
             return { channel: channel as never, abortedRunIds: [oldRun.runId] };
           },
@@ -535,27 +533,12 @@ describe('AD-16 abort_resume steer race regressions', { timeout: 60_000 }, () =>
               }),
               triggeredTurnLoop: true,
               mentionedAgentIds: [],
-              autoTurnsRemaining: 1,
             };
-          },
-        },
-        requirementExtractor: {
-          get() {
-            throw new Error('unused');
-          },
-          handoff() {
-            throw new Error('unused');
-          },
-          async synthesizeRfcConsensus() {
-            throw new Error('unused');
           },
         },
         dagOrchestrator: {
           async abortPlannerChannel() {
             return [];
-          },
-          isPlannerCompatibleAdapter() {
-            return true;
           },
         },
         workspacesRepo: store.repos.workspaces,
@@ -828,7 +811,6 @@ describe('AD-16 abort_resume steer race regressions', { timeout: 60_000 }, () =>
       mcpServer,
       eventBus,
       rosterAgentsRepo: store.repos.rosterAgents,
-      mcpHub: mockHub.hub,
       getBaseUrl: () => 'http://127.0.0.1:45678',
       daemonToken,
       userHomeDir: tmp,

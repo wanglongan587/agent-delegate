@@ -617,7 +617,12 @@ export class PiDriver {
 
       try {
         if (this.mounter !== undefined && req.workspaceBound !== false) {
-          baseline = await this.mounter.captureWorkspaceBaseline(plan.cwd, { requireGitRepo: false });
+          baseline = await this.mounter.captureWorkspaceBaseline(plan.cwd, {
+            requireGitRepo: false,
+            ...(req.skipNestedGitScan !== undefined
+              ? { skipNestedGitScan: req.skipNestedGitScan }
+              : {}),
+          });
         }
       } catch (err) {
         publishSpawnOutcome(null);
@@ -945,6 +950,9 @@ export class PiDriver {
           readOnly: req.readOnly,
           allowWholeWorkspace:
             req.allowWholeWorkspace === true && req.readOnly !== true && req.disableAllTools !== true,
+          ...(req.skipNestedGitScan !== undefined
+            ? { skipNestedGitScan: req.skipNestedGitScan }
+            : {}),
         });
         if (!verification.ok) {
           outOfScope = filterPiSessionStatePaths(plan.cwd, plan.agentDir, verification.outOfScopePaths);

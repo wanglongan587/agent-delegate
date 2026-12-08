@@ -5,23 +5,16 @@ import {
   ChannelSchema,
   GroupRoutingDecisionSchema,
   MessageSchema,
-  RequirementCardSchema,
 } from '../domain/channels.js';
 import {
   AdapterIdSchema,
-  AssetKindSchema,
-  AssetSyncStatusSchema,
-  AssetTargetCliIdSchema,
   ExecutionPlanStatusSchema,
-  NativeAgentSourceSchema,
   PlannerWakeupTriggerSchema,
   ReviewSubtaskVerdictSchema,
-  RfcRuleSchema,
   SubtaskStatusSchema,
   TurnFailureReasonSchema,
   WorktreeSnapshotStateSchema,
 } from '../domain/enums.js';
-import { ContextDeliveryReceiptSchema } from '../domain/receipts.js';
 import {
   ExecutionPlanSchema,
   IntegrationWorktreeSchema,
@@ -145,11 +138,6 @@ export const M4_DOMAIN_EVENT_TYPES = [
   'message.created',
   'group.routing_decision',
   'group.turn_state',
-  'group.paused_for_user',
-  'group.resumed',
-  'requirement_card.created',
-  'requirement_card.updated',
-  'requirement_card.handed_off',
 ] as const;
 export const M4DomainEventTypeSchema = z.enum(M4_DOMAIN_EVENT_TYPES);
 export type M4DomainEventType = z.infer<typeof M4DomainEventTypeSchema>;
@@ -193,7 +181,6 @@ export const GroupRoutingDecisionPayloadSchema = z.object({
   channelId: EntityIdSchema,
   tier: GroupRoutingTierSchema,
   decision: GroupRoutingDecisionSchema,
-  autoTurnsRemaining: NonNegativeSafeIntSchema,
   adapterId: AdapterIdSchema.nullable().optional(),
   latencyMs: NonNegativeSafeIntSchema.optional(),
 });
@@ -209,35 +196,8 @@ export const GroupTurnStatePayloadSchema = z.object({
   messageId: PositiveSafeIntSchema.nullable().optional(),
   error: z.string().nullable().optional(),
   failureReason: TurnFailureReasonSchema.nullable().optional(),
-  autoTurnsRemaining: NonNegativeSafeIntSchema,
 });
 export type GroupTurnStatePayload = z.infer<typeof GroupTurnStatePayloadSchema>;
-
-export const GroupPausedForUserPayloadSchema = z.object({
-  channelId: EntityIdSchema,
-  reason: z.string(),
-  autoTurnsRemaining: NonNegativeSafeIntSchema,
-});
-export type GroupPausedForUserPayload = z.infer<typeof GroupPausedForUserPayloadSchema>;
-
-export const GroupResumedPayloadSchema = z.object({
-  channelId: EntityIdSchema,
-  autoTurnsRemaining: NonNegativeSafeIntSchema,
-});
-export type GroupResumedPayload = z.infer<typeof GroupResumedPayloadSchema>;
-
-export const RequirementCardCreatedPayloadSchema = z.object({ card: RequirementCardSchema });
-export type RequirementCardCreatedPayload = z.infer<typeof RequirementCardCreatedPayloadSchema>;
-
-export const RequirementCardUpdatedPayloadSchema = z.object({ card: RequirementCardSchema });
-export type RequirementCardUpdatedPayload = z.infer<typeof RequirementCardUpdatedPayloadSchema>;
-
-export const RequirementCardHandedOffPayloadSchema = z.object({
-  card: RequirementCardSchema,
-  targetPlannerChannelId: EntityIdSchema,
-  handoffMessageId: PositiveSafeIntSchema,
-});
-export type RequirementCardHandedOffPayload = z.infer<typeof RequirementCardHandedOffPayloadSchema>;
 
 const M4_DOMAIN_EVENT_VARIANTS = [
   z.object({ event_type: z.literal('channel.created'), payload: ChannelCreatedPayloadSchema }),
@@ -261,23 +221,6 @@ const M4_DOMAIN_EVENT_VARIANTS = [
     payload: GroupRoutingDecisionPayloadSchema,
   }),
   z.object({ event_type: z.literal('group.turn_state'), payload: GroupTurnStatePayloadSchema }),
-  z.object({
-    event_type: z.literal('group.paused_for_user'),
-    payload: GroupPausedForUserPayloadSchema,
-  }),
-  z.object({ event_type: z.literal('group.resumed'), payload: GroupResumedPayloadSchema }),
-  z.object({
-    event_type: z.literal('requirement_card.created'),
-    payload: RequirementCardCreatedPayloadSchema,
-  }),
-  z.object({
-    event_type: z.literal('requirement_card.updated'),
-    payload: RequirementCardUpdatedPayloadSchema,
-  }),
-  z.object({
-    event_type: z.literal('requirement_card.handed_off'),
-    payload: RequirementCardHandedOffPayloadSchema,
-  }),
 ] as const;
 
 export const M4DomainEventSchema = z.discriminatedUnion('event_type', [...M4_DOMAIN_EVENT_VARIANTS]);
@@ -474,10 +417,6 @@ export type M5DomainEvent = z.infer<typeof M5DomainEventSchema>;
 export const V4_DOMAIN_EVENT_TYPES = [
   'workspace.files_changed',
   'channel.queue_updated',
-  'rfc.consensus_locked',
-  'context.receipt_updated',
-  'native_session.indexed',
-  'asset.sync_status_changed',
   'worktree.snapshot_updated',
 ] as const;
 export const V4DomainEventTypeSchema = z.enum(V4_DOMAIN_EVENT_TYPES);
@@ -500,38 +439,6 @@ export const ChannelQueueUpdatedPayloadSchema = z.object({
 });
 export type ChannelQueueUpdatedPayload = z.infer<typeof ChannelQueueUpdatedPayloadSchema>;
 
-export const RfcConsensusLockedPayloadSchema = z.object({
-  workspaceId: EntityIdSchema,
-  channelId: EntityIdSchema,
-  requirementCardId: EntityIdSchema,
-  rfcRule: RfcRuleSchema,
-  summary: NonEmptyStringSchema,
-});
-export type RfcConsensusLockedPayload = z.infer<typeof RfcConsensusLockedPayloadSchema>;
-
-export const ContextReceiptUpdatedPayloadSchema = z.object({
-  workspaceId: EntityIdSchema,
-  channelId: EntityIdSchema,
-  runId: EntityIdSchema,
-  receipt: ContextDeliveryReceiptSchema,
-});
-export type ContextReceiptUpdatedPayload = z.infer<typeof ContextReceiptUpdatedPayloadSchema>;
-
-export const NativeSessionIndexedPayloadSchema = z.object({
-  source: NativeAgentSourceSchema,
-  upsertedCount: NonNegativeSafeIntSchema,
-  removedCount: NonNegativeSafeIntSchema,
-});
-export type NativeSessionIndexedPayload = z.infer<typeof NativeSessionIndexedPayloadSchema>;
-
-export const AssetSyncStatusChangedPayloadSchema = z.object({
-  assetKind: AssetKindSchema,
-  assetId: EntityIdSchema,
-  targetCli: AssetTargetCliIdSchema,
-  status: AssetSyncStatusSchema,
-});
-export type AssetSyncStatusChangedPayload = z.infer<typeof AssetSyncStatusChangedPayloadSchema>;
-
 export const WorktreeSnapshotUpdatedPayloadSchema = z.object({
   workspaceId: EntityIdSchema,
   snapshotId: EntityIdSchema,
@@ -548,22 +455,6 @@ const V4_DOMAIN_EVENT_VARIANTS = [
   z.object({
     event_type: z.literal('channel.queue_updated'),
     payload: ChannelQueueUpdatedPayloadSchema,
-  }),
-  z.object({
-    event_type: z.literal('rfc.consensus_locked'),
-    payload: RfcConsensusLockedPayloadSchema,
-  }),
-  z.object({
-    event_type: z.literal('context.receipt_updated'),
-    payload: ContextReceiptUpdatedPayloadSchema,
-  }),
-  z.object({
-    event_type: z.literal('native_session.indexed'),
-    payload: NativeSessionIndexedPayloadSchema,
-  }),
-  z.object({
-    event_type: z.literal('asset.sync_status_changed'),
-    payload: AssetSyncStatusChangedPayloadSchema,
   }),
   z.object({
     event_type: z.literal('worktree.snapshot_updated'),
@@ -606,11 +497,6 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS: Readonly<Record<DomainEventType, z.Zo
   'message.created': MessageCreatedPayloadSchema,
   'group.routing_decision': GroupRoutingDecisionPayloadSchema,
   'group.turn_state': GroupTurnStatePayloadSchema,
-  'group.paused_for_user': GroupPausedForUserPayloadSchema,
-  'group.resumed': GroupResumedPayloadSchema,
-  'requirement_card.created': RequirementCardCreatedPayloadSchema,
-  'requirement_card.updated': RequirementCardUpdatedPayloadSchema,
-  'requirement_card.handed_off': RequirementCardHandedOffPayloadSchema,
   'plan.created': PlanCreatedPayloadSchema,
   'plan.updated': PlanUpdatedPayloadSchema,
   'plan.status_changed': PlanStatusChangedPayloadSchema,
@@ -628,10 +514,6 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS: Readonly<Record<DomainEventType, z.Zo
   'worktree.cleaned': WorktreeCleanedPayloadSchema,
   'workspace.files_changed': WorkspaceFilesChangedPayloadSchema,
   'channel.queue_updated': ChannelQueueUpdatedPayloadSchema,
-  'rfc.consensus_locked': RfcConsensusLockedPayloadSchema,
-  'context.receipt_updated': ContextReceiptUpdatedPayloadSchema,
-  'native_session.indexed': NativeSessionIndexedPayloadSchema,
-  'asset.sync_status_changed': AssetSyncStatusChangedPayloadSchema,
   'worktree.snapshot_updated': WorktreeSnapshotUpdatedPayloadSchema,
 };
 

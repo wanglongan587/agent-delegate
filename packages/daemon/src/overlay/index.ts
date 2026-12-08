@@ -7,4 +7,3 @@ export * from './mcp-config.js';
 export * from './prompt-assembler.js';
 export * from './allow-paths-verifier.js';
 export * from './session-overlay.js';
-export * from './scenario-assembler.js';

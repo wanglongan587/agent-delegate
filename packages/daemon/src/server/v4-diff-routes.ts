@@ -5,6 +5,7 @@ import {
   DiffRevertResponseSchema,
   DiffUndoRequestSchema,
   DiffUndoResponseSchema,
+  DiscardChannelWorktreeResponseSchema,
   EntityIdSchema,
   GetWorkspaceDiffQuerySchema,
   RestoreWorktreeSnapshotResponseSchema,
@@ -35,7 +36,8 @@ export interface V4DiffRouteDeps {
   readonly diffRevert: Pick<
     DiffRevertService,
     'getScopedDiff' | 'markDecision' | 'revertDiff' | 'undoRevert' | 'applyWorkspaceChanges'
-  >;
+  > &
+    Partial<Pick<DiffRevertService, 'discardChannelWorktree'>>;
   readonly workspaces: Pick<WorkspaceService, 'silentGitInit'>;
   readonly worktreeSnapshots: Pick<
     WorktreeSnapshotService,
@@ -98,6 +100,8 @@ const STATUS_400_CODES = new Set([
   'INVALID_ID',
   'INVALID_PATH',
   'INVALID_APPLY_MODE',
+  'INVALID_CHANNEL_MODE',
+  'INVALID_CHANNEL_TYPE',
   'NOT_GIT_BOUND',
   'SYMLINK_REJECTED',
 ]);
@@ -368,6 +372,36 @@ export function createV4DiffRoutes(deps: V4DiffRouteDeps): readonly DaemonRouteD
         const snapId = requireParamId(ctx, 'snapId', 'snapshot');
         const result = await deps.worktreeSnapshots.restoreWorktreeSnapshot(workspaceId, snapId);
         ctx.sendJson(200, RestoreWorktreeSnapshotResponseSchema.parse(result));
+      }),
+    },
+
+    // 9. Discard Channel Worktree Changes
+    {
+      method: 'POST',
+      path: '/api/channels/:id/worktree/discard',
+      auth: 'daemon_bearer',
+      handler: wrapHandler(async (ctx) => {
+        const channelId = requireParamId(ctx, 'id', 'channel');
+        if (deps.diffRevert.discardChannelWorktree === undefined) {
+          throw new HttpRequestError(
+            501,
+            'NOT_IMPLEMENTED',
+            'Channel worktree discard is not configured.',
+          );
+        }
+        const result = await deps.diffRevert.discardChannelWorktree(channelId, {
+          onBeforeDiscard: async (workspaceId, chId) => {
+            if (deps.onBeforeApplyCleanup !== undefined) {
+              await deps.onBeforeApplyCleanup(workspaceId, {
+                channelId: chId,
+                remote: 'origin',
+                draft: false,
+                cleanupWorktrees: true,
+              });
+            }
+          },
+        });
+        ctx.sendJson(200, DiscardChannelWorktreeResponseSchema.parse(result));
       }),
     },
   ];

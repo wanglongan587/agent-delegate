@@ -1,12 +1,9 @@
 import {
   AbortChannelResponseSchema,
-  CreatePlanFromRfcRequestSchema,
-  CreatePlanFromRfcResponseSchema,
   DriversModelsResponseSchema,
   EntityIdSchema,
   QueueChannelMessageRequestSchema,
   QueueChannelMessageResponseSchema,
-  RfcSynthesizeResponseSchema,
   SteerChannelRequestSchema,
   SteerChannelResponseSchema,
 } from '@agent-delegate/shared';
@@ -17,7 +14,7 @@ import type { ChannelsRepository, MessagesRepository } from '../db/repositories/
 import type { RosterAgentsRepository } from '../db/repositories/roster-agents.js';
 import type { WorkspacesRepository } from '../db/repositories/workspaces.js';
 import type { ModelProbeService } from '../doctor/model-probe-service.js';
-import type { GroupService, RequirementExtractor } from '../group/index.js';
+import type { GroupService } from '../group/index.js';
 import type { DagOrchestrator } from '../planner/dag-orchestrator.js';
 import { DaemonServiceError } from '../services/index.js';
 import type { ChannelQueueService } from '../services/channel-queue-service.js';
@@ -42,16 +39,9 @@ export interface V4RuntimeRouteDeps {
   >;
   readonly groups: Pick<
     GroupService,
-    'updateChannel' | 'postMessage' | 'pauseGroupRoom' | 'resumeGroupFromSteer'
+    'updateChannel' | 'postMessage' | 'abortChannelTurn' | 'resumeGroupFromSteer'
   >;
-  readonly requirementExtractor: Pick<
-    RequirementExtractor,
-    'get' | 'handoff' | 'synthesizeRfcConsensus'
-  >;
-  readonly dagOrchestrator: Pick<
-    DagOrchestrator,
-    'abortPlannerChannel' | 'isPlannerCompatibleAdapter'
-  >;
+  readonly dagOrchestrator: Pick<DagOrchestrator, 'abortPlannerChannel'>;
   readonly workspacesRepo: Pick<WorkspacesRepository, 'findById'>;
   readonly channelsRepo: Pick<ChannelsRepository, 'findById'>;
   readonly messagesRepo: Pick<MessagesRepository, 'create'>;
@@ -60,13 +50,11 @@ export interface V4RuntimeRouteDeps {
   readonly isStoreOpen?: () => boolean;
   readonly now?: () => string;
   readonly defaultBodyMaxBytes?: number;
-  readonly smallBodyMaxBytes?: number;
   readonly steerResumeWaitMs?: number;
   readonly steerTeardownWaitMs?: number;
 }
 
 const DEFAULT_V4_BODY_MAX_BYTES = 1024 * 1024; // 1 MiB
-const DEFAULT_SMALL_BODY_MAX_BYTES = 64 * 1024; // 64 KiB
 const DEFAULT_STEER_RESUME_WAIT_MS = 5000;
 
 const CLIENT_SECURITY_CODES = new Set([
@@ -76,10 +64,6 @@ const CLIENT_SECURITY_CODES = new Set([
   'NOT_A_REGULAR_FILE',
   'WRONG_OWNER',
 ]);
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function mapV4Error(err: unknown): never {
   if (err instanceof HttpRequestError) {
@@ -147,13 +131,12 @@ function ensureUniqueQueryParams(searchParams: URLSearchParams, keys: readonly s
 }
 
 /**
- * Registers the 6 M2 V4 runtime REST routes (`auth: 'daemon_bearer'`).
+ * Registers V4 runtime REST routes (`auth: 'daemon_bearer'`).
  */
 export function createV4RuntimeRoutes(
   deps: V4RuntimeRouteDeps,
 ): readonly DaemonRouteDefinition[] {
   const defaultMaxBytes = deps.defaultBodyMaxBytes ?? DEFAULT_V4_BODY_MAX_BYTES;
-  const smallMaxBytes = deps.smallBodyMaxBytes ?? DEFAULT_SMALL_BODY_MAX_BYTES;
   const steerResumeWaitMs = deps.steerResumeWaitMs ?? DEFAULT_STEER_RESUME_WAIT_MS;
   const now = deps.now ?? (() => new Date().toISOString());
   const isStoreOpen = deps.isStoreOpen ?? (() => true);
@@ -360,7 +343,7 @@ export function createV4RuntimeRoutes(
             if (channel.type === 'planner') {
               await deps.dagOrchestrator.abortPlannerChannel(channelId, { includeSubtasks: false });
             } else {
-              await deps.groups.pauseGroupRoom(channelId);
+              await deps.groups.abortChannelTurn(channelId);
             }
             await deps.driverRunService.abort(activeRun.runId).catch(() => {});
             await deps.driverRunService.waitForRun(activeRun.runId).catch(() => {});
@@ -555,8 +538,8 @@ export function createV4RuntimeRoutes(
         const abortedSet = new Set<string>();
 
         if (channel.type === 'group') {
-          const pauseRes = await deps.groups.pauseGroupRoom(channel.id);
-          for (const id of pauseRes.abortedRunIds) {
+          const abortRes = await deps.groups.abortChannelTurn(channel.id);
+          for (const id of abortRes.abortedRunIds) {
             abortedSet.add(id);
           }
         } else {
@@ -590,106 +573,6 @@ export function createV4RuntimeRoutes(
             abortedRunIds,
             clearedQueueCount,
             status: abortedRunIds.length > 0 ? 'aborted' : 'idle',
-          }),
-        );
-      }),
-    },
-
-    // 5. RFC Consensus Synthesis
-    {
-      method: 'POST',
-      path: '/api/channels/:id/rfc-synthesize',
-      auth: 'daemon_bearer',
-      handler: wrapHandler(async (ctx) => {
-        const channelId = requireParamId(ctx, 'id', 'channel');
-        const body = await ctx.readJsonBody<unknown>({ allowEmpty: true, maxBytes: smallMaxBytes });
-        if (body !== undefined && !isPlainObject(body)) {
-          throw new HttpRequestError(
-            400,
-            'INVALID_BODY',
-            'RFC synthesize request body must be a JSON object if provided.',
-          );
-        }
-        const result = await deps.requirementExtractor.synthesizeRfcConsensus(channelId, body);
-        ctx.sendJson(200, RfcSynthesizeResponseSchema.parse(result));
-      }),
-    },
-
-    // 6. One-Click Plan Handoff from RFC Consensus Card
-    {
-      method: 'POST',
-      path: '/api/plans/from-rfc',
-      auth: 'daemon_bearer',
-      handler: wrapHandler(async (ctx) => {
-        const rawBody = await ctx.readJsonBody<unknown>({ maxBytes: defaultMaxBytes });
-        const body = parseWithSchema(
-          CreatePlanFromRfcRequestSchema,
-          rawBody,
-          'INVALID_BODY',
-          'create plan from RFC request',
-        );
-
-        const card = deps.requirementExtractor.get(body.requirementCardId);
-        const sourceRoom = deps.channelsRepo.findById(card.sourceGroupRoomId);
-
-        let resolvedPlannerAgentId: string | null = null;
-        if (body.plannerAgentId !== undefined) {
-          const explicit = deps.rosterAgentsRepo.findById(body.plannerAgentId);
-          if (explicit === null) {
-            throw new HttpRequestError(
-              404,
-              'ROSTER_AGENT_NOT_FOUND',
-              `RosterAgent "${body.plannerAgentId}" not found.`,
-            );
-          }
-          if (!explicit.enabled) {
-            throw new HttpRequestError(
-              400,
-              'ROSTER_AGENT_DISABLED',
-              `RosterAgent "${body.plannerAgentId}" is disabled.`,
-            );
-          }
-          if (!explicit.canDelegate || !deps.dagOrchestrator.isPlannerCompatibleAdapter(explicit.adapterId)) {
-            throw new HttpRequestError(
-              400,
-              'INVALID_PLANNER_AGENT',
-              !deps.dagOrchestrator.isPlannerCompatibleAdapter(explicit.adapterId)
-                ? `RosterAgent "${explicit.id}" uses adapter "${explicit.adapterId}" which does not support Planner MCP tools.`
-                : `RosterAgent "${explicit.id}" cannot be assigned as Planner because canDelegate is false.`,
-            );
-          }
-          resolvedPlannerAgentId = explicit.id;
-        } else {
-          const enabledCompatible = deps.rosterAgentsRepo
-            .list()
-            .filter(
-              (agent) =>
-                agent.enabled && deps.dagOrchestrator.isPlannerCompatibleAdapter(agent.adapterId),
-            );
-          const picked =
-            enabledCompatible.find((a) => a.canDelegate && a.id === 'preset_main_planner') ??
-            enabledCompatible.find((a) => a.canDelegate) ??
-            enabledCompatible[0] ??
-            null;
-          resolvedPlannerAgentId = picked?.id ?? null;
-        }
-
-        const handoffResult = deps.requirementExtractor.handoff(card.id, undefined, {
-          forceNewPlannerChannel: true,
-          plannerAgentId: resolvedPlannerAgentId,
-          channelTitle: body.title ?? card.title,
-          activeScenarioId: sourceRoom?.activeScenarioId ?? null,
-          isolationMode: sourceRoom?.isolationMode ?? 'worktree',
-          startPlannerTurn: body.startPlannerTurn,
-        });
-
-        ctx.sendJson(
-          201,
-          CreatePlanFromRfcResponseSchema.parse({
-            card: handoffResult.card,
-            plannerChannel: handoffResult.plannerChannel,
-            handoffMessage: handoffResult.handoffMessage,
-            inheritedScenarioId: handoffResult.plannerChannel.activeScenarioId,
           }),
         );
       }),

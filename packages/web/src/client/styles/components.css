@@ -860,3 +860,10 @@
   background: var(--status-warning-bg);
   color: var(--dot-warn);
 }
+
+.ws-create-menu {
+  border-radius: var(--radius-md);
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--float-shadow);
+}

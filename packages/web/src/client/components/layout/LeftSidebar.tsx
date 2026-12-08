@@ -4,14 +4,13 @@ import {
 } from '@agent-delegate/shared';
 import {
   ArrowLeft,
-  Bot,
   Check,
+  ChevronDown,
+  ChevronRight,
   Folder,
   FolderGit2,
-  History,
-  Layers,
+  GitBranch,
   MessageSquare,
-  MoreHorizontal,
   Pencil,
   Pin,
   Plus,
@@ -22,11 +21,12 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { type ReactElement, useEffect, useMemo, useState } from 'react';
+import { type FormEvent, type ReactElement, useEffect, useMemo, useState } from 'react';
 import { useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
 import type { SettingsSection } from '../../stores/types.js';
+import { Badge, Button, Modal } from '../ui/index.js';
 
 export interface LeftSidebarProps {
   readonly className?: string;
@@ -111,7 +111,6 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
   const createChannel = useChatStore((s) => s.createChannel);
   const updateChannel = useChatStore((s) => s.updateChannel);
   const deleteChannel = useChatStore((s) => s.deleteChannel);
-  const loadRequirementCards = useChatStore((s) => s.loadRequirementCards);
 
   const planDetailsById = usePlanStore((s) => s.planDetailsById);
   const selectedSubtaskId = usePlanStore((s) => s.selectedSubtaskId);
@@ -119,12 +118,19 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
   const selectPlan = usePlanStore((s) => s.selectPlan);
   const selectSubtask = usePlanStore((s) => s.selectSubtask);
 
+  const [collapsedWsIds, setCollapsedWsIds] = useState<ReadonlySet<string>>(() => new Set());
   const [renamingChannelId, setRenamingChannelId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
   const [confirmDeleteChannelId, setConfirmDeleteChannelId] = useState<string | null>(null);
   const [deletingChannelId, setDeletingChannelId] = useState<string | null>(null);
   const [openMenuWsId, setOpenMenuWsId] = useState<string | null>(null);
   const [creatingInWsId, setCreatingInWsId] = useState<string | null>(null);
+
+  // Minimal Group Chat checklist modal state
+  const [groupModalWs, setGroupModalWs] = useState<Workspace | null>(null);
+  const [groupTitle, setGroupTitle] = useState('群聊');
+  const [selectedGroupAgentIds, setSelectedGroupAgentIds] = useState<readonly string[]>([]);
+  const [creatingGroup, setCreatingGroup] = useState(false);
 
   useEffect(() => {
     if (openMenuWsId === null || typeof globalThis.window === 'undefined') {
@@ -159,6 +165,12 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
     return map;
   }, [rosterAgents]);
 
+  const enabledAgents = useMemo(() => rosterAgents.filter((a) => a.enabled), [rosterAgents]);
+  const defaultAgentId = useMemo(() => {
+    const preferred = enabledAgents.find((a) => a.canDelegate) ?? enabledAgents[0];
+    return preferred?.id ?? null;
+  }, [enabledAgents]);
+
   const allChannels = useMemo(() => {
     const list: Channel[] = [];
     for (const ws of workspaces) {
@@ -186,28 +198,36 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
       ? driversModels.engines.filter((e) => e.installed && !e.error).length
       : null;
   const readyCount = readyFromDoctor ?? readyFromModels ?? 0;
+  const totalCount =
+    doctorReport?.totalAdapterCount ??
+    doctorReport?.adapters.length ??
+    driversModels?.engines.length ??
+    4;
 
-  async function handleCreateThread(
+  async function handleCreateDirectChannel(
     workspace: Workspace,
-    type: 'planner' | 'group',
+    isolationMode: 'local' | 'worktree',
   ): Promise<void> {
     if (creatingInWsId !== null) {
       return;
     }
     setCreatingInWsId(workspace.id);
     setOpenMenuWsId(null);
+    setCollapsedWsIds((prev) => {
+      if (!prev.has(workspace.id)) {
+        return prev;
+      }
+      const next = new Set(prev);
+      next.delete(workspace.id);
+      return next;
+    });
     try {
-      const existing = channelsByWorkspace[workspace.id] ?? [];
-      const count = existing.filter((c) => c.type === type).length + 1;
-      const isOffice = workspace.kind === 'folder';
-      const title =
-        type === 'group'
-          ? `${isOffice ? '文档评审室' : '方案评审室'} ${count}`
-          : `新对话 · ${workspace.name}`;
+      const title = isolationMode === 'worktree' ? '工作树对话' : '新对话';
       const ch = await createChannel(workspace.id, {
-        type,
+        type: 'planner',
         title,
-        isolationMode: isOffice || workspace.repoPath === null ? 'local' : 'worktree',
+        isolationMode,
+        ...(defaultAgentId !== null ? { plannerAgentId: defaultAgentId } : {}),
       });
       selectWorkspace(workspace.id);
       setActiveView('workspaces');
@@ -224,23 +244,74 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
     }
   }
 
-  function handleSelectWorkspace(workspaceId: string): void {
+  function openGroupChatModal(workspace: Workspace): void {
+    setOpenMenuWsId(null);
+    setGroupModalWs(workspace);
+    setGroupTitle('群聊');
+    setSelectedGroupAgentIds([]);
+    setCreatingGroup(false);
+  }
+
+  async function handleCreateGroupSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    if (groupModalWs === null || selectedGroupAgentIds.length < 2 || creatingGroup) {
+      return;
+    }
+    setCreatingGroup(true);
+    try {
+      const title = groupTitle.trim() || '群聊';
+      const ch = await createChannel(groupModalWs.id, {
+        type: 'group',
+        title,
+        isolationMode: 'local',
+        defaultResponderMode: 'auto',
+        members: selectedGroupAgentIds.map((rosterAgentId) => ({ rosterAgentId })),
+      });
+      setCollapsedWsIds((prev) => {
+        if (!prev.has(groupModalWs.id)) {
+          return prev;
+        }
+        const next = new Set(prev);
+        next.delete(groupModalWs.id);
+        return next;
+      });
+      selectWorkspace(groupModalWs.id);
+      setActiveView('workspaces');
+      setMobileDrawerOpen(false);
+      setGroupModalWs(null);
+      await selectChannel(ch.id);
+    } catch (err) {
+      pushNotification(
+        'error',
+        '创建群聊失败',
+        err instanceof Error ? err.message : '无法创建群聊。',
+      );
+    } finally {
+      setCreatingGroup(false);
+    }
+  }
+
+  function handleToggleWorkspace(workspaceId: string): void {
     selectWorkspace(workspaceId);
     setActiveView('workspaces');
     setOpenMenuWsId(null);
     setConfirmDeleteChannelId(null);
     setRenamingChannelId(null);
 
-    const wsChannels = channelsByWorkspace[workspaceId] ?? [];
-    if (wsChannels.length > 0 && wsChannels[0] !== undefined) {
-      handleSelectChannel(wsChannels[0]);
-    } else {
-      void selectChannel(null);
-      void selectPlan(null);
+    setCollapsedWsIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(workspaceId)) {
+        next.delete(workspaceId);
+      } else {
+        next.add(workspaceId);
+      }
+      return next;
+    });
+
+    if (channelsByWorkspace[workspaceId] === undefined) {
       void Promise.all([
         loadWorkspaceChannels(workspaceId),
         loadWorkspacePlans(workspaceId),
-        loadRequirementCards(workspaceId),
       ]).catch((err) => {
         pushNotification(
           'warning',
@@ -327,28 +398,13 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
     .join(' ');
 
   if (activeView === 'settings') {
-    const groups: ReadonlyArray<{
-      readonly title: string;
-      readonly items: ReadonlyArray<{
-        readonly id: SettingsSection;
-        readonly label: string;
-        readonly Icon: typeof Bot;
-      }>;
+    const items: ReadonlyArray<{
+      readonly id: SettingsSection;
+      readonly label: string;
+      readonly Icon: typeof Terminal;
     }> = [
-      {
-        title: '工作流与上下文',
-        items: [
-          { id: 'scenarios', label: '业务场景', Icon: Bot },
-          { id: 'assets', label: '资产同步中心', Icon: Layers },
-        ],
-      },
-      {
-        title: '智能体与运行环境',
-        items: [
-          { id: 'roster', label: '角色工坊', Icon: Users },
-          { id: 'engines', label: '本地引擎体检', Icon: Terminal },
-        ],
-      },
+      { id: 'engines', label: '引擎管理', Icon: Terminal },
+      { id: 'roster', label: '智能体角色', Icon: Users },
     ];
 
     return (
@@ -368,22 +424,20 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
         </div>
 
         <div id="sidebar-content" className="sidebar-scroll scroller">
-          {groups.map((group) => (
-            <div key={group.title} className="settings-nav-group">
-              <div className="settings-nav-title">{group.title}</div>
-              {group.items.map(({ id, label, Icon }) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={`settings-nav-item${settingsSection === id ? ' is-active' : ''}`}
-                  onClick={() => openSettings(id)}
-                >
-                  <Icon size={14} strokeWidth={1.5} />
-                  <span>{label}</span>
-                </button>
-              ))}
-            </div>
-          ))}
+          <div className="settings-nav-group">
+            <div className="settings-nav-title">系统设置</div>
+            {items.map(({ id, label, Icon }) => (
+              <button
+                key={id}
+                type="button"
+                className={`settings-nav-item${settingsSection === id ? ' is-active' : ''}`}
+                onClick={() => openSettings(id)}
+              >
+                <Icon size={14} strokeWidth={1.5} />
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
         </div>
 
         <div id="sidebar-footer" className="sidebar-footer">
@@ -408,6 +462,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
     const subtasks = planDetail?.subtasks ?? [];
     const hasRunning =
       activeRunsForChannel.length > 0 || subtasks.some((s) => s.status === 'running');
+    const isWorktreeThread = ch.type === 'planner' && ch.isolationMode === 'worktree';
 
     return (
       <div key={`${isPinnedSection ? 'pin-' : ''}${ch.id}`}>
@@ -458,13 +513,22 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
             >
               <span className="thread-item-left">
                 {ch.type === 'group' ? (
-                  <MessageSquare size={14} strokeWidth={1.5} className="shrink-0" />
+                  <Users size={14} strokeWidth={1.5} className="shrink-0" />
+                ) : isWorktreeThread ? (
+                  <GitBranch
+                    size={14}
+                    strokeWidth={1.5}
+                    className="shrink-0"
+                    aria-label="Worktree 对话"
+                  />
                 ) : hasRunning ? (
                   <span
                     className="status-dot status-dot--run status-dot--pulse"
                     aria-hidden="true"
                   />
-                ) : null}
+                ) : (
+                  <MessageSquare size={14} strokeWidth={1.5} className="shrink-0" />
+                )}
                 <span className="thread-title">{ch.title}</span>
               </span>
             </button>
@@ -551,9 +615,6 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                 sub.assigneeRosterId !== null ? rosterMap.get(sub.assigneeRosterId) : undefined;
               const assigneeName =
                 assignee?.displayName ?? sub.ephemeralSpec?.displayName ?? '执行者';
-              const mono =
-                assignee?.monogram ??
-                assigneeName.slice(0, 2).toUpperCase();
               const label = sub.title || assigneeName;
               const focused = selectedSubtaskId === sub.id;
 
@@ -573,7 +634,6 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                   }}
                 >
                   <span className="subagent-node-left">
-                    <span className="monogram monogram--specialist monogram--sm">{mono}</span>
                     <span className="thread-title">{label}</span>
                   </span>
                   <span className="subagent-status">
@@ -599,24 +659,13 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
             if (activeWs === null) {
               setWorkspaceImportOpen(true);
             } else {
-              void handleCreateThread(activeWs, 'planner');
+              void handleCreateDirectChannel(activeWs, 'local');
             }
           }}
         >
           <span className="sidebar-action-left">
             <SquarePen size={14} strokeWidth={1.5} />
             <span>新建对话</span>
-          </span>
-        </button>
-
-        <button
-          type="button"
-          className={`sidebar-action-btn${activeView === 'sessions' ? ' is-active' : ''}`}
-          onClick={() => setActiveView('sessions')}
-        >
-          <span className="sidebar-action-left">
-            <History size={14} strokeWidth={1.5} />
-            <span>外部会话库</span>
           </span>
         </button>
       </div>
@@ -639,7 +688,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
             type="button"
             className="btn btn--ghost btn--sm"
             style={{ height: '26px', padding: '0 6px' }}
-            title="零配置导入本地项目或文档目录"
+            title="零配置导入本地项目或目录"
             onClick={() => setWorkspaceImportOpen(true)}
           >
             <Plus size={14} strokeWidth={1.5} />
@@ -650,12 +699,13 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
         {workspaces.length === 0 ? (
           <div className="muted text-xs" style={{ padding: '10px 8px' }}>
             {initialDataLoaded
-              ? '尚未导入项目或文档目录，点击右上角「导入」开始。'
+              ? '尚未导入项目或目录，点击右上角「导入」开始。'
               : '正在加载工作空间…'}
           </div>
         ) : (
           workspaces.map((ws) => {
             const wsChannels = channelsByWorkspace[ws.id] ?? [];
+            const isExpanded = !collapsedWsIds.has(ws.id);
             const menuOpen = openMenuWsId === ws.id;
 
             return (
@@ -665,9 +715,15 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                     type="button"
                     className="ws-header"
                     title={ws.repoPath ?? ws.name}
-                    onClick={() => handleSelectWorkspace(ws.id)}
+                    aria-expanded={isExpanded}
+                    onClick={() => handleToggleWorkspace(ws.id)}
                   >
                     <span className="ws-header-main">
+                      {isExpanded ? (
+                        <ChevronDown size={13} strokeWidth={1.5} className="shrink-0 muted" />
+                      ) : (
+                        <ChevronRight size={13} strokeWidth={1.5} className="shrink-0 muted" />
+                      )}
                       {ws.kind === 'git' ? (
                         <FolderGit2 size={14} strokeWidth={1.5} className="shrink-0" />
                       ) : (
@@ -680,65 +736,72 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                   <div className="ws-hover-actions">
                     <button
                       type="button"
-                      className="ws-mini-btn"
-                      title="在此工作空间新建对话"
-                      aria-label={`在 ${ws.name} 新建对话`}
+                      className="ws-mini-btn ws-add-btn"
+                      title={`新建 ${ws.name} 协作`}
+                      aria-label={`新建 ${ws.name} 协作`}
+                      aria-expanded={menuOpen}
+                      aria-haspopup="menu"
                       disabled={creatingInWsId === ws.id}
-                      onClick={() => {
-                        void handleCreateThread(ws, 'planner');
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setOpenMenuWsId(menuOpen ? null : ws.id);
                       }}
                     >
                       <Plus size={14} strokeWidth={1.5} />
-                    </button>
-                    <button
-                      type="button"
-                      className="ws-mini-btn"
-                      title="更多操作（含方案评审室）"
-                      aria-label={`${ws.name} 更多操作`}
-                      aria-expanded={menuOpen}
-                      onClick={() => setOpenMenuWsId(menuOpen ? null : ws.id)}
-                    >
-                      <MoreHorizontal size={14} strokeWidth={1.5} />
                     </button>
                   </div>
                 </div>
 
                 {menuOpen ? (
                   <div
-                    className="surface-card"
+                    className="surface-card ws-create-menu"
                     style={{ margin: '4px 0 6px 12px', padding: '6px' }}
                     role="menu"
+                    aria-label={`${ws.name} 新建菜单`}
                   >
                     <button
                       type="button"
                       className="pop-item"
                       role="menuitem"
                       onClick={() => {
-                        void handleCreateThread(ws, 'planner');
-                      }}
-                    >
-                      <span className="row-sm">
-                        <SquarePen size={14} strokeWidth={1.5} />
-                        <span>新建普通对话</span>
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      className="pop-item"
-                      role="menuitem"
-                      onClick={() => {
-                        void handleCreateThread(ws, 'group');
+                        void handleCreateDirectChannel(ws, 'local');
                       }}
                     >
                       <span className="row-sm">
                         <MessageSquare size={14} strokeWidth={1.5} />
-                        <span>新建方案评审室</span>
+                        <span>新建对话</span>
+                      </span>
+                    </button>
+                    {ws.kind === 'git' ? (
+                      <button
+                        type="button"
+                        className="pop-item"
+                        role="menuitem"
+                        onClick={() => {
+                          void handleCreateDirectChannel(ws, 'worktree');
+                        }}
+                      >
+                        <span className="row-sm">
+                          <GitBranch size={14} strokeWidth={1.5} />
+                          <span>新建工作树</span>
+                        </span>
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="pop-item"
+                      role="menuitem"
+                      onClick={() => openGroupChatModal(ws)}
+                    >
+                      <span className="row-sm">
+                        <Users size={14} strokeWidth={1.5} />
+                        <span>新建群聊</span>
                       </span>
                     </button>
                   </div>
                 ) : null}
 
-                {wsChannels.map((ch) => renderChannelRow(ch, false))}
+                {isExpanded ? wsChannels.map((ch) => renderChannelRow(ch, false)) : null}
               </div>
             );
           })
@@ -750,27 +813,17 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
           <button
             type="button"
             className="sidebar-settings-trigger"
-            onClick={() => openSettings('scenarios')}
+            onClick={() => openSettings('engines')}
           >
             <Settings size={14} strokeWidth={1.5} />
             <span>设置</span>
-          </button>
-
-          <button
-            type="button"
-            className="sidebar-assets-trigger"
-            title="打开资产同步中心（Skills · MCP · 记忆）"
-            onClick={() => openSettings('assets')}
-          >
-            <Layers size={14} strokeWidth={1.5} />
-            <span>资产同步</span>
           </button>
         </div>
 
         <button
           type="button"
           className="sidebar-health-trigger"
-          title="查看本地 CLI 引擎与模型体检"
+          title="查看引擎管理与就绪状态"
           onClick={() => {
             openSettings('engines');
             if (driversModels === null) {
@@ -781,9 +834,99 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
           <span
             className={`status-dot ${activeRuns > 0 ? 'status-dot--run status-dot--pulse' : 'status-dot--ok'}`}
           />
-          <span>{activeRuns > 0 ? `${activeRuns} 运行中` : `${readyCount} 引擎就绪`}</span>
+          <span>
+            {activeRuns > 0 ? `${activeRuns} 运行中` : `${readyCount}/${totalCount} 引擎就绪`}
+          </span>
         </button>
       </footer>
+
+      <Modal
+        open={groupModalWs !== null}
+        onClose={() => {
+          if (!creatingGroup) {
+            setGroupModalWs(null);
+          }
+        }}
+        title="新建群聊"
+        subtitle={groupModalWs ? `工作空间：${groupModalWs.name}` : undefined}
+        maxWidth={440}
+        footer={
+          <>
+            <Button
+              variant="ghost"
+              disabled={creatingGroup}
+              onClick={() => setGroupModalWs(null)}
+            >
+              取消
+            </Button>
+            <Button
+              type="submit"
+              form="sidebar-create-group-form"
+              variant="primary"
+              loading={creatingGroup}
+              disabled={creatingGroup || selectedGroupAgentIds.length < 2}
+            >
+              创建群聊（{selectedGroupAgentIds.length}）
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="sidebar-create-group-form"
+          className="stack-md"
+          onSubmit={(e) => {
+            void handleCreateGroupSubmit(e);
+          }}
+        >
+          <div className="field">
+            <label htmlFor="new-group-title-input">群聊名称</label>
+            <input
+              id="new-group-title-input"
+              className="input"
+              value={groupTitle}
+              onChange={(e) => setGroupTitle(e.target.value)}
+              placeholder="群聊"
+              disabled={creatingGroup}
+            />
+          </div>
+
+          <div className="field">
+            <label>选择群成员（至少 2 位，首位为默认 Lead）</label>
+            {enabledAgents.length < 2 ? (
+              <div className="form-hint">
+                当前已启用的智能体角色不足 2 位，请先在「设置 → 智能体角色」中添加并启用角色。
+              </div>
+            ) : (
+              <div className="stack-xs">
+                {enabledAgents.map((agent) => {
+                  const checked = selectedGroupAgentIds.includes(agent.id);
+                  return (
+                    <label key={agent.id} className="check-row">
+                      <span className="row-sm min-w-0">
+                        <input
+                          type="checkbox"
+                          className="matrix-check"
+                          checked={checked}
+                          disabled={creatingGroup}
+                          onChange={() => {
+                            setSelectedGroupAgentIds((prev) =>
+                              prev.includes(agent.id)
+                                ? prev.filter((id) => id !== agent.id)
+                                : [...prev, agent.id],
+                            );
+                          }}
+                        />
+                        <span className="font-semibold truncate">{agent.displayName}</span>
+                      </span>
+                      <Badge adapterId={agent.adapterId}>{agent.adapterId}</Badge>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </form>
+      </Modal>
     </aside>
   );
 }

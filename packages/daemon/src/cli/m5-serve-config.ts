@@ -26,24 +26,14 @@ import { createM4Routes } from '../server/m4-routes.js';
 import { createM5PlanRoutes } from '../server/m5-plan-routes.js';
 import { createM5Routes } from '../server/m5-routes.js';
 import { createV4DiffRoutes } from '../server/v4-diff-routes.js';
+import { createV4FileRoutes } from '../server/v4-file-routes.js';
 import { createV4RuntimeRoutes } from '../server/v4-runtime-routes.js';
-import { createV4SessionsRoutes } from '../server/v4-sessions-routes.js';
-import { createV4AssetsRoutes } from '../server/v4-assets-routes.js';
 import { registerStaticSpaRoutes } from '../server/static-spa.js';
-import { AssetHubService, BackupManager } from '../assets/index.js';
-import { McpHubService, McpPool } from '../mcp-hub/index.js';
-import { ScenarioAssembler } from '../overlay/index.js';
-import {
-  BriefingExtractor,
-  NativeSessionIndexer,
-  SafeForkService,
-} from '../sessions/index.js';
 import {
   DeltaEnvelopeRunner,
   GroupRouter,
   type GroupRouterL2Config,
   GroupService,
-  RequirementExtractor,
 } from '../group/index.js';
 import {
   buildDirectSpecialistSessionId,
@@ -65,10 +55,9 @@ import {
   ChannelQueueService,
   DaemonServiceError,
   PresetInitializer,
-  ReceiptTracker,
   RosterService,
-  ScenarioService,
   SkillService,
+  WorkspaceFileService,
   WorkspaceService,
 } from '../services/index.js';
 
@@ -91,24 +80,14 @@ export interface M5RuntimeBundle {
   readonly skills: SkillService;
   readonly presets: PresetInitializer;
   readonly groups: GroupService;
-  readonly requirementExtractor: RequirementExtractor;
   readonly worktreeManager: WorktreeManager;
   readonly worktreeSnapshots: WorktreeSnapshotService;
   readonly turnSnapshots: TurnSnapshotService;
   readonly folderSnapshots: FolderSnapshotService;
   readonly diffRevert: DiffRevertService;
+  readonly workspaceFiles: WorkspaceFileService;
   readonly orchestrator: DagOrchestrator;
   readonly plans: PlanService;
-  readonly nativeSessionIndexer: NativeSessionIndexer;
-  readonly safeForkService: SafeForkService;
-  readonly briefingExtractor: BriefingExtractor;
-  readonly backupManager: BackupManager;
-  readonly assets: AssetHubService;
-  readonly mcpPool: McpPool;
-  readonly mcpHub: McpHubService;
-  readonly scenarios: ScenarioService;
-  readonly receiptTracker: ReceiptTracker;
-  readonly scenarioAssembler: ScenarioAssembler;
   /** Aborts active runs, orchestrator, groups, closes MCP sessions, expires pending permissions. Idempotent. */
   dispose(): Promise<void>;
 }
@@ -268,16 +247,10 @@ export interface ConfigureM5ServerContext extends DaemonServeConfigureContext {
   readonly wakeupDebounceMs?: number;
   /** Optional global max parallel subtask concurrency cap. */
   readonly globalMaxParallel?: number;
-  /** Optional Group L2 LLM routing & extraction configuration. */
+  /** Optional Group L2 LLM routing configuration. */
   readonly l2Config?: GroupRouterL2Config;
   /** Optional built SPA client directory (`dist/client`) for single-port static hosting. */
   readonly webDistDir?: string;
-  /**
-   * Optional flag controlling non-blocking initial background scan of external native sessions.
-   * Defaults to `false` under `node --test` (`NODE_TEST_CONTEXT`) and `true` in production
-   * daemon runtime unless overridden by `AGENT_DELEGATE_AUTO_SCAN_NATIVE_SESSIONS`.
-   */
-  readonly autoScanNativeSessions?: boolean;
 }
 
 /**
@@ -508,7 +481,6 @@ export function reconcileInterruptedChannelRunsOnStartup(input: {
         ...(entry.adapterId !== null ? { adapterId: entry.adapterId } : {}),
         error: 'Daemon restarted while run was in progress.',
         failureReason: 'error',
-        autoTurnsRemaining: channel.autoTurnsRemaining,
       },
     });
     input.eventBus.publish({
@@ -519,7 +491,6 @@ export function reconcileInterruptedChannelRunsOnStartup(input: {
       payload: {
         channelId: channel.id,
         state: 'idle',
-        autoTurnsRemaining: channel.autoTurnsRemaining,
       },
     });
     reconciledGroupChannelIds.push(channel.id);
@@ -548,7 +519,6 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     daemonToken: ctx.daemonToken,
     ...(userHomeDir !== undefined ? { userHomeDir } : {}),
   });
-  let mcpHubRef: McpHubService | null = null;
   // Exact-value redaction for the unhandled-route-error stderr line (Wave 2 / B1). Evaluated at log
   // time, so only LIVE session MCP tokens and LIVE opencode serve passwords are listed. The daemon
   // token is always first. `DaemonServer` itself must not import `drivers/**`; this is the one
@@ -556,7 +526,6 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
   ctx.server.setSecretSource(() => [
     ctx.daemonToken,
     ...mcpServer.listActiveSessionTokens(),
-    ...(mcpHubRef !== null ? mcpHubRef.listActiveRunTokens() : []),
     ...processLiveSecrets.list(),
     ...l2Secrets,
   ]);
@@ -645,7 +614,6 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     statePaths: ctx.paths,
     skillsRepo: ctx.store.repos.skillsIndex,
     rosterRepo: ctx.store.repos.rosterAgents,
-    scenariosRepo: ctx.store.repos.scenarioProfiles,
     skillService: skills,
     rosterService: roster,
     eventBus: ctx.eventBus,
@@ -666,80 +634,6 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     turnSnapshotsRepo: ctx.store.repos.turnSnapshots,
   });
 
-  const backupManager = new BackupManager({
-    backupsDir: ctx.paths.libraryBackupsDir,
-  });
-  const mcpPool = new McpPool({
-    serversRepo: ctx.store.repos.assetsMcpServers,
-    baseEnv: env,
-    daemonToken: ctx.daemonToken,
-    getInternalRunTokens: () => (mcpHubRef !== null ? mcpHubRef.listActiveRunTokens() : []),
-  });
-  const mcpHub = new McpHubService({
-    pool: mcpPool,
-    daemonToken: ctx.daemonToken,
-  });
-  mcpHubRef = mcpHub;
-  const assets = new AssetHubService({
-    statePaths: ctx.paths,
-    skillsRepo: ctx.store.repos.skillsIndex,
-    mcpRepo: ctx.store.repos.assetsMcpServers,
-    memoryRepo: ctx.store.repos.assetsMemoryBlocks,
-    ledgerRepo: ctx.store.repos.assetSyncLedger,
-    settingsRepo: ctx.store.repos.assetSyncSettings,
-    skillService: skills,
-    backupManager,
-    eventBus: ctx.eventBus,
-    getMcpRuntimeStatuses: () => mcpHub.getServerStatuses(),
-    targetPathOptions: {
-      env,
-      ...(userHomeDir !== undefined ? { userHomeDir } : {}),
-    },
-    withTransaction: ctx.store.withTransaction.bind(ctx.store),
-  });
-  skills.setLifecycleHooks({
-    onSkillChanged: (skill) => {
-      assets.notifySkillChanged(skill.id);
-    },
-    onBeforeDeleteSkill: (skill) => {
-      assets.withdrawSkillFromAllTargets(skill);
-    },
-  });
-  const scenarios = new ScenarioService({
-    scenariosRepo: ctx.store.repos.scenarioProfiles,
-    rosterRepo: ctx.store.repos.rosterAgents,
-    skillsRepo: ctx.store.repos.skillsIndex,
-    memoryRepo: ctx.store.repos.assetsMemoryBlocks,
-    mcpRepo: ctx.store.repos.assetsMcpServers,
-    workspacesRepo: ctx.store.repos.workspaces,
-    withTransaction: ctx.store.withTransaction.bind(ctx.store),
-  });
-  skills.setLifecycleHooks({
-    onSkillChanged: (skill) => {
-      assets.notifySkillChanged(skill.id);
-    },
-    onBeforeDeleteSkill: (skill) => {
-      assets.withdrawSkillFromAllTargets(skill);
-    },
-  });
-  const receiptTracker = new ReceiptTracker({
-    processRunsRepo: ctx.store.repos.processRuns,
-    eventBus: ctx.eventBus,
-    isStoreOpen: () => !disposed && ctx.store.isOpen,
-  });
-  const scenarioAssembler = new ScenarioAssembler({
-    statePaths: ctx.paths,
-    scenariosRepo: ctx.store.repos.scenarioProfiles,
-    memoryRepo: ctx.store.repos.assetsMemoryBlocks,
-    mcpRepo: ctx.store.repos.assetsMcpServers,
-    skillsRepo: ctx.store.repos.skillsIndex,
-    rosterRepo: ctx.store.repos.rosterAgents,
-    workspacesRepo: ctx.store.repos.workspaces,
-    channelsRepo: ctx.store.repos.channels,
-    mcpHub,
-    getBaseUrl: ctx.baseUrlGetter,
-  });
-
   const runs = new DriverRunService({
     registry,
     mounter,
@@ -752,10 +646,6 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     rosterAgentsRepo: ctx.store.repos.rosterAgents,
     skillsIndexRepo: ctx.store.repos.skillsIndex,
     processRunsRepo: ctx.store.repos.processRuns,
-    scenarioAssembler,
-    receiptTracker,
-    mcpHub,
-    assetSync: assets,
     statePaths: ctx.paths,
     env: driverEnv,
     // Completed turns keep the session token + allow_session grants for follow-up turns with the
@@ -876,9 +766,6 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     worktreeSnapshotService: worktreeSnapshots,
     doctorService: doctor,
     quotaClient,
-    scenarioAssembler,
-    receiptTracker,
-    mcpHub,
     statePaths: ctx.paths,
     ...(ctx.globalMaxParallel !== undefined ? { globalMaxParallel: ctx.globalMaxParallel } : {}),
     ...(ctx.wakeupDebounceMs !== undefined ? { wakeupDebounceMs: ctx.wakeupDebounceMs } : {}),
@@ -982,6 +869,18 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     eventBus: ctx.eventBus,
     isStoreOpen: () => ctx.store.isOpen,
   });
+  const workspaceFiles = new WorkspaceFileService({
+    statePaths: ctx.paths,
+    workspacesRepo: ctx.store.repos.workspaces,
+    channelsRepo: ctx.store.repos.channels,
+    messagesRepo: ctx.store.repos.messages,
+    executionPlansRepo: ctx.store.repos.executionPlans,
+    worktreeSnapshotsRepo: ctx.store.repos.worktreeSnapshots,
+    worktreeManager,
+    diffRevert,
+    getActiveReferencedPaths: (input) => runs.getActiveReferencedPaths(input),
+    ...(ctx.userHomeDir !== undefined ? { userHomeDir: ctx.userHomeDir } : {}),
+  });
   orchestrator.setGetLastTurnChangedFiles(async ({ workspaceId, channelId, roleCode }) => {
     const diff = await diffRevert.getScopedDiff(workspaceId, {
       scope: 'last_turn',
@@ -1038,7 +937,6 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     skillsIndexRepo: ctx.store.repos.skillsIndex,
     channelsRepo: ctx.store.repos.channels,
     messagesRepo: ctx.store.repos.messages,
-    requirementCardsRepo: ctx.store.repos.requirementCards,
     executionPlansRepo: ctx.store.repos.executionPlans,
     subtasksRepo: ctx.store.repos.subtasks,
     subtaskRunsRepo: ctx.store.repos.subtaskRuns,
@@ -1055,9 +953,6 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     messagesRepo: ctx.store.repos.messages,
     driverRunService: runs,
     statePaths: ctx.paths,
-    scenarioAssembler,
-    receiptTracker,
-    mcpHub,
     isStoreOpen: () => ctx.store.isOpen,
   });
   const l1EnvConfig = resolveL1ConfigFromEnv(env);
@@ -1068,23 +963,6 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     ...(l2Config !== undefined ? { l2Config } : {}),
     ...(l1EnvConfig.l1Model !== undefined ? { l1Model: l1EnvConfig.l1Model } : {}),
     ...(l1EnvConfig.l1TimeoutMs !== undefined ? { l1TimeoutMs: l1EnvConfig.l1TimeoutMs } : {}),
-  });
-  const requirementExtractor = new RequirementExtractor({
-    store: ctx.store,
-    workspacesRepo: ctx.store.repos.workspaces,
-    channelsRepo: ctx.store.repos.channels,
-    messagesRepo: ctx.store.repos.messages,
-    requirementCardsRepo: ctx.store.repos.requirementCards,
-    rosterAgentsRepo: ctx.store.repos.rosterAgents,
-    eventBus: ctx.eventBus,
-    driverRunService: runs,
-    doctorService: doctor,
-    ...(l2Config !== undefined ? { l2Config } : {}),
-    ...(l1EnvConfig.l1Model !== undefined ? { l1Model: l1EnvConfig.l1Model } : {}),
-    ...(l1EnvConfig.extractionTimeoutMs !== undefined
-      ? { extractionTimeoutMs: l1EnvConfig.extractionTimeoutMs }
-      : {}),
-    onPlannerHandoff: (input) => plans.handlePlannerHandoff(input),
   });
   const groups = new GroupService({
     withTransaction: ctx.store.withTransaction.bind(ctx.store),
@@ -1099,9 +977,9 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     driverRunService: runs,
     envelopeRunner,
     router: groupRouter,
-    scenarioAssembler,
-    receiptTracker,
-    mcpHub,
+    worktreeManager,
+    worktreeSnapshotService: worktreeSnapshots,
+    onEnsureDirectChannelWorktree: (ch) => plans.ensureDirectChannelWorktreeForChannel(ch),
     isStoreOpen: () => ctx.store.isOpen,
     isPlannerCompatibleAdapter: (adapterId) => orchestrator.isPlannerCompatibleAdapter(adapterId),
     onPlannerMessage: (input) => plans.handlePlannerMessage(input),
@@ -1244,18 +1122,8 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     runs,
     mcpServer,
     quotaClient,
-    processRunsRepo: ctx.store.repos.processRuns,
-    receiptTracker,
     getLatestSeqId: () => ctx.eventBus.getLatestSeqId(),
     getActivePlanRunsCount: () => orchestrator.getActiveRunSummary().activeTotalRuns,
-  })) {
-    ctx.server.registerRoute(route);
-  }
-  for (const route of createV4AssetsRoutes({
-    assets,
-    scenarios,
-    mcpHub,
-    scenarioAssembler,
   })) {
     ctx.server.registerRoute(route);
   }
@@ -1265,11 +1133,10 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     skills,
     doctor,
     presets,
-    scenarios: ctx.store.repos.scenarioProfiles,
   })) {
     ctx.server.registerRoute(route);
   }
-  for (const route of createM4Routes({ groups, requirementExtractor })) {
+  for (const route of createM4Routes({ groups })) {
     ctx.server.registerRoute(route);
   }
   for (const route of createM5PlanRoutes({ plans })) {
@@ -1280,7 +1147,6 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     driverRunService: runs,
     channelQueue,
     groups,
-    requirementExtractor,
     dagOrchestrator: orchestrator,
     workspacesRepo: ctx.store.repos.workspaces,
     channelsRepo: ctx.store.repos.channels,
@@ -1299,56 +1165,44 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
       if (runs.isRunActiveForWorkspace(workspaceId)) {
         return;
       }
+      const workspacePlans = ctx.store.repos.executionPlans.listByWorkspace(workspaceId);
+      const channelPlans =
+        body.channelId !== undefined
+          ? workspacePlans.filter((p) => p.plannerChannelId === body.channelId)
+          : [];
       const planId =
         body.planId ??
-        ctx.store.repos.executionPlans
-          .listByWorkspace(workspaceId)
-          .find((p) => p.status === 'ready_to_merge')?.id ??
+        channelPlans.find(
+          (p) => p.status === 'ready_to_merge' || p.status === 'running' || p.status === 'awaiting_approval',
+        )?.id ??
+        channelPlans[0]?.id ??
+        workspacePlans.find((p) => p.status === 'ready_to_merge')?.id ??
         null;
+      let targetPath: string | null = null;
+      if (body.channelId !== undefined) {
+        const directSnapshot = ctx.store.repos.worktreeSnapshots
+          .listByWorkspace(workspaceId, { state: 'active' })
+          .find((s) => s.channelId === body.channelId);
+        if (directSnapshot !== undefined) {
+          targetPath = directSnapshot.worktreePath;
+        } else {
+          const wsWorktreesDir = path.join(ctx.paths.worktreesDir, workspaceId);
+          const candidatePath = path.join(wsWorktreesDir, `direct_${body.channelId}`);
+          assertPathContained(wsWorktreesDir, candidatePath);
+          targetPath = candidatePath;
+        }
+      }
       await disposeIdleWorktreeSessions({
         workspaceId,
         channelId: body.channelId ?? null,
         planId,
+        targetPath,
       });
     },
   })) {
     ctx.server.registerRoute(route);
   }
-
-  const nativeSessionIndexer = new NativeSessionIndexer({
-    statePaths: ctx.paths,
-    nativeSessionsRepo: ctx.store.repos.nativeSessions,
-    eventBus: ctx.eventBus,
-    isStoreOpen: () => !disposed && ctx.store.isOpen,
-    env,
-    ...homeOpt,
-  });
-  const safeForkService = new SafeForkService({
-    statePaths: ctx.paths,
-    nativeSessionIndexer,
-    workspacesRepo: ctx.store.repos.workspaces,
-    channelsRepo: ctx.store.repos.channels,
-    rosterAgentsRepo: ctx.store.repos.rosterAgents,
-    roomAgentSessionsRepo: ctx.store.repos.roomAgentSessions,
-    groupService: groups,
-    worktreeManager,
-    worktreeSnapshotService: worktreeSnapshots,
-    driverRunService: runs,
-    env: driverEnv,
-  });
-  const briefingExtractor = new BriefingExtractor({
-    nativeSessionIndexer,
-    workspacesRepo: ctx.store.repos.workspaces,
-    channelsRepo: ctx.store.repos.channels,
-    rosterAgentsRepo: ctx.store.repos.rosterAgents,
-    scenarioProfilesRepo: ctx.store.repos.scenarioProfiles,
-    groupService: groups,
-  });
-  for (const route of createV4SessionsRoutes({
-    nativeSessionIndexer,
-    safeForkService,
-    briefingExtractor,
-  })) {
+  for (const route of createV4FileRoutes({ workspaceFiles })) {
     ctx.server.registerRoute(route);
   }
 
@@ -1358,8 +1212,8 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     ...(effectiveWebDistDir !== undefined ? { webDistDir: effectiveWebDistDir } : {}),
   });
 
-  // Seed deterministic builtin ScenarioProfiles, skills, and initial 7 presets immediately (<10ms)
-  // so cold-boot GET /api/scenarios and GET /api/roster-agents never block on slow CLI probes,
+  // Seed deterministic builtin skills and initial presets immediately (<10ms)
+  // so cold-boot GET /api/roster-agents never blocks on slow CLI probes,
   // then rebind newly seeded presets once startup doctor scanning completes (0 boot events).
   const initialSeedPromise = (
     !disposed && ctx.store.isOpen ? presets.initializeOnStartup(null) : Promise.resolve(undefined)
@@ -1384,41 +1238,12 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
       // Non-fatal on startup; POST /api/presets/init can initialize on demand.
     });
 
-  const isTestContext =
-    Boolean(env['NODE_TEST_CONTEXT']) || Boolean(process.env['NODE_TEST_CONTEXT']);
-  const envAutoScan = env['AGENT_DELEGATE_AUTO_SCAN_NATIVE_SESSIONS']?.trim().toLowerCase();
-  const shouldAutoScanNativeSessions =
-    ctx.autoScanNativeSessions !== undefined
-      ? ctx.autoScanNativeSessions
-      : envAutoScan === '1' || envAutoScan === 'true'
-        ? true
-        : envAutoScan === '0' || envAutoScan === 'false'
-          ? false
-          : !isTestContext;
-  let startupReindexTimer: ReturnType<typeof setTimeout> | null = null;
-  if (shouldAutoScanNativeSessions) {
-    startupReindexTimer = setTimeout(() => {
-      startupReindexTimer = null;
-      if (disposed || !ctx.store.isOpen) {
-        return;
-      }
-      void nativeSessionIndexer.reindex().catch(() => {
-        // Non-fatal on startup; POST /api/native-sessions/reindex can rescan on demand.
-      });
-    }, 1500);
-    startupReindexTimer.unref();
-  }
-
   let disposePromise: Promise<void> | null = null;
   const dispose = (): Promise<void> => {
     if (disposePromise !== null) {
       return disposePromise;
     }
     disposed = true;
-    if (startupReindexTimer !== null) {
-      clearTimeout(startupReindexTimer);
-      startupReindexTimer = null;
-    }
     unsubscribeWorktreeCleaned();
     disposePromise = (async () => {
       await Promise.allSettled([doctor.dispose(), modelProbe.dispose()]);
@@ -1428,8 +1253,6 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
       orchestrator.abortAll();
       await runs.disposeAll();
       await Promise.allSettled([groups.whenIdle(), orchestrator.whenIdle(), presets.whenIdle()]);
-      await nativeSessionIndexer.dispose();
-      await mcpHub.closeAll();
       mcpServer.close();
       permissionBroker.disposeAll();
     })();
@@ -1451,24 +1274,14 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     skills,
     presets,
     groups,
-    requirementExtractor,
     worktreeManager,
     worktreeSnapshots,
     turnSnapshots,
     folderSnapshots,
     diffRevert,
+    workspaceFiles,
     orchestrator,
     plans,
-    nativeSessionIndexer,
-    safeForkService,
-    briefingExtractor,
-    backupManager,
-    assets,
-    mcpPool,
-    mcpHub,
-    scenarios,
-    receiptTracker,
-    scenarioAssembler,
     dispose,
   };
 }
@@ -1486,7 +1299,6 @@ export interface M5ConfigureServerOptions {
   readonly globalMaxParallel?: number;
   readonly l2Config?: GroupRouterL2Config;
   readonly webDistDir?: string;
-  readonly autoScanNativeSessions?: boolean;
 }
 
 /**
@@ -1510,9 +1322,6 @@ export function m5ConfigureServer(
       ...(options.globalMaxParallel !== undefined ? { globalMaxParallel: options.globalMaxParallel } : {}),
       ...(options.l2Config !== undefined ? { l2Config: options.l2Config } : {}),
       ...(options.webDistDir !== undefined ? { webDistDir: options.webDistDir } : {}),
-      ...(options.autoScanNativeSessions !== undefined
-        ? { autoScanNativeSessions: options.autoScanNativeSessions }
-        : {}),
     });
     return {
       onAfterStart: () => bundle.channelQueue.startDrainAfterListen(),

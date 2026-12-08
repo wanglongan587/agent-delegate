@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { startWave2Daemon } from '../harness/wave2-client.mjs';
 
-describe('Wave 2 M2: ModelProbe, Specialist Direct Chat, 3-Tier Delegation, Mid-Flight Steer/Queue/Abort & Structured RFC E2E', () => {
+describe('Wave 2 M2: ModelProbe, Direct Chat, 3-Tier Delegation, Mid-Flight Steer/Queue/Abort & Worktree Isolation E2E', () => {
   it('probes 4 executable drivers (claude excludes xhigh; codex/opencode/pi efforts) + 2 readonly integrations (cursor/antigravity)', async () => {
     const d = await startWave2Daemon({ label: 'm2-probe', seedAuth: true });
 
@@ -570,181 +570,90 @@ describe('Wave 2 M2: ModelProbe, Specialist Direct Chat, 3-Tier Delegation, Mid-
     }
   });
 
-  it('executes Structured RFC Review Room (debate/audit/roundtable, stanceRole, rebuttalTarget) -> rfc-synthesize (confirmed + rfc.consensus_locked) -> plans/from-rfc inheriting scenario & isolation', async () => {
-    const d = await startWave2Daemon({ label: 'm2-rfc', seedAuth: true });
+  it('executes Worktree Direct Chat lifecycle: direct_<chId> creation, R/W edit, diff, discard, and deleteChannel worktree cleanup', async () => {
+    const d = await startWave2Daemon({ label: 'm2-wt-life', seedAuth: true });
     let wsCollector = null;
 
     try {
       wsCollector = await d.openWsReplayCollector({ afterSeq: 0 });
-      const repo = d.createGitRepo({ label: 'm2-rfc-repo' });
+      const repo = d.createGitRepo({ label: 'm2-wt-life-repo' });
       const ws = (
         await d.api('POST', '/api/workspaces', {
-          name: 'M2 RFC WS',
+          name: 'M2 Worktree Lifecycle WS',
           repoPath: repo.repoDir,
         })
       ).json.workspace;
 
-      const scenariosRes = await d.api('GET', '/api/scenarios');
-      assert.equal(scenariosRes.status, 200);
-      assert.ok(scenariosRes.json.scenarios.length > 0);
-      const scenarioId = scenariosRes.json.scenarios[0].id;
-
-      const blue = (
+      const agent = (
         await d.api('POST', '/api/roster-agents', {
-          displayName: 'Blue Architect',
-          adapterId: 'claude-code',
-          canDelegate: false,
-        })
-      ).json.agent;
-      const red = (
-        await d.api('POST', '/api/roster-agents', {
-          displayName: 'Red Auditor',
+          displayName: 'Worktree Coder',
           adapterId: 'codex',
-          canDelegate: false,
         })
       ).json.agent;
-      const orchestrator = (
-        await d.api('POST', '/api/roster-agents', {
-          displayName: 'RFC Handoff Lead',
-          adapterId: 'claude-code',
-          canDelegate: true,
-        })
-      ).json.agent;
+      assert.equal(agent.canDelegate, true);
 
-      // Pre-existing planner thread to prove POST /api/plans/from-rfc creates a NEW thread
-      const existingThread = (
+      // Default channel isolationMode is 'local'
+      const localCh = (
         await d.api('POST', `/api/workspaces/${ws.id}/channels`, {
           type: 'planner',
-          title: 'Pre-existing Thread',
-          plannerAgentId: orchestrator.id,
+          title: 'Local Default',
+          defaultRoleId: agent.id,
         })
       ).json.channel;
+      assert.equal(localCh.isolationMode, 'local');
 
-      const rfcRoom = (
+      // Explicit isolationMode: 'worktree' creates direct_<chId> worktree
+      const wtCh = (
         await d.api('POST', `/api/workspaces/${ws.id}/channels`, {
-          type: 'group',
-          title: 'Security Gateway RFC',
-          rfcRule: 'debate',
-          maxAutoTurns: 2,
-          activeScenarioId: scenarioId,
-          isolationMode: 'local',
-          members: [
-            { rosterAgentId: blue.id, roleInRoom: 'Blue Lead', stanceRole: '蓝军立项主笔' },
-            { rosterAgentId: red.id, roleInRoom: 'Red Team', stanceRole: '红军反方质询' },
-          ],
+          type: 'planner',
+          title: 'Isolated Worktree Chat',
+          isolationMode: 'worktree',
+          defaultRoleId: agent.id,
         })
       ).json.channel;
-      assert.equal(rfcRoom.rfcRule, 'debate');
+      assert.equal(wtCh.isolationMode, 'worktree');
 
-      // Verify switching rfcRule across debate / audit / roundtable
-      for (const nextRule of ['audit', 'roundtable', 'debate']) {
-        const patched = await d.api('PATCH', `/api/channels/${rfcRoom.id}`, { rfcRule: nextRule });
-        assert.equal(patched.status, 200);
-        assert.equal(patched.json.channel.rfcRule, nextRule);
-      }
-
-      // Deterministic L1 routing between blue and red during debate
-      d.setScenario({
-        'claude-code': {
-          scenario: 'group-route',
-          replyText: JSON.stringify({
-            nextSpeakerIds: [red.id],
-            shouldPauseForUser: false,
-            reason: 'Red Auditor should challenge Blue Architect',
-          }),
-        },
-      });
-
-      const postRfc = await d.api('POST', `/api/channels/${rfcRoom.id}/messages`, {
-        content: '[scenario:rfc-debate-synthesize] @Blue Architect Evaluate stateless JWT vs opaque token',
-      });
-      assert.equal(postRfc.status, 201);
-
-      const rfcMsgs = await d.waitUntil(async () => {
-        const res = await d.api('GET', `/api/channels/${rfcRoom.id}/messages`);
-        const agentTurns = res.json.messages.filter((m) => m.senderType === 'agent');
-        return agentTurns.length >= 2 ? res.json.messages : null;
-      }, { timeoutMs: 25_000, message: 'RFC debate turns completed' });
-
-      const agentTurns = rfcMsgs.filter((m) => m.senderType === 'agent');
-      assert.ok(
-        agentTurns.some((m) => m.metadata?.rebuttalTarget !== undefined),
-        'Expected rebuttalTarget metadata on RFC debate message',
+      const wtListRes = await d.api('GET', `/api/workspaces/${ws.id}/worktrees`);
+      assert.equal(wtListRes.status, 200);
+      const activeSnap = wtListRes.json.snapshots.find(
+        (s) =>
+          (s.channelId === wtCh.id ||
+            s.branchName === `delegate/ch-${wtCh.id}` ||
+            s.worktreePath.endsWith(`direct_${wtCh.id}`)) &&
+          s.state === 'active',
       );
-      assert.ok(
-        agentTurns.some(
-          (m) =>
-            m.metadata?.stanceRole === '蓝军立项主笔' ||
-            m.metadata?.stanceRole === '红军反方质询',
-        ),
-        'Expected stanceRole metadata on RFC agent turns',
-      );
-      assert.ok(
-        agentTurns.every((m) => !m.content.includes('[rebuttal:')),
-        'Raw [rebuttal:...] tag must be stripped from persisted message body',
-      );
+      assert.ok(activeSnap, 'Expected active direct_<chId> worktree snapshot');
+      assert.equal(fs.existsSync(activeSnap.worktreePath), true);
 
-      // Synthesize & lock RFC consensus
-      const synthRes = await d.api('POST', `/api/channels/${rfcRoom.id}/rfc-synthesize`, {
-        title: 'Locked Security Gateway RFC',
-        lock: true,
+      // Main agent edits inside direct_<chId> worktree (main repo stays clean)
+      await d.api('POST', `/api/channels/${wtCh.id}/messages`, {
+        content: '[scenario:worktree-edit] [edit:src/wt-feature.ts] Write inside worktree',
       });
-      assert.equal(synthRes.status, 200);
-      assert.equal(synthRes.json.channelId, rfcRoom.id);
-      assert.equal(synthRes.json.card.status, 'confirmed');
-      assert.equal(synthRes.json.consensusLocked, true);
-      assert.equal(synthRes.json.rfcRule, 'debate');
-
       await wsCollector.waitForEvent(
-        (ev) =>
-          ev.event_type === 'rfc.consensus_locked' &&
-          ev.channel_id === rfcRoom.id &&
-          ev.payload?.requirementCardId === synthRes.json.card.id,
-        10_000,
+        (ev) => ev.event_type === 'run.completed' && ev.channel_id === wtCh.id,
+        20_000,
       );
 
-      // One-click handoff -> new planner thread inheriting activeScenarioId & isolationMode
-      const fromRfcRes = await d.api('POST', '/api/plans/from-rfc', {
-        requirementCardId: synthRes.json.card.id,
-        plannerAgentId: orchestrator.id,
-        title: 'Security Gateway Execution',
-        startPlannerTurn: false,
-      });
-      assert.equal(fromRfcRes.status, 201);
-      assert.notEqual(fromRfcRes.json.plannerChannel.id, existingThread.id);
-      assert.equal(fromRfcRes.json.plannerChannel.title, 'Security Gateway Execution');
-      assert.equal(fromRfcRes.json.inheritedScenarioId, scenarioId);
-      assert.equal(fromRfcRes.json.plannerChannel.activeScenarioId, scenarioId);
-      assert.equal(fromRfcRes.json.plannerChannel.isolationMode, 'local');
-      assert.equal(fromRfcRes.json.card.status, 'handed_off');
-      assert.equal(
-        fromRfcRes.json.card.targetPlannerChannelId,
-        fromRfcRes.json.plannerChannel.id,
-      );
+      assert.equal(fs.existsSync(path.join(repo.repoDir, 'src', 'wt-feature.ts')), false);
+      assert.equal(fs.existsSync(path.join(activeSnap.worktreePath, 'src', 'wt-feature.ts')), true);
 
-      // Verify bidirectional provenance messages
-      const rfcMsgsAfter = (await d.api('GET', `/api/channels/${rfcRoom.id}/messages`)).json.messages;
-      assert.ok(
-        rfcMsgsAfter.some(
-          (m) =>
-            m.senderType === 'system' &&
-            m.metadata?.requirementCardId === synthRes.json.card.id &&
-            m.content.includes(fromRfcRes.json.plannerChannel.id),
-        ),
-        'Expected source RFC room to contain bidirectional provenance link to target planner thread',
+      const diffRes = await d.api(
+        'GET',
+        `/api/workspaces/${ws.id}/diff?scope=working_tree&channelId=${encodeURIComponent(wtCh.id)}`,
       );
+      assert.equal(diffRes.status, 200);
+      assert.ok(diffRes.json.files.some((f) => f.filePath === 'src/wt-feature.ts'));
 
-      const plannerMsgs = (
-        await d.api('GET', `/api/channels/${fromRfcRes.json.plannerChannel.id}/messages`)
-      ).json.messages;
-      assert.ok(
-        plannerMsgs.some(
-          (m) =>
-            m.id === fromRfcRes.json.handoffMessage.id &&
-            m.metadata?.requirementCardId === synthRes.json.card.id,
-        ),
-        'Expected target planner thread to contain handed-off RequirementCard provenance message',
-      );
+      // Discard worktree changes cleanly
+      const discardRes = await d.api('POST', `/api/channels/${wtCh.id}/worktree/discard`, {});
+      assert.equal(discardRes.status, 200);
+      assert.equal(discardRes.json.discarded, true);
+      assert.equal(fs.existsSync(path.join(activeSnap.worktreePath, 'src', 'wt-feature.ts')), false);
+
+      // Deleting worktree channel cleans up worktree directory on disk
+      const delRes = await d.api('DELETE', `/api/channels/${wtCh.id}`);
+      assert.equal(delRes.status, 200);
+      assert.equal(fs.existsSync(activeSnap.worktreePath), false);
     } finally {
       if (wsCollector) {
         await wsCollector.close();

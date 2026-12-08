@@ -7,8 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   type AdapterId,
   type CanonicalAgentEvent,
-  GroupRoutingDecisionSchema,
-  RequirementCardSchema,
+  OpenMausRouteModelOutputSchema,
   SafeNativeSessionIdSchema,
 } from '@agent-delegate/shared';
 import { initializeStateRoot } from '../../config/index.js';
@@ -308,12 +307,12 @@ describe('W2-M4 Fake CLI Additive Scenario Markers (4 CLIs)', { timeout: 60_000 
           env: { ...sb.env, ...baseEnv },
         });
         assert.equal(routeWithCandidates.result.status, 'completed');
-        const decision1 = GroupRoutingDecisionSchema.parse(
+        const decision1 = OpenMausRouteModelOutputSchema.parse(
           JSON.parse(routeWithCandidates.result.text),
         );
         assert.deepEqual(decision1, {
-          nextSpeakerIds: ['agent_architect'],
-          shouldPauseForUser: false,
+          target: 'agent_architect',
+          confidence: 'high',
           reason: 'fake L1 routing',
         });
 
@@ -330,46 +329,12 @@ describe('W2-M4 Fake CLI Additive Scenario Markers (4 CLIs)', { timeout: 60_000 
           env: { ...sb.env, ...baseEnv },
         });
         assert.equal(routeFallback.result.status, 'completed');
-        const decision2 = GroupRoutingDecisionSchema.parse(JSON.parse(routeFallback.result.text));
-        assert.deepEqual(decision2.nextSpeakerIds, ['agent_1']);
-        assert.equal(decision2.shouldPauseForUser, false);
+        const decision2 = OpenMausRouteModelOutputSchema.parse(JSON.parse(routeFallback.result.text));
+        assert.equal(decision2.target, 'agent_1');
+        assert.equal(decision2.confidence, 'high');
         assert.equal(decision2.reason, 'fake L1 routing');
 
-        // 3. [scenario:extract-requirement-card]
-        const cardTurn = await collectTurn(driver, {
-          runId: `run_card_${id}`,
-          sessionId: `sess_json_${id}`,
-          prompt: '[scenario:extract-requirement-card] Build auth middleware',
-          workspaceBound: false,
-          disableAllTools: true,
-          sandboxDir: sb.sandboxDir,
-          mcpConfigPath: sb.mcpConfigPath,
-          sessionMcpToken: sb.sessionMcpToken,
-          env: { ...sb.env, ...baseEnv },
-        });
-        assert.equal(cardTurn.result.status, 'completed');
-        const rawCard = JSON.parse(cardTurn.result.text) as Record<string, unknown>;
-        const validatedCard = RequirementCardSchema.parse({
-          id: 'rc_test_1',
-          workspaceId: 'ws_test_1',
-          sourceGroupRoomId: 'ch_test_1',
-          targetPlannerChannelId: null,
-          sourceMessageIds: [1],
-          title: rawCard['title'],
-          backgroundGoal: rawCard['backgroundGoal'],
-          agreedDecisions: rawCard['agreedDecisions'],
-          excludedScope: rawCard['excludedScope'],
-          relatedCodePaths: rawCard['relatedCodePaths'],
-          status: 'draft',
-          createdAt: '2026-01-01T00:00:00.000Z',
-          updatedAt: '2026-01-01T00:00:00.000Z',
-        });
-        assert.ok(validatedCard.title.length > 0);
-        assert.ok(validatedCard.agreedDecisions.length > 0);
-        assert.ok(validatedCard.excludedScope.length > 0);
-        assert.ok(validatedCard.relatedCodePaths.length > 0);
-
-        // 4. Default happy-chat remains unchanged without markers
+        // 3. Default happy-chat remains unchanged without markers
         const plainTurn = await collectTurn(driver, {
           runId: `run_plain_${id}`,
           sessionId: `sess_json_${id}`,

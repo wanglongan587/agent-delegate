@@ -8,10 +8,8 @@ import type {
   DoctorReport,
   ExecutionPlan,
   PlanDetailResponse,
-  RoomTemplate,
   RosterAgent,
   RuntimeStatusResponse,
-  ScenarioProfile,
   ScopedDiffResponse,
   Skill,
   Subtask,
@@ -25,7 +23,6 @@ import { ApiClient } from './client/lib/api-client.js';
 import { SESSION_STORAGE_TOKEN_KEY } from './client/lib/auth.js';
 import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/stores/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
-import { useNativeSessionStore } from './client/stores/native-session-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 
 function makeJsonResponse(status: number, body: unknown): Response {
@@ -234,7 +231,6 @@ function resetAllStores(): void {
   useAppStore.getState().reset();
   useChatStore.getState().reset();
   usePlanStore.getState().reset();
-  useNativeSessionStore.getState().reset();
 }
 
 const sampleWorkspace: Workspace = {
@@ -533,9 +529,32 @@ describe('v4 RightWorkbench (Unified/Split Diff, Vocab, Role Scope, Apply & Taur
       selectedPlanId: 'plan_1',
       planDetailsById: { plan_1: samplePlanDetail },
     });
+    useChatStore.setState({
+      channelsByWorkspace: {
+        ws_1: [
+          {
+            id: 'ch_planner',
+            workspaceId: 'ws_1',
+            type: 'planner',
+            title: 'Main Planner',
+            pinned: false,
+            isolationMode: 'worktree',
+            defaultRoleId: null,
+            sessionModelOverride: null,
+            sessionEffortOverride: null,
+            autoApprovePlans: false,
+            plannerAgentId: 'ag_planner',
+            activePlanId: 'plan_1',
+            createdAt: '2026-11-30T00:00:00.000Z',
+            updatedAt: '2026-11-30T00:00:00.000Z',
+          },
+        ],
+      },
+      selectedChannelId: 'ch_planner',
+    });
 
     const ssrHtml = renderToStaticMarkup(createElement(RightWorkbench));
-    assert.match(ssrHtml, /代码 Diff 审阅/);
+    assert.match(ssrHtml, /代码变更/);
 
     const dom = await createDomTestContext();
     (dom.window as unknown as Record<string, unknown>)['__TAURI_INTERNALS__'] = {
@@ -549,26 +568,19 @@ describe('v4 RightWorkbench (Unified/Split Diff, Vocab, Role Scope, Apply & Taur
       await dom.render(createElement(RightWorkbench));
       assert.ok(dom.container.querySelector('table.diff-code-table'));
       const text = dom.container.textContent ?? '';
-      assert.match(text, /代码 Diff 审阅/);
+      assert.match(text, /代码变更/);
       assert.match(text, /\+1/);
       assert.match(text, /-1/);
       assert.match(text, /Workbench/);
 
-      // Switch to Split view
+      // Switch to 双栏对比 view
       const splitBtn = Array.from(dom.container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === 'Split',
+        (b) => b.textContent?.trim() === '双栏对比',
       );
       assert.ok(splitBtn);
       await dom.click(splitBtn);
       assert.ok(dom.container.querySelector('.diff-split-grid'));
-
-      // Filter scope by role:BE
-      const scopeSelect = dom.container.querySelector(
-        'select[aria-label="选择审阅作用域"]',
-      ) as HTMLSelectElement | null;
-      assert.ok(scopeSelect);
-      await dom.setSelectValue(scopeSelect, 'role:BE');
-      assert.ok(diffCalls.some((u) => u.includes('scope=role%3ABE') || u.includes('scope=role:BE')));
+      assert.ok(diffCalls.some((u) => u.includes('scope=working_tree')));
 
       // Pause running subtask
       const pauseBtn = dom.container.querySelector('.delegation-row-meta button');
@@ -596,30 +608,29 @@ describe('v4 RightWorkbench (Unified/Split Diff, Vocab, Role Scope, Apply & Taur
         ),
       );
 
-      // Switch to Office workspace -> verifies office vocab in RightWorkbench
+      // Switch to folder workspace -> verifies unified vocab in RightWorkbench
       await act(async () => {
         useAppStore.getState().selectWorkspace('ws_office');
         await flushMicrotasks();
       });
-      const officeText = dom.container.textContent ?? '';
-      assert.match(officeText, /文档修订对比/);
-      assert.match(officeText, /行内修订/);
-      assert.match(officeText, /双栏对照/);
-      assert.match(officeText, /确认全部修订/);
+      const folderText = dom.container.textContent ?? '';
+      assert.match(folderText, /代码变更/);
+      assert.match(folderText, /统一视图/);
+      assert.match(folderText, /双栏对比/);
 
-      // Switch back to Git workspace and click Apply to main
+      // Switch back to Git workspace and click 合入主分支
       await act(async () => {
         useAppStore.getState().selectWorkspace('ws_1');
         await flushMicrotasks();
       });
       const applyBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Apply to main'),
+        b.textContent?.includes('合入主分支'),
       );
       assert.ok(applyBtn);
       await dom.click(applyBtn);
       assert.equal(appliedCount, 1);
       assert.equal(usePlanStore.getState().plansByWorkspace['ws_1']?.[0]?.status, 'merged');
-      assert.match(dom.container.textContent ?? '', /当前作用域暂无变更/);
+      assert.match(dom.container.textContent ?? '', /当前工作区暂无文件变更/);
     } finally {
       await dom.cleanup();
     }
@@ -655,9 +666,7 @@ describe('Full v4 Studio App composition (TokenGate, Tauri silent bypass, Shortc
       type: 'planner',
       title: 'Main Planner',
       pinned: false,
-      activeScenarioId: null,
       isolationMode: 'worktree',
-      rfcRule: 'debate',
       defaultRoleId: null,
       sessionModelOverride: null,
       sessionEffortOverride: null,
@@ -668,8 +677,8 @@ describe('Full v4 Studio App composition (TokenGate, Tauri silent bypass, Shortc
       updatedAt: '2026-11-30T00:00:00.000Z',
     };
     const emptySkills: readonly Skill[] = [];
-    const emptyTemplates: readonly RoomTemplate[] = [];
-    const emptyScenarios: readonly ScenarioProfile[] = [];
+    const emptyTemplates: readonly unknown[] = [];
+    const emptyScenarios: readonly unknown[] = [];
 
     const api = new ApiClient({
       baseUrl: 'http://127.0.0.1:4123',
@@ -742,11 +751,24 @@ describe('Full v4 Studio App composition (TokenGate, Tauri silent bypass, Shortc
           return makeJsonResponse(200, {
             workspaceId: 'ws_1',
             workspaceKind: 'git',
-            scope: 'last_turn',
-            scopeLabel: 'Last Turn',
-            totalAdditions: 0,
+            scope: 'working_tree',
+            scopeLabel: 'Working Tree',
+            totalAdditions: 1,
             totalDeletions: 0,
-            files: [],
+            files: [
+              {
+                filePath: 'src/app.ts',
+                status: 'modified',
+                oldPath: null,
+                additions: 1,
+                deletions: 0,
+                isBinary: false,
+                tooLarge: false,
+                skippedReason: null,
+                fileDecision: null,
+                hunks: [],
+              },
+            ],
             generatedAt: '2026-11-30T00:00:00.000Z',
             availableRoleCodes: [],
             truncated: false,
@@ -822,32 +844,24 @@ describe('Full v4 Studio App composition (TokenGate, Tauri silent bypass, Shortc
       assert.ok(dom.container.querySelector('#diff-pane'));
       assert.match(dom.container.textContent ?? '', /Main Planner/);
 
-      // Select Main Planner (activePlanId: plan_1) -> auto-expands diff pane
+      // Select Main Planner -> diff pane remains collapsed by default until user expands via Ctrl+\
       const mainPlannerBtn = Array.from(dom.container.querySelectorAll('button.thread-item')).find((b) =>
         b.textContent?.includes('Main Planner'),
       );
       assert.ok(mainPlannerBtn);
       await dom.click(mainPlannerBtn);
-      assert.equal(useAppStore.getState().diffPaneCollapsed, false);
+      assert.equal(useAppStore.getState().diffPaneCollapsed, true);
+      assert.ok(dom.container.querySelector('#diff-pane.is-collapsed'));
 
-      // Ctrl+K opens CommandPalette
+      // Ctrl+\ expands & collapses diff pane
       await act(async () => {
         dom.window.dispatchEvent(
-          new dom.window.KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }),
+          new dom.window.KeyboardEvent('keydown', { key: '\\', ctrlKey: true, bubbles: true }),
         );
         await flushMicrotasks();
       });
-      assert.equal(useAppStore.getState().commandPaletteOpen, true);
-      assert.ok(dom.container.querySelector('#cmd-palette-input'));
-      await act(async () => {
-        dom.window.document.dispatchEvent(
-          new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
-        );
-        await flushMicrotasks();
-      });
-      assert.equal(useAppStore.getState().commandPaletteOpen, false);
+      assert.equal(useAppStore.getState().diffPaneCollapsed, false);
 
-      // Ctrl+\ collapses & expands diff pane
       await act(async () => {
         dom.window.dispatchEvent(
           new dom.window.KeyboardEvent('keydown', { key: '\\', ctrlKey: true, bubbles: true }),
@@ -856,44 +870,6 @@ describe('Full v4 Studio App composition (TokenGate, Tauri silent bypass, Shortc
       });
       assert.equal(useAppStore.getState().diffPaneCollapsed, true);
       assert.ok(dom.container.querySelector('#diff-pane.is-collapsed'));
-
-      await act(async () => {
-        dom.window.dispatchEvent(
-          new dom.window.KeyboardEvent('keydown', { key: '\\', ctrlKey: true, bubbles: true }),
-        );
-        await flushMicrotasks();
-      });
-      assert.equal(useAppStore.getState().diffPaneCollapsed, false);
-
-      // Topbar #btn-worktree-gc displays live activeCount/15 WT and opens <WorktreeGcDialog />
-      const wtBtn = dom.container.querySelector('#btn-worktree-gc');
-      assert.ok(wtBtn);
-      assert.match(wtBtn.textContent ?? '', /3\/15 WT/);
-      await dom.click(wtBtn);
-      assert.equal(useAppStore.getState().worktreeGcOpen, true);
-      assert.match(dom.container.textContent ?? '', /双层隔离工作树与快照回收/);
-      await act(async () => {
-        dom.window.document.dispatchEvent(
-          new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
-        );
-        await flushMicrotasks();
-      });
-      assert.equal(useAppStore.getState().worktreeGcOpen, false);
-
-      // Ctrl+2 switches to SessionsView
-      await act(async () => {
-        dom.window.dispatchEvent(
-          new dom.window.KeyboardEvent('keydown', { key: '2', ctrlKey: true, bubbles: true }),
-        );
-        await flushMicrotasks();
-      });
-      assert.equal(useAppStore.getState().activeView, 'sessions');
-      const sessionsSection = dom.container.querySelector('#view-sessions');
-      assert.ok(sessionsSection);
-      assert.equal(sessionsSection.classList.contains('is-inactive'), false);
-      assert.ok(sessionsSection.querySelector('#input-fts-search'));
-      assert.match(sessionsSection.textContent ?? '', /跨工具历史会话/);
-      assert.match(sessionsSection.textContent ?? '', /立即扫描本机历史/);
 
       // Notifications stack
       await act(async () => {
@@ -915,9 +891,7 @@ describe('Full v4 Studio App composition (TokenGate, Tauri silent bypass, Shortc
       type: 'planner',
       title: 'Main Planner',
       pinned: false,
-      activeScenarioId: null,
       isolationMode: 'worktree',
-      rfcRule: 'debate',
       defaultRoleId: null,
       sessionModelOverride: null,
       sessionEffortOverride: null,
@@ -1016,11 +990,24 @@ describe('Full v4 Studio App composition (TokenGate, Tauri silent bypass, Shortc
           return makeJsonResponse(200, {
             workspaceId: 'ws_1',
             workspaceKind: 'git',
-            scope: 'last_turn',
-            scopeLabel: 'Last Turn',
-            totalAdditions: 0,
+            scope: 'working_tree',
+            scopeLabel: 'Working Tree',
+            totalAdditions: 1,
             totalDeletions: 0,
-            files: [],
+            files: [
+              {
+                filePath: 'src/app.ts',
+                status: 'modified',
+                oldPath: null,
+                additions: 1,
+                deletions: 0,
+                isBinary: false,
+                tooLarge: false,
+                skippedReason: null,
+                fileDecision: null,
+                hunks: [],
+              },
+            ],
             generatedAt: '2026-11-30T00:00:00.000Z',
             availableRoleCodes: [],
             truncated: false,
@@ -1033,7 +1020,17 @@ describe('Full v4 Studio App composition (TokenGate, Tauri silent bypass, Shortc
             baseRef: 'HEAD',
             headRef: 'integration/plan_1',
             dirtySnapshotCommit: null,
-            files: [],
+            files: [
+              {
+                filePath: 'src/narrow.ts',
+                status: 'modified',
+                additions: 1,
+                deletions: 0,
+                isBinary: false,
+                fileDecision: null,
+                hunks: [],
+              },
+            ],
             unifiedDiff: sampleUnifiedDiff,
             truncated: false,
           });
@@ -1044,28 +1041,6 @@ describe('Full v4 Studio App composition (TokenGate, Tauri silent bypass, Shortc
             cached: true,
             engines: [],
             readonlyIntegrations: [],
-          });
-        }
-        if (url.endsWith('/api/native-sessions/scan-roots')) {
-          return makeJsonResponse(200, {
-            includeDefaultWindowsRoots: true,
-            extraRoots: [],
-          });
-        }
-        if (url.includes('/api/native-sessions')) {
-          return makeJsonResponse(200, {
-            sessions: [],
-            total: 0,
-            bySourceCount: {
-              'claude-code': 0,
-              codex: 0,
-              opencode: 0,
-              pi: 0,
-              cursor: 0,
-              antigravity: 0,
-            },
-            ftsReady: true,
-            lastScannedAt: null,
           });
         }
         return makeJsonResponse(200, {});
@@ -1094,10 +1069,17 @@ describe('Full v4 Studio App composition (TokenGate, Tauri silent bypass, Shortc
         'stream',
       );
 
-      // Click "审阅" in topbar split switcher
+      // Select Main Planner channel (conditional diff switcher only shows for active channel with changes)
+      const mainPlannerBtn = Array.from(domNarrow.container.querySelectorAll('button.thread-item')).find((b) =>
+        b.textContent?.includes('Main Planner'),
+      );
+      assert.ok(mainPlannerBtn);
+      await domNarrow.click(mainPlannerBtn);
+
+      // Click "变更" in topbar split switcher
       const diffSwitchBtn = Array.from(
         domNarrow.container.querySelectorAll('#split-pane-switch button'),
-      ).find((b) => b.textContent?.trim() === '审阅');
+      ).find((b) => b.textContent?.trim() === '变更');
       assert.ok(diffSwitchBtn);
       await domNarrow.click(diffSwitchBtn);
       assert.equal(

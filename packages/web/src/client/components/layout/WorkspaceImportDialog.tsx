@@ -14,7 +14,6 @@ export function WorkspaceImportDialog(): ReactElement | null {
 
   const loadWorkspaceChannels = useChatStore((s) => s.loadWorkspaceChannels);
   const selectChannel = useChatStore((s) => s.selectChannel);
-  const loadRequirementCards = useChatStore((s) => s.loadRequirementCards);
   const loadWorkspacePlans = usePlanStore((s) => s.loadWorkspacePlans);
 
   const [mode, setMode] = useState<'local' | 'virtual'>('local');
@@ -66,7 +65,6 @@ export function WorkspaceImportDialog(): ReactElement | null {
         await Promise.all([
           loadWorkspaceChannels(ws.id),
           loadWorkspacePlans(ws.id),
-          loadRequirementCards(ws.id),
         ]);
         await selectChannel(null);
         setWorkspaceImportOpen(false);
@@ -74,7 +72,7 @@ export function WorkspaceImportDialog(): ReactElement | null {
           'success',
           '工作空间已导入',
           ws.kind === 'folder'
-            ? `已按本地文档目录导入「${ws.name}」（原地安全读写）。`
+            ? `已导入本地目录「${ws.name}」。`
             : `已按 Git 仓库导入「${ws.name}」${ws.defaultBranch ? `（${ws.defaultBranch}）` : ''}。`,
         );
       } catch (err) {
@@ -99,7 +97,6 @@ export function WorkspaceImportDialog(): ReactElement | null {
       await Promise.all([
         loadWorkspaceChannels(ws.id),
         loadWorkspacePlans(ws.id),
-        loadRequirementCards(ws.id),
       ]);
       await selectChannel(null);
       setWorkspaceImportOpen(false);
@@ -118,7 +115,7 @@ export function WorkspaceImportDialog(): ReactElement | null {
       title={mode === 'local' ? '导入本地工作目录' : '新建无目录自由空间'}
       subtitle={
         mode === 'local'
-          ? '自动探测 .git 分支、AGENTS.md / CLAUDE.md 与 .worktreeinclude；非 Git 文件夹自动启用文档协同模式。'
+          ? '自动探测 .git 分支、AGENTS.md / CLAUDE.md 与 .worktreeinclude；非 Git 目录可直接原地协作读写。'
           : '适用于纯构思讨论或跨项目方案推演，不绑定本地磁盘目录。'
       }
       maxWidth={540}
