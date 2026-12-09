@@ -13,7 +13,7 @@
 
 ### 1.1 五大核心设计铁律
 1. **原生 Windows 桌面端一等交付**：通过 **Tauri 2（`packages/desktop`）** 承载 React 19 UI 并托管本地 Node.js 守护进程（`packages/daemon`），提供原生目录选择框、系统托盘常驻、IPC 静默鉴权（无浏览器 `#token=` / `TokenGate` 登录阻力）及原生 Windows ClearType 排印质感。
-2. **Codex-Calm Architectural Studio 极简视觉**：严格遵守 [prototype/DESIGN.md](../../prototype/DESIGN.md) —— 亮色 `#FFFFFF / #F8F9FA`、暗色 `#09090B / #0E0E11`（禁用纯黑 `#000000`），唯一品牌强调色 Architectural Cobalt（`#2563EB / #3B82F6`），右对齐淡蓝用户气泡（`#EFF6FF / #172554`），`17px / 15px / 14px / 13px` 舒朗字阶（禁用 `<13px` 界面字与全局 `-webkit-font-smoothing: antialiased`），全站 `lucide-react` 14px 单色线性图标、零 Emoji、零渐变、零嵌套卡片。
+2. **Codex-Calm Architectural Studio 极简视觉**：严格遵守 [prototype/DESIGN.md](../../prototype/DESIGN.md) 与 [CODEX-CHAT-UI-REDESIGN-SPEC.md](./CODEX-CHAT-UI-REDESIGN-SPEC.md) —— 亮色 `#FFFFFF / #F9F9F9`、暗色 `#0D0D0D / #141414`（禁用纯黑 `#000000`），品牌强调色 Architectural Cobalt（`#2563EB / #3B82F6`）与 Codex 文件链接蓝（`#0969DA / #58A6FF`），右对齐中性浅灰用户气泡（`#F4F4F5 / #212121`），`880px` 统一对话版心（无 `68ch` 二次限宽），`17px / 15px / 14px / 13px` 舒朗字阶（禁用 `<13px` 界面字与全局 `-webkit-font-smoothing: antialiased`），全站 `lucide-react` 14px 单色线性图标、零 Emoji、零渐变、零嵌套卡片。
 3. **两层使用频率导航（Two-Tier IA）**：
    - **主工作区侧栏（`260px`）**：顶部仅保留 `新建对话` + `外部会话库`；中部为可选 `置顶` + 多工作空间扁平对话树（无冗余子标题与右缘模式徽标，仅在活跃委派对话下缩进展示子角色实时状态节点）；底部 `44px` 极简单行底栏（左 `⚙ 设置`，右单个实时运行/就绪状态指示器）。
    - **全屏设置模式（Full-Stage Settings）**：点击 `⚙ 设置` 或从输入框胶囊深链进入，左栏切换为设置目录（`← 返回工作区` / `Esc` 瞬时返回并保留全部草稿与行批注锚点），分两组承载低频治理能力：`工作流与上下文`（`业务场景`、`资产同步中心`）与 `智能体与运行环境`（`角色工坊`、`本地引擎体检`）。

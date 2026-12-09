@@ -175,8 +175,8 @@ node tests/e2e-wave2/browser-smoke.mjs
      - `POST /api/plans/from-rfc` 创建新普通对话（`thread`）、自动继承原评审室 `active_scenario_id` 与双向溯源链接并唤醒主控启动执行。
 5. **前端中栏对话流、微胶囊输入框与设置（角色工坊 + 引擎体检）**
    - `[NEW]` `packages/web/src/client/components/stream/`:
-     - `CenterEditorialStream.tsx`（右对齐淡蓝用户气泡 + 760px 无边框智能体流 + 骨骼微光流式加载 + 场外导演消息条）
-     - `WorkTrace.tsx`（原生 `<details>` 平滑折展，遵循「手动覆盖 > 报错/审批强制展开 > 运行中单行滚动 > 完成默认收拢」）
+     - `CenterEditorialStream.tsx`（右对齐中性浅灰用户气泡 `#F4F4F5 / #212121` + `880px` 统一版心无边框智能体交错时间线流 + 1v1 无头栏极简降噪 + 场外导演消息条，见 [CODEX-CHAT-UI-REDESIGN-SPEC.md](./CODEX-CHAT-UI-REDESIGN-SPEC.md)）
+     - `TurnThinkingHeader.tsx` & `TurnToolGroup.tsx`（替代旧 `WorkTrace.tsx`：顶部默认单行动态计时折叠思考头 + 按序穿插的语义聚合工具行与二级 Codex Shell 输出卡片，遵循「手动覆盖 > 报错/审批强制展开 > 运行中实时展开 > 完成自动收起」）
      - `DelegationList.tsx` & `SubtaskDetailDrawer.tsx`（单行紧凑子任务列表 + 行内暂停/续跑/审阅；点击子任务行唤出轻量抽屉查看原始 `agent.jsonl`/`stderr`/`verify` 日志、补充提示词续跑或改派角色）
      - `PlanApprovalCard.tsx`（Tier-2 开工前 Gated Autonomy 确认卡，含 `clean_head`/`dirty_snapshot` 选择与本会话自动批准开关）
      - `ChangedFilesStrip.tsx`（折叠块外常驻文件变更摘要，点击直跳右侧 Diff 对应文件）
