@@ -232,7 +232,7 @@ export function isLocalFileHref(rawHref: string): boolean {
       return false;
     }
   }
-  return !/[\x00-\x20]/.test(trimmed);
+  return !/[\x00-\x1F\x7F]/.test(trimmed);
 }
 
 /**
@@ -253,6 +253,9 @@ export function isClickableBacktickPath(
   if (/[\s\r\n\t]/.test(trimmed)) {
     return false;
   }
+  if (/["'|<>&$;]/.test(trimmed)) {
+    return false;
+  }
   if (trimmed.startsWith('-')) {
     return false;
   }
@@ -262,7 +265,13 @@ export function isClickableBacktickPath(
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) && !/^file:\/\//i.test(trimmed)) {
     return false;
   }
-  if (lower.startsWith('mailto:') || lower.startsWith('data:') || lower.startsWith('javascript:')) {
+  if (
+    lower.startsWith('mailto:') ||
+    lower.startsWith('data:') ||
+    lower.startsWith('javascript:') ||
+    lower.startsWith('vbscript:') ||
+    lower.startsWith('blob:')
+  ) {
     return false;
   }
   // Exclude common MIME types
@@ -276,11 +285,19 @@ export function isClickableBacktickPath(
     return false;
   }
 
+  const inKnownFiles =
+    knownFiles !== undefined &&
+    knownFiles.size > 0 &&
+    (knownFiles.has(p) || knownFiles.has(p.toLowerCase()));
+
+  // Reject `/` leading paths (e.g. HTTP routes `/api/workspaces`, `/token`) unless stripped target is in `knownFiles`
+  if (trimmed.startsWith('/')) {
+    return inKnownFiles;
+  }
+
   // Condition B: exact match in current channel known files index (covers root AGENTS.md, package.json, etc.)
-  if (knownFiles !== undefined && knownFiles.size > 0) {
-    if (knownFiles.has(p) || knownFiles.has(p.toLowerCase())) {
-      return true;
-    }
+  if (inKnownFiles) {
+    return true;
   }
 
   const hasSeparator = p.includes('/');
@@ -296,10 +313,20 @@ export function isClickableBacktickPath(
     }
   }
 
-  // Condition A: multi-segment path ending with known file extension or engineering filename
+  // Condition A: multi-segment path ending with known file extension or engineering filename (Unicode-safe)
   const segments = p.split('/').filter((s) => s.length > 0);
   if (segments.length === 0) {
     return false;
+  }
+  const validSegmentRe = /^[\p{L}\p{N}._@()+\[\]-]+$/u;
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i]!;
+    if (i === 0 && /^[A-Za-z]:$/.test(seg)) {
+      continue;
+    }
+    if (!validSegmentRe.test(seg)) {
+      return false;
+    }
   }
   const base = segments[segments.length - 1]!;
   const baseLower = base.toLowerCase();

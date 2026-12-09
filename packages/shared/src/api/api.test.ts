@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { MessageMetadataSchema, TurnTimelineItemSchema } from '../domain/channels.js';
 import {
   getUtf8ByteLength,
   MAX_MEMORY_MARKDOWN_BYTES,
@@ -13,6 +14,10 @@ import {
   ModelProbeEngineEntrySchema,
   ReadonlyEngineProbeSchema,
 } from '../drivers/doctor.js';
+import {
+  ToolCallStartedEventSchema,
+  ToolCallUpdatedEventSchema,
+} from '../events/canonical-agent-event.js';
 import {
   AbortChannelResponseSchema,
   AbortDriverRunResponseSchema,
@@ -59,10 +64,15 @@ import {
   DriverRunDetailResponseSchema,
   EventsPageResponseSchema,
   EventsQuerySchema,
+  FileContentDirectoryResponseSchema,
+  FileContentFileResponseSchema,
+  FileContentResponseSchema,
+  FilePreviewSourceRootSchema,
   GetPlanDiffQuerySchema,
   GetSubtaskDiffQuerySchema,
   GetSubtaskLogsQuerySchema,
   GetWorkspaceDiffQuerySchema,
+  GetWorkspaceFileContentQuerySchema,
   GroupRoomDetailResponseSchema,
   HealthResponseSchema,
   ImportLocalSkillItemSchema,
@@ -124,6 +134,7 @@ import {
   SubtaskMutationResponseSchema,
   SyncWorkspaceMemoryRequestSchema,
   SyncWorkspaceMemoryResponseSchema,
+  ToolCallFullOutputResponseSchema,
   toPermissionRequestRecord,
   UpdateAgentMemoRequestSchema,
   UpdateChannelMemberRequestSchema,
@@ -1894,6 +1905,256 @@ describe('CreateDriverRunRequestSchema.forkSession', () => {
         prompt: 'Bad forkSession',
         forkSession: 'true',
       }).success,
+      false,
+    );
+  });
+});
+
+describe('Codex Chat UI Redesign Stage A Shared Contracts', () => {
+  it('validates ListChannelMessagesQuerySchema.includeTimelineOutput without defaulting omitted field', () => {
+    const omitted = ListChannelMessagesQuerySchema.parse({});
+    assert.deepEqual(omitted, {});
+    assert.equal('includeTimelineOutput' in omitted, false);
+
+    assert.deepEqual(ListChannelMessagesQuerySchema.parse({ includeTimelineOutput: 'true' }), {
+      includeTimelineOutput: true,
+    });
+    assert.deepEqual(ListChannelMessagesQuerySchema.parse({ includeTimelineOutput: 'false' }), {
+      includeTimelineOutput: false,
+    });
+    assert.deepEqual(ListChannelMessagesQuerySchema.parse({ includeTimelineOutput: true }), {
+      includeTimelineOutput: true,
+    });
+    assert.deepEqual(ListChannelMessagesQuerySchema.parse({ includeTimelineOutput: false }), {
+      includeTimelineOutput: false,
+    });
+    assert.equal(
+      ListChannelMessagesQuerySchema.safeParse({ includeTimelineOutput: 'yes' }).success,
+      false,
+    );
+  });
+
+  it('validates ToolCallFullOutputResponseSchema', () => {
+    const minimal = ToolCallFullOutputResponseSchema.parse({
+      runId: 'run_1',
+      toolCallId: 'tc_1',
+      output: 'ok\n',
+      outputBytes: 3,
+      truncated: false,
+    });
+    assert.equal(minimal.output, 'ok\n');
+    assert.equal(minimal.truncated, false);
+
+    const full = ToolCallFullOutputResponseSchema.parse({
+      runId: 'run_1',
+      toolCallId: 'tc_2',
+      output: 'command failed',
+      outputBytes: 14,
+      truncated: true,
+      toolName: 'Bash',
+      command: 'pnpm test',
+      isError: true,
+    });
+    assert.equal(full.toolName, 'Bash');
+    assert.equal(full.command, 'pnpm test');
+    assert.equal(full.isError, true);
+
+    assert.equal(
+      ToolCallFullOutputResponseSchema.safeParse({
+        runId: '',
+        toolCallId: 'tc_1',
+        output: '',
+        outputBytes: 0,
+        truncated: false,
+      }).success,
+      false,
+    );
+    assert.equal(
+      ToolCallFullOutputResponseSchema.safeParse({
+        runId: 'run_1',
+        toolCallId: 'tc_1',
+        output: '',
+        outputBytes: -1,
+        truncated: false,
+      }).success,
+      false,
+    );
+  });
+
+  it('validates TurnTimelineItemSchema and MessageMetadataSchema timeline extensions', () => {
+    const textItem = TurnTimelineItemSchema.parse({ kind: 'text', text: 'Inspecting files.' });
+    assert.equal(textItem.kind, 'text');
+
+    const toolItem = TurnTimelineItemSchema.parse({
+      kind: 'tool_call',
+      toolCallId: 'tc_1',
+      toolName: 'Bash',
+      category: 'bash',
+      summary: 'pnpm test',
+      command: 'pnpm test',
+      targetPaths: ['packages/shared/src/api/api.test.ts'],
+      outputPreview: 'PASS',
+      outputTruncated: false,
+      inputTruncated: true,
+      isError: false,
+    });
+    assert.equal(toolItem.kind, 'tool_call');
+
+    assert.equal(TurnTimelineItemSchema.safeParse({ kind: 'text', text: '' }).success, false);
+    assert.equal(
+      TurnTimelineItemSchema.safeParse({
+        kind: 'tool_call',
+        toolCallId: 'tc_1',
+        toolName: 'Bash',
+        category: 'bash',
+        summary: '',
+        isError: false,
+      }).success,
+      false,
+    );
+
+    const metadata = MessageMetadataSchema.parse({
+      runId: 'run_1',
+      timeline: [textItem, toolItem],
+      durationMs: 1285,
+      toolOnlyTurn: true,
+    });
+    assert.equal(metadata.timeline?.length, 2);
+    assert.equal(metadata.durationMs, 1285);
+    assert.equal(metadata.toolOnlyTurn, true);
+
+    assert.equal(
+      MessageMetadataSchema.safeParse({
+        timeline: Array.from({ length: 201 }, (_, idx) => ({
+          kind: 'text',
+          text: `step ${idx}`,
+        })),
+      }).success,
+      false,
+    );
+    assert.equal(MessageMetadataSchema.safeParse({ durationMs: -1 }).success, false);
+    assert.equal(MessageMetadataSchema.safeParse({ durationMs: 12.5 }).success, false);
+  });
+
+  it('validates ToolCallStartedEventSchema and ToolCallUpdatedEventSchema input/inputTruncated fields', () => {
+    const started = ToolCallStartedEventSchema.parse({
+      runId: 'run_1',
+      sessionId: 'ses_1',
+      timestamp: NOW,
+      type: 'tool_call_started',
+      toolCallId: 'tc_1',
+      toolName: 'Write',
+      category: 'edit',
+      input: { file_path: 'src/a.ts', content: { __truncated: true, originalBytes: 100000, head: 'x' } },
+      inputTruncated: true,
+      rawPointer: { filePath: '/state/logs/agent.jsonl', byteOffset: 0, byteLength: 64 },
+    });
+    assert.equal(started.inputTruncated, true);
+
+    const updated = ToolCallUpdatedEventSchema.parse({
+      runId: 'run_1',
+      sessionId: 'ses_1',
+      timestamp: NOW,
+      type: 'tool_call_updated',
+      toolCallId: 'tc_1',
+      toolName: 'Write',
+      category: 'edit',
+      input: { file_path: 'src/a.ts' },
+      inputTruncated: true,
+      outputDelta: 'writing...',
+    });
+    assert.deepEqual(updated.input, { file_path: 'src/a.ts' });
+    assert.equal(updated.inputTruncated, true);
+
+    const legacyUpdated = ToolCallUpdatedEventSchema.parse({
+      runId: 'run_1',
+      sessionId: 'ses_1',
+      timestamp: NOW,
+      type: 'tool_call_updated',
+      toolCallId: 'tc_2',
+      category: 'bash',
+      outputDelta: 'ok\n',
+    });
+    assert.equal(legacyUpdated.input, undefined);
+    assert.equal(legacyUpdated.inputTruncated, undefined);
+  });
+
+  it('validates v4-files.ts optional subtaskId, runId, sourceRoot, degraded & totalLines extensions', () => {
+    for (const root of [
+      'subtask_worktree',
+      'channel_worktree',
+      'plan_integration_worktree',
+      'workspace_repo',
+      'inspected_external',
+    ] as const) {
+      assert.equal(FilePreviewSourceRootSchema.parse(root), root);
+    }
+    assert.equal(FilePreviewSourceRootSchema.safeParse('unknown_root').success, false);
+
+    assert.deepEqual(GetWorkspaceFileContentQuerySchema.parse({ path: 'README.md' }), {
+      path: 'README.md',
+    });
+    assert.deepEqual(
+      GetWorkspaceFileContentQuerySchema.parse({
+        channelId: 'ch_1',
+        subtaskId: 'st_1',
+        runId: 'run_1',
+        path: 'src/index.ts',
+      }),
+      {
+        channelId: 'ch_1',
+        subtaskId: 'st_1',
+        runId: 'run_1',
+        path: 'src/index.ts',
+      },
+    );
+    assert.equal(
+      GetWorkspaceFileContentQuerySchema.safeParse({ path: 'src/index.ts', subtaskId: '../bad' })
+        .success,
+      false,
+    );
+    assert.equal(
+      GetWorkspaceFileContentQuerySchema.safeParse({ path: 'src/index.ts', runId: '../bad' })
+        .success,
+      false,
+    );
+
+    const dirResp = FileContentDirectoryResponseSchema.parse({
+      kind: 'directory',
+      relativePath: 'src',
+      resolvedPath: 'D:\\repo\\src',
+      isExternal: false,
+      sourceRoot: 'workspace_repo',
+      degraded: true,
+    });
+    assert.equal(dirResp.sourceRoot, 'workspace_repo');
+    assert.equal(dirResp.degraded, true);
+
+    const fileResp = FileContentFileResponseSchema.parse({
+      kind: 'file',
+      relativePath: 'src/index.ts',
+      displayPath: 'src/index.ts',
+      resolvedPath: 'D:\\repo\\src\\index.ts',
+      isExternal: false,
+      exists: true,
+      isDeleted: false,
+      isBinary: false,
+      mimeType: 'text/typescript',
+      sizeBytes: 120,
+      truncated: false,
+      content: 'export const x = 1;\n',
+      diskSha256: 'abc',
+      gitStatus: 'modified',
+      sourceRoot: 'subtask_worktree',
+      degraded: false,
+      totalLines: 42,
+    });
+    assert.equal(fileResp.sourceRoot, 'subtask_worktree');
+    assert.equal(fileResp.degraded, false);
+    assert.equal(fileResp.totalLines, 42);
+    assert.equal(FileContentResponseSchema.parse(fileResp).kind, 'file');
+    assert.equal(
+      FileContentFileResponseSchema.safeParse({ ...fileResp, totalLines: -1 }).success,
       false,
     );
   });

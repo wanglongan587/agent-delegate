@@ -1943,4 +1943,118 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it('EventsLogRepository.listByRunId enforces limit and maxPayloadBytes bounds, and SubtaskRunsRepository.listByProcessRunIds queries IN (...) in desc order', () => {
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    try {
+      store.repos.eventsLog.append({
+        event_type: 'agent.tool_call_updated',
+        run_id: 'run_bound',
+        payload: { seq: 1, outputDelta: 'ok-1' },
+      });
+      store.repos.eventsLog.append({
+        event_type: 'agent.tool_call_updated',
+        run_id: 'run_bound',
+        payload: { seq: 2, outputDelta: 'X'.repeat(500) },
+      });
+      store.repos.eventsLog.append({
+        event_type: 'agent.tool_call_finished',
+        run_id: 'run_bound',
+        payload: { seq: 3, output: 'ok-3' },
+      });
+      store.repos.eventsLog.append({
+        event_type: 'agent.text_delta',
+        run_id: 'run_bound',
+        payload: { delta: 'ignored' },
+      });
+
+      const filtered = store.repos.eventsLog.listByRunId(
+        'run_bound',
+        ['agent.tool_call_updated', 'agent.tool_call_finished'],
+        { limit: 10, maxPayloadBytes: 100 },
+      );
+      assert.equal(filtered.truncated, true);
+      assert.equal(filtered.events.length, 2);
+      assert.equal((filtered.events[0]?.payload as { seq: number }).seq, 1);
+      assert.equal((filtered.events[1]?.payload as { seq: number }).seq, 3);
+
+      const limited = store.repos.eventsLog.listByRunId(
+        'run_bound',
+        ['agent.tool_call_updated', 'agent.tool_call_finished'],
+        { limit: 1, maxPayloadBytes: 1_048_576 },
+      );
+      assert.equal(limited.truncated, true);
+      assert.equal(limited.events.length, 1);
+
+      const unbounded = store.repos.eventsLog.listByRunId(
+        'run_bound',
+        ['agent.tool_call_updated', 'agent.tool_call_finished'],
+      );
+      assert.equal(unbounded.truncated, false);
+      assert.equal(unbounded.events.length, 3);
+
+      // SubtaskRunsRepository.listByProcessRunIds
+      assert.deepEqual(store.repos.subtaskRuns.listByProcessRunIds([]), []);
+      const ws = store.repos.workspaces.create({ id: 'ws_pr_q', name: 'PR Query' });
+      const ag = store.repos.rosterAgents.create({ id: 'ag_pr_q', displayName: 'Codex', adapterId: 'codex' });
+      const ch = store.repos.channels.create({ id: 'ch_pr_q', workspaceId: ws.id, type: 'planner', title: 'P' });
+      const plan = store.repos.executionPlans.create({
+        id: 'plan_pr_q',
+        workspaceId: ws.id,
+        plannerChannelId: ch.id,
+        plannerAgentId: ag.id,
+        title: 'Plan',
+        summary: 'Summary',
+      });
+      const st = store.repos.subtasks.create({
+        id: 'st_pr_q',
+        planId: plan.id,
+        title: 'Subtask',
+        prompt: 'Do',
+        assigneeRosterId: ag.id,
+      });
+      store.repos.processRuns.create({
+        id: 'run_codex_1_appsrv',
+        backend: 'process_group',
+        command: ['codex'],
+        cwd: os.tmpdir(),
+        logPath: '/tmp/l1.log',
+        stderrPath: '/tmp/e1.log',
+      });
+      store.repos.processRuns.create({
+        id: 'run_codex_2_serve',
+        backend: 'process_group',
+        command: ['opencode'],
+        cwd: os.tmpdir(),
+        logPath: '/tmp/l2.log',
+        stderrPath: '/tmp/e2.log',
+      });
+      store.repos.subtaskRuns.create({
+        id: 'sr_old',
+        subtaskId: st.id,
+        processRunId: 'run_codex_1_appsrv',
+        attemptNumber: 1,
+        adapterId: 'codex',
+        startedAt: '2026-01-01T00:00:00.000Z',
+      });
+      store.repos.subtaskRuns.create({
+        id: 'sr_new',
+        subtaskId: st.id,
+        processRunId: 'run_codex_2_serve',
+        attemptNumber: 2,
+        adapterId: 'opencode',
+        startedAt: '2026-01-02T00:00:00.000Z',
+      });
+      const foundRuns = store.repos.subtaskRuns.listByProcessRunIds([
+        'run_codex_1_appsrv',
+        'run_codex_2_serve',
+      ]);
+      assert.deepEqual(
+        foundRuns.map((r) => r.id),
+        ['sr_new', 'sr_old'],
+      );
+    } finally {
+      store.close();
+    }
+  });
 });

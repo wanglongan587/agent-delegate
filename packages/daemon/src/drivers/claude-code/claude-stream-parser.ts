@@ -4,7 +4,12 @@ import {
   parseJsonlFrame,
   toRawLogPointer,
 } from '../_shared/driver-utils.js';
-import { categorizeTool, extractToolTargets, sanitizeNativeSessionId } from '../core/tool-categorizer.js';
+import {
+  categorizeTool,
+  extractToolTargets,
+  projectToolInputForEvent,
+  sanitizeNativeSessionId,
+} from '../core/tool-categorizer.js';
 import type { StdoutLineFrame } from '../../supervisor/byte-offset-streamer.js';
 
 export { toRawLogPointer };
@@ -19,6 +24,7 @@ export type ClaudeParserEvent =
   | Extract<CanonicalAgentEvent, { type: 'thinking_delta' }>
   | Extract<CanonicalAgentEvent, { type: 'text_delta' }>
   | Extract<CanonicalAgentEvent, { type: 'tool_call_started' }>
+  | Extract<CanonicalAgentEvent, { type: 'tool_call_updated' }>
   | Extract<CanonicalAgentEvent, { type: 'tool_call_finished' }>;
 
 export interface ClaudeResultFrame {
@@ -151,6 +157,11 @@ export class ClaudeStreamParser {
   private sawTextDeltaForMessage = false;
   private sawThinkingDeltaForMessage = false;
   private readonly startedToolCalls = new Set<string>();
+  private readonly activeToolBlocksByIndex = new Map<
+    number,
+    { id: string; name: string; category: ToolCategory; partialJson: string }
+  >();
+  private readonly emittedInputCallIds = new Set<string>();
 
   constructor(initialSessionId: string | null = null) {
     this.initSessionId = initialSessionId;
@@ -179,6 +190,7 @@ export class ClaudeStreamParser {
     this.result = null;
     this.sawTextDeltaForMessage = false;
     this.sawThinkingDeltaForMessage = false;
+    this.activeToolBlocksByIndex.clear();
     this.consumedSteerResults += 1;
     return consumed;
   }
@@ -246,6 +258,34 @@ export class ClaudeStreamParser {
           const started = this.emitToolCallStarted(rec, rawPointer, ctx);
           if (started !== null) {
             events.push(started);
+          } else {
+            const id = asString(rec['id']);
+            const rawInput = asRecord(rec['input']);
+            if (
+              id !== null &&
+              id.length > 0 &&
+              this.startedToolCalls.has(id) &&
+              !this.emittedInputCallIds.has(id) &&
+              rawInput !== null &&
+              Object.keys(rawInput).length > 0
+            ) {
+              this.emittedInputCallIds.add(id);
+              const name = asString(rec['name']);
+              const effectiveName = name !== null && name.length > 0 ? name : 'tool';
+              const projected = projectToolInputForEvent(effectiveName, rawInput);
+              events.push({
+                type: 'tool_call_updated',
+                runId: ctx.runId,
+                sessionId: ctx.sessionId,
+                timestamp: ctx.timestamp,
+                toolCallId: id,
+                ...(name !== null && name.length > 0 ? { toolName: name } : {}),
+                category: this.categoryFor(id, name),
+                input: projected.input,
+                ...(projected.inputTruncated === true ? { inputTruncated: true } : {}),
+                rawPointer,
+              });
+            }
           }
         } else if (rec['type'] === 'thinking') {
           sawThinking = true;
@@ -330,13 +370,65 @@ export class ClaudeStreamParser {
       return [];
     }
     const eventType = asString(event['type']);
+    if (eventType === 'message_start') {
+      this.activeToolBlocksByIndex.clear();
+      return [];
+    }
     if (eventType === 'content_block_start') {
       const block = asRecord(event['content_block']);
       if (block !== null && block['type'] === 'tool_use') {
         const started = this.emitToolCallStarted(block, rawPointer, ctx);
-        return started === null ? [] : [started];
+        if (started !== null) {
+          const index = event['index'];
+          if (typeof index === 'number' && Number.isInteger(index) && index >= 0) {
+            this.activeToolBlocksByIndex.set(index, {
+              id: started.toolCallId,
+              name: started.toolName,
+              category: started.category,
+              partialJson: '',
+            });
+          }
+          return [started];
+        }
+        return [];
       }
       return [];
+    }
+    if (eventType === 'content_block_stop') {
+      const index = event['index'];
+      if (typeof index !== 'number' || !Number.isInteger(index) || index < 0) {
+        return [];
+      }
+      const rec = this.activeToolBlocksByIndex.get(index);
+      if (rec === undefined) {
+        return [];
+      }
+      this.activeToolBlocksByIndex.delete(index);
+      if (rec.partialJson.trim().length === 0) {
+        return [];
+      }
+      let parsedInput: unknown;
+      try {
+        parsedInput = JSON.parse(rec.partialJson);
+      } catch {
+        parsedInput = { rawPartialJson: rec.partialJson };
+      }
+      this.emittedInputCallIds.add(rec.id);
+      const projected = projectToolInputForEvent(rec.name, parsedInput);
+      return [
+        {
+          type: 'tool_call_updated',
+          runId: ctx.runId,
+          sessionId: ctx.sessionId,
+          timestamp: ctx.timestamp,
+          toolCallId: rec.id,
+          toolName: rec.name,
+          category: rec.category,
+          input: projected.input,
+          ...(projected.inputTruncated === true ? { inputTruncated: true } : {}),
+          rawPointer,
+        },
+      ];
     }
     if (eventType !== 'content_block_delta') {
       return [];
@@ -346,6 +438,21 @@ export class ClaudeStreamParser {
       return [];
     }
     const deltaType = asString(delta['type']);
+    if (deltaType === 'input_json_delta') {
+      const index = event['index'];
+      if (typeof index !== 'number' || !Number.isInteger(index) || index < 0) {
+        return [];
+      }
+      const rec = this.activeToolBlocksByIndex.get(index);
+      if (rec === undefined) {
+        return [];
+      }
+      const partialJson = asString(delta['partial_json']);
+      if (partialJson !== null && partialJson.length > 0) {
+        rec.partialJson += partialJson;
+      }
+      return [];
+    }
     if (deltaType === 'thinking_delta') {
       const thinking = asString(delta['thinking']);
       if (thinking === null || thinking.length === 0) {
@@ -397,6 +504,16 @@ export class ClaudeStreamParser {
     }
     this.startedToolCalls.add(id);
     this.toolCategories.set(id, categorizeTool(name));
+    const rawInput = block['input'];
+    const inputObj = asRecord(rawInput);
+    let projectedInput: unknown = rawInput;
+    let inputTruncated = false;
+    if (inputObj !== null && Object.keys(inputObj).length > 0) {
+      this.emittedInputCallIds.add(id);
+      const projected = projectToolInputForEvent(name, rawInput);
+      projectedInput = projected.input;
+      inputTruncated = projected.inputTruncated === true;
+    }
     return {
       type: 'tool_call_started',
       runId: ctx.runId,
@@ -405,7 +522,8 @@ export class ClaudeStreamParser {
       toolCallId: id,
       toolName: name,
       category: this.toolCategories.get(id)!,
-      input: block['input'],
+      input: projectedInput,
+      ...(inputTruncated ? { inputTruncated: true } : {}),
       rawPointer,
     };
   }

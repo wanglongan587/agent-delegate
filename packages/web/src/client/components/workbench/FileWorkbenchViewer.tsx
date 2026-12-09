@@ -184,6 +184,8 @@ function SingleFileViewerPane({
       try {
         const res = await getSharedApiClient().getWorkspaceFileContent(workspace.id, {
           ...(channelId !== null ? { channelId } : {}),
+          ...(tab.subtaskId !== undefined ? { subtaskId: tab.subtaskId } : {}),
+          ...(tab.runId !== undefined ? { runId: tab.runId } : {}),
           path: tab.path,
         });
         if (res.kind === 'directory') {
@@ -213,7 +215,17 @@ function SingleFileViewerPane({
         }
       }
     },
-    [workspace.id, channelId, tab.path, tab.id, tab.mode, handleDirectoryTarget, setTabMode],
+    [
+      workspace.id,
+      channelId,
+      tab.path,
+      tab.id,
+      tab.mode,
+      tab.subtaskId,
+      tab.runId,
+      handleDirectoryTarget,
+      setTabMode,
+    ],
   );
 
   useEffect(() => {
@@ -222,7 +234,7 @@ function SingleFileViewerPane({
     setViewMenuOpen(false);
     setOpenMenuOpen(false);
     void fetchFileContent(false);
-  }, [workspace.id, channelId, tab.path]);
+  }, [workspace.id, channelId, tab.path, tab.subtaskId, tab.runId]);
 
   useEffect(() => {
     if (refreshNonce === lastRefreshNonceRef.current) {
@@ -309,11 +321,21 @@ function SingleFileViewerPane({
       });
       onNotify('info', '已唤起外部编辑器', `正在用 ${editor} 打开 ${tab.displayPath}`);
     } catch (err) {
-      onNotify(
-        'warning',
-        '唤起编辑器失败',
-        err instanceof Error ? err.message : '请确认对应编辑器已安装并在 PATH 中。',
-      );
+      const msg =
+        typeof err === 'string'
+          ? err
+          : err instanceof Error
+            ? err.message
+            : String(err);
+      if (msg.startsWith('TARGET_NOT_FOUND:')) {
+        onNotify('warning', '目标文件不存在', '目标文件不存在或已被移动，请刷新工作台后重试。');
+      } else {
+        onNotify(
+          'warning',
+          '唤起编辑器失败',
+          msg.length > 0 ? msg : '请确认对应编辑器已安装并在 PATH 中。',
+        );
+      }
     }
   }
 
@@ -326,10 +348,16 @@ function SingleFileViewerPane({
     try {
       await revealInFileExplorer(resolvedDiskPath);
     } catch (err) {
+      const msg =
+        typeof err === 'string'
+          ? err
+          : err instanceof Error
+            ? err.message
+            : String(err);
       onNotify(
         'warning',
         '定位文件失败',
-        err instanceof Error ? err.message : '无法在系统文件资源管理器中定位该文件。',
+        msg.length > 0 ? msg : '无法在系统文件资源管理器中定位该文件。',
       );
     }
   }
@@ -500,7 +528,7 @@ function SingleFileViewerPane({
             </div>
           ) : null}
 
-          {/* Control 3: External open dropdown (📁 打开 ▾) */}
+          {/* Control 3: External open dropdown */}
           <div className="wb-menu-anchor">
             <button
               type="button"
@@ -523,9 +551,9 @@ function SingleFileViewerPane({
                     <div className="pop-section-title">在本地编辑器中打开</div>
                     {(
                       [
-                        { id: 'agy', label: 'Google Antigravity' },
-                        { id: 'cursor', label: 'Cursor IDE' },
-                        { id: 'code', label: 'Visual Studio Code' },
+                        { id: 'agy', label: '在 Antigravity 中打开文件', supportsLineJump: false },
+                        { id: 'cursor', label: 'Cursor IDE', supportsLineJump: true },
+                        { id: 'code', label: 'Visual Studio Code', supportsLineJump: true },
                       ] as const
                     ).map((ed) => (
                       <button
@@ -538,7 +566,13 @@ function SingleFileViewerPane({
                         }}
                       >
                         <span>{ed.label}</span>
-                        <span className="muted mono text-xs">{ed.id}</span>
+                        {ed.supportsLineJump ? (
+                          <span className="muted mono text-xs">
+                            {tab.lineStart !== undefined ? `跳转 L${tab.lineStart}` : ed.id}
+                          </span>
+                        ) : (
+                          <span className="muted mono text-xs">{ed.id}</span>
+                        )}
                       </button>
                     ))}
                     <button
@@ -584,6 +618,12 @@ function SingleFileViewerPane({
       </div>
 
       {/* Contextual Notice Banners */}
+      {fileData?.degraded === true ? (
+        <div className="wb-inline-banner wb-inline-banner--info" role="status">
+          <span>原隔离工作树已清理，当前展示主工作区文件</span>
+        </div>
+      ) : null}
+
       {tab.notice ? (
         <div className="wb-inline-banner wb-inline-banner--info" role="status">
           <span>{tab.notice}</span>
@@ -675,6 +715,8 @@ function SingleFileViewerPane({
               <AuthenticatedWorkspaceImage
                 workspaceId={workspace.id}
                 channelId={channelId}
+                subtaskId={tab.subtaskId}
+                runId={tab.runId}
                 filePath={tab.path}
                 alt={tab.displayPath}
               />
@@ -698,6 +740,8 @@ function SingleFileViewerPane({
                 baseFilePath={tab.path}
                 workspaceId={workspace.id}
                 channelId={channelId}
+                subtaskId={tab.subtaskId}
+                runId={tab.runId}
                 knownFiles={knownFiles}
                 knownTopLevelDirs={knownTopLevelDirs}
                 onOpenFilePath={(raw) => onOpenFilePath(raw, 'markdown_link')}
@@ -863,11 +907,21 @@ export function FileWorkbenchViewer({
       await openExternalEditor(editor, effectiveTargetPath);
       onNotify('info', '已唤起外部编辑器', `正在用 ${editor} 打开 ${effectiveTargetPath}`);
     } catch (err) {
-      onNotify(
-        'warning',
-        '唤起编辑器失败',
-        err instanceof Error ? err.message : '请确认对应编辑器已安装并在 PATH 中。',
-      );
+      const msg =
+        typeof err === 'string'
+          ? err
+          : err instanceof Error
+            ? err.message
+            : String(err);
+      if (msg.startsWith('TARGET_NOT_FOUND:')) {
+        onNotify('warning', '目标文件不存在', '目标文件不存在或已被移动，请刷新工作台后重试。');
+      } else {
+        onNotify(
+          'warning',
+          '唤起编辑器失败',
+          msg.length > 0 ? msg : '请确认对应编辑器已安装并在 PATH 中。',
+        );
+      }
     }
   }
 

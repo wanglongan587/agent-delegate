@@ -39,6 +39,7 @@ import type { PermissionBroker, BrokerResolveResult } from '../drivers/core/perm
 import type { DriverRegistry } from '../drivers/core/driver-registry.js';
 import type { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
 import { type DriverTurnHandle, type DriverTurnResult, SteerFallbackError } from '../drivers/core/types.js';
+import { projectToolInputForEvent } from '../drivers/core/tool-categorizer.js';
 import type { DriverProcessSpawnInfo } from '../drivers/_shared/driver-process-info.js';
 import type { ListPermissionRequestsFilter } from '../db/repositories/permission-requests.js';
 import type { ProcessRunsRepository } from '../db/repositories/process-runs.js';
@@ -66,6 +67,8 @@ export const DEFAULT_SESSION_TEARDOWN_GRACE_MS = 1000;
 export const EVENT_DRAIN_GRACE_MS = 1000;
 /** Debounce window (ms) per workspace for emitting `workspace.files_changed` after file-editing tool calls. */
 export const WORKSPACE_FILES_CHANGED_DEBOUNCE_MS = 250;
+const FILE_CITATION_RULE =
+  'When referencing files or specific code lines from the workspace in your response, format them as Markdown links using workspace-relative forward-slash paths and #L<line> anchors (for example: [请求构造](internal/gateway/idaas.go#L118) or [App.tsx](packages/web/src/client/App.tsx#L46-L60)); keep non-file identifiers, CLI commands, and HTTP route paths (such as /api/health) as regular inline code.';
 
 const FILE_WRITING_TOOL_NAMES = new Set<string>([
   'edit',
@@ -857,6 +860,12 @@ export class DriverRunService {
     resolvedSkillIdCanonicalSet = new Set(dedupedSkillIdDirs.map(canonicalizeSkillDirPath));
     combinedSkillPaths = [...dedupedSkillIdDirs, ...explicitSkillPaths];
 
+    const shouldInjectFileCitation = workspace !== null && workspace.kind !== 'virtual';
+    const mergedExtraInstructions = [
+      ...(internalOpts?.extraInstructions ?? []),
+      ...(shouldInjectFileCitation ? [FILE_CITATION_RULE] : []),
+    ];
+
     try {
       sb = await this.mounter.mountSession({
         sessionId,
@@ -875,9 +884,8 @@ export class DriverRunService {
         ...(internalOpts?.agentMemoOverride !== undefined
           ? { agentMemo: internalOpts.agentMemoOverride }
           : {}),
-        ...(internalOpts?.extraInstructions !== undefined &&
-        internalOpts.extraInstructions.length > 0
-          ? { extraInstructions: internalOpts.extraInstructions }
+        ...(mergedExtraInstructions.length > 0
+          ? { extraInstructions: mergedExtraInstructions }
           : {}),
         ...(combinedSkillPaths.length > 0 ? { skillPaths: combinedSkillPaths } : {}),
         ...(mcpRefs.length > 0 ? { mcpRefs } : {}),
@@ -1240,9 +1248,23 @@ export class DriverRunService {
 
   private async consumeEvents(record: RunRecord, handle: DriverTurnHandle, abortController: AbortController) {
     try {
-      for await (const ev of handle.events) {
+      for await (const rawEv of handle.events) {
         if (this.disposed) {
           break;
+        }
+        let ev: CanonicalAgentEvent = rawEv;
+        if (
+          (rawEv.type === 'tool_call_started' || rawEv.type === 'tool_call_updated') &&
+          rawEv.input !== undefined
+        ) {
+          const projected = projectToolInputForEvent(rawEv.toolName ?? 'tool', rawEv.input);
+          ev = {
+            ...rawEv,
+            input: projected.input,
+            ...(projected.inputTruncated === true || rawEv.inputTruncated === true
+              ? { inputTruncated: true }
+              : {}),
+          };
         }
         record.events.push(ev);
         if (!record.suppressBusEvents) {
@@ -1281,6 +1303,27 @@ export class DriverRunService {
               isFileWritingTool(ev.category, ev.toolName)
             ) {
               this.recordReferencedPaths(record, extractedPaths);
+            }
+            break;
+          }
+          case 'tool_call_updated': {
+            if (ev.input !== undefined) {
+              const extractedPaths = extractPathsFromToolInput(ev.input);
+              const prev = record.toolInputsByCallId.get(ev.toolCallId);
+              const toolName = ev.toolName ?? prev?.toolName ?? 'tool';
+              const mergedPaths = Array.from(new Set([...(prev?.paths ?? []), ...extractedPaths]));
+              record.toolInputsByCallId.set(ev.toolCallId, {
+                toolName,
+                paths: mergedPaths,
+              });
+              if (
+                ev.category === 'read' ||
+                ev.category === 'search' ||
+                ev.category === 'edit' ||
+                isFileWritingTool(ev.category, toolName)
+              ) {
+                this.recordReferencedPaths(record, extractedPaths);
+              }
             }
             break;
           }
@@ -1890,6 +1933,14 @@ export class DriverRunService {
       return null;
     }
     return toDetail(record);
+  }
+
+  getEventsForRun(runId: string): readonly CanonicalAgentEvent[] | null {
+    const record = this.runs.get(runId);
+    if (record === undefined) {
+      return null;
+    }
+    return record.events;
   }
 
   getActiveRunsForChannel(

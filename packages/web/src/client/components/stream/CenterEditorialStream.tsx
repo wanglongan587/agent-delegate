@@ -6,11 +6,14 @@ import {
   type PermissionDecision,
   type PermissionRequestRecord,
   type RosterAgent,
+  type TurnTimelineItem,
 } from '@agent-delegate/shared';
 import {
   ArrowDown,
   ArrowRight,
+  Check,
   CheckCircle2,
+  Copy,
   ExternalLink,
   FolderTree,
   GitBranch,
@@ -20,12 +23,13 @@ import {
   ShieldAlert,
   Users,
 } from 'lucide-react';
-import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import { formatFullTimestamp, formatRelativeTime } from '../../lib/format-time.js';
 import { getVocab } from '../../lib/vocab.js';
 import { makeScopedDiffKey, useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
+import type { RunStreamBuffer } from '../../stores/types.js';
 import { useWorkbenchStore } from '../../stores/workbench-store.js';
 import { RoomMembersModal } from '../modals/RoomMembersModal.js';
 import { Badge, Button, MarkdownView } from '../ui/index.js';
@@ -34,8 +38,15 @@ import { DelegationList } from './DelegationList.js';
 import { EmptyThreadStarter } from './EmptyThreadStarter.js';
 import { PlanApprovalCard } from './PlanApprovalCard.js';
 import { SubtaskDetailDrawer } from './SubtaskDetailDrawer.js';
+import { TurnThinkingHeader } from './TurnThinkingHeader.js';
+import {
+  type LegacyWorkTraceStep,
+  timelineItemToTurnToolItem,
+  toolCallEntryToTurnToolItem,
+  type TurnToolItem,
+  TurnToolGroup,
+} from './TurnToolGroup.js';
 import { UnifiedComposer } from './UnifiedComposer.js';
-import { WorkTrace, type WorkTraceStep } from './WorkTrace.js';
 
 export interface CenterEditorialStreamProps {
   readonly className?: string;
@@ -100,6 +111,165 @@ function isSafeHttpUrl(rawUrl: string): boolean {
   }
 }
 
+type TimelineRenderChunk =
+  | { readonly kind: 'text'; readonly text: string }
+  | { readonly kind: 'tools'; readonly items: readonly TurnToolItem[] };
+
+function groupPersistedTimeline(
+  timeline: readonly TurnTimelineItem[],
+  runId?: string,
+  messageId?: number,
+): TimelineRenderChunk[] {
+  const chunks: TimelineRenderChunk[] = [];
+  let pendingTools: TurnToolItem[] = [];
+
+  const flushTools = (): void => {
+    if (pendingTools.length > 0) {
+      chunks.push({ kind: 'tools', items: pendingTools });
+      pendingTools = [];
+    }
+  };
+
+  for (const item of timeline) {
+    if (item.kind === 'text') {
+      flushTools();
+      if (item.text.trim().length > 0) {
+        chunks.push({ kind: 'text', text: item.text });
+      }
+    } else {
+      pendingTools.push(timelineItemToTurnToolItem(item, runId, messageId));
+    }
+  }
+  flushTools();
+  return chunks;
+}
+
+interface LiveStreamSegment {
+  readonly steeredMessage?: Message;
+  readonly chunks: readonly TimelineRenderChunk[];
+}
+
+function buildLiveStreamSegments(
+  stream: RunStreamBuffer,
+  messageById: ReadonlyMap<number, Message>,
+): LiveStreamSegment[] {
+  const toolMap = new Map<string, TurnToolItem>();
+  for (const tc of stream.toolCalls) {
+    toolMap.set(tc.toolCallId, toolCallEntryToTurnToolItem(tc, stream.runId));
+  }
+
+  const markers = stream.markers ?? [];
+  if (markers.length === 0) {
+    const chunks: TimelineRenderChunk[] = [];
+    if (stream.toolCalls.length > 0) {
+      chunks.push({
+        kind: 'tools',
+        items: stream.toolCalls.map((tc) => toolCallEntryToTurnToolItem(tc, stream.runId)),
+      });
+    }
+    if (stream.text.trim().length > 0) {
+      chunks.push({ kind: 'text', text: stream.text });
+    }
+    return [{ chunks }];
+  }
+
+  const segments: LiveStreamSegment[] = [];
+  let currentChunks: TimelineRenderChunk[] = [];
+  let pendingTools: TurnToolItem[] = [];
+  let pendingSteerMsg: Message | undefined;
+  let textCursor = 0;
+
+  const flushTools = (): void => {
+    if (pendingTools.length > 0) {
+      currentChunks.push({ kind: 'tools', items: pendingTools });
+      pendingTools = [];
+    }
+  };
+
+  const pushTextSlice = (upTo: number): void => {
+    const clamped = Math.max(textCursor, Math.min(stream.text.length, upTo));
+    if (clamped > textCursor) {
+      const slice = stream.text.slice(textCursor, clamped);
+      if (slice.trim().length > 0) {
+        flushTools();
+        currentChunks.push({ kind: 'text', text: slice });
+      }
+      textCursor = clamped;
+    }
+  };
+
+  const renderedToolIds = new Set<string>();
+  for (const marker of markers) {
+    pushTextSlice(marker.atTextOffset);
+    if (marker.kind === 'tool') {
+      const item = toolMap.get(marker.toolCallId);
+      if (item !== undefined) {
+        pendingTools.push(item);
+        renderedToolIds.add(marker.toolCallId);
+      }
+    } else if (marker.kind === 'steer') {
+      flushTools();
+      const steeredMsg = messageById.get(marker.messageId);
+      if (steeredMsg !== undefined) {
+        segments.push({
+          ...(pendingSteerMsg !== undefined ? { steeredMessage: pendingSteerMsg } : {}),
+          chunks: currentChunks,
+        });
+        currentChunks = [];
+        pendingSteerMsg = steeredMsg;
+      }
+    }
+  }
+
+  // Append any tool calls that were not referenced in markers
+  for (const tc of stream.toolCalls) {
+    if (!renderedToolIds.has(tc.toolCallId)) {
+      pendingTools.push(toolCallEntryToTurnToolItem(tc, stream.runId));
+    }
+  }
+  pushTextSlice(stream.text.length);
+  flushTools();
+
+  segments.push({
+    ...(pendingSteerMsg !== undefined ? { steeredMessage: pendingSteerMsg } : {}),
+    chunks: currentChunks,
+  });
+
+  return segments;
+}
+
+function TurnCopyButton({ text }: { readonly text: string }): ReactElement {
+  const [copied, setCopied] = useState(false);
+
+  function handleCopy(): void {
+    if (
+      typeof globalThis.navigator !== 'undefined' &&
+      globalThis.navigator.clipboard !== undefined &&
+      typeof globalThis.navigator.clipboard.writeText === 'function'
+    ) {
+      void globalThis.navigator.clipboard.writeText(text).then(
+        () => {
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1800);
+        },
+        () => {},
+      );
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      className="turn-hover-action"
+      aria-label={copied ? '已复制 Markdown' : '复制 Markdown'}
+      onClick={handleCopy}
+    >
+      {copied ? <Check size={14} strokeWidth={1.5} /> : <Copy size={14} strokeWidth={1.5} />}
+      <span>{copied ? '已复制' : '复制'}</span>
+    </button>
+  );
+}
+
 const AUTO_SCROLL_THRESHOLD_PX = 64;
 
 export function CenterEditorialStream({ className }: CenterEditorialStreamProps): ReactElement {
@@ -116,10 +286,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   const pendingPermissions = useAppStore((s) => s.pendingPermissions);
 
   const setComposerDraft = useAppStore((s) => s.setComposerDraft);
-  const setDiffPaneCollapsed = useAppStore((s) => s.setDiffPaneCollapsed);
   const setFocusedDiffFilePath = useAppStore((s) => s.setFocusedDiffFilePath);
-  const setSplitActivePane = useAppStore((s) => s.setSplitActivePane);
-  const setRightTab = useAppStore((s) => s.setRightTab);
   const setWorkspaceImportOpen = useAppStore((s) => s.setWorkspaceImportOpen);
   const openSettings = useAppStore((s) => s.openSettings);
   const resolvePermission = useAppStore((s) => s.resolvePermission);
@@ -134,6 +301,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   const setChannelDraft = useChatStore((s) => s.setChannelDraft);
   const clearChannelDraft = useChatStore((s) => s.clearChannelDraft);
   const liveStreamsByRunId = useChatStore((s) => s.liveStreamsByRunId);
+  const subtaskDriverRunMetaByRunId = useChatStore((s) => s.subtaskDriverRunMetaByRunId);
   const activeRunIdsByChannel = useChatStore((s) => s.activeRunIdsByChannel);
   const queuedCountByChannel = useChatStore((s) => s.queuedCountByChannel);
   const queuedItemsByChannel = useChatStore((s) => s.queuedItemsByChannel);
@@ -270,12 +438,12 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   const { channelLiveStreams, runningChannelStreamCount, activeSubtaskStreamCount } = useMemo(() => {
     if (activeChannel === null) {
       return {
-        channelLiveStreams: [],
+        channelLiveStreams: [] as RunStreamBuffer[],
         runningChannelStreamCount: 0,
         activeSubtaskStreamCount: 0,
       };
     }
-    const channelStreams = [];
+    const channelStreams: RunStreamBuffer[] = [];
     let runningCount = 0;
     let subtaskStreamCount = 0;
     for (const stream of Object.values(liveStreamsByRunId)) {
@@ -283,12 +451,18 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
         continue;
       }
       const isSubtaskStream =
-        stream.subtaskId !== undefined || stream.sessionId.startsWith('sub_');
-      if (stream.status === 'running') {
+        stream.subtaskId !== undefined ||
+        stream.sessionId.startsWith('sub_') ||
+        subtaskDriverRunMetaByRunId[stream.runId] !== undefined;
+      if (stream.status === 'running' || stream.status === 'completed_pending_persist') {
         if (isSubtaskStream) {
-          subtaskStreamCount += 1;
+          if (stream.status === 'running') {
+            subtaskStreamCount += 1;
+          }
         } else {
-          runningCount += 1;
+          if (stream.status === 'running') {
+            runningCount += 1;
+          }
           channelStreams.push(stream);
         }
         continue;
@@ -296,7 +470,9 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
       if (stream.status === 'failed' && !isSubtaskStream) {
         const superseded = messages.some(
           (m) =>
-            (m.senderType === 'user' && m.createdAt > stream.startedAt) ||
+            (m.senderType === 'user' &&
+              m.metadata.steered !== true &&
+              m.createdAt > stream.startedAt) ||
             (m.senderType === 'system' &&
               m.createdAt >= stream.startedAt &&
               /失败|中断|错误|异常|超时|不可用|failed|aborted|error/i.test(m.content)),
@@ -311,7 +487,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
       runningChannelStreamCount: runningCount,
       activeSubtaskStreamCount: subtaskStreamCount,
     };
-  }, [liveStreamsByRunId, activeChannel, messages]);
+  }, [liveStreamsByRunId, subtaskDriverRunMetaByRunId, activeChannel, messages]);
 
   const hasActiveChannelRun = activeRunIds.length > 0 || runningChannelStreamCount > 0;
 
@@ -449,7 +625,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   }, [activeChannel?.id, channelPendingPermissions]);
 
   const liveStreamSignature = channelLiveStreams
-    .map((s) => `${s.runId}:${s.text.length}:${s.thinking.length}:${s.toolCalls.length}`)
+    .map((s) => `${s.runId}:${s.text.length}:${s.thinking.length}:${s.toolCalls.length}:${s.markers?.length ?? 0}`)
     .join('|');
 
   useEffect(() => {
@@ -537,6 +713,14 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
         known.add(cf.path);
         known.add(cf.path.toLowerCase());
       }
+      for (const item of msg.metadata.timeline ?? []) {
+        if (item.kind === 'tool_call') {
+          for (const tp of item.targetPaths ?? []) {
+            known.add(tp);
+            known.add(tp.toLowerCase());
+          }
+        }
+      }
     }
     for (const stream of channelLiveStreams) {
       for (const inf of stream.inspectedFiles) {
@@ -547,9 +731,36 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
         known.add(ef);
         known.add(ef.toLowerCase());
       }
+      for (const tc of stream.toolCalls) {
+        const item = toolCallEntryToTurnToolItem(tc, stream.runId);
+        for (const tp of item.targetPaths ?? []) {
+          known.add(tp);
+          known.add(tp.toLowerCase());
+        }
+      }
     }
     return { knownFiles: known, knownTopLevelDirs: topDirs };
   }, [workspaceId, activeChannel?.id, rootEntriesByScope, scopedDiffsByKey, messages, channelLiveStreams]);
+
+  const messageById = useMemo(() => {
+    const map = new Map<number, Message>();
+    for (const msg of messages) {
+      map.set(msg.id, msg);
+    }
+    return map;
+  }, [messages]);
+
+  const steeredInlineMessageIds = useMemo(() => {
+    const ids = new Set<number>();
+    for (const stream of channelLiveStreams) {
+      for (const marker of stream.markers ?? []) {
+        if (marker.kind === 'steer' && messageById.has(marker.messageId)) {
+          ids.add(marker.messageId);
+        }
+      }
+    }
+    return ids;
+  }, [channelLiveStreams, messageById]);
 
   function handleOpenContentFile(rawPath: string): void {
     const chKey = activeChannel?.id ?? '__default__';
@@ -818,6 +1029,35 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     );
   }
 
+  const isGroupChannel = activeChannel.type === 'group';
+
+  function renderUserBubble(msg: Message): ReactElement {
+    return (
+      <article key={msg.id} className={resolveSenderClass('user')}>
+        <div className="turn-body">
+          <MarkdownView
+            content={msg.content}
+            workspaceId={workspaceId}
+            channelId={activeChannel!.id}
+            knownFiles={knownFiles}
+            knownTopLevelDirs={knownTopLevelDirs}
+            onOpenFilePath={handleOpenContentFile}
+          />
+        </div>
+        <div className="turn-hover-toolbar">
+          <TurnCopyButton text={msg.content} />
+          <time
+            className="muted mono"
+            dateTime={msg.createdAt}
+            title={formatFullTimestamp(msg.createdAt)}
+          >
+            {formatRelativeTime(msg.createdAt)}
+          </time>
+        </div>
+      </article>
+    );
+  }
+
   const showReadyToMergeBanner =
     activeChannel.type === 'planner' &&
     activePlannerPlan !== null &&
@@ -885,9 +1125,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
             <Button size="sm" onClick={() => setMembersModalOpen(true)}>
               <Users size={14} strokeWidth={1.5} />
               <span>成员 ({members.length})</span>
-              {groupStrategyLabel ? (
-                <Badge>{groupStrategyLabel}</Badge>
-              ) : null}
+              {groupStrategyLabel ? <Badge>{groupStrategyLabel}</Badge> : null}
             </Button>
           ) : null}
           <Button
@@ -990,6 +1228,13 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
             ) : null}
 
             {messages.map((msg, msgIndex) => {
+              if (steeredInlineMessageIds.has(msg.id)) {
+                return null;
+              }
+              if (msg.senderType === 'user') {
+                return renderUserBubble(msg);
+              }
+
               const agent =
                 msg.senderType === 'agent' && msg.senderAgentId !== null
                   ? rosterMap.get(msg.senderAgentId)
@@ -1006,9 +1251,9 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                   ? `${persistedThinking}\n\n${parsed.thinking}`
                   : (persistedThinking ?? parsed.thinking);
               const inspectedFiles = msg.metadata.inspectedFiles ?? [];
-              const traceSteps: readonly WorkTraceStep[] = (msg.metadata.workTraceSteps ?? []).map(
-                (s) => ({ kind: s.kind, text: s.text, status: 'finished' }),
-              );
+              const traceSteps: readonly LegacyWorkTraceStep[] = (
+                msg.metadata.workTraceSteps ?? []
+              ).map((s) => ({ kind: s.kind, text: s.text, status: 'finished' }));
               const changedFiles: readonly ChangedFileItem[] = (msg.metadata.changedFiles ?? []).map(
                 (f) => ({
                   path: f.path,
@@ -1023,6 +1268,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                   /失败|中断|错误|异常|超时|不可用|failed|aborted|error/i.test(msg.content)) ||
                 (msg.metadata as Readonly<Record<string, unknown>>)['isError'] === true ||
                 (msg.metadata as Readonly<Record<string, unknown>>)['failed'] === true;
+
               let prevUserMessage: Message | null = null;
               if (isFailureCard) {
                 for (let idx = msgIndex - 1; idx >= 0; idx -= 1) {
@@ -1034,26 +1280,26 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                 }
               }
 
+              const timeline = msg.metadata.timeline;
+              const hasTimeline = timeline !== undefined && timeline.length > 0;
+              const timelineChunks = hasTimeline
+                ? groupPersistedTimeline(timeline, msg.metadata.runId, msg.id)
+                : [];
+              const hasToolCalls = hasTimeline
+                ? timeline.some((t) => t.kind === 'tool_call')
+                : traceSteps.length > 0 || inspectedFiles.length > 0;
+              const bodyMarkdown = parsed.body || msg.content;
+              const modelLabel = [msg.metadata.adapterId, msg.metadata.model, msg.metadata.effort]
+                .filter(Boolean)
+                .join(' · ');
+
               return (
                 <article key={msg.id} className={resolveSenderClass(msg.senderType)}>
-                  {msg.senderType !== 'user' ? (
+                  {msg.senderType === 'system' ? (
                     <div className="turn-header">
                       <span className="turn-author">
-                        {msg.senderType === 'system' ? (
-                          <>
-                            <ShieldAlert size={14} strokeWidth={1.5} />
-                            <span>系统通知</span>
-                          </>
-                        ) : (
-                          <>
-                            <span>{agent?.displayName ?? msg.senderAgentId ?? '智能体'}</span>
-                            <span className="turn-meta mono">
-                              {[msg.metadata.adapterId, msg.metadata.model, msg.metadata.effort]
-                                .filter(Boolean)
-                                .join(' · ')}
-                            </span>
-                          </>
-                        )}
+                        <ShieldAlert size={14} strokeWidth={1.5} />
+                        <span>系统通知</span>
                       </span>
                       <time
                         className="muted mono text-xs"
@@ -1063,27 +1309,90 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                         {formatRelativeTime(msg.createdAt)}
                       </time>
                     </div>
+                  ) : isGroupChannel ? (
+                    <div className="turn-header turn-header--group">
+                      <span className="turn-author">
+                        {agent?.displayName ?? msg.senderAgentId ?? '智能体'}
+                      </span>
+                    </div>
                   ) : null}
 
-                  <WorkTrace
-                    turnKey={`msg-${msg.id}`}
-                    hasError={isFailureCard}
-                    steps={traceSteps}
-                    thinkingText={thinkingText}
-                    inspectedFiles={inspectedFiles}
-                    onSelectInspectedFile={handleOpenContentFile}
-                  />
-
-                  <div className="turn-body">
-                    <MarkdownView
-                      content={parsed.body || msg.content}
-                      workspaceId={workspaceId}
-                      channelId={activeChannel.id}
-                      knownFiles={knownFiles}
-                      knownTopLevelDirs={knownTopLevelDirs}
-                      onOpenFilePath={handleOpenContentFile}
+                  {msg.senderType !== 'system' ? (
+                    <TurnThinkingHeader
+                      turnKey={`msg-${msg.id}`}
+                      isRunning={false}
+                      hasToolCalls={hasToolCalls}
+                      thinkingText={thinkingText}
+                      durationMs={msg.metadata.durationMs}
                     />
-                  </div>
+                  ) : null}
+
+                  {hasTimeline ? (
+                    timelineChunks.map((chunk, chunkIdx) =>
+                      chunk.kind === 'text' ? (
+                        <div key={`tl-txt-${chunkIdx}`} className="turn-body">
+                          <MarkdownView
+                            content={chunk.text}
+                            workspaceId={workspaceId}
+                            channelId={activeChannel.id}
+                            subtaskId={msg.metadata.subtaskId}
+                            runId={msg.metadata.runId}
+                            knownFiles={knownFiles}
+                            knownTopLevelDirs={knownTopLevelDirs}
+                            onOpenFilePath={handleOpenContentFile}
+                          />
+                        </div>
+                      ) : (
+                        <TurnToolGroup
+                          key={`tl-tools-${chunkIdx}`}
+                          turnKey={`msg-${msg.id}-tg-${chunkIdx}`}
+                          items={chunk.items}
+                          isRunning={false}
+                          hasError={isFailureCard}
+                          channelId={activeChannel.id}
+                          workspaceId={workspaceId}
+                          effectiveRoot={channelEffectiveRoot}
+                          subtaskId={msg.metadata.subtaskId}
+                          runId={msg.metadata.runId}
+                          messageId={msg.id}
+                          onOpenFilePath={handleOpenContentFile}
+                        />
+                      ),
+                    )
+                  ) : (
+                    <>
+                      {traceSteps.length > 0 || inspectedFiles.length > 0 ? (
+                        <TurnToolGroup
+                          turnKey={`msg-${msg.id}`}
+                          legacySteps={traceSteps}
+                          inspectedFiles={inspectedFiles}
+                          isRunning={false}
+                          hasError={isFailureCard}
+                          channelId={activeChannel.id}
+                          workspaceId={workspaceId}
+                          effectiveRoot={channelEffectiveRoot}
+                          subtaskId={msg.metadata.subtaskId}
+                          runId={msg.metadata.runId}
+                          messageId={msg.id}
+                          onOpenFilePath={handleOpenContentFile}
+                        />
+                      ) : null}
+                      {msg.metadata.toolOnlyTurn !== true ? (
+                        <div className="turn-body">
+                          <MarkdownView
+                            content={bodyMarkdown}
+                            workspaceId={workspaceId}
+                            channelId={activeChannel.id}
+                            subtaskId={msg.metadata.subtaskId}
+                            runId={msg.metadata.runId}
+                            knownFiles={knownFiles}
+                            knownTopLevelDirs={knownTopLevelDirs}
+                            onOpenFilePath={handleOpenContentFile}
+                          />
+                        </div>
+                      ) : null}
+                    </>
+                  )}
 
                   {isFailureCard && prevUserMessage !== null ? (
                     <div className="row-end">
@@ -1113,159 +1422,205 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                       focusedPath={focusedDiffFilePath}
                       onSelectFile={handleFocusDiffFile}
                     />
-                  ) : inspectedFiles.length > 0 ? (
-                    <div className="changed-files-strip inspected-files-bar">
-                      <div className="changed-files-head">
-                        <span>只读查看 {inspectedFiles.length} 个文件</span>
-                      </div>
-                      <div className="changed-files-list">
-                        {inspectedFiles.map((filePath) => (
-                          <button
-                            key={filePath}
-                            type="button"
-                            className={`changed-file-row inspected-file-row${focusedDiffFilePath === filePath ? ' is-focused' : ''}`}
-                            onClick={() => handleOpenContentFile(filePath)}
-                          >
-                            <span className="changed-file-path">
-                              <span className="file-basename mono">{filePath}</span>
-                            </span>
-                            <span className="changed-file-badge">只读</span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
                   ) : null}
 
-                  {msg.senderType === 'user' ? (
-                    <div className="row-end">
-                      <time
-                        className="muted mono text-xs"
-                        style={{ opacity: 0.78 }}
-                        dateTime={msg.createdAt}
-                        title={formatFullTimestamp(msg.createdAt)}
-                      >
-                        {formatRelativeTime(msg.createdAt)}
-                      </time>
-                    </div>
-                  ) : null}
+                  <div className="turn-hover-toolbar">
+                    <TurnCopyButton text={bodyMarkdown} />
+                    <time
+                      className="muted mono"
+                      dateTime={msg.createdAt}
+                      title={formatFullTimestamp(msg.createdAt)}
+                    >
+                      {formatRelativeTime(msg.createdAt)}
+                    </time>
+                    {modelLabel ? <span className="turn-meta mono">{modelLabel}</span> : null}
+                  </div>
                 </article>
               );
             })}
 
             {channelLiveStreams.map((stream) => {
-              const liveSteps: WorkTraceStep[] = stream.toolCalls.map((tc) => ({
-                kind: tc.category,
-                text: `${tc.toolName}${tc.status === 'running' ? ' …' : ''}`,
-                status: tc.status,
-                isError: tc.isError,
-              }));
-              const latestStep = liveSteps[liveSteps.length - 1];
-              const liveLine =
-                latestStep !== undefined
-                  ? `${latestStep.kind}: ${latestStep.text}`
-                  : stream.thinking.length > 0
-                    ? stream.thinking.split('\n').pop() ?? '思考中…'
-                    : undefined;
+              const streamPhase =
+                stream.status === 'failed'
+                  ? 'failed'
+                  : stream.status === 'completed_pending_persist'
+                    ? 'settling'
+                    : 'running';
+              const phaseLabel =
+                streamPhase === 'failed'
+                  ? '执行失败'
+                  : streamPhase === 'settling'
+                    ? '正在保存'
+                    : '生成中';
+              const dotClass =
+                streamPhase === 'failed'
+                  ? 'status-dot--err'
+                  : streamPhase === 'settling'
+                    ? 'status-dot--idle'
+                    : 'status-dot--run status-dot--pulse';
+
+              const segments = buildLiveStreamSegments(stream, messageById);
+              const showSettleWarning =
+                stream.status === 'failed' &&
+                (stream.failureReason === 'not_persisted' || stream.text.length > 0) &&
+                Boolean(stream.errorMessage);
+              const finishedMs =
+                stream.finishedAt !== null
+                  ? Math.max(0, Date.parse(stream.finishedAt) - Date.parse(stream.startedAt))
+                  : undefined;
+
+              let latestUserMsg: Message | null = null;
+              if (stream.status === 'failed') {
+                for (let idx = messages.length - 1; idx >= 0; idx -= 1) {
+                  const candidate = messages[idx];
+                  if (candidate?.senderType === 'user') {
+                    latestUserMsg = candidate;
+                    break;
+                  }
+                }
+              }
 
               return (
-                <article
-                  key={stream.runId}
-                  className="turn-entry"
-                  aria-label={`实时输出流 ${stream.runId}`}
-                >
-                  <div className="turn-header">
-                    <span className="turn-author">
-                      <span
-                        className={`status-dot ${stream.status === 'failed' ? 'status-dot--err' : 'status-dot--run status-dot--pulse'}`}
-                      />
-                      <span>{stream.status === 'failed' ? '执行失败' : '生成中'}</span>
-                      {stream.adapterId ? (
-                        <span className="turn-meta mono">{stream.adapterId}</span>
-                      ) : null}
-                    </span>
-                    <time
-                      className="muted mono text-xs"
-                      dateTime={stream.startedAt}
-                      title={formatFullTimestamp(stream.startedAt)}
-                    >
-                      {formatRelativeTime(stream.startedAt)}
-                    </time>
-                  </div>
-
-                  <WorkTrace
-                    turnKey={`run-${stream.runId}`}
-                    isRunning={stream.status === 'running'}
-                    hasError={stream.status === 'failed'}
-                    hasPendingPermission={channelPendingPermissions.length > 0}
-                    liveLine={liveLine}
-                    steps={liveSteps}
-                    thinkingText={stream.thinking.length > 0 ? stream.thinking : null}
-                    inspectedFiles={stream.inspectedFiles}
-                    editedFiles={stream.editedFiles ?? []}
-                    onSelectInspectedFile={handleOpenContentFile}
-                    onSelectEditedFile={handleFocusDiffFile}
-                  />
-
-                  {stream.text.length > 0 ? (
-                    <div className="turn-body">
-                      <MarkdownView
-                        content={stream.text}
-                        workspaceId={workspaceId}
-                        channelId={activeChannel.id}
-                        knownFiles={knownFiles}
-                        knownTopLevelDirs={knownTopLevelDirs}
-                        onOpenFilePath={handleOpenContentFile}
-                      />
-                    </div>
-                  ) : stream.status === 'failed' ? (
-                    <div className="turn-body">
-                      <p className="text-danger">
-                        {stream.errorMessage ?? '本轮执行失败，请重试。'}
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="skeleton-block" aria-label="智能体正在生成响应">
-                      <div className="skeleton-line" style={{ width: '92%' }} />
-                      <div className="skeleton-line" style={{ width: '76%' }} />
-                      <div className="skeleton-line" style={{ width: '54%' }} />
-                    </div>
-                  )}
-
-                  {stream.status === 'failed' ? (() => {
-                    let latestUserMsg: Message | null = null;
-                    for (let idx = messages.length - 1; idx >= 0; idx -= 1) {
-                      const candidate = messages[idx];
-                      if (candidate?.senderType === 'user') {
-                        latestUserMsg = candidate;
-                        break;
-                      }
-                    }
-                    if (latestUserMsg === null) {
-                      return null;
-                    }
+                <Fragment key={stream.runId}>
+                  {segments.map((seg, segIdx) => {
+                    const isFirst = segIdx === 0;
+                    const isLast = segIdx === segments.length - 1;
                     return (
-                      <div className="row-end">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          disabled={composerSubmitting || hasActiveChannelRun}
-                          onClick={() => {
-                            if (latestUserMsg !== null) {
-                              void handleSendRegular(
-                                latestUserMsg.content,
-                                latestUserMsg.metadata.mentionedAgentIds ?? [],
-                                latestUserMsg.metadata.mentionedSkillIds ?? [],
-                              );
-                            }
-                          }}
+                      <Fragment key={`${stream.runId}-seg-${segIdx}`}>
+                        {seg.steeredMessage !== undefined
+                          ? renderUserBubble(seg.steeredMessage)
+                          : null}
+
+                        <article
+                          className="turn-entry"
+                          data-stream-phase={streamPhase}
+                          aria-label={
+                            isFirst
+                              ? `实时输出流 ${stream.runId}`
+                              : `实时输出流 ${stream.runId} 续段 ${segIdx}`
+                          }
                         >
-                          <RotateCcw size={14} strokeWidth={1.5} />
-                          <span>重试</span>
-                        </Button>
-                      </div>
+                          {isFirst ? (
+                            <>
+                              {isGroupChannel ? (
+                                <div className="turn-header turn-header--group">
+                                  <span className="turn-author">
+                                    <span className={`status-dot ${dotClass}`} />
+                                    <span>{phaseLabel}</span>
+                                    {stream.adapterId ? (
+                                      <span className="turn-meta mono">{stream.adapterId}</span>
+                                    ) : null}
+                                  </span>
+                                </div>
+                              ) : (
+                                <div className="row-sm text-xs muted">
+                                  <span className={`status-dot ${dotClass}`} />
+                                  <span>{phaseLabel}</span>
+                                  {stream.adapterId ? (
+                                    <span className="turn-meta mono">{stream.adapterId}</span>
+                                  ) : null}
+                                </div>
+                              )}
+
+                              <TurnThinkingHeader
+                                turnKey={`run-${stream.runId}`}
+                                isRunning={stream.status === 'running'}
+                                hasToolCalls={stream.toolCalls.length > 0}
+                                thinkingText={
+                                  stream.thinking.length > 0 ? stream.thinking : null
+                                }
+                                startedAt={stream.startedAt}
+                                durationMs={finishedMs}
+                              />
+
+                              {showSettleWarning ? (
+                                <div className="stream-settle-warning" role="alert">
+                                  {stream.errorMessage}
+                                </div>
+                              ) : null}
+                            </>
+                          ) : null}
+
+                          {seg.chunks.map((chunk, chunkIdx) =>
+                            chunk.kind === 'text' ? (
+                              <div key={`live-txt-${segIdx}-${chunkIdx}`} className="turn-body">
+                                <MarkdownView
+                                  content={chunk.text}
+                                  workspaceId={workspaceId}
+                                  channelId={activeChannel.id}
+                                  subtaskId={stream.subtaskId}
+                                  runId={stream.runId}
+                                  isStreaming={stream.status === 'running'}
+                                  knownFiles={knownFiles}
+                                  knownTopLevelDirs={knownTopLevelDirs}
+                                  onOpenFilePath={handleOpenContentFile}
+                                />
+                              </div>
+                            ) : (
+                              <TurnToolGroup
+                                key={`live-tools-${segIdx}-${chunkIdx}`}
+                                turnKey={`run-${stream.runId}-s${segIdx}-tg${chunkIdx}`}
+                                items={chunk.items}
+                                isRunning={stream.status === 'running'}
+                                hasError={stream.status === 'failed'}
+                                hasPendingPermission={channelPendingPermissions.length > 0}
+                                channelId={activeChannel.id}
+                                workspaceId={workspaceId}
+                                effectiveRoot={channelEffectiveRoot}
+                                subtaskId={stream.subtaskId}
+                                runId={stream.runId}
+                                onOpenFilePath={handleOpenContentFile}
+                              />
+                            ),
+                          )}
+
+                          {isLast && seg.chunks.length === 0 ? (
+                            stream.status === 'failed' ? (
+                              <div className="turn-body">
+                                <p className="text-danger">
+                                  {stream.errorMessage ?? '本轮执行失败，请重试。'}
+                                </p>
+                              </div>
+                            ) : stream.status === 'running' ? (
+                              <div className="skeleton-block" aria-label="智能体正在生成响应">
+                                <div className="skeleton-line" style={{ width: '92%' }} />
+                                <div className="skeleton-line" style={{ width: '76%' }} />
+                                <div className="skeleton-line" style={{ width: '54%' }} />
+                              </div>
+                            ) : null
+                          ) : null}
+
+                          {isLast && stream.status === 'failed' ? (
+                            <div className="row-end">
+                              {stream.text.length > 0 ? (
+                                <TurnCopyButton text={stream.text} />
+                              ) : null}
+                              {latestUserMsg !== null ? (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  disabled={composerSubmitting || hasActiveChannelRun}
+                                  onClick={() => {
+                                    if (latestUserMsg !== null) {
+                                      void handleSendRegular(
+                                        latestUserMsg.content,
+                                        latestUserMsg.metadata.mentionedAgentIds ?? [],
+                                        latestUserMsg.metadata.mentionedSkillIds ?? [],
+                                      );
+                                    }
+                                  }}
+                                >
+                                  <RotateCcw size={14} strokeWidth={1.5} />
+                                  <span>重试</span>
+                                </Button>
+                              ) : null}
+                            </div>
+                          ) : null}
+                        </article>
+                      </Fragment>
                     );
-                  })() : null}
-                </article>
+                  })}
+                </Fragment>
               );
             })}
 

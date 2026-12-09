@@ -18,6 +18,7 @@ import {
   NonNegativeSafeIntSchema,
   PositiveSafeIntSchema,
 } from '../domain/primitives.js';
+import { BooleanQueryParamSchema } from './plans.js';
 
 const OptionalV4ChannelFields = {
   pinned: z.boolean().optional(),
@@ -181,6 +182,7 @@ export const ListChannelMessagesQuerySchema = z.object({
   limit: PositiveIntQueryParamSchema.pipe(
     z.number().int().safe().min(1).max(MAX_CHANNEL_MESSAGES_LIMIT),
   ).optional(),
+  includeTimelineOutput: BooleanQueryParamSchema.optional(),
 });
 export type ListChannelMessagesQuery = z.infer<typeof ListChannelMessagesQuerySchema>;
 export type ListChannelMessagesQueryInput = z.input<typeof ListChannelMessagesQuerySchema>;

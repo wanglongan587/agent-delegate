@@ -270,14 +270,24 @@ export function App(): ReactElement {
             ? state.scopedDiffsByKey[makeScopedDiffKey(wsId, 'working_tree', chId)]
             : undefined;
         const hasChanges = Array.isArray(cached?.files) && cached.files.length > 0;
+        const wb = useWorkbenchStore.getState();
+        const hasOpenWorkbenchTabs =
+          chId !== null && wb.getChannelState(chId).tabs.length > 0;
+        const canToggleRightPane =
+          !state.diffPaneCollapsed ||
+          hasOpenWorkbenchTabs ||
+          (ws !== undefined && ws.kind !== 'virtual' && hasChanges);
         if (
           state.activeView === 'workspaces' &&
           ws !== undefined &&
-          ws.kind !== 'virtual' &&
-          (!state.diffPaneCollapsed || hasChanges)
+          canToggleRightPane
         ) {
           event.preventDefault();
-          setDiffPaneCollapsed(!state.diffPaneCollapsed);
+          const nextOpen = state.diffPaneCollapsed;
+          setDiffPaneCollapsed(!nextOpen);
+          if (chId !== null) {
+            wb.setChannelOpen(chId, nextOpen);
+          }
         }
       } else if (key === '1') {
         event.preventDefault();
@@ -407,8 +417,11 @@ export function App(): ReactElement {
     const activeChannel = channels.find((c) => c.id === selectedChannelId);
     if (activeChannel === undefined) {
       lastChannelIdRef.current = null;
-      setWorkbenchMaximized(false);
+      const wb = useWorkbenchStore.getState();
+      wb.setWorkbenchMaximized(false);
+      wb.setQuickOpenPopoverOpen(false);
       setDiffPaneCollapsed(true);
+      setSplitActivePane('stream');
       return;
     }
 
@@ -419,6 +432,9 @@ export function App(): ReactElement {
       wb.setQuickOpenPopoverOpen(false);
       const savedOpen = wb.getChannelState(activeChannel.id).open;
       setDiffPaneCollapsed(!savedOpen);
+      if (!savedOpen) {
+        setSplitActivePane('stream');
+      }
     }
 
     if (
@@ -441,6 +457,7 @@ export function App(): ReactElement {
     selectedChannelId,
     selectedPlanId,
     setDiffPaneCollapsed,
+    setSplitActivePane,
     selectPlan,
     pushNotification,
   ]);

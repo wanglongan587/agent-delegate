@@ -9,6 +9,7 @@ import {
   EntityIdSchema,
   IsoTimestampSchema,
   NonEmptyStringSchema,
+  NonNegativeSafeIntSchema,
   PositiveSafeIntSchema,
   RelativeAllowPathSchema,
   SafeNativeSessionIdSchema,
@@ -84,3 +85,16 @@ export const AbortDriverRunResponseSchema = z.object({
   status: DriverRunStatusSchema,
 });
 export type AbortDriverRunResponse = z.infer<typeof AbortDriverRunResponseSchema>;
+
+/** `GET /api/driver-runs/:runId/tool-calls/:toolCallId/output` -> `200` response body. */
+export const ToolCallFullOutputResponseSchema = z.object({
+  runId: NonEmptyStringSchema,
+  toolCallId: NonEmptyStringSchema,
+  output: z.string(),
+  outputBytes: NonNegativeSafeIntSchema,
+  truncated: z.boolean(),
+  toolName: NonEmptyStringSchema.optional(),
+  command: z.string().optional(),
+  isError: z.boolean().optional(),
+});
+export type ToolCallFullOutputResponse = z.infer<typeof ToolCallFullOutputResponseSchema>;

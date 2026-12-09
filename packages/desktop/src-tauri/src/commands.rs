@@ -50,18 +50,34 @@ pub fn open_external_editor(
         _ => return Err(format!("Unsupported external editor: {}", editor)),
     };
 
-    let canonical = std::fs::canonicalize(&target_path)
-        .map_err(|err| format!("Failed to resolve target path '{}': {}", target_path, err))?;
-    if !canonical.exists() {
-        return Err(format!("Target path does not exist: {}", canonical.display()));
-    }
+    let canonical = canonicalize_editor_target(&target_path)?;
 
     let clean_target = strip_windows_verbatim_prefix(&canonical);
     validate_safe_arg(&clean_target, "target path")?;
 
-    let args = build_editor_args(&clean_target, canonical.is_file(), line, column);
+    let args = build_editor_args(exe_stem, &clean_target, canonical.is_file(), line, column);
     let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
     spawn_whitelisted_editor(exe_stem, &arg_refs)
+}
+
+fn canonicalize_editor_target(target_path: &str) -> Result<PathBuf, String> {
+    let canonical = std::fs::canonicalize(target_path).map_err(|err| {
+        if err.kind() == std::io::ErrorKind::NotFound {
+            format!(
+                "TARGET_NOT_FOUND: Target path '{}' does not exist: {}",
+                target_path, err
+            )
+        } else {
+            format!("Failed to resolve target path '{}': {}", target_path, err)
+        }
+    })?;
+    if !canonical.exists() {
+        return Err(format!(
+            "TARGET_NOT_FOUND: Target path does not exist: {}",
+            canonical.display()
+        ));
+    }
+    Ok(canonical)
 }
 
 #[tauri::command]
@@ -121,7 +137,7 @@ fn validate_safe_arg(value: &str, label: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Validates an argument that will ALWAYS be wrapped in double quotes for `cmd.exe /d /s /c`.
+/// Validates an argument that will ALWAYS be wrapped in double quotes for `cmd.exe /d /v:off /s /c`.
 /// Parentheses `(` and `)` are safe literal characters inside double quotes (needed for
 /// `C:\Program Files (x86)\...` and Next.js route groups like `app/(auth)/page.tsx`).
 fn validate_safe_cmd_arg(value: &str, label: &str) -> Result<(), String> {
@@ -140,23 +156,32 @@ fn validate_safe_cmd_arg(value: &str, label: &str) -> Result<(), String> {
 }
 
 fn build_editor_args(
+    exe_stem: &str,
     clean_target: &str,
     is_file: bool,
     line: Option<u32>,
     column: Option<u32>,
 ) -> Vec<String> {
-    if is_file {
-        if let Some(line_no) = line {
-            let safe_line = line_no.max(1);
-            let safe_col = column.unwrap_or(1).max(1);
-            return vec![
-                "--goto".to_string(),
-                format!("{}:{}:{}", clean_target, safe_line, safe_col),
-            ];
+    match exe_stem {
+        "code" | "cursor" => {
+            if is_file {
+                if let Some(line_no) = line {
+                    let safe_line = line_no.max(1);
+                    let safe_col = column.unwrap_or(1).max(1);
+                    return vec![
+                        "--goto".to_string(),
+                        format!("{}:{}:{}", clean_target, safe_line, safe_col),
+                    ];
+                }
+            }
+            vec![clean_target.to_string()]
         }
+        "agy" | _ => vec![clean_target.to_string()],
     }
-    vec![clean_target.to_string()]
 }
+
+#[cfg(any(windows, test))]
+const WINDOWS_CMD_WRAPPER_FLAGS: [&str; 4] = ["/d", "/v:off", "/s", "/c"];
 
 #[cfg(any(windows, test))]
 fn build_windows_cmd_raw_args(cmd_path: &str, args: &[&str]) -> Result<String, String> {
@@ -210,7 +235,7 @@ fn spawn_whitelisted_editor(exe_stem: &str, args: &[&str]) -> Result<(), String>
                 .map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from("cmd.exe"));
             Command::new(comspec)
-                .args(["/d", "/s", "/c"])
+                .args(WINDOWS_CMD_WRAPPER_FLAGS)
                 .raw_arg(&raw_cmdline)
                 .creation_flags(CREATE_NO_WINDOW)
                 .stdin(Stdio::null())
@@ -305,7 +330,8 @@ fn spawn_file_explorer(canonical: &Path, clean_target: &str) -> Result<(), Strin
 mod tests {
     use super::{
         build_editor_args, build_windows_cmd_raw_args, build_windows_explorer_select_raw_arg,
-        strip_windows_verbatim_prefix, validate_safe_cmd_arg,
+        canonicalize_editor_target, strip_windows_verbatim_prefix, validate_safe_cmd_arg,
+        WINDOWS_CMD_WRAPPER_FLAGS,
     };
     use std::path::Path;
 
@@ -363,13 +389,19 @@ mod tests {
 
     #[test]
     fn build_editor_args_and_windows_cmd_raw_args_support_goto_and_parentheses() {
-        let goto_args = build_editor_args(r"D:\project\app\(auth)\page.tsx", true, Some(42), None);
+        let goto_args = build_editor_args(
+            "code",
+            r"D:\project\app\(auth)\page.tsx",
+            true,
+            Some(42),
+            None,
+        );
         assert_eq!(
             goto_args,
             vec!["--goto", r"D:\project\app\(auth)\page.tsx:42:1"]
         );
 
-        let dir_args = build_editor_args(r"D:\project\my repo", false, Some(10), Some(5));
+        let dir_args = build_editor_args("code", r"D:\project\my repo", false, Some(10), Some(5));
         assert_eq!(dir_args, vec![r"D:\project\my repo"]);
 
         let raw = build_windows_cmd_raw_args(
@@ -400,5 +432,49 @@ mod tests {
             .expect("valid path");
         assert_eq!(raw, r#"/select,"D:\project\my repo\app (1)\README.md""#);
         assert!(build_windows_explorer_select_raw_arg("D:\\bad\"quote").is_err());
+    }
+
+    #[test]
+    fn build_editor_args_dispatches_agy_without_goto_and_preserves_cursor_goto() {
+        let agy_file = build_editor_args(
+            "agy",
+            r"D:\project\app\(auth)\page.tsx",
+            true,
+            Some(42),
+            Some(7),
+        );
+        assert_eq!(agy_file, vec![r"D:\project\app\(auth)\page.tsx"]);
+
+        let cursor_file = build_editor_args(
+            "cursor",
+            r"D:\project\app\(auth)\page.tsx",
+            true,
+            Some(42),
+            Some(7),
+        );
+        assert_eq!(
+            cursor_file,
+            vec!["--goto", r"D:\project\app\(auth)\page.tsx:42:7"]
+        );
+    }
+
+    #[test]
+    fn windows_cmd_wrapper_flags_disable_delayed_expansion() {
+        assert_eq!(WINDOWS_CMD_WRAPPER_FLAGS, ["/d", "/v:off", "/s", "/c"]);
+    }
+
+    #[test]
+    fn canonicalize_editor_target_prefixes_target_not_found_for_missing_path() {
+        let missing = format!(
+            "{}/definitely_missing_target_{}",
+            std::env::temp_dir().display(),
+            std::process::id()
+        );
+        let err = canonicalize_editor_target(&missing).expect_err("missing path must fail");
+        assert!(
+            err.starts_with("TARGET_NOT_FOUND:"),
+            "expected TARGET_NOT_FOUND prefix, got: {}",
+            err
+        );
     }
 }

@@ -523,12 +523,13 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
   // time, so only LIVE session MCP tokens and LIVE opencode serve passwords are listed. The daemon
   // token is always first. `DaemonServer` itself must not import `drivers/**`; this is the one
   // composition point where all three owners exist.
-  ctx.server.setSecretSource(() => [
+  const getSecrets = (): readonly (string | undefined)[] => [
     ctx.daemonToken,
     ...mcpServer.listActiveSessionTokens(),
     ...processLiveSecrets.list(),
     ...l2Secrets,
-  ]);
+  ];
+  ctx.server.setSecretSource(getSecrets);
 
   const registry = new DriverRegistry();
   const homeOpt = userHomeDir !== undefined ? { userHomeDir } : {};
@@ -875,13 +876,24 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     channelsRepo: ctx.store.repos.channels,
     messagesRepo: ctx.store.repos.messages,
     executionPlansRepo: ctx.store.repos.executionPlans,
+    subtasksRepo: ctx.store.repos.subtasks,
+    subtaskRunsRepo: ctx.store.repos.subtaskRuns,
     worktreeSnapshotsRepo: ctx.store.repos.worktreeSnapshots,
     worktreeManager,
     diffRevert,
     getActiveReferencedPaths: (input) => runs.getActiveReferencedPaths(input),
     ...(ctx.userHomeDir !== undefined ? { userHomeDir: ctx.userHomeDir } : {}),
   });
-  orchestrator.setGetLastTurnChangedFiles(async ({ workspaceId, channelId, roleCode }) => {
+  const getLastTurnChangedFiles = async ({
+    workspaceId,
+    channelId,
+    roleCode,
+  }: {
+    readonly workspaceId: string;
+    readonly channelId: string;
+    readonly runId: string;
+    readonly roleCode: string | null;
+  }): Promise<readonly MessageChangedFileRef[]> => {
     const diff = await diffRevert.getScopedDiff(workspaceId, {
       scope: 'last_turn',
       channelId,
@@ -901,7 +913,8 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
         ...(roleCode ? { roleCode } : {}),
       }),
     );
-  });
+  };
+  orchestrator.setGetLastTurnChangedFiles(getLastTurnChangedFiles);
   const unsubscribeWorktreeCleaned = ctx.eventBus.addListener((envelope) => {
     if (!ctx.store.isOpen || envelope.event_type !== 'worktree.cleaned') {
       return;
@@ -954,6 +967,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     driverRunService: runs,
     statePaths: ctx.paths,
     isStoreOpen: () => ctx.store.isOpen,
+    getLastTurnChangedFiles,
   });
   const l1EnvConfig = resolveL1ConfigFromEnv(env);
   const groupRouter = new GroupRouter({
@@ -1124,6 +1138,10 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     quotaClient,
     getLatestSeqId: () => ctx.eventBus.getLatestSeqId(),
     getActivePlanRunsCount: () => orchestrator.getActiveRunSummary().activeTotalRuns,
+    eventsLogRepo: ctx.store.repos.eventsLog,
+    messagesRepo: ctx.store.repos.messages,
+    processRunsRepo: ctx.store.repos.processRuns,
+    secretSource: getSecrets,
   })) {
     ctx.server.registerRoute(route);
   }

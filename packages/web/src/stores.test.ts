@@ -1086,6 +1086,84 @@ describe('Zustand stores (app-store, chat-store, plan-store)', () => {
     const stream = chatStore.getState().liveStreamsByRunId['run_stream_1'];
     assert.equal(stream?.text, 'Streaming response');
     assert.deepEqual(stream?.inspectedFiles, ['packages/web/src/index.ts']);
+    assert.deepEqual(stream?.markers, [{ kind: 'tool', atTextOffset: 0, toolCallId: 'tc_1' }]);
+
+    // Subsequent tool_call_updated merges input & inputTruncated and updates inspectedFiles/editedFiles
+    chatStore.getState().handleDomainEvent(
+      makeEnvelope(
+        22,
+        'agent.tool_call_started',
+        {
+          type: 'tool_call_started',
+          runId: 'run_stream_1',
+          sessionId: 'sess_1',
+          timestamp: '2026-11-30T00:00:04.000Z',
+          toolCallId: 'tc_2',
+          toolName: 'edit_file',
+          category: 'edit',
+          input: {},
+        },
+        { channelId: 'ch_group', runId: 'run_stream_1' },
+      ),
+    );
+    chatStore.getState().handleDomainEvent(
+      makeEnvelope(
+        23,
+        'agent.tool_call_updated',
+        {
+          type: 'tool_call_updated',
+          runId: 'run_stream_1',
+          sessionId: 'sess_1',
+          timestamp: '2026-11-30T00:00:05.000Z',
+          toolCallId: 'tc_2',
+          category: 'edit',
+          input: { filePath: 'packages/web/src/edited.ts' },
+          inputTruncated: true,
+        },
+        { channelId: 'ch_group', runId: 'run_stream_1' },
+      ),
+    );
+
+    const updatedStream = chatStore.getState().liveStreamsByRunId['run_stream_1'];
+    assert.deepEqual(updatedStream?.editedFiles, ['packages/web/src/edited.ts']);
+    assert.equal(updatedStream?.toolCalls[1]?.inputTruncated, true);
+    assert.equal(updatedStream?.markers?.length, 2);
+
+    // message.created before turn_completed settles without leaving completed_pending_persist
+    chatStore.getState().handleDomainEvent(
+      makeEnvelope(
+        24,
+        'message.created',
+        {
+          message: {
+            id: 201,
+            channelId: 'ch_group',
+            senderType: 'agent',
+            senderAgentId: 'agent_claude',
+            content: 'Streaming response',
+            metadata: { runId: 'run_stream_1' },
+            createdAt: '2026-11-30T00:00:06.000Z',
+          },
+        },
+        { channelId: 'ch_group' },
+      ),
+    );
+    assert.equal(chatStore.getState().liveStreamsByRunId['run_stream_1'], undefined);
+
+    chatStore.getState().handleDomainEvent(
+      makeEnvelope(
+        25,
+        'agent.turn_completed',
+        {
+          type: 'turn_completed',
+          runId: 'run_stream_1',
+          sessionId: 'sess_1',
+          timestamp: '2026-11-30T00:00:06.100Z',
+        },
+        { channelId: 'ch_group', runId: 'run_stream_1' },
+      ),
+    );
+    assert.equal(chatStore.getState().liveStreamsByRunId['run_stream_1'], undefined);
   });
 
   it('planStore intercepts 409 DIRTY_WORKING_TREE, retries with dirty_snapshot, and skips getPlanDiff after merge', async () => {

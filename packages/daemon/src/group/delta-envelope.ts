@@ -7,6 +7,7 @@ import {
   EntityIdSchema,
   type GroupRoom,
   type Message,
+  type MessageChangedFileRef,
   type MessageMetadata,
   parseSafeNativeSessionId,
   PositiveSafeIntSchema,
@@ -20,6 +21,13 @@ import {
 import { resolveSandboxDir, type StatePaths } from '../config/index.js';
 import type { MessagesRepository, RoomAgentSessionsRepository } from '../db/repositories/channels.js';
 import { extractToolTargets } from '../drivers/core/tool-categorizer.js';
+import {
+  extractFallbackChangedFilesFromEvents,
+  extractTurnTimeline,
+  extractWorkTraceSteps,
+  safeBuildTurnMessageMetadata,
+  TOOL_ONLY_TURN_CONTENT,
+} from '../planner/turn-timeline.js';
 import type { DriverRunCompletion, DriverRunService } from '../server/driver-run-service.js';
 
 export interface GroupParticipant {
@@ -434,7 +442,13 @@ export function buildDeltaTranscript(
         blocks.push(`[User]: ${msg.content}`);
         break;
       case 'agent':
-        blocks.push(`[${getName(msg.senderAgentId)}]: ${msg.content}`);
+        if (msg.metadata.toolOnlyTurn === true) {
+          blocks.push(
+            `[${getName(msg.senderAgentId)}]: （本轮仅执行了工具操作，无自然语言输出）`,
+          );
+        } else {
+          blocks.push(`[${getName(msg.senderAgentId)}]: ${msg.content}`);
+        }
         break;
       case 'director':
       case 'system':
@@ -482,14 +496,18 @@ export function extractInspectedFiles(
   const out: string[] = [];
 
   for (const ev of events) {
-    if (ev.type !== 'tool_call_started' && ev.type !== 'tool_call_finished') {
+    if (
+      ev.type !== 'tool_call_started' &&
+      ev.type !== 'tool_call_updated' &&
+      ev.type !== 'tool_call_finished'
+    ) {
       continue;
     }
     if (ev.category !== 'read' && ev.category !== 'search') {
       continue;
     }
 
-    const payload = ev.type === 'tool_call_started' ? ev.input : ev.output;
+    const payload = ev.type === 'tool_call_finished' ? ev.output : ev.input;
     if (payload === undefined) {
       continue;
     }
@@ -596,6 +614,12 @@ export interface DeltaEnvelopeRunnerOptions {
   readonly driverRunService: DriverRunService;
   readonly statePaths: StatePaths;
   readonly isStoreOpen?: () => boolean;
+  readonly getLastTurnChangedFiles?: (input: {
+    readonly workspaceId: string;
+    readonly channelId: string;
+    readonly runId: string;
+    readonly roleCode: string | null;
+  }) => Promise<readonly MessageChangedFileRef[]> | readonly MessageChangedFileRef[];
 }
 
 export interface DeltaEnvelopeTurnInput {
@@ -651,6 +675,7 @@ export class DeltaEnvelopeRunner {
   private readonly driverRunService: DriverRunService;
   private readonly statePaths: StatePaths;
   private readonly isStoreOpen: () => boolean;
+  private readonly getLastTurnChangedFiles: DeltaEnvelopeRunnerOptions['getLastTurnChangedFiles'];
 
   constructor(options: DeltaEnvelopeRunnerOptions) {
     this.roomAgentSessionsRepo = options.roomAgentSessionsRepo;
@@ -658,13 +683,16 @@ export class DeltaEnvelopeRunner {
     this.driverRunService = options.driverRunService;
     this.statePaths = options.statePaths;
     this.isStoreOpen = options.isStoreOpen ?? (() => true);
+    this.getLastTurnChangedFiles = options.getLastTurnChangedFiles;
   }
 
   private loadMessagesAfter(channelId: string, afterMsgId: number): Message[] {
     const all: Message[] = [];
     let cursor = afterMsgId;
     for (;;) {
-      const page = this.messagesRepo.listAfterId(channelId, cursor, 500);
+      const page = this.messagesRepo.listAfterId(channelId, cursor, 500, {
+        fields: 'content_only',
+      });
       if (page.length === 0) {
         break;
       }
@@ -948,7 +976,12 @@ export class DeltaEnvelopeRunner {
     }
 
     const trimmedContent = completion.text.trim();
-    if (trimmedContent.length === 0) {
+    const traceRepoPath = input.workspace.repoPath;
+    const workTraceSteps = extractWorkTraceSteps(completion.events, traceRepoPath);
+    const { timeline, durationMs } = extractTurnTimeline(completion.events, {
+      repoPath: traceRepoPath,
+    });
+    if (trimmedContent.length === 0 && timeline.length === 0 && workTraceSteps.length === 0) {
       return {
         status: 'failed',
         runId: completion.runId,
@@ -962,22 +995,58 @@ export class DeltaEnvelopeRunner {
       };
     }
 
-    const finalContent = trimmedContent;
+    const isToolOnly = trimmedContent.length === 0;
+    const toolCallCount =
+      timeline.filter((item) => item.kind === 'tool_call').length || workTraceSteps.length;
+    const finalContent = isToolOnly ? TOOL_ONLY_TURN_CONTENT(toolCallCount) : trimmedContent;
     const validRelayHop =
       input.relayHop !== undefined ? PositiveSafeIntSchema.parse(input.relayHop) : undefined;
 
-    const inspectedFiles = extractInspectedFiles(completion.events, input.workspace.repoPath);
+    const inspectedFiles = extractInspectedFiles(completion.events, traceRepoPath);
     const thinking = extractThinkingText(completion.events);
+    const roleCode = input.agent.monogram?.trim() ? input.agent.monogram.trim() : null;
+    let changedFiles: readonly MessageChangedFileRef[] = [];
+    if (this.getLastTurnChangedFiles !== undefined && input.workspace.kind !== 'virtual') {
+      try {
+        changedFiles = await this.getLastTurnChangedFiles({
+          workspaceId: input.room.workspaceId,
+          channelId: input.room.id,
+          runId: completion.runId,
+          roleCode,
+        });
+      } catch {
+        changedFiles = [];
+      }
+    } else if (input.workspace.kind !== 'virtual') {
+      changedFiles = extractFallbackChangedFilesFromEvents(
+        completion.events,
+        traceRepoPath,
+        roleCode,
+      );
+    }
     const resolvedModelMeta = effectiveModel ?? input.agent.model ?? undefined;
-    const metadata: MessageMetadata = {
+    const legacyBase: MessageMetadata = {
       runId: completion.runId,
       adapterId: completion.adapterId,
       ...(resolvedModelMeta !== undefined ? { model: resolvedModelMeta } : {}),
       ...(effectiveEffort !== undefined ? { effort: effectiveEffort } : {}),
       ...(validRelayHop !== undefined ? { relayHop: validRelayHop } : {}),
+      ...(workTraceSteps.length > 0 ? { workTraceSteps } : {}),
       ...(inspectedFiles.length > 0 ? { inspectedFiles } : {}),
+      ...(changedFiles.length > 0 ? { changedFiles: [...changedFiles] } : {}),
       ...(thinking !== undefined ? { thinking } : {}),
+      ...(isToolOnly ? { toolOnlyTurn: true } : {}),
     };
+    const metadata = safeBuildTurnMessageMetadata(
+      legacyBase,
+      {
+        ...(timeline.length > 0 ? { timeline } : {}),
+        ...(durationMs !== undefined ? { durationMs } : {}),
+      },
+      (warn) => {
+        process.stderr.write(`[delta-envelope] timeline metadata fallback: ${warn}\n`);
+      },
+    );
 
     const agentMessage = this.messagesRepo.create({
       channelId: input.room.id,

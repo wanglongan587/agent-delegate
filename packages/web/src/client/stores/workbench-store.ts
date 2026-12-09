@@ -33,6 +33,8 @@ export interface FileWorkbenchTab {
   readonly lineStart?: number;
   readonly lineEnd?: number;
   readonly column?: number;
+  readonly subtaskId?: string;
+  readonly runId?: string;
   readonly notice?: string | null;
 }
 
@@ -56,6 +58,8 @@ export interface OpenFileTabRequest {
   readonly lineEnd?: number;
   readonly column?: number;
   readonly effectiveRoot?: string | null;
+  readonly subtaskId?: string;
+  readonly runId?: string;
   readonly isDeleted?: boolean;
 }
 
@@ -223,6 +227,8 @@ export function createWorkbenchStore() {
           }
 
           const nextPinned = existing.pinned || shouldPin;
+          const nextSubtaskId = req.subtaskId ?? existing.subtaskId;
+          const nextRunId = req.runId ?? existing.runId;
           const updatedTab: FileWorkbenchTab = {
             ...existing,
             mode: nextMode,
@@ -230,6 +236,8 @@ export function createWorkbenchStore() {
             lineStart: nextLineStart,
             lineEnd: nextLineEnd,
             column: nextColumn,
+            ...(nextSubtaskId !== undefined ? { subtaskId: nextSubtaskId } : {}),
+            ...(nextRunId !== undefined ? { runId: nextRunId } : {}),
             notice: null,
           };
           const nextTabs = [...prev.tabs];
@@ -273,6 +281,8 @@ export function createWorkbenchStore() {
           ...(lineStart !== undefined ? { lineStart } : {}),
           ...(lineEnd !== undefined ? { lineEnd } : {}),
           ...(column !== undefined ? { column } : {}),
+          ...(req.subtaskId !== undefined ? { subtaskId: req.subtaskId } : {}),
+          ...(req.runId !== undefined ? { runId: req.runId } : {}),
           notice: null,
         };
 

@@ -20,7 +20,8 @@ import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
 import { EnginesView } from './client/components/settings/EnginesView.js';
 import { RosterView } from './client/components/settings/RosterView.js';
 import { EmptyThreadStarter } from './client/components/stream/EmptyThreadStarter.js';
-import { WorkTrace } from './client/components/stream/WorkTrace.js';
+import { TurnThinkingHeader } from './client/components/stream/TurnThinkingHeader.js';
+import { TurnToolGroup } from './client/components/stream/TurnToolGroup.js';
 import { SettingsView } from './client/components/views/SettingsView.js';
 import { ApiClient } from './client/lib/api-client.js';
 import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/stores/app-store.js';
@@ -452,69 +453,82 @@ afterEach(() => {
 });
 
 describe('M2 Stream & Settings Components', () => {
-  it('WorkTrace enforces 4-state fold priority: manual override > error/permission > running > completed collapsed', async () => {
+  it('TurnToolGroup & TurnThinkingHeader enforce 4-state fold priority and default collapsed thinking', async () => {
     const dom = await createDomCtx();
     try {
-      // 4) Completed -> collapsed by default
+      // TurnThinkingHeader starts collapsed by default even when running with thinking text
       await dom.render(
-        createElement(WorkTrace, {
+        createElement(TurnThinkingHeader, {
+          turnKey: 'think-1',
+          isRunning: true,
+          thinkingText: 'Analyzing repository architecture...',
+        }),
+      );
+      const thinkToggle = dom.container.querySelector('button.turn-thinking-header');
+      assert.ok(thinkToggle);
+      assert.equal(thinkToggle.getAttribute('aria-expanded'), 'false');
+      assert.equal(dom.container.querySelector('.turn-thinking-body'), null);
+
+      // 4) Completed -> collapsed by default (child panel NOT mounted)
+      await dom.render(
+        createElement(TurnToolGroup, {
           turnKey: 'turn-1',
           isRunning: false,
           hasError: false,
-          hasPendingPermission: false,
-          steps: [{ kind: 'read', text: 'App.tsx', status: 'finished' }],
+          legacySteps: [{ kind: 'read', text: 'App.tsx', status: 'finished' }],
         }),
       );
-      let details = dom.container.querySelector('details.work-trace') as HTMLDetailsElement | null;
-      assert.ok(details);
-      assert.equal(details.open, false);
-      assert.match(details.textContent ?? '', /已完成 · 1 次工具调用/);
+      let toggle = dom.container.querySelector('button.turn-tool-group-toggle') as HTMLButtonElement | null;
+      assert.ok(toggle);
+      assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+      assert.equal(dom.container.querySelector('.turn-tool-group-body'), null);
+      assert.match(toggle.textContent ?? '', /已读取 1 个文件/);
 
-      // 1) Manual toggle opens completed trace
-      const summary = details.querySelector('summary');
-      assert.ok(summary);
-      await dom.click(summary);
-      assert.equal(details.open, true);
+      // 1) Manual toggle opens completed group and mounts body
+      await dom.click(toggle);
+      assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+      assert.ok(dom.container.querySelector('.turn-tool-group-body'));
 
       // 3) New turnKey + running -> clears manual override & opens automatically
       await dom.render(
-        createElement(WorkTrace, {
+        createElement(TurnToolGroup, {
           turnKey: 'turn-2',
           isRunning: true,
-          liveLine: 'grep: UnifiedComposer',
-          steps: [{ kind: 'search', text: 'UnifiedComposer', status: 'running' }],
+          legacySteps: [{ kind: 'search', text: 'UnifiedComposer', status: 'running' }],
         }),
       );
-      details = dom.container.querySelector('details.work-trace') as HTMLDetailsElement;
-      assert.equal(details.open, true);
-      assert.match(details.textContent ?? '', /grep: UnifiedComposer/);
+      toggle = dom.container.querySelector('button.turn-tool-group-toggle') as HTMLButtonElement;
+      assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+      assert.match(dom.container.textContent ?? '', /UnifiedComposer/);
 
-      // 1) Manual toggle closes running trace (manual > running)
-      await dom.click(details.querySelector('summary')!);
-      assert.equal(details.open, false);
+      // 1) Manual toggle closes running group (manual > running) & unmounts body
+      await dom.click(toggle);
+      assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+      assert.equal(dom.container.querySelector('.turn-tool-group-body'), null);
 
       // 2) Transition to finished clears manual override; error/permission forces open
       await dom.render(
-        createElement(WorkTrace, {
+        createElement(TurnToolGroup, {
           turnKey: 'turn-2',
           isRunning: false,
           hasError: true,
-          steps: [{ kind: 'bash', text: 'pnpm test failed', status: 'finished', isError: true }],
+          legacySteps: [{ kind: 'bash', text: 'pnpm test failed', status: 'finished', isError: true }],
         }),
       );
-      assert.equal(details.open, true);
-      assert.match(details.textContent ?? '', /执行遇到异常/);
+      assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+      assert.match(dom.container.textContent ?? '', /运行了命令/);
+      assert.match(dom.container.textContent ?? '', /失败/);
 
       await dom.render(
-        createElement(WorkTrace, {
+        createElement(TurnToolGroup, {
           turnKey: 'turn-3',
           isRunning: false,
           hasPendingPermission: true,
-          steps: [{ kind: 'edit', text: 'auth.ts', status: 'finished' }],
+          legacySteps: [{ kind: 'edit', text: 'auth.ts', status: 'finished' }],
         }),
       );
-      assert.equal(details.open, true);
-      assert.match(details.textContent ?? '', /等待人工权限裁决/);
+      assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+      assert.match(dom.container.textContent ?? '', /已编辑 1 个文件/);
     } finally {
       await dom.cleanup();
     }
@@ -896,14 +910,16 @@ describe('M2 Stream & Settings Components', () => {
         createElement('div', null, createElement(CenterStream), createElement(RightWorkbench)),
       );
 
-      // WorkTrace is collapsed, ChangedFilesStrip sits outside <details>
-      const details = dom.container.querySelector('details.work-trace') as HTMLDetailsElement;
-      assert.equal(details.open, false);
+      // TurnThinkingHeader is collapsed, ChangedFilesStrip sits outside thinking/tool group
+      const thinkToggle = dom.container.querySelector('button.turn-thinking-header') as HTMLButtonElement;
+      assert.ok(thinkToggle);
+      assert.equal(thinkToggle.getAttribute('aria-expanded'), 'false');
       const betaRow = Array.from(dom.container.querySelectorAll('button.changed-file-row')).find(
         (b) => b.textContent?.includes('beta.ts'),
       );
       assert.ok(betaRow);
-      assert.equal(betaRow.closest('details.work-trace'), null);
+      assert.equal(betaRow.closest('.turn-tool-group'), null);
+      assert.equal(betaRow.closest('.turn-thinking-wrap'), null);
 
       await dom.click(betaRow);
       assert.equal(useAppStore.getState().focusedDiffFilePath, 'src/beta.ts');

@@ -1,3 +1,6 @@
+/// <reference path="./highlight-powershell.d.ts" />
+import { common, createLowlight } from 'lowlight';
+import powershell from 'highlight.js/lib/languages/powershell';
 import { createElement, type ReactNode } from 'react';
 
 export type SyntaxTokenKind = 'plain' | 'kw' | 'str' | 'cmt' | 'num' | 'type' | 'fn' | 'attr';
@@ -7,21 +10,29 @@ export interface SyntaxToken {
   readonly text: string;
 }
 
-const MAX_HIGHLIGHT_LINE_LENGTH = 1_000;
+export const MAX_HIGHLIGHT_LINE_LENGTH = 1_000;
 export const MAX_HIGHLIGHT_TOTAL_LINES = 5_000;
 
-type LanguageFamily =
-  | 'ts'
-  | 'rust'
-  | 'python'
-  | 'json'
-  | 'shell'
+export type LanguageFamily =
+  | 'typescript'
+  | 'javascript'
+  | 'xml'
   | 'css'
-  | 'html'
+  | 'json'
+  | 'bash'
+  | 'python'
+  | 'rust'
+  | 'go'
   | 'sql'
   | 'yaml'
+  | 'ini'
   | 'markdown'
+  | 'diff'
+  | 'powershell'
   | 'plain';
+
+const lowlight = createLowlight(common);
+lowlight.register({ powershell });
 
 export function detectLanguageFromPathOrHint(hintOrPath: string): LanguageFamily {
   const clean = hintOrPath.trim().toLowerCase();
@@ -36,26 +47,30 @@ export function detectLanguageFromPathOrHint(hintOrPath: string): LanguageFamily
     case 'tsx':
     case 'mts':
     case 'cts':
-    case 'js':
-    case 'jsx':
-    case 'mjs':
-    case 'cjs':
     case 'typescript':
-    case 'javascript':
-    case 'go':
     case 'java':
     case 'c':
     case 'cpp':
     case 'cc':
     case 'h':
     case 'hpp':
-      return 'ts';
-    case 'rs':
-    case 'rust':
-      return 'rust';
-    case 'py':
-    case 'python':
-      return 'python';
+      return 'typescript';
+    case 'js':
+    case 'jsx':
+    case 'mjs':
+    case 'cjs':
+    case 'javascript':
+      return 'javascript';
+    case 'html':
+    case 'htm':
+    case 'xml':
+    case 'svg':
+      return 'xml';
+    case 'css':
+    case 'scss':
+    case 'less':
+    case 'sass':
+      return 'css';
     case 'json':
     case 'jsonc':
       return 'json';
@@ -63,41 +78,74 @@ export function detectLanguageFromPathOrHint(hintOrPath: string): LanguageFamily
     case 'bash':
     case 'zsh':
     case 'shell':
-    case 'ps1':
-    case 'powershell':
-      return 'shell';
-    case 'css':
-    case 'scss':
-    case 'less':
-      return 'css';
-    case 'html':
-    case 'htm':
-    case 'xml':
-    case 'svg':
-      return 'html';
+      return 'bash';
+    case 'py':
+    case 'python':
+      return 'python';
+    case 'rs':
+    case 'rust':
+      return 'rust';
+    case 'go':
+    case 'golang':
+      return 'go';
     case 'sql':
       return 'sql';
     case 'yml':
     case 'yaml':
-    case 'toml':
-    case 'ini':
       return 'yaml';
+    case 'ini':
+    case 'toml':
+    case 'cfg':
+    case 'conf':
+    case 'properties':
+      return 'ini';
     case 'md':
     case 'mdx':
     case 'markdown':
       return 'markdown';
+    case 'diff':
+    case 'patch':
+      return 'diff';
+    case 'ps1':
+    case 'psm1':
+    case 'psd1':
+    case 'powershell':
+    case 'pwsh':
+      return 'powershell';
     default:
       return 'plain';
   }
 }
 
-const KEYWORDS_BY_LANG: Readonly<Record<LanguageFamily, ReadonlySet<string>>> = {
-  ts: new Set([
+export const KEYWORDS_BY_LANG: Readonly<Record<LanguageFamily, ReadonlySet<string>>> = {
+  typescript: new Set([
     'import', 'export', 'from', 'default', 'as', 'type', 'interface', 'class', 'extends', 'implements',
     'const', 'let', 'var', 'function', 'async', 'await', 'return', 'if', 'else', 'switch', 'case',
     'break', 'continue', 'for', 'of', 'in', 'while', 'do', 'try', 'catch', 'finally', 'throw',
     'new', 'typeof', 'keyof', 'readonly', 'public', 'private', 'protected', 'static', 'enum',
     'true', 'false', 'null', 'undefined', 'void', 'never', 'unknown', 'any', 'super', 'this',
+  ]),
+  javascript: new Set([
+    'import', 'export', 'from', 'default', 'as', 'class', 'extends', 'const', 'let', 'var',
+    'function', 'async', 'await', 'return', 'if', 'else', 'switch', 'case', 'break', 'continue',
+    'for', 'of', 'in', 'while', 'do', 'try', 'catch', 'finally', 'throw', 'new', 'typeof',
+    'true', 'false', 'null', 'undefined', 'void', 'super', 'this',
+  ]),
+  xml: new Set([]),
+  css: new Set([
+    '@media', '@supports', '@import', '@keyframes', '@container', '@property', '@layer',
+    'important', 'none', 'auto', 'inherit', 'initial', 'unset', 'flex', 'grid', 'block', 'inline',
+  ]),
+  json: new Set(['true', 'false', 'null']),
+  bash: new Set([
+    'if', 'then', 'else', 'elif', 'fi', 'for', 'in', 'do', 'done', 'while', 'case', 'esac',
+    'function', 'export', 'local', 'readonly', 'return', 'exit', 'echo', 'set', 'unset',
+    'true', 'false',
+  ]),
+  python: new Set([
+    'import', 'from', 'as', 'def', 'class', 'return', 'yield', 'if', 'elif', 'else', 'for', 'in',
+    'while', 'break', 'continue', 'try', 'except', 'finally', 'raise', 'with', 'pass', 'lambda',
+    'and', 'or', 'not', 'is', 'None', 'True', 'False', 'async', 'await', 'global', 'nonlocal',
   ]),
   rust: new Set([
     'use', 'mod', 'pub', 'fn', 'let', 'mut', 'const', 'static', 'struct', 'enum', 'trait', 'impl',
@@ -105,22 +153,11 @@ const KEYWORDS_BY_LANG: Readonly<Record<LanguageFamily, ReadonlySet<string>>> = 
     'await', 'move', 'ref', 'where', 'type', 'crate', 'self', 'Self', 'super', 'true', 'false',
     'as', 'unsafe', 'extern', 'Some', 'None', 'Ok', 'Err',
   ]),
-  python: new Set([
-    'import', 'from', 'as', 'def', 'class', 'return', 'yield', 'if', 'elif', 'else', 'for', 'in',
-    'while', 'break', 'continue', 'try', 'except', 'finally', 'raise', 'with', 'pass', 'lambda',
-    'and', 'or', 'not', 'is', 'None', 'True', 'False', 'async', 'await', 'global', 'nonlocal',
+  go: new Set([
+    'package', 'import', 'func', 'var', 'const', 'type', 'struct', 'interface', 'map', 'chan',
+    'go', 'defer', 'return', 'if', 'else', 'switch', 'case', 'default', 'select', 'for', 'range',
+    'break', 'continue', 'fallthrough', 'goto', 'true', 'false', 'nil', 'iota',
   ]),
-  json: new Set(['true', 'false', 'null']),
-  shell: new Set([
-    'if', 'then', 'else', 'elif', 'fi', 'for', 'in', 'do', 'done', 'while', 'case', 'esac',
-    'function', 'export', 'local', 'readonly', 'return', 'exit', 'echo', 'set', 'unset',
-    'try', 'catch', 'finally', 'param', 'foreach', 'true', 'false',
-  ]),
-  css: new Set([
-    '@media', '@supports', '@import', '@keyframes', '@container', '@property', '@layer',
-    'important', 'none', 'auto', 'inherit', 'initial', 'unset', 'flex', 'grid', 'block', 'inline',
-  ]),
-  html: new Set([]),
   sql: new Set([
     'SELECT', 'FROM', 'WHERE', 'INSERT', 'INTO', 'VALUES', 'UPDATE', 'SET', 'DELETE', 'CREATE',
     'TABLE', 'INDEX', 'ALTER', 'DROP', 'JOIN', 'LEFT', 'RIGHT', 'INNER', 'OUTER', 'ON', 'AS',
@@ -131,140 +168,134 @@ const KEYWORDS_BY_LANG: Readonly<Record<LanguageFamily, ReadonlySet<string>>> = 
     'order', 'by', 'group', 'having', 'limit', 'offset', 'and', 'or', 'not', 'null', 'is', 'in',
   ]),
   yaml: new Set(['true', 'false', 'null', 'yes', 'no']),
+  ini: new Set(['true', 'false', 'yes', 'no', 'on', 'off']),
   markdown: new Set([]),
+  diff: new Set([]),
+  powershell: new Set([
+    'if', 'elseif', 'else', 'switch', 'for', 'foreach', 'while', 'do', 'until', 'break',
+    'continue', 'return', 'function', 'filter', 'param', 'begin', 'process', 'end', 'try',
+    'catch', 'finally', 'throw', 'trap', 'in', 'class', 'enum', 'using', 'true', 'false', 'null',
+  ]),
   plain: new Set([]),
 };
 
-const BUILTIN_TYPES = new Set([
-  'string', 'number', 'boolean', 'object', 'symbol', 'bigint', 'Array', 'Record', 'Map', 'Set',
-  'Promise', 'Partial', 'Pick', 'Omit', 'Readonly', 'ReadonlySet', 'ReadonlyMap', 'Buffer',
-  'String', 'Vec', 'Option', 'Result', 'Box', 'Path', 'PathBuf', 'u8', 'u16', 'u32', 'u64',
-  'i8', 'i16', 'i32', 'i64', 'usize', 'isize', 'bool', 'str', 'int', 'float', 'dict', 'list',
-]);
+interface HastTextNode {
+  readonly type: 'text';
+  readonly value: string;
+}
+
+interface HastElementNode {
+  readonly type: 'element';
+  readonly properties?: { readonly className?: readonly (string | number)[] };
+  readonly children?: readonly HastNode[];
+}
+
+type HastNode =
+  | HastTextNode
+  | HastElementNode
+  | { readonly type: string; readonly value?: string; readonly children?: readonly HastNode[] };
+
+function mapHljsClassToKind(classNames: readonly (string | number)[] | undefined): SyntaxTokenKind | null {
+  if (!classNames || classNames.length === 0) {
+    return null;
+  }
+  const strClasses = classNames.filter((c): c is string => typeof c === 'string');
+  for (const cls of strClasses) {
+    if (cls === 'hljs-comment' || cls === 'hljs-doctag' || cls === 'hljs-quote') {
+      return 'cmt';
+    }
+    if (
+      cls === 'hljs-keyword' ||
+      cls === 'hljs-selector-tag' ||
+      cls === 'hljs-literal' ||
+      cls === 'hljs-meta' ||
+      cls === 'hljs-tag' ||
+      cls === 'hljs-name'
+    ) {
+      return 'kw';
+    }
+    if (
+      cls === 'hljs-string' ||
+      cls === 'hljs-regexp' ||
+      cls === 'hljs-addition' ||
+      cls === 'hljs-template-variable'
+    ) {
+      return 'str';
+    }
+    if (cls === 'hljs-number') {
+      return 'num';
+    }
+    if (cls === 'hljs-title') {
+      if (strClasses.includes('class_')) {
+        return 'type';
+      }
+      return 'fn';
+    }
+    if (cls === 'hljs-type' || cls === 'hljs-class' || cls === 'hljs-built_in') {
+      return 'type';
+    }
+    if (cls === 'hljs-function') {
+      return 'fn';
+    }
+    if (
+      cls === 'hljs-attr' ||
+      cls === 'hljs-attribute' ||
+      cls === 'hljs-property' ||
+      cls === 'hljs-selector-attr' ||
+      cls === 'hljs-selector-class' ||
+      cls === 'hljs-selector-id' ||
+      cls === 'hljs-deletion' ||
+      cls === 'hljs-variable' ||
+      cls === 'hljs-section' ||
+      cls === 'hljs-symbol'
+    ) {
+      return 'attr';
+    }
+  }
+  return null;
+}
+
+function collectHastTokens(
+  nodes: readonly HastNode[] | undefined,
+  inheritedKind: SyntaxTokenKind,
+  out: SyntaxToken[],
+): void {
+  if (!nodes) {
+    return;
+  }
+  for (const node of nodes) {
+    if (node.type === 'text' && typeof node.value === 'string') {
+      if (node.value.length > 0) {
+        const last = out[out.length - 1];
+        if (last && last.kind === inheritedKind) {
+          out[out.length - 1] = { kind: inheritedKind, text: last.text + node.value };
+        } else {
+          out.push({ kind: inheritedKind, text: node.value });
+        }
+      }
+    } else if (node.type === 'element') {
+      const el = node as HastElementNode;
+      const mapped = mapHljsClassToKind(el.properties?.className);
+      collectHastTokens(el.children, mapped ?? inheritedKind, out);
+    } else if ('children' in node && Array.isArray(node.children)) {
+      collectHastTokens(node.children, inheritedKind, out);
+    }
+  }
+}
 
 function tokenizeLineInternal(line: string, lang: LanguageFamily): SyntaxToken[] {
   if (line.length === 0 || lang === 'plain' || line.length > MAX_HIGHLIGHT_LINE_LENGTH) {
     return [{ kind: 'plain', text: line }];
   }
 
-  if (lang === 'markdown') {
-    if (/^\s*#{1,6}\s/.test(line)) {
-      return [{ kind: 'kw', text: line }];
-    }
-    if (/^\s*>/.test(line)) {
-      return [{ kind: 'cmt', text: line }];
-    }
-    if (/^\s*```/.test(line)) {
-      return [{ kind: 'attr', text: line }];
-    }
+  try {
+    const root = lowlight.highlight(lang, line);
+    const tokens: SyntaxToken[] = [];
+    collectHastTokens(root.children as readonly HastNode[], 'plain', tokens);
+    return tokens.length > 0 ? tokens : [{ kind: 'plain', text: line }];
+  } catch {
+    return [{ kind: 'plain', text: line }];
   }
-
-  if (lang === 'yaml') {
-    const commentIdx = line.indexOf('#');
-    const main = commentIdx >= 0 ? line.slice(0, commentIdx) : line;
-    const comment = commentIdx >= 0 ? line.slice(commentIdx) : '';
-    const kv = /^(\s*)([\w.-]+)(\s*[:=]\s*)(.*)$/.exec(main);
-    if (kv !== null) {
-      const tokens: SyntaxToken[] = [];
-      if (kv[1]) tokens.push({ kind: 'plain', text: kv[1] });
-      tokens.push({ kind: 'attr', text: kv[2]! });
-      tokens.push({ kind: 'plain', text: kv[3]! });
-      if (kv[4]) {
-        const val = kv[4];
-        if (/^['"]/.test(val)) {
-          tokens.push({ kind: 'str', text: val });
-        } else if (/^-?\d+(?:\.\d+)?$/.test(val.trim())) {
-          tokens.push({ kind: 'num', text: val });
-        } else if (KEYWORDS_BY_LANG.yaml.has(val.trim().toLowerCase())) {
-          tokens.push({ kind: 'kw', text: val });
-        } else {
-          tokens.push({ kind: 'plain', text: val });
-        }
-      }
-      if (comment) tokens.push({ kind: 'cmt', text: comment });
-      return tokens;
-    }
-  }
-
-  const kwSet = KEYWORDS_BY_LANG[lang];
-  const commentPrefix =
-    lang === 'python' || lang === 'shell' || lang === 'yaml'
-      ? '#'
-      : lang === 'sql'
-        ? '--'
-        : '//';
-
-  const regex =
-    lang === 'html'
-      ? /(<!--[\s\S]*?-->)|(<\/?[A-Za-z][A-Za-z0-9:-]*)|(\s[A-Za-z_:][A-Za-z0-9_.:-]*(?==))|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')/g
-      : /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|(\/\/.*$|#.*$|--.*$|\/\*.*?\*\/)|(\b0x[0-9a-fA-F]+\b|\b\d+(?:\.\d+)?\b)|(\b[A-Za-z_$@][A-Za-z0-9_$-]*\b)/g;
-
-  const tokens: SyntaxToken[] = [];
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
-
-  while ((match = regex.exec(line)) !== null) {
-    const full = match[0];
-
-    // Guard against matching `#` or `--` as comments in C-style languages
-    if (lang !== 'html' && match[2] !== undefined) {
-      const isValidComment =
-        full.startsWith('/*') ||
-        (commentPrefix === '//' && full.startsWith('//')) ||
-        (commentPrefix === '#' && full.startsWith('#')) ||
-        (commentPrefix === '--' && full.startsWith('--'));
-      if (!isValidComment) {
-        regex.lastIndex = match.index + 1;
-        continue;
-      }
-    }
-
-    if (match.index > lastIndex) {
-      tokens.push({ kind: 'plain', text: line.slice(lastIndex, match.index) });
-    }
-
-    if (lang === 'html') {
-      if (match[1] !== undefined) {
-        tokens.push({ kind: 'cmt', text: full });
-      } else if (match[2] !== undefined) {
-        tokens.push({ kind: 'kw', text: full });
-      } else if (match[3] !== undefined) {
-        tokens.push({ kind: 'attr', text: full });
-      } else if (match[4] !== undefined) {
-        tokens.push({ kind: 'str', text: full });
-      }
-    } else if (match[1] !== undefined) {
-      if (lang === 'json' && line.slice(match.index + full.length).trimStart().startsWith(':')) {
-        tokens.push({ kind: 'attr', text: full });
-      } else {
-        tokens.push({ kind: 'str', text: full });
-      }
-    } else if (match[2] !== undefined) {
-      tokens.push({ kind: 'cmt', text: full });
-    } else if (match[3] !== undefined) {
-      tokens.push({ kind: 'num', text: full });
-    } else if (match[4] !== undefined) {
-      const word = full;
-      const nextChar = line[match.index + word.length];
-      if (kwSet.has(word)) {
-        tokens.push({ kind: 'kw', text: word });
-      } else if (BUILTIN_TYPES.has(word) || (/^[A-Z][A-Za-z0-9_]+$/.test(word) && lang !== 'sql')) {
-        tokens.push({ kind: 'type', text: word });
-      } else if (nextChar === '(') {
-        tokens.push({ kind: 'fn', text: word });
-      } else {
-        tokens.push({ kind: 'plain', text: word });
-      }
-    }
-
-    lastIndex = match.index + full.length;
-  }
-
-  if (lastIndex < line.length) {
-    tokens.push({ kind: 'plain', text: line.slice(lastIndex) });
-  }
-
-  return tokens.length > 0 ? tokens : [{ kind: 'plain', text: line }];
 }
 
 export function tokenizeCodeLine(line: string, langOrPath: string): readonly SyntaxToken[] {

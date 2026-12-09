@@ -89,6 +89,7 @@ import type {
   SubtaskLogsResponse,
   SubtaskMutationResponse,
   SyncWorkspaceMemoryResponse,
+  ToolCallFullOutputResponse,
   TrustMode,
   UpdateChannelMemberRequest,
   UpdateChannelRequest,
@@ -355,6 +356,20 @@ export class ApiClient {
     );
   }
 
+  getToolCallFullOutput(
+    runId: string,
+    toolCallId: string,
+    options?: { readonly messageId?: number },
+  ): Promise<ToolCallFullOutputResponse> {
+    const qs = buildQueryString({
+      messageId: options?.messageId,
+    });
+    return this.request<ToolCallFullOutputResponse>(
+      'GET',
+      `/api/driver-runs/${encodeURIComponent(runId)}/tool-calls/${encodeURIComponent(toolCallId)}/output${qs}`,
+    );
+  }
+
   listPermissions(query?: ListPermissionsQuery): Promise<ListPermissionsResponse> {
     const qs = buildQueryString({
       status: query?.status,
@@ -590,6 +605,7 @@ export class ApiClient {
     const qs = buildQueryString({
       afterId: query?.afterId,
       limit: query?.limit,
+      includeTimelineOutput: query?.includeTimelineOutput,
     });
     return this.request<ListChannelMessagesResponse>(
       'GET',
@@ -878,6 +894,8 @@ export class ApiClient {
   ): Promise<FileContentResponse> {
     const qs = buildQueryString({
       channelId: query.channelId,
+      subtaskId: query.subtaskId,
+      runId: query.runId,
       path: query.path,
     });
     return this.request<FileContentResponse>(
@@ -895,6 +913,8 @@ export class ApiClient {
   ): Promise<{ readonly blob: Blob; readonly mimeType: string }> {
     const qs = buildQueryString({
       channelId: query.channelId,
+      subtaskId: query.subtaskId,
+      runId: query.runId,
       path: query.path,
     });
     const headers: Record<string, string> = {};

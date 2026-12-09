@@ -44,6 +44,7 @@ export interface ToolCallEntry {
   readonly toolName: string;
   readonly category: ToolCategory;
   readonly input?: unknown;
+  readonly inputTruncated?: boolean;
   readonly outputDelta: string;
   readonly output?: unknown;
   readonly isError: boolean;
@@ -54,6 +55,10 @@ export interface ToolCallEntry {
     readonly lineEnd?: number;
   };
 }
+
+export type StreamTimelineMarker =
+  | { readonly kind: 'tool'; readonly atTextOffset: number; readonly toolCallId: string }
+  | { readonly kind: 'steer'; readonly atTextOffset: number; readonly messageId: number };
 
 export interface RunStreamUsage {
   readonly inputTokens: number;
@@ -71,10 +76,11 @@ export interface RunStreamBuffer {
   readonly workspaceId: string | null;
   readonly subtaskId?: string;
   readonly planId?: string;
-  readonly status: 'running' | 'completed' | 'failed';
+  readonly status: 'running' | 'completed_pending_persist' | 'completed' | 'failed';
   readonly text: string;
   readonly thinking: string;
   readonly toolCalls: readonly ToolCallEntry[];
+  readonly markers?: readonly StreamTimelineMarker[];
   readonly inspectedFiles: readonly string[];
   readonly editedFiles?: readonly string[];
   readonly usage: RunStreamUsage | null;

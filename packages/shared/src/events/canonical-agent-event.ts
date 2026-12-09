@@ -64,6 +64,7 @@ export const ToolCallStartedEventSchema = z.object({
   toolName: NonEmptyStringSchema,
   category: ToolCategorySchema,
   input: z.unknown().optional(),
+  inputTruncated: z.boolean().optional(),
   rawPointer: RawLogPointerSchema,
 });
 
@@ -73,6 +74,8 @@ export const ToolCallUpdatedEventSchema = z.object({
   toolCallId: NonEmptyStringSchema,
   toolName: NonEmptyStringSchema.optional(),
   category: ToolCategorySchema,
+  input: z.unknown().optional(),
+  inputTruncated: z.boolean().optional(),
   outputDelta: z.string().optional(),
   rawPointer: RawLogPointerSchema.optional(),
 });

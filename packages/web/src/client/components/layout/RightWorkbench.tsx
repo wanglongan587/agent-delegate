@@ -688,6 +688,13 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
       for (const inf of msg.metadata.inspectedFiles ?? []) {
         pushRecent(inf);
       }
+      for (const item of msg.metadata.timeline ?? []) {
+        if (item.kind === 'tool_call') {
+          for (const tp of item.targetPaths ?? []) {
+            pushRecent(tp);
+          }
+        }
+      }
     }
     for (const stream of Object.values(liveStreamsByRunId)) {
       if (stream.channelId !== selectedChannelId) continue;
@@ -1148,6 +1155,12 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
                   source,
                   pin: true,
                   effectiveRoot,
+                  ...(source === 'markdown_link' && activeTab?.kind === 'file'
+                    ? {
+                        ...(activeTab.subtaskId ? { subtaskId: activeTab.subtaskId } : {}),
+                        ...(activeTab.runId ? { runId: activeTab.runId } : {}),
+                      }
+                    : {}),
                 });
               }}
               onNotify={pushNotification}

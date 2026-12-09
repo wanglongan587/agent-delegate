@@ -5,6 +5,7 @@ import {
   type ExecutionPlan,
   ExecutionPlanSchema,
   type ExecutionPlanStatus,
+  NonEmptyStringSchema,
   type Subtask,
   type SubtaskRun,
   SubtaskRunSchema,
@@ -669,6 +670,24 @@ export class SubtaskRunsRepository {
        WHERE subtask_id = ?
        ORDER BY attempt_number ASC, id ASC`,
       validSubtaskId,
+    );
+    return rows.map(mapSubtaskRunRow);
+  }
+
+  listByProcessRunIds(processRunIds: readonly string[]): SubtaskRun[] {
+    if (processRunIds.length === 0) {
+      return [];
+    }
+    const validIds = Array.from(
+      new Set(processRunIds.map((id) => NonEmptyStringSchema.parse(id))),
+    );
+    const placeholders = validIds.map(() => '?').join(', ');
+    const rows = this.store.queryAll<Record<string, unknown>>(
+      `SELECT ${SELECT_SUBTASK_RUN_COLUMNS}
+       FROM subtask_runs
+       WHERE process_run_id IN (${placeholders})
+       ORDER BY started_at DESC, attempt_number DESC, id DESC`,
+      ...validIds,
     );
     return rows.map(mapSubtaskRunRow);
   }

@@ -17,7 +17,7 @@ import {
 } from '../domain/primitives.js';
 import { CanonicalAgentEventSchema } from '../events/canonical-agent-event.js';
 
-const BooleanQueryParamSchema = z.union([
+export const BooleanQueryParamSchema = z.union([
   z.boolean(),
   z.enum(['true', 'false', '1', '0']).transform((v) => v === 'true' || v === '1'),
 ]);

@@ -1194,8 +1194,12 @@ describe('CenterStream message stream, approval cards & composer', () => {
       assert.ok(dom.container.querySelector('.turn-entry--user'));
       assert.match(text, /Red Reviewer/);
       assert.match(text, /系统通知/);
-      assert.match(text, /Checking token scrubbing/);
-      assert.match(text, /已查看 2 个文件/);
+      assert.match(text, /已读取 2 个文件/);
+      const thinkingToggle = dom.container.querySelector('button.turn-thinking-header');
+      assert.ok(thinkingToggle);
+      assert.equal(thinkingToggle.getAttribute('aria-expanded'), 'false');
+      await dom.click(thinkingToggle);
+      assert.match(dom.container.textContent ?? '', /Checking token scrubbing/);
       assert.match(text, /Partial live stream delta\.\.\./);
       assert.match(text, /需要权限审批：bash/);
       assert.match(text, /成员 \(1\)/);

@@ -8,13 +8,13 @@
   color-scheme: light dark;
   interpolate-size: allow-keywords;
 
-  /* Studio Daylight & Carbon Studio Neutrals (no pure black) */
+  /* Codex Light & Dark Neutrals (no pure black) */
   --bg-canvas-light: #FFFFFF;
-  --bg-canvas-dark: #09090B;
-  --bg-sidebar-light: #F8F9FA;
-  --bg-sidebar-dark: #0E0E11;
-  --bg-subtle-light: #F2F4F7;
-  --bg-subtle-dark: #16161B;
+  --bg-canvas-dark: #0D0D0D;
+  --bg-sidebar-light: #F9F9F9;
+  --bg-sidebar-dark: #141414;
+  --bg-subtle-light: #F3F4F6;
+  --bg-subtle-dark: #1E1E1E;
   --bg-hover-light: #EAEEF2;
   --bg-hover-dark: #1D1D23;
   --bg-active-light: #E5E9F0;
@@ -48,10 +48,20 @@
   --accent-border-light: rgba(37, 99, 235, 0.26);
   --accent-border-dark: rgba(59, 130, 246, 0.36);
 
-  --user-bubble-bg-light: #EFF6FF;
-  --user-bubble-bg-dark: #172554;
+  --user-bubble-bg-light: #F4F4F5;
+  --user-bubble-bg-dark: #212121;
   --user-bubble-fg-light: #111827;
-  --user-bubble-fg-dark: #EFF6FF;
+  --user-bubble-fg-dark: #F3F4F6;
+
+  --code-pill-bg-light: rgba(15, 23, 42, 0.06);
+  --code-pill-bg-dark: rgba(255, 255, 255, 0.09);
+
+  --link-file-light: #0969DA;
+  --link-file-dark: #58A6FF;
+  --link-file-hover-light: #0550AE;
+  --link-file-hover-dark: #79C0FF;
+  --link-file-soft-light: rgba(9, 105, 218, 0.08);
+  --link-file-soft-dark: rgba(88, 166, 255, 0.14);
 
   /* Semantic Diff & 6px Micro-Status Dots */
   --diff-add-bg-light: #ECFDF5;
@@ -109,6 +119,10 @@
   --accent-border: var(--accent-border-light);
   --user-bubble-bg: var(--user-bubble-bg-light);
   --user-bubble-fg: var(--user-bubble-fg-light);
+  --code-pill-bg: var(--code-pill-bg-light);
+  --link-file: var(--link-file-light);
+  --link-file-hover: var(--link-file-hover-light);
+  --link-file-soft: var(--link-file-soft-light);
   --diff-add-bg: var(--diff-add-bg-light);
   --diff-add-fg: var(--diff-add-fg-light);
   --diff-del-bg: var(--diff-del-bg-light);
@@ -134,16 +148,18 @@
   --scrollbar-thumb: var(--scrollbar-thumb-light);
   --scrollbar-track: var(--scrollbar-track-light);
 
-  /* Native Warm-Crisp Typography (Windows ClearType + macOS SF Pro / PingFang SC) */
-  --font-sans: "Segoe UI Variable Text", "Segoe UI Variable", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", sans-serif;
-  --font-display: "Segoe UI Variable Display", "Segoe UI Variable", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", sans-serif;
-  --font-mono: "Cascadia Mono", "SF Mono", "JetBrains Mono", "Consolas", "Noto Sans SC", ui-monospace, monospace;
+  /* Platform-Native-First ClearType Typography (Windows ClearType + macOS SF Pro / PingFang SC) */
+  --font-sans: "Segoe UI Variable Text", "Segoe UI Variable", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", "Inter", sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI Variable", -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Microsoft YaHei UI", "Inter", sans-serif;
+  --font-mono: "Cascadia Mono", "SF Mono", "Consolas", "JetBrains Mono", "PingFang SC", "Microsoft YaHei UI", ui-monospace, monospace;
 
   /* Relaxed Desktop Reading Scale (17 / 15 / 14 / 13 — Zero <13px UI Text) */
   --fs-heading: 17px;
   --fs-body: 15px;
   --fs-ui: 14px;
   --fs-code: 13px;
+  --lh-body: 1.7;
+  --stream-max-w: 880px;
 
   --text-xs: var(--fs-code);
   --text-sm: var(--fs-code);
@@ -192,6 +208,10 @@
     --accent-border: var(--accent-border-dark);
     --user-bubble-bg: var(--user-bubble-bg-dark);
     --user-bubble-fg: var(--user-bubble-fg-dark);
+    --code-pill-bg: var(--code-pill-bg-dark);
+    --link-file: var(--link-file-dark);
+    --link-file-hover: var(--link-file-hover-dark);
+    --link-file-soft: var(--link-file-soft-dark);
     --diff-add-bg: var(--diff-add-bg-dark);
     --diff-add-fg: var(--diff-add-fg-dark);
     --diff-del-bg: var(--diff-del-bg-dark);
@@ -226,6 +246,10 @@
   --accent-border: var(--accent-border-dark);
   --user-bubble-bg: var(--user-bubble-bg-dark);
   --user-bubble-fg: var(--user-bubble-fg-dark);
+  --code-pill-bg: var(--code-pill-bg-dark);
+  --link-file: var(--link-file-dark);
+  --link-file-hover: var(--link-file-hover-dark);
+  --link-file-soft: var(--link-file-soft-dark);
   --diff-add-bg: var(--diff-add-bg-dark);
   --diff-add-fg: var(--diff-add-fg-dark);
   --diff-del-bg: var(--diff-del-bg-dark);
@@ -259,6 +283,10 @@
   --accent-border: var(--accent-border-light);
   --user-bubble-bg: var(--user-bubble-bg-light);
   --user-bubble-fg: var(--user-bubble-fg-light);
+  --code-pill-bg: var(--code-pill-bg-light);
+  --link-file: var(--link-file-light);
+  --link-file-hover: var(--link-file-hover-light);
+  --link-file-soft: var(--link-file-soft-light);
   --diff-add-bg: var(--diff-add-bg-light);
   --diff-add-fg: var(--diff-add-fg-light);
   --diff-del-bg: var(--diff-del-bg-light);
@@ -292,6 +320,10 @@
     --accent-border: light-dark(var(--accent-border-light), var(--accent-border-dark));
     --user-bubble-bg: light-dark(var(--user-bubble-bg-light), var(--user-bubble-bg-dark));
     --user-bubble-fg: light-dark(var(--user-bubble-fg-light), var(--user-bubble-fg-dark));
+    --code-pill-bg: light-dark(var(--code-pill-bg-light), var(--code-pill-bg-dark));
+    --link-file: light-dark(var(--link-file-light), var(--link-file-dark));
+    --link-file-hover: light-dark(var(--link-file-hover-light), var(--link-file-hover-dark));
+    --link-file-soft: light-dark(var(--link-file-soft-light), var(--link-file-soft-dark));
     --diff-add-bg: light-dark(var(--diff-add-bg-light), var(--diff-add-bg-dark));
     --diff-add-fg: light-dark(var(--diff-add-fg-light), var(--diff-add-fg-dark));
     --diff-del-bg: light-dark(var(--diff-del-bg-light), var(--diff-del-bg-dark));

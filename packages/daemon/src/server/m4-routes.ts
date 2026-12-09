@@ -213,7 +213,7 @@ export function createM4Routes(deps: M4RouteDeps): readonly DaemonRouteDefinitio
       path: '/api/channels/:id/messages',
       auth: 'daemon_bearer',
       handler: wrapHandler((ctx) => {
-        for (const key of ['afterId', 'limit'] as const) {
+        for (const key of ['afterId', 'limit', 'includeTimelineOutput'] as const) {
           if (ctx.searchParams.getAll(key).length > 1) {
             throw new HttpRequestError(400, 'INVALID_QUERY', `Duplicate ${key} query parameter.`);
           }
@@ -226,6 +226,10 @@ export function createM4Routes(deps: M4RouteDeps): readonly DaemonRouteDefinitio
         const limit = ctx.searchParams.get('limit');
         if (limit !== null) {
           rawQuery['limit'] = limit;
+        }
+        const includeTimelineOutput = ctx.searchParams.get('includeTimelineOutput');
+        if (includeTimelineOutput !== null) {
+          rawQuery['includeTimelineOutput'] = includeTimelineOutput;
         }
         const messages = deps.groups.listMessages(
           requireParam(ctx, 'id'),

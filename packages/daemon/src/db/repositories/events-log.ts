@@ -35,6 +35,19 @@ export interface ListEventsAfterSeqOptions {
   eventType?: string;
 }
 
+export interface ListEventsByRunIdOptions {
+  readonly limit?: number;
+  readonly maxPayloadBytes?: number;
+}
+
+export interface ListEventsByRunIdResult {
+  readonly events: EventEnvelope[];
+  readonly truncated: boolean;
+}
+
+export const DEFAULT_RUN_EVENTS_LIMIT = 5_000;
+export const DEFAULT_RUN_EVENT_MAX_PAYLOAD_BYTES = 1_048_576;
+
 export interface EventSequenceBounds {
   readonly earliestSeqId: number | null;
   readonly latestSeqId: number | null;
@@ -150,6 +163,60 @@ export class EventsLogRepository {
       ...params,
     );
     return rows.map(mapEventRow);
+  }
+
+  listByRunId(
+    runId: string,
+    eventTypes?: readonly string[],
+    options?: ListEventsByRunIdOptions,
+  ): ListEventsByRunIdResult {
+    const validRunId = NonEmptyStringSchema.parse(runId);
+    const limit = PositiveSafeIntSchema.parse(options?.limit ?? DEFAULT_RUN_EVENTS_LIMIT);
+    const maxPayloadBytes = PositiveSafeIntSchema.parse(
+      options?.maxPayloadBytes ?? DEFAULT_RUN_EVENT_MAX_PAYLOAD_BYTES,
+    );
+
+    const conditions: string[] = ['run_id = ?'];
+    const baseParams: SQLInputValue[] = [validRunId];
+
+    if (eventTypes !== undefined) {
+      if (eventTypes.length === 0) {
+        return { events: [], truncated: false };
+      }
+      const validTypes = Array.from(
+        new Set(eventTypes.map((t) => NonEmptyStringSchema.parse(t))),
+      );
+      conditions.push(`event_type IN (${validTypes.map(() => '?').join(', ')})`);
+      baseParams.push(...validTypes);
+    }
+
+    const whereBase = conditions.join(' AND ');
+    const oversizedRow = this.store.queryOne<Record<string, unknown>>(
+      `SELECT 1 AS has_oversized
+       FROM events_log
+       WHERE ${whereBase} AND length(payload_json) > ?
+       LIMIT 1`,
+      ...baseParams,
+      maxPayloadBytes,
+    );
+
+    const rows = this.store.queryAll<Record<string, unknown>>(
+      `SELECT seq_id, event_type, workspace_id, channel_id, run_id, payload_json, created_at
+       FROM events_log
+       WHERE ${whereBase} AND length(payload_json) <= ?
+       ORDER BY seq_id ASC
+       LIMIT ?`,
+      ...baseParams,
+      maxPayloadBytes,
+      limit + 1,
+    );
+
+    const hasMore = rows.length > limit;
+    const sliced = hasMore ? rows.slice(0, limit) : rows;
+    return {
+      events: sliced.map(mapEventRow),
+      truncated: hasMore || oversizedRow !== null,
+    };
   }
 
   getLatestSeqId(): number {

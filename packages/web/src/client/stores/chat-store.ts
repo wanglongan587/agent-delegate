@@ -37,8 +37,32 @@ import type {
   ChatStoreSnapshot,
   QueuedMessageItem,
   RunStreamBuffer,
+  StreamTimelineMarker,
   ToolCallEntry,
 } from './types.js';
+
+const PENDING_PERSIST_TIMEOUT_MS = 5_000;
+const pendingPersistTimersByRunId = new Map<string, ReturnType<typeof setTimeout>>();
+
+function clearPendingPersistTimer(runId: string): void {
+  const timer = pendingPersistTimersByRunId.get(runId);
+  if (timer !== undefined) {
+    clearTimeout(timer);
+    pendingPersistTimersByRunId.delete(runId);
+  }
+}
+
+function closeRunningToolCalls(toolCalls: readonly ToolCallEntry[]): readonly ToolCallEntry[] {
+  let changed = false;
+  const next = toolCalls.map((tc) => {
+    if (tc.status === 'running') {
+      changed = true;
+      return { ...tc, status: 'finished' as const };
+    }
+    return tc;
+  });
+  return changed ? next : toolCalls;
+}
 
 export interface ChatStoreActions {
   loadWorkspaceChannels(workspaceId: string): Promise<readonly Channel[]>;
@@ -65,6 +89,7 @@ export interface ChatStoreActions {
     body: QueueChannelMessageRequest,
   ): Promise<QueueChannelMessageResponse>;
   abortChannel(channelId: string): Promise<AbortChannelResponse>;
+  pruneTerminalStreams(channelId?: string, options?: { readonly subtaskId?: string }): void;
   openSubtaskDrawer(subtaskId: string | null): void;
   setChannelDraft(channelId: string, draft: string): void;
   clearChannelDraft(channelId: string): void;
@@ -161,6 +186,72 @@ function extractInspectedPaths(input: unknown): string[] {
   return results;
 }
 
+function isWriteOrEditTool(category: ToolCategory, toolName: string): boolean {
+  return (
+    category === 'edit' ||
+    (category as string) === 'write' ||
+    /^(edit|write|write_file|edit_file|multi_edit|multiedit|create_file|delete_file|apply_patch|patch_file|str_replace)/i.test(
+      toolName,
+    )
+  );
+}
+
+function mergePathsFromInput(
+  prevInspected: readonly string[],
+  prevEdited: readonly string[] | undefined,
+  category: ToolCategory,
+  toolName: string,
+  input: unknown,
+  workspaceId: string | null,
+): { readonly inspectedFiles: readonly string[]; readonly editedFiles: readonly string[] } {
+  const isWriteOrEdit = isWriteOrEditTool(category, toolName);
+  const isReadOrSearch = !isWriteOrEdit && (category === 'read' || category === 'search');
+  const rawPaths = isWriteOrEdit || isReadOrSearch ? extractInspectedPaths(input) : [];
+  if (rawPaths.length === 0) {
+    return {
+      inspectedFiles: prevInspected,
+      editedFiles: prevEdited ?? [],
+    };
+  }
+  const wsRoot =
+    workspaceId !== null
+      ? (useAppStore.getState().workspaces.find((w) => w.id === workspaceId)?.repoPath ?? null)
+      : null;
+  const normalizedPaths = rawPaths.map((p) =>
+    wsRoot !== null ? foldPathToWorkspaceRelative(p, wsRoot) : p,
+  );
+  const mergedInspected = [...prevInspected];
+  const mergedEdited = [...(prevEdited ?? [])];
+  if (isReadOrSearch) {
+    for (const p of normalizedPaths) {
+      if (p.length > 0 && !mergedInspected.includes(p)) {
+        mergedInspected.push(p);
+      }
+    }
+  } else if (isWriteOrEdit) {
+    for (const p of normalizedPaths) {
+      if (p.length > 0 && !mergedEdited.includes(p)) {
+        mergedEdited.push(p);
+      }
+    }
+  }
+  return {
+    inspectedFiles: mergedInspected,
+    editedFiles: mergedEdited,
+  };
+}
+
+function parseRawPointer(raw: unknown): ToolCallEntry['rawPointer'] {
+  if (!isObjectRecord(raw) || typeof raw['logPath'] !== 'string') {
+    return undefined;
+  }
+  return {
+    logPath: raw['logPath'],
+    ...(typeof raw['lineStart'] === 'number' ? { lineStart: raw['lineStart'] } : {}),
+    ...(typeof raw['lineEnd'] === 'number' ? { lineEnd: raw['lineEnd'] } : {}),
+  };
+}
+
 function createEmptyStreamBuffer(
   runId: string,
   sessionId: string,
@@ -175,6 +266,7 @@ function createEmptyStreamBuffer(
     text: '',
     thinking: '',
     toolCalls: [],
+    markers: [],
     inspectedFiles: [],
     editedFiles: [],
     usage: null,
@@ -354,10 +446,21 @@ export function createChatStore(deps: ChatStoreDeps) {
           nextChannels[wsId] = list.filter((c) => c.id !== channelId);
         }
         const { [channelId]: _removedDraft, ...remainingDrafts } = state.draftByChannelId;
+        const nextStreams: Record<string, RunStreamBuffer> = {};
+        let streamsChanged = false;
+        for (const [rId, buf] of Object.entries(state.liveStreamsByRunId)) {
+          if (buf.channelId === channelId) {
+            clearPendingPersistTimer(rId);
+            streamsChanged = true;
+            continue;
+          }
+          nextStreams[rId] = buf;
+        }
         return {
           channelsByWorkspace: nextChannels,
           draftByChannelId: remainingDrafts,
           selectedChannelId: nextSelected,
+          ...(streamsChanged ? { liveStreamsByRunId: nextStreams } : {}),
         };
       });
       if (
@@ -475,9 +578,14 @@ export function createChatStore(deps: ChatStoreDeps) {
       set((state) => {
         const nextStreams: Record<string, RunStreamBuffer> = { ...state.liveStreamsByRunId };
         for (const [runId, stream] of Object.entries(state.liveStreamsByRunId)) {
-          if (stream.channelId === channelId && stream.status === 'running') {
+          if (
+            stream.channelId === channelId &&
+            (stream.status === 'running' || stream.status === 'completed_pending_persist')
+          ) {
+            clearPendingPersistTimer(runId);
             nextStreams[runId] = {
               ...stream,
+              toolCalls: closeRunningToolCalls(stream.toolCalls),
               status: 'failed',
               failureReason: 'aborted',
               finishedAt: nowIso,
@@ -501,6 +609,38 @@ export function createChatStore(deps: ChatStoreDeps) {
         };
       });
       return res;
+    },
+
+    pruneTerminalStreams(channelId, options) {
+      set((state) => {
+        const nextStreams: Record<string, RunStreamBuffer> = {};
+        let nextSubtaskMeta: Record<string, { readonly planId: string; readonly subtaskId: string }> | undefined;
+        let changed = false;
+        for (const [runId, buf] of Object.entries(state.liveStreamsByRunId)) {
+          const inScope = channelId === undefined || buf.channelId === channelId;
+          const matchedSubtask =
+            options?.subtaskId === undefined ||
+            buf.subtaskId === options.subtaskId ||
+            state.subtaskDriverRunMetaByRunId[runId]?.subtaskId === options.subtaskId;
+          const terminal = buf.status === 'completed' || buf.status === 'failed';
+          if (inScope && matchedSubtask && terminal) {
+            changed = true;
+            if (state.subtaskDriverRunMetaByRunId[runId] !== undefined) {
+              nextSubtaskMeta ??= { ...state.subtaskDriverRunMetaByRunId };
+              delete nextSubtaskMeta[runId];
+            }
+            continue;
+          }
+          nextStreams[runId] = buf;
+        }
+        if (!changed) {
+          return {};
+        }
+        return {
+          liveStreamsByRunId: nextStreams,
+          ...(nextSubtaskMeta !== undefined ? { subtaskDriverRunMetaByRunId: nextSubtaskMeta } : {}),
+        };
+      });
     },
 
     openSubtaskDrawer(subtaskDrawerId) {
@@ -540,10 +680,12 @@ export function createChatStore(deps: ChatStoreDeps) {
           let streamsChanged = false;
           const nextStreams: Record<string, RunStreamBuffer> = {};
           for (const [runId, buf] of Object.entries(state.liveStreamsByRunId)) {
-            if (buf.status === 'running') {
+            if (buf.status === 'running' || buf.status === 'completed_pending_persist') {
+              clearPendingPersistTimer(runId);
               streamsChanged = true;
               nextStreams[runId] = {
                 ...buf,
+                toolCalls: closeRunningToolCalls(buf.toolCalls),
                 status: 'failed',
                 failureReason: info.daemonRestarted ? 'daemon_restarted' : 'reconciled',
                 errorMessage: info.daemonRestarted
@@ -692,6 +834,16 @@ export function createChatStore(deps: ChatStoreDeps) {
                   : state.selectedChannelId;
               fallbackSiblingId = wasSelected ? nextSelected : null;
               const { [channelId]: _removedDraft, ...remainingDrafts } = state.draftByChannelId;
+              const nextStreams: Record<string, RunStreamBuffer> = {};
+              let streamsChanged = false;
+              for (const [rId, buf] of Object.entries(state.liveStreamsByRunId)) {
+                if (buf.channelId === channelId) {
+                  clearPendingPersistTimer(rId);
+                  streamsChanged = true;
+                  continue;
+                }
+                nextStreams[rId] = buf;
+              }
               return {
                 channelsByWorkspace: {
                   ...state.channelsByWorkspace,
@@ -701,6 +853,7 @@ export function createChatStore(deps: ChatStoreDeps) {
                 },
                 draftByChannelId: remainingDrafts,
                 selectedChannelId: nextSelected,
+                ...(streamsChanged ? { liveStreamsByRunId: nextStreams } : {}),
               };
             });
             if (
@@ -750,15 +903,64 @@ export function createChatStore(deps: ChatStoreDeps) {
         case 'message.created': {
           if (isObjectRecord(payload) && isObjectRecord(payload['message'])) {
             const message = payload['message'] as Message;
-            set((state) => ({
-              messagesByChannel: {
-                ...state.messagesByChannel,
-                [message.channelId]: upsertMessage(
-                  state.messagesByChannel[message.channelId] ?? [],
-                  message,
-                ),
-              },
-            }));
+            const msgRunId =
+              isObjectRecord(message.metadata) && typeof message.metadata.runId === 'string'
+                ? message.metadata.runId
+                : null;
+            if (msgRunId !== null) {
+              clearPendingPersistTimer(msgRunId);
+            }
+            set((state) => {
+              const nextMessages = upsertMessage(
+                state.messagesByChannel[message.channelId] ?? [],
+                message,
+              );
+              let nextStreams: Record<string, RunStreamBuffer> | undefined;
+
+              if (message.senderType === 'user' && message.metadata?.steered === true) {
+                for (const [rId, buf] of Object.entries(state.liveStreamsByRunId)) {
+                  if (buf.channelId === message.channelId && buf.status === 'running') {
+                    const existingMarkers = buf.markers ?? [];
+                    const alreadyHasSteer = existingMarkers.some(
+                      (m) => m.kind === 'steer' && m.messageId === message.id,
+                    );
+                    if (!alreadyHasSteer) {
+                      nextStreams ??= { ...state.liveStreamsByRunId };
+                      nextStreams[rId] = {
+                        ...buf,
+                        markers: [
+                          ...existingMarkers,
+                          {
+                            kind: 'steer',
+                            atTextOffset: buf.text.length,
+                            messageId: message.id,
+                          },
+                        ],
+                      };
+                    }
+                  }
+                }
+              }
+
+              if (msgRunId !== null) {
+                const sourceMap = nextStreams ?? state.liveStreamsByRunId;
+                if (msgRunId in sourceMap) {
+                  nextStreams ??= { ...state.liveStreamsByRunId };
+                  delete nextStreams[msgRunId];
+                }
+              }
+
+              return {
+                messagesByChannel: {
+                  ...state.messagesByChannel,
+                  [message.channelId]: nextMessages,
+                },
+                ...(nextStreams !== undefined ? { liveStreamsByRunId: nextStreams } : {}),
+              };
+            });
+            if (message.senderType === 'user') {
+              get().pruneTerminalStreams(message.channelId);
+            }
           }
           break;
         }
@@ -911,6 +1113,14 @@ export function createChatStore(deps: ChatStoreDeps) {
           }
           break;
         }
+        case 'subtask_run.finished': {
+          if (isObjectRecord(payload) && typeof payload['subtaskId'] === 'string') {
+            get().pruneTerminalStreams(event.channel_id ?? undefined, {
+              subtaskId: payload['subtaskId'],
+            });
+          }
+          break;
+        }
         default:
           break;
       }
@@ -921,6 +1131,12 @@ export function createChatStore(deps: ChatStoreDeps) {
         if (typeof runId !== 'string' || runId.length === 0) {
           return;
         }
+
+        let schedulePendingPersist: {
+          readonly runId: string;
+          readonly channelId: string;
+          readonly lastKnownMsgId: number | undefined;
+        } | null = null;
 
         set((state) => {
           const base =
@@ -938,9 +1154,17 @@ export function createChatStore(deps: ChatStoreDeps) {
                 ? { ...base, sessionId }
                 : base;
           let next: RunStreamBuffer = prev;
+          let deleteLiveStream = false;
+
+          const channelId = prev.channelId ?? event.channel_id;
+          const isSubtaskStream =
+            prev.subtaskId !== undefined ||
+            prev.sessionId.startsWith('sub_') ||
+            knownSubtaskMeta !== undefined;
 
           switch (event.event_type) {
             case 'agent.turn_started': {
+              clearPendingPersistTimer(runId);
               next = {
                 ...prev,
                 adapterId:
@@ -972,59 +1196,32 @@ export function createChatStore(deps: ChatStoreDeps) {
                 toolName,
                 category,
                 input: payload['input'],
+                ...(payload['inputTruncated'] === true ? { inputTruncated: true } : {}),
                 outputDelta: '',
                 isError: false,
                 status: 'running',
-                rawPointer: isObjectRecord(payload['rawPointer']) &&
-                  typeof payload['rawPointer']['logPath'] === 'string'
-                  ? {
-                      logPath: payload['rawPointer']['logPath'],
-                      ...(typeof payload['rawPointer']['lineStart'] === 'number'
-                        ? { lineStart: payload['rawPointer']['lineStart'] }
-                        : {}),
-                      ...(typeof payload['rawPointer']['lineEnd'] === 'number'
-                        ? { lineEnd: payload['rawPointer']['lineEnd'] }
-                        : {}),
-                    }
-                  : undefined,
+                rawPointer: parseRawPointer(payload['rawPointer']),
               };
-              const isWriteOrEdit =
-                category === 'edit' ||
-                (category as string) === 'write' ||
-                /^(edit|write|write_file|edit_file|multi_edit|multiedit|create_file|delete_file|apply_patch|patch_file|str_replace)/i.test(
-                  toolName,
-                );
-              const isReadOrSearch = !isWriteOrEdit && (category === 'read' || category === 'search');
-              const rawPaths =
-                isWriteOrEdit || isReadOrSearch ? extractInspectedPaths(payload['input']) : [];
               const wsId = prev.workspaceId ?? event.workspace_id;
-              const wsRoot =
-                wsId !== null
-                  ? (useAppStore.getState().workspaces.find((w) => w.id === wsId)?.repoPath ?? null)
-                  : null;
-              const normalizedPaths = rawPaths.map((p) =>
-                wsRoot !== null ? foldPathToWorkspaceRelative(p, wsRoot) : p,
+              const paths = mergePathsFromInput(
+                prev.inspectedFiles,
+                prev.editedFiles,
+                category,
+                toolName,
+                payload['input'],
+                wsId,
               );
-              const mergedInspected = [...prev.inspectedFiles];
-              const mergedEdited = [...(prev.editedFiles ?? [])];
-              if (isReadOrSearch) {
-                for (const p of normalizedPaths) {
-                  if (p.length > 0 && !mergedInspected.includes(p)) {
-                    mergedInspected.push(p);
-                  }
-                }
-              } else if (isWriteOrEdit) {
-                for (const p of normalizedPaths) {
-                  if (p.length > 0 && !mergedEdited.includes(p)) {
-                    mergedEdited.push(p);
-                  }
-                }
-              }
+              const marker: StreamTimelineMarker = {
+                kind: 'tool',
+                atTextOffset: prev.text.length,
+                toolCallId,
+              };
               next = {
                 ...prev,
                 toolCalls: [...prev.toolCalls, entry],
-                inspectedFiles: mergedInspected,
-                editedFiles: mergedEdited,
+                markers: [...(prev.markers ?? []), marker],
+                inspectedFiles: paths.inspectedFiles,
+                editedFiles: paths.editedFiles,
               };
               break;
             }
@@ -1033,26 +1230,137 @@ export function createChatStore(deps: ChatStoreDeps) {
                 typeof payload['toolCallId'] === 'string' ? payload['toolCallId'] : '';
               const delta =
                 typeof payload['outputDelta'] === 'string' ? payload['outputDelta'] : '';
-              next = {
-                ...prev,
-                toolCalls: prev.toolCalls.map((tc) =>
-                  tc.toolCallId === toolCallId ? { ...tc, outputDelta: tc.outputDelta + delta } : tc,
-                ),
-              };
+              const hasInput = 'input' in payload && payload['input'] !== undefined;
+              const hasInputTruncated = payload['inputTruncated'] === true;
+              const existing = prev.toolCalls.find((tc) => tc.toolCallId === toolCallId);
+
+              if (existing !== undefined) {
+                const wsId = prev.workspaceId ?? event.workspace_id;
+                const paths = hasInput
+                  ? mergePathsFromInput(
+                      prev.inspectedFiles,
+                      prev.editedFiles,
+                      existing.category,
+                      existing.toolName,
+                      payload['input'],
+                      wsId,
+                    )
+                  : { inspectedFiles: prev.inspectedFiles, editedFiles: prev.editedFiles ?? [] };
+                next = {
+                  ...prev,
+                  toolCalls: prev.toolCalls.map((tc) =>
+                    tc.toolCallId === toolCallId
+                      ? {
+                          ...tc,
+                          outputDelta: tc.outputDelta + delta,
+                          ...(hasInput ? { input: payload['input'] } : {}),
+                          ...(hasInputTruncated ? { inputTruncated: true } : {}),
+                        }
+                      : tc,
+                  ),
+                  inspectedFiles: paths.inspectedFiles,
+                  editedFiles: paths.editedFiles,
+                };
+              } else {
+                const toolName =
+                  typeof payload['toolName'] === 'string' ? payload['toolName'] : 'tool';
+                const category = (typeof payload['category'] === 'string'
+                  ? payload['category']
+                  : 'other') as ToolCategory;
+                const entry: ToolCallEntry = {
+                  toolCallId,
+                  toolName,
+                  category,
+                  ...(hasInput ? { input: payload['input'] } : {}),
+                  ...(hasInputTruncated ? { inputTruncated: true } : {}),
+                  outputDelta: delta,
+                  isError: false,
+                  status: 'running',
+                  rawPointer: parseRawPointer(payload['rawPointer']),
+                };
+                const wsId = prev.workspaceId ?? event.workspace_id;
+                const paths = hasInput
+                  ? mergePathsFromInput(
+                      prev.inspectedFiles,
+                      prev.editedFiles,
+                      category,
+                      toolName,
+                      payload['input'],
+                      wsId,
+                    )
+                  : { inspectedFiles: prev.inspectedFiles, editedFiles: prev.editedFiles ?? [] };
+                const marker: StreamTimelineMarker = {
+                  kind: 'tool',
+                  atTextOffset: prev.text.length,
+                  toolCallId,
+                };
+                next = {
+                  ...prev,
+                  toolCalls: [...prev.toolCalls, entry],
+                  markers: [...(prev.markers ?? []), marker],
+                  inspectedFiles: paths.inspectedFiles,
+                  editedFiles: paths.editedFiles,
+                };
+              }
               break;
             }
             case 'agent.tool_call_finished': {
               const toolCallId =
                 typeof payload['toolCallId'] === 'string' ? payload['toolCallId'] : '';
               const isError = payload['isError'] === true;
-              next = {
-                ...prev,
-                toolCalls: prev.toolCalls.map((tc) =>
-                  tc.toolCallId === toolCallId
-                    ? { ...tc, output: payload['output'], isError, status: 'finished' }
-                    : tc,
-                ),
-              };
+              const existing = prev.toolCalls.find((tc) => tc.toolCallId === toolCallId);
+              if (existing !== undefined) {
+                next = {
+                  ...prev,
+                  toolCalls: prev.toolCalls.map((tc) =>
+                    tc.toolCallId === toolCallId
+                      ? { ...tc, output: payload['output'], isError, status: 'finished' }
+                      : tc,
+                  ),
+                };
+              } else {
+                const toolName =
+                  typeof payload['toolName'] === 'string' ? payload['toolName'] : 'tool';
+                const category = (typeof payload['category'] === 'string'
+                  ? payload['category']
+                  : 'other') as ToolCategory;
+                const hasInput = 'input' in payload && payload['input'] !== undefined;
+                const entry: ToolCallEntry = {
+                  toolCallId,
+                  toolName,
+                  category,
+                  ...(hasInput ? { input: payload['input'] } : {}),
+                  ...(payload['inputTruncated'] === true ? { inputTruncated: true } : {}),
+                  outputDelta: '',
+                  output: payload['output'],
+                  isError,
+                  status: 'finished',
+                  rawPointer: parseRawPointer(payload['rawPointer']),
+                };
+                const wsId = prev.workspaceId ?? event.workspace_id;
+                const paths = hasInput
+                  ? mergePathsFromInput(
+                      prev.inspectedFiles,
+                      prev.editedFiles,
+                      category,
+                      toolName,
+                      payload['input'],
+                      wsId,
+                    )
+                  : { inspectedFiles: prev.inspectedFiles, editedFiles: prev.editedFiles ?? [] };
+                const marker: StreamTimelineMarker = {
+                  kind: 'tool',
+                  atTextOffset: prev.text.length,
+                  toolCallId,
+                };
+                next = {
+                  ...prev,
+                  toolCalls: [...prev.toolCalls, entry],
+                  markers: [...(prev.markers ?? []), marker],
+                  inspectedFiles: paths.inspectedFiles,
+                  editedFiles: paths.editedFiles,
+                };
+              }
               break;
             }
             case 'agent.usage_updated': {
@@ -1079,12 +1387,39 @@ export function createChatStore(deps: ChatStoreDeps) {
               break;
             }
             case 'agent.turn_completed': {
-              next = { ...prev, status: 'completed', finishedAt: event.created_at };
+              const closedToolCalls = closeRunningToolCalls(prev.toolCalls);
+              if (isSubtaskStream || channelId === null) {
+                next = {
+                  ...prev,
+                  toolCalls: closedToolCalls,
+                  status: 'completed',
+                  finishedAt: event.created_at,
+                };
+              } else {
+                const channelMsgs = state.messagesByChannel[channelId] ?? [];
+                const alreadyPersisted = channelMsgs.some((m) => m.metadata?.runId === runId);
+                if (alreadyPersisted) {
+                  clearPendingPersistTimer(runId);
+                  deleteLiveStream = true;
+                } else {
+                  next = {
+                    ...prev,
+                    toolCalls: closedToolCalls,
+                    status: 'completed_pending_persist',
+                    finishedAt: event.created_at,
+                  };
+                  const lastKnownMsgId =
+                    channelMsgs.length > 0 ? channelMsgs[channelMsgs.length - 1]!.id : undefined;
+                  schedulePendingPersist = { runId, channelId, lastKnownMsgId };
+                }
+              }
               break;
             }
             case 'agent.turn_failed': {
+              clearPendingPersistTimer(runId);
               next = {
                 ...prev,
+                toolCalls: closeRunningToolCalls(prev.toolCalls),
                 status: 'failed',
                 errorMessage:
                   typeof payload['message'] === 'string' ? payload['message'] : '对话轮次执行失败',
@@ -1098,11 +1433,6 @@ export function createChatStore(deps: ChatStoreDeps) {
               break;
           }
 
-          const channelId = prev.channelId ?? event.channel_id;
-          const isSubtaskStream =
-            next.subtaskId !== undefined ||
-            next.sessionId.startsWith('sub_') ||
-            knownSubtaskMeta !== undefined;
           let nextActiveRunsUpdate: ChatStoreSnapshot['activeRunIdsByChannel'] | undefined;
           if (channelId !== null && !isSubtaskStream) {
             const curRuns = state.activeRunIdsByChannel[channelId] ?? [];
@@ -1126,20 +1456,94 @@ export function createChatStore(deps: ChatStoreDeps) {
             }
           }
 
-          return {
-            liveStreamsByRunId: {
+          let nextLiveStreams: Readonly<Record<string, RunStreamBuffer>>;
+          if (deleteLiveStream) {
+            const copy = { ...state.liveStreamsByRunId };
+            delete copy[runId];
+            nextLiveStreams = copy;
+          } else {
+            nextLiveStreams = {
               ...state.liveStreamsByRunId,
               [runId]: next,
-            },
+            };
+          }
+
+          return {
+            liveStreamsByRunId: nextLiveStreams,
             ...(nextActiveRunsUpdate !== undefined
               ? { activeRunIdsByChannel: nextActiveRunsUpdate }
               : {}),
           };
         });
+
+        if (schedulePendingPersist !== null) {
+          const {
+            runId: pendingRunId,
+            channelId: pendingChannelId,
+            lastKnownMsgId,
+          } = schedulePendingPersist;
+          clearPendingPersistTimer(pendingRunId);
+          const timer = setTimeout(() => {
+            pendingPersistTimersByRunId.delete(pendingRunId);
+            const buf = get().liveStreamsByRunId[pendingRunId];
+            if (buf?.status !== 'completed_pending_persist') {
+              return;
+            }
+            const preCheckMsgs = get().messagesByChannel[pendingChannelId] ?? [];
+            if (preCheckMsgs.some((m) => m.metadata?.runId === pendingRunId)) {
+              set((s) => {
+                if (s.liveStreamsByRunId[pendingRunId]?.status !== 'completed_pending_persist') {
+                  return {};
+                }
+                const nextMap = { ...s.liveStreamsByRunId };
+                delete nextMap[pendingRunId];
+                return { liveStreamsByRunId: nextMap };
+              });
+              return;
+            }
+            void get()
+              .loadMessages(pendingChannelId, lastKnownMsgId)
+              .catch(() => [])
+              .then(() => {
+                const afterBuf = get().liveStreamsByRunId[pendingRunId];
+                if (afterBuf?.status !== 'completed_pending_persist') {
+                  return;
+                }
+                const channelMsgs = get().messagesByChannel[pendingChannelId] ?? [];
+                const found = channelMsgs.some((m) => m.metadata?.runId === pendingRunId);
+                set((s) => {
+                  const latest = s.liveStreamsByRunId[pendingRunId];
+                  if (latest?.status !== 'completed_pending_persist') {
+                    return {};
+                  }
+                  if (found) {
+                    const nextMap = { ...s.liveStreamsByRunId };
+                    delete nextMap[pendingRunId];
+                    return { liveStreamsByRunId: nextMap };
+                  }
+                  return {
+                    liveStreamsByRunId: {
+                      ...s.liveStreamsByRunId,
+                      [pendingRunId]: {
+                        ...latest,
+                        status: 'failed',
+                        failureReason: 'not_persisted',
+                        errorMessage: '本轮响应未能完成落库，已保留当前输出供复制或重试。',
+                      },
+                    },
+                  };
+                });
+              });
+          }, PENDING_PERSIST_TIMEOUT_MS);
+          pendingPersistTimersByRunId.set(pendingRunId, timer);
+        }
       }
     },
 
     reset() {
+      for (const runId of [...pendingPersistTimersByRunId.keys()]) {
+        clearPendingPersistTimer(runId);
+      }
       set(toInitialChatSnapshot());
     },
   }));

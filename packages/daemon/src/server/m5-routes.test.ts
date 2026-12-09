@@ -1,17 +1,25 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import type { IncomingHttpHeaders } from 'node:http';
+import { IncomingMessage, ServerResponse, type IncomingHttpHeaders } from 'node:http';
+import net from 'node:net';
 import path from 'node:path';
 import { WebSocket } from 'ws';
 import { describe, it } from 'node:test';
 import type { DriverRegistry } from '../drivers/core/driver-registry.js';
 import type { RunningDaemonHandle } from '../cli/daemon-serve-runtime.js';
 import {
+  type CanonicalAgentEvent,
   DoctorReportSchema,
   DriverRunDetailResponseSchema,
   type EventEnvelope,
+  ToolCallFullOutputResponseSchema,
   WsServerFrameSchema,
 } from '@agent-delegate/shared';
+import { SqliteStore } from '../db/sqlite-store.js';
+import { createLoopbackSecurityPolicy } from '../security/headers.js';
+import { HttpRequestError } from './http-utils.js';
+import { createM5Routes, type M5RouteDeps } from './m5-routes.js';
+import type { DaemonRequestContext } from './types.js';
 import {
   api,
   cleanupDir,
@@ -93,6 +101,7 @@ describe('F20 M5 HTTP routes + /mcp + WS (claude-code & pi via real fake CLIs)',
         ['POST', '/api/doctor/scan'],
         ['POST', '/api/driver-runs'],
         ['GET', '/api/driver-runs/x'],
+        ['GET', '/api/driver-runs/x/tool-calls/tc_1/output'],
         ['POST', '/api/driver-runs/x/abort'],
         ['GET', '/api/permissions'],
         ['POST', '/api/permissions/x/resolve'],
@@ -494,6 +503,438 @@ describe('F20 M5 HTTP routes + /mcp + WS (claude-code & pi via real fake CLIs)',
     } finally {
       await handle.shutdown();
       await cleanupDir(iso.tmp);
+    }
+  });
+
+  it('GET /api/driver-runs/:runId/tool-calls/:toolCallId/output enforces bounds, 512 KiB overlap redaction, messageId validation/fallback, and 410 OUTPUT_EVICTED', async () => {
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    try {
+      const invokeOutputRoute = async (
+        depsOverride: Partial<M5RouteDeps>,
+        runId: string,
+        toolCallId: string,
+        search = '',
+      ): Promise<{ statusCode: number; body: unknown }> => {
+        const stubDoctor: M5RouteDeps['doctor'] = {
+          getCachedReport: () => null,
+          getOrScan: async () => {
+            throw new Error('unused');
+          },
+          scan: async () => {
+            throw new Error('unused');
+          },
+        };
+        const stubMcp: M5RouteDeps['mcpServer'] = {
+          handleNodeRequest: () => {
+            throw new Error('unused');
+          },
+        };
+        const stubRuns: M5RouteDeps['runs'] = depsOverride.runs ?? {
+          abort: async () => {
+            throw new Error('unused');
+          },
+          create: async () => {
+            throw new Error('unused');
+          },
+          get: () => null,
+          listPermissions: () => [],
+          resolvePermission: () => ({ status: 'not_found', outcome: 'not_found', request: null }),
+        };
+        const routes = createM5Routes({
+          doctor: stubDoctor,
+          runs: stubRuns,
+          mcpServer: stubMcp,
+          ...depsOverride,
+        });
+        const route = routes.find(
+          (r) => r.method === 'GET' && r.path === '/api/driver-runs/:runId/tool-calls/:toolCallId/output',
+        );
+        assert.ok(route !== undefined);
+        assert.equal(route.auth, 'daemon_bearer');
+
+        const req = new IncomingMessage(new net.Socket());
+        req.method = 'GET';
+        req.url = `/api/driver-runs/${runId}/tool-calls/${toolCallId}/output${search}`;
+        const res = new ServerResponse(req);
+        let statusCode = 0;
+        let body: unknown = null;
+        const ctx: DaemonRequestContext = {
+          req,
+          res,
+          method: 'GET',
+          pathname: `/api/driver-runs/${runId}/tool-calls/${toolCallId}/output`,
+          searchParams: new URLSearchParams(search),
+          params: { runId, toolCallId },
+          securityPolicy: createLoopbackSecurityPolicy({ boundPort: 1, daemonToken: 'tok_m5' }),
+          readJsonBody: (async <T = unknown>() => undefined as T),
+          sendJson: (sc: number, b: unknown) => {
+            statusCode = sc;
+            body = b;
+          },
+          sendError: () => {
+            assert.fail('sendError must not be called');
+          },
+        };
+        await route.handler(ctx);
+        return { statusCode, body };
+      };
+
+      // 1. Duplicate & invalid messageId rejected with 400 INVALID_QUERY
+      await assert.rejects(
+        () => invokeOutputRoute({}, 'run_1', 'tc_1', '?messageId=1&messageId=2'),
+        (err: unknown) => err instanceof HttpRequestError && err.statusCode === 400 && err.code === 'INVALID_QUERY',
+      );
+      await assert.rejects(
+        () => invokeOutputRoute({}, 'run_1', 'tc_1', '?messageId=0'),
+        (err: unknown) => err instanceof HttpRequestError && err.statusCode === 400 && err.code === 'INVALID_QUERY',
+      );
+      await assert.rejects(
+        () => invokeOutputRoute({}, 'run_1', 'tc_1', '?messageId=abc'),
+        (err: unknown) => err instanceof HttpRequestError && err.statusCode === 400 && err.code === 'INVALID_QUERY',
+      );
+
+      // 2. Memory branch (> 4096 chars e.g. 64 KiB) is NOT truncated at 4096 chars by redactSecrets
+      const secretToken = 'exact_secret_value_xyz';
+      const mem64k = `${'X'.repeat(60_000)}\nAuthorization: Bearer top-bearer-999\ntoken=${secretToken}\n${'Y'.repeat(4000)}`;
+      const memRes = await invokeOutputRoute(
+        {
+          secretSource: () => [secretToken],
+          runs: {
+            abort: async () => {
+              throw new Error('unused');
+            },
+            create: async () => {
+              throw new Error('unused');
+            },
+            get: () => {
+              throw new Error('runs.get must not be called when getEventsForRun is used');
+            },
+            getEventsForRun: (rid) =>
+              rid === 'run_mem'
+                ? ([
+                    {
+                      runId: 'run_mem',
+                      sessionId: 'sess_mem',
+                      timestamp: '2026-01-01T00:00:00.000Z',
+                      type: 'tool_call_started',
+                      toolCallId: 'tc_mem',
+                      toolName: 'Bash',
+                      category: 'bash',
+                      input: { command: 'cat big.txt' },
+                      rawPointer: { filePath: '/tmp/l', byteOffset: 0, byteLength: 1 },
+                    },
+                    {
+                      runId: 'run_mem',
+                      sessionId: 'sess_mem',
+                      timestamp: '2026-01-01T00:00:01.000Z',
+                      type: 'tool_call_finished',
+                      toolCallId: 'tc_mem',
+                      toolName: 'Bash',
+                      category: 'bash',
+                      output: { exitCode: 0, aggregatedOutput: mem64k },
+                      isError: false,
+                      rawPointer: { filePath: '/tmp/l', byteOffset: 1, byteLength: 1 },
+                    },
+                  ] as readonly CanonicalAgentEvent[])
+                : null,
+            listPermissions: () => [],
+            resolvePermission: () => ({ status: 'not_found', outcome: 'not_found', request: null }),
+          },
+        },
+        'run_mem',
+        'tc_mem',
+      );
+      assert.equal(memRes.statusCode, 200);
+      const parsedMem = ToolCallFullOutputResponseSchema.parse(memRes.body);
+      assert.equal(parsedMem.truncated, false);
+      assert.equal(parsedMem.command, 'cat big.txt');
+      assert.ok(parsedMem.output.length > 60_000);
+      assert.equal(parsedMem.output.endsWith('…'), false);
+      assert.equal(parsedMem.output.includes('top-bearer-999'), false);
+      assert.equal(parsedMem.output.includes(secretToken), false);
+      assert.ok(parsedMem.output.includes('[REDACTED]'));
+
+      // 3. > 512 KiB output with 64-char hex token across head cut & 24-char base64url token across tail cut
+      const markerBytes = Buffer.byteLength('\n… [已截断中间输出] …\n', 'utf8');
+      const headCutOffset = 384 * 1024 - markerBytes;
+      const hex64 = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+      const b64_24 = 'AbCdEfGhIjKlMnOpQrSt1234';
+      const totalTarget = 600 * 1024;
+      const tailCutOffset = totalTarget - 128 * 1024;
+
+      const buf = Buffer.alloc(totalTarget, 0x41); // 'A'
+      // Place hex64 straddling headCutOffset (32 bytes before, 32 bytes after)
+      Buffer.from(hex64, 'utf8').copy(buf, headCutOffset - 32);
+      // Place space-delimited b64_24 straddling tailCutOffset (12 bytes before, 12 bytes after)
+      Buffer.from(` ${b64_24} `, 'utf8').copy(buf, tailCutOffset - 13);
+      const giantRaw = buf.toString('utf8');
+
+      store.repos.eventsLog.append({
+        event_type: 'agent.tool_call_finished',
+        run_id: 'run_512k',
+        payload: {
+          runId: 'run_512k',
+          sessionId: 'sess_512k',
+          timestamp: '2026-01-01T00:00:00.000Z',
+          type: 'tool_call_finished',
+          toolCallId: 'tc_512k',
+          toolName: 'Bash',
+          category: 'bash',
+          output: giantRaw,
+          isError: false,
+          rawPointer: { filePath: '/tmp/l', byteOffset: 0, byteLength: 1 },
+        },
+      });
+
+      const bigRes = await invokeOutputRoute(
+        {
+          eventsLogRepo: store.repos.eventsLog,
+          runs: {
+            abort: async () => {
+              throw new Error('unused');
+            },
+            create: async () => {
+              throw new Error('unused');
+            },
+            get: () => null,
+            // Force > 5_000 events fallthrough to eventsLogRepo
+            getEventsForRun: () =>
+              Array.from({ length: 5_001 }, () => ({
+                runId: 'run_512k',
+                sessionId: 'sess_512k',
+                timestamp: '2026-01-01T00:00:00.000Z',
+                type: 'text_delta' as const,
+                delta: 'x',
+              })),
+            listPermissions: () => [],
+            resolvePermission: () => ({ status: 'not_found', outcome: 'not_found', request: null }),
+          },
+        },
+        'run_512k',
+        'tc_512k',
+      );
+      assert.equal(bigRes.statusCode, 200);
+      const parsedBig = ToolCallFullOutputResponseSchema.parse(bigRes.body);
+      assert.equal(parsedBig.truncated, true);
+      assert.ok(parsedBig.outputBytes <= 512 * 1024);
+      assert.equal(Buffer.byteLength(parsedBig.output, 'utf8'), parsedBig.outputBytes);
+      assert.equal(parsedBig.output.includes('\uFFFD'), false);
+      assert.ok(parsedBig.output.includes('… [已截断中间输出] …'));
+      // Zero >= 8-char prefix or substring of either cross-cut secret leaks
+      assert.equal(parsedBig.output.includes(hex64.slice(0, 8)), false);
+      assert.equal(parsedBig.output.includes(hex64.slice(-8)), false);
+      assert.equal(parsedBig.output.includes(b64_24.slice(0, 8)), false);
+      assert.equal(parsedBig.output.includes(b64_24.slice(-8)), false);
+
+      // 4. Eviction -> messageId inline fallback vs 410 OUTPUT_EVICTED vs 404 RUN_NOT_FOUND
+      const ws = store.repos.workspaces.create({ id: 'ws_ev', name: 'Evict WS' });
+      const ag = store.repos.rosterAgents.create({ id: 'ag_ev', displayName: 'Codex', adapterId: 'codex' });
+      const ch = store.repos.channels.create({ id: 'ch_ev', workspaceId: ws.id, type: 'planner', title: 'Evict' });
+      const msgInline = store.repos.messages.create({
+        channelId: ch.id,
+        senderType: 'agent',
+        senderAgentId: ag.id,
+        content: 'done',
+        metadata: {
+          runId: 'run_evicted_appsrv_parent',
+          timeline: [
+            {
+              kind: 'tool_call',
+              toolCallId: 'tc_inline_ok',
+              toolName: 'Bash',
+              category: 'bash',
+              summary: 'echo ok',
+              command: 'echo ok',
+              outputPreview: 'inline full preview',
+              isError: false,
+            },
+            {
+              kind: 'tool_call',
+              toolCallId: 'tc_truncated_gone',
+              toolName: 'Bash',
+              category: 'bash',
+              summary: 'cat huge',
+              outputPreview: 'partial',
+              outputTruncated: true,
+              isError: false,
+            },
+          ],
+        },
+      });
+      store.repos.processRuns.create({
+        id: 'run_pr_only_appsrv',
+        backend: 'process_group',
+        command: ['codex'],
+        cwd: process.cwd(),
+        logPath: '/tmp/ev.log',
+        stderrPath: '/tmp/ev.err',
+      });
+
+      const inlineRes = await invokeOutputRoute(
+        {
+          eventsLogRepo: store.repos.eventsLog,
+          messagesRepo: store.repos.messages,
+          processRunsRepo: store.repos.processRuns,
+        },
+        'run_evicted_appsrv_parent',
+        'tc_inline_ok',
+        `?messageId=${msgInline.id}`,
+      );
+      assert.equal(inlineRes.statusCode, 200);
+      assert.equal(ToolCallFullOutputResponseSchema.parse(inlineRes.body).output, 'inline full preview');
+
+      // Truncated timeline item with evicted events_log -> 410 OUTPUT_EVICTED
+      await assert.rejects(
+        () =>
+          invokeOutputRoute(
+            {
+              eventsLogRepo: store.repos.eventsLog,
+              messagesRepo: store.repos.messages,
+              processRunsRepo: store.repos.processRuns,
+            },
+            'run_evicted_appsrv_parent',
+            'tc_truncated_gone',
+            `?messageId=${msgInline.id}`,
+          ),
+        (err: unknown) => err instanceof HttpRequestError && err.statusCode === 410 && err.code === 'OUTPUT_EVICTED',
+      );
+
+      // ProcessRuns _appsrv match -> 410 OUTPUT_EVICTED
+      await assert.rejects(
+        () =>
+          invokeOutputRoute(
+            {
+              eventsLogRepo: store.repos.eventsLog,
+              messagesRepo: store.repos.messages,
+              processRunsRepo: store.repos.processRuns,
+            },
+            'run_pr_only',
+            'tc_missing',
+          ),
+        (err: unknown) => err instanceof HttpRequestError && err.statusCode === 410 && err.code === 'OUTPUT_EVICTED',
+      );
+
+      // Completely unknown run -> 404 RUN_NOT_FOUND
+      await assert.rejects(
+        () =>
+          invokeOutputRoute(
+            {
+              eventsLogRepo: store.repos.eventsLog,
+              messagesRepo: store.repos.messages,
+              processRunsRepo: store.repos.processRuns,
+            },
+            'run_never_existed',
+            'tc_missing',
+          ),
+        (err: unknown) => err instanceof HttpRequestError && err.statusCode === 404 && err.code === 'RUN_NOT_FOUND',
+      );
+
+      // 5. DEFECT 1A regression: 512 KiB + 1 B output with secret shrinkage in head must NEVER duplicate canary across marker
+      const exact512kPlus1 = 512 * 1024 + 1;
+      const headCut1A = 384 * 1024 - markerBytes;
+      const canary1A = 'DUP_20_BYTES_CANARY!';
+      const buf1A = Buffer.alloc(exact512kPlus1, 0x42); // 'B'
+      Buffer.from(` ${hex64} `, 'utf8').copy(buf1A, 100);
+      // Place canary right after headCut1A (inside tailBase >= 524_289 - 131_072 = 393_217)
+      Buffer.from(canary1A, 'utf8').copy(buf1A, headCut1A + 40);
+      const res1A = await invokeOutputRoute(
+        {
+          runs: {
+            abort: async () => {
+              throw new Error('unused');
+            },
+            create: async () => {
+              throw new Error('unused');
+            },
+            get: () => null,
+            getEventsForRun: () =>
+              [
+                {
+                  runId: 'run_1a',
+                  sessionId: 'sess_1a',
+                  timestamp: '2026-01-01T00:00:00.000Z',
+                  type: 'tool_call_finished',
+                  toolCallId: 'tc_1a',
+                  toolName: 'Bash',
+                  category: 'bash',
+                  output: buf1A.toString('utf8'),
+                  isError: false,
+                  rawPointer: { filePath: '/tmp/l', byteOffset: 0, byteLength: 1 },
+                },
+              ] as readonly CanonicalAgentEvent[],
+            listPermissions: () => [],
+            resolvePermission: () => ({ status: 'not_found', outcome: 'not_found', request: null }),
+          },
+        },
+        'run_1a',
+        'tc_1a',
+      );
+      const parsed1A = ToolCallFullOutputResponseSchema.parse(res1A.body);
+      assert.equal(parsed1A.truncated, true);
+      assert.ok(parsed1A.outputBytes <= 512 * 1024);
+      const occurrences1A = parsed1A.output.split(canary1A).length - 1;
+      assert.equal(occurrences1A, 1, `expected canary once, got ${occurrences1A}`);
+
+      // 6. DEFECT 1B regression: > 4 KiB secret shrinkage in head & tail must NEVER pull outer overlap edge secrets
+      const total1B = 600 * 1024;
+      const headCut1B = 384 * 1024 - markerBytes;
+      const tailCut1B = total1B - 128 * 1024;
+      const edgeSecretHead = 'deadbeefcafebabe1234567890abcdef11112222333344445555666677778888';
+      const edgeSecretTail = 'abcdef0123456789fedcba987654321099998888777766665555444433332222';
+      const buf1B = Buffer.alloc(total1B, 0x43); // 'C'
+      // 100 copies of hex64 in head (5400 bytes shrinkage > 4096 overlap)
+      for (let i = 0; i < 100; i += 1) {
+        Buffer.from(` ${hex64} `, 'utf8').copy(buf1B, 100 + i * 70);
+      }
+      // 100 copies of hex64 in tail (5400 bytes shrinkage > 4096 overlap)
+      for (let i = 0; i < 100; i += 1) {
+        Buffer.from(` ${hex64} `, 'utf8').copy(buf1B, tailCut1B + 100 + i * 70);
+      }
+      // Edge secrets straddling the outer 4 KiB sample boundaries
+      Buffer.from(edgeSecretHead, 'utf8').copy(buf1B, headCut1B + 4096 - 30);
+      Buffer.from(edgeSecretTail, 'utf8').copy(buf1B, tailCut1B - 4096 - 30);
+      const res1B = await invokeOutputRoute(
+        {
+          runs: {
+            abort: async () => {
+              throw new Error('unused');
+            },
+            create: async () => {
+              throw new Error('unused');
+            },
+            get: () => null,
+            getEventsForRun: () =>
+              [
+                {
+                  runId: 'run_1b',
+                  sessionId: 'sess_1b',
+                  timestamp: '2026-01-01T00:00:00.000Z',
+                  type: 'tool_call_finished',
+                  toolCallId: 'tc_1b',
+                  toolName: 'Bash',
+                  category: 'bash',
+                  output: buf1B.toString('utf8'),
+                  isError: false,
+                  rawPointer: { filePath: '/tmp/l', byteOffset: 0, byteLength: 1 },
+                },
+              ] as readonly CanonicalAgentEvent[],
+            listPermissions: () => [],
+            resolvePermission: () => ({ status: 'not_found', outcome: 'not_found', request: null }),
+          },
+        },
+        'run_1b',
+        'tc_1b',
+      );
+      const parsed1B = ToolCallFullOutputResponseSchema.parse(res1B.body);
+      assert.equal(parsed1B.truncated, true);
+      assert.ok(parsed1B.outputBytes <= 512 * 1024);
+      assert.equal(parsed1B.output.includes('\uFFFD'), false);
+      assert.equal(parsed1B.output.includes(edgeSecretHead.slice(0, 8)), false);
+      assert.equal(parsed1B.output.includes(edgeSecretHead.slice(-8)), false);
+      assert.equal(parsed1B.output.includes(edgeSecretTail.slice(0, 8)), false);
+      assert.equal(parsed1B.output.includes(edgeSecretTail.slice(-8)), false);
+    } finally {
+      store.close();
     }
   });
 });

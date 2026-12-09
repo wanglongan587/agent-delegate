@@ -37,6 +37,8 @@ import type {
 import type { RosterAgentsRepository } from '../db/repositories/roster-agents.js';
 import type { SkillsIndexRepository } from '../db/repositories/skills-index.js';
 import type { WorkspacesRepository } from '../db/repositories/workspaces.js';
+import { processLiveSecrets } from '../drivers/_shared/live-secret-registry.js';
+import { truncateToolOutputForPreview } from '../planner/tool-output-normalizer.js';
 import type { WorktreeManager } from '../planner/worktree-manager.js';
 import {
   DEFAULT_WORKTREE_MAX_SLOTS,
@@ -123,6 +125,44 @@ interface TurnLoopTriggerContext {
 }
 
 const RECENT_ROUTING_MESSAGES_LIMIT = 30;
+const LIST_TIMELINE_OUTPUT_PREVIEW_MAX_BYTES = 1_024;
+
+function trimMessageTimelineOutputForList(msg: Message): Message {
+  const timeline = msg.metadata.timeline;
+  if (timeline === undefined || timeline.length === 0) {
+    return msg;
+  }
+  let changed = false;
+  const secrets = processLiveSecrets.list();
+  const trimmedTimeline = timeline.map((item) => {
+    if (item.kind !== 'tool_call' || item.outputPreview === undefined) {
+      return item;
+    }
+    if (Buffer.byteLength(item.outputPreview, 'utf8') <= LIST_TIMELINE_OUTPUT_PREVIEW_MAX_BYTES) {
+      return item;
+    }
+    changed = true;
+    const res = truncateToolOutputForPreview(item.outputPreview, {
+      secrets,
+      maxBytes: LIST_TIMELINE_OUTPUT_PREVIEW_MAX_BYTES,
+    });
+    return {
+      ...item,
+      outputPreview: res.text,
+      outputTruncated: true,
+    };
+  });
+  if (!changed) {
+    return msg;
+  }
+  return {
+    ...msg,
+    metadata: {
+      ...msg.metadata,
+      timeline: trimmedTimeline,
+    },
+  };
+}
 
 /**
  * Coordinates Channel & Member CRUD, OpenMaus Group Chat routing (`@` direct mentions,
@@ -948,27 +988,34 @@ export class GroupService {
 
   listMessages(channelId: string, rawQuery?: unknown): Message[] {
     const channel = this.requireChannel(channelId);
+    let includeTimelineOutput = false;
+    let messages: Message[];
     if (rawQuery === undefined) {
-      return this.messagesRepo.listByChannel(channel.id);
+      messages = this.messagesRepo.listByChannel(channel.id);
+    } else {
+      const parsed = ListChannelMessagesQuerySchema.safeParse(rawQuery);
+      if (!parsed.success) {
+        throw new DaemonServiceError(400, 'INVALID_QUERY', 'Invalid list channel messages query.', {
+          details: parsed.error.issues,
+        });
+      }
+      includeTimelineOutput = parsed.data.includeTimelineOutput === true;
+      if (parsed.data.afterId !== undefined) {
+        messages = this.messagesRepo.listAfterId(
+          channel.id,
+          parsed.data.afterId,
+          parsed.data.limit ?? MAX_CHANNEL_MESSAGES_LIMIT,
+        );
+      } else if (parsed.data.limit !== undefined) {
+        messages = this.messagesRepo.listRecent(channel.id, parsed.data.limit);
+      } else {
+        messages = this.messagesRepo.listByChannel(channel.id);
+      }
     }
-    const parsed = ListChannelMessagesQuerySchema.safeParse(rawQuery);
-    if (!parsed.success) {
-      throw new DaemonServiceError(400, 'INVALID_QUERY', 'Invalid list channel messages query.', {
-        details: parsed.error.issues,
-      });
+    if (includeTimelineOutput) {
+      return messages;
     }
-
-    if (parsed.data.afterId !== undefined) {
-      return this.messagesRepo.listAfterId(
-        channel.id,
-        parsed.data.afterId,
-        parsed.data.limit ?? MAX_CHANNEL_MESSAGES_LIMIT,
-      );
-    }
-    if (parsed.data.limit !== undefined) {
-      return this.messagesRepo.listRecent(channel.id, parsed.data.limit);
-    }
-    return this.messagesRepo.listByChannel(channel.id);
+    return messages.map(trimMessageTimelineOutputForList);
   }
 
   async postMessage(

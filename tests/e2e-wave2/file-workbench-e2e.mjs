@@ -366,7 +366,7 @@ async function runFileWorkbenchE2E() {
     const composer = page.locator('#composer-input');
     await composer.fill('[scenario:worktree-edit] [edit:docs/GUIDE.md] Update guide in worktree');
     await page.locator('#composer-mount button', { hasText: '发送' }).click();
-    await stream.getByText('Wrote docs/GUIDE.md').waitFor({ state: 'visible', timeout: 25_000 });
+    await stream.locator('.turn-body').getByText('Wrote docs/GUIDE.md').waitFor({ state: 'visible', timeout: 25_000 });
 
     // Changed files tree shows GUIDE.md; wait for WS refresh & click it -> opens GUIDE.md tab in diff mode (cross-intent transition!)
     const changedGuideRow = diffPane.locator('[data-fe-section="changed"] .fe-row--file', {

@@ -153,6 +153,7 @@ function makeScriptedDriver(
               sessionId: req.sessionId,
               timestamp: ts,
               nativeSessionId: partial.nativeSessionId ?? `nat_${req.runId}`,
+              ...(partial.durationMs !== undefined ? { durationMs: partial.durationMs } : {}),
             }),
           );
         } else {
@@ -2282,6 +2283,270 @@ describe('W2-M5 DagOrchestrator', () => {
       });
       assert.equal(store.repos.eventsLog.getLatestSeqId(), seqBeforeSecond);
     } finally {
+      await eventBus.close();
+      store.close();
+    }
+  });
+
+  it('persists tool-only turns with TOOL_ONLY_TURN_CONTENT, timeline, durationMs on both direct and planner paths and uses content_only history', async () => {
+    const root = createTempDir('m4-tool-only-dag-');
+    const repoPath = path.join(root, 'repo');
+    fs.mkdirSync(path.join(repoPath, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(repoPath, 'src', 'index.ts'), 'export const x = 1;\n', 'utf8');
+    const { paths, daemonToken } = initializeStateRoot(path.join(root, 'state'));
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
+    const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
+    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+
+    const directPrompts: string[] = [];
+    const { driver: piDriver } = makeScriptedDriver('pi', (ctrl) => {
+      const req = ctrl.req;
+      directPrompts.push(req.prompt);
+      const ts = new Date().toISOString();
+      const pointer = { filePath: '/tmp/pi.jsonl', byteOffset: 0, byteLength: 10 };
+      ctrl.pushEvent(
+        createCanonicalEvent({
+          type: 'tool_call_started',
+          runId: req.runId,
+          sessionId: req.sessionId,
+          timestamp: ts,
+          toolCallId: 'tc_dir_1',
+          toolName: 'Bash',
+          category: 'bash',
+          input: {},
+          rawPointer: pointer,
+        }),
+      );
+      ctrl.pushEvent(
+        createCanonicalEvent({
+          type: 'tool_call_updated',
+          runId: req.runId,
+          sessionId: req.sessionId,
+          timestamp: ts,
+          toolCallId: 'tc_dir_1',
+          toolName: 'Bash',
+          category: 'bash',
+          input: { command: 'npm test' },
+          outputDelta: 'all tests green',
+        }),
+      );
+      ctrl.pushEvent(
+        createCanonicalEvent({
+          type: 'tool_call_finished',
+          runId: req.runId,
+          sessionId: req.sessionId,
+          timestamp: ts,
+          toolCallId: 'tc_dir_1',
+          toolName: 'Bash',
+          category: 'bash',
+          output: 'all tests green',
+          isError: false,
+          rawPointer: pointer,
+        }),
+      );
+      ctrl.finish({
+        status: 'completed',
+        text: '',
+        nativeSessionId: 'nat_dir_toolonly',
+        durationMs: 412.7,
+      });
+    });
+
+    const { driver: claudeDriver } = makeScriptedDriver('claude-code', (ctrl) => {
+      const req = ctrl.req;
+      const ts = new Date().toISOString();
+      const pointer = { filePath: '/tmp/claude.jsonl', byteOffset: 0, byteLength: 10 };
+      ctrl.pushEvent(
+        createCanonicalEvent({
+          type: 'tool_call_started',
+          runId: req.runId,
+          sessionId: req.sessionId,
+          timestamp: ts,
+          toolCallId: 'tc_pln_1',
+          toolName: 'Read',
+          category: 'read',
+          input: {},
+          rawPointer: pointer,
+        }),
+      );
+      ctrl.pushEvent(
+        createCanonicalEvent({
+          type: 'tool_call_updated',
+          runId: req.runId,
+          sessionId: req.sessionId,
+          timestamp: ts,
+          toolCallId: 'tc_pln_1',
+          toolName: 'Read',
+          category: 'read',
+          input: { file_path: path.join(repoPath, 'src', 'index.ts') },
+        }),
+      );
+      ctrl.pushEvent(
+        createCanonicalEvent({
+          type: 'tool_call_finished',
+          runId: req.runId,
+          sessionId: req.sessionId,
+          timestamp: ts,
+          toolCallId: 'tc_pln_1',
+          toolName: 'Read',
+          category: 'read',
+          output: 'export const x = 1;',
+          isError: false,
+          rawPointer: pointer,
+        }),
+      );
+      ctrl.finish({
+        status: 'completed',
+        text: '',
+        nativeSessionId: 'nat_pln_toolonly',
+        durationMs: 99.2,
+      });
+    });
+
+    const registry = new DriverRegistry();
+    registry.register(piDriver);
+    registry.register(claudeDriver);
+
+    const listAfterCalls: Array<{ fields?: string }> = [];
+    const origListAfterId = store.repos.messages.listAfterId.bind(store.repos.messages);
+    store.repos.messages.listAfterId = ((channelId, afterMsgId, limit, options) => {
+      listAfterCalls.push({ ...(options?.fields ? { fields: options.fields } : {}) });
+      return origListAfterId(channelId, afterMsgId, limit, options);
+    }) as typeof store.repos.messages.listAfterId;
+
+    const runs = new DriverRunService({
+      registry,
+      mounter,
+      permissionBroker: broker,
+      mcpServer,
+      eventBus,
+      getBaseUrl: () => 'http://127.0.0.1:0',
+      daemonToken,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      statePaths: paths,
+      userHomeDir: root,
+    });
+    const worktreeManager = new WorktreeManager({ statePaths: paths });
+    const orchestrator = new DagOrchestrator({
+      store,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      channelsRepo: store.repos.channels,
+      messagesRepo: store.repos.messages,
+      roomAgentSessionsRepo: store.repos.roomAgentSessions,
+      executionPlansRepo: store.repos.executionPlans,
+      subtasksRepo: store.repos.subtasks,
+      subtaskRunsRepo: store.repos.subtaskRuns,
+      eventBus,
+      driverRunService: runs,
+      mounter,
+      worktreeManager,
+      statePaths: paths,
+      wakeupDebounceMs: 5,
+    });
+
+    try {
+      const ws = store.repos.workspaces.create({
+        id: 'ws_toolonly',
+        name: 'ToolOnly WS',
+        repoPath,
+        defaultBranch: 'main',
+        kind: 'git',
+      });
+      const piAgent = store.repos.rosterAgents.create({
+        id: 'ag_to_pi',
+        displayName: 'Specialist',
+        adapterId: 'pi',
+        canDelegate: false,
+      });
+      const plannerAgent = store.repos.rosterAgents.create({
+        id: 'ag_to_pln',
+        displayName: 'Planner',
+        adapterId: 'claude-code',
+        canDelegate: true,
+      });
+      const directChannel = store.repos.channels.create({
+        id: 'ch_to_dir',
+        workspaceId: ws.id,
+        type: 'planner',
+        title: 'Direct ToolOnly',
+        defaultRoleId: piAgent.id,
+        isolationMode: 'local',
+      }) as PlannerChannel;
+      const plannerChannel = store.repos.channels.create({
+        id: 'ch_to_pln',
+        workspaceId: ws.id,
+        type: 'planner',
+        title: 'Planner ToolOnly',
+        plannerAgentId: plannerAgent.id,
+        isolationMode: 'local',
+      }) as PlannerChannel;
+
+      const u1 = store.repos.messages.create({
+        channelId: directChannel.id,
+        senderType: 'user',
+        content: 'Run tests',
+      });
+      orchestrator.enqueueDirectSpecialistTurn({ channel: directChannel, agent: piAgent, message: u1 });
+      await waitUntil(() =>
+        store.repos.messages.listByChannel(directChannel.id).some((m) => m.senderType === 'agent'),
+      );
+      const dirMsg = store.repos.messages.listByChannel(directChannel.id).find((m) => m.senderType === 'agent')!;
+      assert.equal(dirMsg.content, '已完成 1 项工具操作。');
+      assert.equal(dirMsg.metadata.toolOnlyTurn, true);
+      assert.equal(dirMsg.metadata.timeline?.length, 1);
+      assert.equal(dirMsg.metadata.durationMs, 413);
+
+      // Force stale-session replay on Turn 2 so buildDeltaTranscript runs on the persisted toolOnlyTurn message
+      store.repos.roomAgentSessions.upsert({
+        channelId: directChannel.id,
+        rosterAgentId: piAgent.id,
+        cliSessionId: null,
+        lastSeenMsgId: 0,
+      });
+      const u2 = store.repos.messages.create({
+        channelId: directChannel.id,
+        senderType: 'user',
+        content: 'Follow up',
+      });
+      orchestrator.enqueueDirectSpecialistTurn({ channel: directChannel, agent: piAgent, message: u2 });
+      await waitUntil(() => directPrompts.length >= 2);
+      assert.ok(directPrompts[1]!.includes('（本轮仅执行了工具操作，无自然语言输出）'));
+      assert.equal(directPrompts[1]!.includes('已完成 1 项工具操作。'), false);
+
+      // Planner path (L3404)
+      store.repos.messages.create({
+        channelId: plannerChannel.id,
+        senderType: 'user',
+        content: 'Read index',
+      });
+      orchestrator.enqueueWakeup({
+        plannerChannelId: plannerChannel.id,
+        trigger: 'user_message',
+        immediate: true,
+      });
+      await waitUntil(() =>
+        store.repos.messages.listByChannel(plannerChannel.id).some((m) => m.senderType === 'agent'),
+      );
+      const plnMsg = store.repos.messages.listByChannel(plannerChannel.id).find((m) => m.senderType === 'agent')!;
+      assert.equal(plnMsg.content, '已完成 1 项工具操作。');
+      assert.equal(plnMsg.metadata.toolOnlyTurn, true);
+      assert.equal(plnMsg.metadata.timeline?.length, 1);
+      assert.equal(plnMsg.metadata.durationMs, 99);
+
+      assert.ok(listAfterCalls.length > 0);
+      assert.ok(listAfterCalls.every((c) => c.fields === 'content_only'));
+    } finally {
+      orchestrator.abortAll();
+      await orchestrator.whenIdle();
+      await runs.disposeAll();
+      mcpServer.close();
+      broker.disposeAll();
       await eventBus.close();
       store.close();
     }

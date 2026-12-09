@@ -19,7 +19,7 @@ import { act, createElement } from 'react';
 import { App } from './client/App.js';
 import { DiffReviewPane } from './client/components/diff/DiffReviewPane.js';
 import { CenterEditorialStream } from './client/components/stream/CenterEditorialStream.js';
-import { WorkTrace } from './client/components/stream/WorkTrace.js';
+import { TurnToolGroup } from './client/components/stream/TurnToolGroup.js';
 import { ApiClient } from './client/lib/api-client.js';
 import { bootstrapTokenFromLocation } from './client/lib/auth.js';
 import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/stores/app-store.js';
@@ -682,16 +682,16 @@ describe('M4 UX Remediation Regressions (AD-04, AD-06, AD-18, AD-22, AD-23, AD-3
     try {
       await dom.render(createElement(CenterEditorialStream));
 
-      // AD-23: persisted trace & WorkTrace aria-expanded toggle button
-      const toggleBtn = dom.container.querySelector('button.work-trace-toggle') as HTMLButtonElement;
+      // AD-23: persisted trace & TurnToolGroup aria-expanded toggle button
+      const toggleBtn = dom.container.querySelector('button.turn-tool-group-toggle') as HTMLButtonElement;
       assert.ok(toggleBtn);
       assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false');
       await dom.click(toggleBtn);
       assert.equal(toggleBtn.getAttribute('aria-expanded'), 'true');
-      assert.match(dom.container.textContent ?? '', /read_file src\/auth\.ts/);
+      assert.match(dom.container.textContent ?? '', /src\/auth\.ts/);
 
-      // AD-23: clickable .inspected-file-row focuses file in RightWorkbench / DiffReviewPane
-      const inspectedBtn = dom.container.querySelector('button.inspected-file-row') as HTMLButtonElement;
+      // AD-23: clickable .turn-tool-row-file opens file tab in RightWorkbench / DiffReviewPane
+      const inspectedBtn = dom.container.querySelector('button.turn-tool-row-file') as HTMLButtonElement;
       assert.ok(inspectedBtn);
       await dom.click(inspectedBtn);
       assert.equal(useAppStore.getState().focusedDiffFilePath, 'src/auth.ts');
@@ -727,15 +727,15 @@ describe('M4 UX Remediation Regressions (AD-04, AD-06, AD-18, AD-22, AD-23, AD-3
         'Channel A draft text',
       );
 
-      // WorkTrace standalone live -> completed fold button check
+      // TurnToolGroup standalone live -> completed fold button check
       await dom.render(
-        createElement(WorkTrace, {
+        createElement(TurnToolGroup, {
           turnKey: 'live-t1',
           isRunning: true,
-          steps: [{ kind: 'search', text: 'grep token', status: 'running' }],
+          legacySteps: [{ kind: 'search', text: 'grep token', status: 'running' }],
         }),
       );
-      const liveToggle = dom.container.querySelector('button.work-trace-toggle') as HTMLButtonElement;
+      const liveToggle = dom.container.querySelector('button.turn-tool-group-toggle') as HTMLButtonElement;
       assert.equal(liveToggle.getAttribute('aria-expanded'), 'true');
       await dom.click(liveToggle);
       assert.equal(liveToggle.getAttribute('aria-expanded'), 'false');
@@ -903,7 +903,8 @@ describe('M4 UX Remediation Regressions (AD-04, AD-06, AD-18, AD-22, AD-23, AD-3
       resolve(clientDir, 'App.tsx'),
       resolve(clientDir, 'components/diff/DiffFileBlock.tsx'),
       resolve(clientDir, 'components/diff/DiffReviewPane.tsx'),
-      resolve(clientDir, 'components/stream/WorkTrace.tsx'),
+      resolve(clientDir, 'components/stream/TurnThinkingHeader.tsx'),
+      resolve(clientDir, 'components/stream/TurnToolGroup.tsx'),
       resolve(clientDir, 'components/stream/CenterEditorialStream.tsx'),
       resolve(clientDir, 'components/stream/UnifiedComposer.tsx'),
     ];

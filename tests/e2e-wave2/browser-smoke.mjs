@@ -294,7 +294,16 @@ async function runBrowserSmoke() {
     const composer = page.locator('#composer-input');
     await composer.fill('[scenario:worktree-edit] [edit:src/smoke-m3.ts] Create M3 smoke diff file');
     await page.locator('#composer-mount button', { hasText: '发送' }).click();
-    await page.locator('#center-stream').getByText('Wrote src/smoke-m3.ts').waitFor({ state: 'visible', timeout: 25_000 });
+    await page.locator('#center-stream .turn-body').getByText('Wrote src/smoke-m3.ts').waitFor({ state: 'visible', timeout: 25_000 });
+    const shellGroupToggle = page
+      .locator('#center-stream .turn-tool-group-toggle[aria-expanded="false"]', { hasText: '运行了命令' })
+      .first();
+    await shellGroupToggle.waitFor({ state: 'visible', timeout: 15_000 });
+    await shellGroupToggle.click();
+    const shellCard = page.locator('#center-stream .codex-shell-card').first();
+    await shellCard.waitFor({ state: 'visible', timeout: 10_000 });
+    await shellCard.locator('.codex-shell-card-cmd').getByText('$ write src/smoke-m3.ts').waitFor({ state: 'visible', timeout: 10_000 });
+    await shellCard.locator('.codex-shell-card-foot').getByText('成功', { exact: true }).waitFor({ state: 'visible', timeout: 10_000 });
 
     // Diff pane stays collapsed by default, conditional 查看变更 appears in topbar
     const diffPane = page.locator('#diff-pane');
@@ -353,7 +362,7 @@ async function runBrowserSmoke() {
     // Also verify 丢弃变更 on another worktree edit
     await composer.fill('[scenario:worktree-edit] [edit:src/smoke-discard.ts] Create file to discard');
     await page.locator('#composer-mount button', { hasText: '发送' }).click();
-    await page.locator('#center-stream').getByText('Wrote src/smoke-discard.ts').waitFor({ state: 'visible', timeout: 25_000 });
+    await page.locator('#center-stream .turn-body').getByText('Wrote src/smoke-discard.ts').waitFor({ state: 'visible', timeout: 25_000 });
     if (!(await diffPane.isVisible())) {
       await toggleDiffBtn.click();
     }

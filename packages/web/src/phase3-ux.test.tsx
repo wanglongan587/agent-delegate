@@ -974,11 +974,18 @@ describe('Phase 3 v4: CenterStream Thinking Persistence, Subtask Isolation, Rout
       await dom.click(jumpBtn);
       assert.equal(useAppStore.getState().diffPaneCollapsed, false);
 
-      const workTrace = dom.container.querySelector('details.work-trace');
-      assert.ok(workTrace);
-      assert.match(workTrace.textContent ?? '', /这是持久化在 SQLite 中的思考过程/);
+      // 1v1 planner channel hides .turn-header
+      assert.equal(dom.container.querySelector('.turn-header'), null);
 
-      const timeEl = dom.container.querySelector('.turn-header time');
+      const thinkingToggle = dom.container.querySelector('button.turn-thinking-header');
+      assert.ok(thinkingToggle);
+      assert.equal(thinkingToggle.getAttribute('aria-expanded'), 'false');
+      await dom.click(thinkingToggle);
+      const thinkingBody = dom.container.querySelector('.turn-thinking-body');
+      assert.ok(thinkingBody);
+      assert.match(thinkingBody.textContent ?? '', /这是持久化在 SQLite 中的思考过程/);
+
+      const timeEl = dom.container.querySelector('.turn-hover-toolbar time');
       assert.ok(timeEl);
       assert.equal(timeEl.textContent, '刚刚');
 

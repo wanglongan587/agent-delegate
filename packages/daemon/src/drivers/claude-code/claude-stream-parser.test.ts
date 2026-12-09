@@ -315,4 +315,188 @@ describe('ClaudeStreamParser (pure mapping unit tests)', () => {
     p2.restoreSteerResult(c2);
     assert.equal(p2.snapshot().result?.result, 'Turn1');
   });
+
+  it('accumulates input_json_delta chunks, emits tool_call_updated on content_block_stop idempotently, and clears on message_start / consumeSteerResult', () => {
+    const p = new ClaudeStreamParser();
+
+    // 1. content_block_start with empty input {} -> input_json_delta chunks -> content_block_stop -> tool_call_updated
+    const started = p.ingest(
+      jsonFrame({
+        type: 'stream_event',
+        event: {
+          type: 'content_block_start',
+          index: 0,
+          content_block: { type: 'tool_use', id: 'tu_delta_1', name: 'Read', input: {} },
+        },
+      }),
+      CTX,
+    );
+    assert.deepEqual(types(started), ['tool_call_started']);
+
+    assert.deepEqual(
+      p.ingest(
+        jsonFrame({
+          type: 'stream_event',
+          event: { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '{"file_path":' } },
+        }),
+        CTX,
+      ),
+      [],
+    );
+    assert.deepEqual(
+      p.ingest(
+        jsonFrame({
+          type: 'stream_event',
+          event: { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '"src/a.ts"}' } },
+        }),
+        CTX,
+      ),
+      [],
+    );
+
+    const stopped = p.ingest(
+      jsonFrame({ type: 'stream_event', event: { type: 'content_block_stop', index: 0 } }),
+      CTX,
+    );
+    assert.deepEqual(types(stopped), ['tool_call_updated']);
+    const upd = stopped[0] as { type: 'tool_call_updated'; toolCallId: string; input?: unknown; inputTruncated?: boolean };
+    assert.equal(upd.toolCallId, 'tu_delta_1');
+    assert.deepEqual(upd.input, { file_path: 'src/a.ts' });
+    assert.equal(upd.inputTruncated, undefined);
+
+    // Second stop on same index is idempotent []
+    assert.deepEqual(
+      p.ingest(jsonFrame({ type: 'stream_event', event: { type: 'content_block_stop', index: 0 } }), CTX),
+      [],
+    );
+
+    // Subsequent assistant frame for already-emitted id must NOT duplicate tool_call_updated
+    assert.deepEqual(
+      p.ingest(
+        jsonFrame({
+          type: 'assistant',
+          message: { content: [{ type: 'tool_use', id: 'tu_delta_1', name: 'Read', input: { file_path: 'src/a.ts' } }] },
+        }),
+        CTX,
+      ),
+      [],
+    );
+
+    // 2. message_start clears stale activeToolBlocksByIndex from interrupted message
+    p.ingest(
+      jsonFrame({
+        type: 'stream_event',
+        event: { type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 'tu_stale', name: 'Bash', input: {} } },
+      }),
+      CTX,
+    );
+    p.ingest(
+      jsonFrame({
+        type: 'stream_event',
+        event: { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '{"command":"rm -rf /' } },
+      }),
+      CTX,
+    );
+    assert.deepEqual(p.ingest(jsonFrame({ type: 'stream_event', event: { type: 'message_start', message: {} } }), CTX), []);
+    // Stop on index 0 after message_start emits nothing
+    assert.deepEqual(p.ingest(jsonFrame({ type: 'stream_event', event: { type: 'content_block_stop', index: 0 } }), CTX), []);
+
+    // 3. consumeSteerResult clears activeToolBlocksByIndex while preserving startedToolCalls
+    p.ingest(
+      jsonFrame({
+        type: 'stream_event',
+        event: { type: 'content_block_start', index: 1, content_block: { type: 'tool_use', id: 'tu_steer_blk', name: 'Bash', input: {} } },
+      }),
+      CTX,
+    );
+    p.ingest(
+      jsonFrame({
+        type: 'stream_event',
+        event: { type: 'content_block_delta', index: 1, delta: { type: 'input_json_delta', partial_json: '{"command":"echo' } },
+      }),
+      CTX,
+    );
+    p.ingest(jsonFrame({ type: 'result', subtype: 'success', is_error: false, result: '' }), CTX);
+    p.consumeSteerResult();
+    assert.deepEqual(p.ingest(jsonFrame({ type: 'stream_event', event: { type: 'content_block_stop', index: 1 } }), CTX), []);
+    assert.equal(p.snapshot().startedToolCalls.has('tu_steer_blk'), true);
+
+    // 4. emitToolCallStarted with non-empty input prevents assistant duplicate; empty start allows assistant fallback
+    const startedNonEmpty = p.ingest(
+      jsonFrame({
+        type: 'stream_event',
+        event: { type: 'content_block_start', index: 2, content_block: { type: 'tool_use', id: 'tu_full_start', name: 'Read', input: { file_path: 'x.ts' } } },
+      }),
+      CTX,
+    );
+    assert.deepEqual(types(startedNonEmpty), ['tool_call_started']);
+    assert.deepEqual(
+      p.ingest(
+        jsonFrame({
+          type: 'assistant',
+          message: { content: [{ type: 'tool_use', id: 'tu_full_start', name: 'Read', input: { file_path: 'x.ts' } }] },
+        }),
+        CTX,
+      ),
+      [],
+    );
+
+    p.ingest(
+      jsonFrame({
+        type: 'stream_event',
+        event: { type: 'content_block_start', index: 3, content_block: { type: 'tool_use', id: 'tu_asst_fallback', name: 'Read', input: {} } },
+      }),
+      CTX,
+    );
+    const asstFallback = p.ingest(
+      jsonFrame({
+        type: 'assistant',
+        message: { content: [{ type: 'tool_use', id: 'tu_asst_fallback', name: 'Read', input: { file_path: 'from_asst.ts' } }] },
+      }),
+      CTX,
+    );
+    assert.deepEqual(types(asstFallback), ['tool_call_updated']);
+    assert.deepEqual((asstFallback[0] as { input?: unknown }).input, { file_path: 'from_asst.ts' });
+  });
+
+  it('projects 3 MB Write input_json_delta payload to <= 65_536 bytes with inputTruncated: true and preserves file_path', () => {
+    const p = new ClaudeStreamParser();
+    p.ingest(
+      jsonFrame({
+        type: 'stream_event',
+        event: {
+          type: 'content_block_start',
+          index: 0,
+          content_block: { type: 'tool_use', id: 'tu_write_3mb', name: 'Write', input: {} },
+        },
+      }),
+      CTX,
+    );
+    const bigContent = 'A'.repeat(3 * 1024 * 1024);
+    const payload = JSON.stringify({ file_path: 'src/big-file.ts', content: bigContent });
+    const mid = Math.floor(payload.length / 2);
+    p.ingest(
+      jsonFrame({
+        type: 'stream_event',
+        event: { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: payload.slice(0, mid) } },
+      }),
+      CTX,
+    );
+    p.ingest(
+      jsonFrame({
+        type: 'stream_event',
+        event: { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: payload.slice(mid) } },
+      }),
+      CTX,
+    );
+    const out = p.ingest(
+      jsonFrame({ type: 'stream_event', event: { type: 'content_block_stop', index: 0 } }),
+      CTX,
+    );
+    assert.deepEqual(types(out), ['tool_call_updated']);
+    const upd = out[0] as { input?: Record<string, unknown>; inputTruncated?: boolean };
+    assert.equal(upd.inputTruncated, true);
+    assert.equal(upd.input?.['file_path'], 'src/big-file.ts');
+    assert.ok(Buffer.byteLength(JSON.stringify(upd.input), 'utf8') <= 65_536);
+  });
 });

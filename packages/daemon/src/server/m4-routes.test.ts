@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import http from 'node:http';
+import http, { IncomingMessage, ServerResponse } from 'node:http';
+import net from 'node:net';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import {
@@ -21,7 +22,8 @@ import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';
 import { m5ConfigureServer, resolveL2ConfigFromEnv, type M5RuntimeBundle } from '../cli/m5-serve-config.js';
 import { buildGroupSessionId } from '../group/delta-envelope.js';
 import { resolveSandboxDir } from '../config/state-paths.js';
-import { createM4Routes, type M4RouteDeps } from './index.js';
+import { createLoopbackSecurityPolicy } from '../security/headers.js';
+import { createM4Routes, HttpRequestError, type M4RouteDeps } from './index.js';
 import {
   cleanupDir,
   collectWsFrames,
@@ -586,5 +588,62 @@ process.exit(res.status ?? 1);
       await handle.shutdown();
       await cleanupDir(iso.tmp);
     }
+  });
+
+  it('GET /api/channels/:id/messages forwards includeTimelineOutput and rejects duplicate includeTimelineOutput query params', async () => {
+    const receivedQueries: unknown[] = [];
+    const routes = createM4Routes({
+      groups: {
+        listMessages: (_channelId: string, rawQuery?: unknown) => {
+          receivedQueries.push(rawQuery);
+          return [];
+        },
+      } as unknown as M4RouteDeps['groups'],
+    });
+    const route = routes.find((r) => r.method === 'GET' && r.path === '/api/channels/:id/messages');
+    assert.ok(route !== undefined);
+
+    const makeCtx = (search: string) => {
+      const req = new IncomingMessage(new net.Socket());
+      req.method = 'GET';
+      req.url = `/api/channels/ch_1/messages${search}`;
+      const res = new ServerResponse(req);
+      let sent: { statusCode: number; body: unknown } | null = null;
+      return {
+        ctx: {
+          req,
+          res,
+          method: 'GET',
+          pathname: '/api/channels/ch_1/messages',
+          searchParams: new URLSearchParams(search),
+          params: { id: 'ch_1' },
+          securityPolicy: createLoopbackSecurityPolicy({ boundPort: 1, daemonToken: 'tok_m4' }),
+          readJsonBody: (async <T = unknown>() => undefined as T),
+          sendJson: (statusCode: number, body: unknown) => {
+            sent = { statusCode, body };
+          },
+          sendError: () => {
+            assert.fail('sendError must not be called');
+          },
+        },
+        getSent: () => sent,
+      };
+    };
+
+    const dup = makeCtx('?includeTimelineOutput=true&includeTimelineOutput=false');
+    await assert.rejects(
+      () => Promise.resolve(route.handler(dup.ctx)),
+      (err: unknown) => err instanceof HttpRequestError && err.statusCode === 400 && err.code === 'INVALID_QUERY',
+    );
+
+    const withTrue = makeCtx('?afterId=0&includeTimelineOutput=true');
+    await route.handler(withTrue.ctx);
+    assert.equal(withTrue.getSent()?.statusCode, 200);
+    assert.deepEqual(receivedQueries[0], { afterId: '0', includeTimelineOutput: 'true' });
+
+    const withDefault = makeCtx('');
+    await route.handler(withDefault.ctx);
+    assert.equal(withDefault.getSent()?.statusCode, 200);
+    assert.equal(receivedQueries[1], undefined);
   });
 });

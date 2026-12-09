@@ -25,7 +25,7 @@ import type { AgentDriver, DriverTurnHandle, DriverTurnRequest, DriverTurnResult
 import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
 import { DriverRunService } from '../server/driver-run-service.js';
 import { DaemonServiceError } from '../services/service-errors.js';
-import { DeltaEnvelopeRunner, buildGroupSessionId } from './delta-envelope.js';
+import { DeltaEnvelopeRunner, buildDeltaTranscript, buildGroupSessionId } from './delta-envelope.js';
 import { GroupRouter } from './group-router.js';
 import { GroupService, type GroupServiceOptions } from './group-service.js';
 
@@ -878,6 +878,294 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
     } finally {
       unsub();
       await cleanup();
+    }
+  });
+
+  it('buildDeltaTranscript filters toolOnlyTurn and GroupService.listMessages trims timeline outputPreview to 1 KiB across all branches unless includeTimelineOutput=true', () => {
+    const { store, groupService, cleanup } = setupHarness();
+    try {
+      const ws = store.repos.workspaces.create({ id: 'ws_trim', name: 'Trim WS' });
+      const ag = store.repos.rosterAgents.create({
+        id: 'ag_trim',
+        displayName: 'Alice',
+        adapterId: 'claude-code',
+      });
+      const room = groupService.createChannel(ws.id, {
+        type: 'group',
+        title: 'Trim Room',
+        members: [{ rosterAgentId: ag.id }],
+      }) as GroupRoom;
+
+      const longPreview = 'LINE_OUTPUT_'.repeat(300); // > 3.6 KiB
+      const m1 = store.repos.messages.create({
+        channelId: room.id,
+        senderType: 'agent',
+        senderAgentId: ag.id,
+        content: '已完成 1 项工具操作。',
+        metadata: {
+          toolOnlyTurn: true,
+          timeline: [
+            {
+              kind: 'tool_call',
+              toolCallId: 'tc_trim_1',
+              toolName: 'Bash',
+              category: 'bash',
+              summary: 'cat big.log',
+              command: 'cat big.log',
+              outputPreview: longPreview,
+              isError: false,
+            },
+          ],
+        },
+      });
+      const m2 = store.repos.messages.create({
+        channelId: room.id,
+        senderType: 'agent',
+        senderAgentId: ag.id,
+        content: 'Normal summary',
+        metadata: {
+          timeline: [{ kind: 'text', text: 'Normal summary' }],
+        },
+      });
+
+      // buildDeltaTranscript replaces toolOnlyTurn synthetic content with neutral marker
+      const transcript = buildDeltaTranscript([m1, m2], new Map([[ag.id, 'Alice']]));
+      assert.ok(transcript.includes('[Alice]: （本轮仅执行了工具操作，无自然语言输出）'));
+      assert.equal(transcript.includes('已完成 1 项工具操作。'), false);
+      assert.ok(transcript.includes('[Alice]: Normal summary'));
+
+      // All 4 GroupService.listMessages paths trim to <= 1024 bytes by default
+      const pathsToCheck = [
+        groupService.listMessages(room.id), // rawQuery === undefined
+        groupService.listMessages(room.id, { afterId: 0 }), // afterId
+        groupService.listMessages(room.id, { limit: 10 }), // limit
+        groupService.listMessages(room.id, {}), // fallback listByChannel
+      ];
+      for (const msgs of pathsToCheck) {
+        const tlItem = msgs[0]?.metadata.timeline?.[0];
+        assert.equal(tlItem?.kind, 'tool_call');
+        if (tlItem?.kind === 'tool_call') {
+          assert.ok(Buffer.byteLength(tlItem.outputPreview ?? '', 'utf8') <= 1024);
+          assert.equal(tlItem.outputTruncated, true);
+        }
+      }
+
+      // includeTimelineOutput: true preserves full 8 KiB outputPreview
+      const fullMsgs = groupService.listMessages(room.id, { afterId: 0, includeTimelineOutput: 'true' });
+      const fullItem = fullMsgs[0]?.metadata.timeline?.[0];
+      assert.equal(fullItem?.kind, 'tool_call');
+      if (fullItem?.kind === 'tool_call') {
+        assert.equal(fullItem.outputPreview, longPreview);
+        assert.equal(fullItem.outputTruncated, undefined);
+      }
+    } finally {
+      void cleanup();
+    }
+  });
+
+  it('DeltaEnvelopeRunner persists tool-only turns with TOOL_ONLY_TURN_CONTENT, timeline, changedFiles, and uses fields: content_only', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-delta-toolonly-'));
+    const repoDir = path.join(tmp, 'repo');
+    fs.mkdirSync(repoDir, { recursive: true });
+    const { paths: statePaths, daemonToken } = initializeStateRoot(path.join(tmp, 'state'));
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const permissionBroker = new PermissionBroker({ repository: store.repos.permissionRequests });
+    const mcpServer = new McpPermissionServer({ permissionBroker, daemonToken });
+    const mounter = new SandboxMounter({ statePaths, daemonToken, userHomeDir: tmp });
+    const registry = new DriverRegistry();
+
+    const toolOnlyDriver: AgentDriver = {
+      adapterId: 'claude-code',
+      capabilities: MOCK_CAPS,
+      async probe() {
+        return {
+          adapterId: 'claude-code',
+          installed: true,
+          executablePath: '/bin/fake',
+          version: '1.0.0',
+          authStatus: 'authenticated',
+          availableModels: [],
+          capabilities: MOCK_CAPS,
+        };
+      },
+      startTurn(req): DriverTurnHandle {
+        const ts = new Date().toISOString();
+        const events: CanonicalAgentEvent[] = [
+          createCanonicalEvent({ type: 'turn_started', runId: req.runId, sessionId: req.sessionId, timestamp: ts, adapterId: 'claude-code' }),
+          createCanonicalEvent({
+            type: 'tool_call_started',
+            runId: req.runId,
+            sessionId: req.sessionId,
+            timestamp: ts,
+            toolCallId: 'tc_toolonly_1',
+            toolName: 'Edit',
+            category: 'edit',
+            input: {},
+            rawPointer: { filePath: '/tmp/l.jsonl', byteOffset: 0, byteLength: 1 },
+          }),
+          createCanonicalEvent({
+            type: 'tool_call_updated',
+            runId: req.runId,
+            sessionId: req.sessionId,
+            timestamp: ts,
+            toolCallId: 'tc_toolonly_1',
+            toolName: 'Edit',
+            category: 'edit',
+            input: { file_path: path.join(repoDir, 'src', 'hello.ts') },
+          }),
+          createCanonicalEvent({
+            type: 'tool_call_finished',
+            runId: req.runId,
+            sessionId: req.sessionId,
+            timestamp: ts,
+            toolCallId: 'tc_toolonly_1',
+            toolName: 'Edit',
+            category: 'edit',
+            output: 'edited',
+            isError: false,
+            rawPointer: { filePath: '/tmp/l.jsonl', byteOffset: 1, byteLength: 1 },
+          }),
+          createCanonicalEvent({
+            type: 'turn_completed',
+            runId: req.runId,
+            sessionId: req.sessionId,
+            timestamp: ts,
+            nativeSessionId: 'native_toolonly_1',
+            durationMs: 320.4,
+          }),
+        ];
+        return {
+          runId: req.runId,
+          sessionId: req.sessionId,
+          adapterId: 'claude-code',
+          events: (async function* () {
+            for (const ev of events) yield ev;
+          })(),
+          result: Promise.resolve({
+            runId: req.runId,
+            sessionId: req.sessionId,
+            adapterId: 'claude-code',
+            status: 'completed',
+            nativeSessionId: 'native_toolonly_1',
+            processRunId: req.runId,
+            logPath: null,
+            stderrPath: null,
+            text: '',
+            durationMs: 320.4,
+            exitCode: 0,
+          }),
+          abort: async () => {},
+        };
+      },
+      async resolvePermission() {},
+      async disposeSession() {},
+    };
+    registry.register(toolOnlyDriver);
+
+    const runs = new DriverRunService({
+      registry,
+      mounter,
+      permissionBroker,
+      mcpServer,
+      eventBus,
+      getBaseUrl: () => 'http://127.0.0.1:0',
+      daemonToken,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      statePaths,
+      userHomeDir: tmp,
+    });
+
+    const listAfterCalls: Array<{ fields?: string }> = [];
+    const origListAfterId = store.repos.messages.listAfterId.bind(store.repos.messages);
+    store.repos.messages.listAfterId = ((channelId, afterMsgId, limit, options) => {
+      listAfterCalls.push({ ...(options?.fields ? { fields: options.fields } : {}) });
+      return origListAfterId(channelId, afterMsgId, limit, options);
+    }) as typeof store.repos.messages.listAfterId;
+
+    const runner = new DeltaEnvelopeRunner({
+      roomAgentSessionsRepo: store.repos.roomAgentSessions,
+      messagesRepo: store.repos.messages,
+      driverRunService: runs,
+      statePaths,
+      getLastTurnChangedFiles: ({ roleCode }) => [
+        { path: 'src/hello.ts', status: 'modified', added: 2, removed: 1, ...(roleCode ? { roleCode } : {}) },
+      ],
+    });
+
+    try {
+      const wsGit = store.repos.workspaces.create({
+        id: 'ws_delta_git',
+        name: 'Git WS',
+        kind: 'git',
+        repoPath: repoDir,
+      });
+      const wsVirtual = store.repos.workspaces.create({
+        id: 'ws_delta_virt',
+        name: 'Virtual WS',
+        kind: 'virtual',
+      });
+      const agent = store.repos.rosterAgents.create({
+        id: 'ag_delta_be',
+        displayName: 'Backend',
+        adapterId: 'claude-code',
+        monogram: 'BE',
+      });
+      const roomGit = store.repos.channels.create({
+        id: 'ch_delta_git',
+        workspaceId: wsGit.id,
+        type: 'group',
+        title: 'Git Room',
+      }) as GroupRoom;
+      const roomVirt = store.repos.channels.create({
+        id: 'ch_delta_virt',
+        workspaceId: wsVirtual.id,
+        type: 'group',
+        title: 'Virtual Room',
+      }) as GroupRoom;
+
+      store.repos.messages.create({ channelId: roomGit.id, senderType: 'user', content: 'Run edit' });
+      const resGit = await runner.runTurn({
+        room: roomGit,
+        workspace: wsGit,
+        agent,
+        roleInRoom: 'Engineer',
+        participants: [{ agent, roleInRoom: 'Engineer' }],
+        agentNamesById: new Map([[agent.id, 'Backend']]),
+      });
+
+      assert.equal(resGit.status, 'completed');
+      assert.ok(resGit.message !== null);
+      assert.equal(resGit.message.content, '已完成 1 项工具操作。');
+      assert.equal(resGit.message.metadata.toolOnlyTurn, true);
+      assert.equal(resGit.message.metadata.durationMs, 320);
+      assert.equal(resGit.message.metadata.timeline?.length, 1);
+      assert.deepEqual(resGit.message.metadata.changedFiles, [
+        { path: 'src/hello.ts', status: 'modified', added: 2, removed: 1, roleCode: 'BE' },
+      ]);
+      assert.ok(listAfterCalls.length >= 1);
+      assert.ok(listAfterCalls.every((c) => c.fields === 'content_only'));
+
+      // Virtual workspace skips changedFiles
+      store.repos.messages.create({ channelId: roomVirt.id, senderType: 'user', content: 'Run virtual' });
+      const resVirt = await runner.runTurn({
+        room: roomVirt,
+        workspace: wsVirtual,
+        agent,
+        roleInRoom: null,
+        participants: [{ agent, roleInRoom: null }],
+        agentNamesById: new Map([[agent.id, 'Backend']]),
+      });
+      assert.equal(resVirt.status, 'completed');
+      assert.equal(resVirt.message?.metadata.changedFiles, undefined);
+      assert.equal(resVirt.message?.metadata.toolOnlyTurn, true);
+    } finally {
+      await runs.disposeAll();
+      mcpServer.close();
+      await eventBus.close();
+      store.close();
+      fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
 });

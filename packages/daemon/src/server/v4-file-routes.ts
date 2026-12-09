@@ -143,10 +143,10 @@ export function createV4FileRoutes(deps: V4FileRouteDeps): readonly DaemonRouteD
       path: '/api/workspaces/:id/files/content',
       auth: 'daemon_bearer',
       handler: wrapHandler(async (ctx) => {
-        ensureUniqueQueryParams(ctx.searchParams, ['channelId', 'path']);
+        ensureUniqueQueryParams(ctx.searchParams, ['channelId', 'path', 'subtaskId', 'runId']);
         const workspaceId = requireParamId(ctx, 'id', 'workspace');
         const rawQuery: Record<string, string> = {};
-        for (const key of ['channelId', 'path'] as const) {
+        for (const key of ['channelId', 'path', 'subtaskId', 'runId'] as const) {
           const val = ctx.searchParams.get(key);
           if (val !== null) {
             rawQuery[key] = val;
@@ -176,10 +176,10 @@ export function createV4FileRoutes(deps: V4FileRouteDeps): readonly DaemonRouteD
             'Query string token authentication is forbidden; use Authorization: Bearer header.',
           );
         }
-        ensureUniqueQueryParams(ctx.searchParams, ['channelId', 'path']);
+        ensureUniqueQueryParams(ctx.searchParams, ['channelId', 'path', 'subtaskId', 'runId']);
         const workspaceId = requireParamId(ctx, 'id', 'workspace');
         const rawQuery: Record<string, string> = {};
-        for (const key of ['channelId', 'path'] as const) {
+        for (const key of ['channelId', 'path', 'subtaskId', 'runId'] as const) {
           const val = ctx.searchParams.get(key);
           if (val !== null) {
             rawQuery[key] = val;

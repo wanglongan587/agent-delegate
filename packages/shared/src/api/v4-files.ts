@@ -79,9 +79,20 @@ export const FileSearchResponseSchema = z.object({
 });
 export type FileSearchResponse = z.infer<typeof FileSearchResponseSchema>;
 
+export const FilePreviewSourceRootSchema = z.enum([
+  'subtask_worktree',
+  'channel_worktree',
+  'plan_integration_worktree',
+  'workspace_repo',
+  'inspected_external',
+]);
+export type FilePreviewSourceRoot = z.infer<typeof FilePreviewSourceRootSchema>;
+
 /** `GET /api/workspaces/:id/files/content` and `/raw` query parameters. */
 export const GetWorkspaceFileContentQuerySchema = z.object({
   channelId: EntityIdSchema.optional(),
+  subtaskId: EntityIdSchema.optional(),
+  runId: EntityIdSchema.optional(),
   path: NonEmptyStringSchema,
 });
 export type GetWorkspaceFileContentQuery = z.infer<typeof GetWorkspaceFileContentQuerySchema>;
@@ -92,6 +103,8 @@ export const FileContentDirectoryResponseSchema = z.object({
   relativePath: z.string().nullable(),
   resolvedPath: NonEmptyStringSchema,
   isExternal: z.boolean(),
+  sourceRoot: FilePreviewSourceRootSchema.optional(),
+  degraded: z.boolean().optional(),
 });
 export type FileContentDirectoryResponse = z.infer<typeof FileContentDirectoryResponseSchema>;
 
@@ -110,6 +123,9 @@ export const FileContentFileResponseSchema = z.object({
   content: z.string().nullable(),
   diskSha256: z.string().nullable(),
   gitStatus: FileGitStatusSchema.nullable(),
+  sourceRoot: FilePreviewSourceRootSchema.optional(),
+  degraded: z.boolean().optional(),
+  totalLines: NonNegativeSafeIntSchema.optional(),
 });
 export type FileContentFileResponse = z.infer<typeof FileContentFileResponseSchema>;
 

@@ -164,4 +164,69 @@ describe('W2-M4 Channels & Sessions Repository Helpers', () => {
       store.close();
     }
   });
+
+  it('MessagesRepository.listAfterId supports fields: "content_only" with toolOnlyTurn extraction without parsing metadata_json', () => {
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    try {
+      const ws = store.repos.workspaces.create({ id: 'ws_co', name: 'ContentOnly WS' });
+      const agent = store.repos.rosterAgents.create({
+        id: 'ag_co',
+        displayName: 'Coder',
+        adapterId: 'claude-code',
+      });
+      const ch = store.repos.channels.create({
+        id: 'ch_co',
+        workspaceId: ws.id,
+        type: 'planner',
+        title: 'CO Channel',
+      });
+
+      const m1 = store.repos.messages.create({
+        channelId: ch.id,
+        senderType: 'agent',
+        senderAgentId: agent.id,
+        content: '已完成 2 项工具操作。',
+        metadata: {
+          toolOnlyTurn: true,
+          timeline: [
+            {
+              kind: 'tool_call',
+              toolCallId: 'tc_1',
+              toolName: 'Bash',
+              category: 'bash',
+              summary: 'echo hi',
+              outputPreview: 'giant preview',
+              isError: false,
+            },
+          ],
+        },
+      });
+      const m2 = store.repos.messages.create({
+        channelId: ch.id,
+        senderType: 'agent',
+        senderAgentId: agent.id,
+        content: 'Normal reply',
+        metadata: {
+          thinking: 'secret thought',
+          timeline: [{ kind: 'text', text: 'Normal reply' }],
+        },
+      });
+
+      const full = store.repos.messages.listAfterId(ch.id, 0, 500);
+      assert.equal(full.length, 2);
+      assert.equal(full[0]?.metadata.timeline?.length, 1);
+      assert.equal(full[1]?.metadata.thinking, 'secret thought');
+
+      const contentOnly = store.repos.messages.listAfterId(ch.id, 0, 500, { fields: 'content_only' });
+      assert.equal(contentOnly.length, 2);
+      assert.equal(contentOnly[0]?.id, m1.id);
+      assert.equal(contentOnly[0]?.content, '已完成 2 项工具操作。');
+      assert.deepEqual(contentOnly[0]?.metadata, { toolOnlyTurn: true });
+      assert.equal(contentOnly[1]?.id, m2.id);
+      assert.equal(contentOnly[1]?.content, 'Normal reply');
+      assert.deepEqual(contentOnly[1]?.metadata, {});
+    } finally {
+      store.close();
+    }
+  });
 });

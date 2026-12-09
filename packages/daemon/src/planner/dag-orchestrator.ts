@@ -31,7 +31,6 @@ import {
   type SubtaskLogEntry,
   type SubtaskRun,
   type SubtaskStatus,
-  type WorkTraceStepMetadata,
   type Workspace,
   isTerminalDriverRunStatus,
 } from '@agent-delegate/shared';
@@ -68,13 +67,21 @@ import {
   isPolicyFailureCompletion,
   safeUnlinkPiSessionFile,
 } from '../group/delta-envelope.js';
-import { extractToolTargets } from '../drivers/core/tool-categorizer.js';
 import type { SandboxMounter } from '../sandbox/sandbox-mounter.js';
 import type { WorkspaceBaseline } from '../sandbox/types.js';
 import type { DriverRunCompletion, DriverRunService } from '../server/driver-run-service.js';
 import { DaemonServiceError } from '../services/service-errors.js';
 import { stopWin32ProcessTree } from '../supervisor/process-supervisor.js';
+import {
+  extractFallbackChangedFilesFromEvents,
+  extractTurnTimeline,
+  extractWorkTraceSteps,
+  safeBuildTurnMessageMetadata,
+  TOOL_ONLY_TURN_CONTENT,
+} from './turn-timeline.js';
 import type { WorktreeManager } from './worktree-manager.js';
+
+export { extractWorkTraceSteps };
 import {
   DEFAULT_WORKTREE_MAX_SLOTS,
   type WorktreeSnapshotService,
@@ -89,145 +96,6 @@ export const TIER1_PLAN_SUMMARY_PREFIX = '[tier1] ';
 const MAX_VERIFY_CAPTURE_BYTES = 64 * 1024;
 const VERIFY_OUTPUT_TAIL_CHARS = 8192;
 const MAX_SUBTASK_SUMMARY_CHARS = 2000;
-const MAX_PERSISTED_WORK_TRACE_STEPS = 200;
-
-function normalizeTurnTracePath(rawTarget: string, repoPath: string | null): string | null {
-  const trimmed = rawTarget.trim();
-  if (trimmed.length === 0) {
-    return null;
-  }
-  if (repoPath !== null) {
-    const resolvedRepo = path.resolve(repoPath);
-    const resolvedTarget = path.isAbsolute(trimmed)
-      ? path.resolve(trimmed)
-      : path.resolve(resolvedRepo, trimmed);
-    const rel = path.relative(resolvedRepo, resolvedTarget);
-    if (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)) {
-      const posix = rel === '' ? '.' : rel.split(path.sep).join('/');
-      const normalized = posix.length > 1 && posix.endsWith('/') ? posix.slice(0, -1) : posix;
-      return normalized.length > 0 ? normalized : null;
-    }
-  }
-  const fallback = trimmed.replace(/\\/g, '/').replace(/^\.\//, '');
-  const normalizedFallback =
-    fallback.length > 1 && fallback.endsWith('/') ? fallback.slice(0, -1) : fallback;
-  return normalizedFallback.length > 0 ? normalizedFallback : null;
-}
-
-export function extractWorkTraceSteps(
-  events: readonly CanonicalAgentEvent[],
-  repoPath: string | null,
-): WorkTraceStepMetadata[] {
-  interface PendingTraceStep {
-    readonly kind: string;
-    readonly toolName: string;
-    detail: string;
-    isError: boolean;
-  }
-  const steps: PendingTraceStep[] = [];
-  const indexByCallId = new Map<string, number>();
-
-  const summarizeDetail = (toolName: string, payload: unknown): string => {
-    if (payload === undefined) {
-      return '';
-    }
-    const targets = extractToolTargets(toolName, payload);
-    const normalizedPaths = targets.targetPaths
-      .map((p) => normalizeTurnTracePath(p, repoPath))
-      .filter((p): p is string => p !== null);
-    if (normalizedPaths.length > 0) {
-      return normalizedPaths.slice(0, 4).join(', ');
-    }
-    if (targets.command !== undefined && targets.command.length > 0) {
-      return targets.command.slice(0, 120);
-    }
-    return '';
-  };
-
-  for (const ev of events) {
-    if (ev.type === 'tool_call_started') {
-      if (steps.length >= MAX_PERSISTED_WORK_TRACE_STEPS && !indexByCallId.has(ev.toolCallId)) {
-        continue;
-      }
-      const idx = steps.length;
-      steps.push({
-        kind: ev.category,
-        toolName: ev.toolName,
-        detail: summarizeDetail(ev.toolName, ev.input),
-        isError: false,
-      });
-      indexByCallId.set(ev.toolCallId, idx);
-    } else if (ev.type === 'tool_call_finished') {
-      const existingIdx = indexByCallId.get(ev.toolCallId);
-      if (existingIdx !== undefined) {
-        const entry = steps[existingIdx]!;
-        entry.isError = ev.isError;
-        if (entry.detail.length === 0 && ev.output !== undefined) {
-          entry.detail = summarizeDetail(entry.toolName, ev.output);
-        }
-      } else if (steps.length < MAX_PERSISTED_WORK_TRACE_STEPS) {
-        const effectiveToolName = ev.toolName ?? 'tool';
-        steps.push({
-          kind: ev.category,
-          toolName: effectiveToolName,
-          detail: summarizeDetail(effectiveToolName, ev.output),
-          isError: ev.isError,
-        });
-        indexByCallId.set(ev.toolCallId, steps.length - 1);
-      }
-    }
-  }
-
-  return steps.map((step) => {
-    const base = step.detail.length > 0 ? `${step.toolName} ${step.detail}` : step.toolName;
-    return {
-      kind: step.kind,
-      text: step.isError ? `${base} (error)` : base,
-    };
-  });
-}
-
-function extractFallbackChangedFilesFromEvents(
-  events: readonly CanonicalAgentEvent[],
-  repoPath: string | null,
-  roleCode: string | null,
-): MessageChangedFileRef[] {
-  const pathsByCallId = new Map<string, string[]>();
-  const seen = new Set<string>();
-  const out: MessageChangedFileRef[] = [];
-
-  for (const ev of events) {
-    if (ev.type === 'tool_call_started' && ev.category === 'edit') {
-      const targets = extractToolTargets(ev.toolName, ev.input).targetPaths;
-      pathsByCallId.set(ev.toolCallId, [...targets]);
-    } else if (ev.type === 'tool_call_finished' && ev.category === 'edit') {
-      const startedPaths = pathsByCallId.get(ev.toolCallId) ?? [];
-      pathsByCallId.delete(ev.toolCallId);
-      if (ev.isError) {
-        continue;
-      }
-      const outputPaths =
-        ev.output !== undefined
-          ? extractToolTargets(ev.toolName ?? 'edit', ev.output).targetPaths
-          : [];
-      for (const rawPath of [...startedPaths, ...outputPaths]) {
-        const normalized = normalizeTurnTracePath(rawPath, repoPath);
-        if (normalized !== null && !seen.has(normalized)) {
-          seen.add(normalized);
-          out.push({
-            path: normalized,
-            status: 'modified',
-            added: 0,
-            removed: 0,
-            ...(roleCode ? { roleCode } : {}),
-          });
-        }
-      }
-    }
-  }
-
-  return out;
-}
 
 export function isTier1ExecutionPlan(plan: Pick<ExecutionPlan, 'summary'>): boolean {
   return plan.summary.startsWith(TIER1_PLAN_SUMMARY_PREFIX);
@@ -2640,11 +2508,14 @@ export class DagOrchestrator {
     }
 
     const trimmedText = completion.text.trim();
+    const traceRepoPath = effectiveCwd ?? workspace.repoPath ?? null;
+    const workTraceSteps = extractWorkTraceSteps(completion.events, traceRepoPath);
+    const { timeline, durationMs } = extractTurnTimeline(completion.events, {
+      repoPath: traceRepoPath,
+    });
     let createdMessageId: number | null = null;
-    if (trimmedText.length > 0) {
-      const traceRepoPath = effectiveCwd ?? workspace.repoPath ?? null;
+    if (trimmedText.length > 0 || timeline.length > 0 || workTraceSteps.length > 0) {
       const thinking = extractThinkingText(completion.events);
-      const workTraceSteps = extractWorkTraceSteps(completion.events, traceRepoPath);
       const inspectedFiles = extractInspectedFiles(completion.events, traceRepoPath);
       const roleCode = agent.monogram?.trim() ? agent.monogram.trim() : null;
       let changedFiles: readonly MessageChangedFileRef[] = [];
@@ -2666,8 +2537,12 @@ export class DagOrchestrator {
           roleCode,
         );
       }
+      const isToolOnly = trimmedText.length === 0;
+      const toolCallCount =
+        timeline.filter((item) => item.kind === 'tool_call').length || workTraceSteps.length;
+      const finalContent = isToolOnly ? TOOL_ONLY_TURN_CONTENT(toolCallCount) : trimmedText;
       const resolvedModelMeta = effectiveModel ?? agent.model ?? undefined;
-      const metadata: MessageMetadata = {
+      const legacyBase: MessageMetadata = {
         runId: completion.runId,
         adapterId: completion.adapterId,
         ...(resolvedModelMeta !== undefined ? { model: resolvedModelMeta } : {}),
@@ -2676,12 +2551,23 @@ export class DagOrchestrator {
         ...(workTraceSteps.length > 0 ? { workTraceSteps } : {}),
         ...(inspectedFiles.length > 0 ? { inspectedFiles } : {}),
         ...(changedFiles.length > 0 ? { changedFiles: [...changedFiles] } : {}),
+        ...(isToolOnly ? { toolOnlyTurn: true } : {}),
       };
+      const metadata = safeBuildTurnMessageMetadata(
+        legacyBase,
+        {
+          ...(timeline.length > 0 ? { timeline } : {}),
+          ...(durationMs !== undefined ? { durationMs } : {}),
+        },
+        (warn) => {
+          process.stderr.write(`[dag-orchestrator] timeline metadata fallback: ${warn}\n`);
+        },
+      );
       const agentMessage = this.messagesRepo.create({
         channelId: rawChannel.id,
         senderType: 'agent',
         senderAgentId: agent.id,
-        content: trimmedText,
+        content: finalContent,
         metadata,
         createdAt: this.now(),
       });
@@ -2861,7 +2747,7 @@ export class DagOrchestrator {
     const all: Message[] = [];
     let cursor = afterMsgId;
     for (;;) {
-      const page = this.messagesRepo.listAfterId(channelId, cursor, 500);
+      const page = this.messagesRepo.listAfterId(channelId, cursor, 500, { fields: 'content_only' });
       if (page.length === 0) {
         break;
       }
@@ -3400,14 +3286,17 @@ export class DagOrchestrator {
     }
 
     const trimmedText = completion.text.trim();
+    const traceRepoPath = effectiveCwd ?? workspace.repoPath ?? null;
+    const workTraceSteps = extractWorkTraceSteps(completion.events, traceRepoPath);
+    const { timeline, durationMs } = extractTurnTimeline(completion.events, {
+      repoPath: traceRepoPath,
+    });
     let createdMessageId: number | null = null;
-    if (trimmedText.length > 0) {
+    if (trimmedText.length > 0 || timeline.length > 0 || workTraceSteps.length > 0) {
       const latestChannel = this.channelsRepo.findById(rawChannel.id);
       const currentPlanId =
         latestChannel?.type === 'planner' ? (latestChannel.activePlanId ?? plan?.id) : plan?.id;
       const thinking = extractThinkingText(completion.events);
-      const traceRepoPath = effectiveCwd ?? workspace.repoPath ?? null;
-      const workTraceSteps = extractWorkTraceSteps(completion.events, traceRepoPath);
       const inspectedFiles = extractInspectedFiles(completion.events, traceRepoPath);
       const roleCode = plannerAgent.monogram?.trim() ? plannerAgent.monogram.trim() : null;
       let changedFiles: readonly MessageChangedFileRef[] = [];
@@ -3429,8 +3318,12 @@ export class DagOrchestrator {
           roleCode,
         );
       }
+      const isToolOnly = trimmedText.length === 0;
+      const toolCallCount =
+        timeline.filter((item) => item.kind === 'tool_call').length || workTraceSteps.length;
+      const finalContent = isToolOnly ? TOOL_ONLY_TURN_CONTENT(toolCallCount) : trimmedText;
       const resolvedModelMeta = effectiveModel ?? plannerAgent.model ?? undefined;
-      const metadata: MessageMetadata = {
+      const legacyBase: MessageMetadata = {
         runId: completion.runId,
         adapterId: completion.adapterId,
         ...(resolvedModelMeta !== undefined ? { model: resolvedModelMeta } : {}),
@@ -3440,12 +3333,23 @@ export class DagOrchestrator {
         ...(workTraceSteps.length > 0 ? { workTraceSteps } : {}),
         ...(inspectedFiles.length > 0 ? { inspectedFiles } : {}),
         ...(changedFiles.length > 0 ? { changedFiles: [...changedFiles] } : {}),
+        ...(isToolOnly ? { toolOnlyTurn: true } : {}),
       };
+      const metadata = safeBuildTurnMessageMetadata(
+        legacyBase,
+        {
+          ...(timeline.length > 0 ? { timeline } : {}),
+          ...(durationMs !== undefined ? { durationMs } : {}),
+        },
+        (warn) => {
+          process.stderr.write(`[dag-orchestrator] timeline metadata fallback: ${warn}\n`);
+        },
+      );
       const agentMessage = this.messagesRepo.create({
         channelId: rawChannel.id,
         senderType: 'agent',
         senderAgentId: plannerAgent.id,
-        content: trimmedText,
+        content: finalContent,
         metadata,
         createdAt: this.now(),
       });

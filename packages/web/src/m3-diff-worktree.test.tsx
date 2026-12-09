@@ -750,6 +750,8 @@ describe('M3 Diff Review, File Revert/Undo, Merge/Discard Worktree & Unified Cod
         'client/components/layout/Topbar.tsx',
         'client/components/stream/UnifiedComposer.tsx',
         'client/components/stream/ChangedFilesStrip.tsx',
+        'client/components/stream/TurnThinkingHeader.tsx',
+        'client/components/stream/TurnToolGroup.tsx',
       ]) {
         const src = readFileSync(path.join(srcDir, rel), 'utf8');
         assert.equal(src.includes('沙箱'), false, `${rel} must not contain 沙箱`);

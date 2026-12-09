@@ -501,6 +501,19 @@ function mapMessageRow(row: Record<string, unknown>): Message {
   });
 }
 
+function mapContentOnlyMessageRow(row: Record<string, unknown>): Message {
+  const toolOnlyTurn = row['tool_only_turn'] === 1 || row['tool_only_turn'] === true;
+  return MessageSchema.parse({
+    id: expectInt(row['id'], 'id'),
+    channelId: expectString(row['channel_id'], 'channel_id'),
+    senderType: expectString(row['sender_type'], 'sender_type'),
+    senderAgentId: expectNullableString(row['sender_agent_id'], 'sender_agent_id'),
+    content: expectString(row['content'], 'content'),
+    metadata: toolOnlyTurn ? { toolOnlyTurn: true } : {},
+    createdAt: expectString(row['created_at'], 'created_at'),
+  });
+}
+
 export class MessagesRepository {
   constructor(private readonly store: SqliteStoreLike) {}
 
@@ -574,10 +587,29 @@ export class MessagesRepository {
     return rows.map(mapMessageRow);
   }
 
-  listAfterId(channelId: string, afterMsgId: number, limit = 500): Message[] {
+  listAfterId(
+    channelId: string,
+    afterMsgId: number,
+    limit = 500,
+    options?: { readonly fields?: 'full' | 'content_only' },
+  ): Message[] {
     const validChannelId = EntityIdSchema.parse(channelId);
     const validAfter = NonNegativeSafeIntSchema.parse(afterMsgId);
     const validLimit = PositiveSafeIntSchema.parse(limit);
+    if (options?.fields === 'content_only') {
+      const rows = this.store.queryAll<Record<string, unknown>>(
+        `SELECT id, channel_id, sender_type, sender_agent_id, content, created_at,
+                json_extract(metadata_json, '$.toolOnlyTurn') AS tool_only_turn
+         FROM messages
+         WHERE channel_id = ? AND id > ?
+         ORDER BY id ASC
+         LIMIT ?`,
+        validChannelId,
+        validAfter,
+        validLimit,
+      );
+      return rows.map(mapContentOnlyMessageRow);
+    }
     const rows = this.store.queryAll<Record<string, unknown>>(
       `SELECT id, channel_id, sender_type, sender_agent_id, content, metadata_json, created_at
        FROM messages

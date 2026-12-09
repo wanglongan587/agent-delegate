@@ -450,4 +450,170 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it('injects single-line FILE_CITATION_RULE for git/folder workspaces (appending to extraInstructions), skips virtual, projects 3MB inputs, and exposes getEventsForRun', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-drs-citation-'));
+    const { paths, daemonToken } = initializeStateRoot(path.join(tmp, 'state'));
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const permissionBroker = new PermissionBroker({ repository: store.repos.permissionRequests });
+    const mcpServer = new McpPermissionServer({ permissionBroker, daemonToken });
+    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: tmp });
+    const registry = new DriverRegistry();
+    const capturedPrompts: Array<string | undefined> = [];
+
+    const stubDriver: AgentDriver = {
+      adapterId: 'claude-code',
+      capabilities: {
+        interactiveApproval: true,
+        mcpStreamableHttp: true,
+        mcpStdio: true,
+        persistentProcess: true,
+      },
+      async probe() {
+        return {
+          adapterId: 'claude-code',
+          installed: true,
+          executablePath: '/bin/fake',
+          version: '1.0.0',
+          authStatus: 'authenticated',
+          availableModels: [],
+          capabilities: {
+            interactiveApproval: true,
+            mcpStreamableHttp: true,
+            mcpStdio: true,
+            persistentProcess: true,
+          },
+        };
+      },
+      startTurn(req): DriverTurnHandle {
+        const sbDir = req.sandboxDir;
+        const promptContent =
+          sbDir !== undefined && fs.existsSync(path.join(sbDir, 'system-prompt.md'))
+            ? fs.readFileSync(path.join(sbDir, 'system-prompt.md'), 'utf8')
+            : undefined;
+        capturedPrompts.push(promptContent);
+        const ts = new Date().toISOString();
+        const ptr = { filePath: '/tmp/cit.jsonl', byteOffset: 0, byteLength: 10 };
+        const giantContent = 'Z'.repeat(3 * 1024 * 1024);
+        return {
+          runId: req.runId,
+          sessionId: req.sessionId,
+          adapterId: 'claude-code',
+          events: (async function* () {
+            yield { type: 'turn_started', runId: req.runId, sessionId: req.sessionId, timestamp: ts, adapterId: 'claude-code' };
+            yield {
+              type: 'tool_call_started',
+              runId: req.runId,
+              sessionId: req.sessionId,
+              timestamp: ts,
+              toolCallId: 'tc_big_1',
+              toolName: 'Write',
+              category: 'edit',
+              input: { file_path: 'src/huge.ts', content: giantContent },
+              rawPointer: ptr,
+            };
+            yield {
+              type: 'tool_call_updated',
+              runId: req.runId,
+              sessionId: req.sessionId,
+              timestamp: ts,
+              toolCallId: 'tc_big_1',
+              toolName: 'Write',
+              category: 'edit',
+              input: { file_path: 'src/huge.ts', content: giantContent },
+            };
+            yield { type: 'turn_completed', runId: req.runId, sessionId: req.sessionId, timestamp: ts, nativeSessionId: 'nat_cit' };
+          })(),
+          result: Promise.resolve({
+            runId: req.runId,
+            sessionId: req.sessionId,
+            adapterId: 'claude-code',
+            status: 'completed',
+            nativeSessionId: 'nat_cit',
+            processRunId: req.runId,
+            logPath: null,
+            stderrPath: null,
+            text: 'done',
+            durationMs: 10,
+            exitCode: 0,
+          }),
+          abort: async () => {},
+        };
+      },
+      async resolvePermission() {},
+      async disposeSession() {},
+    };
+    registry.register(stubDriver);
+
+    const service = new DriverRunService({
+      registry,
+      mounter,
+      permissionBroker,
+      mcpServer,
+      eventBus,
+      getBaseUrl: () => 'http://127.0.0.1:0',
+      daemonToken: 'tok_cit',
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      statePaths: paths,
+      userHomeDir: tmp,
+    });
+
+    try {
+      const repoDir = path.join(tmp, 'repo');
+      fs.mkdirSync(repoDir, { recursive: true });
+      const wsGit = store.repos.workspaces.create({ id: 'ws_cit_git', name: 'Git', kind: 'git', repoPath: repoDir });
+      const wsFolder = store.repos.workspaces.create({ id: 'ws_cit_fld', name: 'Folder', kind: 'folder', repoPath: repoDir });
+      const wsVirt = store.repos.workspaces.create({ id: 'ws_cit_vrt', name: 'Virt', kind: 'virtual' });
+
+      const busEvents: Array<{ type: string; payload: unknown }> = [];
+      const unsub = eventBus.addListener((env) => {
+        busEvents.push({ type: env.event_type, payload: env.payload });
+      });
+
+      const rGit = await service.create(
+        { adapterId: 'claude-code', workspaceId: wsGit.id, prompt: 'go' },
+        { extraInstructions: ['Existing Room Role Instruction'] },
+      );
+      await waitTerminal(service, rGit.runId);
+
+      const rFolder = await service.create({ adapterId: 'claude-code', workspaceId: wsFolder.id, prompt: 'go' });
+      await waitTerminal(service, rFolder.runId);
+
+      const rVirt = await service.create({ adapterId: 'claude-code', workspaceId: wsVirt.id, prompt: 'go' });
+      await waitTerminal(service, rVirt.runId);
+      unsub();
+
+      // Verify File Citation injection & preservation of extraInstructions
+      assert.ok(capturedPrompts[0]?.includes('Existing Room Role Instruction'));
+      assert.ok(capturedPrompts[0]?.includes('#L<line> anchors'));
+      assert.ok(capturedPrompts[1]?.includes('#L<line> anchors'));
+      assert.equal(capturedPrompts[2]?.includes('#L<line> anchors') ?? false, false);
+
+      // Verify getEventsForRun & 64 KiB projection in record.events and EventBus
+      assert.equal(service.getEventsForRun('non_existent_run'), null);
+      const memEvents = service.getEventsForRun(rGit.runId);
+      assert.ok(memEvents !== null);
+      const startedEv = memEvents.find((e) => e.type === 'tool_call_started') as { input?: unknown; inputTruncated?: boolean };
+      const updatedEv = memEvents.find((e) => e.type === 'tool_call_updated') as { input?: unknown; inputTruncated?: boolean };
+      assert.equal(startedEv.inputTruncated, true);
+      assert.equal(updatedEv.inputTruncated, true);
+      assert.ok(Buffer.byteLength(JSON.stringify(startedEv.input), 'utf8') <= 65_536);
+      assert.ok(Buffer.byteLength(JSON.stringify(updatedEv.input), 'utf8') <= 65_536);
+
+      const busToolUpd = busEvents.find((e) => e.type === 'agent.tool_call_updated')?.payload as {
+        input?: unknown;
+        inputTruncated?: boolean;
+      };
+      assert.equal(busToolUpd.inputTruncated, true);
+      assert.ok(Buffer.byteLength(JSON.stringify(busToolUpd), 'utf8') < 100 * 1024);
+    } finally {
+      await service.disposeAll();
+      mcpServer.close();
+      await eventBus.close();
+      store.close();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 });

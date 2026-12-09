@@ -4,6 +4,8 @@ packages:
 onlyBuiltDependencies: []
 allowBuilds: {}
 dangerouslyAllowAllBuilds: false
+publicHoistPattern:
+  - "highlight.js"
 ignoredOptionalDependencies:
   - bufferutil
   - utf-8-validate

@@ -7,6 +7,7 @@ import {
   IsolationModeSchema,
   MessageSenderTypeSchema,
   ReasoningEffortSchema,
+  ToolCategorySchema,
 } from './enums.js';
 import {
   EntityIdSchema,
@@ -92,6 +93,33 @@ export const MessageChangedFileRefSchema = z.object({
 });
 export type MessageChangedFileRef = z.infer<typeof MessageChangedFileRefSchema>;
 
+export const TurnTimelineTextItemSchema = z.object({
+  kind: z.literal('text'),
+  text: z.string().min(1),
+});
+export type TurnTimelineTextItem = z.infer<typeof TurnTimelineTextItemSchema>;
+
+export const TurnTimelineToolCallItemSchema = z.object({
+  kind: z.literal('tool_call'),
+  toolCallId: NonEmptyStringSchema,
+  toolName: NonEmptyStringSchema,
+  category: ToolCategorySchema,
+  summary: z.string().min(1),
+  command: z.string().optional(),
+  targetPaths: z.array(NonEmptyStringSchema).optional(),
+  outputPreview: z.string().optional(),
+  outputTruncated: z.boolean().optional(),
+  inputTruncated: z.boolean().optional(),
+  isError: z.boolean(),
+});
+export type TurnTimelineToolCallItem = z.infer<typeof TurnTimelineToolCallItemSchema>;
+
+export const TurnTimelineItemSchema = z.discriminatedUnion('kind', [
+  TurnTimelineTextItemSchema,
+  TurnTimelineToolCallItemSchema,
+]);
+export type TurnTimelineItem = z.infer<typeof TurnTimelineItemSchema>;
+
 /** Structured provenance metadata attached to a Message. */
 export const MessageMetadataSchema = z.object({
   mentionedAgentIds: z.array(EntityIdSchema).optional(),
@@ -110,6 +138,9 @@ export const MessageMetadataSchema = z.object({
   steered: z.boolean().optional(),
   changedFiles: z.array(MessageChangedFileRefSchema).optional(),
   relayHop: PositiveSafeIntSchema.optional(),
+  timeline: z.array(TurnTimelineItemSchema).max(200).optional(),
+  durationMs: NonNegativeSafeIntSchema.optional(),
+  toolOnlyTurn: z.boolean().optional(),
 });
 export type MessageMetadata = z.infer<typeof MessageMetadataSchema>;
 
