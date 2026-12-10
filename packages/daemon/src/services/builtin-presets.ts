@@ -3,6 +3,7 @@ import {
   type AdapterId,
   type AgentDomain,
   type DoctorReport,
+  getEngineAvailability,
   supportsPlannerMcp,
   type TrustMode,
 } from '@agent-delegate/shared';
@@ -232,7 +233,10 @@ export function resolvePresetAdapterBinding(
 
   for (const preferredId of preferredAdapters) {
     const status = byId.get(preferredId);
-    if (status !== undefined && status.installed && status.authStatus === 'authenticated') {
+    if (
+      status !== undefined &&
+      getEngineAvailability(status).usable
+    ) {
       return {
         adapterId: status.adapterId,
         model: status.availableModels[0] ?? null,

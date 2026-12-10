@@ -428,6 +428,8 @@ export function createAppStore(deps: AppStoreDeps) {
   let resyncQueued = false;
   let lastDaemonInstanceKey: string | null = null;
   let hadConnectedWsBefore = false;
+  const trackedRuntimeRunIds = new Set<string>();
+  const finishedRuntimeRunIds = new Set<string>();
 
   function recordHealthAndDetectRestart(health: HealthResponse): boolean {
     const nextKey =
@@ -596,6 +598,8 @@ export function createAppStore(deps: AppStoreDeps) {
 
     logout(reason) {
       clearStoredToken();
+      trackedRuntimeRunIds.clear();
+      finishedRuntimeRunIds.clear();
       set({
         token: null,
         authStatus: reason ? 'invalid_token' : 'unauthenticated',
@@ -1571,9 +1575,15 @@ export function createAppStore(deps: AppStoreDeps) {
       if (event.event_type.startsWith('run.') && isObjectRecord(payload)) {
         const adapterId = payload['adapterId'] as AdapterId | undefined;
         const status = payload['status'];
+        const runtimeRunId =
+          typeof payload['runId'] === 'string'
+            ? payload['runId']
+            : typeof event.run_id === 'string'
+              ? event.run_id
+              : null;
         if (adapterId && typeof status === 'string') {
           set((state) => {
-            if (state.runtimeStatus === null || event.seq_id <= state.runtimeStatusBaselineSeqId) {
+            if (state.runtimeStatus === null) {
               return state;
             }
             const isStarting = status === 'queued' || status === 'starting';
@@ -1586,7 +1596,30 @@ export function createAppStore(deps: AppStoreDeps) {
             if (!isStarting && !isTerminal) {
               return state;
             }
-            const delta = isStarting ? 1 : -1;
+
+            let delta = 0;
+            if (isStarting) {
+              if (
+                event.seq_id <= state.runtimeStatusBaselineSeqId ||
+                runtimeRunId === null ||
+                trackedRuntimeRunIds.has(runtimeRunId) ||
+                finishedRuntimeRunIds.has(runtimeRunId)
+              ) {
+                return state;
+              }
+              trackedRuntimeRunIds.add(runtimeRunId);
+              delta = 1;
+            } else {
+              // A status refresh can race the WS terminal frame while the server still reports
+              // activeRuns=1. Terminal frames must still settle that count even when their seq is
+              // at/below the refresh baseline; duplicate terminal frames are absorbed by the floor.
+              if (runtimeRunId !== null) {
+                trackedRuntimeRunIds.delete(runtimeRunId);
+                finishedRuntimeRunIds.add(runtimeRunId);
+              }
+              delta = -1;
+            }
+
             const prevAdapterCount = state.runtimeStatus.perAdapterActive[adapterId] ?? 0;
             const nextAdapterCount = Math.max(0, prevAdapterCount + delta);
             const nextActiveRuns = Math.max(0, state.runtimeStatus.activeRuns + delta);
@@ -1603,6 +1636,19 @@ export function createAppStore(deps: AppStoreDeps) {
             };
           });
         }
+      }
+
+      if (
+        event.event_type === 'agent.turn_failed' &&
+        isObjectRecord(payload) &&
+        payload['reason'] === 'rate_limited'
+      ) {
+        // A provider can discover a hard quota block only when a real turn executes. Refresh
+        // the model/quota probe immediately so the composer and recovery action stop offering
+        // the failed engine as if it were still healthy. Runtime status is re-read too because
+        // a finalizing failed run can race the terminal WS frame.
+        void get().loadDriversModels(true).catch(() => {});
+        void get().refreshRuntimeStatus(false).catch(() => {});
       }
 
       const turnStartedRunId = extractTurnStartedRunId(event);
@@ -1746,6 +1792,8 @@ export function createAppStore(deps: AppStoreDeps) {
       resyncQueued = false;
       lastDaemonInstanceKey = null;
       hadConnectedWsBefore = false;
+      trackedRuntimeRunIds.clear();
+      finishedRuntimeRunIds.clear();
       set(toInitialAppSnapshot());
     },
   };

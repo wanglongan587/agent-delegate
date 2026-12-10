@@ -4,6 +4,8 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { startWave2Daemon } from './harness/wave2-client.mjs';
 
+const REPO_ROOT = path.resolve(import.meta.dirname, '../..');
+
 function findSystemPlaywrightEntry() {
   const candidates = [];
   const localAppData = process.env.LOCALAPPDATA;
@@ -109,7 +111,7 @@ async function runBrowserSmoke() {
   try {
     d = await startWave2Daemon({
       label: 'browser-smoke',
-      seedAuth: false,
+      seedAuth: true,
     });
     const pageErrors = [];
     const consoleErrors = [];
@@ -293,7 +295,23 @@ async function runBrowserSmoke() {
     // 4. Edit file in worktree -> conditional 查看变更 -> collapsed-by-default DiffReviewPane -> expand -> Unified/Split -> 还原/撤销 -> 丢弃变更 & 合入主分支
     const composer = page.locator('#composer-input');
     await composer.fill('[scenario:worktree-edit] [edit:src/smoke-m3.ts] Create M3 smoke diff file');
-    await page.locator('#composer-mount button', { hasText: '发送' }).click();
+    const smokeSendButton = page.locator('#composer-mount button', { hasText: '发送' });
+    if (await smokeSendButton.isDisabled()) {
+      const diagnostics = {
+        body: (await page.locator('body').innerText()).slice(-2000),
+        capsule: await page.locator('#composer-mount button.capsule-btn').first().innerText(),
+        title: await smokeSendButton.getAttribute('title'),
+      };
+      fs.writeFileSync(
+        path.join(REPO_ROOT, 'dist', 'qa', 'browser-smoke-disabled.json'),
+        JSON.stringify(diagnostics, null, 2),
+      );
+      await page.screenshot({
+        path: path.join(REPO_ROOT, 'dist', 'qa', 'browser-smoke-disabled.png'),
+        fullPage: true,
+      });
+    }
+    await smokeSendButton.click();
     await page.locator('#center-stream .turn-body').getByText('Wrote src/smoke-m3.ts').waitFor({ state: 'visible', timeout: 25_000 });
     const shellGroupToggle = page
       .locator('#center-stream .turn-tool-group-toggle[aria-expanded="false"]', { hasText: '运行了命令' })

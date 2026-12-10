@@ -1,21 +1,14 @@
-import type { AdapterId, ModelProbeEngineEntry, ReadonlyEngineProbe } from '@agent-delegate/shared';
+import type { ModelProbeEngineEntry, ReadonlyEngineProbe } from '@agent-delegate/shared';
+import { getEngineAvailability } from '@agent-delegate/shared';
 import { RefreshCw, ShieldCheck } from 'lucide-react';
 import { type ReactElement, useEffect, useState } from 'react';
+import {
+  adapterDisplayName,
+  engineAvailabilityDetail,
+  engineAvailabilityLabel,
+} from '../../lib/engine-availability.js';
 import { useAppStore } from '../../stores/app-store.js';
 import { Button } from '../ui/index.js';
-
-function adapterDisplayName(adapterId: AdapterId): string {
-  switch (adapterId) {
-    case 'claude-code':
-      return 'Claude Code';
-    case 'codex':
-      return 'OpenAI Codex';
-    case 'opencode':
-      return 'OpenCode';
-    case 'pi':
-      return 'Pi Coding Agent';
-  }
-}
 
 function authLabel(status: ModelProbeEngineEntry['authStatus']): string {
   switch (status) {
@@ -237,7 +230,8 @@ export function EnginesView(): ReactElement {
                   </div>
                 ) : (
                   probedEngines.map((engine) => {
-                    const ready = engine.installed && engine.authStatus === 'authenticated';
+                    const availability = getEngineAvailability(engine);
+                    const ready = availability.usable;
                     const variantCount = Object.keys(engine.modelVariants).length;
                     const ollamaCount = engine.models.filter((m) => m.startsWith('ollama/')).length;
                     const lmStudioCount = engine.models.filter((m) =>
@@ -259,6 +253,8 @@ export function EnginesView(): ReactElement {
                         </div>
 
                         <div className="secondary text-base">
+                          {ready ? '可接受新任务' : engineAvailabilityLabel(availability.reason)}
+                          {' · '}
                           {authLabel(engine.authStatus)}
                           {engine.credentialSource ? ` (${engine.credentialSource})` : ''}
                         </div>
@@ -286,6 +282,12 @@ export function EnginesView(): ReactElement {
                             {engine.quota.secondary
                               ? ` · 次窗口 ${Math.round(engine.quota.secondary.usedPercent)}%`
                               : ''}
+                          </div>
+                        ) : null}
+
+                        {!ready ? (
+                          <div className="text-danger text-xs" role="status">
+                            {engineAvailabilityDetail(engine)}
                           </div>
                         ) : null}
 

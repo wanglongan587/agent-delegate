@@ -99,6 +99,7 @@ function makeRoom(id: string, overrides?: Partial<GroupRoom>): GroupRoom {
     defaultResponderMode: 'auto',
     defaultResponderMemberId: null,
     defaultRoleId: null,
+    sessionAdapterOverride: null,
     sessionModelOverride: null,
     sessionEffortOverride: null,
     autoApprovePlans: false,

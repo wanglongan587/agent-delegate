@@ -227,10 +227,17 @@ function buildBoundedSessionId(prefix: string, parts: readonly string[]): SafeSe
   return SafeSessionIdSchema.parse(`${trimmed}_${digest}`);
 }
 
-export function buildPlannerSessionId(plannerChannelId: string, plannerAgentId: string): SafeSessionId {
+export function buildPlannerSessionId(
+  plannerChannelId: string,
+  plannerAgentId: string,
+  adapterOverride?: AdapterId | null,
+): SafeSessionId {
   const validChannelId = EntityIdSchema.parse(plannerChannelId);
   const validAgentId = EntityIdSchema.parse(plannerAgentId);
-  return buildBoundedSessionId('pln', [validChannelId, validAgentId]);
+  const parts = adapterOverride == null
+    ? [validChannelId, validAgentId]
+    : [validChannelId, validAgentId, adapterOverride];
+  return buildBoundedSessionId('pln', parts);
 }
 
 export function buildDirectSpecialistSessionId(channelId: string, agentId: string): SafeSessionId {
@@ -2357,6 +2364,7 @@ export class DagOrchestrator {
             workspaceId: rawChannel.workspaceId,
             channelId: rawChannel.id,
             rosterAgentId: agent.id,
+            adapterId: agent.adapterId,
             sessionId,
             prompt,
             ...(effectiveModel !== undefined ? { model: effectiveModel } : {}),
@@ -2886,6 +2894,7 @@ export class DagOrchestrator {
           workspaceId: input.channel.workspaceId,
           channelId: input.channel.id,
           rosterAgentId: input.plannerAgent.id,
+          adapterId: input.plannerAgent.adapterId,
           sessionId: input.sessionId,
           prompt: input.prompt,
           ...(effectiveModel !== undefined ? { model: effectiveModel } : {}),
@@ -2997,10 +3006,19 @@ export class DagOrchestrator {
       return;
     }
 
-    const plannerAgent = this.rosterAgentsRepo.findById(effectiveAgentId);
-    if (plannerAgent === null || !plannerAgent.enabled) {
+    const basePlannerAgent = this.rosterAgentsRepo.findById(effectiveAgentId);
+    if (basePlannerAgent === null || !basePlannerAgent.enabled) {
       return;
     }
+    const adapterOverride = rawChannel.sessionAdapterOverride;
+    const plannerAgent: RosterAgent = adapterOverride == null || adapterOverride === basePlannerAgent.adapterId
+      ? basePlannerAgent
+      : {
+          ...basePlannerAgent,
+          adapterId: adapterOverride,
+          model: null,
+          reasoningEffort: null,
+        };
     const hasPlannerMcp =
       this.isPlannerCompatibleAdapter(plannerAgent.adapterId) && plannerAgent.canDelegate;
 
@@ -3118,9 +3136,15 @@ export class DagOrchestrator {
       },
     });
 
-    const sessionId = buildPlannerSessionId(rawChannel.id, plannerAgent.id);
-    const existingSession = this.roomAgentSessionsRepo.find(rawChannel.id, plannerAgent.id);
+    const sessionId = buildPlannerSessionId(rawChannel.id, plannerAgent.id, adapterOverride);
+    const storedSession = this.roomAgentSessionsRepo.find(rawChannel.id, plannerAgent.id);
     const defaultSandboxPath = resolveSandboxDir(this.statePaths, sessionId);
+    // Switching engines starts a distinct native session while retaining AD's own transcript.
+    // A stored session for another adapter must never be resumed into the newly selected CLI.
+    const existingSession =
+      adapterOverride != null && storedSession?.sandboxPath !== defaultSandboxPath
+        ? null
+        : storedSession;
     const knownSandboxPath = existingSession?.sandboxPath ?? defaultSandboxPath;
     const hadPriorSession =
       Boolean(existingSession?.cliSessionId) ||

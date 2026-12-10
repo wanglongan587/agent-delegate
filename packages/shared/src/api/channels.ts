@@ -7,6 +7,7 @@ import {
 } from '../domain/channels.js';
 import {
   ChannelTypeSchema,
+  AdapterIdSchema,
   DEFAULT_CHANNEL_ISOLATION_MODE,
   DefaultResponderModeSchema,
   IsolationModeSchema,
@@ -24,6 +25,7 @@ const OptionalV4ChannelFields = {
   pinned: z.boolean().optional(),
   isolationMode: IsolationModeSchema.optional(),
   defaultRoleId: EntityIdSchema.nullable().optional(),
+  sessionAdapterOverride: AdapterIdSchema.nullable().optional(),
   sessionModelOverride: NonEmptyStringSchema.nullable().optional(),
   sessionEffortOverride: ReasoningEffortSchema.nullable().optional(),
   autoApprovePlans: z.boolean().optional(),

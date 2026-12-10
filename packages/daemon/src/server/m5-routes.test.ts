@@ -126,14 +126,15 @@ describe('F20 M5 HTTP routes + /mcp + WS (claude-code & pi via real fake CLIs)',
       const report = DoctorReportSchema.parse(doctor.body);
       assert.equal(report.adapters.length, 4);
       assert.equal(report.adapters.every((a) => a.installed && !a.error), true);
-      assert.equal(report.ok, true);
+      assert.equal(report.readyAdapterCount, 0);
+      assert.equal(report.ok, false);
       assert.equal(report.stateDir, handle.paths.stateDir);
       assert.equal(report.sqliteWal, true);
 
       // POST /api/doctor/scan {} → 200; {timeoutMs:0} → 400; invalid JSON → 400; array body → 400.
       const scan = await api<unknown>(handle, 'POST', '/api/doctor/scan', {});
       assert.equal(scan.status, 200);
-      assert.equal(DoctorReportSchema.parse(scan.body).ok, true);
+      assert.equal(DoctorReportSchema.parse(scan.body).ok, false);
       const badTimeout = await api<unknown>(handle, 'POST', '/api/doctor/scan', { timeoutMs: 0 });
       assert.equal(badTimeout.status, 400);
       const invalidJson = await rawHttpRequest(handle, {

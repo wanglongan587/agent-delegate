@@ -684,6 +684,17 @@ export const V6_OPENMAUS_CHANNEL_DEFAULTS_MIGRATION: SqliteMigration = {
   sql: V6_OPENMAUS_CHANNEL_DEFAULTS_SQL,
 };
 
+export const V7_CHANNEL_ADAPTER_OVERRIDE_SQL = `
+ALTER TABLE channels ADD COLUMN session_adapter_override TEXT
+  CHECK (session_adapter_override IS NULL OR session_adapter_override IN ('claude-code', 'codex', 'opencode', 'pi'));
+`;
+
+export const V7_CHANNEL_ADAPTER_OVERRIDE_MIGRATION: SqliteMigration = {
+  version: 7,
+  name: '0007_channel_adapter_override',
+  sql: V7_CHANNEL_ADAPTER_OVERRIDE_SQL,
+};
+
 export const DEFAULT_MIGRATIONS: readonly SqliteMigration[] = [
   V1_INITIAL_SCHEMA_MIGRATION,
   V2_EXECUTION_PLAN_PR_FIELDS_MIGRATION,
@@ -691,6 +702,7 @@ export const DEFAULT_MIGRATIONS: readonly SqliteMigration[] = [
   V4_CHANNEL_QUEUE_AND_PREVIOUS_PLAN_MIGRATION,
   V5_SKILLS_ENABLED_MIGRATION,
   V6_OPENMAUS_CHANNEL_DEFAULTS_MIGRATION,
+  V7_CHANNEL_ADAPTER_OVERRIDE_MIGRATION,
 ];
 
 function hasSchemaMigrationsTable(store: SqliteStoreLike): boolean {

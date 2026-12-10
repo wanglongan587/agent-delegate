@@ -25,6 +25,13 @@ import {
 } from 'lucide-react';
 import { Fragment, type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import { formatFullTimestamp, formatRelativeTime } from '../../lib/format-time.js';
+import {
+  adapterDisplayName,
+  defaultModelForEngine,
+  presentExecutionFailure,
+  selectAlternativeEngine,
+  selectAvailableEngine,
+} from '../../lib/engine-availability.js';
 import { getVocab } from '../../lib/vocab.js';
 import { makeScopedDiffKey, useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
@@ -318,7 +325,6 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   const plansByWorkspace = usePlanStore((s) => s.plansByWorkspace);
   const planDetailsById = usePlanStore((s) => s.planDetailsById);
   const selectedSubtaskId = usePlanStore((s) => s.selectedSubtaskId);
-  const planDiffsByKey = usePlanStore((s) => s.planDiffsByKey);
   const dirtyTreeConflictPlanId = usePlanStore((s) => s.dirtyTreeConflictPlanId);
   const mutatingPlan = usePlanStore((s) => s.mutatingPlan);
   const approvePlan = usePlanStore((s) => s.approvePlan);
@@ -508,27 +514,6 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
 
   const activePlannerPlanDetail =
     activePlannerPlan !== null ? planDetailsById[activePlannerPlan.id] : undefined;
-
-  const activePlanDiff =
-    activePlannerPlan !== null ? planDiffsByKey[activePlannerPlan.id] : undefined;
-
-  const workingTreeDiff =
-    workspaceId !== null && activeChannel !== null
-      ? scopedDiffsByKey[makeScopedDiffKey(workspaceId, 'working_tree', activeChannel.id)]
-      : undefined;
-
-  const liveScopedFiles: readonly ChangedFileItem[] = useMemo(() => {
-    const raw = Array.isArray(workingTreeDiff?.files) ? workingTreeDiff.files : [];
-    return raw.map((f) => ({
-      path: f.filePath,
-      status: f.status,
-      added: f.additions,
-      removed: f.deletions,
-      fileDecision: f.fileDecision ?? null,
-      isBinary: f.isBinary,
-      tooLarge: f.tooLarge,
-    }));
-  }, [workingTreeDiff]);
 
   const runningSubtasksFromPlan = useMemo(() => {
     if (activePlannerPlanDetail === undefined) {
@@ -808,6 +793,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     setComposerError(null);
     isNearBottomRef.current = true;
     try {
+      await ensureExecutionDefaults();
       if (activeChannel.type === 'planner' && activeRole === undefined) {
         const agent = await findOrCreatePlannerAgent();
         await updateChannel(activeChannel.id, {
@@ -843,6 +829,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     setComposerSubmitting(true);
     setComposerError(null);
     try {
+      await ensureExecutionDefaults();
       await queueChannelMessage(activeChannel.id, {
         content,
         ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds: [...mentionedAgentIds] } : {}),
@@ -883,6 +870,56 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     }
   }
 
+  async function ensureExecutionDefaults(): Promise<void> {
+    if (
+      activeChannel === null ||
+      activeChannel.type !== 'planner' ||
+      activeChannel.sessionAdapterOverride === null ||
+      activeChannel.sessionModelOverride !== null ||
+      driversModels === null
+    ) {
+      return;
+    }
+    const engine = driversModels.engines.find(
+      (entry) => entry.adapterId === activeChannel.sessionAdapterOverride,
+    );
+    const model = defaultModelForEngine(engine);
+    if (engine !== undefined && model !== null) {
+      await updateChannel(activeChannel.id, {
+        sessionModelOverride: model,
+        sessionEffortOverride: engine.defaultEffort,
+      });
+    }
+  }
+
+  async function handleRetryWithEngine(message: Message, adapterId: import('@agent-delegate/shared').AdapterId): Promise<void> {
+    if (activeChannel === null || composerSubmissionRef.current) {
+      return;
+    }
+    composerSubmissionRef.current = true;
+    setComposerSubmitting(true);
+    setComposerError(null);
+    try {
+      const engine = driversModels?.engines.find((entry) => entry.adapterId === adapterId);
+      await updateChannel(activeChannel.id, {
+        sessionAdapterOverride: adapterId,
+        sessionModelOverride: defaultModelForEngine(engine),
+        sessionEffortOverride: engine?.defaultEffort ?? null,
+      });
+      composerSubmissionRef.current = false;
+      await handleSendRegular(
+        message.content,
+        message.metadata.mentionedAgentIds ?? [],
+        message.metadata.mentionedSkillIds ?? [],
+      );
+    } catch (err) {
+      setComposerError(err instanceof Error ? err.message : '切换引擎并重试失败。');
+    } finally {
+      composerSubmissionRef.current = false;
+      setComposerSubmitting(false);
+    }
+  }
+
   async function handleQuickCreateChannel(
     type: 'planner' | 'group',
     isolationMode: 'local' | 'worktree' = 'local',
@@ -893,7 +930,16 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     setCreatingStarterChannel(true);
     try {
       const enabled = rosterAgents.filter((a) => a.enabled);
-      const defaultAgentId = (enabled.find((a) => a.canDelegate) ?? enabled[0])?.id ?? null;
+      const defaultAgent = enabled.find((a) => a.canDelegate) ?? enabled[0];
+      const defaultAgentId = defaultAgent?.id ?? null;
+      const recoveryEngine =
+        driversModels !== null && defaultAgent !== undefined
+          ? selectAvailableEngine(driversModels.engines, defaultAgent.adapterId)
+          : null;
+      const defaultAdapterOverride =
+        recoveryEngine !== null && defaultAgent !== undefined && recoveryEngine.adapterId !== defaultAgent.adapterId
+          ? recoveryEngine.adapterId
+          : null;
       const title =
         type === 'group'
           ? '群聊'
@@ -915,6 +961,15 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
               title,
               isolationMode: channelWorkspace.kind === 'git' ? isolationMode : 'local',
               ...(defaultAgentId !== null ? { plannerAgentId: defaultAgentId } : {}),
+              ...(defaultAdapterOverride !== null
+                ? { sessionAdapterOverride: defaultAdapterOverride }
+                : {}),
+              ...(recoveryEngine !== null && defaultAdapterOverride !== null
+                ? {
+                    sessionModelOverride: defaultModelForEngine(recoveryEngine),
+                    sessionEffortOverride: recoveryEngine.defaultEffort,
+                  }
+                : {}),
             },
       );
       await selectChannel(ch.id);
@@ -1063,34 +1118,6 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     activePlannerPlan !== null &&
     (activePlannerPlan.status === 'ready_to_merge' ||
       (typeof activePlannerPlan.prUrl === 'string' && activePlannerPlan.prUrl.length > 0));
-
-  const planDiffFiles: ChangedFileItem[] = (activePlanDiff?.files ?? []).map((f) => ({
-    path: f.path,
-    status: f.status,
-    added: f.additions,
-    removed: f.deletions,
-  }));
-
-  const anyMessageHasChangedFiles = messages.some(
-    (m) => (m.metadata.changedFiles?.length ?? 0) > 0,
-  );
-  const latestMsgWithFiles = [...messages]
-    .reverse()
-    .find((m) => (m.metadata.changedFiles?.length ?? 0) > 0);
-  const latestMsgMatchesLive =
-    !hasActiveChannelRun &&
-    latestMsgWithFiles !== undefined &&
-    (latestMsgWithFiles.metadata.changedFiles?.length ?? 0) === liveScopedFiles.length &&
-    liveScopedFiles.every((lf) =>
-      latestMsgWithFiles.metadata.changedFiles?.some(
-        (mf) =>
-          mf.path === lf.path &&
-          mf.added === lf.added &&
-          mf.removed === lf.removed &&
-          lf.fileDecision == null,
-      ),
-    );
-  const showLiveScopedStrip = liveScopedFiles.length > 0 && !latestMsgMatchesLive;
 
   const groupStrategyLabel =
     activeChannel.type === 'group'
@@ -1270,6 +1297,12 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                 (msg.metadata as Readonly<Record<string, unknown>>)['failed'] === true;
 
               let prevUserMessage: Message | null = null;
+              const failurePresentation = isFailureCard
+                ? presentExecutionFailure(msg.content, msg.metadata.adapterId)
+                : null;
+              const recoveryEngine = isFailureCard && driversModels !== null
+                ? selectAlternativeEngine(driversModels.engines, msg.metadata.adapterId ?? null)
+                : null;
               if (isFailureCard) {
                 for (let idx = msgIndex - 1; idx >= 0; idx -= 1) {
                   const candidate = messages[idx];
@@ -1379,16 +1412,27 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                       ) : null}
                       {msg.metadata.toolOnlyTurn !== true ? (
                         <div className="turn-body">
-                          <MarkdownView
-                            content={bodyMarkdown}
-                            workspaceId={workspaceId}
-                            channelId={activeChannel.id}
-                            subtaskId={msg.metadata.subtaskId}
-                            runId={msg.metadata.runId}
-                            knownFiles={knownFiles}
-                            knownTopLevelDirs={knownTopLevelDirs}
-                            onOpenFilePath={handleOpenContentFile}
-                          />
+                          {isFailureCard && failurePresentation !== null ? (
+                            <div className="execution-failure-card" role="alert">
+                              <strong>{failurePresentation.title}</strong>
+                              <p>{failurePresentation.guidance}</p>
+                              <details className="execution-failure-details">
+                                <summary>查看原始错误</summary>
+                                <div className="execution-failure-raw mono text-xs">{msg.content}</div>
+                              </details>
+                            </div>
+                          ) : (
+                            <MarkdownView
+                              content={bodyMarkdown}
+                              workspaceId={workspaceId}
+                              channelId={activeChannel.id}
+                              subtaskId={msg.metadata.subtaskId}
+                              runId={msg.metadata.runId}
+                              knownFiles={knownFiles}
+                              knownTopLevelDirs={knownTopLevelDirs}
+                              onOpenFilePath={handleOpenContentFile}
+                            />
+                          )}
                         </div>
                       ) : null}
                     </>
@@ -1396,6 +1440,21 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
 
                   {isFailureCard && prevUserMessage !== null ? (
                     <div className="row-end">
+                      {recoveryEngine !== null ? (
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          disabled={composerSubmitting || hasActiveChannelRun}
+                          onClick={() => {
+                            if (prevUserMessage !== null) {
+                              void handleRetryWithEngine(prevUserMessage, recoveryEngine.adapterId);
+                            }
+                          }}
+                        >
+                          <RotateCcw size={14} strokeWidth={1.5} />
+                          <span>使用 {adapterDisplayName(recoveryEngine.adapterId)} 重试</span>
+                        </Button>
+                      ) : null}
                       <Button
                         size="sm"
                         variant="ghost"
@@ -1646,20 +1705,6 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                   handleOpenAllChanges();
                 }}
                 onOpenSubtaskDrawer={(subId) => openSubtaskDrawer(subId)}
-              />
-            ) : null}
-
-            {showLiveScopedStrip ? (
-              <ChangedFilesStrip
-                files={liveScopedFiles}
-                focusedPath={focusedDiffFilePath}
-                onSelectFile={handleFocusDiffFile}
-              />
-            ) : !anyMessageHasChangedFiles && planDiffFiles.length > 0 ? (
-              <ChangedFilesStrip
-                files={planDiffFiles}
-                focusedPath={focusedDiffFilePath}
-                onSelectFile={handleFocusDiffFile}
               />
             ) : null}
 

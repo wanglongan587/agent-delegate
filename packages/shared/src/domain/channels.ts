@@ -25,6 +25,7 @@ const BaseChannelFields = {
   pinned: z.boolean().default(false),
   isolationMode: IsolationModeSchema.default(DEFAULT_CHANNEL_ISOLATION_MODE),
   defaultRoleId: EntityIdSchema.nullable().default(null),
+  sessionAdapterOverride: AdapterIdSchema.nullable().optional(),
   sessionModelOverride: NonEmptyStringSchema.nullable().default(null),
   sessionEffortOverride: ReasoningEffortSchema.nullable().default(null),
   autoApprovePlans: z.boolean().default(false),

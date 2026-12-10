@@ -1,0 +1,222 @@
+[
+  {
+    "name": "收件箱 · 交付卡「全宽审阅」能进入全宽审阅",
+    "ok": true,
+    "detail": "{\"cls\":\"app app--review\",\"toast\":\"\"}"
+  },
+  {
+    "name": "侧栏「文件」标签 · 无计划线程不列出别的线程文件",
+    "ok": true,
+    "detail": "{\"thread\":\"t4\",\"filesShown\":0}"
+  },
+  {
+    "name": "渲染完整性 · src/engine/parser.ts 行数",
+    "ok": true,
+    "detail": "rendered=6 expected=6"
+  },
+  {
+    "name": "渲染完整性 · src/engine/parser.ts hunk 头齐全",
+    "ok": true,
+    "detail": "missing="
+  },
+  {
+    "name": "渲染完整性 · src/engine/parser.ts 评论框可见且未被裁",
+    "ok": true,
+    "detail": "{\"path\":\"src/engine/parser.ts\",\"renderedLines\":6,\"expected\":6,\"missingHeads\":[],\"commentVisible\":true,\"commentInsideCard\":true,\"clipped\":false}"
+  },
+  {
+    "name": "渲染完整性 · src/engine/parser.test.ts 行数",
+    "ok": true,
+    "detail": "rendered=11 expected=11"
+  },
+  {
+    "name": "渲染完整性 · src/engine/parser.test.ts hunk 头齐全",
+    "ok": true,
+    "detail": "missing="
+  },
+  {
+    "name": "渲染完整性 · src/engine/parser.test.ts 评论框可见且未被裁",
+    "ok": true,
+    "detail": "{\"path\":\"src/engine/parser.test.ts\",\"renderedLines\":11,\"expected\":11,\"missingHeads\":[],\"commentVisible\":true,\"commentInsideCard\":true,\"clipped\":false}"
+  },
+  {
+    "name": "渲染完整性 · docs/ARCHITECTURE.md 行数",
+    "ok": true,
+    "detail": "rendered=5 expected=5"
+  },
+  {
+    "name": "渲染完整性 · docs/ARCHITECTURE.md hunk 头齐全",
+    "ok": true,
+    "detail": "missing="
+  },
+  {
+    "name": "渲染完整性 · docs/ARCHITECTURE.md 评论框可见且未被裁",
+    "ok": true,
+    "detail": "{\"path\":\"docs/ARCHITECTURE.md\",\"renderedLines\":5,\"expected\":5,\"missingHeads\":[],\"commentVisible\":true,\"commentInsideCard\":true,\"clipped\":false}"
+  },
+  {
+    "name": "hunk 级真状态 · 接受一个 hunk 后其余仍为未看",
+    "ok": true,
+    "detail": "{\"src/engine/parser.ts\":[\"accepted\"],\"src/engine/parser.test.ts\":[\"pending\",\"rejected\"],\"docs/ARCHITECTURE.md\":[\"pending\"]}"
+  },
+  {
+    "name": "合入 gate · 冲突未解决 + hunk 未决定时不可合入",
+    "ok": true,
+    "detail": "{\"disabled\":true,\"why\":\"不能合入：与 main 有冲突，先解冲突\"}"
+  },
+  {
+    "name": "合入 gate · 全部决定 + 解冲突 + override + 批量确认后可合入",
+    "ok": true,
+    "detail": "{\"disabled\":false,\"why\":\"\"}"
+  },
+  {
+    "name": "回执只说真话 · 不含\"将先解冲突再合入\"",
+    "ok": true,
+    "detail": "\n      将发生什么\n      \n        目标main ← integration/plan_7f3a\n        方式1 个 merge commit（保留 3 个子任务 commit）\n        内容3 个 hunk 合入，1 个已拒绝（仍留在工作树，不会合入） · +10 −4\n        冲突已解冲突\n        验证⚠ 1 个子任务验证失败（你已勾选继续）"
+  },
+  {
+    "name": "回执写明未决定 hunk 的去向与 override 失败",
+    "ok": true,
+    "detail": "\n      将发生什么\n      \n        目标main ← integration/plan_7f3a\n        方式1 个 merge commit（保留 3 个子任务 commit）\n        内容3 个 hunk 合入，1 个已拒绝（仍留在工作树，不会合入） · +10 −4\n        冲突已解冲突\n        验证⚠ 1 个子任务验证失败（你已勾选继续）\n        批量⚠ 有 hunk 是批量接受的，你已确认\n        撤销只能整批 git revert -m 1；不能单独撤掉某个子任务\n      \n      \n        再看一"
+  },
+  {
+    "name": "toast 不渲染 HTML",
+    "ok": true,
+    "detail": "\n    \n    已让 agent 解冲突解完会重新进入待你验收\n    \n  \n    \n    已合入 main3 个 hunk 合入 · 1 个已拒绝 · +10 −4 · 1 个 merge commit\n    \n  "
+  },
+  {
+    "name": "合入后状态刷新 · 线程不再是\"需要你\"、侧栏不再琥珀",
+    "ok": true,
+    "detail": "{\"head\":\"已完成\",\"sidebarMark\":\"mark mark--done\",\"inboxCount\":\"5\"}"
+  },
+  {
+    "name": "演示数据 · 待批准计划的线程没有执行动作与权限请求",
+    "ok": true,
+    "detail": "{\"pendingPlans\":[\"t4\"],\"runningWrites\":[\"登录跳转修复\"],\"perms\":[\"t2\"],\"approved\":[\"t1\",\"t2\"]}"
+  },
+  {
+    "name": "演示数据 · 权限请求所属线程的计划已批准",
+    "ok": true,
+    "detail": "{\"pendingPlans\":[\"t4\"],\"runningWrites\":[\"登录跳转修复\"],\"perms\":[\"t2\"],\"approved\":[\"t1\",\"t2\"]}"
+  },
+  {
+    "name": "演示数据 · 同一线程不同时有「待你批准」与「计划需修订」",
+    "ok": true,
+    "detail": "{\"t4\":[\"plan\"],\"t2\":[\"revising\"]}"
+  },
+  {
+    "name": "全宽审阅守卫 · 无计划线程被拒绝",
+    "ok": true,
+    "detail": "{\"full\":false,\"toast\":\"\\n    \\n    已让 agent 解冲突解完会重新进入待你验收\\n    \\n  \\n    \\n    已合入 main3 个 hunk 合入 · 1 个已拒绝 · +10 −4 · 1 个 merge commit\\n    \\n  \\n    \\n    这个线程还没有计划全宽审阅只在有交付的线程里可用\\n    \\n  \"}"
+  },
+  {
+    "name": "圆桌 · 下一位不等于刚说完的人",
+    "ok": true,
+    "detail": "{\"last\":\"mp\",\"lastName\":\"Main Planner\",\"who\":\"Security Reviewer\",\"why\":\"理由：Main Planner 反驳了 Security Reviewer，此后 Security Reviewer 还没有回应\",\"whyVisible\":true}"
+  },
+  {
+    "name": "圆桌 · 理由可完整阅读（不截断）",
+    "ok": true,
+    "detail": "{\"room\":{\"last\":\"mp\",\"lastName\":\"Main Planner\",\"who\":\"Security Reviewer\",\"why\":\"理由：Main Planner 反驳了 Security Reviewer，此后 Security Reviewer 还没有回应\",\"whyVisible\":true},\"whyFit\":{\"scroll\":496,\"client\":496}}"
+  },
+  {
+    "name": "圆桌 · 证据台不再写\"未生成\"",
+    "ok": true,
+    "detail": "\n    \n      \n        计划变更文件终端产物\n      \n      \n      \n    \n      需求卡：parser 归一化归属parser 与 render 之间存在重复的行尾处理，导致 Diff 失真。未"
+  },
+  {
+    "name": "数字同源 · 系统日志里的子任务规模与 diff 一致",
+    "ok": true,
+    "detail": "{\"per\":{\"src/engine/parser.ts\":\"+3 −1\",\"src/engine/parser.test.ts\":\"+8 −1\",\"docs/ARCHITECTURE.md\":\"+2 −2\"},\"syslog\":\"\\n      18:02:11plannerwakeup · trigger=user_message18:02:12mcplist_roster_agents → ok (7 agents)18:02:13mcppropose_plan → ok (3 subtasks)18:02:19worktreecreate integration/plan_7f3a18:03:44subtaskst_parser merged (+3 −1)18:03:51subtaskst_test merged · verify exit 118:04:02subtaskst_docs merged (+2 −2)18:04:05mcpsubmit_final_delivery → 待你验收18:05:10gitmain ahead by 3 · conflict in src/engine/parser.ts\\n    \"}"
+  },
+  {
+    "name": "系统日志 · 停靠而非遮挡（不覆盖输入框）",
+    "ok": true,
+    "detail": "{\"dock\":{\"top\":497,\"bottom\":717},\"composer\":{\"top\":727}}"
+  },
+  {
+    "name": "放弃交付 · 线程显示\"已放弃\"而非\"已合入 main\"",
+    "ok": true,
+    "detail": "{\"receipt\":\"\\n        integration/plan_7f3a 已删除\\n        · 3 个子任务的改动已丢弃 · main 未被改动\\n        · 不可恢复（除非让 agent 重做）\\n      \",\"cls\":\"receipt receipt--dropped\",\"delivery\":\"dropped\"}"
+  },
+  {
+    "name": "首启承诺枚举 === 收件箱 kind 集合",
+    "ok": true,
+    "detail": "{\"inboxKinds\":[\"perm\",\"plan\",\"delivery\",\"conflict\",\"stalled\",\"revising\",\"perm-auto\"],\"firstRunCopy\":\"\\n        本地优先文件不出你的机器，额度用你自己已订阅的 CLI。\\n        先计划后动手规划者拆任务、声明允许路径，你批准后才创建工作树。\\n        只在这些时候叫你计划要批准、计划需修订、操作越出边界、交付要验收、main 有冲突、agent 卡住。\\n      \"}"
+  },
+  {
+    "name": "首启意图 · 落到新建空线程",
+    "ok": true,
+    "detail": "{\"turns\":0,\"surface\":\"新问题\"}"
+  },
+  {
+    "name": "首启意图 · 评审路径不崩溃且有默认下一位",
+    "ok": true,
+    "detail": "{\"freshRoom\":{\"who\":\"Main Planner\",\"speeches\":0},\"errors\":[]}"
+  },
+  {
+    "name": "首启意图 · 计划路径预填指令且落到空线程",
+    "ok": true,
+    "detail": "{\"composer\":\"把这次重构拆成可并行的子任务，出一份执行计划。\",\"turns\":0}"
+  },
+  {
+    "name": "窄屏 · 舞台占满宽",
+    "ok": true,
+    "detail": "{\"stageWidth\":900,\"inner\":900}"
+  },
+  {
+    "name": "渲染完整性@900 · src/engine/parser.ts",
+    "ok": true,
+    "detail": "{\"path\":\"src/engine/parser.ts\",\"rendered\":6,\"expected\":6,\"missing\":[],\"clipped\":false}"
+  },
+  {
+    "name": "渲染完整性@900 · src/engine/parser.test.ts",
+    "ok": true,
+    "detail": "{\"path\":\"src/engine/parser.test.ts\",\"rendered\":11,\"expected\":11,\"missing\":[],\"clipped\":false}"
+  },
+  {
+    "name": "渲染完整性@900 · docs/ARCHITECTURE.md",
+    "ok": true,
+    "detail": "{\"path\":\"docs/ARCHITECTURE.md\",\"rendered\":5,\"expected\":5,\"missing\":[],\"clipped\":false}"
+  },
+  {
+    "name": "渲染完整性@1280 · src/engine/parser.ts",
+    "ok": true,
+    "detail": "{\"path\":\"src/engine/parser.ts\",\"rendered\":6,\"expected\":6,\"missing\":[],\"clipped\":false}"
+  },
+  {
+    "name": "渲染完整性@1280 · src/engine/parser.test.ts",
+    "ok": true,
+    "detail": "{\"path\":\"src/engine/parser.test.ts\",\"rendered\":11,\"expected\":11,\"missing\":[],\"clipped\":false}"
+  },
+  {
+    "name": "渲染完整性@1280 · docs/ARCHITECTURE.md",
+    "ok": true,
+    "detail": "{\"path\":\"docs/ARCHITECTURE.md\",\"rendered\":5,\"expected\":5,\"missing\":[],\"clipped\":false}"
+  },
+  {
+    "name": "渲染完整性@1920 · src/engine/parser.ts",
+    "ok": true,
+    "detail": "{\"path\":\"src/engine/parser.ts\",\"rendered\":6,\"expected\":6,\"missing\":[],\"clipped\":false}"
+  },
+  {
+    "name": "渲染完整性@1920 · src/engine/parser.test.ts",
+    "ok": true,
+    "detail": "{\"path\":\"src/engine/parser.test.ts\",\"rendered\":11,\"expected\":11,\"missing\":[],\"clipped\":false}"
+  },
+  {
+    "name": "渲染完整性@1920 · docs/ARCHITECTURE.md",
+    "ok": true,
+    "detail": "{\"path\":\"docs/ARCHITECTURE.md\",\"rendered\":5,\"expected\":5,\"missing\":[],\"clipped\":false}"
+  },
+  {
+    "name": "语义色白名单 · --sig-attend 只出现在\"需要你\"相关选择器",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "运行期无 pageerror",
+    "ok": true,
+    "detail": ""
+  }
+]

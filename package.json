@@ -11,6 +11,7 @@
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
+    "test:resilience": "node --disable-warning=ExperimentalWarning scripts/verify-execution-resilience.mjs",
     "desktop:check": "pnpm --filter @agent-delegate/web run build && pnpm --filter @agent-delegate/desktop run desktop:check",
     "desktop:dev": "pnpm -r build && pnpm --filter @agent-delegate/desktop run desktop:dev",
     "desktop:build": "pnpm -r build && pnpm --filter @agent-delegate/desktop run desktop:build"

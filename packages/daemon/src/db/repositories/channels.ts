@@ -1,4 +1,5 @@
 import {
+  type AdapterId,
   type Channel,
   type ChannelMember,
   ChannelMemberSchema,
@@ -42,6 +43,7 @@ export type CreatePlannerChannelInput = {
   pinned?: boolean;
   isolationMode?: IsolationMode;
   defaultRoleId?: string | null;
+  sessionAdapterOverride?: AdapterId | null;
   sessionModelOverride?: string | null;
   sessionEffortOverride?: ReasoningEffort | null;
   autoApprovePlans?: boolean;
@@ -59,6 +61,7 @@ export type CreateGroupRoomInput = {
   pinned?: boolean;
   isolationMode?: IsolationMode;
   defaultRoleId?: string | null;
+  sessionAdapterOverride?: AdapterId | null;
   sessionModelOverride?: string | null;
   sessionEffortOverride?: ReasoningEffort | null;
   autoApprovePlans?: boolean;
@@ -77,6 +80,7 @@ export interface UpdateChannelInput {
   pinned?: boolean;
   isolationMode?: IsolationMode;
   defaultRoleId?: string | null;
+  sessionAdapterOverride?: AdapterId | null;
   sessionModelOverride?: string | null;
   sessionEffortOverride?: ReasoningEffort | null;
   autoApprovePlans?: boolean;
@@ -86,7 +90,7 @@ export interface UpdateChannelInput {
 const SELECT_CHANNEL_COLUMNS = `
   id, workspace_id, type, title, planner_agent_id, active_plan_id,
   pinned, isolation_mode, default_role_id,
-  session_model_override, session_effort_override, auto_approve_plans,
+  session_adapter_override, session_model_override, session_effort_override, auto_approve_plans,
   default_responder_mode, default_responder_member_id,
   created_at, updated_at
 `;
@@ -97,6 +101,10 @@ function mapChannelRow(row: Record<string, unknown>): Channel {
     pinned: fromSqliteBool(row['pinned'], 'pinned'),
     isolationMode: expectString(row['isolation_mode'], 'isolation_mode'),
     defaultRoleId: expectNullableString(row['default_role_id'], 'default_role_id'),
+    sessionAdapterOverride: expectNullableString(
+      row['session_adapter_override'],
+      'session_adapter_override',
+    ),
     sessionModelOverride: expectNullableString(
       row['session_model_override'],
       'session_model_override',
@@ -150,6 +158,7 @@ export class ChannelsRepository {
       pinned: input.pinned ?? false,
       isolationMode: input.isolationMode ?? DEFAULT_CHANNEL_ISOLATION_MODE,
       defaultRoleId: input.defaultRoleId ?? null,
+      sessionAdapterOverride: input.sessionAdapterOverride ?? null,
       sessionModelOverride: input.sessionModelOverride ?? null,
       sessionEffortOverride: input.sessionEffortOverride ?? null,
       autoApprovePlans: input.autoApprovePlans ?? false,
@@ -174,10 +183,10 @@ export class ChannelsRepository {
           room_mode, scenario_prompt, max_auto_turns, auto_turns_remaining,
           is_paused_for_user, template_id,
           pinned, active_scenario_id, isolation_mode, rfc_rule, default_role_id,
-          session_model_override, session_effort_override, auto_approve_plans,
+          session_adapter_override, session_model_override, session_effort_override, auto_approve_plans,
           default_responder_mode, default_responder_member_id,
           created_at, updated_at
-        ) VALUES (?, ?, 'planner', ?, ?, ?, NULL, NULL, NULL, NULL, NULL, NULL, ?, NULL, ?, 'debate', ?, ?, ?, ?, 'auto', NULL, ?, ?)`,
+        ) VALUES (?, ?, 'planner', ?, ?, ?, NULL, NULL, NULL, NULL, NULL, NULL, ?, NULL, ?, 'debate', ?, ?, ?, ?, ?, 'auto', NULL, ?, ?)`,
         parsed.id,
         parsed.workspaceId,
         parsed.title,
@@ -186,6 +195,7 @@ export class ChannelsRepository {
         toSqliteBool(parsed.pinned),
         parsed.isolationMode,
         parsed.defaultRoleId,
+        parsed.sessionAdapterOverride ?? null,
         parsed.sessionModelOverride,
         parsed.sessionEffortOverride,
         toSqliteBool(parsed.autoApprovePlans),
@@ -215,16 +225,17 @@ export class ChannelsRepository {
         room_mode, scenario_prompt, max_auto_turns, auto_turns_remaining,
         is_paused_for_user, template_id,
         pinned, active_scenario_id, isolation_mode, rfc_rule, default_role_id,
-        session_model_override, session_effort_override, auto_approve_plans,
+        session_adapter_override, session_model_override, session_effort_override, auto_approve_plans,
         default_responder_mode, default_responder_member_id,
         created_at, updated_at
-      ) VALUES (?, ?, 'group', ?, NULL, NULL, 'consensus', NULL, 5, 5, 0, NULL, ?, NULL, ?, 'debate', ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, 'group', ?, NULL, NULL, 'consensus', NULL, 5, 5, 0, NULL, ?, NULL, ?, 'debate', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       parsed.id,
       parsed.workspaceId,
       parsed.title,
       toSqliteBool(parsed.pinned),
       parsed.isolationMode,
       parsed.defaultRoleId,
+      parsed.sessionAdapterOverride ?? null,
       parsed.sessionModelOverride,
       parsed.sessionEffortOverride,
       toSqliteBool(parsed.autoApprovePlans),
@@ -282,6 +293,9 @@ export class ChannelsRepository {
         ...(patch.pinned !== undefined ? { pinned: patch.pinned } : {}),
         ...(patch.isolationMode !== undefined ? { isolationMode: patch.isolationMode } : {}),
         ...(patch.defaultRoleId !== undefined ? { defaultRoleId: patch.defaultRoleId } : {}),
+        ...(patch.sessionAdapterOverride !== undefined
+          ? { sessionAdapterOverride: patch.sessionAdapterOverride }
+          : {}),
         ...(patch.sessionModelOverride !== undefined
           ? { sessionModelOverride: patch.sessionModelOverride }
           : {}),
@@ -307,7 +321,7 @@ export class ChannelsRepository {
           `UPDATE channels
            SET title = ?, planner_agent_id = ?, active_plan_id = ?,
                pinned = ?, isolation_mode = ?,
-               default_role_id = ?, session_model_override = ?, session_effort_override = ?,
+               default_role_id = ?, session_adapter_override = ?, session_model_override = ?, session_effort_override = ?,
                auto_approve_plans = ?, updated_at = ?
            WHERE id = ?`,
           merged.title,
@@ -316,6 +330,7 @@ export class ChannelsRepository {
           toSqliteBool(merged.pinned),
           merged.isolationMode,
           merged.defaultRoleId,
+          merged.sessionAdapterOverride ?? null,
           merged.sessionModelOverride,
           merged.sessionEffortOverride,
           toSqliteBool(merged.autoApprovePlans),
@@ -346,7 +361,7 @@ export class ChannelsRepository {
              auto_turns_remaining = COALESCE(auto_turns_remaining, 5),
              is_paused_for_user = COALESCE(is_paused_for_user, 0),
              pinned = ?, isolation_mode = ?,
-             default_role_id = ?, session_model_override = ?, session_effort_override = ?,
+             default_role_id = ?, session_adapter_override = ?, session_model_override = ?, session_effort_override = ?,
              auto_approve_plans = ?,
              default_responder_mode = ?, default_responder_member_id = ?,
              updated_at = ?
@@ -355,6 +370,7 @@ export class ChannelsRepository {
         toSqliteBool(merged.pinned),
         merged.isolationMode,
         merged.defaultRoleId,
+        merged.sessionAdapterOverride ?? null,
         merged.sessionModelOverride,
         merged.sessionEffortOverride,
         toSqliteBool(merged.autoApprovePlans),

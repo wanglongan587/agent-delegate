@@ -6,6 +6,7 @@ import {
   type DoctorReport,
   type GitDoctorStatus,
   type ProcessBackend,
+  getEngineAvailability,
 } from '@agent-delegate/shared';
 import type { DriverRegistry } from '../drivers/core/driver-registry.js';
 import { awaitAbortedProbes, runProbeCommand, withProbeAbortSignal } from '../drivers/_shared/driver-utils.js';
@@ -442,16 +443,11 @@ export class DoctorService {
 }
 
 /**
- * Counts adapters that are installed and completed probing without an error.
+ * Counts adapters that can actually accept a run: installed, authenticated and not blocked
+ * by a probe error or a known exhausted quota.
  */
 export function countReadyAdapters(adapters: readonly AdapterDoctorStatus[]): number {
-  let ready = 0;
-  for (const entry of adapters) {
-    if (entry.installed && entry.error === undefined) {
-      ready += 1;
-    }
-  }
-  return ready;
+  return adapters.filter((entry) => getEngineAvailability(entry).usable).length;
 }
 
 /**

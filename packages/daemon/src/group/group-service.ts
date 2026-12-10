@@ -391,6 +391,9 @@ export class GroupService {
         ...(input.pinned !== undefined ? { pinned: input.pinned } : {}),
         isolationMode: input.isolationMode ?? DEFAULT_CHANNEL_ISOLATION_MODE,
         ...(input.defaultRoleId !== undefined ? { defaultRoleId: input.defaultRoleId } : {}),
+        ...(input.sessionAdapterOverride !== undefined
+          ? { sessionAdapterOverride: input.sessionAdapterOverride }
+          : {}),
         ...(input.sessionModelOverride !== undefined
           ? { sessionModelOverride: input.sessionModelOverride }
           : {}),
@@ -473,6 +476,9 @@ export class GroupService {
         ...(input.pinned !== undefined ? { pinned: input.pinned } : {}),
         isolationMode: input.isolationMode ?? DEFAULT_CHANNEL_ISOLATION_MODE,
         ...(input.defaultRoleId !== undefined ? { defaultRoleId: input.defaultRoleId } : {}),
+        ...(input.sessionAdapterOverride !== undefined
+          ? { sessionAdapterOverride: input.sessionAdapterOverride }
+          : {}),
         ...(input.sessionModelOverride !== undefined
           ? { sessionModelOverride: input.sessionModelOverride }
           : {}),
@@ -616,6 +622,9 @@ export class GroupService {
       ...(patch.pinned !== undefined ? { pinned: patch.pinned } : {}),
       ...(patch.isolationMode !== undefined ? { isolationMode: patch.isolationMode } : {}),
       ...(patch.defaultRoleId !== undefined ? { defaultRoleId: patch.defaultRoleId } : {}),
+      ...(patch.sessionAdapterOverride !== undefined
+        ? { sessionAdapterOverride: patch.sessionAdapterOverride }
+        : {}),
       ...(patch.sessionModelOverride !== undefined
         ? { sessionModelOverride: patch.sessionModelOverride }
         : {}),
@@ -682,6 +691,9 @@ export class GroupService {
       ...(patch.pinned !== undefined ? { pinned: patch.pinned } : {}),
       ...(patch.isolationMode !== undefined ? { isolationMode: patch.isolationMode } : {}),
       ...(patch.defaultRoleId !== undefined ? { defaultRoleId: patch.defaultRoleId } : {}),
+      ...(patch.sessionAdapterOverride !== undefined
+        ? { sessionAdapterOverride: patch.sessionAdapterOverride }
+        : {}),
       ...(patch.sessionModelOverride !== undefined
         ? { sessionModelOverride: patch.sessionModelOverride }
         : {}),

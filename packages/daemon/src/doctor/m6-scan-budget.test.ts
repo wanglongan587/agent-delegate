@@ -37,7 +37,7 @@ function makeInstalledStub(adapterId: AdapterId): AgentDriver {
         installed: true,
         executablePath: `/usr/bin/${adapterId}`,
         version: '1.0.0',
-        authStatus: 'unauthenticated',
+        authStatus: 'authenticated',
         availableModels: [],
         capabilities: STUB_CAPABILITIES,
       };

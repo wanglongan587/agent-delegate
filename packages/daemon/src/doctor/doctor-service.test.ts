@@ -63,7 +63,7 @@ function makeStubDriver(adapterId: AdapterId, script: StubDriverScript): AgentDr
         installed: true,
         executablePath: `/usr/bin/${adapterId}`,
         version: script.version ?? '1.0.0',
-        authStatus: 'unauthenticated',
+        authStatus: 'authenticated',
         availableModels: [],
         capabilities: STUB_CAPABILITIES,
       };
@@ -129,7 +129,8 @@ describe('F20 DoctorService', () => {
         ['claude-code', 'codex', 'opencode', 'pi'],
       );
       assert.equal(report.adapters.every((a) => a.installed && !a.error), true);
-      assert.equal(report.adapters.every((a) => a.authStatus === 'unauthenticated'), true);
+      assert.equal(report.adapters.every((a) => a.authStatus === 'authenticated'), true);
+      assert.equal(report.readyAdapterCount, 4);
 
       // Probe options (env, cwd, userHomeDir, timeoutMs) reach every driver.
       for (const d of drivers) {

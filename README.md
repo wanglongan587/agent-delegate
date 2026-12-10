@@ -191,6 +191,10 @@ env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS node --disable-warning=Experi
 # Run Wave 2 end-to-end suites (multi-agent workflows)
 node --disable-warning=ExperimentalWarning tests/e2e-wave2/run-e2e-wave2.mjs
 
+# Execution resilience gate: build, engine availability/failover unit tests, real browser recovery flow,
+# and the legacy workbench browser smoke
+pnpm test:resilience
+
 # List or filter Wave 2 E2E suites
 node --disable-warning=ExperimentalWarning tests/e2e-wave2/run-e2e-wave2.mjs --list
 node --disable-warning=ExperimentalWarning tests/e2e-wave2/run-e2e-wave2.mjs --filter "create-pr"

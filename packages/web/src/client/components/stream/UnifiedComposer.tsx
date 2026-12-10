@@ -12,6 +12,7 @@ import {
   ArrowRight,
   Check,
   ChevronDown,
+  CircleAlert,
   ListPlus,
   Send,
   Square,
@@ -22,9 +23,18 @@ import {
   type RefObject,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import type { SettingsSection } from '../../stores/types.js';
+import {
+  adapterDisplayName,
+  defaultModelForEngine,
+  engineAvailabilityDetail,
+  engineAvailabilityLabel,
+  getEngineAvailability,
+  selectAvailableEngine,
+} from '../../lib/engine-availability.js';
 import { Badge, Button } from '../ui/index.js';
 
 export interface UnifiedComposerProps {
@@ -343,6 +353,11 @@ export function UnifiedComposer({
   const [mentionedSkillIds, setMentionedSkillIds] = useState<readonly string[]>([]);
   const [activeAutocompleteIndex, setActiveAutocompleteIndex] = useState(0);
   const [rolePopOpen, setRolePopOpen] = useState(false);
+  const [configurationSaving, setConfigurationSaving] = useState(false);
+  const [configurationError, setConfigurationError] = useState<string | null>(null);
+  const roleTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const roleMenuRef = useRef<HTMLDivElement | null>(null);
+  const roleOpenFromKeyboardRef = useRef(false);
 
   useEffect(() => {
     setRolePopOpen(false);
@@ -360,6 +375,7 @@ export function UnifiedComposer({
         event.preventDefault();
         event.stopPropagation();
         setRolePopOpen(false);
+        roleTriggerRef.current?.focus();
       }
     };
     const onPointerDown = (event: globalThis.PointerEvent): void => {
@@ -377,6 +393,16 @@ export function UnifiedComposer({
       globalThis.window.removeEventListener('keydown', onKeyDown, true);
       globalThis.window.removeEventListener('pointerdown', onPointerDown);
     };
+  }, [rolePopOpen]);
+
+  useEffect(() => {
+    if (!rolePopOpen || !roleOpenFromKeyboardRef.current) {
+      return;
+    }
+    roleOpenFromKeyboardRef.current = false;
+    globalThis.requestAnimationFrame?.(() => {
+      roleMenuRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+    });
   }, [rolePopOpen]);
 
   const rosterMap = useMemo(() => {
@@ -461,31 +487,42 @@ export function UnifiedComposer({
     setActiveAutocompleteIndex(0);
   }, [trigger?.kind, trigger?.query]);
 
+  const activeAdapterId = channel.sessionAdapterOverride ?? activeRole?.adapterId ?? null;
   const activeEngineProbe = useMemo(() => {
-    if (!activeRole || !driversModels) {
+    if (activeAdapterId === null || !driversModels) {
       return undefined;
     }
-    return driversModels.engines.find((e) => e.adapterId === activeRole.adapterId);
-  }, [activeRole, driversModels]);
+    return driversModels.engines.find((e) => e.adapterId === activeAdapterId);
+  }, [activeAdapterId, driversModels]);
+  const activeAvailability =
+    activeEngineProbe !== undefined ? getEngineAvailability(activeEngineProbe) : null;
+  const engineUnavailable = activeAvailability !== null && !activeAvailability.usable;
+  const recoveryEngine =
+    engineUnavailable && driversModels !== null
+      ? selectAvailableEngine(driversModels.engines, activeAdapterId)
+      : null;
 
   const availableModels: readonly string[] = useMemo(() => {
     const models = activeEngineProbe?.models ?? [];
-    const current = channel.sessionModelOverride ?? activeRole?.model ?? null;
+    const roleModel = activeRole !== undefined && activeRole.adapterId === activeAdapterId
+      ? activeRole.model
+      : null;
+    const current = channel.sessionModelOverride ?? roleModel ?? defaultModelForEngine(activeEngineProbe);
     if (current && !models.includes(current)) {
       return [current, ...models];
     }
     return models;
-  }, [activeEngineProbe, channel.sessionModelOverride, activeRole?.model]);
+  }, [activeEngineProbe, channel.sessionModelOverride, activeRole?.model, activeRole?.adapterId, activeAdapterId]);
 
   const supportedEfforts: readonly ReasoningEffort[] = useMemo(() => {
     if (activeEngineProbe !== undefined) {
       return activeEngineProbe.supportedEfforts;
     }
-    if (activeRole !== undefined) {
-      return defaultEffortsForAdapter(activeRole.adapterId);
+    if (activeRole !== undefined && activeAdapterId !== null) {
+      return defaultEffortsForAdapter(activeAdapterId);
     }
     return ['low', 'medium', 'high'];
-  }, [activeEngineProbe, activeRole]);
+  }, [activeEngineProbe, activeRole, activeAdapterId]);
 
   function applyAutocomplete(item: AutocompleteItem): void {
     if (trigger === null) {
@@ -537,8 +574,26 @@ export function UnifiedComposer({
     };
   }
 
+  async function updateConfiguration(patch: UpdateChannelRequest): Promise<boolean> {
+    if (configurationSaving) {
+      return false;
+    }
+    setConfigurationSaving(true);
+    setConfigurationError(null);
+    try {
+      await onUpdateChannel(patch);
+      setRolePopOpen(false);
+      return true;
+    } catch (error) {
+      setConfigurationError(error instanceof Error ? error.message : '会话配置保存失败，请重试。');
+      return false;
+    } finally {
+      setConfigurationSaving(false);
+    }
+  }
+
   async function handlePrimarySubmit(): Promise<void> {
-    if (submitting) {
+    if (submitting || engineUnavailable) {
       return;
     }
     const payload = buildFinalPayloadText();
@@ -610,8 +665,16 @@ export function UnifiedComposer({
     }
   }
 
-  const effectiveModel = channel.sessionModelOverride ?? activeRole?.model ?? null;
-  const effectiveEffort = channel.sessionEffortOverride ?? activeRole?.reasoningEffort ?? null;
+  const effectiveModel =
+    channel.sessionModelOverride ??
+    (activeRole !== undefined && activeRole.adapterId === activeAdapterId
+      ? activeRole.model
+      : defaultModelForEngine(activeEngineProbe));
+  const effectiveEffort =
+    channel.sessionEffortOverride ??
+    (activeRole !== undefined && activeRole.adapterId === activeAdapterId
+      ? activeRole.reasoningEffort
+      : (activeEngineProbe?.defaultEffort ?? null));
   const shortModel = shortModelLabel(effectiveModel);
   const hasDraftText = draft.trim().length > 0;
 
@@ -684,13 +747,104 @@ export function UnifiedComposer({
           </div>
         ) : null}
 
+        {engineUnavailable && activeEngineProbe !== undefined ? (
+          <section className="engine-recovery-banner" aria-label="执行引擎恢复" role="alert">
+            <CircleAlert size={18} strokeWidth={1.5} className="shrink-0" />
+            <div className="engine-recovery-copy">
+              <strong>{adapterDisplayName(activeEngineProbe.adapterId)} 当前无法执行任务</strong>
+              <span>{engineAvailabilityDetail(activeEngineProbe)}。草稿已保留，不会重复发送。</span>
+            </div>
+            {recoveryEngine !== null ? (
+              <Button
+                size="sm"
+                variant="primary"
+                loading={configurationSaving}
+                onClick={() => {
+                  void updateConfiguration({
+                    sessionAdapterOverride: recoveryEngine.adapterId,
+                    sessionModelOverride: defaultModelForEngine(recoveryEngine),
+                    sessionEffortOverride: recoveryEngine.defaultEffort,
+                  });
+                }}
+              >
+                切换到 {adapterDisplayName(recoveryEngine.adapterId)}
+              </Button>
+            ) : (
+              <Button size="sm" onClick={() => onOpenSettings('engines')}>
+                检查引擎
+              </Button>
+            )}
+          </section>
+        ) : null}
+
         {rolePopOpen && channel.type !== 'group' ? (
           <div
+            ref={roleMenuRef}
             className="mention-popover"
             style={{ left: 'auto', right: 0, width: 'min(400px, 100%)', maxHeight: '360px' }}
             role="menu"
             aria-label="选择智能体与本会话模型"
+            onKeyDown={(event) => {
+              if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+                return;
+              }
+              const items = Array.from(
+                roleMenuRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [],
+              );
+              if (items.length === 0) {
+                return;
+              }
+              event.preventDefault();
+              const current = items.indexOf(document.activeElement as HTMLButtonElement);
+              const next = event.key === 'Home'
+                ? 0
+                : event.key === 'End'
+                  ? items.length - 1
+                  : current < 0
+                    ? 0
+                    : (current + (event.key === 'ArrowUp' ? -1 : 1) + items.length) % items.length;
+              items[next]?.focus();
+            }}
           >
+            <div className="pop-section-title">执行引擎（仅影响当前对话）</div>
+            <div role="group" aria-label="选择执行引擎" className="engine-choice-list">
+              {(driversModels?.engines ?? []).map((engine) => {
+                const availability = getEngineAvailability(engine);
+                const selected = activeAdapterId === engine.adapterId;
+                const engineDefaultModel = defaultModelForEngine(engine);
+                return (
+                  <button
+                    key={engine.adapterId}
+                    type="button"
+                    className={`pop-item engine-choice${selected ? ' is-selected' : ''}`}
+                    data-adapter-id={engine.adapterId}
+                    role="menuitemradio"
+                    aria-checked={selected}
+                    aria-pressed={selected}
+                    disabled={!availability.usable || configurationSaving}
+                    title={engineAvailabilityDetail(engine)}
+                    onClick={() => {
+                      void updateConfiguration({
+                        sessionAdapterOverride: engine.adapterId,
+                        sessionModelOverride: defaultModelForEngine(engine),
+                        sessionEffortOverride: engine.defaultEffort,
+                      });
+                    }}
+                  >
+                    <span>
+                      <div>{adapterDisplayName(engine.adapterId)}</div>
+                      <div className="muted text-xs">
+                        {engineAvailabilityLabel(availability.reason)}
+                        {engineDefaultModel ? ` · ${engineDefaultModel}` : ''}
+                      </div>
+                    </span>
+                    {selected ? <Check size={14} strokeWidth={1.5} /> : null}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="pop-divider" />
             <div className="pop-section-title">选择智能体</div>
             {enabledAgents.map((agent) => {
               const selected = activeRole?.id === agent.id;
@@ -698,12 +852,14 @@ export function UnifiedComposer({
                 <button
                   key={agent.id}
                   type="button"
+                  role="menuitem"
                   className={`pop-item${selected ? ' is-selected' : ''}`}
+                  disabled={configurationSaving}
                   onClick={() => {
-                    setRolePopOpen(false);
-                    void onUpdateChannel({
+                    void updateConfiguration({
                       defaultRoleId: agent.id,
                       plannerAgentId: agent.id,
+                      sessionAdapterOverride: null,
                       sessionModelOverride: null,
                       sessionEffortOverride: null,
                     });
@@ -727,7 +883,7 @@ export function UnifiedComposer({
               <>
                 <div className="pop-divider" />
                 <div className="pop-section-title">
-                  本会话模型与推理强度（{activeRole.adapterId}）
+                  本会话模型与推理强度（{adapterDisplayName(activeAdapterId ?? activeRole.adapterId)}）
                 </div>
                 <div className="stack-sm" style={{ padding: '4px 8px' }}>
                   <select
@@ -735,15 +891,16 @@ export function UnifiedComposer({
                     aria-label="本会话模型覆盖"
                     className="filter-select"
                     value={channel.sessionModelOverride ?? ''}
+                    disabled={configurationSaving}
                     onChange={(e) => {
                       const next = e.target.value.trim();
-                      void onUpdateChannel({
+                      void updateConfiguration({
                         sessionModelOverride: next.length > 0 ? next : null,
                       });
                     }}
                   >
                     <option value="">
-                      跟随角色默认 ({activeRole.model ?? '引擎默认'})
+                      跟随当前引擎默认 ({defaultModelForEngine(activeEngineProbe) ?? activeRole.model ?? '引擎默认'})
                     </option>
                     {availableModels.map((modelId) => (
                       <option key={modelId} value={modelId}>
@@ -761,8 +918,9 @@ export function UnifiedComposer({
                           type="button"
                           className="segmented-btn"
                           aria-pressed={effectiveEffort === ef}
+                          disabled={configurationSaving}
                           onClick={() => {
-                            void onUpdateChannel({
+                            void updateConfiguration({
                               sessionEffortOverride:
                                 channel.sessionEffortOverride === ef ? null : ef,
                             });
@@ -778,8 +936,14 @@ export function UnifiedComposer({
             ) : null}
 
             <div className="pop-divider" />
+            {configurationError !== null ? (
+              <div className="form-error" role="alert" style={{ margin: '4px 8px' }}>
+                {configurationError}
+              </div>
+            ) : null}
             <button
               type="button"
+              role="menuitem"
               className="pop-item accent-text"
               onClick={() => {
                 setRolePopOpen(false);
@@ -816,11 +980,27 @@ export function UnifiedComposer({
             <div className="composer-capsules">
               {channel.type !== 'group' && activeRole !== undefined ? (
                 <button
+                  ref={roleTriggerRef}
                   type="button"
                   className="capsule-btn"
-                  onClick={() => setRolePopOpen((p) => !p)}
+                  aria-haspopup="menu"
+                  aria-expanded={rolePopOpen}
+                  onKeyDown={(event) => {
+                    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                      event.preventDefault();
+                      roleOpenFromKeyboardRef.current = true;
+                      setRolePopOpen(true);
+                    }
+                  }}
+                  onClick={(event) => {
+                    roleOpenFromKeyboardRef.current = event.detail === 0;
+                    setRolePopOpen((p) => !p);
+                  }}
                 >
                   <span className="capsule-role-label">{activeRole.displayName}</span>
+                  <span className="capsule-model-label">
+                    {adapterDisplayName(activeAdapterId ?? activeRole.adapterId)}
+                  </span>
                   {shortModel ? (
                     <span className="capsule-model-label">{shortModel}</span>
                   ) : null}
@@ -864,7 +1044,8 @@ export function UnifiedComposer({
                   size="sm"
                   variant="primary"
                   loading={submitting}
-                  disabled={!hasDraftText}
+                  disabled={!hasDraftText || engineUnavailable}
+                  title={engineUnavailable ? '当前引擎不可用，请先切换引擎' : undefined}
                   onClick={() => {
                     void handlePrimarySubmit();
                   }}

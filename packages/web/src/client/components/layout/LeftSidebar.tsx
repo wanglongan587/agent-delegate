@@ -26,6 +26,11 @@ import { useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
 import type { SettingsSection } from '../../stores/types.js';
+import {
+  defaultModelForEngine,
+  getEngineAvailability,
+  selectAvailableEngine,
+} from '../../lib/engine-availability.js';
 import { Badge, Button, Modal } from '../ui/index.js';
 
 export interface LeftSidebarProps {
@@ -170,6 +175,25 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
     const preferred = enabledAgents.find((a) => a.canDelegate) ?? enabledAgents[0];
     return preferred?.id ?? null;
   }, [enabledAgents]);
+  const defaultAdapterOverride = useMemo(() => {
+    if (driversModels === null || defaultAgentId === null) {
+      return null;
+    }
+    const defaultAgent = enabledAgents.find((agent) => agent.id === defaultAgentId);
+    if (defaultAgent === undefined) {
+      return null;
+    }
+    const selected = selectAvailableEngine(driversModels.engines, defaultAgent.adapterId);
+    return selected !== null && selected.adapterId !== defaultAgent.adapterId
+      ? selected.adapterId
+      : null;
+  }, [driversModels, defaultAgentId, enabledAgents]);
+  const defaultFallbackEngine = useMemo(() => {
+    if (driversModels === null || defaultAdapterOverride === null) {
+      return undefined;
+    }
+    return driversModels.engines.find((engine) => engine.adapterId === defaultAdapterOverride);
+  }, [driversModels, defaultAdapterOverride]);
 
   const allChannels = useMemo(() => {
     const list: Channel[] = [];
@@ -195,9 +219,9 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
       : null;
   const readyFromModels =
     driversModels && driversModels.engines.length > 0
-      ? driversModels.engines.filter((e) => e.installed && !e.error).length
+      ? driversModels.engines.filter((engine) => getEngineAvailability(engine).usable).length
       : null;
-  const readyCount = readyFromDoctor ?? readyFromModels ?? 0;
+  const readyCount = readyFromModels ?? readyFromDoctor ?? 0;
   const totalCount =
     doctorReport?.totalAdapterCount ??
     doctorReport?.adapters.length ??
@@ -228,6 +252,15 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
         title,
         isolationMode,
         ...(defaultAgentId !== null ? { plannerAgentId: defaultAgentId } : {}),
+        ...(defaultAdapterOverride !== null
+          ? { sessionAdapterOverride: defaultAdapterOverride }
+          : {}),
+        ...(defaultFallbackEngine !== undefined
+          ? {
+              sessionModelOverride: defaultModelForEngine(defaultFallbackEngine),
+              sessionEffortOverride: defaultFallbackEngine.defaultEffort,
+            }
+          : {}),
       });
       selectWorkspace(workspace.id);
       setActiveView('workspaces');
@@ -655,6 +688,8 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
         <button
           type="button"
           className="sidebar-action-btn"
+          disabled={!initialDataLoaded || creatingInWsId !== null}
+          aria-busy={!initialDataLoaded || creatingInWsId !== null}
           onClick={() => {
             if (activeWs === null) {
               setWorkspaceImportOpen(true);
@@ -832,10 +867,10 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
           }}
         >
           <span
-            className={`status-dot ${activeRuns > 0 ? 'status-dot--run status-dot--pulse' : 'status-dot--ok'}`}
+            className={`status-dot ${activeRuns > 0 ? 'status-dot--run status-dot--pulse' : readyCount > 0 ? 'status-dot--ok' : 'status-dot--err'}`}
           />
           <span>
-            {activeRuns > 0 ? `${activeRuns} 运行中` : `${readyCount}/${totalCount} 引擎就绪`}
+            {activeRuns > 0 ? `${activeRuns} 运行中` : `${readyCount}/${totalCount} 引擎可用`}
           </span>
         </button>
       </footer>

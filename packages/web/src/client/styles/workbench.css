@@ -1659,6 +1659,63 @@ button.turn-thinking-header:hover {
   background: var(--accent-soft);
 }
 
+.engine-choice-list {
+  display: grid;
+  gap: 3px;
+}
+
+.engine-choice {
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.engine-choice:disabled {
+  cursor: not-allowed;
+  opacity: 0.68;
+}
+
+.engine-recovery-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 10px 12px;
+  color: var(--status-warning);
+  background: var(--status-warning-bg);
+  border: 1px solid var(--status-warning-border);
+  border-radius: var(--radius-md);
+}
+
+.engine-recovery-copy {
+  display: flex;
+  flex: 1;
+  min-width: 180px;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--text-secondary);
+  font-size: var(--fs-ui);
+  line-height: 1.5;
+}
+
+.engine-recovery-copy strong {
+  color: var(--text-primary);
+}
+
+.execution-failure-details {
+  margin-top: 8px;
+  color: var(--text-muted);
+}
+
+.execution-failure-details summary {
+  cursor: pointer;
+}
+
+.execution-failure-raw {
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 @container composer (max-width: 560px) {
   .scenario-rail-items { display: none; }
   .capsule-model-label { display: none; }

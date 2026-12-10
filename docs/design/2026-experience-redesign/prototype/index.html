@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- 声明支持明暗双主题，避免首屏闪烁 -->
+    <meta name="color-scheme" content="light dark" />
+    <title>agent-delegate · 在场（Presence）设计原型</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div id="app" class="app" data-evidence="open" data-drawer="closed"></div>
+
+    <div id="overlay-root"></div>
+    <div id="toasts" class="toasts" aria-live="polite"></div>
+
+    <details class="proto" id="proto">
+      <summary>原型控制台（仅原型）</summary>
+      <div class="grid" id="proto-grid"></div>
+    </details>
+
+    <script src="./data.js"></script>
+    <script src="./app.js"></script>
+  </body>
+</html>

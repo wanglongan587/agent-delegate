@@ -71,9 +71,10 @@ describe('F20 M5 thin CLI (doctor / run / abort / approve) against an ephemeral 
       assert.equal(res.stderr, '');
       const [report] = parseJsonLines<unknown>(res.stdout);
       const parsed = DoctorReportSchema.parse(report);
-      assert.equal(parsed.ok, true);
+      assert.equal(parsed.ok, false);
       assert.equal(parsed.adapters.length, 4);
       assert.equal(parsed.adapters.every((a) => a.installed), true);
+      assert.equal(parsed.readyAdapterCount, 0);
       assert.equal(res.stdout.includes(handle.daemonToken), false);
 
       const refresh = await runCliInMemory(
@@ -82,12 +83,12 @@ describe('F20 M5 thin CLI (doctor / run / abort / approve) against an ephemeral 
       );
       assert.equal(refresh.code, 0, refresh.stderr);
       const refreshed = DoctorReportSchema.parse(parseJsonLines<unknown>(refresh.stdout)[0]);
-      assert.equal(refreshed.ok, true);
+      assert.equal(refreshed.ok, false);
       assert.ok(Date.parse(refreshed.scannedAt) >= Date.parse(parsed.scannedAt));
 
       const human = await runCliInMemory(['doctor', '--state-dir', handle.paths.stateDir], iso.env);
       assert.equal(human.code, 0, human.stderr);
-      assert.match(human.stdout, /doctor ok=true/);
+      assert.match(human.stdout, /doctor ok=false/);
       assert.match(human.stdout, /claude-code: installed/);
       assert.equal(human.stdout.includes(handle.daemonToken), false);
     } finally {
