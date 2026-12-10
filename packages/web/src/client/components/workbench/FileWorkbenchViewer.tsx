@@ -3,6 +3,7 @@ import type {
   DiffScope,
   FileContentFileResponse,
   PlanDetailResponse,
+  RosterAgent,
   ScopedDiffResponse,
   Workspace,
 } from '@agent-delegate/shared';
@@ -48,7 +49,9 @@ import {
 } from '../../lib/syntax-highlight.js';
 import type { WorkspaceVocab } from '../../lib/vocab.js';
 import { subtaskStatusWord } from '../../lib/status-dict.js';
-import { getSharedApiClient } from '../../stores/app-store.js';
+import { getSharedApiClient, useAppStore } from '../../stores/app-store.js';
+import { useChatStore } from '../../stores/chat-store.js';
+import { useReviewStore } from '../../stores/review-store.js';
 import type { DiffViewMode } from '../../stores/types.js';
 import {
   type FileTabMode,
@@ -57,6 +60,7 @@ import {
   useWorkbenchStore,
 } from '../../stores/workbench-store.js';
 import { DiffFileBlock } from '../diff/DiffFileBlock.js';
+import { PlanChangesSummary } from './PlanChangesSummary.js';
 import { Button } from '../ui/index.js';
 import { AuthenticatedWorkspaceImage, MarkdownView } from '../ui/MarkdownView.js';
 import { QuickFilePickerPopover } from './QuickFilePickerPopover.js';
@@ -837,6 +841,12 @@ export function FileWorkbenchViewer({
   const [editorMenuOpen, setEditorMenuOpen] = useState(false);
   const diffFileRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const isTauriEnv = isTauriDesktop();
+  const rosterAgents = useAppStore((s) => s.rosterAgents);
+  const rosterMap = useMemo(() => {
+    const m = new Map<string, RosterAgent>();
+    for (const a of rosterAgents) m.set(a.id, a);
+    return m;
+  }, [rosterAgents]);
 
   const files = scopedDiff?.files ?? [];
   const totalAdd = scopedDiff?.totalAdditions ?? 0;
@@ -854,6 +864,30 @@ export function FileWorkbenchViewer({
       targetEl.scrollIntoView({ block: 'nearest' });
     }
   }, [activeTab?.kind, normalizedFocusedPath, files]);
+
+  // M1（07 §8.2 #7/#13）：计划通道的「全部更改」= 摘要 + 跳转 + DAG，不渲染 diff 行/hunk 按钮/合入按钮。
+  if (
+    hasActivePlan &&
+    activePlanDetail !== undefined &&
+    workspace !== null &&
+    (activeTab === null || activeTab.kind === 'all_changes')
+  ) {
+    return (
+      <PlanChangesSummary
+        plan={activePlanDetail.plan}
+        detail={activePlanDetail}
+        workspaceId={workspace.id}
+        channelId={channelId ?? activePlanDetail.plan.plannerChannelId}
+        rosterMap={rosterMap}
+        onOpenReview={() => {
+          void useReviewStore
+            .getState()
+            .openReview(activePlanDetail.plan.id, workspace.id, channelId);
+        }}
+        onOpenSubtaskDrawer={(subId) => useChatStore.getState().openSubtaskDrawer(subId)}
+      />
+    );
+  }
 
   // Empty-tab Quick Open guidance page when user explicitly opens clean workbench
   if (activeTab === null && forceEmptyQuickOpen) {

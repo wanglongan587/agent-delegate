@@ -7,6 +7,8 @@ import { LeftSidebar } from './components/layout/LeftSidebar.js';
 import { RightWorkbench } from './components/layout/RightWorkbench.js';
 import { Topbar } from './components/layout/Topbar.js';
 import { WorkspaceImportDialog } from './components/layout/WorkspaceImportDialog.js';
+import { FullReviewSurface } from './components/review/FullReviewSurface.js';
+import { ReviewDialogs } from './components/review/ReviewDialogs.js';
 import { Badge, Button } from './components/ui/index.js';
 import { SettingsView } from './components/views/SettingsView.js';
 import { bootstrapTokenFromLocation, extractTokenFromHash } from './lib/auth.js';
@@ -17,6 +19,7 @@ import {
 } from './stores/app-store.js';
 import { useChatStore } from './stores/chat-store.js';
 import { usePlanStore } from './stores/plan-store.js';
+import { useReviewStore } from './stores/review-store.js';
 import { useWorkbenchStore } from './stores/workbench-store.js';
 
 const NARROW_VIEWPORT_QUERY = '(max-width: 1023px)';
@@ -55,6 +58,7 @@ export function App(): ReactElement {
   const workspaces = useAppStore((s) => s.workspaces);
   const selectedWorkspaceId = useAppStore((s) => s.selectedWorkspaceId);
   const notifications = useAppStore((s) => s.notifications);
+  const reviewOpen = useReviewStore((s) => s.open);
 
   const bootstrapAuth = useAppStore((s) => s.bootstrapAuth);
   const loadInitialData = useAppStore((s) => s.loadInitialData);
@@ -223,6 +227,10 @@ export function App(): ReactElement {
           globalThis.document.querySelector('dialog[open]') !== null);
 
       if (event.key === 'Escape' && !hasOpenDialog) {
+        if (useReviewStore.getState().open) {
+          useReviewStore.getState().closeReview();
+          return;
+        }
         const wbState = useWorkbenchStore.getState();
         if (wbState.quickOpenPopoverOpen) {
           setQuickOpenPopoverOpen(false);
@@ -249,6 +257,34 @@ export function App(): ReactElement {
 
       const mod = event.ctrlKey || event.metaKey;
       if (!mod) {
+        return;
+      }
+
+      // M1（07 §5.7）：⌘⇧\ 全宽审阅（守卫：当前线程有计划）。Shift+\ 在部分布局产 '|'，用 code 兼容。
+      if (event.shiftKey && (event.key === '\\' || event.key === '|' || event.code === 'Backslash')) {
+        event.preventDefault();
+        const review = useReviewStore.getState();
+        if (review.open) {
+          review.closeReview();
+          return;
+        }
+        const appState = useAppStore.getState();
+        const chatState = useChatStore.getState();
+        const planState = usePlanStore.getState();
+        const wsId = appState.selectedWorkspaceId;
+        const chId = chatState.selectedChannelId;
+        const channels = wsId !== null ? (chatState.channelsByWorkspace[wsId] ?? []) : [];
+        const ch = channels.find((c) => c.id === chId);
+        const plans = wsId !== null ? (planState.plansByWorkspace[wsId] ?? []) : [];
+        const planId =
+          ch !== undefined && ch.type === 'planner'
+            ? (ch.activePlanId ?? plans.find((p) => p.plannerChannelId === ch.id)?.id ?? null)
+            : null;
+        if (planId !== null && wsId !== null) {
+          void review.openReview(planId, wsId, chId);
+        } else {
+          appState.pushNotification('warning', '这个线程还没有计划', '全宽审阅只在有计划的线程里可用。');
+        }
         return;
       }
 
@@ -470,6 +506,54 @@ export function App(): ReactElement {
     );
   }
 
+  const notificationStack =
+    notifications.length > 0 ? (
+      <aside aria-label="Notifications" className="toast-stack">
+        {notifications.slice(-4).map((item) => (
+          <div key={item.id} role="status" className="toast-card">
+            <div className="stack-xs min-w-0">
+              <div className="row-sm">
+                <Badge
+                  variant={
+                    item.level === 'error'
+                      ? 'danger'
+                      : item.level === 'warning'
+                        ? 'warning'
+                        : item.level === 'success'
+                          ? 'success'
+                          : 'info'
+                  }
+                >
+                  {notificationLevelLabel(item.level)}
+                </Badge>
+                <strong className="text-sm">{item.title}</strong>
+              </div>
+              <span className="text-sm text-secondary">{item.message}</span>
+            </div>
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label={`关闭通知：${item.title}`}
+              onClick={() => dismissNotification(item.id)}
+            >
+              <X size={14} strokeWidth={1.5} />
+            </Button>
+          </div>
+        ))}
+      </aside>
+    ) : null;
+
+  // M1 全宽审阅：侧栏与舞台让位，证据台拿满宽（07 §4 S3）。
+  if (reviewOpen) {
+    return (
+      <div className="app-shell app-shell--review">
+        <FullReviewSurface />
+        <ReviewDialogs />
+        {notificationStack}
+      </div>
+    );
+  }
+
   return (
     <div className="app-shell" data-split-pane={splitActivePane}>
       <Topbar />
@@ -499,42 +583,9 @@ export function App(): ReactElement {
       </div>
 
       <WorkspaceImportDialog />
+      <ReviewDialogs />
 
-      {notifications.length > 0 ? (
-        <aside aria-label="Notifications" className="toast-stack">
-          {notifications.slice(-4).map((item) => (
-            <div key={item.id} role="status" className="toast-card">
-              <div className="stack-xs min-w-0">
-                <div className="row-sm">
-                  <Badge
-                    variant={
-                      item.level === 'error'
-                        ? 'danger'
-                        : item.level === 'warning'
-                          ? 'warning'
-                          : item.level === 'success'
-                            ? 'success'
-                            : 'info'
-                    }
-                  >
-                    {notificationLevelLabel(item.level)}
-                  </Badge>
-                  <strong className="text-sm">{item.title}</strong>
-                </div>
-                <span className="text-sm text-secondary">{item.message}</span>
-              </div>
-              <Button
-                size="sm"
-                variant="ghost"
-                aria-label={`关闭通知：${item.title}`}
-                onClick={() => dismissNotification(item.id)}
-              >
-                <X size={14} strokeWidth={1.5} />
-              </Button>
-            </div>
-          ))}
-        </aside>
-      ) : null}
+      {notificationStack}
     </div>
   );
 }

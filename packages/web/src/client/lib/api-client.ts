@@ -64,6 +64,7 @@ import type {
   PauseSubtaskRequest,
   PlanDetailResponse,
   PlanDiffResponse,
+  PlanReviewStateResponse,
   PlanStateMutationResponse,
   PostChannelMessageRequestInput,
   PostChannelMessageResponse,
@@ -82,6 +83,8 @@ import type {
   ScanLocalSkillsResponse,
   ScopedDiffResponse,
   SearchWorkspaceFilesQueryInput,
+  SetHunkDecisionRequest,
+  SetHunkDecisionResponse,
   SkillDetailResponse,
   SkillTemplateFile,
   SteerChannelRequest,
@@ -106,6 +109,7 @@ import type {
   WorkspaceResponse,
   WorkspaceWorktreesResponse,
 } from '@agent-delegate/shared';
+import { encodeHunkId } from '@agent-delegate/shared';
 
 export interface CreateWorkspaceInput {
   readonly name?: string;
@@ -727,6 +731,26 @@ export class ApiClient {
       'POST',
       `/api/plans/${encodeURIComponent(planId)}/merge`,
       body ?? {},
+    );
+  }
+
+  // M1（07 §7）：hunk 级决定写回（hunkId = base64url(hunkKey)，避开安全层对编码斜杠的拦截）。
+  setHunkDecision(
+    planId: string,
+    hunkKey: string,
+    body: SetHunkDecisionRequest,
+  ): Promise<SetHunkDecisionResponse> {
+    return this.request<SetHunkDecisionResponse>(
+      'POST',
+      `/api/plans/${encodeURIComponent(planId)}/hunks/${encodeHunkId(hunkKey)}/decision`,
+      body,
+    );
+  }
+
+  getPlanReviewState(planId: string): Promise<PlanReviewStateResponse> {
+    return this.request<PlanReviewStateResponse>(
+      'GET',
+      `/api/plans/${encodeURIComponent(planId)}/review`,
     );
   }
 

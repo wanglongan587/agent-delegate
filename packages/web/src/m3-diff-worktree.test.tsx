@@ -377,7 +377,7 @@ describe('M3 Diff Review, File Revert/Undo, Merge/Discard Worktree & Unified Cod
       sessionEffortOverride: null,
       autoApprovePlans: false,
       plannerAgentId: 'ag_orch',
-      activePlanId: 'plan_m3',
+      activePlanId: null,
       createdAt: '2026-12-05T00:00:00.000Z',
       updatedAt: '2026-12-05T00:00:00.000Z',
     };
@@ -531,9 +531,11 @@ describe('M3 Diff Review, File Revert/Undo, Merge/Discard Worktree & Unified Cod
       messagesByChannel: { ch_m3: [] },
     });
     usePlanStore.setState({
-      plansByWorkspace: { ws_git: [plan] },
-      selectedPlanId: 'plan_m3',
-      planDetailsById: { plan_m3: planDetail },
+      // M1（07 §8.2 #7/#13）：计划通道侧栏改为摘要+全宽审阅；本用例验证非计划工作树通道的
+      // 传统 diff 面板机制（还原/撤销/双栏/合入/丢弃），这些在非计划通道原样保留。
+      plansByWorkspace: { ws_git: [] },
+      selectedPlanId: null,
+      planDetailsById: {},
     });
 
     const dom = await createDomCtx();

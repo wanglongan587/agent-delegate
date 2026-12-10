@@ -1,5 +1,5 @@
 import type { ExecutionPlan, RosterAgent, Subtask } from '@agent-delegate/shared';
-import { AlertTriangle, Pencil, Square } from 'lucide-react';
+import { AlertTriangle, Expand, Pencil, Square } from 'lucide-react';
 import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '../ui/index.js';
 import { Badge } from '../ui/index.js';
@@ -66,8 +66,9 @@ export function PlanApprovalCard({
           <strong>执行计划：{plan.title}</strong>
           <Badge variant="warning">待批准</Badge>
         </div>
-        <Button size="sm" onClick={() => onInspectRight(plan.id)}>
-          查看右侧审阅
+        <Button size="sm" className="btn--verify" onClick={() => onInspectRight(plan.id)}>
+          <Expand size={14} strokeWidth={1.5} />
+          全宽审阅
         </Button>
       </div>
 

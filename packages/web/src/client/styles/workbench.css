@@ -1,5 +1,6 @@
 @import './tokens.css';
 @import './components.css';
+@import './review.css';
 
 /* ==========================================================================
    Agent-Delegate v4 — Codex-Calm Architectural Studio Layout
@@ -3287,30 +3288,14 @@ button.turn-thinking-header:hover {
   color: var(--text-primary);
 }
 
-/* Lightweight Syntax Highlight Tokens (Daylight + Carbon Studio calibrated) */
-.tok-kw { color: #7C3AED; font-weight: 500; }
-.tok-str { color: #15803D; }
-.tok-cmt { color: var(--text-muted); font-style: italic; }
-.tok-num { color: #B45309; }
-.tok-type { color: #0369A1; }
-.tok-fn { color: #2563EB; }
-.tok-attr { color: #9A3412; }
-
-:root[data-theme='dark'] .tok-kw { color: #C084FC; }
-:root[data-theme='dark'] .tok-str { color: #4ADE80; }
-:root[data-theme='dark'] .tok-num { color: #FBBF24; }
-:root[data-theme='dark'] .tok-type { color: #38BDF8; }
-:root[data-theme='dark'] .tok-fn { color: #60A5FA; }
-:root[data-theme='dark'] .tok-attr { color: #FB923C; }
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .tok-kw { color: #C084FC; }
-  :root:not([data-theme='light']) .tok-str { color: #4ADE80; }
-  :root:not([data-theme='light']) .tok-num { color: #FBBF24; }
-  :root:not([data-theme='light']) .tok-type { color: #38BDF8; }
-  :root:not([data-theme='light']) .tok-fn { color: #60A5FA; }
-  :root:not([data-theme='light']) .tok-attr { color: #FB923C; }
-}
+/* Lightweight Syntax Highlight Tokens — 颜色收口到 token（07 §3.2：不写裸 hex） */
+.tok-kw { color: var(--tok-kw); font-weight: 500; }
+.tok-str { color: var(--tok-str); }
+.tok-cmt { color: var(--tok-cmt); font-style: italic; }
+.tok-num { color: var(--tok-num); }
+.tok-type { color: var(--tok-type); }
+.tok-fn { color: var(--tok-fn); }
+.tok-attr { color: var(--tok-attr); }
 
 /* GFM Tables (Codex Borderless / No Vertical Lines), Code Cards & Clickable Local File Links */
 .md-table-wrapper {

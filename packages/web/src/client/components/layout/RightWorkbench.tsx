@@ -1327,6 +1327,7 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
                 activeFilePath={activeFilePath}
                 externalSessionFiles={externalSessionFiles}
                 isWorktreeChannel={isWorktreeChannel}
+                hasActivePlan={hasChannelPlan}
                 canMergeWorktree={canMergeWorktree}
                 canDiscardWorktree={canDiscardWorktree}
                 applyingWorktree={applying}

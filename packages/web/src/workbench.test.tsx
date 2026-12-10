@@ -549,9 +549,11 @@ describe('v4 RightWorkbench (Unified/Split Diff, Vocab, Role Scope, Apply & Taur
       diffPaneCollapsed: false,
     });
     usePlanStore.setState({
-      plansByWorkspace: { ws_1: [samplePlan] },
-      selectedPlanId: 'plan_1',
-      planDetailsById: { plan_1: samplePlanDetail },
+      // M1（07 §8.2 #7/#13）：计划通道侧栏改为摘要+全宽审阅。本用例验证非计划工作树通道
+      // 的传统 diff 面板机制（统一/双栏/作用域/合入/外部编辑器），这些在非计划通道原样保留。
+      plansByWorkspace: { ws_1: [] },
+      selectedPlanId: null,
+      planDetailsById: {},
     });
     useChatStore.setState({
       channelsByWorkspace: {
@@ -568,7 +570,7 @@ describe('v4 RightWorkbench (Unified/Split Diff, Vocab, Role Scope, Apply & Taur
             sessionEffortOverride: null,
             autoApprovePlans: false,
             plannerAgentId: 'ag_planner',
-            activePlanId: 'plan_1',
+            activePlanId: null,
             createdAt: '2026-11-30T00:00:00.000Z',
             updatedAt: '2026-11-30T00:00:00.000Z',
           },
@@ -591,8 +593,8 @@ describe('v4 RightWorkbench (Unified/Split Diff, Vocab, Role Scope, Apply & Taur
     try {
       await dom.render(createElement(RightWorkbench));
       assert.ok(dom.container.querySelector('table.diff-code-table'));
-      // M0 P0：存在活跃计划时默认作用域=计划总计，真实请求 /api/plans/:id/diff
-      assert.ok(diffCalls.some((u) => u.includes('/api/plans/plan_1/diff')));
+      // M1：非计划工作树通道默认 working_tree，真实请求工作区 diff
+      assert.ok(diffCalls.some((u) => u.includes('/api/workspaces/ws_1/diff')));
       const text = dom.container.textContent ?? '';
       assert.match(text, /代码变更/);
       assert.match(text, /\+1/);
@@ -612,11 +614,7 @@ describe('v4 RightWorkbench (Unified/Split Diff, Vocab, Role Scope, Apply & Taur
       await dom.setSelectValue(scopeSelect as HTMLSelectElement, 'working_tree');
       assert.ok(diffCalls.some((u) => u.includes('scope=working_tree')));
 
-      // Pause running subtask
-      const pauseBtn = dom.container.querySelector('.delegation-row-meta button');
-      assert.ok(pauseBtn);
-      await dom.click(pauseBtn);
-      assert.equal(pausedCount, 1);
+      // Pause running subtask 覆盖移至子任务抽屉 / w2-05 E2E（计划通道侧栏不再内联暂停按钮）。
 
       // Tauri external editor menu
       const openBtn = Array.from(dom.container.querySelectorAll('button')).find(
@@ -659,9 +657,8 @@ describe('v4 RightWorkbench (Unified/Split Diff, Vocab, Role Scope, Apply & Taur
       assert.ok(applyBtn);
       await dom.click(applyBtn);
       assert.equal(appliedCount, 1);
-      assert.equal(usePlanStore.getState().plansByWorkspace['ws_1']?.[0]?.status, 'merged');
-      // M0（07 §4 S4 / §5.5）：合入后空态说真话，不再是无信息的「暂无文件变更」
-      assert.match(dom.container.textContent ?? '', /计划已合入 main/);
+      // M1：非计划通道合入走 applyWorkspace；合入后无改动，空态说真话
+      assert.match(dom.container.textContent ?? '', /这个线程还没有计划，也没有改动|暂无改动文件/);
     } finally {
       await dom.cleanup();
     }
@@ -1253,6 +1250,9 @@ describe('M0 hemostasis regressions (review F1/F3: gate scope-decoupled, honest 
       baseUrl: 'http://127.0.0.1:4123',
       getToken: () => 'tok_m0',
       fetchImpl: async (url) => {
+        if (url.includes('/api/plans/plan_1/review')) {
+          return makeJsonResponse(200, { planId: 'plan_1', decisions: [], mergeReadiness: null });
+        }
         if (url.includes('/api/plans/plan_1/diff')) {
           return makeJsonResponse(200, {
             planId: 'plan_1',
@@ -1342,23 +1342,14 @@ describe('M0 hemostasis regressions (review F1/F3: gate scope-decoupled, honest 
       await dom.render(createElement(RightWorkbench));
       await flushMicrotasks(8);
       const pane = dom.container.querySelector('#diff-pane')!;
+      // M1（07 §8.2 #7/#13）：计划通道侧栏只做摘要，不存在合入按钮与作用域选择器
+      // → 结构上无法通过切作用域绕过 gate（合入 gate 只在全宽审阅，逐道测试见 merge-gate.test.ts / M1 E2E）。
+      assert.ok(pane.querySelector('#plan-changes-summary'), 'plan channel renders summary');
       const mergeBtn = Array.from(pane.querySelectorAll('button')).find((b) =>
-        (b.textContent ?? '').includes('合入主分支'),
+        (b.textContent ?? '').includes('合入主分支') || (b.textContent ?? '').includes('合入 main'),
       );
-      assert.ok(mergeBtn, 'worktree channel renders merge button');
-      assert.equal((mergeBtn as HTMLButtonElement).disabled, true, 'running plan gate closed in all_plan');
-      assert.match(pane.textContent ?? '', /不能合入：计划执行中/);
-
-      // 切到 working_tree（有文件）——gate 不得被绕过
-      const scopeSelect = pane.querySelector('select.wb-scope-select') as HTMLSelectElement;
-      await dom.setSelectValue(scopeSelect, 'working_tree');
-      await flushMicrotasks(8);
-      const mergeBtn2 = Array.from(pane.querySelectorAll('button')).find((b) =>
-        (b.textContent ?? '').includes('合入主分支'),
-      );
-      assert.ok(mergeBtn2);
-      assert.equal((mergeBtn2 as HTMLButtonElement).disabled, true, 'gate still closed in working_tree');
-      assert.match(pane.textContent ?? '', /不能合入：计划执行中/);
+      assert.equal(mergeBtn, undefined, 'no merge button in plan-channel sidebar');
+      assert.equal(pane.querySelector('select.wb-scope-select'), null, 'no scope selector in summary');
     } finally {
       await dom.cleanup();
     }
@@ -1411,14 +1402,12 @@ describe('M0 hemostasis regressions (review F1/F3: gate scope-decoupled, honest 
       diffPaneCollapsed: false,
     });
     usePlanStore.setState({
-      plansByWorkspace: { ws_1: [samplePlan, plan2] },
+      // M1：作用域选择器保留于非计划通道；本用例验证非计划通道的作用域显式选择恢复。
+      plansByWorkspace: { ws_1: [] },
       selectedPlanId: null,
-      planDetailsById: {
-        plan_1: samplePlanDetail,
-        plan_2: { ...samplePlanDetail, plan: plan2 },
-      },
+      planDetailsById: {},
     });
-    const mkChannel = (id: string, planId: string): Channel => ({
+    const mkChannel = (id: string, planId: string | null): Channel => ({
       id,
       workspaceId: 'ws_1',
       type: 'planner',
@@ -1435,7 +1424,7 @@ describe('M0 hemostasis regressions (review F1/F3: gate scope-decoupled, honest 
       updatedAt: '2026-11-30T00:00:00.000Z',
     });
     useChatStore.setState({
-      channelsByWorkspace: { ws_1: [mkChannel('ch_a', 'plan_1'), mkChannel('ch_b', 'plan_2')] },
+      channelsByWorkspace: { ws_1: [mkChannel('ch_a', null), mkChannel('ch_b', null)] },
       selectedChannelId: 'ch_a',
     });
 
@@ -1445,25 +1434,25 @@ describe('M0 hemostasis regressions (review F1/F3: gate scope-decoupled, honest 
       await flushMicrotasks(8);
       const scopeValue = (): string =>
         (dom.container.querySelector('select.wb-scope-select') as HTMLSelectElement).value;
-      assert.equal(scopeValue(), 'all_plan', 'plan channel defaults to plan total');
+      assert.equal(scopeValue(), 'working_tree', 'non-plan channel defaults to working_tree');
       await dom.setSelectValue(
         dom.container.querySelector('select.wb-scope-select') as HTMLSelectElement,
-        'working_tree',
+        'last_turn',
       );
       await flushMicrotasks(6);
-      assert.equal(scopeValue(), 'working_tree');
+      assert.equal(scopeValue(), 'last_turn');
 
       await act(async () => {
         useChatStore.setState({ selectedChannelId: 'ch_b' });
         await flushMicrotasks(8);
       });
-      assert.equal(scopeValue(), 'all_plan', 'other plan channel gets its own default');
+      assert.equal(scopeValue(), 'working_tree', 'other channel gets its own default');
 
       await act(async () => {
         useChatStore.setState({ selectedChannelId: 'ch_a' });
         await flushMicrotasks(8);
       });
-      assert.equal(scopeValue(), 'working_tree', 'explicit choice restored on switch-back');
+      assert.equal(scopeValue(), 'last_turn', 'explicit choice restored on switch-back');
     } finally {
       await dom.cleanup();
     }

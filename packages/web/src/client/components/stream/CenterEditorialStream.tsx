@@ -38,6 +38,7 @@ import { classifyInternalText } from '../../lib/internal-text.js';
 import { makeScopedDiffKey, useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
+import { useReviewStore } from '../../stores/review-store.js';
 import { useSystemLogStore, type SystemLogEntry } from '../../stores/system-log-store.js';
 import type { RunStreamBuffer } from '../../stores/types.js';
 import { useWorkbenchStore } from '../../stores/workbench-store.js';
@@ -47,6 +48,7 @@ import { type ChangedFileItem, ChangedFilesStrip } from './ChangedFilesStrip.js'
 import { DelegationList } from './DelegationList.js';
 import { EmptyThreadStarter } from './EmptyThreadStarter.js';
 import { PlanApprovalCard } from './PlanApprovalCard.js';
+import { PlanDeliveryCard } from './PlanDeliveryCard.js';
 import { SubtaskDetailDrawer } from './SubtaskDetailDrawer.js';
 import { SystemLogDock } from './SystemLogDock.js';
 import { TurnThinkingHeader } from './TurnThinkingHeader.js';
@@ -1332,14 +1334,28 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
         </div>
       ) : null}
 
-      {showReadyToMergeBanner && activePlannerPlan !== null ? (
+      {activePlannerPlan !== null &&
+      (activePlannerPlan.status === 'ready_to_merge' ||
+        activePlannerPlan.status === 'merged' ||
+        (activePlannerPlan.status === 'cancelled' && activePlannerPlan.approvedAt !== null)) ? (
+        <PlanDeliveryCard
+          plan={activePlannerPlan}
+          detail={activePlannerPlanDetail}
+          workspaceId={activePlannerPlan.workspaceId}
+          channelId={activePlannerPlan.plannerChannelId}
+          onOpenReview={() => {
+            void useReviewStore
+              .getState()
+              .openReview(activePlannerPlan.id, activePlannerPlan.workspaceId, activePlannerPlan.plannerChannelId);
+          }}
+          onOpenSubtaskDrawer={(subId) => openSubtaskDrawer(subId)}
+        />
+      ) : showReadyToMergeBanner && activePlannerPlan !== null ? (
         <div className="stream-subbar" role="status" aria-label="执行计划验收提示">
           <div className="row-wrap">
             <CheckCircle2 size={14} strokeWidth={1.5} className="text-success shrink-0" />
             <span>
-              {activePlannerPlan.status === 'ready_to_merge'
-                ? `计划「${activePlannerPlan.title}」全部子任务已就绪，可审阅总览并合入。`
-                : `计划「${activePlannerPlan.title}」已关联 Pull Request`}
+              {`计划「${activePlannerPlan.title}」已关联 Pull Request`}
             </span>
             {activePlannerPlan.prUrl && isSafeHttpUrl(activePlannerPlan.prUrl) ? (
               <a
@@ -1872,8 +1888,9 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                 }}
                 onClearDirtyConflict={clearDirtyTreeConflict}
                 onInspectRight={(planId) => {
-                  void selectPlan(planId);
-                  handleOpenAllChanges();
+                  void useReviewStore
+                    .getState()
+                    .openReview(planId, activeChannel.workspaceId, activeChannel.id);
                 }}
               />
             ) : null}

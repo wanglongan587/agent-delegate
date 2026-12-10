@@ -1,0 +1,331 @@
+// M1 验收台（07-FINAL-DESIGN §4 S3 全宽审阅）的数据层。
+// 自包含：进入时加载计划 diff + 审阅态（hunk 决定 + 冲突前置检测）；hunk 决定真实写回 daemon。
+// 数字同源：totals 由 computeReviewTotals 从真实 diff + 真实决定推导。
+import type {
+  MergePlanResponse,
+  PlanMergeReadiness,
+  ScopedDiffResponse,
+} from '@agent-delegate/shared';
+import { parsePlanDiffToScopedDiff } from '@agent-delegate/shared';
+import { create } from 'zustand';
+import { getSharedApiClient } from './app-store.js';
+import { usePlanStore } from './plan-store.js';
+import {
+  computeReviewTotals,
+  type DeliveryState,
+  type HunkDecisions,
+  type ReviewTotals,
+} from '../lib/merge-gate.js';
+
+export interface ReviewStore {
+  readonly open: boolean;
+  readonly planId: string | null;
+  readonly workspaceId: string | null;
+  readonly channelId: string | null;
+  readonly diff: ScopedDiffResponse | null;
+  readonly decisions: HunkDecisions;
+  readonly readiness: PlanMergeReadiness | null;
+  readonly readinessKnown: boolean;
+  readonly loading: boolean;
+  readonly error: string | null;
+  readonly fileFilter: string;
+  readonly viewMode: 'unified' | 'split';
+  readonly bulkAccepted: boolean;
+  readonly bulkAck: boolean;
+  readonly forceMerge: boolean;
+  readonly commentsByFile: Readonly<Record<string, readonly string[]>>;
+  readonly mergeDialogOpen: boolean;
+  readonly dropDialogOpen: boolean;
+  readonly applying: boolean;
+  readonly delivery: DeliveryState;
+  readonly lastMergeResult: {
+    readonly skippedHunkCount: number;
+    readonly mergedCommit: string;
+    readonly retainedIntegrationWorktreePath: string | null;
+  } | null;
+
+  openReview(planId: string, workspaceId: string, channelId: string | null): Promise<void>;
+  /** 交付卡（线程）预加载审阅数据，不打开全宽 surface。 */
+  prepare(planId: string, workspaceId: string, channelId: string | null): Promise<void>;
+  closeReview(): void;
+  loadReview(): Promise<void>;
+  refreshReadiness(): Promise<void>;
+  setHunkDecision(hunkKey: string, decision: 'accepted' | 'rejected' | null): Promise<void>;
+  acceptAllPending(): Promise<void>;
+  setFileFilter(value: string): void;
+  setViewMode(mode: 'unified' | 'split'): void;
+  setBulkAck(value: boolean): void;
+  setForceMerge(value: boolean): void;
+  addComment(filePath: string, text: string): Promise<void>;
+  openMergeDialog(): void;
+  closeMergeDialog(): void;
+  openDropDialog(): void;
+  closeDropDialog(): void;
+  confirmMerge(): Promise<MergePlanResponse>;
+  confirmDrop(): Promise<void>;
+  totals(): ReviewTotals;
+  reset(): void;
+}
+
+function deliveryFromStatus(status: string | null | undefined): DeliveryState {
+  if (status === 'merged') return 'merged';
+  if (status === 'cancelled') return 'dropped';
+  return 'pending';
+}
+
+const INITIAL = {
+  open: false,
+  planId: null,
+  workspaceId: null,
+  channelId: null,
+  diff: null,
+  decisions: {} as HunkDecisions,
+  readiness: null,
+  readinessKnown: false,
+  loading: false,
+  error: null,
+  fileFilter: '',
+  viewMode: 'unified' as const,
+  bulkAccepted: false,
+  bulkAck: false,
+  forceMerge: false,
+  commentsByFile: {},
+  mergeDialogOpen: false,
+  dropDialogOpen: false,
+  applying: false,
+  delivery: 'pending' as DeliveryState,
+  lastMergeResult: null,
+};
+
+export const useReviewStore = create<ReviewStore>()((set, get) => ({
+  ...INITIAL,
+
+  async openReview(planId, workspaceId, channelId) {
+    set({
+      ...INITIAL,
+      open: true,
+      planId,
+      workspaceId,
+      channelId,
+      loading: true,
+    });
+    await get().loadReview();
+  },
+
+  closeReview() {
+    set({ open: false, mergeDialogOpen: false, dropDialogOpen: false });
+  },
+
+  async prepare(planId, workspaceId, channelId) {
+    const cur = get();
+    // 空 diff 不作为有效缓存：计划从待批准→待验收时工作树才产生变更，必须重加载。
+    if (cur.planId === planId && cur.diff !== null && cur.diff.files.length > 0 && !cur.loading) {
+      return;
+    }
+    set({
+      planId,
+      workspaceId,
+      channelId,
+      diff: null,
+      decisions: {},
+      readiness: null,
+      readinessKnown: false,
+      error: null,
+      bulkAccepted: false,
+      bulkAck: false,
+      forceMerge: false,
+      commentsByFile: {},
+      delivery: 'pending',
+      lastMergeResult: null,
+      loading: true,
+    });
+    await get().loadReview();
+  },
+
+  async loadReview() {
+    const { planId, workspaceId } = get();
+    if (planId === null || workspaceId === null) {
+      return;
+    }
+    set({ loading: true, error: null });
+    try {
+      // 先加载 detail（会 upsert 最新 plan 到 plansByWorkspace，刷新 integrationWorktreePath），
+      // 再加载 diff——否则 loadPlanDiff 可能读到提案期的陈旧 plan（工作树路径为 null）而误判已回收。
+      const detail = await usePlanStore.getState().loadPlanDetail(planId);
+      let planDiff = await usePlanStore.getState().loadPlanDiff(planId);
+      let diff =
+        planDiff !== null
+          ? parsePlanDiffToScopedDiff(workspaceId, 'git', 'all_plan', planDiff)
+          : null;
+      // 待验收计划的集成工作树 HEAD 可能短暂落后于 ref（子任务合入用 update-ref），
+      // 导致 diff 瞬时为空；有界重试直到变更 settled，避免交付卡闪现 +0。
+      if (detail.plan.status === 'ready_to_merge') {
+        for (let attempt = 0; attempt < 5 && (diff === null || diff.files.length === 0); attempt += 1) {
+          await new Promise((r) => setTimeout(r, 400));
+          planDiff = await usePlanStore.getState().loadPlanDiff(planId);
+          diff =
+            planDiff !== null
+              ? parsePlanDiffToScopedDiff(workspaceId, 'git', 'all_plan', planDiff)
+              : null;
+        }
+      }
+      const ws = getSharedApiClient();
+      const review = await ws.getPlanReviewState(planId);
+      const decisions: Record<string, 'accepted' | 'rejected'> = {};
+      for (const d of review.decisions) {
+        decisions[d.hunkKey] = d.decision;
+      }
+      set({
+        diff,
+        decisions,
+        readiness: review.mergeReadiness,
+        readinessKnown: review.mergeReadiness !== null,
+        delivery: deliveryFromStatus(detail.plan.status),
+        loading: false,
+      });
+    } catch (err) {
+      set({
+        loading: false,
+        error: err instanceof Error ? err.message : '无法加载计划审阅数据。',
+      });
+    }
+  },
+
+  async refreshReadiness() {
+    const { planId } = get();
+    if (planId === null) return;
+    try {
+      const review = await getSharedApiClient().getPlanReviewState(planId);
+      set({
+        readiness: review.mergeReadiness,
+        readinessKnown: review.mergeReadiness !== null,
+      });
+    } catch {
+      set({ readinessKnown: false });
+    }
+  },
+
+  async setHunkDecision(hunkKey, decision) {
+    const { planId, delivery } = get();
+    if (planId === null || delivery !== 'pending') return;
+    const res = await getSharedApiClient().setHunkDecision(planId, hunkKey, { decision });
+    const next: Record<string, 'accepted' | 'rejected'> = {};
+    for (const d of res.decisions) {
+      next[d.hunkKey] = d.decision;
+    }
+    set({ decisions: next });
+  },
+
+  async acceptAllPending() {
+    const { diff, decisions, delivery } = get();
+    if (diff === null || delivery !== 'pending') return;
+    const pendingKeys: string[] = [];
+    for (const f of diff.files) {
+      for (const h of f.hunks) {
+        if (decisions[h.hunkKey] === undefined) pendingKeys.push(h.hunkKey);
+      }
+    }
+    for (const key of pendingKeys) {
+      await get().setHunkDecision(key, 'accepted');
+    }
+    if (pendingKeys.length > 0) {
+      set({ bulkAccepted: true });
+    }
+  },
+
+  setFileFilter(value) {
+    set({ fileFilter: value });
+  },
+  setViewMode(mode) {
+    set({ viewMode: mode });
+  },
+  setBulkAck(value) {
+    set({ bulkAck: value });
+  },
+  setForceMerge(value) {
+    set({ forceMerge: value });
+  },
+
+  async addComment(filePath, text) {
+    const { channelId, commentsByFile } = get();
+    const trimmed = text.trim();
+    if (trimmed.length === 0) return;
+    const existing = commentsByFile[filePath] ?? [];
+    set({
+      commentsByFile: { ...commentsByFile, [filePath]: [...existing, trimmed] },
+    });
+    if (channelId !== null) {
+      // 评论作为真实消息发给规划频道（规划者下一轮可见）。
+      await getSharedApiClient().postMessage(channelId, {
+        content: `【审阅意见】${filePath}：${trimmed}`,
+      });
+    }
+  },
+
+  openMergeDialog() {
+    set({ mergeDialogOpen: true });
+  },
+  closeMergeDialog() {
+    set({ mergeDialogOpen: false });
+  },
+  openDropDialog() {
+    set({ dropDialogOpen: true });
+  },
+  closeDropDialog() {
+    set({ dropDialogOpen: false });
+  },
+
+  async confirmMerge() {
+    const { planId } = get();
+    if (planId === null) throw new Error('没有可合入的计划。');
+    set({ applying: true, error: null });
+    try {
+      const res = await usePlanStore.getState().mergePlan(planId, {
+        strategy: 'merge_commit',
+        cleanupWorktrees: true,
+      });
+      set({
+        applying: false,
+        mergeDialogOpen: false,
+        delivery: 'merged',
+        lastMergeResult: {
+          skippedHunkCount: res.skippedHunkCount,
+          mergedCommit: res.mergedCommit,
+          retainedIntegrationWorktreePath: res.retainedIntegrationWorktreePath,
+        },
+      });
+      return res;
+    } catch (err) {
+      set({
+        applying: false,
+        error: err instanceof Error ? err.message : '合入主分支失败。',
+      });
+      throw err;
+    }
+  },
+
+  async confirmDrop() {
+    const { planId } = get();
+    if (planId === null) throw new Error('没有可放弃的计划。');
+    set({ applying: true, error: null });
+    try {
+      await usePlanStore.getState().cancelPlan(planId, { cleanupWorktrees: true });
+      set({ applying: false, dropDialogOpen: false, delivery: 'dropped' });
+    } catch (err) {
+      set({
+        applying: false,
+        error: err instanceof Error ? err.message : '放弃交付失败。',
+      });
+      throw err;
+    }
+  },
+
+  totals() {
+    const { diff, decisions } = get();
+    return computeReviewTotals(diff?.files ?? [], decisions);
+  },
+
+  reset() {
+    set({ ...INITIAL });
+  },
+}));

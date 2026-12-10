@@ -42,6 +42,7 @@ export interface FileExplorerSidebarProps {
   readonly activeFilePath: string | null;
   readonly externalSessionFiles: readonly string[];
   readonly isWorktreeChannel: boolean;
+  readonly hasActivePlan?: boolean;
   readonly canMergeWorktree: boolean;
   readonly canDiscardWorktree: boolean;
   readonly applyingWorktree: boolean;
@@ -194,6 +195,7 @@ export function FileExplorerSidebar({
   activeFilePath,
   externalSessionFiles,
   isWorktreeChannel,
+  hasActivePlan = false,
   canMergeWorktree,
   canDiscardWorktree,
   applyingWorktree,
@@ -645,7 +647,7 @@ export function FileExplorerSidebar({
               <span className="fe-count-badge mono">{changedFiles.length}</span>
             </button>
 
-            {isWorktreeChannel && changedFiles.length > 0 && activeTabId !== 'all_changes' ? (
+            {isWorktreeChannel && !hasActivePlan && changedFiles.length > 0 && activeTabId !== 'all_changes' ? (
               <div className="fe-wt-actions">
                 <Button
                   size="sm"
