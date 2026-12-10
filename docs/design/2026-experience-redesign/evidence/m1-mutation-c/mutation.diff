@@ -1,0 +1,12 @@
+# 变异 C（hunk 真状态）：packages/web/src/client/lib/merge-gate.ts
+# hunkDecisionState 忽略真实 decisions，恒返 pending（模拟「状态写回原始数据」）。
+--- a/packages/web/src/client/lib/merge-gate.ts
++++ b/packages/web/src/client/lib/merge-gate.ts
+@@ hunkDecisionState
+ export function hunkDecisionState(hunkKey: string, decisions: HunkDecisions): HunkDecisionState {
+-  return decisions[hunkKey] ?? 'pending';
++  void hunkKey; void decisions;
++  return 'pending';
+ }
+# 预期红：E2E「hunk 真状态 · 接受后该 hunk=accepted」（接受后 data-state 仍 pending）。
+# 见 m1-mutation-c-runner.log。已恢复。

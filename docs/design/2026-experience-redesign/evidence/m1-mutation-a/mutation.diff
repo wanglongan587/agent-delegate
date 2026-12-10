@@ -1,0 +1,15 @@
+# 变异 A（不折行门禁）：packages/web/src/client/styles/review.css
+# 将代码行 white-space:pre 改回 pre-wrap + break-all，使长行折行。
+--- a/packages/web/src/client/styles/review.css
++++ b/packages/web/src/client/styles/review.css
+@@ .review-diff .diff-code
+ .review-diff .diff-code {
+-  white-space: pre;
+-  word-break: normal;
+-  overflow-wrap: normal;
++  white-space: pre-wrap;
++  word-break: break-all;
++  overflow-wrap: anywhere;
+ }
+# 预期红：E2E「不折行 · 压力行 white-space=pre」（实测 whiteSpace=pre-wrap, singleLine=false）。
+# 见 m1-mutation-a-runner.log。已恢复。

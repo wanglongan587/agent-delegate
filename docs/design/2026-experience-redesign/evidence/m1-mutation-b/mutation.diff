@@ -1,0 +1,11 @@
+# 变异 B（冲突 gate 道）：packages/web/src/client/lib/merge-gate.ts
+# 删除冲突 gate 道（条件恒假），使冲突不再阻塞合入。
+--- a/packages/web/src/client/lib/merge-gate.ts
++++ b/packages/web/src/client/lib/merge-gate.ts
+@@ resolveFullMergeGate
+-  if (input.conflictFiles.length > 0) {
++  if (false && input.conflictFiles.length > 0) {
+     return { canMerge: false, reason: '与 main 有冲突，先解冲突' };
+   }
+# 预期红：E2E「全宽审阅 · 冲突 gate 原因」（冲突道被删后 gate 理由变为「还有 1 个 hunk 未决定」）。
+# 见 m1-mutation-b-runner.log。已恢复。

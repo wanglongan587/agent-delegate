@@ -209,11 +209,51 @@
 | 目录 | 内容 |
 | :-- | :-- |
 | evidence/m1-red/ | 失败测试先红：现有构建无全宽审阅（计划卡仍「查看右侧审阅」） |
-| evidence/m1-green7/ + -runner.log | 最终绿：138/138 + 四档视口截图 + 明暗 + 关键态 + network-log + ASSERTIONS.json |
-| evidence/m1-green/2/3/4/5/6/ | 调试迭代（append-only 保留；m1-green7 为权威） |
-| evidence/m1-mutation-a/b/c/ + 同名 -runner.log | 三处变异变红原文（不折行/冲突gate/hunk真状态），恢复后 138/138 |
+| evidence/m1-green7/ + -runner.log | 绿（首轮修复后）：138/138 + 四档视口截图 + 明暗 + 关键态 + network-log + ASSERTIONS.json |
+| evidence/m1-green8/ + -runner.log | 复核 P2 修复后：145/145（+7 条 P2 回归断言） |
+| evidence/m1-green9/ + -runner.log | 一轮 P2 修复后：145/145 |
+| evidence/m1-green10/ + -runner.log | **最终冻结绿**：145/145（二轮修复后最终构建） |
+| evidence/m1-green/2/3/4/5/6/7/8/ | 调试迭代（append-only 保留；m1-green10 为权威） |
+| evidence/m1-mutation-a/b/c/ + 同名 -runner.log + mutation.diff | 三处变异变红原文 + 变异 diff 冻结（不折行/冲突gate/hunk真状态），恢复后 145/145 |
 | evidence/m1-wave2.log | e2e-wave2 16/18（2=基线 P1 git push 崩溃原文） |
 
 ### 8.6 M1 独立复核（reviewer 只读 → 修复 → 二次复核）
 
-（待复核完成后追加）
+首轮 reviewer（subagent 只读）结论：10 项核心声称全部在真实代码与证据中核实，无「假装改了」；
+写回/跳过合入/工作树保留/409/五道 gate 都是真实链路。发现 5 条 P2（诚实性/边界缺口）+ 10 条 P3。处置：
+
+| 编号 | 问题 | 处置 |
+| :-- | :-- | :-- |
+| P2-1 | 批量确认道可退出再进绕过（bulkAccepted 仅前端） | ✅ 服务端 via_bulk 持久化（V9）+ /review bulkAccepted；acceptAllPending 写 viaBulk，refreshReadiness 取回；E2E「退出再进批量确认道仍在」×3 |
+| P2-2 | 待批准计划进全宽审阅误标「待你验收」+暴露放弃 | ✅ chip 用 planStatusWord（待你批准）；readOnly + 非 ready 隐藏放弃按钮；E2E×2 |
+| P2-3 | 同面板文件行用原始 +/- 与头部总计不同源 | ✅ 文件行（审阅+摘要）改 per-file computeReviewTotals（相加===总计）；E2E×2 |
+| P2-4 | 重跑/换人/看终端三按钮同一动作（未调契约） | ✅ 重跑验证→continueSubtask；换人/看终端→抽屉；逐失败子任务分行 |
+| P2-5 | diff 截断在全宽审阅不可见（gate 仍放行） | ✅ truncated 警告横幅 + gate 禁用合入（无法完整审阅）；单测 |
+| P3-1 | detail 未到时短暂回落旧面板（弱 gate 面） | ✅ 计划通道 detail 缺失渲染加载态摘要，不回落旧面板 |
+| P3-2 | loadReview 并发竞态（A 结果写进 B） | ✅ set 前校验 planId 仍相同 |
+| P3-3 | countVerifyFailures 含已取消可选子任务 | 登记：口径已在注释说明（失败真实发生且未修复，需 override）；设计侧待确认 |
+| P3-4 | E2E 验证失败道负向断言被冲突道掩盖 | 登记：验证失败道正反向由 merge-gate.test.ts gate5 区分性覆盖（单测） |
+| P3-5 | 变异日志未冻结变异 diff | ✅ 补 m1-mutation-a/b/c/mutation.diff |
+| P3-6 | 双栏视图行数≠数据行数（配对）只断言存在 | 登记：双栏为配对视图，完整性以统一视图为准（设计 S3 双栏为对比辅助） |
+| P3-7 | 字阶断言仅覆盖 #review-full | 登记：交付卡/回执/摘要 CSS 均 --fs-code=13px；M4 补全面字阶 lint |
+| P3-8 | mainAhead 返回但 UI 未展示 | 登记：M2 收件箱/在场展示 mainAhead（契约已备） |
+| P3-9 | 台账漂移 DiffReviewPane M1→M4 | ✅ 登记：DiffReviewPane 死代码（无生产 import）清理推迟 M4，M1 不动 |
+| P3-10 | git<2.38 conflictCheckSupported=false 永久不可合入 | 登记：诚实降级（不假装无冲突）；本机 git 2.54 支持；M5 补降级提示 |
+
+修复后：web 143/143；daemon 829 pass/0 fail/2 skip；M1 E2E **145/145**（evidence/m1-green9/，新增 7 条 P2 回归断言）；
+console/pageerror=0。P2 全部清零；P3 除 P3-1/2/5/9 已修外余者登记在案（不阻塞）。
+
+二次复核（subagent 只读，聚焦 P2 修复）：P2-1/2/3/5 全部「已核实」（服务端 bulk 持久化真从 /review 恢复、
+待批准状态词如实、文件行同源、截断门禁）；P2-4 降为 P3（重跑已区分，换人/看终端同开抽屉→文案改「换人」）。
+新发现 1 条 P2（P3-1 引入的侧栏永久加载态回归）+ 3 条 P3。处置：
+
+| 编号 | 问题 | 处置 |
+| :-- | :-- | :-- |
+| P2（二轮） | 计划通道侧栏 detail 永不到达时永久停「正在加载」（多计划频道选 plan 不一致 / selectPlan 失败） | ✅ 加载分支主动 loadPlanDetail + 错误/重试；RightWorkbench channelOwnedPlan 取最后一个计划（与 stream 一致） |
+| P3（二轮） | loadReview catch 路径无 planId 竞态守卫 | ✅ catch 前校验 planId |
+| P3（二轮） | acceptAllPending 中途失败留半 bulk 态 | ✅ try/finally 刷新审阅态 |
+| P3（二轮） | 「换人重跑」名不副实（只开抽屉） | ✅ 文案改「换人」（抽屉含改派区，不承诺重跑） |
+
+修复后：web 143/143；M1 E2E **145/145**（evidence/m1-green10/，最终冻结）；browser-smoke PASS；tests/e2e 276/276；
+daemon 829 pass/0 fail/2 skip（二轮仅 web 改动）。**P2 全部清零**；余 P3（P3-3/4/6/7/8/10）登记在案，不阻塞 M1。
+M1 收尾标准达成：功能零回归（28 保留无标红）、五道 gate + 回执 + 三态 + 失败态 + 子任务抽屉落地、变异验证、独立复核问题清零。
