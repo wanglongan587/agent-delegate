@@ -1,0 +1,82 @@
+[
+  {
+    "name": "计划到达 ready_to_merge（真实后端状态）",
+    "ok": true,
+    "detail": "ready_to_merge"
+  },
+  {
+    "name": "API 计划 diff 有数据（对照基准）",
+    "ok": true,
+    "detail": "[\"src/a.ts +2 -1\"]"
+  },
+  {
+    "name": "P0 · 点击后 UI 真实请求 /api/plans/:id/diff",
+    "ok": true,
+    "detail": "GET /api/workspaces/ws_0ce49c25-a71c-44f7-b0a2-6194daa3c168/diff?scope=working_tree&channelId=ch_ea62edad-2aa9-47fb-b41e-f99d01322040&statOnly=true 200 | GET /api/workspaces/ws_0ce49c25-a71c-44f7-b0a2-6194daa3c168/files/tree?channelId=ch_ea62edad-2aa9-47fb-b41e-f99d01322040&dirPath= 200 | GET /api/plans/plan_45d42d18-3fd5-4dd8-aa38-8cc20261e105 200 | GET /api/plans/plan_45d42d18-3fd5-4dd8-aa38-8cc20261e105/diff 200"
+  },
+  {
+    "name": "P0 · 2 次点击内看到完整 diff",
+    "ok": true,
+    "detail": "clicks=1"
+  },
+  {
+    "name": "P0 · 文件 src/a.ts 在 DOM 且计数同源",
+    "ok": true,
+    "detail": "全部更改 (+2 -1)\n代码变更\n+2\n-1\n合入主分支\n丢弃变更\n计划总计\n所有更改\n上一轮更改\n1 个改动文件\n统一视图\n双栏对比\n任务进度\n1 / 1\n改 a.ts\n已完成\na.ts\nsrc\n+2\n-1\n还原\n@@ -1 +1,2 @@\n1\t\t-\texport const a = 1;\n\t1\t+\texport const editedByFakeCli = true;\n\t2\t+\t// ta"
+  },
+  {
+    "name": "P0 · 不再显示「暂无文件变更」",
+    "ok": true,
+    "detail": "全部更改 (+2 -1)\n代码变更\n+2\n-1\n合入主分支\n丢弃变更\n计划总计\n所有更改\n上一轮更改\n1 个改动文件\n统一视图\n双栏对比\n任务进度\n1 / 1\n改 a.ts\n已完成\na.ts\nsrc\n+2\n-1\n还原\n@@ -1 +1,2 @@\n1\t\t-\texport const a = 1;\n\t1\t+\texport const editedByFakeCli = true;\n\t2\t+\t// ta"
+  },
+  {
+    "name": "P0 · 默认作用域 = 计划总计（all_plan）",
+    "ok": true,
+    "detail": "all_plan"
+  },
+  {
+    "name": "P0 · 作用域下拉含「计划总计」",
+    "ok": true,
+    "detail": "计划总计|所有更改|上一轮更改"
+  },
+  {
+    "name": "渲染完整性 · hunk 头在 DOM",
+    "ok": true,
+    "detail": "hunkHeads=1"
+  },
+  {
+    "name": "合入 gate · ready_to_merge 时合入按钮可用",
+    "ok": true,
+    "detail": "null"
+  },
+  {
+    "name": "DOM 白名单 lint · 计划待验收态",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "内部文本收口 · 对话流无 Planner MCP 回执",
+    "ok": true,
+    "detail": "出一份执行计划\n\n复制\n刚刚\n系统通知\n刚刚\nProposed Execution Plan: 归一化重构\nPlan ID: plan_45d42d18-3fd5-4dd8-aa38-8cc20261e105\nStatus: awaiting_approval\n\n把行尾归一化收敛到 parser。\n\nSubtasks\nst_a: 改 a.ts\n复制\n刚刚\n归一化重构\n1 / 1 已完成\n改 a.ts\n已完成\n变更"
+  },
+  {
+    "name": "内部文本收口 · 对话流无 [Planner Wakeup]",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "系统日志 · 内部回执进入停靠面板",
+    "ok": true,
+    "detail": "系统日志\n3\n全部类型\n规划唤醒\nMCP 回执\n权限回执\nJSON 数据\n路由标记\n复制全部\n18:20:36\nMCP 回执\nPlanner MCP phase complete (list_roster_agents:ok, propose_plan:ok).\n18:20:37\nMCP 回执\nPlanner MCP turn acknowledged.\n18:20:39\nMCP 回执\nPlanner MCP phase complete (inspect_subtask:ok, review_subtask:ok, submit_final_delivery:ok)."
+  },
+  {
+    "name": "系统日志停靠 · 不遮挡输入框（几何断言）",
+    "ok": true,
+    "detail": "{\"overlap\":false,\"composerVisible\":true,\"dockBottom\":763.5,\"composerTop\":774.5}"
+  },
+  {
+    "name": "系统日志 · 关键词搜索过滤",
+    "ok": true,
+    "detail": "系统日志\n1\n全部类型\n规划唤醒\nMCP 回执\n权限回执\nJSON 数据\n路由标记\n复制全部\n18:20:36\nMCP 回执\nPlanner MCP phase complete (list_roster_agents:ok, propose_plan:ok)."
+  }
+]

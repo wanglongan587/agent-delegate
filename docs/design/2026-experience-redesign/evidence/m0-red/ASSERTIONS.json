@@ -1,0 +1,12 @@
+[
+  {
+    "name": "计划到达 ready_to_merge（真实后端状态）",
+    "ok": true,
+    "detail": "ready_to_merge"
+  },
+  {
+    "name": "API 计划 diff 有数据（对照基准）",
+    "ok": true,
+    "detail": "[\"src/a.ts +2 -1\"]"
+  }
+]
