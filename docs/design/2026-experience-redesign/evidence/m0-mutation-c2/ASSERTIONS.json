@@ -1,0 +1,52 @@
+[
+  {
+    "name": "计划到达 ready_to_merge（真实后端状态）",
+    "ok": true,
+    "detail": "ready_to_merge"
+  },
+  {
+    "name": "API 计划 diff 有数据（对照基准）",
+    "ok": true,
+    "detail": "[\"src/a.ts +2 -1\"]"
+  },
+  {
+    "name": "P0 · 点击后 UI 真实请求 /api/plans/:id/diff",
+    "ok": true,
+    "detail": "GET /api/plans/plan_c9c85ffe-96d1-4aff-be3d-1db5ac1deb37 200 | GET /api/plans/plan_c9c85ffe-96d1-4aff-be3d-1db5ac1deb37/diff 200"
+  },
+  {
+    "name": "P0 · 2 次点击内看到完整 diff",
+    "ok": true,
+    "detail": "clicks=1"
+  },
+  {
+    "name": "P0 · 文件 src/a.ts 在 DOM 且计数同源",
+    "ok": true,
+    "detail": "全部更改 (+2 -1)\n代码变更\n+2\n-1\n合入主分支\n丢弃变更\n计划总计\n所有更改\n上一轮更改\n1 个改动文件\n统一视图\n双栏对比\n不能合入：MUTATION C\n任务进度\n1 / 1\n改 a.ts\n已完成\na.ts\nsrc\n+2\n-1\n还原\n@@ -1 +1,2 @@\n1\t\t-\texport const a = 1;\n\t1\t+\texport const editedByFakeCli = "
+  },
+  {
+    "name": "P0 · 不再显示「暂无文件变更」",
+    "ok": true,
+    "detail": "全部更改 (+2 -1)\n代码变更\n+2\n-1\n合入主分支\n丢弃变更\n计划总计\n所有更改\n上一轮更改\n1 个改动文件\n统一视图\n双栏对比\n不能合入：MUTATION C\n任务进度\n1 / 1\n改 a.ts\n已完成\na.ts\nsrc\n+2\n-1\n还原\n@@ -1 +1,2 @@\n1\t\t-\texport const a = 1;\n\t1\t+\texport const editedByFakeCli = "
+  },
+  {
+    "name": "P0 · 默认作用域 = 计划总计（all_plan）",
+    "ok": true,
+    "detail": "all_plan"
+  },
+  {
+    "name": "P0 · 作用域下拉含「计划总计」",
+    "ok": true,
+    "detail": "计划总计|所有更改|上一轮更改"
+  },
+  {
+    "name": "渲染完整性 · hunk 头在 DOM",
+    "ok": true,
+    "detail": "hunkHeads=1"
+  },
+  {
+    "name": "合入 gate · ready_to_merge 时合入按钮可用",
+    "ok": false,
+    "detail": ""
+  }
+]

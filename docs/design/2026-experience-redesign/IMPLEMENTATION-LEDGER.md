@@ -2,7 +2,7 @@
 
 > 依据：`07-FINAL-DESIGN.md` §8.1（10 项保留）+ §8.4（A1–A18）+ §8.2（21 项移除）。
 > 规则：保留项每项标注 代码位置 → 新落点 → 覆盖测试 → 验收证据；任何一项标红，里程碑不得宣称完成。
-> 状态图例：✅ 已核销（本里程碑验证）｜🔒 未触碰（后续里程碑核销，本里程碑确认无回归）｜🔧 本里程碑改动
+> 状态图例：✅ 已核销（本里程碑验证）｜🔒 未触碰（后续里程碑核销，本里程碑确认无回归）｜🔧 本里程碑改动｜⏸ 属后续里程碑的移除/降级项（M0 不动）
 > 基线：`feat/m0-hemostasis` 分支，基线提交 `43f99be`（含会话前遗留未提交改动，原样保留）。
 
 ## 一、保留项（28 项）
@@ -56,9 +56,9 @@
 | 3 | 圆桌调性/轮次/导演 UI | R1 致命 3：假开关，后端无契约 | ⏸ M3/M5（现产品无此 UI） |
 | 4 | 资产中心只读列表 | R1 M8：改为可编辑记忆与规则 | ⏸ M3 |
 | 5 | 外部会话库 | 本轮无入口价值（P2） | ⏸ 本轮不做 |
-| 6 | 计划卡「查看右侧审阅」 | 指向可能为空的面板 | ⏸ M1（现文案「查看变更/前往代码变更」，M0 已让其指向真实计划 diff） |
+| 6 | 计划卡「查看右侧审阅」 | 指向可能为空的面板 | ⏸ M1（**计划卡按钮仍逐字为「查看右侧审阅」**，PlanApprovalCard.tsx:70，M1 改名；M0 已让「前往代码变更」横幅指向真实计划 diff。复核 F4 更正） |
 | 7 | 证据台固定 460px 作为 diff 载体 | R1 致命 1：装不下 diff | ⏸ M1（M0 先让侧栏 diff 有真数据） |
-| 8 | **状态枚举上屏** | P5 | ✅ M0 完成：FileWorkbenchViewer 任务进度、SubtaskDetailDrawer 状态 Badge/运行状态、QuickFilePicker aria-label、页头 Worktree→工作树。测试调整：left-center.test.tsx、browser-smoke.mjs（引 07 P5/§8.2#8）；DOM 白名单 lint 断言（m0-plan-review.mjs） |
+| 8 | **状态枚举上屏** | P5 | ✅ M0 完成（**活渲染路径**）：FileWorkbenchViewer 任务进度、SubtaskDetailDrawer 状态 Badge/运行状态、QuickFilePicker/FileExplorerSidebar aria-label、页头 Worktree→工作树、LeftSidebar 图标 aria→工作树对话。死代码 DiffReviewPane（无生产 import，仅旧测试引用）仍含裸枚举，M1 删除或改接（复核 F8）。测试调整：left-center.test.tsx、browser-smoke.mjs（引 07 P5/§8.2#8）；DOM 白名单 lint 断言（m0-plan-review.mjs） |
 | 9 | 「可随时 revert」空头承诺 | P6：三种可撤销语义 | ⏸ M1（M0 未新增任何撤销承诺文案） |
 | 10 | 页头 # 前缀 / v4 徽标 / 口号 / 主题占顶栏 | 装饰性 cosplay | ⏸ M4 |
 | 11 | 灰底白字禁用发送 / 11 种圆角 / 裸 hex 高亮 | 收敛 token | ⏸ M4 |
@@ -79,14 +79,17 @@
   落点：`RightWorkbench.loadPlanDiffIntoStore`（plan-store.loadPlanDiff → PlanDiffResponseSchema 校验 → planDiffToScopedDiff → all_plan 键）。
   默认作用域：存在活跃计划（非 cancelled）→ `all_plan`（计划总计）；用户显式选择优先；无计划 → working_tree。
   失败态：错误横幅 + 重试 + 查看日志；禁止「暂无文件变更」。
-  合入 gate（M0 最小子集 = 计划状态道）：`resolvePlanMergeGate`，ready_to_merge ∧ 有改动才可合入，其余状态 disabled + 中文原因。完整五道 gate 属 M1。
+  合入 gate（M0 最小子集 = 计划状态道）：`resolvePlanMergeGate`，**与显示作用域解耦**（复核 F1 修复）：
+  只要频道有活跃计划，任何作用域下都按真实计划状态把关；ready_to_merge ∧ 当前视图有改动才可合入，
+  其余状态 disabled + 中文原因。完整五道 gate 属 M1。
   **REST/WS/MCP 零改动**（daemon/shared 源码零 diff）。
 
 ## 四、M0 测试调整清单（旧断言变更，逐条引用）
 
 | 文件 | 变更 | 依据 |
 | :-- | :-- | :-- |
-| packages/web/src/left-center.test.tsx | 页头徽标断言 /Worktree/ → /工作树/ | 07 P5 / §8.2 #8 |
+| packages/web/src/left-center.test.tsx | 页头徽标断言 /Worktree/ → /工作树/；图标 aria-label 断言 ×2 → 工作树对话 | 07 P5 / §8.2 #8 |
+| packages/web/src/workbench.test.tsx | 新增 M0 regressions describe（F1 gate 不随作用域绕过、F3 空数据失败态、无计划空态） | 复核 F1/F3 |
 | packages/web/src/workbench.test.tsx | 新增 /api/plans/plan_1/diff mock；默认作用域断言；显式切回 working_tree；合入后空态 /计划已合入 main/ | 07 §7 P0 / §4 S4 / §5.5 |
 | packages/web/src/m3-diff-worktree.test.tsx | 用例开头显式切回 working_tree（默认作用域已改） | 07 §7 P0 |
 | packages/web/src/m3-diff-worktree.test.tsx | ChangedFilesStrip 用例改为验证现行基线行为（**非 07 移除**：频道级 strip 由会话前遗留改动移除，基线即红，见 P2） | 基线保护（遗留改动不可 revert） |
@@ -109,5 +112,24 @@
 | evidence/m0-before/ | P0 复现：diag 网络日志（只轮询 working_tree，从不请求 plans diff）+ 截图 + 面板文本（「暂无文件变更」+ 裸 merged + Planner MCP 泄漏） |
 | evidence/m0-red/ | 失败测试先红：E2E 在 P0 断言处超时（diff 文件块永不出现） |
 | evidence/m0-green4/ | 绿：35/35 断言 + 四档视口截图 + network-log.txt |
-| evidence/m0-mutation-a/b/c/ | 变异验证：A 改回 working_tree → P0 红；B 内部文本放回对话流 → 白名单 lint 红；C gate 改坏 → 合入按钮断言红 |
+| evidence/m0-green5/ | 复核修复后绿：**37/37** 断言（新增 gate 防绕过 + 合入后 gate 理由上屏） |
+| evidence/m0-mutation-a/b/c/ | 变异验证（首轮）：A 改回 working_tree → P0 红；B 内部文本放回对话流 → 白名单 lint 红；C gate 改坏 → 合入按钮断言红 |
+| evidence/m0-mutation-a2/b2/c2/ + 同名 -runner.log | 复核 F7 补强：三处变异重跑，**完整 runner 日志冻结**（超时/断言失败原文可查） |
+| evidence/m0-baseline-checks/ | daemon-shared-diff.txt（0 字节 = 零后端改动）；w2-09-baseline.log / file-workbench-baseline.log（stash 对照基线即红的冻结产物） |
 | evidence/m0-visual/ | 视觉走查：明暗 × 关键状态 × 四档，console-errors.json = [] |
+
+## 七、独立复核轮（reviewer 只读复核 → 修复 → 待二次复核）
+
+首轮复核结论：三大止血目标真实落地；1 条 P1 + 7 条 P2。处置：
+
+| 编号 | 问题 | 处置 |
+| :-- | :-- | :-- |
+| F1 (P1) | gate 可被作用域切换绕过 | ✅ 修复：gate 按 hasChannelPlan 计算、与显示作用域解耦；新增单元+E2E 断言（running 计划 working_tree 仍 disabled；ready 计划切 working_tree 视图无改动 → disabled+原因） |
+| F2 (P2) | 「按频道记住显式选择」名不副实 | ✅ 修复：userScopeChoiceRef 改 Record<channelId, DiffScope> |
+| F3 (P2) | 失败态计数位仍说「暂无改动文件」；空数据失败无测试 | ✅ 修复：diffError∧无缓存 → 「加载失败」；新增空数据失败态单元测试 |
+| F4 (P2) | 台账 #6 注记不实 | ✅ 更正（见上表） |
+| F5 (P2) | 两处 aria-label 裸枚举 | ✅ 修复：fileChangeStatusLabel 收口 status-dict，FileExplorerSidebar/QuickFilePicker 复用；LeftSidebar aria → 工作树对话 |
+| F6 (P2) | thinking 流不过分类器；锚定正则漏混合文本 | ✅ 修复：thinking（持久+实时）过分类器，命中进系统日志不上屏；MCP 回执去锚定、计划回执多行行首；新增混合文本单元测试。lint 豁免清单（pre/code/.execution-failure-raw/.perm-cmd/.turn-meta）为操作化选择，记录在此待设计侧追认（07 冻结不改） |
+| F7 (P2) | 证据链薄点 | ✅ 补强：变异重跑冻结 runner 日志；合入后断言改查 gate 理由文本；stash 对照产物冻结；空数据失败态单元测试补上负断言的真实 exercised 路径 |
+| F8 (P2) | 死代码 DiffReviewPane 旧世界 | ⏸ M1 删除/改接；台账 #8 已注明「活渲染路径」 |
+| F9 | 契约零回归待补证 | ✅ git diff 43f99be..HEAD -- daemon shared = 空（冻结产物） |

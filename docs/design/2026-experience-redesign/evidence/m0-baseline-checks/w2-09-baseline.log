@@ -1,0 +1,34 @@
+▶ Wave 2 M3: Detached HEAD Worktrees, .worktreeinclude, 15-Slot LRU GC, 4-Scope Diff/Revert/Undo/Apply & Folder Silent Git Init E2E
+  ✔ 1. verifies Detached HEAD + .worktreeinclude (safe copy & traversal/size guards), unborn empty-repo first commit, multi-turn Last Turn net delta, and zero .git/index mutation (4627.9134ms)
+  ✖ 2. verifies 4-scope Diff, non-blocking Keep, real disk File/Hunk Revert + lossless Undo (sibling hunks intact), and Apply (squash / merge_commit / create_pr) (5316.9788ms)
+  ✔ 3. enforces 15-slot LRU eviction into refs/delegate/snapshots/* with running/pinned protection, snapshot restore, and ?snapshotId= diff inspection (19753.748ms)
+  ✔ 4. verifies non-Git folder workspace (folder-snapshots isolation, working_tree vs all_plan separation, file/hunk Revert & Undo, archive_folder) and silent-git-init upgrade (2361.3745ms)
+✖ Wave 2 M3: Detached HEAD Worktrees, .worktreeinclude, 15-Slot LRU GC, 4-Scope Diff/Revert/Undo/Apply & Folder Silent Git Init E2E (32060.9388ms)
+ℹ tests 4
+ℹ suites 1
+ℹ pass 3
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 36113.88
+
+✖ failing tests:
+
+test at tests\e2e-wave2\suites\w2-09-m3-diff-worktree-gc.test.mjs:306:3
+✖ 2. verifies 4-scope Diff, non-blocking Keep, real disk File/Hunk Revert + lossless Undo (sibling hunks intact), and Apply (squash / merge_commit / create_pr) (5316.9788ms)
+  AssertionError [ERR_ASSERTION]: {"code":"PR_CREATION_FAILED","message":"git push to \"origin\" failed (exit 3221225477)","error":"PR_CREATION_FAILED","details":{"remote":"origin","headBranch":"delegate/ch-ch_fa73c4cb-210d-4c66-a36e-a7f1d29894d4","exitCode":3221225477,"stderr":""}}
+  
+  502 !== 200
+  
+      at TestContext.<anonymous> (file:///D:/project/agent-delegate/tests/e2e-wave2/suites/w2-09-m3-diff-worktree-gc.test.mjs:512:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1332:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:911:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 502,
+    expected: 200,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

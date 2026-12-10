@@ -1,0 +1,10 @@
+locator.waitFor: Timeout 15000ms exceeded.
+Call log:
+[2m  - waiting for locator('#diff-pane .diff-file-block').first() to be visible[22m
+
+    at main (D:\project\agent-delegate\tests\e2e-wave2\m0-plan-review.mjs:179:63) {
+  log: [
+    "  - waiting for locator('#diff-pane .diff-file-block').first() to be visible"
+  ],
+  name: 'TimeoutError'
+}

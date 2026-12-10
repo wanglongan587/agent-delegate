@@ -1,0 +1,4 @@
+Error: ASSERTION FAILED: DOM 白名单 lint · 计划待验收态 :: Proposed Execution Plan :: Proposed Execution Plan: 归一化重构 | Plan ID :: Plan ID: | Planner MCP :: Planner MCP phase complete (list_roster_agents:ok, propose_plan:ok). | Planner MCP :: Planner MCP turn acknowledged. | Planner MCP :: Planner MCP phase complete (inspect_subtask:ok, review_subtask:ok, submit_final_
+    at check (file:///D:/project/agent-delegate/tests/e2e-wave2/m0-plan-review.mjs:22:11)
+    at lintVisibleText (file:///D:/project/agent-delegate/tests/e2e-wave2/m0-plan-review.mjs:54:3)
+    at async main (file:///D:/project/agent-delegate/tests/e2e-wave2/m0-plan-review.mjs:214:5)

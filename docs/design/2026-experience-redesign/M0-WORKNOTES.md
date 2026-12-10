@@ -115,3 +115,15 @@
 ### 功能台账
 - 28 项保留无一项标红；M0 相关移除项 #8/#14 已核销；其余移除项属 M1–M4。
 - 见 IMPLEMENTATION-LEDGER.md。
+## 4. 独立复核轮（只读 reviewer → 修复 → 二次复核）
+
+首轮 reviewer（subagent，只读）结论：三大止血目标真实落地、证据链成立；
+发现 1 条 P1（F1：合入 gate 可被作用域切换绕过）+ 7 条 P2（F2–F8）+ 1 条补证请求（F9）。
+全部处置见 IMPLEMENTATION-LEDGER.md §七。修复后：
+
+- web 单测 123/123（新增 F1/F3 回归用例 + 混合回执用例）。
+- M0 E2E **37/37**（evidence/m0-green5/，新增 gate 防绕过与合入后理由上屏断言）。
+- 三处变异重跑并冻结完整 runner 日志（evidence/m0-mutation-a2/b2/c2 + *-runner.log），全部变红后恢复。
+- 基线对照产物冻结（evidence/m0-baseline-checks/）：daemon/shared diff = 0 字节；
+  w2-09 与 file-workbench-e2e 基线即红原文日志。
+- browser-smoke 复跑 PASS。
