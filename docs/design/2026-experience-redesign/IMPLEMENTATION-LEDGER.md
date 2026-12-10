@@ -145,3 +145,75 @@
 | N4 (P2) | 权限正则去锚定后英文 prose 误收口面 | ✅ 修复：括号内容收窄为真实决策 token（allow_once/allow_session/deny/once/always/accept/decline/reject）+ 英文 prose 负例 ×2 |
 | N5 (P2) | 去重 trim 不对称 | ✅ 修复：thinking 与 m.content.trim() 比较 |
 | N3 (P2) | 证据残留 + dock 重复条目 | ✅ content 与 thinking 同文时不重复入 dock；P2 基线对照日志冻结（m3-changedfilesstrip-baseline.log，含原始用例名 + assert.ok(docRow) 失败原文）；a2 超时形状已冻结可辨识（登记：P0 断言以 waitFor 超时形式红，与 m0-red 同形但日志可查）；E2E 负断言恒真问题由 F3 单元测试行使真实路径缓解（登记） |
+---
+
+## 八、M1 验收台核销（feat/m1-review-bench）
+
+> 依据 07 §4 S3/S4、§5.3/§5.4、§6、§7、§8.2 #6/#7/#9/#12/#13/#21、§8.4、§11.1。
+> 证据：evidence/m1-green7/（138/138，最终冻结）+ m1-red/ + m1-mutation-a/b/c/（+runner.log）+ m1-wave2.log。
+> 全量：shared 65/65 · daemon 829 pass/0 fail/2 skip · web 142/142 · desktop 4/4 · tests/e2e 276/276 ·
+> e2e-wave2 16/18（2=基线 P1）· browser-smoke/executor-recovery/resilience gate+verify PASS · M1 E2E pageerror/console.error=0。
+
+### 8.1 M1 涉及保留项逐项核销（28 项中 M1 触碰/验证者）
+
+| # | 保留项 | M1 状态 | 覆盖测试 / 证据 |
+| :-- | :-- | :-- | :-- |
+| K1 | Codex-calm 排版纪律 | ✅ 新增 UI 全 ≥13px（E2E 计算样式 min=13px）、lucide、零 emoji、无渐变；tok 高亮 token 化 | review-bench.test.tsx；m1-green7 字阶断言；DOM 白名单 lint |
+| K2 | 文件引用预览+行定位+外部编辑器 | 🔒 单文件 diff/内容视图原样保留（FileWorkbenchViewer 单文件分支未动） | workbench.test.tsx Tauri editor ✅；file-workbench-e2e 树断言段 |
+| K10 | 明暗双主题 + 全部后端契约 | ✅ sig/tok token 明暗四段；REST/WS/MCP 向后兼容（仅增量） | m1-green7 theme-light/dark；daemon 829 pass |
+| A3 | 子任务暂停/续跑/换人抽屉（红线） | ✅ DAG 节点点击开 SubtaskDetailDrawer（chat-store.openSubtaskDrawer）；抽屉日志/暂停/续跑/换人逻辑零改动 | m1-green7 03-subtask-drawer + E2E「A3 抽屉含日志/换人/续跑」；w2-05 pause/continue/reassign ✅ |
+| A7 | 撤销还原 undoDiff + 角色作用域 | 🔒 非计划通道侧栏还原/撤销原样保留；计划通道单文件视图还原/撤销保留 | m3-diff-worktree.test.tsx（非计划通道）还原+撤销 ✅ |
+| A13 | 取消计划 + 工作树回收（红线） | ✅ 放弃交付 = cancelPlan(cleanupWorktrees:true)；待批准计划取消按钮原样保留 | m1-green7 E2E「放弃·工作树已回收」+「cancelled」；w2-03 cancel ✅ |
+| A14 | 消息悬浮复制栏 + 代码块复制（红线） | 🔒 未触碰（交付卡/审阅不改动回合复制栏） | m0-green 复制栏 ✅；browser-smoke |
+| A15 | 思考折叠头（红线） | 🔒 未触碰 | browser-smoke ✅ |
+| A17 | 完整文件树 + 快速搜索（红线） | ✅ 侧栏摘要保留文件树入口 + 快速打开；树/搜索逻辑零改动 | m1-green7 E2E「A17 文件树入口/快速打开保留」；file-workbench-e2e |
+| A1/A2/A4/A5/A6/A8/A9/A10/A11/A16/A18 | 其余保留项 | 🔒 M1 未触碰（置顶/重命名/删除、群成员、角色工坊、自由空间/folder、多工作空间、引擎重扫、starter、自动批准、脏树基线、恢复横幅、窄屏切换） | 全量测试绿确认无回归；left-center/workbench/browser-smoke/w2 套件 |
+
+**M1 结论：28 项保留无一项标红。** A3/A13/A17 红线经 E2E 专项断言核销；其余 🔒 由全量测试确认无回归。
+
+### 8.2 M1 移除/降级项核销（理由沿用 07 §8.2）
+
+| # | 移除项 | 理由（07 原文摘要） | M1 处置 / 测试调整 |
+| :-- | :-- | :-- | :-- |
+| 6 | 计划卡「查看右侧审阅」 | 指向可能为空的面板 → 全宽审阅 | ✅ PlanApprovalCard 按钮改名「全宽审阅」（钴蓝），onInspectRight → openReview。E2E「计划卡不再写查看右侧审阅/有全宽审阅入口」 |
+| 7 | 证据台固定 460px 作为 diff 载体 | R1 致命 1：装不下 diff → 侧栏只摘要 | ✅ 计划通道「全部更改」→ PlanChangesSummary（文件清单+计数+决定chip+DAG+全宽审阅跳转），不渲染 diff 行。E2E「侧栏摘要无 diff 行/无合入按钮」 |
+| 9 | 「可随时 revert」空头承诺 | P6：三种可撤销语义 | ✅ 回执/交付卡/审阅脚注统一措辞：合入前按 hunk 部分合入（被拒仍留工作树）、合入后整批 git revert -m 1（不能单独撤子任务）、删工作树丢弃未合入全部。E2E「回执撤销只承诺整批 revert」 |
+| 12 | 「未看的全部接受」场合入旁 | R2 M2：一键绕过先看过 | ✅ 移到筛选行；点击后 gate 增「批量接受已确认」道（显式 checkbox）；0 未看时 disabled。E2E「批量接受在筛选行/需显式确认」 |
+| 13 | 侧栏里的 diff 与 hunk 按钮 | R2 M1：第二个过 gate 的审阅面 | ✅ 计划通道侧栏无 hunk 接受/拒绝按钮、无合入按钮；hunk 决定只在全宽审阅。E2E「侧栏摘要无 hunk 按钮/无合入按钮」；F1 改为结构性断言 |
+| 21 | 右栏重复计数块 | 与文件树重复（文件树保留 A17） | ✅ 计划通道侧栏摘要单一计数（+N −M 同源），不再渲染旧 all_changes 重复计数块；文件树保留 |
+| 8 | 状态枚举上屏（M0 已修活路径） | P5 | ✅ M1 新增 UI 全中文状态词（待你验收/已合入/已放弃/部分/未看）；死代码 DiffReviewPane 仍未接生产（无 import），登记 M4 清理 |
+
+### 8.3 M1 契约增量（07 §7，先写契约测试）
+
+- `POST /api/plans/:id/hunks/:hunkId/decision`（hunkId=base64url(hunkKey)，避安全层编码斜杠拦截）：accept/reject/null；
+  仅 ready_to_merge 可写（409）；键须存在于当前 diff（404 HUNK_NOT_FOUND）。
+- `GET /api/plans/:id/review`：decisions + mergeReadiness（mainAhead / conflictFiles / conflictCheckSupported，git merge-tree 前置检测，不触碰工作树）。
+- `mergePlan` 增量：被拒 hunk 合入时跳过（临时 detached worktree reverse-apply → delivery commit）；被拒 hunk 仍留集成工作树（工作树保留未回收）；
+  失配 409 HUNK_DECISION_ORPHANED；非 merge_commit/dirty_snapshot 409 HUNK_SKIP_UNSUPPORTED；响应增量 skippedHunkCount/retainedIntegrationWorktreePath（可选默认，向后兼容）。
+- 持久化 migration V8 plan_hunk_decisions（级联删除）。共享解析器 parsePlanDiffToScopedDiff（web/daemon hunk 身份一致）。
+- **契约测试**：m5-hunk-review.test.ts（写回/404/409/合入跳过/工作树保留/冲突检测/失配/不支持策略/无决定零回归）。
+- REST/WS/MCP 既有契约零破坏（daemon 829 pass，m5-plan-routes/worktree-manager/plan-service 全绿）。
+
+### 8.4 M1 测试调整清单（旧断言变更，逐条引用）
+
+| 文件 | 变更 | 依据 |
+| :-- | :-- | :-- |
+| packages/daemon/src/db/db.test.ts | EXPECTED_TABLES 31→32（+plan_hunk_decisions） | 07 §7 V8 新表（机械计数） |
+| packages/daemon/src/db/channel-adapter-override.test.ts | 最新迁移版本 7→8 | 07 §7 V8（机械计数） |
+| packages/web/src/m3-diff-worktree.test.tsx | 首用例改非计划工作树通道（还原/撤销/双栏/合入/丢弃机制保留于非计划通道） | 07 §8.2 #7/#13 |
+| packages/web/src/workbench.test.tsx | v4 RightWorkbench 用例改非计划通道；F1 改「计划通道侧栏无合入按钮」结构性断言；F2/N1 改非计划通道作用域恢复 | 07 §8.2 #7/#13 |
+| tests/e2e-wave2/m1-review-bench.mjs | 新增 M1 验收 E2E（138 断言，四档视口） | 07 §11.1 |
+
+### 8.5 M1 验收证据索引（只增不改）
+
+| 目录 | 内容 |
+| :-- | :-- |
+| evidence/m1-red/ | 失败测试先红：现有构建无全宽审阅（计划卡仍「查看右侧审阅」） |
+| evidence/m1-green7/ + -runner.log | 最终绿：138/138 + 四档视口截图 + 明暗 + 关键态 + network-log + ASSERTIONS.json |
+| evidence/m1-green/2/3/4/5/6/ | 调试迭代（append-only 保留；m1-green7 为权威） |
+| evidence/m1-mutation-a/b/c/ + 同名 -runner.log | 三处变异变红原文（不折行/冲突gate/hunk真状态），恢复后 138/138 |
+| evidence/m1-wave2.log | e2e-wave2 16/18（2=基线 P1 git push 崩溃原文） |
+
+### 8.6 M1 独立复核（reviewer 只读 → 修复 → 二次复核）
+
+（待复核完成后追加）

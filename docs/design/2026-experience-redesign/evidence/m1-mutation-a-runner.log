@@ -1,0 +1,3 @@
+Error: ASSERTION FAILED: 不折行 · 压力行 white-space=pre :: {"whiteSpace":"pre-wrap","lineWidth":1066,"scrollerClient":1166,"scrollerScroll":1166,"singleLine":false}
+    at check (file:///D:/project/agent-delegate/tests/e2e-wave2/m1-review-bench.mjs:23:11)
+    at main (file:///D:/project/agent-delegate/tests/e2e-wave2/m1-review-bench.mjs:353:5)

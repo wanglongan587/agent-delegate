@@ -95,4 +95,52 @@ hunkKey 沿用 M0 解析器键 `legacy-<filePath>-<index>`。把 `planDiffToScop
 
 ## 4. 执行记录（追加式）
 
-（开工后逐条追加）
+### 4.1 红→绿
+- 单元红：shared 解析器 / merge-gate / review-bench 组件测试先写（引用未实现模块）。
+- E2E 红：`evidence/m1-red/` —— 现有构建计划卡仍写「查看右侧审阅」，全宽审阅不存在（首条断言红）。
+- 绿：`evidence/m1-green7/` **138/138**（最终冻结）；runner 日志 m1-green7-runner.log。
+  中间调试迭代 m1-green/2/3/4/5/6 保留（append-only），m1-green7 为权威绿快照。
+- 修复的三个真实缺陷（非测试调整）：
+  ① review-store.loadReview 先 loadPlanDetail 再 loadPlanDiff（否则读到提案期陈旧 plan、工作树路径 null 误判已回收）；
+  ② prepare 空 diff 不作有效缓存（待批准→待验收转换时侧栏摘要缓存的空 diff 会阻止重加载）；
+  ③ 待验收计划集成工作树 HEAD 短暂落后 ref → loadReview 有界重试（5×400ms）避免交付卡闪现 +0。
+
+### 4.2 变异验证（三处，全部变红后恢复，runner 日志冻结）
+- A：代码行改回 pre-wrap/break-all → 「不折行·压力行 white-space=pre」红（whiteSpace=pre-wrap, singleLine=false）。evidence/m1-mutation-a/ + -runner.log。
+- B：删冲突 gate 道（if(false&&…)）→ 「全宽审阅·冲突 gate 原因」红（gate 理由变成「还有1个hunk未决定」）。evidence/m1-mutation-b/ + -runner.log。
+- C：hunkDecisionState 忽略真实决定恒返 pending → 「hunk真状态·接受后=accepted」红。evidence/m1-mutation-c/ + -runner.log。
+- 恢复后重跑全量 E2E 138/138（m1-green7）。
+
+### 4.3 全量测试（最终构建）
+- shared 65/65；daemon 829 pass/0 fail/2 skip；web 142/142；desktop 4/4。
+- tests/e2e 276/276。
+- e2e-wave2 16/18（2 红 = 基线遗留 P1：w2-05#4 / w2-09#2 create-pr git push exit 3221225477，与 M0 基线一致，冻结 m1-wave2.log）。
+- browser-smoke PASS；executor-recovery PASS（exit 0）；execution-resilience gate PASS + verify PASS（首跑子进程超时为 flaky，重跑 exit 0）。
+- M1 E2E 运行期 pageerror=0、console.error=0。
+- 测试调整（逐条引 07）：db.test EXPECTED_TABLES 31→32 / channel-adapter-override 迁移版本 7→8（V8 新表，机械计数）；
+  m3-diff-worktree / workbench 计划通道侧栏断言改为非计划通道（#7/#13 侧栏不再承载计划 diff/合入）；F1 改为「计划通道侧栏无合入按钮」结构性断言。
+
+### 4.4 视觉走查（analyze_image 逐张审图，evidence/m1-green7/）
+六项：层级 / 对齐间距 / 字阶 / 色彩语义 / 动效动机 / 无死白裁切。
+
+- **review-1440 / review-900（全宽审阅）**：五区层级清晰（顶栏→统计/视图→筛选→大纲+代码→合入区）；
+  8px 栅格对齐良好；代码行不折行（120列压力行延伸至卡片右缘横向滚动，几何断言 scrollerScroll>scrollerClient 证实）；
+  900px 大纲退化横向 chip、代码占满宽、底部合入+说明完整。✓
+  - 字阶：模型目测「待验收chip/hunk头/说明 ~12px」为估算误差——E2E 计算样式断言实测 min=13px（worst=chip--attend:待你验收），全部 ≥13px。✓
+  - 色彩：琥珀仅「待你验收」；绿/红限 diff 增删与接受/拒绝；钴蓝限审阅/合入动作。hunk「已接受」按钮钴蓝（动作）vs 文件级「已接受」绿chip（状态）为原型既定双轨，非误用。✓
+  - 模型指「左栏下部死白」为 2 文件演示数据边界（真实多文件计划填满）；「未看的全部接受 0未看无禁用态」→已修复（disabled when pending=0）。
+- **05-merge-receipt（回执）**：目标/方式/内容/冲突/批量/撤销六标签栏+拒绝hunk处置补充段（验证栏条件出现，失败态见08）；
+  数字自洽（2接受1拒绝·+2−2，与统计条/文件hunk一致）；撤销诚实（整批 git revert -m 1、不能单独撤子任务）；无「自动解冲突」类假承诺；弹窗完整对齐。✓
+- **08-failure-conflict（失败态）**：验证失败四件套（重跑/换人/看终端/override）+冲突三件套（让agent解/看冲突/放弃）齐全；
+  失败行一眼「发生什么+做什么+能不能不管」（冲突不可绕过，gate强制）；合入disabled+琥珀gate原因；红/琥珀克制。✓
+  （模型指「两条重复气泡」为 E2E 轻推消息真实重发，非渲染bug；对话区下部留白为少消息演示边界。）
+- **11-thread-dropped（放弃）**：「integration/… 已删除 · 改动已丢弃 · main 未被改动 · 不可恢复（除非让agent重做）」；全图无「已合入」字样；中性灰信息条语义准确。✓
+- **theme-dark-thread（暗色）**：主文字近白on近黑对比充足；琥珀警告徽章突出；无纯白刺眼块/裁切/溢出；合入回执绿勾可辨。
+  模型指小号次要灰字（「变更」「已完成」「4/4引擎可用」）对比 ~4.0–4.8:1 临界——这些是**基线既有元素**（DelegationList/侧栏引擎胶囊），
+  属 §11.1 #21 明暗对比度打磨（M4 范围）；M1 新增元素（chip/gate-why/delivery）用 sig token 对比达标。「发送」灰on灰为输入空禁用态，语义正确。
+- **动效动机**：M1 仅 review-file 入场 160ms opacity/transform，prefers-reduced-motion 退化；无循环动画。✓
+
+走查结论：M1 新增界面六项达标；遗留观感（基线次要灰字对比、少消息死白）属 M4 打磨范围，不阻塞 M1。
+
+### 4.5 独立复核
+（见台账 §八，reviewer 只读复核 → 修复 → 二次复核）

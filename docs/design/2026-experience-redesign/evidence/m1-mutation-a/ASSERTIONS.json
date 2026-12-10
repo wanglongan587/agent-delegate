@@ -1,0 +1,162 @@
+[
+  {
+    "name": "移除 #6 · 计划卡不再写「查看右侧审阅」",
+    "ok": true,
+    "detail": "出一份执行计划\n\n复制\n刚刚\n正在保存\nclaude-code\n用时 <1s\n已调用工具\n\n内部过程输出已记录到系统日志。\n\n执行计划：归一化重构\n待批准\n全宽审阅\n把行尾归一化收敛到 parser。\nCO\n改 a.ts\nCodex 执行者\nCO\n改 b.ts\nCodex 执行者\n本会话后续计划自动批准执行\n取消计划\n要求调整\n批准执行计划"
+  },
+  {
+    "name": "移除 #6 · 计划卡有「全宽审阅」入口",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "计划 1 到达 ready_to_merge（真实后端状态）",
+    "ok": true,
+    "detail": "ready_to_merge"
+  },
+  {
+    "name": "对照基准 · a.ts 恰好 2 个 hunk",
+    "ok": true,
+    "detail": "2"
+  },
+  {
+    "name": "对照基准 · b.ts 恰好 1 个 hunk",
+    "ok": true,
+    "detail": "1"
+  },
+  {
+    "name": "交付卡 · 改动规模数字同源",
+    "ok": true,
+    "detail": "归一化重构\n待你验收\n+3\n-3\n改动 +3 −3\n子任务 2/2 完成\n验证 验证通过\n全宽审阅\n合入 main…\n不能合入：还有 3 个 hunk 未决定\n合入 = 在 main 上生成 1 个 merge commit。合入前可按 hunk 接受/拒绝（部分合入）；合入后只能整批 git revert -m 1，不能单独撤掉某个子任务。"
+  },
+  {
+    "name": "交付卡 · 子任务完成度 2/2",
+    "ok": true,
+    "detail": "归一化重构\n待你验收\n+3\n-3\n改动 +3 −3\n子任务 2/2 完成\n验证 验证通过\n全宽审阅\n合入 main…\n不能合入：还有 3 个 hunk 未决定\n合入 = 在 main 上生成 1 个 merge commit。合入前可按 hunk 接受/拒绝（部分合入）；合入后只能整批 git revert -m 1，不能单独撤掉某个子任务。"
+  },
+  {
+    "name": "交付卡 · 待你验收状态（中文）",
+    "ok": true,
+    "detail": "归一化重构\n待你验收\n+3\n-3\n改动 +3 −3\n子任务 2/2 完成\n验证 验证通过\n全宽审阅\n合入 main…\n不能合入：还有 3 个 hunk 未决定\n合入 = 在 main 上生成 1 个 merge commit。合入前可按 hunk 接受/拒绝（部分合入）；合入后只能整批 git revert -m 1，不能单独撤掉某个子任务。"
+  },
+  {
+    "name": "交付卡 · hunk 未决定时合入 disabled + 原因",
+    "ok": true,
+    "detail": "还有 3 个 hunk 未决定"
+  },
+  {
+    "name": "交付卡 · gate 原因写明未决定 hunk",
+    "ok": true,
+    "detail": "归一化重构\n待你验收\n+3\n-3\n改动 +3 −3\n子任务 2/2 完成\n验证 验证通过\n全宽审阅\n合入 main…\n不能合入：还有 3 个 hunk 未决定\n合入 = 在 main 上生成 1 个 merge commit。合入前可按 hunk 接受/拒绝（部分合入）；合入后只能整批 git revert -m 1，不能单独撤掉某个子任务。"
+  },
+  {
+    "name": "DOM 白名单 lint · 交付卡待验收",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "侧栏摘要 · 文件清单 + 计数同源",
+    "ok": true,
+    "detail": "变更 · 计划总计\n+3\n-3\n全宽审阅\nsrc/a.ts\n+2\n-2\n未看\nsrc/b.ts\n+1\n-1\n未看\n侧栏只做摘要与跳转。逐 hunk 决定必须在「全宽审阅」里做（代码行不折行）。\n并行子任务 · 各自独立工作树\nCO\n改 a.ts\n已完成\n允许 src/a.ts\n验收 node -e \"process.exit(0)\"\nCO\n改 b.ts\n已完成\n允许 src/b.ts\n验收 node -e \"process.exit(0)\"\n汇流 · 集成工作树\nintegration/plan_012c8e80-b9bc-47b1-8446-9f28b5466aee\n+3\n-3\n交付\nmai"
+  },
+  {
+    "name": "侧栏摘要 #13 · 无 diff 行",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "侧栏摘要 #13 · 无 hunk 接受/拒绝按钮",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "侧栏摘要 #7 · 无合入按钮（合入必须进全宽审阅）",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "侧栏摘要 · 有全宽审阅跳转",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "A17 · 文件树入口保留",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "A17 · 快速打开保留",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "A3 · DAG 子任务节点存在",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "A3 · 抽屉含日志/换人/续跑能力",
+    "ok": true,
+    "detail": "改 a.ts\nCodex 执行者 · st_a\n已完成\ncodex\n刷新日志\n任务说明与隔离范围\n[scenario:worktree-edit] [edit:src/a.ts] [content:export const line1 = 1; export const line2 = 2; // hunk-one 归一化只在 parser 做一次 // 120 列压力行：验证全宽审阅下代码行不折"
+  },
+  {
+    "name": "全宽审阅 · 侧栏与舞台让位",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "全宽审阅 · 标题 + 待你验收 + 不折行提示",
+    "ok": true,
+    "detail": "返回对话\n归一化重构\n待你验收\n全宽审阅 · 代码行不折行（横向滚动）\nEsc"
+  },
+  {
+    "name": "渲染完整性 · 1440 · src/a.ts 在 DOM",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "渲染完整性 · 1440 · src/a.ts 行数===数据行数",
+    "ok": true,
+    "detail": "dom=14 data=14"
+  },
+  {
+    "name": "渲染完整性 · 1440 · src/a.ts hunk 头在 DOM",
+    "ok": true,
+    "detail": "@@ -1,5 +1,5 @@"
+  },
+  {
+    "name": "渲染完整性 · 1440 · src/a.ts hunk 头在 DOM",
+    "ok": true,
+    "detail": "@@ -27,7 +27,7 @@ export const line26 = 26;"
+  },
+  {
+    "name": "渲染完整性 · 1440 · src/a.ts 评论框完整可见",
+    "ok": true,
+    "detail": "{\"x\":253,\"y\":597.3837280273438,\"width\":1166,\"height\":51}"
+  },
+  {
+    "name": "渲染完整性 · 1440 · src/b.ts 在 DOM",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "渲染完整性 · 1440 · src/b.ts 行数===数据行数",
+    "ok": true,
+    "detail": "dom=2 data=2"
+  },
+  {
+    "name": "渲染完整性 · 1440 · src/b.ts hunk 头在 DOM",
+    "ok": true,
+    "detail": "@@ -1 +1 @@"
+  },
+  {
+    "name": "渲染完整性 · 1440 · src/b.ts 评论框完整可见",
+    "ok": true,
+    "detail": "{\"x\":253,\"y\":789.0712280273438,\"width\":1166,\"height\":51}"
+  },
+  {
+    "name": "不折行 · 压力行 white-space=pre",
+    "ok": false,
+    "detail": "{\"whiteSpace\":\"pre-wrap\",\"lineWidth\":1066,\"scrollerClient\":1166,\"scrollerScroll\":1166,\"singleLine\":false}"
+  }
+]
