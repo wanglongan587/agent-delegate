@@ -115,7 +115,8 @@
 | evidence/m0-green5/ | 复核修复后绿：**37/37** 断言（新增 gate 防绕过 + 合入后 gate 理由上屏） |
 | evidence/m0-mutation-a/b/c/ | 变异验证（首轮）：A 改回 working_tree → P0 红；B 内部文本放回对话流 → 白名单 lint 红；C gate 改坏 → 合入按钮断言红 |
 | evidence/m0-mutation-a2/b2/c2/ + 同名 -runner.log | 复核 F7 补强：三处变异重跑，**完整 runner 日志冻结**（超时/断言失败原文可查） |
-| evidence/m0-baseline-checks/ | daemon-shared-diff.txt（0 字节 = 零后端改动）；w2-09-baseline.log / file-workbench-baseline.log（stash 对照基线即红的冻结产物） |
+| evidence/m0-baseline-checks/ | daemon-shared-diff.txt / -round2.txt（0 字节 = 零后端改动）；w2-09-baseline.log / file-workbench-baseline.log / m3-changedfilesstrip-baseline.log（基线即红的冻结产物） |
+| evidence/m0-green6/ | N1/N2/N3 修复后绿：37/37 |
 | evidence/m0-visual/ | 视觉走查：明暗 × 关键状态 × 四档，console-errors.json = [] |
 
 ## 七、独立复核轮（reviewer 只读复核 → 修复 → 待二次复核）
@@ -125,7 +126,7 @@
 | 编号 | 问题 | 处置 |
 | :-- | :-- | :-- |
 | F1 (P1) | gate 可被作用域切换绕过 | ✅ 修复：gate 按 hasChannelPlan 计算、与显示作用域解耦；新增单元+E2E 断言（running 计划 working_tree 仍 disabled；ready 计划切 working_tree 视图无改动 → disabled+原因） |
-| F2 (P2) | 「按频道记住显式选择」名不副实 | ✅ 修复：userScopeChoiceRef 改 Record<channelId, DiffScope> |
+| F2 (P2) | 「按频道记住显式选择」名不副实 | ✅ 修复：userScopeChoiceRef 改 Record<channelId, DiffScope>；二轮 N1 补切回恢复逻辑 + 往返用例 |
 | F3 (P2) | 失败态计数位仍说「暂无改动文件」；空数据失败无测试 | ✅ 修复：diffError∧无缓存 → 「加载失败」；新增空数据失败态单元测试 |
 | F4 (P2) | 台账 #6 注记不实 | ✅ 更正（见上表） |
 | F5 (P2) | 两处 aria-label 裸枚举 | ✅ 修复：fileChangeStatusLabel 收口 status-dict，FileExplorerSidebar/QuickFilePicker 复用；LeftSidebar aria → 工作树对话 |
@@ -133,3 +134,11 @@
 | F7 (P2) | 证据链薄点 | ✅ 补强：变异重跑冻结 runner 日志；合入后断言改查 gate 理由文本；stash 对照产物冻结；空数据失败态单元测试补上负断言的真实 exercised 路径 |
 | F8 (P2) | 死代码 DiffReviewPane 旧世界 | ⏸ M1 删除/改接；台账 #8 已注明「活渲染路径」 |
 | F9 | 契约零回归待补证 | ✅ git diff 43f99be..HEAD -- daemon shared = 空（冻结产物） |
+
+二轮复核（聚焦修复提交）新增 N1–N3，处置：
+
+| 编号 | 问题 | 处置 |
+| :-- | :-- | :-- |
+| N1 (P2) | F2 只防覆盖不恢复：切回频道不恢复显式选择 | ✅ 修复：默认作用域 effect 改为 `choice ?? default` 并应用；新增频道往返回归用例（A 选 working_tree → B 默认 all_plan → 切回 A 恢复 working_tree） |
+| N2 (P2) | thinking 收口接线零测试；权限/路由正则锚定残留 | ✅ 补组件级用例（metadata.thinking 含 MCP 回执 → 折叠头展开无原文 + dock 有条目）；权限回执去锚定 + 混合用例；**路由标记 [rebuttal:] 保持行首锚定**（群聊多方内容可能内嵌，去锚定有误收风险）→ 登记 M1 评估 |
+| N3 (P2) | 证据残留 + dock 重复条目 | ✅ content 与 thinking 同文时不重复入 dock；P2 基线对照日志冻结（m3-changedfilesstrip-baseline.log，含原始用例名 + assert.ok(docRow) 失败原文）；a2 超时形状已冻结可辨识（登记：P0 断言以 waitFor 超时形式红，与 m0-red 同形但日志可查）；E2E 负断言恒真问题由 F3 单元测试行使真实路径缓解（登记） |

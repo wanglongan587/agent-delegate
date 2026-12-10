@@ -1,0 +1,32 @@
+▶ M3 Diff Review, File Revert/Undo, Merge/Discard Worktree & Unified Code Vocab
+  ✔ supports Unified/Split toggle, file-level 还原 + 撤销, 合入主分支 & 丢弃变更 on worktree channel, and omits legacy 4-scope/Keep/Create PR/comments (512.6194ms)
+  ✖ reflects live workspace.files_changed -> scopedDiff (working_tree) in ChangedFilesStrip, focuses DiffReviewPane, and enforces unified code vocab + zero <13px / zero 沙箱 redlines (242.4327ms)
+  ✔ isolates cross-channel activePlan so local and group channels never render 合入主分支 or 丢弃变更 (246.8012ms)
+✖ M3 Diff Review, File Revert/Undo, Merge/Discard Worktree & Unified Code Vocab (1002.7521ms)
+ℹ tests 3
+ℹ suites 1
+ℹ pass 2
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2064.1743
+
+✖ failing tests:
+
+test at dist\m3-diff-worktree.test.js:522:5
+✖ reflects live workspace.files_changed -> scopedDiff (working_tree) in ChangedFilesStrip, focuses DiffReviewPane, and enforces unified code vocab + zero <13px / zero 沙箱 redlines (242.4327ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(docRow)
+  
+      at TestContext.<anonymous> (file:///D:/project/agent-delegate/packages/web/dist/m3-diff-worktree.test.js:625:20)
+      at async Test.run (node:internal/test_runner/test:1332:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:911:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

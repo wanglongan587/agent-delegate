@@ -1,0 +1,187 @@
+[
+  {
+    "name": "计划到达 ready_to_merge（真实后端状态）",
+    "ok": true,
+    "detail": "ready_to_merge"
+  },
+  {
+    "name": "API 计划 diff 有数据（对照基准）",
+    "ok": true,
+    "detail": "[\"src/a.ts +2 -1\"]"
+  },
+  {
+    "name": "P0 · 点击后 UI 真实请求 /api/plans/:id/diff",
+    "ok": true,
+    "detail": "GET /api/workspaces/ws_6d117c0a-b68f-4f32-91a4-ec3b55cc6c69/files/tree?channelId=ch_9fe4fd9f-c262-48a6-be7c-84500b8ae994&dirPath= 200 | GET /api/plans/plan_45cea20f-1bc6-4417-a12d-6bbdfbf39fcc 200 | GET /api/plans/plan_45cea20f-1bc6-4417-a12d-6bbdfbf39fcc/diff 200"
+  },
+  {
+    "name": "P0 · 2 次点击内看到完整 diff",
+    "ok": true,
+    "detail": "clicks=1"
+  },
+  {
+    "name": "P0 · 文件 src/a.ts 在 DOM 且计数同源",
+    "ok": true,
+    "detail": "全部更改 (+2 -1)\n代码变更\n+2\n-1\n合入主分支\n丢弃变更\n计划总计\n所有更改\n上一轮更改\n1 个改动文件\n统一视图\n双栏对比\n任务进度\n1 / 1\n改 a.ts\n已完成\na.ts\nsrc\n+2\n-1\n还原\n@@ -1 +1,2 @@\n1\t\t-\texport const a = 1;\n\t1\t+\texport const editedByFakeCli = true;\n\t2\t+\t// ta"
+  },
+  {
+    "name": "P0 · 不再显示「暂无文件变更」",
+    "ok": true,
+    "detail": "全部更改 (+2 -1)\n代码变更\n+2\n-1\n合入主分支\n丢弃变更\n计划总计\n所有更改\n上一轮更改\n1 个改动文件\n统一视图\n双栏对比\n任务进度\n1 / 1\n改 a.ts\n已完成\na.ts\nsrc\n+2\n-1\n还原\n@@ -1 +1,2 @@\n1\t\t-\texport const a = 1;\n\t1\t+\texport const editedByFakeCli = true;\n\t2\t+\t// ta"
+  },
+  {
+    "name": "P0 · 默认作用域 = 计划总计（all_plan）",
+    "ok": true,
+    "detail": "all_plan"
+  },
+  {
+    "name": "P0 · 作用域下拉含「计划总计」",
+    "ok": true,
+    "detail": "计划总计|所有更改|上一轮更改"
+  },
+  {
+    "name": "渲染完整性 · hunk 头在 DOM",
+    "ok": true,
+    "detail": "hunkHeads=1"
+  },
+  {
+    "name": "合入 gate · ready_to_merge 时合入按钮可用",
+    "ok": true,
+    "detail": "null"
+  },
+  {
+    "name": "合入 gate · 切到 working_tree 不得绕过（disabled + 原因）",
+    "ok": true,
+    "detail": "全部更改 (+0 -0)\n代码变更\n+0\n-0\n合入主分支\n丢弃变更\n计划总计\n所有更改\n上一轮更改\n暂无改动文件\n统一视图\n双栏对比\n不能合入：当前视图没有文件改动，切回「计划总计」再审阅\n任务进度\n1 / 1\n改 a.ts\n已完成\n计划还没有产生文件改动。\n所有更改\n0\n已更改的文件\n0\n暂无更改\n所有文件\nsrc"
+  },
+  {
+    "name": "DOM 白名单 lint · 计划待验收态",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "内部文本收口 · 对话流无 Planner MCP 回执",
+    "ok": true,
+    "detail": "出一份执行计划\n\n复制\n刚刚\n归一化重构\n1 / 1 已完成\n改 a.ts\n已完成\n变更"
+  },
+  {
+    "name": "内部文本收口 · 对话流无 [Planner Wakeup]",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "内部文本收口 · 对话流无计划提案回显（裸 Plan ID）",
+    "ok": true,
+    "detail": "出一份执行计划\n\n复制\n刚刚\n归一化重构\n1 / 1 已完成\n改 a.ts\n已完成\n变更"
+  },
+  {
+    "name": "系统日志 · 内部回执进入停靠面板",
+    "ok": true,
+    "detail": "系统日志\n4\n全部类型\n规划唤醒\nMCP 回执\n计划回执\n权限回执\nJSON 数据\n路由标记\n复制全部\n19:34:29\n计划回执\n## Proposed Execution Plan: 归一化重构\n- Plan ID: `plan_45cea20f-1bc6-4417-a12d-6bbdfbf39fcc`\n- Status: `awaiting_approval`\n\n把行尾归一化收敛到 parser。\n\n### Subtasks\n- `st_a`: 改 a.ts\n19:34:29\nMCP 回执\nPlanner MCP phase complete (list_roster_agents:ok"
+  },
+  {
+    "name": "系统日志停靠 · 不遮挡输入框（几何断言）",
+    "ok": true,
+    "detail": "{\"overlap\":false,\"composerVisible\":true,\"dockBottom\":763.5,\"composerTop\":774.5}"
+  },
+  {
+    "name": "系统日志 · 关键词搜索过滤",
+    "ok": true,
+    "detail": "系统日志\n1\n全部类型\n规划唤醒\nMCP 回执\n计划回执\n权限回执\nJSON 数据\n路由标记\n复制全部\n19:34:29\nMCP 回执\nPlanner MCP phase complete (list_roster_agents:ok, propose_plan:ok)."
+  },
+  {
+    "name": "系统日志 · 复制全部写入剪贴板",
+    "ok": true,
+    "detail": "[19:34:29] 计划回执 ## Proposed Execution Plan: 归一化重构\r\n- Plan ID: `plan_45cea20f-1bc6-4417-a12d-6bbdfbf39fcc`\r\n- Status: `aw"
+  },
+  {
+    "name": "失败态 · 显示错误而非「暂无文件变更」",
+    "ok": true,
+    "detail": "全部更改 (+2 -1)\n代码变更\n+2\n-1\n合入主分支\n丢弃变更\n计划总计\n所有更改\n上一轮更改\n1 个改动文件\n统一视图\n双栏对比\n任务进度\n1 / 1\n改 a.ts\n已完成\nFailed to fetch\n重试\n查看日志\na.ts\nsrc\n+2\n-1\n还原\n@@ -1 +1,2 @@\n1\t\t-\texport const a = 1;\n\t1\t+\texport const editedByFa"
+  },
+  {
+    "name": "失败态 · 重试按钮存在",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "失败态 · 查看日志按钮存在",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "失败态 · 重试后恢复完整 diff",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "合入后 · 后端状态 merged",
+    "ok": true,
+    "detail": "merged"
+  },
+  {
+    "name": "合入后 · 面板不再出现裸 merged 枚举",
+    "ok": true,
+    "detail": "全部更改 (+0 -0)\n代码变更\n+0\n-0\n计划总计\n所有更改\n上一轮更改\n暂无改动文件\n统一视图\n双栏对比\n不能合入：已合入 main\n计划已合入 main，工作树已回收。\n任务进度\n1 / 1\n改 a.ts\n已完成\n计划已合入 main，工作树已回收。\n所有更改\n0\n已更改的文件\n0\n暂无更改\n所有文件\nsrc"
+  },
+  {
+    "name": "合入后 · 合入按钮按 gate 关闭",
+    "ok": true,
+    "detail": "全部更改 (+0 -0)\n代码变更\n+0\n-0\n计划总计\n所有更改\n上一轮更改\n暂无改动文件\n统一视图\n双栏对比\n不能合入：已合入 main\n计划已合入 main，工作树已回收。\n任务进度\n1 / 1\n改 a.ts\n已完成\n计划已合入 main，工作树已回收。\n所有更改\n0\n已更改的文件\n0\n暂无更改\n所有文件\nsrc"
+  },
+  {
+    "name": "合入后 · gate 理由上屏（不能合入：已合入 main）",
+    "ok": true,
+    "detail": "全部更改 (+0 -0)\n代码变更\n+0\n-0\n计划总计\n所有更改\n上一轮更改\n暂无改动文件\n统一视图\n双栏对比\n不能合入：已合入 main\n计划已合入 main，工作树已回收。\n任务进度\n1 / 1\n改 a.ts\n已完成\n计划已合入 main，工作树已回收。\n所有更改\n0\n已更改的文件\n0\n暂无更改\n所有文件\nsrc"
+  },
+  {
+    "name": "DOM 白名单 lint · 合入后",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "无计划线程 · 显示「这个线程还没有计划」",
+    "ok": true,
+    "detail": "全部更改 (+0 -0)\n代码变更\n+0\n-0\n所有更改\n上一轮更改\n暂无改动文件\n统一视图\n双栏对比\n这个线程还没有计划，也没有改动。\n所有更改\n0\n已更改的文件\n0\n暂无更改\n所有文件\nsrc"
+  },
+  {
+    "name": "无计划线程 · 不显示「暂无文件变更」式死空态",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "DOM 白名单 lint · 无计划线程",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "四档视口 · 900px 无横向溢出",
+    "ok": true,
+    "detail": "{\"scrollWidth\":900,\"innerWidth\":900}"
+  },
+  {
+    "name": "四档视口 · 1280px 无横向溢出",
+    "ok": true,
+    "detail": "{\"scrollWidth\":1280,\"innerWidth\":1280}"
+  },
+  {
+    "name": "四档视口 · 1440px 无横向溢出",
+    "ok": true,
+    "detail": "{\"scrollWidth\":1440,\"innerWidth\":1440}"
+  },
+  {
+    "name": "四档视口 · 1920px 无横向溢出",
+    "ok": true,
+    "detail": "{\"scrollWidth\":1920,\"innerWidth\":1920}"
+  },
+  {
+    "name": "运行期 pageerror = 0",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "运行期 console.error = 0",
+    "ok": true,
+    "detail": ""
+  }
+]

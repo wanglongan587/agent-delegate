@@ -127,3 +127,11 @@
 - 基线对照产物冻结（evidence/m0-baseline-checks/）：daemon/shared diff = 0 字节；
   w2-09 与 file-workbench-e2e 基线即红原文日志。
 - browser-smoke 复跑 PASS。
+
+### 二轮复核（聚焦修复提交）与 N1–N3 处置
+- N1：F2 恢复逻辑闭环（choice ?? default 并应用）+ 频道往返回归用例。
+- N2：thinking 收口组件级用例（codex-ui-redesign.test.tsx 新增 describe）；
+  权限回执去锚定 + 混合用例；路由标记保持锚定登记 M1。
+- N3：dock 同文去重；P2 基线对照日志冻结（临时恢复 4 个基线文件重跑，跑完立即恢复，
+  非产品 revert）；a2 超时形状与 E2E 负断言恒真两项登记在台账（已有缓解）。
+- 修复后：web 126/126；M0 E2E 37/37（evidence/m0-green6/）；daemon/shared diff 仍 0 字节。
