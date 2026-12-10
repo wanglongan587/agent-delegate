@@ -564,7 +564,7 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
       ? planDiffsByKey[planDiffKey]
       : undefined;
 
-  // M0：存在活跃计划时默认作用域 = 计划总计；用户手动选过作用域的频道尊重其选择。
+  // M0：存在活跃计划时默认作用域 = 计划总计；用户显式选过的频道切回时恢复其选择（复核 N1）。
   const hasChannelPlan =
     effectivePlanId !== null && activePlan !== null && activePlan.status !== 'cancelled';
   useEffect(() => {
@@ -572,10 +572,7 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
       return;
     }
     const choice = userScopeChoiceRef.current[selectedChannelId];
-    if (choice !== undefined) {
-      return;
-    }
-    const desired = resolveDefaultDiffScope(hasChannelPlan);
+    const desired = choice ?? resolveDefaultDiffScope(hasChannelPlan);
     if (activeDiffScope !== desired) {
       setActiveDiffScope(desired);
     }

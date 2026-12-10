@@ -23,6 +23,7 @@ import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/sto
 import { useChatStore } from './client/stores/chat-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 import { useWorkbenchStore } from './client/stores/workbench-store.js';
+import { useSystemLogStore } from './client/stores/system-log-store.js';
 
 const testDir = dirname(fileURLToPath(import.meta.url));
 const clientDir = existsSync(resolve(testDir, '../src/client'))
@@ -823,6 +824,77 @@ describe('Phase 7 Stream State Machine UI, Steer Split, Shell Eviction & Tauri E
       for (const m of text.matchAll(/fontSize:\s*['"]?(\d+(?:\.\d+)?)px/g)) {
         assert.ok(Number(m[1]) >= 13, `${rel} has inline fontSize < 13px`);
       }
+    }
+  });
+});
+
+describe('M0 internal-text routing wiring (review N2: thinking suppression component-level)', () => {
+  it('routes internal thinking out of the turn header into the system log store', async () => {
+    const api = new ApiClient({
+      baseUrl: 'http://127.0.0.1:4123',
+      getToken: () => 'tok_m0',
+      fetchImpl: async () => makeJsonResponse(200, {}),
+    });
+    setSharedApiClient(api);
+    useAppStore.setState({
+      workspaces: [sampleWs],
+      selectedWorkspaceId: 'ws_codex',
+      rosterAgents: [sampleAgent],
+      diffPaneCollapsed: true,
+    });
+    useChatStore.setState({
+      channelsByWorkspace: { ws_codex: [samplePlannerCh] },
+      selectedChannelId: 'ch_planner',
+      messagesByChannel: {
+        ch_planner: [
+          {
+            id: 20,
+            channelId: 'ch_planner',
+            senderType: 'user',
+            senderAgentId: null,
+            content: '请规划',
+            metadata: {},
+            createdAt: '2026-12-09T00:00:00.000Z',
+          },
+          {
+            id: 21,
+            channelId: 'ch_planner',
+            senderType: 'agent',
+            senderAgentId: sampleAgent.id,
+            content: '已完成本轮规划。',
+            metadata: { thinking: 'Planner MCP phase complete (propose_plan:ok).' },
+            createdAt: '2026-12-09T00:00:02.000Z',
+          },
+        ],
+      },
+      liveStreamsByRunId: {},
+    });
+    useSystemLogStore.getState().reset();
+
+    const dom = await createDomCtx();
+    try {
+      await dom.render(createElement(CenterEditorialStream));
+      const text = dom.container.textContent ?? '';
+      assert.ok(text.includes('已完成本轮规划。'), 'visible body stays');
+      assert.equal(text.includes('Planner MCP phase complete'), false, 'thinking receipt not on screen');
+      // 展开思考折叠头后仍不得出现原文
+      const header = dom.container.querySelector('button.turn-thinking-header');
+      if (header) {
+        await dom.click(header);
+        assert.equal(
+          (dom.container.textContent ?? '').includes('Planner MCP phase complete'),
+          false,
+          'expanded thinking must not leak receipt',
+        );
+      }
+      const entries = useSystemLogStore.getState().entriesByChannel['ch_planner'] ?? [];
+      assert.ok(
+        entries.some((e) => e.id === 'thinking:msg:21' && e.kind === 'mcp_receipt'),
+        'thinking receipt lands in system log store',
+      );
+    } finally {
+      await dom.cleanup();
+      useSystemLogStore.getState().reset();
     }
   });
 });

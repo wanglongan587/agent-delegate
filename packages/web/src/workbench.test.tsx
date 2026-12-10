@@ -1363,4 +1363,109 @@ describe('M0 hemostasis regressions (review F1/F3: gate scope-decoupled, honest 
       await dom.cleanup();
     }
   });
+
+  it('F2/N1: explicit scope choice is restored when switching back to a channel', async () => {
+    const plan2: ExecutionPlan = { ...samplePlan, id: 'plan_2', plannerChannelId: 'ch_b' };
+    const api = new ApiClient({
+      baseUrl: 'http://127.0.0.1:4123',
+      getToken: () => 'tok_m0b',
+      fetchImpl: async (url) => {
+        if (url.includes('/api/plans/') && url.includes('/diff')) {
+          return makeJsonResponse(200, {
+            planId: url.includes('plan_2') ? 'plan_2' : 'plan_1',
+            subtaskId: null,
+            baseRef: 'HEAD',
+            headRef: 'integration',
+            dirtySnapshotCommit: null,
+            files: [],
+            unifiedDiff: '',
+            truncated: false,
+          });
+        }
+        if (url.includes('/api/workspaces/ws_1/diff')) {
+          return makeJsonResponse(200, {
+            workspaceId: 'ws_1',
+            workspaceKind: 'git',
+            scope: 'working_tree',
+            scopeLabel: 'working_tree',
+            totalAdditions: 0,
+            totalDeletions: 0,
+            files: [],
+            generatedAt: '2026-11-30T00:00:00.000Z',
+            targetPath: '/repo/workbench',
+            availableRoleCodes: [],
+            activePlanId: null,
+            planStatus: null,
+            canApply: false,
+            truncated: false,
+          });
+        }
+        return makeJsonResponse(200, {});
+      },
+    });
+    setSharedApiClient(api);
+    useAppStore.setState({
+      workspaces: [sampleWorkspace],
+      selectedWorkspaceId: 'ws_1',
+      rosterAgents: [...sampleAgents],
+      diffPaneCollapsed: false,
+    });
+    usePlanStore.setState({
+      plansByWorkspace: { ws_1: [samplePlan, plan2] },
+      selectedPlanId: null,
+      planDetailsById: {
+        plan_1: samplePlanDetail,
+        plan_2: { ...samplePlanDetail, plan: plan2 },
+      },
+    });
+    const mkChannel = (id: string, planId: string): Channel => ({
+      id,
+      workspaceId: 'ws_1',
+      type: 'planner',
+      title: id,
+      pinned: false,
+      isolationMode: 'worktree',
+      defaultRoleId: null,
+      sessionModelOverride: null,
+      sessionEffortOverride: null,
+      autoApprovePlans: false,
+      plannerAgentId: 'ag_planner',
+      activePlanId: planId,
+      createdAt: '2026-11-30T00:00:00.000Z',
+      updatedAt: '2026-11-30T00:00:00.000Z',
+    });
+    useChatStore.setState({
+      channelsByWorkspace: { ws_1: [mkChannel('ch_a', 'plan_1'), mkChannel('ch_b', 'plan_2')] },
+      selectedChannelId: 'ch_a',
+    });
+
+    const dom = await createDomTestContext();
+    try {
+      await dom.render(createElement(RightWorkbench));
+      await flushMicrotasks(8);
+      const scopeValue = (): string =>
+        (dom.container.querySelector('select.wb-scope-select') as HTMLSelectElement).value;
+      assert.equal(scopeValue(), 'all_plan', 'plan channel defaults to plan total');
+      await dom.setSelectValue(
+        dom.container.querySelector('select.wb-scope-select') as HTMLSelectElement,
+        'working_tree',
+      );
+      await flushMicrotasks(6);
+      assert.equal(scopeValue(), 'working_tree');
+
+      await act(async () => {
+        useChatStore.setState({ selectedChannelId: 'ch_b' });
+        await flushMicrotasks(8);
+      });
+      assert.equal(scopeValue(), 'all_plan', 'other plan channel gets its own default');
+
+      await act(async () => {
+        useChatStore.setState({ selectedChannelId: 'ch_a' });
+        await flushMicrotasks(8);
+      });
+      assert.equal(scopeValue(), 'working_tree', 'explicit choice restored on switch-back');
+    } finally {
+      await dom.cleanup();
+    }
+  });
 });
