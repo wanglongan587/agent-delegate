@@ -124,6 +124,11 @@ describe('M1 merge-gate (07 §5.3 / §4 S3)', () => {
     assert.equal(resolveFullMergeGate(empty).reason, '计划没有文件改动');
   });
 
+  it('truncated diff blocks merge (P2-5 honest completeness)', () => {
+    assert.equal(resolveFullMergeGate({ ...baseGate, truncated: true }).reason, '变更内容被截断，无法完整审阅');
+    assert.equal(resolveFullMergeGate({ ...baseGate, truncated: false }).canMerge, true);
+  });
+
   it('countVerifyFailures: latest failed run on non-merged subtask counts', () => {
     const subtasks = [
       { id: 'st_ok', status: 'merged' },

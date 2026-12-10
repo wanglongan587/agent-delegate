@@ -64,12 +64,13 @@ export function PlanChangesSummary({
         ) : (
           files.map((f) => {
             const st = fileDecisionState(f, decisions);
+            const ft = computeReviewTotals([f], decisions);
             const chipCls = st === 'accepted' ? 'chip chip--add' : st === 'rejected' ? 'chip chip--del' : 'chip';
             return (
               <div className="summary-file-row" key={f.filePath} data-state={st}>
                 <span className="summary-file-path mono" title={f.filePath}>{f.filePath}</span>
-                <span className="diff-stat-add">+{f.additions}</span>
-                <span className="diff-stat-del">-{f.deletions}</span>
+                <span className="diff-stat-add">+{ft.add}</span>
+                <span className="diff-stat-del">-{ft.del}</span>
                 <span className={chipCls}>{FILE_STATE_LABEL[st]}</span>
               </div>
             );

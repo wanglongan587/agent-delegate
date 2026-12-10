@@ -182,6 +182,15 @@ describe('M1 hunk review contract (07 §7)', { timeout: 240_000 }, () => {
       assert.equal(SetHunkDecisionResponseSchema.parse(decClear.body).decisions.length, 1); // 只剩 hunk0
       await m3Api<unknown>(handle, 'POST', `/api/plans/${p1.plan.id}/hunks/${encodeHunkId(hunk1!.hunkKey)}/decision`, { decision: 'rejected' });
 
+      // P2-1：批量接受标记服务端持久化（viaBulk），/review 返回 bulkAccepted，刷新/重进不丢失。
+      await m3Api<unknown>(handle, 'POST', `/api/plans/${p1.plan.id}/hunks/${encodeHunkId(hunk0!.hunkKey)}/decision`, { decision: 'accepted', viaBulk: true });
+      const reviewBulk = PlanReviewStateResponseSchema.parse((await m3Api<unknown>(handle, 'GET', `/api/plans/${p1.plan.id}/review`)).body);
+      assert.equal(reviewBulk.bulkAccepted, true, 'bulkAccepted must persist server-side');
+      // 撤销批量标记（个别重新接受）→ bulkAccepted 回落
+      await m3Api<unknown>(handle, 'POST', `/api/plans/${p1.plan.id}/hunks/${encodeHunkId(hunk0!.hunkKey)}/decision`, { decision: 'accepted', viaBulk: false });
+      const reviewNoBulk = PlanReviewStateResponseSchema.parse((await m3Api<unknown>(handle, 'GET', `/api/plans/${p1.plan.id}/review`)).body);
+      assert.equal(reviewNoBulk.bulkAccepted, false, 'bulkAccepted clears when no via-bulk accepted hunk remains');
+
       // 合入：跳过被拒 hunk1
       const mergeRes = await m3Api<unknown>(handle, 'POST', `/api/plans/${p1.plan.id}/merge`, { strategy: 'merge_commit', cleanupWorktrees: true });
       assert.equal(mergeRes.status, 200);

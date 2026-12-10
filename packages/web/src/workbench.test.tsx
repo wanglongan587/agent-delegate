@@ -1207,17 +1207,18 @@ describe('M0 hemostasis regressions (review F1/F3: gate scope-decoupled, honest 
   it('F3: load failure with no cached data shows error + retry + view-logs, never 「暂无」 lies', async () => {
     const dom = await createDomTestContext();
     try {
+      // M1：计划通道侧栏改为摘要（错误态在全宽审阅）；本用例验证非计划通道传统面板的加载失败态。
       await dom.render(
         createElement(FileWorkbenchViewer, {
           ...viewerBaseProps,
-          diffError: '计划对比请求失败，请重试。',
+          hasActivePlan: false,
+          diffError: '实时代码对比请求失败，请重试。',
         }),
       );
       const text = dom.container.textContent ?? '';
       assert.equal(text.includes('暂无文件变更'), false);
-      assert.equal(text.includes('暂无改动文件'), false);
-      assert.match(text, /加载失败/);
-      assert.match(text, /计划对比请求失败/);
+      assert.match(text, /加载失败|加载异常/);
+      assert.match(text, /实时代码对比请求失败/);
       const buttons = Array.from(dom.container.querySelectorAll('button')).map((b) =>
         (b.textContent ?? '').trim(),
       );
@@ -1228,17 +1229,18 @@ describe('M0 hemostasis regressions (review F1/F3: gate scope-decoupled, honest 
     }
   });
 
-  it('no-plan thread empty state is honest; plan thread without changes says so', async () => {
+  it('no-plan thread empty state is honest; plan thread without detail shows loading summary', async () => {
     const dom = await createDomTestContext();
     try {
       await dom.render(
         createElement(FileWorkbenchViewer, { ...viewerBaseProps, hasActivePlan: false }),
       );
       assert.match(dom.container.textContent ?? '', /这个线程还没有计划/);
+      // M1（#7/#13）：计划通道 detail 未到时走摘要加载态，不再回落旧面板。
       await dom.render(
         createElement(FileWorkbenchViewer, { ...viewerBaseProps, hasActivePlan: true }),
       );
-      assert.match(dom.container.textContent ?? '', /计划还没有产生文件改动/);
+      assert.match(dom.container.textContent ?? '', /正在加载计划变更/);
     } finally {
       await dom.cleanup();
     }

@@ -76,6 +76,8 @@ export interface MergeGateInput {
   readonly forceMerge: boolean;
   readonly bulkAccepted: boolean;
   readonly bulkAck: boolean;
+  /** M1 复核 P2-5：diff 被截断时无法完整审阅，禁止合入。 */
+  readonly truncated?: boolean;
 }
 
 export interface MergeGate {
@@ -119,6 +121,9 @@ export function resolveFullMergeGate(input: MergeGateInput): MergeGate {
   }
   if (input.totals.all === 0) {
     return { canMerge: false, reason: '计划没有文件改动' };
+  }
+  if (input.truncated === true) {
+    return { canMerge: false, reason: '变更内容被截断，无法完整审阅' };
   }
   if (!input.readinessKnown) {
     return { canMerge: false, reason: '冲突检测尚未完成，请刷新后重试' };

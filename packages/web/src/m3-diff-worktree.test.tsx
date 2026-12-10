@@ -937,7 +937,9 @@ describe('M3 Diff Review, File Revert/Undo, Merge/Discard Worktree & Unified Cod
         useChatStore.setState({ selectedChannelId: 'ch_wt_plan' });
         await flushMicrotasks();
       });
-      assert.equal((dom.container.textContent ?? '').includes('合入主分支'), true, 'Owning worktree channel shows 合入主分支');
+      // M1（#7/#13）：拥有计划的通道侧栏改为摘要（合入移至全宽审阅），不再渲染「合入主分支」。
+      assert.ok(dom.container.querySelector('#plan-changes-summary'), 'Owning plan channel renders summary');
+      assert.equal((dom.container.textContent ?? '').includes('合入主分支'), false, 'Plan channel sidebar no longer renders 合入主分支 (moved to full review)');
     } finally {
       await dom.cleanup();
     }

@@ -1181,7 +1181,7 @@ export class PlanService {
       if (parsed.data.decision === null) {
         this.planHunkDecisionsRepo.delete(validPlanId, hunkKey);
       } else {
-        this.planHunkDecisionsRepo.upsert(validPlanId, hunkKey, parsed.data.decision, timestamp);
+        this.planHunkDecisionsRepo.upsert(validPlanId, hunkKey, parsed.data.decision, timestamp, parsed.data.viaBulk);
       }
       const decisions = this.planHunkDecisionsRepo.listByPlan(validPlanId);
       return SetHunkDecisionResponseSchema.parse({
@@ -1225,7 +1225,12 @@ export class PlanService {
         mergeReadiness = null;
       }
     }
-    return PlanReviewStateResponseSchema.parse({ planId: validPlanId, decisions, mergeReadiness });
+    return PlanReviewStateResponseSchema.parse({
+      planId: validPlanId,
+      decisions,
+      bulkAccepted: this.planHunkDecisionsRepo.hasBulkAccepted(validPlanId),
+      mergeReadiness,
+    });
   }
 
   async mergePlan(planId: string, rawInput?: unknown): Promise<MergePlanResponse> {

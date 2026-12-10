@@ -8,6 +8,7 @@ import {
 } from '../../lib/merge-gate.js';
 import { usePlanStore } from '../../stores/plan-store.js';
 import { useReviewStore } from '../../stores/review-store.js';
+import { planStatusWord } from '../../lib/status-dict.js';
 import { ReviewFileBlock } from './ReviewFileBlock.js';
 
 const FILE_STATE_SHORT = {
@@ -58,7 +59,8 @@ export function FullReviewSurface(): ReactElement | null {
   const plan = detail?.plan;
   const delivery =
     plan?.status === 'merged' ? 'merged' : plan?.status === 'cancelled' ? 'dropped' : reviewDelivery;
-  const readOnly = delivery !== 'pending';
+  // P2-2：只有待验收计划可交互（hunk 决定/放弃）；待批准/执行中计划只读，状态词如实。
+  const readOnly = plan?.status !== 'ready_to_merge';
 
   const totals = useMemo(() => computeReviewTotals(diff?.files ?? [], decisions), [diff, decisions]);
   const verifyFailedCount = useMemo(
@@ -77,6 +79,7 @@ export function FullReviewSurface(): ReactElement | null {
     forceMerge,
     bulkAccepted,
     bulkAck,
+    truncated: diff?.truncated === true,
   });
 
   const files = diff?.files ?? [];
@@ -102,11 +105,13 @@ export function FullReviewSurface(): ReactElement | null {
   }
 
   const statusChip =
-    delivery === 'merged'
+    plan?.status === 'merged'
       ? { label: '已合入', cls: 'chip chip--add' }
-      : delivery === 'dropped'
+      : plan?.status === 'cancelled'
         ? { label: '已放弃', cls: 'chip chip--del' }
-        : { label: '待你验收', cls: 'chip chip--attend' };
+        : plan?.status === 'ready_to_merge'
+          ? { label: '待你验收', cls: 'chip chip--attend' }
+          : { label: planStatusWord(plan?.status ?? 'draft'), cls: 'chip' };
 
   function jumpToFile(path: string): void {
     const el = fileRefs.current.get(path);
@@ -156,7 +161,7 @@ export function FullReviewSurface(): ReactElement | null {
         />
         <span className="review-head-spacer" />
         {!readOnly ? (
-          <button type="button" id="btn-review-accept-all" className="btn btn-sm btn-ghost" onClick={() => { void acceptAllPending(); }}>
+          <button type="button" id="btn-review-accept-all" className="btn btn-sm btn-ghost" disabled={totals.pending === 0} onClick={() => { void acceptAllPending(); }}>
             未看的全部接受
           </button>
         ) : null}
@@ -166,6 +171,12 @@ export function FullReviewSurface(): ReactElement | null {
         <div className="form-error review-error" role="alert">
           <span>{error}</span>
           <button type="button" className="btn btn-sm" onClick={() => { void loadReview(); }}>重试</button>
+        </div>
+      ) : null}
+
+      {diff?.truncated === true ? (
+        <div className="status-banner warning review-truncated" role="alert">
+          变更内容较多，已按总预算截断部分行；无法完整审阅，暂不能合入。请缩小计划范围或查看单个文件。
         </div>
       ) : null}
 
@@ -239,9 +250,11 @@ export function FullReviewSurface(): ReactElement | null {
               </button>
               <span id="review-gate-why" className="gate-why">{gate.canMerge ? '' : `不能合入：${gate.reason}`}</span>
               <span className="review-head-spacer" />
-              <button type="button" id="btn-review-drop" className="btn btn-sm btn-danger" disabled={applying} onClick={openDropDialog}>
-                放弃这次交付
-              </button>
+              {plan?.status === 'ready_to_merge' ? (
+                <button type="button" id="btn-review-drop" className="btn btn-sm btn-danger" disabled={applying} onClick={openDropDialog}>
+                  放弃这次交付
+                </button>
+              ) : null}
             </div>
             {verifyFailedCount > 0 ? (
               <label className="review-check muted">

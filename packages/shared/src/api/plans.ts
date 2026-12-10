@@ -161,6 +161,8 @@ export type HunkDecision = z.infer<typeof HunkDecisionSchema>;
 export const SetHunkDecisionRequestSchema = z.object({
   // null = 撤销决定，回到「未看」
   decision: HunkDecisionSchema.nullable(),
+  // M1：是否经「未看的全部接受」批量写入（服务端持久化，防退出/刷新绕过批量确认道）。
+  viaBulk: z.boolean().default(false),
 });
 export type SetHunkDecisionRequest = z.infer<typeof SetHunkDecisionRequestSchema>;
 
@@ -192,6 +194,8 @@ export type PlanMergeReadiness = z.infer<typeof PlanMergeReadinessSchema>;
 export const PlanReviewStateResponseSchema = z.object({
   planId: EntityIdSchema,
   decisions: z.array(HunkDecisionEntrySchema),
+  // 是否存在经批量接受写入的已接受 hunk（服务端推导，刷新/重进不丢失）。
+  bulkAccepted: z.boolean().default(false),
   // folder/virtual 计划或工作树已回收 → null（不假装检测过）
   mergeReadiness: PlanMergeReadinessSchema.nullable(),
 });

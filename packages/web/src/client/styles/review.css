@@ -478,3 +478,16 @@ button.plan-dag-node:hover { background: var(--bg-hover); }
     to { opacity: 1; transform: translateY(0); }
   }
 }
+/* M1 复核 P2-4：逐失败子任务行动行 */
+.delivery-fail-subrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  font-size: var(--fs-code);
+}
+.delivery-fail-subtitle { color: var(--text-secondary); flex: 1; min-width: 0; }
+.review-truncated { margin: 8px 16px; }

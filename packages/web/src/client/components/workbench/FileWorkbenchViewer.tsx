@@ -866,12 +866,19 @@ export function FileWorkbenchViewer({
   }, [activeTab?.kind, normalizedFocusedPath, files]);
 
   // M1（07 §8.2 #7/#13）：计划通道的「全部更改」= 摘要 + 跳转 + DAG，不渲染 diff 行/hunk 按钮/合入按钮。
+  // P3-1：detail 未到时也走摘要分支（加载态），避免短暂回落旧面板出现第二个弱 gate 审阅面。
   if (
     hasActivePlan &&
-    activePlanDetail !== undefined &&
     workspace !== null &&
     (activeTab === null || activeTab.kind === 'all_changes')
   ) {
+    if (activePlanDetail === undefined) {
+      return (
+        <div id="plan-changes-summary" className="plan-changes-summary">
+          <div className="muted summary-empty">正在加载计划变更…</div>
+        </div>
+      );
+    }
     return (
       <PlanChangesSummary
         plan={activePlanDetail.plan}

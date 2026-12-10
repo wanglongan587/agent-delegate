@@ -234,6 +234,15 @@ async function main() {
     check('移除 #6 · 计划卡不再写「查看右侧审阅」', !planCardText.includes('查看右侧审阅'), planCardText.slice(0, 200));
     check('移除 #6 · 计划卡有「全宽审阅」入口', (await page.locator('#center-stream button', { hasText: '全宽审阅' }).count()) > 0);
 
+    // P2-2：待批准计划进全宽审阅→状态词如实（待你批准）、不暴露「放弃这次交付」。
+    await page.locator('#center-stream button', { hasText: '全宽审阅' }).first().click();
+    await page.locator('#review-full').waitFor({ timeout: 10_000 });
+    const awaitingHead = await page.locator('#review-full .review-head').innerText();
+    check('P2-2 · 待批准计划状态词如实（待你批准）', awaitingHead.includes('待你批准') && !awaitingHead.includes('待你验收'), awaitingHead.slice(0, 120));
+    check('P2-2 · 待批准计划不暴露放弃交付', (await page.locator('#btn-review-drop').count()) === 0);
+    await page.keyboard.press('Escape');
+    await page.locator('#center-pane').waitFor({ timeout: 8000 });
+
     await page.getByRole('button', { name: /批准执行计划/ }).click();
 
     let plan1 = null;
@@ -411,6 +420,24 @@ async function main() {
     check('gate · 全部满足 → 合入可用', await mergeBtn.isEnabled(), await gateWhy.innerText().catch(() => ''));
     check('最终决定 · a2=rejected（批量接受不动已拒绝）', (await hunkA2.getAttribute('data-state')) === 'rejected');
 
+    // P2-3：文件行计数与头部总计同源（排除被拒 hunk，相加===总计）。
+    const aHeadText = await page.locator('#review-full .review-file[data-path="src/a.ts"] .review-file-head').innerText();
+    check('P2-3 · a.ts 文件行排除被拒 hunk（+1 -1）', aHeadText.includes('+1') && aHeadText.includes('-1'), aHeadText);
+    const headTotals = await page.locator('#review-totals').innerText();
+    check('P2-3 · 头部总计 +2 -2（a hunk0 + b）', headTotals.includes('+2') && headTotals.includes('-2'), headTotals);
+
+    // P2-1：批量确认道不可通过退出再进入绕过（服务端持久化 bulkAccepted）。
+    await page.keyboard.press('Escape');
+    await page.locator('#center-pane').waitFor({ timeout: 8000 });
+    await page.locator('#btn-delivery-review').click();
+    await page.locator('#review-full .review-file').first().waitFor({ timeout: 15_000 });
+    const mergeBtnReenter = page.locator('#btn-review-merge');
+    check('P2-1 · 退出再进批量确认道仍在（disabled）', await mergeBtnReenter.isDisabled(), await page.locator('#review-gate-why').innerText().catch(() => ''));
+    check('P2-1 · 批量确认 checkbox 重现', (await page.locator('#review-bulk-ack').count()) === 1);
+    await page.locator('#review-bulk-ack').check();
+    await page.waitForTimeout(300);
+    check('P2-1 · 重新确认后 gate 放行', await mergeBtnReenter.isEnabled());
+
     // ── 文件评论（真实发给规划者） ─────────────────────────────────────────────
     const commentInput = page.locator('#review-full .review-file[data-path="src/a.ts"] .review-comment-input');
     await commentInput.fill('hunk-two 的改法不符合预期，下一轮请重写。');
@@ -435,6 +462,23 @@ async function main() {
     await page.setViewportSize({ width: 1440, height: 900 });
     await lintVisibleText(page, '全宽审阅');
     await lintSemanticColors(page, '全宽审阅');
+    const minFont = await page.evaluate(() => {
+      const root = document.querySelector('#review-full');
+      let min = 99;
+      let worst = '';
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      let n;
+      while ((n = walker.nextNode())) {
+        const el = n.parentElement;
+        if (!el || !(n.textContent ?? '').trim()) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) continue;
+        const fs = parseFloat(getComputedStyle(el).fontSize);
+        if (fs < min) { min = fs; worst = `${el.className}:${(n.textContent ?? '').slice(0, 20)}`; }
+      }
+      return { min, worst };
+    });
+    check('字阶 · 全宽审阅可见文本 ≥13px', minFont.min >= 13, JSON.stringify(minFont));
 
     // ── 回执式确认（07 §11.1 #4）：七栏、只说真话、数字同源 ───────────────────
     await mergeBtn.click();

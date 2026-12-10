@@ -2,6 +2,7 @@ import { AlertTriangle, CheckCircle2, Expand, RefreshCw } from 'lucide-react';
 import { type ReactElement, useEffect, useMemo } from 'react';
 import type { ExecutionPlan, PlanDetailResponse } from '@agent-delegate/shared';
 import { getSharedApiClient } from '../../stores/app-store.js';
+import { usePlanStore } from '../../stores/plan-store.js';
 import {
   computeReviewTotals,
   countVerifyFailures,
@@ -52,16 +53,17 @@ export function PlanDeliveryCard({
   const verifyFailedCount = useMemo(() => countVerifyFailures(subtasks, runs), [subtasks, runs]);
   const doneCount = subtasks.filter((s) => s.status === 'merged').length;
 
-  const failedSubtaskId = useMemo(() => {
+  const failedSubtasks = useMemo(() => {
+    const out: { id: string; title: string }[] = [];
     for (const st of subtasks) {
       if (st.status === 'merged') continue;
       const stRuns = runs.filter((r) => r.subtaskId === st.id).sort((a, b) => a.startedAt.localeCompare(b.startedAt));
       const latest = stRuns[stRuns.length - 1];
       if (latest !== undefined && latest.verifyExitCode !== null && latest.verifyExitCode !== 0) {
-        return st.id;
+        out.push({ id: st.id, title: st.title });
       }
     }
-    return subtasks[0]?.id ?? null;
+    return out;
   }, [subtasks, runs]);
 
   const conflictFiles = readiness?.conflictFiles ?? [];
@@ -76,6 +78,7 @@ export function PlanDeliveryCard({
     forceMerge,
     bulkAccepted,
     bulkAck,
+    truncated: diff?.truncated === true,
   });
 
   // 交付三态回执
@@ -138,14 +141,11 @@ export function PlanDeliveryCard({
         <span className="delivery-evidence-item"><b>验证</b> {verifyLabel}</span>
       </div>
 
-      {verifyFailedCount > 0 ? (
+      {failedSubtasks.length > 0 ? (
         <div className="delivery-fail-line" role="alert">
           <AlertTriangle size={14} strokeWidth={1.6} aria-hidden="true" />
           <span>{verifyFailedCount} 个子任务验证失败</span>
           <span className="delivery-fail-actions">
-            <button type="button" className="btn btn-sm" disabled={failedSubtaskId === null} onClick={() => failedSubtaskId !== null && onOpenSubtaskDrawer(failedSubtaskId)}>重跑验证</button>
-            <button type="button" className="btn btn-sm" disabled={failedSubtaskId === null} onClick={() => failedSubtaskId !== null && onOpenSubtaskDrawer(failedSubtaskId)}>换人重跑</button>
-            <button type="button" className="btn btn-sm btn-ghost" disabled={failedSubtaskId === null} onClick={() => failedSubtaskId !== null && onOpenSubtaskDrawer(failedSubtaskId)}>看终端</button>
             <label className="delivery-check muted">
               <input id="delivery-override-verify" type="checkbox" checked={forceMerge} onChange={(e) => setForceMerge(e.target.checked)} />
               我知道测试没过，仍要合入
@@ -153,6 +153,16 @@ export function PlanDeliveryCard({
           </span>
         </div>
       ) : null}
+      {failedSubtasks.map((st) => (
+        <div className="delivery-fail-subrow" key={st.id}>
+          <span className="delivery-fail-subtitle">{st.title}</span>
+          <span className="delivery-fail-actions">
+            <button type="button" className="btn btn-sm" onClick={() => { void usePlanStore.getState().continueSubtask(st.id); }}>重跑验证</button>
+            <button type="button" className="btn btn-sm" onClick={() => onOpenSubtaskDrawer(st.id)}>换人重跑</button>
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => onOpenSubtaskDrawer(st.id)}>看终端</button>
+          </span>
+        </div>
+      ))}
 
       {conflictFiles.length > 0 ? (
         <div className="delivery-fail-line" role="alert">

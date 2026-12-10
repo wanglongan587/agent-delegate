@@ -713,6 +713,17 @@ export const V8_PLAN_HUNK_DECISIONS_MIGRATION: SqliteMigration = {
   sql: V8_PLAN_HUNK_DECISIONS_SQL,
 };
 
+// M1 复核 P2-1：持久化「经批量接受」标记，防退出/刷新绕过批量确认道。
+export const V9_PLAN_HUNK_DECISIONS_VIA_BULK_SQL = `
+ALTER TABLE plan_hunk_decisions ADD COLUMN via_bulk INTEGER NOT NULL DEFAULT 0 CHECK (via_bulk IN (0, 1));
+`;
+
+export const V9_PLAN_HUNK_DECISIONS_VIA_BULK_MIGRATION: SqliteMigration = {
+  version: 9,
+  name: '0009_plan_hunk_decisions_via_bulk',
+  sql: V9_PLAN_HUNK_DECISIONS_VIA_BULK_SQL,
+};
+
 export const DEFAULT_MIGRATIONS: readonly SqliteMigration[] = [
   V1_INITIAL_SCHEMA_MIGRATION,
   V2_EXECUTION_PLAN_PR_FIELDS_MIGRATION,
@@ -722,6 +733,7 @@ export const DEFAULT_MIGRATIONS: readonly SqliteMigration[] = [
   V6_OPENMAUS_CHANNEL_DEFAULTS_MIGRATION,
   V7_CHANNEL_ADAPTER_OVERRIDE_MIGRATION,
   V8_PLAN_HUNK_DECISIONS_MIGRATION,
+  V9_PLAN_HUNK_DECISIONS_VIA_BULK_MIGRATION,
 ];
 
 function hasSchemaMigrationsTable(store: SqliteStoreLike): boolean {

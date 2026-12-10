@@ -50,7 +50,7 @@ export interface ReviewStore {
   closeReview(): void;
   loadReview(): Promise<void>;
   refreshReadiness(): Promise<void>;
-  setHunkDecision(hunkKey: string, decision: 'accepted' | 'rejected' | null): Promise<void>;
+  setHunkDecision(hunkKey: string, decision: 'accepted' | 'rejected' | null, viaBulk?: boolean): Promise<void>;
   acceptAllPending(): Promise<void>;
   setFileFilter(value: string): void;
   setViewMode(mode: 'unified' | 'split'): void;
@@ -175,9 +175,14 @@ export const useReviewStore = create<ReviewStore>()((set, get) => ({
       for (const d of review.decisions) {
         decisions[d.hunkKey] = d.decision;
       }
+      // P3-2：并发 prepare/loadReview 竞态——set 前校验 planId 仍相同，避免 A 的结果写进 B。
+      if (get().planId !== planId) {
+        return;
+      }
       set({
         diff,
         decisions,
+        bulkAccepted: review.bulkAccepted,
         readiness: review.mergeReadiness,
         readinessKnown: review.mergeReadiness !== null,
         delivery: deliveryFromStatus(detail.plan.status),
@@ -196,7 +201,9 @@ export const useReviewStore = create<ReviewStore>()((set, get) => ({
     if (planId === null) return;
     try {
       const review = await getSharedApiClient().getPlanReviewState(planId);
+      if (get().planId !== planId) return;
       set({
+        bulkAccepted: review.bulkAccepted,
         readiness: review.mergeReadiness,
         readinessKnown: review.mergeReadiness !== null,
       });
@@ -205,10 +212,11 @@ export const useReviewStore = create<ReviewStore>()((set, get) => ({
     }
   },
 
-  async setHunkDecision(hunkKey, decision) {
+  async setHunkDecision(hunkKey, decision, viaBulk = false) {
     const { planId, delivery } = get();
     if (planId === null || delivery !== 'pending') return;
-    const res = await getSharedApiClient().setHunkDecision(planId, hunkKey, { decision });
+    const res = await getSharedApiClient().setHunkDecision(planId, hunkKey, { decision, viaBulk });
+    if (get().planId !== planId) return;
     const next: Record<string, 'accepted' | 'rejected'> = {};
     for (const d of res.decisions) {
       next[d.hunkKey] = d.decision;
@@ -226,10 +234,11 @@ export const useReviewStore = create<ReviewStore>()((set, get) => ({
       }
     }
     for (const key of pendingKeys) {
-      await get().setHunkDecision(key, 'accepted');
+      await get().setHunkDecision(key, 'accepted', true);
     }
+    // 批量标记服务端持久化（P2-1）：刷新审阅态取回 bulkAccepted，退出/刷新不丢失。
     if (pendingKeys.length > 0) {
-      set({ bulkAccepted: true });
+      await get().refreshReadiness();
     }
   },
 

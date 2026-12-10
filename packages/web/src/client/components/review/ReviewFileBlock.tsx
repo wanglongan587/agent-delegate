@@ -1,7 +1,7 @@
 import type { DiffFileEntry } from '@agent-delegate/shared';
 import { MessageSquare } from 'lucide-react';
 import { type ReactElement, useState } from 'react';
-import { fileDecisionState, hunkDecisionState, type HunkDecisions } from '../../lib/merge-gate.js';
+import { computeReviewTotals, fileDecisionState, hunkDecisionState, type HunkDecisions } from '../../lib/merge-gate.js';
 import { ReviewDiffLines } from './ReviewDiffLines.js';
 
 export interface ReviewFileBlockProps {
@@ -32,6 +32,8 @@ export function ReviewFileBlock({
 }: ReviewFileBlockProps): ReactElement {
   const [commentDraft, setCommentDraft] = useState('');
   const fileState = fileDecisionState(file, decisions);
+  // P2-3：文件行计数与头部总计同源（只统计未拒绝 hunk，相加===总计）。
+  const fileTotals = computeReviewTotals([file], decisions);
   const chipClass =
     fileState === 'accepted' ? 'chip chip--add' : fileState === 'rejected' ? 'chip chip--del' : 'chip';
 
@@ -52,8 +54,8 @@ export function ReviewFileBlock({
     <div className="review-file" data-path={file.filePath} data-state={fileState}>
       <div className="review-file-head">
         <span className="review-file-path mono" title={file.filePath}>{file.filePath}</span>
-        <span className="diff-stat-add">+{file.additions}</span>
-        <span className="diff-stat-del">-{file.deletions}</span>
+        <span className="diff-stat-add">+{fileTotals.add}</span>
+        <span className="diff-stat-del">-{fileTotals.del}</span>
         <span className={chipClass}>{FILE_STATE_LABEL[fileState]}</span>
       </div>
 
