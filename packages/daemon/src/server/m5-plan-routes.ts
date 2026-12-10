@@ -18,11 +18,14 @@ import {
   PauseSubtaskRequestSchema,
   PlanDetailResponseSchema,
   PlanDiffResponseSchema,
+  PlanReviewStateResponseSchema,
   PlanStateMutationResponseSchema,
   ReassignSubtaskRequestSchema,
   ResumePlanRequestSchema,
+  SetHunkDecisionResponseSchema,
   SubtaskLogsResponseSchema,
   SubtaskMutationResponseSchema,
+  decodeHunkId,
 } from '@agent-delegate/shared';
 import type { z } from 'zod/v4';
 import { StateRootSecurityError } from '../config/index.js';
@@ -53,6 +56,8 @@ export interface M5PlanRouteDeps {
     | 'reassignSubtask'
     | 'getSubtaskDiff'
     | 'getSubtaskLogs'
+    | 'setHunkDecision'
+    | 'getPlanReviewState'
   >;
   readonly defaultBodyMaxBytes?: number;
   readonly smallBodyMaxBytes?: number;
@@ -289,6 +294,42 @@ export function createM5PlanRoutes(deps: M5PlanRouteDeps): readonly DaemonRouteD
         );
         const result = await deps.plans.mergePlan(planId, body);
         ctx.sendJson(200, MergePlanResponseSchema.parse(result));
+      }),
+    },
+    {
+      // M1（07 §7）：hunk 级接受/拒绝决定（语义 = 合入时跳过）。hunkId = encodeURIComponent(hunkKey)。
+      method: 'POST',
+      path: '/api/plans/:id/hunks/:hunkId/decision',
+      auth: 'daemon_bearer',
+      handler: wrapHandler(async (ctx) => {
+        const planId = requireParamId(ctx, 'id', 'plan id');
+        const hunkId = ctx.params['hunkId'] ?? '';
+        if (hunkId.trim().length === 0) {
+          throw new HttpRequestError(400, 'VALIDATION_ERROR', 'hunkId is required.');
+        }
+        let hunkKey: string;
+        try {
+          hunkKey = decodeHunkId(hunkId);
+        } catch {
+          throw new HttpRequestError(400, 'VALIDATION_ERROR', 'hunkId is not a valid base64url token.');
+        }
+        if (hunkKey.trim().length === 0) {
+          throw new HttpRequestError(400, 'VALIDATION_ERROR', 'hunkId decodes to an empty hunkKey.');
+        }
+        const body = await ctx.readJsonBody<unknown>({ allowEmpty: true, maxBytes: smallMaxBytes });
+        const result = await deps.plans.setHunkDecision(planId, hunkKey, body ?? {});
+        ctx.sendJson(200, SetHunkDecisionResponseSchema.parse(result));
+      }),
+    },
+    {
+      // M1（07 §7）：计划审阅态 = hunk 决定 + 合入前置检测（mainAhead / conflictFiles）。
+      method: 'GET',
+      path: '/api/plans/:id/review',
+      auth: 'daemon_bearer',
+      handler: wrapHandler(async (ctx) => {
+        const planId = requireParamId(ctx, 'id', 'plan id');
+        const result = await deps.plans.getPlanReviewState(planId);
+        ctx.sendJson(200, PlanReviewStateResponseSchema.parse(result));
       }),
     },
     {

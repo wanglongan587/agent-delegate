@@ -77,7 +77,8 @@ export type WorktreeManagerErrorCode =
   | 'GIT_COMMAND_FAILED'
   | 'GIT_NOT_INSTALLED'
   | 'ALREADY_GIT_REPO'
-  | 'SNAPSHOT_NOT_FOUND';
+  | 'SNAPSHOT_NOT_FOUND'
+  | 'HUNK_SKIP_APPLY_FAILED';
 
 export class WorktreeManagerError extends Error {
   readonly statusCode: number;
@@ -273,6 +274,10 @@ export interface MergeIntegrationToTargetInput {
   readonly strategy?: MergeStrategy;
   readonly commitMessage?: string;
   readonly cleanupWorktrees?: boolean;
+  // M1：合入时跳过被拒 hunk 后的 delivery commit（在 integration head 上 reverse-apply 被拒 hunk）。
+  readonly deliveryHeadSha?: string;
+  // M1：存在被拒 hunk 时保留集成工作树。
+  readonly retainIntegrationWorktree?: boolean;
 }
 
 export interface MergeIntegrationToTargetResult {
@@ -336,6 +341,8 @@ export interface CleanupPlanWorktreesInput {
     readonly subtaskWorktreePath: string;
     readonly subtaskBranch: string;
   }>;
+  // M1：存在被拒 hunk 时保留集成工作树（被拒改动仍在工作树，下一轮可再处理）。
+  readonly retainIntegrationWorktree?: boolean;
 }
 
 export interface CleanupWorktreesResult {
@@ -3508,6 +3515,8 @@ export class WorktreeManager {
       }
 
       let mergedCommit: string;
+      // M1：deliveryHeadSha（跳过被拒 hunk 后的 commit）优先于 integration head 作为合入源。
+      const mergeSourceSha = input.deliveryHeadSha ?? integrationHeadSha;
       if (
         input.dirtySnapshotCommit !== undefined &&
         input.dirtySnapshotCommit !== null &&
@@ -3548,7 +3557,7 @@ export class WorktreeManager {
             ...FALLBACK_GIT_IDENTITY_ARGS,
             'merge',
             '--no-ff',
-            integrationHeadSha,
+            mergeSourceSha,
             '-m',
             mergeMsg,
           ]);
@@ -3569,7 +3578,7 @@ export class WorktreeManager {
           const squashRes = await this.execGit(repoState.gitTopLevel, [
             'merge',
             '--squash',
-            integrationHeadSha,
+            mergeSourceSha,
           ]);
           if (!squashRes.ok) {
             const conflictFiles = await this.collectConflictFiles(repoState.gitTopLevel);
@@ -3601,7 +3610,7 @@ export class WorktreeManager {
           const ffRes = await this.execGit(repoState.gitTopLevel, [
             'merge',
             '--ff-only',
-            integrationHeadSha,
+            mergeSourceSha,
           ]);
           if (!ffRes.ok) {
             const conflictDetails = [ffRes.stderr.trim(), ffRes.stdout.trim()]
@@ -3628,6 +3637,7 @@ export class WorktreeManager {
           repoPath: repoState.gitTopLevel,
           integrationWorktreePath: input.integrationWorktreePath,
           integrationBranch,
+          ...(input.retainIntegrationWorktree === true ? { retainIntegrationWorktree: true } : {}),
         });
         cleanedWorktreePaths = cleanup.cleanedWorktreePaths;
       }
@@ -3638,6 +3648,110 @@ export class WorktreeManager {
         cleanedWorktreePaths,
       };
     });
+  }
+
+  /**
+   * M1（07 §7 冲突前置检测）：不触碰工作树，检测 main 是否前进以及与 main 的冲突文件。
+   * 用 `git merge-tree --write-tree`（git ≥ 2.38）；不支持时 conflictCheckSupported=false（前端不得声称「无冲突」）。
+   */
+  async getMergeReadiness(input: {
+    readonly planId: string;
+    readonly repoPath: string;
+    readonly targetBranch: string;
+    readonly integrationBranch: string;
+    readonly integrationWorktreePath?: string | null;
+  }): Promise<{ mainAhead: number; conflictFiles: string[]; conflictCheckSupported: boolean }> {
+    const validPlanId = validateSafeEntityId(input.planId, 'planId');
+    const targetBranch = validateGitBranchName(input.targetBranch, 'targetBranch', 'INVALID_TARGET_BRANCH');
+    const integrationBranch = validateGitBranchName(input.integrationBranch, 'integrationBranch', 'INVALID_PATH');
+    const validRepoDir = assertExistingDirectory(input.repoPath, 'NOT_GIT_BOUND', 'Repository path');
+    const topLevel = path.resolve(
+      (await this.execGitOrThrow(validRepoDir, ['rev-parse', '--show-toplevel'])).trim(),
+    );
+    const integrationRef = `refs/delegate/plans/${validPlanId}/integration`;
+    const integrationHeadSha = await this.resolvePlanRefOrHead(topLevel, input.integrationWorktreePath, [
+      integrationRef,
+      `refs/heads/${integrationBranch}`,
+    ]);
+    if (integrationHeadSha === null) {
+      throw new WorktreeManagerError(
+        400,
+        'GIT_COMMAND_FAILED',
+        `Integration ref "${integrationBranch}" does not exist for plan "${validPlanId}".`,
+        { planId: validPlanId, integrationBranch },
+      );
+    }
+
+    const aheadRes = await this.execGit(topLevel, ['rev-list', '--count', `${integrationHeadSha}..${targetBranch}`]);
+    const mainAhead = aheadRes.ok ? Number.parseInt(aheadRes.stdout.trim(), 10) || 0 : 0;
+
+    const mtRes = await this.execGit(topLevel, [
+      'merge-tree', '--write-tree', '--name-only', targetBranch, integrationHeadSha,
+    ]);
+    let conflictCheckSupported = true;
+    let conflictFiles: string[] = [];
+    if (mtRes.ok) {
+      conflictFiles = [];
+    } else if (mtRes.exitCode === 1) {
+      // 输出：首行 tree OID，随后冲突文件名（--name-only），空行后为信息性消息。
+      const rawLines = mtRes.stdout.split(/\r?\n/);
+      const names: string[] = [];
+      for (let i = 1; i < rawLines.length; i += 1) {
+        const t = rawLines[i]!.trim();
+        if (t.length === 0) break;
+        names.push(t);
+      }
+      conflictFiles = names;
+    } else {
+      conflictCheckSupported = false;
+    }
+    return { mainAhead, conflictFiles, conflictCheckSupported };
+  }
+
+  /**
+   * M1（07 §7 hunk 跳过）：在 integration head 上建临时 detached worktree，reverse-apply 被拒 hunk 补丁，
+   * 生成 delivery commit。集成工作树本身不被触碰（被拒 hunk 仍留在原工作树）。
+   */
+  async buildDeliveryCommitWithSkippedHunks(input: {
+    readonly planId: string;
+    readonly repoPath: string;
+    readonly integrationHeadSha: string;
+    readonly patchText: string;
+    readonly commitMessage?: string;
+  }): Promise<{ deliveryHeadSha: string }> {
+    const validPlanId = validateSafeEntityId(input.planId, 'planId');
+    const validRepoDir = assertExistingDirectory(input.repoPath, 'NOT_GIT_BOUND', 'Repository path');
+    const topLevel = path.resolve(
+      (await this.execGitOrThrow(validRepoDir, ['rev-parse', '--show-toplevel'])).trim(),
+    );
+    fs.mkdirSync(this.statePaths.worktreesDir, { recursive: true });
+    const tmpDir = path.join(this.statePaths.worktreesDir, `.tmp-delivery-${validPlanId}-${crypto.randomUUID()}`);
+    const patchFile = path.join(this.statePaths.worktreesDir, `.tmp-delivery-patch-${crypto.randomUUID()}.patch`);
+    await this.execGitOrThrow(topLevel, ['worktree', 'add', '--detach', tmpDir, input.integrationHeadSha]);
+    try {
+      fs.writeFileSync(patchFile, input.patchText, 'utf8');
+      const applyRes = await this.execGit(tmpDir, ['apply', '--reverse', '--whitespace=nowarn', patchFile]);
+      if (!applyRes.ok) {
+        throw new WorktreeManagerError(
+          409,
+          'HUNK_SKIP_APPLY_FAILED',
+          `Failed to reverse-apply rejected hunks: ${applyRes.stderr.trim() || applyRes.stdout.trim()}`,
+          { planId: validPlanId, stderr: applyRes.stderr.trim() },
+        );
+      }
+      await this.execGitOrThrow(tmpDir, [...FALLBACK_GIT_IDENTITY_ARGS, 'add', '-A']);
+      const msg = input.commitMessage ?? `delivery(plan): skip rejected hunks for ${validPlanId}`;
+      await this.execGitOrThrow(tmpDir, [...FALLBACK_GIT_IDENTITY_ARGS, 'commit', '-m', msg]);
+      const sha = (await this.execGitOrThrow(tmpDir, ['rev-parse', '--verify', 'HEAD'])).trim();
+      return { deliveryHeadSha: sha };
+    } finally {
+      await this.execGit(topLevel, ['worktree', 'remove', '--force', tmpDir]);
+      try {
+        fs.rmSync(patchFile, { force: true });
+      } catch {
+        // best-effort
+      }
+    }
   }
 
   private async runPrCommandDefault(invocation: PrCommandInvocation): Promise<PrCommandResult> {
@@ -4030,30 +4144,35 @@ export class WorktreeManager {
     this.deletePlanUntrackedBaselines(validPlanId);
     this.pruneEmptyPlanSubtaskDir(validPlanId);
 
-    const removedIntegration = await this.removeWorktreeAndBranchBestEffort(
-      validRepoDir,
-      integrationWorktreePath,
-      integrationBranch,
-    );
+    const removedIntegration = input.retainIntegrationWorktree === true
+      ? false
+      : await this.removeWorktreeAndBranchBestEffort(
+          validRepoDir,
+          integrationWorktreePath,
+          integrationBranch,
+        );
     if (removedIntegration) {
       cleanedSet.add(integrationWorktreePath);
     }
 
     // Delete all internal `refs/delegate/plans/<planId>/*` refs and any temporary `delegate/<planId>` PR branch.
-    const delegateRefsRes = await this.execGit(validRepoDir, [
-      'for-each-ref',
-      '--format=%(refname)',
-      `refs/delegate/plans/${validPlanId}/`,
-    ]);
-    if (delegateRefsRes.ok) {
-      for (const refLine of delegateRefsRes.stdout.split(/\r?\n/)) {
-        const trimmed = refLine.trim();
-        if (trimmed.length > 0) {
-          await this.execGit(validRepoDir, ['update-ref', '-d', trimmed]);
+    // M1：保留集成工作树时，其 branch/ref 必须一并保留（工作树仍需指向它们）。
+    if (input.retainIntegrationWorktree !== true) {
+      const delegateRefsRes = await this.execGit(validRepoDir, [
+        'for-each-ref',
+        '--format=%(refname)',
+        `refs/delegate/plans/${validPlanId}/`,
+      ]);
+      if (delegateRefsRes.ok) {
+        for (const refLine of delegateRefsRes.stdout.split(/\r?\n/)) {
+          const trimmed = refLine.trim();
+          if (trimmed.length > 0) {
+            await this.execGit(validRepoDir, ['update-ref', '-d', trimmed]);
+          }
         }
       }
+      await this.execGit(validRepoDir, ['branch', '-D', `delegate/${validPlanId}`]);
     }
-    await this.execGit(validRepoDir, ['branch', '-D', `delegate/${validPlanId}`]);
 
     await this.execGit(validRepoDir, ['worktree', 'prune']);
 

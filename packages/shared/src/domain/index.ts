@@ -7,3 +7,4 @@ export * from './plans.js';
 export * from './permissions.js';
 export * from './process-run.js';
 export * from './diff.js';
+export * from './plan-diff-parse.js';

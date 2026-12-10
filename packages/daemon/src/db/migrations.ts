@@ -695,6 +695,24 @@ export const V7_CHANNEL_ADAPTER_OVERRIDE_MIGRATION: SqliteMigration = {
   sql: V7_CHANNEL_ADAPTER_OVERRIDE_SQL,
 };
 
+// M1 验收台（07-FINAL-DESIGN §7）：hunk 级接受/拒绝决定持久化。
+// 语义 = 合入时跳过（被拒 hunk 仍留在集成工作树，不丢弃）。
+export const V8_PLAN_HUNK_DECISIONS_SQL = `
+CREATE TABLE plan_hunk_decisions (
+  plan_id TEXT NOT NULL REFERENCES execution_plans(id) ON DELETE CASCADE,
+  hunk_key TEXT NOT NULL CHECK (length(trim(hunk_key)) > 0),
+  decision TEXT NOT NULL CHECK (decision IN ('accepted', 'rejected')),
+  updated_at TEXT NOT NULL CHECK (length(trim(updated_at)) > 0),
+  PRIMARY KEY (plan_id, hunk_key)
+);
+`;
+
+export const V8_PLAN_HUNK_DECISIONS_MIGRATION: SqliteMigration = {
+  version: 8,
+  name: '0008_plan_hunk_decisions',
+  sql: V8_PLAN_HUNK_DECISIONS_SQL,
+};
+
 export const DEFAULT_MIGRATIONS: readonly SqliteMigration[] = [
   V1_INITIAL_SCHEMA_MIGRATION,
   V2_EXECUTION_PLAN_PR_FIELDS_MIGRATION,
@@ -703,6 +721,7 @@ export const DEFAULT_MIGRATIONS: readonly SqliteMigration[] = [
   V5_SKILLS_ENABLED_MIGRATION,
   V6_OPENMAUS_CHANNEL_DEFAULTS_MIGRATION,
   V7_CHANNEL_ADAPTER_OVERRIDE_MIGRATION,
+  V8_PLAN_HUNK_DECISIONS_MIGRATION,
 ];
 
 function hasSchemaMigrationsTable(store: SqliteStoreLike): boolean {

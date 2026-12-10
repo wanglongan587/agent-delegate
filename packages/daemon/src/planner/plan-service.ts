@@ -46,6 +46,15 @@ import {
   SubtaskWorktreeSchema,
   type Workspace,
   type WorktreeStatus,
+  type HunkDecision,
+  HunkDecisionSchema,
+  type PlanReviewStateResponse,
+  PlanReviewStateResponseSchema,
+  type SetHunkDecisionResponse,
+  SetHunkDecisionResponseSchema,
+  SetHunkDecisionRequestSchema,
+  extractRejectedHunksPatch,
+  parsePlanDiffToScopedDiff,
 } from '@agent-delegate/shared';
 import type { EventBus } from '../bus/event-bus.js';
 import type { ChannelsRepository, MessagesRepository } from '../db/repositories/channels.js';
@@ -57,6 +66,7 @@ import type {
 import type { RosterAgentsRepository } from '../db/repositories/roster-agents.js';
 import type { SkillsIndexRepository } from '../db/repositories/skills-index.js';
 import type { WorkspacesRepository } from '../db/repositories/workspaces.js';
+import { PlanHunkDecisionsRepository } from '../db/repositories/plan-hunk-decisions.js';
 import type { SqliteStoreLike } from '../db/row-normalizer.js';
 import { DaemonServiceError } from '../services/service-errors.js';
 import {
@@ -117,6 +127,7 @@ export class PlanService {
   private readonly worktreeSnapshotService: WorktreeSnapshotService | undefined;
   private readonly orchestrator: DagOrchestrator;
   private readonly now: () => string;
+  private readonly planHunkDecisionsRepo: PlanHunkDecisionsRepository;
   private readonly planLocks = new Map<string, Promise<void>>();
 
   constructor(options: PlanServiceOptions) {
@@ -134,6 +145,7 @@ export class PlanService {
     this.worktreeSnapshotService = options.worktreeSnapshotService;
     this.orchestrator = options.orchestrator;
     this.now = options.now ?? (() => new Date().toISOString());
+    this.planHunkDecisionsRepo = new PlanHunkDecisionsRepository(options.store);
   }
 
   private async withPlanLock<T>(planId: string, fn: () => Promise<T>): Promise<T> {
@@ -1126,6 +1138,96 @@ export class PlanService {
     }
   }
 
+  /**
+   * M1（07 §7）：hunk 级接受/拒绝决定。语义 = 合入时跳过（被拒 hunk 仍留集成工作树）。
+   * 仅 ready_to_merge 可写；键必须存在于当前计划 diff（否则 404）。
+   */
+  async setHunkDecision(
+    planId: string,
+    hunkKey: string,
+    rawInput?: unknown,
+  ): Promise<SetHunkDecisionResponse> {
+    const validPlanId = this.parseEntityId(planId, 'plan');
+    if (typeof hunkKey !== 'string' || hunkKey.trim().length === 0) {
+      throw new DaemonServiceError(400, 'INVALID_BODY', 'hunkKey must be a non-empty string.');
+    }
+    const parsed = SetHunkDecisionRequestSchema.safeParse(rawInput ?? {});
+    if (!parsed.success) {
+      throw new DaemonServiceError(400, 'INVALID_BODY', 'Invalid hunk decision request.', {
+        details: parsed.error.issues,
+      });
+    }
+    return this.withPlanLock(validPlanId, async () => {
+      const plan = this.requirePlan(validPlanId);
+      if (plan.status !== 'ready_to_merge') {
+        throw new DaemonServiceError(
+          409,
+          'INVALID_PLAN_STATUS',
+          `Hunk decisions can only be made while plan "${plan.id}" is "ready_to_merge" (current: "${plan.status}").`,
+        );
+      }
+      const diff = await this.getPlanDiff(validPlanId, { statOnly: false });
+      const scoped = parsePlanDiffToScopedDiff(plan.workspaceId, 'git', 'all_plan', diff);
+      const exists = scoped.files.some((f) => f.hunks.some((h) => h.hunkKey === hunkKey));
+      if (!exists) {
+        throw new DaemonServiceError(
+          404,
+          'HUNK_NOT_FOUND',
+          `Hunk "${hunkKey}" does not exist in the current plan diff.`,
+          { details: { planId: validPlanId, hunkKey } },
+        );
+      }
+      const timestamp = this.now();
+      if (parsed.data.decision === null) {
+        this.planHunkDecisionsRepo.delete(validPlanId, hunkKey);
+      } else {
+        this.planHunkDecisionsRepo.upsert(validPlanId, hunkKey, parsed.data.decision, timestamp);
+      }
+      const decisions = this.planHunkDecisionsRepo.listByPlan(validPlanId);
+      return SetHunkDecisionResponseSchema.parse({
+        planId: validPlanId,
+        hunkKey,
+        decision: parsed.data.decision,
+        decisions,
+      });
+    });
+  }
+
+  /** M1（07 §7）：计划审阅态 = hunk 决定 + 合入前置检测（mainAhead / conflictFiles）。 */
+  async getPlanReviewState(planId: string): Promise<PlanReviewStateResponse> {
+    const validPlanId = this.parseEntityId(planId, 'plan');
+    const plan = this.requirePlan(validPlanId);
+    const decisions = this.planHunkDecisionsRepo.listByPlan(validPlanId);
+    const workspace = this.workspacesRepo.findById(plan.workspaceId);
+    const isGitPlan =
+      workspace?.repoPath != null &&
+      plan.integrationBranch !== null &&
+      plan.targetBranch !== null &&
+      plan.integrationWorktreePath !== null &&
+      fs.existsSync(plan.integrationWorktreePath);
+    let mergeReadiness: PlanReviewStateResponse['mergeReadiness'] = null;
+    if (isGitPlan) {
+      try {
+        const readiness = await this.worktreeManager.getMergeReadiness({
+          planId: validPlanId,
+          repoPath: workspace!.repoPath!,
+          targetBranch: plan.targetBranch!,
+          integrationBranch: plan.integrationBranch!,
+          integrationWorktreePath: plan.integrationWorktreePath,
+        });
+        mergeReadiness = {
+          mainAhead: readiness.mainAhead,
+          conflictFiles: [...readiness.conflictFiles],
+          conflictCheckSupported: readiness.conflictCheckSupported,
+          checkedAt: this.now(),
+        };
+      } catch {
+        mergeReadiness = null;
+      }
+    }
+    return PlanReviewStateResponseSchema.parse({ planId: validPlanId, decisions, mergeReadiness });
+  }
+
   async mergePlan(planId: string, rawInput?: unknown): Promise<MergePlanResponse> {
     const validPlanId = this.parseEntityId(planId, 'plan');
     let body: { strategy: 'squash' | 'merge_commit' | 'ff_only'; commitMessage?: string; cleanupWorktrees: boolean } = {
@@ -1234,6 +1336,68 @@ export class PlanService {
         );
       }
 
+      // M1（07 §7）：合入时跳过被拒 hunk。被拒 hunk 仍留在集成工作树（不丢弃）。
+      const rejectedDecisions = this.planHunkDecisionsRepo
+        .listByPlan(plan.id)
+        .filter((d) => d.decision === 'rejected');
+      let deliveryHeadSha: string | undefined;
+      let skippedHunkCount = 0;
+      let retainIntegrationWorktree = false;
+      if (rejectedDecisions.length > 0) {
+        if (body.strategy !== 'merge_commit' || plan.dirtySnapshotCommit !== null) {
+          throw new DaemonServiceError(
+            409,
+            'HUNK_SKIP_UNSUPPORTED',
+            'Skipping rejected hunks is only supported for merge_commit on a clean_head baseline.',
+            { details: { strategy: body.strategy, dirtySnapshot: plan.dirtySnapshotCommit !== null } },
+          );
+        }
+        const diff = await this.getPlanDiff(plan.id, { statOnly: false });
+        const scoped = parsePlanDiffToScopedDiff(plan.workspaceId, 'git', 'all_plan', diff);
+        const allKeys = new Set(scoped.files.flatMap((f) => f.hunks.map((h) => h.hunkKey)));
+        const orphaned = rejectedDecisions.filter((d) => !allKeys.has(d.hunkKey));
+        if (orphaned.length > 0) {
+          throw new DaemonServiceError(
+            409,
+            'HUNK_DECISION_ORPHANED',
+            `Rejected hunk decisions no longer match the current diff (${orphaned.map((o) => o.hunkKey).join(', ')}). Re-review before merging.`,
+            { details: { orphanedHunkKeys: orphaned.map((o) => o.hunkKey) } },
+          );
+        }
+        const patchText = extractRejectedHunksPatch(
+          diff.unifiedDiff ?? '',
+          new Set(rejectedDecisions.map((d) => d.hunkKey)),
+        );
+        if (patchText.trim().length === 0) {
+          throw new DaemonServiceError(
+            409,
+            'HUNK_DECISION_ORPHANED',
+            'Rejected hunks could not be extracted from the current diff. Re-review before merging.',
+          );
+        }
+        const integrationHeadSha = await this.worktreeManager.resolvePlanRefOrHead(
+          workspace.repoPath,
+          plan.integrationWorktreePath,
+          [`refs/delegate/plans/${plan.id}/integration`, `refs/heads/${plan.integrationBranch}`],
+        );
+        if (integrationHeadSha === null) {
+          throw new DaemonServiceError(
+            409,
+            'WORKTREE_NOT_INITIALIZED',
+            `Cannot resolve integration head for plan "${plan.id}".`,
+          );
+        }
+        const delivery = await this.worktreeManager.buildDeliveryCommitWithSkippedHunks({
+          planId: plan.id,
+          repoPath: workspace.repoPath,
+          integrationHeadSha,
+          patchText,
+        });
+        deliveryHeadSha = delivery.deliveryHeadSha;
+        skippedHunkCount = rejectedDecisions.length;
+        retainIntegrationWorktree = true;
+      }
+
       let mergeRes: Awaited<ReturnType<WorktreeManager['mergeIntegrationToTarget']>>;
       try {
         mergeRes = await this.worktreeManager.mergeIntegrationToTarget({
@@ -1246,6 +1410,8 @@ export class PlanService {
           strategy: body.strategy,
           ...(body.commitMessage !== undefined ? { commitMessage: body.commitMessage } : {}),
           cleanupWorktrees: body.cleanupWorktrees,
+          ...(deliveryHeadSha !== undefined ? { deliveryHeadSha } : {}),
+          ...(retainIntegrationWorktree ? { retainIntegrationWorktree: true } : {}),
         });
       } catch (err) {
         rethrowWorktreeError(err);
@@ -1256,7 +1422,7 @@ export class PlanService {
       }
 
       if (this.worktreeSnapshotService !== undefined) {
-        if (body.cleanupWorktrees) {
+        if (body.cleanupWorktrees && !retainIntegrationWorktree) {
           this.worktreeSnapshotService.markPlanWorktreesState(plan.workspaceId, plan.id, 'merged');
         } else {
           await this.worktreeSnapshotService.enforceRollingRetentionLimit(
@@ -1337,6 +1503,8 @@ export class PlanService {
         mergedCommit: mergeRes.mergedCommit,
         targetBranch: mergeRes.targetBranch,
         cleanedWorktreePaths: [...mergeRes.cleanedWorktreePaths],
+        skippedHunkCount,
+        retainedIntegrationWorktreePath: retainIntegrationWorktree ? plan.integrationWorktreePath : null,
       });
     });
   }

@@ -10,6 +10,7 @@ import {
 } from '../domain/plans.js';
 import {
   EntityIdSchema,
+  IsoDateTimeSchema,
   IsoTimestampSchema,
   NonEmptyStringSchema,
   NonNegativeSafeIntSchema,
@@ -151,6 +152,51 @@ export const MERGE_STRATEGIES = ['squash', 'merge_commit', 'ff_only'] as const;
 export const MergeStrategySchema = z.enum(MERGE_STRATEGIES);
 export type MergeStrategy = z.infer<typeof MergeStrategySchema>;
 
+// ── M1 验收台契约（07-FINAL-DESIGN §7 hunk 决定 / 合入语义 / 冲突前置检测） ─────────────
+// hunk 级接受/拒绝：语义 = 合入时跳过（被拒 hunk 仍留在集成工作树，不丢弃）。
+export const HUNK_DECISIONS = ['accepted', 'rejected'] as const;
+export const HunkDecisionSchema = z.enum(HUNK_DECISIONS);
+export type HunkDecision = z.infer<typeof HunkDecisionSchema>;
+
+export const SetHunkDecisionRequestSchema = z.object({
+  // null = 撤销决定，回到「未看」
+  decision: HunkDecisionSchema.nullable(),
+});
+export type SetHunkDecisionRequest = z.infer<typeof SetHunkDecisionRequestSchema>;
+
+export const HunkDecisionEntrySchema = z.object({
+  hunkKey: NonEmptyStringSchema,
+  decision: HunkDecisionSchema,
+  updatedAt: IsoDateTimeSchema,
+});
+export type HunkDecisionEntry = z.infer<typeof HunkDecisionEntrySchema>;
+
+export const SetHunkDecisionResponseSchema = z.object({
+  planId: EntityIdSchema,
+  hunkKey: NonEmptyStringSchema,
+  decision: HunkDecisionSchema.nullable(),
+  decisions: z.array(HunkDecisionEntrySchema),
+});
+export type SetHunkDecisionResponse = z.infer<typeof SetHunkDecisionResponseSchema>;
+
+// 合入前置检测：main 是否前进 / 与 main 的冲突文件（git merge-tree，不触碰工作树）。
+// conflictCheckSupported=false 时前端不得声称「无冲突」。
+export const PlanMergeReadinessSchema = z.object({
+  mainAhead: NonNegativeSafeIntSchema,
+  conflictFiles: z.array(NonEmptyStringSchema),
+  conflictCheckSupported: z.boolean(),
+  checkedAt: IsoDateTimeSchema,
+});
+export type PlanMergeReadiness = z.infer<typeof PlanMergeReadinessSchema>;
+
+export const PlanReviewStateResponseSchema = z.object({
+  planId: EntityIdSchema,
+  decisions: z.array(HunkDecisionEntrySchema),
+  // folder/virtual 计划或工作树已回收 → null（不假装检测过）
+  mergeReadiness: PlanMergeReadinessSchema.nullable(),
+});
+export type PlanReviewStateResponse = z.infer<typeof PlanReviewStateResponseSchema>;
+
 export const MergePlanRequestSchema = z.object({
   strategy: MergeStrategySchema.default('merge_commit'),
   commitMessage: NonEmptyStringSchema.optional(),
@@ -164,6 +210,10 @@ export const MergePlanResponseSchema = z.object({
   mergedCommit: NonEmptyStringSchema,
   targetBranch: NonEmptyStringSchema,
   cleanedWorktreePaths: z.array(NonEmptyStringSchema),
+  // M1 增量（可选默认，向后兼容）：合入时跳过的被拒 hunk 数；
+  // 存在被拒 hunk 时集成工作树保留（被拒改动仍在工作树，下一轮可再处理）。
+  skippedHunkCount: NonNegativeSafeIntSchema.default(0),
+  retainedIntegrationWorktreePath: NonEmptyStringSchema.nullable().default(null),
 });
 export type MergePlanResponse = z.infer<typeof MergePlanResponseSchema>;
 
