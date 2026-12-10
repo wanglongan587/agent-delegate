@@ -21,7 +21,8 @@ export const INTERNAL_KIND_LABELS: Readonly<Record<InternalTextKind, string>> = 
 
 const MCP_RECEIPT_RE = /Planner MCP\s+(phase complete|turn acknowledged)/i;
 const PLAN_RECEIPT_RE = /^#{0,2}\s*Proposed Execution Plan:/im;
-const PERMISSION_RECEIPT_RE = /(Approved|Denied)\s*\([^)]*\)/;
+const PERMISSION_RECEIPT_RE =
+  /\b(Approved|Denied)\s*\((allow_once|allow_session|deny|once|always|accept|decline|reject)\b[^)]*\)/;
 const ROUTER_MARKER_RE = /^\[rebuttal:[^\]]+\]/;
 
 function isBareJson(trimmed: string): boolean {

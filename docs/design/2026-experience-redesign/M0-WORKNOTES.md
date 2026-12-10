@@ -135,3 +135,10 @@
 - N3：dock 同文去重；P2 基线对照日志冻结（临时恢复 4 个基线文件重跑，跑完立即恢复，
   非产品 revert）；a2 超时形状与 E2E 负断言恒真两项登记在台账（已有缓解）。
 - 修复后：web 126/126；M0 E2E 37/37（evidence/m0-green6/）；daemon/shared diff 仍 0 字节。
+
+### 三轮复核与 N4/N5 处置（最终）
+- 三轮结论：N1/N2/N3 关闭，无新回归；新登记 N4（权限正则英文 prose 误收口面）/N5（trim 不对称）。
+- N4：正则收窄为真实决策 token + 英文负例 ×2；N5：trim 对称比较。
+- 最终：web 126/126；M0 E2E 37/37（evidence/m0-green7/）；browser-smoke PASS；
+  daemon/shared 零改动。P0/P1 清零；余下登记项（a2 超时形状、E2E 负断言恒真已有单测缓解、
+  路由标记锚定留 M1）均在台账在案、不阻塞。

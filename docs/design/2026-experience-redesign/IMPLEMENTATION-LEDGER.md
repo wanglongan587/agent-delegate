@@ -117,6 +117,7 @@
 | evidence/m0-mutation-a2/b2/c2/ + 同名 -runner.log | 复核 F7 补强：三处变异重跑，**完整 runner 日志冻结**（超时/断言失败原文可查） |
 | evidence/m0-baseline-checks/ | daemon-shared-diff.txt / -round2.txt（0 字节 = 零后端改动）；w2-09-baseline.log / file-workbench-baseline.log / m3-changedfilesstrip-baseline.log（基线即红的冻结产物） |
 | evidence/m0-green6/ | N1/N2/N3 修复后绿：37/37 |
+| evidence/m0-green7/ | N4/N5 修复后绿：37/37（最终） |
 | evidence/m0-visual/ | 视觉走查：明暗 × 关键状态 × 四档，console-errors.json = [] |
 
 ## 七、独立复核轮（reviewer 只读复核 → 修复 → 待二次复核）
@@ -141,4 +142,6 @@
 | :-- | :-- | :-- |
 | N1 (P2) | F2 只防覆盖不恢复：切回频道不恢复显式选择 | ✅ 修复：默认作用域 effect 改为 `choice ?? default` 并应用；新增频道往返回归用例（A 选 working_tree → B 默认 all_plan → 切回 A 恢复 working_tree） |
 | N2 (P2) | thinking 收口接线零测试；权限/路由正则锚定残留 | ✅ 补组件级用例（metadata.thinking 含 MCP 回执 → 折叠头展开无原文 + dock 有条目）；权限回执去锚定 + 混合用例；**路由标记 [rebuttal:] 保持行首锚定**（群聊多方内容可能内嵌，去锚定有误收风险）→ 登记 M1 评估 |
+| N4 (P2) | 权限正则去锚定后英文 prose 误收口面 | ✅ 修复：括号内容收窄为真实决策 token（allow_once/allow_session/deny/once/always/accept/decline/reject）+ 英文 prose 负例 ×2 |
+| N5 (P2) | 去重 trim 不对称 | ✅ 修复：thinking 与 m.content.trim() 比较 |
 | N3 (P2) | 证据残留 + dock 重复条目 | ✅ content 与 thinking 同文时不重复入 dock；P2 基线对照日志冻结（m3-changedfilesstrip-baseline.log，含原始用例名 + assert.ok(docRow) 失败原文）；a2 超时形状已冻结可辨识（登记：P0 断言以 waitFor 超时形式红，与 m0-red 同形但日志可查）；E2E 负断言恒真问题由 F3 单元测试行使真实路径缓解（登记） |

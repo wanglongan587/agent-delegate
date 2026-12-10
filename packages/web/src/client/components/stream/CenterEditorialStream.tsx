@@ -477,8 +477,8 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
       const thinkingKind = thinking !== null ? classifyInternalText(thinking) : null;
       if (thinking !== null && thinkingKind !== null) {
         suppressedThinking.add(m.id);
-        // 内容与 thinking 同文时不重复入 dock（复核 N3）
-        if (thinking !== m.content) {
+        // 内容与 thinking 同文时不重复入 dock（复核 N3/N5：trim 对称比较）
+        if (thinking !== m.content.trim()) {
           internal.push({
             id: `thinking:msg:${m.id}`,
             channelId: m.channelId,

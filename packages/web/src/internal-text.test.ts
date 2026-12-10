@@ -90,6 +90,12 @@ describe('internal text classifier (07 §8.2 #14 / P5 · M0 内部文本收口)'
     assert.equal(classifyInternalText('Wrote src/smoke-m3.ts (42 bytes).'), null);
     assert.equal(classifyInternalText('计划「归一化重构」全部子任务已就绪，可审阅总览并合入。'), null);
     assert.equal(classifyInternalText('这里有一个 JSON 示例：{"a":1}，仅供参考。'), null);
+    // 复核 N4：英文真 prose 里的普通词 Approved/Denied + 括号不得误收口
+    assert.equal(
+      classifyInternalText('The change was Approved (see audit log) and I proceeded.'),
+      null,
+    );
+    assert.equal(classifyInternalText('Denied (permission review pending) for now.'), null);
     assert.equal(classifyInternalText(''), null);
     assert.equal(classifyInternalText('{not valid json'), null);
   });
