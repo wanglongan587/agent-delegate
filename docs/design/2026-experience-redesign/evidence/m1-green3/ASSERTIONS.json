@@ -1,0 +1,582 @@
+[
+  {
+    "name": "移除 #6 · 计划卡不再写「查看右侧审阅」",
+    "ok": true,
+    "detail": "出一份执行计划\n\n复制\n刚刚\n正在保存\nclaude-code\n用时 <1s\n已调用工具\n\n内部过程输出已记录到系统日志。\n\n执行计划：归一化重构\n待批准\n全宽审阅\n把行尾归一化收敛到 parser。\nCO\n改 a.ts\nCodex 执行者\nCO\n改 b.ts\nCodex 执行者\n本会话后续计划自动批准执行\n取消计划\n要求调整\n批准执行计划"
+  },
+  {
+    "name": "移除 #6 · 计划卡有「全宽审阅」入口",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "计划 1 到达 ready_to_merge（真实后端状态）",
+    "ok": true,
+    "detail": "ready_to_merge"
+  },
+  {
+    "name": "对照基准 · a.ts 恰好 2 个 hunk",
+    "ok": true,
+    "detail": "2"
+  },
+  {
+    "name": "对照基准 · b.ts 恰好 1 个 hunk",
+    "ok": true,
+    "detail": "1"
+  },
+  {
+    "name": "交付卡 · 改动规模数字同源",
+    "ok": true,
+    "detail": "归一化重构\n待你验收\n+3\n-3\n改动 +3 −3\n子任务 2/2 完成\n验证 验证通过\n全宽审阅\n合入 main…\n不能合入：还有 3 个 hunk 未决定\n合入 = 在 main 上生成 1 个 merge commit。合入前可按 hunk 接受/拒绝（部分合入）；合入后只能整批 git revert -m 1，不能单独撤掉某个子任务。"
+  },
+  {
+    "name": "交付卡 · 子任务完成度 2/2",
+    "ok": true,
+    "detail": "归一化重构\n待你验收\n+3\n-3\n改动 +3 −3\n子任务 2/2 完成\n验证 验证通过\n全宽审阅\n合入 main…\n不能合入：还有 3 个 hunk 未决定\n合入 = 在 main 上生成 1 个 merge commit。合入前可按 hunk 接受/拒绝（部分合入）；合入后只能整批 git revert -m 1，不能单独撤掉某个子任务。"
+  },
+  {
+    "name": "交付卡 · 待你验收状态（中文）",
+    "ok": true,
+    "detail": "归一化重构\n待你验收\n+3\n-3\n改动 +3 −3\n子任务 2/2 完成\n验证 验证通过\n全宽审阅\n合入 main…\n不能合入：还有 3 个 hunk 未决定\n合入 = 在 main 上生成 1 个 merge commit。合入前可按 hunk 接受/拒绝（部分合入）；合入后只能整批 git revert -m 1，不能单独撤掉某个子任务。"
+  },
+  {
+    "name": "交付卡 · hunk 未决定时合入 disabled + 原因",
+    "ok": true,
+    "detail": "还有 3 个 hunk 未决定"
+  },
+  {
+    "name": "交付卡 · gate 原因写明未决定 hunk",
+    "ok": true,
+    "detail": "归一化重构\n待你验收\n+3\n-3\n改动 +3 −3\n子任务 2/2 完成\n验证 验证通过\n全宽审阅\n合入 main…\n不能合入：还有 3 个 hunk 未决定\n合入 = 在 main 上生成 1 个 merge commit。合入前可按 hunk 接受/拒绝（部分合入）；合入后只能整批 git revert -m 1，不能单独撤掉某个子任务。"
+  },
+  {
+    "name": "DOM 白名单 lint · 交付卡待验收",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "侧栏摘要 · 文件清单 + 计数同源",
+    "ok": true,
+    "detail": "变更 · 计划总计\n+3\n-3\n全宽审阅\nsrc/a.ts\n+2\n-2\n未看\nsrc/b.ts\n+1\n-1\n未看\n侧栏只做摘要与跳转。逐 hunk 决定必须在「全宽审阅」里做（代码行不折行）。\n并行子任务 · 各自独立工作树\nCO\n改 a.ts\n已完成\n允许 src/a.ts\n验收 node -e \"process.exit(0)\"\nCO\n改 b.ts\n已完成\n允许 src/b.ts\n验收 node -e \"process.exit(0)\"\n汇流 · 集成工作树\nintegration/plan_f122b303-3288-404c-a023-650a92bb8b74\n+3\n-3\n交付\nmai"
+  },
+  {
+    "name": "侧栏摘要 #13 · 无 diff 行",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "侧栏摘要 #13 · 无 hunk 接受/拒绝按钮",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "侧栏摘要 #7 · 无合入按钮（合入必须进全宽审阅）",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "侧栏摘要 · 有全宽审阅跳转",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "A17 · 文件树入口保留",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "A17 · 快速打开保留",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "A3 · DAG 子任务节点存在",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "A3 · 抽屉含日志/换人/续跑能力",
+    "ok": true,
+    "detail": "改 a.ts\nCodex 执行者 · st_a\n已完成\ncodex\n刷新日志\n任务说明与隔离范围\n[scenario:worktree-edit] [edit:src/a.ts] [content:export const line1 = 1; export const line2 = 2; // hunk-one 归一化只在 parser 做一次 // 120 列压力行：验证全宽审阅下代码行不折"
+  },
+  {
+    "name": "全宽审阅 · 侧栏与舞台让位",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "全宽审阅 · 标题 + 待你验收 + 不折行提示",
+    "ok": true,
+    "detail": "返回对话\n归一化重构\n待你验收\n全宽审阅 · 代码行不折行（横向滚动）\nEsc"
+  },
+  {
+    "name": "渲染完整性 · 1440 · src/a.ts 在 DOM",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "渲染完整性 · 1440 · src/a.ts 行数===数据行数",
+    "ok": true,
+    "detail": "dom=14 data=14"
+  },
+  {
+    "name": "渲染完整性 · 1440 · src/a.ts hunk 头在 DOM",
+    "ok": true,
+    "detail": "@@ -1,5 +1,5 @@"
+  },
+  {
+    "name": "渲染完整性 · 1440 · src/a.ts hunk 头在 DOM",
+    "ok": true,
+    "detail": "@@ -27,7 +27,7 @@ export const line26 = 26;"
+  },
+  {
+    "name": "渲染完整性 · 1440 · src/a.ts 评论框完整可见",
+    "ok": true,
+    "detail": "{\"x\":253,\"y\":576.8660888671875,\"width\":1166,\"height\":51}"
+  },
+  {
+    "name": "渲染完整性 · 1440 · src/b.ts 在 DOM",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "渲染完整性 · 1440 · src/b.ts 行数===数据行数",
+    "ok": true,
+    "detail": "dom=2 data=2"
+  },
+  {
+    "name": "渲染完整性 · 1440 · src/b.ts hunk 头在 DOM",
+    "ok": true,
+    "detail": "@@ -1 +1 @@"
+  },
+  {
+    "name": "渲染完整性 · 1440 · src/b.ts 评论框完整可见",
+    "ok": true,
+    "detail": "{\"x\":253,\"y\":768.2307739257812,\"width\":1166,\"height\":51}"
+  },
+  {
+    "name": "不折行 · 压力行 white-space=pre",
+    "ok": true,
+    "detail": "{\"whiteSpace\":\"pre\",\"lineWidth\":1391.59375,\"scrollerClient\":1166,\"scrollerScroll\":1485,\"singleLine\":true}"
+  },
+  {
+    "name": "不折行 · 压力行单行且横向滚动",
+    "ok": true,
+    "detail": "{\"whiteSpace\":\"pre\",\"lineWidth\":1391.59375,\"scrollerClient\":1166,\"scrollerScroll\":1485,\"singleLine\":true}"
+  },
+  {
+    "name": "全宽审阅 · 左侧文件大纲",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "文件筛选 · 只剩 b.ts",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "双栏对比 · split 视图渲染",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "hunk 真状态 · 接受后该 hunk=accepted",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "hunk 真状态 · 同文件其余 hunk 仍未看",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "hunk 真状态 · 文件状态=部分",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "hunk 真状态 · 总计 1 接受 · 0 拒绝 · 2 未看",
+    "ok": true,
+    "detail": "1 接受 · 0 拒绝 · 2 未看"
+  },
+  {
+    "name": "hunk 决定 · 真实写回 daemon",
+    "ok": true,
+    "detail": "GET /api/plans/plan_f122b303-3288-404c-a023-650a92bb8b74/diff 200 | GET /api/subtasks/st_a/logs?tailLines=200 200 | GET /api/plans/plan_f122b303-3288-404c-a023-650a92bb8b74 200 | GET /api/plans/plan_f122b303-3288-404c-a023-650a92bb8b74/diff 200 | GET /api/plans/plan_f122b303-3288-404c-a023-650a92bb8b74/review 200 | POST /api/plans/plan_f122b303-3288-404c-a023-650a92bb8b74/hunks/bGVnYWN5LXNyYy9hLnRzLTA/decision 200"
+  },
+  {
+    "name": "总计 · 拒绝后只统计未拒绝 hunk",
+    "ok": true,
+    "detail": "+2\n-2 期望 +2 -2"
+  },
+  {
+    "name": "hunk 真状态 · 文件状态仍=部分（一接受一拒绝）",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "gate · 还有未决定 hunk → disabled + 原因",
+    "ok": true,
+    "detail": "不能合入：还有 1 个 hunk 未决定"
+  },
+  {
+    "name": "#12 · 批量接受在筛选行（不在合入旁）",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "批量接受 · 全部未看→已接受",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "gate · 批量接受后需显式确认 → disabled",
+    "ok": true,
+    "detail": "不能合入：有批量接受的 hunk，需要你确认"
+  },
+  {
+    "name": "gate · 批量确认 checkbox 存在",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "gate · 全部满足 → 合入可用",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "最终决定 · a2=rejected（批量接受不动已拒绝）",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "文件评论 · 评论留痕",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "文件评论 · 真实发送给规划频道",
+    "ok": true,
+    "detail": "POST /api/channels/ch_2917b5cd-e58e-4145-b1a6-e57b88313bb1/messages 201"
+  },
+  {
+    "name": "渲染完整性 · 900 · src/a.ts 在 DOM",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "渲染完整性 · 900 · src/a.ts 行数===数据行数",
+    "ok": true,
+    "detail": "dom=14 data=14"
+  },
+  {
+    "name": "渲染完整性 · 900 · src/a.ts hunk 头在 DOM",
+    "ok": true,
+    "detail": "@@ -1,5 +1,5 @@"
+  },
+  {
+    "name": "渲染完整性 · 900 · src/a.ts hunk 头在 DOM",
+    "ok": true,
+    "detail": "@@ -27,7 +27,7 @@ export const line26 = 26;"
+  },
+  {
+    "name": "渲染完整性 · 900 · src/a.ts 评论框完整可见",
+    "ok": true,
+    "detail": "{\"x\":17,\"y\":628.34375,\"width\":862,\"height\":81.09375}"
+  },
+  {
+    "name": "渲染完整性 · 900 · src/b.ts 在 DOM",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "渲染完整性 · 900 · src/b.ts 行数===数据行数",
+    "ok": true,
+    "detail": "dom=2 data=2"
+  },
+  {
+    "name": "渲染完整性 · 900 · src/b.ts hunk 头在 DOM",
+    "ok": true,
+    "detail": "@@ -1 +1 @@"
+  },
+  {
+    "name": "渲染完整性 · 900 · src/b.ts 评论框完整可见",
+    "ok": true,
+    "detail": "{\"x\":17,\"y\":850.125,\"width\":862,\"height\":51}"
+  },
+  {
+    "name": "四档视口 · 900px 文档无横向溢出",
+    "ok": true,
+    "detail": "{\"scrollWidth\":900,\"innerWidth\":900}"
+  },
+  {
+    "name": "渲染完整性 · 1280 · src/a.ts 在 DOM",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "渲染完整性 · 1280 · src/a.ts 行数===数据行数",
+    "ok": true,
+    "detail": "dom=14 data=14"
+  },
+  {
+    "name": "渲染完整性 · 1280 · src/a.ts hunk 头在 DOM",
+    "ok": true,
+    "detail": "@@ -1,5 +1,5 @@"
+  },
+  {
+    "name": "渲染完整性 · 1280 · src/a.ts hunk 头在 DOM",
+    "ok": true,
+    "detail": "@@ -27,7 +27,7 @@ export const line26 = 26;"
+  },
+  {
+    "name": "渲染完整性 · 1280 · src/a.ts 评论框完整可见",
+    "ok": true,
+    "detail": "{\"x\":253,\"y\":576.25,\"width\":1006,\"height\":81.09375}"
+  },
+  {
+    "name": "渲染完整性 · 1280 · src/b.ts 在 DOM",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "渲染完整性 · 1280 · src/b.ts 行数===数据行数",
+    "ok": true,
+    "detail": "dom=2 data=2"
+  },
+  {
+    "name": "渲染完整性 · 1280 · src/b.ts hunk 头在 DOM",
+    "ok": true,
+    "detail": "@@ -1 +1 @@"
+  },
+  {
+    "name": "渲染完整性 · 1280 · src/b.ts 评论框完整可见",
+    "ok": true,
+    "detail": "{\"x\":253,\"y\":798.03125,\"width\":1006,\"height\":51}"
+  },
+  {
+    "name": "四档视口 · 1280px 文档无横向溢出",
+    "ok": true,
+    "detail": "{\"scrollWidth\":1280,\"innerWidth\":1280}"
+  },
+  {
+    "name": "渲染完整性 · 1440 · src/a.ts 在 DOM",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "渲染完整性 · 1440 · src/a.ts 行数===数据行数",
+    "ok": true,
+    "detail": "dom=14 data=14"
+  },
+  {
+    "name": "渲染完整性 · 1440 · src/a.ts hunk 头在 DOM",
+    "ok": true,
+    "detail": "@@ -1,5 +1,5 @@"
+  },
+  {
+    "name": "渲染完整性 · 1440 · src/a.ts hunk 头在 DOM",
+    "ok": true,
+    "detail": "@@ -27,7 +27,7 @@ export const line26 = 26;"
+  },
+  {
+    "name": "渲染完整性 · 1440 · src/a.ts 评论框完整可见",
+    "ok": true,
+    "detail": "{\"x\":253,\"y\":576.25,\"width\":1166,\"height\":81.09375}"
+  },
+  {
+    "name": "渲染完整性 · 1440 · src/b.ts 在 DOM",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "渲染完整性 · 1440 · src/b.ts 行数===数据行数",
+    "ok": true,
+    "detail": "dom=2 data=2"
+  },
+  {
+    "name": "渲染完整性 · 1440 · src/b.ts hunk 头在 DOM",
+    "ok": true,
+    "detail": "@@ -1 +1 @@"
+  },
+  {
+    "name": "渲染完整性 · 1440 · src/b.ts 评论框完整可见",
+    "ok": true,
+    "detail": "{\"x\":253,\"y\":798.03125,\"width\":1166,\"height\":51}"
+  },
+  {
+    "name": "四档视口 · 1440px 文档无横向溢出",
+    "ok": true,
+    "detail": "{\"scrollWidth\":1440,\"innerWidth\":1440}"
+  },
+  {
+    "name": "渲染完整性 · 1920 · src/a.ts 在 DOM",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "渲染完整性 · 1920 · src/a.ts 行数===数据行数",
+    "ok": true,
+    "detail": "dom=14 data=14"
+  },
+  {
+    "name": "渲染完整性 · 1920 · src/a.ts hunk 头在 DOM",
+    "ok": true,
+    "detail": "@@ -1,5 +1,5 @@"
+  },
+  {
+    "name": "渲染完整性 · 1920 · src/a.ts hunk 头在 DOM",
+    "ok": true,
+    "detail": "@@ -27,7 +27,7 @@ export const line26 = 26;"
+  },
+  {
+    "name": "渲染完整性 · 1920 · src/a.ts 评论框完整可见",
+    "ok": true,
+    "detail": "{\"x\":253,\"y\":576.25,\"width\":1646,\"height\":81.09375}"
+  },
+  {
+    "name": "渲染完整性 · 1920 · src/b.ts 在 DOM",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "渲染完整性 · 1920 · src/b.ts 行数===数据行数",
+    "ok": true,
+    "detail": "dom=2 data=2"
+  },
+  {
+    "name": "渲染完整性 · 1920 · src/b.ts hunk 头在 DOM",
+    "ok": true,
+    "detail": "@@ -1 +1 @@"
+  },
+  {
+    "name": "渲染完整性 · 1920 · src/b.ts 评论框完整可见",
+    "ok": true,
+    "detail": "{\"x\":253,\"y\":798.03125,\"width\":1646,\"height\":51}"
+  },
+  {
+    "name": "四档视口 · 1920px 文档无横向溢出",
+    "ok": true,
+    "detail": "{\"scrollWidth\":1920,\"innerWidth\":1920}"
+  },
+  {
+    "name": "DOM 白名单 lint · 全宽审阅",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "语义色 · --sig-attend 白名单 · 全宽审阅",
+    "ok": true,
+    "detail": ".chip--attend | .mark--attend | .gate-why | .delivery-card"
+  },
+  {
+    "name": "语义色 · --sig-add 语义 ≤3 种 · 全宽审阅",
+    "ok": true,
+    "detail": "merged-success | accepted"
+  },
+  {
+    "name": "回执 · 含「目标」栏",
+    "ok": true,
+    "detail": "将发生什么\n目标\nmain ← integration/plan_f122b303-3288-404c-a023-650a92bb8b74\n方式\n1 个 merge commit（保留 2 个子任务 commit）\n内容\n2 个 hunk 合入，1 个已拒绝（仍留在工作树，不会合入） · +2 −2\n冲突\n与 main 无冲突\n批量\n有 hunk 是批量接受的，你已确认\n撤销\n只能整批 git revert -m 1；不能单独撤掉某个子任务\n\n被拒绝的 hunk 仍留在集成工作树（工作树保留、未回收），下一轮可再处理。\n\n再看一遍\n合入 main"
+  },
+  {
+    "name": "回执 · 含「方式」栏",
+    "ok": true,
+    "detail": "将发生什么\n目标\nmain ← integration/plan_f122b303-3288-404c-a023-650a92bb8b74\n方式\n1 个 merge commit（保留 2 个子任务 commit）\n内容\n2 个 hunk 合入，1 个已拒绝（仍留在工作树，不会合入） · +2 −2\n冲突\n与 main 无冲突\n批量\n有 hunk 是批量接受的，你已确认\n撤销\n只能整批 git revert -m 1；不能单独撤掉某个子任务\n\n被拒绝的 hunk 仍留在集成工作树（工作树保留、未回收），下一轮可再处理。\n\n再看一遍\n合入 main"
+  },
+  {
+    "name": "回执 · 含「内容」栏",
+    "ok": true,
+    "detail": "将发生什么\n目标\nmain ← integration/plan_f122b303-3288-404c-a023-650a92bb8b74\n方式\n1 个 merge commit（保留 2 个子任务 commit）\n内容\n2 个 hunk 合入，1 个已拒绝（仍留在工作树，不会合入） · +2 −2\n冲突\n与 main 无冲突\n批量\n有 hunk 是批量接受的，你已确认\n撤销\n只能整批 git revert -m 1；不能单独撤掉某个子任务\n\n被拒绝的 hunk 仍留在集成工作树（工作树保留、未回收），下一轮可再处理。\n\n再看一遍\n合入 main"
+  },
+  {
+    "name": "回执 · 含「冲突」栏",
+    "ok": true,
+    "detail": "将发生什么\n目标\nmain ← integration/plan_f122b303-3288-404c-a023-650a92bb8b74\n方式\n1 个 merge commit（保留 2 个子任务 commit）\n内容\n2 个 hunk 合入，1 个已拒绝（仍留在工作树，不会合入） · +2 −2\n冲突\n与 main 无冲突\n批量\n有 hunk 是批量接受的，你已确认\n撤销\n只能整批 git revert -m 1；不能单独撤掉某个子任务\n\n被拒绝的 hunk 仍留在集成工作树（工作树保留、未回收），下一轮可再处理。\n\n再看一遍\n合入 main"
+  },
+  {
+    "name": "回执 · 含「撤销」栏",
+    "ok": true,
+    "detail": "将发生什么\n目标\nmain ← integration/plan_f122b303-3288-404c-a023-650a92bb8b74\n方式\n1 个 merge commit（保留 2 个子任务 commit）\n内容\n2 个 hunk 合入，1 个已拒绝（仍留在工作树，不会合入） · +2 −2\n冲突\n与 main 无冲突\n批量\n有 hunk 是批量接受的，你已确认\n撤销\n只能整批 git revert -m 1；不能单独撤掉某个子任务\n\n被拒绝的 hunk 仍留在集成工作树（工作树保留、未回收），下一轮可再处理。\n\n再看一遍\n合入 main"
+  },
+  {
+    "name": "回执 · 内容数字同源（2 接受 1 拒绝）",
+    "ok": true,
+    "detail": "将发生什么\n目标\nmain ← integration/plan_f122b303-3288-404c-a023-650a92bb8b74\n方式\n1 个 merge commit（保留 2 个子任务 commit）\n内容\n2 个 hunk 合入，1 个已拒绝（仍留在工作树，不会合入） · +2 −2\n冲突\n与 main 无冲突\n批量\n有 hunk 是批量接受的，你已确认\n撤销\n只能整批 git revert -m 1；不能单独撤掉某个子任务\n\n被拒绝的 hunk 仍留在集成工作树（工作树保留、未回收），下一轮可再处理。\n\n再看一遍\n合入 main"
+  },
+  {
+    "name": "回执 · 拒绝 hunk 去向如实（仍留工作树）",
+    "ok": true,
+    "detail": "将发生什么\n目标\nmain ← integration/plan_f122b303-3288-404c-a023-650a92bb8b74\n方式\n1 个 merge commit（保留 2 个子任务 commit）\n内容\n2 个 hunk 合入，1 个已拒绝（仍留在工作树，不会合入） · +2 −2\n冲突\n与 main 无冲突\n批量\n有 hunk 是批量接受的，你已确认\n撤销\n只能整批 git revert -m 1；不能单独撤掉某个子任务\n\n被拒绝的 hunk 仍留在集成工作树（工作树保留、未回收），下一轮可再处理。\n\n再看一遍\n合入 main"
+  },
+  {
+    "name": "回执 · 撤销只承诺整批 revert",
+    "ok": true,
+    "detail": "将发生什么\n目标\nmain ← integration/plan_f122b303-3288-404c-a023-650a92bb8b74\n方式\n1 个 merge commit（保留 2 个子任务 commit）\n内容\n2 个 hunk 合入，1 个已拒绝（仍留在工作树，不会合入） · +2 −2\n冲突\n与 main 无冲突\n批量\n有 hunk 是批量接受的，你已确认\n撤销\n只能整批 git revert -m 1；不能单独撤掉某个子任务\n\n被拒绝的 hunk 仍留在集成工作树（工作树保留、未回收），下一轮可再处理。\n\n再看一遍\n合入 main"
+  },
+  {
+    "name": "回执 · 不承诺自动解冲突",
+    "ok": true,
+    "detail": "将发生什么\n目标\nmain ← integration/plan_f122b303-3288-404c-a023-650a92bb8b74\n方式\n1 个 merge commit（保留 2 个子任务 commit）\n内容\n2 个 hunk 合入，1 个已拒绝（仍留在工作树，不会合入） · +2 −2\n冲突\n与 main 无冲突\n批量\n有 hunk 是批量接受的，你已确认\n撤销\n只能整批 git revert -m 1；不能单独撤掉某个子任务\n\n被拒绝的 hunk 仍留在集成工作树（工作树保留、未回收），下一轮可再处理。\n\n再看一遍\n合入 main"
+  },
+  {
+    "name": "回执 · 冲突栏如实（已解/无冲突）",
+    "ok": true,
+    "detail": "将发生什么\n目标\nmain ← integration/plan_f122b303-3288-404c-a023-650a92bb8b74\n方式\n1 个 merge commit（保留 2 个子任务 commit）\n内容\n2 个 hunk 合入，1 个已拒绝（仍留在工作树，不会合入） · +2 −2\n冲突\n与 main 无冲突\n批量\n有 hunk 是批量接受的，你已确认\n撤销\n只能整批 git revert -m 1；不能单独撤掉某个子任务\n\n被拒绝的 hunk 仍留在集成工作树（工作树保留、未回收），下一轮可再处理。\n\n再看一遍\n合入 main"
+  },
+  {
+    "name": "合入 · 后端状态 merged",
+    "ok": true,
+    "detail": "merged"
+  },
+  {
+    "name": "hunk 跳过 · main 含已接受 hunk",
+    "ok": true,
+    "detail": "export const line1 = 1;\r\nexport const line2 = 2; // hunk-one 归一化只在 parser 做一次 // 120 列压力行：验证全宽审阅下代码行不折行 ——— xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\r\nexport con"
+  },
+  {
+    "name": "hunk 跳过 · main 不含被拒 hunk",
+    "ok": true,
+    "detail": "export const line1 = 1;\r\nexport const line2 = 2; // hunk-one 归一化只在 parser 做一次 // 120 列压力行：验证全宽审阅下代码行不折行 ——— xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\r\nexport const line3 = 3;\r\nexport const line4 = 4;\r\nexport const line5 = 5;\r\nexport const line6 = 6;\r\nexport const line7 = 7;\r\nexport const line8 = 8;\r\nexport const line9 = 9;\r\nexport const line10 = 10;\r\nexport c"
+  },
+  {
+    "name": "hunk 跳过 · 被拒 hunk 仍留在集成工作树（不丢弃）",
+    "ok": true,
+    "detail": "C:\\Users\\WANGLO~1\\AppData\\Local\\Temp\\ad-w2-m1-review-tKVEec\\state\\worktrees\\integration\\plan_f122b303-3288-404c-a023-650a92bb8b74"
+  },
+  {
+    "name": "合入后 · hunk 动作只读",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "合入后 · 撤销语义如实（整批 revert）",
+    "ok": true,
+    "detail": "已合入 main（1 个 merge commit · 跳过 1 个被拒 hunk）。 要撤销只能整批 git revert -m 1，不能单独撤掉某个子任务。被拒 hunk 仍留在集成工作树。"
+  },
+  {
+    "name": "合入后 · 线程显示合入回执",
+    "ok": true,
+    "detail": "归一化重构\n系统日志\n文件\nmain ← integration/plan_f122b303-3288-404c-a023-650a92bb8b74\n· 已合入 main · 跳过 1 个被拒 hunk · merge commit 1a87b58\n\n出一份执行计划\n\n复制\n刚刚\n\n【审阅意见】src/a.ts：hunk-two 的改法不符合预期，下一轮请重写。\n\n复制\n刚刚\n归一化重构\n2 / 2 已完成\n改 a.ts\n已完成\n变更\n改 b.ts\n已完成\n变更\nMain Planner\n发送"
+  },
+  {
+    "name": "合入后 · 线程不再「待你验收」",
+    "ok": true,
+    "detail": "归一化重构\n系统日志\n文件\nmain ← integration/plan_f122b303-3288-404c-a023-650a92bb8b74\n· 已合入 main · 跳过 1 个被拒 hunk · merge commit 1a87b58\n\n出一份执行计划\n\n复制\n刚刚\n\n【审阅意见】src/a.ts：hunk-two 的改法不符合预期，下一轮请重写。\n\n复制\n刚刚\n归一化重构\n2 / 2 已完成\n改 a.ts\n已完成\n变更\n改 b.ts\n已完成\n变更\nMain Planner\n发送"
+  },
+  {
+    "name": "合入后 · 侧栏不再出现合入按钮",
+    "ok": true,
+    "detail": "全部更改 (+3 -3)\n变更 · 计划总计\n+2\n-2\n全宽审阅\nsrc/a.ts\n+2\n-2\n部分\nsrc/b.ts\n+1\n-1\n已接受\n侧栏只做摘要与跳转。逐 hunk 决定必须在「全宽审阅」里做（代码行不折行）。\n并行子任务 · 各自独立工作树\nCO\n改 a.ts\n已完成\n允许 src/a.ts\n验收 node -e \"process.exit(0)\"\nCO\n改 b.ts\n已完成\n允许 s"
+  },
+  {
+    "name": "DOM 白名单 lint · 合入后",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "计划 2 到达 ready_to_merge（可选子任务验证失败被取消后）",
+    "ok": false,
+    "detail": "running"
+  }
+]
