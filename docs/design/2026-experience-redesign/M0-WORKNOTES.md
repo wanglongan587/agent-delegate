@@ -142,3 +142,10 @@
 - 最终：web 126/126；M0 E2E 37/37（evidence/m0-green7/）；browser-smoke PASS；
   daemon/shared 零改动。P0/P1 清零；余下登记项（a2 超时形状、E2E 负断言恒真已有单测缓解、
   路由标记锚定留 M1）均在台账在案、不阻塞。
+
+### 最终全量复跑（最终构建 7e8f719）
+- tests/e2e：276/276。
+- e2e-wave2 套件：16/18（2 红 = 基线遗留 P1，冻结日志在 m0-baseline-checks/）。
+- web 126/126；shared 59/59；daemon 828 pass/0 fail/2 skip；desktop 4/4（daemon/shared 零改动，沿用本轮早前结果）。
+- browser-smoke / executor-recovery / execution-resilience gate+verify：PASS。
+- M0 E2E：37/37（m0-green7）。
