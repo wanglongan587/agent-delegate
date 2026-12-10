@@ -47,6 +47,7 @@ const EXPECTED_TABLES = [
   'native_sessions_fts_idx',
   'native_sessions_index',
   'permission_requests',
+  'plan_hunk_decisions',
   'process_runs',
   'requirement_cards',
   'room_agent_sessions',
@@ -77,7 +78,7 @@ describe('F5: node:sqlite WAL Engine, 14-Table Schema & Typed Repositories', () 
           assert.equal(fs.lstatSync(dbPath).mode & 0o777, PRIVATE_FILE_MODE);
         }
 
-        // Verify exact 31 tables exist (14 v0.1 + schema_migrations + 9 v3 + 1 v4 + native_sessions_fts + 5 FTS5 shadow tables)
+        // Verify exact 32 tables exist (14 v0.1 + schema_migrations + 9 v3 + 1 v4 + native_sessions_fts + 5 FTS5 shadow tables + 1 v8 plan_hunk_decisions)
         const tableRows = store1.queryAll<{ name: string }>(
           "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name ASC",
         );
