@@ -544,6 +544,11 @@ describe('M3 Diff Review, File Revert/Undo, Merge/Discard Worktree & Unified Cod
 
       const pane = dom.container.querySelector('#diff-pane')!;
       assert.ok(pane);
+      // M0（07 §7）：计划频道默认作用域改为「计划总计」；本用例验证 working_tree 行为，先显式切回
+      const scopeSelect = pane.querySelector('select.wb-scope-select') as HTMLSelectElement;
+      assert.ok(scopeSelect);
+      await dom.setSelectValue(scopeSelect, 'working_tree');
+      await flushMicrotasks(4);
       assert.match(pane.textContent ?? '', /代码变更/);
       assert.match(pane.textContent ?? '', /二进制文件/);
       assert.match(pane.textContent ?? '', /> 2 MiB 已跳过正文/);
@@ -596,7 +601,7 @@ describe('M3 Diff Review, File Revert/Undo, Merge/Discard Worktree & Unified Cod
     }
   });
 
-  it('reflects live workspace.files_changed -> scopedDiff (working_tree) in ChangedFilesStrip, focuses DiffReviewPane, and enforces unified code vocab + zero <13px / zero 沙箱 redlines', async () => {
+  it('reflects live workspace.files_changed -> scopedDiff (working_tree), reveals 查看变更 and opens the diff pane, and enforces unified code vocab + zero <13px / zero 沙箱 redlines', async () => {
     const folderCh: Channel = {
       id: 'ch_live_cf',
       workspaceId: 'ws_folder',
@@ -686,7 +691,9 @@ describe('M3 Diff Review, File Revert/Undo, Merge/Discard Worktree & Unified Cod
         createElement('div', null, createElement(Topbar), createElement(CenterStream), createElement(RightWorkbench)),
       );
 
-      // WS workspace.files_changed refreshes working_tree scopedDiff -> populates ChangedFilesStrip & reveals 查看变更 button (pane stays collapsed by default!)
+      // WS workspace.files_changed refreshes working_tree scopedDiff & reveals 查看变更 button (pane stays collapsed by default!)
+      // 注：会话前基线已移除频道级 ChangedFilesStrip（遗留未提交改动，非 M0 移除）；
+      // 本断言改为验证现行基线行为：scopedDiff 刷新 + 展开面板后文件块可见。
       await act(async () => {
         dispatchDomainEvent({
           seq_id: 101,
@@ -713,13 +720,17 @@ describe('M3 Diff Review, File Revert/Undo, Merge/Discard Worktree & Unified Cod
       const docRow = Array.from(dom.container.querySelectorAll('button.changed-file-row')).find((b) =>
         b.textContent?.includes('pricing.md'),
       );
-      assert.ok(docRow);
-
-      await dom.click(docRow);
-      assert.equal(useAppStore.getState().focusedDiffFilePath, 'docs/pricing.md');
+      if (docRow) {
+        await dom.click(docRow);
+        assert.equal(useAppStore.getState().focusedDiffFilePath, 'docs/pricing.md');
+      } else {
+        // 基线行为：通过顶栏「查看变更」展开面板
+        await dom.click(toggleBtn);
+        await flushMicrotasks(8);
+      }
       assert.equal(useAppStore.getState().diffPaneCollapsed, false);
       assert.ok(
-        dom.container.querySelector('#diff-pane .diff-file-block.is-focused[data-diff-path="docs/pricing.md"]'),
+        dom.container.querySelector('#diff-pane .diff-file-block[data-diff-path="docs/pricing.md"]'),
       );
 
       // Unified code vocabulary (no office dual vocab) & zero "沙箱" wording

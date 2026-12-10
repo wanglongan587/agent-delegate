@@ -20,6 +20,7 @@ import {
   Play,
   RefreshCw,
   RotateCcw,
+  ScrollText,
   Trash2,
 } from 'lucide-react';
 import {
@@ -46,6 +47,7 @@ import {
   renderHighlightedLine,
 } from '../../lib/syntax-highlight.js';
 import type { WorkspaceVocab } from '../../lib/vocab.js';
+import { subtaskStatusWord } from '../../lib/status-dict.js';
 import { getSharedApiClient } from '../../stores/app-store.js';
 import type { DiffViewMode } from '../../stores/types.js';
 import {
@@ -74,6 +76,10 @@ export interface FileWorkbenchViewerProps {
   readonly focusedDiffFilePath: string | null;
   readonly loadingDiff: boolean;
   readonly diffError: string | null;
+  readonly hasActivePlan: boolean;
+  readonly planDiffNotice: string | null;
+  readonly mergeGateReason: string | null;
+  readonly onOpenSystemLog: () => void;
   readonly pendingMarkKey: string | null;
   readonly activePlanDetail: PlanDetailResponse | undefined;
   readonly isWorktreeChannel: boolean;
@@ -804,6 +810,10 @@ export function FileWorkbenchViewer({
   focusedDiffFilePath,
   loadingDiff,
   diffError,
+  hasActivePlan,
+  planDiffNotice,
+  mergeGateReason,
+  onOpenSystemLog,
   pendingMarkKey,
   activePlanDetail,
   isWorktreeChannel,
@@ -1017,11 +1027,10 @@ export function FileWorkbenchViewer({
           <select
             className="select select-compact wb-scope-select"
             aria-label="变更作用域"
-            value={activeDiffScope === 'last_turn' ? 'last_turn' : 'working_tree'}
-            onChange={(ev) =>
-              onChangeDiffScope(ev.target.value === 'last_turn' ? 'last_turn' : 'working_tree')
-            }
+            value={activeDiffScope}
+            onChange={(ev) => onChangeDiffScope(ev.target.value as DiffScope)}
           >
+            {hasActivePlan ? <option value="all_plan">计划总计</option> : null}
             <option value="working_tree">所有更改</option>
             <option value="last_turn">上一轮更改</option>
           </select>
@@ -1051,6 +1060,16 @@ export function FileWorkbenchViewer({
       </div>
 
       <div className="diff-body scroller-xy">
+        {mergeGateReason !== null ? (
+          <div className="merge-gate-reason" role="status">
+            不能合入：{mergeGateReason}
+          </div>
+        ) : null}
+        {planDiffNotice !== null ? (
+          <div className="status-banner info" role="status">
+            <span className="row-sm text-sm">{planDiffNotice}</span>
+          </div>
+        ) : null}
         {activePlanDetail !== undefined && activePlanDetail.subtasks.length > 0 ? (
           <div className="flat-section">
             <div className="flat-section-head">
@@ -1078,7 +1097,7 @@ export function FileWorkbenchViewer({
                     <span className="delegation-row-title">{sub.title}</span>
                   </div>
                   <div className="delegation-row-meta">
-                    <span className="mono">{sub.status}</span>
+                    <span className="mono">{subtaskStatusWord(sub.status)}</span>
                     {sub.status === 'running' ? (
                       <button
                         type="button"
@@ -1115,6 +1134,10 @@ export function FileWorkbenchViewer({
               <RotateCcw size={14} strokeWidth={1.5} />
               <span>重试</span>
             </Button>
+            <Button size="sm" variant="ghost" onClick={onOpenSystemLog}>
+              <ScrollText size={14} strokeWidth={1.5} />
+              <span>查看日志</span>
+            </Button>
           </div>
         ) : null}
 
@@ -1129,7 +1152,12 @@ export function FileWorkbenchViewer({
 
         {files.length === 0 ? (
           diffError !== null ? null : (
-            <div className="diff-empty-state">当前工作区暂无文件变更。</div>
+            <div className="diff-empty-state">
+              {planDiffNotice ??
+                (hasActivePlan
+                  ? '计划还没有产生文件改动。'
+                  : '这个线程还没有计划，也没有改动。')}
+            </div>
           )
         ) : (
           files.map((entry) => {

@@ -3,6 +3,7 @@ import { RefreshCw } from 'lucide-react';
 import { type FormEvent, type ReactElement, useEffect, useMemo, useState } from 'react';
 import { useAppStore } from '../../stores/app-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
+import { subtaskRunStatusWord, subtaskStatusWord } from '../../lib/status-dict.js';
 import { Badge, Button, Drawer } from '../ui/index.js';
 
 export interface SubtaskDetailDrawerProps {
@@ -217,7 +218,7 @@ export function SubtaskDetailDrawer({
 
           <div className="row-between-wrap">
             <div className="row-sm">
-              <Badge variant={subtaskStatusVariant(subtask.status)}>{subtask.status}</Badge>
+              <Badge variant={subtaskStatusVariant(subtask.status)}>{subtaskStatusWord(subtask.status)}</Badge>
               {assignee ? <Badge adapterId={assignee.adapterId}>{assignee.adapterId}</Badge> : null}
             </div>
             <div className="row-xs">
@@ -341,11 +342,11 @@ export function SubtaskDetailDrawer({
 
           <section className="stack-sm">
             <div className="row-between">
-              <span className="form-label">运行日志尾部（Real Subtask Logs）</span>
+              <span className="form-label">运行日志尾部</span>
               {logs?.run ? (
                 <span className="muted mono text-xs">
-                  Attempt #{logs.run.attemptNumber} · {logs.run.status}
-                  {logs.run.verifyExitCode !== null ? ` · exit ${logs.run.verifyExitCode}` : ''}
+                  第 {logs.run.attemptNumber} 次尝试 · {subtaskRunStatusWord(logs.run.status)}
+                  {logs.run.verifyExitCode !== null ? ` · 退出码 ${logs.run.verifyExitCode}` : ''}
                 </span>
               ) : null}
             </div>

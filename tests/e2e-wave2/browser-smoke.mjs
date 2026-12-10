@@ -271,7 +271,8 @@ async function runBrowserSmoke() {
       ['新建对话', '新建工作树', '新建群聊'],
     );
     await gitMenu.locator('[role="menuitem"]', { hasText: '新建工作树' }).click();
-    await page.locator('#center-header').getByText('Worktree', { exact: true }).waitFor({ state: 'visible', timeout: 10_000 });
+    // M0 状态中文化（07 P5 / §8.2 #8）：页头徽标 Worktree → 工作树
+    await page.locator('#center-header').getByText('工作树', { exact: true }).waitFor({ state: 'visible', timeout: 10_000 });
 
     // UnifiedComposer selector hides xhigh on claude-code (default Architect/Main Planner) and shows xhigh on codex (Backend Executor)
     const roleCapsuleBtn = page.locator('#composer-mount button.capsule-btn').first();
@@ -375,7 +376,8 @@ async function runBrowserSmoke() {
     await toggleDiffBtn.click();
     await diffPane.waitFor({ state: 'visible', timeout: 10_000 });
     await diffPane.getByRole('button', { name: '合入主分支' }).click();
-    await diffPane.getByText(/当前工作区暂无文件变更/).waitFor({ state: 'visible', timeout: 15_000 });
+    // M0（07 §4 S4）：无计划线程空态改为「这个线程还没有计划，也没有改动」
+    await diffPane.getByText(/这个线程还没有计划/).waitFor({ state: 'visible', timeout: 15_000 });
 
     // Also verify 丢弃变更 on another worktree edit
     await composer.fill('[scenario:worktree-edit] [edit:src/smoke-discard.ts] Create file to discard');
@@ -386,7 +388,8 @@ async function runBrowserSmoke() {
     }
     await diffPane.locator('[data-diff-path="src/smoke-discard.ts"]').waitFor({ state: 'visible', timeout: 10_000 });
     await diffPane.getByRole('button', { name: '丢弃变更' }).click();
-    await diffPane.getByText(/当前工作区暂无文件变更/).waitFor({ state: 'visible', timeout: 15_000 });
+    // M0（07 §4 S4）：无计划线程空态改为「这个线程还没有计划，也没有改动」
+    await diffPane.getByText(/这个线程还没有计划/).waitFor({ state: 'visible', timeout: 15_000 });
 
     // 5. Group Chat via + 3-in-1 menu -> >=2 checklist -> RoomMembersModal Auto/member + Lead -> @所有人 autocomplete
     await gitWsRow.hover();

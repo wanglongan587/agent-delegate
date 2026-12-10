@@ -1003,7 +1003,8 @@ describe('v4 Studio Topbar & Two-Tier LeftSidebar navigation', () => {
       assert.equal(postCalls[1]?.body['isolationMode'], 'worktree');
       assert.equal(useChatStore.getState().selectedChannelId, 'ch_plus_wt');
       assert.ok(dom.container.querySelector('svg[aria-label="Worktree 对话"]'));
-      assert.match(dom.container.querySelector('#center-header')?.textContent ?? '', /Worktree/);
+      // M0 状态中文化（07 P5 / §8.2 #8）：页头徽标不再上屏英文标识符 Worktree
+      assert.match(dom.container.querySelector('#center-header')?.textContent ?? '', /工作树/);
 
       // 2c. Click 新建群聊 -> opens member checklist modal, <2 disabled, >=2 creates group with defaultResponderMode: 'auto'
       await dom.click(dom.container.querySelector('button[aria-label="新建 Core Repo 协作"]')!);

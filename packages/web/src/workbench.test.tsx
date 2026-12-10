@@ -477,6 +477,28 @@ describe('v4 RightWorkbench (Unified/Split Diff, Vocab, Role Scope, Apply & Taur
       baseUrl: 'http://127.0.0.1:4123',
       getToken: () => 'tok_1',
       fetchImpl: async (url) => {
+        // M0 P0（07 §7）：计划作用域默认走 /api/plans/:id/diff
+        if (url.includes('/api/plans/plan_1/diff')) {
+          diffCalls.push(url);
+          return makeJsonResponse(200, {
+            planId: 'plan_1',
+            subtaskId: null,
+            baseRef: 'HEAD',
+            headRef: 'integration/plan_1',
+            dirtySnapshotCommit: 'abc1234567890',
+            files: [
+              {
+                path: 'packages/web/src/client/App.tsx',
+                status: 'modified',
+                additions: 1,
+                deletions: 1,
+                previousPath: null,
+              },
+            ],
+            unifiedDiff: sampleUnifiedDiff,
+            truncated: false,
+          });
+        }
         if (url.includes('/api/workspaces/ws_1/diff')) {
           diffCalls.push(url);
           const parsed = new URL(url);
@@ -567,6 +589,8 @@ describe('v4 RightWorkbench (Unified/Split Diff, Vocab, Role Scope, Apply & Taur
     try {
       await dom.render(createElement(RightWorkbench));
       assert.ok(dom.container.querySelector('table.diff-code-table'));
+      // M0 P0：存在活跃计划时默认作用域=计划总计，真实请求 /api/plans/:id/diff
+      assert.ok(diffCalls.some((u) => u.includes('/api/plans/plan_1/diff')));
       const text = dom.container.textContent ?? '';
       assert.match(text, /代码变更/);
       assert.match(text, /\+1/);
@@ -580,6 +604,10 @@ describe('v4 RightWorkbench (Unified/Split Diff, Vocab, Role Scope, Apply & Taur
       assert.ok(splitBtn);
       await dom.click(splitBtn);
       assert.ok(dom.container.querySelector('.diff-split-grid'));
+      // 用户手动切回工作区作用域（尊重显式选择），working_tree 请求仍在
+      const scopeSelect = dom.container.querySelector('select.wb-scope-select');
+      assert.ok(scopeSelect);
+      await dom.setSelectValue(scopeSelect as HTMLSelectElement, 'working_tree');
       assert.ok(diffCalls.some((u) => u.includes('scope=working_tree')));
 
       // Pause running subtask
@@ -630,7 +658,8 @@ describe('v4 RightWorkbench (Unified/Split Diff, Vocab, Role Scope, Apply & Taur
       await dom.click(applyBtn);
       assert.equal(appliedCount, 1);
       assert.equal(usePlanStore.getState().plansByWorkspace['ws_1']?.[0]?.status, 'merged');
-      assert.match(dom.container.textContent ?? '', /当前工作区暂无文件变更/);
+      // M0（07 §4 S4 / §5.5）：合入后空态说真话，不再是无信息的「暂无文件变更」
+      assert.match(dom.container.textContent ?? '', /计划已合入 main/);
     } finally {
       await dom.cleanup();
     }

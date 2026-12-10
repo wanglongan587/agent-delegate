@@ -23,6 +23,23 @@ export interface QuickFilePickerPopoverProps {
   readonly onClose?: () => void;
 }
 
+function fileStatusLabel(status: string): string {
+  switch (status) {
+    case 'added':
+      return '新增';
+    case 'modified':
+      return '修改';
+    case 'deleted':
+      return '删除';
+    case 'renamed':
+      return '重命名';
+    case 'untracked':
+      return '未跟踪';
+    default:
+      return '变更';
+  }
+}
+
 export function QuickFilePickerPopover({
   workspaceId,
   channelId,
@@ -231,7 +248,7 @@ export function QuickFilePickerPopover({
                   ) : null}
                 </span>
                 {item.status ? (
-                  <span className={`fe-status-box fe-status--${item.status}`} aria-label={item.status}>
+                  <span className={`fe-status-box fe-status--${item.status}`} aria-label={fileStatusLabel(item.status)}>
                     {item.status === 'added' || item.status === 'untracked'
                       ? '+'
                       : item.status === 'deleted'

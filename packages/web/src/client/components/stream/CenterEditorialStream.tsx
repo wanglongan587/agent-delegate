@@ -20,6 +20,7 @@ import {
   Hash,
   ListOrdered,
   RotateCcw,
+  ScrollText,
   ShieldAlert,
   Users,
 } from 'lucide-react';
@@ -33,9 +34,11 @@ import {
   selectAvailableEngine,
 } from '../../lib/engine-availability.js';
 import { getVocab } from '../../lib/vocab.js';
+import { classifyInternalText } from '../../lib/internal-text.js';
 import { makeScopedDiffKey, useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
+import { useSystemLogStore, type SystemLogEntry } from '../../stores/system-log-store.js';
 import type { RunStreamBuffer } from '../../stores/types.js';
 import { useWorkbenchStore } from '../../stores/workbench-store.js';
 import { RoomMembersModal } from '../modals/RoomMembersModal.js';
@@ -45,6 +48,7 @@ import { DelegationList } from './DelegationList.js';
 import { EmptyThreadStarter } from './EmptyThreadStarter.js';
 import { PlanApprovalCard } from './PlanApprovalCard.js';
 import { SubtaskDetailDrawer } from './SubtaskDetailDrawer.js';
+import { SystemLogDock } from './SystemLogDock.js';
 import { TurnThinkingHeader } from './TurnThinkingHeader.js';
 import {
   type LegacyWorkTraceStep,
@@ -431,7 +435,32 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
 
   const workspaceId = activeChannel?.workspaceId ?? selectedWorkspaceId;
 
-  const messages = activeChannel !== null ? (messagesByChannel[activeChannel.id] ?? []) : [];
+  const allMessages = activeChannel !== null ? (messagesByChannel[activeChannel.id] ?? []) : [];
+  // M0 内部文本收口（07 P5 / §8.2 #14）：agent/system 消息里的内部视角文本
+  // 整条移入系统日志停靠面板；用户消息永远不过分类器。
+  const { messages, internalMessageEntries } = useMemo(() => {
+    const visible: Message[] = [];
+    const internal: SystemLogEntry[] = [];
+    for (const m of allMessages) {
+      if (m.senderType === 'user') {
+        visible.push(m);
+        continue;
+      }
+      const kind = classifyInternalText(m.content);
+      if (kind !== null) {
+        internal.push({
+          id: `msg:${m.id}`,
+          channelId: m.channelId,
+          kind,
+          text: m.content,
+          createdAt: m.createdAt,
+        });
+      } else {
+        visible.push(m);
+      }
+    }
+    return { messages: visible, internalMessageEntries: internal };
+  }, [allMessages]);
   const members: readonly ChannelMember[] =
     activeChannel !== null ? (channelMembers[activeChannel.id] ?? []) : [];
   const activeRunIds =
@@ -496,6 +525,47 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   }, [liveStreamsByRunId, subtaskDriverRunMetaByRunId, activeChannel, messages]);
 
   const hasActiveChannelRun = activeRunIds.length > 0 || runningChannelStreamCount > 0;
+
+  // 实时流里的内部文本同样收口：整段文本命中分类器时，流正文换成一行提示，
+  // 原文进系统日志（不遮挡、不丢失）。
+  const internalStreamRunIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const stream of channelLiveStreams) {
+      if (classifyInternalText(stream.text) !== null) {
+        ids.add(stream.runId);
+      }
+    }
+    return ids;
+  }, [channelLiveStreams]);
+
+  const dockOpen = useSystemLogStore((s) => s.dockOpen);
+  const toggleSystemLogDock = useSystemLogStore((s) => s.toggleDock);
+  const syncSystemLogEntries = useSystemLogStore((s) => s.syncEntries);
+  const combinedInternalEntries = useMemo(() => {
+    const persistedTexts = new Set(internalMessageEntries.map((e) => e.text));
+    const streamEntries: SystemLogEntry[] = [];
+    for (const stream of channelLiveStreams) {
+      const kind = classifyInternalText(stream.text);
+      if (kind === null || persistedTexts.has(stream.text)) {
+        continue;
+      }
+      streamEntries.push({
+        id: `stream:${stream.runId}`,
+        channelId: stream.channelId ?? '',
+        kind,
+        text: stream.text,
+        createdAt: stream.startedAt,
+      });
+    }
+    return [...internalMessageEntries, ...streamEntries].sort((a, b) =>
+      a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0,
+    );
+  }, [internalMessageEntries, channelLiveStreams]);
+  useEffect(() => {
+    if (activeChannel !== null) {
+      syncSystemLogEntries(activeChannel.id, combinedInternalEntries);
+    }
+  }, [activeChannel?.id, combinedInternalEntries, syncSystemLogEntries]);
 
   const activePlannerPlan: ExecutionPlan | null = useMemo(() => {
     if (activeChannel === null || activeChannel.type !== 'planner') {
@@ -1143,7 +1213,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
           )}
           <h1>{activeChannel.title}</h1>
           {activeChannel.type === 'planner' && activeChannel.isolationMode === 'worktree' ? (
-            <Badge variant="info">Worktree</Badge>
+            <Badge variant="info">工作树</Badge>
           ) : null}
         </div>
 
@@ -1155,6 +1225,17 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
               {groupStrategyLabel ? <Badge>{groupStrategyLabel}</Badge> : null}
             </Button>
           ) : null}
+          <Button
+            id="btn-toggle-system-log"
+            size="sm"
+            variant={dockOpen ? 'default' : 'ghost'}
+            aria-pressed={dockOpen}
+            title="系统日志：内部事件只在这里出现"
+            onClick={toggleSystemLogDock}
+          >
+            <ScrollText size={14} strokeWidth={1.5} />
+            <span>系统日志</span>
+          </Button>
           <Button
             id="btn-toggle-workbench"
             size="sm"
@@ -1602,6 +1683,11 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
 
                           {seg.chunks.map((chunk, chunkIdx) =>
                             chunk.kind === 'text' ? (
+                              internalStreamRunIds.has(stream.runId) ? (
+                                <div key={`live-txt-${segIdx}-${chunkIdx}`} className="turn-body">
+                                  <p className="muted internal-stream-note">内部过程输出已记录到系统日志。</p>
+                                </div>
+                              ) : (
                               <div key={`live-txt-${segIdx}-${chunkIdx}`} className="turn-body">
                                 <MarkdownView
                                   content={chunk.text}
@@ -1615,6 +1701,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                                   onOpenFilePath={handleOpenContentFile}
                                 />
                               </div>
+                              )
                             ) : (
                               <TurnToolGroup
                                 key={`live-tools-${segIdx}-${chunkIdx}`}
@@ -1829,6 +1916,8 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
           </Button>
         ) : null}
       </div>
+
+      {dockOpen ? <SystemLogDock channelId={activeChannel.id} /> : null}
 
       <UnifiedComposer
         channel={activeChannel}

@@ -2,9 +2,11 @@ import type {
   DiffFileEntry,
   DiffHunk,
   DiffHunkLine,
+  DiffScope,
   PlanDiffResponse,
   ScopedDiffResponse,
 } from '@agent-delegate/shared';
+import { PlanDiffResponseSchema } from '@agent-delegate/shared';
 import {
   FileCode,
   FileDiff,
@@ -26,6 +28,7 @@ import {
   useState,
 } from 'react';
 import { ApiClientError } from '../../lib/api-client.js';
+import { resolveDefaultDiffScope, resolvePlanMergeGate } from '../../lib/diff-scope.js';
 import { isMarkdownFilePath } from '../../lib/path-linkifier.js';
 import { getVocab } from '../../lib/vocab.js';
 import {
@@ -36,6 +39,7 @@ import {
 } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
+import { useSystemLogStore } from '../../stores/system-log-store.js';
 import {
   EMPTY_CHANNEL_WORKBENCH,
   type FileWorkbenchTab,
@@ -245,6 +249,10 @@ function planDiffToScopedDiff(
   };
 }
 
+function isValidPlanDiff(value: unknown): value is PlanDiffResponse {
+  return PlanDiffResponseSchema.safeParse(value).success;
+}
+
 function resolveLegacyPlanDiff(workspaceId: string): PlanDiffResponse | undefined {
   const planState = usePlanStore.getState();
   const wsPlans = planState.plansByWorkspace[workspaceId] ?? [];
@@ -256,7 +264,8 @@ function resolveLegacyPlanDiff(workspaceId: string): PlanDiffResponse | undefine
     planState.selectedSubtaskId !== null
       ? `${effectivePlanId}:${planState.selectedSubtaskId}`
       : effectivePlanId;
-  return planState.planDiffsByKey[key] ?? planState.planDiffsByKey[effectivePlanId];
+  const candidate = planState.planDiffsByKey[key] ?? planState.planDiffsByKey[effectivePlanId];
+  return isValidPlanDiff(candidate) ? candidate : undefined;
 }
 
 let loadDiffGuardInstalled = false;
@@ -357,6 +366,39 @@ function basenameOf(filePath: string): string {
   return idx >= 0 ? clean.slice(idx + 1) : clean;
 }
 
+// M0 P0（07 §7）：计划作用域 diff 走 /api/plans/:id/diff（plan-store.loadPlanDiff），
+// 解析成 ScopedDiffResponse 后写入 all_plan 作用域键。返回 cleaned 表示工作树已回收。
+async function loadPlanDiffIntoStore(
+  workspaceId: string,
+  workspaceKind: 'git' | 'folder' | 'virtual',
+  planId: string,
+  scopedKey: string,
+): Promise<'loaded' | 'cleaned'> {
+  const planDiff = await usePlanStore.getState().loadPlanDiff(planId);
+  if (planDiff === null) {
+    return 'cleaned';
+  }
+  if (!PlanDiffResponseSchema.safeParse(planDiff).success) {
+    throw new Error('计划对比返回了无效数据格式，请重试。');
+  }
+  const converted = planDiffToScopedDiff(workspaceId, workspaceKind, 'all_plan', planDiff);
+  useAppStore.setState((state) => ({
+    scopedDiffsByKey: { ...state.scopedDiffsByKey, [scopedKey]: converted },
+    scopedDiffStatOnlyByKey: { ...state.scopedDiffStatOnlyByKey, [scopedKey]: false },
+  }));
+  return 'loaded';
+}
+
+function cleanedPlanNotice(status: string | undefined): string {
+  if (status === 'merged') {
+    return '计划已合入 main，工作树已回收。';
+  }
+  if (status === 'cancelled') {
+    return '计划已取消，工作树已回收。';
+  }
+  return '计划工作树已回收，改动以 main 为准。';
+}
+
 export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement {
   ensureSafeLoadWorkspaceDiff();
 
@@ -422,6 +464,8 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
   const [pendingMarkKey, setPendingMarkKey] = useState<string | null>(null);
   const [loadingDiff, setLoadingDiff] = useState(false);
   const [diffError, setDiffError] = useState<string | null>(null);
+  const [planDiffNotice, setPlanDiffNotice] = useState<string | null>(null);
+  const userScopeChoiceRef = useRef<{ channelId: string | null; scope: DiffScope } | null>(null);
 
   const [draggingOuter, setDraggingOuter] = useState(false);
   const [draggingInner, setDraggingInner] = useState(false);
@@ -515,9 +559,34 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
         ? `${legacyPlanId}:${selectedSubtaskId}`
         : legacyPlanId
       : null;
-  const legacyPlanDiff = planDiffKey !== null ? planDiffsByKey[planDiffKey] : undefined;
+  const legacyPlanDiff =
+    planDiffKey !== null && isValidPlanDiff(planDiffsByKey[planDiffKey])
+      ? planDiffsByKey[planDiffKey]
+      : undefined;
 
-  const effectiveScope = activeDiffScope === 'last_turn' ? 'last_turn' : 'working_tree';
+  // M0：存在活跃计划时默认作用域 = 计划总计；用户手动选过作用域的频道尊重其选择。
+  const hasChannelPlan =
+    effectivePlanId !== null && activePlan !== null && activePlan.status !== 'cancelled';
+  useEffect(() => {
+    if (selectedChannelId === null) {
+      return;
+    }
+    const choice = userScopeChoiceRef.current;
+    if (choice !== null && choice.channelId === selectedChannelId) {
+      return;
+    }
+    const desired = resolveDefaultDiffScope(hasChannelPlan);
+    if (activeDiffScope !== desired) {
+      setActiveDiffScope(desired);
+    }
+  }, [selectedChannelId, hasChannelPlan, activeDiffScope, setActiveDiffScope]);
+
+  const effectiveScope: DiffScope =
+    activeDiffScope === 'last_turn'
+      ? 'last_turn'
+      : activeDiffScope === 'all_plan' && hasChannelPlan
+        ? 'all_plan'
+        : 'working_tree';
   const scopedKey =
     selectedWorkspaceId !== null
       ? makeScopedDiffKey(selectedWorkspaceId, effectiveScope, selectedChannelId ?? '')
@@ -588,21 +657,48 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
     let cancelled = false;
     setDiffError(null);
     setLoadingDiff(true);
-    void loadWorkspaceDiff(selectedWorkspaceId, {
-      scope: effectiveScope,
-      ...(selectedChannelId !== null ? { channelId: selectedChannelId } : {}),
-      statOnly: false,
-    })
-      .catch((err) => {
-        if (!cancelled) {
-          setDiffError(err instanceof Error ? err.message : '无法加载实时代码变更。');
-        }
+    if (effectiveScope === 'all_plan' && effectivePlanId !== null && scopedKey !== null) {
+      // M0 P0：计划总计 → /api/plans/:id/diff；失败显示错误态+重试，绝不显示「暂无文件变更」。
+      void loadPlanDiffIntoStore(
+        selectedWorkspaceId,
+        selectedWorkspace?.kind ?? 'git',
+        effectivePlanId,
+        scopedKey,
+      )
+        .then((outcome) => {
+          if (cancelled) {
+            return;
+          }
+          setPlanDiffNotice(outcome === 'cleaned' ? cleanedPlanNotice(activePlan?.status) : null);
+        })
+        .catch((err) => {
+          if (!cancelled) {
+            setDiffError(err instanceof Error ? err.message : '无法加载计划代码变更。');
+          }
+        })
+        .finally(() => {
+          if (!cancelled) {
+            setLoadingDiff(false);
+          }
+        });
+    } else {
+      setPlanDiffNotice(null);
+      void loadWorkspaceDiff(selectedWorkspaceId, {
+        scope: effectiveScope,
+        ...(selectedChannelId !== null ? { channelId: selectedChannelId } : {}),
+        statOnly: false,
       })
-      .finally(() => {
-        if (!cancelled) {
-          setLoadingDiff(false);
-        }
-      });
+        .catch((err) => {
+          if (!cancelled) {
+            setDiffError(err instanceof Error ? err.message : '无法加载实时代码变更。');
+          }
+        })
+        .finally(() => {
+          if (!cancelled) {
+            setLoadingDiff(false);
+          }
+        });
+    }
     return () => {
       cancelled = true;
     };
@@ -612,6 +708,8 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
     selectedWorkspace?.kind,
     selectedChannelId,
     effectiveScope,
+    effectivePlanId,
+    activePlan?.status,
     needsFullDiffHunks,
     isCurrentDiffStatOnly,
     loadWorkspaceDiff,
@@ -636,7 +734,8 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
   }, [selectedWorkspace?.kind, activeChannel?.isolationMode, activePlan]);
 
   const files = currentScopedDiff?.files ?? [];
-  const workingTreeFiles = workingTreeDiff?.files ?? files;
+  const workingTreeFiles =
+    effectiveScope === 'all_plan' ? files : (workingTreeDiff?.files ?? files);
   const effectiveRoot = currentScopedDiff?.targetPath ?? selectedWorkspace?.repoPath ?? null;
 
   // Session files for Quick Open & virtual workspace external files list & backtick chip knownFiles
@@ -721,8 +820,23 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
     liveStreamsByRunId,
   ]);
 
+  // M0 合入 gate（计划状态道）：ready_to_merge 且有改动才可合入；其余状态 disabled 并写明原因。
+  const planMergeGate =
+    effectiveScope === 'all_plan' && hasChannelPlan
+      ? resolvePlanMergeGate(activePlan?.status ?? null, files.length)
+      : null;
+  const planLifecycleNotice =
+    activePlan?.status === 'merged'
+      ? '计划已合入 main，工作树已回收。'
+      : activePlan?.status === 'cancelled'
+        ? '计划已取消，工作树已回收。'
+        : null;
   const canMergeWorktree =
-    isWorktreeChannel && !applying && !discarding && !mutatingPlan && workingTreeFiles.length > 0;
+    isWorktreeChannel &&
+    !applying &&
+    !discarding &&
+    !mutatingPlan &&
+    (planMergeGate !== null ? planMergeGate.canMerge : workingTreeFiles.length > 0);
   const canDiscardWorktree =
     isWorktreeChannel &&
     activeChannel !== null &&
@@ -832,6 +946,24 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
     }
     setDiffError(null);
     setLoadingDiff(true);
+    if (effectiveScope === 'all_plan' && effectivePlanId !== null && scopedKey !== null) {
+      void loadPlanDiffIntoStore(
+        selectedWorkspaceId,
+        selectedWorkspace?.kind ?? 'git',
+        effectivePlanId,
+        scopedKey,
+      )
+        .then((outcome) => {
+          setPlanDiffNotice(outcome === 'cleaned' ? cleanedPlanNotice(activePlan?.status) : null);
+        })
+        .catch((err) => {
+          setDiffError(err instanceof Error ? err.message : '无法加载计划代码变更。');
+        })
+        .finally(() => {
+          setLoadingDiff(false);
+        });
+      return;
+    }
     void loadWorkspaceDiff(selectedWorkspaceId, {
       scope: effectiveScope,
       ...(selectedChannelId !== null ? { channelId: selectedChannelId } : {}),
@@ -1117,6 +1249,10 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
               focusedDiffFilePath={focusedDiffFilePath}
               loadingDiff={loadingDiff}
               diffError={diffError}
+              hasActivePlan={hasChannelPlan}
+              planDiffNotice={planDiffNotice ?? planLifecycleNotice}
+              mergeGateReason={planMergeGate?.reason ?? null}
+              onOpenSystemLog={() => useSystemLogStore.getState().openDock()}
               pendingMarkKey={pendingMarkKey}
               activePlanDetail={activeDetail}
               isWorktreeChannel={isWorktreeChannel}
@@ -1125,7 +1261,13 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
               applyingWorktree={applying}
               discardingWorktree={discarding}
               mutatingPlan={mutatingPlan}
-              onChangeDiffScope={(nextScope) => setActiveDiffScope(nextScope)}
+              onChangeDiffScope={(nextScope) => {
+                userScopeChoiceRef.current = {
+                  channelId: selectedChannelId,
+                  scope: nextScope,
+                };
+                setActiveDiffScope(nextScope);
+              }}
               onChangeDiffViewMode={(nextMode) => setDiffViewMode(nextMode)}
               onRetryLoadDiff={handleRetryLoadDiff}
               onRevertFile={(fp) => {

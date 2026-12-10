@@ -402,7 +402,8 @@ async function runFileWorkbenchE2E() {
 
     // Merge worktree changes -> GUIDE.md tab smoothly migrates from diff to rendered content with notice!
     await diffPane.getByRole('button', { name: '合入主分支' }).click();
-    await diffPane.getByText(/当前工作区暂无文件变更/).waitFor({ state: 'visible', timeout: 15_000 });
+    // M0（07 §4 S4）：无计划线程空态改为「这个线程还没有计划，也没有改动」
+    await diffPane.getByText(/这个线程还没有计划/).waitFor({ state: 'visible', timeout: 15_000 });
     await diffPane.locator('.wb-tab-btn', { hasText: 'GUIDE.md' }).click();
     await diffPane.locator('.wb-inline-banner--info', { hasText: '合入主分支' }).waitFor({ state: 'visible', timeout: 10_000 });
     await diffPane.locator('.wb-markdown-article').waitFor({ state: 'visible', timeout: 10_000 });
