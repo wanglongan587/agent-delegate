@@ -19,8 +19,10 @@ import type {
 } from '@agent-delegate/shared';
 import { App } from './client/App.js';
 import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
+import { FileWorkbenchViewer } from './client/components/workbench/FileWorkbenchViewer.js';
 import { ApiClient } from './client/lib/api-client.js';
 import { SESSION_STORAGE_TOKEN_KEY } from './client/lib/auth.js';
+import { getVocab } from './client/lib/vocab.js';
 import { getSharedWsClient, setSharedApiClient, useAppStore } from './client/stores/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
@@ -1160,6 +1162,205 @@ describe('Full v4 Studio App composition (TokenGate, Tauri silent bypass, Shortc
       assert.ok(domTauri.container.querySelector('#left-sidebar'));
     } finally {
       await domTauri.cleanup();
+    }
+  });
+});
+
+describe('M0 hemostasis regressions (review F1/F3: gate scope-decoupled, honest failure empty state)', () => {
+  const viewerBaseProps = {
+    workspace: sampleWorkspace,
+    channelId: 'ch_planner',
+    vocab: getVocab(sampleWorkspace),
+    activeTab: null,
+    forceEmptyQuickOpen: false,
+    recentFiles: [],
+    knownFiles: new Set<string>(),
+    knownTopLevelDirs: new Set<string>(),
+    scopedDiff: undefined,
+    activeDiffScope: 'all_plan' as const,
+    diffViewMode: 'unified' as const,
+    focusedDiffFilePath: null,
+    loadingDiff: false,
+    diffError: null,
+    hasActivePlan: true,
+    planDiffNotice: null,
+    mergeGateReason: null,
+    onOpenSystemLog: () => {},
+    pendingMarkKey: null,
+    activePlanDetail: undefined,
+    isWorktreeChannel: false,
+    canMergeWorktree: false,
+    canDiscardWorktree: false,
+    applyingWorktree: false,
+    discardingWorktree: false,
+    mutatingPlan: false,
+    onChangeDiffScope: () => {},
+    onChangeDiffViewMode: () => {},
+    onRetryLoadDiff: () => {},
+    onRevertFile: () => {},
+    onUndoFile: () => {},
+    onMergeWorktree: () => {},
+    onDiscardWorktree: () => {},
+    onPauseSubtask: () => {},
+    onContinueSubtask: () => {},
+    onOpenFilePath: () => {},
+    onNotify: () => {},
+  };
+
+  it('F3: load failure with no cached data shows error + retry + view-logs, never 「暂无」 lies', async () => {
+    const dom = await createDomTestContext();
+    try {
+      await dom.render(
+        createElement(FileWorkbenchViewer, {
+          ...viewerBaseProps,
+          diffError: '计划对比请求失败，请重试。',
+        }),
+      );
+      const text = dom.container.textContent ?? '';
+      assert.equal(text.includes('暂无文件变更'), false);
+      assert.equal(text.includes('暂无改动文件'), false);
+      assert.match(text, /加载失败/);
+      assert.match(text, /计划对比请求失败/);
+      const buttons = Array.from(dom.container.querySelectorAll('button')).map((b) =>
+        (b.textContent ?? '').trim(),
+      );
+      assert.ok(buttons.some((t) => t.includes('重试')));
+      assert.ok(buttons.some((t) => t.includes('查看日志')));
+    } finally {
+      await dom.cleanup();
+    }
+  });
+
+  it('no-plan thread empty state is honest; plan thread without changes says so', async () => {
+    const dom = await createDomTestContext();
+    try {
+      await dom.render(
+        createElement(FileWorkbenchViewer, { ...viewerBaseProps, hasActivePlan: false }),
+      );
+      assert.match(dom.container.textContent ?? '', /这个线程还没有计划/);
+      await dom.render(
+        createElement(FileWorkbenchViewer, { ...viewerBaseProps, hasActivePlan: true }),
+      );
+      assert.match(dom.container.textContent ?? '', /计划还没有产生文件改动/);
+    } finally {
+      await dom.cleanup();
+    }
+  });
+
+  it('F1: merge gate stays closed in working_tree scope while plan is running (no scope-switch bypass)', async () => {
+    const runningPlan: ExecutionPlan = { ...samplePlan, status: 'running' };
+    const api = new ApiClient({
+      baseUrl: 'http://127.0.0.1:4123',
+      getToken: () => 'tok_m0',
+      fetchImpl: async (url) => {
+        if (url.includes('/api/plans/plan_1/diff')) {
+          return makeJsonResponse(200, {
+            planId: 'plan_1',
+            subtaskId: null,
+            baseRef: 'HEAD',
+            headRef: 'integration/plan_1',
+            dirtySnapshotCommit: null,
+            files: [],
+            unifiedDiff: '',
+            truncated: false,
+          });
+        }
+        if (url.includes('/api/workspaces/ws_1/diff')) {
+          const parsed = new URL(url);
+          const scope = (parsed.searchParams.get('scope') ?? 'working_tree') as ScopedDiffResponse['scope'];
+          return makeJsonResponse(200, {
+            workspaceId: 'ws_1',
+            workspaceKind: 'git',
+            scope,
+            scopeLabel: scope,
+            totalAdditions: 1,
+            totalDeletions: 0,
+            files: [
+              {
+                filePath: 'src/a.ts',
+                status: 'modified',
+                oldPath: null,
+                additions: 1,
+                deletions: 0,
+                isBinary: false,
+                tooLarge: false,
+                skippedReason: null,
+                fileDecision: null,
+                hunks: [],
+              },
+            ],
+            generatedAt: '2026-11-30T00:00:00.000Z',
+            targetPath: '/repo/workbench',
+            availableRoleCodes: [],
+            activePlanId: 'plan_1',
+            planStatus: 'running',
+            canApply: false,
+            truncated: false,
+          });
+        }
+        return makeJsonResponse(200, {});
+      },
+    });
+    setSharedApiClient(api);
+    useAppStore.setState({
+      workspaces: [sampleWorkspace],
+      selectedWorkspaceId: 'ws_1',
+      rosterAgents: [...sampleAgents],
+      diffPaneCollapsed: false,
+    });
+    usePlanStore.setState({
+      plansByWorkspace: { ws_1: [runningPlan] },
+      selectedPlanId: 'plan_1',
+      planDetailsById: { plan_1: { ...samplePlanDetail, plan: runningPlan } },
+    });
+    useChatStore.setState({
+      channelsByWorkspace: {
+        ws_1: [
+          {
+            id: 'ch_planner',
+            workspaceId: 'ws_1',
+            type: 'planner',
+            title: 'M0 Gate Thread',
+            pinned: false,
+            isolationMode: 'worktree',
+            defaultRoleId: null,
+            sessionModelOverride: null,
+            sessionEffortOverride: null,
+            autoApprovePlans: false,
+            plannerAgentId: 'ag_planner',
+            activePlanId: 'plan_1',
+            createdAt: '2026-11-30T00:00:00.000Z',
+            updatedAt: '2026-11-30T00:00:00.000Z',
+          },
+        ],
+      },
+      selectedChannelId: 'ch_planner',
+    });
+
+    const dom = await createDomTestContext();
+    try {
+      await dom.render(createElement(RightWorkbench));
+      await flushMicrotasks(8);
+      const pane = dom.container.querySelector('#diff-pane')!;
+      const mergeBtn = Array.from(pane.querySelectorAll('button')).find((b) =>
+        (b.textContent ?? '').includes('合入主分支'),
+      );
+      assert.ok(mergeBtn, 'worktree channel renders merge button');
+      assert.equal((mergeBtn as HTMLButtonElement).disabled, true, 'running plan gate closed in all_plan');
+      assert.match(pane.textContent ?? '', /不能合入：计划执行中/);
+
+      // 切到 working_tree（有文件）——gate 不得被绕过
+      const scopeSelect = pane.querySelector('select.wb-scope-select') as HTMLSelectElement;
+      await dom.setSelectValue(scopeSelect, 'working_tree');
+      await flushMicrotasks(8);
+      const mergeBtn2 = Array.from(pane.querySelectorAll('button')).find((b) =>
+        (b.textContent ?? '').includes('合入主分支'),
+      );
+      assert.ok(mergeBtn2);
+      assert.equal((mergeBtn2 as HTMLButtonElement).disabled, true, 'gate still closed in working_tree');
+      assert.match(pane.textContent ?? '', /不能合入：计划执行中/);
+    } finally {
+      await dom.cleanup();
     }
   });
 });

@@ -19,8 +19,8 @@ export const INTERNAL_KIND_LABELS: Readonly<Record<InternalTextKind, string>> = 
   router_marker: '路由标记',
 };
 
-const MCP_RECEIPT_RE = /^Planner MCP\s+(phase complete|turn acknowledged)/i;
-const PLAN_RECEIPT_RE = /^#{0,2}\s*Proposed Execution Plan:/i;
+const MCP_RECEIPT_RE = /Planner MCP\s+(phase complete|turn acknowledged)/i;
+const PLAN_RECEIPT_RE = /^#{0,2}\s*Proposed Execution Plan:/im;
 const PERMISSION_RECEIPT_RE = /^(Approved|Denied)\s*\([^)]*\)/;
 const ROUTER_MARKER_RE = /^\[rebuttal:[^\]]+\]/;
 

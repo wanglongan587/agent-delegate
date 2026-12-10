@@ -28,6 +28,7 @@ import {
   useState,
 } from 'react';
 import { isImageFilePath, isMarkdownFilePath } from '../../lib/path-linkifier.js';
+import { fileChangeStatusLabel } from '../../lib/status-dict.js';
 import { getSharedApiClient } from '../../stores/app-store.js';
 import { useWorkbenchStore } from '../../stores/workbench-store.js';
 import { Button } from '../ui/index.js';
@@ -165,7 +166,7 @@ function renderStatusBox(status: FileGitStatus): ReactElement {
         ? 'fe-status--deleted'
         : 'fe-status--modified';
   return (
-    <span className={`fe-status-box ${cls}`} aria-label={status}>
+    <span className={`fe-status-box ${cls}`} aria-label={fileChangeStatusLabel(status)}>
       {glyph}
     </span>
   );

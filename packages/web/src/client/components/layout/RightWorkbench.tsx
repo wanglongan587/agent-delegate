@@ -465,7 +465,7 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
   const [loadingDiff, setLoadingDiff] = useState(false);
   const [diffError, setDiffError] = useState<string | null>(null);
   const [planDiffNotice, setPlanDiffNotice] = useState<string | null>(null);
-  const userScopeChoiceRef = useRef<{ channelId: string | null; scope: DiffScope } | null>(null);
+  const userScopeChoiceRef = useRef<Record<string, DiffScope>>({});
 
   const [draggingOuter, setDraggingOuter] = useState(false);
   const [draggingInner, setDraggingInner] = useState(false);
@@ -571,8 +571,8 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
     if (selectedChannelId === null) {
       return;
     }
-    const choice = userScopeChoiceRef.current;
-    if (choice !== null && choice.channelId === selectedChannelId) {
+    const choice = userScopeChoiceRef.current[selectedChannelId];
+    if (choice !== undefined) {
       return;
     }
     const desired = resolveDefaultDiffScope(hasChannelPlan);
@@ -820,11 +820,11 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
     liveStreamsByRunId,
   ]);
 
-  // M0 合入 gate（计划状态道）：ready_to_merge 且有改动才可合入；其余状态 disabled 并写明原因。
-  const planMergeGate =
-    effectiveScope === 'all_plan' && hasChannelPlan
-      ? resolvePlanMergeGate(activePlan?.status ?? null, files.length)
-      : null;
+  // M0 合入 gate（计划状态道）：与显示作用域解耦——只要频道有活跃计划，
+  // 任何作用域下都按真实计划状态把关（复核 F1：防止切作用域绕过 gate）。
+  const planMergeGate = hasChannelPlan
+    ? resolvePlanMergeGate(activePlan?.status ?? null, files.length)
+    : null;
   const planLifecycleNotice =
     activePlan?.status === 'merged'
       ? '计划已合入 main，工作树已回收。'
@@ -1262,10 +1262,9 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
               discardingWorktree={discarding}
               mutatingPlan={mutatingPlan}
               onChangeDiffScope={(nextScope) => {
-                userScopeChoiceRef.current = {
-                  channelId: selectedChannelId,
-                  scope: nextScope,
-                };
+                if (selectedChannelId !== null) {
+                  userScopeChoiceRef.current[selectedChannelId] = nextScope;
+                }
                 setActiveDiffScope(nextScope);
               }}
               onChangeDiffViewMode={(nextMode) => setDiffViewMode(nextMode)}

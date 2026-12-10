@@ -1035,7 +1035,11 @@ export function FileWorkbenchViewer({
             <option value="last_turn">上一轮更改</option>
           </select>
           <span className="text-xs muted nowrap">
-            {files.length > 0 ? `${files.length} 个改动文件` : '暂无改动文件'}
+            {diffError !== null && scopedDiff === undefined
+              ? '加载失败'
+              : files.length > 0
+                ? `${files.length} 个改动文件`
+                : '暂无改动文件'}
           </span>
         </div>
 

@@ -552,7 +552,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                     size={14}
                     strokeWidth={1.5}
                     className="shrink-0"
-                    aria-label="Worktree 对话"
+                    aria-label="工作树对话"
                   />
                 ) : hasRunning ? (
                   <span

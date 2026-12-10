@@ -200,6 +200,16 @@ async function main() {
     // 合入 gate：ready_to_merge → 可合入
     const mergeBtn = page.locator('#diff-pane button', { hasText: '合入主分支' }).first();
     check('合入 gate · ready_to_merge 时合入按钮可用', await mergeBtn.isEnabled(), await mergeBtn.getAttribute('disabled'));
+    // 复核 F1：切作用域不得绕过 gate（working_tree 视图无改动 → disabled + 诚实原因）
+    const scopeSelect = page.locator('#diff-pane select.wb-scope-select');
+    await scopeSelect.selectOption('working_tree');
+    await page.waitForTimeout(800);
+    const wtText = await page.locator('#diff-pane').innerText();
+    const mergeBtnWt = page.locator('#diff-pane button', { hasText: '合入主分支' }).first();
+    const wtDisabled = (await mergeBtnWt.count()) === 0 || (await mergeBtnWt.isDisabled());
+    check('合入 gate · 切到 working_tree 不得绕过（disabled + 原因）', wtDisabled && wtText.includes('不能合入'), wtText.slice(0, 200));
+    await scopeSelect.selectOption('all_plan');
+    await page.locator('#diff-pane .diff-file-block').first().waitFor({ timeout: 15_000 });
     await page.screenshot({ path: path.join(OUT, '02-plan-diff-ready.png') });
     await lintVisibleText(page, '计划待验收态');
 
@@ -246,7 +256,6 @@ async function main() {
 
     // ── 失败态：错误 + 重试 + 查看日志，禁止「暂无文件变更」 ───────────────
     injectDiffFailure = true;
-    const scopeSelect = page.locator('#diff-pane select.wb-scope-select');
     await scopeSelect.selectOption('working_tree');
     await page.waitForTimeout(400);
     await scopeSelect.selectOption('all_plan');
@@ -277,6 +286,7 @@ async function main() {
     const mergeBtnAfter = page.locator('#diff-pane button', { hasText: '合入主分支' }).first();
     const mergeDisabledAfter = (await mergeBtnAfter.count()) === 0 || (await mergeBtnAfter.isDisabled());
     check('合入后 · 合入按钮按 gate 关闭', mergeDisabledAfter, afterMergeText.slice(0, 200));
+    check('合入后 · gate 理由上屏（不能合入：已合入 main）', afterMergeText.includes('不能合入：已合入 main'), afterMergeText.slice(0, 300));
     await page.screenshot({ path: path.join(OUT, '05-after-merge.png') });
     await lintVisibleText(page, '合入后');
 

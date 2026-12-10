@@ -67,6 +67,17 @@ describe('internal text classifier (07 §8.2 #14 / P5 · M0 内部文本收口)'
     );
   });
 
+  it('routes mixed prose + receipt echoes to system log (unanchored receipts)', () => {
+    assert.equal(
+      classifyInternalText('好的，已完成。Planner MCP phase complete (propose_plan:ok).'),
+      'mcp_receipt',
+    );
+    assert.equal(
+      classifyInternalText('计划如下：\n## Proposed Execution Plan: X\n- Plan ID: `plan_1`'),
+      'plan_receipt',
+    );
+  });
+
   it('never flags genuine user-facing prose or progress reports', () => {
     assert.equal(classifyInternalText('已经把行尾归一化收敛到 parser，改动见右侧。'), null);
     assert.equal(classifyInternalText('Wrote src/smoke-m3.ts (42 bytes).'), null);

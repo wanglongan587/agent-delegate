@@ -85,3 +85,21 @@ const SUBTASK_RUN_STATUS_WORDS: Readonly<Record<SubtaskRunStatus, string>> = {
 export function subtaskRunStatusWord(status: SubtaskRunStatus): string {
   return SUBTASK_RUN_STATUS_WORDS[status] ?? '未知状态';
 }
+
+/** 文件变更状态的中文标签（aria-label / 读屏友好，07 P5）。 */
+export function fileChangeStatusLabel(status: string): string {
+  switch (status) {
+    case 'added':
+      return '新增';
+    case 'modified':
+      return '修改';
+    case 'deleted':
+      return '删除';
+    case 'renamed':
+      return '重命名';
+    case 'untracked':
+      return '未跟踪';
+    default:
+      return '变更';
+  }
+}

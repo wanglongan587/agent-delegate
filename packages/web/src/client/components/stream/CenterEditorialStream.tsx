@@ -82,6 +82,19 @@ function splitThinkingBlocks(content: string): {
   };
 }
 
+function messageThinkingText(msg: Message): string | null {
+  const parsed = splitThinkingBlocks(msg.content);
+  const persistedThinking =
+    typeof msg.metadata.thinking === 'string' && msg.metadata.thinking.trim().length > 0
+      ? msg.metadata.thinking.trim()
+      : null;
+  return persistedThinking !== null &&
+    parsed.thinking !== null &&
+    persistedThinking !== parsed.thinking
+    ? `${persistedThinking}\n\n${parsed.thinking}`
+    : (persistedThinking ?? parsed.thinking);
+}
+
 function resolveSenderClass(senderType: Message['senderType']): string {
   switch (senderType) {
     case 'user':
@@ -438,9 +451,10 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   const allMessages = activeChannel !== null ? (messagesByChannel[activeChannel.id] ?? []) : [];
   // M0 内部文本收口（07 P5 / §8.2 #14）：agent/system 消息里的内部视角文本
   // 整条移入系统日志停靠面板；用户消息永远不过分类器。
-  const { messages, internalMessageEntries } = useMemo(() => {
+  const { messages, internalMessageEntries, suppressedThinkingMsgIds } = useMemo(() => {
     const visible: Message[] = [];
     const internal: SystemLogEntry[] = [];
+    const suppressedThinking = new Set<number>();
     for (const m of allMessages) {
       if (m.senderType === 'user') {
         visible.push(m);
@@ -458,8 +472,25 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
       } else {
         visible.push(m);
       }
+      // 思考流同样收口（复核 F6）：命中分类器的 thinking 不上屏，进系统日志。
+      const thinking = messageThinkingText(m);
+      const thinkingKind = thinking !== null ? classifyInternalText(thinking) : null;
+      if (thinking !== null && thinkingKind !== null) {
+        suppressedThinking.add(m.id);
+        internal.push({
+          id: `thinking:msg:${m.id}`,
+          channelId: m.channelId,
+          kind: thinkingKind,
+          text: thinking,
+          createdAt: m.createdAt,
+        });
+      }
     }
-    return { messages: visible, internalMessageEntries: internal };
+    return {
+      messages: visible,
+      internalMessageEntries: internal,
+      suppressedThinkingMsgIds: suppressedThinking,
+    };
   }, [allMessages]);
   const members: readonly ChannelMember[] =
     activeChannel !== null ? (channelMembers[activeChannel.id] ?? []) : [];
@@ -538,6 +569,16 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     return ids;
   }, [channelLiveStreams]);
 
+  const internalStreamThinkingRunIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const stream of channelLiveStreams) {
+      if (stream.thinking.length > 0 && classifyInternalText(stream.thinking) !== null) {
+        ids.add(stream.runId);
+      }
+    }
+    return ids;
+  }, [channelLiveStreams]);
+
   const dockOpen = useSystemLogStore((s) => s.dockOpen);
   const toggleSystemLogDock = useSystemLogStore((s) => s.toggleDock);
   const syncSystemLogEntries = useSystemLogStore((s) => s.syncEntries);
@@ -554,6 +595,20 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
         channelId: stream.channelId ?? '',
         kind,
         text: stream.text,
+        createdAt: stream.startedAt,
+      });
+    }
+    for (const stream of channelLiveStreams) {
+      const thinkingKind =
+        stream.thinking.length > 0 ? classifyInternalText(stream.thinking) : null;
+      if (thinkingKind === null || persistedTexts.has(stream.thinking)) {
+        continue;
+      }
+      streamEntries.push({
+        id: `thinking:stream:${stream.runId}`,
+        channelId: stream.channelId ?? '',
+        kind: thinkingKind,
+        text: stream.thinking,
         createdAt: stream.startedAt,
       });
     }
@@ -1348,16 +1403,9 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                   ? rosterMap.get(msg.senderAgentId)
                   : undefined;
               const parsed = splitThinkingBlocks(msg.content);
-              const persistedThinking =
-                typeof msg.metadata.thinking === 'string' && msg.metadata.thinking.trim().length > 0
-                  ? msg.metadata.thinking.trim()
-                  : null;
-              const thinkingText =
-                persistedThinking !== null &&
-                parsed.thinking !== null &&
-                persistedThinking !== parsed.thinking
-                  ? `${persistedThinking}\n\n${parsed.thinking}`
-                  : (persistedThinking ?? parsed.thinking);
+              const thinkingText = suppressedThinkingMsgIds.has(msg.id)
+                ? null
+                : messageThinkingText(msg);
               const inspectedFiles = msg.metadata.inspectedFiles ?? [];
               const traceSteps: readonly LegacyWorkTraceStep[] = (
                 msg.metadata.workTraceSteps ?? []
@@ -1667,7 +1715,11 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                                 isRunning={stream.status === 'running'}
                                 hasToolCalls={stream.toolCalls.length > 0}
                                 thinkingText={
-                                  stream.thinking.length > 0 ? stream.thinking : null
+                                  internalStreamThinkingRunIds.has(stream.runId)
+                                    ? null
+                                    : stream.thinking.length > 0
+                                      ? stream.thinking
+                                      : null
                                 }
                                 startedAt={stream.startedAt}
                                 durationMs={finishedMs}

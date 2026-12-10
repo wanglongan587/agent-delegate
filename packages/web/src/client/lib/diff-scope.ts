@@ -24,7 +24,7 @@ export function resolvePlanMergeGate(
     case 'ready_to_merge':
       return fileCount > 0
         ? { canMerge: true, reason: null }
-        : { canMerge: false, reason: '计划还没有文件改动' };
+        : { canMerge: false, reason: '当前视图没有文件改动，切回「计划总计」再审阅' };
     case 'merged':
       return { canMerge: false, reason: '已合入 main' };
     case 'cancelled':

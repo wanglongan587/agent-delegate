@@ -713,7 +713,7 @@ describe('v4 Studio Topbar & Two-Tier LeftSidebar navigation', () => {
       assert.equal(dom.container.querySelector('#btn-worktree-gc'), null);
       assert.equal(dom.container.querySelector('#btn-toggle-diff'), null);
       // Worktree thread shows GitBranch icon in LeftSidebar
-      assert.ok(dom.container.querySelector('svg[aria-label="Worktree 对话"]'));
+      assert.ok(dom.container.querySelector('svg[aria-label="工作树对话"]'));
 
       // Pin Architecture Review -> calls toggleChannelPin -> updates channel in chatStore
       const pinBtn = dom.container.querySelector('button[aria-label="置顶 Architecture Review"]');
@@ -1002,7 +1002,7 @@ describe('v4 Studio Topbar & Two-Tier LeftSidebar navigation', () => {
       assert.equal(postCalls[1]?.body['type'], 'planner');
       assert.equal(postCalls[1]?.body['isolationMode'], 'worktree');
       assert.equal(useChatStore.getState().selectedChannelId, 'ch_plus_wt');
-      assert.ok(dom.container.querySelector('svg[aria-label="Worktree 对话"]'));
+      assert.ok(dom.container.querySelector('svg[aria-label="工作树对话"]'));
       // M0 状态中文化（07 P5 / §8.2 #8）：页头徽标不再上屏英文标识符 Worktree
       assert.match(dom.container.querySelector('#center-header')?.textContent ?? '', /工作树/);
 
