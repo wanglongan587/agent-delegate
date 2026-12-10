@@ -538,7 +538,12 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
     selectedWorkspaceId !== null ? (plansByWorkspace[selectedWorkspaceId] ?? []) : [];
   const channelOwnedPlan =
     activeChannel !== null && activeChannel.type === 'planner'
-      ? (workspacePlans.find((p) => p.plannerChannelId === activeChannel.id) ?? null)
+      ? (() => {
+          // 复核 P2（二轮）：与 CenterEditorialStream 一致取「最后一个」计划，避免多计划频道
+          // 侧栏选 plan1、stream 加载 plan2 导致 detail 永不到达。
+          const owned = workspacePlans.filter((p) => p.plannerChannelId === activeChannel.id);
+          return owned[owned.length - 1] ?? null;
+        })()
       : null;
   const effectivePlanId =
     activeChannel !== null && activeChannel.type === 'planner'
@@ -1252,6 +1257,7 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
               onOpenSystemLog={() => useSystemLogStore.getState().openDock()}
               pendingMarkKey={pendingMarkKey}
               activePlanDetail={activeDetail}
+              activePlanId={effectivePlanId}
               isWorktreeChannel={isWorktreeChannel}
               canMergeWorktree={canMergeWorktree}
               canDiscardWorktree={canDiscardWorktree}

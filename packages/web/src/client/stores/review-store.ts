@@ -189,6 +189,7 @@ export const useReviewStore = create<ReviewStore>()((set, get) => ({
         loading: false,
       });
     } catch (err) {
+      if (get().planId !== planId) return;
       set({
         loading: false,
         error: err instanceof Error ? err.message : '无法加载计划审阅数据。',
@@ -233,12 +234,15 @@ export const useReviewStore = create<ReviewStore>()((set, get) => ({
         if (decisions[h.hunkKey] === undefined) pendingKeys.push(h.hunkKey);
       }
     }
-    for (const key of pendingKeys) {
-      await get().setHunkDecision(key, 'accepted', true);
-    }
-    // 批量标记服务端持久化（P2-1）：刷新审阅态取回 bulkAccepted，退出/刷新不丢失。
-    if (pendingKeys.length > 0) {
-      await get().refreshReadiness();
+    try {
+      for (const key of pendingKeys) {
+        await get().setHunkDecision(key, 'accepted', true);
+      }
+    } finally {
+      // 批量标记服务端持久化（P2-1）：无论中途是否失败都刷新审阅态，避免半 bulk 态本会话绕过确认。
+      if (pendingKeys.length > 0) {
+        await get().refreshReadiness();
+      }
     }
   },
 

@@ -1240,7 +1240,7 @@ describe('M0 hemostasis regressions (review F1/F3: gate scope-decoupled, honest 
       await dom.render(
         createElement(FileWorkbenchViewer, { ...viewerBaseProps, hasActivePlan: true }),
       );
-      assert.match(dom.container.textContent ?? '', /正在加载计划变更/);
+      assert.match(dom.container.textContent ?? '', /正在加载计划变更|正在准备计划摘要/);
     } finally {
       await dom.cleanup();
     }

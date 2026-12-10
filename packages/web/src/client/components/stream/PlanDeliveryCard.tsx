@@ -158,7 +158,7 @@ export function PlanDeliveryCard({
           <span className="delivery-fail-subtitle">{st.title}</span>
           <span className="delivery-fail-actions">
             <button type="button" className="btn btn-sm" onClick={() => { void usePlanStore.getState().continueSubtask(st.id); }}>重跑验证</button>
-            <button type="button" className="btn btn-sm" onClick={() => onOpenSubtaskDrawer(st.id)}>换人重跑</button>
+            <button type="button" className="btn btn-sm" onClick={() => onOpenSubtaskDrawer(st.id)}>换人</button>
             <button type="button" className="btn btn-sm btn-ghost" onClick={() => onOpenSubtaskDrawer(st.id)}>看终端</button>
           </span>
         </div>

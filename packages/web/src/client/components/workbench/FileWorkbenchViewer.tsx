@@ -51,6 +51,7 @@ import type { WorkspaceVocab } from '../../lib/vocab.js';
 import { subtaskStatusWord } from '../../lib/status-dict.js';
 import { getSharedApiClient, useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
+import { usePlanStore } from '../../stores/plan-store.js';
 import { useReviewStore } from '../../stores/review-store.js';
 import type { DiffViewMode } from '../../stores/types.js';
 import {
@@ -86,6 +87,7 @@ export interface FileWorkbenchViewerProps {
   readonly onOpenSystemLog: () => void;
   readonly pendingMarkKey: string | null;
   readonly activePlanDetail: PlanDetailResponse | undefined;
+  readonly activePlanId?: string | null;
   readonly isWorktreeChannel: boolean;
   readonly canMergeWorktree: boolean;
   readonly canDiscardWorktree: boolean;
@@ -820,6 +822,7 @@ export function FileWorkbenchViewer({
   onOpenSystemLog,
   pendingMarkKey,
   activePlanDetail,
+  activePlanId = null,
   isWorktreeChannel,
   canMergeWorktree,
   canDiscardWorktree,
@@ -847,6 +850,27 @@ export function FileWorkbenchViewer({
     for (const a of rosterAgents) m.set(a.id, a);
     return m;
   }, [rosterAgents]);
+  // 复核 P2（二轮）：计划通道摘要加载态主动拉取 detail，失败可重试，不永久停在加载文案。
+  const [planDetailError, setPlanDetailError] = useState<string | null>(null);
+  const [planDetailLoading, setPlanDetailLoading] = useState(false);
+  const loadPlanDetail = usePlanStore((s) => s.loadPlanDetail);
+  const needsPlanDetail = hasActivePlan && activePlanDetail === undefined && activePlanId !== null;
+  useEffect(() => {
+    if (!needsPlanDetail || activePlanId === null) return;
+    let cancelled = false;
+    setPlanDetailLoading(true);
+    setPlanDetailError(null);
+    void loadPlanDetail(activePlanId)
+      .catch((err) => {
+        if (!cancelled) setPlanDetailError(err instanceof Error ? err.message : '无法加载计划详情。');
+      })
+      .finally(() => {
+        if (!cancelled) setPlanDetailLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [needsPlanDetail, activePlanId, loadPlanDetail]);
 
   const files = scopedDiff?.files ?? [];
   const totalAdd = scopedDiff?.totalAdditions ?? 0;
@@ -875,7 +899,27 @@ export function FileWorkbenchViewer({
     if (activePlanDetail === undefined) {
       return (
         <div id="plan-changes-summary" className="plan-changes-summary">
-          <div className="muted summary-empty">正在加载计划变更…</div>
+          {planDetailError !== null ? (
+            <div className="form-error" role="alert">
+              <span>{planDetailError}</span>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  if (activePlanId !== null) {
+                    setPlanDetailError(null);
+                    void loadPlanDetail(activePlanId).catch((err) =>
+                      setPlanDetailError(err instanceof Error ? err.message : '无法加载计划详情。'),
+                    );
+                  }
+                }}
+              >
+                重试
+              </button>
+            </div>
+          ) : (
+            <div className="muted summary-empty">{planDetailLoading ? '正在加载计划变更…' : '正在准备计划摘要…'}</div>
+          )}
         </div>
       );
     }
