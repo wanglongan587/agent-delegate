@@ -1,0 +1,10 @@
+file:///D:/project/agent-delegate/tests/e2e-wave2/m4-polish.mjs:23
+    throw new Error(`ASSERTION FAILED: ${name} :: ${detail}`);
+          ^
+
+Error: ASSERTION FAILED: 命令面板 · 搜索按关键词过滤 :: []
+    at check (file:///D:/project/agent-delegate/tests/e2e-wave2/m4-polish.mjs:23:11)
+    at main (file:///D:/project/agent-delegate/tests/e2e-wave2/m4-polish.mjs:516:5)
+    at async file:///D:/project/agent-delegate/tests/e2e-wave2/m4-polish.mjs:995:1
+
+Node.js v24.18.0

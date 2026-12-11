@@ -475,3 +475,141 @@ shared 83 · daemon 838 pass/0 fail/2 skip · desktop 4。
 复核修复后在**当前机器负载**下 M3 与**基线各 3/3 失败**（同一断言、同一阶段、无 pageerror/console.error）。
 基线对照产物：`evidence/m3-baseline-checks/executor-recovery-baseline-now.log`。
 结论：环境/负载相关波动，非 M3 回归；resilience gate 曾在同一代码上 PASS（`m3-resilience.log` 早期版本）。
+
+---
+
+## 十一、M4 打磨核销（feat/m4-polish）
+
+> 依据 07 §3.2 动效 / §4 S2 系统日志 · S7 设置·通用 / §5.1 输入框三态 / §5.7 键盘 /
+> §8.2 #10 #11 #17 #18 #19 #20 / §11.1 #19 #21 / §11.2 #16；裁决见 `M4-WORKNOTES.md §4`（C1–C7）与 §7（owner：全部按推荐 = 1A + 2A）。
+> 证据：`evidence/m4-green14/`（**195/195**，最终冻结）+ `m4-red/` + `m4-mutation-a/b/c`（首轮）+ `m4-mutation-a2/b2/c2`（复核后对最终 E2E 重跑）+ `m4-regression/` + `m4-contrast-audit*/`。
+> 全量（`m4-regression/unit-all-final.log`）：shared 83/83 · desktop 4/4 · web **228/228** ·
+> daemon **895/898**（1 fail = `drivers-core` McpPermissionServer，权限 broker 区域 = **第三方未提交改动**所在；M4 零 daemon/shared 改动；早一轮 `unit-all.log` daemon 838 pass/0 fail）·
+> `tests/e2e` 275/276（唯一失败 T4-12 **基线同样失败**，见 §11.6）· e2e-wave2 16/18（= 基线 P1）·
+> M1 E2E 145/145 · M2 E2E 99/99 · M3 E2E 128/128 · browser-smoke PASS · M4 E2E **195/195**（pageerror=0、console.error=0）。
+
+### 11.1 M4 涉及保留项逐项核销（28 项）
+
+| # | 保留项 | M4 状态 | 覆盖测试 / 证据 |
+| :-- | :-- | :-- | :-- |
+| K1 | Codex-calm 排版纪律（≥13px / 零 emoji / lucide / 无渐变） | ✅ 新增 UI 全部 ≥13px、lucide、零 emoji；**渐变清零**（删 shimmer）；圆角收敛到 4 个 token | `m4-polish-lint.test.ts`（10 条静态纪律）+ M4 E2E 字阶断言（四档 × 明暗） |
+| K2 | 文件引用预览 + 行定位 + 外部编辑器 | 🔒 未触碰 | workbench.test.tsx / file-workbench-e2e |
+| K3 | 回合工具聚合行 | 🔒 未触碰（`rotate` → `transform` 仅改过渡属性） | browser-smoke PASS |
+| K4 | 限流卡 + 「使用 OpenCode 重试」热接力 | 🔒 未触碰 | executor-recovery（基线同断言失败，见 §11.6） |
+| K5 | 侧栏子任务树 | 🔒 未触碰（侧栏顶部按钮换成「搜索 ⌘K」） | left-center.test.tsx ✅；M4 E2E 侧栏断言 |
+| K6 | 权限三选一 | 🔒 未触碰 | M2 E2E 99/99 |
+| K7 / A10 | 计划自动批准开关 | 🔒 未触碰 | w2-06 ✅ |
+| K8 / A11 | 脏树快照基线 | 🔒 未触碰（零后端改动） | stores.test.ts ✅ |
+| K9 | 双层 worktree 与 GC | 🔒 未触碰 | w2-09（基线 P1 除外） |
+| K10 | 明暗双主题 + 全部后端契约 | ✅ **零后端改动**；明暗四档对比度断言（含暗色实心蓝按钮）；`--bg-sunken` 画布 token 新增 | M4 E2E `lintContrast`（亮/暗 × 线程/全宽审阅/命令面板）；daemon 838 pass |
+| A1 | 置顶 / 重命名 / 删除对话 | 🔒 未触碰 | left-center.test.tsx ✅；browser-smoke PASS |
+| A2 | 群成员管理 + 默认回复策略 | 🔒 未触碰 | M3 E2E 128/128 |
+| A3 | 子任务暂停/续跑/换人抽屉（红线） | ✅ 新增的交付仪式子任务 chip **点击即开同一抽屉**（`onOpenSubtaskDrawer`），抽屉逻辑零改动 | M4 E2E 仪式断言 + M1 E2E 145/145 |
+| A4 | 角色工坊 CRUD | 🔒 未触碰 | M3 E2E ✅ |
+| A5 | 自由空间 / folder 模式 + 去 Git 化词汇（红线） | 🔒 未触碰（vocab 零改动） | workbench.test.tsx ✅；browser-smoke PASS |
+| A6 | 多工作空间 | 🔒 未触碰 | left-center.test.tsx ✅ |
+| A7 | 撤销还原 + 角色作用域 | 🔒 未触碰 | m3-diff-worktree.test.tsx ✅ |
+| A8 | 引擎重新扫描 / 刷新运行态 | ✅ 两个按钮原样保留（只删裸指标行） | browser-smoke PASS |
+| A9 | 空线程 starter prompts | 🔒 未触碰（仅删除第二处引擎状态行） | phase3-ux.test.tsx（断言改为「不再有」） |
+| A13 | 取消计划 + 工作树回收（红线） | 🔒 未触碰 | w2-03 ✅；M1 E2E ✅ |
+| A14 | 消息悬浮复制栏 + 代码块复制（红线） | 🔧 仅把 `.turn-hover-action` 的 muted 改 secondary（4.40 → 6.88:1）；机制零改动 | M4 E2E 对比度断言 |
+| A15 | 思考折叠头（红线） | 🔒 未触碰 | browser-smoke PASS |
+| A16 | 引擎恢复横幅（红线） | 🔒 未触碰 | engine-availability.test.ts ✅ |
+| A17 | 完整文件树 + 快速搜索（红线） | 🔧 只改空态文案（补「这里会出现什么」）；树与搜索逻辑零改动 | file-workbench-e2e（基线即红，见 §11.6） |
+| A18 | 窄屏「对话\|变更」切换 | 🔒 未触碰 | M4 E2E 900 档「舞台占满宽」✅ |
+
+**M4 结论：28 项保留无一项标红。** 🔧 项仅为视觉/文案层（A14 对比度、A17 空态、K1 圆角与渐变）。
+
+### 11.2 M4 移除/降级项核销（理由沿用 07 §8.2）
+
+| # | 移除项 | 理由（07 原文摘要） | M4 处置 / 测试调整 |
+| :-- | :-- | :-- | :-- |
+| 10 | 页头 `v4` 徽标 / 主题切换占顶栏 | 装饰性 cosplay / 低频 | ✅ 删 `brand-version`（顶栏与设置侧栏页脚）；主题三态移到 **设置·通用**（07 §4 S7）。测试调整：`left-center.test.tsx`（设置导航 2→3 项 + 主题入口）、`browser-smoke.mjs`（同 + `#btn-toggle-theme` 不再存在） |
+| 11 | 禁用态灰底白字发送 / 11 种圆角 / 裸 hex 高亮 | 收敛到 token | ✅ 圆角实测 14 种写法 → **4 个 token**（`--r-xs 6 / --r-sm 10 / --r-md 14 / --r-lg 20`，仅保留 `50%` 表示圆）；语法高亮 token 化由 lint 持续守卫。测试调整：新增 `m4-polish-lint.test.ts` 圆角/裸 hex 断言 |
+| 17 | 设置页「运行态总览」裸指标行（A12） | 运维视角 | ✅ 删除（WebSocket/并发/轮次/Token + Host/Git/SQLite WAL）；**并发保留在引擎卡**（`当前并发 N 个回合`，按 `perAdapterActive`）；额度条原样保留。测试调整：`m2-stream-settings.test.tsx`（额度断言改到引擎卡）、`browser-smoke.mjs`（`WebSocket: LIVE` → `当前并发`） |
+| 18 | 悬浮「回到底部」按钮 | 遮挡内容 | ✅ 删除；改为**输入框上沿的细条提示**（布局流内，紧贴输入框上沿，点击回到底部）。测试调整：M4 E2E 几何断言（滚动到顶后出现、高度 ≤32px、非 fixed/absolute、位于输入框上方） |
+| 19 | 侧栏常驻「新建对话」 | 与 ⌘N / 收件箱 / 命令面板重复 | ✅ 删除；侧栏顶部改为 **「搜索 ⌘K」**（07 §2 信息架构）。测试调整：`executor-recovery.mjs`（`newChannel` 改 ⌘N；冷启动门禁改由命令面板「新对话」项验证） |
+| 20 | 主区空态第二处引擎状态行 | 与侧栏引擎胶囊重复 | ✅ 删除（`EmptyThreadStarter` 不再接收 `doctorReport`）。测试调整：`phase3-ux.test.tsx`（断言改为「不再出现引擎就绪」）、`m2-stream-settings.test.tsx`（移除 `doctorReport` prop） |
+| 1–9、12–16、21 | 其余移除项 | 见 07 §8.2 | 🔒 M0–M3 已核销；M4 未新增任何被移除形态（无指挥台/侧聊/调性/资产中心/外部会话库/浮层日志/信任档 select/裸 hex） |
+| — | 死代码 `DiffReviewPane`（M0 F8 / M1 P3-9） | — | ⏸ **本轮不删**：它是 `expectedSha` + 409 `REVERT_CONFLICT` 语义的唯一覆盖，删除会掉回归覆盖；改为**加 lint 守卫**（不得有生产 import），删除推迟到覆盖迁移之后（登记 M5） |
+
+### 11.3 M4 契约（零后端改动）
+
+- REST / WS / MCP **零改动**；`⌘Enter` 插话复用既有 `POST /api/channels/:id/steer`；新建对话/圆桌复用既有 `POST /api/workspaces/:id/channels`。
+- **不上屏**任何无契约能力（调性 / 导演指令 / 重叠检测 / 移动端 / 规则停用·新增）。
+- 说明：本次会话期间工作区出现了**另一方的未提交 daemon 改动**（`permission-broker.ts`、`fake-pi`、`pi-rpc-*.ts`、`docs/design/PI-RPC-*`）——**不是 M4 产出，M4 未触碰、未提交这些文件**；`pnpm -r test` 重建 daemon 时会带上它们，见 §11.6。
+
+### 11.4 M4 测试调整清单（旧断言变更，逐条引用 07）
+
+| 文件 | 变更 | 依据 |
+| :-- | :-- | :-- |
+| `packages/web/src/left-center.test.tsx` | 设置导航 2 项 → 3 项（含「通用」）；主题入口从顶栏移到设置·通用 | 07 §4 S7 / §8.2 #10 |
+| `packages/web/src/m2-stream-settings.test.tsx` | `EmptyThreadStarter` 去掉 `doctorReport` prop；额度断言从「运行态总览」改到引擎卡 | 07 §8.2 #17 #20 |
+| `packages/web/src/phase3-ux.test.tsx` | 空态断言由「有 2/4 引擎就绪」改为「不再出现引擎状态行」 | 07 §8.2 #20 |
+| `tests/e2e-wave2/browser-smoke.mjs` | 设置导航 3 项；`WebSocket: LIVE` → `当前并发`；主题切换改走设置·通用 | 07 §8.2 #10 #17 |
+| `tests/e2e-wave2/executor-recovery.mjs` | 新建对话改 ⌘N；冷启动门禁改由命令面板「新对话」项验证 | 07 §8.2 #19 / §5.7 |
+| `packages/web/src/m4-polish-lint.test.ts`（新） | 静态纪律 lint（圆角/字阶/动效/渐变/裸 hex/红线/移除项/空态/未定义 token/语义色/对比度 token） | 07 §3.1 §3.2 §8.2 #10 #11 #17 #18 #20 + 铁律 |
+| `packages/web/src/m4-palette-model.test.ts`（新） | 命令面板纯模型（分组/过滤/最近置顶/键盘走位/disabled） | 07 §5.7 / §11.1 #16 |
+| `packages/web/src/m4-polish-ui.test.tsx`（新） | 命令面板 / 设置·通用 / 系统日志组件级断言 | 07 §5.7 §4 S2 S7 |
+| `tests/e2e-wave2/m4-polish.mjs`（新） | M4 验收 E2E（195 断言，四档 × 明暗） | 07 §11.1 #19 #21 / §11.2 #16 + M4 完成定义 |
+| `packages/web/src/client/components/inbox/InboxView.tsx` | **行为变更登记**：收件箱「新对话」改为与 ⌘N / 命令面板同源（带默认角色 + 可用引擎覆盖）——原实现只建频道不带 `plannerAgentId` | 07 §5.7（同源，不各写一份）；executor-recovery「被封引擎不得成为新对话默认」依赖此行为 |
+
+### 11.5 M4 验收证据索引（只增不改）
+
+| 目录 / 文件 | 内容 |
+| :-- | :-- |
+| `evidence/m4-baseline-checks/` | 开工基线（web 197/197） |
+| `evidence/m4-red/` | 红：静态 lint（5 条失败原文）+ palette model（模块缺失）+ E2E（`#cmd-palette` 永不出现） |
+| `evidence/m4-green1..9/` | 调试迭代（append-only 保留；**`m4-green10` 为权威**：185/185 + 四档 × 明暗截图 + ASSERTIONS.json + network-log.txt） |
+| `evidence/m4-contrast-audit*/` | 对比度全量盘点（owner 裁决前的证据：实心蓝 4.499:1、attend 文字 3.70:1）与「入场中间帧」诊断 |
+| `evidence/m4-mutation-a/b/c/` | 首轮三处变异（`mutation.diff` + `runner.log` + `VERDICT.txt`）：加回 overflow:hidden / 删冲突 gate / 理由 nowrap —— 四档全部变红（跑在 153 断言版 E2E 上） |
+| `evidence/m4-mutation-a2/b2/c2/` | **复核后对最终 E2E（195 断言）重跑**，三处仍四档全部变红 |
+| `evidence/m4-regression/` | 全量回归日志：unit-all / e2e-tier / e2e-tier4-retry / **e2e-tier4-t412-baseline-m3.log** / wave2 / m1 / m2 / m3 / browser-smoke / resilience / **executor-recovery-baseline-m3.log** |
+| `evidence/scripts/m4-mutations.mjs` | 变异运行器（可重放；含 CRLF 归一化与 no-op 变异自检） |
+
+### 11.6 已知波动与遗留（登记，不阻塞 M4）
+
+| 编号 | 事项 | 证据 / 处置 |
+| :-- | :-- | :-- |
+| M4-P1 | `tests/e2e` T4-12 失败（`git rev-parse` exit null / run 停在 `running`） | **基线同样失败**：独立 worktree 检出 M3 提交 `69f4b45`（无 M4 改动、无第三方 daemon 改动）跑同一条用例，同样失败（`e2e-tier4-t412-baseline-m3.log`）。M4 diff 零 daemon/shared 文件、tier4 不加载 web 客户端 → 非 M4 回归 |
+| M4-P2 | e2e-wave2 16/18（w2-05 #4 / w2-09 #2 create-pr 502） | 与 M0–M3 记录的基线 P1（`git push` 0xC0000005）同两条用例 |
+| M4-P3 | `executor-recovery` 在「使用 Pi/OpenCode 重试」后等 agent 回合体超时 | **基线同样失败**（`executor-recovery-baseline-m3.log`，同一断言同一阶段）；与 M3 记录的波动一致。M4 对该脚本的 2 处改动（⌘N / 命令面板门禁）已使其越过冷启动与新建对话阶段 |
+| M4-P4 | M3 E2E 128/128 通过但 teardown 挂起（脚本被 timeout 终止） | 断言全绿；teardown 挂起在 M4 前后一致，非 M4 引入 |
+| M4-P5 | 视觉模型 `analyze_image` 本轮不可用 | 四档 × 明暗截图**逐张由我直接读图走查**（`read` 工具），走查记录见 `M4-PR.md §五`；可判定部分另有断言兜底（字阶 / 栅格 / 纯白 / 竖排 / 对比度 / 动效 / 语义色） |
+| M4-P6 | 死代码 `DiffReviewPane` 未删（见 §11.2） | 登记 M5：先迁移 `expectedSha` + 409 覆盖，再删 |
+| M4-P7 | 交付卡撤销语义长句在 900/1440 下换行后出现孤字 | 07 §5.4 要求文案完整，不做截断；登记为文案排版待办（不阻塞） |
+| M4-P8 | 会话期间出现第三方未提交 daemon 改动（pi RPC） | 未触碰、未提交；`pnpm -r test` 重建 daemon 会带上它们。提交 M4 时**只提交 M4 路径** |
+
+### 11.7 M4 反自嗨机制执行记录
+
+1. **红 → 绿**：静态 lint（5 红）、palette model（模块缺失）、E2E（`#cmd-palette` 永不出现）先红后绿。
+2. **变异验证**：三处变异在 **900/1280/1440/1920 四档全部变红**（`VERDICT.txt`）。首轮两处变异是 **no-op**（同规则后声明覆盖 / `.scroller-xy` 后定义覆盖），运行器如实报 `MISSING`，改用「替换已有声明 / 更高特异性」后重新验证 —— no-op 变异本身被记录在案。
+3. **独立复核**：见 `M4-PR.md §七`（reviewer 只读，对照台账 + 截图 + 断言，专找「声称改了但没改」）。
+4. **自检发现的假改动**：`--bg-sunken` 一度是**未定义 token**（无效声明 = 假改动），由视觉走查 + 新增的「不许引用未定义 token」lint 抓出并修复。
+
+
+### 11.8 M4 独立复核（reviewer 只读 → 修复 → 结论）
+
+首轮 reviewer（subagent 只读，未运行构建/测试，结论基于源码逐行核对 + 冻结证据）：
+**无 P1**；A/B/C/D/E/F/G/H 全部「已核实」，无「台账写了但代码找不到」或「旧断言被改成恒真」；发现 **2 条 P2 + 13 条 P3**。
+
+| 编号 | 问题 | 处置 |
+| :-- | :-- | :-- |
+| **P2-1** | 新增「设置·通用」整页无 CSS：`.general-theme-group/-option/-label/-hint`、`.general-shortcuts/-row`、`.general-version`、`.settings-general-wrap` 在全仓 CSS 里一条规则都没有 → 三个主题项渲染成裸文字，**选中态无法分辨**；且设置页没有纳入四档×明暗走查 | ✅ 补 token 化样式（选中态 = 描边 + 底色 + 字重三重区分）；E2E 新增「选中态可辨（计算样式）」「快捷键清单有样式」断言 + **设置页四档×明暗截图**；`light-settings-*.png` / `settings-general-1440-{light,dark}.png` 已冻结 |
+| **P2-2** | 台账写 web 227/227，但其引用的 `unit-all.log` 是 226/226，且缺「未定义 token」lint（最终代码没被完整回归覆盖） | ✅ 重跑 `pnpm -r test` → `unit-all-final.log`（web **228/228**）；台账改为指向新日志并说明 daemon 侧 1 条失败属第三方改动 |
+| P3-1 | 交付仪式状态机就地永远停在 `playing`（idle→playing 触发 cleanup 取消 done 定时器；计数 interval 不清除） | ✅ 拆成两个 effect（idle→playing / playing→done），定时器不再被取消 |
+| P3-2 | 仪式触发条件比裁决 C6 宽（merged / cancelled 也播） | ✅ 只在 `plan.status === 'ready_to_merge'` 时 armed |
+| P3-3 | 仪式把「非 merged」一律标成需要你（琥珀） | ✅ 只有 `failed / merge_conflict / changes_requested / awaiting_review` 用琥珀；其余用中性灰点 |
+| P3-5 | ⌘Enter 插话丢弃 steer 响应（`abort_resume` 时 UI 无说明） | ✅ `mode === 'abort_resume'` 时如实提示「已插话（中止并续跑）」 |
+| P3-6 | 文件树搜索空态未补；lint 的空态断言是**白名单式**（扫不到未覆盖的空态） | ✅ 补文案；lint 增加**全量禁令**（活代码里不许再出现裸「暂无 / 无匹配 / 未找到匹配」，死代码 `DiffReviewPane` 除外） |
+| P3-7 | 全宽审阅空态在「计划真的 0 文件」时说了假话（写「筛选无匹配」+ 无效的清除筛选按钮） | ✅ 分支：`files.length === 0` → 「这个计划还没有产生文件改动」；否则才是筛选空态 |
+| P3-8 | E2E lint 覆盖偏弱：transition 白名单跑在「选择器 :: 属性」整串上（选择器含 color 会误放行）、`transition: all` 被跳过、`lintBlank` 单线采样、正文列量的是容器 | ✅ 白名单只查属性列表 + `transition: all` 视为违规；正文列改量 `.stream-inner`。`lintBlank` 仍是一条竖线采样（**登记**：多列采样留 M5） |
+| P3-9 | 变异 `runner.log` 是 153 断言版（早于亮色四档） | ✅ 对最终 E2E 重跑三处变异 → `m4-mutation-a2/b2/c2/`，仍四档全红 |
+| P3-10 | 台账/笔记数字小误差（lint 10 条 → 实为 13 条；组件 7 → 6） | ✅ 已更正为 13 / 11 / 6（web 合计 228） |
+| P3-11 | 重构残留死代码（`LeftSidebar` 三个 useMemo + import；`Topbar` 格式） | ✅ 已清理（保留 `enabledAgents`——群成员弹窗仍在用） |
+| P3-12 | 收件箱「新对话」行为被顺带改了，未登记 | ✅ 已登记（§11.4 最后一行） |
+| P3-13 | 语义色 lint 比 07 §3.1 白名单宽（模糊正则） | ✅ 收紧为 07 显式白名单 + 4 个显式登记的 M4/M1/M2 选择器 |
+| P3-4 / P3-8b | 系统日志「共 M 条」口径是「已加载消息派生」（初次 limit 200）；`lintBlank` 单线采样 | ⏸ 登记 M5（需要服务端事件窗口口径 + 多列采样） |
+
+复核后重跑：**M4 E2E 195/195**（`m4-green14`）· web **228/228** · 三处变异四档全红（`a2/b2/c2`）·
+M1 145/145 · M2 99/99 · M3 128/128 · browser-smoke PASS。**P2 全部清零**；P3 除两条登记 M5 外全部修复。

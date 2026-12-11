@@ -1,0 +1,11 @@
+file:///D:/project/agent-delegate/tests/e2e-wave2/m4-polish.mjs:28
+      throw new Error(`ASSERTION FAILED: ${name} :: ${detail}`);
+            ^
+
+Error: ASSERTION FAILED: 视口 · 无 >200px 纯白 · 亮色圆桌 900 :: {"run":240,"total":573}
+    at check (file:///D:/project/agent-delegate/tests/e2e-wave2/m4-polish.mjs:28:13)
+    at lintBlank (file:///D:/project/agent-delegate/tests/e2e-wave2/m4-polish.mjs:199:3)
+    at async main (file:///D:/project/agent-delegate/tests/e2e-wave2/m4-polish.mjs:1113:7)
+    at async file:///D:/project/agent-delegate/tests/e2e-wave2/m4-polish.mjs:1317:1
+
+Node.js v24.18.0

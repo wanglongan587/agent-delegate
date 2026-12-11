@@ -1,0 +1,10 @@
+file:///D:/project/agent-delegate/tests/e2e-wave2/m4-polish.mjs:23
+    throw new Error(`ASSERTION FAILED: ${name} :: ${detail}`);
+          ^
+
+Error: ASSERTION FAILED: 键盘 · ⌘2 → 线程 :: 架构红蓝评审收敛提炼成员 (2)系统日志文件
+    at check (file:///D:/project/agent-delegate/tests/e2e-wave2/m4-polish.mjs:23:11)
+    at main (file:///D:/project/agent-delegate/tests/e2e-wave2/m4-polish.mjs:643:5)
+    at async file:///D:/project/agent-delegate/tests/e2e-wave2/m4-polish.mjs:1001:1
+
+Node.js v24.18.0

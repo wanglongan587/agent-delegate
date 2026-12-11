@@ -1,0 +1,11 @@
+file:///D:/project/agent-delegate/tests/e2e-wave2/m4-polish.mjs:23
+    throw new Error(`ASSERTION FAILED: ${name} :: ${detail}`);
+          ^
+
+Error: ASSERTION FAILED: 对比度 · button/a/chip ≥4.5:1 · 亮色 · 线程 :: {"violations":[{"text":"待你验收","cls":"chip chip--attend","ratio":3.7,"fg":"rgb(194, 97, 12)","bg":"rgb(249,239,231)"},{"text":"全宽审阅","cls":"btn btn--verify","ratio":4.5,"fg":"rgb(255, 255, 255)","bg":"rgb(47,107,255)"},{"text":"复制","cls":"turn-hover-action","ratio":4.4,"fg":"rgb(107, 114, 128)","bg":"rgb(244,244,245)"}],"disabledSkipped":2}
+    at check (file:///D:/project/agent-delegate/tests/e2e-wave2/m4-polish.mjs:23:11)
+    at lintContrast (file:///D:/project/agent-delegate/tests/e2e-wave2/m4-polish.mjs:239:3)
+    at async main (file:///D:/project/agent-delegate/tests/e2e-wave2/m4-polish.mjs:834:5)
+    at async file:///D:/project/agent-delegate/tests/e2e-wave2/m4-polish.mjs:1001:1
+
+Node.js v24.18.0
