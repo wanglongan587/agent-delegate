@@ -1,0 +1,18 @@
+diff --git a/packages/web/src/client/styles/room.css b/packages/web/src/client/styles/room.css
+index 1b57541..ce08082 100644
+--- a/packages/web/src/client/styles/room.css
++++ b/packages/web/src/client/styles/room.css
+@@ -41,9 +41,10 @@
+   flex: 1 1 320px;
+   min-width: 0;
+   color: var(--text-secondary);
+-  white-space: normal;
+-  overflow: visible;
+-  overflow-wrap: anywhere;
++  /* MUTATION-B：nowrap + 截断 */
++  white-space: nowrap;
++  overflow: hidden;
++  text-overflow: ellipsis;
+ }
+ 
+ .room-queue__spacer {

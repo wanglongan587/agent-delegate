@@ -1,0 +1,72 @@
+diff --git a/packages/web/src/client/lib/room-model.ts b/packages/web/src/client/lib/room-model.ts
+index 6d6a388..84bf3e6 100644
+--- a/packages/web/src/client/lib/room-model.ts
++++ b/packages/web/src/client/lib/room-model.ts
+@@ -137,62 +137,13 @@ export function deriveNextSpeaker(input: DeriveNextSpeakerInput): NextSpeaker |
+   if (enabled.length === 0) {
+     return null;
+   }
+-
+-  if (input.pickedAgentId !== undefined && input.pickedAgentId !== null) {
+-    const picked = enabled.find((m) => m.id === input.pickedAgentId);
+-    if (picked !== undefined) {
+-      return {
+-        agentId: picked.id,
+-        agentName: picked.displayName,
+-        reasonCode: 'picked',
+-        reasonText: `你点名了 ${picked.displayName}，发出这条消息后由 ${picked.displayName} 先说`,
+-      };
+-    }
+-  }
+-
+-  if (input.messages.length === 0) {
+-    const opener = enabled[0]!;
+-    return {
+-      agentId: opener.id,
+-      agentName: opener.displayName,
+-      reasonCode: 'opening',
+-      reasonText: '房间还没有发言，由房间里的第一位成员开场',
+-    };
+-  }
+-
+-  let lastSpeakerId: string | null = null;
+-  for (let index = input.messages.length - 1; index >= 0; index -= 1) {
+-    const sender = input.messages[index]!.senderAgentId;
+-    if (sender !== null) {
+-      lastSpeakerId = sender;
+-      break;
+-    }
+-  }
+-
+-  const candidates = enabled.filter((m) => m.id !== lastSpeakerId);
+-  if (candidates.length === 0) {
+-    return null;
+-  }
+-
+-  const candidateIds = new Set(candidates.map((m) => m.id));
+-  const unanswered = deriveUnansweredMentions(input.members, input.messages).find((u) =>
+-    candidateIds.has(u.targetAgentId),
+-  );
+-  if (unanswered !== undefined) {
+-    return {
+-      agentId: unanswered.targetAgentId,
+-      agentName: unanswered.targetName,
+-      reasonCode: 'unanswered_mention',
+-      reasonText: `${unanswered.byLabel}点名了${unanswered.targetName}，${unanswered.targetName}此后还没有发言`,
+-    };
+-  }
+-
+-  const next = candidates[0]!;
++  // MUTATION-A（故意改坏）：静态队列——永远返回第一位成员，不做任何 transcript 推导。
++  const staticFirst = enabled[0]!;
+   return {
+-    agentId: next.id,
+-    agentName: next.displayName,
++    agentId: staticFirst.id,
++    agentName: staticFirst.displayName,
+     reasonCode: 'rotation',
+-    reasonText: `房间里没有未回应的点名，轮到${next.displayName}补充`,
++    reasonText: 'MUTATION_A_STATIC_QUEUE',
+   };
+ }
+ 

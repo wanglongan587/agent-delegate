@@ -1,0 +1,16 @@
+diff --git a/packages/daemon/src/group/requirement-card-service.ts b/packages/daemon/src/group/requirement-card-service.ts
+index c265813..94b6e50 100644
+--- a/packages/daemon/src/group/requirement-card-service.ts
++++ b/packages/daemon/src/group/requirement-card-service.ts
+@@ -224,8 +224,9 @@ export class RequirementCardService {
+       title: channel.title,
+       backgroundGoal: firstUserMessage.content,
+       // 无可靠结构化来源 → 如实为空（UI 显示「本轮未能从对话中确定」）。
+-      agreedDecisions: [],
+-      excludedScope: [],
++      // MUTATION-D：编造已敲定/排除范围
++      agreedDecisions: ['归一化收敛到 parser'],
++      excludedScope: ['二进制流本轮不做'],
+       unresolved: cappedUnresolved,
+       relatedCodePaths: cappedPaths,
+       createdAt: this.now(),

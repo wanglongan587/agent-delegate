@@ -1,0 +1,8 @@
+ℹ pass 24
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 64204.1587
+
+=== [run-e2e] Summary (64.27s): tests=24 pass=24 fail=0 skipped=0 todo=0 ===

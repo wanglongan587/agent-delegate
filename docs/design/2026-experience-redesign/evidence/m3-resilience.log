@@ -1,0 +1,42 @@
+$ node --disable-warning=ExperimentalWarning scripts/verify-execution-resilience.mjs
+✖ execution resilience gate: build, unit regressions, engine failover UI and legacy browser smoke (51867.6516ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 51925.653
+
+✖ failing tests:
+
+test at tests\execution-resilience.gate.test.mjs:40:1
+✖ execution resilience gate: build, unit regressions, engine failover UI and legacy browser smoke (51867.6516ms)
+  AssertionError [ERR_ASSERTION]: C:\Program Files\nodejs\node.exe --disable-warning=ExperimentalWarning tests/e2e-wave2/executor-recovery.mjs exited 1
+  STDOUT:
+  
+  STDERR:
+  locator.waitFor: Timeout 30000ms exceeded.
+  Call log:
+  [2m  - waiting for locator('#center-stream .turn-entry:not(.turn-entry--user):not(.turn-entry--system) .turn-body').last() to be visible[22m
+  
+      at D:\project\agent-delegate\tests\e2e-wave2\executor-recovery.mjs:235:118
+  
+  
+  1 !== 0
+  
+      at run (file:///D:/project/agent-delegate/tests/execution-resilience.gate.test.mjs:33:10)
+      at TestContext.<anonymous> (file:///D:/project/agent-delegate/tests/execution-resilience.gate.test.mjs:53:5)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1325:25)
+      at Test.start (node:internal/test_runner/test:1191:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:385:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+[ELIFECYCLE] Command failed with exit code 1.

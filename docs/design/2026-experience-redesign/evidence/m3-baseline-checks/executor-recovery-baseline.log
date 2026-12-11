@@ -1,0 +1,193 @@
+{
+  "status": "pass",
+  "checks": [
+    "cold-start new-chat race blocked",
+    "new chat avoids blocked Codex and Pi completes 你好",
+    "runtime rate-limit refreshes quota and renders actionable failure",
+    "one-click Pi retry persists override and executes through Pi"
+  ],
+  "fixtureEngines": [
+    {
+      "adapterId": "claude-code",
+      "authStatus": "unauthenticated",
+      "quotaBlocked": false
+    },
+    {
+      "adapterId": "codex",
+      "authStatus": "authenticated",
+      "quotaBlocked": true
+    },
+    {
+      "adapterId": "opencode",
+      "authStatus": "unknown",
+      "quotaBlocked": false
+    },
+    {
+      "adapterId": "pi",
+      "authStatus": "authenticated",
+      "quotaBlocked": false
+    }
+  ],
+  "rosterAtFirstChannel": [
+    {
+      "id": "preset_main_planner",
+      "adapterId": "codex"
+    },
+    {
+      "id": "preset_architect",
+      "adapterId": "codex"
+    },
+    {
+      "id": "preset_backend_executor",
+      "adapterId": "codex"
+    },
+    {
+      "id": "preset_frontend_executor",
+      "adapterId": "codex"
+    },
+    {
+      "id": "preset_code_reviewer",
+      "adapterId": "codex"
+    },
+    {
+      "id": "preset_product_strategist",
+      "adapterId": "codex"
+    },
+    {
+      "id": "preset_data_compliance",
+      "adapterId": "codex"
+    }
+  ],
+  "channelsAtFirstChannel": [
+    {
+      "id": "ch_3ab2e52e-0bf2-4af5-990b-37489f8e3554",
+      "workspaceId": "ws_17575685-f16b-4db7-a7f8-4687cd2f752a",
+      "title": "新对话",
+      "pinned": false,
+      "isolationMode": "local",
+      "defaultRoleId": null,
+      "sessionAdapterOverride": "pi",
+      "sessionModelOverride": "anthropic/claude-sonnet-4-5",
+      "sessionEffortOverride": "medium",
+      "autoApprovePlans": false,
+      "createdAt": "2026-12-11T09:04:54.605Z",
+      "updatedAt": "2026-12-11T09:04:54.605Z",
+      "type": "planner",
+      "plannerAgentId": "preset_main_planner",
+      "activePlanId": null
+    }
+  ],
+  "runtimeDuringFailure": {
+    "activeRuns": 0,
+    "globalMaxParallel": 4,
+    "perAdapterActive": {
+      "claude-code": 0,
+      "codex": 0,
+      "opencode": 0,
+      "pi": 0
+    },
+    "codexQuota": {
+      "adapterId": "codex",
+      "fetchedAt": "2026-12-11T09:04:55.196Z",
+      "primary": {
+        "usedPercent": 24,
+        "windowDurationMins": 300,
+        "resetsAt": "2026-12-11T11:04:55.000Z"
+      },
+      "secondary": {
+        "usedPercent": 12,
+        "windowDurationMins": 10080,
+        "resetsAt": "2026-12-15T09:04:55.000Z"
+      },
+      "recommendedMaxParallel": 4,
+      "blocked": false,
+      "blockedReason": null,
+      "blockPercent": 95
+    },
+    "usage": {
+      "inputTokens": 100,
+      "outputTokens": 36,
+      "totalTokens": 136,
+      "turns": 2
+    },
+    "latestSeqId": 29,
+    "activePlanRuns": 0
+  },
+  "uiHealthDuringFailure": "1/4 引擎可用",
+  "runEventsDuringFailure": [
+    {
+      "seq": 12,
+      "type": "run.starting",
+      "runId": "cc76f475-09c1-414c-aa43-3c6ae5ba38a7",
+      "status": "starting"
+    },
+    {
+      "seq": 14,
+      "type": "run.running",
+      "runId": "cc76f475-09c1-414c-aa43-3c6ae5ba38a7",
+      "status": "running"
+    },
+    {
+      "seq": 19,
+      "type": "run.completed",
+      "runId": "cc76f475-09c1-414c-aa43-3c6ae5ba38a7",
+      "status": "completed"
+    },
+    {
+      "seq": 24,
+      "type": "run.starting",
+      "runId": "a3ff7f59-f143-4cf8-94d4-fdaf931b593f",
+      "status": "starting"
+    },
+    {
+      "seq": 26,
+      "type": "run.running",
+      "runId": "a3ff7f59-f143-4cf8-94d4-fdaf931b593f",
+      "status": "running"
+    },
+    {
+      "seq": 28,
+      "type": "run.failed",
+      "runId": "a3ff7f59-f143-4cf8-94d4-fdaf931b593f",
+      "status": "failed"
+    }
+  ],
+  "recoveredMessages": [
+    {
+      "senderType": "user",
+      "content": "你好",
+      "metadata": {}
+    },
+    {
+      "senderType": "system",
+      "content": "[system] Planner (Main Planner / codex) failed: 429 Too Many Requests: usage lim",
+      "metadata": {
+        "runId": "a3ff7f59-f143-4cf8-94d4-fdaf931b593f",
+        "adapterId": "codex"
+      }
+    },
+    {
+      "senderType": "user",
+      "content": "你好",
+      "metadata": {}
+    },
+    {
+      "senderType": "agent",
+      "content": "Hello from fake-pi! Echo: [Planner Wakeup] Triggers: user_message Channel: \"新对话\"",
+      "metadata": {
+        "thinking": "Analyzing request...",
+        "runId": "655e1df9-483b-4971-93b0-1ff12a572778",
+        "adapterId": "pi",
+        "model": "anthropic/claude-sonnet-4-5",
+        "effort": "medium",
+        "timeline": [
+          {
+            "kind": "text",
+            "text": "Hello from fake-pi! Echo: [Planner Wakeup] Triggers: user_message Channel: \"新对话\" (ch_575919d0-e62d-4b81-935f-acec947284ae) Working Directory: C:\\Users\\WANGLO~1\\AppData\\Local\\Temp\\ad-w2-executor-recovery-GGO86s\\repo Active Plan: none ### Wakeup Notes - User message #5 posted in planner channel. ### Unseen Channel Messages [User]: 你好 [System]: [system] Planner (Main Planner / codex) failed: 429 Too Many Requests: usage limit reached (rate_limit_exceeded) [User]: 你好 ### Instructions Handle reads, edits, and commands directly in the working directory (`cwd`) and reply concisely with your findings or completed changes."
+          }
+        ],
+        "durationMs": 211
+      }
+    }
+  ]
+}

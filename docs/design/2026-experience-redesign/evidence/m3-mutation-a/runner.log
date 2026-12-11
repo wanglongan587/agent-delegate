@@ -1,0 +1,10 @@
+file:///D:/project/agent-delegate/tests/e2e-wave2/m3-roundtable-assets.mjs:23
+    throw new Error(`ASSERTION FAILED: ${name} :: ${detail}`);
+          ^
+
+Error: ASSERTION FAILED: 圆桌 · 下一位 ≠ 最后发言者 :: {"who":"Main Planner","reason":"理由：MUTATION_A_STATIC_QUEUE","scrollWidth":845,"clientWidth":845}
+    at check (file:///D:/project/agent-delegate/tests/e2e-wave2/m3-roundtable-assets.mjs:23:11)
+    at main (file:///D:/project/agent-delegate/tests/e2e-wave2/m3-roundtable-assets.mjs:275:5)
+    at async file:///D:/project/agent-delegate/tests/e2e-wave2/m3-roundtable-assets.mjs:560:1
+
+Node.js v24.18.0

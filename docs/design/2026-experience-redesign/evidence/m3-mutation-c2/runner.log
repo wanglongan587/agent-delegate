@@ -1,0 +1,4 @@
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async file:///D:/project/agent-delegate/tests/e2e-wave2/m3-roundtable-assets.mjs:741:1
+
+Node.js v24.18.0

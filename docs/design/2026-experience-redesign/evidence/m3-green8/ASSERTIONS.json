@@ -1,0 +1,642 @@
+[
+  {
+    "name": "圆桌 · 真实回合：Architect 被点名后发言",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "圆桌 · 最后发言者是 Architect",
+    "ok": true,
+    "detail": "agent_457fadcd-dac1-4169-b74f-1f746050344e"
+  },
+  {
+    "name": "圆桌 · 下一位 ≠ 最后发言者",
+    "ok": true,
+    "detail": "{\"who\":\"Security Reviewer\",\"reason\":\"理由：你点名了Security Reviewer，Security Reviewer此后还没有发言\",\"scrollWidth\":565,\"clientWidth\":565}"
+  },
+  {
+    "name": "圆桌 · 理由来自真实未回应推导",
+    "ok": true,
+    "detail": "理由：你点名了Security Reviewer，Security Reviewer此后还没有发言"
+  },
+  {
+    "name": "圆桌 · 理由可完整阅读（scrollWidth ≤ clientWidth）",
+    "ok": true,
+    "detail": "{\"who\":\"Security Reviewer\",\"reason\":\"理由：你点名了Security Reviewer，Security Reviewer此后还没有发言\",\"scrollWidth\":565,\"clientWidth\":565}"
+  },
+  {
+    "name": "圆桌 · 未回应标记（中性 chip + 说明）",
+    "ok": true,
+    "detail": "{\"chips\":[\"未回应点名了Security Reviewer，Security Reviewer此后还没有发言\"],\"unresolved\":\"未决：你点名了Security Reviewer，Security Reviewer此后还没有发言\"}"
+  },
+  {
+    "name": "圆桌 · 未决区块由未回应推导",
+    "ok": true,
+    "detail": "未决：你点名了Security Reviewer，Security Reviewer此后还没有发言"
+  },
+  {
+    "name": "圆桌 · 未回应 chip 为中性色",
+    "ok": true,
+    "detail": "rgb(75, 85, 99)"
+  },
+  {
+    "name": "点名 · 预填 @成员 到输入框（不自动发送）",
+    "ok": true,
+    "detail": "{\"draft\":\"@\\\"Main Planner\\\" \",\"who\":\"Main Planner\",\"reason\":\"理由：你点名了 Main Planner，发出这条消息后由 Main Planner 先说\"}"
+  },
+  {
+    "name": "点名 · 队列条如实写「你点名了 X，发出这条消息后…」",
+    "ok": true,
+    "detail": "理由：你点名了 Main Planner，发出这条消息后由 Main Planner 先说"
+  },
+  {
+    "name": "点名 · 草稿里没有 @成员 后点名状态失效",
+    "ok": true,
+    "detail": "理由：你点名了Security Reviewer，Security Reviewer此后还没有发言"
+  },
+  {
+    "name": "点名 · 可重新点名",
+    "ok": true,
+    "detail": "@\"Main Planner\" "
+  },
+  {
+    "name": "点名 · 发出后由真实路由让 Main Planner 发言",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "点名 · 发言后点名状态失效（不残留假状态）",
+    "ok": true,
+    "detail": "{\"who\":\"Security Reviewer\",\"reason\":\"理由：你点名了Security Reviewer，Security Reviewer此后还没有发言\"}"
+  },
+  {
+    "name": "真实路由理由 · 上屏（中文词典词 + 路由器原话）",
+    "ok": true,
+    "detail": "{\"who\":\"Main Planner\",\"why\":\"你点名了这位成员\",\"raw\":\"Explicit @mention routing.\"}"
+  },
+  {
+    "name": "真实路由理由 · 发言者与真实路由一致",
+    "ok": true,
+    "detail": "{\"who\":\"Main Planner\",\"why\":\"你点名了这位成员\",\"raw\":\"Explicit @mention routing.\"}"
+  },
+  {
+    "name": "队列条 · 如实标注为预测",
+    "ok": true,
+    "detail": "预测 · 实际由默认回复策略或路由模型决定"
+  },
+  {
+    "name": "契约 · routing_decision 带 reasonCode=agent_mention（真实事件）",
+    "ok": true,
+    "detail": "[\"agent_mention\",\"agent_mention\"]"
+  },
+  {
+    "name": "契约 · turn_state started 带 speakerId + reasonCode + reason",
+    "ok": true,
+    "detail": "[{\"channelId\":\"ch_1b24bd72-8719-4934-90eb-628529b6491b\",\"state\":\"started\",\"rosterAgentId\":\"agent_457fadcd-dac1-4169-b74f-1f746050344e\",\"runId\":\"21f662b0-b0dd-4390-8d67-0978a3c3f8c3\",\"sessionId\":\"grp_ch_1b24bd72-8719-4934-90eb-628529b6491b_agent_457fadcd-dac1-4169-b74f-1f746050344e\",\"adapterId\":\"codex\",\"speakerId\":\"agent_457fadcd-dac1-4169-b74f-1f746050344e\",\"reasonCode\":\"agent_mention\",\"reason\":\"Explicit @mention routing.\"},{\"channelId\":\"ch_1b24bd72-8719-4934-90eb-628529b6491b\",\"state\":\"started\""
+  },
+  {
+    "name": "需求卡 · 生成前证据台如实写「未生成」",
+    "ok": true,
+    "detail": "本房间产物需求卡（未生成）点「收敛提炼」后，这里会出现可转交的需求卡。本轮圆桌不产生 diff。"
+  },
+  {
+    "name": "需求卡 · 五栏齐全（背景/已敲定/排除范围/未决/相关路径）",
+    "ok": true,
+    "detail": "[\"背景目标@Architect 路径穿越那条谁来校验？\",\"已敲定决策本轮未能从对话中确定\",\"排除范围本轮未能从对话中确定\",\"未决你点名了Security Reviewer，Security Reviewer此后还没有发言\",\"相关路径本轮没有记录到相关路径\"]"
+  },
+  {
+    "name": "需求卡 · 背景目标 = 首条用户发言原文",
+    "ok": true,
+    "detail": "需求卡：架构红蓝评审交接单背景目标@Architect 路径穿越那条谁来校验？已敲定决策本轮未能从对话中确定排除范围本轮未能从对话中确定未决你点名了Security Reviewer，Security Reviewer此后还没有发言相关路径本轮没有记录到相关路径转交规划（新建干净频道）转交会新建一条只带这张卡的规划频道，不会塞进已有线程。"
+  },
+  {
+    "name": "需求卡 · 已敲定/排除范围如实为空（不编造）",
+    "ok": true,
+    "detail": "需求卡：架构红蓝评审交接单背景目标@Architect 路径穿越那条谁来校验？已敲定决策本轮未能从对话中确定排除范围本轮未能从对话中确定未决你点名了Security Reviewer，Security Reviewer此后还没有发言相关路径本轮没有记录到相关路径转交规划（新建干净频道）转交会新建一条只带这张卡的规划频道，不会塞进已有线程。"
+  },
+  {
+    "name": "需求卡 · 未决来自真实未回应",
+    "ok": true,
+    "detail": "[\"你点名了Security Reviewer，Security Reviewer此后还没有发言\"]"
+  },
+  {
+    "name": "需求卡 · 未决与 API 同源",
+    "ok": true,
+    "detail": "[\"你点名了Security Reviewer，Security Reviewer此后还没有发言\"]"
+  },
+  {
+    "name": "需求卡 · 相关路径与 API 同源",
+    "ok": true,
+    "detail": "本轮没有记录到相关路径 :: 需求卡：架构红蓝评审交接单背景目标@Architect 路径穿越那条谁来校验？已敲定决策本轮未能从对话中确定排除范围本轮未能从对话中确定未决你点名了Security Reviewer，Security Reviewer此后还没有发言相关路径本轮没有记录到相关路径转交规划（新建干净频道）转交会新建一条只带这张卡的规划频道，不会塞进已有线程。"
+  },
+  {
+    "name": "需求卡 · 状态为草稿且可转交",
+    "ok": true,
+    "detail": "draft"
+  },
+  {
+    "name": "需求卡 · 生成后证据台不再写「未生成」",
+    "ok": true,
+    "detail": "本房间产物需求卡：架构红蓝评审@Architect 路径穿越那条谁来校验？未决：你点名了Security Reviewer，Security Reviewer此后还没有发言草稿（可转交）"
+  },
+  {
+    "name": "需求卡 · 证据台显示同一张卡",
+    "ok": true,
+    "detail": "本房间产物需求卡：架构红蓝评审@Architect 路径穿越那条谁来校验？未决：你点名了Security Reviewer，Security Reviewer此后还没有发言草稿（可转交）"
+  },
+  {
+    "name": "转交 · 按钮变为「已转交」",
+    "ok": true,
+    "detail": "已转交"
+  },
+  {
+    "name": "转交 · 卡片状态 handed_off 且指向新频道",
+    "ok": true,
+    "detail": "{\"id\":\"card_2608d7b6-95d0-4c92-b43b-dcf4195b2191\",\"workspaceId\":\"ws_9d3ef7c8-25f2-42c1-a50e-f88bdc7535be\",\"sourceGroupRoomId\":\"ch_1b24bd72-8719-4934-90eb-628529b6491b\",\"targetPlannerChannelId\":\"ch_8cbb1a7b-3ebd-434c-bb05-9692a3d4dffb\",\"sourceMessageIds\":[1,3,4],\"title\":\"架构红蓝评审\",\"backgroundGoal\":\"@Architect 路径穿越那条谁来校验？\",\"agreedDecisions\":[],\"excludedScope\":[],\"unresolved\":[\"你点名了Security Reviewer，Security Reviewer此后还没有发言\"],\"relatedCodePaths\":[],\"status\":\"handed_off\",\"createdAt\":\"2026-12-11T12:45:5"
+  },
+  {
+    "name": "转交 · 新频道只有一条消息（就是这张卡）",
+    "ok": true,
+    "detail": "[\"需求卡（来自圆桌「架构红蓝评审」）\\n\\n- 背景目标：@Architect 路径穿\"]"
+  },
+  {
+    "name": "转交 · 载体消息带 requirementCardId",
+    "ok": true,
+    "detail": "{\"mentionedAgentIds\":[\"agent_457fadcd-dac1-4169-b74f-1f746050344e\"],\"requirementCardId\":\"card_2608d7b6-95d0-4c92-b43b-dcf4195b2191\"}"
+  },
+  {
+    "name": "转交 · 新频道只渲染交接单（不重复渲染原始消息正文）",
+    "ok": true,
+    "detail": "{\"card\":\"需求卡（来自圆桌「架构红蓝评审」）交接单背景目标@Architect 路径穿越那条谁来校验？已敲定决策本轮未能从对话中确定排除范围本轮未能从对话中确定未决你点名了Security Reviewer，Security Reviewer此后还没有发言相关路径本轮没有记录到相关路径回到圆桌原发言这是一条干净的规划频道：只有这张卡，没有历史消息。\",\"titleOccurrences\":1,\"articleCount\":0}"
+  },
+  {
+    "name": "转交 · 可回到圆桌原发言",
+    "ok": true,
+    "detail": "架构红蓝评审"
+  },
+  {
+    "name": "A2 · 头部不再渲染 Auto 胶囊",
+    "ok": true,
+    "detail": "架构红蓝评审收敛提炼成员 (3)系统日志文件"
+  },
+  {
+    "name": "A2 · 成员管理弹窗保留默认回复策略",
+    "ok": true,
+    "detail": "AD\nagent-delegate\nv4\nM3 圆桌工作区\n/\n架构红蓝评审\nmain\n新建对话\n收件箱\n记忆与规则\n项目工作空间\n导入\nM3 圆桌工作区\n架构红蓝评审\n架构红蓝评审\n设置\n4/4 引擎可用\n架构红蓝评审\n收敛提炼\n成员 (3)\n系统日志\n文件\n最近一次真实路由：\nMain Planner\n你点名了这位成员\nExplicit @mention routing.\n下一位：\nSR\nSe"
+  },
+  {
+    "name": "记忆与规则 · 列出工作区记忆与角色备忘",
+    "ok": true,
+    "detail": "记忆与规则改这里的任何一条，都会改变 agent 下一次的行为。全部是明文 Markdown，没有向量黑盒。审计字段目前只有「最后修改时间」与来源文件：修改者、影响回合数、谁在用都还没有后端记录， 所以不显示；「注入范围」只按注入机制推导，不是使用记录。工作区记忆 · M3 圆桌工作区工作区记忆（空）注入范围（按注入机制推导，非使用记录）：在这个工作区里跑的每个回合都会注入（与具体角色无关）最后修"
+  },
+  {
+    "name": "记忆与规则 · 审计字段只显示真实存在的（最后修改时间）",
+    "ok": true,
+    "detail": "记忆与规则改这里的任何一条，都会改变 agent 下一次的行为。全部是明文 Markdown，没有向量黑盒。审计字段目前只有「最后修改时间」与来源文件：修改者、影响回合数、谁在用都还没有后端记录， 所以不显示；「注入范围」只按注入机制推导，不是使用记录。工作区记忆 · M3 圆桌工作区工作区记忆（空）注入范围（按注入机制推导，非使用记录）：在这个工作区里跑的每个回合都会注入（与具体角色无关）最后修"
+  },
+  {
+    "name": "记忆与规则 · 不再把全局名册说成「该工作区里启用中的角色」",
+    "ok": true,
+    "detail": "记忆与规则改这里的任何一条，都会改变 agent 下一次的行为。全部是明文 Markdown，没有向量黑盒。审计字段目前只有「最后修改时间」与来源文件：修改者、影响回合数、谁在用都还没有后端记录， 所以不显示；「注入范围」只按注入机制推导，不是使用记录。工作区记忆 · M3 圆桌工作区工作区记忆（空）注入范围（按注入机制推导，非使用记录）：在这个工作区里跑的每个回合都会注入（与具体角色无关）最后修改：刚刚来源文件：C:\\Users\\WANGLO~1\\AppData\\Local\\Temp\\ad-w2-m3-room-acR9xq\\state\\memories\\workspaces\\ws_9d3e"
+  },
+  {
+    "name": "记忆与规则 · 条目上不上屏修改者 / 影响回合数 / 本轮是否注入（无契约不假装）",
+    "ok": true,
+    "detail": "注入范围（按注入机制推导，非使用记录）：在这个工作区里跑的每个回合都会注入（与具体角色无关）最后修改：刚刚来源文件：C:\\Users\\WANGLO~1\\AppData\\Local\\Temp\\ad-w2-m3-room-acR9xq\\state\\memories\\workspaces\\ws_9d3ef7c8-25f2-42c1-a50e-f88bdc7535be.md | 编辑 | 注入范围（按注入机制推导，非使用记录）：Main Planner 的每个回合都会注入最后修改：刚刚来源文件：C:\\Users\\WANGLO~1\\AppData\\Local\\Temp\\ad-w2-m3-room-acR9xq\\state\\memories\\agents\\preset_main_planner.md | 编辑 | 注入范围（按注入机制推导，非使用记录）：Architect 的每个回合都会注入最后修改："
+  },
+  {
+    "name": "记忆与规则 · 如实说明审计字段缺口",
+    "ok": true,
+    "detail": "记忆与规则改这里的任何一条，都会改变 agent 下一次的行为。全部是明文 Markdown，没有向量黑盒。审计字段目前只有「最后修改时间」与来源文件：修改者、影响回合数、谁在用都还没有后端记录， 所以不显示；「注入范围」只按注入机制推导，不是使用记录。工作区记忆 · M3 圆桌工作区工作区记忆（空）注入范围（按注入机制推导，非使用记录）：在这个工作区里跑的每个回合都会注入（与具体角色无关）最后修改：刚刚来源文件：C:\\Users\\WANGLO~1\\AppData\\Local\\Temp\\ad-w2-m3-room-acR9xq\\state\\memories\\workspaces\\ws_9d3e"
+  },
+  {
+    "name": "记忆与规则 · 技能与 MCP 折叠只读",
+    "ok": true,
+    "detail": "记忆与规则改这里的任何一条，都会改变 agent 下一次的行为。全部是明文 Markdown，没有向量黑盒。审计字段目前只有「最后修改时间」与来源文件：修改者、影响回合数、谁在用都还没有后端记录， 所以不显示；「注入范围」只按注入机制推导，不是使用记录。工作区记忆 · M3 圆桌工作区工作区记忆（空）注入范围（按注入机制推导，非使用记录）：在这个工作区里跑的每个回合都会注入（与具体角色无关）最后修改：刚刚来源文件：C:\\Users\\WANGLO~1\\AppData\\Local\\Temp\\ad-w2-m3-room-acR9xq\\state\\memories\\workspaces\\ws_9d3e"
+  },
+  {
+    "name": "记忆与规则 · 不出现停用 / 启用 / 新增（无规则实体契约）",
+    "ok": true,
+    "detail": "[\"编辑\",\"编辑\",\"编辑\",\"编辑\",\"编辑\",\"编辑\"]"
+  },
+  {
+    "name": "记忆与规则 · 「注入范围」如实标注为机制推导（非使用记录）",
+    "ok": true,
+    "detail": "[\"注入范围（按注入机制推导，非使用记录）：在这个工作区里跑的每个回合都会注入（与具体角色无关）\",\"注入范围（按注入机制推导，非使用记录）：Main Planner 的每个回合都会注入\",\"注入范围（按注入机制推导，非使用记录）：Architect 的每个回合都会注入\",\"注入范围（按注入机制推导，非使用记录）：Backend Executor 的每个回合都会注入\",\"注入范围（按注入机制推导，非使用记录）：Frontend Executor 的每个回合都会注入\",\"注入范围（按注入机制推导，非使用记录）：Security Reviewer 的每个回合都会注入\"]"
+  },
+  {
+    "name": "记忆与规则 · 工作区记忆的注入范围不列全局名册（与具体角色无关）",
+    "ok": true,
+    "detail": "注入范围（按注入机制推导，非使用记录）：在这个工作区里跑的每个回合都会注入（与具体角色无关）"
+  },
+  {
+    "name": "记忆与规则 · 编辑保存后审计字段（最后修改时间）更新",
+    "ok": true,
+    "detail": "2026-12-11T12:45:56.384Z -> 2026-12-11T12:46:00.101Z"
+  },
+  {
+    "name": "记忆与规则 · 保存后提示「下一轮起生效」",
+    "ok": true,
+    "detail": "已保存，下一轮起生效"
+  },
+  {
+    "name": "记忆与规则 · 内容真的写进了工作区记忆",
+    "ok": true,
+    "detail": "\n\n## M3 E2E 追加\n\n- 归一化只在 parser 做一次。\n"
+  },
+  {
+    "name": "记忆与规则 · 审计时间与 API 同源",
+    "ok": true,
+    "detail": "2026-12-11T12:46:00.101Z vs 2026-12-11T12:46:00.101Z"
+  },
+  {
+    "name": "引擎 · claude-code 两条后果 chip 存在",
+    "ok": true,
+    "detail": "{\"canSuspend\":\"能挂起等你裁决\",\"onEscape\":\"越界（超出子任务允许路径）不会在执行前被拦：回合结束后校验，判该子任务失败，改动留在该子任务工作树、未合入；需要你裁决的操作会挂起等你（取决于信任档）\"}"
+  },
+  {
+    "name": "引擎 · claude-code chip1 如实写「能挂起」",
+    "ok": true,
+    "detail": "能挂起等你裁决"
+  },
+  {
+    "name": "引擎 · claude-code chip2 写明越界不会在执行前被拦 + 回合后校验判失败",
+    "ok": true,
+    "detail": "越界（超出子任务允许路径）不会在执行前被拦：回合结束后校验，判该子任务失败，改动留在该子任务工作树、未合入；需要你裁决的操作会挂起等你（取决于信任档）"
+  },
+  {
+    "name": "引擎 · claude-code 不上屏与事实不符的「越界时停下来问你」",
+    "ok": true,
+    "detail": "越界（超出子任务允许路径）不会在执行前被拦：回合结束后校验，判该子任务失败，改动留在该子任务工作树、未合入；需要你裁决的操作会挂起等你（取决于信任档）"
+  },
+  {
+    "name": "引擎 · codex 两条后果 chip 存在",
+    "ok": true,
+    "detail": "{\"canSuspend\":\"能挂起等你裁决\",\"onEscape\":\"越界（超出子任务允许路径）不会在执行前被拦：回合结束后校验，判该子任务失败，改动留在该子任务工作树、未合入；需要你裁决的操作会挂起等你（取决于信任档）\"}"
+  },
+  {
+    "name": "引擎 · codex chip1 如实写「能挂起」",
+    "ok": true,
+    "detail": "能挂起等你裁决"
+  },
+  {
+    "name": "引擎 · codex chip2 写明越界不会在执行前被拦 + 回合后校验判失败",
+    "ok": true,
+    "detail": "越界（超出子任务允许路径）不会在执行前被拦：回合结束后校验，判该子任务失败，改动留在该子任务工作树、未合入；需要你裁决的操作会挂起等你（取决于信任档）"
+  },
+  {
+    "name": "引擎 · codex 不上屏与事实不符的「越界时停下来问你」",
+    "ok": true,
+    "detail": "越界（超出子任务允许路径）不会在执行前被拦：回合结束后校验，判该子任务失败，改动留在该子任务工作树、未合入；需要你裁决的操作会挂起等你（取决于信任档）"
+  },
+  {
+    "name": "引擎 · opencode 两条后果 chip 存在",
+    "ok": true,
+    "detail": "{\"canSuspend\":\"能挂起等你裁决\",\"onEscape\":\"越界（超出子任务允许路径）不会在执行前被拦：回合结束后校验，判该子任务失败，改动留在该子任务工作树、未合入；需要你裁决的操作会挂起等你（取决于信任档）\"}"
+  },
+  {
+    "name": "引擎 · opencode chip1 如实写「能挂起」",
+    "ok": true,
+    "detail": "能挂起等你裁决"
+  },
+  {
+    "name": "引擎 · opencode chip2 写明越界不会在执行前被拦 + 回合后校验判失败",
+    "ok": true,
+    "detail": "越界（超出子任务允许路径）不会在执行前被拦：回合结束后校验，判该子任务失败，改动留在该子任务工作树、未合入；需要你裁决的操作会挂起等你（取决于信任档）"
+  },
+  {
+    "name": "引擎 · opencode 不上屏与事实不符的「越界时停下来问你」",
+    "ok": true,
+    "detail": "越界（超出子任务允许路径）不会在执行前被拦：回合结束后校验，判该子任务失败，改动留在该子任务工作树、未合入；需要你裁决的操作会挂起等你（取决于信任档）"
+  },
+  {
+    "name": "引擎 · pi 两条后果 chip 存在",
+    "ok": true,
+    "detail": "{\"canSuspend\":\"不能挂起：需要你裁决的操作不会停下来问你\",\"onEscape\":\"越界（超出子任务允许路径）不会在执行前被拦：回合结束后校验，判该子任务失败，改动留在该子任务工作树、未合入；该引擎没有执行前裁决\"}"
+  },
+  {
+    "name": "引擎 · pi chip1 如实写「不能挂起」",
+    "ok": true,
+    "detail": "不能挂起：需要你裁决的操作不会停下来问你"
+  },
+  {
+    "name": "引擎 · pi chip2 如实标注没有执行前裁决",
+    "ok": true,
+    "detail": "越界（超出子任务允许路径）不会在执行前被拦：回合结束后校验，判该子任务失败，改动留在该子任务工作树、未合入；该引擎没有执行前裁决"
+  },
+  {
+    "name": "引擎 · pi chip2 写明越界不会在执行前被拦 + 回合后校验判失败",
+    "ok": true,
+    "detail": "越界（超出子任务允许路径）不会在执行前被拦：回合结束后校验，判该子任务失败，改动留在该子任务工作树、未合入；该引擎没有执行前裁决"
+  },
+  {
+    "name": "引擎 · pi 不上屏与事实不符的「越界时停下来问你」",
+    "ok": true,
+    "detail": "越界（超出子任务允许路径）不会在执行前被拦：回合结束后校验，判该子任务失败，改动留在该子任务工作树、未合入；该引擎没有执行前裁决"
+  },
+  {
+    "name": "引擎 · 后果 chip 可完整阅读（不裁切 / 不 nowrap）",
+    "ok": true,
+    "detail": "[{\"text\":\"能挂起等你裁决\",\"fits\":true,\"clipped\":false,\"height\":30},{\"text\":\"越界（超出子任务允许路径）不会在执行前被拦：回合\",\"fits\":true,\"clipped\":false,\"height\":88},{\"text\":\"能挂起等你裁决\",\"fits\":true,\"clipped\":false,\"height\":30},{\"text\":\"越界（超出子任务允许路径）不会在执行前被拦：回合\",\"fits\":true,\"clipped\":false,\"height\":88},{\"text\":\"能挂起等你裁决\",\"fits\":true,\"clipped\":false,\"height\":30},{\"text\":\"越界（超出子任务允许路径）不会在执行前被拦：回合\",\"fits\":true,\"clipped\":false,\"height\":88},{\"text\":\"不能挂起：需要你裁决的操作不会停下来问你\",\"fits\":true,\"clipped\":false,\"height\":30},{\"text\":\"越界（超出子任务允许路径）"
+  },
+  {
+    "name": "引擎 · 实现细节进折叠详情",
+    "ok": true,
+    "detail": "details count"
+  },
+  {
+    "name": "引擎 · A8 两个按钮保留",
+    "ok": true,
+    "detail": "引擎管理复用本机已有订阅（BYOS/BYOK），探测本地 CLI 引擎状态、可用模型与推理强度刷新运行态重新扫描本地环境运行态总览WebSocket: LIVE · 并发 0 / 4 · 轮次 2 · Token 258Host: win32/x64 (Node 24.18.0)Git: 2.54.0.windows.1SQLite WAL: 已启用Codex 5h 窗口已用: 24%Codex "
+  },
+  {
+    "name": "角色工坊 · 信任档 radio 组为三档（后端真实档位）",
+    "ok": true,
+    "detail": "[\"严格每个工具都要你批准评审、调研\",\"工作区内放行工作区内的读写直接放行；工作区之外、敏感文件、OpenCode 外部目录会停下来问你默认档\",\"完全信任除硬性禁止项（.git 元数据写入、歧义路径参数）外全部放行；OpenCode 外部目录仍会停下来问你；守护进程令牌文件在这一档不再特殊保护不推荐\"]"
+  },
+  {
+    "name": "角色工坊 · 每档带名称 + 后果 + 适用场景",
+    "ok": true,
+    "detail": "[\"严格每个工具都要你批准评审、调研\",\"工作区内放行工作区内的读写直接放行；工作区之外、敏感文件、OpenCode 外部目录会停下来问你默认档\",\"完全信任除硬性禁止项（.git 元数据写入、歧义路径参数）外全部放行；OpenCode 外部目录仍会停下来问你；守护进程令牌文件在这一档不再特殊保护不推荐\"]"
+  },
+  {
+    "name": "角色工坊 · 不出现「沙箱 / Sandbox」措辞（基线红线）",
+    "ok": true,
+    "detail": "[\"严格每个工具都要你批准评审、调研\",\"工作区内放行工作区内的读写直接放行；工作区之外、敏感文件、OpenCode 外部目录会停下来问你默认档\",\"完全信任除硬性禁止项（.git 元数据写入、歧义路径参数）外全部放行；OpenCode 外部目录仍会停下来问你；守护进程令牌文件在这一档不再特殊保护不推荐\"]"
+  },
+  {
+    "name": "角色工坊 · 不画「只读」档（不是角色档位）",
+    "ok": true,
+    "detail": "[\"严格每个工具都要你批准评审、调研\",\"工作区内放行工作区内的读写直接放行；工作区之外、敏感文件、OpenCode 外部目录会停下来问你默认档\",\"完全信任除硬性禁止项（.git 元数据写入、歧义路径参数）外全部放行；OpenCode 外部目录仍会停下来问你；守护进程令牌文件在这一档不再特殊保护不推荐\"]"
+  },
+  {
+    "name": "角色工坊 · 完全信任档文案与 permission-policy 事实一致",
+    "ok": true,
+    "detail": "完全信任除硬性禁止项（.git 元数据写入、歧义路径参数）外全部放行；OpenCode 外部目录仍会停下来问你；守护进程令牌文件在这一档不再特殊保护不推荐"
+  },
+  {
+    "name": "角色工坊 · 人设与备忘拆成两个字段",
+    "ok": true,
+    "detail": "{\"radios\":[\"严格每个工具都要你批准评审、调研\",\"工作区内放行工作区内的读写直接放行；工作区之外、敏感文件、OpenCode 外部目录会停下来问你默认档\",\"完全信任除硬性禁止项（.git 元数据写入、歧义路径参数）外全部放行；OpenCode 外部目录仍会停下来问你；守护进程令牌文件在这一档不再特殊保护不推荐\"],\"memo\":true,\"prompt\":true}"
+  },
+  {
+    "name": "角色工坊 · 保存无错误",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "角色工坊 · 保存后输入框仍显示刚保存的备忘（不被旧值覆盖）",
+    "ok": true,
+    "detail": "任何网络写操作都必须显式授权。"
+  },
+  {
+    "name": "角色工坊 · 信任档保存后 API 生效",
+    "ok": true,
+    "detail": "strict"
+  },
+  {
+    "name": "角色工坊 · 备忘保存后 API 生效",
+    "ok": true,
+    "detail": "任何网络写操作都必须显式授权。"
+  },
+  {
+    "name": "圆桌 · 不上屏立场标签（无后端字段）",
+    "ok": true,
+    "detail": "架构红蓝评审收敛提炼成员 (3)系统日志文件最近一次真实路由：Main Planner你点名了这位成员Explicit @mention routing.下一位：SRSecurity Reviewer理由：你点名了Security Reviewer，Security Reviewer此后还没有发言预测 · 实际由默认回复策略或路由模型决定点名@Architect 路径穿越那条谁来校验？复制刚刚Ar"
+  },
+  {
+    "name": "DOM 白名单 lint · 圆桌",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "字阶 · ≥13px · 圆桌",
+    "ok": true,
+    "detail": "{\"smallest\":13,\"worst\":\"room-routing__label:最近一次真实路由：\"}"
+  },
+  {
+    "name": "语义色 · --sig-attend 白名单 · 圆桌",
+    "ok": true,
+    "detail": ".chip--attend | .mark--attend | .gate-why | .delivery-card | .attend-count | .inbox-card--attend | .why"
+  },
+  {
+    "name": "语义色 · --sig-add 语义 ≤3 种 · 圆桌",
+    "ok": true,
+    "detail": "merged-success | accepted"
+  },
+  {
+    "name": "走查 · 间距走 4/8px 栅格 · 圆桌",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "走查 · 无 >200px 纵向死白 · 圆桌",
+    "ok": true,
+    "detail": "65"
+  },
+  {
+    "name": "走查 · 动效只动 opacity/transform/grid-template-rows · 圆桌",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "走查 · 循环动画只允许在场脉冲 · 圆桌",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "视口 900 · 无横向溢出 · 圆桌",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"queueVisible\":true,\"reasonFits\":true,\"reasonClipped\":false,\"streamWidth\":900,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 900 · 队列条可见 · 圆桌",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"queueVisible\":true,\"reasonFits\":true,\"reasonClipped\":false,\"streamWidth\":900,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 900 · 理由可完整阅读（scrollWidth ≤ clientWidth）· 圆桌",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"queueVisible\":true,\"reasonFits\":true,\"reasonClipped\":false,\"streamWidth\":900,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 900 · 理由未被 nowrap/ellipsis 截断 · 圆桌",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"queueVisible\":true,\"reasonFits\":true,\"reasonClipped\":false,\"streamWidth\":900,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 900 · 页头无裁切 · 圆桌",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"queueVisible\":true,\"reasonFits\":true,\"reasonClipped\":false,\"streamWidth\":900,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 1280 · 无横向溢出 · 圆桌",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"queueVisible\":true,\"reasonFits\":true,\"reasonClipped\":false,\"streamWidth\":1048,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 1280 · 队列条可见 · 圆桌",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"queueVisible\":true,\"reasonFits\":true,\"reasonClipped\":false,\"streamWidth\":1048,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 1280 · 理由可完整阅读（scrollWidth ≤ clientWidth）· 圆桌",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"queueVisible\":true,\"reasonFits\":true,\"reasonClipped\":false,\"streamWidth\":1048,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 1280 · 理由未被 nowrap/ellipsis 截断 · 圆桌",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"queueVisible\":true,\"reasonFits\":true,\"reasonClipped\":false,\"streamWidth\":1048,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 1280 · 页头无裁切 · 圆桌",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"queueVisible\":true,\"reasonFits\":true,\"reasonClipped\":false,\"streamWidth\":1048,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 1280 · 正文列 ≥560px · 圆桌",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"queueVisible\":true,\"reasonFits\":true,\"reasonClipped\":false,\"streamWidth\":1048,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 1440 · 无横向溢出 · 圆桌",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"queueVisible\":true,\"reasonFits\":true,\"reasonClipped\":false,\"streamWidth\":1180,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 1440 · 队列条可见 · 圆桌",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"queueVisible\":true,\"reasonFits\":true,\"reasonClipped\":false,\"streamWidth\":1180,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 1440 · 理由可完整阅读（scrollWidth ≤ clientWidth）· 圆桌",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"queueVisible\":true,\"reasonFits\":true,\"reasonClipped\":false,\"streamWidth\":1180,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 1440 · 理由未被 nowrap/ellipsis 截断 · 圆桌",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"queueVisible\":true,\"reasonFits\":true,\"reasonClipped\":false,\"streamWidth\":1180,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 1440 · 页头无裁切 · 圆桌",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"queueVisible\":true,\"reasonFits\":true,\"reasonClipped\":false,\"streamWidth\":1180,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 1440 · 正文列 ≥560px · 圆桌",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"queueVisible\":true,\"reasonFits\":true,\"reasonClipped\":false,\"streamWidth\":1180,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 1920 · 无横向溢出 · 圆桌",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"queueVisible\":true,\"reasonFits\":true,\"reasonClipped\":false,\"streamWidth\":1660,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 1920 · 队列条可见 · 圆桌",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"queueVisible\":true,\"reasonFits\":true,\"reasonClipped\":false,\"streamWidth\":1660,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 1920 · 理由可完整阅读（scrollWidth ≤ clientWidth）· 圆桌",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"queueVisible\":true,\"reasonFits\":true,\"reasonClipped\":false,\"streamWidth\":1660,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 1920 · 理由未被 nowrap/ellipsis 截断 · 圆桌",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"queueVisible\":true,\"reasonFits\":true,\"reasonClipped\":false,\"streamWidth\":1660,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 1920 · 页头无裁切 · 圆桌",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"queueVisible\":true,\"reasonFits\":true,\"reasonClipped\":false,\"streamWidth\":1660,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 1920 · 正文列 ≥560px · 圆桌",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"queueVisible\":true,\"reasonFits\":true,\"reasonClipped\":false,\"streamWidth\":1660,\"headClipped\":false}"
+  },
+  {
+    "name": "DOM 白名单 lint · 记忆与规则",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "字阶 · ≥13px · 记忆与规则",
+    "ok": true,
+    "detail": "{\"smallest\":13,\"worst\":\"assets-honesty:审计字段目前只有「最后修改时间」与来源文件：修改\"}"
+  },
+  {
+    "name": "走查 · 间距走 4/8px 栅格 · 记忆与规则",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "走查 · 无 >200px 纵向死白 · 记忆与规则",
+    "ok": true,
+    "detail": "33"
+  },
+  {
+    "name": "走查 · 动效只动 opacity/transform/grid-template-rows · 记忆与规则",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "走查 · 循环动画只允许在场脉冲 · 记忆与规则",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "视口 900 · 记忆与规则无横向溢出",
+    "ok": true,
+    "detail": "0"
+  },
+  {
+    "name": "视口 1280 · 记忆与规则无横向溢出",
+    "ok": true,
+    "detail": "0"
+  },
+  {
+    "name": "视口 1440 · 记忆与规则无横向溢出",
+    "ok": true,
+    "detail": "0"
+  },
+  {
+    "name": "视口 1920 · 记忆与规则无横向溢出",
+    "ok": true,
+    "detail": "0"
+  },
+  {
+    "name": "明暗主题 · 切到深色",
+    "ok": true,
+    "detail": "dark"
+  },
+  {
+    "name": "字阶 · ≥13px · 圆桌 · 深色",
+    "ok": true,
+    "detail": "{\"smallest\":13,\"worst\":\"mono room-queue__badge:SR\"}"
+  },
+  {
+    "name": "DOM 白名单 lint · 圆桌 · 深色",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "运行期 · pageerror = 0",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "运行期 · console.error = 0",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "网络 · 需求卡三路由被真实调用",
+    "ok": true,
+    "detail": "GET /api/channels/ch_1b24bd72-8719-4934-90eb-628529b6491b/requirement-cards?role=source 200 | GET /api/channels/ch_1b24bd72-8719-4934-90eb-628529b6491b/requirement-cards?role=source 200 | POST /api/channels/ch_1b24bd72-8719-4934-90eb-628529b6491b/requirement-cards 201 | POST /api/requirement-cards/card_2608d7b6-95d0-4c92-b43b-dcf4195b2191/handoff 200 | GET /api/channels/ch_8cbb1a7b-3ebd-434c-bb05-9692a3d4dffb/requirement-cards?role=target 200 | GET /api/channels/ch_1b24bd72-8719-4934-90eb-628529"
+  }
+]

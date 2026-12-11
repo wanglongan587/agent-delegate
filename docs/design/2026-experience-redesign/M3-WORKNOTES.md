@@ -242,3 +242,70 @@
 
 未写任何生产代码 / 测试 / 截图；未触碰 `IMPLEMENTATION-LEDGER.md`（M3 列待裁决后随实现一起核销）；
 未创建任何证据目录（避免在裁决前产生需要冻结的证据）。
+
+---
+
+## 8. 执行记录（裁决后追加）
+
+> 裁决：owner 回复「全部按推荐」= C1 A / C2 A / C3 A / C4 A / C5 A / C6 A / C7 A / C8 A。
+> 分支：`feat/m3-roundtable-assets`；提交：侦察 `a13d56c` → 实现 `c2aed76` → 措辞修正 `e5ed186` → 文档/证据（本提交）。
+
+### 8.1 落点（文件级）
+
+| 能力 | 落点 |
+| :-- | :-- |
+| 路由理由契约（C2-A） | `shared/src/domain/channels.ts`（`GROUP_ROUTING_REASON_CODES` + `decision.reasonCode`）；`shared/src/events/domain-events.ts`（`turn_state` 增 `speakerId/reasonCode/reason`）；`daemon/src/group/group-service.ts` + `group-router.ts`（发射） |
+| 需求卡契约（C4-A） | `shared/src/domain/requirement-card.ts`、`shared/src/api/requirement-cards.ts`；`daemon/src/db/migrations.ts`（V10）、`db/repositories/requirement-cards.ts`、`group/requirement-card-service.ts`、`server/m4-routes.ts`（3 路由）、`cli/m5-serve-config.ts`（接线） |
+| mention 同源（C1-A） | `shared/src/domain/mentions.ts`（逐字迁移）；`daemon/src/group/delta-envelope.ts` 改为重新导出 |
+| 圆桌推导（C1-A/C3-A） | `web/src/client/lib/room-model.ts`（下一位 / 未回应 / 未决 / 理由词典） |
+| 圆桌 UI | `components/room/{RoomQueueBar,RoomRequirementCard,RoomProductsPanel}.tsx`；`stream/CenterEditorialStream.tsx`（队列条 / 未回应 chip / 未决 / 卡 / 交接单 / 移除 Auto 胶囊 / 点名预填）；`stores/room-store.ts` |
+| 记忆与规则（C5-A） | `components/assets/MemoryRulesView.tsx` + `styles/assets.css`；侧栏入口 `LeftSidebar.tsx`；`App.tsx` 新增 `assets` surface |
+| 引擎后果 chip（C6-A） | `lib/engine-consequences.ts`；`settings/EnginesView.tsx`（chip + 额度条 + 折叠详情） |
+| 角色工坊（C7-A/C8-A） | `settings/RosterView.tsx`（3 档信任 radio + 备忘字段 + 表单不再被无关 store 更新冲掉） |
+
+### 8.2 红 → 绿
+
+- **单元/契约红**：`evidence/m3-red/shared-red.log`（缺 9 个导出符号）、`daemon-red.log`（缺模块/repo/路由依赖）、`web-unit-red.log`（缺 `room-model` / `engine-consequences`）。
+- **E2E 红**：把 shared/daemon/web 源码回退到 M2（`ad92010`）后跑 M3 E2E —— `evidence/m3-red/e2e-red.log`（`#room-queue` 永不出现，与 M0/M2 的红同形）。
+- **绿**：M3 E2E **128/128**（`evidence/m3-green8/`，最终冻结）；中间迭代 `m3-green1..7` 全部保留（append-only）。
+- 绿的过程中修掉的**真实缺陷**（非测试调整）：
+  1. 新增 hooks 放在早期 return 之后 → React error #310（hooks 顺序）→ 全部移到早期 return 之前；
+  2. 队列条在成员列表加载期写「没有可以轮到的下一位」（假话）→ 改为「正在读取房间成员…」；
+  3. `RoomProductsPanel` 失败后无限重试（请求风暴）→ 只在「从未取过」时请求一次 + 错误态上屏；
+  4. 需求卡响应体缺 `cards` 数组时 store 崩溃 → 统一做形状校验并转错误态；
+  5. 规划频道无转交卡时也去查卡（多余请求，破坏 phase3-ux「发送前零请求」断言）→ 仅在真的收到过载体消息时才查；
+  6. RosterView 表单被无关 store 更新冲掉（driversModels 迟到 / WS 事件）→ 重置 effect 只依赖选中角色 id；
+  7. 信任档/引擎详情出现「沙箱」措辞 → 违反基线红线（browser-smoke / codex-* / m2-stream-settings）→ 改用「工作区内放行」。
+
+### 8.3 变异验证（4 处，全部变红后恢复）
+
+| 变异 | 改坏内容 | 变红断言 | 证据 |
+| :-- | :-- | :-- | :-- |
+| A | `deriveNextSpeaker` 改回静态队列（永远返回第一位成员） | 「圆桌 · 下一位 ≠ 最后发言者」 | `evidence/m3-mutation-a/` |
+| B | 队列条理由改回 `nowrap + ellipsis + overflow hidden` | 「视口 900 · 理由未被 nowrap/ellipsis 截断」 | `evidence/m3-mutation-b/` |
+| C | 引擎 chip 照 07 设计原文（「越界时停下来问你」/「越界已放行」） | 「引擎 · claude-code chip2 写明越界不会在执行前被拦 + 回合后校验判失败」 | `evidence/m3-mutation-c/` |
+| D | 需求卡编造「已敲定决策 / 排除范围」 | 「需求卡 · 已敲定/排除范围如实为空（不编造）」 | `evidence/m3-mutation-d/` |
+
+### 8.4 全量测试（最终构建）
+
+- shared 83/83 · desktop 4/4 · web 197/197 · daemon 838 pass / 0 fail / 2 skip。
+- `tests/e2e`：**276/276**（`evidence/m3-e2e-tier.log`）。
+- e2e-wave2 套件：**16/18**（2 = 基线 P1 `git push` exit 3221225477）。
+- browser-smoke **PASS** · resilience gate **PASS** · M1 E2E **145/145** · M2 E2E **99/99**。
+- 基线对照（证明非 M3 回归）：`file-workbench-e2e` 在基线上以**同形**失败；`executor-recovery` 在基线上同样 flaky（2/3）。
+- M3 E2E 运行期 `pageerror = 0`、`console.error = 0`。
+
+### 8.5 走查（可判定部分 + 截图冻结）
+
+- 断言兜底：字阶 ≥13px · 间距 4/8px 栅格 · 语义色白名单（`--sig-attend` 只在「需要你」选择器、`--sig-add` ≤3 语义）·
+  动效只动 opacity/transform/grid-template-rows · 循环动画只允许在场脉冲 · 无 >200px 纵向死白 · 四档视口无横向溢出 ·
+  页头无裁切 · 正文列 ≥560px（≥1280 档）· 900 档舞台占满宽 · 理由 `scrollWidth ≤ clientWidth` 且无 nowrap/ellipsis。
+- 截图：`m3-green4/`（圆桌 7 张关键态 + 四档 + 深色 3 张；记忆与规则四档 + 深色）。
+- **诚实缺口**：本轮视觉模型（analyze_image）不可用，**未做人眼逐张走查**；截图已冻结，建议 owner 或下一轮补看（登记为 M3-P3-5）。
+
+### 8.6 独立复核
+
+首轮 reviewer（subagent 只读）结论：**存在「声称改了但没改」** —— 2 条 P1 + 3 条 P2 + 6 条 P3。
+逐条处置见 `IMPLEMENTATION-LEDGER.md §10.7`（P1-1 chip 裁切 / P1-2 完全信任文案 / P2-1 真实路由理由未上屏 /
+P2-2 备忘保存被旧值覆盖 / P2-3 伪审计字段「谁在用」/ P3-1 预测标注 / P3-2 点名与草稿绑定 / P3-3 名册未就绪 / P3-5 E2E 缺口）。
+修复提交：`c99c379`；修复后 M3 E2E **128/128**（`evidence/m3-green8/`）、变异 a3/b3/c3/d3 全部变红、全量套件重跑通过。

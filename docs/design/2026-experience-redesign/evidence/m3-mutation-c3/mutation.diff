@@ -1,0 +1,17 @@
+diff --git a/packages/web/src/client/lib/engine-consequences.ts b/packages/web/src/client/lib/engine-consequences.ts
+index ee7ca43..2385718 100644
+--- a/packages/web/src/client/lib/engine-consequences.ts
++++ b/packages/web/src/client/lib/engine-consequences.ts
+@@ -29,9 +29,10 @@ export function engineConsequenceChips(
+ 
+   // 注意：不能无条件写「工作区之外会停下来问你」——full_trust 档下工作区之外也放行。
+   // 事实是「需要你裁决的操作会挂起」，是否需要裁决取决于信任档（详情里逐档写明）。
++  // MUTATION-C：照 07 设计原文上屏（与后端事实不符）
+   const onEscape = capabilities.interactiveApproval
+-    ? `${ESCAPE_BASE}；需要你裁决的操作会挂起等你（取决于信任档）`
+-    : `${ESCAPE_BASE}；该引擎没有执行前裁决`;
++    ? '越界时停下来问你'
++    : '越界已放行，验收时由你发现';
+ 
+   return { canSuspend, onEscape };
+ }

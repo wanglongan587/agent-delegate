@@ -360,3 +360,118 @@ browser-smoke / executor-recovery / resilience gate 保持绿。**P2 全部清�
 
 **M2 收尾标准达成**：功能零回归（28 项保留无标红）、收件箱就地完成 + 在场三态 + 正在跑单行条 + 简报 + 真首启落地、
 三处变异验证、独立复核问题清零、四档截图走查、全量测试绿 + console/pageerror=0。
+
+---
+
+## 十、M3 圆桌与资产核销（feat/m3-roundtable-assets）
+
+> 依据 07 §4 S5 圆桌 · S6 记忆与规则 · S7 设置（引擎两条后果 chip / 角色工坊信任档）· §5.5 状态词典 ·
+> §7 最小契约（路由理由 / 需求卡）· §8.1 §8.2 §8.4 · §9 决策记录 · §11.1 #10 #18 #19 #20 #21；
+> 裁决见 `M3-WORKNOTES.md §5`（owner：全部按推荐 = C1 A / C2 A / C3 A / C4 A / C5 A / C6 A / C7 A / C8 A）。
+> 证据：`evidence/m3-green8/`（**128/128**，最终冻结；`m3-green1..7` 为迭代与复核修复过程，append-only 保留）+ `m3-red/`（红）+ `m3-mutation-a/b/c/d/`（变异）+ `m3-baseline-checks/`（基线对照）。
+> 全量：shared 83/83 · desktop 4/4 · web 197/197 · daemon 838 pass/0 fail/2 skip · `tests/e2e` **276/276** ·
+> e2e-wave2 套件 16/18（2 = 基线 P1 `git push` 崩溃）· browser-smoke PASS · M1 E2E 145/145 · M2 E2E 99/99 ·
+> M3 E2E **128/128**（console.error=0、pageerror=0）；resilience gate 与 executor-recovery 的波动见 §10.7。
+
+### 10.1 M3 涉及保留项逐项核销（28 项）
+
+| # | 保留项 | M3 状态 | 覆盖测试 / 证据 |
+| :-- | :-- | :-- | :-- |
+| K1 | Codex-calm 排版纪律（≥13px / 零 emoji / lucide / 无渐变） | ✅ 新增 UI 全部 ≥13px、lucide、零 emoji、零渐变；走查断言「间距 4/8px 栅格」「动效只动 opacity/transform/grid-template-rows」「循环动画只允许在场脉冲」 | `m3-green4` 字阶 / 栅格 / 动效断言（圆桌 + 记忆与规则 + 深色） |
+| K10 | 明暗双主题 + 全部后端契约 | ✅ 深色走查截图（`room-1440-dark.png` / `assets-1440-dark.png` / `engines-1440-dark.png`）+ 深色字阶/白名单 lint；REST/WS/MCP 仅**可选增量** | `m3-green4`「明暗主题 · 切到深色」；`m3-room-contracts.test.ts` 旧载荷兼容断言 |
+| A2 | 群成员管理 + 默认回复策略 | 🔧 **头部 Auto 胶囊移除**（07 §8.4 A2）；成员弹窗内的默认回复策略（auto / 指定成员）零改动 | `m3-green4`「A2 · 头部不再渲染 Auto 胶囊」「成员管理弹窗保留默认回复策略」；browser-smoke 断言同步调整 |
+| A4 | 角色工坊 CRUD（新建 / 停用·启用 / 删除 / 保存） | 🔧 保留全部动作；新增信任档 radio + 备忘字段；修掉「无关 store 更新冲掉正在编辑的表单」 | `m3-green4`「角色工坊 · 信任档保存后 API 生效 / 备忘保存后 API 生效」；`m2-stream-settings.test.tsx` 更新 |
+| A8 | 引擎重新扫描 / 刷新运行态 | ✅ 两个按钮原样保留（卡片重构只动内容区） | `m3-green4`「引擎 · A8 两个按钮保留」；browser-smoke PASS |
+| A1 / A3 / A5 / A6 / A7 / A9 / A13 / A14 / A15 / A16 / A17 / A18 / K2–K9 | 其余保留项 | 🔒 M3 未触碰 | 全量测试 + M1 E2E 145/145 + M2 E2E 99/99 + browser-smoke / resilience gate 确认无回归 |
+
+**M3 结论：28 项保留无一项标红。** 🔧 项仅 A2（Auto 胶囊，设计 mandated 移除）、A4（新增字段 + 表单冲掉修复）、K10（深色走查）。
+
+### 10.2 M3 移除/降级项核销（理由沿用 07 §8.2）
+
+| # | 移除项 | 理由（07 原文摘要） | M3 处置 / 测试调整 |
+| :-- | :-- | :-- | :-- |
+| 3 | 圆桌调性 / 轮次安全阀 / 导演指令 UI | R1 致命 3：假开关、假遥测；后端无契约 | ✅ **不上屏**（无 `roomMode` / `director` 入口）；圆桌只上屏「下一位+理由」与「需求卡+转交」 |
+| 4 | 资产中心只读列表 | R1 M8：只读博物馆不产生复利 | ✅ 改为**可编辑的记忆与规则**（三份真实文档），不再是只读列表 |
+| 8 | 状态枚举上屏 | P5 | ✅ 路由理由走 `reasonCode → 中文词典`（`routingReasonWord`），裸枚举不上屏；DOM 白名单 lint 覆盖圆桌 / 记忆与规则 / 深色 |
+| 15 | 信任档 `<select>` | R2 M8：四档后果无法并排比较 | ✅ 新增 **3 档 radio 组**（名称 + 后果 + 适用场景）；注：基线其实**没有** select（RosterView 硬编码 `sandbox_smart`），台账此前记法已更正 |
+| 16 | 引擎 chip 里的实现类文案（`tool_use` / `app-server` / `SSE`） | R2 M9 + P5 | ✅ 引擎卡只留两条后果 chip + 额度条；版本/模型/推理强度/路径/探测时间/备注进折叠详情，详情行无实现类文案 |
+| 21 | 右栏重复计数块 | 与文件树重复（文件树保留 A17） | 🔒 M1 已核销；M3 圆桌侧栏只加「本房间产物」一块（07 §4 S4 要求），不新增重复计数 |
+| 1–2、5–7、9–14、17–20 | 其余移除项 | 见 07 §8.2 | ⏸ M1/M2 已核销或属 M4；M3 未新增任何被移除形态 |
+
+### 10.3 M3 契约增量（07 §7，先写契约测试）
+
+- **路由理由（C2-A）**：`GroupRoutingDecision.reasonCode`（可选枚举 10 值）+ `group.turn_state` 增可选 `speakerId / reasonCode / reason`；
+  daemon 在 L0（@所有人 / @点名 / 默认回复者 / 默认回复者不可用）、relay（`relay_mention`）、router（L1/L2 `router_model`、fallback `lead_fallback` 等）全部发射。
+  **原 `reason` 字段一字未改**（英文原话仍可取用）；旧载荷继续通过（`m3-room-contracts.test.ts` 断言）。
+- **需求卡（C4-A）**：`RequirementCard` 域模型 + REST DTO；`POST /api/channels/:id/requirement-cards`（空 body，服务端真实派生）、
+  `GET /api/channels/:id/requirement-cards?role=source|target`、`POST /api/requirement-cards/:id/handoff`（新建干净规划频道 + `handed_off` + 载体消息）。
+  迁移 **V10** 只加一列 `unresolved_json`；`MessageMetadata.requirementCardId` 可选。
+- **mention 解析同源（C1-A）**：`parseAgentMentions` / `parseEveryoneMention` 从 daemon 移到 `shared/src/domain/mentions.ts`（逐字迁移，daemon 重新导出），
+  前端推导与 daemon 路由用**同一实现**；daemon 既有单测（envelope-router）全绿。
+- **契约测试**：`packages/shared/src/m3-room-contracts.test.ts`（18 断言）、`packages/daemon/src/group/m3-room-contracts.test.ts`（9 断言：reasonCode / turn_state / V10 / 派生 / 转交 / 404 / 409 / 路由层）。
+- **诚实边界（不上屏）**：调性 / 轮次 / 导演指令 / 圆桌立场标签 / 规则停用·启用·新增 / 修改者 / 影响回合数 / 本轮是否注入 / 信任档「只读」档。
+
+### 10.4 M3 测试调整清单（旧断言变更，逐条引用）
+
+| 文件 | 变更 | 依据 |
+| :-- | :-- | :-- |
+| `packages/daemon/src/db/channel-adapter-override.test.ts` | 最新迁移版本 9 → 10 | 07 §7 V10（机械计数） |
+| `packages/web/src/left-center.test.tsx` | 群聊头部 `/Auto/` 断言 → 断言头部**不含** Auto | 07 §8.4 A2（Auto 胶囊移除） |
+| `packages/web/src/m2-stream-settings.test.tsx` | RosterView「5-field / 无 memo」→ 信任档 3 档 radio + 备忘字段；并保留「无 沙箱/Sandbox」红线 | 07 §4 S7 + C7-A/C8-A |
+| `tests/e2e-wave2/browser-smoke.mjs` | 群聊头部 `Auto` 可见性断言 → 断言**不**渲染 Auto 胶囊 | 07 §8.4 A2 |
+| `tests/e2e-wave2/m3-roundtable-assets.mjs`（新） | M3 验收 E2E（115 断言，四档视口 + 深色 + 走查兜底） | 07 §4 S5/S6/S7 + M3 完成定义 |
+| `packages/shared/src/m3-room-contracts.test.ts` / `packages/daemon/src/group/m3-room-contracts.test.ts` / `packages/web/src/m3-room-model.test.ts`（新） | 契约与纯推导单测 | 07 §7 + C1/C2/C4/C6 |
+
+### 10.5 M3 验收证据索引（只增不改）
+
+| 目录 / 文件 | 内容 |
+| :-- | :-- |
+| `evidence/m3-red/` | 红：shared（缺符号）/ daemon（缺模块）/ web 单测（缺模块）/ E2E 对**基线构建**跑（`#room-queue` 永不出现） |
+| `evidence/m3-green1..8/` + `*-runner.log` | 绿：最终冻结 **`m3-green8`（128/128）**；含四档视口 + 深色 + 关键态截图 + `ASSERTIONS.json` + `network-log.txt` |
+| `evidence/m3-mutation-a/b/c/d/`（首轮）+ `m3-mutation-a3/b3/c3/d3/`（复核修复后重跑） | 变异：`mutation.diff` + `runner.log`（A 静态队列 / B 理由 nowrap / C 引擎 chip 照设计原文 / D 需求卡编造已敲定）——两轮四处全部变红 |
+| `evidence/m3-baseline-checks/` | 基线对照：`file-workbench-baseline.log`（与 M3 同形失败 = 基线即红）、`executor-recovery-baseline-flake.log`（基线同样 flaky）、`e2e-tier3-baseline.log` |
+| `evidence/m3-unit-{web,daemon}.log` / `m3-e2e-tier.log` / `m3-wave2.log` / `m3-browser-smoke.log` / `m3-resilience.log` | 全量测试与门禁日志 |
+| `evidence/m3-m1-regression/` / `m3-m2-regression/` | M1 E2E 145/145 · M2 E2E 99/99 回归 |
+
+### 10.6 已知波动与遗留（登记，不阻塞 M3）
+
+| 编号 | 事项 | 证据 / 处置 |
+| :-- | :-- | :-- |
+| M3-P3-1 | `executor-recovery` 偶发失败（等「使用 Pi 重试」后的 agent 回合体） | **基线同样失败**：早期基线 2/3 通过、M3 4/4 通过；复核修复后当前负载下 **M3 与基线各 3/3 失败**（同断言同阶段、无 pageerror）。判定为环境/负载相关波动，非 M3 回归（详见 §10.7） |
+| M3-P3-2 | `tests/e2e` T3-17 在高负载下偶发失败（CLI `run` 退出码 null） | 单独跑与整套重跑均 **276/276**；基线同样通过。登记为负载相关波动 |
+| M3-P3-3 | `file-workbench-e2e` 基线即红（发送按钮被引擎可用性禁用） | 与 M0 记录的 P3 同形；M3 基线对照确认非回归 |
+| M3-P3-4 | e2e-wave2 套件 2 条失败 = 基线 P1（`git push` 0xC0000005） | 与 M0/M1/M2 记录一致 |
+| M3-P3-5 | 视觉模型（analyze_image）本轮不可用 → 四档/深色截图**未做人眼逐张走查** | 已用可判定断言兜底（字阶 / 间距栅格 / 语义色 / 动效动机 / 无 >200px 纵向死白 / 无横向溢出 / 理由不截断）；截图已冻结待人眼复核 |
+| M3-P3-6 | 需求卡「相关路径」在真实回合里常为空（fake CLI 无 file 工具轨迹时） | 如实显示「本轮没有记录到相关路径」，不编造；E2E 按 API 实算值断言同源 |
+| M3-P3-7 | 转交**不自动触发规划者回合**（`triggerTurnLoop: false`） | 诚实选择：不承诺「转交即开始规划」；新频道只有卡，用户发消息才开工 |
+
+### 10.7 M3 独立复核（reviewer 只读 → 修复 → 复核问题清零）
+
+首轮 reviewer（subagent 只读，未运行构建/测试，结论基于源码逐行核对 + 冻结证据）：
+**存在「声称改了但没改」** —— 2 条 P1 + 3 条 P2 + 6 条 P3。逐条处置：
+
+| 编号 | 问题 | 处置 |
+| :-- | :-- | :-- |
+| **P1-1** | 引擎「越界后果」chip 被 `.chip{white-space:nowrap;height:22px}` + 网格 `overflow:hidden` 裁切，诚实文案用户读不到；E2E 只断言 textContent → 假通过 | ✅ 修复：新增 `.chip.chip--wrap`（可换行 / 自动高度 / `overflow-wrap:anywhere`）；E2E 增加 chip 几何断言（`scrollWidth ≤ clientWidth` 且非 nowrap/ellipsis/hidden） |
+| **P1-2** | 信任档「完全信任」文案与 `permission-policy` 事实相反（daemon_token 在 full_trust 不再特殊保护；OpenCode 外部目录仍 ask） | ✅ 修复：RosterView 与 engine-consequences 同步改写为事实文案；E2E 增加「完全信任档文案与事实一致」断言 |
+| **P2-1** | 真实路由理由从未上屏（`routingReasonWord` 是死代码），台账却写「已上屏」 | ✅ 修复：队列条下方新增「最近一次真实路由」（中文词典词 + 路由器原话），数据来自 `group.turn_state` / `group.routing_decision`；刷新后内存态丢失则不显示；E2E 断言中文词 + 原话 + 发言者一致 |
+| **P2-2** | 备忘保存后被旧值覆盖（GET/PUT 竞态 + effect 依赖对象身份）→ 再点保存会静默清空 | ✅ 修复：备忘 effect 只依赖选中角色 id；保存后用 PUT 响应回填；内容无改动不 PUT；备忘失败**非致命**且不谎称已保存；E2E 增加「保存后输入框仍显示刚保存的内容」 |
+| **P2-3** | 记忆与规则「谁在用」是伪审计字段（把全局名册说成「该工作区里启用中的角色」，且重名重复） | ✅ 修复：改为「注入范围（按注入机制推导，非使用记录）」；工作区记忆写「与具体角色无关」，角色备忘写「该角色的每个回合」；表头说明同步；E2E 断言措辞与「不列全局名册」 |
+| P3-1 | 队列条把预测当事实 | ✅ 队列条增加「预测 · 实际由默认回复策略或路由模型决定」+ E2E 断言 |
+| P3-2 | 点名状态不与草稿绑定（手工删掉 @成员 后仍显示「你点名了 X」） | ✅ 草稿不含该 token 即失效 + E2E 断言（清空草稿后失效、可重新点名） |
+| P3-3 | 名册未就绪时队列条写「没有可用成员」（假话） | ✅ `membersLoading` 纳入「名册为空」判定 |
+| P3-4 | 冻结证据与代码不同步 | ✅ 修复后重跑：`m3-green7`（128/128）→ 复核修复提交 `c99c379` → 变异重跑 `m3-mutation-a3/b3/c3/d3` → 最终 `m3-green8`（128/128） |
+| P3-5 | E2E 覆盖缺口（未断言无停用/启用/新增；引擎视图不在 lint roots 且无几何；未断言无立场标签） | ✅ 三条断言全部补上 |
+| P3-6 | 死代码 `memberDisplayName`；未回应推导前后端各一份 | ✅ `memberDisplayName` 现有真实调用方（真实路由理由行）；前后端推导重复**登记**（两侧各有单测，E2E 断言卡片未决与 UI 同源） |
+
+复核结论：**P1/P2 全部清零**；P3 除「前后端未回应推导重复」（登记，不阻塞）外全部修复。
+复核同时确认：核心链路（下一位推导 / 未回应 / 需求卡真实派生 / 转交 / 契约可选增量 / 保留项 A2·A4·A8 / 无假开关假遥测）**为真**。
+
+**复核后重跑**：web 197/197 · M3 E2E **128/128**（`m3-green8`）· 变异 a3/b3/c3/d3 全部变红 ·
+browser-smoke PASS · M1 E2E 145/145 · M2 E2E 99/99 · tests/e2e 276/276 · e2e-wave2 16/18（2 = 基线 P1）·
+shared 83 · daemon 838 pass/0 fail/2 skip · desktop 4。
+
+**executor-recovery 波动（如实记录）**：复核前后多次观测——M3 早期 4/4 通过、基线 2/3 通过；
+复核修复后在**当前机器负载**下 M3 与**基线各 3/3 失败**（同一断言、同一阶段、无 pageerror/console.error）。
+基线对照产物：`evidence/m3-baseline-checks/executor-recovery-baseline-now.log`。
+结论：环境/负载相关波动，非 M3 回归；resilience gate 曾在同一代码上 PASS（`m3-resilience.log` 早期版本）。

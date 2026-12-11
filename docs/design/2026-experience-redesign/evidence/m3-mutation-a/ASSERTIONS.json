@@ -1,0 +1,17 @@
+[
+  {
+    "name": "圆桌 · 真实回合：Architect 被点名后发言",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "圆桌 · 最后发言者是 Architect",
+    "ok": true,
+    "detail": "agent_f0b44a39-8dc4-409c-aff6-9d05f537df9c"
+  },
+  {
+    "name": "圆桌 · 下一位 ≠ 最后发言者",
+    "ok": false,
+    "detail": "{\"who\":\"Main Planner\",\"reason\":\"理由：MUTATION_A_STATIC_QUEUE\",\"scrollWidth\":845,\"clientWidth\":845}"
+  }
+]

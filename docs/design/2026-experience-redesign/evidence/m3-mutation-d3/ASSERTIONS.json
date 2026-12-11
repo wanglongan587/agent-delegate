@@ -1,0 +1,117 @@
+[
+  {
+    "name": "圆桌 · 真实回合：Architect 被点名后发言",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "圆桌 · 最后发言者是 Architect",
+    "ok": true,
+    "detail": "agent_e3dd6fb5-6df2-4601-af4d-240698ddbe94"
+  },
+  {
+    "name": "圆桌 · 下一位 ≠ 最后发言者",
+    "ok": true,
+    "detail": "{\"who\":\"Security Reviewer\",\"reason\":\"理由：你点名了Security Reviewer，Security Reviewer此后还没有发言\",\"scrollWidth\":565,\"clientWidth\":565}"
+  },
+  {
+    "name": "圆桌 · 理由来自真实未回应推导",
+    "ok": true,
+    "detail": "理由：你点名了Security Reviewer，Security Reviewer此后还没有发言"
+  },
+  {
+    "name": "圆桌 · 理由可完整阅读（scrollWidth ≤ clientWidth）",
+    "ok": true,
+    "detail": "{\"who\":\"Security Reviewer\",\"reason\":\"理由：你点名了Security Reviewer，Security Reviewer此后还没有发言\",\"scrollWidth\":565,\"clientWidth\":565}"
+  },
+  {
+    "name": "圆桌 · 未回应标记（中性 chip + 说明）",
+    "ok": true,
+    "detail": "{\"chips\":[\"未回应点名了Security Reviewer，Security Reviewer此后还没有发言\"],\"unresolved\":\"未决：你点名了Security Reviewer，Security Reviewer此后还没有发言\"}"
+  },
+  {
+    "name": "圆桌 · 未决区块由未回应推导",
+    "ok": true,
+    "detail": "未决：你点名了Security Reviewer，Security Reviewer此后还没有发言"
+  },
+  {
+    "name": "圆桌 · 未回应 chip 为中性色",
+    "ok": true,
+    "detail": "rgb(75, 85, 99)"
+  },
+  {
+    "name": "点名 · 预填 @成员 到输入框（不自动发送）",
+    "ok": true,
+    "detail": "{\"draft\":\"@\\\"Main Planner\\\" \",\"who\":\"Main Planner\",\"reason\":\"理由：你点名了 Main Planner，发出这条消息后由 Main Planner 先说\"}"
+  },
+  {
+    "name": "点名 · 队列条如实写「你点名了 X，发出这条消息后…」",
+    "ok": true,
+    "detail": "理由：你点名了 Main Planner，发出这条消息后由 Main Planner 先说"
+  },
+  {
+    "name": "点名 · 草稿里没有 @成员 后点名状态失效",
+    "ok": true,
+    "detail": "理由：你点名了Security Reviewer，Security Reviewer此后还没有发言"
+  },
+  {
+    "name": "点名 · 可重新点名",
+    "ok": true,
+    "detail": "@\"Main Planner\" "
+  },
+  {
+    "name": "点名 · 发出后由真实路由让 Main Planner 发言",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "点名 · 发言后点名状态失效（不残留假状态）",
+    "ok": true,
+    "detail": "{\"who\":\"Security Reviewer\",\"reason\":\"理由：你点名了Security Reviewer，Security Reviewer此后还没有发言\"}"
+  },
+  {
+    "name": "真实路由理由 · 上屏（中文词典词 + 路由器原话）",
+    "ok": true,
+    "detail": "{\"who\":\"Main Planner\",\"why\":\"你点名了这位成员\",\"raw\":\"Explicit @mention routing.\"}"
+  },
+  {
+    "name": "真实路由理由 · 发言者与真实路由一致",
+    "ok": true,
+    "detail": "{\"who\":\"Main Planner\",\"why\":\"你点名了这位成员\",\"raw\":\"Explicit @mention routing.\"}"
+  },
+  {
+    "name": "队列条 · 如实标注为预测",
+    "ok": true,
+    "detail": "预测 · 实际由默认回复策略或路由模型决定"
+  },
+  {
+    "name": "契约 · routing_decision 带 reasonCode=agent_mention（真实事件）",
+    "ok": true,
+    "detail": "[\"agent_mention\",\"agent_mention\"]"
+  },
+  {
+    "name": "契约 · turn_state started 带 speakerId + reasonCode + reason",
+    "ok": true,
+    "detail": "[{\"channelId\":\"ch_3c5eac9c-709c-4714-8b3a-77fdba22ef4f\",\"state\":\"started\",\"rosterAgentId\":\"agent_e3dd6fb5-6df2-4601-af4d-240698ddbe94\",\"runId\":\"e4dd4cec-8595-480d-b7f6-7afc7ed3ba29\",\"sessionId\":\"grp_ch_3c5eac9c-709c-4714-8b3a-77fdba22ef4f_agent_e3dd6fb5-6df2-4601-af4d-240698ddbe94\",\"adapterId\":\"codex\",\"speakerId\":\"agent_e3dd6fb5-6df2-4601-af4d-240698ddbe94\",\"reasonCode\":\"agent_mention\",\"reason\":\"Explicit @mention routing.\"},{\"channelId\":\"ch_3c5eac9c-709c-4714-8b3a-77fdba22ef4f\",\"state\":\"started\""
+  },
+  {
+    "name": "需求卡 · 生成前证据台如实写「未生成」",
+    "ok": true,
+    "detail": "本房间产物需求卡（未生成）点「收敛提炼」后，这里会出现可转交的需求卡。本轮圆桌不产生 diff。"
+  },
+  {
+    "name": "需求卡 · 五栏齐全（背景/已敲定/排除范围/未决/相关路径）",
+    "ok": true,
+    "detail": "[\"背景目标@Architect 路径穿越那条谁来校验？\",\"已敲定决策归一化收敛到 parser\",\"排除范围二进制流本轮不做\",\"未决你点名了Security Reviewer，Security Reviewer此后还没有发言\",\"相关路径本轮没有记录到相关路径\"]"
+  },
+  {
+    "name": "需求卡 · 背景目标 = 首条用户发言原文",
+    "ok": true,
+    "detail": "需求卡：架构红蓝评审交接单背景目标@Architect 路径穿越那条谁来校验？已敲定决策归一化收敛到 parser排除范围二进制流本轮不做未决你点名了Security Reviewer，Security Reviewer此后还没有发言相关路径本轮没有记录到相关路径转交规划（新建干净频道）转交会新建一条只带这张卡的规划频道，不会塞进已有线程。"
+  },
+  {
+    "name": "需求卡 · 已敲定/排除范围如实为空（不编造）",
+    "ok": false,
+    "detail": "需求卡：架构红蓝评审交接单背景目标@Architect 路径穿越那条谁来校验？已敲定决策归一化收敛到 parser排除范围二进制流本轮不做未决你点名了Security Reviewer，Security Reviewer此后还没有发言相关路径本轮没有记录到相关路径转交规划（新建干净频道）转交会新建一条只带这张卡的规划频道，不会塞进已有线程。"
+  }
+]

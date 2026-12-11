@@ -1,0 +1,8 @@
+
+Error: ASSERTION FAILED: 引擎 · claude-code chip2 写明越界不会在执行前被拦 + 回合后校验判失败 :: 越界时停下来问你
+    at check (file:///D:/project/agent-delegate/tests/e2e-wave2/m3-roundtable-assets.mjs:23:11)
+    at main (file:///D:/project/agent-delegate/tests/e2e-wave2/m3-roundtable-assets.mjs:485:7)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async file:///D:/project/agent-delegate/tests/e2e-wave2/m3-roundtable-assets.mjs:560:1
+
+Node.js v24.18.0

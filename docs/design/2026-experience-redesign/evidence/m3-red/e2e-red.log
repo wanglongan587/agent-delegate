@@ -1,0 +1,12 @@
+
+locator.waitFor: Timeout 15000ms exceeded.
+Call log:
+[2m  - waiting for locator('#room-queue') to be visible[22m
+
+    at main (D:\project\agent-delegate\tests\e2e-wave2\m3-roundtable-assets.mjs:259:39)
+    at async file:///D:/project/agent-delegate/tests/e2e-wave2/m3-roundtable-assets.mjs:560:1 {
+  log: [ "  - waiting for locator('#room-queue') to be visible" ],
+  name: 'TimeoutError'
+}
+
+Node.js v24.18.0

@@ -1,0 +1,8 @@
+
+Error: ASSERTION FAILED: 视口 900 · 理由未被 nowrap/ellipsis 截断 · 圆桌 :: {"overflowX":0,"queueVisible":true,"reasonFits":true,"reasonClipped":true,"streamWidth":900,"headClipped":false}
+    at check (file:///D:/project/agent-delegate/tests/e2e-wave2/m3-roundtable-assets.mjs:23:11)
+    at assertViewportGeometry (file:///D:/project/agent-delegate/tests/e2e-wave2/m3-roundtable-assets.mjs:144:3)
+    at async main (file:///D:/project/agent-delegate/tests/e2e-wave2/m3-roundtable-assets.mjs:531:7)
+    at async file:///D:/project/agent-delegate/tests/e2e-wave2/m3-roundtable-assets.mjs:560:1
+
+Node.js v24.18.0

@@ -1,0 +1,222 @@
+[
+  {
+    "name": "圆桌 · 真实回合：Architect 被点名后发言",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "圆桌 · 最后发言者是 Architect",
+    "ok": true,
+    "detail": "agent_9ed06f16-efd0-41bb-b389-7691f15fc356"
+  },
+  {
+    "name": "圆桌 · 下一位 ≠ 最后发言者",
+    "ok": true,
+    "detail": "{\"who\":\"Security Reviewer\",\"reason\":\"理由：你点名了Security Reviewer，Security Reviewer此后还没有发言\",\"scrollWidth\":817,\"clientWidth\":817}"
+  },
+  {
+    "name": "圆桌 · 理由来自真实未回应推导",
+    "ok": true,
+    "detail": "理由：你点名了Security Reviewer，Security Reviewer此后还没有发言"
+  },
+  {
+    "name": "圆桌 · 理由可完整阅读（scrollWidth ≤ clientWidth）",
+    "ok": true,
+    "detail": "{\"who\":\"Security Reviewer\",\"reason\":\"理由：你点名了Security Reviewer，Security Reviewer此后还没有发言\",\"scrollWidth\":817,\"clientWidth\":817}"
+  },
+  {
+    "name": "圆桌 · 未回应标记（中性 chip + 说明）",
+    "ok": true,
+    "detail": "{\"chips\":[\"未回应点名了Security Reviewer，Security Reviewer此后还没有发言\"],\"unresolved\":\"未决：你点名了Security Reviewer，Security Reviewer此后还没有发言\"}"
+  },
+  {
+    "name": "圆桌 · 未决区块由未回应推导",
+    "ok": true,
+    "detail": "未决：你点名了Security Reviewer，Security Reviewer此后还没有发言"
+  },
+  {
+    "name": "圆桌 · 未回应 chip 为中性色",
+    "ok": true,
+    "detail": "rgb(75, 85, 99)"
+  },
+  {
+    "name": "点名 · 预填 @成员 到输入框（不自动发送）",
+    "ok": true,
+    "detail": "{\"draft\":\"@\\\"Main Planner\\\" \",\"who\":\"Main Planner\",\"reason\":\"理由：你点名了 Main Planner，发出这条消息后由 Main Planner 先说\"}"
+  },
+  {
+    "name": "点名 · 队列条如实写「你点名了 X，发出这条消息后…」",
+    "ok": true,
+    "detail": "理由：你点名了 Main Planner，发出这条消息后由 Main Planner 先说"
+  },
+  {
+    "name": "点名 · 发出后由真实路由让 Main Planner 发言",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "点名 · 发言后点名状态失效（不残留假状态）",
+    "ok": true,
+    "detail": "{\"who\":\"Security Reviewer\",\"reason\":\"理由：你点名了Security Reviewer，Security Reviewer此后还没有发言\"}"
+  },
+  {
+    "name": "契约 · routing_decision 带 reasonCode=agent_mention（真实事件）",
+    "ok": true,
+    "detail": "[\"agent_mention\",\"agent_mention\"]"
+  },
+  {
+    "name": "契约 · turn_state started 带 speakerId + reasonCode + reason",
+    "ok": true,
+    "detail": "[{\"channelId\":\"ch_15cecbb6-fd9d-4796-8642-d5ae99cab8a9\",\"state\":\"started\",\"rosterAgentId\":\"agent_9ed06f16-efd0-41bb-b389-7691f15fc356\",\"runId\":\"8ed68f25-3b20-444e-a7f0-abbf042ac444\",\"sessionId\":\"grp_ch_15cecbb6-fd9d-4796-8642-d5ae99cab8a9_agent_9ed06f16-efd0-41bb-b389-7691f15fc356\",\"adapterId\":\"codex\",\"speakerId\":\"agent_9ed06f16-efd0-41bb-b389-7691f15fc356\",\"reasonCode\":\"agent_mention\",\"reason\":\"Explicit @mention routing.\"},{\"channelId\":\"ch_15cecbb6-fd9d-4796-8642-d5ae99cab8a9\",\"state\":\"started\""
+  },
+  {
+    "name": "需求卡 · 生成前证据台如实写「未生成」",
+    "ok": true,
+    "detail": "本房间产物需求卡（未生成）点「收敛提炼」后，这里会出现可转交的需求卡。本轮圆桌不产生 diff。"
+  },
+  {
+    "name": "需求卡 · 五栏齐全（背景/已敲定/排除范围/未决/相关路径）",
+    "ok": true,
+    "detail": "[\"背景目标@Architect 路径穿越那条谁来校验？\",\"已敲定决策本轮未能从对话中确定\",\"排除范围本轮未能从对话中确定\",\"未决你点名了Security Reviewer，Security Reviewer此后还没有发言\",\"相关路径本轮没有记录到相关路径\"]"
+  },
+  {
+    "name": "需求卡 · 背景目标 = 首条用户发言原文",
+    "ok": true,
+    "detail": "需求卡：架构红蓝评审交接单背景目标@Architect 路径穿越那条谁来校验？已敲定决策本轮未能从对话中确定排除范围本轮未能从对话中确定未决你点名了Security Reviewer，Security Reviewer此后还没有发言相关路径本轮没有记录到相关路径转交规划（新建干净频道）转交会新建一条只带这张卡的规划频道，不会塞进已有线程。"
+  },
+  {
+    "name": "需求卡 · 已敲定/排除范围如实为空（不编造）",
+    "ok": true,
+    "detail": "需求卡：架构红蓝评审交接单背景目标@Architect 路径穿越那条谁来校验？已敲定决策本轮未能从对话中确定排除范围本轮未能从对话中确定未决你点名了Security Reviewer，Security Reviewer此后还没有发言相关路径本轮没有记录到相关路径转交规划（新建干净频道）转交会新建一条只带这张卡的规划频道，不会塞进已有线程。"
+  },
+  {
+    "name": "需求卡 · 未决来自真实未回应",
+    "ok": true,
+    "detail": "[\"你点名了Security Reviewer，Security Reviewer此后还没有发言\"]"
+  },
+  {
+    "name": "需求卡 · 未决与 API 同源",
+    "ok": true,
+    "detail": "[\"你点名了Security Reviewer，Security Reviewer此后还没有发言\"]"
+  },
+  {
+    "name": "需求卡 · 相关路径与 API 同源",
+    "ok": true,
+    "detail": "本轮没有记录到相关路径 :: 需求卡：架构红蓝评审交接单背景目标@Architect 路径穿越那条谁来校验？已敲定决策本轮未能从对话中确定排除范围本轮未能从对话中确定未决你点名了Security Reviewer，Security Reviewer此后还没有发言相关路径本轮没有记录到相关路径转交规划（新建干净频道）转交会新建一条只带这张卡的规划频道，不会塞进已有线程。"
+  },
+  {
+    "name": "需求卡 · 状态为草稿且可转交",
+    "ok": true,
+    "detail": "draft"
+  },
+  {
+    "name": "需求卡 · 生成后证据台不再写「未生成」",
+    "ok": true,
+    "detail": "本房间产物需求卡：架构红蓝评审@Architect 路径穿越那条谁来校验？未决：你点名了Security Reviewer，Security Reviewer此后还没有发言草稿（可转交）"
+  },
+  {
+    "name": "需求卡 · 证据台显示同一张卡",
+    "ok": true,
+    "detail": "本房间产物需求卡：架构红蓝评审@Architect 路径穿越那条谁来校验？未决：你点名了Security Reviewer，Security Reviewer此后还没有发言草稿（可转交）"
+  },
+  {
+    "name": "转交 · 按钮变为「已转交」",
+    "ok": true,
+    "detail": "已转交"
+  },
+  {
+    "name": "转交 · 卡片状态 handed_off 且指向新频道",
+    "ok": true,
+    "detail": "{\"id\":\"card_894f1ca1-6e93-4e9d-b5e5-68491469d495\",\"workspaceId\":\"ws_91176fbf-4b2c-416f-bc58-60adce7699e1\",\"sourceGroupRoomId\":\"ch_15cecbb6-fd9d-4796-8642-d5ae99cab8a9\",\"targetPlannerChannelId\":\"ch_fa2df689-aebe-419d-bf79-83aeef8c4b49\",\"sourceMessageIds\":[1,3,4],\"title\":\"架构红蓝评审\",\"backgroundGoal\":\"@Architect 路径穿越那条谁来校验？\",\"agreedDecisions\":[],\"excludedScope\":[],\"unresolved\":[\"你点名了Security Reviewer，Security Reviewer此后还没有发言\"],\"relatedCodePaths\":[],\"status\":\"handed_off\",\"createdAt\":\"2026-12-11T08:35:1"
+  },
+  {
+    "name": "转交 · 新频道只有一条消息（就是这张卡）",
+    "ok": true,
+    "detail": "[\"需求卡（来自圆桌「架构红蓝评审」）\\n\\n- 背景目标：@Architect 路径穿\"]"
+  },
+  {
+    "name": "转交 · 载体消息带 requirementCardId",
+    "ok": true,
+    "detail": "{\"mentionedAgentIds\":[\"agent_9ed06f16-efd0-41bb-b389-7691f15fc356\"],\"requirementCardId\":\"card_894f1ca1-6e93-4e9d-b5e5-68491469d495\"}"
+  },
+  {
+    "name": "转交 · 新频道只渲染交接单（不重复渲染原始消息正文）",
+    "ok": true,
+    "detail": "{\"card\":\"需求卡（来自圆桌「架构红蓝评审」）交接单背景目标@Architect 路径穿越那条谁来校验？已敲定决策本轮未能从对话中确定排除范围本轮未能从对话中确定未决你点名了Security Reviewer，Security Reviewer此后还没有发言相关路径本轮没有记录到相关路径回到圆桌原发言这是一条干净的规划频道：只有这张卡，没有历史消息。\",\"titleOccurrences\":1,\"articleCount\":0}"
+  },
+  {
+    "name": "转交 · 可回到圆桌原发言",
+    "ok": true,
+    "detail": "架构红蓝评审"
+  },
+  {
+    "name": "A2 · 头部不再渲染 Auto 胶囊",
+    "ok": true,
+    "detail": "架构红蓝评审收敛提炼成员 (3)系统日志文件"
+  },
+  {
+    "name": "A2 · 成员管理弹窗保留默认回复策略",
+    "ok": true,
+    "detail": "AD\nagent-delegate\nv4\nM3 圆桌工作区\n/\n架构红蓝评审\nmain\n新建对话\n收件箱\n记忆与规则\n项目工作空间\n导入\nM3 圆桌工作区\n架构红蓝评审\n架构红蓝评审\n设置\n4/4 引擎可用\n架构红蓝评审\n收敛提炼\n成员 (3)\n系统日志\n文件\n下一位：\nSR\nSecurity Reviewer\n理由：你点名了Security Reviewer，Security Reviewer此"
+  },
+  {
+    "name": "记忆与规则 · 列出工作区记忆与角色备忘",
+    "ok": true,
+    "detail": "记忆与规则改这里的任何一条，都会改变 agent 下一次的行为。全部是明文 Markdown，没有向量黑盒。审计字段目前只有「最后修改时间」：修改者与影响回合数还没有后端记录，所以不显示。工作区记忆 · M3 圆桌工作区工作区记忆（空）谁在用：该工作区里启用中的角色（Main Planner、Architect、Backend Executor、Frontend Executor、Security"
+  },
+  {
+    "name": "记忆与规则 · 审计字段只显示真实存在的（最后修改时间）",
+    "ok": true,
+    "detail": "记忆与规则改这里的任何一条，都会改变 agent 下一次的行为。全部是明文 Markdown，没有向量黑盒。审计字段目前只有「最后修改时间」：修改者与影响回合数还没有后端记录，所以不显示。工作区记忆 · M3 圆桌工作区工作区记忆（空）谁在用：该工作区里启用中的角色（Main Planner、Architect、Backend Executor、Frontend Executor、Security"
+  },
+  {
+    "name": "记忆与规则 · 条目上不上屏修改者 / 影响回合数 / 本轮是否注入（无契约不假装）",
+    "ok": true,
+    "detail": "谁在用：该工作区里启用中的角色（Main Planner、Architect、Backend Executor、Frontend Executor、Security Reviewer、Product Strategist、Data & Compliance、Main Planner、Architect、Security Reviewer）最后修改：刚刚来源文件：C:\\Users\\WANGLO~1\\AppData\\Local\\Temp\\ad-w2-m3-room-XMBn5i\\state\\memories\\workspaces\\ws_91176fbf-4b2c-416f-bc58-60adce7699e1.md | 编辑 | 谁在用：Main Planner 本人最后修改：刚刚来源文件：C:\\Users\\WANGLO~1\\AppData\\Local\\Temp\\ad-w2-m3-room-XM"
+  },
+  {
+    "name": "记忆与规则 · 如实说明审计字段缺口",
+    "ok": true,
+    "detail": "记忆与规则改这里的任何一条，都会改变 agent 下一次的行为。全部是明文 Markdown，没有向量黑盒。审计字段目前只有「最后修改时间」：修改者与影响回合数还没有后端记录，所以不显示。工作区记忆 · M3 圆桌工作区工作区记忆（空）谁在用：该工作区里启用中的角色（Main Planner、Architect、Backend Executor、Frontend Executor、Security Reviewer、Product Strategist、Data & Compliance、Main Planner、Architect、Security Reviewer）最后修改：刚刚来源文件："
+  },
+  {
+    "name": "记忆与规则 · 技能与 MCP 折叠只读",
+    "ok": true,
+    "detail": "记忆与规则改这里的任何一条，都会改变 agent 下一次的行为。全部是明文 Markdown，没有向量黑盒。审计字段目前只有「最后修改时间」：修改者与影响回合数还没有后端记录，所以不显示。工作区记忆 · M3 圆桌工作区工作区记忆（空）谁在用：该工作区里启用中的角色（Main Planner、Architect、Backend Executor、Frontend Executor、Security Reviewer、Product Strategist、Data & Compliance、Main Planner、Architect、Security Reviewer）最后修改：刚刚来源文件："
+  },
+  {
+    "name": "记忆与规则 · 编辑保存后审计字段（最后修改时间）更新",
+    "ok": true,
+    "detail": "2026-12-11T08:35:13.730Z -> 2026-12-11T08:35:19.014Z"
+  },
+  {
+    "name": "记忆与规则 · 保存后提示「下一轮起生效」",
+    "ok": true,
+    "detail": "已保存，下一轮起生效"
+  },
+  {
+    "name": "记忆与规则 · 内容真的写进了工作区记忆",
+    "ok": true,
+    "detail": "\n\n## M3 E2E 追加\n\n- 归一化只在 parser 做一次。\n"
+  },
+  {
+    "name": "记忆与规则 · 审计时间与 API 同源",
+    "ok": true,
+    "detail": "2026-12-11T08:35:19.014Z vs 2026-12-11T08:35:19.014Z"
+  },
+  {
+    "name": "引擎 · claude-code 两条后果 chip 存在",
+    "ok": true,
+    "detail": "{\"canSuspend\":\"能挂起等你裁决\",\"onEscape\":\"越界时停下来问你\"}"
+  },
+  {
+    "name": "引擎 · claude-code chip1 如实写「能挂起」",
+    "ok": true,
+    "detail": "能挂起等你裁决"
+  },
+  {
+    "name": "引擎 · claude-code chip2 写明越界不会在执行前被拦 + 回合后校验判失败",
+    "ok": false,
+    "detail": "越界时停下来问你"
+  }
+]

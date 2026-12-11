@@ -1,0 +1,17 @@
+diff --git a/packages/web/src/client/lib/engine-consequences.ts b/packages/web/src/client/lib/engine-consequences.ts
+index d5410cc..c499b78 100644
+--- a/packages/web/src/client/lib/engine-consequences.ts
++++ b/packages/web/src/client/lib/engine-consequences.ts
+@@ -27,9 +27,10 @@ export function engineConsequenceChips(
+     ? '能挂起等你裁决'
+     : '不能挂起：需要你裁决的操作不会停下来问你';
+ 
++  // MUTATION-C（故意改坏）：照 07 设计原文上屏（与后端事实不符）
+   const onEscape = capabilities.interactiveApproval
+-    ? `${ESCAPE_BASE}；工作区之外或高危操作会先停下来问你`
+-    : `${ESCAPE_BASE}；该引擎没有执行前裁决`;
++    ? '越界时停下来问你'
++    : '越界已放行，验收时由你发现';
+ 
+   return { canSuspend, onEscape };
+ }

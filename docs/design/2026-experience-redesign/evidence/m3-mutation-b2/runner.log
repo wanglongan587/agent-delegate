@@ -1,0 +1,11 @@
+file:///D:/project/agent-delegate/tests/e2e-wave2/m3-roundtable-assets.mjs:23
+    throw new Error(`ASSERTION FAILED: ${name} :: ${detail}`);
+          ^
+
+Error: ASSERTION FAILED: 视口 900 · 理由可完整阅读（scrollWidth ≤ clientWidth）· 圆桌 :: {"overflowX":0,"queueVisible":true,"reasonFits":false,"reasonClipped":true,"streamWidth":900,"headClipped":false}
+    at check (file:///D:/project/agent-delegate/tests/e2e-wave2/m3-roundtable-assets.mjs:23:11)
+    at assertViewportGeometry (file:///D:/project/agent-delegate/tests/e2e-wave2/m3-roundtable-assets.mjs:143:3)
+    at async main (file:///D:/project/agent-delegate/tests/e2e-wave2/m3-roundtable-assets.mjs:689:7)
+    at async file:///D:/project/agent-delegate/tests/e2e-wave2/m3-roundtable-assets.mjs:741:1
+
+Node.js v24.18.0

@@ -1,0 +1,12 @@
+      at async Test.run (node:internal/test_runner/test:1332:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:911:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: null,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+[run-e2e] Tier 3 FAILED: node --test exited with code 1
+
+=== [run-e2e] Summary (57.07s): tests=24 pass=23 fail=1 skipped=0 todo=0 ===

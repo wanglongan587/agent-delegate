@@ -1,0 +1,11 @@
+file:///D:/project/agent-delegate/tests/e2e-wave2/m3-roundtable-assets.mjs:23
+    throw new Error(`ASSERTION FAILED: ${name} :: ${detail}`);
+          ^
+
+Error: ASSERTION FAILED: 需求卡 · 已敲定/排除范围如实为空（不编造） :: 需求卡：架构红蓝评审交接单背景目标@Architect 路径穿越那条谁来校验？已敲定决策归一化收敛到 parser排除范围二进制流本轮不做未决你点名了Security Reviewer，Security Reviewer此后还没有发言相关路径本轮没有记录到相关路径转交规划（新建干净频道）转交会新建一条只带这张卡的规划频道，不会塞进已有线程。
+    at check (file:///D:/project/agent-delegate/tests/e2e-wave2/m3-roundtable-assets.mjs:23:11)
+    at main (file:///D:/project/agent-delegate/tests/e2e-wave2/m3-roundtable-assets.mjs:452:5)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async file:///D:/project/agent-delegate/tests/e2e-wave2/m3-roundtable-assets.mjs:741:1
+
+Node.js v24.18.0

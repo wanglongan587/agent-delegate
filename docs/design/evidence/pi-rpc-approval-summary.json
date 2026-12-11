@@ -1,0 +1,328 @@
+{
+  "generatedAt": "2026-12-11T10:15:58.090Z",
+  "pi": {
+    "package": "@earendil-works/pi-coding-agent",
+    "version": "1.9.1",
+    "offline": true,
+    "sessionMode": "explicit --session",
+    "envelope": {
+      "title": "agent-delegate:permission:v1",
+      "containsInput": false,
+      "denyResponse": "cancelled:true"
+    }
+  },
+  "experiments": [
+    {
+      "name": "deny",
+      "exitCode": 0,
+      "reason": "settled",
+      "argv": [
+        "C:\\Program Files\\nodejs\\node.exe",
+        "C:/Users/wanglongan/AppData/Roaming/npm/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js",
+        "--mode",
+        "rpc",
+        "--session",
+        "D:\\tmp\\pi-rpc-design-8c52c620\\agent-deny\\session.jsonl",
+        "--no-extensions",
+        "--no-mcp",
+        "-nc",
+        "-ns",
+        "-np",
+        "-na",
+        "--model",
+        "approval-probe/fake",
+        "--agent-dir",
+        "D:\\tmp\\pi-rpc-design-8c52c620\\agent-deny",
+        "--extension",
+        "D:\\tmp\\pi-rpc-design-8c52c620\\approval-probe.ts"
+      ],
+      "markerExists": false,
+      "sessionExists": true,
+      "confirmations": 1,
+      "uiRequests": [
+        {
+          "id": "3178956f-9321-4a62-8079-e68a02b84e49",
+          "method": "notify",
+          "message": "agent-delegate:ready:v1"
+        },
+        {
+          "id": "92949295-5707-4151-97e8-edcafe1fe1bb",
+          "method": "confirm",
+          "title": "agent-delegate:permission:v1",
+          "message": "{\"v\":1,\"toolCallId\":\"probe-call-1\",\"toolName\":\"bash\"}"
+        }
+      ],
+      "responses": [
+        {
+          "atMs": 851,
+          "type": "extension_ui_response",
+          "id": "92949295-5707-4151-97e8-edcafe1fe1bb",
+          "cancelled": true
+        }
+      ],
+      "tools": [
+        {
+          "type": "tool_execution_start",
+          "toolCallId": "probe-call-1"
+        },
+        {
+          "type": "tool_execution_end",
+          "toolCallId": "probe-call-1",
+          "isError": true,
+          "result": "Denied by probe client"
+        }
+      ],
+      "terminal": [
+        {
+          "type": "agent_end"
+        },
+        {
+          "type": "agent_settled",
+          "aborted": false
+        }
+      ]
+    },
+    {
+      "name": "allow",
+      "exitCode": 0,
+      "reason": "settled",
+      "argv": [
+        "C:\\Program Files\\nodejs\\node.exe",
+        "C:/Users/wanglongan/AppData/Roaming/npm/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js",
+        "--mode",
+        "rpc",
+        "--session",
+        "D:\\tmp\\pi-rpc-design-8c52c620\\agent-allow\\session.jsonl",
+        "--no-extensions",
+        "--no-mcp",
+        "-nc",
+        "-ns",
+        "-np",
+        "-na",
+        "--model",
+        "approval-probe/fake",
+        "--agent-dir",
+        "D:\\tmp\\pi-rpc-design-8c52c620\\agent-allow",
+        "--extension",
+        "D:\\tmp\\pi-rpc-design-8c52c620\\approval-probe.ts"
+      ],
+      "markerExists": true,
+      "sessionExists": true,
+      "confirmations": 1,
+      "uiRequests": [
+        {
+          "id": "b3da31a7-c26e-4176-aa38-4c13fdaa0170",
+          "method": "notify",
+          "message": "agent-delegate:ready:v1"
+        },
+        {
+          "id": "28c76656-2e52-4991-8736-6c87fe0c4866",
+          "method": "confirm",
+          "title": "agent-delegate:permission:v1",
+          "message": "{\"v\":1,\"toolCallId\":\"probe-call-1\",\"toolName\":\"bash\"}"
+        }
+      ],
+      "responses": [
+        {
+          "atMs": 850,
+          "type": "extension_ui_response",
+          "id": "28c76656-2e52-4991-8736-6c87fe0c4866",
+          "confirmed": true
+        }
+      ],
+      "tools": [
+        {
+          "type": "tool_execution_start",
+          "toolCallId": "probe-call-1"
+        },
+        {
+          "type": "tool_execution_update",
+          "toolCallId": "probe-call-1"
+        },
+        {
+          "type": "tool_execution_end",
+          "toolCallId": "probe-call-1",
+          "isError": false,
+          "durationMs": 93,
+          "result": "(no output)"
+        }
+      ],
+      "terminal": [
+        {
+          "type": "agent_end"
+        },
+        {
+          "type": "agent_settled",
+          "aborted": false
+        }
+      ]
+    },
+    {
+      "name": "mixed-sequential",
+      "exitCode": 0,
+      "reason": "settled",
+      "argv": [
+        "C:\\Program Files\\nodejs\\node.exe",
+        "C:/Users/wanglongan/AppData/Roaming/npm/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js",
+        "--mode",
+        "rpc",
+        "--session",
+        "D:\\tmp\\pi-rpc-design-8c52c620\\agent-mixed-parallel\\session.jsonl",
+        "--no-extensions",
+        "--no-mcp",
+        "-nc",
+        "-ns",
+        "-np",
+        "-na",
+        "--model",
+        "approval-probe/fake",
+        "--agent-dir",
+        "D:\\tmp\\pi-rpc-design-8c52c620\\agent-mixed-parallel",
+        "--extension",
+        "D:\\tmp\\pi-rpc-design-8c52c620\\approval-probe.ts"
+      ],
+      "markerExists": false,
+      "sessionExists": true,
+      "confirmations": 2,
+      "uiRequests": [
+        {
+          "id": "c28ab7df-57cd-4800-8b8e-b82ace8f9dcb",
+          "method": "notify",
+          "message": "agent-delegate:ready:v1"
+        },
+        {
+          "id": "f7c15e98-b14e-4621-8980-901d53ee73c4",
+          "method": "confirm",
+          "title": "agent-delegate:permission:v1",
+          "message": "{\"v\":1,\"toolCallId\":\"probe-call-1\",\"toolName\":\"bash\"}"
+        },
+        {
+          "id": "11605a48-363b-43c9-845e-ede74a9df548",
+          "method": "confirm",
+          "title": "agent-delegate:permission:v1",
+          "message": "{\"v\":1,\"toolCallId\":\"probe-call-2\",\"toolName\":\"bash\"}"
+        }
+      ],
+      "responses": [
+        {
+          "atMs": 848,
+          "type": "extension_ui_response",
+          "id": "f7c15e98-b14e-4621-8980-901d53ee73c4",
+          "cancelled": true
+        },
+        {
+          "atMs": 1163,
+          "type": "extension_ui_response",
+          "id": "11605a48-363b-43c9-845e-ede74a9df548",
+          "confirmed": true
+        }
+      ],
+      "tools": [
+        {
+          "type": "tool_execution_start",
+          "toolCallId": "probe-call-1"
+        },
+        {
+          "type": "tool_execution_end",
+          "toolCallId": "probe-call-1",
+          "isError": true,
+          "result": "Denied by probe client"
+        },
+        {
+          "type": "tool_execution_start",
+          "toolCallId": "probe-call-2"
+        },
+        {
+          "type": "tool_execution_update",
+          "toolCallId": "probe-call-2"
+        },
+        {
+          "type": "tool_execution_update",
+          "toolCallId": "probe-call-2"
+        },
+        {
+          "type": "tool_execution_end",
+          "toolCallId": "probe-call-2",
+          "isError": false,
+          "durationMs": 87,
+          "result": "SECOND_TOOL_EXECUTED\n"
+        }
+      ],
+      "terminal": [
+        {
+          "type": "agent_end"
+        },
+        {
+          "type": "agent_settled",
+          "aborted": false
+        }
+      ]
+    }
+  ],
+  "multiTurn": {
+    "sameSession": [
+      {
+        "id": "state-1",
+        "sessionId": "01a26493-5d06-7034-973d-0662b28d4181",
+        "sessionFile": "D:\\tmp\\pi-rpc-design-8c52c620\\agent-deny\\session.jsonl",
+        "isStreaming": false,
+        "messageCount": 0
+      },
+      {
+        "id": "state-2",
+        "sessionId": "01a26493-5d06-7034-973d-0662b28d4181",
+        "sessionFile": "D:\\tmp\\pi-rpc-design-8c52c620\\agent-deny\\session.jsonl",
+        "isStreaming": false,
+        "messageCount": 5
+      }
+    ],
+    "prompts": [
+      {
+        "id": "prompt-1",
+        "disposition": "started"
+      },
+      {
+        "id": "prompt-2",
+        "disposition": "started"
+      }
+    ],
+    "settledCount": 2,
+    "sessionExists": true,
+    "exitCode": 0
+  },
+  "mario": {
+    "package": "@mariozechner/pi-coding-agent",
+    "version": "0.73.1",
+    "artifact": "mario-0.73.1/package/docs",
+    "rpc": true,
+    "toolCallHook": true,
+    "extensionUi": true,
+    "agentSettledDocumented": false
+  },
+  "skillIsolation": {
+    "argv": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:/Users/wanglongan/AppData/Roaming/npm/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js",
+      "--mode",
+      "rpc",
+      "--no-session",
+      "--no-extensions",
+      "--no-mcp",
+      "-nc",
+      "-ns",
+      "-np",
+      "-na",
+      "--skill",
+      "D:/tmp/pi-rpc-design-8c52c620/probe-skill/SKILL.md",
+      "--model",
+      "approval-probe/fake",
+      "--agent-dir",
+      "D:\\tmp\\pi-rpc-design-8c52c620\\agent-deny",
+      "--extension",
+      "D:\\tmp\\pi-rpc-design-8c52c620\\approval-probe.ts"
+    ],
+    "explicitSkillCatalog": "<skills>\nThe following skills provide specialized instructions for specific tasks.\nUse the read tool to load a skill's file when the task matches its description.\nResolve relative paths against the skill's directory (parent of SKILL.md). Use absolute paths in tool calls.\n\n<available_skills>\n  <skill>\n    <name>ad-rpc-probe-skill</name>\n    <description>Isolated protocol probe skill; must be loaded explicitly.</description>\n    <location>D:\\tmp\\pi-rpc-design-8c52c620\\probe-skill\\SKILL.md</location>\n  </skill>\n</available_skills>\n</skills>",
+    "markerExists": false,
+    "exitCode": 0
+  }
+}
