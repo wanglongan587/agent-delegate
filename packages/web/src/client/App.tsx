@@ -7,6 +7,8 @@ import { LeftSidebar } from './components/layout/LeftSidebar.js';
 import { RightWorkbench } from './components/layout/RightWorkbench.js';
 import { Topbar } from './components/layout/Topbar.js';
 import { WorkspaceImportDialog } from './components/layout/WorkspaceImportDialog.js';
+import { FirstRunView } from './components/firstrun/FirstRunView.js';
+import { InboxView } from './components/inbox/InboxView.js';
 import { FullReviewSurface } from './components/review/FullReviewSurface.js';
 import { ReviewDialogs } from './components/review/ReviewDialogs.js';
 import { Badge, Button } from './components/ui/index.js';
@@ -18,6 +20,7 @@ import {
   useAppStore,
 } from './stores/app-store.js';
 import { useChatStore } from './stores/chat-store.js';
+import { useInboxStore } from './stores/inbox-store.js';
 import { usePlanStore } from './stores/plan-store.js';
 import { useReviewStore } from './stores/review-store.js';
 import { useWorkbenchStore } from './stores/workbench-store.js';
@@ -58,7 +61,9 @@ export function App(): ReactElement {
   const workspaces = useAppStore((s) => s.workspaces);
   const selectedWorkspaceId = useAppStore((s) => s.selectedWorkspaceId);
   const notifications = useAppStore((s) => s.notifications);
+  const initialDataLoaded = useAppStore((s) => s.initialDataLoaded);
   const reviewOpen = useReviewStore((s) => s.open);
+  const firstRunActive = useInboxStore((s) => s.firstRunActive);
 
   const bootstrapAuth = useAppStore((s) => s.bootstrapAuth);
   const loadInitialData = useAppStore((s) => s.loadInitialData);
@@ -167,6 +172,43 @@ export function App(): ReactElement {
   }, []);
 
   useEffect(() => {
+    if (authStatus !== 'authenticated' || !initialDataLoaded) {
+      return;
+    }
+    const inbox = useInboxStore.getState();
+    if (useAppStore.getState().workspaces.length === 0) {
+      inbox.enterFirstRun();
+    }
+    void inbox.refresh().catch(() => {});
+  }, [authStatus, initialDataLoaded, workspaces.length]);
+
+  // M2 简报与落地页规则（07 §2 / §4 S1）：离开时长来自本地持久化的最后活跃时间，只做应用内提示。
+  useEffect(() => {
+    if (authStatus !== 'authenticated' || typeof globalThis.document === 'undefined') {
+      return;
+    }
+    const inbox = useInboxStore.getState();
+    inbox.noteReturnFromAway();
+    const onVisibility = (): void => {
+      if (globalThis.document.visibilityState === 'visible') {
+        inbox.noteReturnFromAway();
+      } else {
+        inbox.noteHidden();
+      }
+    };
+    globalThis.document.addEventListener('visibilitychange', onVisibility);
+    const timer = setInterval(() => {
+      if (globalThis.document.visibilityState === 'visible') {
+        inbox.markActive();
+      }
+    }, 60_000);
+    return () => {
+      globalThis.document.removeEventListener('visibilitychange', onVisibility);
+      clearInterval(timer);
+    };
+  }, [authStatus]);
+
+  useEffect(() => {
     const mql = getNarrowMediaQueryList();
     if (mql === null) {
       return;
@@ -243,6 +285,10 @@ export function App(): ReactElement {
         const state = useAppStore.getState();
         if (state.mobileDrawerOpen) {
           setMobileDrawerOpen(false);
+          return;
+        }
+        if (state.activeView === 'inbox') {
+          setActiveView('workspaces');
           return;
         }
         if (state.activeView === 'settings') {
@@ -543,6 +589,16 @@ export function App(): ReactElement {
       </aside>
     ) : null;
 
+  // M2 真首启（07 §4 S8）：无侧栏、无仓库、无引擎数；意图入口在选完项目之后。
+  if (firstRunActive) {
+    return (
+      <div className="app-shell app-shell--firstrun">
+        <FirstRunView />
+        {notificationStack}
+      </div>
+    );
+  }
+
   // M1 全宽审阅：侧栏与舞台让位，证据台拿满宽（07 §4 S3）。
   if (reviewOpen) {
     return (
@@ -569,16 +625,22 @@ export function App(): ReactElement {
         <LeftSidebar />
 
         <main className="main-stage">
-          <section
-            id="view-workspaces"
-            className={`view-panel${activeView !== 'workspaces' ? ' is-inactive' : ''}${workbenchMaximized && !diffPaneCollapsed ? ' is-workbench-maximized' : ''}`}
-            aria-label="工作区对话与实时审阅"
-          >
-            <CenterStream />
-            <RightWorkbench />
-          </section>
+          {activeView === 'inbox' ? (
+            <InboxView />
+          ) : (
+            <>
+              <section
+                id="view-workspaces"
+                className={`view-panel${activeView !== 'workspaces' ? ' is-inactive' : ''}${workbenchMaximized && !diffPaneCollapsed ? ' is-workbench-maximized' : ''}`}
+                aria-label="工作区对话与实时审阅"
+              >
+                <CenterStream />
+                <RightWorkbench />
+              </section>
 
-          <SettingsView />
+              <SettingsView />
+            </>
+          )}
         </main>
       </div>
 

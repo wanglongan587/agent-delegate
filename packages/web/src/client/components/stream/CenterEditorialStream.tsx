@@ -1935,8 +1935,10 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                     >
                       拒绝
                     </Button>
+                    {/* M2 D6（07 §4 S1 / §11.2 #18）：默认选择是「仅允许本次」；三选一保留（K6）。 */}
                     <Button
                       size="sm"
+                      variant="primary"
                       disabled={isResolving}
                       onClick={() => {
                         void handleResolvePermission(req.requestId, 'allow_once');
@@ -1946,7 +1948,6 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                     </Button>
                     <Button
                       size="sm"
-                      variant="primary"
                       disabled={isResolving}
                       onClick={() => {
                         void handleResolvePermission(req.requestId, 'allow_session');

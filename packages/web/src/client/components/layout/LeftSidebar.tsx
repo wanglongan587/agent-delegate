@@ -10,6 +10,7 @@ import {
   Folder,
   FolderGit2,
   GitBranch,
+  Inbox,
   MessageSquare,
   Pencil,
   Pin,
@@ -24,6 +25,7 @@ import {
 import { type FormEvent, type ReactElement, useEffect, useMemo, useState } from 'react';
 import { useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
+import { useInboxStore } from '../../stores/inbox-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
 import type { SettingsSection } from '../../stores/types.js';
 import {
@@ -32,6 +34,7 @@ import {
   selectAvailableEngine,
 } from '../../lib/engine-availability.js';
 import { Badge, Button, Modal } from '../ui/index.js';
+import { PresenceMark } from '../ui/PresenceMark.js';
 
 export interface LeftSidebarProps {
   readonly className?: string;
@@ -122,6 +125,8 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
   const loadWorkspacePlans = usePlanStore((s) => s.loadWorkspacePlans);
   const selectPlan = usePlanStore((s) => s.selectPlan);
   const selectSubtask = usePlanStore((s) => s.selectSubtask);
+
+  const inboxModel = useInboxStore((s) => s.model);
 
   const [collapsedWsIds, setCollapsedWsIds] = useState<ReadonlySet<string>>(() => new Set());
   const [renamingChannelId, setRenamingChannelId] = useState<string | null>(null);
@@ -495,6 +500,15 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
     const subtasks = planDetail?.subtasks ?? [];
     const hasRunning =
       activeRunsForChannel.length > 0 || subtasks.some((s) => s.status === 'running');
+    // 在场三态（07 §3.3 / §5.2）：需要你 > 进行中 > 已完成。
+    // 收件箱模型与本地 run 状态取并集：任何一侧报「在跑」都不隐藏；选中项也不例外。
+    const derivedPresence = inboxModel.presenceByChannelId[ch.id];
+    const presence =
+      derivedPresence === 'attend'
+        ? 'attend'
+        : hasRunning || derivedPresence === 'run'
+          ? 'run'
+          : 'done';
     const isWorktreeThread = ch.type === 'planner' && ch.isolationMode === 'worktree';
 
     return (
@@ -554,14 +568,10 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                     className="shrink-0"
                     aria-label="工作树对话"
                   />
-                ) : hasRunning ? (
-                  <span
-                    className="status-dot status-dot--run status-dot--pulse"
-                    aria-hidden="true"
-                  />
                 ) : (
                   <MessageSquare size={14} strokeWidth={1.5} className="shrink-0" />
                 )}
+                <PresenceMark state={presence} />
                 <span className="thread-title">{ch.title}</span>
               </span>
             </button>
@@ -706,6 +716,25 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
       </div>
 
       <div id="sidebar-content" className="sidebar-scroll scroller">
+        <button
+          type="button"
+          id="sidebar-inbox"
+          className={`sidebar-nav-item${activeView === 'inbox' ? ' is-active' : ''}`}
+          aria-current={activeView === 'inbox' ? 'page' : undefined}
+          onClick={() => {
+            setActiveView('inbox');
+            setMobileDrawerOpen(false);
+          }}
+        >
+          <Inbox size={14} strokeWidth={1.5} className="shrink-0" />
+          <span>收件箱</span>
+          {inboxModel.attentionCount > 0 ? (
+            <span className="attend-count" data-testid="sidebar-attend-count">
+              {inboxModel.attentionCount}
+            </span>
+          ) : null}
+        </button>
+
         {pinnedChannels.length > 0 ? (
           <>
             <div className="sidebar-section-head">

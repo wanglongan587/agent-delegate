@@ -118,7 +118,12 @@ export function Topbar(): ReactElement {
         <span className="topbar-sep" aria-hidden="true" />
 
         <div id="topbar-breadcrumb" className="topbar-crumb">
-          {activeView === 'workspaces' ? (
+          {activeView === 'inbox' ? (
+            <>
+              <strong>收件箱</strong>
+              <span className="meta-dot muted">只有需要你的事会打断你</span>
+            </>
+          ) : activeView === 'workspaces' ? (
             selectedWorkspace !== null ? (
               <>
                 <strong>{selectedWorkspace.name}</strong>
