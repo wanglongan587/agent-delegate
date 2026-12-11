@@ -142,16 +142,18 @@ try {
   await page.locator('aside#left-sidebar').waitFor({ state: 'visible' });
   const coldNewButton = page.locator('.sidebar-action-btn', { hasText: '新建对话' });
   assert.equal(await coldNewButton.isDisabled(), true, 'New chat must be gated during initial loading');
-  await page.getByText('尚未导入项目或目录，点击右上角「导入」开始。').waitFor({ state: 'visible' });
-  assert.equal(await coldNewButton.isEnabled(), true);
+  // M2 真首启（07 §4 S8）：加载完成后没有工作空间 → 首屏换成真首启（无侧栏 / 无仓库 / 无引擎数），
+  // 且同样不得弹出导入对话框（冷启动竞态仍然被拦）。
+  await page.locator('#first-run').waitFor({ state: 'visible', timeout: 20_000 });
+  assert.equal(await page.locator('aside#left-sidebar').count(), 0, '真首启首屏不得渲染侧栏');
   assert.equal(await page.locator('[role="dialog"][aria-modal="true"]').count(), 0);
 
-  const emptyGuide = page.locator('section[aria-label="导入工作目录引导"]');
-  await emptyGuide.getByRole('button', { name: '导入本地项目或目录' }).click();
-  const importDialog = page.locator('[role="dialog"][aria-modal="true"]');
-  await importDialog.locator('#input-import-path').fill(repo.repoDir);
-  await importDialog.getByRole('button', { name: '自动探测并导入' }).click();
-  await importDialog.waitFor({ state: 'hidden' });
+  // 导入走真首启的粘贴路径（首启导入入口），然后从「先进入工作台」回到壳层。
+  await page.locator('#btn-firstrun-paste').click();
+  await page.locator('#firstrun-path').fill(repo.repoDir);
+  await page.locator('[data-act="firstrun-import"]').click();
+  await page.locator('#firstrun-found').waitFor({ state: 'visible', timeout: 20_000 });
+  await page.locator('#firstrun-found [data-act="firstrun-skip"]').click();
   await page.locator('#topbar-breadcrumb').getByText('main').waitFor({ state: 'visible' });
 
   // Reload with an existing workspace and the same delayed request to reproduce the original

@@ -157,6 +157,13 @@ async function runBrowserSmoke() {
       timeout: 20_000,
     });
 
+    // M2 真首启（07 §4 S8）：全新守护进程没有工作空间 → 数据加载完成后首屏换成真首启（无侧栏 / 无仓库 / 无引擎数）。
+    // 冒烟需要工作台壳：等真首启出现后走「先进入工作台」出口（不建项目），后续断言保持不变。
+    const firstRun = page.locator('#first-run');
+    await firstRun.waitFor({ state: 'visible', timeout: 20_000 });
+    assert.equal(await page.locator('aside#left-sidebar').count(), 0, '真首启首屏不得渲染侧栏');
+    await firstRun.locator('[data-act="firstrun-skip"]').click();
+
     // 1. TokenGate bypass -> Studio shell rendered + #token= scrubbed + WS LIVE + 2-tab Settings
     await page.locator('aside#left-sidebar').waitFor({ state: 'visible', timeout: 15_000 });
     await page.locator('main#center-pane').waitFor({ state: 'visible', timeout: 10_000 });
