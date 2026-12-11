@@ -60,8 +60,8 @@
   ],
   "channelsAtFirstChannel": [
     {
-      "id": "ch_28b50a53-7a32-4be8-9e87-b03be75ee58b",
-      "workspaceId": "ws_df67a718-8aef-400e-986f-0d147e239427",
+      "id": "ch_28d6b6f1-d213-4511-9e19-732c90b687c0",
+      "workspaceId": "ws_a5f2d003-b751-47de-8f30-98a8e500ccfe",
       "title": "新对话",
       "pinned": false,
       "isolationMode": "local",
@@ -70,8 +70,8 @@
       "sessionModelOverride": "anthropic/claude-sonnet-4-5",
       "sessionEffortOverride": "medium",
       "autoApprovePlans": false,
-      "createdAt": "2026-12-11T03:17:11.766Z",
-      "updatedAt": "2026-12-11T03:17:11.766Z",
+      "createdAt": "2026-12-11T03:56:23.581Z",
+      "updatedAt": "2026-12-11T03:56:23.581Z",
       "type": "planner",
       "plannerAgentId": "preset_main_planner",
       "activePlanId": null
@@ -88,16 +88,16 @@
     },
     "codexQuota": {
       "adapterId": "codex",
-      "fetchedAt": "2026-12-11T03:17:12.281Z",
+      "fetchedAt": "2026-12-11T03:56:24.163Z",
       "primary": {
         "usedPercent": 24,
         "windowDurationMins": 300,
-        "resetsAt": "2026-12-11T05:17:12.000Z"
+        "resetsAt": "2026-12-11T05:56:24.000Z"
       },
       "secondary": {
         "usedPercent": 12,
         "windowDurationMins": 10080,
-        "resetsAt": "2026-12-15T03:17:12.000Z"
+        "resetsAt": "2026-12-15T03:56:24.000Z"
       },
       "recommendedMaxParallel": 4,
       "blocked": false,
@@ -118,37 +118,37 @@
     {
       "seq": 12,
       "type": "run.starting",
-      "runId": "5454183a-84df-45c8-8a86-6dfee2b3fbd6",
+      "runId": "8881c686-ddf9-44da-948a-926015d60f46",
       "status": "starting"
     },
     {
       "seq": 14,
       "type": "run.running",
-      "runId": "5454183a-84df-45c8-8a86-6dfee2b3fbd6",
+      "runId": "8881c686-ddf9-44da-948a-926015d60f46",
       "status": "running"
     },
     {
       "seq": 19,
       "type": "run.completed",
-      "runId": "5454183a-84df-45c8-8a86-6dfee2b3fbd6",
+      "runId": "8881c686-ddf9-44da-948a-926015d60f46",
       "status": "completed"
     },
     {
       "seq": 24,
       "type": "run.starting",
-      "runId": "b90d66d4-499b-4849-bca4-966c00b42a06",
+      "runId": "c145793a-d13b-4341-9fe0-0c6219568f1d",
       "status": "starting"
     },
     {
       "seq": 26,
       "type": "run.running",
-      "runId": "b90d66d4-499b-4849-bca4-966c00b42a06",
+      "runId": "c145793a-d13b-4341-9fe0-0c6219568f1d",
       "status": "running"
     },
     {
       "seq": 28,
       "type": "run.failed",
-      "runId": "b90d66d4-499b-4849-bca4-966c00b42a06",
+      "runId": "c145793a-d13b-4341-9fe0-0c6219568f1d",
       "status": "failed"
     }
   ],
@@ -162,7 +162,7 @@
       "senderType": "system",
       "content": "[system] Planner (Main Planner / codex) failed: 429 Too Many Requests: usage lim",
       "metadata": {
-        "runId": "b90d66d4-499b-4849-bca4-966c00b42a06",
+        "runId": "c145793a-d13b-4341-9fe0-0c6219568f1d",
         "adapterId": "codex"
       }
     },
@@ -176,17 +176,17 @@
       "content": "Hello from fake-pi! Echo: [Planner Wakeup] Triggers: user_message Channel: \"新对话\"",
       "metadata": {
         "thinking": "Analyzing request...",
-        "runId": "6ad29146-ed7c-430a-9f7f-a5a1a660ebf8",
+        "runId": "000346fe-d5d5-46f9-a4a6-cf28ca444f42",
         "adapterId": "pi",
         "model": "anthropic/claude-sonnet-4-5",
         "effort": "medium",
         "timeline": [
           {
             "kind": "text",
-            "text": "Hello from fake-pi! Echo: [Planner Wakeup] Triggers: user_message Channel: \"新对话\" (ch_1c0f6fd2-d1fb-4517-8548-60d1ae377f75) Working Directory: C:\\Users\\WANGLO~1\\AppData\\Local\\Temp\\ad-w2-executor-recovery-1uDjVq\\repo Active Plan: none ### Wakeup Notes - User message #5 posted in planner channel. ### Unseen Channel Messages [User]: 你好 [System]: [system] Planner (Main Planner / codex) failed: 429 Too Many Requests: usage limit reached (rate_limit_exceeded) [User]: 你好 ### Instructions Handle reads, edits, and commands directly in the working directory (`cwd`) and reply concisely with your findings or completed changes."
+            "text": "Hello from fake-pi! Echo: [Planner Wakeup] Triggers: user_message Channel: \"新对话\" (ch_879a165e-6614-49d9-9a83-2b6e61086a71) Working Directory: C:\\Users\\WANGLO~1\\AppData\\Local\\Temp\\ad-w2-executor-recovery-RWlWTs\\repo Active Plan: none ### Wakeup Notes - User message #5 posted in planner channel. ### Unseen Channel Messages [User]: 你好 [System]: [system] Planner (Main Planner / codex) failed: 429 Too Many Requests: usage limit reached (rate_limit_exceeded) [User]: 你好 ### Instructions Handle reads, edits, and commands directly in the working directory (`cwd`) and reply concisely with your findings or completed changes."
           }
         ],
-        "durationMs": 159
+        "durationMs": 168
       }
     }
   ]

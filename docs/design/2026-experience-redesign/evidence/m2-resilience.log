@@ -1,4 +1,4 @@
-✔ execution resilience gate: build, unit regressions, engine failover UI and legacy browser smoke (49203.4125ms)
+✔ execution resilience gate: build, unit regressions, engine failover UI and legacy browser smoke (51253.271ms)
 ℹ tests 1
 ℹ suites 0
 ℹ pass 1
@@ -6,4 +6,4 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 49267.803
+ℹ duration_ms 51318.8464
