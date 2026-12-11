@@ -45,6 +45,7 @@ import {
   type FileWorkbenchTab,
   useWorkbenchStore,
 } from '../../stores/workbench-store.js';
+import { RoomProductsPanel } from '../room/RoomProductsPanel.js';
 import { FileExplorerSidebar } from '../workbench/FileExplorerSidebar.js';
 import { FileWorkbenchViewer } from '../workbench/FileWorkbenchViewer.js';
 import { QuickFilePickerPopover } from '../workbench/QuickFilePickerPopover.js';
@@ -1236,6 +1237,9 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
         {/* Dual-Column Body: Main Viewer + Subordinate File Explorer Sidebar */}
         <div className="wb-body">
           <div className="wb-viewer-col">
+            {activeChannel?.type === 'group' ? (
+              <RoomProductsPanel channelId={activeChannel.id} />
+            ) : null}
             <FileWorkbenchViewer
               workspace={selectedWorkspace}
               channelId={effectiveChannelId}

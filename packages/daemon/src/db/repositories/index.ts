@@ -15,6 +15,7 @@ import {
   SubtasksRepository,
 } from './plans.js';
 import { ProcessRunsRepository } from './process-runs.js';
+import { RequirementCardsRepository } from './requirement-cards.js';
 import { RosterAgentsRepository } from './roster-agents.js';
 import { SkillsIndexRepository } from './skills-index.js';
 import { TurnFsSnapshotsRepository } from './turn-snapshots.js';
@@ -23,6 +24,7 @@ import { WorktreeSnapshotsRepository } from './worktree-snapshots.js';
 
 export * from './events-log.js';
 export * from './process-runs.js';
+export * from './requirement-cards.js';
 export * from './permission-requests.js';
 export * from './workspaces.js';
 export * from './roster-agents.js';
@@ -37,6 +39,7 @@ export * from './diff-marks.js';
 export interface SqliteRepositories {
   readonly eventsLog: EventsLogRepository;
   readonly processRuns: ProcessRunsRepository;
+  readonly requirementCards: RequirementCardsRepository;
   readonly permissionRequests: PermissionRequestsRepository;
   readonly workspaces: WorkspacesRepository;
   readonly rosterAgents: RosterAgentsRepository;
@@ -58,6 +61,7 @@ export function createRepositories(store: SqliteStoreLike): SqliteRepositories {
   return {
     eventsLog: new EventsLogRepository(store),
     processRuns: new ProcessRunsRepository(store),
+    requirementCards: new RequirementCardsRepository(store),
     permissionRequests: new PermissionRequestsRepository(store),
     workspaces: new WorkspacesRepository(store),
     rosterAgents: new RosterAgentsRepository(store),

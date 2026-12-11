@@ -3,6 +3,10 @@ import { getEngineAvailability } from '@agent-delegate/shared';
 import { RefreshCw, ShieldCheck } from 'lucide-react';
 import { type ReactElement, useEffect, useState } from 'react';
 import {
+  engineConsequenceChips,
+  engineConsequenceDetailLines,
+} from '../../lib/engine-consequences.js';
+import {
   adapterDisplayName,
   engineAvailabilityDetail,
   engineAvailabilityLabel,
@@ -237,6 +241,12 @@ export function EnginesView(): ReactElement {
                     const lmStudioCount = engine.models.filter((m) =>
                       m.startsWith('lmstudio/'),
                     ).length;
+                    const doctorAdapter = doctorReport?.adapters.find(
+                      (a) => a.adapterId === engine.adapterId,
+                    );
+                    const capabilities =
+                      doctorAdapter !== undefined ? doctorAdapter.capabilities : null;
+                    const chips = capabilities !== null ? engineConsequenceChips(capabilities) : null;
 
                     return (
                       <div key={engine.adapterId} className="runtime-cell">
@@ -259,31 +269,40 @@ export function EnginesView(): ReactElement {
                           {engine.credentialSource ? ` (${engine.credentialSource})` : ''}
                         </div>
 
-                        <div className="muted mono text-xs">
-                          {engine.executablePath ?? '未检测到可执行文件'} · 已探测{' '}
-                          {engine.models.length} 模型
-                        </div>
-
-                        <div className="muted mono text-xs">
-                          推理强度：{engine.supportedEfforts.join(' / ')}
-                          {engine.defaultModel ? ` · 默认 ${engine.defaultModel}` : ''}
-                        </div>
-
-                        {engine.adapterId === 'opencode' &&
-                        (variantCount > 0 || ollamaCount > 0 || lmStudioCount > 0) ? (
-                          <div className="muted mono text-xs">
-                            变体 {variantCount} 组 · Ollama {ollamaCount} · LM Studio {lmStudioCount}
-                          </div>
-                        ) : null}
-
                         {engine.quota?.primary ? (
-                          <div className="muted mono text-xs">
-                            额度：主窗口 {Math.round(engine.quota.primary.usedPercent)}%
-                            {engine.quota.secondary
-                              ? ` · 次窗口 ${Math.round(engine.quota.secondary.usedPercent)}%`
-                              : ''}
+                          <div className="engine-quota" data-quota="primary">
+                            <div className="engine-quota__bar">
+                              <i style={{ width: `${Math.round(engine.quota.primary.usedPercent)}%` }} />
+                            </div>
+                            <div className="engine-quota__label">
+                              <span>额度窗口</span>
+                              <span className="mono">
+                                已用 {Math.round(engine.quota.primary.usedPercent)}%
+                                {engine.quota.secondary
+                                  ? ` · 次窗口 ${Math.round(engine.quota.secondary.usedPercent)}%`
+                                  : ''}
+                              </span>
+                            </div>
                           </div>
-                        ) : null}
+                        ) : (
+                          <div className="muted text-xs">该引擎不提供额度窗口</div>
+                        )}
+
+                        {/* M3 C6-A：两条后果 chip（按事实；未扫描到能力时不画，不猜） */}
+                        {capabilities !== null ? (
+                          <div className="engine-chips" id={`engine-chips-${engine.adapterId}`}>
+                            <span className="chip" data-chip="can-suspend">
+                              {chips!.canSuspend}
+                            </span>
+                            <span className="chip" data-chip="on-escape">
+                              {chips!.onEscape}
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="muted text-xs" data-chip="unknown">
+                            能力信息未扫描：点「重新扫描本地环境」后显示后果说明。
+                          </div>
+                        )}
 
                         {!ready ? (
                           <div className="text-danger text-xs" role="status">
@@ -294,6 +313,44 @@ export function EnginesView(): ReactElement {
                         {engine.error ? (
                           <div className="text-danger text-xs">{engine.error}</div>
                         ) : null}
+
+                        <details className="engine-details">
+                          <summary>详情</summary>
+                          <dl className="engine-details__list">
+                            <dt>版本</dt>
+                            <dd className="mono">{engine.version ?? '未检测到'}</dd>
+                            <dt>模型</dt>
+                            <dd className="mono">
+                              已探测 {engine.models.length} 个
+                              {engine.defaultModel ? ` · 默认 ${engine.defaultModel}` : ''}
+                            </dd>
+                            <dt>推理强度</dt>
+                            <dd className="mono">{engine.supportedEfforts.join(' / ')}</dd>
+                            <dt>路径</dt>
+                            <dd className="mono">{engine.executablePath ?? '未检测到可执行文件'}</dd>
+                            {engine.adapterId === 'opencode' &&
+                            (variantCount > 0 || ollamaCount > 0 || lmStudioCount > 0) ? (
+                              <>
+                                <dt>模型来源</dt>
+                                <dd className="mono">
+                                  {`变体 ${variantCount} 组 · Ollama ${ollamaCount} · LM Studio ${lmStudioCount}`}
+                                </dd>
+                              </>
+                            ) : null}
+                            <dt>探测时间</dt>
+                            <dd className="mono">{engine.probedAt}</dd>
+                            {capabilities !== null ? (
+                              <>
+                                <dt>备注</dt>
+                                <dd>
+                                  {engineConsequenceDetailLines(capabilities).map((line) => (
+                                    <div key={line}>{line}</div>
+                                  ))}
+                                </dd>
+                              </>
+                            ) : null}
+                          </dl>
+                        </details>
                       </div>
                     );
                   })

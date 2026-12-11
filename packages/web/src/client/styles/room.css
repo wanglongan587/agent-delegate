@@ -1,0 +1,196 @@
+/* ==========================================================================
+   M3 圆桌（07 §4 S5）
+   纪律：只用 token；≥13px；圆角只用 radius token；间距走 8px 栅格；
+   本文件不使用 --sig-attend（未决/未回应是中性信息，不打断你）；
+   理由必须可完整阅读：允许换行，禁止 nowrap / ellipsis / overflow hidden。
+   ========================================================================== */
+
+.room-queue-wrap {
+  border-bottom: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+}
+
+.room-queue {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--fs-ui);
+  color: var(--text-primary);
+}
+
+.room-queue__label {
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.room-queue__badge {
+  padding: 0 var(--space-1);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-code);
+  color: var(--text-secondary);
+}
+
+.room-queue__who {
+  font-weight: 600;
+}
+
+.room-queue__why {
+  flex: 1 1 320px;
+  min-width: 0;
+  color: var(--text-secondary);
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+
+.room-queue__spacer {
+  flex: 0 0 var(--space-2);
+}
+
+.room-pick {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--border-hairline);
+  font-size: var(--fs-ui);
+  color: var(--text-secondary);
+}
+
+/* 未回应：中性 chip + 斜体（不琥珀，不打断） */
+.room-unanswered {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: var(--space-1) 0 var(--space-2);
+  font-size: var(--fs-code);
+  color: var(--text-secondary);
+}
+
+.room-unanswered__note {
+  font-style: italic;
+  overflow-wrap: anywhere;
+}
+
+/* 未决区块：中性墨 + 警示图标（信息，不是「需要你」） */
+.room-unresolved {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  font-size: var(--fs-ui);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+/* 需求卡（交接单） */
+.room-card {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+.room-card__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-body);
+  color: var(--text-primary);
+}
+
+.room-card__title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.room-card__fields {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.room-card__field {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: var(--space-2);
+  font-size: var(--fs-ui);
+}
+
+.room-card__field dt {
+  color: var(--text-secondary);
+}
+
+.room-card__field dd {
+  margin: 0;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.room-card__foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-hairline);
+}
+
+.room-card__note {
+  font-size: var(--fs-code);
+  color: var(--text-muted);
+}
+
+@media (max-width: 900px) {
+  .room-card__field {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 圆桌产物面板（证据台侧栏形态；07 §4 S4「圆桌只显示本房间产物」） */
+.room-products {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+.room-products__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-ui);
+  color: var(--text-secondary);
+}
+
+.room-products__title {
+  font-size: var(--fs-ui);
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.room-products__line {
+  font-size: var(--fs-code);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.room-products__status {
+  font-size: var(--fs-code);
+  color: var(--text-muted);
+}

@@ -142,6 +142,8 @@ export const MessageMetadataSchema = z.object({
   timeline: z.array(TurnTimelineItemSchema).max(200).optional(),
   durationMs: NonNegativeSafeIntSchema.optional(),
   toolOnlyTurn: z.boolean().optional(),
+  /** Set on the single message that carries a handed-off RequirementCard into a clean planner channel. */
+  requirementCardId: EntityIdSchema.optional(),
 });
 export type MessageMetadata = z.infer<typeof MessageMetadataSchema>;
 
@@ -186,12 +188,35 @@ export const OpenMausRouteModelOutputSchema = z.object({
 });
 export type OpenMausRouteModelOutput = z.infer<typeof OpenMausRouteModelOutputSchema>;
 
+/**
+ * Structured routing reason codes (M3 C2-A).
+ *
+ * The router's `reason` string stays untouched (English, model-generated for L1/L2); `reasonCode`
+ * is an **optional, additive** machine-readable companion so the client can render an honest
+ * Chinese explanation without parsing English prose. Legacy payloads without `reasonCode` stay valid.
+ */
+export const GROUP_ROUTING_REASON_CODES = [
+  'everyone_mention',
+  'agent_mention',
+  'relay_mention',
+  'default_responder',
+  'default_responder_unavailable',
+  'router_model',
+  'lead_fallback',
+  'single_member',
+  'no_members',
+  'router_disposed',
+] as const;
+export const GroupRoutingReasonCodeSchema = z.enum(GROUP_ROUTING_REASON_CODES);
+export type GroupRoutingReasonCode = z.infer<typeof GroupRoutingReasonCodeSchema>;
+
 /** OpenMaus Group Router structured decision. */
 export const GroupRoutingDecisionSchema = z.object({
   target: GroupRouteTargetSchema.optional(),
   confidence: z.enum(['high', 'low']).optional(),
   nextSpeakerIds: z.array(EntityIdSchema).max(50),
   reason: z.string(),
+  reasonCode: GroupRoutingReasonCodeSchema.optional(),
   isLeadFallback: z.boolean().optional(),
 });
 export type GroupRoutingDecision = z.infer<typeof GroupRoutingDecisionSchema>;

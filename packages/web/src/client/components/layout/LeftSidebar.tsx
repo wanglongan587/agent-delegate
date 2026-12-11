@@ -4,6 +4,7 @@ import {
 } from '@agent-delegate/shared';
 import {
   ArrowLeft,
+  BookOpen,
   Check,
   ChevronDown,
   ChevronRight,
@@ -733,6 +734,20 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
               {inboxModel.attentionCount}
             </span>
           ) : null}
+        </button>
+
+        <button
+          type="button"
+          id="sidebar-assets"
+          className={`sidebar-nav-item${activeView === 'assets' ? ' is-active' : ''}`}
+          aria-current={activeView === 'assets' ? 'page' : undefined}
+          onClick={() => {
+            setActiveView('assets');
+            setMobileDrawerOpen(false);
+          }}
+        >
+          <BookOpen size={14} strokeWidth={1.5} className="shrink-0" />
+          <span>记忆与规则</span>
         </button>
 
         {pinnedChannels.length > 0 ? (

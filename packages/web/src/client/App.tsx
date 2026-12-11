@@ -7,6 +7,7 @@ import { LeftSidebar } from './components/layout/LeftSidebar.js';
 import { RightWorkbench } from './components/layout/RightWorkbench.js';
 import { Topbar } from './components/layout/Topbar.js';
 import { WorkspaceImportDialog } from './components/layout/WorkspaceImportDialog.js';
+import { MemoryRulesView } from './components/assets/MemoryRulesView.js';
 import { FirstRunView } from './components/firstrun/FirstRunView.js';
 import { InboxView } from './components/inbox/InboxView.js';
 import { FullReviewSurface } from './components/review/FullReviewSurface.js';
@@ -627,6 +628,8 @@ export function App(): ReactElement {
         <main className="main-stage">
           {activeView === 'inbox' ? (
             <InboxView />
+          ) : activeView === 'assets' ? (
+            <MemoryRulesView />
           ) : (
             <>
               <section

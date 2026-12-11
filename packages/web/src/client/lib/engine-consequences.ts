@@ -1,0 +1,51 @@
+// M3 引擎后果 chip（07 §4 S7；M3-WORKNOTES §4 C6-A）。
+//
+// 事实来源（全部真实，禁止照抄设计原文）：
+// - `capabilities.interactiveApproval` 是 doctor 探测字段（pi=false，其余 true；codex-exec /
+//   opencode-run 回退形态为 false）。
+// - 超出子任务 allowPaths 的越界**从不事前拦截**：`evaluatePermissionPolicy` 不读 allowPaths，
+//   四个引擎都在回合结束后 `verifyAllowPaths`，命中即把该子任务判失败。
+// - pi 以 `--no-mcp` 隔离启动，没有执行前权限裁决。
+// 因此设计原文的「越界时停下来问你」「越界已放行，验收时由你发现」都不上屏。
+
+export interface EngineCapabilityFacts {
+  readonly interactiveApproval: boolean;
+}
+
+export interface EngineConsequenceChips {
+  readonly canSuspend: string;
+  readonly onEscape: string;
+}
+
+const ESCAPE_BASE =
+  '越界（超出子任务允许路径）不会在执行前被拦：回合结束后校验，判该子任务失败，改动留在该子任务工作树、未合入';
+
+export function engineConsequenceChips(
+  capabilities: EngineCapabilityFacts,
+): EngineConsequenceChips {
+  const canSuspend = capabilities.interactiveApproval
+    ? '能挂起等你裁决'
+    : '不能挂起：需要你裁决的操作不会停下来问你';
+
+  const onEscape = capabilities.interactiveApproval
+    ? `${ESCAPE_BASE}；工作区之外或高危操作会先停下来问你`
+    : `${ESCAPE_BASE}；该引擎没有执行前裁决`;
+
+  return { canSuspend, onEscape };
+}
+
+export function engineConsequenceDetailLines(
+  capabilities: EngineCapabilityFacts,
+): readonly string[] {
+  const lines: string[] = [];
+  if (capabilities.interactiveApproval) {
+    lines.push('严格档：每个工具都要你批准');
+    lines.push('沙箱内放行：工作区内的读写直接放行；工作区之外、敏感文件、OpenCode 外部目录会停下来问你');
+    lines.push('完全信任：除硬性禁止项（.git 元数据、守护进程令牌、歧义路径）外全部放行');
+  } else {
+    lines.push('该引擎以隔离模式启动（不挂载权限服务），没有执行前权限裁决');
+    lines.push('需要你裁决的操作不会挂起，也不会自动放行成提问');
+  }
+  lines.push('四个引擎都在回合结束后校验子任务允许路径');
+  return lines;
+}

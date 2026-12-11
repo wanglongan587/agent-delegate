@@ -3,11 +3,38 @@ import {
   type AdapterId,
   type ReasoningEffort,
   type RosterAgent,
+  TRUST_MODES,
+  type TrustMode,
 } from '@agent-delegate/shared';
 import { Plus, Trash2 } from 'lucide-react';
 import { type FormEvent, type ReactElement, useEffect, useMemo, useState } from 'react';
-import { useAppStore } from '../../stores/app-store.js';
+import { formatFullTimestamp, formatRelativeTime } from '../../lib/format-time.js';
+import { getSharedApiClient, useAppStore } from '../../stores/app-store.js';
 import { Badge, Button } from '../ui/index.js';
+
+/**
+ * M3 C7-A：信任档 radio 组（后端只有三档；「只读」是每次 run 的上下文标志，不是角色档位）。
+ * 后果文案只写 permission-policy 的真实行为。
+ */
+const TRUST_MODE_SPECS: Readonly<
+  Record<TrustMode, { readonly label: string; readonly effect: string; readonly when: string }>
+> = {
+  strict: {
+    label: '严格',
+    effect: '每个工具都要你批准',
+    when: '评审、调研',
+  },
+  sandbox_smart: {
+    label: '沙箱内放行',
+    effect: '工作区内的读写直接放行；工作区之外、敏感文件、OpenCode 外部目录会停下来问你',
+    when: '默认档',
+  },
+  full_trust: {
+    label: '完全信任',
+    effect: '除硬性禁止项（.git 元数据、守护进程令牌、歧义路径）外全部放行',
+    when: '不推荐',
+  },
+};
 
 function adapterDisplayName(adapterId: AdapterId): string {
   switch (adapterId) {
@@ -60,6 +87,10 @@ export function RosterView(): ReactElement {
   const [useCustomModelInput, setUseCustomModelInput] = useState(false);
   const [rosterEffort, setRosterEffort] = useState<ReasoningEffort>('medium');
   const [rosterPrompt, setRosterPrompt] = useState('');
+  const [rosterTrustMode, setRosterTrustMode] = useState<TrustMode>('sandbox_smart');
+  const [rosterMemo, setRosterMemo] = useState('');
+  const [memoUpdatedAt, setMemoUpdatedAt] = useState<string | null>(null);
+  const [memoError, setMemoError] = useState<string | null>(null);
   const [rosterEnabled, setRosterEnabled] = useState(true);
   const [confirmDeleteRosterId, setConfirmDeleteRosterId] = useState<string | null>(null);
   const [rosterBusy, setRosterBusy] = useState(false);
@@ -90,6 +121,9 @@ export function RosterView(): ReactElement {
 
   const probedModels: readonly string[] = engineProbe?.models ?? [];
 
+  // 只在「选中的角色 id 变了」时重置表单：任何无关的 store 更新（例如 driversModels 迟到、
+  // WS 事件）都不得冲掉用户正在编辑的字段（M3 C7-A/C8-A 引入的信任档与备忘尤其不能被冲掉）。
+  const selectedAgentId = selectedAgent?.id ?? null;
   useEffect(() => {
     if (creatingRoster || selectedAgent === null) {
       return;
@@ -103,10 +137,52 @@ export function RosterView(): ReactElement {
     setUseCustomModelInput(model.length > 0 && !modelsForAgent.includes(model));
     setRosterEffort(selectedAgent.reasoningEffort ?? 'medium');
     setRosterPrompt(selectedAgent.personaPrompt);
+    setRosterTrustMode(selectedAgent.defaultTrustMode);
     setRosterEnabled(selectedAgent.enabled);
     setConfirmDeleteRosterId(null);
     setRosterError(null);
-  }, [creatingRoster, selectedAgent, driversModels]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [creatingRoster, selectedAgentId]);
+
+  // driversModels 迟到时只更新「是否需要手动输入模型」这一项派生状态，不重置其它字段。
+  useEffect(() => {
+    if (creatingRoster || selectedAgent === null) {
+      return;
+    }
+    const model = selectedAgent.model ?? '';
+    const probe = driversModels?.engines.find((e) => e.adapterId === selectedAgent.adapterId);
+    const modelsForAgent = probe?.models ?? [];
+    setUseCustomModelInput(model.length > 0 && !modelsForAgent.includes(model));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [creatingRoster, selectedAgentId, driversModels]);
+
+  // M3 C8-A：备忘是独立契约（GET/PUT /api/roster-agents/:id/memo），与「系统提示词」拆成两个字段。
+  useEffect(() => {
+    if (creatingRoster || selectedAgent === null) {
+      setRosterMemo('');
+      setMemoUpdatedAt(null);
+      setMemoError(null);
+      return;
+    }
+    let cancelled = false;
+    setMemoError(null);
+    void (async () => {
+      try {
+        const res = await getSharedApiClient().getAgentMemo(selectedAgent.id);
+        if (!cancelled) {
+          setRosterMemo(res.memo.contentMarkdown);
+          setMemoUpdatedAt(res.memo.updatedAt);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setMemoError(err instanceof Error ? err.message : '读取角色备忘失败。');
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [creatingRoster, selectedAgent]);
 
   useEffect(() => {
     if (supportedEfforts.length > 0 && !supportedEfforts.includes(rosterEffort)) {
@@ -128,6 +204,10 @@ export function RosterView(): ReactElement {
     setUseCustomModelInput(false);
     setRosterEffort('medium');
     setRosterPrompt('');
+    setRosterTrustMode('sandbox_smart');
+    setRosterMemo('');
+    setMemoUpdatedAt(null);
+    setMemoError(null);
     setRosterEnabled(true);
   }
 
@@ -151,11 +231,12 @@ export function RosterView(): ReactElement {
           personaPrompt: rosterPrompt,
           specialtySummary: derivedSummary,
           canDelegate: true,
-          defaultTrustMode: 'sandbox_smart',
+          defaultTrustMode: rosterTrustMode,
           domain: 'engineering',
           skillIds: [],
           enabled: rosterEnabled,
         });
+        await getSharedApiClient().updateAgentMemo(created.id, { contentMarkdown: rosterMemo });
         setCreatingRoster(false);
         setSelectedRosterId(created.id);
         pushNotification('success', '已创建角色', `已添加智能体角色「${created.displayName}」。`);
@@ -168,11 +249,15 @@ export function RosterView(): ReactElement {
           personaPrompt: rosterPrompt,
           specialtySummary: derivedSummary || selectedAgent.specialtySummary,
           canDelegate: true,
-          defaultTrustMode: 'sandbox_smart',
+          defaultTrustMode: rosterTrustMode,
           domain: 'engineering',
           skillIds: [...selectedAgent.skillIds],
           enabled: rosterEnabled,
         });
+        const memoRes = await getSharedApiClient().updateAgentMemo(selectedAgent.id, {
+          contentMarkdown: rosterMemo,
+        });
+        setMemoUpdatedAt(memoRes.memo.updatedAt);
         pushNotification('success', '角色已更新', `已保存「${updated.displayName}」的配置。`);
       }
     } catch (err) {
@@ -246,6 +331,7 @@ export function RosterView(): ReactElement {
                   <button
                     key={agent.id}
                     type="button"
+                    data-agent-id={agent.id}
                     className={`session-row${isActive ? ' is-active' : ''}`}
                     onClick={() => {
                       setCreatingRoster(false);
@@ -420,6 +506,60 @@ export function RosterView(): ReactElement {
                   value={rosterPrompt}
                   onChange={(e) => setRosterPrompt(e.target.value)}
                 />
+              </div>
+
+              {/* 6. 备忘（事实性偏好；独立契约，会注入每轮上下文） */}
+              <div className="field">
+                <label htmlFor="roster-memo-input">备忘（事实性偏好，会注入每轮上下文）</label>
+                <textarea
+                  id="roster-memo-input"
+                  className="textarea"
+                  placeholder="例如：任何网络写操作都必须显式授权。"
+                  value={rosterMemo}
+                  onChange={(e) => setRosterMemo(e.target.value)}
+                />
+                <div className="field-hint">
+                  {memoError !== null ? (
+                    <span className="text-danger">{memoError}</span>
+                  ) : memoUpdatedAt !== null ? (
+                    <span title={formatFullTimestamp(memoUpdatedAt)}>
+                      最后修改：{formatRelativeTime(memoUpdatedAt)} · 保存后下一轮起生效
+                    </span>
+                  ) : (
+                    <span>保存后下一轮起生效</span>
+                  )}
+                </div>
+              </div>
+
+              {/* 7. 信任档 radio 组（M3 C7-A；三档后果并排可比较） */}
+              <div className="field">
+                <label id="roster-trust-label">信任档位</label>
+                <div className="trust-radios" role="radiogroup" aria-labelledby="roster-trust-label">
+                  {TRUST_MODES.map((mode) => {
+                    const spec = TRUST_MODE_SPECS[mode];
+                    return (
+                      <label
+                        key={mode}
+                        className={`trust-radio${rosterTrustMode === mode ? ' is-on' : ''}`}
+                      >
+                        <input
+                          type="radio"
+                          name="roster-trust"
+                          value={mode}
+                          checked={rosterTrustMode === mode}
+                          onChange={() => setRosterTrustMode(mode)}
+                        />
+                        <span className="trust-radio__name">{spec.label}</span>
+                        <span className="trust-radio__effect">{spec.effect}</span>
+                        <span className="trust-radio__when">{spec.when}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+                <div className="field-hint">
+                  只读不是角色档位：它由任务或子任务决定。越界（超出子任务允许路径）不会在这里被拦，
+                  四个引擎都在回合结束后校验。
+                </div>
               </div>
 
               <div className="row-between">

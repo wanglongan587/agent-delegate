@@ -9,6 +9,7 @@ import {
   EntityIdSchema,
   GROUP_ROUTE_EVERYONE,
   type GroupRoom,
+  type GroupRoutingReasonCode,
   type GroupRoomDetailResponse,
   ListChannelMessagesQuerySchema,
   ListChannelsQuerySchema,
@@ -1416,10 +1417,15 @@ export class GroupService {
 
     const enabledIdSet = new Set(participants.map((p) => p.agent.id));
     let selectedTargets: string[] = [];
+    // M3 C2-A：记录本轮路由理由，随 group.turn_state 下发（speakerId + reasonCode + reason）。
+    let cycleReason: string | null = null;
+    let cycleReasonCode: GroupRoutingReasonCode | null = null;
 
     // Step A: `@` Direct Mention Detection (bypass router)
     if (triggerContext.mentionedEveryone) {
       selectedTargets = participants.map((p) => p.agent.id);
+      cycleReason = 'Explicit @everyone/@所有人 broadcast.';
+      cycleReasonCode = 'everyone_mention';
       this.safePublish({
         event_type: 'group.routing_decision',
         workspace_id: roomChannel.workspaceId,
@@ -1431,7 +1437,8 @@ export class GroupService {
             target: GROUP_ROUTE_EVERYONE,
             confidence: 'high',
             nextSpeakerIds: selectedTargets,
-            reason: 'Explicit @everyone/@所有人 broadcast.',
+            reason: cycleReason,
+            reasonCode: cycleReasonCode,
             isLeadFallback: false,
           },
           adapterId: null,
@@ -1447,6 +1454,8 @@ export class GroupService {
         }
       }
       if (selectedTargets.length > 0) {
+        cycleReason = 'Explicit @mention routing.';
+        cycleReasonCode = 'agent_mention';
         this.safePublish({
           event_type: 'group.routing_decision',
           workspace_id: roomChannel.workspaceId,
@@ -1458,7 +1467,8 @@ export class GroupService {
               ...(selectedTargets.length === 1 ? { target: selectedTargets[0] } : {}),
               confidence: 'high',
               nextSpeakerIds: selectedTargets,
-              reason: 'Explicit @mention routing.',
+              reason: cycleReason,
+              reasonCode: cycleReasonCode,
               isLeadFallback: false,
             },
             adapterId: null,
@@ -1476,6 +1486,8 @@ export class GroupService {
       ) {
         if (enabledIdSet.has(roomChannel.defaultResponderMemberId)) {
           selectedTargets = [roomChannel.defaultResponderMemberId];
+          cycleReason = 'Configured default responder member.';
+          cycleReasonCode = 'default_responder';
           this.safePublish({
             event_type: 'group.routing_decision',
             workspace_id: roomChannel.workspaceId,
@@ -1487,7 +1499,8 @@ export class GroupService {
                 target: roomChannel.defaultResponderMemberId,
                 confidence: 'high',
                 nextSpeakerIds: selectedTargets,
-                reason: 'Configured default responder member.',
+                reason: cycleReason,
+                reasonCode: cycleReasonCode,
                 isLeadFallback: false,
               },
               adapterId: null,
@@ -1498,6 +1511,8 @@ export class GroupService {
           // Configured member unavailable -> silent Lead fallback
           const leadId = participants[0]!.agent.id;
           selectedTargets = [leadId];
+          cycleReason = 'Configured default responder unavailable; fell back to Lead.';
+          cycleReasonCode = 'default_responder_unavailable';
           this.safePublish({
             event_type: 'group.routing_decision',
             workspace_id: roomChannel.workspaceId,
@@ -1509,7 +1524,8 @@ export class GroupService {
                 target: leadId,
                 confidence: 'low',
                 nextSpeakerIds: selectedTargets,
-                reason: 'Configured default responder unavailable; fell back to Lead.',
+                reason: cycleReason,
+                reasonCode: cycleReasonCode,
                 isLeadFallback: true,
               },
               adapterId: null,
@@ -1531,6 +1547,8 @@ export class GroupService {
         if (isCancelled()) {
           return;
         }
+        cycleReason = routeResult.decision.reason;
+        cycleReasonCode = routeResult.decision.reasonCode ?? null;
         this.safePublish({
           event_type: 'group.routing_decision',
           workspace_id: roomChannel.workspaceId,
@@ -1551,8 +1569,12 @@ export class GroupService {
       return;
     }
 
-    const speakerQueue: Array<{ readonly agentId: string; readonly relayHop?: number }> =
-      selectedTargets.map((agentId) => ({ agentId }));
+    const speakerQueue: Array<{
+      readonly agentId: string;
+      readonly relayHop?: number;
+      readonly reasonCode?: GroupRoutingReasonCode;
+      readonly reason?: string;
+    }> = selectedTargets.map((agentId) => ({ agentId }));
     const initialSkillIds = triggerContext.mentionedSkillIds ?? [];
     let isFirstSpeaker = true;
     let relayHopsUsed = 0;
@@ -1574,6 +1596,9 @@ export class GroupService {
       const agentNamesById = this.buildAgentNamesMap(latestParticipants);
       const turnSkillIds = isFirstSpeaker ? initialSkillIds : [];
       isFirstSpeaker = false;
+      // M3 C2-A：这一回合的真实路由理由（接力回合用 relay_mention）。
+      const speakerReasonCode = nextSpeaker.reasonCode ?? cycleReasonCode;
+      const speakerReason = nextSpeaker.reason ?? cycleReason;
 
       let turnResult;
       try {
@@ -1610,6 +1635,9 @@ export class GroupService {
                 runId,
                 sessionId,
                 adapterId: participant.agent.adapterId,
+                speakerId: participant.agent.id,
+                reasonCode: speakerReasonCode,
+                reason: speakerReason,
               },
             });
           },
@@ -1645,6 +1673,9 @@ export class GroupService {
             sessionId: turnResult.sessionId,
             adapterId: turnResult.adapterId,
             messageId: turnResult.message.id,
+            speakerId: participant.agent.id,
+            reasonCode: speakerReasonCode,
+            reason: speakerReason,
           },
         });
 
@@ -1659,7 +1690,12 @@ export class GroupService {
               break;
             }
             relayHopsUsed += 1;
-            speakerQueue.push({ agentId: relayedId, relayHop: relayHopsUsed });
+            speakerQueue.push({
+              agentId: relayedId,
+              relayHop: relayHopsUsed,
+              reasonCode: 'relay_mention',
+              reason: `Relayed by @mention from ${participant.agent.displayName}.`,
+            });
           }
         }
       } else {
@@ -1702,6 +1738,9 @@ export class GroupService {
             adapterId: turnResult.adapterId,
             error: errorMessage,
             failureReason: turnResult.completion?.failureReason ?? 'error',
+            speakerId: participant.agent.id,
+            reasonCode: speakerReasonCode,
+            reason: speakerReason,
           },
         });
         break;

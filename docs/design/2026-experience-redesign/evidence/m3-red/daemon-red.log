@@ -1,0 +1,21 @@
+$ pnpm run build && node ../../scripts/run-tests.mjs
+$ tsc -b tsconfig.json && node --input-type=module -e "import { copyFileSync, mkdirSync } from 'node:fs'; mkdirSync('dist/drivers/core', { recursive: true }); copyFileSync('src/drivers/core/mcp-stdio-bridge.mjs', 'dist/drivers/core/mcp-stdio-bridge.mjs');"
+src/group/m3-room-contracts.test.ts(12,8): error TS2305: Module '"@agent-delegate/shared"' has no exported member 'RequirementCard'.
+src/group/m3-room-contracts.test.ts(35,40): error TS2307: Cannot find module './requirement-card-service.js' or its corresponding type declarations.
+src/group/m3-room-contracts.test.ts(210,39): error TS2339: Property 'requirementCards' does not exist on type 'SqliteRepositories'.
+src/group/m3-room-contracts.test.ts(536,69): error TS2353: Object literal may only specify known properties, and 'requirementCards' does not exist in type 'M4RouteDeps'.
+src/group/m3-room-contracts.test.ts(567,9): error TS2769: No overload matches this call.
+  Overload 1 of 2, '(block: (() => Promise<unknown>) | Promise<unknown>, message?: string | Error | undefined): Promise<void>', gave the following error.
+    Argument of type '() => void | Promise<void>' is not assignable to parameter of type '(() => Promise<unknown>) | Promise<unknown>'.
+      Type '() => void | Promise<void>' is not assignable to type '() => Promise<unknown>'.
+        Type 'void | Promise<void>' is not assignable to type 'Promise<unknown>'.
+          Type 'void' is not assignable to type 'Promise<unknown>'.
+  Overload 2 of 2, '(block: Promise<unknown> | (() => Promise<unknown>), error: AssertPredicate, message?: string | Error | undefined): Promise<void>', gave the following error.
+    Argument of type '() => void | Promise<void>' is not assignable to parameter of type 'Promise<unknown> | (() => Promise<unknown>)'.
+      Type '() => void | Promise<void>' is not assignable to type '() => Promise<unknown>'.
+        Type 'void | Promise<void>' is not assignable to type 'Promise<unknown>'.
+          Type 'void' is not assignable to type 'Promise<unknown>'.
+[ELIFECYCLE] Command failed with exit code 1.
+D:\project\agent-delegate\packages\daemon:
+[ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL] @agent-delegate/daemon@0.1.0 test: `pnpm run build && node ../../scripts/run-tests.mjs`
+Exit status 1

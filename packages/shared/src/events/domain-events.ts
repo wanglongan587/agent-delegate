@@ -4,6 +4,7 @@ import {
   ChannelMemberSchema,
   ChannelSchema,
   GroupRoutingDecisionSchema,
+  GroupRoutingReasonCodeSchema,
   MessageSchema,
 } from '../domain/channels.js';
 import {
@@ -196,6 +197,13 @@ export const GroupTurnStatePayloadSchema = z.object({
   messageId: PositiveSafeIntSchema.nullable().optional(),
   error: z.string().nullable().optional(),
   failureReason: TurnFailureReasonSchema.nullable().optional(),
+  /**
+   * M3 C2-A (07 §7「路由理由」): the speaker plus the routing reason that selected it.
+   * Additive & optional — legacy emitters without these fields stay valid.
+   */
+  speakerId: EntityIdSchema.nullable().optional(),
+  reasonCode: GroupRoutingReasonCodeSchema.nullable().optional(),
+  reason: z.string().nullable().optional(),
 });
 export type GroupTurnStatePayload = z.infer<typeof GroupTurnStatePayloadSchema>;
 

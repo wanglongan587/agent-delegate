@@ -724,6 +724,20 @@ export const V9_PLAN_HUNK_DECISIONS_VIA_BULK_MIGRATION: SqliteMigration = {
   sql: V9_PLAN_HUNK_DECISIONS_VIA_BULK_SQL,
 };
 
+// M3 C4-A：需求卡补「未决」栏（07 §4 S5 五栏之一；V1 表结构漏列）。
+export const V10_REQUIREMENT_CARD_UNRESOLVED_SQL = `
+ALTER TABLE requirement_cards ADD COLUMN unresolved_json TEXT NOT NULL DEFAULT '[]' CHECK (
+  json_valid(unresolved_json)
+  AND json_type(unresolved_json) = 'array'
+);
+`;
+
+export const V10_REQUIREMENT_CARD_UNRESOLVED_MIGRATION: SqliteMigration = {
+  version: 10,
+  name: '0010_requirement_card_unresolved',
+  sql: V10_REQUIREMENT_CARD_UNRESOLVED_SQL,
+};
+
 export const DEFAULT_MIGRATIONS: readonly SqliteMigration[] = [
   V1_INITIAL_SCHEMA_MIGRATION,
   V2_EXECUTION_PLAN_PR_FIELDS_MIGRATION,
@@ -734,6 +748,7 @@ export const DEFAULT_MIGRATIONS: readonly SqliteMigration[] = [
   V7_CHANNEL_ADAPTER_OVERRIDE_MIGRATION,
   V8_PLAN_HUNK_DECISIONS_MIGRATION,
   V9_PLAN_HUNK_DECISIONS_VIA_BULK_MIGRATION,
+  V10_REQUIREMENT_CARD_UNRESOLVED_MIGRATION,
 ];
 
 function hasSchemaMigrationsTable(store: SqliteStoreLike): boolean {

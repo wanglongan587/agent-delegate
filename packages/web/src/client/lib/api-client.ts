@@ -4,6 +4,7 @@ import type {
   AdapterId,
   AddChannelMemberRequest,
   AgentDomain,
+  AgentMemoResponse,
   ApprovePlanRequest,
   ApprovePlanResponse,
   CancelPlanRequestInput,
@@ -41,6 +42,7 @@ import type {
   GetWorkspaceFileContentQueryInput,
   GetWorkspaceFileTreeQueryInput,
   GroupRoomDetailResponse,
+  HandoffRequirementCardResponse,
   HealthResponse,
   ImportLocalSkillsResponse,
   InitPresetsResponse,
@@ -53,6 +55,7 @@ import type {
   ListPermissionsResponse,
   ListPlansQuery,
   ListPlansResponse,
+  ListRequirementCardsResponse,
   ListRosterAgentsQuery,
   ListRosterAgentsResponse,
   ListSkillsResponse,
@@ -73,6 +76,8 @@ import type {
   ReasoningEffort,
   ReassignSubtaskRequestInput,
   RemoveChannelMemberResponse,
+  RequirementCardListRole,
+  RequirementCardResponse,
   ResolvePermissionRequest,
   ResolvePermissionResponse,
   RestoreWorktreeSnapshotResponse,
@@ -94,6 +99,7 @@ import type {
   SyncWorkspaceMemoryResponse,
   ToolCallFullOutputResponse,
   TrustMode,
+  UpdateAgentMemoRequest,
   UpdateChannelMemberRequest,
   UpdateChannelRequest,
   UpdateGroupRoomRequest,
@@ -485,6 +491,21 @@ export class ApiClient {
     );
   }
 
+  getAgentMemo(id: string): Promise<AgentMemoResponse> {
+    return this.request<AgentMemoResponse>(
+      'GET',
+      `/api/roster-agents/${encodeURIComponent(id)}/memo`,
+    );
+  }
+
+  updateAgentMemo(id: string, body: UpdateAgentMemoRequest): Promise<AgentMemoResponse> {
+    return this.request<AgentMemoResponse>(
+      'PUT',
+      `/api/roster-agents/${encodeURIComponent(id)}/memo`,
+      body,
+    );
+  }
+
   // --- Skills & Presets ---
 
   listSkills(): Promise<ListSkillsResponse> {
@@ -526,6 +547,34 @@ export class ApiClient {
     return this.request<ListChannelsResponse>(
       'GET',
       `/api/workspaces/${encodeURIComponent(workspaceId)}/channels${qs}`,
+    );
+  }
+
+  // --- Requirement cards (M3 C4-A · 07 §7「需求卡」) ---
+
+  createRequirementCard(channelId: string): Promise<RequirementCardResponse> {
+    return this.request<RequirementCardResponse>(
+      'POST',
+      `/api/channels/${encodeURIComponent(channelId)}/requirement-cards`,
+      {},
+    );
+  }
+
+  listRequirementCards(
+    channelId: string,
+    role: RequirementCardListRole,
+  ): Promise<ListRequirementCardsResponse> {
+    return this.request<ListRequirementCardsResponse>(
+      'GET',
+      `/api/channels/${encodeURIComponent(channelId)}/requirement-cards?role=${role}`,
+    );
+  }
+
+  handoffRequirementCard(cardId: string): Promise<HandoffRequirementCardResponse> {
+    return this.request<HandoffRequirementCardResponse>(
+      'POST',
+      `/api/requirement-cards/${encodeURIComponent(cardId)}/handoff`,
+      {},
     );
   }
 

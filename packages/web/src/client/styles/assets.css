@@ -1,0 +1,272 @@
+/* ==========================================================================
+   M3 记忆与规则（07 §4 S6）
+   纪律：只用 token；≥13px；圆角只用 radius token；间距走 8px 栅格；
+   不使用 --sig-attend / --sig-add（本页是资产编辑，不是「需要你」）。
+   ========================================================================== */
+
+.assets-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  height: 100%;
+  padding: var(--space-6);
+  overflow-y: auto;
+}
+
+.assets-head {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 880px;
+}
+
+.assets-head h1 {
+  margin: 0;
+  font-size: var(--fs-heading);
+  color: var(--text-primary);
+}
+
+.assets-sub {
+  margin: 0;
+  font-size: var(--fs-body);
+  color: var(--text-secondary);
+}
+
+.assets-honesty {
+  margin: 0;
+  font-size: var(--fs-code);
+  color: var(--text-muted);
+}
+
+.assets-list {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 880px;
+}
+
+.assets-doc {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+.assets-doc--readonly {
+  max-width: 880px;
+}
+
+.assets-doc__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-body);
+  color: var(--text-primary);
+}
+
+.assets-doc__title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.assets-doc__body {
+  margin: 0;
+  max-height: 320px;
+  overflow: auto;
+  padding: var(--space-2);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--bg-code);
+  font-family: var(--font-mono);
+  font-size: var(--fs-code);
+  line-height: var(--lh-body);
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.assets-doc__editor {
+  width: 100%;
+  min-height: 200px;
+  padding: var(--space-2);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  font-family: var(--font-mono);
+  font-size: var(--fs-code);
+  line-height: var(--lh-body);
+  color: var(--text-primary);
+}
+
+.assets-doc__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  font-size: var(--fs-code);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.assets-doc__foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.assets-doc__saved {
+  font-size: var(--fs-code);
+  color: var(--text-secondary);
+}
+
+.assets-doc__note {
+  margin: 0;
+  font-size: var(--fs-code);
+  color: var(--text-muted);
+}
+
+.assets-doc__summary {
+  cursor: pointer;
+  font-size: var(--fs-ui);
+  color: var(--text-secondary);
+}
+
+.assets-skills {
+  display: grid;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+}
+
+.assets-skill {
+  display: flex;
+  gap: var(--space-2);
+  font-size: var(--fs-code);
+  color: var(--text-secondary);
+}
+
+.assets-skill__name {
+  color: var(--text-primary);
+}
+
+.assets-loading {
+  font-size: var(--fs-ui);
+  color: var(--text-muted);
+}
+
+.assets-error {
+  max-width: 880px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-ui);
+  color: var(--text-primary);
+}
+
+/* ── 角色工坊：信任档 radio 组 + 备忘（07 §4 S7 / M3 C7-A · C8-A） ───────────── */
+.trust-radios {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.trust-radio {
+  display: grid;
+  grid-template-columns: 20px 96px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-ui);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.trust-radio.is-on {
+  border-color: var(--text-primary);
+  color: var(--text-primary);
+}
+
+.trust-radio__name {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.trust-radio__effect {
+  overflow-wrap: anywhere;
+}
+
+.trust-radio__when {
+  font-size: var(--fs-code);
+  color: var(--text-muted);
+}
+
+.field-hint {
+  margin-top: var(--space-1);
+  font-size: var(--fs-code);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 900px) {
+  .trust-radio {
+    grid-template-columns: 20px minmax(0, 1fr);
+  }
+}
+
+/* ── 引擎卡：两条后果 chip + 额度条 + 折叠详情（07 §4 S7 / M3 C6-A） ───────── */
+.engine-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.engine-quota {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.engine-quota__bar {
+  height: 4px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+
+.engine-quota__bar i {
+  display: block;
+  height: 100%;
+  background: var(--text-muted);
+}
+
+.engine-quota__label {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--fs-code);
+  color: var(--text-muted);
+}
+
+.engine-details {
+  font-size: var(--fs-code);
+  color: var(--text-secondary);
+}
+
+.engine-details summary {
+  cursor: pointer;
+  padding: var(--space-1) 0;
+}
+
+.engine-details__list {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: var(--space-1) var(--space-2);
+  margin: var(--space-2) 0 0;
+}
+
+.engine-details__list dt {
+  color: var(--text-muted);
+}
+
+.engine-details__list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

@@ -3,14 +3,19 @@ import {
   ChannelResponseSchema,
   DeleteChannelResponseSchema,
   GroupRoomDetailResponseSchema,
+  HandoffRequirementCardResponseSchema,
   ListChannelMembersResponseSchema,
   ListChannelMessagesResponseSchema,
   ListChannelsResponseSchema,
+  ListRequirementCardsQuerySchema,
+  ListRequirementCardsResponseSchema,
   PostChannelMessageResponseSchema,
   RemoveChannelMemberResponseSchema,
+  RequirementCardResponseSchema,
 } from '@agent-delegate/shared';
 import { StateRootSecurityError } from '../config/index.js';
 import type { GroupService } from '../group/index.js';
+import type { RequirementCardService } from '../group/requirement-card-service.js';
 import { WorktreeManagerError } from '../planner/index.js';
 import { DaemonServiceError } from '../services/index.js';
 import { HttpRequestError } from './http-utils.js';
@@ -37,6 +42,8 @@ export interface M4RouteDeps {
   > &
     Partial<Pick<GroupService, 'updateChannel' | 'ensureDirectChannelWorktreeForChannel'>>;
   readonly defaultBodyMaxBytes?: number;
+  /** M3 C4-A：需求卡服务（未接线时相关路由返回 503，不假装可用）。 */
+  readonly requirementCards?: RequirementCardService;
 }
 
 const DEFAULT_M4_BODY_MAX_BYTES = 1024 * 1024; // 1 MiB
@@ -86,6 +93,17 @@ function wrapHandler(fn: (ctx: DaemonRequestContext) => Promise<void> | void): D
 
 function requireParam(ctx: DaemonRequestContext, name: string): string {
   return ctx.params[name] ?? '';
+}
+
+function requireRequirementCards(deps: M4RouteDeps): RequirementCardService {
+  if (deps.requirementCards === undefined) {
+    throw new HttpRequestError(
+      503,
+      'REQUIREMENT_CARDS_UNAVAILABLE',
+      'Requirement card service is not wired in this daemon build.',
+    );
+  }
+  return deps.requirementCards;
 }
 
 /**
@@ -246,6 +264,59 @@ export function createM4Routes(deps: M4RouteDeps): readonly DaemonRouteDefinitio
         const body = await ctx.readJsonBody<unknown>({ maxBytes: defaultMaxBytes });
         const result = await deps.groups.postMessage(requireParam(ctx, 'id'), body);
         ctx.sendJson(201, PostChannelMessageResponseSchema.parse(result));
+      }),
+    },
+
+    // Requirement cards (M3 C4-A · 07 §7「需求卡」)
+    {
+      method: 'GET',
+      path: '/api/channels/:id/requirement-cards',
+      auth: 'daemon_bearer',
+      handler: wrapHandler((ctx) => {
+        if (ctx.searchParams.getAll('role').length > 1) {
+          throw new HttpRequestError(400, 'INVALID_QUERY', 'Duplicate role query parameter.');
+        }
+        const roleParam = ctx.searchParams.get('role');
+        const parsedQuery = ListRequirementCardsQuerySchema.safeParse(
+          roleParam !== null ? { role: roleParam } : {},
+        );
+        if (!parsedQuery.success) {
+          throw new HttpRequestError(
+            400,
+            'INVALID_QUERY',
+            'Invalid role query parameter: expected "source" or "target".',
+          );
+        }
+        const cards = requireRequirementCards(deps).listByChannel(
+          requireParam(ctx, 'id'),
+          parsedQuery.data.role,
+        );
+        ctx.sendJson(200, ListRequirementCardsResponseSchema.parse({ cards }));
+      }),
+    },
+    {
+      method: 'POST',
+      path: '/api/channels/:id/requirement-cards',
+      auth: 'daemon_bearer',
+      handler: wrapHandler(async (ctx) => {
+        const body = await ctx.readJsonBody<unknown>({
+          maxBytes: defaultMaxBytes,
+          allowEmpty: true,
+        });
+        const card = requireRequirementCards(deps).createFromRoom(
+          requireParam(ctx, 'id'),
+          body ?? {},
+        );
+        ctx.sendJson(201, RequirementCardResponseSchema.parse({ card }));
+      }),
+    },
+    {
+      method: 'POST',
+      path: '/api/requirement-cards/:id/handoff',
+      auth: 'daemon_bearer',
+      handler: wrapHandler(async (ctx) => {
+        const result = await requireRequirementCards(deps).handoff(requireParam(ctx, 'id'));
+        ctx.sendJson(200, HandoffRequirementCardResponseSchema.parse(result));
       }),
     },
   ];

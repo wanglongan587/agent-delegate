@@ -242,6 +242,7 @@ function sanitizeOpenMausDecision(
       confidence: 'high',
       nextSpeakerIds: enabledMembers.map((m) => m.agent.id),
       reason: trimmedReason,
+      reasonCode: 'router_model',
       isLeadFallback: false,
     };
   }
@@ -255,6 +256,7 @@ function sanitizeOpenMausDecision(
     confidence: 'high',
     nextSpeakerIds: [target],
     reason: trimmedReason,
+    reasonCode: 'router_model',
     isLeadFallback: false,
   };
 }
@@ -844,6 +846,7 @@ export class GroupRouter {
         decision: {
           nextSpeakerIds: [],
           reason: 'No enabled members in room.',
+          reasonCode: 'no_members',
           isLeadFallback: false,
         },
         adapterId: null,
@@ -858,6 +861,7 @@ export class GroupRouter {
         confidence: 'low',
         nextSpeakerIds: [leadId],
         reason,
+        reasonCode: 'lead_fallback',
         isLeadFallback: true,
       },
       adapterId: null,
@@ -891,6 +895,7 @@ export class GroupRouter {
         decision: {
           nextSpeakerIds: [],
           reason: 'GroupRouter disposed.',
+          reasonCode: 'router_disposed',
         },
         adapterId: null,
       });
@@ -902,6 +907,7 @@ export class GroupRouter {
         decision: {
           nextSpeakerIds: [],
           reason: 'No enabled members in room.',
+          reasonCode: 'no_members',
         },
         adapterId: null,
       });
@@ -916,6 +922,7 @@ export class GroupRouter {
           confidence: 'high',
           nextSpeakerIds: [soleId],
           reason: 'Single-member group.',
+          reasonCode: 'single_member',
           isLeadFallback: false,
         },
         adapterId: null,
@@ -933,6 +940,7 @@ export class GroupRouter {
         decision: {
           nextSpeakerIds: [],
           reason: 'GroupRouter disposed.',
+          reasonCode: 'router_disposed',
         },
         adapterId: null,
       });
@@ -949,6 +957,7 @@ export class GroupRouter {
         decision: {
           nextSpeakerIds: [],
           reason: 'GroupRouter disposed.',
+          reasonCode: 'router_disposed',
         },
         adapterId: null,
       });

@@ -9,6 +9,7 @@ import {
   type TurnTimelineItem,
 } from '@agent-delegate/shared';
 import {
+  FileText,
   ArrowDown,
   ArrowRight,
   Check,
@@ -43,6 +44,15 @@ import { useSystemLogStore, type SystemLogEntry } from '../../stores/system-log-
 import type { RunStreamBuffer } from '../../stores/types.js';
 import { useWorkbenchStore } from '../../stores/workbench-store.js';
 import { RoomMembersModal } from '../modals/RoomMembersModal.js';
+import { RoomQueueBar } from '../room/RoomQueueBar.js';
+import { RoomRequirementCard, RoomUnresolvedBlock } from '../room/RoomRequirementCard.js';
+import {
+  deriveNextSpeaker,
+  deriveUnansweredMentions,
+  deriveUnresolvedLines,
+  type RoomMemberLike,
+} from '../../lib/room-model.js';
+import { useRoomCardsStore } from '../../stores/room-store.js';
 import { Badge, Button, MarkdownView } from '../ui/index.js';
 import { type ChangedFileItem, ChangedFilesStrip } from './ChangedFilesStrip.js';
 import { DelegationList } from './DelegationList.js';
@@ -504,6 +514,112 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   const queuedCount =
     activeChannel !== null ? (queuedCountByChannel[activeChannel.id] ?? 0) : 0;
   const queuedItems =
+    activeChannel !== null ? (queuedItemsByChannel[activeChannel.id] ?? []) : [];
+
+  // ── M3 圆桌（07 §4 S5）：下一位 + 理由 / 未回应 / 未决 / 需求卡 ──────────────
+  const isGroupRoom = activeChannel?.type === 'group';
+  const roomMembers: readonly RoomMemberLike[] = useMemo(() => {
+    if (!isGroupRoom) {
+      return [];
+    }
+    return members.map((member) => {
+      const agent = rosterMap.get(member.rosterAgentId);
+      return {
+        id: member.rosterAgentId,
+        displayName: agent?.displayName ?? member.rosterAgentId,
+        enabled: agent?.enabled ?? false,
+      };
+    });
+  }, [isGroupRoom, members, rosterMap]);
+
+  const [pickedAgentId, setPickedAgentId] = useState<string | null>(null);
+  const [pickOpen, setPickOpen] = useState(false);
+  const prevMessageCountRef = useRef<number>(messages.length);
+  useEffect(() => {
+    setPickedAgentId(null);
+    setPickOpen(false);
+  }, [activeChannel?.id]);
+  // 点名在消息发出后即失效（真实路由已生效），避免留下假的「已点名」状态。
+  useEffect(() => {
+    if (messages.length !== prevMessageCountRef.current) {
+      prevMessageCountRef.current = messages.length;
+      setPickedAgentId(null);
+    }
+  }, [messages.length]);
+
+  const roomUnanswered = useMemo(
+    () => (isGroupRoom ? deriveUnansweredMentions(roomMembers, messages) : []),
+    [isGroupRoom, roomMembers, messages],
+  );
+  const unansweredByMessageId = useMemo(() => {
+    const map = new Map<number, string[]>();
+    for (const item of roomUnanswered) {
+      const list = map.get(item.messageId) ?? [];
+      list.push(`点名了${item.targetName}，${item.targetName}此后还没有发言`);
+      map.set(item.messageId, list);
+    }
+    return map;
+  }, [roomUnanswered]);
+  const unresolvedLines = useMemo(() => deriveUnresolvedLines(roomUnanswered), [roomUnanswered]);
+  const nextSpeaker = useMemo(
+    () =>
+      isGroupRoom
+        ? deriveNextSpeaker({ members: roomMembers, messages, pickedAgentId })
+        : null,
+    [isGroupRoom, roomMembers, messages, pickedAgentId],
+  );
+
+  const cardsByChannelId = useRoomCardsStore((s) => s.cardsByChannelId);
+  const cardsErrorByChannelId = useRoomCardsStore((s) => s.errorByChannelId);
+  const creatingCardByChannelId = useRoomCardsStore((s) => s.creatingByChannelId);
+  const handingOffCardId = useRoomCardsStore((s) => s.handingOffCardId);
+  const loadRoomCards = useRoomCardsStore((s) => s.loadCards);
+  const createRoomCard = useRoomCardsStore((s) => s.createCard);
+  const handoffRoomCard = useRoomCardsStore((s) => s.handoffCard);
+
+  const activeChannelId = activeChannel?.id ?? null;
+  const activeChannelType = activeChannel?.type ?? null;
+  // 规划频道只有在真的收到过「转交卡」载体消息时才去查卡；否则不发多余请求。
+  const hasHandoffCardMessage = useMemo(
+    () => allMessages.some((m) => m.metadata.requirementCardId !== undefined),
+    [allMessages],
+  );
+  useEffect(() => {
+    if (activeChannelId === null || activeChannelType === null) {
+      return;
+    }
+    if (activeChannelType === 'planner' && !hasHandoffCardMessage) {
+      return;
+    }
+    void loadRoomCards(activeChannelId, activeChannelType === 'group' ? 'source' : 'target');
+  }, [activeChannelId, activeChannelType, hasHandoffCardMessage, loadRoomCards]);
+
+  const channelCards = activeChannelId !== null ? (cardsByChannelId[activeChannelId] ?? []) : [];
+  const latestRoomCard =
+    activeChannelType === 'group' && channelCards.length > 0
+      ? channelCards[channelCards.length - 1]!
+      : null;
+  const latestHandoffCard =
+    activeChannelType === 'planner' && channelCards.length > 0
+      ? channelCards[channelCards.length - 1]!
+      : null;
+  const cardError = activeChannelId !== null ? (cardsErrorByChannelId[activeChannelId] ?? null) : null;
+  const creatingCard = activeChannelId !== null ? (creatingCardByChannelId[activeChannelId] ?? false) : false;
+
+  function handlePickAgent(agentId: string): void {
+    const member = roomMembers.find((m) => m.id === agentId);
+    if (member === undefined || activeChannel === null) {
+      return;
+    }
+    setPickedAgentId(agentId);
+    setPickOpen(false);
+    const token = member.displayName.includes(' ')
+      ? `@"${member.displayName}" `
+      : `@${member.displayName} `;
+    handleChangeChannelDraft(`${token}${activeChannelDraft}`);
+    composerRef.current?.focus();
+  }
+
     activeChannel !== null ? (queuedItemsByChannel[activeChannel.id] ?? []) : [];
 
   const { channelLiveStreams, runningChannelStreamCount, activeSubtaskStreamCount } = useMemo(() => {
@@ -1217,8 +1333,15 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   const isGroupChannel = activeChannel.type === 'group';
 
   function renderUserBubble(msg: Message): ReactElement {
+    const unansweredNotes = unansweredByMessageId.get(msg.id);
     return (
       <article key={msg.id} className={resolveSenderClass('user')}>
+        {unansweredNotes !== undefined ? (
+          <div className="room-unanswered">
+            <span className="chip">未回应</span>
+            <span className="room-unanswered__note">{unansweredNotes.join('；')}</span>
+          </div>
+        ) : null}
         <div className="turn-body">
           <MarkdownView
             content={msg.content}
@@ -1249,14 +1372,6 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     (activePlannerPlan.status === 'ready_to_merge' ||
       (typeof activePlannerPlan.prUrl === 'string' && activePlannerPlan.prUrl.length > 0));
 
-  const groupStrategyLabel =
-    activeChannel.type === 'group'
-      ? activeChannel.defaultResponderMode === 'member' &&
-        activeChannel.defaultResponderMemberId != null
-        ? (rosterMap.get(activeChannel.defaultResponderMemberId)?.displayName ?? '指定成员')
-        : 'Auto'
-      : null;
-
   return (
     <main
       id="center-pane"
@@ -1279,11 +1394,24 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
 
         <div className="center-header-actions">
           {activeChannel.type === 'group' ? (
-            <Button size="sm" onClick={() => setMembersModalOpen(true)}>
-              <Users size={14} strokeWidth={1.5} />
-              <span>成员 ({members.length})</span>
-              {groupStrategyLabel ? <Badge>{groupStrategyLabel}</Badge> : null}
-            </Button>
+            <>
+              <Button
+                size="sm"
+                id="room-req-create"
+                loading={creatingCard}
+                onClick={() => {
+                  void createRoomCard(activeChannel.id);
+                }}
+              >
+                <FileText size={14} strokeWidth={1.5} />
+                <span>收敛提炼</span>
+              </Button>
+              {/* A2（07 §8.4）：Auto 胶囊移除；默认回复策略收进成员管理弹窗。 */}
+              <Button size="sm" onClick={() => setMembersModalOpen(true)}>
+                <Users size={14} strokeWidth={1.5} />
+                <span>成员 ({members.length})</span>
+              </Button>
+            </>
           ) : null}
           <Button
             id="btn-toggle-system-log"
@@ -1309,6 +1437,22 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
           </Button>
         </div>
       </div>
+
+      {isGroupChannel ? (
+        <RoomQueueBar
+          next={nextSpeaker}
+          membersLoading={channelMembers[activeChannel.id] === undefined}
+          members={roomMembers}
+          pickedAgentId={pickedAgentId}
+          pickOpen={pickOpen}
+          onTogglePick={() => setPickOpen((open) => !open)}
+          onPick={handlePickAgent}
+          onCancelPick={() => {
+            setPickOpen(false);
+            setPickedAgentId(null);
+          }}
+        />
+      ) : null}
 
       {activeChannel.type === 'planner' && runningSubtasksCount > 0 ? (
         <div className="stream-subbar" role="status" aria-label="子任务执行状态">
@@ -1409,8 +1553,22 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
               />
             ) : null}
 
+            {latestHandoffCard !== null ? (
+              <RoomRequirementCard
+                card={latestHandoffCard}
+                variant="handoff"
+                onBackToRoom={() => {
+                  void selectChannel(latestHandoffCard.sourceGroupRoomId);
+                }}
+              />
+            ) : null}
+
             {messages.map((msg, msgIndex) => {
               if (steeredInlineMessageIds.has(msg.id)) {
+                return null;
+              }
+              // 转交卡由上面的交接单渲染；这条消息是它的载体，不再重复渲染正文。
+              if (msg.metadata.requirementCardId !== undefined) {
                 return null;
               }
               if (msg.senderType === 'user') {
@@ -1494,6 +1652,15 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                     <div className="turn-header turn-header--group">
                       <span className="turn-author">
                         {agent?.displayName ?? msg.senderAgentId ?? '智能体'}
+                      </span>
+                    </div>
+                  ) : null}
+
+                  {unansweredByMessageId.has(msg.id) ? (
+                    <div className="room-unanswered">
+                      <span className="chip">未回应</span>
+                      <span className="room-unanswered__note">
+                        {unansweredByMessageId.get(msg.id)!.join('；')}
                       </span>
                     </div>
                   ) : null}
@@ -1959,6 +2126,30 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                 </section>
               );
             })}
+
+            {isGroupChannel ? (
+              <>
+                <RoomUnresolvedBlock lines={unresolvedLines} />
+                {cardError !== null ? (
+                  <div className="room-card__note" role="alert" id="room-card-error">
+                    {cardError}
+                  </div>
+                ) : null}
+                {latestRoomCard !== null ? (
+                  <RoomRequirementCard
+                    card={latestRoomCard}
+                    variant="room"
+                    busy={handingOffCardId === latestRoomCard.id}
+                    onHandoff={() => {
+                      void handoffRoomCard(latestRoomCard.id);
+                    }}
+                    onOpenTargetChannel={(channelId) => {
+                      void selectChannel(channelId);
+                    }}
+                  />
+                ) : null}
+              </>
+            ) : null}
 
             {queuedCount > 0 ? (
               <div className="rfc-strip" role="status" aria-label="排队消息状态">

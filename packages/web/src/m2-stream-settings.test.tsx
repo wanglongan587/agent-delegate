@@ -1345,7 +1345,7 @@ describe('M2 Stream & Settings Components', () => {
     }
   });
 
-  it('RosterView handles cold adapter default efforts, supportedEfforts filtering when loaded, 5-field form, and zero Sandbox wording', async () => {
+  it('RosterView handles cold adapter default efforts, supportedEfforts filtering when loaded, M3 trust radios + memo field, and zero English Sandbox wording', async () => {
     const api = new ApiClient({
       baseUrl: 'http://127.0.0.1:4123',
       getToken: () => 'tok_m2',
@@ -1361,8 +1361,18 @@ describe('M2 Stream & Settings Components', () => {
     const dom = await createDomCtx();
     try {
       await dom.render(createElement(RosterView));
-      assert.equal((dom.container.textContent ?? '').includes('沙箱'), false);
-      assert.equal(dom.container.querySelector('#roster-memo-input'), null);
+      // M3 C7-A（07 §4 S7）：信任档 radio 组只出现后端真实的三档，且不出现英文 Sandbox 措辞。
+      const trustRadios = Array.from(dom.container.querySelectorAll('.trust-radio')).map((el) =>
+        (el.textContent ?? '').replace(/\s+/g, ' ').trim(),
+      );
+      assert.equal(trustRadios.length, 3);
+      assert.ok(trustRadios.some((t) => t.includes('严格')));
+      assert.ok(trustRadios.some((t) => t.includes('沙箱内放行')));
+      assert.ok(trustRadios.some((t) => t.includes('完全信任')));
+      assert.equal((dom.container.textContent ?? '').includes('Sandbox'), false);
+      // M3 C8-A（07 §4 S7）：人设与备忘拆成两个字段（备忘契约早已存在）。
+      assert.ok(dom.container.querySelector('#roster-memo-input') !== null);
+      assert.ok(dom.container.querySelector('#roster-prompt-input') !== null);
 
       const getEffortValues = (): string[] =>
         Array.from(

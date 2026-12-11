@@ -4,6 +4,7 @@ export * from './permissions.js';
 export * from './workspaces.js';
 export * from './roster.js';
 export * from './channels.js';
+export * from './requirement-cards.js';
 export * from './plans.js';
 export * from './v4-runtime.js';
 export * from './v4-diff.js';

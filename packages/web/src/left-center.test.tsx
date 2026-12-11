@@ -1204,7 +1204,9 @@ describe('CenterStream message stream, approval cards & composer', () => {
       assert.match(text, /Partial live stream delta\.\.\./);
       assert.match(text, /需要权限审批：bash/);
       assert.match(text, /成员 \(1\)/);
-      assert.match(text, /Auto/);
+      // M3 A2（07 §8.4）：Auto 胶囊移除，默认回复策略收进成员管理弹窗。
+      const centerHeaderText = dom.container.querySelector('#center-header')?.textContent ?? '';
+      assert.equal(/Auto/.test(centerHeaderText), false, centerHeaderText);
 
       // Removed legacy RFC/director controls must be absent
       assert.equal(dom.container.querySelector('[aria-label="评审室模式"]'), null);

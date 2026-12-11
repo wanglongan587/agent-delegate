@@ -25,8 +25,8 @@ describe('channel session adapter override', () => {
 
       // Apply all migrations to an already populated legacy database, exactly as startup migration does.
       store.runMigrations(DEFAULT_MIGRATIONS);
-      // M1：V8 plan_hunk_decisions + V9 via_bulk 追加后最新迁移版本为 9。
-      assert.equal(store.listAppliedMigrations().at(-1)?.version, 9);
+      // M1：V8 plan_hunk_decisions + V9 via_bulk；M3：V10 requirement_cards.unresolved_json。
+      assert.equal(store.listAppliedMigrations().at(-1)?.version, 10);
       assert.equal(store.repos.channels.findById('ch_legacy')?.sessionAdapterOverride, null);
 
       const planner = store.repos.channels.create({

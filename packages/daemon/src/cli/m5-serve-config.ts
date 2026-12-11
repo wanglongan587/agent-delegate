@@ -23,6 +23,7 @@ import { PiDriver } from '../drivers/pi/index.js';
 import { DriverRunService } from '../server/driver-run-service.js';
 import { createM3Routes } from '../server/m3-routes.js';
 import { createM4Routes } from '../server/m4-routes.js';
+import { RequirementCardService } from '../group/requirement-card-service.js';
 import { createM5PlanRoutes } from '../server/m5-plan-routes.js';
 import { createM5Routes } from '../server/m5-routes.js';
 import { createV4DiffRoutes } from '../server/v4-diff-routes.js';
@@ -1154,7 +1155,16 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
   })) {
     ctx.server.registerRoute(route);
   }
-  for (const route of createM4Routes({ groups })) {
+  const requirementCards = new RequirementCardService({
+    requirementCardsRepo: ctx.store.repos.requirementCards,
+    channelsRepo: ctx.store.repos.channels,
+    channelMembersRepo: ctx.store.repos.channelMembers,
+    messagesRepo: ctx.store.repos.messages,
+    rosterAgentsRepo: ctx.store.repos.rosterAgents,
+    groups,
+    isStoreOpen: () => ctx.store.isOpen,
+  });
+  for (const route of createM4Routes({ groups, requirementCards })) {
     ctx.server.registerRoute(route);
   }
   for (const route of createM5PlanRoutes({ plans })) {

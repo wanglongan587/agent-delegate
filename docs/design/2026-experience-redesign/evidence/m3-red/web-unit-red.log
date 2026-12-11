@@ -1,0 +1,12 @@
+$ pnpm run build && node ../../scripts/run-tests.mjs
+$ tsc -b tsconfig.json && tsc -b tsconfig.client.json && tsc -b tsconfig.test.json && node scripts/build-client.mjs
+src/m3-room-model.test.ts(12,8): error TS2307: Cannot find module './client/lib/room-model.js' or its corresponding type declarations.
+src/m3-room-model.test.ts(16,8): error TS2307: Cannot find module './client/lib/engine-consequences.js' or its corresponding type declarations.
+src/m3-room-model.test.ts(78,23): error TS7006: Parameter 'u' implicitly has an 'any' type.
+src/m3-room-model.test.ts(195,17): error TS18046: 'word' is of type 'unknown'.
+src/m3-room-model.test.ts(196,18): error TS18046: 'word' is of type 'unknown'.
+src/m3-room-model.test.ts(239,27): error TS7006: Parameter 'l' implicitly has an 'any' type.
+[ELIFECYCLE] Command failed with exit code 1.
+D:\project\agent-delegate\packages\web:
+[ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL] @agent-delegate/web@0.1.0 test: `pnpm run build && node ../../scripts/run-tests.mjs`
+Exit status 1
