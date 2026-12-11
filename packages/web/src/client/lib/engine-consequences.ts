@@ -40,7 +40,7 @@ export function engineConsequenceDetailLines(
   const lines: string[] = [];
   if (capabilities.interactiveApproval) {
     lines.push('严格档：每个工具都要你批准');
-    lines.push('沙箱内放行：工作区内的读写直接放行；工作区之外、敏感文件、OpenCode 外部目录会停下来问你');
+    lines.push('工作区内放行：工作区内的读写直接放行；工作区之外、敏感文件、OpenCode 外部目录会停下来问你');
     lines.push('完全信任：除硬性禁止项（.git 元数据、守护进程令牌、歧义路径）外全部放行');
   } else {
     lines.push('该引擎以隔离模式启动（不挂载权限服务），没有执行前权限裁决');

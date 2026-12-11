@@ -502,7 +502,8 @@ async function main() {
       prompt: document.querySelector('#roster-prompt-input') !== null,
     }));
     check('角色工坊 · 信任档 radio 组为三档（后端真实档位）', rosterUi.radios.length === 3, JSON.stringify(rosterUi.radios));
-    check('角色工坊 · 每档带名称 + 后果 + 适用场景', rosterUi.radios.every((r) => /严格|沙箱内放行|完全信任/.test(r)) && rosterUi.radios.some((r) => /工作区之外/.test(r)), JSON.stringify(rosterUi.radios));
+    check('角色工坊 · 每档带名称 + 后果 + 适用场景', rosterUi.radios.every((r) => /严格|工作区内放行|完全信任/.test(r)) && rosterUi.radios.some((r) => /工作区之外/.test(r)), JSON.stringify(rosterUi.radios));
+    check('角色工坊 · 不出现「沙箱 / Sandbox」措辞（基线红线）', !rosterUi.radios.some((r) => /沙箱|Sandbox/.test(r)), JSON.stringify(rosterUi.radios));
     check('角色工坊 · 不画「只读」档（不是角色档位）', !rosterUi.radios.some((r) => r.includes('只读')), JSON.stringify(rosterUi.radios));
     check('角色工坊 · 人设与备忘拆成两个字段', rosterUi.prompt && rosterUi.memo, JSON.stringify(rosterUi));
 

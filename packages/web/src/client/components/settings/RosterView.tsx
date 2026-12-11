@@ -25,7 +25,7 @@ const TRUST_MODE_SPECS: Readonly<
     when: '评审、调研',
   },
   sandbox_smart: {
-    label: '沙箱内放行',
+    label: '工作区内放行',
     effect: '工作区内的读写直接放行；工作区之外、敏感文件、OpenCode 外部目录会停下来问你',
     when: '默认档',
   },

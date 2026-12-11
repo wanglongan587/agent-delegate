@@ -418,7 +418,12 @@ async function runBrowserSmoke() {
 
     const membersTrigger = page.locator('#center-header button', { hasText: /成员 \(2\)/ });
     await membersTrigger.waitFor({ state: 'visible', timeout: 10_000 });
-    await page.locator('#center-header').getByText('Auto', { exact: true }).waitFor({ state: 'visible', timeout: 10_000 });
+    // M3 A2（07 §8.4）：头部 Auto 胶囊移除，默认回复策略收进成员管理弹窗。
+    assert.equal(
+      ((await page.locator('#center-header').textContent()) ?? '').includes('Auto'),
+      false,
+      'group header must NOT render the Auto capsule (M3 A2)',
+    );
 
     // Open RoomMembersModal -> verify Auto/member & Lead badge
     await membersTrigger.click();

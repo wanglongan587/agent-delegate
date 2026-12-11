@@ -1367,9 +1367,11 @@ describe('M2 Stream & Settings Components', () => {
       );
       assert.equal(trustRadios.length, 3);
       assert.ok(trustRadios.some((t) => t.includes('严格')));
-      assert.ok(trustRadios.some((t) => t.includes('沙箱内放行')));
+      assert.ok(trustRadios.some((t) => t.includes('工作区内放行')));
       assert.ok(trustRadios.some((t) => t.includes('完全信任')));
+      // 基线红线：产品 UI 不出现「沙箱 / Sandbox」措辞（M3 信任档标签用「工作区内放行」）。
       assert.equal((dom.container.textContent ?? '').includes('Sandbox'), false);
+      assert.equal((dom.container.textContent ?? '').includes('沙箱'), false);
       // M3 C8-A（07 §4 S7）：人设与备忘拆成两个字段（备忘契约早已存在）。
       assert.ok(dom.container.querySelector('#roster-memo-input') !== null);
       assert.ok(dom.container.querySelector('#roster-prompt-input') !== null);
