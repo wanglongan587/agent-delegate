@@ -259,3 +259,104 @@ daemon 829 pass/0 fail/2 skip（二轮仅 web 改动）。**P2 全部清零**；
 M1 收尾标准达成：功能零回归（28 保留无标红）、五道 gate + 回执 + 三态 + 失败态 + 子任务抽屉落地、变异验证、独立复核问题清零。
 
 **owner 裁决点闭环**：待批准计划卡保留「全宽审阅」入口（方案 A），已确认。进入后如实「待你批准」、只读、不暴露放弃按钮、合入被 gate 拦。见 M1-PR.md §九。
+
+---
+
+## 九、M2 收件箱与在场核销（feat/m2-inbox-presence）
+
+> 依据 07 §2 落地页规则 / §3.3 在场标记 / §4 S1 收件箱 · S8 真首启 / §5.2 在场三态 / §5.5 状态词典 /
+> §6 失败态 / §8.1 §8.2 §8.4 / §11.1 #9 #12 #13 #14 #15 #20 #21；裁决见 `M2-WORKNOTES.md §5`（owner：全部按推荐）。
+> 证据：`evidence/m2-green10/`（98/98，最终冻结）+ `m2-red/` + `m2-mutation-a/b/c/` + `m2-unit-all.log` + `m2-wave2.log` +
+> `m2-e2e-tier.log` / `m2-e2e-tier4-retry.log` + `m2-browser-smoke.log` + `m2-executor-recovery.log` + `m2-resilience.log`。
+> 全量：shared 65/65 · desktop 4/4 · web 176/176 · daemon 829 pass/0 fail/2 skip · tests/e2e 275/276（T4-12 整套并发 flaky，
+> 单独重跑 12/12；daemon/CLI-only，与 M2 纯前端改动无关）· e2e-wave2 16/18（2 = 基线 P1）·
+> browser-smoke / executor-recovery / resilience gate 全 PASS · M2 E2E pageerror=0、console.error=0。
+
+### 9.1 M2 涉及保留项逐项核销（28 项）
+
+| # | 保留项 | M2 状态 | 覆盖测试 / 证据 |
+| :-- | :-- | :-- | :-- |
+| K1 | Codex-calm 排版纪律（≥13px / 零 emoji / lucide / 无渐变） | ✅ 新增 UI 全部 ≥13px（E2E 计算样式断言）、lucide、零 emoji、零渐变 | `m2-green10` 字阶断言（真首启 + 收件箱） |
+| K2 | 文件引用预览 + 行定位 + 外部编辑器 | 🔒 未触碰 | workbench.test.tsx / file-workbench-e2e |
+| K3 | 回合工具聚合行 | 🔒 未触碰 | browser-smoke PASS |
+| K4 | 限流卡 + 「使用 OpenCode 重试」热接力 | 🔒 未触碰（收件箱不复制该机制） | executor-recovery PASS（4 checks） |
+| K5 | 侧栏子任务树 | 🔒 未触碰（侧栏仅新增收件箱入口与在场标记） | left-center.test.tsx ✅ |
+| K6 | 权限三选一 | 🔧 三选一保留；**主按钮由「本会话允许」改为「仅允许本次」**（07 §4 S1 / §11.2 #18，D6） | `m2-green10`「权限卡 · 主按钮唯一且为仅允许本次」；变异 C 反证 |
+| K7 / A10 | 计划自动批准开关 | 🔒 未触碰 | w2-06 ✅ |
+| K8 / A11 | 脏树快照基线 | 🔒 未触碰（收件箱批准走 plan-store，409 DIRTY_WORKING_TREE 如实提示并指向线程计划卡） | stores.test.ts ✅ |
+| K9 | 双层 worktree 与 GC | 🔒 未触碰 | w2-09 ✅ |
+| K10 | 明暗双主题 + 全部后端契约 | ✅ 零后端改动（仅读取既有端点）；sig token 沿用 M1 | `m2-unit-all.log`（daemon 829 pass） |
+| A1 | 置顶 / 重命名 / 删除对话 | 🔒 未触碰（侧栏行结构保留） | left-center.test.tsx ✅；browser-smoke PASS |
+| A2 | 群成员管理 + 默认回复策略 | 🔒 未触碰 | browser-smoke（RoomMembersModal + @所有人）✅ |
+| A3 | 子任务暂停/续跑/换人抽屉（红线） | ✅ 越界卡「看这个文件」与冲突/失败行动复用子任务抽屉入口（`openSubtaskDrawer`），抽屉逻辑零改动 | m1-green10 + `m2-green10` |
+| A4 | 角色工坊 CRUD | 🔒 未触碰 | browser-smoke（5-field RosterView）✅ |
+| A5 | 自由空间 / folder 模式 + 去 Git 化词汇（红线） | ✅ 真首启新增「新建自由空间」次级路径（virtual），folder 词汇映射零改动 | `m2-green10`「自由空间发现清单」×2；workbench.test.tsx folder vocab ✅ |
+| A6 | 多工作空间 | 🔒 未触碰（收件箱跨工作区聚合，不改侧栏工作区树） | left-center.test.tsx ✅ |
+| A7 | 撤销还原 + 角色作用域 | 🔒 未触碰 | m3-diff-worktree.test.tsx ✅ |
+| A8 | 引擎重新扫描 / 刷新运行态 | 🔒 未触碰 | browser-smoke ✅ |
+| A9 | 空线程 starter prompts | ✅ 保留并被首启意图落点复用（空线程/空圆桌渲染 starter，不崩溃） | `m2-green10`「意图落到新建空线程/空圆桌」；变异 B 反证 |
+| A13 | 取消计划 + 工作树回收（红线） | ✅ 收件箱计划卡「取消计划」带后果确认（`cancelPlan(cleanupWorktrees:true)`）；放弃交付复用 M1 回执 | w2-03 ✅；`m2-green10` 冲突卡三行动 |
+| A14 | 消息悬浮复制栏 + 代码块复制（红线） | 🔒 未触碰 | m0-green ✅；browser-smoke ✅ |
+| A15 | 思考折叠头（红线） | 🔒 未触碰 | browser-smoke ✅ |
+| A16 | 引擎恢复横幅（红线） | 🔒 未触碰 | engine-availability.test.ts ✅；executor-recovery PASS |
+| A17 | 完整文件树 + 快速搜索（红线） | 🔒 未触碰（收件箱不渲染文件树） | file-workbench-e2e ✅ |
+| A18 | 窄屏「对话\|变更」切换 | 🔒 未触碰 | `m2-green10` 900 档「舞台占满宽」✅ |
+
+**M2 结论：28 项保留无一项标红。** 🔧 项仅 K6（主按钮语义，设计 mandated，三选一保留）与 A5（首启新增自由空间入口）；
+其余 🔒 由全量测试 + browser-smoke / executor-recovery / resilience 确认无回归。
+
+### 9.2 M2 移除/降级项核销（理由沿用 07 §8.2）
+
+| # | 移除项 | 理由（07 原文摘要） | M2 处置 / 测试调整 |
+| :-- | :-- | :-- | :-- |
+| 8 | 状态枚举上屏 | P5 | ✅ 收件箱/首启/在场全部走 `status-dict` 与 kind 注册表的中文词；E2E DOM 白名单 lint（收件箱 / 真首启 / 权限卡） |
+| 14 | 系统日志浮层 | R2 M6：遮挡内容 → 停靠面板 | 🔒 M0 已完成；M2 未新增浮层 |
+| 19 | 侧栏常驻「新建对话」 | 与收件箱新对话、⌘N 重复 | ⏸ **部分**：收件箱头部已提供「新对话 / 新圆桌」入口；侧栏常驻按钮留 M4（避免破坏既有创建流断言） |
+| 20 | 主区空态第二处引擎状态行 | 与侧栏重复且格式不一 | ⏸ M4（真首启首屏已无引擎数；壳层空态行未动） |
+| 1–7、9–13、15–18、21 | 其余移除项 | 见 07 §8.2 | ⏸ M1 已核销或属 M3/M4；M2 未新增任何被移除形态（无指挥台/侧聊/调性/资产中心/外部会话库/浮层日志/信任档 select/裸 hex） |
+
+### 9.3 M2 契约（零后端改动）
+
+- REST / WS / MCP **零改动**；M2 只读取既有端点（`/api/permissions` 全状态、`/api/plans`（按工作区）、`/api/plans/:id`、`/diff`、`/review`、
+  `/api/workspaces/:id/channels`、`/api/events` 尾部、`/api/driver-runs/:runId`），动作全部走既有写契约。
+- 契约缺口按裁决诚实处理（不上屏）：计划需修订（D1）、`stalled/currentAction/elapsed`（D2，改用真实推导）、
+  pi `autoAllowed`（D3，改用真实 `outOfScopePaths`）、权限策略原因（D4）、系统通知（D5）、计划期重叠检测（不上屏）。
+
+### 9.4 M2 测试调整清单（旧断言变更，逐条引用）
+
+| 文件 | 变更 | 依据 |
+| :-- | :-- | :-- |
+| `tests/e2e-wave2/browser-smoke.mjs` | 全新守护进程先等真首启出现（断言无侧栏），再走「先进入工作台」出口回到壳层 | 07 §4 S8 / §11.2 #21（真首启无侧栏/无仓库/无引擎数） |
+| `tests/e2e-wave2/executor-recovery.mjs` | 冷启动块改为「加载完成后进入真首启（无侧栏、无导入对话框）」；导入改走首启粘贴路径 + 「先进入工作台」 | 07 §4 S8（首启导入入口）+ 冷启动竞态语义保留 |
+| `packages/web/src/client/components/stream/CenterEditorialStream.tsx` | 线程权限卡主按钮由「本会话允许」改为「仅允许本次」（三选一保留） | 07 §4 S1 / §11.2 #18（D6） |
+| `tests/e2e-wave2/m1-review-bench.mjs` | 全新守护进程先等真首启，导入改走首启粘贴路径（后续选择器同构） | 07 §4 S8（真首启无侧栏） |
+| `tests/e2e-wave2/m2-inbox-presence.mjs`（新） | M2 验收 E2E（99 断言，四档视口） | 07 §11.1 #9 #12 #13 #14 #15 #20 #21 + M2 完成定义 |
+| `packages/web/src/inbox-model.test.ts`（新） | 纯推导单测（33 断言，含 20 分钟阈值边界与注入 `now`） | 07 §6 / §5.2 / §11.1 #12 |
+
+### 9.5 M2 验收证据索引（只增不改）
+
+| 目录 / 文件 | 内容 |
+| :-- | :-- |
+| `evidence/m2-red/` | 单元红（模块不存在）+ E2E 红（M1 构建首条断言红，detail 含旧壳「4/4 引擎可用」） |
+| `evidence/m2-green11/` + `m2-green11-runner.log` | **最终冻结绿（复核修复后）**：99/99 + 四档视口截图 + 关键态截图 + `ASSERTIONS.json` + `network-log.txt` |
+| `evidence/m2-m1-regression/` + `-runner.log` | M1 E2E 回归 **145/145**（verify 标签同源改动 + 真首启导入路径调整后） |
+| `evidence/m2-green` … `m2-green9` | 调试迭代（append-only 保留） |
+| `evidence/m2-mutation-a/b/c/` | 三处变异变红原文 + `mutation.diff`（守卫拒绝收件箱 / 空 transcript 崩溃 / 合入按钮可点） |
+| `evidence/m2-unit-all.log` | 全量单测（shared/desktop/web/daemon） |
+| `evidence/m2-e2e-tier.log` + `m2-e2e-tier4-retry.log` | tests/e2e 275/276 + tier4 单独重跑 12/12 |
+| `evidence/m2-wave2.log` | e2e-wave2 16/18（2 = 基线 P1） |
+| `evidence/m2-browser-smoke.log` / `m2-executor-recovery.log` / `m2-resilience.log` | 冒烟 / 执行韧性 / resilience gate 全 PASS |
+
+### 9.6 M2 独立复核（reviewer 只读 → 修复 → 结论）
+
+首轮 reviewer（subagent 只读）：**未发现「声称改了但没改」**；4 条 P2 + 6 条 P3。逐条处置见 `M2-WORKNOTES.md §7.8`。
+关键修复：① 收件箱交付卡补 M1 同款空-diff 有界重试（不再闪现 `+0 −0`）；② 越界卡只在「该 run 仍为最新 + 子任务仍失败」时上卡
+（续跑成功 / 已取消后不说假话）；③ E2E 增加「全宽审阅与收件箱卡同一组 +N −M」断言并重拍截图；④ 验证摘要同源改为
+「尚未运行验证命令 / 验证通过 / N 个失败」（收件箱 + 线程两处）；⑤ 「为什么被拦」支持工作区内绝对路径还原；⑥ 简报措辞降级；
+⑦ 事件窗口提到 5000；⑧ 四档几何断言扩展到「正在跑」条与简报；⑨ 「本次共叫你 N 次」E2E 改为按 API 实算值断言。
+
+修复后：**M2 E2E 99/99**（`m2-green11`）· **M1 E2E 145/145**（`m2-m1-regression`）· web **182/182** · 全量单测与
+browser-smoke / executor-recovery / resilience gate 保持绿。**P2 全部清零**；P3 除「按 run 维度查询活跃 run」（需 M5 契约）外全部修复或登记。
+
+**M2 收尾标准达成**：功能零回归（28 项保留无标红）、收件箱就地完成 + 在场三态 + 正在跑单行条 + 简报 + 真首启落地、
+三处变异验证、独立复核问题清零、四档截图走查、全量测试绿 + console/pageerror=0。

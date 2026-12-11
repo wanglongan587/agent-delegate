@@ -1,0 +1,12 @@
+--- /tmp/ces.orig.tsx	2026-12-11 10:48:25.307380200 +0800
++++ packages/web/src/client/components/stream/CenterEditorialStream.tsx	2026-12-11 10:48:25.342547000 +0800
+@@ -1243,6 +1243,9 @@
+     );
+   }
+ 
++  // MUTATION B（故意改坏）：把空 transcript 崩溃加回（假设最后一条消息一定存在）
++  const lastMessageIdForScroll = messages[messages.length - 1]!.id;
++
+   const showReadyToMergeBanner =
+     activeChannel.type === 'planner' &&
+     activePlannerPlan !== null &&

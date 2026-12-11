@@ -164,3 +164,123 @@
 
 未写任何生产代码 / 测试 / 截图；未触碰 `IMPLEMENTATION-LEDGER.md`（M2 列待裁决后随实现一起核销）；
 未创建任何证据目录（避免在裁决前产生需要冻结的证据）。
+
+---
+
+## 7. 执行记录（裁决后追加；本节为实现期记录）
+
+> 裁决：owner 回复「全部按照推荐」= D1 A / D2 A / D3 A / D4 A / D5 A / D6 改。
+> 分支：`feat/m2-inbox-presence`；提交：侦察 `eda121d` → 实现 `dbf3d2e` → 测试 `26c8915` → 文档/证据（本提交）。
+
+### 7.1 落点（文件级）
+
+| 能力 | 落点 |
+| :-- | :-- |
+| kind 注册表（承诺枚举 === kind 集合） | `client/lib/inbox-kinds.ts`（6 类：permission / plan / delivery / conflict / stalled / escape） |
+| 纯推导（卡 / 排序 / 在场三态 / 正在跑 / 简报 / 20 分钟阈值） | `client/lib/inbox-model.ts`（+ `src/inbox-model.test.ts` 33 断言） |
+| 数据层（跨工作区拉真实状态 + 就地完成动作 + 离开时长） | `client/stores/inbox-store.ts` |
+| 收件箱 surface | `client/components/inbox/{InboxView,InboxCardView,SteerInline}.tsx` |
+| 在场标记三态 | `client/components/ui/PresenceMark.tsx` + `styles/inbox.css`（`.mark--run/--done/--idle`；`.mark--attend` 沿用 M1） |
+| 真首启 | `client/components/firstrun/FirstRunView.tsx` + `App.tsx`（`firstRunActive` 早于壳层渲染） |
+| 侧栏收件箱入口 + 在场标记 + 修「工作树线程吞掉脉冲」 | `client/components/layout/LeftSidebar.tsx` |
+| 权限卡主按钮（收件箱 + 线程统一） | `client/components/inbox/InboxCardView.tsx` + `stream/CenterEditorialStream.tsx`（D6） |
+| 样式 | `client/styles/inbox.css`（`workbench.css` 增加 `@import`） |
+
+**零后端改动**：REST / WS / MCP 全部向后兼容；M2 只读取既有端点
+（`GET /api/permissions`（全状态，用于真实「叫你 N 次」计数）、`GET /api/plans`（按工作区）、`GET /api/plans/:id`、`/diff`、`/review`、
+`GET /api/workspaces/:id/channels`、`GET /api/events`（尾部窗口）、`GET /api/driver-runs/:runId`（权威状态/startedAt/events））。
+动作全部走既有契约：`POST /api/permissions/:id/resolve`、`POST /api/plans/:id/approve`、`/cancel`、`POST /api/channels/:id/messages`、`/steer`、`/abort`、`POST /api/workspaces/:id/channels`。
+
+### 7.2 红 → 绿
+
+- **单元红**：`evidence/m2-red/unit-red.log`（`inbox-kinds` / `inbox-model` 模块不存在 → 33 条断言无实现）。
+- **E2E 红**：`evidence/m2-red/e2e-red.log` —— 对 M1 构建跑 M2 E2E，首条断言
+  「真首启 · 首屏是真首启（不是带侧栏的工作台壳）」红，detail 即旧壳文本（含侧栏与「4/4 引擎可用」）。
+- **绿**：单元 33/33；E2E `evidence/m2-green10/` **98/98**（最终冻结）+ `m2-green10-runner.log`。
+  中间迭代 `m2-green` … `m2-green9` 全部保留（append-only），`m2-green10` 为权威。
+- 绿的过程中修掉的真实缺陷（非测试调整）：
+  ① `.inbox-view` 作为 `.main-stage` 的 flex item 未占满宽度 → 右侧大片空白（视觉走查发现）→ `flex: 1 1 auto; min-width: 0`；
+  ② 离开时长被 `markActive()` 抹成 0（重复调用 / 页面转隐藏时写「现在」）→ 改为「冷启动读持久化值 + 会话内隐藏时刻」两个真实来源，无新信息时保留原判定；
+  ③ 侧栏在场态与收件箱模型取并集（任何一侧报「在跑」都不隐藏），并修掉「工作树线程被图标占位、永远不显示脉冲」的缺口；
+  ④ 真首启出现前会先渲染壳层（仅全新安装的加载期）→ 已登记为 M4 打磨项（见 §7.6）。
+
+### 7.3 变异验证（3 处，全部变红后恢复）
+
+| 变异 | 改坏内容 | 变红断言 | 证据 |
+| :-- | :-- | :-- | :-- |
+| A | 把守卫改回「拒绝收件箱」（`openReview` 在 inbox 视图直接拒绝） | 「收件箱 · 交付卡能进全宽审阅」 | `evidence/m2-mutation-a/`（runner.log + mutation.diff） |
+| B | 把空 transcript 崩溃加回（渲染期假设最后一条消息存在） | 「真首启 · 意图落到线程（空 transcript 不崩溃）」（`TypeError: Cannot read properties of undefined (reading 'id')`） | `evidence/m2-mutation-b/` |
+| C | 交付卡「合入 main…」去掉 `disabled` | 「交付卡 · 合入恒 disabled」 | `evidence/m2-mutation-c/` |
+
+恢复后重跑 **98/98**（`m2-green10`）。
+**变异 A 顺带暴露一条 E2E 假断言**：「待批准计划没有执行动作」原先用「该线程没有正在跑的行」判定，
+而规划者提出计划那一回合本身会在跑 → 改为真实不变量（plan detail 无 run + 无该计划子任务出现在「正在跑」+ 无权限请求指向它）。
+这条修正已写进 E2E，并在此登记（避免后人把断言改回脆弱形式）。
+
+### 7.4 全量测试（最终构建）
+
+- shared 65/65 · desktop 4/4 · web **176/176** · daemon **829 pass / 0 fail / 2 skip**（`evidence/m2-unit-all.log`）。
+- `tests/e2e`：**275/276**（`evidence/m2-e2e-tier.log`）。唯一失败 = T4-12 capstone（daemon/CLI-only，与 M2 的纯前端改动无关）
+  在整套并发下 flaky；**单独重跑 tier4 12/12 全绿**（`evidence/m2-e2e-tier4-retry.log`）。
+- `e2e-wave2`：**16/18**（`evidence/m2-wave2.log`）—— 2 条为 M0/M1 已记录的基线 P1（create-pr `git push` exit 3221225477）。
+- browser-smoke **PASS**（`m2-browser-smoke.log`）· executor-recovery **PASS**（`m2-executor-recovery.log`，4 项 checks）·
+  execution-resilience gate **PASS**（`m2-resilience.log`）。
+- M2 E2E 运行期 `pageerror = 0`、`console.error = 0`。
+
+### 7.5 视觉走查（analyze_image 逐张，六项：层级 / 对齐间距 / 字阶 / 色彩语义 / 动效动机 / 无死白裁切）
+
+- `01-first-run.png`（真首启）：无侧栏 / 无顶栏 / 无仓库 / 无引擎数；三句承诺 + 6 条「只在这些时候叫你」枚举清晰；
+  主按钮（选择项目文件夹）与三个次级出口层级分明；无裁切溢出。
+  模型指末位按钮疑似错字「先进人工作台」→ 核对源码为「先进入工作台」（模型误读字形，已登记不修改）。
+- `inbox-1440.png`（修复后）：卡片通栏占满主内容区（修复前右侧大片空白已消除）；三区层级自上而下递减；
+  交付卡「全宽审阅（钴蓝）/ 合入 main…（禁用）/ 合入必须进全宽审阅（琥珀原因）」因果同源可读；
+  冲突卡三行动主次与危险度梯度清楚；越界卡如实写「已判失败 / 未进入集成工作树 / 未合入」；「正在跑」为单行条。
+- `inbox-900.png`（窄屏）：舞台占满宽、侧栏让位；长分支名与长句自然换行无溢出；交付卡底行较紧但 `flex-wrap` 兜底；「正在跑」仍单行。
+- 四档视口几何断言（无横向溢出 / 卡与页头不裁切 / 无竖排 / 正文列 ≥560px / 900 舞台占满宽）全部由 E2E 断言兜底。
+- 动效动机：仅在场脉冲（唯一循环动画，reduced-motion 退化）+ 卡入场 opacity/transform（`@starting-style`）；无其他动效。
+
+### 7.6 遗留（登记，不阻塞 M2）
+
+| 编号 | 事项 | 归属 |
+| :-- | :-- | :-- |
+| M2-P3-1 | 8px 在场标记的「琥珀缺口」与「脉冲环」在小尺寸下辨识度偏弱（沿用 M1 `.mark--attend` 实现） | M4 打磨 |
+| M2-P3-2 | 侧栏底部「1 运行中」蓝点与在场标记的中性色不一致（基线既有元素） | M4（§8.2 #17 同区） |
+| M2-P3-3 | 全新安装的加载期会先渲染壳层再切真首启（约 100–300ms） | M4（初始加载期隐藏壳层） |
+| M2-P3-4 | 「无进展」的 20 分钟阈值只有单测（注入 `now`）覆盖；E2E 只验证「有输出时不误报」（无法在 E2E 里等 20 分钟） | 登记 |
+| M2-P3-5 | 事件尾部窗口 2000 条 + 最多探测 12 个活跃 run；超出窗口的 run 不显示（诚实降级，不猜） | 登记 |
+| M2-P3-6 | `tests/e2e` T4-12 在整套并发下 flaky（daemon/CLI-only，与 M2 无关；单独重跑绿） | 登记 |
+
+### 7.7 契约缺口诚实处理（不画假入口）
+
+- **计划需修订**（D1=A）：后端无 `revising` 状态、`propose_plan` 也不允许对已启动计划提修订 → 不上屏；
+  首启承诺枚举由 kind 注册表派生（6 类），断言「承诺集合 === kind 集合」结构性成立。M5 最小契约建议：
+  `plan.status='revising'` 或 `POST /api/plans/:id/request-revision` + planner 修订提案路径 + 修订 diff 端点。
+- **无进展**（D2=A）：无 `stalled/currentAction/elapsed` 契约 → 用持久化事件 + `GET /api/driver-runs/:runId` 权威状态推导，
+  拿不到最近输出时间就不显示。
+- **pi 越界已放行**（D3=A）：用真实 `SubtaskRun.outOfScopePaths`（只对 `adapterId='pi'`），文案按事实改写（已判失败 / 未合入）。
+- **权限卡「为什么被拦」**（D4=A）：策略原因未持久化 → 仅在「目标路径可比较且全部在允许路径之外」时显示派生原因，否则不写原因行。
+- **系统通知**（D5=A）：无能力 → 只做应用内简报与提示，不画系统通知开关。
+- **计划期重叠检测**：未实现 → 计划卡不写「允许路径不重叠（已校验）」。
+
+### 7.8 独立复核（reviewer 只读 → 修复 → 复核结论落盘）
+
+首轮 reviewer（subagent 只读，无 shell，结论基于冻结证据原文 + 当前源码逐行核对）：
+**未发现「声称改了但没改」**；发现 4 条 P2 + 6 条 P3，其中两条属「对用户说假话」级别。处置：
+
+| 编号 | 问题 | 处置 |
+| :-- | :-- | :-- |
+| P2-1 | 收件箱交付卡缺 M1 已有的空-diff 兜底，可能闪现 `+0 −0` 假数字 | ✅ 修复：`loadRawInputs` 对 `ready_to_merge` 计划做同样的 5×400ms 有界重试（与 `review-store` 同源） |
+| P2-2 | 越界卡写死「已判失败 / 未合入」，续跑成功或子任务被取消后会说假话 | ✅ 修复：只在该 run 仍是该子任务**最新一次** run 且子任务状态仍为 `failed` 时上卡；新增 3 条单测（续跑成功 / 已取消 / 仍失败） |
+| P2-3 | 「交付卡能进全宽审阅」的截图冻结在加载态，且无数字同源断言 | ✅ 修复：E2E 等 `#review-totals` 出现 `+N −M` 后再断言「全宽审阅与收件箱卡同一组数字」并重拍截图（`m2-green11`） |
+| P2-4 | 交付卡在没有任何验证命令跑过时写「验证通过」（M1 继承缺陷，被复制到收件箱） | ✅ 修复：新增 `merge-gate.verifySummaryLabel`（未跑过验证 → 「尚未运行验证命令」），收件箱与线程交付卡**同源**；M1 E2E 145/145 回归通过 |
+| P3-1 | 「为什么被拦」在真实数据下多为绝对路径 → 长期不可计算 | ✅ 修复：模型新增 `repoPathByWorkspaceId`，把工作区内绝对路径还原为仓库相对路径后再比较；不可还原仍不下结论（新增 2 条单测） |
+| P3-2 | 简报「N 个交付在你离开期间完成」以 `plan.updatedAt` 判定，口径偏强 | ✅ 修复：措辞降级为「你离开期间有 N 个交付待你验收」 |
+| P3-3 | M2-PR §七 指向不存在的 §9.6 | ✅ 修复：本轮复核记录落盘为台账 §9.6 |
+| P3-4 | 事件尾部窗口 2000 条在高并发下可能把活跃 run 的 `turn_started` 挤出去（静默少条） | 🔧 缓解：窗口提到 API 上限 5000；仍登记为 M2-P3-5（根治需按 run 维度查询活跃 run，属 M5 契约） |
+| P3-5 | 几何断言未覆盖「正在跑」条与简报区 | ✅ 修复：四档视口断言扩展到 `.run-row` 与 `.inbox-brief` |
+| P3-6 | 「本次共叫你 N 次」E2E 只校验格式；越界卡「（启动期收口）」语义不明；顶栏 `v4` 徽标与侧栏蓝点属 M4 | ✅ 修复：E2E 改为按 API 实算值断言；删除「（启动期收口）」；M4 项已在台账 §9.2 / §7.6 登记 |
+
+修复后回归：**M2 E2E 99/99**（`evidence/m2-green11/`）· **M1 E2E 145/145**（`evidence/m2-m1-regression/`，验证 verify 标签同源改动无回归）·
+web 单测 **182/182**。P2 全部清零；P3 除 P3-4（需 M5 契约）外全部修复或登记。
+
+**复核结论：OK with notes → 修复后无 P1/P2 遗留。**

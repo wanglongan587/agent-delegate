@@ -1,0 +1,81 @@
+=== [run-e2e-wave2] Executing 7 Wave 2 E2E suite(s) (concurrency=1, timeout=180000ms) ===
+▶ Wave 2 M3: Doctor, Presets, Workspaces, Two-Level Memory, Roster & Skills E2E
+  ✔ verifies doctor, presets, room templates, git/repo-less workspaces, two-level memory sync, skill scan/import + symlink rejection, roster CRUD, and sandbox mount (2241.8406ms)
+✔ Wave 2 M3: Doctor, Presets, Workspaces, Two-Level Memory, Roster & Skills E2E (2242.6162ms)
+▶ Wave 2 M4: OpenMaus Group Chat (L0 @mention/@所有人, member/auto modes, L1 router, teammate relay & R/W permissions) E2E
+  ✔ verifies OpenMaus Group Chat L0/L1 routing, defaultResponderMode switching, delta session reuse, project R/W vs virtual toolless mode, and teammate relay (7298.9293ms)
+✔ Wave 2 M4: OpenMaus Group Chat (L0 @mention/@所有人, member/auto modes, L1 router, teammate relay & R/W permissions) E2E (7299.7081ms)
+▶ Wave 2 M5: Planner MCP, Dirty Snapshot 409/Approve, Parallel Subtasks, PermissionBroker, Merge/GC & Negative Gates E2E
+  ✔ runs dirty repo -> propose_plan -> 409/dirty_snapshot -> parallel codex/opencode/pi + permission resolve -> review/delivery -> diff/logs -> merge + GC (11589.3741ms)
+  ✔ enforces negative gates: non-planner MCP -32601, allow_paths_violation merge abort + worktree retention, and rate_limited worktree/session preservation (6514.5636ms)
+✔ Wave 2 M5: Planner MCP, Dirty Snapshot 409/Approve, Parallel Subtasks, PermissionBroker, Merge/GC & Negative Gates E2E (18104.9975ms)
+▶ Wave 2 M6: Built SPA Assets, Single-Port Static Hosting, Security Gates, UI CLI, Runtime Status & WS First-Frame Replay E2E
+  ✔ verifies built web dist assets, SPA static/fallback/security routes, agent-delegate ui CLI, runtime status, and WS first-frame after_seq replay (1693.0498ms)
+✔ Wave 2 M6: Built SPA Assets, Single-Port Static Hosting, Security Gates, UI CLI, Runtime Status & WS First-Frame Replay E2E (1693.8128ms)
+▶ Wave 2 M5 Expansion: Mid-Flight update_plan_dag, User Steering, merge_conflict Resolution & Bare-Remote PR E2E
+  ✔ 1. executes mid-flight update_plan_dag (add, update with ephemeralSpec toggle, cancel) on a running DAG (14141.5948ms)
+  ✔ 2. supports user steering: plan pause/resume and subtask pause/continue/reassign (14571.2009ms)
+  ✔ 3. handles merge_conflict resolution via integration merge + continue (AUD-P1-04 baseCommit advancement) (16069.4037ms)
+  ✖ 4. executes POST /api/plans/:id/create-pr against a real bare git remote + fake gh binary with cleanupWorktrees=true (5887.3115ms)
+✖ Wave 2 M5 Expansion: Mid-Flight update_plan_dag, User Steering, merge_conflict Resolution & Bare-Remote PR E2E (50671.8425ms)
+▶ Wave 2 M2: ModelProbe, Direct Chat, 3-Tier Delegation, Mid-Flight Steer/Queue/Abort & Worktree Isolation E2E
+  ✔ probes 4 executable drivers (claude excludes xhigh; codex/opencode/pi efforts) + 2 readonly integrations (cursor/antigravity) (992.5881ms)
+  ✔ executes Specialist Direct Chat (canDelegate=false, incl. Pi) with zero ExecutionPlans and session reuse across turns (2966.3658ms)
+  ✔ executes 3-Tier Orchestrator Delegation: Tier-0 inline, Tier-1 delegate_subtask (no awaiting_approval), and Tier-2 propose_plan + autoApprovePlans + 409 DIRTY_WORKING_TREE recovery (14708.3801ms)
+  ✔ verifies Mid-Flight Steer (native on claude/codex/opencode; abort_resume on pi), Queue FIFO auto-dispatch, and Abort cleanup (10506.0686ms)
+  ✔ executes Worktree Direct Chat lifecycle: direct_<chId> creation, R/W edit, diff, discard, and deleteChannel worktree cleanup (3017.0285ms)
+✔ Wave 2 M2: ModelProbe, Direct Chat, 3-Tier Delegation, Mid-Flight Steer/Queue/Abort & Worktree Isolation E2E (32191.9091ms)
+▶ Wave 2 M3: Detached HEAD Worktrees, .worktreeinclude, 15-Slot LRU GC, 4-Scope Diff/Revert/Undo/Apply & Folder Silent Git Init E2E
+  ✔ 1. verifies Detached HEAD + .worktreeinclude (safe copy & traversal/size guards), unborn empty-repo first commit, multi-turn Last Turn net delta, and zero .git/index mutation (5011.9268ms)
+  ✖ 2. verifies 4-scope Diff, non-blocking Keep, real disk File/Hunk Revert + lossless Undo (sibling hunks intact), and Apply (squash / merge_commit / create_pr) (5974.7279ms)
+  ✔ 3. enforces 15-slot LRU eviction into refs/delegate/snapshots/* with running/pinned protection, snapshot restore, and ?snapshotId= diff inspection (23190.2999ms)
+  ✔ 4. verifies non-Git folder workspace (folder-snapshots isolation, working_tree vs all_plan separation, file/hunk Revert & Undo, archive_folder) and silent-git-init upgrade (2694.7136ms)
+✖ Wave 2 M3: Detached HEAD Worktrees, .worktreeinclude, 15-Slot LRU GC, 4-Scope Diff/Revert/Undo/Apply & Folder Silent Git Init E2E (36872.7685ms)
+ℹ tests 18
+ℹ suites 7
+ℹ pass 16
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 177220.5272
+
+✖ failing tests:
+
+test at tests\e2e-wave2\suites\w2-05-m5-dag-steering-conflict-pr.test.mjs:599:3
+✖ 4. executes POST /api/plans/:id/create-pr against a real bare git remote + fake gh binary with cleanupWorktrees=true (5887.3115ms)
+  AssertionError [ERR_ASSERTION]: {"code":"PR_CREATION_FAILED","message":"git push to \"origin\" failed (exit 3221225477)","error":"PR_CREATION_FAILED","details":{"remote":"origin","headBranch":"delegate/plan_39838ad4-3e33-49cb-a7ed-e1b52a374c88","exitCode":3221225477,"stderr":""}}
+  
+  502 !== 200
+  
+      at TestContext.<anonymous> (file:///D:/project/agent-delegate/tests/e2e-wave2/suites/w2-05-m5-dag-steering-conflict-pr.test.mjs:738:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1332:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:911:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 502,
+    expected: 200,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\e2e-wave2\suites\w2-09-m3-diff-worktree-gc.test.mjs:306:3
+✖ 2. verifies 4-scope Diff, non-blocking Keep, real disk File/Hunk Revert + lossless Undo (sibling hunks intact), and Apply (squash / merge_commit / create_pr) (5974.7279ms)
+  AssertionError [ERR_ASSERTION]: {"code":"PR_CREATION_FAILED","message":"git push to \"origin\" failed (exit 3221225477)","error":"PR_CREATION_FAILED","details":{"remote":"origin","headBranch":"delegate/ch-ch_035e4ba6-eaa3-4936-ab5d-c70f0d2d78f4","exitCode":3221225477,"stderr":""}}
+  
+  502 !== 200
+  
+      at TestContext.<anonymous> (file:///D:/project/agent-delegate/tests/e2e-wave2/suites/w2-09-m3-diff-worktree-gc.test.mjs:512:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1332:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:911:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 502,
+    expected: 200,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+=== [run-e2e-wave2] Summary (177.28s): tests=18 pass=16 fail=2 cancelled=0 skipped=0 todo=0 ===

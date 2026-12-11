@@ -1,0 +1,10 @@
+--- /tmp/icv.orig.tsx	2026-12-11 10:49:39.780781700 +0800
++++ packages/web/src/client/components/inbox/InboxCardView.tsx	2026-12-11 10:49:39.817244000 +0800
+@@ -244,7 +244,6 @@
+             type="button"
+             className="btn btn-sm"
+             data-act="delivery-merge"
+-            disabled
+             title="进全宽审阅才能合入"
+           >
+             合入 main…

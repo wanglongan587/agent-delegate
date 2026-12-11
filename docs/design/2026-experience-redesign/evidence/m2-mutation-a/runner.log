@@ -1,0 +1,10 @@
+file:///D:/project/agent-delegate/tests/e2e-wave2/m2-inbox-presence.mjs:23
+    throw new Error(`ASSERTION FAILED: ${name} :: ${detail}`);
+          ^
+
+Error: ASSERTION FAILED: 收件箱 · 交付卡能进全宽审阅 :: AD agent-delegate v4 收件箱 只有需要你的事会打断你 新建对话 收件箱 1 项目工作空间 导入 repo 新问题 归一化重构 权限夹具线程 设置 4/4 引擎可用 收件箱 1 件事需要你 刷新 新对话 新圆桌 需要你 只有这里会打断你 · 按「能不能不管」排序 交付待你验收 · 归一化重构 刚刚 · 本次共叫你 2 次 改动 +2 −2 子任务 2/2 完成 验证 验证通过 全
+    at check (file:///D:/project/agent-delegate/tests/e2e-wave2/m2-inbox-presence.mjs:23:11)
+    at main (file:///D:/project/agent-delegate/tests/e2e-wave2/m2-inbox-presence.mjs:484:5)
+    at async file:///D:/project/agent-delegate/tests/e2e-wave2/m2-inbox-presence.mjs:796:1
+
+Node.js v24.18.0

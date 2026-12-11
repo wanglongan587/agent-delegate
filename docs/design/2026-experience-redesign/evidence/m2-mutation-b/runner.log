@@ -1,0 +1,10 @@
+file:///D:/project/agent-delegate/tests/e2e-wave2/m2-inbox-presence.mjs:23
+    throw new Error(`ASSERTION FAILED: ${name} :: ${detail}`);
+          ^
+
+Error: ASSERTION FAILED: 真首启 · 意图落到线程（空 transcript 不崩溃） :: TypeError: Cannot read properties of undefined (reading 'id')
+    at check (file:///D:/project/agent-delegate/tests/e2e-wave2/m2-inbox-presence.mjs:23:11)
+    at main (file:///D:/project/agent-delegate/tests/e2e-wave2/m2-inbox-presence.mjs:259:5)
+    at async file:///D:/project/agent-delegate/tests/e2e-wave2/m2-inbox-presence.mjs:806:1
+
+Node.js v24.18.0

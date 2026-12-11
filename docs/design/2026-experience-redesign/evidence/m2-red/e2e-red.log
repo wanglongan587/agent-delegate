@@ -1,0 +1,10 @@
+file:///D:/project/agent-delegate/tests/e2e-wave2/m2-inbox-presence.mjs:23
+    throw new Error(`ASSERTION FAILED: ${name} :: ${detail}`);
+          ^
+
+Error: ASSERTION FAILED: 真首启 · 首屏是真首启（不是带侧栏的工作台壳） :: AD agent-delegate v4 工作区 尚未导入本地目录 新建对话 项目工作空间 导入 尚未导入项目或目录，点击右上角「导入」开始。 设置 4/4 引擎可用 工作台准备就绪 导入本地项目或目录 选定一个本地文件夹即可开始与多引擎智能体协作。 导入本地项目或目录 检查引擎管理 本地引擎状态：4 / 4 引擎就绪 · Git 已就绪
+    at check (file:///D:/project/agent-delegate/tests/e2e-wave2/m2-inbox-presence.mjs:23:11)
+    at main (file:///D:/project/agent-delegate/tests/e2e-wave2/m2-inbox-presence.mjs:218:5)
+    at async file:///D:/project/agent-delegate/tests/e2e-wave2/m2-inbox-presence.mjs:777:1
+
+Node.js v24.18.0

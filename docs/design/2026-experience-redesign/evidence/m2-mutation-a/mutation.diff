@@ -1,0 +1,16 @@
+--- /tmp/inbox-store.orig.ts	2026-12-11 10:45:59.978373600 +0800
++++ packages/web/src/client/stores/inbox-store.ts	2026-12-11 10:46:00.064730800 +0800
+@@ -544,6 +544,13 @@
+   },
+ 
+   async openReview(card) {
++    // MUTATION A（故意改坏）：把守卫改回「拒绝收件箱」
++    if (useAppStore.getState().activeView === 'inbox') {
++      useAppStore
++        .getState()
++        .pushNotification('warning', '这个线程还没有计划', '全宽审阅只在有交付的线程里可用。');
++      return;
++    }
+     if (card.planId === null || card.workspaceId === null) {
+       return;
+     }

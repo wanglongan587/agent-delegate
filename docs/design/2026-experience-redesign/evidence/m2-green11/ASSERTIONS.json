@@ -1,0 +1,497 @@
+[
+  {
+    "name": "真首启 · 首屏是真首启（不是带侧栏的工作台壳）",
+    "ok": true,
+    "detail": "AD 把一个项目交给你的 AI 团队 本地优先 文件不出你的机器，额度用你自己已订阅的 CLI。 先计划后动手 规划者拆任务、声明允许路径，你批准后才创建工作树。 只在这些时候叫你 操作越出边界，要你裁决 计划要你批准 交付要你验收 main 有冲突 agent 卡住（可以先不管） 越界已放行（引擎不能挂起，事后才发现） 选择项目文件夹 或粘贴路径 新建自由空间 先进入工作台"
+  },
+  {
+    "name": "真首启 · 首屏无侧栏",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "真首启 · 首屏无顶栏",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "真首启 · 首屏无仓库/引擎数",
+    "ok": true,
+    "detail": "AD\n把一个项目交给你的 AI 团队\n本地优先\n文件不出你的机器，额度用你自己已订阅的 CLI。\n先计划后动手\n规划者拆任务、声明允许路径，你批准后才创建工作树。\n只在这些时候叫你\n操作越出边界，要你裁决\n计划要你批准\n交付要你验收\nmain 有冲突\nagent 卡住（可以先不管）\n越界已放行（引擎不能挂起，事后才发现）\n选择项目文件夹\n或粘贴路径\n新建自由空间\n先进入工作台"
+  },
+  {
+    "name": "真首启 · 承诺枚举 === kind 集合",
+    "ok": true,
+    "detail": "permission,plan,delivery,conflict,stalled,escape"
+  },
+  {
+    "name": "真首启 · 三句承诺",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "DOM 白名单 lint · 真首启",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "字阶 · ≥13px · 真首启",
+    "ok": true,
+    "detail": "{\"smallest\":13,\"worst\":\"brand-square:AD\"}"
+  },
+  {
+    "name": "真首启 · 无法打开选择器时如实说明",
+    "ok": true,
+    "detail": "当前环境无法打开系统文件夹选择器，请粘贴项目路径。"
+  },
+  {
+    "name": "真首启 · 意图入口在选完项目之后出现",
+    "ok": true,
+    "detail": "3"
+  },
+  {
+    "name": "真首启 · 发现清单如实（git 仓库 + CLI 数 + 角色数）",
+    "ok": true,
+    "detail": "我们发现了什么\ngit 仓库 · main 分支\n发现 4 个 CLI（4 个已登录，可接受新任务）\n7 个角色可用\n让团队评审一个方案\n开一个圆桌，让几位角色各自表态。\n把改动拆成并行任务\n规划者出计划，你批准后才会派工、才会动文件。\n问一个问题\n规划者先回答；要改文件仍然需要你批准。\n先进入工作台"
+  },
+  {
+    "name": "真首启 · 意图落到线程（空 transcript 不崩溃）",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "真首启 · 意图落到新建空线程",
+    "ok": true,
+    "detail": "开始对话\n\n当前工作空间：repo（main）\n\n概览当前仓库结构与核心入口\n定位并修复指定模块的边界缺陷"
+  },
+  {
+    "name": "真首启 · 意图预填草稿（不自动发送）",
+    "ok": true,
+    "detail": "先只读探查并回答这个问题，不要改文件。"
+  },
+  {
+    "name": "真首启 · 意图路径无 pageerror",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "夹具 · 计划 P1 到达 awaiting_approval",
+    "ok": true,
+    "detail": "awaiting_approval"
+  },
+  {
+    "name": "收件箱 · 待批准计划卡上屏",
+    "ok": true,
+    "detail": "[\"plan\"]"
+  },
+  {
+    "name": "收件箱 · 计划卡不承诺重叠检测（未实现能力不上屏）",
+    "ok": true,
+    "detail": "计划待你批准 · 归一化重构Main Planner · 刚刚把行尾归一化收敛到 parser。Codex 执行者改 a.tssrc/a.tsnode -e \"process.exit(0)\"Codex 执行者改 b.tssrc/b.tsnode -e \"process.exit(0)\"批准后才会创建工作树、才会动文件。批准执行要求调整取消计划看完整计划"
+  },
+  {
+    "name": "收件箱 · 计划卡写明批准后才动文件",
+    "ok": true,
+    "detail": "计划待你批准 · 归一化重构Main Planner · 刚刚把行尾归一化收敛到 parser。Codex 执行者改 a.tssrc/a.tsnode -e \"process.exit(0)\"Codex 执行者改 b.tssrc/b.tsnode -e \"process.exit(0)\"批准后才会创建工作树、才会动文件。批准执行要求调整取消计划看完整计划"
+  },
+  {
+    "name": "演示数据一致性 · 待批准计划没有执行动作（无子任务 run）",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "演示数据一致性 · 待批准计划没有子任务在「正在跑」里",
+    "ok": true,
+    "detail": "Main Planner正在调用外部工具· 归一化重构0s插话停止"
+  },
+  {
+    "name": "演示数据一致性 · 待批准计划没有权限请求",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "演示数据一致性 · 同一线程不同时有计划卡与交付/冲突卡",
+    "ok": true,
+    "detail": "[\"plan:plan_d81d9fa1-6c9b-46f8-bfd2-67aeefdc4fb8\"]"
+  },
+  {
+    "name": "权限卡 · 做什么 / 类别 / 命令上屏",
+    "ok": true,
+    "detail": "权限请求 · Bash\n未指派智能体 · 刚刚\n做什么\nExecute Bash: git push origin main\n类别\n命令执行\n$ git push origin main\n影响范围\n命令：git push origin main\n拒绝\n仅允许本次\n本会话允许\n看上下文"
+  },
+  {
+    "name": "权限卡 · 主按钮唯一且为「仅允许本次」（07 §4 S1 / §11.2 #18）",
+    "ok": true,
+    "detail": "[{\"text\":\"拒绝\",\"primary\":false},{\"text\":\"仅允许本次\",\"primary\":true},{\"text\":\"本会话允许\",\"primary\":false},{\"text\":\"看上下文\",\"primary\":false}]"
+  },
+  {
+    "name": "DOM 白名单 lint · 权限卡",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "收件箱 · 批准后就地完成（仍在收件箱）",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "收件箱 · 批准后权限卡消失",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "收件箱 · 拒绝后就地完成（仍在收件箱）",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "夹具 · 计划 P1 到达 ready_to_merge",
+    "ok": true,
+    "detail": "ready_to_merge"
+  },
+  {
+    "name": "交付卡 · 改动规模与计划 diff 同源",
+    "ok": true,
+    "detail": "交付待你验收 · 归一化重构\n刚刚 · 本次共叫你 2 次\n改动\n+2\n−2\n子任务\n2/2 完成\n验证\n验证通过\n全宽审阅\n合入 main…\n合入必须进全宽审阅\n看线程 :: expected +2 −2"
+  },
+  {
+    "name": "交付卡 · 子任务完成度 + 验证上屏",
+    "ok": true,
+    "detail": "交付待你验收 · 归一化重构\n刚刚 · 本次共叫你 2 次\n改动\n+2\n−2\n子任务\n2/2 完成\n验证\n验证通过\n全宽审阅\n合入 main…\n合入必须进全宽审阅\n看线程"
+  },
+  {
+    "name": "交付卡 · 「本次共叫你 N 次」是真实计数（值也对）",
+    "ok": true,
+    "detail": "2 vs expected 2"
+  },
+  {
+    "name": "交付卡 · 合入恒 disabled",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "交付卡 · 写明「合入必须进全宽审阅」",
+    "ok": true,
+    "detail": "交付待你验收 · 归一化重构\n刚刚 · 本次共叫你 2 次\n改动\n+2\n−2\n子任务\n2/2 完成\n验证\n验证通过\n全宽审阅\n合入 main…\n合入必须进全宽审阅\n看线程"
+  },
+  {
+    "name": "交付卡 · 主按钮是全宽审阅（钴蓝交付路径）",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "收件箱 · 交付卡能进全宽审阅",
+    "ok": true,
+    "detail": "返回对话 归一化重构 待你验收 全宽审阅 · 代码行不折行（横向滚动） Esc +0 -0 作用域 计划总计 0 接受 · 0 拒绝 · 0 未看 统一 双栏 未看的全部接受 正在加载计划变更… 合入 main… 不能合入：计划没有文件改动 放弃这次交付 合入 = 在 main 上生成 1 个 merge commit（保留子任务 commit）。合入前：按 hunk 接受/拒绝，只合入接受的部分"
+  },
+  {
+    "name": "数字同源 · 全宽审阅与收件箱卡同一组 +N −M",
+    "ok": true,
+    "detail": "+2\n-2 vs +2 -2"
+  },
+  {
+    "name": "收件箱 · Esc 退出全宽审阅后回到收件箱",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "冲突卡 · 冲突文件与 main 前进上屏",
+    "ok": true,
+    "detail": "有冲突 · 归一化重构\n刚刚\nintegration/plan_d81d9fa1-6c9b-46f8-bfd2-67aeefdc4fb8 与 main 在 src/a.ts 上冲突（main 已前进 1 个 commit）。\n冲突必须先解决，合入按钮在此之前不可用。\n让 agent 解冲突\n看冲突\n放弃这次交付\n看线程"
+  },
+  {
+    "name": "冲突卡 · 三行动齐全",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "夹具 · 越界计划到达 awaiting_approval",
+    "ok": true,
+    "detail": "awaiting_approval"
+  },
+  {
+    "name": "夹具 · pi 子任务越界路径落库",
+    "ok": true,
+    "detail": "[\"outside-forbidden.txt\"]"
+  },
+  {
+    "name": "越界卡 · 越界文件上屏",
+    "ok": true,
+    "detail": "越界已放行 · Pi 执行者 写了允许路径之外的文件\n越界夹具线程 · 可以先不管\n发生了什么\noutside-forbidden.txt\n为什么没有问你：Pi 不支持挂起等你裁决，越界改动已放行。\n现在是什么状态：事后校验已发现，该子任务「越界写入」已判失败；改动留在子任务工作树，未进入集成工作树、未合入。\n看这个文件\n知道了"
+  },
+  {
+    "name": "越界卡 · 如实写明已判失败且未合入",
+    "ok": true,
+    "detail": "越界已放行 · Pi 执行者 写了允许路径之外的文件\n越界夹具线程 · 可以先不管\n发生了什么\noutside-forbidden.txt\n为什么没有问你：Pi 不支持挂起等你裁决，越界改动已放行。\n现在是什么状态：事后校验已发现，该子任务「越界写入」已判失败；改动留在子任务工作树，未进入集成工作树、未合入。\n看这个文件\n知道了"
+  },
+  {
+    "name": "越界卡 · 不沿用与事实不符的旧文案",
+    "ok": true,
+    "detail": "越界已放行 · Pi 执行者 写了允许路径之外的文件\n越界夹具线程 · 可以先不管\n发生了什么\noutside-forbidden.txt\n为什么没有问你：Pi 不支持挂起等你裁决，越界改动已放行。\n现在是什么状态：事后校验已发现，该子任务「越界写入」已判失败；改动留在子任务工作树，未进入集成工作树、未合入。\n看这个文件\n知道了"
+  },
+  {
+    "name": "越界卡 · 归入「可以先不管」且不琥珀",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "正在跑 · 单行条（agent · 进行时 · 线程 · 计时）",
+    "ok": true,
+    "detail": "Main Planner\n正在启动回合\n· 长跑夹具线程\n0s\n插话\n停止"
+  },
+  {
+    "name": "正在跑 · 不是卡片网格",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "正在跑 · 插话 / 停止入口",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "无进展 · 有输出时不误报",
+    "ok": true,
+    "detail": "[\"delivery\",\"conflict\",\"escape\"]"
+  },
+  {
+    "name": "停止 · 破坏性操作说明后果",
+    "ok": true,
+    "detail": "Main Planner\n正在启动回合\n· 长跑夹具线程\n0s\n插话\n停止后回合中止；已产生的改动留在工作树，不会自动回滚。\n确认停止\n继续跑"
+  },
+  {
+    "name": "排序 · 阻塞区顺序 = 权限 > 计划 > 交付 > 冲突",
+    "ok": true,
+    "detail": "delivery,conflict"
+  },
+  {
+    "name": "排序 · 阻塞区只含阻塞 kind",
+    "ok": true,
+    "detail": "delivery,conflict"
+  },
+  {
+    "name": "排序 · 可先不管区只含非阻塞 kind",
+    "ok": true,
+    "detail": "escape"
+  },
+  {
+    "name": "分区 · 需要你 / 可以先不管 / 正在跑",
+    "ok": true,
+    "detail": "需要你,可以先不管,正在跑"
+  },
+  {
+    "name": "在场 · 有阻塞卡的线程是需要你（琥珀）",
+    "ok": true,
+    "detail": "{\"新问题\":\"done\",\"归一化重构\":\"attend\",\"权限夹具线程\":\"done\",\"越界夹具线程\":\"done\",\"长跑夹具线程\":\"run\"}"
+  },
+  {
+    "name": "在场 · 有活跃 run 的线程是进行中",
+    "ok": true,
+    "detail": "{\"新问题\":\"done\",\"归一化重构\":\"attend\",\"权限夹具线程\":\"done\",\"越界夹具线程\":\"done\",\"长跑夹具线程\":\"run\"}"
+  },
+  {
+    "name": "在场 · 选中项不得无条件显示进行中",
+    "ok": true,
+    "detail": "{\"新问题\":\"done\",\"归一化重构\":\"attend\",\"权限夹具线程\":\"done\",\"越界夹具线程\":\"done\",\"长跑夹具线程\":\"run\"}"
+  },
+  {
+    "name": "在场 · 阻塞卡用琥珀缺口",
+    "ok": true,
+    "detail": "attend,attend"
+  },
+  {
+    "name": "DOM 白名单 lint · 收件箱",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "语义色 · --sig-attend 白名单 · 收件箱",
+    "ok": true,
+    "detail": ".chip--attend | .mark--attend | .gate-why | .delivery-card | .attend-count | .inbox-card--attend | .why"
+  },
+  {
+    "name": "语义色 · --sig-add 语义 ≤3 种 · 收件箱",
+    "ok": true,
+    "detail": "merged-success | accepted"
+  },
+  {
+    "name": "字阶 · ≥13px · 收件箱",
+    "ok": true,
+    "detail": "{\"smallest\":13,\"worst\":\"muted:只有这里会打断你 · 按「能不能不管」排序\"}"
+  },
+  {
+    "name": "落地页 · 离开 ≥30 分钟且有需要你 → 落在收件箱",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "简报 · 离开时长如实",
+    "ok": true,
+    "detail": "你离开的 42 分钟里\n知道了\n你离开期间有 1 个交付待你验收\n2 件事在等你"
+  },
+  {
+    "name": "简报 · 只说真实事实（等待数 / 交付数）",
+    "ok": true,
+    "detail": "你离开的 42 分钟里\n知道了\n你离开期间有 1 个交付待你验收\n2 件事在等你"
+  },
+  {
+    "name": "简报 · 离开 <30 分钟不出现",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "落地页 · 离开 <30 分钟续上次线程",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "视口 900 · 无横向溢出",
+    "ok": true,
+    "detail": "{\"docOverflow\":0,\"viewWidth\":900,\"stageWidth\":900,\"cardClipped\":false,\"rowClipped\":false,\"briefClipped\":false,\"vertical\":false,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 900 · 卡 / 正在跑条 / 简报 / 页头不裁切",
+    "ok": true,
+    "detail": "{\"docOverflow\":0,\"viewWidth\":900,\"stageWidth\":900,\"cardClipped\":false,\"rowClipped\":false,\"briefClipped\":false,\"vertical\":false,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 900 · 无竖排",
+    "ok": true,
+    "detail": "{\"docOverflow\":0,\"viewWidth\":900,\"stageWidth\":900,\"cardClipped\":false,\"rowClipped\":false,\"briefClipped\":false,\"vertical\":false,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 900 · 舞台占满宽（窄屏）",
+    "ok": true,
+    "detail": "{\"docOverflow\":0,\"viewWidth\":900,\"stageWidth\":900,\"cardClipped\":false,\"rowClipped\":false,\"briefClipped\":false,\"vertical\":false,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 1280 · 无横向溢出",
+    "ok": true,
+    "detail": "{\"docOverflow\":0,\"viewWidth\":1048,\"stageWidth\":1048,\"cardClipped\":false,\"rowClipped\":false,\"briefClipped\":false,\"vertical\":false,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 1280 · 卡 / 正在跑条 / 简报 / 页头不裁切",
+    "ok": true,
+    "detail": "{\"docOverflow\":0,\"viewWidth\":1048,\"stageWidth\":1048,\"cardClipped\":false,\"rowClipped\":false,\"briefClipped\":false,\"vertical\":false,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 1280 · 无竖排",
+    "ok": true,
+    "detail": "{\"docOverflow\":0,\"viewWidth\":1048,\"stageWidth\":1048,\"cardClipped\":false,\"rowClipped\":false,\"briefClipped\":false,\"vertical\":false,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 1280 · 正文列 ≥560px",
+    "ok": true,
+    "detail": "{\"docOverflow\":0,\"viewWidth\":1048,\"stageWidth\":1048,\"cardClipped\":false,\"rowClipped\":false,\"briefClipped\":false,\"vertical\":false,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 1440 · 无横向溢出",
+    "ok": true,
+    "detail": "{\"docOverflow\":0,\"viewWidth\":1180,\"stageWidth\":1180,\"cardClipped\":false,\"rowClipped\":false,\"briefClipped\":false,\"vertical\":false,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 1440 · 卡 / 正在跑条 / 简报 / 页头不裁切",
+    "ok": true,
+    "detail": "{\"docOverflow\":0,\"viewWidth\":1180,\"stageWidth\":1180,\"cardClipped\":false,\"rowClipped\":false,\"briefClipped\":false,\"vertical\":false,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 1440 · 无竖排",
+    "ok": true,
+    "detail": "{\"docOverflow\":0,\"viewWidth\":1180,\"stageWidth\":1180,\"cardClipped\":false,\"rowClipped\":false,\"briefClipped\":false,\"vertical\":false,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 1440 · 正文列 ≥560px",
+    "ok": true,
+    "detail": "{\"docOverflow\":0,\"viewWidth\":1180,\"stageWidth\":1180,\"cardClipped\":false,\"rowClipped\":false,\"briefClipped\":false,\"vertical\":false,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 1920 · 无横向溢出",
+    "ok": true,
+    "detail": "{\"docOverflow\":0,\"viewWidth\":1660,\"stageWidth\":1660,\"cardClipped\":false,\"rowClipped\":false,\"briefClipped\":false,\"vertical\":false,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 1920 · 卡 / 正在跑条 / 简报 / 页头不裁切",
+    "ok": true,
+    "detail": "{\"docOverflow\":0,\"viewWidth\":1660,\"stageWidth\":1660,\"cardClipped\":false,\"rowClipped\":false,\"briefClipped\":false,\"vertical\":false,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 1920 · 无竖排",
+    "ok": true,
+    "detail": "{\"docOverflow\":0,\"viewWidth\":1660,\"stageWidth\":1660,\"cardClipped\":false,\"rowClipped\":false,\"briefClipped\":false,\"vertical\":false,\"headClipped\":false}"
+  },
+  {
+    "name": "视口 1920 · 正文列 ≥560px",
+    "ok": true,
+    "detail": "{\"docOverflow\":0,\"viewWidth\":1660,\"stageWidth\":1660,\"cardClipped\":false,\"rowClipped\":false,\"briefClipped\":false,\"vertical\":false,\"headClipped\":false}"
+  },
+  {
+    "name": "运行期 · pageerror = 0",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "运行期 · console.error = 0",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "真首启 · review · 自由空间发现清单",
+    "ok": true,
+    "detail": "我们发现了什么\n自由空间（无目录）\n发现 4 个 CLI（4 个已登录，可接受新任务）\n7 个角色可用\n让团队评审一个方案\n开一个圆桌，让几位角色各自表态。\n把改动拆成并行任务\n规划者出计划，你批准后才会派工、才会动文件。\n问一个问题\n规划者先回答；要改文件仍然需要你批准。\n先进入工作台"
+  },
+  {
+    "name": "真首启 · review · 意图落到线程（空 transcript 不崩溃）",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "真首启 · 意图「评审」落到新建空圆桌",
+    "ok": true,
+    "detail": "开始群聊协作\n\n当前工作空间：自由空间（自由空间 · 无本地目录）\n\n分析当前项目模块结构与改进方向\n@所有人 协同评审技术方案"
+  },
+  {
+    "name": "真首启 · review 路径无 pageerror / console.error",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "空收件箱 · review · 承诺枚举 === kind 集合",
+    "ok": true,
+    "detail": "permission,plan,delivery,conflict,stalled,escape"
+  },
+  {
+    "name": "空收件箱 · review · 无死白空态（有说明与动作）",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "真首启 · plan · 自由空间发现清单",
+    "ok": true,
+    "detail": "我们发现了什么\n自由空间（无目录）\n发现 4 个 CLI（4 个已登录，可接受新任务）\n7 个角色可用\n让团队评审一个方案\n开一个圆桌，让几位角色各自表态。\n把改动拆成并行任务\n规划者出计划，你批准后才会派工、才会动文件。\n问一个问题\n规划者先回答；要改文件仍然需要你批准。\n先进入工作台"
+  },
+  {
+    "name": "真首启 · plan · 意图落到线程（空 transcript 不崩溃）",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "真首启 · 意图「拆任务」落到新建空线程",
+    "ok": true,
+    "detail": "开始对话\n\n当前工作空间：自由空间（自由空间 · 无本地目录）\n\n概览当前仓库结构与核心入口\n定位并修复指定模块的边界缺陷"
+  },
+  {
+    "name": "真首启 · plan 路径无 pageerror / console.error",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "空收件箱 · plan · 承诺枚举 === kind 集合",
+    "ok": true,
+    "detail": "permission,plan,delivery,conflict,stalled,escape"
+  },
+  {
+    "name": "空收件箱 · plan · 无死白空态（有说明与动作）",
+    "ok": true,
+    "detail": ""
+  }
+]

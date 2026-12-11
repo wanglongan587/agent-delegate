@@ -1,0 +1,62 @@
+[
+  {
+    "name": "真首启 · 首屏是真首启（不是带侧栏的工作台壳）",
+    "ok": true,
+    "detail": "AD 把一个项目交给你的 AI 团队 本地优先 文件不出你的机器，额度用你自己已订阅的 CLI。 先计划后动手 规划者拆任务、声明允许路径，你批准后才创建工作树。 只在这些时候叫你 操作越出边界，要你裁决 计划要你批准 交付要你验收 main 有冲突 agent 卡住（可以先不管） 越界已放行（引擎不能挂起，事后才发现） 选择项目文件夹 或粘贴路径 新建自由空间"
+  },
+  {
+    "name": "真首启 · 首屏无侧栏",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "真首启 · 首屏无顶栏",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "真首启 · 首屏无仓库/引擎数",
+    "ok": true,
+    "detail": "AD\n把一个项目交给你的 AI 团队\n本地优先\n文件不出你的机器，额度用你自己已订阅的 CLI。\n先计划后动手\n规划者拆任务、声明允许路径，你批准后才创建工作树。\n只在这些时候叫你\n操作越出边界，要你裁决\n计划要你批准\n交付要你验收\nmain 有冲突\nagent 卡住（可以先不管）\n越界已放行（引擎不能挂起，事后才发现）\n选择项目文件夹\n或粘贴路径\n新建自由空间"
+  },
+  {
+    "name": "真首启 · 承诺枚举 === kind 集合",
+    "ok": true,
+    "detail": "permission,plan,delivery,conflict,stalled,escape"
+  },
+  {
+    "name": "真首启 · 三句承诺",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "DOM 白名单 lint · 真首启",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "字阶 · ≥13px · 真首启",
+    "ok": true,
+    "detail": "{\"smallest\":13,\"worst\":\"brand-square:AD\"}"
+  },
+  {
+    "name": "真首启 · 无法打开选择器时如实说明",
+    "ok": true,
+    "detail": "当前环境无法打开系统文件夹选择器，请粘贴项目路径。"
+  },
+  {
+    "name": "真首启 · 意图入口在选完项目之后出现",
+    "ok": true,
+    "detail": "3"
+  },
+  {
+    "name": "真首启 · 发现清单如实（git 仓库 + CLI 数 + 角色数）",
+    "ok": true,
+    "detail": "我们发现了什么\ngit 仓库 · main 分支\n发现 4 个 CLI（4 个已登录，可接受新任务）\n7 个角色可用\n让团队评审一个方案\n开一个圆桌，让几位角色各自表态。\n把改动拆成并行任务\n规划者出计划，你批准后才会派工、才会动文件。\n问一个问题\n规划者先回答；要改文件仍然需要你批准。\n先进入工作台"
+  },
+  {
+    "name": "真首启 · 意图落到线程（空 transcript 不崩溃）",
+    "ok": false,
+    "detail": "TypeError: Cannot read properties of undefined (reading 'id')"
+  }
+]

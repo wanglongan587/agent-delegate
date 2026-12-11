@@ -1,0 +1,33 @@
+$ tsc -b tsconfig.json && tsc -b tsconfig.client.json && tsc -b tsconfig.test.json && node scripts/build-client.mjs
+src/inbox-model.test.ts(22,8): error TS2307: Cannot find module './client/lib/inbox-kinds.js' or its corresponding type declarations.
+src/inbox-model.test.ts(30,8): error TS2307: Cannot find module './client/lib/inbox-model.js' or its corresponding type declarations.
+src/inbox-model.test.ts(277,42): error TS7006: Parameter 'p' implicitly has an 'any' type.
+src/inbox-model.test.ts(278,47): error TS7006: Parameter 'p' implicitly has an 'any' type.
+src/inbox-model.test.ts(282,38): error TS7006: Parameter 'p' implicitly has an 'any' type.
+src/inbox-model.test.ts(296,42): error TS7006: Parameter 'k' implicitly has an 'any' type.
+src/inbox-model.test.ts(298,34): error TS7006: Parameter 'k' implicitly has an 'any' type.
+src/inbox-model.test.ts(322,36): error TS7006: Parameter 'c' implicitly has an 'any' type.
+src/inbox-model.test.ts(339,36): error TS7006: Parameter 'c' implicitly has an 'any' type.
+src/inbox-model.test.ts(352,39): error TS7006: Parameter 'c' implicitly has an 'any' type.
+src/inbox-model.test.ts(357,40): error TS7006: Parameter 'c' implicitly has an 'any' type.
+src/inbox-model.test.ts(367,38): error TS7006: Parameter 'c' implicitly has an 'any' type.
+src/inbox-model.test.ts(376,36): error TS7006: Parameter 'c' implicitly has an 'any' type.
+src/inbox-model.test.ts(387,36): error TS7006: Parameter 'c' implicitly has an 'any' type.
+src/inbox-model.test.ts(409,36): error TS7006: Parameter 'c' implicitly has an 'any' type.
+src/inbox-model.test.ts(435,36): error TS7006: Parameter 'c' implicitly has an 'any' type.
+src/inbox-model.test.ts(455,47): error TS7006: Parameter 'c' implicitly has an 'any' type.
+src/inbox-model.test.ts(472,44): error TS7006: Parameter 'c' implicitly has an 'any' type.
+src/inbox-model.test.ts(482,40): error TS7006: Parameter 'c' implicitly has an 'any' type.
+src/inbox-model.test.ts(508,36): error TS7006: Parameter 'c' implicitly has an 'any' type.
+src/inbox-model.test.ts(512,36): error TS7006: Parameter 'c' implicitly has an 'any' type.
+src/inbox-model.test.ts(564,36): error TS7006: Parameter 'c' implicitly has an 'any' type.
+src/inbox-model.test.ts(577,38): error TS7006: Parameter 'c' implicitly has an 'any' type.
+src/inbox-model.test.ts(583,38): error TS7006: Parameter 'c' implicitly has an 'any' type.
+src/inbox-model.test.ts(634,27): error TS7006: Parameter 'c' implicitly has an 'any' type.
+src/inbox-model.test.ts(638,30): error TS7006: Parameter 'c' implicitly has an 'any' type.
+src/inbox-model.test.ts(638,60): error TS7006: Parameter 'c' implicitly has an 'any' type.
+src/inbox-model.test.ts(673,33): error TS7006: Parameter 'l' implicitly has an 'any' type.
+D:\project\agent-delegate\packages\web:
+[ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL] @agent-delegate/web@0.1.0 build: `tsc -b tsconfig.json && tsc -b tsconfig.client.json && tsc -b tsconfig.test.json && node scripts/build-client.mjs`
+Exit status 1
+exit=1
