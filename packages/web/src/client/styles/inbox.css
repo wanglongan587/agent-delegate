@@ -46,7 +46,7 @@
   padding: 8px;
   margin-bottom: 8px;
   border: 1px solid transparent;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: transparent;
   color: var(--text-primary);
   font-size: var(--fs-ui);
@@ -64,9 +64,9 @@
   margin-left: auto;
   min-width: 20px;
   padding: 0 6px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: var(--sig-attend-soft);
-  color: var(--sig-attend);
+  color: var(--sig-attend-ink);
   font-size: var(--fs-code);
   line-height: 20px;
   text-align: center;
@@ -82,6 +82,8 @@
   height: 100%;
   padding: 16px 24px 24px;
   overflow-y: auto;
+  /* M4：卡片落在 sunken 画布上（层级可读，且内容少时不留大片纯白） */
+  background: var(--bg-sunken);
 }
 .inbox-head {
   display: flex;
@@ -116,7 +118,7 @@
   gap: 8px;
   padding: 8px 12px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   color: var(--text-secondary);
   font-size: var(--fs-ui);
 }
@@ -137,6 +139,8 @@
 }
 .inbox-section-head .muted {
   font-size: var(--fs-code);
+  /* 画布（sunken）上 muted 只有 4.45:1，用 secondary（6.9:1） */
+  color: var(--text-secondary);
 }
 .inbox-list {
   display: flex;
@@ -154,8 +158,8 @@
   gap: 8px;
   padding: 16px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
-  background: var(--bg-canvas);
+  border-radius: var(--r-sm);
+  background: var(--bg-surface);
 }
 .inbox-card--attend {
   border-color: color-mix(in oklab, var(--sig-attend) 30%, var(--border-hairline));
@@ -216,7 +220,7 @@
 .why {
   padding: 8px 12px;
   border: 1px solid color-mix(in oklab, var(--sig-attend) 30%, var(--border-hairline));
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: var(--sig-attend-soft);
   color: var(--text-primary);
   font-size: var(--fs-code);
@@ -262,7 +266,7 @@
   gap: 8px;
   padding: 8px 12px;
   border: 1px solid color-mix(in oklab, var(--sig-del) 30%, var(--border-hairline));
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: var(--sig-del-soft);
   color: var(--sig-del);
   font-size: var(--fs-code);
@@ -274,7 +278,7 @@
   gap: 8px;
   padding: 4px 8px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   color: var(--text-secondary);
   font-size: var(--fs-code);
 }
@@ -292,7 +296,7 @@
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
+  border-radius: var(--r-sm);
   overflow: hidden;
 }
 .run-row {
@@ -320,6 +324,7 @@
 }
 .inbox-running-empty {
   font-size: var(--fs-code);
+  color: var(--text-secondary);
 }
 
 /* ── 简报 / 空态 ─────────────────────────────────────────────────────── */
@@ -329,7 +334,7 @@
   gap: 8px;
   padding: 12px 16px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
+  border-radius: var(--r-sm);
   background: var(--bg-sidebar);
   font-size: var(--fs-ui);
 }
@@ -352,7 +357,7 @@
   gap: 8px;
   padding: 24px 16px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
+  border-radius: var(--r-sm);
 }
 .inbox-empty h2 {
   margin: 0;
@@ -392,7 +397,7 @@
   gap: 16px;
   padding: 24px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-lg);
+  border-radius: var(--r-md);
   background: var(--bg-canvas);
 }
 .firstrun-card h1 {
@@ -451,7 +456,7 @@
 .firstrun-note {
   padding: 8px 12px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   color: var(--text-secondary);
   font-size: var(--fs-code);
 }
@@ -488,7 +493,7 @@
   gap: 4px;
   padding: 12px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
+  border-radius: var(--r-sm);
   background: var(--bg-canvas);
   color: var(--text-primary);
   text-align: left;

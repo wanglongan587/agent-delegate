@@ -10,7 +10,7 @@
   gap: 4px;
   height: 22px;
   padding: 0 8px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   border: 1px solid var(--border-hairline);
   background: var(--bg-subtle);
   color: var(--text-secondary);
@@ -29,7 +29,7 @@
   background: var(--sig-del-soft);
 }
 .chip--attend {
-  color: var(--sig-attend);
+  color: var(--sig-attend-ink);
   border-color: color-mix(in oklab, var(--sig-attend) 34%, var(--border-hairline));
   background: var(--sig-attend-soft);
 }
@@ -66,7 +66,7 @@
 }
 
 .gate-why {
-  color: var(--sig-attend);
+  color: var(--sig-attend-ink);
   font-size: var(--fs-code);
   line-height: 1.5;
 }
@@ -127,7 +127,7 @@
   height: 30px;
   padding: 0 10px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: var(--bg-input);
   color: var(--text-primary);
   font-size: var(--fs-code);
@@ -143,6 +143,8 @@
   min-height: 0;
   overflow: hidden;
   padding: 16px;
+  /* M4：diff 卡片（surface）落在 sunken 画布上——层级可读，且不留下大片纯白 */
+  background: var(--bg-sunken);
 }
 .review-outline {
   display: flex;
@@ -160,7 +162,7 @@
   gap: 8px;
   padding: 6px 8px;
   border: 1px solid transparent;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: transparent;
   cursor: pointer;
   text-align: left;
@@ -192,7 +194,7 @@
 
 .review-file {
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
+  border-radius: var(--r-sm);
   background: var(--bg-surface);
   overflow: hidden;
 }
@@ -297,7 +299,7 @@
   height: 30px;
   padding: 0 10px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: var(--bg-input);
   color: var(--text-primary);
   font-size: var(--fs-code);
@@ -324,7 +326,7 @@
 .delivery-card {
   margin: 12px 0;
   border: 1px solid color-mix(in oklab, var(--sig-attend) 30%, var(--border-hairline));
-  border-radius: var(--radius-md);
+  border-radius: var(--r-sm);
   background: var(--bg-surface);
   padding: 14px 16px;
   display: flex;
@@ -348,7 +350,7 @@
   gap: 8px;
   flex-wrap: wrap;
   padding: 8px 10px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: var(--sig-del-soft);
   color: var(--sig-del);
   font-size: var(--fs-code);
@@ -365,7 +367,7 @@
   flex-wrap: wrap;
   margin: 12px 0;
   padding: 10px 14px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   border: 1px solid var(--border-hairline);
   background: var(--bg-subtle);
   font-size: var(--fs-code);
@@ -380,7 +382,7 @@
   overflow-y: auto;
   background: var(--bg-surface);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
+  border-radius: var(--r-sm);
   box-shadow: var(--float-shadow);
   padding: 20px 22px;
   display: flex;
@@ -416,7 +418,7 @@
   align-items: center;
   gap: 8px;
   padding: 6px 8px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: var(--bg-subtle);
   font-size: var(--fs-code);
 }
@@ -439,7 +441,7 @@
   gap: 4px;
   padding: 8px 10px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: var(--bg-surface);
   text-align: left;
   cursor: pointer;
@@ -468,14 +470,22 @@ button.plan-dag-node:hover { background: var(--bg-hover); }
   .review-head-hint { display: none; }
 }
 
-/* 动效：只动 opacity/transform；reduced-motion 退化 */
-@media (prefers-reduced-motion: no-preference) {
+/* 动效：入场用 @starting-style，只动 opacity/transform；reduced-motion 退化为 ≤100ms 淡入 */
+.review-file {
+  transition:
+    opacity 160ms var(--ease-studio),
+    transform 160ms var(--ease-studio);
+}
+@starting-style {
   .review-file {
-    animation: review-enter 160ms var(--ease-studio);
+    opacity: 0;
+    transform: translateY(4px);
   }
-  @keyframes review-enter {
-    from { opacity: 0; transform: translateY(4px); }
-    to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .review-file {
+    transition: opacity 100ms linear;
+    transform: none;
   }
 }
 /* M1 复核 P2-4：逐失败子任务行动行 */
@@ -485,9 +495,99 @@ button.plan-dag-node:hover { background: var(--bg-hover); }
   gap: 8px;
   flex-wrap: wrap;
   padding: 6px 10px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: var(--bg-subtle);
   font-size: var(--fs-code);
 }
 .delivery-fail-subtitle { color: var(--text-secondary); flex: 1; min-width: 0; }
 .review-truncated { margin: 8px 16px; }
+
+/* ── 交付仪式（07 §3.2）：子任务 chip 依次落位 + 计数滚动 + 勾选依次点亮，只播一次 ──
+   只动 opacity / transform；用 transition-delay 做错峰（不使用 @keyframes）；
+   reduced-motion 由 tokens.css 全局兜底退化为静态。 */
+.delivery-ceremony {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+}
+
+.delivery-subtask-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 2px 8px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--r-xs);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: var(--fs-code);
+  cursor: pointer;
+  transition:
+    opacity 220ms var(--ease-studio),
+    transform 220ms var(--ease-studio);
+  transition-delay: calc(var(--ceremony-index, 0) * 60ms);
+}
+
+.delivery-subtask-chip:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.delivery-subtask-check {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-muted);
+  opacity: 0;
+  transition: opacity 180ms var(--ease-studio);
+  transition-delay: calc(var(--ceremony-index, 0) * 60ms + 160ms);
+}
+
+/* 完成用图标形状表达（✓），不新增 --sig-add 语义组（07 §3.1：--sig-add ≤3 种语义）；
+   需要你（验证失败/未完成）才用 --sig-attend。 */
+.delivery-subtask-chip[data-status='attention'] .delivery-subtask-check {
+  color: var(--sig-attend-ink);
+}
+
+.delivery-subtask-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+/* idle = 首帧（起始态）；playing = 错峰落位；done / static = 直接终态（不再重播） */
+.delivery-card[data-ceremony='idle'] .delivery-subtask-chip {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+.delivery-card[data-ceremony='done'] .delivery-subtask-chip,
+.delivery-card[data-ceremony='static'] .delivery-subtask-chip {
+  transition: none;
+  opacity: 1;
+  transform: none;
+}
+
+.delivery-card[data-ceremony='playing'] .delivery-subtask-chip {
+  opacity: 1;
+  transform: none;
+}
+
+.delivery-card[data-ceremony='playing'] .delivery-subtask-check,
+.delivery-card[data-ceremony='done'] .delivery-subtask-check,
+.delivery-card[data-ceremony='static'] .delivery-subtask-check {
+  opacity: 1;
+}
+
+.delivery-card[data-ceremony='done'] .delivery-subtask-check,
+.delivery-card[data-ceremony='static'] .delivery-subtask-check {
+  transition: none;
+}
+
+.delivery-ceremony-count {
+  color: var(--text-muted);
+  font-size: var(--fs-code);
+}

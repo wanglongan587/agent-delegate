@@ -35,7 +35,7 @@ export type ThemeMode = 'dark' | 'light';
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type RightWorkbenchTab = 'dag' | 'stream' | 'diff';
 export type StudioActiveView = 'inbox' | 'workspaces' | 'settings' | 'assets';
-export type SettingsSection = 'engines' | 'roster';
+export type SettingsSection = 'engines' | 'roster' | 'general';
 export type SplitActivePane = 'stream' | 'diff';
 export type DiffViewMode = 'unified' | 'split';
 

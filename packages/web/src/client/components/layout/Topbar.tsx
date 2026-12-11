@@ -1,9 +1,6 @@
 import {
-  Monitor,
-  Moon,
   PanelLeft,
   PanelRight,
-  Sun,
 } from 'lucide-react';
 import { type ReactElement, useMemo } from 'react';
 import { getVocab } from '../../lib/vocab.js';
@@ -15,6 +12,7 @@ import { useWorkbenchStore } from '../../stores/workbench-store.js';
 const SETTINGS_LABELS: Readonly<Record<SettingsSection, string>> = {
   engines: '引擎管理',
   roster: '智能体角色',
+  general: '通用',
 };
 
 export function Topbar(): ReactElement {
@@ -24,16 +22,13 @@ export function Topbar(): ReactElement {
   const mobileDrawerOpen = useAppStore((s) => s.mobileDrawerOpen);
   const splitActivePane = useAppStore((s) => s.splitActivePane);
   const diffPaneCollapsed = useAppStore((s) => s.diffPaneCollapsed);
-  const themePreference = useAppStore((s) => s.themePreference);
-  const workspaces = useAppStore((s) => s.workspaces);
-  const selectedWorkspaceId = useAppStore((s) => s.selectedWorkspaceId);
+  const workspaces = useAppStore((s) => s.workspaces);  const selectedWorkspaceId = useAppStore((s) => s.selectedWorkspaceId);
   const scopedDiffsByKey = useAppStore((s) => s.scopedDiffsByKey);
 
   const setSidebarCollapsed = useAppStore((s) => s.setSidebarCollapsed);
   const setMobileDrawerOpen = useAppStore((s) => s.setMobileDrawerOpen);
   const setSplitActivePane = useAppStore((s) => s.setSplitActivePane);
   const setDiffPaneCollapsed = useAppStore((s) => s.setDiffPaneCollapsed);
-  const cycleThemePreference = useAppStore((s) => s.cycleThemePreference);
 
   const channelsByWorkspace = useChatStore((s) => s.channelsByWorkspace);
   const selectedChannelId = useChatStore((s) => s.selectedChannelId);
@@ -88,13 +83,6 @@ export function Topbar(): ReactElement {
     }
   }
 
-  const themeTitle =
-    themePreference === 'system'
-      ? '外观：跟随系统（点击切换为亮色）'
-      : themePreference === 'light'
-        ? '外观：亮色模式（点击切换为暗色）'
-        : '外观：暗色模式（点击恢复跟随系统）';
-
   return (
     <header className="topbar" aria-label="顶部工作台栏">
       <div className="topbar-group">
@@ -112,7 +100,6 @@ export function Topbar(): ReactElement {
         <div className="brand-mark">
           <span className="brand-square">AD</span>
           <span className="brand-wordmark">agent-delegate</span>
-          <span className="brand-version mono">v4</span>
         </div>
 
         <span className="topbar-sep" aria-hidden="true" />
@@ -177,23 +164,6 @@ export function Topbar(): ReactElement {
             </button>
           </div>
         ) : null}
-
-        <button
-          id="btn-toggle-theme"
-          type="button"
-          className="btn btn--ghost btn--icon"
-          title={themeTitle}
-          aria-label="切换外观模式"
-          onClick={cycleThemePreference}
-        >
-          {themePreference === 'system' ? (
-            <Monitor size={14} strokeWidth={1.5} />
-          ) : themePreference === 'light' ? (
-            <Sun size={14} strokeWidth={1.5} />
-          ) : (
-            <Moon size={14} strokeWidth={1.5} />
-          )}
-        </button>
 
         {showDiffToggleButton ? (
           <button

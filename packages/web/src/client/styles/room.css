@@ -28,7 +28,7 @@
 .room-queue__badge {
   padding: 0 var(--space-1);
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   font-size: var(--fs-code);
   color: var(--text-secondary);
 }
@@ -84,7 +84,7 @@
   margin: var(--space-3) 0;
   padding: var(--space-3);
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
+  border-radius: var(--r-sm);
   background: var(--bg-subtle);
   font-size: var(--fs-ui);
   color: var(--text-primary);
@@ -98,7 +98,7 @@
   margin: var(--space-3) 0;
   padding: var(--space-4);
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
+  border-radius: var(--r-sm);
   background: var(--bg-surface);
 }
 
@@ -165,7 +165,7 @@
   margin: var(--space-3);
   padding: var(--space-3);
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
+  border-radius: var(--r-sm);
   background: var(--bg-surface);
 }
 

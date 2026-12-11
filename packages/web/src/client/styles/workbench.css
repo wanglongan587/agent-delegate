@@ -4,6 +4,7 @@
 @import './inbox.css';
 @import './room.css';
 @import './assets.css';
+@import './palette.css';
 
 /* ==========================================================================
    Agent-Delegate v4 — Codex-Calm Architectural Studio Layout
@@ -159,7 +160,7 @@ pre,
   justify-content: center;
   background: var(--action-primary-bg);
   color: var(--action-primary-fg);
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   font-family: var(--font-mono);
   font-size: var(--fs-code);
   font-weight: 600;
@@ -171,11 +172,6 @@ pre,
   font-weight: 600;
   letter-spacing: -0.02em;
   color: var(--text-primary);
-}
-
-.brand-version {
-  font-size: var(--fs-code);
-  color: var(--text-muted);
 }
 
 .topbar-sep {
@@ -253,7 +249,7 @@ pre,
   gap: 8px;
   height: 36px;
   padding: 0 10px;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   font-size: var(--fs-ui);
   font-weight: 500;
   color: var(--text-primary);
@@ -282,7 +278,7 @@ pre,
   justify-content: space-between;
   height: 36px;
   padding: 0 10px;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   font-size: var(--fs-ui);
   font-weight: 600;
   color: var(--text-primary);
@@ -317,7 +313,7 @@ pre,
   gap: 9px;
   height: 36px;
   padding: 0 10px;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   font-size: var(--fs-ui);
   font-weight: 400;
   color: var(--text-secondary);
@@ -366,7 +362,7 @@ pre,
   align-items: center;
   justify-content: space-between;
   gap: 4px;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   padding-right: 4px;
   transition: background-color 130ms var(--ease-studio);
 }
@@ -418,7 +414,7 @@ pre,
 .ws-mini-btn {
   width: 24px;
   height: 24px;
-  border-radius: 6px;
+  border-radius: var(--r-xs);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -435,7 +431,7 @@ pre,
   position: relative;
   display: flex;
   align-items: center;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   transition: background-color 130ms var(--ease-studio);
 }
 
@@ -448,7 +444,7 @@ pre,
   align-items: center;
   gap: 8px;
   padding: 7px 56px 7px 24px;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   font-size: var(--fs-ui);
   color: var(--text-secondary);
   text-align: left;
@@ -501,7 +497,7 @@ pre,
 .thread-pin-btn {
   width: 24px;
   height: 24px;
-  border-radius: 6px;
+  border-radius: var(--r-xs);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -551,7 +547,7 @@ pre,
   justify-content: space-between;
   gap: 6px;
   padding: 5px 8px;
-  border-radius: 7px;
+  border-radius: var(--r-xs);
   font-size: var(--fs-code);
   color: var(--text-secondary);
   text-align: left;
@@ -612,7 +608,7 @@ pre,
   gap: 5px;
   height: 30px;
   padding: 0 7px;
-  border-radius: 7px;
+  border-radius: var(--r-xs);
   font-size: var(--fs-code);
   font-weight: 500;
   color: var(--text-secondary);
@@ -632,7 +628,7 @@ pre,
   gap: 5px;
   height: 28px;
   padding: 0 7px;
-  border-radius: 7px;
+  border-radius: var(--r-xs);
   font-size: var(--fs-code);
   color: var(--text-muted);
   white-space: nowrap;
@@ -752,6 +748,9 @@ pre,
   flex: 1;
   min-height: 0;
   padding: 24px clamp(16px, 3vw, 32px) 32px;
+  /* M4：对话流是画布（sunken），消息/卡片保持 surface —— 层级可读，
+     且内容少时不留 >200px 的纯白（07 §11.1 #21）。 */
+  background: var(--bg-sunken);
 }
 
 .stream-inner {
@@ -763,11 +762,38 @@ pre,
   gap: 24px;
 }
 
-.scroll-to-bottom-btn {
-  position: absolute;
-  right: 24px;
-  bottom: 16px;
-  z-index: 10;
+/* 07 §8.2 #18：悬浮「回到底部」已移除；改为输入框上沿的细条提示（在布局流内，不遮挡内容） */
+.composer-hint-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 12px;
+  border-top: 1px solid var(--border-hairline);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: var(--fs-code);
+  flex-shrink: 0;
+}
+
+.composer-hint-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--r-xs);
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-size: var(--fs-code);
+  cursor: pointer;
+}
+
+.composer-hint-btn:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
 }
 
 .turn-entry {
@@ -780,9 +806,10 @@ pre,
 .turn-entry--user {
   align-self: flex-end;
   max-width: 78%;
-  background: var(--user-bubble-bg);
+  /* 用户气泡落在画布上：改用 surface（白/深灰），与画布拉开层级 */
+  background: var(--bg-surface);
   color: var(--user-bubble-fg);
-  border-radius: 18px;
+  border-radius: var(--r-md);
   padding: 10px 16px;
   gap: 6px;
 }
@@ -801,14 +828,14 @@ pre,
   border-left: 3px solid var(--accent);
   background: var(--accent-soft);
   padding: 11px 16px;
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  border-radius: 0 var(--r-xs) var(--r-xs) 0;
 }
 
 .turn-entry--system {
   border-left: 3px solid var(--dot-warn);
   background: var(--bg-sidebar);
   padding: 10px 14px;
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  border-radius: 0 var(--r-xs) var(--r-xs) 0;
 }
 
 .turn-header {
@@ -874,9 +901,10 @@ pre,
   align-items: center;
   gap: 4px;
   padding: 2px 6px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   font-size: var(--fs-code);
-  color: var(--text-muted);
+  /* M4：muted 在用户气泡底上只有 4.40:1，改用 secondary（6.88:1） */
+  color: var(--text-secondary);
   transition: background-color 120ms var(--ease-studio), color 120ms var(--ease-studio);
 }
 
@@ -899,7 +927,7 @@ pre,
   gap: 6px;
   min-height: 28px;
   padding: 3px 8px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   font-size: var(--fs-code);
   color: var(--text-muted);
   user-select: none;
@@ -936,7 +964,7 @@ button.turn-thinking-header:hover {
   gap: 7px;
   min-height: 30px;
   padding: 4px 8px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   font-size: var(--fs-code);
   color: var(--text-secondary);
   align-self: flex-start;
@@ -962,7 +990,7 @@ button.turn-thinking-header:hover {
   justify-content: space-between;
   gap: 8px;
   padding: 4px 8px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   font-size: var(--fs-code);
   color: var(--text-secondary);
   text-align: left;
@@ -983,7 +1011,7 @@ button.turn-thinking-header:hover {
 
 .codex-shell-card {
   border: 1px solid var(--border-hairline);
-  border-radius: 10px;
+  border-radius: var(--r-sm);
   background: var(--bg-sidebar);
   overflow: hidden;
   display: flex;
@@ -1040,7 +1068,7 @@ button.turn-thinking-header:hover {
   align-items: center;
   gap: 8px;
   padding: 9px 12px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   border: 1px solid var(--status-warning-border);
   background: var(--status-warning-bg);
   color: var(--dot-warn);
@@ -1049,7 +1077,7 @@ button.turn-thinking-header:hover {
 
 /* Collapsible WorkTrace / Thinking */
 .work-trace {
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: transparent;
 }
 
@@ -1065,7 +1093,7 @@ button.turn-thinking-header:hover {
   gap: 7px;
   min-height: 30px;
   padding: 4px 8px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   font-size: var(--fs-code);
   color: var(--text-muted);
   cursor: pointer;
@@ -1097,16 +1125,16 @@ button.turn-thinking-header:hover {
   flex-shrink: 0;
   background-color: var(--text-muted);
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E") no-repeat center / contain;
-  rotate: -90deg;
+  transform: rotate(-90deg);
 }
 
 .work-trace[open] > summary::before {
-  rotate: 0deg;
+  transform: rotate(0deg);
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .work-trace > summary::before {
-    transition: rotate 180ms var(--ease-studio);
+    transition: transform 180ms var(--ease-studio);
   }
 }
 
@@ -1144,7 +1172,7 @@ button.turn-thinking-header:hover {
   flex-shrink: 0;
 }
 
-/* Skeletal Shimmer Loader */
+/* Skeletal Loader（静态：07 §3.2 只允许在场脉冲这一种循环动画；渐变一律不用） */
 .skeleton-block {
   display: flex;
   flex-direction: column;
@@ -1155,24 +1183,10 @@ button.turn-thinking-header:hover {
 
 .skeleton-line {
   height: 12px;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   background: var(--bg-subtle);
   position: relative;
   overflow: hidden;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .skeleton-line::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    transform: translateX(-100%);
-    background: linear-gradient(90deg, transparent, var(--border-hairline), transparent);
-    animation: shimmer-slide 1.5s var(--ease-studio) infinite;
-  }
-  @keyframes shimmer-slide {
-    100% { transform: translateX(100%); }
-  }
 }
 
 /* Rebuttal Quote (RFC Review Room) */
@@ -1180,7 +1194,7 @@ button.turn-thinking-header:hover {
   border-left: 2px solid var(--border-strong);
   padding: 7px 13px;
   background: var(--bg-sidebar);
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  border-radius: 0 var(--r-xs) var(--r-xs) 0;
   font-size: var(--fs-ui);
   color: var(--text-secondary);
 }
@@ -1220,7 +1234,7 @@ button.turn-thinking-header:hover {
   justify-content: space-between;
   gap: 12px;
   padding: 8px 10px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   transition: background-color 120ms var(--ease-studio);
 }
 
@@ -1260,7 +1274,7 @@ button.turn-thinking-header:hover {
   justify-content: space-between;
   gap: 10px;
   padding: 7px 8px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   text-align: left;
   font-size: var(--fs-ui);
   transition: background-color 120ms var(--ease-studio);
@@ -1303,7 +1317,7 @@ button.turn-thinking-header:hover {
   border-left: 3px solid var(--dot-warn);
   background: var(--bg-sidebar);
   padding: 12px 14px;
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  border-radius: 0 var(--r-xs) var(--r-xs) 0;
   display: flex;
   flex-direction: column;
   gap: 9px;
@@ -1323,7 +1337,7 @@ button.turn-thinking-header:hover {
   padding: 7px 10px;
   background: var(--bg-canvas);
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   color: var(--text-primary);
   overflow-x: auto;
 }
@@ -1343,7 +1357,7 @@ button.turn-thinking-header:hover {
   border-left: 3px solid var(--accent);
   background: var(--bg-sidebar);
   padding: 14px 16px;
-  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1418,7 +1432,7 @@ button.turn-thinking-header:hover {
   justify-content: space-between;
   gap: 8px;
   padding: 6px 10px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: var(--accent-soft);
   border: 1px solid var(--accent-border);
   font-size: var(--fs-ui);
@@ -1462,7 +1476,7 @@ button.turn-thinking-header:hover {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
+  border-radius: var(--r-sm);
   background: var(--bg-canvas);
   color: var(--text-primary);
   box-shadow: var(--float-shadow);
@@ -1527,7 +1541,7 @@ button.turn-thinking-header:hover {
   gap: 10px;
   padding: 7px 10px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: var(--bg-sidebar);
   min-width: 0;
   overflow-wrap: anywhere;
@@ -1546,7 +1560,7 @@ button.turn-thinking-header:hover {
   align-items: center;
   gap: 6px;
   padding: 3px 8px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   border: 1px solid var(--accent-border);
   background: var(--accent-soft);
   font-size: var(--fs-code);
@@ -1555,7 +1569,7 @@ button.turn-thinking-header:hover {
 
 .composer-box {
   border: 1px solid var(--border-strong);
-  border-radius: 18px;
+  border-radius: var(--r-md);
   background: var(--bg-canvas);
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
   display: flex;
@@ -1590,7 +1604,7 @@ button.turn-thinking-header:hover {
   gap: 8px;
   padding: 6px 10px 8px;
   background: transparent;
-  border-radius: 0 0 17px 17px;
+  border-radius: 0 0 var(--r-md) var(--r-md);
   flex-wrap: nowrap;
 }
 
@@ -1608,7 +1622,7 @@ button.turn-thinking-header:hover {
   gap: 6px;
   height: 30px;
   padding: 0 9px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   border: 1px solid var(--border-hairline);
   background: var(--bg-canvas);
   font-size: var(--fs-ui);
@@ -1640,7 +1654,7 @@ button.turn-thinking-header:hover {
   max-height: 220px;
   overflow-y: auto;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
+  border-radius: var(--r-sm);
   background: var(--bg-canvas);
   box-shadow: var(--float-shadow);
   padding: 4px;
@@ -1654,7 +1668,7 @@ button.turn-thinking-header:hover {
   justify-content: space-between;
   gap: 8px;
   padding: 7px 10px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   font-size: var(--fs-ui);
   text-align: left;
 }
@@ -1687,7 +1701,7 @@ button.turn-thinking-header:hover {
   color: var(--status-warning);
   background: var(--status-warning-bg);
   border: 1px solid var(--status-warning-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--r-sm);
 }
 
 .engine-recovery-copy {
@@ -1900,7 +1914,7 @@ button.turn-thinking-header:hover {
   top: 2px;
   width: 18px;
   height: 18px;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   background: var(--accent);
   color: #FFFFFF;
   font-family: var(--font-mono);
@@ -1991,27 +2005,10 @@ button.turn-thinking-header:hover {
   height: 32px;
   padding: 0 10px;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: var(--bg-canvas);
   font-size: var(--fs-ui);
   color: var(--text-primary);
-}
-
-.meter-bar {
-  height: 6px;
-  background: var(--border-hairline);
-  border-radius: 3px;
-  overflow: hidden;
-}
-
-.meter-fill {
-  height: 100%;
-  background: var(--accent);
-  transition: width 180ms var(--ease-studio);
-}
-
-.meter-fill--warn {
-  background: var(--dot-warn);
 }
 
 /* ==========================================================================
@@ -2103,7 +2100,7 @@ button.turn-thinking-header:hover {
   height: 34px;
   padding: 0 8px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: var(--bg-canvas);
   font-size: var(--fs-ui);
   color: var(--text-primary);
@@ -2215,7 +2212,7 @@ button.turn-thinking-header:hover {
   height: 30px;
   padding: 0 8px;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: var(--bg-canvas);
   font-size: var(--fs-ui);
   color: var(--text-primary);
@@ -2312,7 +2309,7 @@ button.turn-thinking-header:hover {
   gap: 8px;
   padding: 6px 10px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: var(--bg-sidebar);
   min-width: 0;
 }
@@ -2418,7 +2415,7 @@ button.turn-thinking-header:hover {
   margin: 0;
   padding: 12px 14px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: var(--bg-sidebar);
   font-family: var(--font-mono);
   font-size: var(--fs-code);
@@ -2440,7 +2437,7 @@ button.turn-thinking-header:hover {
   gap: 1px;
   background: var(--border-hairline);
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
+  border-radius: var(--r-sm);
   overflow: hidden;
 }
 
@@ -2454,7 +2451,7 @@ button.turn-thinking-header:hover {
 
 .runtime-secondary-col {
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
+  border-radius: var(--r-sm);
   background: var(--bg-sidebar);
   display: flex;
   flex-direction: column;
@@ -2495,7 +2492,7 @@ button.turn-thinking-header:hover {
   height: 34px;
   padding: 0 10px 0 32px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: var(--bg-canvas);
   font-size: var(--fs-ui);
   color: var(--text-primary);
@@ -2532,7 +2529,7 @@ button.turn-thinking-header:hover {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
+  border-radius: var(--r-sm);
   background: var(--bg-canvas);
   color: var(--text-primary);
   box-shadow: var(--float-shadow);
@@ -2563,7 +2560,7 @@ button.turn-thinking-header:hover {
 .backup-item {
   padding: 10px 12px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: var(--bg-sidebar);
   display: flex;
   flex-direction: column;
@@ -2648,7 +2645,7 @@ button.turn-thinking-header:hover {
   gap: 16px;
   padding: 10px 14px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: var(--bg-sidebar);
   min-width: 0;
 }
@@ -2687,7 +2684,7 @@ button.turn-thinking-header:hover {
   gap: 8px;
   padding: 6px 8px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: var(--bg-canvas);
   min-width: 0;
   flex-wrap: wrap;
@@ -2934,7 +2931,7 @@ button.turn-thinking-header:hover {
   width: 22px;
   height: 22px;
   margin-right: 4px;
-  border-radius: 5px;
+  border-radius: var(--r-xs);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2971,7 +2968,7 @@ button.turn-thinking-header:hover {
 .wb-icon-btn {
   width: 28px;
   height: 28px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -3102,7 +3099,7 @@ button.turn-thinking-header:hover {
   gap: 5px;
   height: 27px;
   padding: 0 8px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   border: 1px solid var(--border-hairline);
   background: var(--bg-canvas);
   color: var(--text-secondary);
@@ -3193,7 +3190,7 @@ button.turn-thinking-header:hover {
   gap: 5px;
   height: 28px;
   padding: 0 8px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   border: 1px solid var(--border-hairline);
   background: color-mix(in srgb, var(--bg-canvas) 88%, transparent);
   backdrop-filter: blur(4px);
@@ -3237,7 +3234,7 @@ button.turn-thinking-header:hover {
 .md-workspace-img {
   max-width: 100%;
   max-height: 70vh;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   border: 1px solid var(--border-hairline);
   background: var(--bg-sidebar);
   object-fit: contain;
@@ -3247,7 +3244,7 @@ button.turn-thinking-header:hover {
 .md-image-loading {
   display: inline-block;
   padding: 4px 8px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: var(--bg-subtle);
   color: var(--text-muted);
   font-size: var(--fs-code);
@@ -3342,7 +3339,7 @@ button.turn-thinking-header:hover {
 .md-code-card {
   margin: 10px 0;
   border: 1px solid var(--border-hairline);
-  border-radius: 10px;
+  border-radius: var(--r-sm);
   background: var(--bg-sidebar);
   overflow: hidden;
 }
@@ -3369,7 +3366,7 @@ button.turn-thinking-header:hover {
   align-items: center;
   gap: 5px;
   padding: 2px 8px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   font-size: var(--fs-code);
   color: var(--text-secondary);
   transition: background-color 120ms var(--ease-studio), color 120ms var(--ease-studio);
@@ -3440,7 +3437,7 @@ button.turn-thinking-header:hover {
   gap: 4px;
   padding: 1px 6px;
   margin: 0 1px;
-  border-radius: 6px;
+  border-radius: var(--r-xs);
   background: var(--link-file-soft);
   color: var(--link-file);
   font-family: var(--font-mono);
@@ -3478,7 +3475,7 @@ button.turn-thinking-header:hover {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
+  border-radius: var(--r-sm);
   background: var(--bg-canvas);
   box-shadow: var(--float-shadow);
   z-index: var(--z-popover);
@@ -3512,7 +3509,7 @@ button.turn-thinking-header:hover {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
+  border-radius: var(--r-sm);
   background: var(--bg-canvas);
   overflow: hidden;
   max-height: 440px;
@@ -3553,7 +3550,7 @@ button.turn-thinking-header:hover {
   justify-content: space-between;
   gap: 8px;
   padding: 6px 8px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   font-size: var(--fs-code);
   text-align: left;
   color: var(--text-primary);
@@ -3620,7 +3617,7 @@ button.turn-thinking-header:hover {
   height: 28px;
   padding: 0 6px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: var(--bg-canvas);
 }
 
@@ -3673,7 +3670,7 @@ button.turn-thinking-header:hover {
 
 .fe-count-badge {
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--r-xs);
   background: var(--bg-subtle);
   border: 1px solid var(--border-hairline);
   font-size: var(--fs-code);
@@ -3778,7 +3775,7 @@ button.turn-thinking-header:hover {
   justify-content: center;
   width: 18px;
   height: 18px;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   border: 1px solid currentColor;
   font-family: var(--font-mono);
   font-size: var(--fs-code);
@@ -3858,7 +3855,7 @@ button.turn-thinking-header:hover {
   padding: 0 8px;
   font-size: var(--fs-code);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: var(--bg-canvas);
   color: var(--text-primary);
 }
@@ -3894,9 +3891,24 @@ button.turn-thinking-header:hover {
 }
 
 .system-log-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
   font-size: var(--fs-code);
-  color: var(--text-muted);
+  color: var(--text-secondary);
   padding: 8px 0;
+}
+
+.system-log-empty p {
+  margin: 0;
+  line-height: var(--lh-body);
+}
+
+.system-log-empty-title {
+  color: var(--text-primary);
+  font-size: var(--fs-ui);
+  font-weight: 600;
 }
 
 .merge-gate-reason {

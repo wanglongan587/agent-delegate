@@ -204,7 +204,9 @@ export function QuickFilePickerPopover({
           <div className="quick-open-empty">正在检索文件…</div>
         ) : items.length === 0 ? (
           <div className="quick-open-empty">
-            {query.trim().length > 0 ? '未找到匹配的文件' : '暂无可打开的文件，可从右侧文件树浏览'}
+            {query.trim().length > 0
+              ? '没有匹配的文件：换个关键词，或清空搜索框看全部。'
+              : '这里会出现可以打开的文件；现在没有：可从右侧文件树浏览。'}
           </div>
         ) : (
           items.map((item, idx) => {

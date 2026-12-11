@@ -15,6 +15,9 @@
   --bg-sidebar-dark: #141414;
   --bg-subtle-light: #F3F4F6;
   --bg-subtle-dark: #1E1E1E;
+  /* 画布（07 §3.1 中性阶）：卡片落在画布上，避免大片纯白 */
+  --bg-sunken-light: #F2F4F7;
+  --bg-sunken-dark: #090A0C;
   --bg-hover-light: #EAEEF2;
   --bg-hover-dark: #1D1D23;
   --bg-active-light: #E5E9F0;
@@ -85,13 +88,18 @@
   /* M1 「在场」语义色（07-FINAL-DESIGN §3.1 白名单）：只承担语义，不承担身份 */
   --sig-verify-light: #2F6BFF;
   --sig-verify-dark: #6E9BFF;
-  --sig-verify-solid: #2F6BFF; /* 按钮底色：白字 4.54:1，明暗一致 */
+  /* 按钮底色：白字实测 5.04:1（#2F6BFF 实测只有 4.499:1，不满足 ≥4.5 门禁；owner 裁决 1A） */
+  --sig-verify-solid: #2B63F2;
   --sig-verify-soft-light: rgba(47, 107, 255, 0.1);
   --sig-verify-soft-dark: rgba(110, 155, 255, 0.16);
   --sig-attend-light: #C2610C;
   --sig-attend-dark: #F0A34B;
   --sig-attend-soft-light: rgba(194, 97, 12, 0.1);
   --sig-attend-soft-dark: rgba(240, 163, 75, 0.16);
+  /* 「需要你」文字用派生值（owner 裁决 2A）：原 #C2610C 作文字只有 4.19:1（白底）/3.70:1（soft 底）；
+     #9A4A06 = 白底 6.26 / soft 5.52 / subtle 5.69。标记、描边、底色仍用 --sig-attend。 */
+  --sig-attend-ink-light: #9A4A06;
+  --sig-attend-ink-dark: #F0A34B;
   --sig-add-light: #15803D;
   --sig-add-dark: #4ADE80;
   --sig-add-soft-light: rgba(21, 128, 61, 0.1);
@@ -127,6 +135,7 @@
   --bg-canvas: var(--bg-canvas-light);
   --bg-sidebar: var(--bg-sidebar-light);
   --bg-subtle: var(--bg-subtle-light);
+  --bg-sunken: var(--bg-sunken-light);
   --bg-hover: var(--bg-hover-light);
   --bg-active: var(--bg-active-light);
   --bg-surface: var(--bg-canvas);
@@ -208,10 +217,11 @@
   --space-6: 24px;
 
   --ease-studio: cubic-bezier(0.22, 1, 0.36, 1);
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 12px;
-  --radius-bubble: 14px;
+  /* 圆角：只有 4 个（07 §3.2 / §8.2 #11：11 种圆角收敛到 token） */
+  --r-xs: 6px;
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 20px;
 
   --topbar-h: 44px;
   --sidebar-w: 260px;
@@ -226,6 +236,7 @@
     --bg-canvas: var(--bg-canvas-dark);
     --bg-sidebar: var(--bg-sidebar-dark);
     --bg-subtle: var(--bg-subtle-dark);
+    --bg-sunken: var(--bg-sunken-dark);
     --bg-hover: var(--bg-hover-dark);
     --bg-active: var(--bg-active-dark);
     --border-hairline: var(--border-hairline-dark);
@@ -338,6 +349,7 @@
     --bg-canvas: light-dark(var(--bg-canvas-light), var(--bg-canvas-dark));
     --bg-sidebar: light-dark(var(--bg-sidebar-light), var(--bg-sidebar-dark));
     --bg-subtle: light-dark(var(--bg-subtle-light), var(--bg-subtle-dark));
+    --bg-sunken: light-dark(var(--bg-sunken-light), var(--bg-sunken-dark));
     --bg-hover: light-dark(var(--bg-hover-light), var(--bg-hover-dark));
     --bg-active: light-dark(var(--bg-active-light), var(--bg-active-dark));
     --border-hairline: light-dark(var(--border-hairline-light), var(--border-hairline-dark));
@@ -383,6 +395,7 @@
   --sig-verify: var(--sig-verify-light);
   --sig-verify-soft: var(--sig-verify-soft-light);
   --sig-attend: var(--sig-attend-light);
+  --sig-attend-ink: var(--sig-attend-ink-light);
   --sig-attend-soft: var(--sig-attend-soft-light);
   --sig-add: var(--sig-add-light);
   --sig-add-soft: var(--sig-add-soft-light);
@@ -403,6 +416,7 @@
     --sig-verify: var(--sig-verify-dark);
     --sig-verify-soft: var(--sig-verify-soft-dark);
     --sig-attend: var(--sig-attend-dark);
+    --sig-attend-ink: var(--sig-attend-ink-dark);
     --sig-attend-soft: var(--sig-attend-soft-dark);
     --sig-add: var(--sig-add-dark);
     --sig-add-soft: var(--sig-add-soft-dark);
@@ -421,6 +435,7 @@
   --sig-verify: var(--sig-verify-dark);
   --sig-verify-soft: var(--sig-verify-soft-dark);
   --sig-attend: var(--sig-attend-dark);
+  --sig-attend-ink: var(--sig-attend-ink-dark);
   --sig-attend-soft: var(--sig-attend-soft-dark);
   --sig-add: var(--sig-add-dark);
   --sig-add-soft: var(--sig-add-soft-dark);
@@ -438,6 +453,7 @@
   --sig-verify: var(--sig-verify-light);
   --sig-verify-soft: var(--sig-verify-soft-light);
   --sig-attend: var(--sig-attend-light);
+  --sig-attend-ink: var(--sig-attend-ink-light);
   --sig-attend-soft: var(--sig-attend-soft-light);
   --sig-add: var(--sig-add-light);
   --sig-add-soft: var(--sig-add-soft-light);
@@ -456,6 +472,7 @@
     --sig-verify: light-dark(var(--sig-verify-light), var(--sig-verify-dark));
     --sig-verify-soft: light-dark(var(--sig-verify-soft-light), var(--sig-verify-soft-dark));
     --sig-attend: light-dark(var(--sig-attend-light), var(--sig-attend-dark));
+    --sig-attend-ink: light-dark(var(--sig-attend-ink-light), var(--sig-attend-ink-dark));
     --sig-attend-soft: light-dark(var(--sig-attend-soft-light), var(--sig-attend-soft-dark));
     --sig-add: light-dark(var(--sig-add-light), var(--sig-add-dark));
     --sig-add-soft: light-dark(var(--sig-add-soft-light), var(--sig-add-soft-dark));
@@ -467,5 +484,20 @@
     --tok-type: light-dark(var(--tok-type-light), var(--tok-type-dark));
     --tok-fn: light-dark(var(--tok-fn-light), var(--tok-fn-dark));
     --tok-attr: light-dark(var(--tok-attr-light), var(--tok-attr-dark));
+  }
+}
+
+/* ==========================================================================
+   全局 reduced-motion 兜底（07 §3.2）：一切动效退化为静态或 ≤100ms 淡入。
+   在场脉冲在 reduced-motion 下也停（只有它允许循环，而循环本身要被关掉）。
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

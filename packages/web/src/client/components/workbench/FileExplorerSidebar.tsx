@@ -694,7 +694,7 @@ export function FileExplorerSidebar({
 
             {changedSectionOpen ? (
               filteredChangedFiles.length === 0 ? (
-                <div className="fe-empty-row">暂无更改</div>
+                <div className="fe-empty-row">这里会列出本轮改动过的文件；现在没有改动。</div>
               ) : (
                 <div className="fe-tree-group" data-fe-section="changed">
                   {renderChangedNodes(changedTree, 0)}
@@ -723,7 +723,9 @@ export function FileExplorerSidebar({
           {allFilesSectionOpen ? (
             workspaceKind === 'virtual' ? (
               externalSessionFiles.length === 0 ? (
-                <div className="fe-empty-row">当前会话暂无外部参考文件</div>
+                <div className="fe-empty-row">
+                  这里会出现这个会话引用过的外部文件；现在还没有。
+                </div>
               ) : (
                 <div className="fe-tree-group">
                   {externalSessionFiles
@@ -759,7 +761,7 @@ export function FileExplorerSidebar({
               searching ? (
                 <div className="fe-empty-row">搜索中…</div>
               ) : searchEntries.length === 0 ? (
-                <div className="fe-empty-row">无匹配文件</div>
+                <div className="fe-empty-row">没有匹配的文件：换个关键词，或清空搜索框看全部。</div>
               ) : (
                 <div className="fe-tree-group">
                   {searchEntries.map((entry) => {

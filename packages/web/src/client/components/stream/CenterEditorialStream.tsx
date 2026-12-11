@@ -314,7 +314,6 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   const selectedWorkspaceId = useAppStore((s) => s.selectedWorkspaceId);
   const workspaces = useAppStore((s) => s.workspaces);
   const initialDataLoaded = useAppStore((s) => s.initialDataLoaded);
-  const doctorReport = useAppStore((s) => s.doctorReport);
   const driversModels = useAppStore((s) => s.driversModels);
   const rosterAgents = useAppStore((s) => s.rosterAgents);
   const skills = useAppStore((s) => s.skills);
@@ -351,6 +350,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   const sendMessage = useChatStore((s) => s.sendMessage);
   const selectChannel = useChatStore((s) => s.selectChannel);
   const queueChannelMessage = useChatStore((s) => s.queueChannelMessage);
+  const steerChannel = useChatStore((s) => s.steerChannel);
   const abortChannel = useChatStore((s) => s.abortChannel);
   const openSubtaskDrawer = useChatStore((s) => s.openSubtaskDrawer);
 
@@ -1147,6 +1147,38 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     }
   }
 
+  /** 07 §5.1：运行中 ⌘Enter 插话（steer）；失败如实提示，不假装已插话。 */
+  async function handleSteerMessage(prompt: string): Promise<void> {
+    if (activeChannel === null || composerSubmissionRef.current) {
+      return;
+    }
+    const trimmed = prompt.trim();
+    if (trimmed.length === 0) {
+      return;
+    }
+    composerSubmissionRef.current = true;
+    setComposerSubmitting(true);
+    setComposerError(null);
+    try {
+      const res = await steerChannel(activeChannel.id, { prompt: trimmed });
+      clearChannelDraft(activeChannel.id);
+      setComposerDraft('');
+      // 07 §5.8 诚实数据：引擎不支持原生插话时，daemon 会中止当前回合并续跑——如实告知
+      if (res.mode === 'abort_resume') {
+        pushNotification(
+          'info',
+          '已插话（中止并续跑）',
+          '当前引擎不支持回合内插话：已中止当前回合并用新指令续跑。',
+        );
+      }
+    } catch (err) {
+      setComposerError(err instanceof Error ? err.message : '插话失败。');
+    } finally {
+      composerSubmissionRef.current = false;
+      setComposerSubmitting(false);
+    }
+  }
+
   async function handleAbortRun(): Promise<void> {
     if (activeChannel === null || composerSubmissionRef.current) {
       return;
@@ -1363,7 +1395,6 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
               <EmptyThreadStarter
                 workspace={channelWorkspace}
                 channel={null}
-                doctorReport={doctorReport}
                 creatingChannel={creatingStarterChannel}
                 onOpenWorkspaceImport={() => setWorkspaceImportOpen(true)}
                 onOpenEnginesSettings={() => openSettings('engines')}
@@ -1606,7 +1637,6 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
               <EmptyThreadStarter
                 workspace={channelWorkspace}
                 channel={activeChannel}
-                doctorReport={doctorReport}
                 creatingChannel={creatingStarterChannel}
                 onOpenWorkspaceImport={() => setWorkspaceImportOpen(true)}
                 onOpenEnginesSettings={() => openSettings('engines')}
@@ -2238,19 +2268,18 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
           </div>
         </div>
 
-        {showScrollBottom ? (
-          <Button
-            size="sm"
-            variant="primary"
-            className="scroll-to-bottom-btn"
-            aria-label="回到底部查看最新消息"
-            onClick={scrollToBottom}
-          >
-            <ArrowDown size={14} strokeWidth={1.5} />
-            <span>回到底部</span>
-          </Button>
-        ) : null}
       </div>
+
+      {/* 07 §8.2 #18：输入框上沿的细条提示（放在 center-pane 的布局流里，紧贴输入框上沿） */}
+      {showScrollBottom ? (
+        <div id="composer-new-messages" className="composer-hint-bar" role="status">
+          <span>上面还有内容</span>
+          <button type="button" className="composer-hint-btn" onClick={scrollToBottom}>
+            <ArrowDown size={13} strokeWidth={1.5} aria-hidden="true" />
+            <span>回到底部</span>
+          </button>
+        </div>
+      ) : null}
 
       {dockOpen ? <SystemLogDock channelId={activeChannel.id} /> : null}
 
@@ -2271,6 +2300,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
         onOpenSettings={openSettings}
         onSendMessage={handleSendRegular}
         onQueue={handleQueueMessage}
+        onSteer={handleSteerMessage}
         onAbort={handleAbortRun}
       />
 

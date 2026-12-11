@@ -12,18 +12,23 @@ import { FirstRunView } from './components/firstrun/FirstRunView.js';
 import { InboxView } from './components/inbox/InboxView.js';
 import { FullReviewSurface } from './components/review/FullReviewSurface.js';
 import { ReviewDialogs } from './components/review/ReviewDialogs.js';
+import { CommandPalette } from './components/ui/CommandPalette.js';
 import { Badge, Button } from './components/ui/index.js';
 import { SettingsView } from './components/views/SettingsView.js';
 import { bootstrapTokenFromLocation, extractTokenFromHash } from './lib/auth.js';
-import {
-  applyThemePreferenceToDocument,
-  makeScopedDiffKey,
-  useAppStore,
-} from './stores/app-store.js';
+import { applyThemePreferenceToDocument, useAppStore } from './stores/app-store.js';
 import { useChatStore } from './stores/chat-store.js';
 import { useInboxStore } from './stores/inbox-store.js';
+import { usePaletteStore } from './stores/palette-store.js';
 import { usePlanStore } from './stores/plan-store.js';
 import { useReviewStore } from './stores/review-store.js';
+import { useSystemLogStore } from './stores/system-log-store.js';
+import {
+  createNewThread,
+  openFullReview,
+  switchSurface,
+  toggleEvidencePane,
+} from './stores/ui-actions.js';
 import { useWorkbenchStore } from './stores/workbench-store.js';
 
 const NARROW_VIEWPORT_QUERY = '(max-width: 1023px)';
@@ -274,6 +279,15 @@ export function App(): ReactElement {
           useReviewStore.getState().closeReview();
           return;
         }
+        // M4（07 §5.7）：Esc 逐层关闭——全宽审阅 → 命令面板 → 系统日志 → 其余层。
+        if (usePaletteStore.getState().open) {
+          usePaletteStore.getState().closePalette();
+          return;
+        }
+        if (useSystemLogStore.getState().dockOpen) {
+          useSystemLogStore.getState().closeDock();
+          return;
+        }
         const wbState = useWorkbenchStore.getState();
         if (wbState.quickOpenPopoverOpen) {
           setQuickOpenPopoverOpen(false);
@@ -310,32 +324,29 @@ export function App(): ReactElement {
       // M1（07 §5.7）：⌘⇧\ 全宽审阅（守卫：当前线程有计划）。Shift+\ 在部分布局产 '|'，用 code 兼容。
       if (event.shiftKey && (event.key === '\\' || event.key === '|' || event.code === 'Backslash')) {
         event.preventDefault();
-        const review = useReviewStore.getState();
-        if (review.open) {
-          review.closeReview();
-          return;
-        }
-        const appState = useAppStore.getState();
-        const chatState = useChatStore.getState();
-        const planState = usePlanStore.getState();
-        const wsId = appState.selectedWorkspaceId;
-        const chId = chatState.selectedChannelId;
-        const channels = wsId !== null ? (chatState.channelsByWorkspace[wsId] ?? []) : [];
-        const ch = channels.find((c) => c.id === chId);
-        const plans = wsId !== null ? (planState.plansByWorkspace[wsId] ?? []) : [];
-        const planId =
-          ch !== undefined && ch.type === 'planner'
-            ? (ch.activePlanId ?? plans.find((p) => p.plannerChannelId === ch.id)?.id ?? null)
-            : null;
-        if (planId !== null && wsId !== null) {
-          void review.openReview(planId, wsId, chId);
-        } else {
-          appState.pushNotification('warning', '这个线程还没有计划', '全宽审阅只在有计划的线程里可用。');
-        }
+        openFullReview();
         return;
       }
 
       const key = event.key.toLowerCase();
+
+      // M4（07 §5.7）：⌘K 命令面板 · ⌘N 新对话 · ⌘1–4 切换 surface
+      if (key === 'k') {
+        event.preventDefault();
+        usePaletteStore.getState().togglePalette();
+        return;
+      }
+      if (key === 'n') {
+        event.preventDefault();
+        createNewThread();
+        return;
+      }
+      if (key === '1' || key === '2' || key === '3' || key === '4') {
+        event.preventDefault();
+        switchSurface(Number(key) as 1 | 2 | 3 | 4);
+        return;
+      }
+
       if (key === 'b') {
         event.preventDefault();
         if (globalThis.window.innerWidth <= 1023) {
@@ -344,37 +355,8 @@ export function App(): ReactElement {
           setSidebarCollapsed(!useAppStore.getState().sidebarCollapsed);
         }
       } else if (event.key === '\\') {
-        const state = useAppStore.getState();
-        const chId = useChatStore.getState().selectedChannelId;
-        const wsId = state.selectedWorkspaceId;
-        const ws = wsId !== null ? state.workspaces.find((w) => w.id === wsId) : undefined;
-        const cached =
-          wsId !== null && chId !== null
-            ? state.scopedDiffsByKey[makeScopedDiffKey(wsId, 'working_tree', chId)]
-            : undefined;
-        const hasChanges = Array.isArray(cached?.files) && cached.files.length > 0;
-        const wb = useWorkbenchStore.getState();
-        const hasOpenWorkbenchTabs =
-          chId !== null && wb.getChannelState(chId).tabs.length > 0;
-        const canToggleRightPane =
-          !state.diffPaneCollapsed ||
-          hasOpenWorkbenchTabs ||
-          (ws !== undefined && ws.kind !== 'virtual' && hasChanges);
-        if (
-          state.activeView === 'workspaces' &&
-          ws !== undefined &&
-          canToggleRightPane
-        ) {
-          event.preventDefault();
-          const nextOpen = state.diffPaneCollapsed;
-          setDiffPaneCollapsed(!nextOpen);
-          if (chId !== null) {
-            wb.setChannelOpen(chId, nextOpen);
-          }
-        }
-      } else if (key === '1') {
         event.preventDefault();
-        setActiveView('workspaces');
+        toggleEvidencePane();
       }
     };
 
@@ -606,6 +588,7 @@ export function App(): ReactElement {
       <div className="app-shell app-shell--review">
         <FullReviewSurface />
         <ReviewDialogs />
+        <CommandPalette />
         {notificationStack}
       </div>
     );
@@ -649,6 +632,7 @@ export function App(): ReactElement {
 
       <WorkspaceImportDialog />
       <ReviewDialogs />
+      <CommandPalette />
 
       {notificationStack}
     </div>

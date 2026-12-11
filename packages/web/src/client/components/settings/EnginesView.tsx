@@ -32,7 +32,6 @@ export function EnginesView(): ReactElement {
   const driversModels = useAppStore((s) => s.driversModels);
   const modelsLoading = useAppStore((s) => s.modelsLoading);
   const runtimeStatus = useAppStore((s) => s.runtimeStatus);
-  const wsStatus = useAppStore((s) => s.wsStatus);
 
   const refreshDoctor = useAppStore((s) => s.refreshDoctor);
   const loadDriversModels = useAppStore((s) => s.loadDriversModels);
@@ -79,12 +78,8 @@ export function EnginesView(): ReactElement {
     }
   }
 
-  const activeRuns = runtimeStatus?.activeRuns ?? 0;
-  const globalMaxParallel = runtimeStatus?.globalMaxParallel ?? 0;
-  const codexQuota =
-    driversModels?.engines.find((e) => e.adapterId === 'codex')?.quota ??
-    runtimeStatus?.codexQuota ??
-    null;
+  const activeRunsByAdapter: Readonly<Partial<Record<string, number>>> =
+    runtimeStatus?.perAdapterActive ?? {};
 
   const probedEngines: readonly ModelProbeEngineEntry[] =
     driversModels?.engines ??
@@ -184,40 +179,6 @@ export function EnginesView(): ReactElement {
         <div className="studio-content">
           <section className="studio-section">
             <div className="studio-section-head">
-              <h3>运行态总览</h3>
-              <span className="muted mono text-xs">
-                WebSocket: {wsStatus} · 并发 {activeRuns} / {globalMaxParallel} · 轮次{' '}
-                {runtimeStatus?.usage.turns ?? 0} · Token {runtimeStatus?.usage.totalTokens ?? 0}
-              </span>
-            </div>
-            {doctorReport !== null ? (
-              <div className="row-wrap text-xs secondary mono">
-                <span>
-                  Host: {doctorReport.host.platform}/{doctorReport.host.arch} (Node{' '}
-                  {doctorReport.host.nodeVersion})
-                </span>
-                <span className="meta-dot">
-                  Git: {doctorReport.git.installed ? (doctorReport.git.version ?? '可用') : '未安装'}
-                </span>
-                <span className="meta-dot">
-                  SQLite WAL: {doctorReport.sqliteWal ? '已启用' : '未启用'}
-                </span>
-                {codexQuota?.primary ? (
-                  <span className="meta-dot">
-                    Codex 5h 窗口已用: {Math.round(codexQuota.primary.usedPercent)}%
-                  </span>
-                ) : null}
-                {codexQuota?.secondary ? (
-                  <span className="meta-dot">
-                    Codex 周窗口已用: {Math.round(codexQuota.secondary.usedPercent)}%
-                  </span>
-                ) : null}
-              </div>
-            ) : null}
-          </section>
-
-          <section className="studio-section">
-            <div className="studio-section-head">
               <h3>本地 CLI 引擎与模型探测</h3>
               <span className="muted mono text-xs">
                 Claude Code · Codex · OpenCode · Pi
@@ -287,6 +248,11 @@ export function EnginesView(): ReactElement {
                         ) : (
                           <div className="muted text-xs">该引擎不提供额度窗口</div>
                         )}
+
+                        {/* 07 §8.2 #17：并发保留在引擎卡（不再是设置页的裸指标行） */}
+                        <div className="muted text-xs" data-engine-concurrency={engine.adapterId}>
+                          当前并发 {activeRunsByAdapter[engine.adapterId] ?? 0} 个回合
+                        </div>
 
                         {/* M3 C6-A：两条后果 chip（按事实；未扫描到能力时不画，不猜） */}
                         {capabilities !== null ? (

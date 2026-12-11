@@ -352,7 +352,11 @@ export function SubtaskDetailDrawer({
             </div>
 
             {logs === undefined ? (
-              <div className="muted text-xs">{loadingLogs ? '正在读取日志…' : '暂无运行日志。'}</div>
+              <div className="muted text-xs">
+                {loadingLogs
+                  ? '正在读取日志…'
+                  : '这里会出现这个子任务的运行日志（工具输出、验证命令与退出码）。现在还没有记录：续跑或重跑验证后就会有。'}
+              </div>
             ) : (
               <div className="stack-sm">
                 {logs.run && logs.run.outOfScopePaths.length > 0 ? (
@@ -394,7 +398,7 @@ export function SubtaskDetailDrawer({
                           .filter((e) => e.stream !== 'stderr')
                           .map((e) => `[${e.stream}] ${e.text}`)
                           .join('\n') || '（仅包含 stderr 输出）'
-                      : '（暂无标准事件日志输出）'}
+                      : '（这次运行没有标准输出；stderr 里可能有内容）'}
                   </pre>
                 </div>
               </div>

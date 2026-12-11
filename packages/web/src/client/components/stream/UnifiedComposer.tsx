@@ -62,6 +62,8 @@ export interface UnifiedComposerProps {
     mentionedAgentIds: readonly string[],
     mentionedSkillIds: readonly string[],
   ) => Promise<void>;
+  /** 07 §5.1：运行中 ⌘Enter 插话（steer）；空闲时 ⌘Enter 等同发送。 */
+  readonly onSteer: (prompt: string) => Promise<void>;
   readonly onAbort: () => Promise<void>;
 }
 
@@ -346,6 +348,7 @@ export function UnifiedComposer({
   onOpenSettings,
   onSendMessage,
   onQueue,
+  onSteer,
   onAbort,
 }: UnifiedComposerProps): ReactElement {
   const [cursorPosition, setCursorPosition] = useState(0);
@@ -610,6 +613,25 @@ export function UnifiedComposer({
     setCursorPosition(0);
   }
 
+  /** 运行中 ⌘Enter：插话（steer 契约）；空闲时退化为发送，不假装能插话。 */
+  async function handleSteerSubmit(): Promise<void> {
+    if (submitting || engineUnavailable) {
+      return;
+    }
+    if (!hasActiveRun) {
+      await handlePrimarySubmit();
+      return;
+    }
+    const payload = buildFinalPayloadText();
+    if (payload === null) {
+      return;
+    }
+    await onSteer(payload.content);
+    setMentionedIds([]);
+    setMentionedSkillIds([]);
+    setCursorPosition(0);
+  }
+
   async function handleQueueClick(): Promise<void> {
     if (submitting) {
       return;
@@ -656,10 +678,13 @@ export function UnifiedComposer({
       }
     }
 
-    if (
-      (event.key === 'Enter' && !event.shiftKey) ||
-      (event.key === 'Enter' && (event.ctrlKey || event.metaKey))
-    ) {
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      void handleSteerSubmit();
+      return;
+    }
+
+    if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       void handlePrimarySubmit();
     }
@@ -681,7 +706,9 @@ export function UnifiedComposer({
   const placeholder =
     channel.type === 'group'
       ? '发送消息（@ 提及成员或 @所有人，Enter 发送）…'
-      : `向 ${activeRole?.displayName ?? '智能体'} 发送指令（Enter 发送，Shift+Enter 换行）…`;
+      : hasActiveRun
+        ? '运行中：Enter 排队，⌘Enter 插话（Shift+Enter 换行）…'
+        : `向 ${activeRole?.displayName ?? '智能体'} 发送指令（Enter 发送，Shift+Enter 换行）…`;
 
   return (
     <div id="composer-mount" className="composer-wrap">

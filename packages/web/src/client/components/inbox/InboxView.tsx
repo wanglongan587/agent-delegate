@@ -2,7 +2,7 @@ import { Plus, RefreshCw, Users } from 'lucide-react';
 import { type ReactElement, useEffect, useMemo } from 'react';
 import { INBOX_PROMISES } from '../../lib/inbox-kinds.js';
 import { useAppStore } from '../../stores/app-store.js';
-import { useChatStore } from '../../stores/chat-store.js';
+import { createPlannerChannel, createRoomChannel } from '../../stores/channel-actions.js';
 import { useInboxStore } from '../../stores/inbox-store.js';
 import { PresenceMark } from '../ui/PresenceMark.js';
 import { InboxCardView, type InboxCardActions } from './InboxCardView.js';
@@ -33,12 +33,7 @@ export function InboxView(): ReactElement {
 
   const workspaces = useAppStore((s) => s.workspaces);
   const selectedWorkspaceId = useAppStore((s) => s.selectedWorkspaceId);
-  const rosterAgents = useAppStore((s) => s.rosterAgents);
-  const pushNotification = useAppStore((s) => s.pushNotification);
   const setActiveView = useAppStore((s) => s.setActiveView);
-  const selectWorkspace = useAppStore((s) => s.selectWorkspace);
-  const createChannel = useChatStore((s) => s.createChannel);
-  const selectChannel = useChatStore((s) => s.selectChannel);
 
   useEffect(() => {
     void refresh().catch(() => {});
@@ -67,47 +62,19 @@ export function InboxView(): ReactElement {
 
   const targetWorkspaceId = selectedWorkspaceId ?? workspaces[0]?.id ?? null;
 
+  // 07 §5.7：与 ⌘N / 命令面板同源（stores/channel-actions.ts），不各写一份。
   async function handleNewThread(): Promise<void> {
     if (targetWorkspaceId === null) {
       return;
     }
-    try {
-      const channel = await createChannel(targetWorkspaceId, {
-        type: 'planner',
-        title: '新对话',
-        isolationMode: 'local',
-      });
-      selectWorkspace(targetWorkspaceId);
-      setActiveView('workspaces');
-      await selectChannel(channel.id);
-    } catch (err) {
-      pushNotification('error', '新建对话失败', err instanceof Error ? err.message : '无法创建对话。');
-    }
+    await createPlannerChannel(targetWorkspaceId);
   }
 
   async function handleNewRoom(): Promise<void> {
     if (targetWorkspaceId === null) {
       return;
     }
-    const members = rosterAgents.filter((a) => a.enabled).slice(0, 3);
-    if (members.length < 2) {
-      pushNotification('warning', '还不能开圆桌', '圆桌至少需要 2 个可用角色，请先到设置里启用角色。');
-      return;
-    }
-    try {
-      const channel = await createChannel(targetWorkspaceId, {
-        type: 'group',
-        title: '新圆桌',
-        isolationMode: 'local',
-        defaultResponderMode: 'auto',
-        members: members.map((a) => ({ rosterAgentId: a.id })),
-      });
-      selectWorkspace(targetWorkspaceId);
-      setActiveView('workspaces');
-      await selectChannel(channel.id);
-    } catch (err) {
-      pushNotification('error', '新建圆桌失败', err instanceof Error ? err.message : '无法创建圆桌。');
-    }
+    await createRoomChannel(targetWorkspaceId);
   }
 
   return (

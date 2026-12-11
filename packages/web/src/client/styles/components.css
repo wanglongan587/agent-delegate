@@ -66,7 +66,7 @@
   gap: 6px;
   height: 32px;
   padding: 0 11px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   font-size: var(--fs-ui);
   font-weight: 500;
   border: 1px solid var(--border-hairline);
@@ -149,7 +149,7 @@
   height: 20px;
   padding: 0 6px;
   border: 1px solid var(--border-hairline);
-  border-radius: 5px;
+  border-radius: var(--r-xs);
   background: var(--bg-sidebar);
   color: var(--text-muted);
   font-family: var(--font-mono);
@@ -187,7 +187,7 @@
   min-width: 24px;
   height: 24px;
   padding: 0 4px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -226,7 +226,7 @@
   gap: 5px;
   min-height: 24px;
   padding: 2px 8px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   font-size: var(--fs-code);
   font-weight: 500;
   border: 1px solid var(--border-hairline);
@@ -327,7 +327,7 @@
   align-items: center;
   gap: 8px;
   padding: 9px 12px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   border: 1px solid rgba(185, 28, 28, 0.28);
   background: var(--diff-del-bg);
   color: var(--diff-del-fg);
@@ -343,7 +343,7 @@
   width: 100%;
   padding: 7px 10px;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: var(--bg-canvas);
   font-size: var(--fs-ui);
   color: var(--text-primary);
@@ -393,7 +393,7 @@
 .surface-card {
   padding: 12px 14px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: var(--bg-sidebar);
   display: flex;
   flex-direction: column;
@@ -406,7 +406,7 @@
 
 .status-banner {
   padding: 10px 12px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   border: 1px solid var(--border-hairline);
   background: var(--bg-sidebar);
   display: flex;
@@ -440,7 +440,7 @@
 .tab-pill {
   height: 32px;
   padding: 0 12px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   font-size: var(--fs-ui);
   color: var(--text-secondary);
 }
@@ -454,7 +454,7 @@
 .preview-pane {
   padding: 12px 14px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: var(--bg-sidebar);
 }
 
@@ -471,7 +471,7 @@
 .segmented {
   display: inline-flex;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: var(--bg-subtle);
   padding: 2px;
   flex-shrink: 0;
@@ -480,7 +480,7 @@
 .segmented-btn {
   height: 26px;
   padding: 0 9px;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   font-size: var(--fs-ui);
   color: var(--text-secondary);
   transition: background-color 130ms var(--ease-studio), color 130ms var(--ease-studio);
@@ -557,7 +557,7 @@
   font-family: var(--font-mono);
   font-size: var(--fs-code);
   padding: 2px 6px;
-  border-radius: 6px;
+  border-radius: var(--r-xs);
   background: var(--code-pill-bg);
   color: var(--text-primary);
 }
@@ -565,7 +565,7 @@
   margin: 8px 0;
   padding: 10px 12px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: var(--bg-sidebar);
   overflow-x: auto;
 }
@@ -601,7 +601,7 @@
   width: min(var(--modal-max-width, 580px), calc(100vw - 32px));
   max-height: calc(100dvh - 48px);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
+  border-radius: var(--r-sm);
   background: var(--bg-canvas);
   color: var(--text-primary);
   box-shadow: var(--float-shadow);
@@ -676,7 +676,7 @@
   min-width: 240px;
   max-width: 390px;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
+  border-radius: var(--r-sm);
   background: var(--bg-canvas);
   color: var(--text-primary);
   box-shadow: var(--float-shadow);
@@ -697,7 +697,7 @@
   justify-content: space-between;
   gap: 10px;
   padding: 7px 9px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   font-size: var(--fs-ui);
   text-align: left;
   color: var(--text-primary);
@@ -724,7 +724,7 @@
 
 .token-gate-card {
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
+  border-radius: var(--r-sm);
   background: var(--bg-canvas);
   padding: 24px;
   display: flex;
@@ -761,7 +761,7 @@
   gap: 10px;
   padding: 10px 14px;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: var(--bg-canvas);
   color: var(--text-primary);
   box-shadow: var(--float-shadow);
@@ -776,7 +776,7 @@
   gap: 12px;
   padding: 10px 12px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   background: var(--bg-canvas);
   cursor: pointer;
   min-width: 0;
@@ -795,7 +795,7 @@
   gap: 5px;
   min-height: 24px;
   padding: 2px 8px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   font-size: var(--fs-code);
   font-weight: 500;
   border: 1px solid var(--border-hairline);
@@ -830,7 +830,7 @@
   display: inline-flex;
   align-items: center;
   padding: 2px 7px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   border: 1px solid var(--border-hairline);
   background: var(--bg-subtle);
   color: var(--text-primary);
@@ -843,7 +843,7 @@
   align-items: center;
   gap: 4px;
   padding: 2px 7px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-xs);
   border: 1px solid var(--border-hairline);
   background: var(--bg-canvas);
   color: var(--text-secondary);
@@ -867,8 +867,99 @@
 }
 
 .ws-create-menu {
-  border-radius: var(--radius-md);
+  border-radius: var(--r-sm);
   background: var(--bg-canvas);
   border: 1px solid var(--border-strong);
   box-shadow: var(--float-shadow);
+}
+
+
+/* ==========================================================================
+   M4 设置 · 通用（07 §4 S7 / §8.2 #10：主题开关从顶栏移到这里）
+   纪律：只用 token；≥13px；圆角只用 4 个 radius token；间距走 8px 栅格。
+   ========================================================================== */
+.settings-general-wrap {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.general-theme-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.general-theme-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 160px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--r-sm);
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-size: var(--fs-ui);
+  text-align: left;
+  cursor: pointer;
+}
+
+.general-theme-option:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+}
+
+/* 选中态必须一眼可辨：描边 + 底色 + 字重（三者同时变，不靠颜色单独承担） */
+.general-theme-option.is-active {
+  background: var(--bg-active);
+  border-color: var(--border-strong);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.general-theme-option.is-active .general-theme-label {
+  font-weight: 600;
+}
+
+.general-theme-label {
+  font-size: var(--fs-ui);
+  color: var(--text-primary);
+}
+
+.general-theme-hint {
+  font-size: var(--fs-code);
+  color: var(--text-secondary);
+}
+
+.general-shortcuts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.general-shortcut-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-size: var(--fs-ui);
+  color: var(--text-secondary);
+}
+
+.general-shortcut-row .kbd {
+  flex-shrink: 0;
+  min-width: 56px;
+  justify-content: center;
+}
+
+.general-version {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-size: var(--fs-ui);
+  color: var(--text-primary);
 }

@@ -1,4 +1,4 @@
-import type { Channel, DoctorReport, Workspace } from '@agent-delegate/shared';
+import type { Channel, Workspace } from '@agent-delegate/shared';
 import { ArrowRight, FolderOpen } from 'lucide-react';
 import type { ReactElement } from 'react';
 import { getVocab } from '../../lib/vocab.js';
@@ -7,7 +7,6 @@ import { Button } from '../ui/index.js';
 export interface EmptyThreadStarterProps {
   readonly workspace: Workspace | null;
   readonly channel: Channel | null;
-  readonly doctorReport: DoctorReport | null;
   readonly creatingChannel: boolean;
   readonly onOpenWorkspaceImport: () => void;
   readonly onOpenEnginesSettings: () => void;
@@ -18,7 +17,6 @@ export interface EmptyThreadStarterProps {
 export function EmptyThreadStarter({
   workspace,
   channel,
-  doctorReport,
   creatingChannel,
   onOpenWorkspaceImport,
   onOpenEnginesSettings,
@@ -26,11 +24,6 @@ export function EmptyThreadStarter({
   onSelectStarterPrompt,
 }: EmptyThreadStarterProps): ReactElement {
   const vocab = getVocab(workspace);
-  const readyAdapterCount =
-    doctorReport?.readyAdapterCount ??
-    doctorReport?.adapters.filter((a) => a.installed && a.authStatus === 'authenticated').length ??
-    0;
-  const totalAdapterCount = doctorReport?.totalAdapterCount ?? doctorReport?.adapters.length ?? 0;
 
   if (workspace === null) {
     return (
@@ -47,11 +40,6 @@ export function EmptyThreadStarter({
           <Button onClick={onOpenEnginesSettings}>
             <span>检查引擎管理</span>
           </Button>
-        </div>
-        <div className="muted text-xs mono">
-          {doctorReport !== null
-            ? `本地引擎状态：${readyAdapterCount} / ${totalAdapterCount} 引擎就绪 · Git ${doctorReport.git.installed ? '已就绪' : '未安装'}`
-            : '正在读取本地引擎状态…'}
         </div>
       </section>
     );

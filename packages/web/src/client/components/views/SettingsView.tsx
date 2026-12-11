@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import { useAppStore } from '../../stores/app-store.js';
 import { EnginesView } from '../settings/EnginesView.js';
+import { GeneralView } from '../settings/GeneralView.js';
 import { RosterView } from '../settings/RosterView.js';
 
 export function SettingsView(): ReactElement {
@@ -13,7 +14,15 @@ export function SettingsView(): ReactElement {
       className={`view-panel${activeView !== 'settings' ? ' is-inactive' : ''}`}
       aria-label="工作台配置与设置"
     >
-      {settingsSection === 'roster' ? <RosterView /> : <EnginesView />}
+      {settingsSection === 'roster' ? (
+        <RosterView />
+      ) : settingsSection === 'general' ? (
+        <div id="settings-general" className="settings-general-wrap">
+          <GeneralView />
+        </div>
+      ) : (
+        <EnginesView />
+      )}
     </section>
   );
 }

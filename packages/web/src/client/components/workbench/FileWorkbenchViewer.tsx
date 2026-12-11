@@ -995,7 +995,7 @@ export function FileWorkbenchViewer({
       return;
     }
     if (!effectiveTargetPath) {
-      onNotify('warning', '无法唤起编辑器', '当前目录暂无可打开的本地路径。');
+      onNotify('warning', '无法唤起编辑器', '当前目录没有可打开的本地路径。');
       return;
     }
     try {
@@ -1122,9 +1122,7 @@ export function FileWorkbenchViewer({
           <span className="text-xs muted nowrap">
             {diffError !== null && scopedDiff === undefined
               ? '加载失败'
-              : files.length > 0
-                ? `${files.length} 个改动文件`
-                : '暂无改动文件'}
+              : `${files.length} 个改动文件`}
           </span>
         </div>
 

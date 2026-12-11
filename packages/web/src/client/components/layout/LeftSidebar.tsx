@@ -16,8 +16,9 @@ import {
   Pencil,
   Pin,
   Plus,
+  Search,
   Settings,
-  SquarePen,
+  SlidersHorizontal,
   Terminal,
   Trash2,
   Users,
@@ -27,13 +28,11 @@ import { type FormEvent, type ReactElement, useEffect, useMemo, useState } from 
 import { useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { useInboxStore } from '../../stores/inbox-store.js';
+import { resolveDefaultPlannerConfig } from '../../stores/channel-actions.js';
+import { usePaletteStore } from '../../stores/palette-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
 import type { SettingsSection } from '../../stores/types.js';
-import {
-  defaultModelForEngine,
-  getEngineAvailability,
-  selectAvailableEngine,
-} from '../../lib/engine-availability.js';
+import { getEngineAvailability } from '../../lib/engine-availability.js';
 import { Badge, Button, Modal } from '../ui/index.js';
 import { PresenceMark } from '../ui/PresenceMark.js';
 
@@ -168,6 +167,8 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
     };
   }, [openMenuWsId]);
 
+  const enabledAgents = useMemo(() => rosterAgents.filter((a) => a.enabled), [rosterAgents]);
+
   const rosterMap = useMemo(() => {
     const map = new Map<string, (typeof rosterAgents)[number]>();
     for (const agent of rosterAgents) {
@@ -176,30 +177,6 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
     return map;
   }, [rosterAgents]);
 
-  const enabledAgents = useMemo(() => rosterAgents.filter((a) => a.enabled), [rosterAgents]);
-  const defaultAgentId = useMemo(() => {
-    const preferred = enabledAgents.find((a) => a.canDelegate) ?? enabledAgents[0];
-    return preferred?.id ?? null;
-  }, [enabledAgents]);
-  const defaultAdapterOverride = useMemo(() => {
-    if (driversModels === null || defaultAgentId === null) {
-      return null;
-    }
-    const defaultAgent = enabledAgents.find((agent) => agent.id === defaultAgentId);
-    if (defaultAgent === undefined) {
-      return null;
-    }
-    const selected = selectAvailableEngine(driversModels.engines, defaultAgent.adapterId);
-    return selected !== null && selected.adapterId !== defaultAgent.adapterId
-      ? selected.adapterId
-      : null;
-  }, [driversModels, defaultAgentId, enabledAgents]);
-  const defaultFallbackEngine = useMemo(() => {
-    if (driversModels === null || defaultAdapterOverride === null) {
-      return undefined;
-    }
-    return driversModels.engines.find((engine) => engine.adapterId === defaultAdapterOverride);
-  }, [driversModels, defaultAdapterOverride]);
 
   const allChannels = useMemo(() => {
     const list: Channel[] = [];
@@ -253,19 +230,21 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
     });
     try {
       const title = isolationMode === 'worktree' ? '工作树对话' : '新对话';
+      // 默认角色 + 可用引擎：与 ⌘N / 命令面板 / 收件箱同源（stores/channel-actions.ts）
+      const defaults = resolveDefaultPlannerConfig();
       const ch = await createChannel(workspace.id, {
         type: 'planner',
         title,
         isolationMode,
-        ...(defaultAgentId !== null ? { plannerAgentId: defaultAgentId } : {}),
-        ...(defaultAdapterOverride !== null
-          ? { sessionAdapterOverride: defaultAdapterOverride }
+        ...(defaults.plannerAgentId !== null ? { plannerAgentId: defaults.plannerAgentId } : {}),
+        ...(defaults.sessionAdapterOverride !== null
+          ? { sessionAdapterOverride: defaults.sessionAdapterOverride }
           : {}),
-        ...(defaultFallbackEngine !== undefined
-          ? {
-              sessionModelOverride: defaultModelForEngine(defaultFallbackEngine),
-              sessionEffortOverride: defaultFallbackEngine.defaultEffort,
-            }
+        ...(defaults.sessionModelOverride !== null
+          ? { sessionModelOverride: defaults.sessionModelOverride }
+          : {}),
+        ...(defaults.sessionEffortOverride !== null
+          ? { sessionEffortOverride: defaults.sessionEffortOverride }
           : {}),
       });
       selectWorkspace(workspace.id);
@@ -444,6 +423,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
     }> = [
       { id: 'engines', label: '引擎管理', Icon: Terminal },
       { id: 'roster', label: '智能体角色', Icon: Users },
+      { id: 'general', label: '通用', Icon: SlidersHorizontal },
     ];
 
     return (
@@ -470,6 +450,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                 key={id}
                 type="button"
                 className={`settings-nav-item${settingsSection === id ? ' is-active' : ''}`}
+                data-settings-section={id}
                 onClick={() => openSettings(id)}
               >
                 <Icon size={14} strokeWidth={1.5} />
@@ -481,7 +462,6 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
 
         <div id="sidebar-footer" className="sidebar-footer">
           <span className="muted text-xs">本地运行 · 零云端上传</span>
-          <span className="muted mono text-xs">v4</span>
         </div>
       </aside>
     );
@@ -696,23 +676,20 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
   return (
     <aside id="left-sidebar" className={sidebarClasses} aria-label="主导航与工作空间列表">
       <div id="sidebar-top" className="sidebar-top">
+        {/* 07 §8.2 #19：侧栏常驻「新建对话」移除（入口在收件箱头部 / ⌘N / 命令面板）；
+            侧栏顶部改为 §2 信息架构里的「搜索 ⌘K」。 */}
         <button
           type="button"
+          id="btn-sidebar-search"
           className="sidebar-action-btn"
-          disabled={!initialDataLoaded || creatingInWsId !== null}
-          aria-busy={!initialDataLoaded || creatingInWsId !== null}
-          onClick={() => {
-            if (activeWs === null) {
-              setWorkspaceImportOpen(true);
-            } else {
-              void handleCreateDirectChannel(activeWs, 'local');
-            }
-          }}
+          aria-label="搜索线程、文件、动作"
+          onClick={() => usePaletteStore.getState().openPalette()}
         >
           <span className="sidebar-action-left">
-            <SquarePen size={14} strokeWidth={1.5} />
-            <span>新建对话</span>
+            <Search size={14} strokeWidth={1.5} />
+            <span>搜索</span>
           </span>
+          <kbd className="kbd">⌘K</kbd>
         </button>
       </div>
 

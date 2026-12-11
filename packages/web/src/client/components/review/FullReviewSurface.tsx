@@ -197,10 +197,22 @@ export function FullReviewSurface(): ReactElement | null {
         <div className="review-files">
           {loading && diff === null ? (
             <div className="review-empty muted">正在加载计划变更…</div>
+          ) : files.length === 0 ? (
+            <div className="review-empty">
+              <div className="review-empty-title">这个计划还没有产生文件改动</div>
+              <div className="muted">
+                这里会列出计划触碰的每个文件；等子任务改完文件后再回来看。
+              </div>
+            </div>
           ) : filteredFiles.length === 0 ? (
             <div className="review-empty">
               <div className="review-empty-title">没有匹配的文件</div>
-              <div className="muted">清空筛选条件再看。</div>
+              <div className="muted">
+                这里会列出这个计划触碰的每个文件；当前筛选条件下没有匹配项。
+              </div>
+              <button type="button" className="btn btn-sm" onClick={() => setFileFilter('')}>
+                清除筛选
+              </button>
             </div>
           ) : (
             filteredFiles.map((f) => (
