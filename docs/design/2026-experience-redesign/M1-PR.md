@@ -67,4 +67,10 @@ review-900/1280/1440/1920.png · theme-light/dark-thread.png · 01-delivery-card
 3. ✅ 独立 reviewer 问题清零（两轮）；四档 + 明暗截图走查记录齐全。
 4. ✅ 全量测试绿 + console/pageerror=0。
 
+## 九、裁决点闭环（owner 确认）
+**议题**：待批准计划卡是否渲染「全宽审阅」入口（07 §2「计划卡不渲染该按钮」 vs §8.2 #6「改名为全宽审阅」的张力）。
+**裁决（owner 确认）**：**保留入口（方案 A）**——待批准计划卡保留「全宽审阅」按钮；进入后如实显示「待你批准」、只读、不暴露放弃按钮、合入被 gate 拦。
+**理由**：入口稳定连续；空态诚实（不假装有可审内容）；不违反五道 gate 与诚实原则。
+**落点**：PlanApprovalCard.tsx（按钮）+ FullReviewSurface.tsx（状态词/readOnly/放弃按钮条件）+ E2E「移除 #6」「P2-2」断言（evidence/m1-green10/ ok=true）。
+
 **M1 完成，停下，不开始 M2。**
