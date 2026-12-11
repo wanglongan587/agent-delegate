@@ -270,3 +270,19 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* 复核 P1-1：后果 chip 必须可完整阅读——基础 .chip 是 nowrap + 固定高度，会把诚实文案裁掉。 */
+.chip.chip--wrap {
+  display: block;
+  height: auto;
+  max-width: 100%;
+  padding: 4px 8px;
+  line-height: 1.5;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.engine-chips {
+  display: grid;
+  gap: var(--space-2);
+}

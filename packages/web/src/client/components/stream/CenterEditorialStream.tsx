@@ -50,6 +50,8 @@ import {
   deriveNextSpeaker,
   deriveUnansweredMentions,
   deriveUnresolvedLines,
+  memberDisplayName,
+  routingReasonWord,
   type RoomMemberLike,
 } from '../../lib/room-model.js';
 import { useRoomCardsStore } from '../../stores/room-store.js';
@@ -339,6 +341,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   const liveStreamsByRunId = useChatStore((s) => s.liveStreamsByRunId);
   const subtaskDriverRunMetaByRunId = useChatStore((s) => s.subtaskDriverRunMetaByRunId);
   const activeRunIdsByChannel = useChatStore((s) => s.activeRunIdsByChannel);
+  const routingStatusByChannel = useChatStore((s) => s.routingStatusByChannel);
   const queuedCountByChannel = useChatStore((s) => s.queuedCountByChannel);
   const queuedItemsByChannel = useChatStore((s) => s.queuedItemsByChannel);
   const subtaskDrawerId = useChatStore((s) => s.subtaskDrawerId);
@@ -546,6 +549,23 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
       setPickedAgentId(null);
     }
   }, [messages.length]);
+  // 复核 P3-2：草稿里已经没有那个 @成员 时，点名状态必须失效（否则队列条会继续说「你点名了 X」）。
+  useEffect(() => {
+    if (pickedAgentId === null) {
+      return;
+    }
+    const member = roomMembers.find((m) => m.id === pickedAgentId);
+    if (member === undefined) {
+      setPickedAgentId(null);
+      return;
+    }
+    const token = member.displayName.includes(' ')
+      ? `@"${member.displayName}"`
+      : `@${member.displayName}`;
+    if (!activeChannelDraft.includes(token)) {
+      setPickedAgentId(null);
+    }
+  }, [pickedAgentId, roomMembers, activeChannelDraft]);
 
   const roomUnanswered = useMemo(
     () => (isGroupRoom ? deriveUnansweredMentions(roomMembers, messages) : []),
@@ -578,6 +598,35 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   const handoffRoomCard = useRoomCardsStore((s) => s.handoffCard);
 
   const activeChannelId = activeChannel?.id ?? null;
+  // M3 C2-A：真实路由理由上屏（复核 P2-1）。数据来自 daemon 的 group.turn_state /
+  // group.routing_decision；刷新后内存态丢失 → 不显示（不编造）。
+  const lastRealRouting = useMemo(() => {
+    if (!isGroupRoom || activeChannelId === null) {
+      return null;
+    }
+    const status = routingStatusByChannel[activeChannelId];
+    if (status === undefined) {
+      return null;
+    }
+    const turnState = status.turnState;
+    if (turnState !== undefined && turnState.reasonCode !== undefined && turnState.reasonCode !== null) {
+      return {
+        speakerId: turnState.speakerId ?? turnState.rosterAgentId ?? null,
+        reasonCode: turnState.reasonCode,
+        reason: turnState.reason ?? null,
+      };
+    }
+    const decision = status.lastDecision?.decision;
+    if (decision !== undefined && decision.reasonCode !== undefined) {
+      return {
+        speakerId: decision.nextSpeakerIds[0] ?? null,
+        reasonCode: decision.reasonCode,
+        reason: decision.reason,
+      };
+    }
+    return null;
+  }, [isGroupRoom, activeChannelId, routingStatusByChannel]);
+
   const activeChannelType = activeChannel?.type ?? null;
   // 规划频道只有在真的收到过「转交卡」载体消息时才去查卡；否则不发多余请求。
   const hasHandoffCardMessage = useMemo(
@@ -1438,10 +1487,25 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
         </div>
       </div>
 
+      {isGroupChannel && lastRealRouting !== null ? (
+        <div className="room-routing" id="room-routing">
+          <span className="room-routing__label">最近一次真实路由：</span>
+          <span className="room-routing__who">{memberDisplayName(roomMembers, lastRealRouting.speakerId)}</span>
+          <span className="room-routing__why" id="room-routing-why">
+            {routingReasonWord(lastRealRouting.reasonCode)}
+          </span>
+          {lastRealRouting.reason !== null && lastRealRouting.reason.length > 0 ? (
+            <span className="room-routing__raw mono" title="路由器原话（英文原文）">
+              {lastRealRouting.reason}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+
       {isGroupChannel ? (
         <RoomQueueBar
           next={nextSpeaker}
-          membersLoading={channelMembers[activeChannel.id] === undefined}
+          membersLoading={channelMembers[activeChannel.id] === undefined || rosterAgents.length === 0}
           members={roomMembers}
           pickedAgentId={pickedAgentId}
           pickOpen={pickOpen}
@@ -2136,17 +2200,24 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                   </div>
                 ) : null}
                 {latestRoomCard !== null ? (
-                  <RoomRequirementCard
-                    card={latestRoomCard}
-                    variant="room"
-                    busy={handingOffCardId === latestRoomCard.id}
-                    onHandoff={() => {
-                      void handoffRoomCard(latestRoomCard.id);
-                    }}
-                    onOpenTargetChannel={(channelId) => {
-                      void selectChannel(channelId);
-                    }}
-                  />
+                  <>
+                    <RoomRequirementCard
+                      card={latestRoomCard}
+                      variant="room"
+                      busy={handingOffCardId === latestRoomCard.id}
+                      onHandoff={() => {
+                        void handoffRoomCard(latestRoomCard.id);
+                      }}
+                      onOpenTargetChannel={(channelId) => {
+                        void selectChannel(channelId);
+                      }}
+                    />
+                    {channelCards.length > 1 ? (
+                      <div className="room-card__note" id="room-card-older">
+                        另有 {channelCards.length - 1} 张更早的需求卡未显示（只显示最新一张）。
+                      </div>
+                    ) : null}
+                  </>
                 ) : null}
               </>
             ) : null}

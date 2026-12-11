@@ -27,8 +27,10 @@ export function engineConsequenceChips(
     ? '能挂起等你裁决'
     : '不能挂起：需要你裁决的操作不会停下来问你';
 
+  // 注意：不能无条件写「工作区之外会停下来问你」——full_trust 档下工作区之外也放行。
+  // 事实是「需要你裁决的操作会挂起」，是否需要裁决取决于信任档（详情里逐档写明）。
   const onEscape = capabilities.interactiveApproval
-    ? `${ESCAPE_BASE}；工作区之外或高危操作会先停下来问你`
+    ? `${ESCAPE_BASE}；需要你裁决的操作会挂起等你（取决于信任档）`
     : `${ESCAPE_BASE}；该引擎没有执行前裁决`;
 
   return { canSuspend, onEscape };
@@ -41,7 +43,9 @@ export function engineConsequenceDetailLines(
   if (capabilities.interactiveApproval) {
     lines.push('严格档：每个工具都要你批准');
     lines.push('工作区内放行：工作区内的读写直接放行；工作区之外、敏感文件、OpenCode 外部目录会停下来问你');
-    lines.push('完全信任：除硬性禁止项（.git 元数据、守护进程令牌、歧义路径）外全部放行');
+    lines.push(
+      '完全信任：除硬性禁止项（.git 元数据写入、歧义路径参数）外全部放行；OpenCode 外部目录仍会停下来问你；守护进程令牌文件在这一档不再特殊保护',
+    );
   } else {
     lines.push('该引擎以隔离模式启动（不挂载权限服务），没有执行前权限裁决');
     lines.push('需要你裁决的操作不会挂起，也不会自动放行成提问');

@@ -31,7 +31,10 @@ const TRUST_MODE_SPECS: Readonly<
   },
   full_trust: {
     label: '完全信任',
-    effect: '除硬性禁止项（.git 元数据、守护进程令牌、歧义路径）外全部放行',
+    // 事实（permission-policy.ts）：full_trust 落到无条件 allow；daemon_token 只在只读/沙箱档被特殊处理；
+    // OpenCode external_directory 在信任档矩阵之前就 ask。
+    effect:
+      '除硬性禁止项（.git 元数据写入、歧义路径参数）外全部放行；OpenCode 外部目录仍会停下来问你；守护进程令牌文件在这一档不再特殊保护',
     when: '不推荐',
   },
 };
@@ -89,6 +92,7 @@ export function RosterView(): ReactElement {
   const [rosterPrompt, setRosterPrompt] = useState('');
   const [rosterTrustMode, setRosterTrustMode] = useState<TrustMode>('sandbox_smart');
   const [rosterMemo, setRosterMemo] = useState('');
+  const [memoOriginal, setMemoOriginal] = useState('');
   const [memoUpdatedAt, setMemoUpdatedAt] = useState<string | null>(null);
   const [memoError, setMemoError] = useState<string | null>(null);
   const [rosterEnabled, setRosterEnabled] = useState(true);
@@ -157,9 +161,12 @@ export function RosterView(): ReactElement {
   }, [creatingRoster, selectedAgentId, driversModels]);
 
   // M3 C8-A：备忘是独立契约（GET/PUT /api/roster-agents/:id/memo），与「系统提示词」拆成两个字段。
+  // 复核 P2-2：只依赖选中角色 **id**——保存角色时 store 会换新的 agent 对象，若依赖对象身份会重跑
+  // 一次 GET 并可能用旧值覆盖刚保存的内容（UI 与 API 不一致，再点保存会静默清空备忘）。
   useEffect(() => {
-    if (creatingRoster || selectedAgent === null) {
+    if (creatingRoster || selectedAgentId === null) {
       setRosterMemo('');
+      setMemoOriginal('');
       setMemoUpdatedAt(null);
       setMemoError(null);
       return;
@@ -168,9 +175,10 @@ export function RosterView(): ReactElement {
     setMemoError(null);
     void (async () => {
       try {
-        const res = await getSharedApiClient().getAgentMemo(selectedAgent.id);
+        const res = await getSharedApiClient().getAgentMemo(selectedAgentId);
         if (!cancelled) {
           setRosterMemo(res.memo.contentMarkdown);
+          setMemoOriginal(res.memo.contentMarkdown);
           setMemoUpdatedAt(res.memo.updatedAt);
         }
       } catch (err) {
@@ -182,7 +190,8 @@ export function RosterView(): ReactElement {
     return () => {
       cancelled = true;
     };
-  }, [creatingRoster, selectedAgent]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [creatingRoster, selectedAgentId]);
 
   useEffect(() => {
     if (supportedEfforts.length > 0 && !supportedEfforts.includes(rosterEffort)) {
@@ -236,10 +245,13 @@ export function RosterView(): ReactElement {
           skillIds: [],
           enabled: rosterEnabled,
         });
-        await getSharedApiClient().updateAgentMemo(created.id, { contentMarkdown: rosterMemo });
         setCreatingRoster(false);
         setSelectedRosterId(created.id);
         pushNotification('success', '已创建角色', `已添加智能体角色「${created.displayName}」。`);
+        const createdMemoError = await saveMemoBestEffort(created.id, rosterMemo, true);
+        if (createdMemoError !== null) {
+          pushNotification('warning', '备忘未保存', createdMemoError);
+        }
       } else {
         const updated = await updateRosterAgent(selectedAgent.id, {
           displayName: trimmedName,
@@ -254,16 +266,42 @@ export function RosterView(): ReactElement {
           skillIds: [...selectedAgent.skillIds],
           enabled: rosterEnabled,
         });
-        const memoRes = await getSharedApiClient().updateAgentMemo(selectedAgent.id, {
-          contentMarkdown: rosterMemo,
-        });
-        setMemoUpdatedAt(memoRes.memo.updatedAt);
         pushNotification('success', '角色已更新', `已保存「${updated.displayName}」的配置。`);
+        const memoSaveError = await saveMemoBestEffort(selectedAgent.id, rosterMemo, false);
+        if (memoSaveError !== null) {
+          pushNotification('warning', '备忘未保存', memoSaveError);
+        }
       }
     } catch (err) {
       setRosterError(err instanceof Error ? err.message : '保存角色失败。');
     } finally {
       setRosterBusy(false);
+    }
+  }
+
+  /**
+   * 备忘保存：非致命（角色本体已保存成功就不回滚），内容无改动时跳过 PUT。
+   * 失败返回错误文案，由调用方单独提示——不谎称「已保存」。
+   */
+  async function saveMemoBestEffort(
+    agentId: string,
+    content: string,
+    force: boolean,
+  ): Promise<string | null> {
+    if (!force && content === memoOriginal) {
+      return null;
+    }
+    try {
+      const res = await getSharedApiClient().updateAgentMemo(agentId, { contentMarkdown: content });
+      setRosterMemo(res.memo.contentMarkdown);
+      setMemoOriginal(res.memo.contentMarkdown);
+      setMemoUpdatedAt(res.memo.updatedAt);
+      setMemoError(null);
+      return null;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '保存角色备忘失败。';
+      setMemoError(message);
+      return message;
     }
   }
 

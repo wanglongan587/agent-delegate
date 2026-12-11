@@ -194,3 +194,36 @@
   font-size: var(--fs-code);
   color: var(--text-muted);
 }
+
+/* 真实路由理由（复核 P2-1）：中文词典词 + 路由器原话（英文，mono，明确标注来源） */
+.room-routing {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  font-size: var(--fs-code);
+  color: var(--text-muted);
+}
+
+.room-routing__who {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.room-routing__why {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.room-routing__raw {
+  overflow-wrap: anywhere;
+}
+
+.room-queue__note {
+  font-size: var(--fs-code);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}

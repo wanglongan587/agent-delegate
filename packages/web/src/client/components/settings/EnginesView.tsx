@@ -291,10 +291,10 @@ export function EnginesView(): ReactElement {
                         {/* M3 C6-A：两条后果 chip（按事实；未扫描到能力时不画，不猜） */}
                         {capabilities !== null ? (
                           <div className="engine-chips" id={`engine-chips-${engine.adapterId}`}>
-                            <span className="chip" data-chip="can-suspend">
+                            <span className="chip chip--wrap" data-chip="can-suspend">
                               {chips!.canSuspend}
                             </span>
-                            <span className="chip" data-chip="on-escape">
+                            <span className="chip chip--wrap" data-chip="on-escape">
                               {chips!.onEscape}
                             </span>
                           </div>

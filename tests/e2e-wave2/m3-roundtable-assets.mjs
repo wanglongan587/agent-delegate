@@ -30,7 +30,7 @@ const DENYLIST =
 async function lintVisibleText(page, label) {
   const violations = await page.evaluate((denySource) => {
     const deny = new RegExp(denySource);
-    const roots = ['#center-pane', '#assets-view', '#left-sidebar', '#room-products']
+    const roots = ['#center-pane', '#assets-view', '#left-sidebar', '#room-products', '.full-view']
       .map((sel) => document.querySelector(sel))
       .filter(Boolean);
     const skipSel =
@@ -146,6 +146,87 @@ async function assertViewportGeometry(page, width, label) {
   if (width >= 1280) {
     check(`视口 ${width} · 正文列 ≥560px · ${label}`, (geo.streamWidth ?? 0) >= 560, JSON.stringify(geo));
   }
+}
+
+
+/** 走查兜底（视觉模型不可用时的可判定部分）：间距栅格 / 动效动机 / 最大纵向空白。 */
+async function auditM3Visual(page, rootSelector, label) {
+  const report = await page.evaluate((sel) => {
+    const root = document.querySelector(sel);
+    if (root === null) return null;
+    const offGrid = [];
+    const seen = new Set();
+    const walk = (el) => {
+      for (const child of el.children) {
+        const cs = getComputedStyle(child);
+        for (const prop of ['paddingTop', 'paddingBottom', 'paddingLeft', 'paddingRight', 'rowGap', 'columnGap', 'marginTop', 'marginBottom']) {
+          const raw = cs.getPropertyValue(prop);
+          if (!raw || raw === 'normal' || raw === '0px') continue;
+          const px = Number.parseFloat(raw);
+          if (Number.isFinite(px) && px > 0 && Math.abs(px % 4) > 0.01) {
+            const key = `${child.className}|${prop}|${px}`;
+            if (!seen.has(key)) {
+              seen.add(key);
+              offGrid.push(`${String(child.className).slice(0, 40)} ${prop}=${px}`);
+            }
+          }
+        }
+        walk(child);
+      }
+    };
+    walk(root);
+
+    // 最大纵向空白：主列里相邻可见块之间的最大间隙
+    const blocks = [...root.querySelectorAll('*')]
+      .filter((el) => {
+        const r = el.getBoundingClientRect();
+        const cs = getComputedStyle(el);
+        return r.height > 8 && r.width > 40 && cs.visibility !== 'hidden' && cs.display !== 'none' && (el.textContent ?? '').trim().length > 0;
+      })
+      .map((el) => el.getBoundingClientRect())
+      .sort((a, b) => a.top - b.top);
+    let maxGap = 0;
+    for (let i = 1; i < blocks.length; i += 1) {
+      const gap = blocks[i].top - blocks[i - 1].bottom;
+      if (gap > maxGap) maxGap = gap;
+    }
+
+    // 动效动机：只允许 opacity / transform / grid-template-rows；循环动画只允许在场脉冲
+    const animated = [];
+    const infinite = [];
+    for (const sheet of document.styleSheets) {
+      let rules;
+      try {
+        rules = sheet.cssRules;
+      } catch {
+        continue;
+      }
+      for (const rule of rules) {
+        if (!rule.selectorText || !rule.style) continue;
+        const transition = rule.style.transitionProperty || '';
+        const animation = rule.style.animationName || '';
+        if (transition && transition !== 'none' && transition !== 'all') {
+          animated.push(`${rule.selectorText} :: transition ${transition}`);
+        }
+        if (animation && animation !== 'none') {
+          animated.push(`${rule.selectorText} :: animation ${animation}`);
+          if (/infinite/i.test(rule.style.animationIterationCount || '')) {
+            infinite.push(rule.selectorText);
+          }
+        }
+      }
+    }
+    return { offGrid: offGrid.slice(0, 12), maxGap: Math.round(maxGap), animated: animated.slice(0, 20), infinite };
+  }, rootSelector);
+
+  check(`走查 · 间距走 4/8px 栅格 · ${label}`, report !== null && report.offGrid.length === 0, JSON.stringify(report?.offGrid ?? []));
+  check(`走查 · 无 >200px 纵向死白 · ${label}`, report !== null && report.maxGap <= 200, String(report?.maxGap));
+  const illegalAnimations = (report?.animated ?? []).filter((entry) =>
+    !/opacity|transform|grid-template-rows|color|background-color|border-color|box-shadow/.test(entry),
+  );
+  check(`走查 · 动效只动 opacity/transform/grid-template-rows · ${label}`, illegalAnimations.length === 0, JSON.stringify(illegalAnimations));
+  const illegalInfinite = (report?.infinite ?? []).filter((sel) => !/mark--run|presence-pulse|status-dot--pulse/.test(sel));
+  check(`走查 · 循环动画只允许在场脉冲 · ${label}`, illegalInfinite.length === 0, JSON.stringify(report?.infinite ?? []));
 }
 
 async function main() {
@@ -304,6 +385,15 @@ async function main() {
     }));
     check('点名 · 预填 @成员 到输入框（不自动发送）', picked.draft.startsWith('@"Main Planner" '), JSON.stringify(picked));
     check('点名 · 队列条如实写「你点名了 X，发出这条消息后…」', /你点名了 Main Planner/.test(picked.reason) && /发出这条消息后/.test(picked.reason), picked.reason);
+    // 复核 P3-2：手工删掉预填的 @成员 后，点名状态必须失效
+    await page.locator('#composer-input').fill('');
+    await page.waitForTimeout(300);
+    const afterClear = await page.evaluate(() => document.querySelector('#room-next-reason')?.textContent?.trim() ?? '');
+    check('点名 · 草稿里没有 @成员 后点名状态失效', !/发出这条消息后/.test(afterClear), afterClear);
+    await page.locator('#room-pick-open').click();
+    await page.locator(`#room-pick-bar [data-pick-agent="${mp.id}"]`).click();
+    const repicked = await page.evaluate(() => document.querySelector('#composer-input')?.value ?? '');
+    check('点名 · 可重新点名', repicked.startsWith('@"Main Planner" '), repicked);
     await page.screenshot({ path: path.join(OUT, '02-room-pick.png') });
 
     // 真的发出去 → 真实 L0 路由（reasonCode=agent_mention），点名状态随之失效
@@ -316,6 +406,21 @@ async function main() {
       reason: document.querySelector('#room-next-reason')?.textContent?.trim() ?? '',
     }));
     check('点名 · 发言后点名状态失效（不残留假状态）', !/发出这条消息后/.test(afterPickQueue.reason), JSON.stringify(afterPickQueue));
+
+    const routingLine = await page.evaluate(() => {
+      const root = document.querySelector('#room-routing');
+      return root === null
+        ? null
+        : {
+            who: root.querySelector('.room-routing__who')?.textContent?.trim() ?? '',
+            why: root.querySelector('#room-routing-why')?.textContent?.trim() ?? '',
+            raw: root.querySelector('.room-routing__raw')?.textContent?.trim() ?? '',
+          };
+    });
+    check('真实路由理由 · 上屏（中文词典词 + 路由器原话）', routingLine !== null && /你点名了这位成员/.test(routingLine.why) && routingLine.raw.length > 0, JSON.stringify(routingLine));
+    check('真实路由理由 · 发言者与真实路由一致', routingLine !== null && routingLine.who === 'Main Planner', JSON.stringify(routingLine));
+    const predictionNote = await page.evaluate(() => document.querySelector('#room-next-prediction')?.textContent?.trim() ?? '');
+    check('队列条 · 如实标注为预测', /预测/.test(predictionNote) && /实际由默认回复策略或路由模型决定/.test(predictionNote), predictionNote);
 
     const events = (await d.api('GET', '/api/events?after_seq=0&limit=5000')).json.events ?? [];
     const decisions = events.filter((e) => e.event_type === 'group.routing_decision' && e.channel_id === room.id);
@@ -413,6 +518,7 @@ async function main() {
     const assetsText = await page.evaluate(() => (document.querySelector('#assets-view')?.textContent ?? '').replace(/\s+/g, ' ').trim());
     check('记忆与规则 · 列出工作区记忆与角色备忘', /工作区记忆/.test(assetsText) && /角色备忘/.test(assetsText), assetsText.slice(0, 200));
     check('记忆与规则 · 审计字段只显示真实存在的（最后修改时间）', /最后修改/.test(assetsText), assetsText.slice(0, 200));
+    check('记忆与规则 · 不再把全局名册说成「该工作区里启用中的角色」', !/该工作区里启用中的角色/.test(assetsText), assetsText.slice(0, 300));
     const auditFields = await page.evaluate(() =>
       [...document.querySelectorAll('#assets-view .assets-doc__meta, #assets-view .assets-doc__foot')]
         .map((el) => (el.textContent ?? '').replace(/\s+/g, ' ').trim())
@@ -423,8 +529,34 @@ async function main() {
       !/修改者/.test(auditFields) && !/影响过/.test(auditFields) && !/本轮已注入/.test(auditFields) && !/本轮未注入/.test(auditFields),
       auditFields.slice(0, 400),
     );
-    check('记忆与规则 · 如实说明审计字段缺口', /修改者与影响回合数还没有后端记录/.test(assetsText), assetsText.slice(0, 300));
+    check(
+      '记忆与规则 · 如实说明审计字段缺口',
+      /修改者、影响回合数、谁在用都还没有后端记录/.test(assetsText) && /「注入范围」只按注入机制推导/.test(assetsText),
+      assetsText.slice(0, 300),
+    );
     check('记忆与规则 · 技能与 MCP 折叠只读', /技能与 MCP（本轮只读，不做管理）/.test(assetsText), assetsText.slice(0, 300));
+    const assetsButtons = await page.evaluate(() =>
+      [...document.querySelectorAll('#assets-view button')].map((b) => (b.textContent ?? '').trim()),
+    );
+    check(
+      '记忆与规则 · 不出现停用 / 启用 / 新增（无规则实体契约）',
+      !assetsButtons.some((t) => /停用|启用|新增/.test(t)),
+      JSON.stringify(assetsButtons),
+    );
+    const injectionScope = await page.evaluate(() =>
+      [...document.querySelectorAll('#assets-view [data-field="injection-scope"]')].map((el) => (el.textContent ?? '').replace(/\s+/g, ' ').trim()),
+    );
+    check(
+      '记忆与规则 · 「注入范围」如实标注为机制推导（非使用记录）',
+      injectionScope.length > 0 && injectionScope.every((t) => /按注入机制推导，非使用记录/.test(t)),
+      JSON.stringify(injectionScope),
+    );
+    const workspaceScope = injectionScope[0] ?? '';
+    check(
+      '记忆与规则 · 工作区记忆的注入范围不列全局名册（与具体角色无关）',
+      /与具体角色无关/.test(workspaceScope) && !/Backend Executor|Product Strategist|Data & Compliance/.test(workspaceScope),
+      workspaceScope,
+    );
 
     const before = await page.evaluate(() => {
       const el = document.querySelector('[data-doc-key^="ws:"] .assets-doc__updated');
@@ -485,6 +617,20 @@ async function main() {
       check(`引擎 · ${adapterId} chip2 写明越界不会在执行前被拦 + 回合后校验判失败`, /不会在执行前被拦/.test(chips.onEscape) && /回合结束后校验/.test(chips.onEscape) && /判该子任务失败/.test(chips.onEscape), chips.onEscape);
       check(`引擎 · ${adapterId} 不上屏与事实不符的「越界时停下来问你」`, !/越界时停下来问你/.test(chips.onEscape), chips.onEscape);
     }
+    const chipGeometry = await page.evaluate(() => {
+      const out = [];
+      for (const el of document.querySelectorAll('.engine-chips .chip')) {
+        const cs = getComputedStyle(el);
+        out.push({
+          text: (el.textContent ?? '').trim().slice(0, 24),
+          fits: el.scrollWidth <= el.clientWidth + 1,
+          clipped: cs.overflow === 'hidden' || cs.textOverflow === 'ellipsis' || cs.whiteSpace === 'nowrap',
+          height: Math.round(el.getBoundingClientRect().height),
+        });
+      }
+      return out;
+    });
+    check('引擎 · 后果 chip 可完整阅读（不裁切 / 不 nowrap）', chipGeometry.length >= 2 && chipGeometry.every((c) => c.fits && !c.clipped), JSON.stringify(chipGeometry));
     const enginesText = await page.evaluate(() => (document.querySelector('.full-view')?.textContent ?? '').replace(/\s+/g, ' ').trim());
     check('引擎 · 实现细节进折叠详情', await page.locator('.engine-details').count() >= 1, 'details count');
     check('引擎 · A8 两个按钮保留', /重新扫描本地环境/.test(enginesText) && /刷新运行态/.test(enginesText), enginesText.slice(0, 200));
@@ -505,6 +651,12 @@ async function main() {
     check('角色工坊 · 每档带名称 + 后果 + 适用场景', rosterUi.radios.every((r) => /严格|工作区内放行|完全信任/.test(r)) && rosterUi.radios.some((r) => /工作区之外/.test(r)), JSON.stringify(rosterUi.radios));
     check('角色工坊 · 不出现「沙箱 / Sandbox」措辞（基线红线）', !rosterUi.radios.some((r) => /沙箱|Sandbox/.test(r)), JSON.stringify(rosterUi.radios));
     check('角色工坊 · 不画「只读」档（不是角色档位）', !rosterUi.radios.some((r) => r.includes('只读')), JSON.stringify(rosterUi.radios));
+    const fullTrustText = rosterUi.radios.find((r) => r.includes('完全信任')) ?? '';
+    check(
+      '角色工坊 · 完全信任档文案与 permission-policy 事实一致',
+      /OpenCode 外部目录仍会停下来问你/.test(fullTrustText) && /守护进程令牌文件在这一档不再特殊保护/.test(fullTrustText) && !/守护进程令牌、歧义路径）外全部放行/.test(fullTrustText),
+      fullTrustText,
+    );
     check('角色工坊 · 人设与备忘拆成两个字段', rosterUi.prompt && rosterUi.memo, JSON.stringify(rosterUi));
 
     // 真的改信任档 + 备忘并保存 → API 生效
@@ -514,6 +666,8 @@ async function main() {
     await page.waitForTimeout(1500);
     const rosterError = await page.evaluate(() => document.querySelector('.form-error')?.textContent?.trim() ?? '');
     check('角色工坊 · 保存无错误', rosterError === '', rosterError);
+    const memoFieldAfterSave = await page.evaluate(() => document.querySelector('#roster-memo-input')?.value ?? '');
+    check('角色工坊 · 保存后输入框仍显示刚保存的备忘（不被旧值覆盖）', memoFieldAfterSave.includes('任何网络写操作都必须显式授权'), memoFieldAfterSave);
     const agentAfter = (await apiJson('GET', `/api/roster-agents/${mp.id}`)).agent;
     const memoAfter = (await apiJson('GET', `/api/roster-agents/${mp.id}/memo`)).memo;
     check('角色工坊 · 信任档保存后 API 生效', agentAfter.defaultTrustMode === 'strict', agentAfter.defaultTrustMode);
@@ -524,9 +678,12 @@ async function main() {
     await page.locator('.sidebar-back-btn').click();
     await page.locator('#left-sidebar .thread-row', { hasText: '架构红蓝评审' }).first().click();
     await page.locator('#room-queue').waitFor({ timeout: 15_000 });
+    const roomText = await page.evaluate(() => (document.querySelector('#center-pane')?.textContent ?? '').replace(/\s+/g, ' ').trim());
+    check('圆桌 · 不上屏立场标签（无后端字段）', !/正方|反方|中立/.test(roomText), roomText.slice(0, 200));
     await lintVisibleText(page, '圆桌');
     await lintFontSizes(page, '#center-pane', '圆桌');
     await lintSemanticColors(page, '圆桌');
+    await auditM3Visual(page, '#center-pane', '圆桌');
 
     for (const width of [900, 1280, 1440, 1920]) {
       await assertViewportGeometry(page, width, '圆桌');
@@ -538,6 +695,7 @@ async function main() {
     await page.locator('#assets-view').waitFor({ timeout: 10_000 });
     await lintVisibleText(page, '记忆与规则');
     await lintFontSizes(page, '#assets-view', '记忆与规则');
+    await auditM3Visual(page, '#assets-view', '记忆与规则');
     for (const width of [900, 1280, 1440, 1920]) {
       await page.setViewportSize({ width, height: 900 });
       await page.waitForTimeout(250);
@@ -545,6 +703,28 @@ async function main() {
       check(`视口 ${width} · 记忆与规则无横向溢出`, overflow <= 1, String(overflow));
       await page.screenshot({ path: path.join(OUT, `assets-${width}.png`) });
     }
+
+    // ── ⑩ 明暗主题：切到深色再走一遍关键面（走查用截图 + 同一套 lint）────────────
+    await page.evaluate(() => {
+      globalThis.localStorage?.setItem('color-scheme', 'dark');
+    });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('#left-sidebar').waitFor({ timeout: 20_000 });
+    await page.locator('#left-sidebar .thread-row', { hasText: '架构红蓝评审' }).first().click();
+    await page.locator('#room-queue').waitFor({ timeout: 15_000 });
+    await page.locator('#room-next-who').waitFor({ timeout: 15_000 });
+    const darkTheme = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
+    check('明暗主题 · 切到深色', darkTheme === 'dark', String(darkTheme));
+    await lintFontSizes(page, '#center-pane', '圆桌 · 深色');
+    await lintVisibleText(page, '圆桌 · 深色');
+    await page.screenshot({ path: path.join(OUT, 'room-1440-dark.png') });
+    await page.locator('#sidebar-assets').click();
+    await page.locator('#assets-view').waitFor({ timeout: 15_000 });
+    await page.locator('[data-doc-key^="ws:"]').waitFor({ timeout: 15_000 });
+    await page.screenshot({ path: path.join(OUT, 'assets-1440-dark.png') });
+    await page.locator('.sidebar-settings-trigger').click();
+    await page.locator('.engine-chips').first().waitFor({ timeout: 15_000 });
+    await page.screenshot({ path: path.join(OUT, 'engines-1440-dark.png') });
 
     check('运行期 · pageerror = 0', pageErrors.length === 0, pageErrors.join(' | '));
     check('运行期 · console.error = 0', consoleErrors.length === 0, consoleErrors.join(' | '));

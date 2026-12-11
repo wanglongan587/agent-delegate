@@ -102,11 +102,6 @@ export function MemoryRulesView(): ReactElement {
     };
   }, [workspace, rosterAgents]);
 
-  const enabledAgentNames = useMemo(
-    () => rosterAgents.filter((a) => a.enabled).map((a) => a.displayName),
-    [rosterAgents],
-  );
-
   const entries: DocEntry[] = useMemo(() => {
     if (workspace === null) {
       return [];
@@ -118,10 +113,9 @@ export function MemoryRulesView(): ReactElement {
         kind: 'workspace',
         title: `工作区记忆 · ${workspace.name}`,
         sourceLabel: '工作区记忆',
-        usedByLabel:
-          enabledAgentNames.length > 0
-            ? `该工作区里启用中的角色（${enabledAgentNames.join('、')}）`
-            : '该工作区里启用中的角色（当前没有）',
+        // 复核 P2-3：没有「谁在用」的后端记录；这里只写**注入机制**本身（每轮 run 按 memoryPath 现读注入），
+        // 不把全局名册说成「该工作区的角色」。
+        usedByLabel: '在这个工作区里跑的每个回合都会注入（与具体角色无关）',
         content: memory.contentMarkdown,
         updatedAt: memory.updatedAt,
         filePath: memory.filePath,
@@ -140,7 +134,7 @@ export function MemoryRulesView(): ReactElement {
         kind: 'memo',
         title: `角色备忘 · ${agent.displayName}`,
         sourceLabel: '角色备忘',
-        usedByLabel: `${agent.displayName} 本人`,
+        usedByLabel: `${agent.displayName} 的每个回合都会注入`,
         content: memo.contentMarkdown,
         updatedAt: memo.updatedAt,
         filePath: memo.filePath,
@@ -153,7 +147,7 @@ export function MemoryRulesView(): ReactElement {
       });
     }
     return list;
-  }, [workspace, memory, rosterAgents, memos, enabledAgentNames, saveWorkspaceMemory]);
+  }, [workspace, memory, rosterAgents, memos, saveWorkspaceMemory]);
 
   const startEdit = useCallback((entry: DocEntry) => {
     setEditingKey(entry.key);
@@ -213,7 +207,8 @@ export function MemoryRulesView(): ReactElement {
           改这里的任何一条，都会改变 agent 下一次的行为。全部是明文 Markdown，没有向量黑盒。
         </p>
         <p className="assets-honesty" id="assets-audit-note">
-          审计字段目前只有「最后修改时间」：修改者与影响回合数还没有后端记录，所以不显示。
+          审计字段目前只有「最后修改时间」与来源文件：修改者、影响回合数、谁在用都还没有后端记录，
+          所以不显示；「注入范围」只按注入机制推导，不是使用记录。
         </p>
       </div>
 
@@ -252,7 +247,9 @@ export function MemoryRulesView(): ReactElement {
               )}
 
               <div className="assets-doc__meta">
-                <span className="assets-doc__used">谁在用：{entry.usedByLabel}</span>
+                <span className="assets-doc__used" data-field="injection-scope">
+                  注入范围（按注入机制推导，非使用记录）：{entry.usedByLabel}
+                </span>
                 <span
                   className="assets-doc__updated"
                   data-updated-at={entry.updatedAt}
@@ -357,4 +354,3 @@ export function MemoryRulesView(): ReactElement {
   );
 }
 
-export type { RosterAgent };

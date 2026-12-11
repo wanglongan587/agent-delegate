@@ -71,6 +71,10 @@ export function RoomQueueBar({
           </span>
         )}
         <span className="room-queue__spacer" />
+        {/* 复核 P3-1：这是预测，不是已决定的下一位——如实标注。 */}
+        <span className="room-queue__note" id="room-next-prediction">
+          预测 · 实际由默认回复策略或路由模型决定
+        </span>
         <Button size="sm" variant="ghost" id="room-pick-open" onClick={onTogglePick}>
           <UserCheck size={14} strokeWidth={1.5} />
           <span>点名</span>
