@@ -782,7 +782,9 @@ describe('v4 Studio Topbar & Two-Tier LeftSidebar navigation', () => {
       assert.ok(dom.container.querySelector('aside[aria-label="设置导航栏"]'));
       assert.match(dom.container.textContent ?? '', /引擎管理/);
       assert.match(dom.container.textContent ?? '', /智能体角色/);
-      assert.equal(dom.container.querySelectorAll('.settings-nav-item').length, 2);
+      // 07 §4 S7 / §8.2 #10：设置新增「通用」（主题开关从顶栏移到这里），导航由 2 项变 3 项。
+      assert.match(dom.container.textContent ?? '', /通用/);
+      assert.equal(dom.container.querySelectorAll('.settings-nav-item').length, 3);
 
       const backBtn = dom.container.querySelector('button.sidebar-back-btn');
       assert.ok(backBtn);
@@ -790,14 +792,15 @@ describe('v4 Studio Topbar & Two-Tier LeftSidebar navigation', () => {
       assert.equal(useAppStore.getState().activeView, 'workspaces');
       assert.ok(dom.container.querySelector('aside[aria-label="主导航与工作空间列表"]'));
 
-      // Cycle 3-state theme in Topbar
-      const themeBtn = dom.container.querySelector('#btn-toggle-theme');
-      assert.ok(themeBtn);
-      assert.equal(useAppStore.getState().themePreference, 'system');
-      await dom.click(themeBtn);
-      assert.equal(useAppStore.getState().themePreference, 'light');
-      await dom.click(themeBtn);
-      assert.equal(useAppStore.getState().themePreference, 'dark');
+      // 07 §8.2 #10：主题切换不再占顶栏；主题入口在 设置·通用（GeneralView 的 DOM 断言见 m4-polish-ui.test.tsx）。
+      assert.equal(dom.container.querySelector('#btn-toggle-theme'), null);
+      const settingsBtn2 = dom.container.querySelector('button.sidebar-settings-trigger');
+      assert.ok(settingsBtn2);
+      await dom.click(settingsBtn2);
+      const generalNav = dom.container.querySelector('[data-settings-section="general"]');
+      assert.ok(generalNav);
+      await dom.click(generalNav);
+      assert.equal(useAppStore.getState().settingsSection, 'general');
     } finally {
       await dom.cleanup();
     }

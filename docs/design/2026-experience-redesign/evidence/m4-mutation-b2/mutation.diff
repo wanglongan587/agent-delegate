@@ -1,0 +1,7 @@
+--- a/packages/web/src/client/lib/merge-gate.ts
++++ b/packages/web/src/client/lib/merge-gate.ts
+@@ 变异 b：删掉冲突 gate（resolveFullMergeGate 的 conflictFiles 分支）
+-  if (input.conflictFiles.length > 0) {
+    return { canMerge: false, reason: '与 main 有冲突，先解冲突' };
+  }
++  // MUTATION B：故意删掉冲突 gate

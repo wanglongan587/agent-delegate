@@ -1,0 +1,4 @@
+删掉冲突 gate（resolveFullMergeGate 的 conflictFiles 分支）
+RED-AT-ALL-VIEWPORTS
+命中断言数：4
+命中视口：900,1280,1440,1920

@@ -1,0 +1,5 @@
+COLLECT-FAIL :: 视口 900 · 冲突 gate：合入被拦且原因上屏 :: {"disabled":true,"why":"不能合入：有批量接受的 hunk，需要你确认"}
+COLLECT-FAIL :: 视口 1280 · 冲突 gate：合入被拦且原因上屏 :: {"disabled":true,"why":"不能合入：有批量接受的 hunk，需要你确认"}
+COLLECT-FAIL :: 视口 1440 · 冲突 gate：合入被拦且原因上屏 :: {"disabled":true,"why":"不能合入：有批量接受的 hunk，需要你确认"}
+COLLECT-FAIL :: 视口 1920 · 冲突 gate：合入被拦且原因上屏 :: {"disabled":true,"why":"不能合入：有批量接受的 hunk，需要你确认"}
+M4 E2E PASS · 153 assertions

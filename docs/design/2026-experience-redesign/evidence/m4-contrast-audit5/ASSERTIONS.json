@@ -1,0 +1,702 @@
+[
+  {
+    "name": "前置 · 计划到达待你验收（真实后端状态）",
+    "ok": true,
+    "detail": "ready_to_merge"
+  },
+  {
+    "name": "⑤ 视口 900 · 打开待验收线程不滚动即见交付卡主按钮",
+    "ok": true,
+    "detail": "{\"top\":243,\"bottom\":275,\"vh\":900,\"visible\":true}"
+  },
+  {
+    "name": "视口 900 · 无横向溢出 · 待验收线程",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":900,\"headClipped\":false,\"topbarClipped\":false}"
+  },
+  {
+    "name": "视口 900 · 页头无裁切 · 待验收线程",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":900,\"headClipped\":false,\"topbarClipped\":false}"
+  },
+  {
+    "name": "视口 900 · 正文列 ≥560px · 待验收线程",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":900,\"headClipped\":false,\"topbarClipped\":false}"
+  },
+  {
+    "name": "视口 · 无竖排文字 · 待验收线程 900",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "视口 · 无 >200px 纯白 · 待验收线程 900",
+    "ok": true,
+    "detail": "{\"run\":152,\"total\":409}"
+  },
+  {
+    "name": "字阶 · ≥13px · 待验收线程 900",
+    "ok": true,
+    "detail": "{\"smallest\":13,\"worst\":\"chip chip--attend:待你验收\"}"
+  },
+  {
+    "name": "⑤ 视口 1280 · 打开待验收线程不滚动即见交付卡主按钮",
+    "ok": true,
+    "detail": "{\"top\":243,\"bottom\":275,\"vh\":900,\"visible\":true}"
+  },
+  {
+    "name": "视口 1280 · 无横向溢出 · 待验收线程",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":1048,\"headClipped\":false,\"topbarClipped\":false}"
+  },
+  {
+    "name": "视口 1280 · 页头无裁切 · 待验收线程",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":1048,\"headClipped\":false,\"topbarClipped\":false}"
+  },
+  {
+    "name": "视口 1280 · 正文列 ≥560px · 待验收线程",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":1048,\"headClipped\":false,\"topbarClipped\":false}"
+  },
+  {
+    "name": "视口 · 无竖排文字 · 待验收线程 1280",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "视口 · 无 >200px 纯白 · 待验收线程 1280",
+    "ok": true,
+    "detail": "{\"run\":168,\"total\":430}"
+  },
+  {
+    "name": "字阶 · ≥13px · 待验收线程 1280",
+    "ok": true,
+    "detail": "{\"smallest\":13,\"worst\":\"chip chip--attend:待你验收\"}"
+  },
+  {
+    "name": "⑤ 视口 1440 · 打开待验收线程不滚动即见交付卡主按钮",
+    "ok": true,
+    "detail": "{\"top\":243,\"bottom\":275,\"vh\":900,\"visible\":true}"
+  },
+  {
+    "name": "视口 1440 · 无横向溢出 · 待验收线程",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":1180,\"headClipped\":false,\"topbarClipped\":false}"
+  },
+  {
+    "name": "视口 1440 · 页头无裁切 · 待验收线程",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":1180,\"headClipped\":false,\"topbarClipped\":false}"
+  },
+  {
+    "name": "视口 1440 · 正文列 ≥560px · 待验收线程",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":1180,\"headClipped\":false,\"topbarClipped\":false}"
+  },
+  {
+    "name": "视口 · 无竖排文字 · 待验收线程 1440",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "视口 · 无 >200px 纯白 · 待验收线程 1440",
+    "ok": true,
+    "detail": "{\"run\":168,\"total\":430}"
+  },
+  {
+    "name": "字阶 · ≥13px · 待验收线程 1440",
+    "ok": true,
+    "detail": "{\"smallest\":13,\"worst\":\"chip chip--attend:待你验收\"}"
+  },
+  {
+    "name": "⑤ 视口 1920 · 打开待验收线程不滚动即见交付卡主按钮",
+    "ok": true,
+    "detail": "{\"top\":243,\"bottom\":275,\"vh\":900,\"visible\":true}"
+  },
+  {
+    "name": "视口 1920 · 无横向溢出 · 待验收线程",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":1660,\"headClipped\":false,\"topbarClipped\":false}"
+  },
+  {
+    "name": "视口 1920 · 页头无裁切 · 待验收线程",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":1660,\"headClipped\":false,\"topbarClipped\":false}"
+  },
+  {
+    "name": "视口 1920 · 正文列 ≥560px · 待验收线程",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":1660,\"headClipped\":false,\"topbarClipped\":false}"
+  },
+  {
+    "name": "视口 · 无竖排文字 · 待验收线程 1920",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "视口 · 无 >200px 纯白 · 待验收线程 1920",
+    "ok": true,
+    "detail": "{\"run\":168,\"total\":430}"
+  },
+  {
+    "name": "字阶 · ≥13px · 待验收线程 1920",
+    "ok": true,
+    "detail": "{\"smallest\":13,\"worst\":\"chip chip--attend:待你验收\"}"
+  },
+  {
+    "name": "命令面板 · ⌘K 打开（dialog + aria-modal + 输入框聚焦）",
+    "ok": true,
+    "detail": "{\"role\":\"dialog\",\"modal\":\"true\",\"label\":\"命令面板\",\"focused\":\"cmd-palette-input\",\"groups\":[\"动作\",\"线程\",\"圆桌\",\"文件\",\"角色\"],\"items\":[{\"label\":\"新对话\",\"disabled\":false,\"active\":true},{\"label\":\"新圆桌\",\"disabled\":false,\"active\":false},{\"label\":\"打开证据台\",\"disabled\":false,\"active\":false},{\"label\":\"全宽审阅\",\"disabled\":false,\"active\":false},{\"label\":\"系统日志\",\"disabled\":false,\"active\":false},{\"label\":\"切换主题\",\"disabled\":false,\"a"
+  },
+  {
+    "name": "命令面板 · 分组渲染（动作/线程/圆桌/文件/角色）",
+    "ok": true,
+    "detail": "动作,线程,圆桌,文件,角色"
+  },
+  {
+    "name": "命令面板 · 有计划线程里「全宽审阅」可用",
+    "ok": true,
+    "detail": "[{\"label\":\"新对话\",\"disabled\":false,\"active\":true},{\"label\":\"新圆桌\",\"disabled\":false,\"active\":false},{\"label\":\"打开证据台\",\"disabled\":false,\"active\":false},{\"label\":\"全宽审阅\",\"disabled\":false,\"active\":false},{\"label\":\"系统日志\",\"disabled\":false,\"active\":false},{\"label\":\"切换主题\",\"disabled\":false,\"active\":false},{\"label\":\"归一化重构\",\"disabled\":false,\"active\":false},{\"label\":\"只读探查线程\",\"disabled\":false,\"active\":false},{\"label\":\"长跑线程\",\"disabled\":false,\"active\":false},{\"label\":\"架构红蓝评审\",\"disabled\":false,\"active\":false},{\"label\":\"src/a.ts\",\"disabled\":false,\"active\":false},{\"label\":\"src/b.ts\",\"disabled\":false,\"active\":false}]"
+  },
+  {
+    "name": "命令面板 · 初始高亮项存在",
+    "ok": true,
+    "detail": "[{\"label\":\"新对话\",\"disabled\":false,\"active\":true},{\"label\":\"新圆桌\",\"disabled\":false,\"active\":false},{\"label\":\"打开证据台\",\"disabled\":false,\"active\":false},{\"label\":\"全宽审阅\",\"disabled\":false,\"active\":false}]"
+  },
+  {
+    "name": "命令面板 · ↓ 移动高亮",
+    "ok": true,
+    "detail": "新对话 -> 新圆桌"
+  },
+  {
+    "name": "命令面板 · ↑ 回到上一项",
+    "ok": true,
+    "detail": "新圆桌 -> 新对话"
+  },
+  {
+    "name": "命令面板 · Home/End 可达首末项",
+    "ok": true,
+    "detail": "Security Reviewer · Claude Code / 新对话"
+  },
+  {
+    "name": "命令面板 · 文件组只列当前计划触碰的文件",
+    "ok": true,
+    "detail": "[\"src/a.ts\",\"src/b.ts\"]"
+  },
+  {
+    "name": "命令面板 · 搜索按关键词过滤",
+    "ok": true,
+    "detail": "[\"src/a.ts\"]"
+  },
+  {
+    "name": "命令面板 · 无匹配时给出空态文案",
+    "ok": true,
+    "detail": "没有匹配项：换个关键词，或清空搜索看全部。"
+  },
+  {
+    "name": "Esc · 只关闭命令面板（逐层关闭）",
+    "ok": true,
+    "detail": "{\"palette\":false,\"review\":false,\"view\":false}"
+  },
+  {
+    "name": "命令面板 · 无计划线程「全宽审阅」disabled",
+    "ok": true,
+    "detail": "{\"groups\":[\"动作\",\"线程\",\"圆桌\",\"角色\"],\"disabled\":\"true\",\"reason\":\"这个线程还没有计划\",\"disabledStyle\":{\"color\":\"rgb(107, 114, 128)\",\"cursor\":\"not-allowed\",\"opacity\":\"1\"},\"enabledColor\":\"rgb(17, 24, 39)\"}"
+  },
+  {
+    "name": "命令面板 · disabled 项写明原因",
+    "ok": true,
+    "detail": "这个线程还没有计划"
+  },
+  {
+    "name": "命令面板 · disabled 有视觉样式（与可用项不同 + not-allowed）",
+    "ok": true,
+    "detail": "{\"color\":\"rgb(107, 114, 128)\",\"cursor\":\"not-allowed\",\"opacity\":\"1\"}"
+  },
+  {
+    "name": "命令面板 · 无计划线程不列文件组（07 §11.1 #16）",
+    "ok": true,
+    "detail": "动作,线程,圆桌,角色"
+  },
+  {
+    "name": "命令面板 · disabled 项可走位但不可激活",
+    "ok": true,
+    "detail": "{\"activeIsDisabled\":\"true\",\"afterDisabledEnter\":{\"palette\":true,\"review\":false}}"
+  },
+  {
+    "name": "命令面板 · 最近使用置顶",
+    "ok": true,
+    "detail": "{\"groups\":[\"最近\",\"动作\",\"线程\",\"圆桌\",\"角色\"],\"firstGroupItems\":[\"切换主题\",\"新对话\",\"新圆桌\"]}"
+  },
+  {
+    "name": "移除 #19 · 侧栏顶部不再有常驻「新建对话」",
+    "ok": true,
+    "detail": "搜索⌘K"
+  },
+  {
+    "name": "侧栏顶部 · 搜索 ⌘K 入口",
+    "ok": true,
+    "detail": "搜索⌘K"
+  },
+  {
+    "name": "键盘 · ⌘1 → 收件箱",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "键盘 · ⌘4 → 记忆与规则",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "键盘 · ⌘3 → 圆桌（切到真实圆桌频道）",
+    "ok": true,
+    "detail": "架构红蓝评审收敛提炼成员 (2)系统日志文件"
+  },
+  {
+    "name": "键盘 · ⌘2 → 线程",
+    "ok": true,
+    "detail": "长跑线程系统日志文件"
+  },
+  {
+    "name": "键盘 · ⌘N 新建对话（真实创建）",
+    "ok": true,
+    "detail": "4 -> 5"
+  },
+  {
+    "name": "键盘 · ⌘B 切换侧栏",
+    "ok": true,
+    "detail": "sidebar left-sidebar -> sidebar left-sidebar is-collapsed"
+  },
+  {
+    "name": "Esc · 关闭系统日志停靠面板",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "输入框 · 运行中 Enter 排队（可见已排队 N 条）",
+    "ok": true,
+    "detail": "{\"strip\":\"已排队指令 (1)：排队第一条\",\"draft\":\"\"}"
+  },
+  {
+    "name": "输入框 · 排队真的写了队列契约",
+    "ok": true,
+    "detail": "GET /api/workspaces/ws_d13114f1-d004-4cb7-86f9-65bc6deaef6a/worktrees 200 | GET /api/workspaces/ws_d13114f1-d004-4cb7-86f9-65bc6deaef6a/diff?scope=working_tree&channelId=ch_2f8c3bdb-9952-429b-948e-aea903e38f86&statOnly=true 200 | POST /api/channels/ch_2f8c3bdb-9952-429b-948e-aea903e38f86/queue 201 | GET /api/workspaces/ws_d13114f1-d004-4cb7-86f9-65bc6deaef6a/channels 200 | GET /api/workspaces/ws_d13114f1-d004-4cb7-86f9-65bc6deaef6a/plans 200 | GET /api/permissions 200 | GET /api/plans/plan_78394198-d9e6-4794-8a21-1ed6039ba761 200 | GET /api/plans/plan_78394198-d9e6-4794-8a21-1ed6039ba761/review 200"
+  },
+  {
+    "name": "输入框 · ⌘Enter 插话（真走 steer 契约）",
+    "ok": true,
+    "detail": "POST /api/channels/ch_2f8c3bdb-9952-429b-948e-aea903e38f86/steer 200"
+  },
+  {
+    "name": "输入框 · 插话不进队列",
+    "ok": true,
+    "detail": "{\"draft\":\"\",\"queueStrip\":\"已排队指令 (1)：排队第一条\"}"
+  },
+  {
+    "name": "系统日志 · 停靠面板有真实内部事件",
+    "ok": true,
+    "detail": "{\"rows\":4,\"count\":\"共 4 条\",\"copyLabel\":\"复制全部\",\"dockRect\":{\"top\":524,\"bottom\":764},\"composerRect\":{\"top\":764,\"bottom\":900}}"
+  },
+  {
+    "name": "系统日志 · 显示条数写明",
+    "ok": true,
+    "detail": "共 4 条"
+  },
+  {
+    "name": "系统日志 · 停靠不遮挡输入框（07 §11.1 #11）",
+    "ok": true,
+    "detail": "{\"dockInitial\":{\"rows\":4,\"count\":\"共 4 条\",\"copyLabel\":\"复制全部\",\"dockRect\":{\"top\":524,\"bottom\":764},\"composerRect\":{\"top\":764,\"bottom\":900}}}"
+  },
+  {
+    "name": "系统日志 · 搜索按关键词过滤",
+    "ok": true,
+    "detail": "{\"rows\":[\"## Proposed Execution Plan: 归一化重构\\n- Plan ID: `plan_78394198-d9e6-4794-8a21-1ed6039ba761`\\n- Status: `awaiting_approval`\\n\\n把行尾归一化收敛到 parser。\\n\\n### Subtasks\\n- `st_a`: 改 a.ts\\n- `st_b`: 改 b.ts\"],\"count\":\"显示 1 / 共 4 条\",\"copyLabel\":\"复制当前 1 条\"}"
+  },
+  {
+    "name": "系统日志 · 过滤时计数与复制按钮文案如实",
+    "ok": true,
+    "detail": "显示 1 / 共 4 条 | 复制当前 1 条"
+  },
+  {
+    "name": "系统日志 · 复制全部真写剪贴板（含时间戳与类型）",
+    "ok": true,
+    "detail": "[23:06:38] 计划回执 ## Proposed Execution Plan: 归一化重构\r\n- Plan ID: `plan_78394198-d9e6-4794-8a21-1ed6039ba761`\r\n- Status: `awaiting_approval`\r\n\r\n把行尾归一化收敛到 parser。\r\n\r\n### Subtasks\r\n- `st_a`: 改 a.ts\r\n- `st_b"
+  },
+  {
+    "name": "系统日志 · 类型过滤下拉有中文类型",
+    "ok": true,
+    "detail": "全部类型,规划唤醒,MCP 回执,计划回执,权限回执,JSON 数据,路由标记"
+  },
+  {
+    "name": "空态 · 系统日志说明「这里会出现什么 + 可以做什么」",
+    "ok": true,
+    "detail": "{\"text\":\"没有匹配的内部事件这里会出现守护进程内部事件：唤醒、工具回执、计划回执、路由标记与原始 JSON。它们不会进入对话流。清除筛选\",\"actions\":1}"
+  },
+  {
+    "name": "动效 · transition 只动 opacity/transform/grid-template-rows（+着色）· 线程",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "动效 · 循环动画只有在场脉冲 · 线程",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "动效 · 除在场脉冲外无 @keyframes（入场用 @starting-style）· 线程",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "动效 · 交付仪式已播过一次",
+    "ok": true,
+    "detail": "{\"state\":\"done\",\"plays\":\"1\"}"
+  },
+  {
+    "name": "动效 · 交付仪式只播一次",
+    "ok": true,
+    "detail": "{\"state\":\"done\",\"plays\":\"1\"}"
+  },
+  {
+    "name": "动效 · reduced-motion 退化为静态/≤100ms",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "动效 · reduced-motion 下交付仪式不播放",
+    "ok": true,
+    "detail": "{\"offenders\":[],\"ceremony\":\"static\"}"
+  },
+  {
+    "name": "对比度 · button/a/chip ≥4.5:1 · 亮色 · 线程",
+    "ok": false,
+    "detail": "{\"violations\":[{\"text\":\"待你验收\",\"cls\":\"chip chip--attend\",\"ratio\":3.7,\"fg\":\"rgb(194, 97, 12)\",\"bg\":\"rgb(249,239,231)\"},{\"text\":\"全宽审阅\",\"cls\":\"btn btn--verify\",\"ratio\":4.5,\"fg\":\"rgb(255, 255, 255)\",\"bg\":\"rgb(47,107,255)\"}],\"disabledSkipped\":2}"
+  },
+  {
+    "name": "移除 #20 · 空线程不再有第二处引擎状态行",
+    "ok": true,
+    "detail": "开始对话当前工作空间：repo（main）概览当前仓库结构与核心入口定位并修复指定模块的边界缺陷"
+  },
+  {
+    "name": "空态 · 空线程说明可以做什么（starter）",
+    "ok": true,
+    "detail": "开始对话当前工作空间：repo（main）概览当前仓库结构与核心入口定位并修复指定模块的边界缺陷"
+  },
+  {
+    "name": "动效 · transition 只动 opacity/transform/grid-template-rows（+着色）· 全宽审阅",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "动效 · 循环动画只有在场脉冲 · 全宽审阅",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "动效 · 除在场脉冲外无 @keyframes（入场用 @starting-style）· 全宽审阅",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "对比度 · button/a/chip ≥4.5:1 · 亮色 · 全宽审阅",
+    "ok": false,
+    "detail": "{\"violations\":[{\"text\":\"待你验收\",\"cls\":\"chip chip--attend\",\"ratio\":3.7,\"fg\":\"rgb(194, 97, 12)\",\"bg\":\"rgb(249,239,231)\"}],\"disabledSkipped\":2}"
+  },
+  {
+    "name": "空态 · 全宽审阅筛选无匹配时说明 + 可操作",
+    "ok": true,
+    "detail": "{\"text\":\"没有匹配的文件这里会列出这个计划触碰的每个文件；当前筛选条件下没有匹配项。清除筛选\",\"actions\":1}"
+  },
+  {
+    "name": "设置 · 通用页有主题 / 快捷键 / 版本",
+    "ok": true,
+    "detail": "通用外观、键盘与版本主题明暗双主题；语义色只承担语义，不承担身份跟随系统随系统外观切换亮色始终使用亮色暗色始终使用暗色快捷键只读清单：本轮不支持自定义⌘K命令面板（最近使用置顶）⌘\\证据台⌘⇧\\全宽审阅（只在有计划的线程可用）⌘B侧栏⌘1–4切换 surface：收件箱 / 线程 / 圆桌 / 记忆与规则⌘N新对话Esc逐层关闭（对话框 → 全宽审阅 → 命令面板 → 系统日志 → …）Enter输入框：空闲时发送；运行中排队⌘Enter输入框：运行中插话（steer）版本来自守护进程 /api/health0.1.0本地运行 · 零云端上传"
+  },
+  {
+    "name": "设置 · 快捷键清单覆盖 ⌘K/⌘\\/⌘⇧\\/⌘B/⌘1–4/⌘N/Esc",
+    "ok": true,
+    "detail": "⌘K命令面板（最近使用置顶） | ⌘\\证据台 | ⌘⇧\\全宽审阅（只在有计划的线程可用） | ⌘B侧栏 | ⌘1–4切换 surface：收件箱 / 线程 / 圆桌 / 记忆与规则 | ⌘N新对话 | Esc逐层关闭（对话框 → 全宽审阅 → 命令面板 → 系统日志 → …） | Enter输入框：空闲时发送；运行中排队 | ⌘Enter输入框：运行中插话（steer）"
+  },
+  {
+    "name": "设置 · 版本是真实值（不编造）",
+    "ok": true,
+    "detail": "0.1.0"
+  },
+  {
+    "name": "移除 #17 · 设置页不再有运行态裸指标行",
+    "ok": true,
+    "detail": "通用外观、键盘与版本主题明暗双主题；语义色只承担语义，不承担身份跟随系统随系统外观切换亮色始终使用亮色暗色始终使用暗色快捷键只读清单：本轮不支持自定义⌘K命令面板（最近使用置顶）⌘\\证据台⌘⇧\\全宽审阅（只在有计划的线程可用）⌘B侧栏⌘1–4切换 surface：收件箱 / 线程 / 圆桌 / 记忆与规则⌘N新对话Esc逐层关闭（对话框 → 全宽审阅 → 命令面板 → 系统日志 → …）Enter"
+  },
+  {
+    "name": "移除 #10 · 顶栏不再有 v4 徽标与主题开关",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "设置 · 通用页可切深色",
+    "ok": true,
+    "detail": "dark"
+  },
+  {
+    "name": "Esc · 从设置退回工作区",
+    "ok": true,
+    "detail": "主导航与工作空间列表"
+  },
+  {
+    "name": "对比度 · button/a/chip ≥4.5:1 · 暗色 · 线程",
+    "ok": false,
+    "detail": "{\"violations\":[{\"text\":\"全宽审阅\",\"cls\":\"btn btn--verify\",\"ratio\":4.5,\"fg\":\"rgb(255, 255, 255)\",\"bg\":\"rgb(47,107,255)\"}],\"disabledSkipped\":2}"
+  },
+  {
+    "name": "对比度 · button/a/chip ≥4.5:1 · 暗色 · 全宽审阅",
+    "ok": true,
+    "detail": "{\"violations\":[],\"disabledSkipped\":2}"
+  },
+  {
+    "name": "视口 · 无竖排文字 · 收件箱 900",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "视口 · 无 >200px 纯白 · 收件箱 900",
+    "ok": true,
+    "detail": "{\"run\":0,\"total\":856}"
+  },
+  {
+    "name": "字阶 · ≥13px · 收件箱 900",
+    "ok": true,
+    "detail": "{\"smallest\":13,\"worst\":\"muted:只有这里会打断你 · 按「能不能不管」排序\"}"
+  },
+  {
+    "name": "视口 900 · 无横向溢出 · 全宽审阅",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":900,\"headClipped\":false,\"topbarClipped\":null}"
+  },
+  {
+    "name": "视口 900 · 页头无裁切 · 全宽审阅",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":900,\"headClipped\":false,\"topbarClipped\":null}"
+  },
+  {
+    "name": "视口 900 · 正文列 ≥560px · 全宽审阅",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":900,\"headClipped\":false,\"topbarClipped\":null}"
+  },
+  {
+    "name": "视口 · 无竖排文字 · 全宽审阅 900",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "视口 · 无 >200px 纯白 · 全宽审阅 900",
+    "ok": true,
+    "detail": "{\"run\":0,\"total\":900}"
+  },
+  {
+    "name": "字阶 · ≥13px · 全宽审阅 900",
+    "ok": true,
+    "detail": "{\"smallest\":13,\"worst\":\"chip chip--attend:待你验收\"}"
+  },
+  {
+    "name": "视口 900 · 命令面板无横向溢出 / 无裁切",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"width\":640,\"clipped\":false}"
+  },
+  {
+    "name": "字阶 · ≥13px · 命令面板 900",
+    "ok": true,
+    "detail": "{\"smallest\":13,\"worst\":\"palette-group:最近\"}"
+  },
+  {
+    "name": "视口 · 无竖排文字 · 收件箱 1280",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "视口 · 无 >200px 纯白 · 收件箱 1280",
+    "ok": true,
+    "detail": "{\"run\":0,\"total\":856}"
+  },
+  {
+    "name": "字阶 · ≥13px · 收件箱 1280",
+    "ok": true,
+    "detail": "{\"smallest\":13,\"worst\":\"muted:只有这里会打断你 · 按「能不能不管」排序\"}"
+  },
+  {
+    "name": "视口 1280 · 无横向溢出 · 全宽审阅",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":1280,\"headClipped\":false,\"topbarClipped\":null}"
+  },
+  {
+    "name": "视口 1280 · 页头无裁切 · 全宽审阅",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":1280,\"headClipped\":false,\"topbarClipped\":null}"
+  },
+  {
+    "name": "视口 1280 · 正文列 ≥560px · 全宽审阅",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":1280,\"headClipped\":false,\"topbarClipped\":null}"
+  },
+  {
+    "name": "视口 · 无竖排文字 · 全宽审阅 1280",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "视口 · 无 >200px 纯白 · 全宽审阅 1280",
+    "ok": true,
+    "detail": "{\"run\":0,\"total\":900}"
+  },
+  {
+    "name": "字阶 · ≥13px · 全宽审阅 1280",
+    "ok": true,
+    "detail": "{\"smallest\":13,\"worst\":\"chip chip--attend:待你验收\"}"
+  },
+  {
+    "name": "视口 1280 · 命令面板无横向溢出 / 无裁切",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"width\":640,\"clipped\":false}"
+  },
+  {
+    "name": "字阶 · ≥13px · 命令面板 1280",
+    "ok": true,
+    "detail": "{\"smallest\":13,\"worst\":\"palette-group:最近\"}"
+  },
+  {
+    "name": "视口 · 无竖排文字 · 收件箱 1440",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "视口 · 无 >200px 纯白 · 收件箱 1440",
+    "ok": true,
+    "detail": "{\"run\":0,\"total\":856}"
+  },
+  {
+    "name": "字阶 · ≥13px · 收件箱 1440",
+    "ok": true,
+    "detail": "{\"smallest\":13,\"worst\":\"muted:只有这里会打断你 · 按「能不能不管」排序\"}"
+  },
+  {
+    "name": "视口 1440 · 无横向溢出 · 全宽审阅",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":1440,\"headClipped\":false,\"topbarClipped\":null}"
+  },
+  {
+    "name": "视口 1440 · 页头无裁切 · 全宽审阅",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":1440,\"headClipped\":false,\"topbarClipped\":null}"
+  },
+  {
+    "name": "视口 1440 · 正文列 ≥560px · 全宽审阅",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":1440,\"headClipped\":false,\"topbarClipped\":null}"
+  },
+  {
+    "name": "视口 · 无竖排文字 · 全宽审阅 1440",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "视口 · 无 >200px 纯白 · 全宽审阅 1440",
+    "ok": true,
+    "detail": "{\"run\":0,\"total\":900}"
+  },
+  {
+    "name": "字阶 · ≥13px · 全宽审阅 1440",
+    "ok": true,
+    "detail": "{\"smallest\":13,\"worst\":\"chip chip--attend:待你验收\"}"
+  },
+  {
+    "name": "视口 1440 · 命令面板无横向溢出 / 无裁切",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"width\":640,\"clipped\":false}"
+  },
+  {
+    "name": "字阶 · ≥13px · 命令面板 1440",
+    "ok": true,
+    "detail": "{\"smallest\":13,\"worst\":\"palette-group:最近\"}"
+  },
+  {
+    "name": "视口 · 无竖排文字 · 收件箱 1920",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "视口 · 无 >200px 纯白 · 收件箱 1920",
+    "ok": true,
+    "detail": "{\"run\":0,\"total\":856}"
+  },
+  {
+    "name": "字阶 · ≥13px · 收件箱 1920",
+    "ok": true,
+    "detail": "{\"smallest\":13,\"worst\":\"muted:只有这里会打断你 · 按「能不能不管」排序\"}"
+  },
+  {
+    "name": "视口 1920 · 无横向溢出 · 全宽审阅",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":1920,\"headClipped\":false,\"topbarClipped\":null}"
+  },
+  {
+    "name": "视口 1920 · 页头无裁切 · 全宽审阅",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":1920,\"headClipped\":false,\"topbarClipped\":null}"
+  },
+  {
+    "name": "视口 1920 · 正文列 ≥560px · 全宽审阅",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":1920,\"headClipped\":false,\"topbarClipped\":null}"
+  },
+  {
+    "name": "视口 · 无竖排文字 · 全宽审阅 1920",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "视口 · 无 >200px 纯白 · 全宽审阅 1920",
+    "ok": true,
+    "detail": "{\"run\":0,\"total\":900}"
+  },
+  {
+    "name": "字阶 · ≥13px · 全宽审阅 1920",
+    "ok": true,
+    "detail": "{\"smallest\":13,\"worst\":\"chip chip--attend:待你验收\"}"
+  },
+  {
+    "name": "视口 1920 · 命令面板无横向溢出 / 无裁切",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"width\":640,\"clipped\":false}"
+  },
+  {
+    "name": "字阶 · ≥13px · 命令面板 1920",
+    "ok": true,
+    "detail": "{\"smallest\":13,\"worst\":\"palette-group:最近\"}"
+  },
+  {
+    "name": "移除 #18 · 不再有悬浮「回到底部」按钮",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "前置 · 线程内容可滚动（否则无法验证细条提示）",
+    "ok": true,
+    "detail": "{\"scrollHeight\":307,\"clientHeight\":56}"
+  },
+  {
+    "name": "移除 #18 · 输入框上沿细条提示在布局流内（非悬浮、不遮挡）",
+    "ok": true,
+    "detail": "{\"text\":\"上面还有内容回到底部\",\"height\":28,\"position\":\"static\",\"hintRect\":{\"top\":356,\"bottom\":384},\"composerRect\":{\"top\":384,\"bottom\":520},\"aboveComposer\":true,\"parentChain\":[\"MAIN.center-pane center-stream\",\"SECTION.view-panel\",\"MAIN.main-stage\",\"DIV.app-body\",\"DIV.app-shell\"],\"layout\":{\"pane\":{\"top\":44,\"bottom\":520,\"height\":476,\"overflow\":\"visible\",\"display\":\"flex\",\"flex\":\"1 1 0%\",\"minHeight\":\"0px\",\"position\":\"static\"},\"header\":{\"top\":44,\"bottom\":92,\"height\":48,\"overflow\":\"visible\",\"display\":\"flex\",\"flex\":\"0 0 auto\",\"minHeight\":\"48px\",\"position\":\"static\"},\"wrap\":{\"top\":334,\"bottom\":356,\"height\":22,\"overflow\":\"visible\",\"display\":\"flex\",\"flex\":\"1 1 0%\",\"minHeight\":\"0px\",\"position\":\"relative\"},\"stream\":{\"top\":334,\"bottom\":390,\"height\":56,\"overflow\":\"hidden auto\",\"display\":\"block\",\"flex\":\"1 1 0%\",\"minHeight\":\"0px\",\"position\":\"static\"},\"hint\":{\"top\":356,\"bottom\":384,\"height\":28,\"overflow\":\"visible\",\"display\":\"flex\",\"flex\":\"0 0 auto\",\"minHeight\":\"auto\",\"position\":\"static\"},\"composer\":{\"top\":384,\"bottom\":520,\"height\":137,\"overflow\":\"visible\",\"display\":\"block\",\"flex\":\"0 0 auto\",\"minHeight\":\"auto\",\"position\":\"relative\"}}}"
+  },
+  {
+    "name": "运行期 · pageerror = 0",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "运行期 · console.error = 0",
+    "ok": true,
+    "detail": ""
+  }
+]

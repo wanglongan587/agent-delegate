@@ -1,0 +1,29 @@
+$ pnpm run build && node ../../scripts/run-tests.mjs
+$ tsc -b tsconfig.json && tsc -b tsconfig.client.json && tsc -b tsconfig.test.json && node scripts/build-client.mjs
+src/m4-palette-model.test.ts(15,8): error TS2307: Cannot find module './client/lib/palette-model.js' or its corresponding type declarations.
+src/m4-palette-model.test.ts(43,35): error TS7006: Parameter 'i' implicitly has an 'any' type.
+src/m4-palette-model.test.ts(43,64): error TS7006: Parameter 'i' implicitly has an 'any' type.
+src/m4-palette-model.test.ts(73,36): error TS7006: Parameter 'i' implicitly has an 'any' type.
+src/m4-palette-model.test.ts(73,65): error TS7006: Parameter 'i' implicitly has an 'any' type.
+src/m4-palette-model.test.ts(77,33): error TS7006: Parameter 'i' implicitly has an 'any' type.
+src/m4-palette-model.test.ts(81,32): error TS7006: Parameter 'i' implicitly has an 'any' type.
+src/m4-palette-model.test.ts(87,21): error TS7006: Parameter 'i' implicitly has an 'any' type.
+src/m4-palette-model.test.ts(87,50): error TS7006: Parameter 'i' implicitly has an 'any' type.
+src/m4-palette-model.test.ts(91,21): error TS7006: Parameter 'i' implicitly has an 'any' type.
+src/m4-palette-model.test.ts(91,50): error TS7006: Parameter 'i' implicitly has an 'any' type.
+src/m4-palette-model.test.ts(95,21): error TS7006: Parameter 'i' implicitly has an 'any' type.
+src/m4-palette-model.test.ts(95,50): error TS7006: Parameter 'i' implicitly has an 'any' type.
+src/m4-palette-model.test.ts(111,48): error TS7006: Parameter 'i' implicitly has an 'any' type.
+src/m4-palette-model.test.ts(115,44): error TS7006: Parameter 'i' implicitly has an 'any' type.
+src/m4-palette-model.test.ts(127,27): error TS7006: Parameter 'i' implicitly has an 'any' type.
+src/m4-palette-model.test.ts(127,56): error TS7006: Parameter 'i' implicitly has an 'any' type.
+src/m4-palette-model.test.ts(131,33): error TS7006: Parameter 'i' implicitly has an 'any' type.
+src/m4-palette-model.test.ts(135,30): error TS7006: Parameter 'i' implicitly has an 'any' type.
+src/m4-palette-model.test.ts(154,50): error TS7006: Parameter 'g' implicitly has an 'any' type.
+src/m4-palette-model.test.ts(158,32): error TS7006: Parameter 'g' implicitly has an 'any' type.
+src/m4-palette-model.test.ts(170,27): error TS7006: Parameter 'i' implicitly has an 'any' type.
+[ELIFECYCLE] Command failed with exit code 1.
+D:\project\agent-delegate\packages\web:
+[ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL] @agent-delegate/web@0.1.0 test: `pnpm run build && node ../../scripts/run-tests.mjs`
+Exit status 1
+EXIT=1

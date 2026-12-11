@@ -1119,7 +1119,6 @@ describe('M2 Stream & Settings Components', () => {
         createElement(EmptyThreadStarter, {
           workspace: gitWs,
           channel: baseThread,
-          doctorReport: null,
           creatingChannel: false,
           onOpenWorkspaceImport: () => {},
           onOpenEnginesSettings: () => {},
@@ -1135,7 +1134,6 @@ describe('M2 Stream & Settings Components', () => {
         createElement(EmptyThreadStarter, {
           workspace: folderWs,
           channel: { ...baseThread, workspaceId: 'ws_folder', isolationMode: 'local' },
-          doctorReport: null,
           creatingChannel: false,
           onOpenWorkspaceImport: () => {},
           onOpenEnginesSettings: () => {},
@@ -1458,7 +1456,10 @@ describe('M2 Stream & Settings Components', () => {
       assert.match(text, /OpenCode/);
       assert.match(text, /Pi Coding Agent/);
       assert.match(text, /变体 1 组 · Ollama 1 · LM Studio 1/);
-      assert.match(text, /Codex 5h 窗口已用: 42%/);
+      // 07 §8.2 #17 / A12：设置页「运行态总览」裸指标行已移除；额度保留在引擎卡。
+      assert.equal(/Codex 5h 窗口已用/.test(text), false);
+      assert.match(text, /额度窗口/);
+      assert.match(text, /已用 42%/);
       assert.match(text, /Cursor IDE/);
       assert.match(text, /Google Antigravity/);
       assert.match(text, /本地配置探测（只读）/);

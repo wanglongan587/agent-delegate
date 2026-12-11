@@ -1,0 +1,6 @@
+locator.waitFor: Timeout 30000ms exceeded.
+Call log:
+[2m  - waiting for locator('#center-stream .turn-entry:not(.turn-entry--user):not(.turn-entry--system) .turn-body').last() to be visible[22m
+
+    at D:\project\agent-delegate\tests\e2e-wave2\executor-recovery.mjs:256:118
+EXIT=1

@@ -1,0 +1,440 @@
+$ pnpm run build && node ../../scripts/run-tests.mjs
+$ tsc -b tsconfig.json && tsc -b tsconfig.client.json && tsc -b tsconfig.test.json && node scripts/build-client.mjs
+▶ runtime status convergence
+  ✔ settles a terminal frame that arrives after a status refresh advanced the replay baseline (1.9064ms)
+  ✔ counts a repeated starting frame once and is idempotent across terminal duplicates (0.5242ms)
+✔ runtime status convergence (3.3268ms)
+▶ Phase 6 CSS & Red Line invariants
+  ✔ enforces platform-native-first ClearType typography, 880px stream width, and Codex tokens without font-smoothing (1.6807ms)
+✔ Phase 6 CSS & Red Line invariants (2.5873ms)
+▶ Phase 6 syntax-highlight.ts (15 languages + lowlight + line-length guard)
+  ✔ supports all 15 LanguageFamily members + plain and exhaustively maps KEYWORDS_BY_LANG (0.2902ms)
+  ✔ highlights PowerShell, Go, Diff, TypeScript, and degrades >1000-char lines cleanly (15.7077ms)
+✔ Phase 6 syntax-highlight.ts (15 languages + lowlight + line-length guard) (16.1712ms)
+▶ Phase 6 path-linkifier.ts (spaces, HTTP route rejection, shell operators, Unicode)
+  ✔ allows decoded spaces in isLocalFileHref while rejecting ASCII control chars (0.3287ms)
+  ✔ rejects shell operators, quotes, and leading / HTTP routes unless in knownFiles, while allowing Unicode & parens (2.0174ms)
+✔ Phase 6 path-linkifier.ts (spaces, HTTP route rejection, shell operators, Unicode) (2.7455ms)
+▶ Phase 6 api-client.ts extensions
+  ✔ passes includeTimelineOutput, subtaskId, runId, and calls getToolCallFullOutput (27.1254ms)
+✔ Phase 6 api-client.ts extensions (27.5118ms)
+▶ Phase 6 chat-store.ts 4-state stream machine, markers, timers & pruning
+  ✔ handles completed_pending_persist -> message.created settlement and closes running tool calls (2.4762ms)
+  ✔ removes completed_pending_persist when 5000ms fallback loadMessages finds the persisted message (1.378ms)
+  ✔ transitions completed_pending_persist to failed(not_persisted) after 5000ms if missing, preserving output (0.9554ms)
+  ✔ prevents drain-grace turn_completed -> turn_failed race from overwriting failureReason (0.8049ms)
+  ✔ exempts subtask streams from completed_pending_persist and prunes them on subtask_run.finished (0.6641ms)
+  ✔ synthesizes orphan tool events, attaches steer markers, and clears timers on abort/reconnect/reset (2.2776ms)
+✔ Phase 6 chat-store.ts 4-state stream machine, markers, timers & pruning (8.8725ms)
+▶ Phase 7 Codex MarkdownView Security, 5-branch Links & Streaming Stabilizer (§5.2(4))
+  ✔ blocks pre-encoded dangerous URLs dual-path and renders unknown schemes as <span> (16.033ms)
+  ✔ handles %20 vs %2520 without double-decoding, Unicode paths, #anchor scrollIntoView, and StrictMode idempotent heading IDs (753.6905ms)
+  ✔ stabilizeStreamingMarkdown closes unclosed fences, backticks, bold, and trailing partial links (0.8993ms)
+✔ Phase 7 Codex MarkdownView Security, 5-branch Links & Streaming Stabilizer (§5.2(4)) (771.5374ms)
+▶ Phase 7 Stream State Machine UI, Steer Split, Shell Eviction & Tauri Error Normalization (§5.2(3))
+  ✔ retains completed_pending_persist in DOM as settling without pulse, renders not_persisted warning banner, and splits on steer (184.176ms)
+  ✔ hides synthetic content for toolOnlyTurn, keeps .turn-header--group in group channels, and populates timeline targetPaths in knownFiles (113.167ms)
+  ✔ Shell card handles 410 OUTPUT_EVICTED fallback cleanly and TurnThinkingHeader formats durations (225.7796ms)
+  ✔ FileWorkbenchViewer shows degraded banner, passes subtaskId/runId, hides agy line-jump, and handles string TARGET_NOT_FOUND rejection (245.5742ms)
+  ✔ enforces all 6 Red Lines across Stage C TSX files (5.7255ms)
+✔ Phase 7 Stream State Machine UI, Steer Split, Shell Eviction & Tauri Error Normalization (§5.2(3)) (774.8899ms)
+▶ M0 internal-text routing wiring (review N2: thinking suppression component-level)
+  ✔ routes internal thinking out of the turn header into the system log store (97.6184ms)
+✔ M0 internal-text routing wiring (review N2: thinking suppression component-level) (97.7642ms)
+▶ engine recovery presentation
+  ✔ turns provider quota jargon into an actionable recovery path (0.6508ms)
+  ✔ preserves non-quota failures as retryable with an engine alternative (0.1681ms)
+  ✔ uses concise product names and explicit health labels (0.1767ms)
+  ✔ prefers an auto-routing model over a provider default that may be account-restricted (0.2907ms)
+✔ engine recovery presentation (2.1169ms)
+▶ File Workbench utilities (path-linkifier & syntax-highlight)
+  ✔ parses file targets, folds workspace-local absolute paths, and resolves relative paths (1.6599ms)
+  ✔ distinguishes real file paths from URLs, MIME types, and npm scoped packages (1.1629ms)
+  ✔ tokenizes TypeScript lines and gracefully degrades ultra-long lines (9.552ms)
+✔ File Workbench utilities (path-linkifier & syntax-highlight) (13.1786ms)
+▶ Workbench store state machine (Preview vs Pinned, secondary click, worktree merge)
+  ✔ enforces click-source tab lifecycle, secondary-click transitions, and last-tab collapse (1.7415ms)
+✔ Workbench store state machine (Preview vs Pinned, secondary click, worktree merge) (1.8553ms)
+▶ MarkdownView GFM rendering & RightWorkbench end-to-end DOM integration
+  ✔ renders GFM tables, task lists, heading anchors, local file links, and clickable backtick chips (443.103ms)
+An update to FileExplorerSidebar inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+  ✔ wires CenterStream + RightWorkbench: intent routing, File Explorer, Quick Open, and directory fallback (1177.8696ms)
+✔ MarkdownView GFM rendering & RightWorkbench end-to-end DOM integration (1621.4402ms)
+▶ 收件箱 kind 注册表（承诺枚举 === kind 集合）
+  ✔ 恰好 6 个 kind，且承诺与 kind 一一对应 (0.998ms)
+  ✔ 「能不能不管」：权限/计划/交付/冲突阻塞；无进展/越界已放行可先不管 (0.1398ms)
+  ✔ 阻塞卡排序：权限 > 计划 > 交付 > 冲突（07 §4 S1） (0.1438ms)
+  ✔ D1=A：注册表里没有「计划需修订」（后端无契约，不画假入口） (0.072ms)
+✔ 收件箱 kind 注册表（承诺枚举 === kind 集合） (2.0635ms)
+▶ 权限卡（就地可完成；为什么被拦只在可计算时出现）
+  ✔ 目标路径全部在允许路径之外 → 给出可计算的派生原因 (0.5155ms)
+  ✔ 目标路径部分在允许路径内 → 不编造原因 (0.1944ms)
+  ✔ 没有目标路径 / 查不到子任务允许路径 → 不写原因行 (0.2649ms)
+  ✔ 已解决的权限请求不上收件箱 (0.1686ms)
+✔ 权限卡（就地可完成；为什么被拦只在可计算时出现） (1.3541ms)
+▶ 计划卡 / 交付卡 / 冲突卡
+  ✔ 待批准计划 → 计划卡（含子任务负责人 / 允许路径 / 验收命令） (0.3827ms)
+  ✔ 计划卡不承诺尚未实现的重叠检测 (0.253ms)
+  ✔ 待你验收 → 交付卡；改动规模与 computeReviewTotals 同源（被拒 hunk 不计入） (0.2856ms)
+  ✔ 交付卡「本次共叫你 N 次」是真实计数（批准 1 + 权限 + 本次验收 1） (0.3741ms)
+  ✔ 冲突卡只在 mergeReadiness 真的报出冲突文件时出现 (0.3597ms)
+  ✔ 已合入 / 已取消 / 草稿计划不上收件箱 (0.1414ms)
+✔ 计划卡 / 交付卡 / 冲突卡 (4.1395ms)
+▶ 无进展（真实推导，20 分钟阈值）
+  ✔ 阈值边界：19 分钟不算、20 分钟算、21 分钟算 (0.1902ms)
+  ✔ 最近输出时间未知 → 不判无进展（不猜） (0.0452ms)
+  ✔ 无进展卡进「可以先不管」，且带真实空闲分钟数 (0.1898ms)
+  ✔ 终态 run 不进「正在跑」也不产生无进展卡 (0.0703ms)
+  ✔ 「正在跑」是单行条数据：进行时一句话只复述派生事实 (0.1017ms)
+  ✔ 子任务详情未读到时不得把执行者写成规划者（只说能验证的引擎名） (0.0675ms)
+  ✔ 没有工具事件时只说「正在启动回合」，不编造动作 (0.0639ms)
+  ✔ 无进展行的进行时一句话如实写「已 N 分钟没有输出」 (0.073ms)
+✔ 无进展（真实推导，20 分钟阈值） (0.9303ms)
+▶ 越界已放行（只对 pi；D3=A）
+  ✔ pi 越界 → 「可以先不管」卡，如实写明已判失败且未合入 (0.2015ms)
+  ✔ 非 pi 引擎的越界不产生该卡（不声称「没有问你」） (0.0869ms)
+  ✔ pi 无越界路径 → 无卡 (0.1246ms)
+✔ 越界已放行（只对 pi；D3=A） (0.4932ms)
+▶ 在场三态（只有琥珀允许打断）
+  ✔ 有阻塞卡 → 需要你；只有运行 → 进行中；否则已完成 (0.2683ms)
+  ✔ 选中项不得无条件显示进行中：没有活跃 run 的频道是已完成 (0.1255ms)
+  ✔ 可先不管的卡（无进展 / 越界已放行）不把线程染成琥珀 (0.1191ms)
+✔ 在场三态（只有琥珀允许打断） (0.6355ms)
+▶ 排序与忽略
+  ✔ 阻塞区按 kind 顺序，同 kind 按等待时间（先来先处理） (0.3801ms)
+  ✔ 「稍后 / 知道了」忽略的卡不再出现 (0.1078ms)
+✔ 排序与忽略 (0.5947ms)
+▶ 简报（离开 ≥30 分钟且期间有产出）
+  ✔ 离开 29 分钟 → 不出现 (0.2471ms)
+  ✔ 离开 30 分钟且期间有交付 → 出现，且只说真实事实 (0.128ms)
+  ✔ 离开很久但期间没有任何产出 → 不出现 (1.5762ms)
+✔ 简报（离开 ≥30 分钟且期间有产出） (2.0997ms)
+▶ 独立复核修复（P2-2 / P2-4 / P3-1）
+  ✔ 越界卡：续跑成功后不再声称「已判失败 / 未合入」 (6.8925ms)
+  ✔ 越界卡：子任务已被取消时不上卡（不写与事实不符的失败结论） (0.1712ms)
+  ✔ 越界卡：仍是最新一次 run 且子任务仍失败时照常上卡 (0.1258ms)
+  ✔ 交付卡：没跑过验证命令时不写「验证通过」 (0.2141ms)
+  ✔ 权限卡：工作区内绝对路径可还原为仓库相对路径 → 给出派生原因 (0.2146ms)
+  ✔ 权限卡：绝对路径且无法还原为仓库相对路径 → 不下结论 (0.1729ms)
+✔ 独立复核修复（P2-2 / P2-4 / P3-1） (7.9473ms)
+▶ @agent-delegate/web shared contract consumption
+  ✔ builds validated WebSocket auth and subscribe client frames (2.8416ms)
+  ✔ validates createInitialCursorStreamState safe-integer cursor bounds (0.4109ms)
+  ✔ preserves client cursor across authenticated -> replay -> duplicate -> replay_complete -> live lifecycle (1.4516ms)
+  ✔ tracks replay_truncated without prematurely advancing client cursor before available replay events (0.3903ms)
+✔ @agent-delegate/web shared contract consumption (5.8882ms)
+▶ internal text classifier (07 §8.2 #14 / P5 · M0 内部文本收口)
+  ✔ routes planner wakeup prompt echoes to system log (1.2319ms)
+  ✔ routes planner MCP receipts to system log (0.3043ms)
+  ✔ routes plan proposal receipts (bare Plan ID / status enums) to system log (0.1992ms)
+  ✔ routes permission execution receipts (with raw JSON) to system log (0.2692ms)
+  ✔ routes bare JSON payloads to system log (0.1416ms)
+  ✔ routes roundtable router markers to system log (M0; M3 会做正式渲染) (0.1501ms)
+  ✔ routes mixed prose + receipt echoes to system log (unanchored receipts) (0.0889ms)
+  ✔ routes mixed prose + permission receipts to system log (0.0711ms)
+  ✔ never flags genuine user-facing prose or progress reports (0.1787ms)
+  ✔ every kind has a Chinese label for the dock filter (0.3448ms)
+✔ internal text classifier (07 §8.2 #14 / P5 · M0 内部文本收口) (3.985ms)
+▶ UI primitives and XSS-safe MarkdownView
+  ✔ renders Badge, Button, Modal, Drawer, EmptyState and sanitizes MarkdownView safely (349.7454ms)
+✔ UI primitives and XSS-safe MarkdownView (350.6137ms)
+▶ TokenGate authentication gate
+  ✔ shows #token= & agent-delegate ui hints, surfaces 401 errors, and authenticates via appStore (414.676ms)
+✔ TokenGate authentication gate (414.9059ms)
+▶ v4 Studio Topbar & Two-Tier LeftSidebar navigation
+  ✔ renders workspaces, pinned/regular channels, inline rename/delete, two-tier Settings nav, and office-mode Topbar WT hiding (995.4719ms)
+  ✔ Sidebar + 3-in-1 menu creates local direct chat (zero modal), git-only worktree chat (branch icon + Worktree header badge), and >=2 member group chat (989.1918ms)
+✔ v4 Studio Topbar & Two-Tier LeftSidebar navigation (1985.014ms)
+▶ CenterStream message stream, approval cards & composer
+  ✔ renders OpenMaus GroupRoom stream, live deltas, permission card, @mention + @所有人, and /skill (1416.9683ms)
+  ✔ renders inline ExecutionPlan approval card and handles 409 DIRTY_WORKING_TREE clean_head vs dirty_snapshot choice (262.0602ms)
+  ✔ auto-scrolls dirty tree & permission cards without disturbing composer typing (341.3219ms)
+✔ CenterStream message stream, approval cards & composer (2020.8129ms)
+▶ v4 Studio Dialogs, CommandPalette, SettingsView & MemoryDrawer
+  ✔ WorkspaceImportDialog supports zero-config local path import, Tauri folder picker, and virtual space creation (506.201ms)
+  ✔ SettingsView supports Roster CRUD (toggle, delete) and Engines Doctor scan (669.929ms)
+  ✔ enforces v4 Studio CSS breakpoints and ClearType typography without -webkit-font-smoothing: antialiased (1.1561ms)
+✔ v4 Studio Dialogs, CommandPalette, SettingsView & MemoryDrawer (1177.5077ms)
+▶ M2 Challenger Web Regressions (AD-15)
+  ✔ AD-15: coalesces concurrent handleReplayTruncated() calls, deduplicates messages across REST + WS catchup, and coalesces concurrent DaemonWsClient replay_truncated frames (133.5048ms)
+✔ M2 Challenger Web Regressions (AD-15) (134.7085ms)
+▶ M2 Stream & Settings Components
+  ✔ TurnToolGroup & TurnThinkingHeader enforce 4-state fold priority and default collapsed thinking (583.7222ms)
+  ✔ DelegationList + SubtaskDetailDrawer + LeftSidebar handle Tier-1/Tier-2 child nodes, pause/continue/logs/reassign (701.0915ms)
+  ✔ ChangedFilesStrip renders outside <details> and focuses/scrolls matching RightWorkbench .diff-file-block.is-focused (299.2291ms)
+  ✔ PlanApprovalCard supports autoApprovePlans toggle and DIRTY_WORKING_TREE recovery choices (282.2449ms)
+  ✔ EmptyThreadStarter distinguishes git vs folder workspaces with zero forbidden Sandbox wording (103.2611ms)
+  ✔ UnifiedComposer flattens agent selection, filters unsupported xhigh effort, omits legacy pills/steer, and executes mid-flight Queue/Stop (654.4602ms)
+  ✔ RosterView handles cold adapter default efforts, supportedEfforts filtering when loaded, M3 trust radios + memo field, and zero English Sandbox wording (247.1109ms)
+  ✔ EnginesView renders 4 executable engines + 2 readonly integrations and triggers refresh on rescan (180.2223ms)
+✔ M2 Stream & Settings Components (3052.8008ms)
+▶ M2 Web Remediation: AD-15 (replay_truncated & seq gap REST resync), AD-14 (expectedSha + 409 REVERT_CONFLICT), AD-05 (invalid-200 error state)
+  ✔ AD-15: DaemonWsClient fires onReplayTruncated on replay_truncated frame and on HTTP catchup sequence gaps (non-contiguous seq or empty with latestSeqId > previousAfter) (19.526ms)
+  ✔ AD-15: replay_truncated reloads authoritative /messages, /channels, /plans, /worktrees, and active /diff without losing or duplicating messages (104.7682ms)
+  ✔ AD-14: DiffReviewPane sends expectedSha on file/hunk Revert, blocks UI flip on 409 REVERT_CONFLICT, shows conflict error, and refreshes diff (329.5022ms)
+  ✔ AD-05: RightWorkbench rejects malformed HTTP 200 diff payload ({"files": null}) with explicit diffError + retry instead of +0/-0 empty state (199.2788ms)
+✔ M2 Web Remediation: AD-15 (replay_truncated & seq gap REST resync), AD-14 (expectedSha + 409 REVERT_CONFLICT), AD-05 (invalid-200 error state) (654.1848ms)
+▶ M3 Diff Review, File Revert/Undo, Merge/Discard Worktree & Unified Code Vocab
+  ✔ supports Unified/Split toggle, file-level 还原 + 撤销, 合入主分支 & 丢弃变更 on worktree channel, and omits legacy 4-scope/Keep/Create PR/comments (690.253ms)
+An update to FileExplorerSidebar inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to FileExplorerSidebar inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to FileExplorerSidebar inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to FileExplorerSidebar inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to CenterEditorialStream inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to RightWorkbench inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to FileExplorerSidebar inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+  ✔ reflects live workspace.files_changed -> scopedDiff (working_tree), reveals 查看变更 and opens the diff pane, and enforces unified code vocab + zero <13px / zero 沙箱 redlines (454.1093ms)
+  ✔ isolates cross-channel activePlan so local and group channels never render 合入主分支 or 丢弃变更 (273.6352ms)
+✔ M3 Diff Review, File Revert/Undo, Merge/Discard Worktree & Unified Code Vocab (1419.2235ms)
+▶ M3 C1-A · 未回应推导（真实点名信号）
+  ✔ 用户点名且此后未发言 → 未回应；已发言 → 不算 (8.8354ms)
+  ✔ 被点名者此后发言 → 不再是未回应（真的推导，不是静态标记） (0.1923ms)
+  ✔ agent 发言里点名（与 daemon 同算法）也能推导，且不把自己的点名算进去 (0.9108ms)
+  ✔ 停用成员与未知 id 不参与推导 (0.1438ms)
+  ✔ 未决区块文案由未回应推导生成；没有未回应时不写未决 (0.2584ms)
+✔ M3 C1-A · 未回应推导（真实点名信号） (11.1427ms)
+▶ M3 C1-A · 下一位 + 理由
+  ✔ 下一位 ≠ 最后发言者；优先未回应的人 (0.3876ms)
+  ✔ 刚说完的人即使被点名未回应也不会被选回自己（排除最后发言者） (0.1266ms)
+  ✔ 没有未回应 → 轮转，理由如实写「没有未回应的点名」 (0.1625ms)
+  ✔ 空房间 → 由第一位成员开场；只有一个成员且刚说完 → 没有下一位（不编造） (0.131ms)
+  ✔ 点名（C3-A）= 选人 + 诚实理由，且只在发出消息后才生效 (0.1653ms)
+✔ M3 C1-A · 下一位 + 理由 (1.196ms)
+▶ M3 C2-A · 路由理由中文词典
+  ✔ 每个 reasonCode 都有中文词，且不含裸枚举 (0.1884ms)
+✔ M3 C2-A · 路由理由中文词典 (0.3249ms)
+▶ M3 C6-A · 引擎两条后果 chip（按事实）
+  ✔ 能挂起 / 不能挂起 由真实 capabilities 决定 (0.1752ms)
+  ✔ 越界后果对所有引擎都写「不会在执行前被拦 + 回合结束后校验判失败」（不说假话） (0.1271ms)
+  ✔ 不能挂起的引擎额外如实标注「没有执行前裁决」 (0.073ms)
+  ✔ 详情行只说真实行为（含信任档矩阵），不写实现类文案 (0.1506ms)
+✔ M3 C6-A · 引擎两条后果 chip（按事实） (0.6418ms)
+▶ M4 Challenger Web Regression Probes
+  ✔ AD-04 & AD-31 (R06): renders interrupted/failed liveStreamsByRunId card with errorMessage and Retry button after reconnect without locking composer (185.5666ms)
+  ✔ AD-31 (A01): excludes disabled skills (enabled: false) from UnifiedComposer "/" autocomplete and mentionedSkillIds (271.1996ms)
+  ✔ AD-18 & AD-22: isolates line-comment composerAnchors per channel so Channel A anchors never leak into Channel B sends (171.0059ms)
+  ✔ AD-28 (W03): deleteChannel sibling fallback hydrates unread sibling channel messages (1.743ms)
+An update to App inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to Topbar inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to CenterEditorialStream inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to RightWorkbench inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+  ✔ AD-06 & AD-18: scrubs #token=&view=diff while authenticated, rejects whitespace Tauri tokens, and blocks Revert flip on 409 REVERT_CONFLICT (387.8349ms)
+✔ M4 Challenger Web Regression Probes (1018.4961ms)
+▶ M4 UX Remediation Regressions (AD-04, AD-06, AD-18, AD-22, AD-23, AD-30, AD-31)
+  ✔ AD-06: scrubs #token= on hashchange even when authenticated and handles empty #token= (274.1871ms)
+  ✔ AD-18 & AD-30 (F03): blocks optimistic Revert flip on API error, renders accurate truncated badge + hunk fold/context toggles, and writes line comment into both anchors & textarea without duplicate on send (408.3496ms)
+  ✔ AD-22, AD-23, AD-30 (G03), AD-31 (R06): isolates per-channel drafts, renders persisted metadata trace/inspected/changed files with clickable focus, folds WorkTrace, warns on 0 planners, and retries failed turn (845.8229ms)
+  ✔ AD-30 (F08), AD-31 (A01 & S05): shows 16/15 all-protected GC banner, toggles skill enabled via PATCH, and supports existing planner channel handoff (0.86ms)
+  ✔ enforces zero "沙箱" wording and zero <13px inline fontSize across modified TSX files (2.713ms)
+✔ M4 UX Remediation Regressions (AD-04, AD-06, AD-18, AD-22, AD-23, AD-30, AD-31) (1532.9695ms)
+▶ M1 merge-gate (07 §5.3 / §4 S3)
+  ✔ hunk/file state derives from real decisions, not raw data (1.1651ms)
+  ✔ totals exclude rejected hunks (数字同源) (0.9212ms)
+  ✔ gate passes only when all five gates satisfied (0.1453ms)
+  ✔ gate 1: delivery merged/dropped blocks (0.0872ms)
+  ✔ gate 2: plan status blocks with honest reason (0.1415ms)
+  ✔ gate 3: conflict blocks; unknown/unsupported readiness never claims no-conflict (0.0832ms)
+  ✔ gate 4: pending hunks block; all decided passes (0.173ms)
+  ✔ gate 5: verify failure blocks unless override; bulk accept needs ack (0.1538ms)
+  ✔ empty plan diff blocks merge (0.144ms)
+  ✔ truncated diff blocks merge (P2-5 honest completeness) (0.1456ms)
+  ✔ countVerifyFailures: latest failed run on non-merged subtask counts (8.8149ms)
+✔ M1 merge-gate (07 §5.3 / §4 S3) (13.3935ms)
+▶ Phase 3 v4: Empty State Onboarding, Channel Lifecycle & Room Members
+  ✔ renders honest empty state in CenterStream when no workspaces exist, opening import dialog or engines settings (305.3383ms)
+  ✔ supports inline channel rename, pin toggle, and two-step delete confirmation in LeftSidebar (498.4872ms)
+  ✔ opens RoomMembersModal from group header member button and supports real-time member add, roleInRoom update, and removal (620.6097ms)
+✔ Phase 3 v4: Empty State Onboarding, Channel Lifecycle & Room Members (1425.3689ms)
+▶ Phase 3 v4: CenterStream Thinking Persistence, Subtask Isolation, Routing Status & Plan Controls
+  ✔ accepts a draft in an unassigned planner channel, retries setup, and sends the original message (353.1071ms)
+  ✔ isolates subtask streams from planner bubbles, renders persisted metadata.thinking in work-trace, plan deps, adjust, and cancel (448.2301ms)
+✔ Phase 3 v4: CenterStream Thinking Persistence, Subtask Isolation, Routing Status & Plan Controls (801.6761ms)
+▶ Phase 3 v4: SettingsView Roster CRUD, Smart Auto-Collapse, Draft Preservation & Dialog A11y
+  ✔ SettingsView edits existing RosterAgent (5-field view: displayName, reasoningEffort, systemPrompt) and persists via PATCH (497.7016ms)
+  ✔ auto-collapses diff pane on group rooms, preserves composerDraft across Settings Esc exit, and traps Modal/Drawer focus (883.3009ms)
+✔ Phase 3 v4: SettingsView Roster CRUD, Smart Auto-Collapse, Draft Preservation & Dialog A11y (1381.538ms)
+▶ M1 FullReviewSurface (07 §4 S3 / §11.1)
+  ✔ render completeness: every data line + hunk head + comment box in DOM (85.2647ms)
+  ✔ hunk real state: accept one leaves siblings pending; file=partial; counts update (147.6075ms)
+  ✔ totals exclude rejected hunks (数字同源) (101.1025ms)
+  ✔ gate: pending hunks block merge with reason; all decided + clean passes (183.0985ms)
+  ✔ gate: conflict blocks even when all hunks decided (78.0066ms)
+✔ M1 FullReviewSurface (07 §4 S3 / §11.1) (596.1656ms)
+▶ M1 PlanChangesSummary (07 §8.2 #7/#13)
+  ✔ summary only: no diff lines, no hunk decision buttons, no merge button; DAG nodes present (93.9622ms)
+✔ M1 PlanChangesSummary (07 §8.2 #7/#13) (94.1408ms)
+▶ status dictionary (07 §5.5 / §8.2 #8 · M0 状态中文化)
+  ✔ keeps the prototype STATUS dictionary verbatim as the single source (0.9884ms)
+  ✔ maps every plan status to Chinese (no raw enum may reach the DOM) (0.2732ms)
+  ✔ maps every subtask status to Chinese (0.1388ms)
+  ✔ maps every process run status to Chinese (0.0961ms)
+  ✔ maps every subtask run status to Chinese (0.1024ms)
+✔ status dictionary (07 §5.5 / §8.2 #8 · M0 状态中文化) (2.3739ms)
+▶ plan merge gate (07 §5.3 的 M0 最小子集：计划状态 gate)
+  ✔ opens only at ready_to_merge with actual file changes (0.1694ms)
+  ✔ closes with an honest reason for every other plan status (0.1687ms)
+  ✔ keeps legacy behavior for channels without a plan (0.1089ms)
+✔ plan merge gate (07 §5.3 的 M0 最小子集：计划状态 gate) (0.5972ms)
+▶ auth token bootstrap and storage
+  ✔ extracts #token from URL hash, persists to sessionStorage, and scrubs address bar (0.7532ms)
+✔ auth token bootstrap and storage (1.4226ms)
+▶ ApiClient REST contracts and error handling
+  ✔ attaches Bearer token, serializes queries/bodies across M1-M6 endpoints, and surfaces 409/401 (5.1262ms)
+✔ ApiClient REST contracts and error handling (5.216ms)
+▶ DaemonWsClient first-frame auth, replay, truncated catchup, and backoff
+  ✔ handles CONNECTING -> REPLAYING -> LIVE, deduplicates seq_id, catches up replay_truncated, and reconnects (13.6689ms)
+  ✔ isolates catchupPromise across rapid reconnects and breaks cleanly on zero cursor progress (46.3907ms)
+✔ DaemonWsClient first-frame auth, replay, truncated catchup, and backoff (60.5774ms)
+▶ Zustand stores (app-store, chat-store, plan-store)
+  ✔ appStore loads initial data, resolves permissions, and prevents usage double-counting across agent.* & subtask_run.output (2.6787ms)
+  ✔ appStore loadInitialData surfaces workspaces without waiting for a slow doctor scan, and doctor failure is non-fatal (27.0646ms)
+  ✔ appStore preserves runUsageWatermarks across refreshRuntimeStatus and loadInitialData for in-flight runs (1.9304ms)
+  ✔ chatStore manages group rooms, auto-creates planner on handoff when 0 exist, and buffers agent.* streams (1.8554ms)
+  ✔ planStore intercepts 409 DIRTY_WORKING_TREE, retries with dirty_snapshot, and skips getPlanDiff after merge (1.5566ms)
+  ✔ appStore supports workspace, roster, memo, skill CRUD/scan/import, presets, and M3/run WS reducers (2.4966ms)
+  ✔ chatStore and planStore reduce M4/M5 WS events cleanly (channels, pauses, subtasks, worktree conflicts) (0.8919ms)
+  ✔ appStore auto-dismisses success/info notifications after timeout while keeping warning/error persistent (AUD-P1-08) (69.4435ms)
+  ✔ planStore handles createPlanPr({ cleanupWorktrees: true }), 409 WORKTREE_CLEANED, and loadPlanDetail without mutating selectedPlanId (AUD-P2-02, AUD-P2-08) (1.6964ms)
+✔ Zustand stores (app-store, chat-store, plan-store) (110.2182ms)
+▶ Starter App SSR & happy-dom DOM smoke check
+  ✔ renders starter App shell with React 19 SSR and mounts/unmounts cleanly in happy-dom (73.3903ms)
+✔ Starter App SSR & happy-dom DOM smoke check (73.7247ms)
+▶ v4 Studio contracts (desktop-bridge, vocab, Tauri auth bypass, 3-state theme, scenarios, importWorkspace, toggleChannelPin)
+  ✔ vocab.ts maps git, folder (office), and virtual workspace vocabulary accurately (0.3513ms)
+  ✔ desktop-bridge.ts falls back cleanly in browser mode and bridges Tauri IPC & daemon:reconnected (3.8534ms)
+  ✔ appStore bypasses TokenGate via Tauri get_daemon_connection, handles daemon:reconnected, and falls back to #token= in browser (44.0186ms)
+  ✔ appStore handles 3-state theme cycling, two-tier Settings with composerDraft preservation, importWorkspace, toggleChannelPin, and scenarios (3.5431ms)
+  ✔ M2 appStore & chatStore: loadDriversModels, composerAnchors, focusedDiffFilePath, steer/queue/abort, and RFC synthesis/handoff (1.3218ms)
+  ✔ M3 ApiClient, appStore, planStore syncAfterWorkspaceApply, silentGitInit, worktree GC & WS reducers (25.0422ms)
+  ✔ AD-04, AD-22, AD-28 (W03): reconciles stale runs on daemonInstanceId change, isolates per-channel drafts, and falls back to sibling channel on delete (76.9217ms)
+✔ v4 Studio contracts (desktop-bridge, vocab, Tauri auth bypass, 3-state theme, scenarios, importWorkspace, toggleChannelPin) (155.5004ms)
+▶ v4 RightWorkbench (Unified/Split Diff, Vocab, Role Scope, Apply & Tauri Editor)
+  ✔ renders unified & split diff, filters 4-scope selector, pauses subtask, applies workspace, and invokes Tauri open_external_editor (736.36ms)
+✔ v4 RightWorkbench (Unified/Split Diff, Vocab, Role Scope, Apply & Tauri Editor) (737.1244ms)
+▶ Full v4 Studio App composition (TokenGate, Tauri silent bypass, Shortcuts, Responsive Split)
+  ✔ bootstraps TokenGate, authenticates into Studio, toggles CommandPalette/Diff/Settings, and renders notifications (977.9367ms)
+  ✔ handles narrow <=1023px responsive split-pane & drawer and bypasses TokenGate in Tauri Desktop mode (1036.1332ms)
+✔ Full v4 Studio App composition (TokenGate, Tauri silent bypass, Shortcuts, Responsive Split) (2014.4026ms)
+▶ M0 hemostasis regressions (review F1/F3: gate scope-decoupled, honest failure empty state)
+  ✔ F3: load failure with no cached data shows error + retry + view-logs, never 「暂无」 lies (80.3886ms)
+  ✔ no-plan thread empty state is honest; plan thread without detail shows loading summary (182.146ms)
+  ✔ F1: merge gate stays closed in working_tree scope while plan is running (no scope-switch bypass) (216.5144ms)
+  ✔ F2/N1: explicit scope choice is restored when switching back to a channel (638.109ms)
+✔ M0 hemostasis regressions (review F1/F3: gate scope-decoupled, honest failure empty state) (1117.6879ms)
+ℹ tests 197
+ℹ suites 56
+ℹ pass 197
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 13952.8596
+EXIT=0

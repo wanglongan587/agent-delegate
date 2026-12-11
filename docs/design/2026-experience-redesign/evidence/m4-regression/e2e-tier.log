@@ -1,0 +1,462 @@
+
+=== [run-e2e] Executing Tier 1 (7 file(s), concurrency=4) ===
+(node:14244) [DEP0190] DeprecationWarning: Passing args to a child process with shell option true can lead to security vulnerabilities, as the arguments are not escaped, only concatenated.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+▶ [T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3)
+  ▶ [T1][F1] Pure pnpm Workspace Monorepo & Preservation
+    ✔ [T1][F1] F1-T1-01: discovers workspace packages (@agent-delegate/shared, daemon, web, desktop) (876.4387ms)
+    ✔ [T1][F1] F1-T1-02: enforces Node >= 22.19 engine, TypeScript ~5.9.3 (<6.0.0), and strict tsconfig (1262.1846ms)
+    ✔ [T1][F1] F1-T1-03: executes canonical pnpm -r typecheck, build, and test pipeline cleanly (61584.7052ms)
+    ✔ [T1][F1] F1-T1-04: preserves read-only ADR/GLOSSARY/.gitattributes hashes, aligns SPEC.md, removes process files, and verifies v1.0.0 tag when available (277.0654ms)
+    ✔ [T1][F1] F1-T1-05: updates .agents/environment.json, .github/workflows/ci.yml, and README.md for v2 Monorepo (3.5169ms)
+    ✔ [T1][F1] F1-T1-06: resolves @agent-delegate/shared via workspace:* from both daemon and web packages (537.5993ms)
+  ✔ [T1][F1] Pure pnpm Workspace Monorepo & Preservation (64542.9725ms)
+  ▶ [T1][F2] Zero node-gyp & Zero Native Engine Guardrail
+    ✔ [T1][F2] F2-T1-01: locks down third-party install scripts via onlyBuiltDependencies: [] (1.6102ms)
+    ✔ [T1][F2] F2-T1-02: contains zero binding.gyp or *.node native addon files across packages/ and node_modules/ (485.373ms)
+    ✔ [T1][F2] F2-T1-03: uses built-in node:sqlite in @agent-delegate/daemon with zero external SQLite packages (284.2461ms)
+    ✔ [T1][F2] F2-T1-04: resolves pure-JS ws without optional C++ bufferutil or utf-8-validate addons (67.8404ms)
+    ✔ [T1][F2] F2-T1-05: uses built-in node:test (--test) across workspace package test scripts (1.1912ms)
+    ✔ [T1][F2] F2-T1-06: imports shared and daemon entrypoints cleanly when process.dlopen is trapped to throw (1051.7257ms)
+  ✔ [T1][F2] Zero node-gyp & Zero Native Engine Guardrail (1892.4982ms)
+  ▶ [T1][F3] @agent-delegate/shared Zod Contracts (Subprocess Opaque-Box)
+    ✔ [T1][F3] F3-T1-01: validates all 8 core enums, DriverCapabilities, and RawLogPointer schemas (477.088ms)
+    ✔ [T1][F3] F3-T1-02: validates all 11 CanonicalAgentEvent discriminated-union variants (326.2978ms)
+    ✔ [T1][F3] F3-T1-03: exports and validates schemas covering all 17 GLOSSARY.md domain concepts (276.0627ms)
+    ✔ [T1][F3] F3-T1-04: validates EventEnvelope, WsClientFrame (3 variants), and WsServerFrame (6 variants) (273.7173ms)
+    ✔ [T1][F3] F3-T1-05: exports DoctorReport, AdapterDoctorStatus, QuotaSnapshot, and Wave 1 REST DTO schemas (276.2813ms)
+    ✔ [T1][F3] F3-T1-06: exports and validates all 6 Planner MCP tool schemas (SPEC.md §4.4) (299.3923ms)
+  ✔ [T1][F3] @agent-delegate/shared Zod Contracts (Subprocess Opaque-Box) (1929.3082ms)
+✔ [T1] Foundation, Zero node-gyp & Shared Zod Contracts (F1-F3) (68365.6057ms)
+▶ [T1] Private State Root, SQLite WAL 14-Table Schema & 3-Tier Supervisor (F4-F6)
+  ▶ [T1][F4] Private State Root (0700) & daemon_token / daemon.json (0600)
+    ✔ [T1][F4] F4-T1-01: creates fresh AGENT_DELEGATE_STATE_DIR and all required subtrees with mode 0700 (3.9109ms)
+    ✔ [T1][F4] F4-T1-02: generates 0600 256-bit (64-char hex) daemon_token with unique cryptographic entropy (1791.4871ms)
+    ✔ [T1][F4] F4-T1-03: writes 0600 daemon.json matching live PID, 127.0.0.1 host, ephemeral port, and /api/health (20.2782ms)
+    ✔ [T1][F4] F4-T1-04: preserves exact daemon_token (0600) idempotently across daemon stop and restart (2815.757ms)
+    ✔ [T1][F4] F4-T1-05: prioritizes explicit CLI --state-dir flag over AGENT_DELEGATE_STATE_DIR env var (1980.0294ms)
+    ✔ [T1][F4] F4-T1-06: defaults to ~/.local/state/agent-delegate-v2 (0700) when state-dir flag and env are omitted (1333.6992ms)
+  ✔ [T1][F4] Private State Root (0700) & daemon_token / daemon.json (0600) (7947.1231ms)
+  ▶ [T1][F5] node:sqlite WAL Engine & 14-Table Schema
+    ✔ [T1][F5] F5-T1-01: creates canonical <stateDir>/state.sqlite with persistent WAL journal_mode (12.9321ms)
+    ✔ [T1][F5] F5-T1-02: tracks schema_migrations idempotently across multiple daemon restarts without duplicating rows (3419.3859ms)
+    ✔ [T1][F5] F5-T1-03: initializes all 14 v0.1 tables plus schema_migrations in sqlite_master (7.1413ms)
+    ✔ [T1][F5] F5-T1-04: defines exact required columns on events_log (7 cols) and process_runs (17 cols) (7.14ms)
+    ✔ [T1][F5] F5-T1-05: persists process_runs and ascending events_log rows end-to-end during Fake CLI execution (1179.4861ms)
+    ✔ [T1][F5] F5-T1-06: declares relational foreign keys across domain tables and cascades workspace deletes (29.1286ms)
+  ✔ [T1][F5] node:sqlite WAL Engine & 14-Table Schema (4655.8997ms)
+  ▶ [T1][F6] 3-Tier Process Tree Supervisor
+    ✔ [T1][F6] F6-T1-01: auto-detects Tier 2 "subreaper" backend on systemd-user-less Linux host (or process_group on non-Linux) (2867.3698ms)
+    ✔ [T1][F6] F6-T1-02: executes subreaper-wrapper.py and records Linux boot_id + numeric process_start_ticks (1442.6601ms)
+    ✔ [T1][F6] F6-T1-03: supports explicit AGENT_DELEGATE_SUPERVISOR_BACKEND=process_group Tier 3 execution (2820.9301ms)
+    ✔ [T1][F6] F6-T1-04: aborts [scenario:hang] via SIGTERM->SIGKILL escalation and emits turn_failed(aborted) (4025.6572ms)
+    ✔ [T1][F6] F6-T1-05: exercises Tier 1 "systemd" unit construction via synthetic systemctl & systemd-run PATH shims (985.4725ms)
+    ✔ [T1][F6] F6-T1-06: isolates concurrent process trees so aborting one hanging run leaves sibling runs intact (4934.626ms)
+  ✔ [T1][F6] 3-Tier Process Tree Supervisor (17077.4181ms)
+✔ [T1] Private State Root, SQLite WAL 14-Table Schema & 3-Tier Supervisor (F4-F6) (31584.9706ms)
+▶ [T1] Bidirectional Stdio, .jsonl Byte-Offset Streamer & Crash Reconciler (F7-F8)
+  ▶ [T1][F7] Bidirectional Stdio & .jsonl Byte-Offset Streamer
+    ✔ [T1][F7] F7-T1-01: creates per-run log directory (0700) and agent.jsonl / stderr.log (0600) (1456.9471ms)
+    ✔ [T1][F7] F7-T1-02: emits exact fs.readSync RawLogPointer byte slices on tool_call_started & tool_call_finished (1241.2522ms)
+    ✔ [T1][F7] F7-T1-03: preserves exact RawLogPointer byte offsets when 3-byte CJK & 4-byte emoji split mid-codepoint across pipe reads (3950.0148ms)
+    ✔ [T1][F7] F7-T1-04: streams bidirectional stdin frames and echoes interactive payload cleanly (3376.6175ms)
+    ✔ [T1][F7] F7-T1-05: isolates interleaved stderr diagnostics exclusively into stderr.log without shifting agent.jsonl offsets (3756.061ms)
+    ✔ [T1][F7] F7-T1-06: isolates per-run agent.jsonl files across multi-turn resume without cross-run offset drift (1998.076ms)
+  ✔ [T1][F7] Bidirectional Stdio & .jsonl Byte-Offset Streamer (15780.5735ms)
+  ▶ [T1][F8] process_runs OS Identity Persistence & Startup Crash Reconciliation
+    ✔ [T1][F8] F8-T1-01: persists live OS identity tuple (pid, pgid, boot_id, process_start_ticks) while run is active (682.2719ms)
+    ✔ [T1][F8] F8-T1-02: transitions process_runs cleanly to completed (exit_code=0, signal=null) on normal finish (1249.4316ms)
+    ✔ [T1][F8] F8-T1-03: transitions process_runs via stop_requested=1 to stopped on user abort (4043.5482ms)
+    ✔ [T1][F8] F8-T1-04: reconciles stale dead "running" (stop_requested=0) row to "failed" and emits process.reconciled (2335.1555ms)
+    ✔ [T1][F8] F8-T1-05: reconciles stale dead "stopping" (stop_requested=1) row to "stopped" and emits process.reconciled (2651.298ms)
+    ✔ [T1][F8] F8-T1-06: leaves already-terminal rows (completed, failed, stopped, timed_out) untouched on startup (2552.2652ms)
+  ✔ [T1][F8] process_runs OS Identity Persistence & Startup Crash Reconciliation (13514.9842ms)
+✔ [T1] Bidirectional Stdio, .jsonl Byte-Offset Streamer & Crash Reconciler (F7-F8) (31090.5814ms)
+▶ [T1] Loopback HTTP Security, WS First-Frame Auth, Monotonic Replay Bus & Thin CLI (F9-F12)
+  ▶ [T1][F9] Loopback HTTP Security (Bearer + Host + Origin)
+    ✔ [T1][F9] F9-T1-01: binds 127.0.0.1:<port> and writes 0600 daemon_token (64-hex) & daemon.json inside 0700 stateDir (5.1433ms)
+    ✔ [T1][F9] F9-T1-02: accepts Origin-less CLI HTTP request with valid Host: 127.0.0.1:<port> and Bearer token (200) (25.848ms)
+    ✔ [T1][F9] F9-T1-03: accepts same-origin browser HTTP request (Origin: http://127.0.0.1:<port>) with valid Bearer (200) (7.7911ms)
+    ✔ [T1][F9] F9-T1-04: accepts localhost alias (Host: localhost:<port> & Origin: http://localhost:<port>) with valid Bearer (200) (12.8214ms)
+    ✔ [T1][F9] F9-T1-05: reuses persisted daemon_token across daemon restarts and authenticates existing clients (3120.8085ms)
+    ✔ [T1][F9] F9-T1-06: hardens permissive 0644 daemon_token and 0755 stateDir modes on startup before serving (2705.6065ms)
+  ✔ [T1][F9] Loopback HTTP Security (Bearer + Host + Origin) (5880.3462ms)
+  ▶ [T1][F10] WebSocket Upgrade & Browser First-Frame Auth (/ws)
+    ✔ [T1][F10] F10-T1-01: authenticates CLI/Node WS Upgrade immediately via Authorization: Bearer header and stays open >5s (5268.0511ms)
+    ✔ [T1][F10] F10-T1-02: authenticates Browser WS client via First-Frame { type: "auth", token } and cancels 5000ms timeout (5273.1365ms)
+    ✔ [T1][F10] F10-T1-03: triggers immediate historical replay + replay_complete when Browser auth frame includes after_seq (1325.3804ms)
+    ✔ [T1][F10] F10-T1-04: replays events > after_seq immediately on Header-authenticated /ws?after_seq=<n> (1211.0796ms)
+    ✔ [T1][F10] F10-T1-05: initiates replay + live streaming via post-auth { type: "subscribe", after_seq } frame (1828.6245ms)
+    ✔ [T1][F10] F10-T1-06: quarantines unauthenticated Browser WS socket so zero live events leak prior to auth frame (1214.6055ms)
+  ✔ [T1][F10] WebSocket Upgrade & Browser First-Frame Auth (/ws) (16121.8818ms)
+  ▶ [T1][F11] Monotonic seq_id WS Bus & Gapless after_seq Replay
+    ✔ [T1][F11] F11-T1-01: maintains contiguous monotonic seq_id across restarts and paginates GET /api/events (4042.3549ms)
+    ✔ [T1][F11] F11-T1-02: preserves monotonic seq_id = K + 1 even after tail row K is deleted from events_log (4425.2116ms)
+    ✔ [T1][F11] F11-T1-03: recovers exact missed mid-run delta stream on WS disconnect & reconnect with after_seq (961.8255ms)
+    ✔ [T1][F11] F11-T1-04: transitions REPLAYING -> LIVE across 600 historical + concurrent live burst with zero gaps or duplicates (3820.3517ms)
+    ✔ [T1][F11] F11-T1-05: handles empty-DB (after_seq=0, latest=0) and caught-up (after_seq=N) cursors cleanly (3356.2694ms)
+    ✔ [T1][F11] F11-T1-06: replies { type: "pong" } to { type: "ping" } both idle and mid-stream without breaking seq order (1112.394ms)
+  ✔ [T1][F11] Monotonic seq_id WS Bus & Gapless after_seq Replay (17719.0791ms)
+  ▶ [T1][F12] Thin agent-delegate CLI Client (Zero node:sqlite Warning)
+    ✔ [T1][F12] F12-T1-01: CRITICAL — emits strictly empty stderr (zero ExperimentalWarning) under plain node without --disable-warning (1620.1562ms)
+    ✔ [T1][F12] F12-T1-02: prints JSON listening readiness line in daemon serve and exits 0 cleanly on SIGTERM (3075.8414ms)
+    ✔ [T1][F12] F12-T1-03: executes full background lifecycle: daemon start --json -> daemon status --json -> daemon stop --json (4160.1902ms)
+    ✔ [T1][F12] F12-T1-04: streams NDJSON EventEnvelopes and exits 0 on replay_complete via events watch --replay-only --json (2126.1892ms)
+    ✔ [T1][F12] F12-T1-05: streams exact N live events and exits 0 automatically via events watch --limit 2 --json (1455.3317ms)
+    ✔ [T1][F12] F12-T1-06: executes thin CLI doctor, run --wait, approve, and abort commands end-to-end with clean stderr (9483.4981ms)
+  ✔ [T1][F12] Thin agent-delegate CLI Client (Zero node:sqlite Warning) (21921.999ms)
+✔ [T1] Loopback HTTP Security, WS First-Frame Auth, Monotonic Replay Bus & Thin CLI (F9-F12) (63643.1301ms)
+▶ [T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-F15)
+  ▶ [T1][F13] Zero-Pollution Sandbox Mounter & Auth Symlinking
+    ✔ [T1][F13] F13-T1-01: creates <stateDir>/sandboxes/<sessionId> with mode 0700 and preserves git status --porcelain === "" (1223.1023ms)
+    ✔ [T1][F13] F13-T1-02: assembles persona systemPrompt and workspace/agent Markdown memories inside external sandbox without repo pollution (1151.945ms)
+    ✔ [T1][F13] F13-T1-03: symlinks SKILL.md directories into <stateDir>/sandboxes/<sessionId> without touching target repository (1200.0191ms)
+    ✔ [T1][F13] F13-T1-04: writes 0600 session-scoped MCP config carrying sessionMcpToken and never master daemon_token (1149.521ms)
+    ✔ [T1][F13] F13-T1-05: symlinks ~/.codex/auth.json and ~/.pi/agent/{auth,models}.json read-only from isolated HOME (4130.8383ms)
+    ✔ [T1][F13] F13-T1-06: forwards whitelisted provider/proxy env vars and isolates concurrent multi-agent sandboxes on same Git repo (3581.8498ms)
+  ✔ [T1][F13] Zero-Pollution Sandbox Mounter & Auth Symlinking (12438.7744ms)
+  ▶ [T1][F14] AgentDriver Core, Trust Guard & Permission Broker
+    ✔ [T1][F14] F14-T1-01: categorizes Read, Edit, Bash, Grep, MCP, and custom tools into all 6 canonical ToolCategory values (3696.5444ms)
+    ✔ [T1][F14] F14-T1-02: enforces 3-tier trust modes (full_trust auto-pass, default sandbox_smart in-scope pass, strict prompt gate) (3658.296ms)
+    ✔ [T1][F14] F14-T1-03: brokers interactive allow_once approval end-to-end across /mcp, GET /api/permissions, /ws, and POST resolve (1905.7619ms)
+    ✔ [T1][F14] F14-T1-04: caches allow_session decision in PermissionBroker so subsequent matching tool calls in same session auto-approve (3501.828ms)
+    ✔ [T1][F14] F14-T1-05: supports readOnly: true and repo-less / L1 toolless mode (workspaceBound: false & --no-workspace) (2040.9433ms)
+    ✔ [T1][F14] F14-T1-06: passes post-run Git diff allow_paths verification when all modified and created files stay within allowPaths (2618.9901ms)
+  ✔ [T1][F14] AgentDriver Core, Trust Guard & Permission Broker (17423.2459ms)
+  ▶ [T1][F15] Scriptable Fake CLI Simulation Harness
+    ✔ [T1][F15] F15-T1-01: provides executable fake-{claude,codex,opencode,pi} stubs supporting --version and fake-pi --list-models (627.7961ms)
+    ✔ [T1][F15] F15-T1-02: speaks standalone primary and fallback wire protocols across all 4 fake CLI executables (735.5169ms)
+    ✔ [T1][F15] F15-T1-03: executes [scenario:happy-chat] and [scenario:happy-tools] deterministically standalone and via Daemon (1597.6713ms)
+    ✔ [T1][F15] F15-T1-04: persists multi-turn context across [scenario:resume-memory] standalone and via Daemon (1609.52ms)
+    ✔ [T1][F15] F15-T1-05: drives interactive suspension and resumption deterministically under [scenario:permission-hang] (1655.4532ms)
+    ✔ [T1][F15] F15-T1-06: honors FAKE_CLI_SCENARIO and FAKE_CLI_SCENARIO_FILE deterministic control without prompt markers (2649.872ms)
+  ✔ [T1][F15] Scriptable Fake CLI Simulation Harness (8876.5633ms)
+✔ [T1] Zero-Pollution Sandbox, AgentDriver Core & Fake CLI Harness (F13-F15) (40533.2889ms)
+▶ [T1] Claude Code & Codex CLI Drivers (F16-F17)
+  ▶ [T1][F16] claude-code CLI Driver (ClaudeCodeDriver)
+    ✔ [T1][F16] F16-T1-01: spawns claude stream-json with strict sandbox flags and normalizes full CanonicalAgentEvent lifecycle (1907.42ms)
+    ✔ [T1][F16] F16-T1-02: resumes native Claude session via --resume <nativeSessionId> across multi-turn conversations (1771.5659ms)
+    ✔ [T1][F16] F16-T1-03: suspends via --permission-prompt-tool -> /mcp -> /ws permission_requested and resumes on allow_once (1558.8176ms)
+    ✔ [T1][F16] F16-T1-04: adapts --allowedTools and permission flags across readOnly, strict, sandbox_smart, and full_trust modes (4336.5456ms)
+    ✔ [T1][F16] F16-T1-05: executes ClaudeCodeDriver end-to-end via thin CLI run --wait --json with zero stderr warnings (2139.3301ms)
+    ✔ [T1][F16] F16-T1-06: reports claude-code capabilities, version, and authentication status accurately in GET /api/doctor (1862.3206ms)
+  ✔ [T1][F16] claude-code CLI Driver (ClaudeCodeDriver) (13577.7105ms)
+  ▶ [T1][F17] codex CLI Driver (CodexDriver)
+    ✔ [T1][F17] F17-T1-01: runs primary codex app-server JSON-RPC 2.0 streaming turn ([scenario:happy-chat]) (3460.4976ms)
+    ✔ [T1][F17] F17-T1-02: normalizes codex tool calls with exact RawLogPointer byte-offset slices ([scenario:happy-tools]) (1187.0749ms)
+    ✔ [T1][F17] F17-T1-03: isolates CODEX_HOME inside 0700 sandbox, symlinks ~/.codex/auth.json & SKILL.md, and preserves clean Git repo (3182.8847ms)
+    ✔ [T1][F17] F17-T1-04: falls back cleanly to codex exec [resume] --json when app-server is unsupported (4157.9706ms)
+    ✔ [T1][F17] F17-T1-05: handles interactive app-server approval callback suspension & allow_once resolution via PermissionBroker (1424.4898ms)
+    ✔ [T1][F17] F17-T1-06: maintains multi-turn app-server session continuity via thread/resume ([scenario:resume-memory]) (2914.2186ms)
+  ✔ [T1][F17] codex CLI Driver (CodexDriver) (16328.0999ms)
+✔ [T1] Claude Code & Codex CLI Drivers (F16-F17) (31696.5775ms)
+▶ [T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20)
+  ▶ [T1][F18] opencode CLI Driver (OpenCodeDriver)
+    ✔ [T1][F18] F18-T1-01: runs primary opencode serve HTTP REST + SSE happy-path turn ([scenario:happy-chat]) (4654.2786ms)
+    ✔ [T1][F18] F18-T1-02: normalizes opencode tool state transitions with exact RawLogPointer slices ([scenario:happy-tools]) (3450.2629ms)
+    ✔ [T1][F18] F18-T1-03: isolates OPENCODE_CONFIG & OPENCODE_CONFIG_DIR inside 0700 sandbox with distinct server password and clean repo (1924.7726ms)
+    ✔ [T1][F18] F18-T1-04: falls back cleanly to opencode run --format json [--session] when serve is unsupported (1990.6839ms)
+    ✔ [T1][F18] F18-T1-05: handles interactive opencode serve /permissions suspension & allow_once resolution (3697.7795ms)
+    ✔ [T1][F18] F18-T1-06: maintains multi-turn opencode session resume continuity ([scenario:resume-memory]) (1351.724ms)
+  ✔ [T1][F18] opencode CLI Driver (OpenCodeDriver) (17070.7403ms)
+  ▶ [T1][F19] pi CLI Driver (PiDriver)
+    ✔ [T1][F19] F19-T1-01: runs pi --mode json --session <sandbox>/session.jsonl --model and declares static capabilities (2104.2928ms)
+    ✔ [T1][F19] F19-T1-02: normalizes pi tool execution lifecycle with exact RawLogPointer slices ([scenario:happy-tools]) (1115.0891ms)
+    ✔ [T1][F19] F19-T1-03: isolates PI_CODING_AGENT_DIR, symlinks ~/.pi/agent/{auth,models}.json & sandbox session.jsonl with clean repo (1962.7418ms)
+    ✔ [T1][F19] F19-T1-04: enforces --tools read,grep,find,ls for readOnly: true and --no-tools for workspaceBound: false (2106.1388ms)
+    ✔ [T1][F19] F19-T1-05: persists multi-turn context via shared sandbox --session jsonl ([scenario:resume-memory]) (2422.9118ms)
+    ✔ [T1][F19] F19-T1-06: passes post-turn Git diff allow_paths verification for in-scope edits & creations (2147.0887ms)
+  ✔ [T1][F19] pi CLI Driver (PiDriver) (11858.9237ms)
+  ▶ [T1][F20] Doctor Scanner, Codex Quota & Daemon Driver API Wiring
+    ✔ [T1][F20] F20-T1-01: runs startup GET /api/doctor & POST /api/doctor/scan honoring AGENT_DELEGATE_*_BIN without leaking secrets (1740.9947ms)
+    ✔ [T1][F20] F20-T1-02: evaluates CodexQuotaClient admission thresholds (20%, 72%, 72% <30m boost, 97% blocked) and reaps probe children (3724.2741ms)
+    ✔ [T1][F20] F20-T1-03: wires full Driver REST lifecycle (202 POST, 200 GET detail, SQLite process_runs & /api/events correlation) (1051.3833ms)
+    ✔ [T1][F20] F20-T1-04: wires full Permission & Abort REST lifecycle (GET /api/permissions, POST resolve, POST abort) (1340.8725ms)
+    ✔ [T1][F20] F20-T1-05: executes thin CLI M5 subcommands (doctor, run --wait/--resume, approve, abort) with clean stderr (7618.2027ms)
+    ✔ [T1][F20] F20-T1-06: exposes approve_tool over session-scoped /mcp while hiding all 6 Planner-only DAG tools (611.8639ms)
+  ✔ [T1][F20] Doctor Scanner, Codex Quota & Daemon Driver API Wiring (16088.2367ms)
+✔ [T1] OpenCode, Pi CLI Drivers & Doctor / Daemon API Wiring (F18-F20) (46346.5773ms)
+ℹ tests 120
+ℹ suites 27
+ℹ pass 120
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 117658.8712
+
+=== [run-e2e] Executing Tier 2 (7 file(s), concurrency=4) ===
+(node:2172) [DEP0190] DeprecationWarning: Passing args to a child process with shell option true can lead to security vulnerabilities, as the arguments are not escaped, only concatenated.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+▶ [T2] Boundary, Negative & Guardrail Tests for Foundation & Shared (F1-F3)
+  ▶ [T2][F1] Legacy Removal, Gitignore & Package Boundary Guards
+    ✔ [T2][F1] F1-T2-01: deletes all 10 root legacy Python/installer files while keeping subreaper-wrapper.py (27.8141ms)
+    ✔ [T2][F1] F1-T2-02: ignores .agents/teamwork/ and .nyc_output/ in .gitignore while keeping .agents/environment.json tracked (106.0071ms)
+    ✔ [T2][F1] F1-T2-03: leaves zero dangling legacy v1 script references in CI, environment.json, or package.json (2.2237ms)
+    ✔ [T2][F1] F1-T2-04: enforces unidirectional workspace dependency graph (shared <- daemon/web, web -/-> daemon) (0.5253ms)
+    ✔ [T2][F1] F1-T2-05: preserves LF line endings and executable permissions (+x) on CLI, subreaper, and fake-* shims (164.6996ms)
+    ✔ [T2][F1] F1-T2-06: builds and typechecks Wave 1 @agent-delegate/web skeleton cleanly in isolation (31148.0311ms)
+  ✔ [T2][F1] Legacy Removal, Gitignore & Package Boundary Guards (31450.4008ms)
+  ▶ [T2][F2] Native Toolchain, Binary Smuggling & Isomorphic Purity Audits
+    ✔ [T2][F2] F2-T2-01: excludes C++ addon build toolchains from pnpm-lock.yaml and manifests (2.9258ms)
+    ✔ [T2][F2] F2-T2-02: excludes heavy platform binary engines (better-sqlite3, prisma, node-pty, rolldown) from lockfile (2.1181ms)
+    ✔ [T2][F2] F2-T2-03: contains zero compiled ELF, Mach-O, or PE binaries inside node_modules/.pnpm (15730.4787ms)
+    ✔ [T2][F2] F2-T2-04: emits zero ExperimentalWarning: SQLite on CLI --help stderr (via node and direct shebang) (288.0298ms)
+    ✔ [T2][F2] F2-T2-05: prohibits any node:* or Node core module imports inside isomorphic @agent-delegate/shared (319.1207ms)
+    ✔ [T2][F2] F2-T2-06: defines zero native compilation or remote binary download lifecycle hooks in package.json files (0.8933ms)
+  ✔ [T2][F2] Native Toolchain, Binary Smuggling & Isomorphic Purity Audits (16344.1659ms)
+  ▶ [T2][F3] @agent-delegate/shared Negative Boundary & Isolation Validation
+    ✔ [T2][F3] F3-T2-01: rejects invalid and legacy v1 enum literals with structured ZodError issues (251.5542ms)
+    ✔ [T2][F3] F3-T2-02: rejects negative, floating-point, NaN, empty-filePath, or missing RawLogPointer on tool calls (285.8309ms)
+    ✔ [T2][F3] F3-T2-03: rejects CanonicalAgentEvent unknown discriminators and missing required fields (242.0762ms)
+    ✔ [T2][F3] F3-T2-04: rejects non-positive seq_id in EventEnvelope, negative after_seq, and empty auth tokens (263.0736ms)
+    ✔ [T2][F3] F3-T2-05: rejects invalid Planner MCP review verdicts, empty plan titles, and negative logTailLines (305.8301ms)
+    ✔ [T2][F3] F3-T2-06: imports @agent-delegate/shared with zero globalThis pollution or environment side effects (254.0084ms)
+  ✔ [T2][F3] @agent-delegate/shared Negative Boundary & Isolation Validation (1602.6948ms)
+✔ [T2] Boundary, Negative & Guardrail Tests for Foundation & Shared (F1-F3) (49397.8111ms)
+▶ [T2] Security, Boundary & Failure Tests for State Root, SQLite & Supervisor (F4-F6)
+  ▶ [T2][F4] Permissive Umask, Mode Hardening, Collisions & Token Secret Hygiene
+    ✔ [T2][F4] F4-T2-01: enforces 0700 dirs and 0600 secret files even when spawned under permissive umask 0000 (1290.2506ms)
+    ✔ [T2][F4] F4-T2-02: remediates or rejects pre-existing world-readable 0755 stateDir and 0644 daemon_token (1324.2526ms)
+    ✔ [T2][F4] F4-T2-03: fails fast with non-zero exit on regular-file stateDir collision or read-only parent dir (1153.1133ms)
+    ✔ [T2][F4] F4-T2-04: defends against empty (0-byte) or truncated ("short") daemon_token files (2546.9442ms)
+    ✔ [T2][F4] F4-T2-05: handles deeply nested AGENT_DELEGATE_STATE_DIR paths containing spaces and Unicode CJK (1407.1068ms)
+    ✔ [T2][F4] F4-T2-06: never leaks daemon_token in stdout, stderr, daemon.json, /api/health, or /api/doctor (1533.7472ms)
+  ✔ [T2][F4] Permissive Umask, Mode Hardening, Collisions & Token Secret Hygiene (9257.2103ms)
+  ▶ [T2][F5] SQLite AUTOINCREMENT, Constraints, Concurrent WAL Stress & Corruption Defense
+    ✔ [T2][F5] F5-T2-01: enforces events_log INTEGER PRIMARY KEY AUTOINCREMENT so deleted seq_ids are never reused (4514.8673ms)
+    ✔ [T2][F5] F5-T2-02: rejects orphan child inserts into channels and subtask_runs with FOREIGN KEY constraint failed (1380.4548ms)
+    ✔ [T2][F5] F5-T2-03: enforces UNIQUE constraint on skills_index.name and NOT NULL constraints on core tables (1346.5154ms)
+    ✔ [T2][F5] F5-T2-04: sustains concurrent WAL writes across 3 Fake CLI runs + 100 external SQLite reads with zero SQLITE_BUSY (4607.9248ms)
+    ✔ [T2][F5] F5-T2-05: fails fast with non-zero exit when <stateDir>/state.sqlite contains corrupted header bytes (1303.263ms)
+    ✔ [T2][F5] F5-T2-06: protects state.sqlite, -wal, and -shm files inside 0700 stateDir with zero world-writable bits (1710.6529ms)
+  ✔ [T2][F5] SQLite AUTOINCREMENT, Constraints, Concurrent WAL Stress & Corruption Defense (14864.676ms)
+  ▶ [T2][F6] Orphan setsid Grandchild Reaping, Invalid Backend & Crash/ENOENT Resilience
+    ✔ [T2][F6] F6-T2-01: reaps detached setsid() + SIGTERM-ignoring grandchild on active abort under subreaper (6248.2084ms)
+    ✔ [T2][F6] F6-T2-02: reaps lingering background setsid() + SIGTERM-ignoring grandchild on natural parent exit 0 (1045.11ms)
+    ✔ [T2][F6] F6-T2-03: rejects unknown AGENT_DELEGATE_SUPERVISOR_BACKEND values on startup (1044.7176ms)
+    ✔ [T2][F6] F6-T2-04: refuses silent fallback when AGENT_DELEGATE_SUPERVISOR_BACKEND=systemd is forced without user bus (883.8012ms)
+    ✔ [T2][F6] F6-T2-05: survives missing (ENOENT) and non-executable (0644 EACCES) CLI binaries cleanly (3322.622ms)
+    ✔ [T2][F6] F6-T2-06: transitions [scenario:crash] child failure cleanly and leaves zero zombie processes in /proc (1756.2737ms)
+  ✔ [T2][F6] Orphan setsid Grandchild Reaping, Invalid Backend & Crash/ENOENT Resilience (14301.3056ms)
+✔ [T2] Security, Boundary & Failure Tests for State Root, SQLite & Supervisor (F4-F6) (38423.8014ms)
+▶ [T2] Boundary, Resilience & PID-Reuse Safety Tests for Streamer & Reconciler (F7-F8)
+  ▶ [T2][F7] Malformed JSONL, Giant Frames, Missing EOF Newline, CRLF, OOM Cap & EPIPE
+    ✔ [T2][F7] F7-T2-01: survives [scenario:malformed-jsonl] banner & broken JSON lines while keeping exact RawLogPointer alignment (4697.469ms)
+    ✔ [T2][F7] F7-T2-02: reassembles a giant 1.5 MiB single-line JSONL frame (>64 KiB OS pipe buffer) with exact byte offsets (3830.395ms)
+    ✔ [T2][F7] F7-T2-03: flushes final stdout JSONL frame lacking a trailing newline (0x0a) at process EOF (3662.512ms)
+    ✔ [T2][F7] F7-T2-04: handles CRLF (\r\n) line endings without JSON syntax errors or -1 byte-per-line offset drift (3734.3821ms)
+    ✔ [T2][F7] F7-T2-05: guards against unbounded 40 MiB newline-less stdout stream without crashing Daemon via OOM (3866.5192ms)
+    ✔ [T2][F7] F7-T2-06: handles immediate child stdin close & exit (EPIPE) without unhandled daemon error (4217.8017ms)
+  ✔ [T2][F7] Malformed JSONL, Giant Frames, Missing EOF Newline, CRLF, OOM Cap & EPIPE (24011.0686ms)
+  ▶ [T2][F8] PID-Reuse Safety, Reboot boot_id Guard, SIGKILL Orphan Reap, Zombies & Weird comm
+    ✔ [T2][F8] F8-T2-01: CRITICAL — never signals an innocent live process when process_start_ticks mismatches (recycled PID) (3243.4155ms)
+    ✔ [T2][F8] F8-T2-02: CRITICAL — never signals an innocent live process on boot_id mismatch even if PID & ticks collide (2494.9623ms)
+    ✔ [T2][F8] F8-T2-03: terminates and reconciles genuinely orphaned live child (matching boot_id + ticks) after SIGKILL of Daemon #1 (4052.564ms)
+    ✔ [T2][F8] F8-T2-04: treats zombie process (state === "Z" in /proc/<pid>/stat) as dead during startup reconciliation (1965.7263ms)
+    ✔ [T2][F8] F8-T2-05: parses numeric process_start_ticks accurately when executable comm contains spaces and ") " (2823.2291ms)
+    ✔ [T2][F8] F8-T2-06: reconciles pre-spawn crash row (status="starting", pid=NULL, ticks=NULL) cleanly without null-pointer crash (1611.89ms)
+  ✔ [T2][F8] PID-Reuse Safety, Reboot boot_id Guard, SIGKILL Orphan Reap, Zombies & Weird comm (16192.7364ms)
+✔ [T2] Boundary, Resilience & PID-Reuse Safety Tests for Streamer & Reconciler (F7-F8) (40205.057ms)
+▶ [T2] Security Attacks, WS Policy Close (1008), Replay Edges & CLI Negative Tests (F9-F12)
+  ▶ [T2][F9] HTTP Perimeter Security Attacks (401 Bearer & 403 DNS Rebinding / CSRF)
+    ✔ [T2][F9] F9-T2-01: rejects missing, Basic, empty Bearer, or scheme-less Authorization headers with 401 and leaks zero secret (40.2209ms)
+    ✔ [T2][F9] F9-T2-02: rejects 1-char, 63-char, 8 KiB, and flipped-nibble Bearer tokens with 401 (zero timingSafeEqual 500 RangeError) (15.2116ms)
+    ✔ [T2][F9] F9-T2-03: blocks DNS rebinding via spoofed Host header with 403 Forbidden even when valid Bearer token is attached (22.661ms)
+    ✔ [T2][F9] F9-T2-04: blocks cross-origin CSRF (evil Origin, subdomain spoof, wrong port) with 403 Forbidden (21.7875ms)
+    ✔ [T2][F9] F9-T2-05: blocks sandboxed iframe / data-URI Origin: null CSRF requests with 403 Forbidden (9.5341ms)
+    ✔ [T2][F9] F9-T2-06: rejects master daemon_token and unauthenticated requests on session-scoped /mcp endpoint (401/403) (8.146ms)
+  ✔ [T2][F9] HTTP Perimeter Security Attacks (401 Bearer & 403 DNS Rebinding / CSRF) (119.2665ms)
+  ▶ [T2][F10] WebSocket Upgrade Perimeter & First-Frame 1008 Policy Enforcement
+    ✔ [T2][F10] F10-T2-01: rejects WS Upgrade with evil Origin, Origin: null, or spoofed Host with pre-upgrade HTTP 403 (26.8863ms)
+    ✔ [T2][F10] F10-T2-02: rejects WS Upgrade carrying invalid Bearer or Basic Authorization header with pre-upgrade HTTP 401 (4.4859ms)
+    ✔ [T2][F10] F10-T2-03: closes Browser WS with RFC6455 code 1008 when First-Frame token is wrong or wrong-length (12.718ms)
+    ✔ [T2][F10] F10-T2-04: closes Browser WS with RFC6455 code 1008 when first frame is subscribe or ping instead of auth (6.8809ms)
+    ✔ [T2][F10] F10-T2-05: closes Browser WS with RFC6455 code 1008 on malformed JSON or non-string token first frame (9.9632ms)
+    ✔ [T2][F10] F10-T2-06: closes idle unauthenticated Browser WS automatically with code 1008 after ~5000ms auth timeout (5017.7303ms)
+  ✔ [T2][F10] WebSocket Upgrade Perimeter & First-Frame 1008 Policy Enforcement (5079.4666ms)
+  ▶ [T2][F11] Truncated Replay, Future Cursor Resync, Invalid Cursors & Backpressure
+    ✔ [T2][F11] F11-T2-01: emits replay_truncated before remaining replay when historical prefix rows were purged (2670.6637ms)
+    ✔ [T2][F11] F11-T2-02: resyncs future after_seq (> latestSeqId) without stalling subsequent live event delivery (3630.0668ms)
+    ✔ [T2][F11] F11-T2-03: rejects negative, NaN, float, or non-numeric after_seq and invalid limit on HTTP and WS (48.5456ms)
+    ✔ [T2][F11] F11-T2-04: isolates paused slow TCP WS consumer so fast WS subscribers receive 100% of burst without stalling (4163.2568ms)
+    ✔ [T2][F11] F11-T2-05: survives 10 abrupt TCP socket.destroy() resets mid-replay of 1,500 events without leaking or crashing (3724.993ms)
+    ✔ [T2][F11] F11-T2-06: enforces an upper page limit bound on GET /api/events?limit=999999 (3164.4213ms)
+  ✔ [T2][F11] Truncated Replay, Future Cursor Resync, Invalid Cursors & Backpressure (17402.6627ms)
+  ▶ [T2][F12] Thin CLI Idempotency, Stale daemon.json Recovery, Token Mismatch & Flag Errors
+    ✔ [T2][F12] F12-T2-01: reuses healthy running daemon idempotently when daemon start is called twice (3654.3427ms)
+    ✔ [T2][F12] F12-T2-02: detects stale daemon.json (dead PID) in health/status and recovers cleanly on daemon start (3135.4057ms)
+    ✔ [T2][F12] F12-T2-03: exits non-zero without hanging when on-disk daemon_token mismatches running daemon (2001.6692ms)
+    ✔ [T2][F12] F12-T2-04: overrides AGENT_DELEGATE_STATE_DIR env var when --state-dir CLI flag is supplied (1397.33ms)
+    ✔ [T2][F12] F12-T2-05: exits 0 promptly without hanging on events watch --after-seq 0 --replay-only when DB is empty (1445.8819ms)
+    ✔ [T2][F12] F12-T2-06: fails fast with non-zero exit and zero ExperimentalWarning on invalid subcommands or flags (1380.5795ms)
+  ✔ [T2][F12] Thin CLI Idempotency, Stale daemon.json Recovery, Token Mismatch & Flag Errors (13015.8045ms)
+✔ [T2] Security Attacks, WS Policy Close (1008), Replay Edges & CLI Negative Tests (F9-F12) (36846.9334ms)
+▶ [T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI (F13-F15)
+  ▶ [T2][F13] Zero-Pollution Sandbox Mounter Security & Boundary Cases
+    ✔ [T2][F13] F13-T2-01: strips DAEMON_TOKEN and master daemon_token secret from child process env and all sandbox files (1711.5587ms)
+    ✔ [T2][F13] F13-T2-02: mounts sandboxes cleanly when isolated HOME has zero pre-existing CLI auth files (3071.1832ms)
+    ✔ [T2][F13] F13-T2-03: handles missing or non-existent skillPaths gracefully without polluting repository or crashing daemon (256.5128ms)
+    ✔ [T2][F13] F13-T2-04: enforces 0700 sandbox dir and 0600 MCP config permissions even under permissive umask 0000 (1696.1016ms)
+    ✔ [T2][F13] F13-T2-05: issues cryptographically distinct sessionMcpTokens per session and revokes/isolates cross-session sandbox state (799.7945ms)
+    ✔ [T2][F13] F13-T2-06: rejects path-traversal sessionId inputs before touching filesystem outside <stateDir>/sandboxes (257.8594ms)
+  ✔ [T2][F13] Zero-Pollution Sandbox Mounter Security & Boundary Cases (7794.2228ms)
+  ▶ [T2][F14] AgentDriver Core, Trust Guard & Permission Broker Negative Cases
+    ✔ [T2][F14] F14-T2-01: rejects -prefixed sessionId and resumeNativeSessionId on HTTP, CLI, and untrusted CLI stdout (2576.3713ms)
+    ✔ [T2][F14] F14-T2-02: classifies [scenario:rate-limit] as turn_failed reason rate_limited and preserves sandbox for resume (591.6154ms)
+    ✔ [T2][F14] F14-T2-03: fails run via post-run Git diff allow_paths guard on out-of-scope file escape and rejects invalid allowPaths (2115.1137ms)
+    ✔ [T2][F14] F14-T2-04: enforces strict token separation and Planner tool hiding on /mcp vs /api/* (473.0302ms)
+    ✔ [T2][F14] F14-T2-05: handles permission deny, 404 unknown requestId, 409 double-resolve, and 400 invalid decision (1122.4289ms)
+    ✔ [T2][F14] F14-T2-06: cleans up pending permission request and unblocks /mcp cleanly when suspended run is aborted (4104.4333ms)
+  ✔ [T2][F14] AgentDriver Core, Trust Guard & Permission Broker Negative Cases (10984.1045ms)
+  ▶ [T2][F15] Fake CLI Adversarial & Boundary Scenario Tests
+    ✔ [T2][F15] F15-T2-01: emits exit-code-0 protocol failures under [scenario:exit0-error] across standalone stubs and Daemon (864.6251ms)
+    ✔ [T2][F15] F15-T2-02: simulates OpenCode clean EOF without step_finish under [scenario:opencode-no-step-finish] (1692.9061ms)
+    ✔ [T2][F15] F15-T2-03: simulates provider 429 quota exhaustion and custom rate-limit windows under [scenario:rate-limit] (743.3055ms)
+    ✔ [T2][F15] F15-T2-04: spawns genuine setsid SIGTERM-ignoring grandchild under [scenario:orphan-grandchild] reaped 100% by Daemon (4795.8616ms)
+    ✔ [T2][F15] F15-T2-05: deterministically blocks on [scenario:hang] until signaled and fails non-zero with stderr on [scenario:crash] (4424.2712ms)
+    ✔ [T2][F15] F15-T2-06: emits interleaved banner and truncated JSON lines under [scenario:malformed-jsonl] without breaking valid frames (784.261ms)
+  ✔ [T2][F15] Fake CLI Adversarial & Boundary Scenario Tests (13305.8222ms)
+✔ [T2] Boundary, Negative & Security Tests for Sandbox, Core & Fake CLI (F13-F15) (33118.0788ms)
+▶ [T2] Boundary, Negative & Resilience Tests for Claude Code & Codex Drivers (F16-F17)
+  ▶ [T2][F16] claude-code CLI Driver Negative & Resilience Cases
+    ✔ [T2][F16] F16-T2-01: detects silent exit-0 error (result.is_error: true with exit code 0) and emits turn_failed (617.9395ms)
+    ✔ [T2][F16] F16-T2-02: classifies Claude 429 / hit-your-limit error as turn_failed reason rate_limited while preserving session (663.1741ms)
+    ✔ [T2][F16] F16-T2-03: propagates interactive permission deny over /mcp to claude-code and protects out-of-scope files (1337.8532ms)
+    ✔ [T2][F16] F16-T2-04: aborts active hung claude-code turn cleanly, reaps process tree, and emits turn_failed reason aborted (3750.0868ms)
+    ✔ [T2][F16] F16-T2-05: survives malformed stream-json lines and surfaces mid-turn non-zero crash with stderr diagnostics (1139.7764ms)
+    ✔ [T2][F16] F16-T2-06: blocks untrusted repo .mcp.json hijack via --strict-mcp-config and fails exit-0 run missing session_id (2394.0457ms)
+  ✔ [T2][F16] claude-code CLI Driver Negative & Resilience Cases (9904.0623ms)
+  ▶ [T2][F17] codex CLI Driver Negative & Resilience Cases
+    ✔ [T2][F17] F17-T2-01: detects silent exit-0 turn.failed across both app-server and exec --json (2244.6617ms)
+    ✔ [T2][F17] F17-T2-02: enforces -prefixed & path-traversal thread_id flag-injection guard (inbound API + outbound stream) (2139.5862ms)
+    ✔ [T2][F17] F17-T2-03: blocks unauthorized codex operation when interactive approval is denied (981.165ms)
+    ✔ [T2][F17] F17-T2-04: classifies [scenario:rate-limit] as rate_limited and preserves CODEX_HOME sandbox & auth symlink (1408.4734ms)
+    ✔ [T2][F17] F17-T2-05: aborts active mid-turn codex run via turn/interrupt + process tree reaping ([scenario:hang]) (2826.4789ms)
+    ✔ [T2][F17] F17-T2-06: tolerates malformed JSONL noise and survives mid-turn app-server crash ([scenario:malformed-jsonl], [scenario:crash]) (1156.919ms)
+  ✔ [T2][F17] codex CLI Driver Negative & Resilience Cases (10757.9693ms)
+✔ [T2] Boundary, Negative & Resilience Tests for Claude Code & Codex Drivers (F16-F17) (21875.9315ms)
+▶ [T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/API (F18-F20)
+  ▶ [T2][F18] opencode CLI Driver Negative & Edge Cases
+    ✔ [T2][F18] F18-T2-01: fails on silent exit-0 semantic error ([scenario:exit0-error]) and zero-session empty exit-0 stdout (4870.0091ms)
+    ✔ [T2][F18] F18-T2-02: completes cleanly when opencode run --format json exits 0 with streamed text and no step_finish ([scenario:opencode-no-step-finish]) (1933.0899ms)
+    ✔ [T2][F18] F18-T2-03: enforces interactive permission deny rejection and -prefixed sessionID injection defense (5227.1814ms)
+    ✔ [T2][F18] F18-T2-04: classifies [scenario:rate-limit] as rate_limited and preserves OPENCODE_CONFIG sandbox (2838.2702ms)
+    ✔ [T2][F18] F18-T2-05: aborts active opencode serve run and reaps background HTTP server child cleanly ([scenario:hang]) (2878.1117ms)
+    ✔ [T2][F18] F18-T2-06: survives mid-stream opencode crash and malformed NDJSON noise ([scenario:crash], [scenario:malformed-jsonl]) (2466.4307ms)
+  ✔ [T2][F18] opencode CLI Driver Negative & Edge Cases (20214.1511ms)
+  ▶ [T2][F19] pi CLI Driver Negative & Guardrail Cases
+    ✔ [T2][F19] F19-T2-01: detects silent exit-0 failure on agent_end stopReason (error, aborted, length, 429 rate_limited) (2174.7204ms)
+    ✔ [T2][F19] F19-T2-02: rejects missing session_id on exit-0 and -prefixed session.id flag injection (1577.5344ms)
+    ✔ [T2][F19] F19-T2-03: catches untracked and unstaged out-of-scope writes via post-turn Git diff allow_paths guard (2213.21ms)
+    ✔ [T2][F19] F19-T2-04: catches staged & committed out-of-scope escapes via baseline-commit Git diff (git status clean) (1630.0342ms)
+    ✔ [T2][F19] F19-T2-05: enforces non-interactive capability boundary (interactiveApproval: false under strict trust) (905.7802ms)
+    ✔ [T2][F19] F19-T2-06: aborts hung pi turn and reaps setsid SIGTERM-ignoring grandchild cleanly ([scenario:hang], [scenario:orphan-grandchild]) (7872.2536ms)
+  ✔ [T2][F19] pi CLI Driver Negative & Guardrail Cases (16374.1383ms)
+  ▶ [T2][F20] Doctor, Quota & Daemon Driver API Negative & Security Cases
+    ✔ [T2][F20] F20-T2-01: reports installed: false gracefully across Doctor API and CLI when all 4 CLIs are absent from PATH (1086.7158ms)
+    ✔ [T2][F20] F20-T2-02: enforces bounded timeoutMs and reaps hung --version & CodexQuotaClient probe children (5741.2742ms)
+    ✔ [T2][F20] F20-T2-03: enforces 404 Not Found and 409 Conflict double-resolve guard on driver-runs & permissions (781.6811ms)
+    ✔ [T2][F20] F20-T2-04: rejects invalid POST /api/driver-runs & /api/permissions/:id/resolve payloads with 400 Bad Request (282.1489ms)
+    ✔ [T2][F20] F20-T2-05: enforces dual-token separation (daemon_token vs sessionMcpToken) & Host/Origin 403 across all M5 endpoints (428.4999ms)
+    ✔ [T2][F20] F20-T2-06: returns clean non-zero thin CLI exits with zero ExperimentalWarning leakage across M5 error cases (1651.8697ms)
+  ✔ [T2][F20] Doctor, Quota & Daemon Driver API Negative & Security Cases (9972.6117ms)
+✔ [T2] Boundary, Negative & Resilience Tests for OpenCode, Pi & Doctor/API (F18-F20) (47823.4752ms)
+ℹ tests 120
+ℹ suites 27
+ℹ pass 120
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 96135.1665
+
+=== [run-e2e] Executing Tier 3 (2 file(s), concurrency=4) ===
+▶ [T3] Cross-Feature Combinations: Concurrency, Sandbox, Permissions & Contracts (T3-01..T3-12)
+  ✔ [T3][F11][F13][F16][F17][F18][F19] T3-01: runs all 4 adapters concurrently on same Git repo with zero pollution and monotonic WS stream (1523.3272ms)
+  ✔ [T3][F10][F11][F14][F16][F20] T3-02: executes full interactive permission allow_once, 409 idempotency, and deny lifecycle across /ws, REST & /mcp (1748.4531ms)
+  ✔ [T3][F11][F14][F17][F18][F20] T3-03: handles concurrent cross-driver approvals (codex allow_session + opencode allow_once) without cross-talk (1532.7435ms)
+  ✔ [T3][F4][F9][F13][F14][F16] T3-04: enforces session-scoped /mcp token isolation, Planner-tool exclusion, and zero master token leaks in logs/sandbox (637.2321ms)
+  ✔ [T3][F4][F13][F17][F19] T3-05: reuses read-only auth symlinks (~/.codex/auth.json & ~/.pi/agent/{auth,models}.json) without mutating host files (1978.8724ms)
+  ✔ [T3][F13][F14][F19][F20] T3-06: combines pi non-interactive capabilities, readOnly --tools restriction, and post-turn Git diff allow_paths guard (3823.4121ms)
+  ✔ [T3][F13][F14][F16][F19] T3-07: executes repo-less free-discussion (--no-workspace) and L1 disableAllTools modes cleanly (704.8207ms)
+  ✔ [T3][F5][F6][F11][F14][F16][F20] T3-08: aborts run suspended in awaiting_permission, cancels pending row, reaps tree & emits turn_failed(aborted) (3940.2466ms)
+  ✔ [T3][F14][F15][F16][F17][F18][F19] T3-09: classifies silent exit-0 errors across claude/codex/pi vs OpenCode clean exit-0 without step_finish (2256.329ms)
+  ✔ [T3][F3][F14][F16][F17][F20] T3-10: enforces CLI flag-injection & path-traversal defenses across HTTP, CLI, and untrusted CLI output (2920.4717ms)
+  ✔ [T3][F3][F7][F11][F16][F17][F18][F19][F20] T3-11: validates live Daemon REST DTOs and WS frames against @agent-delegate/shared Zod schemas (4765.0829ms)
+  ✔ [T3][F5][F7][F11][F13][F16][F17] T3-12: sustains SQLite WAL stress across 6 concurrent runs, SKILL.md symlinks, HTTP pagination & 3 WS subscribers (2310.155ms)
+✔ [T3] Cross-Feature Combinations: Concurrency, Sandbox, Permissions & Contracts (T3-01..T3-12) (29268.5921ms)
+▶ [T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T3-13..T3-24)
+  ✔ [T3][F7][F10][F11][F16] T3-13: replays gaplessly without duplicates after mid-burst WS disconnect and verifies multi-byte UTF-8 RawLogPointers (1211.251ms)
+  ✔ [T3][F5][F6][F15][F20] T3-14: reaps setsid SIGTERM-ignoring orphan grandchild on abort with terminal process_runs and turn_failed(aborted) (4901.9775ms)
+  ✔ [T3][F13][F14][F16][F17] T3-15: preserves sandbox across rate_limited failure and recovers via resumeNativeSessionId on claude-code & codex (3201.9197ms)
+  ✔ [T3][F4][F15][F17][F20] T3-16: combines Doctor overrides, missing host CLI, and dynamic Codex quota admission transitions (75% -> 96% blocked) (1392.4578ms)
+  ✔ [T3][F9][F11][F12][F20] T3-17: drives daemon start|status|stop, doctor, run --wait, events watch, approve, and abort strictly via Thin CLI (30362.9155ms)
+  ✔ [T3][F5][F6][F8][F11][F20] T3-18: self-heals stale process_runs after SIGKILL crash without signaling recycled innocent PID (2758.5803ms)
+  ✔ [T3][F11][F12][F17][F18] T3-19: exercises codex exec --json & opencode run --format json fallbacks with paginated CLI events watch --replay-only (3854.6819ms)
+  ✔ [T3][F7][F15][F16][F18] T3-20: streams malformed JSONL + >256 KiB multi-byte UTF-8 lines with zero RawLogPointer byte-offset drift (2652.0766ms)
+  ✔ [T3][F10][F11][F16] T3-21: isolates fast WS subscriber from paused slow consumer and recovers gaplessly via after_seq (1259.5644ms)
+  ✔ [T3][F9][F10][F14][F20] T3-22: blocks DNS rebinding, cross-origin CSRF, and unauthenticated WS frames across active M5 endpoints without mutating state (1202.6399ms)
+  ✔ [T3][F4][F5][F11][F16][F20] T3-23: preserves daemon_token and monotonic AUTOINCREMENT seq_id continuity across graceful restart (3307.4652ms)
+  ✔ [T3][F6][F7][F14][F16][F20] T3-24: enforces per-run timeoutMs deadline, reaps process tree, updates process_runs & preserves 0600 stderr.log (4300.7961ms)
+✔ [T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T3-13..T3-24) (61249.0802ms)
+ℹ tests 24
+ℹ suites 2
+ℹ pass 24
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 65248.4413
+
+=== [run-e2e] Executing Tier 4 (2 file(s), concurrency=4) ===
+▶ [T4] Real-World Workbench Vertical Application Scenarios (T4-01..T4-06)
+  ✔ [T4][F1][F2][F3][F4][F9][F12][F20] T4-01: first-run onboarding journey (monorepo guardrail -> daemon start -> 0700/0600 init -> Doctor + auth -> daemon stop) (2663.9812ms)
+  ✔ [T4][F7][F10][F11][F13][F16][F17][F18][F19] T4-02: 4-adapter read-only group room exploration with trajectory byte-slicing and zero repo pollution (1459.1105ms)
+  ✔ [T4][F10][F11][F13][F14][F16][F20] T4-03: gated autonomy sandbox_smart journey (live WS permission deny -> Turn 2 allow_once -> audit trail) (1772.3526ms)
+  ✔ [T4][F7][F10][F11][F16][F17] T4-04: browser SPA tab refresh & offline reconnect mid-execution with gapless after_seq cursor catch-up (1408.9241ms)
+  ✔ [T4][F9][F11][F12][F14][F17][F20] T4-05: terminal-first operator cockpit exclusively via Thin CLI (events watch, health, doctor, run, approve, abort) (6664.0693ms)
+  ✔ [T4][F13][F14][F16][F18][F19][F20] T4-06: two-stage Git worktree subtask guardrail journey (read-only main reviewers + pi allow_paths pass/reject) (4729.0351ms)
+✔ [T4] Real-World Workbench Vertical Application Scenarios (T4-01..T4-06) (19583.6629ms)
+▶ [T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T4-07..T4-12)
+  ✔ [T4][F4][F13][F14][F16][F17][F20] T4-07: subscription rate-limit scene preservation & seamless multi-turn relay journey (3185.0558ms)
+  ✔ [T4][F5][F6][F8][F10][F11][F16][F20] T4-08: catastrophic SIGKILL crash, recycled-PID safe self-healing reboot & browser cursor recovery journey (3605.1805ms)
+  ✔ [T4][F5][F6][F11][F15][F16][F19][F20] T4-09: rogue setsid SIGTERM-ignoring process tree containment under live multi-agent load (4952.2807ms)
+  ✔ [T4][F4][F9][F10][F13][F14][F16][F20] T4-10: hostile browser tab multi-vector attack against active approval-gated workbench session (1658.783ms)
+  ✔ [T4][F4][F15][F16][F17][F18][F19][F20] T4-11: partial-CLI laptop boot & live binary installation discovery without Daemon restart (4757.9916ms)
+  ✖ [T4][F3][F4][F5][F7][F11][F12][F13][F16][F17][F18][F19][F20] T4-12: full-day multi-session workbench capstone (CLI boot -> 4-adapter + approval + resume -> restart -> full audit -> shutdown) (43894.6484ms)
+✖ [T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T4-07..T4-12) (62056.144ms)
+ℹ tests 12
+ℹ suites 2
+ℹ pass 11
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 62156.9604
+
+✖ failing tests:
+
+test at tests\e2e\tier4\t4-02-resilience-and-lifecycle-scenarios.test.mjs:507:3
+✖ [T4][F3][F4][F5][F7][F11][F12][F13][F16][F17][F18][F19][F20] T4-12: full-day multi-session workbench capstone (CLI boot -> 4-adapter + approval + resume -> restart -> full audit -> shutdown) (43894.6484ms)
+  AssertionError [ERR_ASSERTION]: T4-12 ocRun failed: {"runId":"3dcc4ccc-952f-4703-a44d-77ad22d4a1f2","sessionId":"sess_fec8e65c-edad-4f10-8369-eb14b950f879","adapterId":"opencode","status":"failed","nativeSessionId":"ses_d4745941dd32","processRunId":"3dcc4ccc-952f-4703-a44d-77ad22d4a1f2_serve","logPath":"C:\\Users\\WANGLO~1\\AppData\\Local\\Temp\\ad-e2e-t4-12-capstone-v3mboK\\state\\logs\\3dcc4ccc-952f-4703-a44d-77ad22d4a1f2_serve\\agent.jsonl","stderrPath":"C:\\Users\\WANGLO~1\\AppData\\Local\\Temp\\ad-e2e-t4-12-capstone-v3mboK\\state\\logs\\3dcc4ccc-952f-4703-a44d-77ad22d4a1f2_serve\\stderr.log","events":[{"runId":"3dcc4ccc-952f-4703-a44d-77ad22d4a1f2","sessionId":"sess_fec8e65c-edad-4f10-8369-eb14b950f879","timestamp":"2026-12-11T17:40:12.898Z","type":"turn_started","adapterId":"opencode","nativeSessionId":"ses_d4745941dd32"},{"runId":"3dcc4ccc-952f-4703-a44d-77ad22d4a1f2","sessionId":"sess_fec8e65c-edad-4f10-8369-eb14b950f879","timestamp":"2026-12-11T17:40:12.906Z","type":"thinking_delta","delta":"Analyzing prompt..."},{"runId":"3dcc4ccc-952f-4703-a44d-77ad22d4a1f2","sessionId":"sess_fec8e65c-edad-4f10-8369-eb14b950f879","timestamp":"2026-12-11T17:40:12.907Z","type":"text_delta","delta":"Hello from fake-opencode! Echo: capstone opencode"},{"runId":"3dcc4ccc-952f-4703-a44d-77ad22d4a1f2","sessionId":"sess_fec8e65c-edad-4f10-8369-eb14b950f879","timestamp":"2026-12-11T17:40:12.907Z","type":"usage_updated","inputTokens":105,"outputTokens":38,"cachedInputTokens":12,"reasoningTokens":10,"costUsd":0.0018},{"runId":"3dcc4ccc-952f-4703-a44d-77ad22d4a1f2","sessionId":"sess_fec8e65c-edad-4f10-8369-eb14b950f879","timestamp":"2026-12-11T17:40:30.314Z","type":"turn_failed","nativeSessionId":"ses_d4745941dd32","reason":"error","message":"git rev-parse --show-toplevel failed (exit null): ","exitCode":1}],"startedAt":"2026-12-11T17:40:11.605Z","finishedAt":"2026-12-11T17:40:30.316Z","error":"git rev-parse --show-toplevel failed (exit null): "}
+  + actual - expected
+  
+  + 'failed'
+  - 'completed'
+  
+      at TestContext.<anonymous> (file:///D:/project/agent-delegate/tests/e2e/tier4/t4-02-resilience-and-lifecycle-scenarios.test.mjs:634:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1332:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:911:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'failed',
+    expected: 'completed',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+[run-e2e] Tier 4 FAILED: node --test exited with code 1
+
+=== [run-e2e] Summary (341.42s): tests=276 pass=275 fail=1 skipped=0 todo=0 ===
+EXIT=1

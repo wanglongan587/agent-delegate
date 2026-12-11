@@ -1,0 +1,5 @@
+COLLECT-FAIL :: 视口 900 · 代码行不折行且可横向滚动（非 overflow:hidden） :: {"overflowX":"hidden","whiteSpace":"pre","scrollWidth":1113,"clientWidth":862}
+COLLECT-FAIL :: 视口 1280 · 代码行不折行且可横向滚动（非 overflow:hidden） :: {"overflowX":"hidden","whiteSpace":"pre","scrollWidth":1113,"clientWidth":1006}
+COLLECT-FAIL :: 视口 1440 · 代码行不折行且可横向滚动（非 overflow:hidden） :: {"overflowX":"hidden","whiteSpace":"pre","scrollWidth":1166,"clientWidth":1166}
+COLLECT-FAIL :: 视口 1920 · 代码行不折行且可横向滚动（非 overflow:hidden） :: {"overflowX":"hidden","whiteSpace":"pre","scrollWidth":1646,"clientWidth":1646}
+M4 E2E PASS · 153 assertions

@@ -1,0 +1,51 @@
+
+=== [run-e2e] Executing Tier 4 (2 file(s), concurrency=4) ===
+▶ [T4] Real-World Workbench Vertical Application Scenarios (T4-01..T4-06)
+  ✔ [T4][F1][F2][F3][F4][F9][F12][F20] T4-01: first-run onboarding journey (monorepo guardrail -> daemon start -> 0700/0600 init -> Doctor + auth -> daemon stop) (2638.4415ms)
+  ✔ [T4][F7][F10][F11][F13][F16][F17][F18][F19] T4-02: 4-adapter read-only group room exploration with trajectory byte-slicing and zero repo pollution (1412.0668ms)
+  ✔ [T4][F10][F11][F13][F14][F16][F20] T4-03: gated autonomy sandbox_smart journey (live WS permission deny -> Turn 2 allow_once -> audit trail) (1753.8117ms)
+  ✔ [T4][F7][F10][F11][F16][F17] T4-04: browser SPA tab refresh & offline reconnect mid-execution with gapless after_seq cursor catch-up (1365.0992ms)
+  ✔ [T4][F9][F11][F12][F14][F17][F20] T4-05: terminal-first operator cockpit exclusively via Thin CLI (events watch, health, doctor, run, approve, abort) (7283.8339ms)
+  ✔ [T4][F13][F14][F16][F18][F19][F20] T4-06: two-stage Git worktree subtask guardrail journey (read-only main reviewers + pi allow_paths pass/reject) (5159.689ms)
+✔ [T4] Real-World Workbench Vertical Application Scenarios (T4-01..T4-06) (20540.085ms)
+▶ [T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T4-07..T4-12)
+  ✔ [T4][F4][F13][F14][F16][F17][F20] T4-07: subscription rate-limit scene preservation & seamless multi-turn relay journey (3220.8037ms)
+  ✔ [T4][F5][F6][F8][F10][F11][F16][F20] T4-08: catastrophic SIGKILL crash, recycled-PID safe self-healing reboot & browser cursor recovery journey (3480.1807ms)
+  ✔ [T4][F5][F6][F11][F15][F16][F19][F20] T4-09: rogue setsid SIGTERM-ignoring process tree containment under live multi-agent load (5038.5981ms)
+  ✔ [T4][F4][F9][F10][F13][F14][F16][F20] T4-10: hostile browser tab multi-vector attack against active approval-gated workbench session (1760.5187ms)
+  ✔ [T4][F4][F15][F16][F17][F18][F19][F20] T4-11: partial-CLI laptop boot & live binary installation discovery without Daemon restart (4777.0895ms)
+  ✖ [T4][F3][F4][F5][F7][F11][F12][F13][F16][F17][F18][F19][F20] T4-12: full-day multi-session workbench capstone (CLI boot -> 4-adapter + approval + resume -> restart -> full audit -> shutdown) (78995.3864ms)
+✖ [T4] Real-World Resilience, Security & Full-Day Lifecycle Scenarios (T4-07..T4-12) (97275.3942ms)
+ℹ tests 12
+ℹ suites 2
+ℹ pass 11
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 97399.1663
+
+✖ failing tests:
+
+test at tests\e2e\tier4\t4-02-resilience-and-lifecycle-scenarios.test.mjs:507:3
+✖ [T4][F3][F4][F5][F7][F11][F12][F13][F16][F17][F18][F19][F20] T4-12: full-day multi-session workbench capstone (CLI boot -> 4-adapter + approval + resume -> restart -> full audit -> shutdown) (78995.3864ms)
+  AssertionError [ERR_ASSERTION]: Run d5e73ef9-5d98-4eee-8bee-5da41d4bada3 did not reach status in [completed, failed, aborted, stopped, timed_out] (last=running)
+      at new AssertionError (node:internal/assert/assertion_error:380:5)
+      at eventually (file:///D:/project/agent-delegate/tests/e2e/harness/proc-inspector.mjs:44:9)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async waitForRunStatus (file:///D:/project/agent-delegate/tests/e2e/harness/driver-helpers.mjs:155:3)
+      at async startAndWaitForDriverRun (file:///D:/project/agent-delegate/tests/e2e/harness/driver-helpers.mjs:186:18)
+      at async TestContext.<anonymous> (file:///D:/project/agent-delegate/tests/e2e/tier4/t4-02-resilience-and-lifecycle-scenarios.test.mjs:645:26)
+      at async Test.run (node:internal/test_runner/test:1332:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:911:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: undefined,
+    diff: 'simple'
+  }
+[run-e2e] Tier 4 FAILED: node --test exited with code 1
+
+=== [run-e2e] Summary (97.46s): tests=12 pass=11 fail=1 skipped=0 todo=0 ===
+EXIT=1

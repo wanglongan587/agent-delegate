@@ -1,0 +1,23 @@
+Scope: all 5 workspace projects
+✓ Lockfile passes supply-chain policies (verified 2d ago)
+Lockfile is up to date, resolution step is skipped
+Progress: resolved 1, reused 0, downloaded 0, added 0
+Packages: +213
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+Progress: resolved 213, reused 213, downloaded 0, added 210
+Progress: resolved 213, reused 213, downloaded 0, added 213, done
+
+devDependencies:
++ @types/node 22.20.7
++ typescript 5.9.3
+
+Done in 2s using pnpm v11.10.0
+
+   ╭──────────────────────────────────────────╮
+   │                                          │
+   │   Update available! 11.10.0 → 12.29.0.   │
+   │   Changelog: https://pnpm.io/v/12.29.0   │
+   │     To update, run: pnpm add -g pnpm     │
+   │                                          │
+   ╰──────────────────────────────────────────╯
+

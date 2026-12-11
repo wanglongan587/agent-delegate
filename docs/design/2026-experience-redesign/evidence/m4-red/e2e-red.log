@@ -1,0 +1,15 @@
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+locator.waitFor: Timeout 8000ms exceeded.
+Call log:
+[2m  - waiting for locator('#cmd-palette') to be visible[22m
+
+    at main (D:\project\agent-delegate\tests\e2e-wave2\m4-polish.mjs:476:40)
+    at async file:///D:/project/agent-delegate/tests/e2e-wave2/m4-polish.mjs:964:1 {
+  log: [ "  - waiting for locator('#cmd-palette') to be visible" ],
+  name: 'TimeoutError'
+}
+
+Node.js v24.18.0

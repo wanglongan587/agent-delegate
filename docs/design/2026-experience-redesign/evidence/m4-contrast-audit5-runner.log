@@ -1,0 +1,4 @@
+COLLECT-FAIL :: 对比度 · button/a/chip ≥4.5:1 · 亮色 · 线程 :: {"violations":[{"text":"待你验收","cls":"chip chip--attend","ratio":3.7,"fg":"rgb(194, 97, 12)","bg":"rgb(249,239,231)"},{"text":"全宽审阅","cls":"btn btn--verify","ratio":4.5,"fg":"rgb(255, 255, 255)","bg":"rgb(47,107,255)"}],"disabledSkipped":2}
+COLLECT-FAIL :: 对比度 · button/a/chip ≥4.5:1 · 亮色 · 全宽审阅 :: {"violations":[{"text":"待你验收","cls":"chip chip--attend","ratio":3.7,"fg":"rgb(194, 97, 12)","bg":"rgb(249,239,231)"}],"disabledSkipped":2}
+COLLECT-FAIL :: 对比度 · button/a/chip ≥4.5:1 · 暗色 · 线程 :: {"violations":[{"text":"全宽审阅","cls":"btn btn--verify","ratio":4.5,"fg":"rgb(255, 255, 255)","bg":"rgb(47,107,255)"}],"disabledSkipped":2}
+M4 E2E PASS · 140 assertions

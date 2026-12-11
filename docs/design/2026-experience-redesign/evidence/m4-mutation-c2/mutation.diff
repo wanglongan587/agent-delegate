@@ -1,0 +1,9 @@
+--- a/packages/web/src/client/styles/room.css
++++ b/packages/web/src/client/styles/room.css
+@@ 变异 c：理由 nowrap（圆桌「下一位 + 理由」）
+-  color: var(--text-secondary);
+  white-space: normal;
+  overflow: visible;
++  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: visible;

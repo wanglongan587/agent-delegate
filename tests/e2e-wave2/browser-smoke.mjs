@@ -181,14 +181,17 @@ async function runBrowserSmoke() {
     const settingsNav = page.locator('aside[aria-label="设置导航栏"]');
     await settingsNav.waitFor({ state: 'visible', timeout: 10_000 });
     const navItems = await settingsNav.locator('.settings-nav-item').allTextContents();
-    assert.deepEqual(navItems.map((s) => s.trim()), ['引擎管理', '智能体角色']);
+    // 07 §4 S7 / §8.2 #10：设置新增「通用」（主题开关从顶栏移到这里），导航由 2 项变 3 项。
+    assert.deepEqual(navItems.map((s) => s.trim()), ['引擎管理', '智能体角色', '通用']);
 
+    // 07 §8.2 #17 / A12：设置页「运行态总览」裸指标行（WebSocket/并发/轮次/Token）已移除；
+    // 引擎卡保留额度与并发，这里改为断言引擎卡本身的内容。
     await page.waitForFunction(
       () => {
         const settingsEl = document.querySelector('#view-settings');
         const txt = settingsEl?.textContent ?? '';
         return (
-          txt.includes('WebSocket: LIVE') &&
+          txt.includes('当前并发') &&
           txt.includes('Claude Code') &&
           txt.includes('OpenAI Codex') &&
           txt.includes('OpenCode') &&
@@ -461,11 +464,18 @@ async function runBrowserSmoke() {
     await page.locator('aside[aria-label="主导航与工作空间列表"]').waitFor({ state: 'visible', timeout: 10_000 });
     assert.equal(await composer.inputValue(), draftText);
 
-    const themeBtn = page.locator('#btn-toggle-theme');
-    await themeBtn.click();
+    // 07 §8.2 #10：主题开关已从顶栏移到 设置·通用；顶栏不再有该按钮。
+    assert.equal(await page.locator('#btn-toggle-theme').count(), 0, '主题开关不得再占顶栏');
+    await page.locator('button.sidebar-settings-trigger').click();
+    await settingsNav.waitFor({ state: 'visible', timeout: 10_000 });
+    await settingsNav.locator('[data-settings-section="general"]').click();
+    await page.locator('#settings-general').waitFor({ state: 'visible', timeout: 10_000 });
+    await page.locator('[data-theme-option="light"]').click();
     assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'light');
-    await themeBtn.click();
+    await page.locator('[data-theme-option="dark"]').click();
     assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'dark');
+    await page.keyboard.press('Escape');
+    await page.locator('aside[aria-label="主导航与工作空间列表"]').waitFor({ state: 'visible', timeout: 10_000 });
 
     assert.equal(
       (await page.evaluate(() => document.body.innerText)).includes('沙箱'),

@@ -1,0 +1,12 @@
+COLLECT-FAIL :: 对比度 · button/a/chip ≥4.5:1 · 亮色 · 线程 :: {"violations":[{"text":"待你验收","cls":"chip chip--attend","ratio":3.7,"fg":"rgb(194, 97, 12)","bg":"rgb(249,239,231)"},{"text":"全宽审阅","cls":"btn btn--verify","ratio":4.5,"fg":"rgb(255, 255, 255)","bg":"rgb(47,107,255)"},{"text":"复制","cls":"turn-hover-action","ratio":4.4,"fg":"rgb(107, 114, 128)","bg":"rgb(244,244,245)"}],"disabledSkipped":2}
+COLLECT-FAIL :: 对比度 · button/a/chip ≥4.5:1 · 亮色 · 全宽审阅 :: {"violations":[{"text":"待你验收","cls":"chip chip--attend","ratio":3.7,"fg":"rgb(194, 97, 12)","bg":"rgb(249,239,231)"}],"disabledSkipped":2}
+COLLECT-FAIL :: 对比度 · button/a/chip ≥4.5:1 · 暗色 · 线程 :: {"violations":[{"text":"全宽审阅","cls":"btn btn--verify","ratio":4.5,"fg":"rgb(255, 255, 255)","bg":"rgb(47,107,255)"}],"disabledSkipped":2}
+COLLECT-FAIL :: 视口 900 · 页头无裁切 · 全宽审阅 :: {"overflowX":0,"streamWidth":900,"headClipped":false,"topbarClipped":null}
+COLLECT-FAIL :: 视口 1280 · 页头无裁切 · 全宽审阅 :: {"overflowX":0,"streamWidth":1280,"headClipped":false,"topbarClipped":null}
+COLLECT-FAIL :: 视口 · 无 >200px 纵向死白 · 全宽审阅 1280 :: 276
+COLLECT-FAIL :: 视口 1440 · 页头无裁切 · 全宽审阅 :: {"overflowX":0,"streamWidth":1440,"headClipped":false,"topbarClipped":null}
+COLLECT-FAIL :: 视口 · 无 >200px 纵向死白 · 全宽审阅 1440 :: 277
+COLLECT-FAIL :: 视口 1920 · 页头无裁切 · 全宽审阅 :: {"overflowX":0,"streamWidth":1920,"headClipped":false,"topbarClipped":null}
+COLLECT-FAIL :: 视口 · 无 >200px 纵向死白 · 全宽审阅 1920 :: 298
+COLLECT-FAIL :: 移除 #18 · 输入框上沿细条提示在布局流内（非悬浮、不遮挡） :: null
+M4 E2E PASS · 139 assertions

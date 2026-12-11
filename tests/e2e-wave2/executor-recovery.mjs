@@ -61,13 +61,12 @@ async function waitForGlobalIdle(page) {
 }
 
 async function newChannel(page) {
-  const button = page.locator('.sidebar-action-btn', { hasText: '新建对话' });
-  await button.waitFor({ state: 'visible' });
+  // 07 §8.2 #19：侧栏常驻「新建对话」已移除；新建对话改走 ⌘N（与命令面板/收件箱同源）。
   await page.waitForFunction(() => {
-    const el = document.querySelector('.sidebar-action-btn');
-    return el instanceof HTMLButtonElement && !el.disabled;
+    const status = document.querySelector('.sidebar-health-trigger')?.textContent ?? '';
+    return !status.includes('加载');
   });
-  await button.click();
+  await page.keyboard.press('Control+n');
   await page.locator('#composer-input').waitFor({ state: 'visible' });
   await page.locator('#composer-mount button.capsule-btn').first().waitFor({ state: 'visible' });
 }
@@ -140,8 +139,14 @@ try {
   });
   await page.goto(`${d.baseUrl}/#token=${d.token}`, { waitUntil: 'domcontentloaded' });
   await page.locator('aside#left-sidebar').waitFor({ state: 'visible' });
-  const coldNewButton = page.locator('.sidebar-action-btn', { hasText: '新建对话' });
-  assert.equal(await coldNewButton.isDisabled(), true, 'New chat must be gated during initial loading');
+  // 07 §8.2 #19：侧栏常驻「新建对话」已移除（入口 = 收件箱头部 / ⌘N / 命令面板）；
+  // 冷启动竞态的断言改为：侧栏顶部是搜索入口，且不得弹出导入对话框。
+  assert.equal(
+    await page.locator('#left-sidebar .sidebar-action-btn', { hasText: '新建对话' }).count(),
+    0,
+    '侧栏不得再有常驻「新建对话」',
+  );
+  await page.locator('#btn-sidebar-search').waitFor({ state: 'visible', timeout: 10_000 });
   // M2 真首启（07 §4 S8）：加载完成后没有工作空间 → 首屏换成真首启（无侧栏 / 无仓库 / 无引擎数），
   // 且同样不得弹出导入对话框（冷启动竞态仍然被拦）。
   await page.locator('#first-run').waitFor({ state: 'visible', timeout: 20_000 });
@@ -160,10 +165,26 @@ try {
   // cold-start race at the moment the sidebar first appears.
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.locator('aside#left-sidebar').waitFor({ state: 'visible' });
-  const reloadedNewButton = page.locator('.sidebar-action-btn', { hasText: '新建对话' });
-  assert.equal(await reloadedNewButton.isDisabled(), true);
+  // 创建入口的冷启动门禁改由命令面板「新对话」项验证（07 §8.2 #19 + §5.7）。
+  const paletteNewThreadDisabled = async () => {
+    await page.keyboard.press('Control+k');
+    await page.locator('#cmd-palette').waitFor({ state: 'visible', timeout: 10_000 });
+    const disabled = await page.evaluate(() => {
+      const item = [...document.querySelectorAll('#cmd-palette .palette-item')].find(
+        (el) => el.querySelector('.palette-item__label')?.textContent === '新对话',
+      );
+      return item?.getAttribute('aria-disabled') ?? null;
+    });
+    await page.keyboard.press('Escape');
+    return disabled;
+  };
+  assert.equal(
+    await paletteNewThreadDisabled(),
+    'true',
+    '初始加载期「新建对话」必须被门禁（没有工作区）',
+  );
   await page.locator('#left-sidebar .ws-header').first().waitFor({ state: 'visible' });
-  assert.equal(await reloadedNewButton.isEnabled(), true);
+  assert.equal(await paletteNewThreadDisabled(), 'false');
   assert.equal(await page.locator('[role="dialog"][aria-modal="true"]').count(), 0);
   report.checks.push('cold-start new-chat race blocked');
 

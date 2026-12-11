@@ -343,7 +343,8 @@ describe('Phase 3 v4: Empty State Onboarding, Channel Lifecycle & Room Members',
       await dom.render(createElement(CenterStream));
       const initialText = dom.container.textContent ?? '';
       assert.match(initialText, /导入本地项目或目录/);
-      assert.match(initialText, /2 \/ 4 引擎就绪/);
+      // 07 §8.2 #20：主区空态的第二处引擎状态行已移除（侧栏引擎胶囊是唯一处）。
+      assert.equal(/引擎就绪/.test(initialText), false);
 
       const importBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
         b.textContent?.includes('导入本地项目或目录'),

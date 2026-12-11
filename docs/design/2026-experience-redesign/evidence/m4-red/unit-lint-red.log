@@ -1,0 +1,152 @@
+▶ M4 打磨 · 静态纪律 lint
+  ✖ 圆角：只有 4 个 token（--r-xs 6 / --r-sm 10 / --r-md 14 / --r-lg 20），裸 px 一律不允许 (3.1255ms)
+  ✔ 字阶：CSS 与内联样式都不得出现 <13px (31.3583ms)
+  ✖ 动效：循环动画只有在场脉冲；除脉冲外不得再有 @keyframes；入场用 @starting-style (1.967ms)
+  ✖ 动效：transition 只允许 opacity / transform / grid-template-rows（+ 着色过渡，见 C4） (1.2516ms)
+  ✖ 禁止渐变（07 §8.1：无紫渐变；铁律：禁止引入渐变） (1.4312ms)
+  ✔ 语法高亮用 token，不写裸 hex（07 §3.2） (1.2869ms)
+  ✔ 红线：零 font-smoothing / 零 emoji / 零 Tailwind / 零 Vite (31.7176ms)
+  ✖ 移除项已从源码消失（07 §8.2 #10 #17 #18 #20） (2.573ms)
+  ✔ 死代码守卫：DiffReviewPane 不得有生产 import（M0 F8 / M1 P3-9） (26.3542ms)
+✖ M4 打磨 · 静态纪律 lint (102.2414ms)
+ℹ tests 9
+ℹ suites 1
+ℹ pass 4
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 194.5209
+
+✖ failing tests:
+
+test at src\m4-polish-lint.test.ts:55:3
+✖ 圆角：只有 4 个 token（--r-xs 6 / --r-sm 10 / --r-md 14 / --r-lg 20），裸 px 一律不允许 (3.1255ms)
+  AssertionError [ERR_ASSERTION]: --r-xs 必须是 6px
+      at TestContext.<anonymous> (file:///D:/project/agent-delegate/packages/web/src/m4-polish-lint.test.ts:64:14)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1325:25)
+      at Test.start (node:internal/test_runner/test:1191:17)
+      at node:internal/test_runner/test:1792:71
+      at node:internal/per_context/primordials:466:82
+      at new Promise (<anonymous>)
+      at new SafePromise (node:internal/per_context/primordials:435:3)
+      at node:internal/per_context/primordials:466:9
+      at Array.map (<anonymous>) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: `\n\n:root {\n  color-scheme: light dark;\n  interpolate-size: allow-keywords;\n\n  \n  --bg-canvas-light: #FFFFFF;\n  --bg-canvas-dark: #0D0D0D;\n  --bg-sidebar-light: #F9F9F9;\n  --bg-sidebar-dark: #141414;\n  --bg-subtle-light: #F3F4F6;\n  --bg-subtle-dark: #1E1E1E;\n  --bg-hover-light: #EAEEF2;\n  --bg-hover-dark: #1D1D23;\n  --bg-active-light: #E5E9F0;\n  --bg-active-dark: #23232A;\n\n  --border-hairline-light: rgba(17, 24, 39, 0.09);\n  --border-hairline-dark: #232329;\n  --border-strong-light: rgba(17, 24, 39, 0.16);\n  --border-strong-dark: #34343D;\n\n  --text-primary-light: #111827;\n  --text-primary-dark: #F4F4F5;\n  --text-secondary-light: #4B5563;\n  --text-secondary-dark: #A1A1AA;\n  --text-muted-light: #6B7280;\n  --text-muted-dark: #8E8E95;\n\n  \n  --action-primary-bg-light: #111827;\n  --action-primary-bg-dark: #F4F4F5;\n  --action-primary-fg-light: #FFFFFF;\n  --action-primary-fg-dark: #09090B;\n  --action-primary-hover-light: #1F2937;\n  --action-primary-hover-dark: #E4E4E7;\n\n  \n  --accent-light: #2563EB;\n  --accent-dark: #3B82F6;\n  --accent-soft-light: rgba(37, 99, 235, 0.08);\n  --accent-soft-dark: rgba(59, 130, 246, 0.15);\n  --accent-border-light: rgba(37, 99, 235, 0.26);\n  --accent-border-dark: rgba(59, 130, 246, 0.36);\n\n  --user-bubble-bg-light: #F4F4F5;\n  --user-bubble-bg-dark: #212121;\n  --user-bubble-fg-light: #111827;\n  --user-bubble-fg-dark: #F3F4F6;\n\n  --code-pill-bg-light: rgba(15, 23, 42, 0.06);\n  --code-pill-bg-dark: rgba(255, 255, 255, 0.09);\n\n  --link-file-light: #0969DA;\n  --link-file-dark: #58A6FF;\n  --link-file-hover-light: #0550AE;\n  --link-file-hover-dark: #79C0FF;\n  --link-file-soft-light: rgba(9, 105, 218, 0.08);\n  --link-file-soft-dark: rgba(88, 166, 255, 0.14);\n\n  \n  --diff-add-bg-light: #ECFDF5;\n  --diff-add-bg-dark: #0D2818;\n  --diff-add-fg-light: #15803D;\n  --diff-add-fg-dark: #4ADE80;\n  --diff-del-bg-light: #FEF2F2;\n  --diff-del-bg-dark: #2D1215;\n  --diff-del-fg-light: #B91C1C;\n  --diff-del-fg-dark: #F87171;\n\n  --dot-ok-light: #15803D;\n  --dot-ok-dark: #4ADE80;\n  --dot-run-light: #2563EB;\n  --dot-run-dark: #60A5FA;\n  --dot-warn-light: #B45309;\n  --dot-warn-dark: #FBBF24;\n  --dot-err-light: #B91C1C;\n  --dot-err-dark: #F87171;\n\n  \n  --sig-verify-light: #2F6BFF;\n  --sig-verify-dark: #6E9BFF;\n  --sig-verify-solid: #2F6BFF; \n  --sig-verify-soft-light: rgba(47, 107, 255, 0.1);\n  --sig-verify-soft-dark: rgba(110, 155, 255, 0.16);\n  --sig-attend-light: #C2610C;\n  --sig-attend-dark: #F0A34B;\n  --sig-attend-soft-light: rgba(194, 97, 12, 0.1);\n  --sig-attend-soft-dark: rgba(240, 163, 75, 0.16);\n  --sig-add-light: #15803D;\n  --sig-add-dark: #4ADE80;\n  --sig-add-soft-light: rgba(21, 128, 61, 0.1);\n  --sig-add-soft-dark: rgba(74, 222, 128, 0.14);\n  --sig-del-light: #B42318;\n  --sig-del-dark: #F87171;\n  --sig-del-soft-light: rgba(180, 35, 24, 0.08);\n  --sig-del-soft-dark: rgba(248, 113, 113, 0.14);\n\n  \n  --tok-kw-light: #7C3AED;\n  --tok-kw-dark: #C084FC;\n  --tok-str-light: #15803D;\n  --tok-str-dark: #4ADE80;\n  --tok-num-light: #B45309;\n  --tok-num-dark: #FBBF24;\n  --tok-type-light: #0369A1;\n  --tok-type-dark: #38BDF8;\n  --tok-fn-light: #2563EB;\n  --tok-fn-dark: #60A5FA;\n  --tok-attr-light: #9A3412;\n  --tok-attr-dark: #FB923C;\n\n  --float-shadow-light: 0 16px 36px -12px rgba(15, 23, 42, 0.14);\n  --float-shadow-dark: 0 20px 44px -12px rgba(9, 9, 11, 0.56);\n\n  --scrollbar-thumb-light: #8A8E99;\n  --scrollbar-thumb-dark: #63636D;\n  --scrollbar-track-light: #F1F3F5;\n  --scrollbar-track-dark: #111114;\n\n  \n  --bg-canvas: var(--bg-canvas-light);\n  --bg-sidebar: var(--bg-sidebar-light);\n  --bg-subtle: var(--bg-subtle-light);\n  --bg-hover: var(--bg-hover-light);\n  --bg-active: var(--bg-active-light);\n  --bg-surface: var(--bg-canvas);\n  --bg-elevated: var(--bg-sidebar);\n  --bg-input: var(--bg-canvas);\n  --bg-code: var(--bg-sidebar);\n  --bg-overlay: rgba(9, 9, 11, 0.42);\n  --border-hairline: var(--border-hairline-light);\n  --border-strong: var(--border-strong-light);\n  --border-subtle: var(--border-hairline);\n  --border-default: var(--border-strong);\n  --text-primary: var(--text-primary-light);\n  --text-secondary: var(--text-secondary-light);\n  --text-muted: var(--text-muted-light);\n  --text-inverse: var(--action-primary-fg);\n  --action-primary-bg: var(--action-primary-bg-light);\n  --action-primary-fg: var(--action-primary-fg-light);\n  --action-primary-hover: var(--action-primary-hover-light);\n  --accent: var(--accent-light);\n  --accent-primary: var(--accent);\n  --accent-hover: var(--accent);\n  --accent-soft: var(--accent-soft-light);\n  --accent-border: var(--accent-border-light);\n  --user-bubble-bg: var(--user-bubble-bg-light);\n  --user-bubble-fg: var(--user-bubble-fg-light);\n  --code-pill-bg: var(--code-pill-bg-light);\n  --link-file: var(--link-file-light);\n  --link-file-hover: var(--link-file-hover-light);\n  --link-file-soft: var(--link-file-soft-light);\n  --diff-add-bg: var(--diff-add-bg-light);\n  --diff-add-fg: var(--diff-add-fg-light);\n  --diff-del-bg: var(--diff-del-bg-light);\n  --diff-del-fg: var(--diff-del-fg-light);\n  --dot-ok: var(--dot-ok-light);\n  --dot-run: var(--dot-run-light);\n  --dot-warn: var(--dot-warn-light);\n  --dot-err: var(--dot-err-light);\n  --status-success: var(--dot-ok);\n  --status-success-bg: var(--diff-add-bg);\n  --status-success-border: rgba(21, 128, 61, 0.25);\n  --status-warning: var(--dot-warn);\n  --status-warning-bg: rgba(180, 83, 9, 0.08);\n  --status-warning-border: rgba(180, 83, 9, 0.25);\n  --status-danger: var(--dot-err);\n  --status-danger-bg: var(--diff-del-bg);\n  --status-danger-border: rgba(185, 28, 28, 0.24);\n  --status-info: var(--accent);\n  --status-info-bg: var(--accent-soft);\n  --status-info-border: var(--accent-border);\n  --float-shadow: var(--float-shadow-light);\n  --shadow-lg: var(--float-shadow);\n  --scrollbar-thumb: var(--scrollbar-thumb-light);\n  --scrollbar-track: var(--scrollbar-track-light);\n\n  \n  --font-sans: "Segoe UI Variable Text", "Segoe UI Variable", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", "Inter", sans-serif;\n  --font-display: "Segoe UI Variable Display", "Segoe UI Variable", -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Microsoft YaHei UI", "Inter", sans-serif;\n  --font-mono: "Cascadia Mono", "SF Mono", "Consolas", "JetBrains Mono", "PingFang SC", "Microsoft YaHei UI", ui-monospace, monospace;\n\n  \n  --fs-heading: 17px;\n  --fs-body: 15px;\n  --fs-ui: 14px;\n  --fs-code: 13px;\n  --lh-body: 1.7;\n  --stream-max-w: 880px;\n\n  --text-xs: var(--fs-code);\n  --text-sm: var(--fs-code);\n  --text-base: var(--fs-ui);\n  --text-md: var(--fs-body);\n  --text-lg: var(--fs-heading);\n\n  --space-1: 4px;\n  --space-2: 8px;\n  --space-3: 12px;\n  --space-4: 16px;\n  --space-5: 20px;\n  --space-6: 24px;\n\n  --ease-studio: cubic-bezier(0.22, 1, 0.36, 1);\n  --radius-sm: 6px;\n  --radius-md: 10px;\n  --radius-lg: 12px;\n  --radius-bubble: 14px;\n\n  --topbar-h: 44px;\n  --sidebar-w: 260px;\n  --diffpane-w: 460px;\n  --z-popover: 45;\n  --z-modal: 50;\n  --z-drawer: 60;\n}\n\n@media (prefers-color-scheme: dark) {\n  :root:not([data-theme='light']) {\n    --bg-canvas: var(--bg-canvas-dark);\n    --bg-sidebar: var(--bg-sidebar-dark);\n    --bg-subtle: var(--bg-subtle-dark);\n    --bg-hover: var(--bg-hover-dark);\n    --bg-active: var(--bg-active-dark);\n    --border-hairline: var(--border-hairline-dark);\n    --border-strong: var(--border-strong-dark);\n    --text-primary: var(--text-primary-dark);\n    --text-secondary: var(--text-secondary-dark);\n    --text-muted: var(--text-muted-dark);\n    --action-primary-bg: var(--action-primary-bg-dark);\n    --action-primary-fg: var(--action-primary-fg-dark);\n    --action-primary-hover: var(--action-primary-hover-dark);\n    --accent: var(--accent-dark);\n    --accent-soft: var(--accent-soft-dark);\n    --accent-border: var(--accent-border-dark);\n    --user-bubble-bg: var(--user-bubble-bg-dark);\n    --user-bubble-fg: var(--user-bubble-fg-dark);\n    --code-pill-bg: var(--code-pill-bg-dark);\n    --link-file: var(--link-file-dark);\n    --link-file-hover: var(--link-file-hover-dark);\n    --link-file-soft: var(--link-file-soft-dark);\n    --diff-add-bg: var(--diff-add-bg-dark);\n    --diff-add-fg: var(--diff-add-fg-dark);\n    --diff-del-bg: var(--diff-del-bg-dark);\n    --diff-del-fg: var(--diff-del-fg-dark);\n    --dot-ok: var(--dot-ok-dark);\n    --dot-run: var(--dot-run-dark);\n    --dot-warn: var(--dot-warn-dark);\n    --dot-err: var(--dot-err-dark);\n    --float-shadow: var(--float-shadow-dark);\n    --scrollbar-thumb: var(--scrollbar-thumb-dark);\n    --scrollbar-track: var(--scrollbar-track-dark);\n  }\n}\n\n:root[data-theme='dark'] {\n  color-scheme: dark;\n  --bg-canvas: var(--bg-canvas-dark);\n  --bg-sidebar: var(--bg-sidebar-dark);\n  --bg-subtle: var(--bg-subtle-dark);\n  --bg-hover: var(--bg-hover-dark);\n  --bg-active: var(--bg-active-dark);\n  --border-hairline: var(--border-hairline-dark);\n  --border-strong: var(--border-strong-dark);\n  --text-primary: var(--text-primary-dark);\n  --text-secondary: var(--text-secondary-dark);\n  --text-muted: var(--text-muted-dark);\n  --action-primary-bg: var(--action-primary-bg-dark);\n  --action-primary-fg: var(--action-primary-fg-dark);\n  --action-primary-hover: var(--action-primary-hover-dark);\n  --accent: var(--accent-dark);\n  --accent-soft: var(--accent-soft-dark);\n  --accent-border: var(--accent-border-dark);\n  --user-bubble-bg: var(--user-bubble-bg-dark);\n  --user-bubble-fg: var(--user-bubble-fg-dark);\n  --code-pill-bg: var(--code-pill-bg-dark);\n  --link-file: var(--link-file-dark);\n  --link-file-hover: var(--link-file-hover-dark);\n  --link-file-soft: var(--link-file-soft-dark);\n  --diff-add-bg: var(--diff-add-bg-dark);\n  --diff-add-fg: var(--diff-add-fg-dark);\n  --diff-del-bg: var(--diff-del-bg-dark);\n  --diff-del-fg: var(--diff-del-fg-dark);\n  --dot-ok: var(--dot-ok-dark);\n  --dot-run: var(--dot-run-dark);\n  --dot-warn: var(--dot-warn-dark);\n  --dot-err: var(--dot-err-dark);\n  --float-shadow: var(--float-shadow-dark);\n  --scrollbar-thumb: var(--scrollbar-thumb-dark);\n  --scrollbar-track: var`... 7997 more characters,
+    expected: /--r-xs:\s*6px\s*;/,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at src\m4-polish-lint.test.ts:112:3
+✖ 动效：循环动画只有在场脉冲；除脉冲外不得再有 @keyframes；入场用 @starting-style (1.967ms)
+  AssertionError [ERR_ASSERTION]: 除在场脉冲外不得再有 @keyframes（入场一律 @starting-style）：components.css:dot-pulse | inbox.css:presence-pulse | review.css:review-enter | workbench.css:shimmer-slide
+  + actual - expected
+  
+  + [
+  +   'review.css:review-enter',
+  +   'workbench.css:shimmer-slide'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///D:/project/agent-delegate/packages/web/src/m4-polish-lint.test.ts:134:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1325:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:911:18)
+      at Test.postRun (node:internal/test_runner/test:1465:19)
+      at Test.run (node:internal/test_runner/test:1390:12)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:911:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'review.css:review-enter', 'workbench.css:shimmer-slide' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at src\m4-polish-lint.test.ts:144:3
+✖ 动效：transition 只允许 opacity / transform / grid-template-rows（+ 着色过渡，见 C4） (1.2516ms)
+  AssertionError [ERR_ASSERTION]: transition 违规属性：workbench.css: rotate | workbench.css: width
+  + actual - expected
+  
+  + [
+  +   'workbench.css: rotate',
+  +   'workbench.css: width'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///D:/project/agent-delegate/packages/web/src/m4-polish-lint.test.ts:158:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1325:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:911:18)
+      at Test.postRun (node:internal/test_runner/test:1465:19)
+      at Test.run (node:internal/test_runner/test:1390:12)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:911:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'workbench.css: rotate', 'workbench.css: width' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at src\m4-polish-lint.test.ts:161:3
+✖ 禁止渐变（07 §8.1：无紫渐变；铁律：禁止引入渐变） (1.4312ms)
+  AssertionError [ERR_ASSERTION]: 渐变违规：workbench.css
+  + actual - expected
+  
+  + [
+  +   'workbench.css'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///D:/project/agent-delegate/packages/web/src/m4-polish-lint.test.ts:168:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1325:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:911:18)
+      at Test.postRun (node:internal/test_runner/test:1465:19)
+      at Test.run (node:internal/test_runner/test:1390:12)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:911:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'workbench.css' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at src\m4-polish-lint.test.ts:208:3
+✖ 移除项已从源码消失（07 §8.2 #10 #17 #18 #20） (2.573ms)
+  AssertionError [ERR_ASSERTION]: 移除项残留：workbench.css: 回到底部按钮样式 | workbench.css: shimmer 循环动画 | workbench.css: v4 徽标样式 | Topbar.tsx: v4 徽标 | Topbar.tsx: 主题切换占顶栏（应移到设置·通用） | EnginesView.tsx: 运行态总览裸指标行（§8.2 #17 / A12） | EnginesView.tsx: WebSocket 裸指标（§8.2 #17 / A12） | EmptyThreadStarter.tsx: 第二处引擎状态行（§8.2 #20） | CenterEditorialStream.tsx: 悬浮回到底部（§8.2 #18）
+  + actual - expected
+  
+  + [
+  +   'workbench.css: 回到底部按钮样式',
+  +   'workbench.css: shimmer 循环动画',
+  +   'workbench.css: v4 徽标样式',
+  +   'Topbar.tsx: v4 徽标',
+  +   'Topbar.tsx: 主题切换占顶栏（应移到设置·通用）',
+  +   'EnginesView.tsx: 运行态总览裸指标行（§8.2 #17 / A12）',
+  +   'EnginesView.tsx: WebSocket 裸指标（§8.2 #17 / A12）',
+  +   'EmptyThreadStarter.tsx: 第二处引擎状态行（§8.2 #20）',
+  +   'CenterEditorialStream.tsx: 悬浮回到底部（§8.2 #18）'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///D:/project/agent-delegate/packages/web/src/m4-polish-lint.test.ts:225:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1325:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:911:18)
+      at Test.postRun (node:internal/test_runner/test:1465:19)
+      at Test.run (node:internal/test_runner/test:1390:12)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:911:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'workbench.css: 回到底部按钮样式', 'workbench.css: shimmer 循环动画', 'workbench.css: v4 徽标样式', 'Topbar.tsx: v4 徽标', 'Topbar.tsx: 主题切换占顶栏（应移到设置·通用）', 'EnginesView.tsx: 运行态总览裸指标行（§8.2 #17 / A12）', 'EnginesView.tsx: WebSocket 裸指标（§8.2 #17 / A12）', 'EmptyThreadStarter.tsx: 第二处引擎状态行（§8.2 #20）', 'CenterEditorialStream.tsx: 悬浮回到底部（§8.2 #18）' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

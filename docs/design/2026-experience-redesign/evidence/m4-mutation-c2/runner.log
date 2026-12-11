@@ -1,0 +1,5 @@
+COLLECT-FAIL :: 视口 900 · 圆桌理由可完整阅读（不截断 / 不 nowrap） :: {"text":"理由：你点名了Security Reviewer，Security Reviewer此后还没有发言","fits":false,"clipped":true}
+COLLECT-FAIL :: 视口 1280 · 圆桌理由可完整阅读（不截断 / 不 nowrap） :: {"text":"理由：你点名了Security Reviewer，Security Reviewer此后还没有发言","fits":true,"clipped":true}
+COLLECT-FAIL :: 视口 1440 · 圆桌理由可完整阅读（不截断 / 不 nowrap） :: {"text":"理由：你点名了Security Reviewer，Security Reviewer此后还没有发言","fits":true,"clipped":true}
+COLLECT-FAIL :: 视口 1920 · 圆桌理由可完整阅读（不截断 / 不 nowrap） :: {"text":"理由：你点名了Security Reviewer，Security Reviewer此后还没有发言","fits":true,"clipped":true}
+M4 E2E PASS · 195 assertions

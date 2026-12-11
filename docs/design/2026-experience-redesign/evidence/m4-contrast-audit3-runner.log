@@ -1,0 +1,5 @@
+COLLECT-FAIL :: 对比度 · button/a/chip ≥4.5:1 · 亮色 · 线程 :: {"violations":[{"text":"待你验收","cls":"chip chip--attend","ratio":3.7,"fg":"rgb(194, 97, 12)","bg":"rgb(249,239,231)"},{"text":"全宽审阅","cls":"btn btn--verify","ratio":4.5,"fg":"rgb(255, 255, 255)","bg":"rgb(47,107,255)"}],"disabledSkipped":2}
+COLLECT-FAIL :: 对比度 · button/a/chip ≥4.5:1 · 亮色 · 全宽审阅 :: {"violations":[{"text":"待你验收","cls":"chip chip--attend","ratio":3.7,"fg":"rgb(194, 97, 12)","bg":"rgb(249,239,231)"}],"disabledSkipped":2}
+COLLECT-FAIL :: 对比度 · button/a/chip ≥4.5:1 · 暗色 · 线程 :: {"violations":[{"text":"全宽审阅","cls":"btn btn--verify","ratio":4.5,"fg":"rgb(255, 255, 255)","bg":"rgb(47,107,255)"}],"disabledSkipped":2}
+COLLECT-FAIL :: 移除 #18 · 输入框上沿细条提示在布局流内（非悬浮、不遮挡） :: {"text":"上面还有内容回到底部","height":28,"position":"static","hintRect":{"top":390,"bottom":418},"composerRect":{"top":384,"bottom":520},"aboveComposer":false,"parentChain":["DIV.stream-scroll-wrap","MAIN.center-pane center-stream","SECTION.view-panel","MAIN.main-stage","DIV.app-body"]}
+M4 E2E PASS · 140 assertions

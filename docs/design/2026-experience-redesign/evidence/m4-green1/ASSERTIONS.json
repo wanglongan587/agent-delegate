@@ -1,0 +1,187 @@
+[
+  {
+    "name": "前置 · 计划到达待你验收（真实后端状态）",
+    "ok": true,
+    "detail": "ready_to_merge"
+  },
+  {
+    "name": "⑤ 视口 900 · 打开待验收线程不滚动即见交付卡主按钮",
+    "ok": true,
+    "detail": "{\"top\":243,\"bottom\":275,\"vh\":900,\"visible\":true}"
+  },
+  {
+    "name": "视口 900 · 无横向溢出 · 待验收线程",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":900,\"headClipped\":false,\"topbarClipped\":false}"
+  },
+  {
+    "name": "视口 900 · 页头无裁切 · 待验收线程",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":900,\"headClipped\":false,\"topbarClipped\":false}"
+  },
+  {
+    "name": "视口 900 · 正文列 ≥560px · 待验收线程",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":900,\"headClipped\":false,\"topbarClipped\":false}"
+  },
+  {
+    "name": "视口 · 无竖排文字 · 待验收线程 900",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "视口 · 无 >200px 纵向死白 · 待验收线程 900",
+    "ok": true,
+    "detail": "34"
+  },
+  {
+    "name": "字阶 · ≥13px · 待验收线程 900",
+    "ok": true,
+    "detail": "{\"smallest\":13,\"worst\":\"chip chip--attend:待你验收\"}"
+  },
+  {
+    "name": "⑤ 视口 1280 · 打开待验收线程不滚动即见交付卡主按钮",
+    "ok": true,
+    "detail": "{\"top\":243,\"bottom\":275,\"vh\":900,\"visible\":true}"
+  },
+  {
+    "name": "视口 1280 · 无横向溢出 · 待验收线程",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":1048,\"headClipped\":false,\"topbarClipped\":false}"
+  },
+  {
+    "name": "视口 1280 · 页头无裁切 · 待验收线程",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":1048,\"headClipped\":false,\"topbarClipped\":false}"
+  },
+  {
+    "name": "视口 1280 · 正文列 ≥560px · 待验收线程",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":1048,\"headClipped\":false,\"topbarClipped\":false}"
+  },
+  {
+    "name": "视口 · 无竖排文字 · 待验收线程 1280",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "视口 · 无 >200px 纵向死白 · 待验收线程 1280",
+    "ok": true,
+    "detail": "34"
+  },
+  {
+    "name": "字阶 · ≥13px · 待验收线程 1280",
+    "ok": true,
+    "detail": "{\"smallest\":13,\"worst\":\"chip chip--attend:待你验收\"}"
+  },
+  {
+    "name": "⑤ 视口 1440 · 打开待验收线程不滚动即见交付卡主按钮",
+    "ok": true,
+    "detail": "{\"top\":243,\"bottom\":275,\"vh\":900,\"visible\":true}"
+  },
+  {
+    "name": "视口 1440 · 无横向溢出 · 待验收线程",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":1180,\"headClipped\":false,\"topbarClipped\":false}"
+  },
+  {
+    "name": "视口 1440 · 页头无裁切 · 待验收线程",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":1180,\"headClipped\":false,\"topbarClipped\":false}"
+  },
+  {
+    "name": "视口 1440 · 正文列 ≥560px · 待验收线程",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":1180,\"headClipped\":false,\"topbarClipped\":false}"
+  },
+  {
+    "name": "视口 · 无竖排文字 · 待验收线程 1440",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "视口 · 无 >200px 纵向死白 · 待验收线程 1440",
+    "ok": true,
+    "detail": "34"
+  },
+  {
+    "name": "字阶 · ≥13px · 待验收线程 1440",
+    "ok": true,
+    "detail": "{\"smallest\":13,\"worst\":\"chip chip--attend:待你验收\"}"
+  },
+  {
+    "name": "⑤ 视口 1920 · 打开待验收线程不滚动即见交付卡主按钮",
+    "ok": true,
+    "detail": "{\"top\":243,\"bottom\":275,\"vh\":900,\"visible\":true}"
+  },
+  {
+    "name": "视口 1920 · 无横向溢出 · 待验收线程",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":1660,\"headClipped\":false,\"topbarClipped\":false}"
+  },
+  {
+    "name": "视口 1920 · 页头无裁切 · 待验收线程",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":1660,\"headClipped\":false,\"topbarClipped\":false}"
+  },
+  {
+    "name": "视口 1920 · 正文列 ≥560px · 待验收线程",
+    "ok": true,
+    "detail": "{\"overflowX\":0,\"streamWidth\":1660,\"headClipped\":false,\"topbarClipped\":false}"
+  },
+  {
+    "name": "视口 · 无竖排文字 · 待验收线程 1920",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "视口 · 无 >200px 纵向死白 · 待验收线程 1920",
+    "ok": true,
+    "detail": "34"
+  },
+  {
+    "name": "字阶 · ≥13px · 待验收线程 1920",
+    "ok": true,
+    "detail": "{\"smallest\":13,\"worst\":\"chip chip--attend:待你验收\"}"
+  },
+  {
+    "name": "命令面板 · ⌘K 打开（dialog + aria-modal + 输入框聚焦）",
+    "ok": true,
+    "detail": "{\"role\":\"dialog\",\"modal\":\"true\",\"label\":\"命令面板\",\"focused\":\"cmd-palette-input\",\"groups\":[\"动作\",\"线程\",\"圆桌\",\"文件\",\"角色\"],\"items\":[{\"label\":\"新对话\",\"disabled\":false,\"active\":true},{\"label\":\"新圆桌\",\"disabled\":false,\"active\":false},{\"label\":\"打开证据台\",\"disabled\":false,\"active\":false},{\"label\":\"全宽审阅\",\"disabled\":false,\"active\":false},{\"label\":\"系统日志\",\"disabled\":false,\"active\":false},{\"label\":\"切换主题\",\"disabled\":false,\"a"
+  },
+  {
+    "name": "命令面板 · 分组渲染（动作/线程/圆桌/文件/角色）",
+    "ok": true,
+    "detail": "动作,线程,圆桌,文件,角色"
+  },
+  {
+    "name": "命令面板 · 有计划线程里「全宽审阅」可用",
+    "ok": true,
+    "detail": "[{\"label\":\"新对话\",\"disabled\":false,\"active\":true},{\"label\":\"新圆桌\",\"disabled\":false,\"active\":false},{\"label\":\"打开证据台\",\"disabled\":false,\"active\":false},{\"label\":\"全宽审阅\",\"disabled\":false,\"active\":false},{\"label\":\"系统日志\",\"disabled\":false,\"active\":false},{\"label\":\"切换主题\",\"disabled\":false,\"active\":false},{\"label\":\"归一化重构\",\"disabled\":false,\"active\":false},{\"label\":\"只读探查线程\",\"disabled\":false,\"active\":false},{\"label\":\"长跑线程\",\"disabled\":false,\"active\":false},{\"label\":\"架构红蓝评审\",\"disabled\":false,\"active\":false},{\"label\":\"src/a.ts\",\"disabled\":false,\"active\":false},{\"label\":\"src/b.ts\",\"disabled\":false,\"active\":false}]"
+  },
+  {
+    "name": "命令面板 · 初始高亮项存在",
+    "ok": true,
+    "detail": "[{\"label\":\"新对话\",\"disabled\":false,\"active\":true},{\"label\":\"新圆桌\",\"disabled\":false,\"active\":false},{\"label\":\"打开证据台\",\"disabled\":false,\"active\":false},{\"label\":\"全宽审阅\",\"disabled\":false,\"active\":false}]"
+  },
+  {
+    "name": "命令面板 · ↓ 移动高亮",
+    "ok": true,
+    "detail": "新对话 -> 新圆桌"
+  },
+  {
+    "name": "命令面板 · ↑ 回到上一项",
+    "ok": true,
+    "detail": "新圆桌 -> 新对话"
+  },
+  {
+    "name": "命令面板 · Home/End 可达首末项",
+    "ok": true,
+    "detail": "Security Reviewer · Claude Code / 新对话"
+  },
+  {
+    "name": "命令面板 · 搜索按关键词过滤",
+    "ok": false,
+    "detail": "[]"
+  }
+]

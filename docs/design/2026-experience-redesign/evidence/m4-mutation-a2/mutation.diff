@@ -1,0 +1,9 @@
+--- a/packages/web/src/client/styles/review.css
++++ b/packages/web/src/client/styles/review.css
+@@ 变异 a：加回 overflow:hidden（全宽审阅代码行容器）
++
+/* MUTATION A：故意加回 overflow:hidden（代码行会被裁切而不是横向滚动） */
+.review-diff .review-diff-scroll {
+  overflow: hidden;
+}
+
