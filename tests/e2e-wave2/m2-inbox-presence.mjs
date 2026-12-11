@@ -472,7 +472,17 @@ async function main() {
       `${deliveryText.slice(0, 200)} :: expected +${expectedAdd} −${expectedDel}`,
     );
     check('交付卡 · 子任务完成度 + 验证上屏', /子任务/.test(deliveryText) && /验证/.test(deliveryText), deliveryText.slice(0, 300));
-    check('交付卡 · 「本次共叫你 N 次」是真实计数', /本次共叫你 \d+ 次/.test(deliveryText), deliveryText.slice(0, 300));
+    // 「本次共叫你 N 次」必须是真实计数：批准 1 + 该计划子任务的权限请求数 + 本次验收 1
+    const allPerms = (await apiJson('GET', '/api/permissions')).requests;
+    const planSubtaskIds = new Set((await apiJson('GET', `/api/plans/${plan1.id}`)).subtasks.map((s) => s.id));
+    const permCallsForPlan = allPerms.filter((p) => p.subtaskId !== null && planSubtaskIds.has(p.subtaskId)).length;
+    const expectedCalled = 1 + permCallsForPlan + 1;
+    const calledMatch = /本次共叫你 (\d+) 次/.exec(deliveryText);
+    check(
+      '交付卡 · 「本次共叫你 N 次」是真实计数（值也对）',
+      calledMatch !== null && Number(calledMatch[1]) === expectedCalled,
+      `${calledMatch?.[1] ?? 'none'} vs expected ${expectedCalled}`,
+    );
     const mergeBtn = deliveryCard.locator('[data-act="delivery-merge"]');
     check('交付卡 · 合入恒 disabled', await mergeBtn.isDisabled());
     check('交付卡 · 写明「合入必须进全宽审阅」', /合入必须进全宽审阅/.test(deliveryText), deliveryText.slice(0, 300));
@@ -490,6 +500,22 @@ async function main() {
       '收件箱 · 交付卡能进全宽审阅',
       reviewOpened,
       await page.evaluate(() => (document.body.innerText ?? '').replace(/\s+/g, ' ').slice(0, 200)),
+    );
+    // 数字同源（07 §11.1 #6）：全宽审阅必须显示与收件箱卡同一组 +N −M（等加载完成再断言，不拍加载态）
+    await page.waitForFunction(
+      (expected) => {
+        const el = document.querySelector('#review-totals');
+        const text = el?.textContent ?? '';
+        return text.includes(`+${expected.add}`) && text.includes(`-${expected.del}`);
+      },
+      { add: expectedAdd, del: expectedDel },
+      { timeout: 25_000 },
+    );
+    const reviewTotalsText = await page.locator('#review-totals').innerText();
+    check(
+      '数字同源 · 全宽审阅与收件箱卡同一组 +N −M',
+      reviewTotalsText.includes(`+${expectedAdd}`) && reviewTotalsText.includes(`-${expectedDel}`),
+      `${reviewTotalsText} vs +${expectedAdd} -${expectedDel}`,
     );
     await page.screenshot({ path: path.join(OUT, '06-review-from-inbox.png') });
     await page.keyboard.press('Escape');
@@ -704,6 +730,8 @@ async function main() {
         const view = document.querySelector('#inbox-view');
         const stage = document.querySelector('.main-stage');
         const cardsEls = [...document.querySelectorAll('#inbox-view .inbox-card')];
+        const rowEls = [...document.querySelectorAll('#inbox-running .run-row')];
+        const briefEl = document.querySelector('#inbox-brief');
         const vertical = cardsEls.some((el) => {
           const style = getComputedStyle(el);
           return style.writingMode.includes('vertical');
@@ -713,6 +741,8 @@ async function main() {
           viewWidth: view?.getBoundingClientRect().width ?? 0,
           stageWidth: stage?.getBoundingClientRect().width ?? 0,
           cardClipped: cardsEls.some((el) => el.scrollWidth > el.clientWidth + 1),
+          rowClipped: rowEls.some((el) => el.scrollWidth > el.clientWidth + 1),
+          briefClipped: briefEl !== null && briefEl.scrollWidth > briefEl.clientWidth + 1,
           vertical,
           headClipped: (() => {
             const head = document.querySelector('#inbox-view .inbox-head');
@@ -721,7 +751,11 @@ async function main() {
         };
       });
       check(`视口 ${w} · 无横向溢出`, geo.docOverflow <= 0, JSON.stringify(geo));
-      check(`视口 ${w} · 卡与页头不裁切`, !geo.cardClipped && !geo.headClipped, JSON.stringify(geo));
+      check(
+        `视口 ${w} · 卡 / 正在跑条 / 简报 / 页头不裁切`,
+        !geo.cardClipped && !geo.rowClipped && !geo.briefClipped && !geo.headClipped,
+        JSON.stringify(geo),
+      );
       check(`视口 ${w} · 无竖排`, !geo.vertical, JSON.stringify(geo));
       if (w >= 1280) {
         check(`视口 ${w} · 正文列 ≥560px`, geo.viewWidth >= 560, JSON.stringify(geo));

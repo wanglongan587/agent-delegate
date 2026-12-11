@@ -172,7 +172,10 @@ async function main() {
     });
 
     await page.goto(`http://127.0.0.1:${d.port}/#token=${d.token}`, { waitUntil: 'domcontentloaded' });
-    await page.getByRole('button', { name: /导入本地项目或目录/ }).first().click();
+    // M2 真首启（07 §4 S8）：全新守护进程先显示真首启（无侧栏），导入改走首启粘贴路径。
+    // 后续 input.mono + submit 选择器与原导入对话框同构，无需改动。
+    await page.locator('#first-run').waitFor({ timeout: 20_000 });
+    await page.locator('#btn-firstrun-paste').click();
     await page.locator('input.mono').first().fill(repo.repoDir);
     await page.locator('button[type="submit"], .modal button.btn--primary').first().click();
     await page.waitForTimeout(1500);

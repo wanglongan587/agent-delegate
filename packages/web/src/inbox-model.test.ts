@@ -690,3 +690,82 @@ describe('简报（离开 ≥30 分钟且期间有产出）', () => {
     assert.equal(deriveBrief({ now: NOW, awaySince: isoMinus(120), model: idle }), null);
   });
 });
+
+describe('独立复核修复（P2-2 / P2-4 / P3-1）', () => {
+  const runningPlan = makePlan({ status: 'running', approvedAt: isoMinus(60) });
+  const failedSubtask = makeSubtask({ status: 'failed', assigneeRosterId: 'agent_pi' });
+
+  it('越界卡：续跑成功后不再声称「已判失败 / 未合入」', () => {
+    const retried = makeDetail(
+      runningPlan,
+      [{ ...failedSubtask, status: 'merged' }],
+      [
+        makeRun({ id: 'run_old', adapterId: 'pi', status: 'failed', outOfScopePaths: ['src/session.ts'], startedAt: isoMinus(60), finishedAt: isoMinus(55) }),
+        makeRun({ id: 'run_new', adapterId: 'pi', status: 'completed', startedAt: isoMinus(30), finishedAt: isoMinus(25) }),
+      ],
+    );
+    const model = deriveInbox(baseInput({ plans: [runningPlan], planDetails: { plan_1: retried } }));
+    assert.equal(model.cards.filter((c) => c.kind === 'escape').length, 0);
+  });
+
+  it('越界卡：子任务已被取消时不上卡（不写与事实不符的失败结论）', () => {
+    const cancelled = makeDetail(runningPlan, [{ ...failedSubtask, status: 'cancelled' }], [
+      makeRun({ adapterId: 'pi', status: 'failed', outOfScopePaths: ['src/session.ts'] }),
+    ]);
+    const model = deriveInbox(baseInput({ plans: [runningPlan], planDetails: { plan_1: cancelled } }));
+    assert.equal(model.cards.filter((c) => c.kind === 'escape').length, 0);
+  });
+
+  it('越界卡：仍是最新一次 run 且子任务仍失败时照常上卡', () => {
+    const stillFailed = makeDetail(runningPlan, [failedSubtask], [
+      makeRun({ adapterId: 'pi', status: 'failed', outOfScopePaths: ['src/session.ts'] }),
+    ]);
+    const model = deriveInbox(baseInput({ plans: [runningPlan], planDetails: { plan_1: stillFailed } }));
+    assert.equal(model.cards.filter((c) => c.kind === 'escape').length, 1);
+  });
+
+  it('交付卡：没跑过验证命令时不写「验证通过」', () => {
+    const plan = makePlan({ status: 'ready_to_merge', approvedAt: isoMinus(60) });
+    const detail = makeDetail(plan, [makeSubtask({ status: 'merged' })], [makeRun({ verifyExitCode: null })]);
+    const model = deriveInbox(
+      baseInput({
+        plans: [plan],
+        planDetails: { plan_1: detail },
+        diffFilesByPlanId: { plan_1: [makeFile('src/a.ts', 1, 0)] },
+        reviewByPlanId: { plan_1: makeReview() },
+      }),
+    );
+    const card = model.cards.find((c) => c.kind === 'delivery');
+    assert.ok(card && card.kind === 'delivery');
+    assert.equal(card.verifyLabel, '尚未运行验证命令');
+  });
+
+  it('权限卡：工作区内绝对路径可还原为仓库相对路径 → 给出派生原因', () => {
+    const detail = makeDetail(runningPlan, [makeSubtask()], []);
+    const model = deriveInbox(
+      baseInput({
+        repoPathByWorkspaceId: { ws_1: 'D:\\repo\\project' },
+        plans: [runningPlan],
+        planDetails: { plan_1: detail },
+        permissions: [makePerm({ targetPaths: ['D:\\repo\\project\\src\\other.ts'] })],
+      }),
+    );
+    const card = model.cards.find((c) => c.kind === 'permission');
+    assert.ok(card && card.kind === 'permission');
+    assert.equal(card.blockedReason, '目标路径不在本子任务的允许路径内');
+  });
+
+  it('权限卡：绝对路径且无法还原为仓库相对路径 → 不下结论', () => {
+    const detail = makeDetail(runningPlan, [makeSubtask()], []);
+    const model = deriveInbox(
+      baseInput({
+        plans: [runningPlan],
+        planDetails: { plan_1: detail },
+        permissions: [makePerm({ targetPaths: ['/etc/passwd'] })],
+      }),
+    );
+    const card = model.cards.find((c) => c.kind === 'permission');
+    assert.ok(card && card.kind === 'permission');
+    assert.equal(card.blockedReason, null);
+  });
+});

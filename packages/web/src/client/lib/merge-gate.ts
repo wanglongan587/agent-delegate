@@ -166,3 +166,21 @@ export function countVerifyFailures(
   }
   return count;
 }
+
+/** 验证摘要（交付卡 / 收件箱交付卡同源）：没跑过验证就不写「验证通过」。 */
+export function verifySummaryLabel(
+  subtasks: readonly { id: string; status: string }[],
+  runs: readonly { subtaskId: string; verifyExitCode: number | null; startedAt: string }[],
+): string {
+  const failed = countVerifyFailures(subtasks, runs);
+  if (failed > 0) {
+    return `${failed} 个子任务验证失败`;
+  }
+  if (subtasks.length === 0) {
+    return '无验证命令';
+  }
+  const verified = subtasks.some((st) =>
+    runs.some((r) => r.subtaskId === st.id && r.verifyExitCode !== null),
+  );
+  return verified ? '验证通过' : '尚未运行验证命令';
+}

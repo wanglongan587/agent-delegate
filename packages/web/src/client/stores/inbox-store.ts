@@ -32,9 +32,11 @@ import { useChatStore } from './chat-store.js';
 import { usePlanStore } from './plan-store.js';
 import { useReviewStore } from './review-store.js';
 
-const EVENTS_TAIL_WINDOW = 2000;
+const EVENTS_TAIL_WINDOW = 5000;
 const MAX_RUN_PROBES = 12;
 const REFRESH_DEBOUNCE_MS = 1200;
+const EMPTY_DIFF_RETRY_ATTEMPTS = 5;
+const EMPTY_DIFF_RETRY_MS = 400;
 const LAST_ACTIVE_KEY = 'ad:last-active-at';
 const DISMISSED_KEY = 'ad:inbox-dismissed';
 const AWAY_MINUTES_FOR_LANDING = 30;
@@ -59,6 +61,7 @@ const DETAIL_WORTHY_STATUSES: ReadonlySet<string> = new Set([
 interface RawInputs {
   readonly now: string;
   readonly workspaces: readonly { readonly id: string; readonly name: string; readonly kind: string }[];
+  readonly repoPathByWorkspaceId: Readonly<Record<string, string | null>>;
   readonly channels: readonly Channel[];
   readonly plans: readonly ExecutionPlan[];
   readonly planDetails: Readonly<Record<string, PlanDetailResponse>>;
@@ -267,17 +270,24 @@ async function loadRawInputs(api: ApiClient): Promise<RawInputs> {
   const deliverablePlans = plans.filter((p) => p.status === 'ready_to_merge');
   await Promise.all(
     deliverablePlans.map(async (plan) => {
-      const [review, diff] = await Promise.all([
-        api.getPlanReviewState(plan.id).catch(() => null),
-        api.getPlanDiff(plan.id).catch(() => null),
-      ]);
+      const review = await api.getPlanReviewState(plan.id).catch(() => null);
       if (review !== null) {
         reviewByPlanId[plan.id] = review;
       }
-      if (diff !== null) {
-        const kind = (workspaceKindById.get(plan.workspaceId) ?? 'git') as WorkspaceKind;
-        const parsed = parsePlanDiffToScopedDiff(plan.workspaceId, kind, 'all_plan', diff);
-        diffFilesByPlanId[plan.id] = parsed.files;
+      const kind = (workspaceKindById.get(plan.workspaceId) ?? 'git') as WorkspaceKind;
+      const loadDiff = async (): Promise<readonly DiffFileEntry[] | null> => {
+        const diff = await api.getPlanDiff(plan.id).catch(() => null);
+        return diff === null ? null : parsePlanDiffToScopedDiff(plan.workspaceId, kind, 'all_plan', diff).files;
+      };
+      let files = await loadDiff();
+      // M1 复核 P2：待验收计划的集成工作树 HEAD 可能短暂落后 ref（子任务合入用 update-ref），
+      // diff 会瞬时为空；收件箱与交付卡同源，必须做同样的有界重试，否则会闪现 +0 −0 假数字。
+      for (let attempt = 0; attempt < EMPTY_DIFF_RETRY_ATTEMPTS && (files === null || files.length === 0); attempt += 1) {
+        await new Promise((r) => setTimeout(r, EMPTY_DIFF_RETRY_MS));
+        files = await loadDiff();
+      }
+      if (files !== null) {
+        diffFilesByPlanId[plan.id] = files;
       }
     }),
   );
@@ -287,6 +297,7 @@ async function loadRawInputs(api: ApiClient): Promise<RawInputs> {
   return {
     now: new Date().toISOString(),
     workspaces: workspaces.map((ws) => ({ id: ws.id, name: ws.name, kind: ws.kind })),
+    repoPathByWorkspaceId: Object.fromEntries(workspaces.map((ws) => [ws.id, ws.repoPath])),
     channels,
     plans,
     planDetails,
@@ -359,6 +370,7 @@ function deriveFromRaw(raw: RawInputs, dismissed: readonly string[]): InboxModel
   return deriveInbox({
     now: new Date().toISOString(),
     workspaces: raw.workspaces,
+    repoPathByWorkspaceId: raw.repoPathByWorkspaceId,
     channels: raw.channels,
     plans: raw.plans,
     planDetails: raw.planDetails,

@@ -7,6 +7,7 @@ import {
   computeReviewTotals,
   countVerifyFailures,
   resolveFullMergeGate,
+  verifySummaryLabel,
 } from '../../lib/merge-gate.js';
 import { useReviewStore } from '../../stores/review-store.js';
 
@@ -110,8 +111,8 @@ export function PlanDeliveryCard({
     });
   }
 
-  const verifyLabel =
-    verifyFailedCount > 0 ? `${verifyFailedCount} 个子任务验证失败` : subtasks.length > 0 ? '验证通过' : '无验证命令';
+  // 与收件箱交付卡同源（merge-gate.verifySummaryLabel）：没跑过验证就不写「验证通过」。
+  const verifyLabel = verifySummaryLabel(subtasks, runs);
 
   return (
     <section id="plan-delivery-card" className="delivery-card" aria-label={`交付验收：${plan.title}`}>

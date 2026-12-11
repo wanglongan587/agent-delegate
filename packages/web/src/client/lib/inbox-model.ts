@@ -19,7 +19,12 @@ import type {
   Subtask,
 } from '@agent-delegate/shared';
 import { adapterDisplayName } from './engine-availability.js';
-import { computeReviewTotals, countVerifyFailures, type ReviewTotals } from './merge-gate.js';
+import {
+  computeReviewTotals,
+  countVerifyFailures,
+  verifySummaryLabel,
+  type ReviewTotals,
+} from './merge-gate.js';
 import { planStatusWord } from './status-dict.js';
 import { INBOX_KIND_SPECS, type InboxKind, type PresenceState } from './inbox-kinds.js';
 
@@ -53,6 +58,8 @@ export interface ActiveRunFact {
 export interface InboxModelInput {
   readonly now: string;
   readonly workspaces: readonly { readonly id: string; readonly name: string; readonly kind: string }[];
+  /** 工作区仓库根（用于把绝对路径还原为仓库相对路径；没有就不下结论）。 */
+  readonly repoPathByWorkspaceId?: Readonly<Record<string, string | null>>;
   readonly channels: readonly Channel[];
   readonly plans: readonly ExecutionPlan[];
   readonly planDetails: Readonly<Record<string, PlanDetailResponse>>;
@@ -259,28 +266,36 @@ export function permissionCategoryLabel(category: string): string {
   }
 }
 
-function normalizeRepoPath(value: string): string | null {
+function normalizeRepoPath(value: string, repoPath: string | null): string | null {
   const trimmed = value.trim();
   if (trimmed.length === 0) {
     return null;
   }
-  if (trimmed.startsWith('/') || trimmed.startsWith('\\') || /^[A-Za-z]:/.test(trimmed)) {
-    return null; // 绝对路径无法与仓库相对 allowPaths 可靠比较 → 不下结论
+  let candidate = trimmed;
+  if (repoPath !== null && repoPath.length > 0) {
+    const root = repoPath.replace(/\\/g, '/').replace(/\/+$/, '');
+    const normalizedValue = trimmed.replace(/\\/g, '/');
+    if (normalizedValue.startsWith(`${root}/`)) {
+      candidate = normalizedValue.slice(root.length + 1);
+    }
   }
-  const normalized = trimmed.replace(/\\/g, '/').replace(/^\.\//, '');
+  if (candidate.startsWith('/') || candidate.startsWith('\\') || /^[A-Za-z]:/.test(candidate)) {
+    return null; // 绝对路径且无法还原为仓库相对路径 → 不下结论
+  }
+  const normalized = candidate.replace(/\\/g, '/').replace(/^\.\//, '');
   if (normalized.split('/').some((seg) => seg === '..')) {
     return null;
   }
   return normalized;
 }
 
-function pathInsideAllowPaths(target: string, allowPaths: readonly string[]): boolean {
-  const normalized = normalizeRepoPath(target);
+function pathInsideAllowPaths(target: string, allowPaths: readonly string[], repoPath: string | null): boolean {
+  const normalized = normalizeRepoPath(target, repoPath);
   if (normalized === null) {
     return false;
   }
   return allowPaths.some((allow) => {
-    const allowNorm = normalizeRepoPath(allow);
+    const allowNorm = normalizeRepoPath(allow, repoPath);
     if (allowNorm === null) {
       return false;
     }
@@ -295,15 +310,16 @@ function pathInsideAllowPaths(target: string, allowPaths: readonly string[]): bo
 export function deriveBlockedReason(
   targetPaths: readonly string[],
   allowPaths: readonly string[] | null,
+  repoPath: string | null = null,
 ): string | null {
   if (allowPaths === null || allowPaths.length === 0 || targetPaths.length === 0) {
     return null;
   }
-  const comparable = targetPaths.map((p) => normalizeRepoPath(p));
+  const comparable = targetPaths.map((p) => normalizeRepoPath(p, repoPath));
   if (comparable.some((p) => p === null)) {
     return null;
   }
-  if (targetPaths.some((p) => pathInsideAllowPaths(p, allowPaths))) {
+  if (targetPaths.some((p) => pathInsideAllowPaths(p, allowPaths, repoPath))) {
     return null;
   }
   return '目标路径不在本子任务的允许路径内';
@@ -374,7 +390,10 @@ export function deriveInbox(input: InboxModelInput): InboxModel {
         : undefined);
     const allowPaths = linked !== undefined ? linked.subtask.allowPaths : null;
     const targetPaths = perm.targetPaths ?? [];
-    const blockedReason = deriveBlockedReason(targetPaths, allowPaths);
+    const workspaceIdForPath = perm.workspaceId ?? plan?.workspaceId ?? null;
+    const repoPath =
+      workspaceIdForPath !== null ? (input.repoPathByWorkspaceId?.[workspaceIdForPath] ?? null) : null;
+    const blockedReason = deriveBlockedReason(targetPaths, allowPaths, repoPath);
     const impact =
       targetPaths.length > 0
         ? `目标路径：${targetPaths.join('、')}`
@@ -453,12 +472,7 @@ export function deriveInbox(input: InboxModelInput): InboxModel {
     const totals = computeReviewTotals(diffFiles ?? [], decisions);
     const verifyFailedCount = countVerifyFailures(subtasks, runs);
     const subtaskDone = subtasks.filter((s) => s.status === 'merged').length;
-    const verifyLabel =
-      verifyFailedCount > 0
-        ? `${verifyFailedCount} 个子任务验证失败`
-        : subtasks.length > 0
-          ? '验证通过'
-          : '无验证命令';
+    const verifyLabel = verifySummaryLabel(subtasks, runs);
     const conflictFiles = review?.mergeReadiness?.conflictFiles ?? [];
     const subtaskIds = new Set(subtasks.map((s) => s.id));
     const permissionCalls = input.permissions.filter(
@@ -560,13 +574,24 @@ export function deriveInbox(input: InboxModelInput): InboxModel {
     }
   }
 
-  // ── 越界已放行卡（只对 pi） ───────────────────────────────────────
+  // ── 越界已放行卡（只对 pi；且只在该 run 仍是最新一次、子任务仍为失败时说真话） ───────
   for (const detail of Object.values(input.planDetails)) {
     for (const run of detail.runs) {
       if (run.adapterId !== 'pi' || run.outOfScopePaths.length === 0) {
         continue;
       }
       const subtask = detail.subtasks.find((s) => s.id === run.subtaskId);
+      if (subtask === undefined) {
+        continue;
+      }
+      // 续跑 / 换人成功后旧 run 仍在 runs 里：不再声称「已判失败 / 未合入」。
+      const runsForSubtask = detail.runs
+        .filter((r) => r.subtaskId === run.subtaskId)
+        .sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+      const latestRun = runsForSubtask[runsForSubtask.length - 1];
+      if (latestRun?.id !== run.id || subtask.status !== 'failed') {
+        continue;
+      }
       const channel = channelsById.get(detail.plan.plannerChannelId);
       cards.push({
         id: `escape:${run.id}`,
@@ -581,7 +606,7 @@ export function deriveInbox(input: InboxModelInput): InboxModel {
         threadTitle: channel?.title ?? null,
         runId: run.id,
         planTitle: detail.plan.title,
-        subtaskTitle: subtask?.title ?? '未知子任务',
+        subtaskTitle: subtask.title,
         paths: run.outOfScopePaths,
       });
     }
@@ -634,7 +659,7 @@ export function deriveBrief(args: {
 
   const lines: BriefLine[] = [];
   if (deliveredCount > 0) {
-    lines.push({ kind: 'delivered', text: `${deliveredCount} 个交付在你离开期间完成` });
+    lines.push({ kind: 'delivered', text: `你离开期间有 ${deliveredCount} 个交付待你验收` });
   }
   if (waitingCount > 0) {
     lines.push({ kind: 'waiting', text: `${waitingCount} 件事在等你` });

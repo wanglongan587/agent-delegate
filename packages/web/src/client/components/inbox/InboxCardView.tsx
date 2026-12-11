@@ -397,7 +397,7 @@ function EscapeCard({ card, actions }: { readonly card: EscapeInboxCard; readonl
         <b className="mono">{card.paths.join('、')}</b>
       </div>
       <div className="inbox-note">
-        <b>为什么没有问你：</b>Pi 不支持挂起等你裁决（启动期收口），越界改动已放行。
+        <b>为什么没有问你：</b>Pi 不支持挂起等你裁决，越界改动已放行。
       </div>
       <div className="inbox-note">
         <b>现在是什么状态：</b>事后校验已发现，该子任务「{card.subtaskTitle}」已判失败；改动留在子任务工作树，未进入集成工作树、未合入。
