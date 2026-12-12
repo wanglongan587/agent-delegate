@@ -47,7 +47,7 @@ const ACTIONS: readonly ActionSpec[] = [
     label: '串行化',
     hint: '让后者等前者完成后再开始',
     instruction: (pairs) =>
-      `让互相重叠的子任务串行执行（后者 dependsOn 前者，等前者完成再开始），重新出计划。冲突：${pairs}`,
+      `让互相重叠的子任务串行执行（后者等前者完成后再开始，前者没完成就不派工），重新出计划。冲突：${pairs}`,
     Icon: Link2,
   },
   {

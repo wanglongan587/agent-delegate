@@ -168,6 +168,22 @@
 - 安全评审记录（移动端，必交付）。
 - 整体验收报告（完成后输出）。
 
+## 6.1 07 §7 契约表 · **M5 落地后现状**（回写，07 的决策一字未改）
+
+| 07 §7 能力 | M5 前 | **M5 后现状** | 证据 |
+| :-- | :-- | :-- | :-- |
+| 计划作用域 diff | ✅ M0 | ✅ 不变 | — |
+| hunk 级决定 | ✅ M1 | ✅ 不变；**补「重跑验证结果不变」契约** | `m5-hunk-rerun.test.ts` |
+| 计划期重叠检测 | ❌ 无 | ✅ **已实现**（只拦可能并行的对；`update_plan_dag` 同拦）+ 卡片持久化 + 前端三动作 | `allow-path-overlap.*` / `m5-allow-path-overlap.test.ts` / `m5-proposal-rejected-card.test.ts` / `PlanProposalRejectedCard.tsx` |
+| 合入语义 / 冲突前置检测 | ✅ M1（/review） | ✅ **plan 事件也带** `mainAhead / conflictFiles / conflictCheckSupported`（可选 `readiness`）；gate / 证据台 / 收件箱同源 | `m5-plan-readiness.test.ts` / M5 E2E |
+| 子任务实时进度 | 部分 | 登记，不做（与 M2 裁决一致） | — |
+| 路由理由 | ✅ M3 | ✅ 不变 | — |
+| 房间调性 | DB 列有，API/提示词无 | ✅ **`Channel.roomMode`（可选）+ REST DTO + 落库往返 + 三分支提示词**；可区分性实测 0/100/40%（对抗 <30% PASS）；**本阶段不上屏** | `m5-room-mode.test.ts` / `evidence/m5-room-mode-distinguishability/` |
+| 导演指令 | 读侧通、写侧拒绝 | ✅ **写侧打通**（落库 + 信封标场外 + 不触发回合）；`api.test.ts` 旧断言按 07 §7 调整；**不上屏** | `m5-director.test.ts` |
+| 额度 | ✅ M3 | ✅ 不变 | — |
+| 系统日志 | 事件总线有 seq_id | 前端仍用「消息派生 + 窗口」；**P0-1 保持登记未修**（真修需要服务端事件查询） | — |
+| `pi` 权限形态 | 无 | ⛔ **取消**（07 §6/§13 的「pi 不能挂起」前提已被 pi-RPC 推翻） | 台账 §12.2 决策记录 + E2E 反向断言 |
+
 ## 7. 建议顺序（按 owner 裁决调整后）
 
 1. ① allowPaths 重叠检测（全新，收益最大：把失败从执行期提前到计划期）

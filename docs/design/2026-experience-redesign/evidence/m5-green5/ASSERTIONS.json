@@ -1,0 +1,232 @@
+[
+  {
+    "name": "① 卡片标题「提案被拦」",
+    "ok": true,
+    "detail": "提案被拦\n需要你\n两个子任务可能同时改同一处，计划在计划期就被拦下，没有创建。\nst_a 与 st_b 都会碰 src/engine（含 src/engine/parser.ts）\n选一个动作：把指令发给规划者，让它重新出计划。不会直接改计划。\n合并\n让它们合成一个子任务，由同一个执行者完成\n串行化\n让后者等前者完成后再开始\n缩小允许路径\n各自只碰自己那份文件，不再交叠"
+  },
+  {
+    "name": "① 冲突对文案（07 §6）",
+    "ok": true,
+    "detail": "提案被拦\n需要你\n两个子任务可能同时改同一处，计划在计划期就被拦下，没有创建。\nst_a 与 st_b 都会碰 src/engine（含 src/engine/parser.ts）\n选一个动作：把指令发给规划者，让它重新出计划。不会直接改计划。\n合并\n让它们合成一个子任务，由同一个执行者完成\n串行化\n让后者等前者完成后再开始\n缩小允许路径\n各自只碰自己那份文件，不再交叠"
+  },
+  {
+    "name": "① 计划没有创建",
+    "ok": true,
+    "detail": "提案被拦\n需要你\n两个子任务可能同时改同一处，计划在计划期就被拦下，没有创建。\nst_a 与 st_b 都会碰 src/engine（含 src/engine/parser.ts）\n选一个动作：把指令发给规划者，让它重新出计划。不会直接改计划。\n合并\n让它们合成一个子任务，由同一个执行者完成\n串行化\n让后者等前者完成后再开始\n缩小允许路径\n各自只碰自己那份文件，不再交叠"
+  },
+  {
+    "name": "① 三动作 · 合并",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "① 三动作 · 串行化",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "① 三动作 · 缩小允许路径",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "① 不做直接编辑 DAG 的 UI（无输入框）",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "① 卡片带「需要你」",
+    "ok": true,
+    "detail": "提案被拦\n需要你\n两个子任务可能同时改同一处，计划在计划期就被拦下，没有创建。\nst_a 与 st_b 都会碰 src/engine（含 src/engine/parser.ts）\n选一个动作：把指令发给规划者，让它重新出计划。不会直接改计划。\n合并\n让它们合成一个子任务，由同一个执行者完成\n串行化\n让后者等前者完成后再开始\n缩小允许路径\n各自只碰自己那份文件，不再交叠"
+  },
+  {
+    "name": "P5 · 内部文本不上屏 · 提案被拦卡",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "对比度 ≥4.5:1 · 提案被拦卡 · 浅色",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "对比度 ≥4.5:1 · 提案被拦卡 · 深色",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "① 事件 plan.proposal_rejected 已发出",
+    "ok": true,
+    "detail": "21"
+  },
+  {
+    "name": "① 事件载荷含冲突对",
+    "ok": true,
+    "detail": "{\"channelId\":\"ch_1a5b61d5-87d5-4124-8823-bfc154b901b9\",\"plannerAgentId\":\"preset_main_planner\",\"reason\":\"allow_paths_overlap\",\"overlaps\":[{\"subtaskIds\":[\"st_a\",\"st_b\"],\"paths\":[[\"src/engine\",\"src/engin"
+  },
+  {
+    "name": "① 重载后卡片仍在",
+    "ok": true,
+    "detail": "提案被拦\n需要你\n两个子任务可能同时改同一处，计划在计划期就被拦下，没有创建。\nst_a 与 st_b 都会碰 src/engine（含 src/engine/parser.ts）\n选一个动作：把指令发给规划者，让它重新出计划。不会直接改计划。\n合并\n让它们合成一个子任务，由同一个执行者完成\n串行化\n让后者等前者完成后再开始\n缩小允许路径\n各自只碰自己那份文件，不再交叠"
+  },
+  {
+    "name": "① 动作把指令发给规划者（POST /messages）",
+    "ok": true,
+    "detail": "POST /api/channels/ch_1a5b61d5-87d5-4124-8823-bfc154b901b9/messages 201 | GET /api/workspaces/ws_8e3c2d68-9265-41ad-87e0-6b25358bdffb/diff?scope=working_tree&channelId=ch_1a5b61d5-87d5-4124-8823-bfc154b901b9&statOnly=true 200 | GET /api/workspaces/ws_8e3c2d68-9265-41ad-87e0-6b25358bdffb/files/tree?channelId=ch_1a5b61d5-87d5-4124-8823-bfc154b901b9&dirPath= 200 | GET /api/workspaces/ws_8e3c2d68-9265-41ad-87e0-6b25358bdffb/diff?scope=working_tree&channelId=ch_1a5b61d5-87d5-4124-8823-bfc154b901b9&statOnly=true 200 | GET /api/workspaces/ws_8e3c2d68-9265-41ad-87e0-6b25358bdffb/files/tree?channelId=c"
+  },
+  {
+    "name": "① 指令作为用户消息出现在线程里",
+    "ok": true,
+    "detail": "出一份执行计划\n\n复制\n刚刚\n系统通知\n刚刚\n提案被拦\n历史记录\n两个子任务可能同时改同一处，计划在计划期就被拦下，没有创建。\nst_a 与 st_b 都会碰 src/engine（含 src/engine/parser.ts）\n已经有新的计划提案，这张卡是历史记录。\n\n让互相重叠的子任务串行执行（后者等前者完成后再开始，前者没完成就不派工），重新出计划。冲突：st_a 与 st_b 都会碰 src/engine（含 src/engine/parser.ts）\n\n复制\n刚刚\n系统通知\n刚刚\n提案被拦\n需要你\n两个子任务可能同时改同一处，计划在计划期就被拦下，没有创建。\nst_a 与 st_b 都会碰 src/engine（含 src/engine/parser.ts）\n选一个动作：把指令发给规划者，让它重新出计划。不会直接改计划。\n合并\n让它们合成一个子任务，由同一个执行者完成\n串行化\n让"
+  },
+  {
+    "name": "① 旧卡降级为历史记录（不再声称需要你）",
+    "ok": true,
+    "detail": "提案被拦\n历史记录\n两个子任务可能同时改同一处，计划在计划期就被拦下，没有创建。\nst_a 与 st_b 都会碰 src/engine（含 src/engine/parser.ts）\n已经有新的计划提案，这张卡是历史记录。"
+  },
+  {
+    "name": "① 旧卡不再渲染动作",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "① 新卡仍是「需要你」",
+    "ok": true,
+    "detail": "提案被拦\n需要你\n两个子任务可能同时改同一处，计划在计划期就被拦下，没有创建。\nst_a 与 st_b 都会碰 src/engine（含 src/engine/parser.ts）\n选一个动作：把指令发给规划者，让它重新出计划。不会直接改计划。\n合并\n让它们合成一个子任务，由同一个执行者完成\n串行化\n让后者等前者完成后再开始\n缩小允许路径\n各自只碰自己那份文件，不再交叠"
+  },
+  {
+    "name": "② 计划到达待验收",
+    "ok": true,
+    "detail": "ready_to_merge"
+  },
+  {
+    "name": "② 进入待验收的事件存在",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "② 事件带 readiness",
+    "ok": true,
+    "detail": "{\"planId\":\"plan_deecfbdc-0858-4653-9744-39e5f77514da\",\"workspaceId\":\"ws_8e3c2d68-9265-41ad-87e0-6b25358bdffb\",\"plannerChannelId\":\"ch_8c506309-e9b7-4aa7-bc8d-4128708b36b6\",\"previousStatus\":\"running\",\"status\":\"ready_to_merge\",\"readiness\":{\"mainAhead\":1,\"conflictFiles\":[\"src/other.ts\"],\"conflictCheckSu"
+  },
+  {
+    "name": "② 事件 mainAhead ≥ 1",
+    "ok": true,
+    "detail": "1"
+  },
+  {
+    "name": "② 事件 conflictFiles 含 src/other.ts",
+    "ok": true,
+    "detail": "[\"src/other.ts\"]"
+  },
+  {
+    "name": "② 事件 conflictCheckSupported",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "② /review 与事件同一组数字",
+    "ok": true,
+    "detail": "{\"mainAhead\":1,\"conflictFiles\":[\"src/other.ts\"],\"conflictCheckSupported\":true,\"checkedAt\":\"2026-12-12T11:46:10.759Z\"} vs {\"mainAhead\":1,\"conflictFiles\":[\"src/other.ts\"],\"conflictCheckSupported\":true}"
+  },
+  {
+    "name": "② 线程交付卡显示同一冲突文件",
+    "ok": true,
+    "detail": "改 other\n待你验收\n+1\n-1\n改动 +1 −1\n子任务 1/1 完成\n验证 验证通过\n改 other\n1/1\n与 main 有冲突（src/other.ts），main 已前进 1 个 commit\n让 agent 解冲突\n看冲突\n放弃这次交付\n全宽审阅\n合入 main…\n不能合入：与 main 有冲突（src/other.ts），main 已前进 1 个 commit，先解冲突\n合入 = 在 main 上生成 1 个 merge commit。合入前可按 hunk 接受/拒绝（部分合入）；合入后只能整批 git revert -m 1，不能单独撤掉某个子任务。"
+  },
+  {
+    "name": "② gate 原因写明冲突文件",
+    "ok": true,
+    "detail": "不能合入：与 main 有冲突（src/other.ts），main 已前进 1 个 commit，先解冲突"
+  },
+  {
+    "name": "② gate 原因与事件同一 mainAhead",
+    "ok": true,
+    "detail": "不能合入：与 main 有冲突（src/other.ts），main 已前进 1 个 commit，先解冲突"
+  },
+  {
+    "name": "② 证据台显示同一冲突文件",
+    "ok": true,
+    "detail": "变更 · 计划总计+1-1全宽审阅src/other.ts+1-1未看与 main 有冲突（src/other.ts），main 已前进 1 个 commit侧栏只做摘要与跳转。逐 hunk 决定必须在「全宽审阅」里做（代码行不折行）。并行子任务 · 各自独立工作树执行改 other已完成允许 src/other.ts验收 node -e \"setTimeout(() => process.exit(0), 6000)\"汇流 · 集成工作树integration/plan_deecfbdc-0858-4653-9744-39e5f77514da+1-1交付main待你验收"
+  },
+  {
+    "name": "② 证据台与事件同一 mainAhead",
+    "ok": true,
+    "detail": "变更 · 计划总计+1-1全宽审阅src/other.ts+1-1未看与 main 有冲突（src/other.ts），main 已前进 1 个 commit侧栏只做摘要与跳转。逐 hunk 决定必须在「全宽审阅」里做（代码行不折行）。并行子任务 · 各自独立工作树执行改 other已完成允许 src/other.ts验收 node -e \"setTimeout(() => process.exit(0), 6000)\"汇流 · 集成工作树integration/plan_deecfbdc-0858-4653-9744-39e5f77514da+1-1交付main待你验收"
+  },
+  {
+    "name": "② 收件箱卡显示同一冲突文件",
+    "ok": true,
+    "detail": "收件箱\n2 件事需要你\n刷新\n新对话\n新圆桌\n需要你\n只有这里会打断你 · 按「能不能不管」排序\n交付待你验收 · 改 other\n刚刚 · 本次共叫你 2 次\n改动\n+1\n−1\n子任务\n1/1 完成\n验证\n验证通过\n与 main 有冲突（src/other.ts）。\n全宽审阅\n合入 main…\n合入必须进全宽审阅\n看线程\n有冲突 · 改 other\n刚刚\nintegration/plan_deecfbdc-0858-4653-9744-39e5f77514da 与 main 在 src/other.ts 上冲突（main 已前进 1 个 commit）。\n冲突必须先解决，合入按钮在此之前不可用。\n让 agent 解冲突\n看冲突\n放弃这次交付\n看线程\n正在跑\n0 个 · 做完会告诉你\n现在没有在跑的回合。"
+  },
+  {
+    "name": "② 收件箱卡写明 main 前进数",
+    "ok": true,
+    "detail": "收件箱\n2 件事需要你\n刷新\n新对话\n新圆桌\n需要你\n只有这里会打断你 · 按「能不能不管」排序\n交付待你验收 · 改 other\n刚刚 · 本次共叫你 2 次\n改动\n+1\n−1\n子任务\n1/1 完成\n验证\n验证通过\n与 main 有冲突（src/other.ts）。\n全宽审阅\n合入 main…\n合入必须进全宽审阅\n看线程\n有冲突 · 改 other\n刚刚\nintegration/plan_deecfbdc-0858-4653-9744-39e5f77514da 与 main 在 src/other.ts 上冲突（main 已前进 1 个 commit）。\n冲突必须先解决，合入按钮在此之前不可用。\n让 agent 解冲突\n看冲突\n放弃这次交付\n看线程\n正在跑\n0 个 · 做完会告诉你\n现在没有在跑的回合。"
+  },
+  {
+    "name": "反向 · 页面无「调性」控件",
+    "ok": true,
+    "detail": "AD\nagent-delegate\nrepo\n/\n冲突演练\nmain\n搜索\n⌘K\n收件箱\n2\n记忆与规则\n项目工作空间\n导入\nrepo\n重叠提案\n冲突演练\n改 other\n完成\n设置\n4/4 引擎可用\n冲突演练\n系统日志\n文件\n改 other\n待你验收\n+1\n-1\n改动 +1 −1\n子任务 1/1 完成\n验证 验证通过\n改 other\n1/1\n与 main 有冲突（src/other.ts），main 已前进 1 个 commit\n让 agent 解冲突\n看冲突\n放弃这次交付\n全宽审阅\n合入 main…\n不能合入：与 main 有冲突（src/other.ts），main 已前进 1 个 co"
+  },
+  {
+    "name": "反向 · 页面无「consensus」控件",
+    "ok": true,
+    "detail": "AD\nagent-delegate\nrepo\n/\n冲突演练\nmain\n搜索\n⌘K\n收件箱\n2\n记忆与规则\n项目工作空间\n导入\nrepo\n重叠提案\n冲突演练\n改 other\n完成\n设置\n4/4 引擎可用\n冲突演练\n系统日志\n文件\n改 other\n待你验收\n+1\n-1\n改动 +1 −1\n子任务 1/1 完成\n验证 验证通过\n改 other\n1/1\n与 main 有冲突（src/other.ts），main 已前进 1 个 commit\n让 agent 解冲突\n看冲突\n放弃这次交付\n全宽审阅\n合入 main…\n不能合入：与 main 有冲突（src/other.ts），main 已前进 1 个 co"
+  },
+  {
+    "name": "反向 · 页面无「debate」控件",
+    "ok": true,
+    "detail": "AD\nagent-delegate\nrepo\n/\n冲突演练\nmain\n搜索\n⌘K\n收件箱\n2\n记忆与规则\n项目工作空间\n导入\nrepo\n重叠提案\n冲突演练\n改 other\n完成\n设置\n4/4 引擎可用\n冲突演练\n系统日志\n文件\n改 other\n待你验收\n+1\n-1\n改动 +1 −1\n子任务 1/1 完成\n验证 验证通过\n改 other\n1/1\n与 main 有冲突（src/other.ts），main 已前进 1 个 commit\n让 agent 解冲突\n看冲突\n放弃这次交付\n全宽审阅\n合入 main…\n不能合入：与 main 有冲突（src/other.ts），main 已前进 1 个 co"
+  },
+  {
+    "name": "反向 · 页面无「roleplay」控件",
+    "ok": true,
+    "detail": "AD\nagent-delegate\nrepo\n/\n冲突演练\nmain\n搜索\n⌘K\n收件箱\n2\n记忆与规则\n项目工作空间\n导入\nrepo\n重叠提案\n冲突演练\n改 other\n完成\n设置\n4/4 引擎可用\n冲突演练\n系统日志\n文件\n改 other\n待你验收\n+1\n-1\n改动 +1 −1\n子任务 1/1 完成\n验证 验证通过\n改 other\n1/1\n与 main 有冲突（src/other.ts），main 已前进 1 个 commit\n让 agent 解冲突\n看冲突\n放弃这次交付\n全宽审阅\n合入 main…\n不能合入：与 main 有冲突（src/other.ts），main 已前进 1 个 co"
+  },
+  {
+    "name": "反向 · 页面无「导演」控件",
+    "ok": true,
+    "detail": "AD\nagent-delegate\nrepo\n/\n冲突演练\nmain\n搜索\n⌘K\n收件箱\n2\n记忆与规则\n项目工作空间\n导入\nrepo\n重叠提案\n冲突演练\n改 other\n完成\n设置\n4/4 引擎可用\n冲突演练\n系统日志\n文件\n改 other\n待你验收\n+1\n-1\n改动 +1 −1\n子任务 1/1 完成\n验证 验证通过\n改 other\n1/1\n与 main 有冲突（src/other.ts），main 已前进 1 个 commit\n让 agent 解冲突\n看冲突\n放弃这次交付\n全宽审阅\n合入 main…\n不能合入：与 main 有冲突（src/other.ts），main 已前进 1 个 co"
+  },
+  {
+    "name": "反向 · 页面无「轮次安全阀」控件",
+    "ok": true,
+    "detail": "AD\nagent-delegate\nrepo\n/\n冲突演练\nmain\n搜索\n⌘K\n收件箱\n2\n记忆与规则\n项目工作空间\n导入\nrepo\n重叠提案\n冲突演练\n改 other\n完成\n设置\n4/4 引擎可用\n冲突演练\n系统日志\n文件\n改 other\n待你验收\n+1\n-1\n改动 +1 −1\n子任务 1/1 完成\n验证 验证通过\n改 other\n1/1\n与 main 有冲突（src/other.ts），main 已前进 1 个 commit\n让 agent 解冲突\n看冲突\n放弃这次交付\n全宽审阅\n合入 main…\n不能合入：与 main 有冲突（src/other.ts），main 已前进 1 个 co"
+  },
+  {
+    "name": "反向 · 线程无「越界已放行」",
+    "ok": true,
+    "detail": "AD\nagent-delegate\n收件箱\n只有需要你的事会打断你\n搜索\n⌘K\n收件箱\n2\n记忆与规则\n项目工作空间\n导入\nrepo\n重叠提案\n冲突演练\n设置\n4/4 引擎可用\n收件箱\n2 件事需要你\n刷新\n新对话\n新圆桌\n需要你\n只有这里会打断你 · 按「能不能不管」排序\n交付待你验收 · 改 other\n刚刚 · 本次共叫你 2 次\n改动\n+1\n−1\n子任务\n1/1 完成\n验证\n验证通过\n与 main 有冲突（src/other.ts）。\n全宽审阅\n合入 main…\n合入必须进全宽审阅\n看线程\n有冲突 · 改 other\n刚刚\nintegration/plan_deecfbdc-0858-"
+  },
+  {
+    "name": "反向 · 线程无「已放行」",
+    "ok": true,
+    "detail": "AD\nagent-delegate\n收件箱\n只有需要你的事会打断你\n搜索\n⌘K\n收件箱\n2\n记忆与规则\n项目工作空间\n导入\nrepo\n重叠提案\n冲突演练\n设置\n4/4 引擎可用\n收件箱\n2 件事需要你\n刷新\n新对话\n新圆桌\n需要你\n只有这里会打断你 · 按「能不能不管」排序\n交付待你验收 · 改 other\n刚刚 · 本次共叫你 2 次\n改动\n+1\n−1\n子任务\n1/1 完成\n验证\n验证通过\n与 main 有冲突（src/other.ts）。\n全宽审阅\n合入 main…\n合入必须进全宽审阅\n看线程\n有冲突 · 改 other\n刚刚\nintegration/plan_deecfbdc-0858-"
+  },
+  {
+    "name": "反向 · 线程无「autoAllowed」",
+    "ok": true,
+    "detail": "AD\nagent-delegate\n收件箱\n只有需要你的事会打断你\n搜索\n⌘K\n收件箱\n2\n记忆与规则\n项目工作空间\n导入\nrepo\n重叠提案\n冲突演练\n设置\n4/4 引擎可用\n收件箱\n2 件事需要你\n刷新\n新对话\n新圆桌\n需要你\n只有这里会打断你 · 按「能不能不管」排序\n交付待你验收 · 改 other\n刚刚 · 本次共叫你 2 次\n改动\n+1\n−1\n子任务\n1/1 完成\n验证\n验证通过\n与 main 有冲突（src/other.ts）。\n全宽审阅\n合入 main…\n合入必须进全宽审阅\n看线程\n有冲突 · 改 other\n刚刚\nintegration/plan_deecfbdc-0858-"
+  },
+  {
+    "name": "反向 · 线程无「调性」",
+    "ok": true,
+    "detail": "AD\nagent-delegate\n收件箱\n只有需要你的事会打断你\n搜索\n⌘K\n收件箱\n2\n记忆与规则\n项目工作空间\n导入\nrepo\n重叠提案\n冲突演练\n设置\n4/4 引擎可用\n收件箱\n2 件事需要你\n刷新\n新对话\n新圆桌\n需要你\n只有这里会打断你 · 按「能不能不管」排序\n交付待你验收 · 改 other\n刚刚 · 本次共叫你 2 次\n改动\n+1\n−1\n子任务\n1/1 完成\n验证\n验证通过\n与 main 有冲突（src/other.ts）。\n全宽审阅\n合入 main…\n合入必须进全宽审阅\n看线程\n有冲突 · 改 other\n刚刚\nintegration/plan_deecfbdc-0858-"
+  },
+  {
+    "name": "反向 · 线程无「导演」",
+    "ok": true,
+    "detail": "AD\nagent-delegate\n收件箱\n只有需要你的事会打断你\n搜索\n⌘K\n收件箱\n2\n记忆与规则\n项目工作空间\n导入\nrepo\n重叠提案\n冲突演练\n设置\n4/4 引擎可用\n收件箱\n2 件事需要你\n刷新\n新对话\n新圆桌\n需要你\n只有这里会打断你 · 按「能不能不管」排序\n交付待你验收 · 改 other\n刚刚 · 本次共叫你 2 次\n改动\n+1\n−1\n子任务\n1/1 完成\n验证\n验证通过\n与 main 有冲突（src/other.ts）。\n全宽审阅\n合入 main…\n合入必须进全宽审阅\n看线程\n有冲突 · 改 other\n刚刚\nintegration/plan_deecfbdc-0858-"
+  },
+  {
+    "name": "运行期无 pageerror",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "运行期无 console.error",
+    "ok": true,
+    "detail": ""
+  }
+]

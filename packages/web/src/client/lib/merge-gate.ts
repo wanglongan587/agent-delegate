@@ -71,6 +71,8 @@ export interface MergeGateInput {
   readonly readinessKnown: boolean;
   readonly conflictCheckSupported: boolean;
   readonly conflictFiles: readonly string[];
+  /** M5 ②（07 §11.1 #6 同源）：main 已前进的 commit 数（可选，缺省时不写这句）。 */
+  readonly mainAhead?: number;
   readonly totals: ReviewTotals;
   readonly verifyFailedCount: number;
   readonly forceMerge: boolean;
@@ -132,7 +134,15 @@ export function resolveFullMergeGate(input: MergeGateInput): MergeGate {
     return { canMerge: false, reason: '冲突检测不可用，无法确认与 main 无冲突' };
   }
   if (input.conflictFiles.length > 0) {
-    return { canMerge: false, reason: '与 main 有冲突，先解冲突' };
+    // M5 ②：gate 原因与收件箱 / 证据台显示**同一组数字**（冲突文件 + main 前进数）。
+    const ahead =
+      typeof input.mainAhead === 'number' && input.mainAhead > 0
+        ? `，main 已前进 ${input.mainAhead} 个 commit`
+        : '';
+    return {
+      canMerge: false,
+      reason: `与 main 有冲突（${input.conflictFiles.join('、')}）${ahead}，先解冲突`,
+    };
   }
   if (input.totals.pending > 0) {
     return { canMerge: false, reason: `还有 ${input.totals.pending} 个 hunk 未决定` };

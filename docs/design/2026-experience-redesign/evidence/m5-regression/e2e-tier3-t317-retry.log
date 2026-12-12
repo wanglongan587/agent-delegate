@@ -1,0 +1,17 @@
+
+=== [run-e2e] Executing Tier 3 (2 file(s), concurrency=4) ===
+✔ D:\project\agent-delegate\tests\e2e\tier3\t3-01-concurrency-sandbox-permissions.test.mjs (117.9549ms)
+▶ [T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T3-13..T3-24)
+  ✔ [T3][F9][F11][F12][F20] T3-17: drives daemon start|status|stop, doctor, run --wait, events watch, approve, and abort strictly via Thin CLI (20469.3666ms)
+✔ [T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T3-13..T3-24) (21473.5919ms)
+ℹ tests 2
+ℹ suites 1
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 25592.7013
+
+=== [run-e2e] Summary (25.66s): tests=1 pass=1 fail=0 skipped=0 todo=0 ===
+EXIT=0

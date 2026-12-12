@@ -970,6 +970,17 @@
   gap: 10px;
 }
 
+/* 历史卡（已有新提案）不再用「需要你」的琥珀描边——不再声称需要你。 */
+.turn-entry--system[data-proposal-superseded='true'] {
+  border-left-color: var(--border-hairline);
+  background: transparent;
+}
+
+.turn-entry--system[data-proposal-superseded='true'] .why {
+  border-color: var(--border-hairline);
+  background: var(--bg-sunken);
+}
+
 .proposal-rejected-card__why {
   display: flex;
   flex-direction: column;
@@ -1006,6 +1017,12 @@
 .proposal-rejected-card__hint {
   font-size: var(--fs-code);
   color: var(--text-secondary);
+}
+
+/* 主按钮里的说明文字必须跟着按钮自己的文字色走（否则深色主题下浅灰压在白底上对比度不足）。 */
+.proposal-rejected-card__actions .btn-primary .proposal-rejected-card__hint {
+  color: inherit;
+  opacity: 0.78;
 }
 
 .proposal-rejected-card__sent {

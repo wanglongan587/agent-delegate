@@ -1693,7 +1693,11 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
               // 正文不渲染（07 P5：内部文本不上屏）。
               if (msg.metadata.planProposalRejected !== undefined) {
                 return (
-                  <article key={msg.id} className={resolveSenderClass(msg.senderType)}>
+                  <article
+                    key={msg.id}
+                    className={resolveSenderClass(msg.senderType)}
+                    data-proposal-superseded={supersededProposalCardIds.has(msg.id) ? 'true' : undefined}
+                  >
                     <div className="turn-header">
                       <span className="turn-author">
                         <ShieldAlert size={14} strokeWidth={1.5} />
