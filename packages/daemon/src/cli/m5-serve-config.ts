@@ -579,7 +579,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
       ...homeOpt,
     }),
   );
-  registry.register(new PiDriver({ supervisor: ctx.supervisor, mounter, broker: permissionBroker, env: driverEnv, onProcessSpawned, ...homeOpt }));
+  registry.register(new PiDriver({ supervisor: ctx.supervisor, mounter, broker: permissionBroker, env: driverEnv, persistentSessionPool: true, onProcessSpawned, assetDir: path.join(ctx.paths.stateDir, 'driver-assets', 'pi'), ...homeOpt }));
 
   const quotaClient = new CodexQuotaClient({ env: driverEnv, ...homeOpt });
   const doctor = new DoctorService({

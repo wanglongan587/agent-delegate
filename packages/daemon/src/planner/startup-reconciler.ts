@@ -73,6 +73,12 @@ export interface ReconcilePendingPermissionsOnStartupOptions {
   readonly processRunsRepo?: ProcessRunsRepository;
   readonly eventBus?: Pick<EventBus, 'publish'>;
   readonly now?: () => string;
+  /**
+   * When true, EVERY persisted pending request is expired regardless of a linked process row. Used at
+   * daemon startup AFTER orphan reconciliation: no in-memory waiter can exist in a fresh daemon, so a
+   * leftover card must never look answerable (Pi RPC dialogs die with their process).
+   */
+  readonly expireAll?: boolean;
 }
 
 export interface PendingPermissionStartupReconciliationResult {
@@ -348,7 +354,7 @@ export function reconcilePendingPermissionsOnStartup(
       perm.processRunId !== null && options.processRunsRepo !== undefined
         ? options.processRunsRepo.findById(perm.processRunId)
         : null;
-    if (linkedProcess !== null && isProcessRunNonTerminal(linkedProcess.status)) {
+    if (options.expireAll !== true && linkedProcess !== null && isProcessRunNonTerminal(linkedProcess.status)) {
       continue;
     }
     const outcome = options.permissionRequestsRepo.expire(perm.id, {

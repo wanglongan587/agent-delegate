@@ -202,6 +202,8 @@ export async function startDaemonRuntime(
       permissionRequestsRepo: store.repos.permissionRequests,
       processRunsRepo: store.repos.processRuns,
       eventBus,
+      // After orphan-process reconciliation a fresh daemon has no live waiter: expire them all.
+      expireAll: true,
     });
 
     // Step 7: Construct and bind loopback DaemonServer (writes daemon.json only after bind).

@@ -367,6 +367,7 @@ describe('W2-M5 DriverRunService, TrustGuard & Driver Wiring', { timeout: 60_000
       ...process.env,
       AGENT_DELEGATE_CLAUDE_BIN: FAKE_BINS['claude-code'],
       AGENT_DELEGATE_PI_BIN: FAKE_BINS.pi,
+      AGENT_DELEGATE_PI_ALLOW_LEGACY_WRITABLE: '1',
     };
 
     try {

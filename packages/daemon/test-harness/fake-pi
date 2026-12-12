@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
+import { runRpcMode } from './fake-pi-rpc.mjs';
 import {
   applyConfinedWorktreeWrite,
   buildGiantPayload,
@@ -46,6 +47,10 @@ const PI_VALUE_FLAGS = new Set([
   '--tools',
   '--system-prompt',
   '--append-system-prompt',
+  '-e',
+  '--extension',
+  '--skill',
+  '--agent-dir',
 ]);
 
 function parseArgs(argv) {
@@ -66,6 +71,8 @@ function parseArgs(argv) {
     print: false,
     systemPrompt: null,
     appendSystemPrompt: null,
+    extensions: [],
+    skills: [],
     positional: [],
   };
 
@@ -135,6 +142,16 @@ function parseArgs(argv) {
         break;
       case '--append-system-prompt':
         opts.appendSystemPrompt = expanded[++i] ?? '';
+        break;
+      case '-e':
+      case '--extension':
+        opts.extensions.push(expanded[++i] ?? '');
+        break;
+      case '--skill':
+        opts.skills.push(expanded[++i] ?? '');
+        break;
+      case '--agent-dir':
+        i += 1;
         break;
       default:
         if (!arg.startsWith('-')) {
@@ -316,6 +333,17 @@ async function main() {
       '  -v, --version                  Print version',
       '  -h, --help                     Show help',
     ];
+    if (process.env.FAKE_PI_RPC === '1') {
+      lines.push(
+        '  --mode rpc                     RPC mode (JSONL over stdin/stdout)',
+        '  -e, --extension <path>         Load an extension file (repeatable)',
+        '  -ns, --no-skills               Disable skill discovery',
+        '  -np, --no-prompt-templates     Disable prompt template discovery',
+        '  --skill <path>                 Load a skill (repeatable)',
+        '  -na, --no-approve              Ignore trust-gated project-local files',
+        '  --agent-dir <dir>              Config directory',
+      );
+    }
     await writeStreamChunk(process.stdout, `${lines.join('\n')}\n`);
     process.exit(0);
   }
@@ -346,6 +374,15 @@ async function main() {
       await writeStreamChunk(process.stdout, `${models.join('\n')}\n`);
     }
     process.exit(0);
+  }
+
+  if (opts.mode === 'rpc') {
+    if (process.env.FAKE_PI_RPC !== '1') {
+      await writeStreamChunk(process.stderr, 'Unknown mode: rpc\n');
+      process.exit(2);
+    }
+    await runRpcMode(opts);
+    return;
   }
 
   for (const token of opts.positional) {

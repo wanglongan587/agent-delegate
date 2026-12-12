@@ -75,6 +75,9 @@ export const DriverRunDetailResponseSchema = z.object({
   startedAt: IsoTimestampSchema,
   finishedAt: IsoTimestampSchema.nullable(),
   error: z.string().nullable(),
+  /** How the driver ran the turn (Pi): JSON legacy (no pre-execution approval) or RPC + approval hook. Optional: older clients ignore it. */
+  executionMode: z.enum(['json-legacy', 'rpc-hook']).optional(),
+  executionDiagnostic: z.string().optional(),
 });
 export type DriverRunDetailResponse = z.infer<typeof DriverRunDetailResponseSchema>;
 

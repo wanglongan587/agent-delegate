@@ -270,7 +270,7 @@ function resolveAllowedMcpToolsForRole(
   return filtered.length > 0 ? [...new Set(filtered)] : undefined;
 }
 
-export type DriverRunPolicyFailureKind = 'allow_paths_violation' | 'permission_denied';
+export type DriverRunPolicyFailureKind = 'allow_paths_violation' | 'permission_denied' | 'ungated_tool_execution';
 
 export interface DriverRunCompletion {
   readonly runId: string;
@@ -437,6 +437,13 @@ interface RunRecord {
   usageOutputTokens: number;
   turnCounted: boolean;
   readonly isWritable: boolean;
+  /** How the driver actually ran the turn (Pi): `json-legacy` or `rpc-hook`. */
+  executionMode: 'json-legacy' | 'rpc-hook' | null;
+  executionDiagnostic: string | null;
+  /** Releases the driver's per-session slot (Pi) once the post-turn audit is finished. Idempotent. */
+  releaseSessionGate: () => void;
+  /** True once `onBeforeWritableTurn` (or deferred slot acquisition) has completed for this run. */
+  beforeWritableTurnCompleted: boolean;
   readonly effectiveCwd: string | null;
   readonly writableTurnContext: BeforeWritableTurnContext | null;
   readonly toolInputsByCallId: Map<string, { readonly toolName: string; readonly paths: string[] }>;
@@ -511,6 +518,8 @@ function toDetail(record: RunRecord): DriverRunDetailResponse {
     startedAt: record.startedAt,
     finishedAt: record.finishedAt,
     error: record.error,
+    ...(record.executionMode !== null ? { executionMode: record.executionMode } : {}),
+    ...(record.executionDiagnostic !== null ? { executionDiagnostic: record.executionDiagnostic } : {}),
   });
 }
 
@@ -974,6 +983,13 @@ export class DriverRunService {
       workspaceBound && effectiveCwd !== undefined
         ? await this.mounter.captureWorkspaceBaseline(effectiveCwd, { skipNestedGitScan })
         : null;
+    // A queued Pi turn re-captures this AFTER it obtained the exclusive session slot (R4), so a
+    // predecessor's writes are never attributed to it.
+    const baselineRef: { current: typeof baseline } = { current: baseline };
+    let releaseSessionGate!: () => void;
+    const sessionGate = new Promise<void>((resolve) => {
+      releaseSessionGate = resolve;
+    });
 
     const isWritable =
       req.readOnly !== true &&
@@ -1000,7 +1016,8 @@ export class DriverRunService {
           }
         : null;
 
-    if (writableTurnContext !== null && this.onBeforeWritableTurn !== undefined) {
+    const deferBeforeWritableTurn = driver.supportsSessionSlotAcquired === true;
+    if (!deferBeforeWritableTurn && writableTurnContext !== null && this.onBeforeWritableTurn !== undefined) {
       try {
         await this.onBeforeWritableTurn(writableTurnContext);
       } catch (err) {
@@ -1057,6 +1074,10 @@ export class DriverRunService {
       usageOutputTokens: 0,
       turnCounted: false,
       isWritable,
+      executionMode: null,
+      executionDiagnostic: null,
+      releaseSessionGate,
+      beforeWritableTurnCompleted: !deferBeforeWritableTurn,
       effectiveCwd: effectiveCwd ?? null,
       writableTurnContext,
       toolInputsByCallId: new Map(),
@@ -1134,6 +1155,18 @@ export class DriverRunService {
         env: mergeOperatorBinaryOverrides(sb.env, process.env, [this.daemonToken, sb.sessionMcpToken]),
         persistentSession: hasExplicitSession && this.keepCompletedSessions,
         signal: abortController.signal,
+        sessionSlotReleaseGate: sessionGate,
+        onSessionSlotAcquired: async () => {
+          if (deferBeforeWritableTurn && !record.beforeWritableTurnCompleted) {
+            if (writableTurnContext !== null && this.onBeforeWritableTurn !== undefined) {
+              await this.onBeforeWritableTurn(writableTurnContext);
+            }
+            record.beforeWritableTurnCompleted = true;
+          }
+          if (workspaceBound && effectiveCwd !== undefined) {
+            baselineRef.current = await this.mounter.captureWorkspaceBaseline(effectiveCwd, { skipNestedGitScan });
+          }
+        },
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -1164,7 +1197,7 @@ export class DriverRunService {
     const cleanupPromise = this.awaitResult(
       record,
       handle,
-      baseline,
+      baselineRef,
       effectiveCwd,
       req,
       eventsDrained,
@@ -1478,7 +1511,11 @@ export class DriverRunService {
     status: DriverRunStatus,
     verifiedChangedPaths: readonly string[] | null,
   ): Promise<void> {
-    if (record.writableTurnContext === null || this.onAfterWritableTurn === undefined) {
+    if (
+      record.writableTurnContext === null ||
+      this.onAfterWritableTurn === undefined ||
+      !record.beforeWritableTurnCompleted
+    ) {
       return;
     }
     let changedPaths = verifiedChangedPaths;
@@ -1507,7 +1544,7 @@ export class DriverRunService {
   private async awaitResult(
     record: RunRecord,
     handle: DriverTurnHandle,
-    baseline: Awaited<ReturnType<SandboxMounter['captureWorkspaceBaseline']>> | null,
+    baselineRef: { current: Awaited<ReturnType<SandboxMounter['captureWorkspaceBaseline']>> | null },
     effectiveCwd: string | undefined,
     req: CreateDriverRunRequest,
     eventsDrained: Promise<void>,
@@ -1521,129 +1558,144 @@ export class DriverRunService {
       res?: DriverTurnResult,
       changedPaths: readonly string[] | null = verifiedChangedPaths,
     ): Promise<void> => {
-      await this.capturePostTurnSnapshotIfNeeded(record, baseline, effectiveCwd, status, changedPaths);
+      await this.capturePostTurnSnapshotIfNeeded(record, baselineRef.current, effectiveCwd, status, changedPaths);
       await this.finalizeWithCleanup(record, status, error, res);
     };
 
-    let result: DriverTurnResult;
     try {
-      result = await handle.result;
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      await finish('failed', message);
-      return;
-    }
-
-    // Give the event consumer a bounded chance to drain trailing events (e.g. turn_completed /
-    // permission_resolved emitted right before `result` settles) so status transitions are not skipped.
-    await raceWithDeadline(eventsDrained, EVENT_DRAIN_GRACE_MS);
-
-    // Driver-reported out-of-scope edits always force a failure (blueprint step 8).
-    const driverReportedOutOfScope = result.outOfScopePaths ?? [];
-    if (driverReportedOutOfScope.length > 0) {
-      record.policyFailureKind = 'allow_paths_violation';
-      await finish(
-        'failed',
-        `Out-of-scope edits detected: ${driverReportedOutOfScope.join(', ')}`,
-        result,
-      );
-      return;
-    }
-
-    // Independent post-turn allow_paths verification when workspace-bound with a captured baseline.
-    if (
-      baseline !== null &&
-      effectiveCwd !== undefined &&
-      result.status === 'completed' &&
-      record.status !== 'aborted' &&
-      record.status !== 'timed_out'
-    ) {
+      let result: DriverTurnResult;
       try {
-        const verification = await this.mounter.verifyAllowPaths(
-          effectiveCwd,
-          baseline,
-          req.allowPaths ?? [],
-          {
-            readOnly: req.readOnly === true || req.disableAllTools === true,
-            allowWholeWorkspace:
-              allowWholeWorkspace && req.readOnly !== true && req.disableAllTools !== true,
-            skipNestedGitScan,
-          },
-        );
-        verifiedChangedPaths = verification.changedPaths;
-        if (!verification.ok && verification.outOfScopePaths.length > 0) {
-          record.policyFailureKind = 'allow_paths_violation';
-          await finish(
-            'failed',
-            `Out-of-scope edits detected: ${verification.outOfScopePaths.join(', ')}`,
-            result,
-          );
-          return;
-        }
+        result = await handle.result;
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        record.policyFailureKind = 'allow_paths_violation';
-        await finish('failed', `allow_paths verification failed: ${message}`, result);
+        await finish('failed', message);
         return;
       }
+
+      // Give the event consumer a bounded chance to drain trailing events (e.g. turn_completed /
+      // permission_resolved emitted right before `result` settles) so status transitions are not skipped.
+      await raceWithDeadline(eventsDrained, EVENT_DRAIN_GRACE_MS);
+
+      // Driver-reported execution facts (Pi RPC): how the turn ran + any driver-detected policy failure.
+      record.executionMode = result.executionMode ?? null;
+      record.executionDiagnostic = result.executionDiagnostic ?? null;
+      if (result.policyFailureKind !== undefined) {
+        record.policyFailureKind = result.policyFailureKind;
+      }
+      // A queued Pi turn re-captured the baseline after obtaining the session slot.
+      const baseline = baselineRef.current;
+
+      // Driver-reported out-of-scope edits always force a failure (blueprint step 8).
+      const driverReportedOutOfScope = result.outOfScopePaths ?? [];
+      if (driverReportedOutOfScope.length > 0) {
+        record.policyFailureKind = 'allow_paths_violation';
+        await finish(
+          'failed',
+          `Out-of-scope edits detected: ${driverReportedOutOfScope.join(', ')}`,
+          result,
+        );
+        return;
+      }
+
+      // Independent post-turn allow_paths verification when workspace-bound with a captured baseline.
+      if (
+        baseline !== null &&
+        effectiveCwd !== undefined &&
+        result.status === 'completed' &&
+        record.status !== 'aborted' &&
+        record.status !== 'timed_out'
+      ) {
+        try {
+          const verification = await this.mounter.verifyAllowPaths(
+            effectiveCwd,
+            baseline,
+            req.allowPaths ?? [],
+            {
+              readOnly: req.readOnly === true || req.disableAllTools === true,
+              allowWholeWorkspace:
+                allowWholeWorkspace && req.readOnly !== true && req.disableAllTools !== true,
+              skipNestedGitScan,
+            },
+          );
+          verifiedChangedPaths = verification.changedPaths;
+          if (!verification.ok && verification.outOfScopePaths.length > 0) {
+            record.policyFailureKind = 'allow_paths_violation';
+            await finish(
+              'failed',
+              `Out-of-scope edits detected: ${verification.outOfScopePaths.join(', ')}`,
+              result,
+            );
+            return;
+          }
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          record.policyFailureKind = 'allow_paths_violation';
+          await finish('failed', `allow_paths verification failed: ${message}`, result);
+          return;
+        }
+      }
+
+      record.nativeSessionId = result.nativeSessionId;
+      record.processRunId = result.processRunId;
+      record.logPath = result.logPath;
+      record.stderrPath = result.stderrPath;
+
+      // Daemon-side timeout is authoritative over whatever the driver reports after being aborted.
+      if (record.timedOut) {
+        await finish(
+          'timed_out',
+          `Driver run timed out after ${String(req.timeoutMs)}ms.`,
+          result,
+        );
+        return;
+      }
+
+      // If abort was requested, the terminal status is always 'aborted' regardless of what the driver reported.
+      if (record.abortRequested) {
+        await finish('aborted', result.errorMessage ?? 'Run aborted.', result);
+        return;
+      }
+
+      // Run-level deny semantics: the driver may end its turn gracefully (`completed`) after a
+      // denied tool permission (F16 keeps the CLI-level result), but the RUN did not get the
+      // authorization it asked for, so it finalizes `failed` with the denial as the error.
+      if (record.permissionDenied && result.status === 'completed') {
+        record.policyFailureKind = 'permission_denied';
+        await finish('failed', 'Permission denied for this run.', result);
+        return;
+      }
+
+      let status: DriverRunStatus;
+      let error: string | null = result.errorMessage ?? null;
+      switch (result.status) {
+        case 'completed':
+          status = 'completed';
+          error = null;
+          break;
+        case 'failed':
+          status = 'failed';
+          error = result.errorMessage ?? 'Driver reported a failed turn.';
+          break;
+        case 'aborted':
+          status = 'aborted';
+          error = result.errorMessage ?? null;
+          break;
+        case 'timed_out':
+          status = 'timed_out';
+          error = result.errorMessage ?? 'Run timed out.';
+          break;
+        default:
+          status = 'failed';
+          error = result.errorMessage ?? 'Driver returned an unknown terminal status.';
+          break;
+      }
+
+      await finish(status, error, result);
+    } finally {
+      // Defensive guarantee: even on an unexpected exception, never leave the driver's per-session
+      // release gate dangling. (Idempotent — `finalize` already releases it on normal paths.)
+      record.releaseSessionGate();
     }
-
-    record.nativeSessionId = result.nativeSessionId;
-    record.processRunId = result.processRunId;
-    record.logPath = result.logPath;
-    record.stderrPath = result.stderrPath;
-
-    // Daemon-side timeout is authoritative over whatever the driver reports after being aborted.
-    if (record.timedOut) {
-      await finish(
-        'timed_out',
-        `Driver run timed out after ${String(req.timeoutMs)}ms.`,
-        result,
-      );
-      return;
-    }
-
-    // If abort was requested, the terminal status is always 'aborted' regardless of what the driver reported.
-    if (record.abortRequested) {
-      await finish('aborted', result.errorMessage ?? 'Run aborted.', result);
-      return;
-    }
-
-    // Run-level deny semantics: the driver may end its turn gracefully (`completed`) after a
-    // denied tool permission (F16 keeps the CLI-level result), but the RUN did not get the
-    // authorization it asked for, so it finalizes `failed` with the denial as the error.
-    if (record.permissionDenied && result.status === 'completed') {
-      record.policyFailureKind = 'permission_denied';
-      await finish('failed', 'Permission denied for this run.', result);
-      return;
-    }
-
-    let status: DriverRunStatus;
-    let error: string | null = result.errorMessage ?? null;
-    switch (result.status) {
-      case 'completed':
-        status = 'completed';
-        error = null;
-        break;
-      case 'failed':
-        status = 'failed';
-        error = result.errorMessage ?? 'Driver reported a failed turn.';
-        break;
-      case 'aborted':
-        status = 'aborted';
-        error = result.errorMessage ?? null;
-        break;
-      case 'timed_out':
-        status = 'timed_out';
-        error = result.errorMessage ?? 'Run timed out.';
-        break;
-      default:
-        status = 'failed';
-        error = result.errorMessage ?? 'Driver returned an unknown terminal status.';
-        break;
-    }
-
-    await finish(status, error, result);
   }
 
   private transition(record: RunRecord, next: DriverRunStatus): void {
@@ -1660,6 +1712,8 @@ export class DriverRunService {
     error: string | null,
     result?: DriverTurnResult,
   ): void {
+    // The driver's per-session slot is held until here: the post-turn audit (awaitResult) is done.
+    record.releaseSessionGate();
     if (isTerminalDriverRunStatus(record.status)) {
       return;
     }
@@ -2144,7 +2198,40 @@ export class DriverRunService {
     decision: PermissionDecision,
     reason?: string,
   ): BrokerResolveResult {
-    const result = this.permissionBroker.resolve(requestId, decision, reason);
+    // Late `allow_session` guard (layer 1 of 2): for drivers with live dialogs (Pi RPC) a decision is
+    // only accepted while the dialog is still answerable; otherwise the request is expired and no
+    // session grant is created. Other drivers keep the waiter-less resolve contract untouched.
+    if (decision === 'allow_session') {
+      try {
+        const row = this.permissionBroker.get(requestId);
+        const driver = row !== null ? this.registry.get(row.adapterId) : undefined;
+        if (
+          row !== null &&
+          driver?.isPermissionRequestLive !== undefined &&
+          !(this.permissionBroker.hasPending(requestId) && driver.isPermissionRequestLive(requestId))
+        ) {
+          const expired = this.permissionBroker.expire(requestId, 'Permission request is no longer live.');
+          if (expired.request !== null) {
+            return { status: 'already_resolved', outcome: 'already_resolved', request: expired.request };
+          }
+          return { status: 'not_found', outcome: 'not_found', request: null };
+        }
+      } catch {
+        // Closed-DB safe: never throw synchronously when the store is already closed.
+        try {
+          this.permissionBroker.expire(requestId, 'Permission request is no longer live.');
+        } catch {
+          // Ignore closed-DB secondary failure.
+        }
+        return { status: 'not_found', outcome: 'not_found', request: null };
+      }
+    }
+    let result: BrokerResolveResult;
+    try {
+      result = this.permissionBroker.resolve(requestId, decision, reason);
+    } catch {
+      return { status: 'not_found', outcome: 'not_found', request: null };
+    }
     // Track denies resolved through the service API as well: a driver that does not emit a
     // `permission_resolved` canonical event must still fail its run at the RUN level.
     if (result.status === 'resolved' && decision === 'deny') {
@@ -2267,6 +2354,8 @@ export class DriverRunService {
             record.timedOut ? 'timed_out' : 'aborted',
             record.timedOut ? 'Run timed out.' : 'Run aborted.',
           );
+        } else {
+          record.releaseSessionGate();
         }
         try {
           this.mcpServer.revokeSession(record.sessionId);

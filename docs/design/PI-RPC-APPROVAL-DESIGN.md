@@ -1,8 +1,28 @@
-# Pi RPC 原生审批升级：最终设计（已通过独立验收）
+# Pi RPC 原生审批升级：最终设计（设计已通过独立审查；实现状态见 §0 与 §17）
 
 - 仓库基线：`e5ed1867adba69c6086ac2506456b5060fb40277`
 - 设计范围：仅 `pi` adapter 的 RPC 传输、运行中审批、生命周期、诊断和测试。保留 JSON 兼容路径，不引入 Pi SDK/ACP，不新增 MCP 能力，不顺带开启 native steer。
 - 目标：对实际通过协议认证的 CLI，使用 `--mode rpc` + daemon 自带 `tool_call` hook + `extension_ui_request/response`，在任何工具执行前接入现有 `PermissionBroker` 审批闭环；未认证形态不得虚报能力或静默失去写操作门禁。
+
+## 0. 实现前契约修订（2026-12-12，覆盖下文冲突表述）
+
+本节在写任何实现代码之前加入，**优先于**下文 §1–§16 中与之冲突的表述。
+
+- **R1 空/重复 toolCallId 必须 fail-closed。**
+  - 信封中的 `toolCallId` 为空：属于非法信封，直接 `cancelled:true`，不创建 broker 行。
+  - 同一 active turn 内，某 `toolCallId` 已有条目（未结束，或已结束后被重用）时又出现 `tool_execution_start`：将该 id 标记为 ambiguous/poisoned。该 id 的所有后续 dialog 与未决 dialog 一律 `cancelled:true`，并 expire 其 broker waiter；**不得沿用首次 start 的 args 批准后续调用**。
+  - 同一 `toolCallId` 收到第二个 confirm，同样按 poisoned 处理。
+  - 这是协议歧义：run `failed`（failureReason=`error`，消息 `ambiguous duplicate toolCallId`）并 evict；不能仅凭取消工具后返回 completed。
+  - 原 §7“重复 start 不覆盖原始 args”的验收含义**作废**；T03/T06 据此改写。
+- **R2 用户主动 deny 有界结束。** 用户 deny：先回 `cancelled:true`，随后按 abort 流程有界结束，run 最终 `failed`、policyFailureKind=`permission_denied`，不再让模型无限重试同一审批。**策略硬 deny** 保持原语义（只回 cancelled，turn 继续，后续合法 sibling 仍可执行）。T02 拆为：(策略D,A) 第二调用 X=1、run completed；(用户D,A) 第二调用 X=0、run `failed/permission_denied`。
+- **R3 关键 UI 损坏属协议错误。** 活动 turn 中：本 hook 标题的 confirm 信封超过 16 KiB、message 不是合法 JSON 对象、UI 请求 id 缺失/为空/非字符串、非空白且非 JSON 的 stdout 行、无 id 的 `command:"parse"` 响应，均须 abort + fail + evict（id 可恢复时先回一次 cancelled），不得形成无审批卡片、无超时的永久等待。
+- **R4 sessionPath 全程串行。** 同一 canonical sessionPath 的所有 Pi turn（RPC/JSON，池化/非池化）在 driver 层全程串行，覆盖排队、运行、审计、释放。driver 取得槽位后回调 `req.onSessionSlotAcquired`，service 在此重新采集 workspace baseline；driver 自己的 baseline 也在取得槽位之后采集，避免把前一 run 的写入归到后一 run。
+- **R5 sessionFile 规范化比较。** `get_state.sessionFile` 与计划路径比较前先 `path.resolve`；win32 下再把 `/` 换成 `\`、整体转小写（盘符大小写、分隔符）；两者都存在时额外比较 `fs.realpathSync.native`，任一相等即匹配。
+- **R6 证据边界。**
+  - 真实 Pi 证据只证明 `@earendil-works/pi-coding-agent` 1.9.1、本机 Windows、顺序弹窗。
+  - fake-pi 只证明 daemon 契约。
+  - 三组实验的 envelope、`--session`、`cancelled:true` 有产物支持；但 `run-probe.mjs` 以 `process.env` 启动、未设置 `PI_OFFLINE`，argv 也没有 `--offline`，因此 **`PI_OFFLINE=1` 没有产物证明**，不得再写成已证实。
+  - 本修订写入时**没有 RPC 实现**；不得声称功能已上线或既有测试已经通过。
 
 ## 1. 最终建议
 
@@ -35,7 +55,7 @@
 | 参考 CLI | `@earendil-works/pi-coding-agent` 1.9.1 | 本机实测仅证明该实现和该版本 |
 | npm 默认包差异 | `@mariozechner/pi-coding-agent` 0.73.1 tarball 内含 RPC/UI/tool_call，但 docs 无 `agent_settled` | 不能只按“支持 RPC”宣称完整审批/池化；必须自测 |
 
-本地原始证据目录：`D:/tmp/pi-rpc-design-8c52c620/`。随本文交付的 `docs/design/evidence/pi-rpc-approval-summary.json` 是去除大体量消息后的摘要；三组 `final-*.json` 原始文件保留 argv、stdin 响应和事件序列。三组核心审批实验均使用 `--session` 和 `PI_OFFLINE=1`，生产形态信封不含 input，deny 使用 `cancelled:true`；独立的技能隔离实验使用 `--no-session`。
+本地原始证据目录：`D:/tmp/pi-rpc-design-8c52c620/`。随本文交付的 `docs/design/evidence/pi-rpc-approval-summary.json` 是去除大体量消息后的摘要；三组 `final-*.json` 原始文件保留 argv、stdin 响应和事件序列。三组核心审批实验均使用 `--session`（`PI_OFFLINE` 未被产物证明，见 R6），生产形态信封不含 input，deny 使用 `cancelled:true`；独立的技能隔离实验使用 `--no-session`。
 
 ### 文档与源码索引
 
@@ -184,7 +204,7 @@ pi --mode rpc --session <sandbox/pi-agent/session.jsonl>
 
 - `message` 最大 **16 KiB**；只含 `v/toolCallId/toolName`，不含 input。
 - `toolCallId/toolName` 必须与当前 active turn 已见、未结束的 `tool_execution_start` 精确一致。
-- 首次 start 建立条目，重复 start 不覆盖原始 args。`rawInput` 直接取该 start 的 `args`，命令和路径由现有 categorizer 提取。
+- 首次 start 建立条目；**同一 id 的重复 start（条目未结束或已结束后重用）将该 id 标记为 poisoned，按 R1 fail-closed（fail + evict）**。`rawInput` 仅取未 poisoned 条目的 start `args`，命令和路径由现有 categorizer 提取。
 - 未知版本、超大/非法信封、tool 名不一致、重复 UI id、stale toolCallId、非活动 turn：不创建 broker 行，统一 `cancelled:true`。
 - 不需要 nonce：UI id 是 Pi 生成的 UUID，stdin 仅 daemon 可写，hook 字节经过校验；真正的边界是 client/turn/open-tool 表。
 
@@ -301,11 +321,11 @@ daemon 启动时还应将持久化 pending 审批全部 expire（在孤儿进程
 | ID / 测试文件 | Fixture / 故障注入 | 精确断言（满足任一红条件即不得交付） |
 |---|---|---|
 | T01 `pi-driver.rpc.test.ts` | `rpc-deny` + 同环境 `rpc-allow` 对照 | deny：X=0、tool end error、无 update、S 恰一个 cancelled；allow：X=1、恰一个 confirmed、恰一个 terminal。仅文件不存在不能算通过 |
-| T02 同上 | 同 message 两调用四种组合 | (D,A)：call1 error、call2 X=1、两个顺序 UI、一次 settled；(A,D)/(D,D)/(A,A) 分别精确计数；用户 deny 时 run failed |
-| T03 `pi-rpc-client.test.ts` | 非法/超大/外来/重复/stale 信封；start 名不匹配 | 每个恰一次 cancelled；B 行数=0；X=0；notify 无回写；首次 start args 不被覆盖 |
+| T02 同上 | 同 message 两调用四种组合（R2 修订） | (策略D,A)：call1 error、call2 X=1、两个顺序 UI、一次 settled、run completed；(用户D,A)：call2 X=0、run `failed/permission_denied`、有界结束；(A,A) X=2；(用户D,D) X=0 |
+| T03 `pi-rpc-client.test.ts` | 非法/超大/外来/stale 信封；start 名不匹配；**空 toolCallId；重复 start（第二次带危险 args）；同 id 第二个 confirm**（R1） | 每个恰一次 cancelled；B 行数=0（重复 start 时仅保留首个合法请求的一行且其 waiter 被 expire）；notify 无回写；重复/空 id：run `failed`（`ambiguous duplicate toolCallId`）+ evict，**危险第二调用 X=0**，无任何针对该 id 的 `confirmed:true` |
 | T04 同上 | retry、follow-up、compaction、double/unsolicited settled、settled 早于 prompt response | agent_end 后宏任务屏障 result 仍 pending；间隙事件被接收；只一个 terminal/usage；未写 prompt 的 settled 被忽略；已写 prompt 的早到 settled 被记录而非丢弃 |
 | T05 同上 | prompt handled/queued/success:false/no-response | handled=completed、text 空、无 usage、native id 来自 state；queued/fail=failed 且只一次 prompt；no-response 10s 内有界失败，均无 JSON spawn |
-| T06 同上 | 命令 response 乱序/重复；UI replay；double tool start/settled；活动 turn command:parse | 按 id 关联；重复 response 只接受一次；每 UI id 至多一回写；每 tool 至多一 broker 行；无双 terminal/usage；parse 错误立即 expire/fail/evict |
+| T06 同上 | 命令 response 乱序/重复；UI replay；double tool start（→poisoned，R1）/settled；活动 turn command:parse | 按 id 关联；重复 response 只接受一次；每 UI id 至多一回写；每 tool 至多一 broker 行；double start 触发 fail+evict 而非“沿用首次 args”；无双 terminal/usage；parse 错误立即 expire/fail/evict |
 | T07 同上 | U+2028/2029、CRLF、多字节分块、>4MiB 行、非法 JSON；审批中 10k 普通事件 | LF 分帧正确；非法关键帧 fail/evict；未知合法非关键事件只计数；stdout 回调 O(1)，无 await broker 阻塞 |
 | T08 `pi-rpc-capability-probe.test.ts` | 自测逐步成功/缺 ready/无 settled/加载错/超时；binary/package/hook 改变 | 只有全步骤成功才 interactive=true；失败为 false；缓存正确失效；PI_OFFLINE=1、无凭据、无网络，受 doctor 预算限制 |
 | T09 `pi-driver.rpc.test.ts` | 缺 ready、sessionFile 不匹配、hook 加载 warning、ungated end(durationMs) | 前两者用户 prompt S=0；无对应允许响应而 durationMs 存在 => failed/ungated/evict；不能只标 completed |
@@ -347,3 +367,36 @@ daemon 启动时还应将持久化 pending 审批全部 expire（在孤儿进程
 - 0.73.1 等旧版本未证明完整 idle/settled 行为，默认不认证可写 RPC；不能用版本号猜测放行。
 - 本期不启用 Pi MCP、native steer、自动跨版本兼容或无认证热池。
 - 多轮审查和真实协议实验提高设计可信度，但不等于实现、并发回归、跨平台门禁已经通过；后续必须按第 14 节启动新的 coding-run。
+
+## 17. 实现记录（2026-12-12）
+
+本轮在基线 `69f4b45fe8dd83c77cc29460d4be4ade10c6f0fb`（及后续合入 M4 后的 `d2e05bc`）上完成了阶段 1、2、3、4（T14 热进程池）、5 与残余风险 #5（`onBeforeWritableTurn` 排队对齐）及 #1（Pi RPC 热进程池与 `persistentProcess` 能力门控）的全部实施与本机 Windows 真实 Pi 1.9.1 smoke 验证。
+
+### 已验证项
+- **实现前阻断项修订**：已在本文件 `§0` 冻结 R1–R6，并同步修正 `docs/design/evidence/pi-rpc-approval-summary.json`（`offline: null`）。
+- **残余风险 #5（同 session 排队与写前快照对齐）**：
+  - `AgentDriver.supportsSessionSlotAcquired`（`PiDriver` 为 `true`）驱动 `DriverRunService` 在拿到 session 槽位（且上一轮 post-turn audit 与 `onAfterWritableTurn` 完成后）再触发 `onBeforeWritableTurn`；不实现该回调的驱动（Claude/Codex/OpenCode 及无该标志的 mock）保持原有 `startTurn` 前精确单次调用语义。
+  - `driver-run-service-pi-rpc.test.ts` 端到端回归验证：同一 session 并发提交两个可写 Pi run 时，Run 2 的 `onBeforeWritableTurn` 严格晚于 Run 1 的 `onAfterWritableTurn`，Run 2 Git 基线已包含 Run 1 的 `r1/one.txt` 且 Run 2 diff 仅包含 `['r2/two.txt']`；非队列 Pi 路径与非 Pi（`codex`）路径均精确调用一次 `onBeforeWritableTurn`。
+- **阶段 4 热进程池（T14 / 残余风险 #1）**：
+  - 复用 `SessionProcessPool<PiPooledProcess>`，池指纹覆盖 `cert.key`（二进制认证指纹）、hook SHA-256、canonical `cwd` / `sessionPath` / `agentDir`、`sessionId`、关键 env 与配置文件、`model`、`reasoningEffort`、`systemPrompt`、`policyMode`/启动工具集、`readOnly`、`disableAllTools`、`workspaceBound`、`trustMode`、`-nc`/`-na` 与显式 `--skill` 路径；`readOnly` 与 `writable` 绝不互借，任意漂移立即 evict 并重起。
+  - 复用前轮转至临时 `pi_probe_*` 日志目录执行 `get_state` 健康检查（要求 `isStreaming === false`、`isCompacting === false`、`pendingMessageCount === 0`、规范化 `sessionFile` 与 `model` 校验通过，受超时约束；不健康/失败/超时立即 evict 并清理临时探针目录）；每轮新建 `PiStreamParser` / 事件队列 / 工具与 UI 表 / abort 状态，按 `runId` 轮转日志并保持旧日志不可变可读，`onProcessSpawned` 保持真实 `processRunId` 并附带 `driverRunId`。
+  - 正常 `completed`（含 `agent_settled`）后归还热池并受 idle TTL 约束；任意 `failed`（用户 deny、协议错误、ungated、prompt 拒绝）、`aborted`、`timed_out`、crash/SIGKILL、`persistentSession: false`、`disposeSession`、`disposeAll` 立即 evict 并有界停止进程；`closingBySlot` 串行化关闭与重起避免同 `sessionPath` 竞态。
+  - **能力位门控**：仅在 `PiDriver.probe()` 返回的 per-binary 冻结能力对象中，当 `persistentSessionPool === true && cert.certified === true` 时将 `persistentProcess` 置为 `true`（`m5-serve-config.ts` 以 `persistentSessionPool: true` 注册 `PiDriver`）；`DEFAULT_DRIVER_CAPABILITIES.pi.persistentProcess`、`PI_DRIVER_CAPABILITIES.persistentProcess`、未开启池化或未认证实例，以及 MCP 两项能力均保持 `false`。
+- **自动化测试结果（最终代码构建后实测）**：
+  - 全仓构建 `pnpm -r build` 退出码 0。
+  - `@agent-delegate/shared` 套件：`101/101 pass`（29 suites，0 fail）。
+  - Pi RPC 与 smoke 8 个测试套件合并运行（`pi-rpc-client.test.ts`、`pi-rpc-capability-probe.test.ts`、`pi-driver.rpc.test.ts` 40/40 含全部 T14 用例、`pi-driver.test.ts`、`pi-abort-race.test.ts`、`driver-run-service-pi-rpc.test.ts` 6/6、`pi-rpc-startup.test.ts` 1/1、`real-cli-smoke.test.ts` 4/4）：`182/182 pass`（34 suites，0 fail，0 skipped）。
+  - 完整 `@agent-delegate/daemon` 套件：`971 pass / 0 fail / 2 skipped`（共 973 项，172 suites；2 项 skipped 为 Windows 上预期跳过的 POSIX 专属用例：`F5-F` journal FIFO/symlink 与 `AUD-P2-10`/`AUD-P2-02` POSIX `gh` 脚本）。
+- **真实 Pi 1.9.1（本机 Windows x64，Node 24.18.0，隔离 `PI_CODING_AGENT_DIR` + 127.0.0.1 loopback mock provider + `PI_OFFLINE=1`，无真实模型、无外网、无真实凭据）**：
+  - `node scripts/real-cli-smoke.mjs --adapter pi --json` 退出码 0（`ok: true`，4 PASS / 0 FAIL / 1 capability SKIP for MCP）：
+    - `1.doctor`：PASS（`v1.9.1`, `interactiveApproval: true`, `persistentProcess: true`, `mcpStdio: false`, `mcpStreamableHttp: false`）。
+    - `2.stream_thinking`：PASS（`text_deltas=1, thinking=1, turn_completed=true`）。
+    - `3.persistent_pool`：PASS（两轮 `readOnly: true` 实际复用同一 OS PID `40216`，日志按轮次轮转，`recalled=true`，`disposeSession` 退出干净）。
+    - `4.sandbox_permission`：PASS（`executionMode: "rpc-hook"`，`deny` X=0 failed、`allow` X=1 completed、`mixedSequential` `.git` 硬 deny + 合法 sibling allow）。
+    - `5.planner_worktree`：SKIP（无 MCP 能力，按预期跳过）。
+
+### 未验证项与显式保留边界
+- **平台边界**：仅在本机 Windows (`win32/x64`) 运行真实 Pi 1.9.1；**macOS 与 Linux 未运行、标为未验证**。
+- **版本边界**：仅验证 `@earendil-works/pi-coding-agent` 1.9.1；`@mariozechner/pi-coding-agent` 0.73.1 及其他版本未认证且未跨版本实测。
+- **并发弹窗**：仅验证顺序弹窗（`mixed-sequential`），未宣称并发弹窗支持。
+- **`feature-council` 门禁状态**：`doctor --mode verify` 通过（exit 0），但 `verify` 在宿主依赖准备阶段被 `feature-council` v3.5.0 自身限制阻断（`pnpm-environment.mjs` 仅支持仅含 `packages:` 列表的 `pnpm-workspace.yaml`，拒绝本仓库的 `onlyBuiltDependencies`/`overrides` 等 pnpm v10 字段）；未绕过该限制，也未将自审计作通过。

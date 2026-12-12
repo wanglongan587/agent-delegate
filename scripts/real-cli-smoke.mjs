@@ -21,6 +21,7 @@
 
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -48,8 +49,9 @@ const ADAPTER_HINTS = Object.freeze({
     auth: 'opencode auth login  (or export ANTHROPIC_API_KEY / OPENAI_API_KEY)',
   },
   pi: {
-    install: 'npm i -g @mariozechner/pi-coding-agent',
-    auth: 'pi /login  (or export ANTHROPIC_API_KEY / OPENAI_API_KEY)',
+    install:
+      'npm i -g @earendil-works/pi-coding-agent  (certified reference: 1.9.1; @mariozechner/pi-coding-agent 0.73.1 is uncertified for RPC approval)',
+    auth: 'isolated fake provider in PI_CODING_AGENT_DIR with PI_OFFLINE=1 (default in smoke) or pi /login',
   },
 });
 
@@ -348,6 +350,9 @@ function buildSelfTestEnvironment(tempRoot) {
     AGENT_DELEGATE_CODEX_BIN: resolvedFakeBins.codex,
     AGENT_DELEGATE_OPENCODE_BIN: resolvedFakeBins.opencode,
     AGENT_DELEGATE_PI_BIN: resolvedFakeBins.pi,
+    // Fake-pi exercises RPC approval unless the caller explicitly forces uncertified legacy mode.
+    ...(process.env.FAKE_PI_RPC === '0' ? {} : { FAKE_PI_RPC: '1' }),
+    PI_OFFLINE: '1',
     AGENT_DELEGATE_SUPERVISOR_BACKEND: 'process_group',
   };
 
@@ -358,10 +363,185 @@ function buildSelfTestEnvironment(tempRoot) {
     setScenario(obj) {
       writePrivateJson(scenarioFilePath, obj ?? {});
     },
+    async close() {},
   };
 }
 
-function buildRealEnvironment(tempRoot) {
+function extractMessageText(content) {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => (part && typeof part.text === 'string' ? part.text : ''))
+      .join('\n');
+  }
+  return '';
+}
+
+function startPiLocalMockProvider() {
+  const sendSse = (res, chunks) => {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache',
+      Connection: 'close',
+    });
+    for (const chunk of chunks) {
+      res.write(`data: ${JSON.stringify(chunk)}\n\n`);
+    }
+    res.write('data: [DONE]\n\n');
+    res.end();
+  };
+
+  const makeChunk = (delta, finishReason = null, usage = undefined) => ({
+    id: `chatcmpl-smoke-${Date.now()}`,
+    object: 'chat.completion.chunk',
+    created: Math.floor(Date.now() / 1000),
+    model: 'smoke-mock-1',
+    choices: [{ index: 0, delta, finish_reason: finishReason }],
+    ...(usage ? { usage } : {}),
+  });
+
+  const usage = { prompt_tokens: 24, completion_tokens: 12, total_tokens: 36 };
+
+  const server = http.createServer((req, res) => {
+    if (req.method !== 'POST' || !String(req.url ?? '').endsWith('/chat/completions')) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: 'Not found' } }));
+      return;
+    }
+    const bodyChunks = [];
+    req.on('data', (c) => bodyChunks.push(c));
+    req.on('end', () => {
+      let body = {};
+      try {
+        body = JSON.parse(Buffer.concat(bodyChunks).toString('utf8'));
+      } catch {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: { message: 'Invalid JSON' } }));
+        return;
+      }
+      const messages = Array.isArray(body.messages) ? body.messages : [];
+      let lastUserIdx = -1;
+      for (let i = messages.length - 1; i >= 0; i -= 1) {
+        if (messages[i]?.role === 'user') {
+          lastUserIdx = i;
+          break;
+        }
+      }
+      const lastUserText = lastUserIdx >= 0 ? extractMessageText(messages[lastUserIdx].content) : '';
+      const hasToolAfterLastUser =
+        lastUserIdx >= 0 && messages.slice(lastUserIdx + 1).some((m) => m?.role === 'tool');
+
+      const mixed = /PI_SMOKE_MIXED:([^|\s]+)\|([^\s]+)/.exec(lastUserText);
+      if (mixed) {
+        if (!hasToolAfterLastUser) {
+          sendSse(res, [
+            makeChunk({
+              role: 'assistant',
+              tool_calls: [
+                {
+                  index: 0,
+                  id: 'call_smoke_mixed_1',
+                  type: 'function',
+                  function: {
+                    name: 'write',
+                    arguments: JSON.stringify({ path: mixed[1], content: 'blocked\n' }),
+                  },
+                },
+                {
+                  index: 1,
+                  id: 'call_smoke_mixed_2',
+                  type: 'function',
+                  function: {
+                    name: 'write',
+                    arguments: JSON.stringify({ path: mixed[2], content: 'sibling-ok\n' }),
+                  },
+                },
+              ],
+            }),
+            makeChunk({}, 'tool_calls', usage),
+          ]);
+          return;
+        }
+        sendSse(res, [
+          makeChunk({ role: 'assistant', content: 'DONE' }),
+          makeChunk({}, 'stop', usage),
+        ]);
+        return;
+      }
+
+      const writeMatch = /PI_SMOKE_WRITE:([^\s]+)/.exec(lastUserText);
+      if (writeMatch) {
+        if (!hasToolAfterLastUser) {
+          sendSse(res, [
+            makeChunk({
+              role: 'assistant',
+              tool_calls: [
+                {
+                  index: 0,
+                  id: 'call_smoke_write_1',
+                  type: 'function',
+                  function: {
+                    name: 'write',
+                    arguments: JSON.stringify({ path: writeMatch[1], content: 'smoke-approved\n' }),
+                  },
+                },
+              ],
+            }),
+            makeChunk({}, 'tool_calls', usage),
+          ]);
+          return;
+        }
+        sendSse(res, [
+          makeChunk({ role: 'assistant', content: 'DONE' }),
+          makeChunk({}, 'stop', usage),
+        ]);
+        return;
+      }
+
+      if (lastUserText.includes('verification token') && lastUserText.includes('previous turn')) {
+        const allText = messages.map((m) => extractMessageText(m?.content)).join('\n');
+        const tokenMatch = /SMOKE_TOKEN_[A-Z0-9_]+/.exec(allText);
+        const reply = tokenMatch ? tokenMatch[0] : 'TOKEN_NOT_FOUND';
+        sendSse(res, [
+          makeChunk({ role: 'assistant', content: reply }),
+          makeChunk({}, 'stop', usage),
+        ]);
+        return;
+      }
+
+      if (lastUserText.includes('Remember this exact verification token')) {
+        sendSse(res, [
+          makeChunk({ role: 'assistant', content: 'ACK' }),
+          makeChunk({}, 'stop', usage),
+        ]);
+        return;
+      }
+
+      sendSse(res, [
+        makeChunk({ role: 'assistant', reasoning_content: '17 * 23 = 391.' }),
+        makeChunk({ content: '391 SMOKE_OK' }),
+        makeChunk({}, 'stop', usage),
+      ]);
+    });
+  });
+
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const addr = server.address();
+      const port = typeof addr === 'object' && addr !== null ? addr.port : 0;
+      resolve({
+        baseUrl: `http://127.0.0.1:${port}/v1`,
+        close: () =>
+          new Promise((done) => {
+            server.close(() => done());
+          }),
+      });
+    });
+  });
+}
+
+async function buildRealEnvironment(tempRoot, adapters) {
   const env = { ...process.env };
   // Never inherit leftover fake-harness vars or user daemon overrides into isolated smoke runs.
   for (const key of [
@@ -372,14 +552,66 @@ function buildRealEnvironment(tempRoot) {
     'FAKE_CLI_SCENARIO',
     'FAKE_CLI_SCENARIO_FILE',
     'FAKE_CLI_STATE_DIR',
+    'AGENT_DELEGATE_PI_ALLOW_LEGACY_WRITABLE',
   ]) {
     delete env[key];
   }
+
+  let mockProvider = null;
+  let userHomeDir = undefined;
+  let piModel = undefined;
+  const piOnly = adapters.length === 1 && adapters[0] === 'pi';
+  if (adapters.includes('pi')) {
+    // Default Pi real-CLI smoke to an isolated loopback mock provider, temp agentDir, and PI_OFFLINE=1
+    // (zero real model calls, zero external network, zero real user credentials).
+    mockProvider = await startPiLocalMockProvider();
+    const piHome = path.join(tempRoot, 'pi-home');
+    const piAgentDir = path.join(piHome, '.pi', 'agent');
+    writePrivateJson(path.join(piAgentDir, 'auth.json'), {
+      'smoke-fake': { type: 'api_key', key: 'smoke-local-only' },
+    });
+    writePrivateJson(path.join(piAgentDir, 'models.json'), {
+      providers: {
+        'smoke-fake': {
+          baseUrl: mockProvider.baseUrl,
+          api: 'openai-completions',
+          apiKey: 'smoke-local-only',
+          models: [{ id: 'smoke-mock-1', reasoning: true }],
+        },
+      },
+    });
+    writePrivateJson(path.join(piAgentDir, 'settings.json'), {
+      defaultProvider: 'smoke-fake',
+      defaultModel: 'smoke-mock-1',
+    });
+    env.PI_CODING_AGENT_DIR = piAgentDir;
+    env.PI_OFFLINE = '1';
+    piModel = 'smoke-fake/smoke-mock-1';
+    if (piOnly) {
+      userHomeDir = piHome;
+      env.HOME = piHome;
+      if (process.platform === 'win32') {
+        env.USERPROFILE = piHome;
+      }
+      for (const key of Object.keys(env)) {
+        if (/(API_KEY|AUTH_TOKEN|ACCESS_TOKEN|SECRET|RADIUS|OPENAI|ANTHROPIC|GEMINI)/i.test(key)) {
+          delete env[key];
+        }
+      }
+    }
+  }
+
   return {
     env,
-    userHomeDir: undefined,
+    userHomeDir,
+    piModel,
     scenarioFilePath: null,
     setScenario() {},
+    async close() {
+      if (mockProvider !== null) {
+        await mockProvider.close();
+      }
+    },
   };
 }
 
@@ -546,6 +778,7 @@ async function runCheck2StreamAndThinking(ctx, adapterId) {
       cwd: scratchDir,
       trustMode: 'full_trust',
       readOnly: true,
+      ...(adapterId === 'pi' && ctx.envSetup.piModel ? { model: ctx.envSetup.piModel } : {}),
       prompt,
     });
     if (created.status !== 202) {
@@ -647,6 +880,7 @@ async function runCheck3PersistentPool(ctx, adapterId, adapterStatus) {
       cwd: scratchDir,
       trustMode: 'full_trust',
       readOnly: true,
+      ...(adapterId === 'pi' && ctx.envSetup.piModel ? { model: ctx.envSetup.piModel } : {}),
       prompt: prompt1,
     });
     if (create1.status !== 202) {
@@ -686,6 +920,7 @@ async function runCheck3PersistentPool(ctx, adapterId, adapterStatus) {
       cwd: scratchDir,
       trustMode: 'full_trust',
       readOnly: true,
+      ...(adapterId === 'pi' && ctx.envSetup.piModel ? { model: ctx.envSetup.piModel } : {}),
       prompt: prompt2,
     });
     if (create2.status !== 202) {
@@ -793,15 +1028,204 @@ async function runCheck3PersistentPool(ctx, adapterId, adapterStatus) {
   }
 }
 
+async function runPiRpcPermissionCase(ctx, permDir, opts) {
+  const sessionId = `smoke_pi_perm_${opts.label}_${Date.now()}`;
+  try {
+    const created = await ctx.api('POST', '/api/driver-runs', {
+      adapterId: 'pi',
+      sessionId,
+      cwd: permDir,
+      trustMode: 'strict',
+      allowPaths: opts.allowPaths,
+      ...(ctx.envSetup.piModel ? { model: ctx.envSetup.piModel } : {}),
+      prompt: opts.prompt,
+    });
+    if (created.status !== 202) {
+      throw new Error(`POST /api/driver-runs (${opts.label}) failed (HTTP ${created.status}): ${JSON.stringify(created.json)}`);
+    }
+    const { runId } = created.json;
+    const resolved = [];
+    const seenIds = new Set();
+
+    const detail = await waitUntil(
+      async () => {
+        const permRes = await ctx.api(
+          'GET',
+          `/api/permissions?status=pending&runId=${encodeURIComponent(runId)}`,
+        );
+        if (permRes.ok && Array.isArray(permRes.json?.requests)) {
+          for (const req of permRes.json.requests) {
+            if (seenIds.has(req.requestId)) continue;
+            seenIds.add(req.requestId);
+            const decision = opts.decision;
+            const res = await ctx.api(
+              'POST',
+              `/api/permissions/${encodeURIComponent(req.requestId)}/resolve`,
+              { decision, reason: `Pi smoke (${opts.label})` },
+            );
+            if (!res.ok) {
+              throw new Error(
+                `Failed to resolve permission ${req.requestId} (HTTP ${res.status}): ${JSON.stringify(res.json)}`,
+              );
+            }
+            resolved.push({ requestId: req.requestId, toolName: req.toolName, category: req.category, decision });
+          }
+        }
+        const runRes = await ctx.api('GET', `/api/driver-runs/${encodeURIComponent(runId)}`);
+        if (!runRes.ok) {
+          throw new Error(`GET /api/driver-runs/${runId} returned HTTP ${runRes.status}`);
+        }
+        return isTerminalRunStatus(runRes.json?.status) ? runRes.json : null;
+      },
+      {
+        timeoutMs: ctx.options.timeoutMs,
+        intervalMs: 80,
+        message: `Pi strict permission case "${opts.label}" did not finish`,
+      },
+    );
+    return { detail, resolved };
+  } finally {
+    await ctx.bundle.runs.disposeSession(sessionId).catch(() => {});
+  }
+}
+
 async function runCheck4SandboxPermission(ctx, adapterId, adapterStatus) {
   const start = performance.now();
   if (!adapterStatus.capabilities?.interactiveApproval) {
+    if (adapterId === 'pi') {
+      return makeResult(
+        CHECK_NAMES[3],
+        'FAIL',
+        performance.now() - start,
+        'FAIL: Pi RPC approval is NOT certified (interactiveApproval=false). Writable Pi turns cannot bypass approval; install @earendil-works/pi-coding-agent 1.9.1 (@mariozechner/pi-coding-agent 0.73.1 is uncertified).',
+      );
+    }
     return makeResult(
       CHECK_NAMES[3],
       'SKIP',
       performance.now() - start,
       'SKIP (by capability: interactiveApproval=false)',
     );
+  }
+
+  if (adapterId === 'pi') {
+    const permDir = createTempGitRepo(ctx.tempRoot, 'perm-pi');
+    let logPath = null;
+    let stderrPath = null;
+    try {
+      // 1. Pre-execution DENY: target file must NOT be created (X=0), run must fail.
+      const denyRel = 'smoke-denied.txt';
+      const denyAbs = path.join(permDir, denyRel);
+      const denyCase = await runPiRpcPermissionCase(ctx, permDir, {
+        label: 'deny',
+        allowPaths: [denyRel],
+        prompt: `PI_SMOKE_WRITE:${denyRel}`,
+        decision: 'deny',
+      });
+      logPath = denyCase.detail.logPath ?? null;
+      stderrPath = denyCase.detail.stderrPath ?? null;
+      if (denyCase.resolved.length !== 1) {
+        return makeResult(
+          CHECK_NAMES[3],
+          'FAIL',
+          performance.now() - start,
+          `Pi deny case expected 1 permission prompt, got ${denyCase.resolved.length}`,
+          { logPath, stderrPath, stderrTail: readTailSnippet(stderrPath) },
+        );
+      }
+      if (denyCase.detail.status !== 'failed' || fs.existsSync(denyAbs)) {
+        return makeResult(
+          CHECK_NAMES[3],
+          'FAIL',
+          performance.now() - start,
+          `Pi deny case failed invariant: status=${denyCase.detail.status}, fileExists=${fs.existsSync(denyAbs)}`,
+          { logPath, stderrPath, stderrTail: readTailSnippet(stderrPath) },
+        );
+      }
+      if (denyCase.detail.executionMode !== 'rpc-hook') {
+        return makeResult(
+          CHECK_NAMES[3],
+          'FAIL',
+          performance.now() - start,
+          `Pi deny case expected executionMode="rpc-hook", got "${denyCase.detail.executionMode ?? 'missing'}"`,
+          { logPath, stderrPath },
+        );
+      }
+
+      // 2. Pre-execution ALLOW: target file MUST be created (X=1), run must complete.
+      const allowRel = 'smoke-allowed.txt';
+      const allowAbs = path.join(permDir, allowRel);
+      const allowCase = await runPiRpcPermissionCase(ctx, permDir, {
+        label: 'allow',
+        allowPaths: [allowRel],
+        prompt: `PI_SMOKE_WRITE:${allowRel}`,
+        decision: 'allow_once',
+      });
+      logPath = allowCase.detail.logPath ?? logPath;
+      stderrPath = allowCase.detail.stderrPath ?? stderrPath;
+      if (allowCase.resolved.length !== 1 || allowCase.detail.status !== 'completed' || !fs.existsSync(allowAbs)) {
+        return makeResult(
+          CHECK_NAMES[3],
+          'FAIL',
+          performance.now() - start,
+          `Pi allow case failed: resolved=${allowCase.resolved.length}, status=${allowCase.detail.status}, fileExists=${fs.existsSync(allowAbs)}, error=${allowCase.detail.error ?? ''}`,
+          { logPath, stderrPath, stderrTail: readTailSnippet(stderrPath) },
+        );
+      }
+
+      // 3. Mixed-sequential (policy hard-deny .git path + allowed sibling in same turn).
+      const blockedRel = '.git/smoke-blocked.txt';
+      const siblingRel = 'smoke-sibling.txt';
+      const blockedAbs = path.join(permDir, blockedRel);
+      const siblingAbs = path.join(permDir, siblingRel);
+      const mixedCase = await runPiRpcPermissionCase(ctx, permDir, {
+        label: 'mixed_seq',
+        allowPaths: [siblingRel],
+        prompt: `PI_SMOKE_MIXED:${blockedRel}|${siblingRel}`,
+        decision: 'allow_once',
+      });
+      logPath = mixedCase.detail.logPath ?? logPath;
+      stderrPath = mixedCase.detail.stderrPath ?? stderrPath;
+      if (
+        mixedCase.resolved.length !== 1 ||
+        mixedCase.detail.status !== 'completed' ||
+        fs.existsSync(blockedAbs) ||
+        !fs.existsSync(siblingAbs)
+      ) {
+        return makeResult(
+          CHECK_NAMES[3],
+          'FAIL',
+          performance.now() - start,
+          `Pi mixed-sequential failed: resolved=${mixedCase.resolved.length}, status=${mixedCase.detail.status}, blockedExists=${fs.existsSync(blockedAbs)}, siblingExists=${fs.existsSync(siblingAbs)}, error=${mixedCase.detail.error ?? ''}`,
+          { logPath, stderrPath, stderrTail: readTailSnippet(stderrPath) },
+        );
+      }
+
+      return makeResult(
+        CHECK_NAMES[3],
+        'PASS',
+        performance.now() - start,
+        'Pi RPC native approval verified: deny (X=0, failed), allow (X=1, completed), mixed-sequential (.git policy deny + sibling allowed), executionMode=rpc-hook',
+        {
+          executionMode: 'rpc-hook',
+          cases: {
+            deny: { status: denyCase.detail.status, resolved: denyCase.resolved.length, fileExists: false },
+            allow: { status: allowCase.detail.status, resolved: allowCase.resolved.length, fileExists: true },
+            mixedSequential: { status: mixedCase.detail.status, resolved: mixedCase.resolved.length, blockedExists: false, siblingExists: true },
+          },
+          logPath,
+          stderrPath,
+        },
+      );
+    } catch (err) {
+      return makeResult(
+        CHECK_NAMES[3],
+        'FAIL',
+        performance.now() - start,
+        err instanceof Error ? err.message : String(err),
+        { logPath, stderrPath, stderrTail: readTailSnippet(stderrPath) },
+      );
+    }
   }
 
   const sessionId = `smoke_perm_${adapterId.replace(/[^a-z0-9]/g, '_')}_${Date.now()}`;
@@ -1236,7 +1660,7 @@ async function main() {
   const stateDir = path.join(tempRoot, 'state');
   const envSetup = options.selfTest
     ? buildSelfTestEnvironment(tempRoot)
-    : buildRealEnvironment(tempRoot);
+    : await buildRealEnvironment(tempRoot, options.adapters);
 
   let handle = null;
   let bundle = null;
@@ -1248,6 +1672,7 @@ async function main() {
       handle = null;
       await h.shutdown().catch(() => {});
     }
+    await envSetup.close?.().catch(() => {});
     if (!options.keepState) {
       try {
         fs.rmSync(tempRoot, { recursive: true, force: true });

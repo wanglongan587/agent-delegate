@@ -351,7 +351,12 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
       mounter,
       broker,
       userHomeDir: tmp,
-      env: { PATH: process.env['PATH'] ?? '', HOME: tmp, AGENT_DELEGATE_PI_BIN: FAKE_BINS.pi },
+      env: {
+        PATH: process.env['PATH'] ?? '',
+        HOME: tmp,
+        AGENT_DELEGATE_PI_BIN: FAKE_BINS.pi,
+        AGENT_DELEGATE_PI_ALLOW_LEGACY_WRITABLE: '1',
+      },
     });
     const registry = new DriverRegistry();
     registry.register(claudeDriver);

@@ -3,7 +3,8 @@
   "pi": {
     "package": "@earendil-works/pi-coding-agent",
     "version": "1.9.1",
-    "offline": true,
+    "offline": null,
+    "offlineNote": "not evidenced: run-probe.mjs passed process.env without PI_OFFLINE and argv has no --offline",
     "sessionMode": "explicit --session",
     "envelope": {
       "title": "agent-delegate:permission:v1",

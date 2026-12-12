@@ -224,6 +224,16 @@ export interface DriverTurnRequest {
   readonly persistentSession?: boolean;
   /** Optional abort signal cancelling the turn cleanly. */
   readonly signal?: AbortSignal;
+  /**
+   * Pi only: invoked after the driver obtained the exclusive per-session slot and BEFORE it captures its
+   * own workspace baseline, so the orchestrator can re-capture its baseline after a queued predecessor.
+   */
+  readonly onSessionSlotAcquired?: () => Promise<void>;
+  /**
+   * Pi only: the per-session slot is held until this promise settles (or a generous cap elapses) so
+   * the orchestrator's post-turn audit completes before the next turn of the same session starts.
+   */
+  readonly sessionSlotReleaseGate?: Promise<void>;
 }
 
 export interface DriverTurnUsage {
@@ -235,6 +245,8 @@ export interface DriverTurnUsage {
 }
 
 export type DriverTurnTerminalStatus = 'completed' | 'failed' | 'aborted' | 'timed_out';
+
+export type DriverExecutionMode = 'json-legacy' | 'rpc-hook';
 
 export interface DriverTurnResult {
   readonly runId: string;
@@ -252,8 +264,14 @@ export interface DriverTurnResult {
   readonly failureReason?: TurnFailureReason;
   readonly errorMessage?: string;
   readonly usage?: DriverTurnUsage;
-  /** Populated when post-turn `verifyAllowPaths` detects out-of-scope edits. */
+  /** Populated when post-turn erifyAllowPaths detects out-of-scope edits. */
   readonly outOfScopePaths?: readonly string[];
+  /** How the turn actually ran (Pi): JSON legacy (no pre-execution approval) or RPC + approval hook. */
+  readonly executionMode?: DriverExecutionMode;
+  /** Human-readable reason when the turn ran in a degraded mode (e.g. explicit legacy compat switch). */
+  readonly executionDiagnostic?: string;
+  /** Driver-detected policy failure that must be surfaced on the run (RPC approval pipeline). */
+  readonly policyFailureKind?: 'permission_denied' | 'ungated_tool_execution';
 }
 
 export interface DriverTurnHandle {
@@ -269,6 +287,12 @@ export interface DriverTurnHandle {
 export interface AgentDriver {
   readonly adapterId: AdapterId;
   readonly capabilities: Readonly<DriverCapabilities>;
+  /**
+   * Optional: true when `startTurn` invokes `req.onSessionSlotAcquired` after acquiring its
+   * exclusive session slot (Pi per-`sessionPath` serialization), so `DriverRunService` defers
+   * `onBeforeWritableTurn` until any queued predecessor's audit and `onAfterWritableTurn` finish.
+   */
+  readonly supportsSessionSlotAcquired?: boolean;
   probe(opts?: DriverProbeOptions): Promise<AdapterDoctorStatus>;
   startTurn(req: DriverTurnRequest): DriverTurnHandle;
   resolvePermission(
@@ -278,4 +302,6 @@ export interface AgentDriver {
   ): Promise<void>;
   disposeSession(sessionId: string): Promise<void>;
   disposeAll?(): Promise<void>;
+  /** Optional: true only while equestId is a live, still-answerable approval dialog (Pi RPC). */
+  isPermissionRequestLive?(requestId: string): boolean;
 }

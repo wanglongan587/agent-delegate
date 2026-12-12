@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
@@ -32,21 +33,44 @@ import {
   assertSafeNativeSessionId,
   assertSafeSessionId,
   classifyTurnFailure,
+  computeSessionProcessFingerprint,
   createCanonicalEvent,
   getStartupToolPolicy,
+  SessionProcessPool,
   type DriverProbeOptions,
+  type DriverExecutionMode,
   type DriverTurnHandle,
   type DriverTurnRequest,
   type DriverTurnResult,
   type DriverTurnTerminalStatus,
   type DriverTurnUsage,
   type PermissionBroker,
+  type PooledSessionProcess,
   resolveAdapterBinary,
 } from '../core/index.js';
 import {
   PI_MISSING_SESSION_ID_MESSAGE,
   PiStreamParser,
 } from './pi-stream-parser.js';
+import type { PiRpcCertification, PiRpcCertifier, PiRpcFlags } from './pi-rpc-capability-probe.js';
+import {
+  certifyPiRpc,
+  LEGACY_WRITABLE_ENV,
+  PiRpcCertificationCache,
+  transportFromHandle,
+} from './pi-rpc-capability-probe.js';
+import { materializeVerifiedAsset, PI_APPROVAL_HOOK_SHA256 } from './pi-rpc-assets.js';
+import { PiRpcProcess, type PiRpcRecordSink, type PiRpcResponse } from './pi-rpc-process.js';
+import { canonicalPiSessionKey, classifyUiRequest } from './pi-rpc-protocol.js';
+import {
+  DEFAULT_PI_RPC_TIMEOUTS,
+  PiRpcTurnRuntime,
+  validatePiRpcStateData,
+  type PiRpcState,
+  type PiRpcTimeouts,
+  type PiRpcTurnOutcome,
+} from './pi-rpc-turn.js';
+import { PiSessionLock } from './pi-session-lock.js';
 
 export { PI_MISSING_SESSION_ID_MESSAGE, PiStreamParser } from './pi-stream-parser.js';
 export { StderrTail } from '../_shared/driver-utils.js';
@@ -71,6 +95,16 @@ export interface PiDriverOptions {
    * `processRunId` while the turn is still active. Never fired on spawn failure.
    */
   readonly onProcessSpawned?: DriverProcessSpawnListener;
+  /** Directory for private, hash-verified copies of the approval hook (per spawn). */
+  readonly assetDir?: string;
+  /** Test seam: replaces the offline RPC self-test. */
+  readonly rpcCertifier?: PiRpcCertifier;
+  /** RPC handshake/command/abort timing (tests use small fixed values). */
+  readonly rpcTimeouts?: Partial<PiRpcTimeouts>;
+  /** Keep warm certified `pi --mode rpc` processes alive across consecutive turns of one session. */
+  readonly persistentSessionPool?: boolean;
+  /** Idle TTL (ms) before unused pooled Pi RPC processes are automatically reaped. */
+  readonly persistentIdleTtlMs?: number;
 }
 
 export const PI_DRIVER_CAPABILITIES: Readonly<DriverCapabilities> = DEFAULT_DRIVER_CAPABILITIES.pi;
@@ -215,6 +249,8 @@ export function buildPiTurnPlan(
   ];
 
   const env: NodeJS.ProcessEnv = { ...deps.env, [PI_CODING_AGENT_DIR_ENV]: session.agentDir };
+  // The legacy-compat switch is a daemon-startup setting: it never reaches the child process.
+  delete env[LEGACY_WRITABLE_ENV];
 
   return {
     binary: resolved.binary,
@@ -225,6 +261,358 @@ export function buildPiTurnPlan(
     agentDir: session.agentDir,
     policyMode: startupPolicy.mode,
   };
+}
+
+function normalizePiRpcSkillArgs(skillPaths: readonly string[] | undefined): string[] {
+  return (skillPaths ?? []).flatMap((dir) => [
+    '--skill',
+    path.basename(dir) === 'SKILL.md' ? dir : path.join(dir, 'SKILL.md'),
+  ]);
+}
+
+/**
+ * Builds the exact `pi --mode rpc` argv for one turn. Isolation (`-ne`, `--no-mcp`, the verified
+ * hook via `-e`, `-ns`, `-np`) is unconditional: there is deliberately NO compat path that drops it.
+ * With `-ns`, only service-validated skill directories are passed explicitly via `--skill`.
+ */
+export function buildPiRpcArgs(
+  req: DriverTurnRequest,
+  plan: PiTurnPlan,
+  flags: PiRpcFlags,
+  hookPath: string,
+): string[] {
+  const startupPolicy = getStartupToolPolicy({
+    disableAllTools: req.disableAllTools,
+    workspaceBound: req.workspaceBound,
+    readOnly: req.readOnly,
+    trustMode: req.trustMode,
+    allowPaths: req.allowPaths,
+  });
+  const skillArgs = normalizePiRpcSkillArgs(req.skillPaths);
+  return [
+    '--mode',
+    'rpc',
+    '--session',
+    plan.sessionPath,
+    '-ne',
+    '--no-mcp',
+    '-e',
+    hookPath,
+    ...(flags.noContextFiles ? ['-nc'] : []),
+    '-ns',
+    '-np',
+    ...skillArgs,
+    ...(flags.noApprove ? ['-na'] : []),
+    ...(req.model !== undefined ? ['--model', assertSafeCliFlagValue(req.model, 'model')] : []),
+    ...(req.reasoningEffort !== undefined
+      ? ['--thinking', assertSafeCliFlagValue(req.reasoningEffort, 'reasoningEffort')]
+      : []),
+    ...(req.systemPrompt !== undefined && req.systemPrompt.trim().length > 0
+      ? [
+          '--append-system-prompt',
+          assertSafeCliFlagValue(req.systemPrompt, 'systemPrompt', { allowLeadingDash: true, allowMultiline: true }),
+        ]
+      : []),
+    ...startupPolicy.piToolsFlag,
+  ];
+}
+
+const RELEVANT_PI_ENV_EXACT = new Set([
+  'HOME',
+  'USERPROFILE',
+  'APPDATA',
+  'LOCALAPPDATA',
+  'XDG_CONFIG_HOME',
+  'XDG_DATA_HOME',
+  'XDG_STATE_HOME',
+  'PATH',
+  'TMPDIR',
+  'TMP',
+  'TEMP',
+  'NODE_USE_ENV_PROXY',
+  'NODE_EXTRA_CA_CERTS',
+  'HTTP_PROXY',
+  'HTTPS_PROXY',
+  'ALL_PROXY',
+  'NO_PROXY',
+  'http_proxy',
+  'https_proxy',
+  'all_proxy',
+  'no_proxy',
+]);
+
+function canonicalPathForFingerprint(p: string): string {
+  let resolved = path.resolve(p);
+  try {
+    resolved = fs.realpathSync.native(resolved);
+  } catch {
+    // Keep resolved path when target does not exist yet.
+  }
+  return process.platform === 'win32' ? resolved.replace(/\//g, '\\').toLowerCase() : resolved;
+}
+
+function pickRelevantPiPoolEnv(env: NodeJS.ProcessEnv): Record<string, string> {
+  const picked: Record<string, string> = {};
+  for (const key of Object.keys(env).sort()) {
+    const val = env[key];
+    if (typeof val !== 'string') {
+      continue;
+    }
+    if (
+      RELEVANT_PI_ENV_EXACT.has(key) ||
+      /^(?:PI|FAKE|OPENAI|ANTHROPIC|GEMINI|GOOGLE|AZURE|OPENROUTER|DEEPSEEK|GROQ|MISTRAL|XAI|AWS|VERTEX)_/.test(key) ||
+      /(?:API_KEY|AUTH_TOKEN|ACCESS_TOKEN|BASE_URL|ENDPOINT|SECRET)$/i.test(key)
+    ) {
+      picked[key] = val;
+    }
+  }
+  return picked;
+}
+
+function computePiPoolFingerprint(opts: {
+  readonly certKey: string | null;
+  readonly binary: string;
+  readonly plan: PiTurnPlan;
+  readonly slotKey: string;
+  readonly sessionId: string;
+  readonly req: DriverTurnRequest;
+  readonly env: NodeJS.ProcessEnv;
+  readonly flags: PiRpcFlags;
+}): string {
+  const startupPolicy = getStartupToolPolicy({
+    disableAllTools: opts.req.disableAllTools,
+    workspaceBound: opts.req.workspaceBound,
+    readOnly: opts.req.readOnly,
+    trustMode: opts.req.trustMode,
+    allowPaths: opts.req.allowPaths,
+  });
+  return computeSessionProcessFingerprint({
+    parts: {
+      certKey: opts.certKey,
+      binary: opts.binary,
+      hookSha256: PI_APPROVAL_HOOK_SHA256,
+      cwd: canonicalPathForFingerprint(opts.plan.cwd),
+      sessionPath: opts.slotKey,
+      agentDir: canonicalPathForFingerprint(opts.plan.agentDir),
+      sessionId: opts.sessionId,
+      env: pickRelevantPiPoolEnv(opts.env),
+      model: opts.req.model ?? null,
+      reasoningEffort: opts.req.reasoningEffort ?? null,
+      systemPrompt:
+        opts.req.systemPrompt !== undefined && opts.req.systemPrompt.trim().length > 0
+          ? opts.req.systemPrompt
+          : null,
+      policyMode: opts.plan.policyMode,
+      startupTools: startupPolicy.piToolsFlag,
+      readOnly: opts.req.readOnly === true,
+      disableAllTools: opts.req.disableAllTools === true,
+      workspaceBound: opts.req.workspaceBound !== false,
+      trustMode: opts.req.trustMode ?? 'sandbox_smart',
+      noContextFiles: opts.flags.noContextFiles,
+      noApprove: opts.flags.noApprove,
+      skills: normalizePiRpcSkillArgs(opts.req.skillPaths),
+    },
+    configFilePaths: [
+      path.join(opts.plan.agentDir, 'models.json'),
+      path.join(opts.plan.agentDir, 'auth.json'),
+      path.join(opts.plan.agentDir, 'settings.json'),
+      opts.env['FAKE_PI_RPC_SCRIPT'],
+    ],
+  });
+}
+
+function raceBounded(p: Promise<unknown>, ms: number): Promise<'done' | 'timeout'> {
+  return new Promise((resolve) => {
+    const t = setTimeout(() => resolve('timeout'), Math.max(0, ms));
+    t.unref?.();
+    p.then(
+      () => {
+        clearTimeout(t);
+        resolve('done');
+      },
+      () => {
+        clearTimeout(t);
+        resolve('done');
+      },
+    );
+  });
+}
+
+function removeDirBestEffort(dirPath: string | null): void {
+  if (dirPath === null) {
+    return;
+  }
+  try {
+    fs.rmSync(dirPath, { recursive: true, force: true });
+  } catch {
+    // Best effort temp directory cleanup.
+  }
+}
+
+class PiPooledProcess implements PooledSessionProcess {
+  readonly fingerprint: string;
+  readonly slotKey: string;
+  readonly sessionId: string;
+  readonly handle: ManagedProcessHandle;
+  readonly proc: PiRpcProcess;
+  readonly processRunId: string;
+  readonly pid: number | null;
+
+  nativeSessionId: string | null = null;
+  corrupted = false;
+
+  private activeLogPath: string | null = null;
+  private activeStderrPath: string | null = null;
+  private stderrSink: ((chunk: Buffer) => void) | null = null;
+  private readonly earlyStderr: Buffer[] = [];
+  private closing = false;
+  private closePromise: Promise<void> | null = null;
+  private readonly exitWaitMs: number;
+  private readonly graceMs: number;
+  private readonly cleanupAssets: () => void;
+  private readonly onClosingStart: (slotKey: string, promise: Promise<void>) => void;
+
+  private readonly idleSink: PiRpcRecordSink = {
+    onMalformed: () => {
+      this.corrupted = true;
+    },
+    onParseError: () => {
+      this.corrupted = true;
+    },
+    onClosed: () => {},
+    onRecord: (record) => {
+      const type = record['type'];
+      if (type === 'extension_ui_request') {
+        const cls = classifyUiRequest(record);
+        if (cls.kind !== 'notify') {
+          if (cls.uiId !== null) {
+            void this.proc.respondUi(cls.uiId, { cancelled: true });
+          }
+          this.corrupted = true;
+        }
+        return;
+      }
+      if (type === 'tool_execution_start' || type === 'tool_execution_end') {
+        this.corrupted = true;
+      }
+    },
+  };
+
+  constructor(opts: {
+    readonly fingerprint: string;
+    readonly slotKey: string;
+    readonly sessionId: string;
+    readonly handle: ManagedProcessHandle;
+    readonly proc: PiRpcProcess;
+    readonly exitWaitMs: number;
+    readonly graceMs: number;
+    readonly cleanupAssets: () => void;
+    readonly onClosingStart: (slotKey: string, promise: Promise<void>) => void;
+  }) {
+    this.fingerprint = opts.fingerprint;
+    this.slotKey = opts.slotKey;
+    this.sessionId = opts.sessionId;
+    this.handle = opts.handle;
+    this.proc = opts.proc;
+    this.processRunId = opts.handle.runId;
+    this.pid = opts.handle.pid;
+    this.exitWaitMs = opts.exitWaitMs;
+    this.graceMs = opts.graceMs;
+    this.cleanupAssets = opts.cleanupAssets;
+    this.onClosingStart = opts.onClosingStart;
+  }
+
+  get logPath(): string {
+    return this.activeLogPath ?? this.handle.logPath;
+  }
+
+  get stderrPath(): string {
+    return this.activeStderrPath ?? this.handle.stderrPath;
+  }
+
+  rotateLogs(nextRunId: string): { readonly logPath: string; readonly stderrPath: string } {
+    const rotated = this.handle.rotateLogs?.(nextRunId);
+    if (rotated !== undefined) {
+      this.activeLogPath = rotated.logPath;
+      this.activeStderrPath = rotated.stderrPath;
+      return rotated;
+    }
+    return { logPath: this.logPath, stderrPath: this.stderrPath };
+  }
+
+  setStderrSink(sink: ((chunk: Buffer) => void) | null): void {
+    this.stderrSink = sink;
+    if (sink !== null && this.earlyStderr.length > 0) {
+      while (this.earlyStderr.length > 0) {
+        sink(this.earlyStderr.shift()!);
+      }
+    }
+  }
+
+  dispatchStderr(chunk: Buffer): void {
+    if (this.stderrSink !== null) {
+      this.stderrSink(chunk);
+    } else if (this.earlyStderr.length < 64) {
+      this.earlyStderr.push(chunk);
+    }
+  }
+
+  parkIdle(): void {
+    this.stderrSink = null;
+    this.proc.setSink(this.idleSink);
+  }
+
+  isAlive(): boolean {
+    return !this.closing && !this.corrupted && !this.proc.closed;
+  }
+
+  close(): Promise<void> {
+    if (this.closePromise !== null) {
+      return this.closePromise;
+    }
+    this.closing = true;
+    this.stderrSink = null;
+    if (this.proc.currentSink === this.idleSink) {
+      this.proc.setSink(null);
+    }
+    const p = (async () => {
+      try {
+        if (!this.proc.closed) {
+          await this.proc.closeStdin();
+          await raceBounded(this.proc.waitForClose(), this.exitWaitMs);
+          if (!this.proc.closed) {
+            await this.handle.stop(this.graceMs).catch(() => {});
+            await raceBounded(this.proc.waitForClose(), this.graceMs + 2_000);
+          }
+        }
+        await this.handle.wait().catch(() => {});
+      } finally {
+        this.cleanupAssets();
+      }
+    })();
+    this.closePromise = p;
+    this.onClosingStart(this.slotKey, p);
+    return p;
+  }
+}
+
+const SLOT_GATE_CAP_MS = 10 * 60_000;
+
+function raceWithCap(p: Promise<void>, capMs: number): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const t = setTimeout(resolve, capMs);
+    t.unref?.();
+    p.then(
+      () => {
+        clearTimeout(t);
+        resolve();
+      },
+      () => {
+        clearTimeout(t);
+        resolve();
+      },
+    );
+  });
 }
 
 /**
@@ -278,6 +666,7 @@ export function parsePiListModelsOutput(stdout: string): string[] {
 export class PiDriver {
   readonly adapterId = 'pi' as const;
   readonly capabilities: Readonly<DriverCapabilities> = PI_DRIVER_CAPABILITIES;
+  readonly supportsSessionSlotAcquired = true;
 
   private readonly supervisor: DriverSupervisor;
   private readonly mounter?: DriverMounter;
@@ -288,11 +677,36 @@ export class PiDriver {
 
   private readonly inFlight = new Map<
     string,
-    { readonly sessionId: string | undefined; readonly abort: () => Promise<void> }
+    {
+      readonly sessionId: string | undefined;
+      readonly abort: () => Promise<void>;
+      readonly done: Promise<void>;
+      readonly isLive?: (requestId: string) => boolean;
+    }
   >();
   private readonly flagCache = new Map<string, PiSupportedFlags>();
+  private readonly sessionLock = new PiSessionLock();
+  private readonly certCache: PiRpcCertificationCache;
+  private readonly baseSupervisor: DriverSupervisor;
+  private readonly onProcessSpawned?: DriverProcessSpawnListener;
+  private readonly assetDir: string;
+  private readonly rpcTimeouts: PiRpcTimeouts;
+  private readonly persistentSessionPool: boolean;
+  private readonly pool: SessionProcessPool<PiPooledProcess>;
+  private readonly sessionSlotKeys = new Map<string, Set<string>>();
+  private readonly closingBySlot = new Map<string, Promise<void>>();
 
   constructor(options: PiDriverOptions) {
+    this.baseSupervisor = options.supervisor;
+    this.certCache = new PiRpcCertificationCache(options.rpcCertifier ?? certifyPiRpc);
+    this.assetDir =
+      options.assetDir ?? fs.mkdtempSync(path.join(os.tmpdir(), 'agent-delegate-pi-assets-'));
+    this.rpcTimeouts = { ...DEFAULT_PI_RPC_TIMEOUTS, ...(options.rpcTimeouts ?? {}) };
+    this.persistentSessionPool = options.persistentSessionPool === true;
+    this.pool = new SessionProcessPool<PiPooledProcess>(
+      options.persistentIdleTtlMs !== undefined ? { idleTtlMs: options.persistentIdleTtlMs } : undefined,
+    );
+    this.onProcessSpawned = options.onProcessSpawned;
     // Observe the spawn seam (not the turn code): every managed process this driver spawns
     // reports its live identity through the same wrapper.
     this.supervisor =
@@ -316,7 +730,8 @@ export class PiDriver {
     const env = opts.env ?? this.env;
     const resolved = resolveAdapterBinary('pi', { binaryPath: opts.binaryPath, env });
     const probeCwd = opts.cwd ?? os.tmpdir();
-    const capabilities = this.capabilities;
+    // Capabilities are per probe (per binary): never the shared mutable default object.
+    let capabilities: Readonly<DriverCapabilities> = Object.freeze({ ...PI_DRIVER_CAPABILITIES });
 
     const probe = await probeCliVersion({ binary: resolved.binary, env, cwd: probeCwd, timeoutMs: opts.timeoutMs });
     if (!probe.ok || getAmbientProbeAbortSignal()?.aborted === true) {
@@ -338,6 +753,31 @@ export class PiDriver {
 
     const availableModels = await this.listModels(resolved.binary, env, probeCwd);
 
+    // Interactive approval is only reported when THIS binary passed the offline RPC self-test.
+    // persistentProcess is gated by persistentSessionPool && cert.certified on THIS binary's frozen caps; MCP stays false.
+    let diagnostic: string | undefined;
+    try {
+      const cert = await this.certCache.get({
+        supervisor: this.baseSupervisor,
+        binary: resolved.binary,
+        env,
+        budgetMs: opts.timeoutMs ?? 15_000,
+        ...(getAmbientProbeAbortSignal() !== undefined ? { signal: getAmbientProbeAbortSignal()! } : {}),
+      });
+      capabilities = Object.freeze({
+        ...PI_DRIVER_CAPABILITIES,
+        interactiveApproval: cert.certified,
+        persistentProcess: this.persistentSessionPool && cert.certified,
+        mcpStdio: false,
+        mcpStreamableHttp: false,
+      });
+      if (!cert.certified) {
+        diagnostic = `Pi RPC approval not certified: ${cert.reasons.join('; ')}`;
+      }
+    } catch (err) {
+      diagnostic = `Pi RPC self-test error: ${err instanceof Error ? err.message : String(err)}`;
+    }
+
     return {
       adapterId: 'pi',
       capabilities,
@@ -347,6 +787,75 @@ export class PiDriver {
       authStatus,
       credentialSource: piAgentDir,
       availableModels,
+    };
+  }
+
+  /** Present only while `requestId` is a live, answerable Pi RPC dialog. */
+  isPermissionRequestLive(requestId: string): boolean {
+    for (const entry of this.inFlight.values()) {
+      if (entry.isLive?.(requestId) === true) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // execution mode (RPC certification / degradation matrix)
+  // ---------------------------------------------------------------------------------------
+
+  private async resolveExecutionMode(
+    req: DriverTurnRequest,
+    plan: PiTurnPlan,
+    usePool: boolean,
+  ): Promise<
+    | { readonly kind: 'json'; readonly diagnostic?: string }
+    | { readonly kind: 'rpc'; readonly cert: PiRpcCertification }
+    | { readonly kind: 'fail'; readonly message: string }
+  > {
+    // Non-pooled read-only / toolless / repo-less turns cannot write: JSON legacy is safe and needs no hook.
+    if (plan.policyMode !== 'writable' && !usePool) {
+      return { kind: 'json' };
+    }
+    const cert = await this.certCache.get({
+      supervisor: this.baseSupervisor,
+      binary: plan.binary,
+      env: plan.env,
+      ...(req.signal !== undefined ? { signal: req.signal } : {}),
+    });
+    return this.decideFromCert(req, plan, cert);
+  }
+
+  private decideFromCert(
+    req: DriverTurnRequest,
+    plan: PiTurnPlan,
+    cert: PiRpcCertification,
+  ):
+    | { readonly kind: 'json'; readonly diagnostic?: string }
+    | { readonly kind: 'rpc'; readonly cert: PiRpcCertification }
+    | { readonly kind: 'fail'; readonly message: string } {
+    if (cert.certified) {
+      return { kind: 'rpc', cert };
+    }
+    if (plan.policyMode !== 'writable') {
+      return { kind: 'json' };
+    }
+    const reasons = cert.reasons.join('; ') || 'not certified';
+    const strict = req.trustMode === 'strict';
+    // The compat switch is read ONLY from the daemon's own startup env, never from req.env.
+    const compat = this.env[LEGACY_WRITABLE_ENV] === '1';
+    if (!strict && compat) {
+      return {
+        kind: 'json',
+        diagnostic: `json-legacy: Pi RPC approval is not certified (${reasons}); running WITHOUT interactive approval because ${LEGACY_WRITABLE_ENV}=1 was set at daemon startup.`,
+      };
+    }
+    return {
+      kind: 'fail',
+      message:
+        `Pi RPC approval is not certified for this binary: ${reasons}. ` +
+        `Writable Pi turns require native approval; upgrade Pi (reference: @earendil-works/pi-coding-agent 1.9.1)` +
+        (strict ? '. Strict trust never falls back to an unapproved mode.' : `, or start the daemon with ${LEGACY_WRITABLE_ENV}=1 to accept json-legacy (no approvals).`),
     };
   }
 
@@ -480,6 +989,11 @@ export class PiDriver {
     };
 
     let handleRef: ManagedProcessHandle | null = null;
+    let rpcRuntime: PiRpcTurnRuntime | null = null;
+    let releaseSlot: (() => void) | null = null;
+    const queueAbort = new AbortController();
+    let execMode: DriverExecutionMode | undefined;
+    let execDiag: string | undefined;
     let abortRequested = false;
     let abortPromise: Promise<void> | null = null;
     let removeSignalListener: (() => void) | null = null;
@@ -502,11 +1016,21 @@ export class PiDriver {
 
     const doAbort = (): Promise<void> => {
       abortRequested = true;
+      if (settled) {
+        return Promise.resolve();
+      }
       if (abortPromise !== null) {
         return abortPromise;
       }
       abortPromise = (async () => {
+        queueAbort.abort();
         this.broker.expirePendingForRun(runId, 'Turn aborted before permission was resolved.');
+        const rt = rpcRuntime;
+        if (rt !== null) {
+          // RPC: ordered, bounded abort (clear_queue → cancel dialogs → abort → EOF → stop).
+          await rt.abort('user').catch(() => {});
+          return;
+        }
         const live = handleRef;
         if (live !== null) {
           await live.stop(DEFAULT_PI_GRACE_MS).catch(() => {});
@@ -529,6 +1053,8 @@ export class PiDriver {
         return;
       }
       settled = true;
+      handleRef = null;
+      rpcRuntime = null;
       // Preserve the [turn_started, terminal] event shape on paths that finalize before the
       // post-spawn push (pre-abort, baseline capture failure, spawn failure).
       pushTurnStartedOnce();
@@ -539,7 +1065,21 @@ export class PiDriver {
       this.inFlight.delete(runId);
       removeSignalListener?.();
       removeSignalListener = null;
-      resolveResult(result);
+      resolveResult(
+        execMode !== undefined
+          ? {
+              ...result,
+              executionMode: execMode,
+              ...(execDiag !== undefined ? { executionDiagnostic: execDiag } : {}),
+            }
+          : result,
+      );
+      // Hold the per-session slot until the orchestrator's post-turn audit is done (bounded cap).
+      const rel = releaseSlot;
+      releaseSlot = null;
+      if (rel !== null) {
+        void raceWithCap(req.sessionSlotReleaseGate ?? Promise.resolve(), SLOT_GATE_CAP_MS).then(rel);
+      }
       queue.complete();
     };
 
@@ -615,6 +1155,35 @@ export class PiDriver {
         return;
       }
 
+      // R4: exclusive per-sessionPath slot BEFORE any baseline capture / spawn.
+      const slotKey = canonicalPiSessionKey(plan.sessionPath);
+      releaseSlot = this.sessionLock.tryAcquire(slotKey);
+      if (releaseSlot === null) {
+        try {
+          releaseSlot = await this.sessionLock.acquire(slotKey, queueAbort.signal);
+        } catch {
+          abortRequested = true;
+          publishSpawnOutcome(null);
+          finish(abortResult(), abortTerminal());
+          return;
+        }
+      }
+      if (abortRequested || req.signal?.aborted) {
+        abortRequested = true;
+        publishSpawnOutcome(null);
+        finish(abortResult(), abortTerminal());
+        return;
+      }
+      if (req.onSessionSlotAcquired !== undefined) {
+        try {
+          await req.onSessionSlotAcquired();
+        } catch (err) {
+          publishSpawnOutcome(null);
+          failWithError(err, null);
+          return;
+        }
+      }
+
       try {
         if (this.mounter !== undefined && req.workspaceBound !== false) {
           baseline = await this.mounter.captureWorkspaceBaseline(plan.cwd, {
@@ -636,6 +1205,68 @@ export class PiDriver {
         finish(abortResult(), abortTerminal());
         return;
       }
+
+      const usePool = this.persistentSessionPool && req.persistentSession !== false;
+      const needsRpcCheck = plan.policyMode === 'writable' || usePool;
+      let flagsDecision: Awaited<ReturnType<PiDriver['resolveExecutionMode']>>;
+      const cachedCert = needsRpcCheck ? this.certCache.peek({ binary: plan.binary, env: plan.env }) : null;
+      if (!needsRpcCheck) {
+        flagsDecision = { kind: 'json' };
+      } else if (cachedCert !== null) {
+        // Warm cache: stay synchronous so the spawn is issued in the same tick as before.
+        flagsDecision = this.decideFromCert(req, plan, cachedCert);
+      } else {
+        try {
+          flagsDecision = await this.resolveExecutionMode(req, plan, usePool);
+        } catch (err) {
+          flagsDecision = {
+            kind: 'fail',
+            message: `Pi RPC certification failed: ${err instanceof Error ? err.message : String(err)}`,
+          };
+        }
+      }
+      if (abortRequested || req.signal?.aborted) {
+        abortRequested = true;
+        publishSpawnOutcome(null);
+        finish(abortResult(), abortTerminal());
+        return;
+      }
+      if (flagsDecision.kind === 'fail') {
+        publishSpawnOutcome(null);
+        failWithError(new Error(flagsDecision.message), null);
+        return;
+      }
+      if (flagsDecision.kind === 'rpc') {
+        execMode = 'rpc-hook';
+        await this.runRpcTurn({
+          req,
+          plan,
+          sessionId,
+          slotKey,
+          usePool,
+          cert: flagsDecision.cert,
+          baseline,
+          queue,
+          startedAtMs,
+          stderrTail,
+          finish,
+          failWithError,
+          abortResult,
+          abortTerminal,
+          isAborted: () => abortRequested || req.signal?.aborted === true,
+          publishSpawnOutcome,
+          pushTurnStartedOnce,
+          setHandle: (h) => {
+            handleRef = h;
+          },
+          setRuntime: (rt) => {
+            rpcRuntime = rt;
+          },
+        });
+        return;
+      }
+      execMode = 'json-legacy';
+      execDiag = flagsDecision.diagnostic;
 
       let supportedFlags = this.flagCache.get(plan.binary) ?? DEFAULT_PI_SUPPORTED_FLAGS;
       let activeParser = parser;
@@ -790,14 +1421,753 @@ export class PiDriver {
       result: resultPromise,
       abort: doAbort,
     };
-    this.inFlight.set(runId, { sessionId, abort: doAbort });
-    void run();
+    this.inFlight.set(runId, {
+      sessionId,
+      abort: doAbort,
+      done: resultPromise.then(() => undefined, () => undefined),
+      isLive: (id: string) => rpcRuntime?.isPermissionRequestLive(id) === true,
+    });
+    void run().catch((err: unknown) => {
+      publishSpawnOutcome(null);
+      failWithError(err, null);
+    });
     return handle;
   }
 
   // ---------------------------------------------------------------------------------------
   // Terminal mapping (after `wait()`)
   // ---------------------------------------------------------------------------------------
+
+  // ---------------------------------------------------------------------------------------
+  // RPC turn (certified, hook-gated)
+  // ---------------------------------------------------------------------------------------
+
+  private trackSessionSlotKey(sessionId: string, slotKey: string): void {
+    let keys = this.sessionSlotKeys.get(sessionId);
+    if (keys === undefined) {
+      keys = new Set();
+      this.sessionSlotKeys.set(sessionId, keys);
+    }
+    keys.add(slotKey);
+  }
+
+  private async evictOtherSessionSlots(sessionId: string, activeSlotKey: string): Promise<void> {
+    const keys = this.sessionSlotKeys.get(sessionId);
+    if (keys === undefined) {
+      return;
+    }
+    for (const key of [...keys]) {
+      if (key !== activeSlotKey) {
+        keys.delete(key);
+        await this.pool.evict(key);
+      }
+    }
+    if (keys.size === 0) {
+      this.sessionSlotKeys.delete(sessionId);
+    }
+  }
+
+  private async evictSessionSlots(sessionId: string): Promise<void> {
+    const keys = this.sessionSlotKeys.get(sessionId);
+    if (keys === undefined) {
+      return;
+    }
+    this.sessionSlotKeys.delete(sessionId);
+    for (const key of [...keys]) {
+      await this.pool.evict(key);
+    }
+  }
+
+  private registerSlotClosing(slotKey: string, promise: Promise<void>): void {
+    this.closingBySlot.set(slotKey, promise);
+    void promise.finally(() => {
+      if (this.closingBySlot.get(slotKey) === promise) {
+        this.closingBySlot.delete(slotKey);
+      }
+    });
+  }
+
+  private async releaseTurnProcess(
+    slotKey: string,
+    pooled: PiPooledProcess,
+    usePool: boolean,
+    keepWarm: boolean,
+  ): Promise<void> {
+    if (usePool) {
+      await this.pool.release(slotKey, pooled, keepWarm);
+      return;
+    }
+    await pooled.close();
+  }
+
+  private async checkPooledProcessHealth(
+    pooled: PiPooledProcess,
+    plannedSessionPath: string,
+    resumeId: string | undefined,
+  ): Promise<{ readonly ok: true; readonly state: PiRpcState } | { readonly ok: false }> {
+    const proc = pooled.proc;
+    if (pooled.corrupted || proc.closed || !proc.readySeen || proc.pendingCount > 0) {
+      return { ok: false };
+    }
+    const parseErrorsBefore = proc.stats.parseErrors;
+    const malformedBefore = proc.stats.malformedLines;
+    const healthTimeoutMs = Math.min(this.rpcTimeouts.commandMs, this.rpcTimeouts.handshakeMs);
+
+    const rawRes = await new Promise<PiRpcResponse | 'timeout' | Error>((resolve) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          resolve('timeout');
+        }
+      }, Math.max(1, healthTimeoutMs));
+      timer.unref?.();
+      try {
+        proc.sendCommand('get_state', {}, healthTimeoutMs).then(
+          (res) => {
+            if (!settled) {
+              settled = true;
+              clearTimeout(timer);
+              resolve(res);
+            }
+          },
+          (err) => {
+            if (!settled) {
+              settled = true;
+              clearTimeout(timer);
+              resolve(err instanceof Error ? err : new Error(String(err)));
+            }
+          },
+        );
+      } catch (err) {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          resolve(err instanceof Error ? err : new Error(String(err)));
+        }
+      }
+    });
+
+    if (
+      rawRes === 'timeout' ||
+      rawRes instanceof Error ||
+      !rawRes.success ||
+      rawRes.data === undefined ||
+      pooled.corrupted ||
+      proc.closed ||
+      proc.stats.parseErrors !== parseErrorsBefore ||
+      proc.stats.malformedLines !== malformedBefore
+    ) {
+      return { ok: false };
+    }
+    const validated = validatePiRpcStateData(rawRes.data, plannedSessionPath, {
+      requireIdle: true,
+      ...(resumeId !== undefined ? { expectedNativeSessionId: resumeId } : {}),
+    });
+    if (!validated.ok) {
+      return { ok: false };
+    }
+    return { ok: true, state: validated.state };
+  }
+
+  private async runRpcTurn(c: {
+    readonly req: DriverTurnRequest;
+    readonly plan: PiTurnPlan;
+    readonly sessionId: string;
+    readonly slotKey: string;
+    readonly usePool: boolean;
+    readonly cert: PiRpcCertification;
+    readonly baseline: WorkspaceBaseline | null;
+    readonly queue: AsyncEventQueue<CanonicalAgentEvent>;
+    readonly startedAtMs: number;
+    readonly stderrTail: StderrTail;
+    readonly finish: (result: DriverTurnResult, terminal: CanonicalAgentEvent | null) => void;
+    readonly failWithError: (err: unknown, exitCode: number | null) => void;
+    readonly abortResult: () => DriverTurnResult;
+    readonly abortTerminal: () => CanonicalAgentEvent;
+    readonly isAborted: () => boolean;
+    readonly publishSpawnOutcome: (h: ManagedProcessHandle | null) => void;
+    readonly pushTurnStartedOnce: () => void;
+    readonly setHandle: (h: ManagedProcessHandle | null) => void;
+    readonly setRuntime: (rt: PiRpcTurnRuntime | null) => void;
+  }): Promise<void> {
+    const { req, plan, sessionId, slotKey, usePool, cert } = c;
+    const runId = req.runId;
+    const t = this.rpcTimeouts;
+    const flags = cert.flags;
+    const env: NodeJS.ProcessEnv = { ...plan.env, PI_OFFLINE: '1' };
+    delete env[LEGACY_WRITABLE_ENV];
+
+    const resumeId =
+      req.resumeNativeSessionId !== undefined ? assertSafeNativeSessionId(req.resumeNativeSessionId) : undefined;
+
+    let pooled: PiPooledProcess | null = null;
+    let reused = false;
+    let initialState: PiRpcState | null = null;
+
+    if (usePool) {
+      await this.evictOtherSessionSlots(sessionId, slotKey);
+      let fingerprint: string;
+      try {
+        // Validate CLI flag inputs before pooling/spawning so invalid model/effort/systemPrompt fail early.
+        if (req.model !== undefined) {
+          assertSafeCliFlagValue(req.model, 'model');
+        }
+        if (req.reasoningEffort !== undefined) {
+          assertSafeCliFlagValue(req.reasoningEffort, 'reasoningEffort');
+        }
+        if (req.systemPrompt !== undefined && req.systemPrompt.trim().length > 0) {
+          assertSafeCliFlagValue(req.systemPrompt, 'systemPrompt', { allowLeadingDash: true, allowMultiline: true });
+        }
+        fingerprint = computePiPoolFingerprint({
+          certKey: cert.key,
+          binary: plan.binary,
+          plan,
+          slotKey,
+          sessionId,
+          req,
+          env,
+          flags,
+        });
+      } catch (err) {
+        c.publishSpawnOutcome(null);
+        c.failWithError(err, null);
+        return;
+      }
+
+      if (req.forkSession === true) {
+        await this.pool.evict(slotKey);
+      } else {
+        pooled = await this.pool.acquire(
+          slotKey,
+          fingerprint,
+          (entry) => resumeId === undefined || entry.nativeSessionId === resumeId,
+        );
+      }
+
+      if (pooled !== null) {
+        // Rotate to an ephemeral probe log BEFORE writing `get_state` so Turn N-1's agent.jsonl stays immutable.
+        const probeRotated = pooled.handle.rotateLogs?.(`pi_probe_${crypto.randomBytes(6).toString('hex')}`);
+        const probeLogDir = probeRotated !== undefined ? path.dirname(probeRotated.logPath) : null;
+        const health = await this.checkPooledProcessHealth(pooled, plan.sessionPath, resumeId);
+        if (!health.ok || c.isAborted()) {
+          await this.pool.release(slotKey, pooled, false);
+          removeDirBestEffort(probeLogDir);
+          pooled = null;
+          if (c.isAborted()) {
+            c.publishSpawnOutcome(null);
+            c.finish(c.abortResult(), c.abortTerminal());
+            return;
+          }
+        } else {
+          const rotated = pooled.rotateLogs(runId);
+          removeDirBestEffort(probeLogDir);
+          try {
+            this.onProcessSpawned?.({
+              processRunId: pooled.processRunId,
+              driverRunId: runId,
+              logPath: rotated.logPath,
+              stderrPath: rotated.stderrPath,
+            });
+          } catch {
+            // Observer failures are isolated.
+          }
+          pooled.setStderrSink((chunk: Buffer) => c.stderrTail.append(chunk));
+          reused = true;
+          initialState = health.state;
+        }
+      }
+
+      if (pooled === null) {
+        const pendingClose = this.closingBySlot.get(slotKey);
+        if (pendingClose !== undefined) {
+          await pendingClose.catch(() => {});
+        }
+        if (c.isAborted()) {
+          c.publishSpawnOutcome(null);
+          c.finish(c.abortResult(), c.abortTerminal());
+          return;
+        }
+        pooled = await this.spawnRpcPooledProcess({
+          c,
+          fingerprint,
+          env,
+          flags,
+        });
+        if (pooled === null) {
+          return;
+        }
+        this.trackSessionSlotKey(sessionId, slotKey);
+        await this.pool.register(slotKey, pooled);
+      }
+    } else {
+      if (this.pool.has(slotKey)) {
+        await this.pool.evict(slotKey);
+      }
+      const pendingClose = this.closingBySlot.get(slotKey);
+      if (pendingClose !== undefined) {
+        await pendingClose.catch(() => {});
+      }
+      if (c.isAborted()) {
+        c.publishSpawnOutcome(null);
+        c.finish(c.abortResult(), c.abortTerminal());
+        return;
+      }
+      pooled = await this.spawnRpcPooledProcess({
+        c,
+        fingerprint: '',
+        env,
+        flags,
+      });
+      if (pooled === null) {
+        return;
+      }
+    }
+
+    const activeProcess = pooled;
+    const proc = activeProcess.proc;
+    const handle = activeProcess.handle;
+    const activeLogPath = activeProcess.logPath;
+    const activeStderrPath = activeProcess.stderrPath;
+
+    const runtime = new PiRpcTurnRuntime({
+      process: proc,
+      broker: this.broker,
+      runId,
+      sessionId,
+      processRunId: activeProcess.processRunId,
+      policyContext: {
+        ...(req.cwd !== undefined ? { cwd: req.cwd } : {}),
+        ...(req.trustMode !== undefined ? { trustMode: req.trustMode } : {}),
+        readOnly: req.readOnly === true,
+        workspaceBound: req.workspaceBound !== false,
+        disableAllTools: req.disableAllTools === true,
+        interactiveApproval: true,
+        ...(req.allowPaths !== undefined ? { allowPaths: req.allowPaths } : {}),
+        ...(req.allowedMcpTools !== undefined ? { allowedMcpTools: req.allowedMcpTools } : {}),
+      },
+      workspaceId: req.workspaceId ?? null,
+      channelId: req.channelId ?? null,
+      subtaskId: req.subtaskId ?? null,
+      agentId: req.agentId ?? null,
+      plannedSessionPath: plan.sessionPath,
+      timeouts: t,
+      emit: (ev) => c.queue.push(ev),
+      now: this.now,
+    });
+    if (reused && initialState !== null) {
+      runtime.seedVerifiedState(initialState);
+    }
+
+    c.setRuntime(runtime);
+    c.setHandle(handle);
+    c.publishSpawnOutcome(handle);
+    c.pushTurnStartedOnce();
+
+    if (c.isAborted()) {
+      c.setRuntime(null);
+      c.setHandle(null);
+      await runtime.abort('user').catch(() => {});
+      await this.releaseTurnProcess(slotKey, activeProcess, usePool, false).catch(() => {});
+      this.broker.expirePendingForRun(runId, 'Turn aborted before permission was resolved.');
+      c.finish(c.abortResult(), c.abortTerminal());
+      return;
+    }
+
+    let timer: ReturnType<typeof setTimeout> | null =
+      req.timeoutMs !== undefined
+        ? setTimeout(() => {
+            void runtime.abort('timeout');
+          }, req.timeoutMs)
+        : null;
+    timer?.unref?.();
+
+    let finalizedPool = false;
+    const markPoolFinalized = (): void => {
+      finalizedPool = true;
+    };
+
+    try {
+      if (!reused) {
+        const hs = await runtime.handshake();
+        if (hs.ok && !c.isAborted()) {
+          runtime.submitPrompt(req.prompt);
+        } else if (hs.ok) {
+          void runtime.abort('user');
+        }
+      } else {
+        runtime.submitPrompt(req.prompt);
+      }
+      const outcome = await runtime.outcome;
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      await this.finishRpcOutcome(
+        c,
+        runtime,
+        activeProcess,
+        activeLogPath,
+        activeStderrPath,
+        usePool,
+        markPoolFinalized,
+        outcome,
+      );
+    } catch (err) {
+      c.setRuntime(null);
+      c.setHandle(null);
+      if (!finalizedPool) {
+        finalizedPool = true;
+        await runtime.finalize().catch(() => {});
+        await this.releaseTurnProcess(slotKey, activeProcess, usePool, false).catch(() => {});
+      }
+      c.failWithError(err, null);
+    } finally {
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      c.setRuntime(null);
+      c.setHandle(null);
+      if (!finalizedPool) {
+        finalizedPool = true;
+        await runtime.finalize().catch(() => {});
+        await this.releaseTurnProcess(slotKey, activeProcess, usePool, false).catch(() => {});
+      }
+      this.broker.expirePendingForRun(runId, 'Turn finished before permission was resolved.');
+    }
+  }
+
+  private async spawnRpcPooledProcess(opts: {
+    readonly c: {
+      readonly req: DriverTurnRequest;
+      readonly plan: PiTurnPlan;
+      readonly sessionId: string;
+      readonly slotKey: string;
+      readonly stderrTail: StderrTail;
+      readonly isAborted: () => boolean;
+      readonly publishSpawnOutcome: (h: ManagedProcessHandle | null) => void;
+      readonly failWithError: (err: unknown, exitCode: number | null) => void;
+    };
+    readonly fingerprint: string;
+    readonly env: NodeJS.ProcessEnv;
+    readonly flags: PiRpcFlags;
+  }): Promise<PiPooledProcess | null> {
+    const { c, fingerprint, env, flags } = opts;
+    const { req, plan, sessionId, slotKey } = c;
+    const runId = req.runId;
+    const t = this.rpcTimeouts;
+    const privateDir = path.join(this.assetDir, `${runId}-${crypto.randomBytes(3).toString('hex')}`);
+    const cleanup = (): void => removeDirBestEffort(privateDir);
+
+    let hookPath: string;
+    try {
+      hookPath = materializeVerifiedAsset({ name: 'approval-hook.mjs', privateDir });
+    } catch (err) {
+      c.publishSpawnOutcome(null);
+      cleanup();
+      c.failWithError(err, null);
+      return null;
+    }
+
+    let args: string[];
+    try {
+      args = buildPiRpcArgs(req, plan, flags, hookPath);
+    } catch (err) {
+      c.publishSpawnOutcome(null);
+      cleanup();
+      c.failWithError(err, null);
+      return null;
+    }
+
+    const proc = new PiRpcProcess();
+    let pooled: PiPooledProcess | null = null;
+    const earlyStderr: Buffer[] = [];
+    let handle: ManagedProcessHandle;
+    try {
+      handle = await this.supervisor.spawnManaged({
+        runId,
+        command: plan.binary,
+        args,
+        cwd: plan.cwd,
+        env,
+        graceMs: t.graceMs,
+        // No timeoutMs: the RPC turn owns its timer so the abort sequence stays ordered.
+        onStdoutLine: (frame: StdoutLineFrame) => proc.ingestFrame(frame),
+        onOversizedStdoutLine: (info: OversizedLineInfo) => proc.ingestOversized(info),
+        onStderrChunk: (chunk: Buffer) => {
+          if (pooled !== null) {
+            pooled.dispatchStderr(chunk);
+          } else if (earlyStderr.length < 64) {
+            earlyStderr.push(chunk);
+          }
+        },
+      });
+    } catch (err) {
+      proc.abandon();
+      c.publishSpawnOutcome(null);
+      cleanup();
+      c.failWithError(err, null);
+      return null;
+    }
+
+    proc.attach(transportFromHandle(handle));
+    pooled = new PiPooledProcess({
+      fingerprint,
+      slotKey,
+      sessionId,
+      handle,
+      proc,
+      exitWaitMs: t.exitWaitMs,
+      graceMs: t.graceMs,
+      cleanupAssets: cleanup,
+      onClosingStart: (key, promise) => this.registerSlotClosing(key, promise),
+    });
+    for (const chunk of earlyStderr) {
+      pooled.dispatchStderr(chunk);
+    }
+    pooled.setStderrSink((chunk: Buffer) => c.stderrTail.append(chunk));
+    return pooled;
+  }
+
+  private async finishRpcOutcome(
+    c: {
+      readonly req: DriverTurnRequest;
+      readonly plan: PiTurnPlan;
+      readonly sessionId: string;
+      readonly slotKey: string;
+      readonly baseline: WorkspaceBaseline | null;
+      readonly queue: AsyncEventQueue<CanonicalAgentEvent>;
+      readonly startedAtMs: number;
+      readonly stderrTail: StderrTail;
+      readonly isAborted: () => boolean;
+      readonly setHandle: (h: ManagedProcessHandle | null) => void;
+      readonly setRuntime: (rt: PiRpcTurnRuntime | null) => void;
+      readonly finish: (result: DriverTurnResult, terminal: CanonicalAgentEvent | null) => void;
+    },
+    runtime: PiRpcTurnRuntime,
+    pooled: PiPooledProcess,
+    logPath: string,
+    stderrPath: string,
+    usePool: boolean,
+    markPoolFinalized: () => void,
+    outcome: PiRpcTurnOutcome,
+  ): Promise<void> {
+    const { req, plan, sessionId, slotKey } = c;
+    const runId = req.runId;
+    const proc = pooled.proc;
+    const nativeSessionId = runtime.nativeState?.nativeSessionId ?? pooled.nativeSessionId ?? null;
+    const snapshot = runtime.parser.snapshot();
+    const usage = runtime.parser.usage();
+    const stopReason = runtime.parser.stopReason() ?? undefined;
+    const normalizedStop = stopReason?.trim().toLowerCase();
+    const piErrorMessage = runtime.parser.errorMessage();
+    const durationMs = Date.now() - c.startedAtMs;
+
+    const fail = (
+      status: DriverTurnTerminalStatus,
+      reason: TurnFailureReason,
+      message: string,
+      extra: { readonly policyFailureKind?: 'permission_denied' | 'ungated_tool_execution'; readonly outOfScopePaths?: readonly string[] } = {},
+    ): void => {
+      const exitCode = proc.exit?.exitCode ?? null;
+      c.finish(
+        {
+          runId,
+          sessionId,
+          adapterId: 'pi',
+          status,
+          nativeSessionId,
+          processRunId: pooled.processRunId,
+          logPath,
+          stderrPath,
+          text: snapshot.text,
+          ...(stopReason !== undefined ? { stopReason } : {}),
+          durationMs,
+          exitCode,
+          failureReason: reason,
+          errorMessage: message,
+          ...(usage !== null ? { usage } : {}),
+          ...extra,
+        },
+        createCanonicalEvent({
+          type: 'turn_failed',
+          runId,
+          sessionId,
+          timestamp: this.now(),
+          ...(nativeSessionId !== null ? { nativeSessionId } : {}),
+          reason,
+          message,
+          exitCode,
+        }),
+      );
+    };
+
+    const evictAndClose = async (): Promise<void> => {
+      markPoolFinalized();
+      await runtime.finalize();
+      await this.releaseTurnProcess(slotKey, pooled, usePool, false);
+      c.setRuntime(null);
+      c.setHandle(null);
+    };
+
+    const readStderr = (): string => readTailOfFile(stderrPath, c.stderrTail.value).trim();
+    const withStderr = (m: string): string => {
+      const stderr = readStderr();
+      return stderr.length > 0 ? `${m} | stderr: ${stderr.slice(-400)}` : m;
+    };
+
+    switch (outcome.kind) {
+      case 'handshake_failed':
+        await evictAndClose();
+        fail('failed', 'error', withStderr(outcome.message));
+        return;
+      case 'closed':
+        await evictAndClose();
+        fail('failed', 'error', withStderr(outcome.message));
+        return;
+      case 'prompt_rejected':
+        await evictAndClose();
+        fail('failed', 'error', outcome.message);
+        return;
+      case 'terminated':
+        await evictAndClose();
+        if (outcome.cause === 'user') {
+          fail('aborted', 'aborted', ABORT_MESSAGE);
+        } else if (outcome.cause === 'timeout') {
+          fail('timed_out', 'error', `Pi turn timed out after ${String(req.timeoutMs ?? '?')}ms.`);
+        } else {
+          fail(
+            'failed',
+            'error',
+            outcome.message,
+            outcome.policyFailureKind !== undefined ? { policyFailureKind: outcome.policyFailureKind } : {},
+          );
+        }
+        return;
+      case 'settled':
+        if (outcome.aborted) {
+          await evictAndClose();
+          fail('aborted', 'aborted', ABORT_MESSAGE);
+          return;
+        }
+        break;
+      case 'handled':
+        break;
+    }
+
+    if (outcome.kind === 'settled') {
+      const stopIsError = normalizedStop === 'error' || normalizedStop === 'length' || piErrorMessage !== null;
+      if (stopIsError) {
+        await evictAndClose();
+        const stderr = readStderr();
+        const exit = proc.exit;
+        const message = piErrorMessage ?? `Pi reported stopReason "${stopReason ?? 'unknown'}".`;
+        const reason = classifyTurnFailure({
+          aborted: false,
+          stopReason,
+          message,
+          stderr,
+          exitCode: exit?.exitCode ?? null,
+          signal: exit?.signal ?? null,
+        });
+        fail('failed', reason, message);
+        return;
+      }
+      if (normalizedStop !== undefined && /^(?:aborted|cancelled|canceled)$/.test(normalizedStop)) {
+        await evictAndClose();
+        fail('aborted', 'aborted', messageOrDefault(piErrorMessage));
+        return;
+      }
+    }
+
+    if (!usePool) {
+      // Non-pooled turns close cleanly before post-turn workspace verification, matching legacy behavior.
+      await evictAndClose();
+    } else {
+      await runtime.waitForTurnTasks();
+    }
+
+    if (this.mounter !== undefined && c.baseline !== null && req.workspaceBound !== false) {
+      let outOfScope: readonly string[] = [];
+      try {
+        const verification = await this.mounter.verifyAllowPaths(plan.cwd, c.baseline, req.allowPaths ?? [], {
+          readOnly: req.readOnly,
+          allowWholeWorkspace:
+            req.allowWholeWorkspace === true && req.readOnly !== true && req.disableAllTools !== true,
+          ...(req.skipNestedGitScan !== undefined ? { skipNestedGitScan: req.skipNestedGitScan } : {}),
+        });
+        if (!verification.ok) {
+          outOfScope = filterPiSessionStatePaths(plan.cwd, plan.agentDir, verification.outOfScopePaths);
+        }
+      } catch (err) {
+        if (usePool) {
+          await evictAndClose();
+        }
+        fail('failed', 'error', `Post-turn workspace verification failed: ${err instanceof Error ? err.message : String(err)}`);
+        return;
+      }
+      if (outOfScope.length > 0) {
+        if (usePool) {
+          await evictAndClose();
+        }
+        fail('failed', 'error', `Out-of-scope workspace edits detected: ${outOfScope.join(', ')}`, { outOfScopePaths: outOfScope });
+        return;
+      }
+    }
+
+    if (usePool) {
+      if (c.isAborted() || pooled.corrupted || proc.closed) {
+        await evictAndClose();
+        if (c.isAborted()) {
+          fail('aborted', 'aborted', ABORT_MESSAGE);
+        } else {
+          fail('failed', 'error', withStderr('Pi RPC process became unhealthy before turn completion.'));
+        }
+        return;
+      }
+      pooled.nativeSessionId = nativeSessionId;
+      c.setRuntime(null);
+      c.setHandle(null);
+      runtime.detachForPool();
+      pooled.parkIdle();
+      markPoolFinalized();
+      await this.releaseTurnProcess(slotKey, pooled, true, true);
+    }
+
+    if (outcome.kind === 'settled' && usage !== null) {
+      c.queue.push(createCanonicalEvent({ type: 'usage_updated', runId, sessionId, timestamp: this.now(), ...usage }));
+    }
+
+    const exitCode = proc.exit?.exitCode ?? null;
+    const completedUsage: DriverTurnUsage | undefined = outcome.kind === 'settled' ? (usage ?? undefined) : undefined;
+    c.finish(
+      {
+        runId,
+        sessionId,
+        adapterId: 'pi',
+        status: 'completed',
+        nativeSessionId,
+        processRunId: pooled.processRunId,
+        logPath,
+        stderrPath,
+        text: outcome.kind === 'settled' ? snapshot.text : '',
+        ...(stopReason !== undefined && outcome.kind === 'settled' ? { stopReason } : {}),
+        durationMs,
+        exitCode,
+        ...(completedUsage !== undefined ? { usage: completedUsage } : {}),
+      },
+      createCanonicalEvent({
+        type: 'turn_completed',
+        runId,
+        sessionId,
+        timestamp: this.now(),
+        nativeSessionId: nativeSessionId ?? '',
+        ...(stopReason !== undefined && outcome.kind === 'settled' ? { stopReason } : {}),
+        durationMs,
+      }),
+    );
+  }
 
   private async resolveOutcome(
     req: DriverTurnRequest,
@@ -1007,27 +2377,37 @@ export class PiDriver {
   // AgentDriver: resolvePermission / disposeSession (Pi: interactiveApproval = false)
   // ---------------------------------------------------------------------------------------
 
-  /** Pi never suspends on permissions; resolving an unknown id is a no-op. */
+  /** Only a LIVE dialog may be answered: a late `allow_session` click must never create a grant. */
   async resolvePermission(requestId: string, decision: PermissionDecision, reason?: string): Promise<void> {
+    if (decision === 'allow_session' && !(this.broker.hasPending(requestId) && this.isPermissionRequestLive(requestId))) {
+      this.broker.expire(requestId, 'Permission request is no longer live.');
+      return;
+    }
     this.broker.resolve(requestId, decision, reason);
   }
 
   async disposeSession(sessionId: string): Promise<void> {
-    const aborts: Array<() => Promise<void>> = [];
-    for (const entry of this.inFlight.values()) {
-      if (entry.sessionId === sessionId) {
-        aborts.push(entry.abort);
-      }
-    }
-    for (const abort of aborts) {
-      await abort();
-    }
+    const matching = [...this.inFlight.values()].filter((entry) => entry.sessionId === sessionId);
+    await Promise.allSettled(
+      matching.map(async (entry) => {
+        await entry.abort();
+        await entry.done;
+      }),
+    );
+    await this.evictSessionSlots(sessionId);
     this.broker.disposeSession(sessionId, 'Session disposed.');
   }
 
   async disposeAll(): Promise<void> {
-    const aborts = [...this.inFlight.values()].map((entry) => entry.abort);
-    await Promise.allSettled(aborts.map((abort) => abort()));
+    const entries = [...this.inFlight.values()];
+    await Promise.allSettled(
+      entries.map(async (entry) => {
+        await entry.abort();
+        await entry.done;
+      }),
+    );
+    await this.pool.disposeAll();
+    await Promise.allSettled([...this.closingBySlot.values()]);
   }
 }
 
