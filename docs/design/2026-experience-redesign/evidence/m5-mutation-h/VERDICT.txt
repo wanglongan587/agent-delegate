@@ -1,0 +1,4 @@
+② 事件 readiness
+进入 ready_to_merge 的事件不带 readiness（mainAhead 只在 /review 里）
+RED
+命中断言：✖ 进入 ready_to_merge 时事件带 mainAhead / conflictFiles / conflictCheckSupported (4.272ms) | ✖ M5 ② plan.status_changed readiness（07 §7） (5.4599ms) | ✖ failing tests: | ✖ 进入 ready_to_merge 时事件带 mainAhead / conflictFiles / conflictCheckSupported (4.272ms)

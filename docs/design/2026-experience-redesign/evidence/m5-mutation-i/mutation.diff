@@ -1,0 +1,5 @@
+--- a/packages/daemon/src/planner/plan-service.ts
++++ b/packages/daemon/src/planner/plan-service.ts
+@@ ③ hunk 跳过语义 · 合入时不保留集成工作树（被拒 hunk 等于被丢弃）
+-        retainIntegrationWorktree = true;
++        retainIntegrationWorktree = false; // MUTATION I

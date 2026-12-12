@@ -1381,6 +1381,31 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
           updatedAt: timestamp,
         }) ?? plan;
 
+      // M5 ②（07 §7）：进入待验收时就把合入前置检测带进事件里，
+      // 让收件箱 / 证据台 / gate 在第一帧就拿到与 /review 同一组数字。
+      // 检测失败（git 不可用 / 非 Git 计划）就**不发**这个字段，不编造「无冲突」。
+      let eventReadiness:
+        | { mainAhead: number; conflictFiles: string[]; conflictCheckSupported: boolean }
+        | undefined;
+      if (isWorktreePlan && plan.integrationWorktreePath !== null) {
+        try {
+          const computed = await deps.worktreeManager.getMergeReadiness({
+            planId: plan.id,
+            repoPath: workspace.repoPath,
+            targetBranch: plan.targetBranch!,
+            integrationBranch: plan.integrationBranch!,
+            integrationWorktreePath: plan.integrationWorktreePath,
+          });
+          eventReadiness = {
+            mainAhead: computed.mainAhead,
+            conflictFiles: [...computed.conflictFiles],
+            conflictCheckSupported: computed.conflictCheckSupported,
+          };
+        } catch {
+          eventReadiness = undefined;
+        }
+      }
+
       deps.eventBus.publish({
         event_type: 'plan.status_changed',
         workspace_id: updatedPlan.workspaceId,
@@ -1392,6 +1417,7 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
           plannerChannelId: updatedPlan.plannerChannelId,
           previousStatus: plan.status,
           status: 'ready_to_merge',
+          ...(eventReadiness !== undefined ? { readiness: eventReadiness } : {}),
         },
       });
 

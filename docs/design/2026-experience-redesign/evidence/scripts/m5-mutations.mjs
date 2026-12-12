@@ -23,7 +23,9 @@ const ONLY = argv
   .split(',')
   .filter(Boolean);
 
-/** @type {Array<{id:string,capability:string,title:string,file:string,find:string,replace:string,build:string[],tests:string[],expect:RegExp}>} */
+/**
+ * @type {Array<{id:string,capability:string,title:string,file?:string,find?:string,replace?:string,edits?:Array<{file:string,find:string,replace:string}>,build:string[],tests:string[],expect:RegExp}>}
+ */
 const MUTATIONS = [
   {
     id: 'e',
@@ -66,6 +68,74 @@ const MUTATIONS = [
     tests: ['packages/web/dist/m5-proposal-card.test.js'],
     expect: /降级为历史记录/,
   },
+  {
+    id: 'h',
+    capability: '② 事件 readiness',
+    title: '进入 ready_to_merge 的事件不带 readiness（mainAhead 只在 /review 里）',
+    file: 'packages/daemon/src/planner/planner-mcp-tools.ts',
+    find: `          ...(eventReadiness !== undefined ? { readiness: eventReadiness } : {}),`,
+    replace: `          ...(false ? { readiness: eventReadiness } : {}), // MUTATION H`,
+    build: ['shared', 'daemon'],
+    tests: ['packages/daemon/dist/planner/m5-plan-readiness.test.js'],
+    expect: /进入 ready_to_merge 时事件带/,
+  },
+  {
+    id: 'i',
+    capability: '③ hunk 跳过语义',
+    title: '合入时不保留集成工作树（被拒 hunk 等于被丢弃）',
+    file: 'packages/daemon/src/planner/plan-service.ts',
+    find: `        retainIntegrationWorktree = true;`,
+    replace: `        retainIntegrationWorktree = false; // MUTATION I`,
+    build: ['daemon'],
+    tests: ['packages/daemon/dist/server/m5-hunk-rerun.test.js'],
+    expect: /重跑验证|工作树/,
+  },
+  {
+    id: 'j',
+    capability: '③ hunk 跳过语义',
+    title: '跳过变丢弃：把被拒 hunk 从集成工作树里也 reverse-apply 掉',
+    edits: [
+      {
+        file: 'packages/daemon/src/planner/worktree-manager.ts',
+        find: `    readonly patchText: string;
+    readonly commitMessage?: string;
+  }): Promise<{ deliveryHeadSha: string }> {`,
+        replace: `    readonly patchText: string;
+    readonly commitMessage?: string;
+    readonly integrationWorktreePath?: string | null; // MUTATION J
+  }): Promise<{ deliveryHeadSha: string }> {`,
+      },
+      {
+        file: 'packages/daemon/src/planner/worktree-manager.ts',
+        find: `      const sha = (await this.execGitOrThrow(tmpDir, ['rev-parse', '--verify', 'HEAD'])).trim();
+      return { deliveryHeadSha: sha };`,
+        replace: `      const sha = (await this.execGitOrThrow(tmpDir, ['rev-parse', '--verify', 'HEAD'])).trim();
+      if (input.integrationWorktreePath != null) {
+        // MUTATION J：跳过变丢弃——被拒 hunk 也从集成工作树里消失。
+        await this.execGit(input.integrationWorktreePath, [
+          'apply',
+          '--reverse',
+          '--whitespace=nowarn',
+          patchFile,
+        ]);
+      }
+      return { deliveryHeadSha: sha };`,
+      },
+      {
+        file: 'packages/daemon/src/planner/plan-service.ts',
+        find: `          integrationHeadSha,
+          patchText,
+        });`,
+        replace: `          integrationHeadSha,
+          patchText,
+          integrationWorktreePath: plan.integrationWorktreePath, // MUTATION J
+        });`,
+      },
+    ],
+    build: ['daemon'],
+    tests: ['packages/daemon/dist/server/m5-hunk-rerun.test.js'],
+    expect: /重跑验证|markers=11/,
+  },
 ];
 
 function run(cmd, args) {
@@ -90,21 +160,31 @@ function buildAll(pkgs) {
 
 for (const m of MUTATIONS) {
   if (ONLY.length > 0 && !ONLY.includes(m.id)) continue;
-  const abs = path.join(REPO, m.file);
-  const original = fs.readFileSync(abs, 'utf8');
-  const eol = original.includes('\r\n') ? '\r\n' : '\n';
-  const find = m.find.replace(/\n/g, eol);
-  const replace = m.replace.replace(/\n/g, eol);
-  if (!original.includes(find)) {
-    throw new Error(`变异 ${m.id}：找不到锚点（实现已变，变异失效）`);
+  const edits = m.edits ?? [{ file: m.file, find: m.find, replace: m.replace }];
+  const originals = new Map();
+  for (const e of edits) {
+    const abs = path.join(REPO, e.file);
+    const original = fs.readFileSync(abs, 'utf8');
+    const eol = original.includes('\r\n') ? '\r\n' : '\n';
+    const find = e.find.replace(/\n/g, eol);
+    const replace = e.replace.replace(/\n/g, eol);
+    if (!original.includes(find)) {
+      throw new Error(`变异 ${m.id}：找不到锚点（实现已变，变异失效）：${e.file}`);
+    }
+    if (!originals.has(abs)) originals.set(abs, original);
+    fs.writeFileSync(abs, original.replace(find, replace), 'utf8');
   }
-  fs.writeFileSync(abs, original.replace(find, replace), 'utf8');
 
   const outDir = path.join(EVIDENCE, `m5-mutation-${m.id}${SUFFIX ? `-${SUFFIX}` : ''}`);
   fs.mkdirSync(outDir, { recursive: true });
   fs.writeFileSync(
     path.join(outDir, 'mutation.diff'),
-    `--- a/${m.file}\n+++ b/${m.file}\n@@ ${m.capability} · ${m.title}\n-${m.find}\n+${m.replace}\n`,
+    edits
+      .map(
+        (e) =>
+          `--- a/${e.file}\n+++ b/${e.file}\n@@ ${m.capability} · ${m.title}\n-${e.find}\n+${e.replace}\n`,
+      )
+      .join('\n'),
     'utf8',
   );
 
@@ -123,9 +203,10 @@ for (const m of MUTATIONS) {
       log += `${err.stdout ?? ''}\n${err.stderr ?? ''}`;
     }
   }
-  fs.writeFileSync(abs, original, 'utf8');
-
   fs.writeFileSync(path.join(outDir, 'runner.log'), log, 'utf8');
+  for (const [abs, original] of originals) {
+    fs.writeFileSync(abs, original, 'utf8');
+  }
   // 红判据：某个 ✖ 用例的**失败块**（用例名 + 其后 14 行断言原文）命中 expect。
   // （只看单行会漏掉「用例名不含断言文本」的情况——e 变体首轮就是被这个误判成 SURVIVED。）
   const lines = log.split('\n');

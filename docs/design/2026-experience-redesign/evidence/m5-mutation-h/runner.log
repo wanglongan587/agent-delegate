@@ -1,0 +1,44 @@
+▶ M5 ② plan.status_changed readiness（07 §7）
+  ✖ 进入 ready_to_merge 时事件带 mainAhead / conflictFiles / conflictCheckSupported (4.272ms)
+  ✔ 冲突检测失败（如 git 不可用）→ 不编造数字：事件照发，readiness 缺省 (0.2396ms)
+  ✔ 非 Git 计划（无集成工作树）→ 不调用冲突检测，readiness 缺省 (0.145ms)
+  ✔ 旧载荷（无 readiness）继续通过解析（向后兼容） (0.1055ms)
+✖ M5 ② plan.status_changed readiness（07 §7） (5.4599ms)
+ℹ tests 4
+ℹ suites 1
+ℹ pass 3
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 211.215
+
+✖ failing tests:
+
+test at packages\daemon\dist\planner\m5-plan-readiness.test.js:106:5
+✖ 进入 ready_to_merge 时事件带 mainAhead / conflictFiles / conflictCheckSupported (4.272ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + undefined
+  - {
+  -   conflictCheckSupported: true,
+  -   conflictFiles: [
+  -     'src/engine/parser.ts'
+  -   ],
+  -   mainAhead: 2
+  - }
+  
+      at TestContext.<anonymous> (file:///D:/project/agent-delegate/packages/daemon/dist/planner/m5-plan-readiness.test.js:115:16)
+      at async Test.run (node:internal/test_runner/test:1332:7)
+      at async Promise.all (index 0)
+      at async Suite.run (node:internal/test_runner/test:1794:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:385:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { mainAhead: 2, conflictFiles: [ 'src/engine/parser.ts' ], conflictCheckSupported: true },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+

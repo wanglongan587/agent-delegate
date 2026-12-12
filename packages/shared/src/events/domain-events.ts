@@ -282,6 +282,18 @@ export const PlanUpdatedPayloadSchema = z.object({
 });
 export type PlanUpdatedPayload = z.infer<typeof PlanUpdatedPayloadSchema>;
 
+/**
+ * M5 ②（07 §7「plan 事件带 mainAhead、conflictFiles」）：合入前置检测结果。
+ * **可选**：进入 `ready_to_merge` 时由 daemon 计算并发出；旧载荷（无此字段）继续通过。
+ * 与 REST 的 `PlanMergeReadinessSchema` 同字段（事件侧不带 checkedAt）。
+ */
+export const PlanStatusReadinessSchema = z.object({
+  mainAhead: NonNegativeSafeIntSchema,
+  conflictFiles: z.array(NonEmptyStringSchema),
+  conflictCheckSupported: z.boolean(),
+});
+export type PlanStatusReadiness = z.infer<typeof PlanStatusReadinessSchema>;
+
 export const PlanStatusChangedPayloadSchema = z.object({
   planId: EntityIdSchema,
   workspaceId: EntityIdSchema,
@@ -289,6 +301,8 @@ export const PlanStatusChangedPayloadSchema = z.object({
   previousStatus: ExecutionPlanStatusSchema,
   status: ExecutionPlanStatusSchema,
   reason: NonEmptyStringSchema.optional(),
+  /** M5 ②：仅在进入 ready_to_merge 时计算并发出（可选）。 */
+  readiness: PlanStatusReadinessSchema.optional(),
 });
 export type PlanStatusChangedPayload = z.infer<typeof PlanStatusChangedPayloadSchema>;
 
