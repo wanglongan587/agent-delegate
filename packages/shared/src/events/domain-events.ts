@@ -1,6 +1,7 @@
 import { z } from 'zod/v4';
 import { AgentMemoSchema, RosterAgentSchema, SkillSchema } from '../domain/agents.js';
 import {
+  AllowPathOverlapSchema,
   ChannelMemberSchema,
   ChannelSchema,
   GroupRoutingDecisionSchema,
@@ -256,11 +257,8 @@ export const M5DomainEventTypeSchema = z.enum(M5_DOMAIN_EVENT_TYPES);
 export type M5DomainEventType = z.infer<typeof M5DomainEventTypeSchema>;
 
 /** M5 ①：提案被拒（计划期拦截）。载荷只含拒绝原因与冲突对，不含任何可执行计划。 */
-export const AllowPathOverlapSchema = z.object({
-  subtaskIds: z.tuple([NonEmptyStringSchema, NonEmptyStringSchema]),
-  paths: z.array(z.tuple([NonEmptyStringSchema, NonEmptyStringSchema])),
-});
-export type AllowPathOverlap = z.infer<typeof AllowPathOverlapSchema>;
+export { AllowPathOverlapSchema };
+export type { AllowPathOverlap } from '../domain/channels.js';
 
 export const PlanProposalRejectedPayloadSchema = z.object({
   channelId: EntityIdSchema,

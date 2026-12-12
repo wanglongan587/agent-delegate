@@ -963,3 +963,52 @@
   font-size: var(--fs-ui);
   color: var(--text-primary);
 }
+
+/* ── M5 ① 提案被拦卡（07 §6 失败态：计划期拦，不能不管） ─────────────────────── */
+
+.proposal-rejected-card {
+  gap: 10px;
+}
+
+.proposal-rejected-card__why {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.proposal-rejected-card__pairs {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--fs-ui);
+  color: var(--text-primary);
+}
+
+.proposal-rejected-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.proposal-rejected-card__actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: auto;
+  min-height: 30px;
+  padding: 6px 12px;
+  white-space: normal;
+  text-align: left;
+}
+
+.proposal-rejected-card__hint {
+  font-size: var(--fs-code);
+  color: var(--text-secondary);
+}
+
+.proposal-rejected-card__sent {
+  font-size: var(--fs-code);
+  color: var(--text-secondary);
+}

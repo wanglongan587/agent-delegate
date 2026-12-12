@@ -70,6 +70,73 @@ export class AllowPathOverlapError extends Error {
   }
 }
 
+/**
+ * M5 ①（07 §6 / §7）：提案被拦的统一出口。
+ * 1) 发布 `plan.proposal_rejected` 事件（实时上屏依据）；
+ * 2) 落一条 `senderType:'system'` 消息（`metadata.planProposalRejected`）——**重载不丢**；
+ * 3) 抛出携带冲突对的结构化错误，让规划者 agent 能据此改计划（合并 / 串行化 / 缩小路径）。
+ *
+ * 卡片正文是中文事实摘要，不含任何内部枚举 / 工具回执 / JSON（07 P5）。
+ */
+function rejectProposalForAllowPathOverlap(
+  deps: PlannerMcpToolsDeps,
+  input: {
+    readonly channelId: string;
+    readonly workspaceId: string;
+    readonly plannerAgentId: string | null;
+    readonly overlaps: readonly AllowPathOverlapPair[];
+    /** update_plan_dag 被拒时，计划本身仍在（只是没被改）。 */
+    readonly planStillExists: boolean;
+    /** 与 createPlannerMcpToolHandlers 同源的时钟（测试可注入）。 */
+    readonly now: () => string;
+  },
+): never {
+  const message = formatAllowPathOverlaps(input.overlaps);
+  const timestamp = input.now();
+  deps.eventBus.publish({
+    event_type: 'plan.proposal_rejected',
+    workspace_id: input.workspaceId,
+    channel_id: input.channelId,
+    created_at: timestamp,
+    payload: {
+      channelId: input.channelId,
+      plannerAgentId: input.plannerAgentId,
+      reason: 'allow_paths_overlap',
+      overlaps: input.overlaps,
+      message,
+    },
+  });
+
+  const cardMessage = deps.messagesRepo.create({
+    channelId: input.channelId,
+    senderType: 'system',
+    senderAgentId: null,
+    content: `提案被拦：${message}。${
+      input.planStillExists ? '计划没有改动。' : '计划没有创建。'
+    }`,
+    metadata: {
+      planProposalRejected: {
+        reason: 'allow_paths_overlap',
+        overlaps: input.overlaps.map((pair) => ({
+          subtaskIds: [pair.subtaskIds[0], pair.subtaskIds[1]] as [string, string],
+          paths: pair.paths.map((p) => [p[0], p[1]] as [string, string]),
+        })),
+        plannerAgentId: input.plannerAgentId,
+      },
+    },
+    createdAt: timestamp,
+  });
+  deps.eventBus.publish({
+    event_type: 'message.created',
+    workspace_id: input.workspaceId,
+    channel_id: input.channelId,
+    created_at: cardMessage.createdAt,
+    payload: { message: cardMessage },
+  });
+
+  throw new AllowPathOverlapError(input.overlaps);
+}
+
 export interface PlannerMcpToolsDeps {
   readonly store: SqliteStoreLike;
   readonly workspacesRepo: WorkspacesRepository;
@@ -280,24 +347,18 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
       deps.orchestrator.assertPlannerAgentCompatible(plannerAgent);
 
       // M5 ①（07 §7）：计划期重叠检测——两两求交，命中则拒绝并返回冲突对。
-      // 放在**任何副作用之前**：被拒提案不得读计划列表、不得取消 tier1 计划、不得写库。
+      // 放在**任何副作用之前**：被拒提案不得读计划列表、不得取消 tier1 计划、不得写计划/子任务。
+      // （唯一副作用是“提案被拦”卡片消息：它是用户能看到的失败态，07 §6「不能不管」。）
       const overlaps = findAllowPathOverlaps(input.subtasks);
       if (overlaps.length > 0) {
-        const message = formatAllowPathOverlaps(overlaps);
-        deps.eventBus.publish({
-          event_type: 'plan.proposal_rejected',
-          workspace_id: channel.workspaceId,
-          channel_id: channel.id,
-          created_at: now(),
-          payload: {
-            channelId: channel.id,
-            plannerAgentId,
-            reason: 'allow_paths_overlap',
-            overlaps,
-            message,
-          },
+        rejectProposalForAllowPathOverlap(deps, {
+          channelId: channel.id,
+          workspaceId: channel.workspaceId,
+          plannerAgentId,
+          overlaps,
+          planStillExists: false,
+          now,
         });
-        throw new AllowPathOverlapError(overlaps);
       }
 
       const existingPlans = deps.executionPlansRepo.listByChannel(channel.id);
@@ -573,21 +634,14 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
       ];
       const dagOverlaps = findAllowPathOverlaps(resulting);
       if (dagOverlaps.length > 0) {
-        const message = formatAllowPathOverlaps(dagOverlaps);
-        deps.eventBus.publish({
-          event_type: 'plan.proposal_rejected',
-          workspace_id: plan.workspaceId,
-          channel_id: plan.plannerChannelId,
-          created_at: now(),
-          payload: {
-            channelId: plan.plannerChannelId,
-            plannerAgentId: plan.plannerAgentId,
-            reason: 'allow_paths_overlap',
-            overlaps: dagOverlaps,
-            message,
-          },
+        rejectProposalForAllowPathOverlap(deps, {
+          channelId: plan.plannerChannelId,
+          workspaceId: plan.workspaceId,
+          plannerAgentId: plan.plannerAgentId,
+          overlaps: dagOverlaps,
+          planStillExists: true,
+          now,
         });
-        throw new AllowPathOverlapError(dagOverlaps);
       }
 
       const workspace = deps.workspacesRepo.findById(plan.workspaceId);

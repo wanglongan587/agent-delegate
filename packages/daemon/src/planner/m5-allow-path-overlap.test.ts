@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   type PlannerChannel,
+  MessageSchema,
   PlanProposalRejectedPayloadSchema,
   type RosterAgent,
 } from '@agent-delegate/shared';
@@ -59,13 +60,19 @@ function makeHandlers(published: unknown[]): ReturnType<typeof createPlannerMcpT
   const unexpected = (what: string) => (): never => {
     throw new Error(`UNEXPECTED: ${what}`);
   };
+  let nextMessageId = 500;
   const deps = {
     store: {},
     workspacesRepo: { findById: unexpected('workspacesRepo.findById') },
     rosterAgentsRepo: { findById: (id: string) => (id === agent.id ? agent : null) },
     skillsIndexRepo: { findById: unexpected('skillsIndexRepo.findById') },
     channelsRepo: { findById: (id: string) => (id === channel.id ? channel : null) },
-    messagesRepo: { create: unexpected('messagesRepo.create') },
+    // M5 ① 卡片持久化：被拒时**允许**写一条 system 卡片消息（唯一允许的副作用），
+    // 持久化契约本身另见 m5-proposal-rejected-card.test.ts。
+    messagesRepo: {
+      create: (input: Record<string, unknown>) =>
+        MessageSchema.parse({ ...input, id: nextMessageId++ }),
+    },
     executionPlansRepo: { listByChannel: unexpected('executionPlansRepo.listByChannel') },
     subtasksRepo: {
       findById: unexpected('subtasksRepo.findById'),
@@ -141,7 +148,10 @@ function makeUpdateHandlers(published: unknown[]): ReturnType<typeof createPlann
     rosterAgentsRepo: { findById: (id: string) => (id === agent.id ? agent : null) },
     skillsIndexRepo: { findById: unexpected('skillsIndexRepo.findById') },
     channelsRepo: { findById: (id: string) => (id === channel.id ? { ...channel, activePlanId: plan.id } : null) },
-    messagesRepo: { create: unexpected('messagesRepo.create') },
+    messagesRepo: {
+      create: (input: Record<string, unknown>) =>
+        MessageSchema.parse({ ...input, id: 600 }),
+    },
     executionPlansRepo: {
       findById: (id: string) => (id === plan.id ? plan : null),
       listByChannel: () => [plan],
@@ -286,7 +296,7 @@ describe('M5 ① propose_plan · allowPaths 重叠检测', () => {
     assert.match(payload.message, /st_a 与 st_b 都会碰 src\/engine（含 src\/engine\/parser\.ts）/);
   });
 
-  it('被拒提案不得产生副作用（不读计划列表 / 不取消 tier1 / 不写库）', async () => {
+  it('被拒提案不得产生副作用（不读计划列表 / 不取消 tier1 / 不写计划与子任务）', async () => {
     const published: unknown[] = [];
     const handlers = makeHandlers(published);
 
@@ -295,7 +305,8 @@ describe('M5 ① propose_plan · allowPaths 重叠检测', () => {
         await handlers.proposePlan(proposeInput(['src/a.ts'], ['src/a.ts']), session);
       },
       (err: unknown) => {
-        // 若实现把检查放在副作用之后，这里会拿到 UNEXPECTED 而不是 AllowPathOverlapError
+        // 若实现把检查放在副作用之后，这里会拿到 UNEXPECTED 而不是 AllowPathOverlapError。
+        // （卡片消息写入是**唯一**允许的副作用，由 m5-proposal-rejected-card.test.ts 单独约束。）
         assert.ok(
           err instanceof AllowPathOverlapError,
           `被拒提案不应触碰后续依赖：${String(err)}`,

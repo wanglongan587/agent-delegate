@@ -85,6 +85,27 @@ export const WorkTraceStepMetadataSchema = z.object({
 });
 export type WorkTraceStepMetadata = z.infer<typeof WorkTraceStepMetadataSchema>;
 
+/**
+ * M5 ①（07 §6 / §7）：计划期 allowPaths 重叠的冲突对。
+ * 事件载荷（`plan.proposal_rejected`）与卡片消息 metadata 共用同一 schema，保证「同一组数字」。
+ */
+export const AllowPathOverlapSchema = z.object({
+  subtaskIds: z.tuple([NonEmptyStringSchema, NonEmptyStringSchema]),
+  paths: z.array(z.tuple([NonEmptyStringSchema, NonEmptyStringSchema])),
+});
+export type AllowPathOverlap = z.infer<typeof AllowPathOverlapSchema>;
+
+/**
+ * M5 ①：`senderType:'system'` 卡片消息上的 metadata（提案被拦）。
+ * 前端据此渲染「提案被拦」卡；消息正文只是同一事实的中文摘要，不含任何内部枚举。
+ */
+export const PlanProposalRejectedMetadataSchema = z.object({
+  reason: z.literal('allow_paths_overlap'),
+  overlaps: z.array(AllowPathOverlapSchema),
+  plannerAgentId: EntityIdSchema.nullable().optional(),
+});
+export type PlanProposalRejectedMetadata = z.infer<typeof PlanProposalRejectedMetadataSchema>;
+
 export const MessageChangedFileRefSchema = z.object({
   path: NonEmptyStringSchema,
   status: z.enum(['added', 'modified', 'deleted']),
@@ -144,6 +165,8 @@ export const MessageMetadataSchema = z.object({
   toolOnlyTurn: z.boolean().optional(),
   /** Set on the single message that carries a handed-off RequirementCard into a clean planner channel. */
   requirementCardId: EntityIdSchema.optional(),
+  /** M5 ①：提案被拦卡片（可选；旧消息无此字段照常解析）。 */
+  planProposalRejected: PlanProposalRejectedMetadataSchema.optional(),
 });
 export type MessageMetadata = z.infer<typeof MessageMetadataSchema>;
 

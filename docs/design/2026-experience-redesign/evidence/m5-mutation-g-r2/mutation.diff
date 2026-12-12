@@ -1,0 +1,5 @@
+--- a/packages/web/src/client/components/stream/PlanProposalRejectedCard.tsx
++++ b/packages/web/src/client/components/stream/PlanProposalRejectedCard.tsx
+@@ ① 前端卡片 · 历史卡仍声称「需要你」（superseded 被忽略）
+-{superseded ? <Badge>历史记录</Badge> : <Badge variant="warning">需要你</Badge>}
++{<Badge variant="warning">需要你</Badge>}

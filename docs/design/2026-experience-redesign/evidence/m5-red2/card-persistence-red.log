@@ -1,0 +1,41 @@
+▶ M5 ① 提案被拦卡片持久化（system 消息）
+  ✖ 被拒 → 恰好一条 system 消息，metadata 与事件载荷同一组冲突对，且走 message.created 上屏 (4.2196ms)
+  ✖ 卡片正文是中文事实摘要，不含内部枚举 / 工具回执 / JSON（07 P5） (0.2622ms)
+  ✔ 旧消息（无 planProposalRejected metadata）继续通过解析（向后兼容） (1.8224ms)
+✖ M5 ① 提案被拦卡片持久化（system 消息） (6.9918ms)
+ℹ tests 3
+ℹ suites 1
+ℹ pass 1
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 215.8799
+
+✖ failing tests:
+
+test at packages\daemon\dist\planner\m5-proposal-rejected-card.test.js:112:5
+✖ 被拒 → 恰好一条 system 消息，metadata 与事件载荷同一组冲突对，且走 message.created 上屏 (4.2196ms)
+  AssertionError [ERR_ASSERTION]: 必须恰好写入一条卡片消息
+  
+  0 !== 1
+  
+      at TestContext.<anonymous> (file:///D:/project/agent-delegate/packages/daemon/dist/planner/m5-proposal-rejected-card.test.js:118:16)
+      at async Test.run (node:internal/test_runner/test:1332:7)
+      at async Promise.all (index 0)
+      at async Suite.run (node:internal/test_runner/test:1794:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:385:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at packages\daemon\dist\planner\m5-proposal-rejected-card.test.js:142:5
+✖ 卡片正文是中文事实摘要，不含内部枚举 / 工具回执 / JSON（07 P5） (0.2622ms)
+  TypeError: Cannot read properties of undefined (reading 'content')
+      at TestContext.<anonymous> (file:///D:/project/agent-delegate/packages/daemon/dist/planner/m5-proposal-rejected-card.test.js:148:44)
+      at async Test.run (node:internal/test_runner/test:1332:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:911:7)
