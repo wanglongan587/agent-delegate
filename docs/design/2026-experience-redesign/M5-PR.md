@@ -1,6 +1,8 @@
 # M5 后端契约补洞 · PR
 
 > 分支：`feat/m5-backend-contracts`（从 `d2e05bc` = M4 收尾切出，**不含**同事的 pi-RPC 提交 `2d0cbe3`）
+> PR：https://github.com/wanglongan587/agent-delegate/pull/2 —— **base = `feat/m4-polish`**（堆叠 PR：
+> M5 只含 M5 路径；M0–M4 不在 `main` 上，所以 base 不能是 `main`。`feat/m4-polish` 已同时推到 origin 以便评审）
 > 权威：`07-FINAL-DESIGN.md`；任务书：`M5-PLAN.md`；安全评审：`M5-MOBILE-SECURITY-REVIEW.md`；台账：`IMPLEMENTATION-LEDGER.md §十二`
 
 ---
