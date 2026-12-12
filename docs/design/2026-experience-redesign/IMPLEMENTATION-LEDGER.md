@@ -684,9 +684,23 @@ M1 145/145 · M2 99/99 · M3 128/128 · browser-smoke PASS。**P2 全部清零**
 | `evidence/m5-regression/` | unit-all / wave2 / wave2-final / e2e-tier / e2e-tier3-retry / e2e-tier3-t317-retry / e2e-tier4 / m1 / m2 / m3 / m4 / browser-smoke / resilience |
 | `evidence/scripts/` | `m5-overlap-mutations.mjs`（原有）+ `m5-mutations.mjs`（M5 全量变异运行器）+ `m5-room-mode-prompts.mjs` / `m5-room-mode-measure.mjs` |
 
-### 12.5 M5 独立复核
+### 12.5 M5 独立复核（reviewer 只读 → 修复 → 结论）
 
-见 `M5-PR.md §五/§六` 与本节之后的复核记录（reviewer 只读，对照台账 + 契约测试 + 证据，专找「声称改了但没改」）。
+首轮 reviewer（subagent 只读，未跑测试，逐行核对源码 + 冻结证据）：**未发现「声称改了但没改」，
+也未发现「旧断言被改成恒真」**；P0-1/P0-2 正确保持登记未修；分支不含同事的 pi-RPC 提交（reflog 佐证）。
+发现 1 条 P1 + 3 条 P2 + 2 条 P3，逐条处置：
+
+| 编号 | 问题 | 处置 |
+| :-- | :-- | :-- |
+| **P1-1** | 移动端 Origin 守卫用**绑定地址**（默认 `0.0.0.0`）做全等比较 → 手机以 LAN IP 访问时所有写操作与 `/m/pair` 都会 403 `CROSS_ORIGIN`；测试只测了恶意 Origin，从未测合法同源 | ✅ 修复：期望 origin 改为由**本次请求的 Host 头**推导（跨站请求的 Host 由浏览器固定为攻击目标，仍会 403）；补契约用例「合法同源 Origin → 放行 + 伪造跨站 Origin 仍 403」；安全评审 §6 同步 |
+| **P2-2** | 安全评审 §1 T7 写了「每 token 速率限制；配对端点独立限流」，实现里**没有**限流 | ✅ 文档订正为如实：请求体 16 KiB 上限 + 配对码 5 次错误作废，**无速率限制** |
+| **P2-3** | ⑥ 取消后，「越界已放行」卡（M2/M3 D3=A）仍在产品里且**未登记**；M5 E2E 的反向断言只查线程/圆桌，看不到收件箱 | ✅ 修复：卡片改为**数据驱动**——只有 doctor `capabilities.interactiveApproval === false`（确知不能挂起）才上屏；能挂起 / 能力未知 → 不上屏（不说假话）。新增单测 2 条（能挂起不上卡、能力未知不上卡）；E2E 反向断言扩到 `#inbox-view`；台账登记见 §12.6 |
+| **P2-4** | 事件 readiness 的注释写「让收件箱/证据台/gate 在第一帧就拿到」，但 Web 侧仍以 `/review` 为权威（事件无前端消费者） | ✅ 注释订正为如实（事件侧同值，供非 Web 消费者/审计；Web 以 `/review` 为准） |
+| P3-5 | 「提案被拦」卡对 `update_plan_dag` 被拒不准确（正文写「计划没有改动」，卡片恒写「没有创建」） | ✅ metadata 增加可选 `planStillExists`，卡片据此切换文案 |
+| P3-6 | reviewer 无法执行 `git log --stat` / `git ls-files` | ✅ 主代理复核：`git diff --name-only d2e05bc..HEAD` 共 377 个文件，**零** 命中 `drivers/pi / permission-broker / driver-runs / startup-reconciler / PI-RPC / fake-pi` |
+
+复核后重跑：shared 101/101 · desktop 4/4 · web **235/235** · daemon **875 pass / 0 fail / 2 skip** ·
+M5 E2E **50/50**（`evidence/m5-green6`）· M2 E2E 99/99（越界卡改为数据驱动后回归）· 其余见 `M5-PR.md §六`。
 
 ### 12.6 M5 遗留（登记，不阻塞）
 
@@ -695,6 +709,7 @@ M1 145/145 · M2 99/99 · M3 128/128 · browser-smoke PASS。**P2 全部清零**
 | M5-P0-1 | 系统日志「共 N 条」口径不诚实（初始 limit 200） | **保持登记未修**（owner 裁决）；真修需要 07 §7 的 `GET /api/events?channelId=…&kind=internal` |
 | M5-P0-2 | 「无 >200px 纯白」断言单线采样 | **保持登记未修**（owner 裁决） |
 | M5-P3-1 | 调性 / 导演契约已就绪但无 UI 入口 | 登记；是否上屏由后续里程碑决定（07 §9 本轮不做） |
+| M5-P3-5 | 「越界已放行」卡已改为数据驱动（只有确知引擎不能挂起才上屏）；本分支 pi 确实不能挂起，pi-RPC 落地后该卡会自动不再上屏 | 已处置（复核 P2-3）；无需再手工改 |
 | M5-P3-2 | 移动端未做证书钉扎 UI / 扫码入口 / 推送 | 登记；本轮只做「看 + 批准/拒绝」 |
 | M5-P3-3 | ① 之后「并行改同一文件」的执行期 merge_conflict 只能由历史计划/外部改动触发 | E2E 改为串行 + 集成冲突；daemon 单测仍覆盖该路径 |
 | M5-P3-4 | 可区分性测量的应答器是 pi 子代理（worker profile），非产品内真实引擎 | 如实登记；重跑脚本已冻结 |

@@ -72,6 +72,12 @@ export interface InboxModelInput {
   readonly activeRuns: readonly ActiveRunFact[];
   /** 「稍后 / 知道了」忽略的卡 id。 */
   readonly dismissed: readonly string[];
+  /**
+   * M5 ⑥（07 §6/§13 前提已被 pi-RPC 推翻）：各引擎是否**能挂起等你裁决**
+   * （doctor `capabilities.interactiveApproval`）。
+   * 「越界已放行」只有在**确知**该引擎不能挂起时才上屏；未知或能挂起 → 不上屏（不说假话）。
+   */
+  readonly interactiveApprovalByAdapter?: Readonly<Record<string, boolean>>;
 }
 
 interface InboxCardBase {
@@ -579,6 +585,10 @@ export function deriveInbox(input: InboxModelInput): InboxModel {
   for (const detail of Object.values(input.planDetails)) {
     for (const run of detail.runs) {
       if (run.adapterId !== 'pi' || run.outOfScopePaths.length === 0) {
+        continue;
+      }
+      // 只有确知「该引擎不能挂起」才说「已放行」；doctor 未加载 / 引擎能挂起 → 不上屏。
+      if (input.interactiveApprovalByAdapter?.[run.adapterId] !== false) {
         continue;
       }
       const subtask = detail.subtasks.find((s) => s.id === run.subtaskId);

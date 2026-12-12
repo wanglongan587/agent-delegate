@@ -109,6 +109,8 @@ export const PlanProposalRejectedMetadataSchema = z.object({
   reason: z.literal('allow_paths_overlap'),
   overlaps: z.array(AllowPathOverlapSchema),
   plannerAgentId: EntityIdSchema.nullable().optional(),
+  /** `propose_plan` 被拒 = false（计划没有创建）；`update_plan_dag` 被拒 = true（计划仍在、没被改）。 */
+  planStillExists: z.boolean().optional(),
 });
 export type PlanProposalRejectedMetadata = z.infer<typeof PlanProposalRejectedMetadataSchema>;
 

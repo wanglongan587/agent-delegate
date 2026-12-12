@@ -347,6 +347,14 @@ async function main() {
       check(`反向 · 线程无「${forbidden}」`, !threadText.includes(forbidden), threadText.slice(0, 300));
     }
 
+    // 收件箱视图同样不得出现「越界已放行」（复核 P2-3：原先只查了线程/圆桌）
+    await page.keyboard.press('Control+1');
+    await page.waitForTimeout(1200);
+    const inboxTextAll = await page.locator('#inbox-view').innerText().catch(() => '');
+    for (const forbidden of ['越界已放行', 'autoAllowed', '调性', '导演']) {
+      check(`反向 · 收件箱无「${forbidden}」`, !inboxTextAll.includes(forbidden), inboxTextAll.slice(0, 300));
+    }
+
     // ── 视觉走查截图：四档视口 × 明暗（提案被拦卡 + 带冲突的交付卡） ────────────
     // 导航在 1440 宽下做（900 档侧栏折叠，点不到线程标题），再切到目标视口截图。
     for (const target of [

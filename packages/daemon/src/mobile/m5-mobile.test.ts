@@ -389,6 +389,50 @@ describe('M5 ⑦ 移动端 listener 的安全控制项', () => {
     });
   });
 
+  it('合法同源 Origin（手机用 LAN IP 访问）→ 放行（不因绑定地址是 0.0.0.0 而误判跨站）', async () => {
+    const resolved: Array<{ id: string; decision: string }> = [];
+    await withServer(
+      {
+        services: {
+          listPending: () => ({ permissions: [], plans: [] }),
+          resolvePermission: (id, decision) => {
+            resolved.push({ id, decision });
+          },
+          approvePlan: () => {},
+        },
+      },
+      async ({ origin, code }) => {
+        const token = await pair(origin, code);
+        const host = new URL(origin).host;
+        const res = await request(origin, {
+          method: 'POST',
+          path: '/m/api/permissions/perm_1/resolve',
+          headers: {
+            authorization: `Bearer ${token}`,
+            'x-mobile-client': '1',
+            origin: `https://${host}`,
+          },
+          body: { decision: 'deny' },
+        });
+        assert.equal(res.status, 200, res.text);
+        assert.deepEqual(resolved, [{ id: 'perm_1', decision: 'deny' }]);
+
+        // 伪造的跨站 Origin 仍然被拒（Host 与 Origin 不一致）
+        const evil = await request(origin, {
+          method: 'POST',
+          path: '/m/api/permissions/perm_1/resolve',
+          headers: {
+            authorization: `Bearer ${token}`,
+            'x-mobile-client': '1',
+            origin: 'https://evil.example',
+          },
+          body: { decision: 'deny' },
+        });
+        assert.equal(evil.status, 403);
+      },
+    );
+  });
+
   it('批准面：只接受 allow_once / deny（不提供本会话允许）；计划只提供批准', async () => {
     const calls: string[] = [];
     await withServer(

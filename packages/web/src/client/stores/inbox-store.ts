@@ -379,6 +379,13 @@ function deriveFromRaw(raw: RawInputs, dismissed: readonly string[]): InboxModel
     permissions: raw.permissions,
     rosterAgents: raw.rosterAgents,
     activeRuns: raw.activeRuns,
+    // M5 ⑥：越界已放行只在确知该引擎不能挂起时上屏（doctor 的 capabilities.interactiveApproval）。
+    interactiveApprovalByAdapter: Object.fromEntries(
+      (useAppStore.getState().doctorReport?.adapters ?? []).map((a) => [
+        a.adapterId,
+        a.capabilities.interactiveApproval,
+      ]),
+    ),
     dismissed,
   });
 }

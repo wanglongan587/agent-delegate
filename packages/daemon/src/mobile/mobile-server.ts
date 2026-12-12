@@ -261,7 +261,13 @@ export async function startMobileServer(options: MobileServerOptions): Promise<R
     const fetchSite = req.headers['sec-fetch-site'];
     if (typeof fetchSite === 'string' && fetchSite === 'cross-site') return 'CROSS_SITE';
     const reqOrigin = req.headers['origin'];
-    if (typeof reqOrigin === 'string' && reqOrigin !== origin) return 'CROSS_ORIGIN';
+    if (typeof reqOrigin === 'string') {
+      // 期望 origin 由**本次请求的 Host 头**推导（手机用 LAN IP 访问时 Host 就是那个 IP），
+      // 不能用绑定地址（0.0.0.0）——否则所有真实手机请求都会被判成跨站。
+      // 跨站请求的 Host 由浏览器固定为攻击目标，因此仍然会被拒。
+      const host = typeof req.headers['host'] === 'string' ? req.headers['host'] : '';
+      if (host.length === 0 || reqOrigin !== `https://${host}`) return 'CROSS_ORIGIN';
+    }
     return null;
   };
 

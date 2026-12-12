@@ -17,7 +17,7 @@
 | T4 | CSRF / 跨站调用 | 手机浏览器打开恶意页面后自动带上凭据发请求 | **不使用 Cookie**；token 只走 `Authorization` 头；所有写操作要求自定义头 `X-Mobile-Client: 1`；`Origin` 必须等于本服务自身 origin（否则 403）；`Sec-Fetch-Site: cross-site` 一律拒绝 |
 | T5 | 越权面（移动端被用来做超出「看 + 批准」的事） | 如果移动端能拿到主 token 或能访问 diff / 终端 / 设置，等于把整个控制台搬上网 | 移动端是**独立 listener + 独立路由白名单**（§3）；**主 daemon token 在移动端不被接受**，**移动端 token 在主 listener 不被接受**；白名单外的路径一律 404；**不做 diff / 文件内容 / 终端 / 设置 / 取消计划 / 改配置** |
 | T6 | 误批准放大 | 「本会话允许」会把一次批准变成长期授权 | 移动端**只提供 `allow_once` 与 `deny`**（不提供 `allow_session`）；计划只提供「批准执行」，不提供「中止 / 改计划 / 取消」 |
-| T7 | 拒绝服务 / 资源耗尽 | 无限请求体 / 无限并发 | 请求体上限 16 KiB；每 token 速率限制；配对端点独立限流 |
+| T7 | 拒绝服务 / 资源耗尽 | 无限请求体 / 无限并发 | 请求体上限 16 KiB；配对码 5 次错误即作废；**未做速率限制**（见 §6 如实登记） |
 
 ## 2. 配对码（一次性）
 
@@ -83,7 +83,7 @@
 | token 过期 | 「token 过期 → 401；轮换吊销旧 token → 401」 | ✅（变异 p 红） |
 | token 轮换吊销旧 token | 同上 | ✅ |
 | 越权路径 | 「无凭据 401；主 daemon token 不被接受；白名单外路径 404；无 diff / 文件内容」 | ✅（变异 o 红） |
-| CSRF / Origin | 「缺自定义头 → 403；跨站 Origin → 403；cross-site → 403」 | ✅（变异 n 红） |
+| CSRF / Origin | 「缺自定义头 → 403；跨站 Origin → 403；cross-site → 403」+「合法同源 Origin → 放行」 | ✅（变异 n 红；复核 P1-1 修复后补了同源用例） |
 | 只看 + 批准/拒绝，不含 diff | 「响应体不含 diff / 文件内容字段」+ 「只接受 allow_once / deny」 | ✅ |
 | HTTPS | 「明文 HTTP 访问被拒绝」+ 「自签证书 TLS 握手成功且可被自身 CA 校验」 | ✅ |
 | 独立 listener（不与主端口混用） | `m5-mobile-wiring.test.ts`：移动端端口 ≠ 主端口；配对码只在 stderr 输出 | ✅ |
@@ -95,4 +95,5 @@
 - 证书：纯 `node:crypto` 手工 DER 编码的 X.509 v3（RSA-2048 / SHA-256，SAN 含监听 IP 与 localhost），**零原生二进制**；指纹在启动时打印。
 - 默认**不启**：`AGENT_DELEGATE_MOBILE=1` 才起移动端 listener（`AGENT_DELEGATE_MOBILE_HOST` / `AGENT_DELEGATE_MOBILE_PORT` 可选）。
 
-**未做（如实登记）**：证书钉扎 UI、手机端扫码入口、推送通知；移动端 token 的速率限制只做在配对端点（写操作靠 token + 同源守卫）。
+**未做（如实登记）**：证书钉扎 UI、手机端扫码入口、推送通知；**没有任何速率限制**（既无每 token 限流，
+配对端点也只有「5 次错误作废」这一道，不做时间窗限流）。写操作靠 token + 同源守卫 + 自定义头。

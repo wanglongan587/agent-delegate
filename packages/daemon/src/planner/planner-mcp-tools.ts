@@ -122,6 +122,7 @@ function rejectProposalForAllowPathOverlap(
           paths: pair.paths.map((p) => [p[0], p[1]] as [string, string]),
         })),
         plannerAgentId: input.plannerAgentId,
+        planStillExists: input.planStillExists,
       },
     },
     createdAt: timestamp,
@@ -1381,8 +1382,8 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
           updatedAt: timestamp,
         }) ?? plan;
 
-      // M5 ②（07 §7）：进入待验收时就把合入前置检测带进事件里，
-      // 让收件箱 / 证据台 / gate 在第一帧就拿到与 /review 同一组数字。
+      // M5 ②（07 §7）：进入待验收时就把合入前置检测带进事件里（与 /review 同一组数字，
+      // 供非 Web 消费者 / 审计使用；Web 侧仍以 /review 为权威）。
       // 检测失败（git 不可用 / 非 Git 计划）就**不发**这个字段，不编造「无冲突」。
       let eventReadiness:
         | { mainAhead: number; conflictFiles: string[]; conflictCheckSupported: boolean }
