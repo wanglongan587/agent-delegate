@@ -1,0 +1,180 @@
+// M5 ① 契约测试（红→绿）：计划期 allowPaths 重叠检测（07 §7「propose_plan 校验 allowPaths 两两求交，
+// 命中则拒绝并返回冲突对」/ §6「st_a 与 st_b 都会碰 X」）。
+// 语义必须与执行期一致：`isPathAllowedByAllowPaths` 是**段边界前缀**匹配（无 glob），
+// 因此「重叠」= 两个 allowPath 互为段边界前缀（含相等）。
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import {
+  allowPathsOverlap,
+  findAllowPathOverlaps,
+  formatAllowPathOverlap,
+} from './allow-path-overlap.js';
+
+describe('M5 ① allowPaths 重叠检测 · 纯函数', () => {
+  it('完全相同的路径算重叠', () => {
+    assert.equal(allowPathsOverlap('src/a.ts', 'src/a.ts'), true);
+  });
+
+  it('目录包含文件算重叠（段边界前缀）', () => {
+    assert.equal(allowPathsOverlap('src', 'src/a.ts'), true);
+    assert.equal(allowPathsOverlap('src/a.ts', 'src'), true);
+    assert.equal(allowPathsOverlap('src/engine', 'src/engine/parser.ts'), true);
+  });
+
+  it('段边界：src 与 src-other/a.ts 不重叠（与执行期一致）', () => {
+    assert.equal(allowPathsOverlap('src', 'src-other/a.ts'), false);
+    assert.equal(allowPathsOverlap('src/a.ts', 'src/ab.ts'), false);
+    assert.equal(allowPathsOverlap('src/a', 'src/a.ts'), false);
+  });
+
+  it('尾部斜杠归一化后判定', () => {
+    assert.equal(allowPathsOverlap('src/', 'src'), true);
+    assert.equal(allowPathsOverlap('src/', 'src/a.ts'), true);
+  });
+
+  it('大小写敏感（与执行期 isPathAllowedByAllowPaths 一致，不在此处发明新语义）', () => {
+    assert.equal(allowPathsOverlap('src/A.ts', 'src/a.ts'), false);
+  });
+
+  it('非法路径不参与判定（由 schema 拒绝），且不抛错', () => {
+    assert.equal(allowPathsOverlap('../etc/passwd', 'src/a.ts'), false);
+    assert.equal(allowPathsOverlap('/abs/path', '/abs/path'), false);
+  });
+
+  it('空 allowPaths（= 拒绝一切）不产生重叠', () => {
+    assert.deepEqual(
+      findAllowPathOverlaps([
+        { id: 'st_a', allowPaths: [] },
+        { id: 'st_b', allowPaths: [] },
+      ]),
+      [],
+    );
+  });
+
+  it('两两求交：返回冲突对与冲突路径（稳定顺序、字典序路径对）', () => {
+    const overlaps = findAllowPathOverlaps([
+      { id: 'st_a', allowPaths: ['src/engine/parser.ts', 'src/b.ts'] },
+      { id: 'st_b', allowPaths: ['src/engine/parser.ts', 'src/c.ts'] },
+    ]);
+    assert.equal(overlaps.length, 1);
+    assert.deepEqual(overlaps[0]?.subtaskIds, ['st_a', 'st_b']);
+    assert.deepEqual(overlaps[0]?.paths, [['src/engine/parser.ts', 'src/engine/parser.ts']]);
+  });
+
+  it('目录 vs 文件：冲突路径对按字典序且去重', () => {
+    const overlaps = findAllowPathOverlaps([
+      { id: 'st_a', allowPaths: ['src/engine', 'src/engine'] },
+      { id: 'st_b', allowPaths: ['src/engine/parser.ts', 'src/engine/parser.ts'] },
+    ]);
+    assert.equal(overlaps.length, 1);
+    assert.deepEqual(overlaps[0]?.paths, [['src/engine', 'src/engine/parser.ts']]);
+  });
+
+  it('三个子任务：返回所有冲突对，顺序稳定（按输入顺序两两）', () => {
+    const overlaps = findAllowPathOverlaps([
+      { id: 'st_a', allowPaths: ['src/a.ts'] },
+      { id: 'st_b', allowPaths: ['src/a.ts'] },
+      { id: 'st_c', allowPaths: ['src/a.ts'] },
+    ]);
+    assert.deepEqual(
+      overlaps.map((o) => o.subtaskIds),
+      [
+        ['st_a', 'st_b'],
+        ['st_a', 'st_c'],
+        ['st_b', 'st_c'],
+      ],
+    );
+  });
+
+  it('不重叠时返回空数组', () => {
+    assert.deepEqual(
+      findAllowPathOverlaps([
+        { id: 'st_a', allowPaths: ['src/a.ts'] },
+        { id: 'st_b', allowPaths: ['src/b.ts'] },
+      ]),
+      [],
+    );
+  });
+
+  it('串行（有依赖关系）不算重叠——否则 07 §6 的「串行化」补救自相矛盾', () => {
+    assert.deepEqual(
+      findAllowPathOverlaps([
+        { id: 'st_a', allowPaths: ['src/index.ts'], dependsOn: [] },
+        { id: 'st_b', allowPaths: ['src/index.ts'], dependsOn: ['st_a'] },
+      ]),
+      [],
+    );
+  });
+
+  it('传递依赖（A → B → C）也不算重叠', () => {
+    assert.deepEqual(
+      findAllowPathOverlaps([
+        { id: 'st_a', allowPaths: ['src/x.ts'], dependsOn: [] },
+        { id: 'st_b', allowPaths: ['src/x.ts'], dependsOn: ['st_a'] },
+        { id: 'st_c', allowPaths: ['src/x.ts'], dependsOn: ['st_b'] },
+      ]),
+      [],
+    );
+  });
+
+  it('并行且无依赖关系 → 仍然报重叠（与串行区分）', () => {
+    const overlaps = findAllowPathOverlaps([
+      { id: 'st_a', allowPaths: ['src/x.ts'], dependsOn: [] },
+      { id: 'st_b', allowPaths: ['src/x.ts'], dependsOn: [] },
+      { id: 'st_c', allowPaths: ['src/x.ts'], dependsOn: ['st_a'] },
+    ]);
+    // st_a ∥ st_b 报；st_a–st_c 串行不报；st_b 与 st_c 无依赖关系 → 仍可能并行，必须报
+    assert.deepEqual(
+      overlaps.map((o) => o.subtaskIds),
+      [
+        ['st_a', 'st_b'],
+        ['st_b', 'st_c'],
+      ],
+    );
+  });
+
+  it('未知依赖 id 不产生边（不抛错、不误判为串行）', () => {
+    const overlaps = findAllowPathOverlaps([
+      { id: 'st_a', allowPaths: ['src/x.ts'], dependsOn: ['st_missing'] },
+      { id: 'st_b', allowPaths: ['src/x.ts'], dependsOn: [] },
+    ]);
+    assert.deepEqual(
+      overlaps.map((o) => o.subtaskIds),
+      [['st_a', 'st_b']],
+    );
+  });
+
+  it('纯函数：不修改输入', () => {
+    const input = [
+      { id: 'st_a', allowPaths: ['src/'] },
+      { id: 'st_b', allowPaths: ['src/a.ts'] },
+    ];
+    const snapshot = JSON.stringify(input);
+    findAllowPathOverlaps(input);
+    assert.equal(JSON.stringify(input), snapshot);
+  });
+
+  it('文案：st_a 与 st_b 都会碰 X（07 §6 失败态原文）', () => {
+    const [pair] = findAllowPathOverlaps([
+      { id: 'st_a', allowPaths: ['src/engine/parser.ts'] },
+      { id: 'st_b', allowPaths: ['src/engine/parser.ts'] },
+    ]);
+    assert.ok(pair !== undefined);
+    assert.equal(
+      formatAllowPathOverlap(pair),
+      'st_a 与 st_b 都会碰 src/engine/parser.ts',
+    );
+  });
+
+  it('文案：多条冲突路径用顿号连接，目录与文件分别写明', () => {
+    const [pair] = findAllowPathOverlaps([
+      { id: 'st_a', allowPaths: ['src/engine', 'src/b.ts'] },
+      { id: 'st_b', allowPaths: ['src/engine/parser.ts', 'src/b.ts'] },
+    ]);
+    assert.ok(pair !== undefined);
+    assert.equal(
+      formatAllowPathOverlap(pair),
+      'st_a 与 st_b 都会碰 src/b.ts、src/engine（含 src/engine/parser.ts）',
+    );
+  });
+});

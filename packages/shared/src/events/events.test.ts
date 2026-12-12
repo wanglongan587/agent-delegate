@@ -846,8 +846,10 @@ describe('W2-M4 Domain Event discriminated union contracts', () => {
 });
 
 describe('W2-M5 Domain Event discriminated union contracts', () => {
-  it('parses and narrows all 15 M5 domain event types, DOMAIN_EVENT_PAYLOAD_SCHEMAS, DomainEventSchema, and EventEnvelope compatibility', () => {
-    assert.equal(M5_DOMAIN_EVENT_TYPES.length, 15);
+  it('parses and narrows all 16 M5 domain event types, DOMAIN_EVENT_PAYLOAD_SCHEMAS, DomainEventSchema, and EventEnvelope compatibility', () => {
+    // M5 ①（07 §7）：新增 plan.proposal_rejected（提案被拒：allowPaths 重叠），15 → 16
+    assert.equal(M5_DOMAIN_EVENT_TYPES.length, 16);
+    assert.ok(M5_DOMAIN_EVENT_TYPES.includes('plan.proposal_rejected'));
     for (const t of M5_DOMAIN_EVENT_TYPES) {
       assert.equal(M5DomainEventTypeSchema.parse(t), t);
       assert.equal(DomainEventTypeSchema.parse(t), t);

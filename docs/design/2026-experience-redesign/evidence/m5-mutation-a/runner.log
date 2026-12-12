@@ -1,0 +1,144 @@
+▶ M5 ① update_plan_dag · 不得绕过计划期拦截
+  ✔ 新增子任务与现有子任务并行重叠 → 拒绝 + 事件 + 无副作用 (4.9427ms)
+  ✔ 新增子任务串行（dependsOn 现有子任务）→ 放行（不做副作用断言，只证明未被重叠检查拦下） (0.3396ms)
+✔ M5 ① update_plan_dag · 不得绕过计划期拦截 (6.1603ms)
+▶ M5 ① propose_plan · allowPaths 重叠检测
+  ✔ 重叠 → 拒绝，并抛出携带冲突对的结构化错误 (0.8717ms)
+  ✖ 重叠 → 发布 plan.proposal_rejected 事件（载荷可被契约 schema 解析） (0.6848ms)
+  ✔ 被拒提案不得产生副作用（不读计划列表 / 不取消 tier1 / 不写库） (0.2659ms)
+  ✔ 串行（dependsOn）→ 不判重叠（07 §6 的「串行化」补救必须可行） (0.3496ms)
+  ✔ 不重叠 → 通过重叠检查继续往下走，且不发布 rejected 事件 (0.2253ms)
+✖ M5 ① propose_plan · allowPaths 重叠检测 (2.6988ms)
+▶ M5 ① allowPaths 重叠检测 · 纯函数
+  ✔ 完全相同的路径算重叠 (1.2343ms)
+  ✖ 目录包含文件算重叠（段边界前缀） (0.9818ms)
+  ✔ 段边界：src 与 src-other/a.ts 不重叠（与执行期一致） (0.1748ms)
+  ✖ 尾部斜杠归一化后判定 (0.2571ms)
+  ✔ 大小写敏感（与执行期 isPathAllowedByAllowPaths 一致，不在此处发明新语义） (0.13ms)
+  ✔ 非法路径不参与判定（由 schema 拒绝），且不抛错 (0.1091ms)
+  ✔ 空 allowPaths（= 拒绝一切）不产生重叠 (0.8444ms)
+  ✔ 两两求交：返回冲突对与冲突路径（稳定顺序、字典序路径对） (0.3388ms)
+  ✖ 目录 vs 文件：冲突路径对按字典序且去重 (0.3363ms)
+  ✔ 三个子任务：返回所有冲突对，顺序稳定（按输入顺序两两） (0.2562ms)
+  ✔ 不重叠时返回空数组 (0.1489ms)
+  ✔ 串行（有依赖关系）不算重叠——否则 07 §6 的「串行化」补救自相矛盾 (0.125ms)
+  ✔ 传递依赖（A → B → C）也不算重叠 (0.0737ms)
+  ✔ 并行且无依赖关系 → 仍然报重叠（与串行区分） (0.1033ms)
+  ✔ 未知依赖 id 不产生边（不抛错、不误判为串行） (0.1074ms)
+  ✔ 纯函数：不修改输入 (0.2137ms)
+  ✔ 文案：st_a 与 st_b 都会碰 X（07 §6 失败态原文） (0.5118ms)
+  ✖ 文案：多条冲突路径用顿号连接，目录与文件分别写明 (0.8088ms)
+✖ M5 ① allowPaths 重叠检测 · 纯函数 (8.3119ms)
+ℹ tests 25
+ℹ suites 3
+ℹ pass 20
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 351.9158
+
+✖ failing tests:
+
+test at packages\daemon\dist\planner\m5-allow-path-overlap.test.js:210:5
+✖ 重叠 → 发布 plan.proposal_rejected 事件（载荷可被契约 schema 解析） (0.6848ms)
+  AssertionError [ERR_ASSERTION]: 必须发布 plan.proposal_rejected
+      at TestContext.<anonymous> (file:///D:/project/agent-delegate/packages/daemon/dist/planner/m5-allow-path-overlap.test.js:217:16)
+      at async Test.run (node:internal/test_runner/test:1332:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:911:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at packages\shared\dist\mcp\allow-path-overlap.test.js:12:5
+✖ 目录包含文件算重叠（段边界前缀） (0.9818ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  false !== true
+  
+      at TestContext.<anonymous> (file:///D:/project/agent-delegate/packages/shared/dist/mcp/allow-path-overlap.test.js:13:16)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1325:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:911:18)
+      at Test.postRun (node:internal/test_runner/test:1465:19)
+      at Test.run (node:internal/test_runner/test:1390:12)
+      at async Promise.all (index 0)
+      at async Suite.run (node:internal/test_runner/test:1794:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:385:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at packages\shared\dist\mcp\allow-path-overlap.test.js:22:5
+✖ 尾部斜杠归一化后判定 (0.2571ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  false !== true
+  
+      at TestContext.<anonymous> (file:///D:/project/agent-delegate/packages/shared/dist/mcp/allow-path-overlap.test.js:24:16)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1325:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:911:18)
+      at Test.postRun (node:internal/test_runner/test:1465:19)
+      at Test.run (node:internal/test_runner/test:1390:12)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:911:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at packages\shared\dist\mcp\allow-path-overlap.test.js:48:5
+✖ 目录 vs 文件：冲突路径对按字典序且去重 (0.3363ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  0 !== 1
+  
+      at TestContext.<anonymous> (file:///D:/project/agent-delegate/packages/shared/dist/mcp/allow-path-overlap.test.js:53:16)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1325:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:911:18)
+      at Test.postRun (node:internal/test_runner/test:1465:19)
+      at Test.run (node:internal/test_runner/test:1390:12)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:911:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at packages\shared\dist\mcp\allow-path-overlap.test.js:123:5
+✖ 文案：多条冲突路径用顿号连接，目录与文件分别写明 (0.8088ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'st_a 与 st_b 都会碰 src/b.ts'
+  - 'st_a 与 st_b 都会碰 src/b.ts、src/engine（含 src/engine/parser.ts）'
+  
+      at TestContext.<anonymous> (file:///D:/project/agent-delegate/packages/shared/dist/mcp/allow-path-overlap.test.js:129:16)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1325:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:911:18)
+      at Test.postRun (node:internal/test_runner/test:1465:19)
+      at Test.run (node:internal/test_runner/test:1390:12)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:911:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'st_a 与 st_b 都会碰 src/b.ts',
+    expected: 'st_a 与 st_b 都会碰 src/b.ts、src/engine（含 src/engine/parser.ts）',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+

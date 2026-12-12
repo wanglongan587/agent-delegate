@@ -1,0 +1,5 @@
+--- a/packages/daemon/src/planner/planner-mcp-tools.ts
++++ b/packages/daemon/src/planner/planner-mcp-tools.ts
+@@ 删掉 update_plan_dag 的重叠检查（可绕过计划期拦截）
+-      const dagOverlaps = findAllowPathOverlaps(resulting);
++      const dagOverlaps: never[] = []; // MUTATION C

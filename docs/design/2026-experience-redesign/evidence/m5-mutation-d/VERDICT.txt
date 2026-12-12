@@ -1,0 +1,3 @@
+被拒时不发布 plan.proposal_rejected 事件（前端拿不到上屏依据）
+RED
+命中断言：  ✖ 重叠 → 发布 plan.proposal_rejected 事件（载荷可被契约 schema 解析） (0.8862ms) | ✖ 重叠 → 发布 plan.proposal_rejected 事件（载荷可被契约 schema 解析） (0.8862ms)

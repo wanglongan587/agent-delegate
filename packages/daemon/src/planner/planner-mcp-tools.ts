@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import {
+  type AllowPathOverlapPair,
   type DelegateSubtaskInput,
   DelegateSubtaskInputSchema,
   type DelegateSubtaskOutput,
@@ -26,6 +27,8 @@ import {
   type SubmitFinalDeliveryOutput,
   type UpdatePlanDagInput,
   type UpdatePlanDagOutput,
+  findAllowPathOverlaps,
+  formatAllowPathOverlaps,
   validateFinalDeliveryReadiness,
   validatePlanDagUpdate,
   validateSubtaskDag,
@@ -53,6 +56,19 @@ import {
   isTier1ExecutionPlan,
 } from './dag-orchestrator.js';
 import type { WorktreeManager } from './worktree-manager.js';
+
+/**
+ * M5 ①（07 §7 / §6）：计划期 allowPaths 重叠被拒。
+ * 携带冲突对，让规划者 agent 能据此改计划（合并 / 串行化 / 缩小允许路径）。
+ */
+export class AllowPathOverlapError extends Error {
+  readonly code = 'ALLOW_PATHS_OVERLAP';
+
+  constructor(readonly overlaps: readonly AllowPathOverlapPair[]) {
+    super(formatAllowPathOverlaps(overlaps));
+    this.name = 'AllowPathOverlapError';
+  }
+}
 
 export interface PlannerMcpToolsDeps {
   readonly store: SqliteStoreLike;
@@ -262,6 +278,27 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
         throw new Error(`Planner RosterAgent "${plannerAgentId}" was not found or is disabled.`);
       }
       deps.orchestrator.assertPlannerAgentCompatible(plannerAgent);
+
+      // M5 ①（07 §7）：计划期重叠检测——两两求交，命中则拒绝并返回冲突对。
+      // 放在**任何副作用之前**：被拒提案不得读计划列表、不得取消 tier1 计划、不得写库。
+      const overlaps = findAllowPathOverlaps(input.subtasks);
+      if (overlaps.length > 0) {
+        const message = formatAllowPathOverlaps(overlaps);
+        deps.eventBus.publish({
+          event_type: 'plan.proposal_rejected',
+          workspace_id: channel.workspaceId,
+          channel_id: channel.id,
+          created_at: now(),
+          payload: {
+            channelId: channel.id,
+            plannerAgentId,
+            reason: 'allow_paths_overlap',
+            overlaps,
+            message,
+          },
+        });
+        throw new AllowPathOverlapError(overlaps);
+      }
 
       const existingPlans = deps.executionPlansRepo.listByChannel(channel.id);
       const blockingTier2Plan = existingPlans.find(
@@ -515,6 +552,42 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
       }
       for (const patch of input.update) {
         validateAssigneeSpec(patch);
+      }
+
+      // M5 ①：update_plan_dag 同样不得制造重叠（否则可绕过 propose_plan 的计划期拦截）。
+      // 在任何副作用（取消子任务 / 写库）之前检查；只看**变更后仍存活**的子任务。
+      const cancelledIds = new Set(input.cancel);
+      const patchById = new Map(input.update.map((p) => [p.id, p] as const));
+      const resulting = [
+        ...existingSubtasks
+          .filter((s) => !cancelledIds.has(s.id))
+          .map((s) => {
+            const patch = patchById.get(s.id);
+            return {
+              id: s.id,
+              allowPaths: patch?.allowPaths ?? s.allowPaths,
+              dependsOn: patch?.dependsOn ?? s.dependsOn,
+            };
+          }),
+        ...input.add.map((a) => ({ id: a.id, allowPaths: a.allowPaths, dependsOn: a.dependsOn })),
+      ];
+      const dagOverlaps = findAllowPathOverlaps(resulting);
+      if (dagOverlaps.length > 0) {
+        const message = formatAllowPathOverlaps(dagOverlaps);
+        deps.eventBus.publish({
+          event_type: 'plan.proposal_rejected',
+          workspace_id: plan.workspaceId,
+          channel_id: plan.plannerChannelId,
+          created_at: now(),
+          payload: {
+            channelId: plan.plannerChannelId,
+            plannerAgentId: plan.plannerAgentId,
+            reason: 'allow_paths_overlap',
+            overlaps: dagOverlaps,
+            message,
+          },
+        });
+        throw new AllowPathOverlapError(dagOverlaps);
       }
 
       const workspace = deps.workspacesRepo.findById(plan.workspaceId);
