@@ -1,0 +1,8 @@
+BUILD FAILED（变异不可编译 = 假存活）
+src/mobile/pairing.ts(136,33): error TS18048: 'state' is possibly 'undefined'.
+D:\project\agent-delegate\packages\daemon:
+[ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL] @agent-delegate/daemon@0.1.0 build: `tsc -b tsconfig.json && node --input-type=module -e "import { copyFileSync, mkdirSync } from 'node:fs'; mkdirSync('dist/drivers/core', { recursive: true }); copyFileSync('src/drivers/core/mcp-stdio-bridge.mjs', 'dist/drivers/core/mcp-stdio-bridge.mjs');"`
+Exit status 1
+
+$ tsc -b tsconfig.json && node --input-type=module -e "import { copyFileSync, mkdirSync } from 'node:fs'; mkdirSync('dist/drivers/core', { recursive: true }); copyFileSync('src/drivers/core/mcp-stdio-bridge.mjs', 'dist/drivers/core/mcp-stdio-bridge.mjs');"
+

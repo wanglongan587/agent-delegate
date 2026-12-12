@@ -1,0 +1,49 @@
+▶ M5 ⑦ 配对码与 token 的纯逻辑
+  ✔ 配对码熵：8 位 × 32 字符集；不同时刻生成不同码 (0.8916ms)
+  ✔ 配对码一次性 / 过期 / 5 次错误作废 (1.3889ms)
+  ✔ token：过期 / 轮换吊销旧 token / 显式吊销 / 全量吊销 (0.3666ms)
+✔ M5 ⑦ 配对码与 token 的纯逻辑 (3.3078ms)
+▶ M5 ⑦ 自签证书（零原生依赖）
+  ✔ 生成可用的 X.509 v3 证书：SAN 含监听地址，TLS 握手成功且可被自身 CA 校验 (80.8308ms)
+✔ M5 ⑦ 自签证书（零原生依赖） (81.0173ms)
+▶ M5 ⑦ 移动端 listener 的安全控制项
+  ✔ 配对码一次性：第二次使用 → 401 (56.1359ms)
+  ✔ 错误配对码 5 次即作废（第 6 次即使正确码也 401） (38.3282ms)
+  ✔ token 过期 → 401；轮换吊销旧 token → 401 (22.8388ms)
+  ✖ 越权面：无凭据 401；主 daemon token 不被接受；白名单外路径 404；无 diff / 文件内容 (27.6764ms)
+  ✔ CSRF / Origin：缺自定义头 → 403；跨站 Origin → 403；cross-site → 403 (44.2994ms)
+  ✔ 批准面：只接受 allow_once / deny（不提供本会话允许）；计划只提供批准 (20.2421ms)
+  ✔ 明文 HTTP 访问被拒绝（只提供 HTTPS） (74.3991ms)
+  ✔ 页面可取到（无凭据），且页面不含外部资源 (32.1642ms)
+✖ M5 ⑦ 移动端 listener 的安全控制项 (316.5492ms)
+ℹ tests 12
+ℹ suites 3
+ℹ pass 11
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 485.8472
+
+✖ failing tests:
+
+test at packages\daemon\dist\mobile\m5-mobile.test.js:257:5
+✖ 越权面：无凭据 401；主 daemon token 不被接受；白名单外路径 404；无 diff / 文件内容 (27.6764ms)
+  AssertionError [ERR_ASSERTION]: 主 daemon token 绝不能当移动端凭据
+  
+  200 !== 401
+  
+      at file:///D:/project/agent-delegate/packages/daemon/dist/mobile/m5-mobile.test.js:266:20
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async withServer (file:///D:/project/agent-delegate/packages/daemon/dist/mobile/m5-mobile.test.js:88:9)
+      at async TestContext.<anonymous> (file:///D:/project/agent-delegate/packages/daemon/dist/mobile/m5-mobile.test.js:258:9)
+      at async Test.run (node:internal/test_runner/test:1332:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:911:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 200,
+    expected: 401,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+

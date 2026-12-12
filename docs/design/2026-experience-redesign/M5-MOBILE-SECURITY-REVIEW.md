@@ -72,14 +72,27 @@
 
 ## 6. 落地验证（实现后回填）
 
+契约测试：`packages/daemon/src/mobile/m5-mobile.test.ts`（12 条）+ `m5-mobile-wiring.test.ts`（真实 daemon 接线，1 条）。
+变异：`evidence/m5-mutation-n`（去掉 CSRF 守卫）、`m5-mutation-o`（接受主 token）、`m5-mutation-p-r2`（token 永不过期）——三处全红。
+
 | 控制项 | 契约测试 | 状态 |
 | :-- | :-- | :-- |
-| 配对码一次性 | `m5-mobile.test.ts`「同一配对码第二次使用 → 401」 | 见实现 |
-| 配对码过期 | 「过期后 → 401」 | 见实现 |
-| 错误 5 次作废 | 「第 6 次即使码正确 → 401」 | 见实现 |
-| token 过期 | 「过期 token → 401」 | 见实现 |
-| token 轮换吊销旧 token | 「rotate 后旧 token → 401」 | 见实现 |
-| 越权路径 | 「白名单外路径 → 404；主 token 不被接受；移动端 token 在主 listener 不被接受」 | 见实现 |
-| CSRF / Origin | 「跨站 Origin → 403；缺自定义头 → 403」 | 见实现 |
-| 只看 + 批准/拒绝，不含 diff | 「响应体不含 diff / 文件内容字段」 | 见实现 |
-| HTTPS | 「明文 HTTP 连接被拒绝；TLS 握手成功且证书 SAN 含监听地址」 | 见实现 |
+| 配对码一次性 | 「配对码一次性：第二次使用 → 401」 | ✅ 实测通过 |
+| 配对码过期 | 「配对码一次性 / 过期 / 5 次错误作废」（纯逻辑） | ✅ |
+| 错误 5 次作废 | 「错误配对码 5 次即作废（第 6 次即使正确码也 401）」 | ✅ |
+| token 过期 | 「token 过期 → 401；轮换吊销旧 token → 401」 | ✅（变异 p 红） |
+| token 轮换吊销旧 token | 同上 | ✅ |
+| 越权路径 | 「无凭据 401；主 daemon token 不被接受；白名单外路径 404；无 diff / 文件内容」 | ✅（变异 o 红） |
+| CSRF / Origin | 「缺自定义头 → 403；跨站 Origin → 403；cross-site → 403」 | ✅（变异 n 红） |
+| 只看 + 批准/拒绝，不含 diff | 「响应体不含 diff / 文件内容字段」+ 「只接受 allow_once / deny」 | ✅ |
+| HTTPS | 「明文 HTTP 访问被拒绝」+ 「自签证书 TLS 握手成功且可被自身 CA 校验」 | ✅ |
+| 独立 listener（不与主端口混用） | `m5-mobile-wiring.test.ts`：移动端端口 ≠ 主端口；配对码只在 stderr 输出 | ✅ |
+
+**实现事实（如实）**：
+- 配对码字母表 = Crockford base32（32 字符集），8 位 ≈ 2^40 熵；5 分钟 TTL；一次性；5 次错误作废；常量时间比较。
+- token = `crypto.randomBytes(32)` base64url；30 分钟固定有效期；不落盘；可轮换（立即吊销旧 token）/ 可显式吊销 / 可全量吊销。
+- 移动端只提供 `allow_once` 与 `deny`；不提供 `allow_session`。
+- 证书：纯 `node:crypto` 手工 DER 编码的 X.509 v3（RSA-2048 / SHA-256，SAN 含监听 IP 与 localhost），**零原生二进制**；指纹在启动时打印。
+- 默认**不启**：`AGENT_DELEGATE_MOBILE=1` 才起移动端 listener（`AGENT_DELEGATE_MOBILE_HOST` / `AGENT_DELEGATE_MOBILE_PORT` 可选）。
+
+**未做（如实登记）**：证书钉扎 UI、手机端扫码入口、推送通知；移动端 token 的速率限制只做在配对端点（写操作靠 token + 同源守卫）。

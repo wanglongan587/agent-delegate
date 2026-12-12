@@ -1,0 +1,8 @@
+--- a/packages/daemon/src/mobile/mobile-server.ts
++++ b/packages/daemon/src/mobile/mobile-server.ts
+@@ ⑦ 移动端 · 去掉 CSRF 守卫（缺自定义头 / 跨站 Origin 也放行）
+-  const guardWrite = (req: import('node:http').IncomingMessage): string | null => {
+    if (req.headers['x-mobile-client'] !== '1') return 'MISSING_CLIENT_HEADER';
++  const guardWrite = (req: import('node:http').IncomingMessage): string | null => {
+    // MUTATION N：不再要求自定义头
+    if (req.headers['x-mobile-client'] === 'never') return 'MISSING_CLIENT_HEADER';

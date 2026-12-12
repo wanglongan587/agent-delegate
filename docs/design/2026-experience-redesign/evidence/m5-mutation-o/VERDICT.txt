@@ -1,0 +1,4 @@
+⑦ 移动端
+移动端接受主 daemon token（越权面）
+RED
+命中断言：✖ 越权面：无凭据 401；主 daemon token 不被接受；白名单外路径 404；无 diff / 文件内容 (27.6764ms) | ✖ M5 ⑦ 移动端 listener 的安全控制项 (316.5492ms) | ✖ failing tests: | ✖ 越权面：无凭据 401；主 daemon token 不被接受；白名单外路径 404；无 diff / 文件内容 (27.6764ms)

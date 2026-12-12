@@ -200,6 +200,46 @@ const MUTATIONS = [
     tests: ['packages/daemon/dist/group/m5-room-mode.test.js'],
     expect: /三种调性必须产生三份不同的指令|可区分/,
   },
+  {
+    id: 'n',
+    capability: '⑦ 移动端',
+    title: '去掉 CSRF 守卫（缺自定义头 / 跨站 Origin 也放行）',
+    file: 'packages/daemon/src/mobile/mobile-server.ts',
+    find: `  const guardWrite = (req: import('node:http').IncomingMessage): string | null => {
+    if (req.headers['x-mobile-client'] !== '1') return 'MISSING_CLIENT_HEADER';`,
+    replace: `  const guardWrite = (req: import('node:http').IncomingMessage): string | null => {
+    // MUTATION N：不再要求自定义头
+    if (req.headers['x-mobile-client'] === 'never') return 'MISSING_CLIENT_HEADER';`,
+    build: ['daemon'],
+    tests: ['packages/daemon/dist/mobile/m5-mobile.test.js'],
+    expect: /CSRF|MISSING_CLIENT_HEADER|缺自定义头/,
+  },
+  {
+    id: 'o',
+    capability: '⑦ 移动端',
+    title: '移动端接受主 daemon token（越权面）',
+    file: 'packages/daemon/src/mobile/mobile-server.ts',
+    find: `    if (options.daemonToken !== undefined && constantTimeEqualsSafe(presented, options.daemonToken)) {
+      return null;
+    }`,
+    replace: `    if (options.daemonToken !== undefined && constantTimeEqualsSafe(presented, options.daemonToken)) {
+      return presented; // MUTATION O：主 token 被当成移动端凭据
+    }`,
+    build: ['daemon'],
+    tests: ['packages/daemon/dist/mobile/m5-mobile.test.js'],
+    expect: /主 daemon token/,
+  },
+  {
+    id: 'p',
+    capability: '⑦ 移动端',
+    title: 'token 永不过期（短时效失效）',
+    file: 'packages/daemon/src/mobile/pairing.ts',
+    find: `    if (this.nowMs() > state.expiresAtMs) return false;`,
+    replace: `    if (state.expiresAtMs < 0) return false; // MUTATION P：永不过期`,
+    build: ['daemon'],
+    tests: ['packages/daemon/dist/mobile/m5-mobile.test.js'],
+    expect: /过期 token 必须失效|过期必须失效/,
+  },
 ];
 
 function run(cmd, args) {

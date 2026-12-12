@@ -1,0 +1,9 @@
+--- a/packages/daemon/src/mobile/mobile-server.ts
++++ b/packages/daemon/src/mobile/mobile-server.ts
+@@ ⑦ 移动端 · 移动端接受主 daemon token（越权面）
+-    if (options.daemonToken !== undefined && constantTimeEqualsSafe(presented, options.daemonToken)) {
+      return null;
+    }
++    if (options.daemonToken !== undefined && constantTimeEqualsSafe(presented, options.daemonToken)) {
+      return presented; // MUTATION O：主 token 被当成移动端凭据
+    }
