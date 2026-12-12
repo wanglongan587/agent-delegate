@@ -7,6 +7,7 @@ import {
   IsolationModeSchema,
   MessageSenderTypeSchema,
   ReasoningEffortSchema,
+  RoomModeSchema,
   ToolCategorySchema,
 } from './enums.js';
 import {
@@ -41,6 +42,11 @@ export const GroupRoomSchema = z.object({
   type: z.literal('group'),
   defaultResponderMode: DefaultResponderModeSchema.default('auto'),
   defaultResponderMemberId: EntityIdSchema.nullable().default(null),
+  /**
+   * M5 ④（07 §7「房间调性：Channel.roomMode + 提示词分支 + 可区分性测试」）。
+   * **可选**：旧载荷（无 roomMode）继续通过；DB 列本来就存在（group 行恒有值）。
+   */
+  roomMode: RoomModeSchema.optional(),
 });
 export type GroupRoom = z.infer<typeof GroupRoomSchema>;
 
@@ -167,6 +173,11 @@ export const MessageMetadataSchema = z.object({
   requirementCardId: EntityIdSchema.optional(),
   /** M5 ①：提案被拦卡片（可选；旧消息无此字段照常解析）。 */
   planProposalRejected: PlanProposalRejectedMetadataSchema.optional(),
+  /**
+   * M5 ⑤（07 §7）：场外标记。导演指令（`senderType:'director'`）落库时置 true——
+   * 不触发回合、不进入「谁在说话」推导；可选，旧消息无此字段照常解析。
+   */
+  offstage: z.boolean().optional(),
 });
 export type MessageMetadata = z.infer<typeof MessageMetadataSchema>;
 

@@ -12,6 +12,7 @@ import {
   parseSafeNativeSessionId,
   PositiveSafeIntSchema,
   type ReasoningEffort,
+  type RoomMode,
   type RosterAgent,
   type SafeSessionId,
   SafeSessionIdSchema,
@@ -174,6 +175,31 @@ export interface BuildRoomSystemInstructionsInput {
 }
 
 /**
+ * M5 ④（07 §7 / §4 S5）：房间调性的提示词分支。
+ * 三种调性必须是**可区分**的三份指令（07 判据：同一输入跑三种调性，「同意」出现率可区分，
+ * 对抗模式 < 30%）。不写 roomMode（旧房间）→ 不加调性块，行为与 M4 完全一致。
+ */
+export function buildRoomModeInstructions(roomMode: RoomMode | undefined): string[] {
+  switch (roomMode) {
+    case 'consensus':
+      return [
+        'Room mode: consensus. Aim to converge on a decision: state your position, then explicitly agree wherever the evidence supports it, and name what is still open.',
+      ];
+    case 'debate':
+      return [
+        'Room mode: debate (adversarial). Do NOT agree by default. You must take the opposing side of the previous speaker or of the proposal, name the strongest objection, and give the concrete evidence for it.',
+        'Explicit agreement is only allowed after you have named a concrete objection that the other side has already answered. Agreement without a prior objection is a failure of this mode.',
+      ];
+    case 'roleplay':
+      return [
+        'Room mode: roleplay. Stay inside your assigned role and argue from that role\'s priorities and incentives; do not converge on consensus unless your role\'s stance demands it.',
+      ];
+    default:
+      return [];
+  }
+}
+
+/**
  * Builds `extraInstructions` for an OpenMaus Group Chat member turn, injected into `<sandbox>/system-prompt.md`.
  */
 export function buildRoomSystemInstructions(input: BuildRoomSystemInstructionsInput): string[] {
@@ -216,6 +242,9 @@ export function buildRoomSystemInstructions(input: BuildRoomSystemInstructionsIn
       'Workspace boundary: this is a virtual repo-less group chat in toolless mode (no filesystem or shell tools available).',
     );
   }
+
+  // M5 ④：调性分支（无 roomMode → 不加块，零行为变化）。
+  instructions.push(...buildRoomModeInstructions(room.roomMode));
 
   return instructions;
 }

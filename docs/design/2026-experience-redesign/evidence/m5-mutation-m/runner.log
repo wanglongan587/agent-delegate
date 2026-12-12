@@ -1,0 +1,68 @@
+▶ M5 ④ 房间调性 · 域模型与 REST DTO（07 §7）
+  ✔ roomMode 可选、三值枚举；旧载荷继续通过 (3.0346ms)
+✔ M5 ④ 房间调性 · 域模型与 REST DTO（07 §7） (3.6008ms)
+▶ M5 ④ 房间调性 · 落库往返
+  ✔ 创建 / 更新 / 读取保留 roomMode；不传时沿用 DB 默认 consensus (35.7712ms)
+✔ M5 ④ 房间调性 · 落库往返 (35.8653ms)
+▶ M5 ④ 房间调性 · 提示词分支可区分性（07 §4 S5 判据）
+  ✖ 三种调性是三份互不相同的指令；对抗模式显式禁止默认同意 (0.8867ms)
+  ✖ 调性块进入真实回合的系统指令；无 roomMode 时指令与 M4 完全一致 (4.0277ms)
+✖ M5 ④ 房间调性 · 提示词分支可区分性（07 §4 S5 判据） (5.0726ms)
+ℹ tests 4
+ℹ suites 3
+ℹ pass 2
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 254.7182
+
+✖ failing tests:
+
+test at packages\daemon\dist\group\m5-room-mode.test.js:106:5
+✖ 三种调性是三份互不相同的指令；对抗模式显式禁止默认同意 (0.8867ms)
+  AssertionError [ERR_ASSERTION]: 三种调性必须产生三份不同的指令
+  
+  2 !== 3
+  
+      at TestContext.<anonymous> (file:///D:/project/agent-delegate/packages/daemon/dist/group/m5-room-mode.test.js:112:16)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1325:25)
+      at Test.start (node:internal/test_runner/test:1191:17)
+      at node:internal/test_runner/test:1792:71
+      at node:internal/per_context/primordials:466:82
+      at new Promise (<anonymous>)
+      at new SafePromise (node:internal/per_context/primordials:435:3)
+      at node:internal/per_context/primordials:466:9
+      at Array.map (<anonymous>) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 2,
+    expected: 3,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at packages\daemon\dist\group\m5-room-mode.test.js:125:5
+✖ 调性块进入真实回合的系统指令；无 roomMode 时指令与 M4 完全一致 (4.0277ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(withDebate.some((line) => line.includes('Room mode: debate')))
+  
+      at TestContext.<anonymous> (file:///D:/project/agent-delegate/packages/daemon/dist/group/m5-room-mode.test.js:133:16)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1325:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:911:18)
+      at Test.postRun (node:internal/test_runner/test:1465:19)
+      at Test.run (node:internal/test_runner/test:1390:12)
+      at async Promise.all (index 0)
+      at async Suite.run (node:internal/test_runner/test:1794:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:911:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+

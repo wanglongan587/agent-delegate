@@ -1,0 +1,13 @@
+--- a/packages/daemon/src/group/delta-envelope.ts
++++ b/packages/daemon/src/group/delta-envelope.ts
+@@ ④ 房间调性 · 三种调性的提示词分支退化为同一份（可区分性失效）
+-    case 'debate':
+      return [
+        'Room mode: debate (adversarial). Do NOT agree by default. You must take the opposing side of the previous speaker or of the proposal, name the strongest objection, and give the concrete evidence for it.',
+        'Explicit agreement is only allowed after you have named a concrete objection that the other side has already answered. Agreement without a prior objection is a failure of this mode.',
+      ];
++    case 'debate':
+      return [
+        // MUTATION M：对抗模式退化成共识模式的同一份指令
+        'Room mode: consensus. Aim to converge on a decision: state your position, then explicitly agree wherever the evidence supports it, and name what is still open.',
+      ];

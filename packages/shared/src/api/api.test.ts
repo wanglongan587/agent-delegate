@@ -975,12 +975,18 @@ describe('W2-M4 Channels, GroupRoom & Messages DTOs', () => {
 
     const postDefault = PostChannelMessageRequestSchema.parse({ content: 'Hello @agent_1' });
     assert.equal(postDefault.senderType, 'user');
+    // M5 ⑤（07 §7「导演指令：POST messages 接受 senderType:'director'」）：
+    // 旧断言「director → success === false」按 07 §7 调整——写侧现在接受 director
+    // （落库 + 信封标场外 + 不触发回合，daemon 侧见 m5-director.test.ts）。
+    const postDirector = PostChannelMessageRequestSchema.parse({
+      content: 'Pivot to failure modes.',
+      senderType: 'director',
+    });
+    assert.equal(postDirector.senderType, 'director');
+    // 向后兼容：旧请求体不带 senderType 仍默认 user。
     assert.equal(
-      PostChannelMessageRequestSchema.safeParse({
-        content: 'Pivot to failure modes.',
-        senderType: 'director',
-      }).success,
-      false,
+      PostChannelMessageRequestSchema.parse({ content: 'legacy' }).senderType,
+      'user',
     );
 
     assert.equal(

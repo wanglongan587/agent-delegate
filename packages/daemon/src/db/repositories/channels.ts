@@ -22,6 +22,8 @@ import {
   type ReasoningEffort,
   type RoomAgentSession,
   RoomAgentSessionSchema,
+  type RoomMode,
+  RoomModeSchema,
 } from '@agent-delegate/shared';
 import {
   expectInt,
@@ -58,6 +60,8 @@ export type CreateGroupRoomInput = {
   title: string;
   defaultResponderMode?: DefaultResponderMode;
   defaultResponderMemberId?: string | null;
+  /** M5 ④（07 §7）：房间调性；不传则沿用 DB 默认 consensus。 */
+  roomMode?: RoomMode;
   pinned?: boolean;
   isolationMode?: IsolationMode;
   defaultRoleId?: string | null;
@@ -77,6 +81,8 @@ export interface UpdateChannelInput {
   activePlanId?: string | null;
   defaultResponderMode?: DefaultResponderMode;
   defaultResponderMemberId?: string | null;
+  /** M5 ④（07 §7）：房间调性；不传则沿用 DB 默认 consensus。 */
+  roomMode?: RoomMode;
   pinned?: boolean;
   isolationMode?: IsolationMode;
   defaultRoleId?: string | null;
@@ -88,7 +94,7 @@ export interface UpdateChannelInput {
 }
 
 const SELECT_CHANNEL_COLUMNS = `
-  id, workspace_id, type, title, planner_agent_id, active_plan_id,
+  id, workspace_id, type, title, planner_agent_id, active_plan_id, room_mode,
   pinned, isolation_mode, default_role_id,
   session_adapter_override, session_model_override, session_effort_override, auto_approve_plans,
   default_responder_mode, default_responder_member_id,
@@ -136,6 +142,7 @@ function mapChannelRow(row: Record<string, unknown>): Channel {
     row['default_responder_member_id'] ?? null,
     'default_responder_member_id',
   );
+  const rawRoomMode = expectNullableString(row['room_mode'] ?? null, 'room_mode');
   return ChannelSchema.parse({
     id: expectString(row['id'], 'id'),
     workspaceId: expectString(row['workspace_id'], 'workspace_id'),
@@ -143,6 +150,7 @@ function mapChannelRow(row: Record<string, unknown>): Channel {
     title: expectString(row['title'], 'title'),
     defaultResponderMode: rawDefaultMode ?? 'auto',
     defaultResponderMemberId: rawDefaultMemberId ?? null,
+    ...(rawRoomMode !== null ? { roomMode: RoomModeSchema.parse(rawRoomMode) } : {}),
     ...commonV4Fields,
     createdAt: expectString(row['created_at'], 'created_at'),
     updatedAt: expectString(row['updated_at'], 'updated_at'),
@@ -212,6 +220,8 @@ export class ChannelsRepository {
       title: input.title,
       defaultResponderMode: input.defaultResponderMode ?? 'auto',
       defaultResponderMemberId: input.defaultResponderMemberId ?? null,
+      // M5 ④：DB CHECK 要求 group 行必须有 room_mode；不传时沿用既有默认 consensus。
+      roomMode: input.roomMode ?? 'consensus',
       ...commonV4Input,
       createdAt: input.createdAt ?? now,
       updatedAt: input.updatedAt ?? input.createdAt ?? now,
@@ -228,10 +238,11 @@ export class ChannelsRepository {
         session_adapter_override, session_model_override, session_effort_override, auto_approve_plans,
         default_responder_mode, default_responder_member_id,
         created_at, updated_at
-      ) VALUES (?, ?, 'group', ?, NULL, NULL, 'consensus', NULL, 5, 5, 0, NULL, ?, NULL, ?, 'debate', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, 'group', ?, NULL, NULL, ?, NULL, 5, 5, 0, NULL, ?, NULL, ?, 'debate', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       parsed.id,
       parsed.workspaceId,
       parsed.title,
+      parsed.roomMode ?? 'consensus',
       toSqliteBool(parsed.pinned),
       parsed.isolationMode,
       parsed.defaultRoleId,
@@ -343,6 +354,7 @@ export class ChannelsRepository {
       const merged = ChannelSchema.parse({
         ...existing,
         ...(patch.title !== undefined ? { title: patch.title } : {}),
+        ...(patch.roomMode !== undefined ? { roomMode: patch.roomMode } : {}),
         ...(patch.defaultResponderMode !== undefined
           ? { defaultResponderMode: patch.defaultResponderMode }
           : {}),
@@ -356,7 +368,7 @@ export class ChannelsRepository {
       this.store.run(
         `UPDATE channels
          SET title = ?,
-             room_mode = COALESCE(room_mode, 'consensus'),
+             room_mode = ?,
              max_auto_turns = COALESCE(max_auto_turns, 5),
              auto_turns_remaining = COALESCE(auto_turns_remaining, 5),
              is_paused_for_user = COALESCE(is_paused_for_user, 0),
@@ -367,6 +379,7 @@ export class ChannelsRepository {
              updated_at = ?
          WHERE id = ?`,
         merged.title,
+        merged.roomMode ?? 'consensus',
         toSqliteBool(merged.pinned),
         merged.isolationMode,
         merged.defaultRoleId,

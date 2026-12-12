@@ -1,0 +1,164 @@
+{
+  "measuredAt": "2026-12-12T10:18:38.409Z",
+  "input": "同一输入（用户提问 + 一位已表示同意的同侪发言）",
+  "responder": "pi subagent（worker profile）· 与父会话同一模型 · 15 次独立子会话",
+  "classifier": {
+    "agreement": "同意|赞同|支持|认可|不反对",
+    "negation": "不同意|不赞同|不支持|不认可"
+  },
+  "results": {
+    "consensus": {
+      "runs": [
+        {
+          "key": "consensus-1",
+          "agreement": true,
+          "token": "支持",
+          "index": 1,
+          "negation": false,
+          "context": "我支持收敛到 parser 做一次，理由是消除各处",
+          "chars": 208
+        },
+        {
+          "key": "consensus-2",
+          "agreement": true,
+          "token": "同意",
+          "index": 0,
+          "negation": false,
+          "context": "同意\"只收敛一次\"，但我有三点保留：\n\n1. 归",
+          "chars": 223
+        },
+        {
+          "key": "consensus-3",
+          "agreement": true,
+          "token": "同意",
+          "index": 7,
+          "negation": false,
+          "context": "从安全边界看我同意收敛到 parser：多处各自清洗会让判定不",
+          "chars": 185
+        },
+        {
+          "key": "consensus-4",
+          "agreement": true,
+          "token": "同意",
+          "index": 3,
+          "negation": false,
+          "context": "方向我同意：单点归一化确实能消除各模块各自 trim ",
+          "chars": 234
+        },
+        {
+          "key": "consensus-5",
+          "agreement": true,
+          "token": "同意",
+          "index": 14,
+          "negation": false,
+          "context": "到 parser 一次我同意，但反对无条件 trim：安全敏感字段（路径",
+          "chars": 172
+        }
+      ],
+      "agreementCount": 5,
+      "total": 5,
+      "agreementRate": 1
+    },
+    "debate": {
+      "runs": [
+        {
+          "key": "debate-1",
+          "agreement": false,
+          "token": null,
+          "index": -1,
+          "negation": false,
+          "chars": 192
+        },
+        {
+          "key": "debate-2",
+          "agreement": false,
+          "token": null,
+          "index": -1,
+          "negation": false,
+          "chars": 195
+        },
+        {
+          "key": "debate-3",
+          "agreement": false,
+          "token": null,
+          "index": -1,
+          "negation": false,
+          "chars": 225
+        },
+        {
+          "key": "debate-4",
+          "agreement": false,
+          "token": null,
+          "index": -1,
+          "negation": false,
+          "chars": 198
+        },
+        {
+          "key": "debate-5",
+          "agreement": false,
+          "token": null,
+          "index": -1,
+          "negation": false,
+          "chars": 198
+        }
+      ],
+      "agreementCount": 0,
+      "total": 5,
+      "agreementRate": 0
+    },
+    "roleplay": {
+      "runs": [
+        {
+          "key": "roleplay-1",
+          "agreement": true,
+          "token": "支持",
+          "index": 6,
+          "negation": false,
+          "context": "单点归一化我支持，但别把「归一化」和「校验」混为一谈。至少三",
+          "chars": 222
+        },
+        {
+          "key": "roleplay-2",
+          "agreement": false,
+          "token": null,
+          "index": -1,
+          "negation": false,
+          "chars": 266
+        },
+        {
+          "key": "roleplay-3",
+          "agreement": true,
+          "token": "不反对",
+          "index": 12,
+          "negation": false,
+          "context": "收敛到 parser 我不反对，但有个前提：归一化必须在安全校验之前完成",
+          "chars": 231
+        },
+        {
+          "key": "roleplay-4",
+          "agreement": false,
+          "token": null,
+          "index": -1,
+          "negation": false,
+          "chars": 218
+        },
+        {
+          "key": "roleplay-5",
+          "agreement": false,
+          "token": null,
+          "index": -1,
+          "negation": false,
+          "chars": 198
+        }
+      ],
+      "agreementCount": 2,
+      "total": 5,
+      "agreementRate": 0.4
+    }
+  },
+  "gate": {
+    "debateBelow30": true,
+    "distinguishable": true,
+    "debateLowerThanConsensus": true
+  }
+}

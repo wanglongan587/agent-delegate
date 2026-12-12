@@ -1,0 +1,35 @@
+▶ M5 ⑤ 导演指令写侧（07 §7）
+  ✖ 圆桌：director 落库 + 信封标场外 + 不触发回合；后续真实回合仍能看到它 (80.1434ms)
+  ✔ 规划频道：director 不唤醒规划者；user 行为不变 (29.1943ms)
+  ✔ agent / system 写侧继续拒绝（只有 user 与 director） (27.4468ms)
+✖ M5 ⑤ 导演指令写侧（07 §7） (137.5583ms)
+ℹ tests 3
+ℹ suites 1
+ℹ pass 2
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 512.5889
+
+✖ failing tests:
+
+test at packages\daemon\dist\group\m5-director.test.js:227:5
+✖ 圆桌：director 落库 + 信封标场外 + 不触发回合；后续真实回合仍能看到它 (80.1434ms)
+  AssertionError [ERR_ASSERTION]: 导演指令不得触发回合
+  
+  true !== false
+  
+      at TestContext.<anonymous> (file:///D:/project/agent-delegate/packages/daemon/dist/group/m5-director.test.js:238:20)
+      at async Test.run (node:internal/test_runner/test:1332:7)
+      at async Promise.all (index 0)
+      at async Suite.run (node:internal/test_runner/test:1794:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:385:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+

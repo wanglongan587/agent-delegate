@@ -66,6 +66,13 @@ export const MESSAGE_SENDER_TYPES = ['user', 'agent', 'director', 'system'] as c
 export const MessageSenderTypeSchema = z.enum(MESSAGE_SENDER_TYPES);
 export type MessageSenderType = z.infer<typeof MessageSenderTypeSchema>;
 
+/**
+ * M5 ④（07 §7）：房间调性。与 DB 列 `channels.room_mode` 的 CHECK 取值一一对应。
+ */
+export const ROOM_MODES = ['consensus', 'debate', 'roleplay'] as const;
+export const RoomModeSchema = z.enum(ROOM_MODES);
+export type RoomMode = z.infer<typeof RoomModeSchema>;
+
 export const WORKTREE_BASELINE_MODES = ['clean_head', 'dirty_snapshot'] as const;
 export const WorktreeBaselineModeSchema = z.enum(WORKTREE_BASELINE_MODES);
 export type WorktreeBaselineMode = z.infer<typeof WorktreeBaselineModeSchema>;

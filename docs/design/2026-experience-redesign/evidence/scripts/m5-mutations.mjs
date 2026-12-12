@@ -136,6 +136,70 @@ const MUTATIONS = [
     tests: ['packages/daemon/dist/server/m5-hunk-rerun.test.js'],
     expect: /重跑验证|markers=11/,
   },
+  {
+    id: 'k',
+    capability: '⑤ 导演写侧',
+    title: '导演指令被当成普通用户消息 → 触发回合',
+    file: 'packages/daemon/src/group/group-service.ts',
+    find: `    const shouldTrigger = !isDirector && input.triggerTurnLoop !== false && participants.length > 0;`,
+    replace: `    const shouldTrigger = input.triggerTurnLoop !== false && participants.length > 0; // MUTATION K`,
+    build: ['shared', 'daemon'],
+    tests: ['packages/daemon/dist/group/m5-director.test.js'],
+    expect: /不触发回合|场外指令不得开启回合|导演指令不得触发回合/,
+  },
+  {
+    id: 'l',
+    capability: '⑤ 导演写侧',
+    title: '信封不标场外（metadata.offstage 缺失）',
+    edits: [
+      {
+        file: 'packages/daemon/src/group/group-service.ts',
+        find: `          ...(isDirector ? { offstage: true } : {}),
+          ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds } : {}),
+          ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds } : {}),
+        },
+        createdAt: this.now(),`,
+        replace: `          ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds } : {}),
+          ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds } : {}),
+        },
+        createdAt: this.now(), // MUTATION L`,
+      },
+      {
+        file: 'packages/daemon/src/group/group-service.ts',
+        find: `        ...(isDirector ? { offstage: true } : {}),
+        ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds } : {}),
+        ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds } : {}),
+      },
+      createdAt: now,`,
+        replace: `        ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds } : {}),
+        ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds } : {}),
+      },
+      createdAt: now, // MUTATION L`,
+      },
+    ],
+    build: ['shared', 'daemon'],
+    tests: ['packages/daemon/dist/group/m5-director.test.js'],
+    expect: /信封必须标场外/,
+  },
+  {
+    id: 'm',
+    capability: '④ 房间调性',
+    title: '三种调性的提示词分支退化为同一份（可区分性失效）',
+    file: 'packages/daemon/src/group/delta-envelope.ts',
+    find: `    case 'debate':
+      return [
+        'Room mode: debate (adversarial). Do NOT agree by default. You must take the opposing side of the previous speaker or of the proposal, name the strongest objection, and give the concrete evidence for it.',
+        'Explicit agreement is only allowed after you have named a concrete objection that the other side has already answered. Agreement without a prior objection is a failure of this mode.',
+      ];`,
+    replace: `    case 'debate':
+      return [
+        // MUTATION M：对抗模式退化成共识模式的同一份指令
+        'Room mode: consensus. Aim to converge on a decision: state your position, then explicitly agree wherever the evidence supports it, and name what is still open.',
+      ];`,
+    build: ['daemon'],
+    tests: ['packages/daemon/dist/group/m5-room-mode.test.js'],
+    expect: /三种调性必须产生三份不同的指令|可区分/,
+  },
 ];
 
 function run(cmd, args) {
