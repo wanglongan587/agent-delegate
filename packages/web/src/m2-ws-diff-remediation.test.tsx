@@ -591,7 +591,7 @@ describe('M2 Web Remediation: AD-15 (replay_truncated & seq gap REST resync), AD
     );
   });
 
-  it('AD-14: DiffReviewPane sends expectedSha on file/hunk Revert, blocks UI flip on 409 REVERT_CONFLICT, shows conflict error, and refreshes diff', async () => {
+  it('AD-14: RightWorkbench sends expectedSha on file/hunk Revert, blocks UI flip on 409 REVERT_CONFLICT, shows conflict error, and refreshes diff', async () => {
     const revertRequests: Array<Record<string, unknown>> = [];
     let diffFetchCount = 0;
     let conflictOnRevert = true;

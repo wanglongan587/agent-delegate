@@ -240,6 +240,29 @@ const MUTATIONS = [
     tests: ['packages/daemon/dist/mobile/m5-mobile.test.js'],
     expect: /过期 token 必须失效|过期必须失效/,
   },
+  {
+    id: 'q',
+    capability: 'P1-2 还原冲突覆盖',
+    title: '活路径还原不再带 expectedSha（外部改动检测失效）',
+    file: 'packages/web/src/client/components/layout/RightWorkbench.tsx',
+    find: `        ...(expectedSha !== undefined ? { expectedSha } : {}),`,
+    replace: `        ...(expectedSha !== undefined && expectedSha === 'never' ? { expectedSha } : {}), // MUTATION Q`,
+    build: ['web'],
+    tests: ['packages/web/dist/m5-revert-conflict.test.js'],
+    expect: /还原请求带 expectedSha/,
+  },
+  {
+    id: 'r',
+    capability: 'P1-2 还原冲突覆盖',
+    title: '409 REVERT_CONFLICT 不再当冲突处理（UI 可能误翻转 / 不刷新）',
+    file: 'packages/web/src/client/components/layout/RightWorkbench.tsx',
+    find: `      const isRevertConflict =
+        err instanceof ApiClientError && (err.code === 'REVERT_CONFLICT' || err.status === 409);`,
+    replace: `      const isRevertConflict = err instanceof ApiClientError && err.status === 599; // MUTATION R`,
+    build: ['web'],
+    tests: ['packages/web/dist/m5-revert-conflict.test.js'],
+    expect: /冲突/,
+  },
 ];
 
 function run(cmd, args) {

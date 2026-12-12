@@ -987,7 +987,7 @@ export function FileWorkbenchViewer({
     );
   }
 
-  // Default / 'all_changes' summary tab (preserves 100% of DiffReviewPane selectors & workflows!)
+  // Default / 'all_changes' summary tab (保留原 diff 面板的选择器与工作流)
   async function handleOpenWorkspaceEditor(editor: ExternalEditorId): Promise<void> {
     setEditorMenuOpen(false);
     if (!isTauriEnv) {

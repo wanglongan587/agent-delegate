@@ -1,0 +1,10 @@
+BUILD FAILED（变异不可编译 = 假存活）
+src/client/components/layout/RightWorkbench.tsx(1013,11): error TS18046: 'err' is of type 'unknown'.
+src/client/components/layout/RightWorkbench.tsx(1013,26): error TS18046: 'err' is of type 'unknown'.
+src/client/components/layout/RightWorkbench.tsx(1014,59): error TS18046: 'err' is of type 'unknown'.
+D:\project\agent-delegate\packages\web:
+[ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL] @agent-delegate/web@0.1.0 build: `tsc -b tsconfig.json && tsc -b tsconfig.client.json && tsc -b tsconfig.test.json && node scripts/build-client.mjs`
+Exit status 1
+
+$ tsc -b tsconfig.json && tsc -b tsconfig.client.json && tsc -b tsconfig.test.json && node scripts/build-client.mjs
+
