@@ -383,7 +383,7 @@ function deriveFromRaw(raw: RawInputs, dismissed: readonly string[]): InboxModel
     interactiveApprovalByAdapter: Object.fromEntries(
       (useAppStore.getState().doctorReport?.adapters ?? []).map((a) => [
         a.adapterId,
-        a.capabilities.interactiveApproval,
+        a.capabilities?.interactiveApproval,
       ]),
     ),
     dismissed,

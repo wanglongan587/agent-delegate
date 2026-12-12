@@ -95,6 +95,7 @@ const rejected: PlanProposalRejectedMetadata = {
   reason: 'allow_paths_overlap',
   plannerAgentId: 'ag_planner',
   overlaps: [{ subtaskIds: ['st_a', 'st_b'], paths: [['src/engine', 'src/engine/parser.ts']] }],
+  planStillExists: false,
 };
 
 const INTERNAL_TEXT = /allow_paths_overlap|proposal_rejected|planProposalRejected|\{|\}|"|\[/;
@@ -174,6 +175,42 @@ describe('M5 ① 提案被拦卡', () => {
       const text = dom.container.textContent ?? '';
       assert.match(text, /指令没有发出去：网络不通/);
       assert.doesNotMatch(text, /已把指令发给规划者/);
+    } finally {
+      await dom.cleanup();
+    }
+  });
+
+  it('update_plan_dag 被拒（planStillExists=true）→ 写「计划没有改动」而不是「没有创建」', async () => {
+    const dom = await createDomCtx();
+    try {
+      await dom.render(
+        createElement(PlanProposalRejectedCard, {
+          rejected: { ...rejected, planStillExists: true },
+          superseded: false,
+          onSendInstruction: async () => {},
+        }),
+      );
+      const text = dom.container.textContent ?? '';
+      assert.match(text, /计划没有改动/);
+      assert.doesNotMatch(text, /没有创建/);
+    } finally {
+      await dom.cleanup();
+    }
+  });
+
+  it('planStillExists 未知（历史卡片）→ 不下结论，只让用户看线程里的实际状态', async () => {
+    const dom = await createDomCtx();
+    try {
+      await dom.render(
+        createElement(PlanProposalRejectedCard, {
+          rejected: { ...rejected, planStillExists: undefined },
+          superseded: false,
+          onSendInstruction: async () => {},
+        }),
+      );
+      const text = dom.container.textContent ?? '';
+      assert.match(text, /计划是否已创建，以线程里的实际状态为准/);
+      assert.doesNotMatch(text, /没有创建/);
     } finally {
       await dom.cleanup();
     }

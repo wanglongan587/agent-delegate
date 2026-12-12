@@ -1,0 +1,50 @@
+▶ M5 ⑦ 配对码与 token 的纯逻辑
+  ✔ 配对码熵：8 位 × 32 字符集；不同时刻生成不同码 (0.8382ms)
+  ✔ 配对码一次性 / 过期 / 5 次错误作废 (1.3265ms)
+  ✔ token：过期 / 轮换吊销旧 token / 显式吊销 / 全量吊销 (0.3593ms)
+✔ M5 ⑦ 配对码与 token 的纯逻辑 (3.2128ms)
+▶ M5 ⑦ 自签证书（零原生依赖）
+  ✔ 生成可用的 X.509 v3 证书：SAN 含监听地址，TLS 握手成功且可被自身 CA 校验 (121.8781ms)
+✔ M5 ⑦ 自签证书（零原生依赖） (122.0521ms)
+▶ M5 ⑦ 移动端 listener 的安全控制项
+  ✔ 配对码一次性：第二次使用 → 401 (33.5991ms)
+  ✔ 错误配对码 5 次即作废（第 6 次即使正确码也 401） (45.3048ms)
+  ✔ token 过期 → 401；轮换吊销旧 token → 401 (45.4061ms)
+  ✔ 越权面：无凭据 401；主 daemon token 不被接受；白名单外路径 404；无 diff / 文件内容 (55.1627ms)
+  ✖ CSRF / Origin：缺自定义头 → 403；跨站 Origin → 403；cross-site → 403 (61.0985ms)
+  ✔ 合法同源 Origin（绑定 0.0.0.0、手机以 LAN/回环地址访问）→ 放行（不因绑定地址误判跨站） (33.7251ms)
+  ✔ 批准面：只接受 allow_once / deny（不提供本会话允许）；计划只提供批准 (41.4596ms)
+  ✔ 明文 HTTP 访问被拒绝（只提供 HTTPS） (43.0704ms)
+  ✔ 页面可取到（无凭据），且页面不含外部资源 (13.1573ms)
+✖ M5 ⑦ 移动端 listener 的安全控制项 (372.4676ms)
+ℹ tests 13
+ℹ suites 3
+ℹ pass 12
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 571.3835
+
+✖ failing tests:
+
+test at packages\daemon\dist\mobile\m5-mobile.test.js:296:5
+✖ CSRF / Origin：缺自定义头 → 403；跨站 Origin → 403；cross-site → 403 (61.0985ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  200 !== 403
+  
+      at file:///D:/project/agent-delegate/packages/daemon/dist/mobile/m5-mobile.test.js:305:20
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async withServer (file:///D:/project/agent-delegate/packages/daemon/dist/mobile/m5-mobile.test.js:88:9)
+      at async TestContext.<anonymous> (file:///D:/project/agent-delegate/packages/daemon/dist/mobile/m5-mobile.test.js:297:9)
+      at async Test.run (node:internal/test_runner/test:1332:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:911:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 200,
+    expected: 403,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+

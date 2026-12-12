@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  type Message,
   type PlannerChannel,
   MessageSchema,
   PlanProposalRejectedPayloadSchema,
@@ -138,7 +139,10 @@ const plan = {
   status: 'awaiting_approval',
 } as unknown as { id: string; workspaceId: string; plannerChannelId: string; plannerAgentId: string; status: string };
 
-function makeUpdateHandlers(published: unknown[]): ReturnType<typeof createPlannerMcpToolHandlers> {
+function makeUpdateHandlers(
+  published: unknown[],
+  messages: Message[] = [],
+): ReturnType<typeof createPlannerMcpToolHandlers> {
   const unexpected = (what: string) => (): never => {
     throw new Error(`UNEXPECTED: ${what}`);
   };
@@ -149,8 +153,11 @@ function makeUpdateHandlers(published: unknown[]): ReturnType<typeof createPlann
     skillsIndexRepo: { findById: unexpected('skillsIndexRepo.findById') },
     channelsRepo: { findById: (id: string) => (id === channel.id ? { ...channel, activePlanId: plan.id } : null) },
     messagesRepo: {
-      create: (input: Record<string, unknown>) =>
-        MessageSchema.parse({ ...input, id: 600 }),
+      create: (input: Record<string, unknown>) => {
+        const message = MessageSchema.parse({ ...input, id: 600 });
+        messages.push(message);
+        return message;
+      },
     },
     executionPlansRepo: {
       findById: (id: string) => (id === plan.id ? plan : null),
@@ -178,7 +185,8 @@ function makeUpdateHandlers(published: unknown[]): ReturnType<typeof createPlann
 describe('M5 ① update_plan_dag · 不得绕过计划期拦截', () => {
   it('新增子任务与现有子任务并行重叠 → 拒绝 + 事件 + 无副作用', async () => {
     const published: unknown[] = [];
-    const handlers = makeUpdateHandlers(published);
+    const messages: Message[] = [];
+    const handlers = makeUpdateHandlers(published, messages);
 
     await assert.rejects(
       async () => {
@@ -216,6 +224,13 @@ describe('M5 ① update_plan_dag · 不得绕过计划期拦截', () => {
     const payload = PlanProposalRejectedPayloadSchema.parse(event.payload);
     assert.equal(payload.reason, 'allow_paths_overlap');
     assert.equal(payload.channelId, channel.id);
+
+    // M5 P3-5：update_plan_dag 被拒 → 计划仍在，卡片必须写「计划没有改动」而不是「没有创建」。
+    const created = messages.find((m) => m.senderType === 'system');
+    assert.ok(created !== undefined, 'update_plan_dag 被拒也必须落一条卡片消息');
+    assert.equal(created.metadata.planProposalRejected?.planStillExists, true);
+    assert.match(created.content, /计划没有改动/);
+    assert.doesNotMatch(created.content, /没有创建/);
   });
 
   it('新增子任务串行（dependsOn 现有子任务）→ 放行（不做副作用断言，只证明未被重叠检查拦下）', async () => {

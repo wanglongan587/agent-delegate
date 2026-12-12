@@ -732,7 +732,14 @@ describe('独立复核修复（P2-2 / P2-4 / P3-1）', () => {
         makeRun({ id: 'run_new', adapterId: 'pi', status: 'completed', startedAt: isoMinus(30), finishedAt: isoMinus(25) }),
       ],
     );
-    const model = deriveInbox(baseInput({ plans: [runningPlan], planDetails: { plan_1: retried } }));
+    const model = deriveInbox(
+      baseInput({
+        plans: [runningPlan],
+        planDetails: { plan_1: retried },
+        // M5 ⑥：确知 pi 不能挂起（否则这张卡本来就不该上屏，用例会变成恒真）
+        interactiveApprovalByAdapter: { pi: false },
+      }),
+    );
     assert.equal(model.cards.filter((c) => c.kind === 'escape').length, 0);
   });
 
@@ -740,7 +747,13 @@ describe('独立复核修复（P2-2 / P2-4 / P3-1）', () => {
     const cancelled = makeDetail(runningPlan, [{ ...failedSubtask, status: 'cancelled' }], [
       makeRun({ adapterId: 'pi', status: 'failed', outOfScopePaths: ['src/session.ts'] }),
     ]);
-    const model = deriveInbox(baseInput({ plans: [runningPlan], planDetails: { plan_1: cancelled } }));
+    const model = deriveInbox(
+      baseInput({
+        plans: [runningPlan],
+        planDetails: { plan_1: cancelled },
+        interactiveApprovalByAdapter: { pi: false },
+      }),
+    );
     assert.equal(model.cards.filter((c) => c.kind === 'escape').length, 0);
   });
 

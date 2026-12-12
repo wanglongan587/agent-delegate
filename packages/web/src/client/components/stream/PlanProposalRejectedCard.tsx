@@ -99,7 +99,11 @@ export function PlanProposalRejectedCard({
       <div className="proposal-rejected-card__why why">
         <div>
           两个子任务可能同时改同一处，计划在计划期就被拦下，
-          {rejected.planStillExists === true ? '计划没有改动。' : '没有创建。'}
+          {rejected.planStillExists === true
+            ? '计划没有改动。'
+            : rejected.planStillExists === false
+              ? '没有创建。'
+              : '计划是否已创建，以线程里的实际状态为准。'}
         </div>
         <ul className="proposal-rejected-card__pairs">
           {rejected.overlaps.map((pair) => (

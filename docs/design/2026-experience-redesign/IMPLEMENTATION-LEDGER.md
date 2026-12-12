@@ -702,6 +702,23 @@ M1 145/145 · M2 99/99 · M3 128/128 · browser-smoke PASS。**P2 全部清零**
 复核后重跑：shared 101/101 · desktop 4/4 · web **235/235** · daemon **875 pass / 0 fail / 2 skip** ·
 M5 E2E **50/50**（`evidence/m5-green6`）· M2 E2E 99/99（越界卡改为数据驱动后回归）· 其余见 `M5-PR.md §六`。
 
+**第二轮复核（聚焦首轮修复，只读）**：5 条修复的**实现全部核实**；指出 8 条「测试锁定 / 文档同步 / 防御性」问题，
+全部已修（无 P0/P1 运行时问题）：
+
+| 编号 | 问题 | 处置 |
+| :-- | :-- | :-- |
+| R2-1 (P2) | P1-1 的新用例 Host ≡ 绑定地址（都用 127.0.0.1），回归到旧实现照样绿 | ✅ 用例改为**绑定 0.0.0.0 + 客户端连 127.0.0.1**（Host ≠ 绑定地址）；变异 n-r3 复核仍红 |
+| R2-2 (P2) | 越界卡新 gate 架空了两条旧用例（不传能力 → 断言恒真） | ✅ 两条用例补 `interactiveApprovalByAdapter: { pi: false }` |
+| R2-3 (P3) | M5 E2E 反向断言命名与实际视图不符（⌘1 是收件箱不是线程） | ✅ 断言与注释改为如实按视图命名 |
+| R2-4 (P2) | `planStillExists === true` 分支零覆盖 | ✅ daemon 补断言（update_plan_dag 被拒落库 metadata + 正文「计划没有改动」）；卡片单测补 true / undefined 两条 |
+| R2-5 (P3) | `planStillExists` 未知时卡片写「没有创建」（对历史 update_plan_dag 卡是错的） | ✅ 未知时不下结论：「计划是否已创建，以线程里的实际状态为准。」 |
+| R2-6 (P3) | inbox-store 直接解引用 `capabilities.interactiveApproval`（缺字段会让整次 refresh 报错） | ✅ 改可选链（缺失 = 未知 = 不上卡） |
+| R2-7 (P2) | 安全评审 §1 T4 / §4 仍写「Origin 必须等于本服务自身 origin」 | ✅ 两处同步为「等于 `https://<本次请求 Host 头>`」+ DNS rebinding 防线说明 |
+| R2-8 (P3) | 评审文档的用例计数过期（12 → 实际更多） | ✅ 已更正 |
+
+**二轮复核后重跑**：web **237/237** · daemon 875/0/2skip · shared 101/101 · desktop 4/4 ·
+M5 E2E **50/50**（`evidence/m5-green7`）。**复核问题清零**（无遗留 P1/P2）。
+
 ### 12.6 M5 遗留（登记，不阻塞）
 
 | 编号 | 事项 | 处置 |

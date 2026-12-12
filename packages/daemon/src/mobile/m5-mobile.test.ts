@@ -389,10 +389,14 @@ describe('M5 ⑦ 移动端 listener 的安全控制项', () => {
     });
   });
 
-  it('合法同源 Origin（手机用 LAN IP 访问）→ 放行（不因绑定地址是 0.0.0.0 而误判跨站）', async () => {
+  it('合法同源 Origin（绑定 0.0.0.0、手机以 LAN/回环地址访问）→ 放行（不因绑定地址误判跨站）', async () => {
     const resolved: Array<{ id: string; decision: string }> = [];
+    let bindOrigin = '';
     await withServer(
       {
+        // 生产默认绑定 0.0.0.0；这里让「绑定地址」与「客户端实际访问的 Host」不同，
+        // 回归到「期望 origin = 绑定地址」的旧实现时本用例必须变红。
+        host: '0.0.0.0',
         services: {
           listPending: () => ({ permissions: [], plans: [] }),
           resolvePermission: (id, decision) => {
@@ -400,11 +404,19 @@ describe('M5 ⑦ 移动端 listener 的安全控制项', () => {
           },
           approvePlan: () => {},
         },
+        onStarted: (info) => {
+          bindOrigin = info.origin;
+        },
       },
-      async ({ origin, code }) => {
-        const token = await pair(origin, code);
-        const host = new URL(origin).host;
-        const res = await request(origin, {
+      async ({ server, code }) => {
+        const clientOrigin = `https://127.0.0.1:${server.port}`;
+        assert.match(bindOrigin, /^https:\/\/0\.0\.0\.0:/, '绑定地址应是 0.0.0.0');
+        // 本用例自带 onStarted（为了读绑定地址），所以配对码直接从 store 取
+        const pairingCode = server.pairing.state?.code ?? code;
+        assert.ok(pairingCode.length === 8);
+        const token = await pair(clientOrigin, pairingCode);
+        const host = new URL(clientOrigin).host;
+        const res = await request(clientOrigin, {
           method: 'POST',
           path: '/m/api/permissions/perm_1/resolve',
           headers: {
@@ -418,7 +430,7 @@ describe('M5 ⑦ 移动端 listener 的安全控制项', () => {
         assert.deepEqual(resolved, [{ id: 'perm_1', decision: 'deny' }]);
 
         // 伪造的跨站 Origin 仍然被拒（Host 与 Origin 不一致）
-        const evil = await request(origin, {
+        const evil = await request(clientOrigin, {
           method: 'POST',
           path: '/m/api/permissions/perm_1/resolve',
           headers: {

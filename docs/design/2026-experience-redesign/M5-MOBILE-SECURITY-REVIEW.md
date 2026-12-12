@@ -14,7 +14,7 @@
 | T1 | 同网段攻击者嗅探 / 冒充 daemon | 明文 HTTP 或无证书校验时，配对码与 token 可被截获 | 仅 HTTPS（TLS ≥1.2）；自签证书 + **指纹在启动时打印并写入 daemon info**；配对码只在 TLS 内传输 |
 | T2 | 配对码被暴力猜解 | 6 位数字只有 ~20 bit 熵，5 分钟内可被枚举 | 配对码 **8 位 × 32 字符集 ≈ 40 bit**；**单次有效**；**5 次错误即作废**；常量时间比较；5 分钟过期 |
 | T3 | token 长期有效 / 泄露后长期可用 | 长寿命 bearer 等于长期后门 | token **256 bit 随机**、**30 分钟固定有效期**、**不落盘**（daemon 重启即全部失效）、可**轮换**（旧 token 立即吊销）、可**显式吊销** |
-| T4 | CSRF / 跨站调用 | 手机浏览器打开恶意页面后自动带上凭据发请求 | **不使用 Cookie**；token 只走 `Authorization` 头；所有写操作要求自定义头 `X-Mobile-Client: 1`；`Origin` 必须等于本服务自身 origin（否则 403）；`Sec-Fetch-Site: cross-site` 一律拒绝 |
+| T4 | CSRF / 跨站调用 | 手机浏览器打开恶意页面后自动带上凭据发请求 | **不使用 Cookie**；token 只走 `Authorization` 头；所有写操作要求自定义头 `X-Mobile-Client: 1`（触发 CORS 预检，服务端不发任何 `Access-Control-*`）；`Origin` 若存在必须等于 `https://<本次请求的 Host 头>`（否则 403）；`Sec-Fetch-Site: cross-site` 一律拒绝 |
 | T5 | 越权面（移动端被用来做超出「看 + 批准」的事） | 如果移动端能拿到主 token 或能访问 diff / 终端 / 设置，等于把整个控制台搬上网 | 移动端是**独立 listener + 独立路由白名单**（§3）；**主 daemon token 在移动端不被接受**，**移动端 token 在主 listener 不被接受**；白名单外的路径一律 404；**不做 diff / 文件内容 / 终端 / 设置 / 取消计划 / 改配置** |
 | T6 | 误批准放大 | 「本会话允许」会把一次批准变成长期授权 | 移动端**只提供 `allow_once` 与 `deny`**（不提供 `allow_session`）；计划只提供「批准执行」，不提供「中止 / 改计划 / 取消」 |
 | T7 | 拒绝服务 / 资源耗尽 | 无限请求体 / 无限并发 | 请求体上限 16 KiB；配对码 5 次错误即作废；**未做速率限制**（见 §6 如实登记） |
@@ -47,7 +47,9 @@
 
 - **无 Cookie、无 Basic Auth、无 URL 里的 token**（token 只在 `Authorization: Bearer`）。
 - 写操作必须带 `X-Mobile-Client: 1`（自定义头在跨站请求里不能被「简单请求」自动带上）。
-- `Origin` 头：若存在，必须等于本 listener 自己的 `https://<host>:<port>`；否则 403。
+- `Origin` 头：若存在，必须等于 `https://<本次请求的 Host 头（含端口）>`；否则 403。
+  （不能用**绑定地址**——生产默认绑 `0.0.0.0`，手机以 LAN IP 访问时会被误判成跨站；复核 P1-1 已修。）
+  跨站页面的 Host 由浏览器固定为攻击目标，因此仍会被拒；DNS rebinding 情形另有「无 Cookie + 自定义头 + 无 CORS」两道与 Origin 无关的防线。
 - `Sec-Fetch-Site: cross-site` → 403。
 - 不提供 CORS 头（**不允许任何跨源读取**）。
 
@@ -72,7 +74,7 @@
 
 ## 6. 落地验证（实现后回填）
 
-契约测试：`packages/daemon/src/mobile/m5-mobile.test.ts`（12 条）+ `m5-mobile-wiring.test.ts`（真实 daemon 接线，1 条）。
+契约测试：`packages/daemon/src/mobile/m5-mobile.test.ts`（14 条）+ `m5-mobile-wiring.test.ts`（真实 daemon 接线，1 条）。
 变异：`evidence/m5-mutation-n`（去掉 CSRF 守卫）、`m5-mutation-o`（接受主 token）、`m5-mutation-p-r2`（token 永不过期）——三处全红。
 
 | 控制项 | 契约测试 | 状态 |

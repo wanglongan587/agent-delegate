@@ -340,19 +340,18 @@ async function main() {
     for (const forbidden of ['调性', 'consensus', 'debate', 'roleplay', '导演', '轮次安全阀']) {
       check(`反向 · 页面无「${forbidden}」控件`, !roomText.includes(forbidden), roomText.slice(0, 300));
     }
+    // ⌘1=收件箱 / ⌘2=线程 / ⌘3=圆桌（ui-actions.ts）。这里如实按视图命名。
     await page.keyboard.press('Control+1');
     await page.waitForTimeout(800);
-    const threadText = await page.locator('body').innerText();
+    const inboxBodyText = await page.locator('body').innerText();
     for (const forbidden of ['越界已放行', '已放行', 'autoAllowed', '调性', '导演']) {
-      check(`反向 · 线程无「${forbidden}」`, !threadText.includes(forbidden), threadText.slice(0, 300));
+      check(`反向 · 收件箱 body 无「${forbidden}」`, !inboxBodyText.includes(forbidden), inboxBodyText.slice(0, 300));
     }
 
-    // 收件箱视图同样不得出现「越界已放行」（复核 P2-3：原先只查了线程/圆桌）
-    await page.keyboard.press('Control+1');
-    await page.waitForTimeout(1200);
+    // 收件箱卡容器本身（复核 P2-3：越界卡只在收件箱渲染）
     const inboxTextAll = await page.locator('#inbox-view').innerText().catch(() => '');
     for (const forbidden of ['越界已放行', 'autoAllowed', '调性', '导演']) {
-      check(`反向 · 收件箱无「${forbidden}」`, !inboxTextAll.includes(forbidden), inboxTextAll.slice(0, 300));
+      check(`反向 · 收件箱卡无「${forbidden}」`, !inboxTextAll.includes(forbidden), inboxTextAll.slice(0, 300));
     }
 
     // ── 视觉走查截图：四档视口 × 明暗（提案被拦卡 + 带冲突的交付卡） ────────────
