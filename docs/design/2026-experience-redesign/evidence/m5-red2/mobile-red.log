@@ -1,0 +1,9 @@
+$ tsc -b tsconfig.json && node --input-type=module -e "import { copyFileSync, mkdirSync } from 'node:fs'; mkdirSync('dist/drivers/core', { recursive: true }); copyFileSync('src/drivers/core/mcp-stdio-bridge.mjs', 'dist/drivers/core/mcp-stdio-bridge.mjs');"
+src/mobile/m5-mobile.test.ts(14,8): error TS2307: Cannot find module './pairing.js' or its corresponding type declarations.
+src/mobile/m5-mobile.test.ts(15,40): error TS2307: Cannot find module './self-signed-cert.js' or its corresponding type declarations.
+src/mobile/m5-mobile.test.ts(16,56): error TS2307: Cannot find module './mobile-server.js' or its corresponding type declarations.
+src/mobile/m5-mobile.test.ts(114,17): error TS7006: Parameter 'info' implicitly has an 'any' type.
+src/mobile/m5-mobile.test.ts(398,31): error TS7006: Parameter 'id' implicitly has an 'any' type.
+src/mobile/m5-mobile.test.ts(398,35): error TS7006: Parameter 'decision' implicitly has an 'any' type.
+src/mobile/m5-mobile.test.ts(401,25): error TS7006: Parameter 'id' implicitly has an 'any' type.
+[ELIFECYCLE] Command failed with exit code 1.

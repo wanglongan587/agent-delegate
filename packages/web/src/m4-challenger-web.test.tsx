@@ -4,7 +4,7 @@ import type { Channel, Message, RosterAgent, ScopedDiffResponse, Skill, Workspac
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
 import { App } from './client/App.js';
-import { DiffReviewPane } from './client/components/diff/DiffReviewPane.js';
+import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
 import { CenterEditorialStream } from './client/components/stream/CenterEditorialStream.js';
 import { ApiClient } from './client/lib/api-client.js';
 import { getTauriDaemonConnection } from './client/lib/desktop-bridge.js';
@@ -663,7 +663,7 @@ describe('M4 Challenger Web Regression Probes', () => {
       assert.equal(dom.window.sessionStorage.getItem('agent_delegate_daemon_token'), 'tok_ok');
 
       useAppStore.setState({ diffPaneCollapsed: false, activeDiffScope: 'working_tree' });
-      await dom.render(createElement(DiffReviewPane));
+      await dom.render(createElement(RightWorkbench));
       const block = dom.container.querySelector('.diff-file-block[data-diff-path="a.txt"]')!;
 
       const beforeConflict = diffRefreshCount;

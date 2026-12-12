@@ -476,7 +476,11 @@ describe('Wave 2 M5 Expansion: Mid-Flight update_plan_dag, User Steering, merge_
                 prompt: '[scenario:worktree-edit] [edit:src/shared.ts] [content:export const v = 2;] Write v=2',
                 assigneeRosterId: agOpenCode.id,
                 allowPaths: ['src/shared.ts'],
-                verifyCommand: 'node -e "setTimeout(() => process.exit(0), 1500)"',
+                // M5 ①（07 §6/§7）：两个**并行**子任务改同一文件现在在计划期就被拦下。
+                // 本用例要验的是执行期 merge_conflict + continue（AUD-P1-04），所以改成
+                // **串行**（dependsOn）放行，再由集成工作树上的冲突提交制造执行期冲突。
+                dependsOn: ['st_a_first'],
+                verifyCommand: 'node -e "setTimeout(() => process.exit(0), 8000)"',
               },
             ],
           },
@@ -506,6 +510,29 @@ describe('Wave 2 M5 Expansion: Mid-Flight update_plan_dag, User Steering, merge_
       assert.equal(approveRes.status, 200);
       const integrationBranch = approveRes.json.plan.integrationBranch;
       assert.ok(integrationBranch, 'Expected integrationBranch on approved plan');
+      const integrationWorktreePath = approveRes.json.integrationWorktree?.worktreePath;
+      assert.ok(integrationWorktreePath, 'Expected integration worktree path on approved plan');
+
+      // 等 st_a_first 合入集成、st_z_conflict 已经开始跑（它的 base 已定格），
+      // 然后在**集成工作树**上直接提交一处冲突改动 → st_z 合入集成时真实冲突。
+      await d.waitUntil(async () => {
+        const res = await d.api('GET', `/api/plans/${plan.id}`);
+        const byId = new Map(res.json.subtasks.map((st) => [st.id, st]));
+        const first = byId.get('st_a_first');
+        const conflict = byId.get('st_z_conflict');
+        return (
+          first?.status === 'merged' &&
+          (conflict?.status === 'running' || conflict?.status === 'awaiting_review')
+        );
+      }, { timeoutMs: 40_000, message: 'st_a_first merged and st_z_conflict started' });
+
+      fs.writeFileSync(
+        path.join(integrationWorktreePath, 'src/shared.ts'),
+        'export const v = 99; // integration advance\n',
+        'utf8',
+      );
+      gitCheckedInDir(integrationWorktreePath, ['add', 'src/shared.ts']);
+      gitCheckedInDir(integrationWorktreePath, ['commit', '-m', 'integration advances src/shared.ts']);
 
       const conflictEvent = await wsCollector.waitForEvent(
         (ev) => ev.event_type === 'worktree.merge_conflict' && ev.payload?.planId === plan.id,

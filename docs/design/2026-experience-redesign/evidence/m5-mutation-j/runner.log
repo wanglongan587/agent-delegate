@@ -1,0 +1,40 @@
+▶ M5 ③ 被拒 hunk 仍在工作树、重跑验证结果不变（07 §5.4）
+  ✖ 拒绝前后与合入后重跑同一条验证命令，退出码与输出完全一致；被拒内容始终留在集成工作树 (8519.1237ms)
+✖ M5 ③ 被拒 hunk 仍在工作树、重跑验证结果不变（07 §5.4） (8520.2313ms)
+ℹ tests 1
+ℹ suites 1
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8968.9902
+
+✖ failing tests:
+
+test at packages\daemon\dist\server\m5-hunk-rerun.test.js:41:5
+✖ 拒绝前后与合入后重跑同一条验证命令，退出码与输出完全一致；被拒内容始终留在集成工作树 (8519.1237ms)
+  AssertionError [ERR_ASSERTION]: 合入后保留的工作树仍应给出同一验证结果（下一轮可再处理）
+  + actual - expected
+  
+    {
+  +   exitCode: 1,
+  +   outputTail: 'markers=10'
+  -   exitCode: 0,
+  -   outputTail: 'markers=11'
+    }
+  
+      at TestContext.<anonymous> (file:///D:/project/agent-delegate/packages/daemon/dist/server/m5-hunk-rerun.test.js:148:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1332:7)
+      at async Promise.all (index 0)
+      at async Suite.run (node:internal/test_runner/test:1794:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:385:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: { exitCode: 1, outputTail: 'markers=10' },
+    expected: { exitCode: 0, outputTail: 'markers=11' },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+

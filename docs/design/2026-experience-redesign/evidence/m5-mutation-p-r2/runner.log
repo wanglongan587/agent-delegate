@@ -1,0 +1,70 @@
+▶ M5 ⑦ 配对码与 token 的纯逻辑
+  ✔ 配对码熵：8 位 × 32 字符集；不同时刻生成不同码 (0.8614ms)
+  ✔ 配对码一次性 / 过期 / 5 次错误作废 (1.4149ms)
+  ✖ token：过期 / 轮换吊销旧 token / 显式吊销 / 全量吊销 (0.8191ms)
+✖ M5 ⑦ 配对码与 token 的纯逻辑 (3.7787ms)
+▶ M5 ⑦ 自签证书（零原生依赖）
+  ✔ 生成可用的 X.509 v3 证书：SAN 含监听地址，TLS 握手成功且可被自身 CA 校验 (99.2986ms)
+✔ M5 ⑦ 自签证书（零原生依赖） (99.488ms)
+▶ M5 ⑦ 移动端 listener 的安全控制项
+  ✔ 配对码一次性：第二次使用 → 401 (61.1323ms)
+  ✔ 错误配对码 5 次即作废（第 6 次即使正确码也 401） (46.0749ms)
+  ✖ token 过期 → 401；轮换吊销旧 token → 401 (61.3991ms)
+  ✔ 越权面：无凭据 401；主 daemon token 不被接受；白名单外路径 404；无 diff / 文件内容 (47.8708ms)
+  ✔ CSRF / Origin：缺自定义头 → 403；跨站 Origin → 403；cross-site → 403 (33.4099ms)
+  ✔ 批准面：只接受 allow_once / deny（不提供本会话允许）；计划只提供批准 (52.8079ms)
+  ✔ 明文 HTTP 访问被拒绝（只提供 HTTPS） (32.0514ms)
+  ✔ 页面可取到（无凭据），且页面不含外部资源 (26.901ms)
+✖ M5 ⑦ 移动端 listener 的安全控制项 (362.1966ms)
+ℹ tests 12
+ℹ suites 3
+ℹ pass 10
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 547.6043
+
+✖ failing tests:
+
+test at packages\daemon\dist\mobile\m5-mobile.test.js:134:5
+✖ token：过期 / 轮换吊销旧 token / 显式吊销 / 全量吊销 (0.8191ms)
+  AssertionError [ERR_ASSERTION]: 过期必须失效
+  
+  true !== false
+  
+      at TestContext.<anonymous> (file:///D:/project/agent-delegate/packages/daemon/dist/mobile/m5-mobile.test.js:140:16)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1325:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:911:18)
+      at Test.postRun (node:internal/test_runner/test:1465:19)
+      at Test.run (node:internal/test_runner/test:1390:12)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:911:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at packages\daemon\dist\mobile\m5-mobile.test.js:223:5
+✖ token 过期 → 401；轮换吊销旧 token → 401 (61.3991ms)
+  AssertionError [ERR_ASSERTION]: 过期 token 必须失效
+  
+  200 !== 401
+  
+      at file:///D:/project/agent-delegate/packages/daemon/dist/mobile/m5-mobile.test.js:254:20
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async withServer (file:///D:/project/agent-delegate/packages/daemon/dist/mobile/m5-mobile.test.js:88:9)
+      at async TestContext.<anonymous> (file:///D:/project/agent-delegate/packages/daemon/dist/mobile/m5-mobile.test.js:225:9)
+      at async Test.run (node:internal/test_runner/test:1332:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:911:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 200,
+    expected: 401,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+

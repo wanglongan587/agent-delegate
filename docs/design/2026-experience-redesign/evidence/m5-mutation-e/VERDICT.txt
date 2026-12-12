@@ -1,0 +1,4 @@
+① 卡片持久化
+被拒时不落 system 卡片消息（重载即丢）
+RED
+命中断言：✖ M5 ① 提案被拦卡片持久化（system 消息） (7.4565ms) | ✖ failing tests: | ✖ 被拒 → 恰好一条 system 消息，metadata 与事件载荷同一组冲突对，且走 message.created 上屏 (2.846ms)

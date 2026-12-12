@@ -1,0 +1,62 @@
+▶ M5 ① update_plan_dag · 不得绕过计划期拦截
+  ✖ 新增子任务与现有子任务并行重叠 → 拒绝 + 事件 + 无副作用 (5.4984ms)
+  ✔ 新增子任务串行（dependsOn 现有子任务）→ 放行（不做副作用断言，只证明未被重叠检查拦下） (0.3183ms)
+✖ M5 ① update_plan_dag · 不得绕过计划期拦截 (6.725ms)
+▶ M5 ① propose_plan · allowPaths 重叠检测
+  ✔ 重叠 → 拒绝，并抛出携带冲突对的结构化错误 (2.4832ms)
+  ✔ 重叠 → 发布 plan.proposal_rejected 事件（载荷可被契约 schema 解析） (1.8146ms)
+  ✔ 被拒提案不得产生副作用（不读计划列表 / 不取消 tier1 / 不写库） (0.3116ms)
+  ✔ 串行（dependsOn）→ 不判重叠（07 §6 的「串行化」补救必须可行） (0.2825ms)
+  ✔ 不重叠 → 通过重叠检查继续往下走，且不发布 rejected 事件 (0.2702ms)
+✔ M5 ① propose_plan · allowPaths 重叠检测 (5.4903ms)
+▶ M5 ① allowPaths 重叠检测 · 纯函数
+  ✔ 完全相同的路径算重叠 (1.0808ms)
+  ✔ 目录包含文件算重叠（段边界前缀） (0.3564ms)
+  ✔ 段边界：src 与 src-other/a.ts 不重叠（与执行期一致） (0.2469ms)
+  ✔ 尾部斜杠归一化后判定 (0.2995ms)
+  ✔ 大小写敏感（与执行期 isPathAllowedByAllowPaths 一致，不在此处发明新语义） (0.2591ms)
+  ✔ 非法路径不参与判定（由 schema 拒绝），且不抛错 (0.336ms)
+  ✔ 空 allowPaths（= 拒绝一切）不产生重叠 (1.4562ms)
+  ✔ 两两求交：返回冲突对与冲突路径（稳定顺序、字典序路径对） (0.4995ms)
+  ✔ 目录 vs 文件：冲突路径对按字典序且去重 (0.3806ms)
+  ✔ 三个子任务：返回所有冲突对，顺序稳定（按输入顺序两两） (0.4063ms)
+  ✔ 不重叠时返回空数组 (0.2296ms)
+  ✔ 串行（有依赖关系）不算重叠——否则 07 §6 的「串行化」补救自相矛盾 (0.1446ms)
+  ✔ 传递依赖（A → B → C）也不算重叠 (0.0976ms)
+  ✔ 并行且无依赖关系 → 仍然报重叠（与串行区分） (0.1557ms)
+  ✔ 未知依赖 id 不产生边（不抛错、不误判为串行） (0.1367ms)
+  ✔ 纯函数：不修改输入 (0.1335ms)
+  ✔ 文案：st_a 与 st_b 都会碰 X（07 §6 失败态原文） (0.3002ms)
+  ✔ 文案：多条冲突路径用顿号连接，目录与文件分别写明 (10.2477ms)
+✔ M5 ① allowPaths 重叠检测 · 纯函数 (18.8634ms)
+ℹ tests 25
+ℹ suites 3
+ℹ pass 24
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 313.3728
+
+✖ failing tests:
+
+test at packages\daemon\dist\planner\m5-allow-path-overlap.test.js:138:5
+✖ 新增子任务与现有子任务并行重叠 → 拒绝 + 事件 + 无副作用 (5.4984ms)
+  AssertionError [ERR_ASSERTION]: 期望 AllowPathOverlapError，实际 Error: UNEXPECTED: workspacesRepo.findById
+      at Object.<anonymous> (file:///D:/project/agent-delegate/packages/daemon/dist/planner/m5-allow-path-overlap.test.js:159:20)
+      at expectedException (node:assert:578:17)
+      at expectsError (node:assert:703:21)
+      at strict.rejects (node:assert:769:3)
+      at async TestContext.<anonymous> (file:///D:/project/agent-delegate/packages/daemon/dist/planner/m5-allow-path-overlap.test.js:141:9)
+      at async Test.run (node:internal/test_runner/test:1332:7)
+      at async Promise.all (index 0)
+      at async Suite.run (node:internal/test_runner/test:1794:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:385:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+

@@ -74,6 +74,7 @@ export function FullReviewSurface(): ReactElement | null {
     readinessKnown,
     conflictCheckSupported: readiness?.conflictCheckSupported ?? false,
     conflictFiles: readiness?.conflictFiles ?? [],
+    ...(readiness?.mainAhead !== undefined ? { mainAhead: readiness.mainAhead } : {}),
     totals,
     verifyFailedCount,
     forceMerge,

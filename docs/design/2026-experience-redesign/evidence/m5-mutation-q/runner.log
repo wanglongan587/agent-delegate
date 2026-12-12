@@ -1,0 +1,35 @@
+▶ M5 P1-2 · 活路径还原冲突覆盖（expectedSha + 409 REVERT_CONFLICT）
+  ✖ 还原请求带 expectedSha；409 冲突时不翻转 UI、给出冲突说明并刷新差异 (319.8627ms)
+✖ M5 P1-2 · 活路径还原冲突覆盖（expectedSha + 409 REVERT_CONFLICT） (320.8749ms)
+ℹ tests 1
+ℹ suites 1
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1403.7922
+
+✖ failing tests:
+
+test at packages\web\dist\m5-revert-conflict.test.js:227:5
+✖ 还原请求带 expectedSha；409 冲突时不翻转 UI、给出冲突说明并刷新差异 (319.8627ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + undefined
+  - 'sha_baseline'
+  
+      at TestContext.<anonymous> (file:///D:/project/agent-delegate/packages/web/dist/m5-revert-conflict.test.js:282:20)
+      at async Test.run (node:internal/test_runner/test:1332:7)
+      at async Promise.all (index 0)
+      at async Suite.run (node:internal/test_runner/test:1794:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:385:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'sha_baseline',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+

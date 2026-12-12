@@ -1,0 +1,107 @@
+[
+  {
+    "name": "① 卡片标题「提案被拦」",
+    "ok": true,
+    "detail": "提案被拦\n需要你\n两个子任务可能同时改同一处，计划在计划期就被拦下，没有创建。\nst_a 与 st_b 都会碰 src/engine（含 src/engine/parser.ts）\n选一个动作：把指令发给规划者，让它重新出计划。不会直接改计划。\n合并\n让它们合成一个子任务，由同一个执行者完成\n串行化\n让后者等前者完成后再开始\n缩小允许路径\n各自只碰自己那份文件，不再交叠"
+  },
+  {
+    "name": "① 冲突对文案（07 §6）",
+    "ok": true,
+    "detail": "提案被拦\n需要你\n两个子任务可能同时改同一处，计划在计划期就被拦下，没有创建。\nst_a 与 st_b 都会碰 src/engine（含 src/engine/parser.ts）\n选一个动作：把指令发给规划者，让它重新出计划。不会直接改计划。\n合并\n让它们合成一个子任务，由同一个执行者完成\n串行化\n让后者等前者完成后再开始\n缩小允许路径\n各自只碰自己那份文件，不再交叠"
+  },
+  {
+    "name": "① 计划没有创建",
+    "ok": true,
+    "detail": "提案被拦\n需要你\n两个子任务可能同时改同一处，计划在计划期就被拦下，没有创建。\nst_a 与 st_b 都会碰 src/engine（含 src/engine/parser.ts）\n选一个动作：把指令发给规划者，让它重新出计划。不会直接改计划。\n合并\n让它们合成一个子任务，由同一个执行者完成\n串行化\n让后者等前者完成后再开始\n缩小允许路径\n各自只碰自己那份文件，不再交叠"
+  },
+  {
+    "name": "① 三动作 · 合并",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "① 三动作 · 串行化",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "① 三动作 · 缩小允许路径",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "① 不做直接编辑 DAG 的 UI（无输入框）",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "① 卡片带「需要你」",
+    "ok": true,
+    "detail": "提案被拦\n需要你\n两个子任务可能同时改同一处，计划在计划期就被拦下，没有创建。\nst_a 与 st_b 都会碰 src/engine（含 src/engine/parser.ts）\n选一个动作：把指令发给规划者，让它重新出计划。不会直接改计划。\n合并\n让它们合成一个子任务，由同一个执行者完成\n串行化\n让后者等前者完成后再开始\n缩小允许路径\n各自只碰自己那份文件，不再交叠"
+  },
+  {
+    "name": "P5 · 内部文本不上屏 · 提案被拦卡",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "① 事件 plan.proposal_rejected 已发出",
+    "ok": true,
+    "detail": "17"
+  },
+  {
+    "name": "① 事件载荷含冲突对",
+    "ok": true,
+    "detail": "{\"channelId\":\"ch_1e1bd5dd-6bd5-444f-aea1-a9e39a77967b\",\"plannerAgentId\":\"preset_main_planner\",\"reason\":\"allow_paths_overlap\",\"overlaps\":[{\"subtaskIds\":[\"st_a\",\"st_b\"],\"paths\":[[\"src/engine\",\"src/engin"
+  },
+  {
+    "name": "① 重载后卡片仍在",
+    "ok": true,
+    "detail": "提案被拦\n需要你\n两个子任务可能同时改同一处，计划在计划期就被拦下，没有创建。\nst_a 与 st_b 都会碰 src/engine（含 src/engine/parser.ts）\n选一个动作：把指令发给规划者，让它重新出计划。不会直接改计划。\n合并\n让它们合成一个子任务，由同一个执行者完成\n串行化\n让后者等前者完成后再开始\n缩小允许路径\n各自只碰自己那份文件，不再交叠"
+  },
+  {
+    "name": "① 动作把指令发给规划者（POST /messages）",
+    "ok": true,
+    "detail": "GET /api/workspaces/ws_9afc7157-353a-4f2c-aa8f-0226a32a7474/worktrees 200 | POST /api/channels/ch_1e1bd5dd-6bd5-444f-aea1-a9e39a77967b/messages 201 | GET /api/workspaces/ws_9afc7157-353a-4f2c-aa8f-0226a32a7474/diff?scope=working_tree&channelId=ch_1e1bd5dd-6bd5-444f-aea1-a9e39a77967b&statOnly=true 200 | GET /api/workspaces/ws_9afc7157-353a-4f2c-aa8f-0226a32a7474/files/tree?channelId=ch_1e1bd5dd-6bd5-444f-aea1-a9e39a77967b&dirPath= 200 | GET /api/workspaces/ws_9afc7157-353a-4f2c-aa8f-0226a32a7474/diff?scope=working_tree&channelId=ch_1e1bd5dd-6bd5-444f-aea1-a9e39a77967b&statOnly=true 200 | GET /a"
+  },
+  {
+    "name": "① 指令作为用户消息出现在线程里",
+    "ok": true,
+    "detail": "出一份执行计划\n\n复制\n刚刚\n系统通知\n刚刚\n提案被拦\n历史记录\n两个子任务可能同时改同一处，计划在计划期就被拦下，没有创建。\nst_a 与 st_b 都会碰 src/engine（含 src/engine/parser.ts）\n已经有新的计划提案，这张卡是历史记录。\n\n让互相重叠的子任务串行执行（后者等前者完成后再开始，前者没完成就不派工），重新出计划。冲突：st_a 与 st_b 都会碰 src/engine（含 src/engine/parser.ts）\n\n复制\n刚刚\n系统通知\n刚刚\n提案被拦\n需要你\n两个子任务可能同时改同一处，计划在计划期就被拦下，没有创建。\nst_a 与 st_b 都会碰 src/engine（含 src/engine/parser.ts）\n选一个动作：把指令发给规划者，让它重新出计划。不会直接改计划。\n合并\n让它们合成一个子任务，由同一个执行者完成\n串行化\n让"
+  },
+  {
+    "name": "① 旧卡降级为历史记录（不再声称需要你）",
+    "ok": true,
+    "detail": "提案被拦\n历史记录\n两个子任务可能同时改同一处，计划在计划期就被拦下，没有创建。\nst_a 与 st_b 都会碰 src/engine（含 src/engine/parser.ts）\n已经有新的计划提案，这张卡是历史记录。"
+  },
+  {
+    "name": "① 旧卡不再渲染动作",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "① 新卡仍是「需要你」",
+    "ok": true,
+    "detail": "提案被拦\n需要你\n两个子任务可能同时改同一处，计划在计划期就被拦下，没有创建。\nst_a 与 st_b 都会碰 src/engine（含 src/engine/parser.ts）\n选一个动作：把指令发给规划者，让它重新出计划。不会直接改计划。\n合并\n让它们合成一个子任务，由同一个执行者完成\n串行化\n让后者等前者完成后再开始\n缩小允许路径\n各自只碰自己那份文件，不再交叠"
+  },
+  {
+    "name": "② 计划到达待验收",
+    "ok": true,
+    "detail": "ready_to_merge"
+  },
+  {
+    "name": "② 进入待验收的事件存在",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "② 事件带 readiness",
+    "ok": true,
+    "detail": "{\"planId\":\"plan_6e9e652f-7109-4d26-859a-f8bd7aa3d573\",\"workspaceId\":\"ws_9afc7157-353a-4f2c-aa8f-0226a32a7474\",\"plannerChannelId\":\"ch_2e258b05-9ab7-41c4-8289-94774b4cdf7b\",\"previousStatus\":\"running\",\"status\":\"ready_to_merge\",\"readiness\":{\"mainAhead\":0,\"conflictFiles\":[],\"conflictCheckSupported\":true}"
+  },
+  {
+    "name": "② 事件 mainAhead ≥ 1",
+    "ok": false,
+    "detail": "0"
+  }
+]

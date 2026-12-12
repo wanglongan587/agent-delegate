@@ -565,12 +565,14 @@ describe('越界已放行（只对 pi；D3=A）', () => {
     makeRun({ adapterId: 'pi', status: 'failed', outOfScopePaths: ['src/session.ts'], errorMessage: 'Out-of-scope edits detected: src/session.ts' }),
   ]);
 
-  it('pi 越界 → 「可以先不管」卡，如实写明已判失败且未合入', () => {
+  it('pi 越界（且确知 pi 不能挂起）→ 「可以先不管」卡，如实写明已判失败且未合入', () => {
     const model = deriveInbox(
       baseInput({
         plans: [plan],
         planDetails: { plan_1: detail },
         rosterAgents: [makeAgent({ id: 'agent_pi', displayName: 'Pi 执行者', adapterId: 'pi' })],
+        // M5 ⑥：只有确知该引擎不能挂起才说「已放行」（doctor capabilities.interactiveApproval）
+        interactiveApprovalByAdapter: { pi: false, codex: true },
       }),
     );
     const card = model.cards.find((c) => c.kind === 'escape');
@@ -591,7 +593,33 @@ describe('越界已放行（只对 pi；D3=A）', () => {
 
   it('pi 无越界路径 → 无卡', () => {
     const clean = makeDetail(plan, [subtask], [makeRun({ adapterId: 'pi', status: 'completed' })]);
-    const model = deriveInbox(baseInput({ plans: [plan], planDetails: { plan_1: clean } }));
+    const model = deriveInbox(
+      baseInput({
+        plans: [plan],
+        planDetails: { plan_1: clean },
+        interactiveApprovalByAdapter: { pi: false },
+      }),
+    );
+    assert.equal(model.cards.filter((c) => c.kind === 'escape').length, 0);
+  });
+
+  it('M5 ⑥：pi **能挂起**（interactiveApproval=true）→ 不上「已放行」卡（前提被 pi-RPC 推翻）', () => {
+    const model = deriveInbox(
+      baseInput({
+        plans: [plan],
+        planDetails: { plan_1: detail },
+        interactiveApprovalByAdapter: { pi: true },
+      }),
+    );
+    assert.equal(
+      model.cards.filter((c) => c.kind === 'escape').length,
+      0,
+      '引擎能挂起时不得声称「越界已放行（引擎不能挂起）」',
+    );
+  });
+
+  it('M5 ⑥：doctor 未加载（能力未知）→ 不上「已放行」卡（不说假话）', () => {
+    const model = deriveInbox(baseInput({ plans: [plan], planDetails: { plan_1: detail } }));
     assert.equal(model.cards.filter((c) => c.kind === 'escape').length, 0);
   });
 });
@@ -704,7 +732,14 @@ describe('独立复核修复（P2-2 / P2-4 / P3-1）', () => {
         makeRun({ id: 'run_new', adapterId: 'pi', status: 'completed', startedAt: isoMinus(30), finishedAt: isoMinus(25) }),
       ],
     );
-    const model = deriveInbox(baseInput({ plans: [runningPlan], planDetails: { plan_1: retried } }));
+    const model = deriveInbox(
+      baseInput({
+        plans: [runningPlan],
+        planDetails: { plan_1: retried },
+        // M5 ⑥：确知 pi 不能挂起（否则这张卡本来就不该上屏，用例会变成恒真）
+        interactiveApprovalByAdapter: { pi: false },
+      }),
+    );
     assert.equal(model.cards.filter((c) => c.kind === 'escape').length, 0);
   });
 
@@ -712,7 +747,13 @@ describe('独立复核修复（P2-2 / P2-4 / P3-1）', () => {
     const cancelled = makeDetail(runningPlan, [{ ...failedSubtask, status: 'cancelled' }], [
       makeRun({ adapterId: 'pi', status: 'failed', outOfScopePaths: ['src/session.ts'] }),
     ]);
-    const model = deriveInbox(baseInput({ plans: [runningPlan], planDetails: { plan_1: cancelled } }));
+    const model = deriveInbox(
+      baseInput({
+        plans: [runningPlan],
+        planDetails: { plan_1: cancelled },
+        interactiveApprovalByAdapter: { pi: false },
+      }),
+    );
     assert.equal(model.cards.filter((c) => c.kind === 'escape').length, 0);
   });
 
@@ -720,7 +761,14 @@ describe('独立复核修复（P2-2 / P2-4 / P3-1）', () => {
     const stillFailed = makeDetail(runningPlan, [failedSubtask], [
       makeRun({ adapterId: 'pi', status: 'failed', outOfScopePaths: ['src/session.ts'] }),
     ]);
-    const model = deriveInbox(baseInput({ plans: [runningPlan], planDetails: { plan_1: stillFailed } }));
+    const model = deriveInbox(
+      baseInput({
+        plans: [runningPlan],
+        planDetails: { plan_1: stillFailed },
+        // M5 ⑥：确知 pi 不能挂起时这张卡才成立
+        interactiveApprovalByAdapter: { pi: false },
+      }),
+    );
     assert.equal(model.cards.filter((c) => c.kind === 'escape').length, 1);
   });
 

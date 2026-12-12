@@ -61,6 +61,7 @@ import { DelegationList } from './DelegationList.js';
 import { EmptyThreadStarter } from './EmptyThreadStarter.js';
 import { PlanApprovalCard } from './PlanApprovalCard.js';
 import { PlanDeliveryCard } from './PlanDeliveryCard.js';
+import { PlanProposalRejectedCard } from './PlanProposalRejectedCard.js';
 import { SubtaskDetailDrawer } from './SubtaskDetailDrawer.js';
 import { SystemLogDock } from './SystemLogDock.js';
 import { TurnThinkingHeader } from './TurnThinkingHeader.js';
@@ -726,6 +727,26 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   }, [liveStreamsByRunId, subtaskDriverRunMetaByRunId, activeChannel, messages]);
 
   const hasActiveChannelRun = activeRunIds.length > 0 || runningChannelStreamCount > 0;
+
+  // M5 ①：历史提案被拦卡降级（07 §4 S2「历史计划卡不得永远写待你批准」同理）。
+  // 一张卡之后只要出现过新的计划提案或新的被拦卡，它就不再声称「需要你」。
+  const supersededProposalCardIds = useMemo(() => {
+    const ids = new Set<number>();
+    let seenNewer = false;
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      const m = messages[i];
+      if (m === undefined) continue;
+      if (m.metadata.planProposalRejected !== undefined) {
+        if (seenNewer) ids.add(m.id);
+        seenNewer = true;
+        continue;
+      }
+      if (m.senderType === 'system' && m.metadata.planId !== undefined) {
+        seenNewer = true;
+      }
+    }
+    return ids;
+  }, [messages]);
 
   // 实时流里的内部文本同样收口：整段文本命中分类器时，流正文换成一行提示，
   // 原文进系统日志（不遮挡、不丢失）。
@@ -1667,6 +1688,41 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
               }
               if (msg.senderType === 'user') {
                 return renderUserBubble(msg);
+              }
+              // M5 ①（07 §6）：提案被拦卡。数据来自持久化的 system 消息（重载不丢），
+              // 正文不渲染（07 P5：内部文本不上屏）。
+              if (msg.metadata.planProposalRejected !== undefined) {
+                return (
+                  <article
+                    key={msg.id}
+                    className={resolveSenderClass(msg.senderType)}
+                    data-proposal-superseded={supersededProposalCardIds.has(msg.id) ? 'true' : undefined}
+                  >
+                    <div className="turn-header">
+                      <span className="turn-author">
+                        <ShieldAlert size={14} strokeWidth={1.5} />
+                        <span>系统通知</span>
+                      </span>
+                      <time
+                        className="muted mono text-xs"
+                        dateTime={msg.createdAt}
+                        title={formatFullTimestamp(msg.createdAt)}
+                      >
+                        {formatRelativeTime(msg.createdAt)}
+                      </time>
+                    </div>
+                    <PlanProposalRejectedCard
+                      rejected={msg.metadata.planProposalRejected}
+                      superseded={supersededProposalCardIds.has(msg.id)}
+                      onSendInstruction={async (instruction) => {
+                        await sendMessage(activeChannel.id, {
+                          content: instruction,
+                          senderType: 'user',
+                        });
+                      }}
+                    />
+                  </article>
+                );
               }
 
               const agent =

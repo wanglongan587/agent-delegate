@@ -303,7 +303,7 @@ async function runBrowserSmoke() {
     await codexCapsuleBtn.click();
     await roleMenu.waitFor({ state: 'hidden', timeout: 10_000 });
 
-    // 4. Edit file in worktree -> conditional 查看变更 -> collapsed-by-default DiffReviewPane -> expand -> Unified/Split -> 还原/撤销 -> 丢弃变更 & 合入主分支
+    // 4. Edit file in worktree -> conditional 查看变更 -> collapsed-by-default 侧栏 diff 面板（RightWorkbench）-> expand -> Unified/Split -> 还原/撤销 -> 丢弃变更 & 合入主分支
     const composer = page.locator('#composer-input');
     await composer.fill('[scenario:worktree-edit] [edit:src/smoke-m3.ts] Create M3 smoke diff file');
     const smokeSendButton = page.locator('#composer-mount button', { hasText: '发送' });
@@ -336,7 +336,7 @@ async function runBrowserSmoke() {
 
     // Diff pane stays collapsed by default, conditional 查看变更 appears in topbar
     const diffPane = page.locator('#diff-pane');
-    assert.equal(await diffPane.isVisible(), false, 'DiffReviewPane must stay collapsed by default');
+    assert.equal(await diffPane.isVisible(), false, '侧栏 diff 面板 must stay collapsed by default');
     const toggleDiffBtn = page.locator('#btn-toggle-diff');
     await toggleDiffBtn.waitFor({ state: 'visible', timeout: 10_000 });
     assert.match((await toggleDiffBtn.textContent()) ?? '', /查看变更/);

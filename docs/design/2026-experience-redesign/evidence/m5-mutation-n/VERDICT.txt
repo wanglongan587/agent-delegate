@@ -1,0 +1,4 @@
+⑦ 移动端
+去掉 CSRF 守卫（缺自定义头 / 跨站 Origin 也放行）
+RED
+命中断言：✖ CSRF / Origin：缺自定义头 → 403；跨站 Origin → 403；cross-site → 403 (35.2948ms) | ✖ M5 ⑦ 移动端 listener 的安全控制项 (304.7939ms) | ✖ failing tests: | ✖ CSRF / Origin：缺自定义头 → 403；跨站 Origin → 403；cross-site → 403 (35.2948ms)

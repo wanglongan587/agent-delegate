@@ -12,6 +12,7 @@ import {
   DefaultResponderModeSchema,
   IsolationModeSchema,
   ReasoningEffortSchema,
+  RoomModeSchema,
 } from '../domain/enums.js';
 import {
   EntityIdSchema,
@@ -43,6 +44,8 @@ export const CreateGroupRoomRequestSchema = z.object({
   members: z.array(CreateChannelMemberInputSchema).optional(),
   defaultResponderMode: DefaultResponderModeSchema.optional(),
   defaultResponderMemberId: EntityIdSchema.nullable().optional(),
+  /** M5 ④（07 §7）：可选；不传则沿用 DB 默认（consensus）。 */
+  roomMode: RoomModeSchema.optional(),
   ...OptionalV4ChannelFields,
   isolationMode: IsolationModeSchema.default(DEFAULT_CHANNEL_ISOLATION_MODE),
 });
@@ -70,6 +73,8 @@ export const UpdateGroupRoomRequestSchema = z
     title: NonEmptyStringSchema.optional(),
     defaultResponderMode: DefaultResponderModeSchema.optional(),
     defaultResponderMemberId: EntityIdSchema.nullable().optional(),
+    /** M5 ④（07 §7）：可选。 */
+    roomMode: RoomModeSchema.optional(),
     ...OptionalV4ChannelFields,
   })
   .superRefine((patch, ctx) => {
@@ -196,7 +201,12 @@ export type ListChannelMessagesResponse = z.infer<typeof ListChannelMessagesResp
 
 export const PostChannelMessageRequestSchema = z.object({
   content: NonEmptyStringSchema,
-  senderType: z.literal('user').default('user'),
+  /**
+   * M5 ⑤（07 §7「导演指令」）：`director` = 场外指令——消息落库、信封标场外
+   * （`metadata.offstage`），但**不触发回合**、不进入「谁在说话」推导。
+   * `agent` / `system` 仍然只由服务端产生，写侧继续拒绝。
+   */
+  senderType: z.enum(['user', 'director']).default('user'),
   mentionedAgentIds: z.array(EntityIdSchema).optional(),
   mentionedSkillIds: z.array(EntityIdSchema).optional(),
   triggerTurnLoop: z.boolean().optional(),

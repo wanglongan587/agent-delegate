@@ -358,7 +358,12 @@
 .delivery-fail-actions { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-left: auto; }
 .delivery-check { display: inline-flex; align-items: center; gap: 6px; }
 .delivery-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.delivery-note { font-size: var(--fs-code); line-height: 1.6; }
+.delivery-note {
+  font-size: var(--fs-code);
+  line-height: 1.6;
+  /* M5 P1-1（07 §5.4：文案完整不截断）：避免长句换行后把最后一个字甩成孤字。 */
+  text-wrap: pretty;
+}
 
 .delivery-receipt {
   display: flex;

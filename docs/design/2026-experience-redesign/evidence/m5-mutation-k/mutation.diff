@@ -1,0 +1,5 @@
+--- a/packages/daemon/src/group/group-service.ts
++++ b/packages/daemon/src/group/group-service.ts
+@@ ⑤ 导演写侧 · 导演指令被当成普通用户消息 → 触发回合
+-    const shouldTrigger = !isDirector && input.triggerTurnLoop !== false && participants.length > 0;
++    const shouldTrigger = input.triggerTurnLoop !== false && participants.length > 0; // MUTATION K

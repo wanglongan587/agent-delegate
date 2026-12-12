@@ -1,0 +1,8 @@
+--- a/packages/daemon/src/planner/planner-mcp-tools.ts
++++ b/packages/daemon/src/planner/planner-mcp-tools.ts
+@@ ① 卡片持久化 · 卡片 metadata 丢掉冲突对（与事件不同源）
+-        overlaps: input.overlaps.map((pair) => ({
+          subtaskIds: [pair.subtaskIds[0], pair.subtaskIds[1]] as [string, string],
+          paths: pair.paths.map((p) => [p[0], p[1]] as [string, string]),
+        })),
++        overlaps: [], // MUTATION F：卡片与事件不同源

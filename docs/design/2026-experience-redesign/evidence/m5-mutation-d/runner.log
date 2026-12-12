@@ -1,0 +1,56 @@
+▶ M5 ① update_plan_dag · 不得绕过计划期拦截
+  ✔ 新增子任务与现有子任务并行重叠 → 拒绝 + 事件 + 无副作用 (8.5686ms)
+  ✔ 新增子任务串行（dependsOn 现有子任务）→ 放行（不做副作用断言，只证明未被重叠检查拦下） (0.8788ms)
+✔ M5 ① update_plan_dag · 不得绕过计划期拦截 (11.6016ms)
+▶ M5 ① propose_plan · allowPaths 重叠检测
+  ✔ 重叠 → 拒绝，并抛出携带冲突对的结构化错误 (1.9074ms)
+  ✖ 重叠 → 发布 plan.proposal_rejected 事件（载荷可被契约 schema 解析） (0.8862ms)
+  ✔ 被拒提案不得产生副作用（不读计划列表 / 不取消 tier1 / 不写库） (0.6809ms)
+  ✔ 串行（dependsOn）→ 不判重叠（07 §6 的「串行化」补救必须可行） (0.6969ms)
+  ✔ 不重叠 → 通过重叠检查继续往下走，且不发布 rejected 事件 (0.559ms)
+✖ M5 ① propose_plan · allowPaths 重叠检测 (5.3568ms)
+▶ M5 ① allowPaths 重叠检测 · 纯函数
+  ✔ 完全相同的路径算重叠 (1.4385ms)
+  ✔ 目录包含文件算重叠（段边界前缀） (0.2695ms)
+  ✔ 段边界：src 与 src-other/a.ts 不重叠（与执行期一致） (0.1773ms)
+  ✔ 尾部斜杠归一化后判定 (0.2045ms)
+  ✔ 大小写敏感（与执行期 isPathAllowedByAllowPaths 一致，不在此处发明新语义） (0.1632ms)
+  ✔ 非法路径不参与判定（由 schema 拒绝），且不抛错 (0.1245ms)
+  ✔ 空 allowPaths（= 拒绝一切）不产生重叠 (0.8945ms)
+  ✔ 两两求交：返回冲突对与冲突路径（稳定顺序、字典序路径对） (0.4456ms)
+  ✔ 目录 vs 文件：冲突路径对按字典序且去重 (0.2401ms)
+  ✔ 三个子任务：返回所有冲突对，顺序稳定（按输入顺序两两） (0.3393ms)
+  ✔ 不重叠时返回空数组 (0.1437ms)
+  ✔ 串行（有依赖关系）不算重叠——否则 07 §6 的「串行化」补救自相矛盾 (0.0893ms)
+  ✔ 传递依赖（A → B → C）也不算重叠 (0.0665ms)
+  ✔ 并行且无依赖关系 → 仍然报重叠（与串行区分） (0.1787ms)
+  ✔ 未知依赖 id 不产生边（不抛错、不误判为串行） (0.126ms)
+  ✔ 纯函数：不修改输入 (0.1048ms)
+  ✔ 文案：st_a 与 st_b 都会碰 X（07 §6 失败态原文） (0.2311ms)
+  ✔ 文案：多条冲突路径用顿号连接，目录与文件分别写明 (9.0585ms)
+✔ M5 ① allowPaths 重叠检测 · 纯函数 (16.0057ms)
+ℹ tests 25
+ℹ suites 3
+ℹ pass 24
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 351.2687
+
+✖ failing tests:
+
+test at packages\daemon\dist\planner\m5-allow-path-overlap.test.js:210:5
+✖ 重叠 → 发布 plan.proposal_rejected 事件（载荷可被契约 schema 解析） (0.8862ms)
+  AssertionError [ERR_ASSERTION]: 必须发布 plan.proposal_rejected
+      at TestContext.<anonymous> (file:///D:/project/agent-delegate/packages/daemon/dist/planner/m5-allow-path-overlap.test.js:217:16)
+      at async Test.run (node:internal/test_runner/test:1332:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:911:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+

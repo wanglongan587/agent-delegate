@@ -474,6 +474,8 @@ export class GroupService {
         title: input.title,
         defaultResponderMode,
         defaultResponderMemberId,
+        // M5 ④（07 §7）：可选；不传则沿用 DB 默认 consensus。
+        ...(input.roomMode !== undefined ? { roomMode: input.roomMode } : {}),
         ...(input.pinned !== undefined ? { pinned: input.pinned } : {}),
         isolationMode: input.isolationMode ?? DEFAULT_CHANNEL_ISOLATION_MODE,
         ...(input.defaultRoleId !== undefined ? { defaultRoleId: input.defaultRoleId } : {}),
@@ -618,6 +620,7 @@ export class GroupService {
     const updatedAt = this.now();
     const updated = this.channelsRepo.update(existing.id, {
       ...(patch.title !== undefined ? { title: patch.title } : {}),
+      ...(patch.roomMode !== undefined ? { roomMode: patch.roomMode } : {}),
       defaultResponderMode: nextMode,
       defaultResponderMemberId: nextMemberId,
       ...(patch.pinned !== undefined ? { pinned: patch.pinned } : {}),
@@ -1045,22 +1048,22 @@ export class GroupService {
     }
 
     const input = parsed.data;
+    const isDirector = input.senderType === 'director';
     const enabledSkills =
       this.skillsIndexRepo !== undefined
         ? this.skillsIndexRepo.list().filter((s) => s.enabled !== false)
         : [];
+    // M5 ⑤（07 §7）：导演指令是场外消息——不解析 @ 提及（不进入「谁在说话」推导）。
     const mentionedSkillIds =
-      enabledSkills.length > 0
+      !isDirector && enabledSkills.length > 0
         ? parseSkillMentions(input.content, enabledSkills, input.mentionedSkillIds)
         : [];
 
     if (channel.type === 'planner') {
-      const triggerTurnLoop = input.triggerTurnLoop !== false;
-      const mentionedAgentIds = parseAgentMentions(
-        input.content,
-        this.rosterAgentsRepo.list(),
-        input.mentionedAgentIds,
-      );
+      const triggerTurnLoop = input.triggerTurnLoop !== false && !isDirector;
+      const mentionedAgentIds = isDirector
+        ? []
+        : parseAgentMentions(input.content, this.rosterAgentsRepo.list(), input.mentionedAgentIds);
       const explicitRoleId =
         internalOpts?.roleId !== undefined && internalOpts.roleId !== null
           ? internalOpts.roleId
@@ -1078,11 +1081,12 @@ export class GroupService {
       }
       const message = this.messagesRepo.create({
         channelId: channel.id,
-        senderType: 'user',
+        senderType: isDirector ? 'director' : 'user',
         senderAgentId: null,
         content: input.content,
         metadata: {
           ...(internalOpts?.metadata ?? {}),
+          ...(isDirector ? { offstage: true } : {}),
           ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds } : {}),
           ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds } : {}),
         },
@@ -1096,7 +1100,7 @@ export class GroupService {
         payload: { message },
       });
       const triggeredTurnLoop =
-        this.onPlannerMessage !== undefined
+        triggerTurnLoop && this.onPlannerMessage !== undefined
           ? Boolean(
               await this.onPlannerMessage({
                 channel,
@@ -1125,17 +1129,20 @@ export class GroupService {
 
     // Group Chat user message (OpenMaus routing)
     const participants = this.loadEnabledParticipants(channel.id);
-    const mentionedEveryone = parseEveryoneMention(input.content);
-    const mentionedAgentIds = parseAgentMentions(input.content, participants, input.mentionedAgentIds);
+    const mentionedEveryone = isDirector ? false : parseEveryoneMention(input.content);
+    const mentionedAgentIds = isDirector
+      ? []
+      : parseAgentMentions(input.content, participants, input.mentionedAgentIds);
     const now = this.now();
 
     const message = this.messagesRepo.create({
       channelId: channel.id,
-      senderType: 'user',
+      senderType: isDirector ? 'director' : 'user',
       senderAgentId: null,
       content: input.content,
       metadata: {
         ...(internalOpts?.metadata ?? {}),
+        ...(isDirector ? { offstage: true } : {}),
         ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds } : {}),
         ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds } : {}),
       },
@@ -1150,7 +1157,8 @@ export class GroupService {
       payload: { message },
     });
 
-    const shouldTrigger = input.triggerTurnLoop !== false && participants.length > 0;
+    // M5 ⑤：导演指令不开启回合（场外）。
+    const shouldTrigger = !isDirector && input.triggerTurnLoop !== false && participants.length > 0;
     if (shouldTrigger) {
       this.scheduleTurnLoop(channel.id, {
         mentionedEveryone,

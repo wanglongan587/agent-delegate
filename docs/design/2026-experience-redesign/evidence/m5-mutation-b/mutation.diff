@@ -1,0 +1,7 @@
+--- a/packages/shared/src/mcp/allow-path-overlap.ts
++++ b/packages/shared/src/mcp/allow-path-overlap.ts
+@@ 去掉「串行不判重叠」的依赖判断（串行也被拒）
+-      if (ancestors.get(a.id)?.has(b.id) === true || ancestors.get(b.id)?.has(a.id) === true) {
+        continue;
+      }
++      // MUTATION B：不再跳过串行对

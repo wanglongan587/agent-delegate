@@ -1,0 +1,155 @@
+// M5 ⑦ 端到端接线验证：真实 daemon + 真实 service 起移动端 listener。
+// 配对码只在 stderr 输出（不写日志文件、不进任何 API），所以这里临时接管 stderr 读取它。
+import assert from 'node:assert/strict';
+import https from 'node:https';
+import path from 'node:path';
+import { after, describe, it } from 'node:test';
+import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';
+import { m5ConfigureServer, type M5RuntimeBundle } from '../cli/m5-serve-config.js';
+import { cleanupDir, createTempGitRepo, m3Api, makeIsolatedEnv } from '../server/m3-test-fixture.js';
+
+function httpsJson(
+  origin: string,
+  options: { method: string; path: string; headers?: Record<string, string>; body?: unknown },
+): Promise<{ status: number; json: Record<string, unknown>; text: string }> {
+  const url = new URL(options.path, origin);
+  const payload = options.body === undefined ? undefined : JSON.stringify(options.body);
+  return new Promise((resolve, reject) => {
+    const req = https.request(
+      {
+        hostname: url.hostname,
+        port: Number(url.port),
+        path: url.pathname,
+        method: options.method,
+        headers: {
+          ...(payload !== undefined
+            ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) }
+            : {}),
+          ...(options.headers ?? {}),
+        },
+        rejectUnauthorized: false,
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString('utf8');
+          let json: Record<string, unknown> = {};
+          try {
+            json = JSON.parse(text) as Record<string, unknown>;
+          } catch {
+            json = {};
+          }
+          resolve({ status: res.statusCode ?? 0, json, text });
+        });
+      },
+    );
+    req.on('error', reject);
+    if (payload !== undefined) req.write(payload);
+    req.end();
+  });
+}
+
+describe('M5 ⑦ 移动端接线（真实 daemon）', { timeout: 180_000 }, () => {
+  it('AGENT_DELEGATE_MOBILE=1 → 独立 HTTPS listener：配对一次性、待办可读、主 token 不被接受', async () => {
+    const iso = makeIsolatedEnv('ad-m5-mobile-');
+    const env: NodeJS.ProcessEnv = {
+      ...iso.env,
+      AGENT_DELEGATE_MOBILE: '1',
+      AGENT_DELEGATE_MOBILE_HOST: '127.0.0.1',
+    };
+
+    const captured: string[] = [];
+    const originalWrite = process.stderr.write.bind(process.stderr);
+    process.stderr.write = ((chunk: string | Uint8Array, ...rest: unknown[]): boolean => {
+      captured.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'));
+      return originalWrite(chunk as never, ...(rest as []));
+    }) as typeof process.stderr.write;
+
+    let bundle: M5RuntimeBundle | undefined;
+    let handle: Awaited<ReturnType<typeof startDaemonRuntime>> | undefined;
+    try {
+      handle = await startDaemonRuntime({
+        stateDir: path.join(iso.tmp, 'state'),
+        host: '127.0.0.1',
+        port: 0,
+        env,
+        configureServer: (ctx) => {
+          const configured = m5ConfigureServer({ env, userHomeDir: iso.home })(ctx);
+          bundle = configured.bundle;
+          return configured;
+        },
+      });
+      assert.ok(bundle !== undefined);
+      await bundle.presets.whenIdle();
+      const repoDir = createTempGitRepo(iso.tmp, 'm5-mobile-repo', 'main');
+      await m3Api<unknown>(handle, 'POST', '/api/workspaces', { name: 'M5 WS', repoPath: repoDir });
+
+      const mobileLines = captured.join('').split('\n').filter((l) => l.startsWith('[mobile]'));
+      const originLine = mobileLines.find((l) => l.includes('https://'));
+      const codeLine = mobileLines.find((l) => l.includes('配对码'));
+      const fingerprintLine = mobileLines.find((l) => l.includes('指纹'));
+      assert.ok(originLine !== undefined, `移动端未启动：${captured.join('')}`);
+      assert.ok(codeLine !== undefined && fingerprintLine !== undefined);
+
+      const origin = /https:\/\/[^\s]+/.exec(originLine)![0];
+      const code = /配对码：([0-9A-Z]+)/.exec(codeLine)![1]!;
+      assert.equal(code.length, 8);
+      assert.notEqual(new URL(origin).port, String(handle.address.port), '必须是独立 listener');
+
+      // 未配对 → 401
+      const anon = await httpsJson(origin, { method: 'GET', path: '/m/api/pending' });
+      assert.equal(anon.status, 401);
+
+      // 主 daemon token 不被接受
+      const master = await httpsJson(origin, {
+        method: 'GET',
+        path: '/m/api/pending',
+        headers: { authorization: `Bearer ${handle.daemonToken}` },
+      });
+      assert.equal(master.status, 401);
+
+      // 配对 → token；同一配对码第二次 → 401
+      const paired = await httpsJson(origin, {
+        method: 'POST',
+        path: '/m/pair',
+        headers: { 'x-mobile-client': '1' },
+        body: { code },
+      });
+      assert.equal(paired.status, 200, paired.text);
+      const token = paired.json['token'] as string;
+      assert.ok(token.length >= 32);
+
+      const reuse = await httpsJson(origin, {
+        method: 'POST',
+        path: '/m/pair',
+        headers: { 'x-mobile-client': '1' },
+        body: { code },
+      });
+      assert.equal(reuse.status, 401, '配对码必须一次性');
+
+      const pending = await httpsJson(origin, {
+        method: 'GET',
+        path: '/m/api/pending',
+        headers: { authorization: `Bearer ${token}` },
+      });
+      assert.equal(pending.status, 200, pending.text);
+      assert.deepEqual(pending.json['permissions'], []);
+      assert.deepEqual(pending.json['plans'], []);
+
+      // 未知权限请求 → 409（service 真实返回 not_found → 不编造成功）
+      const unknown = await httpsJson(origin, {
+        method: 'POST',
+        path: '/m/api/permissions/perm_missing/resolve',
+        headers: { authorization: `Bearer ${token}`, 'x-mobile-client': '1' },
+        body: { decision: 'deny' },
+      });
+      assert.equal(unknown.status, 409);
+      assert.equal(unknown.json['error'], 'PERMISSION_NOT_FOUND');
+    } finally {
+      process.stderr.write = originalWrite;
+      if (handle !== undefined) await handle.shutdown();
+      await cleanupDir(iso.tmp);
+    }
+  });
+});

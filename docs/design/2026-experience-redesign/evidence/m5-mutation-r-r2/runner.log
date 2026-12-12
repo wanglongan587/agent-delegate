@@ -1,0 +1,33 @@
+▶ M5 P1-2 · 活路径还原冲突覆盖（expectedSha + 409 REVERT_CONFLICT）
+  ✖ 还原请求带 expectedSha；409 冲突时不翻转 UI、给出冲突说明并刷新差异 (288.4849ms)
+✖ M5 P1-2 · 活路径还原冲突覆盖（expectedSha + 409 REVERT_CONFLICT） (289.5406ms)
+ℹ tests 1
+ℹ suites 1
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1322.7615
+
+✖ failing tests:
+
+test at packages\web\dist\m5-revert-conflict.test.js:227:5
+✖ 还原请求带 expectedSha；409 冲突时不翻转 UI、给出冲突说明并刷新差异 (288.4849ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /冲突/. Input:
+  
+  'M5 Thread工作树系统日志文件开始对话当前工作空间：Core Repo（main）概览当前仓库结构与核心入口定位并修复指定模块的边界缺陷发送代码变更+1-1合入主分支丢弃变更所有更改上一轮更改1 个改动文件统一视图双栏对比External edit mismatch重试查看日志auth.tssrc+1-1还原@@ -40,3 +40,3 @@折叠上下文4040 export function verify() {41-  return false;41+  return checkToken();所有更改1合入主分支丢弃已更改的文件1srcauth.ts•所有文件'
+  
+      at TestContext.<anonymous> (file:///D:/project/agent-delegate/packages/web/dist/m5-revert-conflict.test.js:289:20)
+      at async Test.run (node:internal/test_runner/test:1332:7)
+      at async Promise.all (index 0)
+      at async Suite.run (node:internal/test_runner/test:1794:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:385:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'M5 Thread工作树系统日志文件开始对话当前工作空间：Core Repo（main）概览当前仓库结构与核心入口定位并修复指定模块的边界缺陷发送代码变更+1-1合入主分支丢弃变更所有更改上一轮更改1 个改动文件统一视图双栏对比External edit mismatch重试查看日志auth.tssrc+1-1还原@@ -40,3 +40,3 @@折叠上下文4040 export function verify() {41-  return false;41+  return checkToken();所有更改1合入主分支丢弃已更改的文件1srcauth.ts•所有文件',
+    expected: /冲突/,
+    operator: 'match',
+    diff: 'simple'
+  }
+

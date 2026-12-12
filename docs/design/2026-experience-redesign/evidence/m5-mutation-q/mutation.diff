@@ -1,0 +1,5 @@
+--- a/packages/web/src/client/components/layout/RightWorkbench.tsx
++++ b/packages/web/src/client/components/layout/RightWorkbench.tsx
+@@ P1-2 还原冲突覆盖 · 活路径还原不再带 expectedSha（外部改动检测失效）
+-        ...(expectedSha !== undefined ? { expectedSha } : {}),
++        ...(expectedSha !== undefined && expectedSha === 'never' ? { expectedSha } : {}), // MUTATION Q

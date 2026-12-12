@@ -1,0 +1,6 @@
+--- a/packages/daemon/src/mobile/pairing.ts
++++ b/packages/daemon/src/mobile/pairing.ts
+@@ ⑦ 移动端 · token 永不过期（短时效失效）
+-    if (this.nowMs() > state.expiresAtMs) return false;
++    // MUTATION P：不再检查过期
+    if (false && this.nowMs() > state.expiresAtMs) return false;

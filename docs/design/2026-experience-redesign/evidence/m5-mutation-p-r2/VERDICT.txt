@@ -1,0 +1,4 @@
+⑦ 移动端
+token 永不过期（短时效失效）
+RED
+命中断言：✖ M5 ⑦ 移动端 listener 的安全控制项 (362.1966ms) | ✖ failing tests: | ✖ token：过期 / 轮换吊销旧 token / 显式吊销 / 全量吊销 (0.8191ms) | ✖ token 过期 → 401；轮换吊销旧 token → 401 (61.3991ms)

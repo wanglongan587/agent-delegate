@@ -321,9 +321,6 @@ describe('M4 打磨 · 静态纪律 lint', () => {
     const offenders: string[] = [];
     for (const abs of walkFiles(clientDir)) {
       const rel = abs.slice(clientDir.length + 1);
-      if (rel.endsWith('DiffReviewPane.tsx')) {
-        continue; // 死代码（无生产 import），M5 删除
-      }
       const text = readFileSync(abs, 'utf8')
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/\/\/[^\n]*/g, '')
@@ -356,8 +353,14 @@ describe('M4 打磨 · 静态纪律 lint', () => {
     assert.deepEqual(offenders, [], `空态文案缺口：${offenders.join(' | ')}`);
   });
 
-  it('死代码守卫：DiffReviewPane 不得有生产 import（M0 F8 / M1 P3-9）', () => {
+  it('死代码守卫：DiffReviewPane 已删除且不得回流（M0 F8 / M1 P3-9 / M5 P1-2）', () => {
+    // M5 P1-2：expectedSha + 409 REVERT_CONFLICT 的网页覆盖已迁到活路径
+    // （m2-ws-diff-remediation AD-14 与 m5-revert-conflict.test.tsx），组件本体删除。
     const offenders: string[] = [];
+    const panePath = join(clientDir, 'components/diff/DiffReviewPane.tsx');
+    if (existsSync(panePath)) {
+      offenders.push('components/diff/DiffReviewPane.tsx 仍然存在');
+    }
     for (const abs of walkFiles(clientDir)) {
       if (abs.endsWith('DiffReviewPane.tsx')) continue;
       const text = readFileSync(abs, 'utf8');
@@ -365,6 +368,6 @@ describe('M4 打磨 · 静态纪律 lint', () => {
         offenders.push(abs.slice(clientDir.length + 1));
       }
     }
-    assert.deepEqual(offenders, [], `DiffReviewPane 被生产代码引用：${offenders.join(' | ')}`);
+    assert.deepEqual(offenders, [], `DiffReviewPane 死代码回流：${offenders.join(' | ')}`);
   });
 });

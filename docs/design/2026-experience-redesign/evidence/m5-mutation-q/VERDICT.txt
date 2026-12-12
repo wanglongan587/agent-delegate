@@ -1,0 +1,4 @@
+P1-2 还原冲突覆盖
+活路径还原不再带 expectedSha（外部改动检测失效）
+RED
+命中断言：✖ 还原请求带 expectedSha；409 冲突时不翻转 UI、给出冲突说明并刷新差异 (319.8627ms) | ✖ M5 P1-2 · 活路径还原冲突覆盖（expectedSha + 409 REVERT_CONFLICT） (320.8749ms) | ✖ failing tests: | ✖ 还原请求带 expectedSha；409 冲突时不翻转 UI、给出冲突说明并刷新差异 (319.8627ms)

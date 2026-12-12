@@ -1,0 +1,64 @@
+
+=== [run-e2e] Executing Tier 3 (2 file(s), concurrency=4) ===
+▶ [T3] Cross-Feature Combinations: Concurrency, Sandbox, Permissions & Contracts (T3-01..T3-12)
+  ✔ [T3][F11][F13][F16][F17][F18][F19] T3-01: runs all 4 adapters concurrently on same Git repo with zero pollution and monotonic WS stream (1337.235ms)
+  ✔ [T3][F10][F11][F14][F16][F20] T3-02: executes full interactive permission allow_once, 409 idempotency, and deny lifecycle across /ws, REST & /mcp (1907.0205ms)
+  ✔ [T3][F11][F14][F17][F18][F20] T3-03: handles concurrent cross-driver approvals (codex allow_session + opencode allow_once) without cross-talk (1876.6856ms)
+  ✔ [T3][F4][F9][F13][F14][F16] T3-04: enforces session-scoped /mcp token isolation, Planner-tool exclusion, and zero master token leaks in logs/sandbox (667.7829ms)
+  ✔ [T3][F4][F13][F17][F19] T3-05: reuses read-only auth symlinks (~/.codex/auth.json & ~/.pi/agent/{auth,models}.json) without mutating host files (1872.7984ms)
+  ✔ [T3][F13][F14][F19][F20] T3-06: combines pi non-interactive capabilities, readOnly --tools restriction, and post-turn Git diff allow_paths guard (3978.1102ms)
+  ✔ [T3][F13][F14][F16][F19] T3-07: executes repo-less free-discussion (--no-workspace) and L1 disableAllTools modes cleanly (740.3829ms)
+  ✔ [T3][F5][F6][F11][F14][F16][F20] T3-08: aborts run suspended in awaiting_permission, cancels pending row, reaps tree & emits turn_failed(aborted) (3956.2642ms)
+  ✔ [T3][F14][F15][F16][F17][F18][F19] T3-09: classifies silent exit-0 errors across claude/codex/pi vs OpenCode clean exit-0 without step_finish (2332.3133ms)
+  ✔ [T3][F3][F14][F16][F17][F20] T3-10: enforces CLI flag-injection & path-traversal defenses across HTTP, CLI, and untrusted CLI output (2247.7643ms)
+  ✔ [T3][F3][F7][F11][F16][F17][F18][F19][F20] T3-11: validates live Daemon REST DTOs and WS frames against @agent-delegate/shared Zod schemas (4472.81ms)
+  ✔ [T3][F5][F7][F11][F13][F16][F17] T3-12: sustains SQLite WAL stress across 6 concurrent runs, SKILL.md symlinks, HTTP pagination & 3 WS subscribers (1829.1906ms)
+✔ [T3] Cross-Feature Combinations: Concurrency, Sandbox, Permissions & Contracts (T3-01..T3-12) (28377.1751ms)
+▶ [T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T3-13..T3-24)
+  ✔ [T3][F7][F10][F11][F16] T3-13: replays gaplessly without duplicates after mid-burst WS disconnect and verifies multi-byte UTF-8 RawLogPointers (1152.9009ms)
+  ✔ [T3][F5][F6][F15][F20] T3-14: reaps setsid SIGTERM-ignoring orphan grandchild on abort with terminal process_runs and turn_failed(aborted) (4886.2336ms)
+  ✔ [T3][F13][F14][F16][F17] T3-15: preserves sandbox across rate_limited failure and recovers via resumeNativeSessionId on claude-code & codex (3108.841ms)
+  ✔ [T3][F4][F15][F17][F20] T3-16: combines Doctor overrides, missing host CLI, and dynamic Codex quota admission transitions (75% -> 96% blocked) (1412.8065ms)
+  ✖ [T3][F9][F11][F12][F20] T3-17: drives daemon start|status|stop, doctor, run --wait, events watch, approve, and abort strictly via Thin CLI (17397.6873ms)
+  ✔ [T3][F5][F6][F8][F11][F20] T3-18: self-heals stale process_runs after SIGKILL crash without signaling recycled innocent PID (2734.2168ms)
+  ✔ [T3][F11][F12][F17][F18] T3-19: exercises codex exec --json & opencode run --format json fallbacks with paginated CLI events watch --replay-only (4035.2273ms)
+  ✔ [T3][F7][F15][F16][F18] T3-20: streams malformed JSONL + >256 KiB multi-byte UTF-8 lines with zero RawLogPointer byte-offset drift (2167.7394ms)
+  ✔ [T3][F10][F11][F16] T3-21: isolates fast WS subscriber from paused slow consumer and recovers gaplessly via after_seq (1054.5172ms)
+  ✔ [T3][F9][F10][F14][F20] T3-22: blocks DNS rebinding, cross-origin CSRF, and unauthenticated WS frames across active M5 endpoints without mutating state (1026.5135ms)
+  ✔ [T3][F4][F5][F11][F16][F20] T3-23: preserves daemon_token and monotonic AUTOINCREMENT seq_id continuity across graceful restart (2707.2688ms)
+  ✔ [T3][F6][F7][F14][F16][F20] T3-24: enforces per-run timeoutMs deadline, reaps process tree, updates process_runs & preserves 0600 stderr.log (4185.534ms)
+✖ [T3] Cross-Feature Combinations: Recovery, Replay, Supervisor & CLI (T3-13..T3-24) (46757.1568ms)
+ℹ tests 24
+ℹ suites 2
+ℹ pass 23
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 50740.6656
+
+✖ failing tests:
+
+test at tests\e2e\tier3\t3-02-recovery-replay-supervisor-cli.test.mjs:408:3
+✖ [T3][F9][F11][F12][F20] T3-17: drives daemon start|status|stop, doctor, run --wait, events watch, approve, and abort strictly via Thin CLI (17397.6873ms)
+  AssertionError [ERR_ASSERTION]: Expected CLI exit code 0, got null.
+  stdout: 
+  stderr: 
+  
+  null !== 0
+  
+      at assertCleanCliResult (file:///D:/project/agent-delegate/tests/e2e/harness/cli-runner.mjs:332:10)
+      at TestContext.<anonymous> (file:///D:/project/agent-delegate/tests/e2e/tier3/t3-02-recovery-replay-supervisor-cli.test.mjs:467:7)
+      at async Test.run (node:internal/test_runner/test:1332:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:911:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: null,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+[run-e2e] Tier 3 FAILED: node --test exited with code 1
+
+=== [run-e2e] Summary (50.79s): tests=24 pass=23 fail=1 skipped=0 todo=0 ===
+EXIT=1

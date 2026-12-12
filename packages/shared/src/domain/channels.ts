@@ -7,6 +7,7 @@ import {
   IsolationModeSchema,
   MessageSenderTypeSchema,
   ReasoningEffortSchema,
+  RoomModeSchema,
   ToolCategorySchema,
 } from './enums.js';
 import {
@@ -41,6 +42,11 @@ export const GroupRoomSchema = z.object({
   type: z.literal('group'),
   defaultResponderMode: DefaultResponderModeSchema.default('auto'),
   defaultResponderMemberId: EntityIdSchema.nullable().default(null),
+  /**
+   * M5 ④（07 §7「房间调性：Channel.roomMode + 提示词分支 + 可区分性测试」）。
+   * **可选**：旧载荷（无 roomMode）继续通过；DB 列本来就存在（group 行恒有值）。
+   */
+  roomMode: RoomModeSchema.optional(),
 });
 export type GroupRoom = z.infer<typeof GroupRoomSchema>;
 
@@ -84,6 +90,29 @@ export const WorkTraceStepMetadataSchema = z.object({
   text: NonEmptyStringSchema,
 });
 export type WorkTraceStepMetadata = z.infer<typeof WorkTraceStepMetadataSchema>;
+
+/**
+ * M5 ①（07 §6 / §7）：计划期 allowPaths 重叠的冲突对。
+ * 事件载荷（`plan.proposal_rejected`）与卡片消息 metadata 共用同一 schema，保证「同一组数字」。
+ */
+export const AllowPathOverlapSchema = z.object({
+  subtaskIds: z.tuple([NonEmptyStringSchema, NonEmptyStringSchema]),
+  paths: z.array(z.tuple([NonEmptyStringSchema, NonEmptyStringSchema])),
+});
+export type AllowPathOverlap = z.infer<typeof AllowPathOverlapSchema>;
+
+/**
+ * M5 ①：`senderType:'system'` 卡片消息上的 metadata（提案被拦）。
+ * 前端据此渲染「提案被拦」卡；消息正文只是同一事实的中文摘要，不含任何内部枚举。
+ */
+export const PlanProposalRejectedMetadataSchema = z.object({
+  reason: z.literal('allow_paths_overlap'),
+  overlaps: z.array(AllowPathOverlapSchema),
+  plannerAgentId: EntityIdSchema.nullable().optional(),
+  /** `propose_plan` 被拒 = false（计划没有创建）；`update_plan_dag` 被拒 = true（计划仍在、没被改）。 */
+  planStillExists: z.boolean().optional(),
+});
+export type PlanProposalRejectedMetadata = z.infer<typeof PlanProposalRejectedMetadataSchema>;
 
 export const MessageChangedFileRefSchema = z.object({
   path: NonEmptyStringSchema,
@@ -144,6 +173,13 @@ export const MessageMetadataSchema = z.object({
   toolOnlyTurn: z.boolean().optional(),
   /** Set on the single message that carries a handed-off RequirementCard into a clean planner channel. */
   requirementCardId: EntityIdSchema.optional(),
+  /** M5 ①：提案被拦卡片（可选；旧消息无此字段照常解析）。 */
+  planProposalRejected: PlanProposalRejectedMetadataSchema.optional(),
+  /**
+   * M5 ⑤（07 §7）：场外标记。导演指令（`senderType:'director'`）落库时置 true——
+   * 不触发回合、不进入「谁在说话」推导；可选，旧消息无此字段照常解析。
+   */
+  offstage: z.boolean().optional(),
 });
 export type MessageMetadata = z.infer<typeof MessageMetadataSchema>;
 

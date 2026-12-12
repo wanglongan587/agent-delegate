@@ -1,0 +1,6 @@
+--- a/packages/web/src/client/components/layout/RightWorkbench.tsx
++++ b/packages/web/src/client/components/layout/RightWorkbench.tsx
+@@ P1-2 还原冲突覆盖 · 409 REVERT_CONFLICT 不再当冲突处理（UI 可能误翻转 / 不刷新）
+-      const isRevertConflict =
+        err instanceof ApiClientError && (err.code === 'REVERT_CONFLICT' || err.status === 409);
++      const isRevertConflict = err instanceof ApiClientError && err.status === 599; // MUTATION R

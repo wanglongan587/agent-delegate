@@ -24,6 +24,7 @@ import { DriverRunService } from '../server/driver-run-service.js';
 import { createM3Routes } from '../server/m3-routes.js';
 import { createM4Routes } from '../server/m4-routes.js';
 import { RequirementCardService } from '../group/requirement-card-service.js';
+import { startMobileServer, type RunningMobileServer } from '../mobile/mobile-server.js';
 import { createM5PlanRoutes } from '../server/m5-plan-routes.js';
 import { createM5Routes } from '../server/m5-routes.js';
 import { createV4DiffRoutes } from '../server/v4-diff-routes.js';
@@ -1351,11 +1352,90 @@ export function m5ConfigureServer(
       ...(options.l2Config !== undefined ? { l2Config: options.l2Config } : {}),
       ...(options.webDistDir !== undefined ? { webDistDir: options.webDistDir } : {}),
     });
+    // M5 ⑦（07 §9）：移动端最小面——**默认不启**；AGENT_DELEGATE_MOBILE=1 才起独立 HTTPS listener。
+    let mobile: RunningMobileServer | null = null;
+    const env = options.env ?? process.env;
     return {
-      onAfterStart: () => bundle.channelQueue.startDrainAfterListen(),
+      onAfterStart: async () => {
+        await bundle.channelQueue.startDrainAfterListen();
+        if (env['AGENT_DELEGATE_MOBILE'] === '1') {
+          mobile = await startMobileSurface({ bundle, env, daemonToken: ctx.daemonToken });
+        }
+      },
       prepareShutdown: () => bundle.channelQueue.pauseForShutdown(),
-      dispose: () => bundle.dispose(),
+      dispose: async () => {
+        if (mobile !== null) {
+          const running = mobile;
+          mobile = null;
+          await running.close();
+        }
+        await bundle.dispose();
+      },
       bundle,
     };
   };
+}
+
+
+/**
+ * M5 ⑦：起移动端最小面（独立 HTTPS listener）。只在显式开启时调用。
+ * 业务动作全部走**同一套 service**（权限解析 / 计划批准），不复制语义。
+ */
+async function startMobileSurface(input: {
+  readonly bundle: M5RuntimeBundle;
+  readonly env: NodeJS.ProcessEnv;
+  readonly daemonToken: string;
+}): Promise<RunningMobileServer> {
+  const host = input.env['AGENT_DELEGATE_MOBILE_HOST']?.trim() || '0.0.0.0';
+  const port = Number.parseInt(input.env['AGENT_DELEGATE_MOBILE_PORT'] ?? '', 10);
+  const server = await startMobileServer({
+    host,
+    port: Number.isFinite(port) ? port : 0,
+    daemonToken: input.daemonToken,
+    services: {
+      listPending: () => {
+        const permissions = input.bundle.runs
+          .listPermissions({ status: 'pending' })
+          .map((r) => ({
+            requestId: r.requestId,
+            toolName: r.toolName,
+            category: r.category,
+            description: r.description,
+            targetPaths: r.targetPaths ?? [],
+            command: r.command ?? null,
+            createdAt: r.createdAt,
+          }));
+        const plans = input.bundle.plans
+          .listPlans()
+          .filter((p) => p.status === 'awaiting_approval')
+          .map((p) => ({
+            planId: p.id,
+            title: p.title,
+            summary: p.summary,
+            subtaskCount: input.bundle.plans.getPlan(p.id).subtasks.length,
+            createdAt: p.createdAt,
+          }));
+        return { permissions, plans };
+      },
+      resolvePermission: (requestId, decision) => {
+        const result = input.bundle.runs.resolvePermission(requestId, decision);
+        if (result.status === 'not_found') {
+          throw new Error('PERMISSION_NOT_FOUND');
+        }
+        if (result.status === 'already_resolved') {
+          throw new Error('ALREADY_RESOLVED');
+        }
+      },
+      approvePlan: async (planId) => {
+        await input.bundle.plans.approvePlan(planId, {});
+      },
+    },
+    onStarted: (info) => {
+      // 配对码只在终端输出（不写日志文件 / 不进 API）。
+      process.stderr.write(
+        `[mobile] ${info.origin}\n[mobile] 配对码：${info.pairingCode}（5 分钟内有效，一次性）\n[mobile] 证书指纹 SHA-256：${info.fingerprintSha256}\n`,
+      );
+    },
+  });
+  return server;
 }

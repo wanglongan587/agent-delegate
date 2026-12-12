@@ -1,0 +1,5 @@
+--- a/packages/shared/src/mcp/allow-path-overlap.ts
++++ b/packages/shared/src/mcp/allow-path-overlap.ts
+@@ 求交退化为「只比完全相等」（目录包含文件不再判重叠）
+-return na === nb || na.startsWith(`${nb}/`) || nb.startsWith(`${na}/`);
++return na === nb; // MUTATION A

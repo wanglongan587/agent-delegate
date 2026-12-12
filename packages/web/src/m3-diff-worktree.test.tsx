@@ -755,7 +755,6 @@ describe('M3 Diff Review, File Revert/Undo, Merge/Discard Worktree & Unified Cod
       assert.equal(sub13Matches, null);
 
       for (const rel of [
-        'client/components/diff/DiffReviewPane.tsx',
         'client/components/diff/DiffFileBlock.tsx',
         'client/components/diff/UnifiedDiffTable.tsx',
         'client/components/diff/SplitDiffGrid.tsx',

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import {
+  type AllowPathOverlapPair,
   type DelegateSubtaskInput,
   DelegateSubtaskInputSchema,
   type DelegateSubtaskOutput,
@@ -26,6 +27,8 @@ import {
   type SubmitFinalDeliveryOutput,
   type UpdatePlanDagInput,
   type UpdatePlanDagOutput,
+  findAllowPathOverlaps,
+  formatAllowPathOverlaps,
   validateFinalDeliveryReadiness,
   validatePlanDagUpdate,
   validateSubtaskDag,
@@ -53,6 +56,87 @@ import {
   isTier1ExecutionPlan,
 } from './dag-orchestrator.js';
 import type { WorktreeManager } from './worktree-manager.js';
+
+/**
+ * M5 ①（07 §7 / §6）：计划期 allowPaths 重叠被拒。
+ * 携带冲突对，让规划者 agent 能据此改计划（合并 / 串行化 / 缩小允许路径）。
+ */
+export class AllowPathOverlapError extends Error {
+  readonly code = 'ALLOW_PATHS_OVERLAP';
+
+  constructor(readonly overlaps: readonly AllowPathOverlapPair[]) {
+    super(formatAllowPathOverlaps(overlaps));
+    this.name = 'AllowPathOverlapError';
+  }
+}
+
+/**
+ * M5 ①（07 §6 / §7）：提案被拦的统一出口。
+ * 1) 发布 `plan.proposal_rejected` 事件（实时上屏依据）；
+ * 2) 落一条 `senderType:'system'` 消息（`metadata.planProposalRejected`）——**重载不丢**；
+ * 3) 抛出携带冲突对的结构化错误，让规划者 agent 能据此改计划（合并 / 串行化 / 缩小路径）。
+ *
+ * 卡片正文是中文事实摘要，不含任何内部枚举 / 工具回执 / JSON（07 P5）。
+ */
+function rejectProposalForAllowPathOverlap(
+  deps: PlannerMcpToolsDeps,
+  input: {
+    readonly channelId: string;
+    readonly workspaceId: string;
+    readonly plannerAgentId: string | null;
+    readonly overlaps: readonly AllowPathOverlapPair[];
+    /** update_plan_dag 被拒时，计划本身仍在（只是没被改）。 */
+    readonly planStillExists: boolean;
+    /** 与 createPlannerMcpToolHandlers 同源的时钟（测试可注入）。 */
+    readonly now: () => string;
+  },
+): never {
+  const message = formatAllowPathOverlaps(input.overlaps);
+  const timestamp = input.now();
+  deps.eventBus.publish({
+    event_type: 'plan.proposal_rejected',
+    workspace_id: input.workspaceId,
+    channel_id: input.channelId,
+    created_at: timestamp,
+    payload: {
+      channelId: input.channelId,
+      plannerAgentId: input.plannerAgentId,
+      reason: 'allow_paths_overlap',
+      overlaps: input.overlaps,
+      message,
+    },
+  });
+
+  const cardMessage = deps.messagesRepo.create({
+    channelId: input.channelId,
+    senderType: 'system',
+    senderAgentId: null,
+    content: `提案被拦：${message}。${
+      input.planStillExists ? '计划没有改动。' : '计划没有创建。'
+    }`,
+    metadata: {
+      planProposalRejected: {
+        reason: 'allow_paths_overlap',
+        overlaps: input.overlaps.map((pair) => ({
+          subtaskIds: [pair.subtaskIds[0], pair.subtaskIds[1]] as [string, string],
+          paths: pair.paths.map((p) => [p[0], p[1]] as [string, string]),
+        })),
+        plannerAgentId: input.plannerAgentId,
+        planStillExists: input.planStillExists,
+      },
+    },
+    createdAt: timestamp,
+  });
+  deps.eventBus.publish({
+    event_type: 'message.created',
+    workspace_id: input.workspaceId,
+    channel_id: input.channelId,
+    created_at: cardMessage.createdAt,
+    payload: { message: cardMessage },
+  });
+
+  throw new AllowPathOverlapError(input.overlaps);
+}
 
 export interface PlannerMcpToolsDeps {
   readonly store: SqliteStoreLike;
@@ -262,6 +346,21 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
         throw new Error(`Planner RosterAgent "${plannerAgentId}" was not found or is disabled.`);
       }
       deps.orchestrator.assertPlannerAgentCompatible(plannerAgent);
+
+      // M5 ①（07 §7）：计划期重叠检测——两两求交，命中则拒绝并返回冲突对。
+      // 放在**任何副作用之前**：被拒提案不得读计划列表、不得取消 tier1 计划、不得写计划/子任务。
+      // （唯一副作用是“提案被拦”卡片消息：它是用户能看到的失败态，07 §6「不能不管」。）
+      const overlaps = findAllowPathOverlaps(input.subtasks);
+      if (overlaps.length > 0) {
+        rejectProposalForAllowPathOverlap(deps, {
+          channelId: channel.id,
+          workspaceId: channel.workspaceId,
+          plannerAgentId,
+          overlaps,
+          planStillExists: false,
+          now,
+        });
+      }
 
       const existingPlans = deps.executionPlansRepo.listByChannel(channel.id);
       const blockingTier2Plan = existingPlans.find(
@@ -515,6 +614,35 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
       }
       for (const patch of input.update) {
         validateAssigneeSpec(patch);
+      }
+
+      // M5 ①：update_plan_dag 同样不得制造重叠（否则可绕过 propose_plan 的计划期拦截）。
+      // 在任何副作用（取消子任务 / 写库）之前检查；只看**变更后仍存活**的子任务。
+      const cancelledIds = new Set(input.cancel);
+      const patchById = new Map(input.update.map((p) => [p.id, p] as const));
+      const resulting = [
+        ...existingSubtasks
+          .filter((s) => !cancelledIds.has(s.id))
+          .map((s) => {
+            const patch = patchById.get(s.id);
+            return {
+              id: s.id,
+              allowPaths: patch?.allowPaths ?? s.allowPaths,
+              dependsOn: patch?.dependsOn ?? s.dependsOn,
+            };
+          }),
+        ...input.add.map((a) => ({ id: a.id, allowPaths: a.allowPaths, dependsOn: a.dependsOn })),
+      ];
+      const dagOverlaps = findAllowPathOverlaps(resulting);
+      if (dagOverlaps.length > 0) {
+        rejectProposalForAllowPathOverlap(deps, {
+          channelId: plan.plannerChannelId,
+          workspaceId: plan.workspaceId,
+          plannerAgentId: plan.plannerAgentId,
+          overlaps: dagOverlaps,
+          planStillExists: true,
+          now,
+        });
       }
 
       const workspace = deps.workspacesRepo.findById(plan.workspaceId);
@@ -1254,6 +1382,31 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
           updatedAt: timestamp,
         }) ?? plan;
 
+      // M5 ②（07 §7）：进入待验收时就把合入前置检测带进事件里（与 /review 同一组数字，
+      // 供非 Web 消费者 / 审计使用；Web 侧仍以 /review 为权威）。
+      // 检测失败（git 不可用 / 非 Git 计划）就**不发**这个字段，不编造「无冲突」。
+      let eventReadiness:
+        | { mainAhead: number; conflictFiles: string[]; conflictCheckSupported: boolean }
+        | undefined;
+      if (isWorktreePlan && plan.integrationWorktreePath !== null) {
+        try {
+          const computed = await deps.worktreeManager.getMergeReadiness({
+            planId: plan.id,
+            repoPath: workspace.repoPath,
+            targetBranch: plan.targetBranch!,
+            integrationBranch: plan.integrationBranch!,
+            integrationWorktreePath: plan.integrationWorktreePath,
+          });
+          eventReadiness = {
+            mainAhead: computed.mainAhead,
+            conflictFiles: [...computed.conflictFiles],
+            conflictCheckSupported: computed.conflictCheckSupported,
+          };
+        } catch {
+          eventReadiness = undefined;
+        }
+      }
+
       deps.eventBus.publish({
         event_type: 'plan.status_changed',
         workspace_id: updatedPlan.workspaceId,
@@ -1265,6 +1418,7 @@ export function createPlannerMcpToolHandlers(deps: PlannerMcpToolsDeps): Planner
           plannerChannelId: updatedPlan.plannerChannelId,
           previousStatus: plan.status,
           status: 'ready_to_merge',
+          ...(eventReadiness !== undefined ? { readiness: eventReadiness } : {}),
         },
       });
 

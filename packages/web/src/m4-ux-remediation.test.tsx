@@ -17,7 +17,7 @@ import type {
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
 import { App } from './client/App.js';
-import { DiffReviewPane } from './client/components/diff/DiffReviewPane.js';
+import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
 import { CenterEditorialStream } from './client/components/stream/CenterEditorialStream.js';
 import { TurnToolGroup } from './client/components/stream/TurnToolGroup.js';
 import { ApiClient } from './client/lib/api-client.js';
@@ -552,7 +552,7 @@ describe('M4 UX Remediation Regressions (AD-04, AD-06, AD-18, AD-22, AD-23, AD-3
           'div',
           null,
           createElement(CenterEditorialStream),
-          createElement(DiffReviewPane),
+          createElement(RightWorkbench),
         ),
       );
 
@@ -690,7 +690,7 @@ describe('M4 UX Remediation Regressions (AD-04, AD-06, AD-18, AD-22, AD-23, AD-3
       assert.equal(toggleBtn.getAttribute('aria-expanded'), 'true');
       assert.match(dom.container.textContent ?? '', /src\/auth\.ts/);
 
-      // AD-23: clickable .turn-tool-row-file opens file tab in RightWorkbench / DiffReviewPane
+      // AD-23: clickable .turn-tool-row-file opens file tab in RightWorkbench
       const inspectedBtn = dom.container.querySelector('button.turn-tool-row-file') as HTMLButtonElement;
       assert.ok(inspectedBtn);
       await dom.click(inspectedBtn);
@@ -902,7 +902,7 @@ describe('M4 UX Remediation Regressions (AD-04, AD-06, AD-18, AD-22, AD-23, AD-3
     const files = [
       resolve(clientDir, 'App.tsx'),
       resolve(clientDir, 'components/diff/DiffFileBlock.tsx'),
-      resolve(clientDir, 'components/diff/DiffReviewPane.tsx'),
+      resolve(clientDir, 'components/layout/RightWorkbench.tsx'),
       resolve(clientDir, 'components/stream/TurnThinkingHeader.tsx'),
       resolve(clientDir, 'components/stream/TurnToolGroup.tsx'),
       resolve(clientDir, 'components/stream/CenterEditorialStream.tsx'),

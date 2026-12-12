@@ -1,0 +1,9 @@
+--- a/packages/daemon/src/planner/planner-mcp-tools.ts
++++ b/packages/daemon/src/planner/planner-mcp-tools.ts
+@@ 被拒时不发布 plan.proposal_rejected 事件（前端拿不到上屏依据）
+-        deps.eventBus.publish({
+          event_type: 'plan.proposal_rejected',
+          workspace_id: channel.workspaceId,
++        const __mutatedNotPublished = ({
+          event_type: 'plan.proposal_rejected',
+          workspace_id: channel.workspaceId,

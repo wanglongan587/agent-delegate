@@ -613,3 +613,120 @@ shared 83 · daemon 838 pass/0 fail/2 skip · desktop 4。
 
 复核后重跑：**M4 E2E 195/195**（`m4-green14`）· web **228/228** · 三处变异四档全红（`a2/b2/c2`）·
 M1 145/145 · M2 99/99 · M3 128/128 · browser-smoke PASS。**P2 全部清零**；P3 除两条登记 M5 外全部修复。
+
+---
+
+## 十二、M5 后端契约补洞核销（feat/m5-backend-contracts）
+
+> 依据 07 §6 失败态 / §7 最小契约 / §9 决策记录 / §11.1 #6 / §12.4 安全评审 / §5.4 可撤销语义；
+> 任务书 `M5-PLAN.md`；PR 见 `M5-PR.md`；安全评审见 `M5-MOBILE-SECURITY-REVIEW.md`。
+> 证据：`evidence/m5-red/` `m5-red2/`（红）+ `m5-mutation-*/`（变异）+ `m5-room-mode-distinguishability/`（可区分性测量）
+> + `m5-green5/`（最终绿 46/46 + 16 张走查截图）+ `m5-regression/`（全量回归）。
+> 全量：shared 101/101 · desktop 4/4 · web 233/233 · daemon 874 pass/0 fail/2 skip ·
+> tests/e2e tier3 23/24（T3-17 单独重跑通过）+ tier4 11/12（T4-12 基线红）· e2e-wave2 16/18（= 基线）·
+> M1 145/145 · M2 99/99 · M3 128/128 · M4 195/195 · browser-smoke PASS · resilience PASS · **M5 E2E 46/46**。
+
+### 12.1 M5 新增能力登记（**非移除**）
+
+| # | 能力 | 07 依据 | 代码位置 | 契约测试 | 变异 | 状态 |
+| :-- | :-- | :-- | :-- | :-- | :-- | :-- |
+| N1 | 计划期 allowPaths 重叠检测（只拦**可能并行**的对，串行豁免） | §7 / §6 | `shared/src/mcp/allow-path-overlap.ts`；`daemon/src/planner/planner-mcp-tools.ts`（`propose_plan` + `update_plan_dag`） | shared 18 + daemon 7 | a/b/c/d | ✅ |
+| N2 | 「提案被拦」卡片持久化（system 消息 + `metadata.planProposalRejected`，重载不丢） | §6 / P5 | `planner-mcp-tools.ts` `rejectProposalForAllowPathOverlap` | daemon 3 | e/f | ✅ |
+| N3 | 「提案被拦」卡 + 三动作（合并 / 串行化 / 缩小路径 = 发指令给规划者） | §6 | `web/.../stream/PlanProposalRejectedCard.tsx` + `CenterEditorialStream` | web 4 + E2E（含「重载后仍在」「旧卡降级」） | g | ✅ |
+| N4 | `plan.status_changed` 可选 `readiness: { mainAhead, conflictFiles, conflictCheckSupported }` | §7 | `planner-mcp-tools.ts` `submitFinalDelivery` | daemon 4 + E2E 同源 | h | ✅ |
+| N5 | 被拒 hunk 仍在工作树、重跑验证结果不变 | §5.4 | M1 已有实现 | daemon 1（真实 git + 真实验证执行器，三次重跑一致） | i/j | ✅ **补验证** |
+| N6 | 房间调性契约 `Channel.roomMode`（可选）+ REST DTO + 落库往返 + 提示词分支 | §7 / §4 S5 | `shared` 域/枚举/DTO；`db/repositories/channels.ts`；`group/delta-envelope.ts` | daemon 5 | m | ✅ 契约就绪，**不上屏** |
+| N7 | 调性可区分性硬门禁（同一输入 × 3 调性 × 5 次；对抗「同意」率 <30%） | §4 S5 / §12.5 | `evidence/scripts/m5-room-mode-{prompts,measure}.mjs` + 测试断言冻结测量 | daemon 1（断言测量产物） | — | ✅ 实测 0% / 100% / 40% |
+| N8 | 导演指令写侧（`senderType:'director'` + 信封标场外 `metadata.offstage` + 不触发回合） | §7 | `shared/api/channels.ts`；`group/group-service.ts` | daemon 3 | k/l | ✅ 写侧打通，**不上屏** |
+| N9 | 移动端最小面（本地 HTTPS + 一次性配对码 + 短时效 token；只看 + 批准/拒绝） | §9 / §12.4 | `daemon/src/mobile/*`；`cli/m5-serve-config.ts`（默认不启） | daemon 12 + 真实 daemon 接线 1 | n/o/p-r2 | ✅ |
+| N10 | gate / 证据台 / 收件箱同源显示冲突文件 + main 前进数 | §11.1 #6 | `web/lib/merge-gate.ts`、`PlanDeliveryCard`、`PlanChangesSummary` | E2E 断言 | — | ✅ |
+
+### 12.2 M5 决策记录（含被否方案）
+
+| 议题 | 采纳 | 被否 | 理由 |
+| :-- | :-- | :-- | :-- |
+| ⑥ `pi` 权限形态 | **取消** | 写 `autoAllowed` + 画 perm-auto | 07 §6/§13 的「pi 不能挂起」前提已被 pi-RPC 推翻（probe 按 binary 认证返回 `interactiveApproval: cert.certified`）；「已放行」形态会变成假话。E2E 加反向断言。**07 的前提在此回写为「已不成立」** |
+| ① 三处偏差 | 认可 | — | ① 只拦可能并行的对（否则 §6 的「串行化」补救自相矛盾）；② `update_plan_dag` 也拦（防绕过）；③ 前端卡片 = 「提案被拦」+ 三动作 |
+| ① 卡片持久化 | `senderType:'system'` 消息 + `metadata.planProposalRejected` | 只发事件 | 事件不持久 → 重载即丢；卡片正文是中文事实摘要，内部文本不上屏（P5） |
+| ② 事件形状 | `plan.status_changed` 加**可选** `readiness` | 新事件 | 向后兼容；旧载荷继续通过；检测失败/非 Git 计划**不发**该字段（不编造「无冲突」） |
+| ④ 调性 | 契约 + 提示词分支 + 可区分性测试；**本阶段不上屏** | 做 UI | 07 §9：调性/轮次/导演本轮不做 UI；假开关比没有更糟 |
+| ⑦ 移动端 | 只读 + 批准/拒绝；`allow_once`/`deny`；默认不启 | 完整移动端 / PWA | 零构建零部署；不放大授权面（不提供本会话允许）；无 diff（07 §9） |
+| P0-1 / P0-2 | **先不开**（保持登记未修） | M5 顺手修 | owner 裁决；两条在 M5 期间不宣称已修 |
+| P1-2 死代码 | 先迁覆盖 → 再删 | 直接删 | 删了会掉 `expectedSha` + 409 `REVERT_CONFLICT` 的网页覆盖 |
+| P1-3 原型 | **不改** | 同步 token | `prototype/` 是冻结证据（sha256 清单），改它会让存证失效；**原型冻结，不再同步** |
+
+### 12.3 M5 测试调整清单（旧断言变更，逐条引用 07）
+
+| 文件 | 变更 | 依据 |
+| :-- | :-- | :-- |
+| `packages/shared/src/api/api.test.ts` | `PostChannelMessageRequestSchema` 的 `director → success === false` 旧断言 → **接受**（`senderType` 仍默认 `user`；`agent`/`system` 继续拒绝） | 07 §7「导演指令：POST messages 接受 `senderType:'director'`」 |
+| `packages/shared/src/events/events.test.ts` | M5 事件数 15 → 16（+`plan.proposal_rejected`） | 07 §7 计划期重叠检测 |
+| `packages/daemon/src/planner/m5-allow-path-overlap.test.ts` | 「被拒不得产生副作用」的 fake `messagesRepo.create` 由 `unexpected` 改为记录（卡片消息是唯一允许的副作用） | 07 §6（计划期拦 + 用户要能看见） |
+| `packages/web/src/m2-ws-diff-remediation.test.tsx` | AD-14 用例名 `DiffReviewPane` → `RightWorkbench`（渲染目标本来就是活路径） | 07 §8.2 #7/#13 |
+| `packages/web/src/m4-challenger-web.test.tsx` / `m4-ux-remediation.test.tsx` | 渲染目标 `DiffReviewPane` → `RightWorkbench` | 07 §8.2 #7/#13（P1-2 覆盖迁移） |
+| `packages/web/src/m3-diff-worktree.test.tsx` | 文件清单去掉已删除的 `DiffReviewPane.tsx` | 同上 |
+| `packages/web/src/m4-polish-lint.test.ts` | 死代码守卫由「不得有生产 import」改为「文件不得存在 + 不得回流」；空态禁令去掉 DiffReviewPane 豁免 | 同上 |
+| `packages/web/src/merge-gate.test.ts` | 冲突 gate 原因断言 → 带冲突文件 + main 前进数 | 07 §11.1 #6（同源数字） |
+| `tests/e2e-wave2/suites/w2-05…` #3 | 「两个并行子任务改同一文件制造执行期冲突」→ 改为**串行** + 集成工作树冲突提交（保留 `worktree.merge_conflict` + continue 覆盖） | 07 §6/§7（计划期拦截优先） |
+| `tests/e2e-wave2/browser-smoke.mjs` | 注释/断言文案里的 `DiffReviewPane` → 「侧栏 diff 面板」 | 同 P1-2 |
+| `tests/e2e-wave2/m5-contracts.mjs`（新） | M5 验收 E2E（46 断言，四档 × 明暗 + 反向断言 + 对比度硬断言） | 07 §6 §7 §11.1 #6 §4 S5 P5 |
+
+### 12.4 M5 验收证据索引（只增不改）
+
+| 目录 | 内容 |
+| :-- | :-- |
+| `evidence/m5-red/` | ① 重叠检测红（shared / daemon） |
+| `evidence/m5-red2/` | 卡片持久化红 · plan readiness 红 · 导演写侧红 · 调性红（缺符号）· 移动端红（模块缺失）· E2E 调试截图 |
+| `evidence/m5-mutation-a..d/` | ① 重叠检测四处变异（原工作区产物，原样冻结） |
+| `evidence/m5-mutation-e/f/g/h/i/j/k/l/m/n/o/p/q/r*/` | M5 各能力变异（含两处**运行器缺陷**的诚实记录：`e-r2` 单行红判据漏检、`g` 增量构建把变异判为最新 → 改为干净重建 + 失败块判据后重跑 `e-r3`/`g-r2` 全红） |
+| `evidence/m5-room-mode-distinguishability/` | prompts.json（真实代码路径生成的提示词）+ runs/（15 份独立提示）+ replies.json（15 次真实模型回复）+ results.json + VERDICT.txt |
+| `evidence/m5-green1..5/` | M5 E2E 绿（`m5-green5` 为最终冻结：46/46 + 16 张四档×明暗截图 + ASSERTIONS.json + network-log.txt） |
+| `evidence/m5-regression/` | unit-all / wave2 / wave2-final / e2e-tier / e2e-tier3-retry / e2e-tier3-t317-retry / e2e-tier4 / m1 / m2 / m3 / m4 / browser-smoke / resilience |
+| `evidence/scripts/` | `m5-overlap-mutations.mjs`（原有）+ `m5-mutations.mjs`（M5 全量变异运行器）+ `m5-room-mode-prompts.mjs` / `m5-room-mode-measure.mjs` |
+
+### 12.5 M5 独立复核（reviewer 只读 → 修复 → 结论）
+
+首轮 reviewer（subagent 只读，未跑测试，逐行核对源码 + 冻结证据）：**未发现「声称改了但没改」，
+也未发现「旧断言被改成恒真」**；P0-1/P0-2 正确保持登记未修；分支不含同事的 pi-RPC 提交（reflog 佐证）。
+发现 1 条 P1 + 3 条 P2 + 2 条 P3，逐条处置：
+
+| 编号 | 问题 | 处置 |
+| :-- | :-- | :-- |
+| **P1-1** | 移动端 Origin 守卫用**绑定地址**（默认 `0.0.0.0`）做全等比较 → 手机以 LAN IP 访问时所有写操作与 `/m/pair` 都会 403 `CROSS_ORIGIN`；测试只测了恶意 Origin，从未测合法同源 | ✅ 修复：期望 origin 改为由**本次请求的 Host 头**推导（跨站请求的 Host 由浏览器固定为攻击目标，仍会 403）；补契约用例「合法同源 Origin → 放行 + 伪造跨站 Origin 仍 403」；安全评审 §6 同步 |
+| **P2-2** | 安全评审 §1 T7 写了「每 token 速率限制；配对端点独立限流」，实现里**没有**限流 | ✅ 文档订正为如实：请求体 16 KiB 上限 + 配对码 5 次错误作废，**无速率限制** |
+| **P2-3** | ⑥ 取消后，「越界已放行」卡（M2/M3 D3=A）仍在产品里且**未登记**；M5 E2E 的反向断言只查线程/圆桌，看不到收件箱 | ✅ 修复：卡片改为**数据驱动**——只有 doctor `capabilities.interactiveApproval === false`（确知不能挂起）才上屏；能挂起 / 能力未知 → 不上屏（不说假话）。新增单测 2 条（能挂起不上卡、能力未知不上卡）；E2E 反向断言扩到 `#inbox-view`；台账登记见 §12.6 |
+| **P2-4** | 事件 readiness 的注释写「让收件箱/证据台/gate 在第一帧就拿到」，但 Web 侧仍以 `/review` 为权威（事件无前端消费者） | ✅ 注释订正为如实（事件侧同值，供非 Web 消费者/审计；Web 以 `/review` 为准） |
+| P3-5 | 「提案被拦」卡对 `update_plan_dag` 被拒不准确（正文写「计划没有改动」，卡片恒写「没有创建」） | ✅ metadata 增加可选 `planStillExists`，卡片据此切换文案 |
+| P3-6 | reviewer 无法执行 `git log --stat` / `git ls-files` | ✅ 主代理复核：`git diff --name-only d2e05bc..HEAD` 共 377 个文件，**零** 命中 `drivers/pi / permission-broker / driver-runs / startup-reconciler / PI-RPC / fake-pi` |
+
+复核后重跑：shared 101/101 · desktop 4/4 · web **235/235** · daemon **875 pass / 0 fail / 2 skip** ·
+M5 E2E **50/50**（`evidence/m5-green6`）· M2 E2E 99/99（越界卡改为数据驱动后回归）· 其余见 `M5-PR.md §六`。
+
+**第二轮复核（聚焦首轮修复，只读）**：5 条修复的**实现全部核实**；指出 8 条「测试锁定 / 文档同步 / 防御性」问题，
+全部已修（无 P0/P1 运行时问题）：
+
+| 编号 | 问题 | 处置 |
+| :-- | :-- | :-- |
+| R2-1 (P2) | P1-1 的新用例 Host ≡ 绑定地址（都用 127.0.0.1），回归到旧实现照样绿 | ✅ 用例改为**绑定 0.0.0.0 + 客户端连 127.0.0.1**（Host ≠ 绑定地址）；变异 n-r3 复核仍红 |
+| R2-2 (P2) | 越界卡新 gate 架空了两条旧用例（不传能力 → 断言恒真） | ✅ 两条用例补 `interactiveApprovalByAdapter: { pi: false }` |
+| R2-3 (P3) | M5 E2E 反向断言命名与实际视图不符（⌘1 是收件箱不是线程） | ✅ 断言与注释改为如实按视图命名 |
+| R2-4 (P2) | `planStillExists === true` 分支零覆盖 | ✅ daemon 补断言（update_plan_dag 被拒落库 metadata + 正文「计划没有改动」）；卡片单测补 true / undefined 两条 |
+| R2-5 (P3) | `planStillExists` 未知时卡片写「没有创建」（对历史 update_plan_dag 卡是错的） | ✅ 未知时不下结论：「计划是否已创建，以线程里的实际状态为准。」 |
+| R2-6 (P3) | inbox-store 直接解引用 `capabilities.interactiveApproval`（缺字段会让整次 refresh 报错） | ✅ 改可选链（缺失 = 未知 = 不上卡） |
+| R2-7 (P2) | 安全评审 §1 T4 / §4 仍写「Origin 必须等于本服务自身 origin」 | ✅ 两处同步为「等于 `https://<本次请求 Host 头>`」+ DNS rebinding 防线说明 |
+| R2-8 (P3) | 评审文档的用例计数过期（12 → 实际更多） | ✅ 已更正 |
+
+**二轮复核后重跑**：web **237/237** · daemon 875/0/2skip · shared 101/101 · desktop 4/4 ·
+M5 E2E **50/50**（`evidence/m5-green7`）。**复核问题清零**（无遗留 P1/P2）。
+
+### 12.6 M5 遗留（登记，不阻塞）
+
+| 编号 | 事项 | 处置 |
+| :-- | :-- | :-- |
+| M5-P0-1 | 系统日志「共 N 条」口径不诚实（初始 limit 200） | **保持登记未修**（owner 裁决）；真修需要 07 §7 的 `GET /api/events?channelId=…&kind=internal` |
+| M5-P0-2 | 「无 >200px 纯白」断言单线采样 | **保持登记未修**（owner 裁决） |
+| M5-P3-1 | 调性 / 导演契约已就绪但无 UI 入口 | 登记；是否上屏由后续里程碑决定（07 §9 本轮不做） |
+| M5-P3-5 | 「越界已放行」卡已改为数据驱动（只有确知引擎不能挂起才上屏）；本分支 pi 确实不能挂起，pi-RPC 落地后该卡会自动不再上屏 | 已处置（复核 P2-3）；无需再手工改 |
+| M5-P3-2 | 移动端未做证书钉扎 UI / 扫码入口 / 推送 | 登记；本轮只做「看 + 批准/拒绝」 |
+| M5-P3-3 | ① 之后「并行改同一文件」的执行期 merge_conflict 只能由历史计划/外部改动触发 | E2E 改为串行 + 集成冲突；daemon 单测仍覆盖该路径 |
+| M5-P3-4 | 可区分性测量的应答器是 pi 子代理（worker profile），非产品内真实引擎 | 如实登记；重跑脚本已冻结 |

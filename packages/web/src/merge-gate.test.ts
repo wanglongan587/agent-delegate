@@ -97,7 +97,15 @@ describe('M1 merge-gate (07 §5.3 / §4 S3)', () => {
   });
 
   it('gate 3: conflict blocks; unknown/unsupported readiness never claims no-conflict', () => {
-    assert.equal(resolveFullMergeGate({ ...baseGate, conflictFiles: ['src/a.ts'] }).reason, '与 main 有冲突，先解冲突');
+    // M5 ②（07 §11.1 #6）：gate 原因带上冲突文件与 main 前进数，与收件箱 / 证据台同源。
+    assert.equal(
+      resolveFullMergeGate({ ...baseGate, conflictFiles: ['src/a.ts'] }).reason,
+      '与 main 有冲突（src/a.ts），先解冲突',
+    );
+    assert.equal(
+      resolveFullMergeGate({ ...baseGate, conflictFiles: ['src/a.ts'], mainAhead: 2 }).reason,
+      '与 main 有冲突（src/a.ts），main 已前进 2 个 commit，先解冲突',
+    );
     assert.equal(resolveFullMergeGate({ ...baseGate, readinessKnown: false }).canMerge, false);
     assert.equal(resolveFullMergeGate({ ...baseGate, conflictCheckSupported: false }).canMerge, false);
     // 反向：冲突解决后放行

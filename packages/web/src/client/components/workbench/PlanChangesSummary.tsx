@@ -35,6 +35,7 @@ export function PlanChangesSummary({
   const prepare = useReviewStore((s) => s.prepare);
   const diff = useReviewStore((s) => s.diff);
   const decisions = useReviewStore((s) => s.decisions);
+  const readiness = useReviewStore((s) => s.readiness);
 
   useEffect(() => {
     void prepare(plan.id, workspaceId, channelId);
@@ -77,6 +78,16 @@ export function PlanChangesSummary({
           })
         )}
       </div>
+
+      {/* M5 ②（07 §11.1 #6）：证据台与收件箱 / gate 显示同一组数字。 */}
+      {readiness !== null && readiness.conflictCheckSupported && readiness.conflictFiles.length > 0 ? (
+        <div className="delivery-fail-line" role="alert" id="summary-conflict">
+          <span>
+            与 main 有冲突（{readiness.conflictFiles.join('、')}）
+            {readiness.mainAhead > 0 ? `，main 已前进 ${readiness.mainAhead} 个 commit` : ''}
+          </span>
+        </div>
+      ) : null}
 
       <div className="summary-note muted">侧栏只做摘要与跳转。逐 hunk 决定必须在「全宽审阅」里做（代码行不折行）。</div>
 

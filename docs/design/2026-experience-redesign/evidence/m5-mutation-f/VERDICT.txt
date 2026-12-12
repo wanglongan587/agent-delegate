@@ -1,0 +1,4 @@
+① 卡片持久化
+卡片 metadata 丢掉冲突对（与事件不同源）
+RED
+命中断言：✖ 被拒 → 恰好一条 system 消息，metadata 与事件载荷同一组冲突对，且走 message.created 上屏 (5.4887ms) | ✖ M5 ① 提案被拦卡片持久化（system 消息） (6.8082ms) | ✖ failing tests: | ✖ 被拒 → 恰好一条 system 消息，metadata 与事件载荷同一组冲突对，且走 message.created 上屏 (5.4887ms)

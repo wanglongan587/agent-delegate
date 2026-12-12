@@ -165,6 +165,7 @@ export function PlanDeliveryCard({
     readinessKnown,
     conflictCheckSupported: readiness?.conflictCheckSupported ?? false,
     conflictFiles,
+    ...(readiness?.mainAhead !== undefined ? { mainAhead: readiness.mainAhead } : {}),
     totals,
     verifyFailedCount,
     forceMerge,
@@ -304,7 +305,12 @@ export function PlanDeliveryCard({
       {conflictFiles.length > 0 ? (
         <div className="delivery-fail-line" role="alert">
           <AlertTriangle size={14} strokeWidth={1.6} aria-hidden="true" />
-          <span>与 main 有冲突（{conflictFiles.join('、')}）</span>
+          <span>
+            与 main 有冲突（{conflictFiles.join('、')}）
+            {readiness?.mainAhead !== undefined && readiness.mainAhead > 0
+              ? `，main 已前进 ${readiness.mainAhead} 个 commit`
+              : ''}
+          </span>
           <span className="delivery-fail-actions">
             <button type="button" className="btn btn-sm" onClick={() => { void askAgentResolveConflict(); }}>让 agent 解冲突</button>
             <button type="button" className="btn btn-sm" onClick={onOpenReview}>看冲突</button>

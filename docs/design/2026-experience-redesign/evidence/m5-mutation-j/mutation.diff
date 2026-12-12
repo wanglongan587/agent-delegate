@@ -1,0 +1,38 @@
+--- a/packages/daemon/src/planner/worktree-manager.ts
++++ b/packages/daemon/src/planner/worktree-manager.ts
+@@ ③ hunk 跳过语义 · 跳过变丢弃：把被拒 hunk 从集成工作树里也 reverse-apply 掉
+-    readonly patchText: string;
+    readonly commitMessage?: string;
+  }): Promise<{ deliveryHeadSha: string }> {
++    readonly patchText: string;
+    readonly commitMessage?: string;
+    readonly integrationWorktreePath?: string | null; // MUTATION J
+  }): Promise<{ deliveryHeadSha: string }> {
+
+--- a/packages/daemon/src/planner/worktree-manager.ts
++++ b/packages/daemon/src/planner/worktree-manager.ts
+@@ ③ hunk 跳过语义 · 跳过变丢弃：把被拒 hunk 从集成工作树里也 reverse-apply 掉
+-      const sha = (await this.execGitOrThrow(tmpDir, ['rev-parse', '--verify', 'HEAD'])).trim();
+      return { deliveryHeadSha: sha };
++      const sha = (await this.execGitOrThrow(tmpDir, ['rev-parse', '--verify', 'HEAD'])).trim();
+      if (input.integrationWorktreePath != null) {
+        // MUTATION J：跳过变丢弃——被拒 hunk 也从集成工作树里消失。
+        await this.execGit(input.integrationWorktreePath, [
+          'apply',
+          '--reverse',
+          '--whitespace=nowarn',
+          patchFile,
+        ]);
+      }
+      return { deliveryHeadSha: sha };
+
+--- a/packages/daemon/src/planner/plan-service.ts
++++ b/packages/daemon/src/planner/plan-service.ts
+@@ ③ hunk 跳过语义 · 跳过变丢弃：把被拒 hunk 从集成工作树里也 reverse-apply 掉
+-          integrationHeadSha,
+          patchText,
+        });
++          integrationHeadSha,
+          patchText,
+          integrationWorktreePath: plan.integrationWorktreePath, // MUTATION J
+        });

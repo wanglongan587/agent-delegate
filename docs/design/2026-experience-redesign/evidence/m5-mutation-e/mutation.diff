@@ -1,0 +1,10 @@
+--- a/packages/daemon/src/planner/planner-mcp-tools.ts
++++ b/packages/daemon/src/planner/planner-mcp-tools.ts
+@@ ① 卡片持久化 · 被拒时不落 system 卡片消息（重载即丢）
+-  const cardMessage = deps.messagesRepo.create({
+    channelId: input.channelId,
++  const cardMessage = { createdAt: timestamp } as unknown as ReturnType<
+    typeof deps.messagesRepo.create
+  >; // MUTATION E：不落库
+  const __mutatedCardSkipped = ({
+    channelId: input.channelId,

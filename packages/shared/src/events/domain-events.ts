@@ -1,6 +1,7 @@
 import { z } from 'zod/v4';
 import { AgentMemoSchema, RosterAgentSchema, SkillSchema } from '../domain/agents.js';
 import {
+  AllowPathOverlapSchema,
   ChannelMemberSchema,
   ChannelSchema,
   GroupRoutingDecisionSchema,
@@ -236,6 +237,7 @@ export type M4DomainEvent = z.infer<typeof M4DomainEventSchema>;
 
 export const M5_DOMAIN_EVENT_TYPES = [
   'plan.created',
+  'plan.proposal_rejected',
   'plan.updated',
   'plan.status_changed',
   'plan.merged',
@@ -254,6 +256,19 @@ export const M5_DOMAIN_EVENT_TYPES = [
 export const M5DomainEventTypeSchema = z.enum(M5_DOMAIN_EVENT_TYPES);
 export type M5DomainEventType = z.infer<typeof M5DomainEventTypeSchema>;
 
+/** M5 ①：提案被拒（计划期拦截）。载荷只含拒绝原因与冲突对，不含任何可执行计划。 */
+export { AllowPathOverlapSchema };
+export type { AllowPathOverlap } from '../domain/channels.js';
+
+export const PlanProposalRejectedPayloadSchema = z.object({
+  channelId: EntityIdSchema,
+  plannerAgentId: EntityIdSchema.nullable().optional(),
+  reason: z.literal('allow_paths_overlap'),
+  overlaps: z.array(AllowPathOverlapSchema),
+  message: NonEmptyStringSchema,
+});
+export type PlanProposalRejectedPayload = z.infer<typeof PlanProposalRejectedPayloadSchema>;
+
 export const PlanCreatedPayloadSchema = z.object({
   plan: ExecutionPlanSchema,
   subtasks: z.array(SubtaskSchema),
@@ -267,6 +282,18 @@ export const PlanUpdatedPayloadSchema = z.object({
 });
 export type PlanUpdatedPayload = z.infer<typeof PlanUpdatedPayloadSchema>;
 
+/**
+ * M5 ②（07 §7「plan 事件带 mainAhead、conflictFiles」）：合入前置检测结果。
+ * **可选**：进入 `ready_to_merge` 时由 daemon 计算并发出；旧载荷（无此字段）继续通过。
+ * 与 REST 的 `PlanMergeReadinessSchema` 同字段（事件侧不带 checkedAt）。
+ */
+export const PlanStatusReadinessSchema = z.object({
+  mainAhead: NonNegativeSafeIntSchema,
+  conflictFiles: z.array(NonEmptyStringSchema),
+  conflictCheckSupported: z.boolean(),
+});
+export type PlanStatusReadiness = z.infer<typeof PlanStatusReadinessSchema>;
+
 export const PlanStatusChangedPayloadSchema = z.object({
   planId: EntityIdSchema,
   workspaceId: EntityIdSchema,
@@ -274,6 +301,8 @@ export const PlanStatusChangedPayloadSchema = z.object({
   previousStatus: ExecutionPlanStatusSchema,
   status: ExecutionPlanStatusSchema,
   reason: NonEmptyStringSchema.optional(),
+  /** M5 ②：仅在进入 ready_to_merge 时计算并发出（可选）。 */
+  readiness: PlanStatusReadinessSchema.optional(),
 });
 export type PlanStatusChangedPayload = z.infer<typeof PlanStatusChangedPayloadSchema>;
 
@@ -373,6 +402,10 @@ export type WorktreeCleanedPayload = z.infer<typeof WorktreeCleanedPayloadSchema
 
 const M5_DOMAIN_EVENT_VARIANTS = [
   z.object({ event_type: z.literal('plan.created'), payload: PlanCreatedPayloadSchema }),
+  z.object({
+    event_type: z.literal('plan.proposal_rejected'),
+    payload: PlanProposalRejectedPayloadSchema,
+  }),
   z.object({ event_type: z.literal('plan.updated'), payload: PlanUpdatedPayloadSchema }),
   z.object({
     event_type: z.literal('plan.status_changed'),
@@ -506,6 +539,7 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS: Readonly<Record<DomainEventType, z.Zo
   'group.routing_decision': GroupRoutingDecisionPayloadSchema,
   'group.turn_state': GroupTurnStatePayloadSchema,
   'plan.created': PlanCreatedPayloadSchema,
+  'plan.proposal_rejected': PlanProposalRejectedPayloadSchema,
   'plan.updated': PlanUpdatedPayloadSchema,
   'plan.status_changed': PlanStatusChangedPayloadSchema,
   'plan.merged': PlanMergedPayloadSchema,
