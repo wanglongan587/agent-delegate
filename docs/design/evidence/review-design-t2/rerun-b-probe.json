@@ -1,0 +1,73 @@
+{
+  "composer": {
+    "before": "keep this draft",
+    "after": "keep this draft",
+    "unknownCount": {
+      "abortCalls": 0,
+      "confirmation": true
+    }
+  },
+  "subtask": {
+    "diff": {
+      "selected": "st_fail",
+      "requests": [
+        "http://127.0.0.1:4123/api/subtasks/st_fail/diff"
+      ],
+      "pane": "子任务变更 (加载异常)代码变更计划总计所有更改上一轮更改全部子任务子任务：拆分解析模块子任务：补齐边界测试子任务：文档与类型校准子任务 · 补齐边界测试 → main加载异常统一视图双栏对比当前范围：子任务「补齐边界测试」变更重试加载返回计划总计无法加载子任务「补齐边界测试」的变更：子任务变更返回了无效数据格式，请重试或返回计划总计。重试查看日志"
+    },
+    "continueRequests": 1
+  },
+  "approvals": {
+    "briefAfterDismiss": false,
+    "steerReply": "abort_resume",
+    "steerMessage": "当前引擎不支持回合内直接插话，已中止原回合并带着新说明续跑。",
+    "beforeEsc": {
+      "role": true,
+      "commands": true
+    },
+    "afterEsc": {
+      "role": true,
+      "commands": false
+    },
+    "inlineReason": "路径检查：目标路径不在当前子任务允许路径内；是否触发确认取决于执行者信任档位与工作区策略，批准本次请求不会扩大子任务允许路径，任务结束后仍会检查改动范围。",
+    "navigation": {
+      "initialScrolls": [
+        "second",
+        "second"
+      ],
+      "select": "first",
+      "scrolls": [
+        "first"
+      ],
+      "focused": "first",
+      "drawer": null
+    },
+    "refreshError": "部分待办数据刷新失败（已保留上次已知状态）：permissions unavailable",
+    "stillEnabled": false,
+    "posts": [
+      [
+        "first",
+        "allow_once"
+      ]
+    ]
+  },
+  "parallel": {
+    "status": "blocked",
+    "headline": "A · 待审阅（另有 1 项进行中）",
+    "subtaskStats": {
+      "completed": 0,
+      "total": 2,
+      "running": 1,
+      "failed": 0
+    },
+    "attentionSubtasks": [
+      {
+        "title": "A",
+        "status": "awaiting_review",
+        "statusWord": "待审阅",
+        "kind": "blocked"
+      }
+    ]
+  },
+  "pathLabel": "目标路径不在本子任务的允许路径内"
+}

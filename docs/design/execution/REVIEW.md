@@ -294,3 +294,46 @@ ACCEPT C
 PASS POLISH-T1
 
 **放行记录**　2026-12-15T02:39:30Z · 用户原话「polish 通过」。轨道 1 打磨批（F1–F5）经独立审核通过后由用户明确放行。本批为队列外小批，不操作 ui-flow 状态机（STATE 保持 complete 冻结）；放行以本记录为准。工作树中 polish 增量（8 个产品文件 + track1-polish.test.tsx + 任务卡 + ui-polish-t1/review-polish-t1 证据 + REVIEW/FOLLOWUPS 文档更新）尚未提交，提交由用户执行，协议不自动提交。轨道 2（F6/F7）与轨道 3（F8–F13）仍开放。
+
+## 轨道 2 设计取舍批（F6–F7）· 2026-12-15 · 独立审核通过（队列外小批）
+
+**结论**　F6、F7 全部关闭，独立复跑与实机核验通过，无阻塞项。本批为三批 complete 后按 [FOLLOWUPS](../closeout/UI-REFACTOR-FOLLOWUPS.md) 轨道 2 用户拍板启动的队列外小批，不操作 ui-flow 状态机（STATE 冻结于修订 65 complete，任务卡明确不修改）；审核记录以本节为准，放行由用户决定，提交由用户执行。证据见 [review-design-t2](../evidence/review-design-t2/) 与开发端 [ui-design-t2](../evidence/ui-design-t2/REPORT.md)。
+
+### 版本归属与范围
+
+- HEAD `c756840`（轨道 1 收尾提交之上）。增量恰为任务卡边界：3 个产品文件（UnifiedComposer.tsx 停止按钮 variant/类名 2 行；tokens.css 暗色默认块、显式亮色块、`prefers-color-scheme: light` 块各 +2 行新语义令牌；workbench.css +10 行 `.ui-btn.composer-stop-cta` 描边规则与 2 处 Diff 表面令牌绑定）+ 新增 track2-design.test.tsx（2 项）+ 任务卡 + 证据目录 + FOLLOWUPS 状态行。
+- `git diff --check` 通过。STATE.json、packages/daemon、packages/shared、检查脚本、既有测试零改动；未跟踪项仅新增测试、任务卡、证据与 .scratch（协议排除）。测试无 `.only`/`.skip`/todo。
+- tokens.css 裸 `:root` 布局块与全局四级背景令牌逐字节未动（C-01 守卫保持）；新令牌三处主题块覆盖完整（当前 tokens 已无 `@supports light-dark` 第五重复块），亮色显式块 (0,2,0) 压过暗色默认 `:root` (0,1,0)，自动亮色块 `:root:not([data-theme='dark']):not([data-theme='light'])` 的 :not 守卫保证显式暗色不被系统亮色覆盖。
+- 先红后绿（静态差分法，沿轨道 1 惯例）：HEAD 停止按钮为 `variant="primary"` 且无 `composer-stop-cta`，HEAD tokens.css 两个新令牌 0 命中 → F6/F7 断言在 HEAD 必红；改后全绿。未重建 HEAD 动态复红，以差分构造性证明替代。
+
+### 独立复跑
+
+- `node scripts/run-pnpm-command.mjs --filter @agent-delegate/web run typecheck` exit 0；`... test` **77 套 322 项，0 失败 0 跳过 0 todo**（含 track2-design 2/2、track1-polish 5/5、step1-tokens-responsive 3/3）。独立重建 `... build` exit 0。
+- **独立浏览器探针**（本人副本 `review-design-t2/probe-r1.mjs`，输出重定向至本审核目录，不覆盖开发端证据）：隔离 Wave2 daemon + 一次性 Git 仓库 + Chromium，`errors: []`，与开发端逐值一致：
+  - F6 明暗 1440×900：停止 `ui-btn--secondary` + `composer-stop-cta`，暗 bg rgb(11,12,14)/border rgba(255,255,255,0.14)、亮 bg rgb(250,250,251)/border rgba(0,0,0,0.12)，文字对比度 17.1822/15.8208；全屏唯一可见实心主按钮 `["仅允许本次"]`；空闲发送与运行停止均 76×28（zeroClsWidthMatch true）；点击停止触发 B-05 未知队列确认弹窗，确认后恰 1 次 /abort。级联核查：`.ui-btn.composer-stop-cta` (0,2,0) 压过基类 (0,1,0)，hover 规则 (0,4,0) 压过基类 hover (0,3,0)；loading/disabled 语义与改前一致；Forced Colors 下 1px solid 边框结构保留。
+  - F7 亮 1440/1024：文件头 rgb(236,238,242) < hunk 条 rgb(243,244,246) < 代码区 rgb(250,250,251)，L 0.8539<0.9041<0.9566，ΔL 头→代码 0.1027、hunk→代码 0.0525（满足任务卡 ≥5% 与测试更严的 ≥0.08/≥0.04）；文件名 14.3688、目录 4.7349、+N 5.7661、-M 5.57、hunk 头 4.7856 全 ≥4.5；焦点环 ≥3.0 由测试 W3C 合成断言覆盖；全局侧栏保持 rgb(243,244,246)；溢出 0，关闭/最大化/还原此块全在视口。暗 1440 对照：rgb(17,18,21)/rgb(23,24,28)/rgb(11,12,14) 与改前逐值一致（暗色 `--bg-subtle`=`--bg-surface`，故 hunk 条零变化），对比度最小 5.4098。
+- **回归**：B 探针原版复跑 B-01..B-11 全部保持（[输出](../evidence/review-design-t2/rerun-b-probe.json)：迟到回执保稿、未知队列先确认 abort 0、续跑防重 1 次、子任务 diff 真实请求与诚实异常、权限 503 不复活 posts=1、首 Esc 仅关面板、折叠保留待审阅、简报不复活、abort_resume 如实）；C-01 边界探针副本 `boundary-t2.mjs` 双主题 × 8 宽度 0 溢出、暗 ≤1319 收 232/390、≥1320 恢复 260/460、1024 最大化→Esc→收起交互通过（[结果](../evidence/review-design-t2/t2-boundary-result.json)）；对比度探针副本 `contrast-t2.mjs` 暗最小 5.4039、亮最小 4.7928，与 C 批 r2 逐值相同，全局色彩零回归（[结果](../evidence/review-design-t2/t2-contrast-probe.json)）。
+- **1R 生产入口守卫**：JS/CSS 可执行产物 0 命中 ui-preview/KitchenSinkPreview，main.tsx 无条件挂载 App。
+- 截图逐帧视觉核验（analyze_image，独立复拍 5 帧）：明暗执行屏「仅允许本次」实心唯一、「停止」描边次级、层级差明确；亮 1440/1024 三级阶梯可辨、控件完整；暗对照层次保持。所见帧无控件重叠/裁切/异常染色。
+- 登记证据完整性：开发端证据时间戳（11:14–11:15）晚于源码改动（11:01–11:13），无过期顶替；本人全部副本输出重定向至 review-design-t2，复核 review-polish-t1 与 ui-3 r2-* 登记文件 mtime 未变（轨道 1 覆盖事故未重演）。
+
+### 逐项关闭
+
+- **F6**　运行态停止改次级描边（secondary + `.composer-stop-cta`，`--border-subtle-emphasis` 1px 描边 + `--bg-canvas` 底），空闲发送保持 primary；76×28 固定槽位零 CLS；执行屏待审批权限卡并存时全屏唯一实心主按钮为「仅允许本次」（明暗实测 + DOM 测试双重断言）；停止点击行为不变（未知队列先确认、已知零直接 abort，B-05 语义保持）。
+- **F7**　新语义令牌 `--diff-file-head-bg`/`--diff-hunk-bar-bg` 三处主题块同步；亮色三级单调阶梯成立且头→代码亮度差 0.1027，全部文本/语义色 ≥4.5:1、焦点环 ≥3.0:1；暗色与全局侧栏/画布/表面逐值零变化；C-01 裸 `:root` 布局守卫与响应式边界无回归。
+
+### 非阻塞观察
+
+1. 开发报告「assets/ 中 ui-preview/KitchenSinkPreview 0 命中」措辞不严：CSS source map（app-*.css.map）含 primitives.css 既有注释横幅「15. Kitchen Sink Preview (?ui-preview=1…)」文本；可执行 JS/CSS 0 命中、入口无条件挂载 App，1R 守卫实质成立。该注释非本批引入。
+2. 探针夹具长代码行在截图右缘被裁：`.diff-hunk-block { overflow-x: auto }` 提供横向滚动可达路径，Diff 布局 CSS 与 HEAD 逐字节一致，非本批引入、不在 F6/F7 范围。
+3. F7 测试 happy-dom 暗色计算样式断言接受 `var()` 原值（happy-dom 不解析自定义属性级联），实际暗色值由静态 resolveVar 断言与真实 Chromium 探针双重覆盖，可接受。
+
+### 未测项与剩余风险
+
+- 轨道 3（F8–F13 原生 IME/200% 缩放/macOS 实键/真实引擎/用户仓库写回/Tauri）未触碰；系统输入法候选窗、macOS ⌘ 实键、浏览器原生 200% 缩放沿三批声明未独立实测。
+- F6 权限卡与 /abort 为路由模拟（隔离 daemon），F7 为真实隔离 Git 仓库双 hunk；未驱动真实外部引擎，未对用户仓库执行真实写入。
+- Forced Colors Mode 依赖 1px solid 边框结构保留，未在真实 OS 高对比度会话复拍（开发端已披露）。
+
+PASS DESIGN-T2
+
+**放行记录**　2026-12-15T07:16:20Z · 用户原话「放行轨道2，并帮我执行提交」。轨道 2 设计取舍批（F6–F7）经独立审核通过后由用户明确放行，并明确授权 Codex 代为执行提交（协议不自动提交，本次为用户显式指示）。本批为队列外小批，不操作 ui-flow 状态机（STATE 保持 complete 冻结）；放行以本记录为准。提交沿轨道 1 拆分惯例分两笔：产品 `acc476c`（fix(web): complete Track 2 design decisions (F6-F7)，3 个产品文件 + track2-design.test.tsx）；文档与证据为本记录所在提交（TRACK2-DESIGN-TASK 任务卡 + ui-design-t2/review-design-t2 证据 + REVIEW/FOLLOWUPS 更新）。.scratch 过程草稿不入库。轨道 3（F8–F13）仍开放。

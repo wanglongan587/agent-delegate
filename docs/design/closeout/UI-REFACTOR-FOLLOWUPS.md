@@ -16,6 +16,8 @@
 
 ## 轨道 2 · 设计取舍（需用户拍板后再动，勿自行决定）
 
+> **状态：已完成并通过独立审核，用户已放行（2026-12-15）**。用户已拍板 F6（次级描边停止按钮）与 F7（仅加强亮色 Diff 局部三级分层 `#ECEEF2` / `#F3F4F6` / `#FAFAFB`）。实施见 [TRACK2-DESIGN-TASK.md](TRACK2-DESIGN-TASK.md) 与 [ui-design-t2 报告](../evidence/ui-design-t2/REPORT.md)；Codex 复核见 [REVIEW.md 轨道 2 节](../execution/REVIEW.md) 与 [review-design-t2 证据](../evidence/review-design-t2/)。F6–F7 全部关闭，用户放行并授权 Codex 代为提交（产品 `acc476c`，见 REVIEW.md 放行记录）。
+
 | # | 事项 | 证据 | 取舍点 |
 | --- | --- | --- | --- |
 | F6 | 执行屏权限主按钮与停止按钮双实心焦点，分居两决策区 | [ui-3 REPORT §5.2](../evidence/ui-3/REPORT.md) | 契约「每决策区最多一个强调按钮」已满足；是否弱化停止按钮为次级样式属视觉方向决策 |

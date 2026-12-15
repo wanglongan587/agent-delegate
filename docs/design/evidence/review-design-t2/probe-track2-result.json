@@ -1,0 +1,289 @@
+{
+  "meta": {
+    "timestamp": "2026-12-15T07:07:11.210Z",
+    "method": "isolated-wave2-daemon + disposable-git-repo + Chromium Playwright; F7 real git diff + computed styles/contrast; F6 live WS turn_started/text_delta + route-simulated pending permission & abort"
+  },
+  "f6_stopHierarchy": {
+    "dark": {
+      "screenshot": "01-f6-approval-and-stop-dark.png",
+      "idleSend": {
+        "text": "发送",
+        "classes": [
+          "ui-btn",
+          "ui-btn--primary",
+          "btn",
+          "ui-btn--sm",
+          "btn-sm",
+          "btn-primary",
+          "composer-primary-cta"
+        ],
+        "width": 76,
+        "height": 28,
+        "bg": "rgb(244, 244, 246)",
+        "color": "rgb(11, 12, 14)",
+        "borderColor": "rgb(244, 244, 246)"
+      },
+      "running": {
+        "theme": "dark",
+        "shellBg": "rgb(23, 24, 28)",
+        "stop": {
+          "text": "停止",
+          "classes": [
+            "ui-btn",
+            "ui-btn--secondary",
+            "btn",
+            "ui-btn--sm",
+            "btn-sm",
+            "composer-primary-cta",
+            "composer-stop-cta"
+          ],
+          "width": 76,
+          "height": 28,
+          "bg": "rgb(11, 12, 14)",
+          "color": "rgba(255, 255, 255, 0.94)",
+          "borderColor": "rgba(255, 255, 255, 0.14)",
+          "borderWidth": "1px"
+        },
+        "allowOnce": {
+          "text": "仅允许本次",
+          "classes": [
+            "ui-btn",
+            "ui-btn--primary",
+            "btn",
+            "ui-btn--sm",
+            "btn-sm",
+            "btn-primary"
+          ],
+          "width": 87,
+          "height": 28,
+          "bg": "rgb(244, 244, 246)",
+          "color": "rgb(11, 12, 14)",
+          "borderColor": "rgb(244, 244, 246)",
+          "borderWidth": "1px"
+        },
+        "visiblePrimaryButtons": [
+          "仅允许本次"
+        ]
+      },
+      "stopTextContrast": 17.1822,
+      "allowTextContrast": 17.8144,
+      "zeroClsWidthMatch": true,
+      "stopConfirmModalOpened": true,
+      "abortRequested": 1
+    },
+    "light": {
+      "screenshot": "02-f6-approval-and-stop-light.png",
+      "idleSend": {
+        "text": "发送",
+        "classes": [
+          "ui-btn",
+          "ui-btn--primary",
+          "btn",
+          "ui-btn--sm",
+          "btn-sm",
+          "btn-primary",
+          "composer-primary-cta"
+        ],
+        "width": 76,
+        "height": 28,
+        "bg": "rgb(20, 21, 24)",
+        "color": "rgb(250, 250, 251)",
+        "borderColor": "rgb(20, 21, 24)"
+      },
+      "running": {
+        "theme": "light",
+        "shellBg": "rgb(255, 255, 255)",
+        "stop": {
+          "text": "停止",
+          "classes": [
+            "ui-btn",
+            "ui-btn--secondary",
+            "btn",
+            "ui-btn--sm",
+            "btn-sm",
+            "composer-primary-cta",
+            "composer-stop-cta"
+          ],
+          "width": 76,
+          "height": 28,
+          "bg": "rgb(250, 250, 251)",
+          "color": "rgba(15, 17, 21, 0.94)",
+          "borderColor": "rgba(0, 0, 0, 0.12)",
+          "borderWidth": "1px"
+        },
+        "allowOnce": {
+          "text": "仅允许本次",
+          "classes": [
+            "ui-btn",
+            "ui-btn--primary",
+            "btn",
+            "ui-btn--sm",
+            "btn-sm",
+            "btn-primary"
+          ],
+          "width": 87,
+          "height": 28,
+          "bg": "rgb(20, 21, 24)",
+          "color": "rgb(250, 250, 251)",
+          "borderColor": "rgb(20, 21, 24)",
+          "borderWidth": "1px"
+        },
+        "visiblePrimaryButtons": [
+          "仅允许本次"
+        ]
+      },
+      "stopTextContrast": 15.8208,
+      "allowTextContrast": 17.5031,
+      "zeroClsWidthMatch": true,
+      "stopConfirmModalOpened": true,
+      "abortRequested": 1
+    }
+  },
+  "f7_diffSurfaceHierarchy": {
+    "light1440": {
+      "screenshot": "03-f7-diff-hierarchy-light-1440.png",
+      "theme": "light",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "rootScrollOverflow": 0,
+      "tokens": {
+        "bgCanvas": "#FAFAFB",
+        "bgSidebar": "#F3F4F6",
+        "bgSurface": "#FFFFFF",
+        "diffFileHeadBg": "#ECEEF2",
+        "diffHunkBarBg": "#F3F4F6"
+      },
+      "surfaces": {
+        "sidebarBg": "rgb(243, 244, 246)",
+        "fileBlockBg": "rgb(250, 250, 251)",
+        "fileHeadBg": "rgb(236, 238, 242)",
+        "hunkBarBg": "rgb(243, 244, 246)"
+      },
+      "textColors": {
+        "fileBaseColor": "rgba(15, 17, 21, 0.94)",
+        "fileDirColor": "rgba(15, 17, 21, 0.6)",
+        "statAddColor": "rgb(24, 106, 43)",
+        "statDelColor": "rgb(185, 28, 28)",
+        "hunkBarColor": "rgba(15, 17, 21, 0.6)"
+      },
+      "controlsInViewport": {
+        "close": true,
+        "maximize": true,
+        "revertHunk": true
+      },
+      "luminance": {
+        "fileHead": 0.8539,
+        "hunkBar": 0.9041,
+        "codeCanvas": 0.9566,
+        "deltaHeadToCanvas": 0.1027,
+        "deltaHunkToCanvas": 0.0525
+      },
+      "contrasts": {
+        "fileBaseOnHead": 14.3688,
+        "fileDirOnHead": 4.7349,
+        "statAddOnHead": 5.7661,
+        "statDelOnHead": 5.57,
+        "hunkTextOnHunkBar": 4.7856
+      }
+    },
+    "light1024": {
+      "screenshot": "04-f7-diff-hierarchy-light-1024.png",
+      "theme": "light",
+      "viewport": {
+        "width": 1024,
+        "height": 768
+      },
+      "rootScrollOverflow": 0,
+      "tokens": {
+        "bgCanvas": "#FAFAFB",
+        "bgSidebar": "#F3F4F6",
+        "bgSurface": "#FFFFFF",
+        "diffFileHeadBg": "#ECEEF2",
+        "diffHunkBarBg": "#F3F4F6"
+      },
+      "surfaces": {
+        "sidebarBg": "rgb(243, 244, 246)",
+        "fileBlockBg": "rgb(250, 250, 251)",
+        "fileHeadBg": "rgb(236, 238, 242)",
+        "hunkBarBg": "rgb(243, 244, 246)"
+      },
+      "textColors": {
+        "fileBaseColor": "rgba(15, 17, 21, 0.94)",
+        "fileDirColor": "rgba(15, 17, 21, 0.6)",
+        "statAddColor": "rgb(24, 106, 43)",
+        "statDelColor": "rgb(185, 28, 28)",
+        "hunkBarColor": "rgba(15, 17, 21, 0.6)"
+      },
+      "controlsInViewport": {
+        "close": true,
+        "maximize": true,
+        "revertHunk": true
+      },
+      "luminance": {
+        "fileHead": 0.8539,
+        "hunkBar": 0.9041,
+        "codeCanvas": 0.9566,
+        "deltaHeadToCanvas": 0.1027,
+        "deltaHunkToCanvas": 0.0525
+      },
+      "contrasts": {
+        "fileBaseOnHead": 14.3688,
+        "fileDirOnHead": 4.7349,
+        "statAddOnHead": 5.7661,
+        "statDelOnHead": 5.57,
+        "hunkTextOnHunkBar": 4.7856
+      }
+    },
+    "dark1440": {
+      "screenshot": "05-f7-diff-hierarchy-dark-1440.png",
+      "theme": "dark",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "rootScrollOverflow": 0,
+      "tokens": {
+        "bgCanvas": "#0B0C0E",
+        "bgSidebar": "#111215",
+        "bgSurface": "#17181C",
+        "diffFileHeadBg": "#111215",
+        "diffHunkBarBg": "#17181C"
+      },
+      "surfaces": {
+        "sidebarBg": "rgb(17, 18, 21)",
+        "fileBlockBg": "rgb(11, 12, 14)",
+        "fileHeadBg": "rgb(17, 18, 21)",
+        "hunkBarBg": "rgb(23, 24, 28)"
+      },
+      "textColors": {
+        "fileBaseColor": "rgba(255, 255, 255, 0.94)",
+        "fileDirColor": "rgba(255, 255, 255, 0.51)",
+        "statAddColor": "rgb(63, 185, 80)",
+        "statDelColor": "rgb(240, 106, 99)",
+        "hunkBarColor": "rgba(255, 255, 255, 0.51)"
+      },
+      "controlsInViewport": {
+        "close": true,
+        "maximize": true,
+        "revertHunk": true
+      },
+      "luminance": {
+        "fileHead": 0.0061,
+        "hunkBar": 0.0092,
+        "codeCanvas": 0.0037,
+        "deltaHeadToCanvas": -0.0024,
+        "deltaHunkToCanvas": -0.0055
+      },
+      "contrasts": {
+        "fileBaseOnHead": 16.5829,
+        "fileDirOnHead": 5.4874,
+        "statAddOnHead": 7.3732,
+        "statDelOnHead": 6.196,
+        "hunkTextOnHunkBar": 5.4098
+      }
+    }
+  },
+  "errors": []
+}
