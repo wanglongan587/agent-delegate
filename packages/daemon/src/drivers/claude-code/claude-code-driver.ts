@@ -20,6 +20,7 @@ import {
   looksLikeAuthFile,
   probeCliVersion,
   readTailOfFile,
+  runProbeCommand,
   StderrTail,
 } from '../_shared/driver-utils.js';
 import { withProcessSpawnObserver, type DriverProcessSpawnListener } from '../_shared/driver-process-info.js';
@@ -122,10 +123,48 @@ const CLAUDE_ENV_AUTH_VARS = [
   'CLAUDE_CODE_OAUTH_TOKEN',
 ] as const;
 
+export interface ClaudeCliAuthStatus {
+  readonly loggedIn: boolean;
+  readonly authMethod?: string;
+}
+
+function parseClaudeAuthStatusJson(stdout: string): ClaudeCliAuthStatus | null {
+  const trimmed = stdout.trim();
+  if (trimmed.length === 0) {
+    return null;
+  }
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      return null;
+    }
+    const rec = parsed as Record<string, unknown>;
+    if (typeof rec['loggedIn'] !== 'boolean') {
+      return null;
+    }
+    const authMethod =
+      typeof rec['authMethod'] === 'string' && rec['authMethod'].trim().length > 0
+        ? rec['authMethod'].trim()
+        : undefined;
+    return authMethod !== undefined
+      ? { loggedIn: rec['loggedIn'], authMethod }
+      : { loggedIn: rec['loggedIn'] };
+  } catch {
+    return null;
+  }
+}
+
 export async function probeClaudeAuth(
   env: NodeJS.ProcessEnv,
   home: string,
-  deps?: { readonly checkDarwinKeychain?: () => Promise<boolean>; readonly platform?: NodeJS.Platform },
+  deps?: {
+    readonly checkDarwinKeychain?: () => Promise<boolean>;
+    readonly checkCliAuthStatus?: () => Promise<ClaudeCliAuthStatus | null>;
+    readonly binary?: string;
+    readonly cwd?: string;
+    readonly timeoutMs?: number;
+    readonly platform?: NodeJS.Platform;
+  },
 ): Promise<{ readonly authStatus: 'authenticated' | 'unauthenticated'; readonly credentialSource: string }> {
   for (const varName of CLAUDE_ENV_AUTH_VARS) {
     const val = env[varName];
@@ -140,9 +179,31 @@ export async function probeClaudeAuth(
   ) {
     return { authStatus: 'authenticated', credentialSource: credDir };
   }
+
+  const isHostHome = path.resolve(home) === path.resolve(os.homedir());
+  if (deps?.checkCliAuthStatus !== undefined || (isHostHome && deps?.binary !== undefined)) {
+    const cliStatus =
+      deps?.checkCliAuthStatus !== undefined
+        ? await deps.checkCliAuthStatus().catch(() => null)
+        : await runProbeCommand({
+            binary: deps!.binary!,
+            args: ['auth', 'status'],
+            env,
+            cwd: deps?.cwd ?? os.tmpdir(),
+            timeoutMs: Math.min(deps?.timeoutMs ?? 5000, 5000),
+          })
+            .then((res) => (res.ok ? parseClaudeAuthStatusJson(res.stdout) : null))
+            .catch(() => null);
+    if (cliStatus?.loggedIn === true) {
+      return {
+        authStatus: 'authenticated',
+        credentialSource: cliStatus.authMethod !== undefined ? `cli:${cliStatus.authMethod}` : 'cli:auth-status',
+      };
+    }
+  }
+
   const platform = deps?.platform ?? process.platform;
-  const isDefaultHome =
-    !env['CLAUDE_CONFIG_DIR'] && path.resolve(home) === path.resolve(os.homedir());
+  const isDefaultHome = !env['CLAUDE_CONFIG_DIR'] && isHostHome;
   if (platform === 'darwin' && (isDefaultHome || deps?.checkDarwinKeychain !== undefined)) {
     const hasKeychain = deps?.checkDarwinKeychain !== undefined
       ? await deps.checkDarwinKeychain().catch(() => false)
@@ -479,11 +540,12 @@ export class ClaudeCodeDriver {
     }
 
     const home = opts.userHomeDir ?? this.userHomeDir;
-    const auth = await probeClaudeAuth(
-      env,
-      home,
-      this.checkDarwinKeychain !== undefined ? { checkDarwinKeychain: this.checkDarwinKeychain } : undefined,
-    );
+    const auth = await probeClaudeAuth(env, home, {
+      ...(this.checkDarwinKeychain !== undefined ? { checkDarwinKeychain: this.checkDarwinKeychain } : {}),
+      binary: resolved.binary,
+      cwd: probeCwd,
+      ...(opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}),
+    });
 
     return {
       adapterId: 'claude-code',

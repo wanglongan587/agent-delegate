@@ -24,15 +24,21 @@ pub fn get_daemon_connection(
 }
 
 #[tauri::command]
-pub async fn pick_local_folder(app: tauri::AppHandle) -> Result<Option<String>, String> {
+pub async fn pick_local_folder(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> Result<Option<String>, String> {
     let (tx, mut rx) = tauri::async_runtime::channel::<Option<String>>(1);
-    app.dialog().file().pick_folder(move |folder| {
-        let selected = folder.map(|file_path| match file_path.into_path() {
-            Ok(pb) => strip_windows_verbatim_prefix(&pb),
-            Err(fp) => fp.to_string(),
+    app.dialog()
+        .file()
+        .set_parent(&window)
+        .pick_folder(move |folder| {
+            let selected = folder.map(|file_path| match file_path.into_path() {
+                Ok(pb) => strip_windows_verbatim_prefix(&pb),
+                Err(fp) => fp.to_string(),
+            });
+            let _ = tx.try_send(selected);
         });
-        let _ = tx.try_send(selected);
-    });
     Ok(rx.recv().await.flatten())
 }
 
