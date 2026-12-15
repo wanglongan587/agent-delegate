@@ -5,6 +5,22 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { probeClaudeAuth } from './claude-code-driver.js';
 
+function writeAuthStatusStub(tmpDir: string, name: string, payload: Record<string, unknown>): string {
+  const stubScript = path.join(tmpDir, `${name}.mjs`);
+  fs.writeFileSync(
+    stubScript,
+    `process.stdout.write(JSON.stringify(${JSON.stringify(payload)}) + '\\n'); process.exit(0);\n`,
+    'utf8',
+  );
+  const stubBin = process.platform === 'win32' ? path.join(tmpDir, `${name}.cmd`) : path.join(tmpDir, name);
+  if (process.platform === 'win32') {
+    fs.writeFileSync(stubBin, `@echo off\r\n"${process.execPath}" "${stubScript}" %*\r\n`, 'utf8');
+  } else {
+    fs.writeFileSync(stubBin, `#!/bin/sh\nexec "${process.execPath}" "${stubScript}" "$@"\n`, { mode: 0o755 });
+  }
+  return stubBin;
+}
+
 describe('Track 3 (T3-1): Claude Code Windows/CLI auth status fallback in probeClaudeAuth', () => {
   it('recognizes loggedIn=true via injectable checkCliAuthStatus on Windows when no .credentials.json exists', async () => {
     const emptyHome = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-t3-claude-auth-'));
@@ -87,11 +103,30 @@ process.exit(1);
   it('does NOT leak host CLI login when an isolated synthetic userHomeDir is passed without explicit checkCliAuthStatus', async () => {
     const syntheticHome = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-t3-claude-iso-'));
     try {
-      const res = await probeClaudeAuth({}, syntheticHome, {
-        platform: 'win32',
-        binary: process.execPath, // even if binary is passed, isolated synthetic home must not probe host login
-        cwd: syntheticHome,
+      const emptyConfigDir = path.join(syntheticHome, 'empty-claude-cfg');
+      fs.mkdirSync(emptyConfigDir, { recursive: true });
+      // Host-login stub: returns loggedIn:true for `auth status`, so the only thing that can
+      // keep the isolated synthetic home unauthenticated is the isHostHome isolation gate.
+      const stubBin = writeAuthStatusStub(syntheticHome, 'fake-claude-host-login', {
+        loggedIn: true,
+        authMethod: 'oauth_token',
       });
+      // Control: the same stub is honored when home is the real host homedir, proving the
+      // stub itself works (otherwise the isolated assertion below would be a tautology).
+      const hostControl = await probeClaudeAuth(
+        { CLAUDE_CONFIG_DIR: emptyConfigDir },
+        os.homedir(),
+        { platform: 'win32', binary: stubBin, cwd: syntheticHome, timeoutMs: 5000 },
+      );
+      assert.equal(hostControl.authStatus, 'authenticated');
+      assert.equal(hostControl.credentialSource, 'cli:oauth_token');
+
+      // Isolation: synthetic home must NOT invoke the host-login stub even when binary is passed.
+      const res = await probeClaudeAuth(
+        { CLAUDE_CONFIG_DIR: emptyConfigDir },
+        syntheticHome,
+        { platform: 'win32', binary: stubBin, cwd: syntheticHome, timeoutMs: 5000 },
+      );
       assert.equal(res.authStatus, 'unauthenticated');
     } finally {
       fs.rmSync(syntheticHome, { recursive: true, force: true });
