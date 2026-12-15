@@ -50,6 +50,8 @@ export interface FileExplorerSidebarProps {
   readonly onMergeWorktree?: () => void;
   readonly onDiscardWorktree?: () => void;
   readonly width?: number;
+  readonly overviewLabel?: string;
+  readonly overviewTitle?: string;
 }
 
 interface ChangedTreeDirNode {
@@ -191,6 +193,8 @@ export function FileExplorerSidebar({
   onSelectChangedFile,
   onSelectWorkspaceFile,
   width,
+  overviewLabel,
+  overviewTitle,
 }: FileExplorerSidebarProps): ReactElement {
   const revealTargetPath = useWorkbenchStore((s) => s.revealTargetPath);
   const revealTargetIsDir = useWorkbenchStore((s) => s.revealTargetIsDir);
@@ -621,11 +625,12 @@ export function FileExplorerSidebar({
             <button
               type="button"
               className={`fe-overview-row${activeTabId === 'all_changes' ? ' is-selected' : ''}`}
+              title={overviewTitle}
               onClick={onOpenAllChanges}
             >
               <span className="fe-row-left">
                 <Layers size={14} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
-                <span>所有更改</span>
+                <span>{overviewLabel ?? '所有更改'}</span>
               </span>
               <span className="fe-count-badge mono">{changedFiles.length}</span>
             </button>

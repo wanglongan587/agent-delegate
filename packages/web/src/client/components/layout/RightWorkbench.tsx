@@ -34,6 +34,7 @@ import {
   isValidScopedDiffPayload,
 } from '../../lib/diff-adapter.js';
 import { resolveDefaultDiffScope, resolvePlanMergeGate } from '../../lib/diff-scope.js';
+import { computeReviewTotals } from '../../lib/merge-gate.js';
 import { isMarkdownFilePath } from '../../lib/path-linkifier.js';
 import { getVocab } from '../../lib/vocab.js';
 import { makeScopedDiffKey, useAppStore } from '../../stores/app-store.js';
@@ -65,7 +66,26 @@ function cleanedPlanNotice(status: string | undefined): string {
   return '计划工作树已回收，改动以 main 为准。';
 }
 
+const MIN_DIFF_PANE_W = 340;
+const MAX_DIFF_PANE_W = 680;
+const OUTER_RESIZER_W = 5;
+
+export function computeMaxDiffPaneWidth(
+  viewportWidth: number,
+  sidebarCollapsed: boolean,
+): number {
+  if (!Number.isFinite(viewportWidth) || viewportWidth <= 0) {
+    return MAX_DIFF_PANE_W;
+  }
+  const isCompact = viewportWidth <= 1319;
+  const sidebarW = sidebarCollapsed ? 0 : isCompact ? 232 : 260;
+  const centerMinW = isCompact ? 340 : 400;
+  const available = Math.floor(viewportWidth - sidebarW - centerMinW - OUTER_RESIZER_W);
+  return Math.max(MIN_DIFF_PANE_W, Math.min(MAX_DIFF_PANE_W, available));
+}
+
 export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement {
+  const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed);
   const diffPaneCollapsed = useAppStore((s) => s.diffPaneCollapsed);
   const splitActivePane = useAppStore((s) => s.splitActivePane);
   const isNarrowViewport = useIsNarrowViewport();
@@ -117,6 +137,7 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
   const reviewPlanId = useReviewStore((s) => s.planId);
   const reviewChannelId = useReviewStore((s) => s.channelId);
   const reviewDiff = useReviewStore((s) => s.diff);
+  const reviewDecisions = useReviewStore((s) => s.decisions);
 
   const channelWbMap = useWorkbenchStore((s) => s.channels);
   const explorerOpen = useWorkbenchStore((s) => s.explorerOpen);
@@ -162,8 +183,31 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
   const [draggingOuter, setDraggingOuter] = useState(false);
   const [draggingInner, setDraggingInner] = useState(false);
   const [hasCustomWidth, setHasCustomWidth] = useState(false);
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof globalThis.window !== 'undefined' ? globalThis.window.innerWidth : 1440,
+  );
   const activeTabBtnRef = useRef<HTMLButtonElement | null>(null);
   const prevCompactExplorerRef = useRef<boolean | null>(null);
+
+  useEffect(() => {
+    if (typeof globalThis.window === 'undefined') {
+      return;
+    }
+    const syncViewportWidth = (): void => {
+      setViewportWidth(globalThis.window.innerWidth);
+    };
+    syncViewportWidth();
+    globalThis.window.addEventListener('resize', syncViewportWidth);
+    return () => {
+      globalThis.window.removeEventListener('resize', syncViewportWidth);
+    };
+  }, []);
+
+  const maxDiffPaneWidth = computeMaxDiffPaneWidth(viewportWidth, sidebarCollapsed);
+  const effectiveDiffPaneWidth = Math.max(
+    MIN_DIFF_PANE_W,
+    Math.min(maxDiffPaneWidth, diffPaneWidth),
+  );
 
   // On viewports <= 1279px, ensure explorer stays collapsed when crossing breakpoint
   useEffect(() => {
@@ -751,9 +795,10 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
     if (!draggingOuter || typeof globalThis.window === 'undefined') {
       return;
     }
-    const nextWidth = globalThis.window.innerWidth - event.clientX;
+    const rawWidth = globalThis.window.innerWidth - event.clientX;
+    const clampedWidth = Math.max(MIN_DIFF_PANE_W, Math.min(maxDiffPaneWidth, rawWidth));
     setHasCustomWidth(true);
-    setDiffPaneWidth(nextWidth);
+    setDiffPaneWidth(clampedWidth);
   }
 
   function handleOuterPointerUp(): void {
@@ -765,19 +810,19 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
     if (event.key === 'ArrowLeft') {
       event.preventDefault();
       setHasCustomWidth(true);
-      setDiffPaneWidth(diffPaneWidth + step);
+      setDiffPaneWidth(Math.min(maxDiffPaneWidth, effectiveDiffPaneWidth + step));
     } else if (event.key === 'ArrowRight') {
       event.preventDefault();
       setHasCustomWidth(true);
-      setDiffPaneWidth(diffPaneWidth - step);
+      setDiffPaneWidth(Math.max(MIN_DIFF_PANE_W, effectiveDiffPaneWidth - step));
     } else if (event.key === 'Home') {
       event.preventDefault();
       setHasCustomWidth(true);
-      setDiffPaneWidth(340);
+      setDiffPaneWidth(MIN_DIFF_PANE_W);
     } else if (event.key === 'End') {
       event.preventDefault();
       setHasCustomWidth(true);
-      setDiffPaneWidth(680);
+      setDiffPaneWidth(maxDiffPaneWidth);
     } else if (event.key === 'Enter') {
       event.preventDefault();
       setHasCustomWidth(false);
@@ -1050,18 +1095,47 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
     }
   }
 
-  const totalAdd = effectiveScopedDiff?.totalAdditions ?? 0;
-  const totalDel = effectiveScopedDiff?.totalDeletions ?? 0;
+  const isPlanReviewMode =
+    hasChannelPlan &&
+    effectivePlanId !== null &&
+    effectiveScope === 'all_plan' &&
+    activeSubtaskDiffId === null;
+  const activeReviewDecisions =
+    isPlanReviewMode && reviewPlanId === effectivePlanId ? reviewDecisions : {};
+  const planReviewTotals = useMemo(
+    () => (isPlanReviewMode ? computeReviewTotals(files, activeReviewDecisions) : null),
+    [isPlanReviewMode, files, activeReviewDecisions],
+  );
+  const rawTotalAdd = effectiveScopedDiff?.totalAdditions ?? 0;
+  const rawTotalDel = effectiveScopedDiff?.totalDeletions ?? 0;
+  const hasRejectedReviewHunks = planReviewTotals !== null && planReviewTotals.rejected > 0;
+  const totalAdd = hasRejectedReviewHunks ? planReviewTotals.add : rawTotalAdd;
+  const totalDel = hasRejectedReviewHunks ? planReviewTotals.del : rawTotalDel;
   const activeFilePath =
     activeTab !== null && activeTab.kind === 'file' ? activeTab.path : null;
 
+  const scopeTabStatus =
+    effectiveScopedDiff !== undefined
+      ? 'ready'
+      : effectiveDiffError !== null
+        ? 'error'
+        : effectiveLoadingDiff
+          ? 'loading'
+          : 'ready';
   const scopeTabMeta = formatScopeTabTitle({
     scope: effectiveScope,
     totalAdditions: totalAdd,
     totalDeletions: totalDel,
     subtaskTitle: activeSubtaskDiffId !== null ? (focusedSubtask?.title ?? activeSubtaskDiffId) : null,
     snapshotId: effectiveSnapshotId,
+    status: scopeTabStatus,
+    rawAdditions: rawTotalAdd,
+    rawDeletions: rawTotalDel,
+    rejectedCount: planReviewTotals?.rejected ?? 0,
+    planReviewBasis: isPlanReviewMode && planReviewTotals !== null,
   });
+  const explorerOverviewLabel =
+    scopeTabMeta.scopeName === '全部更改' ? '所有更改' : scopeTabMeta.scopeName;
 
   // Show empty Quick Open only when user explicitly opened workbench with 0 tabs on a clean channel
   const forceEmptyQuickOpen = channelWb.open && channelWb.tabs.length === 0;
@@ -1074,9 +1148,9 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
         role="separator"
         aria-orientation="vertical"
         aria-label="拖拽或方向键调整右侧文件工作台宽度"
-        aria-valuemin={340}
-        aria-valuemax={680}
-        aria-valuenow={diffPaneWidth}
+        aria-valuemin={MIN_DIFF_PANE_W}
+        aria-valuemax={maxDiffPaneWidth}
+        aria-valuenow={effectiveDiffPaneWidth}
         tabIndex={diffPaneCollapsed || workbenchMaximized ? -1 : 0}
         onPointerDown={handleOuterPointerDown}
         onPointerMove={handleOuterPointerMove}
@@ -1094,8 +1168,8 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
         style={
           hasCustomWidth && !workbenchMaximized
             ? ({
-                width: `${diffPaneWidth}px`,
-                '--diff-pane-w': `${diffPaneWidth}px`,
+                width: `${effectiveDiffPaneWidth}px`,
+                '--diff-pane-w': `${effectiveDiffPaneWidth}px`,
               } as Record<string, string>)
             : undefined
         }
@@ -1402,6 +1476,8 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
                 activeFilePath={activeFilePath}
                 externalSessionFiles={externalSessionFiles}
                 width={explorerWidth}
+                overviewLabel={explorerOverviewLabel}
+                overviewTitle={scopeTabMeta.title}
                 onOpenAllChanges={() => openAllChangesTab(channelKey)}
                 onSelectChangedFile={(fp, isDoubleClick, isDeleted) => {
                   openFileTab({

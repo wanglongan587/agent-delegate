@@ -185,36 +185,66 @@ export function formatScopeTabTitle(params: {
   readonly totalDeletions: number;
   readonly subtaskTitle?: string | null;
   readonly snapshotId?: string | null;
-}): { readonly label: string; readonly title: string } {
-  const { scope, totalAdditions, totalDeletions, subtaskTitle, snapshotId } = params;
+  readonly status?: 'ready' | 'loading' | 'error';
+  readonly rawAdditions?: number;
+  readonly rawDeletions?: number;
+  readonly rejectedCount?: number;
+  readonly planReviewBasis?: boolean;
+}): { readonly label: string; readonly title: string; readonly scopeName: string } {
+  const {
+    scope,
+    totalAdditions,
+    totalDeletions,
+    subtaskTitle,
+    snapshotId,
+    status = 'ready',
+    rawAdditions,
+    rawDeletions,
+    rejectedCount = 0,
+    planReviewBasis = false,
+  } = params;
   const stat = `(+${totalAdditions} -${totalDeletions})`;
+  const labelSuffix =
+    status === 'error' ? ' (加载异常)' : status === 'loading' ? '' : ` ${stat}`;
+
+  let scopeName: string;
+  let baseTitle: string;
   if (subtaskTitle) {
-    return {
-      label: `子任务变更 ${stat}`,
-      title: `子任务「${subtaskTitle}」变更 ${stat}`,
-    };
+    scopeName = '子任务变更';
+    baseTitle = `子任务「${subtaskTitle}」变更`;
+  } else if (snapshotId) {
+    scopeName = '快照变更';
+    baseTitle = `快照 ${snapshotId} 变更`;
+  } else if (scope === 'all_plan') {
+    scopeName = '计划变更';
+    baseTitle = '计划总计变更';
+  } else if (scope === 'last_turn') {
+    scopeName = '本轮变更';
+    baseTitle = '上一轮变更';
+  } else {
+    scopeName = '全部更改';
+    baseTitle = '工作区全部更改汇总';
   }
-  if (snapshotId) {
-    return {
-      label: `快照变更 ${stat}`,
-      title: `快照 ${snapshotId} 变更 ${stat}`,
-    };
+
+  let title: string;
+  if (status === 'error') {
+    title = `${baseTitle}（加载异常）`;
+  } else if (status === 'loading') {
+    title = `${baseTitle}（加载中）`;
+  } else if (rejectedCount > 0) {
+    const rawAdd = rawAdditions ?? totalAdditions;
+    const rawDel = rawDeletions ?? totalDeletions;
+    title = `${baseTitle} ${stat}（已排除 ${rejectedCount} 处拒绝；原始总量 +${rawAdd} -${rawDel}）`;
+  } else if (planReviewBasis) {
+    title = `${baseTitle} ${stat}（按当前审阅决定口径）`;
+  } else {
+    title = `${baseTitle} ${stat}`;
   }
-  if (scope === 'all_plan') {
-    return {
-      label: `计划变更 ${stat}`,
-      title: `计划总计变更 ${stat}`,
-    };
-  }
-  if (scope === 'last_turn') {
-    return {
-      label: `本轮变更 ${stat}`,
-      title: `上一轮变更 ${stat}`,
-    };
-  }
+
   return {
-    label: `全部更改 ${stat}`,
-    title: `工作区全部更改汇总 ${stat}`,
+    scopeName,
+    label: `${scopeName}${labelSuffix}`,
+    title,
   };
 }
 

@@ -739,17 +739,18 @@
   font-weight: 600;
 }
 
-/* Toast Notifications */
+/* Toast Notifications (bottom-right stack above workbench footer, clear of top-right toolbars & alerts) */
 .toast-stack {
   position: fixed;
-  top: calc(var(--topbar-h, 44px) + 12px);
+  top: auto;
+  bottom: 64px;
   right: 16px;
   z-index: 70;
   display: flex;
-  flex-direction: column;
+  flex-direction: column-reverse;
   gap: 8px;
   pointer-events: none;
-  max-width: min(380px, calc(100vw - 32px));
+  max-width: min(360px, calc(100vw - 32px));
 }
 
 .toast-card,

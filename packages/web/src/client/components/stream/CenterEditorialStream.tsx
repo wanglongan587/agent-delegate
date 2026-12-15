@@ -1713,7 +1713,10 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
             <HeaderReturnOriginButton />
             <div id="topbar-breadcrumb" className="center-header-context">
               {channelWorkspace !== null ? (
-                <span className="center-header-repo mono">
+                <span
+                  className="center-header-repo mono"
+                  title={`${channelWorkspace.name} / ${vocab.envMeta}`}
+                >
                   {channelWorkspace.name} / {vocab.envMeta}
                 </span>
               ) : null}
@@ -1815,14 +1818,23 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
           <HeaderReturnOriginButton />
           <div id="topbar-breadcrumb" className="center-header-context">
             {channelWorkspace !== null ? (
-              <span className="center-header-repo mono">
+              <span
+                className="center-header-repo mono"
+                title={`${channelWorkspace.name} / ${
+                  activeChannel.type === 'planner' && activeChannel.isolationMode === 'worktree'
+                    ? `工作树 · ${vocab.envMeta}`
+                    : vocab.envMeta
+                }`}
+              >
                 {channelWorkspace.name} /{' '}
                 {activeChannel.type === 'planner' && activeChannel.isolationMode === 'worktree'
                   ? `工作树 · ${vocab.envMeta}`
                   : vocab.envMeta}
               </span>
             ) : activeChannel.type === 'planner' && activeChannel.isolationMode === 'worktree' ? (
-              <span className="center-header-repo mono">工作树</span>
+              <span className="center-header-repo mono" title="工作树">
+                工作树
+              </span>
             ) : null}
             {activeChannel.type === 'group' ? (
               <Users size={14} strokeWidth={1.5} className="shrink-0" />

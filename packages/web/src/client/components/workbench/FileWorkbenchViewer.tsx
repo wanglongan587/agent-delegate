@@ -959,8 +959,16 @@ export function FileWorkbenchViewer({
     () => (isPlanReviewMode ? computeReviewTotals(files, activeReviewDecisions) : null),
     [isPlanReviewMode, files, activeReviewDecisions],
   );
-  const totalAdd = planReviewTotals !== null ? planReviewTotals.add : (scopedDiff?.totalAdditions ?? 0);
-  const totalDel = planReviewTotals !== null ? planReviewTotals.del : (scopedDiff?.totalDeletions ?? 0);
+  const rawTotalAdd = scopedDiff?.totalAdditions ?? 0;
+  const rawTotalDel = scopedDiff?.totalDeletions ?? 0;
+  const totalAdd = planReviewTotals !== null ? planReviewTotals.add : rawTotalAdd;
+  const totalDel = planReviewTotals !== null ? planReviewTotals.del : rawTotalDel;
+  const totalsBasis =
+    isPlanReviewMode && planReviewTotals !== null
+      ? planReviewTotals.rejected > 0
+        ? 'review-excluding-rejected'
+        : 'review'
+      : 'raw';
   const effectiveTargetPath = scopedDiff?.targetPath ?? workspace?.repoPath ?? null;
   const normalizedFocusedPath =
     focusedDiffFilePath !== null ? normalizePath(focusedDiffFilePath) : null;
@@ -1239,6 +1247,14 @@ export function FileWorkbenchViewer({
             <span
               id="review-totals"
               className="wb-review-bar__stat mono"
+              data-totals-basis={totalsBasis}
+              title={
+                isPlanReviewMode && planReviewTotals !== null
+                  ? planReviewTotals.rejected > 0
+                    ? `当前审阅口径（已排除 ${planReviewTotals.rejected} 处拒绝）；原始总量 +${rawTotalAdd} -${rawTotalDel}`
+                    : `当前审阅口径（${planReviewTotals.accepted} 接受 · ${planReviewTotals.pending} 未看）`
+                  : `${scopeRouteText}（+${totalAdd} -${totalDel}）`
+              }
               aria-label={`共 ${files.length} 个改动文件`}
             >
               <span>{files.length} 个改动文件</span>

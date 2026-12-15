@@ -842,18 +842,24 @@ pre,
 .center-header-context {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
   flex: 1;
   overflow: hidden;
   white-space: nowrap;
+  padding-right: 4px;
 }
 
 .stage-header__repo,
 .center-header-repo {
   font-size: var(--fs-code);
   color: var(--text-muted);
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 46%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .header-diff-btn {
@@ -904,7 +910,7 @@ pre,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   background: var(--bg-canvas);
 }
 
@@ -927,6 +933,7 @@ pre,
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
+  flex: 1 1 56px;
 }
 
 .center-header-actions {
@@ -2263,7 +2270,7 @@ button.turn-thinking-header:hover {
 .right-workbench {
   width: var(--diffpane-w);
   min-width: 340px;
-  max-width: 680px;
+  max-width: min(680px, calc(100% - 405px));
   flex-shrink: 0;
   background: var(--bg-canvas);
   display: flex;
@@ -3013,8 +3020,17 @@ button.turn-thinking-header:hover {
   }
   .center-pane,
   .center-stream { min-width: 340px; }
+  .stage-header__repo,
+  .center-header-repo { max-width: 38%; }
   .list-column { width: 280px; }
   .runtime-layout { grid-template-columns: 1fr; }
+}
+
+@media (min-width: 1024px) and (max-width: 1319px) {
+  .diff-pane,
+  .right-workbench {
+    max-width: min(680px, calc(100% - 345px));
+  }
 }
 
 /* ==========================================================================
@@ -3335,7 +3351,20 @@ button.turn-thinking-header:hover {
 
 .right-workbench.has-explorer:not(.is-maximized) {
   width: min(760px, 58vw);
-  max-width: min(1080px, 75vw);
+  max-width: min(1080px, 75vw, calc(100% - 405px));
+}
+
+@media (min-width: 1024px) and (max-width: 1319px) {
+  .right-workbench.has-explorer:not(.is-maximized) {
+    max-width: min(1080px, 75vw, calc(100% - 345px));
+  }
+}
+
+@media (max-width: 1023px) {
+  .right-workbench.has-explorer:not(.is-maximized) {
+    width: 100% !important;
+    max-width: none;
+  }
 }
 
 .right-workbench.is-maximized {

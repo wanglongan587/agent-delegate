@@ -325,7 +325,10 @@ export function StageHeader({ mode = 'auto' }: StageHeaderProps): ReactElement {
             </>
           ) : selectedWorkspace !== null ? (
             <>
-              <span className="stage-header__repo mono">
+              <span
+                className="stage-header__repo mono"
+                title={`${selectedWorkspace.name} / ${vocab.envMeta}`}
+              >
                 {selectedWorkspace.name} / {vocab.envMeta}
               </span>
               {activeChannel !== null ? (
