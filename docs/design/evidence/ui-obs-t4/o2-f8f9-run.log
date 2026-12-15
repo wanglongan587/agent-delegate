@@ -1,0 +1,11 @@
+Focused window: {"ok":true,"hwnd":985120,"title":"Agent Delegate T3 RealEnv - Google Chrome for Testing","rect":{"left":60,"right":1500,"bottom":930,"top":30},"isForeground":true}
+IME switch: {"ok":true,"conversionMode":1025,"openStatus":1,"hkl":"0x08040804"}
+Captured F8 candidate window: {"ok":true,"path":"D:\\project\\agent-delegate\\docs\\design\\evidence\\ui-obs-t4\\f8-01-ime-candidate-window.png","width":1426,"height":893}
+F8 Case A: {"textareaValue":"你好","compositionStartCount":1,"compositionUpdateCount":6,"compositionEndCount":1,"lastCompositionEndData":"你好","has229Keydown":true,"hasIsComposingKeydown":true,"messagePostCount":0,"containsCJK":true}
+F8 Case B: {"textareaValue":"你好ceshi","messagePostCount":0,"compositionEnds":["ceshi"]}
+F8 Case C: {"cmdOpenBefore":true,"cmdOpenAfterFirstEsc":true,"cmdOpenAfterSecondEsc":false,"compStarts":1,"compEnds":1}
+F8 Case D: {"valueBeforeSend":"你好ceshi","messagePostCount":1,"lastPostedContent":"你好ceshi"}
+F9 base metrics: {"dpr":1,"innerWidth":1424,"innerHeight":805,"outerWidth":1440,"outerHeight":900}
+F9 zoomed metrics: {"dpr":2,"zoomPct":200,"innerWidth":712,"innerHeight":402}
+F9 reset zoom pct: 100
+F8/F9 REAL-ENV PROBE PASSED (0 errors).

@@ -1,0 +1,12 @@
+--- docs/design/evidence/ui-realenv-t3/tauri-uia.ps1	2026-12-15 16:32:18.512856000 +0800
++++ docs/design/evidence/ui-obs-t4/tauri-uia.ps1	2026-12-15 22:00:57.443660800 +0800
+@@ -10,6 +10,9 @@
+   [string]$OutPath = ''
+ )
+ 
++# O3: make PowerShell 5.1 emit UTF-8 regardless of host console code page (gb2312 on this machine).
++[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
++
+ Add-Type -AssemblyName System.Drawing
+ Add-Type -AssemblyName UIAutomationClient
+ Add-Type -AssemblyName UIAutomationTypes

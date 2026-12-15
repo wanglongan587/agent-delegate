@@ -389,3 +389,42 @@ PASS DESIGN-T2
 PASS REALENV-T3
 
 **放行记录**　2026-12-15T09:49:38Z · 用户原话「放行轨道3」。轨道 3 实机补验批（F8–F13 + T3-1/T3-2）经独立审核通过后由用户明确放行。本批为队列外小批，不操作 ui-flow 状态机（STATE 保持 complete 冻结）；放行以本记录为准。用户随后于同日明确指示「提交」，本次由 Codex 代为执行提交（协议不自动提交，本次为用户显式指示），沿轨道 1/2 拆分惯例分两笔：产品 `fix(daemon,desktop): resolve Track 3 real-environment defects (T3-1, T3-2)`（`claude-code-driver.ts` + `claude-code-auth-probe.track3.test.ts`、`commands.rs` + `track3-desktop-dialog.test.mjs`）；文档与证据为本记录所在提交（TRACK3-REALENV-TASK 任务卡 + ui-realenv-t3/review-realenv-t3 证据 + REVIEW/FOLLOWUPS 更新）。.scratch 过程草稿不入库。审核 4 项非阻塞观察（T3-1 隔离守卫恒真、F9 幻影选择器、F13 探针编码与截屏伪影、F11 首跑 step4 痕迹）留作后续可选小批，不阻止本批交付。
+
+## 轨道 4 观察修复微批（O1–O3）· 2026-12-15 · 独立审核通过（队列外小批）
+
+**结论**　O1、O2、O3 全部关闭，无阻塞项，独立只读核验通过。本批为三批 complete 后按 [FOLLOWUPS](../closeout/UI-REFACTOR-FOLLOWUPS.md) 与用户指示「开① 微批处理 O1–O3」启动的队列外小批，不操作 ui-flow 状态机（STATE 冻结于修订 65 complete，未修改）；审核记录以本节为准，放行由用户决定，提交由用户执行。证据见 [review-obs-t4](../evidence/review-obs-t4/REPORT.md) 与开发端 [ui-obs-t4](../evidence/ui-obs-t4/REPORT.md)。
+
+### 版本归属与范围
+
+- HEAD `cf85791`（feat/ui-refactor）。已跟踪改动恰 2 个文件：`packages/daemon/src/drivers/claude-code/claude-code-auth-probe.track3.test.ts`（唯一代码改动）与 `docs/design/closeout/UI-REFACTOR-FOLLOWUPS.md`（+14 行，轨道 4 节）。未跟踪新增仅 `TRACK4-OBS-TASK.md` 与 `ui-obs-t4/` 31 个文件（2 探针副本、2 PS 副本、4 diff、4 日志/文本、2 结果 JSON、14 PNG、REPORT.md）。
+- `packages/web/src`、`packages/daemon/src`（除测试文件）、`scripts`、`STATE.json`、`ui-realenv-t3`、`review-realenv-t3` 工作树 diff（含未跟踪新增）全部为空。`claude-code-driver.ts` 的 `isHostHome &&` 隔离门在源码 :183-184 与 dist :68-69 均在位。测试无 `.only`/`.skip`/todo。
+- 边界遵守：O4 未做（`probe-f11-ui-real-engines.mjs:398,420` 仍为 `.inline-approval-card`，未改未重跑）；未自动提交。
+
+### 独立核验（只读）
+
+- 本端复核环境无命令执行工具，**未重跑 build/测试/探针**；以源码与 dist 产物、日志、JSON 及截图直读核验，建议命令见 [review-obs-t4/REPORT.md](../evidence/review-obs-t4/REPORT.md) §8。
+- **O1**　`writeAuthStatusStub`（`:8-22`）跨平台生成 host-login stub；测试 3（`:103-132`）先以 `os.homedir()` 对照断言 `authenticated`/`cli:oauth_token`，再以 `syntheticHome` 断言 `unauthenticated`。dist 测试含新断言且 `assert.equal(res.authStatus,'unauthenticated')` 位于第 99 行，与 `o1-mutation-red.log` 失败栈 `:99:20`（actual authenticated vs expected unauthenticated，仅测试 3 红）逐字吻合；`o1-delivered-green.log` 3/3、`o1-claude-code-suite.log` 77/77；`.scratch/claude-code-driver.ts.bak` 含隔离门，driver 零 diff。
+- **O2**　`packages/web/src` 中 `.inline-approval-card` 0 命中；`.perm-surface` 为真实类名（`CenterEditorialStream.tsx:2682`、`workbench.css:1645`）。新旧探针全文件差异恰 4 处（注释、`out`、两条选择器）；新 `f8-f9-result.json` `errors: []`、`findings: []`，zoom 200 / dpr 2 / 712×402，`executionDark` `.perm-surface`（rect 21,-60,686,246）与 `.perm-surface .ui-btn--primary`（490,206,577,234）均 `exists/visible/inViewportX:true`，五屏 `root/body/appShellOverflowX` 全 0，`reviewCloseReturnedToStream/settingsEscReturnedToStream:true`；新截图端口 56053 vs 旧 54235 证明真复跑。截图直读 `f9-02` 三按钮完整、主按钮唯一实心、无横向溢出；卡片 `top:-60` 为纵向滚动（可见自「请求方」起），与轨道 3 旧截图一致、非本批引入，报告已如实披露。
+- **O3**　两份 PS 副本在 `param` 后置 `[Console]::OutputEncoding = UTF8`（`win32-input.ps1:16`、`tauri-uia.ps1:14`；旧脚本未动）；`probe-f13` 副本关框后补拍 `f13-02b`（`:251-281`）。新结果 `errors: []`、`dialogTitle:"选择文件夹"`、`dialogOpened/dialogClosedCleanly:true`、`dialogMainWindowRecapture:"f13-02b-tauri-after-dialog-close.png"`、`desktopAliveAfterCleanup/daemonAliveAfterCleanup:false`，PID/临时 stateDir/hwnd 与轨道 3 全不同；`o3-f13-run.log` 中文往返正常并 PASSED(0 errors)。截图直读：`f13-02` 主窗口空白 + `#32770` 模态（DWM 伪影，与旧帧同质）；`f13-02b` 主窗口完整渲染引导页（标题、三项特性、主按钮、三个链接、路径输入、导入按钮），非空白。
+- 证据完整性：REPORT 26 条 PROOF 全部存在（14 PNG）；新证据时间 `14:01:19Z`/`14:02:03Z`（+0800 22:01/22:02）晚于探针副本 mtime `22:00:57`；旧目录零覆盖。
+
+### 逐项关闭
+
+- **O1**　隔离守卫测试不再恒真：对照断言证明 stub 有效，隔离断言只能由 `isHostHome` 门压住；移除门的变异恰红于测试 3、恢复后绿；产品逻辑零改动。
+- **O2**　幻影选择器消除：探针副本改 `.perm-surface` 与主按钮选择器后重跑 exit 0，定量 JSON 与截图实证一致（卡片与主按钮均存在、可见、横向屏内，五屏横向溢出 0），历史证据未动。
+- **O3**　编码自足（PS 脚本自带 UTF-8，不依赖外部环境）、关框后主窗口补拍证明非白屏；原生对话框唤起/Esc 关闭/中文标题往返/进程回收全部成立；`f13-02` 伪影如实披露。
+
+### 非阻塞观察
+
+1. **新观察（既有产品交互缺陷，不阻塞 O1–O3）**　`f13-02b` 显示 Esc 取消原生文件夹对话框后，首次引导页误显「当前环境无法打开系统文件夹选择器，请粘贴项目路径。」。根因：`commands.rs:27-43` 取消返回 `Ok(None)`，`desktop-bridge.ts:102-112` 与「非 Tauri 无选择器」都归一 `null`，`FirstRunView.tsx:76-85` 对 `null` 一律显示该降级提示。报告与 FOLLOWUPS 披露诚实、根因准确，建议列为 O5 另行立项（文案误导 Tauri 用户，建议优先处理）。
+2. REPORT「改动文件清单」漏列已跟踪文档 `UI-REFACTOR-FOLLOWUPS.md`（实际存在且内容准确）；O1 日志无内嵌时间戳与命令行（由备份文件与 dist 产物交叉佐证）；F13 复用 `.scratch/tauri-t3-target` 既有 exe（本批源码零改动可接受）。
+3. F9 200% 执行屏卡片 `top:-60` 为纵向滚动位置（三按钮完整可见），与轨道 3 一致、非本批引入；F13 对话框默认落点为用户上次路径（与轨道 3 相同），仅 Esc 取消零选择零写入。
+
+### 未测项与剩余风险
+
+- 本端未重跑 daemon build / 定向测试 / claude-code 套件与实机探针（环境无命令执行工具）；以源码、dist 产物、日志、JSON 与截图直读核验，复跑命令见 [review-obs-t4/REPORT.md](../evidence/review-obs-t4/REPORT.md) §8。未重跑 daemon 全量 880 项（唯一代码改动为测试文件）。
+- 系统级 IME / 200% 缩放 / Tauri 对话框依赖真实 Windows 桌面会话，开发端本轮实机通过一次；未新增平台覆盖（macOS F10 仍待 Mac 设备）。O4（F11 首跑 step4 痕迹说明）保持开放。
+
+PASS OBS-T4
+
+**放行记录**　2026-12-15T16:12:00Z · 用户原话「放行并提交。然后给出提示词，先处理O5」。轨道 4 观察修复微批（O1–O3）经独立复核通过（`PASS OBS-T4`）后由用户明确放行并指示提交。本批为队列外小批，不操作 ui-flow 状态机（STATE 保持修订 65 `complete` 冻结）；放行以本记录为准。提交沿轨道 1/2/3 拆分惯例分两笔：测试 `6d3ae05`（`test(daemon): strengthen T3-1 auth isolation guard test (O1)`，仅 `claude-code-auth-probe.track3.test.ts`）；文档与证据为本记录所在提交（`TRACK4-OBS-TASK.md` 任务卡 + `UI-REFACTOR-FOLLOWUPS.md` + `ui-obs-t4` / `review-obs-t4` 证据 + 本记录）。`.scratch` 过程草稿不入库。O4（F11 首跑 step4 痕迹说明）保持开放；新观察 O5（取消原生文件夹选择器后误报降级提示）留待后续小批。

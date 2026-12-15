@@ -1,0 +1,57 @@
+--- docs/design/evidence/ui-realenv-t3/probe-f13-tauri-desktop.mjs	2026-12-15 16:32:18.683729600 +0800
++++ docs/design/evidence/ui-obs-t4/probe-f13-tauri-desktop.mjs	2026-12-15 22:00:57.443660800 +0800
+@@ -6,14 +6,14 @@
+ //   3. Clicking "选择项目文件夹" invokes Rust pick_local_folder & opens genuine Windows native folder dialog (#32770), Esc cancels cleanly
+ //   4. Populated workspace renders full Studio workbench; WebView2 Ctrl+K, Esc, Ctrl+B shortcuts work cleanly
+ //   5. Shutdown cleans up isolated daemon and Tauri process with zero orphans
+-// Usage: node docs/design/evidence/ui-realenv-t3/probe-f13-tauri-desktop.mjs
++// Usage: node docs/design/evidence/ui-obs-t4/probe-f13-tauri-desktop.mjs
+ import { execFileSync, spawn, spawnSync } from 'node:child_process';
+ import fs from 'node:fs';
+ import os from 'node:os';
+ import path from 'node:path';
+ 
+ const root = process.cwd();
+-const out = path.join(root, 'docs/design/evidence/ui-realenv-t3');
++const out = path.join(root, 'docs/design/evidence/ui-obs-t4');
+ fs.mkdirSync(out, { recursive: true });
+ 
+ const win32Ps = path.join(out, 'win32-input.ps1');
+@@ -248,12 +248,37 @@
+     fail('F13: Native Windows folder dialog (#32770) did not close cleanly on Esc');
+   }
+ 
++  // O3: at the modal moment DWM can capture the WebView2 surface blank (observed in both
++  // Track 3 runs); re-focus/capture the main window after Esc proves it is rendered, not white.
++  let mainWindowRecapture = null;
++  if (dialogWin && dialogClosedCleanly) {
++    runPs(win32Ps, ['-Action', 'focus', '-ProcessId', String(desktopProc.pid)]);
++    await sleep(450);
++    const recapturePath = path.join(out, 'f13-02b-tauri-after-dialog-close.png');
++    const recapture = runPs(win32Ps, [
++      '-Action',
++      'capture',
++      '-ProcessId',
++      String(desktopProc.pid),
++      '-OutPath',
++      recapturePath,
++    ]);
++    if (recapture?.ok === true && fs.existsSync(recapturePath) && fs.statSync(recapturePath).size > 0) {
++      mainWindowRecapture = 'f13-02b-tauri-after-dialog-close.png';
++    } else {
++      fail('F13: post-dialog main window recapture failed');
++    }
++  }
++
+   result.nativeFolderDialog = {
+     uiaInvokeOk: invokeRes?.ok === true,
+     dialogOpened: Boolean(dialogWin),
+     dialogClassName: dialogWin?.className ?? null,
+     dialogTitle: dialogWin?.title ?? null,
+     dialogClosedCleanly,
++    dialogMainWindowRecapture: mainWindowRecapture,
++    dialogCaptureArtifactNote:
++      'f13-02 captures the modal moment; DWM may show the WebView2 surface blank while the modal #32770 dialog is open (UIA proves content loaded). f13-02b re-captures the main window after Esc.',
+   };
+   console.log('F13 native folder dialog:', JSON.stringify(result.nativeFolderDialog));
+ 

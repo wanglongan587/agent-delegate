@@ -36,6 +36,20 @@
 | F12 | 用户仓库真实合入/放弃/快照恢复 | 审核禁止；一次性仓库真实块回滚已验证 | 属产品真实使用路径：用户指定演示仓库明确授权后做首用冒烟，或留作用户验收清单 |
 | F13 | Tauri 桌面壳 | 未测 | 视产品计划；若启用需单独批次覆盖壳内 WebView 快捷键/文件对话框 |
 
+## 轨道 4 · 观察修复微批（O1–O3）
+
+> **状态：已完成实现、先红后绿/变异验证与隔离实机复跑，并通过独立复核（只读核验，`PASS OBS-T4`）；用户已于 2026-12-15 放行并指示提交（测试 `6d3ae05`，文档与证据为本记录所在提交）**。用户指示「开① 微批处理 O1–O3」启动；产品代码零改动（仅 O1 改测试文件，O2/O3 为探针与 PS 脚本副本 + 新证据目录）。任务卡见 [TRACK4-OBS-TASK.md](TRACK4-OBS-TASK.md)，交付报告见 [ui-obs-t4/REPORT.md](../evidence/ui-obs-t4/REPORT.md)，独立复核见 [REVIEW.md 轨道 4 节](../execution/REVIEW.md) 与 [review-obs-t4/REPORT.md](../evidence/review-obs-t4/REPORT.md)。旧 `ui-realenv-t3` / `review-realenv-t3` 证据未改动。
+
+| # | 事项 | 处理结果 | 证据 |
+| --- | --- | --- | --- |
+| O1 | T3-1 隔离守卫测试恒真 | 测试 3 换 host-login stub + host 对照断言；移除隔离门变异恰红，交付版 3/3 绿，claude-code 套件 77/77 | `o1-mutation-red.log`、`o1-delivered-green.log`、`o1-claude-code-suite.log` |
+| O2 | F9 探针幻影选择器 | 修正版探针副本改 `.perm-surface` 并重跑 F8/F9 exit 0：执行屏 `.perm-surface` 与主按钮 `exists/visible/inViewportX` 全 true，四屏横向溢出 0 | `f8-f9-result.json`、`f9-02-execution-approval-dark-zoom200.png`、`o2-probe.diff` |
+| O3 | F13 探针编码脆弱 + 截屏伪影 | 两个 PS 脚本副本 param 后显式 UTF-8；关框后补拍 `f13-02b` 证明主窗口已渲染；重跑 exit 0，中文标题往返正常、对话框 Esc 干净关闭、进程全回收 | `f13-tauri-desktop-result.json`、`f13-02b-tauri-after-dialog-close.png`、`o3-*.diff` |
+| O4 | F11 首跑 step4 痕迹说明 | **未在本批范围，保持开放**。顺带发现 `probe-f11-ui-real-engines.mjs` L398/L420 亦用 `.inline-approval-card` 幽灵选择器（与 O2 同源），可能为首跑 step4 `permCardAppeared:false` 原因之一，留待 O4 核实 | 本批任务卡「约束与边界」 |
+
+- **新观察（不阻塞）**：F13 补拍 `f13-02b` 显示按 Esc 取消原生文件夹对话框后，首次引导页误显「当前环境无法打开系统文件夹选择器，请粘贴项目路径。」并展开粘贴输入。根因：Rust `pick_local_folder` 取消返回 `Ok(None)`，`desktop-bridge.ts pickLocalFolder()` 与「非 Tauri 无选择器」都归一为 `null`，`FirstRunView.handlePickFolder()` 对 `null` 一律显示该降级提示。属既有产品交互缺陷，本批按边界不改产品逻辑，建议列为 O5 另行立项。
+- **F9 既有细节（非本批引入）**：200% 执行屏处于纵向滚动位置，`.perm-surface` rect `top:-60`（卡片顶部从「请求方」起可见），主决策按钮三枚完整在视口内，横向溢出 0；与轨道 3 旧截图一致。
+
 ## 处理约定
 
 - 轨道 1 若启动：按原惯例开小型 polish 批（任务卡 + 证据目录 + 先红后绿回归 + Codex 复核），不复用已 complete 的三批队列，不重 init。

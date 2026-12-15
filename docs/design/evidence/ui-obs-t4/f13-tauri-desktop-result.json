@@ -1,0 +1,46 @@
+{
+  "meta": {
+    "timestamp": "2026-12-15T14:02:03.368Z",
+    "binary": "D:\\project\\agent-delegate\\.scratch\\tauri-t3-target\\debug\\agent-delegate-desktop.exe",
+    "isolatedStateDir": "C:\\Users\\WANGLO~1\\AppData\\Local\\Temp\\ad-t3-f13-tauri-YA8Cud\\state",
+    "method": "isolated-tauri-webview2 + isolated-stateDir + UIAutomation + Win32-SendInput + DWM-capture"
+  },
+  "desktopPid": 10956,
+  "managedDaemon": {
+    "pid": 24124,
+    "port": 51152,
+    "healthStatus": 200,
+    "healthOk": true
+  },
+  "windows": {
+    "main": {
+      "hwnd": 1576044,
+      "title": "Agent Delegate v4",
+      "className": "Tauri Window",
+      "left": 215,
+      "top": 208,
+      "right": 1657,
+      "bottom": 1140
+    }
+  },
+  "nativeFolderDialog": {
+    "uiaInvokeOk": true,
+    "dialogOpened": true,
+    "dialogClassName": "#32770",
+    "dialogTitle": "选择文件夹",
+    "dialogClosedCleanly": true,
+    "dialogMainWindowRecapture": "f13-02b-tauri-after-dialog-close.png",
+    "dialogCaptureArtifactNote": "f13-02 captures the modal moment; DWM may show the WebView2 surface blank while the modal #32770 dialog is open (UIA proves content loaded). f13-02b re-captures the main window after Esc."
+  },
+  "shortcuts": {
+    "ctrlKCaptured": true,
+    "ctrlBCaptured": true
+  },
+  "shutdown": {
+    "daemonShutdownHttpStatus": 200,
+    "daemonExitedAfterApi": true,
+    "desktopAliveAfterCleanup": false,
+    "daemonAliveAfterCleanup": false
+  },
+  "errors": []
+}

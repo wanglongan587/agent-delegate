@@ -1,0 +1,30 @@
+--- docs/design/evidence/ui-realenv-t3/probe-f8-f9.mjs	2026-12-15 15:36:45.906614900 +0800
++++ docs/design/evidence/ui-obs-t4/probe-f8-f9.mjs	2026-12-15 22:00:57.443660800 +0800
+@@ -1,14 +1,14 @@
+ // Track 3 (F8 & F9) Real-Environment Verification Probe
+ // - F8: Windows native Microsoft Pinyin IME candidate window via Win32 SendInput + desktop capture
+ // - F9: Native browser 200% zoom via real Ctrl++ keystrokes across all 4 core screens
+-// Usage: node docs/design/evidence/ui-realenv-t3/probe-f8-f9.mjs
++// Usage: node docs/design/evidence/ui-obs-t4/probe-f8-f9.mjs
+ import { execFileSync } from 'node:child_process';
+ import fs from 'node:fs';
+ import path from 'node:path';
+ import { pathToFileURL } from 'node:url';
+ 
+ const root = process.cwd();
+-const out = path.join(root, 'docs/design/evidence/ui-realenv-t3');
++const out = path.join(root, 'docs/design/evidence/ui-obs-t4');
+ fs.mkdirSync(out, { recursive: true });
+ const psHelper = path.join(out, 'win32-input.ps1');
+ 
+@@ -542,8 +542,8 @@
+   await page.waitForSelector('#composer-input', { timeout: 15000 });
+   await sleep(600);
+   const s2Exec = await measureScreen('02-execution-approval-dark-zoom200', [
+-    '.inline-approval-card',
+-    '.inline-approval-card .ui-btn--primary',
++    '.perm-surface',
++    '.perm-surface .ui-btn--primary',
+     '#composer-input',
+   ]);
+   result.f9_nativeZoom200.screens.executionDark = s2Exec;
