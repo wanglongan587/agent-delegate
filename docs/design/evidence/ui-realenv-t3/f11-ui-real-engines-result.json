@@ -1,0 +1,126 @@
+{
+  "meta": {
+    "timestamp": "2026-12-15T08:11:20.312Z",
+    "method": "isolated-real-daemon + real-local-CLIs + disposable-demo-repo + real-chromium-ui (ZERO mocks)"
+  },
+  "doctor": {
+    "claude-code": {
+      "installed": true,
+      "version": "2.1.337 (Claude Code)",
+      "authStatus": "authenticated",
+      "credentialSource": "cli:oauth_token"
+    },
+    "codex": {
+      "installed": true,
+      "version": "0.174.0",
+      "authStatus": "authenticated",
+      "credentialSource": "~/.codex/auth.json"
+    },
+    "opencode": {
+      "installed": true,
+      "version": "1.19.6",
+      "authStatus": "unknown",
+      "credentialSource": null
+    },
+    "pi": {
+      "installed": true,
+      "version": "1.10.0",
+      "authStatus": "authenticated",
+      "credentialSource": "C:\\Users\\wanglongan\\.pi\\agent"
+    }
+  },
+  "engines": {
+    "opencode": {
+      "status": "SKIP_NO_CREDENTIALS",
+      "version": "1.19.6",
+      "authStatus": "unknown",
+      "detail": "Installed locally without configured credentials (opencode auth list = 0 credentials)."
+    },
+    "claude-code": {
+      "adapterId": "claude-code",
+      "version": "2.1.337 (Claude Code)",
+      "step1_sendAndStream": {
+        "ok": true,
+        "durationMs": 5764,
+        "replySnippet": "F11_STEP1_OK"
+      },
+      "step2_queueAndStopConfirm": {
+        "stopStillVisibleWhenQueued": true,
+        "stopModalVisible": true,
+        "stopModalMentionsQueue": true,
+        "cancelKeptZeroAborts": true,
+        "abortStatus": 200,
+        "abortBody": {
+          "channelId": "ch_ecd0a234-9a0d-4490-bb6e-923090b2d971",
+          "abortedRunIds": [
+            "73986757-2731-47d6-88dc-d15bc6232743"
+          ],
+          "clearedQueueCount": 1,
+          "status": "aborted"
+        }
+      },
+      "step3_steer": {
+        "steerHttpStatus": 200,
+        "steerMode": "native",
+        "steerBody": {
+          "channelId": "ch_ecd0a234-9a0d-4490-bb6e-923090b2d971",
+          "runId": "357bc743-2c0c-44e1-9ac0-cade7a55ce6e",
+          "adapterId": "claude-code",
+          "mode": "native",
+          "newRunId": null
+        }
+      },
+      "step4_strictPermissionApproval": {
+        "permCardAppeared": false,
+        "permCardSnippet": "",
+        "resolveHttpStatus": null,
+        "resolveBody": null
+      }
+    },
+    "codex": {
+      "adapterId": "codex",
+      "version": "0.174.0",
+      "step1_sendAndStream": {
+        "ok": true,
+        "durationMs": 41221,
+        "replySnippet": "F11_STEP1_OK"
+      },
+      "step2_queueAndStopConfirm": {
+        "stopStillVisibleWhenQueued": true,
+        "stopModalVisible": true,
+        "stopModalMentionsQueue": true,
+        "cancelKeptZeroAborts": true,
+        "abortStatus": 200,
+        "abortBody": {
+          "channelId": "ch_1237278e-4aa9-4d02-a6ee-eb1d3df2c4a4",
+          "abortedRunIds": [
+            "69ac8091-accd-405c-a4aa-e1fcdc9b87c1"
+          ],
+          "clearedQueueCount": 1,
+          "status": "aborted"
+        }
+      },
+      "step3_steer": {
+        "steerHttpStatus": 200,
+        "steerMode": "native",
+        "steerBody": {
+          "channelId": "ch_1237278e-4aa9-4d02-a6ee-eb1d3df2c4a4",
+          "runId": "0837ac98-2dfb-4717-aa64-171141d52000",
+          "adapterId": "codex",
+          "mode": "native",
+          "newRunId": null
+        }
+      },
+      "step4_strictPermissionApproval": {
+        "permCardAppeared": false,
+        "permCardSnippet": "",
+        "resolveHttpStatus": null,
+        "resolveBody": null
+      }
+    }
+  },
+  "errors": [
+    "F11-claude-code Step 4: real permission card or resolve failed ({\"permCardAppeared\":false,\"permCardSnippet\":\"\",\"resolveHttpStatus\":null,\"resolveBody\":null})",
+    "F11-codex Step 4: real permission card or resolve failed ({\"permCardAppeared\":false,\"permCardSnippet\":\"\",\"resolveHttpStatus\":null,\"resolveBody\":null})"
+  ]
+}

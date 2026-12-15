@@ -25,6 +25,8 @@
 
 ## 轨道 3 · 实机/真实环境补验（审核协议禁止或本机不可覆盖）
 
+> **状态：已完成并通过独立审核，用户已放行（2026-12-15）**。本机全部实机补验完成并修复 2 项真实环境缺陷（T3-1 Claude Code Windows OAuth 探测、T3-2 Tauri 原生文件夹对话框父窗口归属）；Codex 独立复核见 [REVIEW.md 轨道 3 节](../execution/REVIEW.md) 与 [review-realenv-t3 证据](../evidence/review-realenv-t3/)，用户已放行，待用户提交。实施与证据见 [TRACK3-REALENV-TASK.md](TRACK3-REALENV-TASK.md) 与 [ui-realenv-t3 报告](../evidence/ui-realenv-t3/REPORT.md)。F8、F9、F11（`claude-code` + `codex` 全闭环，`opencode` 本机 0 凭据标 `SKIP_NO_CREDENTIALS`）、F12（独立沙盒仓库全流程真实写入）、F13（隔离 Tauri WebView2 桌面壳）全部实机通过；F10 已交付 [f10-macos-checklist.md](../evidence/ui-realenv-t3/f10-macos-checklist.md)（待 Mac 设备实机补录）。
+
 | # | 事项 | 现状 | 建议处理 |
 | --- | --- | --- | --- |
 | F8 | 系统输入法候选窗（Windows 原生微软拼音） | CDP 组字已验证逻辑，系统候选窗未实测 | **本机可做**：真实浏览器 + 系统 IME 走「组字不发送/候选选择」路径，留截图与轨迹 |

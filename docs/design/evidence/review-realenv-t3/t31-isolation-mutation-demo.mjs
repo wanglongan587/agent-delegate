@@ -1,0 +1,12 @@
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+const { probeClaudeAuth } = await import(pathToFileURL(path.resolve('dist/drivers/claude-code/claude-code-driver.js')));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-t3-leak-'));
+const stubScript = path.join(tmp, 'stub.mjs');
+fs.writeFileSync(stubScript, `process.stdout.write(JSON.stringify({loggedIn:true,authMethod:'oauth_token'}));process.exit(0);`);
+const stubBin = path.join(tmp, 'stub.cmd');
+fs.writeFileSync(stubBin, `@echo off\r\n"${process.execPath}" "${stubScript}" %*\r\n`);
+const syntheticHome = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-t3-leak-home-'));
+const res = await probeClaudeAuth({}, syntheticHome, { platform: 'win32', binary: stubBin, cwd: tmp });
+console.log(JSON.stringify(res));
+fs.rmSync(tmp, {recursive:true, force:true}); fs.rmSync(syntheticHome, {recursive:true, force:true});

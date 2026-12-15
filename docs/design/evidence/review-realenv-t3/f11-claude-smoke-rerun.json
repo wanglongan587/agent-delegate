@@ -1,0 +1,109 @@
+{
+  "ok": true,
+  "mode": "real-cli",
+  "timestamp": "2026-12-15T09:40:12.865Z",
+  "durationMs": 80250,
+  "tempRoot": "C:\\Users\\WANGLO~1\\AppData\\Local\\Temp\\ad-real-cli-smoke-KA2ORG",
+  "stateDir": "C:\\Users\\WANGLO~1\\AppData\\Local\\Temp\\ad-real-cli-smoke-KA2ORG\\state",
+  "statePreserved": false,
+  "host": {
+    "platform": "win32",
+    "arch": "x64",
+    "release": "10.0.26300",
+    "nodeVersion": "24.18.0",
+    "isWsl": false
+  },
+  "doctorSummary": {
+    "ok": true,
+    "supervisorBackend": "process_group",
+    "sqliteWal": true,
+    "gitInstalled": true,
+    "readyAdapterCount": 3,
+    "totalAdapterCount": 4
+  },
+  "totals": {
+    "pass": 5,
+    "fail": 0,
+    "skip": 0
+  },
+  "adapters": [
+    {
+      "adapterId": "claude-code",
+      "installed": true,
+      "authStatus": "authenticated",
+      "version": "2.1.337 (Claude Code)",
+      "checks": [
+        {
+          "name": "1.doctor",
+          "status": "PASS",
+          "durationMs": 0,
+          "detail": "v2.1.337 (Claude Code), auth=authenticated, models=3, ready=3/4",
+          "version": "2.1.337 (Claude Code)",
+          "authStatus": "authenticated",
+          "modelCount": 3,
+          "capabilities": {
+            "interactiveApproval": true,
+            "mcpStreamableHttp": true,
+            "mcpStdio": true,
+            "persistentProcess": true
+          },
+          "readyAdapterCount": 3,
+          "totalAdapterCount": 4
+        },
+        {
+          "name": "2.stream_thinking",
+          "status": "PASS",
+          "durationMs": 5172,
+          "detail": "text=54B, text_deltas=10, thinking=6, turn_completed=true",
+          "runId": "4ed02584-1606-4df7-869a-e84e75a25ad5",
+          "textDeltaCount": 10,
+          "thinkingDeltaCount": 6,
+          "logPath": "C:\\Users\\WANGLO~1\\AppData\\Local\\Temp\\ad-real-cli-smoke-KA2ORG\\state\\logs\\4ed02584-1606-4df7-869a-e84e75a25ad5\\agent.jsonl",
+          "stderrPath": "C:\\Users\\WANGLO~1\\AppData\\Local\\Temp\\ad-real-cli-smoke-KA2ORG\\state\\logs\\4ed02584-1606-4df7-869a-e84e75a25ad5\\stderr.log"
+        },
+        {
+          "name": "3.persistent_pool",
+          "status": "PASS",
+          "durationMs": 8423,
+          "detail": "Reused PID 26092 across 2 turns, rotated logs, recalled=true, disposeSession exited cleanly",
+          "pid1": 26092,
+          "pid2": 26092,
+          "processRunId": "fdb5e6ca-63fe-4f4a-8ac7-95b3f66f4d24",
+          "recalled": true,
+          "logPath": "C:\\Users\\WANGLO~1\\AppData\\Local\\Temp\\ad-real-cli-smoke-KA2ORG\\state\\logs\\7da38f82-be17-4949-bc48-387da7f9bedf\\agent.jsonl",
+          "stderrPath": "C:\\Users\\WANGLO~1\\AppData\\Local\\Temp\\ad-real-cli-smoke-KA2ORG\\state\\logs\\7da38f82-be17-4949-bc48-387da7f9bedf\\stderr.log"
+        },
+        {
+          "name": "4.sandbox_permission",
+          "status": "PASS",
+          "durationMs": 19374,
+          "detail": "Suspended & resolved 1 permission request(s) [Bash], run completed",
+          "resolved": [
+            {
+              "requestId": "perm_8aa815eced39c6f786cadb94",
+              "toolName": "Bash",
+              "category": "bash"
+            }
+          ],
+          "logPath": "C:\\Users\\WANGLO~1\\AppData\\Local\\Temp\\ad-real-cli-smoke-KA2ORG\\state\\logs\\bd973e89-62d4-4206-8282-b0b75d55643b\\agent.jsonl",
+          "stderrPath": "C:\\Users\\WANGLO~1\\AppData\\Local\\Temp\\ad-real-cli-smoke-KA2ORG\\state\\logs\\bd973e89-62d4-4206-8282-b0b75d55643b\\stderr.log"
+        },
+        {
+          "name": "5.planner_worktree",
+          "status": "PASS",
+          "durationMs": 40999,
+          "detail": "propose=16536ms, exec+review=23535ms, merge=535ms, files=[src/smoke-output.ts], worktree GC ok",
+          "planId": "plan_d1262101-b1c6-4c6e-8c98-b1d9cba70782",
+          "proposeMs": 16536,
+          "executeAndReviewMs": 23535,
+          "mergeMs": 535,
+          "changedFiles": [
+            "src/smoke-output.ts"
+          ],
+          "mergedCommit": "8cbd64b87ecd1eaa758620d4a0d02f5aa3a9166b",
+          "logPath": null
+        }
+      ]
+    }
+  ]
+}

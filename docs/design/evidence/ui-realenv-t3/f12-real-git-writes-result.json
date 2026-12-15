@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "timestamp": "2026-12-15T08:21:51.234Z",
+    "method": "isolated-wave2-daemon + independent-sandbox-git-repo + real-chromium-ui (ZERO route mocks)"
+  },
+  "sandboxRepoDir": "C:\\Users\\WANGLO~1\\AppData\\Local\\Temp\\ad-w2-repo-fqLrkC\\repo",
+  "s1_hunkRevertAndUndo": {
+    "hunk1Restored": true,
+    "hunk2Kept": true,
+    "undoBtnVisible": true,
+    "byteExactUndo": true
+  },
+  "s2_realSnapshotRestore": {
+    "snapshotId": "wts_d977acaf-caea-4e28-9ec1-225adb81602e",
+    "snapshotRef": "refs/delegate/snapshots/wts_d977acaf-caea-4e28-9ec1-225adb81602e",
+    "worktreeAbsentBeforeRestore": true,
+    "snapDialogInfo": {
+      "activeElementId": "btn-snapshot-restore-cancel",
+      "hasWarning": true,
+      "hasCancel": true,
+      "hasConfirm": true
+    },
+    "cancelLeftWorktreeAbsent": true,
+    "restoredState": "active",
+    "restoredWorktreePath": "C:\\Users\\WANGLO~1\\AppData\\Local\\Temp\\ad-w2-track3-f12-sandbox-olB6Sf\\state\\worktrees\\restored\\ws_d9fe6bb2-067e-4d47-82ba-917b35bf586b\\wts_d977acaf-caea-4e28-9ec1-225adb81602e",
+    "restoredFileExists": true,
+    "restoredContentMatches": true
+  },
+  "s3_realPlanMerge": {
+    "planId": "plan_51411603-a4a6-4b1a-a421-d7497438a146",
+    "acceptCount": 1,
+    "headBeforeMerge": "fb5b3e4de85d90d1dc420e564b6cc02b824dabca",
+    "headAfterMerge": "e5a29460c6d43f9683d01129e07dadfea3b8d099",
+    "headAdvanced": true,
+    "mergeCommitParentCount": 2,
+    "featureAExistsBefore": false,
+    "featureAExistsAfter": true,
+    "featureAContentLength": 67,
+    "planFinalStatus": "merged",
+    "uiShowsMerged": true
+  },
+  "s4_realPlanDrop": {
+    "planId": "plan_fce4f46f-db62-43aa-96aa-24884fdb0170",
+    "statusAfterCancelDrop": "ready_to_merge",
+    "headBeforeDrop": "e5a29460c6d43f9683d01129e07dadfea3b8d099",
+    "headAfterDrop": "e5a29460c6d43f9683d01129e07dadfea3b8d099",
+    "headUnchanged": true,
+    "featureBExistsInMain": false,
+    "planFinalStatus": "cancelled",
+    "uiShowsDropped": false
+  },
+  "errors": []
+}

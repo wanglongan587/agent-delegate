@@ -337,3 +337,55 @@ PASS POLISH-T1
 PASS DESIGN-T2
 
 **放行记录**　2026-12-15T07:16:20Z · 用户原话「放行轨道2，并帮我执行提交」。轨道 2 设计取舍批（F6–F7）经独立审核通过后由用户明确放行，并明确授权 Codex 代为执行提交（协议不自动提交，本次为用户显式指示）。本批为队列外小批，不操作 ui-flow 状态机（STATE 保持 complete 冻结）；放行以本记录为准。提交沿轨道 1 拆分惯例分两笔：产品 `acc476c`（fix(web): complete Track 2 design decisions (F6-F7)，3 个产品文件 + track2-design.test.tsx）；文档与证据为本记录所在提交（TRACK2-DESIGN-TASK 任务卡 + ui-design-t2/review-design-t2 证据 + REVIEW/FOLLOWUPS 更新）。.scratch 过程草稿不入库。轨道 3（F8–F13）仍开放。
+
+## 轨道 3 实机补验批（F8–F13 + T3-1/T3-2）· 2026-12-15 · 独立审核通过（队列外小批）
+
+**结论**　F8、F9、F11、F12、F13 全部实机独立复跑通过，F10 诚实交付 macOS 走查清单（待 Mac 实机），`opencode` 诚实标 `SKIP_NO_CREDENTIALS`。两项真实环境缺陷修复 T3-1（Claude Code Windows OAuth 探测）、T3-2（Tauri 原生文件夹对话框父窗口归属）经先红后绿 + 变异 + 实机三重独立核验成立，范围零越界。无阻塞项，4 项非阻塞观察（均为探针/测试质量，产品行为已证正确）。本批为三批 complete 后按 [FOLLOWUPS](../closeout/UI-REFACTOR-FOLLOWUPS.md) 轨道 3 用户授权启动的队列外小批，不操作 ui-flow 状态机（STATE 冻结于修订 65 complete，任务卡明确不修改）；审核记录以本节为准，放行由用户决定，提交由用户执行。证据见 [review-realenv-t3](../evidence/review-realenv-t3/REPORT.md) 与开发端 [ui-realenv-t3](../evidence/ui-realenv-t3/REPORT.md)。
+
+### 版本归属与范围
+
+- HEAD `a6b795465614d1112b4956117c6b0071e7568edd`（feat/ui-refactor，轨道 2 收尾提交之上）。`git status --porcelain -uall` 排除 .scratch/证据后恰为任务卡边界：2 处产品修复（`claude-code-driver.ts` probeClaudeAuth 增 `auth status` JSON 兜底、`commands.rs` pick_local_folder 注入 `window` + `.set_parent`）+ FOLLOWUPS 状态行 + 任务卡 + 2 个新增测试（`claude-code-auth-probe.track3.test.ts`、`track3-desktop-dialog.test.mjs`）+ 证据目录。
+- `git diff --check` 通过。STATE.json、`packages/shared`、检查脚本、既有测试零改动；未跟踪项仅新增测试、任务卡、证据与 .scratch（协议排除）。新测试无 `.only`/`.skip`/todo。开发端证据时间线自洽（commands.rs 16:32 改 → 隔离 target 增量构建 exe 16:33:31 → F13 探针 16:33:32 启动），本审核期间开发端证据 mtime 零变化。REPORT.md 33 条 PROOF 文件全部存在（实拍 PNG 25 张，报告文字「24 张」为笔误）。
+
+### 独立复跑
+
+- daemon build exit 0；claude-code-driver + track3 定向 **2 套 37/37**；daemon 全量 **154 套 880 项：877 过、0 失败、2 跳过（POSIX-only：mkfifo/symlink、gh PATH）、1 取消**（m2-scan-bypass 180s 套件超时，并行负载所致，单独复跑 127.6s 通过，排除回归）。desktop node **2 套 5/5**（含 T3-2 守卫）；`cargo test`（复用 `.scratch/tauri-t3-target`）**13 passed / 0 failed**；web typecheck exit 0；web 全量 **77 套 322/322，0 失败 0 跳过 0 todo**。汇总 [rerun-summary.json](../evidence/review-realenv-t3/rerun-summary.json)，原始日志存 `.scratch/review-realenv-t3/`。
+- **先红后绿（.scratch 副本，零工作树改动）**　T3-1：副本回退驱动至 HEAD 后编译新测试恰报 TS2353 ×4（`checkCliAuthStatus`/`binary` 不在 HEAD deps 类型），恢复交付版 3/3 绿（[t31-red-build.log](../evidence/review-realenv-t3/t31-red-build.log)）。T3-2：守卫测试对 HEAD commands.rs 恰失败于「must receive calling tauri::WebviewWindow」（[t32-red-result.txt](../evidence/review-realenv-t3/t32-red-result.txt)），交付版绿。
+- **变异验证**　T3-1 移除 `isHostHome` 隔离门后 3/3 仍全绿——测试 3 用 `process.execPath`（对 `auth status` 必失败）做 binary，恒真。泄漏场景实证（[t31-isolation-mutation-demo.mjs](../evidence/review-realenv-t3/t31-isolation-mutation-demo.mjs)）：loggedIn:true stub + 合成 home，无门变异 → `authenticated`（泄漏），交付版 → `unauthenticated`（正确）。**产品隔离行为正确，守卫测试待加强**（见观察 1）。
+- **实机独立复跑（探针副本，输出重定向至审核目录，不覆盖开发端证据）**　F8/F9（[probe-f8-f9.mjs](../evidence/review-realenv-t3/probe-f8-f9.mjs)，exit 0，errors 0）：真实微软拼音候选窗（HKL 0x08040804），8A `nihao`→`你好` POST=0、8B 组字中 Enter 上屏 POST=0（keyCode 229/isComposing 真实）、8C 首 Esc 仅取消组字次 Esc 才关面板、8D 非组字 Enter 恰 1 次 POST；F9 真实 Ctrl+= 五档 110→200（dpr 2，712×402），四屏溢出均 0，审阅关闭/设置 Esc 返回，Ctrl+0 复位 100。与开发端逐值一致。F12（[probe-f12-real-git-writes.mjs](../evidence/review-realenv-t3/probe-f12-real-git-writes.mjs)，exit 0，errors 0，零路由 mock）：S1 块还原+字节级撤销、S2 16 槽位触发 15-Slot LRU 归档→五字段确认初始焦点 `btn-snapshot-restore-cancel`/取消零写入/确认恢复逐字节吻合、S3 真实合入 main HEAD 前进 2-parent merge commit 计划 merged、S4 取消保持 ready_to_merge/确认放弃 HEAD 不变文件不存在 cancelled。与开发端逐项一致。F13（[probe-f13-tauri-desktop.mjs](../evidence/review-realenv-t3/probe-f13-tauri-desktop.mjs)，exit 0，errors 0）：隔离 Tauri 自动拉起隔离 daemon（health 200），UIA 点「选择项目文件夹」→ 原生 #32770「选择文件夹」模态置顶、Esc 干净关闭，Ctrl+K/Ctrl+B 捕获，退出后进程全回收。F11（T3-1 实机）：`real-cli-smoke.mjs --adapter claude-code` 复跑 exit 0 **5/5 PASS，authStatus authenticated**（v2.1.337 真实 OAuth，[f11-claude-smoke-rerun.json](../evidence/review-realenv-t3/f11-claude-smoke-rerun.json)）。
+- **截图视觉核验（analyze_image）**　开发端 f8-01 Win11 原生候选窗悬浮组字串下、会话流零气泡；开发端与本端 f9-02 200% 权限卡五要素完整三按钮齐全零溢出；开发端 f11-claude-code-01 B-05 弹窗逐字「当前会话还有 1 条待发消息正在排队。停止运行会立即中止当前任务，并清空这 1 条待发消息。」取消可见背景真实运行态；开发端 f11-claude-code-03 真实 Bash 工具调用+完整审批卡命令 987654 四处一致；本端 f13-01 首屏完整渲染、f13-03 工作台完整、f13-02 对话框模态置顶完整（主窗口空白为 DWM 截屏伪影，见观察 3）；本端 f12-03 合入确认五字段齐全布局无破损。
+
+### 逐项关闭
+
+- **F8**　真实系统微软拼音候选窗（非 CDP 模拟）：组字中 Enter/Space 仅上屏绝不误发送（POST=0），组字中 Esc 仅取消候选不关外层弹层（命令面板 LIFO 保持），非组字 Enter 正常发送。composition 轨迹与含候选窗桌面截图真实。
+- **F9**　真实浏览器原生 200% 缩放（非 CSS 视口等效，dpr 2 / zoomPct 200 / 712×402）：空态/执行+审批/审阅明暗/设置四屏零横向溢出，主决策与返回路径可达，Ctrl+0 精确复位。
+- **F10**　Windows 无 Mac 实机，诚实交付 12 项实键走查清单（M-01..M-12，重点标注 ⌘N/⌘1..4 浏览器原生拦截与拼音 compositionend 时序风险）+ 回填模板，标 `PENDING_MAC_DEVICE`。基于 platform.ts/useStudioNavigation.ts/UnifiedComposer.tsx 整理，与源码一致。
+- **F11**　T3-1 修复后 claude-code（cli:oauth_token）与 codex（~/.codex/auth.json）双真实引擎底层 5/5 + UI 4 步闭环（发送流式→排队 B-05 停止清队列确认→native 插话→strict 直连频道真实 perm-surface 审批 987654）。opencode 0 凭据诚实 SKIP。abort_resume 非原生路径未驱真实远端（沿既有回归覆盖，已披露）。
+- **F12**　独立沙盒 Git 仓库零路由 mock 四链路真实磁盘写回：块还原+撤销、15-Slot LRU 快照归档+五字段确认恢复、真实合入 main、真实放弃，逐字节与 git log 核验。
+- **F13**　T3-2 修复后隔离 Tauri WebView2 全闭环：自动拉起隔离 daemon 免密直通、原生文件夹对话框模态置顶 Esc 干净关闭、窗口内快捷键、退出干净回收。
+- **T3-1（产品修复）**　probeClaudeAuth 增 `<binary> auth status` JSON 兜底，限宿主机默认 home 或显式注入 checkCliAuthStatus（隔离合成 home 零宿主机登录泄漏，独立 leak-demo 实证）。先红后绿 + 实机 authenticated 成立。
+- **T3-2（产品修复）**　pick_local_folder 注入 calling `tauri::WebviewWindow` + `.set_parent(&window)`，Windows #32770 对话框模态置顶。静态守卫 + 实机行为双重覆盖，先红后绿成立。
+
+### 非阻塞观察（不阻止放行）
+
+1. **T3-1 隔离守卫测试恒真**　测试 3 用 `process.execPath`（对 `auth status` 必失败）做 binary，移除 `isHostHome` 门后仍绿，无法捕获隔离门回归。产品行为已证正确（leak-demo），建议把测试 3 的 binary 换成 loggedIn:true stub（如 leak-demo），使隔离门变异可红。
+2. **F9 探针幻影选择器**　执行屏审批卡断言用 `.inline-approval-card`（源码不存在，实际类名 `perm-surface`），JSON 恒报 exists:false，与截图实证（卡片完整渲染）矛盾。主张由截图成立，建议探针选择器改 `.perm-surface` 使定量 JSON 与视觉一致。
+3. **F13 截屏伪影与探针编码脆弱**　f13-02 主窗口在 DWM 截屏中空白（开发端与本端一致），但 f13-01/f13-03 证明 UI 渲染、UIA 能枚举并点击 WebView 内按钮，判为模态时刻 WebView2 GPU 表面截屏伪影非白屏。另本机 PowerShell 5.1 默认输出 gb2312，探针按 UTF-8 解码致中文标题往返损坏，审核副本需在 param 块后显式置 UTF-8 才复跑通过；建议探针自带 `[Console]::OutputEncoding=UTF8` 以不依赖启动环境。
+4. **F11 首跑 JSON 保留 step4 失败痕迹**　f11-ui-real-engines-result.json 的 errors 记录规划频道 step4 权限卡未现，开发端另以 strict 直连频道 step4 探针通过并在报告披露频道差异。证据诚实，建议报告明示首跑规划频道 step4 失败原因（频道信任档位差异），避免「4/4 全通」被误读为单探针一次通过。
+
+### 未测项与剩余风险
+
+- F10 macOS ⌘ 实键待 Mac 设备实机走查补录（清单已交付）。
+- F11 opencode 无凭据未驱真实远端；abort_resume 非原生插话路径未驱真实不支持插话的 CLI（沿既有 m1-challenger + B 批回归覆盖）。
+- F11 双引擎完整 UI 闭环本端未重驱（真实模型额度），以开发端 JSON+截图核验 + claude-code 底层冒烟独立复跑覆盖；F12/F13/F8/F9 均本端实机独立复跑。
+- daemon 全量 m2-scan-bypass 在并行负载下超套件时限，单独复跑通过；2 项 POSIX-only 跳过为平台限制非回归。
+- 用户业务仓库与默认 `~/.agent-delegate` 零触碰（F12 沙盒/F13 隔离 stateDir 均在 Temp，F13 文件夹对话框仅 Esc 取消零选择零写入，F11 一次性演示仓库）。
+
+### 审核过程事故与披露
+
+- 本端一次探查命令误将 `scripts/run-tests.mjs` 当模块 require，致在仓库根执行了根 `dist/`（git 忽略）内过期 manual-test-v2 快照测试，产生大量 ENOENT 失败输出；与工作树源码无关，未污染任何登记文件（git status 复核），该输出不作为审核证据。
+- F13 副本复跑前两次失败均为审核副本环境问题（PS 输出编码 gb2312 + 首次修复把 UTF-8 行置于 param 块前破坏解析），最终仅在审核副本 PS 脚本 param 块后插 UTF-8 行，第三次通过。开发端脚本与证据未动。
+
+PASS REALENV-T3
+
+**放行记录**　2026-12-15T09:49:38Z · 用户原话「放行轨道3」。轨道 3 实机补验批（F8–F13 + T3-1/T3-2）经独立审核通过后由用户明确放行。本批为队列外小批，不操作 ui-flow 状态机（STATE 保持 complete 冻结）；放行以本记录为准。用户随后于同日明确指示「提交」，本次由 Codex 代为执行提交（协议不自动提交，本次为用户显式指示），沿轨道 1/2 拆分惯例分两笔：产品 `fix(daemon,desktop): resolve Track 3 real-environment defects (T3-1, T3-2)`（`claude-code-driver.ts` + `claude-code-auth-probe.track3.test.ts`、`commands.rs` + `track3-desktop-dialog.test.mjs`）；文档与证据为本记录所在提交（TRACK3-REALENV-TASK 任务卡 + ui-realenv-t3/review-realenv-t3 证据 + REVIEW/FOLLOWUPS 更新）。.scratch 过程草稿不入库。审核 4 项非阻塞观察（T3-1 隔离守卫恒真、F9 幻影选择器、F13 探针编码与截屏伪影、F11 首跑 step4 痕迹）留作后续可选小批，不阻止本批交付。

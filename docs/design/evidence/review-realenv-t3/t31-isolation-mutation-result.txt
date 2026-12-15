@@ -1,0 +1,2 @@
+MUTATED(no gate): {"authStatus":"authenticated","credentialSource":"cli:oauth_token"}
+SHIPPED(with gate): {"authStatus":"unauthenticated","credentialSource":"<syntheticHome>\\.claude"}
