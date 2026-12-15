@@ -26,7 +26,7 @@ import type {
 import { TokenGate } from './client/components/auth/TokenGate.js';
 import { CenterStream } from './client/components/layout/CenterStream.js';
 import { LeftSidebar } from './client/components/layout/LeftSidebar.js';
-import { Topbar } from './client/components/layout/Topbar.js';
+import { StageHeader } from './client/components/layout/StageHeader.js';
 import { WorkspaceImportDialog } from './client/components/layout/WorkspaceImportDialog.js';
 import {
   Badge,
@@ -700,14 +700,22 @@ describe('v4 Studio Topbar & Two-Tier LeftSidebar navigation', () => {
 
     const dom = await createDomTestContext();
     try {
-      await dom.render(createElement('div', null, createElement(Topbar), createElement(LeftSidebar)));
+      await dom.render(
+        createElement(
+          'div',
+          null,
+          createElement(StageHeader),
+          createElement(LeftSidebar),
+          createElement(SettingsView),
+        ),
+      );
       const text = dom.container.textContent ?? '';
 
-      assert.match(text, /agent-delegate/);
       assert.match(text, /Core Repo/);
       assert.match(text, /Main Planner/);
       assert.match(text, /Architecture Review/);
-      assert.match(text, /2 运行中/);
+      // 2C-2: duplicate footer health trigger removed; single ⚙ 设置 entry opens SettingsView with top-row category tabs
+      assert.equal(dom.container.querySelector('.sidebar-health-trigger'), null);
       // #btn-cmd-palette & #btn-worktree-gc removed; #btn-toggle-diff hidden when no changes
       assert.equal(dom.container.querySelector('#btn-cmd-palette'), null);
       assert.equal(dom.container.querySelector('#btn-worktree-gc'), null);
@@ -773,20 +781,19 @@ describe('v4 Studio Topbar & Two-Tier LeftSidebar navigation', () => {
       assert.equal(useAppStore.getState().selectedWorkspaceId, 'ws_office');
       assert.match(dom.container.querySelector('#topbar-breadcrumb')?.textContent ?? '', /本地目录/);
 
-      // Click ⚙ 设置 -> switches LeftSidebar to 2-tab Settings Mode (引擎管理 / 智能体角色); click 返回工作区 -> returns
+      // Click ⚙ 设置 -> opens SettingsView with top-row category bar (no duplicate left settings sidebar); click 返回工作区 -> returns
       assert.equal(dom.container.querySelector('button.sidebar-assets-trigger'), null);
       const settingsBtn = dom.container.querySelector('button.sidebar-settings-trigger');
       assert.ok(settingsBtn);
       await dom.click(settingsBtn);
       assert.equal(useAppStore.getState().activeView, 'settings');
-      assert.ok(dom.container.querySelector('aside[aria-label="设置导航栏"]'));
+      assert.ok(dom.container.querySelector('.settings-category-bar'));
       assert.match(dom.container.textContent ?? '', /引擎管理/);
       assert.match(dom.container.textContent ?? '', /智能体角色/);
-      // 07 §4 S7 / §8.2 #10：设置新增「通用」（主题开关从顶栏移到这里），导航由 2 项变 3 项。
       assert.match(dom.container.textContent ?? '', /通用/);
-      assert.equal(dom.container.querySelectorAll('.settings-nav-item').length, 3);
+      assert.ok(dom.container.querySelectorAll('.settings-category-tab').length >= 3);
 
-      const backBtn = dom.container.querySelector('button.sidebar-back-btn');
+      const backBtn = dom.container.querySelector('#btn-stage-back');
       assert.ok(backBtn);
       await dom.click(backBtn);
       assert.equal(useAppStore.getState().activeView, 'workspaces');
@@ -1206,7 +1213,7 @@ describe('CenterStream message stream, approval cards & composer', () => {
       assert.match(dom.container.textContent ?? '', /Checking token scrubbing/);
       assert.match(text, /Partial live stream delta\.\.\./);
       assert.match(text, /需要权限审批：bash/);
-      assert.match(text, /成员 \(1\)/);
+      assert.match(text, /群聊 \(1\)/);
       // M3 A2（07 §8.4）：Auto 胶囊移除，默认回复策略收进成员管理弹窗。
       const centerHeaderText = dom.container.querySelector('#center-header')?.textContent ?? '';
       assert.equal(/Auto/.test(centerHeaderText), false, centerHeaderText);

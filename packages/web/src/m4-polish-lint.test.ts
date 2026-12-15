@@ -38,7 +38,7 @@ function walkFiles(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-const ALLOWED_RADIUS_TOKENS = ['--r-xs', '--r-sm', '--r-md', '--r-lg'];
+const ALLOWED_RADIUS_TOKENS = ['--r-2xs', '--r-xs', '--r-sm', '--r-md', '--r-lg'];
 const ALLOWED_TRANSITION_PROPS = new Set([
   'opacity',
   'transform',
@@ -52,14 +52,15 @@ const ALLOWED_TRANSITION_PROPS = new Set([
 const ALLOWED_KEYFRAMES = new Set(['presence-pulse', 'dot-pulse']);
 
 describe('M4 打磨 · 静态纪律 lint', () => {
-  it('圆角：只有 4 个 token（--r-xs 6 / --r-sm 10 / --r-md 14 / --r-lg 20），裸 px 一律不允许', () => {
+  it('圆角：严格同心圆角阶梯（--r-2xs 4 / --r-xs 6 / --r-sm 8 / --r-md 10 / --r-lg 12），裸 px 一律不允许', () => {
     const tokens = readCssFiles().find((f) => f.name === 'tokens.css');
     assert.ok(tokens !== undefined, 'tokens.css 必须存在');
     for (const [name, value] of [
+      ['--r-2xs', '4px'],
       ['--r-xs', '6px'],
-      ['--r-sm', '10px'],
-      ['--r-md', '14px'],
-      ['--r-lg', '20px'],
+      ['--r-sm', '8px'],
+      ['--r-md', '10px'],
+      ['--r-lg', '12px'],
     ] as const) {
       assert.match(tokens.text, new RegExp(`${name}:\\s*${value}\\s*;`), `${name} 必须是 ${value}`);
     }
@@ -215,9 +216,9 @@ describe('M4 打磨 · 静态纪律 lint', () => {
       if (/shimmer/i.test(file.text)) offenders.push(`${file.name}: shimmer 循环动画`);
       if (/brand-version/.test(file.text)) offenders.push(`${file.name}: v4 徽标样式`);
     }
-    const topbar = readFileSync(join(clientDir, 'components/layout/Topbar.tsx'), 'utf8');
-    if (/brand-version|>v4</.test(topbar)) offenders.push('Topbar.tsx: v4 徽标');
-    if (/btn-toggle-theme/.test(topbar)) offenders.push('Topbar.tsx: 主题切换占顶栏（应移到设置·通用）');
+    const stageHeader = readFileSync(join(clientDir, 'components/layout/StageHeader.tsx'), 'utf8');
+    if (/brand-version|>v4</.test(stageHeader)) offenders.push('StageHeader.tsx: v4 徽标');
+    if (/btn-toggle-theme/.test(stageHeader)) offenders.push('StageHeader.tsx: 主题切换占顶栏（应移到设置·通用）');
     const engines = readFileSync(join(clientDir, 'components/settings/EnginesView.tsx'), 'utf8');
     if (/运行态总览/.test(engines)) offenders.push('EnginesView.tsx: 运行态总览裸指标行（§8.2 #17 / A12）');
     if (/WebSocket:/.test(engines)) offenders.push('EnginesView.tsx: WebSocket 裸指标（§8.2 #17 / A12）');
@@ -336,7 +337,7 @@ describe('M4 打磨 · 静态纪律 lint', () => {
   it('空态文案：每处空态都说明「这里会出现什么 + 你可以做什么」（07 §11.1 #21 / M4 完成定义 ⑥）', () => {
     const expectations: ReadonlyArray<readonly [string, RegExp]> = [
       ['components/stream/SystemLogDock.tsx', /这里会出现守护进程内部事件/],
-      ['components/review/FullReviewSurface.tsx', /这里会列出这个计划触碰的每个文件/],
+      ['components/workbench/FileWorkbenchViewer.tsx', /这里会列出这个计划触碰的每个文件/],
       ['components/stream/SubtaskDetailDrawer.tsx', /这里会出现这个子任务的运行日志/],
       ['components/modals/RoomMembersModal.tsx', /这里会出现这个圆桌的成员与分工/],
       ['components/workbench/FileExplorerSidebar.tsx', /这里会列出本轮改动过的文件/],

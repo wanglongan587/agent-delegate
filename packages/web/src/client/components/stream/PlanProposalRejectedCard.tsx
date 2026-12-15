@@ -3,7 +3,7 @@ import {
   formatAllowPathOverlaps,
 } from '@agent-delegate/shared';
 import { AlertTriangle, GitMerge, Link2, Minimize2 } from 'lucide-react';
-import { type ReactElement, useState } from 'react';
+import { type ReactElement, useRef, useState } from 'react';
 import { Badge, Button } from '../ui/index.js';
 
 /**
@@ -65,6 +65,7 @@ export function PlanProposalRejectedCard({
   superseded,
   onSendInstruction,
 }: PlanProposalRejectedCardProps): ReactElement {
+  const pendingRef = useRef(false);
   const [pending, setPending] = useState<ActionId | null>(null);
   const [sentAction, setSentAction] = useState<ActionId | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -72,6 +73,10 @@ export function PlanProposalRejectedCard({
   const pairsText = formatAllowPathOverlaps(rejected.overlaps);
 
   const run = async (action: ActionSpec): Promise<void> => {
+    if (pendingRef.current || pending !== null) {
+      return;
+    }
+    pendingRef.current = true;
     setPending(action.id);
     setError(null);
     try {
@@ -82,6 +87,7 @@ export function PlanProposalRejectedCard({
       setSentAction(null);
       setError(err instanceof Error ? err.message : String(err));
     } finally {
+      pendingRef.current = false;
       setPending(null);
     }
   };

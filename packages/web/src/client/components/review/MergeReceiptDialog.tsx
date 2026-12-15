@@ -15,6 +15,7 @@ export interface MergeReceiptDialogProps {
   readonly verifyFailedCount: number;
   readonly forceMerge: boolean;
   readonly bulkAccepted: boolean;
+  readonly error?: string | null;
   readonly onClose: () => void;
   readonly onConfirm: () => void;
 }
@@ -33,11 +34,16 @@ export function MergeReceiptDialog({
   verifyFailedCount,
   forceMerge,
   bulkAccepted,
+  error = null,
   onClose,
   onConfirm,
 }: MergeReceiptDialogProps): ReactElement | null {
   const ref = useRef<HTMLDivElement | null>(null);
-  useDialogAccessibility(open, ref, onClose);
+  useDialogAccessibility(open, ref, () => {
+    if (!applying) {
+      onClose();
+    }
+  });
   if (!open) return null;
 
   const conflictText = !readinessKnown
@@ -55,7 +61,7 @@ export function MergeReceiptDialog({
       : `${totals.accepted} 个 hunk 合入 · +${totals.add} −${totals.del}`;
 
   return (
-    <div className="modal-backdrop" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="modal-backdrop" onClick={(e) => { if (e.target === e.currentTarget && !applying) onClose(); }}>
       <div
         ref={ref}
         id="merge-receipt-dialog"
@@ -81,6 +87,11 @@ export function MergeReceiptDialog({
         </ul>
         {totals.rejected > 0 ? (
           <p className="receipt-note muted">被拒绝的 hunk 仍留在集成工作树（工作树保留、未回收），下一轮可再处理。</p>
+        ) : null}
+        {error !== null ? (
+          <div className="form-error" role="alert">
+            <span>{error}</span>
+          </div>
         ) : null}
         <div className="receipt-actions">
           <button type="button" className="btn" onClick={onClose} disabled={applying}>再看一遍</button>

@@ -5,9 +5,23 @@ import {
   type RosterAgent,
   TRUST_MODES,
   type TrustMode,
+  getEngineAvailability,
 } from '@agent-delegate/shared';
-import { Plus, Trash2 } from 'lucide-react';
-import { type FormEvent, type ReactElement, useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, ArrowLeft, Check, Plus, RotateCcw, Trash2, X } from 'lucide-react';
+import {
+  type FormEvent,
+  type ReactElement,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { useIsNarrowViewport } from '../../hooks/useStudioNavigation.js';
+import {
+  engineAvailabilityDetail,
+  engineAvailabilityLabel,
+  selectAvailableEngine,
+} from '../../lib/engine-availability.js';
 import { formatFullTimestamp, formatRelativeTime } from '../../lib/format-time.js';
 import { getSharedApiClient, useAppStore } from '../../stores/app-store.js';
 import { Badge, Button } from '../ui/index.js';
@@ -69,21 +83,46 @@ function deriveSpecialtySummary(personaPrompt: string): string {
   return firstLine.slice(0, 120);
 }
 
+function sameStringList(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) {
+    return false;
+  }
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
 const CUSTOM_MODEL_OPTION = '__custom__';
 
 export function RosterView(): ReactElement {
   const authStatus = useAppStore((s) => s.authStatus);
   const rosterAgents = useAppStore((s) => s.rosterAgents);
+  const skills = useAppStore((s) => s.skills);
   const driversModels = useAppStore((s) => s.driversModels);
+  const pendingRosterAgentId = useAppStore((s) => s.pendingRosterAgentId);
 
   const loadDriversModels = useAppStore((s) => s.loadDriversModels);
   const createRosterAgent = useAppStore((s) => s.createRosterAgent);
   const updateRosterAgent = useAppStore((s) => s.updateRosterAgent);
   const deleteRosterAgent = useAppStore((s) => s.deleteRosterAgent);
+  const setPendingRosterAgentId = useAppStore((s) => s.setPendingRosterAgentId);
+  const setUnsavedDraftSource = useAppStore((s) => s.setUnsavedDraftSource);
+  const requestGuardedAction = useAppStore((s) => s.requestGuardedAction);
+  const openSettings = useAppStore((s) => s.openSettings);
   const pushNotification = useAppStore((s) => s.pushNotification);
 
-  const [selectedRosterId, setSelectedRosterId] = useState<string | null>(null);
+  const isNarrowViewport = useIsNarrowViewport();
+
+  const [selectedRosterId, setSelectedRosterId] = useState<string | null>(
+    () => pendingRosterAgentId,
+  );
   const [creatingRoster, setCreatingRoster] = useState(false);
+  const [narrowView, setNarrowView] = useState<'list' | 'detail'>(() =>
+    pendingRosterAgentId !== null ? 'detail' : 'list',
+  );
   const [rosterName, setRosterName] = useState('');
   const [rosterAdapter, setRosterAdapter] = useState<AdapterId>('claude-code');
   const [rosterModel, setRosterModel] = useState('');
@@ -91,6 +130,7 @@ export function RosterView(): ReactElement {
   const [rosterEffort, setRosterEffort] = useState<ReasoningEffort>('medium');
   const [rosterPrompt, setRosterPrompt] = useState('');
   const [rosterTrustMode, setRosterTrustMode] = useState<TrustMode>('sandbox_smart');
+  const [rosterSkillIds, setRosterSkillIds] = useState<readonly string[]>([]);
   const [rosterMemo, setRosterMemo] = useState('');
   const [memoOriginal, setMemoOriginal] = useState('');
   const [memoUpdatedAt, setMemoUpdatedAt] = useState<string | null>(null);
@@ -99,6 +139,11 @@ export function RosterView(): ReactElement {
   const [confirmDeleteRosterId, setConfirmDeleteRosterId] = useState<string | null>(null);
   const [rosterBusy, setRosterBusy] = useState(false);
   const [rosterError, setRosterError] = useState<string | null>(null);
+  const [savedFeedback, setSavedFeedback] = useState<string | null>(null);
+
+  const listScrollerRef = useRef<HTMLDivElement | null>(null);
+  const savedListScrollTopRef = useRef(0);
+  const detailScrollerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (driversModels === null && authStatus === 'authenticated') {
@@ -106,15 +151,73 @@ export function RosterView(): ReactElement {
     }
   }, [driversModels, authStatus, loadDriversModels]);
 
+  // Honor exact role.id target from Command Palette / external navigation (2C-2)
+  useEffect(() => {
+    if (pendingRosterAgentId === null) {
+      return;
+    }
+    const matched = rosterAgents.find((a) => a.id === pendingRosterAgentId);
+    if (matched !== undefined) {
+      setCreatingRoster(false);
+      setSelectedRosterId(matched.id);
+      setNarrowView('detail');
+      hydrateFormFromAgent(matched);
+      setRosterMemo(memoOriginal);
+      setPendingRosterAgentId(null);
+      if (typeof globalThis.requestAnimationFrame === 'function') {
+        globalThis.requestAnimationFrame(() => {
+          const rowEl = listScrollerRef.current?.querySelector<HTMLElement>(
+            `[data-agent-id="${matched.id}"]`,
+          );
+          rowEl?.scrollIntoView?.({ block: 'nearest' });
+        });
+      }
+    } else if (rosterAgents.length > 0) {
+      setPendingRosterAgentId(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingRosterAgentId, rosterAgents, setPendingRosterAgentId]);
+
   const selectedAgent: RosterAgent | null = useMemo(
     () => rosterAgents.find((a) => a.id === selectedRosterId) ?? rosterAgents[0] ?? null,
     [rosterAgents, selectedRosterId],
   );
 
-  const engineProbe = useMemo(
-    () => driversModels?.engines.find((e) => e.adapterId === rosterAdapter),
-    [driversModels, rosterAdapter],
+  const skillById = useMemo(() => {
+    const map = new Map<string, (typeof skills)[number]>();
+    for (const sk of skills) {
+      map.set(sk.id, sk);
+    }
+    return map;
+  }, [skills]);
+
+  const unboundSkills = useMemo(
+    () => skills.filter((sk) => !rosterSkillIds.includes(sk.id)),
+    [skills, rosterSkillIds],
   );
+
+  const engineProbeByAdapter = useMemo(() => {
+    const map = new Map<AdapterId, NonNullable<typeof driversModels>['engines'][number]>();
+    for (const eng of driversModels?.engines ?? []) {
+      map.set(eng.adapterId, eng);
+    }
+    return map;
+  }, [driversModels]);
+
+  const engineProbe = engineProbeByAdapter.get(rosterAdapter);
+  const engineAvailability =
+    engineProbe !== undefined ? getEngineAvailability(engineProbe) : null;
+  const boundEngineUnavailable = engineAvailability !== null && !engineAvailability.usable;
+  const fallbackEngine = useMemo(() => {
+    if (!boundEngineUnavailable || driversModels === null) {
+      return null;
+    }
+    const picked = selectAvailableEngine(driversModels.engines, rosterAdapter);
+    if (picked === null) {
+      return null;
+    }
+    return driversModels.engines.find((e) => e.adapterId === picked.adapterId) ?? null;
+  }, [boundEngineUnavailable, driversModels, rosterAdapter]);
 
   const supportedEfforts: readonly ReasoningEffort[] = useMemo(() => {
     if (engineProbe !== undefined) {
@@ -125,26 +228,32 @@ export function RosterView(): ReactElement {
 
   const probedModels: readonly string[] = engineProbe?.models ?? [];
 
+  function hydrateFormFromAgent(agent: RosterAgent): void {
+    const model = agent.model ?? '';
+    setRosterName(agent.displayName);
+    setRosterAdapter(agent.adapterId);
+    setRosterModel(model);
+    const probe = driversModels?.engines.find((e) => e.adapterId === agent.adapterId);
+    const modelsForAgent = probe?.models ?? [];
+    setUseCustomModelInput(model.length > 0 && !modelsForAgent.includes(model));
+    setRosterEffort(agent.reasoningEffort ?? 'medium');
+    setRosterPrompt(agent.personaPrompt);
+    setRosterTrustMode(agent.defaultTrustMode);
+    setRosterSkillIds([...agent.skillIds]);
+    setRosterEnabled(agent.enabled);
+    setConfirmDeleteRosterId(null);
+    setRosterError(null);
+    setSavedFeedback(null);
+  }
+
   // 只在「选中的角色 id 变了」时重置表单：任何无关的 store 更新（例如 driversModels 迟到、
-  // WS 事件）都不得冲掉用户正在编辑的字段（M3 C7-A/C8-A 引入的信任档与备忘尤其不能被冲掉）。
+  // WS 事件）都不得冲掉用户正在编辑的字段（M3 C7-A/C8-A 引入的信任档、技能与备忘尤其不能被冲掉）。
   const selectedAgentId = selectedAgent?.id ?? null;
   useEffect(() => {
     if (creatingRoster || selectedAgent === null) {
       return;
     }
-    const model = selectedAgent.model ?? '';
-    setRosterName(selectedAgent.displayName);
-    setRosterAdapter(selectedAgent.adapterId);
-    setRosterModel(model);
-    const probe = driversModels?.engines.find((e) => e.adapterId === selectedAgent.adapterId);
-    const modelsForAgent = probe?.models ?? [];
-    setUseCustomModelInput(model.length > 0 && !modelsForAgent.includes(model));
-    setRosterEffort(selectedAgent.reasoningEffort ?? 'medium');
-    setRosterPrompt(selectedAgent.personaPrompt);
-    setRosterTrustMode(selectedAgent.defaultTrustMode);
-    setRosterEnabled(selectedAgent.enabled);
-    setConfirmDeleteRosterId(null);
-    setRosterError(null);
+    hydrateFormFromAgent(selectedAgent);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [creatingRoster, selectedAgentId]);
 
@@ -161,8 +270,6 @@ export function RosterView(): ReactElement {
   }, [creatingRoster, selectedAgentId, driversModels]);
 
   // M3 C8-A：备忘是独立契约（GET/PUT /api/roster-agents/:id/memo），与「系统提示词」拆成两个字段。
-  // 复核 P2-2：只依赖选中角色 **id**——保存角色时 store 会换新的 agent 对象，若依赖对象身份会重跑
-  // 一次 GET 并可能用旧值覆盖刚保存的内容（UI 与 API 不一致，再点保存会静默清空备忘）。
   useEffect(() => {
     if (creatingRoster || selectedAgentId === null) {
       setRosterMemo('');
@@ -203,10 +310,68 @@ export function RosterView(): ReactElement {
     }
   }, [supportedEfforts, rosterEffort]);
 
-  function startNewRosterForm(): void {
+  // Compute dirty state accurately so unsaved edits cannot be silently lost on Esc/tab/role switch
+  const isDirty = useMemo(() => {
+    if (creatingRoster) {
+      return (
+        rosterName.trim().length > 0 ||
+        rosterModel.trim().length > 0 ||
+        rosterPrompt.trim().length > 0 ||
+        rosterMemo.trim().length > 0 ||
+        rosterSkillIds.length > 0 ||
+        rosterTrustMode !== 'sandbox_smart' ||
+        rosterAdapter !== 'claude-code'
+      );
+    }
+    if (selectedAgent === null) {
+      return false;
+    }
+    return (
+      rosterName !== selectedAgent.displayName ||
+      rosterAdapter !== selectedAgent.adapterId ||
+      rosterModel.trim() !== (selectedAgent.model ?? '') ||
+      rosterEffort !== (selectedAgent.reasoningEffort ?? 'medium') ||
+      rosterPrompt !== selectedAgent.personaPrompt ||
+      rosterTrustMode !== selectedAgent.defaultTrustMode ||
+      rosterEnabled !== selectedAgent.enabled ||
+      !sameStringList(rosterSkillIds, selectedAgent.skillIds) ||
+      rosterMemo !== memoOriginal
+    );
+  }, [
+    creatingRoster,
+    selectedAgent,
+    rosterName,
+    rosterAdapter,
+    rosterModel,
+    rosterEffort,
+    rosterPrompt,
+    rosterTrustMode,
+    rosterEnabled,
+    rosterSkillIds,
+    rosterMemo,
+    memoOriginal,
+  ]);
+
+  useEffect(() => {
+    setUnsavedDraftSource(isDirty ? 'roster' : null);
+    return () => {
+      setUnsavedDraftSource(null);
+    };
+  }, [isDirty, setUnsavedDraftSource]);
+
+  // Clear stale saved feedback as soon as any field becomes dirty again (Codex R4 note)
+  useEffect(() => {
+    if (isDirty && savedFeedback !== null) {
+      setSavedFeedback(null);
+    }
+  }, [isDirty, savedFeedback]);
+
+  function openNewRosterFormUnchecked(): void {
     setCreatingRoster(true);
+    setNarrowView('detail');
     setConfirmDeleteRosterId(null);
     setRosterError(null);
+    setSavedFeedback(null);
     setRosterName('');
     setRosterAdapter('claude-code');
     setRosterModel('');
@@ -214,14 +379,87 @@ export function RosterView(): ReactElement {
     setRosterEffort('medium');
     setRosterPrompt('');
     setRosterTrustMode('sandbox_smart');
+    setRosterSkillIds([]);
     setRosterMemo('');
+    setMemoOriginal('');
     setMemoUpdatedAt(null);
     setMemoError(null);
     setRosterEnabled(true);
   }
 
-  async function handleSaveRoster(event: FormEvent<HTMLFormElement>): Promise<void> {
-    event.preventDefault();
+  function startNewRosterForm(): void {
+    requestGuardedAction(() => {
+      openNewRosterFormUnchecked();
+    });
+  }
+
+  function handleSelectRoleRow(agentId: string): void {
+    if (!creatingRoster && selectedAgent?.id === agentId) {
+      if (isNarrowViewport) {
+        savedListScrollTopRef.current = listScrollerRef.current?.scrollTop ?? 0;
+        setNarrowView('detail');
+      }
+      return;
+    }
+    const doSelect = (): void => {
+      if (isNarrowViewport) {
+        savedListScrollTopRef.current = listScrollerRef.current?.scrollTop ?? 0;
+      }
+      setCreatingRoster(false);
+      setSelectedRosterId(agentId);
+      setNarrowView('detail');
+    };
+    requestGuardedAction(doSelect);
+  }
+
+  function handleNarrowBackToList(): void {
+    const doBack = (): void => {
+      const targetId = selectedAgentId;
+      setCreatingRoster(false);
+      setNarrowView('list');
+      const restore = (): void => {
+        if (listScrollerRef.current !== null) {
+          listScrollerRef.current.scrollTop = savedListScrollTopRef.current;
+        }
+        if (targetId !== null) {
+          const rowBtn = listScrollerRef.current?.querySelector<HTMLElement>(
+            `button[data-agent-id="${targetId}"]`,
+          );
+          rowBtn?.focus();
+        }
+      };
+      if (typeof globalThis.requestAnimationFrame === 'function') {
+        globalThis.requestAnimationFrame(restore);
+      } else {
+        setTimeout(restore, 0);
+      }
+    };
+    requestGuardedAction(doBack);
+  }
+
+  function handleResetDraft(): void {
+    if (creatingRoster) {
+      openNewRosterFormUnchecked();
+      return;
+    }
+    if (selectedAgent !== null) {
+      hydrateFormFromAgent(selectedAgent);
+      setRosterMemo(memoOriginal);
+    }
+  }
+
+  function handleBindSkill(skillId: string): void {
+    if (skillId.length === 0 || rosterSkillIds.includes(skillId)) {
+      return;
+    }
+    setRosterSkillIds((prev) => [...prev, skillId]);
+  }
+
+  function handleUnbindSkill(skillId: string): void {
+    setRosterSkillIds((prev) => prev.filter((id) => id !== skillId));
+  }
+
+  async function saveRosterCore(): Promise<void> {
     const trimmedName = rosterName.trim();
     if (trimmedName.length === 0) {
       setRosterError('角色名称不能为空。');
@@ -229,6 +467,7 @@ export function RosterView(): ReactElement {
     }
     setRosterBusy(true);
     setRosterError(null);
+    setSavedFeedback(null);
     const derivedSummary = deriveSpecialtySummary(rosterPrompt);
     try {
       if (creatingRoster || selectedAgent === null) {
@@ -242,11 +481,16 @@ export function RosterView(): ReactElement {
           canDelegate: true,
           defaultTrustMode: rosterTrustMode,
           domain: 'engineering',
-          skillIds: [],
+          skillIds: [...rosterSkillIds],
           enabled: rosterEnabled,
         });
         setCreatingRoster(false);
         setSelectedRosterId(created.id);
+        setRosterSkillIds([...created.skillIds]);
+        const trustLabel = TRUST_MODE_SPECS[created.defaultTrustMode].label;
+        setSavedFeedback(
+          `已创建「${created.displayName}」（${trustLabel} · 已绑定 ${created.skillIds.length} 项技能）`,
+        );
         pushNotification('success', '已创建角色', `已添加智能体角色「${created.displayName}」。`);
         const createdMemoError = await saveMemoBestEffort(created.id, rosterMemo, true);
         if (createdMemoError !== null) {
@@ -262,14 +506,23 @@ export function RosterView(): ReactElement {
           specialtySummary: derivedSummary || selectedAgent.specialtySummary,
           canDelegate: true,
           defaultTrustMode: rosterTrustMode,
-          domain: 'engineering',
-          skillIds: [...selectedAgent.skillIds],
+          domain: selectedAgent.domain,
+          skillIds: [...rosterSkillIds],
           enabled: rosterEnabled,
         });
-        pushNotification('success', '角色已更新', `已保存「${updated.displayName}」的配置。`);
+        setRosterSkillIds([...updated.skillIds]);
+        const trustLabel = TRUST_MODE_SPECS[updated.defaultTrustMode].label;
         const memoSaveError = await saveMemoBestEffort(selectedAgent.id, rosterMemo, false);
         if (memoSaveError !== null) {
+          setSavedFeedback(
+            `已保存「${updated.displayName}」角色配置（${trustLabel} · 已绑定 ${updated.skillIds.length} 项技能），但备忘保存失败`,
+          );
           pushNotification('warning', '备忘未保存', memoSaveError);
+        } else {
+          setSavedFeedback(
+            `已保存「${updated.displayName}」配置（${trustLabel} · 已绑定 ${updated.skillIds.length} 项技能）`,
+          );
+          pushNotification('success', '角色已更新', `已保存「${updated.displayName}」的配置。`);
         }
       }
     } catch (err) {
@@ -279,10 +532,11 @@ export function RosterView(): ReactElement {
     }
   }
 
-  /**
-   * 备忘保存：非致命（角色本体已保存成功就不回滚），内容无改动时跳过 PUT。
-   * 失败返回错误文案，由调用方单独提示——不谎称「已保存」。
-   */
+  async function handleSaveRoster(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    await saveRosterCore();
+  }
+
   async function saveMemoBestEffort(
     agentId: string,
     content: string,
@@ -309,7 +563,8 @@ export function RosterView(): ReactElement {
     setRosterBusy(true);
     setRosterError(null);
     try {
-      await updateRosterAgent(agent.id, { enabled: !agent.enabled });
+      const updated = await updateRosterAgent(agent.id, { enabled: !agent.enabled });
+      setRosterEnabled(updated.enabled);
     } catch (err) {
       setRosterError(err instanceof Error ? err.message : '切换启用状态失败。');
     } finally {
@@ -324,6 +579,7 @@ export function RosterView(): ReactElement {
       await deleteRosterAgent(agent.id);
       setConfirmDeleteRosterId(null);
       setSelectedRosterId(null);
+      setNarrowView('list');
       pushNotification('info', '角色已删除', `已移除角色「${agent.displayName}」。`);
     } catch (err) {
       setRosterError(err instanceof Error ? err.message : '删除角色失败。');
@@ -338,327 +594,515 @@ export function RosterView(): ReactElement {
       ? rosterModel
       : '';
 
+  const showListColumn = !isNarrowViewport || narrowView === 'list';
+  const showDetailColumn = !isNarrowViewport || narrowView === 'detail';
+
   return (
-    <div className="full-view">
+    <div
+      className={`full-view roster-shell${isNarrowViewport ? (narrowView === 'list' ? ' is-narrow-list' : ' is-narrow-detail') : ''}`}
+      data-narrow-mode={isNarrowViewport ? narrowView : 'desktop'}
+    >
       <div className="view-header">
         <div>
           <h2>智能体角色</h2>
           <div className="view-subtitle">
-            配置可复用的协作角色，绑定本地 CLI 引擎、默认模型、推理强度与系统提示词
+            配置可复用的协作角色，绑定本地 CLI 引擎、模型、技能、系统提示词与信任档位
           </div>
         </div>
         <div className="row-sm">
-          <Button size="sm" variant="primary" onClick={startNewRosterForm}>
+          <Button id="btn-roster-create" size="sm" variant="primary" onClick={startNewRosterForm}>
             <Plus size={14} strokeWidth={1.5} />
             <span>新建角色</span>
           </Button>
         </div>
       </div>
 
-      <div className="split-view" style={{ flex: 1, minHeight: 0 }}>
-        <div className="list-column">
-          <div className="scroller" style={{ flex: 1 }}>
-            {rosterAgents.length === 0 ? (
-              <div className="muted text-base" style={{ padding: '24px 16px' }}>
-                当前角色列表为空，点击右上角「新建角色」创建智能体。
-              </div>
-            ) : (
-              rosterAgents.map((agent) => {
-                const isActive = !creatingRoster && selectedAgent?.id === agent.id;
-                return (
-                  <button
-                    key={agent.id}
-                    type="button"
-                    data-agent-id={agent.id}
-                    className={`session-row${isActive ? ' is-active' : ''}`}
-                    onClick={() => {
-                      setCreatingRoster(false);
-                      setSelectedRosterId(agent.id);
-                    }}
-                  >
-                    <div className="flex-between">
-                      <strong style={{ fontSize: '14px' }}>{agent.displayName}</strong>
-                      <Badge adapterId={agent.adapterId}>{agent.adapterId}</Badge>
-                    </div>
-                    <div className="row-between">
-                      <span className="muted mono text-xs">
-                        {agent.model ?? '引擎默认模型'}
-                        {agent.reasoningEffort ? ` · ${agent.reasoningEffort}` : ''}
-                      </span>
-                      {!agent.enabled ? <Badge variant="warning">已禁用</Badge> : null}
-                    </div>
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </div>
-
-        <div className="detail-column scroller" style={{ padding: '20px 26px' }}>
-          {!creatingRoster && selectedAgent === null ? (
-            <div className="muted text-base">请选择左侧角色，或点击「新建角色」。</div>
-          ) : (
-            <form
-              className="stack-md"
-              style={{ maxWidth: '720px' }}
-              onSubmit={(e) => {
-                void handleSaveRoster(e);
-              }}
-            >
-              <div className="flex-between" style={{ flexWrap: 'wrap', gap: '10px' }}>
-                <div>
-                  <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 600 }}>
-                    {creatingRoster ? '新建智能体角色' : selectedAgent?.displayName}
-                  </h3>
-                  <div className="secondary text-xs">
-                    {creatingRoster
-                      ? '填写角色名称、CLI 引擎、模型、推理强度与系统提示词'
-                      : selectedAgent?.isBuiltinPreset
-                        ? '内置预置角色（可随时调整参数）'
-                        : '自定义智能体角色'}
-                  </div>
+      <div className="split-view roster-split-view" style={{ flex: 1, minHeight: 0 }}>
+        {showListColumn ? (
+          <div className="list-column roster-list-column" aria-label="角色列表">
+            <div ref={listScrollerRef} className="scroller roster-list-scroller" style={{ flex: 1 }}>
+              {rosterAgents.length === 0 ? (
+                <div className="muted text-base" style={{ padding: '24px 16px' }}>
+                  当前角色列表为空，点击右上角「新建角色」创建智能体。
                 </div>
-
-                {!creatingRoster && selectedAgent !== null ? (
-                  <Button
-                    size="sm"
-                    disabled={rosterBusy}
-                    onClick={() => {
-                      void handleToggleRosterEnabled(selectedAgent);
-                    }}
-                  >
-                    {selectedAgent.enabled ? '停用角色' : '启用角色'}
-                  </Button>
-                ) : null}
-              </div>
-
-              {rosterError !== null ? (
-                <div role="alert" className="form-error">
-                  {rosterError}
-                </div>
-              ) : null}
-
-              <div className="form-grid">
-                {/* 1. 角色名称 */}
-                <div className="field">
-                  <label htmlFor="roster-name-input">角色名称</label>
-                  <input
-                    id="roster-name-input"
-                    className="input"
-                    placeholder="例如：架构师 / 前端工程师"
-                    value={rosterName}
-                    onChange={(e) => setRosterName(e.target.value)}
-                    required
-                  />
-                </div>
-
-                {/* 2. 绑定 CLI 引擎 */}
-                <div className="field">
-                  <label htmlFor="roster-adapter-select">绑定 CLI 引擎</label>
-                  <select
-                    id="roster-adapter-select"
-                    className="select"
-                    value={rosterAdapter}
-                    onChange={(e) => setRosterAdapter(e.target.value as AdapterId)}
-                  >
-                    {ADAPTER_IDS.map((id) => (
-                      <option key={id} value={id}>
-                        {adapterDisplayName(id)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* 3. 默认模型（支持下拉与手动输入） */}
-                <div className="field">
-                  <label htmlFor="roster-model-select">默认模型</label>
-                  <div className="stack-xs">
-                    <select
-                      id="roster-model-select"
-                      className="select"
-                      value={selectValue}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        if (val === CUSTOM_MODEL_OPTION) {
-                          setUseCustomModelInput(true);
-                        } else {
-                          setUseCustomModelInput(false);
-                          setRosterModel(val);
-                        }
-                      }}
+              ) : (
+                rosterAgents.map((agent) => {
+                  const isActive = !creatingRoster && selectedAgent?.id === agent.id;
+                  const probe = engineProbeByAdapter.get(agent.adapterId);
+                  const avail = probe !== undefined ? getEngineAvailability(probe) : null;
+                  const engineWarn =
+                    avail !== null && !avail.usable
+                      ? `引擎异常：${engineAvailabilityLabel(avail.reason)}`
+                      : null;
+                  return (
+                    <button
+                      key={agent.id}
+                      type="button"
+                      data-agent-id={agent.id}
+                      aria-current={isActive ? 'true' : undefined}
+                      className={`session-row roster-role-row${isActive ? ' is-active' : ''}`}
+                      onClick={() => handleSelectRoleRow(agent.id)}
                     >
-                      <option value="">
-                        {engineProbe?.defaultModel
-                          ? `跟随引擎默认 (${engineProbe.defaultModel})`
-                          : '跟随引擎默认'}
-                      </option>
-                      {probedModels.map((modelId) => (
-                        <option key={modelId} value={modelId}>
-                          {modelId}
-                        </option>
-                      ))}
-                      <option value={CUSTOM_MODEL_OPTION}>手动输入自定义模型 ID…</option>
-                    </select>
-
-                    {useCustomModelInput ? (
-                      <input
-                        id="roster-model-input"
-                        aria-label="自定义模型 ID"
-                        className="input mono"
-                        placeholder="输入自定义模型 ID，例如 claude-sonnet-4-5"
-                        value={rosterModel}
-                        onChange={(e) => setRosterModel(e.target.value)}
-                      />
-                    ) : null}
-                  </div>
-                </div>
-
-                {/* 4. 推理强度 */}
-                <div className="field">
-                  <label>推理强度</label>
-                  <div className="segmented" role="radiogroup" aria-label="推理强度">
-                    {supportedEfforts.map((ef) => (
-                      <button
-                        key={ef}
-                        type="button"
-                        role="radio"
-                        aria-checked={rosterEffort === ef}
-                        aria-pressed={rosterEffort === ef}
-                        className="segmented-btn"
-                        onClick={() => setRosterEffort(ef)}
-                      >
-                        {ef}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {/* 5. 系统提示词（含一句话职责简介） */}
-              <div className="field">
-                <label htmlFor="roster-prompt-input">系统提示词</label>
-                <textarea
-                  id="roster-prompt-input"
-                  className="textarea textarea-tall"
-                  placeholder="含一句话职责简介与协作指令，例如：资深全栈工程师，负责代码实现与单元测试，确保改动简洁可靠。"
-                  value={rosterPrompt}
-                  onChange={(e) => setRosterPrompt(e.target.value)}
-                />
-              </div>
-
-              {/* 6. 备忘（事实性偏好；独立契约，会注入每轮上下文） */}
-              <div className="field">
-                <label htmlFor="roster-memo-input">备忘（事实性偏好，会注入每轮上下文）</label>
-                <textarea
-                  id="roster-memo-input"
-                  className="textarea"
-                  placeholder="例如：任何网络写操作都必须显式授权。"
-                  value={rosterMemo}
-                  onChange={(e) => setRosterMemo(e.target.value)}
-                />
-                <div className="field-hint">
-                  {memoError !== null ? (
-                    <span className="text-danger">{memoError}</span>
-                  ) : memoUpdatedAt !== null ? (
-                    <span title={formatFullTimestamp(memoUpdatedAt)}>
-                      最后修改：{formatRelativeTime(memoUpdatedAt)} · 保存后下一轮起生效
-                    </span>
-                  ) : (
-                    <span>保存后下一轮起生效</span>
-                  )}
-                </div>
-              </div>
-
-              {/* 7. 信任档 radio 组（M3 C7-A；三档后果并排可比较） */}
-              <div className="field">
-                <label id="roster-trust-label">信任档位</label>
-                <div className="trust-radios" role="radiogroup" aria-labelledby="roster-trust-label">
-                  {TRUST_MODES.map((mode) => {
-                    const spec = TRUST_MODE_SPECS[mode];
-                    return (
-                      <label
-                        key={mode}
-                        className={`trust-radio${rosterTrustMode === mode ? ' is-on' : ''}`}
-                      >
-                        <input
-                          type="radio"
-                          name="roster-trust"
-                          value={mode}
-                          checked={rosterTrustMode === mode}
-                          onChange={() => setRosterTrustMode(mode)}
-                        />
-                        <span className="trust-radio__name">{spec.label}</span>
-                        <span className="trust-radio__effect">{spec.effect}</span>
-                        <span className="trust-radio__when">{spec.when}</span>
-                      </label>
-                    );
-                  })}
-                </div>
-                <div className="field-hint">
-                  只读不是角色档位：它由任务或子任务决定。越界（超出子任务允许路径）不会在这里被拦，
-                  四个引擎都在回合结束后校验。
-                </div>
-              </div>
-
-              <div className="row-between">
-                <div>
-                  {!creatingRoster && selectedAgent !== null ? (
-                    confirmDeleteRosterId === selectedAgent.id ? (
-                      <div className="row-xs">
-                        <span className="text-danger text-xs">
-                          确认删除「{selectedAgent.displayName}」？
-                        </span>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          disabled={rosterBusy}
-                          onClick={() => setConfirmDeleteRosterId(null)}
-                        >
-                          取消
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="danger"
-                          loading={rosterBusy}
-                          onClick={() => {
-                            void handleConfirmDeleteRoster(selectedAgent);
-                          }}
-                        >
-                          确认删除
-                        </Button>
+                      <div className="flex-between">
+                        <strong className="roster-role-row__name">{agent.displayName}</strong>
+                        {!agent.enabled ? <Badge variant="warning">已禁用</Badge> : null}
                       </div>
-                    ) : (
-                      <Button
-                        size="sm"
-                        variant="danger"
-                        disabled={rosterBusy}
-                        onClick={() => setConfirmDeleteRosterId(selectedAgent.id)}
-                      >
-                        <Trash2 size={14} strokeWidth={1.5} />
-                        <span>删除角色</span>
-                      </Button>
-                    )
-                  ) : null}
-                </div>
+                      <div className="roster-role-row__meta mono">
+                        {adapterDisplayName(agent.adapterId)}
+                        {' · '}
+                        {agent.model ?? '引擎默认'}
+                        {agent.reasoningEffort ? ` · ${agent.reasoningEffort}` : ''}
+                        {agent.skillIds.length > 0 ? ` · ${agent.skillIds.length} 项技能` : ''}
+                      </div>
+                      {engineWarn !== null ? (
+                        <div className="roster-role-row__warn" role="status">
+                          {engineWarn}
+                        </div>
+                      ) : null}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        ) : null}
 
-                <div className="row-sm">
-                  {creatingRoster ? (
+        {showDetailColumn ? (
+          <div
+            ref={detailScrollerRef}
+            className="detail-column scroller roster-detail-column"
+          >
+            {isNarrowViewport ? (
+              <div className="roster-narrow-bar">
+                <Button
+                  id="btn-roster-back-list"
+                  size="sm"
+                  variant="ghost"
+                  onClick={handleNarrowBackToList}
+                >
+                  <ArrowLeft size={14} strokeWidth={1.5} />
+                  <span>返回角色列表</span>
+                </Button>
+              </div>
+            ) : null}
+
+            {!creatingRoster && selectedAgent === null ? (
+              <div className="muted text-base">请选择左侧角色，或点击「新建角色」。</div>
+            ) : (
+              <form
+                id="roster-editor-form"
+                className="stack-md roster-editor-form"
+                onSubmit={(e) => {
+                  void handleSaveRoster(e);
+                }}
+              >
+                <div className="flex-between" style={{ flexWrap: 'wrap', gap: '10px' }}>
+                  <div>
+                    <h3 id="roster-editor-heading" style={{ margin: 0, fontSize: '17px', fontWeight: 600 }}>
+                      {creatingRoster ? '新建智能体角色' : selectedAgent?.displayName}
+                    </h3>
+                    <div id="roster-editor-subtitle" className="secondary text-xs">
+                      {creatingRoster
+                        ? '填写角色名称、CLI 引擎、模型、技能、提示词与信任档位'
+                        : `${selectedAgent?.isBuiltinPreset ? '内置预置角色' : '自定义智能体角色'} · 当前档位：${TRUST_MODE_SPECS[rosterTrustMode].label}${isDirty ? '（草稿未保存）' : ''}`}
+                    </div>
+                  </div>
+
+                  {!creatingRoster && selectedAgent !== null ? (
                     <Button
                       size="sm"
                       disabled={rosterBusy}
-                      onClick={() => setCreatingRoster(false)}
+                      onClick={() => {
+                        void handleToggleRosterEnabled(selectedAgent);
+                      }}
                     >
-                      取消
+                      {selectedAgent.enabled ? '停用角色' : '启用角色'}
                     </Button>
                   ) : null}
-                  <Button type="submit" size="sm" variant="primary" loading={rosterBusy}>
-                    {creatingRoster ? '创建角色' : '保存修改'}
-                  </Button>
                 </div>
-              </div>
-            </form>
-          )}
-        </div>
+
+                {boundEngineUnavailable && engineProbe !== undefined ? (
+                  <div className="roster-engine-alert" role="status">
+                    <div className="stack-xs min-w-0">
+                      <strong className="text-sm">
+                        绑定引擎 {adapterDisplayName(engineProbe.adapterId)} 当前不可用（
+                        {engineAvailabilityLabel(engineAvailability!.reason)}）
+                      </strong>
+                      <span className="secondary text-xs">
+                        {engineAvailabilityDetail(engineProbe)}
+                      </span>
+                    </div>
+                    <div className="row-xs shrink-0">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          requestGuardedAction(() => {
+                            openSettings('engines', { adapterId: engineProbe.adapterId });
+                          });
+                        }}
+                      >
+                        前往引擎管理
+                      </Button>
+                      {fallbackEngine !== null ? (
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            setRosterAdapter(fallbackEngine.adapterId);
+                            setRosterModel(fallbackEngine.defaultModel ?? '');
+                            setUseCustomModelInput(false);
+                          }}
+                        >
+                          切至 {adapterDisplayName(fallbackEngine.adapterId)}
+                        </Button>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
+
+                {rosterError !== null ? (
+                  <div role="alert" className="form-error roster-error-bar">
+                    <AlertTriangle size={14} strokeWidth={1.6} aria-hidden="true" />
+                    <span>{rosterError}</span>
+                    <Button
+                      id="btn-roster-retry-save"
+                      size="sm"
+                      variant="ghost"
+                      disabled={rosterBusy}
+                      onClick={() => {
+                        void saveRosterCore();
+                      }}
+                    >
+                      重试保存
+                    </Button>
+                  </div>
+                ) : null}
+
+                <div className="form-grid">
+                  {/* 1. 角色名称 */}
+                  <div className="field">
+                    <label htmlFor="roster-name-input">角色名称</label>
+                    <input
+                      id="roster-name-input"
+                      className="input"
+                      placeholder="例如：架构师 / 前端工程师"
+                      value={rosterName}
+                      onChange={(e) => setRosterName(e.target.value)}
+                      required
+                    />
+                  </div>
+
+                  {/* 2. 绑定 CLI 引擎 */}
+                  <div className="field">
+                    <label htmlFor="roster-adapter-select">绑定 CLI 引擎</label>
+                    <select
+                      id="roster-adapter-select"
+                      className="select"
+                      value={rosterAdapter}
+                      onChange={(e) => setRosterAdapter(e.target.value as AdapterId)}
+                    >
+                      {ADAPTER_IDS.map((id) => (
+                        <option key={id} value={id}>
+                          {adapterDisplayName(id)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* 3. 默认模型（支持下拉与手动输入） */}
+                  <div className="field">
+                    <label htmlFor="roster-model-select">默认模型</label>
+                    <div className="stack-xs">
+                      <select
+                        id="roster-model-select"
+                        className="select"
+                        value={selectValue}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val === CUSTOM_MODEL_OPTION) {
+                            setUseCustomModelInput(true);
+                          } else {
+                            setUseCustomModelInput(false);
+                            setRosterModel(val);
+                          }
+                        }}
+                      >
+                        <option value="">
+                          {engineProbe?.defaultModel
+                            ? `跟随引擎默认 (${engineProbe.defaultModel})`
+                            : '跟随引擎默认'}
+                        </option>
+                        {probedModels.map((modelId) => (
+                          <option key={modelId} value={modelId}>
+                            {modelId}
+                          </option>
+                        ))}
+                        <option value={CUSTOM_MODEL_OPTION}>手动输入自定义模型 ID…</option>
+                      </select>
+
+                      {useCustomModelInput ? (
+                        <input
+                          id="roster-model-input"
+                          aria-label="自定义模型 ID"
+                          className="input mono"
+                          placeholder="输入自定义模型 ID，例如 claude-sonnet-4-5"
+                          value={rosterModel}
+                          onChange={(e) => setRosterModel(e.target.value)}
+                        />
+                      ) : null}
+                    </div>
+                  </div>
+
+                  {/* 4. 推理强度 */}
+                  <div className="field">
+                    <label>推理强度</label>
+                    <div className="segmented" role="radiogroup" aria-label="推理强度">
+                      {supportedEfforts.map((ef) => (
+                        <button
+                          key={ef}
+                          type="button"
+                          role="radio"
+                          aria-checked={rosterEffort === ef}
+                          aria-pressed={rosterEffort === ef}
+                          className="segmented-btn"
+                          onClick={() => setRosterEffort(ef)}
+                        >
+                          {ef}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 5. 已绑定技能（真实绑定与解除 skillIds） */}
+                <div className="field" id="roster-skills-section">
+                  <label htmlFor="roster-skill-add-select">已绑定技能（{rosterSkillIds.length}）</label>
+                  <div className="roster-skill-row">
+                    {rosterSkillIds.length === 0 ? (
+                      <span className="muted text-xs">未绑定技能，可从右侧选择绑定。</span>
+                    ) : (
+                      rosterSkillIds.map((skillId) => {
+                        const sk = skillById.get(skillId);
+                        const label = sk?.name ?? skillId;
+                        return (
+                          <span
+                            key={skillId}
+                            className="roster-skill-chip"
+                            data-bound-skill-id={skillId}
+                          >
+                            <span className="mono">{label}</span>
+                            <button
+                              type="button"
+                              className="roster-skill-chip__remove"
+                              data-unbind-skill-id={skillId}
+                              aria-label={`解除绑定技能 ${label}`}
+                              title={`解除绑定 ${label}`}
+                              onClick={() => handleUnbindSkill(skillId)}
+                            >
+                              <X size={12} strokeWidth={1.7} />
+                            </button>
+                          </span>
+                        );
+                      })
+                    )}
+
+                    {skills.length > 0 ? (
+                      <select
+                        id="roster-skill-add-select"
+                        aria-label="绑定技能"
+                        className="select roster-skill-select"
+                        value=""
+                        disabled={unboundSkills.length === 0}
+                        onChange={(e) => {
+                          handleBindSkill(e.target.value);
+                        }}
+                      >
+                        <option value="">
+                          {unboundSkills.length > 0 ? '+ 绑定技能…' : '已绑定全部可用技能'}
+                        </option>
+                        {unboundSkills.map((sk) => (
+                          <option key={sk.id} value={sk.id}>
+                            {sk.name}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span className="muted text-xs">当前工作台还没有已登记的技能。</span>
+                    )}
+                  </div>
+                </div>
+
+                {/* 6. 系统提示词（含一句话职责简介） */}
+                <div className="field">
+                  <label htmlFor="roster-prompt-input">系统提示词</label>
+                  <textarea
+                    id="roster-prompt-input"
+                    className="textarea textarea-tall"
+                    placeholder="含一句话职责简介与协作指令，例如：资深全栈工程师，负责代码实现与单元测试，确保改动简洁可靠。"
+                    value={rosterPrompt}
+                    onChange={(e) => setRosterPrompt(e.target.value)}
+                  />
+                </div>
+
+                {/* 7. 备忘（事实性偏好；独立契约，会注入每轮上下文） */}
+                <div className="field">
+                  <label htmlFor="roster-memo-input">备忘（事实性偏好，会注入每轮上下文）</label>
+                  <textarea
+                    id="roster-memo-input"
+                    className="textarea"
+                    placeholder="例如：任何网络写操作都必须显式授权。"
+                    value={rosterMemo}
+                    onChange={(e) => setRosterMemo(e.target.value)}
+                  />
+                  <div className="field-hint">
+                    {memoError !== null ? (
+                      <span className="text-danger">{memoError}</span>
+                    ) : memoUpdatedAt !== null ? (
+                      <span title={formatFullTimestamp(memoUpdatedAt)}>
+                        最后修改：{formatRelativeTime(memoUpdatedAt)} · 保存后下一轮起生效
+                      </span>
+                    ) : (
+                      <span>保存后下一轮起生效</span>
+                    )}
+                  </div>
+                </div>
+
+                {/* 8. 信任档 radio 组（M3 C7-A；三档后果并排可比较） */}
+                <div className="field">
+                  <label id="roster-trust-label">信任档位</label>
+                  <div className="trust-radios" role="radiogroup" aria-labelledby="roster-trust-label">
+                    {TRUST_MODES.map((mode) => {
+                      const spec = TRUST_MODE_SPECS[mode];
+                      return (
+                        <label
+                          key={mode}
+                          className={`trust-radio${rosterTrustMode === mode ? ' is-on' : ''}`}
+                        >
+                          <input
+                            type="radio"
+                            name="roster-trust"
+                            value={mode}
+                            checked={rosterTrustMode === mode}
+                            onChange={() => setRosterTrustMode(mode)}
+                          />
+                          <span className="trust-radio__name">{spec.label}</span>
+                          <span className="trust-radio__effect">{spec.effect}</span>
+                          <span className="trust-radio__when">{spec.when}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  <div className="field-hint">
+                    只读不是角色档位：它由任务或子任务决定。越界（超出子任务允许路径）不会在这里被拦，
+                    四个引擎都在回合结束后校验。
+                  </div>
+                </div>
+
+                {/* 9. 底部保存反馈与操作栏 */}
+                <div className="roster-save-bar">
+                  <div className="roster-save-bar__status">
+                    {savedFeedback !== null && !isDirty ? (
+                      <span
+                        className="roster-save-feedback roster-save-feedback--saved"
+                        role="status"
+                        data-roster-save-status="saved"
+                      >
+                        <Check size={14} strokeWidth={1.8} aria-hidden="true" />
+                        <span>{savedFeedback}</span>
+                      </span>
+                    ) : isDirty ? (
+                      <span
+                        className="roster-save-feedback roster-save-feedback--dirty"
+                        role="status"
+                        data-roster-save-status="dirty"
+                      >
+                        有未保存修改
+                      </span>
+                    ) : null}
+                  </div>
+
+                  <div className="row-between" style={{ width: '100%', flexWrap: 'wrap', gap: '10px' }}>
+                    <div>
+                      {!creatingRoster && selectedAgent !== null ? (
+                        confirmDeleteRosterId === selectedAgent.id ? (
+                          <div className="row-xs">
+                            <span className="text-danger text-xs">
+                              确认删除「{selectedAgent.displayName}」？
+                            </span>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={rosterBusy}
+                              onClick={() => setConfirmDeleteRosterId(null)}
+                            >
+                              取消
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              loading={rosterBusy}
+                              onClick={() => {
+                                void handleConfirmDeleteRoster(selectedAgent);
+                              }}
+                            >
+                              确认删除
+                            </Button>
+                          </div>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            disabled={rosterBusy}
+                            onClick={() => setConfirmDeleteRosterId(selectedAgent.id)}
+                          >
+                            <Trash2 size={14} strokeWidth={1.5} />
+                            <span>删除角色</span>
+                          </Button>
+                        )
+                      ) : null}
+                    </div>
+
+                    <div className="row-sm">
+                      {isDirty ? (
+                        <Button
+                          id="btn-roster-reset-draft"
+                          size="sm"
+                          variant="ghost"
+                          disabled={rosterBusy}
+                          onClick={handleResetDraft}
+                        >
+                          <RotateCcw size={13} strokeWidth={1.5} />
+                          <span>还原修改</span>
+                        </Button>
+                      ) : null}
+                      {creatingRoster ? (
+                        <Button
+                          size="sm"
+                          disabled={rosterBusy}
+                          onClick={() => {
+                            setCreatingRoster(false);
+                            setRosterError(null);
+                          }}
+                        >
+                          取消
+                        </Button>
+                      ) : null}
+                      <Button
+                        id="btn-roster-save"
+                        type="submit"
+                        size="sm"
+                        variant="primary"
+                        loading={rosterBusy}
+                      >
+                        {creatingRoster ? '创建角色' : '保存修改'}
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              </form>
+            )}
+          </div>
+        ) : null}
       </div>
     </div>
   );

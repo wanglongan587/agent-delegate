@@ -18,6 +18,7 @@ import {
   type HealthResponse,
   type PermissionDecision,
   type PermissionRequestRecord,
+  type PlanDiffResponse,
   type RestoreWorktreeSnapshotResponse,
   type RosterAgent,
   type RuntimeStatusResponse,
@@ -52,6 +53,17 @@ import {
   setStoredToken,
 } from '../lib/auth.js';
 import {
+  type ScopedDiffKeyExtras,
+  adaptPlanDiffToScopedDiff,
+  clearInFlightDiffRequests,
+  dedupeInFlightDiffRequest,
+  isEmptyStubObject,
+  isValidPlanDiffPayload,
+  isValidScopedDiffPayload,
+  makeDiffInFlightKey,
+  makeScopedDiffCacheKey,
+} from '../lib/diff-adapter.js';
+import {
   getTauriDaemonConnection,
   listenDaemonReconnected,
 } from '../lib/desktop-bridge.js';
@@ -81,8 +93,25 @@ export interface AppStoreActions {
   cycleThemePreference(): void;
   setActiveView(view: StudioActiveView): void;
   setSettingsSection(section: SettingsSection): void;
-  openSettings(section?: SettingsSection): void;
+  setPendingRosterAgentId(agentId: string | null): void;
+  setPendingEngineAdapterId(adapterId: AdapterId | null): void;
+  setRoomMembersModalOpen(open: boolean): void;
+  setUnsavedDraftSource(source: 'roster' | 'assets' | null): void;
+  requestGuardedAction(action: () => void): boolean;
+  cancelPendingGuardAction(): void;
+  confirmDiscardPendingGuardAction(): void;
+  openSettings(
+    section?: SettingsSection,
+    options?: { readonly roleId?: string; readonly adapterId?: AdapterId },
+  ): void;
   exitSettings(): void;
+  setNavigationOrigin(
+    origin: {
+      readonly workspaceId: string | null;
+      readonly channelId: string | null;
+      readonly activeView: StudioActiveView;
+    } | null,
+  ): void;
   setSidebarCollapsed(collapsed: boolean): void;
   setMobileDrawerOpen(open: boolean): void;
   setSplitActivePane(pane: SplitActivePane): void;
@@ -90,9 +119,12 @@ export interface AppStoreActions {
   setDiffPaneWidth(width: number): void;
   loadWorkspaceDiff(
     workspaceId: string,
-    opts?: GetWorkspaceDiffQueryInput,
+    opts?: GetWorkspaceDiffQueryInput & {
+      readonly legacyFallbackPlanDiff?: PlanDiffResponse;
+    },
   ): Promise<ScopedDiffResponse>;
   setActiveDiffScope(scope: DiffScope): void;
+  setActiveDiffSnapshotId(snapshotId: string | null): void;
   setDiffViewMode(mode: DiffViewMode): void;
   revertDiff(workspaceId: string, req: DiffRevertRequestInput): Promise<DiffRevertResponse>;
   undoDiff(workspaceId: string, req: DiffUndoRequestInput): Promise<DiffUndoResponse>;
@@ -181,8 +213,9 @@ export function makeScopedDiffKey(
   workspaceId: string,
   scope: DiffScope,
   channelId: string = '',
+  extra?: ScopedDiffKeyExtras,
 ): string {
-  return `${workspaceId}:${scope}:${channelId}`;
+  return makeScopedDiffCacheKey(workspaceId, scope, channelId, extra);
 }
 
 const COLOR_SCHEME_STORAGE_KEY = 'color-scheme';
@@ -259,45 +292,7 @@ export class InvalidScopedDiffError extends Error {
 }
 
 export function isValidScopedDiffResponse(diff: unknown): diff is ScopedDiffResponse {
-  if (!isObjectRecord(diff)) {
-    return false;
-  }
-  if (typeof diff['workspaceId'] !== 'string' || diff['workspaceId'].length === 0) {
-    return false;
-  }
-  if (typeof diff['scope'] !== 'string' || diff['scope'].length === 0) {
-    return false;
-  }
-  if (
-    typeof diff['totalAdditions'] !== 'number' ||
-    !Number.isFinite(diff['totalAdditions']) ||
-    diff['totalAdditions'] < 0
-  ) {
-    return false;
-  }
-  if (
-    typeof diff['totalDeletions'] !== 'number' ||
-    !Number.isFinite(diff['totalDeletions']) ||
-    diff['totalDeletions'] < 0
-  ) {
-    return false;
-  }
-  const files = diff['files'];
-  if (!Array.isArray(files)) {
-    return false;
-  }
-  for (const entry of files) {
-    if (!isObjectRecord(entry)) {
-      return false;
-    }
-    if (typeof entry['filePath'] !== 'string' || entry['filePath'].length === 0) {
-      return false;
-    }
-    if (!Array.isArray(entry['hunks'])) {
-      return false;
-    }
-  }
-  return true;
+  return isValidScopedDiffPayload(diff);
 }
 
 function upsertById<T extends { readonly id: string }>(
@@ -333,6 +328,13 @@ function toInitialAppSnapshot(): AppStoreSnapshot {
     themePreference,
     activeView: 'workspaces',
     settingsSection: 'engines',
+    pendingRosterAgentId: null,
+    pendingEngineAdapterId: null,
+    roomMembersModalOpen: false,
+    unsavedDraftSource: null,
+    pendingGuardAction: null,
+    returnViewFromSettings: 'workspaces',
+    navigationOrigin: null,
     sidebarCollapsed: false,
     mobileDrawerOpen: false,
     splitActivePane: 'stream',
@@ -340,6 +342,8 @@ function toInitialAppSnapshot(): AppStoreSnapshot {
     diffPaneExplicitlyCollapsed: false,
     diffPaneWidth: DEFAULT_DIFF_PANE_WIDTH,
     scopedDiffsByKey: {},
+    scopedDiffStatsByKey: {},
+    scopedDiffFullByKey: {},
     scopedDiffStatOnlyByKey: {},
     activeDiffScope: 'working_tree',
     activeDiffSnapshotId: null,
@@ -430,6 +434,8 @@ export function createAppStore(deps: AppStoreDeps) {
   let hadConnectedWsBefore = false;
   const trackedRuntimeRunIds = new Set<string>();
   const finishedRuntimeRunIds = new Set<string>();
+  const diffRequestSeqByKey = new Map<string, number>();
+  let activeSnapshotRequestSeq = 0;
 
   function recordHealthAndDetectRestart(health: HealthResponse): boolean {
     const nextKey =
@@ -669,16 +675,74 @@ export function createAppStore(deps: AppStoreDeps) {
       set({ settingsSection });
     },
 
-    openSettings(section) {
+    setPendingRosterAgentId(pendingRosterAgentId) {
+      set({ pendingRosterAgentId });
+    },
+
+    setPendingEngineAdapterId(pendingEngineAdapterId) {
+      set({ pendingEngineAdapterId });
+    },
+
+    setRoomMembersModalOpen(roomMembersModalOpen) {
+      set({ roomMembersModalOpen });
+    },
+
+    setUnsavedDraftSource(unsavedDraftSource) {
+      set({ unsavedDraftSource });
+    },
+
+    requestGuardedAction(action) {
+      const state = get();
+      if (state.unsavedDraftSource === null) {
+        action();
+        return true;
+      }
+      set({ pendingGuardAction: action });
+      return false;
+    },
+
+    cancelPendingGuardAction() {
+      set({ pendingGuardAction: null });
+    },
+
+    confirmDiscardPendingGuardAction() {
+      const pending = get().pendingGuardAction;
+      set({ unsavedDraftSource: null, pendingGuardAction: null });
+      if (pending !== null) {
+        pending();
+      }
+    },
+
+    openSettings(section, options) {
       set((state) => ({
         activeView: 'settings',
         settingsSection: section ?? state.settingsSection,
+        pendingRosterAgentId:
+          options?.roleId !== undefined ? options.roleId : state.pendingRosterAgentId,
+        pendingEngineAdapterId:
+          options?.adapterId !== undefined ? options.adapterId : state.pendingEngineAdapterId,
+        returnViewFromSettings:
+          state.activeView !== 'settings' ? state.activeView : state.returnViewFromSettings,
         mobileDrawerOpen: false,
       }));
     },
 
     exitSettings() {
-      set({ activeView: 'workspaces', mobileDrawerOpen: false });
+      set((state) => ({
+        activeView:
+          state.returnViewFromSettings === 'settings'
+            ? 'workspaces'
+            : state.returnViewFromSettings,
+        pendingRosterAgentId: null,
+        pendingEngineAdapterId: null,
+        unsavedDraftSource: state.unsavedDraftSource === 'roster' ? null : state.unsavedDraftSource,
+        pendingGuardAction: null,
+        mobileDrawerOpen: false,
+      }));
+    },
+
+    setNavigationOrigin(navigationOrigin) {
+      set({ navigationOrigin });
     },
 
     setSidebarCollapsed(sidebarCollapsed) {
@@ -708,50 +772,160 @@ export function createAppStore(deps: AppStoreDeps) {
     async loadWorkspaceDiff(workspaceId, opts) {
       const scope = opts?.scope ?? get().activeDiffScope;
       const channelKey = opts?.channelId ?? '';
-      const diff = await deps.getApiClient().getWorkspaceDiff(workspaceId, {
-        ...opts,
-        scope,
-      });
-      const requestedKey = makeScopedDiffKey(workspaceId, scope, channelKey);
-      if (!isValidScopedDiffResponse(diff)) {
-        set((state) => {
-          if (!(requestedKey in state.scopedDiffsByKey)) {
-            return state;
-          }
-          const next = { ...state.scopedDiffsByKey };
-          delete next[requestedKey];
-          return { scopedDiffsByKey: next };
-        });
-        throw new InvalidScopedDiffError(
-          '实时增量对比返回了无效数据格式，请重试。',
-          diff,
-        );
-      }
-      const responseKey = makeScopedDiffKey(workspaceId, diff.scope, channelKey);
       const isStatOnly = opts?.statOnly === true;
-      set((state) => ({
-        scopedDiffsByKey: {
-          ...state.scopedDiffsByKey,
-          [requestedKey]: diff,
-          [responseKey]: diff,
-        },
-        scopedDiffStatOnlyByKey: {
-          ...state.scopedDiffStatOnlyByKey,
-          [requestedKey]: isStatOnly,
-          [responseKey]: isStatOnly,
-        },
-        ...(opts?.snapshotId !== undefined
+      const keyExtra: ScopedDiffKeyExtras | undefined =
+        opts?.snapshotId !== undefined || opts?.planId !== undefined
           ? {
-              activeDiffScope: diff.scope,
-              activeDiffSnapshotId: opts.snapshotId,
+              ...(opts?.planId !== undefined ? { planId: opts.planId } : {}),
+              ...(opts?.snapshotId !== undefined ? { snapshotId: opts.snapshotId } : {}),
             }
-          : {}),
-      }));
-      return diff;
+          : undefined;
+      const requestedKey = makeScopedDiffKey(workspaceId, scope, channelKey, keyExtra);
+      const inFlightKey = makeDiffInFlightKey({
+        workspaceId,
+        scope,
+        channelId: channelKey,
+        planId: opts?.planId ?? null,
+        snapshotId: opts?.snapshotId ?? null,
+        granularity: isStatOnly ? 'stat' : 'full',
+      });
+      return dedupeInFlightDiffRequest(inFlightKey, async () => {
+        const seq = (diffRequestSeqByKey.get(inFlightKey) ?? 0) + 1;
+        diffRequestSeqByKey.set(inFlightKey, seq);
+        const snapReqToken = opts?.snapshotId !== undefined ? ++activeSnapshotRequestSeq : null;
+        const { legacyFallbackPlanDiff, ...apiOpts } = opts ?? {};
+        const rawDiff = await deps.getApiClient().getWorkspaceDiff(workspaceId, {
+          ...apiOpts,
+          scope,
+        });
+
+        let resolvedDiff: ScopedDiffResponse;
+        if (isValidScopedDiffResponse(rawDiff)) {
+          resolvedDiff = rawDiff;
+        } else if (
+          isEmptyStubObject(rawDiff) &&
+          legacyFallbackPlanDiff !== undefined &&
+          isValidPlanDiffPayload(legacyFallbackPlanDiff)
+        ) {
+          const wsKind = get().workspaces.find((w) => w.id === workspaceId)?.kind ?? 'git';
+          resolvedDiff = adaptPlanDiffToScopedDiff(
+            workspaceId,
+            wsKind,
+            scope,
+            legacyFallbackPlanDiff,
+          );
+        } else {
+          if (diffRequestSeqByKey.get(inFlightKey) === seq) {
+            set((state) => {
+              const nextDiffs = { ...state.scopedDiffsByKey };
+              const nextFull = { ...state.scopedDiffFullByKey };
+              const nextStats = { ...state.scopedDiffStatsByKey };
+              let changed = false;
+              if (requestedKey in nextDiffs && !isValidScopedDiffResponse(nextDiffs[requestedKey])) {
+                delete nextDiffs[requestedKey];
+                changed = true;
+              }
+              if (!isStatOnly && requestedKey in nextFull && !isValidScopedDiffResponse(nextFull[requestedKey])) {
+                delete nextFull[requestedKey];
+                changed = true;
+              }
+              if (isStatOnly && requestedKey in nextStats && !isValidScopedDiffResponse(nextStats[requestedKey])) {
+                delete nextStats[requestedKey];
+                changed = true;
+              }
+              return changed
+                ? {
+                    scopedDiffsByKey: nextDiffs,
+                    scopedDiffFullByKey: nextFull,
+                    scopedDiffStatsByKey: nextStats,
+                  }
+                : state;
+            });
+          }
+          throw new InvalidScopedDiffError(
+            '实时增量对比返回了无效数据格式，请重试。',
+            rawDiff,
+          );
+        }
+
+        // Guard against stale late responses for the same scope+granularity key
+        if (diffRequestSeqByKey.get(inFlightKey) !== seq) {
+          return resolvedDiff;
+        }
+
+        const responseKey = makeScopedDiffKey(workspaceId, resolvedDiff.scope, channelKey, keyExtra);
+        const allowSnapshotActivation =
+          opts?.snapshotId !== undefined &&
+          snapReqToken === activeSnapshotRequestSeq &&
+          get().selectedWorkspaceId === workspaceId;
+
+        set((state) => {
+          if (isStatOnly) {
+            const nextStats = {
+              ...state.scopedDiffStatsByKey,
+              [requestedKey]: resolvedDiff,
+              [responseKey]: resolvedDiff,
+            };
+            // Stat-only MUST NOT overwrite an existing full diff cache with hunk-less summary data.
+            const nextDiffs = { ...state.scopedDiffsByKey };
+            const nextStatFlags = { ...state.scopedDiffStatOnlyByKey };
+            if (state.scopedDiffFullByKey[requestedKey] === undefined) {
+              nextDiffs[requestedKey] = resolvedDiff;
+              nextStatFlags[requestedKey] = true;
+            }
+            if (state.scopedDiffFullByKey[responseKey] === undefined) {
+              nextDiffs[responseKey] = resolvedDiff;
+              nextStatFlags[responseKey] = true;
+            }
+            return {
+              scopedDiffStatsByKey: nextStats,
+              scopedDiffsByKey: nextDiffs,
+              scopedDiffStatOnlyByKey: nextStatFlags,
+              ...(allowSnapshotActivation
+                ? {
+                    activeDiffScope: resolvedDiff.scope,
+                    activeDiffSnapshotId: opts.snapshotId ?? null,
+                  }
+                : {}),
+            };
+          }
+
+          return {
+            scopedDiffFullByKey: {
+              ...state.scopedDiffFullByKey,
+              [requestedKey]: resolvedDiff,
+              [responseKey]: resolvedDiff,
+            },
+            scopedDiffsByKey: {
+              ...state.scopedDiffsByKey,
+              [requestedKey]: resolvedDiff,
+              [responseKey]: resolvedDiff,
+            },
+            scopedDiffStatOnlyByKey: {
+              ...state.scopedDiffStatOnlyByKey,
+              [requestedKey]: false,
+              [responseKey]: false,
+            },
+            ...(allowSnapshotActivation
+              ? {
+                  activeDiffScope: resolvedDiff.scope,
+                  activeDiffSnapshotId: opts.snapshotId ?? null,
+                }
+              : {}),
+          };
+        });
+        return resolvedDiff;
+      });
     },
 
     setActiveDiffScope(activeDiffScope) {
+      activeSnapshotRequestSeq += 1;
       set({ activeDiffScope, activeDiffSnapshotId: null });
+    },
+
+    setActiveDiffSnapshotId(activeDiffSnapshotId) {
+      activeSnapshotRequestSeq += 1;
+      set({ activeDiffSnapshotId });
     },
 
     setDiffViewMode(diffViewMode) {
@@ -764,16 +938,25 @@ export function createAppStore(deps: AppStoreDeps) {
         throw new InvalidScopedDiffError('还原响应格式无效。', res);
       }
       const channelKey = req.channelId ?? '';
+      const extra: ScopedDiffKeyExtras | undefined =
+        req.snapshotId !== undefined ? { snapshotId: req.snapshotId } : undefined;
+      const k1 = makeScopedDiffKey(workspaceId, req.diffScope, channelKey, extra);
+      const k2 = makeScopedDiffKey(workspaceId, res.diff.scope, channelKey, extra);
       set((state) => ({
         scopedDiffsByKey: {
           ...state.scopedDiffsByKey,
-          [makeScopedDiffKey(workspaceId, req.diffScope, channelKey)]: res.diff,
-          [makeScopedDiffKey(workspaceId, res.diff.scope, channelKey)]: res.diff,
+          [k1]: res.diff,
+          [k2]: res.diff,
+        },
+        scopedDiffFullByKey: {
+          ...state.scopedDiffFullByKey,
+          [k1]: res.diff,
+          [k2]: res.diff,
         },
         scopedDiffStatOnlyByKey: {
           ...state.scopedDiffStatOnlyByKey,
-          [makeScopedDiffKey(workspaceId, req.diffScope, channelKey)]: false,
-          [makeScopedDiffKey(workspaceId, res.diff.scope, channelKey)]: false,
+          [k1]: false,
+          [k2]: false,
         },
       }));
       return res;
@@ -785,16 +968,25 @@ export function createAppStore(deps: AppStoreDeps) {
         throw new InvalidScopedDiffError('撤销还原响应格式无效。', res);
       }
       const channelKey = req.channelId ?? '';
+      const extra: ScopedDiffKeyExtras | undefined =
+        req.snapshotId !== undefined ? { snapshotId: req.snapshotId } : undefined;
+      const k1 = makeScopedDiffKey(workspaceId, req.diffScope, channelKey, extra);
+      const k2 = makeScopedDiffKey(workspaceId, res.diff.scope, channelKey, extra);
       set((state) => ({
         scopedDiffsByKey: {
           ...state.scopedDiffsByKey,
-          [makeScopedDiffKey(workspaceId, req.diffScope, channelKey)]: res.diff,
-          [makeScopedDiffKey(workspaceId, res.diff.scope, channelKey)]: res.diff,
+          [k1]: res.diff,
+          [k2]: res.diff,
+        },
+        scopedDiffFullByKey: {
+          ...state.scopedDiffFullByKey,
+          [k1]: res.diff,
+          [k2]: res.diff,
         },
         scopedDiffStatOnlyByKey: {
           ...state.scopedDiffStatOnlyByKey,
-          [makeScopedDiffKey(workspaceId, req.diffScope, channelKey)]: false,
-          [makeScopedDiffKey(workspaceId, res.diff.scope, channelKey)]: false,
+          [k1]: false,
+          [k2]: false,
         },
       }));
       return res;
@@ -804,20 +996,23 @@ export function createAppStore(deps: AppStoreDeps) {
       const res = await deps.getApiClient().applyWorkspace(workspaceId, req);
       const currentScope = get().activeDiffScope;
       const channelKey = req?.channelId ?? '';
+      const k1 = makeScopedDiffKey(workspaceId, res.diff.scope, channelKey);
+      const k2 = makeScopedDiffKey(workspaceId, currentScope, channelKey);
       set((state) => ({
         scopedDiffsByKey: {
           ...state.scopedDiffsByKey,
-          [makeScopedDiffKey(workspaceId, res.diff.scope, channelKey)]: res.diff,
-          ...(currentScope !== res.diff.scope
-            ? { [makeScopedDiffKey(workspaceId, currentScope, channelKey)]: res.diff }
-            : {}),
+          [k1]: res.diff,
+          ...(currentScope !== res.diff.scope ? { [k2]: res.diff } : {}),
+        },
+        scopedDiffFullByKey: {
+          ...state.scopedDiffFullByKey,
+          [k1]: res.diff,
+          ...(currentScope !== res.diff.scope ? { [k2]: res.diff } : {}),
         },
         scopedDiffStatOnlyByKey: {
           ...state.scopedDiffStatOnlyByKey,
-          [makeScopedDiffKey(workspaceId, res.diff.scope, channelKey)]: false,
-          ...(currentScope !== res.diff.scope
-            ? { [makeScopedDiffKey(workspaceId, currentScope, channelKey)]: false }
-            : {}),
+          [k1]: false,
+          ...(currentScope !== res.diff.scope ? { [k2]: false } : {}),
         },
       }));
       deps.onWorkspaceApplied?.(res, req);
@@ -833,21 +1028,32 @@ export function createAppStore(deps: AppStoreDeps) {
       const res = await deps.getApiClient().discardChannelWorktree(channelId);
       const wsId = res.diff.workspaceId;
       const currentScope = get().activeDiffScope;
+      const k1 = makeScopedDiffKey(wsId, res.diff.scope, channelId);
+      const k2 = makeScopedDiffKey(wsId, 'working_tree', channelId);
+      const k3 = makeScopedDiffKey(wsId, currentScope, channelId);
       set((state) => ({
         scopedDiffsByKey: {
           ...state.scopedDiffsByKey,
-          [makeScopedDiffKey(wsId, res.diff.scope, channelId)]: res.diff,
-          [makeScopedDiffKey(wsId, 'working_tree', channelId)]: res.diff,
+          [k1]: res.diff,
+          [k2]: res.diff,
           ...(currentScope !== res.diff.scope && currentScope !== 'working_tree'
-            ? { [makeScopedDiffKey(wsId, currentScope, channelId)]: res.diff }
+            ? { [k3]: res.diff }
+            : {}),
+        },
+        scopedDiffFullByKey: {
+          ...state.scopedDiffFullByKey,
+          [k1]: res.diff,
+          [k2]: res.diff,
+          ...(currentScope !== res.diff.scope && currentScope !== 'working_tree'
+            ? { [k3]: res.diff }
             : {}),
         },
         scopedDiffStatOnlyByKey: {
           ...state.scopedDiffStatOnlyByKey,
-          [makeScopedDiffKey(wsId, res.diff.scope, channelId)]: false,
-          [makeScopedDiffKey(wsId, 'working_tree', channelId)]: false,
+          [k1]: false,
+          [k2]: false,
           ...(currentScope !== res.diff.scope && currentScope !== 'working_tree'
-            ? { [makeScopedDiffKey(wsId, currentScope, channelId)]: false }
+            ? { [k3]: false }
             : {}),
         },
       }));
@@ -872,7 +1078,7 @@ export function createAppStore(deps: AppStoreDeps) {
       const res = await deps.getApiClient().restoreWorktreeSnapshot(workspaceId, snapId);
       set((state) => {
         const existing = state.worktreesByWorkspace[workspaceId];
-        if (existing === undefined) {
+        if (existing === undefined || res.snapshot === undefined) {
           return state;
         }
         const exists = existing.snapshots.some((s) => s.id === res.snapshot.id);
@@ -1794,6 +2000,9 @@ export function createAppStore(deps: AppStoreDeps) {
       hadConnectedWsBefore = false;
       trackedRuntimeRunIds.clear();
       finishedRuntimeRunIds.clear();
+      diffRequestSeqByKey.clear();
+      activeSnapshotRequestSeq += 1;
+      clearInFlightDiffRequests();
       set(toInitialAppSnapshot());
     },
   };

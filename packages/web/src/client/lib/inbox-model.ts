@@ -102,8 +102,10 @@ export interface PermissionInboxCard extends InboxCardBase {
   readonly command: string | null;
   readonly targetPaths: readonly string[];
   readonly allowPaths: readonly string[] | null;
-  /** 仅在可计算时非 null；不可计算就不写原因行。 */
+  /** 仅在可计算时非 null；不可计算就不写原因行（历史字段，供模型测试兼容）。 */
   readonly blockedReason: string | null;
+  /** 已知请求方或工作区的信任档位事实说明（未知则为 null，不猜测）。 */
+  readonly trustModeLabel?: string | null;
   readonly impact: string;
   readonly planStatusWord: string | null;
 }
@@ -296,6 +298,37 @@ function normalizeRepoPath(value: string, repoPath: string | null): string | nul
   return normalized;
 }
 
+function allowPatternToRegExp(allowNorm: string): RegExp {
+  let out = '^';
+  for (let i = 0; i < allowNorm.length; i += 1) {
+    const ch = allowNorm[i]!;
+    if (ch === '*') {
+      if (allowNorm[i + 1] === '*') {
+        if (allowNorm[i + 2] === '/') {
+          out += '(?:.*/)?';
+          i += 2;
+        } else if (i > 0 && allowNorm[i - 1] === '/' && i + 2 === allowNorm.length) {
+          out = out.slice(0, -1) + '(?:/.*)?';
+          i += 1;
+        } else {
+          out += '.*';
+          i += 1;
+        }
+      } else {
+        out += '[^/]*';
+      }
+    } else if (ch === '?') {
+      out += '[^/]';
+    } else if (/[.+^${}()|[\]\\]/.test(ch)) {
+      out += `\\${ch}`;
+    } else {
+      out += ch;
+    }
+  }
+  out += '$';
+  return new RegExp(out);
+}
+
 function pathInsideAllowPaths(target: string, allowPaths: readonly string[], repoPath: string | null): boolean {
   const normalized = normalizeRepoPath(target, repoPath);
   if (normalized === null) {
@@ -306,11 +339,84 @@ function pathInsideAllowPaths(target: string, allowPaths: readonly string[], rep
     if (allowNorm === null) {
       return false;
     }
-    if (normalized === allowNorm) {
+    if (allowNorm.includes('*') || allowNorm.includes('?')) {
+      return allowPatternToRegExp(allowNorm).test(normalized);
+    }
+    const base = allowNorm.replace(/\/+$/, '');
+    if (base.length === 0) {
+      return false;
+    }
+    if (normalized === base) {
       return true;
     }
-    return normalized.startsWith(allowNorm.endsWith('/') ? allowNorm : `${allowNorm}/`);
+    return normalized.startsWith(`${base}/`);
   });
+}
+
+/** 将后端真实信任档位映射为用户可读事实描述；未知档位返回 null（不猜测）。 */
+export function formatTrustModeLabel(mode: string | null | undefined): string | null {
+  switch (mode) {
+    case 'strict':
+      return '严格模式（写入与命令需确认）';
+    case 'sandbox_smart':
+      return '工作区内放行（越出工作区需确认）';
+    case 'full_auto':
+      return '完全信任';
+    default:
+      return null;
+  }
+}
+
+export interface PermissionPathCheckFact {
+  readonly relation: 'outside_allow_paths' | 'inside_allow_paths' | 'uncomparable';
+  readonly summary: string;
+}
+
+/**
+ * 诚实的路径比对事实（B-06 / A-03）：
+ * 仅客观陈述目标路径与子任务允许路径的关系及任务结束后的校验时机，
+ * 不把路径差异推断为运行时的「被拦原因」。
+ */
+export function derivePermissionPathCheck(
+  targetPaths: readonly string[],
+  allowPaths: readonly string[] | null,
+  repoPath: string | null = null,
+): PermissionPathCheckFact | null {
+  if (allowPaths === null || allowPaths.length === 0) {
+    return null;
+  }
+  if (targetPaths.length === 0) {
+    return {
+      relation: 'uncomparable',
+      summary: '未提供目标路径，不推断触发原因；任务结束后仍会按子任务允许路径复核改动范围。',
+    };
+  }
+  const comparable = targetPaths.map((p) => normalizeRepoPath(p, repoPath));
+  if (comparable.some((p) => p === null)) {
+    return {
+      relation: 'uncomparable',
+      summary: '目标路径无法与子任务允许路径直接比对，未推断触发原因；任务结束后会按允许路径复核改动范围。',
+    };
+  }
+  const outsidePaths = targetPaths.filter((p) => !pathInsideAllowPaths(p, allowPaths, repoPath));
+  if (outsidePaths.length === targetPaths.length) {
+    return {
+      relation: 'outside_allow_paths',
+      summary:
+        '目标路径不在当前子任务允许路径内；是否触发确认取决于执行者信任档位与工作区策略，批准本次请求不会扩大子任务允许路径，任务结束后仍会检查改动范围。',
+    };
+  }
+  if (outsidePaths.length > 0) {
+    return {
+      relation: 'outside_allow_paths',
+      summary: `部分目标路径（${outsidePaths.join('、')}）不在当前子任务允许路径内；是否触发确认取决于执行者信任档位与工作区策略，批准本次请求不会扩大子任务允许路径，任务结束后仍会检查改动范围。`,
+    };
+  }
+  return {
+    relation: 'inside_allow_paths',
+    summary:
+      '目标路径位于当前子任务允许路径内；是否需要确认仍取决于执行者信任档位与工作区策略，任务结束后会复核改动范围。',
+  };
 }
 
 /** 「为什么被拦」：仅当目标路径可比较且全部在允许路径之外时给出；否则 null（不编造原因）。 */
@@ -407,6 +513,8 @@ export function deriveInbox(input: InboxModelInput): InboxModel {
         : perm.command !== null && perm.command !== undefined && perm.command.length > 0
           ? `命令：${perm.command}`
           : '影响范围未提供';
+    const linkedAgent =
+      perm.agentId !== null && perm.agentId !== undefined ? rosterById.get(perm.agentId) : undefined;
     cards.push({
       id: `permission:${perm.requestId}`,
       kind: 'permission',
@@ -416,7 +524,7 @@ export function deriveInbox(input: InboxModelInput): InboxModel {
       channelId: perm.channelId ?? plan?.plannerChannelId ?? null,
       planId: plan?.id ?? null,
       subtaskId: perm.subtaskId ?? null,
-      agentLabel: perm.agentId !== null && perm.agentId !== undefined ? (rosterById.get(perm.agentId)?.displayName ?? null) : null,
+      agentLabel: linkedAgent?.displayName ?? perm.agentId ?? null,
       threadTitle: channel?.title ?? null,
       requestId: perm.requestId,
       what: perm.description,
@@ -426,6 +534,7 @@ export function deriveInbox(input: InboxModelInput): InboxModel {
       targetPaths,
       allowPaths,
       blockedReason,
+      trustModeLabel: formatTrustModeLabel(linkedAgent?.defaultTrustMode),
       impact,
       planStatusWord: plan !== undefined ? planStatusWord(plan.status) : null,
     });

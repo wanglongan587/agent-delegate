@@ -1,11 +1,14 @@
-import type { AdapterId } from '@agent-delegate/shared';
 import type { CSSProperties, ReactElement, ReactNode } from 'react';
 
-export type BadgeVariant = 'default' | 'success' | 'warning' | 'danger' | 'info' | 'purple';
+export type BadgeVariant = 'default' | 'success' | 'warning' | 'danger' | 'info';
 
 export interface BadgeProps {
   readonly variant?: BadgeVariant;
-  readonly adapterId?: AdapterId;
+  /**
+   * @deprecated Step 1 compatibility prop for untouched Step 2 components.
+   * Decorative adapter blue dots are permanently abolished.
+   */
+  readonly adapterId?: string;
   readonly className?: string;
   readonly title?: string;
   readonly style?: CSSProperties;
@@ -14,28 +17,21 @@ export interface BadgeProps {
 
 export function Badge({
   variant = 'default',
-  adapterId,
   className,
   title,
   style,
   children,
 }: BadgeProps): ReactElement {
-  const classes = ['badge'];
+  const classes = ['ui-badge', 'badge'];
   if (variant !== 'default') {
-    classes.push(`badge-${variant}`);
+    classes.push(`ui-badge--${variant}`, `badge-${variant}`);
   }
   if (className) {
     classes.push(className);
   }
 
   return (
-    <span
-      className={classes.join(' ')}
-      data-adapter={adapterId}
-      title={title}
-      style={style}
-    >
-      {adapterId !== undefined ? <span aria-hidden="true" className="badge-dot" /> : null}
+    <span className={classes.join(' ')} title={title} style={style}>
       {children}
     </span>
   );

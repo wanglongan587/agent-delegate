@@ -21,7 +21,6 @@ import type {
 } from '@agent-delegate/shared';
 import { CenterStream } from './client/components/layout/CenterStream.js';
 import { RightWorkbench } from './client/components/layout/RightWorkbench.js';
-import { Topbar } from './client/components/layout/Topbar.js';
 import { ApiClient } from './client/lib/api-client.js';
 import {
   dispatchDomainEvent,
@@ -690,7 +689,7 @@ describe('M3 Diff Review, File Revert/Undo, Merge/Discard Worktree & Unified Cod
     const dom = await createDomCtx();
     try {
       await dom.render(
-        createElement('div', null, createElement(Topbar), createElement(CenterStream), createElement(RightWorkbench)),
+        createElement('div', null, createElement(CenterStream), createElement(RightWorkbench)),
       );
 
       // WS workspace.files_changed refreshes working_tree scopedDiff & reveals 查看变更 button (pane stays collapsed by default!)
@@ -759,7 +758,7 @@ describe('M3 Diff Review, File Revert/Undo, Merge/Discard Worktree & Unified Cod
         'client/components/diff/UnifiedDiffTable.tsx',
         'client/components/diff/SplitDiffGrid.tsx',
         'client/components/layout/RightWorkbench.tsx',
-        'client/components/layout/Topbar.tsx',
+        'client/components/layout/StageHeader.tsx',
         'client/components/stream/UnifiedComposer.tsx',
         'client/components/stream/ChangedFilesStrip.tsx',
         'client/components/stream/TurnThinkingHeader.tsx',
@@ -936,9 +935,10 @@ describe('M3 Diff Review, File Revert/Undo, Merge/Discard Worktree & Unified Cod
         useChatStore.setState({ selectedChannelId: 'ch_wt_plan' });
         await flushMicrotasks();
       });
-      // M1（#7/#13）：拥有计划的通道侧栏改为摘要（合入移至全宽审阅），不再渲染「合入主分支」。
-      assert.ok(dom.container.querySelector('#plan-changes-summary'), 'Owning plan channel renders summary');
-      assert.equal((dom.container.textContent ?? '').includes('合入主分支'), false, 'Plan channel sidebar no longer renders 合入主分支 (moved to full review)');
+      // 2C-1b：拥有计划的通道右栏统一承载计划作用域代码 Diff 与审阅交付闸门，仍不渲染裸工作树「合入主分支 / 丢弃变更」。
+      assert.ok(dom.container.querySelector('.wb-all-changes-pane[data-diff-scope="all_plan"]'), 'Owning plan channel renders all_plan diff view');
+      assert.ok(dom.container.querySelector('#btn-review-merge'), 'Plan channel exposes plan merge gate button in unified workbench');
+      assert.equal((dom.container.textContent ?? '').includes('合入主分支'), false, 'Plan channel sidebar must not render raw worktree 合入主分支');
     } finally {
       await dom.cleanup();
     }

@@ -1,5 +1,5 @@
 import { AlertTriangle, CheckCircle2, Expand, RefreshCw } from 'lucide-react';
-import { type ReactElement, useEffect, useMemo, useState } from 'react';
+import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import type { ExecutionPlan, PlanDetailResponse } from '@agent-delegate/shared';
 import { getSharedApiClient } from '../../stores/app-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
@@ -132,6 +132,12 @@ export function PlanDeliveryCard({
   const refreshReadiness = useReviewStore((s) => s.refreshReadiness);
   const lastMergeResult = useReviewStore((s) => s.lastMergeResult);
 
+  const conflictInFlightRef = useRef(false);
+  const retryingSubtaskRef = useRef<Set<string>>(new Set());
+  const [askingConflict, setAskingConflict] = useState(false);
+  const [conflictActionError, setConflictActionError] = useState<string | null>(null);
+  const [retryingSubtaskId, setRetryingSubtaskId] = useState<string | null>(null);
+
   useEffect(() => {
     void prepare(plan.id, workspaceId, channelId);
   }, [plan.id, workspaceId, channelId, prepare]);
@@ -198,9 +204,22 @@ export function PlanDeliveryCard({
   }
 
   async function askAgentResolveConflict(): Promise<void> {
-    await getSharedApiClient().postMessage(channelId, {
-      content: `集成工作树与 main 有冲突（${conflictFiles.join('、') || '未知文件'}）。请解决冲突后重新提交交付。`,
-    });
+    if (conflictInFlightRef.current || askingConflict) {
+      return;
+    }
+    conflictInFlightRef.current = true;
+    setAskingConflict(true);
+    setConflictActionError(null);
+    try {
+      await getSharedApiClient().postMessage(channelId, {
+        content: `集成工作树与 main 有冲突（${conflictFiles.join('、') || '未知文件'}）。请解决冲突后重新提交交付。`,
+      });
+    } catch (err) {
+      setConflictActionError(err instanceof Error ? err.message : '发送解冲突请求失败，请重试。');
+    } finally {
+      conflictInFlightRef.current = false;
+      setAskingConflict(false);
+    }
   }
 
   // 与收件箱交付卡同源（merge-gate.verifySummaryLabel）：没跑过验证就不写「验证通过」。
@@ -219,8 +238,14 @@ export function PlanDeliveryCard({
         <span className="delivery-title">{plan.title}</span>
         <span className="chip chip--attend">待你验收</span>
         <span className="delivery-totals">
-          <span className="diff-stat-add">+{totals.add}</span>
-          <span className="diff-stat-del">-{totals.del}</span>
+          {diff !== null ? (
+            <>
+              <span className="diff-stat-add">+{totals.add}</span>
+              <span className="diff-stat-del">-{totals.del}</span>
+            </>
+          ) : (
+            <span className="muted">证据读取中…</span>
+          )}
         </span>
         <button
           type="button"
@@ -235,7 +260,9 @@ export function PlanDeliveryCard({
       </div>
 
       <div className="delivery-evidence">
-        <span className="delivery-evidence-item"><b>改动</b> +{totals.add} −{totals.del}</span>
+        <span className="delivery-evidence-item">
+          <b>改动</b> {diff !== null ? `+${totals.add} −${totals.del}` : '读取中…'}
+        </span>
         <span className="delivery-evidence-item"><b>子任务</b> {doneCount}/{subtasks.length} 完成</span>
         <span className="delivery-evidence-item"><b>验证</b> {verifyLabel}</span>
       </div>
@@ -295,7 +322,33 @@ export function PlanDeliveryCard({
         <div className="delivery-fail-subrow" key={st.id}>
           <span className="delivery-fail-subtitle">{st.title}</span>
           <span className="delivery-fail-actions">
-            <button type="button" className="btn btn-sm" onClick={() => { void usePlanStore.getState().continueSubtask(st.id); }}>重跑验证</button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={retryingSubtaskId === st.id}
+              onClick={() => {
+                if (retryingSubtaskRef.current.has(st.id) || retryingSubtaskId === st.id) {
+                  return;
+                }
+                retryingSubtaskRef.current.add(st.id);
+                setRetryingSubtaskId(st.id);
+                setConflictActionError(null);
+                void usePlanStore
+                  .getState()
+                  .continueSubtask(st.id)
+                  .catch((err) => {
+                    setConflictActionError(
+                      err instanceof Error ? err.message : `重跑子任务「${st.title}」失败，请重试。`,
+                    );
+                  })
+                  .finally(() => {
+                    retryingSubtaskRef.current.delete(st.id);
+                    setRetryingSubtaskId((prev) => (prev === st.id ? null : prev));
+                  });
+              }}
+            >
+              {retryingSubtaskId === st.id ? '重跑中…' : '重跑验证'}
+            </button>
             <button type="button" className="btn btn-sm" onClick={() => onOpenSubtaskDrawer(st.id)}>换人</button>
             <button type="button" className="btn btn-sm btn-ghost" onClick={() => onOpenSubtaskDrawer(st.id)}>看终端</button>
           </span>
@@ -312,15 +365,34 @@ export function PlanDeliveryCard({
               : ''}
           </span>
           <span className="delivery-fail-actions">
-            <button type="button" className="btn btn-sm" onClick={() => { void askAgentResolveConflict(); }}>让 agent 解冲突</button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={askingConflict}
+              onClick={() => { void askAgentResolveConflict(); }}
+            >
+              {askingConflict ? '发送中…' : '让 agent 解冲突'}
+            </button>
             <button type="button" className="btn btn-sm" onClick={onOpenReview}>看冲突</button>
             <button type="button" className="btn btn-sm btn-danger" onClick={openDropDialog}>放弃这次交付</button>
           </span>
         </div>
       ) : null}
 
+      {conflictActionError !== null ? (
+        <div className="fail-line" role="alert">
+          <AlertTriangle size={14} strokeWidth={1.6} aria-hidden="true" />
+          <span>{conflictActionError}</span>
+        </div>
+      ) : null}
+
       <div className="delivery-foot">
-        <button type="button" id="btn-delivery-review" className="btn btn--verify" onClick={onOpenReview}>
+        <button
+          type="button"
+          id="btn-delivery-review"
+          className={`btn${gate.canMerge ? '' : ' btn--verify'}`}
+          onClick={onOpenReview}
+        >
           <Expand size={14} strokeWidth={1.6} />
           <span>全宽审阅</span>
         </button>

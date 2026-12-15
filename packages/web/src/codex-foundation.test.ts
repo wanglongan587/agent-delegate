@@ -84,21 +84,18 @@ describe('Phase 6 CSS & Red Line invariants', () => {
     const monoLine = /--font-mono:\s*([^;]+);/.exec(tokensCss)?.[1] ?? '';
     assert.ok(monoLine.indexOf('Consolas') < monoLine.indexOf('JetBrains Mono'));
 
-    // Exact Codex Light/Dark palette tokens
-    assert.match(tokensCss, /--bg-canvas-light:\s*#FFFFFF;/);
-    assert.match(tokensCss, /--bg-sidebar-light:\s*#F9F9F9;/);
-    assert.match(tokensCss, /--bg-subtle-light:\s*#F3F4F6;/);
-    assert.match(tokensCss, /--user-bubble-bg-light:\s*#F4F4F5;/);
-    assert.match(tokensCss, /--code-pill-bg-light:\s*rgba\(15,\s*23,\s*42,\s*0\.06\);/);
-    assert.match(tokensCss, /--link-file-light:\s*#0969DA;/);
+    // Step 1 Swiss Rational Minimalism 4-level elevation & hairline tokens
+    assert.match(tokensCss, /--bg-canvas:\s*#0B0C0E;/);
+    assert.match(tokensCss, /--bg-sidebar:\s*#111215;/);
+    assert.match(tokensCss, /--bg-surface:\s*#17181C;/);
+    assert.match(tokensCss, /--bg-overlay:\s*#1E2025;/);
+    assert.match(tokensCss, /--border-hairline:\s*rgba\(255,\s*255,\s*255,\s*0\.07\);/);
 
-    assert.match(tokensCss, /--bg-canvas-dark:\s*#0D0D0D;/);
-    assert.match(tokensCss, /--bg-sidebar-dark:\s*#141414;/);
-    assert.match(tokensCss, /--bg-subtle-dark:\s*#1E1E1E;/);
-    assert.match(tokensCss, /--user-bubble-bg-dark:\s*#212121;/);
-    assert.match(tokensCss, /--user-bubble-fg-dark:\s*#F3F4F6;/);
-    assert.match(tokensCss, /--code-pill-bg-dark:\s*rgba\(255,\s*255,\s*255,\s*0\.09\);/);
-    assert.match(tokensCss, /--link-file-dark:\s*#58A6FF;/);
+    assert.match(tokensCss, /--bg-canvas:\s*#FAFAFB;/);
+    assert.match(tokensCss, /--bg-sidebar:\s*#F3F4F6;/);
+    assert.match(tokensCss, /--bg-surface:\s*#FFFFFF;/);
+    assert.match(tokensCss, /--border-hairline:\s*rgba\(0,\s*0,\s*0,\s*0\.06\);/);
+    assert.match(tokensCss, /--ease-out-rapid:\s*cubic-bezier\(0\.16,\s*1,\s*0\.3,\s*1\);/);
 
     // Line-height var(--lh-body), no 68ch cap, 880px stream & composer, preserved breakpoints
     assert.match(componentsCss, /\.markdown-view\s*\{[^}]*line-height:\s*var\(--lh-body\);/s);

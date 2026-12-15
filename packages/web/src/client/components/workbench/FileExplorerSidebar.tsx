@@ -5,7 +5,6 @@ import type {
   FileTreeEntry,
 } from '@agent-delegate/shared';
 import {
-  Check,
   ChevronDown,
   ChevronRight,
   Crosshair,
@@ -16,7 +15,6 @@ import {
   Image as ImageIcon,
   Layers,
   Search,
-  Trash2,
   X,
 } from 'lucide-react';
 import {
@@ -31,7 +29,6 @@ import { isImageFilePath, isMarkdownFilePath } from '../../lib/path-linkifier.js
 import { fileChangeStatusLabel } from '../../lib/status-dict.js';
 import { getSharedApiClient } from '../../stores/app-store.js';
 import { useWorkbenchStore } from '../../stores/workbench-store.js';
-import { Button } from '../ui/index.js';
 
 export interface FileExplorerSidebarProps {
   readonly workspaceId: string | null;
@@ -41,17 +38,17 @@ export interface FileExplorerSidebarProps {
   readonly activeTabId: string | null;
   readonly activeFilePath: string | null;
   readonly externalSessionFiles: readonly string[];
-  readonly isWorktreeChannel: boolean;
+  readonly isWorktreeChannel?: boolean;
   readonly hasActivePlan?: boolean;
-  readonly canMergeWorktree: boolean;
-  readonly canDiscardWorktree: boolean;
-  readonly applyingWorktree: boolean;
-  readonly discardingWorktree: boolean;
+  readonly canMergeWorktree?: boolean;
+  readonly canDiscardWorktree?: boolean;
+  readonly applyingWorktree?: boolean;
+  readonly discardingWorktree?: boolean;
   readonly onOpenAllChanges: () => void;
   readonly onSelectChangedFile: (filePath: string, isDoubleClick: boolean, isDeleted: boolean) => void;
   readonly onSelectWorkspaceFile: (filePath: string, isDoubleClick: boolean) => void;
-  readonly onMergeWorktree: () => void;
-  readonly onDiscardWorktree: () => void;
+  readonly onMergeWorktree?: () => void;
+  readonly onDiscardWorktree?: () => void;
   readonly width?: number;
 }
 
@@ -153,13 +150,15 @@ function renderFileTypeIcon(filePath: string): ReactElement {
   return <FileCode size={13} strokeWidth={1.6} className="fe-file-icon shrink-0" aria-hidden="true" />;
 }
 
-function renderStatusBox(status: FileGitStatus): ReactElement {
+function renderStatusLetter(status: FileGitStatus): ReactElement {
   const glyph =
     status === 'added' || status === 'untracked'
-      ? '+'
+      ? 'A'
       : status === 'deleted'
-        ? '-'
-        : '•';
+        ? 'D'
+        : status === 'renamed'
+          ? 'R'
+          : 'M';
   const cls =
     status === 'added' || status === 'untracked'
       ? 'fe-status--added'
@@ -167,21 +166,15 @@ function renderStatusBox(status: FileGitStatus): ReactElement {
         ? 'fe-status--deleted'
         : 'fe-status--modified';
   return (
-    <span className={`fe-status-box ${cls}`} aria-label={fileChangeStatusLabel(status)}>
+    <span className={`fe-status-letter mono ${cls}`} aria-label={fileChangeStatusLabel(status)}>
       {glyph}
     </span>
   );
 }
 
 function statusTextClass(status: FileGitStatus | null): string {
-  if (status === 'added' || status === 'untracked') {
-    return 'fe-text--added';
-  }
   if (status === 'deleted') {
     return 'fe-text--deleted';
-  }
-  if (status === 'modified' || status === 'renamed') {
-    return 'fe-text--modified';
   }
   return '';
 }
@@ -194,22 +187,16 @@ export function FileExplorerSidebar({
   activeTabId,
   activeFilePath,
   externalSessionFiles,
-  isWorktreeChannel,
-  hasActivePlan = false,
-  canMergeWorktree,
-  canDiscardWorktree,
-  applyingWorktree,
-  discardingWorktree,
   onOpenAllChanges,
   onSelectChangedFile,
   onSelectWorkspaceFile,
-  onMergeWorktree,
-  onDiscardWorktree,
   width,
 }: FileExplorerSidebarProps): ReactElement {
   const revealTargetPath = useWorkbenchStore((s) => s.revealTargetPath);
   const revealTargetIsDir = useWorkbenchStore((s) => s.revealTargetIsDir);
   const revealNonce = useWorkbenchStore((s) => s.revealNonce);
+  const consumedRevealNonce = useWorkbenchStore((s) => s.consumedRevealNonce);
+  const markRevealConsumed = useWorkbenchStore((s) => s.markRevealConsumed);
   const refreshNonce = useWorkbenchStore((s) => s.refreshNonce);
   const setRootEntries = useWorkbenchStore((s) => s.setRootEntries);
 
@@ -230,7 +217,6 @@ export function FileExplorerSidebar({
   const expandedDirsRef = useRef(expandedDirs);
   expandedDirsRef.current = expandedDirs;
   const lastRefreshNonceRef = useRef(refreshNonce);
-  const lastRevealNonceRef = useRef(revealNonce);
 
   // 150ms debounce for filter input
   useEffect(() => {
@@ -382,17 +368,14 @@ export function FileExplorerSidebar({
     [workspaceId, workspaceKind, loadDirectory],
   );
 
-  // Auto-reveal ONLY when revealNonce actually increments (never on workspace/channel switch)
+  // Auto-reveal when revealNonce advances (including initial mount right after handleDirectoryTarget/revealPathInExplorer)
   useEffect(() => {
-    if (revealNonce === lastRevealNonceRef.current) {
+    if (revealNonce === 0 || revealTargetPath === null || revealNonce <= consumedRevealNonce) {
       return;
     }
-    lastRevealNonceRef.current = revealNonce;
-    if (revealNonce === 0 || revealTargetPath === null) {
-      return;
-    }
+    markRevealConsumed(revealNonce);
     void revealAncestors(revealTargetPath, revealTargetIsDir);
-  }, [revealNonce, revealTargetPath, revealTargetIsDir, revealAncestors]);
+  }, [revealNonce, consumedRevealNonce, revealTargetPath, revealTargetIsDir, markRevealConsumed, revealAncestors]);
 
   const filteredChangedFiles = useMemo(() => {
     if (debouncedFilter.length === 0) {
@@ -492,7 +475,7 @@ export function FileExplorerSidebar({
               {renderFileTypeIcon(node.path)}
               <span className="truncate">{node.name}</span>
             </span>
-            {renderStatusBox(node.status)}
+            {renderStatusLetter(node.status)}
           </button>,
         );
       }
@@ -582,7 +565,7 @@ export function FileExplorerSidebar({
               {renderFileTypeIcon(entry.relativePath)}
               <span className="truncate">{entry.name}</span>
             </span>
-            {entry.gitStatus !== null ? renderStatusBox(entry.gitStatus) : null}
+            {entry.gitStatus !== null ? renderStatusLetter(entry.gitStatus) : null}
           </button>,
         );
       }
@@ -646,31 +629,6 @@ export function FileExplorerSidebar({
               </span>
               <span className="fe-count-badge mono">{changedFiles.length}</span>
             </button>
-
-            {isWorktreeChannel && !hasActivePlan && changedFiles.length > 0 && activeTabId !== 'all_changes' ? (
-              <div className="fe-wt-actions">
-                <Button
-                  size="sm"
-                  variant="primary"
-                  disabled={!canMergeWorktree}
-                  loading={applyingWorktree}
-                  onClick={onMergeWorktree}
-                >
-                  <Check size={13} strokeWidth={1.6} />
-                  <span>合入主分支</span>
-                </Button>
-                <Button
-                  size="sm"
-                  variant="danger"
-                  disabled={!canDiscardWorktree}
-                  loading={discardingWorktree}
-                  onClick={onDiscardWorktree}
-                >
-                  <Trash2 size={13} strokeWidth={1.6} />
-                  <span>丢弃</span>
-                </Button>
-              </div>
-            ) : null}
           </div>
         ) : null}
 
@@ -781,7 +739,7 @@ export function FileExplorerSidebar({
                           {renderFileTypeIcon(entry.relativePath)}
                           <span className="truncate">{entry.relativePath}</span>
                         </span>
-                        {entry.gitStatus !== null ? renderStatusBox(entry.gitStatus) : null}
+                        {entry.gitStatus !== null ? renderStatusLetter(entry.gitStatus) : null}
                       </button>
                     );
                   })}

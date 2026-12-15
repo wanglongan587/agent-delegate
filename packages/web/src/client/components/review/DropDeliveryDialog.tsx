@@ -8,6 +8,7 @@ export interface DropDeliveryDialogProps {
   readonly integrationBranch: string;
   readonly subtaskCount: number;
   readonly totals: ReviewTotals;
+  readonly error?: string | null;
   readonly onClose: () => void;
   readonly onConfirm: () => void;
 }
@@ -19,15 +20,20 @@ export function DropDeliveryDialog({
   integrationBranch,
   subtaskCount,
   totals,
+  error = null,
   onClose,
   onConfirm,
 }: DropDeliveryDialogProps): ReactElement | null {
   const ref = useRef<HTMLDivElement | null>(null);
-  useDialogAccessibility(open, ref, onClose);
+  useDialogAccessibility(open, ref, () => {
+    if (!applying) {
+      onClose();
+    }
+  });
   if (!open) return null;
 
   return (
-    <div className="modal-backdrop" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="modal-backdrop" onClick={(e) => { if (e.target === e.currentTarget && !applying) onClose(); }}>
       <div
         ref={ref}
         id="drop-delivery-dialog"
@@ -43,6 +49,11 @@ export function DropDeliveryDialog({
           <li className="receipt-row" data-row="irrecoverable"><span>不可恢复</span><b>工作树删除后无法找回，除非让 agent 重做</b></li>
           <li className="receipt-row" data-row="main"><span>main</span><b>不受影响（尚未合入）</b></li>
         </ul>
+        {error !== null ? (
+          <div className="form-error" role="alert">
+            <span>{error}</span>
+          </div>
+        ) : null}
         <div className="receipt-actions">
           <button type="button" className="btn" onClick={onClose} disabled={applying}>取消</button>
           <button type="button" id="btn-drop-confirm" className="btn btn-danger" onClick={onConfirm} disabled={applying}>

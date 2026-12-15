@@ -7,15 +7,10 @@ import {
   type MouseEvent,
   type ReactElement,
   type ReactNode,
-  useEffect,
   useState,
 } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import {
-  getCachedBlobObjectUrl,
-  putCachedBlobObjectUrl,
-} from '../../lib/api-client.js';
 import {
   isClickableBacktickPath,
   isLocalFileHref,
@@ -27,17 +22,27 @@ import {
   MAX_HIGHLIGHT_TOTAL_LINES,
   renderHighlightedLine,
 } from '../../lib/syntax-highlight.js';
-import { getSharedApiClient } from '../../stores/app-store.js';
+
+export interface MarkdownLocalImageRenderProps {
+  readonly filePath: string;
+  readonly rawSrc: string;
+  readonly alt: string;
+  readonly workspaceId?: string | null;
+  readonly channelId?: string | null;
+  readonly subtaskId?: string;
+  readonly runId?: string;
+}
 
 export interface MarkdownViewProps {
   readonly content: string;
   readonly className?: string;
   /** Optional base file path (e.g. `docs/design/README.md`) for resolving relative links & images. */
   readonly baseFilePath?: string;
-  /** Workspace & channel context for `<AuthenticatedWorkspaceImage />` Bearer blob fetching. */
+  /** Pure dependency-inverted local image renderer (decouples MarkdownView from workspace API/stores). */
+  readonly renderImage?: (props: MarkdownLocalImageRenderProps) => ReactNode;
+  /** @deprecated Step 1 compatibility props for untouched Step 2 business components. */
   readonly workspaceId?: string | null;
   readonly channelId?: string | null;
-  /** Optional subtask / run context for worktree-scoped image fetching. */
   readonly subtaskId?: string;
   readonly runId?: string;
   /** Whether this Markdown content is currently streaming live (enables unclosed syntax stabilization). */
@@ -70,7 +75,6 @@ export function isSafeMarkdownHref(rawHref: string): boolean {
   ) {
     return true;
   }
-  // Allow file:/// and Windows drive paths (D:/...) as safe local workbench targets
   if (/^file:\/\//i.test(trimmed) || /^[A-Za-z]:[\\/]/.test(trimmed)) {
     return true;
   }
@@ -82,7 +86,6 @@ export function isSafeMarkdownHref(rawHref: string): boolean {
   if (ALLOWED_LINK_PROTOCOLS.includes(scheme)) {
     return true;
   }
-  // Allow `path/file.ts:42` style line suffixes
   const afterColon = trimmed.slice(colonIdx + 1);
   if (/^\d+(?::\d+)?$/.test(afterColon)) {
     return !/[\x00-\x1F\x7F]/.test(trimmed);
@@ -141,10 +144,8 @@ export function stabilizeStreamingMarkdown(content: string, isStreaming = false)
   }
 
   let lastLine = lines[lines.length - 1] ?? '';
-  // Replace trailing unclosed [label](partialUrl with plain label to avoid raw URL flicker
   lastLine = lastLine.replace(/!?\[([^\]\n]*)\]\([^)\n]*$/, '$1');
 
-  // Count backticks on the last line and close if unclosed
   let backtickCount = 0;
   for (let i = 0; i < lastLine.length; i += 1) {
     if (lastLine[i] === '`') {
@@ -154,7 +155,6 @@ export function stabilizeStreamingMarkdown(content: string, isStreaming = false)
   if (backtickCount % 2 === 1) {
     lastLine += '`';
   } else {
-    // Only close unclosed ** outside inline code spans
     let inCode = false;
     let boldCount = 0;
     for (let i = 0; i < lastLine.length; i += 1) {
@@ -174,73 +174,6 @@ export function stabilizeStreamingMarkdown(content: string, isStreaming = false)
 
   lines[lines.length - 1] = lastLine;
   return lines.join('\n');
-}
-
-interface AuthenticatedWorkspaceImageProps {
-  readonly workspaceId: string;
-  readonly channelId?: string | null;
-  readonly subtaskId?: string;
-  readonly runId?: string;
-  readonly filePath: string;
-  readonly alt: string;
-}
-
-export function AuthenticatedWorkspaceImage({
-  workspaceId,
-  channelId,
-  subtaskId,
-  runId,
-  filePath,
-  alt,
-}: AuthenticatedWorkspaceImageProps): ReactElement {
-  const cacheKey = `${workspaceId}:${channelId ?? ''}:${subtaskId ?? ''}:${runId ?? ''}:${filePath}`;
-  const [srcUrl, setSrcUrl] = useState<string | null>(() => getCachedBlobObjectUrl(cacheKey) ?? null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  useEffect(() => {
-    const cached = getCachedBlobObjectUrl(cacheKey);
-    if (cached !== undefined) {
-      setSrcUrl(cached);
-      setErrorMsg(null);
-      return;
-    }
-    let cancelled = false;
-    setErrorMsg(null);
-    void getSharedApiClient()
-      .getWorkspaceFileBlob(workspaceId, {
-        ...(channelId ? { channelId } : {}),
-        ...(subtaskId ? { subtaskId } : {}),
-        ...(runId ? { runId } : {}),
-        path: filePath,
-      })
-      .then(({ blob }) => {
-        if (cancelled) {
-          return;
-        }
-        const url = putCachedBlobObjectUrl(cacheKey, blob);
-        setSrcUrl(url);
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setErrorMsg(err instanceof Error ? err.message : '图片加载失败');
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [cacheKey, workspaceId, channelId, subtaskId, runId, filePath]);
-
-  if (errorMsg !== null) {
-    return (
-      <span className="md-image-fallback" role="img" aria-label={alt || filePath}>
-        [图片无法加载: {alt || filePath}]
-      </span>
-    );
-  }
-  if (srcUrl === null) {
-    return <span className="md-image-loading">加载图片中…</span>;
-  }
-  return <img className="md-workspace-img" src={srcUrl} alt={alt} loading="lazy" />;
 }
 
 function resolveTargetWithBase(rawHref: string, baseFilePath?: string): string {
@@ -391,6 +324,7 @@ export function MarkdownView({
   content,
   className,
   baseFilePath,
+  renderImage,
   workspaceId,
   channelId,
   subtaskId,
@@ -403,8 +337,6 @@ export function MarkdownView({
   const classes = className ? `markdown-view ${className}` : 'markdown-view';
   const renderedContent = stabilizeStreamingMarkdown(content, isStreaming);
 
-  // Per-render slug deduplication map (strictly local to each render invocation)
-  // Per-render WeakMap caches the HAST node -> id mapping so React StrictMode double-invocations remain idempotent.
   const usedSlugs = new Map<string, number>();
   const allocatedNodeIds = new WeakMap<object, string>();
 
@@ -456,11 +388,9 @@ export function MarkdownView({
     },
     a({ href, children }) {
       const rawHref = typeof href === 'string' ? href.trim() : '';
-      // Branch 1: Empty href (blocked by urlTransform) -> plain <span>
       if (rawHref.length === 0) {
         return <span>{children}</span>;
       }
-      // Branch 2: In-document anchor #...
       if (rawHref.startsWith('#')) {
         const anchorId = rawHref.slice(1);
         return (
@@ -479,7 +409,6 @@ export function MarkdownView({
           </a>
         );
       }
-      // Branch 3: External http / https / mailto
       if (/^(?:https?:|mailto:)/i.test(rawHref)) {
         return (
           <a href={rawHref} target="_blank" rel="noopener noreferrer">
@@ -487,7 +416,6 @@ export function MarkdownView({
           </a>
         );
       }
-      // Branch 4: Local workbench file link (already single-decoded by codexMarkdownUrlTransform; DO NOT decode again)
       if (isLocalFileHref(rawHref)) {
         const resolvedTarget = resolveTargetWithBase(rawHref, baseFilePath);
         const parsed = parseFileTarget(rawHref);
@@ -526,7 +454,6 @@ export function MarkdownView({
           </a>
         );
       }
-      // Branch 5: Fallback -> plain <span> (never emit unaudited <a>)
       return <span>{children}</span>;
     },
     code({ node, className: codeClassName, children }) {
@@ -618,18 +545,23 @@ export function MarkdownView({
       if (/^https?:\/\//i.test(rawSrc)) {
         return <img className="md-workspace-img" src={rawSrc} alt={altText} loading="lazy" />;
       }
-      if (isLocalFileHref(rawSrc) && workspaceId) {
+      if (isLocalFileHref(rawSrc)) {
         const resolved = resolveTargetWithBase(rawSrc, baseFilePath);
-        return (
-          <AuthenticatedWorkspaceImage
-            workspaceId={workspaceId}
-            channelId={channelId}
-            subtaskId={subtaskId}
-            runId={runId}
-            filePath={resolved}
-            alt={altText}
-          />
-        );
+        if (renderImage !== undefined) {
+          return (
+            <>
+              {renderImage({
+                filePath: resolved,
+                rawSrc,
+                alt: altText,
+                workspaceId,
+                channelId,
+                subtaskId,
+                runId,
+              })}
+            </>
+          );
+        }
       }
       return <span className="md-image-fallback">[{altText || rawSrc}]</span>;
     },

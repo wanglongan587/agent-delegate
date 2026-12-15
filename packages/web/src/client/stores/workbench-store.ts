@@ -72,6 +72,7 @@ export interface WorkbenchStoreSnapshot {
   readonly revealTargetPath: string | null;
   readonly revealTargetIsDir: boolean;
   readonly revealNonce: number;
+  readonly consumedRevealNonce: number;
   readonly refreshNonce: number;
   /** Known root-level filenames & dirs per workspace/channel for backtick chip recognition (Q8). */
   readonly rootEntriesByScope: Readonly<
@@ -96,6 +97,7 @@ export interface WorkbenchStoreActions {
   setWorkbenchMaximized(maximized: boolean): void;
   setQuickOpenPopoverOpen(open: boolean): void;
   revealPathInExplorer(targetPath: string, isDir?: boolean): void;
+  markRevealConsumed(nonce: number): void;
   setRootEntries(
     scopeKey: string,
     entries: { readonly files: readonly string[]; readonly dirs: readonly string[] },
@@ -124,13 +126,13 @@ const DEFAULT_EXPLORER_WIDTH = 244;
 function readInitialExplorerOpen(): boolean {
   try {
     const raw = globalThis.localStorage?.getItem(EXPLORER_OPEN_STORAGE_KEY);
-    if (raw === '0' || raw === 'false') {
-      return false;
+    if (raw === '1' || raw === 'true') {
+      return true;
     }
   } catch {
     // Ignore storage read errors in test/sandbox environments.
   }
-  return true;
+  return false;
 }
 
 function writeExplorerOpenPreference(open: boolean): void {
@@ -169,6 +171,7 @@ function toInitialWorkbenchSnapshot(): WorkbenchStoreSnapshot {
     revealTargetPath: null,
     revealTargetIsDir: false,
     revealNonce: 0,
+    consumedRevealNonce: 0,
     refreshNonce: 0,
     rootEntriesByScope: {},
   };
@@ -560,12 +563,7 @@ export function createWorkbenchStore() {
       } else {
         set((state) => {
           const prev = state.channels[channelId] ?? EMPTY_CHANNEL_WORKBENCH;
-          const forceExplorer = prev.tabs.length === 0;
-          if (forceExplorer) {
-            writeExplorerOpenPreference(true);
-          }
           return {
-            ...(forceExplorer ? { explorerOpen: true } : {}),
             channels: {
               ...state.channels,
               [channelId]: {
@@ -619,6 +617,10 @@ export function createWorkbenchStore() {
         revealTargetIsDir: isDir,
         revealNonce: state.revealNonce + 1,
       }));
+    },
+
+    markRevealConsumed(nonce) {
+      set((state) => (nonce > state.consumedRevealNonce ? { consumedRevealNonce: nonce } : state));
     },
 
     setRootEntries(scopeKey, entries) {

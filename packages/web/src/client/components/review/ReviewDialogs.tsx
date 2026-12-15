@@ -18,6 +18,7 @@ export function ReviewDialogs(): ReactElement | null {
   const mergeDialogOpen = useReviewStore((s) => s.mergeDialogOpen);
   const dropDialogOpen = useReviewStore((s) => s.dropDialogOpen);
   const applying = useReviewStore((s) => s.applying);
+  const error = useReviewStore((s) => s.error);
   const closeMergeDialog = useReviewStore((s) => s.closeMergeDialog);
   const closeDropDialog = useReviewStore((s) => s.closeDropDialog);
   const confirmMerge = useReviewStore((s) => s.confirmMerge);
@@ -71,6 +72,7 @@ export function ReviewDialogs(): ReactElement | null {
         verifyFailedCount={verifyFailedCount}
         forceMerge={forceMerge}
         bulkAccepted={bulkAccepted}
+        error={error}
         onClose={closeMergeDialog}
         onConfirm={() => { void handleConfirmMerge(); }}
       />
@@ -80,6 +82,7 @@ export function ReviewDialogs(): ReactElement | null {
         integrationBranch={plan?.integrationBranch ?? 'integration'}
         subtaskCount={detail?.subtasks.length ?? 0}
         totals={totals}
+        error={error}
         onClose={closeDropDialog}
         onConfirm={() => { void handleConfirmDrop(); }}
       />

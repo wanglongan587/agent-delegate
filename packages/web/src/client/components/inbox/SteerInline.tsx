@@ -1,19 +1,67 @@
-import { Send } from 'lucide-react';
-import { type ReactElement, useState } from 'react';
+import { AlertTriangle, Send } from 'lucide-react';
+import { type ReactElement, useRef, useState } from 'react';
+import { resolveChannelQueueKnowledge, useChatStore } from '../../stores/chat-store.js';
 
-/** 就地停止（破坏性操作必须说明后果，07 §5.6）。 */
+/** 就地停止（破坏性操作必须说明后果，07 §5.6；按目标会话区分已知零 / 已知 N / 未知队列态，B-05）。 */
 export interface StopInlineProps {
   readonly channelId: string;
   readonly onStop: (channelId: string) => Promise<void>;
 }
 
 export function StopInline({ channelId, onStop }: StopInlineProps): ReactElement {
+  const inFlightRef = useRef(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const queuedCountByChannel = useChatStore((s) => s.queuedCountByChannel);
+  const queuedItemsByChannel = useChatStore((s) => s.queuedItemsByChannel);
+  const pendingSubmissionByChannelId = useChatStore((s) => s.pendingSubmissionByChannelId);
+  const pendingQueueRequestsByChannelId = useChatStore((s) => s.pendingQueueRequestsByChannelId);
+  const queueUnknownAfterReconnectByChannelId = useChatStore(
+    (s) => s.queueUnknownAfterReconnectByChannelId,
+  );
+
+  const queueKnowledge = resolveChannelQueueKnowledge(
+    {
+      queuedCountByChannel,
+      queuedItemsByChannel,
+      pendingSubmissionByChannelId,
+      pendingQueueRequestsByChannelId,
+      queueUnknownAfterReconnectByChannelId,
+    },
+    channelId,
+  );
+
+  const stopWarningCopy =
+    queueKnowledge.kind === 'known_count'
+      ? `停止后回合中止，并将清空当前会话的 ${queueKnowledge.count} 条待发排队消息；已产生的改动留在工作树，不会自动回滚。`
+      : queueKnowledge.kind === 'unknown'
+        ? queueKnowledge.reason === 'pending_queue'
+          ? `当前有排队请求尚未回执${queueKnowledge.minCount ? `（已确认 ${queueKnowledge.minCount} 条）` : ''}，停止后回合中止并可能清空待发队列中的消息；已产生的改动留在工作树，不会自动回滚。`
+          : queueKnowledge.reason === 'reconnected'
+            ? '连接恢复后待发队列数量尚未重新同步，停止后回合中止并可能清空待发队列中的消息；已产生的改动留在工作树，不会自动回滚。'
+            : '当前待发队列数量尚未确认，停止后回合中止并可能清空待发队列中的消息；已产生的改动留在工作树，不会自动回滚。'
+        : '停止后回合中止；当前无待发排队消息，已产生的改动留在工作树，不会自动回滚。';
+
+  const confirmActionLabel =
+    queueKnowledge.kind === 'known_count'
+      ? `停止并清空 ${queueKnowledge.count} 条待发消息`
+      : queueKnowledge.kind === 'unknown'
+        ? '停止并可能清空待发队列'
+        : '确认停止';
 
   if (!confirming) {
     return (
-      <button type="button" className="btn btn-sm btn-ghost" data-act="stop-open" onClick={() => setConfirming(true)}>
+      <button
+        type="button"
+        className="btn btn-sm btn-ghost"
+        data-act="stop-open"
+        onClick={() => {
+          setError(null);
+          setConfirming(true);
+        }}
+      >
         停止
       </button>
     );
@@ -21,27 +69,52 @@ export function StopInline({ channelId, onStop }: StopInlineProps): ReactElement
 
   return (
     <span className="inbox-confirm" role="alert">
-      <span>停止后回合中止；已产生的改动留在工作树，不会自动回滚。</span>
+      <span>{stopWarningCopy}</span>
       <button
         type="button"
         className="btn btn-sm btn-danger"
         data-act="stop-confirm"
         disabled={busy}
         onClick={() => {
-          if (busy) {
+          if (inFlightRef.current || busy) {
             return;
           }
+          inFlightRef.current = true;
           setBusy(true);
+          setError(null);
           void onStop(channelId)
-            .then(() => setConfirming(false))
-            .finally(() => setBusy(false));
+            .then(() => {
+              setConfirming(false);
+            })
+            .catch((err) => {
+              setError(err instanceof Error ? err.message : '停止回合失败，请重试。');
+            })
+            .finally(() => {
+              inFlightRef.current = false;
+              setBusy(false);
+            });
         }}
       >
-        确认停止
+        {busy ? '停止中…' : confirmActionLabel}
       </button>
-      <button type="button" className="btn btn-sm btn-ghost" data-act="stop-abort" onClick={() => setConfirming(false)}>
+      <button
+        type="button"
+        className="btn btn-sm btn-ghost"
+        data-act="stop-abort"
+        disabled={busy}
+        onClick={() => {
+          setError(null);
+          setConfirming(false);
+        }}
+      >
         继续跑
       </button>
+      {error !== null ? (
+        <span className="fail-line" data-testid="stop-inline-error">
+          <AlertTriangle size={13} strokeWidth={1.6} aria-hidden="true" />
+          <span>{error}</span>
+        </span>
+      ) : null}
     </span>
   );
 }
@@ -57,9 +130,11 @@ export interface SteerInlineProps {
 }
 
 export function SteerInline({ channelId, onSteer, label = '插话' }: SteerInlineProps): ReactElement {
+  const inFlightRef = useRef(false);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   if (!open) {
     return (
@@ -67,7 +142,10 @@ export function SteerInline({ channelId, onSteer, label = '插话' }: SteerInlin
         type="button"
         className="btn btn-sm btn-ghost"
         data-act="steer-open"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setError(null);
+          setOpen(true);
+        }}
       >
         {label}
       </button>
@@ -80,26 +158,39 @@ export function SteerInline({ channelId, onSteer, label = '插话' }: SteerInlin
       data-act="steer-form"
       onSubmit={(e) => {
         e.preventDefault();
-        if (draft.trim().length === 0 || busy) {
+        if (draft.trim().length === 0 || inFlightRef.current || busy) {
           return;
         }
+        inFlightRef.current = true;
         setBusy(true);
+        setError(null);
         void onSteer(channelId, draft)
           .then(() => {
             setDraft('');
             setOpen(false);
           })
-          .finally(() => setBusy(false));
+          .catch((err) => {
+            setError(err instanceof Error ? err.message : '插话发送失败，草稿已保留，请重试。');
+          })
+          .finally(() => {
+            inFlightRef.current = false;
+            setBusy(false);
+          });
       }}
     >
       <input
         className="input"
         data-act="steer-input"
         aria-label="插话内容"
-        placeholder="插一句话（当前回合会收到）"
+        placeholder="补充指令（回合内插话或中止后带着说明续跑）"
         value={draft}
         autoFocus
-        onChange={(e) => setDraft(e.target.value)}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          if (error !== null) {
+            setError(null);
+          }
+        }}
       />
       <button type="submit" className="btn btn-sm btn-primary" data-act="steer-send" disabled={busy || draft.trim().length === 0}>
         <Send size={13} strokeWidth={1.6} aria-hidden="true" />
@@ -109,13 +200,21 @@ export function SteerInline({ channelId, onSteer, label = '插话' }: SteerInlin
         type="button"
         className="btn btn-sm btn-ghost"
         data-act="steer-cancel"
+        disabled={busy}
         onClick={() => {
+          setError(null);
           setOpen(false);
           setDraft('');
         }}
       >
         取消
       </button>
+      {error !== null ? (
+        <span className="fail-line" role="alert" data-testid="steer-inline-error">
+          <AlertTriangle size={13} strokeWidth={1.6} aria-hidden="true" />
+          <span>{error}</span>
+        </span>
+      ) : null}
     </form>
   );
 }

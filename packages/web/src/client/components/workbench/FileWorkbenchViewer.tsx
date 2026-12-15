@@ -3,9 +3,9 @@ import type {
   DiffScope,
   FileContentFileResponse,
   PlanDetailResponse,
-  RosterAgent,
   ScopedDiffResponse,
   Workspace,
+  WorktreeSnapshot,
 } from '@agent-delegate/shared';
 import {
   AlertTriangle,
@@ -17,12 +17,13 @@ import {
   FileCode,
   FileDiff,
   FolderOpen,
-  Pause,
-  Play,
+  History,
   RefreshCw,
   RotateCcw,
   ScrollText,
+  Search,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   type ReactElement,
@@ -47,10 +48,13 @@ import {
   MAX_HIGHLIGHT_TOTAL_LINES,
   renderHighlightedLine,
 } from '../../lib/syntax-highlight.js';
+import {
+  computeReviewTotals,
+  countVerifyFailures,
+  resolveFullMergeGate,
+} from '../../lib/merge-gate.js';
 import type { WorkspaceVocab } from '../../lib/vocab.js';
-import { subtaskStatusWord } from '../../lib/status-dict.js';
-import { getSharedApiClient, useAppStore } from '../../stores/app-store.js';
-import { useChatStore } from '../../stores/chat-store.js';
+import { getSharedApiClient } from '../../stores/app-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
 import { useReviewStore } from '../../stores/review-store.js';
 import type { DiffViewMode } from '../../stores/types.js';
@@ -61,10 +65,26 @@ import {
   useWorkbenchStore,
 } from '../../stores/workbench-store.js';
 import { DiffFileBlock } from '../diff/DiffFileBlock.js';
-import { PlanChangesSummary } from './PlanChangesSummary.js';
+import { WorkspaceMarkdownImage } from '../stream/WorkspaceMarkdownImage.js';
 import { Button } from '../ui/index.js';
-import { AuthenticatedWorkspaceImage, MarkdownView } from '../ui/MarkdownView.js';
+import { type MarkdownLocalImageRenderProps, MarkdownView } from '../ui/MarkdownView.js';
 import { QuickFilePickerPopover } from './QuickFilePickerPopover.js';
+
+function renderWorkspaceMarkdownImage(props: MarkdownLocalImageRenderProps): ReactElement | null {
+  if (!props.workspaceId) {
+    return null;
+  }
+  return (
+    <WorkspaceMarkdownImage
+      workspaceId={props.workspaceId}
+      channelId={props.channelId}
+      subtaskId={props.subtaskId}
+      runId={props.runId}
+      filePath={props.filePath}
+      alt={props.alt}
+    />
+  );
+}
 
 export interface FileWorkbenchViewerProps {
   readonly workspace: Workspace | null;
@@ -77,6 +97,10 @@ export interface FileWorkbenchViewerProps {
   readonly knownTopLevelDirs: ReadonlySet<string>;
   readonly scopedDiff: ScopedDiffResponse | undefined;
   readonly activeDiffScope: DiffScope;
+  readonly activeSubtaskId?: string | null;
+  readonly activeSubtaskTitle?: string | null;
+  readonly activeSnapshotId?: string | null;
+  readonly worktreeSnapshots?: readonly WorktreeSnapshot[];
   readonly diffViewMode: DiffViewMode;
   readonly focusedDiffFilePath: string | null;
   readonly loadingDiff: boolean;
@@ -95,10 +119,16 @@ export interface FileWorkbenchViewerProps {
   readonly discardingWorktree: boolean;
   readonly mutatingPlan: boolean;
   readonly onChangeDiffScope: (scope: DiffScope) => void;
+  readonly onSelectSubtaskFilter?: (subtaskId: string | null) => void;
+  readonly onSelectSnapshot?: (snapshotId: string | null) => void;
+  readonly onRequestRestoreSnapshot?: (snapshot: WorktreeSnapshot) => void;
+  readonly onOpenDiffFile?: (filePath: string) => void;
   readonly onChangeDiffViewMode: (mode: DiffViewMode) => void;
   readonly onRetryLoadDiff: () => void;
   readonly onRevertFile: (filePath: string) => void;
   readonly onUndoFile: (filePath: string) => void;
+  readonly onRevertHunk?: (filePath: string, hunkKey: string) => void;
+  readonly onUndoHunk?: (filePath: string, hunkKey: string) => void;
   readonly onMergeWorktree: () => void;
   readonly onDiscardWorktree: () => void;
   readonly onPauseSubtask: (subtaskId: string) => void;
@@ -143,11 +173,15 @@ interface SingleFilePaneProps {
   readonly diffEntry: DiffFileEntry | undefined;
   readonly diffViewMode: DiffViewMode;
   readonly pendingMarkKey: string | null;
+  readonly readOnlyDiffActions?: boolean;
+  readonly canWriteWorkspaceDiff?: boolean;
   readonly knownFiles: ReadonlySet<string>;
   readonly knownTopLevelDirs: ReadonlySet<string>;
   readonly onChangeDiffViewMode: (mode: DiffViewMode) => void;
   readonly onRevertFile: (filePath: string) => void;
   readonly onUndoFile: (filePath: string) => void;
+  readonly onRevertHunk?: (filePath: string, hunkKey: string) => void;
+  readonly onUndoHunk?: (filePath: string, hunkKey: string) => void;
   readonly onOpenFilePath: (rawPath: string, source: 'markdown_link') => void;
   readonly onNotify: FileWorkbenchViewerProps['onNotify'];
 }
@@ -160,11 +194,15 @@ function SingleFileViewerPane({
   diffEntry,
   diffViewMode,
   pendingMarkKey,
+  readOnlyDiffActions = false,
+  canWriteWorkspaceDiff = true,
   knownFiles,
   knownTopLevelDirs,
   onChangeDiffViewMode,
   onRevertFile,
   onUndoFile,
+  onRevertHunk,
+  onUndoHunk,
   onOpenFilePath,
   onNotify,
 }: SingleFilePaneProps): ReactElement {
@@ -180,6 +218,7 @@ function SingleFileViewerPane({
   const [copiedFull, setCopiedFull] = useState(false);
 
   const shaRef = useRef<string | null>(null);
+  const fetchSeqRef = useRef(0);
   const lineRefs = useRef<Map<number, HTMLTableRowElement>>(new Map());
   const diffBlockRef = useRef<HTMLDivElement | null>(null);
   const lastRefreshNonceRef = useRef(refreshNonce);
@@ -189,6 +228,7 @@ function SingleFileViewerPane({
 
   const fetchFileContent = useCallback(
     async (silent: boolean): Promise<void> => {
+      const seq = ++fetchSeqRef.current;
       if (!silent) {
         setLoading(true);
         setError(null);
@@ -200,6 +240,9 @@ function SingleFileViewerPane({
           ...(tab.runId !== undefined ? { runId: tab.runId } : {}),
           path: tab.path,
         });
+        if (fetchSeqRef.current !== seq) {
+          return;
+        }
         if (res.kind === 'directory') {
           if (channelId !== null) {
             handleDirectoryTarget(channelId, res.relativePath ?? tab.path, tab.id);
@@ -218,11 +261,14 @@ function SingleFileViewerPane({
           setTabMode(channelId, tab.id, 'diff');
         }
       } catch (err) {
+        if (fetchSeqRef.current !== seq) {
+          return;
+        }
         if (!silent) {
           setError(err instanceof Error ? err.message : '无法读取文件内容。');
         }
       } finally {
-        if (!silent) {
+        if (!silent && fetchSeqRef.current === seq) {
           setLoading(false);
         }
       }
@@ -686,11 +732,15 @@ function SingleFileViewerPane({
                 viewMode={diffViewMode}
                 isFocused={true}
                 pendingKey={pendingMarkKey}
+                readOnlyActions={readOnlyDiffActions}
+                canWriteWorkspaceDiff={canWriteWorkspaceDiff}
                 blockRef={(el) => {
                   diffBlockRef.current = el;
                 }}
                 onRevertFile={onRevertFile}
                 onUndoFile={onUndoFile}
+                onRevertHunk={onRevertHunk}
+                onUndoHunk={onUndoHunk}
               />
             ) : (
               <div className="wb-empty-canvas">
@@ -724,7 +774,7 @@ function SingleFileViewerPane({
             </div>
           ) : tab.mode === 'image' || (fileData?.isBinary && isImg) ? (
             <div className="wb-image-stage">
-              <AuthenticatedWorkspaceImage
+              <WorkspaceMarkdownImage
                 workspaceId={workspace.id}
                 channelId={channelId}
                 subtaskId={tab.subtaskId}
@@ -756,6 +806,7 @@ function SingleFileViewerPane({
                 runId={tab.runId}
                 knownFiles={knownFiles}
                 knownTopLevelDirs={knownTopLevelDirs}
+                renderImage={renderWorkspaceMarkdownImage}
                 onOpenFilePath={(raw) => onOpenFilePath(raw, 'markdown_link')}
               />
             </article>
@@ -812,6 +863,10 @@ export function FileWorkbenchViewer({
   knownTopLevelDirs,
   scopedDiff,
   activeDiffScope,
+  activeSubtaskId = null,
+  activeSubtaskTitle = null,
+  activeSnapshotId = null,
+  worktreeSnapshots = [],
   diffViewMode,
   focusedDiffFilePath,
   loadingDiff,
@@ -830,54 +885,93 @@ export function FileWorkbenchViewer({
   discardingWorktree,
   mutatingPlan,
   onChangeDiffScope,
+  onSelectSubtaskFilter,
+  onSelectSnapshot,
+  onRequestRestoreSnapshot,
+  onOpenDiffFile,
   onChangeDiffViewMode,
   onRetryLoadDiff,
   onRevertFile,
   onUndoFile,
+  onRevertHunk,
+  onUndoHunk,
   onMergeWorktree,
   onDiscardWorktree,
-  onPauseSubtask,
-  onContinueSubtask,
   onOpenFilePath,
   onNotify,
 }: FileWorkbenchViewerProps): ReactElement {
   const [editorMenuOpen, setEditorMenuOpen] = useState(false);
+  const [diffFileFilter, setDiffFileFilter] = useState('');
   const diffFileRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const isTauriEnv = isTauriDesktop();
-  const rosterAgents = useAppStore((s) => s.rosterAgents);
-  const rosterMap = useMemo(() => {
-    const m = new Map<string, RosterAgent>();
-    for (const a of rosterAgents) m.set(a.id, a);
-    return m;
-  }, [rosterAgents]);
-  // 复核 P2（二轮）：计划通道摘要加载态主动拉取 detail，失败可重试，不永久停在加载文案。
-  const [planDetailError, setPlanDetailError] = useState<string | null>(null);
-  const [planDetailLoading, setPlanDetailLoading] = useState(false);
   const loadPlanDetail = usePlanStore((s) => s.loadPlanDetail);
+
+  // Plan review store integration (2C-1b: unified in-workbench hunk decisions, comments, merge/drop gate)
+  const reviewPlanId = useReviewStore((s) => s.planId);
+  const reviewDecisions = useReviewStore((s) => s.decisions);
+  const reviewReadiness = useReviewStore((s) => s.readiness);
+  const reviewReadinessKnown = useReviewStore((s) => s.readinessKnown);
+  const reviewBulkAccepted = useReviewStore((s) => s.bulkAccepted);
+  const reviewBulkAck = useReviewStore((s) => s.bulkAck);
+  const reviewForceMerge = useReviewStore((s) => s.forceMerge);
+  const reviewCommentsByFile = useReviewStore((s) => s.commentsByFile);
+  const reviewApplying = useReviewStore((s) => s.applying);
+  const reviewBulkAccepting = useReviewStore((s) => s.bulkAccepting);
+  const reviewPendingHunkKeys = useReviewStore((s) => s.pendingHunkKeys);
+  const reviewDeliveryState = useReviewStore((s) => s.delivery);
+  const reviewLastMergeResult = useReviewStore((s) => s.lastMergeResult);
+  const reviewError = useReviewStore((s) => s.error);
+  const reviewPrepare = useReviewStore((s) => s.prepare);
+  const reviewLoad = useReviewStore((s) => s.loadReview);
+  const reviewSetHunkDecision = useReviewStore((s) => s.setHunkDecision);
+  const reviewAcceptAllPending = useReviewStore((s) => s.acceptAllPending);
+  const reviewSetBulkAck = useReviewStore((s) => s.setBulkAck);
+  const reviewSetForceMerge = useReviewStore((s) => s.setForceMerge);
+  const reviewAddComment = useReviewStore((s) => s.addComment);
+  const reviewOpenMergeDialog = useReviewStore((s) => s.openMergeDialog);
+  const reviewOpenDropDialog = useReviewStore((s) => s.openDropDialog);
+
+  const isPlanReviewMode =
+    hasActivePlan &&
+    activePlanId !== null &&
+    activeDiffScope === 'all_plan' &&
+    activeSubtaskId === null;
+
+  useEffect(() => {
+    if (!isPlanReviewMode || activePlanId === null || workspace === null) {
+      return;
+    }
+    if (reviewPlanId !== activePlanId) {
+      void reviewPrepare(activePlanId, workspace.id, channelId);
+    }
+  }, [isPlanReviewMode, activePlanId, workspace, channelId, reviewPlanId, reviewPrepare]);
+
   const needsPlanDetail = hasActivePlan && activePlanDetail === undefined && activePlanId !== null;
   useEffect(() => {
     if (!needsPlanDetail || activePlanId === null) return;
-    let cancelled = false;
-    setPlanDetailLoading(true);
-    setPlanDetailError(null);
-    void loadPlanDetail(activePlanId)
-      .catch((err) => {
-        if (!cancelled) setPlanDetailError(err instanceof Error ? err.message : '无法加载计划详情。');
-      })
-      .finally(() => {
-        if (!cancelled) setPlanDetailLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
+    void loadPlanDetail(activePlanId).catch(() => {});
   }, [needsPlanDetail, activePlanId, loadPlanDetail]);
 
   const files = scopedDiff?.files ?? [];
-  const totalAdd = scopedDiff?.totalAdditions ?? 0;
-  const totalDel = scopedDiff?.totalDeletions ?? 0;
+  const activeReviewDecisions =
+    isPlanReviewMode && reviewPlanId === activePlanId ? reviewDecisions : {};
+  const planReviewTotals = useMemo(
+    () => (isPlanReviewMode ? computeReviewTotals(files, activeReviewDecisions) : null),
+    [isPlanReviewMode, files, activeReviewDecisions],
+  );
+  const totalAdd = planReviewTotals !== null ? planReviewTotals.add : (scopedDiff?.totalAdditions ?? 0);
+  const totalDel = planReviewTotals !== null ? planReviewTotals.del : (scopedDiff?.totalDeletions ?? 0);
   const effectiveTargetPath = scopedDiff?.targetPath ?? workspace?.repoPath ?? null;
   const normalizedFocusedPath =
     focusedDiffFilePath !== null ? normalizePath(focusedDiffFilePath) : null;
+
+  const trimmedFileFilter = diffFileFilter.trim().toLowerCase();
+  const visibleFiles = useMemo(() => {
+    if (trimmedFileFilter.length === 0) {
+      return files;
+    }
+    return files.filter((f) => f.filePath.toLowerCase().includes(trimmedFileFilter));
+  }, [files, trimmedFileFilter]);
 
   useEffect(() => {
     if (activeTab?.kind === 'file' || normalizedFocusedPath === null) {
@@ -887,58 +981,72 @@ export function FileWorkbenchViewer({
     if (targetEl !== undefined && typeof targetEl.scrollIntoView === 'function') {
       targetEl.scrollIntoView({ block: 'nearest' });
     }
-  }, [activeTab?.kind, normalizedFocusedPath, files]);
+  }, [activeTab?.kind, normalizedFocusedPath, visibleFiles]);
 
-  // M1（07 §8.2 #7/#13）：计划通道的「全部更改」= 摘要 + 跳转 + DAG，不渲染 diff 行/hunk 按钮/合入按钮。
-  // P3-1：detail 未到时也走摘要分支（加载态），避免短暂回落旧面板出现第二个弱 gate 审阅面。
-  if (
-    hasActivePlan &&
+  const isReadOnlyDiffScope =
+    activeSubtaskId !== null ||
+    activeSnapshotId !== null ||
+    (hasActivePlan && activeDiffScope === 'all_plan');
+  const canWriteWorkspaceDiff =
     workspace !== null &&
-    (activeTab === null || activeTab.kind === 'all_changes')
-  ) {
-    if (activePlanDetail === undefined) {
-      return (
-        <div id="plan-changes-summary" className="plan-changes-summary">
-          {planDetailError !== null ? (
-            <div className="form-error" role="alert">
-              <span>{planDetailError}</span>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => {
-                  if (activePlanId !== null) {
-                    setPlanDetailError(null);
-                    void loadPlanDetail(activePlanId).catch((err) =>
-                      setPlanDetailError(err instanceof Error ? err.message : '无法加载计划详情。'),
-                    );
-                  }
-                }}
-              >
-                重试
-              </button>
-            </div>
-          ) : (
-            <div className="muted summary-empty">{planDetailLoading ? '正在加载计划变更…' : '正在准备计划摘要…'}</div>
-          )}
-        </div>
-      );
+    workspace.kind !== 'virtual' &&
+    activeSnapshotId === null &&
+    activeSubtaskId === null &&
+    !hasActivePlan;
+
+  const activePlan = activePlanDetail?.plan ?? null;
+  const planReviewReadOnly = activePlan?.status !== 'ready_to_merge';
+  const planDelivery =
+    activePlan?.status === 'merged'
+      ? 'merged'
+      : activePlan?.status === 'cancelled'
+        ? 'dropped'
+        : reviewPlanId === activePlanId
+          ? reviewDeliveryState
+          : 'pending';
+  const verifyFailedCount = useMemo(
+    () =>
+      activePlanDetail !== undefined
+        ? countVerifyFailures(activePlanDetail.subtasks, activePlanDetail.runs)
+        : 0,
+    [activePlanDetail],
+  );
+  const planMergeGate = useMemo(() => {
+    if (!isPlanReviewMode || planReviewTotals === null) {
+      return null;
     }
-    return (
-      <PlanChangesSummary
-        plan={activePlanDetail.plan}
-        detail={activePlanDetail}
-        workspaceId={workspace.id}
-        channelId={channelId ?? activePlanDetail.plan.plannerChannelId}
-        rosterMap={rosterMap}
-        onOpenReview={() => {
-          void useReviewStore
-            .getState()
-            .openReview(activePlanDetail.plan.id, workspace.id, channelId);
-        }}
-        onOpenSubtaskDrawer={(subId) => useChatStore.getState().openSubtaskDrawer(subId)}
-      />
-    );
-  }
+    const samePlan = reviewPlanId === activePlanId;
+    return resolveFullMergeGate({
+      delivery: planDelivery,
+      planStatus: activePlan?.status ?? null,
+      readinessKnown: samePlan ? reviewReadinessKnown : false,
+      conflictCheckSupported: samePlan ? (reviewReadiness?.conflictCheckSupported ?? false) : false,
+      conflictFiles: samePlan ? (reviewReadiness?.conflictFiles ?? []) : [],
+      ...(samePlan && reviewReadiness?.mainAhead !== undefined
+        ? { mainAhead: reviewReadiness.mainAhead }
+        : {}),
+      totals: planReviewTotals,
+      verifyFailedCount,
+      forceMerge: samePlan ? reviewForceMerge : false,
+      bulkAccepted: samePlan ? reviewBulkAccepted : false,
+      bulkAck: samePlan ? reviewBulkAck : false,
+      truncated: scopedDiff?.truncated === true,
+    });
+  }, [
+    isPlanReviewMode,
+    planReviewTotals,
+    reviewPlanId,
+    activePlanId,
+    planDelivery,
+    activePlan?.status,
+    reviewReadinessKnown,
+    reviewReadiness,
+    verifyFailedCount,
+    reviewForceMerge,
+    reviewBulkAccepted,
+    reviewBulkAck,
+    scopedDiff?.truncated,
+  ]);
 
   // Empty-tab Quick Open guidance page when user explicitly opens clean workbench
   if (activeTab === null && forceEmptyQuickOpen) {
@@ -947,7 +1055,7 @@ export function FileWorkbenchViewer({
         <div className="wb-empty-quick-open-inner">
           <div className="wb-empty-quick-open-head">
             <strong>快速打开文件</strong>
-            <span className="muted text-xs">输入文件名检索，或从右侧文件树点击任意文件预览</span>
+            <span className="muted text-xs">输入文件名检索，或展开文件树点击任意文件预览</span>
           </div>
           <QuickFilePickerPopover
             workspaceId={workspace?.id ?? null}
@@ -976,18 +1084,22 @@ export function FileWorkbenchViewer({
         diffEntry={matchedDiff}
         diffViewMode={diffViewMode}
         pendingMarkKey={pendingMarkKey}
+        readOnlyDiffActions={isReadOnlyDiffScope}
+        canWriteWorkspaceDiff={canWriteWorkspaceDiff}
         knownFiles={knownFiles}
         knownTopLevelDirs={knownTopLevelDirs}
         onChangeDiffViewMode={onChangeDiffViewMode}
         onRevertFile={onRevertFile}
         onUndoFile={onUndoFile}
+        onRevertHunk={onRevertHunk}
+        onUndoHunk={onUndoHunk}
         onOpenFilePath={onOpenFilePath}
         onNotify={onNotify}
       />
     );
   }
 
-  // Default / 'all_changes' summary tab (保留原 diff 面板的选择器与工作流)
+  // Default / 'all_changes' summary tab (compact unified toolbar + real diff blocks for all scopes)
   async function handleOpenWorkspaceEditor(editor: ExternalEditorId): Promise<void> {
     setEditorMenuOpen(false);
     if (!isTauriEnv) {
@@ -1020,22 +1132,169 @@ export function FileWorkbenchViewer({
     }
   }
 
+  const subtasks = activePlanDetail?.subtasks ?? [];
+  const activeSnapshot =
+    activeSnapshotId !== null
+      ? (worktreeSnapshots.find((s) => s.id === activeSnapshotId) ?? null)
+      : null;
+
+  const scopeRouteText = (() => {
+    const targetBranch =
+      scopedDiff?.targetBranch ?? activePlan?.targetBranch ?? workspace?.defaultBranch ?? 'main';
+    if (activeSubtaskId !== null) {
+      return `子任务 · ${activeSubtaskTitle ?? activeSubtaskId} → ${targetBranch}`;
+    }
+    if (activeSnapshot !== null) {
+      const snapName = activeSnapshot.branchName ?? activeSnapshot.id.slice(0, 8);
+      return `快照 ${snapName} → ${targetBranch}`;
+    }
+    if (hasActivePlan && activeDiffScope === 'all_plan') {
+      const srcBranch = activePlan?.integrationBranch ?? 'integration';
+      return `${srcBranch} → ${targetBranch}`;
+    }
+    if (isWorktreeChannel) {
+      return `worktree → ${targetBranch}`;
+    }
+    return workspace?.name ?? vocab.paneTitle;
+  })();
+
+  const showPlanLoadingPlaceholder =
+    hasActivePlan &&
+    activeDiffScope === 'all_plan' &&
+    activeSubtaskId === null &&
+    scopedDiff === undefined &&
+    diffError === null &&
+    planDiffNotice === null;
+
   return (
-    <div className="wb-all-changes-pane">
-      <div className="diff-header">
-        <div className="row-sm min-w-0">
-          <strong style={{ fontSize: 'var(--fs-ui)' }}>{vocab.paneTitle}</strong>
+    <div
+      className="wb-all-changes-pane"
+      data-diff-scope={activeSubtaskId !== null ? 'subtask' : activeSnapshotId !== null ? 'snapshot' : activeDiffScope}
+      data-subtask-id={activeSubtaskId ?? undefined}
+      data-snapshot-id={activeSnapshotId ?? undefined}
+    >
+      <div className="wb-review-bar">
+        <div className="wb-review-bar__left">
+          <span className="wb-review-bar__title" title={`${vocab.paneTitle} · ${scopeRouteText}`}>
+            {vocab.paneTitle}
+          </span>
+          <select
+            className="select select-compact wb-scope-select"
+            aria-label="变更作用域"
+            value={activeDiffScope}
+            onChange={(ev) => onChangeDiffScope(ev.target.value as DiffScope)}
+          >
+            {hasActivePlan ? <option value="all_plan">计划总计</option> : null}
+            <option value="working_tree">所有更改</option>
+            <option value="last_turn">上一轮更改</option>
+          </select>
+
+          {hasActivePlan && subtasks.length > 0 && onSelectSubtaskFilter !== undefined ? (
+            <select
+              className="select select-compact wb-subtask-select"
+              aria-label="按子任务筛选"
+              value={activeSubtaskId ?? ''}
+              onChange={(ev) => {
+                const val = ev.target.value;
+                onSelectSubtaskFilter(val.length > 0 ? val : null);
+              }}
+            >
+              <option value="">全部子任务</option>
+              {subtasks.map((st) => (
+                <option key={st.id} value={st.id}>
+                  子任务：{st.title}
+                </option>
+              ))}
+            </select>
+          ) : null}
+
+          {!hasActivePlan && worktreeSnapshots.length > 0 && onSelectSnapshot !== undefined ? (
+            <select
+              className="select select-compact wb-snapshot-select"
+              aria-label="查看工作树快照"
+              value={activeSnapshotId ?? ''}
+              onChange={(ev) => {
+                const val = ev.target.value;
+                onSelectSnapshot(val.length > 0 ? val : null);
+              }}
+            >
+              <option value="">当前工作区</option>
+              {worktreeSnapshots.map((snap) => (
+                <option key={snap.id} value={snap.id}>
+                  快照：{snap.branchName ?? snap.id.slice(0, 8)}
+                </option>
+              ))}
+            </select>
+          ) : null}
+
+          <span className="wb-review-bar__route mono" title={scopeRouteText}>
+            {scopeRouteText}
+          </span>
+
           {diffError !== null && scopedDiff === undefined ? (
-            <span className="text-danger mono text-sm">加载异常</span>
+            <span className="text-danger mono text-xs">加载异常</span>
+          ) : loadingDiff && scopedDiff === undefined ? (
+            <span className="muted mono text-xs">加载中…</span>
           ) : (
-            <>
+            <span
+              id="review-totals"
+              className="wb-review-bar__stat mono"
+              aria-label={`共 ${files.length} 个改动文件`}
+            >
+              <span>{files.length} 个改动文件</span>
               <span className="diff-stat-add">+{totalAdd}</span>
               <span className="diff-stat-del">-{totalDel}</span>
-            </>
+            </span>
           )}
+          {isPlanReviewMode && planReviewTotals !== null ? (
+            <span id="review-decision-counts" className="muted mono text-xs nowrap" style={{ marginLeft: 8 }}>
+              · {planReviewTotals.accepted} 接受 · {planReviewTotals.rejected} 拒绝 · {planReviewTotals.pending} 未看
+            </span>
+          ) : null}
         </div>
 
-        <div className="row-xs shrink-0" style={{ position: 'relative' }}>
+        <div className="wb-review-bar__right" style={{ position: 'relative' }}>
+          <div className="wb-diff-filter-box">
+            <Search size={13} strokeWidth={1.6} className="muted shrink-0" aria-hidden="true" />
+            <input
+              type="text"
+              className="wb-diff-filter-input"
+              aria-label="筛选变更文件"
+              placeholder="筛选文件…"
+              value={diffFileFilter}
+              onChange={(ev) => setDiffFileFilter(ev.target.value)}
+            />
+            {diffFileFilter.length > 0 ? (
+              <button
+                type="button"
+                className="wb-icon-btn"
+                aria-label="清空文件筛选"
+                onClick={() => setDiffFileFilter('')}
+              >
+                <X size={12} strokeWidth={1.6} />
+              </button>
+            ) : null}
+          </div>
+
+          <div className="segmented" role="group" aria-label="对比视图模式">
+            <button
+              type="button"
+              className="segmented-btn"
+              aria-pressed={diffViewMode === 'unified'}
+              onClick={() => onChangeDiffViewMode('unified')}
+            >
+              {vocab.viewUnified}
+            </button>
+            <button
+              type="button"
+              className="segmented-btn"
+              aria-pressed={diffViewMode === 'split'}
+              onClick={() => onChangeDiffViewMode('split')}
+            >
+              {vocab.viewSplit}
+            </button>
+          </div>
+
           {workspace !== null && workspace.kind !== 'virtual' && isTauriEnv ? (
             <Button
               size="sm"
@@ -1080,7 +1339,21 @@ export function FileWorkbenchViewer({
             </div>
           ) : null}
 
-          {isWorktreeChannel ? (
+          {isPlanReviewMode ? (
+            !planReviewReadOnly && planReviewTotals !== null ? (
+              <button
+                type="button"
+                id="btn-review-accept-all"
+                className="btn btn--ghost btn--sm"
+                disabled={planReviewTotals.pending === 0 || reviewBulkAccepting || reviewApplying}
+                onClick={() => {
+                  void reviewAcceptAllPending().catch(() => {});
+                }}
+              >
+                {reviewBulkAccepting ? '批量接受中…' : '未看的全部接受'}
+              </button>
+            ) : null
+          ) : !hasActivePlan && isWorktreeChannel && activeSnapshotId === null ? (
             <>
               <Button
                 size="sm"
@@ -1107,47 +1380,76 @@ export function FileWorkbenchViewer({
         </div>
       </div>
 
-      <div className="diff-toolbar">
-        <div className="row-sm min-w-0">
-          <select
-            className="select select-compact wb-scope-select"
-            aria-label="变更作用域"
-            value={activeDiffScope}
-            onChange={(ev) => onChangeDiffScope(ev.target.value as DiffScope)}
-          >
-            {hasActivePlan ? <option value="all_plan">计划总计</option> : null}
-            <option value="working_tree">所有更改</option>
-            <option value="last_turn">上一轮更改</option>
-          </select>
-          <span className="text-xs muted nowrap">
-            {diffError !== null && scopedDiff === undefined
-              ? '加载失败'
-              : `${files.length} 个改动文件`}
+      {activeSubtaskId !== null ? (
+        <div
+          className="wb-subtask-scope-bar"
+          role="region"
+          aria-label="当前子任务变更范围"
+          data-subtask-diff-id={activeSubtaskId}
+        >
+          <span className="wb-subtask-scope-bar__label">
+            当前范围：子任务「{activeSubtaskTitle ?? activeSubtaskId}」变更
           </span>
+          <div className="wb-subtask-scope-bar__actions">
+            {diffError !== null ? (
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                onClick={onRetryLoadDiff}
+              >
+                重试加载
+              </button>
+            ) : null}
+            {onSelectSubtaskFilter !== undefined ? (
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                onClick={() => onSelectSubtaskFilter(null)}
+              >
+                返回计划总计
+              </button>
+            ) : null}
+          </div>
         </div>
+      ) : null}
 
-        <div className="segmented" role="group" aria-label="对比视图模式">
-          <button
-            type="button"
-            className="segmented-btn"
-            aria-pressed={diffViewMode === 'unified'}
-            onClick={() => onChangeDiffViewMode('unified')}
-          >
-            {vocab.viewUnified}
-          </button>
-          <button
-            type="button"
-            className="segmented-btn"
-            aria-pressed={diffViewMode === 'split'}
-            onClick={() => onChangeDiffViewMode('split')}
-          >
-            {vocab.viewSplit}
-          </button>
+      {activeSnapshotId !== null ? (
+        <div
+          className="wb-subtask-scope-bar"
+          role="region"
+          aria-label="当前快照变更范围"
+          data-snapshot-diff-id={activeSnapshotId}
+        >
+          <span className="wb-subtask-scope-bar__label">
+            当前范围：工作树快照「{activeSnapshot?.branchName ?? activeSnapshotId}」（只读差异预览）
+          </span>
+          <div className="wb-subtask-scope-bar__actions">
+            {activeSnapshot !== null && onRequestRestoreSnapshot !== undefined ? (
+              <button
+                type="button"
+                id="btn-open-snapshot-restore"
+                className="btn btn--sm btn-danger"
+                onClick={() => onRequestRestoreSnapshot(activeSnapshot)}
+              >
+                <History size={13} strokeWidth={1.6} />
+                <span>恢复此快照…</span>
+              </button>
+            ) : null}
+            {onSelectSnapshot !== undefined ? (
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                onClick={() => onSelectSnapshot(null)}
+              >
+                返回当前工作区
+              </button>
+            ) : null}
+          </div>
         </div>
-      </div>
+      ) : null}
 
-      <div className="diff-body scroller-xy">
-        {mergeGateReason !== null ? (
+      <div className={`diff-body scroller-xy${activeSubtaskId !== null ? ' wb-subtask-diff-panel' : ''}`}>
+        {mergeGateReason !== null && !hasActivePlan ? (
           <div className="merge-gate-reason" role="status">
             不能合入：{mergeGateReason}
           </div>
@@ -1157,57 +1459,31 @@ export function FileWorkbenchViewer({
             <span className="row-sm text-sm">{planDiffNotice}</span>
           </div>
         ) : null}
-        {activePlanDetail !== undefined && activePlanDetail.subtasks.length > 0 ? (
-          <div className="flat-section">
-            <div className="flat-section-head">
-              <strong>任务进度</strong>
-              <span className="muted mono text-xs">
-                {activePlanDetail.subtasks.filter((s) => s.status === 'merged').length} /{' '}
-                {activePlanDetail.subtasks.length}
-              </span>
-            </div>
-            <div className="delegation-list">
-              {activePlanDetail.subtasks.map((sub) => (
-                <div key={sub.id} className="delegation-row">
-                  <div className="delegation-row-main">
-                    <span
-                      className={`status-dot ${
-                        sub.status === 'merged'
-                          ? 'status-dot--ok'
-                          : sub.status === 'running'
-                            ? 'status-dot--run status-dot--pulse'
-                            : sub.status === 'failed'
-                              ? 'status-dot--err'
-                              : 'status-dot--muted'
-                      }`}
-                    />
-                    <span className="delegation-row-title">{sub.title}</span>
-                  </div>
-                  <div className="delegation-row-meta">
-                    <span className="mono">{subtaskStatusWord(sub.status)}</span>
-                    {sub.status === 'running' ? (
-                      <button
-                        type="button"
-                        className="btn btn--ghost btn--sm"
-                        title="暂停子任务"
-                        onClick={() => onPauseSubtask(sub.id)}
-                      >
-                        <Pause size={14} strokeWidth={1.5} />
-                      </button>
-                    ) : sub.status === 'paused' ? (
-                      <button
-                        type="button"
-                        className="btn btn--ghost btn--sm"
-                        title="继续子任务"
-                        onClick={() => onContinueSubtask(sub.id)}
-                      >
-                        <Play size={14} strokeWidth={1.5} />
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-              ))}
-            </div>
+
+        {isPlanReviewMode &&
+        reviewPlanId === activePlanId &&
+        reviewReadiness !== null &&
+        reviewReadiness.conflictCheckSupported &&
+        reviewReadiness.conflictFiles.length > 0 ? (
+          <div className="form-error" role="alert" id="summary-conflict">
+            <AlertTriangle size={14} strokeWidth={1.6} />
+            <span>
+              与 main 有冲突（{reviewReadiness.conflictFiles.join('、')}）
+              {reviewReadiness.mainAhead > 0 ? `，main 已前进 ${reviewReadiness.mainAhead} 个提交` : ''}
+            </span>
+          </div>
+        ) : null}
+
+        {isPlanReviewMode && reviewPlanId === activePlanId && reviewError !== null ? (
+          <div className="form-error row-between" role="alert">
+            <span className="row-sm min-w-0">
+              <AlertTriangle size={14} strokeWidth={1.5} />
+              <span>{reviewError}</span>
+            </span>
+            <Button size="sm" variant="ghost" onClick={() => void reviewLoad()}>
+              <RotateCcw size={14} strokeWidth={1.5} />
+              <span>重试</span>
+            </Button>
           </div>
         ) : null}
 
@@ -1237,17 +1513,36 @@ export function FileWorkbenchViewer({
           </div>
         ) : null}
 
-        {files.length === 0 ? (
+        {showPlanLoadingPlaceholder ? (
+          <div className="diff-empty-state" role="status">
+            {loadingDiff ? '正在加载计划变更…' : '正在准备计划摘要…'}
+          </div>
+        ) : loadingDiff && scopedDiff === undefined && diffError === null ? (
+          <div className="diff-empty-state" role="status">
+            {activeSubtaskId !== null
+              ? `正在加载子任务「${activeSubtaskTitle ?? activeSubtaskId}」的变更…`
+              : '正在加载代码变更…'}
+          </div>
+        ) : files.length === 0 ? (
           diffError !== null ? null : (
             <div className="diff-empty-state">
               {planDiffNotice ??
-                (hasActivePlan
-                  ? '计划还没有产生文件改动。'
-                  : '这个线程还没有计划，也没有改动。')}
+                (activeSubtaskId !== null
+                  ? `这里会显示子任务「${activeSubtaskTitle ?? activeSubtaskId}」产生的文件改动；当前还没有检测到差异，可返回计划总计或查看任务详情。`
+                  : hasActivePlan
+                    ? '这里会列出这个计划触碰的每个文件；计划还没有产生文件改动。'
+                    : '这个线程还没有计划，也没有改动。')}
             </div>
           )
+        ) : visibleFiles.length === 0 ? (
+          <div className="diff-empty-state">
+            <span>没有匹配「{diffFileFilter.trim()}」的改动文件；换个路径关键词，或清空筛选查看全部。</span>
+            <Button size="sm" variant="ghost" onClick={() => setDiffFileFilter('')}>
+              清空筛选
+            </Button>
+          </div>
         ) : (
-          files.map((entry) => {
+          visibleFiles.map((entry) => {
             const normPath = normalizePath(entry.filePath);
             const isFocused = normalizedFocusedPath === normPath;
             return (
@@ -1258,6 +1553,29 @@ export function FileWorkbenchViewer({
                 viewMode={diffViewMode}
                 isFocused={isFocused}
                 pendingKey={pendingMarkKey}
+                readOnlyActions={isReadOnlyDiffScope}
+                canWriteWorkspaceDiff={canWriteWorkspaceDiff}
+                planReview={
+                  isPlanReviewMode
+                    ? {
+                        decisions: activeReviewDecisions,
+                        readOnly: planReviewReadOnly,
+                        pendingHunkKeys:
+                          reviewPlanId === activePlanId ? reviewPendingHunkKeys : {},
+                        comments:
+                          reviewPlanId === activePlanId
+                            ? (reviewCommentsByFile[entry.filePath] ?? [])
+                            : [],
+                        onHunkDecision: (hunkKey, decision) => {
+                          void reviewSetHunkDecision(hunkKey, decision).catch(() => {});
+                        },
+                        onAddComment: (text) => {
+                          void reviewAddComment(entry.filePath, text).catch(() => {});
+                        },
+                      }
+                    : undefined
+                }
+                onOpenFile={onOpenDiffFile}
                 blockRef={(el) => {
                   if (el !== null) {
                     diffFileRefs.current.set(normPath, el);
@@ -1267,11 +1585,86 @@ export function FileWorkbenchViewer({
                 }}
                 onRevertFile={onRevertFile}
                 onUndoFile={onUndoFile}
+                onRevertHunk={onRevertHunk}
+                onUndoHunk={onUndoHunk}
               />
             );
           })
         )}
       </div>
+
+      {isPlanReviewMode && planMergeGate !== null ? (
+        <div className="wb-plan-review-foot" role="region" aria-label="计划审阅与交付动作">
+          {planDelivery === 'merged' ? (
+            <div className="review-foot-note muted">
+              已合入 {activePlan?.targetBranch ?? 'main'}（1 个 merge commit
+              {reviewLastMergeResult && reviewLastMergeResult.skippedHunkCount > 0
+                ? ` · 跳过 ${reviewLastMergeResult.skippedHunkCount} 个被拒 hunk`
+                : ''}
+              ）。要撤销只能整批 <span className="mono">git revert -m 1</span>，不能单独撤掉某个子任务。
+              {reviewLastMergeResult?.retainedIntegrationWorktreePath
+                ? '被拒 hunk 仍留在集成工作树。'
+                : ''}
+            </div>
+          ) : planDelivery === 'dropped' ? (
+            <div className="review-foot-note muted">
+              这次交付已放弃，工作树已回收，{activePlan?.targetBranch ?? 'main'} 未被改动。
+            </div>
+          ) : (
+            <>
+              <div className="review-foot-row">
+                <button
+                  type="button"
+                  id="btn-review-merge"
+                  className={`btn btn-sm${planMergeGate.canMerge ? ' btn--verify' : ''}`}
+                  disabled={!planMergeGate.canMerge || reviewApplying}
+                  title={planMergeGate.canMerge ? undefined : (planMergeGate.reason ?? undefined)}
+                  onClick={reviewOpenMergeDialog}
+                >
+                  合入 {activePlan?.targetBranch ?? 'main'}…
+                </button>
+                <span id="review-gate-why" className="gate-why">
+                  {planMergeGate.canMerge ? '' : `不能合入：${planMergeGate.reason}`}
+                </span>
+                <span className="review-head-spacer" />
+                {activePlan?.status === 'ready_to_merge' ? (
+                  <button
+                    type="button"
+                    id="btn-review-drop"
+                    className="btn btn-sm btn-danger"
+                    disabled={reviewApplying}
+                    onClick={reviewOpenDropDialog}
+                  >
+                    放弃这次交付
+                  </button>
+                ) : null}
+              </div>
+              {verifyFailedCount > 0 ? (
+                <label className="review-check muted">
+                  <input
+                    id="review-override-verify"
+                    type="checkbox"
+                    checked={reviewPlanId === activePlanId ? reviewForceMerge : false}
+                    onChange={(ev) => reviewSetForceMerge(ev.target.checked)}
+                  />
+                  我知道有 {verifyFailedCount} 个子任务验证失败，仍要合入
+                </label>
+              ) : null}
+              {reviewPlanId === activePlanId && reviewBulkAccepted ? (
+                <label className="review-check muted">
+                  <input
+                    id="review-bulk-ack"
+                    type="checkbox"
+                    checked={reviewBulkAck}
+                    onChange={(ev) => reviewSetBulkAck(ev.target.checked)}
+                  />
+                  有 hunk 是批量接受的，我没有逐个看过
+                </label>
+              ) : null}
+            </>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -210,6 +210,10 @@
   .trust-radio {
     grid-template-columns: 20px minmax(0, 1fr);
   }
+  .trust-radio__effect,
+  .trust-radio__when {
+    grid-column: 2;
+  }
 }
 
 /* ── 引擎卡：两条后果 chip + 额度条 + 折叠详情（07 §4 S7 / M3 C6-A） ───────── */
@@ -285,4 +289,341 @@
 .engine-chips {
   display: grid;
   gap: var(--space-2);
+}
+
+/* ── 2C-2 Settings Shell: Top-row Categories + Single Role List + Clean Engine List ── */
+.settings-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background-color: var(--bg-canvas);
+}
+
+.settings-category-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--border-hairline);
+  background-color: var(--bg-sidebar);
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+
+.settings-category-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--r-xs);
+  font-size: var(--fs-ui);
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 120ms var(--ease-studio), color 120ms var(--ease-studio);
+}
+
+.settings-category-tab:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.settings-category-tab.is-active {
+  background-color: var(--bg-active);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.settings-content-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Roster single-column list + scrollable editor */
+.roster-split-view {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.roster-list-column {
+  width: 280px;
+  flex: 0 0 280px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border-hairline);
+  background-color: var(--bg-sidebar);
+}
+
+.roster-list-scroller {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.roster-role-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  text-align: left;
+  padding: 9px 10px;
+  border-radius: var(--r-xs);
+  border-left: 2px solid transparent;
+  transition: background-color 120ms var(--ease-studio), border-color 120ms var(--ease-studio);
+}
+
+.roster-role-row.is-active {
+  background-color: var(--bg-active);
+  border-left-color: var(--text-primary);
+}
+
+.roster-role-row__name {
+  font-size: var(--fs-ui);
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.roster-role-row.is-active .roster-role-row__name {
+  font-weight: 600;
+}
+
+.roster-role-row__meta {
+  font-size: var(--fs-code);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.roster-role-row__warn {
+  font-size: var(--fs-code);
+  color: var(--danger);
+  font-weight: 500;
+}
+
+.roster-detail-column {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px 26px 48px;
+}
+
+.roster-editor-form {
+  max-width: 720px;
+}
+
+.roster-narrow-bar {
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.roster-engine-alert {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--danger);
+  border-radius: var(--r-xs);
+  background-color: var(--bg-surface);
+}
+
+.roster-error-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.roster-skill-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.roster-skill-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--r-xs);
+  background-color: var(--bg-surface);
+  font-size: var(--fs-code);
+  color: var(--text-primary);
+}
+
+.roster-skill-chip__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--r-xs);
+  color: var(--text-muted);
+  transition: background-color 120ms var(--ease-studio), color 120ms var(--ease-studio);
+}
+
+.roster-skill-chip__remove:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.roster-skill-select {
+  width: auto;
+  min-width: 180px;
+  height: 32px;
+  padding: 0 28px 0 10px;
+  line-height: 30px;
+}
+
+.roster-save-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.roster-save-bar__status {
+  min-height: 20px;
+}
+
+.roster-save-feedback {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-code);
+}
+
+.roster-save-feedback--saved {
+  color: var(--status-success);
+  font-weight: 500;
+}
+
+.roster-save-feedback--dirty {
+  color: var(--status-warning);
+  font-weight: 500;
+}
+
+/* Clean vertical list for EnginesView (replaces nested bordered chip boxes) */
+.engine-list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.engine-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 4px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.engine-row--compact {
+  padding: 10px 4px;
+  gap: 4px;
+}
+
+.engine-row.is-highlighted {
+  padding-left: 12px;
+  border-left: 2px solid var(--text-primary);
+  background-color: var(--bg-surface);
+}
+
+.engine-row__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.engine-row__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.engine-consequence-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.engine-consequence-item {
+  font-size: var(--fs-code);
+  line-height: 1.5;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.engine-recovery-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 10px;
+  border-left: 2px solid var(--danger);
+  background-color: var(--bg-surface);
+}
+
+/* Room members modal & header menu (zero 3-layer closed border nesting) */
+.room-strategy-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.room-strategy-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 2px;
+  border-bottom: 1px solid var(--border-hairline);
+  cursor: pointer;
+}
+
+.group-header-menu-anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.group-header-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  min-width: 210px;
+  z-index: var(--z-popover);
+}
+
+@media (max-width: 1023px) {
+  .roster-list-column {
+    width: 100%;
+    flex: 1 1 auto;
+    border-right: none;
+  }
+
+  .roster-detail-column {
+    padding: 16px 16px 48px;
+  }
 }

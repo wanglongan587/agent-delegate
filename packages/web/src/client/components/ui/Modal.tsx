@@ -26,6 +26,7 @@ export function Modal({
 }: ModalProps): ReactElement | null {
   const headingId = useId();
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const pressedOnBackdropRef = useRef<boolean | null>(null);
 
   useDialogAccessibility(open, dialogRef, onClose);
 
@@ -41,15 +42,21 @@ export function Modal({
   return (
     <div
       className="modal-backdrop"
+      onMouseDown={(event) => {
+        pressedOnBackdropRef.current = event.target === event.currentTarget;
+      }}
       onClick={(event) => {
-        if (closeOnBackdrop && event.target === event.currentTarget) {
+        const startedOnBackdrop = pressedOnBackdropRef.current !== false;
+        pressedOnBackdropRef.current = null;
+        if (closeOnBackdrop && startedOnBackdrop && event.target === event.currentTarget) {
           onClose();
         }
       }}
     >
       <div
         ref={dialogRef}
-        className="modal-dialog"
+        className="modal-dialog ui-surface ui-surface--overlay"
+        data-elevation="overlay"
         role="dialog"
         aria-modal="true"
         aria-labelledby={headingId}
@@ -64,7 +71,7 @@ export function Modal({
             {subtitle ? <span className="modal-subtitle">{subtitle}</span> : null}
           </div>
           <Button variant="ghost" size="sm" aria-label="关闭弹窗" onClick={onClose}>
-            <X size={16} />
+            <X size={16} strokeWidth={1.6} />
           </Button>
         </div>
         <div className="modal-body">{children}</div>

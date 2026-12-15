@@ -706,11 +706,12 @@ describe('M2 Stream & Settings Components', () => {
       // Tier-1 MUST NOT render PlanApprovalCard
       assert.equal(dom.container.textContent?.includes('批准执行计划'), false);
 
-      // LeftSidebar renders indented child node for activePlanId
-      const sidebarNode = dom.container.querySelector('#left-sidebar .subagent-node');
-      assert.ok(sidebarNode);
-      assert.match(sidebarNode.textContent ?? '', /Write backend unit tests/);
-      assert.match(sidebarNode.textContent ?? '', /运行中/);
+      // 2B-2: Duplicate LeftSidebar .subagent-tree removed; canonical ExecutionSpine + DelegationList renders subtask in center stream
+      assert.equal(dom.container.querySelector('#left-sidebar .subagent-node'), null);
+      const spine = dom.container.querySelector('#center-pane .ui-execution-spine');
+      assert.ok(spine);
+      assert.match(spine.textContent ?? '', /Write backend unit tests/);
+      assert.match(spine.textContent ?? '', /进行中/);
 
       // DelegationList pause -> continue
       const pauseBtn = Array.from(
@@ -1323,8 +1324,11 @@ describe('M2 Stream & Settings Components', () => {
       );
 
       await dom.setInputValue(textarea, 'Next run docs update');
-      const queueBtn = Array.from(dom.container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === '排队',
+      const runActionsBtn = dom.container.querySelector('#btn-composer-run-actions') as HTMLButtonElement;
+      assert.ok(runActionsBtn);
+      await dom.click(runActionsBtn);
+      const queueBtn = Array.from(globalThis.document.querySelectorAll('button[role="menuitem"]')).find(
+        (b) => b.textContent?.includes('排队'),
       );
       assert.ok(queueBtn);
       await dom.click(queueBtn);
@@ -1336,6 +1340,11 @@ describe('M2 Stream & Settings Components', () => {
       );
       assert.ok(stopBtn);
       await dom.click(stopBtn);
+      const confirmStopBtn = Array.from(globalThis.document.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('停止并清空 1 条待发消息'),
+      );
+      assert.ok(confirmStopBtn);
+      await dom.click(confirmStopBtn);
       assert.ok(calls.some((c) => c.url.endsWith('/api/channels/ch_comp/abort')));
       assert.equal(useChatStore.getState().queuedCountByChannel['ch_comp'], 0);
     } finally {

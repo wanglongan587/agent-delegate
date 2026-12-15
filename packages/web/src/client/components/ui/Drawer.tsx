@@ -24,6 +24,7 @@ export function Drawer({
 }: DrawerProps): ReactElement | null {
   const headingId = useId();
   const drawerRef = useRef<HTMLElement | null>(null);
+  const pressedOnBackdropRef = useRef<boolean | null>(null);
 
   useDialogAccessibility(open, drawerRef, onClose);
 
@@ -37,15 +38,21 @@ export function Drawer({
   return (
     <div
       className="drawer-backdrop"
+      onMouseDown={(event) => {
+        pressedOnBackdropRef.current = event.target === event.currentTarget;
+      }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) {
+        const startedOnBackdrop = pressedOnBackdropRef.current !== false;
+        pressedOnBackdropRef.current = null;
+        if (startedOnBackdrop && event.target === event.currentTarget) {
           onClose();
         }
       }}
     >
       <aside
         ref={drawerRef}
-        className="drawer-slide"
+        className="drawer-slide ui-surface ui-surface--surface"
+        data-elevation="surface"
         role="dialog"
         aria-modal="true"
         aria-labelledby={headingId}
@@ -60,7 +67,7 @@ export function Drawer({
             {subtitle ? <span className="modal-subtitle">{subtitle}</span> : null}
           </div>
           <Button variant="ghost" size="sm" aria-label="关闭抽屉" onClick={onClose}>
-            <X size={16} />
+            <X size={16} strokeWidth={1.6} />
           </Button>
         </div>
         <div className="modal-body">{children}</div>

@@ -15,7 +15,8 @@ import type {
 } from '@agent-delegate/shared';
 import { parsePlanDiffToScopedDiff } from '@agent-delegate/shared';
 import { create } from 'zustand';
-import { ApiClient } from '../lib/api-client.js';
+import { ApiClient, ApiClientError } from '../lib/api-client.js';
+import type { ApprovePlanOutcome } from './types.js';
 import {
   deriveBrief,
   deriveInbox,
@@ -222,32 +223,78 @@ async function loadActiveRunFacts(api: ApiClient): Promise<ActiveRunFact[]> {
   return facts.filter((f): f is ActiveRunFact => f !== null);
 }
 
-async function loadRawInputs(api: ApiClient): Promise<RawInputs> {
+interface LoadRawInputsResult {
+  readonly raw: RawInputs;
+  readonly partialError: string | null;
+}
+
+async function loadRawInputs(
+  api: ApiClient,
+  previous: RawInputs | null,
+): Promise<LoadRawInputsResult> {
   const app = useAppStore.getState();
   const workspaces = app.workspaces;
+
+  let firstCoreError: unknown = null;
+  let coreSuccessCount = 0;
+  let coreFailureCount = 0;
 
   const [channelsPerWs, plansPerWs, permissions] = await Promise.all([
     Promise.all(
       workspaces.map((ws) =>
         api
           .listChannels(ws.id)
-          .then((r) => r.channels)
-          .catch(() => [] as Channel[]),
+          .then((r) => {
+            coreSuccessCount += 1;
+            return r.channels;
+          })
+          .catch((err) => {
+            coreFailureCount += 1;
+            firstCoreError ??= err;
+            return previous !== null
+              ? previous.channels.filter((c) => c.workspaceId === ws.id)
+              : ([] as Channel[]);
+          }),
       ),
     ),
     Promise.all(
       workspaces.map((ws) =>
         api
           .listPlans(ws.id)
-          .then((r) => r.plans)
-          .catch(() => [] as ExecutionPlan[]),
+          .then((r) => {
+            coreSuccessCount += 1;
+            return r.plans;
+          })
+          .catch((err) => {
+            coreFailureCount += 1;
+            firstCoreError ??= err;
+            return previous !== null
+              ? previous.plans.filter((p) => p.workspaceId === ws.id)
+              : ([] as ExecutionPlan[]);
+          }),
       ),
     ),
     api
       .listPermissions()
-      .then((r) => r.requests)
-      .catch(() => [] as PermissionRequestRecord[]),
+      .then((r) => {
+        coreSuccessCount += 1;
+        return r.requests;
+      })
+      .catch((err) => {
+        coreFailureCount += 1;
+        firstCoreError ??= err;
+        return previous !== null ? [...previous.permissions] : ([] as PermissionRequestRecord[]);
+      }),
   ]);
+
+  if (coreSuccessCount === 0 && firstCoreError !== null) {
+    throw firstCoreError;
+  }
+
+  const partialError =
+    coreFailureCount > 0 && firstCoreError !== null
+      ? `部分待办数据刷新失败（已保留上次已知状态）：${firstCoreError instanceof Error ? firstCoreError.message : String(firstCoreError)}`
+      : null;
 
   const channels = channelsPerWs.flat();
   const plans = plansPerWs.flat();
@@ -295,18 +342,34 @@ async function loadRawInputs(api: ApiClient): Promise<RawInputs> {
   const activeRuns = await loadActiveRunFacts(api).catch(() => [] as ActiveRunFact[]);
 
   return {
-    now: new Date().toISOString(),
-    workspaces: workspaces.map((ws) => ({ id: ws.id, name: ws.name, kind: ws.kind })),
-    repoPathByWorkspaceId: Object.fromEntries(workspaces.map((ws) => [ws.id, ws.repoPath])),
-    channels,
-    plans,
-    planDetails,
-    reviewByPlanId,
-    diffFilesByPlanId,
-    permissions,
-    rosterAgents: app.rosterAgents,
-    activeRuns,
+    raw: {
+      now: new Date().toISOString(),
+      workspaces: workspaces.map((ws) => ({ id: ws.id, name: ws.name, kind: ws.kind })),
+      repoPathByWorkspaceId: Object.fromEntries(workspaces.map((ws) => [ws.id, ws.repoPath])),
+      channels,
+      plans,
+      planDetails,
+      reviewByPlanId,
+      diffFilesByPlanId,
+      permissions,
+      rosterAgents: app.rosterAgents,
+      activeRuns,
+    },
+    partialError,
   };
+}
+
+export interface PermissionLifecycleEntry {
+  readonly status: 'pending_submit' | 'resolved' | 'expired';
+  readonly decision?: PermissionDecision;
+  readonly message?: string;
+}
+
+export interface StreamCardTarget {
+  readonly cardId: string;
+  readonly requestId: string | null;
+  readonly channelId: string;
+  readonly nonce: number;
 }
 
 export interface InboxStore {
@@ -316,11 +379,34 @@ export interface InboxStore {
   readonly brief: BriefFact | null;
   readonly dismissed: readonly string[];
   readonly awaySince: string | null;
+  /** 记录已关闭简报对应的离开起点，防止同一离开周期刷新后复现（B-11） */
+  readonly dismissedBriefAwaySince: string | null;
   readonly lastRefreshedAt: string | null;
+  /** 2B-3 全局待办抽屉开关（替代独立整页 InboxView） */
+  readonly drawerOpen: boolean;
+  /** 聚焦的单条待办 card.id（用于无 channelId、失效说明、stalled/escape 详情） */
+  readonly focusedCardId: string | null;
+  /** 点选搜索面板/抽屉事项后在中央流精准定位的目标卡片（B-07） */
+  readonly targetStreamCard: StreamCardTarget | null;
+  /** 按 requestId 跨抽屉、内联和刷新缓存同步的权限状态（B-02） */
+  readonly permissionLifecycleById: Readonly<Record<string, PermissionLifecycleEntry>>;
+  /** 离开 ≥30 分钟且存在阻塞项时的非抢焦点落地摘要条 */
+  readonly awayBannerOpen: boolean;
   /** 真首启（07 §4 S8）：无侧栏 / 无仓库 / 无引擎数。 */
   readonly firstRunActive: boolean;
   enterFirstRun(): void;
   exitFirstRun(): void;
+  openTodoDrawer(focusCardId?: string | null): void;
+  closeTodoDrawer(): void;
+  focusStreamCard(
+    target: {
+      readonly cardId: string;
+      readonly requestId: string | null;
+      readonly channelId: string;
+    } | null,
+  ): void;
+  dismissAwayBanner(): void;
+  hasKnownChannel(channelId: string): boolean;
   refresh(): Promise<void>;
   /** 时间驱动的重推导（无进展阈值、「正在跑」计时），不重新拉数据。 */
   tick(): void;
@@ -330,8 +416,9 @@ export interface InboxStore {
   /** 本会话内页面转入隐藏：记录隐藏时刻（离开时长的真实来源之一）。 */
   noteHidden(): void;
   noteReturnFromAway(): void;
+  markPermissionExpired(requestId: string, message?: string): void;
   resolvePermission(requestId: string, decision: PermissionDecision): Promise<void>;
-  approvePlan(planId: string): Promise<void>;
+  approvePlan(planId: string, baselineMode?: 'clean_head' | 'dirty_snapshot'): Promise<ApprovePlanOutcome>;
   cancelPlan(planId: string): Promise<void>;
   requestPlanAdjust(card: PlanInboxCard): void;
   askAgentResolveConflict(card: ConflictInboxCard): Promise<void>;
@@ -339,20 +426,52 @@ export interface InboxStore {
   openDropDialog(card: DeliveryInboxCard | ConflictInboxCard): Promise<void>;
   steer(channelId: string, prompt: string): Promise<void>;
   stop(channelId: string): Promise<void>;
-  openThread(channelId: string | null): void;
-  openSubtask(subtaskId: string | null): void;
+  openThread(channelId: string | null, workspaceId?: string | null): void;
+  openSubtask(subtaskId: string | null, planId?: string | null): void;
   reset(): void;
+}
+
+export function isExpiredOrStaleError(err: unknown): boolean {
+  if (err instanceof ApiClientError) {
+    if (err.status === 404 || err.status === 409 || err.status === 410) {
+      return true;
+    }
+    const code = err.code?.toUpperCase() ?? '';
+    if (
+      code.includes('EXPIRED') ||
+      code.includes('ALREADY_RESOLVED') ||
+      code.includes('NOT_FOUND') ||
+      code.includes('STALE')
+    ) {
+      return true;
+    }
+  }
+  const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+  return (
+    msg.includes('expired') ||
+    msg.includes('already resolved') ||
+    msg.includes('not found') ||
+    msg.includes('已过期') ||
+    msg.includes('已处理') ||
+    msg.includes('失效')
+  );
 }
 
 let rawInputs: RawInputs | null = null;
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 let refreshing: Promise<void> | null = null;
+let refreshQueued = false;
 let landingApplied = false;
 let bootAwayEvaluated = false;
 let sessionHiddenAt: string | null = null;
+let nextStreamCardTargetNonce = 1;
 
-/** 落地页规则（07 §2）：有「需要你」且离开 ≥30 分钟 → 收件箱；否则续上次线程。只在首次判定一次。 */
-function maybeApplyLanding(model: InboxModel, awaySince: string | null): void {
+/** 落地页规则（契约 3.6）：有「需要你」且离开 ≥30 分钟 → 自动显示摘要条，不抢正在编辑的焦点。只在首次判定一次。 */
+function maybeApplyLanding(
+  model: InboxModel,
+  awaySince: string | null,
+  onTriggerAwayBanner: () => void,
+): void {
   if (landingApplied || awaySince === null) {
     return;
   }
@@ -362,13 +481,53 @@ function maybeApplyLanding(model: InboxModel, awaySince: string | null): void {
     return;
   }
   if (awayMs >= AWAY_MINUTES_FOR_LANDING * 60_000 && model.attentionCount > 0) {
-    useAppStore.getState().setActiveView('inbox');
+    onTriggerAwayBanner();
   }
 }
 
-function deriveFromRaw(raw: RawInputs, dismissed: readonly string[]): InboxModel {
+function filterResolvedPermissions(
+  permissions: readonly PermissionRequestRecord[],
+  lifecycleById: Readonly<Record<string, PermissionLifecycleEntry>>,
+): readonly PermissionRequestRecord[] {
+  return permissions.filter((p) => lifecycleById[p.requestId]?.status !== 'resolved');
+}
+
+function pruneResolvedPermissionFromModel(model: InboxModel, requestId: string): InboxModel {
+  const targetCardId = `permission:${requestId}`;
+  if (!model.cards.some((c) => c.id === targetCardId)) {
+    return model;
+  }
+  const cards = model.cards.filter((c) => c.id !== targetCardId);
+  const blocking = model.blocking.filter((c) => c.id !== targetCardId);
+  const later = model.later.filter((c) => c.id !== targetCardId);
+  const presenceByChannelId: Record<string, 'attend' | 'run' | 'done'> = {};
+  for (const row of model.running) {
+    if (row.channelId !== null) {
+      presenceByChannelId[row.channelId] = 'run';
+    }
+  }
+  for (const card of blocking) {
+    if (card.channelId !== null) {
+      presenceByChannelId[card.channelId] = 'attend';
+    }
+  }
+  return {
+    ...model,
+    cards,
+    blocking,
+    later,
+    attentionCount: blocking.length,
+    presenceByChannelId,
+  };
+}
+
+function deriveFromRaw(
+  raw: RawInputs,
+  dismissed: readonly string[],
+  lifecycleById: Readonly<Record<string, PermissionLifecycleEntry>> = {},
+): InboxModel {
   return deriveInbox({
-    now: new Date().toISOString(),
+    now: new Date(Date.now()).toISOString(),
     workspaces: raw.workspaces,
     repoPathByWorkspaceId: raw.repoPathByWorkspaceId,
     channels: raw.channels,
@@ -376,7 +535,7 @@ function deriveFromRaw(raw: RawInputs, dismissed: readonly string[]): InboxModel
     planDetails: raw.planDetails,
     reviewByPlanId: raw.reviewByPlanId,
     diffFilesByPlanId: raw.diffFilesByPlanId,
-    permissions: raw.permissions,
+    permissions: filterResolvedPermissions(raw.permissions, lifecycleById),
     rosterAgents: raw.rosterAgents,
     activeRuns: raw.activeRuns,
     // M5 ⑥：越界已放行只在确知该引擎不能挂起时上屏（doctor 的 capabilities.interactiveApproval）。
@@ -397,7 +556,13 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
   brief: null,
   dismissed: readDismissed(),
   awaySince: null,
+  dismissedBriefAwaySince: null,
   lastRefreshedAt: null,
+  drawerOpen: false,
+  focusedCardId: null,
+  targetStreamCard: null,
+  permissionLifecycleById: {},
+  awayBannerOpen: false,
   firstRunActive: false,
 
   enterFirstRun() {
@@ -408,29 +573,79 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
     set({ firstRunActive: false });
   },
 
+  openTodoDrawer(focusCardId = null) {
+    set({ drawerOpen: true, focusedCardId: focusCardId });
+  },
+
+  closeTodoDrawer() {
+    set({ drawerOpen: false, focusedCardId: null });
+  },
+
+  focusStreamCard(target) {
+    if (target === null) {
+      set({ targetStreamCard: null });
+      return;
+    }
+    set({
+      targetStreamCard: {
+        ...target,
+        nonce: nextStreamCardTargetNonce++,
+      },
+    });
+  },
+
+  dismissAwayBanner() {
+    set({ awayBannerOpen: false });
+  },
+
+  hasKnownChannel(channelId) {
+    const chat = useChatStore.getState();
+    const inChat = Object.values(chat.channelsByWorkspace)
+      .flat()
+      .some((c) => c.id === channelId);
+    if (inChat) {
+      return true;
+    }
+    return rawInputs?.channels.some((c) => c.id === channelId) ?? false;
+  },
+
   async refresh() {
     if (refreshing !== null) {
+      refreshQueued = true;
       await refreshing;
+      if (refreshQueued) {
+        refreshQueued = false;
+        await get().refresh();
+      }
       return;
     }
     const run = (async () => {
       set({ loading: true, error: null });
       try {
-        const raw = await loadRawInputs(getSharedApiClient());
-        rawInputs = raw;
+        const { raw, partialError } = await loadRawInputs(getSharedApiClient(), rawInputs);
+        const lifecycleById = get().permissionLifecycleById;
+        const filteredRaw: RawInputs = {
+          ...raw,
+          permissions: filterResolvedPermissions(raw.permissions, lifecycleById),
+        };
+        rawInputs = filteredRaw;
         const dismissed = get().dismissed;
-        const model = deriveFromRaw(raw, dismissed);
-        set({ model, loading: false, lastRefreshedAt: raw.now });
-        const awaySince = get().awaySince;
+        const model = deriveFromRaw(filteredRaw, dismissed, lifecycleById);
+        set({ model, loading: false, error: partialError, lastRefreshedAt: filteredRaw.now });
+        const { awaySince, dismissedBriefAwaySince } = get();
         if (awaySince !== null) {
-          const brief = deriveBrief({ now: new Date().toISOString(), awaySince, model });
-          set({ brief });
+          if (dismissedBriefAwaySince === awaySince) {
+            set({ brief: null, awayBannerOpen: false });
+          } else {
+            const brief = deriveBrief({ now: new Date(Date.now()).toISOString(), awaySince, model });
+            set({ brief });
+            maybeApplyLanding(model, awaySince, () => set({ awayBannerOpen: true }));
+          }
         }
-        maybeApplyLanding(model, awaySince);
       } catch (err) {
         set({
           loading: false,
-          error: err instanceof Error ? err.message : '无法加载收件箱。',
+          error: err instanceof Error ? err.message : '无法加载待办列表。',
         });
       }
     })();
@@ -447,7 +662,7 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
     if (raw === null) {
       return;
     }
-    set({ model: deriveFromRaw(raw, get().dismissed) });
+    set({ model: deriveFromRaw(raw, get().dismissed, get().permissionLifecycleById) });
   },
 
   dismiss(cardId) {
@@ -456,81 +671,185 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
     set({ dismissed: next });
     const raw = rawInputs;
     if (raw !== null) {
-      set({ model: deriveFromRaw(raw, next) });
+      set({ model: deriveFromRaw(raw, next, get().permissionLifecycleById) });
     }
   },
 
   dismissBrief() {
-    set({ brief: null });
+    set((state) => ({
+      brief: null,
+      awayBannerOpen: false,
+      dismissedBriefAwaySince: state.awaySince ?? '__dismissed__',
+    }));
   },
 
   markActive() {
-    writeStorage(LAST_ACTIVE_KEY, new Date().toISOString());
+    writeStorage(LAST_ACTIVE_KEY, new Date(Date.now()).toISOString());
   },
 
   noteHidden() {
-    sessionHiddenAt = new Date().toISOString();
+    sessionHiddenAt = new Date(Date.now()).toISOString();
     get().markActive();
   },
 
   noteReturnFromAway() {
     // 离开时长只取两个真实来源：① 冷启动时持久化的最后活跃时间；② 本会话内的隐藏时刻。
     // 不用「再读一次存储」——markActive 已经把存储刷新成现在，重复调用会把离开时长抹成 0。
-    // 没有新信息时保留已有判定（不把已判定的离开时长清空，也不复活已关掉的简报）。
+    // 没有新信息时保留已有判定（不把已判定的离开时长清空，也不复活已关掉的简报）；
+    // 若新一次返回离开不足 30 分钟，必须清空 awaySince，避免后续活跃 30 分钟后误生假简报（B-11）。
     const now = Date.now();
     const prev = get().awaySince;
-    let awaySince: string | null = prev;
-    if (!bootAwayEvaluated) {
+    let candidateAwaySince: string | null = null;
+    let hasNewSource = false;
+    if (sessionHiddenAt !== null) {
+      bootAwayEvaluated = true;
+      candidateAwaySince = sessionHiddenAt;
+      hasNewSource = true;
+    } else if (!bootAwayEvaluated) {
       bootAwayEvaluated = true;
       const stored = readStorage(LAST_ACTIVE_KEY);
       if (stored !== null && !Number.isNaN(Date.parse(stored)) && Date.parse(stored) < now) {
-        awaySince = stored;
+        candidateAwaySince = stored;
+        hasNewSource = true;
       }
-    } else if (sessionHiddenAt !== null) {
-      awaySince = sessionHiddenAt;
     }
     sessionHiddenAt = null;
-    set({ awaySince });
-    get().markActive();
-    if (awaySince === prev) {
+    if (!hasNewSource) {
+      get().markActive();
       return;
     }
+    const awayMs = candidateAwaySince !== null ? now - Date.parse(candidateAwaySince) : NaN;
+    const qualifiesAsAway = !Number.isNaN(awayMs) && awayMs >= AWAY_MINUTES_FOR_LANDING * 60_000;
+    const awaySince = qualifiesAsAway ? candidateAwaySince : null;
+    if (awaySince === prev && !qualifiesAsAway) {
+      get().markActive();
+      return;
+    }
+    const isNewAwayPeriod = awaySince !== null && awaySince !== get().dismissedBriefAwaySince;
+    if (isNewAwayPeriod) {
+      landingApplied = false;
+    }
+    set({
+      awaySince,
+      ...(isNewAwayPeriod ? { dismissedBriefAwaySince: null } : {}),
+      ...(!qualifiesAsAway ? { brief: null, awayBannerOpen: false } : {}),
+    });
+    get().markActive();
     const raw = rawInputs;
     if (raw !== null) {
-      const model = deriveFromRaw(raw, get().dismissed);
+      const model = deriveFromRaw(raw, get().dismissed, get().permissionLifecycleById);
       set({ model });
-      set({
-        brief:
-          awaySince !== null
-            ? deriveBrief({ now: new Date().toISOString(), awaySince, model })
-            : null,
-      });
-      maybeApplyLanding(model, awaySince);
+      if (awaySince !== null && get().dismissedBriefAwaySince !== awaySince) {
+        set({
+          brief: deriveBrief({ now: new Date(now).toISOString(), awaySince, model }),
+        });
+        maybeApplyLanding(model, awaySince, () => set({ awayBannerOpen: true }));
+      } else {
+        set({ brief: null, awayBannerOpen: false });
+      }
     }
+  },
+
+  markPermissionExpired(
+    requestId,
+    message = '该权限请求已过期或已在其他位置处理，不可重复操作。请刷新同步状态。',
+  ) {
+    set((state) => {
+      const existing = state.permissionLifecycleById[requestId];
+      if (existing?.status === 'resolved') {
+        return state;
+      }
+      return {
+        permissionLifecycleById: {
+          ...state.permissionLifecycleById,
+          [requestId]: { status: 'expired', message },
+        },
+      };
+    });
   },
 
   async resolvePermission(requestId, decision) {
-    await useAppStore.getState().resolvePermission(requestId, decision);
+    const existing = get().permissionLifecycleById[requestId];
+    if (
+      existing?.status === 'pending_submit' ||
+      existing?.status === 'resolved' ||
+      existing?.status === 'expired'
+    ) {
+      return;
+    }
+    set((state) => ({
+      permissionLifecycleById: {
+        ...state.permissionLifecycleById,
+        [requestId]: { status: 'pending_submit', decision },
+      },
+    }));
+    try {
+      await useAppStore.getState().resolvePermission(requestId, decision);
+    } catch (err) {
+      if (isExpiredOrStaleError(err)) {
+        set((state) => ({
+          permissionLifecycleById: {
+            ...state.permissionLifecycleById,
+            [requestId]: {
+              status: 'expired',
+              message: '该权限请求已过期或已在其他位置处理，不可重复操作。请刷新同步状态。',
+            },
+          },
+        }));
+      } else {
+        set((state) => {
+          const next = { ...state.permissionLifecycleById };
+          delete next[requestId];
+          return { permissionLifecycleById: next };
+        });
+      }
+      throw err;
+    }
+
+    // 提交成功后立即标记已解决并从本地缓存/模型移除，防止紧随的 GET /api/permissions 失败(如 503)复活旧项（B-02）
+    set((state) => {
+      const nextLifecycle: Record<string, PermissionLifecycleEntry> = {
+        ...state.permissionLifecycleById,
+        [requestId]: { status: 'resolved', decision },
+      };
+      if (rawInputs !== null) {
+        rawInputs = {
+          ...rawInputs,
+          permissions: rawInputs.permissions.filter((p) => p.requestId !== requestId),
+        };
+      }
+      return {
+        permissionLifecycleById: nextLifecycle,
+        model: pruneResolvedPermissionFromModel(state.model, requestId),
+      };
+    });
     await get().refresh();
   },
 
-  async approvePlan(planId) {
-    const outcome = await usePlanStore.getState().approvePlan(planId);
+  async approvePlan(planId, baselineMode) {
+    const outcome = await usePlanStore
+      .getState()
+      .approvePlan(planId, baselineMode !== undefined ? { baselineMode } : undefined);
     if (!outcome.ok) {
       useAppStore
         .getState()
         .pushNotification(
           'warning',
           '工作树有未提交改动',
-          '批准被拦下：需要先选择基线（干净 HEAD 或脏树快照）。请到该线程的计划卡处理。',
+          '批准被拦下：需要先选择基线（干净 HEAD 或脏树快照）。',
         );
       await get().refresh();
-      return;
+      return outcome;
     }
     useAppStore
       .getState()
-      .pushNotification('success', '计划已批准', '子任务已派工；执行中若越界会来问你。');
+      .pushNotification(
+        'success',
+        '计划已批准',
+        '子任务已派工；具体操作是否需确认取决于执行者信任档位与工作区边界，任务结束后会检查改动是否超出子任务允许路径。',
+      );
     await get().refresh();
+    return outcome;
   },
 
   async cancelPlan(planId) {
@@ -545,8 +864,13 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
     if (card.channelId === null) {
       return;
     }
-    get().openThread(card.channelId);
-    useChatStore.getState().setChannelDraft(card.channelId, '请调整执行计划：');
+    const targetChannelId = card.channelId;
+    set({ drawerOpen: false, focusedCardId: null });
+    get().openThread(targetChannelId, card.workspaceId);
+    const existing = useChatStore.getState().draftByChannelId[targetChannelId] ?? '';
+    if (existing.trim().length === 0) {
+      useChatStore.getState().setChannelDraft(targetChannelId, `请调整执行计划「${card.title}」：`);
+    }
   },
 
   async askAgentResolveConflict(card) {
@@ -566,7 +890,12 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
     if (card.planId === null || card.workspaceId === null) {
       return;
     }
-    await useReviewStore.getState().openReview(card.planId, card.workspaceId, card.channelId);
+    const focusFilePath =
+      card.kind === 'conflict' && card.conflictFiles.length > 0 ? card.conflictFiles[0] : null;
+    await useReviewStore.getState().openReview(card.planId, card.workspaceId, card.channelId, {
+      focusFilePath,
+      maximize: true,
+    });
   },
 
   async openDropDialog(card) {
@@ -582,30 +911,45 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
     if (trimmed.length === 0) {
       return;
     }
-    await useChatStore.getState().steerChannel(channelId, { prompt: trimmed });
-    useAppStore.getState().pushNotification('info', '已插话', '当前回合会收到这条补充说明。');
+    const res = await useChatStore.getState().steerChannel(channelId, { prompt: trimmed });
+    if (res?.mode === 'abort_resume') {
+      useAppStore
+        .getState()
+        .pushNotification(
+          'info',
+          '已插话（已中止原回合并续跑）',
+          '当前引擎不支持回合内直接插话，已中止原回合并带着新说明续跑。',
+        );
+    } else {
+      useAppStore.getState().pushNotification('info', '已插话', '当前回合会收到这条补充说明。');
+    }
     await get().refresh();
   },
 
   async stop(channelId) {
-    await useChatStore.getState().abortChannel(channelId);
-    useAppStore
-      .getState()
-      .pushNotification('info', '已停止', '回合已中止；已产生的改动留在工作树，不会自动回滚。');
+    const res = await useChatStore.getState().abortChannel(channelId);
+    const clearedMsg =
+      typeof res?.clearedQueueCount === 'number' && res.clearedQueueCount > 0
+        ? `回合已中止并已清空 ${res.clearedQueueCount} 条待发消息；已产生的改动留在工作树，不会自动回滚。`
+        : '回合已中止；已产生的改动留在工作树，不会自动回滚。';
+    useAppStore.getState().pushNotification('info', '已停止', clearedMsg);
     await get().refresh();
   },
 
-  openThread(channelId) {
+  openThread(channelId, workspaceId) {
     if (channelId === null) {
       return;
     }
     const app = useAppStore.getState();
     const chat = useChatStore.getState();
-    const channel = Object.values(chat.channelsByWorkspace)
-      .flat()
-      .find((c) => c.id === channelId);
-    if (channel !== undefined) {
-      app.selectWorkspace(channel.workspaceId);
+    const channel =
+      Object.values(chat.channelsByWorkspace)
+        .flat()
+        .find((c) => c.id === channelId) ??
+      rawInputs?.channels.find((c) => c.id === channelId);
+    const targetWorkspaceId = channel?.workspaceId ?? workspaceId ?? null;
+    if (targetWorkspaceId !== null) {
+      app.selectWorkspace(targetWorkspaceId);
     }
     app.setActiveView('workspaces');
     void chat.selectChannel(channelId).catch(() => {});
@@ -614,16 +958,48 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
     }
   },
 
-  openSubtask(subtaskId) {
+  openSubtask(subtaskId, planId) {
+    if (subtaskId !== null) {
+      const app = useAppStore.getState();
+      if (app.activeView !== 'workspaces') {
+        app.setActiveView('workspaces');
+      }
+      if (
+        planId !== undefined &&
+        planId !== null &&
+        usePlanStore.getState().planDetailsById[planId] === undefined
+      ) {
+        void usePlanStore.getState().loadPlanDetail(planId).catch(() => {});
+      }
+    }
     useChatStore.getState().openSubtaskDrawer(subtaskId);
   },
 
   reset() {
+    if (refreshTimer !== null) {
+      clearTimeout(refreshTimer);
+      refreshTimer = null;
+    }
+    refreshQueued = false;
     rawInputs = null;
     landingApplied = false;
     bootAwayEvaluated = false;
     sessionHiddenAt = null;
-    set({ model: EMPTY_MODEL, loading: false, error: null, brief: null, lastRefreshedAt: null, firstRunActive: false });
+    set({
+      model: EMPTY_MODEL,
+      loading: false,
+      error: null,
+      brief: null,
+      awaySince: null,
+      dismissedBriefAwaySince: null,
+      lastRefreshedAt: null,
+      drawerOpen: false,
+      focusedCardId: null,
+      targetStreamCard: null,
+      permissionLifecycleById: {},
+      awayBannerOpen: false,
+      firstRunActive: false,
+    });
   },
 }));
 

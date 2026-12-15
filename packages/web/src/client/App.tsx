@@ -1,37 +1,28 @@
-import type { ScopedDiffResponse } from '@agent-delegate/shared';
 import { X } from 'lucide-react';
-import { type ReactElement, useEffect, useRef, useState } from 'react';
+import { type ReactElement, useEffect, useRef } from 'react';
 import { TokenGate } from './components/auth/TokenGate.js';
+import { WorkspaceCommandPalette } from './components/command/WorkspaceCommandPalette.js';
 import { CenterStream } from './components/layout/CenterStream.js';
 import { LeftSidebar } from './components/layout/LeftSidebar.js';
 import { RightWorkbench } from './components/layout/RightWorkbench.js';
-import { Topbar } from './components/layout/Topbar.js';
+import { StageHeader } from './components/layout/StageHeader.js';
 import { WorkspaceImportDialog } from './components/layout/WorkspaceImportDialog.js';
 import { MemoryRulesView } from './components/assets/MemoryRulesView.js';
 import { FirstRunView } from './components/firstrun/FirstRunView.js';
-import { InboxView } from './components/inbox/InboxView.js';
-import { FullReviewSurface } from './components/review/FullReviewSurface.js';
+import { AwayLandingBanner } from './components/inbox/AwayLandingBanner.js';
+import { TodoDrawer } from './components/inbox/TodoDrawer.js';
+import { UnsavedChangesDialog } from './components/modals/UnsavedChangesDialog.js';
 import { ReviewDialogs } from './components/review/ReviewDialogs.js';
-import { CommandPalette } from './components/ui/CommandPalette.js';
 import { Badge, Button } from './components/ui/index.js';
 import { SettingsView } from './components/views/SettingsView.js';
+import { restoreFocusToVisibleTarget, useStudioNavigation } from './hooks/useStudioNavigation.js';
 import { bootstrapTokenFromLocation, extractTokenFromHash } from './lib/auth.js';
 import { applyThemePreferenceToDocument, useAppStore } from './stores/app-store.js';
 import { useChatStore } from './stores/chat-store.js';
 import { useInboxStore } from './stores/inbox-store.js';
-import { usePaletteStore } from './stores/palette-store.js';
 import { usePlanStore } from './stores/plan-store.js';
 import { useReviewStore } from './stores/review-store.js';
-import { useSystemLogStore } from './stores/system-log-store.js';
-import {
-  createNewThread,
-  openFullReview,
-  switchSurface,
-  toggleEvidencePane,
-} from './stores/ui-actions.js';
 import { useWorkbenchStore } from './stores/workbench-store.js';
-
-const NARROW_VIEWPORT_QUERY = '(max-width: 1023px)';
 
 function notificationLevelLabel(level: 'info' | 'success' | 'warning' | 'error'): string {
   switch (level) {
@@ -46,16 +37,6 @@ function notificationLevelLabel(level: 'info' | 'success' | 'warning' | 'error')
   }
 }
 
-function getNarrowMediaQueryList(): MediaQueryList | null {
-  if (
-    typeof globalThis.window === 'undefined' ||
-    typeof globalThis.window.matchMedia !== 'function'
-  ) {
-    return null;
-  }
-  return globalThis.window.matchMedia(NARROW_VIEWPORT_QUERY);
-}
-
 export function App(): ReactElement {
   const authStatus = useAppStore((s) => s.authStatus);
   const themePreference = useAppStore((s) => s.themePreference);
@@ -68,7 +49,6 @@ export function App(): ReactElement {
   const selectedWorkspaceId = useAppStore((s) => s.selectedWorkspaceId);
   const notifications = useAppStore((s) => s.notifications);
   const initialDataLoaded = useAppStore((s) => s.initialDataLoaded);
-  const reviewOpen = useReviewStore((s) => s.open);
   const firstRunActive = useInboxStore((s) => s.firstRunActive);
 
   const bootstrapAuth = useAppStore((s) => s.bootstrapAuth);
@@ -78,10 +58,7 @@ export function App(): ReactElement {
   const loadWorkspaceDiff = useAppStore((s) => s.loadWorkspaceDiff);
   const setDiffPaneCollapsed = useAppStore((s) => s.setDiffPaneCollapsed);
   const setMobileDrawerOpen = useAppStore((s) => s.setMobileDrawerOpen);
-  const setSidebarCollapsed = useAppStore((s) => s.setSidebarCollapsed);
   const setSplitActivePane = useAppStore((s) => s.setSplitActivePane);
-  const setActiveView = useAppStore((s) => s.setActiveView);
-  const exitSettings = useAppStore((s) => s.exitSettings);
   const setThemePreference = useAppStore((s) => s.setThemePreference);
   const dismissNotification = useAppStore((s) => s.dismissNotification);
   const pushNotification = useAppStore((s) => s.pushNotification);
@@ -96,18 +73,13 @@ export function App(): ReactElement {
   const selectPlan = usePlanStore((s) => s.selectPlan);
 
   const workbenchMaximized = useWorkbenchStore((s) => s.workbenchMaximized);
-  const setWorkbenchMaximized = useWorkbenchStore((s) => s.setWorkbenchMaximized);
-  const setQuickOpenPopoverOpen = useWorkbenchStore((s) => s.setQuickOpenPopoverOpen);
 
-  const [isNarrowViewport, setIsNarrowViewport] = useState<boolean>(
-    () => getNarrowMediaQueryList()?.matches ?? false,
-  );
+  const { isNarrowViewport } = useStudioNavigation();
 
   const bootStartedRef = useRef(false);
   const initialLoadTriggeredRef = useRef(false);
   const loadedWorkspacesRef = useRef<Set<string>>(new Set());
-  const prevNarrowRef = useRef<boolean | null>(null);
-  const savedDesktopCollapsedRef = useRef<boolean>(diffPaneCollapsed);
+  const lastAttemptedWorkspaceRef = useRef<string | null>(null);
   const lastChannelIdRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -215,172 +187,10 @@ export function App(): ReactElement {
   }, [authStatus]);
 
   useEffect(() => {
-    const mql = getNarrowMediaQueryList();
-    if (mql === null) {
-      return;
-    }
-    if (prevNarrowRef.current === null) {
-      prevNarrowRef.current = mql.matches;
-      setIsNarrowViewport(mql.matches);
-      if (mql.matches) {
-        savedDesktopCollapsedRef.current = useAppStore.getState().diffPaneCollapsed;
-        setDiffPaneCollapsed(true);
-      }
-    }
-    const syncNarrowState = (nextNarrow: boolean): void => {
-      const prevNarrow = prevNarrowRef.current;
-      if (prevNarrow !== nextNarrow) {
-        if (!prevNarrow && nextNarrow) {
-          savedDesktopCollapsedRef.current = useAppStore.getState().diffPaneCollapsed;
-          setDiffPaneCollapsed(true);
-        } else if (prevNarrow && !nextNarrow) {
-          setDiffPaneCollapsed(savedDesktopCollapsedRef.current);
-          setMobileDrawerOpen(false);
-        }
-        prevNarrowRef.current = nextNarrow;
-      }
-      setIsNarrowViewport(nextNarrow);
-    };
-    const onChange = (event: MediaQueryListEvent): void => {
-      syncNarrowState(event.matches);
-    };
-    const onResize = (): void => {
-      syncNarrowState(mql.matches);
-    };
-    if (typeof mql.addEventListener === 'function') {
-      mql.addEventListener('change', onChange);
-    }
-    if (typeof globalThis.window !== 'undefined') {
-      globalThis.window.addEventListener('resize', onResize);
-    }
-    return () => {
-      if (typeof mql.removeEventListener === 'function') {
-        mql.removeEventListener('change', onChange);
-      }
-      if (typeof globalThis.window !== 'undefined') {
-        globalThis.window.removeEventListener('resize', onResize);
-      }
-    };
-  }, [setDiffPaneCollapsed, setMobileDrawerOpen]);
-
-  // Global Studio Keyboard Shortcuts (Ctrl+B, Ctrl+\, Ctrl+1, Esc)
-  useEffect(() => {
-    if (authStatus !== 'authenticated' || typeof globalThis.window === 'undefined') {
-      return;
-    }
-    const onKeyDown = (event: KeyboardEvent): void => {
-      const hasOpenDialog =
-        typeof globalThis.document !== 'undefined' &&
-        (globalThis.document.querySelector('[aria-modal="true"]') !== null ||
-          globalThis.document.querySelector('dialog[open]') !== null);
-
-      if (event.key === 'Escape' && !hasOpenDialog) {
-        if (useReviewStore.getState().open) {
-          useReviewStore.getState().closeReview();
-          return;
-        }
-        // M4（07 §5.7）：Esc 逐层关闭——全宽审阅 → 命令面板 → 系统日志 → 其余层。
-        if (usePaletteStore.getState().open) {
-          usePaletteStore.getState().closePalette();
-          return;
-        }
-        if (useSystemLogStore.getState().dockOpen) {
-          useSystemLogStore.getState().closeDock();
-          return;
-        }
-        const wbState = useWorkbenchStore.getState();
-        if (wbState.quickOpenPopoverOpen) {
-          setQuickOpenPopoverOpen(false);
-          return;
-        }
-        if (wbState.workbenchMaximized) {
-          setWorkbenchMaximized(false);
-          return;
-        }
-        const state = useAppStore.getState();
-        if (state.mobileDrawerOpen) {
-          setMobileDrawerOpen(false);
-          return;
-        }
-        if (state.activeView === 'inbox') {
-          setActiveView('workspaces');
-          return;
-        }
-        if (state.activeView === 'settings') {
-          exitSettings();
-          return;
-        }
-        if (isNarrowViewport && state.splitActivePane === 'diff') {
-          setSplitActivePane('stream');
-        }
-        return;
-      }
-
-      const mod = event.ctrlKey || event.metaKey;
-      if (!mod) {
-        return;
-      }
-
-      // M1（07 §5.7）：⌘⇧\ 全宽审阅（守卫：当前线程有计划）。Shift+\ 在部分布局产 '|'，用 code 兼容。
-      if (event.shiftKey && (event.key === '\\' || event.key === '|' || event.code === 'Backslash')) {
-        event.preventDefault();
-        openFullReview();
-        return;
-      }
-
-      const key = event.key.toLowerCase();
-
-      // M4（07 §5.7）：⌘K 命令面板 · ⌘N 新对话 · ⌘1–4 切换 surface
-      if (key === 'k') {
-        event.preventDefault();
-        usePaletteStore.getState().togglePalette();
-        return;
-      }
-      if (key === 'n') {
-        event.preventDefault();
-        createNewThread();
-        return;
-      }
-      if (key === '1' || key === '2' || key === '3' || key === '4') {
-        event.preventDefault();
-        switchSurface(Number(key) as 1 | 2 | 3 | 4);
-        return;
-      }
-
-      if (key === 'b') {
-        event.preventDefault();
-        if (globalThis.window.innerWidth <= 1023) {
-          setMobileDrawerOpen(!useAppStore.getState().mobileDrawerOpen);
-        } else {
-          setSidebarCollapsed(!useAppStore.getState().sidebarCollapsed);
-        }
-      } else if (event.key === '\\') {
-        event.preventDefault();
-        toggleEvidencePane();
-      }
-    };
-
-    globalThis.window.addEventListener('keydown', onKeyDown);
-    return () => {
-      globalThis.window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [
-    authStatus,
-    isNarrowViewport,
-    setMobileDrawerOpen,
-    exitSettings,
-    setSplitActivePane,
-    setSidebarCollapsed,
-    setDiffPaneCollapsed,
-    setActiveView,
-    setWorkbenchMaximized,
-    setQuickOpenPopoverOpen,
-  ]);
-
-  useEffect(() => {
     if (authStatus !== 'authenticated') {
       initialLoadTriggeredRef.current = false;
       loadedWorkspacesRef.current.clear();
+      lastAttemptedWorkspaceRef.current = null;
       return;
     }
     if (!initialLoadTriggeredRef.current && !loading) {
@@ -399,6 +209,7 @@ export function App(): ReactElement {
 
   useEffect(() => {
     if (authStatus !== 'authenticated' || selectedWorkspaceId === null) {
+      lastAttemptedWorkspaceRef.current = null;
       return;
     }
     const alreadyLoaded =
@@ -408,6 +219,10 @@ export function App(): ReactElement {
     if (alreadyLoaded) {
       return;
     }
+    if (lastAttemptedWorkspaceRef.current === selectedWorkspaceId) {
+      return;
+    }
+    lastAttemptedWorkspaceRef.current = selectedWorkspaceId;
     loadedWorkspacesRef.current.add(selectedWorkspaceId);
     void Promise.all([
       loadWorkspaceChannels(selectedWorkspaceId),
@@ -445,21 +260,7 @@ export function App(): ReactElement {
         scope: 'working_tree',
         ...(selectedChannelId !== null ? { channelId: selectedChannelId } : {}),
         ...(isCollapsed ? { statOnly: true } : {}),
-      })
-        .then((diff) => {
-          if (diff === null || typeof diff !== 'object' || !Array.isArray(diff.files)) {
-            useAppStore.setState((state) => {
-              const cleaned: Record<string, ScopedDiffResponse> = {};
-              for (const [k, v] of Object.entries(state.scopedDiffsByKey)) {
-                if (v !== undefined && typeof v.scope === 'string' && Array.isArray(v.files)) {
-                  cleaned[k] = v;
-                }
-              }
-              return { scopedDiffsByKey: cleaned };
-            });
-          }
-        })
-        .catch(() => {});
+      }).catch(() => {});
     }
     if (selectedWorkspaceKind === 'git') {
       void loadWorkspaceWorktrees(selectedWorkspaceId).catch(() => {});
@@ -491,14 +292,32 @@ export function App(): ReactElement {
     }
 
     if (lastChannelIdRef.current !== activeChannel.id) {
+      const prevChannelId = lastChannelIdRef.current;
       lastChannelIdRef.current = activeChannel.id;
       const wb = useWorkbenchStore.getState();
       wb.setWorkbenchMaximized(false);
       wb.setQuickOpenPopoverOpen(false);
+      if (prevChannelId !== null) {
+        if (usePlanStore.getState().selectedSubtaskId !== null) {
+          usePlanStore.getState().selectSubtask(null);
+        }
+        if (useAppStore.getState().activeDiffSnapshotId !== null) {
+          useAppStore.getState().setActiveDiffSnapshotId(null);
+        }
+        const reviewState = useReviewStore.getState();
+        if (reviewState.open && reviewState.channelId !== activeChannel.id) {
+          reviewState.closeReview();
+        }
+      }
       const savedOpen = wb.getChannelState(activeChannel.id).open;
-      setDiffPaneCollapsed(!savedOpen);
-      if (!savedOpen) {
+      if (isNarrowViewport) {
+        setDiffPaneCollapsed(true);
         setSplitActivePane('stream');
+      } else {
+        setDiffPaneCollapsed(!savedOpen);
+        if (!savedOpen) {
+          setSplitActivePane('stream');
+        }
       }
     }
 
@@ -521,6 +340,7 @@ export function App(): ReactElement {
     channelsByWorkspace,
     selectedChannelId,
     selectedPlanId,
+    isNarrowViewport,
     setDiffPaneCollapsed,
     setSplitActivePane,
     selectPlan,
@@ -582,42 +402,38 @@ export function App(): ReactElement {
     );
   }
 
-  // M1 全宽审阅：侧栏与舞台让位，证据台拿满宽（07 §4 S3）。
-  if (reviewOpen) {
-    return (
-      <div className="app-shell app-shell--review">
-        <FullReviewSurface />
-        <ReviewDialogs />
-        <CommandPalette />
-        {notificationStack}
-      </div>
-    );
-  }
+  const effectiveView = activeView === 'inbox' ? 'workspaces' : activeView;
+  const showStageHeader =
+    effectiveView !== 'workspaces' || (isNarrowViewport && splitActivePane === 'diff');
 
   return (
     <div className="app-shell" data-split-pane={splitActivePane}>
-      <Topbar />
-
       <div className="app-body">
         <div
           id="sidebar-backdrop"
           className={`sidebar-backdrop${mobileDrawerOpen ? ' is-open' : ''}`}
           aria-hidden="true"
-          onClick={() => setMobileDrawerOpen(false)}
+          onClick={() => {
+            setMobileDrawerOpen(false);
+            restoreFocusToVisibleTarget(
+              null,
+              '#center-header #btn-toggle-sidebar, #stage-header #btn-toggle-sidebar',
+            );
+          }}
         />
 
-        <LeftSidebar />
+        {effectiveView !== 'settings' ? <LeftSidebar /> : null}
 
         <main className="main-stage">
-          {activeView === 'inbox' ? (
-            <InboxView />
-          ) : activeView === 'assets' ? (
+          {showStageHeader ? <StageHeader /> : null}
+          <AwayLandingBanner />
+          {effectiveView === 'assets' ? (
             <MemoryRulesView />
           ) : (
             <>
               <section
                 id="view-workspaces"
-                className={`view-panel${activeView !== 'workspaces' ? ' is-inactive' : ''}${workbenchMaximized && !diffPaneCollapsed ? ' is-workbench-maximized' : ''}`}
+                className={`view-panel${effectiveView !== 'workspaces' ? ' is-inactive' : ''}${workbenchMaximized && !diffPaneCollapsed ? ' is-workbench-maximized' : ''}`}
                 aria-label="工作区对话与实时审阅"
               >
                 <CenterStream />
@@ -632,7 +448,9 @@ export function App(): ReactElement {
 
       <WorkspaceImportDialog />
       <ReviewDialogs />
-      <CommandPalette />
+      <UnsavedChangesDialog />
+      <TodoDrawer />
+      <WorkspaceCommandPalette />
 
       {notificationStack}
     </div>

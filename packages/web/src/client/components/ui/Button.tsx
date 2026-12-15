@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes, ReactElement, ReactNode } from 'react';
 
-export type ButtonVariant = 'default' | 'primary' | 'danger' | 'ghost';
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'default';
 export type ButtonSize = 'md' | 'sm';
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -11,7 +11,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 export function Button({
-  variant = 'default',
+  variant = 'secondary',
   size = 'md',
   loading = false,
   disabled,
@@ -20,15 +20,17 @@ export function Button({
   children,
   ...rest
 }: ButtonProps): ReactElement {
-  const classes = ['btn'];
+  const canonical = variant === 'default' ? 'secondary' : variant;
+  const classes = ['ui-btn', `ui-btn--${canonical}`, 'btn'];
+
   if (size === 'sm') {
-    classes.push('btn-sm');
+    classes.push('ui-btn--sm', 'btn-sm');
   }
-  if (variant === 'primary') {
+  if (canonical === 'primary') {
     classes.push('btn-primary');
-  } else if (variant === 'danger') {
+  } else if (canonical === 'danger') {
     classes.push('btn-danger');
-  } else if (variant === 'ghost') {
+  } else if (canonical === 'ghost') {
     classes.push('btn-ghost');
   }
   if (className) {

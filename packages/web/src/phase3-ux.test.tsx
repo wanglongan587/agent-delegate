@@ -550,9 +550,10 @@ describe('Phase 3 v4: Empty State Onboarding, Channel Lifecycle & Room Members',
     const dom = await createDomCtx();
     try {
       await dom.render(createElement(CenterStream));
-      const membersTrigger = Array.from(dom.container.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('成员 (1)'),
-      );
+      const groupMenuTrigger = dom.container.querySelector('#btn-group-menu');
+      assert.ok(groupMenuTrigger);
+      await dom.click(groupMenuTrigger);
+      const membersTrigger = dom.container.querySelector('#menu-item-group-members');
       assert.ok(membersTrigger);
       await dom.click(membersTrigger);
 

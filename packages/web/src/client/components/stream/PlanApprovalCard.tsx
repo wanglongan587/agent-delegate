@@ -66,7 +66,7 @@ export function PlanApprovalCard({
           <strong>执行计划：{plan.title}</strong>
           <Badge variant="warning">待批准</Badge>
         </div>
-        <Button size="sm" className="btn--verify" onClick={() => onInspectRight(plan.id)}>
+        <Button size="sm" variant="ghost" onClick={() => onInspectRight(plan.id)}>
           <Expand size={14} strokeWidth={1.5} />
           全宽审阅
         </Button>
@@ -97,6 +97,9 @@ export function PlanApprovalCard({
                       {st.dependsOn.map((d) => subtaskTitleMap.get(d) ?? d).join(', ')}
                     </span>
                   ) : null}
+                  {st.allowPaths.length > 0 ? (
+                    <span className="mono">{st.allowPaths.join('、')}</span>
+                  ) : null}
                   <span>
                     {assignee?.displayName ?? st.ephemeralSpec?.displayName ?? '执行者'}
                   </span>
@@ -106,6 +109,10 @@ export function PlanApprovalCard({
           })}
         </div>
       ) : null}
+
+      <div className="inbox-note">
+        批准后将创建隔离工作树并按上述分工与允许路径派工；取消会回收工作树，main 不会被改动。
+      </div>
 
       <label className="checkbox-label text-xs">
         <input

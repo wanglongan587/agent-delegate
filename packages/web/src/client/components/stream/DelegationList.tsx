@@ -1,7 +1,11 @@
 import type { ExecutionPlan, RosterAgent, Subtask, SubtaskRun } from '@agent-delegate/shared';
-import { GitBranch, Pause, Play } from 'lucide-react';
-import type { ReactElement } from 'react';
-import { Button } from '../ui/index.js';
+import { Pause, Play, ScrollText } from 'lucide-react';
+import { type ReactElement, useEffect, useState } from 'react';
+import { shortModelLabel } from '../../lib/composer-parser.js';
+import { subtaskStatusWord } from '../../lib/status-dict.js';
+import { derivePlanExecutionSpine } from '../../lib/stream-model.js';
+import type { SubtaskActionKind } from '../../stores/plan-store.js';
+import { Button, ExecutionSpine } from '../ui/index.js';
 
 export interface DelegationListProps {
   readonly plan: ExecutionPlan;
@@ -9,8 +13,11 @@ export interface DelegationListProps {
   readonly runs?: readonly SubtaskRun[];
   readonly rosterMap: ReadonlyMap<string, RosterAgent>;
   readonly selectedSubtaskId?: string | null;
-  readonly onPauseSubtask: (subtaskId: string) => void;
-  readonly onContinueSubtask: (subtaskId: string) => void;
+  readonly defaultExpanded?: boolean;
+  readonly pendingSubtaskActionById?: Readonly<Record<string, SubtaskActionKind>>;
+  readonly subtaskActionErrorById?: Readonly<Record<string, string | null>>;
+  readonly onPauseSubtask: (subtaskId: string) => void | Promise<void>;
+  readonly onContinueSubtask: (subtaskId: string) => void | Promise<void>;
   readonly onFocusSubtaskDiff: (subtaskId: string) => void;
   readonly onOpenSubtaskDrawer: (subtaskId: string) => void;
 }
@@ -21,9 +28,10 @@ function subtaskStatusDot(status: Subtask['status']): string {
       return 'status-dot--ok';
     case 'running':
       return 'status-dot--run status-dot--pulse';
-    case 'paused':
     case 'pending':
     case 'ready':
+      return 'status-dot--idle';
+    case 'paused':
     case 'awaiting_review':
     case 'changes_requested':
     case 'rate_limited':
@@ -35,128 +43,281 @@ function subtaskStatusDot(status: Subtask['status']): string {
   }
 }
 
-function subtaskStageLabel(status: Subtask['status']): string {
-  switch (status) {
-    case 'pending':
-      return '等待依赖';
-    case 'ready':
-      return '排队就绪';
-    case 'running':
-      return '执行中';
-    case 'awaiting_review':
-      return '待审阅';
-    case 'changes_requested':
-      return '需返工';
-    case 'merge_conflict':
-      return '合并冲突';
-    case 'merged':
-      return '已完成';
-    case 'paused':
-      return '已暂停';
-    case 'rate_limited':
-      return '限流等待';
-    case 'failed':
-      return '失败';
-    case 'cancelled':
-      return '已取消';
-  }
-}
-
-function shortModelName(rawModel: string | null | undefined): string | null {
-  if (!rawModel) {
-    return null;
-  }
-  return rawModel.replace(/^claude-/, '').replace(/^[^/]+\//, '');
-}
-
 export function DelegationList({
   plan,
   subtasks,
+  runs = [],
   rosterMap,
   selectedSubtaskId = null,
+  defaultExpanded,
+  pendingSubtaskActionById = {},
+  subtaskActionErrorById = {},
   onPauseSubtask,
   onContinueSubtask,
   onFocusSubtaskDiff,
   onOpenSubtaskDrawer,
 }: DelegationListProps): ReactElement | null {
+  const hasAttentionOrActive = subtasks.some(
+    (st) =>
+      st.status === 'running' ||
+      st.status === 'failed' ||
+      st.status === 'merge_conflict' ||
+      st.status === 'paused' ||
+      st.status === 'awaiting_review' ||
+      st.status === 'changes_requested' ||
+      st.status === 'rate_limited',
+  );
+  const [expanded, setExpanded] = useState<boolean>(defaultExpanded ?? hasAttentionOrActive);
+
+  useEffect(() => {
+    if (defaultExpanded !== undefined) {
+      setExpanded(defaultExpanded);
+    }
+  }, [plan.id, defaultExpanded]);
+
   if (subtasks.length === 0) {
     return null;
   }
 
-  const doneCount = subtasks.filter((st) => st.status === 'merged').length;
+  const spine = derivePlanExecutionSpine(plan, subtasks);
+  const latestRunBySubtask = new Map<string, SubtaskRun>();
+  for (const run of runs) {
+    latestRunBySubtask.set(run.subtaskId, run);
+  }
+  const subtaskById = new Map<string, Subtask>();
+  for (const st of subtasks) {
+    subtaskById.set(st.id, st);
+  }
 
   return (
-    <section className="flat-section" aria-label={`子任务委派进度：${plan.title}`}>
-      <div className="flat-section-head">
-        <div className="flex-row">
-          <GitBranch size={14} strokeWidth={1.5} />
-          <strong>{plan.title}</strong>
-        </div>
-        <span className="muted mono text-xs">
-          {doneCount} / {subtasks.length} 已完成
-        </span>
-      </div>
+    <section
+      className="delegation-spine-section"
+      aria-label={`子任务委派进度：${plan.title}`}
+      data-plan-id={plan.id}
+    >
+      <ExecutionSpine
+        status={spine.status}
+        headline={spine.headline}
+        subtaskStats={spine.subtaskStats}
+        expanded={expanded}
+        onToggle={() => setExpanded((prev) => !prev)}
+      />
 
-      <div className="delegation-list">
-        {subtasks.map((sub) => {
-          const assignee =
-            sub.assigneeRosterId !== null ? rosterMap.get(sub.assigneeRosterId) : undefined;
-          const modelLabel = shortModelName(assignee?.model ?? sub.ephemeralSpec?.model);
-          const isFocused = selectedSubtaskId === sub.id;
-
-          return (
-            <div
-              key={sub.id}
-              className="delegation-row"
-              style={isFocused ? { background: 'var(--accent-soft)' } : undefined}
-              title={[sub.subtaskWorktreePath, sub.verifyCommand].filter(Boolean).join(' · ')}
-            >
-              <button
-                type="button"
-                className="delegation-row-main"
-                style={{ textAlign: 'left' }}
-                onClick={() => onOpenSubtaskDrawer(sub.id)}
+      {!expanded && spine.attentionSubtasks.length > 0 ? (
+        <div
+          className="delegation-folded-attention"
+          role="region"
+          aria-label={`${plan.title} 待处理子任务摘要`}
+        >
+          {spine.attentionSubtasks.map((item) => {
+            const sub = subtaskById.get(item.id);
+            const latestRun = latestRunBySubtask.get(item.id);
+            const pendingAction = pendingSubtaskActionById[item.id];
+            const actionError = subtaskActionErrorById[item.id] ?? null;
+            const reason =
+              item.kind === 'failed'
+                ? (latestRun?.errorMessage ?? sub?.verifyCommand ?? null)
+                : (latestRun?.reviewerFeedback ?? null);
+            const canContinue =
+              item.status === 'paused' ||
+              item.status === 'failed' ||
+              item.status === 'rate_limited';
+            return (
+              <div
+                key={item.id}
+                className="delegation-folded-attention__row"
+                data-attention-subtask-id={item.id}
               >
-                <span className={`status-dot ${subtaskStatusDot(sub.status)}`} aria-hidden="true" />
-                <span className="delegation-row-title">{sub.title}</span>
-              </button>
-
-              <div className="delegation-row-meta">
-                {modelLabel ? <span className="mono hide-compact">{modelLabel}</span> : null}
-                <span>{subtaskStageLabel(sub.status)}</span>
-                {sub.status === 'running' ? (
+                <div className="delegation-folded-attention__copy">
+                  <span
+                    className={`status-dot ${subtaskStatusDot(item.status)}`}
+                    aria-hidden="true"
+                  />
+                  <span className="delegation-folded-attention__title">{item.title}</span>
+                  <span className="delegation-row-status">{item.statusWord}</span>
+                  {reason ? <span className="muted truncate">· {reason}</span> : null}
+                </div>
+                <div className="delegation-folded-attention__actions">
+                  {canContinue ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      loading={pendingAction === 'continue'}
+                      disabled={pendingAction !== undefined}
+                      onClick={() => {
+                        void onContinueSubtask(item.id);
+                      }}
+                    >
+                      <Play size={14} strokeWidth={1.5} />
+                      <span>{pendingAction === 'continue' ? '续跑中…' : '续跑'}</span>
+                    </Button>
+                  ) : null}
                   <Button
                     size="sm"
                     variant="ghost"
-                    onClick={() => onPauseSubtask(sub.id)}
+                    onClick={() => onFocusSubtaskDiff(item.id)}
                   >
-                    <Pause size={14} strokeWidth={1.5} />
-                    <span>暂停</span>
+                    变更
                   </Button>
-                ) : sub.status === 'paused' ||
-                  sub.status === 'failed' ||
-                  sub.status === 'rate_limited' ? (
                   <Button
                     size="sm"
                     variant="ghost"
-                    onClick={() => onContinueSubtask(sub.id)}
+                    onClick={() => onOpenSubtaskDrawer(item.id)}
                   >
-                    <Play size={14} strokeWidth={1.5} />
-                    <span>续跑</span>
+                    详情
                   </Button>
+                </div>
+                {actionError !== null ? (
+                  <div className="delegation-row-error" role="alert">
+                    <span>{actionError}</span>
+                    {canContinue ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={pendingAction !== undefined}
+                        onClick={() => {
+                          void onContinueSubtask(item.id);
+                        }}
+                      >
+                        重试
+                      </Button>
+                    ) : null}
+                  </div>
                 ) : null}
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => onFocusSubtaskDiff(sub.id)}
-                >
-                  变更
-                </Button>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {expanded ? (
+        <div className="delegation-list" role="region" aria-label={`${plan.title} 子任务详情`}>
+          {subtasks.map((sub) => {
+            const assignee =
+              sub.assigneeRosterId !== null ? rosterMap.get(sub.assigneeRosterId) : undefined;
+            const assigneeName =
+              assignee?.displayName ?? sub.ephemeralSpec?.displayName ?? '执行者';
+            const modelLabel = shortModelLabel(assignee?.model ?? sub.ephemeralSpec?.model);
+            const isFocused = selectedSubtaskId === sub.id;
+            const latestRun = latestRunBySubtask.get(sub.id);
+            const failureNote =
+              sub.status === 'failed' || sub.status === 'merge_conflict'
+                ? (latestRun?.errorMessage ?? sub.verifyCommand ?? '点击查看日志并处理')
+                : null;
+            const pendingAction = pendingSubtaskActionById[sub.id];
+            const actionError = subtaskActionErrorById[sub.id] ?? null;
+
+            return (
+              <div
+                key={sub.id}
+                className={`delegation-row${isFocused ? ' is-focused' : ''}${
+                  sub.status === 'failed' || sub.status === 'merge_conflict' ? ' is-failed' : ''
+                }`}
+                data-subtask-id={sub.id}
+                title={[assigneeName, sub.subtaskWorktreePath, sub.verifyCommand]
+                  .filter(Boolean)
+                  .join(' · ')}
+              >
+                <button
+                  type="button"
+                  className="delegation-row-main"
+                  onClick={() => onOpenSubtaskDrawer(sub.id)}
+                >
+                  <span className={`status-dot ${subtaskStatusDot(sub.status)}`} aria-hidden="true" />
+                  <span className="delegation-row-copy">
+                    <span className="delegation-row-title">{sub.title}</span>
+                    <span className="delegation-row-sub muted">
+                      {assigneeName}
+                      {modelLabel ? ` · ${modelLabel}` : ''}
+                      {failureNote ? ` · ${failureNote}` : ''}
+                    </span>
+                  </span>
+                </button>
+
+                <div className="delegation-row-meta">
+                  <span className="delegation-row-status">{subtaskStatusWord(sub.status)}</span>
+                  {sub.status === 'running' ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      loading={pendingAction === 'pause'}
+                      disabled={pendingAction !== undefined}
+                      onClick={() => {
+                        void onPauseSubtask(sub.id);
+                      }}
+                    >
+                      <Pause size={14} strokeWidth={1.5} />
+                      <span>{pendingAction === 'pause' ? '暂停中…' : '暂停'}</span>
+                    </Button>
+                  ) : sub.status === 'paused' ||
+                    sub.status === 'failed' ||
+                    sub.status === 'rate_limited' ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      loading={pendingAction === 'continue'}
+                      disabled={pendingAction !== undefined}
+                      onClick={() => {
+                        void onContinueSubtask(sub.id);
+                      }}
+                    >
+                      <Play size={14} strokeWidth={1.5} />
+                      <span>{pendingAction === 'continue' ? '续跑中…' : '续跑'}</span>
+                    </Button>
+                  ) : null}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    title="查看日志、追问或改派执行者"
+                    onClick={() => onOpenSubtaskDrawer(sub.id)}
+                  >
+                    <ScrollText size={14} strokeWidth={1.5} />
+                    <span>详情</span>
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => onFocusSubtaskDiff(sub.id)}
+                  >
+                    变更
+                  </Button>
+                </div>
+
+                {actionError !== null ? (
+                  <div className="delegation-row-error" role="alert">
+                    <span>{actionError}</span>
+                    {sub.status === 'running' ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={pendingAction !== undefined}
+                        onClick={() => {
+                          void onPauseSubtask(sub.id);
+                        }}
+                      >
+                        重试暂停
+                      </Button>
+                    ) : sub.status === 'paused' ||
+                      sub.status === 'failed' ||
+                      sub.status === 'rate_limited' ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={pendingAction !== undefined}
+                        onClick={() => {
+                          void onContinueSubtask(sub.id);
+                        }}
+                      >
+                        重试续跑
+                      </Button>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
     </section>
   );
 }

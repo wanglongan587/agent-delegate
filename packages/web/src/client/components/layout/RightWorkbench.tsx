@@ -1,12 +1,4 @@
-import type {
-  DiffFileEntry,
-  DiffHunk,
-  DiffHunkLine,
-  DiffScope,
-  PlanDiffResponse,
-  ScopedDiffResponse,
-} from '@agent-delegate/shared';
-import { PlanDiffResponseSchema } from '@agent-delegate/shared';
+import type { DiffScope, ScopedDiffResponse, WorktreeSnapshot } from '@agent-delegate/shared';
 import {
   FileCode,
   FileDiff,
@@ -19,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactElement,
@@ -27,367 +20,39 @@ import {
   useRef,
   useState,
 } from 'react';
+import {
+  isNarrowViewportNow,
+  restoreFocusToVisibleTarget,
+  useIsNarrowViewport,
+} from '../../hooks/useStudioNavigation.js';
 import { ApiClientError } from '../../lib/api-client.js';
+import {
+  adaptPlanDiffToScopedDiff,
+  disambiguateFileTabLabels,
+  formatScopeTabTitle,
+  isValidPlanDiffPayload,
+  isValidScopedDiffPayload,
+} from '../../lib/diff-adapter.js';
 import { resolveDefaultDiffScope, resolvePlanMergeGate } from '../../lib/diff-scope.js';
 import { isMarkdownFilePath } from '../../lib/path-linkifier.js';
 import { getVocab } from '../../lib/vocab.js';
-import {
-  InvalidScopedDiffError,
-  isValidScopedDiffResponse,
-  makeScopedDiffKey,
-  useAppStore,
-} from '../../stores/app-store.js';
+import { makeScopedDiffKey, useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
+import { useReviewStore } from '../../stores/review-store.js';
 import { useSystemLogStore } from '../../stores/system-log-store.js';
 import {
   EMPTY_CHANNEL_WORKBENCH,
-  type FileWorkbenchTab,
   useWorkbenchStore,
 } from '../../stores/workbench-store.js';
 import { RoomProductsPanel } from '../room/RoomProductsPanel.js';
 import { FileExplorerSidebar } from '../workbench/FileExplorerSidebar.js';
 import { FileWorkbenchViewer } from '../workbench/FileWorkbenchViewer.js';
 import { QuickFilePickerPopover } from '../workbench/QuickFilePickerPopover.js';
+import { SnapshotRestoreDialog } from '../workbench/SnapshotRestoreDialog.js';
 
 export interface RightWorkbenchProps {
   readonly className?: string;
-}
-
-function isValidScopedDiff(diff: unknown): diff is ScopedDiffResponse {
-  return isValidScopedDiffResponse(diff);
-}
-
-function normalizeLegacyStatus(
-  status: PlanDiffResponse['files'][number]['status'] | undefined,
-): DiffFileEntry['status'] {
-  switch (status) {
-    case 'added':
-    case 'deleted':
-    case 'renamed':
-      return status;
-    default:
-      return 'modified';
-  }
-}
-
-function planDiffToScopedDiff(
-  workspaceId: string,
-  workspaceKind: 'git' | 'folder' | 'virtual',
-  scope: ScopedDiffResponse['scope'],
-  planDiff: PlanDiffResponse,
-): ScopedDiffResponse {
-  const fileMetaByPath = new Map(planDiff.files.map((f) => [f.path, f]));
-  const parsedEntries: DiffFileEntry[] = [];
-
-  const unifiedText = planDiff.unifiedDiff ?? '';
-  if (unifiedText.trim().length > 0) {
-    const lines = unifiedText.replace(/\r\n/g, '\n').split('\n');
-    let currentFile: {
-      filePath: string;
-      oldPath: string | null;
-      status: DiffFileEntry['status'];
-      additions: number;
-      deletions: number;
-      hunks: Array<{
-        hunkKey: string;
-        oldStart: number;
-        oldLines: number;
-        newStart: number;
-        newLines: number;
-        header: string;
-        lines: DiffHunkLine[];
-      }>;
-    } | null = null;
-    let currentHunk: {
-      hunkKey: string;
-      oldStart: number;
-      oldLines: number;
-      newStart: number;
-      newLines: number;
-      header: string;
-      lines: DiffHunkLine[];
-    } | null = null;
-    let oldLine = 0;
-    let newLine = 0;
-
-    for (const line of lines) {
-      if (line.startsWith('diff --git ')) {
-        const match = /^diff --git a\/(.+?) b\/(.+)$/.exec(line);
-        const filePath = match?.[2] ?? line.slice('diff --git '.length).trim();
-        const meta = fileMetaByPath.get(filePath);
-        currentFile = {
-          filePath,
-          oldPath: meta?.previousPath ?? null,
-          status: normalizeLegacyStatus(meta?.status),
-          additions: 0,
-          deletions: 0,
-          hunks: [],
-        };
-        parsedEntries.push(currentFile as unknown as DiffFileEntry);
-        currentHunk = null;
-        continue;
-      }
-
-      if (line.startsWith('+++ b/') && currentFile !== null) {
-        const nextPath = line.slice('+++ b/'.length);
-        currentFile.filePath = nextPath;
-        const meta = fileMetaByPath.get(nextPath);
-        if (meta !== undefined) {
-          currentFile.status = normalizeLegacyStatus(meta.status);
-          currentFile.oldPath = meta.previousPath ?? null;
-        }
-        continue;
-      }
-
-      if (line.startsWith('@@ ')) {
-        const match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$/.exec(line);
-        oldLine = match ? Number(match[1]) : 1;
-        const oldCount = match && match[2] !== undefined ? Number(match[2]) : 1;
-        newLine = match ? Number(match[3]) : 1;
-        const newCount = match && match[4] !== undefined ? Number(match[4]) : 1;
-        if (currentFile === null) {
-          currentFile = {
-            filePath: 'changes',
-            oldPath: null,
-            status: 'modified',
-            additions: 0,
-            deletions: 0,
-            hunks: [],
-          };
-          parsedEntries.push(currentFile as unknown as DiffFileEntry);
-        }
-        currentHunk = {
-          hunkKey: `legacy-${currentFile.filePath}-${currentFile.hunks.length}`,
-          oldStart: oldLine,
-          oldLines: oldCount,
-          newStart: newLine,
-          newLines: newCount,
-          header: line,
-          lines: [],
-        };
-        currentFile.hunks.push(currentHunk);
-        continue;
-      }
-
-      if (currentHunk === null || currentFile === null) {
-        continue;
-      }
-
-      if (line.startsWith('+') && !line.startsWith('+++')) {
-        currentFile.additions += 1;
-        currentHunk.lines.push({
-          kind: 'add',
-          oldLineNo: null,
-          newLineNo: newLine++,
-          content: line.slice(1),
-        });
-      } else if (line.startsWith('-') && !line.startsWith('---')) {
-        currentFile.deletions += 1;
-        currentHunk.lines.push({
-          kind: 'remove',
-          oldLineNo: oldLine++,
-          newLineNo: null,
-          content: line.slice(1),
-        });
-      } else if (line.startsWith(' ')) {
-        currentHunk.lines.push({
-          kind: 'context',
-          oldLineNo: oldLine++,
-          newLineNo: newLine++,
-          content: line.slice(1),
-        });
-      }
-    }
-  }
-
-  const finalEntries: DiffFileEntry[] =
-    parsedEntries.length > 0
-      ? parsedEntries.map((entry) => {
-          const meta = fileMetaByPath.get(entry.filePath);
-          const hunks: DiffHunk[] = entry.hunks.map((h) => ({
-            ...h,
-            decision: null,
-          }));
-          return {
-            filePath: entry.filePath,
-            status: entry.status,
-            oldPath: entry.oldPath,
-            additions: meta?.additions ?? entry.additions,
-            deletions: meta?.deletions ?? entry.deletions,
-            isBinary: false,
-            tooLarge: false,
-            skippedReason: null,
-            hunks,
-            fileDecision: null,
-          };
-        })
-      : planDiff.files.map((f) => ({
-          filePath: f.path,
-          status: normalizeLegacyStatus(f.status),
-          oldPath: f.previousPath ?? null,
-          additions: f.additions,
-          deletions: f.deletions,
-          isBinary: false,
-          tooLarge: false,
-          skippedReason: null,
-          hunks: [],
-          fileDecision: null,
-        }));
-
-  return {
-    workspaceId,
-    workspaceKind,
-    scope,
-    scopeLabel: scope,
-    totalAdditions: finalEntries.reduce((sum, f) => sum + f.additions, 0),
-    totalDeletions: finalEntries.reduce((sum, f) => sum + f.deletions, 0),
-    files: finalEntries,
-    generatedAt: new Date().toISOString(),
-    availableRoleCodes: [],
-    activePlanId: planDiff.planId,
-    truncated: planDiff.truncated,
-  };
-}
-
-function isValidPlanDiff(value: unknown): value is PlanDiffResponse {
-  return PlanDiffResponseSchema.safeParse(value).success;
-}
-
-function resolveLegacyPlanDiff(workspaceId: string): PlanDiffResponse | undefined {
-  const planState = usePlanStore.getState();
-  const wsPlans = planState.plansByWorkspace[workspaceId] ?? [];
-  const effectivePlanId = planState.selectedPlanId ?? wsPlans[0]?.id ?? null;
-  if (effectivePlanId === null) {
-    return undefined;
-  }
-  const key =
-    planState.selectedSubtaskId !== null
-      ? `${effectivePlanId}:${planState.selectedSubtaskId}`
-      : effectivePlanId;
-  const candidate = planState.planDiffsByKey[key] ?? planState.planDiffsByKey[effectivePlanId];
-  return isValidPlanDiff(candidate) ? candidate : undefined;
-}
-
-let loadDiffGuardInstalled = false;
-let sanitizingScopedDiffs = false;
-function sanitizeScopedDiffsStore(): void {
-  if (sanitizingScopedDiffs) {
-    return;
-  }
-  const state = useAppStore.getState();
-  const entries = Object.entries(state.scopedDiffsByKey);
-  const hasInvalid = entries.some(([, val]) => !isValidScopedDiff(val));
-  if (!hasInvalid) {
-    return;
-  }
-  sanitizingScopedDiffs = true;
-  try {
-    const cleaned: Record<string, ScopedDiffResponse> = {};
-    for (const [k, v] of entries) {
-      if (isValidScopedDiff(v)) {
-        cleaned[k] = v;
-      }
-    }
-    const wsId = state.selectedWorkspaceId;
-    if (wsId !== null) {
-      const scope = state.activeDiffScope;
-      const scopedKey = makeScopedDiffKey(wsId, scope, '');
-      if (!isValidScopedDiff(cleaned[scopedKey])) {
-        const legacy = resolveLegacyPlanDiff(wsId);
-        if (legacy !== undefined) {
-          const wsKind = state.workspaces.find((w) => w.id === wsId)?.kind ?? 'git';
-          cleaned[scopedKey] = planDiffToScopedDiff(wsId, wsKind, scope, legacy);
-        }
-      }
-    }
-    useAppStore.setState({ scopedDiffsByKey: cleaned });
-  } finally {
-    sanitizingScopedDiffs = false;
-  }
-}
-
-function ensureSafeLoadWorkspaceDiff(): void {
-  if (loadDiffGuardInstalled) {
-    return;
-  }
-  loadDiffGuardInstalled = true;
-  useAppStore.subscribe(() => {
-    sanitizeScopedDiffsStore();
-  });
-  const rawLoad = useAppStore.getState().loadWorkspaceDiff;
-  useAppStore.setState({
-    loadWorkspaceDiff: async (workspaceId, opts) => {
-      try {
-        const diff = await rawLoad(workspaceId, opts);
-        if (isValidScopedDiff(diff)) {
-          return diff;
-        }
-        throw new InvalidScopedDiffError('实时增量对比返回了无效数据格式，请重试。', diff);
-      } catch (err) {
-        sanitizeScopedDiffsStore();
-        const isEmptyStubObject =
-          err instanceof InvalidScopedDiffError &&
-          typeof err.rawPayload === 'object' &&
-          err.rawPayload !== null &&
-          !Array.isArray(err.rawPayload) &&
-          Object.keys(err.rawPayload).length === 0;
-        if (isEmptyStubObject) {
-          const legacy = resolveLegacyPlanDiff(workspaceId);
-          if (legacy !== undefined) {
-            const appState = useAppStore.getState();
-            const scope = opts?.scope ?? appState.activeDiffScope;
-            const channelKey = opts?.channelId ?? '';
-            const wsKind = appState.workspaces.find((w) => w.id === workspaceId)?.kind ?? 'git';
-            const converted = planDiffToScopedDiff(workspaceId, wsKind, scope, legacy);
-            useAppStore.setState((state) => ({
-              scopedDiffsByKey: {
-                ...state.scopedDiffsByKey,
-                [makeScopedDiffKey(workspaceId, scope, channelKey)]: converted,
-              },
-              scopedDiffStatOnlyByKey: {
-                ...state.scopedDiffStatOnlyByKey,
-                [makeScopedDiffKey(workspaceId, scope, channelKey)]: false,
-              },
-            }));
-            return converted;
-          }
-        }
-        throw err;
-      }
-    },
-  });
-}
-
-ensureSafeLoadWorkspaceDiff();
-
-function basenameOf(filePath: string): string {
-  const clean = filePath.replace(/\\/g, '/').replace(/\/+$/, '');
-  const idx = clean.lastIndexOf('/');
-  return idx >= 0 ? clean.slice(idx + 1) : clean;
-}
-
-// M0 P0（07 §7）：计划作用域 diff 走 /api/plans/:id/diff（plan-store.loadPlanDiff），
-// 解析成 ScopedDiffResponse 后写入 all_plan 作用域键。返回 cleaned 表示工作树已回收。
-async function loadPlanDiffIntoStore(
-  workspaceId: string,
-  workspaceKind: 'git' | 'folder' | 'virtual',
-  planId: string,
-  scopedKey: string,
-): Promise<'loaded' | 'cleaned'> {
-  const planDiff = await usePlanStore.getState().loadPlanDiff(planId);
-  if (planDiff === null) {
-    return 'cleaned';
-  }
-  if (!PlanDiffResponseSchema.safeParse(planDiff).success) {
-    throw new Error('计划对比返回了无效数据格式，请重试。');
-  }
-  const converted = planDiffToScopedDiff(workspaceId, workspaceKind, 'all_plan', planDiff);
-  useAppStore.setState((state) => ({
-    scopedDiffsByKey: { ...state.scopedDiffsByKey, [scopedKey]: converted },
-    scopedDiffStatOnlyByKey: { ...state.scopedDiffStatOnlyByKey, [scopedKey]: false },
-  }));
-  return 'loaded';
 }
 
 function cleanedPlanNotice(status: string | undefined): string {
@@ -401,23 +66,30 @@ function cleanedPlanNotice(status: string | undefined): string {
 }
 
 export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement {
-  ensureSafeLoadWorkspaceDiff();
-
   const diffPaneCollapsed = useAppStore((s) => s.diffPaneCollapsed);
+  const splitActivePane = useAppStore((s) => s.splitActivePane);
+  const isNarrowViewport = useIsNarrowViewport();
+  const isWorkbenchVisible = !diffPaneCollapsed || (isNarrowViewport && splitActivePane === 'diff');
   const diffPaneWidth = useAppStore((s) => s.diffPaneWidth);
   const focusedDiffFilePath = useAppStore((s) => s.focusedDiffFilePath);
   const workspaces = useAppStore((s) => s.workspaces);
   const selectedWorkspaceId = useAppStore((s) => s.selectedWorkspaceId);
   const activeDiffScope = useAppStore((s) => s.activeDiffScope);
+  const activeDiffSnapshotId = useAppStore((s) => s.activeDiffSnapshotId);
   const scopedDiffsByKey = useAppStore((s) => s.scopedDiffsByKey);
+  const scopedDiffFullByKey = useAppStore((s) => s.scopedDiffFullByKey);
   const scopedDiffStatOnlyByKey = useAppStore((s) => s.scopedDiffStatOnlyByKey);
+  const worktreesByWorkspace = useAppStore((s) => s.worktreesByWorkspace);
   const diffViewMode = useAppStore((s) => s.diffViewMode);
 
   const setDiffPaneWidth = useAppStore((s) => s.setDiffPaneWidth);
   const setDiffPaneCollapsed = useAppStore((s) => s.setDiffPaneCollapsed);
   const setActiveDiffScope = useAppStore((s) => s.setActiveDiffScope);
+  const setActiveDiffSnapshotId = useAppStore((s) => s.setActiveDiffSnapshotId);
   const setDiffViewMode = useAppStore((s) => s.setDiffViewMode);
   const loadWorkspaceDiff = useAppStore((s) => s.loadWorkspaceDiff);
+  const loadWorkspaceWorktrees = useAppStore((s) => s.loadWorkspaceWorktrees);
+  const restoreWorktreeSnapshot = useAppStore((s) => s.restoreWorktreeSnapshot);
   const revertDiff = useAppStore((s) => s.revertDiff);
   const undoDiff = useAppStore((s) => s.undoDiff);
   const applyWorkspace = useAppStore((s) => s.applyWorkspace);
@@ -433,10 +105,18 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
   const planDetailsById = usePlanStore((s) => s.planDetailsById);
   const selectedPlanId = usePlanStore((s) => s.selectedPlanId);
   const selectedSubtaskId = usePlanStore((s) => s.selectedSubtaskId);
+  const selectSubtask = usePlanStore((s) => s.selectSubtask);
   const planDiffsByKey = usePlanStore((s) => s.planDiffsByKey);
   const mutatingPlan = usePlanStore((s) => s.mutatingPlan);
   const pauseSubtask = usePlanStore((s) => s.pauseSubtask);
   const continueSubtask = usePlanStore((s) => s.continueSubtask);
+  const loadPlanDiff = usePlanStore((s) => s.loadPlanDiff);
+  const loadSubtaskDiff = usePlanStore((s) => s.loadSubtaskDiff);
+
+  const reviewOpen = useReviewStore((s) => s.open);
+  const reviewPlanId = useReviewStore((s) => s.planId);
+  const reviewChannelId = useReviewStore((s) => s.channelId);
+  const reviewDiff = useReviewStore((s) => s.diff);
 
   const channelWbMap = useWorkbenchStore((s) => s.channels);
   const explorerOpen = useWorkbenchStore((s) => s.explorerOpen);
@@ -463,10 +143,21 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
   const [applying, setApplying] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   const [pendingMarkKey, setPendingMarkKey] = useState<string | null>(null);
+  const [restoreTargetSnapshot, setRestoreTargetSnapshot] = useState<WorktreeSnapshot | null>(null);
+  const [restoringSnapshot, setRestoringSnapshot] = useState(false);
+  const [restoreSnapshotError, setRestoreSnapshotError] = useState<string | null>(null);
   const [loadingDiff, setLoadingDiff] = useState(false);
   const [diffError, setDiffError] = useState<string | null>(null);
   const [planDiffNotice, setPlanDiffNotice] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const [subtaskDiffState, setSubtaskDiffState] = useState<{
+    readonly subtaskId: string | null;
+    readonly diff: ScopedDiffResponse | null;
+    readonly loading: boolean;
+    readonly error: string | null;
+  }>({ subtaskId: null, diff: null, loading: false, error: null });
   const userScopeChoiceRef = useRef<Record<string, DiffScope>>({});
+  const diffReqTokenRef = useRef(0);
 
   const [draggingOuter, setDraggingOuter] = useState(false);
   const [draggingInner, setDraggingInner] = useState(false);
@@ -474,7 +165,7 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
   const activeTabBtnRef = useRef<HTMLButtonElement | null>(null);
   const prevCompactExplorerRef = useRef<boolean | null>(null);
 
-  // On viewports <= 1279px, default explorer to collapsed overlay drawer (Section 2.2)
+  // On viewports <= 1279px, ensure explorer stays collapsed when crossing breakpoint
   useEffect(() => {
     if (
       typeof globalThis.window === 'undefined' ||
@@ -526,6 +217,10 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
     () => channelWb.tabs.find((t) => t.id === channelWb.activeTabId) ?? channelWb.tabs[0] ?? null,
     [channelWb.tabs, channelWb.activeTabId],
   );
+  const disambiguatedTabLabels = useMemo(
+    () => disambiguateFileTabLabels(channelWb.tabs),
+    [channelWb.tabs],
+  );
 
   // Scroll newly selected tab into view inside horizontal tablist
   useEffect(() => {
@@ -540,16 +235,20 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
   const channelOwnedPlan =
     activeChannel !== null && activeChannel.type === 'planner'
       ? (() => {
-          // 复核 P2（二轮）：与 CenterEditorialStream 一致取「最后一个」计划，避免多计划频道
-          // 侧栏选 plan1、stream 加载 plan2 导致 detail 永不到达。
           const owned = workspacePlans.filter((p) => p.plannerChannelId === activeChannel.id);
           return owned[owned.length - 1] ?? null;
         })()
       : null;
+  const reviewMatchesChannel =
+    reviewOpen &&
+    reviewPlanId !== null &&
+    (reviewChannelId === null || activeChannel === null || reviewChannelId === activeChannel.id);
   const effectivePlanId =
     activeChannel !== null && activeChannel.type === 'planner'
-      ? (activeChannel.activePlanId ?? channelOwnedPlan?.id ?? null)
-      : null;
+      ? (activeChannel.activePlanId ?? channelOwnedPlan?.id ?? (reviewMatchesChannel ? reviewPlanId : null))
+      : reviewMatchesChannel
+        ? reviewPlanId
+        : null;
   const activeDetail = effectivePlanId !== null ? planDetailsById[effectivePlanId] : undefined;
   const activePlan =
     effectivePlanId !== null
@@ -558,31 +257,23 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
         channelOwnedPlan)
       : null;
 
-  const legacyPlanId = effectivePlanId ?? selectedPlanId ?? workspacePlans[0]?.id ?? null;
-  const planDiffKey =
-    legacyPlanId !== null
-      ? selectedSubtaskId !== null
-        ? `${legacyPlanId}:${selectedSubtaskId}`
-        : legacyPlanId
-      : null;
-  const legacyPlanDiff =
-    planDiffKey !== null && isValidPlanDiff(planDiffsByKey[planDiffKey])
-      ? planDiffsByKey[planDiffKey]
-      : undefined;
-
-  // M0：存在活跃计划时默认作用域 = 计划总计；用户显式选过的频道切回时恢复其选择（复核 N1）。
   const hasChannelPlan =
     effectivePlanId !== null && activePlan !== null && activePlan.status !== 'cancelled';
+
+  // Restore per-channel default/explicit scope when switching channels
   useEffect(() => {
     if (selectedChannelId === null) {
       return;
     }
+    if (usePlanStore.getState().selectedSubtaskId !== null) {
+      return;
+    }
     const choice = userScopeChoiceRef.current[selectedChannelId];
     const desired = choice ?? resolveDefaultDiffScope(hasChannelPlan);
-    if (activeDiffScope !== desired) {
+    if (useAppStore.getState().activeDiffScope !== desired) {
       setActiveDiffScope(desired);
     }
-  }, [selectedChannelId, hasChannelPlan, activeDiffScope, setActiveDiffScope]);
+  }, [selectedChannelId, hasChannelPlan, setActiveDiffScope]);
 
   const effectiveScope: DiffScope =
     activeDiffScope === 'last_turn'
@@ -590,67 +281,214 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
       : activeDiffScope === 'all_plan' && hasChannelPlan
         ? 'all_plan'
         : 'working_tree';
+
+  const workspaceSnapshots = useMemo(() => {
+    if (selectedWorkspaceId === null || selectedWorkspace?.kind !== 'git') {
+      return [];
+    }
+    return worktreesByWorkspace[selectedWorkspaceId]?.snapshots ?? [];
+  }, [selectedWorkspaceId, selectedWorkspace?.kind, worktreesByWorkspace]);
+
+  const effectiveSnapshotId =
+    !hasChannelPlan &&
+    activeDiffSnapshotId !== null &&
+    workspaceSnapshots.some((s) => s.id === activeDiffSnapshotId)
+      ? activeDiffSnapshotId
+      : null;
+
+  const scopedKeyExtra = useMemo(() => {
+    if (effectiveScope === 'all_plan' && effectivePlanId !== null) {
+      return { planId: effectivePlanId };
+    }
+    if (effectiveSnapshotId !== null) {
+      return { snapshotId: effectiveSnapshotId };
+    }
+    return undefined;
+  }, [effectiveScope, effectivePlanId, effectiveSnapshotId]);
+
   const scopedKey =
     selectedWorkspaceId !== null
-      ? makeScopedDiffKey(selectedWorkspaceId, effectiveScope, selectedChannelId ?? '')
+      ? makeScopedDiffKey(selectedWorkspaceId, effectiveScope, selectedChannelId ?? '', scopedKeyExtra)
       : null;
   const workingTreeKey =
     selectedWorkspaceId !== null
       ? makeScopedDiffKey(selectedWorkspaceId, 'working_tree', selectedChannelId ?? '')
       : null;
 
-  const currentScopedDiff = scopedKey !== null ? scopedDiffsByKey[scopedKey] : undefined;
-  const workingTreeDiff = workingTreeKey !== null ? scopedDiffsByKey[workingTreeKey] : undefined;
-  const isCurrentDiffStatOnly =
-    scopedKey !== null ? scopedDiffStatOnlyByKey[scopedKey] === true : false;
+  // Read ONLY full diff entries (never treat statOnly summary as full diff hunks)
+  const resolveFullScopedDiff = (key: string | null): ScopedDiffResponse | undefined => {
+    if (key === null) return undefined;
+    const full = scopedDiffFullByKey[key];
+    if (isValidScopedDiffPayload(full)) {
+      return full;
+    }
+    const compat = scopedDiffsByKey[key];
+    if (scopedDiffStatOnlyByKey[key] !== true && isValidScopedDiffPayload(compat)) {
+      return compat;
+    }
+    return undefined;
+  };
 
-  // Hydrate legacy plan diff if needed
+  const currentScopedDiff = resolveFullScopedDiff(scopedKey);
+  const workingTreeDiff =
+    resolveFullScopedDiff(workingTreeKey) ??
+    (workingTreeKey !== null && isValidScopedDiffPayload(scopedDiffsByKey[workingTreeKey])
+      ? scopedDiffsByKey[workingTreeKey]
+      : undefined);
+
+  const focusedSubtask = useMemo(() => {
+    if (selectedSubtaskId === null) {
+      return null;
+    }
+    return activeDetail?.subtasks.find((s) => s.id === selectedSubtaskId) ?? null;
+  }, [activeDetail?.subtasks, selectedSubtaskId]);
+
+  const activeSubtaskDiffId =
+    selectedSubtaskId !== null &&
+    effectivePlanId !== null &&
+    effectiveScope === 'all_plan' &&
+    (activeDetail === undefined || focusedSubtask !== null)
+      ? selectedSubtaskId
+      : null;
+
+  const focusedSubtaskTitleRef = useRef<string | null>(null);
+  focusedSubtaskTitleRef.current = focusedSubtask?.title ?? null;
+
+  const legacyPlanId = effectivePlanId ?? selectedPlanId ?? workspacePlans[0]?.id ?? null;
+  const legacyPlanDiffKey =
+    legacyPlanId !== null
+      ? selectedSubtaskId !== null
+        ? `${legacyPlanId}:${selectedSubtaskId}`
+        : legacyPlanId
+      : null;
+  const legacyFallbackPlanDiff =
+    legacyPlanDiffKey !== null && isValidPlanDiffPayload(planDiffsByKey[legacyPlanDiffKey])
+      ? planDiffsByKey[legacyPlanDiffKey]
+      : legacyPlanId !== null && isValidPlanDiffPayload(planDiffsByKey[legacyPlanId])
+        ? planDiffsByKey[legacyPlanId]
+        : undefined;
+
+  // Load target subtask diff whenever a subtask filter is active
   useEffect(() => {
     if (
+      !isWorkbenchVisible ||
       selectedWorkspaceId === null ||
-      scopedKey === null ||
-      isValidScopedDiff(currentScopedDiff) ||
-      legacyPlanDiff === undefined
+      selectedWorkspace?.kind === 'virtual' ||
+      activeSubtaskDiffId === null
     ) {
       return;
     }
-    const hydrated = planDiffToScopedDiff(
-      selectedWorkspaceId,
-      selectedWorkspace?.kind ?? 'git',
-      effectiveScope,
-      legacyPlanDiff,
-    );
-    useAppStore.setState((state) => ({
-      scopedDiffsByKey: {
-        ...state.scopedDiffsByKey,
-        [scopedKey]: hydrated,
-      },
-      scopedDiffStatOnlyByKey: {
-        ...state.scopedDiffStatOnlyByKey,
-        [scopedKey]: false,
-      },
-    }));
+    let cancelled = false;
+    const targetSubtaskId = activeSubtaskDiffId;
+    const targetWsId = selectedWorkspaceId;
+    const targetWsKind = selectedWorkspace?.kind ?? 'git';
+    setSubtaskDiffState({
+      subtaskId: targetSubtaskId,
+      diff: null,
+      loading: true,
+      error: null,
+    });
+    void loadSubtaskDiff(targetSubtaskId)
+      .then((subtaskPlanDiff) => {
+        if (cancelled) {
+          return;
+        }
+        if (!isValidPlanDiffPayload(subtaskPlanDiff)) {
+          setSubtaskDiffState({
+            subtaskId: targetSubtaskId,
+            diff: null,
+            loading: false,
+            error: '子任务变更返回了无效数据格式，请重试或返回计划总计。',
+          });
+          return;
+        }
+        const subtaskLabel = focusedSubtaskTitleRef.current ?? targetSubtaskId;
+        const converted = adaptPlanDiffToScopedDiff(
+          targetWsId,
+          targetWsKind,
+          'all_plan',
+          subtaskPlanDiff,
+          {
+            scopeLabel: `子任务 · ${subtaskLabel}`,
+            targetBranch: activePlan?.targetBranch ?? selectedWorkspace?.defaultBranch ?? 'main',
+          },
+        );
+        setSubtaskDiffState({
+          subtaskId: targetSubtaskId,
+          diff: converted,
+          loading: false,
+          error: null,
+        });
+      })
+      .catch((err) => {
+        if (cancelled) {
+          return;
+        }
+        const msg =
+          err instanceof Error && err.message.trim().length > 0
+            ? err.message
+            : '无法加载该子任务的代码变更。';
+        const subtaskLabel = focusedSubtaskTitleRef.current ?? targetSubtaskId;
+        setSubtaskDiffState({
+          subtaskId: targetSubtaskId,
+          diff: null,
+          loading: false,
+          error: `无法加载子任务「${subtaskLabel}」的变更：${msg}`,
+        });
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [
+    isWorkbenchVisible,
     selectedWorkspaceId,
     selectedWorkspace?.kind,
-    scopedKey,
-    effectiveScope,
-    currentScopedDiff,
-    legacyPlanDiff,
+    selectedWorkspace?.defaultBranch,
+    activePlan?.targetBranch,
+    activeSubtaskDiffId,
+    loadSubtaskDiff,
+    reloadNonce,
   ]);
 
+  const effectiveScopedDiff =
+    activeSubtaskDiffId !== null
+      ? subtaskDiffState.subtaskId === activeSubtaskDiffId
+        ? (subtaskDiffState.diff ?? undefined)
+        : undefined
+      : currentScopedDiff ??
+        (effectiveScope === 'all_plan' &&
+        effectivePlanId !== null &&
+        reviewPlanId === effectivePlanId &&
+        reviewDiff !== null
+          ? reviewDiff
+          : undefined);
+  const effectiveLoadingDiff =
+    activeSubtaskDiffId !== null
+      ? subtaskDiffState.subtaskId === activeSubtaskDiffId
+        ? subtaskDiffState.loading
+        : true
+      : loadingDiff;
+  const effectiveDiffError =
+    activeSubtaskDiffId !== null
+      ? subtaskDiffState.subtaskId === activeSubtaskDiffId
+        ? subtaskDiffState.error
+        : null
+      : diffError;
+
   const needsFullDiffHunks =
-    !diffPaneCollapsed &&
+    isWorkbenchVisible &&
     (activeTab === null ||
       activeTab.kind === 'all_changes' ||
       (activeTab.kind === 'file' && activeTab.mode === 'diff'));
 
-  // Load full diff (statOnly: false) whenever workbench is open & showing diff, or upgrading from statOnly
+  // Load full diff (statOnly: false) for workspace / last_turn / plan / snapshot scopes.
+  // Concurrent identical reads deduplicate via diff-adapter; late responses from previous scopes are discarded.
   useEffect(() => {
     if (
-      diffPaneCollapsed ||
+      !isWorkbenchVisible ||
       selectedWorkspaceId === null ||
-      selectedWorkspace?.kind === 'virtual'
+      selectedWorkspace?.kind === 'virtual' ||
+      activeSubtaskDiffId !== null
     ) {
       return;
     }
@@ -658,64 +496,116 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
       return;
     }
     let cancelled = false;
+    const reqToken = ++diffReqTokenRef.current;
+    const targetWsId = selectedWorkspaceId;
+    const targetWsKind = selectedWorkspace?.kind ?? 'git';
+    const targetKey = scopedKey;
+    const targetPlanId = effectivePlanId;
+    const targetScope = effectiveScope;
+    const targetChannelId = selectedChannelId;
+    const targetSnapshotId = effectiveSnapshotId;
+
     setDiffError(null);
+    setPlanDiffNotice(null);
     setLoadingDiff(true);
-    if (effectiveScope === 'all_plan' && effectivePlanId !== null && scopedKey !== null) {
-      // M0 P0：计划总计 → /api/plans/:id/diff；失败显示错误态+重试，绝不显示「暂无文件变更」。
-      void loadPlanDiffIntoStore(
-        selectedWorkspaceId,
-        selectedWorkspace?.kind ?? 'git',
-        effectivePlanId,
-        scopedKey,
-      )
-        .then((outcome) => {
-          if (cancelled) {
+
+    if (targetScope === 'all_plan' && targetPlanId !== null && targetKey !== null) {
+      void loadPlanDiff(targetPlanId)
+        .then((planDiff) => {
+          if (cancelled || diffReqTokenRef.current !== reqToken) {
             return;
           }
-          setPlanDiffNotice(outcome === 'cleaned' ? cleanedPlanNotice(activePlan?.status) : null);
+          if (planDiff === null) {
+            setPlanDiffNotice(cleanedPlanNotice(activePlan?.status));
+            return;
+          }
+          if (!isValidPlanDiffPayload(planDiff)) {
+            setDiffError('计划对比返回了无效数据格式，请重试。');
+            return;
+          }
+          const converted = adaptPlanDiffToScopedDiff(
+            targetWsId,
+            targetWsKind,
+            'all_plan',
+            planDiff,
+            {
+              scopeLabel: '计划总计',
+              targetPath: activePlan?.integrationWorktreePath ?? selectedWorkspace?.repoPath ?? null,
+              targetBranch: activePlan?.targetBranch ?? selectedWorkspace?.defaultBranch ?? 'main',
+            },
+          );
+          const legacyPlanKey = makeScopedDiffKey(targetWsId, 'all_plan', targetChannelId ?? '');
+          useAppStore.setState((state) => ({
+            scopedDiffFullByKey: {
+              ...state.scopedDiffFullByKey,
+              [targetKey]: converted,
+              [legacyPlanKey]: converted,
+            },
+            scopedDiffsByKey: {
+              ...state.scopedDiffsByKey,
+              [targetKey]: converted,
+              [legacyPlanKey]: converted,
+            },
+            scopedDiffStatOnlyByKey: {
+              ...state.scopedDiffStatOnlyByKey,
+              [targetKey]: false,
+              [legacyPlanKey]: false,
+            },
+          }));
+          setPlanDiffNotice(null);
         })
         .catch((err) => {
-          if (!cancelled) {
+          if (!cancelled && diffReqTokenRef.current === reqToken) {
             setDiffError(err instanceof Error ? err.message : '无法加载计划代码变更。');
           }
         })
         .finally(() => {
-          if (!cancelled) {
+          if (!cancelled && diffReqTokenRef.current === reqToken) {
             setLoadingDiff(false);
           }
         });
     } else {
-      setPlanDiffNotice(null);
-      void loadWorkspaceDiff(selectedWorkspaceId, {
-        scope: effectiveScope,
-        ...(selectedChannelId !== null ? { channelId: selectedChannelId } : {}),
+      void loadWorkspaceDiff(targetWsId, {
+        scope: targetScope,
+        ...(targetChannelId !== null ? { channelId: targetChannelId } : {}),
+        ...(targetSnapshotId !== null ? { snapshotId: targetSnapshotId } : {}),
         statOnly: false,
+        ...(legacyFallbackPlanDiff !== undefined ? { legacyFallbackPlanDiff } : {}),
       })
         .catch((err) => {
-          if (!cancelled) {
+          if (!cancelled && diffReqTokenRef.current === reqToken) {
             setDiffError(err instanceof Error ? err.message : '无法加载实时代码变更。');
           }
         })
         .finally(() => {
-          if (!cancelled) {
+          if (!cancelled && diffReqTokenRef.current === reqToken) {
             setLoadingDiff(false);
           }
         });
     }
+
     return () => {
       cancelled = true;
     };
   }, [
-    diffPaneCollapsed,
+    isWorkbenchVisible,
     selectedWorkspaceId,
     selectedWorkspace?.kind,
+    selectedWorkspace?.repoPath,
+    selectedWorkspace?.defaultBranch,
     selectedChannelId,
     effectiveScope,
     effectivePlanId,
+    effectiveSnapshotId,
+    activeSubtaskDiffId,
     activePlan?.status,
+    activePlan?.integrationWorktreePath,
+    activePlan?.targetBranch,
+    scopedKey,
     needsFullDiffHunks,
-    isCurrentDiffStatOnly,
+    loadPlanDiff,
     loadWorkspaceDiff,
+    reloadNonce,
   ]);
 
   const isWorktreeChannel = useMemo(() => {
@@ -736,10 +626,12 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
     return false;
   }, [selectedWorkspace?.kind, activeChannel?.isolationMode, activePlan]);
 
-  const files = currentScopedDiff?.files ?? [];
+  const files = effectiveScopedDiff?.files ?? [];
   const workingTreeFiles =
-    effectiveScope === 'all_plan' ? files : (workingTreeDiff?.files ?? files);
-  const effectiveRoot = currentScopedDiff?.targetPath ?? selectedWorkspace?.repoPath ?? null;
+    effectiveScope === 'all_plan' || effectiveSnapshotId !== null
+      ? files
+      : (workingTreeDiff?.files ?? files);
+  const effectiveRoot = effectiveScopedDiff?.targetPath ?? selectedWorkspace?.repoPath ?? null;
 
   // Session files for Quick Open & virtual workspace external files list & backtick chip knownFiles
   const { recentFiles, externalSessionFiles, knownFiles, knownTopLevelDirs } = useMemo(() => {
@@ -823,8 +715,6 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
     liveStreamsByRunId,
   ]);
 
-  // M0 合入 gate（计划状态道）：与显示作用域解耦——只要频道有活跃计划，
-  // 任何作用域下都按真实计划状态把关（复核 F1：防止切作用域绕过 gate）。
   const planMergeGate = hasChannelPlan
     ? resolvePlanMergeGate(activePlan?.status ?? null, files.length)
     : null;
@@ -836,12 +726,16 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
         : null;
   const canMergeWorktree =
     isWorktreeChannel &&
+    !hasChannelPlan &&
+    effectiveSnapshotId === null &&
     !applying &&
     !discarding &&
     !mutatingPlan &&
-    (planMergeGate !== null ? planMergeGate.canMerge : workingTreeFiles.length > 0);
+    workingTreeFiles.length > 0;
   const canDiscardWorktree =
     isWorktreeChannel &&
+    !hasChannelPlan &&
+    effectiveSnapshotId === null &&
     activeChannel !== null &&
     !applying &&
     !discarding &&
@@ -866,6 +760,31 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
     setDraggingOuter(false);
   }
 
+  function handleOuterKeyDown(event: ReactKeyboardEvent<HTMLDivElement>): void {
+    const step = event.shiftKey ? 48 : 16;
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      setHasCustomWidth(true);
+      setDiffPaneWidth(diffPaneWidth + step);
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      setHasCustomWidth(true);
+      setDiffPaneWidth(diffPaneWidth - step);
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      setHasCustomWidth(true);
+      setDiffPaneWidth(340);
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      setHasCustomWidth(true);
+      setDiffPaneWidth(680);
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      setHasCustomWidth(false);
+      setDiffPaneWidth(460);
+    }
+  }
+
   function handleInnerPointerDown(event: ReactPointerEvent<HTMLDivElement>): void {
     setDraggingInner(true);
     event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -883,13 +802,44 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
     setDraggingInner(false);
   }
 
+  function handleInnerKeyDown(event: ReactKeyboardEvent<HTMLDivElement>): void {
+    const step = event.shiftKey ? 40 : 16;
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      setExplorerWidth(explorerWidth + step);
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      setExplorerWidth(explorerWidth - step);
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      setExplorerWidth(244);
+    }
+  }
+
   function handleCollapseWorkbench(): void {
+    const app = useAppStore.getState();
+    const closingNarrowDiff = isNarrowViewportNow() || app.splitActivePane === 'diff';
+    if (useReviewStore.getState().open) {
+      useReviewStore.getState().closeReview();
+    }
     setWorkbenchMaximized(false);
     setQuickOpenPopoverOpen(false);
     if (selectedChannelId !== null) {
       setChannelOpen(selectedChannelId, false);
     }
     setDiffPaneCollapsed(true);
+    if (closingNarrowDiff) {
+      app.setSplitActivePane('stream');
+      restoreFocusToVisibleTarget(
+        null,
+        '#center-header #split-pane-switch button:last-child, #center-header #split-pane-switch button, #center-header #btn-toggle-sidebar',
+      );
+    } else {
+      restoreFocusToVisibleTarget(
+        null,
+        '#center-header #btn-toggle-diff, #center-header #btn-toggle-workbench, #center-header #btn-toggle-sidebar',
+      );
+    }
   }
 
   async function handleMergeWorktree(): Promise<void> {
@@ -944,48 +894,37 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
   }
 
   function handleRetryLoadDiff(): void {
-    if (selectedWorkspaceId === null || selectedWorkspace?.kind === 'virtual' || loadingDiff) {
+    if (selectedWorkspaceId === null || selectedWorkspace?.kind === 'virtual') {
       return;
     }
-    setDiffError(null);
-    setLoadingDiff(true);
-    if (effectiveScope === 'all_plan' && effectivePlanId !== null && scopedKey !== null) {
-      void loadPlanDiffIntoStore(
-        selectedWorkspaceId,
-        selectedWorkspace?.kind ?? 'git',
-        effectivePlanId,
-        scopedKey,
-      )
-        .then((outcome) => {
-          setPlanDiffNotice(outcome === 'cleaned' ? cleanedPlanNotice(activePlan?.status) : null);
-        })
-        .catch((err) => {
-          setDiffError(err instanceof Error ? err.message : '无法加载计划代码变更。');
-        })
-        .finally(() => {
-          setLoadingDiff(false);
-        });
-      return;
-    }
-    void loadWorkspaceDiff(selectedWorkspaceId, {
-      scope: effectiveScope,
-      ...(selectedChannelId !== null ? { channelId: selectedChannelId } : {}),
-      statOnly: false,
-    })
-      .catch((err) => {
-        setDiffError(err instanceof Error ? err.message : '无法加载实时代码变更。');
-      })
-      .finally(() => {
-        setLoadingDiff(false);
-      });
+    setReloadNonce((n) => n + 1);
   }
 
-  async function handleRevert(filePath: string): Promise<void> {
-    if (selectedWorkspaceId === null) {
+  async function handleRevert(filePath: string, hunkKey: string = '__file__'): Promise<void> {
+    if (
+      selectedWorkspaceId === null ||
+      selectedWorkspace?.kind === 'virtual' ||
+      pendingMarkKey !== null ||
+      effectiveSnapshotId !== null ||
+      (hasChannelPlan && effectiveScope === 'all_plan')
+    ) {
       return;
     }
-    const key = `${filePath}:__file__`;
+    const trimmedKey = hunkKey.trim();
+    if (trimmedKey.length === 0) {
+      return;
+    }
     const targetEntry = files.find((f) => f.filePath === filePath);
+    if (
+      trimmedKey !== '__file__' &&
+      (targetEntry === undefined ||
+        targetEntry.isBinary ||
+        targetEntry.skippedReason !== null ||
+        !targetEntry.hunks.some((h) => h.hunkKey === trimmedKey))
+    ) {
+      return;
+    }
+    const key = `${filePath}:${trimmedKey}`;
     const rawExpectedSha = (targetEntry as { readonly diskSha256?: string | null } | undefined)
       ?.diskSha256;
     const expectedSha =
@@ -997,15 +936,21 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
       await revertDiff(selectedWorkspaceId, {
         diffScope: effectiveScope,
         filePath,
-        hunkKey: '__file__',
+        hunkKey: trimmedKey,
         ...(expectedSha !== undefined ? { expectedSha } : {}),
         ...(selectedChannelId !== null ? { channelId: selectedChannelId } : {}),
         ...(effectivePlanId !== null ? { planId: effectivePlanId } : {}),
       });
-      if (selectedChannelId !== null) {
+      if (trimmedKey === '__file__' && selectedChannelId !== null) {
         void reconcileTabsAfterWorktreeDiscard(selectedChannelId, selectedWorkspaceId);
+      } else {
+        useWorkbenchStore.getState().bumpRefreshNonce();
       }
-      pushNotification('info', `已${vocab.revertLabel}`, filePath);
+      pushNotification(
+        'info',
+        trimmedKey === '__file__' ? `已${vocab.revertLabel}` : `已${vocab.revertLabel}变更块`,
+        filePath,
+      );
     } catch (err) {
       const isRevertConflict =
         err instanceof ApiClientError && (err.code === 'REVERT_CONFLICT' || err.status === 409);
@@ -1031,23 +976,37 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
     }
   }
 
-  async function handleUndo(filePath: string): Promise<void> {
-    if (selectedWorkspaceId === null) {
+  async function handleUndo(filePath: string, hunkKey: string = '__file__'): Promise<void> {
+    if (
+      selectedWorkspaceId === null ||
+      selectedWorkspace?.kind === 'virtual' ||
+      pendingMarkKey !== null ||
+      effectiveSnapshotId !== null ||
+      (hasChannelPlan && effectiveScope === 'all_plan')
+    ) {
       return;
     }
-    const key = `${filePath}:__file__`;
+    const trimmedKey = hunkKey.trim();
+    if (trimmedKey.length === 0) {
+      return;
+    }
+    const key = `${filePath}:${trimmedKey}`;
     setPendingMarkKey(key);
     setDiffError(null);
     try {
       await undoDiff(selectedWorkspaceId, {
         diffScope: effectiveScope,
         filePath,
-        hunkKey: '__file__',
+        hunkKey: trimmedKey,
         ...(selectedChannelId !== null ? { channelId: selectedChannelId } : {}),
         ...(effectivePlanId !== null ? { planId: effectivePlanId } : {}),
       });
       useWorkbenchStore.getState().bumpRefreshNonce();
-      pushNotification('info', '已撤销还原', filePath);
+      pushNotification(
+        'info',
+        trimmedKey === '__file__' ? '已撤销还原' : '已撤销块级还原',
+        filePath,
+      );
     } catch (err) {
       const msg = err instanceof Error ? err.message : '撤销还原失败。';
       setDiffError(msg);
@@ -1057,10 +1016,52 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
     }
   }
 
-  const totalAdd = currentScopedDiff?.totalAdditions ?? 0;
-  const totalDel = currentScopedDiff?.totalDeletions ?? 0;
+  async function handleConfirmRestoreSnapshot(): Promise<void> {
+    if (selectedWorkspaceId === null || restoreTargetSnapshot === null || restoringSnapshot) {
+      return;
+    }
+    const snap = restoreTargetSnapshot;
+    setRestoringSnapshot(true);
+    setRestoreSnapshotError(null);
+    try {
+      await restoreWorktreeSnapshot(selectedWorkspaceId, snap.id);
+      setRestoreTargetSnapshot(null);
+      setActiveDiffSnapshotId(null);
+      await Promise.all([
+        loadWorkspaceWorktrees(selectedWorkspaceId).catch(() => {}),
+        loadWorkspaceDiff(selectedWorkspaceId, {
+          scope: 'working_tree',
+          ...(selectedChannelId !== null ? { channelId: selectedChannelId } : {}),
+          statOnly: false,
+        }).catch(() => {}),
+      ]);
+      useWorkbenchStore.getState().bumpRefreshNonce();
+      pushNotification(
+        'success',
+        '已恢复工作树快照',
+        `已将工作树恢复至快照 ${snap.branchName ?? snap.id}，差异与文件树已刷新。`,
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '恢复工作树快照失败，请重试。';
+      setRestoreSnapshotError(msg);
+      pushNotification('error', '恢复快照失败', msg);
+    } finally {
+      setRestoringSnapshot(false);
+    }
+  }
+
+  const totalAdd = effectiveScopedDiff?.totalAdditions ?? 0;
+  const totalDel = effectiveScopedDiff?.totalDeletions ?? 0;
   const activeFilePath =
     activeTab !== null && activeTab.kind === 'file' ? activeTab.path : null;
+
+  const scopeTabMeta = formatScopeTabTitle({
+    scope: effectiveScope,
+    totalAdditions: totalAdd,
+    totalDeletions: totalDel,
+    subtaskTitle: activeSubtaskDiffId !== null ? (focusedSubtask?.title ?? activeSubtaskDiffId) : null,
+    snapshotId: effectiveSnapshotId,
+  });
 
   // Show empty Quick Open only when user explicitly opened workbench with 0 tabs on a clean channel
   const forceEmptyQuickOpen = channelWb.open && channelWb.tabs.length === 0;
@@ -1072,11 +1073,19 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
         className={`pane-resizer${diffPaneCollapsed || workbenchMaximized ? ' is-hidden' : ''}${draggingOuter ? ' is-dragging' : ''}`}
         role="separator"
         aria-orientation="vertical"
-        aria-label="拖拽调整右侧文件工作台宽度"
-        tabIndex={0}
+        aria-label="拖拽或方向键调整右侧文件工作台宽度"
+        aria-valuemin={340}
+        aria-valuemax={680}
+        aria-valuenow={diffPaneWidth}
+        tabIndex={diffPaneCollapsed || workbenchMaximized ? -1 : 0}
         onPointerDown={handleOuterPointerDown}
         onPointerMove={handleOuterPointerMove}
         onPointerUp={handleOuterPointerUp}
+        onDoubleClick={() => {
+          setHasCustomWidth(false);
+          setDiffPaneWidth(460);
+        }}
+        onKeyDown={handleOuterKeyDown}
       />
 
       <aside
@@ -1092,7 +1101,7 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
         }
         aria-label="右侧文件与代码审阅工作台"
       >
-        {/* Independent Workbench Topbar (Section 2.1) */}
+        {/* Independent Workbench Topbar */}
         <div className="wb-topbar">
           <div className="wb-tabs-strip">
             <div className="wb-tablist" role="tablist" aria-label="已打开的工作台标签">
@@ -1101,8 +1110,9 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
                 const isPreview = tab.kind === 'file' && !tab.pinned;
                 const label =
                   tab.kind === 'all_changes'
-                    ? `全部更改 (+${totalAdd} -${totalDel})`
-                    : basenameOf(tab.displayPath);
+                    ? scopeTabMeta.label
+                    : (disambiguatedTabLabels.get(tab.id) ?? tab.displayPath);
+                const tooltip = tab.kind === 'all_changes' ? scopeTabMeta.title : tab.displayPath;
                 return (
                   <div
                     key={tab.id}
@@ -1114,7 +1124,8 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
                       role="tab"
                       aria-selected={isSelected}
                       className="wb-tab-btn"
-                      title={tab.kind === 'all_changes' ? '全部更改汇总' : tab.displayPath}
+                      title={tooltip}
+                      data-tab-path={tab.kind === 'file' ? tab.path : undefined}
                       onClick={() => activateTab(channelKey, tab.id)}
                       onDoubleClick={() => {
                         if (tab.kind === 'file' && !tab.pinned) {
@@ -1194,31 +1205,40 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
 
           <div className="wb-window-controls">
             <button
+              id="btn-wb-toggle-explorer"
+              type="button"
+              className={`wb-explorer-toggle-btn${explorerOpen ? ' is-active' : ''}`}
+              title={explorerOpen ? '收起文件树侧栏' : '按需展开文件树侧栏'}
+              aria-label={explorerOpen ? '收起文件树侧栏' : '展开文件树侧栏'}
+              aria-pressed={explorerOpen}
+              onClick={() => setExplorerOpen(!explorerOpen)}
+            >
+              <PanelRight size={14} strokeWidth={1.6} />
+              {workingTreeFiles.length > 0 ? (
+                <span className="wb-explorer-count mono">{workingTreeFiles.length}</span>
+              ) : null}
+            </button>
+
+            <button
               id="btn-wb-maximize"
               type="button"
               className={`wb-icon-btn${workbenchMaximized ? ' is-active' : ''}`}
               title={workbenchMaximized ? '还原查看器 (Esc)' : '最大化查看器'}
               aria-label={workbenchMaximized ? '还原查看器' : '最大化查看器'}
               aria-pressed={workbenchMaximized}
-              onClick={() => setWorkbenchMaximized(!workbenchMaximized)}
+              onClick={() => {
+                if (workbenchMaximized && useReviewStore.getState().open) {
+                  useReviewStore.getState().closeReview();
+                } else {
+                  setWorkbenchMaximized(!workbenchMaximized);
+                }
+              }}
             >
               {workbenchMaximized ? (
                 <Minimize2 size={14} strokeWidth={1.6} />
               ) : (
                 <Maximize2 size={14} strokeWidth={1.6} />
               )}
-            </button>
-
-            <button
-              id="btn-wb-toggle-explorer"
-              type="button"
-              className={`wb-icon-btn${explorerOpen ? ' is-active' : ''}`}
-              title={explorerOpen ? '收起文件树侧栏' : '展开文件树侧栏'}
-              aria-label={explorerOpen ? '收起文件树侧栏' : '展开文件树侧栏'}
-              aria-pressed={explorerOpen}
-              onClick={() => setExplorerOpen(!explorerOpen)}
-            >
-              <PanelRight size={14} strokeWidth={1.6} />
             </button>
 
             <button
@@ -1234,7 +1254,7 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
           </div>
         </div>
 
-        {/* Dual-Column Body: Main Viewer + Subordinate File Explorer Sidebar */}
+        {/* Dual-Column Body: Main Viewer + On-Demand File Explorer Sidebar */}
         <div className="wb-body">
           <div className="wb-viewer-col">
             {activeChannel?.type === 'group' ? (
@@ -1249,14 +1269,20 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
               recentFiles={recentFiles}
               knownFiles={knownFiles}
               knownTopLevelDirs={knownTopLevelDirs}
-              scopedDiff={currentScopedDiff}
+              scopedDiff={effectiveScopedDiff}
               activeDiffScope={effectiveScope}
+              activeSubtaskId={activeSubtaskDiffId}
+              activeSubtaskTitle={focusedSubtask?.title ?? null}
+              activeSnapshotId={effectiveSnapshotId}
+              worktreeSnapshots={workspaceSnapshots}
               diffViewMode={diffViewMode}
               focusedDiffFilePath={focusedDiffFilePath}
-              loadingDiff={loadingDiff}
-              diffError={diffError}
+              loadingDiff={effectiveLoadingDiff}
+              diffError={effectiveDiffError}
               hasActivePlan={hasChannelPlan}
-              planDiffNotice={planDiffNotice ?? planLifecycleNotice}
+              planDiffNotice={
+                activeSubtaskDiffId !== null ? null : (planDiffNotice ?? planLifecycleNotice)
+              }
               mergeGateReason={planMergeGate?.reason ?? null}
               onOpenSystemLog={() => useSystemLogStore.getState().openDock()}
               pendingMarkKey={pendingMarkKey}
@@ -1269,18 +1295,52 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
               discardingWorktree={discarding}
               mutatingPlan={mutatingPlan}
               onChangeDiffScope={(nextScope) => {
+                if (selectedSubtaskId !== null) {
+                  selectSubtask(null);
+                }
                 if (selectedChannelId !== null) {
                   userScopeChoiceRef.current[selectedChannelId] = nextScope;
                 }
                 setActiveDiffScope(nextScope);
               }}
+              onSelectSubtaskFilter={(subtaskId) => {
+                if (subtaskId !== null && effectiveScope !== 'all_plan') {
+                  setActiveDiffScope('all_plan');
+                }
+                selectSubtask(subtaskId);
+              }}
+              onSelectSnapshot={(snapId) => {
+                setActiveDiffSnapshotId(snapId);
+              }}
+              onRequestRestoreSnapshot={(snap) => {
+                setRestoreSnapshotError(null);
+                setRestoreTargetSnapshot(snap);
+              }}
+              onOpenDiffFile={(fp) => {
+                openFileTab({
+                  channelId: channelKey,
+                  workspaceId: selectedWorkspaceId ?? undefined,
+                  ...(activeSubtaskDiffId !== null ? { subtaskId: activeSubtaskDiffId } : {}),
+                  path: fp,
+                  intent: 'diff',
+                  source: 'quick_open',
+                  pin: true,
+                  effectiveRoot,
+                });
+              }}
               onChangeDiffViewMode={(nextMode) => setDiffViewMode(nextMode)}
               onRetryLoadDiff={handleRetryLoadDiff}
               onRevertFile={(fp) => {
-                void handleRevert(fp);
+                void handleRevert(fp, '__file__');
               }}
               onUndoFile={(fp) => {
-                void handleUndo(fp);
+                void handleUndo(fp, '__file__');
+              }}
+              onRevertHunk={(fp, hunkKey) => {
+                void handleRevert(fp, hunkKey);
+              }}
+              onUndoHunk={(fp, hunkKey) => {
+                void handleUndo(fp, hunkKey);
               }}
               onMergeWorktree={() => {
                 void handleMergeWorktree();
@@ -1289,10 +1349,10 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
                 void handleDiscardWorktree();
               }}
               onPauseSubtask={(subId) => {
-                void pauseSubtask(subId);
+                void pauseSubtask(subId).catch(() => {});
               }}
               onContinueSubtask={(subId) => {
-                void continueSubtask(subId);
+                void continueSubtask(subId).catch(() => {});
               }}
               onOpenFilePath={(rawPath, source) => {
                 openFileTab({
@@ -1322,11 +1382,16 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
                 className={`wb-inner-resizer${draggingInner ? ' is-dragging' : ''}`}
                 role="separator"
                 aria-orientation="vertical"
-                aria-label="拖拽调整文件树侧栏宽度"
+                aria-label="拖拽或方向键调整文件树侧栏宽度"
+                aria-valuemin={190}
+                aria-valuemax={400}
+                aria-valuenow={explorerWidth}
                 tabIndex={0}
                 onPointerDown={handleInnerPointerDown}
                 onPointerMove={handleInnerPointerMove}
                 onPointerUp={handleInnerPointerUp}
+                onDoubleClick={() => setExplorerWidth(244)}
+                onKeyDown={handleInnerKeyDown}
               />
               <FileExplorerSidebar
                 workspaceId={selectedWorkspaceId}
@@ -1336,18 +1401,13 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
                 activeTabId={activeTab?.id ?? null}
                 activeFilePath={activeFilePath}
                 externalSessionFiles={externalSessionFiles}
-                isWorktreeChannel={isWorktreeChannel}
-                hasActivePlan={hasChannelPlan}
-                canMergeWorktree={canMergeWorktree}
-                canDiscardWorktree={canDiscardWorktree}
-                applyingWorktree={applying}
-                discardingWorktree={discarding}
                 width={explorerWidth}
                 onOpenAllChanges={() => openAllChangesTab(channelKey)}
                 onSelectChangedFile={(fp, isDoubleClick, isDeleted) => {
                   openFileTab({
                     channelId: channelKey,
                     workspaceId: selectedWorkspaceId ?? undefined,
+                    ...(activeSubtaskDiffId !== null ? { subtaskId: activeSubtaskDiffId } : {}),
                     path: fp,
                     intent: 'diff',
                     source: 'tree',
@@ -1367,17 +1427,28 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
                     effectiveRoot,
                   });
                 }}
-                onMergeWorktree={() => {
-                  void handleMergeWorktree();
-                }}
-                onDiscardWorktree={() => {
-                  void handleDiscardWorktree();
-                }}
               />
             </>
           ) : null}
         </div>
       </aside>
+
+      <SnapshotRestoreDialog
+        open={restoreTargetSnapshot !== null}
+        restoring={restoringSnapshot}
+        workspace={selectedWorkspace}
+        snapshot={restoreTargetSnapshot}
+        error={restoreSnapshotError}
+        onClose={() => {
+          if (!restoringSnapshot) {
+            setRestoreTargetSnapshot(null);
+            setRestoreSnapshotError(null);
+          }
+        }}
+        onConfirm={() => {
+          void handleConfirmRestoreSnapshot();
+        }}
+      />
     </>
   );
 }

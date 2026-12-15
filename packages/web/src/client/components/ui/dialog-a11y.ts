@@ -1,4 +1,4 @@
-import { type RefObject, useEffect } from 'react';
+import { type RefObject, useEffect, useRef } from 'react';
 
 const FOCUSABLE_SELECTOR = [
   'a[href]',
@@ -9,31 +9,270 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(', ');
 
-function getFocusableElements(container: HTMLElement): HTMLElement[] {
-  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-    (el) => !el.hasAttribute('disabled') && el.getAttribute('aria-hidden') !== 'true',
+export type OverlayLayerKind = 'dialog' | 'command' | 'popover' | 'select';
+
+export interface OverlayLayerOptions {
+  readonly kind: OverlayLayerKind;
+  readonly getRootElement: () => HTMLElement | null;
+  readonly getStackElement?: () => HTMLElement | null;
+  readonly baseZIndex?: number;
+}
+
+export interface OverlayLayerHandle {
+  readonly id: number;
+  readonly document: Document;
+  isTopmost(): boolean;
+  dispose(): void;
+}
+
+interface OverlayLayerRecord {
+  readonly id: number;
+  readonly doc: Document;
+  readonly kind: OverlayLayerKind;
+  readonly getRootElement: () => HTMLElement | null;
+  readonly getStackElement: () => HTMLElement | null;
+  readonly baseZIndex: number;
+  appliedZIndex: boolean;
+  previousInlineZIndex: string;
+}
+
+const documentStacks = new WeakMap<Document, OverlayLayerRecord[]>();
+let nextOverlayLayerId = 1;
+
+export function isNodeLike(value: unknown): value is Node {
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    'nodeType' in value &&
+    typeof (value as Node).nodeType === 'number'
   );
+}
+
+export function isHtmlElementLike(value: unknown): value is HTMLElement {
+  return (
+    isNodeLike(value) &&
+    value.nodeType === 1 &&
+    typeof (value as HTMLElement).focus === 'function'
+  );
+}
+
+export function isElementFocusable(el: HTMLElement | null): el is HTMLElement {
+  if (el === null || !el.isConnected) {
+    return false;
+  }
+  if (el.hasAttribute('disabled') || el.getAttribute('aria-hidden') === 'true') {
+    return false;
+  }
+  if (typeof el.closest === 'function' && el.closest('[aria-hidden="true"], [inert]') !== null) {
+    return false;
+  }
+  return typeof el.focus === 'function';
+}
+
+export function getFocusableElements(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (el) => isElementFocusable(el),
+  );
+}
+
+function getStackForDocument(doc: Document): OverlayLayerRecord[] {
+  let stack = documentStacks.get(doc);
+  if (stack === undefined) {
+    stack = [];
+    documentStacks.set(doc, stack);
+  }
+  return stack;
+}
+
+function pruneDisconnectedLayers(doc: Document): OverlayLayerRecord[] {
+  const stack = documentStacks.get(doc);
+  if (stack === undefined || stack.length === 0) {
+    return [];
+  }
+  for (let i = stack.length - 1; i >= 0; i -= 1) {
+    const rec = stack[i]!;
+    const rootEl = rec.getRootElement();
+    if (rootEl !== null && !rootEl.isConnected) {
+      stack.splice(i, 1);
+    }
+  }
+  if (stack.length === 0) {
+    documentStacks.delete(doc);
+  }
+  return stack;
+}
+
+function syncLayerZIndices(doc: Document): void {
+  const stack = pruneDisconnectedLayers(doc);
+  let runningZ = 0;
+
+  for (let i = 0; i < stack.length; i += 1) {
+    const rec = stack[i]!;
+    const stackEl = rec.getStackElement() ?? rec.getRootElement();
+    const naturalZ = rec.baseZIndex;
+
+    if (stackEl === null) {
+      runningZ = Math.max(runningZ, naturalZ);
+      continue;
+    }
+
+    if (i === 0 || naturalZ > runningZ) {
+      if (rec.appliedZIndex) {
+        stackEl.style.zIndex = rec.previousInlineZIndex;
+        rec.appliedZIndex = false;
+      }
+      runningZ = Math.max(runningZ, naturalZ);
+    } else {
+      const promotedZ = runningZ + 1;
+      if (!rec.appliedZIndex) {
+        rec.previousInlineZIndex = stackEl.style.zIndex;
+        rec.appliedZIndex = true;
+      }
+      stackEl.style.zIndex = String(promotedZ);
+      runningZ = promotedZ;
+    }
+  }
+}
+
+export function registerOverlayLayer(
+  doc: Document,
+  options: OverlayLayerOptions,
+): OverlayLayerHandle {
+  const stack = getStackForDocument(doc);
+  const record: OverlayLayerRecord = {
+    id: nextOverlayLayerId++,
+    doc,
+    kind: options.kind,
+    getRootElement: options.getRootElement,
+    getStackElement: options.getStackElement ?? options.getRootElement,
+    baseZIndex: options.baseZIndex ?? 50,
+    appliedZIndex: false,
+    previousInlineZIndex: '',
+  };
+
+  stack.push(record);
+  syncLayerZIndices(doc);
+
+  let disposed = false;
+
+  return {
+    id: record.id,
+    document: doc,
+    isTopmost(): boolean {
+      if (disposed) {
+        return false;
+      }
+      const live = pruneDisconnectedLayers(doc);
+      return live.length > 0 && live[live.length - 1]?.id === record.id;
+    },
+    dispose(): void {
+      if (disposed) {
+        return;
+      }
+      disposed = true;
+      const stackEl = record.getStackElement() ?? record.getRootElement();
+      if (record.appliedZIndex && stackEl !== null) {
+        stackEl.style.zIndex = record.previousInlineZIndex;
+        record.appliedZIndex = false;
+      }
+      const current = documentStacks.get(doc);
+      if (current !== undefined) {
+        const idx = current.findIndex((item) => item.id === record.id);
+        if (idx >= 0) {
+          current.splice(idx, 1);
+        }
+        if (current.length === 0) {
+          documentStacks.delete(doc);
+        } else {
+          syncLayerZIndices(doc);
+        }
+      }
+    },
+  };
+}
+
+export function restoreFocusAfterOverlayClose(
+  doc: Document,
+  closingRootEl: HTMLElement | null,
+  previouslyFocused: HTMLElement | null,
+): void {
+  const currentActive = doc.activeElement;
+  const lostOrInside =
+    currentActive === null ||
+    currentActive === doc.body ||
+    currentActive === doc.documentElement ||
+    (closingRootEl !== null && closingRootEl.contains(currentActive));
+
+  if (!lostOrInside) {
+    return;
+  }
+
+  if (isElementFocusable(previouslyFocused)) {
+    previouslyFocused.focus();
+    return;
+  }
+
+  // Fallback to the newly topmost remaining overlay layer if the prior element disappeared
+  const live = pruneDisconnectedLayers(doc);
+  const nextTop = live[live.length - 1];
+  const nextRoot = nextTop?.getRootElement() ?? null;
+  if (nextRoot !== null) {
+    const focusables = getFocusableElements(nextRoot);
+    const fallbackTarget = focusables[0] ?? (isElementFocusable(nextRoot) ? nextRoot : null);
+    fallbackTarget?.focus();
+  }
+}
+
+function resolveDialogStackElement(dialogEl: HTMLElement | null): HTMLElement | null {
+  if (dialogEl === null) {
+    return null;
+  }
+  const parent = dialogEl.parentElement;
+  if (
+    parent !== null &&
+    (parent.classList.contains('modal-backdrop') || parent.classList.contains('drawer-backdrop'))
+  ) {
+    return parent;
+  }
+  return dialogEl;
+}
+
+function resolveDialogBaseZIndex(dialogEl: HTMLElement | null): number {
+  const stackEl = resolveDialogStackElement(dialogEl);
+  if (stackEl?.classList.contains('drawer-backdrop')) {
+    return 60;
+  }
+  return 50;
 }
 
 /**
  * Provides Escape-to-close, focus trapping (Tab / Shift+Tab cycling), initial focus placement,
- * and focus restoration to the previously focused trigger element when a Modal or Drawer closes.
+ * open-order overlay stacking, and focus restoration when a Modal or Drawer closes.
  */
 export function useDialogAccessibility(
   open: boolean,
   containerRef: RefObject<HTMLElement | null>,
   onClose: () => void,
 ): void {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
     if (!open || typeof globalThis.document === 'undefined') {
       return;
     }
 
-    const doc = globalThis.document;
-    const previouslyFocused =
-      doc.activeElement instanceof globalThis.HTMLElement ? doc.activeElement : null;
-
     const container = containerRef.current;
+    const doc = container?.ownerDocument ?? globalThis.document;
+    const previouslyFocused = isHtmlElementLike(doc.activeElement) ? doc.activeElement : null;
+
+    const layer = registerOverlayLayer(doc, {
+      kind: 'dialog',
+      getRootElement: () => containerRef.current,
+      getStackElement: () => resolveDialogStackElement(containerRef.current),
+      baseZIndex: resolveDialogBaseZIndex(container),
+    });
+
     if (container !== null) {
       const focusables = getFocusableElements(container);
       const initialTarget = focusables[0] ?? container;
@@ -43,22 +282,21 @@ export function useDialogAccessibility(
     }
 
     const onKeyDown = (event: KeyboardEvent): void => {
-      const dialogEl = containerRef.current;
-      if (dialogEl === null) {
+      if (event.isComposing || event.keyCode === 229) {
         return;
       }
-
-      // Only handle keyboard events for the topmost open modal/drawer.
-      const allModals = Array.from(doc.querySelectorAll<HTMLElement>('[aria-modal="true"]'));
-      const topmost = allModals[allModals.length - 1];
-      if (topmost !== undefined && topmost !== dialogEl) {
+      if (!layer.isTopmost()) {
+        return;
+      }
+      const dialogEl = containerRef.current;
+      if (dialogEl === null) {
         return;
       }
 
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
-        onClose();
+        onCloseRef.current();
         return;
       }
 
@@ -74,14 +312,15 @@ export function useDialogAccessibility(
         const first = focusables[0]!;
         const last = focusables[focusables.length - 1]!;
         const active = doc.activeElement;
+        const insideAllowedScope = active !== null && dialogEl.contains(active);
 
         if (event.shiftKey) {
-          if (active === first || !dialogEl.contains(active)) {
+          if (active === first || !insideAllowedScope) {
             event.preventDefault();
             last.focus();
           }
         } else {
-          if (active === last || !dialogEl.contains(active)) {
+          if (active === last || !insideAllowedScope) {
             event.preventDefault();
             first.focus();
           }
@@ -92,13 +331,8 @@ export function useDialogAccessibility(
     doc.addEventListener('keydown', onKeyDown);
     return () => {
       doc.removeEventListener('keydown', onKeyDown);
-      if (
-        previouslyFocused !== null &&
-        previouslyFocused.isConnected &&
-        typeof previouslyFocused.focus === 'function'
-      ) {
-        previouslyFocused.focus();
-      }
+      layer.dispose();
+      restoreFocusAfterOverlayClose(doc, container, previouslyFocused);
     };
-  }, [open, containerRef, onClose]);
+  }, [open, containerRef]);
 }

@@ -3,7 +3,6 @@ import {
   type Workspace,
 } from '@agent-delegate/shared';
 import {
-  ArrowLeft,
   BookOpen,
   Check,
   ChevronDown,
@@ -11,29 +10,33 @@ import {
   Folder,
   FolderGit2,
   GitBranch,
-  Inbox,
   MessageSquare,
+  MoreHorizontal,
+  PanelLeftClose,
   Pencil,
   Pin,
   Plus,
   Search,
   Settings,
-  SlidersHorizontal,
-  Terminal,
   Trash2,
   Users,
   X,
 } from 'lucide-react';
 import { type FormEvent, type ReactElement, useEffect, useMemo, useState } from 'react';
+import {
+  isNarrowViewportNow,
+  restoreFocusToVisibleTarget,
+  useIsNarrowViewport,
+} from '../../hooks/useStudioNavigation.js';
 import { useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { useInboxStore } from '../../stores/inbox-store.js';
 import { resolveDefaultPlannerConfig } from '../../stores/channel-actions.js';
 import { usePaletteStore } from '../../stores/palette-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
-import type { SettingsSection } from '../../stores/types.js';
-import { getEngineAvailability } from '../../lib/engine-availability.js';
-import { Badge, Button, Modal } from '../ui/index.js';
+import { rememberNavigationOrigin } from '../../stores/ui-actions.js';
+import { formatModShortcut } from '../../lib/platform.js';
+import { Button, Modal } from '../ui/index.js';
 import { PresenceMark } from '../ui/PresenceMark.js';
 
 export interface LeftSidebarProps {
@@ -88,27 +91,21 @@ function subtaskStatusText(status: string): string {
 
 export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
   const activeView = useAppStore((s) => s.activeView);
-  const settingsSection = useAppStore((s) => s.settingsSection);
   const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed);
   const mobileDrawerOpen = useAppStore((s) => s.mobileDrawerOpen);
   const workspaces = useAppStore((s) => s.workspaces);
   const initialDataLoaded = useAppStore((s) => s.initialDataLoaded);
   const selectedWorkspaceId = useAppStore((s) => s.selectedWorkspaceId);
   const rosterAgents = useAppStore((s) => s.rosterAgents);
-  const doctorReport = useAppStore((s) => s.doctorReport);
-  const driversModels = useAppStore((s) => s.driversModels);
-  const runtimeStatus = useAppStore((s) => s.runtimeStatus);
 
   const setActiveView = useAppStore((s) => s.setActiveView);
   const openSettings = useAppStore((s) => s.openSettings);
-  const exitSettings = useAppStore((s) => s.exitSettings);
-  const loadDriversModels = useAppStore((s) => s.loadDriversModels);
+  const requestGuardedAction = useAppStore((s) => s.requestGuardedAction);
+  const setSidebarCollapsed = useAppStore((s) => s.setSidebarCollapsed);
   const setMobileDrawerOpen = useAppStore((s) => s.setMobileDrawerOpen);
   const setWorkspaceImportOpen = useAppStore((s) => s.setWorkspaceImportOpen);
   const selectWorkspace = useAppStore((s) => s.selectWorkspace);
   const toggleChannelPin = useAppStore((s) => s.toggleChannelPin);
-  const setDiffPaneCollapsed = useAppStore((s) => s.setDiffPaneCollapsed);
-  const setSplitActivePane = useAppStore((s) => s.setSplitActivePane);
   const pushNotification = useAppStore((s) => s.pushNotification);
 
   const channelsByWorkspace = useChatStore((s) => s.channelsByWorkspace);
@@ -127,6 +124,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
   const selectSubtask = usePlanStore((s) => s.selectSubtask);
 
   const inboxModel = useInboxStore((s) => s.model);
+  const inboxBrief = useInboxStore((s) => s.brief);
 
   const [collapsedWsIds, setCollapsedWsIds] = useState<ReadonlySet<string>>(() => new Set());
   const [renamingChannelId, setRenamingChannelId] = useState<string | null>(null);
@@ -134,6 +132,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
   const [confirmDeleteChannelId, setConfirmDeleteChannelId] = useState<string | null>(null);
   const [deletingChannelId, setDeletingChannelId] = useState<string | null>(null);
   const [openMenuWsId, setOpenMenuWsId] = useState<string | null>(null);
+  const [openRowActionsId, setOpenRowActionsId] = useState<string | null>(null);
   const [creatingInWsId, setCreatingInWsId] = useState<string | null>(null);
 
   // Minimal Group Chat checklist modal state
@@ -143,20 +142,45 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
   const [creatingGroup, setCreatingGroup] = useState(false);
 
   useEffect(() => {
-    if (openMenuWsId === null || typeof globalThis.window === 'undefined') {
+    if ((openMenuWsId === null && openRowActionsId === null) || typeof globalThis.window === 'undefined') {
       return;
     }
     const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.isComposing || event.keyCode === 229) {
+        return;
+      }
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
+        if (openRowActionsId !== null) {
+          const closedId = openRowActionsId;
+          setOpenRowActionsId(null);
+          const trigger = globalThis.document?.querySelector<HTMLElement>(
+            `[data-row-more-for="${closedId}"]`,
+          );
+          trigger?.focus();
+          return;
+        }
+        const closedWsId = openMenuWsId;
         setOpenMenuWsId(null);
+        if (closedWsId !== null) {
+          const trigger = globalThis.document?.querySelector<HTMLElement>(
+            `[data-ws-add-for="${closedWsId}"]`,
+          );
+          trigger?.focus();
+        }
       }
     };
     const onPointerDown = (event: PointerEvent): void => {
       const target = event.target as HTMLElement | null;
-      if (target?.closest('[role="menu"], .ws-hover-actions') === null) {
+      if (openMenuWsId !== null && target?.closest('[role="menu"], .ws-hover-actions') === null) {
         setOpenMenuWsId(null);
+      }
+      if (
+        openRowActionsId !== null &&
+        target?.closest('.thread-row-actions, .thread-more-btn') === null
+      ) {
+        setOpenRowActionsId(null);
       }
     };
     globalThis.window.addEventListener('keydown', onKeyDown, true);
@@ -165,7 +189,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
       globalThis.window.removeEventListener('keydown', onKeyDown, true);
       globalThis.window.removeEventListener('pointerdown', onPointerDown);
     };
-  }, [openMenuWsId]);
+  }, [openMenuWsId, openRowActionsId]);
 
   const enabledAgents = useMemo(() => rosterAgents.filter((a) => a.enabled), [rosterAgents]);
 
@@ -193,23 +217,6 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
     () => allChannels.filter((ch) => ch.pinned),
     [allChannels],
   );
-
-  const activeRuns = runtimeStatus?.activeRuns ?? 0;
-  const readyFromDoctor =
-    doctorReport !== null
-      ? (doctorReport.readyAdapterCount ??
-          doctorReport.adapters.filter((a) => a.installed && !a.error).length)
-      : null;
-  const readyFromModels =
-    driversModels && driversModels.engines.length > 0
-      ? driversModels.engines.filter((engine) => getEngineAvailability(engine).usable).length
-      : null;
-  const readyCount = readyFromModels ?? readyFromDoctor ?? 0;
-  const totalCount =
-    doctorReport?.totalAdapterCount ??
-    doctorReport?.adapters.length ??
-    driversModels?.engines.length ??
-    4;
 
   async function handleCreateDirectChannel(
     workspace: Workspace,
@@ -310,52 +317,63 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
   }
 
   function handleToggleWorkspace(workspaceId: string): void {
-    selectWorkspace(workspaceId);
-    setActiveView('workspaces');
-    setOpenMenuWsId(null);
-    setConfirmDeleteChannelId(null);
-    setRenamingChannelId(null);
+    requestGuardedAction(() => {
+      selectWorkspace(workspaceId);
+      setActiveView('workspaces');
+      setOpenMenuWsId(null);
+      setConfirmDeleteChannelId(null);
+      setRenamingChannelId(null);
 
-    setCollapsedWsIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(workspaceId)) {
-        next.delete(workspaceId);
-      } else {
-        next.add(workspaceId);
-      }
-      return next;
-    });
-
-    if (channelsByWorkspace[workspaceId] === undefined) {
-      void Promise.all([
-        loadWorkspaceChannels(workspaceId),
-        loadWorkspacePlans(workspaceId),
-      ]).catch((err) => {
-        pushNotification(
-          'warning',
-          '工作空间加载警告',
-          err instanceof Error ? err.message : '无法加载工作空间数据。',
-        );
+      setCollapsedWsIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(workspaceId)) {
+          next.delete(workspaceId);
+        } else {
+          next.add(workspaceId);
+        }
+        return next;
       });
-    }
+
+      if (channelsByWorkspace[workspaceId] === undefined) {
+        void Promise.all([
+          loadWorkspaceChannels(workspaceId),
+          loadWorkspacePlans(workspaceId),
+        ]).catch((err) => {
+          pushNotification(
+            'warning',
+            '工作空间加载警告',
+            err instanceof Error ? err.message : '无法加载工作空间数据。',
+          );
+        });
+      }
+    });
   }
 
   function handleSelectChannel(ch: Channel): void {
-    selectWorkspace(ch.workspaceId);
-    setActiveView('workspaces');
-    setMobileDrawerOpen(false);
-    setConfirmDeleteChannelId(null);
-    setOpenMenuWsId(null);
-    void selectChannel(ch.id).catch((err) => {
-      pushNotification(
-        'error',
-        '对话加载失败',
-        err instanceof Error ? err.message : '无法打开该对话。',
-      );
+    requestGuardedAction(() => {
+      const closingNarrowDrawer = isNarrowViewportNow() && mobileDrawerOpen;
+      selectWorkspace(ch.workspaceId);
+      setActiveView('workspaces');
+      setMobileDrawerOpen(false);
+      if (closingNarrowDrawer) {
+        restoreFocusToVisibleTarget(
+          null,
+          '#center-header #btn-toggle-sidebar, #stage-header #btn-toggle-sidebar, #composer-input',
+        );
+      }
+      setConfirmDeleteChannelId(null);
+      setOpenMenuWsId(null);
+      void selectChannel(ch.id).catch((err) => {
+        pushNotification(
+          'error',
+          '对话加载失败',
+          err instanceof Error ? err.message : '无法打开该对话。',
+        );
+      });
+      if (ch.type === 'planner' && ch.activePlanId !== null) {
+        void selectPlan(ch.activePlanId).catch(() => {});
+      }
     });
-    if (ch.type === 'planner' && ch.activePlanId !== null) {
-      void selectPlan(ch.activePlanId).catch(() => {});
-    }
   }
 
   async function handleSaveRename(ch: Channel): Promise<void> {
@@ -415,57 +433,8 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
     .filter(Boolean)
     .join(' ');
 
-  if (activeView === 'settings') {
-    const items: ReadonlyArray<{
-      readonly id: SettingsSection;
-      readonly label: string;
-      readonly Icon: typeof Terminal;
-    }> = [
-      { id: 'engines', label: '引擎管理', Icon: Terminal },
-      { id: 'roster', label: '智能体角色', Icon: Users },
-      { id: 'general', label: '通用', Icon: SlidersHorizontal },
-    ];
-
-    return (
-      <aside id="left-sidebar" className={sidebarClasses} aria-label="设置导航栏">
-        <div id="sidebar-top" className="sidebar-top">
-          <button
-            type="button"
-            className="sidebar-back-btn"
-            onClick={exitSettings}
-          >
-            <span className="sidebar-action-left">
-              <ArrowLeft size={14} strokeWidth={1.5} />
-              <span>返回工作区</span>
-            </span>
-            <kbd className="kbd">Esc</kbd>
-          </button>
-        </div>
-
-        <div id="sidebar-content" className="sidebar-scroll scroller">
-          <div className="settings-nav-group">
-            <div className="settings-nav-title">系统设置</div>
-            {items.map(({ id, label, Icon }) => (
-              <button
-                key={id}
-                type="button"
-                className={`settings-nav-item${settingsSection === id ? ' is-active' : ''}`}
-                data-settings-section={id}
-                onClick={() => openSettings(id)}
-              >
-                <Icon size={14} strokeWidth={1.5} />
-                <span>{label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div id="sidebar-footer" className="sidebar-footer">
-          <span className="muted text-xs">本地运行 · 零云端上传</span>
-        </div>
-      </aside>
-    );
-  }
+  const isNarrowViewport = useIsNarrowViewport();
+  const isSidebarHidden = isNarrowViewport ? !mobileDrawerOpen : sidebarCollapsed;
 
   const activeWs = workspaces.find((w) => w.id === selectedWorkspaceId) ?? workspaces[0] ?? null;
 
@@ -506,6 +475,8 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                   e.preventDefault();
                   void handleSaveRename(ch);
                 } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  e.stopPropagation();
                   setRenamingChannelId(null);
                 }
               }}
@@ -531,13 +502,17 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
           </div>
         ) : (
           <div
-            className={`thread-row${isPinnedSection ? ' thread-row--pinned' : ''}${isActive ? ' is-active' : ''}`}
+            className={`thread-row${isPinnedSection ? ' thread-row--pinned' : ''}${isActive ? ' is-active' : ''}${openRowActionsId === `${isPinnedSection ? 'pin-' : ''}${ch.id}` ? ' is-actions-open' : ''}`}
           >
             <button
               type="button"
               className="thread-item"
               title={ch.title}
-              onClick={() => handleSelectChannel(ch)}
+              aria-current={isActive ? 'page' : undefined}
+              onClick={() => {
+                setOpenRowActionsId(null);
+                handleSelectChannel(ch);
+              }}
             >
               <span className="thread-item-left">
                 {ch.type === 'group' ? (
@@ -557,6 +532,22 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
               </span>
             </button>
 
+            <button
+              type="button"
+              className="thread-more-btn"
+              data-row-more-for={`${isPinnedSection ? 'pin-' : ''}${ch.id}`}
+              aria-label={`更多操作 ${ch.title}`}
+              aria-expanded={openRowActionsId === `${isPinnedSection ? 'pin-' : ''}${ch.id}`}
+              title={`更多操作 ${ch.title}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                const rowKey = `${isPinnedSection ? 'pin-' : ''}${ch.id}`;
+                setOpenRowActionsId((prev) => (prev === rowKey ? null : rowKey));
+              }}
+            >
+              <MoreHorizontal size={14} strokeWidth={1.5} />
+            </button>
+
             <div className="thread-row-actions">
               <button
                 type="button"
@@ -564,6 +555,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                 title={ch.pinned ? '取消置顶' : '置顶对话'}
                 aria-label={ch.pinned ? `取消置顶 ${ch.title}` : `置顶 ${ch.title}`}
                 onClick={() => {
+                  setOpenRowActionsId(null);
                   void handleTogglePin(ch);
                 }}
               >
@@ -577,6 +569,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                     title="重命名对话"
                     aria-label={`重命名对话 ${ch.title}`}
                     onClick={() => {
+                      setOpenRowActionsId(null);
                       setConfirmDeleteChannelId(null);
                       setRenamingChannelId(ch.id);
                       setRenameDraft(ch.title);
@@ -590,6 +583,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                     title="删除对话"
                     aria-label={`删除对话 ${ch.title}`}
                     onClick={() => {
+                      setOpenRowActionsId(null);
                       setRenamingChannelId(null);
                       setConfirmDeleteChannelId(isConfirming ? null : ch.id);
                     }}
@@ -628,99 +622,109 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
             </div>
           </div>
         ) : null}
-
-        {!isPinnedSection &&
-        subtasks.length > 0 &&
-        isActive &&
-        planDetail?.plan.status !== 'cancelled' ? (
-          <div className="subagent-tree" aria-label="委派子角色状态">
-            {subtasks.map((sub) => {
-              const assignee =
-                sub.assigneeRosterId !== null ? rosterMap.get(sub.assigneeRosterId) : undefined;
-              const assigneeName =
-                assignee?.displayName ?? sub.ephemeralSpec?.displayName ?? '执行者';
-              const label = sub.title || assigneeName;
-              const focused = selectedSubtaskId === sub.id;
-
-              return (
-                <button
-                  key={sub.id}
-                  type="button"
-                  title={`${assigneeName} · ${sub.title}`}
-                  className={`subagent-node${focused ? ' is-focused' : ''}`}
-                  onClick={() => {
-                    if (ch.type === 'planner' && ch.activePlanId !== null) {
-                      void selectPlan(ch.activePlanId).catch(() => {});
-                    }
-                    selectSubtask(sub.id);
-                    setDiffPaneCollapsed(false);
-                    setSplitActivePane('diff');
-                  }}
-                >
-                  <span className="subagent-node-left">
-                    <span className="thread-title">{label}</span>
-                  </span>
-                  <span className="subagent-status">
-                    <span className={`status-dot ${subtaskDotClass(sub.status)}`} />
-                    <span>{subtaskStatusText(sub.status)}</span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        ) : null}
       </div>
     );
   }
 
   return (
-    <aside id="left-sidebar" className={sidebarClasses} aria-label="主导航与工作空间列表">
-      <div id="sidebar-top" className="sidebar-top">
-        {/* 07 §8.2 #19：侧栏常驻「新建对话」移除（入口在收件箱头部 / ⌘N / 命令面板）；
-            侧栏顶部改为 §2 信息架构里的「搜索 ⌘K」。 */}
+    <aside
+      id="left-sidebar"
+      className={sidebarClasses}
+      aria-label="主导航与工作空间列表"
+      aria-hidden={isSidebarHidden || undefined}
+      inert={isSidebarHidden ? true : undefined}
+    >
+      <div id="sidebar-top" className="sidebar-top sidebar-top--row">
+        {/* 07 §8.2 #19 / 契约 3.6：侧栏顶部「搜索 + 阻塞待办入口 + 收起侧栏」 */}
         <button
           type="button"
           id="btn-sidebar-search"
           className="sidebar-action-btn"
-          aria-label="搜索线程、文件、动作"
+          aria-label="搜索待办、线程、文件、动作"
           onClick={() => usePaletteStore.getState().openPalette()}
         >
           <span className="sidebar-action-left">
             <Search size={14} strokeWidth={1.5} />
             <span>搜索</span>
           </span>
-          <kbd className="kbd">⌘K</kbd>
+          <kbd className="kbd">{formatModShortcut('K')}</kbd>
+        </button>
+        {inboxModel.attentionCount > 0 ? (
+          <button
+            type="button"
+            id="btn-sidebar-attend"
+            className="sidebar-attend-pill"
+            data-testid="sidebar-attend-pill"
+            aria-label={`待你处理 ${inboxModel.attentionCount} 项，打开搜索面板`}
+            title={`查看待你处理的 ${inboxModel.attentionCount} 项阻塞待办`}
+            onClick={() => usePaletteStore.getState().openPalette()}
+          >
+            <span className="mark mark--attend" aria-hidden="true" />
+            <span>待处理</span>
+            <span className="mono">{inboxModel.attentionCount}</span>
+          </button>
+        ) : inboxModel.running.length > 0 || inboxModel.later.length > 0 || inboxBrief !== null ? (
+          <button
+            type="button"
+            id="btn-sidebar-activity"
+            className="sidebar-activity-pill"
+            data-testid="sidebar-activity-pill"
+            aria-label="打开后台运行与待办详情"
+            title={`后台运行 ${inboxModel.running.length} · 稍后查看 ${inboxModel.later.length} (${formatModShortcut('1')})`}
+            onClick={() => useInboxStore.getState().openTodoDrawer(null)}
+          >
+            {inboxModel.running.length > 0 ? (
+              <>
+                <PresenceMark state="run" />
+                <span>运行</span>
+                <span className="mono">{inboxModel.running.length}</span>
+              </>
+            ) : inboxBrief !== null ? (
+              <span>简报</span>
+            ) : (
+              <>
+                <span>稍后</span>
+                <span className="mono">{inboxModel.later.length}</span>
+              </>
+            )}
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className="btn btn--ghost btn--icon sidebar-collapse-btn"
+          aria-label="收起左侧导航栏"
+          title={`收起左侧导航栏 (${formatModShortcut('B')})`}
+          onClick={() => {
+            if (isNarrowViewportNow()) {
+              setMobileDrawerOpen(false);
+            } else {
+              setSidebarCollapsed(true);
+            }
+            restoreFocusToVisibleTarget(
+              null,
+              '#center-header #btn-toggle-sidebar, #stage-header #btn-toggle-sidebar',
+            );
+          }}
+        >
+          <PanelLeftClose size={14} strokeWidth={1.5} />
         </button>
       </div>
 
       <div id="sidebar-content" className="sidebar-scroll scroller">
         <button
           type="button"
-          id="sidebar-inbox"
-          className={`sidebar-nav-item${activeView === 'inbox' ? ' is-active' : ''}`}
-          aria-current={activeView === 'inbox' ? 'page' : undefined}
-          onClick={() => {
-            setActiveView('inbox');
-            setMobileDrawerOpen(false);
-          }}
-        >
-          <Inbox size={14} strokeWidth={1.5} className="shrink-0" />
-          <span>收件箱</span>
-          {inboxModel.attentionCount > 0 ? (
-            <span className="attend-count" data-testid="sidebar-attend-count">
-              {inboxModel.attentionCount}
-            </span>
-          ) : null}
-        </button>
-
-        <button
-          type="button"
           id="sidebar-assets"
           className={`sidebar-nav-item${activeView === 'assets' ? ' is-active' : ''}`}
           aria-current={activeView === 'assets' ? 'page' : undefined}
           onClick={() => {
-            setActiveView('assets');
-            setMobileDrawerOpen(false);
+            if (activeView === 'assets') {
+              setMobileDrawerOpen(false);
+              return;
+            }
+            requestGuardedAction(() => {
+              setActiveView('assets');
+              setMobileDrawerOpen(false);
+            });
           }}
         >
           <BookOpen size={14} strokeWidth={1.5} className="shrink-0" />
@@ -745,7 +749,11 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
             className="btn btn--ghost btn--sm"
             style={{ height: '26px', padding: '0 6px' }}
             title="零配置导入本地项目或目录"
-            onClick={() => setWorkspaceImportOpen(true)}
+            onClick={() => {
+              requestGuardedAction(() => {
+                setWorkspaceImportOpen(true);
+              });
+            }}
           >
             <Plus size={14} strokeWidth={1.5} />
             <span>导入</span>
@@ -793,6 +801,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                     <button
                       type="button"
                       className="ws-mini-btn ws-add-btn"
+                      data-ws-add-for={ws.id}
                       title={`新建 ${ws.name} 协作`}
                       aria-label={`新建 ${ws.name} 协作`}
                       aria-expanded={menuOpen}
@@ -820,7 +829,9 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                       className="pop-item"
                       role="menuitem"
                       onClick={() => {
-                        void handleCreateDirectChannel(ws, 'local');
+                        requestGuardedAction(() => {
+                          void handleCreateDirectChannel(ws, 'local');
+                        });
                       }}
                     >
                       <span className="row-sm">
@@ -834,7 +845,9 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                         className="pop-item"
                         role="menuitem"
                         onClick={() => {
-                          void handleCreateDirectChannel(ws, 'worktree');
+                          requestGuardedAction(() => {
+                            void handleCreateDirectChannel(ws, 'worktree');
+                          });
                         }}
                       >
                         <span className="row-sm">
@@ -847,7 +860,11 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                       type="button"
                       className="pop-item"
                       role="menuitem"
-                      onClick={() => openGroupChatModal(ws)}
+                      onClick={() => {
+                        requestGuardedAction(() => {
+                          openGroupChatModal(ws);
+                        });
+                      }}
                     >
                       <span className="row-sm">
                         <Users size={14} strokeWidth={1.5} />
@@ -868,32 +885,19 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
         <div className="sidebar-footer-left">
           <button
             type="button"
+            id="btn-sidebar-settings"
             className="sidebar-settings-trigger"
-            onClick={() => openSettings('engines')}
+            onClick={() => {
+              requestGuardedAction(() => {
+                rememberNavigationOrigin();
+                openSettings('engines');
+              });
+            }}
           >
             <Settings size={14} strokeWidth={1.5} />
             <span>设置</span>
           </button>
         </div>
-
-        <button
-          type="button"
-          className="sidebar-health-trigger"
-          title="查看引擎管理与就绪状态"
-          onClick={() => {
-            openSettings('engines');
-            if (driversModels === null) {
-              void loadDriversModels(false).catch(() => {});
-            }
-          }}
-        >
-          <span
-            className={`status-dot ${activeRuns > 0 ? 'status-dot--run status-dot--pulse' : readyCount > 0 ? 'status-dot--ok' : 'status-dot--err'}`}
-          />
-          <span>
-            {activeRuns > 0 ? `${activeRuns} 运行中` : `${readyCount}/${totalCount} 引擎可用`}
-          </span>
-        </button>
       </footer>
 
       <Modal
@@ -974,7 +978,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                         />
                         <span className="font-semibold truncate">{agent.displayName}</span>
                       </span>
-                      <Badge adapterId={agent.adapterId}>{agent.adapterId}</Badge>
+                      <span className="muted mono text-xs">{agent.adapterId}</span>
                     </label>
                   );
                 })}

@@ -36,6 +36,8 @@ export function MemoryRulesView(): ReactElement {
   const workspaceMemories = useAppStore((s) => s.workspaceMemories);
   const loadWorkspaceMemory = useAppStore((s) => s.loadWorkspaceMemory);
   const saveWorkspaceMemory = useAppStore((s) => s.saveWorkspaceMemory);
+  const setUnsavedDraftSource = useAppStore((s) => s.setUnsavedDraftSource);
+  const requestGuardedAction = useAppStore((s) => s.requestGuardedAction);
   const pushNotification = useAppStore((s) => s.pushNotification);
 
   const workspace: Workspace | null = useMemo(
@@ -53,6 +55,12 @@ export function MemoryRulesView(): ReactElement {
 
   const memory: WorkspaceMemory | null =
     workspace !== null ? (workspaceMemories[workspace.id] ?? null) : null;
+
+  useEffect(() => {
+    setEditingKey(null);
+    setDraft('');
+    setSavedKey(null);
+  }, [selectedWorkspaceId]);
 
   useEffect(() => {
     if (workspace === null) {
@@ -149,11 +157,37 @@ export function MemoryRulesView(): ReactElement {
     return list;
   }, [workspace, memory, rosterAgents, memos, saveWorkspaceMemory]);
 
-  const startEdit = useCallback((entry: DocEntry) => {
-    setEditingKey(entry.key);
-    setDraft(entry.content);
-    setSavedKey(null);
-  }, []);
+  const editingEntry = useMemo(
+    () => (editingKey !== null ? (entries.find((e) => e.key === editingKey) ?? null) : null),
+    [entries, editingKey],
+  );
+  const isMemoryDirty = editingEntry !== null && draft !== editingEntry.content;
+
+  useEffect(() => {
+    setUnsavedDraftSource(isMemoryDirty ? 'assets' : null);
+    return () => {
+      setUnsavedDraftSource(null);
+    };
+  }, [isMemoryDirty, setUnsavedDraftSource]);
+
+  const startEdit = useCallback(
+    (entry: DocEntry) => {
+      if (editingKey === entry.key) {
+        return;
+      }
+      const openDoc = (): void => {
+        setEditingKey(entry.key);
+        setDraft(entry.content);
+        setSavedKey(null);
+      };
+      if (isMemoryDirty) {
+        requestGuardedAction(openDoc);
+      } else {
+        openDoc();
+      }
+    },
+    [editingKey, isMemoryDirty, requestGuardedAction],
+  );
 
   const cancelEdit = useCallback(() => {
     setEditingKey(null);

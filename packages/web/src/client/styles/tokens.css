@@ -1,213 +1,52 @@
 /* ==========================================================================
-   Agent-Delegate v4 — Architectural Studio Design Tokens
-   Studio Daylight (#FFFFFF / #F8F9FA) & Carbon Studio (#09090B / #0E0E11)
-   Single Cobalt Accent (#2563EB / #3B82F6) · ClearType 17/15/14/13px Scale
+   agent-delegate — Step 1 Swiss Rational Minimalism Token Constitution
+   4-Level Opaque Luminance Elevation · 1px Low-Opacity Hairlines
+   Concentric Radius Ladder (4/6/8/10/12px) · 3-Tier Contrast · Tabular Nums
+   Single Dark / Light Mapping (Zero 5x Repetition · Zero #000000 vs #FFFFFF)
    ========================================================================== */
 
+/* Theme-invariant layout dimensions (bare :root specificity 0,1,0 so responsive
+   @media overrides in workbench.css apply identically in dark & light themes) */
 :root {
-  color-scheme: light dark;
   interpolate-size: allow-keywords;
-
-  /* Codex Light & Dark Neutrals (no pure black) */
-  --bg-canvas-light: #FFFFFF;
-  --bg-canvas-dark: #0D0D0D;
-  --bg-sidebar-light: #F9F9F9;
-  --bg-sidebar-dark: #141414;
-  --bg-subtle-light: #F3F4F6;
-  --bg-subtle-dark: #1E1E1E;
-  /* 画布（07 §3.1 中性阶）：卡片落在画布上，避免大片纯白 */
-  --bg-sunken-light: #F2F4F7;
-  --bg-sunken-dark: #090A0C;
-  --bg-hover-light: #EAEEF2;
-  --bg-hover-dark: #1D1D23;
-  --bg-active-light: #E5E9F0;
-  --bg-active-dark: #23232A;
-
-  --border-hairline-light: rgba(17, 24, 39, 0.09);
-  --border-hairline-dark: #232329;
-  --border-strong-light: rgba(17, 24, 39, 0.16);
-  --border-strong-dark: #34343D;
-
-  --text-primary-light: #111827;
-  --text-primary-dark: #F4F4F5;
-  --text-secondary-light: #4B5563;
-  --text-secondary-dark: #A1A1AA;
-  --text-muted-light: #6B7280;
-  --text-muted-dark: #8E8E95;
-
-  /* Inverted High-Contrast Primary CTA */
-  --action-primary-bg-light: #111827;
-  --action-primary-bg-dark: #F4F4F5;
-  --action-primary-fg-light: #FFFFFF;
-  --action-primary-fg-dark: #09090B;
-  --action-primary-hover-light: #1F2937;
-  --action-primary-hover-dark: #E4E4E7;
-
-  /* Single Disciplined Brand Accent: Architectural Cobalt + Soft Ice-Blue User Bubble */
-  --accent-light: #2563EB;
-  --accent-dark: #3B82F6;
-  --accent-soft-light: rgba(37, 99, 235, 0.08);
-  --accent-soft-dark: rgba(59, 130, 246, 0.15);
-  --accent-border-light: rgba(37, 99, 235, 0.26);
-  --accent-border-dark: rgba(59, 130, 246, 0.36);
-
-  --user-bubble-bg-light: #F4F4F5;
-  --user-bubble-bg-dark: #212121;
-  --user-bubble-fg-light: #111827;
-  --user-bubble-fg-dark: #F3F4F6;
-
-  --code-pill-bg-light: rgba(15, 23, 42, 0.06);
-  --code-pill-bg-dark: rgba(255, 255, 255, 0.09);
-
-  --link-file-light: #0969DA;
-  --link-file-dark: #58A6FF;
-  --link-file-hover-light: #0550AE;
-  --link-file-hover-dark: #79C0FF;
-  --link-file-soft-light: rgba(9, 105, 218, 0.08);
-  --link-file-soft-dark: rgba(88, 166, 255, 0.14);
-
-  /* Semantic Diff & 6px Micro-Status Dots */
-  --diff-add-bg-light: #ECFDF5;
-  --diff-add-bg-dark: #0D2818;
-  --diff-add-fg-light: #15803D;
-  --diff-add-fg-dark: #4ADE80;
-  --diff-del-bg-light: #FEF2F2;
-  --diff-del-bg-dark: #2D1215;
-  --diff-del-fg-light: #B91C1C;
-  --diff-del-fg-dark: #F87171;
-
-  --dot-ok-light: #15803D;
-  --dot-ok-dark: #4ADE80;
-  --dot-run-light: #2563EB;
-  --dot-run-dark: #60A5FA;
-  --dot-warn-light: #B45309;
-  --dot-warn-dark: #FBBF24;
-  --dot-err-light: #B91C1C;
-  --dot-err-dark: #F87171;
-
-  /* M1 「在场」语义色（07-FINAL-DESIGN §3.1 白名单）：只承担语义，不承担身份 */
-  --sig-verify-light: #2F6BFF;
-  --sig-verify-dark: #6E9BFF;
-  /* 按钮底色：白字实测 5.04:1（#2F6BFF 实测只有 4.499:1，不满足 ≥4.5 门禁；owner 裁决 1A） */
-  --sig-verify-solid: #2B63F2;
-  --sig-verify-soft-light: rgba(47, 107, 255, 0.1);
-  --sig-verify-soft-dark: rgba(110, 155, 255, 0.16);
-  --sig-attend-light: #C2610C;
-  --sig-attend-dark: #F0A34B;
-  --sig-attend-soft-light: rgba(194, 97, 12, 0.1);
-  --sig-attend-soft-dark: rgba(240, 163, 75, 0.16);
-  /* 「需要你」文字用派生值（owner 裁决 2A）：原 #C2610C 作文字只有 4.19:1（白底）/3.70:1（soft 底）；
-     #9A4A06 = 白底 6.26 / soft 5.52 / subtle 5.69。标记、描边、底色仍用 --sig-attend。 */
-  --sig-attend-ink-light: #9A4A06;
-  --sig-attend-ink-dark: #F0A34B;
-  --sig-add-light: #15803D;
-  --sig-add-dark: #4ADE80;
-  --sig-add-soft-light: rgba(21, 128, 61, 0.1);
-  --sig-add-soft-dark: rgba(74, 222, 128, 0.14);
-  --sig-del-light: #B42318;
-  --sig-del-dark: #F87171;
-  --sig-del-soft-light: rgba(180, 35, 24, 0.08);
-  --sig-del-soft-dark: rgba(248, 113, 113, 0.14);
-
-  /* 语法高亮 token（07 §3.2：不写裸 hex） */
-  --tok-kw-light: #7C3AED;
-  --tok-kw-dark: #C084FC;
-  --tok-str-light: #15803D;
-  --tok-str-dark: #4ADE80;
-  --tok-num-light: #B45309;
-  --tok-num-dark: #FBBF24;
-  --tok-type-light: #0369A1;
-  --tok-type-dark: #38BDF8;
-  --tok-fn-light: #2563EB;
-  --tok-fn-dark: #60A5FA;
-  --tok-attr-light: #9A3412;
-  --tok-attr-dark: #FB923C;
-
-  --float-shadow-light: 0 16px 36px -12px rgba(15, 23, 42, 0.14);
-  --float-shadow-dark: 0 20px 44px -12px rgba(9, 9, 11, 0.56);
-
-  --scrollbar-thumb-light: #8A8E99;
-  --scrollbar-thumb-dark: #63636D;
-  --scrollbar-track-light: #F1F3F5;
-  --scrollbar-track-dark: #111114;
-
-  /* Light Fallback Semantic Tokens */
-  --bg-canvas: var(--bg-canvas-light);
-  --bg-sidebar: var(--bg-sidebar-light);
-  --bg-subtle: var(--bg-subtle-light);
-  --bg-sunken: var(--bg-sunken-light);
-  --bg-hover: var(--bg-hover-light);
-  --bg-active: var(--bg-active-light);
-  --bg-surface: var(--bg-canvas);
-  --bg-elevated: var(--bg-sidebar);
-  --bg-input: var(--bg-canvas);
-  --bg-code: var(--bg-sidebar);
-  --bg-overlay: rgba(9, 9, 11, 0.42);
-  --border-hairline: var(--border-hairline-light);
-  --border-strong: var(--border-strong-light);
-  --border-subtle: var(--border-hairline);
-  --border-default: var(--border-strong);
-  --text-primary: var(--text-primary-light);
-  --text-secondary: var(--text-secondary-light);
-  --text-muted: var(--text-muted-light);
-  --text-inverse: var(--action-primary-fg);
-  --action-primary-bg: var(--action-primary-bg-light);
-  --action-primary-fg: var(--action-primary-fg-light);
-  --action-primary-hover: var(--action-primary-hover-light);
-  --accent: var(--accent-light);
-  --accent-primary: var(--accent);
-  --accent-hover: var(--accent);
-  --accent-soft: var(--accent-soft-light);
-  --accent-border: var(--accent-border-light);
-  --user-bubble-bg: var(--user-bubble-bg-light);
-  --user-bubble-fg: var(--user-bubble-fg-light);
-  --code-pill-bg: var(--code-pill-bg-light);
-  --link-file: var(--link-file-light);
-  --link-file-hover: var(--link-file-hover-light);
-  --link-file-soft: var(--link-file-soft-light);
-  --diff-add-bg: var(--diff-add-bg-light);
-  --diff-add-fg: var(--diff-add-fg-light);
-  --diff-del-bg: var(--diff-del-bg-light);
-  --diff-del-fg: var(--diff-del-fg-light);
-  --dot-ok: var(--dot-ok-light);
-  --dot-run: var(--dot-run-light);
-  --dot-warn: var(--dot-warn-light);
-  --dot-err: var(--dot-err-light);
-  --status-success: var(--dot-ok);
-  --status-success-bg: var(--diff-add-bg);
-  --status-success-border: rgba(21, 128, 61, 0.25);
-  --status-warning: var(--dot-warn);
-  --status-warning-bg: rgba(180, 83, 9, 0.08);
-  --status-warning-border: rgba(180, 83, 9, 0.25);
-  --status-danger: var(--dot-err);
-  --status-danger-bg: var(--diff-del-bg);
-  --status-danger-border: rgba(185, 28, 28, 0.24);
-  --status-info: var(--accent);
-  --status-info-bg: var(--accent-soft);
-  --status-info-border: var(--accent-border);
-  --float-shadow: var(--float-shadow-light);
-  --shadow-lg: var(--float-shadow);
-  --scrollbar-thumb: var(--scrollbar-thumb-light);
-  --scrollbar-track: var(--scrollbar-track-light);
-
-  /* Platform-Native-First ClearType Typography (Windows ClearType + macOS SF Pro / PingFang SC) */
-  --font-sans: "Segoe UI Variable Text", "Segoe UI Variable", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", "Inter", sans-serif;
-  --font-display: "Segoe UI Variable Display", "Segoe UI Variable", -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Microsoft YaHei UI", "Inter", sans-serif;
-  --font-mono: "Cascadia Mono", "SF Mono", "Consolas", "JetBrains Mono", "PingFang SC", "Microsoft YaHei UI", ui-monospace, monospace;
-
-  /* Relaxed Desktop Reading Scale (17 / 15 / 14 / 13 — Zero <13px UI Text) */
-  --fs-heading: 17px;
-  --fs-body: 15px;
-  --fs-ui: 14px;
-  --fs-code: 13px;
-  --lh-body: 1.7;
   --stream-max-w: 880px;
+  --topbar-h: 44px;
+  --sidebar-w: 260px;
+  --diffpane-w: 460px;
+}
 
-  --text-xs: var(--fs-code);
-  --text-sm: var(--fs-code);
-  --text-base: var(--fs-ui);
-  --text-md: var(--fs-body);
-  --text-lg: var(--fs-heading);
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* 1. Four Opaque Background Luminance Elevations + Modal Scrim (Dark Cold-Gray) */
+  --bg-canvas: #0B0C0E;
+  --bg-sidebar: #111215;
+  --bg-surface: #17181C;
+  --bg-overlay: #1E2025;
+  --scrim-backdrop: rgba(0, 0, 0, 0.45);
+
+  /* 2. 1px Ultra-Low-Opacity Optical Hairlines & Intent Feedback */
+  --border-hairline: rgba(255, 255, 255, 0.07);
+  --border-subtle-emphasis: rgba(255, 255, 255, 0.14);
+  --border-focus: rgba(255, 255, 255, 0.56);
+  --bg-intent-hover: rgba(255, 255, 255, 0.04);
+  --bg-intent-active: rgba(255, 255, 255, 0.07);
+
+  /* 3. Three-Tier Readable Text Contrast (94% / 72% / 51% · AA >= 4.5:1) + Disabled/Decorative Separation */
+  --text-primary: rgba(255, 255, 255, 0.94);
+  --text-secondary: rgba(255, 255, 255, 0.72);
+  --text-muted: rgba(255, 255, 255, 0.51);
+  --text-disabled: rgba(255, 255, 255, 0.34);
+  --icon-muted: rgba(255, 255, 255, 0.42);
+  --font-tabular: tabular-nums;
+
+  /* 4. Concentric Border-Radius Ladder (R_outer = R_inner + Padding) & 4px Grid */
+  --r-2xs: 4px;
+  --r-xs: 6px;
+  --r-sm: 8px;
+  --r-md: 10px;
+  --r-lg: 12px;
 
   --space-1: 4px;
   --space-2: 8px;
@@ -216,281 +55,227 @@
   --space-5: 20px;
   --space-6: 24px;
 
-  --ease-studio: cubic-bezier(0.22, 1, 0.36, 1);
-  /* 圆角：只有 4 个（07 §3.2 / §8.2 #11：11 种圆角收敛到 token） */
-  --r-xs: 6px;
-  --r-sm: 10px;
-  --r-md: 14px;
-  --r-lg: 20px;
+  /* 5. Strictly Controlled Semantic Colors (< 3% Non-Alert/Non-Diff Viewport Area) */
+  --accent-ink-invert-bg: #F4F4F6;
+  --accent-ink-invert-fg: #0B0C0E;
+  --accent-ink-invert-hover: #E2E3E8;
+  --semantic-warn-fg: #E5A93B;
+  --semantic-warn-bg: rgba(229, 169, 59, 0.12);
+  --semantic-warn-border: rgba(229, 169, 59, 0.28);
+  --semantic-danger-fg: #F06A63;
+  --semantic-danger-bg: rgba(229, 83, 75, 0.12);
+  --semantic-danger-border: rgba(229, 83, 75, 0.28);
+  --semantic-success-fg: #3FB950;
+  --semantic-success-bg: rgba(63, 185, 80, 0.12);
+  --semantic-success-border: rgba(63, 185, 80, 0.28);
+  --diff-add-bg: rgba(63, 185, 80, 0.12);
+  --diff-del-bg: rgba(229, 83, 75, 0.12);
 
-  --topbar-h: 44px;
-  --sidebar-w: 260px;
-  --diffpane-w: 460px;
+  /* 6. Crisp Physical Feedback & Overlay-Only Subtle Shadow */
+  --duration-fast: 120ms;
+  --duration-base: 140ms;
+  --ease-out-rapid: cubic-bezier(0.16, 1, 0.3, 1);
+  --tactile-press: scale(0.98);
+  --shadow-overlay: 0 8px 24px rgba(0, 0, 0, 0.36);
+
+  /* 7. Platform-Native ClearType Typography & Layout Invariants (>= 13px UI Text) */
+  --font-sans: "Segoe UI Variable Text", "Segoe UI Variable", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", "Inter", sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI Variable", -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Microsoft YaHei UI", "Inter", sans-serif;
+  --font-mono: "Cascadia Mono", "SF Mono", "Consolas", "JetBrains Mono", "PingFang SC", "Microsoft YaHei UI", ui-monospace, monospace;
+
+  --fs-heading: 17px;
+  --fs-body: 15px;
+  --fs-ui: 14px;
+  --fs-code: 13px;
+  --lh-body: 1.7;
+
+  --text-xs: var(--fs-code);
+  --text-sm: var(--fs-code);
+  --text-base: var(--fs-ui);
+  --text-md: var(--fs-body);
+  --text-lg: var(--fs-heading);
+
   --z-popover: 45;
   --z-modal: 50;
   --z-drawer: 60;
-}
+  --z-floating: 70;
+  --z-command: 80;
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    --bg-canvas: var(--bg-canvas-dark);
-    --bg-sidebar: var(--bg-sidebar-dark);
-    --bg-subtle: var(--bg-subtle-dark);
-    --bg-sunken: var(--bg-sunken-dark);
-    --bg-hover: var(--bg-hover-dark);
-    --bg-active: var(--bg-active-dark);
-    --border-hairline: var(--border-hairline-dark);
-    --border-strong: var(--border-strong-dark);
-    --text-primary: var(--text-primary-dark);
-    --text-secondary: var(--text-secondary-dark);
-    --text-muted: var(--text-muted-dark);
-    --action-primary-bg: var(--action-primary-bg-dark);
-    --action-primary-fg: var(--action-primary-fg-dark);
-    --action-primary-hover: var(--action-primary-hover-dark);
-    --accent: var(--accent-dark);
-    --accent-soft: var(--accent-soft-dark);
-    --accent-border: var(--accent-border-dark);
-    --user-bubble-bg: var(--user-bubble-bg-dark);
-    --user-bubble-fg: var(--user-bubble-fg-dark);
-    --code-pill-bg: var(--code-pill-bg-dark);
-    --link-file: var(--link-file-dark);
-    --link-file-hover: var(--link-file-hover-dark);
-    --link-file-soft: var(--link-file-soft-dark);
-    --diff-add-bg: var(--diff-add-bg-dark);
-    --diff-add-fg: var(--diff-add-fg-dark);
-    --diff-del-bg: var(--diff-del-bg-dark);
-    --diff-del-fg: var(--diff-del-fg-dark);
-    --dot-ok: var(--dot-ok-dark);
-    --dot-run: var(--dot-run-dark);
-    --dot-warn: var(--dot-warn-dark);
-    --dot-err: var(--dot-err-dark);
-    --float-shadow: var(--float-shadow-dark);
-    --scrollbar-thumb: var(--scrollbar-thumb-dark);
-    --scrollbar-track: var(--scrollbar-track-dark);
-  }
-}
+  /* 8. Code Syntax Highlighting & Scrollbars */
+  --tok-kw: #C4B5FD;
+  --tok-str: #7EE787;
+  --tok-cmt: var(--text-muted);
+  --tok-num: #F2CC60;
+  --tok-type: #79C0FF;
+  --tok-fn: #A5D6FF;
+  --tok-attr: #FFA657;
 
-:root[data-theme='dark'] {
-  color-scheme: dark;
-  --bg-canvas: var(--bg-canvas-dark);
-  --bg-sidebar: var(--bg-sidebar-dark);
-  --bg-subtle: var(--bg-subtle-dark);
-  --bg-hover: var(--bg-hover-dark);
-  --bg-active: var(--bg-active-dark);
-  --border-hairline: var(--border-hairline-dark);
-  --border-strong: var(--border-strong-dark);
-  --text-primary: var(--text-primary-dark);
-  --text-secondary: var(--text-secondary-dark);
-  --text-muted: var(--text-muted-dark);
-  --action-primary-bg: var(--action-primary-bg-dark);
-  --action-primary-fg: var(--action-primary-fg-dark);
-  --action-primary-hover: var(--action-primary-hover-dark);
-  --accent: var(--accent-dark);
-  --accent-soft: var(--accent-soft-dark);
-  --accent-border: var(--accent-border-dark);
-  --user-bubble-bg: var(--user-bubble-bg-dark);
-  --user-bubble-fg: var(--user-bubble-fg-dark);
-  --code-pill-bg: var(--code-pill-bg-dark);
-  --link-file: var(--link-file-dark);
-  --link-file-hover: var(--link-file-hover-dark);
-  --link-file-soft: var(--link-file-soft-dark);
-  --diff-add-bg: var(--diff-add-bg-dark);
-  --diff-add-fg: var(--diff-add-fg-dark);
-  --diff-del-bg: var(--diff-del-bg-dark);
-  --diff-del-fg: var(--diff-del-fg-dark);
-  --dot-ok: var(--dot-ok-dark);
-  --dot-run: var(--dot-run-dark);
-  --dot-warn: var(--dot-warn-dark);
-  --dot-err: var(--dot-err-dark);
-  --float-shadow: var(--float-shadow-dark);
-  --scrollbar-thumb: var(--scrollbar-thumb-dark);
-  --scrollbar-track: var(--scrollbar-track-dark);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.36);
+  --scrollbar-track: transparent;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+
+  /* 9. Transitional Step 1 -> Step 2 Compatibility Aliases (Derived, Zero Drift) */
+  --ease-studio: var(--ease-out-rapid);
+  --float-shadow: var(--shadow-overlay);
+  --shadow-lg: var(--shadow-overlay);
+  --bg-sunken: var(--bg-canvas);
+  --bg-subtle: var(--bg-surface);
+  --bg-elevated: var(--bg-surface);
+  --bg-input: var(--bg-surface);
+  --bg-code: var(--bg-sidebar);
+  --bg-hover: var(--bg-intent-hover);
+  --bg-active: var(--bg-intent-active);
+  --border-subtle: var(--border-hairline);
+  --border-strong: var(--border-subtle-emphasis);
+  --border-default: var(--border-subtle-emphasis);
+  --text-inverse: var(--accent-ink-invert-fg);
+  --action-primary-bg: var(--accent-ink-invert-bg);
+  --action-primary-fg: var(--accent-ink-invert-fg);
+  --action-primary-hover: var(--accent-ink-invert-hover);
+  --accent: var(--text-primary);
+  --accent-primary: var(--accent);
+  --accent-hover: var(--accent);
+  --accent-soft: var(--bg-intent-hover);
+  --accent-border: var(--border-subtle-emphasis);
+  --user-bubble-bg: var(--bg-surface);
+  --user-bubble-fg: var(--text-primary);
+  --code-pill-bg: var(--bg-intent-active);
+  --link-file: var(--text-primary);
+  --link-file-hover: var(--text-primary);
+  --link-file-soft: var(--bg-intent-hover);
+  --diff-add-fg: var(--semantic-success-fg);
+  --diff-del-fg: var(--semantic-danger-fg);
+  --dot-ok: var(--semantic-success-fg);
+  --dot-run: var(--text-primary);
+  --dot-warn: var(--semantic-warn-fg);
+  --dot-err: var(--semantic-danger-fg);
+  --status-success: var(--semantic-success-fg);
+  --status-success-bg: var(--semantic-success-bg);
+  --status-success-border: var(--semantic-success-border);
+  --status-warning: var(--semantic-warn-fg);
+  --status-warning-bg: var(--semantic-warn-bg);
+  --status-warning-border: var(--semantic-warn-border);
+  --status-danger: var(--semantic-danger-fg);
+  --status-danger-bg: var(--semantic-danger-bg);
+  --status-danger-border: var(--semantic-danger-border);
+  --status-info: var(--text-secondary);
+  --status-info-bg: var(--bg-intent-hover);
+  --status-info-border: var(--border-hairline);
+  --sig-verify: var(--text-primary);
+  --sig-verify-soft: var(--bg-intent-hover);
+  --sig-verify-solid: #2B63F2;
+  --sig-attend: var(--semantic-warn-fg);
+  --sig-attend-ink: var(--semantic-warn-fg);
+  --sig-attend-ink-light: #9A4A06;
+  --sig-attend-soft: var(--semantic-warn-bg);
+  --sig-add: var(--semantic-success-fg);
+  --sig-add-soft: var(--diff-add-bg);
+  --sig-del: var(--semantic-danger-fg);
+  --sig-del-soft: var(--diff-del-bg);
+  --sig-run: var(--text-primary);
+
+  accent-color: var(--accent-ink-invert-bg);
 }
 
 :root[data-theme='light'] {
   color-scheme: light;
-  --bg-canvas: var(--bg-canvas-light);
-  --bg-sidebar: var(--bg-sidebar-light);
-  --bg-subtle: var(--bg-subtle-light);
-  --bg-hover: var(--bg-hover-light);
-  --bg-active: var(--bg-active-light);
-  --border-hairline: var(--border-hairline-light);
-  --border-strong: var(--border-strong-light);
-  --text-primary: var(--text-primary-light);
-  --text-secondary: var(--text-secondary-light);
-  --text-muted: var(--text-muted-light);
-  --action-primary-bg: var(--action-primary-bg-light);
-  --action-primary-fg: var(--action-primary-fg-light);
-  --action-primary-hover: var(--action-primary-hover-light);
-  --accent: var(--accent-light);
-  --accent-soft: var(--accent-soft-light);
-  --accent-border: var(--accent-border-light);
-  --user-bubble-bg: var(--user-bubble-bg-light);
-  --user-bubble-fg: var(--user-bubble-fg-light);
-  --code-pill-bg: var(--code-pill-bg-light);
-  --link-file: var(--link-file-light);
-  --link-file-hover: var(--link-file-hover-light);
-  --link-file-soft: var(--link-file-soft-light);
-  --diff-add-bg: var(--diff-add-bg-light);
-  --diff-add-fg: var(--diff-add-fg-light);
-  --diff-del-bg: var(--diff-del-bg-light);
-  --diff-del-fg: var(--diff-del-fg-light);
-  --dot-ok: var(--dot-ok-light);
-  --dot-run: var(--dot-run-light);
-  --dot-warn: var(--dot-warn-light);
-  --dot-err: var(--dot-err-light);
-  --float-shadow: var(--float-shadow-light);
-  --scrollbar-thumb: var(--scrollbar-thumb-light);
-  --scrollbar-track: var(--scrollbar-track-light);
+
+  /* 1. Four Opaque Background Luminance Elevations + Modal Scrim (De-Blued Paper Gray) */
+  --bg-canvas: #FAFAFB;
+  --bg-sidebar: #F3F4F6;
+  --bg-surface: #FFFFFF;
+  --bg-overlay: #FFFFFF;
+  --scrim-backdrop: rgba(15, 17, 21, 0.24);
+
+  /* 2. 1px Ultra-Low-Opacity Optical Hairlines & Intent Feedback */
+  --border-hairline: rgba(0, 0, 0, 0.06);
+  --border-subtle-emphasis: rgba(0, 0, 0, 0.12);
+  --border-focus: rgba(15, 17, 21, 0.62);
+  --bg-intent-hover: rgba(0, 0, 0, 0.04);
+  --bg-intent-active: rgba(0, 0, 0, 0.07);
+
+  /* 3. Three-Tier Readable Text Contrast (94% / 76% / 60% · AA >= 4.5:1) + Disabled/Decorative Separation */
+  --text-primary: rgba(15, 17, 21, 0.94);
+  --text-secondary: rgba(15, 17, 21, 0.76);
+  --text-muted: rgba(15, 17, 21, 0.60);
+  --text-disabled: rgba(15, 17, 21, 0.36);
+  --icon-muted: rgba(15, 17, 21, 0.44);
+
+  /* 5. Controlled Semantic Colors (WCAG >= 4.5:1 Contrast on Light Surfaces) */
+  --accent-ink-invert-bg: #141518;
+  --accent-ink-invert-fg: #FAFAFB;
+  --accent-ink-invert-hover: #26282E;
+  --semantic-warn-fg: #9A4A06;
+  --semantic-warn-bg: rgba(154, 74, 6, 0.09);
+  --semantic-warn-border: rgba(154, 74, 6, 0.24);
+  --semantic-danger-fg: #B91C1C;
+  --semantic-danger-bg: rgba(203, 36, 49, 0.09);
+  --semantic-danger-border: rgba(203, 36, 49, 0.24);
+  --semantic-success-fg: #186A2B;
+  --semantic-success-bg: rgba(34, 134, 58, 0.10);
+  --semantic-success-border: rgba(34, 134, 58, 0.24);
+  --diff-add-bg: rgba(34, 134, 58, 0.10);
+  --diff-del-bg: rgba(203, 36, 49, 0.09);
+
+  /* 6. Overlay-Only Subtle Light Shadow */
+  --shadow-overlay: 0 6px 20px rgba(0, 0, 0, 0.08);
+
+  /* 8. Code Syntax Highlighting & Scrollbars (Light) */
+  --tok-kw: #6D28D9;
+  --tok-str: #186A2B;
+  --tok-num: #9A4A06;
+  --tok-type: #0369A1;
+  --tok-fn: #1D4ED8;
+  --tok-attr: #9A3412;
+
+  --scrollbar-thumb: rgba(15, 17, 21, 0.46);
+  --scrollbar-track: transparent;
 }
 
-@supports (color: light-dark(white, black)) {
-  :root {
-    --bg-canvas: light-dark(var(--bg-canvas-light), var(--bg-canvas-dark));
-    --bg-sidebar: light-dark(var(--bg-sidebar-light), var(--bg-sidebar-dark));
-    --bg-subtle: light-dark(var(--bg-subtle-light), var(--bg-subtle-dark));
-    --bg-sunken: light-dark(var(--bg-sunken-light), var(--bg-sunken-dark));
-    --bg-hover: light-dark(var(--bg-hover-light), var(--bg-hover-dark));
-    --bg-active: light-dark(var(--bg-active-light), var(--bg-active-dark));
-    --border-hairline: light-dark(var(--border-hairline-light), var(--border-hairline-dark));
-    --border-strong: light-dark(var(--border-strong-light), var(--border-strong-dark));
-    --text-primary: light-dark(var(--text-primary-light), var(--text-primary-dark));
-    --text-secondary: light-dark(var(--text-secondary-light), var(--text-secondary-dark));
-    --text-muted: light-dark(var(--text-muted-light), var(--text-muted-dark));
-    --action-primary-bg: light-dark(var(--action-primary-bg-light), var(--action-primary-bg-dark));
-    --action-primary-fg: light-dark(var(--action-primary-fg-light), var(--action-primary-fg-dark));
-    --action-primary-hover: light-dark(var(--action-primary-hover-light), var(--action-primary-hover-dark));
-    --accent: light-dark(var(--accent-light), var(--accent-dark));
-    --accent-soft: light-dark(var(--accent-soft-light), var(--accent-soft-dark));
-    --accent-border: light-dark(var(--accent-border-light), var(--accent-border-dark));
-    --user-bubble-bg: light-dark(var(--user-bubble-bg-light), var(--user-bubble-bg-dark));
-    --user-bubble-fg: light-dark(var(--user-bubble-fg-light), var(--user-bubble-fg-dark));
-    --code-pill-bg: light-dark(var(--code-pill-bg-light), var(--code-pill-bg-dark));
-    --link-file: light-dark(var(--link-file-light), var(--link-file-dark));
-    --link-file-hover: light-dark(var(--link-file-hover-light), var(--link-file-hover-dark));
-    --link-file-soft: light-dark(var(--link-file-soft-light), var(--link-file-soft-dark));
-    --diff-add-bg: light-dark(var(--diff-add-bg-light), var(--diff-add-bg-dark));
-    --diff-add-fg: light-dark(var(--diff-add-fg-light), var(--diff-add-fg-dark));
-    --diff-del-bg: light-dark(var(--diff-del-bg-light), var(--diff-del-bg-dark));
-    --diff-del-fg: light-dark(var(--diff-del-fg-light), var(--diff-del-fg-dark));
-    --dot-ok: light-dark(var(--dot-ok-light), var(--dot-ok-dark));
-    --dot-run: light-dark(var(--dot-run-light), var(--dot-run-dark));
-    --dot-warn: light-dark(var(--dot-warn-light), var(--dot-warn-dark));
-    --dot-err: light-dark(var(--dot-err-light), var(--dot-err-dark));
-    --float-shadow: light-dark(var(--float-shadow-light), var(--float-shadow-dark));
-    --scrollbar-thumb: light-dark(var(--scrollbar-thumb-light), var(--scrollbar-thumb-dark));
-    --scrollbar-track: light-dark(var(--scrollbar-track-light), var(--scrollbar-track-dark));
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']):not([data-theme='light']) {
+    color-scheme: light;
+    --bg-canvas: #FAFAFB;
+    --bg-sidebar: #F3F4F6;
+    --bg-surface: #FFFFFF;
+    --bg-overlay: #FFFFFF;
+    --scrim-backdrop: rgba(15, 17, 21, 0.24);
+    --border-hairline: rgba(0, 0, 0, 0.06);
+    --border-subtle-emphasis: rgba(0, 0, 0, 0.12);
+    --border-focus: rgba(15, 17, 21, 0.62);
+    --bg-intent-hover: rgba(0, 0, 0, 0.04);
+    --bg-intent-active: rgba(0, 0, 0, 0.07);
+    --text-primary: rgba(15, 17, 21, 0.94);
+    --text-secondary: rgba(15, 17, 21, 0.76);
+    --text-muted: rgba(15, 17, 21, 0.60);
+    --text-disabled: rgba(15, 17, 21, 0.36);
+    --icon-muted: rgba(15, 17, 21, 0.44);
+    --accent-ink-invert-bg: #141518;
+    --accent-ink-invert-fg: #FAFAFB;
+    --accent-ink-invert-hover: #26282E;
+    --semantic-warn-fg: #9A4A06;
+    --semantic-warn-bg: rgba(154, 74, 6, 0.09);
+    --semantic-warn-border: rgba(154, 74, 6, 0.24);
+    --semantic-danger-fg: #B91C1C;
+    --semantic-danger-bg: rgba(203, 36, 49, 0.09);
+    --semantic-danger-border: rgba(203, 36, 49, 0.24);
+    --semantic-success-fg: #186A2B;
+    --semantic-success-bg: rgba(34, 134, 58, 0.10);
+    --semantic-success-border: rgba(34, 134, 58, 0.24);
+    --diff-add-bg: rgba(34, 134, 58, 0.10);
+    --diff-del-bg: rgba(203, 36, 49, 0.09);
+    --shadow-overlay: 0 6px 20px rgba(0, 0, 0, 0.08);
+    --tok-kw: #6D28D9;
+    --tok-str: #186A2B;
+    --tok-num: #9A4A06;
+    --tok-type: #0369A1;
+    --tok-fn: #1D4ED8;
+    --tok-attr: #9A3412;
+    --scrollbar-thumb: rgba(15, 17, 21, 0.46);
+    --scrollbar-track: transparent;
   }
 }
 
-:root {
-  accent-color: var(--accent);
-}
-
-/* ==========================================================================
-   M1 「在场」语义色 + 语法高亮 token 别名（07-FINAL-DESIGN §3.1/§3.2）
-   跟随既有明暗四段模式；--sig-attend 只用于「需要你」选择器（自动 lint）。
-   ========================================================================== */
-:root {
-  --sig-verify: var(--sig-verify-light);
-  --sig-verify-soft: var(--sig-verify-soft-light);
-  --sig-attend: var(--sig-attend-light);
-  --sig-attend-ink: var(--sig-attend-ink-light);
-  --sig-attend-soft: var(--sig-attend-soft-light);
-  --sig-add: var(--sig-add-light);
-  --sig-add-soft: var(--sig-add-soft-light);
-  --sig-del: var(--sig-del-light);
-  --sig-del-soft: var(--sig-del-soft-light);
-  --sig-run: var(--text-primary);
-  --tok-kw: var(--tok-kw-light);
-  --tok-str: var(--tok-str-light);
-  --tok-cmt: var(--text-muted);
-  --tok-num: var(--tok-num-light);
-  --tok-type: var(--tok-type-light);
-  --tok-fn: var(--tok-fn-light);
-  --tok-attr: var(--tok-attr-light);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    --sig-verify: var(--sig-verify-dark);
-    --sig-verify-soft: var(--sig-verify-soft-dark);
-    --sig-attend: var(--sig-attend-dark);
-    --sig-attend-ink: var(--sig-attend-ink-dark);
-    --sig-attend-soft: var(--sig-attend-soft-dark);
-    --sig-add: var(--sig-add-dark);
-    --sig-add-soft: var(--sig-add-soft-dark);
-    --sig-del: var(--sig-del-dark);
-    --sig-del-soft: var(--sig-del-soft-dark);
-    --tok-kw: var(--tok-kw-dark);
-    --tok-str: var(--tok-str-dark);
-    --tok-num: var(--tok-num-dark);
-    --tok-type: var(--tok-type-dark);
-    --tok-fn: var(--tok-fn-dark);
-    --tok-attr: var(--tok-attr-dark);
-  }
-}
-
-:root[data-theme='dark'] {
-  --sig-verify: var(--sig-verify-dark);
-  --sig-verify-soft: var(--sig-verify-soft-dark);
-  --sig-attend: var(--sig-attend-dark);
-  --sig-attend-ink: var(--sig-attend-ink-dark);
-  --sig-attend-soft: var(--sig-attend-soft-dark);
-  --sig-add: var(--sig-add-dark);
-  --sig-add-soft: var(--sig-add-soft-dark);
-  --sig-del: var(--sig-del-dark);
-  --sig-del-soft: var(--sig-del-soft-dark);
-  --tok-kw: var(--tok-kw-dark);
-  --tok-str: var(--tok-str-dark);
-  --tok-num: var(--tok-num-dark);
-  --tok-type: var(--tok-type-dark);
-  --tok-fn: var(--tok-fn-dark);
-  --tok-attr: var(--tok-attr-dark);
-}
-
-:root[data-theme='light'] {
-  --sig-verify: var(--sig-verify-light);
-  --sig-verify-soft: var(--sig-verify-soft-light);
-  --sig-attend: var(--sig-attend-light);
-  --sig-attend-ink: var(--sig-attend-ink-light);
-  --sig-attend-soft: var(--sig-attend-soft-light);
-  --sig-add: var(--sig-add-light);
-  --sig-add-soft: var(--sig-add-soft-light);
-  --sig-del: var(--sig-del-light);
-  --sig-del-soft: var(--sig-del-soft-light);
-  --tok-kw: var(--tok-kw-light);
-  --tok-str: var(--tok-str-light);
-  --tok-num: var(--tok-num-light);
-  --tok-type: var(--tok-type-light);
-  --tok-fn: var(--tok-fn-light);
-  --tok-attr: var(--tok-attr-light);
-}
-
-@supports (color: light-dark(white, black)) {
-  :root {
-    --sig-verify: light-dark(var(--sig-verify-light), var(--sig-verify-dark));
-    --sig-verify-soft: light-dark(var(--sig-verify-soft-light), var(--sig-verify-soft-dark));
-    --sig-attend: light-dark(var(--sig-attend-light), var(--sig-attend-dark));
-    --sig-attend-ink: light-dark(var(--sig-attend-ink-light), var(--sig-attend-ink-dark));
-    --sig-attend-soft: light-dark(var(--sig-attend-soft-light), var(--sig-attend-soft-dark));
-    --sig-add: light-dark(var(--sig-add-light), var(--sig-add-dark));
-    --sig-add-soft: light-dark(var(--sig-add-soft-light), var(--sig-add-soft-dark));
-    --sig-del: light-dark(var(--sig-del-light), var(--sig-del-dark));
-    --sig-del-soft: light-dark(var(--sig-del-soft-light), var(--sig-del-soft-dark));
-    --tok-kw: light-dark(var(--tok-kw-light), var(--tok-kw-dark));
-    --tok-str: light-dark(var(--tok-str-light), var(--tok-str-dark));
-    --tok-num: light-dark(var(--tok-num-light), var(--tok-num-dark));
-    --tok-type: light-dark(var(--tok-type-light), var(--tok-type-dark));
-    --tok-fn: light-dark(var(--tok-fn-light), var(--tok-fn-dark));
-    --tok-attr: light-dark(var(--tok-attr-light), var(--tok-attr-dark));
-  }
-}
-
-/* ==========================================================================
-   全局 reduced-motion 兜底（07 §3.2）：一切动效退化为静态或 ≤100ms 淡入。
-   在场脉冲在 reduced-motion 下也停（只有它允许循环，而循环本身要被关掉）。
-   ========================================================================== */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

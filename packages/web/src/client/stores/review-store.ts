@@ -8,8 +8,10 @@ import type {
 } from '@agent-delegate/shared';
 import { parsePlanDiffToScopedDiff } from '@agent-delegate/shared';
 import { create } from 'zustand';
-import { getSharedApiClient } from './app-store.js';
+import { getSharedApiClient, useAppStore } from './app-store.js';
+import { useChatStore } from './chat-store.js';
 import { usePlanStore } from './plan-store.js';
+import { useWorkbenchStore } from './workbench-store.js';
 import {
   computeReviewTotals,
   type DeliveryState,
@@ -29,6 +31,7 @@ export interface ReviewStore {
   readonly loading: boolean;
   readonly error: string | null;
   readonly fileFilter: string;
+  readonly focusedFilePath: string | null;
   readonly viewMode: 'unified' | 'split';
   readonly bulkAccepted: boolean;
   readonly bulkAck: boolean;
@@ -37,6 +40,8 @@ export interface ReviewStore {
   readonly mergeDialogOpen: boolean;
   readonly dropDialogOpen: boolean;
   readonly applying: boolean;
+  readonly bulkAccepting: boolean;
+  readonly pendingHunkKeys: Readonly<Record<string, boolean>>;
   readonly delivery: DeliveryState;
   readonly lastMergeResult: {
     readonly skippedHunkCount: number;
@@ -44,7 +49,12 @@ export interface ReviewStore {
     readonly retainedIntegrationWorktreePath: string | null;
   } | null;
 
-  openReview(planId: string, workspaceId: string, channelId: string | null): Promise<void>;
+  openReview(
+    planId: string,
+    workspaceId: string,
+    channelId: string | null,
+    options?: { readonly focusFilePath?: string | null; readonly maximize?: boolean },
+  ): Promise<void>;
   /** 交付卡（线程）预加载审阅数据，不打开全宽 surface。 */
   prepare(planId: string, workspaceId: string, channelId: string | null): Promise<void>;
   closeReview(): void;
@@ -53,6 +63,7 @@ export interface ReviewStore {
   setHunkDecision(hunkKey: string, decision: 'accepted' | 'rejected' | null, viaBulk?: boolean): Promise<void>;
   acceptAllPending(): Promise<void>;
   setFileFilter(value: string): void;
+  setFocusedFilePath(path: string | null): void;
   setViewMode(mode: 'unified' | 'split'): void;
   setBulkAck(value: boolean): void;
   setForceMerge(value: boolean): void;
@@ -85,6 +96,7 @@ const INITIAL = {
   loading: false,
   error: null,
   fileFilter: '',
+  focusedFilePath: null as string | null,
   viewMode: 'unified' as const,
   bulkAccepted: false,
   bulkAck: false,
@@ -93,6 +105,8 @@ const INITIAL = {
   mergeDialogOpen: false,
   dropDialogOpen: false,
   applying: false,
+  bulkAccepting: false,
+  pendingHunkKeys: {} as Readonly<Record<string, boolean>>,
   delivery: 'pending' as DeliveryState,
   lastMergeResult: null,
 };
@@ -100,20 +114,44 @@ const INITIAL = {
 export const useReviewStore = create<ReviewStore>()((set, get) => ({
   ...INITIAL,
 
-  async openReview(planId, workspaceId, channelId) {
+  async openReview(planId, workspaceId, channelId, options) {
     set({
       ...INITIAL,
       open: true,
       planId,
       workspaceId,
       channelId,
+      focusedFilePath: options?.focusFilePath ?? null,
       loading: true,
     });
+    const app = useAppStore.getState();
+    const chat = useChatStore.getState();
+    const wb = useWorkbenchStore.getState();
+    app.setActiveView('workspaces');
+    if (app.selectedWorkspaceId !== workspaceId) {
+      app.selectWorkspace(workspaceId);
+    }
+    if (channelId !== null && chat.selectedChannelId !== channelId) {
+      void chat.selectChannel(channelId).catch(() => {});
+    }
+    usePlanStore.getState().selectSubtask(null);
+    app.setActiveDiffScope('all_plan');
+    if (options?.focusFilePath) {
+      app.setFocusedDiffFilePath(options.focusFilePath);
+    }
+    const targetChannelKey = channelId ?? chat.selectedChannelId ?? '__default__';
+    wb.openAllChangesTab(targetChannelKey);
+    if (options?.maximize !== false) {
+      wb.setWorkbenchMaximized(true);
+    }
     await get().loadReview();
   },
 
   closeReview() {
     set({ open: false, mergeDialogOpen: false, dropDialogOpen: false });
+    if (useWorkbenchStore.getState().workbenchMaximized) {
+      useWorkbenchStore.getState().setWorkbenchMaximized(false);
+    }
   },
 
   async prepare(planId, workspaceId, channelId) {
@@ -214,31 +252,51 @@ export const useReviewStore = create<ReviewStore>()((set, get) => ({
   },
 
   async setHunkDecision(hunkKey, decision, viaBulk = false) {
-    const { planId, delivery } = get();
-    if (planId === null || delivery !== 'pending') return;
-    const res = await getSharedApiClient().setHunkDecision(planId, hunkKey, { decision, viaBulk });
-    if (get().planId !== planId) return;
-    const next: Record<string, 'accepted' | 'rejected'> = {};
-    for (const d of res.decisions) {
-      next[d.hunkKey] = d.decision;
+    const { planId, delivery, pendingHunkKeys } = get();
+    if (planId === null || delivery !== 'pending' || pendingHunkKeys[hunkKey]) return;
+    set((s) => ({
+      pendingHunkKeys: { ...s.pendingHunkKeys, [hunkKey]: true },
+      error: null,
+    }));
+    try {
+      const res = await getSharedApiClient().setHunkDecision(planId, hunkKey, { decision, viaBulk });
+      if (get().planId !== planId) return;
+      const next: Record<string, 'accepted' | 'rejected'> = {};
+      for (const d of res.decisions) {
+        next[d.hunkKey] = d.decision;
+      }
+      set({ decisions: next });
+    } catch (err) {
+      if (get().planId === planId) {
+        set({ error: err instanceof Error ? err.message : '保存审阅决定失败，请重试。' });
+      }
+      throw err;
+    } finally {
+      set((s) => {
+        const nextPending = { ...s.pendingHunkKeys };
+        delete nextPending[hunkKey];
+        return { pendingHunkKeys: nextPending };
+      });
     }
-    set({ decisions: next });
   },
 
   async acceptAllPending() {
-    const { diff, decisions, delivery } = get();
-    if (diff === null || delivery !== 'pending') return;
+    const { diff, decisions, delivery, bulkAccepting } = get();
+    if (diff === null || delivery !== 'pending' || bulkAccepting) return;
     const pendingKeys: string[] = [];
     for (const f of diff.files) {
       for (const h of f.hunks) {
         if (decisions[h.hunkKey] === undefined) pendingKeys.push(h.hunkKey);
       }
     }
+    if (pendingKeys.length === 0) return;
+    set({ bulkAccepting: true, error: null });
     try {
       for (const key of pendingKeys) {
         await get().setHunkDecision(key, 'accepted', true);
       }
     } finally {
+      set({ bulkAccepting: false });
       // 批量标记服务端持久化（P2-1）：无论中途是否失败都刷新审阅态，避免半 bulk 态本会话绕过确认。
       if (pendingKeys.length > 0) {
         await get().refreshReadiness();
@@ -248,6 +306,9 @@ export const useReviewStore = create<ReviewStore>()((set, get) => ({
 
   setFileFilter(value) {
     set({ fileFilter: value });
+  },
+  setFocusedFilePath(focusedFilePath) {
+    set({ focusedFilePath });
   },
   setViewMode(mode) {
     set({ viewMode: mode });
@@ -276,20 +337,25 @@ export const useReviewStore = create<ReviewStore>()((set, get) => ({
   },
 
   openMergeDialog() {
-    set({ mergeDialogOpen: true });
+    set({ mergeDialogOpen: true, error: null });
   },
   closeMergeDialog() {
-    set({ mergeDialogOpen: false });
+    if (get().applying) return;
+    set({ mergeDialogOpen: false, error: null });
   },
   openDropDialog() {
-    set({ dropDialogOpen: true });
+    set({ dropDialogOpen: true, error: null });
   },
   closeDropDialog() {
-    set({ dropDialogOpen: false });
+    if (get().applying) return;
+    set({ dropDialogOpen: false, error: null });
   },
 
   async confirmMerge() {
-    const { planId } = get();
+    const { planId, applying } = get();
+    if (applying) {
+      throw new Error('正在合入中，请勿重复提交。');
+    }
     if (planId === null) throw new Error('没有可合入的计划。');
     set({ applying: true, error: null });
     try {
@@ -318,7 +384,10 @@ export const useReviewStore = create<ReviewStore>()((set, get) => ({
   },
 
   async confirmDrop() {
-    const { planId } = get();
+    const { planId, applying } = get();
+    if (applying) {
+      throw new Error('正在放弃交付，请勿重复提交。');
+    }
     if (planId === null) throw new Error('没有可放弃的计划。');
     set({ applying: true, error: null });
     try {

@@ -44,12 +44,25 @@ import type {
 import { create } from 'zustand';
 import { ApiClient, ApiClientError } from '../lib/api-client.js';
 import {
+  dedupeInFlightDiffRequest,
+  isValidPlanDiffPayload,
+  makeDiffInFlightKey,
+} from '../lib/diff-adapter.js';
+import {
   getSharedApiClient,
   registerDomainEventListener,
   registerReplayTruncatedListener,
   registerWorkspaceAppliedListener,
 } from './app-store.js';
 import type { ApprovePlanOutcome, PlanStoreSnapshot } from './types.js';
+
+export type SubtaskActionKind = 'pause' | 'continue';
+
+export interface PlanStoreExtendedSnapshot extends PlanStoreSnapshot {
+  readonly planDiffStatsByKey: Readonly<Record<string, PlanDiffResponse>>;
+  readonly pendingSubtaskActionById: Readonly<Record<string, SubtaskActionKind>>;
+  readonly subtaskActionErrorById: Readonly<Record<string, string | null>>;
+}
 
 export interface PlanStoreActions {
   loadWorkspacePlans(workspaceId: string): Promise<readonly ExecutionPlan[]>;
@@ -66,6 +79,7 @@ export interface PlanStoreActions {
   createPlanPr(planId: string, body?: CreatePlanPrRequestInput): Promise<CreatePlanPrResponse>;
   pauseSubtask(subtaskId: string, body?: PauseSubtaskRequest): Promise<void>;
   continueSubtask(subtaskId: string, body?: ContinueSubtaskRequest): Promise<void>;
+  clearSubtaskActionError(subtaskId: string): void;
   reassignSubtask(subtaskId: string, body: ReassignSubtaskRequestInput): Promise<void>;
   loadSubtaskDiff(
     subtaskId: string,
@@ -81,7 +95,7 @@ export interface PlanStoreActions {
   reset(): void;
 }
 
-export type PlanStore = PlanStoreSnapshot & PlanStoreActions;
+export type PlanStore = PlanStoreExtendedSnapshot & PlanStoreActions;
 
 export interface PlanStoreDeps {
   getApiClient: () => ApiClient;
@@ -225,17 +239,20 @@ function markPlanWorktreeCleaned(
   };
 }
 
-function toInitialPlanSnapshot(): PlanStoreSnapshot {
+function toInitialPlanSnapshot(): PlanStoreExtendedSnapshot {
   return {
     plansByWorkspace: {},
     selectedPlanId: null,
     planDetailsById: {},
     selectedSubtaskId: null,
     planDiffsByKey: {},
+    planDiffStatsByKey: {},
     subtaskLogsById: {},
     liveSubtaskEventsByRunId: {},
     dirtyTreeConflictPlanId: null,
     mergeConflictsByPlanId: {},
+    pendingSubtaskActionById: {},
+    subtaskActionErrorById: {},
     loadingPlans: false,
     loadingPlanDetail: false,
     mutatingPlan: false,
@@ -484,23 +501,45 @@ export function createPlanStore(deps: PlanStoreDeps) {
       ) {
         return null;
       }
-      try {
-        const diff = await deps.getApiClient().getPlanDiff(planId, query);
-        const key = makePlanDiffKey(planId, query?.subtaskId);
-        set((s) => ({
-          planDiffsByKey: {
-            ...s.planDiffsByKey,
-            [key]: diff,
-          },
-        }));
-        return diff;
-      } catch (err) {
-        if (err instanceof ApiClientError && err.status === 409 && err.code === 'WORKTREE_CLEANED') {
-          set((s) => markPlanWorktreeCleaned(s, planId));
-          return null;
+      const isStatOnly = query?.statOnly === true;
+      const inFlightKey = makeDiffInFlightKey({
+        workspaceId: plan?.workspaceId ?? '',
+        scope: 'all_plan',
+        planId,
+        subtaskId: query?.subtaskId ?? null,
+        granularity: isStatOnly ? 'stat' : 'full',
+      });
+      return dedupeInFlightDiffRequest(inFlightKey, async () => {
+        try {
+          const diff = await deps.getApiClient().getPlanDiff(planId, query);
+          if (!isValidPlanDiffPayload(diff)) {
+            throw new Error('计划对比返回了无效数据格式，请重试。');
+          }
+          const key = makePlanDiffKey(planId, query?.subtaskId);
+          set((s) =>
+            isStatOnly
+              ? {
+                  planDiffStatsByKey: {
+                    ...s.planDiffStatsByKey,
+                    [key]: diff,
+                  },
+                }
+              : {
+                  planDiffsByKey: {
+                    ...s.planDiffsByKey,
+                    [key]: diff,
+                  },
+                },
+          );
+          return diff;
+        } catch (err) {
+          if (err instanceof ApiClientError && err.status === 409 && err.code === 'WORKTREE_CLEANED') {
+            set((s) => markPlanWorktreeCleaned(s, planId));
+            return null;
+          }
+          throw err;
         }
-        throw err;
-      }
+      });
     },
 
     async mergePlan(planId, body) {
@@ -599,38 +638,115 @@ export function createPlanStore(deps: PlanStoreDeps) {
     },
 
     async pauseSubtask(subtaskId, body) {
-      const res = await deps.getApiClient().pauseSubtask(subtaskId, body);
-      set((state) => {
-        const prev = state.planDetailsById[res.subtask.planId];
-        if (prev === undefined) return state;
-        return {
-          planDetailsById: {
-            ...state.planDetailsById,
-            [res.subtask.planId]: {
-              ...prev,
-              subtasks: upsertSubtask(prev.subtasks, res.subtask),
-              runs: res.run !== null ? upsertSubtaskRun(prev.runs, res.run) : prev.runs,
+      if (get().pendingSubtaskActionById[subtaskId] !== undefined) {
+        return;
+      }
+      set((state) => ({
+        pendingSubtaskActionById: {
+          ...state.pendingSubtaskActionById,
+          [subtaskId]: 'pause',
+        },
+        subtaskActionErrorById: {
+          ...state.subtaskActionErrorById,
+          [subtaskId]: null,
+        },
+      }));
+      try {
+        const res = await deps.getApiClient().pauseSubtask(subtaskId, body);
+        set((state) => {
+          const prev = state.planDetailsById[res.subtask.planId];
+          if (prev === undefined) return state;
+          return {
+            planDetailsById: {
+              ...state.planDetailsById,
+              [res.subtask.planId]: {
+                ...prev,
+                subtasks: upsertSubtask(prev.subtasks, res.subtask),
+                runs: res.run !== null ? upsertSubtaskRun(prev.runs, res.run) : prev.runs,
+              },
             },
+          };
+        });
+      } catch (err) {
+        const msg =
+          err instanceof Error && err.message.trim().length > 0
+            ? err.message
+            : '暂停子任务失败，请重试。';
+        set((state) => ({
+          subtaskActionErrorById: {
+            ...state.subtaskActionErrorById,
+            [subtaskId]: msg,
           },
-        };
-      });
+        }));
+        throw err;
+      } finally {
+        set((state) => {
+          const next = { ...state.pendingSubtaskActionById };
+          delete next[subtaskId];
+          return { pendingSubtaskActionById: next };
+        });
+      }
     },
 
     async continueSubtask(subtaskId, body) {
-      const res = await deps.getApiClient().continueSubtask(subtaskId, body);
-      set((state) => {
-        const prev = state.planDetailsById[res.subtask.planId];
-        if (prev === undefined) return state;
-        return {
-          planDetailsById: {
-            ...state.planDetailsById,
-            [res.subtask.planId]: {
-              ...prev,
-              subtasks: upsertSubtask(prev.subtasks, res.subtask),
-              runs: res.run !== null ? upsertSubtaskRun(prev.runs, res.run) : prev.runs,
+      if (get().pendingSubtaskActionById[subtaskId] !== undefined) {
+        return;
+      }
+      set((state) => ({
+        pendingSubtaskActionById: {
+          ...state.pendingSubtaskActionById,
+          [subtaskId]: 'continue',
+        },
+        subtaskActionErrorById: {
+          ...state.subtaskActionErrorById,
+          [subtaskId]: null,
+        },
+      }));
+      try {
+        const res = await deps.getApiClient().continueSubtask(subtaskId, body);
+        set((state) => {
+          const prev = state.planDetailsById[res.subtask.planId];
+          if (prev === undefined) return state;
+          return {
+            planDetailsById: {
+              ...state.planDetailsById,
+              [res.subtask.planId]: {
+                ...prev,
+                subtasks: upsertSubtask(prev.subtasks, res.subtask),
+                runs: res.run !== null ? upsertSubtaskRun(prev.runs, res.run) : prev.runs,
+              },
             },
+          };
+        });
+      } catch (err) {
+        const msg =
+          err instanceof Error && err.message.trim().length > 0
+            ? err.message
+            : '续跑子任务失败，请重试。';
+        set((state) => ({
+          subtaskActionErrorById: {
+            ...state.subtaskActionErrorById,
+            [subtaskId]: msg,
           },
-        };
+        }));
+        throw err;
+      } finally {
+        set((state) => {
+          const next = { ...state.pendingSubtaskActionById };
+          delete next[subtaskId];
+          return { pendingSubtaskActionById: next };
+        });
+      }
+    },
+
+    clearSubtaskActionError(subtaskId) {
+      set((state) => {
+        if (!(subtaskId in state.subtaskActionErrorById)) {
+          return state;
+        }
+        const next = { ...state.subtaskActionErrorById };
+        delete next[subtaskId];
+        return { subtaskActionErrorById: next };
       });
     },
 
@@ -653,15 +769,36 @@ export function createPlanStore(deps: PlanStoreDeps) {
     },
 
     async loadSubtaskDiff(subtaskId, query) {
-      const diff = await deps.getApiClient().getSubtaskDiff(subtaskId, query);
-      const key = makePlanDiffKey(diff.planId, subtaskId);
-      set((state) => ({
-        planDiffsByKey: {
-          ...state.planDiffsByKey,
-          [key]: diff,
-        },
-      }));
-      return diff;
+      const isStatOnly = query?.statOnly === true;
+      const inFlightKey = makeDiffInFlightKey({
+        workspaceId: '',
+        scope: 'all_plan',
+        subtaskId,
+        granularity: isStatOnly ? 'stat' : 'full',
+      });
+      return dedupeInFlightDiffRequest(inFlightKey, async () => {
+        const diff = await deps.getApiClient().getSubtaskDiff(subtaskId, query);
+        if (!isValidPlanDiffPayload(diff)) {
+          throw new Error('子任务变更返回了无效数据格式，请重试或返回计划总计。');
+        }
+        const key = makePlanDiffKey(diff.planId, subtaskId);
+        set((state) =>
+          isStatOnly
+            ? {
+                planDiffStatsByKey: {
+                  ...state.planDiffStatsByKey,
+                  [key]: diff,
+                },
+              }
+            : {
+                planDiffsByKey: {
+                  ...state.planDiffsByKey,
+                  [key]: diff,
+                },
+              },
+        );
+        return diff;
+      });
     },
 
     async loadSubtaskLogs(subtaskId, query) {

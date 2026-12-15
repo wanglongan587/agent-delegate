@@ -196,6 +196,24 @@
 }
 
 /* 真实路由理由（复核 P2-1）：中文词典词 + 路由器原话（英文，mono，明确标注来源） */
+.room-routing-spine {
+  border-bottom: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+}
+
+.room-routing-inline {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: var(--fs-code);
+  color: var(--text-muted);
+}
+
+.room-routing-sep {
+  color: var(--text-muted);
+}
+
 .room-routing {
   display: flex;
   align-items: baseline;

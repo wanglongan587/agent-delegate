@@ -8,6 +8,7 @@ export interface EmptyThreadStarterProps {
   readonly workspace: Workspace | null;
   readonly channel: Channel | null;
   readonly creatingChannel: boolean;
+  readonly hasExistingDraft?: boolean;
   readonly onOpenWorkspaceImport: () => void;
   readonly onOpenEnginesSettings: () => void;
   readonly onQuickCreateChannel: (type: 'planner' | 'group', isolationMode?: 'local' | 'worktree') => void;
@@ -18,6 +19,7 @@ export function EmptyThreadStarter({
   workspace,
   channel,
   creatingChannel,
+  hasExistingDraft = false,
   onOpenWorkspaceImport,
   onOpenEnginesSettings,
   onQuickCreateChannel,
@@ -29,7 +31,7 @@ export function EmptyThreadStarter({
     return (
       <section className="empty-composer-state" aria-label="导入工作目录引导">
         <h2>导入本地项目或目录</h2>
-        <p className="secondary" style={{ margin: 0, fontSize: '15px' }}>
+        <p className="empty-composer-lead secondary">
           选定一个本地文件夹即可开始与多引擎智能体协作。
         </p>
         <div className="row-wrap">
@@ -50,7 +52,7 @@ export function EmptyThreadStarter({
       <div className="empty-composer-state">
         <div>
           <h2>开始新协作</h2>
-          <p className="secondary" style={{ margin: '6px 0 0', fontSize: '14px' }}>
+          <p className="empty-composer-sub secondary">
             当前工作空间：<strong>{workspace.name}</strong>（{vocab.envMeta}）
           </p>
         </div>
@@ -113,27 +115,34 @@ export function EmptyThreadStarter({
         ];
 
   return (
-    <div className="empty-composer-state">
-      <div>
-        <h2>{channel.type === 'group' ? '开始群聊协作' : '开始对话'}</h2>
-        <p className="secondary" style={{ margin: '6px 0 0', fontSize: '14px' }}>
-          当前工作空间：<strong>{workspace.name}</strong>（{vocab.envMeta}）
-        </p>
+    <section
+      className="empty-composer-state empty-composer-state--docked"
+      aria-label={channel.type === 'group' ? '群聊快速示例' : '空会话快速示例'}
+    >
+      <div className="empty-composer-heading">
+        <span className="empty-composer-kicker muted">
+          {channel.type === 'group' ? '选一条示例填入草稿，或直接开始群聊' : '选一条示例填入草稿，或直接输入指令'}
+        </span>
       </div>
 
-      <div className="starter-grid">
+      <div className="starter-grid starter-grid--compact">
         {starterPrompts.map((st) => (
           <button
             key={st.title}
             type="button"
-            className="starter-item"
+            className="starter-item starter-item--light"
+            title={
+              hasExistingDraft
+                ? '草稿已有内容，点击不会覆盖现有草稿'
+                : `填入草稿：${st.prompt}`
+            }
             onClick={() => onSelectStarterPrompt(st.prompt)}
           >
             <span>{st.title}</span>
-            <ArrowRight size={14} strokeWidth={1.5} className="muted" />
+            <ArrowRight size={14} strokeWidth={1.5} className="muted shrink-0" />
           </button>
         ))}
       </div>
-    </div>
+    </section>
   );
 }

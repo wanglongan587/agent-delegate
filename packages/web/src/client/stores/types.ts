@@ -1,4 +1,5 @@
 import type {
+  AdapterId,
   CanonicalAgentEvent,
   Channel,
   ChannelMember,
@@ -135,6 +136,18 @@ export interface AppStoreSnapshot {
   readonly themePreference: ThemePreference;
   readonly activeView: StudioActiveView;
   readonly settingsSection: SettingsSection;
+  readonly pendingRosterAgentId: string | null;
+  readonly pendingEngineAdapterId: AdapterId | null;
+  readonly roomMembersModalOpen: boolean;
+  readonly unsavedDraftSource: 'roster' | 'assets' | null;
+  readonly pendingGuardAction: (() => void) | null;
+  readonly returnViewFromSettings: StudioActiveView;
+  readonly navigationOrigin: {
+    readonly workspaceId: string | null;
+    readonly channelId: string | null;
+    readonly activeView: StudioActiveView;
+    readonly scrollTop?: number;
+  } | null;
   readonly sidebarCollapsed: boolean;
   readonly mobileDrawerOpen: boolean;
   readonly splitActivePane: SplitActivePane;
@@ -142,6 +155,8 @@ export interface AppStoreSnapshot {
   readonly diffPaneExplicitlyCollapsed: boolean;
   readonly diffPaneWidth: number;
   readonly scopedDiffsByKey: Readonly<Record<string, ScopedDiffResponse>>;
+  readonly scopedDiffStatsByKey: Readonly<Record<string, ScopedDiffResponse>>;
+  readonly scopedDiffFullByKey: Readonly<Record<string, ScopedDiffResponse>>;
   readonly scopedDiffStatOnlyByKey: Readonly<Record<string, boolean>>;
   readonly activeDiffScope: DiffScope;
   readonly activeDiffSnapshotId: string | null;

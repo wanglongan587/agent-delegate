@@ -43,6 +43,75 @@ import type {
 
 const PENDING_PERSIST_TIMEOUT_MS = 5_000;
 const pendingPersistTimersByRunId = new Map<string, ReturnType<typeof setTimeout>>();
+let nextChannelSubmissionToken = 1;
+
+export type ChannelSubmissionKind = 'send' | 'queue' | 'steer';
+
+export interface PendingChannelSubmission {
+  readonly token: number;
+  readonly kind: ChannelSubmissionKind;
+  readonly submittedVersion: number;
+}
+
+export type ChannelQueueKnowledge =
+  | { readonly kind: 'known_zero' }
+  | { readonly kind: 'known_count'; readonly count: number }
+  | {
+      readonly kind: 'unknown';
+      readonly reason: 'missing' | 'pending_queue' | 'reconnected';
+      readonly minCount?: number;
+    };
+
+export function resolveChannelQueueKnowledge(
+  state: Pick<
+    ChatStoreExtendedSnapshot,
+    | 'queuedCountByChannel'
+    | 'queuedItemsByChannel'
+    | 'pendingSubmissionByChannelId'
+    | 'pendingQueueRequestsByChannelId'
+    | 'queueUnknownAfterReconnectByChannelId'
+  >,
+  channelId: string | null,
+): ChannelQueueKnowledge {
+  if (channelId === null) {
+    return { kind: 'unknown', reason: 'missing' };
+  }
+  const rawCount = state.queuedCountByChannel[channelId];
+  const itemsLen = state.queuedItemsByChannel[channelId]?.length ?? 0;
+  const pendingQueueReq =
+    (state.pendingQueueRequestsByChannelId[channelId] ?? 0) > 0 ||
+    state.pendingSubmissionByChannelId[channelId]?.kind === 'queue';
+  if (pendingQueueReq) {
+    const minCount = Math.max(typeof rawCount === 'number' ? rawCount : 0, itemsLen);
+    return {
+      kind: 'unknown',
+      reason: 'pending_queue',
+      ...(minCount > 0 ? { minCount } : {}),
+    };
+  }
+  if (state.queueUnknownAfterReconnectByChannelId[channelId] === true) {
+    const minCount = Math.max(typeof rawCount === 'number' ? rawCount : 0, itemsLen);
+    return {
+      kind: 'unknown',
+      reason: 'reconnected',
+      ...(minCount > 0 ? { minCount } : {}),
+    };
+  }
+  if (rawCount === undefined) {
+    return {
+      kind: 'unknown',
+      reason: 'missing',
+      ...(itemsLen > 0 ? { minCount: itemsLen } : {}),
+    };
+  }
+  if (rawCount === 0 && itemsLen > 0) {
+    return { kind: 'unknown', reason: 'missing', minCount: itemsLen };
+  }
+  if (rawCount > 0) {
+    return { kind: 'known_count', count: rawCount };
+  }
+  return { kind: 'known_zero' };
+}
 
 function clearPendingPersistTimer(runId: string): void {
   const timer = pendingPersistTimersByRunId.get(runId);
@@ -93,6 +162,25 @@ export interface ChatStoreActions {
   openSubtaskDrawer(subtaskId: string | null): void;
   setChannelDraft(channelId: string, draft: string): void;
   clearChannelDraft(channelId: string): void;
+  clearChannelDraftIfVersion(channelId: string, expectedVersion: number): boolean;
+  beginChannelSubmission(
+    channelId: string,
+    kind: ChannelSubmissionKind,
+  ): PendingChannelSubmission | null;
+  completeChannelSubmission(
+    channelId: string,
+    token: number,
+    options: {
+      readonly ok: boolean;
+      readonly clearDraftOnSuccess?: boolean;
+      readonly error?: string | null;
+      readonly notice?: string | null;
+    },
+  ): { readonly cleared: boolean };
+  beginChannelAbort(channelId: string): boolean;
+  finishChannelAbort(channelId: string, error?: string | null): void;
+  setChannelComposerError(channelId: string, message: string | null): void;
+  setChannelComposerNotice(channelId: string, message: string | null): void;
   reconcileAfterDaemonReconnect(info: DaemonReconnectedInfo): Promise<void>;
   resyncAfterReplayTruncated(workspaceId: string | null): Promise<void>;
   handleDomainEvent(event: EventEnvelope): void;
@@ -101,6 +189,13 @@ export interface ChatStoreActions {
 
 export interface ChatStoreExtendedSnapshot extends ChatStoreSnapshot {
   readonly draftByChannelId: Readonly<Record<string, string>>;
+  readonly draftVersionByChannelId: Readonly<Record<string, number>>;
+  readonly pendingSubmissionByChannelId: Readonly<Record<string, PendingChannelSubmission>>;
+  readonly pendingQueueRequestsByChannelId: Readonly<Record<string, number>>;
+  readonly queueUnknownAfterReconnectByChannelId: Readonly<Record<string, boolean>>;
+  readonly abortingByChannelId: Readonly<Record<string, boolean>>;
+  readonly composerErrorByChannelId: Readonly<Record<string, string | null>>;
+  readonly composerNoticeByChannelId: Readonly<Record<string, string | null>>;
 }
 
 export type ChatStore = ChatStoreExtendedSnapshot & ChatStoreActions;
@@ -316,6 +411,13 @@ function toInitialChatSnapshot(): ChatStoreExtendedSnapshot {
     channelSessions: {},
     messagesByChannel: {},
     draftByChannelId: {},
+    draftVersionByChannelId: {},
+    pendingSubmissionByChannelId: {},
+    pendingQueueRequestsByChannelId: {},
+    queueUnknownAfterReconnectByChannelId: {},
+    abortingByChannelId: {},
+    composerErrorByChannelId: {},
+    composerNoticeByChannelId: {},
     routingStatusByChannel: {},
     liveStreamsByRunId: {},
     subtaskDriverRunMetaByRunId: {},
@@ -526,13 +628,28 @@ export function createChatStore(deps: ChatStoreDeps) {
       set({ sendingMessage: true, error: null });
       try {
         const res = await deps.getApiClient().postMessage(channelId, body);
-        set((state) => ({
-          messagesByChannel: {
-            ...state.messagesByChannel,
-            [channelId]: upsertMessage(state.messagesByChannel[channelId] ?? [], res.message),
-          },
-          sendingMessage: false,
-        }));
+        set((state) => {
+          const hadNoQueueInfo =
+            state.queuedCountByChannel[channelId] === undefined &&
+            (state.queuedItemsByChannel[channelId]?.length ?? 0) === 0 &&
+            (state.activeRunIdsByChannel[channelId]?.length ?? 0) === 0 &&
+            state.queueUnknownAfterReconnectByChannelId[channelId] !== true;
+          return {
+            messagesByChannel: {
+              ...state.messagesByChannel,
+              [channelId]: upsertMessage(state.messagesByChannel[channelId] ?? [], res.message),
+            },
+            ...(hadNoQueueInfo
+              ? {
+                  queuedCountByChannel: {
+                    ...state.queuedCountByChannel,
+                    [channelId]: 0,
+                  },
+                }
+              : {}),
+            sendingMessage: false,
+          };
+        });
         return res.message;
       } catch (err) {
         set({
@@ -549,27 +666,49 @@ export function createChatStore(deps: ChatStoreDeps) {
     },
 
     async queueChannelMessage(channelId, body) {
-      const res = await deps.getApiClient().queueChannelMessage(channelId, body);
-      set((state) => {
-        const existing = state.queuedItemsByChannel[channelId] ?? [];
-        const withoutDup = existing.filter((item) => item.queueItemId !== res.queueItemId);
-        const nextItem: QueuedMessageItem = {
-          queueItemId: res.queueItemId,
-          position: res.position,
-          preview: body.content,
-        };
-        return {
-          queuedCountByChannel: {
-            ...state.queuedCountByChannel,
-            [channelId]: res.queuedCount,
-          },
-          queuedItemsByChannel: {
-            ...state.queuedItemsByChannel,
-            [channelId]: [...withoutDup, nextItem],
-          },
-        };
-      });
-      return res;
+      set((state) => ({
+        pendingQueueRequestsByChannelId: {
+          ...state.pendingQueueRequestsByChannelId,
+          [channelId]: (state.pendingQueueRequestsByChannelId[channelId] ?? 0) + 1,
+        },
+      }));
+      try {
+        const res = await deps.getApiClient().queueChannelMessage(channelId, body);
+        set((state) => {
+          const existing = state.queuedItemsByChannel[channelId] ?? [];
+          const withoutDup = existing.filter((item) => item.queueItemId !== res.queueItemId);
+          const nextItem: QueuedMessageItem = {
+            queueItemId: res.queueItemId,
+            position: res.position,
+            preview: body.content,
+          };
+          const nextUnknown = { ...state.queueUnknownAfterReconnectByChannelId };
+          delete nextUnknown[channelId];
+          return {
+            queuedCountByChannel: {
+              ...state.queuedCountByChannel,
+              [channelId]: res.queuedCount,
+            },
+            queuedItemsByChannel: {
+              ...state.queuedItemsByChannel,
+              [channelId]: [...withoutDup, nextItem],
+            },
+            queueUnknownAfterReconnectByChannelId: nextUnknown,
+          };
+        });
+        return res;
+      } finally {
+        set((state) => {
+          const prevCount = state.pendingQueueRequestsByChannelId[channelId] ?? 0;
+          const nextPending = { ...state.pendingQueueRequestsByChannelId };
+          if (prevCount <= 1) {
+            delete nextPending[channelId];
+          } else {
+            nextPending[channelId] = prevCount - 1;
+          }
+          return { pendingQueueRequestsByChannelId: nextPending };
+        });
+      }
     },
 
     async abortChannel(channelId) {
@@ -592,6 +731,8 @@ export function createChatStore(deps: ChatStoreDeps) {
             };
           }
         }
+        const nextUnknown = { ...state.queueUnknownAfterReconnectByChannelId };
+        delete nextUnknown[channelId];
         return {
           queuedCountByChannel: {
             ...state.queuedCountByChannel,
@@ -601,6 +742,7 @@ export function createChatStore(deps: ChatStoreDeps) {
             ...state.queuedItemsByChannel,
             [channelId]: [],
           },
+          queueUnknownAfterReconnectByChannelId: nextUnknown,
           activeRunIdsByChannel: {
             ...state.activeRunIdsByChannel,
             [channelId]: [],
@@ -657,6 +799,10 @@ export function createChatStore(deps: ChatStoreDeps) {
             ...state.draftByChannelId,
             [channelId]: draft,
           },
+          draftVersionByChannelId: {
+            ...state.draftVersionByChannelId,
+            [channelId]: (state.draftVersionByChannelId[channelId] ?? 0) + 1,
+          },
         };
       });
     },
@@ -667,8 +813,182 @@ export function createChatStore(deps: ChatStoreDeps) {
           return state;
         }
         const { [channelId]: _removed, ...rest } = state.draftByChannelId;
-        return { draftByChannelId: rest };
+        return {
+          draftByChannelId: rest,
+          draftVersionByChannelId: {
+            ...state.draftVersionByChannelId,
+            [channelId]: (state.draftVersionByChannelId[channelId] ?? 0) + 1,
+          },
+        };
       });
+    },
+
+    clearChannelDraftIfVersion(channelId, expectedVersion) {
+      const state = get();
+      const currentVersion = state.draftVersionByChannelId[channelId] ?? 0;
+      if (currentVersion !== expectedVersion) {
+        return false;
+      }
+      const { [channelId]: _removed, ...rest } = state.draftByChannelId;
+      set({
+        draftByChannelId: rest,
+        draftVersionByChannelId: {
+          ...state.draftVersionByChannelId,
+          [channelId]: currentVersion + 1,
+        },
+      });
+      if (get().selectedChannelId === channelId) {
+        useAppStore.getState().setComposerDraft('');
+      }
+      return true;
+    },
+
+    beginChannelSubmission(channelId, kind) {
+      const state = get();
+      if (state.pendingSubmissionByChannelId[channelId] !== undefined) {
+        return null;
+      }
+      const entry: PendingChannelSubmission = {
+        token: nextChannelSubmissionToken++,
+        kind,
+        submittedVersion: state.draftVersionByChannelId[channelId] ?? 0,
+      };
+      set((prev) => ({
+        pendingSubmissionByChannelId: {
+          ...prev.pendingSubmissionByChannelId,
+          [channelId]: entry,
+        },
+        composerErrorByChannelId: {
+          ...prev.composerErrorByChannelId,
+          [channelId]: null,
+        },
+        composerNoticeByChannelId: {
+          ...prev.composerNoticeByChannelId,
+          [channelId]: null,
+        },
+      }));
+      return entry;
+    },
+
+    completeChannelSubmission(channelId, token, options) {
+      const state = get();
+      const pending = state.pendingSubmissionByChannelId[channelId];
+      const matchesToken = pending !== undefined && pending.token === token;
+      const shouldClear =
+        options.ok &&
+        options.clearDraftOnSuccess !== false &&
+        matchesToken &&
+        (state.draftVersionByChannelId[channelId] ?? 0) === pending.submittedVersion;
+
+      let cleared = false;
+      set((prev) => {
+        const nextPending = { ...prev.pendingSubmissionByChannelId };
+        if (nextPending[channelId]?.token === token) {
+          delete nextPending[channelId];
+        }
+        let nextDrafts = prev.draftByChannelId;
+        let nextVersions = prev.draftVersionByChannelId;
+        if (
+          shouldClear &&
+          (prev.draftVersionByChannelId[channelId] ?? 0) === pending.submittedVersion
+        ) {
+          const { [channelId]: _removed, ...rest } = prev.draftByChannelId;
+          nextDrafts = rest;
+          nextVersions = {
+            ...prev.draftVersionByChannelId,
+            [channelId]: (prev.draftVersionByChannelId[channelId] ?? 0) + 1,
+          };
+          cleared = true;
+        }
+        return {
+          pendingSubmissionByChannelId: nextPending,
+          draftByChannelId: nextDrafts,
+          draftVersionByChannelId: nextVersions,
+          ...(options.error !== undefined
+            ? {
+                composerErrorByChannelId: {
+                  ...prev.composerErrorByChannelId,
+                  [channelId]: options.error,
+                },
+              }
+            : {}),
+          ...(options.notice !== undefined
+            ? {
+                composerNoticeByChannelId: {
+                  ...prev.composerNoticeByChannelId,
+                  [channelId]: options.notice,
+                },
+              }
+            : {}),
+        };
+      });
+
+      if (cleared && get().selectedChannelId === channelId) {
+        useAppStore.getState().setComposerDraft('');
+      }
+      return { cleared };
+    },
+
+    beginChannelAbort(channelId) {
+      const state = get();
+      if (state.abortingByChannelId[channelId] === true) {
+        return false;
+      }
+      set((prev) => ({
+        abortingByChannelId: {
+          ...prev.abortingByChannelId,
+          [channelId]: true,
+        },
+        composerErrorByChannelId: {
+          ...prev.composerErrorByChannelId,
+          [channelId]: null,
+        },
+      }));
+      return true;
+    },
+
+    finishChannelAbort(channelId, error) {
+      set((prev) => {
+        const nextAborting = { ...prev.abortingByChannelId };
+        delete nextAborting[channelId];
+        return {
+          abortingByChannelId: nextAborting,
+          ...(error !== undefined
+            ? {
+                composerErrorByChannelId: {
+                  ...prev.composerErrorByChannelId,
+                  [channelId]: error,
+                },
+              }
+            : {}),
+        };
+      });
+    },
+
+    setChannelComposerError(channelId, message) {
+      set((prev) =>
+        prev.composerErrorByChannelId[channelId] === message
+          ? prev
+          : {
+              composerErrorByChannelId: {
+                ...prev.composerErrorByChannelId,
+                [channelId]: message,
+              },
+            },
+      );
+    },
+
+    setChannelComposerNotice(channelId, message) {
+      set((prev) =>
+        prev.composerNoticeByChannelId[channelId] === message
+          ? prev
+          : {
+              composerNoticeByChannelId: {
+                ...prev.composerNoticeByChannelId,
+                [channelId]: message,
+              },
+            },
+      );
     },
 
     async reconcileAfterDaemonReconnect(info) {
@@ -701,11 +1021,35 @@ export function createChatStore(deps: ChatStoreDeps) {
           return {
             sendingMessage: false,
             activeRunIdsByChannel: {},
+            queuedCountByChannel: {},
+            queuedItemsByChannel: {},
+            queueUnknownAfterReconnectByChannelId: {},
             ...(streamsChanged ? { liveStreamsByRunId: nextStreams } : {}),
           };
         });
       } else {
-        set({ sendingMessage: false });
+        set((state) => {
+          const nextUnknown: Record<string, boolean> = {
+            ...state.queueUnknownAfterReconnectByChannelId,
+          };
+          for (const [chId, runs] of Object.entries(state.activeRunIdsByChannel)) {
+            if (runs.length > 0) {
+              nextUnknown[chId] = true;
+            }
+          }
+          for (const buf of Object.values(state.liveStreamsByRunId)) {
+            if (buf.status === 'running' && buf.channelId !== null) {
+              nextUnknown[buf.channelId] = true;
+            }
+          }
+          if (state.selectedChannelId !== null) {
+            nextUnknown[state.selectedChannelId] = true;
+          }
+          return {
+            sendingMessage: false,
+            queueUnknownAfterReconnectByChannelId: nextUnknown,
+          };
+        });
       }
 
       const activeChannelId = get().selectedChannelId;
@@ -1060,6 +1404,8 @@ export function createChatStore(deps: ChatStoreDeps) {
                 nextItems = prevItems;
               }
 
+              const nextUnknown = { ...state.queueUnknownAfterReconnectByChannelId };
+              delete nextUnknown[typed.channelId];
               return {
                 queuedCountByChannel: {
                   ...state.queuedCountByChannel,
@@ -1069,6 +1415,7 @@ export function createChatStore(deps: ChatStoreDeps) {
                   ...state.queuedItemsByChannel,
                   [typed.channelId]: nextItems,
                 },
+                queueUnknownAfterReconnectByChannelId: nextUnknown,
               };
             });
           }

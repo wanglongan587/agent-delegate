@@ -6,6 +6,7 @@ import type {
 } from '@agent-delegate/shared';
 import { Plus, Trash2 } from 'lucide-react';
 import { type ReactElement, useEffect, useMemo, useState } from 'react';
+import { adapterDisplayName } from '../../lib/engine-availability.js';
 import { useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { Badge, Button, Modal } from '../ui/index.js';
@@ -207,8 +208,8 @@ export function RoomMembersModal({
           </span>
         </div>
 
-        <div className="stack-xs">
-          <label className="check-row">
+        <div className="room-strategy-list">
+          <label className="room-strategy-row">
             <span className="row-sm min-w-0">
               <input
                 type="radio"
@@ -229,7 +230,7 @@ export function RoomMembersModal({
             </span>
           </label>
 
-          <label className="check-row">
+          <label className="room-strategy-row">
             <span className="row-sm min-w-0">
               <input
                 type="radio"
@@ -302,7 +303,11 @@ export function RoomMembersModal({
                         </span>
                         {isLead ? <Badge variant="info">Lead</Badge> : null}
                       </span>
-                      {agent ? <Badge adapterId={agent.adapterId}>{agent.adapterId}</Badge> : null}
+                      {agent ? (
+                        <span className="muted mono text-xs">
+                          {adapterDisplayName(agent.adapterId)}
+                        </span>
+                      ) : null}
                     </div>
                   </div>
                   <input
@@ -367,7 +372,9 @@ export function RoomMembersModal({
                   <div className="row-sm min-w-0">
                     <div className="stack-xs min-w-0">
                       <span className="font-semibold truncate">{agent.displayName}</span>
-                      <Badge adapterId={agent.adapterId}>{agent.adapterId}</Badge>
+                      <span className="muted mono text-xs">
+                        {adapterDisplayName(agent.adapterId)}
+                      </span>
                     </div>
                   </div>
                   <input

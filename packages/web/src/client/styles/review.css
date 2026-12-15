@@ -385,10 +385,10 @@
   width: min(560px, calc(100vw - 48px));
   max-height: calc(100vh - 96px);
   overflow-y: auto;
-  background: var(--bg-surface);
+  background-color: var(--bg-overlay);
   border: 1px solid var(--border-strong);
-  border-radius: var(--r-sm);
-  box-shadow: var(--float-shadow);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-overlay);
   padding: 20px 22px;
   display: flex;
   flex-direction: column;
@@ -398,7 +398,7 @@
 .receipt-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .receipt-row {
   display: grid;
-  grid-template-columns: 56px minmax(0, 1fr);
+  grid-template-columns: 72px minmax(0, 1fr);
   gap: 12px;
   font-size: var(--fs-ui);
   line-height: 1.6;

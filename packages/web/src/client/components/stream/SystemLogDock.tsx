@@ -5,7 +5,9 @@ import { Copy, ScrollText, X } from 'lucide-react';
 import { type ReactElement, useMemo, useState } from 'react';
 import { INTERNAL_KIND_LABELS, type InternalTextKind } from '../../lib/internal-text.js';
 import { useAppStore } from '../../stores/app-store.js';
-import { useSystemLogStore } from '../../stores/system-log-store.js';
+import { useSystemLogStore, type SystemLogEntry } from '../../stores/system-log-store.js';
+
+const EMPTY_LOG_ENTRIES: readonly SystemLogEntry[] = [];
 
 export interface SystemLogDockProps {
   readonly channelId: string;
@@ -45,7 +47,7 @@ async function copyText(text: string): Promise<boolean> {
 }
 
 export function SystemLogDock({ channelId }: SystemLogDockProps): ReactElement {
-  const entries = useSystemLogStore((s) => s.entriesByChannel[channelId] ?? []);
+  const entries = useSystemLogStore((s) => s.entriesByChannel[channelId] ?? EMPTY_LOG_ENTRIES);
   const closeDock = useSystemLogStore((s) => s.closeDock);
   const pushNotification = useAppStore((s) => s.pushNotification);
   const [search, setSearch] = useState('');

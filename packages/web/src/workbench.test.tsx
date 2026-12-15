@@ -1344,14 +1344,20 @@ describe('M0 hemostasis regressions (review F1/F3: gate scope-decoupled, honest 
       await dom.render(createElement(RightWorkbench));
       await flushMicrotasks(8);
       const pane = dom.container.querySelector('#diff-pane')!;
-      // M1（07 §8.2 #7/#13）：计划通道侧栏只做摘要，不存在合入按钮与作用域选择器
-      // → 结构上无法通过切作用域绕过 gate（合入 gate 只在全宽审阅，逐道测试见 merge-gate.test.ts / M1 E2E）。
-      assert.ok(pane.querySelector('#plan-changes-summary'), 'plan channel renders summary');
+      // 2C-1b：计划通道右栏统一承载计划审阅与合入 gate（执行中禁用 #btn-review-merge），
+      // 即使切换到 working_tree 作用域也绝不暴露裸工作树「合入主分支」，防止绕过计划合入 gate。
+      assert.ok(pane.querySelector('.wb-all-changes-pane[data-diff-scope="all_plan"]'), 'plan channel renders all_plan diff view');
+      const planMergeBtn = pane.querySelector('#btn-review-merge') as HTMLButtonElement | null;
+      assert.ok(planMergeBtn && planMergeBtn.disabled, 'plan merge button stays disabled while plan is running');
+      const scopeSel = pane.querySelector('select.wb-scope-select') as HTMLSelectElement;
+      assert.ok(scopeSel, 'scope selector visible for scope inspection');
+      assert.equal(scopeSel.value, 'all_plan');
+      await dom.setSelectValue(scopeSel, 'working_tree');
+      await flushMicrotasks(8);
       const mergeBtn = Array.from(pane.querySelectorAll('button')).find((b) =>
         (b.textContent ?? '').includes('合入主分支') || (b.textContent ?? '').includes('合入 main'),
       );
-      assert.equal(mergeBtn, undefined, 'no merge button in plan-channel sidebar');
-      assert.equal(pane.querySelector('select.wb-scope-select'), null, 'no scope selector in summary');
+      assert.equal(mergeBtn, undefined, 'no merge button in plan-channel sidebar even after switching to working_tree');
     } finally {
       await dom.cleanup();
     }
