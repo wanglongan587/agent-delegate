@@ -1,0 +1,177 @@
+{
+  "meta": {
+    "timestamp": "2026-12-14T14:53:19.178Z",
+    "method": "isolated daemon + Chromium; diff pane open; DOM rects vs viewport"
+  },
+  "widths": {
+    "dark-1024": {
+      "viewport": 1024,
+      "varDiffpane": "460px",
+      "varSidebar": "260px",
+      "paneRight": 1065,
+      "paneOverflowPx": 41,
+      "closeRect": {
+        "left": 1029,
+        "right": 1057
+      },
+      "closeFullyOffscreen": true,
+      "maxRect": {
+        "left": 998,
+        "right": 1026
+      },
+      "revertHunkRect": {
+        "left": 952,
+        "right": 1045
+      },
+      "centerWidth": 340
+    },
+    "dark-1060": {
+      "viewport": 1060,
+      "varDiffpane": "460px",
+      "varSidebar": "260px",
+      "paneRight": 1065,
+      "paneOverflowPx": 5,
+      "closeRect": {
+        "left": 1029,
+        "right": 1057
+      },
+      "closeFullyOffscreen": false,
+      "maxRect": {
+        "left": 998,
+        "right": 1026
+      },
+      "revertHunkRect": {
+        "left": 952,
+        "right": 1045
+      },
+      "centerWidth": 340
+    },
+    "dark-1100": {
+      "viewport": 1100,
+      "varDiffpane": "460px",
+      "varSidebar": "260px",
+      "paneRight": 1100,
+      "paneOverflowPx": 0,
+      "closeRect": {
+        "left": 1064,
+        "right": 1092
+      },
+      "closeFullyOffscreen": false,
+      "maxRect": {
+        "left": 1033,
+        "right": 1061
+      },
+      "revertHunkRect": {
+        "left": 987,
+        "right": 1080
+      },
+      "centerWidth": 375
+    },
+    "dark-1280": {
+      "viewport": 1280,
+      "varDiffpane": "460px",
+      "varSidebar": "260px",
+      "paneRight": 1280,
+      "paneOverflowPx": 0,
+      "closeRect": {
+        "left": 1244,
+        "right": 1272
+      },
+      "closeFullyOffscreen": false,
+      "maxRect": {
+        "left": 1213,
+        "right": 1241
+      },
+      "revertHunkRect": {
+        "left": 1167,
+        "right": 1260
+      },
+      "centerWidth": 555
+    },
+    "light-1024": {
+      "viewport": 1024,
+      "varDiffpane": "390px",
+      "varSidebar": "232px",
+      "paneRight": 1024,
+      "paneOverflowPx": 0,
+      "closeRect": {
+        "left": 988,
+        "right": 1016
+      },
+      "closeFullyOffscreen": false,
+      "maxRect": {
+        "left": 957,
+        "right": 985
+      },
+      "revertHunkRect": {
+        "left": 911,
+        "right": 1004
+      },
+      "centerWidth": 397
+    },
+    "light-1060": {
+      "viewport": 1060,
+      "varDiffpane": "390px",
+      "varSidebar": "232px",
+      "paneRight": 1060,
+      "paneOverflowPx": 0,
+      "closeRect": {
+        "left": 1024,
+        "right": 1052
+      },
+      "closeFullyOffscreen": false,
+      "maxRect": {
+        "left": 993,
+        "right": 1021
+      },
+      "revertHunkRect": {
+        "left": 947,
+        "right": 1040
+      },
+      "centerWidth": 433
+    },
+    "light-1100": {
+      "viewport": 1100,
+      "varDiffpane": "390px",
+      "varSidebar": "232px",
+      "paneRight": 1100,
+      "paneOverflowPx": 0,
+      "closeRect": {
+        "left": 1064,
+        "right": 1092
+      },
+      "closeFullyOffscreen": false,
+      "maxRect": {
+        "left": 1033,
+        "right": 1061
+      },
+      "revertHunkRect": {
+        "left": 987,
+        "right": 1080
+      },
+      "centerWidth": 473
+    },
+    "light-1280": {
+      "viewport": 1280,
+      "varDiffpane": "390px",
+      "varSidebar": "232px",
+      "paneRight": 1280,
+      "paneOverflowPx": 0,
+      "closeRect": {
+        "left": 1244,
+        "right": 1272
+      },
+      "closeFullyOffscreen": false,
+      "maxRect": {
+        "left": 1213,
+        "right": 1241
+      },
+      "revertHunkRect": {
+        "left": 1167,
+        "right": 1260
+      },
+      "centerWidth": 653
+    }
+  },
+  "errors": []
+}

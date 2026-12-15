@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "timestamp": "2026-12-14T13:49:56.565Z",
+    "viewport": "1440x900 + 800x720 narrow + 720x450@2x (200% zoom)",
+    "mode": "isolated-wave2-daemon + chromium (real daemon roster/skills/channel persistence; single one-shot 500 error route for save-failure retry)"
+  },
+  "checks": {
+    "mouseFlowAndReloadPersistence": true,
+    "keyboardFlowAndUnsavedGuard": true,
+    "groupMembersAndMod4": true,
+    "narrowRestoreAnd200Zoom": {
+      "narrowOverflow": false,
+      "zoomOverflow": false
+    }
+  },
+  "errors": []
+}

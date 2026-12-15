@@ -1,0 +1,616 @@
+{
+  "meta": {
+    "verifiedAt": "2026-12-13T04:27:23.025Z",
+    "browser": "Chromium 159.0.8154.6",
+    "url": "/?ui-preview=1",
+    "sourceSha256Prefix12": {
+      "ComposerShell.tsx": "DA0316E44595",
+      "KitchenSinkPreview.tsx": "D23E9F27ECA7",
+      "primitives.css": "B63A2B017CE6",
+      "step1-primitives.test.tsx": "C4E0302B1106",
+      "tokens.css": "F97D2647D9F9"
+    }
+  },
+  "errors": [],
+  "desktopDark": {
+    "theme": "dark",
+    "viewport": "1440x900",
+    "normalInitial": {
+      "anchorCount": "4",
+      "totalActionCount": "4",
+      "overflowCount": "0",
+      "budgetExceeded": "false",
+      "leftOverflow": "visible",
+      "footerHeight": 28,
+      "shellWidth": 671,
+      "buttons": [
+        {
+          "text": "Claude Sonnet 4.5",
+          "width": 161.2,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": true
+        },
+        {
+          "text": "推理: 标准",
+          "width": 112.7,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": true
+        },
+        {
+          "text": "上下文检查",
+          "width": 83,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": true
+        },
+        {
+          "text": "发送",
+          "width": 72,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": true
+        }
+      ],
+      "readonlyMetaVisible": true,
+      "readonlyMetaText": "worktree/step1"
+    },
+    "overflowInitial": {
+      "anchorCount": "4",
+      "totalActionCount": "5",
+      "overflowCount": "2",
+      "budgetExceeded": "true",
+      "leftOverflow": "visible",
+      "footerHeight": 28,
+      "shellWidth": 671,
+      "buttons": [
+        {
+          "text": "A1 · 超长名称首选控制项示例",
+          "width": 185.3,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": true
+        },
+        {
+          "text": "A2",
+          "width": 34,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": true
+        },
+        {
+          "text": "更多",
+          "width": 63,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": true
+        },
+        {
+          "text": "停止",
+          "width": 72,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": true
+        }
+      ],
+      "readonlyMetaVisible": true,
+      "readonlyMetaText": "worktree/step1-overflow"
+    },
+    "normalLongModel": {
+      "anchorCount": "4",
+      "totalActionCount": "4",
+      "overflowCount": "0",
+      "budgetExceeded": "false",
+      "leftOverflow": "visible",
+      "footerHeight": 28,
+      "shellWidth": 671,
+      "buttons": [
+        {
+          "text": "Claude Opus 4.5 · 超长上下文与代码审阅专用配置名称",
+          "width": 202,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": true
+        },
+        {
+          "text": "推理: 标准",
+          "width": 112.7,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": true
+        },
+        {
+          "text": "上下文检查",
+          "width": 83,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": true
+        },
+        {
+          "text": "发送",
+          "width": 72,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": true
+        }
+      ],
+      "readonlyMetaVisible": true,
+      "readonlyMetaText": "worktree/step1"
+    },
+    "sendToStop": {
+      "before": {
+        "text": "发送",
+        "ctaWidth": 72,
+        "footerHeight": 28
+      },
+      "after": {
+        "text": "停止",
+        "ctaWidth": 72,
+        "footerHeight": 28
+      },
+      "ctaWidthDeltaPx": 0,
+      "footerHeightDeltaPx": 0
+    },
+    "overflowMenuOpen": {
+      "menuVisible": true,
+      "items": [
+        "A3溢出",
+        "A4溢出"
+      ],
+      "panelInViewport": true,
+      "stopStillVisible": true
+    },
+    "readoutAfterMouseA4": "A1:0 · A2:0 · A3:0 · A4:1 · 主操作:0 · 溢出报告:2 (a3,a4)",
+    "readoutAfterMouseA3": "A1:0 · A2:0 · A3:1 · A4:1 · 主操作:0 · 溢出报告:2 (a3,a4)",
+    "keyboardEnterA4": {
+      "firstFocusedId": "a3",
+      "secondFocusedId": "a4",
+      "readoutAfterEnterA4": "A1:0 · A2:0 · A3:1 · A4:2 · 主操作:0 · 溢出报告:2 (a3,a4)",
+      "menuClosed": true,
+      "focusReturnedToTrigger": true
+    },
+    "keyboardSpaceA4": {
+      "firstFocusedId": "a3",
+      "secondFocusedId": "a4",
+      "readoutAfterSpaceA4": "A1:0 · A2:0 · A3:1 · A4:3 · 主操作:0 · 溢出报告:2 (a3,a4)",
+      "menuClosed": true,
+      "focusReturnedToTrigger": true
+    },
+    "escapeReturn": {
+      "menuOpenedForEsc": true,
+      "menuClosedAfterEsc": true,
+      "focusReturnedToTrigger": true
+    },
+    "readoutAfterStop": "A1:0 · A2:0 · A3:1 · A4:3 · 主操作:1 · 溢出报告:2 (a3,a4)"
+  },
+  "desktopLight": {
+    "theme": "light",
+    "viewport": "1440x900",
+    "normalInitial": {
+      "anchorCount": "4",
+      "totalActionCount": "4",
+      "overflowCount": "0",
+      "budgetExceeded": "false",
+      "leftOverflow": "visible",
+      "footerHeight": 28,
+      "shellWidth": 671,
+      "buttons": [
+        {
+          "text": "Claude Sonnet 4.5",
+          "width": 161.2,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": true
+        },
+        {
+          "text": "推理: 标准",
+          "width": 112.7,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": true
+        },
+        {
+          "text": "上下文检查",
+          "width": 83,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": true
+        },
+        {
+          "text": "发送",
+          "width": 72,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": true
+        }
+      ],
+      "readonlyMetaVisible": true,
+      "readonlyMetaText": "worktree/step1"
+    },
+    "overflowInitial": {
+      "anchorCount": "4",
+      "totalActionCount": "5",
+      "overflowCount": "2",
+      "budgetExceeded": "true",
+      "leftOverflow": "visible",
+      "footerHeight": 28,
+      "shellWidth": 671,
+      "buttons": [
+        {
+          "text": "A1 · 超长名称首选控制项示例",
+          "width": 185.3,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": true
+        },
+        {
+          "text": "A2",
+          "width": 34,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": true
+        },
+        {
+          "text": "更多",
+          "width": 63,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": true
+        },
+        {
+          "text": "停止",
+          "width": 72,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": true
+        }
+      ],
+      "readonlyMetaVisible": true,
+      "readonlyMetaText": "worktree/step1-overflow"
+    },
+    "normalLongModel": {
+      "anchorCount": "4",
+      "totalActionCount": "4",
+      "overflowCount": "0",
+      "budgetExceeded": "false",
+      "leftOverflow": "visible",
+      "footerHeight": 28,
+      "shellWidth": 671,
+      "buttons": [
+        {
+          "text": "Claude Opus 4.5 · 超长上下文与代码审阅专用配置名称",
+          "width": 202,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": true
+        },
+        {
+          "text": "推理: 标准",
+          "width": 112.7,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": true
+        },
+        {
+          "text": "上下文检查",
+          "width": 83,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": true
+        },
+        {
+          "text": "发送",
+          "width": 72,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": true
+        }
+      ],
+      "readonlyMetaVisible": true,
+      "readonlyMetaText": "worktree/step1"
+    },
+    "sendToStop": {
+      "before": {
+        "text": "发送",
+        "ctaWidth": 72,
+        "footerHeight": 28
+      },
+      "after": {
+        "text": "停止",
+        "ctaWidth": 72,
+        "footerHeight": 28
+      },
+      "ctaWidthDeltaPx": 0,
+      "footerHeightDeltaPx": 0
+    },
+    "overflowMenuOpen": {
+      "menuVisible": true,
+      "items": [
+        "A3溢出",
+        "A4溢出"
+      ],
+      "panelInViewport": true,
+      "stopStillVisible": true
+    },
+    "readoutAfterMouseA4": "A1:0 · A2:0 · A3:0 · A4:1 · 主操作:0 · 溢出报告:2 (a3,a4)",
+    "readoutAfterMouseA3": "A1:0 · A2:0 · A3:1 · A4:1 · 主操作:0 · 溢出报告:2 (a3,a4)",
+    "keyboardEnterA4": {
+      "firstFocusedId": "a3",
+      "secondFocusedId": "a4",
+      "readoutAfterEnterA4": "A1:0 · A2:0 · A3:1 · A4:2 · 主操作:0 · 溢出报告:2 (a3,a4)",
+      "menuClosed": true,
+      "focusReturnedToTrigger": true
+    },
+    "keyboardSpaceA4": {
+      "firstFocusedId": "a3",
+      "secondFocusedId": "a4",
+      "readoutAfterSpaceA4": "A1:0 · A2:0 · A3:1 · A4:3 · 主操作:0 · 溢出报告:2 (a3,a4)",
+      "menuClosed": true,
+      "focusReturnedToTrigger": true
+    },
+    "escapeReturn": {
+      "menuOpenedForEsc": true,
+      "menuClosedAfterEsc": true,
+      "focusReturnedToTrigger": true
+    },
+    "readoutAfterStop": "A1:0 · A2:0 · A3:1 · A4:3 · 主操作:1 · 溢出报告:2 (a3,a4)"
+  },
+  "narrow1023": {
+    "viewport": "1023x900",
+    "normal": {
+      "anchorCount": "4",
+      "totalActionCount": "4",
+      "overflowCount": "0",
+      "budgetExceeded": "false",
+      "leftOverflow": "visible",
+      "footerHeight": 62,
+      "shellWidth": 546.3,
+      "buttons": [
+        {
+          "text": "Claude Sonnet 4.5",
+          "width": 161.2,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": true
+        },
+        {
+          "text": "推理: 标准",
+          "width": 112.7,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": true
+        },
+        {
+          "text": "上下文检查",
+          "width": 83,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": true
+        },
+        {
+          "text": "发送",
+          "width": 72,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": true
+        }
+      ],
+      "readonlyMetaVisible": true,
+      "readonlyMetaText": "worktree/step1"
+    },
+    "overflow": {
+      "anchorCount": "4",
+      "totalActionCount": "5",
+      "overflowCount": "2",
+      "budgetExceeded": "true",
+      "leftOverflow": "visible",
+      "footerHeight": 62,
+      "shellWidth": 546.3,
+      "buttons": [
+        {
+          "text": "A1 · 超长名称首选控制项示例",
+          "width": 185.3,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": true
+        },
+        {
+          "text": "A2",
+          "width": 34,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": true
+        },
+        {
+          "text": "更多",
+          "width": 63,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": true
+        },
+        {
+          "text": "停止",
+          "width": 72,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": true
+        }
+      ],
+      "readonlyMetaVisible": true,
+      "readonlyMetaText": "worktree/step1-overflow"
+    },
+    "focusableResults": [
+      {
+        "text": "A1 · 超长名称首选控制项示例",
+        "focused": true
+      },
+      {
+        "text": "A2",
+        "focused": true
+      },
+      {
+        "text": "更多",
+        "focused": true
+      },
+      {
+        "text": "停止",
+        "focused": true
+      }
+    ]
+  },
+  "narrow420": {
+    "viewport": "420x900",
+    "normal": {
+      "anchorCount": "4",
+      "totalActionCount": "4",
+      "overflowCount": "0",
+      "budgetExceeded": "false",
+      "leftOverflow": "visible",
+      "footerHeight": 62,
+      "shellWidth": 388,
+      "buttons": [
+        {
+          "text": "Claude Sonnet 4.5",
+          "width": 161.2,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": false
+        },
+        {
+          "text": "推理: 标准",
+          "width": 112.7,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": false
+        },
+        {
+          "text": "上下文检查",
+          "width": 83,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": false
+        },
+        {
+          "text": "发送",
+          "width": 72,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": false
+        }
+      ],
+      "readonlyMetaVisible": true,
+      "readonlyMetaText": "worktree/step1"
+    },
+    "overflow": {
+      "anchorCount": "4",
+      "totalActionCount": "5",
+      "overflowCount": "2",
+      "budgetExceeded": "true",
+      "leftOverflow": "visible",
+      "footerHeight": 62,
+      "shellWidth": 388,
+      "buttons": [
+        {
+          "text": "A1 · 超长名称首选控制项示例",
+          "width": 185.3,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": false
+        },
+        {
+          "text": "A2",
+          "width": 34,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": false
+        },
+        {
+          "text": "更多",
+          "width": 63,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": false
+        },
+        {
+          "text": "停止",
+          "width": 72,
+          "height": 28,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "inViewport": false
+        }
+      ],
+      "readonlyMetaVisible": true,
+      "readonlyMetaText": "worktree/step1-overflow"
+    },
+    "overflowMenu": {
+      "panelRect": {
+        "left": 23,
+        "right": 259,
+        "top": 404,
+        "bottom": 476
+      },
+      "inViewport": true,
+      "stopStillVisible": true,
+      "focusableResults": [
+        {
+          "text": "A1 · 超长名称首选控制项示例",
+          "focused": true
+        },
+        {
+          "text": "A2",
+          "focused": true
+        },
+        {
+          "text": "更多",
+          "focused": true
+        },
+        {
+          "text": "停止",
+          "focused": true
+        }
+      ],
+      "readoutAfterNarrowA4": "A1:0 · A2:0 · A3:0 · A4:1 · 主操作:0 · 溢出报告:2 (a3,a4)"
+    }
+  }
+}

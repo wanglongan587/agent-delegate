@@ -1,0 +1,714 @@
+[
+  {
+    "label": "00-default-landing-dark",
+    "maxClosedBorderDepth": 1,
+    "deepBorderChains": [],
+    "visibleInteractiveControlCount": 24,
+    "composerControlCount": 0,
+    "composerControls": [],
+    "chromaticElementCount": 1,
+    "topChromaticElements": [
+      {
+        "sel": "span.status-dot.status-dot--ok",
+        "text": "",
+        "areaPx": 36,
+        "bg": "rgb(74, 222, 128)"
+      }
+    ]
+  },
+  {
+    "label": "01-empty-thread-dark",
+    "maxClosedBorderDepth": 2,
+    "deepBorderChains": [],
+    "visibleInteractiveControlCount": 27,
+    "composerControlCount": 2,
+    "composerControls": [
+      {
+        "sel": "button.capsule-btn",
+        "text": "Main Planner\nClaude Code\nsonnet-4-5"
+      },
+      {
+        "sel": "button.btn.btn-sm",
+        "text": "发送"
+      }
+    ],
+    "chromaticElementCount": 2,
+    "topChromaticElements": [
+      {
+        "sel": "span.badge.badge-info",
+        "text": "工作树",
+        "areaPx": 1601,
+        "bg": "rgba(59, 130, 246, 0.15)",
+        "fg": "rgb(59, 130, 246)",
+        "bd": "rgba(59, 130, 246, 0.36)"
+      },
+      {
+        "sel": "span.status-dot.status-dot--ok",
+        "text": "",
+        "areaPx": 36,
+        "bg": "rgb(74, 222, 128)"
+      }
+    ]
+  },
+  {
+    "label": "02a-plan-approval-and-tools-dark",
+    "maxClosedBorderDepth": 2,
+    "deepBorderChains": [],
+    "visibleInteractiveControlCount": 34,
+    "composerControlCount": 2,
+    "composerControls": [
+      {
+        "sel": "button.capsule-btn",
+        "text": "Main Planner\nClaude Code\nsonnet-4-5"
+      },
+      {
+        "sel": "button.btn.btn-sm",
+        "text": "发送"
+      }
+    ],
+    "chromaticElementCount": 10,
+    "topChromaticElements": [
+      {
+        "sel": "div.composer-box",
+        "text": "Main Planner\nClaude Code\nsonnet-",
+        "areaPx": 97240,
+        "bd": "rgb(59, 130, 246)"
+      },
+      {
+        "sel": "button.btn.btn-sm",
+        "text": "全宽审阅",
+        "areaPx": 2688,
+        "bg": "rgb(43, 99, 242)",
+        "bd": "rgb(43, 99, 242)"
+      },
+      {
+        "sel": "button.btn.btn-sm",
+        "text": "取消计划",
+        "areaPx": 2688,
+        "bg": "rgb(45, 18, 21)",
+        "fg": "rgb(248, 113, 113)",
+        "bd": "rgba(185, 28, 28, 0.28)"
+      },
+      {
+        "sel": "span.badge.badge-warning",
+        "text": "待批准",
+        "areaPx": 1601,
+        "bg": "rgba(180, 83, 9, 0.08)",
+        "fg": "rgb(251, 191, 36)",
+        "bd": "rgba(180, 83, 9, 0.25)"
+      },
+      {
+        "sel": "span",
+        "text": "取消计划",
+        "areaPx": 1333,
+        "fg": "rgb(248, 113, 113)",
+        "bd": "rgb(248, 113, 113)"
+      },
+      {
+        "sel": "span.attend-count",
+        "text": "1",
+        "areaPx": 400,
+        "bg": "rgba(240, 163, 75, 0.16)",
+        "fg": "rgb(240, 163, 75)",
+        "bd": "rgb(240, 163, 75)"
+      },
+      {
+        "sel": "svg",
+        "text": "",
+        "areaPx": 196,
+        "fg": "rgb(248, 113, 113)",
+        "bd": "rgb(248, 113, 113)"
+      },
+      {
+        "sel": "rect",
+        "text": "",
+        "areaPx": 110,
+        "fg": "rgb(248, 113, 113)",
+        "bd": "rgb(248, 113, 113)"
+      },
+      {
+        "sel": "span.mark.mark--attend",
+        "text": "",
+        "areaPx": 64,
+        "bg": "rgb(240, 163, 75)"
+      },
+      {
+        "sel": "span.status-dot.status-dot--ok",
+        "text": "",
+        "areaPx": 36,
+        "bg": "rgb(74, 222, 128)"
+      }
+    ]
+  },
+  {
+    "label": "02b-multi-tool-delegation-stream-dark",
+    "maxClosedBorderDepth": 2,
+    "deepBorderChains": [],
+    "visibleInteractiveControlCount": 36,
+    "composerControlCount": 2,
+    "composerControls": [
+      {
+        "sel": "button.capsule-btn",
+        "text": "Main Planner\nClaude Code\nsonnet-4-5"
+      },
+      {
+        "sel": "button.btn.btn-sm",
+        "text": "停止"
+      }
+    ],
+    "chromaticElementCount": 8,
+    "topChromaticElements": [
+      {
+        "sel": "span.status-dot.status-dot--ok",
+        "text": "",
+        "areaPx": 36,
+        "bg": "rgb(74, 222, 128)"
+      },
+      {
+        "sel": "span.status-dot.status-dot--ok",
+        "text": "",
+        "areaPx": 36,
+        "bg": "rgb(74, 222, 128)"
+      },
+      {
+        "sel": "span.status-dot.status-dot--warn",
+        "text": "",
+        "areaPx": 36,
+        "bg": "rgb(251, 191, 36)"
+      },
+      {
+        "sel": "span.status-dot.status-dot--ok",
+        "text": "",
+        "areaPx": 36,
+        "bg": "rgb(74, 222, 128)"
+      },
+      {
+        "sel": "span.status-dot.status-dot--ok",
+        "text": "",
+        "areaPx": 36,
+        "bg": "rgb(74, 222, 128)"
+      },
+      {
+        "sel": "span.status-dot.status-dot--warn",
+        "text": "",
+        "areaPx": 36,
+        "bg": "rgb(251, 191, 36)"
+      },
+      {
+        "sel": "span.status-dot.status-dot--run",
+        "text": "",
+        "areaPx": 26,
+        "bg": "rgb(96, 165, 250)"
+      },
+      {
+        "sel": "span.status-dot.status-dot--run",
+        "text": "",
+        "areaPx": 26,
+        "bg": "rgb(96, 165, 250)"
+      }
+    ]
+  },
+  {
+    "label": "03a-right-workbench-plan-summary-dark",
+    "maxClosedBorderDepth": 2,
+    "deepBorderChains": [],
+    "visibleInteractiveControlCount": 58,
+    "composerControlCount": 2,
+    "composerControls": [
+      {
+        "sel": "button.capsule-btn",
+        "text": "Main Planner"
+      },
+      {
+        "sel": "button.btn.btn-sm",
+        "text": "停止"
+      }
+    ],
+    "chromaticElementCount": 29,
+    "topChromaticElements": [
+      {
+        "sel": "span.fe-row-left.fe-text--modified",
+        "text": "M↓\nARCHITECTURE.md",
+        "areaPx": 3844,
+        "fg": "rgb(59, 130, 246)",
+        "bd": "rgb(59, 130, 246)"
+      },
+      {
+        "sel": "span.fe-row-left.fe-text--modified",
+        "text": "parser.ts",
+        "areaPx": 3535,
+        "fg": "rgb(59, 130, 246)",
+        "bd": "rgb(59, 130, 246)"
+      },
+      {
+        "sel": "button#btn-summary-review.btn.btn-sm",
+        "text": "全宽审阅",
+        "areaPx": 2688,
+        "bg": "rgb(43, 99, 242)",
+        "bd": "rgb(43, 99, 242)"
+      },
+      {
+        "sel": "span.truncate",
+        "text": "ARCHITECTURE.md",
+        "areaPx": 2429,
+        "fg": "rgb(59, 130, 246)",
+        "bd": "rgb(59, 130, 246)"
+      },
+      {
+        "sel": "span.truncate",
+        "text": "parser.ts",
+        "areaPx": 1068,
+        "fg": "rgb(59, 130, 246)",
+        "bd": "rgb(59, 130, 246)"
+      },
+      {
+        "sel": "button#btn-wb-toggle-explorer.wb-icon-btn.is-active",
+        "text": "",
+        "areaPx": 784,
+        "bg": "rgba(59, 130, 246, 0.15)",
+        "fg": "rgb(59, 130, 246)",
+        "bd": "rgb(59, 130, 246)"
+      },
+      {
+        "sel": "span.diff-stat-add",
+        "text": "+0",
+        "areaPx": 337,
+        "fg": "rgb(74, 222, 128)",
+        "bd": "rgb(74, 222, 128)"
+      },
+      {
+        "sel": "span.diff-stat-del",
+        "text": "-0",
+        "areaPx": 337,
+        "fg": "rgb(248, 113, 113)",
+        "bd": "rgb(248, 113, 113)"
+      },
+      {
+        "sel": "span.diff-stat-add",
+        "text": "+0",
+        "areaPx": 337,
+        "fg": "rgb(74, 222, 128)",
+        "bd": "rgb(74, 222, 128)"
+      },
+      {
+        "sel": "span.diff-stat-del",
+        "text": "-0",
+        "areaPx": 337,
+        "fg": "rgb(248, 113, 113)",
+        "bd": "rgb(248, 113, 113)"
+      },
+      {
+        "sel": "span.fe-status-box.fe-status--modified",
+        "text": "•",
+        "areaPx": 324,
+        "fg": "rgb(59, 130, 246)",
+        "bd": "rgb(59, 130, 246)"
+      },
+      {
+        "sel": "span.fe-status-box.fe-status--modified",
+        "text": "•",
+        "areaPx": 324,
+        "fg": "rgb(59, 130, 246)",
+        "bd": "rgb(59, 130, 246)"
+      }
+    ]
+  },
+  {
+    "label": "03b-full-review-surface-dark",
+    "maxClosedBorderDepth": 2,
+    "deepBorderChains": [],
+    "visibleInteractiveControlCount": 21,
+    "composerControlCount": 0,
+    "composerControls": [],
+    "chromaticElementCount": 69,
+    "topChromaticElements": [
+      {
+        "sel": "tr.diff-line.diff-line--del",
+        "text": "1\t\t−\t# Architecture",
+        "areaPx": 26581,
+        "bg": "rgb(45, 18, 21)"
+      },
+      {
+        "sel": "tr.diff-line.diff-line--del",
+        "text": "2\t\t−",
+        "areaPx": 26581,
+        "bg": "rgb(45, 18, 21)"
+      },
+      {
+        "sel": "tr.diff-line.diff-line--del",
+        "text": "3\t\t−\t- parser normalizes lines",
+        "areaPx": 26581,
+        "bg": "rgb(45, 18, 21)"
+      },
+      {
+        "sel": "tr.diff-line.diff-line--del",
+        "text": "4\t\t−\t- render joins lines",
+        "areaPx": 26581,
+        "bg": "rgb(45, 18, 21)"
+      },
+      {
+        "sel": "tr.diff-line.diff-line--add",
+        "text": "1\t+\texport const editedByFakeCli",
+        "areaPx": 26581,
+        "bg": "rgb(13, 40, 24)"
+      },
+      {
+        "sel": "tr.diff-line.diff-line--add",
+        "text": "2\t+\t// target: docs/ARCHITECTURE",
+        "areaPx": 26581,
+        "bg": "rgb(13, 40, 24)"
+      },
+      {
+        "sel": "tr.diff-line.diff-line--del",
+        "text": "1\t\t−\texport function parse(input",
+        "areaPx": 26581,
+        "bg": "rgb(45, 18, 21)"
+      },
+      {
+        "sel": "tr.diff-line.diff-line--del",
+        "text": "2\t\t−\t  return input.split(\"\\n\").",
+        "areaPx": 26581,
+        "bg": "rgb(45, 18, 21)"
+      },
+      {
+        "sel": "tr.diff-line.diff-line--del",
+        "text": "3\t\t−\t}",
+        "areaPx": 26581,
+        "bg": "rgb(45, 18, 21)"
+      },
+      {
+        "sel": "tr.diff-line.diff-line--add",
+        "text": "1\t+\texport const editedByFakeCli",
+        "areaPx": 26581,
+        "bg": "rgb(13, 40, 24)"
+      },
+      {
+        "sel": "tr.diff-line.diff-line--add",
+        "text": "2\t+\t// target: src/engine/parser",
+        "areaPx": 26581,
+        "bg": "rgb(13, 40, 24)"
+      },
+      {
+        "sel": "tr.diff-line.diff-line--del",
+        "text": "1\t\t−\texport function render(line",
+        "areaPx": 26581,
+        "bg": "rgb(45, 18, 21)"
+      }
+    ]
+  },
+  {
+    "label": "03c-right-diff-review-expanded-dark",
+    "maxClosedBorderDepth": 2,
+    "deepBorderChains": [],
+    "visibleInteractiveControlCount": 50,
+    "composerControlCount": 2,
+    "composerControls": [
+      {
+        "sel": "button.capsule-btn",
+        "text": "Main Planner"
+      },
+      {
+        "sel": "button.btn.btn-sm",
+        "text": "发送"
+      }
+    ],
+    "chromaticElementCount": 17,
+    "topChromaticElements": [
+      {
+        "sel": "button.quick-open-item.is-active",
+        "text": "parser.ts\nsrc/engine · 最近",
+        "areaPx": 15751,
+        "bg": "rgba(59, 130, 246, 0.15)"
+      },
+      {
+        "sel": "span.fe-row-left.fe-text--modified",
+        "text": "parser.ts",
+        "areaPx": 3535,
+        "fg": "rgb(59, 130, 246)",
+        "bd": "rgb(59, 130, 246)"
+      },
+      {
+        "sel": "span.fe-row-left.fe-text--modified",
+        "text": "render.ts",
+        "areaPx": 3535,
+        "fg": "rgb(59, 130, 246)",
+        "bd": "rgb(59, 130, 246)"
+      },
+      {
+        "sel": "span.truncate",
+        "text": "render.ts",
+        "areaPx": 1113,
+        "fg": "rgb(59, 130, 246)",
+        "bd": "rgb(59, 130, 246)"
+      },
+      {
+        "sel": "span.truncate",
+        "text": "parser.ts",
+        "areaPx": 1068,
+        "fg": "rgb(59, 130, 246)",
+        "bd": "rgb(59, 130, 246)"
+      },
+      {
+        "sel": "button#btn-wb-toggle-explorer.wb-icon-btn.is-active",
+        "text": "",
+        "areaPx": 784,
+        "bg": "rgba(59, 130, 246, 0.15)",
+        "fg": "rgb(59, 130, 246)",
+        "bd": "rgb(59, 130, 246)"
+      },
+      {
+        "sel": "span.attend-count",
+        "text": "1",
+        "areaPx": 400,
+        "bg": "rgba(240, 163, 75, 0.16)",
+        "fg": "rgb(240, 163, 75)",
+        "bd": "rgb(240, 163, 75)"
+      },
+      {
+        "sel": "span.fe-status-box.fe-status--modified",
+        "text": "•",
+        "areaPx": 324,
+        "fg": "rgb(59, 130, 246)",
+        "bd": "rgb(59, 130, 246)"
+      },
+      {
+        "sel": "span.fe-status-box.fe-status--modified",
+        "text": "•",
+        "areaPx": 324,
+        "fg": "rgb(59, 130, 246)",
+        "bd": "rgb(59, 130, 246)"
+      },
+      {
+        "sel": "span.fe-md-icon.mono",
+        "text": "M↓",
+        "areaPx": 198,
+        "fg": "rgb(59, 130, 246)",
+        "bd": "rgb(59, 130, 246)"
+      },
+      {
+        "sel": "svg",
+        "text": "",
+        "areaPx": 196,
+        "fg": "rgb(59, 130, 246)",
+        "bd": "rgb(59, 130, 246)"
+      },
+      {
+        "sel": "rect",
+        "text": "",
+        "areaPx": 110,
+        "fg": "rgb(59, 130, 246)",
+        "bd": "rgb(59, 130, 246)"
+      }
+    ]
+  },
+  {
+    "label": "04a-settings-engines-dark",
+    "maxClosedBorderDepth": 2,
+    "deepBorderChains": [],
+    "visibleInteractiveControlCount": 7,
+    "composerControlCount": 0,
+    "composerControls": [],
+    "chromaticElementCount": 4,
+    "topChromaticElements": [
+      {
+        "sel": "span.status-dot.status-dot--ok",
+        "text": "",
+        "areaPx": 36,
+        "bg": "rgb(74, 222, 128)"
+      },
+      {
+        "sel": "span.status-dot.status-dot--ok",
+        "text": "",
+        "areaPx": 36,
+        "bg": "rgb(74, 222, 128)"
+      },
+      {
+        "sel": "span.status-dot.status-dot--ok",
+        "text": "",
+        "areaPx": 36,
+        "bg": "rgb(74, 222, 128)"
+      },
+      {
+        "sel": "span.status-dot.status-dot--ok",
+        "text": "",
+        "areaPx": 36,
+        "bg": "rgb(74, 222, 128)"
+      }
+    ]
+  },
+  {
+    "label": "04b-settings-roster-dark",
+    "maxClosedBorderDepth": 2,
+    "deepBorderChains": [],
+    "visibleInteractiveControlCount": 28,
+    "composerControlCount": 0,
+    "composerControls": [],
+    "chromaticElementCount": 15,
+    "topChromaticElements": [
+      {
+        "sel": "button.btn.btn-sm",
+        "text": "删除角色",
+        "areaPx": 2688,
+        "bg": "rgb(45, 18, 21)",
+        "fg": "rgb(248, 113, 113)",
+        "bd": "rgba(185, 28, 28, 0.28)"
+      },
+      {
+        "sel": "span",
+        "text": "删除角色",
+        "areaPx": 1333,
+        "fg": "rgb(248, 113, 113)",
+        "bd": "rgb(248, 113, 113)"
+      },
+      {
+        "sel": "svg",
+        "text": "",
+        "areaPx": 196,
+        "fg": "rgb(248, 113, 113)",
+        "bd": "rgb(248, 113, 113)"
+      },
+      {
+        "sel": "path",
+        "text": "",
+        "areaPx": 76,
+        "fg": "rgb(248, 113, 113)",
+        "bd": "rgb(248, 113, 113)"
+      },
+      {
+        "sel": "span.badge-dot",
+        "text": "",
+        "areaPx": 36,
+        "bg": "rgb(59, 130, 246)"
+      },
+      {
+        "sel": "span.badge-dot",
+        "text": "",
+        "areaPx": 36,
+        "bg": "rgb(59, 130, 246)"
+      },
+      {
+        "sel": "span.badge-dot",
+        "text": "",
+        "areaPx": 36,
+        "bg": "rgb(59, 130, 246)"
+      },
+      {
+        "sel": "span.badge-dot",
+        "text": "",
+        "areaPx": 36,
+        "bg": "rgb(59, 130, 246)"
+      },
+      {
+        "sel": "span.badge-dot",
+        "text": "",
+        "areaPx": 36,
+        "bg": "rgb(59, 130, 246)"
+      },
+      {
+        "sel": "span.badge-dot",
+        "text": "",
+        "areaPx": 36,
+        "bg": "rgb(59, 130, 246)"
+      },
+      {
+        "sel": "span.badge-dot",
+        "text": "",
+        "areaPx": 36,
+        "bg": "rgb(59, 130, 246)"
+      },
+      {
+        "sel": "span.badge-dot",
+        "text": "",
+        "areaPx": 36,
+        "bg": "rgb(59, 130, 246)"
+      }
+    ]
+  },
+  {
+    "label": "04c-settings-roster-light",
+    "maxClosedBorderDepth": 2,
+    "deepBorderChains": [],
+    "visibleInteractiveControlCount": 28,
+    "composerControlCount": 0,
+    "composerControls": [],
+    "chromaticElementCount": 19,
+    "topChromaticElements": [
+      {
+        "sel": "button.btn.btn-sm",
+        "text": "新建角色",
+        "areaPx": 2688,
+        "bg": "rgb(17, 24, 39)"
+      },
+      {
+        "sel": "button.btn.btn-sm",
+        "text": "删除角色",
+        "areaPx": 2688,
+        "fg": "rgb(185, 28, 28)",
+        "bd": "rgba(185, 28, 28, 0.28)"
+      },
+      {
+        "sel": "button.btn.btn-sm",
+        "text": "保存修改",
+        "areaPx": 2128,
+        "bg": "rgb(17, 24, 39)"
+      },
+      {
+        "sel": "span",
+        "text": "删除角色",
+        "areaPx": 1333,
+        "fg": "rgb(185, 28, 28)",
+        "bd": "rgb(185, 28, 28)"
+      },
+      {
+        "sel": "span.brand-square",
+        "text": "AD",
+        "areaPx": 528,
+        "bg": "rgb(17, 24, 39)"
+      },
+      {
+        "sel": "svg",
+        "text": "",
+        "areaPx": 196,
+        "fg": "rgb(185, 28, 28)",
+        "bd": "rgb(185, 28, 28)"
+      },
+      {
+        "sel": "path",
+        "text": "",
+        "areaPx": 76,
+        "fg": "rgb(185, 28, 28)",
+        "bd": "rgb(185, 28, 28)"
+      },
+      {
+        "sel": "span.badge-dot",
+        "text": "",
+        "areaPx": 36,
+        "bg": "rgb(37, 99, 235)"
+      },
+      {
+        "sel": "span.badge-dot",
+        "text": "",
+        "areaPx": 36,
+        "bg": "rgb(37, 99, 235)"
+      },
+      {
+        "sel": "span.badge-dot",
+        "text": "",
+        "areaPx": 36,
+        "bg": "rgb(37, 99, 235)"
+      },
+      {
+        "sel": "span.badge-dot",
+        "text": "",
+        "areaPx": 36,
+        "bg": "rgb(37, 99, 235)"
+      },
+      {
+        "sel": "span.badge-dot",
+        "text": "",
+        "areaPx": 36,
+        "bg": "rgb(37, 99, 235)"
+      }
+    ]
+  }
+]

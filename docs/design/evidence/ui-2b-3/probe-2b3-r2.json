@@ -1,0 +1,33 @@
+{
+  "checks": {
+    "b11SteerToast": "提示\n已插话（已中止原回合并续跑）\n当前引擎不支持回合内直接插话，已中止原回合并带着新说明续跑。",
+    "b05BgStopConfirmText": "停止后回合中止，并将清空当前会话的 1 条待发排队消息；已产生的改动留在工作树，不会自动回滚。\n停止并清空 1 条待发消息\n继续跑",
+    "b05AbortStatus": 200,
+    "b05AbortJson": {
+      "channelId": "ch_2df0c7a0-8201-4dcf-bdd3-df1081447b45",
+      "abortedRunIds": [
+        "7ffa2683-a6e1-43ab-91cb-5f63af916d4f"
+      ],
+      "clearedQueueCount": 1,
+      "status": "aborted"
+    },
+    "b07FirstTargeted": {
+      "targeted": "true",
+      "isActiveElement": true,
+      "text": "需要权限审批：write_file\n文件编辑\n隔离严格执行者\n实际请求\n第一条修改 tests/boundary.test.ts\n请求方\n隔离严格执行者 · 严格模式（写入与命令需确认）\n目标路径\ntests/boundary.test.ts\n授权后果：「仅允许本次」只批准当前这一项请求；「本会话允许」在本会话内可复用与本次授权范围匹配的请求，其他文件或操作仍可能需要确认，且不扩大子任务允许路径。\n拒绝\n仅允许本次\n本会话允许"
+    },
+    "b06NoBlockedReasonLabel": true,
+    "b06HasStrictModeFact": true,
+    "b02After503Refresh": {
+      "drawerFirstCardCount": 0,
+      "streamFirstCardCount": 0,
+      "drawerSecondCardCount": 1,
+      "streamSecondCardCount": 1,
+      "errorBarVisible": true,
+      "resolvePostCount": 1
+    }
+  },
+  "errors": [
+    "console.error: Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+  ]
+}

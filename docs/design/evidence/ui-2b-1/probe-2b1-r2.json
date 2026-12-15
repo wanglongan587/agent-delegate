@@ -1,0 +1,22 @@
+{
+  "checks": {
+    "b09BeforeEsc": {
+      "roleMenu": true,
+      "commandPalette": true
+    },
+    "b09AfterFirstEsc": {
+      "roleMenu": true,
+      "commandPalette": false
+    },
+    "b09AfterSecondEsc": {
+      "roleMenu": false,
+      "focusOnRoleTrigger": true
+    },
+    "b01BeforeRelease": "NEW MUST KEEP",
+    "b01ResponseStatus": 201,
+    "b01AfterResponse": "NEW MUST KEEP",
+    "b05PendingQueueModalText": "确认停止当前运行\n\n当前有排队请求尚未回执。停止运行会立即中止当前任务，并可能清空待发队列中的消息。\n\n取消\n停止并可能清空待发队列",
+    "b05AbortCountAfterCancel": 0
+  },
+  "errors": []
+}

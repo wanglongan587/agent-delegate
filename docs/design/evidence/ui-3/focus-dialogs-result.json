@@ -1,0 +1,13 @@
+{
+  "checks": {
+    "snapshotInitialFocus": {
+      "id": "btn-snapshot-restore-cancel",
+      "text": "取消"
+    },
+    "mergeInitialFocus": {
+      "id": "",
+      "text": "再看一遍"
+    }
+  },
+  "errors": []
+}

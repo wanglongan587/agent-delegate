@@ -1,0 +1,48 @@
+{
+  "meta": {
+    "verifiedAt": "2026-12-13T15:57:46.422Z",
+    "browser": "Chromium 159.0.8154.6",
+    "baseUrl": "http://127.0.0.1:57033"
+  },
+  "errors": [],
+  "checks": {
+    "seededSubtaskStatuses": [
+      {
+        "title": "补齐空输入边界测试",
+        "status": "failed"
+      },
+      {
+        "title": "拆分核心解析模块",
+        "status": "merged"
+      }
+    ],
+    "expandedTurn": {
+      "expandedAttr": "true",
+      "spineText": "失败：补齐空输入边界测试 · 验证失败子任务 1/2 (1 失败)",
+      "hasLeftSubagentTree": false,
+      "hasDuplicateSubbar": false,
+      "rowCount": 2,
+      "axisDeltaX": 0,
+      "horizontalOverflow": false
+    },
+    "foldedTurn": {
+      "expandedAttr": "false",
+      "spineText": "失败：补齐空输入边界测试 · 验证失败子任务 1/2 (1 失败)",
+      "rowCount": 0
+    },
+    "failedSubtaskDrawer": {
+      "text": "补齐空输入边界测试边界测试审核员 · st_fail验证失败pi继续执行刷新日志任务说明与隔离范围[scenario:worktree-edit] [edit:src/parser.test.ts] Write boundary test工作目录：C:\\Users\\WANGLO~1\\AppData\\Local\\Temp\\ad-w2-ui-2b-2-fx5ZBQ\\state\\worktrees\\subtasks\\plan_df1edfc4-9c81-49f0-aa86-7c2d52b9ce99\\st_fail (subtask/plan_df1edfc4-9c81-49f0-aa86-7c2d52b9ce99/st_fail)允许路径：src/parser.test.ts校验命令：node -e \"console.error('FAIL empty-input assertion'); process.exit(1)\"最新摘要：Wrote src/parser.test.ts (67 bytes).审阅意见：Verification failed; please fix.改派执行角色Ma",
+      "hasReassignSelect": true
+    },
+    "afterDrawerEsc": {
+      "drawerClosed": true,
+      "activeClass": "delegation-row-main"
+    },
+    "groupRoom": {
+      "hasRoutingSpine": true,
+      "hasPredictionNote": true,
+      "hasGroupTurnHeader": true,
+      "horizontalOverflow": false
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "checks": {
+    "beforeEsc": {
+      "roleMenu": true,
+      "commandPalette": true
+    },
+    "afterEsc": {
+      "roleMenu": true,
+      "commandPalette": false
+    },
+    "postHeld": true,
+    "afterSwitchAway": {
+      "stage": "记忆与规则\ndraft-review-fixture\n返回工作区",
+      "composerCount": 0
+    },
+    "beforeReleaseDraft": "NEW MUST KEEP",
+    "responseStatus": 201,
+    "afterResponseDraft": "NEW MUST KEEP"
+  },
+  "errors": []
+}

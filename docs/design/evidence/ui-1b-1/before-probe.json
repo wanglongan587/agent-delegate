@@ -1,0 +1,47 @@
+{
+  "repro": {
+    "hasA1": true,
+    "hasA2": true,
+    "hasA3": true,
+    "hasA4": false,
+    "hasStop": true,
+    "hasMore": false
+  },
+  "before": {
+    "desktop": {
+      "anchorCountAttr": "4",
+      "leftOverflow": "hidden",
+      "leftScrollWidth": 577,
+      "leftClientWidth": 577,
+      "clipped": false,
+      "leftChildTexts": [
+        "Claude Sonnet 4.5",
+        "推理: 标准",
+        "worktree/step1"
+      ]
+    },
+    "narrow420": {
+      "leftOverflow": "hidden",
+      "leftScrollWidth": 294,
+      "leftClientWidth": 294,
+      "clipped": false,
+      "items": [
+        {
+          "text": "Claude Sonnet 4.5",
+          "width": 109,
+          "rightOverflowPx": -185
+        },
+        {
+          "text": "推理: 标准",
+          "width": 77,
+          "rightOverflowPx": -102
+        },
+        {
+          "text": "worktree/step1",
+          "width": 96,
+          "rightOverflowPx": 0
+        }
+      ]
+    }
+  }
+}

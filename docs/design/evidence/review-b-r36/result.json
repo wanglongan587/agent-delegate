@@ -1,0 +1,71 @@
+{
+  "composer": {
+    "before": "keep this draft",
+    "after": "",
+    "unknownCount": {
+      "abortCalls": 1,
+      "confirmation": false
+    }
+  },
+  "subtask": {
+    "diff": {
+      "selected": "st_fail",
+      "requests": [],
+      "pane": "全部更改 (+0 -0)变更 · 计划总计+0-0全宽审阅计划还没有产生文件改动。侧栏只做摘要与跳转。逐 hunk 决定必须在「全宽审阅」里做（代码行不折行）。并行子任务 · 各自独立工作树PS拆分解析模块已完成允许 src/parser.ts验收 pnpm testTA补齐边界测试验证失败允许 src/parser.ts验收 pnpm testPS文档与类"
+    },
+    "continueRequests": 2
+  },
+  "approvals": {
+    "briefAfterDismiss": false,
+    "briefAfterRefresh": [
+      {
+        "kind": "waiting",
+        "text": "5 件事在等你"
+      }
+    ],
+    "steerReply": "abort_resume",
+    "steerMessage": "当前回合会收到这条补充说明。",
+    "beforeEsc": {
+      "role": true,
+      "commands": true
+    },
+    "afterEsc": {
+      "role": false,
+      "commands": false
+    },
+    "inlineReason": "被拦原因：目标路径不在本子任务的允许路径内",
+    "navigation": {
+      "initialScrolls": [
+        "second",
+        "second"
+      ],
+      "select": "first",
+      "scrolls": [],
+      "focused": null,
+      "drawer": null
+    },
+    "refreshError": "部分待办数据刷新失败（已保留上次已知状态）：permissions unavailable",
+    "stillEnabled": true,
+    "posts": [
+      [
+        "first",
+        "allow_once"
+      ],
+      [
+        "first",
+        "allow_once"
+      ]
+    ]
+  },
+  "parallel": {
+    "status": "streaming",
+    "headline": "B · 进行中",
+    "subtaskStats": {
+      "completed": 0,
+      "total": 2,
+      "running": 1,
+      "failed": 0
+    }
+  },
+  "pathLabel": "目标路径不在本子任务的允许路径内"
+}

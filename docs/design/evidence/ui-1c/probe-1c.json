@@ -1,0 +1,358 @@
+{
+  "meta": {
+    "verifiedAt": "2026-12-13T05:39:53.330Z",
+    "browser": "Chromium 159.0.8154.6",
+    "baseUrl": "http://127.0.0.1:57602",
+    "sourceSha256Prefix12": {
+      "ComposerShell.tsx": "DA0316E44595",
+      "tokens.css": "7E00423CBED6",
+      "primitives.css": "DF1E30B8A953",
+      "KitchenSinkPreview.tsx": "4BB49FBE5B58",
+      "step1-primitives.test.tsx": "B9D75CA855AA"
+    }
+  },
+  "preview": {
+    "errors": [],
+    "desktop_dark": {
+      "geomEmpty": {
+        "ctaW": 72,
+        "footerH": 28
+      },
+      "geomFirstChar": {
+        "ctaW": 72,
+        "footerH": 28
+      },
+      "geomStreaming": {
+        "ctaText": "停止",
+        "ctaW": 72,
+        "footerH": 28
+      },
+      "firstCharDelta": {
+        "ctaW": 0,
+        "footerH": 0
+      },
+      "sendToStopDelta": {
+        "ctaW": 0,
+        "footerH": 0
+      },
+      "stopNotOccluded": true,
+      "focusReturnedToMore": true,
+      "overflowReadout": "A1:0 · A2:0 · A3:1 · A4:2 · 主操作:0 · 溢出报告:2 (a3,a4)",
+      "ellipsisCheck": [
+        {
+          "title": "超长会话标题边界裁切测试：主控智能体多工作树并行审阅与块级回滚架构重构",
+          "text": "超长会话标题边界裁切测试：主控智能体多工作树并行审阅与块级回滚架构重构",
+          "hasMiddleTail": false,
+          "tailText": null,
+          "clientWidth": 236
+        },
+        {
+          "title": "packages/web/src/client/components/workbench/DiffReviewPane.tsx",
+          "text": "packages/web/src/client/components/workbench/DiffReviewPane.tsx",
+          "hasMiddleTail": true,
+          "tailText": "/DiffReviewPane.tsx",
+          "clientWidth": 236
+        }
+      ],
+      "numericStability": {
+        "fontVariantNumeric": "tabular-nums",
+        "allDigitsEqualWidth": true,
+        "digitWidthPx": 8.09,
+        "width9Tools": 87.2,
+        "width10Tools": 95.28,
+        "width59s": 22.55,
+        "width1m00s": 47.66,
+        "spineHeightBefore": 28.1,
+        "spineHeight9And59s": 28.1,
+        "spineHeight10And1m": 28.1,
+        "spineHeightDelta": 0,
+        "origText": "14s· 6 次工具调用· 子任务 2/3 (1 运行)"
+      },
+      "contrastAndFocusSpot": {
+        "dataTheme": "dark",
+        "canvasMutedRatio": 5.51,
+        "sidebarSecondaryRatio": 9.9467,
+        "headerFocusOutlineStyle": "solid",
+        "headerFocusOutlineRatio": 6.4011
+      }
+    },
+    "desktop_light": {
+      "geomEmpty": {
+        "ctaW": 72,
+        "footerH": 28
+      },
+      "geomFirstChar": {
+        "ctaW": 72,
+        "footerH": 28
+      },
+      "geomStreaming": {
+        "ctaText": "停止",
+        "ctaW": 72,
+        "footerH": 28
+      },
+      "firstCharDelta": {
+        "ctaW": 0,
+        "footerH": 0
+      },
+      "sendToStopDelta": {
+        "ctaW": 0,
+        "footerH": 0
+      },
+      "stopNotOccluded": true,
+      "focusReturnedToMore": true,
+      "overflowReadout": "A1:0 · A2:0 · A3:1 · A4:2 · 主操作:0 · 溢出报告:2 (a3,a4)",
+      "ellipsisCheck": [
+        {
+          "title": "超长会话标题边界裁切测试：主控智能体多工作树并行审阅与块级回滚架构重构",
+          "text": "超长会话标题边界裁切测试：主控智能体多工作树并行审阅与块级回滚架构重构",
+          "hasMiddleTail": false,
+          "tailText": null,
+          "clientWidth": 236
+        },
+        {
+          "title": "packages/web/src/client/components/workbench/DiffReviewPane.tsx",
+          "text": "packages/web/src/client/components/workbench/DiffReviewPane.tsx",
+          "hasMiddleTail": true,
+          "tailText": "/DiffReviewPane.tsx",
+          "clientWidth": 236
+        }
+      ],
+      "numericStability": {
+        "fontVariantNumeric": "tabular-nums",
+        "allDigitsEqualWidth": true,
+        "digitWidthPx": 8.09,
+        "width9Tools": 87.2,
+        "width10Tools": 95.28,
+        "width59s": 22.55,
+        "width1m00s": 47.66,
+        "spineHeightBefore": 28.1,
+        "spineHeight9And59s": 28.1,
+        "spineHeight10And1m": 28.1,
+        "spineHeightDelta": 0,
+        "origText": "14s· 6 次工具调用· 子任务 2/3 (1 运行)"
+      },
+      "contrastAndFocusSpot": {
+        "dataTheme": "light",
+        "canvasMutedRatio": 4.8875,
+        "sidebarSecondaryRatio": 8.431,
+        "headerFocusOutlineStyle": "solid",
+        "headerFocusOutlineRatio": 5.1332
+      }
+    },
+    "nestedOverlays": {
+      "popoverTabCycle": {
+        "popFocus1": "取消",
+        "popFocus2": "确认恢复",
+        "popBack1": "取消",
+        "popBackTrigger": "ks-open-popover",
+        "popClosedAndReturned": {
+          "popoverGone": true,
+          "activeId": "ks-open-popover"
+        }
+      },
+      "modalFocusTrap": {
+        "modalInitial": "关闭弹窗",
+        "modalTab1": "取消",
+        "modalTab2": "确认导入",
+        "modalTabWrap": "关闭弹窗",
+        "modalShiftWrap": "确认导入",
+        "modalClosedAndReturned": {
+          "modalGone": true,
+          "activeId": "ks-open-modal"
+        }
+      },
+      "twoLayerPopoverAndCommand": {
+        "bothOpen": {
+          "popover": true,
+          "command": true
+        },
+        "afterEsc1": {
+          "popover": false,
+          "command": true,
+          "activeId": "ks-open-popover"
+        },
+        "afterEsc2": {
+          "popover": false,
+          "command": false,
+          "activeId": "ks-open-popover"
+        }
+      },
+      "twoLayerDrawerAndCommand": {
+        "drawerAndCmdOpen": {
+          "drawer": true,
+          "command": true
+        },
+        "drawerEsc1": {
+          "drawer": true,
+          "command": false,
+          "activeTag": "BUTTON",
+          "activeInDrawer": true
+        },
+        "drawerEsc2": {
+          "drawer": false,
+          "command": false,
+          "activeId": "BODY"
+        }
+      }
+    },
+    "cdpImeComposition": {
+      "method": "Chromium CDP Input.imeSetComposition (Blink native composition pipeline; OS-level Windows Microsoft Pinyin IME cannot be driven in headless Chromium and is separately noted)",
+      "stillOpenDuringImeProcess": true,
+      "stillOpenDuringImeEnter": true,
+      "imeStateAfterCommit": {
+        "value": "批准",
+        "dialogOpen": true,
+        "log": [
+          "compositionstart",
+          "compositionupdate:shenpi",
+          "keydown:Process:isComposing=true:keyCode=229",
+          "keydown:Enter:isComposing=true:keyCode=13",
+          "compositionupdate:批准",
+          "compositionend:批准"
+        ]
+      }
+    },
+    "keyboardSplitAndReducedMotion": {
+      "splitBefore": "260",
+      "splitAfterRight": "276",
+      "splitAfterShiftRight": "324",
+      "splitAfterLeft": "308",
+      "splitAfterReset": "260",
+      "splitDomWidth": 260,
+      "reducedMotion": {
+        "pulseAnimationName": "none",
+        "btnTransitionDuration": "1e-05s"
+      }
+    },
+    "narrow1023": {
+      "docScrollWidth": 1023,
+      "innerWidth": 1023,
+      "noHorizOverflow": true,
+      "menuInViewport": true,
+      "stopInViewport": true,
+      "readoutAfterClickA4": "A1:0 · A2:0 · A3:0 · A4:1 · 主操作:0 · 溢出报告:2 (a3,a4)"
+    },
+    "zoom200": {
+      "effectiveCssViewport": "720x450",
+      "devicePixelRatio": 2,
+      "noHorizOverflow": true,
+      "menuInViewport": true,
+      "stopInViewport": true,
+      "readoutAfterClickA4": "A1:0 · A2:0 · A3:0 · A4:1 · 主操作:0 · 溢出报告:2 (a3,a4)"
+    }
+  },
+  "mainApp": {
+    "errors": [],
+    "themeVerification": {
+      "mainEmptyDarkTheme": {
+        "dataTheme": "dark",
+        "bodyBg": "rgb(11, 12, 14)",
+        "placeholderColor": "rgba(255, 255, 255, 0.51)"
+      },
+      "mainEmptyLightTheme": {
+        "dataTheme": "light",
+        "bodyBg": "rgb(250, 250, 251)",
+        "placeholderColor": "rgba(15, 17, 21, 0.6)"
+      }
+    },
+    "emptyAndNarrow": {
+      "innerWidth": 1023,
+      "noHorizOverflow": true,
+      "hasTextarea": true
+    },
+    "zoom200": {
+      "effectiveCssViewport": "720x450",
+      "devicePixelRatio": 2,
+      "noHorizOverflow": true,
+      "hasTextarea": false
+    },
+    "commandPalette": {
+      "open": true,
+      "itemCount": 14,
+      "kbdBoxCount": 0,
+      "closedOnEsc": true
+    },
+    "cdpImeDidNotSubmit": true,
+    "composerAndRunning": {
+      "mainGeomEmpty": {
+        "btnW": 68,
+        "barH": 44,
+        "btnText": "发送",
+        "buttons": [
+          {
+            "text": "Main PlannerClaude Codesonnet-4-5",
+            "width": 296
+          },
+          {
+            "text": "发送",
+            "width": 68
+          }
+        ]
+      },
+      "mainGeomTyped": {
+        "btnW": 68,
+        "barH": 44,
+        "btnText": "发送",
+        "buttons": [
+          {
+            "text": "Main PlannerClaude Codesonnet-4-5",
+            "width": 296
+          },
+          {
+            "text": "发送",
+            "width": 68
+          }
+        ]
+      },
+      "mainGeomRunningEmptyDraft": {
+        "btnW": 68,
+        "barH": 44,
+        "btnText": "停止",
+        "buttons": [
+          {
+            "text": "Main PlannerClaude Codesonnet-4-5",
+            "width": 296
+          },
+          {
+            "text": "停止",
+            "width": 68
+          }
+        ]
+      },
+      "mainGeomRunningWithDraft": {
+        "btnW": 68,
+        "barH": 44,
+        "btnText": "停止",
+        "buttons": [
+          {
+            "text": "Main PlannerClaude Codesonnet-4-5",
+            "width": 296
+          },
+          {
+            "text": "排队",
+            "width": 68
+          },
+          {
+            "text": "停止",
+            "width": 68
+          }
+        ]
+      },
+      "mainRunningCheck": {
+        "userTurnCount": 1,
+        "stopButtonVisible": true,
+        "hasLiveStreamText": true,
+        "composerButtonsDuringRunIdle": [
+          "Main PlannerClaude Codesonnet-4-5",
+          "停止"
+        ]
+      },
+      "mainAfterSettle": {
+        "assistantMessages": 3,
+        "hasChineseFileChip": true,
+        "hasCodeComment": true,
+        "sendButtonRestored": true
+      }
+    }
+  }
+}

@@ -1,0 +1,333 @@
+{
+  "meta": {
+    "timestamp": "2026-12-14T14:48:12.725Z",
+    "method": "computed-style sRGB composite + WCAG 2.x relative luminance; disabled/placeholder 单独标注"
+  },
+  "themes": {
+    "dark": {
+      "running": {
+        "samples": [
+          {
+            "name": "placeholder",
+            "sel": "#composer-input",
+            "text": "运行中：Enter 排队，Ctrl+Enter ",
+            "fontSize": "15px",
+            "disabled": false,
+            "ratio": 15.7253
+          },
+          {
+            "name": "weak-meta",
+            "sel": ".ui-execution-spine__metrics",
+            "text": "0s",
+            "fontSize": "13px",
+            "disabled": false,
+            "ratio": 5.5126
+          },
+          {
+            "name": "muted",
+            "sel": ".muted",
+            "text": "",
+            "fontSize": "14px",
+            "disabled": false,
+            "ratio": 5.4883
+          },
+          {
+            "name": "muted",
+            "sel": ".muted",
+            "text": "·",
+            "fontSize": "13px",
+            "disabled": false,
+            "ratio": 5.4039
+          },
+          {
+            "name": "muted",
+            "sel": ".muted",
+            "text": "刚刚",
+            "fontSize": "13px",
+            "disabled": false,
+            "ratio": 5.5126
+          },
+          {
+            "name": "muted",
+            "sel": ".muted",
+            "text": "",
+            "fontSize": "15px",
+            "disabled": false,
+            "ratio": 5.5126
+          },
+          {
+            "name": "kbd",
+            "sel": ".kbd",
+            "text": "Ctrl+K",
+            "fontSize": "13px",
+            "disabled": false,
+            "ratio": 5.4883
+          }
+        ],
+        "focusSamples": [
+          {
+            "sel": "#composer-input",
+            "kind": "outline",
+            "ratio": 15.7253,
+            "width": "3px"
+          },
+          {
+            "sel": ".composer-primary-cta",
+            "kind": "outline",
+            "ratio": 15.2695,
+            "width": "3px"
+          },
+          {
+            "sel": "#btn-toggle-diff",
+            "kind": "outline",
+            "ratio": 15.7253,
+            "width": "3px"
+          }
+        ]
+      },
+      "withDiff": {
+        "samples": [
+          {
+            "name": "placeholder",
+            "sel": "#composer-input",
+            "text": "运行中：Enter 排队，Ctrl+Enter ",
+            "fontSize": "15px",
+            "disabled": false,
+            "ratio": 15.7253
+          },
+          {
+            "name": "weak-meta",
+            "sel": ".ui-execution-spine__metrics",
+            "text": "1s",
+            "fontSize": "13px",
+            "disabled": false,
+            "ratio": 5.5126
+          },
+          {
+            "name": "muted",
+            "sel": ".muted",
+            "text": "",
+            "fontSize": "14px",
+            "disabled": false,
+            "ratio": 5.4883
+          },
+          {
+            "name": "muted",
+            "sel": ".muted",
+            "text": "·",
+            "fontSize": "13px",
+            "disabled": false,
+            "ratio": 5.4039
+          },
+          {
+            "name": "muted",
+            "sel": ".muted",
+            "text": "刚刚",
+            "fontSize": "13px",
+            "disabled": false,
+            "ratio": 5.5126
+          },
+          {
+            "name": "muted",
+            "sel": ".muted",
+            "text": "",
+            "fontSize": "15px",
+            "disabled": false,
+            "ratio": 5.5126
+          },
+          {
+            "name": "kbd",
+            "sel": ".kbd",
+            "text": "Ctrl+K",
+            "fontSize": "13px",
+            "disabled": false,
+            "ratio": 5.4883
+          }
+        ],
+        "focusSamples": [
+          {
+            "sel": "#composer-input",
+            "kind": "outline",
+            "ratio": 15.7253,
+            "width": "3px"
+          },
+          {
+            "sel": ".composer-primary-cta",
+            "kind": "outline",
+            "ratio": 17.8144,
+            "width": "3px"
+          },
+          {
+            "sel": "#btn-toggle-diff",
+            "kind": "outline",
+            "ratio": 15.7253,
+            "width": "3px"
+          }
+        ]
+      }
+    },
+    "light": {
+      "running": {
+        "samples": [
+          {
+            "name": "placeholder",
+            "sel": "#composer-input",
+            "text": "运行中：Enter 排队，Ctrl+Enter ",
+            "fontSize": "15px",
+            "disabled": false,
+            "ratio": 16.4491
+          },
+          {
+            "name": "weak-meta",
+            "sel": ".ui-execution-spine__metrics",
+            "text": "0s",
+            "fontSize": "13px",
+            "disabled": false,
+            "ratio": 4.8773
+          },
+          {
+            "name": "muted",
+            "sel": ".muted",
+            "text": "",
+            "fontSize": "14px",
+            "disabled": false,
+            "ratio": 4.7928
+          },
+          {
+            "name": "muted",
+            "sel": ".muted",
+            "text": "·",
+            "fontSize": "13px",
+            "disabled": false,
+            "ratio": 4.9434
+          },
+          {
+            "name": "muted",
+            "sel": ".muted",
+            "text": "刚刚",
+            "fontSize": "13px",
+            "disabled": false,
+            "ratio": 4.8773
+          },
+          {
+            "name": "muted",
+            "sel": ".muted",
+            "text": "刚刚",
+            "fontSize": "13px",
+            "disabled": false,
+            "ratio": 4.8773
+          },
+          {
+            "name": "kbd",
+            "sel": ".kbd",
+            "text": "Ctrl+K",
+            "fontSize": "13px",
+            "disabled": false,
+            "ratio": 4.7928
+          }
+        ],
+        "focusSamples": [
+          {
+            "sel": "#composer-input",
+            "kind": "outline",
+            "ratio": 16.4491,
+            "width": "3px"
+          },
+          {
+            "sel": ".composer-primary-cta",
+            "kind": "outline",
+            "ratio": 14.124,
+            "width": "3px"
+          },
+          {
+            "sel": "#btn-toggle-diff",
+            "kind": "outline",
+            "ratio": 16.4491,
+            "width": "3px"
+          }
+        ]
+      },
+      "withDiff": {
+        "samples": [
+          {
+            "name": "placeholder",
+            "sel": "#composer-input",
+            "text": "运行中：Enter 排队，Ctrl+Enter ",
+            "fontSize": "15px",
+            "disabled": false,
+            "ratio": 16.4491
+          },
+          {
+            "name": "weak-meta",
+            "sel": ".ui-execution-spine__metrics",
+            "text": "1s",
+            "fontSize": "13px",
+            "disabled": false,
+            "ratio": 4.8773
+          },
+          {
+            "name": "muted",
+            "sel": ".muted",
+            "text": "",
+            "fontSize": "14px",
+            "disabled": false,
+            "ratio": 4.7928
+          },
+          {
+            "name": "muted",
+            "sel": ".muted",
+            "text": "·",
+            "fontSize": "13px",
+            "disabled": false,
+            "ratio": 4.9434
+          },
+          {
+            "name": "muted",
+            "sel": ".muted",
+            "text": "刚刚",
+            "fontSize": "13px",
+            "disabled": false,
+            "ratio": 4.8773
+          },
+          {
+            "name": "muted",
+            "sel": ".muted",
+            "text": "刚刚",
+            "fontSize": "13px",
+            "disabled": false,
+            "ratio": 4.8773
+          },
+          {
+            "name": "kbd",
+            "sel": ".kbd",
+            "text": "Ctrl+K",
+            "fontSize": "13px",
+            "disabled": false,
+            "ratio": 4.7928
+          }
+        ],
+        "focusSamples": [
+          {
+            "sel": "#composer-input",
+            "kind": "outline",
+            "ratio": 16.4491,
+            "width": "3px"
+          },
+          {
+            "sel": ".composer-primary-cta",
+            "kind": "outline",
+            "ratio": 17.5031,
+            "width": "3px"
+          },
+          {
+            "sel": "#btn-toggle-diff",
+            "kind": "outline",
+            "ratio": 16.4491,
+            "width": "3px"
+          }
+        ]
+      }
+    }
+  },
+  "errors": []
+}

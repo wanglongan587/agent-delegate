@@ -1,0 +1,216 @@
+{
+  "checks": {
+    "toggleClosed": {
+      "ariaExpanded": "false",
+      "drawerOpen": false
+    },
+    "tabsFromDocumentStart": [
+      {
+        "tag": "BUTTON",
+        "id": "btn-toggle-sidebar",
+        "label": "展开左侧导航栏",
+        "text": "",
+        "rect": {
+          "x": 14,
+          "y": 6.5,
+          "width": 30,
+          "height": 30,
+          "right": 44,
+          "bottom": 36.5
+        },
+        "offscreen": false,
+        "insideSidebar": false
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "label": null,
+        "text": "对话",
+        "rect": {
+          "x": 914,
+          "y": 8.5,
+          "width": 46,
+          "height": 26,
+          "right": 960,
+          "bottom": 34.5
+        },
+        "offscreen": false,
+        "insideSidebar": false
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "label": null,
+        "text": "变更",
+        "rect": {
+          "x": 960,
+          "y": 8.5,
+          "width": 46,
+          "height": 26,
+          "right": 1006,
+          "bottom": 34.5
+        },
+        "offscreen": false,
+        "insideSidebar": false
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "label": null,
+        "text": "概览当前仓库结构与核心入口",
+        "rect": {
+          "x": 71.5,
+          "y": 633.90625,
+          "width": 880,
+          "height": 47.796875,
+          "right": 951.5,
+          "bottom": 681.703125
+        },
+        "offscreen": false,
+        "insideSidebar": false
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "label": null,
+        "text": "定位并修复指定模块的边界缺陷",
+        "rect": {
+          "x": 71.5,
+          "y": 687.703125,
+          "width": 880,
+          "height": 47.796875,
+          "right": 951.5,
+          "bottom": 735.5
+        },
+        "offscreen": false,
+        "insideSidebar": false
+      },
+      {
+        "tag": "TEXTAREA",
+        "id": "composer-input",
+        "label": "消息输入框",
+        "text": "",
+        "rect": {
+          "x": 84.5,
+          "y": 794.5,
+          "width": 854,
+          "height": 46.5,
+          "right": 938.5,
+          "bottom": 841
+        },
+        "offscreen": false,
+        "insideSidebar": false
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "label": null,
+        "text": "隔离测试执行者\nClaude Code",
+        "rect": {
+          "x": 78.5,
+          "y": 849,
+          "width": 218.796875,
+          "height": 28,
+          "right": 297.296875,
+          "bottom": 877
+        },
+        "offscreen": false,
+        "insideSidebar": false
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "label": "选择推理强度: 推理 低",
+        "text": "推理 低",
+        "rect": {
+          "x": 303.296875,
+          "y": 849,
+          "width": 78.578125,
+          "height": 28,
+          "right": 381.875,
+          "bottom": 877
+        },
+        "offscreen": false,
+        "insideSidebar": false
+      },
+      {
+        "tag": "BODY",
+        "id": "",
+        "label": null,
+        "text": "narrow-review-fixture / main\n窄窗导航验证\n对话\n变更\n选一条示例填入草稿，或直接输入指令\n概览当前仓库结构与核心入口\n定位并修复指定模块的边界缺陷\n隔离测试执行者\nCla",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 1023,
+          "height": 900,
+          "right": 1023,
+          "bottom": 900
+        },
+        "offscreen": false,
+        "insideSidebar": false
+      },
+      {
+        "tag": "BUTTON",
+        "id": "btn-toggle-sidebar",
+        "label": "展开左侧导航栏",
+        "text": "",
+        "rect": {
+          "x": 14,
+          "y": 6.5,
+          "width": 30,
+          "height": 30,
+          "right": 44,
+          "bottom": 36.5
+        },
+        "offscreen": false,
+        "insideSidebar": false
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "label": null,
+        "text": "对话",
+        "rect": {
+          "x": 914,
+          "y": 8.5,
+          "width": 46,
+          "height": 26,
+          "right": 960,
+          "bottom": 34.5
+        },
+        "offscreen": false,
+        "insideSidebar": false
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "label": null,
+        "text": "变更",
+        "rect": {
+          "x": 960,
+          "y": 8.5,
+          "width": 46,
+          "height": 26,
+          "right": 1006,
+          "bottom": 34.5
+        },
+        "offscreen": false,
+        "insideSidebar": false
+      }
+    ],
+    "toggleOpen": {
+      "ariaExpanded": "true",
+      "drawerOpen": true
+    },
+    "beforeWorkbenchClose": {
+      "splitPane": "diff",
+      "closeVisible": true,
+      "header": "narrow-review-fixture / main\n窄窗导航验证\n对话\n变更"
+    },
+    "afterWorkbenchClose": {
+      "splitPane": "stream",
+      "workbenchVisible": false
+    }
+  },
+  "errors": []
+}

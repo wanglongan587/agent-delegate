@@ -1,0 +1,137 @@
+{
+  "meta": {
+    "timestamp": "2026-12-14T14:22:18.098Z",
+    "mode": "isolated-wave2-daemon + disposable-git-repo + chromium; real-disk hunk revert/undo & skills persistence; route-simulated plan-review/snapshot/409/guards"
+  },
+  "checks": {
+    "realRevert": {
+      "posts": 1,
+      "payload": {
+        "diffScope": "working_tree",
+        "filePath": "src/two-hunk.ts",
+        "hunkKey": "ba9f3023d87c32f3",
+        "expectedSha": "5831ee781a93b347d736de0dadeb787e205756a039be703b7ef644786987cd1f",
+        "channelId": "ch_34a4d47f-5f15-4784-943a-c9fe54478425"
+      },
+      "diskHunk1Restored": true,
+      "diskHunk2StillEdited": true
+    },
+    "realUndo": {
+      "posts": 1,
+      "payload": {
+        "diffScope": "working_tree",
+        "filePath": "src/two-hunk.ts",
+        "hunkKey": "ba9f3023d87c32f3",
+        "channelId": "ch_34a4d47f-5f15-4784-943a-c9fe54478425"
+      },
+      "byteExactRestore": true
+    },
+    "conflict409": {
+      "newRevertPosts": 1,
+      "conflictShown": true,
+      "diskUntouched": true
+    },
+    "writeGuards": {
+      "nokeyDisabled": true,
+      "binaryDisabled": "absent",
+      "zeroPosts": 0
+    },
+    "planRejectNoDisk": {
+      "decisionPosts": 1,
+      "diskRevertPosts": 0
+    },
+    "bulkGate": {
+      "mergeDisabledBeforeAck": true,
+      "mergeEnabledAfterAck": true
+    },
+    "dropCancelZero": 0,
+    "mergeDedupe": {
+      "mergePosts": 1
+    },
+    "escDebug": {
+      "before": {
+        "maxed": true,
+        "modals": [],
+        "active": "BODY"
+      },
+      "after": {
+        "maxed": false,
+        "modals": [],
+        "active": "BUTTON"
+      }
+    },
+    "singleEscExitMax": true,
+    "snapshotDialog": {
+      "hasWorkspace": true,
+      "hasBranch": true,
+      "hasTarget": true,
+      "hasOverwriteWarning": true
+    },
+    "snapshotCancelZero": 0,
+    "snapshotFailure": {
+      "dialogStaysOpen": true,
+      "alertShown": true,
+      "restorePosts": 1
+    },
+    "skillsPersistence": {
+      "persistedSkills": [
+        "skill_da14facc-0a68-4f43-ba78-82ba76b21569"
+      ],
+      "expected": [
+        "skill_da14facc-0a68-4f43-ba78-82ba76b21569"
+      ]
+    }
+  },
+  "requests": {
+    "revert": [
+      {
+        "diffScope": "working_tree",
+        "filePath": "src/two-hunk.ts",
+        "hunkKey": "ba9f3023d87c32f3",
+        "expectedSha": "5831ee781a93b347d736de0dadeb787e205756a039be703b7ef644786987cd1f",
+        "channelId": "ch_34a4d47f-5f15-4784-943a-c9fe54478425"
+      },
+      {
+        "diffScope": "working_tree",
+        "filePath": "src/two-hunk.ts",
+        "hunkKey": "c5a9bcaf74090d3d",
+        "expectedSha": "5831ee781a93b347d736de0dadeb787e205756a039be703b7ef644786987cd1f",
+        "channelId": "ch_34a4d47f-5f15-4784-943a-c9fe54478425"
+      }
+    ],
+    "undo": [
+      {
+        "diffScope": "working_tree",
+        "filePath": "src/two-hunk.ts",
+        "hunkKey": "ba9f3023d87c32f3",
+        "channelId": "ch_34a4d47f-5f15-4784-943a-c9fe54478425"
+      }
+    ],
+    "planDecisions": [
+      {
+        "hunkKey": "legacy-src/gate.ts-0",
+        "decision": "rejected",
+        "viaBulk": false
+      },
+      {
+        "hunkKey": "legacy-src/gate.ts-1",
+        "decision": "accepted",
+        "viaBulk": true
+      }
+    ],
+    "planMerge": [
+      {
+        "strategy": "merge_commit",
+        "cleanupWorktrees": true
+      }
+    ],
+    "planCancel": [],
+    "snapshotRestore": [
+      "http://127.0.0.1:63430/api/workspaces/ws_f7589109-e889-4c3f-af45-140c9bbe9863/worktrees/snap_step3_01/restore"
+    ]
+  },
+  "errors": [
+    "console: Failed to load resource: the server responded with a status of 409 (Conflict)",
+    "console: Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+  ]
+}

@@ -1,0 +1,376 @@
+{
+  "meta": {
+    "timestamp": "2026-12-14T14:23:26.814Z",
+    "mode": "isolated-wave2-daemon + disposable-git-repo + chromium; permissions route-simulated (标注模拟)"
+  },
+  "screens": {
+    "exec-dark": {
+      "permissionCardVisible": true,
+      "spineVisible": true,
+      "stopButtonVisible": true
+    },
+    "diff-dark": {
+      "fileBlocks": 5,
+      "codeLines": 13,
+      "explorerDefaultCollapsed": 0
+    },
+    "roster-dark": {
+      "nameValue": "Architect",
+      "duplicateLeftNav": 0,
+      "skillsSection": 1
+    },
+    "exec-light": {
+      "permissionCardVisible": true,
+      "spineVisible": true,
+      "stopButtonVisible": true
+    },
+    "diff-light": {
+      "fileBlocks": 5,
+      "codeLines": 13,
+      "explorerDefaultCollapsed": 0
+    },
+    "roster-light": {
+      "nameValue": "Architect",
+      "duplicateLeftNav": 0,
+      "skillsSection": 1
+    }
+  },
+  "probes": {
+    "empty-dark": {
+      "overflowX": false,
+      "truncated": [],
+      "maxClosedBorderDepthEstimate": 2,
+      "visibleControls": 45,
+      "counterFontVariantNumeric": [
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums"
+      ],
+      "activeElement": "BUTTON"
+    },
+    "exec-dark": {
+      "overflowX": false,
+      "truncated": [],
+      "maxClosedBorderDepthEstimate": 2,
+      "visibleControls": 49,
+      "counterFontVariantNumeric": [
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums"
+      ],
+      "activeElement": "BODY"
+    },
+    "diff-dark": {
+      "overflowX": false,
+      "truncated": [],
+      "maxClosedBorderDepthEstimate": 2,
+      "visibleControls": 69,
+      "counterFontVariantNumeric": [
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums"
+      ],
+      "activeElement": "btn-toggle-diff"
+    },
+    "roster-dark": {
+      "overflowX": false,
+      "truncated": [],
+      "maxClosedBorderDepthEstimate": 2,
+      "visibleControls": 77,
+      "counterFontVariantNumeric": [
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums"
+      ],
+      "activeElement": "BUTTON"
+    },
+    "empty-light": {
+      "overflowX": false,
+      "truncated": [],
+      "maxClosedBorderDepthEstimate": 2,
+      "visibleControls": 45,
+      "counterFontVariantNumeric": [
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums"
+      ],
+      "activeElement": "BUTTON"
+    },
+    "exec-light": {
+      "overflowX": false,
+      "truncated": [],
+      "maxClosedBorderDepthEstimate": 2,
+      "visibleControls": 50,
+      "counterFontVariantNumeric": [
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums"
+      ],
+      "activeElement": "BODY"
+    },
+    "diff-light": {
+      "overflowX": false,
+      "truncated": [],
+      "maxClosedBorderDepthEstimate": 2,
+      "visibleControls": 69,
+      "counterFontVariantNumeric": [
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums"
+      ],
+      "activeElement": "btn-toggle-diff"
+    },
+    "roster-light": {
+      "overflowX": false,
+      "truncated": [],
+      "maxClosedBorderDepthEstimate": 2,
+      "visibleControls": 77,
+      "counterFontVariantNumeric": [
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums"
+      ],
+      "activeElement": "BUTTON"
+    }
+  },
+  "boundaries": {
+    "1023": {
+      "overflowX": false,
+      "truncated": [],
+      "maxClosedBorderDepthEstimate": 2,
+      "visibleControls": 70,
+      "counterFontVariantNumeric": [
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums"
+      ],
+      "activeElement": "BODY",
+      "tabFocus": [
+        {
+          "id": null,
+          "tag": "BUTTON",
+          "x": 135,
+          "y": 55,
+          "w": 22,
+          "inViewport": true
+        },
+        {
+          "id": "btn-wb-quick-open",
+          "tag": "BUTTON",
+          "x": 872,
+          "y": 51,
+          "w": 28,
+          "inViewport": true
+        },
+        {
+          "id": "btn-wb-toggle-explorer",
+          "tag": "BUTTON",
+          "x": 911,
+          "y": 52,
+          "w": 42,
+          "inViewport": true
+        },
+        {
+          "id": "btn-wb-maximize",
+          "tag": "BUTTON",
+          "x": 956,
+          "y": 52,
+          "w": 28,
+          "inViewport": true
+        },
+        {
+          "id": "btn-wb-close",
+          "tag": "BUTTON",
+          "x": 987,
+          "y": 52,
+          "w": 28,
+          "inViewport": true
+        },
+        {
+          "id": null,
+          "tag": "SELECT",
+          "x": 74,
+          "y": 96,
+          "w": 103,
+          "inViewport": true
+        },
+        {
+          "id": null,
+          "tag": "INPUT",
+          "x": 704,
+          "y": 98,
+          "w": 140,
+          "inViewport": true
+        },
+        {
+          "id": null,
+          "tag": "BUTTON",
+          "x": 860,
+          "y": 97,
+          "w": 74,
+          "inViewport": true
+        },
+        {
+          "id": null,
+          "tag": "BUTTON",
+          "x": 934,
+          "y": 97,
+          "w": 74,
+          "inViewport": true
+        },
+        {
+          "id": null,
+          "tag": "BUTTON",
+          "x": 18,
+          "y": 155,
+          "w": 105,
+          "inViewport": true
+        },
+        {
+          "id": null,
+          "tag": "BUTTON",
+          "x": 937,
+          "y": 152,
+          "w": 68,
+          "inViewport": true
+        },
+        {
+          "id": null,
+          "tag": "BUTTON",
+          "x": 20,
+          "y": 193,
+          "w": 141,
+          "inViewport": true
+        }
+      ]
+    },
+    "1024": {
+      "overflowX": false,
+      "truncated": [
+        "拆分解析与渲染"
+      ],
+      "maxClosedBorderDepthEstimate": 2,
+      "visibleControls": 67,
+      "counterFontVariantNumeric": [
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums"
+      ],
+      "activeElement": "btn-toggle-diff"
+    },
+    "1280x720": {
+      "overflowX": false,
+      "truncated": [],
+      "maxClosedBorderDepthEstimate": 2,
+      "visibleControls": 67,
+      "counterFontVariantNumeric": [
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums",
+        "tabular-nums"
+      ],
+      "activeElement": "btn-toggle-diff"
+    },
+    "zoom200-720x450": {
+      "overflowX": false,
+      "truncated": [],
+      "maxClosedBorderDepthEstimate": 1,
+      "visibleControls": 28,
+      "counterFontVariantNumeric": [
+        "tabular-nums",
+        "tabular-nums"
+      ],
+      "activeElement": "BUTTON"
+    },
+    "no-hover": {
+      "actionsOpacity": "0",
+      "actionsVisibility": "visible",
+      "moreEntryPresent": true,
+      "moreVisible": "1",
+      "rowText": "拆分解析与渲染",
+      "actionsOpenAfterTap": true
+    }
+  },
+  "errors": [],
+  "borders": {}
+}

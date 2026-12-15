@@ -1,0 +1,121 @@
+{
+  "meta": {
+    "verifiedAt": "2026-12-14T03:05:45.506Z",
+    "browser": "Chromium 159.0.8154.6",
+    "baseUrl": "http://127.0.0.1:55764"
+  },
+  "errors": [],
+  "checks": {
+    "betaMergeReadiness": {
+      "mainAhead": 1,
+      "conflictFiles": [
+        "src/cache.ts"
+      ],
+      "conflictCheckSupported": true,
+      "checkedAt": "2026-12-14T03:05:54.146Z"
+    },
+    "realPendingPermissions": [
+      {
+        "requestId": "perm_04d395b18830ef884da62374",
+        "toolName": "Bash",
+        "channelId": "ch_f4b2d58a-2e70-4311-bc82-8c0b4a4bed05"
+      },
+      {
+        "requestId": "perm_48b16dd8301940c1c9f82032",
+        "toolName": "Bash",
+        "channelId": null
+      }
+    ],
+    "step1AwayAndPerm": {
+      "hasStandaloneSidebarInbox": false,
+      "attendPillText": "待处理5",
+      "hasAwayBanner": true,
+      "awayBannerText": "离开 45 分钟后返回你离开期间有 1 个交付待你验收 · 5 件事在等你查看待办知道了",
+      "activeElementId": "composer-input",
+      "permCardCount": 1,
+      "permNoteAccurate": true,
+      "permPrimaryCount": 1,
+      "horizontalOverflow": false
+    },
+    "awayBannerDismissed": true,
+    "paletteTodos": {
+      "headings": [
+        "待你处理 5",
+        "后台运行",
+        "稍后查看",
+        "动作",
+        "线程",
+        "角色"
+      ],
+      "itemCount": 35,
+      "inboxItems": []
+    },
+    "orphanPermissionDetail": {
+      "hasNoChannelBadge": true,
+      "underlyingBreadcrumb": "alpha-auth-repo / main严格权限裁决",
+      "cardId": "permission:perm_48b16dd8301940c1c9f82032"
+    },
+    "crossWorkspaceDeliveryConflict": {
+      "breadcrumb": "beta-cache-repo / main跨区缓存交付",
+      "hasDeliveryCard": true,
+      "deliveryHasConflict": true,
+      "hasReturnOriginBtn": true,
+      "targetChannelDraft": "",
+      "horizontalOverflow": false
+    },
+    "returnOrigin": {
+      "breadcrumb": "alpha-auth-repo / main严格权限裁决",
+      "restoredDraft": "跨区跳转前保留的实机草稿",
+      "returnBtnHidden": true
+    },
+    "todoDrawer": {
+      "kinds": [
+        {
+          "kind": "permission",
+          "id": "permission:perm_04d395b18830ef884da62374"
+        },
+        {
+          "kind": "permission",
+          "id": "permission:perm_48b16dd8301940c1c9f82032"
+        },
+        {
+          "kind": "plan",
+          "id": "plan:plan_b6394e0f-c8da-42ff-9b90-d3853a077590"
+        },
+        {
+          "kind": "delivery",
+          "id": "delivery:plan_c743af87-b306-4688-875e-fe00ab358bba"
+        },
+        {
+          "kind": "conflict",
+          "id": "conflict:plan_c743af87-b306-4688-875e-fe00ab358bba"
+        },
+        {
+          "kind": "escape",
+          "id": "escape:sr_9a00cbc8-c95f-45bd-b6aa-da8a451f56af"
+        }
+      ],
+      "runningIds": [
+        "run:67041cf2-aec4-44c9-962c-7d0fd30eac31",
+        "run:d415b3ab-b373-4cbc-8002-e2810a8fa245",
+        "run:913a7bb3-aff0-4720-8785-e692dcc5c09c"
+      ],
+      "escapeSaysPostHoc": true,
+      "horizontalOverflow": false
+    },
+    "stopConfirmStyle": {
+      "borderTopWidth": "0px",
+      "text": "停止后回合中止；已产生的改动留在工作树，不会自动回滚。确认停止继续跑"
+    },
+    "afterPermResolve": {
+      "remainingPermCards": 1,
+      "attendPillText": "待处理4"
+    },
+    "drawerClosedByEsc": true,
+    "narrow1023": {
+      "hasHeaderAttendPill": true,
+      "headerAttendText": "待处理4",
+      "horizontalOverflow": false
+    }
+  }
+}

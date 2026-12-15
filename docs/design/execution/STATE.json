@@ -1,0 +1,1070 @@
+{
+  "revision": 65,
+  "head": "10f4f3292a323dec96905af1f73e845e47fe0de8",
+  "batch": "C",
+  "phase": "complete",
+  "queue": [],
+  "failures": {},
+  "base": {
+    "docs/design/ANTIGRAVITY-UI-PROMPT.md": "05d2083e268358d3216b2777afe5694983b719236c392eb181112c65f553b0cd",
+    "docs/design/ANTIGRAVITY-UI-STEPS.md": "0c6d8ea1176db12f5c45da2987b3aed85d3e33c9c6299eb6ab1b9cb0f790b595",
+    "docs/design/UI-REFACTOR-CONTRACT.md": "f38b3f822fc490b0635f973acb757cb8267c61c58d8309c305b3b2dc9c2527d6",
+    "packages/web/src/client/App.tsx": "dde6d29b11333a034707ab3c87fdfc42c3e408c6f9183b96cd6695b901cdca7f",
+    "packages/web/src/client/components/assets/MemoryRulesView.tsx": "7738eb876e50cdca33fb9c6b5a558f5804ff332e94ee99c532a4a538903d6b36",
+    "packages/web/src/client/components/command/WorkspaceCommandPalette.tsx": "89e52339352f823732a2aa546c5b081af64bf9d82336f10b3bd4dbfc9fd81232",
+    "packages/web/src/client/components/diff/DiffFileBlock.tsx": "4c787b1b7c982d171e1037ee4e61347874b45d38716b5e2cc93f86dbb1874665",
+    "packages/web/src/client/components/diff/SplitDiffGrid.tsx": "8809a11ad874d0736dfb158b3fad3dc1a9cb403a523bd3c477c75b2e0b281b3d",
+    "packages/web/src/client/components/diff/UnifiedDiffTable.tsx": "d7f00cda4e5869956df24434fb8e6b7102a7fb7355b75d21fb0ad991784ece44",
+    "packages/web/src/client/components/inbox/AwayLandingBanner.tsx": "9618ba2218ec5eaa3f8d51dcb79d503d162186cf0a93ef8ea5fee6aaba10b891",
+    "packages/web/src/client/components/inbox/InboxCardView.tsx": "deleted",
+    "packages/web/src/client/components/inbox/InboxView.tsx": "deleted",
+    "packages/web/src/client/components/inbox/SteerInline.tsx": "bb5a4b6b1e98fdbcd1979eaf2dc2d563e9e3e752fd57a32fda8d992ace03fa15",
+    "packages/web/src/client/components/inbox/TodoDrawer.tsx": "fe8e513812b4c6e78c41d4b43614340fd2ee382aad35d1dd1f9a77d19c51cd12",
+    "packages/web/src/client/components/layout/LeftSidebar.tsx": "ed6df3cc39fa65b4c196f0baaa74115d85ca593b37e12813cb8f1ebf7c5e962a",
+    "packages/web/src/client/components/layout/RightWorkbench.tsx": "cccf6c79b1b78235abbacf115bed7137a211e7cd6aff85c7d9febb5f74efcef4",
+    "packages/web/src/client/components/layout/StageHeader.tsx": "e52b3a165eed034e01c65d081cf45063537e9cf5a9977cb1a031b46c8c15aa21",
+    "packages/web/src/client/components/layout/Topbar.tsx": "deleted",
+    "packages/web/src/client/components/modals/RoomMembersModal.tsx": "c7674871de3c380c1e5c941073096d6f26d49fd38b12e34e40883be06ce17c17",
+    "packages/web/src/client/components/modals/UnsavedChangesDialog.tsx": "8a4368a87d6db3f9a165f9799e80c3005de4888b9d63c9e35282062f36532eae",
+    "packages/web/src/client/components/review/DropDeliveryDialog.tsx": "3e42cf41ba9612e0864f5a5850abf67f0d3238f9d44361564dd2f35cce813415",
+    "packages/web/src/client/components/review/FullReviewSurface.tsx": "deleted",
+    "packages/web/src/client/components/review/MergeReceiptDialog.tsx": "b9add2f4da677fbd1490b452381bba575ad6004916ce82feeaab232a25d86625",
+    "packages/web/src/client/components/review/ReviewDialogs.tsx": "63ea2f39aa835c1613490accb41e6d4216e495dda6661af3bc09e536f803e6c6",
+    "packages/web/src/client/components/review/ReviewDiffLines.tsx": "deleted",
+    "packages/web/src/client/components/review/ReviewFileBlock.tsx": "deleted",
+    "packages/web/src/client/components/room/RoomRoutingSpine.tsx": "1c6f0245735aebe0a6e9d94e5ede357e133c494efc27abb86666775c20fffe5f",
+    "packages/web/src/client/components/settings/EnginesView.tsx": "92ba531f111c728a3fc57505ee4bee0968b78fd32d5a16a15b395c9434cbef1a",
+    "packages/web/src/client/components/settings/RosterView.tsx": "67a7951ccfdc1304806248f010238c75b744855c79499639647d1fb844a116e7",
+    "packages/web/src/client/components/stream/CenterEditorialStream.tsx": "4d907f4f16c24dcc1ea036dc43630edcbd4ea7735fce3fc6f122830cd80d054a",
+    "packages/web/src/client/components/stream/DelegationList.tsx": "c5848a9159dbe570c9e167d3fbc975c03039b84b2a2ac079849a9dd109d4c8c2",
+    "packages/web/src/client/components/stream/EmptyThreadStarter.tsx": "d1247405337862e168104fa01b706a582a843c5d27cf190e998824b4dd46f13d",
+    "packages/web/src/client/components/stream/LiveTurnExecutionSpine.tsx": "2ae47bbceb9d343a24afa59935ebe6f921122578109e4f2eded898516c27f23a",
+    "packages/web/src/client/components/stream/PlanApprovalCard.tsx": "18df00d4fac3154d0beca181a724239b762e67ef07ffc429e3ff7667c81cc43b",
+    "packages/web/src/client/components/stream/PlanDeliveryCard.tsx": "ede47a4b992cf8aaba09d38772077b5fb2de439c032fd1472040f4678d9a65a7",
+    "packages/web/src/client/components/stream/PlanProposalRejectedCard.tsx": "d859abef24b25f09adb12816d7f48102be4ccf99202450e9c0352776e882e68f",
+    "packages/web/src/client/components/stream/SystemLogDock.tsx": "1bf9b8205d9c3cc878231071d2a825e3a9813a8b394bcc79d090f8988c23bff9",
+    "packages/web/src/client/components/stream/UnifiedComposer.tsx": "bfbd078d2dc910064ee9b96a8752b46eca56c26f5bf4fe3856640474fb95bed0",
+    "packages/web/src/client/components/stream/WorkTrace.tsx": "deleted",
+    "packages/web/src/client/components/stream/WorkspaceMarkdownImage.tsx": "5fa90518da0d0e9bd3f8a9aa69f290a0d6fb85a0743729a6013979fc61c40bbc",
+    "packages/web/src/client/components/ui/Badge.tsx": "ed774d73e47cc4e0534b0dcbd1c44de762b472cea5febd8f3ab78df92b9f02e9",
+    "packages/web/src/client/components/ui/Button.tsx": "3a43ab53290679035cdd2ef01b3ae2f1eba80aeab89698e0a475938f9ef5c681",
+    "packages/web/src/client/components/ui/CommandDialog.tsx": "c75dc3022648735d124c0830dc74b51d130533dc7170008fdf842d3b3b6334ff",
+    "packages/web/src/client/components/ui/CommandPalette.tsx": "deleted",
+    "packages/web/src/client/components/ui/ComposerShell.tsx": "da0316e445953668593a4c3bdded990499bd264a8a3a8aa05f64b1a91805efa4",
+    "packages/web/src/client/components/ui/DiffStatBadge.tsx": "46ce7d8f87631f20dc477a00627f3caef8ff2b1c737317c34ebff81c4d12bd64",
+    "packages/web/src/client/components/ui/Drawer.tsx": "11808baec6cf95e7759dfb48dffffea9918267233cc190c1b2208c7fe40078e7",
+    "packages/web/src/client/components/ui/EllipsisText.tsx": "55b70f78988940c3d272817e2a8731dc94401b93e4cc42d78aacf353ce08a7d9",
+    "packages/web/src/client/components/ui/ExecutionSpine.tsx": "fd7907712cc39f01b19161050af5c604c38ca2342604de7e03cb983256d495ea",
+    "packages/web/src/client/components/ui/KitchenSinkPreview.tsx": "feec3e3ebf8904fb0682440ea2139987ad1bbb5a51a4c22afe1806f354d71a0d",
+    "packages/web/src/client/components/ui/MarkdownView.tsx": "e72eaa44fd85a8e4efab08370e395b30a73da0f74a4d2675d8ba6e3a165d48a2",
+    "packages/web/src/client/components/ui/Modal.tsx": "8fb068b853aac5e936e95bff2d37c44ddd315d1e134ded70ff52866f1d61cec2",
+    "packages/web/src/client/components/ui/PillSelect.tsx": "dad367d6b4510c23b40f3effcdfd134ea16b4c6df9dfb8c8791058b26f279f92",
+    "packages/web/src/client/components/ui/Popover.tsx": "3fd8071fb976873d3004a009b8671b342f3498ed9800bff37307f41ffe200ee6",
+    "packages/web/src/client/components/ui/PresenceMark.tsx": "6ee27860795929146890035761510bc66fddc3b4310b13421dcf8a85cbef76bc",
+    "packages/web/src/client/components/ui/ResizableSplit.tsx": "8fcb9a0b479374b59a46630952f834f36b7d4a52a10b994cd6e87c97e9a3afc0",
+    "packages/web/src/client/components/ui/SegmentedTabs.tsx": "820325b13fd8a8b6ab11668998b8f3fde1ea174c0d5800d52a7cf94292abc559",
+    "packages/web/src/client/components/ui/Surface.tsx": "469768e60d1b1d9d8d3f9062a79143d866069dd810010edc03eb8e9d42c3b68f",
+    "packages/web/src/client/components/ui/dialog-a11y.ts": "1dfd581becb89dd0d2bfc2d0f3e1aafb1ea2a0f30b5b302b9d8d332a80cb8f50",
+    "packages/web/src/client/components/ui/index.ts": "3e7383c7754de1881d9254e3b81cf955054a0cc6b042c1bf2c2a762556201e2b",
+    "packages/web/src/client/components/views/SettingsView.tsx": "4663c10b10f50d36380156212b0c6a4932c1094bfd6f52a8c93b5043ae701157",
+    "packages/web/src/client/components/workbench/FileExplorerSidebar.tsx": "b23daf925255a27f30ef7b957c366e3aa71f37ede33e3df2791f665bc1f6bde6",
+    "packages/web/src/client/components/workbench/FileWorkbenchViewer.tsx": "c182e3a66baa97a97159c4193f2cae0a48408bfc026bab7c557a770e2d0e3f17",
+    "packages/web/src/client/components/workbench/PlanChangesSummary.tsx": "deleted",
+    "packages/web/src/client/components/workbench/SnapshotRestoreDialog.tsx": "75a889ddd63e04d05965f7517f6ac2cf4d4d4004f2c8db1db726a1754516b3f8",
+    "packages/web/src/client/hooks/useStudioNavigation.ts": "12e010a094714295a79468b8dcae241b6487aeae3f3ca3233150b939eec07204",
+    "packages/web/src/client/lib/composer-parser.ts": "022b043ffefcdb4176bfb3263450183e3c0858cc20a99ec275d95a7839c44941",
+    "packages/web/src/client/lib/diff-adapter.ts": "bc69e406e4b56682fde87ccbef67e27089e79726ab20c0579325ac5f7ff9bec0",
+    "packages/web/src/client/lib/inbox-model.ts": "d0f575d8ec183232f02eac26852ab1d22e544398d373710aacd4dcb124ab3c67",
+    "packages/web/src/client/lib/palette-model.ts": "b752d25d78825877d2d5360e84223c28a66dfcf383b222e2b2ebea625bc12ede",
+    "packages/web/src/client/lib/platform.ts": "c2522e21e05c403b5aae87f7b5986b5d0b7bd11a59857d71e243f2c8265468f9",
+    "packages/web/src/client/lib/stream-model.ts": "e09b2b131fb148cadaa7f90049d722e4430f8f0b8706a6c5561df81fc27262db",
+    "packages/web/src/client/main.tsx": "07de9804552cde19a256d06d983a7fff9d4b2dde2c76ce84b40b1961c4b8aacd",
+    "packages/web/src/client/stores/app-store.ts": "8176632b0b6c3e0b070b6d5a51faa642b6a9d333fc10cfca2caaf14b5436ceb1",
+    "packages/web/src/client/stores/chat-store.ts": "42517d898355e618b665a8efa640947e96c0bd5cebf05726d0174525e6898c47",
+    "packages/web/src/client/stores/inbox-store.ts": "062a69a3b0244542ca8572ff6a204b9f14e8675db22951b9e4b18d0434a5b59b",
+    "packages/web/src/client/stores/plan-store.ts": "21ed6fbc29f87a45100a5f62838d8d2920799ae4b9f61604b3f64bb104c347e3",
+    "packages/web/src/client/stores/review-store.ts": "3135b805c41039104aa31e3a653c1b5e03ca1706cf4342db8a6eb69cb5684c74",
+    "packages/web/src/client/stores/types.ts": "23d1709546000aa406efa74f905d605c0d7729f4108273d3479c2846cbe60c9f",
+    "packages/web/src/client/stores/ui-actions.ts": "cd79aefbf53b6f1c190c5c2372715f32ef493b2f98d67d51e0f950d9be50f6de",
+    "packages/web/src/client/stores/workbench-store.ts": "9b1ccddcae09131495ceb655fd2981cb1d84572d5bb135302b9a736d6a95e9dc",
+    "packages/web/src/client/styles/assets.css": "0dae74681473e245d703f53207029435629f04b6d7d3fb114e2e21bc4e2721b6",
+    "packages/web/src/client/styles/inbox.css": "8873d050d6708d2ae52609a64901e87a15457914d1dcb346f9f6cb17c07e100c",
+    "packages/web/src/client/styles/primitives.css": "d4b2dc9cede0ea44f554af6d87913b7cc64344f0afcdec4c0f1b043006ef40da",
+    "packages/web/src/client/styles/review.css": "d3b1b43fb9db45269a6b889dd60aef2b60043cd0675e015c8ac35f9f0043dd92",
+    "packages/web/src/client/styles/room.css": "820caded7cfa64e31928dfb5ff29dd0bee734a077ec7b31a2c7fad39143f7d44",
+    "packages/web/src/client/styles/tokens.css": "dc3949438cbdd922410137de689743d8fed6ccffef8e9a9a91dda46971ac0a6f",
+    "packages/web/src/client/styles/workbench.css": "6288053664433da3838444b19cc0d4310e62bf8d07ab3d3c2f98b9e208849ada",
+    "packages/web/src/codex-foundation.test.ts": "6222127e12992272e58a1a3837ebf68b23c0e3eaced3b77724c5b8b65fae0686",
+    "packages/web/src/left-center.test.tsx": "a77b4909bdf63a1e81eb035db4e7083b36f9fc271656c5bbdd4bfd918cbb3dd4",
+    "packages/web/src/m2-stream-settings.test.tsx": "5115d88e7fa377994129f0610ad044a2fdcc769925b2c64fcf53c45789bc5cdf",
+    "packages/web/src/m3-diff-worktree.test.tsx": "13444bbe1fe4ab6b3d82cafd2387a5265e4e824b03fc99fa581208ea3b8e1c8c",
+    "packages/web/src/m4-polish-lint.test.ts": "98a25299b8fee3afe3bde5be218d4bf7ed299597b1d5f2bb0865b475a5a450ec",
+    "packages/web/src/m4-polish-ui.test.tsx": "90fea8a463b17419cc853917493654e279c34b2e4ecc84985062d9c5bfb1caa6",
+    "packages/web/src/phase3-ux.test.tsx": "867793c25f354b23e220a500faa80c63cedc6f0dfc5ba8572693b6430b4b38f9",
+    "packages/web/src/review-bench.test.tsx": "c0e7dee6b44baf96f55f1894ed260c0e679cde744774d1d0d58ccacfb486bb7a",
+    "packages/web/src/step1-overlay-focus.test.tsx": "7dd9b7ca9635092561495601dd39c0a81a33ffb3ab5118a3d24eb04e7099986d",
+    "packages/web/src/step1-primitives.test.tsx": "7a8d3c68824aba7d4e6042873208957603c54b950b56297bc78b9a4b1cb8a584",
+    "packages/web/src/step1-tokens-responsive.test.ts": "805d73f8ca104b13c36f8c8573bce640e34fa83a9680348f9eb7f6dc2cbb3289",
+    "packages/web/src/step1r-shared-cleanup.test.tsx": "b82263e16b2cb38a67f5f2e2ddc39aad5a94505b2f453e6d4bf69fdfa8637485",
+    "packages/web/src/step2a1-navigation.test.tsx": "bfd80b37a68c2f983c7736d1146647d64f123989b8edc8bc9da8ffa0b0c0a24e",
+    "packages/web/src/step2b1-composer.test.tsx": "31ebe8c7775876034c461da54d37b012a340340db505bd9a0063104f88d7565d",
+    "packages/web/src/step2b2-stream-room.test.tsx": "c968d30892aa22dabea4670be551110cde667b96cff6c425ee52556764cad91d",
+    "packages/web/src/step2b3-inbox-approvals.test.tsx": "96a05c95ba311ecfb6bc8ab8e4a101c611558b4ec0ff496e9b8a64fa69c5c239",
+    "packages/web/src/step2c1a-diff-read.test.tsx": "45e3f2a4ca969be6ab55221ba3ebb282f4fbe6c7ff009e32a614679423deb39d",
+    "packages/web/src/step2c1b-review-write.test.tsx": "e7e2127d9d4b56606e8f1739dfdb19fe18a48e0604f94a77cac484c245e8da17",
+    "packages/web/src/step2c2-settings-roster.test.tsx": "b3738c5258d79a382b522dca08fd93821d56eccf06705e07bb5cd503c9687648",
+    "packages/web/src/workbench.test.tsx": "b184d815cef24ec272b7ec9f2c7043160c02954e1554f06c847fd7be7177c653",
+    "scripts/ui-flow.mjs": "0c557f986927b27bb4fdef9cc20db2fc8c5b5cd8d664fc8d404893c7669ee15c",
+    "scripts/ui-flow.test.mjs": "f2b491e5b3ed4303506c6cffea425b860a9a5bb804289b589d94f61e989d9eb1"
+  },
+  "proofs": {
+    "3": {
+      "docs/design/evidence/ui-3/REPORT.md": "cbca19b5fad83ca9255947700cdb1b4983662da397a6420644682a6f8009f31b",
+      "docs/design/evidence/ui-3/screens-result.json": "f1aec76db807a29f0d314e823a2e3e1b8c740737104edc896b8e2940a4e02f39",
+      "docs/design/evidence/ui-3/writes-result.json": "da4231a3f796a6bf7e512687d6ce72d88d24baeb0e39d1beb59df7d0cedef16b",
+      "docs/design/evidence/ui-3/paths-result.json": "7a26fbc745b0c86daea447b0c1b8fd9fef9a9bf0a636edb9d922e67d9bf9f2d3",
+      "docs/design/evidence/ui-3/contrast-probe.json": "1e4b8eb4f514d44ec33ba445378646eaf696fa519298cc40bce1bc772926b9f2",
+      "docs/design/evidence/ui-3/ln-contrast-result.json": "ffde3d764cf7eb04ee4b41fc302a74372d1b81198071b48dddf8d97dfab4afb6",
+      "docs/design/evidence/ui-3/boundary-1024-result.json": "71bd94c52d8d3e9c1eb86382dc27fbe8b9bf97866252ece99489c7b5b704e479",
+      "docs/design/evidence/ui-3/focus-dialogs-result.json": "10873f39f981ee7cf9f51e45ad8f78b8aa6abaf7fd2dab8b0544bf3075fd7398",
+      "docs/design/evidence/ui-3/misc-result.json": "9f83f93428e7e601d6c851c3b6c8f576379a570dfe315d6c9319782f513e0c9a",
+      "docs/design/evidence/ui-3/rerun-b-probe.json": "58d953573e29bd43201299b2ffe84dcec3678056b3e9d024ccef501b4840b38c",
+      "docs/design/evidence/ui-3/r2-boundary-result.json": "baf237884478be777b9361b020bd9125bb42b8e9e33b5992a71c139fbea2554e",
+      "docs/design/evidence/ui-3/r2-contrast-probe.json": "966fb7600b9ea30b72de54155ba9323183b08e5f6301bfea9136799ad27d3cf7",
+      "docs/design/evidence/ui-3/r2-rerun-b-probe.json": "58d953573e29bd43201299b2ffe84dcec3678056b3e9d024ccef501b4840b38c",
+      "docs/design/evidence/ui-3/r2-mutation-check.txt": "adf1dacfbbc6d59cba9d82a25fafa9b86804f3f8a7a9116926085d50feee7893",
+      "docs/design/evidence/ui-3/01-empty-dark-1440.png": "0fe8898a6230c122805890304e711bbb467c822d2f3739e1880d12dd76d60128",
+      "docs/design/evidence/ui-3/01-empty-light-1440.png": "86ef7565863db87c01abad99b253968909197a789d3472039f4b728700e1f41f",
+      "docs/design/evidence/ui-3/02-execution-block-dark-1440.png": "7063524f676f1b70aaf2901aba52e36970ad230f34728d3e754420fc78cabb60",
+      "docs/design/evidence/ui-3/02-execution-block-light-1440.png": "fdbc12b81c350539c1afff581c2a806f16ac18aee29e8e790a5988149e9153a0",
+      "docs/design/evidence/ui-3/03-diff-code-dark-1440.png": "606c188dd1132fdf9da1210b69942d2a5bcf2305586eaf13d8fb103f07ad0d74",
+      "docs/design/evidence/ui-3/03-diff-code-light-1440.png": "2fc18bf67b2623750460ddb46e31fc9a3112e6073c7d4df0ed9e9a0fe486de1d",
+      "docs/design/evidence/ui-3/04-roster-dark-1440.png": "3568f9615a7a9a4d76ac61a1f0d22a536c62d0907b4cffd0f875225ad73980ea",
+      "docs/design/evidence/ui-3/04-roster-light-1440.png": "3b85caed39e2ee3478ce52d453b587f39a6ff52facbcc10224483a8bbf4d7a13",
+      "docs/design/evidence/ui-3/05-diff-1280x720-dark.png": "595e80b9a2d937cc3b35d6262d1d0842493bc2d4824448f02fd77bcf57ebe129",
+      "docs/design/evidence/ui-3/06-diff-1024-dark.png": "4a5be9ed230b92406d3fb6fac3409649dc763e22442c64462f6782acb9e2b111",
+      "docs/design/evidence/ui-3/07-single-panel-1023-dark.png": "7257f70e098a9ba68c2e9a35406c1793d903ad473558a8c12d540320c08f5084",
+      "docs/design/evidence/ui-3/08-roster-zoom200-dark.png": "31273f34d7e8640a78651deba284b10a4b7f4184652550be78bc9bc6581495e0",
+      "docs/design/evidence/ui-3/09-no-hover-dark.png": "f2acfb2e9d77dab09c3072156c5e0bc180c1a9a3301b76a13893d81db5349a1d",
+      "docs/design/evidence/ui-3/10-two-hunk-before-revert-dark.png": "692f81b7a39f56dcc494e80f65e28e1f536255f8e6e0ed65d12f353d146c7b99",
+      "docs/design/evidence/ui-3/11-hunk1-reverted-hunk2-intact-dark.png": "04cd0d4d07b307ccc0d8e31154d198f841324ad6a188b6b78d230519ae25ee5c",
+      "docs/design/evidence/ui-3/12-revert-409-conflict-dark.png": "c539e12edaf54bb931d93b7781073f13cdb0866fb8b927f5015f4f26c2ba6527",
+      "docs/design/evidence/ui-3/13-plan-decisions-gate-dark.png": "fd5f5124682c8ff1cea97cdc196eb38a0600f6b1b0afd026c605744244b7379d",
+      "docs/design/evidence/ui-3/14-merge-receipt-dialog-dark.png": "555f54b876ff7f91299d54c48f875d04c2d7aa7c1d703c521495b1ff2bdb1720",
+      "docs/design/evidence/ui-3/15-snapshot-restore-confirm-dark.png": "e7f020147667911aad138a78dd514210a965d8730d33113a1c3eb09f85511875",
+      "docs/design/evidence/ui-3/16-snapshot-restore-failure-dark.png": "04f2b8eac47ba59e52e1553955d7db736304f9673e2b99fb10f909935b4a5c0a",
+      "docs/design/evidence/ui-3/17-first-send-dark.png": "827cbb2457ee950e5261659a0b153cd758111d1a812133b7e2e7535ddfdf67bd",
+      "docs/design/evidence/ui-3/18-stop-confirm-queue-dark.png": "b0ec4ddc4aae5e0427e3efae014eeb90a93a03bb597f5177f94ea7abaf3cece4",
+      "docs/design/evidence/ui-3/19-todo-cross-session-dark.png": "44be39c56dfdfe592bddc20f82a80b758b1f89df2ac9f8f377c5d762d7eeda16",
+      "docs/design/evidence/ui-3/20-unsaved-guard-dark.png": "9fcfb692de02f8a847673864c6683be809e77b856981defb5082b627ade8fbdd",
+      "docs/design/evidence/ui-3/21-engine-recovery-dark.png": "08d60496b37e2d5aef484bb8ac470862fed6d7d4e6ca218a65b1ea58177d6561",
+      "docs/design/evidence/ui-3/22-late-diff-race-dark.png": "351ed4f1ffa154684823cb30ac32f848b402b2708a23fb551df999ae5d232c63",
+      "docs/design/evidence/ui-3/23-orphan-permission-dark.png": "bc09ed23394efcffb8e0806d4bd14a794a074fd47c09b0f5ace70d6336960514",
+      "docs/design/evidence/ui-3/24-room-mention-dark.png": "dcc6079e96341f6a8151773bc2ef85f3c2bdd2f2cafa0b3c1ba47af71dd4a85e",
+      "docs/design/evidence/ui-3/25-roster-save-failure-dark.png": "871e2f624a77033f026388b1fac098105818ceac3d4cb545050733b71312968e",
+      "docs/design/evidence/ui-3/26-merge-dialog-focus-dark.png": "2df30560402f4bcb26be10ad14c7410e9ba1c7d9fcab583c3da4a0ab6097adb1",
+      "docs/design/evidence/ui-3/27-dark-1024-clipped-controls.png": "78d10e28238e34cde45e9d0dd677553cd98953b3172aded8c2504b9a05002ca7",
+      "docs/design/evidence/ui-3/28-light-1024-ok.png": "207f1857164ad9c4aa2cdba33eedbd2ea0d55c3232260edcad7a9066e2c105be",
+      "docs/design/evidence/ui-3/29-maximized-dark.png": "d14315d17e65c91944e680fb9519208297064ca5a2d8e8b7e7c6f52358a33548",
+      "docs/design/evidence/ui-3/30-palette-todo-group-dark.png": "95d55d4680efc8897fafddf09aba658cf19015294b2ac4d7dc0ccf5895518898",
+      "docs/design/evidence/ui-3/r2-dark-1023.png": "7ba010f2bce419b80ca1291accb4ca6c03207c57f0300f090f54662fdcc62609",
+      "docs/design/evidence/ui-3/r2-dark-1024.png": "9278da9260e7edc5068f34a5da2ba09a2d18b21652a8258831e5f74295e9898e",
+      "docs/design/evidence/ui-3/r2-dark-1060.png": "42e5306297ab7636ceb491577c0035d4913c9629bc4a7ea19d506347e50c4e2b",
+      "docs/design/evidence/ui-3/r2-dark-1319.png": "9f2d39dc34c6454c7f59da5f106d29dfab0d767890ceedcf648a20dce841e136",
+      "docs/design/evidence/ui-3/r2-dark-1320.png": "f04a54f6ab4d4fb459188370480f4280994ba7926c8fd02c4209b1ee184c619c",
+      "docs/design/evidence/ui-3/r2-light-1024.png": "d6b5708a40016ef314a9353383bb0838df0b12796d72ee8f859c3a1b3506b6dc"
+    },
+    "1B-1": {
+      "docs/design/evidence/ui-1b-1/REPORT.md": "a19740eac2b80d4cf7abc6f3302036a7a20e459ce0befaada51c484a7b7f342c",
+      "docs/design/evidence/ui-1b-1/after-probe.json": "a9679d7fa025cc44c4e852258d57c6d0163f2d92077e270fb5a8abd1a9adce97",
+      "docs/design/evidence/ui-1b-1/after-composer-overflow-menu-dark.png": "b22f5847041a78fff3f979e73bd476905bd084ec5bc1601b72df8d594bc986ee"
+    },
+    "1B-2": {
+      "docs/design/evidence/ui-1b-2/REPORT.md": "1a2b8c1a7a9c383680e182d1fba6bef9b1582514cfe1defac9f1cee9acdbbfed",
+      "docs/design/evidence/ui-1b-2/before-measurements.json": "5b1ffa1a857f7b0b4ed338f6e409f24e8681c78f803596e49ae8293e511ff4e0",
+      "docs/design/evidence/ui-1b-2/after-measurements.json": "1e51e2fd2a840b53cc2fc88c13bb19cc3d30a5c47c9e24148a1aa724698bbf81",
+      "docs/design/evidence/ui-1b-2/r3-after-verify.json": "513d3b3bc4bcbeac0c03afa1f27f526364dfaafe019705fe71dc6275ff2b2a11",
+      "docs/design/evidence/ui-1b-2/r4-c01-boundary.json": "502bb927e702da399011188f606f8bd110007e1bcb3d2bc45c3f3ba3a5d72d01",
+      "docs/design/evidence/ui-1b-2/before-preview-dark.png": "fd5a890e42b26b8a20f2bf0624fb9ab098d2f4e289bca5571bdb412790b31ab4",
+      "docs/design/evidence/ui-1b-2/before-preview-light.png": "c992643c9c39e12401a314048bf12cc08162f5d8099f0e0562e25ae74546edaa",
+      "docs/design/evidence/ui-1b-2/after-preview-dark.png": "5bfd923162fea112bfcd038870e3be51ce9058bddb232f4c028cd4e700155cb5",
+      "docs/design/evidence/ui-1b-2/after-preview-light.png": "157fe6ce1df89fe4f73fc5a35330478e3fb536b39eb4ef5b26e4136005642518",
+      "docs/design/evidence/ui-1b-2/after-command-dark.png": "0cc540599010d9ac3aa34ed177fb059cb536b4a30682e4bb64dce74cbb665d31",
+      "docs/design/evidence/ui-1b-2/after-command-light.png": "cd291e989941ef6eac56ed6eee226f674bcad70edcd1a445b9e2806db6fa7cce",
+      "docs/design/evidence/ui-1b-2/after-focus-dark.png": "f4b131327c8c8b780ec8b5db2e341397adf5d7600a2099d1cda76c8158b08af9",
+      "docs/design/evidence/ui-1b-2/after-focus-light.png": "5a81bfd2578ac2a80a6a72c94133526dc54d9103eb1cedeefa529107a43af127",
+      "docs/design/evidence/ui-1b-2/after-code-and-split-dark.png": "0da4a3297a3a616a73e22c53db5aca508bffc869394afc09283ce38c40fa91b5",
+      "docs/design/evidence/ui-1b-2/after-code-and-split-light.png": "218608cd77b874f7d10a15eb2e9b8eb41cee10ba5393477c2330d46d1c6e1234",
+      "docs/design/evidence/ui-1b-2/after-main-app-dark.png": "acc58b8a903a0102134ad8eaceae7927c35648f9efeb0f2d2d5fb5fd179dc6e5",
+      "docs/design/evidence/ui-1b-2/after-main-app-light.png": "9a6dd12c01a29691d4ada23af306f0966df8cf9e2fe3448fdc2471814580c91b",
+      "docs/design/evidence/ui-1b-2/r3-stacked-focus-dark.png": "f0bc6e8be9207a93fae0ff20084dc5dab5d0e164304c5fd3dbb2649e9588a157",
+      "docs/design/evidence/ui-1b-2/r3-stacked-focus-light.png": "63dd821c912d81118f142ff2692e46f90b9d12a0054f64a1459b286a1d1ea959",
+      "docs/design/evidence/ui-1b-2/r4-c01-dark-1024.png": "a2295e75a7bc9a773a2dbcfd6bbd762de71b4d20e7b268be6d12b67a38cc1374",
+      "docs/design/evidence/ui-1b-2/r4-c01-dark-1060.png": "4dce2a5c2c61cf161965347657a6c12cbbe61085fc8b7bd794fae2933025fc1b",
+      "docs/design/evidence/ui-1b-2/r4-c01-dark-1100.png": "925da1ff2277e7daf3aa97f27d23907f1cb535fea2f9efe5b20bc0491a418605",
+      "docs/design/evidence/ui-1b-2/r4-c01-dark-1280.png": "ba3f93ce9252e98fbc5f1a33e84a895f74cd047fc98e1ff86d6788482d1bc2c5",
+      "docs/design/evidence/ui-1b-2/r4-c01-light-1024.png": "adac4cdf5cadf7d0fe510b7e4eb394ffe0e65c71e9d8b8725b5f4a3b39bf9e4f",
+      "docs/design/evidence/ui-1b-2/r4-c01-light-1060.png": "cd0e4a9029a0be9de08bb5c84e3746f010ad6502db75873b9d53b408fb4c8cbe",
+      "docs/design/evidence/ui-1b-2/r4-c01-light-1100.png": "0b27213b105c31fe07ae22683449bb9f367ecd338954d08496b05a7363823f5d",
+      "docs/design/evidence/ui-1b-2/r4-c01-light-1280.png": "97f4a60b9caec574fbbbada962896a48ccc354154f8dd67349619b33367dbf99"
+    },
+    "1C": {
+      "docs/design/evidence/ui-1c/REPORT.md": "ff3c89f9c8bf8b9d0445aacf0ea9159338aad17a4c3ae8af3a5e8ce9731e1d0e",
+      "docs/design/evidence/ui-1c/probe-1c.json": "24e92de27a987b4e6d8690feaa29896b9bb08940f4fe3e907b6b5d5467648d96",
+      "docs/design/evidence/ui-1c/probe-1c-r2.json": "85750e293a10797bf5b0e9b4d728f4024b8ff8c0a00f1af6a5321f6801959c1c",
+      "docs/design/evidence/ui-1c/preview-narrow-1023-dark.png": "55a9b3f517ac077bb3cfd77f85494a27193c0ec34fe0ec7fe80a0162860939ec",
+      "docs/design/evidence/ui-1c/preview-zoom-200-dark.png": "1a387e0457c138b570a29907832c495f0ace884d3f2933ed7082b78a6cf85c80",
+      "docs/design/evidence/ui-1c/main-empty-dark.png": "c520e4c605a6b4a04a7da3575f4d42a5a97300bbe684aae5bb84c8f351bce4cc",
+      "docs/design/evidence/ui-1c/main-empty-light.png": "9a6dd12c01a29691d4ada23af306f0966df8cf9e2fe3448fdc2471814580c91b",
+      "docs/design/evidence/ui-1c/main-narrow-1023-dark.png": "5aa0e04fd8ba92343507f19628fd48fa47a992d186d1f8b1afacab585d24faea",
+      "docs/design/evidence/ui-1c/main-command-dark.png": "d5b50af59da5c6c085fd3380b04bce8ae935b6e83597e7e7bc83bbfbd9fec2fe",
+      "docs/design/evidence/ui-1c/main-running-dark.png": "21aff695bdf8bbefdf6a8b582225c8199753bc6f375f0a46a763210b034acdb2",
+      "docs/design/evidence/ui-1c/main-completed-dark.png": "90765ec7a5fea9febcd1ba90ee47d672feee7eff8246e2f9ab66fdc9681f0114",
+      "docs/design/evidence/ui-1c/r2-preview-a01-popover-cmd-dark.png": "5fb97980b35c0be9228c674db7c455747cf989e56d423fac214cc8a8ad30faeb",
+      "docs/design/evidence/ui-1c/r2-preview-a02-drawer-cmd-dark.png": "84fa045e1d648a648efc88e51cb57b639a45714a0a01a2c4b7cc3dfba4c86951",
+      "docs/design/evidence/ui-1c/r2-preview-narrow-1023-dark.png": "f6d873b75d4102f36cb6f1c7841a3f1d493c55fdcffc305a446bf17bc947b45e",
+      "docs/design/evidence/ui-1c/r2-main-command-dark.png": "d6881e4e7740d1f86f98de791605f6ccf5931af51312295bf43f20880fcbf803",
+      "docs/design/evidence/ui-1c/r2-main-running-dark.png": "74bd99cf9ee9ecfbb4a1cba23120040157a023cf06c0ac6c1e0865da216a23b4",
+      "docs/design/evidence/ui-1c/r2-main-completed-dark.png": "0e548cf5ac4e84ccc02ac7a407e6358db1ba8f28cea85609e1da76d655cf0ce0"
+    },
+    "2A-0": {
+      "docs/design/evidence/ui-2a-0/REPORT.md": "b50205178d4ea855f77264e10d3aa166b3cda4a62774313ac109da939ac098b3",
+      "docs/design/evidence/ui-2a-0/index.html": "0df1960c5c259d2134be4bf01e3fdeca87480cefd181e61f4ed9233f8784a002",
+      "docs/design/evidence/ui-2a-0/preview-metrics-r3.json": "26c696be9da7b159b0d89e6605887771dadb6073a47326b24b28f3b3308a6324",
+      "docs/design/evidence/ui-2a-0/r2-01-empty-dark-1440.png": "b5387426a4c6cf0f564ea81ffb5eb3bd5a97941aa276ac926c3b1e0c0e858930",
+      "docs/design/evidence/ui-2a-0/r2-01b-empty-light-1440.png": "f78b6423e0144988cec36553921da9ff9c49bb1c4ccee654721e5a24289f37e0",
+      "docs/design/evidence/ui-2a-0/r3-02-execution-dark-1440.png": "9c3254e35bd25f44eb997b38ca43702ba71b4d374630a82dd464195355745309",
+      "docs/design/evidence/ui-2a-0/r3-02b-execution-narrow-1023.png": "04ed9f943509e710ca75390525d509b6b887a9abbe296a8a3cc152940c44cc2c",
+      "docs/design/evidence/ui-2a-0/r2-03-review-dark-1440.png": "d6cea5db661db5e6b0854ad2d5f89acc2249a296a3c1950d9549dac0b93838f8",
+      "docs/design/evidence/ui-2a-0/r2-03c-review-light-1440.png": "f5f68de0bf38786107b8d01c5ed3c146968db2bc42f022908885dd607647fc9b",
+      "docs/design/evidence/ui-2a-0/r2-03d-review-dark-1280x720.png": "3c1f961c67f41db2bfb4fe98e04b73aff939f2b8b8e50781899a6303bb91fb97",
+      "docs/design/evidence/ui-2a-0/r2-03e-review-dark-1024.png": "10c125362d146708bc7711a81bc1d1e71db882c5d7f62312fd8ebc572555f466",
+      "docs/design/evidence/ui-2a-0/r2-03b-review-narrow-1023.png": "1f6f5ecb4528d9d706d650f92c5af5bd44e1b7daccfc07764d1c4b08d831d744",
+      "docs/design/evidence/ui-2a-0/r3-04-settings-dark-1440.png": "a66b4dd41037acdc373438373562f02049b29bb84ba2eeae3da8848ef0b98734",
+      "docs/design/evidence/ui-2a-0/r3-04b-settings-light-1440.png": "3bb9d29860a5e43f1831258a830816e4a865f7d7f25c1402f193e3c89e930a61",
+      "docs/design/evidence/ui-2a-0/r3-04c-settings-narrow-1023.png": "be8127858d33af726359015b440beb8fbd8cf0920cb73e982fe0a52fa0bf3fec"
+    },
+    "1F": {
+      "docs/design/evidence/ui-1f/REPORT.md": "5c91c7b02f9d1c1567181d4a27387fb4df1578dfed9ea84bf3b78a4e9ff23766",
+      "docs/design/evidence/ui-1f/focus-popover-command-dark.png": "9b93a18a9e88c3512c6907a4705981d407b866bc64943ca0970a3fd66f0aa6d3",
+      "docs/design/evidence/ui-1f/focus-drawer-command-dark.png": "86d89341a2fbaf6f28f14d1f80d2f8acbb0be7695fe9a5eaeafd3de10b3aef18",
+      "docs/design/evidence/ui-1f/focus-modal-command-light.png": "fb1fa5f373fd110d30b0b88eb742e5819f56bf7238c09a8509e5da25b961522d",
+      "docs/design/evidence/ui-1f/focus-trace.json": "a20e4c75527544b825622ba8dde6d5d5cc346490f819d9c1a268d27b7ce0e83d"
+    },
+    "2A-1": {
+      "docs/design/evidence/ui-2a-1/REPORT.md": "b7f78e821d7686d50c86e0a72301592ad20fdf04c3ac18822c6ddc25688ffbb8",
+      "docs/design/evidence/ui-2a-1/probe-2a1-r2.json": "2e203bb8d32525dcc6ba606f153192d07d3ee912b6475badc8d10a4e59f45718",
+      "docs/design/evidence/ui-2a-1/r2-01-narrow-closed-sidebar-dark.png": "b66764443a36617ab887fe2b39a71d073cbc0a12c95d8ed66898ea157fd653a8",
+      "docs/design/evidence/ui-2a-1/r2-02-narrow-drawer-open-dark.png": "7577801cd712cba9372af99e9b77a6e622a9e19296d4b568f74ec8e4274c1f4d",
+      "docs/design/evidence/ui-2a-1/r2-03-narrow-after-wb-close-dark.png": "8942206f2d1a06c7ec90b2a8eac4f0c2ed051c347d2fd9d8fe6385db825d5bc1",
+      "docs/design/evidence/ui-2a-1/probe-2a1.json": "b344f4956f2d3cc2e38349f98db3c8dd66d4fd9ea57ebbd307d7ce9b8b127c5c",
+      "docs/design/evidence/ui-2a-1/01-desktop-dark.png": "98ff212068b283ac39050bd6a0bbf7871c4a14077861e4e6059fb856048fdf64",
+      "docs/design/evidence/ui-2a-1/02-desktop-light.png": "98fffacb7a1622183cffcec437eddefa9bd755284969728d840824f20e265425",
+      "docs/design/evidence/ui-2a-1/03-collapsed-sidebar-dark.png": "dd118729c02b0150e14a168307878102ddbb44d6d59def705dae9443a9748a4f",
+      "docs/design/evidence/ui-2a-1/04-palette-blocking-dark.png": "479e9fc780875277db2553b3810725805907ccf5fef980058f1c42cf7164ec53",
+      "docs/design/evidence/ui-2a-1/05-jumped-to-todo-dark.png": "a8a91c5e96ee910f709f2e163f48484161115f4bb2a253d6fb5587596f4f0049",
+      "docs/design/evidence/ui-2a-1/06-settings-return-dark.png": "2f0f181c0fce113dc0441490ea41f090013cf8ef6ca285d0939143f630517875",
+      "docs/design/evidence/ui-2a-1/07-narrow-1023-stream-dark.png": "5be8e7f1300d1e5a2d75e7a330c54e99edca6cf22a7e67f9b4c714831f0f47fd",
+      "docs/design/evidence/ui-2a-1/08-narrow-1023-diff-dark.png": "0758a1e8d03b49c1ca5e64f4ba4b81605fef13cc4737762c5300768a1b110d73",
+      "docs/design/evidence/ui-2a-1/09-no-hover-row-menu-dark.png": "097ec2dd9eacb0db1acf946ef08d48e9b16023be7f49349afddb3c47cc883b6f"
+    },
+    "2B-1": {
+      "docs/design/evidence/ui-2b-1/REPORT.md": "981a128e46f35a51c8fac641369d8ffbb21f64f08a33c1f3b4c1927e5cbdb70e",
+      "docs/design/evidence/ui-2b-1/probe-2b1-r2.json": "6a518a08b21ad92f2003ebc7ceb5df55b54a14929d9066d6eebb28ce82a563e1",
+      "docs/design/evidence/ui-2b-1/r2-01-b09-after-first-esc-dark.png": "f1b9a61a0c936093262c2c0cf4f9b58c9aae888ca512d29c337cc0c4e9657d2a",
+      "docs/design/evidence/ui-2b-1/r2-02-b01-draft-preserved-dark.png": "2f6090a81cc58dd35ebbe2a54f20ee0bdbb1365a12335154bdff7333aaa455cf",
+      "docs/design/evidence/ui-2b-1/r2-03-b05-pending-queue-stop-confirm-dark.png": "504f0e5109cd69a6079ffb4f4702ac3022e6282ea1ff8b6e5964171a51317324",
+      "docs/design/evidence/ui-2b-1/probe-2b1.json": "675463d89e06875f4fd9ebade66e0b6b40b7b6cfec21f94453d97796da14fb8b",
+      "docs/design/evidence/ui-2b-1/01-empty-dark.png": "d53982b77f52d973be1c6d40c19e5b6ed85fc214c86d1cec8b06ba79ebbccccb",
+      "docs/design/evidence/ui-2b-1/02-empty-light.png": "1950e4d8eecadbe460d4a2b381caa5dfeefadd919af33279d4a3c0a178d1696a",
+      "docs/design/evidence/ui-2b-1/03-running-actions-dark.png": "03737d19f70d939b7f6f0d592d1f948f80db378ea43b8c7118bb6e4065a19217",
+      "docs/design/evidence/ui-2b-1/04-stop-confirm-dark.png": "69f8d3df745cb66c0e877e8f6983a842293eea118ad1115fb322657dcfa20e8e",
+      "docs/design/evidence/ui-2b-1/05-narrow-1023-long-name-dark.png": "20430ce1a59cebed8583ddb3ddaaa807f64f4a03d5b3d13454054bc23b456c9d"
+    },
+    "2B-2": {
+      "docs/design/evidence/ui-2b-2/REPORT.md": "4ea2dab2658a63dc6c98f545ca1cf7f55dc7630b0c54635ef2bc96ebb236c2a4",
+      "docs/design/evidence/ui-2b-2/probe-2b2-r2.json": "208de7022fbb51586dd8f6f82216b28b36fd9adb37c0d28771bd59dd04e502e0",
+      "docs/design/evidence/ui-2b-2/r2-01-b10-folded-attention-dark.png": "68ee7dc59299cae5e5146e69c51a02538507c57b49f29639b8cd1ab494885d9c",
+      "docs/design/evidence/ui-2b-2/r2-02-b04-subtask-diff-dark.png": "68266b2e701bdc318d474d7a875564f068f6346c77126ccc5377c9a1a6972b5b",
+      "docs/design/evidence/ui-2b-2/r2-03-b03-continue-error-retry-dark.png": "137372e20167d22b29e67b9ea5ebdcd414af25c1cbbe8fc4ab302aa4fb46df0d",
+      "docs/design/evidence/ui-2b-2/probe-2b2.json": "284c8a0fde75f927c3e123c941551ccf857cd3bcae27bdbba987672f31b9188f",
+      "docs/design/evidence/ui-2b-2/01-spine-expanded-dark.png": "a404644c5ada6e9b6e6d072d8f2631d16ac3f64d74036ac4b3640a68852ca0de",
+      "docs/design/evidence/ui-2b-2/02-spine-folded-dark.png": "412f7e5ff5fbf0c6ddba1f5d74c8d9a951b3f049f97f11cf7d1f6283d1939e35",
+      "docs/design/evidence/ui-2b-2/03-subtask-drawer-dark.png": "20cf1678c6af6386f75137ff6e91dabf32ce0e27fb69db512b543bc267dfdcf2",
+      "docs/design/evidence/ui-2b-2/04-group-routing-dark.png": "eaa88d160cae45b721215b5c12350019c57c665698c6949575c83161747770c1",
+      "docs/design/evidence/ui-2b-2/05-spine-expanded-light.png": "03a1c5790b5a438619c974889b2fad4935b487c38c3c57d620ec8b105427af27"
+    },
+    "2B-3": {
+      "docs/design/evidence/ui-2b-3/REPORT.md": "931b446d4c0d04495d236e7662bcff5a8ee721b50a99338a3975f9731abed8b6",
+      "docs/design/evidence/ui-2b-3/probe-2b3-r2.json": "9fff15651cd9ece827fe348a54ce63474c4b73edda41c79653d1182439f2a349",
+      "docs/design/evidence/ui-2b-3/r2-01-b05-background-stop-queue-confirm-dark.png": "c67adb2f6ebade358cdbae83c4858f3c9843e1784b9bae3828d019ffd3f1dbc0",
+      "docs/design/evidence/ui-2b-3/r2-02-b07-b06-targeted-permission-dark.png": "52b1032f71a6a365db95cf01dba417ca6eccc0163e56d319a98fb9b4abb3c640",
+      "docs/design/evidence/ui-2b-3/r2-03-b02-503-no-resurrection-dark.png": "1c9ebaa9834f1bdc6ac03cde51acc6893455623d9914639e54b727728aa84661",
+      "docs/design/evidence/ui-2b-3/probe-2b3.json": "b08bfe2f4c3c63224e6c480d6aa3097bfcadbc270c9d314892a0df74d04d35eb",
+      "docs/design/evidence/ui-2b-3/01-away-banner-and-inline-approval-dark.png": "dfbe45d73115ce4f793adf96d75c76c56f56219c5d9c6103cc3bb9dc5f2bd82c",
+      "docs/design/evidence/ui-2b-3/02-palette-todos-dark.png": "d0650019203a34980ea306f38f58e2707a482450063d847b4e81352b31647208",
+      "docs/design/evidence/ui-2b-3/03-cross-workspace-delivery-conflict-dark.png": "05dbb201612597500b169329522440e2b82ea1df6ba40d46d69064ff8a6345d0",
+      "docs/design/evidence/ui-2b-3/04-todo-drawer-dark.png": "b2db949793cee88fea1c4ac0834ea4260a8f9af57873da6c0f5565dcac53f1d3",
+      "docs/design/evidence/ui-2b-3/05-todo-drawer-light.png": "95ead5f9616ac0b0995206af71d8fedaa77ae404eb0a375da9023fd82003b028",
+      "docs/design/evidence/ui-2b-3/06-narrow-1023-attend-dark.png": "29d12e958fdea9af14ab975aa1b5df89060eaf9d317932cc6f61c81daf04fb8e"
+    },
+    "2C-1a": {
+      "docs/design/evidence/ui-2c-1a/REPORT.md": "4c1d190309c756fad6e4fa66af81afb4a838bf94ba7d4682df427683f45ee17d",
+      "docs/design/evidence/ui-2c-1a/probe-2c1a.json": "0f98913fdfafada3950ff2765609a47bf5021bc463f4fabdb8258b3cb58c1f1b",
+      "docs/design/evidence/ui-2c-1a/01-regular-diff-dark.png": "06e446703eac9daa708583d3684490e2fb8afd635bdc955298d889102028def3",
+      "docs/design/evidence/ui-2c-1a/02-regular-split-maximized-dark.png": "04724f18e16489ab00f6477165f40be4d284d308689cf5e27c9b02192f113380",
+      "docs/design/evidence/ui-2c-1a/03-disambiguated-tabs-and-explorer-dark.png": "0ffff5c8d13b603ab9bff6edb5dc4e25b4ff142cb699f070fc081947b3ad830e",
+      "docs/design/evidence/ui-2c-1a/04-regular-diff-light.png": "d0cfcaa23bd23f30acbc3d86002fa49448d9324396411a8fc8b2d25badbf4f84",
+      "docs/design/evidence/ui-2c-1a/05-plan-all-diff-dark.png": "7af6175afbc95e63145967d23412f165146dfb82b40e7a19fef5ad75c733b9b9",
+      "docs/design/evidence/ui-2c-1a/06-plan-subtask-diff-dark.png": "63ba0167116cea31fff84ea3dcdfee63eb1bb7c8f82a4ccd83c5f07fd45317a9"
+    },
+    "2C-1b": {
+      "docs/design/evidence/ui-2c-1b/REPORT.md": "ae82b075afbb8c6531b8191713ae9b77cbcbcbe9afbbf80a0298f923d19f7412",
+      "docs/design/evidence/ui-2c-1b/probe-2c1b.json": "ecd5838d4d38a8a2ef6eaedf735cdff780d0dca46ef10869c54ba42001ee3199",
+      "docs/design/evidence/ui-2c-1b/01-two-hunk-before-revert-dark.png": "5e87a3e25dc15ed9bbde83fe3c5e12f518a5daf8f27c73363cfe763ad3e048e1",
+      "docs/design/evidence/ui-2c-1b/02-hunk1-reverted-hunk2-intact-dark.png": "d75777651c5eb5bdefbaa5e6748a45afb8910140a873c06d66be34eba28c6b5a",
+      "docs/design/evidence/ui-2c-1b/03-plan-review-decisions-and-gate-dark.png": "dafbf1f61b555bf3bc5d661f36840d2c1059956626f8f25fd3169e29f27c8aee",
+      "docs/design/evidence/ui-2c-1b/04-merge-receipt-dialog-dark.png": "1e9c43f97ebad58b685f825b455e3112a33cc018fe6ce074e534c2c238a54726",
+      "docs/design/evidence/ui-2c-1b/05-snapshot-restore-confirm-dark.png": "f854e1707e61e6ea8eca96551564d5aecbde073ae29250abfd6c8d4da57dc2e0"
+    },
+    "2C-2": {
+      "docs/design/evidence/ui-2c-2/REPORT.md": "fb65bb7c53cb05ea77fc955ddd91fa403b347d78b419a937ca418db354d809e6",
+      "docs/design/evidence/ui-2c-2/probe-2c2.json": "cba4aefdb5c88d2aeb881b7cd9db616a708825013a1769cfef926a1edb220b4a",
+      "docs/design/evidence/ui-2c-2/01-settings-roster-desktop-dark.png": "fa2db18e735b1873de5efa8dcc48b632d84868b022fcb21c8b3a96ca6fd509e5",
+      "docs/design/evidence/ui-2c-2/02-settings-roster-desktop-light.png": "92763c424e3afd18884dce83ad044d774c81b3a72573ad88141e8efff0e70f35",
+      "docs/design/evidence/ui-2c-2/03-settings-engines-list-dark.png": "666b1359449784aeb0cfc0e69bad09facbfc4d992f8aac3204edbc96421d8162",
+      "docs/design/evidence/ui-2c-2/04-room-members-modal-dark.png": "fbcb58df645aa1eb440605afcaed0d472e7220561b7a718e0330cbdaf29b27ac",
+      "docs/design/evidence/ui-2c-2/05-settings-roster-narrow-detail-dark.png": "2b20ce8a402fa31da9f0f6ef45dd0452a7c51d202d75ffb6d2d10dc3fc4da5db",
+      "docs/design/evidence/ui-2c-2/06-settings-roster-200zoom-dark.png": "19f38e2d1fa97c2515c6b2f8bceb390be2cf9aa60fe0cefd4cc53491fb32fc50"
+    },
+    "1R": {
+      "docs/design/evidence/ui-1r/REPORT.md": "434c1af4ea107a246b8640f849de5f0e5865c0b4d02fe073d927d2744c633ba1",
+      "docs/design/evidence/ui-1r/probe-1r.json": "74935f9827b79353ea980ab2ce39a77299b128a0f5ce847d8829a438a504833a",
+      "docs/design/evidence/ui-1r/01-prod-ui-preview-param-auth-gate-dark.png": "7b089a2ff0b1c30048b54ae9bafde73dd3796c817df1def9f331a5fe15012113",
+      "docs/design/evidence/ui-1r/02-prod-ui-preview-param-normal-app-and-auth-img-dark.png": "ddbcdaa7c5be5b05be2ea29480a6c3ff85cc04a7ab3375e9c8f04593a90a98b9"
+    }
+  },
+  "decisions": [
+    {
+      "time": "2026-12-13T12:53:07.887Z",
+      "batch": "A",
+      "reason": "A 批通过，进入 B 批"
+    },
+    {
+      "time": "2026-12-14T09:53:30.124Z",
+      "batch": "B",
+      "reason": "批准B"
+    },
+    {
+      "time": "2026-12-15T00:39:11.542Z",
+      "batch": "C",
+      "reason": "C批通过"
+    }
+  ],
+  "history": [
+    {
+      "time": "2026-12-13T04:34:40.054Z",
+      "event": "接续 1B-1 现有报告与较新探针，待 A 批独立审核"
+    },
+    {
+      "time": "2026-12-13T04:41:08.811Z",
+      "event": "1B-2 checkpoint 已完成 1B-2 改前实机基线采集（Dark/Light 四表面、占位符、统计、快捷键及焦点），记录于 docs/design/evidence/ui-1b-2/before-measurements.json；确认暗亮 --text-muted（3.11-3.34 / 2.43-2.47）、亮侧栏 --text-secondary（4.4944）、CommandDialog 输入框与 ComposerShell 焦点边线（1.31-1.55）未达标；下一步修正 tokens.css、primitives.css 与预览样例并补合成对比度回归测试"
+    },
+    {
+      "time": "2026-12-13T04:55:34.356Z",
+      "event": "1B-2 自测完成，改动 4 个文件",
+      "files": [
+        "packages/web/src/client/components/ui/KitchenSinkPreview.tsx",
+        "packages/web/src/client/styles/primitives.css",
+        "packages/web/src/client/styles/tokens.css",
+        "packages/web/src/step1-primitives.test.tsx"
+      ],
+      "checks": [
+        "pnpm --filter @agent-delegate/web run typecheck OK",
+        "pnpm --filter @agent-delegate/web test OK",
+        "ℹ tests 246",
+        "ℹ suites 65",
+        "ℹ pass 246",
+        "ℹ fail 0",
+        "ℹ skipped 0"
+      ]
+    },
+    {
+      "time": "2026-12-13T05:48:09.878Z",
+      "event": "1C 自测完成，改动 0 个文件",
+      "files": [],
+      "checks": []
+    },
+    {
+      "time": "2026-12-13T05:48:10.140Z",
+      "event": "2A-0 自测完成，改动 0 个文件",
+      "files": [],
+      "checks": []
+    },
+    {
+      "time": "2026-12-13T06:13:17.281Z",
+      "event": "退回 1B-2 1C 2A-0"
+    },
+    {
+      "time": "2026-12-13T06:19:44.470Z",
+      "event": "1B-2 checkpoint 已归档首轮报告至 docs/design/evidence/ui-1b-2/r1/REPORT.md，按 REVIEW.md A-01/A-02 返工边界准备在 step1-primitives.test.tsx 补写宿主与共享原语分开的真实失败用例并复现"
+    },
+    {
+      "time": "2026-12-13T06:27:47.617Z",
+      "event": "1B-2 block 共享层焦点修正需独立范围，见 REVIEW.md A-01/A-02。最小所需共享文件：packages/web/src/client/components/ui/{dialog-a11y.ts,CommandDialog.tsx,Popover.tsx,PillSelect.tsx}；6 项真实失败用例在 packages/web/src/step1-primitives.test.tsx（输出见 docs/design/evidence/ui-1b-2/rework-r2-failing-tests.txt 与 REPORT.md）。"
+    },
+    {
+      "time": "2026-12-13T09:00:06.723Z",
+      "event": "恢复 1B-2 A 批修订 8 已核实 8 项失败。先读 REVIEW.md 第二轮 1F 范围，按四文件独立修复执行 node docs/design/execution/focus-repair.mjs status 及 pass，再执行原 1B-2 交付。未批准 A 批。"
+    },
+    {
+      "time": "2026-12-13T09:27:34.642Z",
+      "event": "1B-2 checkpoint 已完成 1F 共享层四文件修复(dialog-a11y/CommandDialog/Popover/PillSelect)及新增边界测试 step1-overlay-focus.test.tsx，全量 Web 测试 260/260 通过；下一步在真实浏览器验证 A-01/A-02 键盘与指针路径并保存 1F 证据"
+    },
+    {
+      "time": "2026-12-13T09:30:43.904Z",
+      "event": "1F 独立自验通过，待 1B-2 原门禁和 Codex 复审",
+      "files": [
+        "packages/web/src/client/components/ui/dialog-a11y.ts",
+        "packages/web/src/client/components/ui/CommandDialog.tsx",
+        "packages/web/src/client/components/ui/Popover.tsx",
+        "packages/web/src/client/components/ui/PillSelect.tsx"
+      ],
+      "before": {
+        "packages/web/src/client/components/ui/dialog-a11y.ts": "c1a6dd7c06bfb4735fe32d9fb42bb439e0b34c0c7accf62a728be16cf16d5a9a",
+        "packages/web/src/client/components/ui/CommandDialog.tsx": "2b7ed50a12badc50802ac9430a5ae3cd8c06854f5c589c73b493fe435d7545bc",
+        "packages/web/src/client/components/ui/Popover.tsx": "c709f7e03c15a64e4189ce16607f9da8123caab966e03dc3f79609093504b2b3",
+        "packages/web/src/client/components/ui/PillSelect.tsx": "1107232feb3d46eacd217c511581a6e39831a5351906098bf79889969e1b65fb"
+      },
+      "after": {
+        "packages/web/src/client/components/ui/dialog-a11y.ts": "1dfd581becb89dd0d2bfc2d0f3e1aafb1ea2a0f30b5b302b9d8d332a80cb8f50",
+        "packages/web/src/client/components/ui/CommandDialog.tsx": "c75dc3022648735d124c0830dc74b51d130533dc7170008fdf842d3b3b6334ff",
+        "packages/web/src/client/components/ui/Popover.tsx": "3fd8071fb976873d3004a009b8671b342f3498ed9800bff37307f41ffe200ee6",
+        "packages/web/src/client/components/ui/PillSelect.tsx": "dad367d6b4510c23b40f3effcdfd134ea16b4c6df9dfb8c8791058b26f279f92"
+      },
+      "checks": [
+        "pnpm --filter @agent-delegate/web run typecheck OK",
+        "pnpm --filter @agent-delegate/web test OK",
+        "ℹ tests 260",
+        "ℹ suites 67",
+        "ℹ pass 260",
+        "ℹ fail 0",
+        "ℹ cancelled 0",
+        "ℹ skipped 0",
+        "ℹ todo 0",
+        "ℹ duration_ms 22956.04"
+      ]
+    },
+    {
+      "time": "2026-12-13T09:34:00.571Z",
+      "event": "1B-2 自测完成，改动 5 个文件",
+      "files": [
+        "packages/web/src/client/components/ui/KitchenSinkPreview.tsx",
+        "packages/web/src/client/styles/primitives.css",
+        "packages/web/src/client/styles/tokens.css",
+        "packages/web/src/step1-primitives.test.tsx",
+        "packages/web/src/step1-overlay-focus.test.tsx"
+      ],
+      "checks": [
+        "pnpm --filter @agent-delegate/web run typecheck OK",
+        "pnpm --filter @agent-delegate/web test OK",
+        "ℹ tests 260",
+        "ℹ suites 67",
+        "ℹ pass 260",
+        "ℹ fail 0",
+        "ℹ skipped 0"
+      ]
+    },
+    {
+      "time": "2026-12-13T09:35:27.426Z",
+      "event": "1C checkpoint 已归档 1C 首轮报告至 r1/REPORT.md，准备在隔离 Wave2 daemon 与真实 Chromium 中执行 1C 第二轮全量复验（含 A-01/A-02 真实键盘轨迹与主应用兼容复核）"
+    },
+    {
+      "time": "2026-12-13T09:41:57.131Z",
+      "event": "1C 自测完成，改动 0 个文件",
+      "files": [],
+      "checks": []
+    },
+    {
+      "time": "2026-12-13T09:43:30.115Z",
+      "event": "2A-0 checkpoint 已归档 2A-0 首轮报告与草图至 r1/，开始按 REVIEW.md A-03/A-04 与非阻塞建议修订 index.html 并补拍 1440/1280x720/1024/1023 全宽度与角色窄窗截图"
+    },
+    {
+      "time": "2026-12-13T09:50:50.725Z",
+      "event": "2A-0 自测完成，改动 0 个文件",
+      "files": [],
+      "checks": []
+    },
+    {
+      "time": "2026-12-13T10:47:39.045Z",
+      "event": "退回 2A-0"
+    },
+    {
+      "time": "2026-12-13T11:43:13.033Z",
+      "event": "2A-0 checkpoint 已归档 R2 报告与预演至 docs/design/evidence/ui-2a-0/r2/，复核 permission-case.mjs 与权限模型；下一步修订 index.html 执行页与设置页以闭合 A-03 并重拍 5 张 R3 截图"
+    },
+    {
+      "time": "2026-12-13T11:47:31.632Z",
+      "event": "2A-0 checkpoint 已完成 2A-0 R3 预演修订（index.html 执行页严格模式审批与设置页完整三档信任对齐）、Chromium 实拍 5 张 R3 新图及几何核验（preview-metrics-r3.json 全部零溢出零重叠零裁切）、权限模型复核及 R3 报告更新；下一步执行 pass 2A-0 交 Codex 复审"
+    },
+    {
+      "time": "2026-12-13T11:55:58.976Z",
+      "event": "2A-0 自测完成，改动 0 个文件",
+      "files": [],
+      "checks": []
+    },
+    {
+      "time": "2026-12-13T12:49:31.578Z",
+      "event": "Codex 复核通过 A",
+      "checks": [
+        "pnpm --filter @agent-delegate/web run typecheck OK",
+        "pnpm --filter @agent-delegate/web test OK",
+        "ℹ tests 260",
+        "ℹ suites 67",
+        "ℹ pass 260",
+        "ℹ fail 0",
+        "ℹ skipped 0"
+      ]
+    },
+    {
+      "time": "2026-12-13T12:53:07.887Z",
+      "event": "用户放行 A A 批通过，进入 B 批"
+    },
+    {
+      "time": "2026-12-13T12:59:18.618Z",
+      "event": "2A-1 checkpoint 已完成 2A-1 基线核对（67 suites/260 tests 全过）与入口迁移设计；下一步实现 WorkspaceCommandPalette、useStudioNavigation 叠放 Esc、StageHeader、LeftSidebar 分离选中/悬停/键盘焦点与无悬停菜单、统一 #center-header 并移除重复 Topbar"
+    },
+    {
+      "time": "2026-12-13T15:12:47.988Z",
+      "event": "2A-1 checkpoint 已修复 SystemLogDock 未缓存 selector 导致的无限重渲染、useStudioNavigation 跨视图叠放 Esc 顺序及测试 WS 句柄清理；全量 Web 测试 68 suites / 266 tests 全过；下一步在隔离 Wave2 daemon + Chromium 实机验证 2A-1 完整导航路径并生成截图与 REPORT.md"
+    },
+    {
+      "time": "2026-12-13T15:20:43.633Z",
+      "event": "2A-1 fail Web 自动检查失败，已计入重试。请定位失败项，修复后重新 pass。"
+    },
+    {
+      "time": "2026-12-13T15:22:56.418Z",
+      "event": "2A-1 自测完成，改动 19 个文件",
+      "files": [
+        "packages/web/src/client/components/ui/CommandPalette.tsx",
+        "packages/web/src/m4-polish-lint.test.ts",
+        "packages/web/src/client/App.tsx",
+        "packages/web/src/client/components/command/WorkspaceCommandPalette.tsx",
+        "packages/web/src/client/components/layout/LeftSidebar.tsx",
+        "packages/web/src/client/components/layout/StageHeader.tsx",
+        "packages/web/src/client/components/layout/Topbar.tsx",
+        "packages/web/src/client/components/stream/CenterEditorialStream.tsx",
+        "packages/web/src/client/components/stream/SystemLogDock.tsx",
+        "packages/web/src/client/hooks/useStudioNavigation.ts",
+        "packages/web/src/client/lib/palette-model.ts",
+        "packages/web/src/client/lib/platform.ts",
+        "packages/web/src/client/stores/app-store.ts",
+        "packages/web/src/client/stores/types.ts",
+        "packages/web/src/client/stores/ui-actions.ts",
+        "packages/web/src/client/styles/workbench.css",
+        "packages/web/src/left-center.test.tsx",
+        "packages/web/src/m3-diff-worktree.test.tsx",
+        "packages/web/src/step2a1-navigation.test.tsx"
+      ],
+      "checks": [
+        "pnpm --filter @agent-delegate/web run typecheck OK",
+        "pnpm --filter @agent-delegate/web test OK",
+        "ℹ tests 266",
+        "ℹ suites 68",
+        "ℹ pass 266",
+        "ℹ fail 0",
+        "ℹ skipped 0"
+      ]
+    },
+    {
+      "time": "2026-12-13T15:24:38.119Z",
+      "event": "2B-1 checkpoint 已读 2B-1 任务卡与契约 3.7/1B-1 接口；开始拆出 composer-parser.ts、按已确认空态与 ComposerShell 重构 UnifiedComposer / EmptyThreadStarter、并加固 CenterEditorialStream 按会话草稿版本与排队/插话/停止确认"
+    },
+    {
+      "time": "2026-12-13T15:38:01.726Z",
+      "event": "2B-1 checkpoint 已完成 composer-parser.ts、EmptyThreadStarter、UnifiedComposer（接入 ComposerShell/Popover/PillSelect、4 目标预算、鼠标运行操作、停止清空确认）与 CenterEditorialStream 按会话草稿版本防误清；全量 Web 测试 69 suites / 272 tests 全过；下一步在隔离 Wave2 daemon + Chromium 采集几何与交互实机证据"
+    },
+    {
+      "time": "2026-12-13T15:41:50.434Z",
+      "event": "2B-1 自测完成，改动 7 个文件",
+      "files": [
+        "packages/web/src/client/components/stream/CenterEditorialStream.tsx",
+        "packages/web/src/client/styles/workbench.css",
+        "packages/web/src/client/components/stream/EmptyThreadStarter.tsx",
+        "packages/web/src/client/components/stream/UnifiedComposer.tsx",
+        "packages/web/src/client/lib/composer-parser.ts",
+        "packages/web/src/m2-stream-settings.test.tsx",
+        "packages/web/src/step2b1-composer.test.tsx"
+      ],
+      "checks": [
+        "pnpm --filter @agent-delegate/web run typecheck OK",
+        "pnpm --filter @agent-delegate/web test OK",
+        "ℹ tests 272",
+        "ℹ suites 69",
+        "ℹ pass 272",
+        "ℹ fail 0",
+        "ℹ skipped 0"
+      ]
+    },
+    {
+      "time": "2026-12-13T15:43:35.045Z",
+      "event": "2B-2 checkpoint 已读 2B-2 任务卡与契约 3.1/3.2/3.7/4.3；开始抽取 stream-model.ts 与 WorkspaceMarkdownImage.tsx、接入 ExecutionSpine 单行可展开过程摘要与同源状态词典、压缩群聊 RoomRoutingSpine 并对齐共轴文档流"
+    },
+    {
+      "time": "2026-12-13T15:57:24.196Z",
+      "event": "2B-2 checkpoint 已完成 stream-model.ts、WorkspaceMarkdownImage.tsx、LiveTurnExecutionSpine.tsx、DelegationList(ExecutionSpine+同源状态词典)、RoomRoutingSpine、左对齐无框用户发言轴、移除重复 .subagent-tree 与死代码 WorkTrace.tsx；全量 Web 测试 70 suites / 275 tests 全过；下一步在隔离 Wave2 daemon + Chromium 采集同轮折叠/展开、失败子任务直达详情与群聊路由实机证据"
+    },
+    {
+      "time": "2026-12-13T15:59:44.535Z",
+      "event": "2B-2 自测完成，改动 13 个文件",
+      "files": [
+        "packages/web/src/client/components/layout/LeftSidebar.tsx",
+        "packages/web/src/client/components/stream/CenterEditorialStream.tsx",
+        "packages/web/src/client/styles/workbench.css",
+        "packages/web/src/m2-stream-settings.test.tsx",
+        "packages/web/src/step2a1-navigation.test.tsx",
+        "packages/web/src/client/components/room/RoomRoutingSpine.tsx",
+        "packages/web/src/client/components/stream/DelegationList.tsx",
+        "packages/web/src/client/components/stream/LiveTurnExecutionSpine.tsx",
+        "packages/web/src/client/components/stream/WorkTrace.tsx",
+        "packages/web/src/client/components/stream/WorkspaceMarkdownImage.tsx",
+        "packages/web/src/client/lib/stream-model.ts",
+        "packages/web/src/client/styles/room.css",
+        "packages/web/src/step2b2-stream-room.test.tsx"
+      ],
+      "checks": [
+        "pnpm --filter @agent-delegate/web run typecheck OK",
+        "pnpm --filter @agent-delegate/web test OK",
+        "ℹ tests 275",
+        "ℹ suites 70",
+        "ℹ pass 275",
+        "ℹ fail 0",
+        "ℹ skipped 0"
+      ]
+    },
+    {
+      "time": "2026-12-13T16:02:12.580Z",
+      "event": "2B-3 checkpoint 已盘点 inbox-kinds/inbox-model/inbox-store/InboxView/InboxCardView/SteerInline/PlanApprovalCard/PlanProposalRejectedCard/PlanDeliveryCard/WorkspaceCommandPalette/CenterEditorialStream 与现有单测；开始 2B-3 审批与全局待办迁移设计实现。"
+    },
+    {
+      "time": "2026-12-14T02:11:50.971Z",
+      "event": "2B-3 checkpoint 已修复 App.tsx 工作空间加载循环、CenterEditorialStream 滚动恢复竞态、PlanDeliveryCard 条件钩子、inbox-store 错误传播与定时器清理、A-03 权限范围文案及 inbox-confirm 三层边框，并补齐 step2b3-inbox-approvals.test.tsx；全量 Web 类型检查与 71 suites / 279 tests 全过；下一步在真实浏览器验证六类事项与异常路径、保存截图与探针并完成 REPORT.md。"
+    },
+    {
+      "time": "2026-12-14T03:08:44.045Z",
+      "event": "2B-3 自测完成，改动 22 个文件",
+      "files": [
+        "packages/web/src/client/App.tsx",
+        "packages/web/src/client/components/command/WorkspaceCommandPalette.tsx",
+        "packages/web/src/client/components/inbox/AwayLandingBanner.tsx",
+        "packages/web/src/client/components/inbox/InboxCardView.tsx",
+        "packages/web/src/client/components/inbox/InboxView.tsx",
+        "packages/web/src/client/components/inbox/SteerInline.tsx",
+        "packages/web/src/client/components/inbox/TodoDrawer.tsx",
+        "packages/web/src/client/components/layout/LeftSidebar.tsx",
+        "packages/web/src/client/components/layout/StageHeader.tsx",
+        "packages/web/src/client/components/stream/CenterEditorialStream.tsx",
+        "packages/web/src/client/components/stream/PlanApprovalCard.tsx",
+        "packages/web/src/client/components/stream/PlanDeliveryCard.tsx",
+        "packages/web/src/client/components/stream/PlanProposalRejectedCard.tsx",
+        "packages/web/src/client/hooks/useStudioNavigation.ts",
+        "packages/web/src/client/lib/palette-model.ts",
+        "packages/web/src/client/stores/inbox-store.ts",
+        "packages/web/src/client/stores/types.ts",
+        "packages/web/src/client/stores/ui-actions.ts",
+        "packages/web/src/client/styles/inbox.css",
+        "packages/web/src/client/styles/workbench.css",
+        "packages/web/src/step2a1-navigation.test.tsx",
+        "packages/web/src/step2b3-inbox-approvals.test.tsx"
+      ],
+      "checks": [
+        "pnpm --filter @agent-delegate/web run typecheck OK",
+        "pnpm --filter @agent-delegate/web test OK",
+        "ℹ tests 280",
+        "ℹ suites 71",
+        "ℹ pass 280",
+        "ℹ fail 0",
+        "ℹ skipped 0"
+      ]
+    },
+    {
+      "time": "2026-12-14T03:29:34.753Z",
+      "event": "退回 2A-1 2B-1 2B-2 2B-3"
+    },
+    {
+      "time": "2026-12-14T03:46:30.580Z",
+      "event": "2A-1 checkpoint 已归档 R1 报告至 r1/REPORT.md，定位 B-08 根因（LeftSidebar 窄窗未移出焦点树、StageHeader aria-expanded 仅读桌面态、RightWorkbench 关闭未同步 splitActivePane 与归还焦点）；开始修复与补测"
+    },
+    {
+      "time": "2026-12-14T03:50:21.300Z",
+      "event": "2A-1 fail Web 自动检查失败，已计入重试。请定位失败项，修复后重新 pass。"
+    },
+    {
+      "time": "2026-12-14T03:51:56.036Z",
+      "event": "2A-1 自测完成，改动 7 个文件",
+      "files": [
+        "packages/web/src/client/App.tsx",
+        "packages/web/src/client/components/layout/LeftSidebar.tsx",
+        "packages/web/src/client/components/layout/StageHeader.tsx",
+        "packages/web/src/client/hooks/useStudioNavigation.ts",
+        "packages/web/src/client/styles/workbench.css",
+        "packages/web/src/step2a1-navigation.test.tsx",
+        "packages/web/src/client/components/layout/RightWorkbench.tsx"
+      ],
+      "checks": [
+        "pnpm --filter @agent-delegate/web run typecheck OK",
+        "pnpm --filter @agent-delegate/web test OK",
+        "ℹ tests 281",
+        "ℹ suites 71",
+        "ℹ pass 281",
+        "ℹ fail 0",
+        "ℹ skipped 0"
+      ]
+    },
+    {
+      "time": "2026-12-14T03:55:31.492Z",
+      "event": "2B-1 checkpoint 已归档 R1 报告至 r1/REPORT.md，定位 B-01（草稿版本与提交锁滞留组件 ref）、B-05（缺失队列计数被误判为已知零且缺排队未回执/断线恢复未知态）与 B-09（角色菜单未接入 dialog-a11y 叠放层）；开始修改 chat-store、CenterEditorialStream 与 UnifiedComposer"
+    },
+    {
+      "time": "2026-12-14T04:06:02.075Z",
+      "event": "2B-1 自测完成，改动 4 个文件",
+      "files": [
+        "packages/web/src/client/components/stream/CenterEditorialStream.tsx",
+        "packages/web/src/client/components/stream/UnifiedComposer.tsx",
+        "packages/web/src/step2b1-composer.test.tsx",
+        "packages/web/src/client/stores/chat-store.ts"
+      ],
+      "checks": [
+        "pnpm --filter @agent-delegate/web run typecheck OK",
+        "pnpm --filter @agent-delegate/web test OK",
+        "ℹ tests 284",
+        "ℹ suites 71",
+        "ℹ pass 284",
+        "ℹ fail 0",
+        "ℹ skipped 0"
+      ]
+    },
+    {
+      "time": "2026-12-14T04:07:52.753Z",
+      "event": "2B-2 checkpoint 已归档 R1 报告至 r1/REPORT.md，定位 B-03（暂停/续跑缺按子任务防重与等待/失败重试态）、B-04（RightWorkbench 未请求 loadSubtaskDiff 且无子任务范围提示与失败退回）与 B-10（derivePlanExecutionSpine 在有运行项时遗漏待处理任务且折叠后缺少可达决策入口）；开始修复"
+    },
+    {
+      "time": "2026-12-14T04:23:50.032Z",
+      "event": "2B-2 自测完成，改动 7 个文件",
+      "files": [
+        "packages/web/src/client/components/layout/RightWorkbench.tsx",
+        "packages/web/src/client/components/stream/CenterEditorialStream.tsx",
+        "packages/web/src/client/components/stream/DelegationList.tsx",
+        "packages/web/src/client/lib/stream-model.ts",
+        "packages/web/src/client/styles/workbench.css",
+        "packages/web/src/step2b2-stream-room.test.tsx",
+        "packages/web/src/client/stores/plan-store.ts"
+      ],
+      "checks": [
+        "pnpm --filter @agent-delegate/web run typecheck OK",
+        "pnpm --filter @agent-delegate/web test OK",
+        "ℹ tests 287",
+        "ℹ suites 71",
+        "ℹ pass 287",
+        "ℹ fail 0",
+        "ℹ skipped 0"
+      ]
+    },
+    {
+      "time": "2026-12-14T04:27:25.859Z",
+      "event": "2B-3 checkpoint 已归档 R1 报告至 r1/REPORT.md，定位 B-02（权限状态未跨入口同步且 503 刷新复活已处理项）、B-05（SteerInline 停止未接入队列三态）、B-06（路径比对被标为被拦原因与批准提示越界承诺）、B-07（点选权限未携带 card.id 精准滚动聚焦）与 B-11（后台插话忽略 abort_resume 模式及简报关闭未记录 awaySince）；开始实施修复"
+    },
+    {
+      "time": "2026-12-14T04:53:38.836Z",
+      "event": "2B-3 自测完成，改动 8 个文件",
+      "files": [
+        "packages/web/src/client/components/command/WorkspaceCommandPalette.tsx",
+        "packages/web/src/client/components/inbox/SteerInline.tsx",
+        "packages/web/src/client/components/inbox/TodoDrawer.tsx",
+        "packages/web/src/client/components/stream/CenterEditorialStream.tsx",
+        "packages/web/src/client/stores/inbox-store.ts",
+        "packages/web/src/client/styles/workbench.css",
+        "packages/web/src/step2b3-inbox-approvals.test.tsx",
+        "packages/web/src/client/lib/inbox-model.ts"
+      ],
+      "checks": [
+        "pnpm --filter @agent-delegate/web run typecheck OK",
+        "pnpm --filter @agent-delegate/web test OK",
+        "ℹ tests 295",
+        "ℹ suites 71",
+        "ℹ pass 295",
+        "ℹ fail 0",
+        "ℹ skipped 0"
+      ]
+    },
+    {
+      "time": "2026-12-14T06:56:04.299Z",
+      "event": "Codex 复核通过 B",
+      "checks": [
+        "pnpm --filter @agent-delegate/web run typecheck OK",
+        "pnpm --filter @agent-delegate/web test OK",
+        "ℹ tests 295",
+        "ℹ suites 71",
+        "ℹ pass 295",
+        "ℹ fail 0",
+        "ℹ skipped 0"
+      ]
+    },
+    {
+      "time": "2026-12-14T09:53:30.124Z",
+      "event": "用户放行 B 批准B"
+    },
+    {
+      "time": "2026-12-14T09:58:18.388Z",
+      "event": "2C-1a checkpoint 已盘点 RightWorkbench/FileWorkbenchViewer/FileExplorerSidebar/PlanChangesSummary/workbench-store/app-store/plan-store/WorkspaceCommandPalette 及测试基线；开始按契约 3.2/3.8/4.3 与 R3 预演实施 2C-1a Diff 作用域适配层、并发去重、竞态防护、移除全局补丁、紧凑布局、按需文件树、图片依赖迁移与命令文件精准定位"
+    },
+    {
+      "time": "2026-12-14T10:20:27.479Z",
+      "event": "2C-1a checkpoint 已完成 2C-1a diff-adapter.ts、app-store/plan-store 并发去重与 stat/full 分离、移除 RightWorkbench 全局猴子补丁、FileWorkbenchViewer 迁移图片依赖与紧凑工具栏、FileExplorerSidebar 默认收起去蓝染、WorkspaceCommandPalette 明确文件目标及 step2c1a-diff-read.test.tsx；全量 Web 72 suites / 300 tests 全过；下一步在真实 Chromium 实测普通会话与计划路径、切子任务、快速切会话、同名不同目录文件、最大化再返回并采集截图与请求证据"
+    },
+    {
+      "time": "2026-12-14T10:23:38.454Z",
+      "event": "2C-1a 自测完成，改动 21 个文件",
+      "files": [
+        "packages/web/src/client/App.tsx",
+        "packages/web/src/client/components/command/WorkspaceCommandPalette.tsx",
+        "packages/web/src/client/components/layout/RightWorkbench.tsx",
+        "packages/web/src/client/components/stream/CenterEditorialStream.tsx",
+        "packages/web/src/client/lib/palette-model.ts",
+        "packages/web/src/client/stores/app-store.ts",
+        "packages/web/src/client/stores/plan-store.ts",
+        "packages/web/src/client/stores/types.ts",
+        "packages/web/src/client/styles/workbench.css",
+        "packages/web/src/m3-diff-worktree.test.tsx",
+        "packages/web/src/client/components/diff/DiffFileBlock.tsx",
+        "packages/web/src/client/components/diff/SplitDiffGrid.tsx",
+        "packages/web/src/client/components/diff/UnifiedDiffTable.tsx",
+        "packages/web/src/client/components/review/FullReviewSurface.tsx",
+        "packages/web/src/client/components/workbench/FileExplorerSidebar.tsx",
+        "packages/web/src/client/components/workbench/FileWorkbenchViewer.tsx",
+        "packages/web/src/client/lib/diff-adapter.ts",
+        "packages/web/src/client/stores/review-store.ts",
+        "packages/web/src/client/stores/workbench-store.ts",
+        "packages/web/src/step2c1a-diff-read.test.tsx",
+        "packages/web/src/workbench.test.tsx"
+      ],
+      "checks": [
+        "pnpm --filter @agent-delegate/web run typecheck OK",
+        "pnpm --filter @agent-delegate/web test OK",
+        "ℹ tests 300",
+        "ℹ suites 72",
+        "ℹ pass 300",
+        "ℹ fail 0",
+        "ℹ skipped 0"
+      ]
+    },
+    {
+      "time": "2026-12-14T10:24:18.437Z",
+      "event": "2C-1b checkpoint 已盘点 review-store、FullReviewSurface、ReviewFileBlock、ReviewDialogs、MergeReceiptDialog、DropDeliveryDialog、ui-actions、TodoDrawer 与 PlanDeliveryCard；开始实施 2C-1b 计划审阅决定并入 RightWorkbench、工作区真实块级回滚与撤销、快照恢复确认、合入/放弃回执与重复防抖、迁移 Mod+Shift+\\/交付卡/冲突详情入口并移除旧全宽审阅"
+    },
+    {
+      "time": "2026-12-14T10:45:00.840Z",
+      "event": "2C-1b 自测完成，改动 23 个文件",
+      "files": [
+        "packages/web/src/client/App.tsx",
+        "packages/web/src/client/components/command/WorkspaceCommandPalette.tsx",
+        "packages/web/src/client/components/diff/DiffFileBlock.tsx",
+        "packages/web/src/client/components/layout/RightWorkbench.tsx",
+        "packages/web/src/client/components/review/FullReviewSurface.tsx",
+        "packages/web/src/client/components/workbench/FileWorkbenchViewer.tsx",
+        "packages/web/src/client/hooks/useStudioNavigation.ts",
+        "packages/web/src/client/stores/app-store.ts",
+        "packages/web/src/client/stores/inbox-store.ts",
+        "packages/web/src/client/stores/review-store.ts",
+        "packages/web/src/client/stores/ui-actions.ts",
+        "packages/web/src/client/styles/workbench.css",
+        "packages/web/src/m3-diff-worktree.test.tsx",
+        "packages/web/src/m4-polish-lint.test.ts",
+        "packages/web/src/step2c1a-diff-read.test.tsx",
+        "packages/web/src/workbench.test.tsx",
+        "packages/web/src/client/components/review/ReviewDiffLines.tsx",
+        "packages/web/src/client/components/review/ReviewFileBlock.tsx",
+        "packages/web/src/client/components/workbench/PlanChangesSummary.tsx",
+        "packages/web/src/client/components/workbench/SnapshotRestoreDialog.tsx",
+        "packages/web/src/client/styles/review.css",
+        "packages/web/src/review-bench.test.tsx",
+        "packages/web/src/step2c1b-review-write.test.tsx"
+      ],
+      "checks": [
+        "pnpm --filter @agent-delegate/web run typecheck OK",
+        "pnpm --filter @agent-delegate/web test OK",
+        "ℹ tests 303",
+        "ℹ suites 72",
+        "ℹ pass 303",
+        "ℹ fail 0",
+        "ℹ skipped 0"
+      ]
+    },
+    {
+      "time": "2026-12-14T10:45:17.901Z",
+      "event": "2C-2 checkpoint Starting 2C-2: auditing SettingsShell, RosterView, EnginesView, GeneralView, MemoryRulesView, RoomMembersModal, WorkspaceCommandPalette, LeftSidebar, and Contract 3.3/4.3."
+    },
+    {
+      "time": "2026-12-14T11:17:23.589Z",
+      "event": "2C-2 自测完成，改动 20 个文件",
+      "files": [
+        "packages/web/src/client/App.tsx",
+        "packages/web/src/client/components/command/WorkspaceCommandPalette.tsx",
+        "packages/web/src/client/components/layout/LeftSidebar.tsx",
+        "packages/web/src/client/components/layout/StageHeader.tsx",
+        "packages/web/src/client/components/stream/CenterEditorialStream.tsx",
+        "packages/web/src/client/components/stream/UnifiedComposer.tsx",
+        "packages/web/src/client/hooks/useStudioNavigation.ts",
+        "packages/web/src/client/lib/palette-model.ts",
+        "packages/web/src/client/stores/app-store.ts",
+        "packages/web/src/client/stores/types.ts",
+        "packages/web/src/left-center.test.tsx",
+        "packages/web/src/client/components/assets/MemoryRulesView.tsx",
+        "packages/web/src/client/components/modals/RoomMembersModal.tsx",
+        "packages/web/src/client/components/modals/UnsavedChangesDialog.tsx",
+        "packages/web/src/client/components/settings/EnginesView.tsx",
+        "packages/web/src/client/components/settings/RosterView.tsx",
+        "packages/web/src/client/components/views/SettingsView.tsx",
+        "packages/web/src/client/styles/assets.css",
+        "packages/web/src/phase3-ux.test.tsx",
+        "packages/web/src/step2c2-settings-roster.test.tsx"
+      ],
+      "checks": [
+        "pnpm --filter @agent-delegate/web run typecheck OK",
+        "pnpm --filter @agent-delegate/web test OK",
+        "ℹ tests 307",
+        "ℹ suites 73",
+        "ℹ pass 307",
+        "ℹ fail 0",
+        "ℹ skipped 0"
+      ]
+    },
+    {
+      "time": "2026-12-14T11:20:13.207Z",
+      "event": "1R checkpoint Starting 1R: auditing main.tsx ?ui-preview=1 bypass, legacy-workspace-image, CommandPalette shim, and KitchenSinkPreview across source, tests, and production bundle."
+    },
+    {
+      "time": "2026-12-14T11:38:32.612Z",
+      "event": "1R 自测完成，改动 9 个文件",
+      "files": [
+        "packages/web/src/client/components/ui/CommandPalette.tsx",
+        "packages/web/src/client/components/ui/MarkdownView.tsx",
+        "packages/web/src/client/components/ui/index.ts",
+        "packages/web/src/client/components/ui/legacy-workspace-image.tsx",
+        "packages/web/src/client/main.tsx",
+        "packages/web/src/step2a1-navigation.test.tsx",
+        "packages/web/src/step2b2-stream-room.test.tsx",
+        "packages/web/src/m4-polish-ui.test.tsx",
+        "packages/web/src/step1r-shared-cleanup.test.tsx"
+      ],
+      "checks": [
+        "pnpm --filter @agent-delegate/web run typecheck OK",
+        "pnpm --filter @agent-delegate/web test OK",
+        "ℹ tests 309",
+        "ℹ suites 74",
+        "ℹ pass 309",
+        "ℹ fail 0",
+        "ℹ skipped 0"
+      ]
+    },
+    {
+      "time": "2026-12-14T11:59:35.864Z",
+      "event": "C 批交付前自检修复（2C-1b/2C-2 缺陷收敛），改动 16 个文件",
+      "files": [
+        "packages/web/src/client/App.tsx",
+        "packages/web/src/client/components/assets/MemoryRulesView.tsx",
+        "packages/web/src/client/components/command/WorkspaceCommandPalette.tsx",
+        "packages/web/src/client/components/layout/LeftSidebar.tsx",
+        "packages/web/src/client/components/layout/RightWorkbench.tsx",
+        "packages/web/src/client/components/settings/RosterView.tsx",
+        "packages/web/src/client/components/stream/CenterEditorialStream.tsx",
+        "packages/web/src/client/components/views/SettingsView.tsx",
+        "packages/web/src/client/hooks/useStudioNavigation.ts",
+        "packages/web/src/client/stores/review-store.ts",
+        "packages/web/src/client/stores/ui-actions.ts",
+        "packages/web/src/step2c1b-review-write.test.tsx",
+        "packages/web/src/step2c2-settings-roster.test.tsx",
+        "packages/web/src/client/components/review/DropDeliveryDialog.tsx",
+        "packages/web/src/client/components/review/MergeReceiptDialog.tsx",
+        "packages/web/src/client/components/review/ReviewDialogs.tsx"
+      ],
+      "checks": [
+        "pnpm --filter @agent-delegate/web run typecheck OK",
+        "pnpm --filter @agent-delegate/web test OK",
+        "ℹ tests 311",
+        "ℹ suites 74",
+        "ℹ pass 311",
+        "ℹ fail 0",
+        "ℹ skipped 0"
+      ]
+    },
+    {
+      "time": "2026-12-14T13:50:52.695Z",
+      "event": "C 批交付前自检补全（TodoDrawer 守卫与 MemoryRulesView 工作区切换清草稿，实机复验 2C-1b/2C-2/1R），改动 3 个文件",
+      "files": [
+        "packages/web/src/client/components/assets/MemoryRulesView.tsx",
+        "packages/web/src/client/components/inbox/TodoDrawer.tsx",
+        "packages/web/src/step2c2-settings-roster.test.tsx"
+      ],
+      "checks": [
+        "pnpm --filter @agent-delegate/web run typecheck OK",
+        "pnpm --filter @agent-delegate/web test OK",
+        "ℹ tests 312",
+        "ℹ suites 74",
+        "ℹ pass 312",
+        "ℹ fail 0",
+        "ℹ skipped 0"
+      ]
+    },
+    {
+      "time": "2026-12-14T15:04:27.905Z",
+      "event": "退回 1B-2"
+    },
+    {
+      "time": "2026-12-14T15:13:21.955Z",
+      "event": "1B-2 checkpoint 已归档 R3 报告至 docs/design/evidence/ui-1b-2/r3/REPORT.md，定位 C-01 根因（tokens.css :root[data-theme='dark'] 特异性 0,2,0 压过 workbench.css @media(max-width:1319px) 裸 :root 0,1,0）；下一步编写复现回归测试、修复 tokens.css 布局变量选择器特异性并在真实 Chromium 复拍 1024/1060/1100/1280 明暗对照"
+    },
+    {
+      "time": "2026-12-14T15:18:19.004Z",
+      "event": "1B-2 checkpoint 已完成 C-01 修复（tokens.css 布局变量移入裸 :root）、新增回归测试 step1-tokens-responsive.test.ts（先红后绿，全量 75 suites / 315 tests 通过）及隔离 Wave2 daemon + Chromium 1024/1060/1100/1280/1319/1320/1440 明暗实测与 8 张截图，更新 REPORT.md；下一步执行 pass 1B-2 进入 C 批审核"
+    },
+    {
+      "time": "2026-12-14T15:19:10.923Z",
+      "event": "1B-2 自测完成，改动 2 个文件",
+      "files": [
+        "packages/web/src/client/styles/tokens.css",
+        "packages/web/src/step1-tokens-responsive.test.ts"
+      ],
+      "checks": [
+        "pnpm --filter @agent-delegate/web run typecheck OK",
+        "pnpm --filter @agent-delegate/web test OK",
+        "ℹ tests 315",
+        "ℹ suites 75",
+        "ℹ pass 315",
+        "ℹ fail 0",
+        "ℹ skipped 0"
+      ]
+    },
+    {
+      "time": "2026-12-14T17:14:31.258Z",
+      "event": "Codex 复核通过 C",
+      "checks": [
+        "pnpm --filter @agent-delegate/web run typecheck OK",
+        "pnpm --filter @agent-delegate/web test OK",
+        "ℹ tests 315",
+        "ℹ suites 75",
+        "ℹ pass 315",
+        "ℹ fail 0",
+        "ℹ skipped 0"
+      ]
+    },
+    {
+      "time": "2026-12-15T00:39:11.543Z",
+      "event": "用户放行 C C批通过"
+    }
+  ],
+  "note": "完成验收，保留工作树。",
+  "updated": "2026-12-15T00:39:11.543Z",
+  "reviewed": "7bbaa74eb06aa406ec4818bf53372d98e39a5debe4500be2e8d8c365a59c8f42",
+  "previousReview": "7a253ce94e1db78807b1dbd2ae92bb20d1c4bf08166a96a06820a082535a5a77"
+}

@@ -1,0 +1,166 @@
+{
+  "meta": {
+    "timestamp": "2026-12-14T10:21:24.314Z",
+    "viewport": "1440x900",
+    "mode": "isolated-wave2-daemon + chromium (regular git repo real disk diff; plan/subtask diff mocked via page.route)"
+  },
+  "requests": [
+    {
+      "method": "GET",
+      "url": "/api/workspaces/ws_ed1e0bf9-df7c-47b6-ba49-9b799a03b0c9/diff?scope=working_tree&statOnly=true"
+    },
+    {
+      "method": "GET",
+      "url": "/api/plans/plan_2c1a_demo/diff"
+    },
+    {
+      "method": "GET",
+      "url": "/api/workspaces/ws_ed1e0bf9-df7c-47b6-ba49-9b799a03b0c9/diff?scope=working_tree&channelId=ch_7358a623-4fba-49cd-a4f2-62604d77046f&statOnly=true"
+    },
+    {
+      "method": "GET",
+      "url": "/api/workspaces/ws_ed1e0bf9-df7c-47b6-ba49-9b799a03b0c9/diff?scope=working_tree&channelId=ch_7358a623-4fba-49cd-a4f2-62604d77046f&statOnly=true"
+    },
+    {
+      "method": "GET",
+      "url": "/api/workspaces/ws_ed1e0bf9-df7c-47b6-ba49-9b799a03b0c9/diff?scope=working_tree&channelId=ch_7358a623-4fba-49cd-a4f2-62604d77046f&statOnly=false"
+    },
+    {
+      "method": "GET",
+      "url": "/api/plans/plan_2c1a_demo/diff"
+    },
+    {
+      "method": "GET",
+      "url": "/api/workspaces/ws_ed1e0bf9-df7c-47b6-ba49-9b799a03b0c9/files/content?channelId=ch_7358a623-4fba-49cd-a4f2-62604d77046f&path=packages%2Fa%2Findex.ts"
+    },
+    {
+      "method": "GET",
+      "url": "/api/workspaces/ws_ed1e0bf9-df7c-47b6-ba49-9b799a03b0c9/files/content?channelId=ch_7358a623-4fba-49cd-a4f2-62604d77046f&path=packages%2Fb%2Findex.ts"
+    },
+    {
+      "method": "GET",
+      "url": "/api/workspaces/ws_ed1e0bf9-df7c-47b6-ba49-9b799a03b0c9/files/tree?channelId=ch_7358a623-4fba-49cd-a4f2-62604d77046f&dirPath="
+    },
+    {
+      "method": "GET",
+      "url": "/api/workspaces/ws_ed1e0bf9-df7c-47b6-ba49-9b799a03b0c9/files/tree?channelId=ch_7358a623-4fba-49cd-a4f2-62604d77046f&dirPath="
+    },
+    {
+      "method": "GET",
+      "url": "/api/workspaces/ws_ed1e0bf9-df7c-47b6-ba49-9b799a03b0c9/files/tree?channelId=ch_7358a623-4fba-49cd-a4f2-62604d77046f&dirPath=packages"
+    },
+    {
+      "method": "GET",
+      "url": "/api/workspaces/ws_ed1e0bf9-df7c-47b6-ba49-9b799a03b0c9/files/tree?channelId=ch_7358a623-4fba-49cd-a4f2-62604d77046f&dirPath=packages%2Fb"
+    },
+    {
+      "method": "GET",
+      "url": "/api/workspaces/ws_ed1e0bf9-df7c-47b6-ba49-9b799a03b0c9/diff?scope=working_tree&channelId=ch_c2641959-4d7e-408c-a6df-0452715d5a2c&statOnly=false"
+    },
+    {
+      "method": "GET",
+      "url": "/api/plans/plan_2c1a_demo/diff?statOnly=true"
+    },
+    {
+      "method": "GET",
+      "url": "/api/plans/plan_2c1a_demo/diff"
+    },
+    {
+      "method": "GET",
+      "url": "/api/plans/plan_2c1a_demo/diff"
+    },
+    {
+      "method": "GET",
+      "url": "/api/subtasks/st_beta/diff"
+    },
+    {
+      "method": "GET",
+      "url": "/api/plans/plan_2c1a_demo/diff"
+    },
+    {
+      "method": "GET",
+      "url": "/api/workspaces/ws_ed1e0bf9-df7c-47b6-ba49-9b799a03b0c9/diff?scope=working_tree&channelId=ch_7358a623-4fba-49cd-a4f2-62604d77046f&statOnly=false"
+    },
+    {
+      "method": "GET",
+      "url": "/api/workspaces/ws_ed1e0bf9-df7c-47b6-ba49-9b799a03b0c9/diff?scope=working_tree&channelId=ch_c2641959-4d7e-408c-a6df-0452715d5a2c&statOnly=false"
+    },
+    {
+      "method": "GET",
+      "url": "/api/plans/plan_2c1a_demo/diff"
+    }
+  ],
+  "checks": {
+    "regularHeaderStat": "+4−3·3查看变更",
+    "explorerCollapsedByDefault": true,
+    "regularGeometry": {
+      "pageOverflowX": false,
+      "hasHorizScrollableCode": true,
+      "reviewBarHeight": 79,
+      "firstCodeTopY": 216
+    },
+    "maximizeReturnPreservation": {
+      "beforeMax": {
+        "draft": "2C-1a 保留草稿与光标选区验证文本",
+        "selStart": 5,
+        "selEnd": 11,
+        "scrollTop": 120
+      },
+      "afterMaxReturn": {
+        "stillMaximized": false,
+        "draft": "2C-1a 保留草稿与光标选区验证文本",
+        "selStart": 5,
+        "selEnd": 11,
+        "scrollTop": 120,
+        "activeElId": "btn-wb-maximize"
+      }
+    },
+    "sameBasenameAndExplorer": {
+      "tabLabels": [
+        {
+          "path": null,
+          "label": "全部更改 (+4 -3)"
+        },
+        {
+          "path": "packages/a/index.ts",
+          "label": "a/index.ts"
+        },
+        {
+          "path": "packages/b/index.ts",
+          "label": "b/index.ts"
+        }
+      ],
+      "hasLegacyStatusBox": false,
+      "statusLetters": [
+        "M",
+        "M",
+        "M"
+      ],
+      "hasDuplicateMergeBtn": false
+    },
+    "planHeaderStat": "+3−2·2查看变更",
+    "planAllDiff": {
+      "tabText": "计划变更 (+3 -2)",
+      "hasFullReviewBtn": true,
+      "hasRawMergeBtn": false,
+      "filePaths": [
+        "packages/a/index.ts",
+        "packages/b/index.ts"
+      ]
+    },
+    "planSubtaskDiff": {
+      "tabText": "子任务变更 (+1 -1)",
+      "scopeBarText": "当前范围：子任务「补齐渲染模块 (packages/b)」变更返回计划总计",
+      "filePaths": [
+        "packages/b/index.ts"
+      ],
+      "hasBetaCode": true
+    },
+    "afterClearSubtaskFiles": [
+      "packages/a/index.ts",
+      "packages/b/index.ts"
+    ],
+    "afterRapidSwitchScope": "all_plan"
+  },
+  "errors": []
+}

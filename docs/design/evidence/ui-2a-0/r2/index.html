@@ -1,0 +1,1232 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>agent-delegate · 2A-0 四屏设计预演（R2 · 仅用于结构与空间评审）</title>
+  <style>
+    /* ========================================================================
+       Exact Step 1B-2 Finalized Token Constitution (tokens.css)
+       ======================================================================== */
+    :root,
+    :root[data-theme='dark'] {
+      color-scheme: dark;
+      --bg-canvas: #0B0C0E;
+      --bg-sidebar: #111215;
+      --bg-surface: #17181C;
+      --bg-overlay: #1E2025;
+      --border-hairline: rgba(255, 255, 255, 0.07);
+      --border-subtle-emphasis: rgba(255, 255, 255, 0.14);
+      --border-focus: rgba(255, 255, 255, 0.56);
+      --bg-intent-hover: rgba(255, 255, 255, 0.04);
+      --bg-intent-active: rgba(255, 255, 255, 0.07);
+
+      --text-primary: rgba(255, 255, 255, 0.94);
+      --text-secondary: rgba(255, 255, 255, 0.72);
+      --text-muted: rgba(255, 255, 255, 0.51);
+      --text-disabled: rgba(255, 255, 255, 0.34);
+      --icon-muted: rgba(255, 255, 255, 0.42);
+
+      --accent-ink-invert-bg: #F4F4F6;
+      --accent-ink-invert-fg: #0B0C0E;
+      --accent-ink-invert-hover: #E2E3E8;
+      --semantic-warn-fg: #E5A93B;
+      --semantic-warn-bg: rgba(229, 169, 59, 0.12);
+      --semantic-warn-border: rgba(229, 169, 59, 0.28);
+      --semantic-danger-fg: #F06A63;
+      --semantic-danger-bg: rgba(229, 83, 75, 0.12);
+      --semantic-danger-border: rgba(229, 83, 75, 0.28);
+      --semantic-success-fg: #3FB950;
+      --semantic-success-bg: rgba(63, 185, 80, 0.12);
+      --semantic-success-border: rgba(63, 185, 80, 0.28);
+      --diff-add-bg: rgba(63, 185, 80, 0.12);
+      --diff-del-bg: rgba(229, 83, 75, 0.12);
+
+      --tok-kw: #C4B5FD;
+      --tok-str: #7EE787;
+      --tok-cmt: var(--text-muted);
+      --tok-num: #F2CC60;
+      --tok-type: #79C0FF;
+      --tok-fn: #A5D6FF;
+
+      --r-2xs: 4px;
+      --r-xs: 6px;
+      --r-sm: 8px;
+      --r-md: 10px;
+      --r-lg: 12px;
+      --font-sans: "Segoe UI Variable Text", "Segoe UI Variable", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+      --font-mono: "Cascadia Mono", "SF Mono", "Consolas", "PingFang SC", "Microsoft YaHei UI", ui-monospace, monospace;
+      --fs-heading: 17px;
+      --fs-body: 15px;
+      --fs-ui: 14px;
+      --fs-code: 13px;
+      --lh-body: 1.7;
+      --stream-max-w: 880px;
+      --sidebar-w: 260px;
+      --header-h: 44px;
+      --shadow-overlay: 0 8px 24px rgba(0, 0, 0, 0.36);
+    }
+
+    :root[data-theme='light'] {
+      color-scheme: light;
+      --bg-canvas: #FAFAFB;
+      --bg-sidebar: #F3F4F6;
+      --bg-surface: #FFFFFF;
+      --bg-overlay: #FFFFFF;
+      --border-hairline: rgba(0, 0, 0, 0.06);
+      --border-subtle-emphasis: rgba(0, 0, 0, 0.12);
+      --border-focus: rgba(15, 17, 21, 0.62);
+      --bg-intent-hover: rgba(0, 0, 0, 0.04);
+      --bg-intent-active: rgba(0, 0, 0, 0.07);
+
+      --text-primary: rgba(15, 17, 21, 0.94);
+      --text-secondary: rgba(15, 17, 21, 0.76);
+      --text-muted: rgba(15, 17, 21, 0.60);
+      --text-disabled: rgba(15, 17, 21, 0.36);
+      --icon-muted: rgba(15, 17, 21, 0.44);
+
+      --accent-ink-invert-bg: #141518;
+      --accent-ink-invert-fg: #FAFAFB;
+      --accent-ink-invert-hover: #26282E;
+      --semantic-warn-fg: #9A4A06;
+      --semantic-warn-bg: rgba(154, 74, 6, 0.09);
+      --semantic-warn-border: rgba(154, 74, 6, 0.24);
+      --semantic-danger-fg: #B91C1C;
+      --semantic-danger-bg: rgba(203, 36, 49, 0.09);
+      --semantic-danger-border: rgba(203, 36, 49, 0.24);
+      --semantic-success-fg: #186A2B;
+      --semantic-success-bg: rgba(34, 134, 58, 0.10);
+      --semantic-success-border: rgba(34, 134, 58, 0.24);
+      --diff-add-bg: rgba(34, 134, 58, 0.10);
+      --diff-del-bg: rgba(203, 36, 49, 0.09);
+
+      --tok-kw: #6D28D9;
+      --tok-str: #186A2B;
+      --tok-cmt: var(--text-muted);
+      --tok-num: #9A4A06;
+      --tok-type: #0369A1;
+      --tok-fn: #1D4ED8;
+      --shadow-overlay: 0 6px 20px rgba(0, 0, 0, 0.08);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: var(--bg-canvas); color: var(--text-primary);
+      font-family: var(--font-sans); font-size: var(--fs-body); line-height: var(--lh-body);
+      overflow: hidden;
+    }
+    button, input, textarea, select { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    .mono { font-family: var(--font-mono); font-size: var(--fs-code); font-variant-numeric: tabular-nums; }
+    .inline-code {
+      font-family: var(--font-mono); font-size: var(--fs-code);
+      background: var(--bg-intent-active); color: var(--text-primary);
+      padding: 1px 5px; border-radius: var(--r-2xs);
+    }
+    .tabular { font-variant-numeric: tabular-nums; }
+    .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+    /* Preview Deck Switcher (hidden in ?clean=1 screenshot mode) */
+    .deck-bar {
+      height: 36px; display: flex; align-items: center; justify-content: space-between;
+      padding: 0 12px; background: var(--bg-overlay); border-bottom: 1px solid var(--border-subtle-emphasis);
+      font-size: var(--fs-code); gap: 12px;
+    }
+    body.is-clean .deck-bar { display: none; }
+    .deck-bar__group { display: flex; align-items: center; gap: 6px; }
+    .deck-btn {
+      height: 26px; padding: 0 10px; border-radius: var(--r-xs);
+      border: 1px solid var(--border-hairline); background: transparent; color: var(--text-secondary);
+      font-size: var(--fs-code); font-weight: 500;
+    }
+    .deck-btn.is-active { background: var(--accent-ink-invert-bg); color: var(--accent-ink-invert-fg); border-color: var(--accent-ink-invert-bg); }
+    .deck-btn:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, summary:focus-visible {
+      outline: 1.5px solid var(--border-focus); outline-offset: 1px;
+    }
+
+    /* App Viewport Container */
+    .viewport {
+      width: 100%; height: calc(100vh - 36px); display: flex; overflow: hidden;
+    }
+    body.is-clean .viewport { height: 100vh; }
+
+    /* Screens toggle */
+    .screen { display: none; width: 100%; height: 100%; }
+    .screen.is-active { display: flex; }
+
+    /* Shared Primitives Styling */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      height: 30px; padding: 0 12px; border-radius: var(--r-xs);
+      border: 1px solid var(--border-hairline); background: var(--bg-surface);
+      color: var(--text-primary); font-size: var(--fs-ui); font-weight: 500; white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .btn--sm { height: 28px; padding: 0 10px; font-size: var(--fs-code); }
+    .btn--primary { background: var(--accent-ink-invert-bg); color: var(--accent-ink-invert-fg); border-color: var(--accent-ink-invert-bg); }
+    .btn--ghost { background: transparent; border-color: transparent; color: var(--text-secondary); }
+    .btn--ghost:hover { background: var(--bg-intent-hover); color: var(--text-primary); }
+    .btn--danger { background: var(--semantic-danger-bg); color: var(--semantic-danger-fg); border-color: var(--semantic-danger-border); }
+    .btn--cta { min-width: 72px; height: 28px; padding: 0 10px; }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px;
+      border-radius: var(--r-xs); font-size: var(--fs-code); font-weight: 500;
+      border: 1px solid var(--border-hairline); background: var(--bg-surface); color: var(--text-secondary);
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .badge--warn { background: var(--semantic-warn-bg); color: var(--semantic-warn-fg); border-color: var(--semantic-warn-border); }
+    .badge--danger { background: var(--semantic-danger-bg); color: var(--semantic-danger-fg); border-color: var(--semantic-danger-border); }
+    .badge--success { background: var(--semantic-success-bg); color: var(--semantic-success-fg); border-color: var(--semantic-success-border); }
+    .badge--preview {
+      font-family: var(--font-mono); font-size: var(--fs-code); color: var(--text-muted);
+      background: transparent; border: 1px dashed var(--border-subtle-emphasis);
+    }
+
+    .segmented {
+      display: inline-flex; align-items: center; gap: 2px; padding: 2px;
+      border-radius: var(--r-sm); border: 1px solid var(--border-hairline); background: var(--bg-sidebar);
+      flex-shrink: 0;
+    }
+    .segmented__tab {
+      height: 26px; padding: 0 10px; border: none; border-radius: var(--r-xs);
+      background: transparent; color: var(--text-secondary); font-size: var(--fs-code); font-weight: 500;
+      white-space: nowrap;
+    }
+    .segmented__tab.is-active { background: var(--bg-overlay); color: var(--text-primary); font-weight: 600; }
+
+    .mark { display: inline-block; width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .mark--attend { background: var(--semantic-warn-fg); }
+    .mark--run { background: var(--text-primary); }
+
+    .split-line { width: 1px; flex: 0 0 1px; background: var(--border-hairline); align-self: stretch; }
+
+    /* ========================================================================
+       Left Sidebar (260px · Single-Tier Clean Navigation)
+       ======================================================================== */
+    .sidebar {
+      width: var(--sidebar-w); flex: 0 0 var(--sidebar-w); height: 100%;
+      background: var(--bg-sidebar); display: flex; flex-direction: column;
+      padding: 8px 10px 10px; gap: 10px;
+    }
+    .sidebar__top { display: flex; align-items: center; gap: 6px; }
+    .sidebar__search {
+      flex: 1; height: 32px; padding: 0 10px; border-radius: var(--r-xs);
+      border: 1px solid var(--border-hairline); background: var(--bg-surface);
+      display: flex; align-items: center; justify-content: space-between;
+      color: var(--text-secondary); font-size: var(--fs-code); min-width: 0;
+    }
+    .sidebar__attend-pill {
+      height: 32px; padding: 0 9px; border-radius: var(--r-xs);
+      border: 1px solid var(--semantic-warn-border); background: var(--semantic-warn-bg);
+      color: var(--semantic-warn-fg); font-size: var(--fs-code); font-weight: 600;
+      display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; flex-shrink: 0;
+    }
+    .sidebar__section-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 4px 6px 2px; font-size: var(--fs-code); color: var(--text-muted); font-weight: 500;
+    }
+    .sidebar__list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+    .ws-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 6px 8px; border-radius: var(--r-xs); font-size: var(--fs-ui); font-weight: 600;
+      color: var(--text-primary);
+    }
+    .thread-item {
+      display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 14px;
+      border-radius: var(--r-xs); border: none; background: transparent;
+      color: var(--text-secondary); font-size: var(--fs-ui); text-align: left; width: 100%;
+    }
+    .thread-item:hover { background: var(--bg-intent-hover); color: var(--text-primary); }
+    .thread-item.is-selected { background: var(--bg-intent-active); color: var(--text-primary); font-weight: 600; }
+    .thread-item__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .thread-item__status { font-size: var(--fs-code); color: var(--semantic-warn-fg); flex-shrink: 0; }
+    .sidebar__footer {
+      padding-top: 8px; border-top: 1px solid var(--border-hairline);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+
+    /* ========================================================================
+       Main Canvas & Integrated Single Header (44px)
+       ======================================================================== */
+    .main-pane { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; background: var(--bg-canvas); }
+    .pane-header {
+      height: var(--header-h); flex: 0 0 var(--header-h); padding: 0 14px;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: var(--bg-canvas); min-width: 0;
+    }
+    .pane-header__left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+    .pane-header__right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .context-line { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 1; }
+    .context-line__repo { font-family: var(--font-mono); font-size: var(--fs-code); color: var(--text-muted); flex-shrink: 0; }
+    .context-line__title { font-size: var(--fs-ui); font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+    .diff-stat-btn {
+      display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px;
+      border-radius: var(--r-xs); border: 1px solid var(--border-hairline); background: var(--bg-surface);
+      font-family: var(--font-mono); font-size: var(--fs-code); font-variant-numeric: tabular-nums;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .diff-stat-btn .add { color: var(--semantic-success-fg); font-weight: 600; }
+    .diff-stat-btn .del { color: var(--semantic-danger-fg); font-weight: 600; }
+    .diff-stat-btn .files { color: var(--text-secondary); }
+
+    /* Co-axial Editorial Stream */
+    .stream-body { flex: 1; overflow-y: auto; padding: 24px 28px 16px; display: flex; flex-direction: column; min-width: 0; }
+    .stream-axis { width: 100%; max-width: var(--stream-max-w); margin: 0 auto; display: flex; flex-direction: column; }
+    .stream-axis--empty { flex: 1; justify-content: flex-end; gap: 10px; padding-bottom: 4px; }
+
+    .composer-dock {
+      flex: 0 0 auto; padding: 8px 28px 18px; background: var(--bg-canvas);
+    }
+    .composer-shell {
+      width: 100%; max-width: var(--stream-max-w); margin: 0 auto;
+      display: flex; flex-direction: column; gap: 6px; padding: 6px;
+      border-radius: var(--r-lg); border: 1px solid var(--border-hairline);
+      background: var(--bg-surface);
+    }
+    .composer-shell:focus-within { border-color: var(--border-focus); }
+    .composer-ta {
+      width: 100%; min-height: 52px; padding: 6px 8px 2px; border: none; outline: none; resize: none;
+      background: transparent; color: var(--text-primary); font-size: var(--fs-body); line-height: 1.55;
+    }
+    .composer-ta::placeholder { color: var(--text-muted); }
+    .composer-footer {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px;
+    }
+    .composer-left { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; flex: 1; }
+    .composer-pill {
+      display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 8px;
+      border-radius: var(--r-xs); border: 1px solid var(--border-hairline); background: var(--bg-surface);
+      color: var(--text-secondary); font-size: var(--fs-code); font-weight: 500; white-space: nowrap;
+      max-width: 100%;
+    }
+    .composer-pill--ghost { border-color: transparent; background: transparent; }
+    .composer-pill--ghost:hover { background: var(--bg-intent-hover); color: var(--text-primary); }
+    .composer-meta { font-family: var(--font-mono); font-size: var(--fs-code); color: var(--text-muted); padding: 0 4px; white-space: nowrap; }
+
+    /* Empty State Starter (Lightweight Entries Close to Composer) */
+    .empty-lead { margin-bottom: 6px; }
+    .empty-lead__title { margin: 0 0 2px; font-size: var(--fs-heading); font-weight: 600; color: var(--text-primary); }
+    .empty-lead__sub { margin: 0; font-size: var(--fs-code); color: var(--text-muted); font-family: var(--font-mono); }
+    .starter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 2px; }
+    .starter-btn {
+      display: flex; flex-direction: column; gap: 2px; text-align: left;
+      padding: 9px 12px; border-radius: var(--r-sm);
+      border: 1px solid var(--border-hairline); background: transparent;
+    }
+    .starter-btn:hover { background: var(--bg-intent-hover); border-color: var(--border-subtle-emphasis); }
+    .starter-btn__title { font-size: var(--fs-ui); font-weight: 500; color: var(--text-primary); }
+    .starter-btn__desc { font-size: var(--fs-code); color: var(--text-muted); }
+
+    /* Turn & ExecutionSpine & Permission Card */
+    .turn { display: flex; flex-direction: column; gap: 10px; margin-bottom: 24px; }
+    .turn__speaker { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; font-size: var(--fs-code); }
+    .turn__who { font-weight: 600; color: var(--text-primary); font-size: var(--fs-ui); }
+    .turn__route { color: var(--text-muted); }
+    .turn__text { margin: 0; color: var(--text-primary); }
+    .turn__divider { height: 1px; background: var(--border-hairline); margin: 4px 0 20px; }
+
+    .spine {
+      display: flex; align-items: center; gap: 10px; width: 100%; min-height: 30px;
+      padding: 4px 10px; border-radius: var(--r-xs); border: none; background: var(--bg-intent-hover);
+      text-align: left; font-size: var(--fs-code);
+    }
+    .spine__headline { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); font-weight: 500; }
+    .spine__err { color: var(--semantic-danger-fg); font-weight: 600; }
+    .spine__metrics { color: var(--text-muted); font-family: var(--font-mono); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+
+    .decision-card {
+      padding: 16px 18px; border-radius: var(--r-lg);
+      border: 1px solid var(--semantic-warn-border); background: var(--bg-surface);
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .decision-card__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .decision-card__title { font-size: var(--fs-body); font-weight: 600; color: var(--text-primary); }
+    .decision-facts {
+      display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 6px 12px;
+      font-size: var(--fs-ui); line-height: 1.5; margin: 0;
+    }
+    .decision-facts dt { color: var(--text-muted); font-size: var(--fs-code); padding-top: 1px; }
+    .decision-facts dd { margin: 0; color: var(--text-primary); word-break: break-word; }
+    .decision-scope-list {
+      margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 3px;
+      font-size: var(--fs-code); color: var(--text-secondary);
+    }
+    .decision-scope-list strong { color: var(--text-primary); font-weight: 600; }
+    .decision-card__actions {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding-top: 8px; border-top: 1px solid var(--border-hairline); flex-wrap: wrap;
+    }
+    .decision-card__right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    /* ========================================================================
+       Screen 3: Right Diff Review Pane (Adaptive 3-Col -> 2-Col -> 1-Col)
+       ======================================================================== */
+    .review-pane {
+      width: 600px; flex: 0 0 600px; height: 100%; background: var(--bg-sidebar);
+      display: flex; flex-direction: column; min-width: 0;
+    }
+    .review-topbar {
+      height: var(--header-h); flex: 0 0 var(--header-h); padding: 0 12px;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      min-width: 0;
+    }
+    .review-scope-bar {
+      padding: 7px 12px; border-bottom: 1px solid var(--border-hairline);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: var(--bg-canvas); min-width: 0;
+    }
+    .review-scope-meta {
+      display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1;
+      font-size: var(--fs-code); color: var(--text-secondary);
+    }
+    .review-scroll { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+    .diff-file {
+      border-radius: var(--r-md); border: 1px solid var(--border-hairline); background: var(--bg-canvas); overflow: hidden;
+      flex-shrink: 0;
+    }
+    .diff-file__head {
+      padding: 8px 12px; border-bottom: 1px solid var(--border-hairline); background: var(--bg-sidebar);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .diff-hunk__bar {
+      padding: 5px 12px; border-bottom: 1px solid var(--border-hairline);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: var(--bg-surface); font-size: var(--fs-code); color: var(--text-muted);
+    }
+    .diff-hunk__left { display: flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap; }
+    .diff-tech-details { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-code); color: var(--text-muted); }
+    .diff-tech-details summary { cursor: pointer; list-style: none; color: var(--text-muted); text-decoration: underline; text-underline-offset: 2px; }
+    .diff-tech-details summary::-webkit-details-marker { display: none; }
+    .diff-tech-details__val { font-family: var(--font-mono); color: var(--text-secondary); padding-left: 6px; }
+    .diff-code { width: 100%; overflow-x: auto; font-family: var(--font-mono); font-size: var(--fs-code); line-height: 1.65; }
+    .diff-line { display: flex; white-space: pre; min-width: max-content; }
+    .diff-line--add { background: var(--diff-add-bg); }
+    .diff-line--del { background: var(--diff-del-bg); }
+    .diff-ln { width: 38px; flex: 0 0 38px; text-align: right; padding: 0 8px 0 4px; color: var(--text-muted); user-select: none; font-variant-numeric: tabular-nums; }
+    .diff-sig { width: 18px; flex: 0 0 18px; text-align: center; user-select: none; }
+    .diff-line--add .diff-sig { color: var(--semantic-success-fg); }
+    .diff-line--del .diff-sig { color: var(--semantic-danger-fg); }
+    .diff-txt { padding-right: 14px; color: var(--text-primary); }
+    .tok-kw { color: var(--tok-kw); }
+    .tok-str { color: var(--tok-str); }
+    .tok-cmt { color: var(--tok-cmt); }
+    .tok-fn { color: var(--tok-fn); }
+    .tok-type { color: var(--tok-type); }
+    .review-footer {
+      padding: 9px 12px; border-top: 1px solid var(--border-hairline); background: var(--bg-sidebar);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+
+    /* ========================================================================
+       Screen 4: Settings · Roles & Engines (Top Category Bar + Single Role List)
+       ======================================================================== */
+    .settings-shell { width: 100%; height: 100%; display: flex; flex-direction: column; background: var(--bg-canvas); }
+    .settings-topbar {
+      height: var(--header-h); flex: 0 0 var(--header-h); padding: 0 14px;
+      border-bottom: 1px solid var(--border-hairline); background: var(--bg-sidebar);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      min-width: 0;
+    }
+    .settings-body { flex: 1; min-height: 0; display: flex; }
+    .role-list {
+      width: 280px; flex: 0 0 280px; height: 100%; overflow-y: auto;
+      background: var(--bg-sidebar); padding: 12px 10px; display: flex; flex-direction: column; gap: 4px;
+    }
+    .role-row {
+      display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left;
+      padding: 9px 10px; border-radius: var(--r-xs); border: none; background: transparent;
+      border-left: 2px solid transparent;
+    }
+    .role-row:hover { background: var(--bg-intent-hover); }
+    .role-row.is-selected {
+      background: var(--bg-intent-active); border-left-color: var(--text-primary);
+    }
+    .role-row__name { font-size: var(--fs-ui); font-weight: 600; color: var(--text-primary); }
+    .role-row__meta { font-family: var(--font-mono); font-size: var(--fs-code); color: var(--text-muted); }
+    .role-row__warn { font-size: var(--fs-code); color: var(--semantic-warn-fg); }
+
+    .role-editor { flex: 1; min-width: 0; height: 100%; overflow-y: auto; padding: 24px 36px 36px; }
+    .role-editor__inner { max-width: 780px; display: flex; flex-direction: column; gap: 18px; }
+    .alert-strip {
+      padding: 12px 14px; border-radius: var(--r-md);
+      border: 1px solid var(--semantic-warn-border); background: var(--semantic-warn-bg);
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      font-size: var(--fs-ui); color: var(--text-primary); flex-wrap: wrap;
+    }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field__label { font-size: var(--fs-code); font-weight: 500; color: var(--text-secondary); }
+    .input {
+      height: 34px; padding: 0 10px; border-radius: var(--r-xs);
+      border: 1px solid var(--border-subtle-emphasis); background: var(--bg-surface);
+      color: var(--text-primary); font-size: var(--fs-ui); min-width: 0;
+    }
+    .textarea-field {
+      min-height: 88px; padding: 8px 10px; border-radius: var(--r-xs);
+      border: 1px solid var(--border-subtle-emphasis); background: var(--bg-surface);
+      color: var(--text-primary); font-size: var(--fs-code); line-height: 1.6; resize: vertical;
+    }
+    .skill-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .skill-chip {
+      display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px;
+      border-radius: var(--r-xs); border: 1px solid var(--border-subtle-emphasis);
+      background: var(--bg-surface); font-family: var(--font-mono); font-size: var(--fs-code);
+      color: var(--text-primary);
+    }
+    .trust-group { display: flex; flex-direction: column; gap: 8px; }
+    .trust-opt {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      width: 100%; text-align: left;
+      padding: 10px 12px; border-radius: var(--r-sm);
+      border: 1px solid var(--border-hairline); background: var(--bg-surface);
+    }
+    .trust-opt.is-selected { border-color: var(--border-focus); background: var(--bg-intent-active); }
+    .save-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding-top: 12px; border-top: 1px solid var(--border-hairline); flex-wrap: wrap;
+    }
+    .save-feedback { font-size: var(--fs-code); color: var(--semantic-success-fg); font-weight: 500; }
+
+    /* ========================================================================
+       Intermediate Width 1024px .. 1359px (Covers 1280x720 & 1024px Review)
+       Collapse sidebar first on Review so main conversation + review stay balanced
+       ======================================================================== */
+    .narrow-only { display: none; }
+    .compact-hide { display: inline; }
+
+    @media (max-width: 1359px) {
+      #screen-review .sidebar,
+      #screen-review .split-line--sidebar { display: none; }
+      #screen-review .review-pane {
+        width: clamp(460px, 50vw, 580px);
+        flex: 0 0 clamp(460px, 50vw, 580px);
+      }
+      #screen-review .compact-hide { display: none; }
+    }
+
+    @media (max-width: 1120px) {
+      #screen-review .stream-body { padding: 16px 14px 10px; }
+      #screen-review .composer-dock { padding: 8px 14px 12px; }
+      #screen-review .review-topbar { padding: 0 10px; gap: 6px; }
+      #screen-review .review-topbar .btn--sm { padding: 0 7px; }
+      #screen-review .review-topbar .segmented__tab { padding: 0 8px; }
+    }
+
+    /* ========================================================================
+       Narrow Viewport <= 1023px (Single Primary Panel + Recoverable Nav)
+       ======================================================================== */
+    @media (max-width: 1023px) {
+      .sidebar, .split-line--sidebar { display: none; }
+      .narrow-only { display: inline-flex; }
+      .stream-body { padding: 18px 16px 12px; }
+      .composer-dock { padding: 8px 16px 14px; }
+      .starter-grid { grid-template-columns: 1fr; }
+
+      /* Screen 3 (Review) <=1023px: single primary review panel with switch back to conversation */
+      #screen-review .main-pane,
+      #screen-review .split-line--review { display: none; }
+      #screen-review .review-pane { width: 100%; flex: 1 1 auto; }
+
+      /* Screen 4 (Settings) <=1023px: real single-column master/detail switching */
+      .settings-shell:not(.is-list-mode) .role-list,
+      .settings-shell:not(.is-list-mode) .split-line--role { display: none; }
+      .settings-shell.is-list-mode .role-editor,
+      .settings-shell.is-list-mode .split-line--role { display: none; }
+      .settings-shell.is-list-mode .role-list { width: 100%; flex: 1 1 auto; }
+      .role-editor { padding: 18px 20px 28px; }
+    }
+  </style>
+</head>
+<body>
+  <nav class="deck-bar" aria-label="2A-0 设计预演切换栏">
+    <div class="deck-bar__group">
+      <strong>2A-0 四屏设计预演 (R2)</strong>
+      <button type="button" class="deck-btn is-active" data-target="screen-empty">① 空会话</button>
+      <button type="button" class="deck-btn" data-target="screen-execution">② 执行与阻塞</button>
+      <button type="button" class="deck-btn" data-target="screen-review">③ 审阅</button>
+      <button type="button" class="deck-btn" data-target="screen-settings">④ 角色与引擎</button>
+    </div>
+    <div class="deck-bar__group">
+      <button type="button" class="deck-btn" id="toggle-theme">切换亮/暗主题</button>
+    </div>
+  </nav>
+
+  <div class="viewport">
+    <!-- ======================================================================
+         SCREEN 1: 空会话 (Empty Thread · Lightweight Starter Close to Composer)
+         ====================================================================== -->
+    <section class="screen is-active" id="screen-empty" aria-label="设计预演 1：空会话">
+      <aside class="sidebar">
+        <div class="sidebar__top">
+          <button type="button" class="sidebar__search">
+            <span>搜索</span>
+            <span class="mono">Ctrl+K</span>
+          </button>
+          <button type="button" class="sidebar__attend-pill" title="查看阻塞待处理项">
+            <span class="mark mark--attend"></span>
+            <span class="tabular">待处理 1</span>
+          </button>
+        </div>
+        <div class="sidebar__section-head">
+          <span>项目工作空间</span>
+          <button type="button" class="btn btn--sm btn--ghost" style="height:22px;padding:0 6px;">+ 导入</button>
+        </div>
+        <div class="sidebar__list">
+          <div class="ws-head">
+            <span class="ellipsis">aurora-notes</span>
+            <button type="button" class="btn btn--sm btn--ghost" style="height:22px;padding:0 6px;" title="新建会话">+ 新建</button>
+          </div>
+          <button type="button" class="thread-item is-selected">
+            <span class="thread-item__title">多工作树并行重构：解析管线行尾归一化与块级回滚验证</span>
+          </button>
+          <button type="button" class="thread-item">
+            <span class="mark mark--attend" aria-label="待处理"></span>
+            <span class="thread-item__title">渲染管线归一化与边界测试</span>
+            <span class="thread-item__status">待批准</span>
+          </button>
+          <button type="button" class="thread-item">
+            <span class="mark mark--run" aria-label="运行中"></span>
+            <span class="thread-item__title">直接代码修改审阅 · parser.ts</span>
+          </button>
+          <button type="button" class="thread-item">
+            <span class="thread-item__title">依赖升级与回归基线核验</span>
+          </button>
+        </div>
+        <div class="sidebar__footer">
+          <button type="button" class="btn btn--sm btn--ghost" style="flex-shrink:0;">设置</button>
+          <span class="mono ellipsis" style="color:var(--text-muted);" title="aurora-notes · main">aurora-notes · main</span>
+        </div>
+      </aside>
+      <div class="split-line split-line--sidebar"></div>
+
+      <main class="main-pane">
+        <header class="pane-header">
+          <div class="pane-header__left">
+            <button type="button" class="btn btn--sm btn--ghost" aria-label="折叠或恢复侧栏">☰</button>
+            <div class="context-line">
+              <span class="context-line__repo">aurora-notes / worktree/parser-normalize</span>
+              <span class="context-line__title">多工作树并行重构：解析管线行尾归一化与块级回滚验证</span>
+            </div>
+          </div>
+          <div class="pane-header__right">
+            <span class="badge badge--preview">设计预演</span>
+            <button type="button" class="btn btn--sm btn--ghost">文件</button>
+          </div>
+        </header>
+
+        <div class="stream-body">
+          <div class="stream-axis stream-axis--empty">
+            <div class="empty-lead">
+              <h1 class="empty-lead__title">开始新协作</h1>
+              <p class="empty-lead__sub">aurora-notes · worktree/parser-normalize</p>
+            </div>
+            <div class="starter-grid">
+              <button type="button" class="starter-btn" data-fill-draft="概览 aurora-notes 仓库的解析与渲染核心模块、入口路径及现有测试覆盖情况。">
+                <span class="starter-btn__title">概览这个仓库</span>
+                <span class="starter-btn__desc">核心模块、入口文件与测试覆盖</span>
+              </button>
+              <button type="button" class="starter-btn" data-fill-draft="定位 packages/core/src/engine/行尾归一化解析器-parser.ts 中 trimEnd 导致的文件 Diff 行尾失真缺陷，并补充边界用例。">
+                <span class="starter-btn__title">定位一个缺陷</span>
+                <span class="starter-btn__desc">排查行尾空白归一化导致的文件 Diff 失真</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="composer-dock">
+          <div class="composer-shell">
+            <textarea id="empty-draft-ta" class="composer-ta" rows="2" placeholder="向 主控架构师 · Main Planner 发送指令（Enter 发送，Shift+Enter 换行，@ 引用文件，/ 技能）…"></textarea>
+            <div class="composer-footer">
+              <div class="composer-left">
+                <button type="button" class="composer-pill">主控架构师 · Sonnet 4.5 ▾</button>
+                <button type="button" class="composer-pill">推理: 标准 ▾</button>
+                <button type="button" class="composer-pill composer-pill--ghost">运行操作 ▾</button>
+                <span class="composer-meta">worktree/parser-normalize</span>
+              </div>
+              <button type="button" class="btn btn--sm btn--primary btn--cta">发送</button>
+            </div>
+          </div>
+        </div>
+      </main>
+    </section>
+
+    <!-- ======================================================================
+         SCREEN 2: 执行与阻塞 (A-03 Fixed: Accurate Scope & Per-Choice Semantics)
+         ====================================================================== -->
+    <section class="screen" id="screen-execution" aria-label="设计预演 2：执行与阻塞">
+      <aside class="sidebar">
+        <div class="sidebar__top">
+          <button type="button" class="sidebar__search">
+            <span>搜索</span>
+            <span class="mono">Ctrl+K</span>
+          </button>
+          <button type="button" class="sidebar__attend-pill">
+            <span class="mark mark--attend"></span>
+            <span class="tabular">待处理 1</span>
+          </button>
+        </div>
+        <div class="sidebar__section-head">
+          <span>项目工作空间</span>
+          <button type="button" class="btn btn--sm btn--ghost" style="height:22px;padding:0 6px;">+ 导入</button>
+        </div>
+        <div class="sidebar__list">
+          <div class="ws-head">
+            <span class="ellipsis">aurora-notes</span>
+            <button type="button" class="btn btn--sm btn--ghost" style="height:22px;padding:0 6px;">+ 新建</button>
+          </div>
+          <button type="button" class="thread-item is-selected">
+            <span class="mark mark--attend"></span>
+            <span class="thread-item__title">多工作树并行重构：解析管线行尾归一化与块级回滚验证</span>
+            <span class="thread-item__status">待授权</span>
+          </button>
+          <button type="button" class="thread-item">
+            <span class="thread-item__title">渲染管线归一化与边界测试</span>
+          </button>
+          <button type="button" class="thread-item">
+            <span class="thread-item__title">依赖升级与回归基线核验</span>
+          </button>
+        </div>
+        <div class="sidebar__footer">
+          <button type="button" class="btn btn--sm btn--ghost" style="flex-shrink:0;">设置</button>
+          <span class="mono ellipsis" style="color:var(--text-muted);" title="aurora-notes · main">aurora-notes · main</span>
+        </div>
+      </aside>
+      <div class="split-line split-line--sidebar"></div>
+
+      <main class="main-pane">
+        <header class="pane-header">
+          <div class="pane-header__left">
+            <button type="button" class="btn btn--sm btn--ghost" aria-label="展开或折叠侧栏">☰</button>
+            <button type="button" class="sidebar__attend-pill narrow-only" style="height:28px;">
+              <span class="mark mark--attend"></span>
+              <span class="tabular">待处理 1</span>
+            </button>
+            <div class="context-line">
+              <span class="context-line__repo">aurora-notes / worktree/parser-normalize</span>
+              <span class="context-line__title">多工作树并行重构：解析管线行尾归一化与块级回滚验证</span>
+            </div>
+          </div>
+          <div class="pane-header__right">
+            <span class="badge badge--preview">设计预演</span>
+            <button type="button" class="diff-stat-btn" title="打开当前范围代码审阅">
+              <span class="add">+32</span>
+              <span class="del">-8</span>
+              <span class="files">· 3 文件</span>
+            </button>
+          </div>
+        </header>
+
+        <div class="stream-body">
+          <div class="stream-axis">
+            <article class="turn">
+              <div class="turn__speaker">
+                <span class="turn__who">你</span>
+                <span class="turn__route mono">14:21</span>
+              </div>
+              <p class="turn__text">拆分 <code class="inline-code">packages/core/src/engine/行尾归一化解析器-parser.ts</code> 与 <code class="inline-code">render.ts</code>，并补齐空输入与 CRLF 边界测试。</p>
+            </article>
+            <div class="turn__divider"></div>
+
+            <article class="turn">
+              <div class="turn__speaker">
+                <span class="turn__who">后端执行者 · Backend Executor</span>
+                <span class="turn__route">圆桌路由：由主控架构师委派 · 负责解析器实现与边界测试</span>
+              </div>
+
+              <button type="button" class="spine" aria-expanded="false">
+                <span class="mark mark--attend"></span>
+                <span class="spine__headline">
+                  解析管线行尾归一化 · 2/3 完成 · <span class="spine__err">解析测试失败 · 查看日志</span>
+                </span>
+                <span class="spine__metrics">1m 08s · 9 次工具调用 · 展开 ›</span>
+              </button>
+
+              <p class="turn__text">
+                已完成 <code class="inline-code">packages/core/src/engine/行尾归一化解析器-parser.ts</code> 与 <code class="inline-code">render.ts</code> 的行尾保真拆分。运行回归测试时，<code class="inline-code">packages/core/tests/parser-boundary.test.ts</code> 缺少空字符串与尾随换行断言导致校验失败，需要写入该测试文件。
+              </p>
+
+              <!-- A-03 Fixed: Accurate permission scope & distinct per-choice coverage -->
+              <div class="decision-card" role="region" aria-label="权限请求">
+                <div class="decision-card__head">
+                  <span class="decision-card__title">需要你处理 · 申请写入允许范围外的测试文件</span>
+                  <span class="badge badge--warn">权限阻塞</span>
+                </div>
+                <dl class="decision-facts">
+                  <dt>申请者</dt>
+                  <dd>后端执行者 · Backend Executor（子任务 #2：补齐边界测试）</dd>
+                  <dt>目标路径</dt>
+                  <dd class="mono">packages/core/tests/parser-boundary.test.ts</dd>
+                  <dt>越界原因</dt>
+                  <dd>当前允许写入范围仅限 <code class="inline-code">packages/core/src/**</code>，目标文件位于允许范围外的测试目录</dd>
+                  <dt>选项范围</dt>
+                  <dd>
+                    <ul class="decision-scope-list">
+                      <li><strong>仅允许本次</strong>：只放行这一次写入 <code class="inline-code">packages/core/tests/parser-boundary.test.ts</code>，后续越界写入仍会阻塞确认。</li>
+                      <li><strong>允许本会话</strong>：本会话内自动放行该执行者的同类写文件请求（不再仅限此单个文件）。</li>
+                    </ul>
+                  </dd>
+                  <dt>执行后果</dt>
+                  <dd>放行后写入 2 条边界断言并复跑 <code class="inline-code">pnpm --filter @aurora/core test</code>；仅写入工作树 <code class="inline-code">worktree/parser-normalize</code>，不改 <code class="inline-code">main</code></dd>
+                </dl>
+                <div class="decision-card__actions">
+                  <button type="button" class="btn btn--sm btn--danger">拒绝</button>
+                  <div class="decision-card__right">
+                    <button type="button" class="btn btn--sm">允许本会话</button>
+                    <button type="button" class="btn btn--sm btn--primary">仅允许本次</button>
+                  </div>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+
+        <div class="composer-dock">
+          <div class="composer-shell">
+            <textarea class="composer-ta" rows="2" placeholder="任务阻塞等待授权；可先输入说明（Enter 排队，Ctrl+Enter 插话，Shift+Enter 换行）…"></textarea>
+            <div class="composer-footer">
+              <div class="composer-left">
+                <button type="button" class="composer-pill">后端执行者 · Codex ▾</button>
+                <button type="button" class="composer-pill">@ 点名发言者 ▾</button>
+                <button type="button" class="composer-pill composer-pill--ghost">运行操作（排队/插话）▾</button>
+                <span class="composer-meta">待发队列 1 条</span>
+              </div>
+              <button type="button" class="btn btn--sm btn--primary btn--cta">停止</button>
+            </div>
+          </div>
+        </div>
+      </main>
+    </section>
+
+    <!-- ======================================================================
+         SCREEN 3: 审阅 (A-04 Fixed: 3 Files = +32 -8, Worktree->Branch Always Visible,
+         Tech Fields On-Demand, Intermediate 1280x720 & 1024px Auto-Collapse Sidebar)
+         ====================================================================== -->
+    <section class="screen" id="screen-review" aria-label="设计预演 3：审阅">
+      <aside class="sidebar">
+        <div class="sidebar__top">
+          <button type="button" class="sidebar__search">
+            <span>搜索</span>
+            <span class="mono">Ctrl+K</span>
+          </button>
+          <button type="button" class="sidebar__attend-pill">
+            <span class="mark mark--attend"></span>
+            <span class="tabular">待处理 1</span>
+          </button>
+        </div>
+        <div class="sidebar__section-head">
+          <span>项目工作空间</span>
+          <button type="button" class="btn btn--sm btn--ghost" style="height:22px;padding:0 6px;">+ 导入</button>
+        </div>
+        <div class="sidebar__list">
+          <div class="ws-head">
+            <span class="ellipsis">aurora-notes</span>
+            <button type="button" class="btn btn--sm btn--ghost" style="height:22px;padding:0 6px;">+ 新建</button>
+          </div>
+          <button type="button" class="thread-item is-selected">
+            <span class="thread-item__title">多工作树并行重构：解析管线行尾归一化与块级回滚验证</span>
+          </button>
+          <button type="button" class="thread-item">
+            <span class="thread-item__title">渲染管线归一化与边界测试</span>
+          </button>
+        </div>
+        <div class="sidebar__footer">
+          <button type="button" class="btn btn--sm btn--ghost" style="flex-shrink:0;">设置</button>
+          <span class="mono ellipsis" style="color:var(--text-muted);" title="aurora-notes · main">aurora-notes · main</span>
+        </div>
+      </aside>
+      <div class="split-line split-line--sidebar"></div>
+
+      <!-- Center Conversation -->
+      <main class="main-pane">
+        <header class="pane-header">
+          <div class="pane-header__left">
+            <button type="button" class="btn btn--sm btn--ghost" aria-label="展开或折叠侧栏">☰</button>
+            <div class="context-line">
+              <span class="context-line__repo">aurora-notes</span>
+              <span class="context-line__title">多工作树并行重构：解析管线行尾归一化与块级回滚验证</span>
+            </div>
+          </div>
+          <div class="pane-header__right">
+            <button type="button" class="diff-stat-btn" style="border-color:var(--border-focus);">
+              <span class="add">+32</span>
+              <span class="del">-8</span>
+              <span class="files">· 3 文件</span>
+            </button>
+          </div>
+        </header>
+
+        <div class="stream-body" style="padding:18px 18px 12px;">
+          <div class="stream-axis">
+            <article class="turn">
+              <div class="turn__speaker">
+                <span class="turn__who">你</span>
+                <span class="turn__route mono">14:21</span>
+              </div>
+              <p class="turn__text">拆分 <code class="inline-code">行尾归一化解析器-parser.ts</code> 与 <code class="inline-code">render.ts</code>，并补齐边界测试。</p>
+            </article>
+            <div class="turn__divider"></div>
+            <article class="turn">
+              <div class="turn__speaker">
+                <span class="turn__who">主控架构师 · Main Planner</span>
+                <span class="turn__route">3/3 子任务通过 · 工作区代码已更新</span>
+              </div>
+              <button type="button" class="spine">
+                <span class="spine__headline">解析管线行尾归一化 · 3/3 完成 · 测试全绿</span>
+                <span class="spine__metrics">1m 42s · 展开 ›</span>
+              </button>
+              <p class="turn__text">
+                已完成解析器、渲染与边界测试 3 个文件的改动，右侧可按文件或代码变更块审阅与还原；确认无误后再由底部执行合入。
+              </p>
+            </article>
+          </div>
+        </div>
+
+        <div class="composer-dock" style="padding:8px 18px 14px;">
+          <div class="composer-shell">
+            <textarea class="composer-ta" rows="2" placeholder="对当前工作区变更提出修改意见…"></textarea>
+            <div class="composer-footer">
+              <div class="composer-left">
+                <button type="button" class="composer-pill">主控架构师 · Sonnet 4.5 ▾</button>
+                <button type="button" class="composer-pill">推理: 标准 ▾</button>
+                <button type="button" class="composer-pill composer-pill--ghost">更多 ▾</button>
+              </div>
+              <button type="button" class="btn btn--sm btn--primary btn--cta">发送</button>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <div class="split-line split-line--review"></div>
+
+      <!-- Right Review Pane (Workspace Code Review · 3 Complete Files = +32 -8) -->
+      <section class="review-pane" aria-label="工作区代码审阅面板">
+        <header class="review-topbar">
+          <div class="pane-header__left" style="gap:6px;">
+            <button type="button" class="btn btn--sm btn--ghost narrow-only" aria-label="展开侧栏">☰</button>
+            <div class="segmented narrow-only" role="tablist" aria-label="窄窗主面板切换">
+              <button type="button" class="segmented__tab">对话</button>
+              <button type="button" class="segmented__tab is-active">审阅 +32 -8</button>
+            </div>
+            <button type="button" class="btn btn--sm btn--ghost" title="按需展开文件树（默认收起）">文件树 (3)</button>
+            <span class="mono ellipsis compact-hide" style="color:var(--text-secondary);">工作区代码审阅</span>
+          </div>
+          <div class="pane-header__right" style="gap:6px;">
+            <span class="badge badge--preview">设计预演</span>
+            <div class="segmented" role="tablist" aria-label="对比视图模式">
+              <button type="button" class="segmented__tab is-active">统一</button>
+              <button type="button" class="segmented__tab">双栏</button>
+            </div>
+            <button type="button" class="btn btn--sm btn--ghost" title="最大化审阅面板">⤢ 最大化</button>
+            <button type="button" class="btn btn--sm btn--ghost" title="返回对话 (Esc)">返回 ×</button>
+          </div>
+        </header>
+
+        <!-- Compact source worktree -> target branch & consistent 3-file summary (always visible incl. narrow) -->
+        <div class="review-scope-bar">
+          <div class="review-scope-meta">
+            <span class="mono ellipsis" style="color:var(--text-primary);" title="来源工作树 worktree/parser-normalize → 目标分支 main · 共 3 个改动文件 (+32 -8)">
+              <strong>worktree/parser-normalize → main</strong><span class="compact-hide"> · 3 文件 (<span style="color:var(--semantic-success-fg);">+32</span> <span style="color:var(--semantic-danger-fg);">-8</span>)</span>
+            </span>
+          </div>
+          <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+            <button type="button" class="btn btn--sm btn--ghost" style="padding:0 7px;">筛选 ▾</button>
+            <button type="button" class="btn btn--sm btn--ghost" style="padding:0 7px;">快照 #04 ▾</button>
+          </div>
+        </div>
+
+        <div class="review-scroll">
+          <!-- File 1: +18 -5 -->
+          <div class="diff-file">
+            <div class="diff-file__head">
+              <span class="mono ellipsis" style="color:var(--text-primary);font-weight:600;" title="packages/core/src/engine/行尾归一化解析器-parser.ts">
+                packages/core/src/engine/行尾归一化解析器-parser.ts
+              </span>
+              <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+                <span class="mono"><span style="color:var(--semantic-success-fg);">+18</span> <span style="color:var(--semantic-danger-fg);">-5</span></span>
+                <button type="button" class="btn btn--sm btn--ghost">还原整文件</button>
+              </div>
+            </div>
+            <div class="diff-hunk__bar">
+              <div class="diff-hunk__left">
+                <span class="mono">第 1–10 行 · 变更块 1</span>
+                <details class="diff-tech-details">
+                  <summary>详情</summary>
+                  <span class="diff-tech-details__val">hunk_01 · expectedSha: a84f2c</span>
+                </details>
+              </div>
+              <button type="button" class="btn btn--sm btn--ghost" style="height:24px;">仅还原此块</button>
+            </div>
+            <div class="diff-code">
+              <div class="diff-line"><span class="diff-ln">1</span><span class="diff-sig"> </span><span class="diff-txt"><span class="tok-cmt">// 统一处理 CRLF 并保留每行真实尾随空白，避免 Diff 失真</span></span></div>
+              <div class="diff-line"><span class="diff-ln">2</span><span class="diff-sig"> </span><span class="diff-txt"><span class="tok-kw">export function</span> <span class="tok-fn">parseLines</span>(input: <span class="tok-type">string</span>): <span class="tok-type">string</span>[] {</span></div>
+              <div class="diff-line diff-line--del"><span class="diff-ln">3</span><span class="diff-sig">-</span><span class="diff-txt">  <span class="tok-kw">return</span> input.split(<span class="tok-str">'\n'</span>).map((line) =&gt; line.trimEnd());</span></div>
+              <div class="diff-line diff-line--add"><span class="diff-ln">3</span><span class="diff-sig">+</span><span class="diff-txt">  <span class="tok-kw">if</span> (input.length === 0) <span class="tok-kw">return</span> [];</span></div>
+              <div class="diff-line diff-line--add"><span class="diff-ln">4</span><span class="diff-sig">+</span><span class="diff-txt">  <span class="tok-kw">const</span> normalized = input.replace(/\r\n/g, <span class="tok-str">'\n'</span>);</span></div>
+              <div class="diff-line diff-line--add"><span class="diff-ln">5</span><span class="diff-sig">+</span><span class="diff-txt">  <span class="tok-kw">return</span> normalized.split(<span class="tok-str">'\n'</span>);</span></div>
+              <div class="diff-line"><span class="diff-ln">6</span><span class="diff-sig"> </span><span class="diff-txt">}</span></div>
+            </div>
+          </div>
+
+          <!-- File 2: +6 -2 -->
+          <div class="diff-file">
+            <div class="diff-file__head">
+              <span class="mono ellipsis" style="color:var(--text-primary);font-weight:600;">packages/core/src/engine/render.ts</span>
+              <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+                <span class="mono"><span style="color:var(--semantic-success-fg);">+6</span> <span style="color:var(--semantic-danger-fg);">-2</span></span>
+                <button type="button" class="btn btn--sm btn--ghost">还原整文件</button>
+              </div>
+            </div>
+            <div class="diff-hunk__bar">
+              <div class="diff-hunk__left">
+                <span class="mono">第 1–6 行 · 变更块 1</span>
+                <details class="diff-tech-details">
+                  <summary>详情</summary>
+                  <span class="diff-tech-details__val">hunk_01 · expectedSha: 91c0e4</span>
+                </details>
+              </div>
+              <button type="button" class="btn btn--sm btn--ghost" style="height:24px;">仅还原此块</button>
+            </div>
+            <div class="diff-code">
+              <div class="diff-line"><span class="diff-ln">1</span><span class="diff-sig"> </span><span class="diff-txt"><span class="tok-kw">export function</span> <span class="tok-fn">renderLines</span>(lines: <span class="tok-type">readonly string</span>[]): <span class="tok-type">string</span> {</span></div>
+              <div class="diff-line diff-line--del"><span class="diff-ln">2</span><span class="diff-sig">-</span><span class="diff-txt">  <span class="tok-kw">return</span> lines.join(<span class="tok-str">'\n'</span>);</span></div>
+              <div class="diff-line diff-line--add"><span class="diff-ln">2</span><span class="diff-sig">+</span><span class="diff-txt">  <span class="tok-kw">return</span> lines.length === 0 ? <span class="tok-str">''</span> : `${lines.join(<span class="tok-str">'\n'</span>)}\n`;</span></div>
+              <div class="diff-line"><span class="diff-ln">3</span><span class="diff-sig"> </span><span class="diff-txt">}</span></div>
+            </div>
+          </div>
+
+          <!-- File 3: +8 -1 (Totals strictly equal +32 -8 across 3 files) -->
+          <div class="diff-file">
+            <div class="diff-file__head">
+              <span class="mono ellipsis" style="color:var(--text-primary);font-weight:600;">packages/core/tests/parser-boundary.test.ts</span>
+              <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+                <span class="mono"><span style="color:var(--semantic-success-fg);">+8</span> <span style="color:var(--semantic-danger-fg);">-1</span></span>
+                <button type="button" class="btn btn--sm btn--ghost">还原整文件</button>
+              </div>
+            </div>
+            <div class="diff-hunk__bar">
+              <div class="diff-hunk__left">
+                <span class="mono">第 14–24 行 · 变更块 1</span>
+                <details class="diff-tech-details">
+                  <summary>详情</summary>
+                  <span class="diff-tech-details__val">hunk_01 · expectedSha: 4e7b19</span>
+                </details>
+              </div>
+              <button type="button" class="btn btn--sm btn--ghost" style="height:24px;">仅还原此块</button>
+            </div>
+            <div class="diff-code">
+              <div class="diff-line"><span class="diff-ln">14</span><span class="diff-sig"> </span><span class="diff-txt"><span class="tok-fn">it</span>(<span class="tok-str">'preserves trailing spaces and CRLF boundaries'</span>, () =&gt; {</span></div>
+              <div class="diff-line diff-line--del"><span class="diff-ln">15</span><span class="diff-sig">-</span><span class="diff-txt">  assert.deepEqual(<span class="tok-fn">parseLines</span>(<span class="tok-str">'a  \r\nb'</span>), [<span class="tok-str">'a'</span>, <span class="tok-str">'b'</span>]);</span></div>
+              <div class="diff-line diff-line--add"><span class="diff-ln">15</span><span class="diff-sig">+</span><span class="diff-txt">  assert.deepEqual(<span class="tok-fn">parseLines</span>(<span class="tok-str">''</span>), []);</span></div>
+              <div class="diff-line diff-line--add"><span class="diff-ln">16</span><span class="diff-sig">+</span><span class="diff-txt">  assert.deepEqual(<span class="tok-fn">parseLines</span>(<span class="tok-str">'a  \r\nb'</span>), [<span class="tok-str">'a  '</span>, <span class="tok-str">'b'</span>]);</span></div>
+              <div class="diff-line"><span class="diff-ln">17</span><span class="diff-sig"> </span><span class="diff-txt">});</span></div>
+            </div>
+          </div>
+        </div>
+
+        <footer class="review-footer">
+          <button type="button" class="btn btn--sm btn--danger">放弃工作树变更…</button>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="mono" style="color:var(--text-muted);"><span class="compact-hide">worktree/parser-normalize → main · </span>预检通过</span>
+            <button type="button" class="btn btn--sm btn--primary">合入 main…</button>
+          </div>
+        </footer>
+      </section>
+    </section>
+
+    <!-- ======================================================================
+         SCREEN 4: 角色与引擎 (User-Facing Copy + Real <=1023px Single-Column Preview)
+         ====================================================================== -->
+    <section class="screen" id="screen-settings" aria-label="设计预演 4：角色与引擎">
+      <div class="settings-shell" id="settings-shell">
+        <header class="settings-topbar">
+          <div class="pane-header__left">
+            <button type="button" class="btn btn--sm btn--ghost">← 返回工作区 <span class="mono" style="color:var(--text-muted);">Esc</span></button>
+            <button type="button" class="btn btn--sm btn--ghost narrow-only" id="btn-role-list-back">← 角色列表</button>
+            <div class="segmented" role="tablist" aria-label="设置分类">
+              <button type="button" class="segmented__tab">引擎管理</button>
+              <button type="button" class="segmented__tab is-active">智能体角色</button>
+              <button type="button" class="segmented__tab">记忆与规则</button>
+              <button type="button" class="segmented__tab">通用</button>
+            </div>
+          </div>
+          <div class="pane-header__right">
+            <span class="badge badge--preview">设计预演</span>
+            <button type="button" class="btn btn--sm">+ 新建角色</button>
+          </div>
+        </header>
+
+        <div class="settings-body">
+          <aside class="role-list" aria-label="角色列表">
+            <button type="button" class="role-row">
+              <span class="role-row__name">主控架构师 · Main Planner</span>
+              <span class="role-row__meta">Claude Code · sonnet-4-5</span>
+            </button>
+            <button type="button" class="role-row">
+              <span class="role-row__name">系统架构师 · Architect</span>
+              <span class="role-row__meta">Claude Code · sonnet-4-5</span>
+            </button>
+            <button type="button" class="role-row is-selected" aria-current="true">
+              <span class="role-row__name">后端执行者 · Backend Executor</span>
+              <span class="role-row__meta">Codex · gpt-5.3-codex · 3 项技能</span>
+              <span class="role-row__warn">引擎配额告急（需切换或恢复）</span>
+            </button>
+            <button type="button" class="role-row">
+              <span class="role-row__name">测试验证 · Test Engineer</span>
+              <span class="role-row__meta">OpenCode · default · 2 项技能</span>
+            </button>
+            <button type="button" class="role-row">
+              <span class="role-row__name">安全与合规审阅 · Security Reviewer</span>
+              <span class="role-row__meta">Claude Code · opus-4-5</span>
+            </button>
+          </aside>
+          <div class="split-line split-line--role"></div>
+
+          <main class="role-editor">
+            <div class="role-editor__inner">
+              <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;">
+                <div>
+                  <h1 style="margin:0;font-size:var(--fs-heading);font-weight:600;">后端执行者 · Backend Executor</h1>
+                  <span style="font-size:var(--fs-code);color:var(--text-muted);">当前工作区：aurora-notes</span>
+                </div>
+                <button type="button" class="btn btn--sm btn--ghost">停用角色</button>
+              </div>
+
+              <div class="alert-strip" role="status">
+                <div>
+                  <strong>绑定引擎 Codex 当前配额受限（剩余 2% · 并发上限 2）</strong>
+                  <div style="font-size:var(--fs-code);color:var(--text-secondary);">可直接切换至可用引擎 Claude Code，或进入引擎管理刷新凭据与配额。</div>
+                </div>
+                <div style="display:flex;gap:8px;flex-shrink:0;">
+                  <button type="button" class="btn btn--sm btn--ghost">重新探测</button>
+                  <button type="button" class="btn btn--sm">切至 Claude Code</button>
+                </div>
+              </div>
+
+              <div class="form-grid">
+                <label class="field">
+                  <span class="field__label">角色名称</span>
+                  <input class="input" type="text" value="后端执行者 · Backend Executor" />
+                </label>
+                <label class="field">
+                  <span class="field__label">绑定引擎</span>
+                  <select class="input">
+                    <option selected>Codex（配额受限）</option>
+                    <option>Claude Code（就绪 · 4/4）</option>
+                    <option>OpenCode（就绪）</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span class="field__label">默认模型</span>
+                  <select class="input">
+                    <option selected>gpt-5.3-codex</option>
+                    <option>claude-sonnet-4-5</option>
+                  </select>
+                </label>
+                <div class="field">
+                  <span class="field__label">推理强度</span>
+                  <div class="segmented" style="align-self:flex-start;">
+                    <button type="button" class="segmented__tab">低</button>
+                    <button type="button" class="segmented__tab">标准</button>
+                    <button type="button" class="segmented__tab is-active">深度</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="field">
+                <span class="field__label">已绑定技能</span>
+                <div class="skill-row">
+                  <span class="skill-chip">parser-boundary-guard <button type="button" class="btn btn--ghost" style="height:20px;padding:0 4px;" aria-label="移除技能 parser-boundary-guard">×</button></span>
+                  <span class="skill-chip">worktree-safe-diff <button type="button" class="btn btn--ghost" style="height:20px;padding:0 4px;" aria-label="移除技能 worktree-safe-diff">×</button></span>
+                  <span class="skill-chip">ts-strict-check <button type="button" class="btn btn--ghost" style="height:20px;padding:0 4px;" aria-label="移除技能 ts-strict-check">×</button></span>
+                  <button type="button" class="btn btn--sm">+ 绑定技能</button>
+                </div>
+              </div>
+
+              <label class="field">
+                <span class="field__label">角色职责说明</span>
+                <textarea class="textarea-field">你是 aurora-notes 的后端执行者。所有行尾归一化与解析器改动须先写失败边界用例，超出允许写入目录时暂停并请求人工确认。</textarea>
+              </label>
+
+              <div class="field">
+                <span class="field__label">权限与信任档位</span>
+                <div class="trust-group" role="radiogroup" aria-label="权限与信任档位">
+                  <button type="button" role="radio" aria-checked="false" class="trust-opt">
+                    <span><strong>严格</strong> · 每次写入文件均需人工批准</span>
+                    <span class="mono" style="color:var(--text-muted);">评审、调研</span>
+                  </button>
+                  <button type="button" role="radio" aria-checked="true" class="trust-opt is-selected">
+                    <span><strong>工作区允许范围内放行（当前）</strong> · 允许目录内读写直接执行，越界目录自动阻塞确认</span>
+                    <span class="mono" style="color:var(--text-primary);font-weight:600;">推荐默认</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="save-bar">
+                <span class="save-feedback" role="status">✓ 已保存「后端执行者 · Backend Executor」配置（已绑定 3 项技能）</span>
+                <div style="display:flex;gap:8px;">
+                  <button type="button" class="btn btn--sm btn--ghost">还原修改</button>
+                  <button type="button" class="btn btn--sm btn--primary">保存配置</button>
+                </div>
+              </div>
+            </div>
+          </main>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('clean') === '1') {
+      document.body.classList.add('is-clean');
+    }
+    const initTheme = params.get('theme');
+    if (initTheme === 'light' || initTheme === 'dark') {
+      document.documentElement.setAttribute('data-theme', initTheme);
+    }
+    function showScreen(id) {
+      document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('is-active', s.id === id));
+      document.querySelectorAll('.deck-btn[data-target]').forEach((b) => b.classList.toggle('is-active', b.dataset.target === id));
+    }
+    const initScreen = params.get('screen');
+    if (initScreen && document.getElementById(initScreen)) {
+      showScreen(initScreen);
+    }
+    document.querySelectorAll('.deck-btn[data-target]').forEach((b) => {
+      b.addEventListener('click', () => showScreen(b.dataset.target));
+    });
+    document.getElementById('toggle-theme')?.addEventListener('click', () => {
+      const cur = document.documentElement.getAttribute('data-theme');
+      document.documentElement.setAttribute('data-theme', cur === 'light' ? 'dark' : 'light');
+    });
+    // Interactive starter fill: never overwrites non-empty draft
+    document.querySelectorAll('[data-fill-draft]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const ta = document.getElementById('empty-draft-ta');
+        if (ta && ta.value.trim().length === 0) {
+          ta.value = btn.getAttribute('data-fill-draft') || '';
+          ta.focus();
+        }
+      });
+    });
+    // Narrow Settings master/detail toggle
+    const settingsShell = document.getElementById('settings-shell');
+    const roleListBackBtn = document.getElementById('btn-role-list-back');
+    if (roleListBackBtn && settingsShell) {
+      roleListBackBtn.addEventListener('click', () => {
+        settingsShell.classList.toggle('is-list-mode');
+      });
+      document.querySelectorAll('.role-row').forEach((row) => {
+        row.addEventListener('click', () => {
+          settingsShell.classList.remove('is-list-mode');
+        });
+      });
+    }
+  </script>
+</body>
+</html>
