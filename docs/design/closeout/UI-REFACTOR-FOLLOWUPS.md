@@ -4,6 +4,8 @@
 
 ## 轨道 1 · 小型打磨（建议合并为一个 polish 小批，4 项小改 + 1 项补测）
 
+> **状态：已完成并通过独立审核（2026-12-15）**。实施见 [TRACK1-POLISH-TASK.md](TRACK1-POLISH-TASK.md) 与 [ui-polish-t1 报告](../evidence/ui-polish-t1/REPORT.md)；Codex 复核见 [REVIEW.md 轨道 1 节](../execution/REVIEW.md) 与 [review-polish-t1 证据](../evidence/review-polish-t1/)。F1–F5 全部关闭，用户已于 2026-12-15 放行（见 REVIEW.md 放行记录），待用户提交。
+
 | # | 事项 | 证据 | 归属区域 | 建议处理 |
 | --- | --- | --- | --- | --- |
 | F1 | Diff 统计三处出现，页签原始总量与工具栏「排除被拒」口径并排易误读 | [ui-3 REPORT §5.1](../evidence/ui-3/REPORT.md) | 2C-1a RightWorkbench 页签 | 页签随决定口径或加 tooltip；补口径断言 |

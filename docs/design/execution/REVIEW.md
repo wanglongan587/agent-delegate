@@ -257,3 +257,40 @@ Diff 统计三处口径并排、执行屏双实心焦点轻度竞争、409 toast
 4. 第一轮六条路径与写入边界证据保持有效：增量仅 CSS 选择器归属与测试，业务代码零改动由指纹证明，全量测试 + B 探针 + 边界/对比度复测覆盖回归面。
 
 ACCEPT C
+
+## 轨道 1 打磨批（F1–F5）· 2026-12-15 · 独立审核通过（队列外小批）
+
+**结论**　F1–F5 全部关闭，独立复跑与实机核验通过，无阻塞项。本批为三批 complete 后按 [FOLLOWUPS](../closeout/UI-REFACTOR-FOLLOWUPS.md) 约定启动的队列外小批，不操作 ui-flow 状态机（STATE 冻结于修订 65 complete，任务卡明确不修改）；审核记录以本节为准，放行由用户决定，提交由用户执行。证据见 [review-polish-t1](../evidence/review-polish-t1/) 与开发端 [ui-polish-t1](../evidence/ui-polish-t1/REPORT.md)。
+
+### 版本归属与范围
+
+- 用户收尾提交 `d5006b2`（产品）/ `bbc4d7a`（文档与证据）于 feat/ui-refactor。独立比对：STATE 登记 101 个源码项中 100 个与 HEAD 逐字节一致，唯一差异 FileExplorerSidebar.tsx 为 `.gitattributes` EOL 规范化（HEAD LF→CRLF 重构后与登记指纹 b23daf92 完全一致）；197 个登记证据指纹与 HEAD 全部一致。提交内容即已审核内容，无夹带。
+- polish 增量恰为任务卡 8 个产品文件（RightWorkbench/StageHeader/CenterEditorialStream/FileExplorerSidebar/FileWorkbenchViewer/diff-adapter/components.css/workbench.css）+ 新增 track1-polish.test.tsx + 任务卡 + 证据目录。既有测试零改动、tokens.css/daemon/shared/检查脚本零改动、STATE.json 未触碰。`git diff --check` 通过。未跟踪项仅新增测试与证据。
+
+### 独立复跑
+
+- typecheck exit 0；全量 Web 测试 **76 套 320 项，0 失败 0 跳过 0 todo**（含 Track 1 套件 5/5）。测试无 `.only`/`.skip`。
+- 先红后绿核验（静态法）：git diff 证明改前代码恰具测试所断言的缺陷属性（End 键写 680、页签用原始总量、异常态 (+0 -0)、toast top 锚定、repo flex-shrink:0），5 项断言在 HEAD 上必红；改后全绿。未重建 HEAD 动态复红，以差分构造性证明替代。
+- **独立浏览器探针**（本人副本 `review-polish-t1/probe-r1.mjs`，输出至本审核目录，不覆盖开发端证据）：隔离 Wave2 daemon + 一次性 Git 仓库 + Chromium，`errors: []`。F1 拒绝第二 hunk 后页签 `计划变更 (+3 -1)` 与工具栏同步、basis=review-excluding-rejected、tooltip 含排除数与原始 +4 -2；F2 正常子任务 `子任务变更 (+2 -0)` + 文件树总览随作用域、异常子任务 `(加载异常)` 零伪造；F3 toast 右下 bottom 64px，与 409 持久告警/工具栏/计划审阅脚零重叠；F4 明暗 1024 repo 截断 67px 带 title、h1 83px 可读、间距 12px；F5 明暗真实拖拽极限/End 键均夹紧 447px、1440 拉满 680 后缩窗 1024 重夹紧 447、溢出 0、关闭/最大化/还原此块全在视口、最大化→Esc→收起交互通过。
+- **回归**：B 探针原版复跑 B-01..B-11 全部保持（[输出](../evidence/review-polish-t1/) 存 .scratch/review-polish-t1/rerun-b-probe.json）；C-01 边界探针在 polish 构建上复跑通过（polish-boundary-result.json，双主题 × 8 宽度 0 溢出）；生产 bundle 零 ui-preview/KitchenSinkPreview 命中。
+- 截图逐帧视觉核验（analyze_image）：409 toast 右下且告警完整、1024 顶栏优雅截断与间距、拖拽极限右栏完整在屏。所见帧无裁切/重叠/误染色。
+
+### 审核过程事故与恢复（披露）
+
+- 本人首轮复跑边界探针时误用 ui-3/boundary-r63.mjs 原输出路径，覆盖了 7 项已登记的 C 批 r2-* 证据。已从用户提交 HEAD 逐字节恢复（恢复前校验 HEAD blob 与登记指纹一致），恢复后全量证据指纹 0 差异；随后改用输出重定向副本 boundary-polish.mjs 复跑。登记证据完整性未受损，产品代码未触碰。
+
+### 非阻塞观察
+
+1. F2 异常态文件树总览计数徽标为 0（changedFiles 为空）——标签正确、计数诚实，可接受。
+2. toast max-width 380→360 为顺手微调，未见副作用。
+3. CSS 护栏常量（405=400+5、345=340+5，容器不含侧栏）与 JS computeMaxDiffPaneWidth 逐宽度一致，双重护栏成立。
+
+### 未测项与剩余风险
+
+- 轨道 2（F6/F7 视觉取舍）与轨道 3（F8–F13 原生 IME/200% 缩放/macOS 实键/真实引擎/用户仓库写回/Tauri）未触碰，沿 FOLLOWUPS 清单。
+- F1/F2/F3 的计划审阅、子任务异常载荷与 409 为路由模拟（已标注）；F4/F5 为真实隔离仓库 + 真实鼠标/键盘。
+- 系统输入法候选窗、macOS ⌘ 实键、浏览器原生 200% 缩放仍未独立实测（沿三批声明）。
+
+PASS POLISH-T1
+
+**放行记录**　2026-12-15T02:39:30Z · 用户原话「polish 通过」。轨道 1 打磨批（F1–F5）经独立审核通过后由用户明确放行。本批为队列外小批，不操作 ui-flow 状态机（STATE 保持 complete 冻结）；放行以本记录为准。工作树中 polish 增量（8 个产品文件 + track1-polish.test.tsx + 任务卡 + ui-polish-t1/review-polish-t1 证据 + REVIEW/FOLLOWUPS 文档更新）尚未提交，提交由用户执行，协议不自动提交。轨道 2（F6/F7）与轨道 3（F8–F13）仍开放。

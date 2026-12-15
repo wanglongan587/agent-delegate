@@ -1,0 +1,353 @@
+{
+  "meta": {
+    "timestamp": "2026-12-15T02:29:59.178Z",
+    "method": "isolated-wave2-daemon + disposable-git-repo + Chromium Playwright; real drag/keyboard/DOM rects; plan-review/subtask/409 route-simulated where marked"
+  },
+  "f1_planTotals": {
+    "before": {
+      "tabLabel": "计划变更 (+4 -2)",
+      "tabTitle": "计划总计变更 (+4 -2)（按当前审阅决定口径）",
+      "totalsText": "1 个改动文件+4-2",
+      "totalsBasis": "review"
+    },
+    "after": {
+      "tabLabel": "计划变更 (+3 -1)",
+      "tabTitle": "计划总计变更 (+3 -1)（已排除 1 处拒绝；原始总量 +4 -2）",
+      "totalsText": "1 个改动文件+3-1",
+      "totalsBasis": "review-excluding-rejected",
+      "totalsTitle": "当前审阅口径（已排除 1 处拒绝）；原始总量 +4 -2",
+      "reviewFootRect": {
+        "left": 980,
+        "right": 1440,
+        "top": 851,
+        "bottom": 900
+      },
+      "toastRects": [
+        {
+          "left": 1064,
+          "right": 1424,
+          "top": 738,
+          "bottom": 836
+        }
+      ]
+    },
+    "footOverlap": false
+  },
+  "f2_subtaskScope": {
+    "ok": {
+      "tabLabel": "子任务变更 (+2 -0)",
+      "tabTitle": "子任务「子任务模块A」变更 (+2 -0)",
+      "explorerOverview": "子任务变更1"
+    },
+    "error": {
+      "tabLabel": "子任务变更 (加载异常)",
+      "tabTitle": "子任务「子任务异常用例」变更（加载异常）",
+      "explorerOverview": "子任务变更0"
+    }
+  },
+  "f3_toastAvoidance": {
+    "alertRect": {
+      "left": 992,
+      "right": 1428,
+      "top": 161,
+      "bottom": 252
+    },
+    "barRect": {
+      "left": 980,
+      "right": 1440,
+      "top": 44,
+      "bottom": 151
+    },
+    "toastRects": [
+      {
+        "left": 1064,
+        "right": 1424,
+        "top": 738,
+        "bottom": 836
+      }
+    ],
+    "toastBottom": "64px",
+    "toastTop": "737.719px",
+    "alertOverlap": false,
+    "barOverlap": false
+  },
+  "f4_header1024": {
+    "dark": {
+      "crumbRect": {
+        "left": 284,
+        "right": 464,
+        "width": 180
+      },
+      "repoRect": {
+        "left": 284,
+        "right": 351,
+        "width": 67
+      },
+      "repoTitle": "boundary-polish-repo / main",
+      "h1Rect": {
+        "left": 377,
+        "right": 460,
+        "width": 83
+      },
+      "h1Title": "轨道一边界实测会话",
+      "diffBtnRect": {
+        "left": 476,
+        "right": 615,
+        "width": 139
+      },
+      "gapCrumbToDiffBtn": 12,
+      "gapH1ToDiffBtn": 16
+    },
+    "light": {
+      "crumbRect": {
+        "left": 284,
+        "right": 464,
+        "width": 180
+      },
+      "repoRect": {
+        "left": 284,
+        "right": 351,
+        "width": 67
+      },
+      "repoTitle": "boundary-polish-repo / main",
+      "h1Rect": {
+        "left": 377,
+        "right": 460,
+        "width": 83
+      },
+      "h1Title": "轨道一边界实测会话",
+      "diffBtnRect": {
+        "left": 476,
+        "right": 615,
+        "width": 139
+      },
+      "gapCrumbToDiffBtn": 12,
+      "gapH1ToDiffBtn": 16
+    }
+  },
+  "f5_dragLimit1024": {
+    "dark": {
+      "afterDrag1024": {
+        "viewport": 1024,
+        "paneWidth": 447,
+        "paneInlineWidth": "447px",
+        "paneRight": 1024,
+        "paneOverflowPx": 0,
+        "rootScrollOverflow": 0,
+        "centerWidth": 340,
+        "ariaValuemax": "447",
+        "ariaValuenow": "447",
+        "closeRect": {
+          "left": 988,
+          "right": 1016,
+          "width": 28
+        },
+        "maxRect": {
+          "left": 957,
+          "right": 985,
+          "width": 28
+        },
+        "revertHunkRect": {
+          "left": 911,
+          "right": 1004,
+          "width": 93
+        }
+      },
+      "afterEnd1024": {
+        "viewport": 1024,
+        "paneWidth": 447,
+        "paneInlineWidth": "447px",
+        "paneRight": 1024,
+        "paneOverflowPx": 0,
+        "rootScrollOverflow": 0,
+        "centerWidth": 340,
+        "ariaValuemax": "447",
+        "ariaValuenow": "447",
+        "closeRect": {
+          "left": 988,
+          "right": 1016,
+          "width": 28
+        },
+        "maxRect": {
+          "left": 957,
+          "right": 985,
+          "width": 28
+        },
+        "revertHunkRect": {
+          "left": 911,
+          "right": 1004,
+          "width": 93
+        }
+      },
+      "at1440Max": {
+        "viewport": 1440,
+        "paneWidth": 680,
+        "paneInlineWidth": "680px",
+        "paneRight": 1440,
+        "paneOverflowPx": 0,
+        "rootScrollOverflow": 0,
+        "centerWidth": 495,
+        "ariaValuemax": "680",
+        "ariaValuenow": "680",
+        "closeRect": {
+          "left": 1404,
+          "right": 1432,
+          "width": 28
+        },
+        "maxRect": {
+          "left": 1373,
+          "right": 1401,
+          "width": 28
+        },
+        "revertHunkRect": {
+          "left": 1327,
+          "right": 1420,
+          "width": 93
+        }
+      },
+      "afterShrinkTo1024": {
+        "viewport": 1024,
+        "paneWidth": 447,
+        "paneInlineWidth": "447px",
+        "paneRight": 1024,
+        "paneOverflowPx": 0,
+        "rootScrollOverflow": 0,
+        "centerWidth": 340,
+        "ariaValuemax": "447",
+        "ariaValuenow": "447",
+        "closeRect": {
+          "left": 988,
+          "right": 1016,
+          "width": 28
+        },
+        "maxRect": {
+          "left": 957,
+          "right": 985,
+          "width": 28
+        },
+        "revertHunkRect": {
+          "left": 911,
+          "right": 1004,
+          "width": 93
+        }
+      },
+      "interactions": {
+        "maximizedCount": 1,
+        "afterEscCount": 0,
+        "collapsedCount": 1
+      }
+    },
+    "light": {
+      "afterDrag1024": {
+        "viewport": 1024,
+        "paneWidth": 447,
+        "paneInlineWidth": "447px",
+        "paneRight": 1024,
+        "paneOverflowPx": 0,
+        "rootScrollOverflow": 0,
+        "centerWidth": 340,
+        "ariaValuemax": "447",
+        "ariaValuenow": "447",
+        "closeRect": {
+          "left": 988,
+          "right": 1016,
+          "width": 28
+        },
+        "maxRect": {
+          "left": 957,
+          "right": 985,
+          "width": 28
+        },
+        "revertHunkRect": {
+          "left": 911,
+          "right": 1004,
+          "width": 93
+        }
+      },
+      "afterEnd1024": {
+        "viewport": 1024,
+        "paneWidth": 447,
+        "paneInlineWidth": "447px",
+        "paneRight": 1024,
+        "paneOverflowPx": 0,
+        "rootScrollOverflow": 0,
+        "centerWidth": 340,
+        "ariaValuemax": "447",
+        "ariaValuenow": "447",
+        "closeRect": {
+          "left": 988,
+          "right": 1016,
+          "width": 28
+        },
+        "maxRect": {
+          "left": 957,
+          "right": 985,
+          "width": 28
+        },
+        "revertHunkRect": {
+          "left": 911,
+          "right": 1004,
+          "width": 93
+        }
+      },
+      "at1440Max": {
+        "viewport": 1440,
+        "paneWidth": 680,
+        "paneInlineWidth": "680px",
+        "paneRight": 1440,
+        "paneOverflowPx": 0,
+        "rootScrollOverflow": 0,
+        "centerWidth": 495,
+        "ariaValuemax": "680",
+        "ariaValuenow": "680",
+        "closeRect": {
+          "left": 1404,
+          "right": 1432,
+          "width": 28
+        },
+        "maxRect": {
+          "left": 1373,
+          "right": 1401,
+          "width": 28
+        },
+        "revertHunkRect": {
+          "left": 1327,
+          "right": 1420,
+          "width": 93
+        }
+      },
+      "afterShrinkTo1024": {
+        "viewport": 1024,
+        "paneWidth": 447,
+        "paneInlineWidth": "447px",
+        "paneRight": 1024,
+        "paneOverflowPx": 0,
+        "rootScrollOverflow": 0,
+        "centerWidth": 340,
+        "ariaValuemax": "447",
+        "ariaValuenow": "447",
+        "closeRect": {
+          "left": 988,
+          "right": 1016,
+          "width": 28
+        },
+        "maxRect": {
+          "left": 957,
+          "right": 985,
+          "width": 28
+        },
+        "revertHunkRect": {
+          "left": 911,
+          "right": 1004,
+          "width": 93
+        }
+      },
+      "interactions": {
+        "maximizedCount": 1,
+        "afterEscCount": 0,
+        "collapsedCount": 1
+      }
+    }
+  },
+  "errors": []
+}
