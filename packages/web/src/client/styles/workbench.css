@@ -2058,6 +2058,16 @@ button.turn-thinking-header:hover {
   flex-shrink: 0;
 }
 
+.ui-btn.composer-stop-cta {
+  border-color: var(--border-subtle-emphasis);
+  background-color: var(--bg-canvas);
+}
+
+.ui-btn.composer-stop-cta:hover:not(:disabled) {
+  background-color: var(--bg-intent-hover);
+  border-color: var(--border-subtle-emphasis);
+}
+
 .composer-run-actions-btn {
   height: 28px;
   padding: 0 8px;
@@ -2328,7 +2338,7 @@ button.turn-thinking-header:hover {
   justify-content: space-between;
   gap: 8px;
   padding: 8px 6px;
-  background: var(--bg-sidebar);
+  background: var(--diff-file-head-bg);
   border-bottom: 1px solid var(--border-hairline);
 }
 
@@ -2384,7 +2394,7 @@ button.turn-thinking-header:hover {
   justify-content: space-between;
   gap: 6px;
   padding: 4px 8px;
-  background: var(--bg-subtle);
+  background: var(--diff-hunk-bar-bg);
   border-bottom: 1px solid var(--border-hairline);
   font-family: var(--font-mono);
   font-size: var(--fs-code);

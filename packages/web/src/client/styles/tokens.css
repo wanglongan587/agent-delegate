@@ -70,6 +70,8 @@
   --semantic-success-border: rgba(63, 185, 80, 0.28);
   --diff-add-bg: rgba(63, 185, 80, 0.12);
   --diff-del-bg: rgba(229, 83, 75, 0.12);
+  --diff-file-head-bg: var(--bg-sidebar);
+  --diff-hunk-bar-bg: var(--bg-surface);
 
   /* 6. Crisp Physical Feedback & Overlay-Only Subtle Shadow */
   --duration-fast: 120ms;
@@ -216,6 +218,8 @@
   --semantic-success-border: rgba(34, 134, 58, 0.24);
   --diff-add-bg: rgba(34, 134, 58, 0.10);
   --diff-del-bg: rgba(203, 36, 49, 0.09);
+  --diff-file-head-bg: #ECEEF2;
+  --diff-hunk-bar-bg: #F3F4F6;
 
   /* 6. Overlay-Only Subtle Light Shadow */
   --shadow-overlay: 0 6px 20px rgba(0, 0, 0, 0.08);
@@ -264,6 +268,8 @@
     --semantic-success-border: rgba(34, 134, 58, 0.24);
     --diff-add-bg: rgba(34, 134, 58, 0.10);
     --diff-del-bg: rgba(203, 36, 49, 0.09);
+    --diff-file-head-bg: #ECEEF2;
+    --diff-hunk-bar-bg: #F3F4F6;
     --shadow-overlay: 0 6px 20px rgba(0, 0, 0, 0.08);
     --tok-kw: #6D28D9;
     --tok-str: #186A2B;

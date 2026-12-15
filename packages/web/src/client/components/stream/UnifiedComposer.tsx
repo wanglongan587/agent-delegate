@@ -1136,8 +1136,8 @@ export function UnifiedComposer({
   const primaryCta = hasActiveRun ? (
     <Button
       size="sm"
-      variant="primary"
-      className="composer-primary-cta"
+      variant="secondary"
+      className="composer-primary-cta composer-stop-cta"
       loading={aborting}
       title={stopButtonTitle}
       onClick={handleStopButtonClick}
