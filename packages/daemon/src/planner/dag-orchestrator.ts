@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  ADAPTER_IDS,
   type AdapterId,
   type CanonicalAgentEvent,
   CanonicalAgentEventSchema,
@@ -240,10 +241,37 @@ export function buildPlannerSessionId(
   return buildBoundedSessionId('pln', parts);
 }
 
-export function buildDirectSpecialistSessionId(channelId: string, agentId: string): SafeSessionId {
+export function buildDirectSpecialistSessionId(
+  channelId: string,
+  agentId: string,
+  adapterOverride?: AdapterId | null,
+): SafeSessionId {
   const validChannelId = EntityIdSchema.parse(channelId);
   const validAgentId = EntityIdSchema.parse(agentId);
-  return buildBoundedSessionId('dir', [validChannelId, validAgentId]);
+  const parts = adapterOverride == null
+    ? [validChannelId, validAgentId]
+    : [validChannelId, validAgentId, adapterOverride];
+  return buildBoundedSessionId('dir', parts);
+}
+
+/**
+ * Every session id a channel/agent pair can own: the roster-bound session plus one per
+ * per-channel engine override, because overriding the engine must never resume a native
+ * session that belongs to another CLI.
+ */
+export function buildChannelSessionIds(
+  channelId: string,
+  agentId: string,
+): readonly SafeSessionId[] {
+  const ids = new Set<SafeSessionId>([
+    buildPlannerSessionId(channelId, agentId),
+    buildDirectSpecialistSessionId(channelId, agentId),
+  ]);
+  for (const adapterId of ADAPTER_IDS) {
+    ids.add(buildPlannerSessionId(channelId, agentId, adapterId));
+    ids.add(buildDirectSpecialistSessionId(channelId, agentId, adapterId));
+  }
+  return [...ids];
 }
 
 export function buildSubtaskSessionId(subtask: Pick<Subtask, 'planId' | 'id' | 'assigneeRosterId' | 'ephemeralSpec'>): SafeSessionId {
@@ -2189,10 +2217,18 @@ export class DagOrchestrator {
     if (workspace === null) {
       return;
     }
-    const agent = this.rosterAgentsRepo.findById(input.req.agent.id);
-    if (agent === null || !agent.enabled) {
+    const rosterAgent = this.rosterAgentsRepo.findById(input.req.agent.id);
+    if (rosterAgent === null || !rosterAgent.enabled) {
       return;
     }
+    // The per-channel engine override is an explicit user decision for this thread and outranks
+    // the roster binding. Model/effort are engine-specific, so they defer to the override's
+    // own defaults (channel session overrides) instead of leaking across CLIs.
+    const adapterOverride = rawChannel.sessionAdapterOverride;
+    const agent: RosterAgent =
+      adapterOverride == null || adapterOverride === rosterAgent.adapterId
+        ? rosterAgent
+        : { ...rosterAgent, adapterId: adapterOverride, model: null, reasoningEffort: null };
 
     const effectiveModel =
       input.req.modelOverride ?? rawChannel.sessionModelOverride ?? agent.model ?? undefined;
@@ -2283,9 +2319,15 @@ export class DagOrchestrator {
       }
     }
 
-    const sessionId = buildDirectSpecialistSessionId(rawChannel.id, agent.id);
-    const existingSession = this.roomAgentSessionsRepo.find(rawChannel.id, agent.id);
+    const sessionId = buildDirectSpecialistSessionId(rawChannel.id, agent.id, adapterOverride);
+    const storedSession = this.roomAgentSessionsRepo.find(rawChannel.id, agent.id);
     const defaultSandboxPath = resolveSandboxDir(this.statePaths, sessionId);
+    // Switching engines starts a distinct native session while retaining AD's own transcript.
+    // A stored session for another adapter must never be resumed into the newly selected CLI.
+    const existingSession =
+      adapterOverride != null && storedSession?.sandboxPath !== defaultSandboxPath
+        ? null
+        : storedSession;
     const knownSandboxPath = existingSession?.sandboxPath ?? defaultSandboxPath;
     const consumePendingForkMarker = (sandboxDir: string): { nativeSessionId?: string } | null => {
       try {
@@ -3946,10 +3988,7 @@ export class DagOrchestrator {
       }
     }
     for (const agentId of agentIds) {
-      for (const sessionId of [
-        buildPlannerSessionId(channelId, agentId),
-        buildDirectSpecialistSessionId(channelId, agentId),
-      ]) {
+      for (const sessionId of buildChannelSessionIds(channelId, agentId)) {
         await this.driverRunService.disposeSession(sessionId);
         try {
           await this.mounter.disposeSandbox(sessionId);

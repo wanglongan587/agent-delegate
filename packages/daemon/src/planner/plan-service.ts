@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import {
+  type AdapterId,
   ApprovePlanRequestSchema,
   type ApprovePlanResponse,
   ApprovePlanResponseSchema,
@@ -2144,6 +2145,10 @@ export class PlanService {
     const explicitRoleId =
       input.roleId !== undefined && input.roleId !== null ? input.roleId : null;
     const targetRoleId = explicitRoleId ?? input.channel.defaultRoleId;
+    // The per-channel engine override decides which runtime actually serves this thread, so
+    // Planner-capability routing must judge that engine instead of the roster binding.
+    const effectiveAdapterId = (agent: { readonly adapterId: AdapterId }): AdapterId =>
+      input.channel.sessionAdapterOverride ?? agent.adapterId;
 
     if (targetRoleId !== null) {
       const targetAgent = this.rosterAgentsRepo.findById(targetRoleId);
@@ -2151,7 +2156,10 @@ export class PlanService {
         return false;
       }
 
-      if (!targetAgent.canDelegate || !this.orchestrator.isPlannerCompatibleAdapter(targetAgent.adapterId)) {
+      if (
+        !targetAgent.canDelegate ||
+        !this.orchestrator.isPlannerCompatibleAdapter(effectiveAdapterId(targetAgent))
+      ) {
         this.orchestrator.enqueueDirectSpecialistTurn({
           channel: input.channel,
           agent: targetAgent,
@@ -2190,7 +2198,10 @@ export class PlanService {
     if (plannerAgent === null || !plannerAgent.enabled) {
       return false;
     }
-    if (!plannerAgent.canDelegate || !this.orchestrator.isPlannerCompatibleAdapter(plannerAgent.adapterId)) {
+    if (
+      !plannerAgent.canDelegate ||
+      !this.orchestrator.isPlannerCompatibleAdapter(effectiveAdapterId(plannerAgent))
+    ) {
       this.orchestrator.enqueueDirectSpecialistTurn({
         channel: input.channel,
         agent: plannerAgent,

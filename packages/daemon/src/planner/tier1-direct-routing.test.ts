@@ -618,6 +618,216 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
     }
   });
 
+  it('Per-channel engine override outranks a planner-incompatible roster binding for both planner and direct specialist turns', async () => {
+    const root = createTempDir('m2-engine-override-');
+    const repoPath = createGitRepo(root);
+    const { paths, daemonToken } = initializeStateRoot(root);
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
+    const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
+    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+    const registry = new DriverRegistry();
+
+    const claudeDriver = makeScriptedDriver('claude-code', (ctrl) => {
+      ctrl.finish({
+        status: 'completed',
+        text: 'claude reply',
+        nativeSessionId: `claude_nat_${ctrl.req.runId}`,
+      });
+    });
+    const piDriver = makeScriptedDriver('pi', (ctrl) => {
+      ctrl.finish({ status: 'completed', text: 'pi reply', nativeSessionId: `pi_nat_${ctrl.req.runId}` });
+    });
+    registry.register(claudeDriver.driver);
+    registry.register(piDriver.driver);
+
+    const worktreeManager = new WorktreeManager({ statePaths: paths });
+    const runs = new DriverRunService({
+      registry,
+      mounter,
+      permissionBroker: broker,
+      mcpServer,
+      eventBus,
+      getBaseUrl: () => '',
+      daemonToken,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      processRunsRepo: store.repos.processRuns,
+      statePaths: paths,
+      env: process.env,
+      userHomeDir: root,
+    });
+
+    const orchestrator = new DagOrchestrator({
+      store,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      channelsRepo: store.repos.channels,
+      messagesRepo: store.repos.messages,
+      roomAgentSessionsRepo: store.repos.roomAgentSessions,
+      executionPlansRepo: store.repos.executionPlans,
+      subtasksRepo: store.repos.subtasks,
+      subtaskRunsRepo: store.repos.subtaskRuns,
+      processRunsRepo: store.repos.processRuns,
+      eventBus,
+      driverRunService: runs,
+      mounter,
+      worktreeManager,
+      statePaths: paths,
+      wakeupDebounceMs: 10,
+      isStoreOpen: () => store.isOpen,
+    });
+
+    const planService = new PlanService({
+      store,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      channelsRepo: store.repos.channels,
+      messagesRepo: store.repos.messages,
+      executionPlansRepo: store.repos.executionPlans,
+      subtasksRepo: store.repos.subtasks,
+      subtaskRunsRepo: store.repos.subtaskRuns,
+      eventBus,
+      worktreeManager,
+      orchestrator,
+    });
+
+    try {
+      const ws = store.repos.workspaces.create({
+        id: 'ws_override',
+        name: 'Override WS',
+        repoPath,
+        defaultBranch: 'main',
+      });
+      // Pi cannot host the Planner role (no MCP transport), so this roster binding is the
+      // exact shape that used to force every planner channel into a Pi direct run.
+      const piPlanner = store.repos.rosterAgents.create({
+        id: 'ag_pi_planner',
+        displayName: 'Main Planner',
+        adapterId: 'pi',
+        canDelegate: true,
+        model: 'group/dynamic',
+        reasoningEffort: 'medium',
+      });
+      const piSpecialist = store.repos.rosterAgents.create({
+        id: 'ag_pi_specialist',
+        displayName: 'Pi Specialist',
+        adapterId: 'pi',
+        canDelegate: false,
+        model: 'magpie/auto/qwen4-max',
+      });
+
+      // 1) Planner channel: roster planner is Pi but the user selected Claude Code for this channel.
+      const plannerCh = store.repos.channels.create({
+        id: 'ch_override_planner',
+        workspaceId: ws.id,
+        type: 'planner',
+        title: 'Override planner thread',
+        plannerAgentId: piPlanner.id,
+        defaultRoleId: null,
+        isolationMode: 'local',
+        sessionAdapterOverride: 'claude-code',
+        sessionModelOverride: 'claude-sonnet-4-5',
+        sessionEffortOverride: 'high',
+      }) as PlannerChannel;
+
+      const plannerMsg = store.repos.messages.create({
+        channelId: plannerCh.id,
+        senderType: 'user',
+        senderAgentId: null,
+        content: 'Summarize the repository architecture and how it runs.',
+      });
+
+      assert.equal(
+        await planService.handlePlannerMessage({
+          channel: plannerCh,
+          message: plannerMsg,
+          triggerTurnLoop: true,
+        }),
+        true,
+      );
+      await waitUntil(() => claudeDriver.started.length === 1);
+      await planService.whenIdle();
+      await orchestrator.whenIdle();
+
+      assert.equal(
+        piDriver.started.length,
+        0,
+        'Pi must not run once the channel engine override selects Claude Code',
+      );
+      assert.equal(claudeDriver.started[0]?.model, 'claude-sonnet-4-5');
+      assert.equal(
+        claudeDriver.started[0]?.sessionId,
+        buildPlannerSessionId(plannerCh.id, piPlanner.id, 'claude-code'),
+      );
+      assert.equal(
+        store.repos.executionPlans.listByChannel(plannerCh.id).length,
+        0,
+        'A planner-compatible override keeps the Planner path instead of degrading to a direct run',
+      );
+
+      // 2) Direct specialist channel: same override, non-delegating Pi specialist.
+      const specialistCh = store.repos.channels.create({
+        id: 'ch_override_specialist',
+        workspaceId: ws.id,
+        type: 'planner',
+        title: 'Override specialist thread',
+        plannerAgentId: null,
+        defaultRoleId: piSpecialist.id,
+        isolationMode: 'local',
+        sessionAdapterOverride: 'claude-code',
+        sessionModelOverride: 'claude-sonnet-4-5',
+      }) as PlannerChannel;
+
+      const specialistMsg = store.repos.messages.create({
+        channelId: specialistCh.id,
+        senderType: 'user',
+        senderAgentId: null,
+        content: 'Inspect src/app.ts directly.',
+      });
+
+      assert.equal(
+        await planService.handlePlannerMessage({
+          channel: specialistCh,
+          message: specialistMsg,
+          triggerTurnLoop: true,
+        }),
+        true,
+      );
+      await waitUntil(() => claudeDriver.started.length === 2);
+      await planService.whenIdle();
+      await orchestrator.whenIdle();
+
+      assert.equal(piDriver.started.length, 0);
+      assert.equal(claudeDriver.started[1]?.model, 'claude-sonnet-4-5');
+      // A different engine must never resume (or overwrite) the Pi native session.
+      assert.notEqual(
+        claudeDriver.started[1]?.sessionId,
+        buildDirectSpecialistSessionId(specialistCh.id, piSpecialist.id),
+      );
+      assert.match(String(claudeDriver.started[1]?.sessionId), /claude-code/);
+
+      const specialistMessages = store.repos.messages.listByChannel(specialistCh.id);
+      assert.equal(
+        specialistMessages.some((m) => m.content.includes('(pi) failed')),
+        false,
+      );
+      assert.equal(specialistMessages.at(-1)?.metadata.adapterId, 'claude-code');
+    } finally {
+      planService.abortAll();
+      await planService.whenIdle();
+      await runs.disposeAll();
+      mcpServer.close();
+      broker.disposeAll();
+      await eventBus.close();
+      store.close();
+    }
+  });
+
   it('Tier-1 delegate_subtask (local & folder): enforces SandboxMounter allowPaths, returns empty diff cleanly, and auto-transitions to merged after planner summary', async () => {
     const root = createTempDir('m2-t1-local-');
     const folderPath = path.join(root, 'plain-docs');
