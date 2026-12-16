@@ -1,0 +1,15 @@
+Doctor summary: {"claude-code":{"installed":true,"version":"2.1.337 (Claude Code)","authStatus":"authenticated","credentialSource":"cli:oauth_token"},"codex":{"installed":true,"version":"0.174.0","authStatus":"authenticated","credentialSource":"~/.codex/auth.json"},"opencode":{"installed":true,"version":"1.19.6","authStatus":"unknown","credentialSource":null},"pi":{"installed":true,"version":"1.10.0","authStatus":"authenticated","credentialSource":"C:\\Users\\wanglongan\\.pi\\agent"}}
+
+=== F11 Real UI E2E for claude-code ===
+claude-code Step 1: {"ok":true,"durationMs":5903,"replySnippet":"F11_STEP1_OK"}
+claude-code Step 2: {"stopStillVisibleWhenQueued":true,"stopModalVisible":true,"stopModalMentionsQueue":true,"cancelKeptZeroAborts":true,"abortStatus":200,"abortBody":{"channelId":"ch_11167fd7-05e8-42b6-87d6-3a54f927bf8f","abortedRunIds":["d0c9596c-8514-4aca-a0b8-5e8d1e2d38fe"],"clearedQueueCount":1,"status":"aborted"}}
+claude-code Step 3: {"steerHttpStatus":200,"steerMode":"native","steerBody":{"channelId":"ch_11167fd7-05e8-42b6-87d6-3a54f927bf8f","runId":"64d61495-42ca-41c7-bdad-dc1e3a3fe9b4","adapterId":"claude-code","mode":"native","newRunId":null}}
+claude-code Step 4: {"permCardAppeared":true,"permCardSnippet":"需要权限审批：Bash命令执行实际请求Execute Bash: node -e \"console.log(123456)\"请求方未提供（工作区默认：严格模式（写入与命令需确认））node -e \"console.log(123456)\"授权后果：「仅允许本次」只批准当前这一项请求；「本会话允许」在本会话内可复用与本次授权范围匹配的请求，其他文件或操作仍可能需要确认，且不扩大子任务允许路径。拒绝仅允许本次本会话允许","resolveHttpStatus":200,"resolveBody":{"requestId":"perm_e99bf4361d206e35df6f31f4","decision":"allow_once","status":"approved"},"completedWithinDeadline":true,"finalReplySnippet":"Output: `123456`","containsExpectedOutput":true}
+
+=== F11 Real UI E2E for codex ===
+codex Step 1: {"ok":true,"durationMs":17357,"replySnippet":"F11_STEP1_OK"}
+codex Step 2: {"stopStillVisibleWhenQueued":true,"stopModalVisible":true,"stopModalMentionsQueue":true,"cancelKeptZeroAborts":true,"abortStatus":200,"abortBody":{"channelId":"ch_83aaf6cf-9b25-4e28-acba-4836b781a1e6","abortedRunIds":["411c7ccd-3de8-4b37-83b1-6aa661a00087"],"clearedQueueCount":1,"status":"aborted"}}
+codex Step 3: {"steerHttpStatus":200,"steerMode":"native","steerBody":{"channelId":"ch_83aaf6cf-9b25-4e28-acba-4836b781a1e6","runId":"9b2e032c-7d8d-4a36-ba4a-492c75e48e15","adapterId":"codex","mode":"native","newRunId":null}}
+codex Step 4: {"permCardAppeared":true,"permCardSnippet":"需要权限审批：commandExecution命令执行真实codex实际请求Execute commandExecution: \"C:\\\\Users\\\\wanglongan\\\\AppData\\\\Local\\\\Microsoft\\\\WindowsApps\\\\pwsh.exe\" -Command 'node -e \"console.log(123456)\"'请求方真实codex · 严格模式（写入与命令需确认）\"C:\\\\Users\\\\wan","resolveHttpStatus":200,"resolveBody":{"requestId":"perm_24100fbd68083718a32d3b44","decision":"allow_once","status":"approved"},"completedWithinDeadline":true,"finalReplySnippet":"I’ll run the command and return its output.123456","containsExpectedOutput":true}
+F11 UI REAL-ENGINE PROBE PASSED (0 errors).
+EXIT=0

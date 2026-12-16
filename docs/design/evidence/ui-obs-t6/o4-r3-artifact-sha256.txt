@@ -1,0 +1,9 @@
+8e96ce9cd07b22c4a3b6b8d2d25e081f21072e317bcf8308262136e51aa5ceba *docs/design/evidence/ui-obs-t6/r3-prebinding/f11-claude-code-01-stop-queue-confirm.png
+51dfdb249b90cee195b75aa945a6c5ea26e66614b6b50d782c605f997cb45dea *docs/design/evidence/ui-obs-t6/r3-prebinding/f11-claude-code-02-after-steer.png
+e142fbedf096fac8cbfe0e2e25150cff41624b21ec4078bfa046b7b1186b12bb *docs/design/evidence/ui-obs-t6/r3-prebinding/f11-claude-code-03-real-permission-card.png
+6e3dfd504c61714217b7ceed73d326b2a3192c397b4b08338e8f95aea28c81d8 *docs/design/evidence/ui-obs-t6/r3-prebinding/f11-codex-01-stop-queue-confirm.png
+37c0f990c5f175fc6ae41e02ff2677c778d09adc1ec5d03c56d024031ff3e2c9 *docs/design/evidence/ui-obs-t6/r3-prebinding/f11-codex-02-after-steer.png
+e9bd0484ff51d87e9aac349ed0156020c671aabd9724c301f0f739a1a513c4aa *docs/design/evidence/ui-obs-t6/r3-prebinding/f11-codex-03-real-permission-card.png
+c7df66d18042848bd4aea2f214f504e39ff6b589ddac52a2bbd75cda32e4be74 *docs/design/evidence/ui-obs-t6/r3-prebinding/f11-ui-real-engines-result.json
+ee2c7becdcf6cd519a7e7cde0cb2f9065dbe30f528cffa16765aa911208c8946 *docs/design/evidence/ui-obs-t6/r3-prebinding/o4-f11-ui-real-engines.log
+90ac80c14d8aa099238867227058d9b092cef596356ce71efc9ead087aefb18e *docs/design/evidence/ui-obs-t6/r3-prebinding/probe-f11-ui-real-engines.mjs

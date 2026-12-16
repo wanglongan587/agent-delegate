@@ -1,0 +1,134 @@
+{
+  "meta": {
+    "timestamp": "2026-12-16T03:35:57.242Z",
+    "method": "isolated-real-daemon + real-local-CLIs + disposable-demo-repo + real-chromium-ui (ZERO mocks)"
+  },
+  "doctor": {
+    "claude-code": {
+      "installed": true,
+      "version": "2.1.337 (Claude Code)",
+      "authStatus": "authenticated",
+      "credentialSource": "cli:oauth_token"
+    },
+    "codex": {
+      "installed": true,
+      "version": "0.174.0",
+      "authStatus": "authenticated",
+      "credentialSource": "~/.codex/auth.json"
+    },
+    "opencode": {
+      "installed": true,
+      "version": "1.19.6",
+      "authStatus": "unknown",
+      "credentialSource": null
+    },
+    "pi": {
+      "installed": true,
+      "version": "1.10.0",
+      "authStatus": "authenticated",
+      "credentialSource": "C:\\Users\\wanglongan\\.pi\\agent"
+    }
+  },
+  "engines": {
+    "opencode": {
+      "status": "SKIP_NO_CREDENTIALS",
+      "version": "1.19.6",
+      "authStatus": "unknown",
+      "detail": "Installed locally without configured credentials (opencode auth list = 0 credentials)."
+    },
+    "claude-code": {
+      "adapterId": "claude-code",
+      "version": "2.1.337 (Claude Code)",
+      "step1_sendAndStream": {
+        "ok": true,
+        "durationMs": 12279,
+        "replySnippet": "F11_STEP1_OK"
+      },
+      "step2_queueAndStopConfirm": {
+        "stopStillVisibleWhenQueued": true,
+        "stopModalVisible": true,
+        "stopModalMentionsQueue": true,
+        "cancelKeptZeroAborts": true,
+        "abortStatus": 200,
+        "abortBody": {
+          "channelId": "ch_9522af78-b0e9-4d24-834a-439397f40641",
+          "abortedRunIds": [
+            "a1da4591-3c2e-4e6e-8ca0-05646ba2b4ee"
+          ],
+          "clearedQueueCount": 1,
+          "status": "aborted"
+        }
+      },
+      "step3_steer": {
+        "steerHttpStatus": 200,
+        "steerMode": "native",
+        "steerBody": {
+          "channelId": "ch_9522af78-b0e9-4d24-834a-439397f40641",
+          "runId": "e1553432-fe19-4502-8fa9-7af55ff8304f",
+          "adapterId": "claude-code",
+          "mode": "native",
+          "newRunId": null
+        }
+      },
+      "step4_strictPermissionApproval": {
+        "permCardAppeared": false,
+        "permCardSnippet": "",
+        "resolveHttpStatus": 200,
+        "resolveBody": {
+          "requestId": "perm_00f6bd74f32e672724ad41b7",
+          "decision": "allow_once",
+          "status": "approved"
+        },
+        "finalReplySnippet": "## Part 1 — TypeScript: 90-Point Tutorial\n\n### A. The Type System (1–30)\n\n1. **Structural typing.** TypeScript compares types by shape rather than by declaration identity, so any object carrying the r",
+        "containsExpectedOutput": false
+      }
+    },
+    "codex": {
+      "adapterId": "codex",
+      "version": "0.174.0",
+      "step1_sendAndStream": {
+        "ok": true,
+        "durationMs": 14311,
+        "replySnippet": "F11_STEP1_OK"
+      },
+      "step2_queueAndStopConfirm": {
+        "stopStillVisibleWhenQueued": true,
+        "stopModalVisible": true,
+        "stopModalMentionsQueue": true,
+        "cancelKeptZeroAborts": true,
+        "abortStatus": 200,
+        "abortBody": {
+          "channelId": "ch_ca18b7aa-1c9a-4ddc-9336-c1abbdc5f80f",
+          "abortedRunIds": [
+            "b78a1501-3422-4a11-b363-7f72be768eef"
+          ],
+          "clearedQueueCount": 1,
+          "status": "aborted"
+        }
+      },
+      "step3_steer": {
+        "steerHttpStatus": 200,
+        "steerMode": "native",
+        "steerBody": {
+          "channelId": "ch_ca18b7aa-1c9a-4ddc-9336-c1abbdc5f80f",
+          "runId": "678a0f20-e89e-48c9-9e1c-2c09c5cb9a53",
+          "adapterId": "codex",
+          "mode": "native",
+          "newRunId": null
+        }
+      },
+      "step4_strictPermissionApproval": {
+        "permCardAppeared": false,
+        "permCardSnippet": "",
+        "resolveHttpStatus": null,
+        "resolveBody": null,
+        "finalReplySnippet": "F11_STEP1_OK",
+        "containsExpectedOutput": false
+      }
+    }
+  },
+  "errors": [
+    "F11-claude-code Step 4: real permission card or resolve failed ({\"permCardAppeared\":false,\"permCardSnippet\":\"\",\"resolveHttpStatus\":200,\"resolveBody\":{\"requestId\":\"perm_00f6bd74f32e672724ad41b7\",\"decision\":\"allow_once\",\"status\":\"approved\"},\"finalReplySnippet\":\"## Part 1 — TypeScript: 90-Point Tutorial\\n\\n### A. The Type System (1–30)\\n\\n1. **Structural typing.** TypeScript compares types by shape rather than by declaration identity, so any object carrying the r\",\"containsExpectedOutput\":false})",
+    "F11-codex Step 4: real permission card or resolve failed ({\"permCardAppeared\":false,\"permCardSnippet\":\"\",\"resolveHttpStatus\":null,\"resolveBody\":null,\"finalReplySnippet\":\"F11_STEP1_OK\",\"containsExpectedOutput\":false})"
+  ]
+}

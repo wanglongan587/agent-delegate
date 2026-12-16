@@ -1,0 +1,6 @@
+CASE A (late card at 66s): {"failed":false,"report":{"permCardAppeared":true,"permCardSnippet":"需要权限审批：Bash\n实际请求 Execute Bash: node -e \"console.log(123456)\"\n请求方 严格模式\n授权后果：「仅允许本次」只批准当前这一项请求。","resolveHttpStatus":200,"resolveBody":{"requestId":"perm_o4_fixture","decision":"allow_once","status":"approved"},"completedWithinDeadline":true,"finalReplySnippet":"The command printed exactly: 123456","containsExpectedOutput":true},"clicks":[1797394213786],"timing":{"step4StartedAt":1797394140025,"stopShownAt":1797394142681,"cardCreatedAt":1797394207766,"resolveCompletedAt":1797394216740,"stopRemoved":true,"requests":55}}
+CASE B (tool-free, no permission): {"failed":true,"report":{"permCardAppeared":false,"permCardSnippet":"","resolveHttpStatus":null,"resolveBody":null,"completedWithinDeadline":true,"finalReplySnippet":"The command printed exactly: 123456","containsExpectedOutput":true},"clicks":[],"timing":{"step4StartedAt":1797394220198,"stopShownAt":1797394220226,"cardCreatedAt":null,"resolveCompletedAt":null,"stopRemoved":true,"requests":10}}
+O4 STEP4 WAIT HARNESS PASSED (2 deterministic cases)
+{
+  "subject": "probe-f11-ui-real-engines.mjs"
+}

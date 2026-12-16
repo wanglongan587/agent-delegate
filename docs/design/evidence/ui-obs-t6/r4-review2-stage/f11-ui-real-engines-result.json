@@ -1,0 +1,155 @@
+{
+  "meta": {
+    "timestamp": "2026-12-16T07:37:37.100Z",
+    "method": "isolated-real-daemon + real-local-CLIs + disposable-demo-repo + real-chromium-ui (ZERO mocks)"
+  },
+  "doctor": {
+    "claude-code": {
+      "installed": true,
+      "version": "2.1.337 (Claude Code)",
+      "authStatus": "authenticated",
+      "credentialSource": "cli:oauth_token"
+    },
+    "codex": {
+      "installed": true,
+      "version": "0.174.0",
+      "authStatus": "authenticated",
+      "credentialSource": "~/.codex/auth.json"
+    },
+    "opencode": {
+      "installed": true,
+      "version": "1.19.6",
+      "authStatus": "unknown",
+      "credentialSource": null
+    },
+    "pi": {
+      "installed": true,
+      "version": "1.10.0",
+      "authStatus": "authenticated",
+      "credentialSource": "C:\\Users\\wanglongan\\.pi\\agent"
+    }
+  },
+  "engines": {
+    "opencode": {
+      "status": "SKIP_NO_CREDENTIALS",
+      "version": "1.19.6",
+      "authStatus": "unknown",
+      "detail": "Installed locally without configured credentials (opencode auth list = 0 credentials)."
+    },
+    "claude-code": {
+      "adapterId": "claude-code",
+      "version": "2.1.337 (Claude Code)",
+      "step1_sendAndStream": {
+        "ok": true,
+        "durationMs": 5827,
+        "replySnippet": "F11_STEP1_OK"
+      },
+      "step2_queueAndStopConfirm": {
+        "stopStillVisibleWhenQueued": true,
+        "stopModalVisible": true,
+        "stopModalMentionsQueue": true,
+        "cancelKeptZeroAborts": true,
+        "abortStatus": 200,
+        "abortBody": {
+          "channelId": "ch_882a3f37-8eb1-448d-82fd-663c8d612708",
+          "abortedRunIds": [
+            "064df625-540f-408c-9aac-eb9d5bc340f4"
+          ],
+          "clearedQueueCount": 1,
+          "status": "aborted"
+        }
+      },
+      "step3_steer": {
+        "steerHttpStatus": 200,
+        "steerMode": "native",
+        "steerBody": {
+          "channelId": "ch_882a3f37-8eb1-448d-82fd-663c8d612708",
+          "runId": "ff0b5bcb-b133-4f3b-9e8d-74d8089b45c6",
+          "adapterId": "claude-code",
+          "mode": "native",
+          "newRunId": null
+        },
+        "completedWithinDeadline": true
+      },
+      "step4_strictPermissionApproval": {
+        "permCardAppeared": true,
+        "permCardSnippet": "需要权限审批：Bash命令执行真实claude-code实际请求Execute Bash: node -e \"console.log(123456)\"请求方真实claude-code · 严格模式（写入与命令需确认）node -e \"console.log(123456)\"授权后果：「仅允许本次」只批准当前这一项请求；「本会话允许」在本会话内可复用与本次授权范围匹配的请求，其他文件或操作仍可能需要确认，且不扩大子任务允许路径。拒绝仅允许",
+        "boundPermissionId": "perm_08836cfad66f547bca73b8ee",
+        "boundRunId": "54ef1e5b-319d-4c0c-bcaa-7f8a1eb74a22",
+        "boundCardRequestId": "perm_08836cfad66f547bca73b8ee",
+        "cardRequestMatch": true,
+        "approvalCount": 1,
+        "resolveHttpStatus": 200,
+        "resolveBody": {
+          "requestId": "perm_08836cfad66f547bca73b8ee",
+          "decision": "allow_once",
+          "status": "approved"
+        },
+        "resolveBoundOk": true,
+        "runAttributionOk": true,
+        "completedWithinDeadline": true,
+        "finalReplySnippet": "Output: `123456`",
+        "containsExpectedOutput": true,
+        "bindingFailure": null
+      }
+    },
+    "codex": {
+      "adapterId": "codex",
+      "version": "0.174.0",
+      "step1_sendAndStream": {
+        "ok": true,
+        "durationMs": 19967,
+        "replySnippet": "F11_STEP1_OK"
+      },
+      "step2_queueAndStopConfirm": {
+        "stopStillVisibleWhenQueued": true,
+        "stopModalVisible": true,
+        "stopModalMentionsQueue": true,
+        "cancelKeptZeroAborts": true,
+        "abortStatus": 200,
+        "abortBody": {
+          "channelId": "ch_2d35f1ec-a94b-476f-bc3f-4fbe25809944",
+          "abortedRunIds": [
+            "a5f5c2ce-886b-4153-b060-30effea9c995"
+          ],
+          "clearedQueueCount": 1,
+          "status": "aborted"
+        }
+      },
+      "step3_steer": {
+        "steerHttpStatus": 200,
+        "steerMode": "native",
+        "steerBody": {
+          "channelId": "ch_2d35f1ec-a94b-476f-bc3f-4fbe25809944",
+          "runId": "850fe25a-ab87-482c-a82e-e4d421d971f7",
+          "adapterId": "codex",
+          "mode": "native",
+          "newRunId": null
+        },
+        "completedWithinDeadline": true
+      },
+      "step4_strictPermissionApproval": {
+        "permCardAppeared": true,
+        "permCardSnippet": "需要权限审批：commandExecution命令执行真实codex实际请求Execute commandExecution: \"C:\\\\Users\\\\wanglongan\\\\AppData\\\\Local\\\\Microsoft\\\\WindowsApps\\\\pwsh.exe\" -Command 'node -e \"console.log(123456)\"'请求方真实codex · 严格模式（写入与命令需确认）\"C:\\\\Users\\\\wan",
+        "boundPermissionId": "perm_c9406f7b688a39aadc55688f",
+        "boundRunId": "a7113cb9-5ed7-46b8-98a8-45136a36db62",
+        "boundCardRequestId": "perm_c9406f7b688a39aadc55688f",
+        "cardRequestMatch": true,
+        "approvalCount": 1,
+        "resolveHttpStatus": 200,
+        "resolveBody": {
+          "requestId": "perm_c9406f7b688a39aadc55688f",
+          "decision": "allow_once",
+          "status": "approved"
+        },
+        "resolveBoundOk": true,
+        "runAttributionOk": true,
+        "completedWithinDeadline": true,
+        "finalReplySnippet": "I’ll run the command and return its output.123456",
+        "containsExpectedOutput": true,
+        "bindingFailure": null
+      }
+    }
+  },
+  "errors": []
+}

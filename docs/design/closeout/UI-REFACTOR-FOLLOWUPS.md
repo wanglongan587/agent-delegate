@@ -60,6 +60,16 @@
 
 - **非阻塞观察（沿复核记录）**：F13 原生对话框默认落点显示本地路径与目录名（与轨道 3/4 相同，仅 Esc 取消零写入）；`f13-02` 模态时刻主窗口空白为已知 DWM 伪影；交付报告「busy 保护」措辞可更精确（入口检查既有 busy，原生对话框由 Tauri 模态阻断）。
 
+## 轨道 6 · O4 观察修复微批
+
+> **状态：已完成并通过第五轮独立复核（`PASS OBS-T6`），用户已于 2026-12-16 授权放行并提交（提交 `docs(design): record Track 6 O4 task, review, and evidence`）**。用户于 2026-12-16 指示「开一个 O4 小批」启动；产品源码零改动（仅探针修正版副本 + 确定性夹具 + 证据目录），旧 `ui-realenv-t3` 等六套历史证据未改动（SHA-256 前后一致）。任务卡见 [TRACK6-O4-TASK.md](TRACK6-O4-TASK.md)，交付报告见 [ui-obs-t6/REPORT.md](../evidence/ui-obs-t6/REPORT.md)。
+
+| # | 事项 | 处理结果 | 证据 |
+| --- | --- | --- | --- |
+| O4 | F11 首跑 step4 痕迹说明与同源探针幽灵选择器 | 根因核实：首跑 `permCardAppeared:false` 为主探针假阴性，非频道信任档位差异——① L398/L420 幻影选择器 `.inline-approval-card`（源码 0 命中，实际 `.perm-surface`）；② 仅换选择器后 `r1` 仍失败（resolve 200 却报 `permCardAppeared:false` 并读旧回复），再定位固定 65s/12s 提前退出竞态、第二循环点击不记账、旧 agent 消息误关联。经四轮独立复核 FAIL（`review-obs-t6` / `-r2` / `-r3` / `-r4`，历史保留）逐项补救：卡片与 pending requestId 精确绑定；resolve 按点击前 `resolveRequestLog.length` 阈值绑定 `requestSeq`，并把每次点击后登记的全部 resolve 请求与响应/失败逐一对账（responded/failed/unsettled；在途未响应 fail-closed，turn 空闲 5s 宽限 + 完成 600ms 沉降复核；结果含 `resolveRequestCount/resolveResponseCount/resolveUnsettledCount/resolveInvalidCount`）；Step 3/Step 4 改用各自全新 planner 频道强隔离（`step3FreshChannel/step4FreshChannel:true`，Step 3 另校验 `step3BoundRunId===steerResp.body.runId`）；Step 4 基线门禁（无 pending/无活动 WS run/composer 空闲/零历史；未就绪不发消息）+ WS `message.created`→首个非终态 `run.*`→权限 runId→最终回复 `metadata.runId` 正向链 + createdAt 有限性与先后校验；结果新增 `step4ChannelId/step3ChannelId/boundStep4UserMsgCreatedAt`。确定性夹具 10 案例 A–J（含 H 完成前延迟重复 500、I 非全新频道、J 在途重复未响应）旧版 `r1` 恰红、最终版 10/10 绿。第五版最终真实复跑（16:43–16:47）exit 0 / `errors: []`：`claude-code` 与 `codex` 各自 Step1–4 全过（全新频道、卡片真实、200 allow_once、最终回复含 `123456`、`resolveRequestCount=resolveResponseCount=1`、`resolveUnsettledCount=resolveInvalidCount=0`、全部绑定/归属/完成字段 true、`bindingFailure=null`）；`opencode` 仍 0 凭据 SKIP | `probe-f11-ui-real-engines.mjs`、`o4-probe.diff`、`o4-static-evidence.txt`、`o4-step4-wait.test.mjs`、`o4-harness-red-r1-r5.log`、`o4-harness-green-r5.log`、`r1/`…`r6-review4-stage/`、`o4-f11-ui-real-engines.log`、`f11-ui-real-engines-result.json`、`f11-claude-code-03-real-permission-card.png`、`f11-codex-03-real-permission-card.png`、`ui-obs-t6/REPORT.md` |
+
+- **未测项**：无（`opencode` 仍按既有约定 `SKIP_NO_CREDENTIALS`；`codex` 已在 16:43 后的最终实跑中通过并 `errors: []`）。四轮历史 FAIL 报告保留在 `review-obs-t6/`、`-r2/`、`-r3/`、`-r4/`；第五轮复核 `review-obs-t6-r5/` 结论 `PASS OBS-T6`，独立复跑旧版红 / 第五版 10 案例绿，并补测长期无响应与请求失败均 fail-closed。
+- **整体收尾（2026-12-16）**：O4 关闭后，UI 重构三批、轨道 1–6 的全部代码/文档开发任务已结束；产品源码相对 `a051677` 零改动，全部交付为探针副本、证据与台账文档并已提交推送。唯一未执行的验收项是 **F10 macOS `⌘` 实键走查**（`docs/design/evidence/ui-realenv-t3/f10-macos-checklist.md`）：受 Windows 本机无 Mac 设备限制，保留为用户侧硬件待验项，不伪造通过、不计为待开发代码。
 ## 处理约定
 
 - 轨道 1 若启动：按原惯例开小型 polish 批（任务卡 + 证据目录 + 先红后绿回归 + Codex 复核），不复用已 complete 的三批队列，不重 init。

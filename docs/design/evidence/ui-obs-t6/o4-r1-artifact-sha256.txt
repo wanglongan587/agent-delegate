@@ -1,0 +1,7 @@
+ab67b1f143719e3481e3c0050b9c35a42d85eb8cfa10b6624eee0cf275fab484 *docs/design/evidence/ui-obs-t6/r1/f11-claude-code-01-stop-queue-confirm.png
+803c5a7034ed3bfb2f428a07ea4c17f70b93b2f468a21bfb5ed4796dc63e4953 *docs/design/evidence/ui-obs-t6/r1/f11-claude-code-02-after-steer.png
+7c5a4e14ba6b767c705d367daf6052927ac7f7ccbd93714ca665cc903a9543bc *docs/design/evidence/ui-obs-t6/r1/f11-codex-01-stop-queue-confirm.png
+50a126c60493e4900cced37b896a474abf6b516723f1cc443979ad2b0e3c392d *docs/design/evidence/ui-obs-t6/r1/f11-codex-02-after-steer.png
+6d71fe54835ea50fab572431cb09b30f683ea0b342e07124330ae84223c7feaf *docs/design/evidence/ui-obs-t6/r1/f11-ui-real-engines-result.json
+591c32551fbdb92a19696e074035c6a9728cfdda60895ecbdc9ac996148f7117 *docs/design/evidence/ui-obs-t6/r1/o4-f11-ui-real-engines.log
+49f8340cf09a39c732f67d421657b09a743768595aa864b31574f4f09a28557f *docs/design/evidence/ui-obs-t6/r1/probe-f11-ui-real-engines.mjs

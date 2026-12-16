@@ -1,0 +1,724 @@
+--- docs/design/evidence/ui-realenv-t3/probe-f11-ui-real-engines.mjs	2026-12-15 16:11:00.514560700 +0800
++++ docs/design/evidence/ui-obs-t6/probe-f11-ui-real-engines.mjs	2026-12-16 16:39:46.184955400 +0800
+@@ -1,4 +1,7 @@
+ // Track 3 (F11) Real External Engine + Real Chromium UI End-to-End Interactive Probe
++// [O4 corrected copy] Copied from docs/design/evidence/ui-realenv-t3/probe-f11-ui-real-engines.mjs.
++// Changes vs original: output dir -> ui-obs-t6; phantom selector `.inline-approval-card` -> `.perm-surface`;
++// Step 4 records finalReplySnippet / containsExpectedOutput. Original evidence left untouched.
+ // Drives real local CLI engines (claude-code, codex; skips unauthenticated opencode honestly)
+ // through the real Web UI on an isolated daemon + disposable demo Git repo:
+ //   1. Send + real streaming completion
+@@ -13,7 +16,7 @@
+ import { pathToFileURL } from 'node:url';
+ 
+ const root = process.cwd();
+-const out = path.join(root, 'docs/design/evidence/ui-realenv-t3');
++const out = path.join(root, 'docs/design/evidence/ui-obs-t6');
+ fs.mkdirSync(out, { recursive: true });
+ 
+ const daemonMod = await import(pathToFileURL(path.join(root, 'packages/daemon/dist/index.js')));
+@@ -24,6 +27,7 @@
+ const playwright = (await import(pathToFileURL(pwPath))).default;
+ 
+ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
++const TERMINAL_RUN_STATUSES = new Set(['completed', 'failed', 'aborted', 'stopped', 'timed_out']);
+ 
+ function createTempRepo(parentDir, name) {
+   const dir = path.join(parentDir, name);
+@@ -163,6 +167,31 @@
+ 
+   // Track real /steer and /abort network responses
+   const networkEvents = [];
++  const resolveRequestLog = [];
++  const resolveRequestSeqByRequest = new WeakMap();
++  page.on('request', (req) => {
++    try {
++      const u = new URL(req.url());
++      if (req.method() === 'POST' && /^\/api\/permissions\/[^/]+\/resolve$/.test(u.pathname)) {
++        const seq = resolveRequestLog.length;
++        resolveRequestLog.push({ seq, path: u.pathname, at: Date.now(), responded: false, failed: false });
++        resolveRequestSeqByRequest.set(req, seq);
++      }
++    } catch {
++      // ignore malformed request URLs
++    }
++  });
++  page.on('requestfailed', (req) => {
++    try {
++      const seq = resolveRequestSeqByRequest.get(req);
++      if (seq !== undefined && resolveRequestLog[seq] !== undefined) {
++        resolveRequestLog[seq].failed = true;
++        resolveRequestLog[seq].failureText = req.failure()?.errorText ?? 'requestfailed';
++      }
++    } catch {
++      // ignore
++    }
++  });
+   page.on('response', async (res) => {
+     const url = res.url();
+     if (url.includes('/steer') || url.includes('/abort') || url.includes('/resolve')) {
+@@ -172,16 +201,36 @@
+       } catch {
+         // ignore
+       }
++      const requestSeq = resolveRequestSeqByRequest.get(res.request()) ?? null;
+       networkEvents.push({
+         t: Date.now(),
+         method: res.request().method(),
+         path: new URL(url).pathname,
+         status: res.status(),
+         body,
++        requestSeq,
+       });
++      if (requestSeq !== null && resolveRequestLog[requestSeq] !== undefined) {
++        resolveRequestLog[requestSeq].responded = true;
++      }
+     }
+   });
+ 
++  // Capture real WebSocket event envelopes (run.*, message.created, permission events).
++  // Used to positively attribute Step 4's permission run to this channel/time window.
++  const wsEvents = [];
++  page.on('websocket', (ws) => {
++    ws.on('framereceived', (frame) => {
++      try {
++        const raw = typeof frame.payload === 'string' ? frame.payload : frame.payload?.toString?.('utf8');
++        const parsed = JSON.parse(raw);
++        if (parsed && parsed.type === 'event' && parsed.event) wsEvents.push(parsed.event);
++      } catch {
++        // ignore non-JSON / non-event frames
++      }
++    });
++  });
++
+   for (const adapterId of ['claude-code', 'codex']) {
+     const info = adapters.find((a) => a.adapterId === adapterId);
+     if (!info || !info.installed || info.authStatus !== 'authenticated') {
+@@ -213,7 +262,7 @@
+       })
+     ).json.agent;
+ 
+-    const ch = (
++    let ch = (
+       await api('POST', `/api/workspaces/${ws.id}/channels`, {
+         type: 'planner',
+         title: `F11-${adapterId}-实测`,
+@@ -340,8 +389,28 @@
+ 
+     // -----------------------------------------------------------------------
+     // Step 3: Mid-run Real Steer (Ctrl+Enter -> real POST /steer)
++    // [O4 hardening] Run Step 3 in a brand-new planner channel: zero prior
++    // messages/runs/permissions, so no hidden old run can share its channel_id.
+     // -----------------------------------------------------------------------
++    const ch3Title = `F11-${adapterId}-插话`;
++    ch = (
++      await api('POST', `/api/workspaces/${ws.id}/channels`, {
++        type: 'planner',
++        title: ch3Title,
++        plannerAgentId: ag.id,
++      })
++    ).json.channel;
++    await page.reload({ waitUntil: 'networkidle' });
++    await page.locator('button.thread-item', { hasText: ch3Title }).first().click();
++    await page.waitForSelector('#composer-input', { timeout: 15000 });
++    await sleep(400);
++    const msgsBeforeS3 = (await api('GET', `/api/channels/${ch.id}/messages`)).json.messages ?? [];
++    const baselineS3MaxMsgId = msgsBeforeS3.reduce(
++      (max, m) => (typeof m.id === 'number' && m.id > max ? m.id : max),
++      0,
++    );
+     const netBeforeS3 = networkEvents.length;
++    const wsBeforeS3 = wsEvents.length;
+     await page.fill(
+       '#composer-input',
+       'Without using any tools, write an 80-item numbered list of computer science algorithms with one detailed sentence per item.',
+@@ -362,11 +431,54 @@
+     await sleep(500);
+     await page.screenshot({ path: path.join(out, `f11-${adapterId}-02-after-steer.png`) });
+ 
+-    // Wait for turn to finish cleanly
+-    const steerDeadline = Date.now() + 60_000;
++    // Wait for turn to finish cleanly: bind completion positively to the run that
++    // started after the Step 3 user message (first non-terminal WS run.* event after
++    // that message.created event), requiring a NEW agent message from that same run.
++    let step3Completed = false;
++    let step3BoundRunId = null;
++    let step3UserMsgId = null;
++    const steerDeadline = Date.now() + 120_000;
+     while (Date.now() < steerDeadline) {
+       const busy = await page.locator('.composer-stop-cta').isVisible().catch(() => false);
+-      if (!busy) break;
++      const msgsNowS3 = (await api('GET', `/api/channels/${ch.id}/messages`)).json.messages ?? [];
++      const step3MsgEvtIdx = wsEvents.findIndex(
++        (e, i) =>
++          i >= wsBeforeS3 &&
++          e.event_type === 'message.created' &&
++          e.channel_id === ch.id &&
++          e.payload?.message?.senderType === 'user' &&
++          typeof e.payload?.message?.id === 'number' &&
++          e.payload.message.id > baselineS3MaxMsgId &&
++          typeof e.payload?.message?.content === 'string' &&
++          e.payload.message.content.startsWith('Without using any tools, write an 80-item'),
++      );
++      if (step3MsgEvtIdx >= 0) {
++        step3UserMsgId = wsEvents[step3MsgEvtIdx].payload.message.id;
++        const step3RunEvt = wsEvents
++          .slice(step3MsgEvtIdx + 1)
++          .find(
++            (e) =>
++              e.channel_id === ch.id &&
++              typeof e.event_type === 'string' &&
++              e.event_type.startsWith('run.') &&
++              !TERMINAL_RUN_STATUSES.has(e.payload?.status),
++          );
++        step3BoundRunId = step3RunEvt?.payload?.runId ?? step3RunEvt?.run_id ?? null;
++      }
++      const newAgentS3 =
++        step3UserMsgId === null || step3BoundRunId === null
++          ? []
++          : msgsNowS3.filter(
++              (m) =>
++                m.senderType === 'agent' &&
++                typeof m.id === 'number' &&
++                m.id > step3UserMsgId &&
++                m.metadata?.runId === step3BoundRunId,
++            );
++      if (step3UserMsgId !== null && step3BoundRunId !== null && newAgentS3.length > 0 && !busy) {
++        step3Completed = true;
++        break;
++      }
+       await sleep(400);
+     }
+ 
+@@ -374,68 +486,495 @@
+       steerHttpStatus: steerResp?.status ?? null,
+       steerMode: steerResp?.body?.mode ?? steerResp?.body?.steerMode ?? null,
+       steerBody: steerResp?.body ?? null,
++      step3ChannelId: ch.id,
++      step3FreshChannel: msgsBeforeS3.length === 0,
++      steerResponseRunId: typeof steerResp?.body?.runId === 'string' ? steerResp.body.runId : null,
++      step3UserMsgId,
++      step3BoundRunId,
++      completedWithinDeadline: step3Completed,
+     };
+     console.log(`${adapterId} Step 3:`, JSON.stringify(engReport.step3_steer));
+-    if (!steerResp || steerResp.status < 200 || steerResp.status >= 300) {
++    if (
++      !steerResp ||
++      steerResp.status < 200 ||
++      steerResp.status >= 300 ||
++      !step3Completed ||
++      msgsBeforeS3.length !== 0 ||
++      step3BoundRunId === null ||
++      step3BoundRunId !== (typeof steerResp.body?.runId === 'string' ? steerResp.body.runId : null)
++    ) {
+       fail(`F11-${adapterId} Step 3: real steer request failed (${JSON.stringify(engReport.step3_steer)})`);
+     }
+ 
+     // -----------------------------------------------------------------------
+     // Step 4: Real Strict-Mode Inline Permission Card + Allow Once -> Complete
++    // [O4 hardening] Step 4 runs in another brand-new planner channel (fresh
++    // isolation: zero prior messages/runs/permissions before the Step 4 message).
+     // -----------------------------------------------------------------------
+-    const netBeforeS4 = networkEvents.length;
+-    await page.fill(
+-      '#composer-input',
+-      'Please run the shell command `node -e "console.log(123456)"` using your bash/command tool, then reply with its output.',
++    const ch4Title = `F11-${adapterId}-审批`;
++    ch = (
++      await api('POST', `/api/workspaces/${ws.id}/channels`, {
++        type: 'planner',
++        title: ch4Title,
++        plannerAgentId: ag.id,
++      })
++    ).json.channel;
++    await page.reload({ waitUntil: 'networkidle' });
++    await page.locator('button.thread-item', { hasText: ch4Title }).first().click();
++    await page.waitForSelector('#composer-input', { timeout: 15000 });
++    await sleep(400);
++
++    // [O4] Positive binding chain:
++    //   Step 4 WS message.created event -> first non-terminal WS run.* event after it
++    //   = boundRunId; pending permission must be created at/after that user message and
++    //   belong to boundRunId; exact `.perm-surface[data-request-id]` card; resolve
++    //   response must come from a resolve HTTP request initiated AFTER this click
++    //   (requestSeq >= resolveRequestLog.length captured before click), exact path,
++    //   HTTP 200, body.requestId/decision=allow_once/status=approved; final agent
++    //   message must have id > Step 4 user message id and metadata.runId === boundRunId.
++    // -----------------------------------------------------------------------
++    const msgsBeforeS4 = (await api('GET', `/api/channels/${ch.id}/messages`)).json.messages ?? [];
++    const baselineMaxMsgId = msgsBeforeS4.reduce(
++      (max, m) => (typeof m.id === 'number' && m.id > max ? m.id : max),
++      0,
+     );
+-    await page.locator('#composer-input').press('Enter');
++    const netBeforeS4 = networkEvents.length;
++    const wsBeforeS4 = wsEvents.length;
++    const step4FreshChannel = msgsBeforeS4.length === 0;
++
++    // Require a clean baseline before posting Step 4: composer idle, no pending
++    // permission for this channel, and no non-terminal run in channel WS state.
++    // This rejects pre-existing old-run permission requests/replies.
++    let step4BaselineReady = false;
++    let step4BaselineNote = 'baseline wait not completed';
++    const baselineDeadline = Date.now() + 30_000;
++    while (Date.now() < baselineDeadline) {
++      const basePermsRes = await api('GET', '/api/permissions?status=pending');
++      const basePending = (basePermsRes.json?.requests ?? []).filter(
++        (r) => r.channelId === ch.id && r.status === 'pending',
++      );
++      const baseBusy = await page.locator('.composer-stop-cta').isVisible().catch(() => true);
++      const latestByRun = new Map();
++      for (const e of wsEvents) {
++        if (e.channel_id !== ch.id) continue;
++        if (typeof e.event_type !== 'string' || !e.event_type.startsWith('run.')) continue;
++        const rid = e.payload?.runId ?? e.run_id;
++        const st = e.payload?.status;
++        if (typeof rid === 'string' && typeof st === 'string') latestByRun.set(rid, st);
++      }
++      const activeRuns = [...latestByRun.entries()].filter(
++        ([, st]) => !TERMINAL_RUN_STATUSES.has(st),
++      );
++      if (step4FreshChannel && !baseBusy && basePending.length === 0 && activeRuns.length === 0) {
++        step4BaselineReady = true;
++        break;
++      }
++      step4BaselineNote = `freshChannel=${step4FreshChannel} priorMessages=${msgsBeforeS4.length} busy=${baseBusy} pending=${basePending.length} activeRuns=${activeRuns.length}`;
++      await sleep(300);
++    }
++
++    let bindingFailure = step4BaselineReady ? null : `Step 4 baseline not idle: ${step4BaselineNote}`;
++    if (step4BaselineReady) {
++      await page.fill(
++        '#composer-input',
++        'Please run the shell command `node -e "console.log(123456)"` using your bash/command tool, then reply with its output.',
++      );
++      await page.locator('#composer-input').press('Enter');
++    }
+ 
+     let permCardAppeared = false;
+     let permCardText = '';
+-    let resolveResp = null;
+-    const permDeadline = Date.now() + 65_000;
+-    while (Date.now() < permDeadline) {
+-      const card = page.locator('.inline-approval-card').first();
+-      if (await card.isVisible().catch(() => false)) {
+-        permCardAppeared = true;
+-        permCardText = ((await card.textContent()) ?? '').trim().slice(0, 220);
+-        await sleep(300);
+-        await page.screenshot({ path: path.join(out, `f11-${adapterId}-03-real-permission-card.png`) });
+-        // Click primary CTA "仅允许本次"
+-        await card.locator('.ui-btn--primary', { hasText: '仅允许本次' }).first().click();
+-        await sleep(800);
+-        break;
++    let boundPermissionId = null;
++    let boundRunId = null;
++    let boundCardRequestId = null;
++    let boundPermissionCreatedAt = null;
++    let boundStep4UserMsgId = null;
++    let boundFirstRunAfterMsg = null;
++    let boundStep4UserMsgCreatedAt = null;
++    let step4Completed = false;
++    const handledRequestIds = new Set();
++    let idleSince = null;
++    // requestId -> { threshold: resolve requestSeq captured before click, path }
++    const approvals = new Map();
++    const step4Deadline = Date.now() + 180_000;
++
++    // Reconcile every resolve HTTP request registered at/after this click's threshold with
++    // its response/failure. A request that never settles (even while a sibling 200 succeeded)
++    // keeps the approval unsettled; any invalid/failed response fails immediately.
++    const expectedResolveRequests = (rec) =>
++      resolveRequestLog.filter((r) => r.seq >= rec.threshold && r.path === rec.path);
++    const evaluateApproval = (requestId) => {
++      const rec = approvals.get(requestId);
++      if (rec === undefined) {
++        return { responses: [], expected: [], invalidResponses: [], failedRequests: [], unsettled: [], allValid: false, last: null };
+       }
+-      // If run already ended without asking, exit early
+-      const busy = await page.locator('.composer-stop-cta').isVisible().catch(() => false);
+-      if (!busy && Date.now() - permDeadline + 65_000 > 12_000) {
+-        break;
++      const expected = expectedResolveRequests(rec);
++      const expectedSeqs = new Set(expected.map((r) => r.seq));
++      const responses = networkEvents
++        .slice(netBeforeS4)
++        .filter(
++          (e) =>
++            e.method === 'POST' &&
++            e.path === rec.path &&
++            typeof e.requestSeq === 'number' &&
++            expectedSeqs.has(e.requestSeq),
++        );
++      const isValid = (e) =>
++        e.status === 200 &&
++        e.body?.requestId === requestId &&
++        e.body?.decision === 'allow_once' &&
++        e.body?.status === 'approved';
++      const invalidResponses = responses.filter((e) => !isValid(e));
++      const failedRequests = expected.filter((r) => r.failed);
++      const unsettled = expected.filter((r) => !r.responded && !r.failed);
++      const respondedSeqs = new Set(responses.map((e) => e.requestSeq));
++      const missingResponseForResponded = expected.filter((r) => r.responded && !respondedSeqs.has(r.seq));
++      const allValid =
++        expected.length > 0 &&
++        failedRequests.length === 0 &&
++        unsettled.length === 0 &&
++        missingResponseForResponded.length === 0 &&
++        responses.length >= expected.length &&
++        invalidResponses.length === 0;
++      return {
++        responses,
++        expected,
++        invalidResponses,
++        failedRequests,
++        unsettled,
++        missingResponseForResponded,
++        allValid,
++        last: responses[responses.length - 1] ?? null,
++      };
++    };
++    const evaluateAllApprovals = () => {
++      let responseCount = 0;
++      let expectedRequestCount = 0;
++      let unsettledCount = 0;
++      let invalidCount = 0;
++      let ok = handledRequestIds.size > 0;
++      for (const rid of handledRequestIds) {
++        const ev = evaluateApproval(rid);
++        responseCount += ev.responses.length;
++        expectedRequestCount += ev.expected.length;
++        unsettledCount += ev.unsettled.length + ev.missingResponseForResponded.length;
++        invalidCount += ev.invalidResponses.length + ev.failedRequests.length;
++        if (!ev.allValid) ok = false;
++      }
++      return { ok, responseCount, expectedRequestCount, unsettledCount, invalidCount };
++    };
++
++    if (step4BaselineReady) {
++      while (Date.now() < step4Deadline && bindingFailure === null) {
++        if (handledRequestIds.size > 0) {
++          let invalid = null;
++          for (const rid of handledRequestIds) {
++            const ev = evaluateApproval(rid);
++            if (ev.invalidResponses.length > 0 || ev.failedRequests.length > 0) {
++              invalid = {
++                rid,
++                invalidResponses: ev.invalidResponses,
++                failedRequests: ev.failedRequests,
++              };
++              break;
++            }
++          }
++          if (invalid !== null) {
++            bindingFailure = `resolve response invalid/not bound for request ${invalid.rid}: ${JSON.stringify(invalid)}`;
++            break;
++          }
++        }
++        const msgsNow = (await api('GET', `/api/channels/${ch.id}/messages`)).json.messages ?? [];
++        const step4MsgEvtIdx = wsEvents.findIndex(
++          (e, i) =>
++            i >= wsBeforeS4 &&
++            e.event_type === 'message.created' &&
++            e.channel_id === ch.id &&
++            e.payload?.message?.senderType === 'user' &&
++            typeof e.payload?.message?.id === 'number' &&
++            e.payload.message.id > baselineMaxMsgId &&
++            typeof e.payload?.message?.content === 'string' &&
++            e.payload.message.content.includes('console.log(123456)'),
++        );
++        const step4MsgEvt = step4MsgEvtIdx >= 0 ? wsEvents[step4MsgEvtIdx] : null;
++        const step4UserMsgId = step4MsgEvt?.payload?.message?.id ?? null;
++        const step4UserMsgCreatedAt = step4MsgEvt?.payload?.message?.createdAt ?? null;
++        const firstRunAfterMsgEvt =
++          step4MsgEvtIdx >= 0
++            ? wsEvents
++                .slice(step4MsgEvtIdx + 1)
++                .find(
++                  (e) =>
++                    e.channel_id === ch.id &&
++                    typeof e.event_type === 'string' &&
++                    e.event_type.startsWith('run.') &&
++                    !TERMINAL_RUN_STATUSES.has(e.payload?.status),
++                )
++            : undefined;
++        const firstRunAfterMsg =
++          firstRunAfterMsgEvt?.payload?.runId ?? firstRunAfterMsgEvt?.run_id ?? null;
++
++        const permsRes = await api('GET', '/api/permissions?status=pending');
++        const pendingForChannel = (permsRes.json?.requests ?? []).filter(
++          (r) => r.channelId === ch.id && r.status === 'pending',
++        );
++        const nextRequest = pendingForChannel.find((r) => !handledRequestIds.has(r.requestId));
++        if (nextRequest !== undefined) {
++          // Permission must be created at/after this Step 4 user message.
++          if (step4UserMsgId === null || typeof step4UserMsgCreatedAt !== 'string') {
++            await sleep(350);
++            continue;
++          }
++          const permissionCreatedMs = typeof nextRequest.createdAt === 'string' ? Date.parse(nextRequest.createdAt) : NaN;
++          const userMessageCreatedMs = Date.parse(step4UserMsgCreatedAt);
++          if (!Number.isFinite(permissionCreatedMs) || !Number.isFinite(userMessageCreatedMs)) {
++            bindingFailure = `invalid permission/message createdAt: permission=${nextRequest.createdAt} message=${step4UserMsgCreatedAt}`;
++            break;
++          }
++          if (permissionCreatedMs < userMessageCreatedMs) {
++            bindingFailure = `permission ${nextRequest.requestId} predates Step 4 user message (${nextRequest.createdAt} < ${step4UserMsgCreatedAt})`;
++            break;
++          }
++          const card = page.locator(`.perm-surface[data-request-id="${nextRequest.requestId}"]`).first();
++          const cardDeadline = Date.now() + 10_000;
++          let cardVisible = false;
++          while (Date.now() < cardDeadline) {
++            if (await card.isVisible().catch(() => false)) {
++              cardVisible = true;
++              break;
++            }
++            await sleep(100);
++          }
++          if (!cardVisible) {
++            bindingFailure = `permission card not rendered for request ${nextRequest.requestId}`;
++            break;
++          }
++          const cardRequestId = await card.getAttribute('data-request-id');
++          if (cardRequestId !== nextRequest.requestId) {
++            bindingFailure = `card requestId mismatch: expected ${nextRequest.requestId}, got ${cardRequestId}`;
++            break;
++          }
++          if (!permCardAppeared) {
++            permCardAppeared = true;
++            boundPermissionId = nextRequest.requestId;
++            boundRunId = typeof nextRequest.runId === 'string' ? nextRequest.runId : null;
++            boundCardRequestId = cardRequestId;
++            boundPermissionCreatedAt = nextRequest.createdAt;
++            boundStep4UserMsgId = step4UserMsgId;
++            boundStep4UserMsgCreatedAt = step4UserMsgCreatedAt;
++            boundFirstRunAfterMsg = firstRunAfterMsg;
++            permCardText = ((await card.textContent()) ?? '').trim().slice(0, 220);
++            await sleep(300);
++            await page.screenshot({ path: path.join(out, `f11-${adapterId}-03-real-permission-card.png`) });
++          }
++          // Mark handled BEFORE clicking so a still-pending API snapshot cannot double-approve.
++          handledRequestIds.add(nextRequest.requestId);
++          const resolveRequestsBeforeClick = resolveRequestLog.length;
++          const resolvePath = `/api/permissions/${nextRequest.requestId}/resolve`;
++          approvals.set(nextRequest.requestId, { threshold: resolveRequestsBeforeClick, path: resolvePath });
++          await card.locator('.ui-btn--primary', { hasText: '仅允许本次' }).first().click();
++          const resolveDeadline = Date.now() + 10_000;
++          let firstEvaluation = evaluateApproval(nextRequest.requestId);
++          while (
++            Date.now() < resolveDeadline &&
++            firstEvaluation.expected.length === 0
++          ) {
++            await sleep(100);
++            firstEvaluation = evaluateApproval(nextRequest.requestId);
++          }
++          if (firstEvaluation.expected.length === 0) {
++            bindingFailure = `no resolve HTTP request for request ${nextRequest.requestId} after click`;
++            break;
++          }
++          if (firstEvaluation.invalidResponses.length > 0 || firstEvaluation.failedRequests.length > 0) {
++            bindingFailure = `resolve response invalid/not bound for request ${nextRequest.requestId}: ${JSON.stringify({ invalidResponses: firstEvaluation.invalidResponses, failedRequests: firstEvaluation.failedRequests })}`;
++            break;
++          }
++          await sleep(200);
++          continue;
++        }
++
++        const runEventsForBound =
++          boundRunId === null
++            ? []
++            : wsEvents
++                .slice(wsBeforeS4)
++                .filter(
++                  (e) =>
++                    e.channel_id === ch.id &&
++                    typeof e.event_type === 'string' &&
++                    e.event_type.startsWith('run.') &&
++                    (e.payload?.runId ?? e.run_id) === boundRunId,
++                );
++        const runAttributionLinkOk =
++          step4UserMsgId !== null &&
++          boundRunId !== null &&
++          firstRunAfterMsg !== null &&
++          firstRunAfterMsg === boundRunId &&
++          runEventsForBound.some((e) => wsEvents.indexOf(e) > step4MsgEvtIdx);
++        const newAgentMsgs =
++          step4UserMsgId === null || boundRunId === null
++            ? []
++            : msgsNow.filter(
++                (m) =>
++                  m.senderType === 'agent' &&
++                  typeof m.id === 'number' &&
++                  m.id > step4UserMsgId &&
++                  m.metadata?.runId === boundRunId,
++              );
++        const busy = await page.locator('.composer-stop-cta').isVisible().catch(() => true);
++        const approvalAggregate = evaluateAllApprovals();
++        const allApproved = approvalAggregate.ok;
++        const idleReady =
++          step4UserMsgId !== null &&
++          boundRunId !== null &&
++          runAttributionLinkOk &&
++          newAgentMsgs.length > 0 &&
++          !busy &&
++          pendingForChannel.length === 0;
++        if (idleReady && allApproved) {
++          step4Completed = true;
++          break;
++        }
++        if (idleReady && !allApproved) {
++          if (idleSince === null) idleSince = Date.now();
++          else if (Date.now() - idleSince > 5_000) {
++            bindingFailure = `resolve requests unsettled after turn idle: expected=${approvalAggregate.expectedRequestCount} responses=${approvalAggregate.responseCount} unsettled=${approvalAggregate.unsettledCount} invalid=${approvalAggregate.invalidCount}`;
++            break;
++          }
++        } else {
++          idleSince = null;
++        }
++        await sleep(350);
+       }
+-      await sleep(400);
+     }
+ 
+-    // Wait for completion after approving (if a second permission pops up, approve it too)
+-    const afterPermDeadline = Date.now() + 50_000;
+-    while (Date.now() < afterPermDeadline) {
+-      const card = page.locator('.inline-approval-card').first();
+-      if (await card.isVisible().catch(() => false)) {
+-        await card.locator('.ui-btn--primary', { hasText: '仅允许本次' }).first().click().catch(() => {});
+-        await sleep(500);
++    // Let any late duplicate resolve responses settle before final evaluation.
++    await sleep(600);
++    if (bindingFailure === null && handledRequestIds.size > 0) {
++      const finalCheck = evaluateAllApprovals();
++      if (!finalCheck.ok) {
++        let detail = null;
++        for (const rid of handledRequestIds) {
++          const ev = evaluateApproval(rid);
++          if (!ev.allValid) {
++            detail = {
++              requestId: rid,
++              expectedSeqs: ev.expected.map((r) => r.seq),
++              respondedSeqs: ev.responses.map((r) => r.requestSeq),
++              unsettled: ev.unsettled.map((r) => r.seq),
++              invalid: ev.invalidResponses,
++              failed: ev.failedRequests,
++            };
++            break;
++          }
++        }
++        bindingFailure = `final resolve verification failed: ${JSON.stringify(detail)}`;
+       }
+-      const busy = await page.locator('.composer-stop-cta').isVisible().catch(() => false);
+-      if (!busy) break;
+-      await sleep(500);
+     }
+-    resolveResp = networkEvents.slice(netBeforeS4).find((e) => e.path.includes('/resolve')) ?? null;
++    const step4MsgEvtIdxFinal = wsEvents.findIndex(
++      (e, i) =>
++        i >= wsBeforeS4 &&
++        e.event_type === 'message.created' &&
++        e.channel_id === ch.id &&
++        e.payload?.message?.senderType === 'user' &&
++        typeof e.payload?.message?.id === 'number' &&
++        e.payload.message.id > baselineMaxMsgId &&
++        typeof e.payload?.message?.content === 'string' &&
++        e.payload.message.content.includes('console.log(123456)'),
++    );
++    const step4UserMsgIdFinal =
++      step4MsgEvtIdxFinal >= 0 ? wsEvents[step4MsgEvtIdxFinal].payload.message.id : null;
++    const firstRunAfterMsgEvtFinal =
++      step4MsgEvtIdxFinal >= 0
++        ? wsEvents
++            .slice(step4MsgEvtIdxFinal + 1)
++            .find(
++              (e) =>
++                e.channel_id === ch.id &&
++                typeof e.event_type === 'string' &&
++                e.event_type.startsWith('run.') &&
++                !TERMINAL_RUN_STATUSES.has(e.payload?.status),
++            )
++        : undefined;
++    const firstRunAfterMsgFinal =
++      firstRunAfterMsgEvtFinal?.payload?.runId ?? firstRunAfterMsgEvtFinal?.run_id ?? null;
++    const msgsAfterS4 = (await api('GET', `/api/channels/${ch.id}/messages`)).json.messages ?? [];
++    const finalAgentMsgs =
++      step4UserMsgIdFinal === null || boundRunId === null
++        ? []
++        : msgsAfterS4.filter(
++            (m) =>
++              m.senderType === 'agent' &&
++              typeof m.id === 'number' &&
++              m.id > step4UserMsgIdFinal &&
++              m.metadata?.runId === boundRunId,
++          );
++    const lastAgentAfterS4 = finalAgentMsgs[finalAgentMsgs.length - 1];
++    const finalReplySnippet = (lastAgentAfterS4?.content ?? '').slice(0, 200);
++    const containsExpectedOutput = (lastAgentAfterS4?.content ?? '').includes('123456');
++    const resolveResp = boundPermissionId === null ? null : evaluateApproval(boundPermissionId).last;
++    const approvalAggregate = evaluateAllApprovals();
++    const approvalsOk = approvalAggregate.ok;
++    const resolveResponseCount = approvalAggregate.responseCount;
++    const boundRunEventsFinal =
++      boundRunId === null
++        ? []
++        : wsEvents
++            .slice(wsBeforeS4)
++            .filter(
++              (e) =>
++                e.channel_id === ch.id &&
++                typeof e.event_type === 'string' &&
++                e.event_type.startsWith('run.') &&
++                (e.payload?.runId ?? e.run_id) === boundRunId,
++            );
++    const runAttributionOk =
++      boundRunId !== null &&
++      step4UserMsgIdFinal !== null &&
++      firstRunAfterMsgFinal !== null &&
++      firstRunAfterMsgFinal === boundRunId &&
++      step4MsgEvtIdxFinal >= 0 &&
++      boundRunEventsFinal.some((e) => wsEvents.indexOf(e) > step4MsgEvtIdxFinal);
+ 
+     engReport.step4_strictPermissionApproval = {
+       permCardAppeared,
+       permCardSnippet: permCardText,
++      step4FreshChannel,
++      step4BaselineReady,
++      boundPermissionId,
++      step4ChannelId: ch.id,
++      boundPermissionCreatedAt,
++      boundStep4UserMsgId,
++      boundStep4UserMsgCreatedAt,
++      boundFirstRunAfterMsg,
++      boundRunId,
++      boundCardRequestId,
++      cardRequestMatch: boundPermissionId !== null && boundCardRequestId === boundPermissionId,
++      approvalCount: approvals.size,
++      resolveRequestCount: approvalAggregate.expectedRequestCount,
++      resolveResponseCount,
++      resolveUnsettledCount: approvalAggregate.unsettledCount,
++      resolveInvalidCount: approvalAggregate.invalidCount,
+       resolveHttpStatus: resolveResp?.status ?? null,
+       resolveBody: resolveResp?.body ?? null,
++      resolveBoundOk: approvalsOk,
++      runAttributionOk,
++      completedWithinDeadline: step4Completed,
++      finalReplySnippet,
++      containsExpectedOutput,
++      bindingFailure,
+     };
+     console.log(`${adapterId} Step 4:`, JSON.stringify(engReport.step4_strictPermissionApproval));
+-    if (!permCardAppeared || !resolveResp || resolveResp.status !== 200) {
++    if (
++      bindingFailure !== null ||
++      !step4Completed ||
++      !permCardAppeared ||
++      !approvalsOk ||
++      !runAttributionOk ||
++      !containsExpectedOutput ||
++      resolveResp?.status !== 200
++    ) {
+       fail(`F11-${adapterId} Step 4: real permission card or resolve failed (${JSON.stringify(engReport.step4_strictPermissionApproval)})`);
+     }
+   }
