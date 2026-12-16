@@ -1,6 +1,6 @@
 import { FolderOpen, Inbox, ListChecks, Shield, Users } from 'lucide-react';
 import { type ReactElement, useEffect, useState } from 'react';
-import { pickLocalFolder } from '../../lib/desktop-bridge.js';
+import { isTauriDesktop, pickLocalFolder } from '../../lib/desktop-bridge.js';
 import { INBOX_PROMISES } from '../../lib/inbox-kinds.js';
 import { useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
@@ -74,11 +74,35 @@ export function FirstRunView(): ReactElement {
   }
 
   async function handlePickFolder(): Promise<void> {
-    const picked = await pickLocalFolder();
-    if (picked === null) {
+    if (busy) {
+      return;
+    }
+    if (!isTauriDesktop()) {
       // 浏览器里没有系统文件夹选择器：如实说明并打开粘贴路径，不假装选到了目录。
       setPickNote('当前环境无法打开系统文件夹选择器，请粘贴项目路径。');
       setPasteOpen(true);
+      return;
+    }
+    setPickNote(null);
+    let picked: string | null;
+    try {
+      picked = await pickLocalFolder();
+    } catch (err) {
+      const reason =
+        err instanceof Error
+          ? err.message.trim()
+          : typeof err === 'string'
+            ? err.trim()
+            : '';
+      setPickNote(
+        reason.length > 0
+          ? `打开系统文件夹选择器失败：${reason}。你也可以改用「或粘贴路径」。`
+          : '打开系统文件夹选择器失败，你也可以改用「或粘贴路径」。',
+      );
+      return;
+    }
+    if (picked === null) {
+      // Tauri 桌面壳里用户按 Esc 或取消原生对话框：静默 no-op，不误报无法打开、不展开粘贴输入。
       return;
     }
     await handleImport(picked);
