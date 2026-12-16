@@ -428,3 +428,41 @@ PASS REALENV-T3
 PASS OBS-T4
 
 **放行记录**　2026-12-15T16:12:00Z · 用户原话「放行并提交。然后给出提示词，先处理O5」。轨道 4 观察修复微批（O1–O3）经独立复核通过（`PASS OBS-T4`）后由用户明确放行并指示提交。本批为队列外小批，不操作 ui-flow 状态机（STATE 保持修订 65 `complete` 冻结）；放行以本记录为准。提交沿轨道 1/2/3 拆分惯例分两笔：测试 `6d3ae05`（`test(daemon): strengthen T3-1 auth isolation guard test (O1)`，仅 `claude-code-auth-probe.track3.test.ts`）；文档与证据为本记录所在提交（`TRACK4-OBS-TASK.md` 任务卡 + `UI-REFACTOR-FOLLOWUPS.md` + `ui-obs-t4` / `review-obs-t4` 证据 + 本记录）。`.scratch` 过程草稿不入库。O4（F11 首跑 step4 痕迹说明）保持开放；新观察 O5（取消原生文件夹选择器后误报降级提示）留待后续小批。
+
+## 轨道 5 · O5 观察修复微批 · 2026-12-16 · 独立审核通过（队列外小批）
+
+**结论**　轨道 4 新观察 O5（Tauri 桌面壳中按 Esc/取消原生文件夹选择器后误显「当前环境无法打开系统文件夹选择器，请粘贴项目路径。」并自动展开粘贴路径输入）已关闭，无阻塞项，独立复核通过（`PASS OBS-T5`）。本批为三批 complete 后按 [FOLLOWUPS](../closeout/UI-REFACTOR-FOLLOWUPS.md) 与用户指示先处理 O5 启动的队列外小批，不操作 ui-flow 状态机（STATE 冻结于修订 65 complete，未修改）；审核记录以本节为准，放行与提交由用户决定。证据见 [review-obs-t5](../evidence/review-obs-t5/REPORT.md) 与开发端 [ui-obs-t5](../evidence/ui-obs-t5/REPORT.md)。
+
+### 版本归属与范围
+
+- HEAD `a81b4762724e3d4845f608506c1dfc617a9473ed`（feat/ui-refactor）。交付增量中已跟踪代码改动仅 `packages/web/src/client/components/firstrun/FirstRunView.tsx`（+27 −3）；新增测试仅 `packages/web/src/track5-o5.test.tsx`；新增文档/证据仅 `docs/design/closeout/TRACK5-O5-TASK.md` 与 `docs/design/evidence/ui-obs-t5/`（17 文件）；本次审核另增 `review-obs-t5/` 与本记录。`git diff --check HEAD` exit 0；`.scratch` 下未跟踪项为既有过程草稿/隔离构建产物（协议排除），无越界。
+- `desktop-bridge.ts`（`pickLocalFolder(): Promise<string | null>` 契约不变，:102–112）、`commands.rs`（取消返回 `Ok(None)`，:27–43）、`packages/daemon`、`packages/shared`、`STATE.json`、既有测试文件、`ui-realenv-t3` / `ui-obs-t4` / `review-realenv-t3` / `review-obs-t4` 全部零改动（diff 为空、无未跟踪新增）。开发端 `ui-obs-t5` 13 条 `PROOF:` 全部存在且非空；新测试无 `.only`/`.skip`/`todo`；本端复跑前后 `ui-obs-t5` 全量 SHA-256 与 mtime/size 一致，零覆盖。
+
+### 独立复跑与语义核验
+
+- **本端可执行命令且有桌面会话，已独立复跑并独立实机重跑**（输出仅写入 `review-obs-t5`）。
+- typecheck exit 0；Web 全量 **78 套 326 项：326 过、0 失败、0 取消、0 跳过、0 todo**；Track 5 O5 套件 4/4。
+- **先红后绿与变异**　交付 `o5-red.log`（16:23:56Z，exit 1，2/4，恰红于 Tauri 取消与抛错）早于 `FirstRunView.tsx` mtime（16:24:12Z），`o5-green.log`（16:25:20Z，4/4）晚于修改，时间线自洽。本端在隔离 dist 副本（用后删除，未触源文件）将 `FirstRunView.js` 替换为 `git show HEAD` 改前转译产物：交付版副本 4/4 绿；HEAD 变异副本 2 过 / 2 失败（取消断言 actual 降级文案 vs expected null；抛错 `Error: dialog backend busy`，栈 `FirstRunView.js:70`），与交付红日志逐字吻合，排除恒真断言。
+- **四路径语义**　`FirstRunView.tsx:76–109`：`!isTauriDesktop()` 保留原文案并 `setPasteOpen(true)`（:80–84）；Tauri 路径先 `setPickNote(null)`（:86）清旧提示，`try/catch` 安全捕获 `await pickLocalFolder()`（:88–103）并兼容 `Error` 与字符串拒绝，空 reason 走通用失败文案且不误导、不展开表单、不导入；`picked === null` 静默 return（:104–107），不误报、不展开粘贴表单、不触发导入，手动「或粘贴路径」仍可用（测试 :273–281）；有效路径照常 `handleImport(picked)` 进入 `found`（:108，测试 :284–320）。
+
+### 实机 Tauri WebView2 与截图
+
+- 交付 `f13-tauri-desktop-result.json` UTF-8 自足（含中文「选择文件夹」）、`errors: []`；`dialogOpened/dialogClosedCleanly:true`、`#32770`；`postCancelFirstRunCheck`：`ok:true`、`descendantCount:31`、`pickButtonPresent:true`、`pasteButtonPresent:true`（树可读、非假阴性）、`fallbackNotePresent:false`、`matchedFallbackTexts:[]`、`pasteInputPresent:false`、`importButtonPresent:false`；shutdown 200 / exited true / desktop+daemon alive false（零孤儿）。
+- **本端独立实机复跑**（探针副本仅重定向 `out` 至 `review-obs-t5`、临时前缀 `ad-review-obs-t5-tauri-`；PS 副本逐字节一致）：exit 0，`errors: []`；独立身份 PID 27128 / daemon 12772 / port 56843 / hwnd 3410038 / stateDir `ad-review-obs-t5-tauri-D0aF7V`、timestamp `2026-12-16T02:01:49Z`；对话框与 `postCancelFirstRunCheck` 各字段与交付逐项一致，shutdown 全清、无 `agent-delegate*` 残留。
+- 截图逐帧目视（交付与本端复跑一致）：`f13-01` 首屏完整；`f13-02` 原生「选择文件夹」模态置顶（主窗口空白为已知 DWM 伪影，与轨道 3/4 同质）；**`f13-02b` 核心帧**主窗口完整渲染、焦点环清晰回到「选择项目文件夹」按钮、降级提示与粘贴输入/导入按钮全部消失；对照 `ui-obs-t4/f13-02b`（明确可见降级提示条、已聚焦路径输入与导入按钮）直接证明 O5 关闭；`f13-03/04/05` 工作台、Ctrl+K 面板、Ctrl+B 折叠均正常（Ctrl+K 灰遮罩与轨道 4 同帧一致，非本批引入）。
+- 产物指纹：`app-NZSF2Y7Q.js` size 1523792，SHA-256 `f73fa3bf…`；本端复跑 test 仅重写 mtime，哈希名与字节数不变；隔离 exe size 18106368、mtime `2026-12-15T16:27:50.246Z`，二进制内嵌资产路径含 `/assets/app-NZSF2Y7Q.js` 与 `app-YXCELYTU.css`，与当前 dist 一致；未重编译 exe，直接以该匹配版本复跑通过。
+
+### 非阻塞观察
+
+1. F13 原生对话框默认落点显示本地路径 `D:\project\circus` 及目录名（与轨道 3/4 相同）；仅 Esc 取消，零选择零写入。
+2. `f13-02` 模态时刻主窗口空白为已知 WebView2/DWM 截屏伪影；`f13-02b` 与 UIA 证明非白屏，报告已披露。
+3. 交付报告称新增「busy 保护」：实现仅在入口检查既有 `busy`，未在原生对话框 await 期间置 busy；T3-2 的 `set_parent` 已使对话框模态，且选中路径后 `handleImport` 仍二次检查 busy，不影响验收，措辞可后续更精确。
+
+### 未测项与剩余风险
+
+- 未在真实 Tauri 壳中执行「真实选中目录并确认导入」与 Rust `pick_local_folder` 异常注入；分别由 `track5-o5.test.tsx` 用例 2/4 覆盖（报告已披露）。未重跑 daemon / Rust `cargo test` / F8/F9/F11/F12（本批未改动相关源码）；macOS F10 与 O4 保持开放。
+- 实机验证全程隔离 stateDir/临时仓库/隔离 target，临时目录已清理，零孤儿进程，未触碰用户业务仓库与默认 `~/.agent-delegate`；本端未修改产品代码、开发测试、`STATE.json`、历史证据，未运行 `ui-flow` accept/return/approve，未自动提交/推送。
+
+PASS OBS-T5
+
+**放行记录**　2026-12-16T02:25:11Z · 用户原话「放行然后提交。告诉我下一步需要做什么」。轨道 5 O5 观察修复微批（O5）经独立复核通过（`PASS OBS-T5`）后由用户明确放行并指示提交。本批为队列外小批，不操作 ui-flow 状态机（STATE 保持修订 65 `complete` 冻结）；放行以本记录为准。提交沿轨道 1–4 拆分惯例分两笔：产品与回归测试 `ff92116`（`fix(web): handle Tauri folder picker cancel in FirstRunView (O5)`，`FirstRunView.tsx` + `track5-o5.test.tsx`）；文档与证据为本记录所在提交（`TRACK5-O5-TASK.md` 任务卡 + `ui-obs-t5` / `review-obs-t5` 证据 + `UI-REFACTOR-FOLLOWUPS.md` + 本记录）。`.scratch` 过程草稿不入库。O4（F11 首跑 step4 痕迹说明）保持开放；本次未推送远程。

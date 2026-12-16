@@ -50,6 +50,16 @@
 - **新观察（不阻塞）**：F13 补拍 `f13-02b` 显示按 Esc 取消原生文件夹对话框后，首次引导页误显「当前环境无法打开系统文件夹选择器，请粘贴项目路径。」并展开粘贴输入。根因：Rust `pick_local_folder` 取消返回 `Ok(None)`，`desktop-bridge.ts pickLocalFolder()` 与「非 Tauri 无选择器」都归一为 `null`，`FirstRunView.handlePickFolder()` 对 `null` 一律显示该降级提示。属既有产品交互缺陷，本批按边界不改产品逻辑，建议列为 O5 另行立项。
 - **F9 既有细节（非本批引入）**：200% 执行屏处于纵向滚动位置，`.perm-surface` rect `top:-60`（卡片顶部从「请求方」起可见），主决策按钮三枚完整在视口内，横向溢出 0；与轨道 3 旧截图一致。
 
+## 轨道 5 · O5 观察修复微批
+
+> **状态：已完成并通过独立复核（`PASS OBS-T5`），用户已于 2026-12-16 放行并指示提交（产品与回归测试 `ff92116`，文档与证据为本记录所在提交）**。轨道 4 新观察 O5 已关闭；任务卡见 [TRACK5-O5-TASK.md](TRACK5-O5-TASK.md)，交付报告见 [ui-obs-t5/REPORT.md](../evidence/ui-obs-t5/REPORT.md)，独立复核见 [REVIEW.md 轨道 5 节](../execution/REVIEW.md) 与 [review-obs-t5/REPORT.md](../evidence/review-obs-t5/REPORT.md)。O4（F11 首跑 step4 痕迹说明）保持开放，不在本批范围。
+
+| # | 事项 | 处理结果 | 证据 |
+| --- | --- | --- | --- |
+| O5 | Tauri 桌面壳取消原生文件夹选择器后误显降级提示并展开粘贴路径表单 | `FirstRunView.handlePickFolder()` 通过 `isTauriDesktop()` 分流：Tauri 取消静默 no-op 并清旧提示、选中路径照常导入、非 Tauri 保留诚实降级、抛错安全 catch（兼容 `Error` 与字符串拒绝）；bridge 契约与 Rust/daemon/shared 零改动。先红后绿 + HEAD 变异复现 2 红 / 修复版 4 绿；Web 全量 78 套 326 项全通过；实机 Tauri WebView2 独立复跑 exit 0，取消后 `fallbackNotePresent:false`、`pasteInputPresent:false`、`importButtonPresent:false`、焦点回到主按钮，零孤儿进程 | `track5-o5.test.tsx`、`o5-red.log`、`o5-green.log`、`f13-tauri-desktop-result.json`、`f13-02b-tauri-after-dialog-close.png`、`review-obs-t5/REPORT.md` |
+
+- **非阻塞观察（沿复核记录）**：F13 原生对话框默认落点显示本地路径与目录名（与轨道 3/4 相同，仅 Esc 取消零写入）；`f13-02` 模态时刻主窗口空白为已知 DWM 伪影；交付报告「busy 保护」措辞可更精确（入口检查既有 busy，原生对话框由 Tauri 模态阻断）。
+
 ## 处理约定
 
 - 轨道 1 若启动：按原惯例开小型 polish 批（任务卡 + 证据目录 + 先红后绿回归 + Codex 复核），不复用已 complete 的三批队列，不重 init。

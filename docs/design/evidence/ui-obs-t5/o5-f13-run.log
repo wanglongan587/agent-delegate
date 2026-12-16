@@ -1,0 +1,12 @@
+﻿# timestamp=2026-12-15T16:28:09.1451016Z
+# command=node docs/design/evidence/ui-obs-t5/probe-f13-tauri-desktop.mjs
+# exitCode=0
+Spawned isolated Tauri desktop PID: 6328
+Managed isolated daemon: {"pid":28392,"port":63734,"healthStatus":200,"healthOk":true}
+Tauri main window: {"hwnd":2428012,"title":"Agent Delegate v4","className":"Tauri Window","left":241,"top":234,"right":1683,"bottom":1166}
+UIA invoke 选择项目文件夹: {"ok":true,"invoked":"选择项目文件夹"}
+O5 post-cancel FirstRunView UIA check: {"pickButtonPresent":true,"fallbackNotePresent":false,"matchedFallbackTexts":[],"descendantCount":31,"ok":true,"pasteInputPresent":false,"importButtonPresent":false,"pasteButtonPresent":true}
+F13 native folder dialog: {"uiaInvokeOk":true,"dialogOpened":true,"dialogClassName":"#32770","dialogTitle":"选择文件夹","dialogClosedCleanly":true,"dialogMainWindowRecapture":"f13-02b-tauri-after-dialog-close.png","postCancelFirstRunCheck":{"pickButtonPresent":true,"fallbackNotePresent":false,"matchedFallbackTexts":[],"descendantCount":31,"ok":true,"pasteInputPresent":false,"importButtonPresent":false,"pasteButtonPresent":true},"dialogCaptureArtifactNote":"f13-02 captures the modal moment; DWM may show the WebView2 surface blank while the modal #32770 dialog is open (UIA proves content loaded). f13-02b re-captures the main window after Esc and verifies O5 (zero fallback note, zero auto-expanded paste form)."}
+F13 shutdown: {"daemonShutdownHttpStatus":200,"daemonExitedAfterApi":true,"desktopAliveAfterCleanup":false,"daemonAliveAfterCleanup":false}
+F13 TAURI DESKTOP REAL-ENV PROBE PASSED (0 errors).
+

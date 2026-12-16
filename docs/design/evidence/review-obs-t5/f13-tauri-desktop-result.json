@@ -1,0 +1,58 @@
+{
+  "meta": {
+    "timestamp": "2026-12-16T02:01:49.111Z",
+    "binary": "D:\\project\\agent-delegate\\.scratch\\tauri-t3-target\\debug\\agent-delegate-desktop.exe",
+    "binaryMtimeUtc": "2026-12-15T16:27:50.246Z",
+    "binarySizeBytes": 18106368,
+    "isolatedStateDir": "C:\\Users\\WANGLO~1\\AppData\\Local\\Temp\\ad-review-obs-t5-tauri-D0aF7V\\state",
+    "method": "isolated-tauri-webview2 + isolated-stateDir + UIAutomation + Win32-SendInput + DWM-capture"
+  },
+  "desktopPid": 27128,
+  "managedDaemon": {
+    "pid": 12772,
+    "port": 56843,
+    "healthStatus": 200,
+    "healthOk": true
+  },
+  "windows": {
+    "main": {
+      "hwnd": 3410038,
+      "title": "Agent Delegate v4",
+      "className": "Tauri Window",
+      "left": 189,
+      "top": 182,
+      "right": 1631,
+      "bottom": 1114
+    }
+  },
+  "nativeFolderDialog": {
+    "uiaInvokeOk": true,
+    "dialogOpened": true,
+    "dialogClassName": "#32770",
+    "dialogTitle": "选择文件夹",
+    "dialogClosedCleanly": true,
+    "dialogMainWindowRecapture": "f13-02b-tauri-after-dialog-close.png",
+    "postCancelFirstRunCheck": {
+      "pickButtonPresent": true,
+      "fallbackNotePresent": false,
+      "matchedFallbackTexts": [],
+      "descendantCount": 31,
+      "ok": true,
+      "pasteInputPresent": false,
+      "importButtonPresent": false,
+      "pasteButtonPresent": true
+    },
+    "dialogCaptureArtifactNote": "f13-02 captures the modal moment; DWM may show the WebView2 surface blank while the modal #32770 dialog is open (UIA proves content loaded). f13-02b re-captures the main window after Esc and verifies O5 (zero fallback note, zero auto-expanded paste form)."
+  },
+  "shortcuts": {
+    "ctrlKCaptured": true,
+    "ctrlBCaptured": true
+  },
+  "shutdown": {
+    "daemonShutdownHttpStatus": 200,
+    "daemonExitedAfterApi": true,
+    "desktopAliveAfterCleanup": false,
+    "daemonAliveAfterCleanup": false
+  },
+  "errors": []
+}

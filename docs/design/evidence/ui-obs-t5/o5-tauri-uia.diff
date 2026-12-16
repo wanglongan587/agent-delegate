@@ -1,0 +1,76 @@
+﻿diff --git a/docs/design/evidence/ui-obs-t4/tauri-uia.ps1 b/docs/design/evidence/ui-obs-t5/tauri-uia.ps1
+index b2d8b35..c284289 100644
+--- a/docs/design/evidence/ui-obs-t4/tauri-uia.ps1
++++ b/docs/design/evidence/ui-obs-t5/tauri-uia.ps1
+@@ -1,6 +1,6 @@
+-param(
++﻿param(
+   [Parameter(Mandatory = $true)]
+-  [ValidateSet('list-pid-windows', 'uia-invoke-button', 'capture-pid-top')]
++  [ValidateSet('list-pid-windows', 'uia-invoke-button', 'capture-pid-top', 'uia-inspect-firstrun')]
+   [string]$Action,
+ 
+   [Parameter(Mandatory = $true)]
+@@ -114,6 +114,61 @@ switch ($Action) {
+     @{ ok = $true; invoked = $ButtonName } | ConvertTo-Json -Compress
+   }
+ 
++  'uia-inspect-firstrun' {
++    $root = [System.Windows.Automation.AutomationElement]::RootElement
++    $pidCond = New-Object System.Windows.Automation.PropertyCondition(
++      [System.Windows.Automation.AutomationElement]::ProcessIdProperty,
++      $ProcessId
++    )
++    $win = $root.FindFirst([System.Windows.Automation.TreeScope]::Children, $pidCond)
++    if ($null -eq $win) {
++      @{ ok = $false; error = "UIA window not found for pid=$ProcessId" } | ConvertTo-Json -Compress
++      exit 0
++    }
++    $all = $win.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
++    $pickButtonPresent = $false
++    $pasteButtonPresent = $false
++    $fallbackNotePresent = $false
++    $pasteInputPresent = $false
++    $importButtonPresent = $false
++    $matchedFallbackTexts = New-Object System.Collections.ArrayList
++
++    for ($i = 0; $i -lt $all.Count; $i++) {
++      $el = $all.Item($i)
++      try {
++        $name = [string]$el.Current.Name
++        $ct = $el.Current.ControlType
++        if ($ct -eq [System.Windows.Automation.ControlType]::Button) {
++          if ($name -eq '选择项目文件夹') { $pickButtonPresent = $true }
++          if ($name -eq '或粘贴路径') { $pasteButtonPresent = $true }
++          if ($name -eq '导入') { $importButtonPresent = $true }
++        }
++        if ($ct -eq [System.Windows.Automation.ControlType]::Edit -and $name -eq '项目路径') {
++          $pasteInputPresent = $true
++        }
++        if ($name -like '*当前环境无法打开系统文件夹选择器*') {
++          $fallbackNotePresent = $true
++        }
++        if ($name -like '*无法打开*' -or $name -like '*选择器*') {
++          [void]$matchedFallbackTexts.Add($name)
++        }
++      } catch {
++        # ignore transient UIA elements
++      }
++    }
++
++    @{
++      ok = $true
++      descendantCount = $all.Count
++      pickButtonPresent = $pickButtonPresent
++      pasteButtonPresent = $pasteButtonPresent
++      fallbackNotePresent = $fallbackNotePresent
++      pasteInputPresent = $pasteInputPresent
++      importButtonPresent = $importButtonPresent
++      matchedFallbackTexts = @($matchedFallbackTexts)
++    } | ConvertTo-Json -Compress
++  }
++
+   'capture-pid-top' {
+     $wins = [TauriWin32]::ListPidWindows($ProcessId)
+     if ($wins.Count -eq 0) { throw "No visible windows for pid=$ProcessId" }
+
