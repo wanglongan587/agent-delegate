@@ -233,6 +233,8 @@ function mapRunServiceError(err: unknown, requestSkillPaths: ReadonlySet<string>
         throw new HttpRequestError(503, 'ADAPTER_UNAVAILABLE', err.message);
       case 'RUN_NOT_FOUND':
         throw new HttpRequestError(404, 'RUN_NOT_FOUND', err.message);
+      case 'INVALID_CWD':
+        throw new HttpRequestError(400, 'INVALID_CWD', err.message);
       case 'ROSTER_AGENT_NOT_FOUND':
         throw new HttpRequestError(404, 'ROSTER_AGENT_NOT_FOUND', err.message);
       case 'ROSTER_AGENT_DISABLED':
@@ -842,7 +844,7 @@ function buildRuntimeStatusHandler(deps: M5RouteDeps): DaemonRouteHandler {
  * | GET | `/api/doctor` | 200 |
  * | POST | `/api/doctor/scan` | 200, 400 INVALID_BODY / INVALID_JSON |
  * | GET | `/api/runtime/status` | 200, 400 INVALID_QUERY |
- * | POST | `/api/driver-runs` | 202, 400 INVALID_BODY, 503 ADAPTER_UNAVAILABLE |
+ * | POST | `/api/driver-runs` | 202, 400 INVALID_BODY / INVALID_CWD, 503 ADAPTER_UNAVAILABLE |
  * | GET | `/api/driver-runs/:runId` | 200, 404 RUN_NOT_FOUND |
  * | POST | `/api/driver-runs/:runId/abort` | 200, 404 RUN_NOT_FOUND |
  * | GET | `/api/permissions` | 200, 400 INVALID_QUERY |

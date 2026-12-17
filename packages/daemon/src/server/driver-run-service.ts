@@ -67,6 +67,7 @@ import { DaemonServiceError } from '../services/service-errors.js';
 export type DriverRunServiceErrorCode =
   | 'ADAPTER_UNAVAILABLE'
   | 'RUN_NOT_FOUND'
+  | 'INVALID_CWD'
   | 'INVALID_REQUEST'
   | 'ROSTER_AGENT_NOT_FOUND'
   | 'ROSTER_AGENT_DISABLED'
@@ -616,6 +617,54 @@ function isSkillIdMountFault(err: unknown, resolvedSkillIdDirs: ReadonlySet<stri
   return code === 'ENOTDIR' || code === 'ENAMETOOLONG' || code === 'ENOENT';
 }
 
+/**
+ * Validates that the effective workspace cwd is an existing, accessible directory. `cwd` is
+ * client input (explicit `req.cwd` or the bound workspace's repoPath), so path faults are reported
+ * as `INVALID_CWD` (400) instead of surfacing later as an unhandled `StateRootSecurityError`
+ * from the workspace baseline scan (which became a generic 500 INTERNAL_ERROR).
+ *
+ * Windows and POSIX share the same errno classification. `fs.accessSync(R_OK | X_OK)` is the
+ * POSIX read/traverse probe; on Windows it is best-effort (`X_OK` is a no-op, ACL/syntax faults
+ * usually surface in `statSync` as EACCES/EPERM/EINVAL).
+ */
+function assertRunCwdUsable(cwd: string): void {
+  if (cwd.includes('\0')) {
+    throw new DriverRunServiceError('INVALID_CWD', 'Workspace cwd is not a valid path.');
+  }
+  const resolved = path.resolve(cwd);
+  let stat: fs.Stats;
+  try {
+    stat = fs.statSync(resolved);
+  } catch (err) {
+    const code = err instanceof Error ? getErrorCode(err) : undefined;
+    if (code === 'EACCES' || code === 'EPERM') {
+      throw new DriverRunServiceError('INVALID_CWD', `Workspace cwd is not accessible: ${resolved}`);
+    }
+    if (code === 'ENOENT') {
+      throw new DriverRunServiceError('INVALID_CWD', `Workspace cwd does not exist: ${resolved}`);
+    }
+    if (code === 'ENOTDIR') {
+      throw new DriverRunServiceError('INVALID_CWD', `Workspace cwd is not a directory: ${resolved}`);
+    }
+    if (code === 'ELOOP' || code === 'ENAMETOOLONG' || code === 'EINVAL') {
+      throw new DriverRunServiceError('INVALID_CWD', `Workspace cwd is not a valid directory: ${resolved}`);
+    }
+    throw err;
+  }
+  if (!stat.isDirectory()) {
+    throw new DriverRunServiceError('INVALID_CWD', `Workspace cwd is not a directory: ${resolved}`);
+  }
+  try {
+    fs.accessSync(resolved, fs.constants.R_OK | fs.constants.X_OK);
+  } catch (err) {
+    const code = err instanceof Error ? getErrorCode(err) : undefined;
+    if (code === 'EACCES' || code === 'EPERM' || code === 'ENOENT' || code === 'ENOTDIR') {
+      throw new DriverRunServiceError('INVALID_CWD', `Workspace cwd is not accessible: ${resolved}`);
+    }
+    throw err;
+  }
+}
+
 export class DriverRunService {
   private readonly registry: DriverRegistry;
   private readonly mounter: SandboxMounter;
@@ -727,7 +776,7 @@ export class DriverRunService {
     this.onAfterWritableTurn = options.onAfterWritableTurn;
   }
 
-  /** Creates and starts a driver run. Throws `DriverRunServiceError('ADAPTER_UNAVAILABLE')` (503) for unknown adapters. */
+  /** Creates and starts a driver run. Throws `DriverRunServiceError('ADAPTER_UNAVAILABLE')` (503) for unknown adapters and `('INVALID_CWD')` (400) when the effective workspace cwd is not an existing, accessible directory. */
   async create(rawRequest: unknown, internalOpts?: DriverRunInternalOptions): Promise<CreateDriverRunResponse> {
     if (this.disposed) {
       throw new DriverRunServiceError('INVALID_REQUEST', 'DriverRunService is disposed.');
@@ -789,13 +838,18 @@ export class DriverRunService {
       );
     }
 
-    // 3. Resolve runtime metadata and mount the overlay / sandbox.
+    // 3. Resolve runtime metadata and mount the overlay / sandbox. Validate the effective
+    //    workspace cwd BEFORE consuming any run id or writing sandbox state so client path faults
+    //    are a 400 INVALID_CWD instead of an internal error during baseline capture / spawn.
+    const effectiveCwd = req.cwd ?? workspace?.repoPath ?? this.defaultCwd;
+    const workspaceBound = req.workspaceBound ?? (workspace !== null ? workspace.repoPath !== null : true);
+    if (workspaceBound && effectiveCwd !== undefined) {
+      assertRunCwdUsable(effectiveCwd);
+    }
     const runId = this.idGenerator();
     const hasExplicitSession = req.sessionId !== undefined && req.sessionId.trim().length > 0;
     const sessionId = req.sessionId ?? `sess_${this.idGenerator()}`;
     const channelId = req.channelId ?? null;
-    const effectiveCwd = req.cwd ?? workspace?.repoPath ?? this.defaultCwd;
-    const workspaceBound = req.workspaceBound ?? (workspace !== null ? workspace.repoPath !== null : true);
     const effectiveTrustMode =
       req.trustMode ?? agent?.defaultTrustMode ?? workspace?.defaultTrustMode ?? DEFAULT_TRUST_MODE;
     let effectiveModel = req.model ?? agent?.model ?? undefined;
