@@ -509,6 +509,7 @@ describe('AD-16 abort_resume steer race regressions', { timeout: 60_000 }, () =>
             await service.abort(oldRun.runId);
             return { channel: channel as never, abortedRunIds: [oldRun.runId] };
           },
+          validateMessageAttachments() {},
           resumeGroupFromSteer(_chId, prompt) {
             void service
               .create({

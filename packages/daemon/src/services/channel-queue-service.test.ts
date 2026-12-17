@@ -204,6 +204,61 @@ describe('ChannelQueueService', () => {
     }
   });
 
+  it('publishes an observable queue item failure event when dispatch throws', async () => {
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+
+    const published: Array<{ type: string; channelId: string | null; payload: unknown }> = [];
+    const unsubscribe = eventBus.addListener((env) => {
+      published.push({ type: env.event_type, channelId: env.channel_id, payload: env.payload });
+    });
+    const errors: string[] = [];
+
+    const queue = new ChannelQueueService({
+      eventBus,
+      isChannelIdle: () => true,
+      onDispatch: (item) => {
+        throw new Error(`attachment missing for ${item.queueItemId}`);
+      },
+      onDispatchError: (_item, err) => {
+        errors.push(err instanceof Error ? err.message : String(err));
+      },
+      isStoreOpen: () => store.isOpen,
+      idGenerator: () => 'q_fail_1',
+    });
+
+    try {
+      queue.enqueue({
+        workspaceId: 'ws_1',
+        channelId: 'ch_1',
+        content: 'image turn',
+        attachmentIds: ['att_missing'],
+      });
+
+      assert.equal(await queue.drainNextIfIdle('ch_1'), true);
+
+      const failures = published.filter((e) => e.type === 'channel.queue_item_failed');
+      assert.equal(failures.length, 1);
+      assert.deepEqual(failures[0], {
+        type: 'channel.queue_item_failed',
+        channelId: 'ch_1',
+        payload: {
+          workspaceId: 'ws_1',
+          channelId: 'ch_1',
+          queueItemId: 'q_fail_1',
+          reason: 'attachment missing for q_fail_1',
+        },
+      });
+      assert.deepEqual(errors, ['attachment missing for q_fail_1']);
+      assert.equal(queue.list('ch_1').length, 0);
+    } finally {
+      unsubscribe();
+      queue.dispose();
+      await eventBus.close();
+      store.close();
+    }
+  });
+
   it('persists queued items across dispose/restart, defers drain until startDrainAfterListen, and respects pauseForShutdown', async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-cqs-persist-'));
     const dbPath = path.join(tmp, 'state.sqlite');

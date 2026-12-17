@@ -39,7 +39,11 @@ export interface V4RuntimeRouteDeps {
   >;
   readonly groups: Pick<
     GroupService,
-    'updateChannel' | 'postMessage' | 'abortChannelTurn' | 'resumeGroupFromSteer'
+    | 'updateChannel'
+    | 'postMessage'
+    | 'abortChannelTurn'
+    | 'resumeGroupFromSteer'
+    | 'validateMessageAttachments'
   >;
   readonly dagOrchestrator: Pick<DagOrchestrator, 'abortPlannerChannel'>;
   readonly workspacesRepo: Pick<WorkspacesRepository, 'findById'>;
@@ -487,6 +491,8 @@ export function createV4RuntimeRoutes(
             );
           }
         }
+
+        deps.groups.validateMessageAttachments(channel.id, body.attachmentIds);
 
         const enqueued = deps.channelQueue.enqueue({
           workspaceId: channel.workspaceId,
