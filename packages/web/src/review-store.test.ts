@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
-import type { ExecutionPlan } from '@agent-delegate/shared';
+import { decodeHunkId, type ExecutionPlan } from '@agent-delegate/shared';
 import { ApiClient, ApiClientError } from './client/lib/api-client.js';
 import { clearInFlightDiffRequests } from './client/lib/diff-adapter.js';
 import { setSharedApiClient, useAppStore } from './client/stores/app-store.js';
@@ -18,6 +18,7 @@ function makeJsonResponse(status: number, body: unknown): Response {
 const planId = 'plan_o2';
 const workspaceId = 'ws_o2';
 const hunkKey = 'legacy-src/o2.ts-0';
+const hunkKey2 = 'legacy-src/other.ts-0';
 
 const plan: ExecutionPlan = {
   id: planId,
@@ -70,6 +71,32 @@ const planDiff = {
   truncated: false,
 };
 
+// 双 hunk（两文件各一个）fixture：用于并发乐观决定 / 批量接受的多 hunk 场景。
+const planDiffTwoFiles = {
+  ...planDiff,
+  files: [
+    { path: 'src/o2.ts', status: 'added', additions: 2, deletions: 0, previousPath: null },
+    { path: 'src/other.ts', status: 'added', additions: 1, deletions: 0, previousPath: null },
+  ],
+  unifiedDiff: [
+    'diff --git a/src/o2.ts b/src/o2.ts',
+    'new file mode 100644',
+    'index 0000000..1111111',
+    '--- /dev/null',
+    '+++ b/src/o2.ts',
+    '@@ -0,0 +1,2 @@',
+    '+export const a = 1;',
+    '+export const b = 2;',
+    'diff --git a/src/other.ts b/src/other.ts',
+    'new file mode 100644',
+    'index 0000000..2222222',
+    '--- /dev/null',
+    '+++ b/src/other.ts',
+    '@@ -0,0 +1,1 @@',
+    '+export const c = 3;',
+  ].join('\n'),
+};
+
 const readiness = {
   mainAhead: 0,
   conflictFiles: [],
@@ -77,52 +104,87 @@ const readiness = {
   checkedAt: '2026-12-17T00:00:00.000Z',
 };
 
-const reviewState = (decisions: Record<string, 'accepted' | 'rejected'>) => ({
+const reviewState = (server: Harness) => ({
   planId,
-  decisions: Object.entries(decisions).map(([k, decision]) => ({
+  decisions: Object.entries(server.decisions).map(([k, decision]) => ({
     hunkKey: k,
     decision,
     updatedAt: '2026-12-17T00:00:00.000Z',
   })),
   bulkAccepted: false,
-  mergeReadiness: readiness,
+  mergeReadiness: server.readiness,
 });
 
 interface Harness {
   decisions: Record<string, 'accepted' | 'rejected'>;
   setHunkDecisionBody: { hunkKey: string; decision: 'accepted' | 'rejected' | null };
+  // 服务端冲突检测态：可置 null（尚未完成），任一决定写回后变为已知（readiness）。
+  readiness: unknown;
 }
 
-function makeApi(
-  server: Harness,
-  opts?: { failNextDecision?: boolean; holdDecision?: () => Promise<void> },
-): ApiClient {
+function makeServer(init?: { readonly readiness?: unknown }): Harness {
+  return {
+    decisions: {},
+    setHunkDecisionBody: { hunkKey: '', decision: null },
+    readiness: init?.readiness !== undefined ? init.readiness : readiness,
+  };
+}
+
+interface ApiOpts {
+  failNextDecision?: boolean;
+  holdDecision?: () => Promise<void>;
+  /** 按 hunkKey 失败（模拟单个 hunk 写回失败）。 */
+  failKeys?: ReadonlySet<string>;
+  /** 按 hunkKey 挂起决定写回，便于制造「在途期间并发写入」的确定时序。 */
+  holdDecisionFor?: (key: string) => Promise<void> | undefined;
+  diff?: typeof planDiff;
+  /** 挂起审阅态拉取；快照在请求到达时已捕获，hold 期间的写回不反映（模拟陈旧快照）。 */
+  holdReview?: () => Promise<void>;
+  /** 第 N 次（含）之前的 review 请求不挂起，之后挂起。 */
+  holdReviewAfterCount?: number;
+  onReviewRequest?: (count: number) => void;
+}
+
+function makeApi(server: Harness, opts?: ApiOpts): ApiClient {
+  let reviewCount = 0;
   return new ApiClient({
     baseUrl: 'http://127.0.0.1:4123',
     getToken: () => 'tok_o2',
     fetchImpl: async (url, init) => {
       if (url.includes(`/api/plans/${planId}/diff`)) {
-        return makeJsonResponse(200, planDiff);
+        return makeJsonResponse(200, opts?.diff ?? planDiff);
       }
       if (url.includes(`/api/plans/${planId}/review`)) {
-        return makeJsonResponse(200, reviewState(server.decisions));
+        reviewCount += 1;
+        const snapshot = reviewState(server);
+        opts?.onReviewRequest?.(reviewCount);
+        if (opts?.holdReview !== undefined && reviewCount > (opts.holdReviewAfterCount ?? 0)) {
+          await opts.holdReview();
+        }
+        return makeJsonResponse(200, snapshot);
       }
       if (url.includes('/hunks/') && url.endsWith('/decision')) {
-        if (opts?.holdDecision !== undefined) {
+        const start = url.indexOf('/hunks/') + '/hunks/'.length;
+        const key = decodeHunkId(url.slice(start, url.indexOf('/decision', start)));
+        const holdForKey = opts?.holdDecisionFor?.(key);
+        if (holdForKey !== undefined) {
+          await holdForKey;
+        } else if (opts?.holdDecision !== undefined) {
           await opts.holdDecision();
         }
-        if (opts?.failNextDecision === true) {
+        if (opts?.failNextDecision === true || opts?.failKeys?.has(key) === true) {
           return makeJsonResponse(500, { code: 'WRITE_FAILED', message: 'hunk decision write failed' });
         }
         const body = typeof init?.body === 'string' ? JSON.parse(init.body) : {};
         const decision = body.decision as 'accepted' | 'rejected' | null;
-        const rawKey = hunkKey;
-        if (decision === null) delete server.decisions[rawKey];
-        else server.decisions[rawKey] = decision;
-        server.setHunkDecisionBody = { hunkKey: rawKey, decision };
+        if (decision === null) delete server.decisions[key];
+        else server.decisions[key] = decision;
+        // 写回成功后服务端完成冲突前置检测。
+        server.readiness = readiness;
+        server.setHunkDecisionBody = { hunkKey: key, decision };
         return makeJsonResponse(200, {
           planId,
-          hunkKey: rawKey,
+          hunkKey: key,
           decision,
           decisions: Object.entries(server.decisions).map(([k, d]) => ({
             hunkKey: k,
@@ -174,7 +236,7 @@ afterEach(() => {
 
 describe('review-store setHunkDecision (O-2/CU-10 immediate refresh)', () => {
   it('updates decisions + totals immediately, and flips the merge gate without reload', async () => {
-    const server: Harness = { decisions: {}, setHunkDecisionBody: { hunkKey: '', decision: null } };
+    const server = makeServer();
     setSharedApiClient(makeApi(server));
     await loadReview();
 
@@ -206,7 +268,7 @@ describe('review-store setHunkDecision (O-2/CU-10 immediate refresh)', () => {
   });
 
   it('applies the decision optimistically before the network round-trip resolves', async () => {
-    const server: Harness = { decisions: {}, setHunkDecisionBody: { hunkKey: '', decision: null } };
+    const server = makeServer();
     let release!: () => void;
     const gate = new Promise<void>((r) => {
       release = r;
@@ -232,7 +294,7 @@ describe('review-store setHunkDecision (O-2/CU-10 immediate refresh)', () => {
   });
 
   it('rolls back the optimistic decision and surfaces the error on failure', async () => {
-    const server: Harness = { decisions: {}, setHunkDecisionBody: { hunkKey: '', decision: null } };
+    const server = makeServer();
     setSharedApiClient(makeApi(server, { failNextDecision: true }));
     await loadReview();
 
@@ -246,5 +308,142 @@ describe('review-store setHunkDecision (O-2/CU-10 immediate refresh)', () => {
     assert.equal(useReviewStore.getState().totals().pending, 1);
     assert.equal(mergeGate().canMerge, false);
     assert.match(useReviewStore.getState().error ?? '', /hunk decision write failed/);
+  });
+});
+
+describe('review-store hardening edges (O-2/CU-10)', () => {
+  it('refreshes totals + gate immediately on reject (rejected hunk excluded from +/-)', async () => {
+    const server = makeServer();
+    setSharedApiClient(makeApi(server));
+    await loadReview();
+
+    await useReviewStore.getState().setHunkDecision(hunkKey, 'rejected');
+
+    assert.deepEqual(useReviewStore.getState().decisions, { [hunkKey]: 'rejected' });
+    // 被拒 hunk 不计入将合入的 +/-，pending 归零，门禁不再卡在「未决定」。
+    assert.deepEqual(useReviewStore.getState().totals(), {
+      add: 0,
+      del: 0,
+      accepted: 0,
+      rejected: 1,
+      pending: 0,
+      all: 1,
+    });
+    assert.equal(mergeGate().canMerge, true);
+  });
+
+  it('stale in-flight loadReview cannot overwrite a fresher optimistic decision', async () => {
+    const server = makeServer();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    let reviewSeen!: () => void;
+    const firstReview = new Promise<void>((r) => {
+      reviewSeen = r;
+    });
+    setSharedApiClient(
+      makeApi(server, {
+        holdReview: () => gate,
+        holdReviewAfterCount: 0,
+        onReviewRequest: () => reviewSeen(),
+      }),
+    );
+    const loading = useReviewStore.getState().prepare(planId, workspaceId, null);
+    await firstReview;
+
+    // loadReview 的 review fetch 挂起期间（快照为空决定），用户提交了更新鲜的决定。
+    // viaBulk 跳过成功重拉，避免其排序干扰本用例。
+    await useReviewStore.getState().setHunkDecision(hunkKey, 'accepted', true);
+    release();
+    await loading;
+
+    assert.deepEqual(useReviewStore.getState().decisions, { [hunkKey]: 'accepted' });
+    assert.equal(useReviewStore.getState().totals().pending, 0);
+  });
+
+  it('stale success re-fetch cannot overwrite a fresher concurrent optimistic decision', async () => {
+    const server = makeServer();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    let secondSeen!: () => void;
+    const secondReview = new Promise<void>((r) => {
+      secondSeen = r;
+    });
+    setSharedApiClient(
+      makeApi(server, {
+        diff: planDiffTwoFiles,
+        holdReview: () => gate,
+        holdReviewAfterCount: 1,
+        onReviewRequest: (count) => {
+          if (count === 2) secondSeen();
+        },
+      }),
+    );
+    await loadReview();
+
+    // h1 写回成功后的审阅态重拉被挂起（快照只含 h1，无 h2）。
+    const p1 = useReviewStore.getState().setHunkDecision(hunkKey, 'accepted');
+    await secondReview;
+    // 在途期间并发乐观写入 h2（版本号前进）。
+    await useReviewStore.getState().setHunkDecision(hunkKey2, 'accepted', true);
+    release();
+    await p1;
+
+    // epoch guard：h1 的陈旧重拉快照不得覆盖 h2 的更新鲜乐观决定。
+    assert.deepEqual(useReviewStore.getState().decisions, {
+      [hunkKey]: 'accepted',
+      [hunkKey2]: 'accepted',
+    });
+    assert.equal(useReviewStore.getState().totals().pending, 0);
+  });
+
+  it('rollback restores only the failed hunk and keeps concurrent optimistic decisions', async () => {
+    const server = makeServer();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    setSharedApiClient(
+      makeApi(server, {
+        diff: planDiffTwoFiles,
+        failKeys: new Set([hunkKey]),
+        holdDecisionFor: (key) => (key === hunkKey ? gate : undefined),
+      }),
+    );
+    await loadReview();
+
+    // h1 乐观决定已应用、写回挂起且将失败；期间 h2 并发乐观写入成功。
+    const p1 = useReviewStore.getState().setHunkDecision(hunkKey, 'accepted');
+    await useReviewStore.getState().setHunkDecision(hunkKey2, 'accepted', true);
+    release();
+    await assert.rejects(p1, ApiClientError);
+
+    // 只回滚 h1（提交前未决定）；h2 的并发乐观决定必须保留。
+    assert.deepEqual(useReviewStore.getState().decisions, { [hunkKey2]: 'accepted' });
+    assert.equal(useReviewStore.getState().totals().pending, 1);
+    assert.match(useReviewStore.getState().error ?? '', /hunk decision write failed/);
+  });
+
+  it('acceptAllPending syncs readiness after bulk writes finish', async () => {
+    // 初始冲突检测尚未完成（readiness=null）。
+    const server = makeServer({ readiness: null });
+    setSharedApiClient(makeApi(server, { diff: planDiffTwoFiles }));
+    await loadReview();
+    assert.equal(useReviewStore.getState().readinessKnown, false);
+    assert.equal(mergeGate().canMerge, false);
+
+    await useReviewStore.getState().acceptAllPending();
+
+    assert.deepEqual(useReviewStore.getState().decisions, {
+      [hunkKey]: 'accepted',
+      [hunkKey2]: 'accepted',
+    });
+    assert.equal(useReviewStore.getState().bulkAccepting, false);
+    // 收尾 refreshReadiness 拉回写回后完成的冲突检测，门禁同步解锁。
+    assert.equal(useReviewStore.getState().readinessKnown, true);
+    assert.equal(mergeGate().canMerge, true);
   });
 });

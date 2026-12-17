@@ -279,6 +279,9 @@ export const useReviewStore = create<ReviewStore>()((set, get) => ({
       optimistic[hunkKey] = decision;
     }
     hunkDecisionRevision += 1;
+    // 记录本次乐观写入的版本号：成功后的审阅态重拉若在途期间又有更新鲜的决定
+    // （另一 hunk 的乐观更新），不得用这次 fetch 前的陈旧快照覆盖它。
+    const revisionAtOptimistic = hunkDecisionRevision;
     set((s) => ({
       decisions: optimistic,
       pendingHunkKeys: { ...s.pendingHunkKeys, [hunkKey]: true },
@@ -294,7 +297,10 @@ export const useReviewStore = create<ReviewStore>()((set, get) => ({
           const review = await getSharedApiClient().getPlanReviewState(planId);
           if (get().planId === planId) {
             set({
-              decisions: decisionsFromReview(review),
+              decisions:
+                hunkDecisionRevision === revisionAtOptimistic
+                  ? decisionsFromReview(review)
+                  : get().decisions,
               bulkAccepted: review.bulkAccepted,
               readiness: review.mergeReadiness,
               readinessKnown: review.mergeReadiness !== null,
@@ -308,9 +314,20 @@ export const useReviewStore = create<ReviewStore>()((set, get) => ({
     } catch (err) {
       if (get().planId === planId) {
         hunkDecisionRevision += 1;
-        set({
-          decisions: prevDecisions,
-          error: err instanceof Error ? err.message : '保存审阅决定失败，请重试。',
+        set((s) => {
+          // 只回滚本 hunk 到提交前的值：保留在途期间其它 hunk 的并发乐观决定，
+          // 不能用整个提交前的陈旧快照覆盖当前决定表。
+          const restored: Record<string, 'accepted' | 'rejected'> = { ...s.decisions };
+          const prev = prevDecisions[hunkKey];
+          if (prev === undefined) {
+            delete restored[hunkKey];
+          } else {
+            restored[hunkKey] = prev;
+          }
+          return {
+            decisions: restored,
+            error: err instanceof Error ? err.message : '保存审阅决定失败，请重试。',
+          };
         });
       }
       throw err;
