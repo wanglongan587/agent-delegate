@@ -1028,7 +1028,11 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     onDispatch: async (item) => {
       const ch = ctx.store.repos.channels.findById(item.channelId);
       if (ch === null) {
-        return;
+        throw new DaemonServiceError(
+          404,
+          'CHANNEL_NOT_FOUND',
+          `Channel "${item.channelId}" not found while dispatching queued turn "${item.queueItemId}".`,
+        );
       }
       const posted = await groups.postMessage(
         item.channelId,

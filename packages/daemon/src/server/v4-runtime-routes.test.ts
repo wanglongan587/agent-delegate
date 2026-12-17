@@ -16,6 +16,7 @@ import {
 } from '@agent-delegate/shared';
 import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';
 import { m5ConfigureServer, type M5RuntimeBundle } from '../cli/m5-serve-config.js';
+import type { SqliteStore } from '../db/sqlite-store.js';
 import {
   cleanupDir,
   collectWsFrames,
@@ -750,6 +751,146 @@ describe('M2-C2 v4-runtime-routes end-to-end suite', { timeout: 180_000 }, () =>
     }
   });
 
+  it('POST /api/channels/:id/queue dedupes duplicate attachment ids and delivers a single attachment', async () => {
+    const iso = makeCanonicalIsolatedEnv('ad-v4routes-queue-dedupe-');
+    let bundle: M5RuntimeBundle | undefined;
+    const handle = await startDaemonRuntime({
+      stateDir: path.join(iso.tmp, 'state'),
+      host: '127.0.0.1',
+      port: 0,
+      env: iso.env,
+      configureServer: (ctx) => {
+        const configured = m5ConfigureServer({
+          env: iso.env,
+          userHomeDir: iso.home,
+          wakeupDebounceMs: 10,
+        })(ctx);
+        bundle = configured.bundle;
+        return configured;
+      },
+    });
+
+    try {
+      assert.ok(bundle !== undefined);
+      await bundle.presets.waitForStartup(5000);
+
+      const repoDir = createTempGitRepo(iso.tmp, 'queue-dedupe-repo', 'main');
+      const wsRes = await m3Api<{ workspace: { id: string } }>(handle, 'POST', '/api/workspaces', {
+        name: 'Queue Dedupe WS',
+        repoPath: repoDir,
+      });
+      const workspaceId = wsRes.body.workspace.id;
+
+      const channelRes = await m3Api<{ channel: GroupRoom }>(
+        handle,
+        'POST',
+        `/api/workspaces/${workspaceId}/channels`,
+        { type: 'group', title: 'Dedupe', isolationMode: 'local' },
+      );
+      const channel = channelRes.body.channel;
+
+      const tinyPng = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+      const uploadRes = await m3Api<{ attachment: { id: string } }>(
+        handle,
+        'POST',
+        `/api/channels/${channel.id}/attachments`,
+        { name: 'shot.png', mimeType: 'image/png', dataBase64: tinyPng },
+      );
+      assert.equal(uploadRes.status, 201);
+      const attachmentId = uploadRes.body.attachment.id;
+
+      const dup = await m3Api<{ code: string }>(
+        handle,
+        'POST',
+        `/api/channels/${channel.id}/queue`,
+        { attachmentIds: [attachmentId, attachmentId, attachmentId] },
+      );
+      assert.equal(dup.status, 201);
+
+      const msgs = await m3Api<{ messages: Message[] }>(
+        handle,
+        'GET',
+        `/api/channels/${channel.id}/messages`,
+      );
+      const delivered = msgs.body.messages.find(
+        (m) => m.senderType === 'user' && (m.metadata.attachments ?? []).length > 0,
+      );
+      assert.ok(delivered !== undefined);
+      assert.equal((delivered.metadata.attachments ?? []).length, 1);
+      assert.equal((delivered.metadata.attachments ?? [])[0]!.id, attachmentId);
+    } finally {
+      await handle.shutdown();
+      await cleanupDir(iso.tmp);
+    }
+  });
+
+  it('publishes channel.queue_item_failed when a queued turn dispatches to a now-missing channel', async () => {
+    const iso = makeCanonicalIsolatedEnv('ad-v4routes-queue-ghost-');
+    let bundle: M5RuntimeBundle | undefined;
+    let store: SqliteStore | undefined;
+    const handle = await startDaemonRuntime({
+      stateDir: path.join(iso.tmp, 'state'),
+      host: '127.0.0.1',
+      port: 0,
+      env: iso.env,
+      configureServer: (ctx) => {
+        store = ctx.store;
+        const configured = m5ConfigureServer({
+          env: iso.env,
+          userHomeDir: iso.home,
+          wakeupDebounceMs: 10,
+        })(ctx);
+        bundle = configured.bundle;
+        return configured;
+      },
+    });
+
+    try {
+      assert.ok(bundle !== undefined);
+      assert.ok(store !== undefined);
+      await bundle.presets.waitForStartup(5000);
+
+      const repoDir = createTempGitRepo(iso.tmp, 'queue-ghost-repo', 'main');
+      const wsRes = await m3Api<{ workspace: { id: string } }>(handle, 'POST', '/api/workspaces', {
+        name: 'Queue Ghost WS',
+        repoPath: repoDir,
+      });
+      const workspaceId = wsRes.body.workspace.id;
+
+      const channelRes = await m3Api<{ channel: GroupRoom }>(
+        handle,
+        'POST',
+        `/api/workspaces/${workspaceId}/channels`,
+        { type: 'group', title: 'Ghost', isolationMode: 'local' },
+      );
+      const channel = channelRes.body.channel;
+
+      bundle.channelQueue.enqueue({
+        workspaceId,
+        channelId: channel.id,
+        content: 'turn racing channel deletion',
+      });
+
+      // Simulate the narrow dispatch race: the channel disappears after enqueue but before drain.
+      assert.equal(store.repos.channels.delete(channel.id), true);
+
+      assert.equal(await bundle.channelQueue.drainNextIfIdle(channel.id), true);
+
+      const events = await listEvents(handle);
+      const failures = events.filter((e) => e.event_type === 'channel.queue_item_failed');
+      assert.equal(failures.length, 1);
+      const failed = failures[0]!;
+      assert.equal(failed.channel_id, channel.id);
+      const payload = failed.payload as { channelId?: string; reason?: string };
+      assert.equal(payload.channelId, channel.id);
+      assert.match(payload.reason ?? '', /not found/i);
+      assert.equal(bundle.channelQueue.list(channel.id).length, 0);
+    } finally {
+      await handle.shutdown();
+      await cleanupDir(iso.tmp);
+    }
+  });
+
   it('POST /api/channels/:id/abort clears queue and aborts both primary planner turn and active subtasks', async () => {
     const iso = makeCanonicalIsolatedEnv('ad-v4routes-abort-');
     let bundle: M5RuntimeBundle | undefined;
@@ -857,7 +998,7 @@ describe('M2-C2 v4-runtime-routes end-to-end suite', { timeout: 180_000 }, () =>
     }
   });
 
-  it('POST /api/channels/:id/rfc-synthesize + POST /api/plans/from-rfc executes full RFC debate -> consensus lock -> new planner handoff inheriting scenario & isolation', async () => {
+  it('group channel turn with multiple members produces an agent reply observable via message.created over WS', async () => {
     const iso = makeCanonicalIsolatedEnv('ad-v4routes-rfc-');
     let bundle: M5RuntimeBundle | undefined;
     const handle = await startDaemonRuntime({
