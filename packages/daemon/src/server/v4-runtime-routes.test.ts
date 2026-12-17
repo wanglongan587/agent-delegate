@@ -101,6 +101,37 @@ describe('M2-C2 v4-runtime-routes end-to-end suite', { timeout: 180_000 }, () =>
     }
   });
 
+  it('returns explicit 404 FEATURE_NOT_IMPLEMENTED for rfc-synthesize and plans/from-rfc after auth', async () => {
+    const iso = makeIsolatedEnv('ad-v4routes-rfc-');
+    const handle = await startM5Daemon(iso);
+    try {
+      const synth = await m3Api<{ code: string; message: string }>(
+        handle,
+        'POST',
+        '/api/channels/ch_1/rfc-synthesize',
+        {},
+      );
+      assert.equal(synth.status, 404);
+      assert.equal(synth.body.code, 'FEATURE_NOT_IMPLEMENTED');
+      assert.match(synth.body.message, /RFC synthesis/i);
+      assert.match(synth.body.message, /not implemented in this build/i);
+
+      const fromRfc = await m3Api<{ code: string; message: string }>(
+        handle,
+        'POST',
+        '/api/plans/from-rfc',
+        { channelId: 'ch_1' },
+      );
+      assert.equal(fromRfc.status, 404);
+      assert.equal(fromRfc.body.code, 'FEATURE_NOT_IMPLEMENTED');
+      assert.match(fromRfc.body.message, /from-rfc/i);
+      assert.match(fromRfc.body.message, /not implemented in this build/i);
+    } finally {
+      await handle.shutdown();
+      await cleanupDir(iso.tmp);
+    }
+  });
+
   it('GET /api/drivers/models probes real fake CLIs, caches, refreshes on ?refresh=1, and validates workspaceId', async () => {
     const iso = makeIsolatedEnv('ad-v4routes-models-');
     const handle = await startM5Daemon(iso);

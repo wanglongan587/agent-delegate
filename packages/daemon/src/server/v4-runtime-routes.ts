@@ -586,5 +586,33 @@ export function createV4RuntimeRoutes(
         );
       }),
     },
+
+    // 5. RFC Synthesis (explicitly not implemented in this build)
+    {
+      method: 'POST',
+      path: '/api/channels/:id/rfc-synthesize',
+      auth: 'daemon_bearer',
+      handler: wrapHandler(() => {
+        throw new HttpRequestError(
+          404,
+          'FEATURE_NOT_IMPLEMENTED',
+          'RFC synthesis is not implemented in this build.',
+        );
+      }),
+    },
+
+    // 6. Plan From RFC (explicitly not implemented in this build)
+    {
+      method: 'POST',
+      path: '/api/plans/from-rfc',
+      auth: 'daemon_bearer',
+      handler: wrapHandler(() => {
+        throw new HttpRequestError(
+          404,
+          'FEATURE_NOT_IMPLEMENTED',
+          'Creating plans from RFC (from-rfc) is not implemented in this build.',
+        );
+      }),
+    },
   ];
 }
