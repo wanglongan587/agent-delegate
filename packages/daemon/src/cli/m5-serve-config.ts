@@ -38,8 +38,7 @@ import {
   GroupService,
 } from '../group/index.js';
 import {
-  buildDirectSpecialistSessionId,
-  buildPlannerSessionId,
+  buildChannelSessionIds,
   createPlannerMcpToolHandlers,
   DagOrchestrator,
   DiffRevertService,
@@ -812,8 +811,9 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
         agentIds.add(ch.defaultRoleId);
       }
       for (const agentId of agentIds) {
-        await runs.disposeSession(buildDirectSpecialistSessionId(ch.id, agentId));
-        await runs.disposeSession(buildPlannerSessionId(ch.id, agentId));
+        for (const sessionId of buildChannelSessionIds(ch.id, agentId)) {
+          await runs.disposeSession(sessionId);
+        }
       }
     }
     if (opts.planId !== undefined && opts.planId !== null) {
