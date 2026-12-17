@@ -20,7 +20,7 @@ import { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
 import { PermissionBroker } from '../drivers/core/permission-broker.js';
 import { OpenCodeDriver } from '../drivers/opencode/index.js';
 import { PiDriver } from '../drivers/pi/index.js';
-import { DriverRunService } from '../server/driver-run-service.js';
+import { DriverRunService, INTERRUPTED_RUN_ERROR_MESSAGE } from '../server/driver-run-service.js';
 import { createM3Routes } from '../server/m3-routes.js';
 import { createM4Routes } from '../server/m4-routes.js';
 import { RequirementCardService } from '../group/requirement-card-service.js';
@@ -275,6 +275,9 @@ export interface InterruptedChannelRunsReconciliationResult {
  * Reconciles any leftover non-terminal `process_runs` and orphaned non-terminal `run.*` /
  * `agent.turn_started` / `group.turn_state` events from a prior daemon instance on startup
  * before accepting HTTP/WS traffic (`AD-04`). Idempotent: repeated calls perform zero writes.
+ * The persisted terminal `run.*` events written here (plus the linked `process_runs` row) are what
+ * `DriverRunService` reads to keep an interrupted run queryable via `GET /api/driver-runs/:id`
+ * after a restart.
  */
 export function reconcileInterruptedChannelRunsOnStartup(input: {
   readonly store: DaemonServeConfigureContext['store'];
@@ -438,7 +441,7 @@ export function reconcileInterruptedChannelRunsOnStartup(input: {
         sessionId: entry.sessionId,
         adapterId: entry.adapterId,
         status: terminalStatus,
-        error: 'Daemon restarted while run was in progress.',
+        error: INTERRUPTED_RUN_ERROR_MESSAGE,
       },
     });
     reconciledRunIds.push(entry.runId);
@@ -453,7 +456,7 @@ export function reconcileInterruptedChannelRunsOnStartup(input: {
         sessionId: entry.sessionId,
         timestamp: now,
         reason: 'error',
-        message: 'Daemon restarted while run was in progress.',
+        message: INTERRUPTED_RUN_ERROR_MESSAGE,
       },
       {
         workspace_id: entry.workspaceId ?? undefined,
@@ -482,7 +485,7 @@ export function reconcileInterruptedChannelRunsOnStartup(input: {
         ...(entry.runId !== null ? { runId: entry.runId } : {}),
         ...(entry.sessionId !== null ? { sessionId: entry.sessionId } : {}),
         ...(entry.adapterId !== null ? { adapterId: entry.adapterId } : {}),
-        error: 'Daemon restarted while run was in progress.',
+        error: INTERRUPTED_RUN_ERROR_MESSAGE,
         failureReason: 'error',
       },
     });
@@ -650,6 +653,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     rosterAgentsRepo: ctx.store.repos.rosterAgents,
     skillsIndexRepo: ctx.store.repos.skillsIndex,
     processRunsRepo: ctx.store.repos.processRuns,
+    eventsLogRepo: ctx.store.repos.eventsLog,
     statePaths: ctx.paths,
     env: driverEnv,
     // Completed turns keep the session token + allow_session grants for follow-up turns with the

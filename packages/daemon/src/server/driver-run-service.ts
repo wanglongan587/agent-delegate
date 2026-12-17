@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   type AbortDriverRunResponse,
+  AdapterIdSchema,
+  CanonicalAgentEventSchema,
   type CanonicalAgentEvent,
   CreateDriverRunRequestSchema,
   type CreateDriverRunRequest,
@@ -19,8 +21,10 @@ import {
   type PermissionDecision,
   type PermissionRequestRecord,
   PLANNER_MCP_TOOL_NAMES,
+  type ProcessRunRecord,
   type ReasoningEffort,
   type RosterAgent,
+  SafeSessionIdSchema,
   toPermissionRequestRecord,
   type AdapterId,
   type TurnFailureReason,
@@ -47,6 +51,10 @@ import {
 import { projectToolInputForEvent } from '../drivers/core/tool-categorizer.js';
 import type { DriverProcessSpawnInfo } from '../drivers/_shared/driver-process-info.js';
 import type { ListPermissionRequestsFilter } from '../db/repositories/permission-requests.js';
+import type {
+  EventsLogRepository,
+  ListEventsByRunIdResult,
+} from '../db/repositories/events-log.js';
 import type { ProcessRunsRepository } from '../db/repositories/process-runs.js';
 import type { RosterAgentsRepository } from '../db/repositories/roster-agents.js';
 import type { SkillsIndexRepository } from '../db/repositories/skills-index.js';
@@ -63,6 +71,29 @@ export type DriverRunServiceErrorCode =
   | 'ROSTER_AGENT_NOT_FOUND'
   | 'ROSTER_AGENT_DISABLED'
   | 'UNKNOWN_SKILL';
+
+/** Error carried by the terminal events/state synthesized for a run interrupted by a daemon restart. */
+export const INTERRUPTED_RUN_ERROR_MESSAGE = 'Daemon restarted while run was in progress.';
+/** `run.<status>` bus events emitted by `publishStatus` (and the startup reconciler) for a driver run. */
+const RUN_STATUS_EVENT_TYPES = [
+  'run.starting',
+  'run.running',
+  'run.awaiting_permission',
+  'run.completed',
+  'run.failed',
+  'run.aborted',
+  'run.timed_out',
+  'run.stopped',
+] as const;
+const RUN_STATUS_EVENT_TYPE_SET: ReadonlySet<string> = new Set<string>(RUN_STATUS_EVENT_TYPES);
+/** Maps a persisted terminal `run.*` event type back to the `DriverRunStatus` it records. */
+const TERMINAL_RUN_EVENT_STATUS: Readonly<Record<string, DriverRunStatus>> = {
+  'run.completed': 'completed',
+  'run.failed': 'failed',
+  'run.aborted': 'aborted',
+  'run.timed_out': 'timed_out',
+  'run.stopped': 'stopped',
+};
 
 /** Max time abort() waits for the driver's result promise to settle before force-finalizing. */
 export const ABORT_GRACE_MS = 5000;
@@ -340,6 +371,11 @@ export interface DriverRunServiceOptions {
   readonly rosterAgentsRepo?: RosterAgentsRepository;
   readonly skillsIndexRepo?: SkillsIndexRepository;
   readonly processRunsRepo?: ProcessRunsRepository;
+  /**
+   * Persisted event log used to rebuild `GET /api/driver-runs/:runId` for runs that are no longer
+   * held in memory (e.g. after a daemon restart). Without it only live/in-process runs resolve.
+   */
+  readonly eventsLogRepo?: Pick<EventsLogRepository, 'listByRunId'>;
   readonly statePaths?: StatePaths;
   readonly defaultCwd?: string;
   readonly env?: NodeJS.ProcessEnv;
@@ -552,6 +588,10 @@ function getErrorCode(err: object): string | undefined {
   return 'code' in err && typeof err.code === 'string' ? err.code : undefined;
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 function isSkillIdMountFault(err: unknown, resolvedSkillIdDirs: ReadonlySet<string>): err is Error {
   if (resolvedSkillIdDirs.size === 0 || !(err instanceof Error)) {
     return false;
@@ -588,6 +628,7 @@ export class DriverRunService {
   private readonly rosterAgentsRepo: RosterAgentsRepository | undefined;
   private readonly skillsIndexRepo: SkillsIndexRepository | undefined;
   private readonly processRunsRepo: ProcessRunsRepository | undefined;
+  private readonly eventsLogRepo: Pick<EventsLogRepository, 'listByRunId'> | undefined;
   private readonly statePaths: StatePaths | undefined;
   private readonly defaultCwd: string | undefined;
   private readonly env: NodeJS.ProcessEnv | undefined;
@@ -607,6 +648,12 @@ export class DriverRunService {
     | undefined;
 
   private readonly runs = new Map<string, RunRecord>();
+  /**
+   * Terminal run details lazily reconstructed from persisted `events_log` + `process_runs` history
+   * for runs that are not live in this process (e.g. interrupted by a daemon crash/restart). Only
+   * ids that actually have recorded driver-run history get an entry — unknown ids stay `null`.
+   */
+  private readonly recoveredRunDetails = new Map<string, DriverRunDetailResponse>();
   private readonly filesChangedPendingByWorkspace = new Map<string, WorkspaceFilesChangedPending>();
   private cumulativeInputTokens = 0;
   private cumulativeOutputTokens = 0;
@@ -649,6 +696,7 @@ export class DriverRunService {
     this.rosterAgentsRepo = options.rosterAgentsRepo;
     this.skillsIndexRepo = options.skillsIndexRepo;
     this.processRunsRepo = options.processRunsRepo;
+    this.eventsLogRepo = options.eventsLogRepo;
     this.statePaths = options.statePaths;
     this.defaultCwd = options.defaultCwd;
     this.env = options.env;
@@ -1937,12 +1985,174 @@ export class DriverRunService {
     };
   }
 
+  /**
+   * Returns the run detail for a live in-process run, or lazily reconstructs it from persisted
+   * `events_log` + `process_runs` history for a run that is no longer in memory (e.g. a run that
+   * was in progress when the daemon died and the startup reconciler then closed with
+   * `run.failed`/`run.aborted`). Ids without recorded driver-run history stay `null` → 404.
+   */
   get(runId: string): DriverRunDetailResponse | null {
     const record = this.runs.get(runId);
-    if (record === undefined) {
+    if (record !== undefined) {
+      return toDetail(record);
+    }
+    const cached = this.recoveredRunDetails.get(runId);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const recovered = this.reconstructRecoveredRunDetail(runId);
+    if (recovered !== null) {
+      this.recoveredRunDetails.set(runId, recovered);
+    }
+    return recovered;
+  }
+
+  /**
+   * Rebuilds a `DriverRunDetailResponse` from the run's persisted `events_log` rows (`run.*` status
+   * events + canonical `agent.*` events) and its linked `process_runs` row (which owns
+   * `processRunId`/`logPath`/`stderrPath`). A history that ends without a terminal `run.*` event
+   * is normalized to an explicit terminal state (`failed`, or `aborted` when the linked process run
+   * was stop-requested), never returned as an active run. Pure read: history is never modified and
+   * no record is fabricated for ids without driver-run events.
+   */
+  private reconstructRecoveredRunDetail(runId: string): DriverRunDetailResponse | null {
+    if (this.eventsLogRepo === undefined) {
       return null;
     }
-    return toDetail(record);
+    let logged: ListEventsByRunIdResult;
+    try {
+      logged = this.eventsLogRepo.listByRunId(runId);
+    } catch {
+      return null; // Ids that cannot exist in events_log (empty/whitespace/etc.) are simply unknown.
+    }
+
+    let sessionId: string | null = null;
+    let adapterId: AdapterId | null = null;
+    let startedAt: string | null = null;
+    let terminalStatus: DriverRunStatus | null = null;
+    let terminalError: string | null = null;
+    let terminalAt: string | null = null;
+    let nativeSessionId: string | null = null;
+    let earliestAgentEventAt: string | null = null;
+    const events: CanonicalAgentEvent[] = [];
+
+    for (const envelope of logged.events) {
+      const payload = isPlainRecord(envelope.payload) ? envelope.payload : null;
+      if (RUN_STATUS_EVENT_TYPE_SET.has(envelope.event_type)) {
+        if (sessionId === null && payload !== null) {
+          const parsedSession = SafeSessionIdSchema.safeParse(payload['sessionId']);
+          if (parsedSession.success) {
+            sessionId = parsedSession.data;
+          }
+        }
+        if (adapterId === null && payload !== null) {
+          const parsedAdapter = AdapterIdSchema.safeParse(payload['adapterId']);
+          if (parsedAdapter.success) {
+            adapterId = parsedAdapter.data;
+          }
+        }
+        startedAt = startedAt ?? envelope.created_at;
+        const terminal = TERMINAL_RUN_EVENT_STATUS[envelope.event_type];
+        if (terminal !== undefined) {
+          terminalStatus = terminal;
+          terminalAt = envelope.created_at;
+          terminalError =
+            payload !== null && typeof payload['error'] === 'string' ? payload['error'] : null;
+        }
+        continue;
+      }
+      if (!envelope.event_type.startsWith('agent.')) {
+        continue;
+      }
+      const parsedEvent = CanonicalAgentEventSchema.safeParse(envelope.payload);
+      if (!parsedEvent.success || parsedEvent.data.runId !== runId) {
+        continue;
+      }
+      const event = parsedEvent.data;
+      events.push(event);
+      earliestAgentEventAt = earliestAgentEventAt ?? envelope.created_at;
+      if (sessionId === null) {
+        sessionId = event.sessionId;
+      }
+      if (adapterId === null && event.type === 'turn_started') {
+        adapterId = event.adapterId;
+      }
+      if (
+        nativeSessionId === null &&
+        'nativeSessionId' in event &&
+        typeof event.nativeSessionId === 'string' &&
+        event.nativeSessionId.length > 0
+      ) {
+        nativeSessionId = event.nativeSessionId;
+      }
+    }
+
+    const resolvedSessionId = sessionId;
+    const resolvedAdapterId = adapterId;
+    if (resolvedSessionId === null || resolvedAdapterId === null) {
+      return null;
+    }
+
+    const linkedProcess = this.findLinkedProcessRun(runId);
+    const recoveredAt = this.now();
+    let status: DriverRunStatus;
+    let error: string | null;
+    let finishedAt: string;
+    if (terminalStatus !== null) {
+      status = terminalStatus;
+      error = terminalError;
+      finishedAt = terminalAt ?? startedAt ?? recoveredAt;
+    } else {
+      // The persisted history ends while the run was still active: the daemon died mid-run.
+      // Normalize to an explicit terminal state, matching `reconcileInterruptedChannelRunsOnStartup`.
+      status = linkedProcess?.status === 'stopped' ? 'aborted' : 'failed';
+      error = INTERRUPTED_RUN_ERROR_MESSAGE;
+      finishedAt = recoveredAt;
+    }
+
+    const candidate = {
+      runId,
+      sessionId: resolvedSessionId,
+      adapterId: resolvedAdapterId,
+      status,
+      nativeSessionId,
+      processRunId: linkedProcess?.id ?? null,
+      logPath: linkedProcess?.logPath ?? null,
+      stderrPath: linkedProcess?.stderrPath ?? null,
+      events,
+      startedAt: startedAt ?? earliestAgentEventAt ?? linkedProcess?.startedAt ?? finishedAt,
+      finishedAt,
+      error,
+    };
+    const parsedDetail = DriverRunDetailResponseSchema.safeParse(candidate);
+    return parsedDetail.success ? parsedDetail.data : null;
+  }
+
+  /**
+   * Finds the `process_runs` row owned by `runId` using the documented adapter id contract
+   * (claude/pi: `runId`; codex: `runId_appsrv` or `runId`; opencode: `runId_serve` or `runId`).
+   * When more than one exists, the most recently started row is authoritative.
+   */
+  private findLinkedProcessRun(runId: string): ProcessRunRecord | null {
+    if (this.processRunsRepo === undefined) {
+      return null;
+    }
+    let best: ProcessRunRecord | null = null;
+    for (const candidateId of [runId, `${runId}_appsrv`, `${runId}_serve`]) {
+      if (!EntityIdSchema.safeParse(candidateId).success) {
+        continue;
+      }
+      let row: ProcessRunRecord | null;
+      try {
+        row = this.processRunsRepo.findById(candidateId);
+      } catch {
+        continue;
+      }
+      if (row !== null && (best === null || row.startedAt > best.startedAt)) {
+        best = row;
+      }
+    }
+    return best;
   }
 
   getEventsForRun(runId: string): readonly CanonicalAgentEvent[] | null {
@@ -2039,6 +2249,14 @@ export class DriverRunService {
   async steerRun(runId: string, prompt: string): Promise<SteerRunResult> {
     const record = this.runs.get(runId);
     if (record === undefined) {
+      // A reconstructed historical run is terminal by construction (never steerable).
+      const recovered = this.get(runId);
+      if (recovered !== null) {
+        throw new DriverRunServiceError(
+          'INVALID_REQUEST',
+          `Driver run "${runId}" is already in terminal status "${recovered.status}".`,
+        );
+      }
       throw new DriverRunServiceError('RUN_NOT_FOUND', `Unknown driver run "${runId}".`);
     }
     if (isTerminalDriverRunStatus(record.status)) {
@@ -2113,6 +2331,11 @@ export class DriverRunService {
   async abort(runId: string): Promise<AbortDriverRunResponse> {
     const record = this.runs.get(runId);
     if (record === undefined) {
+      // A run recovered from persisted history is already terminal: idempotent no-op (not 404).
+      const recovered = this.get(runId);
+      if (recovered !== null) {
+        return { runId, aborted: false, status: recovered.status };
+      }
       throw new DriverRunServiceError('RUN_NOT_FOUND', `Unknown driver run "${runId}".`);
     }
     if (isTerminalDriverRunStatus(record.status)) {
@@ -2254,6 +2477,7 @@ export class DriverRunService {
     }
     const active = [...this.runs.values()].filter((r) => !isTerminalDriverRunStatus(r.status));
     this.runs.clear();
+    this.recoveredRunDetails.clear();
     this.liveProcessRuns.clear();
     this.sessionTokens.clear();
     this.sessionCwds.clear();
