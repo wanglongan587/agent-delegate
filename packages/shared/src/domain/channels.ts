@@ -203,6 +203,8 @@ export const MessageMetadataSchema = z.object({
   requirementCardId: EntityIdSchema.optional(),
   /** M5 ①：提案被拦卡片（可选；旧消息无此字段照常解析）。 */
   planProposalRejected: PlanProposalRejectedMetadataSchema.optional(),
+  /** Product-level system notice code (e.g. planner disabled in a no-repo workspace). */
+  noticeCode: z.enum(['PLANNER_NO_REPO_WORKSPACE']).optional(),
   /**
    * M5 ⑤（07 §7）：场外标记。导演指令（`senderType:'director'`）落库时置 true——
    * 不触发回合、不进入「谁在说话」推导；可选，旧消息无此字段照常解析。
