@@ -860,10 +860,13 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
       assert.equal(rosterService.getAgent('preset_code_reviewer').adapterId, 'pi');
       assert.equal(rosterService.getAgent('preset_code_reviewer').enabled, true);
 
-      rosterService.updateAgent(plannerId, {
+      // Legacy pre-guard DB state: a Planner bound to pi written straight through the repository
+      // (the roster guard now rejects this binding for user-facing writes).
+      store.repos.rosterAgents.update(plannerId, {
         adapterId: 'pi',
         enabled: true,
         displayName: 'My planner',
+        updatedAt: new Date().toISOString(),
       });
       const doctor = makeDoctorReport([
         pi,

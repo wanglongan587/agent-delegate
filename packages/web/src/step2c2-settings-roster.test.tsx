@@ -674,6 +674,88 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
     }
   });
 
+  it('blocks saving a delegating roster role on an engine without Planner MCP tools until delegation is turned off', async () => {
+    const patchPayloads: Array<Record<string, unknown>> = [];
+    const persistedRoles: RosterAgent[] = sampleRoles.map((r) => ({ ...r, skillIds: [...r.skillIds] }));
+
+    const api = new ApiClient({
+      baseUrl: 'http://127.0.0.1:4123',
+      getToken: () => 'tok_2c2',
+      fetchImpl: async (url, init) => {
+        if (url.includes('/api/roster-agents/ag_first') && init?.method === 'PATCH') {
+          const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+          patchPayloads.push(body);
+          const target = persistedRoles.find((r) => r.id === 'ag_first')!;
+          Object.assign(target, body);
+          return makeJsonResponse(200, { agent: { ...target } });
+        }
+        return baseFetchResponse(url, persistedRoles);
+      },
+    });
+    setSharedApiClient(api);
+
+    useAppStore.setState({
+      token: 'tok_2c2',
+      authStatus: 'authenticated',
+      initialDataLoaded: true,
+      workspaces: [sampleWs],
+      selectedWorkspaceId: 'ws_2c2',
+      rosterAgents: persistedRoles.map((r) => ({ ...r })),
+      skills: [...sampleSkills],
+      driversModels: sampleDriversModels,
+    });
+    useChatStore.setState({
+      channelsByWorkspace: { ws_2c2: [chDirect, chGroup] },
+      selectedChannelId: 'ch_direct_2c2',
+      messagesByChannel: { ch_direct_2c2: [], ch_group_2c2: [] },
+    });
+
+    const dom = await createDomCtx();
+    try {
+      useAppStore.getState().openSettings('roster', { roleId: 'ag_first' });
+      await dom.render(createElement(App));
+      await flush(10);
+
+      const adapterSelect = dom.container.querySelector('#roster-adapter-select') as HTMLSelectElement;
+      assert.ok(adapterSelect, 'adapter select must render');
+      const delegateToggle = dom.container.querySelector('#roster-can-delegate') as HTMLInputElement;
+      assert.ok(delegateToggle, 'can-delegate toggle must render');
+      assert.equal(delegateToggle.checked, true, 'ag_first is a delegating role');
+
+      // Bind the delegating role to pi (no MCP transport) -> inline warning + save blocked.
+      await dom.setSelectValue(adapterSelect, 'pi');
+      await flush(6);
+      const warning = dom.container.querySelector('#roster-planner-incompat-warning');
+      assert.ok(warning, 'planner-incompatible adapter must surface an inline warning');
+      assert.match(warning.textContent ?? '', /不支持 Planner MCP/);
+      assert.equal(
+        (dom.container.querySelector('#btn-roster-save') as HTMLButtonElement).disabled,
+        true,
+        'save must stay blocked while delegation is on with a planner-incompatible adapter',
+      );
+      await dom.click(dom.container.querySelector('#btn-roster-save')!);
+      await flush(6);
+      assert.equal(patchPayloads.length, 0, 'blocked save must not hit the API');
+
+      // Turning delegation off makes pi legal (specialist role): warning clears and save persists canDelegate=false.
+      await dom.click(delegateToggle);
+      await flush(6);
+      assert.equal(delegateToggle.checked, false);
+      assert.equal(dom.container.querySelector('#roster-planner-incompat-warning'), null);
+      assert.equal(
+        (dom.container.querySelector('#btn-roster-save') as HTMLButtonElement).disabled,
+        false,
+      );
+      await dom.click(dom.container.querySelector('#btn-roster-save')!);
+      await flush(10);
+      assert.equal(patchPayloads.length, 1);
+      assert.equal(patchPayloads[0]?.['adapterId'], 'pi');
+      assert.equal(patchPayloads[0]?.['canDelegate'], false);
+    } finally {
+      await dom.cleanup();
+    }
+  });
+
   it('guards unsaved Roster changes against silent loss on Esc and category switch, and clears stale saved status on trust edit', async () => {
     const api = new ApiClient({
       baseUrl: 'http://127.0.0.1:4123',

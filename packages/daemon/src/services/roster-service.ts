@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  type AdapterId,
   type AgentMemo,
   AgentMemoSchema,
   CreateRosterAgentRequestSchema,
@@ -11,6 +12,7 @@ import {
   MAX_MEMORY_MARKDOWN_BYTES,
   type McpServerRef,
   type RosterAgent,
+  supportsPlannerMcp,
   UpdateAgentMemoRequestSchema,
   UpdateRosterAgentRequestSchema,
 } from '@agent-delegate/shared';
@@ -52,6 +54,32 @@ export interface CreateRosterAgentServiceOptions {
 
 export interface MutateRosterAgentServiceOptions {
   readonly emitEvents?: boolean;
+  /**
+   * Builtin-preset seeding/rebinding only: lets the preset initializer persist a degraded
+   * binding when the machine has no Planner-compatible engine at all. Ignored for custom agents.
+   */
+  readonly allowPlannerIncompatibleAdapter?: boolean;
+}
+
+/**
+ * A delegating (Planner-capable) roster agent is driven with MCP tools; binding it to an
+ * adapter without MCP transport (pi) used to be accepted silently and then degraded every
+ * planner channel into a single-agent direct run. Reject that binding at the roster boundary.
+ */
+function assertPlannerBindingCompatible(
+  rosterAgentId: string,
+  canDelegate: boolean,
+  adapterId: AdapterId,
+): void {
+  if (!canDelegate || supportsPlannerMcp(adapterId)) {
+    return;
+  }
+  throw new DaemonServiceError(
+    400,
+    'UNSUPPORTED_PLANNER_ADAPTER',
+    `RosterAgent "${rosterAgentId}" cannot delegate with adapter "${adapterId}": the Planner role requires an engine that supports MCP tools (claude-code, codex or opencode). Pick a Planner-compatible adapter, or turn off canDelegate so the role runs as a specialist.`,
+    { details: { rosterAgentId, adapterId, canDelegate } },
+  );
 }
 
 function ensureAgentMemoryDirectoryHierarchy(statePaths: StatePaths): void {
@@ -150,6 +178,7 @@ export class RosterService {
     const input = parsed.data;
     const skillIds = this.validateAndDeduplicateSkillIds(input.skillIds);
     this.validateMcpRefs(input.mcpRefs);
+    const canDelegate = input.canDelegate ?? true;
 
     let id: string;
     if (opts?.id !== undefined) {
@@ -162,6 +191,12 @@ export class RosterService {
       id = parsedId.data;
     } else {
       id = EntityIdSchema.parse(this.idGenerator());
+    }
+
+    // Builtin presets are seeded from the doctor report and may legally land on a degraded
+    // binding when no Planner-compatible engine is usable; user-facing creates may not.
+    if (opts?.isBuiltinPreset !== true) {
+      assertPlannerBindingCompatible(id, canDelegate, input.adapterId);
     }
 
     ensureAgentMemoryDirectoryHierarchy(this.statePaths);
@@ -177,7 +212,7 @@ export class RosterService {
         avatar: input.avatar ?? null,
         monogram: input.monogram ?? null,
         ...(input.domain !== undefined ? { domain: input.domain } : {}),
-        canDelegate: input.canDelegate ?? true,
+        canDelegate,
         specialtySummary: input.specialtySummary,
         adapterId: input.adapterId,
         model: input.model ?? null,
@@ -234,6 +269,18 @@ export class RosterService {
       patch.skillIds !== undefined ? this.validateAndDeduplicateSkillIds(patch.skillIds) : undefined;
     if (patch.mcpRefs !== undefined) {
       this.validateMcpRefs(patch.mcpRefs);
+    }
+    // Only patches that touch the binding are validated, so pre-existing legacy rows stay
+    // editable (rename / model / skills) and can be repaired by switching adapter or canDelegate.
+    const bindingTouched = patch.adapterId !== undefined || patch.canDelegate !== undefined;
+    const presetRebindingAllowed =
+      existing.isBuiltinPreset && opts?.allowPlannerIncompatibleAdapter === true;
+    if (bindingTouched && !presetRebindingAllowed) {
+      assertPlannerBindingCompatible(
+        existing.id,
+        patch.canDelegate ?? existing.canDelegate,
+        patch.adapterId ?? existing.adapterId,
+      );
     }
 
     const updatedAt = this.now();
