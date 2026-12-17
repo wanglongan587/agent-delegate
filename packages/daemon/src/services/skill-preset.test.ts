@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import {
+  type AdapterId,
   DEFAULT_DRIVER_CAPABILITIES,
   type DoctorReport,
   EventEnvelopeSchema,
@@ -35,6 +36,7 @@ import {
   SkillService,
   formatSkillMarkdown,
   parseSkillFrontmatter,
+  resolvePresetAdapterBinding,
 } from './index.js';
 
 const DIR_SYMLINK_TYPE: 'dir' | 'junction' = isPosixPlatform() ? 'dir' : 'junction';
@@ -69,6 +71,7 @@ function makeDoctorReport(
     installed: boolean;
     authStatus: 'authenticated' | 'unauthenticated' | 'unknown';
     availableModels?: string[];
+    quotaBlocked?: boolean;
   }>,
 ): DoctorReport {
   return {
@@ -97,6 +100,17 @@ function makeDoctorReport(
       authStatus: a.authStatus,
       availableModels: a.availableModels ?? [],
       capabilities: DEFAULT_DRIVER_CAPABILITIES[a.adapterId],
+      ...(a.quotaBlocked === true
+        ? {
+            quota: {
+              adapterId: a.adapterId,
+              fetchedAt: '2026-11-29T15:00:00.000Z',
+              primary: null,
+              secondary: null,
+              blocked: true,
+            },
+          }
+        : {}),
     })),
   };
 }
@@ -947,6 +961,179 @@ describe('W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitiali
 
       const grillingAfter = skillService.getSkillDetail('builtin_skill_grilling');
       assert.match(grillingAfter.contentMarkdown, /# Custom/);
+    });
+
+    it('diversifies builtin preset bindings across usable engines instead of binding every role to one brand', async () => {
+      const doctor = makeDoctorReport([
+        { adapterId: 'claude-code', installed: true, authStatus: 'authenticated', availableModels: ['claude-sonnet-4-5'] },
+        { adapterId: 'codex', installed: true, authStatus: 'authenticated', availableModels: ['gpt-5'] },
+        { adapterId: 'opencode', installed: true, authStatus: 'authenticated', availableModels: ['opencode-default'] },
+        { adapterId: 'pi', installed: true, authStatus: 'authenticated', availableModels: ['pi-default'] },
+      ]);
+      await initializer.initialize(doctor);
+      const agents = rosterService.listAgents().filter((a) => a.isBuiltinPreset);
+      assert.equal(agents.length, 7);
+      const counts = new Map<string, number>();
+      for (const agent of agents) {
+        assert.equal(agent.enabled, true, agent.id);
+        counts.set(agent.adapterId, (counts.get(agent.adapterId) ?? 0) + 1);
+      }
+      assert.ok(counts.size >= 3, `expected >=3 distinct engines across presets, got ${JSON.stringify([...counts])}`);
+      assert.ok(Math.max(...counts.values()) <= 2, `expected balanced spread, got ${JSON.stringify([...counts])}`);
+      const planner = rosterService.getAgent('preset_main_planner');
+      assert.ok(['claude-code', 'codex', 'opencode'].includes(planner.adapterId));
+      assert.equal(planner.enabled, true);
+    });
+
+    it('rebinds builtin presets away from a quota-blocked engine while preserving user-edited metadata', async () => {
+      const doctor = makeDoctorReport([
+        { adapterId: 'claude-code', installed: true, authStatus: 'authenticated', availableModels: ['claude-sonnet-4-5'] },
+        { adapterId: 'codex', installed: true, authStatus: 'authenticated', availableModels: ['gpt-5'] },
+        { adapterId: 'opencode', installed: true, authStatus: 'authenticated', availableModels: ['opencode-default'] },
+        { adapterId: 'pi', installed: true, authStatus: 'authenticated', availableModels: ['pi-default'] },
+      ]);
+      await initializer.initialize(doctor);
+      const codexBound = rosterService
+        .listAgents()
+        .find((a) => a.isBuiltinPreset && a.adapterId === 'codex');
+      assert.ok(codexBound !== undefined);
+      rosterService.updateAgent(codexBound!.id, {
+        displayName: 'My Custom Name',
+        enabled: true,
+      });
+
+      const blockedDoctor = makeDoctorReport([
+        { adapterId: 'claude-code', installed: true, authStatus: 'authenticated', availableModels: ['claude-sonnet-4-5'] },
+        { adapterId: 'codex', installed: true, authStatus: 'authenticated', availableModels: ['gpt-5'], quotaBlocked: true },
+        { adapterId: 'opencode', installed: true, authStatus: 'authenticated', availableModels: ['opencode-default'] },
+        { adapterId: 'pi', installed: true, authStatus: 'authenticated', availableModels: ['pi-default'] },
+      ]);
+      const rebound = await initializer.rebindDisabledPresets(blockedDoctor);
+      assert.ok(rebound.updatedAgentIds.includes(codexBound!.id));
+      for (const agent of rosterService.listAgents().filter((a) => a.isBuiltinPreset)) {
+        assert.notEqual(agent.adapterId, 'codex', `${agent.id} must move off quota-blocked codex`);
+      }
+      const updated = rosterService.getAgent(codexBound!.id);
+      assert.equal(updated.displayName, 'My Custom Name');
+      assert.equal(updated.enabled, true);
+    });
+
+    it('does not churn existing bindings when no engine is usable or when the current engine probe is auth_unknown', async () => {
+      const allUsable = makeDoctorReport([
+        { adapterId: 'claude-code', installed: true, authStatus: 'authenticated' },
+        { adapterId: 'codex', installed: true, authStatus: 'authenticated' },
+        { adapterId: 'opencode', installed: true, authStatus: 'authenticated' },
+        { adapterId: 'pi', installed: true, authStatus: 'authenticated' },
+      ]);
+      await initializer.initialize(allUsable);
+      rosterService.updateAgent('preset_architect', {
+        adapterId: 'codex',
+        model: 'custom-architect-model',
+      });
+
+      const allInstalledNoneUsable = makeDoctorReport([
+        { adapterId: 'claude-code', installed: true, authStatus: 'unknown' },
+        { adapterId: 'codex', installed: true, authStatus: 'authenticated', quotaBlocked: true },
+        { adapterId: 'opencode', installed: true, authStatus: 'unauthenticated' },
+        { adapterId: 'pi', installed: true, authStatus: 'unauthenticated' },
+      ]);
+      const noUsableRebind = await initializer.rebindDisabledPresets(allInstalledNoneUsable);
+      assert.equal(noUsableRebind.updatedAgentIds.includes('preset_architect'), false);
+      assert.equal(rosterService.getAgent('preset_architect').adapterId, 'codex');
+      assert.equal(rosterService.getAgent('preset_architect').model, 'custom-architect-model');
+
+      rosterService.updateAgent('preset_architect', {
+        adapterId: 'claude-code',
+        model: 'custom-claude-model',
+      });
+      const authUnknownWithReadyAlternative = makeDoctorReport([
+        { adapterId: 'claude-code', installed: true, authStatus: 'unknown' },
+        { adapterId: 'codex', installed: true, authStatus: 'authenticated' },
+        { adapterId: 'opencode', installed: false, authStatus: 'unknown' },
+        { adapterId: 'pi', installed: false, authStatus: 'unknown' },
+      ]);
+      const unknownRebind = await initializer.rebindDisabledPresets(authUnknownWithReadyAlternative);
+      assert.equal(unknownRebind.updatedAgentIds.includes('preset_architect'), false);
+      assert.equal(rosterService.getAgent('preset_architect').adapterId, 'claude-code');
+      assert.equal(rosterService.getAgent('preset_architect').model, 'custom-claude-model');
+    });
+
+    it('leaves disabled builtin presets untouched when zero engines are usable', async () => {
+      const codexOnly = makeDoctorReport([
+        { adapterId: 'claude-code', installed: true, authStatus: 'unauthenticated' },
+        { adapterId: 'codex', installed: true, authStatus: 'authenticated', availableModels: ['gpt-5'] },
+        { adapterId: 'opencode', installed: false, authStatus: 'unknown' },
+        { adapterId: 'pi', installed: false, authStatus: 'unknown' },
+      ]);
+      await initializer.initialize(codexOnly);
+      rosterService.updateAgent('preset_architect', {
+        adapterId: 'codex',
+        model: 'custom-disabled-model',
+        enabled: false,
+      });
+      const allInstalledNoneUsable = makeDoctorReport([
+        { adapterId: 'claude-code', installed: true, authStatus: 'unauthenticated' },
+        { adapterId: 'codex', installed: true, authStatus: 'authenticated', quotaBlocked: true },
+        { adapterId: 'opencode', installed: true, authStatus: 'unknown' },
+        { adapterId: 'pi', installed: true, authStatus: 'unauthenticated' },
+      ]);
+      const rebound = await initializer.rebindDisabledPresets(allInstalledNoneUsable);
+      assert.equal(rebound.updatedAgentIds.includes('preset_architect'), false);
+      const after = rosterService.getAgent('preset_architect');
+      assert.equal(after.enabled, false);
+      assert.equal(after.adapterId, 'codex');
+      assert.equal(after.model, 'custom-disabled-model');
+    });
+
+    it('never falls back to an unusable installed engine when another engine is usable, and preserves model when re-enabling the same adapter', async () => {
+      const partialDoctor = makeDoctorReport([
+        { adapterId: 'claude-code', installed: true, authStatus: 'unauthenticated' },
+        { adapterId: 'codex', installed: true, authStatus: 'authenticated', quotaBlocked: true },
+        { adapterId: 'opencode', installed: false, authStatus: 'unknown' },
+        { adapterId: 'pi', installed: true, authStatus: 'authenticated' },
+      ]);
+      const fallback = resolvePresetAdapterBinding(['codex', 'claude-code'], partialDoctor, false);
+      assert.equal(fallback.enabled, false);
+      assert.equal(fallback.adapterId, 'codex');
+
+      const allFourUsable = makeDoctorReport([
+        { adapterId: 'claude-code', installed: true, authStatus: 'authenticated' },
+        { adapterId: 'codex', installed: true, authStatus: 'authenticated' },
+        { adapterId: 'opencode', installed: true, authStatus: 'authenticated' },
+        { adapterId: 'pi', installed: true, authStatus: 'authenticated' },
+      ]);
+      const plannerUsage = new Map<AdapterId, number>([
+        ['pi', 0],
+        ['claude-code', 5],
+        ['codex', 4],
+        ['opencode', 3],
+      ]);
+      const plannerBinding = resolvePresetAdapterBinding(
+        BUILTIN_ROSTER_PRESETS[0]!.preferredAdapters,
+        allFourUsable,
+        true,
+        plannerUsage,
+      );
+      assert.equal(plannerBinding.enabled, true);
+      assert.notEqual(plannerBinding.adapterId, 'pi');
+      assert.equal(plannerBinding.adapterId, 'opencode');
+
+      const codexOnly = makeDoctorReport([
+        { adapterId: 'claude-code', installed: true, authStatus: 'unauthenticated' },
+        { adapterId: 'codex', installed: true, authStatus: 'authenticated', availableModels: ['gpt-5'] },
+        { adapterId: 'opencode', installed: false, authStatus: 'unknown' },
+        { adapterId: 'pi', installed: false, authStatus: 'unknown' },
+      ]);
+      await initializer.initialize(codexOnly);
+      const backend = rosterService.getAgent('preset_backend_executor');
+      assert.equal(backend.adapterId, 'codex');
+      rosterService.updateAgent(backend.id, { model: 'user-chosen-model', enabled: false });
+      const rebound = await initializer.rebindDisabledPresets(codexOnly);
+      assert.ok(rebound.updatedAgentIds.includes(backend.id));
+      const after = rosterService.getAgent(backend.id);
+      assert.equal(after.enabled, true);
+      assert.equal(after.adapterId, 'codex');
+      assert.equal(after.model, 'user-chosen-model');
     });
   });
 });

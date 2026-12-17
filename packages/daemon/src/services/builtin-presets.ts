@@ -205,16 +205,42 @@ export interface ResolvedPresetAdapterBinding {
   readonly enabled: boolean;
 }
 
+/** Tracks how many preset roles are currently bound to each adapter for diversity allocation. */
+export type AdapterUsageCounts = Map<AdapterId, number>;
+
+function pickLeastUsedAdapter(
+  candidates: readonly AdapterId[],
+  usage?: AdapterUsageCounts,
+): AdapterId {
+  let best = candidates[0]!;
+  let bestCount = usage?.get(best) ?? 0;
+  for (const candidate of candidates.slice(1)) {
+    const count = usage?.get(candidate) ?? 0;
+    if (count < bestCount) {
+      best = candidate;
+      bestCount = count;
+    }
+  }
+  if (usage !== undefined) {
+    usage.set(best, (usage.get(best) ?? 0) + 1);
+  }
+  return best;
+}
+
 /**
  * Selects the best available adapter for a preset agent from `doctorReport`:
- * 1. First preferred adapter with `installed === true && authStatus === 'authenticated'`.
- * 2. For non-planner presets, fall back to the first installed preferred adapter.
+ * 1. Among preferred adapters that are usable (installed + authenticated + not quota-blocked),
+ *    pick the least-used one (tie-break: preference order) so one brand does not take every role.
+ * 2. For non-planner presets, only when NO engine is usable anywhere, fall back to the least-used installed
+ *    preferred adapter (never bind onto a confirmed-unusable engine while another usable engine exists).
  * 3. Else fallback to `preferredAdapters[0]` with `model: null` and `enabled: false` (never fails when 0 CLIs are installed).
+ * Pass a shared `usage` map across preset roles to allocate a diverse roster.
  */
 export function resolvePresetAdapterBinding(
   preferredAdapters: readonly [AdapterId, ...AdapterId[]],
   doctorReport: DoctorReport | null,
   requiresPlannerMcp = false,
+  usage?: AdapterUsageCounts,
 ): ResolvedPresetAdapterBinding {
   if (doctorReport === null) {
     return {
@@ -231,30 +257,34 @@ export function resolvePresetAdapterBinding(
     }
   }
 
-  for (const preferredId of preferredAdapters) {
+  const usableCandidates = preferredAdapters.filter((preferredId) => {
     const status = byId.get(preferredId);
-    if (
-      status !== undefined &&
-      getEngineAvailability(status).usable
-    ) {
+    return status !== undefined && getEngineAvailability(status).usable;
+  });
+  if (usableCandidates.length > 0) {
+    const chosen = pickLeastUsedAdapter(usableCandidates, usage);
+    const status = byId.get(chosen)!;
+    return {
+      adapterId: chosen,
+      model: status.availableModels[0] ?? null,
+      enabled: true,
+    };
+  }
+
+  const anyUsableAdapter = doctorReport.adapters.some((entry) => getEngineAvailability(entry).usable);
+  if (!requiresPlannerMcp && !anyUsableAdapter) {
+    const installedCandidates = preferredAdapters.filter((preferredId) => {
+      const status = byId.get(preferredId);
+      return status !== undefined && status.installed;
+    });
+    if (installedCandidates.length > 0) {
+      const chosen = pickLeastUsedAdapter(installedCandidates, usage);
+      const status = byId.get(chosen)!;
       return {
-        adapterId: status.adapterId,
+        adapterId: chosen,
         model: status.availableModels[0] ?? null,
         enabled: true,
       };
-    }
-  }
-
-  if (!requiresPlannerMcp) {
-    for (const preferredId of preferredAdapters) {
-      const status = byId.get(preferredId);
-      if (status !== undefined && status.installed) {
-        return {
-          adapterId: status.adapterId,
-          model: status.availableModels[0] ?? null,
-          enabled: true,
-        };
-      }
     }
   }
 

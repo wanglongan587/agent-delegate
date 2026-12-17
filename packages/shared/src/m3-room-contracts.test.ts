@@ -39,6 +39,16 @@ const LEGACY_TURN_STATE = {
 };
 
 describe('M3 C2-A · 路由理由契约（向后兼容增量）', () => {
+  it('persisted failure metadata accepts valid failureReason values and rejects unknown ones', () => {
+    for (const reason of ['rate_limited', 'aborted', 'error']) {
+      const parsed = MessageMetadataSchema.parse({ adapterId: 'claude-code', failureReason: reason });
+      assert.equal(parsed.failureReason, reason);
+    }
+    assert.equal(
+      MessageMetadataSchema.safeParse({ adapterId: 'claude-code', failureReason: 'bogus' }).success,
+      false,
+    );
+  });
   it('reasonCode 枚举覆盖全部真实发射点', () => {
     assert.deepEqual(
       [...GROUP_ROUTING_REASON_CODES].sort(),
@@ -48,6 +58,8 @@ describe('M3 C2-A · 路由理由契约（向后兼容增量）', () => {
         'default_responder_unavailable',
         'everyone_mention',
         'lead_fallback',
+        'lead_unavailable',
+        'member_unavailable_skipped',
         'no_members',
         'relay_mention',
         'router_disposed',

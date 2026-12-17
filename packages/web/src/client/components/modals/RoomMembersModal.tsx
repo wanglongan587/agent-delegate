@@ -6,7 +6,7 @@ import type {
 } from '@agent-delegate/shared';
 import { Plus, Trash2 } from 'lucide-react';
 import { type ReactElement, useEffect, useMemo, useState } from 'react';
-import { adapterDisplayName } from '../../lib/engine-availability.js';
+import { adapterDisplayName, getAgentAvailability } from '../../lib/engine-availability.js';
 import { useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { Badge, Button, Modal } from '../ui/index.js';
@@ -25,6 +25,7 @@ export function RoomMembersModal({
   channelTitle,
 }: RoomMembersModalProps): ReactElement | null {
   const rosterAgents = useAppStore((s) => s.rosterAgents);
+  const driversModels = useAppStore((s) => s.driversModels);
   const pushNotification = useAppStore((s) => s.pushNotification);
   const channelsByWorkspace = useChatStore((s) => s.channelsByWorkspace);
   const channelMembers = useChatStore((s) => s.channelMembers);
@@ -74,6 +75,9 @@ export function RoomMembersModal({
   const leadAgentId = members[0]?.rosterAgentId ?? null;
   const leadName =
     leadAgentId !== null ? (rosterMap.get(leadAgentId)?.displayName ?? leadAgentId) : null;
+  const leadAgent = leadAgentId !== null ? rosterMap.get(leadAgentId) : undefined;
+  const leadAvailability =
+    leadAgent !== undefined ? getAgentAvailability(leadAgent, driversModels) : null;
 
   useEffect(() => {
     if (!open) {
@@ -204,7 +208,13 @@ export function RoomMembersModal({
         <div className="row-between">
           <strong className="text-sm">默认回复策略（未 @ 提及成员时）</strong>
           <span className="form-hint">
-            {leadName !== null ? `当前 Lead：${leadName}` : '还没有成员：加入成员后这里会显示 Lead'}
+            {leadName !== null
+              ? `当前 Lead：${leadName}${
+                  leadAvailability !== null && !leadAvailability.available
+                    ? `（当前不可用：${leadAvailability.label}；发言前将自动降级到首位可用成员）`
+                    : ''
+                }`
+              : '还没有成员：加入成员后这里会显示 Lead'}
           </span>
         </div>
 
@@ -292,6 +302,8 @@ export function RoomMembersModal({
               const isBusy = busyAgentId === member.rosterAgentId;
               const isDirty = draftRole.trim() !== (member.roleInRoom ?? '').trim();
               const isLead = index === 0;
+              const availability = agent !== undefined ? getAgentAvailability(agent, driversModels) : null;
+              const unavailable = availability !== null && !availability.available;
 
               return (
                 <div key={member.rosterAgentId} className="member-manage-row">
@@ -302,10 +314,14 @@ export function RoomMembersModal({
                           {agent?.displayName ?? member.rosterAgentId}
                         </span>
                         {isLead ? <Badge variant="info">Lead</Badge> : null}
+                        {unavailable ? (
+                          <Badge variant="warning">{availability.label}</Badge>
+                        ) : null}
                       </span>
                       {agent ? (
                         <span className="muted mono text-xs">
                           {adapterDisplayName(agent.adapterId)}
+                          {unavailable ? ` · ${availability.detail}` : ''}
                         </span>
                       ) : null}
                     </div>
@@ -358,7 +374,7 @@ export function RoomMembersModal({
       <section className="stack-md section-divider" aria-label="可添加的智能体角色">
         <div className="row-between">
           <strong className="text-sm">可添加的角色（{availableAgents.length}）</strong>
-          <span className="form-hint">仅展示已启用的智能体角色</span>
+          <span className="form-hint">仅展示已启用角色；当前不可用角色会标注原因并禁止添加</span>
         </div>
 
         {availableAgents.length === 0 ? (
@@ -367,13 +383,21 @@ export function RoomMembersModal({
           <div className="stack-sm">
             {availableAgents.map((agent) => {
               const isBusy = busyAgentId === agent.id;
+              const availability = getAgentAvailability(agent, driversModels);
+              const unavailable = !availability.available;
               return (
                 <div key={agent.id} className="member-manage-row">
                   <div className="row-sm min-w-0">
                     <div className="stack-xs min-w-0">
-                      <span className="font-semibold truncate">{agent.displayName}</span>
+                      <span className="row-xs">
+                        <span className="font-semibold truncate">{agent.displayName}</span>
+                        {unavailable ? (
+                          <Badge variant="warning">{availability.label}</Badge>
+                        ) : null}
+                      </span>
                       <span className="muted mono text-xs">
                         {adapterDisplayName(agent.adapterId)}
+                        {unavailable ? ` · ${availability.detail}` : ''}
                       </span>
                     </div>
                   </div>
@@ -382,7 +406,7 @@ export function RoomMembersModal({
                     className="input"
                     placeholder="初始群内分工（选填）"
                     value={newRoleDrafts[agent.id] ?? ''}
-                    disabled={isBusy}
+                    disabled={isBusy || unavailable}
                     onChange={(e) =>
                       setNewRoleDrafts((prev) => ({
                         ...prev,
@@ -395,6 +419,7 @@ export function RoomMembersModal({
                     variant="primary"
                     aria-label={`添加成员 ${agent.displayName}`}
                     loading={isBusy}
+                    disabled={unavailable}
                     onClick={() => {
                       void handleAddMember(agent.id);
                     }}

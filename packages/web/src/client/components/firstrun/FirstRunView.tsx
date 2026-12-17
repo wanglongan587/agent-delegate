@@ -1,6 +1,7 @@
 import { FolderOpen, Inbox, ListChecks, Shield, Users } from 'lucide-react';
 import { type ReactElement, useEffect, useState } from 'react';
 import { isTauriDesktop, pickLocalFolder } from '../../lib/desktop-bridge.js';
+import { getAgentAvailability } from '../../lib/engine-availability.js';
 import { INBOX_PROMISES } from '../../lib/inbox-kinds.js';
 import { useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
@@ -29,6 +30,7 @@ export function FirstRunView(): ReactElement {
   const workspaces = useAppStore((s) => s.workspaces);
   const rosterAgents = useAppStore((s) => s.rosterAgents);
   const doctorReport = useAppStore((s) => s.doctorReport);
+  const driversModels = useAppStore((s) => s.driversModels);
   const importWorkspace = useAppStore((s) => s.importWorkspace);
   const refreshDoctor = useAppStore((s) => s.refreshDoctor);
   const findOrCreatePlannerAgent = useAppStore((s) => s.findOrCreatePlannerAgent);
@@ -130,9 +132,23 @@ export function FirstRunView(): ReactElement {
     setBusy(true);
     try {
       if (intent === 'review') {
-        const members = rosterAgents.filter((a) => a.enabled).slice(0, 3);
+        const enabled = rosterAgents.filter((a) => a.enabled);
+        const members = enabled
+          .filter((a) => getAgentAvailability(a, driversModels).available)
+          .slice(0, 3);
         if (members.length < 2) {
-          pushNotification('warning', '还不能开圆桌', '圆桌至少需要 2 个可用角色，请先到设置里启用角色。');
+          const unavailable = enabled.filter(
+            (a) => !getAgentAvailability(a, driversModels).available,
+          );
+          pushNotification(
+            'warning',
+            '还不能开圆桌',
+            unavailable.length > 0
+              ? `圆桌至少需要 2 个可用角色；当前不可用：${unavailable
+                  .map((a) => `${a.displayName}（${getAgentAvailability(a, driversModels).label}）`)
+                  .join('、')}。`
+              : '圆桌至少需要 2 个可用角色，请先到设置里启用角色。',
+          );
           return;
         }
         const channel = await createChannel(importedWorkspace.id, {

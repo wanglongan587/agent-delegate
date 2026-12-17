@@ -36,6 +36,7 @@ import { usePaletteStore } from '../../stores/palette-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
 import { rememberNavigationOrigin } from '../../stores/ui-actions.js';
 import { formatModShortcut } from '../../lib/platform.js';
+import { getAgentAvailability } from '../../lib/engine-availability.js';
 import { Button, Modal } from '../ui/index.js';
 import { PresenceMark } from '../ui/PresenceMark.js';
 
@@ -191,7 +192,24 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
     };
   }, [openMenuWsId, openRowActionsId]);
 
+  const driversModels = useAppStore((s) => s.driversModels);
   const enabledAgents = useMemo(() => rosterAgents.filter((a) => a.enabled), [rosterAgents]);
+  const groupAgentAvailability = useMemo(
+    () =>
+      enabledAgents.map((agent) => ({
+        agent,
+        availability: getAgentAvailability(agent, driversModels),
+      })),
+    [enabledAgents, driversModels],
+  );
+  const availableGroupAgents = useMemo(
+    () => groupAgentAvailability.filter((entry) => entry.availability.available),
+    [groupAgentAvailability],
+  );
+  const unavailableGroupAgents = useMemo(
+    () => groupAgentAvailability.filter((entry) => !entry.availability.available),
+    [groupAgentAvailability],
+  );
 
   const rosterMap = useMemo(() => {
     const map = new Map<string, (typeof rosterAgents)[number]>();
@@ -282,6 +300,20 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
     if (groupModalWs === null || selectedGroupAgentIds.length < 2 || creatingGroup) {
       return;
     }
+    const availableIds = new Set(availableGroupAgents.map((entry) => entry.agent.id));
+    const selectedAvailableIds = selectedGroupAgentIds.filter((id) => availableIds.has(id));
+    if (selectedAvailableIds.length < 2) {
+      pushNotification(
+        'warning',
+        '可用成员不足 2 位',
+        unavailableGroupAgents.length > 0
+          ? `当前不可用的成员：${unavailableGroupAgents
+              .map((entry) => `${entry.agent.displayName}（${entry.availability.label}）`)
+              .join('、')}。请先检查引擎登录或切换可用引擎。`
+          : '请至少选择 2 位可用成员。',
+      );
+      return;
+    }
     setCreatingGroup(true);
     try {
       const title = groupTitle.trim() || '群聊';
@@ -290,7 +322,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
         title,
         isolationMode: 'local',
         defaultResponderMode: 'auto',
-        members: selectedGroupAgentIds.map((rosterAgentId) => ({ rosterAgentId })),
+        members: selectedAvailableIds.map((rosterAgentId) => ({ rosterAgentId })),
       });
       setCollapsedWsIds((prev) => {
         if (!prev.has(groupModalWs.id)) {
@@ -957,32 +989,52 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                 当前已启用的智能体角色不足 2 位，请先在「设置 → 智能体角色」中添加并启用角色。
               </div>
             ) : (
-              <div className="stack-xs">
-                {enabledAgents.map((agent) => {
-                  const checked = selectedGroupAgentIds.includes(agent.id);
-                  return (
-                    <label key={agent.id} className="check-row">
-                      <span className="row-sm min-w-0">
-                        <input
-                          type="checkbox"
-                          className="matrix-check"
-                          checked={checked}
-                          disabled={creatingGroup}
-                          onChange={() => {
-                            setSelectedGroupAgentIds((prev) =>
-                              prev.includes(agent.id)
-                                ? prev.filter((id) => id !== agent.id)
-                                : [...prev, agent.id],
-                            );
-                          }}
-                        />
-                        <span className="font-semibold truncate">{agent.displayName}</span>
-                      </span>
-                      <span className="muted mono text-xs">{agent.adapterId}</span>
-                    </label>
-                  );
-                })}
-              </div>
+              <>
+                {unavailableGroupAgents.length > 0 ? (
+                  <div className="form-hint" role="status" data-group-availability-warning="true">
+                    当前不可用（创建后发言会被自动跳过，已禁止勾选）：
+                    {unavailableGroupAgents
+                      .map((entry) => `${entry.agent.displayName}（${entry.availability.label}）`)
+                      .join('、')}
+                  </div>
+                ) : null}
+                {availableGroupAgents.length < 2 ? (
+                  <div className="form-hint" role="status">
+                    当前可用角色不足 2 位（{availableGroupAgents.length}/2）。请先到「设置 → 本地引擎体检」检查登录状态或切换可用引擎。
+                  </div>
+                ) : null}
+                <div className="stack-xs">
+                  {groupAgentAvailability.map(({ agent, availability }) => {
+                    const checked = selectedGroupAgentIds.includes(agent.id);
+                    const unavailable = !availability.available;
+                    return (
+                      <label key={agent.id} className="check-row" aria-disabled={unavailable}>
+                        <span className="row-sm min-w-0">
+                          <input
+                            type="checkbox"
+                            className="matrix-check"
+                            checked={checked}
+                            disabled={creatingGroup || unavailable}
+                            onChange={() => {
+                              setSelectedGroupAgentIds((prev) =>
+                                prev.includes(agent.id)
+                                  ? prev.filter((id) => id !== agent.id)
+                                  : [...prev, agent.id],
+                              );
+                            }}
+                          />
+                          <span className="font-semibold truncate">{agent.displayName}</span>
+                          {unavailable ? <span className="chip">{availability.label}</span> : null}
+                        </span>
+                        <span className="muted mono text-xs">
+                          {agent.adapterId}
+                          {unavailable ? ` · ${availability.detail}` : ''}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </>
             )}
           </div>
         </form>

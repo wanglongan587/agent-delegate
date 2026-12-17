@@ -1,0 +1,28 @@
+$ tsc -b tsconfig.json && tsc -b tsconfig.client.json && tsc -b tsconfig.test.json
+src/engine-availability.test.ts(7,3): error TS2724: '"./client/lib/engine-availability.js"' has no exported member named 'getAgentAvailability'. Did you mean 'getEngineAvailability'?
+src/engine-availability.test.ts(26,25): error TS2339: Property 'category' does not exist on type 'ExecutionFailurePresentation'.
+src/engine-availability.test.ts(27,25): error TS2339: Property 'action' does not exist on type 'ExecutionFailurePresentation'.
+src/engine-availability.test.ts(28,25): error TS2339: Property 'icon' does not exist on type 'ExecutionFailurePresentation'.
+src/engine-availability.test.ts(38,23): error TS2339: Property 'category' does not exist on type 'ExecutionFailurePresentation'.
+src/engine-availability.test.ts(39,23): error TS2339: Property 'action' does not exist on type 'ExecutionFailurePresentation'.
+src/engine-availability.test.ts(40,23): error TS2339: Property 'icon' does not exist on type 'ExecutionFailurePresentation'.
+src/engine-availability.test.ts(49,30): error TS2339: Property 'category' does not exist on type 'ExecutionFailurePresentation'.
+src/engine-availability.test.ts(50,30): error TS2339: Property 'action' does not exist on type 'ExecutionFailurePresentation'.
+src/engine-availability.test.ts(51,30): error TS2339: Property 'icon' does not exist on type 'ExecutionFailurePresentation'.
+src/engine-availability.test.ts(59,29): error TS2339: Property 'category' does not exist on type 'ExecutionFailurePresentation'.
+src/engine-availability.test.ts(60,29): error TS2339: Property 'action' does not exist on type 'ExecutionFailurePresentation'.
+src/engine-availability.test.ts(61,29): error TS2339: Property 'icon' does not exist on type 'ExecutionFailurePresentation'.
+src/engine-availability.test.ts(66,26): error TS2339: Property 'category' does not exist on type 'ExecutionFailurePresentation'.
+src/engine-availability.test.ts(67,26): error TS2339: Property 'action' does not exist on type 'ExecutionFailurePresentation'.
+src/engine-availability.test.ts(68,26): error TS2339: Property 'icon' does not exist on type 'ExecutionFailurePresentation'.
+src/engine-availability.test.ts(76,26): error TS2339: Property 'category' does not exist on type 'ExecutionFailurePresentation'.
+src/engine-availability.test.ts(77,26): error TS2339: Property 'action' does not exist on type 'ExecutionFailurePresentation'.
+src/engine-availability.test.ts(78,26): error TS2339: Property 'icon' does not exist on type 'ExecutionFailurePresentation'.
+src/engine-availability.test.ts(84,78): error TS2554: Expected 2 arguments, but got 3.
+src/engine-availability.test.ts(85,24): error TS2339: Property 'category' does not exist on type 'ExecutionFailurePresentation'.
+src/engine-availability.test.ts(87,24): error TS2339: Property 'icon' does not exist on type 'ExecutionFailurePresentation'.
+src/engine-availability.test.ts(88,73): error TS2554: Expected 2 arguments, but got 3.
+src/engine-availability.test.ts(89,26): error TS2339: Property 'category' does not exist on type 'ExecutionFailurePresentation'.
+D:\project\agent-delegate\packages\web:
+[ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL] @agent-delegate/web@0.1.0 typecheck: `tsc -b tsconfig.json && tsc -b tsconfig.client.json && tsc -b tsconfig.test.json`
+Exit status 1

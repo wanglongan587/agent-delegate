@@ -51,6 +51,7 @@ import {
   isSqliteForeignKeyError,
   isSqliteUniqueError,
 } from '../services/service-errors.js';
+import { maybeAutoGenerateChannelTitle } from '../services/auto-title.js';
 import {
   buildGroupSessionId,
   type DeltaEnvelopeRunner,
@@ -95,6 +96,10 @@ export interface GroupServiceOptions {
   readonly onBeforeDeletePlannerChannel?: (channel: PlannerChannel) => Promise<void>;
   readonly onBeforeDeleteChannel?: (channel: Channel) => Promise<void> | void;
   readonly onChannelTurnIdle?: (channelId: string) => Promise<unknown> | void;
+  readonly resolveAgentAvailability?: (agent: RosterAgent) => {
+    readonly available: boolean;
+    readonly reason?: string;
+  };
 }
 
 export interface PostChannelMessageInternalOptions {
@@ -196,6 +201,7 @@ export class GroupService {
   private readonly onBeforeDeletePlannerChannel: GroupServiceOptions['onBeforeDeletePlannerChannel'];
   private readonly onBeforeDeleteChannel: GroupServiceOptions['onBeforeDeleteChannel'];
   private readonly onChannelTurnIdle: GroupServiceOptions['onChannelTurnIdle'];
+  private readonly resolveAgentAvailability: GroupServiceOptions['resolveAgentAvailability'];
 
   private readonly channelLoops = new Map<string, ChannelLoopState>();
   private disposed = false;
@@ -225,6 +231,7 @@ export class GroupService {
     this.onBeforeDeletePlannerChannel = options.onBeforeDeletePlannerChannel;
     this.onBeforeDeleteChannel = options.onBeforeDeleteChannel;
     this.onChannelTurnIdle = options.onChannelTurnIdle;
+    this.resolveAgentAvailability = options.resolveAgentAvailability;
   }
 
   private parseEntityId(rawId: string, label: string): string {
@@ -300,6 +307,101 @@ export class GroupService {
       }
     }
     return participants;
+  }
+
+  private resolveMemberAvailability(agent: RosterAgent): {
+    readonly available: boolean;
+    readonly reason: string | null;
+  } {
+    if (!agent.enabled) {
+      return { available: false, reason: 'disabled' };
+    }
+    let resolved: { readonly available: boolean; readonly reason?: string } | undefined;
+    try {
+      resolved = this.resolveAgentAvailability?.(agent);
+    } catch {
+      // A misbehaving availability probe must never drop the user's message or silence members.
+      return { available: true, reason: null };
+    }
+    if (resolved !== undefined && !resolved.available) {
+      return { available: false, reason: resolved.reason ?? 'unavailable' };
+    }
+    return { available: true, reason: null };
+  }
+
+  private availabilityReasonText(reason: string | null): string {
+    switch (reason) {
+      case 'disabled':
+        return '已停用';
+      case 'not_installed':
+        return '未安装';
+      case 'unauthenticated':
+        return '未登录';
+      case 'auth_unknown':
+        return '登录状态待验证';
+      case 'quota_blocked':
+        return '额度耗尽';
+      case 'probe_error':
+        return '引擎探测失败';
+      case 'missing':
+        return '角色不存在';
+      default:
+        return '当前不可用';
+    }
+  }
+
+  private loadChannelMemberEntries(channelId: string): Array<{
+    readonly agent: RosterAgent | null;
+    readonly roleInRoom: string | null;
+  }> {
+    return this.channelMembersRepo.listByChannel(channelId).map((row) => ({
+      agent: this.rosterAgentsRepo.findById(row.rosterAgentId),
+      roleInRoom: row.roleInRoom,
+    }));
+  }
+
+  private publishSystemNotice(room: GroupRoom, content: string): void {
+    try {
+      const notice = this.messagesRepo.create({
+        channelId: room.id,
+        senderType: 'system',
+        senderAgentId: null,
+        content,
+        metadata: {},
+        createdAt: this.now(),
+      });
+      this.safePublish({
+        event_type: 'message.created',
+        workspace_id: room.workspaceId,
+        channel_id: room.id,
+        created_at: notice.createdAt,
+        payload: { message: notice },
+      });
+    } catch {
+      // Best-effort governance notice persistence.
+    }
+  }
+
+  private maybeAutoTitleGroupChannel(channelId: string): void {
+    try {
+      maybeAutoGenerateChannelTitle({
+        channelsRepo: this.channelsRepo,
+        messagesRepo: this.messagesRepo,
+        channelId,
+        now: this.now,
+        publish: (channel) => {
+          this.safePublish({
+            event_type: 'channel.updated',
+            workspace_id: channel.workspaceId,
+            channel_id: channel.id,
+            created_at: channel.updatedAt,
+            payload: { channel },
+          });
+        },
+      });
+    } catch {
+      // Auto-title is best-effort and must never fail a completed turn.
+    }
   }
 
   private buildAgentNamesMap(participants: readonly GroupParticipant[]): Map<string, string> {
@@ -1129,10 +1231,30 @@ export class GroupService {
 
     // Group Chat user message (OpenMaus routing)
     const participants = this.loadEnabledParticipants(channel.id);
+    const availableParticipants = participants.filter(
+      (participant) => this.resolveMemberAvailability(participant.agent).available,
+    );
     const mentionedEveryone = isDirector ? false : parseEveryoneMention(input.content);
     const mentionedAgentIds = isDirector
       ? []
       : parseAgentMentions(input.content, participants, input.mentionedAgentIds);
+    const allMemberAgents = this.loadChannelMemberEntries(channel.id)
+      .map((entry) => entry.agent)
+      .filter((agent): agent is RosterAgent => agent !== null);
+    const rawMentionedIds = isDirector
+      ? []
+      : parseAgentMentions(
+          input.content,
+          allMemberAgents.map((agent) => ({
+            rosterAgentId: agent.id,
+            displayName: agent.displayName,
+            enabled: true,
+          })),
+          input.mentionedAgentIds,
+        );
+    const disabledMentioned = rawMentionedIds
+      .map((id) => allMemberAgents.find((agent) => agent.id === id))
+      .filter((agent): agent is RosterAgent => agent !== undefined && !agent.enabled);
     const now = this.now();
 
     const message = this.messagesRepo.create({
@@ -1158,7 +1280,39 @@ export class GroupService {
     });
 
     // M5 ⑤：导演指令不开启回合（场外）。
-    const shouldTrigger = !isDirector && input.triggerTurnLoop !== false && participants.length > 0;
+    const shouldTrigger =
+      !isDirector && input.triggerTurnLoop !== false && availableParticipants.length > 0;
+    if (!isDirector && input.triggerTurnLoop !== false && disabledMentioned.length > 0) {
+      this.publishSystemNotice(
+        channel,
+        `已跳过当前暂不可发言的成员：${disabledMentioned
+          .map((agent) => `${agent.displayName}（已停用）`)
+          .join('、')}。`,
+      );
+    }
+    if (
+      !isDirector &&
+      input.triggerTurnLoop !== false &&
+      availableParticipants.length === 0
+    ) {
+      const memberEntries = this.loadChannelMemberEntries(channel.id);
+      const details =
+        memberEntries.length === 0
+          ? '房间还没有成员'
+          : memberEntries
+              .map((entry) => {
+                const availability =
+                  entry.agent === null
+                    ? { available: false, reason: 'missing' }
+                    : this.resolveMemberAvailability(entry.agent);
+                return `${entry.agent?.displayName ?? '未知成员'}（${this.availabilityReasonText(availability.reason)}）`;
+              })
+              .join('、');
+      this.publishSystemNotice(
+        channel,
+        `⚠️ 群聊暂无成员可以发言：${details}。消息已保留，请启用成员或切换到可用引擎后再试。`,
+      );
+    }
     if (shouldTrigger) {
       this.scheduleTurnLoop(channel.id, {
         mentionedEveryone,
@@ -1418,12 +1572,41 @@ export class GroupService {
       return;
     }
 
-    const participants = this.loadEnabledParticipants(roomChannel.id);
+    const enabledParticipants = this.loadEnabledParticipants(roomChannel.id);
+    const participants = enabledParticipants.filter(
+      (participant) => this.resolveMemberAvailability(participant.agent).available,
+    );
     if (participants.length === 0) {
+      const memberEntries = this.loadChannelMemberEntries(roomChannel.id);
+      const details =
+        memberEntries.length === 0
+          ? '房间还没有成员'
+          : memberEntries
+              .map((entry) => {
+                const availability =
+                  entry.agent === null
+                    ? { available: false, reason: 'missing' }
+                    : this.resolveMemberAvailability(entry.agent);
+                return `${entry.agent?.displayName ?? '未知成员'}（${this.availabilityReasonText(availability.reason)}）`;
+              })
+              .join('、');
+      this.publishSystemNotice(roomChannel, `⚠️ 群聊暂无成员可以发言：${details}。`);
       return;
     }
 
-    const enabledIdSet = new Set(participants.map((p) => p.agent.id));
+    const memberEntries = this.loadChannelMemberEntries(roomChannel.id);
+    const originalLeadEntry = memberEntries[0] ?? null;
+    const originalLeadAgent = originalLeadEntry?.agent ?? null;
+    const leadAvailability =
+      originalLeadAgent === null
+        ? { available: false, reason: 'missing' }
+        : this.resolveMemberAvailability(originalLeadAgent);
+    const leadUnavailable = originalLeadAgent !== null && !leadAvailability.available;
+    const actingLead = participants[0]!;
+    let leadDegradationPending = leadUnavailable && originalLeadAgent !== null;
+
+    const enabledIdSet = new Set(enabledParticipants.map((p) => p.agent.id));
+    const availableIdSet = new Set(participants.map((p) => p.agent.id));
     let selectedTargets: string[] = [];
     // M3 C2-A：记录本轮路由理由，随 group.turn_state 下发（speakerId + reasonCode + reason）。
     let cycleReason: string | null = null;
@@ -1432,6 +1615,18 @@ export class GroupService {
     // Step A: `@` Direct Mention Detection (bypass router)
     if (triggerContext.mentionedEveryone) {
       selectedTargets = participants.map((p) => p.agent.id);
+      const skippedEveryone = enabledParticipants
+        .filter((participant) => !availableIdSet.has(participant.agent.id))
+        .map((participant) => {
+          const availability = this.resolveMemberAvailability(participant.agent);
+          return `${participant.agent.displayName}（${this.availabilityReasonText(availability.reason)}）`;
+        });
+      if (skippedEveryone.length > 0) {
+        this.publishSystemNotice(
+          roomChannel,
+          `已跳过当前暂不可发言的成员：${skippedEveryone.join('、')}。`,
+        );
+      }
       cycleReason = 'Explicit @everyone/@所有人 broadcast.';
       cycleReasonCode = 'everyone_mention';
       this.safePublish({
@@ -1455,11 +1650,29 @@ export class GroupService {
       });
     } else if (triggerContext.mentionedAgentIds.length > 0) {
       const seen = new Set<string>();
+      const skippedUnavailable: string[] = [];
       for (const id of triggerContext.mentionedAgentIds) {
-        if (enabledIdSet.has(id) && !seen.has(id)) {
-          seen.add(id);
-          selectedTargets.push(id);
+        if (!enabledIdSet.has(id) || seen.has(id)) {
+          continue;
         }
+        seen.add(id);
+        if (availableIdSet.has(id)) {
+          selectedTargets.push(id);
+        } else {
+          const skippedAgent = enabledParticipants.find((p) => p.agent.id === id)?.agent;
+          if (skippedAgent !== undefined) {
+            const availability = this.resolveMemberAvailability(skippedAgent);
+            skippedUnavailable.push(
+              `${skippedAgent.displayName}（${this.availabilityReasonText(availability.reason)}）`,
+            );
+          }
+        }
+      }
+      if (skippedUnavailable.length > 0) {
+        this.publishSystemNotice(
+          roomChannel,
+          `已跳过当前暂不可发言的成员：${skippedUnavailable.join('、')}。`,
+        );
       }
       if (selectedTargets.length > 0) {
         cycleReason = 'Explicit @mention routing.';
@@ -1492,7 +1705,7 @@ export class GroupService {
         roomChannel.defaultResponderMode === 'member' &&
         roomChannel.defaultResponderMemberId !== null
       ) {
-        if (enabledIdSet.has(roomChannel.defaultResponderMemberId)) {
+        if (availableIdSet.has(roomChannel.defaultResponderMemberId)) {
           selectedTargets = [roomChannel.defaultResponderMemberId];
           cycleReason = 'Configured default responder member.';
           cycleReasonCode = 'default_responder';
@@ -1516,11 +1729,16 @@ export class GroupService {
             },
           });
         } else {
-          // Configured member unavailable -> silent Lead fallback
+          // Configured member unavailable -> fall back to the acting Lead (explicitly degraded when the original Lead is unavailable).
           const leadId = participants[0]!.agent.id;
           selectedTargets = [leadId];
-          cycleReason = 'Configured default responder unavailable; fell back to Lead.';
-          cycleReasonCode = 'default_responder_unavailable';
+          if (leadUnavailable && originalLeadAgent !== null) {
+            cycleReason = `Lead "${originalLeadAgent.displayName}" is unavailable; "${actingLead.agent.displayName}" is acting Lead.`;
+            cycleReasonCode = 'lead_unavailable';
+          } else {
+            cycleReason = 'Configured default responder unavailable; fell back to Lead.';
+            cycleReasonCode = 'default_responder_unavailable';
+          }
           this.safePublish({
             event_type: 'group.routing_decision',
             workspace_id: roomChannel.workspaceId,
@@ -1555,8 +1773,23 @@ export class GroupService {
         if (isCancelled()) {
           return;
         }
-        cycleReason = routeResult.decision.reason;
-        cycleReasonCode = routeResult.decision.reasonCode ?? null;
+        const originalDecision = routeResult.decision;
+        const decision =
+          leadUnavailable &&
+          originalLeadAgent !== null &&
+          originalDecision.nextSpeakerIds.length === 1 &&
+          originalDecision.nextSpeakerIds[0] === actingLead.agent.id &&
+          (originalDecision.reasonCode === 'lead_fallback' ||
+            originalDecision.reasonCode === 'single_member')
+            ? {
+                ...originalDecision,
+                reasonCode: 'lead_unavailable' as const,
+                reason: `Lead "${originalLeadAgent.displayName}" is unavailable; "${actingLead.agent.displayName}" is acting Lead.`,
+                isLeadFallback: true,
+              }
+            : originalDecision;
+        cycleReason = decision.reason;
+        cycleReasonCode = decision.reasonCode ?? null;
         this.safePublish({
           event_type: 'group.routing_decision',
           workspace_id: roomChannel.workspaceId,
@@ -1564,19 +1797,18 @@ export class GroupService {
           payload: {
             channelId: roomChannel.id,
             tier: routeResult.tier,
-            decision: routeResult.decision,
+            decision,
             ...(routeResult.adapterId !== undefined ? { adapterId: routeResult.adapterId } : {}),
             ...(routeResult.latencyMs !== undefined ? { latencyMs: routeResult.latencyMs } : {}),
           },
         });
-        selectedTargets = [...routeResult.decision.nextSpeakerIds];
+        selectedTargets = [...decision.nextSpeakerIds];
       }
     }
 
     if (selectedTargets.length === 0 || isCancelled()) {
       return;
     }
-
     const speakerQueue: Array<{
       readonly agentId: string;
       readonly relayHop?: number;
@@ -1586,6 +1818,7 @@ export class GroupService {
     const initialSkillIds = triggerContext.mentionedSkillIds ?? [];
     let isFirstSpeaker = true;
     let relayHopsUsed = 0;
+    const attemptedSpeakerIds = new Set<string>();
 
     while (speakerQueue.length > 0 && !isCancelled()) {
       const nextSpeaker = speakerQueue.shift()!;
@@ -1594,11 +1827,57 @@ export class GroupService {
         break;
       }
 
-      const latestParticipants = this.loadEnabledParticipants(freshRoom.id);
+      const latestEnabled = this.loadEnabledParticipants(freshRoom.id);
+      const latestParticipants = latestEnabled.filter(
+        (participant) => this.resolveMemberAvailability(participant.agent).available,
+      );
       const participant = latestParticipants.find((p) => p.agent.id === nextSpeaker.agentId);
       if (participant === undefined) {
+        attemptedSpeakerIds.add(nextSpeaker.agentId);
+        const memberEntry = this.loadChannelMemberEntries(freshRoom.id).find(
+          (entry) => entry.agent?.id === nextSpeaker.agentId,
+        );
+        const unavailableAgent =
+          memberEntry?.agent ?? this.rosterAgentsRepo.findById(nextSpeaker.agentId);
+        const removedFromRoom = memberEntry === undefined || memberEntry.agent === null;
+        const unavailableReason = removedFromRoom
+          ? '已不在群聊中'
+          : unavailableAgent === null
+            ? '已不在群聊中'
+            : this.availabilityReasonText(this.resolveMemberAvailability(unavailableAgent).reason);
+        const queuedIds = new Set(speakerQueue.map((item) => item.agentId));
+        const replacement = latestParticipants.find(
+          (candidate) =>
+            !attemptedSpeakerIds.has(candidate.agent.id) && !queuedIds.has(candidate.agent.id),
+        );
+        const unavailableName = unavailableAgent?.displayName ?? nextSpeaker.agentId;
+        if (replacement === undefined) {
+          if (speakerQueue.length > 0) {
+            this.publishSystemNotice(
+              freshRoom,
+              `成员「${unavailableName}」当前暂不可发言（${unavailableReason}），已跳过。`,
+            );
+            continue;
+          }
+          this.publishSystemNotice(
+            freshRoom,
+            `成员「${unavailableName}」当前暂不可发言（${unavailableReason}），且没有其他可用成员可以接替。`,
+          );
+          break;
+        }
+        this.publishSystemNotice(
+          freshRoom,
+          `成员「${unavailableName}」当前暂不可发言（${unavailableReason}），已改由「${replacement.agent.displayName}」发言。`,
+        );
+        speakerQueue.unshift({
+          agentId: replacement.agent.id,
+          ...(nextSpeaker.relayHop !== undefined ? { relayHop: nextSpeaker.relayHop } : {}),
+          reasonCode: 'member_unavailable_skipped',
+          reason: `Member "${unavailableName}" is unavailable; replaced by acting speaker.`,
+        });
         continue;
       }
+      attemptedSpeakerIds.add(participant.agent.id);
 
       const sessionId = buildGroupSessionId(freshRoom.id, participant.agent.id);
       const agentNamesById = this.buildAgentNamesMap(latestParticipants);
@@ -1631,6 +1910,14 @@ export class GroupService {
               return;
             }
             loopState.activeRunId = runId;
+            if (leadDegradationPending && leadUnavailable && originalLeadAgent !== null) {
+              leadDegradationPending = false;
+              const action = speakerReasonCode === 'lead_unavailable' ? '接替主持' : '发言';
+              this.publishSystemNotice(
+                roomChannel,
+                `群聊 Lead「${originalLeadAgent.displayName}」当前暂不可发言（${this.availabilityReasonText(leadAvailability.reason)}），本次由「${participant.agent.displayName}」${action}。`,
+              );
+            }
             this.safePublish({
               event_type: 'group.turn_state',
               workspace_id: freshRoom.workspaceId,
@@ -1687,13 +1974,37 @@ export class GroupService {
           },
         });
 
+        this.maybeAutoTitleGroupChannel(freshRoom.id);
+
         // Finite Teammate @mention Relay (max 3 hops per user message; ignore @everyone/@所有人)
         if (relayHopsUsed < MAX_GROUP_RELAY_HOPS && !isCancelled()) {
-          const otherParticipants = latestParticipants.filter(
-            (p) => p.agent.id !== participant.agent.id,
+          const relayCandidates = this.loadChannelMemberEntries(freshRoom.id)
+            .map((entry) => entry.agent)
+            .filter(
+              (agent): agent is RosterAgent =>
+                agent !== null && agent.id !== participant.agent.id,
+            );
+          const relayedIds = parseAgentMentions(
+            turnResult.message.content,
+            relayCandidates.map((agent) => ({
+              rosterAgentId: agent.id,
+              displayName: agent.displayName,
+              enabled: true,
+            })),
           );
-          const relayedIds = parseAgentMentions(turnResult.message.content, otherParticipants);
+          const skippedRelay: string[] = [];
           for (const relayedId of relayedIds) {
+            const target = relayCandidates.find((agent) => agent.id === relayedId);
+            if (target === undefined) {
+              continue;
+            }
+            const availability = this.resolveMemberAvailability(target);
+            if (!availability.available) {
+              skippedRelay.push(
+                `${target.displayName}（${this.availabilityReasonText(availability.reason)}）`,
+              );
+              continue;
+            }
             if (relayHopsUsed >= MAX_GROUP_RELAY_HOPS) {
               break;
             }
@@ -1704,6 +2015,12 @@ export class GroupService {
               reasonCode: 'relay_mention',
               reason: `Relayed by @mention from ${participant.agent.displayName}.`,
             });
+          }
+          if (skippedRelay.length > 0) {
+            this.publishSystemNotice(
+              freshRoom,
+              `已跳过当前暂不可发言的成员：${skippedRelay.join('、')}。`,
+            );
           }
         }
       } else {
@@ -1716,6 +2033,7 @@ export class GroupService {
             content: `⚠️ ${participant.agent.displayName}（${turnResult.adapterId}）回复失败：${errorMessage}`,
             metadata: {
               adapterId: turnResult.adapterId,
+              failureReason: turnResult.completion?.failureReason ?? 'error',
               ...(turnResult.runId !== null ? { runId: turnResult.runId } : {}),
             },
             createdAt: this.now(),

@@ -9,6 +9,7 @@ import {
   ReasoningEffortSchema,
   RoomModeSchema,
   ToolCategorySchema,
+  TurnFailureReasonSchema,
 } from './enums.js';
 import {
   EntityIdSchema,
@@ -165,6 +166,8 @@ export const MessageMetadataSchema = z.object({
   subtaskId: EntityIdSchema.optional(),
   workTraceSteps: z.array(WorkTraceStepMetadataSchema).optional(),
   effort: ReasoningEffortSchema.optional(),
+  /** Explicit terminal failure reason copied from the run completion, when known. */
+  failureReason: TurnFailureReasonSchema.optional(),
   steered: z.boolean().optional(),
   changedFiles: z.array(MessageChangedFileRefSchema).optional(),
   relayHop: PositiveSafeIntSchema.optional(),
@@ -237,6 +240,8 @@ export const GROUP_ROUTING_REASON_CODES = [
   'relay_mention',
   'default_responder',
   'default_responder_unavailable',
+  'member_unavailable_skipped',
+  'lead_unavailable',
   'router_model',
   'lead_fallback',
   'single_member',

@@ -8,6 +8,7 @@ import {
   type CanonicalAgentEvent,
   GroupRoomSchema,
   type GroupRoom,
+  MessageMetadataSchema,
   type IsolationMode,
   type PlannerChannel,
   type ReasoningEffort,
@@ -223,7 +224,10 @@ function makeControllableDriver(adapterId: AdapterId = 'claude-code'): {
   return { driver, ctrl };
 }
 
-function setupHarness(onPlannerMessage?: GroupServiceOptions['onPlannerMessage']) {
+function setupHarness(
+  onPlannerMessage?: GroupServiceOptions['onPlannerMessage'],
+  extraOptions: Partial<GroupServiceOptions> = {},
+) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-group-svc-'));
   const { paths: statePaths, daemonToken } = initializeStateRoot(path.join(tmp, 'state'));
   const store = new SqliteStore({ dbPath: ':memory:' });
@@ -286,6 +290,7 @@ function setupHarness(onPlannerMessage?: GroupServiceOptions['onPlannerMessage']
     router,
     isStoreOpen: () => store.isOpen,
     ...(onPlannerMessage !== undefined ? { onPlannerMessage } : {}),
+    ...extraOptions,
   });
 
   const cleanup = async () => {
@@ -299,7 +304,7 @@ function setupHarness(onPlannerMessage?: GroupServiceOptions['onPlannerMessage']
     fs.rmSync(tmp, { recursive: true, force: true });
   };
 
-  return { tmp, store, eventBus, driverRunService, groupService, ctrl, cleanup };
+  return { tmp, store, eventBus, driverRunService, groupService, envelopeRunner, ctrl, cleanup };
 }
 
 async function waitUntil(predicate: () => boolean, timeoutMs = 5000): Promise<void> {
@@ -1166,6 +1171,620 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
       await eventBus.close();
       store.close();
       fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('auto-generates a 3-8 char channel title after the first group reply and never overwrites a custom title', async () => {
+    const { store, eventBus, groupService, cleanup } = setupHarness();
+    try {
+      const ws = store.repos.workspaces.create({ id: 'ws_title_group', name: 'Title Group' });
+      const alice = store.repos.rosterAgents.create({
+        id: 'ag_title_alice',
+        displayName: 'Alice',
+        adapterId: 'claude-code',
+      });
+      const bob = store.repos.rosterAgents.create({
+        id: 'ag_title_bob',
+        displayName: 'Bob',
+        adapterId: 'claude-code',
+      });
+      const room = groupService.createChannel(ws.id, {
+        type: 'group',
+        title: '群聊',
+        members: [
+          { rosterAgentId: alice.id, roleInRoom: null },
+          { rosterAgentId: bob.id, roleInRoom: null },
+        ],
+      }) as GroupRoom;
+
+      await groupService.postMessage(room.id, {
+        content: '@Alice 请帮我检查一下登录流程为什么失败并修复',
+      });
+      await waitUntil(() =>
+        store.repos.messages.listByChannel(room.id).some((m) => m.senderType === 'agent'),
+      );
+      await groupService.whenIdle();
+      const updated = store.repos.channels.findById(room.id);
+      assert.equal(updated?.title, '检查一下登录流程');
+      const channelUpdates = eventBus
+        .listEventsAfter(0)
+        .events.filter((ev) => ev.event_type === 'channel.updated' && ev.channel_id === room.id);
+      assert.equal(channelUpdates.length, 1);
+
+      // Second reply keeps the generated title unchanged.
+      await groupService.postMessage(room.id, { content: '@Alice 再解释一下原因' });
+      await waitUntil(() =>
+        store.repos.messages.listByChannel(room.id).filter((m) => m.senderType === 'agent').length >= 2,
+      );
+      await groupService.whenIdle();
+      assert.equal(store.repos.channels.findById(room.id)?.title, '检查一下登录流程');
+      const channelUpdatesAfter = eventBus
+        .listEventsAfter(0)
+        .events.filter((ev) => ev.event_type === 'channel.updated' && ev.channel_id === room.id);
+      assert.equal(channelUpdatesAfter.length, 1);
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it('explicitly degrades when the original Lead is unavailable and routes to the first available member', async () => {
+    const { store, eventBus, groupService, cleanup } = setupHarness(undefined, {
+      resolveAgentAvailability: (agent) =>
+        agent.id === 'ag_gov_lead'
+          ? { available: false, reason: 'quota_blocked' }
+          : { available: true },
+    });
+    try {
+      const ws = store.repos.workspaces.create({ id: 'ws_gov_lead', name: 'Lead WS' });
+      const lead = store.repos.rosterAgents.create({
+        id: 'ag_gov_lead',
+        displayName: 'Alice Lead',
+        adapterId: 'claude-code',
+      });
+      const bob = store.repos.rosterAgents.create({
+        id: 'ag_gov_bob',
+        displayName: 'Bob Backup',
+        adapterId: 'claude-code',
+      });
+      const room = groupService.createChannel(ws.id, {
+        type: 'group',
+        title: '治理房间',
+        members: [
+          { rosterAgentId: lead.id, roleInRoom: null },
+          { rosterAgentId: bob.id, roleInRoom: null },
+        ],
+      }) as GroupRoom;
+
+      await groupService.postMessage(room.id, { content: '没有点名的普通消息' });
+      await waitUntil(() =>
+        store.repos.messages.listByChannel(room.id).some((m) => m.senderType === 'agent'),
+      );
+      await groupService.whenIdle();
+
+      const events = eventBus.listEventsAfter(0).events;
+      const started = events.filter(
+        (ev) => ev.event_type === 'group.turn_state' && (ev.payload as Record<string, unknown>)['state'] === 'started',
+      );
+      assert.equal(started.length, 1);
+      const startedPayload = started[0]!.payload as Record<string, unknown>;
+      assert.equal(startedPayload['speakerId'], bob.id);
+      assert.equal(startedPayload['reasonCode'], 'lead_unavailable');
+      const notice = store.repos.messages
+        .listByChannel(room.id)
+        .find((m) => m.senderType === 'system');
+      assert.ok(notice !== undefined);
+      assert.match(notice!.content, /Lead/);
+      assert.match(notice!.content, /Alice Lead/);
+      assert.match(notice!.content, /Bob Backup/);
+      assert.match(notice!.content, /暂不可发言/);
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it('skips an unavailable @mentioned member with an explicit notice and falls back to available routing', async () => {
+    const { store, eventBus, groupService, cleanup } = setupHarness(undefined, {
+      resolveAgentAvailability: (agent) =>
+        agent.id === 'ag_gov_skip_bob'
+          ? { available: false, reason: 'unauthenticated' }
+          : { available: true },
+    });
+    try {
+      const ws = store.repos.workspaces.create({ id: 'ws_gov_skip', name: 'Skip WS' });
+      const alice = store.repos.rosterAgents.create({
+        id: 'ag_gov_skip_alice',
+        displayName: 'Alice',
+        adapterId: 'claude-code',
+      });
+      const bob = store.repos.rosterAgents.create({
+        id: 'ag_gov_skip_bob',
+        displayName: 'Bob',
+        adapterId: 'claude-code',
+      });
+      const room = groupService.createChannel(ws.id, {
+        type: 'group',
+        title: '跳过房间',
+        members: [
+          { rosterAgentId: alice.id, roleInRoom: null },
+          { rosterAgentId: bob.id, roleInRoom: null },
+        ],
+      }) as GroupRoom;
+
+      await groupService.postMessage(room.id, { content: '@Bob 请回答这个问题' });
+      await waitUntil(() =>
+        store.repos.messages.listByChannel(room.id).some((m) => m.senderType === 'agent'),
+      );
+      await groupService.whenIdle();
+
+      const messages = store.repos.messages.listByChannel(room.id);
+      const notice = messages.find((m) => m.senderType === 'system');
+      assert.ok(notice !== undefined);
+      assert.match(notice!.content, /跳过/);
+      assert.match(notice!.content, /Bob/);
+      const agentReply = messages.find((m) => m.senderType === 'agent');
+      assert.equal(agentReply?.senderAgentId, alice.id);
+      const started = eventBus
+        .listEventsAfter(0)
+        .events.filter(
+          (ev) => ev.event_type === 'group.turn_state' && (ev.payload as Record<string, unknown>)['state'] === 'started',
+        );
+      assert.equal((started[0]!.payload as Record<string, unknown>)['speakerId'], alice.id);
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it('keeps the user message and posts an explicit notice when no group member can speak', async () => {
+    const { store, groupService, cleanup } = setupHarness(undefined, {
+      resolveAgentAvailability: () => ({ available: false, reason: 'disabled' }),
+    });
+    try {
+      const ws = store.repos.workspaces.create({ id: 'ws_gov_none', name: 'None WS' });
+      const alice = store.repos.rosterAgents.create({
+        id: 'ag_gov_none_alice',
+        displayName: 'Alice',
+        adapterId: 'claude-code',
+      });
+      const bob = store.repos.rosterAgents.create({
+        id: 'ag_gov_none_bob',
+        displayName: 'Bob',
+        adapterId: 'claude-code',
+      });
+      const room = groupService.createChannel(ws.id, {
+        type: 'group',
+        title: '无人房间',
+        members: [
+          { rosterAgentId: alice.id, roleInRoom: null },
+          { rosterAgentId: bob.id, roleInRoom: null },
+        ],
+      }) as GroupRoom;
+
+      const posted = await groupService.postMessage(room.id, { content: '有人能回复吗' });
+      assert.equal(posted.triggeredTurnLoop, false);
+      await groupService.whenIdle();
+      const messages = store.repos.messages.listByChannel(room.id);
+      assert.equal(messages[0]?.senderType, 'user');
+      assert.equal(messages[0]?.content, '有人能回复吗');
+      const notice = messages.find((m) => m.senderType === 'system');
+      assert.ok(notice !== undefined);
+      assert.match(notice!.content, /暂无成员可以发言/);
+      assert.match(notice!.content, /Alice/);
+      assert.equal(messages.some((m) => m.senderType === 'agent'), false);
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it('names the actual mentioned speaker in the Lead-degradation notice instead of claiming a different acting Lead', async () => {
+    const { store, eventBus, groupService, cleanup } = setupHarness(undefined, {
+      resolveAgentAvailability: (agent) =>
+        agent.id === 'ag_gov_named_lead'
+          ? { available: false, reason: 'quota_blocked' }
+          : { available: true },
+    });
+    try {
+      const ws = store.repos.workspaces.create({ id: 'ws_gov_named', name: 'Named WS' });
+      const lead = store.repos.rosterAgents.create({
+        id: 'ag_gov_named_lead',
+        displayName: 'Alice Lead',
+        adapterId: 'claude-code',
+      });
+      const bob = store.repos.rosterAgents.create({
+        id: 'ag_gov_named_bob',
+        displayName: 'Bob',
+        adapterId: 'claude-code',
+      });
+      const carol = store.repos.rosterAgents.create({
+        id: 'ag_gov_named_carol',
+        displayName: 'Carol',
+        adapterId: 'claude-code',
+      });
+      const room = groupService.createChannel(ws.id, {
+        type: 'group',
+        title: '点名治理房间',
+        members: [
+          { rosterAgentId: lead.id, roleInRoom: null },
+          { rosterAgentId: bob.id, roleInRoom: null },
+          { rosterAgentId: carol.id, roleInRoom: null },
+        ],
+      }) as GroupRoom;
+
+      await groupService.postMessage(room.id, { content: '@Carol 请评审这个方案' });
+      await waitUntil(() =>
+        store.repos.messages.listByChannel(room.id).some((m) => m.senderType === 'agent'),
+      );
+      await groupService.whenIdle();
+
+      const messages = store.repos.messages.listByChannel(room.id);
+      const notice = messages.find((m) => m.senderType === 'system');
+      assert.ok(notice !== undefined);
+      assert.match(notice!.content, /Alice Lead/);
+      assert.match(notice!.content, /Carol/);
+      assert.doesNotMatch(notice!.content, /Bob/);
+      assert.equal(messages.find((m) => m.senderType === 'agent')?.senderAgentId, carol.id);
+      const started = eventBus
+        .listEventsAfter(0)
+        .events.filter(
+          (ev) => ev.event_type === 'group.turn_state' && (ev.payload as Record<string, unknown>)['state'] === 'started',
+        );
+      assert.equal((started[0]!.payload as Record<string, unknown>)['speakerId'], carol.id);
+      assert.equal((started[0]!.payload as Record<string, unknown>)['reasonCode'], 'agent_mention');
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it('skips an unavailable queued speaker mid-turn without dropping later available queued speakers', async () => {
+    const { store, eventBus, groupService, ctrl, cleanup } = setupHarness();
+    try {
+      ctrl.setMode('manual');
+      const ws = store.repos.workspaces.create({ id: 'ws_gov_queue', name: 'Queue WS' });
+      const alice = store.repos.rosterAgents.create({
+        id: 'ag_gov_q_alice',
+        displayName: 'Alice',
+        adapterId: 'claude-code',
+      });
+      const bob = store.repos.rosterAgents.create({
+        id: 'ag_gov_q_bob',
+        displayName: 'Bob',
+        adapterId: 'claude-code',
+      });
+      const carol = store.repos.rosterAgents.create({
+        id: 'ag_gov_q_carol',
+        displayName: 'Carol',
+        adapterId: 'claude-code',
+      });
+      const room = groupService.createChannel(ws.id, {
+        type: 'group',
+        title: '队列治理房间',
+        members: [
+          { rosterAgentId: alice.id, roleInRoom: null },
+          { rosterAgentId: bob.id, roleInRoom: null },
+          { rosterAgentId: carol.id, roleInRoom: null },
+        ],
+      }) as GroupRoom;
+
+      await groupService.postMessage(room.id, { content: '@Alice @Bob @Carol 请依次评审' });
+      await waitUntil(() => ctrl.turnsStarted.length === 1);
+      assert.equal(ctrl.turnsStarted[0]?.sessionId.includes(alice.id), true);
+
+      // Bob is disabled while Alice is still speaking; Carol remains queued and available.
+      store.repos.rosterAgents.update(bob.id, { enabled: false });
+      ctrl.resolveNextTurn?.('Alice reply');
+      await waitUntil(() => ctrl.turnsStarted.length === 2);
+      assert.equal(ctrl.turnsStarted[1]?.sessionId.includes(carol.id), true);
+      ctrl.resolveNextTurn?.('Carol reply');
+      await waitUntil(() =>
+        store.repos.messages.listByChannel(room.id).filter((m) => m.senderType === 'agent').length >= 2,
+      );
+      await groupService.whenIdle();
+
+      const messages = store.repos.messages.listByChannel(room.id);
+      const notices = messages.filter((m) => m.senderType === 'system');
+      assert.ok(notices.some((m) => m.content.includes('Bob') && m.content.includes('已停用') && m.content.includes('已跳过')));
+      assert.deepEqual(
+        messages.filter((m) => m.senderType === 'agent').map((m) => m.senderAgentId),
+        [alice.id, carol.id],
+      );
+      const started = eventBus
+        .listEventsAfter(0)
+        .events.filter(
+          (ev) => ev.event_type === 'group.turn_state' && (ev.payload as Record<string, unknown>)['state'] === 'started',
+        );
+      assert.deepEqual(
+        started.map((ev) => (ev.payload as Record<string, unknown>)['speakerId']),
+        [alice.id, carol.id],
+      );
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it('posts a skip notice for an @mention of a disabled member and routes to an available member', async () => {
+    const { store, groupService, cleanup } = setupHarness();
+    try {
+      const ws = store.repos.workspaces.create({ id: 'ws_gov_dis_mention', name: 'Disabled Mention WS' });
+      const alice = store.repos.rosterAgents.create({
+        id: 'ag_gov_dm_alice',
+        displayName: 'Alice',
+        adapterId: 'claude-code',
+      });
+      const bob = store.repos.rosterAgents.create({
+        id: 'ag_gov_dm_bob',
+        displayName: 'Bob',
+        adapterId: 'claude-code',
+      });
+      const room = groupService.createChannel(ws.id, {
+        type: 'group',
+        title: '停用点名房间',
+        members: [
+          { rosterAgentId: alice.id, roleInRoom: null },
+          { rosterAgentId: bob.id, roleInRoom: null },
+        ],
+      }) as GroupRoom;
+      store.repos.rosterAgents.update(bob.id, { enabled: false });
+
+      await groupService.postMessage(room.id, { content: '@Bob 请评审' });
+      await waitUntil(() =>
+        store.repos.messages.listByChannel(room.id).some((m) => m.senderType === 'agent'),
+      );
+      await groupService.whenIdle();
+      const messages = store.repos.messages.listByChannel(room.id);
+      const notice = messages.find((m) => m.senderType === 'system');
+      assert.ok(notice !== undefined);
+      assert.match(notice!.content, /Bob/);
+      assert.match(notice!.content, /已停用/);
+      assert.match(notice!.content, /跳过/);
+      assert.equal(messages.find((m) => m.senderType === 'agent')?.senderAgentId, alice.id);
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it('emits the Lead-degradation notice exactly once for a multi-speaker mentioned queue', async () => {
+    const { store, groupService, cleanup } = setupHarness();
+    try {
+      const ws = store.repos.workspaces.create({ id: 'ws_gov_once', name: 'Once WS' });
+      const lead = store.repos.rosterAgents.create({
+        id: 'ag_gov_once_lead',
+        displayName: 'Lead Off',
+        adapterId: 'claude-code',
+      });
+      const bob = store.repos.rosterAgents.create({
+        id: 'ag_gov_once_bob',
+        displayName: 'Bob',
+        adapterId: 'claude-code',
+      });
+      const carol = store.repos.rosterAgents.create({
+        id: 'ag_gov_once_carol',
+        displayName: 'Carol',
+        adapterId: 'claude-code',
+      });
+      const room = groupService.createChannel(ws.id, {
+        type: 'group',
+        title: '一次降级房间',
+        members: [
+          { rosterAgentId: lead.id, roleInRoom: null },
+          { rosterAgentId: bob.id, roleInRoom: null },
+          { rosterAgentId: carol.id, roleInRoom: null },
+        ],
+      }) as GroupRoom;
+      store.repos.rosterAgents.update(lead.id, { enabled: false });
+
+      await groupService.postMessage(room.id, { content: '@Bob @Carol 看一下' });
+      await waitUntil(() =>
+        store.repos.messages.listByChannel(room.id).filter((m) => m.senderType === 'agent').length >= 2,
+      );
+      await groupService.whenIdle();
+      const messages = store.repos.messages.listByChannel(room.id);
+      const leadNotices = messages.filter(
+        (m) => m.senderType === 'system' && m.content.includes('Lead「Lead Off」当前暂不可发言'),
+      );
+      assert.equal(leadNotices.length, 1);
+      assert.match(leadNotices[0]!.content, /本次由「Bob」发言/);
+      assert.doesNotMatch(leadNotices[0]!.content, /Carol/);
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it('emits a skip notice when a teammate relays an @mention to an unavailable or disabled member', async () => {
+    const { store, groupService, ctrl, cleanup } = setupHarness();
+    try {
+      ctrl.setMode('manual');
+      const ws = store.repos.workspaces.create({ id: 'ws_gov_relay', name: 'Relay WS' });
+      const alice = store.repos.rosterAgents.create({
+        id: 'ag_gov_relay_alice',
+        displayName: 'Alice',
+        adapterId: 'claude-code',
+      });
+      const bob = store.repos.rosterAgents.create({
+        id: 'ag_gov_relay_bob',
+        displayName: 'Bob',
+        adapterId: 'claude-code',
+      });
+      const room = groupService.createChannel(ws.id, {
+        type: 'group',
+        title: '接力治理房间',
+        members: [
+          { rosterAgentId: alice.id, roleInRoom: null },
+          { rosterAgentId: bob.id, roleInRoom: null },
+        ],
+      }) as GroupRoom;
+      store.repos.rosterAgents.update(bob.id, { enabled: false });
+
+      await groupService.postMessage(room.id, { content: '@Alice 先说' });
+      await waitUntil(() => ctrl.turnsStarted.length === 1);
+      ctrl.resolveNextTurn?.('@Bob 请继续');
+      await groupService.whenIdle();
+
+      assert.equal(ctrl.turnsStarted.length, 1);
+      const messages = store.repos.messages.listByChannel(room.id);
+      const notice = messages.find((m) => m.senderType === 'system');
+      assert.ok(notice !== undefined);
+      assert.match(notice!.content, /Bob/);
+      assert.match(notice!.content, /已停用/);
+      assert.match(notice!.content, /跳过/);
+      assert.equal(messages.filter((m) => m.senderType === 'agent').length, 1);
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it('treats a throwing availability resolver conservatively so the user message still persists and the turn runs', async () => {
+    const { store, groupService, cleanup } = setupHarness(undefined, {
+      resolveAgentAvailability: () => {
+        throw new Error('cached report corrupted');
+      },
+    });
+    try {
+      const ws = store.repos.workspaces.create({ id: 'ws_gov_throw', name: 'Throw WS' });
+      const alice = store.repos.rosterAgents.create({
+        id: 'ag_gov_throw_alice',
+        displayName: 'Alice',
+        adapterId: 'claude-code',
+      });
+      const room = groupService.createChannel(ws.id, {
+        type: 'group',
+        title: '探针异常房间',
+        members: [{ rosterAgentId: alice.id, roleInRoom: null }],
+      }) as GroupRoom;
+      const posted = await groupService.postMessage(room.id, { content: '你好' });
+      assert.equal(posted.triggeredTurnLoop, true);
+      await waitUntil(() =>
+        store.repos.messages.listByChannel(room.id).some((m) => m.senderType === 'agent'),
+      );
+      await groupService.whenIdle();
+      assert.equal(store.repos.messages.listByChannel(room.id)[0]?.content, '你好');
+      assert.equal(
+        store.repos.messages.listByChannel(room.id).some((m) => m.senderType === 'agent'),
+        true,
+      );
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it('persists schema-valid failureReason metadata on failed group turns (rate_limited and error fallback)', async () => {
+    const { store, groupService, envelopeRunner, cleanup } = setupHarness();
+    try {
+      const ws = store.repos.workspaces.create({ id: 'ws_gov_failmeta', name: 'FailMeta WS' });
+      const alice = store.repos.rosterAgents.create({
+        id: 'ag_gov_failmeta_alice',
+        displayName: 'Alice',
+        adapterId: 'claude-code',
+      });
+      const room = groupService.createChannel(ws.id, {
+        type: 'group',
+        title: '失败元数据房间',
+        members: [{ rosterAgentId: alice.id, roleInRoom: null }],
+      }) as GroupRoom;
+      let mode: 'rate' | 'null' = 'rate';
+      envelopeRunner.runTurn = async (input) => {
+        const sessionId = buildGroupSessionId(input.room.id, input.agent.id);
+        const nowIso = new Date().toISOString();
+        return {
+          status: 'failed',
+          runId: 'run_fail_meta_1',
+          sessionId,
+          adapterId: input.agent.adapterId,
+          message: null,
+          inspectedFiles: [],
+          recoveredFromStaleSession: false,
+          completion:
+            mode === 'rate'
+              ? {
+                  runId: 'run_fail_meta_1',
+                  sessionId,
+                  adapterId: input.agent.adapterId,
+                  status: 'failed',
+                  nativeSessionId: null,
+                  processRunId: null,
+                  logPath: null,
+                  stderrPath: null,
+                  text: '',
+                  failureReason: 'rate_limited',
+                  error: 'quota exceeded',
+                  events: [],
+                  startedAt: nowIso,
+                  finishedAt: nowIso,
+                }
+              : null,
+          error: mode === 'rate' ? 'quota exceeded' : 'driver crashed before start',
+        };
+      };
+
+      await groupService.postMessage(room.id, { content: '第一次失败' });
+      await groupService.whenIdle();
+      const first = store.repos.messages.listByChannel(room.id).find((m) => m.senderType === 'system');
+      assert.ok(first !== undefined);
+      const firstMeta = MessageMetadataSchema.parse(first!.metadata);
+      assert.equal(firstMeta.failureReason, 'rate_limited');
+
+      mode = 'null';
+      await groupService.postMessage(room.id, { content: '第二次失败' });
+      await groupService.whenIdle();
+      const systemMessages = store.repos.messages.listByChannel(room.id).filter((m) => m.senderType === 'system');
+      assert.equal(systemMessages.length, 2);
+      const secondMeta = MessageMetadataSchema.parse(systemMessages[1]!.metadata);
+      assert.equal(secondMeta.failureReason, 'error');
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it('posts an explicit notice for a group room with zero members', async () => {
+    const { store, groupService, cleanup } = setupHarness();
+    try {
+      const ws = store.repos.workspaces.create({ id: 'ws_gov_empty', name: 'Empty WS' });
+      const room = groupService.createChannel(ws.id, {
+        type: 'group',
+        title: '空房间',
+        members: [],
+      }) as GroupRoom;
+      const posted = await groupService.postMessage(room.id, { content: '有人吗' });
+      assert.equal(posted.triggeredTurnLoop, false);
+      await groupService.whenIdle();
+      const messages = store.repos.messages.listByChannel(room.id);
+      assert.equal(messages[0]?.senderType, 'user');
+      const notice = messages.find((m) => m.senderType === 'system');
+      assert.ok(notice !== undefined);
+      assert.match(notice!.content, /暂无成员可以发言/);
+      assert.match(notice!.content, /还没有成员/);
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it('posts an explicit notice when every group member is disabled (zero enabled participants)', async () => {
+    const { store, groupService, cleanup } = setupHarness();
+    try {
+      const ws = store.repos.workspaces.create({ id: 'ws_gov_disabled', name: 'Disabled WS' });
+      const alice = store.repos.rosterAgents.create({
+        id: 'ag_gov_disabled_alice',
+        displayName: 'Alice Disabled',
+        adapterId: 'claude-code',
+      });
+      const room = groupService.createChannel(ws.id, {
+        type: 'group',
+        title: '全停用房间',
+        members: [{ rosterAgentId: alice.id, roleInRoom: null }],
+      }) as GroupRoom;
+      store.repos.rosterAgents.update(alice.id, { enabled: false });
+
+      const posted = await groupService.postMessage(room.id, { content: '还有人吗' });
+      assert.equal(posted.triggeredTurnLoop, false);
+      await groupService.whenIdle();
+      const messages = store.repos.messages.listByChannel(room.id);
+      assert.equal(messages[0]?.senderType, 'user');
+      const notice = messages.find((m) => m.senderType === 'system');
+      assert.ok(notice !== undefined);
+      assert.match(notice!.content, /暂无成员可以发言/);
+      assert.match(notice!.content, /Alice Disabled/);
+      assert.match(notice!.content, /已停用/);
+      assert.equal(messages.some((m) => m.senderType === 'agent'), false);
+    } finally {
+      await cleanup();
     }
   });
 });

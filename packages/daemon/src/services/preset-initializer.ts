@@ -1,7 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  type AdapterId,
   type DoctorReport,
+  getEngineAvailability,
   type InitPresetsResponse,
   InitPresetsResponseSchema,
   supportsPlannerMcp,
@@ -17,6 +19,7 @@ import {
 import type { RosterAgentsRepository } from '../db/repositories/roster-agents.js';
 import type { SkillsIndexRepository } from '../db/repositories/skills-index.js';
 import {
+  type AdapterUsageCounts,
   BUILTIN_ROSTER_PRESETS,
   type BuiltinRosterPresetSpec,
   BUILTIN_SKILL_SPECS,
@@ -33,6 +36,45 @@ const V4_NEW_PRESET_IDS = new Set([
   'preset_product_strategist',
   'preset_data_compliance',
 ]);
+
+function buildAdapterUsage(
+  agents: readonly { readonly adapterId: AdapterId; readonly enabled: boolean }[],
+): AdapterUsageCounts {
+  const usage: AdapterUsageCounts = new Map();
+  for (const agent of agents) {
+    if (agent.enabled) {
+      usage.set(agent.adapterId, (usage.get(agent.adapterId) ?? 0) + 1);
+    }
+  }
+  return usage;
+}
+
+function decrementAdapterUsage(usage: AdapterUsageCounts, adapterId: AdapterId): void {
+  const current = usage.get(adapterId) ?? 0;
+  if (current <= 1) {
+    usage.delete(adapterId);
+  } else {
+    usage.set(adapterId, current - 1);
+  }
+}
+
+function incrementAdapterUsage(usage: AdapterUsageCounts, adapterId: AdapterId): void {
+  usage.set(adapterId, (usage.get(adapterId) ?? 0) + 1);
+}
+
+function hasAnyUsableAdapter(doctorReport: DoctorReport): boolean {
+  return doctorReport.adapters.some((entry) => getEngineAvailability(entry).usable);
+}
+
+function isAdapterConfirmedUnusable(doctorReport: DoctorReport, adapterId: AdapterId): boolean {
+  const status = doctorReport.adapters.find((entry) => entry.adapterId === adapterId);
+  if (status === undefined) {
+    return false;
+  }
+  const availability = getEngineAvailability(status);
+  // `auth_unknown` is unverified, not confirmed unusable; never churn bindings on it.
+  return !availability.usable && availability.reason !== 'auth_unknown';
+}
 
 export interface PresetInitializerOptions {
   readonly statePaths: StatePaths;
@@ -151,6 +193,7 @@ export class PresetInitializer {
           const createdAgentIds: string[] = [];
           const skippedAgentIds: string[] = [];
           const skillNameByBuiltinId = new Map(BUILTIN_SKILL_SPECS.map((s) => [s.id, s.name]));
+          const usage = buildAdapterUsage(existingAgents);
 
           for (const preset of BUILTIN_ROSTER_PRESETS) {
             const existingAgent = this.rosterRepo.findById(preset.id);
@@ -161,7 +204,13 @@ export class PresetInitializer {
             if (!V4_NEW_PRESET_IDS.has(preset.id)) {
               continue;
             }
-            const created = this.createPresetAgent(preset, doctorReport, skillNameByBuiltinId, false);
+            const created = this.createPresetAgent(
+              preset,
+              doctorReport,
+              skillNameByBuiltinId,
+              false,
+              usage,
+            );
             createdAgentIds.push(created.id);
           }
 
@@ -229,6 +278,8 @@ export class PresetInitializer {
 
       const updatedAgentIds: string[] = [];
       const skippedAgentIds: string[] = [];
+      const usage = buildAdapterUsage(this.rosterRepo.list());
+      const anyUsableAdapter = hasAnyUsableAdapter(doctorReport);
 
       for (const preset of BUILTIN_ROSTER_PRESETS) {
         if (targetSet !== null && !targetSet.has(preset.id)) {
@@ -241,24 +292,47 @@ export class PresetInitializer {
         const isMainPlanner = preset.id === 'preset_main_planner';
         const incompatiblePlanner =
           isMainPlanner && !supportsPlannerMcp(existingAgent.adapterId, doctorReport);
-        if (existingAgent.isBuiltinPreset && (!existingAgent.enabled || incompatiblePlanner)) {
+        const adapterUnusable =
+          anyUsableAdapter && isAdapterConfirmedUnusable(doctorReport, existingAgent.adapterId);
+        if (
+          anyUsableAdapter &&
+          existingAgent.isBuiltinPreset &&
+          (!existingAgent.enabled || incompatiblePlanner || adapterUnusable)
+        ) {
+          const wasEnabled = existingAgent.enabled;
+          if (wasEnabled) {
+            decrementAdapterUsage(usage, existingAgent.adapterId);
+          }
           const binding = resolvePresetAdapterBinding(
             preset.preferredAdapters,
             doctorReport,
             isMainPlanner,
+            usage,
           );
           if (binding.enabled) {
+            const adapterChanged = binding.adapterId !== existingAgent.adapterId;
+            const needsEnable = !existingAgent.enabled;
+            if (!adapterChanged && !needsEnable) {
+              if (wasEnabled) {
+                incrementAdapterUsage(usage, existingAgent.adapterId);
+              }
+              skippedAgentIds.push(preset.id);
+              continue;
+            }
             this.rosterService.updateAgent(
               existingAgent.id,
-              {
-                adapterId: binding.adapterId,
-                model: binding.model,
-                enabled: true,
-              },
+              adapterChanged
+                ? { adapterId: binding.adapterId, model: binding.model, enabled: true }
+                : existingAgent.model === null && binding.model !== null
+                  ? { model: binding.model, enabled: true }
+                  : { enabled: true },
               { emitEvents },
             );
             updatedAgentIds.push(existingAgent.id);
             continue;
+          }
+          if (wasEnabled) {
+            incrementAdapterUsage(usage, existingAgent.adapterId);
           }
         }
         skippedAgentIds.push(preset.id);
@@ -345,6 +419,7 @@ export class PresetInitializer {
     doctorReport: DoctorReport | null,
     skillNameByBuiltinId: ReadonlyMap<string, string>,
     emitEvents: boolean,
+    usage?: AdapterUsageCounts,
   ) {
     const isMainPlanner = preset.id === 'preset_main_planner';
     const resolvedSkillIds: string[] = [];
@@ -367,6 +442,7 @@ export class PresetInitializer {
       preset.preferredAdapters,
       doctorReport,
       isMainPlanner,
+      usage,
     );
     return this.rosterService.createAgent(
       {
@@ -401,6 +477,9 @@ export class PresetInitializer {
     const createdAgentIds: string[] = [];
     const updatedAgentIds: string[] = [];
     const skippedAgentIds: string[] = [];
+    const usage = buildAdapterUsage(this.rosterRepo.list());
+    const anyUsableAdapter =
+      doctorReport !== null && hasAnyUsableAdapter(doctorReport);
     const skillNameByBuiltinId = new Map<string, string>();
 
     for (const spec of BUILTIN_SKILL_SPECS) {
@@ -433,35 +512,63 @@ export class PresetInitializer {
       if (existingAgent !== null) {
         const incompatiblePlanner =
           isMainPlanner && !supportsPlannerMcp(existingAgent.adapterId, doctorReport);
+        const adapterUnusable =
+          doctorReport !== null &&
+          anyUsableAdapter &&
+          isAdapterConfirmedUnusable(doctorReport, existingAgent.adapterId);
         if (
           rebindDisabledPresets &&
+          anyUsableAdapter &&
           existingAgent.isBuiltinPreset &&
-          (!existingAgent.enabled || incompatiblePlanner)
+          (!existingAgent.enabled || incompatiblePlanner || adapterUnusable)
         ) {
+          const wasEnabled = existingAgent.enabled;
+          if (wasEnabled) {
+            decrementAdapterUsage(usage, existingAgent.adapterId);
+          }
           const binding = resolvePresetAdapterBinding(
             preset.preferredAdapters,
             doctorReport,
             isMainPlanner,
+            usage,
           );
           if (binding.enabled) {
+            const adapterChanged = binding.adapterId !== existingAgent.adapterId;
+            const needsEnable = !existingAgent.enabled;
+            if (!adapterChanged && !needsEnable) {
+              if (wasEnabled) {
+                incrementAdapterUsage(usage, existingAgent.adapterId);
+              }
+              skippedAgentIds.push(preset.id);
+              continue;
+            }
             this.rosterService.updateAgent(
               existingAgent.id,
-              {
-                adapterId: binding.adapterId,
-                model: binding.model,
-                enabled: true,
-              },
+              adapterChanged
+                ? { adapterId: binding.adapterId, model: binding.model, enabled: true }
+                : existingAgent.model === null && binding.model !== null
+                  ? { model: binding.model, enabled: true }
+                  : { enabled: true },
               { emitEvents },
             );
             updatedAgentIds.push(existingAgent.id);
             continue;
+          }
+          if (wasEnabled) {
+            incrementAdapterUsage(usage, existingAgent.adapterId);
           }
         }
         skippedAgentIds.push(preset.id);
         continue;
       }
 
-      const createdAgent = this.createPresetAgent(preset, doctorReport, skillNameByBuiltinId, emitEvents);
+      const createdAgent = this.createPresetAgent(
+        preset,
+        doctorReport,
+        skillNameByBuiltinId,
+        emitEvents,
+        usage,
+      );
       createdAgentIds.push(createdAgent.id);
     }
 

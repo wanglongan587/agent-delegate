@@ -15,25 +15,77 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  CircleAlert,
   Copy,
   ExternalLink,
   FolderTree,
+  Gauge,
   GitBranch,
   Hash,
+  KeyRound,
   ListOrdered,
+  Lock,
   RotateCcw,
   ShieldAlert,
+  Timer,
   Users,
+  WifiOff,
 } from 'lucide-react';
 import { Fragment, type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import { formatFullTimestamp, formatRelativeTime } from '../../lib/format-time.js';
 import {
+  type ExecutionFailurePresentation,
   adapterDisplayName,
   defaultModelForEngine,
   presentExecutionFailure,
   selectAlternativeEngine,
   selectAvailableEngine,
 } from '../../lib/engine-availability.js';
+
+function FailureDiagnosticIcon({
+  icon,
+}: {
+  readonly icon: ExecutionFailurePresentation['icon'];
+}): ReactElement {
+  switch (icon) {
+    case 'key':
+      return <KeyRound size={16} strokeWidth={1.5} aria-hidden="true" />;
+    case 'gauge':
+      return <Gauge size={16} strokeWidth={1.5} aria-hidden="true" />;
+    case 'lock':
+      return <Lock size={16} strokeWidth={1.5} aria-hidden="true" />;
+    case 'shield':
+      return <ShieldAlert size={16} strokeWidth={1.5} aria-hidden="true" />;
+    case 'timer':
+      return <Timer size={16} strokeWidth={1.5} aria-hidden="true" />;
+    case 'wifi':
+      return <WifiOff size={16} strokeWidth={1.5} aria-hidden="true" />;
+    default:
+      return <CircleAlert size={16} strokeWidth={1.5} aria-hidden="true" />;
+  }
+}
+
+function FailureDiagnosticCard({
+  presentation,
+  rawError,
+}: {
+  readonly presentation: ExecutionFailurePresentation;
+  readonly rawError: string;
+}): ReactElement {
+  return (
+    <div className="execution-failure-card" role="alert" data-failure-category={presentation.category}>
+      <strong className="row-sm">
+        <FailureDiagnosticIcon icon={presentation.icon} />
+        <span>{presentation.title}</span>
+      </strong>
+      <p>{presentation.guidance}</p>
+      <details className="execution-failure-details">
+        <summary>查看原始错误</summary>
+        <div className="execution-failure-raw mono text-xs">{rawError}</div>
+      </details>
+    </div>
+  );
+}
 import {
   derivePermissionPathCheck,
   formatTrustModeLabel,
@@ -2132,7 +2184,11 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
 
               let prevUserMessage: Message | null = null;
               const failurePresentation = isFailureCard
-                ? presentExecutionFailure(msg.content, msg.metadata.adapterId)
+                ? presentExecutionFailure(
+                    msg.content,
+                    msg.metadata.adapterId,
+                    msg.metadata.failureReason,
+                  )
                 : null;
               const recoveryEngine = isFailureCard && driversModels !== null
                 ? selectAlternativeEngine(driversModels.engines, msg.metadata.adapterId ?? null)
@@ -2257,14 +2313,10 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                       {msg.metadata.toolOnlyTurn !== true ? (
                         <div className="turn-body">
                           {isFailureCard && failurePresentation !== null ? (
-                            <div className="execution-failure-card" role="alert">
-                              <strong>{failurePresentation.title}</strong>
-                              <p>{failurePresentation.guidance}</p>
-                              <details className="execution-failure-details">
-                                <summary>查看原始错误</summary>
-                                <div className="execution-failure-raw mono text-xs">{msg.content}</div>
-                              </details>
-                            </div>
+                            <FailureDiagnosticCard
+                              presentation={failurePresentation}
+                              rawError={msg.content}
+                            />
                           ) : (
                             <MarkdownView
                               content={bodyMarkdown}
@@ -2367,6 +2419,14 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                     : 'status-dot--run status-dot--pulse';
 
               const segments = buildLiveStreamSegments(stream, messageById);
+              const streamFailurePresentation =
+                stream.status === 'failed'
+                  ? presentExecutionFailure(
+                      stream.errorMessage ?? '',
+                      stream.adapterId,
+                      stream.failureReason,
+                    )
+                  : null;
               const showSettleWarning =
                 stream.status === 'failed' &&
                 (stream.failureReason === 'not_persisted' || stream.text.length > 0) &&
@@ -2487,12 +2547,22 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                             ),
                           )}
 
+                          {isLast && stream.status === 'failed' && streamFailurePresentation !== null && seg.chunks.length > 0 ? (
+                            <div className="turn-body">
+                              <FailureDiagnosticCard
+                                presentation={streamFailurePresentation}
+                                rawError={stream.errorMessage ?? '本轮执行失败，请重试。'}
+                              />
+                            </div>
+                          ) : null}
+
                           {isLast && seg.chunks.length === 0 ? (
-                            stream.status === 'failed' ? (
+                            stream.status === 'failed' && streamFailurePresentation !== null ? (
                               <div className="turn-body">
-                                <p className="text-danger">
-                                  {stream.errorMessage ?? '本轮执行失败，请重试。'}
-                                </p>
+                                <FailureDiagnosticCard
+                                  presentation={streamFailurePresentation}
+                                  rawError={stream.errorMessage ?? '本轮执行失败，请重试。'}
+                                />
                               </div>
                             ) : stream.status === 'running' ? (
                               <div className="skeleton-block" aria-label="智能体正在生成响应">

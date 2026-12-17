@@ -1,0 +1,1150 @@
+[council:verify] verify-green (calls 0)
+[council:verify] verify-review-spec (calls 1)
+[council:verify] verify-review-risk (calls 2)
+[council:verify] verify-mutations (calls 3)
+[council:verify] verify-review-risk (calls 4)
+[council:verify] verify-mutation-review (calls 5)
+{
+  "version": "3.5.0",
+  "workflow": "verify",
+  "recheckMode": false,
+  "reusedFromRecheck": false,
+  "ok": false,
+  "status": "mutant_survived",
+  "snapshotHash": "8aeeef2f6b9563b4087cf992bbfceb9ea054e9ce433f56c3e21d134ddfeb0802",
+  "gate": {
+    "ok": true,
+    "kind": "green",
+    "exitCode": 0,
+    "timedOut": false,
+    "summary": "Confirmed green: 75 passed, 0 failed, 0 skipped/TODO.",
+    "counts": {
+      "tests": 75,
+      "pass": 75,
+      "fail": 0,
+      "skipped": 0
+    },
+    "failedTests": [],
+    "passedTests": [
+      "m5-serve-config production GroupService availability wiring > wires resolveConfiguredAgentAvailability from the cached doctor report into GroupService with conservative boundaries",
+      "W2-M4 GroupService unit & integration suite > keeps legacy planner history and starts turns only after an MCP-capable agent is assigned",
+      "W2-M4 GroupService unit & integration suite > Channel & Member CRUD: template defaults, maxAutoTurns clamp, planner 400 guards, 409 duplicate, session disposal",
+      "W2-M4 GroupService unit & integration suite > Single-turn @mention OpenMaus routing and mid-turn abortChannelTurn",
+      "W2-M4 GroupService unit & integration suite > AUD-P1-16: parses /skill tokens, mounts transient skill on Turn 1 sandbox & system-prompt.md, and unmounts on Turn 2 while keeping permanent agent skills",
+      "W2-M4 GroupService unit & integration suite > M2-C2: supports strict two-field specialist routing (defaultRoleId + per-turn overrides) while preserving INVALID_PLANNER_AGENT",
+      "W2-M4 GroupService unit & integration suite > AD-22 & AD-31 (A01): persists mentionedAgentIds on planner messages and skips disabled skills in mention parsing",
+      "W2-M4 GroupService unit & integration suite > buildDeltaTranscript filters toolOnlyTurn and GroupService.listMessages trims timeline outputPreview to 1 KiB across all branches unless includeTimelineOutput=true",
+      "W2-M4 GroupService unit & integration suite > DeltaEnvelopeRunner persists tool-only turns with TOOL_ONLY_TURN_CONTENT, timeline, changedFiles, and uses fields: content_only",
+      "W2-M4 GroupService unit & integration suite > auto-generates a 3-8 char channel title after the first group reply and never overwrites a custom title",
+      "W2-M4 GroupService unit & integration suite > explicitly degrades when the original Lead is unavailable and routes to the first available member",
+      "W2-M4 GroupService unit & integration suite > skips an unavailable @mentioned member with an explicit notice and falls back to available routing",
+      "W2-M4 GroupService unit & integration suite > keeps the user message and posts an explicit notice when no group member can speak",
+      "W2-M4 GroupService unit & integration suite > names the actual mentioned speaker in the Lead-degradation notice instead of claiming a different acting Lead",
+      "W2-M4 GroupService unit & integration suite > skips an unavailable queued speaker mid-turn without dropping later available queued speakers",
+      "W2-M4 GroupService unit & integration suite > posts a skip notice for an @mention of a disabled member and routes to an available member",
+      "W2-M4 GroupService unit & integration suite > posts an explicit notice for a group room with zero members",
+      "W2-M4 GroupService unit & integration suite > posts an explicit notice when every group member is disabled (zero enabled participants)",
+      "M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subtask & Tier-2 local/autoApprove > DriverRunService maps effort, filters suppressBusEvents/subtasks, handles SteerFallbackError, and aborts channel runs",
+      "M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subtask & Tier-2 local/autoApprove > Specialist Direct Chat (canDelegate=false, incl. Pi): zero Planner Wakeup, executor MCP, direct worktree vs local, overrides, --resume, and ChannelQueueService drain",
+      "M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subtask & Tier-2 local/autoApprove > Per-channel engine override outranks a planner-incompatible roster binding for both planner and direct specialist turns",
+      "M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subtask & Tier-2 local/autoApprove > Tier-1 delegate_subtask (local & folder): enforces SandboxMounter allowPaths, returns empty diff cleanly, and auto-transitions to merged after planner summary",
+      "M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subtask & Tier-2 local/autoApprove > Tier-1 worktree auto-handles dirty baseline, escalates cleanly to Tier-2 propose_plan, auto-cancels on delete while keeping 409 for Tier-2, and supports autoApprovePlans + abortPlannerChannel",
+      "M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subtask & Tier-2 local/autoApprove > Tier-0 direct orchestrator reply & Tier-2 folder workspace full lifecycle (approve -> local subtask -> review -> delivery -> merge)",
+      "resolveConfiguredAgentAvailability conservative boundaries > keeps configured members available when no report exists or zero engines are usable",
+      "resolveConfiguredAgentAvailability conservative boundaries > does not treat auth_unknown or missing adapter status as unavailable",
+      "resolveConfiguredAgentAvailability conservative boundaries > marks unauthenticated, quota-blocked, not-installed and probe-error adapters unavailable when another engine is ready",
+      "auto-title: deterministic 3-8 char channel titles > derives a concise title from the first user prompt and strips mentions, skills, URLs and filler",
+      "auto-title: deterministic 3-8 char channel titles > recognizes default placeholder titles only",
+      "auto-title: deterministic 3-8 char channel titles > updates only placeholder channels after the first persisted agent reply and publishes channel.updated",
+      "W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitializer > skill-frontmatter.ts > parses CRLF, quoted/unquoted scalars, literal/folded blocks, and falls back cleanly",
+      "W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitializer > skill-frontmatter.ts > formatSkillMarkdown preserves valid frontmatter and prepends clean YAML when omitted",
+      "W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitializer > SkillService CRUD & Roster Pruning > creates, lists, gets detail, updates, renames, and deletes skills with 0700/0600 modes and events",
+      "W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitializer > SkillService CRUD & Roster Pruning > rejects template path targeting SKILL.md or traversal",
+      "W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitializer > Local Skill Scan & Atomic Import > getDefaultSkillScanRoots returns all 6 standard local skill directories",
+      "W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitializer > Local Skill Scan & Atomic Import > scans isolated $HOME safely without touching auth.json or .credentials.json, flagging invalid candidates",
+      "W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitializer > Local Skill Scan & Atomic Import > rejects symlink escapes, special files, stateDir imports, and pre-validates before mutating; deep-copies & overwrites atomically",
+      "W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitializer > Builtin Presets & PresetInitializer > exposes 3 builtin skills and 7 v4 builtin roster specs with canDelegate=true",
+      "W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitializer > Builtin Presets & PresetInitializer > initializeOnStartup handles 0 CLIs installed without failing, preserves empty events_log, and honors marker persistence across restarts",
+      "W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitializer > Builtin Presets & PresetInitializer > upgrades v1 DB safely via presets_v4_initialized.json and decoupled ScenarioProfile seeding",
+      "W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitializer > Builtin Presets & PresetInitializer > keeps Pi available for other presets and repairs a legacy Pi planner only on explicit rebinding",
+      "W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitializer > Builtin Presets & PresetInitializer > initialize binds authenticated installed adapters, preserves user edits, and serializes concurrent calls safely",
+      "W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitializer > Builtin Presets & PresetInitializer > diversifies builtin preset bindings across usable engines instead of binding every role to one brand",
+      "W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitializer > Builtin Presets & PresetInitializer > rebinds builtin presets away from a quota-blocked engine while preserving user-edited metadata",
+      "W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitializer > Builtin Presets & PresetInitializer > does not churn existing bindings when no engine is usable or when the current engine probe is auth_unknown",
+      "W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitializer > Builtin Presets & PresetInitializer > never falls back to an unusable installed engine when another engine is usable, and preserves model when re-enabling the same adapter",
+      "M3 C2-A · 路由理由契约（向后兼容增量） > reasonCode 枚举覆盖全部真实发射点",
+      "M3 C2-A · 路由理由契约（向后兼容增量） > 旧 decision（无 reasonCode）继续通过",
+      "M3 C2-A · 路由理由契约（向后兼容增量） > 新 decision 携带 reasonCode 时通过，且 reason 原样保留",
+      "M3 C2-A · 路由理由契约（向后兼容增量） > 未知 reasonCode 被拒绝（枚举不是自由文本）",
+      "M3 C2-A · 路由理由契约（向后兼容增量） > 旧 group.turn_state（无 speakerId/reasonCode/reason）继续通过",
+      "M3 C2-A · 路由理由契约（向后兼容增量） > 新 group.turn_state 携带 speakerId + reasonCode + reason（07 §7「turn_started 带 speakerId/reason」的落点）",
+      "M3 C2-A · 路由理由契约（向后兼容增量） > turn_state 的 speakerId 允许 null（idle 态无发言者）",
+      "M3 C4-A · 需求卡契约 > 卡片含五栏（含未决）且数组字段必填",
+      "M3 C4-A · 需求卡契约 > 缺 unresolved 的旧形状被拒绝（未决是设计要求的栏位）",
+      "M3 C4-A · 需求卡契约 > 创建请求体为空对象（内容由服务端从房间 transcript 真实派生）",
+      "M3 C4-A · 需求卡契约 > 列表查询默认 role=source，可显式 target（转交后的新频道）",
+      "M3 C4-A · 需求卡契约 > 响应 DTO 形状",
+      "M3 C4-A · 需求卡契约 > 消息 metadata 增可选 requirementCardId（旧消息不受影响）",
+      "M3 C1-A · mention 解析同源（web 与 daemon 用同一实现） > 按 id / 显示名 / 带引号显示名都能解析，且去重保序",
+      "M3 C1-A · mention 解析同源（web 与 daemon 用同一实现） > 停用成员不参与",
+      "M3 C1-A · mention 解析同源（web 与 daemon 用同一实现） > 邮箱 / 标识符里的 @ 不误判",
+      "M3 C1-A · mention 解析同源（web 与 daemon 用同一实现） > explicitMentionedIds 与正文合并去重",
+      "M3 C1-A · mention 解析同源（web 与 daemon 用同一实现） > @所有人 / @everyone",
+      "engine recovery presentation > turns provider quota jargon into an actionable recovery path",
+      "engine recovery presentation > preserves non-quota failures as retryable with an engine alternative",
+      "engine recovery presentation > classifies authentication, model access, permission, timeout and network failures with distinct actions and icons",
+      "engine recovery presentation > honors explicit failureReason before text heuristics",
+      "engine recovery presentation > marks disabled or unusable-engine roster agents unavailable with a reason while treating unknown probes conservatively",
+      "engine recovery presentation > uses concise product names and explicit health labels",
+      "engine recovery presentation > prefers an auto-routing model over a provider default that may be account-restricted",
+      "P1 backlog web surfaces > renders classified failure diagnostics for a persisted failed turn",
+      "P1 backlog web surfaces > renders classified failure diagnostics for a live failed stream",
+      "P1 backlog web surfaces > warns about and disables unavailable members in the new group chat modal",
+      "P1 backlog web surfaces > marks an unavailable Lead and blocks adding an unavailable candidate in RoomMembersModal"
+    ],
+    "outputTail": "ask (local & folder): enforces SandboxMounter allowPaths, returns empty diff cleanly, and auto-transitions to merged after planner summary\n      ---\n      duration_ms: 366.1789\n      type: 'test'\n      ...\n    # Subtest: Tier-1 worktree auto-handles dirty baseline, escalates cleanly to Tier-2 propose_plan, auto-cancels on delete while keeping 409 for Tier-2, and supports autoApprovePlans + abortPlannerChannel\n    ok 5 - Tier-1 worktree auto-handles dirty baseline, escalates cleanly to Tier-2 propose_plan, auto-cancels on delete while keeping 409 for Tier-2, and supports autoApprovePlans + abortPlannerChannel\n      ---\n      duration_ms: 2885.1883\n      type: 'test'\n      ...\n    # Subtest: Tier-0 direct orchestrator reply & Tier-2 folder workspace full lifecycle (approve -> local subtask -> review -> delivery -> merge)\n    ok 6 - Tier-0 direct orchestrator reply & Tier-2 folder workspace full lifecycle (approve -> local subtask -> review -> delivery -> merge)\n      ---\n      duration_ms: 238.3638\n      type: 'test'\n      ...\n    1..6\nok 3 - M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subtask & Tier-2 local/autoApprove\n  ---\n  duration_ms: 5103.9103\n  type: 'suite'\n  ...\n# Subtest: resolveConfiguredAgentAvailability conservative boundaries\n    # Subtest: keeps configured members available when no report exists or zero engines are usable\n    ok 1 - keeps configured members available when no report exists or zero engines are usable\n      ---\n      duration_ms: 1.249\n      type: 'test'\n      ...\n    # Subtest: does not treat auth_unknown or missing adapter status as unavailable\n    ok 2 - does not treat auth_unknown or missing adapter status as unavailable\n      ---\n      duration_ms: 0.1619\n      type: 'test'\n      ...\n    # Subtest: marks unauthenticated, quota-blocked, not-installed and probe-error adapters unavailable when another engine is ready\n    ok 3 - marks unauthenticated, quota-blocked, not-installed and probe-error adapters unavailable when another engine is ready\n      ---\n      duration_ms: 0.1984\n      type: 'test'\n      ...\n    1..3\nok 4 - resolveConfiguredAgentAvailability conservative boundaries\n  ---\n  duration_ms: 2.4286\n  type: 'suite'\n  ...\n# Subtest: auto-title: deterministic 3-8 char channel titles\n    # Subtest: derives a concise title from the first user prompt and strips mentions, skills, URLs and filler\n    ok 1 - derives a concise title from the first user prompt and strips mentions, skills, URLs and filler\n      ---\n      duration_ms: 2.096\n      type: 'test'\n      ...\n    # Subtest: recognizes default placeholder titles only\n    ok 2 - recognizes default placeholder titles only\n      ---\n      duration_ms: 0.1181\n      type: 'test'\n      ...\n    # Subtest: updates only placeholder channels after the first persisted agent reply and publishes channel.updated\n    ok 3 - updates only placeholder channels after the first persisted agent reply and publishes channel.updated\n      ---\n      duration_ms: 22.6619\n      type: 'test'\n      ...\n    1..3\nok 5 - auto-title: deterministic 3-8 char channel titles\n  ---\n  duration_ms: 25.5506\n  type: 'suite'\n  ...\n# Subtest: W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitializer\n    # Subtest: skill-frontmatter.ts\n        # Subtest: parses CRLF, quoted/unquoted scalars, literal/folded blocks, and falls back cleanly\n        ok 1 - parses CRLF, quoted/unquoted scalars, literal/folded blocks, and falls back cleanly\n          ---\n          duration_ms: 50.665\n          type: 'test'\n          ...\n        # Subtest: formatSkillMarkdown preserves valid frontmatter and prepends clean YAML when omitted\n        ok 2 - formatSkillMarkdown preserves valid frontmatter and prepends clean YAML when omitted\n          ---\n          duration_ms: 50.8241\n          type: 'test'\n          ...\n        1..2\n    ok 1 - skill-frontmatter.ts\n      ---\n      duration_ms: 102.0667\n      type: 'suite'\n      ...\n    # Subtest: SkillService CRUD & Roster Pruning\n        # Subtest: creates, lists, gets detail, updates, renames, and deletes skills with 0700/0600 modes and events\n        ok 1 - creates, lists, gets detail, updates, renames, and deletes skills with 0700/0600 modes and events\n          ---\n          duration_ms: 91.0399\n          type: 'test'\n          ...\n        # Subtest: rejects template path targeting SKILL.md or traversal\n        ok 2 - rejects template path targeting SKILL.md or traversal\n          ---\n          duration_ms: 43.9185\n          type: 'test'\n          ...\n        1..2\n    ok 2 - SkillService CRUD & Roster Pruning\n      ---\n      duration_ms: 135.1523\n      type: 'suite'\n      ...\n    # Subtest: Local Skill Scan & Atomic Import\n        # Subtest: getDefaultSkillScanRoots returns all 6 standard local skill directories\n        ok 1 - getDefaultSkillScanRoots returns all 6 standard local skill directories\n          ---\n          duration_ms: 38.2475\n          type: 'test'\n          ...\n        # Subtest: scans isolated $HOME safely without touching auth.json or .credentials.json, flagging invalid candidates\n        ok 2 - scans isolated $HOME safely without touching auth.json or .credentials.json, flagging invalid candidates\n          ---\n          duration_ms: 57.088\n          type: 'test'\n          ...\n        # Subtest: rejects symlink escapes, special files, stateDir imports, and pre-validates before mutating; deep-copies & overwrites atomically\n        ok 3 - rejects symlink escapes, special files, stateDir imports, and pre-validates before mutating; deep-copies & overwrites atomically\n          ---\n          duration_ms: 76.5665\n          type: 'test'\n          ...\n        1..3\n    ok 3 - Local Skill Scan & Atomic Import\n      ---\n      duration_ms: 172.1387\n      type: 'suite'\n      ...\n    # Subtest: Builtin Presets & PresetInitializer\n        # Subtest: exposes 3 builtin skills and 7 v4 builtin roster specs with canDelegate=true\n        ok 1 - exposes 3 builtin skills and 7 v4 builtin roster specs with canDelegate=true\n          ---\n          duration_ms: 37.1846\n          type: 'test'\n          ...\n        # Subtest: initializeOnStartup handles 0 CLIs installed without failing, preserves empty events_log, and honors marker persistence across restarts\n        ok 2 - initializeOnStartup handles 0 CLIs installed without failing, preserves empty events_log, and honors marker persistence across restarts\n          ---\n          duration_ms: 101.94\n          type: 'test'\n          ...\n        # Subtest: upgrades v1 DB safely via presets_v4_initialized.json and decoupled ScenarioProfile seeding\n        ok 3 - upgrades v1 DB safely via presets_v4_initialized.json and decoupled ScenarioProfile seeding\n          ---\n          duration_ms: 61.842\n          type: 'test'\n          ...\n        # Subtest: keeps Pi available for other presets and repairs a legacy Pi planner only on explicit rebinding\n        ok 4 - keeps Pi available for other presets and repairs a legacy Pi planner only on explicit rebinding\n          ---\n          duration_ms: 99.5845\n          type: 'test'\n          ...\n        # Subtest: initialize binds authenticated installed adapters, preserves user edits, and serializes concurrent calls safely\n        ok 5 - initialize binds authenticated installed adapters, preserves user edits, and serializes concurrent calls safely\n          ---\n          duration_ms: 106.8321\n          type: 'test'\n          ...\n        # Subtest: diversifies builtin preset bindings across usable engines instead of binding every role to one brand\n        ok 6 - diversifies builtin preset bindings across usable engines instead of binding every role to one brand\n          ---\n          duration_ms: 81.4539\n          type: 'test'\n          ...\n        # Subtest: rebinds builtin presets away from a quota-blocked engine while preserving user-edited metadata\n        ok 7 - rebinds builtin presets away from a quota-blocked engine while preserving user-edited metadata\n          ---\n          duration_ms: 88.8726\n          type: 'test'\n          ...\n        # Subtest: does not churn existing bindings when no engine is usable or when the current engine probe is auth_unknown\n        ok 8 - does not churn existing bindings when no engine is usable or when the current engine probe is auth_unknown\n          ---\n          duration_ms: 79.4854\n          type: 'test'\n          ...\n        # Subtest: never falls back to an unusable installed engine when another engine is usable, and preserves model when re-enabling the same adapter\n        ok 9 - never falls back to an unusable installed engine when another engine is usable, and preserves model when re-enabling the same adapter\n          ---\n          duration_ms: 77.4875\n          type: 'test'\n          ...\n        1..9\n    ok 4 - Builtin Presets & PresetInitializer\n      ---\n      duration_ms: 735.1051\n      type: 'suite'\n      ...\n    1..4\nok 6 - W2-M3: SkillFrontmatter, SkillService, BuiltinPresets & PresetInitializer\n  ---\n  duration_ms: 1144.903\n  type: 'suite'\n  ...\n# Subtest: M3 C2-A · 路由理由契约（向后兼容增量）\n    # Subtest: reasonCode 枚举覆盖全部真实发射点\n    ok 1 - reasonCode 枚举覆盖全部真实发射点\n      ---\n      duration_ms: 0.8684\n      type: 'test'\n      ...\n    # Subtest: 旧 decision（无 reasonCode）继续通过\n    ok 2 - 旧 decision（无 reasonCode）继续通过\n      ---\n      duration_ms: 1.0604\n      type: 'test'\n      ...\n    # Subtest: 新 decision 携带 reasonCode 时通过，且 reason 原样保留\n    ok 3 - 新 decision 携带 reasonCode 时通过，且 reason 原样保留\n      ---\n      duration_ms: 0.1943\n      type: 'test'\n      ...\n    # Subtest: 未知 reasonCode 被拒绝（枚举不是自由文本）\n    ok 4 - 未知 reasonCode 被拒绝（枚举不是自由文本）\n      ---\n      duration_ms: 0.411\n      type: 'test'\n      ...\n    # Subtest: 旧 group.turn_state（无 speakerId/reasonCode/reason）继续通过\n    ok 5 - 旧 group.turn_state（无 speakerId/reasonCode/reason）继续通过\n      ---\n      duration_ms: 0.5392\n      type: 'test'\n      ...\n    # Subtest: 新 group.turn_state 携带 speakerId + reasonCode + reason（07 §7「turn_started 带 speakerId/reason」的落点）\n    ok 6 - 新 group.turn_state 携带 speakerId + reasonCode + reason（07 §7「turn_started 带 speakerId/reason」的落点）\n      ---\n      duration_ms: 2.2581\n      type: 'test'\n      ...\n    # Subtest: turn_state 的 speakerId 允许 null（idle 态无发言者）\n    ok 7 - turn_state 的 speakerId 允许 null（idle 态无发言者）\n      ---\n      duration_ms: 0.1456\n      type: 'test'\n      ...\n    1..7\nok 7 - M3 C2-A · 路由理由契约（向后兼容增量）\n  ---\n  duration_ms: 6.2385\n  type: 'suite'\n  ...\n# Subtest: M3 C4-A · 需求卡契约\n    # Subtest: 卡片含五栏（含未决）且数组字段必填\n    ok 1 - 卡片含五栏（含未决）且数组字段必填\n      ---\n      duration_ms: 0.7746\n      type: 'test'\n      ...\n    # Subtest: 缺 unresolved 的旧形状被拒绝（未决是设计要求的栏位）\n    ok 2 - 缺 unresolved 的旧形状被拒绝（未决是设计要求的栏位）\n      ---\n      duration_ms: 0.2783\n      type: 'test'\n      ...\n    # Subtest: 创建请求体为空对象（内容由服务端从房间 transcript 真实派生）\n    ok 3 - 创建请求体为空对象（内容由服务端从房间 transcript 真实派生）\n      ---\n      duration_ms: 0.2191\n      type: 'test'\n      ...\n    # Subtest: 列表查询默认 role=source，可显式 target（转交后的新频道）\n    ok 4 - 列表查询默认 role=source，可显式 target（转交后的新频道）\n      ---\n      duration_ms: 0.2711\n      type: 'test'\n      ...\n    # Subtest: 响应 DTO 形状\n    ok 5 - 响应 DTO 形状\n      ---\n      duration_ms: 1.8598\n      type: 'test'\n      ...\n    # Subtest: 消息 metadata 增可选 requirementCardId（旧消息不受影响）\n    ok 6 - 消息 metadata 增可选 requirementCardId（旧消息不受影响）\n      ---\n      duration_ms: 0.1117\n      type: 'test'\n      ...\n    1..6\nok 8 - M3 C4-A · 需求卡契约\n  ---\n  duration_ms: 3.7929\n  type: 'suite'\n  ...\n# Subtest: M3 C1-A · mention 解析同源（web 与 daemon 用同一实现）\n    # Subtest: 按 id / 显示名 / 带引号显示名都能解析，且去重保序\n    ok 1 - 按 id / 显示名 / 带引号显示名都能解析，且去重保序\n      ---\n      duration_ms: 4.2343\n      type: 'test'\n      ...\n    # Subtest: 停用成员不参与\n    ok 2 - 停用成员不参与\n      ---\n      duration_ms: 0.1435\n      type: 'test'\n      ...\n    # Subtest: 邮箱 / 标识符里的 @ 不误判\n    ok 3 - 邮箱 / 标识符里的 @ 不误判\n      ---\n      duration_ms: 0.0631\n      type: 'test'\n      ...\n    # Subtest: explicitMentionedIds 与正文合并去重\n    ok 4 - explicitMentionedIds 与正文合并去重\n      ---\n      duration_ms: 0.0539\n      type: 'test'\n      ...\n    # Subtest: @所有人 / @everyone\n    ok 5 - @所有人 / @everyone\n      ---\n      duration_ms: 0.2039\n      type: 'test'\n      ...\n    1..5\nok 9 - M3 C1-A · mention 解析同源（web 与 daemon 用同一实现）\n  ---\n  duration_ms: 4.8161\n  type: 'suite'\n  ...\n# Subtest: engine recovery presentation\n    # Subtest: turns provider quota jargon into an actionable recovery path\n    ok 1 - turns provider quota jargon into an actionable recovery path\n      ---\n      duration_ms: 0.8466\n      type: 'test'\n      ...\n    # Subtest: preserves non-quota failures as retryable with an engine alternative\n    ok 2 - preserves non-quota failures as retryable with an engine alternative\n      ---\n      duration_ms: 0.3714\n      type: 'test'\n      ...\n    # Subtest: classifies authentication, model access, permission, timeout and network failures with distinct actions and icons\n    ok 3 - classifies authentication, model access, permission, timeout and network failures with distinct actions and icons\n      ---\n      duration_ms: 0.502\n      type: 'test'\n      ...\n    # Subtest: honors explicit failureReason before text heuristics\n    ok 4 - honors explicit failureReason before text heuristics\n      ---\n      duration_ms: 0.1206\n      type: 'test'\n      ...\n    # Subtest: marks disabled or unusable-engine roster agents unavailable with a reason while treating unknown probes conservatively\n    ok 5 - marks disabled or unusable-engine roster agents unavailable with a reason while treating unknown probes conservatively\n      ---\n      duration_ms: 0.3648\n      type: 'test'\n      ...\n    # Subtest: uses concise product names and explicit health labels\n    ok 6 - uses concise product names and explicit health labels\n      ---\n      duration_ms: 0.1023\n      type: 'test'\n      ...\n    # Subtest: prefers an auto-routing model over a provider default that may be account-restricted\n    ok 7 - prefers an auto-routing model over a provider default that may be account-restricted\n      ---\n      duration_ms: 0.1772\n      type: 'test'\n      ...\n    1..7\nok 10 - engine recovery presentation\n  ---\n  duration_ms: 3.2199\n  type: 'suite'\n  ...\n# Subtest: P1 backlog web surfaces\n    # Subtest: renders classified failure diagnostics for a persisted failed turn\n    ok 1 - renders classified failure diagnostics for a persisted failed turn\n      ---\n      duration_ms: 106.1834\n      type: 'test'\n      ...\n    # Subtest: renders classified failure diagnostics for a live failed stream\n    ok 2 - renders classified failure diagnostics for a live failed stream\n      ---\n      duration_ms: 104.7875\n      type: 'test'\n      ...\n    # Subtest: warns about and disables unavailable members in the new group chat modal\n    ok 3 - warns about and disables unavailable members in the new group chat modal\n      ---\n      duration_ms: 296.5196\n      type: 'test'\n      ...\n    # Subtest: marks an unavailable Lead and blocks adding an unavailable candidate in RoomMembersModal\n    ok 4 - marks an unavailable Lead and blocks adding an unavailable candidate in RoomMembersModal\n      ---\n      duration_ms: 136.9044\n      type: 'test'\n      ...\n    1..4\nok 11 - P1 backlog web surfaces\n  ---\n  duration_ms: 646.1382\n  type: 'suite'\n  ...\n1..11\n# tests 75\n# suites 15\n# pass 75\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 11543.4975\n",
+    "durationMs": 11701,
+    "assertionTransport": "native-assertion-v1",
+    "assertionFailedTests": [],
+    "failureProvenance": [],
+    "evidenceLevel": "trusted-runner-observation",
+    "checks": [
+      {
+        "name": "build-shared-daemon-web",
+        "ok": true,
+        "exitCode": 0,
+        "outputTail": ""
+      }
+    ],
+    "snapshotHash": "8aeeef2f6b9563b4087cf992bbfceb9ea054e9ce433f56c3e21d134ddfeb0802"
+  },
+  "reviews": [
+    {
+      "verdict": "accept",
+      "summary": "All four P1 items are implemented and match A1–A7: failure classification with explicit-reason override and quota-before-credential ordering, classified cards for persisted and live failures with data-failure-category, deterministic placeholder-only auto-titling wired into group turns and both DagOrchestrator persistence paths, least-used preset allocation with MCP planner constraint and no-churn boundaries, group governance with lead_unavailable degradation notices naming the real speaker, and conservative availability boundaries in both the daemon resolver and the web helper. The gate is green (75/75) and the build passes. The remaining findings are minor: a few heuristic misclassifications, truncated-word ASCII titles, and untested surfaces.",
+      "findings": [
+        {
+          "severity": "minor",
+          "file": "packages/web/src/client/lib/engine-availability.ts",
+          "line": 120,
+          "claim": "The classifier checks permission before quota and has a narrow auth pattern, so some realistic provider errors get the wrong card.",
+          "scenario": "(1) presentExecutionFailure('403 Forbidden: You exceeded your current quota', 'codex') returns category 'permission' with action 'check_permission', because /\\b403\\b[^\\n]{0,40}forbidden/ is tested before FAILURE_QUOTA_RE; expected 'quota'. (2) presentExecutionFailure('Not authenticated', 'opencode') returns 'unknown' with title 'OpenCode 执行失败', since FAILURE_AUTH_RE has 'unauthenticated' and 'authentication' but not 'not authenticated'; expected 'auth'.",
+          "kind": "product",
+          "criterion": "A1"
+        },
+        {
+          "severity": "minor",
+          "file": "packages/daemon/src/services/auto-title.ts",
+          "line": 69,
+          "claim": "ASCII titles are cut at exactly 8 characters, so they can end in a partial word or a dangling article.",
+          "scenario": "deriveChannelTitle('Can you review this PR') returns 'review t' and deriveChannelTitle('fix login bug in auth flow') returns 'fix logi'. A3 sanctions 'fix logi', so this is a quality issue rather than a conformance failure. Trimming at the last word boundary, with a 3-character minimum, would avoid it.",
+          "kind": "product",
+          "criterion": "A3"
+        },
+        {
+          "severity": "minor",
+          "file": "packages/web/src/client/stores/channel-actions.ts",
+          "line": 80,
+          "claim": "No gate test covers the quick-room and first-run paths that are supposed to use only available roles, or the group-modal submit-time guard that requires 2 available members.",
+          "scenario": "createRoomChannel() and FirstRunView.handleIntent('review') now filter by getAgentAvailability, and LeftSidebar.handleCreateGroupSubmit now blocks when selectedAvailableIds < 2. Only the modal rendering is tested. A regression that went back to enabled-only filtering in these paths, or dropped the submit guard, would still pass the gate.",
+          "kind": "test_coverage",
+          "criterion": "A7"
+        },
+        {
+          "severity": "minor",
+          "file": "packages/daemon/src/planner/dag-orchestrator.ts",
+          "line": 2653,
+          "claim": "Auto-title is wired into both DagOrchestrator agent-message persistence paths, but no gate test exercises either one.",
+          "scenario": "Auto-title is tested at unit level (services/auto-title.test.ts) and through a group turn (group-service.test.ts). No planner or direct-specialist turn test asserts that a '新对话' channel is retitled and channel.updated is emitted after the first persisted agent reply, so a future refactor that removes either maybeAutoTitleChannel call would not fail the gate.",
+          "kind": "test_coverage",
+          "criterion": "A4"
+        }
+      ]
+    },
+    {
+      "verdict": "accept",
+      "summary": "Reviewed the four P1 items against the original snapshot and the green gate (75/75, build ok). The conservative availability boundaries (no probe / auth_unknown / zero usable engines) are implemented identically in the daemon resolver and the web helper and are asserted by both unit tests and the production wiring test; preset diversity/rebind preserves metadata, avoids same-adapter model resets, and gates installed fallback on global zero-usable; group governance resolves replacement before speaking, names the actual speaker, preserves later queued speakers, and keeps the user message with a notice at zero available/zero members. Remaining issues are narrow boundary gaps in the deterministic title derivation (quoted/full-width mentions, filler ordering), a usage-counter accounting drift on the no-op rebind path, and a missing failure-mode test for a degradation notice emitted before a turn that never starts. None block the acceptance criteria.",
+      "findings": [
+        {
+          "severity": "minor",
+          "file": "packages/daemon/src/services/auto-title.ts",
+          "line": 38,
+          "claim": "Mention stripping only matches @ immediately followed by [A-Za-z0-9_.-] or CJK, so the product's quoted display-name mention form (@\"Bob Smith\") and full-width ＠ mentions leak into the derived title.",
+          "scenario": "First on-stage user message in a group is `@\"Bob Smith\" 请评审这个 PR`. Expected (A3: strip mentions): a task-derived 3-8 char title such as '请评审这个P'. Actual: the @ token is not matched (next char is a quote), punctuation stripping yields 'Bob Smith 请评审这个 PR', CJK branch removes spaces and slices 8 -> title 'BobSmith', i.e. the channel is named after a member instead of the task. Same leak for '＠Bob 请评审这个 PR'.",
+          "kind": "product",
+          "criterion": "A3"
+        },
+        {
+          "severity": "minor",
+          "file": "packages/daemon/src/services/auto-title.ts",
+          "line": 53,
+          "claim": "English filler stripping is a single anchored pass with a fixed order (please -> can/could you -> help me), so polite filler appearing after the modal is not removed.",
+          "scenario": "deriveChannelTitle('Could you please review this PR') strips only 'could you ', leaving 'please review this PR' and returning 'please r'. Expected per A3 (strip English filler, deterministic leading phrase): 'review t' as produced for 'Can you review this PR'. The title is filler text rather than the request.",
+          "kind": "product",
+          "criterion": "A3"
+        },
+        {
+          "severity": "minor",
+          "file": "packages/daemon/src/services/preset-initializer.ts",
+          "line": 298,
+          "claim": "decrementAdapterUsage is applied before resolvePresetAdapterBinding but is never restored when the resolution returns enabled:false, so the shared usage map under-counts that adapter for the remainder of the pass.",
+          "scenario": "Main Planner is enabled on Pi (MCP-incompatible) and Pi is the only usable engine (claude-code/codex/opencode unauthenticated). incompatiblePlanner=true enters the rebind branch, Pi usage is decremented, resolvePresetAdapterBinding(..., requiresPlannerMcp=true) finds no MCP-capable usable engine and returns enabled:false, so the preset is skipped unchanged — but Pi's count stays decremented. Subsequent non-planner presets in the same pass then see Pi as less used than it really is and over-allocate roles to Pi, weakening the least-used diversity guarantee. Expected: a skipped/no-op rebind leaves usage identical to the pre-call state.",
+          "kind": "product",
+          "criterion": "A5"
+        },
+        {
+          "severity": "minor",
+          "file": "packages/daemon/src/services/auto-title.test.ts",
+          "line": 8,
+          "claim": "No boundary test covers mention/URL variants that the derivation regex misses, so the title-leak defect above is invisible to the gate.",
+          "scenario": "Add cases for '@\"Bob Smith\" 请评审这个 PR', '＠Bob 请评审这个 PR' and a scheme-less URL prompt ('www.example.com 的登录问题'): each must yield a task-derived title with no member name / URL fragment. Today only bare @Name, /skill and https:// URLs are exercised, so the quoted/full-width/scheme-less boundaries pass the gate while producing member-name titles in production.",
+          "kind": "test_coverage",
+          "criterion": "A3"
+        },
+        {
+          "severity": "minor",
+          "file": "packages/daemon/src/group/group-service.ts",
+          "line": 1871,
+          "claim": "The lead_unavailable degradation notice is published before envelopeRunner.runTurn is invoked, and no test covers the turn never starting (abort/throw) after that point.",
+          "scenario": "Original Lead is quota-blocked; routing selects Bob; the notice '群聊 Lead「Lead」当前暂不可发言…本次由「Bob」发言' is persisted, then the user aborts the room (controller cancelled) or runTurn throws before onRunStarted. Result: a notice names a speaker who never speaks, which A6 explicitly forbids ('exactly one notice naming the member who actually starts speaking'). No gate test exercises cancel/throw between the notice and run start, so this failure mode is unverified.",
+          "kind": "test_coverage",
+          "criterion": "A6"
+        }
+      ]
+    }
+  ],
+  "blockingFindings": [],
+  "mutations": [
+    {
+      "id": "group-avail-guard-lead-notice",
+      "criterion": "A6",
+      "reason": "handleCreateGroupSubmit's 'at least 2 available members' gate is evaluated against all selected ids rather than the availability-filtered ids, so an unavailable member can satisfy the quota and a room can be created with fewer than two members who can actually speak.",
+      "counterexample": "LeftSidebar handleCreateGroupSubmit with rosterAgents=[Ready Claude(claude-code, ready), Blocked Codex(codex, quota_blocked)], driversModels where codex.quota.blocked=true, selectedGroupAgentIds=['ag_ready','ag_blocked'] → expected: warning '可用成员不足 2 位' and no room created (members would be 1 available speaker); mutant: guard passes and createRoomChannel is called with members=[{rosterAgentId:'ag_ready'}], producing a group with only one speakable member.",
+      "killed": false,
+      "gateKind": "mismatch",
+      "failedTests": [],
+      "diff": {
+        "schemaVersion": 1,
+        "mode": "complete-changes",
+        "originalSnapshotHash": "8aeeef2f6b9563b4087cf992bbfceb9ea054e9ce433f56c3e21d134ddfeb0802",
+        "snapshotHash": "052ef75e48a789d5aa09cccaac1b0e9c0ff63dbe79dddbd6f90ec43489c13422",
+        "contextLines": 3,
+        "files": [
+          {
+            "path": "packages/web/src/client/components/layout/LeftSidebar.tsx",
+            "kind": "modify",
+            "baseHash": "180f0def10433fd12c84df498c9006739c3146e3ff55e19c671588d5d1694a3a",
+            "currentHash": "7214eed72d10f855c2f2d841048998f90ce611a4fe675ec51125b828aa0d12b8",
+            "baseLineCount": 1044,
+            "currentLineCount": 1044,
+            "outline": {
+              "purpose": "Navigation only; full original/current source is available by read-only query.",
+              "totalMatches": 55,
+              "truncated": true,
+              "lines": [
+                {
+                  "line": 1,
+                  "text": "import {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 2,
+                  "text": "  type Channel,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 3,
+                  "text": "  type Workspace,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 5,
+                  "text": "import {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 25,
+                  "text": "import { type FormEvent, type ReactElement, useEffect, useMemo, useState } from 'react';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 26,
+                  "text": "import {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 31,
+                  "text": "import { useAppStore } from '../../stores/app-store.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 32,
+                  "text": "import { useChatStore } from '../../stores/chat-store.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 33,
+                  "text": "import { useInboxStore } from '../../stores/inbox-store.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 34,
+                  "text": "import { resolveDefaultPlannerConfig } from '../../stores/channel-actions.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 35,
+                  "text": "import { usePaletteStore } from '../../stores/palette-store.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 36,
+                  "text": "import { usePlanStore } from '../../stores/plan-store.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 37,
+                  "text": "import { rememberNavigationOrigin } from '../../stores/ui-actions.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 38,
+                  "text": "import { formatModShortcut } from '../../lib/platform.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 39,
+                  "text": "import { getAgentAvailability } from '../../lib/engine-availability.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 40,
+                  "text": "import { Button, Modal } from '../ui/index.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 41,
+                  "text": "import { PresenceMark } from '../ui/PresenceMark.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 43,
+                  "text": "export interface LeftSidebarProps {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 47,
+                  "text": "function subtaskDotClass(status: string): string {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 68,
+                  "text": "function subtaskStatusText(status: string): string {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 93,
+                  "text": "export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 239,
+                  "text": "  async function handleCreateDirectChannel(\n",
+                  "truncated": false
+                },
+                {
+                  "line": 261,
+                  "text": "        type: 'planner',\n",
+                  "truncated": false
+                },
+                {
+                  "line": 290,
+                  "text": "  function openGroupChatModal(workspace: Workspace): void {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 298,
+                  "text": "  async function handleCreateGroupSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 321,
+                  "text": "        type: 'group',\n",
+                  "truncated": false
+                },
+                {
+                  "line": 351,
+                  "text": "  function handleToggleWorkspace(workspaceId: string): void {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 384,
+                  "text": "  function handleSelectChannel(ch: Channel): void {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 411,
+                  "text": "  async function handleSaveRename(ch: Channel): Promise<void> {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 429,
+                  "text": "  async function handleConfirmDeleteChannel(ch: Channel): Promise<void> {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 446,
+                  "text": "  async function handleTogglePin(ch: Channel): Promise<void> {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 473,
+                  "text": "  function renderChannelRow(ch: Channel, isPinnedSection: boolean): ReactElement {\n",
+                  "truncated": false
+                }
+              ]
+            },
+            "hunks": [
+              {
+                "id": "h-8c9d32b7c83c1bd2e2dca8ff",
+                "baseStartLine": 302,
+                "baseLineCount": 7,
+                "currentStartLine": 302,
+                "currentLineCount": 7,
+                "before": "    }\n    const availableIds = new Set(availableGroupAgents.map((entry) => entry.agent.id));\n    const selectedAvailableIds = selectedGroupAgentIds.filter((id) => availableIds.has(id));\n    if (selectedAvailableIds.length < 2) {\n      pushNotification(\n        'warning',\n        '可用成员不足 2 位',\n",
+                "after": "    }\n    const availableIds = new Set(availableGroupAgents.map((entry) => entry.agent.id));\n    const selectedAvailableIds = selectedGroupAgentIds.filter((id) => availableIds.has(id));\n    if (selectedGroupAgentIds.length < 2) {\n      pushNotification(\n        'warning',\n        '可用成员不足 2 位',\n"
+              }
+            ]
+          }
+        ],
+        "requiredHunkIds": [
+          "h-8c9d32b7c83c1bd2e2dca8ff"
+        ]
+      }
+    },
+    {
+      "id": "group-avail-guard-lead-notice-2",
+      "criterion": "A6",
+      "reason": "The pending-degradation latch is never cleared after the lead_unavailable fallback notice is emitted, so the same degradation notice is re-published on every subsequent speaker in the queue (mention/relay turns) instead of exactly once per user message, and it can print the notice for a speaker the routing decision did not name.",
+      "counterexample": "GroupService.postChannelMessage on a group whose first channel member (Lead) is disabled, content '@Bob @Carol 看一下' with Bob/Carol enabled+available → expected exactly one system notice '群聊 Lead「…」当前暂不可发言（已停用），本次由「Bob」发言。'; mutant emits that notice again before Carol's turn (two notices), violating the 'exactly one notice naming the member who actually starts speaking' rule.",
+      "killed": false,
+      "gateKind": "mismatch",
+      "failedTests": [],
+      "diff": {
+        "schemaVersion": 1,
+        "mode": "complete-changes",
+        "originalSnapshotHash": "8aeeef2f6b9563b4087cf992bbfceb9ea054e9ce433f56c3e21d134ddfeb0802",
+        "snapshotHash": "691e5ada9fb2f8a14e797453ae9c857d8a29be4d2cfcd6ee0cc2fd87812b9fc3",
+        "contextLines": 3,
+        "files": [
+          {
+            "path": "packages/daemon/src/group/group-service.ts",
+            "kind": "modify",
+            "baseHash": "3652ee48bb2484416a7e9904c0256bfe8447c37c9c224a7b997aa98964dce7ce",
+            "currentHash": "b11dc8fc26625209d8a4218f214d2a92dd20828733af2c8eff4a67aacb132307",
+            "baseLineCount": 2062,
+            "currentLineCount": 2061,
+            "outline": {
+              "purpose": "Navigation only; full original/current source is available by read-only query.",
+              "totalMatches": 43,
+              "truncated": true,
+              "lines": [
+                {
+                  "line": 1,
+                  "text": "import { randomUUID } from 'node:crypto';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 2,
+                  "text": "import {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 4,
+                  "text": "  type AdapterId,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 5,
+                  "text": "  type Channel,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 6,
+                  "text": "  type ChannelMember,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 11,
+                  "text": "  type GroupRoom,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 12,
+                  "text": "  type GroupRoutingReasonCode,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 13,
+                  "text": "  type GroupRoomDetailResponse,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 17,
+                  "text": "  type Message,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 18,
+                  "text": "  type MessageMetadata,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 19,
+                  "text": "  type PlannerChannel,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 21,
+                  "text": "  type PostChannelMessageResponse,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 22,
+                  "text": "  type ReasoningEffort,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 23,
+                  "text": "  type RemoveChannelMemberResponse,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 24,
+                  "text": "  type RosterAgent,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 29,
+                  "text": "  type Workspace,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 31,
+                  "text": "import type { EventBus } from '../bus/event-bus.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 32,
+                  "text": "import type {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 38,
+                  "text": "import type { RosterAgentsRepository } from '../db/repositories/roster-agents.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 39,
+                  "text": "import type { SkillsIndexRepository } from '../db/repositories/skills-index.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 40,
+                  "text": "import type { WorkspacesRepository } from '../db/repositories/workspaces.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 41,
+                  "text": "import { processLiveSecrets } from '../drivers/_shared/live-secret-registry.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 42,
+                  "text": "import { truncateToolOutputForPreview } from '../planner/tool-output-normalizer.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 43,
+                  "text": "import type { WorktreeManager } from '../planner/worktree-manager.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 44,
+                  "text": "import {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 46,
+                  "text": "  type WorktreeSnapshotService,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 48,
+                  "text": "import { type DriverRunService, DriverRunServiceError } from '../server/driver-run-service.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 49,
+                  "text": "import {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 54,
+                  "text": "import { maybeAutoGenerateChannelTitle } from '../services/auto-title.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 55,
+                  "text": "import {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 57,
+                  "text": "  type DeltaEnvelopeRunner,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 58,
+                  "text": "  type GroupParticipant,\n",
+                  "truncated": false
+                }
+              ]
+            },
+            "hunks": [
+              {
+                "id": "h-78cc6ddcd17e8a4f9d547c32",
+                "baseStartLine": 1866,
+                "baseLineCount": 7,
+                "currentStartLine": 1866,
+                "currentLineCount": 6,
+                "before": "      const speakerReasonCode = nextSpeaker.reasonCode ?? cycleReasonCode;\n      const speakerReason = nextSpeaker.reason ?? cycleReason;\n      if (leadDegradationPending && leadUnavailable && originalLeadAgent !== null) {\n        leadDegradationPending = false;\n        const action = speakerReasonCode === 'lead_unavailable' ? '接替主持' : '发言';\n        this.publishSystemNotice(\n          roomChannel,\n",
+                "after": "      const speakerReasonCode = nextSpeaker.reasonCode ?? cycleReasonCode;\n      const speakerReason = nextSpeaker.reason ?? cycleReason;\n      if (leadDegradationPending && leadUnavailable && originalLeadAgent !== null) {\n        const action = speakerReasonCode === 'lead_unavailable' ? '接替主持' : '发言';\n        this.publishSystemNotice(\n          roomChannel,\n"
+              }
+            ]
+          }
+        ],
+        "requiredHunkIds": [
+          "h-78cc6ddcd17e8a4f9d547c32"
+        ]
+      }
+    }
+  ],
+  "survivingMutants": [
+    {
+      "id": "group-avail-guard-lead-notice",
+      "criterion": "A6",
+      "reason": "handleCreateGroupSubmit's 'at least 2 available members' gate is evaluated against all selected ids rather than the availability-filtered ids, so an unavailable member can satisfy the quota and a room can be created with fewer than two members who can actually speak.",
+      "counterexample": "LeftSidebar handleCreateGroupSubmit with rosterAgents=[Ready Claude(claude-code, ready), Blocked Codex(codex, quota_blocked)], driversModels where codex.quota.blocked=true, selectedGroupAgentIds=['ag_ready','ag_blocked'] → expected: warning '可用成员不足 2 位' and no room created (members would be 1 available speaker); mutant: guard passes and createRoomChannel is called with members=[{rosterAgentId:'ag_ready'}], producing a group with only one speakable member.",
+      "killed": false,
+      "gateKind": "mismatch",
+      "failedTests": [],
+      "diff": {
+        "schemaVersion": 1,
+        "mode": "complete-changes",
+        "originalSnapshotHash": "8aeeef2f6b9563b4087cf992bbfceb9ea054e9ce433f56c3e21d134ddfeb0802",
+        "snapshotHash": "052ef75e48a789d5aa09cccaac1b0e9c0ff63dbe79dddbd6f90ec43489c13422",
+        "contextLines": 3,
+        "files": [
+          {
+            "path": "packages/web/src/client/components/layout/LeftSidebar.tsx",
+            "kind": "modify",
+            "baseHash": "180f0def10433fd12c84df498c9006739c3146e3ff55e19c671588d5d1694a3a",
+            "currentHash": "7214eed72d10f855c2f2d841048998f90ce611a4fe675ec51125b828aa0d12b8",
+            "baseLineCount": 1044,
+            "currentLineCount": 1044,
+            "outline": {
+              "purpose": "Navigation only; full original/current source is available by read-only query.",
+              "totalMatches": 55,
+              "truncated": true,
+              "lines": [
+                {
+                  "line": 1,
+                  "text": "import {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 2,
+                  "text": "  type Channel,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 3,
+                  "text": "  type Workspace,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 5,
+                  "text": "import {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 25,
+                  "text": "import { type FormEvent, type ReactElement, useEffect, useMemo, useState } from 'react';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 26,
+                  "text": "import {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 31,
+                  "text": "import { useAppStore } from '../../stores/app-store.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 32,
+                  "text": "import { useChatStore } from '../../stores/chat-store.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 33,
+                  "text": "import { useInboxStore } from '../../stores/inbox-store.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 34,
+                  "text": "import { resolveDefaultPlannerConfig } from '../../stores/channel-actions.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 35,
+                  "text": "import { usePaletteStore } from '../../stores/palette-store.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 36,
+                  "text": "import { usePlanStore } from '../../stores/plan-store.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 37,
+                  "text": "import { rememberNavigationOrigin } from '../../stores/ui-actions.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 38,
+                  "text": "import { formatModShortcut } from '../../lib/platform.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 39,
+                  "text": "import { getAgentAvailability } from '../../lib/engine-availability.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 40,
+                  "text": "import { Button, Modal } from '../ui/index.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 41,
+                  "text": "import { PresenceMark } from '../ui/PresenceMark.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 43,
+                  "text": "export interface LeftSidebarProps {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 47,
+                  "text": "function subtaskDotClass(status: string): string {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 68,
+                  "text": "function subtaskStatusText(status: string): string {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 93,
+                  "text": "export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 239,
+                  "text": "  async function handleCreateDirectChannel(\n",
+                  "truncated": false
+                },
+                {
+                  "line": 261,
+                  "text": "        type: 'planner',\n",
+                  "truncated": false
+                },
+                {
+                  "line": 290,
+                  "text": "  function openGroupChatModal(workspace: Workspace): void {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 298,
+                  "text": "  async function handleCreateGroupSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 321,
+                  "text": "        type: 'group',\n",
+                  "truncated": false
+                },
+                {
+                  "line": 351,
+                  "text": "  function handleToggleWorkspace(workspaceId: string): void {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 384,
+                  "text": "  function handleSelectChannel(ch: Channel): void {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 411,
+                  "text": "  async function handleSaveRename(ch: Channel): Promise<void> {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 429,
+                  "text": "  async function handleConfirmDeleteChannel(ch: Channel): Promise<void> {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 446,
+                  "text": "  async function handleTogglePin(ch: Channel): Promise<void> {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 473,
+                  "text": "  function renderChannelRow(ch: Channel, isPinnedSection: boolean): ReactElement {\n",
+                  "truncated": false
+                }
+              ]
+            },
+            "hunks": [
+              {
+                "id": "h-8c9d32b7c83c1bd2e2dca8ff",
+                "baseStartLine": 302,
+                "baseLineCount": 7,
+                "currentStartLine": 302,
+                "currentLineCount": 7,
+                "before": "    }\n    const availableIds = new Set(availableGroupAgents.map((entry) => entry.agent.id));\n    const selectedAvailableIds = selectedGroupAgentIds.filter((id) => availableIds.has(id));\n    if (selectedAvailableIds.length < 2) {\n      pushNotification(\n        'warning',\n        '可用成员不足 2 位',\n",
+                "after": "    }\n    const availableIds = new Set(availableGroupAgents.map((entry) => entry.agent.id));\n    const selectedAvailableIds = selectedGroupAgentIds.filter((id) => availableIds.has(id));\n    if (selectedGroupAgentIds.length < 2) {\n      pushNotification(\n        'warning',\n        '可用成员不足 2 位',\n"
+              }
+            ]
+          }
+        ],
+        "requiredHunkIds": [
+          "h-8c9d32b7c83c1bd2e2dca8ff"
+        ]
+      }
+    },
+    {
+      "id": "group-avail-guard-lead-notice-2",
+      "criterion": "A6",
+      "reason": "The pending-degradation latch is never cleared after the lead_unavailable fallback notice is emitted, so the same degradation notice is re-published on every subsequent speaker in the queue (mention/relay turns) instead of exactly once per user message, and it can print the notice for a speaker the routing decision did not name.",
+      "counterexample": "GroupService.postChannelMessage on a group whose first channel member (Lead) is disabled, content '@Bob @Carol 看一下' with Bob/Carol enabled+available → expected exactly one system notice '群聊 Lead「…」当前暂不可发言（已停用），本次由「Bob」发言。'; mutant emits that notice again before Carol's turn (two notices), violating the 'exactly one notice naming the member who actually starts speaking' rule.",
+      "killed": false,
+      "gateKind": "mismatch",
+      "failedTests": [],
+      "diff": {
+        "schemaVersion": 1,
+        "mode": "complete-changes",
+        "originalSnapshotHash": "8aeeef2f6b9563b4087cf992bbfceb9ea054e9ce433f56c3e21d134ddfeb0802",
+        "snapshotHash": "691e5ada9fb2f8a14e797453ae9c857d8a29be4d2cfcd6ee0cc2fd87812b9fc3",
+        "contextLines": 3,
+        "files": [
+          {
+            "path": "packages/daemon/src/group/group-service.ts",
+            "kind": "modify",
+            "baseHash": "3652ee48bb2484416a7e9904c0256bfe8447c37c9c224a7b997aa98964dce7ce",
+            "currentHash": "b11dc8fc26625209d8a4218f214d2a92dd20828733af2c8eff4a67aacb132307",
+            "baseLineCount": 2062,
+            "currentLineCount": 2061,
+            "outline": {
+              "purpose": "Navigation only; full original/current source is available by read-only query.",
+              "totalMatches": 43,
+              "truncated": true,
+              "lines": [
+                {
+                  "line": 1,
+                  "text": "import { randomUUID } from 'node:crypto';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 2,
+                  "text": "import {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 4,
+                  "text": "  type AdapterId,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 5,
+                  "text": "  type Channel,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 6,
+                  "text": "  type ChannelMember,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 11,
+                  "text": "  type GroupRoom,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 12,
+                  "text": "  type GroupRoutingReasonCode,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 13,
+                  "text": "  type GroupRoomDetailResponse,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 17,
+                  "text": "  type Message,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 18,
+                  "text": "  type MessageMetadata,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 19,
+                  "text": "  type PlannerChannel,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 21,
+                  "text": "  type PostChannelMessageResponse,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 22,
+                  "text": "  type ReasoningEffort,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 23,
+                  "text": "  type RemoveChannelMemberResponse,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 24,
+                  "text": "  type RosterAgent,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 29,
+                  "text": "  type Workspace,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 31,
+                  "text": "import type { EventBus } from '../bus/event-bus.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 32,
+                  "text": "import type {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 38,
+                  "text": "import type { RosterAgentsRepository } from '../db/repositories/roster-agents.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 39,
+                  "text": "import type { SkillsIndexRepository } from '../db/repositories/skills-index.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 40,
+                  "text": "import type { WorkspacesRepository } from '../db/repositories/workspaces.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 41,
+                  "text": "import { processLiveSecrets } from '../drivers/_shared/live-secret-registry.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 42,
+                  "text": "import { truncateToolOutputForPreview } from '../planner/tool-output-normalizer.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 43,
+                  "text": "import type { WorktreeManager } from '../planner/worktree-manager.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 44,
+                  "text": "import {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 46,
+                  "text": "  type WorktreeSnapshotService,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 48,
+                  "text": "import { type DriverRunService, DriverRunServiceError } from '../server/driver-run-service.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 49,
+                  "text": "import {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 54,
+                  "text": "import { maybeAutoGenerateChannelTitle } from '../services/auto-title.js';\n",
+                  "truncated": false
+                },
+                {
+                  "line": 55,
+                  "text": "import {\n",
+                  "truncated": false
+                },
+                {
+                  "line": 57,
+                  "text": "  type DeltaEnvelopeRunner,\n",
+                  "truncated": false
+                },
+                {
+                  "line": 58,
+                  "text": "  type GroupParticipant,\n",
+                  "truncated": false
+                }
+              ]
+            },
+            "hunks": [
+              {
+                "id": "h-78cc6ddcd17e8a4f9d547c32",
+                "baseStartLine": 1866,
+                "baseLineCount": 7,
+                "currentStartLine": 1866,
+                "currentLineCount": 6,
+                "before": "      const speakerReasonCode = nextSpeaker.reasonCode ?? cycleReasonCode;\n      const speakerReason = nextSpeaker.reason ?? cycleReason;\n      if (leadDegradationPending && leadUnavailable && originalLeadAgent !== null) {\n        leadDegradationPending = false;\n        const action = speakerReasonCode === 'lead_unavailable' ? '接替主持' : '发言';\n        this.publishSystemNotice(\n          roomChannel,\n",
+                "after": "      const speakerReasonCode = nextSpeaker.reasonCode ?? cycleReasonCode;\n      const speakerReason = nextSpeaker.reason ?? cycleReason;\n      if (leadDegradationPending && leadUnavailable && originalLeadAgent !== null) {\n        const action = speakerReasonCode === 'lead_unavailable' ? '接替主持' : '发言';\n        this.publishSystemNotice(\n          roomChannel,\n"
+              }
+            ]
+          }
+        ],
+        "requiredHunkIds": [
+          "h-78cc6ddcd17e8a4f9d547c32"
+        ]
+      }
+    }
+  ],
+  "rejectedMutants": [],
+  "multiModelDiversity": true,
+  "warnings": [],
+  "reviewerModels": {
+    "reviewer": "magpie/jiahao2/glm-5.4",
+    "riskReviewer": "magpie/jiahao2/qwen4-max",
+    "reviewerFamily": "glm",
+    "riskReviewerFamily": "qwen"
+  },
+  "recheck": {
+    "sourceHashes": {
+      "packages/daemon/src/services/auto-title.ts": "8bdd5fedb7eeb45f0882c2f285b471a95c9033f09fb499fb47926d3279ef6298",
+      "packages/daemon/src/services/agent-availability.ts": "f8c9d6006725ca493fd7fc72304655d9b69cd57807f439948a7982a0a9a6b2cd",
+      "packages/daemon/src/services/builtin-presets.ts": "e9ccb5c4b9218a792a5ee31ade0d749af3285eda2646d67bee54ec9418d5bcb9",
+      "packages/daemon/src/services/preset-initializer.ts": "305a6809a435cc1a7181b5d2860d04f1dcd0e99a377555a80161fe959e0e75a9",
+      "packages/daemon/src/services/index.ts": "685cffa4f25ff0a3f3465e651d61af3017bed4b1b730d6f922d53c58f812cc55",
+      "packages/daemon/src/group/group-service.ts": "3652ee48bb2484416a7e9904c0256bfe8447c37c9c224a7b997aa98964dce7ce",
+      "packages/daemon/src/planner/dag-orchestrator.ts": "3ffdc5051f292691f353bc25bf3d671b1ab20c1300c3cf4e800c5fa1ef3b2336",
+      "packages/daemon/src/cli/m5-serve-config.ts": "d6cda615f8400ff5922cea01027f4f16a2b8871b02a19f096499da07f34caee6",
+      "packages/shared/src/domain/channels.ts": "652321acd9a988291141d6994cac73568da4f61628c7959f0a99bff1b360249b",
+      "packages/web/src/client/lib/engine-availability.ts": "1754876c99227720ce03c42d5697af4427009b130c7036fcda23a335cf511059",
+      "packages/web/src/client/lib/room-model.ts": "286cbd4483873535d5cfc3fd3c06abcbb9bf971fb3773c5ba8d799c544579f6e",
+      "packages/web/src/client/components/stream/CenterEditorialStream.tsx": "5001fc1af44806b47fd7f7b641bcbc2fea6a6d74120e1f4ed992b551dc2949d5",
+      "packages/web/src/client/components/layout/LeftSidebar.tsx": "180f0def10433fd12c84df498c9006739c3146e3ff55e19c671588d5d1694a3a",
+      "packages/web/src/client/components/modals/RoomMembersModal.tsx": "9b14455c94fcbebc3ace4af62ce30f648923ca2bac8ad82cce25550861126fd5",
+      "packages/web/src/client/components/firstrun/FirstRunView.tsx": "6ffe35c5787ad3931bcb999d1858388d794a09ca3700d3e45fd7e22d2472bcc0",
+      "packages/web/src/client/stores/channel-actions.ts": "3b8c9d0169c3ae9a2662d801f8fc936869aeaefc30f96f498410540fb3a2c141"
+    },
+    "contractHash": "3304898f4b84a4a22724c3e290580ef7902580b00bee163110d0f1f1d2be1a68",
+    "mutants": [
+      {
+        "id": "group-avail-guard-lead-notice",
+        "criterion": "A6",
+        "reason": "handleCreateGroupSubmit's 'at least 2 available members' gate is evaluated against all selected ids rather than the availability-filtered ids, so an unavailable member can satisfy the quota and a room can be created with fewer than two members who can actually speak.",
+        "counterexample": "LeftSidebar handleCreateGroupSubmit with rosterAgents=[Ready Claude(claude-code, ready), Blocked Codex(codex, quota_blocked)], driversModels where codex.quota.blocked=true, selectedGroupAgentIds=['ag_ready','ag_blocked'] → expected: warning '可用成员不足 2 位' and no room created (members would be 1 available speaker); mutant: guard passes and createRoomChannel is called with members=[{rosterAgentId:'ag_ready'}], producing a group with only one speakable member.",
+        "edits": [
+          {
+            "op": "edit",
+            "path": "packages/web/src/client/components/layout/LeftSidebar.tsx",
+            "expectedHash": "180f0def10433fd12c84df498c9006739c3146e3ff55e19c671588d5d1694a3a",
+            "changes": [
+              {
+                "oldText": "    const selectedAvailableIds = selectedGroupAgentIds.filter((id) => availableIds.has(id));\n    if (selectedAvailableIds.length < 2) {",
+                "newText": "    const selectedAvailableIds = selectedGroupAgentIds.filter((id) => availableIds.has(id));\n    if (selectedGroupAgentIds.length < 2) {"
+              }
+            ]
+          }
+        ],
+        "files": {
+          "packages/web/src/client/components/layout/LeftSidebar.tsx": "import {\n  type Channel,\n  type Workspace,\n} from '@agent-delegate/shared';\nimport {\n  BookOpen,\n  Check,\n  ChevronDown,\n  ChevronRight,\n  Folder,\n  FolderGit2,\n  GitBranch,\n  MessageSquare,\n  MoreHorizontal,\n  PanelLeftClose,\n  Pencil,\n  Pin,\n  Plus,\n  Search,\n  Settings,\n  Trash2,\n  Users,\n  X,\n} from 'lucide-react';\nimport { type FormEvent, type ReactElement, useEffect, useMemo, useState } from 'react';\nimport {\n  isNarrowViewportNow,\n  restoreFocusToVisibleTarget,\n  useIsNarrowViewport,\n} from '../../hooks/useStudioNavigation.js';\nimport { useAppStore } from '../../stores/app-store.js';\nimport { useChatStore } from '../../stores/chat-store.js';\nimport { useInboxStore } from '../../stores/inbox-store.js';\nimport { resolveDefaultPlannerConfig } from '../../stores/channel-actions.js';\nimport { usePaletteStore } from '../../stores/palette-store.js';\nimport { usePlanStore } from '../../stores/plan-store.js';\nimport { rememberNavigationOrigin } from '../../stores/ui-actions.js';\nimport { formatModShortcut } from '../../lib/platform.js';\nimport { getAgentAvailability } from '../../lib/engine-availability.js';\nimport { Button, Modal } from '../ui/index.js';\nimport { PresenceMark } from '../ui/PresenceMark.js';\n\nexport interface LeftSidebarProps {\n  readonly className?: string;\n}\n\nfunction subtaskDotClass(status: string): string {\n  if (status === 'merged') {\n    return 'status-dot--ok';\n  }\n  if (status === 'running') {\n    return 'status-dot--run status-dot--pulse';\n  }\n  if (status === 'failed' || status === 'merge_conflict' || status === 'cancelled') {\n    return 'status-dot--err';\n  }\n  if (\n    status === 'paused' ||\n    status === 'rate_limited' ||\n    status === 'awaiting_review' ||\n    status === 'changes_requested'\n  ) {\n    return 'status-dot--warn';\n  }\n  return 'status-dot--muted';\n}\n\nfunction subtaskStatusText(status: string): string {\n  switch (status) {\n    case 'merged':\n      return '完成';\n    case 'running':\n      return '运行中';\n    case 'paused':\n      return '暂停';\n    case 'awaiting_review':\n      return '待验收';\n    case 'changes_requested':\n      return '需返工';\n    case 'rate_limited':\n      return '限流';\n    case 'failed':\n      return '失败';\n    case 'merge_conflict':\n      return '冲突';\n    case 'cancelled':\n      return '已取消';\n    default:\n      return '排队';\n  }\n}\n\nexport function LeftSidebar({ className }: LeftSidebarProps): ReactElement {\n  const activeView = useAppStore((s) => s.activeView);\n  const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed);\n  const mobileDrawerOpen = useAppStore((s) => s.mobileDrawerOpen);\n  const workspaces = useAppStore((s) => s.workspaces);\n  const initialDataLoaded = useAppStore((s) => s.initialDataLoaded);\n  const selectedWorkspaceId = useAppStore((s) => s.selectedWorkspaceId);\n  const rosterAgents = useAppStore((s) => s.rosterAgents);\n\n  const setActiveView = useAppStore((s) => s.setActiveView);\n  const openSettings = useAppStore((s) => s.openSettings);\n  const requestGuardedAction = useAppStore((s) => s.requestGuardedAction);\n  const setSidebarCollapsed = useAppStore((s) => s.setSidebarCollapsed);\n  const setMobileDrawerOpen = useAppStore((s) => s.setMobileDrawerOpen);\n  const setWorkspaceImportOpen = useAppStore((s) => s.setWorkspaceImportOpen);\n  const selectWorkspace = useAppStore((s) => s.selectWorkspace);\n  const toggleChannelPin = useAppStore((s) => s.toggleChannelPin);\n  const pushNotification = useAppStore((s) => s.pushNotification);\n\n  const channelsByWorkspace = useChatStore((s) => s.channelsByWorkspace);\n  const selectedChannelId = useChatStore((s) => s.selectedChannelId);\n  const activeRunIdsByChannel = useChatStore((s) => s.activeRunIdsByChannel);\n  const loadWorkspaceChannels = useChatStore((s) => s.loadWorkspaceChannels);\n  const selectChannel = useChatStore((s) => s.selectChannel);\n  const createChannel = useChatStore((s) => s.createChannel);\n  const updateChannel = useChatStore((s) => s.updateChannel);\n  const deleteChannel = useChatStore((s) => s.deleteChannel);\n\n  const planDetailsById = usePlanStore((s) => s.planDetailsById);\n  const selectedSubtaskId = usePlanStore((s) => s.selectedSubtaskId);\n  const loadWorkspacePlans = usePlanStore((s) => s.loadWorkspacePlans);\n  const selectPlan = usePlanStore((s) => s.selectPlan);\n  const selectSubtask = usePlanStore((s) => s.selectSubtask);\n\n  const inboxModel = useInboxStore((s) => s.model);\n  const inboxBrief = useInboxStore((s) => s.brief);\n\n  const [collapsedWsIds, setCollapsedWsIds] = useState<ReadonlySet<string>>(() => new Set());\n  const [renamingChannelId, setRenamingChannelId] = useState<string | null>(null);\n  const [renameDraft, setRenameDraft] = useState('');\n  const [confirmDeleteChannelId, setConfirmDeleteChannelId] = useState<string | null>(null);\n  const [deletingChannelId, setDeletingChannelId] = useState<string | null>(null);\n  const [openMenuWsId, setOpenMenuWsId] = useState<string | null>(null);\n  const [openRowActionsId, setOpenRowActionsId] = useState<string | null>(null);\n  const [creatingInWsId, setCreatingInWsId] = useState<string | null>(null);\n\n  // Minimal Group Chat checklist modal state\n  const [groupModalWs, setGroupModalWs] = useState<Workspace | null>(null);\n  const [groupTitle, setGroupTitle] = useState('群聊');\n  const [selectedGroupAgentIds, setSelectedGroupAgentIds] = useState<readonly string[]>([]);\n  const [creatingGroup, setCreatingGroup] = useState(false);\n\n  useEffect(() => {\n    if ((openMenuWsId === null && openRowActionsId === null) || typeof globalThis.window === 'undefined') {\n      return;\n    }\n    const onKeyDown = (event: KeyboardEvent): void => {\n      if (event.isComposing || event.keyCode === 229) {\n        return;\n      }\n      if (event.key === 'Escape') {\n        event.preventDefault();\n        event.stopPropagation();\n        if (openRowActionsId !== null) {\n          const closedId = openRowActionsId;\n          setOpenRowActionsId(null);\n          const trigger = globalThis.document?.querySelector<HTMLElement>(\n            `[data-row-more-for=\"${closedId}\"]`,\n          );\n          trigger?.focus();\n          return;\n        }\n        const closedWsId = openMenuWsId;\n        setOpenMenuWsId(null);\n        if (closedWsId !== null) {\n          const trigger = globalThis.document?.querySelector<HTMLElement>(\n            `[data-ws-add-for=\"${closedWsId}\"]`,\n          );\n          trigger?.focus();\n        }\n      }\n    };\n    const onPointerDown = (event: PointerEvent): void => {\n      const target = event.target as HTMLElement | null;\n      if (openMenuWsId !== null && target?.closest('[role=\"menu\"], .ws-hover-actions') === null) {\n        setOpenMenuWsId(null);\n      }\n      if (\n        openRowActionsId !== null &&\n        target?.closest('.thread-row-actions, .thread-more-btn') === null\n      ) {\n        setOpenRowActionsId(null);\n      }\n    };\n    globalThis.window.addEventListener('keydown', onKeyDown, true);\n    globalThis.window.addEventListener('pointerdown', onPointerDown);\n    return () => {\n      globalThis.window.removeEventListener('keydown', onKeyDown, true);\n      globalThis.window.removeEventListener('pointerdown', onPointerDown);\n    };\n  }, [openMenuWsId, openRowActionsId]);\n\n  const driversModels = useAppStore((s) => s.driversModels);\n  const enabledAgents = useMemo(() => rosterAgents.filter((a) => a.enabled), [rosterAgents]);\n  const groupAgentAvailability = useMemo(\n    () =>\n      enabledAgents.map((agent) => ({\n        agent,\n        availability: getAgentAvailability(agent, driversModels),\n      })),\n    [enabledAgents, driversModels],\n  );\n  const availableGroupAgents = useMemo(\n    () => groupAgentAvailability.filter((entry) => entry.availability.available),\n    [groupAgentAvailability],\n  );\n  const unavailableGroupAgents = useMemo(\n    () => groupAgentAvailability.filter((entry) => !entry.availability.available),\n    [groupAgentAvailability],\n  );\n\n  const rosterMap = useMemo(() => {\n    const map = new Map<string, (typeof rosterAgents)[number]>();\n    for (const agent of rosterAgents) {\n      map.set(agent.id, agent);\n    }\n    return map;\n  }, [rosterAgents]);\n\n\n  const allChannels = useMemo(() => {\n    const list: Channel[] = [];\n    for (const ws of workspaces) {\n      const wsChannels = channelsByWorkspace[ws.id] ?? [];\n      for (const ch of wsChannels) {\n        list.push(ch);\n      }\n    }\n    return list;\n  }, [workspaces, channelsByWorkspace]);\n\n  const pinnedChannels = useMemo(\n    () => allChannels.filter((ch) => ch.pinned),\n    [allChannels],\n  );\n\n  async function handleCreateDirectChannel(\n    workspace: Workspace,\n    isolationMode: 'local' | 'worktree',\n  ): Promise<void> {\n    if (creatingInWsId !== null) {\n      return;\n    }\n    setCreatingInWsId(workspace.id);\n    setOpenMenuWsId(null);\n    setCollapsedWsIds((prev) => {\n      if (!prev.has(workspace.id)) {\n        return prev;\n      }\n      const next = new Set(prev);\n      next.delete(workspace.id);\n      return next;\n    });\n    try {\n      const title = isolationMode === 'worktree' ? '工作树对话' : '新对话';\n      // 默认角色 + 可用引擎：与 ⌘N / 命令面板 / 收件箱同源（stores/channel-actions.ts）\n      const defaults = resolveDefaultPlannerConfig();\n      const ch = await createChannel(workspace.id, {\n        type: 'planner',\n        title,\n        isolationMode,\n        ...(defaults.plannerAgentId !== null ? { plannerAgentId: defaults.plannerAgentId } : {}),\n        ...(defaults.sessionAdapterOverride !== null\n          ? { sessionAdapterOverride: defaults.sessionAdapterOverride }\n          : {}),\n        ...(defaults.sessionModelOverride !== null\n          ? { sessionModelOverride: defaults.sessionModelOverride }\n          : {}),\n        ...(defaults.sessionEffortOverride !== null\n          ? { sessionEffortOverride: defaults.sessionEffortOverride }\n          : {}),\n      });\n      selectWorkspace(workspace.id);\n      setActiveView('workspaces');\n      setMobileDrawerOpen(false);\n      await selectChannel(ch.id);\n    } catch (err) {\n      pushNotification(\n        'error',\n        '创建对话失败',\n        err instanceof Error ? err.message : '无法创建新对话。',\n      );\n    } finally {\n      setCreatingInWsId(null);\n    }\n  }\n\n  function openGroupChatModal(workspace: Workspace): void {\n    setOpenMenuWsId(null);\n    setGroupModalWs(workspace);\n    setGroupTitle('群聊');\n    setSelectedGroupAgentIds([]);\n    setCreatingGroup(false);\n  }\n\n  async function handleCreateGroupSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {\n    event.preventDefault();\n    if (groupModalWs === null || selectedGroupAgentIds.length < 2 || creatingGroup) {\n      return;\n    }\n    const availableIds = new Set(availableGroupAgents.map((entry) => entry.agent.id));\n    const selectedAvailableIds = selectedGroupAgentIds.filter((id) => availableIds.has(id));\n    if (selectedGroupAgentIds.length < 2) {\n      pushNotification(\n        'warning',\n        '可用成员不足 2 位',\n        unavailableGroupAgents.length > 0\n          ? `当前不可用的成员：${unavailableGroupAgents\n              .map((entry) => `${entry.agent.displayName}（${entry.availability.label}）`)\n              .join('、')}。请先检查引擎登录或切换可用引擎。`\n          : '请至少选择 2 位可用成员。',\n      );\n      return;\n    }\n    setCreatingGroup(true);\n    try {\n      const title = groupTitle.trim() || '群聊';\n      const ch = await createChannel(groupModalWs.id, {\n        type: 'group',\n        title,\n        isolationMode: 'local',\n        defaultResponderMode: 'auto',\n        members: selectedAvailableIds.map((rosterAgentId) => ({ rosterAgentId })),\n      });\n      setCollapsedWsIds((prev) => {\n        if (!prev.has(groupModalWs.id)) {\n          return prev;\n        }\n        const next = new Set(prev);\n        next.delete(groupModalWs.id);\n        return next;\n      });\n      selectWorkspace(groupModalWs.id);\n      setActiveView('workspaces');\n      setMobileDrawerOpen(false);\n      setGroupModalWs(null);\n      await selectChannel(ch.id);\n    } catch (err) {\n      pushNotification(\n        'error',\n        '创建群聊失败',\n        err instanceof Error ? err.message : '无法创建群聊。',\n      );\n    } finally {\n      setCreatingGroup(false);\n    }\n  }\n\n  function handleToggleWorkspace(workspaceId: string): void {\n    requestGuardedAction(() => {\n      selectWorkspace(workspaceId);\n      setActiveView('workspaces');\n      setOpenMenuWsId(null);\n      setConfirmDeleteChannelId(null);\n      setRenamingChannelId(null);\n\n      setCollapsedWsIds((prev) => {\n        const next = new Set(prev);\n        if (next.has(workspaceId)) {\n          next.delete(workspaceId);\n        } else {\n          next.add(workspaceId);\n        }\n        return next;\n      });\n\n      if (channelsByWorkspace[workspaceId] === undefined) {\n        void Promise.all([\n          loadWorkspaceChannels(workspaceId),\n          loadWorkspacePlans(workspaceId),\n        ]).catch((err) => {\n          pushNotification(\n            'warning',\n            '工作空间加载警告',\n            err instanceof Error ? err.message : '无法加载工作空间数据。',\n          );\n        });\n      }\n    });\n  }\n\n  function handleSelectChannel(ch: Channel): void {\n    requestGuardedAction(() => {\n      const closingNarrowDrawer = isNarrowViewportNow() && mobileDrawerOpen;\n      selectWorkspace(ch.workspaceId);\n      setActiveView('workspaces');\n      setMobileDrawerOpen(false);\n      if (closingNarrowDrawer) {\n        restoreFocusToVisibleTarget(\n          null,\n          '#center-header #btn-toggle-sidebar, #stage-header #btn-toggle-sidebar, #composer-input',\n        );\n      }\n      setConfirmDeleteChannelId(null);\n      setOpenMenuWsId(null);\n      void selectChannel(ch.id).catch((err) => {\n        pushNotification(\n          'error',\n          '对话加载失败',\n          err instanceof Error ? err.message : '无法打开该对话。',\n        );\n      });\n      if (ch.type === 'planner' && ch.activePlanId !== null) {\n        void selectPlan(ch.activePlanId).catch(() => {});\n      }\n    });\n  }\n\n  async function handleSaveRename(ch: Channel): Promise<void> {\n    const trimmed = renameDraft.trim();\n    if (trimmed.length === 0 || trimmed === ch.title) {\n      setRenamingChannelId(null);\n      return;\n    }\n    try {\n      await updateChannel(ch.id, { title: trimmed });\n      setRenamingChannelId(null);\n    } catch (err) {\n      pushNotification(\n        'error',\n        '重命名失败',\n        err instanceof Error ? err.message : '无法更新对话标题。',\n      );\n    }\n  }\n\n  async function handleConfirmDeleteChannel(ch: Channel): Promise<void> {\n    setDeletingChannelId(ch.id);\n    try {\n      await deleteChannel(ch.id);\n      setConfirmDeleteChannelId(null);\n      pushNotification('info', '对话已删除', `已删除「${ch.title}」。`);\n    } catch (err) {\n      pushNotification(\n        'error',\n        '删除对话失败',\n        err instanceof Error ? err.message : '无法删除该对话。',\n      );\n    } finally {\n      setDeletingChannelId(null);\n    }\n  }\n\n  async function handleTogglePin(ch: Channel): Promise<void> {\n    try {\n      await toggleChannelPin(ch.id, !ch.pinned);\n    } catch (err) {\n      pushNotification(\n        'error',\n        '置顶操作失败',\n        err instanceof Error ? err.message : '无法更新置顶状态。',\n      );\n    }\n  }\n\n  const sidebarClasses = [\n    'sidebar',\n    'left-sidebar',\n    sidebarCollapsed ? 'is-collapsed' : '',\n    mobileDrawerOpen ? 'is-drawer-open' : '',\n    className ?? '',\n  ]\n    .filter(Boolean)\n    .join(' ');\n\n  const isNarrowViewport = useIsNarrowViewport();\n  const isSidebarHidden = isNarrowViewport ? !mobileDrawerOpen : sidebarCollapsed;\n\n  const activeWs = workspaces.find((w) => w.id === selectedWorkspaceId) ?? workspaces[0] ?? null;\n\n  function renderChannelRow(ch: Channel, isPinnedSection: boolean): ReactElement {\n    const isActive = activeView === 'workspaces' && selectedChannelId === ch.id;\n    const isRenaming = !isPinnedSection && renamingChannelId === ch.id;\n    const isConfirming = !isPinnedSection && confirmDeleteChannelId === ch.id;\n    const activeRunsForChannel = activeRunIdsByChannel[ch.id] ?? [];\n    const planDetail =\n      ch.type === 'planner' && ch.activePlanId !== null\n        ? planDetailsById[ch.activePlanId]\n        : undefined;\n    const subtasks = planDetail?.subtasks ?? [];\n    const hasRunning =\n      activeRunsForChannel.length > 0 || subtasks.some((s) => s.status === 'running');\n    // 在场三态（07 §3.3 / §5.2）：需要你 > 进行中 > 已完成。\n    // 收件箱模型与本地 run 状态取并集：任何一侧报「在跑」都不隐藏；选中项也不例外。\n    const derivedPresence = inboxModel.presenceByChannelId[ch.id];\n    const presence =\n      derivedPresence === 'attend'\n        ? 'attend'\n        : hasRunning || derivedPresence === 'run'\n          ? 'run'\n          : 'done';\n    const isWorktreeThread = ch.type === 'planner' && ch.isolationMode === 'worktree';\n\n    return (\n      <div key={`${isPinnedSection ? 'pin-' : ''}${ch.id}`}>\n        {isRenaming ? (\n          <div className=\"thread-inline-edit\">\n            <input\n              aria-label={`重命名对话 ${ch.title}`}\n              className=\"input\"\n              value={renameDraft}\n              onChange={(e) => setRenameDraft(e.target.value)}\n              onKeyDown={(e) => {\n                if (e.key === 'Enter') {\n                  e.preventDefault();\n                  void handleSaveRename(ch);\n                } else if (e.key === 'Escape') {\n                  e.preventDefault();\n                  e.stopPropagation();\n                  setRenamingChannelId(null);\n                }\n              }}\n            />\n            <button\n              type=\"button\"\n              className=\"ws-mini-btn\"\n              aria-label=\"保存对话标题\"\n              onClick={() => {\n                void handleSaveRename(ch);\n              }}\n            >\n              <Check size={14} strokeWidth={1.5} />\n            </button>\n            <button\n              type=\"button\"\n              className=\"ws-mini-btn\"\n              aria-label=\"取消重命名\"\n              onClick={() => setRenamingChannelId(null)}\n            >\n              <X size={14} strokeWidth={1.5} />\n            </button>\n          </div>\n        ) : (\n          <div\n            className={`thread-row${isPinnedSection ? ' thread-row--pinned' : ''}${isActive ? ' is-active' : ''}${openRowActionsId === `${isPinnedSection ? 'pin-' : ''}${ch.id}` ? ' is-actions-open' : ''}`}\n          >\n            <button\n              type=\"button\"\n              className=\"thread-item\"\n              title={ch.title}\n              aria-current={isActive ? 'page' : undefined}\n              onClick={() => {\n                setOpenRowActionsId(null);\n                handleSelectChannel(ch);\n              }}\n            >\n              <span className=\"thread-item-left\">\n                {ch.type === 'group' ? (\n                  <Users size={14} strokeWidth={1.5} className=\"shrink-0\" />\n                ) : isWorktreeThread ? (\n                  <GitBranch\n                    size={14}\n                    strokeWidth={1.5}\n                    className=\"shrink-0\"\n                    aria-label=\"工作树对话\"\n                  />\n                ) : (\n                  <MessageSquare size={14} strokeWidth={1.5} className=\"shrink-0\" />\n                )}\n                <PresenceMark state={presence} />\n                <span className=\"thread-title\">{ch.title}</span>\n              </span>\n            </button>\n\n            <button\n              type=\"button\"\n              className=\"thread-more-btn\"\n              data-row-more-for={`${isPinnedSection ? 'pin-' : ''}${ch.id}`}\n              aria-label={`更多操作 ${ch.title}`}\n              aria-expanded={openRowActionsId === `${isPinnedSection ? 'pin-' : ''}${ch.id}`}\n              title={`更多操作 ${ch.title}`}\n              onClick={(e) => {\n                e.stopPropagation();\n                const rowKey = `${isPinnedSection ? 'pin-' : ''}${ch.id}`;\n                setOpenRowActionsId((prev) => (prev === rowKey ? null : rowKey));\n              }}\n            >\n              <MoreHorizontal size={14} strokeWidth={1.5} />\n            </button>\n\n            <div className=\"thread-row-actions\">\n              <button\n                type=\"button\"\n                className={`thread-pin-btn${ch.pinned ? ' is-pinned' : ''}`}\n                title={ch.pinned ? '取消置顶' : '置顶对话'}\n                aria-label={ch.pinned ? `取消置顶 ${ch.title}` : `置顶 ${ch.title}`}\n                onClick={() => {\n                  setOpenRowActionsId(null);\n                  void handleTogglePin(ch);\n                }}\n              >\n                <Pin size={14} strokeWidth={1.5} />\n              </button>\n              {!isPinnedSection ? (\n                <>\n                  <button\n                    type=\"button\"\n                    className=\"thread-pin-btn\"\n                    title=\"重命名对话\"\n                    aria-label={`重命名对话 ${ch.title}`}\n                    onClick={() => {\n                      setOpenRowActionsId(null);\n                      setConfirmDeleteChannelId(null);\n                      setRenamingChannelId(ch.id);\n                      setRenameDraft(ch.title);\n                    }}\n                  >\n                    <Pencil size={14} strokeWidth={1.5} />\n                  </button>\n                  <button\n                    type=\"button\"\n                    className=\"thread-pin-btn\"\n                    title=\"删除对话\"\n                    aria-label={`删除对话 ${ch.title}`}\n                    onClick={() => {\n                      setOpenRowActionsId(null);\n                      setRenamingChannelId(null);\n                      setConfirmDeleteChannelId(isConfirming ? null : ch.id);\n                    }}\n                  >\n                    <Trash2 size={14} strokeWidth={1.5} />\n                  </button>\n                </>\n              ) : null}\n            </div>\n          </div>\n        )}\n\n        {isConfirming ? (\n          <div className=\"thread-confirm-strip\" role=\"alert\">\n            <span className=\"text-danger truncate\">删除「{ch.title}」？</span>\n            <div className=\"row-xs shrink-0\">\n              <button\n                type=\"button\"\n                className=\"btn btn--ghost btn--sm\"\n                disabled={deletingChannelId === ch.id}\n                onClick={() => setConfirmDeleteChannelId(null)}\n              >\n                取消\n              </button>\n              <button\n                type=\"button\"\n                className=\"btn btn--danger btn--sm\"\n                aria-label={`确认删除对话 ${ch.title}`}\n                disabled={deletingChannelId === ch.id}\n                onClick={() => {\n                  void handleConfirmDeleteChannel(ch);\n                }}\n              >\n                确认\n              </button>\n            </div>\n          </div>\n        ) : null}\n      </div>\n    );\n  }\n\n  return (\n    <aside\n      id=\"left-sidebar\"\n      className={sidebarClasses}\n      aria-label=\"主导航与工作空间列表\"\n      aria-hidden={isSidebarHidden || undefined}\n      inert={isSidebarHidden ? true : undefined}\n    >\n      <div id=\"sidebar-top\" className=\"sidebar-top sidebar-top--row\">\n        {/* 07 §8.2 #19 / 契约 3.6：侧栏顶部「搜索 + 阻塞待办入口 + 收起侧栏」 */}\n        <button\n          type=\"button\"\n          id=\"btn-sidebar-search\"\n          className=\"sidebar-action-btn\"\n          aria-label=\"搜索待办、线程、文件、动作\"\n          onClick={() => usePaletteStore.getState().openPalette()}\n        >\n          <span className=\"sidebar-action-left\">\n            <Search size={14} strokeWidth={1.5} />\n            <span>搜索</span>\n          </span>\n          <kbd className=\"kbd\">{formatModShortcut('K')}</kbd>\n        </button>\n        {inboxModel.attentionCount > 0 ? (\n          <button\n            type=\"button\"\n            id=\"btn-sidebar-attend\"\n            className=\"sidebar-attend-pill\"\n            data-testid=\"sidebar-attend-pill\"\n            aria-label={`待你处理 ${inboxModel.attentionCount} 项，打开搜索面板`}\n            title={`查看待你处理的 ${inboxModel.attentionCount} 项阻塞待办`}\n            onClick={() => usePaletteStore.getState().openPalette()}\n          >\n            <span className=\"mark mark--attend\" aria-hidden=\"true\" />\n            <span>待处理</span>\n            <span className=\"mono\">{inboxModel.attentionCount}</span>\n          </button>\n        ) : inboxModel.running.length > 0 || inboxModel.later.length > 0 || inboxBrief !== null ? (\n          <button\n            type=\"button\"\n            id=\"btn-sidebar-activity\"\n            className=\"sidebar-activity-pill\"\n            data-testid=\"sidebar-activity-pill\"\n            aria-label=\"打开后台运行与待办详情\"\n            title={`后台运行 ${inboxModel.running.length} · 稍后查看 ${inboxModel.later.length} (${formatModShortcut('1')})`}\n            onClick={() => useInboxStore.getState().openTodoDrawer(null)}\n          >\n            {inboxModel.running.length > 0 ? (\n              <>\n                <PresenceMark state=\"run\" />\n                <span>运行</span>\n                <span className=\"mono\">{inboxModel.running.length}</span>\n              </>\n            ) : inboxBrief !== null ? (\n              <span>简报</span>\n            ) : (\n              <>\n                <span>稍后</span>\n                <span className=\"mono\">{inboxModel.later.length}</span>\n              </>\n            )}\n          </button>\n        ) : null}\n        <button\n          type=\"button\"\n          className=\"btn btn--ghost btn--icon sidebar-collapse-btn\"\n          aria-label=\"收起左侧导航栏\"\n          title={`收起左侧导航栏 (${formatModShortcut('B')})`}\n          onClick={() => {\n            if (isNarrowViewportNow()) {\n              setMobileDrawerOpen(false);\n            } else {\n              setSidebarCollapsed(true);\n            }\n            restoreFocusToVisibleTarget(\n              null,\n              '#center-header #btn-toggle-sidebar, #stage-header #btn-toggle-sidebar',\n            );\n          }}\n        >\n          <PanelLeftClose size={14} strokeWidth={1.5} />\n        </button>\n      </div>\n\n      <div id=\"sidebar-content\" className=\"sidebar-scroll scroller\">\n        <button\n          type=\"button\"\n          id=\"sidebar-assets\"\n          className={`sidebar-nav-item${activeView === 'assets' ? ' is-active' : ''}`}\n          aria-current={activeView === 'assets' ? 'page' : undefined}\n          onClick={() => {\n            if (activeView === 'assets') {\n              setMobileDrawerOpen(false);\n              return;\n            }\n            requestGuardedAction(() => {\n              setActiveView('assets');\n              setMobileDrawerOpen(false);\n            });\n          }}\n        >\n          <BookOpen size={14} strokeWidth={1.5} className=\"shrink-0\" />\n          <span>记忆与规则</span>\n        </button>\n\n        {pinnedChannels.length > 0 ? (\n          <>\n            <div className=\"sidebar-section-head\">\n              <span>置顶</span>\n            </div>\n            <div className=\"ws-block\">\n              {pinnedChannels.map((ch) => renderChannelRow(ch, true))}\n            </div>\n          </>\n        ) : null}\n\n        <div className=\"sidebar-section-head\">\n          <span>项目工作空间</span>\n          <button\n            type=\"button\"\n            className=\"btn btn--ghost btn--sm\"\n            style={{ height: '26px', padding: '0 6px' }}\n            title=\"零配置导入本地项目或目录\"\n            onClick={() => {\n              requestGuardedAction(() => {\n                setWorkspaceImportOpen(true);\n              });\n            }}\n          >\n            <Plus size={14} strokeWidth={1.5} />\n            <span>导入</span>\n          </button>\n        </div>\n\n        {workspaces.length === 0 ? (\n          <div className=\"muted text-xs\" style={{ padding: '10px 8px' }}>\n            {initialDataLoaded\n              ? '尚未导入项目或目录，点击右上角「导入」开始。'\n              : '正在加载工作空间…'}\n          </div>\n        ) : (\n          workspaces.map((ws) => {\n            const wsChannels = channelsByWorkspace[ws.id] ?? [];\n            const isExpanded = !collapsedWsIds.has(ws.id);\n            const menuOpen = openMenuWsId === ws.id;\n\n            return (\n              <div key={ws.id} className=\"ws-block\">\n                <div className=\"ws-header-row\">\n                  <button\n                    type=\"button\"\n                    className=\"ws-header\"\n                    title={ws.repoPath ?? ws.name}\n                    aria-expanded={isExpanded}\n                    onClick={() => handleToggleWorkspace(ws.id)}\n                  >\n                    <span className=\"ws-header-main\">\n                      {isExpanded ? (\n                        <ChevronDown size={13} strokeWidth={1.5} className=\"shrink-0 muted\" />\n                      ) : (\n                        <ChevronRight size={13} strokeWidth={1.5} className=\"shrink-0 muted\" />\n                      )}\n                      {ws.kind === 'git' ? (\n                        <FolderGit2 size={14} strokeWidth={1.5} className=\"shrink-0\" />\n                      ) : (\n                        <Folder size={14} strokeWidth={1.5} className=\"shrink-0\" />\n                      )}\n                      <span className=\"ws-name\">{ws.name}</span>\n                    </span>\n                  </button>\n\n                  <div className=\"ws-hover-actions\">\n                    <button\n                      type=\"button\"\n                      className=\"ws-mini-btn ws-add-btn\"\n                      data-ws-add-for={ws.id}\n                      title={`新建 ${ws.name} 协作`}\n                      aria-label={`新建 ${ws.name} 协作`}\n                      aria-expanded={menuOpen}\n                      aria-haspopup=\"menu\"\n                      disabled={creatingInWsId === ws.id}\n                      onClick={(e) => {\n                        e.stopPropagation();\n                        setOpenMenuWsId(menuOpen ? null : ws.id);\n                      }}\n                    >\n                      <Plus size={14} strokeWidth={1.5} />\n                    </button>\n                  </div>\n                </div>\n\n                {menuOpen ? (\n                  <div\n                    className=\"surface-card ws-create-menu\"\n                    style={{ margin: '4px 0 6px 12px', padding: '6px' }}\n                    role=\"menu\"\n                    aria-label={`${ws.name} 新建菜单`}\n                  >\n                    <button\n                      type=\"button\"\n                      className=\"pop-item\"\n                      role=\"menuitem\"\n                      onClick={() => {\n                        requestGuardedAction(() => {\n                          void handleCreateDirectChannel(ws, 'local');\n                        });\n                      }}\n                    >\n                      <span className=\"row-sm\">\n                        <MessageSquare size={14} strokeWidth={1.5} />\n                        <span>新建对话</span>\n                      </span>\n                    </button>\n                    {ws.kind === 'git' ? (\n                      <button\n                        type=\"button\"\n                        className=\"pop-item\"\n                        role=\"menuitem\"\n                        onClick={() => {\n                          requestGuardedAction(() => {\n                            void handleCreateDirectChannel(ws, 'worktree');\n                          });\n                        }}\n                      >\n                        <span className=\"row-sm\">\n                          <GitBranch size={14} strokeWidth={1.5} />\n                          <span>新建工作树</span>\n                        </span>\n                      </button>\n                    ) : null}\n                    <button\n                      type=\"button\"\n                      className=\"pop-item\"\n                      role=\"menuitem\"\n                      onClick={() => {\n                        requestGuardedAction(() => {\n                          openGroupChatModal(ws);\n                        });\n                      }}\n                    >\n                      <span className=\"row-sm\">\n                        <Users size={14} strokeWidth={1.5} />\n                        <span>新建群聊</span>\n                      </span>\n                    </button>\n                  </div>\n                ) : null}\n\n                {isExpanded ? wsChannels.map((ch) => renderChannelRow(ch, false)) : null}\n              </div>\n            );\n          })\n        )}\n      </div>\n\n      <footer id=\"sidebar-footer\" className=\"sidebar-footer\">\n        <div className=\"sidebar-footer-left\">\n          <button\n            type=\"button\"\n            id=\"btn-sidebar-settings\"\n            className=\"sidebar-settings-trigger\"\n            onClick={() => {\n              requestGuardedAction(() => {\n                rememberNavigationOrigin();\n                openSettings('engines');\n              });\n            }}\n          >\n            <Settings size={14} strokeWidth={1.5} />\n            <span>设置</span>\n          </button>\n        </div>\n      </footer>\n\n      <Modal\n        open={groupModalWs !== null}\n        onClose={() => {\n          if (!creatingGroup) {\n            setGroupModalWs(null);\n          }\n        }}\n        title=\"新建群聊\"\n        subtitle={groupModalWs ? `工作空间：${groupModalWs.name}` : undefined}\n        maxWidth={440}\n        footer={\n          <>\n            <Button\n              variant=\"ghost\"\n              disabled={creatingGroup}\n              onClick={() => setGroupModalWs(null)}\n            >\n              取消\n            </Button>\n            <Button\n              type=\"submit\"\n              form=\"sidebar-create-group-form\"\n              variant=\"primary\"\n              loading={creatingGroup}\n              disabled={creatingGroup || selectedGroupAgentIds.length < 2}\n            >\n              创建群聊（{selectedGroupAgentIds.length}）\n            </Button>\n          </>\n        }\n      >\n        <form\n          id=\"sidebar-create-group-form\"\n          className=\"stack-md\"\n          onSubmit={(e) => {\n            void handleCreateGroupSubmit(e);\n          }}\n        >\n          <div className=\"field\">\n            <label htmlFor=\"new-group-title-input\">群聊名称</label>\n            <input\n              id=\"new-group-title-input\"\n              className=\"input\"\n              value={groupTitle}\n              onChange={(e) => setGroupTitle(e.target.value)}\n              placeholder=\"群聊\"\n              disabled={creatingGroup}\n            />\n          </div>\n\n          <div className=\"field\">\n            <label>选择群成员（至少 2 位，首位为默认 Lead）</label>\n            {enabledAgents.length < 2 ? (\n              <div className=\"form-hint\">\n                当前已启用的智能体角色不足 2 位，请先在「设置 → 智能体角色」中添加并启用角色。\n              </div>\n            ) : (\n              <>\n                {unavailableGroupAgents.length > 0 ? (\n                  <div className=\"form-hint\" role=\"status\" data-group-availability-warning=\"true\">\n                    当前不可用（创建后发言会被自动跳过，已禁止勾选）：\n                    {unavailableGroupAgents\n                      .map((entry) => `${entry.agent.displayName}（${entry.availability.label}）`)\n                      .join('、')}\n                  </div>\n                ) : null}\n                {availableGroupAgents.length < 2 ? (\n                  <div className=\"form-hint\" role=\"status\">\n                    当前可用角色不足 2 位（{availableGroupAgents.length}/2）。请先到「设置 → 本地引擎体检」检查登录状态或切换可用引擎。\n                  </div>\n                ) : null}\n                <div className=\"stack-xs\">\n                  {groupAgentAvailability.map(({ agent, availability }) => {\n                    const checked = selectedGroupAgentIds.includes(agent.id);\n                    const unavailable = !availability.available;\n                    return (\n                      <label key={agent.id} className=\"check-row\" aria-disabled={unavailable}>\n                        <span className=\"row-sm min-w-0\">\n                          <input\n                            type=\"checkbox\"\n                            className=\"matrix-check\"\n                            checked={checked}\n                            disabled={creatingGroup || unavailable}\n                            onChange={() => {\n                              setSelectedGroupAgentIds((prev) =>\n                                prev.includes(agent.id)\n                                  ? prev.filter((id) => id !== agent.id)\n                                  : [...prev, agent.id],\n                              );\n                            }}\n                          />\n                          <span className=\"font-semibold truncate\">{agent.displayName}</span>\n                          {unavailable ? <span className=\"chip\">{availability.label}</span> : null}\n                        </span>\n                        <span className=\"muted mono text-xs\">\n                          {agent.adapterId}\n                          {unavailable ? ` · ${availability.detail}` : ''}\n                        </span>\n                      </label>\n                    );\n                  })}\n                </div>\n              </>\n            )}\n          </div>\n        </form>\n      </Modal>\n    </aside>\n  );\n}\n"
+        }
+      },
+      {
+        "id": "group-avail-guard-lead-notice-2",
+        "criterion": "A6",
+        "reason": "The pending-degradation latch is never cleared after the lead_unavailable fallback notice is emitted, so the same degradation notice is re-published on every subsequent speaker in the queue (mention/relay turns) instead of exactly once per user message, and it can print the notice for a speaker the routing decision did not name.",
+        "counterexample": "GroupService.postChannelMessage on a group whose first channel member (Lead) is disabled, content '@Bob @Carol 看一下' with Bob/Carol enabled+available → expected exactly one system notice '群聊 Lead「…」当前暂不可发言（已停用），本次由「Bob」发言。'; mutant emits that notice again before Carol's turn (two notices), violating the 'exactly one notice naming the member who actually starts speaking' rule.",
+        "edits": [
+          {
+            "op": "edit",
+            "path": "packages/daemon/src/group/group-service.ts",
+            "expectedHash": "3652ee48bb2484416a7e9904c0256bfe8447c37c9c224a7b997aa98964dce7ce",
+            "changes": [
+              {
+                "oldText": "      if (leadDegradationPending && leadUnavailable && originalLeadAgent !== null) {\n        leadDegradationPending = false;",
+                "newText": "      if (leadDegradationPending && leadUnavailable && originalLeadAgent !== null) {"
+              }
+            ]
+          }
+        ],
+        "files": {
+          "packages/daemon/src/group/group-service.ts": "import { randomUUID } from 'node:crypto';\nimport {\n  AddChannelMemberRequestSchema,\n  type AdapterId,\n  type Channel,\n  type ChannelMember,\n  CreateChannelRequestSchema,\n  DEFAULT_CHANNEL_ISOLATION_MODE,\n  EntityIdSchema,\n  GROUP_ROUTE_EVERYONE,\n  type GroupRoom,\n  type GroupRoutingReasonCode,\n  type GroupRoomDetailResponse,\n  ListChannelMessagesQuerySchema,\n  ListChannelsQuerySchema,\n  MAX_CHANNEL_MESSAGES_LIMIT,\n  type Message,\n  type MessageMetadata,\n  type PlannerChannel,\n  PostChannelMessageRequestSchema,\n  type PostChannelMessageResponse,\n  type ReasoningEffort,\n  type RemoveChannelMemberResponse,\n  type RosterAgent,\n  supportsPlannerMcp,\n  UpdateChannelMemberRequestSchema,\n  UpdateGroupRoomRequestSchema,\n  UpdatePlannerChannelRequestSchema,\n  type Workspace,\n} from '@agent-delegate/shared';\nimport type { EventBus } from '../bus/event-bus.js';\nimport type {\n  ChannelMembersRepository,\n  ChannelsRepository,\n  MessagesRepository,\n  RoomAgentSessionsRepository,\n} from '../db/repositories/channels.js';\nimport type { RosterAgentsRepository } from '../db/repositories/roster-agents.js';\nimport type { SkillsIndexRepository } from '../db/repositories/skills-index.js';\nimport type { WorkspacesRepository } from '../db/repositories/workspaces.js';\nimport { processLiveSecrets } from '../drivers/_shared/live-secret-registry.js';\nimport { truncateToolOutputForPreview } from '../planner/tool-output-normalizer.js';\nimport type { WorktreeManager } from '../planner/worktree-manager.js';\nimport {\n  DEFAULT_WORKTREE_MAX_SLOTS,\n  type WorktreeSnapshotService,\n} from '../planner/worktree-snapshot-service.js';\nimport { type DriverRunService, DriverRunServiceError } from '../server/driver-run-service.js';\nimport {\n  DaemonServiceError,\n  isSqliteForeignKeyError,\n  isSqliteUniqueError,\n} from '../services/service-errors.js';\nimport { maybeAutoGenerateChannelTitle } from '../services/auto-title.js';\nimport {\n  buildGroupSessionId,\n  type DeltaEnvelopeRunner,\n  type GroupParticipant,\n  parseAgentMentions,\n  parseEveryoneMention,\n  parseSkillMentions,\n} from './delta-envelope.js';\nimport type { GroupRouter } from './group-router.js';\n\nexport const MAX_GROUP_RELAY_HOPS = 3;\n\nexport interface GroupServiceOptions {\n  readonly withTransaction?: <T>(fn: () => T) => T;\n  readonly workspacesRepo: WorkspacesRepository;\n  readonly channelsRepo: ChannelsRepository;\n  readonly channelMembersRepo: ChannelMembersRepository;\n  readonly messagesRepo: MessagesRepository;\n  readonly roomAgentSessionsRepo: RoomAgentSessionsRepository;\n  readonly rosterAgentsRepo: RosterAgentsRepository;\n  readonly skillsIndexRepo?: SkillsIndexRepository;\n  readonly eventBus: EventBus;\n  readonly driverRunService: DriverRunService;\n  readonly envelopeRunner: DeltaEnvelopeRunner;\n  readonly router: GroupRouter;\n  readonly worktreeManager?: WorktreeManager;\n  readonly worktreeSnapshotService?: WorktreeSnapshotService;\n  readonly onEnsureDirectChannelWorktree?: (channel: PlannerChannel) => Promise<void>;\n  readonly isStoreOpen?: () => boolean;\n  readonly idGenerator?: () => string;\n  readonly now?: () => string;\n  readonly isPlannerCompatibleAdapter?: (adapterId: AdapterId) => boolean;\n  readonly onPlannerMessage?: (input: {\n    readonly channel: PlannerChannel;\n    readonly message: Message;\n    readonly triggerTurnLoop: boolean;\n    readonly roleId?: string | null;\n    readonly modelOverride?: string | null;\n    readonly effortOverride?: ReasoningEffort | null;\n    readonly immediate?: boolean;\n  }) => Promise<boolean> | boolean;\n  readonly onBeforeDeletePlannerChannel?: (channel: PlannerChannel) => Promise<void>;\n  readonly onBeforeDeleteChannel?: (channel: Channel) => Promise<void> | void;\n  readonly onChannelTurnIdle?: (channelId: string) => Promise<unknown> | void;\n  readonly resolveAgentAvailability?: (agent: RosterAgent) => {\n    readonly available: boolean;\n    readonly reason?: string;\n  };\n}\n\nexport interface PostChannelMessageInternalOptions {\n  readonly roleId?: string | null;\n  readonly modelOverride?: string | null;\n  readonly effortOverride?: ReasoningEffort | null;\n  readonly immediate?: boolean;\n  readonly metadata?: Partial<MessageMetadata>;\n}\n\nexport interface AbortChannelTurnResult {\n  readonly channel: GroupRoom;\n  readonly abortedRunIds: string[];\n}\n\ninterface ChannelLoopState {\n  generation: number;\n  runningPromise: Promise<void> | null;\n  abortController: AbortController | null;\n  activeRunId: string | null;\n}\n\ninterface TurnLoopTriggerContext {\n  readonly mentionedEveryone: boolean;\n  readonly mentionedAgentIds: readonly string[];\n  readonly mentionedSkillIds?: readonly string[];\n  readonly modelOverride?: string | null;\n  readonly effortOverride?: ReasoningEffort | null;\n}\n\nconst RECENT_ROUTING_MESSAGES_LIMIT = 30;\nconst LIST_TIMELINE_OUTPUT_PREVIEW_MAX_BYTES = 1_024;\n\nfunction trimMessageTimelineOutputForList(msg: Message): Message {\n  const timeline = msg.metadata.timeline;\n  if (timeline === undefined || timeline.length === 0) {\n    return msg;\n  }\n  let changed = false;\n  const secrets = processLiveSecrets.list();\n  const trimmedTimeline = timeline.map((item) => {\n    if (item.kind !== 'tool_call' || item.outputPreview === undefined) {\n      return item;\n    }\n    if (Buffer.byteLength(item.outputPreview, 'utf8') <= LIST_TIMELINE_OUTPUT_PREVIEW_MAX_BYTES) {\n      return item;\n    }\n    changed = true;\n    const res = truncateToolOutputForPreview(item.outputPreview, {\n      secrets,\n      maxBytes: LIST_TIMELINE_OUTPUT_PREVIEW_MAX_BYTES,\n    });\n    return {\n      ...item,\n      outputPreview: res.text,\n      outputTruncated: true,\n    };\n  });\n  if (!changed) {\n    return msg;\n  }\n  return {\n    ...msg,\n    metadata: {\n      ...msg.metadata,\n      timeline: trimmedTimeline,\n    },\n  };\n}\n\n/**\n * Coordinates Channel & Member CRUD, OpenMaus Group Chat routing (`@` direct mentions,\n * `@所有人`/`@everyone` broadcast, `Auto` single-turn router with deterministic Lead fallback,\n * `defaultResponderMode: 'member'`, and finite 3-hop `@mention` teammate relay), and clean\n * shutdown draining.\n */\nexport class GroupService {\n  private readonly withTransaction: <T>(fn: () => T) => T;\n  private readonly workspacesRepo: WorkspacesRepository;\n  private readonly channelsRepo: ChannelsRepository;\n  private readonly channelMembersRepo: ChannelMembersRepository;\n  private readonly messagesRepo: MessagesRepository;\n  private readonly roomAgentSessionsRepo: RoomAgentSessionsRepository;\n  private readonly rosterAgentsRepo: RosterAgentsRepository;\n  private readonly skillsIndexRepo: SkillsIndexRepository | undefined;\n  private readonly eventBus: EventBus;\n  private readonly driverRunService: DriverRunService;\n  private readonly envelopeRunner: DeltaEnvelopeRunner;\n  private readonly router: GroupRouter;\n  private readonly worktreeManager: WorktreeManager | undefined;\n  private readonly worktreeSnapshotService: WorktreeSnapshotService | undefined;\n  private readonly onEnsureDirectChannelWorktree:\n    | ((channel: PlannerChannel) => Promise<void>)\n    | undefined;\n  private readonly isStoreOpen: () => boolean;\n  private readonly idGenerator: () => string;\n  private readonly now: () => string;\n  private readonly onPlannerMessage: GroupServiceOptions['onPlannerMessage'];\n  private readonly onBeforeDeletePlannerChannel: GroupServiceOptions['onBeforeDeletePlannerChannel'];\n  private readonly onBeforeDeleteChannel: GroupServiceOptions['onBeforeDeleteChannel'];\n  private readonly onChannelTurnIdle: GroupServiceOptions['onChannelTurnIdle'];\n  private readonly resolveAgentAvailability: GroupServiceOptions['resolveAgentAvailability'];\n\n  private readonly channelLoops = new Map<string, ChannelLoopState>();\n  private disposed = false;\n\n  constructor(options: GroupServiceOptions) {\n    this.withTransaction = options.withTransaction ?? ((fn) => fn());\n    this.workspacesRepo = options.workspacesRepo;\n    this.channelsRepo = options.channelsRepo;\n    this.channelMembersRepo = options.channelMembersRepo;\n    this.messagesRepo = options.messagesRepo;\n    this.roomAgentSessionsRepo = options.roomAgentSessionsRepo;\n    this.rosterAgentsRepo = options.rosterAgentsRepo;\n    this.skillsIndexRepo = options.skillsIndexRepo;\n    this.eventBus = options.eventBus;\n    this.driverRunService = options.driverRunService;\n    this.envelopeRunner = options.envelopeRunner;\n    this.router = options.router;\n    this.worktreeManager = options.worktreeManager;\n    this.worktreeSnapshotService = options.worktreeSnapshotService;\n    this.onEnsureDirectChannelWorktree = options.onEnsureDirectChannelWorktree;\n    this.isStoreOpen = options.isStoreOpen ?? (() => true);\n    this.idGenerator = options.idGenerator ?? (() => `ch_${randomUUID()}`);\n    this.now = options.now ?? (() => new Date().toISOString());\n    // Kept accepted on options for caller compatibility; unused since non-MCP direct execution.\n    void (options.isPlannerCompatibleAdapter ?? supportsPlannerMcp);\n    this.onPlannerMessage = options.onPlannerMessage;\n    this.onBeforeDeletePlannerChannel = options.onBeforeDeletePlannerChannel;\n    this.onBeforeDeleteChannel = options.onBeforeDeleteChannel;\n    this.onChannelTurnIdle = options.onChannelTurnIdle;\n    this.resolveAgentAvailability = options.resolveAgentAvailability;\n  }\n\n  private parseEntityId(rawId: string, label: string): string {\n    const parsed = EntityIdSchema.safeParse(rawId);\n    if (!parsed.success) {\n      throw new DaemonServiceError(400, 'INVALID_ID', `Invalid ${label} id \"${String(rawId)}\".`, {\n        details: parsed.error.issues,\n      });\n    }\n    return parsed.data;\n  }\n\n  private requireWorkspace(workspaceId: string): Workspace {\n    const validId = this.parseEntityId(workspaceId, 'workspace');\n    const ws = this.workspacesRepo.findById(validId);\n    if (ws === null) {\n      throw new DaemonServiceError(404, 'WORKSPACE_NOT_FOUND', `Workspace \"${validId}\" not found.`);\n    }\n    return ws;\n  }\n\n  private requireChannel(channelId: string): Channel {\n    const validId = this.parseEntityId(channelId, 'channel');\n    const channel = this.channelsRepo.findById(validId);\n    if (channel === null) {\n      throw new DaemonServiceError(404, 'CHANNEL_NOT_FOUND', `Channel \"${validId}\" not found.`);\n    }\n    return channel;\n  }\n\n  private requireGroupRoom(channelId: string): GroupRoom {\n    const channel = this.requireChannel(channelId);\n    if (channel.type !== 'group') {\n      throw new DaemonServiceError(\n        400,\n        'INVALID_CHANNEL_TYPE',\n        `Channel \"${channel.id}\" is type \"${channel.type}\"; expected \"group\".`,\n      );\n    }\n    return channel;\n  }\n\n  private requireEnabledRosterAgent(rosterAgentId: string): RosterAgent {\n    const validId = this.parseEntityId(rosterAgentId, 'roster agent');\n    const agent = this.rosterAgentsRepo.findById(validId);\n    if (agent === null) {\n      throw new DaemonServiceError(\n        404,\n        'ROSTER_AGENT_NOT_FOUND',\n        `RosterAgent \"${validId}\" not found.`,\n      );\n    }\n    if (!agent.enabled) {\n      throw new DaemonServiceError(\n        400,\n        'ROSTER_AGENT_DISABLED',\n        `RosterAgent \"${agent.id}\" is disabled.`,\n      );\n    }\n    return agent;\n  }\n\n  private loadEnabledParticipants(channelId: string): GroupParticipant[] {\n    const rows = this.channelMembersRepo.listByChannel(channelId);\n    const participants: GroupParticipant[] = [];\n    for (const row of rows) {\n      const agent = this.rosterAgentsRepo.findById(row.rosterAgentId);\n      if (agent !== null && agent.enabled) {\n        participants.push({\n          agent,\n          roleInRoom: row.roleInRoom,\n        });\n      }\n    }\n    return participants;\n  }\n\n  private resolveMemberAvailability(agent: RosterAgent): {\n    readonly available: boolean;\n    readonly reason: string | null;\n  } {\n    if (!agent.enabled) {\n      return { available: false, reason: 'disabled' };\n    }\n    const resolved = this.resolveAgentAvailability?.(agent);\n    if (resolved !== undefined && !resolved.available) {\n      return { available: false, reason: resolved.reason ?? 'unavailable' };\n    }\n    return { available: true, reason: null };\n  }\n\n  private availabilityReasonText(reason: string | null): string {\n    switch (reason) {\n      case 'disabled':\n        return '已停用';\n      case 'not_installed':\n        return '未安装';\n      case 'unauthenticated':\n        return '未登录';\n      case 'auth_unknown':\n        return '登录状态待验证';\n      case 'quota_blocked':\n        return '额度耗尽';\n      case 'probe_error':\n        return '引擎探测失败';\n      case 'missing':\n        return '角色不存在';\n      default:\n        return reason ?? '当前暂不可发言';\n    }\n  }\n\n  private loadChannelMemberEntries(channelId: string): Array<{\n    readonly agent: RosterAgent | null;\n    readonly roleInRoom: string | null;\n  }> {\n    return this.channelMembersRepo.listByChannel(channelId).map((row) => ({\n      agent: this.rosterAgentsRepo.findById(row.rosterAgentId),\n      roleInRoom: row.roleInRoom,\n    }));\n  }\n\n  private publishSystemNotice(room: GroupRoom, content: string): void {\n    try {\n      const notice = this.messagesRepo.create({\n        channelId: room.id,\n        senderType: 'system',\n        senderAgentId: null,\n        content,\n        metadata: {},\n        createdAt: this.now(),\n      });\n      this.safePublish({\n        event_type: 'message.created',\n        workspace_id: room.workspaceId,\n        channel_id: room.id,\n        created_at: notice.createdAt,\n        payload: { message: notice },\n      });\n    } catch {\n      // Best-effort governance notice persistence.\n    }\n  }\n\n  private maybeAutoTitleGroupChannel(channelId: string): void {\n    try {\n      maybeAutoGenerateChannelTitle({\n        channelsRepo: this.channelsRepo,\n        messagesRepo: this.messagesRepo,\n        channelId,\n        now: this.now,\n        publish: (channel) => {\n          this.safePublish({\n            event_type: 'channel.updated',\n            workspace_id: channel.workspaceId,\n            channel_id: channel.id,\n            created_at: channel.updatedAt,\n            payload: { channel },\n          });\n        },\n      });\n    } catch {\n      // Auto-title is best-effort and must never fail a completed turn.\n    }\n  }\n\n  private buildAgentNamesMap(participants: readonly GroupParticipant[]): Map<string, string> {\n    const map = new Map<string, string>();\n    for (const agent of this.rosterAgentsRepo.list()) {\n      map.set(agent.id, agent.displayName);\n    }\n    for (const p of participants) {\n      map.set(p.agent.id, p.agent.displayName);\n    }\n    return map;\n  }\n\n  private getOrCreateLoopState(channelId: string): ChannelLoopState {\n    let state = this.channelLoops.get(channelId);\n    if (state === undefined) {\n      state = {\n        generation: 0,\n        runningPromise: null,\n        abortController: null,\n        activeRunId: null,\n      };\n      this.channelLoops.set(channelId, state);\n    }\n    return state;\n  }\n\n  private safePublish(input: Parameters<EventBus['publish']>[0]): void {\n    if (this.disposed || !this.isStoreOpen()) {\n      return;\n    }\n    try {\n      this.eventBus.publish(input);\n    } catch {\n      // EventBus/SQLite store may close concurrently during shutdown.\n    }\n  }\n\n  listChannels(workspaceId: string, rawQuery?: unknown): Channel[] {\n    const ws = this.requireWorkspace(workspaceId);\n    if (rawQuery === undefined) {\n      return this.channelsRepo.listByWorkspace(ws.id);\n    }\n    const parsed = ListChannelsQuerySchema.safeParse(rawQuery);\n    if (!parsed.success) {\n      throw new DaemonServiceError(400, 'INVALID_QUERY', 'Invalid list channels query.', {\n        details: parsed.error.issues,\n      });\n    }\n    return this.channelsRepo.listByWorkspace(ws.id, parsed.data.type);\n  }\n\n  getChannelDetail(channelId: string): GroupRoomDetailResponse {\n    const channel = this.requireChannel(channelId);\n    if (channel.type === 'planner') {\n      return { channel, members: [], sessions: [] };\n    }\n    const members = this.channelMembersRepo.listByChannel(channel.id);\n    const sessions = this.roomAgentSessionsRepo.listByChannel(channel.id);\n    return { channel, members, sessions };\n  }\n\n  createChannel(workspaceId: string, rawInput: unknown): Channel {\n    const ws = this.requireWorkspace(workspaceId);\n    const parsed = CreateChannelRequestSchema.safeParse(rawInput);\n    if (!parsed.success) {\n      throw new DaemonServiceError(400, 'INVALID_BODY', 'Invalid create channel request.', {\n        details: parsed.error.issues,\n      });\n    }\n\n    const input = parsed.data;\n    const now = this.now();\n    const id = EntityIdSchema.parse(this.idGenerator());\n\n    if (input.type === 'planner') {\n      if (input.plannerAgentId !== undefined && input.plannerAgentId !== null) {\n        this.requireEnabledRosterAgent(input.plannerAgentId);\n      }\n      if (input.defaultRoleId !== undefined && input.defaultRoleId !== null) {\n        this.requireEnabledRosterAgent(input.defaultRoleId);\n      }\n      const channel = this.channelsRepo.create({\n        id,\n        workspaceId: ws.id,\n        type: 'planner',\n        title: input.title,\n        plannerAgentId: input.plannerAgentId ?? null,\n        activePlanId: null,\n        ...(input.pinned !== undefined ? { pinned: input.pinned } : {}),\n        isolationMode: input.isolationMode ?? DEFAULT_CHANNEL_ISOLATION_MODE,\n        ...(input.defaultRoleId !== undefined ? { defaultRoleId: input.defaultRoleId } : {}),\n        ...(input.sessionAdapterOverride !== undefined\n          ? { sessionAdapterOverride: input.sessionAdapterOverride }\n          : {}),\n        ...(input.sessionModelOverride !== undefined\n          ? { sessionModelOverride: input.sessionModelOverride }\n          : {}),\n        ...(input.sessionEffortOverride !== undefined\n          ? { sessionEffortOverride: input.sessionEffortOverride }\n          : {}),\n        ...(input.autoApprovePlans !== undefined ? { autoApprovePlans: input.autoApprovePlans } : {}),\n        createdAt: now,\n        updatedAt: now,\n      }) as PlannerChannel;\n\n      this.safePublish({\n        event_type: 'channel.created',\n        workspace_id: channel.workspaceId,\n        channel_id: channel.id,\n        created_at: channel.createdAt,\n        payload: { channel },\n      });\n      return channel;\n    }\n\n    if (input.defaultRoleId !== undefined && input.defaultRoleId !== null) {\n      this.requireEnabledRosterAgent(input.defaultRoleId);\n    }\n\n    const initialMembers = input.members ?? [];\n    const seenAgentIds = new Set<string>();\n    const validatedMembers: Array<{\n      readonly rosterAgentId: string;\n      readonly roleInRoom: string | null;\n    }> = [];\n    for (const memberInput of initialMembers) {\n      const agent = this.requireEnabledRosterAgent(memberInput.rosterAgentId);\n      if (seenAgentIds.has(agent.id)) {\n        throw new DaemonServiceError(\n          409,\n          'MEMBER_ALREADY_EXISTS',\n          `RosterAgent \"${agent.id}\" is duplicated in initial members.`,\n        );\n      }\n      seenAgentIds.add(agent.id);\n      validatedMembers.push({\n        rosterAgentId: agent.id,\n        roleInRoom: memberInput.roleInRoom ?? null,\n      });\n    }\n\n    const defaultResponderMode = input.defaultResponderMode ?? 'auto';\n    const defaultResponderMemberId =\n      defaultResponderMode === 'member' ? (input.defaultResponderMemberId ?? null) : null;\n\n    if (defaultResponderMode === 'member') {\n      if (defaultResponderMemberId === null) {\n        throw new DaemonServiceError(\n          400,\n          'INVALID_BODY',\n          'defaultResponderMemberId is required when defaultResponderMode is \"member\".',\n        );\n      }\n      if (!seenAgentIds.has(defaultResponderMemberId)) {\n        throw new DaemonServiceError(\n          400,\n          'INVALID_DEFAULT_RESPONDER',\n          `defaultResponderMemberId \"${defaultResponderMemberId}\" must be a member of the group.`,\n        );\n      }\n    }\n\n    const parsedBaseMs = Date.parse(now);\n    const baseMs = Number.isFinite(parsedBaseMs) ? parsedBaseMs : Date.now();\n\n    const { channel, createdMembers } = this.withTransaction(() => {\n      const createdChannel = this.channelsRepo.create({\n        id,\n        workspaceId: ws.id,\n        type: 'group',\n        title: input.title,\n        defaultResponderMode,\n        defaultResponderMemberId,\n        // M5 ④（07 §7）：可选；不传则沿用 DB 默认 consensus。\n        ...(input.roomMode !== undefined ? { roomMode: input.roomMode } : {}),\n        ...(input.pinned !== undefined ? { pinned: input.pinned } : {}),\n        isolationMode: input.isolationMode ?? DEFAULT_CHANNEL_ISOLATION_MODE,\n        ...(input.defaultRoleId !== undefined ? { defaultRoleId: input.defaultRoleId } : {}),\n        ...(input.sessionAdapterOverride !== undefined\n          ? { sessionAdapterOverride: input.sessionAdapterOverride }\n          : {}),\n        ...(input.sessionModelOverride !== undefined\n          ? { sessionModelOverride: input.sessionModelOverride }\n          : {}),\n        ...(input.sessionEffortOverride !== undefined\n          ? { sessionEffortOverride: input.sessionEffortOverride }\n          : {}),\n        ...(input.autoApprovePlans !== undefined ? { autoApprovePlans: input.autoApprovePlans } : {}),\n        createdAt: now,\n        updatedAt: now,\n      }) as GroupRoom;\n\n      const addedMembers: ChannelMember[] = [];\n      for (let idx = 0; idx < validatedMembers.length; idx += 1) {\n        const m = validatedMembers[idx]!;\n        addedMembers.push(\n          this.channelMembersRepo.add({\n            channelId: createdChannel.id,\n            rosterAgentId: m.rosterAgentId,\n            roleInRoom: m.roleInRoom,\n            // Strictly increasing addedAt preserves deterministic Lead order (`members[0]`).\n            addedAt: new Date(baseMs + idx).toISOString(),\n          }),\n        );\n      }\n      return { channel: createdChannel, createdMembers: addedMembers };\n    });\n\n    this.safePublish({\n      event_type: 'channel.created',\n      workspace_id: channel.workspaceId,\n      channel_id: channel.id,\n      created_at: channel.createdAt,\n      payload: { channel },\n    });\n\n    for (const member of createdMembers) {\n      this.safePublish({\n        event_type: 'channel.member_added',\n        workspace_id: channel.workspaceId,\n        channel_id: channel.id,\n        created_at: member.addedAt,\n        payload: { member },\n      });\n    }\n\n    return channel;\n  }\n\n  async ensureDirectChannelWorktreeForChannel(channel: Channel): Promise<void> {\n    if (channel.type !== 'planner' || channel.isolationMode !== 'worktree') {\n      return;\n    }\n    const ws = this.workspacesRepo.findById(channel.workspaceId);\n    if (ws === null || ws.kind !== 'git' || ws.repoPath === null) {\n      return;\n    }\n    if (this.onEnsureDirectChannelWorktree !== undefined) {\n      await this.onEnsureDirectChannelWorktree(channel);\n      return;\n    }\n    if (this.worktreeManager === undefined) {\n      return;\n    }\n    const wt = await this.worktreeManager.ensureDirectChannelWorktree({\n      workspaceId: ws.id,\n      workspace: ws,\n      channelId: channel.id,\n      worktreeInclude: ws.worktreeInclude,\n    });\n    if (this.worktreeSnapshotService !== undefined) {\n      const snap = this.worktreeSnapshotService.registerOrTouchWorktreeSnapshot({\n        workspaceId: ws.id,\n        channelId: channel.id,\n        worktreePath: wt.worktreePath,\n        baseCommit: wt.baseCommit,\n        headCommit: wt.baseCommit,\n        branchName: `refs/delegate/channels/${channel.id}`,\n        state: 'active',\n      });\n      if (wt.created) {\n        await this.worktreeSnapshotService.enforceRollingRetentionLimit(\n          ws.id,\n          DEFAULT_WORKTREE_MAX_SLOTS,\n          {\n            repoPath: ws.repoPath,\n            protectedSnapshotIds: new Set([snap.id]),\n          },\n        );\n      }\n    }\n  }\n\n  updateGroupRoom(channelId: string, rawPatch: unknown): GroupRoom {\n    const existing = this.requireGroupRoom(channelId);\n    const parsed = UpdateGroupRoomRequestSchema.safeParse(rawPatch);\n    if (!parsed.success) {\n      throw new DaemonServiceError(400, 'INVALID_BODY', 'Invalid update group room request.', {\n        details: parsed.error.issues,\n      });\n    }\n\n    const patch = parsed.data;\n    if (patch.defaultRoleId !== undefined && patch.defaultRoleId !== null) {\n      this.requireEnabledRosterAgent(patch.defaultRoleId);\n    }\n\n    const nextMode = patch.defaultResponderMode ?? existing.defaultResponderMode;\n    let nextMemberId =\n      patch.defaultResponderMemberId !== undefined\n        ? patch.defaultResponderMemberId\n        : existing.defaultResponderMemberId;\n\n    if (nextMode === 'auto' && patch.defaultResponderMode === 'auto' && patch.defaultResponderMemberId === undefined) {\n      nextMemberId = null;\n    }\n    if (nextMode === 'member') {\n      if (nextMemberId === null) {\n        throw new DaemonServiceError(\n          400,\n          'INVALID_BODY',\n          'defaultResponderMemberId is required when defaultResponderMode is \"member\".',\n        );\n      }\n      const participants = this.loadEnabledParticipants(existing.id);\n      if (!participants.some((p) => p.agent.id === nextMemberId)) {\n        throw new DaemonServiceError(\n          400,\n          'INVALID_DEFAULT_RESPONDER',\n          `defaultResponderMemberId \"${nextMemberId}\" is not an enabled member of group \"${existing.id}\".`,\n        );\n      }\n    } else if (nextMode === 'auto') {\n      nextMemberId = null;\n    }\n\n    const updatedAt = this.now();\n    const updated = this.channelsRepo.update(existing.id, {\n      ...(patch.title !== undefined ? { title: patch.title } : {}),\n      ...(patch.roomMode !== undefined ? { roomMode: patch.roomMode } : {}),\n      defaultResponderMode: nextMode,\n      defaultResponderMemberId: nextMemberId,\n      ...(patch.pinned !== undefined ? { pinned: patch.pinned } : {}),\n      ...(patch.isolationMode !== undefined ? { isolationMode: patch.isolationMode } : {}),\n      ...(patch.defaultRoleId !== undefined ? { defaultRoleId: patch.defaultRoleId } : {}),\n      ...(patch.sessionAdapterOverride !== undefined\n        ? { sessionAdapterOverride: patch.sessionAdapterOverride }\n        : {}),\n      ...(patch.sessionModelOverride !== undefined\n        ? { sessionModelOverride: patch.sessionModelOverride }\n        : {}),\n      ...(patch.sessionEffortOverride !== undefined\n        ? { sessionEffortOverride: patch.sessionEffortOverride }\n        : {}),\n      ...(patch.autoApprovePlans !== undefined ? { autoApprovePlans: patch.autoApprovePlans } : {}),\n      updatedAt,\n    }) as GroupRoom | null;\n\n    if (updated === null) {\n      throw new DaemonServiceError(404, 'CHANNEL_NOT_FOUND', `Channel \"${existing.id}\" not found.`);\n    }\n\n    this.safePublish({\n      event_type: 'channel.updated',\n      workspace_id: updated.workspaceId,\n      channel_id: updated.id,\n      created_at: updated.updatedAt,\n      payload: { channel: updated },\n    });\n\n    return updated;\n  }\n\n  updateChannel(channelId: string, rawPatch: unknown): Channel {\n    const existing = this.requireChannel(channelId);\n    if (existing.type === 'group') {\n      return this.updateGroupRoom(channelId, rawPatch);\n    }\n\n    if (typeof rawPatch === 'object' && rawPatch !== null && !Array.isArray(rawPatch)) {\n      const record = rawPatch as Record<string, unknown>;\n      for (const groupOnlyKey of ['defaultResponderMode', 'defaultResponderMemberId']) {\n        if (record[groupOnlyKey] !== undefined) {\n          throw new DaemonServiceError(\n            400,\n            'INVALID_CHANNEL_TYPE',\n            `Channel \"${existing.id}\" is a direct channel; field \"${groupOnlyKey}\" is only valid for group chats.`,\n          );\n        }\n      }\n    }\n\n    const parsed = UpdatePlannerChannelRequestSchema.safeParse(rawPatch);\n    if (!parsed.success) {\n      throw new DaemonServiceError(400, 'INVALID_BODY', 'Invalid update planner channel request.', {\n        details: parsed.error.issues,\n      });\n    }\n\n    const patch = parsed.data;\n    if (patch.plannerAgentId !== undefined && patch.plannerAgentId !== null) {\n      this.requireEnabledRosterAgent(patch.plannerAgentId);\n    }\n    if (patch.defaultRoleId !== undefined && patch.defaultRoleId !== null) {\n      this.requireEnabledRosterAgent(patch.defaultRoleId);\n    }\n\n    const updatedAt = this.now();\n    const updated = this.channelsRepo.update(existing.id, {\n      ...(patch.title !== undefined ? { title: patch.title } : {}),\n      ...(patch.plannerAgentId !== undefined ? { plannerAgentId: patch.plannerAgentId } : {}),\n      ...(patch.pinned !== undefined ? { pinned: patch.pinned } : {}),\n      ...(patch.isolationMode !== undefined ? { isolationMode: patch.isolationMode } : {}),\n      ...(patch.defaultRoleId !== undefined ? { defaultRoleId: patch.defaultRoleId } : {}),\n      ...(patch.sessionAdapterOverride !== undefined\n        ? { sessionAdapterOverride: patch.sessionAdapterOverride }\n        : {}),\n      ...(patch.sessionModelOverride !== undefined\n        ? { sessionModelOverride: patch.sessionModelOverride }\n        : {}),\n      ...(patch.sessionEffortOverride !== undefined\n        ? { sessionEffortOverride: patch.sessionEffortOverride }\n        : {}),\n      ...(patch.autoApprovePlans !== undefined ? { autoApprovePlans: patch.autoApprovePlans } : {}),\n      updatedAt,\n    }) as PlannerChannel | null;\n\n    if (updated === null) {\n      throw new DaemonServiceError(404, 'CHANNEL_NOT_FOUND', `Channel \"${existing.id}\" not found.`);\n    }\n\n    this.safePublish({\n      event_type: 'channel.updated',\n      workspace_id: updated.workspaceId,\n      channel_id: updated.id,\n      created_at: updated.updatedAt,\n      payload: { channel: updated },\n    });\n\n    return updated;\n  }\n\n  async abortAndDisposeChannel(channelId: string): Promise<void> {\n    const loopState = this.channelLoops.get(channelId);\n    if (loopState !== undefined) {\n      loopState.generation += 1;\n      const activeAbort = loopState.abortController;\n      const activeRunId = loopState.activeRunId;\n      const runningPromise = loopState.runningPromise;\n      const abortPromise =\n        activeRunId !== null ? this.driverRunService.abort(activeRunId).catch(() => {}) : null;\n      activeAbort?.abort();\n      if (abortPromise !== null) {\n        await abortPromise;\n      }\n      if (runningPromise !== null) {\n        await runningPromise.catch(() => {});\n      }\n    }\n\n    const agentIdsToDispose = new Set<string>();\n    for (const session of this.roomAgentSessionsRepo.listByChannel(channelId)) {\n      agentIdsToDispose.add(session.rosterAgentId);\n    }\n    for (const member of this.channelMembersRepo.listByChannel(channelId)) {\n      agentIdsToDispose.add(member.rosterAgentId);\n    }\n    for (const agentId of agentIdsToDispose) {\n      const grpSessId = buildGroupSessionId(channelId, agentId);\n      await this.driverRunService.disposeSession(grpSessId);\n    }\n    await this.router.disposeRoom(channelId);\n\n    this.channelLoops.delete(channelId);\n  }\n\n  async deleteChannel(channelId: string): Promise<{ id: string; deleted: true }> {\n    const channel = this.requireChannel(channelId);\n    const loopState = this.channelLoops.get(channel.id);\n    if (loopState !== undefined) {\n      loopState.generation += 1;\n      loopState.abortController?.abort();\n      if (loopState.activeRunId !== null) {\n        await this.driverRunService.abort(loopState.activeRunId).catch(() => {});\n      }\n      if (loopState.runningPromise !== null) {\n        await loopState.runningPromise.catch(() => {});\n      }\n    }\n\n    const agentIdsToDispose = new Set<string>();\n    for (const session of this.roomAgentSessionsRepo.listByChannel(channel.id)) {\n      agentIdsToDispose.add(session.rosterAgentId);\n    }\n    for (const member of this.channelMembersRepo.listByChannel(channel.id)) {\n      agentIdsToDispose.add(member.rosterAgentId);\n    }\n\n    if (this.onBeforeDeleteChannel !== undefined) {\n      await this.onBeforeDeleteChannel(channel);\n    }\n    if (channel.type === 'planner' && this.onBeforeDeletePlannerChannel !== undefined) {\n      await this.onBeforeDeletePlannerChannel(channel);\n    }\n    if (this.worktreeManager !== undefined) {\n      const ws = this.workspacesRepo.findById(channel.workspaceId);\n      const directRes = await this.worktreeManager\n        .removeDirectChannelWorktree({\n          workspaceId: channel.workspaceId,\n          channelId: channel.id,\n          workspace: ws,\n        })\n        .catch(() => ({ cleanedWorktreePaths: [] as string[] }));\n      if (this.worktreeSnapshotService !== undefined) {\n        for (const cleanedPath of directRes.cleanedWorktreePaths) {\n          this.worktreeSnapshotService.markWorktreeStateByPath(\n            channel.workspaceId,\n            cleanedPath,\n            'abandoned',\n          );\n        }\n        try {\n          const listed = await this.worktreeSnapshotService.listWorkspaceWorktrees(channel.workspaceId);\n          for (const snap of listed.snapshots) {\n            if (snap.channelId === channel.id && snap.state === 'active') {\n              this.worktreeSnapshotService.markWorktreeStateByPath(\n                channel.workspaceId,\n                snap.worktreePath,\n                'abandoned',\n              );\n            }\n          }\n        } catch {\n          // Best-effort snapshot cleanup.\n        }\n      }\n    }\n\n    let deleted: boolean;\n    try {\n      deleted = this.channelsRepo.delete(channel.id);\n    } catch (err) {\n      if (isSqliteForeignKeyError(err)) {\n        throw new DaemonServiceError(\n          409,\n          'CHANNEL_IN_USE',\n          `Channel \"${channel.id}\" is still referenced by execution plans.`,\n          { cause: err },\n        );\n      }\n      throw err;\n    }\n\n    if (!deleted) {\n      throw new DaemonServiceError(404, 'CHANNEL_NOT_FOUND', `Channel \"${channel.id}\" not found.`);\n    }\n\n    for (const agentId of agentIdsToDispose) {\n      const grpSessId = buildGroupSessionId(channel.id, agentId);\n      await this.driverRunService.disposeSession(grpSessId);\n    }\n    await this.router.disposeRoom(channel.id);\n\n    this.channelLoops.delete(channel.id);\n\n    this.safePublish({\n      event_type: 'channel.deleted',\n      workspace_id: channel.workspaceId,\n      channel_id: channel.id,\n      created_at: this.now(),\n      payload: { channelId: channel.id, workspaceId: channel.workspaceId },\n    });\n\n    return { id: channel.id, deleted: true };\n  }\n\n  listMembers(channelId: string): ChannelMember[] {\n    const channel = this.requireChannel(channelId);\n    return this.channelMembersRepo.listByChannel(channel.id);\n  }\n\n  addMember(channelId: string, rawInput: unknown): ChannelMember {\n    const room = this.requireGroupRoom(channelId);\n    const parsed = AddChannelMemberRequestSchema.safeParse(rawInput);\n    if (!parsed.success) {\n      throw new DaemonServiceError(400, 'INVALID_BODY', 'Invalid add channel member request.', {\n        details: parsed.error.issues,\n      });\n    }\n\n    const agent = this.requireEnabledRosterAgent(parsed.data.rosterAgentId);\n    if (this.channelMembersRepo.find(room.id, agent.id) !== null) {\n      throw new DaemonServiceError(\n        409,\n        'MEMBER_ALREADY_EXISTS',\n        `RosterAgent \"${agent.id}\" is already a member of channel \"${room.id}\".`,\n      );\n    }\n\n    const existingMembers = this.channelMembersRepo.listByChannel(room.id);\n    const nowIso = this.now();\n    const nowMs = Number.isFinite(Date.parse(nowIso)) ? Date.parse(nowIso) : Date.now();\n    let maxExistingMs = 0;\n    for (const existing of existingMembers) {\n      const ms = Date.parse(existing.addedAt);\n      if (Number.isFinite(ms) && ms > maxExistingMs) {\n        maxExistingMs = ms;\n      }\n    }\n    const addedAt = new Date(Math.max(nowMs, maxExistingMs + 1)).toISOString();\n\n    let member: ChannelMember;\n    try {\n      member = this.channelMembersRepo.add({\n        channelId: room.id,\n        rosterAgentId: agent.id,\n        roleInRoom: parsed.data.roleInRoom ?? null,\n        addedAt,\n      });\n    } catch (err) {\n      if (isSqliteUniqueError(err)) {\n        throw new DaemonServiceError(\n          409,\n          'MEMBER_ALREADY_EXISTS',\n          `RosterAgent \"${agent.id}\" is already a member of channel \"${room.id}\".`,\n          { cause: err },\n        );\n      }\n      throw err;\n    }\n\n    this.safePublish({\n      event_type: 'channel.member_added',\n      workspace_id: room.workspaceId,\n      channel_id: room.id,\n      created_at: member.addedAt,\n      payload: { member },\n    });\n\n    return member;\n  }\n\n  updateMember(channelId: string, agentId: string, rawPatch: unknown): ChannelMember {\n    const room = this.requireGroupRoom(channelId);\n    const validAgentId = this.parseEntityId(agentId, 'roster agent');\n    const parsed = UpdateChannelMemberRequestSchema.safeParse(rawPatch);\n    if (!parsed.success) {\n      throw new DaemonServiceError(400, 'INVALID_BODY', 'Invalid update channel member request.', {\n        details: parsed.error.issues,\n      });\n    }\n\n    const updated = this.channelMembersRepo.updateRole(\n      room.id,\n      validAgentId,\n      parsed.data.roleInRoom,\n    );\n    if (updated === null) {\n      throw new DaemonServiceError(\n        404,\n        'MEMBER_NOT_FOUND',\n        `Member \"${validAgentId}\" not found in channel \"${room.id}\".`,\n      );\n    }\n\n    this.safePublish({\n      event_type: 'channel.member_updated',\n      workspace_id: room.workspaceId,\n      channel_id: room.id,\n      created_at: this.now(),\n      payload: { member: updated },\n    });\n\n    return updated;\n  }\n\n  async removeMember(channelId: string, agentId: string): Promise<RemoveChannelMemberResponse> {\n    const room = this.requireGroupRoom(channelId);\n    const validAgentId = this.parseEntityId(agentId, 'roster agent');\n\n    const removed = this.channelMembersRepo.remove(room.id, validAgentId);\n    if (!removed) {\n      throw new DaemonServiceError(\n        404,\n        'MEMBER_NOT_FOUND',\n        `Member \"${validAgentId}\" not found in channel \"${room.id}\".`,\n      );\n    }\n\n    this.roomAgentSessionsRepo.delete(room.id, validAgentId);\n    const grpSessId = buildGroupSessionId(room.id, validAgentId);\n    await this.driverRunService.disposeSession(grpSessId);\n\n    if (room.defaultResponderMemberId === validAgentId) {\n      const resetRoom = this.channelsRepo.update(room.id, {\n        defaultResponderMode: 'auto',\n        defaultResponderMemberId: null,\n        updatedAt: this.now(),\n      });\n      if (resetRoom !== null) {\n        this.safePublish({\n          event_type: 'channel.updated',\n          workspace_id: resetRoom.workspaceId,\n          channel_id: resetRoom.id,\n          created_at: resetRoom.updatedAt,\n          payload: { channel: resetRoom },\n        });\n      }\n    }\n\n    this.safePublish({\n      event_type: 'channel.member_removed',\n      workspace_id: room.workspaceId,\n      channel_id: room.id,\n      created_at: this.now(),\n      payload: { channelId: room.id, rosterAgentId: validAgentId },\n    });\n\n    return { channelId: room.id, rosterAgentId: validAgentId, removed: true };\n  }\n\n  listMessages(channelId: string, rawQuery?: unknown): Message[] {\n    const channel = this.requireChannel(channelId);\n    let includeTimelineOutput = false;\n    let messages: Message[];\n    if (rawQuery === undefined) {\n      messages = this.messagesRepo.listByChannel(channel.id);\n    } else {\n      const parsed = ListChannelMessagesQuerySchema.safeParse(rawQuery);\n      if (!parsed.success) {\n        throw new DaemonServiceError(400, 'INVALID_QUERY', 'Invalid list channel messages query.', {\n          details: parsed.error.issues,\n        });\n      }\n      includeTimelineOutput = parsed.data.includeTimelineOutput === true;\n      if (parsed.data.afterId !== undefined) {\n        messages = this.messagesRepo.listAfterId(\n          channel.id,\n          parsed.data.afterId,\n          parsed.data.limit ?? MAX_CHANNEL_MESSAGES_LIMIT,\n        );\n      } else if (parsed.data.limit !== undefined) {\n        messages = this.messagesRepo.listRecent(channel.id, parsed.data.limit);\n      } else {\n        messages = this.messagesRepo.listByChannel(channel.id);\n      }\n    }\n    if (includeTimelineOutput) {\n      return messages;\n    }\n    return messages.map(trimMessageTimelineOutputForList);\n  }\n\n  async postMessage(\n    channelId: string,\n    rawInput: unknown,\n    internalOpts?: PostChannelMessageInternalOptions,\n  ): Promise<PostChannelMessageResponse> {\n    const channel = this.requireChannel(channelId);\n    const parsed = PostChannelMessageRequestSchema.safeParse(rawInput);\n    if (!parsed.success) {\n      throw new DaemonServiceError(400, 'INVALID_BODY', 'Invalid post message request.', {\n        details: parsed.error.issues,\n      });\n    }\n\n    const input = parsed.data;\n    const isDirector = input.senderType === 'director';\n    const enabledSkills =\n      this.skillsIndexRepo !== undefined\n        ? this.skillsIndexRepo.list().filter((s) => s.enabled !== false)\n        : [];\n    // M5 ⑤（07 §7）：导演指令是场外消息——不解析 @ 提及（不进入「谁在说话」推导）。\n    const mentionedSkillIds =\n      !isDirector && enabledSkills.length > 0\n        ? parseSkillMentions(input.content, enabledSkills, input.mentionedSkillIds)\n        : [];\n\n    if (channel.type === 'planner') {\n      const triggerTurnLoop = input.triggerTurnLoop !== false && !isDirector;\n      const mentionedAgentIds = isDirector\n        ? []\n        : parseAgentMentions(input.content, this.rosterAgentsRepo.list(), input.mentionedAgentIds);\n      const explicitRoleId =\n        internalOpts?.roleId !== undefined && internalOpts.roleId !== null\n          ? internalOpts.roleId\n          : null;\n      const effectiveRoleId = explicitRoleId ?? channel.defaultRoleId ?? channel.plannerAgentId;\n      if (triggerTurnLoop && this.onPlannerMessage !== undefined) {\n        if (effectiveRoleId === null) {\n          throw new DaemonServiceError(\n            409,\n            'PLANNER_AGENT_REQUIRED',\n            'Assign a Planner agent to this channel before sending messages.',\n          );\n        }\n        this.requireEnabledRosterAgent(effectiveRoleId);\n      }\n      const message = this.messagesRepo.create({\n        channelId: channel.id,\n        senderType: isDirector ? 'director' : 'user',\n        senderAgentId: null,\n        content: input.content,\n        metadata: {\n          ...(internalOpts?.metadata ?? {}),\n          ...(isDirector ? { offstage: true } : {}),\n          ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds } : {}),\n          ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds } : {}),\n        },\n        createdAt: this.now(),\n      });\n      this.safePublish({\n        event_type: 'message.created',\n        workspace_id: channel.workspaceId,\n        channel_id: channel.id,\n        created_at: message.createdAt,\n        payload: { message },\n      });\n      const triggeredTurnLoop =\n        triggerTurnLoop && this.onPlannerMessage !== undefined\n          ? Boolean(\n              await this.onPlannerMessage({\n                channel,\n                message,\n                triggerTurnLoop,\n                ...(internalOpts?.roleId !== undefined ? { roleId: internalOpts.roleId } : {}),\n                ...(internalOpts?.modelOverride !== undefined\n                  ? { modelOverride: internalOpts.modelOverride }\n                  : {}),\n                ...(internalOpts?.effortOverride !== undefined\n                  ? { effortOverride: internalOpts.effortOverride }\n                  : {}),\n                ...(internalOpts?.immediate !== undefined\n                  ? { immediate: internalOpts.immediate }\n                  : {}),\n              }),\n            )\n          : false;\n      return {\n        message,\n        triggeredTurnLoop,\n        mentionedAgentIds,\n        ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds } : {}),\n      };\n    }\n\n    // Group Chat user message (OpenMaus routing)\n    const participants = this.loadEnabledParticipants(channel.id);\n    const availableParticipants = participants.filter(\n      (participant) => this.resolveMemberAvailability(participant.agent).available,\n    );\n    const mentionedEveryone = isDirector ? false : parseEveryoneMention(input.content);\n    const mentionedAgentIds = isDirector\n      ? []\n      : parseAgentMentions(input.content, participants, input.mentionedAgentIds);\n    const allMemberAgents = this.loadChannelMemberEntries(channel.id)\n      .map((entry) => entry.agent)\n      .filter((agent): agent is RosterAgent => agent !== null);\n    const rawMentionedIds = isDirector\n      ? []\n      : parseAgentMentions(\n          input.content,\n          allMemberAgents.map((agent) => ({\n            rosterAgentId: agent.id,\n            displayName: agent.displayName,\n            enabled: true,\n          })),\n          input.mentionedAgentIds,\n        );\n    const disabledMentioned = rawMentionedIds\n      .map((id) => allMemberAgents.find((agent) => agent.id === id))\n      .filter((agent): agent is RosterAgent => agent !== undefined && !agent.enabled);\n    const now = this.now();\n\n    const message = this.messagesRepo.create({\n      channelId: channel.id,\n      senderType: isDirector ? 'director' : 'user',\n      senderAgentId: null,\n      content: input.content,\n      metadata: {\n        ...(internalOpts?.metadata ?? {}),\n        ...(isDirector ? { offstage: true } : {}),\n        ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds } : {}),\n        ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds } : {}),\n      },\n      createdAt: now,\n    });\n\n    this.safePublish({\n      event_type: 'message.created',\n      workspace_id: channel.workspaceId,\n      channel_id: channel.id,\n      created_at: message.createdAt,\n      payload: { message },\n    });\n\n    // M5 ⑤：导演指令不开启回合（场外）。\n    const shouldTrigger =\n      !isDirector && input.triggerTurnLoop !== false && availableParticipants.length > 0;\n    if (!isDirector && input.triggerTurnLoop !== false && disabledMentioned.length > 0) {\n      this.publishSystemNotice(\n        channel,\n        `已跳过当前暂不可发言的成员：${disabledMentioned\n          .map((agent) => `${agent.displayName}（已停用）`)\n          .join('、')}。`,\n      );\n    }\n    if (\n      !isDirector &&\n      input.triggerTurnLoop !== false &&\n      availableParticipants.length === 0\n    ) {\n      const memberEntries = this.loadChannelMemberEntries(channel.id);\n      const details =\n        memberEntries.length === 0\n          ? '房间还没有成员'\n          : memberEntries\n              .map((entry) => {\n                const availability =\n                  entry.agent === null\n                    ? { available: false, reason: 'missing' }\n                    : this.resolveMemberAvailability(entry.agent);\n                return `${entry.agent?.displayName ?? '未知成员'}（${this.availabilityReasonText(availability.reason)}）`;\n              })\n              .join('、');\n      this.publishSystemNotice(\n        channel,\n        `⚠️ 群聊暂无成员可以发言：${details}。消息已保留，请启用成员或切换到可用引擎后再试。`,\n      );\n    }\n    if (shouldTrigger) {\n      this.scheduleTurnLoop(channel.id, {\n        mentionedEveryone,\n        mentionedAgentIds,\n        mentionedSkillIds,\n        ...(internalOpts?.modelOverride !== undefined\n          ? { modelOverride: internalOpts.modelOverride }\n          : {}),\n        ...(internalOpts?.effortOverride !== undefined\n          ? { effortOverride: internalOpts.effortOverride }\n          : {}),\n      });\n    }\n\n    return {\n      message,\n      triggeredTurnLoop: shouldTrigger,\n      mentionedAgentIds,\n      ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds } : {}),\n    };\n  }\n\n  isChannelBusy(channelId: string): boolean {\n    const loopState = this.channelLoops.get(channelId);\n    return (\n      loopState !== undefined &&\n      (loopState.runningPromise !== null || loopState.activeRunId !== null)\n    );\n  }\n\n  private notifyChannelTurnIdle(channelId: string): void {\n    if (this.disposed || !this.isStoreOpen() || this.onChannelTurnIdle === undefined) {\n      return;\n    }\n    if (this.isChannelBusy(channelId)) {\n      return;\n    }\n    void Promise.resolve(this.onChannelTurnIdle(channelId)).catch(() => {\n      // Keep queue drain errors isolated from turn loop lifecycle.\n    });\n  }\n\n  /**\n   * Aborts the active group turn and clears any pending relay queue without setting\n   * `isPausedForUser`. Replaces legacy `pauseGroupRoom`.\n   */\n  async abortChannelTurn(channelId: string): Promise<AbortChannelTurnResult> {\n    const room = this.requireGroupRoom(channelId);\n    const abortedRunIds: string[] = [];\n    const loopState = this.channelLoops.get(room.id);\n\n    if (loopState !== undefined) {\n      loopState.generation += 1;\n      const capturedGeneration = loopState.generation;\n      const capturedAbortController = loopState.abortController;\n      const capturedRunningPromise = loopState.runningPromise;\n      const activeRunId = loopState.activeRunId;\n      if (activeRunId !== null) {\n        const abortPromise = this.driverRunService.abort(activeRunId);\n        capturedAbortController?.abort();\n        try {\n          const abortRes = await abortPromise;\n          if (abortRes.aborted) {\n            abortedRunIds.push(activeRunId);\n          }\n        } catch (err) {\n          if (!(err instanceof DriverRunServiceError && err.code === 'RUN_NOT_FOUND')) {\n            throw err;\n          }\n        }\n      } else {\n        capturedAbortController?.abort();\n      }\n\n      if (\n        capturedRunningPromise !== null &&\n        loopState.generation === capturedGeneration &&\n        this.channelLoops.get(room.id) === loopState\n      ) {\n        await capturedRunningPromise.catch(() => {});\n      }\n\n      if (\n        this.disposed ||\n        !this.isStoreOpen() ||\n        loopState.generation !== capturedGeneration ||\n        this.channelLoops.get(room.id) !== loopState\n      ) {\n        const latest = this.isStoreOpen() ? this.channelsRepo.findById(room.id) : null;\n        return {\n          channel: latest !== null && latest.type === 'group' ? latest : room,\n          abortedRunIds,\n        };\n      }\n    }\n\n    this.safePublish({\n      event_type: 'group.turn_state',\n      workspace_id: room.workspaceId,\n      channel_id: room.id,\n      created_at: this.now(),\n      payload: {\n        channelId: room.id,\n        state: 'idle',\n      },\n    });\n\n    return {\n      channel: room,\n      abortedRunIds,\n    };\n  }\n\n  /**\n   * Resumes a Group Chat after an `abort_resume` mid-flight steer: persists the steering user\n   * message (`metadata.steered`) and immediately schedules a fresh OpenMaus response cycle.\n   */\n  resumeGroupFromSteer(\n    channelId: string,\n    prompt: string,\n    opts?: {\n      readonly modelOverride?: string | null;\n      readonly effortOverride?: ReasoningEffort | null;\n    },\n  ): PostChannelMessageResponse {\n    const room = this.requireGroupRoom(channelId);\n    const participants = this.loadEnabledParticipants(room.id);\n    const mentionedEveryone = parseEveryoneMention(prompt);\n    const mentionedAgentIds = parseAgentMentions(prompt, participants);\n    const mentionedSkillIds =\n      this.skillsIndexRepo !== undefined\n        ? parseSkillMentions(\n            prompt,\n            this.skillsIndexRepo.list().filter((s) => s.enabled !== false),\n          )\n        : [];\n    const now = this.now();\n\n    const message = this.messagesRepo.create({\n      channelId: room.id,\n      senderType: 'user',\n      senderAgentId: null,\n      content: prompt,\n      metadata: {\n        steered: true,\n        ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds } : {}),\n        ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds } : {}),\n      },\n      createdAt: now,\n    });\n\n    this.safePublish({\n      event_type: 'message.created',\n      workspace_id: room.workspaceId,\n      channel_id: room.id,\n      created_at: message.createdAt,\n      payload: { message },\n    });\n\n    const shouldTrigger = participants.length > 0;\n    if (shouldTrigger) {\n      this.scheduleTurnLoop(room.id, {\n        mentionedEveryone,\n        mentionedAgentIds,\n        mentionedSkillIds,\n        ...(opts?.modelOverride !== undefined ? { modelOverride: opts.modelOverride } : {}),\n        ...(opts?.effortOverride !== undefined ? { effortOverride: opts.effortOverride } : {}),\n      });\n    }\n\n    return {\n      message,\n      triggeredTurnLoop: shouldTrigger,\n      mentionedAgentIds,\n      ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds } : {}),\n    };\n  }\n\n  private scheduleTurnLoop(channelId: string, triggerContext: TurnLoopTriggerContext): void {\n    if (this.disposed || !this.isStoreOpen()) {\n      return;\n    }\n\n    const loopState = this.getOrCreateLoopState(channelId);\n    loopState.generation += 1;\n    const myGen = loopState.generation;\n\n    const prevPromise = loopState.runningPromise;\n    const prevAbort = loopState.abortController;\n    const prevRunId = loopState.activeRunId;\n\n    if (prevAbort !== null) {\n      prevAbort.abort();\n    }\n    if (prevRunId !== null) {\n      void this.driverRunService.abort(prevRunId).catch(() => {});\n    }\n\n    const controller = new AbortController();\n    loopState.abortController = controller;\n\n    const runPromise = (async () => {\n      if (prevPromise !== null) {\n        await prevPromise.catch(() => {});\n      }\n      if (\n        this.disposed ||\n        myGen !== loopState.generation ||\n        controller.signal.aborted ||\n        !this.isStoreOpen()\n      ) {\n        return;\n      }\n      await this.runOpenMausCycle(channelId, myGen, loopState, controller, triggerContext);\n    })()\n      .catch(() => {\n        // Keep turn loops isolated from crashing the daemon process.\n      })\n      .finally(() => {\n        if (loopState.runningPromise === runPromise) {\n          loopState.runningPromise = null;\n        }\n        if (loopState.abortController === controller) {\n          loopState.abortController = null;\n        }\n        if (!this.disposed && this.isStoreOpen() && myGen === loopState.generation) {\n          this.notifyChannelTurnIdle(channelId);\n        }\n      });\n\n    loopState.runningPromise = runPromise;\n  }\n\n  private async runOpenMausCycle(\n    channelId: string,\n    myGen: number,\n    loopState: ChannelLoopState,\n    controller: AbortController,\n    triggerContext: TurnLoopTriggerContext,\n  ): Promise<void> {\n    const isCancelled = (): boolean =>\n      this.disposed ||\n      myGen !== loopState.generation ||\n      controller.signal.aborted ||\n      !this.isStoreOpen();\n\n    if (isCancelled()) {\n      return;\n    }\n\n    const roomChannel = this.channelsRepo.findById(channelId);\n    if (roomChannel === null || roomChannel.type !== 'group') {\n      return;\n    }\n    const workspace = this.workspacesRepo.findById(roomChannel.workspaceId);\n    if (workspace === null) {\n      return;\n    }\n\n    const enabledParticipants = this.loadEnabledParticipants(roomChannel.id);\n    const participants = enabledParticipants.filter(\n      (participant) => this.resolveMemberAvailability(participant.agent).available,\n    );\n    if (participants.length === 0) {\n      const memberEntries = this.loadChannelMemberEntries(roomChannel.id);\n      const details =\n        memberEntries.length === 0\n          ? '房间还没有成员'\n          : memberEntries\n              .map((entry) => {\n                const availability =\n                  entry.agent === null\n                    ? { available: false, reason: 'missing' }\n                    : this.resolveMemberAvailability(entry.agent);\n                return `${entry.agent?.displayName ?? '未知成员'}（${this.availabilityReasonText(availability.reason)}）`;\n              })\n              .join('、');\n      this.publishSystemNotice(roomChannel, `⚠️ 群聊暂无成员可以发言：${details}。`);\n      return;\n    }\n\n    const memberEntries = this.loadChannelMemberEntries(roomChannel.id);\n    const originalLeadEntry = memberEntries[0] ?? null;\n    const originalLeadAgent = originalLeadEntry?.agent ?? null;\n    const leadAvailability =\n      originalLeadAgent === null\n        ? { available: false, reason: 'missing' }\n        : this.resolveMemberAvailability(originalLeadAgent);\n    const leadUnavailable = originalLeadAgent !== null && !leadAvailability.available;\n    const actingLead = participants[0]!;\n    let leadDegradationPending = leadUnavailable && originalLeadAgent !== null;\n\n    const enabledIdSet = new Set(enabledParticipants.map((p) => p.agent.id));\n    const availableIdSet = new Set(participants.map((p) => p.agent.id));\n    let selectedTargets: string[] = [];\n    // M3 C2-A：记录本轮路由理由，随 group.turn_state 下发（speakerId + reasonCode + reason）。\n    let cycleReason: string | null = null;\n    let cycleReasonCode: GroupRoutingReasonCode | null = null;\n\n    // Step A: `@` Direct Mention Detection (bypass router)\n    if (triggerContext.mentionedEveryone) {\n      selectedTargets = participants.map((p) => p.agent.id);\n      cycleReason = 'Explicit @everyone/@所有人 broadcast.';\n      cycleReasonCode = 'everyone_mention';\n      this.safePublish({\n        event_type: 'group.routing_decision',\n        workspace_id: roomChannel.workspaceId,\n        channel_id: roomChannel.id,\n        payload: {\n          channelId: roomChannel.id,\n          tier: 'L0',\n          decision: {\n            target: GROUP_ROUTE_EVERYONE,\n            confidence: 'high',\n            nextSpeakerIds: selectedTargets,\n            reason: cycleReason,\n            reasonCode: cycleReasonCode,\n            isLeadFallback: false,\n          },\n          adapterId: null,\n          latencyMs: 0,\n        },\n      });\n    } else if (triggerContext.mentionedAgentIds.length > 0) {\n      const seen = new Set<string>();\n      const skippedUnavailable: string[] = [];\n      for (const id of triggerContext.mentionedAgentIds) {\n        if (!enabledIdSet.has(id) || seen.has(id)) {\n          continue;\n        }\n        seen.add(id);\n        if (availableIdSet.has(id)) {\n          selectedTargets.push(id);\n        } else {\n          const skippedAgent = enabledParticipants.find((p) => p.agent.id === id)?.agent;\n          if (skippedAgent !== undefined) {\n            const availability = this.resolveMemberAvailability(skippedAgent);\n            skippedUnavailable.push(\n              `${skippedAgent.displayName}（${this.availabilityReasonText(availability.reason)}）`,\n            );\n          }\n        }\n      }\n      if (skippedUnavailable.length > 0) {\n        this.publishSystemNotice(\n          roomChannel,\n          `已跳过当前暂不可发言的成员：${skippedUnavailable.join('、')}。`,\n        );\n      }\n      if (selectedTargets.length > 0) {\n        cycleReason = 'Explicit @mention routing.';\n        cycleReasonCode = 'agent_mention';\n        this.safePublish({\n          event_type: 'group.routing_decision',\n          workspace_id: roomChannel.workspaceId,\n          channel_id: roomChannel.id,\n          payload: {\n            channelId: roomChannel.id,\n            tier: 'L0',\n            decision: {\n              ...(selectedTargets.length === 1 ? { target: selectedTargets[0] } : {}),\n              confidence: 'high',\n              nextSpeakerIds: selectedTargets,\n              reason: cycleReason,\n              reasonCode: cycleReasonCode,\n              isLeadFallback: false,\n            },\n            adapterId: null,\n            latencyMs: 0,\n          },\n        });\n      }\n    }\n\n    // Step B: No `@` Mention — check `defaultResponderMode` or invoke OpenMaus router\n    if (selectedTargets.length === 0) {\n      if (\n        roomChannel.defaultResponderMode === 'member' &&\n        roomChannel.defaultResponderMemberId !== null\n      ) {\n        if (availableIdSet.has(roomChannel.defaultResponderMemberId)) {\n          selectedTargets = [roomChannel.defaultResponderMemberId];\n          cycleReason = 'Configured default responder member.';\n          cycleReasonCode = 'default_responder';\n          this.safePublish({\n            event_type: 'group.routing_decision',\n            workspace_id: roomChannel.workspaceId,\n            channel_id: roomChannel.id,\n            payload: {\n              channelId: roomChannel.id,\n              tier: 'L0',\n              decision: {\n                target: roomChannel.defaultResponderMemberId,\n                confidence: 'high',\n                nextSpeakerIds: selectedTargets,\n                reason: cycleReason,\n                reasonCode: cycleReasonCode,\n                isLeadFallback: false,\n              },\n              adapterId: null,\n              latencyMs: 0,\n            },\n          });\n        } else {\n          // Configured member unavailable -> fall back to the acting Lead (explicitly degraded when the original Lead is unavailable).\n          const leadId = participants[0]!.agent.id;\n          selectedTargets = [leadId];\n          if (leadUnavailable && originalLeadAgent !== null) {\n            cycleReason = `Lead \"${originalLeadAgent.displayName}\" is unavailable; \"${actingLead.agent.displayName}\" is acting Lead.`;\n            cycleReasonCode = 'lead_unavailable';\n          } else {\n            cycleReason = 'Configured default responder unavailable; fell back to Lead.';\n            cycleReasonCode = 'default_responder_unavailable';\n          }\n          this.safePublish({\n            event_type: 'group.routing_decision',\n            workspace_id: roomChannel.workspaceId,\n            channel_id: roomChannel.id,\n            payload: {\n              channelId: roomChannel.id,\n              tier: 'fallback',\n              decision: {\n                target: leadId,\n                confidence: 'low',\n                nextSpeakerIds: selectedTargets,\n                reason: cycleReason,\n                reasonCode: cycleReasonCode,\n                isLeadFallback: true,\n              },\n              adapterId: null,\n              latencyMs: 0,\n            },\n          });\n        }\n      } else {\n        const recentMessages = this.messagesRepo.listRecent(\n          roomChannel.id,\n          RECENT_ROUTING_MESSAGES_LIMIT,\n        );\n        const routeResult = await this.router.routeOpenMaus({\n          room: roomChannel,\n          enabledMembers: participants,\n          recentMessages,\n          latestMessage: recentMessages[recentMessages.length - 1] ?? null,\n        });\n        if (isCancelled()) {\n          return;\n        }\n        const originalDecision = routeResult.decision;\n        const decision =\n          leadUnavailable &&\n          originalLeadAgent !== null &&\n          originalDecision.nextSpeakerIds.length === 1 &&\n          originalDecision.nextSpeakerIds[0] === actingLead.agent.id &&\n          (originalDecision.reasonCode === 'lead_fallback' ||\n            originalDecision.reasonCode === 'single_member')\n            ? {\n                ...originalDecision,\n                reasonCode: 'lead_unavailable' as const,\n                reason: `Lead \"${originalLeadAgent.displayName}\" is unavailable; \"${actingLead.agent.displayName}\" is acting Lead.`,\n                isLeadFallback: true,\n              }\n            : originalDecision;\n        cycleReason = decision.reason;\n        cycleReasonCode = decision.reasonCode ?? null;\n        this.safePublish({\n          event_type: 'group.routing_decision',\n          workspace_id: roomChannel.workspaceId,\n          channel_id: roomChannel.id,\n          payload: {\n            channelId: roomChannel.id,\n            tier: routeResult.tier,\n            decision,\n            ...(routeResult.adapterId !== undefined ? { adapterId: routeResult.adapterId } : {}),\n            ...(routeResult.latencyMs !== undefined ? { latencyMs: routeResult.latencyMs } : {}),\n          },\n        });\n        selectedTargets = [...decision.nextSpeakerIds];\n      }\n    }\n\n    if (selectedTargets.length === 0 || isCancelled()) {\n      return;\n    }\n    const speakerQueue: Array<{\n      readonly agentId: string;\n      readonly relayHop?: number;\n      readonly reasonCode?: GroupRoutingReasonCode;\n      readonly reason?: string;\n    }> = selectedTargets.map((agentId) => ({ agentId }));\n    const initialSkillIds = triggerContext.mentionedSkillIds ?? [];\n    let isFirstSpeaker = true;\n    let relayHopsUsed = 0;\n    const attemptedSpeakerIds = new Set<string>();\n\n    while (speakerQueue.length > 0 && !isCancelled()) {\n      const nextSpeaker = speakerQueue.shift()!;\n      const freshRoom = this.channelsRepo.findById(roomChannel.id);\n      if (freshRoom === null || freshRoom.type !== 'group') {\n        break;\n      }\n\n      const latestEnabled = this.loadEnabledParticipants(freshRoom.id);\n      const latestParticipants = latestEnabled.filter(\n        (participant) => this.resolveMemberAvailability(participant.agent).available,\n      );\n      const participant = latestParticipants.find((p) => p.agent.id === nextSpeaker.agentId);\n      if (participant === undefined) {\n        attemptedSpeakerIds.add(nextSpeaker.agentId);\n        const memberEntry = this.loadChannelMemberEntries(freshRoom.id).find(\n          (entry) => entry.agent?.id === nextSpeaker.agentId,\n        );\n        const unavailableAgent =\n          memberEntry?.agent ?? this.rosterAgentsRepo.findById(nextSpeaker.agentId);\n        const unavailableReason =\n          unavailableAgent === null\n            ? '已不在群聊中'\n            : this.availabilityReasonText(this.resolveMemberAvailability(unavailableAgent).reason);\n        const queuedIds = new Set(speakerQueue.map((item) => item.agentId));\n        const replacement = latestParticipants.find(\n          (candidate) =>\n            !attemptedSpeakerIds.has(candidate.agent.id) && !queuedIds.has(candidate.agent.id),\n        );\n        const unavailableName = unavailableAgent?.displayName ?? nextSpeaker.agentId;\n        if (replacement === undefined) {\n          if (speakerQueue.length > 0) {\n            this.publishSystemNotice(\n              freshRoom,\n              `成员「${unavailableName}」当前暂不可发言（${unavailableReason}），已跳过。`,\n            );\n            continue;\n          }\n          this.publishSystemNotice(\n            freshRoom,\n            `成员「${unavailableName}」当前暂不可发言（${unavailableReason}），且没有其他可用成员可以接替。`,\n          );\n          break;\n        }\n        this.publishSystemNotice(\n          freshRoom,\n          `成员「${unavailableName}」当前暂不可发言（${unavailableReason}），已改由「${replacement.agent.displayName}」发言。`,\n        );\n        speakerQueue.unshift({\n          agentId: replacement.agent.id,\n          reasonCode: 'member_unavailable_skipped',\n          reason: `Member \"${unavailableName}\" is unavailable; replaced by acting speaker.`,\n        });\n        continue;\n      }\n      attemptedSpeakerIds.add(participant.agent.id);\n\n      const sessionId = buildGroupSessionId(freshRoom.id, participant.agent.id);\n      const agentNamesById = this.buildAgentNamesMap(latestParticipants);\n      const turnSkillIds = isFirstSpeaker ? initialSkillIds : [];\n      isFirstSpeaker = false;\n      // M3 C2-A：这一回合的真实路由理由（接力回合用 relay_mention）。\n      const speakerReasonCode = nextSpeaker.reasonCode ?? cycleReasonCode;\n      const speakerReason = nextSpeaker.reason ?? cycleReason;\n      if (leadDegradationPending && leadUnavailable && originalLeadAgent !== null) {\n        const action = speakerReasonCode === 'lead_unavailable' ? '接替主持' : '发言';\n        this.publishSystemNotice(\n          roomChannel,\n          `群聊 Lead「${originalLeadAgent.displayName}」当前暂不可发言（${this.availabilityReasonText(leadAvailability.reason)}），本次由「${participant.agent.displayName}」${action}。`,\n        );\n      }\n\n      let turnResult;\n      try {\n        turnResult = await this.envelopeRunner.runTurn({\n          room: freshRoom,\n          workspace,\n          agent: participant.agent,\n          roleInRoom: participant.roleInRoom,\n          participants: latestParticipants,\n          agentNamesById,\n          ...(turnSkillIds.length > 0 ? { transientSkillIds: turnSkillIds } : {}),\n          ...(nextSpeaker.relayHop !== undefined ? { relayHop: nextSpeaker.relayHop } : {}),\n          ...(triggerContext.modelOverride !== undefined\n            ? { modelOverride: triggerContext.modelOverride }\n            : {}),\n          ...(triggerContext.effortOverride !== undefined\n            ? { effortOverride: triggerContext.effortOverride }\n            : {}),\n          abortSignal: controller.signal,\n          onRunStarted: (runId) => {\n            if (isCancelled()) {\n              return;\n            }\n            loopState.activeRunId = runId;\n            this.safePublish({\n              event_type: 'group.turn_state',\n              workspace_id: freshRoom.workspaceId,\n              channel_id: freshRoom.id,\n              run_id: runId,\n              payload: {\n                channelId: freshRoom.id,\n                state: 'started',\n                rosterAgentId: participant.agent.id,\n                runId,\n                sessionId,\n                adapterId: participant.agent.adapterId,\n                speakerId: participant.agent.id,\n                reasonCode: speakerReasonCode,\n                reason: speakerReason,\n              },\n            });\n          },\n        });\n      } finally {\n        loopState.activeRunId = null;\n      }\n\n      if (isCancelled() || turnResult.status === 'aborted') {\n        break;\n      }\n\n      if (turnResult.status === 'completed' && turnResult.message !== null) {\n        this.safePublish({\n          event_type: 'message.created',\n          workspace_id: freshRoom.workspaceId,\n          channel_id: freshRoom.id,\n          run_id: turnResult.runId ?? undefined,\n          created_at: turnResult.message.createdAt,\n          payload: { message: turnResult.message },\n        });\n\n        this.safePublish({\n          event_type: 'group.turn_state',\n          workspace_id: freshRoom.workspaceId,\n          channel_id: freshRoom.id,\n          run_id: turnResult.runId ?? undefined,\n          payload: {\n            channelId: freshRoom.id,\n            state: 'completed',\n            rosterAgentId: participant.agent.id,\n            runId: turnResult.runId,\n            sessionId: turnResult.sessionId,\n            adapterId: turnResult.adapterId,\n            messageId: turnResult.message.id,\n            speakerId: participant.agent.id,\n            reasonCode: speakerReasonCode,\n            reason: speakerReason,\n          },\n        });\n\n        this.maybeAutoTitleGroupChannel(freshRoom.id);\n\n        // Finite Teammate @mention Relay (max 3 hops per user message; ignore @everyone/@所有人)\n        if (relayHopsUsed < MAX_GROUP_RELAY_HOPS && !isCancelled()) {\n          const otherParticipants = latestParticipants.filter(\n            (p) => p.agent.id !== participant.agent.id,\n          );\n          const relayedIds = parseAgentMentions(turnResult.message.content, otherParticipants);\n          for (const relayedId of relayedIds) {\n            if (relayHopsUsed >= MAX_GROUP_RELAY_HOPS) {\n              break;\n            }\n            relayHopsUsed += 1;\n            speakerQueue.push({\n              agentId: relayedId,\n              relayHop: relayHopsUsed,\n              reasonCode: 'relay_mention',\n              reason: `Relayed by @mention from ${participant.agent.displayName}.`,\n            });\n          }\n        }\n      } else {\n        const errorMessage = turnResult.error ?? 'Agent turn failed.';\n        try {\n          const errorMsg = this.messagesRepo.create({\n            channelId: freshRoom.id,\n            senderType: 'system',\n            senderAgentId: null,\n            content: `⚠️ ${participant.agent.displayName}（${turnResult.adapterId}）回复失败：${errorMessage}`,\n            metadata: {\n              adapterId: turnResult.adapterId,\n              failureReason: turnResult.completion?.failureReason ?? 'error',\n              ...(turnResult.runId !== null ? { runId: turnResult.runId } : {}),\n            },\n            createdAt: this.now(),\n          });\n          this.safePublish({\n            event_type: 'message.created',\n            workspace_id: freshRoom.workspaceId,\n            channel_id: freshRoom.id,\n            run_id: turnResult.runId ?? undefined,\n            created_at: errorMsg.createdAt,\n            payload: { message: errorMsg },\n          });\n        } catch {\n          // Best-effort system error message persistence.\n        }\n\n        this.safePublish({\n          event_type: 'group.turn_state',\n          workspace_id: freshRoom.workspaceId,\n          channel_id: freshRoom.id,\n          run_id: turnResult.runId ?? undefined,\n          payload: {\n            channelId: freshRoom.id,\n            state: 'failed',\n            rosterAgentId: participant.agent.id,\n            runId: turnResult.runId,\n            sessionId: turnResult.sessionId,\n            adapterId: turnResult.adapterId,\n            error: errorMessage,\n            failureReason: turnResult.completion?.failureReason ?? 'error',\n            speakerId: participant.agent.id,\n            reasonCode: speakerReasonCode,\n            reason: speakerReason,\n          },\n        });\n        break;\n      }\n    }\n\n    if (!isCancelled()) {\n      this.safePublish({\n        event_type: 'group.turn_state',\n        workspace_id: roomChannel.workspaceId,\n        channel_id: roomChannel.id,\n        created_at: this.now(),\n        payload: {\n          channelId: roomChannel.id,\n          state: 'idle',\n        },\n      });\n    }\n  }\n\n  abortAll(): void {\n    this.disposed = true;\n    for (const loopState of this.channelLoops.values()) {\n      loopState.generation += 1;\n      loopState.abortController?.abort();\n      if (loopState.activeRunId !== null) {\n        void this.driverRunService.abort(loopState.activeRunId).catch(() => {});\n      }\n    }\n    this.router.abortAll();\n  }\n\n  async whenIdle(): Promise<void> {\n    const loopPromises: Promise<void>[] = [];\n    for (const loopState of this.channelLoops.values()) {\n      if (loopState.runningPromise !== null) {\n        loopPromises.push(loopState.runningPromise);\n      }\n    }\n    await Promise.allSettled([...loopPromises, this.router.whenIdle()]);\n  }\n}\n"
+        }
+      }
+    ]
+  },
+  "calls": 5,
+  "usage": {
+    "input": 89472,
+    "output": 38906,
+    "totalTokens": 471162,
+    "cost": 0.21866414890000002,
+    "measurements": {
+      "calls": 5,
+      "known": {
+        "input": 5,
+        "output": 5,
+        "totalTokens": 5,
+        "cost": 5
+      },
+      "reported": {
+        "input": 89472,
+        "output": 38906,
+        "totalTokens": 471162,
+        "cost": 0.21866414890000002
+      }
+    },
+    "source": "provider-reported; cost is not a verified bill"
+  },
+  "durationMs": 492661.3874,
+  "runDir": "D:\\tmp\\ad-p1-council-run8"
+}

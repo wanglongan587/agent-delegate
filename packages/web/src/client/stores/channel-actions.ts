@@ -1,6 +1,10 @@
 // 新建对话 / 新圆桌的共享动作（07 §5.7 ⌘N、命令面板、收件箱头部三处同源，不各写一份）
 import type { AdapterId, ReasoningEffort } from '@agent-delegate/shared';
-import { defaultModelForEngine, selectAvailableEngine } from '../lib/engine-availability.js';
+import {
+  defaultModelForEngine,
+  getAgentAvailability,
+  selectAvailableEngine,
+} from '../lib/engine-availability.js';
 import { useAppStore } from './app-store.js';
 import { useChatStore } from './chat-store.js';
 
@@ -76,12 +80,23 @@ export async function createPlannerChannel(workspaceId: string): Promise<void> {
 export async function createRoomChannel(workspaceId: string): Promise<void> {
   const app = useAppStore.getState();
   const chat = useChatStore.getState();
-  const members = app.rosterAgents.filter((a) => a.enabled).slice(0, 3);
+  const enabled = app.rosterAgents.filter((a) => a.enabled);
+  const available = enabled.filter(
+    (a) => getAgentAvailability(a, app.driversModels).available,
+  );
+  const unavailable = enabled.filter(
+    (a) => !getAgentAvailability(a, app.driversModels).available,
+  );
+  const members = available.slice(0, 3);
   if (members.length < 2) {
     app.pushNotification(
       'warning',
       '还不能开圆桌',
-      '圆桌至少需要 2 个可用角色，请先到设置里启用角色。',
+      unavailable.length > 0
+        ? `圆桌至少需要 2 个可用角色；当前不可用：${unavailable
+            .map((a) => `${a.displayName}（${getAgentAvailability(a, app.driversModels).label}）`)
+            .join('、')}。请先到设置检查引擎登录或切换可用引擎。`
+        : '圆桌至少需要 2 个可用角色，请先到设置里启用角色。',
     );
     return;
   }

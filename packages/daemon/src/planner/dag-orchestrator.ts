@@ -71,6 +71,7 @@ import type { SandboxMounter } from '../sandbox/sandbox-mounter.js';
 import type { WorkspaceBaseline } from '../sandbox/types.js';
 import type { DriverRunCompletion, DriverRunService } from '../server/driver-run-service.js';
 import { DaemonServiceError } from '../services/service-errors.js';
+import { maybeAutoGenerateChannelTitle } from '../services/auto-title.js';
 import { stopWin32ProcessTree } from '../supervisor/process-supervisor.js';
 import {
   extractFallbackChangedFilesFromEvents,
@@ -452,6 +453,28 @@ export class DagOrchestrator {
       this.eventBus.publish(input);
     } catch {
       // EventBus or SQLite store may close concurrently during shutdown.
+    }
+  }
+
+  private maybeAutoTitleChannel(channelId: string): void {
+    try {
+      maybeAutoGenerateChannelTitle({
+        channelsRepo: this.channelsRepo,
+        messagesRepo: this.messagesRepo,
+        channelId,
+        now: this.now,
+        publish: (channel) => {
+          this.safePublish({
+            event_type: 'channel.updated',
+            workspace_id: channel.workspaceId,
+            channel_id: channel.id,
+            created_at: channel.updatedAt,
+            payload: { channel },
+          });
+        },
+      });
+    } catch {
+      // Auto-title is best-effort and must never fail a completed turn.
     }
   }
 
@@ -2588,6 +2611,7 @@ export class DagOrchestrator {
         created_at: agentMessage.createdAt,
         payload: { message: agentMessage },
       });
+      this.maybeAutoTitleChannel(rawChannel.id);
     }
 
     const nextCliSessionId =
@@ -3386,6 +3410,7 @@ export class DagOrchestrator {
         created_at: agentMessage.createdAt,
         payload: { message: agentMessage },
       });
+      this.maybeAutoTitleChannel(rawChannel.id);
     }
 
     const nextCliSessionId =

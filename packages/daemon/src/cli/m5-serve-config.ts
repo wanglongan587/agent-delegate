@@ -62,6 +62,7 @@ import {
   WorkspaceFileService,
   WorkspaceService,
 } from '../services/index.js';
+import { resolveConfiguredAgentAvailability } from '../services/agent-availability.js';
 
 /**
  * Runtime objects constructed by `configureM5Server`. Exposed so callers/tests can inspect or
@@ -1004,6 +1005,8 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
       channelQueue.clear(channel.id, channel.workspaceId);
     },
     onChannelTurnIdle: (channelId) => channelQueue.drainNextIfIdle(channelId),
+    resolveAgentAvailability: (agent) =>
+      resolveConfiguredAgentAvailability(doctor.getCachedReport(), agent),
   });
   channelQueue.configureHandlers({
     isChannelIdle: (channelId) =>

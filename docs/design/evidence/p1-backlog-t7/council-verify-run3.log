@@ -1,0 +1,7 @@
+[council:verify] verify-green (calls 0)
+[council:verify] verify-review-spec (calls 1)
+[council:verify] verify-review-risk (calls 2)
+[council:verify] verify-mutations (calls 3)
+[council:verify] verify-review-risk (calls 4)
+{"error":"Context: request one to five declared files/ranges, literal searches or evidence receipts"}
+[council:verify] verify-review-spec (calls 5)

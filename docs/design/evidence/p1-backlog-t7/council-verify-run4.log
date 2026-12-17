@@ -1,0 +1,7 @@
+[council:verify] verify-green (calls 0)
+[council:verify] verify-review-spec (calls 1)
+[council:verify] verify-review-risk (calls 2)
+[council:verify] verify-mutations (calls 3)
+{"error":"verify-review-risk: PI_STOP_REASON"}
+[council:verify] verify-mutations (calls 4)
+[council:verify] verify-review-spec (calls 5)

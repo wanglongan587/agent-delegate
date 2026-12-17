@@ -1,0 +1,171 @@
+$ pnpm run build && node ../../scripts/run-tests.mjs
+$ tsc -b tsconfig.json && tsc -b tsconfig.test.json
+▶ Daemon, Health, Events & Driver Run REST DTO contracts
+  ✔ validates DaemonInfo, DaemonListeningBanner, DaemonStatusResponse, HealthResponse & DoctorScanRequest (4.8125ms)
+  ✔ validates EventsQuerySchema string/number coercion and boundary rejections (1.4168ms)
+  ✔ validates CreateDriverRunRequest/Response, DriverRunDetailResponse & AbortDriverRunResponse (2.7462ms)
+  ✔ validates Permissions REST DTOs, permissionDecisionToStatus, toPermissionRequestRecord & ApiErrorResponse (2.2091ms)
+✔ Daemon, Health, Events & Driver Run REST DTO contracts (11.9678ms)
+▶ W2-M3 Primitives, Workspaces, Roster, Skills, Presets & DriverRun Enrichment DTOs
+  ✔ validates SafeSkillNameSchema, getUtf8ByteLength, and 1 MiB MemoryMarkdownSchema boundary (12.3091ms)
+  ✔ validates Workspace CRUD, WorkspaceMemory & Repo-Doc Sync DTOs including repo-less constraints (5.0941ms)
+  ✔ validates RosterAgent, AgentMemo, Skills, Local Scan/Import, RoomTemplate & Presets DTOs (7.6491ms)
+  ✔ validates CreateDriverRunRequestSchema backwards compatibility and rosterAgentId / skillIds support (0.5312ms)
+✔ W2-M3 Primitives, Workspaces, Roster, Skills, Presets & DriverRun Enrichment DTOs (25.832ms)
+▶ W2-M4 Channels, GroupRoom & Messages DTOs
+  ✔ validates Channel creation, GroupRoom updates, query & response DTOs (7.0925ms)
+  ✔ validates Channel Messages DTOs (4.6115ms)
+✔ W2-M4 Channels, GroupRoom & Messages DTOs (11.8866ms)
+▶ W2-M5 ExecutionPlan, Worktree, Diff, Merge, PR & Subtask Steering DTOs
+  ✔ validates plan listing, detail, approve (omitted baselineMode stays undefined), pause, resume & cancel DTOs (3.1546ms)
+  ✔ validates Diff, Merge, PR, Subtask Steering & Logs DTOs (2.5976ms)
+✔ W2-M5 ExecutionPlan, Worktree, Diff, Merge, PR & Subtask Steering DTOs (5.878ms)
+▶ v4-M1 Zero-Config Workspace Import & ScenarioProfile REST DTOs
+  ✔ validates CreateWorkspaceRequestSchema zero-config path import, conflicts, kind/worktreeInclude & ListScenarios DTOs (0.4398ms)
+✔ v4-M1 Zero-Config Workspace Import & ScenarioProfile REST DTOs (0.5058ms)
+▶ v4-M2 ModelProbe, DriverRun Effort & V4 Runtime REST DTOs
+  ✔ validates DriversModelsResponseSchema, ModelProbeEngineEntrySchema & ReadonlyEngineProbeSchema (1.0847ms)
+  ✔ validates CreateDriverRunRequestSchema.effort and all 9 v4-runtime DTO schemas (1.1801ms)
+✔ v4-M2 ModelProbe, DriverRun Effort & V4 Runtime REST DTOs (2.3407ms)
+▶ v4-M3 Scoped Diff, Revert/Undo, Apply, Silent Git Init & Worktree Snapshots REST DTOs
+  ✔ validates GetWorkspaceDiffQuerySchema defaults, boolean coercion & rejections (0.5954ms)
+  ✔ validates DiffDecision, DiffRevert, DiffUndo, WorkspaceApply, SilentGitInit & WorktreeSnapshot DTOs (3.2156ms)
+✔ v4-M3 Scoped Diff, Revert/Undo, Apply, Silent Git Init & Worktree Snapshots REST DTOs (3.9048ms)
+▶ CreateDriverRunRequestSchema.forkSession
+  ✔ validates CreateDriverRunRequestSchema.forkSession optional boolean (0.2494ms)
+✔ CreateDriverRunRequestSchema.forkSession (0.3205ms)
+▶ Codex Chat UI Redesign Stage A Shared Contracts
+  ✔ validates ListChannelMessagesQuerySchema.includeTimelineOutput without defaulting omitted field (0.2137ms)
+  ✔ validates ToolCallFullOutputResponseSchema (0.3978ms)
+  ✔ validates TurnTimelineItemSchema and MessageMetadataSchema timeline extensions (1.2405ms)
+  ✔ validates ToolCallStartedEventSchema and ToolCallUpdatedEventSchema input/inputTruncated fields (1.1891ms)
+  ✔ validates v4-files.ts optional subtaskId, runId, sourceRoot, degraded & totalLines extensions (1.0186ms)
+✔ Codex Chat UI Redesign Stage A Shared Contracts (4.1995ms)
+▶ Domain enums, primitives & security validators
+  ✔ validates core enum sets and terminal status helper (1.0114ms)
+  ✔ enforces SafeNativeSessionId, SafeSessionId, and EntityId CLI flag & traversal guards (1.9236ms)
+  ✔ enforces RelativeAllowPathSchema / RepoRelativeAllowPathSchema & normalizeAllowPath (2.6905ms)
+  ✔ validates ISO-8601 timestamps with timezone offsets and rejects calendar roll-over & out-of-range times (0.5698ms)
+✔ Domain enums, primitives & security validators (7.0577ms)
+▶ All 17 GLOSSARY.md Domain Models & Relational Bridge Schemas
+  ✔ validates Workspace (repo-bound vs repo-less) and WorkspaceMemory (1.4958ms)
+  ✔ validates RosterAgent, McpServerRef, EphemeralAgentSpec/Agent, Skill, AgentMemo, and Planner (3.6432ms)
+  ✔ validates Channel (GroupRoom | PlannerChannel), ChannelMember, RoomAgentSession, Message, DirectorInstruction & RequirementCard (2.7053ms)
+  ✔ validates IntegrationWorktree, ExecutionPlan, SubtaskWorktree, Subtask XOR/DAG guards, SubtaskRun, PermissionRequest & ProcessRunRecord (4.2586ms)
+✔ All 17 GLOSSARY.md Domain Models & Relational Bridge Schemas (12.3603ms)
+▶ v4 Unified Workbench Domain Contracts & Enums
+  ✔ validates all authoritative v4 enums and backward-compatible defaults on Workspace, RosterAgent, Channel & ProcessRunRecord (0.841ms)
+  ✔ validates Diff & WorktreeSnapshot schemas (1.8942ms)
+  ✔ validates M2 MessageMetadataSchema extensions while preserving backward compatibility (0.5592ms)
+  ✔ validates M3 DiffHunk, DiffFileEntry & ScopedDiffResponse extensions while preserving backward compatibility (0.5533ms)
+✔ v4 Unified Workbench Domain Contracts & Enums (4.0464ms)
+▶ parsePlanDiffToScopedDiff (M1 shared hunk identity)
+  ✔ produces stable hunkKeys shared by web and daemon (5.0938ms)
+  ✔ counts lines per hunk for totals that exclude rejected hunks (0.7974ms)
+  ✔ renders every data line (render completeness baseline) (0.2231ms)
+  ✔ falls back to stat-only files when unifiedDiff is empty (0.1874ms)
+  ✔ hunkId base64url round-trips (slash-free, unicode-safe) (0.3424ms)
+  ✔ extractRejectedHunksPatch keeps only rejected hunks verbatim (0.2105ms)
+✔ parsePlanDiffToScopedDiff (M1 shared hunk identity) (7.7165ms)
+▶ engine availability
+  ✔ does not confuse installation with execution readiness (0.9232ms)
+  ✔ keeps a healthy explicit choice and only fails over when necessary (0.4921ms)
+  ✔ reports installation and probe failures before authentication or quota (0.9753ms)
+✔ engine availability (3.1192ms)
+▶ DriverCapabilities & RawLogPointer
+  ✔ validates DEFAULT_DRIVER_CAPABILITIES for all 4 adapters and fallback capability profiles (1.7963ms)
+  ✔ validates RawLogPointer non-negative integer byte offsets and rejects negative/float/NaN (1.2091ms)
+✔ DriverCapabilities & RawLogPointer (3.6635ms)
+▶ QuotaWindow, QuotaSnapshot & computeQuotaAdmission
+  ✔ enforces QuotaWindow bounds and exact conservative admission math (2.5704ms)
+✔ QuotaWindow, QuotaSnapshot & computeQuotaAdmission (2.6719ms)
+▶ DoctorReport & findAdapterDoctorStatus
+  ✔ validates DoctorReport when CLIs are missing (installed: false) and when installed with quota (1.393ms)
+✔ DoctorReport & findAdapterDoctorStatus (1.4798ms)
+▶ CanonicalAgentEvent 11-variant discriminated union
+  ✔ parses and narrows all 11 canonical event variants including optional edge cases (4.3513ms)
+  ✔ rejects malformed canonical event variants and unsafe session identifiers (2.511ms)
+✔ CanonicalAgentEvent 11-variant discriminated union (7.5651ms)
+▶ EventEnvelope, WsClientFrame & WsServerFrame cursor bus contracts
+  ✔ validates EventEnvelope seq_id >= 1 and nullable scope fields (1.0549ms)
+  ✔ deeply validates EventEnvelope.payload against nested non-JSON values, cycles, non-plain objects, and accepts shared DAGs (4.4248ms)
+  ✔ validates all WsClientFrame and WsServerFrame variants including cursor bounds and truncation invariants (1.9012ms)
+✔ EventEnvelope, WsClientFrame & WsServerFrame cursor bus contracts (7.5961ms)
+▶ W2-M3 Domain Event discriminated union contracts
+  ✔ parses and narrows all 13 M3 domain event types and validates EventEnvelope compatibility (2.9537ms)
+✔ W2-M3 Domain Event discriminated union contracts (3.0745ms)
+▶ W2-M4 Domain Event discriminated union contracts
+  ✔ parses and narrows all 9 M4 domain event types, combined DomainEventSchema, and EventEnvelope compatibility (3.6399ms)
+✔ W2-M4 Domain Event discriminated union contracts (3.8081ms)
+▶ W2-M5 Domain Event discriminated union contracts
+  ✔ parses and narrows all 16 M5 domain event types, DOMAIN_EVENT_PAYLOAD_SCHEMAS, DomainEventSchema, and EventEnvelope compatibility (7.4342ms)
+✔ W2-M5 Domain Event discriminated union contracts (7.523ms)
+▶ v4 Domain Event discriminated union contracts
+  ✔ parses and narrows all 3 v4 domain event types, DOMAIN_EVENT_PAYLOAD_SCHEMAS, DomainEventSchema, and EventEnvelope compatibility (0.8591ms)
+✔ v4 Domain Event discriminated union contracts (0.9488ms)
+▶ @agent-delegate/shared barrel integrity & GLOSSARY compliance
+  ✔ re-exports all canonical schemas, constants, and helpers with zero GLOSSARY Avoid synonyms (7.565ms)
+✔ @agent-delegate/shared barrel integrity & GLOSSARY compliance (8.2758ms)
+▶ M3 C2-A · 路由理由契约（向后兼容增量）
+  ✔ persisted failure metadata accepts valid failureReason values and rejects unknown ones (2.1677ms)
+  ✔ reasonCode 枚举覆盖全部真实发射点 (0.5066ms)
+  ✔ 旧 decision（无 reasonCode）继续通过 (0.8143ms)
+  ✔ 新 decision 携带 reasonCode 时通过，且 reason 原样保留 (0.1423ms)
+  ✔ 未知 reasonCode 被拒绝（枚举不是自由文本） (0.1647ms)
+  ✔ 旧 group.turn_state（无 speakerId/reasonCode/reason）继续通过 (0.4589ms)
+  ✔ 新 group.turn_state 携带 speakerId + reasonCode + reason（07 §7「turn_started 带 speakerId/reason」的落点） (2.4975ms)
+  ✔ turn_state 的 speakerId 允许 null（idle 态无发言者） (0.17ms)
+✔ M3 C2-A · 路由理由契约（向后兼容增量） (7.8045ms)
+▶ M3 C4-A · 需求卡契约
+  ✔ 卡片含五栏（含未决）且数组字段必填 (0.9188ms)
+  ✔ 缺 unresolved 的旧形状被拒绝（未决是设计要求的栏位） (0.4834ms)
+  ✔ 创建请求体为空对象（内容由服务端从房间 transcript 真实派生） (0.3364ms)
+  ✔ 列表查询默认 role=source，可显式 target（转交后的新频道） (0.4802ms)
+  ✔ 响应 DTO 形状 (3.6628ms)
+  ✔ 消息 metadata 增可选 requirementCardId（旧消息不受影响） (0.1942ms)
+✔ M3 C4-A · 需求卡契约 (6.3922ms)
+▶ M3 C1-A · mention 解析同源（web 与 daemon 用同一实现）
+  ✔ 按 id / 显示名 / 带引号显示名都能解析，且去重保序 (1.0832ms)
+  ✔ 停用成员不参与 (0.1067ms)
+  ✔ 邮箱 / 标识符里的 @ 不误判 (0.0748ms)
+  ✔ explicitMentionedIds 与正文合并去重 (0.0722ms)
+  ✔ @所有人 / @everyone (0.2031ms)
+✔ M3 C1-A · mention 解析同源（web 与 daemon 用同一实现） (1.6519ms)
+▶ M5 ① allowPaths 重叠检测 · 纯函数
+  ✔ 完全相同的路径算重叠 (1.4079ms)
+  ✔ 目录包含文件算重叠（段边界前缀） (0.311ms)
+  ✔ 段边界：src 与 src-other/a.ts 不重叠（与执行期一致） (0.1597ms)
+  ✔ 尾部斜杠归一化后判定 (0.1461ms)
+  ✔ 大小写敏感（与执行期 isPathAllowedByAllowPaths 一致，不在此处发明新语义） (0.1128ms)
+  ✔ 非法路径不参与判定（由 schema 拒绝），且不抛错 (0.0992ms)
+  ✔ 空 allowPaths（= 拒绝一切）不产生重叠 (0.6498ms)
+  ✔ 两两求交：返回冲突对与冲突路径（稳定顺序、字典序路径对） (0.2449ms)
+  ✔ 目录 vs 文件：冲突路径对按字典序且去重 (0.2335ms)
+  ✔ 三个子任务：返回所有冲突对，顺序稳定（按输入顺序两两） (0.2955ms)
+  ✔ 不重叠时返回空数组 (0.1174ms)
+  ✔ 串行（有依赖关系）不算重叠——否则 07 §6 的「串行化」补救自相矛盾 (0.0845ms)
+  ✔ 传递依赖（A → B → C）也不算重叠 (0.0928ms)
+  ✔ 并行且无依赖关系 → 仍然报重叠（与串行区分） (0.1238ms)
+  ✔ 未知依赖 id 不产生边（不抛错、不误判为串行） (0.1117ms)
+  ✔ 纯函数：不修改输入 (0.0983ms)
+  ✔ 文案：st_a 与 st_b 都会碰 X（07 §6 失败态原文） (0.1923ms)
+  ✔ 文案：多条冲突路径用顿号连接，目录与文件分别写明 (6.5113ms)
+✔ M5 ① allowPaths 重叠检测 · 纯函数 (12.4867ms)
+▶ Planner 7 MCP Tools & Deterministic DAG Validators
+  ✔ exposes exact 7 Planner MCP tool names cleanly separated from approve_tool (1.1046ms)
+  ✔ validates list_roster_agents input defaults and output summary schema (2.5844ms)
+  ✔ validates propose_plan diamond DAG topological order and rejects empty, duplicate, unknown, and cyclic DAGs (2.2337ms)
+  ✔ validates update_plan_dag static & stateful invariants via validatePlanDagUpdate (1.5233ms)
+  ✔ validates inspect_subtask, review_subtask, submit_final_delivery & validateFinalDeliveryReadiness (2.4303ms)
+  ✔ validates approve_tool MCP input & output schemas and aliases (0.7168ms)
+  ✔ validates delegate_subtask input & output schemas (0.6195ms)
+✔ Planner 7 MCP Tools & Deterministic DAG Validators (12.0829ms)
+ℹ tests 102
+ℹ suites 29
+ℹ pass 102
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 465.7483
+SHARED_RC=0

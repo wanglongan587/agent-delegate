@@ -400,7 +400,7 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
     }
   });
 
-  it('Specialist Direct Chat (canDelegate=false, incl. Pi): zero Planner Wakeup, executor MCP, direct worktree vs local, overrides, --resume, and ChannelQueueService drain', async () => {
+  it('Specialist Direct Chat auto-title regression (canDelegate=false, incl. Pi): placeholder channel retitles with channel.updated, zero Planner Wakeup, executor MCP, direct worktree vs local, overrides, --resume, and ChannelQueueService drain', async () => {
     const root = createTempDir('m2-direct-');
     const repoPath = createGitRepo(root);
     const { paths, daemonToken } = initializeStateRoot(root);
@@ -533,7 +533,7 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
         id: 'ch_spec_wt',
         workspaceId: ws.id,
         type: 'planner',
-        title: 'Direct Pi Thread',
+        title: '新对话',
         plannerAgentId: null,
         defaultRoleId: piSpecialist.id,
         isolationMode: 'worktree',
@@ -577,6 +577,15 @@ describe('M2-C1: DriverRunService, Specialist Direct Chat, Tier-1 delegate_subta
       await waitUntil(() => store.repos.messages.listByChannel(ch.id).length === 4);
       await orchestrator.whenIdle();
 
+      assert.equal(store.repos.channels.findById(ch.id)?.title, 'Inspect');
+      assert.equal(
+        eventBus
+          .listEventsAfter(0)
+          .events.filter(
+            (ev) => ev.event_type === 'channel.updated' && ev.channel_id === ch.id,
+          ).length,
+        1,
+      );
       const msgs = store.repos.messages.listByChannel(ch.id);
       assert.equal(msgs[1]?.senderAgentId, piSpecialist.id);
       assert.equal(msgs[1]?.content, 'Turn 1 complete');

@@ -203,6 +203,8 @@ export const ROUTING_REASON_WORDS: Readonly<Record<GroupRoutingReasonCode, strin
   relay_mention: '被上一位的发言点名接力',
   default_responder: '房间的默认回复策略指定了这位成员',
   default_responder_unavailable: '指定的默认回复者不可用，回退给房间第一位成员',
+  member_unavailable_skipped: '该成员当前暂不可发言，已自动跳过或改由其他可用成员发言',
+  lead_unavailable: '房间 Lead 不可用，已由首位可用成员接替',
   router_model: '路由模型选中了这位成员',
   lead_fallback: '路由器不可用或不确定，回退给房间第一位成员',
   single_member: '房间里只有一位成员',
