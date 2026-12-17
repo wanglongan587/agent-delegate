@@ -13,6 +13,7 @@ import {
   type ReasoningEffort,
   ReasoningEffortSchema,
 } from '@agent-delegate/shared';
+import { stripJsoncCommentsAndTrailingCommas } from '../config/jsonc.js';
 import { CLAUDE_CODE_KNOWN_MODELS } from '../drivers/claude-code/claude-code-driver.js';
 import type { DriverRegistry } from '../drivers/core/driver-registry.js';
 import { resolveAdapterBinary } from '../drivers/core/types.js';
@@ -21,6 +22,8 @@ import { awaitAbortedProbes, runProbeCommand, withProbeAbortSignal } from '../dr
 import { resolveWin32CommandPath } from '../supervisor/win32-spawn.js';
 import type { CodexQuotaClient } from './codex-quota-client.js';
 import type { DoctorService } from './doctor-service.js';
+
+export { stripJsoncCommentsAndTrailingCommas } from '../config/jsonc.js';
 
 export const DEFAULT_MODEL_PROBE_CACHE_TTL_MS = 30_000;
 export const DEFAULT_MODEL_PROBE_TIMEOUT_MS = 4_000;
@@ -103,112 +106,6 @@ function parseReasoningEffortOrNull(value: unknown): ReasoningEffort | null {
   }
   const parsed = ReasoningEffortSchema.safeParse(value.trim().toLowerCase());
   return parsed.success ? parsed.data : null;
-}
-
-/**
- * String-literal-aware zero-dependency JSONC stripper for `opencode.jsonc`:
- * removes `//` line comments, `/* ... *\/` block comments, and trailing commas before `}` / `]`
- * while preserving URLs and comment-like tokens inside JSON string literals.
- */
-export function stripJsoncCommentsAndTrailingCommas(input: string): string {
-  const out: string[] = [];
-  const len = input.length;
-  let i = 0;
-  let inString = false;
-  let escaped = false;
-
-  while (i < len) {
-    const ch = input[i]!;
-
-    if (inString) {
-      out.push(ch);
-      if (escaped) {
-        escaped = false;
-      } else if (ch === '\\') {
-        escaped = true;
-      } else if (ch === '"') {
-        inString = false;
-      }
-      i += 1;
-      continue;
-    }
-
-    if (ch === '"') {
-      inString = true;
-      out.push(ch);
-      i += 1;
-      continue;
-    }
-
-    // Line comment //
-    if (ch === '/' && i + 1 < len && input[i + 1] === '/') {
-      i += 2;
-      while (i < len && input[i] !== '\n' && input[i] !== '\r') {
-        i += 1;
-      }
-      continue;
-    }
-
-    // Block comment /* ... */
-    if (ch === '/' && i + 1 < len && input[i + 1] === '*') {
-      i += 2;
-      while (i < len) {
-        if (input[i] === '*' && i + 1 < len && input[i + 1] === '/') {
-          i += 2;
-          break;
-        }
-        if (input[i] === '\n') {
-          out.push('\n');
-        }
-        i += 1;
-      }
-      continue;
-    }
-
-    // Trailing comma before } or ] (skipping whitespace & comments)
-    if (ch === ',') {
-      let j = i + 1;
-      let isTrailing = false;
-      while (j < len) {
-        const next = input[j]!;
-        if (next === ' ' || next === '\t' || next === '\n' || next === '\r') {
-          j += 1;
-          continue;
-        }
-        if (next === '/' && j + 1 < len && input[j + 1] === '/') {
-          j += 2;
-          while (j < len && input[j] !== '\n' && input[j] !== '\r') {
-            j += 1;
-          }
-          continue;
-        }
-        if (next === '/' && j + 1 < len && input[j + 1] === '*') {
-          j += 2;
-          while (j < len) {
-            if (input[j] === '*' && j + 1 < len && input[j + 1] === '/') {
-              j += 2;
-              break;
-            }
-            j += 1;
-          }
-          continue;
-        }
-        if (next === '}' || next === ']') {
-          isTrailing = true;
-        }
-        break;
-      }
-      if (isTrailing) {
-        i += 1;
-        continue;
-      }
-    }
-
-    out.push(ch);
-    i += 1;
-  }
-
-  return out.join('');
 }
 
 function readJsonFileSafe(filePath: string, allowJsonc = false): unknown {

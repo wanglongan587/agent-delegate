@@ -83,6 +83,32 @@ describe('M2 ModelProbeService', () => {
     const models = provider['custom']!['models'] as Record<string, Record<string, unknown>>;
     assert.equal(models['m1']!['name'], 'a,}');
     assert.deepEqual(parsed['tags'], ['one', 'two']);
+
+    // A backslash-escaped backslash right before the closing quote must not be read as an escaped
+    // quote: Windows paths and values ending in `\\` would otherwise leave the scanner "in string"
+    // for the rest of the document and swallow the trailing comma.
+    const escaped = String.raw`{
+      "apiKey": "k\\",
+      "path": "C:\\\\dir\\", // trailing comment after an escaped backslash
+      "provider": { "p": { "options": { "apiKey": "v,}", }, }, },
+    }`;
+    const escapedStripped = stripJsoncCommentsAndTrailingCommas(escaped);
+    let escapedParsed: Record<string, unknown> | null = null;
+    try {
+      escapedParsed = JSON.parse(escapedStripped) as Record<string, unknown>;
+    } catch {
+      escapedParsed = null;
+    }
+    assert.notEqual(
+      escapedParsed,
+      null,
+      'an escaped backslash before the closing quote must not swallow the rest of the document',
+    );
+    const escapedRecord = escapedParsed as Record<string, unknown>;
+    assert.equal(escapedRecord['apiKey'], 'k\\');
+    assert.equal(escapedRecord['path'], 'C:\\\\dir\\');
+    const escapedProvider = escapedRecord['provider'] as Record<string, Record<string, Record<string, unknown>>>;
+    assert.equal(escapedProvider['p']!['options']!['apiKey'], 'v,}');
   });
 
   it('probes all 4 executable engines (configs, variants, local Ollama/LM Studio, efforts, quota) and 2 readonly integrations without host env leakage', { timeout: 60_000 }, async () => {

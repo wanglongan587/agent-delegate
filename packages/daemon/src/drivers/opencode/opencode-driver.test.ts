@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import type { CanonicalAgentEvent, PermissionDecision } from '@agent-delegate/shared';
+import { getEngineAvailability } from '@agent-delegate/shared';
 import { InvalidSessionIdError, SteerFallbackError } from '../core/types.js';
 import { evaluatePermissionPolicy } from '../core/permission-policy.js';
 import { LiveSecretRegistry } from '../_shared/live-secret-registry.js';
@@ -605,6 +606,200 @@ describe('F18 OpenCodeDriver — live fake-opencode (serve + SSE primary)', () =
       const authed = await driver.probe({ env: h.env, userHomeDir: h.home });
       assert.equal(authed.authStatus, 'authenticated');
       assert.equal(authed.credentialSource, '~/.local/share/opencode/auth.json');
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('probe: inline provider apiKey in opencode.jsonc counts as authentication (no auth.json, no env key)', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-probe-inline-key-');
+    try {
+      const driver = makeDriver(h);
+      const cfgPath = path.join(h.opencodeConfigDir, 'opencode.jsonc');
+      fs.writeFileSync(
+        cfgPath,
+        `{
+  // local gateway provider: static key, no \`opencode auth login\` needed
+  "model": "magpie/auto/deepseek-v4.1-flash-1017",
+  "provider": {
+    "magpie": {
+      "npm": "@ai-sdk/openai-compatible",
+      "options": { "apiKey": "magpie", "baseURL": "http://127.0.0.1:3425/v1", },
+    },
+  },
+}`,
+        'utf8',
+      );
+
+      const probe = await driver.probe({ env: h.env, userHomeDir: h.home });
+      assert.equal(probe.authStatus, 'authenticated');
+      assert.equal(probe.credentialSource, `${path.resolve(cfgPath)}#provider:magpie.options.apiKey`);
+      // JSONC config is now readable, so the configured default model is reported truthfully.
+      assert.deepEqual(probe.availableModels, ['magpie/auto/deepseek-v4.1-flash-1017']);
+      assert.equal(getEngineAvailability(probe).reason, 'ready');
+      assert.equal(getEngineAvailability(probe).usable, true);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('probe: only a resolvable provider options.apiKey counts as credential evidence', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-probe-no-key-');
+    try {
+      const driver = makeDriver(h);
+      const cfgPath = path.join(h.opencodeConfigDir, 'opencode.json');
+      const envWithout: NodeJS.ProcessEnv = { ...h.env };
+      delete envWithout['OC_PROBE_TEST_KEY'];
+      const writeCfg = (value: unknown) => fs.writeFileSync(cfgPath, JSON.stringify(value), 'utf8');
+      const authOf = async (env: NodeJS.ProcessEnv = envWithout) =>
+        (await driver.probe({ env, userHomeDir: h.home })).authStatus;
+
+      // Local endpoint, no credentials at all: must NOT be reported as authenticated.
+      writeCfg({ provider: { local: { options: { baseURL: 'http://127.0.0.1:1234/v1' } } } });
+      assert.equal(await authOf(), 'unknown');
+
+      // Blank key is not a credential either.
+      writeCfg({ provider: { local: { options: { apiKey: '   ' } } } });
+      assert.equal(await authOf(), 'unknown');
+
+      // `{env:VAR}` only counts once the referenced variable resolves to non-empty content.
+      writeCfg({ provider: { local: { options: { apiKey: '{env:OC_PROBE_TEST_KEY}' } } } });
+      assert.equal(await authOf(), 'unknown');
+      assert.equal(await authOf({ ...envWithout, OC_PROBE_TEST_KEY: '' }), 'unknown');
+      assert.equal(await authOf({ ...envWithout, OC_PROBE_TEST_KEY: '   ' }), 'unknown');
+      const resolved = await driver.probe({
+        env: { ...envWithout, OC_PROBE_TEST_KEY: 'sk-test' },
+        userHomeDir: h.home,
+      });
+      assert.equal(resolved.authStatus, 'authenticated');
+      assert.equal(resolved.credentialSource, `${path.resolve(cfgPath)}#provider:local.options.apiKey`);
+
+      // `{file:path}` counts only when the referenced file exists with non-blank content.
+      const missingKeyFile = path.join(h.tmp, 'missing-key.txt');
+      writeCfg({ provider: { local: { options: { apiKey: `{file:${missingKeyFile}}` } } } });
+      assert.equal(await authOf(), 'unknown');
+      const emptyKeyFile = path.join(h.tmp, 'empty-key.txt');
+      fs.writeFileSync(emptyKeyFile, '  \n', 'utf8');
+      writeCfg({ provider: { local: { options: { apiKey: `{file:${emptyKeyFile}}` } } } });
+      assert.equal(await authOf(), 'unknown');
+      const realKeyFile = path.join(h.tmp, 'real-key.txt');
+      fs.writeFileSync(realKeyFile, 'sk-from-file\n', 'utf8');
+      writeCfg({ provider: { local: { options: { apiKey: `{file:${realKeyFile}}` } } } });
+      assert.equal(await authOf(), 'authenticated');
+
+      // Unknown placeholder kinds never count as a literal secret.
+      writeCfg({ provider: { local: { options: { apiKey: '{vault:secret/key}' } } } });
+      assert.equal(await authOf(), 'unknown');
+
+      // A placeholder embedded in a longer key is still a placeholder: it resolves only when the
+      // referenced variable does, and an unbalanced brace is never accepted as a literal secret.
+      writeCfg({ provider: { local: { options: { apiKey: 'sk-live-{env:OC_PROBE_TEST_KEY}' } } } });
+      assert.equal(await authOf(), 'unknown');
+      const composed = await driver.probe({
+        env: { ...envWithout, OC_PROBE_TEST_KEY: 'sk-test' },
+        userHomeDir: h.home,
+      });
+      assert.equal(composed.authStatus, 'authenticated');
+      assert.equal(composed.credentialSource, `${path.resolve(cfgPath)}#provider:local.options.apiKey`);
+      writeCfg({ provider: { local: { options: { apiKey: 'sk-live-{env:OC_PROBE_TEST_KEY' } } } });
+      assert.equal(await authOf({ ...envWithout, OC_PROBE_TEST_KEY: 'sk-test' }), 'unknown');
+
+      // Only the documented `provider.<id>.options.apiKey` shape is evidence: a `providers` root
+      // alias or a provider-level apiKey is ignored by OpenCode, so it must not authenticate.
+      writeCfg({ providers: { local: { options: { apiKey: 'k' } } } });
+      assert.equal(await authOf(), 'unknown');
+      writeCfg({ provider: { local: { apiKey: 'k' } } });
+      assert.equal(await authOf(), 'unknown');
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  it('probe: config source is pinned (OPENCODE_CONFIG / OPENCODE_CONFIG_DIR / XDG_CONFIG_HOME) and existing credentials keep precedence', { timeout: 60_000 }, async () => {
+    const h = createLiveHarness('ad-m5-oc-probe-pin-');
+    try {
+      const driver = makeDriver(h);
+      const baseEnv: NodeJS.ProcessEnv = { ...h.env };
+      delete baseEnv['OPENCODE_CONFIG'];
+      delete baseEnv['OC_ABSENT_KEY'];
+      const globalCfg = path.join(h.opencodeConfigDir, 'opencode.jsonc');
+      fs.writeFileSync(
+        globalCfg,
+        JSON.stringify({
+          model: 'stale/global-model',
+          provider: { stale: { options: { apiKey: 'stale-key' } } },
+        }),
+        'utf8',
+      );
+
+      // 1. XDG_CONFIG_HOME moves the global config directory; the old ~/.config/opencode is not read.
+      const xdgHome = path.join(h.tmp, 'xdg-config-home');
+      fs.mkdirSync(path.join(xdgHome, 'opencode'), { recursive: true });
+      const xdgCfg = path.join(xdgHome, 'opencode', 'opencode.jsonc');
+      fs.writeFileSync(xdgCfg, JSON.stringify({ model: 'xdg/model' }), 'utf8');
+      const envXdg: NodeJS.ProcessEnv = { ...baseEnv, XDG_CONFIG_HOME: xdgHome };
+      delete envXdg['OPENCODE_CONFIG_DIR'];
+      const staleHomeDir = path.join(h.home, '.config', 'opencode');
+      fs.mkdirSync(staleHomeDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(staleHomeDir, 'opencode.jsonc'),
+        JSON.stringify({ model: 'home/stale', provider: { homeStale: { options: { apiKey: 'k' } } } }),
+        'utf8',
+      );
+      const viaXdg = await driver.probe({ env: envXdg, userHomeDir: h.home });
+      assert.equal(viaXdg.authStatus, 'unknown');
+      assert.deepEqual(viaXdg.availableModels, ['xdg/model']);
+
+      // 2. OPENCODE_CONFIG pins one explicit file; the global directory is not consulted.
+      const pinnedDir = path.join(h.tmp, 'pinned');
+      fs.mkdirSync(pinnedDir, { recursive: true });
+      const pinnedCfg = path.join(pinnedDir, 'custom.jsonc');
+      fs.writeFileSync(pinnedCfg, JSON.stringify({ model: 'pinned/model' }), 'utf8');
+      const envPinned: NodeJS.ProcessEnv = { ...baseEnv, OPENCODE_CONFIG: pinnedCfg };
+      const pinnedEmpty = await driver.probe({ env: envPinned, userHomeDir: h.home });
+      assert.equal(pinnedEmpty.authStatus, 'unknown');
+      assert.deepEqual(pinnedEmpty.availableModels, ['pinned/model']);
+      fs.writeFileSync(
+        pinnedCfg,
+        JSON.stringify({ model: 'pinned/model', provider: { pinned: { options: { apiKey: 'k' } } } }),
+        'utf8',
+      );
+      const pinnedAuthed = await driver.probe({ env: envPinned, userHomeDir: h.home });
+      assert.equal(pinnedAuthed.authStatus, 'authenticated');
+      assert.equal(pinnedAuthed.credentialSource, `${path.resolve(pinnedCfg)}#provider:pinned.options.apiKey`);
+
+      // 3. OPENCODE_CONFIG_DIR pins the config directory instead of the global one.
+      const pinnedDir2 = path.join(h.tmp, 'pinned-dir');
+      fs.mkdirSync(pinnedDir2, { recursive: true });
+      const envPinnedDir: NodeJS.ProcessEnv = { ...baseEnv, OPENCODE_CONFIG_DIR: pinnedDir2, XDG_CONFIG_HOME: xdgHome };
+      delete envPinnedDir['OPENCODE_CONFIG'];
+      assert.equal((await driver.probe({ env: envPinnedDir, userHomeDir: h.home })).authStatus, 'unknown');
+      fs.writeFileSync(
+        path.join(pinnedDir2, 'opencode.json'),
+        JSON.stringify({ provider: { dirStale: { options: { apiKey: 'k' } } } }),
+        'utf8',
+      );
+      const dirAuthed = await driver.probe({ env: envPinnedDir, userHomeDir: h.home });
+      assert.equal(dirAuthed.authStatus, 'authenticated');
+      assert.equal(
+        dirAuthed.credentialSource,
+        `${path.resolve(path.join(pinnedDir2, 'opencode.json'))}#provider:dirStale.options.apiKey`,
+      );
+
+      // 4. Existing evidence keeps precedence over an inline config key.
+      const authDir = path.join(h.home, '.local', 'share', 'opencode');
+      fs.mkdirSync(authDir, { recursive: true });
+      fs.writeFileSync(path.join(authDir, 'auth.json'), '{}', 'utf8');
+      const withAuthJson = await driver.probe({ env: baseEnv, userHomeDir: h.home });
+      assert.equal(withAuthJson.authStatus, 'authenticated');
+      assert.equal(withAuthJson.credentialSource, '~/.local/share/opencode/auth.json');
+      fs.rmSync(authDir, { recursive: true, force: true });
+      const withEnvKey = await driver.probe({
+        env: { ...baseEnv, ANTHROPIC_API_KEY: 'sk-env' },
+        userHomeDir: h.home,
+      });
+      assert.equal(withEnvKey.authStatus, 'authenticated');
+      assert.equal(withEnvKey.credentialSource, 'env:ANTHROPIC_API_KEY');
     } finally {
       await h.cleanup();
     }

@@ -2,6 +2,7 @@ import { ensureDaemonToken } from './daemon-token.js';
 import { ensureStateDirectories, resolveStatePaths, type StatePaths } from './state-paths.js';
 
 export * from './fs-security.js';
+export * from './jsonc.js';
 export * from './state-paths.js';
 export * from './daemon-token.js';
 export * from './daemon-info.js';
