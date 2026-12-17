@@ -180,7 +180,7 @@ Doctor、预设绑定、侧栏状态、引擎菜单、发送前置检查共用�
 启动
 → 首页显示“可用引擎 1/4”，明确列出未登录/配额/未知原因
 → 新建对话
-→ 默认引擎自动选 Pi，胶囊显示 Main Planner · Pi · auto/qwen4-max
+→ 默认引擎自动选 Pi（仅限 `canDelegate=false` 的专项角色；可委派规划者只能绑定支持 Planner MCP 的引擎），胶囊显示 Main Planner · Pi · auto/qwen4-max
 → 问候成功
 ```
 

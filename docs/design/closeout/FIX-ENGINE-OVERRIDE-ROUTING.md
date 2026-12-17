@@ -34,4 +34,5 @@
 ## 未做 / 建议跟进
 
 - **入口仍未封堵**：`PATCH /api/roster-agents/:id` 允许把 `canDelegate=true` 的 Planner 名单绑定到无 MCP 的 `pi`，Web 端「执行引擎/名单」也**没有任何提示**；绑定后频道会静默降级为单 agent 直连（没有 DAG、没有 `delegate_subtask`）。建议：名单编辑对 Planner 角色做 `supportsPlannerMcp` 校验或显式警告。
+  - **后续进展（`c9c093d`，已封堵）**：`RosterService` 创建/改绑已对 `canDelegate=true` + 无 Planner MCP 适配器返回 `400 UNSUPPORTED_PLANNER_ADAPTER`，`RosterView` 对不兼容绑定内联告警并阻止保存；内置预置角色初始化/重绑定保留诚实降级例外。
 - 预设修复只在 `presets_v4` 标记缺失时执行，历史库里「enabled + planner 不兼容」的绑定不会被自动修复（本次由人工 `PATCH` 改回 `claude-code`）。
