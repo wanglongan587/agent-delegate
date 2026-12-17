@@ -1,4 +1,4 @@
-/* agent-delegate ·「在场 Presence」交互原型 v5（收件箱见 inbox.js）
+/* agent-delegate ·「在场 Presence」交互原型 v6（收件箱见 inbox.js）
    v3 依据 06-REVIEW-ROUND-2 修正：
    - 侧栏证据台只做摘要与跳转，diff 与 hunk 决定只在「全宽审阅」里（不再有第二个审阅面）
    - 合入 gate：冲突 + 全部 hunk 已决定 + 批量接受需显式确认；回执只说真话
@@ -226,11 +226,12 @@ function renderProse(blocks) {
       return `<div class="table-wrap"><table>
         <thead><tr><th>位置</th><th>行为</th><th>影响</th></tr></thead>
         <tbody>
-          <tr><td><span class="cite">‹/› parser.ts (line 2)</span></td><td><code>split("\\n")</code> 后立刻 <code>trimEnd()</code></td><td>行尾空白丢失，Diff 无法保真</td></tr>
-          <tr><td><span class="cite">‹/› render.ts (line 2)</span></td><td><code>join("\\n")</code> 未补回换行</td><td>末行无换行符，Git 报 No newline</td></tr>
+          <tr><td><code>parser.ts</code></td><td>逐行调用 <code>trimEnd()</code></td><td>行尾空格被误删</td></tr>
+          <tr><td><code>render.ts</code></td><td>拼接时遗漏最后的换行</td><td>Git 提示末行缺少换行符</td></tr>
         </tbody></table></div>`;
     }
-    return `<p>${b.startsWith('p:') ? b.slice(2) : b}</p>`;
+    const paragraph = b.startsWith('p:') ? b.slice(2) : b;
+    return `<p>${paragraph.replace(/\x60([^\x60]+)\x60/g, '<code>$1</code>')}</p>`;
   }).join('')}</div>`;
 }
 
@@ -245,10 +246,10 @@ function renderPlanCard(kind, thread) {
   const summary = kind === 'plan-proposed' ? PLAN.summary
     : kind === 'plan-approved' ? '给 redirect 的 next 参数加同源校验，并补一条回归用例。'
       : '把 vitest 升到 3.x，改两处配置，并跑一遍全量测试。';
-  return `<div class="turn"><div class="card" style="padding:14px 16px;display:grid;gap:10px">
+  return `<div class="turn"><div class="card plan-output">
     <div class="row-between"><strong>执行计划：${esc(title)}</strong><span class="chip ${approved ? 'chip--add' : 'chip--attend'}">${approved ? '已批准' : st('await_approval')}</span></div>
     <div class="secondary">${esc(summary)}</div>
-    <div class="col" style="gap:4px">
+    <div class="col assignments">
       ${steps.map((s) => `<div class="row" style="gap:8px">${mono(s.owner)}<span>${esc(s.name)}</span><span class="muted mono" style="margin-left:auto">${esc(s.allow)}</span></div>`).join('')}
     </div>
     <div class="row">
@@ -256,7 +257,6 @@ function renderPlanCard(kind, thread) {
         ? `<span class="muted">已批准 · 子任务已派工</span>`
         : `<button class="btn btn--sm btn--primary" data-act="approve" data-arg="${thread.id==='t4'?'i2':''}">批准执行</button>
            <button class="btn btn--sm" data-act="plan-adjust">要求调整</button>`}
-      ${kind === 'plan-proposed' && thread.planId ? `<button class="btn btn--sm btn--verify" data-act="review-full" style="margin-left:auto">全宽审阅</button>` : ''}
     </div>
   </div></div>`;
 }
@@ -264,8 +264,7 @@ function renderPlanCard(kind, thread) {
 function renderTurn(t, idx, thread) {
   if (t.role === 'user') {
     return `<div class="turn turn--user">
-      <div class="user-bubble">${esc(t.text)}</div>
-      <div class="intent-chips">${t.chips.map((c) => `<span class="chip">${esc(c)}</span>`).join('')}</div>
+      <div class="user-bubble" title="${esc(t.chips.join(' · '))}">${esc(t.text)}</div>
     </div>`;
   }
   const a = AGENTS[t.agent];
@@ -285,7 +284,6 @@ function renderTurn(t, idx, thread) {
         <span class="muted">· 不可恢复（除非让 agent 重做）</span>
       </div></div>`;
     }
-    const gate = planGate();
     const ceremony = state.deliverySeen ? '' : ' ceremony';
     return `<div class="turn"><div class="delivery-card${ceremony}">
       <div class="head">${mark('attend')}<span class="title">${esc(PLAN.title)}</span><span class="chip chip--attend">${st('ready_to_merge')}</span><span class="totals">${diffnum(tt.add, tt.del)}</span></div>
@@ -297,22 +295,21 @@ function renderTurn(t, idx, thread) {
         <button class="btn btn--sm" data-act="rerun">重跑验证</button>
         <button class="btn btn--sm" data-act="reassign">换人重跑</button>
         <button class="btn btn--sm btn--ghost" data-act="ev-tab" data-arg="terminal">看终端</button>
-        <label class="row muted" style="gap:6px;margin-left:auto"><input type="checkbox" data-act="force-merge" ${state.forceMerge ? 'checked' : ''} />我知道测试没过，仍要合入</label>
       </div>
       <div class="foot">
         <button class="btn btn--verify" data-act="review-full">${icon('expand')}全宽审阅</button>
       </div>
-      <div class="note">合入 = 在 main 上生成 1 个 merge commit。<b>合入前</b>可按 hunk 接受/拒绝（部分合入）；<b>合入后</b>只能整批 <span class="mono">git revert -m 1</span>，不能单独撤掉某个子任务。</div>
+      <div class="note">仅合入你接受的改动。合入后只能整批撤销。</div>
     </div></div>`;
   }
   const foldId = `f${thread.id}${idx}`;
   const open = state.folds[foldId] === true;
   const live = t.live;
-  return `<div class="turn">
-    <div class="row" style="gap:8px">${mono(t.agent)}<span class="muted">${esc(a.name)}</span></div>
+  return `<div class="turn response">
+    <div class="byline">${mono(t.agent)}<strong>${esc(a.name)}</strong>
     <button class="progress-row" data-act="fold" data-arg="${foldId}" aria-expanded="${open}">
       ${icon('chev', 'chev')}<span>${esc(live ? t.progress.running : t.progress.done)}</span>${live ? `<span class="timer" id="live-timer">${t.elapsed ?? 0}s</span>` : ''}
-    </button>
+    </button></div>
     <div class="fold" data-open="${open}"><div>
       <div class="tool-list">
         ${t.progress.tools.map(([name, args, s, out]) => `<div class="tool-item"><span class="name">${esc(name)}</span><span class="args">${esc(args)}</span><span class="state ${s}">${esc(out)}</span></div>`).join('')}
@@ -334,8 +331,8 @@ function renderPlanDock(thread) {
   return `<div class="plan-dock" aria-label="计划停靠条">
     <div class="plan-dock-head">
       ${icon('plan')}<span class="title">${esc(PLAN.title)}</span>
-      <span class="chip ${failed ? 'chip--del' : 'chip--add'} mono">${done}/${PLAN.steps.length} 完成${failed ? ` · ${failed} 失败` : ''}</span>
-      <span class="muted mono">· ${st('ready_to_merge')}</span>
+      <span class="chip mono">${done}/${PLAN.steps.length} 完成${failed ? ` · <span class="text-del">${failed} 失败</span>` : ''}</span>
+      <button class="jump-delivery" data-act="delivery-summary">查看交付 ${icon("down")}</button>
       <span class="spacer"></span>
       <button class="btn btn--sm btn--ghost" data-act="review-full">全宽审阅</button>
       <button class="btn btn--sm btn--ghost" data-act="plan-toggle">${state.planDockOpen ? '收起' : '展开'}</button>
@@ -351,22 +348,25 @@ function renderPlanDock(thread) {
   </div>`;
 }
 
+function resizeComposer() {
+  const input = $('#composer');
+  if (!input) return;
+  input.style.height = 'auto';
+  input.style.height = input.scrollHeight + 'px';
+}
+
 function renderComposer(kind) {
   const running = state.live?.threadId===state.threadId;
   return `
   ${state.queue.length ? `<div class="queue-strip">${icon('clock')}<span>已排队 ${state.queue.length} 条：${esc(state.queue[0])}</span><span class="spacer" style="flex:1"></span><span class="kbd">⌘Enter</span><span>立即插话</span></div>` : ''}
   <div class="composer">
-    <div class="composer-chips">
-      <button class="chip chip--button" data-act="noop" title="执行位置">${icon('branch')}worktree · main</button>
-      <button class="chip chip--button" data-act="noop" title="谁在干活">${mono('mp')}Main Planner</button>
-      <button class="chip chip--button" data-act="noop" title="模型与推理强度">Claude Code · sonnet-4.5 · medium</button>
-      <button class="chip chip--button" data-act="noop" title="边界">${icon('shield')}边界：${TRUST.ask.label}</button>
-    </div>
-    <textarea id="composer" placeholder="描述你要的结果，或贴一个报错…" aria-label="消息输入框">${esc(state.composer)}</textarea>
+    <textarea rows="1" id="composer" placeholder="${kind==='room'?'补充观点，或提出新的问题…':'描述任务，或继续追问…'}" aria-label="消息输入框">${esc(state.composer)}</textarea>
     <div class="composer-foot">
-      <button class="btn btn--sm btn--ghost" data-act="noop">@</button>
-      <button class="btn btn--sm btn--ghost" data-act="noop">/</button>
-      <button class="btn btn--sm btn--ghost" data-act="noop">${icon('plus')}附件</button>
+      <details class="context-menu">
+        <summary>${icon(kind==='room'?'room':'branch')}${kind==='room'?'圆桌成员':'main · Main Planner'} ${icon('down')}</summary>
+        <div>${kind==='room' ? THREADS[state.threadId].members.map(id=>esc(AGENTS[id].name)).join(' · ') :
+          '工作树 · main<br>Main Planner · Claude Code<br>sonnet-4.5 · medium<br>权限边界 · '+esc(TRUST.ask.label)}</div>
+      </details>
       <span class="spacer"></span>
       <span class="hint">${running ? 'Enter 排队 · ⌘Enter 插话' : 'Enter 发送'}</span>
       <button class="send-btn" data-act="${running ? 'stop' : 'send'}" data-mode="${running ? 'stop' : 'send'}" title="${running ? '停止' : '发送'}" aria-label="${running ? '停止' : '发送'}">${icon(running ? 'stop' : 'send')}</button>
@@ -416,7 +416,7 @@ function renderThread(thread) {
     <span class="chip ${p === 'needs_you' ? 'chip--attend' : ''}">${p === 'needs_you' ? st('needs_you') : p === 'running' ? st('running') : st('done')}</span>
     <div class="head-actions">
       <button class="btn btn--sm btn--icon btn--ghost" data-act="syslog" title="系统日志（内部事件，不进对话流）" aria-label="系统日志">${icon('terminal')}</button>
-      <button class="btn btn--sm btn--icon btn--ghost" data-act="noop" title="在编辑器打开工作目录" aria-label="在编辑器打开">${icon('ext')}</button>
+
       <button class="btn btn--sm ${state.evidenceOpen ? '' : 'btn--primary'}" data-act="ev-toggle">${icon('panel')}${state.evidenceOpen ? '收起证据台' : '证据台'} <span class="kbd">⌘\\</span></button>
     </div>
   </div>
@@ -463,8 +463,8 @@ function renderRoom(room) {
     </div>
   </div>
   <div class="queue-bar">
-    ${icon('spark')}<span class="q-label">下一位：</span>${mono(next.agent)}<span class="who">${esc(nextAgent.name)}</span>
-    <span class="why">理由：${esc(next.why)}</span>
+    <span class="q-label">下一位</span>${mono(next.agent)}<span class="who">${esc(nextAgent.name)}</span>
+    <span class="why">${esc(next.why)}</span>
     <span class="spacer"></span>
     <button class="btn btn--sm btn--ghost" data-act="pick-open">点名</button>
   </div>
@@ -485,15 +485,15 @@ function renderRoom(room) {
             <div class="who-line">
               <span class="who">${esc(a.name)}</span>
               <span class="stance" data-stance="${s.stance}">${s.stance === 'pro' ? '正方' : s.stance === 'con' ? '反方' : '中立'}</span>
-              <span class="muted">${esc(a.engine)}</span>
+
               ${s.rebut ? `<span class="rebut">反驳 ${esc(AGENTS[s.rebut].name)}</span>` : ''}
               ${evasive ? '<span class="chip">回避</span>' : ''}
             </div>
-            <div class="text ${evasive ? 'text-evasive' : ''}">${esc(s.text)}</div>
+            <div class="text ${evasive ? 'text-evasive' : ''}">${esc(s.text).replace(/\x60([^\x60]+)\x60/g, '<code>$1</code>')}</div>
           </div>
         </div>`;
       }).join('')}
-      <div class="unresolved">${icon('warn')}<div><b>未决：</b>${esc(room.unresolved)}</div></div>
+      ${room.speeches.length ? `<div class="unresolved">${icon("warn")}<div><b>未决</b>　${esc(room.unresolved)}</div></div>` : ""}
       ${state.room.card ? renderReqCard() : ''}
     </div>
   </div>
@@ -942,9 +942,10 @@ function renderToasts() {
 
 /* ---------- 渲染入口 ---------- */
 function render() {
-  updatePrototypeControls();
   const app = $('#app');
   const reviewScroll = $('.ev-body--full')?.scrollTop;
+  const previousId = app.dataset.thread;
+  app.dataset.thread=state.threadId;
   const threadScroll = $('#stream-scroll')?.scrollTop;
   const deskScroll = $('.desk-scroll')?.scrollTop;
   app.dataset.surface = state.surface;
@@ -982,18 +983,32 @@ function render() {
   if (reviewScroll && $('.ev-body--full')) $('.ev-body--full').scrollTop = reviewScroll;
   if (deskScroll && $('.desk-scroll')) $('.desk-scroll').scrollTop=deskScroll;
   app.inert = !!(state.dropDialog || state.mergeDialog || state.palette.open);
-  $('#layouts').inert = app.inert;
   if ($('#proto')) $('#proto').inert=app.inert;
   $('.receipt-dialog button')?.focus();
+  resizeComposer();
   afterInboxRender();
   $('#toasts').innerHTML = renderToasts();
   document.documentElement.dataset.theme = state.theme;
 
   const sc = $('#stream-scroll');
-  if (sc && threadScroll) sc.scrollTop=threadScroll;
+  if (sc && threadScroll && previousId===state.threadId) sc.scrollTop=threadScroll;
   if (sc && state.scrollBottom) { sc.scrollTop = sc.scrollHeight; state.scrollBottom = false; }
 
-  if (!state.deliverySeen) {
+  const jump = $('.jump-delivery');
+  const delivery = sc && $('.delivery-card',sc);
+  if (jump && delivery) {
+    const syncJump = () => {
+      const offset = delivery.getBoundingClientRect().top - sc.getBoundingClientRect().top;
+      const back = offset < sc.clientHeight / 2 || sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 1;
+      if (jump.dataset.back === String(back)) return;
+      jump.dataset.back = String(back);
+      jump.innerHTML = (back ? '回到分析 ' : '查看交付 ') + icon('down');
+    };
+    syncJump();
+    sc.addEventListener('scroll',syncJump,{passive:true});
+  }
+
+  if (!state.deliverySeen && delivery) {
     state.deliverySeen = true;
     document.querySelectorAll('.delivery-card .diffnum .add, .delivery-card .diffnum .del').forEach((el) => {
       const target = Number(el.textContent.replace(/[^0-9]/g, ''));
@@ -1023,16 +1038,15 @@ function toast(t, d, level = 'info') {
 }
 
 function applyEvidenceContext() {
-  const narrow = window.innerWidth <= 1023;
   if (state.surface === 'thread') {
     const t = THREADS[state.threadId];
     state.reviewFull = false;
-    state.evidenceOpen = !narrow && t.planId !== null && PLAN.status === 'ready_to_merge' && state.delivery==='pending';
+    state.evidenceOpen = window.innerWidth >= 1660 && t.planId !== null && PLAN.status === 'ready_to_merge' && state.delivery==='pending';
     state.evTab = t.planId ? 'changes' : 'plan';
     state.scope = 'plan';
   } else if (state.surface === 'room') {
     state.reviewFull = false;
-    state.evidenceOpen = !narrow;
+    state.evidenceOpen = false;
     state.evTab = 'artifacts';
   } else {
     state.reviewFull = false;
@@ -1047,21 +1061,21 @@ function resolveInbox(id, outcome='已知晓') {
   item.resolved = true;
   desk.history = [{...item,outcome}, ...desk.history.filter(i=>i.id!==id)];
   if (desk.selected===id || !desk.selected) desk.selected=visibleItems()[index]?.id ?? visibleItems()[0]?.id;
-  desk.closed=false;
+
   desk.reveal=true;
 }
 
 const actions = {
   ...inboxActions,
-  'go-inbox': arg => { actions.surface('inbox'); desk.group='now'; desk.selected=arg; desk.closed=false; },
+  'go-inbox': arg => { actions.surface('inbox'); desk.group='now'; desk.selected=arg; },
   'fill-example': arg => {
     state.composer = arg==='room' ? '行尾归一化应该放在 parser 还是 render？请分别说明风险。' : '请把渲染管线的行尾归一化拆成独立子任务，先给我看计划。';
   },
   surface: (arg) => {
     if (arg==='thread' && THREADS[state.threadId].kind==='room') state.threadId='t1';
     if (arg==='room') state.threadId='r1';
-    state.composer=''; state.surface = arg; state.drawer = false; state.scrollBottom = true; applyEvidenceContext(); },
-  open: (arg) => { if (arg!==state.threadId) state.composer=''; state.threadId = arg; state.surface = THREADS[arg].kind === 'room' ? 'room' : 'thread'; state.drawer = false; state.scrollBottom = true; applyEvidenceContext(); },
+    state.composer=''; state.surface = arg; state.drawer = false; state.scrollBottom = false; applyEvidenceContext(); },
+  open: (arg) => { if (arg!==state.threadId) state.composer=''; state.threadId = arg; state.surface = THREADS[arg].kind === 'room' ? 'room' : 'thread'; state.drawer = false; state.scrollBottom = false; applyEvidenceContext(); },
   drawer: () => { if(innerWidth>1023) document.body.classList.toggle('compact'); else state.drawer = !state.drawer; },
   theme: () => { state.theme = state.theme === 'dark' ? 'light' : 'dark'; },
   'theme-set': (arg) => { state.theme = arg; },
@@ -1309,10 +1323,17 @@ function startLiveTurn(thread = THREADS[state.threadId]) {
 
 /* ---------- 事件 ---------- */
 document.addEventListener('click', (e) => {
+  if (!e.target.closest('.context-menu')) $('.context-menu')?.removeAttribute('open');
   if (state.drawer && !e.target.closest('.sidebar')) { actions.drawer(); render(); return; }
   const el = e.target.closest('[data-act]');
   if (!el) return;
   const act = el.dataset.act;
+  if (act === 'delivery-summary') {
+    const viewport = $('#stream-scroll');
+    if (el.dataset.back==='true') viewport.scrollTop=0;
+    else $('.delivery-card',viewport)?.scrollIntoView({block:'start'});
+    return;
+  }
   if (act === 'palette-close' && el.classList.contains('overlay') && e.target.closest('.palette')) return;
   if ((act === 'merge-cancel' || act === 'drop-cancel') && el.classList.contains('overlay') && e.target.closest('.receipt-dialog')) return;
   if (['scope','force-merge','bulk-ack','trust'].includes(act)) return;
@@ -1333,7 +1354,7 @@ document.addEventListener('click', (e) => {
 });
 
 document.addEventListener('input', (e) => {
-  if (e.target.id === 'composer') { state.composer = e.target.value; return; }
+  if (e.target.id === 'composer') { state.composer = e.target.value; resizeComposer(); return; }
   if (e.target.id === 'palette-input') { state.palette.q = e.target.value; state.palette.idx = 0; render(); return; }
   if (e.target.id === 'file-filter') { state.fileFilter = e.target.value; const p = e.target.selectionStart; render(); const f = document.getElementById('file-filter'); if (f) { f.focus(); f.setSelectionRange(p, p); } return; }
   if (e.target.id === 'syslog-q') { state.syslog.q = e.target.value; const p = e.target.selectionStart; render(); const f = document.getElementById('syslog-q'); if (f) { f.focus(); f.setSelectionRange(p, p); } }
@@ -1358,6 +1379,7 @@ document.addEventListener('keydown', (e) => {
   if (mod && e.key.toLowerCase() === 'n') { e.preventDefault(); actions['new-thread'](); render(); return; }
   if (mod && ['1', '2', '3', '4'].includes(e.key)) { e.preventDefault(); actions.surface(['inbox', 'thread', 'room', 'assets'][Number(e.key) - 1]); render(); return; }
   if (e.key === 'Escape') {
+    if ($('.context-menu[open]')) { $('.context-menu').open=false; return; }
     if (state.drawer) { state.drawer=false; render(); return; }
     if (state.mergeDialog) { state.mergeDialog = false; render(); return; }
     if (state.dropDialog) { state.dropDialog = false; render(); return; }
@@ -1421,7 +1443,7 @@ if (protoGrid) {
     state.reviewFull=false;
     document.getElementById('proto').open=false;
     protoButtons[Number(b.dataset.proto)][1]();
-    if (state.surface==='inbox') { state.evidenceOpen=false;desk.group='now';desk.selected=({4:'i1',5:'i4'})[b.dataset.proto];desk.closed=false; }
+    if (state.surface==='inbox') { state.evidenceOpen=false;desk.group='now';desk.selected=({4:'i1',5:'i4'})[b.dataset.proto]; }
     render();
   });
 }
@@ -1431,6 +1453,10 @@ if (new URLSearchParams(location.search).get('proto') === '0') {
 }
 if (new URLSearchParams(location.search).get('firstrun') === '1') state.firstRun = true;
 
+if (document.body.dataset.start==='output' || location.hash==='#output') {
+  state.surface='thread';
+  state.threadId='t1';
+}
 window.__state = state;
 applyEvidenceContext();
 render();

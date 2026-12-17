@@ -1,10 +1,6 @@
-// 原型问题：同一组决策，在队列、逐行展开、单件专注三种布局中，哪一种最容易安全处理？
-// ?variant=A|B|C，复用同一份内存数据。仅由原型 index.html 加载。
-const options = new URLSearchParams(location.search);
-const variants = { A: '双栏队列', B: '折叠列表', C: '单件专注' };
+// 方案 A · 决策队列与详情共享同一份内存数据。
 const desk = {
-  variant: Object.hasOwn(variants, options.get('variant')) ? options.get('variant') : 'A',
-  group: 'now', selected: 'i1', newest: false, history: [], confirm: '', closed: false,
+  group: 'now', selected: 'i1', newest: false, history: [], confirm: '',
 };
 const kinds = {
   perm: ['shield', '权限请求', '推送到远程 main', '允许推送到 main 分支吗？'],
@@ -166,14 +162,6 @@ function renderInbox() {
   if (!active) {
     content = `<section class="clear">${icon('inbox')}<h2>${({now:'需要你的事都处理完了',later:'暂无提醒',history:'还没有处理记录'})[desk.group]}</h2>
       ${desk.group==='now' ? action('查看处理记录','group','history') : action('返回待处理','group','now')}</section>`;
-  } else if (desk.variant==='B') {
-    content = `<div class="feed">${items.map(i => queueRow(i,i===active)+(i===active && !desk.closed ? detail(i):'')).join('')}</div>`;
-  } else if (desk.variant==='C') {
-    content = `<div class="single"><div class="stepper">
-      <button data-act="move" data-arg="-1" aria-label="上一件">${icon('chev','prev')}</button>
-      <span>第 ${items.indexOf(active)+1} 件，共 ${items.length} 件</span>
-      <button data-act="move" data-arg="1" aria-label="下一件">${icon('chev')}</button></div>
-      ${detail(active)}</div>`;
   } else {
     content = `<div class="split"><select aria-label="切换事项" id="mobile-items">${items.map((i,k)=>`<option value="${i.id}" ${i===active?"selected":""}>${k+1} / ${items.length}　${kinds[i.kind][1]} · ${kinds[i.kind][2]}</option>`).join("")}</select><div class="tickets">${items.map(i => queueRow(i,i===active)).join('')}</div>${detail(active)}</div>`;
   }
@@ -185,36 +173,19 @@ function renderInbox() {
       ${action(icon('room')+'新圆桌','new-room')}
       ${action(icon('plus')+'新对话','new-thread','','btn--primary')}
     </div></div>
-    <div class="stage-scroll desk-scroll"><div class="desk layout-${desk.variant}">
+    <div class="stage-scroll desk-scroll"><div class="desk">
       ${state.away && !state.briefDismissed ? `<div class="brief row-between"><b>离开 42 分钟，${count} 件事等你处理</b>${action('知道了','brief-dismiss')}</div>`:''}
       ${controls}${content}${activity()}
     </div></div>`;
 }
-function switchVariant(delta) {
-  const keys = Object.keys(variants);
-  desk.variant = keys[(keys.indexOf(desk.variant)+delta+keys.length)%keys.length];
-  desk.closed = false;
-  const url = new URL(location.href);
-  url.searchParams.set('variant',desk.variant);
-  try { history.replaceState(null,'',url); }
-  catch { location.href = url.href; }
-}
-function updatePrototypeControls() {
-  const bar = document.getElementById('layouts');
-  bar.hidden = options.get('proto')==='0' || state.firstRun || state.reviewFull || state.surface!=='inbox';
-  bar.innerHTML = `<button data-act="variant" data-arg="-1" aria-label="上一种布局">${icon('chev','prev')}</button>
-    <span>${desk.variant} · ${variants[desk.variant]}</span>
-    <button data-act="variant" data-arg="1" aria-label="下一种布局">${icon('chev')}</button>`;
-}
 function choose(id) {
-  desk.closed = desk.variant==='B' && !desk.closed && selectedItem()?.id===id;
   desk.selected = id;
 }
 function moveItem(delta) {
   const items = visibleItems();
   if (!items.length) return;
   desk.selected = items[(items.indexOf(selectedItem())+delta+items.length)%items.length].id;
-  desk.closed = false;
+
 }
 function confirmation() {
   if (!desk.confirm) return '';
@@ -233,16 +204,14 @@ function afterInboxRender() {
   }
   if (desk.reveal) {
     const target = document.querySelector('.decision');
-    if (target && (desk.variant==='B' || innerWidth<768)) target.scrollIntoView({block:'nearest'});
+    if (target && innerWidth<768) target.scrollIntoView({block:'nearest'});
     desk.reveal = false;
   }
 }
 const inboxActions = {
-  group: arg => { desk.group=arg; desk.selected=null; desk.closed=false; },
+  group: arg => { desk.group=arg; desk.selected=null; },
   'select-item': arg => { choose(arg); desk.reveal = true; },
-  variant: arg => switchVariant(Number(arg)),
   sort: () => { desk.newest=!desk.newest; },
-  move: arg => moveItem(Number(arg)),
   activity: () => { desk.fold=!desk.fold; },
   'confirm-choice': arg => { desk.confirm=arg; },
   'cancel-choice': () => { desk.confirm=''; },
@@ -265,10 +234,9 @@ document.addEventListener('keydown', e => {
   if (state.surface!=='inbox' || state.palette.open || state.firstRun || state.dropDialog || state.reviewFull ||
     e.target.closest('input,textarea,select,[contenteditable]') || e.ctrlKey || e.metaKey || e.altKey) return;
   const key = e.key;
-  if (!['ArrowLeft','ArrowRight','ArrowDown','ArrowUp'].includes(key)) return;
+  if (!['ArrowDown','ArrowUp'].includes(key)) return;
   e.preventDefault();
-  if (key==='ArrowLeft' || key==='ArrowRight') switchVariant(key==='ArrowLeft'?-1:1);
-  else { moveItem(key==='ArrowDown'?1:-1); desk.reveal=true; }
+  moveItem(key==='ArrowDown'?1:-1); desk.reveal=true;
   render();
   document.querySelector('.ticket[aria-pressed=true]')?.focus({preventScroll:true});
 },true);

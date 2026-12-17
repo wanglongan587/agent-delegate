@@ -9,3 +9,4 @@ const html = read('index.html')
 
 mkdirSync(local('dist/'), { recursive: true });
 writeFileSync(local('dist/Agent-Delegate.html'), html);
+writeFileSync(local('dist/Agent-Output.html'), html.replace('<body>', '<body data-start="output">'));
