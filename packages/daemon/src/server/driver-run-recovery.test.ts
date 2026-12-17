@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import {
+  type AdapterId,
   type CanonicalAgentEvent,
   DriverRunDetailResponseSchema,
   type DriverRunDetailResponse,
@@ -100,7 +101,7 @@ function makeRecoveryFixture(): RecoveryFixture {
 function turnStartedEvent(
   runId: string,
   sessionId: string,
-  adapterId: 'claude-code' | 'codex',
+  adapterId: AdapterId,
   timestamp: string,
   nativeSessionId?: string,
 ): CanonicalAgentEvent {
@@ -119,7 +120,7 @@ function publishOpenRun(
   input: {
     runId: string;
     sessionId: string;
-    adapterId: 'claude-code' | 'codex';
+    adapterId: AdapterId;
   },
 ): void {
   fx.eventBus.publish({
@@ -461,6 +462,74 @@ describe('C-14: driver runs stay queryable after daemon crash/restart', { timeou
         const restarted = fx.newServiceInstance(() => T_RECOVERED);
         assert.equal(restarted.get(runId)?.processRunId, processRunId, 'the newest linked process run wins');
         await restarted.disposeAll();
+        await service.disposeAll();
+      }
+    } finally {
+      await fx.dispose();
+    }
+  });
+
+  it('links an opencode _serve process run and reconstructs the terminal run coherently across restart', async () => {
+    const fx = makeRecoveryFixture();
+    try {
+      const runId = 'run_c14_opencode_1';
+      const processRunId = `${runId}_serve`;
+      const sessionId = 'sess_c14_opencode_1';
+      fx.store.repos.processRuns.create({
+        id: processRunId,
+        backend: 'process_group',
+        status: 'stopping',
+        stopRequested: true,
+        pid: null,
+        command: ['fake-opencode', 'serve'],
+        cwd: fx.tmp,
+        logPath: path.join(fx.paths.logsDir, processRunId, 'agent.jsonl'),
+        stderrPath: path.join(fx.paths.logsDir, processRunId, 'stderr.log'),
+        startedAt: T2,
+      });
+      publishOpenRun(fx, { runId, sessionId, adapterId: 'opencode' });
+
+      const reconciled = reconcileInterruptedChannelRunsOnStartup({
+        store: fx.store,
+        eventBus: fx.eventBus,
+        now: () => T_RECOVERED,
+      });
+      assert.deepEqual(reconciled.reconciledProcessRunIds, [processRunId]);
+      assert.deepEqual(reconciled.reconciledRunIds, [runId]);
+
+      const service = fx.newServiceInstance(() => T_RECOVERED);
+      {
+        const detail = service.get(runId);
+        assert.ok(detail !== null, 'opencode _serve run must be queryable after restart');
+        assert.doesNotThrow(() => DriverRunDetailResponseSchema.parse(detail));
+        assert.equal(detail.runId, runId);
+        assert.equal(detail.sessionId, sessionId);
+        assert.equal(detail.adapterId, 'opencode');
+        // The `_serve` process run is the authoritative link, never a fabricated bare runId.
+        assert.equal(detail.processRunId, processRunId);
+        assert.equal(detail.logPath, path.join(fx.paths.logsDir, processRunId, 'agent.jsonl'));
+        assert.equal(detail.stderrPath, path.join(fx.paths.logsDir, processRunId, 'stderr.log'));
+        assert.equal(detail.status, 'aborted');
+        assert.equal(detail.error, INTERRUPTED_RUN_ERROR_MESSAGE);
+        assert.equal(detail.finishedAt, T_RECOVERED);
+
+        // The persisted terminal run.* + agent.turn_failed events stay coherent with the detail.
+        const abortedEvents = eventsOfType(fx, runId, 'run.aborted');
+        assert.equal(abortedEvents.length, 1);
+        assert.equal((abortedEvents[0]!.payload as Record<string, unknown>)['error'], detail.error);
+        assert.deepEqual(
+          detail.events.map((e) => e.type),
+          ['turn_started', 'turn_failed'],
+        );
+        assert.equal(detail.events[detail.events.length - 1]?.type, 'turn_failed');
+
+        // Recovered abort/steer stay terminal (no-op / INVALID_REQUEST); unknown ids stay 404.
+        assert.deepEqual(await service.abort(runId), { runId, aborted: false, status: 'aborted' });
+        await assert.rejects(
+          () => service.steerRun(runId, 'late steer'),
+          (err: unknown) => err instanceof DriverRunServiceError && err.code === 'INVALID_REQUEST',
+        );
+        assert.equal(service.get('run_c14_opencode_unknown'), null);
         await service.disposeAll();
       }
     } finally {

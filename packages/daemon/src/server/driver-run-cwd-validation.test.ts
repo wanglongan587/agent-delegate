@@ -393,4 +393,31 @@ describe('A-07: run --cwd input validation (400 INVALID_CWD)', { timeout: 60_000
       await fx.dispose();
     }
   });
+
+  it('--no-workspace (workspaceBound=false) skips cwd validation and never binds the repo-less cwd', async () => {
+    const fx = makeCwdFixture();
+    try {
+      const missing = path.join(fx.tmp, 'no-workspace-missing-dir');
+      assert.equal(fs.existsSync(missing), false);
+
+      // A repo-less run must not validate an (ignored) explicit cwd as a workspace binding.
+      const res = await fx.createRoute({
+        adapterId: 'codex',
+        prompt: 'hi',
+        cwd: missing,
+        workspaceBound: false,
+      });
+      assert.equal(res.thrown, null, `no-workspace must not reject a repo-less cwd: ${String(res.thrown)}`);
+      assert.equal(res.sentStatus, 202);
+      const accepted = res.sentBody as { runId: string; sessionId: string; status: string };
+      assert.equal(accepted.status, 'starting');
+      assert.equal(fx.driver.startCalls.length, 1);
+      // The repo-less cwd is intentionally not passed to the driver turn / mounter.
+      assert.equal(fx.driver.startCalls[0]?.cwd, undefined);
+      await fx.service.waitForRun(accepted.runId);
+      assert.equal(fx.service.get(accepted.runId)?.status, 'completed');
+    } finally {
+      await fx.dispose();
+    }
+  });
 });
