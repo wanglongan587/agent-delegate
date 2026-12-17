@@ -1825,6 +1825,23 @@ describe('WorktreeManager', () => {
       }
     });
 
+    it('buildScrubbedEnv strips lowercase "msystem" case-insensitively (B-18)', () => {
+      const prevMsystem = process.env['MSYSTEM'];
+      delete process.env['MSYSTEM'];
+      process.env['msystem'] = 'MINGW64';
+      try {
+        const env = buildScrubbedEnv();
+        assert.equal(Object.keys(env).some((key) => key.toUpperCase() === 'MSYSTEM'), false);
+      } finally {
+        delete process.env['msystem'];
+        if (prevMsystem === undefined) {
+          delete process.env['MSYSTEM'];
+        } else {
+          process.env['MSYSTEM'] = prevMsystem;
+        }
+      }
+    });
+
     it('createPullRequest pushes through runner with MSYSTEM-scrubbed env and invokes gh (B-18 regression)', async () => {
       const root = createTempDir('wt-pr-push-ok-');
       const statePaths = createState(root);
@@ -1940,6 +1957,75 @@ describe('WorktreeManager', () => {
           assert.equal(details['stdout'], '');
           assert.match(String(details['stderr']), /\[REDACTED\]@example\.test/);
           assert.doesNotMatch(String(details['stderr']), /{{PASSWORD_0d81mz79}}/);
+          return true;
+        },
+      );
+      assert.equal(calls.length, 1);
+      assert.equal(calls[0]?.command, 'git');
+    });
+
+    it('createDirectChannelPr reports structured secret-redacted push failures (B-18)', async () => {
+      const root = createTempDir('wt-dc-pr-fail-');
+      const statePaths = createState(root);
+      const manager = new WorktreeManager({ statePaths });
+
+      const folderDir = path.join(root, 'plain-docs');
+      fs.mkdirSync(folderDir, { recursive: true });
+      fs.writeFileSync(path.join(folderDir, 'doc.md'), '# Doc\n', 'utf8');
+      await manager.silentGitInit({ dirPath: folderDir, defaultBranch: 'main' });
+
+      const direct = await manager.ensureDirectChannelWorktree({
+        workspaceId: 'ws_dc_fail',
+        channelId: 'ch_dc_fail',
+        repoPath: folderDir,
+      });
+
+      const calls: PrCommandInvocation[] = [];
+      const failingRunner: PrCommandRunner = async (invocation) => {
+        calls.push(invocation);
+        if (invocation.command === 'git') {
+          return {
+            exitCode: 3221225477,
+            stdout: '',
+            stderr: 'fatal: unable to access https://git:p@ssw0rd@example.test/acme/repo.git/',
+          };
+        }
+        return { exitCode: 0, stdout: 'https://example.test/acme/repo/pull/1\n', stderr: '' };
+      };
+
+      await assert.rejects(
+        () =>
+          manager.createDirectChannelPr({
+            workspaceId: 'ws_dc_fail',
+            channelId: 'ch_dc_fail',
+            repoPath: folderDir,
+            worktreePath: direct.worktreePath,
+            baseBranch: 'main',
+            title: 'Direct PR failure',
+            body: '',
+            commandRunner: failingRunner,
+          }),
+        (err: unknown) => {
+          if (!(err instanceof WorktreeManagerError)) {
+            return false;
+          }
+          assert.equal(err.statusCode, 502);
+          assert.equal(err.code, 'PR_CREATION_FAILED');
+          assert.match(err.message, /exit 3221225477 \(0xC0000005\)/);
+          assert.doesNotMatch(err.message, /p@ssw0rd/);
+          const details = err.details as Record<string, unknown>;
+          assert.equal(details['stage'], 'git_push');
+          assert.equal(details['exitCode'], 3221225477);
+          assert.equal(details['exitCodeHex'], '0xC0000005');
+          assert.equal(details['remote'], 'origin');
+          assert.equal(details['headBranch'], 'delegate/ch-ch_dc_fail');
+          assert.match(
+            String(details['command']),
+            /git --no-optional-locks -c core\.quotepath=false -C .* push -u origin delegate\/ch-ch_dc_fail/,
+          );
+          assert.equal(details['stdout'], '');
+          assert.match(String(details['stderr']), /\[REDACTED\]@example\.test/);
+          assert.doesNotMatch(String(details['stderr']), /p@ssw0rd/);
           return true;
         },
       );

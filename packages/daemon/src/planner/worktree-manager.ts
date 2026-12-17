@@ -531,7 +531,7 @@ export function buildScrubbedEnv(
  */
 function redactUrlUserinfo(text: string): string {
   return text.replace(
-    /\b([a-z][a-z0-9+.-]*:\/\/)([^\s"'@/]+)@/gi,
+    /\b([a-z][a-z0-9+.-]*:\/\/)([^\s"'/]+)@/gi,
     (_match, scheme: string) => `${scheme}[REDACTED]@`,
   );
 }
