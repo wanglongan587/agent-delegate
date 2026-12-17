@@ -4,6 +4,7 @@
 import type {
   MergePlanResponse,
   PlanMergeReadiness,
+  PlanReviewStateResponse,
   ScopedDiffResponse,
 } from '@agent-delegate/shared';
 import { parsePlanDiffToScopedDiff } from '@agent-delegate/shared';
@@ -83,6 +84,19 @@ function deliveryFromStatus(status: string | null | undefined): DeliveryState {
   if (status === 'cancelled') return 'dropped';
   return 'pending';
 }
+
+function decisionsFromReview(review: PlanReviewStateResponse): Record<string, 'accepted' | 'rejected'> {
+  const decisions: Record<string, 'accepted' | 'rejected'> = {};
+  for (const d of review.decisions) {
+    decisions[d.hunkKey] = d.decision;
+  }
+  return decisions;
+}
+
+// O-2/CU-10：hunk 决定写入的单调版本号。乐观更新 / 回滚都会 bump；
+// loadReview 与 refreshReadiness 用它判断自己在途期间是否有更新鲜的决定写入，
+// 避免用 fetch 前的陈旧快照覆盖用户刚提交的决定（否则合计/合入门禁要刷新后才恢复）。
+let hunkDecisionRevision = 0;
 
 const INITIAL = {
   open: false,
@@ -185,6 +199,7 @@ export const useReviewStore = create<ReviewStore>()((set, get) => ({
     if (planId === null || workspaceId === null) {
       return;
     }
+    const revisionAtStart = hunkDecisionRevision;
     set({ loading: true, error: null });
     try {
       // 先加载 detail（会 upsert 最新 plan 到 plansByWorkspace，刷新 integrationWorktreePath），
@@ -209,17 +224,17 @@ export const useReviewStore = create<ReviewStore>()((set, get) => ({
       }
       const ws = getSharedApiClient();
       const review = await ws.getPlanReviewState(planId);
-      const decisions: Record<string, 'accepted' | 'rejected'> = {};
-      for (const d of review.decisions) {
-        decisions[d.hunkKey] = d.decision;
-      }
+      const decisions = decisionsFromReview(review);
       // P3-2：并发 prepare/loadReview 竞态——set 前校验 planId 仍相同，避免 A 的结果写进 B。
       if (get().planId !== planId) {
         return;
       }
+      // O-2/CU-10：在途期间若有更新鲜的 hunk 决定写入，保留那份决定，不覆盖。
+      const decisionsSnapshot =
+        hunkDecisionRevision === revisionAtStart ? decisions : get().decisions;
       set({
         diff,
-        decisions,
+        decisions: decisionsSnapshot,
         bulkAccepted: review.bulkAccepted,
         readiness: review.mergeReadiness,
         readinessKnown: review.mergeReadiness !== null,
@@ -238,10 +253,12 @@ export const useReviewStore = create<ReviewStore>()((set, get) => ({
   async refreshReadiness() {
     const { planId } = get();
     if (planId === null) return;
+    const revisionAtStart = hunkDecisionRevision;
     try {
       const review = await getSharedApiClient().getPlanReviewState(planId);
       if (get().planId !== planId) return;
       set({
+        decisions: hunkDecisionRevision === revisionAtStart ? decisionsFromReview(review) : get().decisions,
         bulkAccepted: review.bulkAccepted,
         readiness: review.mergeReadiness,
         readinessKnown: review.mergeReadiness !== null,
@@ -252,23 +269,49 @@ export const useReviewStore = create<ReviewStore>()((set, get) => ({
   },
 
   async setHunkDecision(hunkKey, decision, viaBulk = false) {
-    const { planId, delivery, pendingHunkKeys } = get();
+    const { planId, delivery, pendingHunkKeys, decisions: prevDecisions } = get();
     if (planId === null || delivery !== 'pending' || pendingHunkKeys[hunkKey]) return;
+    // O-2/CU-10：乐观更新本地决定，让合计 / 合入门禁在点击后立即刷新，不等网络往返。
+    const optimistic: Record<string, 'accepted' | 'rejected'> = { ...prevDecisions };
+    if (decision === null) {
+      delete optimistic[hunkKey];
+    } else {
+      optimistic[hunkKey] = decision;
+    }
+    hunkDecisionRevision += 1;
     set((s) => ({
+      decisions: optimistic,
       pendingHunkKeys: { ...s.pendingHunkKeys, [hunkKey]: true },
       error: null,
     }));
     try {
-      const res = await getSharedApiClient().setHunkDecision(planId, hunkKey, { decision, viaBulk });
+      await getSharedApiClient().setHunkDecision(planId, hunkKey, { decision, viaBulk });
       if (get().planId !== planId) return;
-      const next: Record<string, 'accepted' | 'rejected'> = {};
-      for (const d of res.decisions) {
-        next[d.hunkKey] = d.decision;
+      // 成功后重拉权威审阅态（hunk 决定 + 冲突前置检测 + bulkAccepted），
+      // 让 readiness 与 totals 同源刷新。viaBulk 由 acceptAllPending 统一收尾刷新，避免逐 hunk 重复重算。
+      if (!viaBulk) {
+        try {
+          const review = await getSharedApiClient().getPlanReviewState(planId);
+          if (get().planId === planId) {
+            set({
+              decisions: decisionsFromReview(review),
+              bulkAccepted: review.bulkAccepted,
+              readiness: review.mergeReadiness,
+              readinessKnown: review.mergeReadiness !== null,
+            });
+          }
+        } catch {
+          // 决定已落库；readiness 重拉失败时保留乐观决定与既有 readiness，
+          // 不把门禁误判为「冲突检测尚未完成」而锁死合入按钮。
+        }
       }
-      set({ decisions: next });
     } catch (err) {
       if (get().planId === planId) {
-        set({ error: err instanceof Error ? err.message : '保存审阅决定失败，请重试。' });
+        hunkDecisionRevision += 1;
+        set({
+          decisions: prevDecisions,
+          error: err instanceof Error ? err.message : '保存审阅决定失败，请重试。',
+        });
       }
       throw err;
     } finally {
@@ -408,6 +451,7 @@ export const useReviewStore = create<ReviewStore>()((set, get) => ({
   },
 
   reset() {
+    hunkDecisionRevision = 0;
     set({ ...INITIAL });
   },
 }));
