@@ -2690,6 +2690,17 @@ describe('W2-M5 DagOrchestrator', () => {
       assert.equal(claude.started.length, 0);
       assert.equal(store.repos.executionPlans.listByWorkspace(ws.id).length, 0);
 
+      // A further re-wakeup with no new user input must not add a third notice after the fresh one.
+      orchestrator.enqueueWakeup({
+        plannerChannelId: ch.id,
+        trigger: 'user_message',
+        immediate: true,
+      });
+      await new Promise((r) => setTimeout(r, 60));
+      assert.equal(noticeMessages().length, 2);
+      assert.equal(claude.started.length, 0);
+      assert.equal(store.repos.executionPlans.listByWorkspace(ws.id).length, 0);
+
       // Repo-backed workspace keeps the existing planner wakeup + CLI turn path unchanged.
       const wsGit = store.repos.workspaces.create({
         id: 'ws_b15_git',
@@ -2723,6 +2734,112 @@ describe('W2-M5 DagOrchestrator', () => {
       assert.equal(gitMessages.some((m) => m.metadata.noticeCode === PLANNER_NO_REPO_NOTICE_CODE), false);
       assert.equal(gitMessages.find((m) => m.senderType === 'agent')!.content, 'Planner ack.');
       assert.equal(store.repos.executionPlans.listByWorkspace(wsGit.id).length, 0);
+    } finally {
+      orchestrator.abortAll();
+      await orchestrator.whenIdle();
+      await runs.disposeAll();
+      mcpServer.close();
+      broker.disposeAll();
+      await eventBus.close();
+      store.close();
+    }
+  });
+
+  it('B-15 edge: folder workspace with non-null repoPath still runs the planner CLI turn with cwd=folder and no no-repo noticeCode', async () => {
+    const root = createTempDir('m5-orch-folder-');
+    const folderPath = path.join(root, 'folder-ws');
+    fs.mkdirSync(folderPath, { recursive: true });
+    const { paths, daemonToken } = initializeStateRoot(root);
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
+    const broker = new PermissionBroker({ repository: store.repos.permissionRequests });
+    const mcpServer = new McpPermissionServer({ permissionBroker: broker, daemonToken });
+    const mounter = new SandboxMounter({ statePaths: paths, daemonToken, userHomeDir: root });
+    const claude = makeScriptedDriver('claude-code', (ctrl) => {
+      ctrl.finish({ status: 'completed', text: 'Planner ack.' });
+    });
+    const registry = new DriverRegistry();
+    registry.register(claude.driver);
+    const runs = new DriverRunService({
+      registry,
+      mounter,
+      permissionBroker: broker,
+      mcpServer,
+      eventBus,
+      getBaseUrl: () => 'http://127.0.0.1:0',
+      daemonToken,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      statePaths: paths,
+      userHomeDir: root,
+      keepCompletedSessions: true,
+    });
+    const worktreeManager = new WorktreeManager({ statePaths: paths });
+    const orchestrator = new DagOrchestrator({
+      store,
+      workspacesRepo: store.repos.workspaces,
+      rosterAgentsRepo: store.repos.rosterAgents,
+      skillsIndexRepo: store.repos.skillsIndex,
+      channelsRepo: store.repos.channels,
+      messagesRepo: store.repos.messages,
+      roomAgentSessionsRepo: store.repos.roomAgentSessions,
+      executionPlansRepo: store.repos.executionPlans,
+      subtasksRepo: store.repos.subtasks,
+      subtaskRunsRepo: store.repos.subtaskRuns,
+      processRunsRepo: store.repos.processRuns,
+      eventBus,
+      driverRunService: runs,
+      mounter,
+      worktreeManager,
+      statePaths: paths,
+      wakeupDebounceMs: 10,
+    });
+
+    try {
+      const ws = store.repos.workspaces.create({
+        id: 'ws_b15_folder',
+        name: 'Folder Space',
+        kind: 'folder',
+        repoPath: folderPath,
+      });
+      const planner = store.repos.rosterAgents.create({
+        id: 'ag_b15_folder_planner',
+        displayName: 'B15 Folder Planner',
+        adapterId: 'claude-code',
+      });
+      const ch = store.repos.channels.create({
+        id: 'ch_b15_folder',
+        workspaceId: ws.id,
+        type: 'planner',
+        title: '# Folder Planner',
+        plannerAgentId: planner.id,
+      }) as PlannerChannel;
+      store.repos.messages.create({
+        channelId: ch.id,
+        senderType: 'user',
+        content: 'please propose a plan',
+      });
+
+      orchestrator.enqueueWakeup({
+        plannerChannelId: ch.id,
+        trigger: 'user_message',
+        note: 'User message posted in planner channel.',
+        immediate: true,
+      });
+      await waitUntil(() =>
+        store.repos.messages.listByChannel(ch.id).some((m) => m.senderType === 'agent'),
+      );
+
+      assert.equal(claude.started.length, 1);
+      assert.equal(claude.started[0]!.cwd, folderPath);
+      const folderMessages = store.repos.messages.listByChannel(ch.id);
+      assert.equal(
+        folderMessages.some((m) => m.metadata.noticeCode === PLANNER_NO_REPO_NOTICE_CODE),
+        false,
+      );
+      assert.equal(folderMessages.find((m) => m.senderType === 'agent')!.content, 'Planner ack.');
+      assert.equal(store.repos.executionPlans.listByWorkspace(ws.id).length, 0);
     } finally {
       orchestrator.abortAll();
       await orchestrator.whenIdle();
