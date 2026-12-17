@@ -312,10 +312,14 @@ export function createM4Routes(deps: M4RouteDeps): readonly DaemonRouteDefinitio
       path: '/api/channels/:id/attachments/:attachmentId',
       auth: 'daemon_bearer',
       handler: wrapHandler((ctx) => {
-        // Bearer auth is enforced before route dispatch, so `?token=` alone never reaches this handler.
-        // With a valid Bearer header this defensive guard is still reachable: reject query-string
-        // token usage outright so clients never come to rely on credentials that leak via logs/history.
-        if (ctx.searchParams.has('token')) {
+        // Bearer auth is enforced before route dispatch, so a query-string token never reaches this
+        // handler on its own. With a valid Bearer header this defensive guard is still reachable:
+        // reject any query-string `token` (case-insensitive) outright so clients never come to rely
+        // on credentials that leak via logs/history.
+        const hasTokenQuery = Array.from(ctx.searchParams.keys()).some(
+          (key) => key.toLowerCase() === 'token',
+        );
+        if (hasTokenQuery) {
           throw new HttpRequestError(
             400,
             'INVALID_QUERY',
