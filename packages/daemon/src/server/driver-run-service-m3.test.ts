@@ -191,6 +191,8 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
       const agent = rosterService.createAgent({
         displayName: 'Enriched Pi Agent',
         adapterId: 'pi',
+        // pi has no MCP transport, so it can only serve non-delegating (specialist) roles.
+        canDelegate: false,
         model: 'anthropic/claude-sonnet-4-5',
         personaPrompt: 'You are an expert backend verifier.',
         skillIds: [skillA.id],
@@ -392,6 +394,8 @@ describe('W2-M3 DriverRunService Enrichment & McpSessionRole', { timeout: 60_000
       const piAgent = rosterService.createAgent({
         displayName: 'Pi Executor',
         adapterId: 'pi',
+        // pi has no MCP transport, so it can only serve non-delegating (specialist) roles.
+        canDelegate: false,
         personaPrompt: 'Pi Line 1\nPi Line 2',
       });
 

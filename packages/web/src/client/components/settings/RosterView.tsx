@@ -6,6 +6,7 @@ import {
   TRUST_MODES,
   type TrustMode,
   getEngineAvailability,
+  supportsPlannerMcp,
 } from '@agent-delegate/shared';
 import { AlertTriangle, ArrowLeft, Check, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import {
@@ -64,6 +65,10 @@ function adapterDisplayName(adapterId: AdapterId): string {
     case 'pi':
       return 'Pi Coding Agent';
   }
+}
+
+function plannerIncompatibleMessage(adapterId: AdapterId): string {
+  return `${adapterDisplayName(adapterId)} 不支持 Planner MCP 工具，不能绑定到「可担任 Planner（可委派）」的角色。请改选 Claude Code / OpenAI Codex / OpenCode，或取消勾选「可担任 Planner」。`;
 }
 
 function defaultSupportedEfforts(adapterId: AdapterId): readonly ReasoningEffort[] {
@@ -125,6 +130,7 @@ export function RosterView(): ReactElement {
   );
   const [rosterName, setRosterName] = useState('');
   const [rosterAdapter, setRosterAdapter] = useState<AdapterId>('claude-code');
+  const [rosterCanDelegate, setRosterCanDelegate] = useState(true);
   const [rosterModel, setRosterModel] = useState('');
   const [useCustomModelInput, setUseCustomModelInput] = useState(false);
   const [rosterEffort, setRosterEffort] = useState<ReasoningEffort>('medium');
@@ -208,6 +214,9 @@ export function RosterView(): ReactElement {
   const engineAvailability =
     engineProbe !== undefined ? getEngineAvailability(engineProbe) : null;
   const boundEngineUnavailable = engineAvailability !== null && !engineAvailability.usable;
+  // Planner-capable roles are driven with MCP tools; pi has no MCP transport, so binding it to
+  // a delegating role would make every planner channel silently fall back to a direct run.
+  const plannerIncompatible = rosterCanDelegate && !supportsPlannerMcp(rosterAdapter);
   const fallbackEngine = useMemo(() => {
     if (!boundEngineUnavailable || driversModels === null) {
       return null;
@@ -232,6 +241,7 @@ export function RosterView(): ReactElement {
     const model = agent.model ?? '';
     setRosterName(agent.displayName);
     setRosterAdapter(agent.adapterId);
+    setRosterCanDelegate(agent.canDelegate);
     setRosterModel(model);
     const probe = driversModels?.engines.find((e) => e.adapterId === agent.adapterId);
     const modelsForAgent = probe?.models ?? [];
@@ -320,7 +330,8 @@ export function RosterView(): ReactElement {
         rosterMemo.trim().length > 0 ||
         rosterSkillIds.length > 0 ||
         rosterTrustMode !== 'sandbox_smart' ||
-        rosterAdapter !== 'claude-code'
+        rosterAdapter !== 'claude-code' ||
+        !rosterCanDelegate
       );
     }
     if (selectedAgent === null) {
@@ -329,6 +340,7 @@ export function RosterView(): ReactElement {
     return (
       rosterName !== selectedAgent.displayName ||
       rosterAdapter !== selectedAgent.adapterId ||
+      rosterCanDelegate !== selectedAgent.canDelegate ||
       rosterModel.trim() !== (selectedAgent.model ?? '') ||
       rosterEffort !== (selectedAgent.reasoningEffort ?? 'medium') ||
       rosterPrompt !== selectedAgent.personaPrompt ||
@@ -342,6 +354,7 @@ export function RosterView(): ReactElement {
     selectedAgent,
     rosterName,
     rosterAdapter,
+    rosterCanDelegate,
     rosterModel,
     rosterEffort,
     rosterPrompt,
@@ -374,6 +387,7 @@ export function RosterView(): ReactElement {
     setSavedFeedback(null);
     setRosterName('');
     setRosterAdapter('claude-code');
+    setRosterCanDelegate(true);
     setRosterModel('');
     setUseCustomModelInput(false);
     setRosterEffort('medium');
@@ -465,6 +479,10 @@ export function RosterView(): ReactElement {
       setRosterError('角色名称不能为空。');
       return;
     }
+    if (plannerIncompatible) {
+      setRosterError(plannerIncompatibleMessage(rosterAdapter));
+      return;
+    }
     setRosterBusy(true);
     setRosterError(null);
     setSavedFeedback(null);
@@ -478,7 +496,7 @@ export function RosterView(): ReactElement {
           reasoningEffort: rosterEffort,
           personaPrompt: rosterPrompt,
           specialtySummary: derivedSummary,
-          canDelegate: true,
+          canDelegate: rosterCanDelegate,
           defaultTrustMode: rosterTrustMode,
           domain: 'engineering',
           skillIds: [...rosterSkillIds],
@@ -504,7 +522,7 @@ export function RosterView(): ReactElement {
           reasoningEffort: rosterEffort,
           personaPrompt: rosterPrompt,
           specialtySummary: derivedSummary || selectedAgent.specialtySummary,
-          canDelegate: true,
+          canDelegate: rosterCanDelegate,
           defaultTrustMode: rosterTrustMode,
           domain: selectedAgent.domain,
           skillIds: [...rosterSkillIds],
@@ -807,6 +825,28 @@ export function RosterView(): ReactElement {
                         </option>
                       ))}
                     </select>
+                    <label className="row-xs" htmlFor="roster-can-delegate" style={{ marginTop: 6 }}>
+                      <input
+                        id="roster-can-delegate"
+                        type="checkbox"
+                        checked={rosterCanDelegate}
+                        onChange={(e) => setRosterCanDelegate(e.target.checked)}
+                      />
+                      <span>可担任 Planner（可委派）</span>
+                    </label>
+                    {plannerIncompatible ? (
+                      <div
+                        id="roster-planner-incompat-warning"
+                        role="alert"
+                        className="form-error"
+                      >
+                        {plannerIncompatibleMessage(rosterAdapter)}
+                      </div>
+                    ) : (
+                      <div className="field-hint">
+                        Planner 角色需要支持 MCP 工具的引擎（Claude Code / Codex / OpenCode）。取消勾选后该角色仅作为专家或群聊成员执行，可选任意引擎。
+                      </div>
+                    )}
                   </div>
 
                   {/* 3. 默认模型（支持下拉与手动输入） */}
@@ -1093,6 +1133,7 @@ export function RosterView(): ReactElement {
                         size="sm"
                         variant="primary"
                         loading={rosterBusy}
+                        disabled={rosterBusy || plannerIncompatible}
                       >
                         {creatingRoster ? '创建角色' : '保存修改'}
                       </Button>

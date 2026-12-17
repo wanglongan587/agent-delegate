@@ -150,6 +150,8 @@ describe('W2-M4 REST API routes + EventBus + GroupRoom end-to-end flow', { timeo
         displayName: 'Reviewer',
         specialtySummary: 'Security and edge-case testing',
         adapterId: 'pi',
+        // pi has no MCP transport, so it can only serve non-delegating (specialist) roles.
+        canDelegate: false,
       });
       assert.equal(ag2Res.status, 201);
       const ag2 = RosterAgentResponseSchema.parse(ag2Res.body).agent;

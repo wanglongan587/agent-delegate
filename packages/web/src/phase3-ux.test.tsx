@@ -1102,7 +1102,9 @@ describe('Phase 3 v4: SettingsView Roster CRUD, Smart Auto-Collapse, Draft Prese
       assert.equal(patchCalls[0]?.['displayName'], '后端架构师');
       assert.equal(patchCalls[0]?.['reasoningEffort'], 'xhigh');
       assert.equal(patchCalls[0]?.['personaPrompt'], '负责核心服务设计与交付。');
-      assert.equal(patchCalls[0]?.['canDelegate'], true);
+      // ag_backend is a non-delegating executor: saving must preserve its canDelegate instead
+      // of silently promoting it to a Planner-capable role.
+      assert.equal(patchCalls[0]?.['canDelegate'], false);
     } finally {
       await dom.cleanup();
     }

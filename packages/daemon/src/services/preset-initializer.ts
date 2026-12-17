@@ -326,7 +326,7 @@ export class PresetInitializer {
                 : existingAgent.model === null && binding.model !== null
                   ? { model: binding.model, enabled: true }
                   : { enabled: true },
-              { emitEvents },
+              { emitEvents, allowPlannerIncompatibleAdapter: true },
             );
             updatedAgentIds.push(existingAgent.id);
             continue;
@@ -549,7 +549,7 @@ export class PresetInitializer {
                 : existingAgent.model === null && binding.model !== null
                   ? { model: binding.model, enabled: true }
                   : { enabled: true },
-              { emitEvents },
+              { emitEvents, allowPlannerIncompatibleAdapter: true },
             );
             updatedAgentIds.push(existingAgent.id);
             continue;

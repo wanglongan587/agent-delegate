@@ -1108,7 +1108,11 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
     });
 
     it('reads and updates AgentMemo with 0600, O_NOFOLLOW, 1 MiB limit, and memo_updated event', () => {
-      const agent = rosterService.createAgent({ displayName: 'MemoAgent', adapterId: 'pi' });
+      const agent = rosterService.createAgent({
+        displayName: 'MemoAgent',
+        adapterId: 'pi',
+        canDelegate: false,
+      });
       const initial = rosterService.getAgentMemo(agent.id);
       assert.equal(initial.contentMarkdown, '');
 
