@@ -1,4 +1,4 @@
-/* agent-delegate ·「在场 Presence」交互原型 v3
+/* agent-delegate ·「在场 Presence」交互原型 v5（收件箱见 inbox.js）
    v3 依据 06-REVIEW-ROUND-2 修正：
    - 侧栏证据台只做摘要与跳转，diff 与 hunk 决定只在「全宽审阅」里（不再有第二个审阅面）
    - 合入 gate：冲突 + 全部 hunk 已决定 + 批量接受需显式确认；回执只说真话
@@ -58,7 +58,6 @@ const state = {
   rules: JSON.parse(JSON.stringify(RULES)),
   deliverySeen: false,
   newThread: null,
-  newRoom: null,
   scrollBottom: false,
 };
 
@@ -91,10 +90,9 @@ function totals() {
 }
 function inboxOpen() { return state.inbox.filter((i) => !i.resolved); }
 function threadPresence(t) {
-  if (t.kind === 'room') return 'running';
-  if (t.id === 't1') return state.merged ? 'done' : 'needs_you';
-  if (t.id === 't2') return 'needs_you';
-  if (t.id === 't4') return 'needs_you';
+  if (inboxOpen().some(i=>i.thread===t.id && i.blocking)) return 'needs_you';
+  if (t.stopped) return 'done';
+  if (t.kind==='room' || RUNNING.some(r=>r.thread===t.title && !r.stalled) || t.id==='t4' && t.planApproved) return 'running';
   return t.presence ?? 'done';
 }
 function planGate() {
@@ -103,6 +101,7 @@ function planGate() {
   if (state.delivery === 'dropped') return { ok: false, why: '已放弃这次交付' };
   if (PLAN.status !== 'ready_to_merge') return { ok: false, why: `计划${st('await_approval')}` };
   if (!state.conflictResolved) return { ok: false, why: '与 main 有冲突，先解冲突' };
+  if (tt.pending === 0 && !tt.accepted) return {ok:false,why:'没有可合入的改动'};
   if (tt.pending > 0) return { ok: false, why: `还有 ${tt.pending} 个 hunk 未决定` };
   if (PLAN.verifyFailed && !state.forceMerge) return { ok: false, why: '1 个子任务验证失败' };
   if (state.bulkAccepted && !state.bulkAck) return { ok: false, why: '有批量接受的 hunk，需要你确认' };
@@ -130,7 +129,7 @@ function nextSpeaker(room) {
 
 /* ---------- 侧栏 ---------- */
 function renderSidebar() {
-  const open = inboxOpen();
+  const open = inboxOpen().filter(i=>i.blocking);
   const surfaces = [
     ['inbox', '收件箱', 'inbox', open.length ? `<span class="attend-count">${open.length}</span>` : ''],
     ['thread', '线程', 'thread', `<span class="count">${Object.values(THREADS).filter((t) => t.kind === 'planner').length}</span>`],
@@ -141,11 +140,10 @@ function renderSidebar() {
   return `
   <aside class="sidebar" aria-label="主导航">
     <div class="brand">
-      <span class="brand-mark">AD</span>
-      <span class="col"><span class="brand-name">agent-delegate</span><span class="brand-sub">本地优先 · 多智能体指挥台</span></span>
+      ${logo}<span class="brand-name">Agent Delegate</span>
     </div>
     <div class="sidebar-search">
-      <button class="search-btn" data-act="palette">${icon('search')}<span>搜索线程、文件、动作</span><span class="kbd">⌘K</span></button>
+      <button class="search-btn" data-act="palette">${icon('search')}<span>搜索或跳转</span><span class="kbd">Ctrl K</span></button>
     </div>
     <nav class="surfaces" aria-label="工作面">
       ${surfaces.map(([id, label, ic, right]) => `
@@ -170,178 +168,8 @@ function renderSidebar() {
       <button class="btn btn--ghost btn--sm" data-act="surface" data-arg="settings">${icon('settings')}设置</button>
       <button class="engine-pill" data-act="surface" data-arg="settings">${icon('check')}<span class="mono">4/4</span><span>引擎可用</span></button>
     </div>
-    <div class="trust-foot">本地运行 · 零云端上传</div>
+    <div class="trust-foot">${icon("screen")} 本地工作区</div>
   </aside>`;
-}
-
-/* ---------- 收件箱 ---------- */
-function renderInbox() {
-  const items = inboxOpen();
-  const blocking = items.filter((i) => i.blocking);
-  const later = items.filter((i) => !i.blocking);
-  const tt = totals();
-  const card = (i) => {
-    if (i.kind === 'perm') {
-      return `<article class="inbox-card" data-kind="perm">
-        <div class="inbox-head">${mark('attend')}<strong>${esc(i.title)}</strong><span class="meta">${mono(i.agent)} ${esc(AGENTS[i.agent].name)} · ${esc(i.ago)}</span></div>
-        <div class="inbox-body">
-          <div class="kv"><span>做什么</span><b>${esc(i.what)}</b></div>
-          <div class="why"><div><b>为什么被拦：</b>${esc(i.why)}</div><div><b>影响范围：</b>${esc(i.impact)}</div></div>
-          <div class="cmd">$ ${esc(i.cmd)}</div>
-          <div class="note">所属计划「登录跳转修复」已批准，正在执行中。</div>
-        </div>
-        <div class="inbox-foot">
-          <button class="btn btn--sm btn--danger" data-act="perm" data-arg="${i.id}:deny">拒绝</button>
-          <button class="btn btn--sm btn--primary" data-act="perm" data-arg="${i.id}:once">仅允许本次</button>
-          <button class="btn btn--sm" data-act="perm" data-arg="${i.id}:session">本会话允许<small>（后续同类不再问）</small></button>
-          <span class="spacer"></span>
-          <button class="btn btn--sm btn--ghost" data-act="open" data-arg="${i.thread}">看上下文</button>
-        </div>
-      </article>`;
-    }
-    if (i.kind === 'perm-auto') {
-      return `<article class="inbox-card inbox-card--later" data-kind="perm-auto">
-        <div class="inbox-head">${mark('idle')}<strong>${esc(i.title)}</strong><span class="meta">${mono(i.agent)} ${esc(AGENTS[i.agent].name)} · ${esc(i.ago)}</span></div>
-        <div class="inbox-body">
-          <div class="kv"><span>发生了什么</span><b>${esc(i.what)}</b></div>
-          <div class="note"><b>为什么没有问你：</b>Pi Coding Agent 不支持挂起等你裁决（启动期收口）。越界改动已放行，<b>只能在验收时由你发现</b>。</div>
-          <div class="note">影响范围：${esc(i.impact)}</div>
-        </div>
-        <div class="inbox-foot">
-          <button class="btn btn--sm" data-act="open" data-arg="${i.thread}">去验收时看这个文件</button>
-          <span class="spacer"></span>
-          <button class="btn btn--sm btn--ghost" data-act="later" data-arg="${i.id}">知道了</button>
-        </div>
-      </article>`;
-    }
-    if (i.kind === 'plan') {
-      return `<article class="inbox-card" data-kind="plan">
-        <div class="inbox-head">${mark('attend')}<strong>${esc(i.title)}</strong><span class="meta">${mono(i.agent)} ${esc(AGENTS[i.agent].name)} · ${esc(i.ago)}</span></div>
-        <div class="inbox-body">
-          <div class="secondary">${esc(i.summary)}</div>
-          <div class="plan-mini">
-            ${i.steps.map((s) => `<div class="plan-mini-row">${mono(s.owner)}<span>${esc(s.name)}</span><span class="mono muted">${esc(s.allow)}</span><span class="mono muted">${esc(s.verify)}</span></div>`).join('')}
-          </div>
-          <div class="note">批准后才会创建 worktree、才会动文件。两个子任务的允许路径不重叠（已校验）。</div>
-        </div>
-        <div class="inbox-foot">
-          <button class="btn btn--sm btn--primary" data-act="approve" data-arg="${i.id}">批准执行</button>
-          <button class="btn btn--sm" data-act="plan-adjust" data-arg="${i.id}">要求调整</button>
-          <span class="spacer"></span>
-          <button class="btn btn--sm btn--ghost" data-act="open" data-arg="${i.thread}">看完整计划</button>
-        </div>
-      </article>`;
-    }
-    if (i.kind === 'revising') {
-      return `<article class="inbox-card" data-kind="revising">
-        <div class="inbox-head">${mark('attend')}<strong>${esc(i.title)}</strong><span class="meta">${mono(i.agent)} ${esc(AGENTS[i.agent].name)} · ${esc(i.ago)}</span></div>
-        <div class="inbox-body"><div class="secondary">${esc(i.detail)}</div></div>
-        <div class="inbox-foot">
-          <button class="btn btn--sm btn--primary" data-act="revise" data-arg="${i.id}:approve">批准修订</button>
-          <button class="btn btn--sm" data-act="revise" data-arg="${i.id}:view">看修订 diff</button>
-          <button class="btn btn--sm btn--danger" data-act="revise" data-arg="${i.id}:abort">中止计划</button>
-        </div>
-      </article>`;
-    }
-    if (i.kind === 'delivery') {
-      const gate = planGate();
-      return `<article class="inbox-card" data-kind="delivery">
-        <div class="inbox-head">${mark('attend')}<strong>${esc(i.title)}</strong><span class="meta">${esc(i.ago)} · 本次共叫你 ${i.called} 次</span></div>
-        <div class="inbox-body">
-          <div class="evidence3">
-            <span class="e3"><b>改动</b>${diffnum(tt.add, tt.del)}</span>
-            <span class="e3"><b>子任务</b>${esc(i.subtasks)}</span>
-            <span class="e3"><b>验证</b><span class="mono">${esc(i.verify)}</span></span>
-          </div>
-          <div class="fail-line">${icon('warn')}<span>1 个子任务验证失败；main 已前进 3 个 commit，有冲突。</span></div>
-        </div>
-        <div class="inbox-foot">
-          <button class="btn btn--sm btn--verify" data-act="review-full">${icon('expand')}全宽审阅</button>
-          <button class="btn btn--sm" data-act="merge-open" disabled title="进全宽审阅才能合入">合入 main…</button>
-          <span class="gate-why">合入必须进全宽审阅（${gate.why}）</span>
-          <span class="spacer"></span>
-          <button class="btn btn--sm btn--ghost" data-act="open" data-arg="${i.thread}">看线程</button>
-        </div>
-      </article>`;
-    }
-    if (i.kind === 'conflict') {
-      return `<article class="inbox-card" data-kind="conflict">
-        <div class="inbox-head">${mark('attend')}<strong>${esc(i.title)}</strong><span class="meta">${esc(i.ago)}</span></div>
-        <div class="inbox-body"><div class="secondary">${esc(i.detail)}</div><div class="note">冲突必须先解决，合入按钮在此之前不可用。</div></div>
-        <div class="inbox-foot">
-          <button class="btn btn--sm btn--primary" data-act="conflict" data-arg="${i.id}:agent">让 agent 解冲突</button>
-          <button class="btn btn--sm" data-act="conflict" data-arg="${i.id}:view">看冲突</button>
-          <button class="btn btn--sm btn--danger" data-act="drop-open" data-arg="${i.id}">放弃这次交付</button>
-        </div>
-      </article>`;
-    }
-    return `<article class="inbox-card inbox-card--later" data-kind="stalled">
-      <div class="inbox-head">${mark('idle')}<strong>${esc(i.title)}</strong><span class="meta">${esc(i.ago)} · 可以先不管</span></div>
-      <div class="inbox-foot">
-        <button class="btn btn--sm" data-act="steer" data-arg="${i.id}">插话</button>
-        <button class="btn btn--sm" data-act="stop-run" data-arg="${i.id}">停止</button>
-        <span class="spacer"></span>
-        <button class="btn btn--sm btn--ghost" data-act="later" data-arg="${i.id}">稍后</button>
-      </div>
-    </article>`;
-  };
-
-  return `
-  <div class="page-head">
-    <button class="btn btn--sm btn--icon btn--ghost" data-act="drawer" aria-label="打开导航">${icon('menu')}</button>
-    <div class="crumbs"><span class="current">收件箱</span></div>
-    <div class="head-actions">
-      <button class="btn btn--sm" data-act="new-thread">${icon('plus')}新对话 <span class="kbd">⌘N</span></button>
-      <button class="btn btn--sm" data-act="new-room">${icon('room')}新圆桌</button>
-      <button class="btn btn--sm btn--icon btn--ghost" data-act="theme" title="切换主题" aria-label="切换主题">${icon(state.theme === 'dark' ? 'sun' : 'moon')}</button>
-    </div>
-  </div>
-  <div class="stage-scroll">
-    <div class="inbox">
-      ${state.away && !state.briefDismissed ? `
-      <section class="brief">
-        <div class="row-between"><strong>你离开的 42 分钟里</strong><button class="btn btn--ghost btn--sm" data-act="brief-dismiss">知道了</button></div>
-        <div class="line">
-          <span>${mark('done')}1 个计划执行完</span>
-          <span>${mark('attend')}${blocking.length} 件事在等你</span>
-          <span>${mark('idle')}1 个 agent 无进展</span>
-        </div>
-      </section>` : ''}
-
-      ${items.length ? `
-      <section class="section">
-        <div class="section-head"><h2>需要你</h2><span class="hint">只有这里会打断你 · 按"能不能不管"排序</span></div>
-        <div class="inbox-list">${blocking.map(card).join('')}</div>
-      </section>
-      ${later.length ? `<section class="section"><div class="section-head"><h2>可以先不管</h2></div><div class="inbox-list">${later.map(card).join('')}</div></section>` : ''}
-      ` : `
-      <section class="empty-inbox">
-        <div class="empty-mark">${mark('done')}</div>
-        <h2>没有需要你的事</h2>
-        <p>你会在这些时候被叫到：<b>计划要批准</b>、<b>计划需修订</b>、<b>操作越出边界</b>、<b>交付要验收</b>、<b>main 有冲突</b>、<b>agent 卡住</b>。其余时间不用盯着。</p>
-        <div class="row" style="justify-content:center;gap:8px">
-          <button class="btn btn--primary" data-act="open" data-arg="t1">继续上次的线程</button>
-          <button class="btn" data-act="new-room">开一个圆桌</button>
-        </div>
-      </section>`}
-
-      <section class="section">
-        <div class="section-head"><h2>正在跑</h2><span class="hint">${RUNNING.length} 个 · 做完会告诉你</span></div>
-        <div class="run-strip">
-          ${RUNNING.map((r) => `<div class="run-row ${r.stalled ? 'run-row--stalled' : ''}">
-            ${mark(r.stalled ? 'idle' : 'run')}${mono(r.agent)}
-            <span class="name">${esc(AGENTS[r.agent].name)}</span>
-            <span class="verb">${esc(r.verb)}</span>
-            <span class="muted">· ${esc(r.thread)}</span>
-            <span class="mono muted">${r.elapsed >= 60 ? `${Math.round(r.elapsed / 60)}m` : `${r.elapsed}s`}</span>
-            <span class="spacer"></span>
-            <button class="btn btn--sm btn--ghost" data-act="steer" data-arg="${r.id}">插话</button>
-            <button class="btn btn--sm btn--ghost" data-act="stop-run" data-arg="${r.id}">停止</button>
-          </div>`).join('')}
-        </div>
-      </section>
-    </div>
-  </div>`;
 }
 
 /* ---------- 首启 ---------- */
@@ -407,7 +235,8 @@ function renderProse(blocks) {
 }
 
 function renderPlanCard(kind, thread) {
-  const approved = kind === 'plan-approved' || state.planApproved || thread.planApproved;
+  if (thread.stopped) return '<div class="turn">计划已中止，工作树已回收。</div>';
+  const approved = kind === 'plan-approved' || thread.planApproved;
   const title = kind === 'plan-proposed' ? PLAN.title : kind === 'plan-approved' ? '登录跳转修复' : '依赖升级';
   const steps = kind === 'plan-proposed' ? PLAN.steps
     : kind === 'plan-approved'
@@ -425,7 +254,7 @@ function renderPlanCard(kind, thread) {
     <div class="row">
       ${approved
         ? `<span class="muted">已批准 · 子任务已派工</span>`
-        : `<button class="btn btn--sm btn--primary" data-act="approve" data-arg="i2">批准执行</button>
+        : `<button class="btn btn--sm btn--primary" data-act="approve" data-arg="${thread.id==='t4'?'i2':''}">批准执行</button>
            <button class="btn btn--sm" data-act="plan-adjust">要求调整</button>`}
       ${kind === 'plan-proposed' && thread.planId ? `<button class="btn btn--sm btn--verify" data-act="review-full" style="margin-left:auto">全宽审阅</button>` : ''}
     </div>
@@ -472,8 +301,6 @@ function renderTurn(t, idx, thread) {
       </div>
       <div class="foot">
         <button class="btn btn--verify" data-act="review-full">${icon('expand')}全宽审阅</button>
-        <button class="btn ${gate.ok ? 'btn--verify' : ''}" data-act="merge-open" ${gate.ok ? '' : 'disabled'} title="${gate.ok ? '' : gate.why}">合入 main…</button>
-        <span class="gate-why">${gate.ok ? '' : `不能合入：${gate.why}`}</span>
       </div>
       <div class="note">合入 = 在 main 上生成 1 个 merge commit。<b>合入前</b>可按 hunk 接受/拒绝（部分合入）；<b>合入后</b>只能整批 <span class="mono">git revert -m 1</span>，不能单独撤掉某个子任务。</div>
     </div></div>`;
@@ -501,7 +328,7 @@ function renderTurn(t, idx, thread) {
 }
 
 function renderPlanDock(thread) {
-  if (!thread.planId || state.merged) return '';
+  if (!thread.planId || state.delivery!=='pending') return '';
   const done = PLAN.steps.filter((s) => s.state === 'done').length;
   const failed = PLAN.steps.filter((s) => s.state === 'failed').length;
   return `<div class="plan-dock" aria-label="计划停靠条">
@@ -525,7 +352,7 @@ function renderPlanDock(thread) {
 }
 
 function renderComposer(kind) {
-  const running = state.live !== null;
+  const running = state.live?.threadId===state.threadId;
   return `
   ${state.queue.length ? `<div class="queue-strip">${icon('clock')}<span>已排队 ${state.queue.length} 条：${esc(state.queue[0])}</span><span class="spacer" style="flex:1"></span><span class="kbd">⌘Enter</span><span>立即插话</span></div>` : ''}
   <div class="composer">
@@ -595,8 +422,11 @@ function renderThread(thread) {
   </div>
   <div class="stage-scroll stage-scroll--center" id="stream-scroll">
     <div class="stream">
+      ${thread.turns.length ? '' : renderStart(false)}
       ${thread.turns.map((t, i) => renderTurn(t, i, thread)).join('')}
-      ${state.newThread && state.newThread.id === thread.id ? renderHandoffCard() : ''}
+      ${thread.handoff ? renderHandoffCard() : ''}
+      ${thread.id==='t2' ? inboxOpen().filter(i=>i.blocking && i.thread===thread.id).map(i=>
+        action(icon(kinds[i.kind][0])+kinds[i.kind][3]+icon('arrow'),'go-inbox',i.id,'needs-action')).join('') : ''}
     </div>
   </div>
   ${renderPlanDock(thread)}
@@ -607,7 +437,7 @@ function renderThread(thread) {
 function renderHandoffCard() {
   const c = state.newThread.card;
   return `<div class="turn"><div class="card" style="padding:16px;display:grid;gap:10px">
-    <div class="row-between"><strong>需求卡（来自圆桌「架构红蓝评审」）</strong><span class="chip">交接单</span></div>
+    <div class="row-between"><strong>需求卡（来自圆桌「${esc(THREADS[state.newThread.from].title)}」）</strong><span class="chip">交接单</span></div>
     <div class="kv"><span>背景目标</span><b>${esc(c.bg)}</b></div>
     <div class="kv"><span>已敲定</span><b>${esc(c.decisions)}</b></div>
     <div class="kv"><span>排除范围</span><b>${esc(c.out)}</b></div>
@@ -626,7 +456,7 @@ function renderRoom(room) {
   <div class="page-head">
     <button class="btn btn--sm btn--icon btn--ghost" data-act="drawer" aria-label="打开导航">${icon('menu')}</button>
     <div class="crumbs"><span>${esc(room.workspace)}</span><span class="sep">/</span><span class="current">${esc(room.title)}</span></div>
-    ${mark('run')}<span class="chip">${st('running')}</span>
+    ${mark(room.stopped?'done':'run')}<span class="chip">${room.stopped?'已停止':st('running')}</span>
     <div class="head-actions">
       <button class="btn btn--sm" data-act="req-card">${icon('card')}收敛提炼</button>
       <button class="btn btn--sm ${state.evidenceOpen ? '' : 'btn--primary'}" data-act="ev-toggle">${icon('panel')}${state.evidenceOpen ? '收起证据台' : '证据台'}</button>
@@ -645,11 +475,12 @@ function renderRoom(room) {
   </div>` : ''}
   <div class="stage-scroll stage-scroll--center" id="stream-scroll">
     <div class="stream room-stream">
+      ${room.speeches.length ? "" : renderStart(true)}
       ${room.speeches.map((s) => {
-        const a = AGENTS[s.agent];
+        const a = s.agent==='you' ? {name:'你',engine:'',mono:'我'} : AGENTS[s.agent];
         const evasive = s.text.startsWith('（未回应）');
         return `<div class="speech">
-          ${mono(s.agent)}
+          ${s.agent==='you' ? '<span class="badge-mono">我</span>' : mono(s.agent)}
           <div class="body">
             <div class="who-line">
               <span class="who">${esc(a.name)}</span>
@@ -830,18 +661,18 @@ function renderDiffLines(lines, mode) {
 
 function renderCompactChanges() {
   const tt = totals();
-  const entries = Object.entries(state.files);
+  const scopeFile = PLAN.steps.find(s=>s.id===state.scope)?.file;
+  const entries = Object.entries(state.files).filter(([p])=>!scopeFile || p===scopeFile);
   return `
   <div class="ev-scope">
     <span class="totals">${diffnum(tt.add, tt.del)}</span>
-    <span class="muted">作用域</span>
+    <span class="muted">筛选</span>
     <select data-act="scope" aria-label="变更作用域">
       <option value="plan" ${state.scope === 'plan' ? 'selected' : ''}>计划总计</option>
       ${PLAN.steps.map((s) => `<option value="${s.id}" ${state.scope === s.id ? 'selected' : ''}>子任务：${esc(s.name)}</option>`).join('')}
-      <option value="workspace" ${state.scope === 'workspace' ? 'selected' : ''}>工作区</option>
-      <option value="last" ${state.scope === 'last' ? 'selected' : ''}>上一轮</option>
+
     </select>
-    <span class="muted">${tt.accepted} 接受 · ${tt.rejected} 拒绝 · ${tt.pending} 未看</span>
+    <span class="muted">全计划 · ${tt.accepted} 接受 · ${tt.rejected} 拒绝 · ${tt.pending} 未看</span>
   </div>
   <div class="ev-body">
     ${entries.map(([path, f]) => {
@@ -863,28 +694,27 @@ function renderCompactChanges() {
 }
 
 function renderFullReview() {
-  const entries = Object.entries(state.files).filter(([p]) => !state.fileFilter || p.toLowerCase().includes(state.fileFilter.toLowerCase()));
+  const scopeFile = PLAN.steps.find(s=>s.id===state.scope)?.file;
+  const entries = Object.entries(state.files).filter(([p])=>!scopeFile || p===scopeFile).filter(([p]) => !state.fileFilter || p.toLowerCase().includes(state.fileFilter.toLowerCase()));
   const tt = totals();
   const gate = planGate();
   return `
   <div class="ev-full-head">
-    <button class="btn btn--sm" data-act="review-exit">${icon('chev', 'ic rot')}返回对话</button>
+    <button class="btn btn--sm" data-act="review-exit">${icon('chev', 'prev')}返回对话</button>
     <strong>${esc(PLAN.title)}</strong>
-    <span class="chip chip--attend">${st('ready_to_merge')}</span>
+    <span class="chip ${state.delivery==='pending'?'chip--attend':''}">${state.merged ? "已合入" : state.delivery==="dropped" ? "已放弃" : st("ready_to_merge")}</span>
     <span class="spacer" style="flex:1"></span>
-    <span class="muted">全宽审阅 · 代码行不折行（横向滚动）</span>
+    <span class="muted">全计划已审 ${tt.all-tt.pending} / ${tt.all} <progress aria-label="审阅进度" value="${tt.all-tt.pending}" max="${tt.all}"></progress></span>
     <button class="btn btn--sm btn--ghost" data-act="review-exit">Esc</button>
   </div>
   <div class="ev-scope">
     <span class="totals">${diffnum(tt.add, tt.del)}</span>
-    <span class="muted">作用域</span>
+    <span class="muted">筛选</span>
     <select data-act="scope" aria-label="变更作用域">
       <option value="plan" ${state.scope === 'plan' ? 'selected' : ''}>计划总计</option>
       ${PLAN.steps.map((s) => `<option value="${s.id}" ${state.scope === s.id ? 'selected' : ''}>子任务：${esc(s.name)}</option>`).join('')}
-      <option value="workspace" ${state.scope === 'workspace' ? 'selected' : ''}>工作区</option>
-      <option value="last" ${state.scope === 'last' ? 'selected' : ''}>上一轮</option>
     </select>
-    <span class="muted">${tt.accepted} 接受 · ${tt.rejected} 拒绝 · ${tt.pending} 未看</span>
+    <span class="muted">全计划 · ${tt.accepted} 接受 · ${tt.rejected} 拒绝 · ${tt.pending} 未看</span>
     <span class="spacer" style="flex:1"></span>
     <div class="segmented" role="group" aria-label="视图">
       <button data-act="diff-mode" data-arg="unified" aria-pressed="${state.diffMode === 'unified'}">统一</button>
@@ -894,11 +724,11 @@ function renderFullReview() {
   <div class="ev-filter">
     ${icon('search')}<input id="file-filter" placeholder="筛选文件…" value="${esc(state.fileFilter)}" aria-label="筛选文件" />
     <span class="spacer" style="flex:1"></span>
-    <button class="btn btn--sm btn--ghost" data-act="accept-all">未看的全部接受</button>
+    <button class="btn btn--sm btn--ghost" data-act="accept-all" ${scopeFile || state.fileFilter || !tt.pending ? "disabled" : ""}>接受全部未审改动</button>
   </div>
   <div class="ev-body ev-body--full">
     <div class="ev-outline">
-      ${Object.entries(state.files).map(([p, f]) => `<button class="outline-item" data-act="jump-file" data-arg="${esc(p)}">${icon('file')}<span class="truncate">${esc(p.split('/').pop())}</span><span class="chip ${fileState(f) === 'accepted' ? 'chip--add' : fileState(f) === 'rejected' ? 'chip--del' : ''}">${fileState(f) === 'accepted' ? '接受' : fileState(f) === 'rejected' ? '拒绝' : fileState(f) === 'partial' ? '部分' : '未看'}</span></button>`).join('')}
+      ${entries.map(([p, f]) => `<button class="outline-item" data-act="jump-file" data-arg="${esc(p)}">${icon('file')}<span class="truncate">${esc(p.split('/').pop())}</span><span class="chip ${fileState(f) === 'accepted' ? 'chip--add' : fileState(f) === 'rejected' ? 'chip--del' : ''}">${fileState(f) === 'accepted' ? '接受' : fileState(f) === 'rejected' ? '拒绝' : fileState(f) === 'partial' ? '部分' : '未看'}</span></button>`).join('')}
     </div>
     <div class="ev-files">
       ${entries.length ? entries.map(([path, f]) => {
@@ -927,8 +757,9 @@ function renderFullReview() {
     </div>
   </div>
   <div class="ev-foot">
-    ${state.merged ? `<div class="note">已合入 main（1 个 merge commit）。要撤销只能整批 <span class="mono">git revert -m 1</span>，不能单独撤掉某个子任务。</div>` : `
+    ${state.delivery==="dropped" ? "<div class=\"note\">已放弃交付，以下仅为审阅快照。</div>" : state.merged ? `<div class="note">已合入 main（1 个 merge commit）。要撤销只能整批 <span class="mono">git revert -m 1</span>，不能单独撤掉某个子任务。</div>` : `
     <div class="row">
+      ${!state.conflictResolved ? action('委派解决冲突','conflict','i4:agent') : ''}
       <button class="btn ${gate.ok ? 'btn--verify' : ''}" data-act="merge-open" ${gate.ok ? '' : 'disabled'} title="${gate.ok ? '' : gate.why}">合入 main…</button>
       <span class="gate-why">${gate.ok ? '' : `不能合入：${gate.why}`}</span>
     </div>
@@ -939,7 +770,7 @@ function renderFullReview() {
 }
 
 function renderEvidence() {
-  const tabs = [['plan', '计划'], ['changes', '变更'], ['files', '文件'], ['terminal', '终端'], ['artifacts', '产物']];
+  const tabs = state.surface==='room' ? [['artifacts','产物']] : [['plan', '计划'], ['changes', '变更'], ['files', '文件'], ['terminal', '终端'], ['artifacts', '产物']];
   const thread = THREADS[state.threadId];
   const inRoom = state.surface === 'room';
   const head = () => `
@@ -961,6 +792,12 @@ function renderEvidence() {
     </div>`;
   }
 
+  if (!thread.planId && state.evTab==='plan' && ['t2','t4'].includes(thread.id)) {
+    return head()+'<div class="ev-body">'+renderPlanCard(thread.id==='t2'?'plan-approved':'plan-approval',thread)+'</div>';
+  }
+  if (!thread.planId && ['files','terminal','artifacts'].includes(state.evTab)) {
+    return head()+'<div class="ev-body">当前线程暂无相关记录。</div>';
+  }
   if (state.evTab === 'changes') {
     if (!thread.planId) return head() + `<div class="ev-body"><div class="ev-empty"><div class="t">这个线程还没有改动</div><div>计划批准后才会创建工作树、才会动文件。</div></div></div>`;
     return head() + renderCompactChanges();
@@ -980,7 +817,7 @@ function renderEvidence() {
       <div class="dag-tier"><span class="dag-tier-label">汇流 · 集成工作树</span></div>
       <div class="dag-node dag-node--merge">
         <div class="top">${mark('done')}${icon('branch')}<span class="name mono">integration/plan_7f3a</span><span class="spacer" style="flex:1"></span>${diffnum(totals().add, totals().del)}</div>
-        <div class="meta"><span>3 个子任务已合入 · 越界校验通过</span><span class="text-del">与 main 冲突：main 已前进 3 个 commit</span></div>
+        <div class="meta"><span>3 个子任务已合入 · 越界校验通过</span>${state.conflictResolved ? "冲突已解决" : "<span class=\"text-del\">与 main 冲突，main 已前进 3 个提交</span>"}</div>
       </div>
       <div class="dag-join"></div>
       <div class="dag-tier"><span class="dag-tier-label">交付</span></div>
@@ -1105,8 +942,15 @@ function renderToasts() {
 
 /* ---------- 渲染入口 ---------- */
 function render() {
+  updatePrototypeControls();
   const app = $('#app');
+  const reviewScroll = $('.ev-body--full')?.scrollTop;
+  const threadScroll = $('#stream-scroll')?.scrollTop;
+  const deskScroll = $('.desk-scroll')?.scrollTop;
+  app.dataset.surface = state.surface;
+
   if (state.firstRun) {
+    app.inert=false;
     app.className = 'app app--firstrun';
     app.innerHTML = renderFirstRun();
     $('#overlay-root').innerHTML = '';
@@ -1115,10 +959,14 @@ function render() {
     return;
   }
   const thread = THREADS[state.threadId];
+  state.newThread=thread.handoff;
+  if (state.surface==='room') {
+    state.room = thread.roomState ??= { card: null, handed:false, pickOpen:false, picked:null };
+  }
   let stage = '';
   if (state.surface === 'inbox') stage = renderInbox();
   else if (state.surface === 'thread') stage = renderThread(thread);
-  else if (state.surface === 'room') stage = renderRoom(state.newRoom ?? THREADS.r1);
+  else if (state.surface === 'room') stage = renderRoom(thread);
   else if (state.surface === 'assets') stage = renderAssets();
   else stage = renderSettings();
 
@@ -1130,11 +978,19 @@ function render() {
     ${state.reviewFull ? '' : `<main class="stage" id="center-pane">${stage}</main>`}
     <aside class="evidence ${state.reviewFull ? 'evidence--full' : ''}" aria-label="证据台">${state.evidenceOpen || state.reviewFull ? renderEvidence() : ''}</aside>`;
 
-  $('#overlay-root').innerHTML = renderOverlay() + renderMergeDialog() + renderDropDialog();
+  $('#overlay-root').innerHTML = renderOverlay() + renderMergeDialog() + renderDropDialog() + confirmation();
+  if (reviewScroll && $('.ev-body--full')) $('.ev-body--full').scrollTop = reviewScroll;
+  if (deskScroll && $('.desk-scroll')) $('.desk-scroll').scrollTop=deskScroll;
+  app.inert = !!(state.dropDialog || state.mergeDialog || state.palette.open);
+  $('#layouts').inert = app.inert;
+  if ($('#proto')) $('#proto').inert=app.inert;
+  $('.receipt-dialog button')?.focus();
+  afterInboxRender();
   $('#toasts').innerHTML = renderToasts();
   document.documentElement.dataset.theme = state.theme;
 
   const sc = $('#stream-scroll');
+  if (sc && threadScroll) sc.scrollTop=threadScroll;
   if (sc && state.scrollBottom) { sc.scrollTop = sc.scrollHeight; state.scrollBottom = false; }
 
   if (!state.deliverySeen) {
@@ -1161,9 +1017,9 @@ function render() {
 /* ---------- 行为 ---------- */
 function toast(t, d, level = 'info') {
   const id = `t${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
-  state.toasts.push({ id, t, d, level });
+  state.toasts = [{ id, t, d, level }];
   render();
-  setTimeout(() => { state.toasts = state.toasts.filter((x) => x.id !== id); render(); }, 5200);
+  setTimeout(() => { state.toasts = state.toasts.filter((x) => x.id !== id); $('#toasts').innerHTML=renderToasts(); }, 2800);
 }
 
 function applyEvidenceContext() {
@@ -1171,7 +1027,7 @@ function applyEvidenceContext() {
   if (state.surface === 'thread') {
     const t = THREADS[state.threadId];
     state.reviewFull = false;
-    state.evidenceOpen = !narrow && t.planId !== null && PLAN.status === 'ready_to_merge' && !state.merged;
+    state.evidenceOpen = !narrow && t.planId !== null && PLAN.status === 'ready_to_merge' && state.delivery==='pending';
     state.evTab = t.planId ? 'changes' : 'plan';
     state.scope = 'plan';
   } else if (state.surface === 'room') {
@@ -1184,31 +1040,47 @@ function applyEvidenceContext() {
   }
 }
 
-function resolveInbox(id) {
-  const item = state.inbox.find((i) => i.id === id);
-  if (item) item.resolved = true;
+function resolveInbox(id, outcome='已知晓') {
+  const item = inboxOpen().find(i=>i.id===id);
+  if (!item) return;
+  const index = visibleItems().indexOf(item);
+  item.resolved = true;
+  desk.history = [{...item,outcome}, ...desk.history.filter(i=>i.id!==id)];
+  if (desk.selected===id || !desk.selected) desk.selected=visibleItems()[index]?.id ?? visibleItems()[0]?.id;
+  desk.closed=false;
+  desk.reveal=true;
 }
 
 const actions = {
-  surface: (arg) => { state.surface = arg; state.drawer = false; state.scrollBottom = true; applyEvidenceContext(); },
-  open: (arg) => { state.threadId = arg; state.surface = THREADS[arg].kind === 'room' ? 'room' : 'thread'; state.drawer = false; state.scrollBottom = true; applyEvidenceContext(); },
-  drawer: () => { state.drawer = !state.drawer; },
+  ...inboxActions,
+  'go-inbox': arg => { actions.surface('inbox'); desk.group='now'; desk.selected=arg; desk.closed=false; },
+  'fill-example': arg => {
+    state.composer = arg==='room' ? '行尾归一化应该放在 parser 还是 render？请分别说明风险。' : '请把渲染管线的行尾归一化拆成独立子任务，先给我看计划。';
+  },
+  surface: (arg) => {
+    if (arg==='thread' && THREADS[state.threadId].kind==='room') state.threadId='t1';
+    if (arg==='room') state.threadId='r1';
+    state.composer=''; state.surface = arg; state.drawer = false; state.scrollBottom = true; applyEvidenceContext(); },
+  open: (arg) => { if (arg!==state.threadId) state.composer=''; state.threadId = arg; state.surface = THREADS[arg].kind === 'room' ? 'room' : 'thread'; state.drawer = false; state.scrollBottom = true; applyEvidenceContext(); },
+  drawer: () => { if(innerWidth>1023) document.body.classList.toggle('compact'); else state.drawer = !state.drawer; },
   theme: () => { state.theme = state.theme === 'dark' ? 'light' : 'dark'; },
   'theme-set': (arg) => { state.theme = arg; },
-  'ev-toggle': () => { state.reviewFull = false; state.evidenceOpen = !state.evidenceOpen; },
+  'ev-toggle': () => { if (!['thread','room'].includes(state.surface)) return; state.reviewFull = false; state.evidenceOpen = !state.evidenceOpen; },
   'ev-tab': (arg) => { state.evTab = arg; state.evidenceOpen = true; state.reviewFull = false; },
   'review-full': (arg) => {
     // 守卫只判"这个线程有没有计划"；从收件箱点进来时先切到该卡所属线程（R3 ①）
     const targetId = arg && THREADS[arg] ? arg : state.threadId;
     const t = THREADS[targetId];
     if (!t?.planId) { toast('这个线程还没有计划', '全宽审阅只在有交付的线程里可用'); return; }
+    state.toasts = [];
+    if (!state.reviewFull) state.fileFilter='';
     state.threadId = targetId;
     state.surface = 'thread';
     state.reviewFull = true; state.evTab = 'changes'; state.scope = 'plan';
   },
   'review-exit': () => { state.reviewFull = false; },
   'diff-mode': (arg) => { state.diffMode = arg; },
-  scope: (_, el) => { state.scope = el.value; },
+  scope: (_, el) => { state.scope = el.value; state.fileFilter=''; },
   fold: (arg) => { state.folds[arg] = !state.folds[arg]; },
   hunk: (arg) => {
     if (state.delivery !== 'pending') { toast('已定稿', '合入或放弃之后不能再改 hunk 决定'); return; }
@@ -1220,7 +1092,7 @@ const actions = {
   'accept-all': () => {
     if (state.delivery !== 'pending') { toast('已定稿', '合入或放弃之后不能再改 hunk 决定'); return; }
     Object.values(state.files).forEach((f) => f.hunks.forEach((h) => { if (h.state === 'pending') h.state = 'accepted'; }));
-    state.bulkAccepted = true;
+    state.bulkAccepted = true; state.bulkAck = false;
   },
   'bulk-ack': () => { state.bulkAck = !state.bulkAck; },
   comment: (arg) => {
@@ -1233,41 +1105,44 @@ const actions = {
   'jump-file': (arg) => {
     const t = THREADS[state.threadId];
     if (state.surface !== 'thread' || !t?.planId) { toast('这个线程还没有改动', '文件审阅只在有交付的线程里可用'); return; }
-    state.reviewFull = true;
+    state.reviewFull = true; state.fileFilter=''; state.scope='plan';
     setTimeout(() => { const el = document.getElementById(`file-${arg}`); if (el) el.scrollIntoView({ block: 'start' }); }, 0);
   },
   'review-file': (arg) => {
-    const t = THREADS[state.threadId];
-    if (state.surface !== 'thread' || !t?.planId) { toast('这个线程还没有改动', '文件审阅只在有交付的线程里可用'); return; }
-    state.reviewFull = true; state.evTab = 'changes';
+    actions['review-full']('t1');
+    actions['jump-file'](arg);
   },
   perm: (arg) => {
     const [id, how] = arg.split(':');
-    resolveInbox(id);
-    toast(how === 'deny' ? '已拒绝' : '已放行', how === 'deny' ? '该命令不会执行，agent 会收到拒绝原因。' : how === 'once' ? '仅本次有效；下次同类操作仍会问你。' : '本会话内同类操作不再询问。');
+    resolveInbox(id, {deny:'已拒绝推送',once:'仅允许本次推送',session:'已允许本次会话'}[how]);
+    toast(how === 'deny' ? '已拒绝' : '已放行', how === 'deny' ? '该命令不会执行，执行者会收到拒绝通知。' : how === 'once' ? '仅本次有效；下次同类操作仍会问你。' : '本会话内同类操作不再询问。');
   },
   approve: (arg) => {
-    if (arg) resolveInbox(arg);
-    state.planApproved = true;
-    THREADS.t4.planApproved = true;
+    if (arg==='i2') resolveInbox(arg,'已批准执行');
+    THREADS[arg==='i2'?'t4':state.threadId].planApproved=true;
     toast('计划已批准', '子任务已派工；执行中若越界会来问你', 'attend');
   },
   revise: (arg) => {
     const [id, how] = arg.split(':');
-    if (how === 'approve') { resolveInbox(id); toast('已批准修订', '规划者会按缩小后的范围重新出计划'); }
-    else if (how === 'abort') { resolveInbox(id); toast('已中止计划', '工作树已回收，main 未被改动'); }
+    if (how === 'approve') { resolveInbox(id,'已批准修订'); toast('已批准修订', '规划者会按新的范围重新出计划'); }
+    else if (how === 'abort') { resolveInbox(id,'已中止计划');
+      for (const item of inboxOpen().filter(i=>i.thread==='t2')) resolveInbox(item.id,'随计划中止');
+      for (const r of RUNNING.slice()) if (r.thread===THREADS.t2.title) RUNNING.splice(RUNNING.indexOf(r),1);
+      THREADS.t2.stopped=true;
+      toast('已中止计划', '工作树已回收，main 未被改动'); }
     else { state.surface = 'thread'; state.threadId = 't4'; applyEvidenceContext(); }
   },
-  'plan-adjust': () => { state.surface = 'thread'; state.threadId = 't4'; state.composer = '请调整执行计划：'; state.scrollBottom = true; applyEvidenceContext(); },
+  'plan-adjust': (arg) => { if (arg==='i2') actions.open('t4'); state.composer = '请调整执行计划：'; state.scrollBottom = true; applyEvidenceContext(); },
   'plan-toggle': () => { state.planDockOpen = !state.planDockOpen; },
   'force-merge': () => { state.forceMerge = !state.forceMerge; },
-  'merge-open': () => { state.mergeDialog = true; },
+  'merge-open': () => { if (state.reviewFull && planGate().ok) state.mergeDialog = true; },
   'merge-cancel': () => { state.mergeDialog = false; },
   'merge-confirm': () => {
+    if (!state.reviewFull || !planGate().ok) return;
     state.mergeDialog = false;
     state.merged = true;
     state.delivery = 'merged';
-    state.inbox.forEach((i) => { if (i.kind === 'delivery' || i.kind === 'conflict') i.resolved = true; });
+    resolveInbox('i3','已合入 main'); resolveInbox('i4','已合入 main');
     const tt = totals();
     toast('已合入 main', `${tt.accepted} 个 hunk 合入 · ${tt.rejected} 个已拒绝 · ${plainDiff(tt.add, tt.del)} · 1 个 merge commit`);
     state.scrollBottom = true;
@@ -1276,7 +1151,8 @@ const actions = {
   'drop-cancel': () => { state.dropDialog = false; },
   'drop-confirm': () => {
     state.dropDialog = false;
-    state.inbox.forEach((i) => { if (i.kind === 'delivery' || i.kind === 'conflict') i.resolved = true; });
+    state.evidenceOpen=false;
+    resolveInbox('i3','已放弃交付'); resolveInbox('i4','已放弃交付');
     state.delivery = 'dropped';
     toast('已放弃这次交付', 'integration 工作树已删除；main 未被改动');
   },
@@ -1284,20 +1160,26 @@ const actions = {
   reassign: () => toast('已换人', 'st_test 改派给 Codex 执行者'),
   conflict: (arg) => {
     const [id, how] = arg.split(':');
-    if (how === 'agent') { resolveInbox(id); state.conflictResolved = true; toast('已让 agent 解冲突', '解完会重新进入待你验收'); }
+    if (how === 'agent') { resolveInbox(id,'已委派并解决冲突'); state.conflictResolved = true; state.bulkAck=false; state.forceMerge=false; toast('冲突已解决（模拟）', '请审阅变更，确认验证结果。'); }
     else { state.surface = 'thread'; state.threadId = 't1'; state.evidenceOpen = true; state.evTab = 'plan'; state.scrollBottom = true; }
   },
-  steer: () => { state.surface = 'thread'; state.threadId = 't2'; state.composer = '（插话）'; state.scrollBottom = true; applyEvidenceContext(); },
-  'stop-run': (arg) => { const i = RUNNING.findIndex((r) => r.id === arg); if (i >= 0) RUNNING.splice(i, 1); resolveInbox(arg); toast('已停止', '该回合会说明做到哪一步、改了什么、没改什么'); },
+  steer: (arg) => { actions.open(arg==='s1'?'r1':'t2'); state.composer = '（插话）'; state.scrollBottom = true; applyEvidenceContext(); },
+  'stop-run': (arg) => { const i = RUNNING.findIndex((r) => r.id === arg); if (i >= 0) RUNNING.splice(i, 1); if(arg==='s1') THREADS.r1.stopped=true; if(arg==='s3') resolveInbox('i5','已停止本轮'); toast('已停止', '该回合会说明做到哪一步、改了什么、没改什么'); },
   later: (arg) => { resolveInbox(arg); },
   'brief-dismiss': () => { state.briefDismissed = true; },
-  'new-thread': () => { state.surface = 'thread'; state.threadId = 't4'; state.scrollBottom = true; applyEvidenceContext(); toast('新对话', '已创建（原型：复用现有线程演示）'); },
-  'new-room': () => { state.surface = 'room'; applyEvidenceContext(); toast('新圆桌', '已创建（原型：复用现有圆桌演示）'); },
+  'new-thread': () => { actions['firstrun-intent']('plan'); state.composer=''; state.drawer=false; state.scrollBottom=true; },
+  'new-room': () => { actions['firstrun-intent']('review'); state.drawer=false; state.composer=''; },
   'pick-open': () => { state.room.pickOpen = true; },
   'pick-close': () => { state.room.pickOpen = false; },
   pick: (arg) => { state.room.picked = arg; state.room.pickOpen = false; },
   'req-card': () => {
     state.scrollBottom = true;
+    const room = THREADS[state.threadId];
+    if (room.id!=='r1') {
+      if (!room.speeches.length) return toast('先写下议题', '从一条讨论消息开始，再提炼需求卡。');
+      state.room.card={title:room.title,bg:room.speeches.map(s=>s.text).join(' / '),decisions:'尚未达成共识',out:'待确认',unresolved:'需要继续讨论',paths:'待规划'};
+      return;
+    }
     state.room.card = {
       title: 'parser 归一化归属',
       bg: 'parser 与 render 之间存在重复的行尾处理，导致 Diff 失真。',
@@ -1308,10 +1190,10 @@ const actions = {
     };
   },
   'req-handoff': () => {
-    const id = 't3';
-    THREADS[id] = { id, kind: 'planner', title: '需求：parser 归一化归属', workspace: 'repo', branch: 'main', planId: null, planApproved: false, presence: 'running',
+    const id = 'handoff'+Date.now();
+    THREADS[id] = { id, kind: 'planner', title: '需求：'+state.room.card.title, workspace: 'repo', branch: 'main', planId: null, planApproved: false, presence: 'running',
       turns: [{ role: 'user', text: '（来自需求卡）请基于这张卡出执行计划。', chips: ['worktree · main', 'Main Planner', '边界：询问'] }] };
-    state.newThread = { id, card: state.room.card };
+    THREADS[id].handoff = { id, card: state.room.card, from: state.threadId };
     state.room.handed = true;
     state.threadId = id;
     state.surface = 'thread';
@@ -1319,7 +1201,7 @@ const actions = {
     applyEvidenceContext();
     toast('已转交', '新建了一条干净的规划频道，只带这张需求卡');
   },
-  'back-to-room': () => { state.surface = 'room'; applyEvidenceContext(); },
+  'back-to-room': () => actions.open(state.newThread?.from ?? 'r1'),
   'rule-new': () => { state.rules.unshift({ id: `r${Date.now()}`, text: '（新规则）', source: '工作区记忆 · repo', usedBy: ['mp'], injected: false, enabled: true, updatedAt: '刚刚', updatedBy: '你', affected: 0 }); state.ruleEdit = state.rules[0].id; },
   'rule-edit': (arg) => { state.ruleEdit = arg; },
   'rule-cancel': () => { state.ruleEdit = null; },
@@ -1343,7 +1225,17 @@ const actions = {
   'syslog-copy': () => toast('已复制', '系统日志已复制到剪贴板（原型未实现剪贴板）'),
   'toast-close': (arg) => { state.toasts = state.toasts.filter((t) => t.id !== arg); },
   send: () => {
-    const text = state.composer.trim() || '把这次重构拆成可并行的子任务，出一份执行计划。';
+    const text = state.composer.trim();
+    if (!text) return;
+    if (state.surface==='room') {
+      const room = THREADS[state.threadId];
+      room.speeches.push({agent:'you',text,stance:'neutral'});
+      if (room!==THREADS.r1 && room.speeches.length===1) room.title=text.slice(0,18);
+      state.composer=''; state.scrollBottom=true; return;
+    }
+    if (state.live && state.live.threadId!==state.threadId) return toast('演示回合进行中','请等当前模拟回合结束后再发送。');
+    if (state.live) actions.stop();
+    if (THREADS[state.threadId].turns.length===0) THREADS[state.threadId].title=text.slice(0,20);
     const thread = THREADS[state.threadId];
     thread.turns.push({ role: 'user', text, chips: ['worktree · main', 'Main Planner', '边界：询问'] });
     state.composer = '';
@@ -1364,7 +1256,8 @@ const actions = {
   'firstrun-intent': (arg) => {
     state.firstRun = false;
     if (arg === 'review') {
-      state.newRoom = { id: 'r2', kind: 'room', title: '新圆桌', workspace: 'repo', branch: 'main', members: ['mp', 'ar', 'sr'], speeches: [], unresolved: '（还没有未决事项）' };
+      state.threadId = 'room'+Date.now();
+      THREADS[state.threadId] = { id: state.threadId, kind: 'room', title: '新圆桌', workspace: 'repo', branch: 'main', members: ['mp', 'ar', 'sr'], speeches: [], unresolved: '（还没有未决事项）' };
       state.surface = 'room';
     } else {
       const id = `t${Date.now().toString(36)}`;
@@ -1378,8 +1271,7 @@ const actions = {
   noop: () => {},
 };
 
-function startLiveTurn() {
-  const thread = THREADS[state.threadId];
+function startLiveTurn(thread = THREADS[state.threadId]) {
   const turn = {
     role: 'agent', agent: 'mp', live: true, elapsed: 0,
     progress: { running: '正在读取 4 个文件 · 2 次搜索', done: '已读取 4 个文件 · 2 次搜索 · 用时 6s', tools: [['Read', 'src/engine/parser.ts', 'ok', 'exit 0'], ['Grep', '"trimEnd" src/**', 'ok', '2 hits']] },
@@ -1387,7 +1279,7 @@ function startLiveTurn() {
     files: [],
   };
   thread.turns.push(turn);
-  state.live = { turn, t: 0 };
+  state.live = { turn, t: 0, threadId:thread.id };
   state.scrollBottom = true;
   render();
   clearInterval(startLiveTurn.timer);
@@ -1397,7 +1289,7 @@ function startLiveTurn() {
     turn.elapsed = state.live.t;
     const el = document.getElementById('live-timer');
     if (el) el.textContent = `${turn.elapsed}s`;
-    if (state.live.t === 2) { turn.progress.running = '正在改 src/engine/parser.ts'; const r = document.querySelector('.progress-row span:nth-child(2)'); if (r) r.textContent = turn.progress.running; }
+    if (state.live.t === 2 && state.threadId===thread.id) { turn.progress.running = '正在改 src/engine/parser.ts'; const r = document.querySelector('.progress-row span:nth-child(2)'); if (r) r.textContent = turn.progress.running; }
     if (state.live.t >= 6) {
       clearInterval(startLiveTurn.timer);
       turn.live = false;
@@ -1409,7 +1301,7 @@ function startLiveTurn() {
       if (state.queue.length) {
         const next = state.queue.shift();
         thread.turns.push({ role: 'user', text: next, chips: ['worktree · main', 'Main Planner', '边界：询问'] });
-        startLiveTurn();
+        startLiveTurn(thread);
       }
     }
   }, 1000);
@@ -1417,12 +1309,13 @@ function startLiveTurn() {
 
 /* ---------- 事件 ---------- */
 document.addEventListener('click', (e) => {
+  if (state.drawer && !e.target.closest('.sidebar')) { actions.drawer(); render(); return; }
   const el = e.target.closest('[data-act]');
   if (!el) return;
   const act = el.dataset.act;
-  if (act === 'palette-close' && e.target.closest('.palette')) return;
-  if ((act === 'merge-cancel' || act === 'drop-cancel') && e.target.closest('.receipt-dialog')) return;
-  if (act === 'scope') return;
+  if (act === 'palette-close' && el.classList.contains('overlay') && e.target.closest('.palette')) return;
+  if ((act === 'merge-cancel' || act === 'drop-cancel') && el.classList.contains('overlay') && e.target.closest('.receipt-dialog')) return;
+  if (['scope','force-merge','bulk-ack','trust'].includes(act)) return;
   const fn = actions[act];
   if (!fn) return;
   e.preventDefault();
@@ -1432,6 +1325,11 @@ document.addEventListener('click', (e) => {
   }
   fn(el.dataset.arg, el);
   render();
+  if (['new-room','new-thread','steer','plan-adjust','fill-example'].includes(act)) $('#composer')?.focus();
+  if (e.detail===0 && document.activeElement?.id!=='composer' && !state.palette.open && !desk.confirm && !state.dropDialog && !state.mergeDialog) {
+    const next = [...document.querySelectorAll('[data-act]')].find(b=>b.dataset.act===act && b.dataset.arg===el.dataset.arg);
+    (next ?? document.querySelector('.ticket[aria-pressed=true]'))?.focus({preventScroll:true});
+  }
 });
 
 document.addEventListener('input', (e) => {
@@ -1442,6 +1340,7 @@ document.addEventListener('input', (e) => {
 });
 
 document.addEventListener('change', (e) => {
+  if (e.target.id==='mobile-items') { choose(e.target.value); render(); return; }
   if (e.target.dataset?.act === 'scope') { actions.scope(null, e.target); render(); }
   if (e.target.dataset?.act === 'force-merge') { actions['force-merge'](); render(); }
   if (e.target.dataset?.act === 'bulk-ack') { actions['bulk-ack'](); render(); }
@@ -1450,6 +1349,7 @@ document.addEventListener('change', (e) => {
 });
 
 document.addEventListener('keydown', (e) => {
+  if (e.isComposing || ((state.dropDialog || state.mergeDialog) && e.key!=='Escape')) return;
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); state.palette.open = !state.palette.open; state.palette.q = ''; state.palette.idx = 0; render(); return; }
   if (mod && e.shiftKey && e.key === '\\') { e.preventDefault(); actions['review-full'](); render(); return; }
@@ -1458,10 +1358,11 @@ document.addEventListener('keydown', (e) => {
   if (mod && e.key.toLowerCase() === 'n') { e.preventDefault(); actions['new-thread'](); render(); return; }
   if (mod && ['1', '2', '3', '4'].includes(e.key)) { e.preventDefault(); actions.surface(['inbox', 'thread', 'room', 'assets'][Number(e.key) - 1]); render(); return; }
   if (e.key === 'Escape') {
+    if (state.drawer) { state.drawer=false; render(); return; }
     if (state.mergeDialog) { state.mergeDialog = false; render(); return; }
     if (state.dropDialog) { state.dropDialog = false; render(); return; }
-    if (state.reviewFull) { state.reviewFull = false; render(); return; }
     if (state.palette.open) { state.palette.open = false; render(); return; }
+    if (state.reviewFull) { state.reviewFull = false; render(); return; }
     if (state.syslog.open) { state.syslog.open = false; render(); return; }
     if (state.surface === 'settings') { state.surface = 'inbox'; render(); return; }
     if (state.drawer) { state.drawer = false; render(); }
@@ -1480,7 +1381,8 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.target.id === 'composer' && e.key === 'Enter') {
     e.preventDefault();
-    if (mod) { actions.send(); render(); return; }
+    if (e.shiftKey) return;
+    if (mod || state.live?.threadId!==state.threadId) { actions.send(); render(); return; }
     const text = state.composer.trim();
     if (!text) return;
     state.queue.push(text);
@@ -1493,7 +1395,8 @@ document.addEventListener('keydown', (e) => {
 let wasNarrow = window.innerWidth <= 1023;
 window.addEventListener('resize', () => {
   const narrow = window.innerWidth <= 1023;
-  if (narrow && !wasNarrow) { state.evidenceOpen = false; state.reviewFull = false; render(); }
+  if (!narrow && wasNarrow && state.drawer) { state.drawer=false; render(); }
+  if (narrow && !wasNarrow) { state.evidenceOpen = false; render(); }
   wasNarrow = narrow;
 });
 
@@ -1501,7 +1404,7 @@ window.addEventListener('resize', () => {
 const protoButtons = [
   ['模拟离开 42 分钟', () => { state.away = true; state.surface = 'inbox'; state.briefDismissed = false; }],
   ['真首启', () => { state.firstRun = true; state.firstRunFound = false; }],
-  ['开始一轮运行', () => { state.surface = 'thread'; state.threadId = 't1'; actions.send(); }],
+  ['开始一轮运行', () => { actions['new-thread'](); actions['fill-example']('task'); actions.send(); }],
   ['全宽审阅', () => { state.surface = 'thread'; state.threadId = 't1'; actions['review-full'](); }],
   ['触发权限请求', () => { state.surface = 'inbox'; state.inbox.forEach((i) => { if (i.kind === 'perm') i.resolved = false; }); }],
   ['触发冲突', () => { state.surface = 'inbox'; state.inbox.forEach((i) => { if (i.kind === 'conflict') i.resolved = false; }); state.conflictResolved = false; }],
@@ -1514,7 +1417,11 @@ if (protoGrid) {
   protoGrid.addEventListener('click', (e) => {
     const b = e.target.closest('[data-proto]');
     if (!b) return;
+    state.firstRun=false;
+    state.reviewFull=false;
+    document.getElementById('proto').open=false;
     protoButtons[Number(b.dataset.proto)][1]();
+    if (state.surface==='inbox') { state.evidenceOpen=false;desk.group='now';desk.selected=({4:'i1',5:'i4'})[b.dataset.proto];desk.closed=false; }
     render();
   });
 }
