@@ -120,6 +120,34 @@ describe('RosterService planner binding guard', () => {
     assert.equal(specialist.canDelegate, false);
   });
 
+  it('rejects a disabled delegating pi agent and still allows a disabled pi specialist', () => {
+    // Disabling an agent must not relax the binding guard: `enabled: false` with the default
+    // canDelegate=true on pi is still a delegating binding, so it must be rejected with the same
+    // code/details as an enabled one.
+    expectPlannerBindingRejection(
+      () =>
+        rosterService.createAgent({
+          displayName: 'Pi Planner (disabled)',
+          adapterId: 'pi',
+          enabled: false,
+        }),
+      { adapterId: 'pi', canDelegate: true },
+    );
+    assert.equal(rosterService.listAgents().length, 0);
+
+    // A disabled pi specialist (canDelegate: false) remains a legal binding.
+    const disabledSpecialist = rosterService.createAgent({
+      displayName: 'Pi Specialist (disabled)',
+      adapterId: 'pi',
+      canDelegate: false,
+      enabled: false,
+    });
+    assert.equal(disabledSpecialist.adapterId, 'pi');
+    assert.equal(disabledSpecialist.canDelegate, false);
+    assert.equal(disabledSpecialist.enabled, false);
+    assert.equal(rosterService.listAgents().length, 1);
+  });
+
   it('allows delegation on every Planner-compatible adapter and specialist bindings on every adapter', () => {
     for (const adapterId of ADAPTER_IDS) {
       const specialist = rosterService.createAgent({
