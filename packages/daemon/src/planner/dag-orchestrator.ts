@@ -68,11 +68,13 @@ import {
   isPolicyFailureCompletion,
   safeUnlinkPiSessionFile,
 } from '../group/delta-envelope.js';
+import type { DriverImageAttachment } from '../drivers/core/types.js';
 import type { SandboxMounter } from '../sandbox/sandbox-mounter.js';
 import type { WorkspaceBaseline } from '../sandbox/types.js';
 import type { DriverRunCompletion, DriverRunService } from '../server/driver-run-service.js';
 import { DaemonServiceError } from '../services/service-errors.js';
 import { maybeAutoGenerateChannelTitle } from '../services/auto-title.js';
+import type { ChannelAttachmentService } from '../services/channel-attachment-service.js';
 import { stopWin32ProcessTree } from '../supervisor/process-supervisor.js';
 import {
   extractFallbackChangedFilesFromEvents,
@@ -125,6 +127,7 @@ export interface DagOrchestratorOptions {
   readonly mounter: SandboxMounter;
   readonly worktreeManager: WorktreeManager;
   readonly worktreeSnapshotService?: WorktreeSnapshotService;
+  readonly channelAttachments?: Pick<ChannelAttachmentService, 'getAttachment'>;
   readonly doctorService?: DoctorService;
   readonly quotaClient?: Pick<CodexQuotaClient, 'fetchQuota'>;
   readonly statePaths: StatePaths;
@@ -396,6 +399,7 @@ export class DagOrchestrator {
   private readonly mounter: SandboxMounter;
   private readonly worktreeManager: WorktreeManager;
   private readonly worktreeSnapshotService: WorktreeSnapshotService | undefined;
+  private readonly channelAttachments: Pick<ChannelAttachmentService, 'getAttachment'> | undefined;
   private readonly doctorService: DoctorService | undefined;
   private readonly quotaClient: Pick<CodexQuotaClient, 'fetchQuota'> | undefined;
   private readonly statePaths: StatePaths;
@@ -447,6 +451,7 @@ export class DagOrchestrator {
     this.mounter = options.mounter;
     this.worktreeManager = options.worktreeManager;
     this.worktreeSnapshotService = options.worktreeSnapshotService;
+    this.channelAttachments = options.channelAttachments;
     this.doctorService = options.doctorService;
     this.quotaClient = options.quotaClient;
     this.statePaths = options.statePaths;
@@ -484,13 +489,51 @@ export class DagOrchestrator {
     }
   }
 
+  private resolveTurnImages(
+    channelId: string,
+    messages: readonly Message[],
+  ): DriverImageAttachment[] {
+    if (this.channelAttachments === undefined) {
+      return [];
+    }
+    const seen = new Set<string>();
+    const images: DriverImageAttachment[] = [];
+    for (const msg of messages) {
+      const atts = msg.metadata.attachments;
+      if (!atts || atts.length === 0) {
+        continue;
+      }
+      for (const att of atts) {
+        if (seen.has(att.id)) {
+          continue;
+        }
+        const resolved = this.channelAttachments.getAttachment(channelId, att.id);
+        if (resolved !== null) {
+          seen.add(att.id);
+          images.push({
+            id: resolved.id,
+            name: resolved.name,
+            mimeType: resolved.mimeType,
+            filePath: resolved.filePath,
+            sizeBytes: resolved.sizeBytes,
+          });
+        }
+      }
+    }
+    return images;
+  }
+
   private maybeAutoTitleChannel(channelId: string): void {
     try {
+      const current = this.channelsRepo.findById(channelId);
+      const workspaceName =
+        current !== null ? (this.workspacesRepo.findById(current.workspaceId)?.name ?? null) : null;
       maybeAutoGenerateChannelTitle({
         channelsRepo: this.channelsRepo,
         messagesRepo: this.messagesRepo,
         channelId,
         now: this.now,
+        workspaceName,
         publish: (channel) => {
           this.safePublish({
             event_type: 'channel.updated',
@@ -2421,6 +2464,7 @@ export class DagOrchestrator {
       prompt: string,
       resumeNativeSessionId: string | undefined,
       forkSession?: boolean,
+      images?: readonly DriverImageAttachment[],
     ): Promise<{ completion: DriverRunCompletion | null; runId: string | null; error: string | null }> => {
       let runId: string;
       try {
@@ -2450,6 +2494,7 @@ export class DagOrchestrator {
             ...(directWorktreeSnapshotId !== null ? { snapshotId: directWorktreeSnapshotId } : {}),
             ...(effectiveEffort !== undefined ? { effort: effectiveEffort } : {}),
             ...(forkSession === true ? { forkSession: true } : {}),
+            ...(images !== undefined && images.length > 0 ? { images } : {}),
             worktreePath: effectiveWorktreePath,
           },
         );
@@ -2491,10 +2536,12 @@ export class DagOrchestrator {
     };
 
     let recoveredFromStaleSession = false;
+    const directTurnImages = this.resolveTurnImages(rawChannel.id, promptMessages);
     let attempt = await runDirectAttempt(
       buildDirectPrompt(promptMessages),
       effectiveInitialResumeId,
       pendingFork,
+      directTurnImages,
     );
 
     const persistAbortedNativeSession = (completion: DriverRunCompletion | null): void => {
@@ -2547,7 +2594,8 @@ export class DagOrchestrator {
       recoveredFromStaleSession = true;
       const fullMessages = this.loadMessagesAfter(rawChannel.id, 0);
       maxInputMsgId = fullMessages.length > 0 ? fullMessages[fullMessages.length - 1]!.id : 0;
-      attempt = await runDirectAttempt(buildDirectPrompt(fullMessages), undefined);
+      const fullDirectImages = this.resolveTurnImages(rawChannel.id, fullMessages);
+      attempt = await runDirectAttempt(buildDirectPrompt(fullMessages), undefined, undefined, fullDirectImages);
 
       if (isCancelled()) {
         persistAbortedNativeSession(attempt.completion);
@@ -2931,6 +2979,7 @@ export class DagOrchestrator {
     readonly plan: ExecutionPlan | null;
     readonly sessionId: SafeSessionId;
     readonly prompt: string;
+    readonly images?: readonly DriverImageAttachment[];
     readonly skillIds: readonly string[];
     readonly resumeNativeSessionId: string | undefined;
     readonly effectiveCwd: string | undefined;
@@ -2984,6 +3033,7 @@ export class DagOrchestrator {
           ...(input.worktreeSnapshotId !== null ? { snapshotId: input.worktreeSnapshotId } : {}),
           worktreePath: input.worktreePath,
           ...(effectiveEffort !== undefined ? { effort: effectiveEffort } : {}),
+          ...(input.images !== undefined && input.images.length > 0 ? { images: input.images } : {}),
         },
       );
       runId = created.runId;
@@ -3243,6 +3293,7 @@ export class DagOrchestrator {
     });
 
     let recoveredFromStaleSession = false;
+    const plannerTurnImages = this.resolveTurnImages(rawChannel.id, promptMessages);
     let attempt = await this.executePlannerRun({
       channel: rawChannel,
       workspace,
@@ -3250,6 +3301,7 @@ export class DagOrchestrator {
       plan,
       sessionId,
       prompt,
+      ...(plannerTurnImages.length > 0 ? { images: plannerTurnImages } : {}),
       skillIds: input.skillIds,
       resumeNativeSessionId: existingSession?.cliSessionId ?? undefined,
       effectiveCwd,
@@ -3327,6 +3379,7 @@ export class DagOrchestrator {
         effectiveCwd: effectiveCwd ?? null,
       });
 
+      const fullPlannerImages = this.resolveTurnImages(rawChannel.id, fullMessages);
       attempt = await this.executePlannerRun({
         channel: rawChannel,
         workspace,
@@ -3334,6 +3387,7 @@ export class DagOrchestrator {
         plan: freshPlan,
         sessionId,
         prompt: fullPrompt,
+        ...(fullPlannerImages.length > 0 ? { images: fullPlannerImages } : {}),
         skillIds: input.skillIds,
         resumeNativeSessionId: undefined,
         effectiveCwd,

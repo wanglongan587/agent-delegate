@@ -2,6 +2,7 @@ import {
   type Channel,
   type ChannelMember,
   type ExecutionPlan,
+  IMAGE_ONLY_FALLBACK_CONTENT,
   type Message,
   type PermissionDecision,
   type PermissionRequestRecord,
@@ -92,7 +93,7 @@ import {
 } from '../../lib/inbox-model.js';
 import { getVocab } from '../../lib/vocab.js';
 import { classifyInternalText } from '../../lib/internal-text.js';
-import { makeScopedDiffKey, useAppStore } from '../../stores/app-store.js';
+import { getSharedApiClient, makeScopedDiffKey, useAppStore } from '../../stores/app-store.js';
 import { resolveChannelQueueKnowledge, useChatStore } from '../../stores/chat-store.js';
 import { isExpiredOrStaleError, useInboxStore } from '../../stores/inbox-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
@@ -142,8 +143,45 @@ import {
   toolCallEntryToTurnToolItem,
   TurnToolGroup,
 } from './TurnToolGroup.js';
-import { type ComposerSubmitOutcome, UnifiedComposer } from './UnifiedComposer.js';
+import {
+  type ComposerSubmitOutcome,
+  type PendingComposerImage,
+  UnifiedComposer,
+} from './UnifiedComposer.js';
+import { ChannelAttachmentImage } from './ChannelAttachmentImage.js';
 import { WorkspaceMarkdownImage } from './WorkspaceMarkdownImage.js';
+
+async function fileToBase64(file: File): Promise<string> {
+  const buf = await file.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return globalThis.btoa(binary);
+}
+
+async function uploadPendingImages(
+  channelId: string,
+  images: readonly PendingComposerImage[] | undefined,
+): Promise<string[]> {
+  if (images === undefined || images.length === 0) {
+    return [];
+  }
+  const api = getSharedApiClient();
+  const uploadedIds: string[] = [];
+  for (const img of images) {
+    const dataBase64 = await fileToBase64(img.file);
+    const res = await api.uploadChannelAttachment(channelId, {
+      name: img.name,
+      mimeType: img.mimeType,
+      dataBase64,
+    });
+    uploadedIds.push(res.attachment.id);
+  }
+  return uploadedIds;
+}
 
 function renderWorkspaceMarkdownImage(props: MarkdownLocalImageRenderProps): ReactElement | null {
   if (!props.workspaceId) {
@@ -1367,7 +1405,11 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     content: string,
     mentionedAgentIds: readonly string[],
     mentionedSkillIds: readonly string[],
-    options?: { readonly clearDraftOnSuccess?: boolean },
+    images?: readonly PendingComposerImage[],
+    options?: {
+      readonly clearDraftOnSuccess?: boolean;
+      readonly existingAttachmentIds?: readonly string[];
+    },
   ): Promise<ComposerSubmitOutcome> {
     if (activeChannel === null) {
       return { ok: false, shouldClearReferences: false };
@@ -1388,11 +1430,17 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
           plannerAgentId: agent.id,
         });
       }
+      const uploadedAttachmentIds = await uploadPendingImages(targetChannelId, images);
+      const attachmentIds = [
+        ...(options?.existingAttachmentIds ?? []),
+        ...uploadedAttachmentIds,
+      ];
       await sendMessage(targetChannelId, {
         content,
         senderType: 'user',
         ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds: [...mentionedAgentIds] } : {}),
         ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds: [...mentionedSkillIds] } : {}),
+        ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
       });
       const { cleared } = completeChannelSubmission(targetChannelId, submission.token, {
         ok: true,
@@ -1412,6 +1460,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     content: string,
     mentionedAgentIds: readonly string[],
     mentionedSkillIds: readonly string[],
+    images?: readonly PendingComposerImage[],
   ): Promise<ComposerSubmitOutcome> {
     if (activeChannel === null) {
       return { ok: false, shouldClearReferences: false };
@@ -1424,10 +1473,12 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     }
     try {
       await ensureExecutionDefaults(targetChannel);
+      const attachmentIds = await uploadPendingImages(targetChannelId, images);
       await queueChannelMessage(targetChannelId, {
         content,
         ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds: [...mentionedAgentIds] } : {}),
         ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds: [...mentionedSkillIds] } : {}),
+        ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
         ...(activeRole ? { roleId: activeRole.id } : {}),
         ...(targetChannel.sessionModelOverride !== null
           ? { modelOverride: targetChannel.sessionModelOverride }
@@ -1553,6 +1604,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
         sessionModelOverride: defaultModelForEngine(engine),
         sessionEffortOverride: engine?.defaultEffort ?? null,
       });
+      const retryAttachmentIds = (message.metadata.attachments ?? []).map((att) => att.id);
       await sendMessage(targetChannelId, {
         content: message.content,
         senderType: 'user',
@@ -1562,6 +1614,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
         ...(message.metadata.mentionedSkillIds && message.metadata.mentionedSkillIds.length > 0
           ? { mentionedSkillIds: [...message.metadata.mentionedSkillIds] }
           : {}),
+        ...(retryAttachmentIds.length > 0 ? { attachmentIds: retryAttachmentIds } : {}),
       });
       completeChannelSubmission(targetChannelId, submission.token, {
         ok: true,
@@ -1811,6 +1864,9 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
 
   function renderUserBubble(msg: Message): ReactElement {
     const unansweredNotes = unansweredByMessageId.get(msg.id);
+    const attachments = msg.metadata.attachments ?? [];
+    const showBodyText =
+      attachments.length === 0 || msg.content.trim() !== IMAGE_ONLY_FALLBACK_CONTENT;
     return (
       <article key={msg.id} className={resolveSenderClass('user')}>
         <div className="turn-user-label">
@@ -1822,17 +1878,28 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
             <span className="room-unanswered__note">{unansweredNotes.join('；')}</span>
           </div>
         ) : null}
-        <div className="turn-body">
-          <MarkdownView
-            content={msg.content}
-            workspaceId={workspaceId}
-            channelId={activeChannel!.id}
-            knownFiles={knownFiles}
-            knownTopLevelDirs={knownTopLevelDirs}
-            renderImage={renderWorkspaceMarkdownImage}
-            onOpenFilePath={handleOpenContentFile}
-          />
-        </div>
+        {attachments.length > 0 ? (
+          <div className="turn-user-attachments" role="list" aria-label="已发送的图片">
+            {attachments.map((att) => (
+              <div key={att.id} className="turn-user-attachment-item" role="listitem">
+                <ChannelAttachmentImage channelId={activeChannel!.id} attachment={att} />
+              </div>
+            ))}
+          </div>
+        ) : null}
+        {showBodyText ? (
+          <div className="turn-body">
+            <MarkdownView
+              content={msg.content}
+              workspaceId={workspaceId}
+              channelId={activeChannel!.id}
+              knownFiles={knownFiles}
+              knownTopLevelDirs={knownTopLevelDirs}
+              renderImage={renderWorkspaceMarkdownImage}
+              onOpenFilePath={handleOpenContentFile}
+            />
+          </div>
+        ) : null}
         <div className="turn-hover-toolbar">
           <TurnCopyButton text={msg.content} />
           <time
@@ -2362,6 +2429,12 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                               prevUserMessage.content,
                               prevUserMessage.metadata.mentionedAgentIds ?? [],
                               prevUserMessage.metadata.mentionedSkillIds ?? [],
+                              undefined,
+                              {
+                                existingAttachmentIds: (
+                                  prevUserMessage.metadata.attachments ?? []
+                                ).map((att) => att.id),
+                              },
                             );
                           }
                         }}
@@ -2589,7 +2662,13 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                                         latestUserMsg.content,
                                         latestUserMsg.metadata.mentionedAgentIds ?? [],
                                         latestUserMsg.metadata.mentionedSkillIds ?? [],
-                                        { clearDraftOnSuccess: false },
+                                        undefined,
+                                        {
+                                          clearDraftOnSuccess: false,
+                                          existingAttachmentIds: (
+                                            latestUserMsg.metadata.attachments ?? []
+                                          ).map((att) => att.id),
+                                        },
                                       );
                                     }
                                   }}

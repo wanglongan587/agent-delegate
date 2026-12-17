@@ -12,12 +12,13 @@ import {
   PostChannelMessageResponseSchema,
   RemoveChannelMemberResponseSchema,
   RequirementCardResponseSchema,
+  UploadChannelAttachmentResponseSchema,
 } from '@agent-delegate/shared';
 import { StateRootSecurityError } from '../config/index.js';
 import type { GroupService } from '../group/index.js';
 import type { RequirementCardService } from '../group/requirement-card-service.js';
 import { WorktreeManagerError } from '../planner/index.js';
-import { DaemonServiceError } from '../services/index.js';
+import { type ChannelAttachmentService, DaemonServiceError } from '../services/index.js';
 import { HttpRequestError } from './http-utils.js';
 import type {
   DaemonRequestContext,
@@ -44,9 +45,15 @@ export interface M4RouteDeps {
   readonly defaultBodyMaxBytes?: number;
   /** M3 C4-A：需求卡服务（未接线时相关路由返回 503，不假装可用）。 */
   readonly requirementCards?: RequirementCardService;
+  /** 图片附件服务（支持会话输入图片上传与只读鉴权获取）。 */
+  readonly channelAttachments?: Pick<
+    ChannelAttachmentService,
+    'saveAttachment' | 'readAttachmentBinary'
+  >;
 }
 
 const DEFAULT_M4_BODY_MAX_BYTES = 1024 * 1024; // 1 MiB
+const ATTACHMENT_UPLOAD_BODY_MAX_BYTES = 16 * 1024 * 1024; // 16 MiB (10 MiB raw + base64 overhead)
 
 const CLIENT_SECURITY_CODES = new Set([
   'INVALID_PATH',
@@ -264,6 +271,76 @@ export function createM4Routes(deps: M4RouteDeps): readonly DaemonRouteDefinitio
         const body = await ctx.readJsonBody<unknown>({ maxBytes: defaultMaxBytes });
         const result = await deps.groups.postMessage(requireParam(ctx, 'id'), body);
         ctx.sendJson(201, PostChannelMessageResponseSchema.parse(result));
+      }),
+    },
+
+    // Channel Image Attachments
+    {
+      method: 'POST',
+      path: '/api/channels/:id/attachments',
+      auth: 'daemon_bearer',
+      handler: wrapHandler(async (ctx) => {
+        if (deps.channelAttachments === undefined) {
+          throw new HttpRequestError(
+            503,
+            'ATTACHMENTS_UNAVAILABLE',
+            'Channel attachment service is not wired in this daemon build.',
+          );
+        }
+        const body = await ctx.readJsonBody<unknown>({
+          maxBytes: ATTACHMENT_UPLOAD_BODY_MAX_BYTES,
+        });
+        const saved = deps.channelAttachments.saveAttachment(requireParam(ctx, 'id'), body);
+        ctx.sendJson(
+          201,
+          UploadChannelAttachmentResponseSchema.parse({
+            attachment: {
+              id: saved.id,
+              kind: saved.kind,
+              name: saved.name,
+              mimeType: saved.mimeType,
+              sizeBytes: saved.sizeBytes,
+              ...(saved.width !== undefined ? { width: saved.width } : {}),
+              ...(saved.height !== undefined ? { height: saved.height } : {}),
+            },
+          }),
+        );
+      }),
+    },
+    {
+      method: 'GET',
+      path: '/api/channels/:id/attachments/:attachmentId',
+      auth: 'daemon_bearer',
+      handler: wrapHandler((ctx) => {
+        if (ctx.searchParams.has('token')) {
+          throw new HttpRequestError(
+            400,
+            'INVALID_QUERY',
+            'Query string token authentication is forbidden; use Authorization: Bearer header.',
+          );
+        }
+        if (deps.channelAttachments === undefined) {
+          throw new HttpRequestError(
+            503,
+            'ATTACHMENTS_UNAVAILABLE',
+            'Channel attachment service is not wired in this daemon build.',
+          );
+        }
+        const { attachment, buffer } = deps.channelAttachments.readAttachmentBinary(
+          requireParam(ctx, 'id'),
+          requireParam(ctx, 'attachmentId'),
+        );
+        if (ctx.res.writableEnded || ctx.res.destroyed) {
+          return;
+        }
+        ctx.res.writeHead(200, {
+          'Content-Type': attachment.mimeType,
+          'Content-Length': buffer.length,
+          'Cache-Control': 'private, no-store',
+          'X-Content-Type-Options': 'nosniff',
+          'Content-Security-Policy': "default-src 'none'; sandbox",
+        });
+        ctx.res.end(buffer);
       }),
     },
 

@@ -1788,6 +1788,79 @@ button.turn-thinking-header:hover {
   position: relative;
 }
 
+.composer-frame.is-drag-over .composer-shell-main {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.composer-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 10px 2px;
+}
+
+.composer-attachment-item {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  border-radius: var(--r-xs);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-subtle);
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+
+.composer-attachment-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.composer-attachment-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 4px;
+  font-size: var(--fs-ui);
+  color: var(--text-muted);
+  text-align: center;
+  word-break: break-all;
+  overflow: hidden;
+}
+
+.composer-attachment-remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  opacity: 0.92;
+  transition: opacity 0.15s ease, background-color 0.15s ease;
+}
+
+.composer-attachment-remove:hover,
+.composer-attachment-remove:focus-visible {
+  opacity: 1;
+  background: var(--bg-subtle);
+}
+
+.composer-attach-btn.has-attachments {
+  color: var(--accent);
+}
+
 .scenario-rail-wrap {
   position: relative;
   min-width: 0;
@@ -3806,6 +3879,54 @@ button.turn-thinking-header:hover {
   background: var(--bg-subtle);
   color: var(--text-muted);
   font-size: var(--fs-code);
+}
+
+.turn-user-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.turn-user-attachment-item {
+  flex: 0 0 auto;
+}
+
+.turn-attachment-btn {
+  display: block;
+  padding: 0;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--r-sm);
+  background: var(--bg-sidebar);
+  overflow: hidden;
+  cursor: zoom-in;
+  transition: border-color 0.15s ease;
+}
+
+.turn-attachment-btn:hover,
+.turn-attachment-btn:focus-visible {
+  border-color: var(--accent);
+}
+
+.turn-attachment-img {
+  display: block;
+  max-width: 220px;
+  max-height: 180px;
+  object-fit: cover;
+}
+
+.attachment-lightbox-body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 0;
+}
+
+.attachment-lightbox-img {
+  max-width: 100%;
+  max-height: 75vh;
+  border-radius: var(--r-xs);
+  object-fit: contain;
 }
 
 /* Line-Numbered Source Viewer */

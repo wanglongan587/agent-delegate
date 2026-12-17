@@ -1,11 +1,15 @@
-import type { Channel } from '@agent-delegate/shared';
+import {
+  IMAGE_ONLY_FALLBACK_CONTENT,
+  type Channel,
+  type MessageAttachment,
+} from '@agent-delegate/shared';
 import type { ChannelsRepository, MessagesRepository } from '../db/repositories/channels.js';
 
 /**
  * Default placeholder titles created by the UI before a conversation has any content.
  * Auto-title only ever replaces one of these; user-chosen titles are never overwritten.
  */
-const AUTO_TITLE_PLACEHOLDERS = new Set([
+const AUTO_TITLE_BASE_PLACEHOLDERS = [
   '新对话',
   '新任务',
   '新问题',
@@ -14,7 +18,16 @@ const AUTO_TITLE_PLACEHOLDERS = new Set([
   '群聊',
   'New chat',
   'Untitled',
-]);
+] as const;
+
+const AUTO_TITLE_PLACEHOLDERS = new Set<string>(AUTO_TITLE_BASE_PLACEHOLDERS);
+
+const NUMBERED_PLACEHOLDER_RE = new RegExp(
+  `^(?:${AUTO_TITLE_BASE_PLACEHOLDERS.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?:\\s+#?\\d+)$`,
+);
+
+const GENERIC_IMAGE_STEM_RE =
+  /^(?:image|img|screenshot|screen\s*shot|paste|pasted|clipboard|photo|picture|pic|capture|untitled|media|attachment|file|微信图片|截屏|截图|图片|照片|屏幕截图)[\s._-]*[\d_-]*$/i;
 
 const MAX_TITLE_CHARS = 8;
 const MIN_TITLE_CHARS = 3;
@@ -75,16 +88,90 @@ function stripMentionsAndSkills(input: string): string {
   return out;
 }
 
-export function isAutoTitlePlaceholder(title: string): boolean {
-  return AUTO_TITLE_PLACEHOLDERS.has(title.trim());
+export function isAutoTitlePlaceholder(
+  title: string,
+  workspaceName?: string | null,
+): boolean {
+  const trimmed = title.trim();
+  if (AUTO_TITLE_PLACEHOLDERS.has(trimmed) || NUMBERED_PLACEHOLDER_RE.test(trimmed)) {
+    return true;
+  }
+  const ws = workspaceName?.trim() ?? '';
+  if (ws.length > 0) {
+    for (const base of AUTO_TITLE_BASE_PLACEHOLDERS) {
+      if (trimmed === `${base} · ${ws}`) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 /**
- * Deterministically derives a compact 3-8 character title from the first user prompt.
+ * Ensures newly created placeholder channels in a workspace never display identical titles
+ * (e.g. `新对话`, `新对话 2`, `新对话 3`). Custom user titles are returned untouched.
+ */
+export function resolveUniquePlaceholderTitle(
+  requestedTitle: string,
+  existingTitles: Iterable<string>,
+  workspaceName?: string | null,
+): string {
+  const trimmed = requestedTitle.trim();
+  if (!isAutoTitlePlaceholder(trimmed, workspaceName)) {
+    return requestedTitle;
+  }
+  const taken = new Set<string>();
+  for (const title of existingTitles) {
+    taken.add(title.trim());
+  }
+  if (!taken.has(trimmed)) {
+    return trimmed;
+  }
+  const base = trimmed.replace(/\s+#?\d+$/, '');
+  for (let index = 2; index < 10_000; index += 1) {
+    const candidate = `${base} ${index}`;
+    if (!taken.has(candidate)) {
+      return candidate;
+    }
+  }
+  return `${base} ${Date.now()}`;
+}
+
+function deriveTitleFromAttachments(attachments?: readonly MessageAttachment[]): string | null {
+  if (!attachments || attachments.length === 0) {
+    return null;
+  }
+  for (const att of attachments) {
+    const stem = att.name.replace(/\.[^.]+$/, '').trim();
+    if (stem.length === 0 || GENERIC_IMAGE_STEM_RE.test(stem)) {
+      continue;
+    }
+    const derived = deriveChannelTitle(stem);
+    if (derived !== null) {
+      return derived;
+    }
+  }
+  return attachments.length > 1 ? `图片对话(${attachments.length})` : '图片对话';
+}
+
+/**
+ * Deterministically derives a compact 3-8 character title from the user prompt (and optional image
+ * attachments when text is absent or generic).
  * No model call / network cost; strips mentions, skill commands, URLs, Markdown fences and
  * polite filler before selecting the leading phrase.
  */
-export function deriveChannelTitle(raw: string): string | null {
+export function deriveChannelTitle(
+  raw: string,
+  attachments?: readonly MessageAttachment[],
+): string | null {
+  const trimmedRaw = raw.trim();
+  if (
+    attachments !== undefined &&
+    attachments.length > 0 &&
+    (trimmedRaw.length === 0 || trimmedRaw === IMAGE_ONLY_FALLBACK_CONTENT)
+  ) {
+    return deriveTitleFromAttachments(attachments);
+  }
   let text = raw;
   text = text.replace(/```[\s\S]*?```/g, ' ');
   text = text.replace(/`[^`]*`/g, ' ');
@@ -95,7 +182,7 @@ export function deriveChannelTitle(raw: string): string | null {
   text = text.replace(/[^\p{L}\p{N}\s]+/gu, ' ');
   text = text.replace(/\s+/g, ' ').trim();
   if (text.length === 0) {
-    return null;
+    return deriveTitleFromAttachments(attachments);
   }
   for (let pass = 0; pass < 4; pass += 1) {
     const next = text
@@ -123,7 +210,7 @@ export function deriveChannelTitle(raw: string): string | null {
     text = next;
   }
   if (text.length === 0) {
-    return null;
+    return deriveTitleFromAttachments(attachments);
   }
 
   const hasCjk = /[\u3400-\u9fff]/.test(text);
@@ -139,10 +226,10 @@ export function deriveChannelTitle(raw: string): string | null {
     chars = chars.slice(0, MAX_TITLE_CHARS);
   }
   if (chars.length === 0) {
-    return null;
+    return deriveTitleFromAttachments(attachments);
   }
   if (chars.length < MIN_TITLE_CHARS) {
-    return null;
+    return deriveTitleFromAttachments(attachments);
   }
   return chars.join('');
 }
@@ -153,21 +240,25 @@ export interface AutoTitleChannelDeps {
   readonly channelId: string;
   readonly now: () => string;
   readonly publish: (channel: Channel) => void;
+  /** When true (default), waits until at least one agent reply is persisted before retitling. */
+  readonly requireAgentReply?: boolean;
+  /** Optional workspace name so legacy `新对话 · <workspaceName>` placeholders can also be retitled. */
+  readonly workspaceName?: string | null;
 }
 
 /**
- * After the first successful agent reply is persisted on a placeholder-titled channel,
- * derives a 3-8 char title from the first user message and publishes `channel.updated`.
- * Idempotent: once renamed, the title is no longer a placeholder so later replies no-op.
+ * Derives a 3-8 char title from the earliest title-worthy user message on a placeholder-titled
+ * channel and publishes `channel.updated`.
+ * Idempotent: once renamed, the title is no longer a placeholder so later calls no-op.
  */
 export function maybeAutoGenerateChannelTitle(deps: AutoTitleChannelDeps): Channel | null {
   const channel = deps.channelsRepo.findById(deps.channelId);
-  if (channel === null || !isAutoTitlePlaceholder(channel.title)) {
+  if (channel === null || !isAutoTitlePlaceholder(channel.title, deps.workspaceName)) {
     return null;
   }
-  // Bounded reads: the opening prompt sits near the start, while the just-persisted agent reply is
-  // checked in a recent window so notice-heavy rooms with >50 earlier messages still auto-title.
+  const requireAgentReply = deps.requireAgentReply ?? true;
   if (
+    requireAgentReply &&
     !deps.messagesRepo
       .listRecent(channel.id, 5)
       .some((message) => message.senderType === 'agent')
@@ -175,13 +266,17 @@ export function maybeAutoGenerateChannelTitle(deps: AutoTitleChannelDeps): Chann
     return null;
   }
   const openingMessages = deps.messagesRepo.listByChannel(channel.id, { limit: 50 });
-  const firstUserMessage = openingMessages.find(
-    (message) => message.senderType === 'user' && message.metadata.offstage !== true,
-  );
-  if (firstUserMessage === undefined) {
-    return null;
+  let title: string | null = null;
+  for (const message of openingMessages) {
+    if (message.senderType !== 'user' || message.metadata.offstage === true) {
+      continue;
+    }
+    const candidate = deriveChannelTitle(message.content, message.metadata.attachments);
+    if (candidate !== null) {
+      title = candidate;
+      break;
+    }
   }
-  const title = deriveChannelTitle(firstUserMessage.content);
   if (title === null || title === channel.title) {
     return null;
   }
@@ -194,4 +289,78 @@ export function maybeAutoGenerateChannelTitle(deps: AutoTitleChannelDeps): Chann
   }
   deps.publish(updated);
   return updated;
+}
+
+export interface ReconcileWorkspacePlaceholderTitlesDeps {
+  readonly channels: readonly Channel[];
+  readonly workspaceName: string;
+  readonly channelsRepo: Pick<ChannelsRepository, 'findById' | 'update'>;
+  readonly messagesRepo: Pick<MessagesRepository, 'listByChannel' | 'listRecent'>;
+  readonly now: () => string;
+  readonly publish: (channel: Channel) => void;
+}
+
+/**
+ * Reconciles legacy/duplicate placeholder titles within a workspace:
+ * 1. Any placeholder channel (including legacy `新对话 · <workspaceName>`) that already has user
+ *    messages is immediately auto-titled from its prompt.
+ * 2. Any remaining channels that share an identical placeholder title (e.g. multiple empty `新对话`)
+ *    are disambiguated sequentially (`新对话`, `新对话 2`, `新对话 3`) so no two rows look identical.
+ */
+export function reconcileWorkspacePlaceholderTitles(
+  deps: ReconcileWorkspacePlaceholderTitlesDeps,
+): Channel[] {
+  const result = deps.channels.map((ch) => {
+    if (!isAutoTitlePlaceholder(ch.title, deps.workspaceName)) {
+      return ch;
+    }
+    const retitled = maybeAutoGenerateChannelTitle({
+      channelsRepo: deps.channelsRepo,
+      messagesRepo: deps.messagesRepo,
+      channelId: ch.id,
+      now: deps.now,
+      publish: deps.publish,
+      requireAgentReply: false,
+      workspaceName: deps.workspaceName,
+    });
+    return retitled ?? ch;
+  });
+
+  // Disambiguate remaining duplicate placeholder titles in chronological order (oldest keeps base title).
+  const byAge = result
+    .map((ch, idx) => ({ ch, idx }))
+    .sort((a, b) => a.ch.createdAt.localeCompare(b.ch.createdAt));
+
+  const seenTitles = new Set<string>();
+  for (const ch of result) {
+    if (!isAutoTitlePlaceholder(ch.title, deps.workspaceName)) {
+      seenTitles.add(ch.title.trim());
+    }
+  }
+
+  for (const entry of byAge) {
+    const current = result[entry.idx]!;
+    if (!isAutoTitlePlaceholder(current.title, deps.workspaceName)) {
+      continue;
+    }
+    const trimmed = current.title.trim();
+    if (!seenTitles.has(trimmed)) {
+      seenTitles.add(trimmed);
+      continue;
+    }
+    const uniqueTitle = resolveUniquePlaceholderTitle(trimmed, seenTitles, deps.workspaceName);
+    seenTitles.add(uniqueTitle);
+    if (uniqueTitle !== current.title) {
+      const updated = deps.channelsRepo.update(current.id, {
+        title: uniqueTitle,
+        updatedAt: deps.now(),
+      });
+      if (updated !== null) {
+        result[entry.idx] = updated;
+        deps.publish(updated);
+      }
+    }
+  }
+
+  return result;
 }

@@ -251,3 +251,17 @@ export function resolveSubtaskWorktreeDir(
   assertPathContained(planDir, subtaskDir);
   return subtaskDir;
 }
+
+export function resolveAttachmentsRootDir(paths: StatePaths): string {
+  const dir = path.join(paths.stateDir, 'attachments');
+  assertPathContained(paths.stateDir, dir);
+  return dir;
+}
+
+export function resolveChannelAttachmentsDir(paths: StatePaths, channelId: string): string {
+  const validChannelId = EntityIdSchema.parse(channelId);
+  const rootDir = resolveAttachmentsRootDir(paths);
+  const channelDir = path.join(rootDir, validChannelId);
+  assertPathContained(rootDir, channelDir);
+  return channelDir;
+}

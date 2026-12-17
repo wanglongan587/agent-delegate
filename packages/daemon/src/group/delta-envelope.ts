@@ -22,6 +22,8 @@ import {
 import { resolveSandboxDir, type StatePaths } from '../config/index.js';
 import type { MessagesRepository, RoomAgentSessionsRepository } from '../db/repositories/channels.js';
 import { extractToolTargets } from '../drivers/core/tool-categorizer.js';
+import type { DriverImageAttachment } from '../drivers/core/types.js';
+import type { ChannelAttachmentService } from '../services/channel-attachment-service.js';
 import {
   extractFallbackChangedFilesFromEvents,
   extractTurnTimeline,
@@ -444,6 +446,7 @@ export interface DeltaEnvelopeRunnerOptions {
   readonly messagesRepo: MessagesRepository;
   readonly driverRunService: DriverRunService;
   readonly statePaths: StatePaths;
+  readonly channelAttachments?: Pick<ChannelAttachmentService, 'getAttachment'>;
   readonly isStoreOpen?: () => boolean;
   readonly getLastTurnChangedFiles?: (input: {
     readonly workspaceId: string;
@@ -505,6 +508,7 @@ export class DeltaEnvelopeRunner {
   private readonly messagesRepo: MessagesRepository;
   private readonly driverRunService: DriverRunService;
   private readonly statePaths: StatePaths;
+  private readonly channelAttachments: Pick<ChannelAttachmentService, 'getAttachment'> | undefined;
   private readonly isStoreOpen: () => boolean;
   private readonly getLastTurnChangedFiles: DeltaEnvelopeRunnerOptions['getLastTurnChangedFiles'];
 
@@ -513,8 +517,43 @@ export class DeltaEnvelopeRunner {
     this.messagesRepo = options.messagesRepo;
     this.driverRunService = options.driverRunService;
     this.statePaths = options.statePaths;
+    this.channelAttachments = options.channelAttachments;
     this.isStoreOpen = options.isStoreOpen ?? (() => true);
     this.getLastTurnChangedFiles = options.getLastTurnChangedFiles;
+  }
+
+  private resolveTurnImages(
+    channelId: string,
+    messages: readonly Message[],
+  ): DriverImageAttachment[] {
+    if (this.channelAttachments === undefined) {
+      return [];
+    }
+    const seen = new Set<string>();
+    const images: DriverImageAttachment[] = [];
+    for (const msg of messages) {
+      const atts = msg.metadata.attachments;
+      if (!atts || atts.length === 0) {
+        continue;
+      }
+      for (const att of atts) {
+        if (seen.has(att.id)) {
+          continue;
+        }
+        const resolved = this.channelAttachments.getAttachment(channelId, att.id);
+        if (resolved !== null) {
+          seen.add(att.id);
+          images.push({
+            id: resolved.id,
+            name: resolved.name,
+            mimeType: resolved.mimeType,
+            filePath: resolved.filePath,
+            sizeBytes: resolved.sizeBytes,
+          });
+        }
+      }
+    }
+    return images;
   }
 
   private loadMessagesAfter(channelId: string, afterMsgId: number): Message[] {
@@ -549,6 +588,7 @@ export class DeltaEnvelopeRunner {
     resumeNativeSessionId: string | undefined,
     effectiveModel: string | undefined,
     effectiveEffort: ReasoningEffort | undefined,
+    images?: readonly DriverImageAttachment[],
   ): Promise<{ completion: DriverRunCompletion | null; runId: string | null; startError: string | null }> {
     const isRepoBound = input.workspace.repoPath !== null;
     let createdRunId: string;
@@ -580,6 +620,7 @@ export class DeltaEnvelopeRunner {
           isolationMode: input.room.isolationMode,
           roleCode: input.agent.monogram ?? null,
           ...(effectiveEffort !== undefined ? { effort: effectiveEffort } : {}),
+          ...(images !== undefined && images.length > 0 ? { images } : {}),
         },
       );
       createdRunId = created.runId;
@@ -659,6 +700,7 @@ export class DeltaEnvelopeRunner {
       ? unseenMessages.filter((m) => !(m.senderType === 'agent' && m.senderAgentId === input.agent.id))
       : unseenMessages;
     const prompt = this.buildPrompt(promptMessages, input.agentNamesById);
+    const turnImages = this.resolveTurnImages(input.room.id, promptMessages);
     const effectiveModel =
       input.modelOverride ?? input.room.sessionModelOverride ?? input.agent.model ?? undefined;
     const effectiveEffort =
@@ -683,6 +725,7 @@ export class DeltaEnvelopeRunner {
       existingSession?.cliSessionId ?? undefined,
       effectiveModel,
       effectiveEffort,
+      turnImages,
     );
 
     if (attempt.completion === null) {
@@ -725,6 +768,7 @@ export class DeltaEnvelopeRunner {
         maxInputMsgId =
           fullMessages.length > 0 ? fullMessages[fullMessages.length - 1]!.id : 0;
         const fullPrompt = this.buildPrompt(fullMessages, input.agentNamesById);
+        const fullImages = this.resolveTurnImages(input.room.id, fullMessages);
         attempt = await this.executeRun(
           input,
           sessionId,
@@ -733,6 +777,7 @@ export class DeltaEnvelopeRunner {
           undefined,
           effectiveModel,
           effectiveEffort,
+          fullImages,
         );
 
         if (attempt.completion === null) {

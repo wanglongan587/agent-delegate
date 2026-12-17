@@ -499,6 +499,9 @@ export function createV4RuntimeRoutes(
           ...(body.mentionedSkillIds !== undefined
             ? { mentionedSkillIds: body.mentionedSkillIds }
             : {}),
+          ...(body.attachmentIds !== undefined
+            ? { attachmentIds: body.attachmentIds }
+            : {}),
           ...(body.modelOverride !== undefined ? { modelOverride: body.modelOverride } : {}),
           ...(body.effortOverride !== undefined ? { effortOverride: body.effortOverride } : {}),
         });

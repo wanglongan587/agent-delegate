@@ -13,7 +13,7 @@ import {
   OPENCODE_RUN_FALLBACK_CAPABILITIES,
 } from '@agent-delegate/shared';
 import type { SandboxMounter, WorkspaceBaseline } from '../../sandbox/index.js';
-import { getErrnoCode } from '../../config/index.js';
+import { getErrnoCode, readJsoncFileSafe } from '../../config/index.js';
 import type { ManagedExitResult, ProcessSupervisor } from '../../supervisor/process-supervisor.js';
 import { runProbeCommand } from '../_shared/driver-utils.js';
 import { AsyncEventQueue, createCanonicalEvent } from '../core/event-stream.js';
@@ -172,26 +172,127 @@ export function parseOpenCodeVersion(stdout: string): string | null {
   return match?.[1] ?? null;
 }
 
-function readConfiguredOpenCodeModel(env: NodeJS.ProcessEnv, home: string): string | null {
-  const candidates: string[] = [];
-  if (typeof env['OPENCODE_CONFIG'] === 'string' && env['OPENCODE_CONFIG'].trim().length > 0) {
-    candidates.push(env['OPENCODE_CONFIG'].trim());
+const OPENCODE_CONFIG_FILENAMES = ['opencode.jsonc', 'opencode.json'] as const;
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function readNonEmptyString(value: unknown): string | null {
+  return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null;
+}
+
+/**
+ * Config files OpenCode would load for this probe, as one pinned source: `OPENCODE_CONFIG` names an
+ * explicit file, `OPENCODE_CONFIG_DIR` replaces the global config directory, and otherwise the
+ * global directory is `$XDG_CONFIG_HOME/opencode` (or `~/.config/opencode`). Evidence is never
+ * merged from a directory OpenCode itself would not read.
+ */
+function openCodeConfigCandidates(env: NodeJS.ProcessEnv, home: string): string[] {
+  const envConfig = readNonEmptyString(env['OPENCODE_CONFIG']);
+  if (envConfig !== null) {
+    return [envConfig];
   }
-  const xdgConfig = typeof env['XDG_CONFIG_HOME'] === 'string' && env['XDG_CONFIG_HOME'].trim().length > 0
-    ? env['XDG_CONFIG_HOME'].trim()
-    : path.join(home, '.config');
-  candidates.push(path.join(xdgConfig, 'opencode', 'opencode.json'));
-  for (const cfgPath of candidates) {
-    try {
-      const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as Record<string, unknown>;
-      if (typeof parsed['model'] === 'string' && parsed['model'].trim().length > 0) {
-        return parsed['model'].trim();
+  const envConfigDir = readNonEmptyString(env['OPENCODE_CONFIG_DIR']);
+  const xdgConfig = readNonEmptyString(env['XDG_CONFIG_HOME']) ?? path.join(home, '.config');
+  const dir = envConfigDir ?? path.join(xdgConfig, 'opencode');
+  return OPENCODE_CONFIG_FILENAMES.map((name) => path.join(dir, name));
+}
+
+function fileHasContent(filePath: string): boolean {
+  try {
+    return fs.readFileSync(filePath, 'utf8').trim().length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A provider whose key is configured in `opencode.jsonc` needs no `opencode auth login` (this is
+ * how local gateways such as a `127.0.0.1` proxy provider are wired). OpenCode substitutes
+ * `{env:NAME}` and `{file:path}` placeholders inside config strings, so a key is only credential
+ * evidence when every placeholder it contains resolves to non-empty content; a literal key with no
+ * placeholder is evidence as written. Blank values, unresolved placeholders and unknown placeholder
+ * kinds never count.
+ */
+function apiKeyResolves(value: unknown, env: NodeJS.ProcessEnv, configDir: string): boolean {
+  const raw = readNonEmptyString(value);
+  if (raw === null) {
+    return false;
+  }
+  let sawPlaceholder = false;
+  let allResolved = true;
+  const literal = raw.replace(/\{([^{}]*)\}/g, (_whole, token: string) => {
+    sawPlaceholder = true;
+    const separator = token.indexOf(':');
+    const kind = separator < 0 ? '' : token.slice(0, separator).trim();
+    const argument = separator < 0 ? '' : token.slice(separator + 1).trim();
+    if (kind === 'env') {
+      if (readNonEmptyString(env[argument]) === null) {
+        allResolved = false;
       }
-    } catch {
-      // Missing or non-strict JSON config is non-fatal.
+    } else if (kind === 'file') {
+      if (argument.length === 0 || !fileHasContent(path.resolve(configDir, argument))) {
+        allResolved = false;
+      }
+    } else {
+      allResolved = false;
+    }
+    return '';
+  });
+  if (!allResolved) {
+    return false;
+  }
+  if (/[{}]/.test(literal)) {
+    // Leftover braces mean an unbalanced or nested placeholder, which is not a literal secret.
+    return false;
+  }
+  return sawPlaceholder || literal.trim().length > 0;
+}
+
+function findInlineProviderApiKey(config: Record<string, unknown>, configPath: string, env: NodeJS.ProcessEnv): string | null {
+  const providerMap = config['provider'];
+  if (!isPlainRecord(providerMap)) {
+    return null;
+  }
+  const configDir = path.dirname(configPath);
+  for (const [providerId, providerVal] of Object.entries(providerMap)) {
+    if (!isPlainRecord(providerVal)) {
+      continue;
+    }
+    const options = providerVal['options'];
+    if (isPlainRecord(options) && apiKeyResolves(options['apiKey'], env, configDir)) {
+      return `${configPath}#provider:${providerId}.options.apiKey`;
     }
   }
   return null;
+}
+
+interface OpenCodeConfigEvidence {
+  /** Root `model` from the first config that declares one (may carry a `#variant` suffix). */
+  readonly configuredModel: string | null;
+  /** `<config path>#provider:<id>.<key path>` when a provider carries a usable static key. */
+  readonly inlineApiKeySource: string | null;
+}
+
+function readOpenCodeConfigEvidence(env: NodeJS.ProcessEnv, home: string): OpenCodeConfigEvidence {
+  let configuredModel: string | null = null;
+  let inlineApiKeySource: string | null = null;
+  const seen = new Set<string>();
+  for (const candidate of openCodeConfigCandidates(env, home)) {
+    const resolved = path.resolve(candidate);
+    if (seen.has(resolved)) {
+      continue;
+    }
+    seen.add(resolved);
+    const parsed = readJsoncFileSafe(resolved);
+    if (!isPlainRecord(parsed)) {
+      continue;
+    }
+    configuredModel ??= readNonEmptyString(parsed['model']);
+    inlineApiKeySource ??= findInlineProviderApiKey(parsed, resolved, env);
+  }
+  return { configuredModel, inlineApiKeySource };
 }
 
 class OpenCodePersistentProcess implements PooledSessionProcess {
@@ -396,7 +497,14 @@ export class OpenCodeDriver implements AgentDriver {
         }
       }
     }
-    const configuredModel = readConfiguredOpenCodeModel(env, home);
+    const configEvidence = readOpenCodeConfigEvidence(env, home);
+    if (authStatus === 'unknown' && configEvidence.inlineApiKeySource !== null) {
+      // `opencode auth login` is not the only credential path: a provider key written straight into
+      // `opencode.jsonc` (local gateways, self-hosted endpoints) needs no auth.json and no env var.
+      authStatus = 'authenticated';
+      credentialSource = configEvidence.inlineApiKeySource;
+    }
+    const configuredModel = configEvidence.configuredModel;
     const availableModels = configuredModel !== null ? [configuredModel] : [];
     const status: AdapterDoctorStatus = {
       ...base,
@@ -999,7 +1107,7 @@ export class OpenCodeDriver implements AgentDriver {
         }
       };
 
-      await client.promptAsync(currentSession!, rt.req.prompt, rt.baseModel, rt.variant);
+      await client.promptAsync(currentSession!, rt.req.prompt, rt.baseModel, rt.variant, rt.req.images);
       outcome = await Promise.race([
         waitTerminal(),
         waitForAbort(),
@@ -1238,10 +1346,17 @@ export class OpenCodeDriver implements AgentDriver {
     model: string | undefined,
     variant?: string,
     forkSession?: boolean,
+    imagePaths?: readonly string[],
   ): string[] {
     const split = splitOpenCodeModelVariant(model);
     const effectiveModel = split.baseModel;
     const effectiveVariant = variant ?? split.variant;
+    const fileArgs: string[] = [];
+    if (imagePaths !== undefined && imagePaths.length > 0) {
+      for (const imgPath of imagePaths) {
+        fileArgs.push('-f', imgPath);
+      }
+    }
     return [
       'run',
       '--format',
@@ -1252,6 +1367,7 @@ export class OpenCodeDriver implements AgentDriver {
       ...(effectiveVariant !== undefined
         ? ['--variant', assertSafeCliFlagValue(effectiveVariant, 'variant')]
         : []),
+      ...fileArgs,
     ];
   }
 
@@ -1272,7 +1388,15 @@ export class OpenCodeDriver implements AgentDriver {
     const handle = await this.supervisor.spawnManaged({
       runId: rt.req.runId,
       command: binary,
-      args: this.buildRunArgs(resumeId, model, rt.variant, rt.req.forkSession),
+      args: this.buildRunArgs(
+        resumeId,
+        model,
+        rt.variant,
+        rt.req.forkSession,
+        rt.req.images !== undefined && rt.req.images.length > 0
+          ? rt.req.images.map((img) => img.filePath)
+          : undefined,
+      ),
       cwd: rt.cwd,
       env: runEnv,
       graceMs: STOP_GRACE_MS,

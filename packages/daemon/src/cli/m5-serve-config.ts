@@ -53,6 +53,7 @@ import {
 } from '../planner/index.js';
 import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
 import {
+  ChannelAttachmentService,
   ChannelQueueService,
   DaemonServiceError,
   PresetInitializer,
@@ -750,6 +751,10 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
       (orchestratorRef?.isChannelBusy(channelId) ?? false),
     isStoreOpen: () => ctx.store.isOpen,
   });
+  const channelAttachments = new ChannelAttachmentService({
+    statePaths: ctx.paths,
+    channelsRepo: ctx.store.repos.channels,
+  });
   const orchestrator = new DagOrchestrator({
     store: ctx.store,
     workspacesRepo: ctx.store.repos.workspaces,
@@ -765,6 +770,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     eventBus: ctx.eventBus,
     driverRunService: runs,
     mounter,
+    channelAttachments,
     worktreeManager,
     worktreeSnapshotService: worktreeSnapshots,
     doctorService: doctor,
@@ -969,6 +975,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     messagesRepo: ctx.store.repos.messages,
     driverRunService: runs,
     statePaths: ctx.paths,
+    channelAttachments,
     isStoreOpen: () => ctx.store.isOpen,
     getLastTurnChangedFiles,
   });
@@ -996,6 +1003,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     router: groupRouter,
     worktreeManager,
     worktreeSnapshotService: worktreeSnapshots,
+    channelAttachments,
     onEnsureDirectChannelWorktree: (ch) => plans.ensureDirectChannelWorktreeForChannel(ch),
     isStoreOpen: () => ctx.store.isOpen,
     isPlannerCompatibleAdapter: (adapterId) => orchestrator.isPlannerCompatibleAdapter(adapterId),
@@ -1027,6 +1035,9 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
             : {}),
           ...(item.mentionedSkillIds !== undefined
             ? { mentionedSkillIds: [...item.mentionedSkillIds] }
+            : {}),
+          ...(item.attachmentIds !== undefined
+            ? { attachmentIds: [...item.attachmentIds] }
             : {}),
         },
         {
@@ -1168,7 +1179,7 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     groups,
     isStoreOpen: () => ctx.store.isOpen,
   });
-  for (const route of createM4Routes({ groups, requirementCards })) {
+  for (const route of createM4Routes({ groups, requirementCards, channelAttachments })) {
     ctx.server.registerRoute(route);
   }
   for (const route of createM5PlanRoutes({ plans })) {

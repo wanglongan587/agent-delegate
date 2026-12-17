@@ -23,6 +23,7 @@ export const ChannelTurnQueuePayloadSchema = z.object({
   roleId: EntityIdSchema.nullable().optional(),
   mentionedAgentIds: z.array(EntityIdSchema).optional(),
   mentionedSkillIds: z.array(EntityIdSchema).optional(),
+  attachmentIds: z.array(EntityIdSchema).optional(),
   modelOverride: NonEmptyStringSchema.nullable().optional(),
   effortOverride: ReasoningEffortSchema.nullable().optional(),
   afterMessageId: NonNegativeSafeIntSchema.nullable().optional(),
@@ -41,6 +42,7 @@ export interface ChannelTurnQueueRow {
   readonly roleId?: string | null;
   readonly mentionedAgentIds?: readonly string[];
   readonly mentionedSkillIds?: readonly string[];
+  readonly attachmentIds?: readonly string[];
   readonly modelOverride?: string | null;
   readonly effortOverride?: ReasoningEffort | null;
   readonly afterMessageId?: number | null;
@@ -57,6 +59,7 @@ export interface EnqueueChannelQueueRowInput {
   readonly roleId?: string | null;
   readonly mentionedAgentIds?: readonly string[];
   readonly mentionedSkillIds?: readonly string[];
+  readonly attachmentIds?: readonly string[];
   readonly modelOverride?: string | null;
   readonly effortOverride?: ReasoningEffort | null;
   readonly createdAt?: string;
@@ -94,6 +97,9 @@ function mapChannelQueueRow(row: Record<string, unknown>): ChannelTurnQueueRow {
     ...(payload.mentionedSkillIds !== undefined
       ? { mentionedSkillIds: payload.mentionedSkillIds }
       : {}),
+    ...(payload.attachmentIds !== undefined
+      ? { attachmentIds: payload.attachmentIds }
+      : {}),
     ...(payload.modelOverride !== undefined ? { modelOverride: payload.modelOverride } : {}),
     ...(payload.effortOverride !== undefined ? { effortOverride: payload.effortOverride } : {}),
     ...(payload.afterMessageId !== undefined ? { afterMessageId: payload.afterMessageId } : {}),
@@ -116,6 +122,9 @@ function toPayloadObject(row: ChannelTurnQueueRow): ChannelTurnQueuePayload {
       : {}),
     ...(row.mentionedSkillIds !== undefined
       ? { mentionedSkillIds: [...row.mentionedSkillIds] }
+      : {}),
+    ...(row.attachmentIds !== undefined
+      ? { attachmentIds: [...row.attachmentIds] }
       : {}),
     ...(row.modelOverride !== undefined ? { modelOverride: row.modelOverride } : {}),
     ...(row.effortOverride !== undefined ? { effortOverride: row.effortOverride } : {}),
@@ -143,6 +152,9 @@ export class ChannelQueueRepository {
         : {}),
       ...(input.mentionedSkillIds !== undefined
         ? { mentionedSkillIds: [...input.mentionedSkillIds] }
+        : {}),
+      ...(input.attachmentIds !== undefined
+        ? { attachmentIds: [...input.attachmentIds] }
         : {}),
       ...(input.modelOverride !== undefined ? { modelOverride: input.modelOverride } : {}),
       ...(input.effortOverride !== undefined ? { effortOverride: input.effortOverride } : {}),

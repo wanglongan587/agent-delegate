@@ -972,6 +972,9 @@ export class CodexDriver implements AgentDriver {
       const turn = await client.startTurn({
         threadId: currentThreadId!,
         prompt: rt.req.prompt,
+        ...(rt.req.images !== undefined && rt.req.images.length > 0
+          ? { images: rt.req.images }
+          : {}),
         ...(rt.reasoningEffort !== undefined ? { effort: rt.reasoningEffort } : {}),
       });
       currentTurnId = turn.turnId;
@@ -1335,6 +1338,7 @@ export class CodexDriver implements AgentDriver {
       readonly disableAllTools?: boolean;
       readonly workspaceBound?: boolean;
       readonly platform?: NodeJS.Platform;
+      readonly imagePaths?: readonly string[];
     },
   ): string[] {
     const isResume = resumeId !== undefined;
@@ -1371,6 +1375,12 @@ export class CodexDriver implements AgentDriver {
     const effortArgs = reasoningEffort !== undefined
       ? ['-c', `model_reasoning_effort=${assertSafeCliFlagValue(reasoningEffort, 'reasoningEffort')}`]
       : [];
+    const imageArgs: string[] = [];
+    if (policy?.imagePaths !== undefined && policy.imagePaths.length > 0) {
+      for (const imgPath of policy.imagePaths) {
+        imageArgs.push('-i', imgPath);
+      }
+    }
     return [
       ...(isResume ? buildSafeResumeArgs('codex', resumeId) : ['exec']),
       ...sandboxArgs,
@@ -1378,6 +1388,7 @@ export class CodexDriver implements AgentDriver {
       '--json',
       ...(model !== undefined ? ['-m', model] : []),
       ...(!isResume && cwd !== undefined ? ['-C', cwd] : []),
+      ...imageArgs,
       '-',
     ];
   }
@@ -1404,6 +1415,9 @@ export class CodexDriver implements AgentDriver {
         readOnly: rt.req.readOnly,
         disableAllTools: rt.req.disableAllTools,
         workspaceBound: rt.req.workspaceBound,
+        ...(rt.req.images !== undefined && rt.req.images.length > 0
+          ? { imagePaths: rt.req.images.map((img) => img.filePath) }
+          : {}),
       }),
       cwd: rt.cwd,
       env: rt.env,

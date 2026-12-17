@@ -8,6 +8,7 @@ import {
   DEFAULT_CHANNEL_ISOLATION_MODE,
   EntityIdSchema,
   GROUP_ROUTE_EVERYONE,
+  IMAGE_ONLY_FALLBACK_CONTENT,
   type GroupRoom,
   type GroupRoutingReasonCode,
   type GroupRoomDetailResponse,
@@ -15,6 +16,7 @@ import {
   ListChannelsQuerySchema,
   MAX_CHANNEL_MESSAGES_LIMIT,
   type Message,
+  type MessageAttachment,
   type MessageMetadata,
   type PlannerChannel,
   PostChannelMessageRequestSchema,
@@ -51,7 +53,12 @@ import {
   isSqliteForeignKeyError,
   isSqliteUniqueError,
 } from '../services/service-errors.js';
-import { maybeAutoGenerateChannelTitle } from '../services/auto-title.js';
+import {
+  maybeAutoGenerateChannelTitle,
+  reconcileWorkspacePlaceholderTitles,
+  resolveUniquePlaceholderTitle,
+} from '../services/auto-title.js';
+import type { ChannelAttachmentService } from '../services/channel-attachment-service.js';
 import {
   buildGroupSessionId,
   type DeltaEnvelopeRunner,
@@ -79,6 +86,10 @@ export interface GroupServiceOptions {
   readonly router: GroupRouter;
   readonly worktreeManager?: WorktreeManager;
   readonly worktreeSnapshotService?: WorktreeSnapshotService;
+  readonly channelAttachments?: Pick<
+    ChannelAttachmentService,
+    'resolveAttachments' | 'deleteChannelAttachments'
+  >;
   readonly onEnsureDirectChannelWorktree?: (channel: PlannerChannel) => Promise<void>;
   readonly isStoreOpen?: () => boolean;
   readonly idGenerator?: () => string;
@@ -191,6 +202,9 @@ export class GroupService {
   private readonly router: GroupRouter;
   private readonly worktreeManager: WorktreeManager | undefined;
   private readonly worktreeSnapshotService: WorktreeSnapshotService | undefined;
+  private readonly channelAttachments:
+    | Pick<ChannelAttachmentService, 'resolveAttachments' | 'deleteChannelAttachments'>
+    | undefined;
   private readonly onEnsureDirectChannelWorktree:
     | ((channel: PlannerChannel) => Promise<void>)
     | undefined;
@@ -221,6 +235,7 @@ export class GroupService {
     this.router = options.router;
     this.worktreeManager = options.worktreeManager;
     this.worktreeSnapshotService = options.worktreeSnapshotService;
+    this.channelAttachments = options.channelAttachments;
     this.onEnsureDirectChannelWorktree = options.onEnsureDirectChannelWorktree;
     this.isStoreOpen = options.isStoreOpen ?? (() => true);
     this.idGenerator = options.idGenerator ?? (() => `ch_${randomUUID()}`);
@@ -382,13 +397,23 @@ export class GroupService {
     }
   }
 
-  private maybeAutoTitleGroupChannel(channelId: string): void {
+  private maybeAutoTitleChannel(
+    channelId: string,
+    options?: { readonly requireAgentReply?: boolean },
+  ): void {
     try {
+      const current = this.channelsRepo.findById(channelId);
+      const workspaceName =
+        current !== null ? (this.workspacesRepo.findById(current.workspaceId)?.name ?? null) : null;
       maybeAutoGenerateChannelTitle({
         channelsRepo: this.channelsRepo,
         messagesRepo: this.messagesRepo,
         channelId,
         now: this.now,
+        ...(options?.requireAgentReply !== undefined
+          ? { requireAgentReply: options.requireAgentReply }
+          : {}),
+        workspaceName,
         publish: (channel) => {
           this.safePublish({
             event_type: 'channel.updated',
@@ -402,6 +427,10 @@ export class GroupService {
     } catch {
       // Auto-title is best-effort and must never fail a completed turn.
     }
+  }
+
+  private maybeAutoTitleGroupChannel(channelId: string): void {
+    this.maybeAutoTitleChannel(channelId, { requireAgentReply: true });
   }
 
   private buildAgentNamesMap(participants: readonly GroupParticipant[]): Map<string, string> {
@@ -442,16 +471,36 @@ export class GroupService {
 
   listChannels(workspaceId: string, rawQuery?: unknown): Channel[] {
     const ws = this.requireWorkspace(workspaceId);
-    if (rawQuery === undefined) {
-      return this.channelsRepo.listByWorkspace(ws.id);
+    let typeFilter: Channel['type'] | undefined;
+    if (rawQuery !== undefined) {
+      const parsed = ListChannelsQuerySchema.safeParse(rawQuery);
+      if (!parsed.success) {
+        throw new DaemonServiceError(400, 'INVALID_QUERY', 'Invalid list channels query.', {
+          details: parsed.error.issues,
+        });
+      }
+      typeFilter = parsed.data.type;
     }
-    const parsed = ListChannelsQuerySchema.safeParse(rawQuery);
-    if (!parsed.success) {
-      throw new DaemonServiceError(400, 'INVALID_QUERY', 'Invalid list channels query.', {
-        details: parsed.error.issues,
-      });
-    }
-    return this.channelsRepo.listByWorkspace(ws.id, parsed.data.type);
+    const allChannels = this.channelsRepo.listByWorkspace(ws.id);
+    const reconciled = reconcileWorkspacePlaceholderTitles({
+      channels: allChannels,
+      workspaceName: ws.name,
+      channelsRepo: this.channelsRepo,
+      messagesRepo: this.messagesRepo,
+      now: this.now,
+      publish: (channel) => {
+        this.safePublish({
+          event_type: 'channel.updated',
+          workspace_id: channel.workspaceId,
+          channel_id: channel.id,
+          created_at: channel.updatedAt,
+          payload: { channel },
+        });
+      },
+    });
+    return typeFilter !== undefined
+      ? reconciled.filter((ch) => ch.type === typeFilter)
+      : reconciled;
   }
 
   getChannelDetail(channelId: string): GroupRoomDetailResponse {
@@ -476,6 +525,8 @@ export class GroupService {
     const input = parsed.data;
     const now = this.now();
     const id = EntityIdSchema.parse(this.idGenerator());
+    const existingTitles = this.channelsRepo.listByWorkspace(ws.id).map((ch) => ch.title);
+    const resolvedTitle = resolveUniquePlaceholderTitle(input.title, existingTitles, ws.name);
 
     if (input.type === 'planner') {
       if (input.plannerAgentId !== undefined && input.plannerAgentId !== null) {
@@ -488,7 +539,7 @@ export class GroupService {
         id,
         workspaceId: ws.id,
         type: 'planner',
-        title: input.title,
+        title: resolvedTitle,
         plannerAgentId: input.plannerAgentId ?? null,
         activePlanId: null,
         ...(input.pinned !== undefined ? { pinned: input.pinned } : {}),
@@ -573,7 +624,7 @@ export class GroupService {
         id,
         workspaceId: ws.id,
         type: 'group',
-        title: input.title,
+        title: resolvedTitle,
         defaultResponderMode,
         defaultResponderMemberId,
         // M5 ④（07 §7）：可选；不传则沿用 DB 默认 consensus。
@@ -884,6 +935,7 @@ export class GroupService {
     if (this.onBeforeDeleteChannel !== undefined) {
       await this.onBeforeDeleteChannel(channel);
     }
+    this.channelAttachments?.deleteChannelAttachments(channel.id);
     if (channel.type === 'planner' && this.onBeforeDeletePlannerChannel !== undefined) {
       await this.onBeforeDeletePlannerChannel(channel);
     }
@@ -1151,6 +1203,29 @@ export class GroupService {
 
     const input = parsed.data;
     const isDirector = input.senderType === 'director';
+    let resolvedAttachments: MessageAttachment[] = [];
+    if (input.attachmentIds !== undefined && input.attachmentIds.length > 0) {
+      if (this.channelAttachments === undefined) {
+        throw new DaemonServiceError(
+          503,
+          'ATTACHMENTS_UNAVAILABLE',
+          'Channel attachment service is not wired in this daemon build.',
+        );
+      }
+      resolvedAttachments = this.channelAttachments
+        .resolveAttachments(channel.id, input.attachmentIds)
+        .map((att) => ({
+          id: att.id,
+          kind: att.kind,
+          name: att.name,
+          mimeType: att.mimeType,
+          sizeBytes: att.sizeBytes,
+          ...(att.width !== undefined ? { width: att.width } : {}),
+          ...(att.height !== undefined ? { height: att.height } : {}),
+        }));
+    }
+    const messageContent =
+      input.content.trim().length > 0 ? input.content : IMAGE_ONLY_FALLBACK_CONTENT;
     const enabledSkills =
       this.skillsIndexRepo !== undefined
         ? this.skillsIndexRepo.list().filter((s) => s.enabled !== false)
@@ -1158,14 +1233,14 @@ export class GroupService {
     // M5 ⑤（07 §7）：导演指令是场外消息——不解析 @ 提及（不进入「谁在说话」推导）。
     const mentionedSkillIds =
       !isDirector && enabledSkills.length > 0
-        ? parseSkillMentions(input.content, enabledSkills, input.mentionedSkillIds)
+        ? parseSkillMentions(messageContent, enabledSkills, input.mentionedSkillIds)
         : [];
 
     if (channel.type === 'planner') {
       const triggerTurnLoop = input.triggerTurnLoop !== false && !isDirector;
       const mentionedAgentIds = isDirector
         ? []
-        : parseAgentMentions(input.content, this.rosterAgentsRepo.list(), input.mentionedAgentIds);
+        : parseAgentMentions(messageContent, this.rosterAgentsRepo.list(), input.mentionedAgentIds);
       const explicitRoleId =
         internalOpts?.roleId !== undefined && internalOpts.roleId !== null
           ? internalOpts.roleId
@@ -1185,12 +1260,13 @@ export class GroupService {
         channelId: channel.id,
         senderType: isDirector ? 'director' : 'user',
         senderAgentId: null,
-        content: input.content,
+        content: messageContent,
         metadata: {
           ...(internalOpts?.metadata ?? {}),
           ...(isDirector ? { offstage: true } : {}),
           ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds } : {}),
           ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds } : {}),
+          ...(resolvedAttachments.length > 0 ? { attachments: resolvedAttachments } : {}),
         },
         createdAt: this.now(),
       });
@@ -1201,11 +1277,16 @@ export class GroupService {
         created_at: message.createdAt,
         payload: { message },
       });
+      if (!isDirector && message.metadata.offstage !== true) {
+        this.maybeAutoTitleChannel(channel.id, { requireAgentReply: false });
+      }
+      const latestChannel =
+        (this.channelsRepo.findById(channel.id) as PlannerChannel | null) ?? channel;
       const triggeredTurnLoop =
         triggerTurnLoop && this.onPlannerMessage !== undefined
           ? Boolean(
               await this.onPlannerMessage({
-                channel,
+                channel: latestChannel,
                 message,
                 triggerTurnLoop,
                 ...(internalOpts?.roleId !== undefined ? { roleId: internalOpts.roleId } : {}),
@@ -1234,17 +1315,17 @@ export class GroupService {
     const availableParticipants = participants.filter(
       (participant) => this.resolveMemberAvailability(participant.agent).available,
     );
-    const mentionedEveryone = isDirector ? false : parseEveryoneMention(input.content);
+    const mentionedEveryone = isDirector ? false : parseEveryoneMention(messageContent);
     const mentionedAgentIds = isDirector
       ? []
-      : parseAgentMentions(input.content, participants, input.mentionedAgentIds);
+      : parseAgentMentions(messageContent, participants, input.mentionedAgentIds);
     const allMemberAgents = this.loadChannelMemberEntries(channel.id)
       .map((entry) => entry.agent)
       .filter((agent): agent is RosterAgent => agent !== null);
     const rawMentionedIds = isDirector
       ? []
       : parseAgentMentions(
-          input.content,
+          messageContent,
           allMemberAgents.map((agent) => ({
             rosterAgentId: agent.id,
             displayName: agent.displayName,
@@ -1261,12 +1342,13 @@ export class GroupService {
       channelId: channel.id,
       senderType: isDirector ? 'director' : 'user',
       senderAgentId: null,
-      content: input.content,
+      content: messageContent,
       metadata: {
         ...(internalOpts?.metadata ?? {}),
         ...(isDirector ? { offstage: true } : {}),
         ...(mentionedAgentIds.length > 0 ? { mentionedAgentIds } : {}),
         ...(mentionedSkillIds.length > 0 ? { mentionedSkillIds } : {}),
+        ...(resolvedAttachments.length > 0 ? { attachments: resolvedAttachments } : {}),
       },
       createdAt: now,
     });
@@ -1278,6 +1360,9 @@ export class GroupService {
       created_at: message.createdAt,
       payload: { message },
     });
+    if (!isDirector && message.metadata.offstage !== true) {
+      this.maybeAutoTitleChannel(channel.id, { requireAgentReply: false });
+    }
 
     // M5 ⑤：导演指令不开启回合（场外）。
     const shouldTrigger =

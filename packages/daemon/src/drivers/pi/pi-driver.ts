@@ -202,6 +202,11 @@ export function buildPiTurnPlan(
     : [];
   const toolsFlag = startupPolicy.piToolsFlag;
 
+  const imageFileArgs =
+    req.images !== undefined && req.images.length > 0
+      ? ['--', ...req.images.map((img) => `@${img.filePath}`)]
+      : [];
+
   const args = [
     '--mode',
     'json',
@@ -212,6 +217,7 @@ export function buildPiTurnPlan(
     ...thinkingArgs,
     ...systemPromptArgs,
     ...toolsFlag,
+    ...imageFileArgs,
   ];
 
   const env: NodeJS.ProcessEnv = { ...deps.env, [PI_CODING_AGENT_DIR_ENV]: session.agentDir };

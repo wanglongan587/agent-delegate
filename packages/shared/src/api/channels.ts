@@ -1,7 +1,10 @@
 import { z } from 'zod/v4';
 import {
+  AllowedImageMimeTypeSchema,
   ChannelMemberSchema,
   ChannelSchema,
+  MAX_MESSAGE_ATTACHMENTS,
+  MessageAttachmentSchema,
   MessageSchema,
   RoomAgentSessionSchema,
 } from '../domain/channels.js';
@@ -199,18 +202,45 @@ export const ListChannelMessagesResponseSchema = z.object({
 });
 export type ListChannelMessagesResponse = z.infer<typeof ListChannelMessagesResponseSchema>;
 
-export const PostChannelMessageRequestSchema = z.object({
-  content: NonEmptyStringSchema,
-  /**
-   * M5 ⑤（07 §7「导演指令」）：`director` = 场外指令——消息落库、信封标场外
-   * （`metadata.offstage`），但**不触发回合**、不进入「谁在说话」推导。
-   * `agent` / `system` 仍然只由服务端产生，写侧继续拒绝。
-   */
-  senderType: z.enum(['user', 'director']).default('user'),
-  mentionedAgentIds: z.array(EntityIdSchema).optional(),
-  mentionedSkillIds: z.array(EntityIdSchema).optional(),
-  triggerTurnLoop: z.boolean().optional(),
+export const UploadChannelAttachmentRequestSchema = z.object({
+  name: NonEmptyStringSchema,
+  mimeType: AllowedImageMimeTypeSchema,
+  dataBase64: NonEmptyStringSchema,
+  width: PositiveSafeIntSchema.optional(),
+  height: PositiveSafeIntSchema.optional(),
 });
+export type UploadChannelAttachmentRequest = z.infer<typeof UploadChannelAttachmentRequestSchema>;
+
+export const UploadChannelAttachmentResponseSchema = z.object({
+  attachment: MessageAttachmentSchema,
+});
+export type UploadChannelAttachmentResponse = z.infer<typeof UploadChannelAttachmentResponseSchema>;
+
+export const PostChannelMessageRequestSchema = z
+  .object({
+    content: z.string().default(''),
+    /**
+     * M5 ⑤（07 §7「导演指令」）：`director` = 场外指令——消息落库、信封标场外
+     * （`metadata.offstage`），但**不触发回合**、不进入「谁在说话」推导。
+     * `agent` / `system` 仍然只由服务端产生，写侧继续拒绝。
+     */
+    senderType: z.enum(['user', 'director']).default('user'),
+    mentionedAgentIds: z.array(EntityIdSchema).optional(),
+    mentionedSkillIds: z.array(EntityIdSchema).optional(),
+    attachmentIds: z.array(EntityIdSchema).max(MAX_MESSAGE_ATTACHMENTS).optional(),
+    triggerTurnLoop: z.boolean().optional(),
+  })
+  .superRefine((val, ctx) => {
+    const hasText = val.content.trim().length > 0;
+    const hasAttachments = (val.attachmentIds?.length ?? 0) > 0;
+    if (!hasText && !hasAttachments) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['content'],
+        message: 'Message content or at least one image attachment is required.',
+      });
+    }
+  });
 export type PostChannelMessageRequest = z.infer<typeof PostChannelMessageRequestSchema>;
 export type PostChannelMessageRequestInput = z.input<typeof PostChannelMessageRequestSchema>;
 

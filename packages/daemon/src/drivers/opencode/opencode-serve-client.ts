@@ -1,5 +1,7 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import type { ReasoningEffort } from '@agent-delegate/shared';
+import type { DriverImageAttachment } from '../core/types.js';
 import type { ManagedExitResult, ManagedProcessHandle, ProcessSupervisor } from '../../supervisor/process-supervisor.js';
 import { SseFrameParser, parseSseJson, type SseFrame } from './sse-parser.js';
 
@@ -406,13 +408,32 @@ export class OpenCodeServeClient {
     };
   }
 
-  /** `POST /session/<id>/prompt_async` — body `{parts: [{type: 'text', text}], model?, variant?}` -> 204. */
-  async promptAsync(sessionId: string, prompt: string, model?: string, variant?: string): Promise<void> {
+  /** `POST /session/<id>/prompt_async` — body `{parts: [...], model?, variant?}` -> 204. */
+  async promptAsync(
+    sessionId: string,
+    prompt: string,
+    model?: string,
+    variant?: string,
+    images?: readonly DriverImageAttachment[],
+  ): Promise<void> {
     const split = splitOpenCodeModelVariant(model);
     const parsedModel = parseOpenCodeModelRef(split.baseModel);
     const effectiveVariant = variant ?? split.variant;
+    const parts: Array<Record<string, unknown>> = [];
+    if (images !== undefined && images.length > 0) {
+      for (const img of images) {
+        const data = fs.readFileSync(img.filePath).toString('base64');
+        parts.push({
+          type: 'file',
+          mime: img.mimeType,
+          filename: img.name,
+          url: `data:${img.mimeType};base64,${data}`,
+        });
+      }
+    }
+    parts.push({ type: 'text', text: prompt });
     const res = await this.request('POST', `/session/${encodeURIComponent(sessionId)}/prompt_async`, {
-      parts: [{ type: 'text', text: prompt }],
+      parts,
       ...(parsedModel !== undefined ? { model: parsedModel } : {}),
       ...(effectiveVariant !== undefined ? { variant: effectiveVariant } : {}),
     });

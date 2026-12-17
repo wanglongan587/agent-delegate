@@ -1,8 +1,12 @@
 import {
+  ALLOWED_IMAGE_MIME_TYPES,
   type AdapterId,
+  type AllowedImageMimeType,
   type Channel,
   type ChannelMember,
   type DriversModelsResponse,
+  MAX_IMAGE_ATTACHMENT_BYTES,
+  MAX_MESSAGE_ATTACHMENTS,
   type ReasoningEffort,
   type RosterAgent,
   type Skill,
@@ -15,16 +19,22 @@ import {
   ChevronDown,
   CircleAlert,
   CornerDownLeft,
+  ImagePlus,
   ListPlus,
   Send,
   SlidersHorizontal,
   Square,
+  X,
 } from 'lucide-react';
 import {
+  type ChangeEvent,
+  type ClipboardEvent,
+  type DragEvent,
   type KeyboardEvent,
   type ReactElement,
   type RefObject,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -68,6 +78,66 @@ export interface ComposerSubmitOutcome {
   readonly shouldClearReferences?: boolean;
 }
 
+export interface PendingComposerImage {
+  readonly id: string;
+  readonly file: File;
+  readonly name: string;
+  readonly mimeType: AllowedImageMimeType;
+  readonly sizeBytes: number;
+  readonly previewUrl: string;
+}
+
+const ALLOWED_IMAGE_MIME_SET: ReadonlySet<string> = new Set(ALLOWED_IMAGE_MIME_TYPES);
+const IMAGE_FILE_ACCEPT = ALLOWED_IMAGE_MIME_TYPES.join(',');
+
+function inferImageMimeType(file: File): AllowedImageMimeType | null {
+  const rawType = file.type.toLowerCase().trim();
+  if (rawType === 'image/jpg') {
+    return 'image/jpeg';
+  }
+  if (ALLOWED_IMAGE_MIME_SET.has(rawType)) {
+    return rawType as AllowedImageMimeType;
+  }
+  const lowerName = file.name.toLowerCase();
+  if (lowerName.endsWith('.png')) {
+    return 'image/png';
+  }
+  if (lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg')) {
+    return 'image/jpeg';
+  }
+  if (lowerName.endsWith('.webp')) {
+    return 'image/webp';
+  }
+  if (lowerName.endsWith('.gif')) {
+    return 'image/gif';
+  }
+  return null;
+}
+
+function createSafePreviewUrl(file: File): string {
+  try {
+    if (typeof globalThis.URL?.createObjectURL === 'function') {
+      return globalThis.URL.createObjectURL(file);
+    }
+  } catch {
+    // Non-browser / test DOM without createObjectURL
+  }
+  return '';
+}
+
+function revokeSafePreviewUrl(url: string): void {
+  if (!url.startsWith('blob:')) {
+    return;
+  }
+  try {
+    if (typeof globalThis.URL?.revokeObjectURL === 'function') {
+      globalThis.URL.revokeObjectURL(url);
+    }
+  } catch {
+    // Best-effort cleanup
+  }
+}
+
 export interface UnifiedComposerProps {
   readonly channel: Channel;
   readonly activeRole: RosterAgent | undefined;
@@ -95,11 +165,13 @@ export interface UnifiedComposerProps {
     content: string,
     mentionedAgentIds: readonly string[],
     mentionedSkillIds: readonly string[],
+    images?: readonly PendingComposerImage[],
   ) => Promise<ComposerSubmitOutcome | void>;
   readonly onQueue: (
     content: string,
     mentionedAgentIds: readonly string[],
     mentionedSkillIds: readonly string[],
+    images?: readonly PendingComposerImage[],
   ) => Promise<ComposerSubmitOutcome | void>;
   /** 运行中 Mod+Enter 插话（steer）；空闲时 Mod+Enter 等同发送。 */
   readonly onSteer: (prompt: string) => Promise<ComposerSubmitOutcome | void>;
@@ -148,10 +220,27 @@ export function UnifiedComposer({
   const [stopAttemptedInModal, setStopAttemptedInModal] = useState(false);
   const [configurationSaving, setConfigurationSaving] = useState(false);
   const [configurationError, setConfigurationError] = useState<string | null>(null);
+  const [pendingImages, setPendingImages] = useState<readonly PendingComposerImage[]>([]);
+  const [imageError, setImageError] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState(false);
   const roleTriggerRef = useRef<HTMLButtonElement | null>(null);
   const roleMenuRef = useRef<HTMLDivElement | null>(null);
   const roleOpenFromKeyboardRef = useRef(false);
   const autocompleteOpenRef = useRef(false);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingImagesRef = useRef<readonly PendingComposerImage[]>([]);
+  const dragCounterRef = useRef(0);
+  const imageInputId = useId();
+
+  pendingImagesRef.current = pendingImages;
+
+  useEffect(() => {
+    return () => {
+      for (const img of pendingImagesRef.current) {
+        revokeSafePreviewUrl(img.previewUrl);
+      }
+    };
+  }, []);
 
   const resolvedQueueKnowledge: ChannelQueueKnowledge = useMemo(() => {
     if (queueKnowledge !== undefined) {
@@ -174,6 +263,15 @@ export function UnifiedComposer({
     setMentionedIds([]);
     setMentionedSkillIds([]);
     setCursorPosition(0);
+    setImageError(null);
+    setDragOver(false);
+    dragCounterRef.current = 0;
+    setPendingImages((prev) => {
+      for (const img of prev) {
+        revokeSafePreviewUrl(img.previewUrl);
+      }
+      return prev.length === 0 ? prev : [];
+    });
   }, [channel.id]);
 
   useEffect(() => {
@@ -433,13 +531,159 @@ export function UnifiedComposer({
     composerRef.current?.focus();
   }
 
+  function appendImageFiles(rawFiles: Iterable<File>): void {
+    const incoming = Array.from(rawFiles);
+    if (incoming.length === 0) {
+      return;
+    }
+    const errors: string[] = [];
+    const accepted: PendingComposerImage[] = [];
+    const currentCount = pendingImagesRef.current.length;
+    let remainingSlots = MAX_MESSAGE_ATTACHMENTS - currentCount;
+
+    for (const file of incoming) {
+      const mimeType = inferImageMimeType(file);
+      if (mimeType === null) {
+        errors.push(`「${file.name || '未命名文件'}」格式不支持，仅支持 PNG、JPEG、WebP、GIF 图片。`);
+        continue;
+      }
+      if (file.size <= 0) {
+        errors.push(`「${file.name || '未命名图片'}」内容为空。`);
+        continue;
+      }
+      if (file.size > MAX_IMAGE_ATTACHMENT_BYTES) {
+        errors.push(
+          `「${file.name || '图片'}」超过 ${Math.round(MAX_IMAGE_ATTACHMENT_BYTES / (1024 * 1024))} MB 限制。`,
+        );
+        continue;
+      }
+      if (remainingSlots <= 0) {
+        errors.push(`单条消息最多附加 ${MAX_MESSAGE_ATTACHMENTS} 张图片。`);
+        break;
+      }
+      remainingSlots -= 1;
+      const ext = mimeType === 'image/jpeg' ? 'jpg' : mimeType.split('/')[1] ?? 'png';
+      const fallbackName = `image-${Date.now()}-${accepted.length + 1}.${ext}`;
+      accepted.push({
+        id: `local_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        file,
+        name: file.name && file.name.trim().length > 0 ? file.name.trim() : fallbackName,
+        mimeType,
+        sizeBytes: file.size,
+        previewUrl: createSafePreviewUrl(file),
+      });
+    }
+
+    if (accepted.length > 0) {
+      setPendingImages((prev) => [...prev, ...accepted]);
+    }
+    setImageError(errors.length > 0 ? errors[0]! : null);
+  }
+
+  function handleRemovePendingImage(imageId: string): void {
+    setPendingImages((prev) => {
+      const target = prev.find((img) => img.id === imageId);
+      if (target !== undefined) {
+        revokeSafePreviewUrl(target.previewUrl);
+      }
+      return prev.filter((img) => img.id !== imageId);
+    });
+    setImageError(null);
+  }
+
+  function handleImageInputChange(event: ChangeEvent<HTMLInputElement>): void {
+    const files = event.target.files;
+    if (files !== null && files.length > 0) {
+      appendImageFiles(files);
+    }
+    event.target.value = '';
+  }
+
+  function handleComposerPaste(event: ClipboardEvent<HTMLTextAreaElement>): void {
+    const clipboard = event.clipboardData;
+    if (!clipboard) {
+      return;
+    }
+    const imageFiles: File[] = [];
+    if (clipboard.items && clipboard.items.length > 0) {
+      for (const item of Array.from(clipboard.items)) {
+        if (item.kind === 'file' && item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file !== null) {
+            imageFiles.push(file);
+          }
+        }
+      }
+    } else if (clipboard.files && clipboard.files.length > 0) {
+      for (const file of Array.from(clipboard.files)) {
+        if (inferImageMimeType(file) !== null) {
+          imageFiles.push(file);
+        }
+      }
+    }
+    if (imageFiles.length === 0) {
+      return;
+    }
+    appendImageFiles(imageFiles);
+    const plainText = clipboard.getData('text/plain');
+    if (!plainText || plainText.length === 0) {
+      event.preventDefault();
+    }
+  }
+
+  function handleDragEnter(event: DragEvent<HTMLDivElement>): void {
+    if (!Array.from(event.dataTransfer?.types ?? []).includes('Files')) {
+      return;
+    }
+    event.preventDefault();
+    dragCounterRef.current += 1;
+    setDragOver(true);
+  }
+
+  function handleDragOver(event: DragEvent<HTMLDivElement>): void {
+    if (!Array.from(event.dataTransfer?.types ?? []).includes('Files')) {
+      return;
+    }
+    event.preventDefault();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'copy';
+    }
+  }
+
+  function handleDragLeave(event: DragEvent<HTMLDivElement>): void {
+    if (!Array.from(event.dataTransfer?.types ?? []).includes('Files')) {
+      return;
+    }
+    event.preventDefault();
+    dragCounterRef.current = Math.max(0, dragCounterRef.current - 1);
+    if (dragCounterRef.current === 0) {
+      setDragOver(false);
+    }
+  }
+
+  function handleDrop(event: DragEvent<HTMLDivElement>): void {
+    event.preventDefault();
+    dragCounterRef.current = 0;
+    setDragOver(false);
+    const files = event.dataTransfer?.files;
+    if (files !== undefined && files.length > 0) {
+      appendImageFiles(files);
+    }
+  }
+
+  function openImagePicker(): void {
+    imageInputRef.current?.click();
+  }
+
   function buildFinalPayloadText(): {
     readonly content: string;
     readonly resolvedMentionIds: readonly string[];
     readonly resolvedSkillIds: readonly string[];
+    readonly images: readonly PendingComposerImage[];
   } | null {
     const trimmed = draft.trim();
-    if (trimmed.length === 0) {
+    const images = pendingImagesRef.current;
+    if (trimmed.length === 0 && images.length === 0) {
       return null;
     }
     const resolvedMentionIds = resolveMentionsFromText(
@@ -453,6 +697,7 @@ export function UnifiedComposer({
       content: trimmed,
       resolvedMentionIds,
       resolvedSkillIds,
+      images,
     };
   }
 
@@ -461,6 +706,13 @@ export function UnifiedComposer({
       setMentionedIds([]);
       setMentionedSkillIds([]);
       setCursorPosition(0);
+      setImageError(null);
+      setPendingImages((prev) => {
+        for (const img of prev) {
+          revokeSafePreviewUrl(img.previewUrl);
+        }
+        return prev.length === 0 ? prev : [];
+      });
     }
   }
 
@@ -492,11 +744,17 @@ export function UnifiedComposer({
     }
     try {
       const outcome = hasActiveRun
-        ? await onQueue(payload.content, payload.resolvedMentionIds, payload.resolvedSkillIds)
+        ? await onQueue(
+            payload.content,
+            payload.resolvedMentionIds,
+            payload.resolvedSkillIds,
+            payload.images.length > 0 ? payload.images : undefined,
+          )
         : await onSendMessage(
             payload.content,
             payload.resolvedMentionIds,
             payload.resolvedSkillIds,
+            payload.images.length > 0 ? payload.images : undefined,
           );
       applyPostSubmitCleanup(outcome);
     } catch {
@@ -539,6 +797,7 @@ export function UnifiedComposer({
         payload.content,
         payload.resolvedMentionIds,
         payload.resolvedSkillIds,
+        payload.images.length > 0 ? payload.images : undefined,
       );
       applyPostSubmitCleanup(outcome);
     } catch {
@@ -630,6 +889,8 @@ export function UnifiedComposer({
       : (activeEngineProbe?.defaultEffort ?? null));
   const shortModel = shortModelLabel(effectiveModel);
   const hasDraftText = draft.trim().length > 0;
+  const hasPendingImages = pendingImages.length > 0;
+  const hasSubmittableInput = hasDraftText || hasPendingImages;
   const modEnterLabel = formatModShortcut('Enter');
 
   const placeholder =
@@ -878,11 +1139,20 @@ export function UnifiedComposer({
     ) : null;
 
   const bannerNode =
-    composerError !== null || composerNotice !== null || (engineUnavailable && activeEngineProbe !== undefined) ? (
+    composerError !== null ||
+    imageError !== null ||
+    composerNotice !== null ||
+    (engineUnavailable && activeEngineProbe !== undefined) ? (
       <div className="composer-banner-stack">
         {composerError !== null ? (
           <div role="alert" className="form-error">
             {composerError}
+          </div>
+        ) : null}
+
+        {imageError !== null ? (
+          <div role="alert" className="form-error">
+            {imageError}
           </div>
         ) : null}
 
@@ -1031,9 +1301,47 @@ export function UnifiedComposer({
     });
   }
 
+  // Slot: 添加图片（支持选择文件、粘贴截图或拖拽图片）
+  footerActions.push({
+    id: 'attach-image',
+    label: pendingImages.length > 0 ? `图片 (${pendingImages.length})` : '图片',
+    priority: hasActiveRun ? 'low' : 'normal',
+    icon: <ImagePlus size={14} strokeWidth={1.5} />,
+    disabled: submitting || pendingImages.length >= MAX_MESSAGE_ATTACHMENTS,
+    title:
+      pendingImages.length >= MAX_MESSAGE_ATTACHMENTS
+        ? `单条消息最多附加 ${MAX_MESSAGE_ATTACHMENTS} 张图片`
+        : '添加图片（支持选择文件、粘贴或拖拽）',
+    ariaLabel: '添加图片',
+    onSelect: openImagePicker,
+    renderInline: () => (
+      <button
+        type="button"
+        id="btn-composer-attach-image"
+        className={`btn btn--sm btn--ghost composer-attach-btn${pendingImages.length > 0 ? ' has-attachments' : ''}`}
+        disabled={submitting || pendingImages.length >= MAX_MESSAGE_ATTACHMENTS}
+        aria-label={
+          pendingImages.length > 0
+            ? `添加图片（已选 ${pendingImages.length} 张）`
+            : '添加图片'
+        }
+        title={
+          pendingImages.length >= MAX_MESSAGE_ATTACHMENTS
+            ? `单条消息最多附加 ${MAX_MESSAGE_ATTACHMENTS} 张图片`
+            : '添加图片（支持选择文件、粘贴或拖拽）'
+        }
+        onClick={openImagePicker}
+      >
+        <ImagePlus size={14} strokeWidth={1.5} />
+        <span>{pendingImages.length > 0 ? `图片 ${pendingImages.length}` : '图片'}</span>
+      </button>
+    ),
+  });
+
   // Slot 3 (when running): 运行操作 Popover -> mouse-accessible 排队 & 插话 without shifting CTA
   if (hasActiveRun) {
-    const canSubmitRunAction = hasDraftText && !submitting && !engineUnavailable;
+    const canSubmitRunAction = hasSubmittableInput && !submitting && !engineUnavailable;
+    const canSteerRunAction = hasDraftText && !submitting && !engineUnavailable;
     const disabledHint = engineUnavailable
       ? '当前引擎不可用，请先切换引擎'
       : submitting
@@ -1088,9 +1396,9 @@ export function UnifiedComposer({
               type="button"
               role="menuitem"
               className="pop-item"
-              disabled={!canSubmitRunAction}
+              disabled={!canSteerRunAction}
               title={
-                canSubmitRunAction
+                canSteerRunAction
                   ? `立即向当前回合插话 (${modEnterLabel})`
                   : disabledHint
               }
@@ -1151,12 +1459,12 @@ export function UnifiedComposer({
       variant="primary"
       className="composer-primary-cta"
       loading={submitting}
-      disabled={!hasDraftText || engineUnavailable}
+      disabled={!hasSubmittableInput || engineUnavailable}
       title={
         engineUnavailable
           ? '当前引擎不可用，请先切换引擎'
-          : !hasDraftText
-            ? '请输入指令内容'
+          : !hasSubmittableInput
+            ? '请输入指令内容或添加图片'
             : '发送消息 (Enter)'
       }
       onClick={() => {
@@ -1170,7 +1478,24 @@ export function UnifiedComposer({
 
   return (
     <div id="composer-mount" className="composer-wrap">
-      <div className="composer-frame">
+      <div
+        className={`composer-frame${dragOver ? ' is-drag-over' : ''}`}
+        onDragEnter={handleDragEnter}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+      >
+        <input
+          ref={imageInputRef}
+          id={imageInputId}
+          type="file"
+          accept={IMAGE_FILE_ACCEPT}
+          multiple
+          className="visually-hidden"
+          aria-label="选择要发送的图片文件"
+          tabIndex={-1}
+          onChange={handleImageInputChange}
+        />
         <ComposerShell
           banner={bannerNode}
           autocomplete={
@@ -1187,6 +1512,36 @@ export function UnifiedComposer({
           streaming={hasActiveRun}
           className="composer-shell-main"
         >
+          {pendingImages.length > 0 ? (
+            <div className="composer-attachments" role="list" aria-label="待发送的图片">
+              {pendingImages.map((img) => (
+                <div key={img.id} className="composer-attachment-item" role="listitem">
+                  {img.previewUrl ? (
+                    <img
+                      className="composer-attachment-thumb"
+                      src={img.previewUrl}
+                      alt={img.name}
+                      title={img.name}
+                    />
+                  ) : (
+                    <span className="composer-attachment-fallback" title={img.name}>
+                      {img.name}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    className="composer-attachment-remove"
+                    aria-label={`移除图片 ${img.name}`}
+                    title={`移除 ${img.name}`}
+                    disabled={submitting}
+                    onClick={() => handleRemovePendingImage(img.id)}
+                  >
+                    <X size={12} strokeWidth={2} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : null}
           <textarea
             id="composer-input"
             ref={composerRef}
@@ -1202,6 +1557,7 @@ export function UnifiedComposer({
             onClick={(e) => {
               setCursorPosition(e.currentTarget.selectionStart ?? e.currentTarget.value.length);
             }}
+            onPaste={handleComposerPaste}
             onKeyDown={handleKeyDown}
           />
         </ComposerShell>

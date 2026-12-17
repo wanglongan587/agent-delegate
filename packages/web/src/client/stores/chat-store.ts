@@ -11,6 +11,7 @@ import type {
   Message,
   PostChannelMessageRequestInput,
   QueueChannelMessageRequest,
+  QueueChannelMessageRequestInput,
   QueueChannelMessageResponse,
   RoomAgentSession,
   SteerChannelRequest,
@@ -155,7 +156,7 @@ export interface ChatStoreActions {
   steerChannel(channelId: string, body: SteerChannelRequest): Promise<SteerChannelResponse>;
   queueChannelMessage(
     channelId: string,
-    body: QueueChannelMessageRequest,
+    body: QueueChannelMessageRequestInput | QueueChannelMessageRequest,
   ): Promise<QueueChannelMessageResponse>;
   abortChannel(channelId: string): Promise<AbortChannelResponse>;
   pruneTerminalStreams(channelId?: string, options?: { readonly subtaskId?: string }): void;
@@ -680,7 +681,10 @@ export function createChatStore(deps: ChatStoreDeps) {
           const nextItem: QueuedMessageItem = {
             queueItemId: res.queueItemId,
             position: res.position,
-            preview: body.content,
+            preview:
+              (body.content ?? '').trim().length > 0
+                ? (body.content ?? '')
+                : `[图片 ×${body.attachmentIds?.length ?? 1}]`,
           };
           const nextUnknown = { ...state.queueUnknownAfterReconnectByChannelId };
           delete nextUnknown[channelId];

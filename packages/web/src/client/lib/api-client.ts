@@ -72,6 +72,7 @@ import type {
   PostChannelMessageRequestInput,
   PostChannelMessageResponse,
   QueueChannelMessageRequest,
+  QueueChannelMessageRequestInput,
   QueueChannelMessageResponse,
   ReasoningEffort,
   ReassignSubtaskRequestInput,
@@ -107,6 +108,8 @@ import type {
   UpdateSkillRequest,
   UpdateWorkspaceMemoryRequest,
   UpdateWorkspaceRequest,
+  UploadChannelAttachmentRequest,
+  UploadChannelAttachmentResponse,
   WorkspaceApplyRequestInput,
   WorkspaceApplyResponse,
   WorkspaceKind,
@@ -677,6 +680,59 @@ export class ApiClient {
     );
   }
 
+  uploadChannelAttachment(
+    channelId: string,
+    body: UploadChannelAttachmentRequest,
+  ): Promise<UploadChannelAttachmentResponse> {
+    return this.request<UploadChannelAttachmentResponse>(
+      'POST',
+      `/api/channels/${encodeURIComponent(channelId)}/attachments`,
+      body,
+    );
+  }
+
+  /**
+   * Fetches an uploaded channel image attachment strictly via `Authorization: Bearer` header.
+   */
+  async getChannelAttachmentBlob(
+    channelId: string,
+    attachmentId: string,
+  ): Promise<{ readonly blob: Blob; readonly mimeType: string }> {
+    const headers: Record<string, string> = {};
+    const token = this.getToken();
+    if (token !== null && token.trim().length > 0) {
+      headers['Authorization'] = `Bearer ${token.trim()}`;
+    }
+    const res = await this.fetchImpl(
+      `${this.baseUrl}/api/channels/${encodeURIComponent(channelId)}/attachments/${encodeURIComponent(attachmentId)}`,
+      { method: 'GET', headers },
+    );
+    if (res.status === 401) {
+      this.onUnauthorized?.();
+    }
+    if (!res.ok) {
+      let code = `HTTP_${res.status}`;
+      let message = `HTTP ${res.status} loading attachment`;
+      try {
+        const parsed = (await res.json()) as unknown;
+        if (isErrorPayload(parsed)) {
+          if (typeof parsed.code === 'string' && parsed.code.length > 0) {
+            code = parsed.code;
+          }
+          if (typeof parsed.message === 'string' && parsed.message.length > 0) {
+            message = parsed.message;
+          }
+        }
+      } catch {
+        // Non-JSON error body
+      }
+      throw new ApiClientError(res.status, code, message);
+    }
+    const blob = await res.blob();
+    const mimeType = res.headers.get('content-type') ?? blob.type ?? 'application/octet-stream';
+    return { blob, mimeType };
+  }
+
   steerChannel(channelId: string, body: SteerChannelRequest): Promise<SteerChannelResponse> {
     return this.request<SteerChannelResponse>(
       'POST',
@@ -687,7 +743,7 @@ export class ApiClient {
 
   queueChannelMessage(
     channelId: string,
-    body: QueueChannelMessageRequest,
+    body: QueueChannelMessageRequestInput | QueueChannelMessageRequest,
   ): Promise<QueueChannelMessageResponse> {
     return this.request<QueueChannelMessageResponse>(
       'POST',

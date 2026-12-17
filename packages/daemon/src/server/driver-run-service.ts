@@ -38,7 +38,12 @@ import {
 import type { PermissionBroker, BrokerResolveResult } from '../drivers/core/permission-broker.js';
 import type { DriverRegistry } from '../drivers/core/driver-registry.js';
 import type { McpPermissionServer } from '../drivers/core/mcp-permission-server.js';
-import { type DriverTurnHandle, type DriverTurnResult, SteerFallbackError } from '../drivers/core/types.js';
+import {
+  type DriverImageAttachment,
+  type DriverTurnHandle,
+  type DriverTurnResult,
+  SteerFallbackError,
+} from '../drivers/core/types.js';
 import { projectToolInputForEvent } from '../drivers/core/tool-categorizer.js';
 import type { DriverProcessSpawnInfo } from '../drivers/_shared/driver-process-info.js';
 import type { ListPermissionRequestsFilter } from '../db/repositories/permission-requests.js';
@@ -226,6 +231,8 @@ export interface DriverRunInternalOptions {
   readonly planId?: string | null;
   readonly roleCode?: string | null;
   readonly forkSession?: boolean;
+  /** Optional validated local image attachments to deliver to the driver turn. */
+  readonly images?: readonly DriverImageAttachment[];
   /** Optional per-run live process observer fired as soon as this run owns a spawned/reused CLI process. */
   readonly onProcessSpawned?: (info: DriverProcessSpawnInfo) => void;
 }
@@ -1098,6 +1105,9 @@ export class DriverRunService {
         runId,
         sessionId,
         prompt: req.prompt,
+        ...(internalOpts?.images !== undefined && internalOpts.images.length > 0
+          ? { images: internalOpts.images }
+          : {}),
         ...(workspaceBound && effectiveCwd !== undefined ? { cwd: effectiveCwd } : {}),
         ...(req.resumeNativeSessionId !== undefined
           ? { resumeNativeSessionId: req.resumeNativeSessionId }

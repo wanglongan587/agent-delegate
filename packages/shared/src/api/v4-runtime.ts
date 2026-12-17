@@ -1,4 +1,5 @@
 import { z } from 'zod/v4';
+import { MAX_MESSAGE_ATTACHMENTS } from '../domain/channels.js';
 import { AdapterIdSchema, ReasoningEffortSchema } from '../domain/enums.js';
 import {
   EntityIdSchema,
@@ -26,15 +27,29 @@ export const SteerChannelResponseSchema = z.object({
 export type SteerChannelResponse = z.infer<typeof SteerChannelResponseSchema>;
 
 /** `POST /api/channels/:id/queue` request body. */
-export const QueueChannelMessageRequestSchema = z.object({
-  content: NonEmptyStringSchema,
-  mentionedAgentIds: z.array(EntityIdSchema).optional(),
-  mentionedSkillIds: z.array(EntityIdSchema).optional(),
-  roleId: EntityIdSchema.nullable().optional(),
-  modelOverride: NonEmptyStringSchema.nullable().optional(),
-  effortOverride: ReasoningEffortSchema.nullable().optional(),
-});
+export const QueueChannelMessageRequestSchema = z
+  .object({
+    content: z.string().default(''),
+    mentionedAgentIds: z.array(EntityIdSchema).optional(),
+    mentionedSkillIds: z.array(EntityIdSchema).optional(),
+    attachmentIds: z.array(EntityIdSchema).max(MAX_MESSAGE_ATTACHMENTS).optional(),
+    roleId: EntityIdSchema.nullable().optional(),
+    modelOverride: NonEmptyStringSchema.nullable().optional(),
+    effortOverride: ReasoningEffortSchema.nullable().optional(),
+  })
+  .superRefine((val, ctx) => {
+    const hasText = val.content.trim().length > 0;
+    const hasAttachments = (val.attachmentIds?.length ?? 0) > 0;
+    if (!hasText && !hasAttachments) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['content'],
+        message: 'Queued message content or at least one image attachment is required.',
+      });
+    }
+  });
 export type QueueChannelMessageRequest = z.infer<typeof QueueChannelMessageRequestSchema>;
+export type QueueChannelMessageRequestInput = z.input<typeof QueueChannelMessageRequestSchema>;
 
 /** `POST /api/channels/:id/queue` response body. */
 export const QueueChannelMessageResponseSchema = z.object({

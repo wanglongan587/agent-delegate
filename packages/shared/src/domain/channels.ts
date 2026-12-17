@@ -151,10 +151,35 @@ export const TurnTimelineItemSchema = z.discriminatedUnion('kind', [
 ]);
 export type TurnTimelineItem = z.infer<typeof TurnTimelineItemSchema>;
 
+export const ALLOWED_IMAGE_MIME_TYPES = [
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+] as const;
+export const AllowedImageMimeTypeSchema = z.enum(ALLOWED_IMAGE_MIME_TYPES);
+export type AllowedImageMimeType = z.infer<typeof AllowedImageMimeTypeSchema>;
+
+export const MAX_MESSAGE_ATTACHMENTS = 8;
+export const MAX_IMAGE_ATTACHMENT_BYTES = 10 * 1024 * 1024; // 10 MiB
+export const IMAGE_ONLY_FALLBACK_CONTENT = '请查看附带的图片';
+
+export const MessageAttachmentSchema = z.object({
+  id: EntityIdSchema,
+  kind: z.literal('image'),
+  name: NonEmptyStringSchema,
+  mimeType: AllowedImageMimeTypeSchema,
+  sizeBytes: PositiveSafeIntSchema,
+  width: PositiveSafeIntSchema.optional(),
+  height: PositiveSafeIntSchema.optional(),
+});
+export type MessageAttachment = z.infer<typeof MessageAttachmentSchema>;
+
 /** Structured provenance metadata attached to a Message. */
 export const MessageMetadataSchema = z.object({
   mentionedAgentIds: z.array(EntityIdSchema).optional(),
   mentionedSkillIds: z.array(EntityIdSchema).optional(),
+  attachments: z.array(MessageAttachmentSchema).max(MAX_MESSAGE_ATTACHMENTS).optional(),
   inspectedFiles: z.array(NonEmptyStringSchema).optional(),
   thinking: z.string().optional(),
   planId: EntityIdSchema.optional(),

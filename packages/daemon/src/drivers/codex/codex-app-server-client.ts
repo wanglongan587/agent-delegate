@@ -1,4 +1,5 @@
 import { computeQuotaAdmission, type ReasoningEffort } from '@agent-delegate/shared';
+import type { DriverImageAttachment } from '../core/types.js';
 import type { ManagedExitResult, ManagedProcessHandle, ProcessSupervisor } from '../../supervisor/process-supervisor.js';
 import type { StdoutLineFrame } from '../../supervisor/byte-offset-streamer.js';
 import type { CodexApprovalPolicy, CodexSandboxMode } from '../../sandbox/index.js';
@@ -344,11 +345,19 @@ export class CodexAppServerClient {
   async startTurn(params: {
     readonly threadId: string;
     readonly prompt: string;
+    readonly images?: readonly DriverImageAttachment[];
     readonly effort?: ReasoningEffort;
   }): Promise<CodexTurnHandle> {
+    const input: Array<Record<string, unknown>> = [];
+    if (params.images !== undefined && params.images.length > 0) {
+      for (const img of params.images) {
+        input.push({ type: 'localImage', path: img.filePath });
+      }
+    }
+    input.push({ type: 'text', text: params.prompt });
     const result = await this.client.request(this.write.bind(this), CODEX_APP_SERVER_METHOD_TURN_START, {
       threadId: params.threadId,
-      input: [{ type: 'text', text: params.prompt }],
+      input,
       ...(params.effort !== undefined ? { effort: params.effort } : {}),
     });
     if (!isRecord(result)) {

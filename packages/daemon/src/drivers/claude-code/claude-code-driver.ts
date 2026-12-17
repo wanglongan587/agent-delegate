@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
@@ -33,6 +34,7 @@ import {
   classifyTurnFailure,
   computeSessionProcessFingerprint,
   createCanonicalEvent,
+  type DriverImageAttachment,
   type DriverProbeOptions,
   type DriverTurnHandle,
   type DriverTurnRequest,
@@ -56,6 +58,30 @@ import {
 } from './claude-stream-parser.js';
 
 export { ClaudeStreamParser } from './claude-stream-parser.js';
+
+/** Builds a Claude `stream-json` user message line, emitting Anthropic image blocks when images are attached. */
+export function buildClaudeUserMessageLine(
+  prompt: string,
+  images?: readonly DriverImageAttachment[],
+): string {
+  if (images === undefined || images.length === 0) {
+    return `${JSON.stringify({ type: 'user', message: { role: 'user', content: prompt } })}\n`;
+  }
+  const blocks: Array<Record<string, unknown>> = [];
+  for (const img of images) {
+    const data = fs.readFileSync(img.filePath).toString('base64');
+    blocks.push({
+      type: 'image',
+      source: {
+        type: 'base64',
+        media_type: img.mimeType,
+        data,
+      },
+    });
+  }
+  blocks.push({ type: 'text', text: prompt });
+  return `${JSON.stringify({ type: 'user', message: { role: 'user', content: blocks } })}\n`;
+}
 
 /** Minimal mounter surface the driver consumes: baseline capture + post-turn allowPaths verification. */
 export type DriverMounter = Pick<SandboxMounter, 'captureWorkspaceBaseline' | 'verifyAllowPaths'>;
@@ -1038,9 +1064,7 @@ export class ClaudeCodeDriver {
         }
 
         try {
-          await proc.handle.writeStdin(
-            `${JSON.stringify({ type: 'user', message: { role: 'user', content: req.prompt } })}\n`,
-          );
+          await proc.handle.writeStdin(buildClaudeUserMessageLine(req.prompt, req.images));
         } catch {
           // Process may have died; turnDonePromise settles via onProcessExit.
           if (proc.exited) {
@@ -1218,7 +1242,7 @@ export class ClaudeCodeDriver {
       // Deliver the prompt as a single stream-json user message; keep stdin open until the
       // terminal `result` frame arrives (or abort fires) so mid-turn control_request interrupts work.
       try {
-        await spawned.writeStdin(`${JSON.stringify({ type: 'user', message: { role: 'user', content: req.prompt } })}\n`);
+        await spawned.writeStdin(buildClaudeUserMessageLine(req.prompt, req.images));
       } catch {
         // The process may have exited already; `wait()` below surfaces the real exit status.
       }

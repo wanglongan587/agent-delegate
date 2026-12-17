@@ -9,4 +9,5 @@ export * from './preset-initializer.js';
 export * from './auto-title.js';
 export * from './agent-availability.js';
 export * from './channel-queue-service.js';
+export * from './channel-attachment-service.js';
 export * from './workspace-file-service.js';

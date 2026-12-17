@@ -532,13 +532,25 @@ function mapMessageRow(row: Record<string, unknown>): Message {
 
 function mapContentOnlyMessageRow(row: Record<string, unknown>): Message {
   const toolOnlyTurn = row['tool_only_turn'] === 1 || row['tool_only_turn'] === true;
+  const rawAttachments = row['attachments_json'];
+  let attachments: unknown = undefined;
+  if (typeof rawAttachments === 'string' && rawAttachments.length > 0) {
+    try {
+      attachments = JSON.parse(rawAttachments);
+    } catch {
+      attachments = undefined;
+    }
+  }
   return MessageSchema.parse({
     id: expectInt(row['id'], 'id'),
     channelId: expectString(row['channel_id'], 'channel_id'),
     senderType: expectString(row['sender_type'], 'sender_type'),
     senderAgentId: expectNullableString(row['sender_agent_id'], 'sender_agent_id'),
     content: expectString(row['content'], 'content'),
-    metadata: toolOnlyTurn ? { toolOnlyTurn: true } : {},
+    metadata: {
+      ...(toolOnlyTurn ? { toolOnlyTurn: true } : {}),
+      ...(Array.isArray(attachments) && attachments.length > 0 ? { attachments } : {}),
+    },
     createdAt: expectString(row['created_at'], 'created_at'),
   });
 }
@@ -628,7 +640,8 @@ export class MessagesRepository {
     if (options?.fields === 'content_only') {
       const rows = this.store.queryAll<Record<string, unknown>>(
         `SELECT id, channel_id, sender_type, sender_agent_id, content, created_at,
-                json_extract(metadata_json, '$.toolOnlyTurn') AS tool_only_turn
+                json_extract(metadata_json, '$.toolOnlyTurn') AS tool_only_turn,
+                json_extract(metadata_json, '$.attachments') AS attachments_json
          FROM messages
          WHERE channel_id = ? AND id > ?
          ORDER BY id ASC

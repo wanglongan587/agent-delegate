@@ -22,6 +22,7 @@ export interface QueuedChannelTurn {
   readonly roleId?: string | null;
   readonly mentionedAgentIds?: readonly string[];
   readonly mentionedSkillIds?: readonly string[];
+  readonly attachmentIds?: readonly string[];
   readonly modelOverride?: string | null;
   readonly effortOverride?: ReasoningEffort | null;
   readonly createdAt: string;
@@ -34,6 +35,7 @@ export interface EnqueueChannelTurnInput {
   readonly roleId?: string | null;
   readonly mentionedAgentIds?: readonly string[];
   readonly mentionedSkillIds?: readonly string[];
+  readonly attachmentIds?: readonly string[];
   readonly modelOverride?: string | null;
   readonly effortOverride?: ReasoningEffort | null;
 }
@@ -91,6 +93,9 @@ function toQueuedChannelTurn(row: ChannelTurnQueueRow): QueuedChannelTurn {
       : {}),
     ...(row.mentionedSkillIds !== undefined
       ? { mentionedSkillIds: [...row.mentionedSkillIds] }
+      : {}),
+    ...(row.attachmentIds !== undefined
+      ? { attachmentIds: [...row.attachmentIds] }
       : {}),
     ...(row.modelOverride !== undefined ? { modelOverride: row.modelOverride } : {}),
     ...(row.effortOverride !== undefined ? { effortOverride: row.effortOverride } : {}),
@@ -371,6 +376,9 @@ export class ChannelQueueService {
         : {}),
       ...(input.mentionedSkillIds !== undefined
         ? { mentionedSkillIds: [...input.mentionedSkillIds] }
+        : {}),
+      ...(input.attachmentIds !== undefined
+        ? { attachmentIds: [...input.attachmentIds] }
         : {}),
       ...(input.modelOverride !== undefined ? { modelOverride: input.modelOverride } : {}),
       ...(input.effortOverride !== undefined ? { effortOverride: input.effortOverride } : {}),

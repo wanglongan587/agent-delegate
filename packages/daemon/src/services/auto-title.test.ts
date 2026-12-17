@@ -6,6 +6,8 @@ import {
   deriveChannelTitle,
   isAutoTitlePlaceholder,
   maybeAutoGenerateChannelTitle,
+  reconcileWorkspacePlaceholderTitles,
+  resolveUniquePlaceholderTitle,
 } from './auto-title.js';
 
 describe('auto-title: deterministic 3-8 char channel titles', () => {
@@ -309,6 +311,116 @@ describe('auto-title: deterministic 3-8 char channel titles', () => {
         publish: () => {},
       });
       assert.equal(longUpdated?.title, '检查一下登录流程');
+    } finally {
+      store.close();
+    }
+  });
+
+  it('disambiguates repeated placeholder titles, recognizes numbered/workspace placeholders, and supports immediate + image-only auto-title', () => {
+    assert.equal(isAutoTitlePlaceholder('新对话 2'), true);
+    assert.equal(isAutoTitlePlaceholder('工作树对话 3'), true);
+    assert.equal(isAutoTitlePlaceholder('新对话 · circus', 'circus'), true);
+    assert.equal(isAutoTitlePlaceholder('新对话 · circus', 'other-ws'), false);
+    assert.equal(isAutoTitlePlaceholder('新对话 · 重命名', 'circus'), false);
+
+    assert.equal(resolveUniquePlaceholderTitle('新对话', []), '新对话');
+    assert.equal(resolveUniquePlaceholderTitle('新对话', ['新对话']), '新对话 2');
+    assert.equal(resolveUniquePlaceholderTitle('新对话', ['新对话', '新对话 2']), '新对话 3');
+    assert.equal(resolveUniquePlaceholderTitle('自定义标题', ['自定义标题']), '自定义标题');
+
+    // Image-only messages derive concise titles from filename or fallback to 图片对话.
+    assert.equal(
+      deriveChannelTitle('请查看附带的图片', [
+        {
+          id: 'att_1',
+          kind: 'image',
+          name: 'screenshot-2026.png',
+          mimeType: 'image/png',
+          sizeBytes: 1200,
+        },
+      ]),
+      '图片对话',
+    );
+    assert.equal(
+      deriveChannelTitle('请查看附带的图片', [
+        {
+          id: 'att_2',
+          kind: 'image',
+          name: '登录报错截图.png',
+          mimeType: 'image/png',
+          sizeBytes: 1200,
+        },
+      ]),
+      '登录报错截图',
+    );
+
+    const store = new SqliteStore({ dbPath: ':memory:' });
+    try {
+      const ws = store.repos.workspaces.create({ id: 'ws_circus', name: 'circus' });
+      const chLegacy = store.repos.channels.create({
+        id: 'ch_legacy',
+        workspaceId: ws.id,
+        type: 'planner',
+        title: '新对话 · circus',
+        createdAt: '2026-12-17T01:00:00.000Z',
+        updatedAt: '2026-12-17T01:00:00.000Z',
+      });
+      store.repos.messages.create({
+        channelId: chLegacy.id,
+        senderType: 'user',
+        senderAgentId: null,
+        content: '你好',
+        metadata: {},
+        createdAt: '2026-12-17T01:00:01.000Z',
+      });
+      store.repos.messages.create({
+        channelId: chLegacy.id,
+        senderType: 'user',
+        senderAgentId: null,
+        content: '请帮我排查支付回调超时的问题',
+        metadata: {},
+        createdAt: '2026-12-17T01:00:02.000Z',
+      });
+      const chEmpty1 = store.repos.channels.create({
+        id: 'ch_empty_1',
+        workspaceId: ws.id,
+        type: 'planner',
+        title: '新对话',
+        createdAt: '2026-12-17T01:01:00.000Z',
+        updatedAt: '2026-12-17T01:01:00.000Z',
+      });
+      const chEmpty2 = store.repos.channels.create({
+        id: 'ch_empty_2',
+        workspaceId: ws.id,
+        type: 'planner',
+        title: '新对话',
+        createdAt: '2026-12-17T01:02:00.000Z',
+        updatedAt: '2026-12-17T01:02:00.000Z',
+      });
+      const chEmpty3 = store.repos.channels.create({
+        id: 'ch_empty_3',
+        workspaceId: ws.id,
+        type: 'planner',
+        title: '新对话',
+        createdAt: '2026-12-17T01:03:00.000Z',
+        updatedAt: '2026-12-17T01:03:00.000Z',
+      });
+
+      const published: Channel[] = [];
+      const reconciled = reconcileWorkspacePlaceholderTitles({
+        channels: [chLegacy, chEmpty1, chEmpty2, chEmpty3],
+        workspaceName: ws.name,
+        channelsRepo: store.repos.channels,
+        messagesRepo: store.repos.messages,
+        now: () => '2026-12-17T02:00:00.000Z',
+        publish: (next) => published.push(next),
+      });
+
+      assert.deepEqual(
+        reconciled.map((c) => c.title),
+        ['排查支付回调超时', '新对话', '新对话 2', '新对话 3'],
+      );
+      assert.equal(published.length, 3);
     } finally {
       store.close();
     }
