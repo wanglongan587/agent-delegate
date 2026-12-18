@@ -36,6 +36,34 @@
   --sig-add-soft: rgba(21, 128, 61, 0.1);
   --sig-del: #b42318;
   --sig-del-soft: rgba(180, 35, 24, 0.08);
+
+  /* Semantic token completion: every derived token resolves to the v6 signal family */
+  --bg-overlay: #ffffff;
+  --accent: var(--sig-verify);
+  --accent-primary: var(--sig-verify);
+  --accent-hover: var(--sig-verify);
+  --accent-soft: var(--sig-verify-soft);
+  --accent-border: color-mix(in oklab, var(--sig-verify) 35%, transparent);
+  --link-file: var(--sig-verify);
+  --link-file-hover: var(--sig-verify);
+  --link-file-soft: var(--sig-verify-soft);
+  --semantic-warn-fg: var(--sig-attend);
+  --semantic-warn-bg: var(--sig-attend-soft);
+  --semantic-danger-fg: var(--sig-del);
+  --semantic-danger-bg: var(--sig-del-soft);
+  --semantic-success-fg: var(--sig-add);
+  --semantic-success-bg: var(--sig-add-soft);
+  --diff-add-bg: var(--sig-add-soft);
+  --diff-del-bg: var(--sig-del-soft);
+
+  /* Syntax tokens: prototype blue / green / muted only (no purple / yellow) */
+  --tok-kw: var(--sig-verify);
+  --tok-str: var(--sig-add);
+  --tok-cmt: var(--text-muted);
+  --tok-num: var(--text-secondary);
+  --tok-type: var(--text-secondary);
+  --tok-fn: var(--text-secondary);
+  --tok-attr: var(--text-secondary);
 }
 
 :root[data-theme='dark'] {
@@ -62,6 +90,34 @@
   --sig-add-soft: rgba(74, 222, 128, 0.14);
   --sig-del: #f87171;
   --sig-del-soft: rgba(248, 113, 113, 0.14);
+
+  /* Semantic token completion: every derived token resolves to the v6 signal family */
+  --bg-overlay: #1e2127;
+  --accent: var(--sig-verify);
+  --accent-primary: var(--sig-verify);
+  --accent-hover: var(--sig-verify);
+  --accent-soft: var(--sig-verify-soft);
+  --accent-border: color-mix(in oklab, var(--sig-verify) 35%, transparent);
+  --link-file: var(--sig-verify);
+  --link-file-hover: var(--sig-verify);
+  --link-file-soft: var(--sig-verify-soft);
+  --semantic-warn-fg: var(--sig-attend);
+  --semantic-warn-bg: var(--sig-attend-soft);
+  --semantic-danger-fg: var(--sig-del);
+  --semantic-danger-bg: var(--sig-del-soft);
+  --semantic-success-fg: var(--sig-add);
+  --semantic-success-bg: var(--sig-add-soft);
+  --diff-add-bg: var(--sig-add-soft);
+  --diff-del-bg: var(--sig-del-soft);
+
+  /* Syntax tokens: prototype blue / green / muted only (no purple / yellow) */
+  --tok-kw: var(--sig-verify);
+  --tok-str: var(--sig-add);
+  --tok-cmt: var(--text-muted);
+  --tok-num: var(--text-secondary);
+  --tok-type: var(--text-secondary);
+  --tok-fn: var(--text-secondary);
+  --tok-attr: var(--text-secondary);
 }
 
 /* Native <dialog> scroll containment */
@@ -346,7 +402,8 @@ dialog::backdrop {
   gap: 12px;
 }
 
-.thread-room-tag {
+.thread-room-tag,
+.thread-plan-tag {
   margin-left: auto;
   flex-shrink: 0;
   font-size: var(--fs-code);
@@ -367,9 +424,19 @@ dialog::backdrop {
 }
 
 .left-sidebar .thread-row:is(:hover, :focus-within, .is-actions-open) .thread-room-tag,
+.left-sidebar .thread-row:is(:hover, :focus-within, .is-actions-open) .thread-plan-tag,
 .left-sidebar .thread-row:is(:hover, :focus-within, .is-actions-open) .thread-wt-tag {
-  opacity: 0;
-  pointer-events: none;
+  display: none;
+}
+
+/* 悬停/聚焦/展开操作簇时为它预留宽度：标题靠自身的 ellipsis 截断，而不是被绝对定位的操作簇盖住。
+   操作簇 = 3×24px 按钮 + 2×2px 间距 + 6px 左内边距 + 4px 右偏移，减去 .thread-item 自身的 10px 右内边距。 */
+.left-sidebar .thread-row:is(:hover, :focus-within, .is-actions-open) .thread-item-left {
+  padding-right: 76px;
+}
+
+.left-sidebar .thread-row--pinned:is(:hover, :focus-within, .is-actions-open) .thread-item-left {
+  padding-right: 30px;
 }
 
 .left-sidebar .thread-row:hover .thread-row-actions,
@@ -443,6 +510,7 @@ dialog::backdrop {
   top: 8px;
   right: auto;
   bottom: auto;
+  z-index: 60;
   transform: translateX(-50%);
   max-width: calc(100vw - 32px);
   pointer-events: none;
@@ -455,7 +523,7 @@ dialog::backdrop {
   align-items: start;
   gap: 10px;
   pointer-events: auto;
-  border-radius: var(--r-md);
+  border-radius: var(--r-xl);
   box-shadow: var(--shadow-overlay);
   transition: opacity 160ms var(--ease-studio), transform 160ms var(--ease-studio);
 }

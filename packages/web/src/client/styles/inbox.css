@@ -6,9 +6,10 @@
    ========================================================================== */
 
 /* ── 在场标记三态（.mark / .mark--attend 已在 review.css 定义） ───────────── */
-.mark--run {
+/* 进行中 = 空心环（原型 styles.css:202）；用 .mark 提高优先级，压过 primitives.css 的实心点。 */
+.mark.mark--run {
   background: transparent;
-  box-shadow: inset 0 0 0 2px var(--text-primary);
+  box-shadow: inset 0 0 0 1.5px var(--text-primary);
   animation: presence-pulse 1.8s var(--ease-studio) infinite;
 }
 .mark--done {
@@ -32,7 +33,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mark--run {
+  .mark.mark--run {
     animation: none;
   }
 }

@@ -4,7 +4,6 @@
 @import './inbox.css';
 @import './room.css';
 @import './assets.css';
-@import './palette.css';
 
 /* ==========================================================================
    Agent-Delegate v4 — Codex-Calm Architectural Studio Layout
@@ -2488,41 +2487,14 @@ button.turn-thinking-header:hover {
 .diff-line--del { background: var(--diff-del-bg); }
 
 .diff-ln {
-  width: 42px;
-  min-width: 42px;
+  width: 34px;
+  min-width: 34px;
   padding: 0 6px;
   text-align: right;
   color: var(--text-muted);
   user-select: none;
   vertical-align: top;
   position: relative;
-}
-
-.diff-line-add-btn {
-  position: absolute;
-  right: 2px;
-  top: 2px;
-  width: 18px;
-  height: 18px;
-  border-radius: var(--r-xs);
-  background: var(--accent);
-  color: #FFFFFF;
-  font-family: var(--font-mono);
-  font-size: var(--fs-code);
-  line-height: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 120ms var(--ease-studio);
-}
-
-.diff-line:hover .diff-line-add-btn,
-.diff-split-cell:hover .diff-line-add-btn,
-.diff-line-add-btn:focus-visible {
-  opacity: 1;
-  pointer-events: auto;
 }
 
 .diff-sign {
@@ -2544,6 +2516,9 @@ button.turn-thinking-header:hover {
 .diff-split-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  /* No-wrap rows: size to the widest line so .diff-code-scroll scrolls horizontally */
+  width: max-content;
+  min-width: 100%;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: var(--fs-code);
@@ -2552,53 +2527,21 @@ button.turn-thinking-header:hover {
 
 .diff-split-cell {
   display: grid;
-  grid-template-columns: 38px minmax(0, 1fr);
+  grid-template-columns: 34px minmax(0, 1fr);
   overflow: hidden;
   min-width: 0;
   position: relative;
 }
 
 .diff-split-cell .diff-code {
-  white-space: pre-wrap;
-  word-break: break-word;
+  white-space: pre;
+  word-break: normal;
+  overflow-wrap: normal;
   padding: 1px 6px 1px 2px;
 }
 
 .diff-split-cell--left {
   border-right: 1px solid var(--border-hairline);
-}
-
-.diff-inline-comment {
-  position: sticky;
-  left: 0;
-  width: 100cqi;
-  max-width: 100cqi;
-  box-sizing: border-box;
-  padding: 10px 12px;
-  background: var(--bg-sidebar);
-  border-top: 1px solid var(--accent-border);
-  border-bottom: 1px solid var(--accent-border);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.diff-inline-comment .flex-between {
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.diff-inline-comment input {
-  width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-  height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-xs);
-  background: var(--bg-canvas);
-  font-size: var(--fs-ui);
-  color: var(--text-primary);
 }
 
 /* ==========================================================================
@@ -3346,10 +3289,6 @@ button.turn-thinking-header:hover {
     width: 100% !important;
     min-width: 0;
     max-width: none;
-  }
-
-  .diff-inline-comment {
-    max-width: calc(100vw - 24px);
   }
 
   .app-shell[data-split-pane='stream'] #diff-pane,

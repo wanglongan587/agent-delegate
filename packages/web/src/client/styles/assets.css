@@ -98,6 +98,16 @@
   color: var(--text-primary);
 }
 
+/* 空文档：只留一行静音文字，不画带边框/底色的盒子（避免「卡里套框」×12）。 */
+.assets-doc__empty {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: var(--fs-code);
+  color: var(--text-muted);
+}
+
 .assets-doc__meta {
   display: flex;
   flex-wrap: wrap;

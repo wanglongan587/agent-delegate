@@ -24,7 +24,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { type FormEvent, type ReactElement, useEffect, useMemo, useState } from 'react';
+import { type FormEvent, type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import {
   isNarrowViewportNow,
   restoreFocusToVisibleTarget,
@@ -36,6 +36,7 @@ import { useInboxStore } from '../../stores/inbox-store.js';
 import { resolveDefaultPlannerConfig } from '../../stores/channel-actions.js';
 import { usePaletteStore } from '../../stores/palette-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
+import { useRoomCardsStore } from '../../stores/room-store.js';
 import { rememberNavigationOrigin, switchSurface } from '../../stores/ui-actions.js';
 import { formatModShortcut } from '../../lib/platform.js';
 import { getAgentAvailability } from '../../lib/engine-availability.js';
@@ -44,6 +45,20 @@ import { PresenceMark } from '../ui/PresenceMark.js';
 
 export interface LeftSidebarProps {
   readonly className?: string;
+}
+
+/**
+ * 工作区频道排序：最近更新/新建的排前面（置顶区独立，不参与）。
+ * 刚转交出来的规划频道因此落在可见区顶部，而不是被追加到列表末尾掉出视口。
+ * 时间戳相同或不可解析时返回 0，依赖 Array.prototype.sort 的稳定性保留原有顺序。
+ */
+function byRecency(a: Channel, b: Channel): number {
+  const at = Date.parse(a.updatedAt);
+  const bt = Date.parse(b.updatedAt);
+  if (Number.isNaN(at) || Number.isNaN(bt) || at === bt) {
+    return 0;
+  }
+  return bt - at;
 }
 
 function subtaskDotClass(status: string): string {
@@ -128,6 +143,30 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
 
   const inboxModel = useInboxStore((s) => s.model);
   const inboxBrief = useInboxStore((s) => s.brief);
+
+  // 转交出来的规划频道：需求卡的 targetPlannerChannelId 指向它（room-store 在转交成功时写入）。
+  const roomCardsByChannelId = useRoomCardsStore((s) => s.cardsByChannelId);
+  const planningChannelIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const [channelId, cards] of Object.entries(roomCardsByChannelId)) {
+      if (cards.some((card) => card.targetPlannerChannelId === channelId)) {
+        ids.add(channelId);
+      }
+    }
+    return ids;
+  }, [roomCardsByChannelId]);
+
+  const sidebarRef = useRef<HTMLElement | null>(null);
+
+  // 选中频道变化（含刚新建/刚转交出来的频道）时把活动行滚进视口，
+  // 否则列表底部的行会静默地停在折叠线以下。happy-dom / SSR 里 scrollIntoView 可能不存在。
+  useEffect(() => {
+    const row = sidebarRef.current?.querySelector<HTMLElement>('.thread-row.is-active') ?? null;
+    if (row === null || typeof row.scrollIntoView !== 'function') {
+      return;
+    }
+    row.scrollIntoView({ block: 'nearest' });
+  }, [selectedChannelId, activeView]);
 
   const [collapsedWsIds, setCollapsedWsIds] = useState<ReadonlySet<string>>(() => new Set());
   const [renamingChannelId, setRenamingChannelId] = useState<string | null>(null);
@@ -589,6 +628,8 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                 <span className="thread-title">{ch.title}</span>
                 {ch.type === 'group' ? (
                   <span className="thread-room-tag">圆桌</span>
+                ) : planningChannelIds.has(ch.id) ? (
+                  <span className="thread-plan-tag">规划</span>
                 ) : isWorktreeThread ? (
                   <GitBranch
                     size={13}
@@ -697,6 +738,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
   return (
     <aside
       id="left-sidebar"
+      ref={sidebarRef}
       className={sidebarClasses}
       aria-label="主导航与工作空间列表"
       aria-hidden={isSidebarHidden || undefined}
@@ -913,7 +955,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
           </div>
         ) : (
           workspaces.map((ws) => {
-            const wsChannels = channelsByWorkspace[ws.id] ?? [];
+            const wsChannels = [...(channelsByWorkspace[ws.id] ?? [])].sort(byRecency);
             const isExpanded = !collapsedWsIds.has(ws.id);
             const menuOpen = openMenuWsId === ws.id;
 

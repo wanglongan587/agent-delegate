@@ -21,6 +21,7 @@ const normalizedExtraArgs = extraArgs.map((arg) =>
 );
 
 const nodeArgs = [
+  '--expose-gc',
   '--disable-warning=ExperimentalWarning',
   '--test',
   ...(!hasConcurrencyFlag && !normalizedExtraArgs.some((a) => a.startsWith('--test-concurrency='))

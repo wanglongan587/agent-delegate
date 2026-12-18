@@ -185,6 +185,8 @@ export interface RunningRow {
   readonly elapsedMs: number;
   readonly stalled: boolean;
   readonly idleMinutes: number;
+  /** 同一 run / 频道有待裁决权限：这条命令还在等你放行，尚未开始执行。 */
+  readonly awaitingPermission?: boolean;
 }
 
 export interface InboxModel {
@@ -438,6 +440,176 @@ export function deriveBlockedReason(
   return '目标路径不在本子任务的允许路径内';
 }
 
+/** 命令里的网络写入落点（只认能验证的命令形状；读不出来就不下结论）。 */
+function networkWriteScope(command: string): string | null {
+  if (/(^|[\s;&|(])git\s+push\b/.test(command)) {
+    return '远程仓库';
+  }
+  if (/(^|[\s;&|(])(npm|pnpm|yarn)\s+publish\b/.test(command)) {
+    return '包注册表';
+  }
+  return null;
+}
+
+/** `git push` 的目标分支；只有一个参数时它其实是远程名，读不出分支就返回 null（不猜）。 */
+function gitPushBranch(command: string): string | null {
+  const match = /(?:^|[\s;&|(])git\s+push\b([^;&|]*)/.exec(command);
+  if (match === null) {
+    return null;
+  }
+  const args = (match[1] ?? '')
+    .trim()
+    .split(/\s+/)
+    .filter((arg) => arg.length > 0 && !arg.startsWith('-'));
+  if (args.length < 2) {
+    return null;
+  }
+  const refspec = args[1]!;
+  const target = refspec.includes(':') ? refspec.slice(refspec.indexOf(':') + 1) : refspec;
+  const clean = target.replace(/^refs\/heads\//, '').trim();
+  return clean.length > 0 ? clean : null;
+}
+
+function isDestructiveDelete(command: string): boolean {
+  return (
+    /(^|[\s;&|(])(sudo\s+)?rm\s+\S/.test(command) ||
+    /\bRemove-Item\b/i.test(command) ||
+    /(^|[\s;&|(])del\s+\/[a-z]/i.test(command)
+  );
+}
+
+/** 命令里能判定为「工作区外」的绝对路径；没有仓库根就无法判断，一律不列（不编造）。 */
+function outsideWorkspaceTokens(command: string, repoPath: string | null): readonly string[] {
+  if (repoPath === null || repoPath.trim().length === 0) {
+    return [];
+  }
+  const root = repoPath.replace(/\\/g, '/').replace(/\/+$/, '');
+  const found: string[] = [];
+  for (const raw of command.split(/\s+/)) {
+    const token = raw.replace(/^['"]|['"]$/g, '');
+    if (!/^(\/|[A-Za-z]:[\\/])/.test(token)) {
+      continue;
+    }
+    const normalized = token.replace(/\\/g, '/');
+    if (normalized === root || normalized.startsWith(`${root}/`)) {
+      continue;
+    }
+    if (!found.includes(token)) {
+      found.push(token);
+    }
+  }
+  return found;
+}
+
+/**
+ * 「影响范围」只说范围事实（目标路径 / 网络写入 / 工作区外），绝不重复命令本身——
+ * 命令已经在卡片的命令块里出现过一次。
+ */
+export function derivePermissionImpact(args: {
+  readonly targetPaths: readonly string[];
+  readonly command: string | null;
+  readonly repoPath: string | null;
+}): string {
+  const parts: string[] = [];
+  if (args.targetPaths.length > 0) {
+    parts.push(`目标路径：${args.targetPaths.join('、')}`);
+  }
+  const command = args.command ?? '';
+  const networkScope = networkWriteScope(command);
+  if (networkScope !== null) {
+    parts.push(`网络写入：${networkScope}`);
+  }
+  const outside = outsideWorkspaceTokens(command, args.repoPath);
+  if (outside.length > 0) {
+    parts.push(`工作区外：${outside.join('、')}`);
+  }
+  return parts.length > 0 ? parts.join('；') : '未提供可核对的影响范围';
+}
+
+/**
+ * `blockedReason` 不可计算时的兜底「拦截原因」：只按能验证的类别给原因，
+ * 不编造具体路径；什么都不确定时只说「越出当前子任务的允许范围」。
+ */
+export function deriveBlockedReasonFallback(args: {
+  readonly command: string | null;
+  readonly repoPath: string | null;
+}): string {
+  const command = args.command ?? '';
+  const networkScope = networkWriteScope(command);
+  if (networkScope === '远程仓库') {
+    return '推送需要网络写入权限';
+  }
+  if (networkScope === '包注册表') {
+    return '发布需要网络写入权限';
+  }
+  if (outsideWorkspaceTokens(command, args.repoPath).length > 0) {
+    return '该命令会改动工作区外的路径';
+  }
+  return '该操作越出当前子任务的允许范围';
+}
+
+/** 允许这条命令的后果（方案 A：命令 + 范围 + 后果）；只按能验证的命令形状派生。 */
+export function derivePermissionConsequence(args: { readonly command: string | null }): string {
+  const command = args.command ?? '';
+  if (/(?:^|[\s;&|(])git\s+push\b/.test(command)) {
+    const branch = gitPushBranch(command);
+    return branch !== null
+      ? `将更新远程 ${branch}，推送后无法撤回。`
+      : '将更新远程仓库，推送后无法撤回。';
+  }
+  if (networkWriteScope(command) !== null) {
+    return '将发布到包注册表，发布后无法撤回。';
+  }
+  if (isDestructiveDelete(command)) {
+    return '删除后无法恢复。';
+  }
+  return '执行后无法自动撤销。';
+}
+
+/** 请求描述是否只是把命令原样重复了一遍（如 `Execute Bash: <command>`）。 */
+const RAW_TOOL_PREFIX = /^(?:execute\s+)?[A-Za-z][A-Za-z0-9 ._-]{0,23}:\s*/i;
+
+export function permissionWhatRepeatsCommand(what: string, command: string | null): boolean {
+  if (command === null) {
+    return false;
+  }
+  const cleanCommand = command.trim();
+  const cleanWhat = what.trim();
+  if (cleanCommand.length === 0 || cleanWhat.length === 0) {
+    return false;
+  }
+  if (cleanWhat === cleanCommand) {
+    return true;
+  }
+  return cleanWhat.replace(RAW_TOOL_PREFIX, '').trim() === cleanCommand;
+}
+
+/** 把命令读成一句人话（只覆盖能验证形状的命令；读不出来返回 null，交给调用方兜底）。 */
+export function describePermissionCommand(command: string | null): string | null {
+  if (command === null) {
+    return null;
+  }
+  const clean = command.trim();
+  if (clean.length === 0) {
+    return null;
+  }
+  if (/(?:^|[\s;&|(])git\s+push\b/.test(clean)) {
+    const branch = gitPushBranch(clean);
+    const verb = /(--force\b|(?:^|\s)-f(?:\s|$))/.test(clean) ? '强制推送' : '推送';
+    return branch !== null ? `${verb}到 ${branch} 分支` : `${verb}到远程仓库`;
+  }
+  if (networkWriteScope(clean) !== null) {
+    return '发布到包注册表';
+  }
+  if (isDestructiveDelete(clean)) {
+    const target = clean
+      .split(/\s+/)
+      .find((token) => token.length > 0 && !token.startsWith('-') && !/^(sudo|rm|remove-item|del)$/i.test(token));
+    return target !== undefined ? `删除 ${target}` : '删除文件';
+  }
+  return null;
+}
+
 function agentLabelOfSubtask(
   subtask: Subtask,
   rosterById: ReadonlyMap<string, RosterAgent>,
@@ -507,12 +679,11 @@ export function deriveInbox(input: InboxModelInput): InboxModel {
     const repoPath =
       workspaceIdForPath !== null ? (input.repoPathByWorkspaceId?.[workspaceIdForPath] ?? null) : null;
     const blockedReason = deriveBlockedReason(targetPaths, allowPaths, repoPath);
-    const impact =
-      targetPaths.length > 0
-        ? `目标路径：${targetPaths.join('、')}`
-        : perm.command !== null && perm.command !== undefined && perm.command.length > 0
-          ? `命令：${perm.command}`
-          : '影响范围未提供';
+    const impact = derivePermissionImpact({
+      targetPaths,
+      command: perm.command ?? null,
+      repoPath,
+    });
     const linkedAgent =
       perm.agentId !== null && perm.agentId !== undefined ? rosterById.get(perm.agentId) : undefined;
     cards.push({
@@ -632,6 +803,7 @@ export function deriveInbox(input: InboxModelInput): InboxModel {
   }
 
   // ── 无进展卡 + 「正在跑」单行条（同一份活跃 run 事实） ────────────────
+  const pendingPermissions = input.permissions.filter((p) => p.status === 'pending');
   const running: RunningRow[] = [];
   for (const fact of input.activeRuns) {
     if (isTerminalRunStatus(fact.status)) {
@@ -650,11 +822,28 @@ export function deriveInbox(input: InboxModelInput): InboxModel {
     const stalled = isStalled(fact, input.now);
     const idleMinutes = fact.lastOutputAt !== null ? idleMinutesOf(fact.lastOutputAt, input.now) : 0;
     const verbPrefix = toolCategoryVerb(fact.lastToolCategory);
-    const verb = stalled
-      ? `已 ${idleMinutes} 分钟没有输出`
-      : verbPrefix !== null
-        ? `正在${verbPrefix}${fact.lastToolTarget !== null && fact.lastToolTarget.length > 0 ? ` ${fact.lastToolTarget}` : ''}`
-        : '正在启动回合';
+    // 同一 run / 同一频道已有待裁决权限时，这条命令还没开始跑：不得说「正在执行」。
+    const awaitingPermission =
+      pendingPermissions.find((p) => p.runId === fact.runId) ??
+      (fact.channelId !== null
+        ? pendingPermissions.find((p) => (p.channelId ?? null) === fact.channelId)
+        : undefined);
+    const awaitingLabel =
+      awaitingPermission === undefined
+        ? null
+        : awaitingPermission.command !== undefined &&
+            awaitingPermission.command !== null &&
+            awaitingPermission.command.trim().length > 0
+          ? awaitingPermission.command
+          : awaitingPermission.toolName;
+    const verb =
+      awaitingLabel !== null
+        ? `等待授权：${awaitingLabel}`
+        : stalled
+          ? `已 ${idleMinutes} 分钟没有输出`
+          : verbPrefix !== null
+            ? `正在${verbPrefix}${fact.lastToolTarget !== null && fact.lastToolTarget.length > 0 ? ` ${fact.lastToolTarget}` : ''}`
+            : '正在启动回合';
 
     running.push({
       id: `run:${fact.runId}`,
@@ -669,6 +858,7 @@ export function deriveInbox(input: InboxModelInput): InboxModel {
       elapsedMs: Math.max(0, toEpoch(input.now) - toEpoch(fact.startedAt)),
       stalled,
       idleMinutes,
+      awaitingPermission: awaitingPermission !== undefined,
     });
 
     if (stalled && fact.lastOutputAt !== null) {

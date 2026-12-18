@@ -4,21 +4,29 @@
    bottom running agents strip, native <dialog>, and @starting-style motion.
    ========================================================================== */
 
+/* 局部颜色：镜像已确认的原型取值（prototype presence.css:91-95），不进入全局 token 体系。 */
+.inbox-desk-shell {
+  --desk-guard-art: #c1863d;
+  --desk-terminal-bg: #222731;
+  --desk-terminal-fg: #f5f7fa;
+  --desk-terminal-icon: #ffbf67;
+}
+
 /* Right Decision Detail Card */
 .desk-decision {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  min-height: 410px;
+  min-height: 436px;
   padding: 0;
   gap: 0;
-  border-radius: var(--r-lg);
+  border-radius: var(--r-2xl);
   background: var(--bg-surface);
   border: 1px solid var(--border-hairline);
   box-shadow: var(--v6-paper-shadow);
   overflow: hidden;
   overflow-wrap: anywhere;
-  --desk-pad: clamp(22px, 3cqw, 36px);
+  --desk-pad: clamp(21px, 3cqw, 38px);
 }
 
 .desk-decision-top {
@@ -26,7 +34,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 14px;
-  padding: var(--desk-pad) var(--desk-pad) 20px;
+  padding: var(--desk-pad) var(--desk-pad) 22px;
 }
 
 .desk-decision-title {
@@ -49,13 +57,14 @@
 }
 
 .desk-decision h2 {
-  margin: 14px 0 10px;
+  margin: 16px 0 12px;
   font-family: var(--font-display);
-  font-size: clamp(20px, 2.1cqw, 25px);
-  font-weight: 680;
-  line-height: 1.38;
-  letter-spacing: -0.025em;
+  font-size: clamp(21px, 2.22cqw, 27px);
+  font-weight: 650;
+  line-height: 1.4;
+  letter-spacing: -0.03em;
   color: var(--text-primary);
+  text-wrap: balance;
 }
 
 .desk-origin {
@@ -82,8 +91,8 @@
 .desk-mono-badge {
   display: inline-grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 25px;
+  height: 25px;
   border-radius: var(--r-xs);
   background: var(--bg-sidebar);
   color: var(--text-secondary);
@@ -93,11 +102,10 @@
 }
 
 .inbox-card .desk-guard-art {
-  width: 30%;
-  max-width: 196px;
+  width: 32%;
+  max-width: 212px;
   flex: none;
-  color: var(--sig-attend-ink);
-  opacity: 0.9;
+  color: var(--desk-guard-art);
 }
 
 .desk-decision-body {
@@ -117,28 +125,27 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 52px;
-  padding: 8px 12px 8px 16px;
+  min-height: 54px;
+  padding: 0 12px 0 18px;
   border-radius: var(--r-md);
   border: 1px solid var(--border-hairline);
-  background: #1E222B;
-  color: #F4F6FA;
+  background: var(--desk-terminal-bg);
+  color: var(--desk-terminal-fg);
   margin-bottom: 20px;
 }
 
 :root[data-theme='dark'] .desk-shell {
-  background: #0E1015;
   border-color: var(--border-subtle-emphasis);
 }
 
 .desk-shell-icon {
-  color: #F0B45A;
+  color: var(--desk-terminal-icon);
   flex-shrink: 0;
 }
 
 .desk-shell code {
   font-size: var(--fs-body);
-  color: #F4F6FA;
+  color: var(--desk-terminal-fg);
   overflow-x: auto;
   white-space: pre-wrap;
   word-break: break-all;
@@ -162,10 +169,10 @@
 }
 
 .desk-risks {
-  margin: 0 0 16px;
+  margin: 24px 0 16px;
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
-  gap: 12px 20px;
+  gap: 14px 22px;
 }
 
 .desk-risks dt {
@@ -255,6 +262,10 @@
   color: var(--sig-add);
 }
 
+.desk-outcome-bar--rejected svg {
+  color: var(--sig-del);
+}
+
 .desk-changes-box {
   display: grid;
   gap: 4px;
@@ -267,7 +278,7 @@
 }
 
 .desk-decision-foot {
-  padding: 16px var(--desk-pad);
+  padding: 19px var(--desk-pad);
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -277,8 +288,8 @@
 }
 
 .desk-decision-foot .btn {
-  height: 36px;
-  padding: 0 16px;
+  height: 38px;
+  padding: 0 17px;
   border-radius: var(--r-sm);
 }
 
@@ -295,9 +306,9 @@
 
 /* Bottom Running Activity Strip */
 .desk-activity {
-  margin-top: 24px;
-  padding: 0 20px;
-  border-radius: var(--r-lg);
+  margin-top: 26px;
+  padding: 0 22px;
+  border-radius: var(--r-xl);
   background: var(--bg-surface);
   border: 1px solid var(--border-hairline);
   box-shadow: var(--v6-paper-shadow);
@@ -305,7 +316,7 @@
 
 .desk-activity-head {
   width: 100%;
-  height: 50px;
+  height: 52px;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -330,13 +341,13 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 11px;
-  min-height: 52px;
+  min-height: 54px;
   padding: 8px 0;
   border-top: 1px solid var(--border-hairline);
 }
 
 .desk-active-agent {
-  min-width: 112px;
+  min-width: 122px;
   font-size: var(--fs-ui);
   font-weight: 600;
   color: var(--text-primary);
@@ -350,6 +361,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 等你授权的命令还没开始跑：弱化处理，不写成「正在执行」。 */
+.desk-active-row[data-awaiting='true'] .desk-active-work {
+  color: var(--text-muted);
 }
 
 .desk-active-source {
@@ -397,10 +413,10 @@
 
 /* Native Confirmation <dialog> */
 .desk-confirm-dialog {
-  width: min(420px, 92vw);
-  padding: 24px;
+  width: min(410px, 92vw);
+  padding: 26px;
   border: 1px solid var(--border-subtle-emphasis);
-  border-radius: var(--r-lg);
+  border-radius: var(--r-2xl);
   background: var(--bg-surface);
   color: var(--text-primary);
   box-shadow: var(--shadow-overlay);
@@ -418,9 +434,9 @@
 }
 
 .desk-confirm-desc {
-  margin: 12px 0 22px;
+  margin: 14px 0 24px;
   font-size: var(--fs-ui);
-  line-height: 1.72;
+  line-height: 1.8;
   color: var(--text-secondary);
 }
 
@@ -463,6 +479,16 @@
   .desk-decision-foot {
     padding: 12px 16px;
     gap: 8px;
+  }
+  .desk-decision-foot .btn {
+    height: 44px;
+    padding: 0 10px;
+  }
+  .desk-decision-foot .desk-minor {
+    min-height: 44px;
+  }
+  .desk-origin .desk-sep {
+    display: none;
   }
   .desk-activity {
     padding: 0 14px;

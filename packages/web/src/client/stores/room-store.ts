@@ -19,6 +19,8 @@ export interface RoomCardsActions {
   createCard(channelId: string): Promise<RequirementCard | null>;
   handoffCard(cardId: string): Promise<{ card: RequirementCard; channel: Channel } | null>;
   clearChannel(channelId: string): void;
+  /** Test/teardown helper: drop every cached card so modules never leak state across tests. */
+  reset(): void;
 }
 
 export type RoomCardsStore = RoomCardsState & RoomCardsActions;
@@ -133,6 +135,16 @@ export const useRoomCardsStore = create<RoomCardsStore>((set, get) => ({
       const nextCards = { ...state.cardsByChannelId };
       delete nextCards[channelId];
       return { cardsByChannelId: nextCards };
+    });
+  },
+
+  reset() {
+    set({
+      cardsByChannelId: {},
+      loadingByChannelId: {},
+      errorByChannelId: {},
+      creatingByChannelId: {},
+      handingOffCardId: null,
     });
   },
 }));

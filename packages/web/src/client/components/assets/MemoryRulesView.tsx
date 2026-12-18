@@ -276,8 +276,11 @@ export function MemoryRulesView(): ReactElement {
                   onChange={(e) => setDraft(e.target.value)}
                   rows={10}
                 />
+              ) : entry.content.trim().length > 0 ? (
+                <pre className="assets-doc__body">{entry.content}</pre>
               ) : (
-                <pre className="assets-doc__body">{entry.content.trim().length > 0 ? entry.content : '（空）'}</pre>
+                /* 空文档不画带边框的 <pre> 盒子（否则整页都是「卡里套框」）：只留一行静音文字。 */
+                <p className="assets-doc__empty">（空）</p>
               )}
 
               <div className="assets-doc__meta">

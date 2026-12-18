@@ -661,6 +661,14 @@ export function RosterView(): ReactElement {
                     avail !== null && !avail.usable
                       ? `引擎异常：${engineAvailabilityLabel(avail.reason)}`
                       : null;
+                  const skillCount = (agent.skillIds ?? []).length;
+                  // 列表里不截断：引擎 · 模型 · 推理强度 · 技能数整行可读，完整串同时挂 title。
+                  const metaText = [
+                    adapterDisplayName(agent.adapterId),
+                    agent.model ?? '引擎默认',
+                    ...(agent.reasoningEffort ? [agent.reasoningEffort] : []),
+                    ...(skillCount > 0 ? [`${skillCount} 项技能`] : []),
+                  ].join(' · ');
                   return (
                     <button
                       key={agent.id}
@@ -679,12 +687,8 @@ export function RosterView(): ReactElement {
                             <strong className="roster-role-row__name truncate">{agent.displayName}</strong>
                             {!agent.enabled ? <Badge variant="warning">已禁用</Badge> : null}
                           </div>
-                          <div className="roster-role-row__meta mono truncate">
-                            {adapterDisplayName(agent.adapterId)}
-                            {' · '}
-                            {agent.model ?? '引擎默认'}
-                            {agent.reasoningEffort ? ` · ${agent.reasoningEffort}` : ''}
-                            {(agent.skillIds ?? []).length > 0 ? ` · ${(agent.skillIds ?? []).length} 项技能` : ''}
+                          <div className="roster-role-row__meta mono" title={metaText}>
+                            {metaText}
                           </div>
                         </div>
                       </div>

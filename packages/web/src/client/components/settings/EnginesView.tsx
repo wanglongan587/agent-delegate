@@ -316,11 +316,20 @@ export function EnginesView(): ReactElement {
 
                       {capabilities !== null ? (
                         <div className="engine-consequence-list v6-cap-chips" id={`engine-chips-${engine.adapterId}`}>
-                          <span className="chip engine-consequence-item" data-chip="can-suspend">
-                            {chips!.canSuspend}
+                          {/* 卡面只放短 chip：完整诚实句子在 title 与下方「详情」里，避免四条卡面各重复一遍长句。 */}
+                          <span
+                            className="chip engine-consequence-item"
+                            data-chip="can-suspend"
+                            title={chips!.canSuspend}
+                          >
+                            {capabilities.interactiveApproval ? '能挂起等你裁决' : '不能挂起'}
                           </span>
-                          <span className="chip engine-consequence-item" data-chip="on-escape">
-                            {chips!.onEscape}
+                          <span
+                            className="chip engine-consequence-item"
+                            data-chip="on-escape"
+                            title={chips!.onEscape}
+                          >
+                            越界不事前拦 · 回合后校验
                           </span>
                         </div>
                       ) : (
@@ -378,6 +387,11 @@ export function EnginesView(): ReactElement {
                           <dd className="mono">{engine.probedAt}</dd>
                           {capabilities !== null ? (
                             <>
+                              <dt>后果</dt>
+                              <dd>
+                                <div>{chips!.canSuspend}</div>
+                                <div>{chips!.onEscape}</div>
+                              </dd>
                               <dt>备注</dt>
                               <dd>
                                 {engineConsequenceDetailLines(capabilities).map((line) => (

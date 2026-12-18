@@ -27,7 +27,7 @@ import {
   PanelRight,
   RotateCcw,
   ShieldAlert,
-  Terminal,
+  SquareTerminal,
   Timer,
   Users,
   WifiOff,
@@ -2072,7 +2072,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
               title="系统日志（内部事件，不进对话流）"
               onClick={toggleSystemLogDock}
             >
-              <Terminal size={15} strokeWidth={1.6} aria-hidden="true" />
+              <SquareTerminal size={14} strokeWidth={1.6} aria-hidden="true" />
             </button>
           )}
           {activeChannel.type !== 'group' && changedFileCount > 0 ? (
@@ -2665,6 +2665,26 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                 }
               }
 
+              // P1：实时回合与已落定回合共用同一条 byline，身份不随落定跳变。
+              const liveBylineName = activeRole?.displayName ?? '智能体';
+              const liveBylineMono = (
+                activeRole?.monogram ?? liveBylineName.slice(0, 2)
+              ).toUpperCase();
+
+              const liveSpine = (
+                <LiveTurnExecutionSpine
+                  stream={stream}
+                  thinkingText={
+                    internalStreamThinkingRunIds.has(stream.runId)
+                      ? null
+                      : stream.thinking.length > 0
+                        ? stream.thinking
+                        : null
+                  }
+                  onOpenSystemLog={toggleSystemLogDock}
+                />
+              );
+
               return (
                 <Fragment key={stream.runId}>
                   {segments.map((seg, segIdx) => {
@@ -2688,28 +2708,29 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                           {isFirst ? (
                             <>
                               {isGroupChannel ? (
-                                <div className="turn-header turn-header--group">
-                                  <span className="turn-author">
-                                    <span className={`status-dot ${dotClass}`} />
-                                    <span>{phaseLabel}</span>
-                                    {stream.adapterId ? (
-                                      <span className="turn-meta mono">{stream.adapterId}</span>
-                                    ) : null}
-                                  </span>
+                                <>
+                                  <div className="turn-header turn-header--group">
+                                    <span className="turn-author">
+                                      <span className={`status-dot ${dotClass}`} />
+                                      <span>{phaseLabel}</span>
+                                      {stream.adapterId ? (
+                                        <span className="turn-meta mono">{stream.adapterId}</span>
+                                      ) : null}
+                                    </span>
+                                  </div>
+                                  {liveSpine}
+                                </>
+                              ) : (
+                                <div className="v6-agent-turn-head">
+                                  <div className="v6-agent-byline">
+                                    <span className="desk-mono-badge v6-byline-mono" aria-hidden="true">
+                                      {liveBylineMono}
+                                    </span>
+                                    <strong className="v6-byline-name">{liveBylineName}</strong>
+                                  </div>
+                                  {liveSpine}
                                 </div>
-                              ) : null}
-
-                              <LiveTurnExecutionSpine
-                                stream={stream}
-                                thinkingText={
-                                  internalStreamThinkingRunIds.has(stream.runId)
-                                    ? null
-                                    : stream.thinking.length > 0
-                                      ? stream.thinking
-                                      : null
-                                }
-                                onOpenSystemLog={toggleSystemLogDock}
-                              />
+                              )}
 
                               {showSettleWarning ? (
                                 <div className="stream-settle-warning" role="alert">
@@ -3161,10 +3182,9 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
       {/* 07 §8.2 #18：输入框上沿的细条提示（放在 center-pane 的布局流里，紧贴输入框上沿） */}
       {showScrollBottom ? (
         <div id="composer-new-messages" className="composer-hint-bar" role="status">
-          <span>下方还有内容</span>
           <button type="button" className="composer-hint-btn" onClick={scrollToBottom}>
             <ArrowDown size={13} strokeWidth={1.5} aria-hidden="true" />
-            <span>回到底部</span>
+            <span>回到最新</span>
           </button>
         </div>
       ) : null}

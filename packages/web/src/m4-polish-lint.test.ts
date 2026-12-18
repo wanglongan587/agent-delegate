@@ -38,7 +38,19 @@ function walkFiles(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-const ALLOWED_RADIUS_TOKENS = ['--r-2xs', '--r-xs', '--r-sm', '--r-md', '--r-lg'];
+// 圆角阶梯：前 5 档是 v4 起的同心阶梯；后 4 档是 Presence v6 原型确认的大圆角（卡片 14/16、
+// 输入框 18、对话框/命令面板 20），仍然只允许 token，裸 px 一律禁止。
+const ALLOWED_RADIUS_TOKENS = [
+  '--r-2xs',
+  '--r-xs',
+  '--r-sm',
+  '--r-md',
+  '--r-lg',
+  '--r-xl',
+  '--r-2xl',
+  '--r-3xl',
+  '--r-4xl',
+];
 const ALLOWED_TRANSITION_PROPS = new Set([
   'opacity',
   'transform',
@@ -52,7 +64,7 @@ const ALLOWED_TRANSITION_PROPS = new Set([
 const ALLOWED_KEYFRAMES = new Set(['presence-pulse', 'dot-pulse']);
 
 describe('M4 打磨 · 静态纪律 lint', () => {
-  it('圆角：严格同心圆角阶梯（--r-2xs 4 / --r-xs 6 / --r-sm 8 / --r-md 10 / --r-lg 12），裸 px 一律不允许', () => {
+  it('圆角：严格同心圆角阶梯（--r-2xs 4 / --r-xs 6 / --r-sm 8 / --r-md 10 / --r-lg 12 + v6 大圆角 --r-xl 14 / --r-2xl 16 / --r-3xl 18 / --r-4xl 20），裸 px 一律不允许', () => {
     const tokens = readCssFiles().find((f) => f.name === 'tokens.css');
     assert.ok(tokens !== undefined, 'tokens.css 必须存在');
     for (const [name, value] of [
@@ -61,6 +73,10 @@ describe('M4 打磨 · 静态纪律 lint', () => {
       ['--r-sm', '8px'],
       ['--r-md', '10px'],
       ['--r-lg', '12px'],
+      ['--r-xl', '14px'],
+      ['--r-2xl', '16px'],
+      ['--r-3xl', '18px'],
+      ['--r-4xl', '20px'],
     ] as const) {
       assert.match(tokens.text, new RegExp(`${name}:\\s*${value}\\s*;`), `${name} 必须是 ${value}`);
     }
@@ -87,7 +103,7 @@ describe('M4 打磨 · 静态纪律 lint', () => {
         }
       }
     }
-    assert.deepEqual(offenders, [], `圆角必须只用 4 个 token：${offenders.join(' | ')}`);
+    assert.deepEqual(offenders, [], `圆角必须只用 token：${offenders.join(' | ')}`);
   });
 
   it('字阶：CSS 与内联样式都不得出现 <13px', () => {

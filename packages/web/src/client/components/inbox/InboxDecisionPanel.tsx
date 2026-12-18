@@ -11,12 +11,16 @@ import {
   RefreshCw,
   ShieldAlert,
   Terminal,
+  X,
 } from 'lucide-react';
 import type { ReactElement } from 'react';
 import { formatRelativeTime } from '../../lib/format-time.js';
 import {
+  deriveBlockedReasonFallback,
+  derivePermissionConsequence,
   derivePermissionPathCheck,
   formatTrustModeLabel,
+  permissionWhatRepeatsCommand,
   type ConflictInboxCard,
   type DeliveryInboxCard,
   type EscapeInboxCard,
@@ -117,6 +121,14 @@ export function InboxDecisionPanel({
       perm.allowPaths,
       linkedWs?.repoPath ?? null,
     );
+    const repoPath = linkedWs?.repoPath ?? null;
+    const blockedReason =
+      perm.blockedReason ??
+      deriveBlockedReasonFallback({ command: perm.command, repoPath });
+    const consequence = derivePermissionConsequence({ command: perm.command });
+    // 请求描述只是把命令重说一遍时不重复上屏（命令已在命令块里）。
+    const showRequestWhat =
+      perm.command === null || !permissionWhatRepeatsCommand(perm.what, perm.command);
 
     return {
       body: (
@@ -149,9 +161,19 @@ export function InboxDecisionPanel({
           <dl className="desk-risks">
             <dt>
               <Lock size={14} strokeWidth={1.6} aria-hidden="true" />
-              <span>请求内容</span>
+              <span>拦截原因</span>
             </dt>
-            <dd>{perm.what}</dd>
+            <dd>{blockedReason}</dd>
+
+            {showRequestWhat ? (
+              <>
+                <dt>
+                  <Terminal size={14} strokeWidth={1.6} aria-hidden="true" />
+                  <span>请求内容</span>
+                </dt>
+                <dd>{perm.what}</dd>
+              </>
+            ) : null}
 
             {perm.targetPaths.length > 0 ? (
               <>
@@ -193,6 +215,12 @@ export function InboxDecisionPanel({
               <strong>{perm.impact}</strong>
               {trustLabel ? <span className="muted">（当前策略：{trustLabel}）</span> : null}
             </dd>
+
+            <dt>
+              <AlertTriangle size={14} strokeWidth={1.6} aria-hidden="true" />
+              <span>执行后果</span>
+            </dt>
+            <dd>{consequence}</dd>
           </dl>
 
           {pathCheck !== null ? (
@@ -202,7 +230,7 @@ export function InboxDecisionPanel({
           ) : null}
 
           <p className="desk-consequence">
-            「仅允许本次」只批准当前这一项请求；「本会话允许」在当前会话内对同类授权范围不再逐次询问，会话结束后恢复询问，且不扩大子任务允许路径。
+            本次只批准这一项；本会话允许则同类不再询问。
           </p>
         </>
       ),
@@ -535,13 +563,43 @@ export function InboxDecisionPanel({
   let footer: ReactElement;
 
   if (outcome !== undefined) {
+    const resolvedCommand = card.kind === 'permission' ? card.command : null;
+    const outcomeRejected = /拒绝|放弃|取消/.test(outcome);
     body = (
       <>
-        <div className="desk-outcome-bar desk-outcome-bar--done">
-          <Check size={15} strokeWidth={1.8} aria-hidden="true" />
+        <div
+          className={`desk-outcome-bar desk-outcome-bar--done${
+            outcomeRejected ? ' desk-outcome-bar--rejected' : ''
+          }`}
+        >
+          {outcomeRejected ? (
+            <X size={15} strokeWidth={1.8} aria-hidden="true" />
+          ) : (
+            <Check size={15} strokeWidth={1.8} aria-hidden="true" />
+          )}
           <strong>{outcome}</strong>
         </div>
-        <p className="desk-lead">{cardQueueSubject(card)}</p>
+        {resolvedCommand !== null ? (
+          <div className="desk-shell">
+            <Terminal size={17} strokeWidth={1.7} className="desk-shell-icon" aria-hidden="true" />
+            <code className="mono">{resolvedCommand}</code>
+            <button
+              type="button"
+              className="desk-shell-copy"
+              title={copiedCmd ? '已复制命令' : '复制命令'}
+              aria-label={copiedCmd ? '已复制命令' : '复制命令'}
+              onClick={() => onCopyCommand(resolvedCommand)}
+            >
+              {copiedCmd ? (
+                <Check size={15} strokeWidth={1.7} />
+              ) : (
+                <Copy size={15} strokeWidth={1.7} />
+              )}
+            </button>
+          </div>
+        ) : (
+          <p className="desk-lead">{cardQueueSubject(card)}</p>
+        )}
       </>
     );
     footer =
