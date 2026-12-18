@@ -16,6 +16,7 @@ import { ApiClientError } from '../../lib/api-client.js';
 import { getSharedApiClient, useAppStore } from '../../stores/app-store.js';
 import type { ToolCallEntry } from '../../stores/types.js';
 import { useWorkbenchStore } from '../../stores/workbench-store.js';
+import { formatThinkingDuration } from './TurnThinkingHeader.js';
 
 export interface TurnToolItem {
   readonly toolCallId: string;
@@ -49,6 +50,7 @@ export interface TurnToolGroupProps {
   readonly hasError?: boolean;
   readonly hasPendingPermission?: boolean;
   readonly defaultOpen?: boolean;
+  readonly durationMs?: number;
   readonly channelId?: string | null;
   readonly workspaceId?: string | null;
   readonly effectiveRoot?: string | null;
@@ -547,6 +549,7 @@ export function TurnToolGroup({
   hasError = false,
   hasPendingPermission = false,
   defaultOpen = false,
+  durationMs,
   channelId,
   workspaceId,
   effectiveRoot,
@@ -609,12 +612,16 @@ export function TurnToolGroup({
           ? true
           : defaultOpen;
 
-  const { icon, label } = buildGroupMeta(
+  const { icon, label: baseLabel } = buildGroupMeta(
     normalizedItems,
     isGroupRunning,
     hasPendingPermission,
     effectiveHasError,
   );
+  const label =
+    !isGroupRunning && durationMs !== undefined && durationMs >= 1000
+      ? `${baseLabel} · 用时 ${formatThinkingDuration(durationMs, false)}`
+      : baseLabel;
   const bashCount = normalizedItems.filter((i) => i.category === 'bash').length;
 
   function handleOpenFile(filePath: string): void {

@@ -1,0 +1,482 @@
+/* ==========================================================================
+   Agent Delegate · Presence v6 Agent Output, PlanDock & Composer
+   810px centered measure · 15.5px / 1.78 body · 16px paragraphs · 32px headings
+   32px turn rhythm · compact inline turn header · Codex borderless tables
+   ========================================================================== */
+
+.center-stream {
+  background: var(--bg-surface);
+  container-type: inline-size;
+  container-name: reading;
+}
+
+.center-stream .center-header {
+  min-height: 54px;
+  height: auto;
+  padding: 8px 20px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.center-stream .stream-scroll {
+  background: var(--bg-surface);
+  padding: 32px var(--v6-reading-gutter) 48px;
+  scroll-padding: 20px;
+}
+
+.center-stream .stream-inner {
+  max-width: var(--v6-reading-max);
+  gap: 32px;
+}
+
+/* User message: right-aligned calm soft bubble matching output.png & night6.png */
+.center-stream .turn-entry--user {
+  position: relative;
+  align-self: flex-end;
+  width: auto;
+  max-width: min(82%, 620px);
+  padding: 12px 19px;
+  border-radius: var(--r-lg);
+  background: var(--bg-sidebar);
+  color: var(--text-primary);
+  gap: 6px;
+}
+
+.center-stream .turn-entry--user .turn-user-label {
+  display: none;
+}
+
+.center-stream .turn-entry--user .turn-body,
+.center-stream .turn-entry--user .markdown-view {
+  font-size: var(--v6-reading-fs);
+  line-height: 1.7;
+  font-weight: 400;
+}
+
+.center-stream .turn-entry--user .turn-hover-toolbar {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 4px;
+  justify-content: flex-end;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.center-stream .turn-entry--user:hover .turn-hover-toolbar,
+.center-stream .turn-entry--user:focus-within .turn-hover-toolbar {
+  pointer-events: auto;
+}
+
+/* Agent reply: laid cleanly on reading surface, compact single-row header */
+.center-stream .turn-entry:not(.turn-entry--user) {
+  gap: 6px;
+}
+
+.v6-agent-turn-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-bottom: 10px;
+}
+
+.v6-agent-turn-head > .turn-tool-group,
+.v6-agent-turn-head > .turn-thinking-wrap {
+  display: contents;
+}
+
+.v6-agent-turn-head > .turn-tool-group > .turn-tool-group-body,
+.v6-agent-turn-head > .turn-thinking-wrap > .turn-thinking-body {
+  flex: 1 0 100%;
+  margin-top: 6px;
+}
+
+.v6-agent-byline {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 0;
+  color: var(--text-secondary);
+}
+
+.v6-byline-mono {
+  width: 24px;
+  height: 24px;
+  font-size: var(--fs-code);
+}
+
+.v6-byline-name {
+  font-size: var(--fs-ui);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.center-stream .turn-body {
+  font-size: var(--v6-reading-fs);
+  line-height: var(--v6-reading-lh);
+  color: var(--text-primary);
+}
+
+.center-stream .markdown-view {
+  font-size: var(--v6-reading-fs);
+  line-height: var(--v6-reading-lh);
+  color: var(--text-primary);
+}
+
+.center-stream .markdown-view p {
+  margin: 0 0 16px;
+}
+
+.center-stream .markdown-view p:last-child {
+  margin-bottom: 0;
+}
+
+.center-stream .markdown-view h1 {
+  font-size: 22px;
+  line-height: 1.4;
+  font-weight: 680;
+  letter-spacing: -0.02em;
+  margin: 34px 0 12px;
+}
+
+.center-stream .markdown-view h2 {
+  font-size: 20px;
+  line-height: 1.45;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  margin: 32px 0 12px;
+}
+
+.center-stream .markdown-view h3 {
+  font-size: 19px;
+  line-height: 1.5;
+  font-weight: 650;
+  margin: 28px 0 12px;
+}
+
+.center-stream .markdown-view h4 {
+  font-size: 16.5px;
+  line-height: 1.55;
+  font-weight: 600;
+  margin: 22px 0 8px;
+}
+
+.center-stream .markdown-view :is(h1, h2, h3, h4):first-child {
+  margin-top: 0;
+}
+
+.center-stream .markdown-view strong,
+.center-stream .markdown-view b {
+  font-weight: 650;
+}
+
+.center-stream .markdown-view ul,
+.center-stream .markdown-view ol {
+  margin: 0 0 16px;
+  padding-left: 22px;
+}
+
+.center-stream .markdown-view li {
+  margin-bottom: 6px;
+}
+
+.center-stream .markdown-view li:last-child {
+  margin-bottom: 0;
+}
+
+.center-stream .markdown-view blockquote {
+  margin: 16px 0;
+  padding: 8px 16px;
+  border-left: 2px solid var(--border-subtle-emphasis);
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.center-stream .markdown-view code {
+  font-size: 14px;
+  line-height: 1.5;
+  padding: 2px 6px;
+  border-radius: var(--r-2xs);
+  background: var(--bg-sidebar);
+}
+
+/* Codex Borderless Tables (v6 output.png) */
+.center-stream .md-table-wrapper {
+  margin: 16px 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+.center-stream .md-table {
+  font-size: 14.5px;
+  line-height: 1.65;
+}
+
+.center-stream .md-table th {
+  background: transparent;
+  padding: 8px 18px 8px 0;
+  border-bottom: 1px solid var(--border-subtle-emphasis);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.center-stream .md-table td {
+  padding: 11px 18px 11px 0;
+  border-bottom: 1px solid var(--border-hairline);
+  vertical-align: middle;
+}
+
+.center-stream .md-table :is(th, td):last-child {
+  padding-right: 0;
+}
+
+.center-stream .md-table tbody tr:last-child td {
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.center-stream .md-table tbody tr:hover td {
+  background: var(--bg-intent-hover);
+}
+
+.center-stream .md-table td:first-child code {
+  background: transparent;
+  padding: 0;
+  font-size: 14px;
+}
+
+/* Code Cards inside reading stream */
+.center-stream .md-code-card {
+  margin: 16px 0;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-canvas);
+}
+
+.center-stream .md-code-card pre {
+  padding: 14px 16px;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+/* Quiet collapsed tool / thinking toggles */
+.center-stream .turn-thinking-wrap {
+  gap: 2px;
+}
+
+.center-stream .turn-tool-group-toggle,
+.center-stream .turn-thinking-header {
+  min-height: 24px;
+  padding: 2px 6px;
+  border-radius: var(--r-xs);
+  color: var(--text-muted);
+  font-size: var(--fs-code);
+  transition: color 120ms var(--ease-studio), background-color 120ms var(--ease-studio);
+}
+
+.center-stream .turn-tool-group-toggle:hover,
+.center-stream button.turn-thinking-header:hover {
+  color: var(--text-primary);
+  background: var(--bg-intent-hover);
+}
+
+.center-stream .turn-body {
+  margin-top: 2px;
+}
+
+/* Collapsible Plan Dock & Refined Composer (810px Reading Measure) */
+.v6-plan-dock {
+  width: min(var(--v6-reading-max), calc(100% - 2 * var(--v6-reading-gutter)));
+  margin: 0 auto;
+  flex-shrink: 0;
+  background: var(--bg-surface);
+}
+
+.v6-plan-dock-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-height: 38px;
+  padding: 8px 0 4px;
+  border-top: 1px solid var(--border-hairline);
+  font-size: var(--fs-code);
+  color: var(--text-secondary);
+}
+
+.v6-plan-dock-title {
+  color: var(--text-primary);
+  font-weight: 500;
+  max-width: 240px;
+  min-width: 0;
+}
+
+.v6-plan-dock-stat {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.v6-plan-dock-fail {
+  color: var(--sig-del);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.v6-plan-dock-jump,
+.v6-plan-dock-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-muted);
+  font-size: var(--fs-code);
+  white-space: nowrap;
+  padding: 2px 4px;
+  border-radius: var(--r-xs);
+  transition: color 120ms var(--ease-studio), background-color 120ms var(--ease-studio);
+}
+
+.v6-plan-dock-jump:hover,
+.v6-plan-dock-toggle:hover {
+  color: var(--text-primary);
+  background: var(--bg-intent-hover);
+}
+
+.v6-plan-dock-spacer {
+  flex: 1;
+}
+
+.v6-plan-dock-review {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--sig-verify-solid);
+  font-size: var(--fs-code);
+  font-weight: 500;
+  white-space: nowrap;
+  padding: 2px 6px;
+  border-radius: var(--r-xs);
+  transition: background-color 120ms var(--ease-studio);
+}
+
+.v6-plan-dock-review:hover {
+  background: var(--sig-verify-soft);
+}
+
+.v6-plan-dock-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 22dvh;
+  overflow-y: auto;
+  padding: 6px 0 8px;
+}
+
+.v6-plan-dock-step {
+  display: grid;
+  grid-template-columns: 18px 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: var(--r-xs);
+  text-align: left;
+  font-size: var(--fs-code);
+  color: var(--text-primary);
+  transition: background-color 120ms var(--ease-studio);
+}
+
+.v6-plan-dock-step:hover {
+  background: var(--bg-intent-hover);
+}
+
+.v6-plan-dock-step-ic {
+  display: inline-grid;
+  place-items: center;
+}
+
+.v6-plan-dock-mono {
+  width: 22px;
+  height: 22px;
+}
+
+.v6-plan-dock-step-meta {
+  max-width: 220px;
+}
+
+/* Composer aligned with 810px reading canvas */
+.center-stream .composer-wrap {
+  padding: 8px var(--v6-reading-gutter) 18px;
+  background: var(--bg-surface);
+}
+
+.center-stream .composer-frame {
+  max-width: var(--v6-reading-max);
+}
+
+.center-stream .composer-shell-main {
+  border-radius: var(--r-lg);
+  border: 1px solid var(--border-subtle-emphasis);
+  background: var(--bg-surface);
+  box-shadow: var(--v6-paper-shadow);
+}
+
+/* Reading container responsive refinements */
+@container reading (max-width: 760px) {
+  .center-stream .stream-scroll {
+    padding: 22px 20px 36px;
+  }
+  .center-stream .composer-wrap {
+    padding: 8px 18px 14px;
+  }
+  .v6-plan-dock {
+    width: calc(100% - 36px);
+  }
+  .v6-plan-dock-title {
+    display: none;
+  }
+  .v6-plan-dock-step-meta {
+    display: none;
+  }
+}
+
+@container reading (max-width: 560px) {
+  .center-stream .stream-inner {
+    gap: 24px;
+  }
+  .center-stream .turn-entry--user {
+    max-width: 92%;
+    padding: 10px 15px;
+  }
+  .v6-agent-turn-head {
+    gap: 4px 8px;
+    margin-bottom: 8px;
+  }
+  .v6-agent-turn-head > .turn-tool-group > .turn-tool-group-toggle {
+    flex-basis: 100%;
+    padding-left: 0;
+  }
+  .center-stream .markdown-view h2,
+  .center-stream .markdown-view h3 {
+    margin-top: 24px;
+    font-size: 18px;
+  }
+  .center-stream .md-table {
+    font-size: 14px;
+  }
+  .center-stream .md-table th,
+  .center-stream .md-table td {
+    padding: 9px 10px 9px 0;
+  }
+  .v6-plan-dock {
+    width: calc(100% - 24px);
+  }
+  .v6-plan-dock-head {
+    gap: 4px 8px;
+  }
+  .v6-plan-dock-jump {
+    display: none;
+  }
+  .center-stream .room-queue__note {
+    white-space: normal;
+    margin-left: 0;
+  }
+}

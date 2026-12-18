@@ -2282,6 +2282,20 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                 .filter(Boolean)
                 .join(' · ');
 
+              const isSoloAgentTurn = !isGroupChannel && msg.senderType === 'agent';
+              const leadingTimelineToolsChunk =
+                isSoloAgentTurn && hasTimeline && timelineChunks[0]?.kind === 'tools'
+                  ? timelineChunks[0]
+                  : null;
+              const hasLeadingLegacyTools =
+                isSoloAgentTurn && !hasTimeline && (traceSteps.length > 0 || inspectedFiles.length > 0);
+              const mergeDurationIntoLeadingTools =
+                isSoloAgentTurn &&
+                thinkingText === null &&
+                (leadingTimelineToolsChunk !== null || hasLeadingLegacyTools);
+              const remainingTimelineChunks =
+                leadingTimelineToolsChunk !== null ? timelineChunks.slice(1) : timelineChunks;
+
               return (
                 <article key={msg.id} className={resolveSenderClass(msg.senderType)}>
                   {msg.senderType === 'system' ? (
@@ -2307,14 +2321,57 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                         <span>{agent?.displayName ?? msg.senderAgentId ?? '智能体'}</span>
                       </span>
                     </div>
-                  ) : msg.senderType === 'agent' ? (
-                    <div className="v6-agent-byline">
-                      <span className="desk-mono-badge v6-byline-mono" aria-hidden="true">
-                        {(agent?.monogram ?? (agent?.displayName ?? msg.senderAgentId ?? 'AG').slice(0, 2)).toUpperCase()}
-                      </span>
-                      <strong className="v6-byline-name">
-                        {agent?.displayName ?? msg.senderAgentId ?? '智能体'}
-                      </strong>
+                  ) : isSoloAgentTurn ? (
+                    <div className="v6-agent-turn-head">
+                      <div className="v6-agent-byline">
+                        <span className="desk-mono-badge v6-byline-mono" aria-hidden="true">
+                          {(agent?.monogram ?? (agent?.displayName ?? msg.senderAgentId ?? 'AG').slice(0, 2)).toUpperCase()}
+                        </span>
+                        <strong className="v6-byline-name">
+                          {agent?.displayName ?? msg.senderAgentId ?? '智能体'}
+                        </strong>
+                      </div>
+                      {!mergeDurationIntoLeadingTools ? (
+                        <TurnThinkingHeader
+                          turnKey={`msg-${msg.id}`}
+                          isRunning={false}
+                          hasToolCalls={hasToolCalls}
+                          thinkingText={thinkingText}
+                          durationMs={msg.metadata.durationMs}
+                        />
+                      ) : null}
+                      {leadingTimelineToolsChunk !== null ? (
+                        <TurnToolGroup
+                          turnKey={`msg-${msg.id}-tg-0`}
+                          items={leadingTimelineToolsChunk.items}
+                          isRunning={false}
+                          hasError={isFailureCard}
+                          durationMs={mergeDurationIntoLeadingTools ? msg.metadata.durationMs : undefined}
+                          channelId={activeChannel.id}
+                          workspaceId={workspaceId}
+                          effectiveRoot={channelEffectiveRoot}
+                          subtaskId={msg.metadata.subtaskId}
+                          runId={msg.metadata.runId}
+                          messageId={msg.id}
+                          onOpenFilePath={handleOpenContentFile}
+                        />
+                      ) : hasLeadingLegacyTools ? (
+                        <TurnToolGroup
+                          turnKey={`msg-${msg.id}`}
+                          legacySteps={traceSteps}
+                          inspectedFiles={inspectedFiles}
+                          isRunning={false}
+                          hasError={isFailureCard}
+                          durationMs={mergeDurationIntoLeadingTools ? msg.metadata.durationMs : undefined}
+                          channelId={activeChannel.id}
+                          workspaceId={workspaceId}
+                          effectiveRoot={channelEffectiveRoot}
+                          subtaskId={msg.metadata.subtaskId}
+                          runId={msg.metadata.runId}
+                          messageId={msg.id}
+                          onOpenFilePath={handleOpenContentFile}
+                        />
+                      ) : null}
                     </div>
                   ) : null}
 
@@ -2327,7 +2384,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                     </div>
                   ) : null}
 
-                  {msg.senderType !== 'system' ? (
+                  {msg.senderType !== 'system' && !isSoloAgentTurn ? (
                     <TurnThinkingHeader
                       turnKey={`msg-${msg.id}`}
                       isRunning={false}
@@ -2338,8 +2395,9 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                   ) : null}
 
                   {hasTimeline ? (
-                    timelineChunks.map((chunk, chunkIdx) =>
-                      chunk.kind === 'text' ? (
+                    remainingTimelineChunks.map((chunk, idx) => {
+                      const chunkIdx = leadingTimelineToolsChunk !== null ? idx + 1 : idx;
+                      return chunk.kind === 'text' ? (
                         <div key={`tl-txt-${chunkIdx}`} className="turn-body">
                           <MarkdownView
                             content={chunk.text}
@@ -2368,11 +2426,11 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                           messageId={msg.id}
                           onOpenFilePath={handleOpenContentFile}
                         />
-                      ),
-                    )
+                      );
+                    })
                   ) : (
                     <>
-                      {traceSteps.length > 0 || inspectedFiles.length > 0 ? (
+                      {!hasLeadingLegacyTools && (traceSteps.length > 0 || inspectedFiles.length > 0) ? (
                         <TurnToolGroup
                           turnKey={`msg-${msg.id}`}
                           legacySteps={traceSteps}

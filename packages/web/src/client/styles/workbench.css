@@ -5,7 +5,11 @@
 @import './room.css';
 @import './assets.css';
 @import './palette.css';
-@import './presence-v6.css';
+@import './presence-shell.css';
+@import './presence-inbox-layout.css';
+@import './presence-inbox-detail.css';
+@import './presence-output.css';
+@import './presence-surfaces.css';
 
 /* ==========================================================================
    Agent-Delegate v4 — Codex-Calm Architectural Studio Layout

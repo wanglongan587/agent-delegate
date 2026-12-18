@@ -1,0 +1,137 @@
+# Agent Delegate · Presence v6 设计系统说明
+
+> 对应重构任务 §4.1、§10 #8、§14 #2。本文件记录正式生产实现（`packages/web/src/client/styles/` 与 `packages/web/src/client/components/ui/`）的设计令牌、语义约束、排版基准、信息密度分层、动效纪律及响应式断点。
+
+## 1. 核心理念与视觉原则
+
+- **核心理念**：「活儿都在场，只有需要你的时候才叫你。」
+- **风格基调**：克制、安静、清晰、轻量、舒适（参考 Codex 的阅读体验、Linear 的信息组织方式与已定稿 v6 原型）。
+- **静态纪律守卫**：由 `packages/web/src/m4-polish-lint.test.ts` 与 `packages/web/src/step1-tokens-responsive.test.ts` 在每次测试中自动校验以下红线：
+  - 禁止线性/径向/锥形渐变（zero `linear-gradient` / `radial-gradient` / `conic-gradient`）。
+  - 禁止裸 `px` 圆角（仅允许 5 级同心圆角令牌、`0` 或 `50%`）。
+  - 禁止 UI 文本 `< 13px`。
+  - 禁止 `font-smoothing` 覆盖、禁止源码中出现 emoji、禁止引入 Tailwind / Vite 等外部大型 UI 框架。
+  - 禁止引用未定义的 CSS 自定义属性。
+
+---
+
+## 2. 样式架构（按职责拆分）
+
+主入口 `packages/web/src/client/styles/workbench.css` 按固定层叠顺序导入各领域样式表：
+
+| 样式文件 | 职责 |
+| --- | --- |
+| `tokens.css` | 全局 Design Tokens：明暗双主题色阶、边框、字阶、同心圆角、间距、阴影、层级、语法高亮令牌 |
+| `primitives.css` | 基础交互原语样式（`Button`、`Badge`、`Modal`、`Drawer`、`Popover`、`SegmentedTabs`、`PresenceMark` 等） |
+| `components.css` | 通用组件与 Markdown / 代码块 / Shell 卡片基础样式 |
+| `review.css` | 全宽代码审阅与 Diff（统一视图 / 双栏视图 / 文件列表 / 审阅进条） |
+| `inbox.css` | 兼容层与历史收件箱辅助样式（`TodoDrawer`、`AwayLandingBanner`、`SteerInline`） |
+| `room.css` | 圆桌讨论、成员标签、未回应标记、共识与需求卡样式 |
+| `assets.css` | 记忆与规则页面样式 |
+| `palette.css` | 搜索与命令面板（`Ctrl/⌘K`）样式 |
+| `presence-shell.css` | v6 共享阅读/阴影令牌、`<dialog>` 滚动隔离、左侧导航栏品牌/表面导航/工作区树/引擎底栏、断连/离线状态条 |
+| `presence-inbox-layout.css` | v6 方案 A 收件箱外壳、顶栏、分类标签栏、双栏队列网格、左侧待办票据与空状态 |
+| `presence-inbox-detail.css` | v6 收件箱右侧单事项决策卡片、命令预览盒、风险清单、计划步骤、底部运行中智能体条、原生确认 `<dialog>` 与 `@starting-style` 入场 |
+| `presence-output.css` | v6 Agent 输出阅读画布（810px / 15.5px / 1.78）、紧凑单行回合头、Codex 无竖线表格、可折叠 `PlanDock`、810px 对齐输入框与 `@container reading` 响应式 |
+| `presence-surfaces.css` | v6 圆桌队列优化、钴蓝验收主按钮（`.btn.btn--verify`）、交付卡片、首启/认证/空状态/设置统一视觉收口 |
+
+---
+
+## 3. Design Tokens 清单
+
+### 3.1 表面层次与边框（明暗双主题）
+
+| Token | 浅色 (`[data-theme='light']`) | 深色 (`[data-theme='dark']` / 默认) | 用途 |
+| --- | --- | --- | --- |
+| `--bg-canvas` | `#FAFAFB` | `#0B0C0E` | 应用主画布 / 收件箱背景 |
+| `--bg-sidebar` | `#F3F4F6` | `#111215` | 侧栏、用户消息浅气泡、辅助信息槽位 |
+| `--bg-surface` | `#FFFFFF` | `#17181C` | 卡片、阅读画布、顶栏、决策主卡 |
+| `--bg-overlay` | `#FFFFFF` | `#1E2025` | 浮层、弹窗、抽屉、命令面板 |
+| `--scrim-backdrop` | `rgba(15, 17, 21, 0.24)` | `rgba(0, 0, 0, 0.45)` | 模态遮罩 |
+| `--border-hairline` | `rgba(0, 0, 0, 0.06)` | `rgba(255, 255, 255, 0.07)` | 1px 光学细分割线 |
+| `--border-subtle-emphasis` | `rgba(0, 0, 0, 0.12)` | `rgba(255, 255, 255, 0.14)` | 交互控件、输入框、悬停描边 |
+| `--border-focus` | `rgba(15, 17, 21, 0.62)` | `rgba(255, 255, 255, 0.56)` | 键盘焦点环 |
+| `--bg-intent-hover` | `rgba(0, 0, 0, 0.04)` | `rgba(255, 255, 255, 0.04)` | 轻量悬停反馈 |
+| `--bg-intent-active` | `rgba(0, 0, 0, 0.07)` | `rgba(255, 255, 255, 0.07)` | 激活/按压反馈 |
+
+主题切换遵循 `system` / `light` / `dark` 三态持久化（`localStorage['color-scheme']`），并同步响应 `prefers-color-scheme` 与跨标签页 `storage` 事件。
+
+### 3.2 文本对比阶（三档可阅读对比度，均满足 WCAG AA ≥ 4.5:1）
+
+| Token | 浅色 | 深色 | 用途 |
+| --- | --- | --- | --- |
+| `--text-primary` | `rgba(15, 17, 21, 0.94)` | `rgba(255, 255, 255, 0.94)` | 正文、标题、主操作 |
+| `--text-secondary` | `rgba(15, 17, 21, 0.76)` | `rgba(255, 255, 255, 0.72)` | 副标题、说明文案、Agent 署名 |
+| `--text-muted` | `rgba(15, 17, 21, 0.60)` | `rgba(255, 255, 255, 0.51)` | 时间戳、折叠摘要、次要元信息 |
+| `--text-disabled` | `rgba(15, 17, 21, 0.36)` | `rgba(255, 255, 255, 0.34)` | 禁用态 |
+
+### 3.3 严格语义色（白名单管控）
+
+| 语义 | Token | 浅色 / 深色 | 严格用途 |
+| --- | --- | --- | --- |
+| 主要操作 | `--accent-ink-invert-bg` / `--accent-ink-invert-fg` | `#141518` on `#FAFAFB` / `#F4F4F6` on `#0B0C0E` | 深色/反色实心主按钮（如「仅允许本次」「批准执行」「新对话」） |
+| 审阅与验收 | `--sig-verify-solid` | `#2B63F2`（白字对比度 5.04:1） | 全宽审阅、验证、合入主入口（`.btn.btn--verify`） |
+| 需要你介入 | `--semantic-warn-fg` / `--sig-attend-ink` / `--sig-attend-soft` | `#9A4A06` / `#E5A93B` | **仅限白名单选择器**（收件箱待处理标记、权限/计划审批卡、路径警告、未解决项、合入门禁原因） |
+| 成功与新增 | `--semantic-success-fg` / `--sig-add` / `--diff-add-bg` | `#186A2B` / `#3FB950` | 验证通过、已合入、引擎就绪、Diff 新增行 |
+| 失败与危险 | `--semantic-danger-fg` / `--sig-del` / `--diff-del-bg` | `#B91C1C` / `#F06A63` | 执行失败、危险操作确认、Diff 删除行 |
+| 运行中 | `--sig-run`（中性前景色 + 轻微呼吸动效） | 继承 `--text-primary` | 正在执行的智能体与子任务（不滥用彩色） |
+
+### 3.4 字体与排版基准
+
+- **界面无衬线字体 (`--font-sans`)**：`"Segoe UI Variable Text", "Segoe UI Variable", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", "Inter", sans-serif`
+- **标题字体 (`--font-display`)**：`"Segoe UI Variable Display", ...`
+- **等宽代码字体 (`--font-mono`)**：`"Cascadia Mono", "SF Mono", "Consolas", "JetBrains Mono", "PingFang SC", "Microsoft YaHei UI", ui-monospace, monospace`
+- **UI 字阶（全站 ≥ 13px）**：`--fs-code: 13px`、`--fs-ui: 14px`、`--fs-body: 15px`、`--fs-heading: 17px`
+- **Agent 输出阅读基准（`presence-output.css`）**：
+  - 正文最大宽度：`--v6-reading-max: 810px`（居中，左右留白 `--v6-reading-gutter: clamp(24px, 4vw, 56px)`）
+  - 正文字号 / 行高：`--v6-reading-fs: 15.5px` / `--v6-reading-lh: 1.78`
+  - 段落间距：`16px`
+  - 章节标题：`h1 22px`、`h2 20px`（`margin-top: 32px; margin-bottom: 12px`）、`h3 19px`（`margin-top: 28px; margin-bottom: 12px`）
+  - 消息回合间距：`32px`（窄容器降至 `24px`）
+  - Codex 无竖线表格：`14.5px / 1.65`，`td` 纵向内边距 `11px`，透明表头与极轻横线分隔，宽表在自身容器内横向滚动（支持 `tabIndex={0}` 键盘滚动）
+
+### 3.5 间距、同心圆角、阴影与层级
+
+- **间距阶梯（4px 基准）**：`--space-1: 4px`、`--space-2: 8px`、`--space-3: 12px`、`--space-4: 16px`、`--space-5: 20px`、`--space-6: 24px`
+- **同心圆角阶梯（5 级）**：`--r-2xs: 4px`、`--r-xs: 6px`、`--r-sm: 8px`、`--r-md: 10px`、`--r-lg: 12px`
+- **阴影（仅 2 级克制阴影）**：
+  - `--v6-paper-shadow`：轻纸面托举，用于侧栏活动项、收件箱队列/决策卡、输入框
+  - `--shadow-overlay`：浮层/模态/抽屉
+- **层级 (`z-index`)**：`--z-popover: 45`、`--z-modal: 50`、`--z-drawer: 60`、`--z-floating: 70`、`--z-command: 80`
+
+### 3.6 动效纪律
+
+- 允许的 `transition` 属性仅限：`opacity`、`transform`、`grid-template-rows` 以及无位移着色属性（`color`、`background-color`、`border-color`、`box-shadow`）。
+- 卡片入场统一使用原生 `@starting-style`，不使用非脉冲 `@keyframes`。
+- 唯一允许循环的 `@keyframes` 仅为 `presence-pulse` / `dot-pulse`（运行态呼吸点）。
+- 完整支持 `@media (prefers-reduced-motion: reduce)` 降级。
+
+---
+
+## 4. 区域信息密度分层
+
+| 区域 | 密度目标 | 具体参数 |
+| --- | --- | --- |
+| **收件箱（方案 A 双栏）** | 决策效率优先 | 最大宽度 `1180px`，左栏摘要票据 `min-height: 78px`，右栏单事项聚焦卡片 `padding: clamp(22px, 3cqw, 36px)`，底部单行运行条可折叠 |
+| **Agent 对话区** | 长文阅读舒适 | `810px` 居中阅读画布，无外层卡片，Agent 署名与折叠过程摘要合一为单行轻量头（`.v6-agent-turn-head`），用户消息右对齐浅气泡 |
+| **圆桌讨论** | 讨论连贯性 | 与对话区共用 `810px` 排版基准，通过字母徽标、名称、未回应标记和下一位路由条区隔发言，不做聊天气泡卡片堆砌 |
+| **代码审阅区** | 代码信息完整 | 全宽独立审阅工作区，代码不强制折行（容器内横向滚动），保留文件列表、范围切换、统一/双栏 Diff、逐块/逐文件审阅与合入门禁 |
+| **设置与记忆/规则** | 可理解与可维护 | 分类顶栏 + 清晰的块级表单分组与即时校验提示 |
+
+---
+
+## 5. 响应式断点与容器查询
+
+| 断点 / 容器 | 规则 |
+| --- | --- |
+| 桌面宽屏 `≥ 1660px` | 侧栏 `260px`；进入待验收（`ready_to_merge`）线程自动展开证据台并切到 `all_plan` |
+| 标准桌面 `1320px – 1659px` | `--sidebar-w: 260px`、`--diffpane-w: 460px`；普通阅读默认折叠证据台 |
+| 紧凑桌面 `1024px – 1319px` | `--sidebar-w: 232px`、`--diffpane-w: 390px`；侧栏收起按钮位于 `.v6-brand` 右端，`#sidebar-top` 在有待处理/运行胶囊时自动隐藏 `.kbd` 避免截断 |
+| 平板 / 窄屏 `< 1024px` | 侧栏收为抽屉；`@container desk (max-width: 760px)` 收件箱左栏自动切为 `#mobile-items` 下拉选择器 |
+| 移动竖屏 `390 × 844` | `@container desk (max-width: 600px)` 与 `@container reading (max-width: 560px)` 收敛内边距、折叠次要元信息、保持零横向溢出 |
+
+---
+
+## 6. 公共基础组件（`packages/web/src/client/components/ui/`）
+
+`Button`、`Badge`、`DiffStatBadge`、`PresenceMark`、`Surface`、`SegmentedTabs`、`PillSelect`、`Modal`、`Drawer`、`Popover`、`CommandDialog`、`ComposerShell`、`EmptyState`、`EllipsisText`、`ExecutionSpine`、`MarkdownView`、`ResizableSplit`。

@@ -1,0 +1,135 @@
+/* ==========================================================================
+   Agent Delegate · Presence v6 Roundtable, Delivery & Secondary Surfaces
+   Roundtable queue polish, cobalt blue verify CTA, Delivery card,
+   FirstRun, TokenGate, Empty states, Memory & Settings harmonization.
+   ========================================================================== */
+
+.center-stream[data-channel-type='group'] .turn-header--group {
+  margin-bottom: 4px;
+}
+
+.center-stream[data-channel-type='group'] .turn-author {
+  gap: 10px;
+  font-size: var(--fs-body);
+}
+
+.center-stream .room-routing-spine {
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.center-stream .room-queue-wrap {
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.center-stream .room-queue {
+  max-width: calc(var(--v6-reading-max) + 2 * var(--v6-reading-gutter));
+  margin: 0 auto;
+  padding: 10px var(--v6-reading-gutter);
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.center-stream .room-queue__why {
+  flex: 1 1 200px;
+}
+
+.center-stream .room-queue__note {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+/* Cobalt blue verify CTA (higher specificity than primitives.css .btn) */
+.btn.btn--verify {
+  background-color: var(--sig-verify-solid);
+  border-color: var(--sig-verify-solid);
+  color: #FFFFFF;
+}
+
+.btn.btn--verify:hover:not(:disabled) {
+  background-color: color-mix(in oklab, var(--sig-verify-solid) 88%, black);
+  border-color: color-mix(in oklab, var(--sig-verify-solid) 88%, black);
+  color: #FFFFFF;
+}
+
+.btn.btn--verify:disabled {
+  background-color: var(--bg-subtle);
+  border-color: var(--border-hairline);
+  color: var(--text-muted);
+}
+
+.center-stream .delivery-card {
+  width: 100%;
+  margin: 4px 0 0;
+  border-radius: var(--r-lg);
+  padding: 20px 24px;
+  background: var(--bg-surface);
+  box-shadow: var(--v6-paper-shadow);
+}
+
+/* Unified v6 Polish for FirstRun, TokenGate, Empty States, Memory & Settings */
+.app-shell--firstrun .firstrun-card {
+  padding: 28px 32px;
+  border-radius: var(--r-lg);
+  background: var(--bg-surface);
+  border-color: var(--border-hairline);
+  box-shadow: var(--v6-paper-shadow);
+}
+
+.app-shell--firstrun .firstrun-card h1 {
+  font-family: var(--font-display);
+  font-size: 22px;
+  letter-spacing: -0.02em;
+}
+
+.app-shell--firstrun .intent {
+  padding: 14px 16px;
+  border-radius: var(--r-md);
+  background: var(--bg-canvas);
+  transition: background-color 130ms var(--ease-studio), border-color 130ms var(--ease-studio);
+}
+
+.app-shell--firstrun .intent:hover:not(:disabled) {
+  border-color: var(--border-subtle-emphasis);
+}
+
+.app-shell-auth .token-gate-card {
+  padding: 28px;
+  border-radius: var(--r-lg);
+  background: var(--bg-surface);
+  border-color: var(--border-hairline);
+  box-shadow: var(--v6-paper-shadow);
+}
+
+.center-stream .empty-composer-state {
+  max-width: 520px;
+  margin: clamp(32px, 10vh, 120px) auto 0;
+}
+
+.center-stream .starter-item {
+  border-radius: var(--r-md);
+  border-color: var(--border-hairline);
+  background: var(--bg-canvas);
+  transition: background-color 130ms var(--ease-studio), border-color 130ms var(--ease-studio);
+}
+
+.center-stream .starter-item:hover:not(:disabled) {
+  background: var(--bg-sidebar);
+  border-color: var(--border-subtle-emphasis);
+}
+
+.settings-shell .settings-category-bar {
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.settings-shell .general-theme-option {
+  border-radius: var(--r-md);
+  background: var(--bg-surface);
+  box-shadow: var(--v6-paper-shadow);
+}
+
+.settings-shell .general-theme-option.is-active {
+  background: var(--bg-sidebar);
+}

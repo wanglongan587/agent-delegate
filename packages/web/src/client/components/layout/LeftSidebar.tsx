@@ -720,10 +720,29 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
           />
         </svg>
         <span className="v6-brand-name">Agent Delegate</span>
+        <button
+          type="button"
+          className="btn btn--ghost btn--icon sidebar-collapse-btn"
+          aria-label="收起左侧导航栏"
+          title={`收起左侧导航栏 (${formatModShortcut('B')})`}
+          onClick={() => {
+            if (isNarrowViewportNow()) {
+              setMobileDrawerOpen(false);
+            } else {
+              setSidebarCollapsed(true);
+            }
+            restoreFocusToVisibleTarget(
+              null,
+              '#center-header #btn-toggle-sidebar, #stage-header #btn-toggle-sidebar, .desk-head #btn-toggle-sidebar',
+            );
+          }}
+        >
+          <PanelLeftClose size={14} strokeWidth={1.5} />
+        </button>
       </div>
 
       <div id="sidebar-top" className="sidebar-top sidebar-top--row">
-        {/* 07 §8.2 #19 / 契约 3.6：侧栏顶部「搜索 + 阻塞待办入口 + 收起侧栏」 */}
+        {/* 07 §8.2 #19 / 契约 3.6：侧栏顶部「搜索 + 阻塞待办入口」 */}
         <button
           type="button"
           id="btn-sidebar-search"
@@ -777,25 +796,6 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
             )}
           </button>
         ) : null}
-        <button
-          type="button"
-          className="btn btn--ghost btn--icon sidebar-collapse-btn"
-          aria-label="收起左侧导航栏"
-          title={`收起左侧导航栏 (${formatModShortcut('B')})`}
-          onClick={() => {
-            if (isNarrowViewportNow()) {
-              setMobileDrawerOpen(false);
-            } else {
-              setSidebarCollapsed(true);
-            }
-            restoreFocusToVisibleTarget(
-              null,
-              '#center-header #btn-toggle-sidebar, #stage-header #btn-toggle-sidebar, .desk-head #btn-toggle-sidebar',
-            );
-          }}
-        >
-          <PanelLeftClose size={14} strokeWidth={1.5} />
-        </button>
       </div>
 
       <div id="sidebar-content" className="sidebar-scroll scroller">

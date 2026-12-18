@@ -982,4 +982,189 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
       await dom.cleanup();
     }
   });
+
+  it('keeps agent turn header on one compact row (merging duration into leading TurnToolGroup when no thinking) and keeps sidebar collapse out of #sidebar-top', async () => {
+    resetStores();
+    const api = new ApiClient({
+      baseUrl: 'http://127.0.0.1:4123',
+      getToken: () => 'tok_v6',
+      fetchImpl: async (url) => {
+        if (url.endsWith('/api/health')) {
+          return makeJsonResponse(200, {
+            ok: true,
+            pid: 1,
+            version: '0.1.0',
+            uptimeMs: 1000,
+            sqliteWal: true,
+            supervisorBackend: 'process_group',
+            latestSeqId: 1,
+          });
+        }
+        if (url.endsWith('/api/doctor')) return makeJsonResponse(200, sampleDoctor);
+        if (url.endsWith('/api/workspaces')) return makeJsonResponse(200, { workspaces: [sampleWs] });
+        if (url.endsWith('/api/roster-agents')) return makeJsonResponse(200, { agents: [mpAgent] });
+        if (url.endsWith('/api/skills')) return makeJsonResponse(200, { skills: [] });
+        if (url.endsWith('/api/room-templates')) return makeJsonResponse(200, { templates: [] });
+        if (url.endsWith('/api/scenarios')) return makeJsonResponse(200, { scenarios: [] });
+        if (url.includes('/api/channels/ch_thread/messages')) return makeJsonResponse(200, { messages: [] });
+        if (url.endsWith('/api/channels/ch_thread')) {
+          return makeJsonResponse(200, { channel: threadCh, members: [], sessions: [] });
+        }
+        if (url.includes('/api/workspaces/ws_v6/channels')) return makeJsonResponse(200, { channels: [threadCh] });
+        if (url.includes('/api/workspaces/ws_v6/plans')) return makeJsonResponse(200, { plans: [samplePlan] });
+        if (url.endsWith('/api/plans/plan_v6')) {
+          return makeJsonResponse(200, {
+            plan: samplePlan,
+            subtasks: sampleSubtasks,
+            runs: [],
+            integrationWorktree: null,
+            subtaskWorktrees: [],
+          });
+        }
+        if (url.includes('/api/permissions')) return makeJsonResponse(200, { requests: [] });
+        if (url.includes('/api/events')) return makeJsonResponse(200, { events: [] });
+        if (url.includes('/api/drivers/models')) {
+          return makeJsonResponse(200, { probedAt: '2026-12-17T00:00:00.000Z', cached: true, engines: [], readonlyIntegrations: [] });
+        }
+        if (url.includes('/api/runtime/status')) {
+          return makeJsonResponse(200, {
+            activeRuns: 0,
+            globalMaxParallel: 4,
+            perAdapterActive: { 'claude-code': 0, codex: 0, opencode: 0, pi: 0 },
+            codexQuota: null,
+            usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, turns: 0 },
+            latestSeqId: 1,
+            activePlanRuns: 0,
+          });
+        }
+        return makeJsonResponse(200, {});
+      },
+    });
+    setSharedApiClient(api);
+
+    const messages: readonly Message[] = [
+      {
+        id: 10,
+        channelId: 'ch_thread',
+        senderType: 'agent',
+        senderAgentId: 'ag_mp',
+        content: '建议把行尾处理统一放在解析阶段。',
+        metadata: {
+          durationMs: 38_000,
+          timeline: [
+            {
+              kind: 'tool_call',
+              toolCallId: 'tc_r1',
+              toolName: 'Read',
+              category: 'read',
+              summary: 'src/engine/parser.ts',
+              targetPaths: ['src/engine/parser.ts'],
+              isError: false,
+            },
+            {
+              kind: 'tool_call',
+              toolCallId: 'tc_s1',
+              toolName: 'Grep',
+              category: 'search',
+              summary: 'trimEnd',
+              isError: false,
+            },
+            {
+              kind: 'text',
+              text: '建议把行尾处理统一放在解析阶段。',
+            },
+          ],
+        },
+        createdAt: '2026-12-17T00:01:38.000Z',
+      },
+      {
+        id: 11,
+        channelId: 'ch_thread',
+        senderType: 'agent',
+        senderAgentId: 'ag_mp',
+        content: '补充说明：保留完整思考记录。',
+        metadata: {
+          durationMs: 12_000,
+          thinking: '先核对空文件与尾随换行边界。',
+          timeline: [
+            {
+              kind: 'tool_call',
+              toolCallId: 'tc_r2',
+              toolName: 'Read',
+              category: 'read',
+              summary: 'src/engine/render.ts',
+              targetPaths: ['src/engine/render.ts'],
+              isError: false,
+            },
+            {
+              kind: 'text',
+              text: '补充说明：保留完整思考记录。',
+            },
+          ],
+        },
+        createdAt: '2026-12-17T00:02:00.000Z',
+      },
+    ];
+
+    useAppStore.setState({
+      token: 'tok_v6',
+      authStatus: 'authenticated',
+      initialDataLoaded: true,
+      activeView: 'workspaces',
+      workspaces: [sampleWs],
+      selectedWorkspaceId: 'ws_v6',
+      rosterAgents: [mpAgent],
+      doctorReport: sampleDoctor,
+      sidebarCollapsed: false,
+      diffPaneCollapsed: true,
+    });
+    useChatStore.setState({
+      channelsByWorkspace: { ws_v6: [threadCh] },
+      selectedChannelId: 'ch_thread',
+      messagesByChannel: { ch_thread: messages },
+    });
+    usePlanStore.setState({
+      plansByWorkspace: { ws_v6: [samplePlan] },
+      selectedPlanId: 'plan_v6',
+    });
+
+    const dom = await createDomCtx(1920, 1080);
+    try {
+      await dom.render(createElement(App));
+      await act(async () => {
+        useInboxStore.setState({ model: makeV6InboxModel() });
+        await flushMicrotasks();
+      });
+
+      // Collapse button sits in .v6-brand so #sidebar-top never crushes 搜索或跳转
+      const brand = dom.container.querySelector('.v6-brand')!;
+      assert.ok(brand.querySelector('.sidebar-collapse-btn'));
+      const sidebarTop = dom.container.querySelector('#sidebar-top')!;
+      assert.equal(sidebarTop.querySelector('.sidebar-collapse-btn'), null);
+      assert.ok(sidebarTop.querySelector('#btn-sidebar-search'));
+      assert.ok(sidebarTop.querySelector('#btn-sidebar-attend'));
+
+      const heads = dom.container.querySelectorAll('.v6-agent-turn-head');
+      assert.equal(heads.length, 2);
+
+      // Message 10 (no thinking): duration merged into TurnToolGroup, no orphan TurnThinkingHeader
+      const firstHead = heads[0]!;
+      assert.equal(firstHead.querySelector('.turn-thinking-wrap'), null);
+      const firstToolToggle = firstHead.querySelector('button.turn-tool-group-toggle')!;
+      assert.ok(firstToolToggle);
+      assert.match(firstToolToggle.textContent ?? '', /已读取 1 个文件 · 已搜索代码 · 用时 38s/);
+
+      // Message 11 (has thinking): both TurnThinkingHeader and TurnToolGroup live in single header container
+      const secondHead = heads[1]!;
+      const secondThink = secondHead.querySelector('button.turn-thinking-header')!;
+      assert.ok(secondThink);
+      assert.match(secondThink.textContent ?? '', /用时 12s/);
+      const secondToolToggle = secondHead.querySelector('button.turn-tool-group-toggle')!;
+      assert.ok(secondToolToggle);
+      assert.match(secondToolToggle.textContent ?? '', /已读取 1 个文件/);
+      assert.equal((secondToolToggle.textContent ?? '').includes('用时'), false);
+    } finally {
+      await dom.cleanup();
+    }
+  });
 });
