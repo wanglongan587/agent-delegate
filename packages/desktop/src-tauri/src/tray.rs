@@ -13,7 +13,7 @@ pub fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
 
     let mut builder = TrayIconBuilder::with_id("agent-delegate-tray")
         .menu(&menu)
-        .tooltip("Agent Delegate v4")
+        .tooltip("Agent Delegate")
         .show_menu_on_left_click(false)
         .on_menu_event(|app_handle, event| match event.id().as_ref() {
             "open_workbench" => {

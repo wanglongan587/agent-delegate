@@ -27,8 +27,11 @@ const PRE_PAINT_THEME_SCRIPT = [
 ].join('');
 
 async function buildClient() {
-  rmSync(assetsOutDir, { recursive: true, force: true });
+  rmSync(clientOutDir, { recursive: true, force: true });
+  rmSync(path.join(webRoot, 'dist', 'tsconfig.test.tsbuildinfo'), { force: true });
   mkdirSync(assetsOutDir, { recursive: true });
+
+  const enableSourcemap = process.env['AD_CLIENT_SOURCEMAP'] === '1';
 
   const result = await esbuild.build({
     entryPoints: { app: entryPoint },
@@ -36,7 +39,7 @@ async function buildClient() {
     format: 'esm',
     splitting: false,
     minify: true,
-    sourcemap: true,
+    sourcemap: enableSourcemap,
     jsx: 'automatic',
     outdir: assetsOutDir,
     entryNames: '[name]-[hash]',

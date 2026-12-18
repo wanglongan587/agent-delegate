@@ -140,6 +140,23 @@ describe('packages/desktop manifest & portable node staging', () => {
         });
         assert.ok(staged.fileCount > 10);
 
+        // Verify staged web client excludes test emits (.d.ts) and sourcemaps (.map)
+        const stagedWebFiles = [];
+        const walkWeb = (dir) => {
+          for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+            const p = path.join(dir, entry.name);
+            if (entry.isDirectory()) walkWeb(p);
+            else if (entry.isFile()) stagedWebFiles.push(entry.name);
+          }
+        };
+        walkWeb(path.join(staged.runtimeDir, 'packages/web/dist/client'));
+        assert.ok(stagedWebFiles.includes('index.html'), 'staged web client must include index.html');
+        assert.equal(
+          stagedWebFiles.some((f) => f.endsWith('.d.ts') || f.endsWith('.map')),
+          false,
+          `staged web client must not include .d.ts or .map files, found: ${stagedWebFiles.join(', ')}`,
+        );
+
         // Verify staged ESM dependencies resolve from staged daemon directory without symlinks
         const stagedDaemonDir = path.join(staged.runtimeDir, 'packages/daemon');
         execFileSync(

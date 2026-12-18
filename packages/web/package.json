@@ -19,9 +19,9 @@
   },
   "scripts": {
     "clean": "node --input-type=module -e \"import { rmSync } from 'node:fs'; rmSync('dist', { recursive: true, force: true });\"",
-    "build": "tsc -b tsconfig.json && tsc -b tsconfig.client.json && tsc -b tsconfig.test.json && node scripts/build-client.mjs",
-    "typecheck": "tsc -b tsconfig.json && tsc -b tsconfig.client.json && tsc -b tsconfig.test.json",
-    "test": "pnpm run build && node ../../scripts/run-tests.mjs"
+    "build": "tsc -b tsconfig.json && tsc -b tsconfig.client.json && node scripts/build-client.mjs",
+    "typecheck": "tsc -b tsconfig.json && tsc -b tsconfig.client.json && tsc -p tsconfig.test.json --noEmit",
+    "test": "pnpm run build && tsc -b tsconfig.test.json && node ../../scripts/run-tests.mjs"
   },
   "dependencies": {
     "@agent-delegate/shared": "workspace:*",

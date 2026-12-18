@@ -226,7 +226,7 @@ pub fn focus_existing_desktop_window(primary_pid: Option<u32>) -> bool {
         let matches_title = if ctx.target_pid.is_some() {
             title.contains("Agent Delegate")
         } else {
-            title == "Agent Delegate v4"
+            title == "Agent Delegate" || title == "Agent Delegate v4"
         };
         if !matches_title {
             return 1;

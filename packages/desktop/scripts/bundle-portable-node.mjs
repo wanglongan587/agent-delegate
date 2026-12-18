@@ -282,9 +282,27 @@ export function bundlePortableNode(options = {}) {
     runtimeSharedDir,
   });
 
-  // 5. Stage packages/web/dist/client/**
+  // 5. Stage only production SPA assets from packages/web/dist/client (index.html + assets/**, no sourcemaps/test emits)
   const runtimeWebDistDir = path.join(runtimeDir, 'packages', 'web', 'dist', 'client');
-  copyDereferencedTree(webDistClientDir, runtimeWebDistDir);
+  fs.mkdirSync(runtimeWebDistDir, { recursive: true });
+  fs.copyFileSync(
+    path.join(webDistClientDir, 'index.html'),
+    path.join(runtimeWebDistDir, 'index.html'),
+  );
+  const webAssetsSrcDir = path.join(webDistClientDir, 'assets');
+  if (fs.existsSync(webAssetsSrcDir) && fs.statSync(webAssetsSrcDir).isDirectory()) {
+    const webAssetsDestDir = path.join(runtimeWebDistDir, 'assets');
+    fs.mkdirSync(webAssetsDestDir, { recursive: true });
+    for (const entry of fs.readdirSync(webAssetsSrcDir, { withFileTypes: true })) {
+      if (!entry.isFile() || entry.name.endsWith('.map')) {
+        continue;
+      }
+      fs.copyFileSync(
+        path.join(webAssetsSrcDir, entry.name),
+        path.join(webAssetsDestDir, entry.name),
+      );
+    }
+  }
 
   // 6. Verify zero symlinks, zero *.node, zero binding.gyp, and key entrypoints
   const treeMetrics = assertCleanRuntimeTree(runtimeDir);
