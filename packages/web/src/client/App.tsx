@@ -14,7 +14,7 @@ import { InboxView } from './components/inbox/InboxView.js';
 import { TodoDrawer } from './components/inbox/TodoDrawer.js';
 import { UnsavedChangesDialog } from './components/modals/UnsavedChangesDialog.js';
 import { ReviewDialogs } from './components/review/ReviewDialogs.js';
-import { Badge, Button } from './components/ui/index.js';
+import { Button } from './components/ui/index.js';
 import { SettingsView } from './components/views/SettingsView.js';
 import { restoreFocusToVisibleTarget, useStudioNavigation } from './hooks/useStudioNavigation.js';
 import { bootstrapTokenFromLocation, extractTokenFromHash } from './lib/auth.js';
@@ -24,19 +24,6 @@ import { useInboxStore } from './stores/inbox-store.js';
 import { usePlanStore } from './stores/plan-store.js';
 import { useReviewStore } from './stores/review-store.js';
 import { useWorkbenchStore } from './stores/workbench-store.js';
-
-function notificationLevelLabel(level: 'info' | 'success' | 'warning' | 'error'): string {
-  switch (level) {
-    case 'info':
-      return '提示';
-    case 'success':
-      return '成功';
-    case 'warning':
-      return '警告';
-    case 'error':
-      return '错误';
-  }
-}
 
 export function App(): ReactElement {
   const authStatus = useAppStore((s) => s.authStatus);
@@ -425,23 +412,8 @@ export function App(): ReactElement {
               aria-hidden="true"
             />
             <div className="stack-xs min-w-0">
-              <div className="row-sm">
-                <Badge
-                  variant={
-                    item.level === 'error'
-                      ? 'danger'
-                      : item.level === 'warning'
-                        ? 'warning'
-                        : item.level === 'success'
-                          ? 'success'
-                          : 'info'
-                  }
-                >
-                  {notificationLevelLabel(item.level)}
-                </Badge>
-                <strong className="text-sm">{item.title}</strong>
-              </div>
-              <span className="text-sm text-secondary">{item.message}</span>
+              <strong className="v6-toast-title">{item.title}</strong>
+              <span className="v6-toast-desc">{item.message}</span>
             </div>
             <Button
               size="sm"

@@ -250,10 +250,10 @@ export function RosterView(): ReactElement {
     const modelsForAgent = probe?.models ?? [];
     setUseCustomModelInput(model.length > 0 && !modelsForAgent.includes(model));
     setRosterEffort(agent.reasoningEffort ?? 'medium');
-    setRosterPrompt(agent.personaPrompt);
-    setRosterTrustMode(agent.defaultTrustMode);
+    setRosterPrompt(agent.personaPrompt ?? '');
+    setRosterTrustMode(agent.defaultTrustMode ?? 'sandbox_smart');
     setRosterStance(agent.defaultStance ?? DEFAULT_AGENT_STANCE);
-    setRosterSkillIds([...agent.skillIds]);
+    setRosterSkillIds([...(agent.skillIds ?? [])]);
     setRosterEnabled(agent.enabled);
     setConfirmDeleteRosterId(null);
     setRosterError(null);
@@ -670,16 +670,23 @@ export function RosterView(): ReactElement {
                       className={`session-row roster-role-row${isActive ? ' is-active' : ''}`}
                       onClick={() => handleSelectRoleRow(agent.id)}
                     >
-                      <div className="flex-between">
-                        <strong className="roster-role-row__name">{agent.displayName}</strong>
-                        {!agent.enabled ? <Badge variant="warning">已禁用</Badge> : null}
-                      </div>
-                      <div className="roster-role-row__meta mono">
-                        {adapterDisplayName(agent.adapterId)}
-                        {' · '}
-                        {agent.model ?? '引擎默认'}
-                        {agent.reasoningEffort ? ` · ${agent.reasoningEffort}` : ''}
-                        {agent.skillIds.length > 0 ? ` · ${agent.skillIds.length} 项技能` : ''}
+                      <div className="v6-roster-row-body">
+                        <span className="desk-mono-badge" aria-hidden="true">
+                          {(agent.monogram ?? agent.displayName.slice(0, 2)).toUpperCase()}
+                        </span>
+                        <div className="min-w-0 grow">
+                          <div className="flex-between">
+                            <strong className="roster-role-row__name truncate">{agent.displayName}</strong>
+                            {!agent.enabled ? <Badge variant="warning">已禁用</Badge> : null}
+                          </div>
+                          <div className="roster-role-row__meta mono truncate">
+                            {adapterDisplayName(agent.adapterId)}
+                            {' · '}
+                            {agent.model ?? '引擎默认'}
+                            {agent.reasoningEffort ? ` · ${agent.reasoningEffort}` : ''}
+                            {(agent.skillIds ?? []).length > 0 ? ` · ${(agent.skillIds ?? []).length} 项技能` : ''}
+                          </div>
+                        </div>
                       </div>
                       {engineWarn !== null ? (
                         <div className="roster-role-row__warn" role="status">

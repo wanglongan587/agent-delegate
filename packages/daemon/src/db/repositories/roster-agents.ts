@@ -107,11 +107,20 @@ function mapRosterAgentRow(row: Record<string, unknown>): RosterAgent {
 }
 
 export class RosterAgentsRepository {
+  private hasDefaultStanceCache = false;
+
   constructor(private readonly store: SqliteStoreLike) {}
 
   private hasDefaultStanceColumn(): boolean {
+    if (this.hasDefaultStanceCache) {
+      return true;
+    }
     const cols = this.store.queryAll<{ name?: string }>('PRAGMA table_info(roster_agents)');
-    return cols.some((c) => c.name === 'default_stance');
+    const found = cols.some((c) => c.name === 'default_stance');
+    if (found) {
+      this.hasDefaultStanceCache = true;
+    }
+    return found;
   }
 
   private selectColumns(): string {

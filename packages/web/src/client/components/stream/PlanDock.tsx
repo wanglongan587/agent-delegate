@@ -47,12 +47,26 @@ export function PlanDock({
   onJumpToTop,
 }: PlanDockProps): ReactElement {
   const [expanded, setExpanded] = useState(false);
+  const [stepsMounted, setStepsMounted] = useState(false);
   const [jumpedToDelivery, setJumpedToDelivery] = useState(false);
 
   useEffect(() => {
     setExpanded(false);
+    setStepsMounted(false);
     setJumpedToDelivery(false);
   }, [plan.id]);
+
+  useEffect(() => {
+    if (expanded) {
+      setStepsMounted(true);
+      return;
+    }
+    if (!stepsMounted) {
+      return;
+    }
+    const timer = setTimeout(() => setStepsMounted(false), 200);
+    return () => clearTimeout(timer);
+  }, [expanded, stepsMounted]);
 
   // Sync「查看交付 / 回到分析」button dynamically with stream scroll position (Prototype syncJump)
   useEffect(() => {
@@ -65,8 +79,13 @@ export function PlanDock({
       if (delivery === null) {
         return;
       }
+      const hasOverflow = sc.scrollHeight > sc.clientHeight + 24;
+      if (!hasOverflow) {
+        setJumpedToDelivery(false);
+        return;
+      }
       const offset = delivery.getBoundingClientRect().top - sc.getBoundingClientRect().top;
-      const back = offset < sc.clientHeight / 2 || sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 1;
+      const back = offset < sc.clientHeight / 2 || sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 4;
       setJumpedToDelivery((prev) => (prev === back ? prev : back));
     };
     syncJump();
@@ -164,9 +183,14 @@ export function PlanDock({
       </div>
 
       {subtasks.length > 0 ? (
-        <div className="v6-fold" data-open={expanded ? 'true' : 'false'}>
+        <div
+          className="v6-fold"
+          data-open={expanded ? 'true' : 'false'}
+          aria-hidden={!expanded || undefined}
+          inert={!expanded ? true : undefined}
+        >
           <div className="v6-fold-inner">
-            {expanded ? (
+            {stepsMounted ? (
               <div className="v6-plan-dock-steps" role="list">
                 {subtasks.map((st) => {
                   const agent = st.assigneeRosterId ? rosterMap.get(st.assigneeRosterId) : undefined;
@@ -178,6 +202,7 @@ export function PlanDock({
                       key={st.id}
                       type="button"
                       role="listitem"
+                      tabIndex={expanded ? 0 : -1}
                       className="v6-plan-dock-step"
                       data-state={isDone ? 'done' : isFailed ? 'failed' : isRunning ? 'running' : 'pending'}
                       onClick={() => onOpenSubtask(st.id)}

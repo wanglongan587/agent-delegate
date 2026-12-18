@@ -1,6 +1,6 @@
 import type { ModelProbeEngineEntry, ReadonlyEngineProbe } from '@agent-delegate/shared';
 import { getEngineAvailability } from '@agent-delegate/shared';
-import { RefreshCw, ShieldCheck } from 'lucide-react';
+import { Check, RefreshCw, ShieldCheck } from 'lucide-react';
 import { type ReactElement, useEffect, useRef, useState } from 'react';
 import {
   engineConsequenceChips,
@@ -13,6 +13,22 @@ import {
 } from '../../lib/engine-availability.js';
 import { useAppStore } from '../../stores/app-store.js';
 import { Button } from '../ui/index.js';
+
+function adapterMonogram(adapterId: string): string {
+  switch (adapterId) {
+    case 'claude-code':
+    case 'claude':
+      return 'CC';
+    case 'codex':
+      return 'CX';
+    case 'opencode':
+      return 'OC';
+    case 'pi':
+      return 'PI';
+    default:
+      return adapterId.slice(0, 2).toUpperCase();
+  }
+}
 
 function authLabel(status: ModelProbeEngineEntry['authStatus']): string {
   switch (status) {
@@ -212,9 +228,10 @@ export function EnginesView(): ReactElement {
                 probedEngines.map((engine) => {
                   const availability = getEngineAvailability(engine);
                   const ready = availability.usable;
-                  const variantCount = Object.keys(engine.modelVariants).length;
-                  const ollamaCount = engine.models.filter((m) => m.startsWith('ollama/')).length;
-                  const lmStudioCount = engine.models.filter((m) =>
+                  const models = engine.models ?? [];
+                  const variantCount = Object.keys(engine.modelVariants ?? {}).length;
+                  const ollamaCount = models.filter((m) => m.startsWith('ollama/')).length;
+                  const lmStudioCount = models.filter((m) =>
                     m.startsWith('lmstudio/'),
                   ).length;
                   const doctorAdapter = doctorReport?.adapters.find(
@@ -224,6 +241,8 @@ export function EnginesView(): ReactElement {
                     doctorAdapter !== undefined ? doctorAdapter.capabilities : null;
                   const chips = capabilities !== null ? engineConsequenceChips(capabilities) : null;
                   const isHighlighted = highlightedAdapter === engine.adapterId;
+                  const displayName =
+                    engine.displayName || adapterDisplayName(engine.adapterId) || engine.adapterId;
 
                   return (
                     <div
@@ -236,34 +255,44 @@ export function EnginesView(): ReactElement {
                         }
                       }}
                       data-engine-row={engine.adapterId}
-                      className={`engine-row${isHighlighted ? ' is-highlighted' : ''}`}
+                      className={`engine-row v6-engine-card${isHighlighted ? ' is-highlighted' : ''}`}
                     >
-                      <div className="engine-row__head">
+                      <div className="engine-row__head v6-engine-card-top">
                         <div className="row-sm min-w-0">
-                          <span
-                            className={`status-dot ${ready ? 'status-dot--ok' : engine.installed ? 'status-dot--warn' : 'status-dot--err'}`}
-                          />
-                          <strong style={{ fontSize: '15px' }}>{engine.displayName}</strong>
-                          <span className="secondary text-sm">
-                            {ready ? '可接受新任务' : engineAvailabilityLabel(availability.reason)}
+                          <span className="desk-mono-badge v6-engine-mono" aria-hidden="true">
+                            {adapterMonogram(engine.adapterId)}
                           </span>
+                          <strong className="v6-engine-name truncate">{displayName}</strong>
                         </div>
-                        <div className="row-sm mono text-xs secondary tabular-nums">
-                          <span>{engine.version ?? (engine.installed ? '已安装' : '未安装')}</span>
-                          <span data-engine-concurrency={engine.adapterId}>
-                            当前并发 {activeRunsByAdapter[engine.adapterId] ?? 0} 个回合
-                          </span>
+                        <div className="row-sm shrink-0">
+                          {ready ? (
+                            <Check size={16} strokeWidth={2} className="v6-engine-check" aria-label="可接受新任务" />
+                          ) : (
+                            <span
+                              className={`status-dot ${engine.installed ? 'status-dot--warn' : 'status-dot--err'}`}
+                              aria-label={engineAvailabilityLabel(availability.reason)}
+                            />
+                          )}
                         </div>
                       </div>
 
-                      <div className="engine-row__meta secondary text-xs">
+                      <div className="v6-engine-cap">
+                        <span>
+                          {ready ? '可接受新任务' : engineAvailabilityLabel(availability.reason)}
+                        </span>
+                        <span className="muted"> · </span>
                         <span>
                           {authLabel(engine.authStatus)}
                           {engine.credentialSource ? ` (${engine.credentialSource})` : ''}
                         </span>
-                        {engine.defaultModel ? (
-                          <span className="mono">默认模型 {engine.defaultModel}</span>
-                        ) : null}
+                      </div>
+
+                      <div className="engine-row__meta secondary text-xs mono tabular-nums">
+                        <span>{engine.version ?? (engine.installed ? '已安装' : '未安装')}</span>
+                        <span data-engine-concurrency={engine.adapterId}>
+                          当前并发 {activeRunsByAdapter[engine.adapterId] ?? 0} 个回合
+                        </span>
+                        {engine.defaultModel ? <span>{engine.defaultModel}</span> : null}
                       </div>
 
                       {engine.quota?.primary ? (
@@ -286,11 +315,11 @@ export function EnginesView(): ReactElement {
                       )}
 
                       {capabilities !== null ? (
-                        <div className="engine-consequence-list" id={`engine-chips-${engine.adapterId}`}>
-                          <span className="engine-consequence-item" data-chip="can-suspend">
+                        <div className="engine-consequence-list v6-cap-chips" id={`engine-chips-${engine.adapterId}`}>
+                          <span className="chip engine-consequence-item" data-chip="can-suspend">
                             {chips!.canSuspend}
                           </span>
-                          <span className="engine-consequence-item" data-chip="on-escape">
+                          <span className="chip engine-consequence-item" data-chip="on-escape">
                             {chips!.onEscape}
                           </span>
                         </div>

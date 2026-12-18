@@ -448,6 +448,57 @@
   text-align: left;
 }
 
+/* Inline borderless filecards matching Prototype .response .filecard */
+.v6-inline-filecards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.center-stream .v6-filecard {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 4px;
+  border: none;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--fs-ui);
+  text-align: left;
+  transition: background-color 120ms var(--ease-studio), color 120ms var(--ease-studio);
+}
+
+.center-stream .v6-filecard:hover,
+.center-stream .v6-filecard.is-focused {
+  background: var(--bg-intent-hover);
+  color: var(--text-primary);
+}
+
+.center-stream .v6-filecard-ic {
+  color: var(--text-muted);
+}
+
+.center-stream .v6-filecard-path {
+  font-size: var(--fs-code);
+  color: var(--text-secondary);
+  min-width: 0;
+}
+
+.center-stream .v6-filecard-diff {
+  font-size: var(--fs-code);
+}
+
+.center-stream .v6-filecard-action {
+  margin-left: auto;
+  font-size: var(--fs-code);
+  font-weight: 500;
+  color: var(--sig-verify);
+  padding: 2px 6px;
+}
+
 /* Inline editorial Plan Approval section matching Prototype .plan-output */
 .center-stream .flat-section {
   border: none;
@@ -771,7 +822,8 @@
 }
 
 .center-stream .ui-btn.composer-primary-cta:disabled {
-  opacity: 0.35;
+  opacity: 0.85;
+  cursor: default;
 }
 
 .center-stream .ui-btn.composer-primary-cta.composer-stop-cta {

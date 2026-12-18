@@ -95,7 +95,7 @@ export function cardQueueSubject(card: InboxCard): string {
 export function cardDecisionQuestion(card: InboxCard): string {
   switch (card.kind) {
     case 'permission': {
-      const summary = card.what.trim();
+      const summary = (card.what ?? '').trim();
       if (summary.length > 0 && summary.length <= 36) {
         return `允许${summary}吗？`;
       }

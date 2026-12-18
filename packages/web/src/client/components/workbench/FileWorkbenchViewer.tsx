@@ -1276,28 +1276,6 @@ export function FileWorkbenchViewer({
         </div>
 
         <div className="wb-review-bar__right" style={{ position: 'relative' }}>
-          <div className="wb-diff-filter-box">
-            <Search size={13} strokeWidth={1.6} className="muted shrink-0" aria-hidden="true" />
-            <input
-              type="text"
-              className="wb-diff-filter-input"
-              aria-label="筛选变更文件"
-              placeholder="筛选文件…"
-              value={diffFileFilter}
-              onChange={(ev) => setDiffFileFilter(ev.target.value)}
-            />
-            {diffFileFilter.length > 0 ? (
-              <button
-                type="button"
-                className="wb-icon-btn"
-                aria-label="清空文件筛选"
-                onClick={() => setDiffFileFilter('')}
-              >
-                <X size={12} strokeWidth={1.6} />
-              </button>
-            ) : null}
-          </div>
-
           <div className="segmented" role="group" aria-label="对比视图模式">
             <button
               type="button"
@@ -1361,27 +1339,7 @@ export function FileWorkbenchViewer({
             </div>
           ) : null}
 
-          {isPlanReviewMode ? (
-            !planReviewReadOnly && planReviewTotals !== null ? (
-              <button
-                type="button"
-                id="btn-review-accept-all"
-                className="btn btn--ghost btn--sm"
-                disabled={
-                  planReviewTotals.pending === 0 ||
-                  reviewBulkAccepting ||
-                  reviewApplying ||
-                  activeSubtaskId !== null ||
-                  diffFileFilter.trim().length > 0
-                }
-                onClick={() => {
-                  void reviewAcceptAllPending().catch(() => {});
-                }}
-              >
-                {reviewBulkAccepting ? '批量接受中…' : '接受全部未审改动'}
-              </button>
-            ) : null
-          ) : !hasActivePlan && isWorktreeChannel && activeSnapshotId === null ? (
+          {!isPlanReviewMode && !hasActivePlan && isWorktreeChannel && activeSnapshotId === null ? (
             <>
               <Button
                 size="sm"
@@ -1406,6 +1364,50 @@ export function FileWorkbenchViewer({
             </>
           ) : null}
         </div>
+      </div>
+
+      <div className="v6-ev-filter-bar">
+        <div className="wb-diff-filter-box v6-ev-filter-box">
+          <Search size={14} strokeWidth={1.6} className="muted shrink-0" aria-hidden="true" />
+          <input
+            type="text"
+            className="wb-diff-filter-input"
+            aria-label="筛选变更文件"
+            placeholder="筛选文件…"
+            value={diffFileFilter}
+            onChange={(ev) => setDiffFileFilter(ev.target.value)}
+          />
+          {diffFileFilter.length > 0 ? (
+            <button
+              type="button"
+              className="wb-icon-btn"
+              aria-label="清空文件筛选"
+              onClick={() => setDiffFileFilter('')}
+            >
+              <X size={12} strokeWidth={1.6} />
+            </button>
+          ) : null}
+        </div>
+        <span className="v6-ev-head-spacer" />
+        {isPlanReviewMode && !planReviewReadOnly && planReviewTotals !== null ? (
+          <button
+            type="button"
+            id="btn-review-accept-all"
+            className="btn btn--ghost btn--sm"
+            disabled={
+              planReviewTotals.pending === 0 ||
+              reviewBulkAccepting ||
+              reviewApplying ||
+              activeSubtaskId !== null ||
+              diffFileFilter.trim().length > 0
+            }
+            onClick={() => {
+              void reviewAcceptAllPending().catch(() => {});
+            }}
+          >
+            {reviewBulkAccepting ? '批量接受中…' : '接受全部未审改动'}
+          </button>
+        ) : null}
       </div>
 
       {activeSubtaskId !== null ? (
@@ -1758,6 +1760,11 @@ export function FileWorkbenchViewer({
                   有 hunk 是批量接受的，我没有逐个看过
                 </label>
               ) : null}
+              <div className="review-foot-note muted">
+                合入 = 在 {activePlan?.targetBranch ?? 'main'} 上生成 1 个 merge commit（保留子任务 commit）。
+                <b>合入前</b>：按 hunk 接受/拒绝，只合入接受的部分；被拒绝的 hunk 仍留在工作树（不丢弃），下一轮可再处理。
+                <b>合入后</b>：只能整批 <span className="mono">git revert -m 1</span>，不能单独撤掉某个子任务。
+              </div>
             </>
           )}
         </div>

@@ -322,9 +322,9 @@ export function StageHeader({ mode = 'auto' }: StageHeaderProps): ReactElement {
             </>
           ) : activeView === 'settings' ? (
             <>
-              <strong>设置</strong>
+              <span className="muted">设置</span>
               <span className="muted">/</span>
-              <span>{SETTINGS_LABELS[settingsSection]}</span>
+              <strong>{SETTINGS_LABELS[settingsSection]}</strong>
             </>
           ) : selectedWorkspace !== null ? (
             <>
@@ -357,6 +357,16 @@ export function StageHeader({ mode = 'auto' }: StageHeaderProps): ReactElement {
             splitTabLabel={vocab.splitTabLabel}
             changedFileCount={changedFileCount}
           />
+        ) : activeView === 'settings' ? (
+          <button
+            type="button"
+            id="btn-stage-back"
+            className="btn btn--ghost btn--sm stage-return-btn"
+            onClick={handleBackToWorkspace}
+          >
+            <kbd className="kbd">Esc</kbd>
+            <span>返回</span>
+          </button>
         ) : (
           <button
             type="button"

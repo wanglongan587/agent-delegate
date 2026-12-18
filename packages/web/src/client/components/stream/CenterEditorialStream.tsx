@@ -2075,7 +2075,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
               <Terminal size={15} strokeWidth={1.6} aria-hidden="true" />
             </button>
           )}
-          {changedFileCount > 0 ? (
+          {activeChannel.type !== 'group' && changedFileCount > 0 ? (
             <button
               id="btn-toggle-diff"
               type="button"
@@ -2100,9 +2100,10 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
             >
               <PanelRight size={14} strokeWidth={1.6} aria-hidden="true" />
               <span>{diffPaneCollapsed ? '证据台' : '收起证据台'}</span>
-              <span className="sr-only"> 查看变更</span>
-              <span className="diff-stat-add">+{totalAdditions}</span>
-              <span className="diff-stat-del">−{totalDeletions}</span>
+              <span className="sr-only">
+                {' '}查看变更 <span className="diff-stat-add">+{totalAdditions}</span>{' '}
+                <span className="diff-stat-del">−{totalDeletions}</span>
+              </span>
               <kbd className="kbd">{formatModShortcut('\\')}</kbd>
             </button>
           ) : channelWorkspace?.kind !== 'virtual' || !diffPaneCollapsed ? (
@@ -2116,7 +2117,9 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
             >
               <PanelRight size={14} strokeWidth={1.6} aria-hidden="true" />
               <span>{diffPaneCollapsed ? '证据台' : '收起证据台'}</span>
-              <kbd className="kbd">{formatModShortcut('\\')}</kbd>
+              {activeChannel.type !== 'group' ? (
+                <kbd className="kbd">{formatModShortcut('\\')}</kbd>
+              ) : null}
             </button>
           ) : null}
         </div>
@@ -2449,12 +2452,46 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                   ) : null}
 
                   {hasTimeline ? (
-                    remainingTimelineChunks.map((chunk, idx) => {
-                      const chunkIdx = leadingTimelineToolsChunk !== null ? idx + 1 : idx;
-                      return chunk.kind === 'text' ? (
-                        <div key={`tl-txt-${chunkIdx}`} className="turn-body">
+                    <>
+                      {remainingTimelineChunks.map((chunk, idx) => {
+                        const chunkIdx = leadingTimelineToolsChunk !== null ? idx + 1 : idx;
+                        return chunk.kind === 'text' ? (
+                          <div key={`tl-txt-${chunkIdx}`} className="turn-body">
+                            <MarkdownView
+                              content={chunk.text}
+                              workspaceId={workspaceId}
+                              channelId={activeChannel.id}
+                              subtaskId={msg.metadata.subtaskId}
+                              runId={msg.metadata.runId}
+                              knownFiles={knownFiles}
+                              knownTopLevelDirs={knownTopLevelDirs}
+                              renderImage={renderWorkspaceMarkdownImage}
+                              onOpenFilePath={handleOpenContentFile}
+                            />
+                          </div>
+                        ) : (
+                          <TurnToolGroup
+                            key={`tl-tools-${chunkIdx}`}
+                            turnKey={`msg-${msg.id}-tg-${chunkIdx}`}
+                            items={chunk.items}
+                            isRunning={false}
+                            hasError={isFailureCard}
+                            channelId={activeChannel.id}
+                            workspaceId={workspaceId}
+                            effectiveRoot={channelEffectiveRoot}
+                            subtaskId={msg.metadata.subtaskId}
+                            runId={msg.metadata.runId}
+                            messageId={msg.id}
+                            onOpenFilePath={handleOpenContentFile}
+                          />
+                        );
+                      })}
+                      {!timelineChunks.some((c) => c.kind === 'text') &&
+                      msg.metadata.toolOnlyTurn !== true &&
+                      bodyMarkdown.trim().length > 0 ? (
+                        <div className="turn-body">
                           <MarkdownView
-                            content={chunk.text}
+                            content={bodyMarkdown}
                             workspaceId={workspaceId}
                             channelId={activeChannel.id}
                             subtaskId={msg.metadata.subtaskId}
@@ -2465,23 +2502,8 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                             onOpenFilePath={handleOpenContentFile}
                           />
                         </div>
-                      ) : (
-                        <TurnToolGroup
-                          key={`tl-tools-${chunkIdx}`}
-                          turnKey={`msg-${msg.id}-tg-${chunkIdx}`}
-                          items={chunk.items}
-                          isRunning={false}
-                          hasError={isFailureCard}
-                          channelId={activeChannel.id}
-                          workspaceId={workspaceId}
-                          effectiveRoot={channelEffectiveRoot}
-                          subtaskId={msg.metadata.subtaskId}
-                          runId={msg.metadata.runId}
-                          messageId={msg.id}
-                          onOpenFilePath={handleOpenContentFile}
-                        />
-                      );
-                    })
+                      ) : null}
+                    </>
                   ) : (
                     <>
                       {!hasLeadingLegacyTools && (traceSteps.length > 0 || inspectedFiles.length > 0) ? (
@@ -2821,6 +2843,12 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                 runs={activePlannerPlanDetail.runs}
                 rosterMap={rosterMap}
                 selectedSubtaskId={selectedSubtaskId}
+                defaultExpanded={
+                  activePlannerPlan.status === 'ready_to_merge' ||
+                  activePlannerPlan.status === 'merged'
+                    ? false
+                    : undefined
+                }
                 pendingSubtaskActionById={pendingSubtaskActionById}
                 subtaskActionErrorById={subtaskActionErrorById}
                 onPauseSubtask={async (subId) => {

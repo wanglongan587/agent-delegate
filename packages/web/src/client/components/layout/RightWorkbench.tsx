@@ -1282,7 +1282,7 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
           <button
             id="btn-wb-maximize"
             type="button"
-            className={workbenchMaximized ? 'btn btn--sm v6-ev-back-btn' : 'wb-icon-btn'}
+            className={workbenchMaximized ? 'btn btn--sm v6-ev-back-btn' : 'wb-icon-btn v6-ev-max-quiet'}
             title={workbenchMaximized ? '返回对话 (Esc)' : '全宽审阅'}
             aria-label={workbenchMaximized ? '返回对话' : '最大化查看器'}
             aria-pressed={workbenchMaximized}
@@ -1320,7 +1320,7 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
           <button
             id="btn-wb-close"
             type="button"
-            className={workbenchMaximized ? 'btn btn--sm btn--ghost' : 'wb-icon-btn'}
+            className={workbenchMaximized ? 'btn btn--sm btn--ghost v6-ev-esc-btn' : 'wb-icon-btn'}
             title={workbenchMaximized ? '退出全宽审阅 (Esc)' : '收起证据台'}
             aria-label={workbenchMaximized ? '退出全宽审阅' : '收起代码变更面板'}
             onClick={() => {
@@ -1341,7 +1341,15 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
 
         {/* Scope & file tabs sub-bar shown for Changes and Files views */}
         {!workbenchMaximized && (evidenceTab === 'changes' || evidenceTab === 'files') ? (
-          <div className={`wb-topbar wb-topbar--files${evidenceTab === 'changes' ? ' wb-topbar--changes' : ''}`}>
+          <div
+            className={`wb-topbar wb-topbar--files${
+              evidenceTab === 'changes'
+                ? channelWb.tabs.length <= 1
+                  ? ' wb-topbar--changes wb-topbar--changes-single'
+                  : ' wb-topbar--changes'
+                : ''
+            }`}
+          >
             <div className="wb-tabs-strip">
               <div className="wb-tablist" role="tablist" aria-label="已打开的工作台标签">
                 {channelWb.tabs.map((tab) => {
