@@ -134,6 +134,7 @@ import { EmptyThreadStarter } from './EmptyThreadStarter.js';
 import { LiveTurnExecutionSpine } from './LiveTurnExecutionSpine.js';
 import { PlanApprovalCard } from './PlanApprovalCard.js';
 import { PlanDeliveryCard } from './PlanDeliveryCard.js';
+import { PlanDock } from './PlanDock.js';
 import { PlanProposalRejectedCard } from './PlanProposalRejectedCard.js';
 import { SubtaskDetailDrawer } from './SubtaskDetailDrawer.js';
 import { SystemLogDock } from './SystemLogDock.js';
@@ -1091,6 +1092,13 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     setShowScrollBottom(false);
   }
 
+  function scrollToTop(): void {
+    const el = messageListRef.current;
+    if (el !== null) {
+      el.scrollTop = 0;
+    }
+  }
+
   function focusComposerWithPrefix(prefix?: string): void {
     if (prefix !== undefined) {
       if (activeChannel !== null) {
@@ -1926,6 +1934,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     <main
       id="center-pane"
       className={className ? `center-pane center-stream ${className}` : 'center-pane center-stream'}
+      data-channel-type={activeChannel.type}
       aria-hidden={centerPaneInert || undefined}
       inert={centerPaneInert ? true : undefined}
     >
@@ -2088,23 +2097,13 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
         />
       ) : null}
 
-      {activePlannerPlan !== null &&
-      (activePlannerPlan.status === 'ready_to_merge' ||
+      {showReadyToMergeBanner &&
+      activePlannerPlan !== null &&
+      !(
+        activePlannerPlan.status === 'ready_to_merge' ||
         activePlannerPlan.status === 'merged' ||
-        (activePlannerPlan.status === 'cancelled' && activePlannerPlan.approvedAt !== null)) ? (
-        <PlanDeliveryCard
-          plan={activePlannerPlan}
-          detail={activePlannerPlanDetail}
-          workspaceId={activePlannerPlan.workspaceId}
-          channelId={activePlannerPlan.plannerChannelId}
-          onOpenReview={() => {
-            void useReviewStore
-              .getState()
-              .openReview(activePlannerPlan.id, activePlannerPlan.workspaceId, activePlannerPlan.plannerChannelId);
-          }}
-          onOpenSubtaskDrawer={(subId) => openSubtaskDrawer(subId)}
-        />
-      ) : showReadyToMergeBanner && activePlannerPlan !== null ? (
+        (activePlannerPlan.status === 'cancelled' && activePlannerPlan.approvedAt !== null)
+      ) ? (
         <div className="stream-subbar" role="status" aria-label="执行计划验收提示">
           <div className="row-wrap">
             <CheckCircle2 size={14} strokeWidth={1.5} className="text-success shrink-0" />
@@ -2302,8 +2301,20 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                   ) : isGroupChannel ? (
                     <div className="turn-header turn-header--group">
                       <span className="turn-author">
-                        {agent?.displayName ?? msg.senderAgentId ?? '智能体'}
+                        <span className="desk-mono-badge v6-byline-mono" aria-hidden="true">
+                          {(agent?.monogram ?? (agent?.displayName ?? msg.senderAgentId ?? 'AG').slice(0, 2)).toUpperCase()}
+                        </span>
+                        <span>{agent?.displayName ?? msg.senderAgentId ?? '智能体'}</span>
                       </span>
+                    </div>
+                  ) : msg.senderType === 'agent' ? (
+                    <div className="v6-agent-byline">
+                      <span className="desk-mono-badge v6-byline-mono" aria-hidden="true">
+                        {(agent?.monogram ?? (agent?.displayName ?? msg.senderAgentId ?? 'AG').slice(0, 2)).toUpperCase()}
+                      </span>
+                      <strong className="v6-byline-name">
+                        {agent?.displayName ?? msg.senderAgentId ?? '智能体'}
+                      </strong>
                     </div>
                   ) : null}
 
@@ -2750,6 +2761,29 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
               </div>
             ) : null}
 
+            {activePlannerPlan !== null &&
+            (activePlannerPlan.status === 'ready_to_merge' ||
+              activePlannerPlan.status === 'merged' ||
+              (activePlannerPlan.status === 'cancelled' && activePlannerPlan.approvedAt !== null)) ? (
+              <PlanDeliveryCard
+                plan={activePlannerPlan}
+                detail={activePlannerPlanDetail}
+                workspaceId={activePlannerPlan.workspaceId}
+                channelId={activePlannerPlan.plannerChannelId}
+                onOpenReview={() => {
+                  void useReviewStore
+                    .getState()
+                    .openReview(
+                      activePlannerPlan.id,
+                      activePlannerPlan.workspaceId,
+                      activePlannerPlan.plannerChannelId,
+                      { maximize: true },
+                    );
+                }}
+                onOpenSubtaskDrawer={(subId) => openSubtaskDrawer(subId)}
+              />
+            ) : null}
+
             {awaitingPlan !== null ? (
               <PlanApprovalCard
                 plan={awaitingPlan}
@@ -2996,6 +3030,30 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
       ) : null}
 
       {dockOpen ? <SystemLogDock channelId={activeChannel.id} /> : null}
+
+      {activeChannel.type === 'planner' && activePlannerPlan !== null ? (
+        <PlanDock
+          plan={activePlannerPlan}
+          detail={activePlannerPlanDetail}
+          rosterMap={rosterMap}
+          onOpenReview={() => {
+            void useReviewStore
+              .getState()
+              .openReview(
+                activePlannerPlan.id,
+                activePlannerPlan.workspaceId,
+                activePlannerPlan.plannerChannelId,
+                { maximize: true },
+              );
+          }}
+          onOpenSubtask={(subId) => openSubtaskDrawer(subId)}
+          onJumpToDelivery={() => {
+            const cardEl = globalThis.document?.querySelector<HTMLElement>('.delivery-card');
+            cardEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }}
+          onJumpToTop={scrollToTop}
+        />
+      ) : null}
 
       <UnifiedComposer
         channel={activeChannel}

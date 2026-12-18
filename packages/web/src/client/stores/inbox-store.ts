@@ -25,6 +25,7 @@ import {
   type BriefFact,
   type ConflictInboxCard,
   type DeliveryInboxCard,
+  type InboxCard,
   type InboxModel,
   type PlanInboxCard,
 } from '../lib/inbox-model.js';
@@ -372,8 +373,15 @@ export interface StreamCardTarget {
   readonly nonce: number;
 }
 
+export interface ResolvedInboxEntry {
+  readonly card: InboxCard;
+  readonly outcome: string;
+  readonly resolvedAt: string;
+}
+
 export interface InboxStore {
   readonly model: InboxModel;
+  readonly resolvedHistory: readonly ResolvedInboxEntry[];
   readonly loading: boolean;
   readonly error: string | null;
   readonly brief: BriefFact | null;
@@ -411,6 +419,7 @@ export interface InboxStore {
   /** 时间驱动的重推导（无进展阈值、「正在跑」计时），不重新拉数据。 */
   tick(): void;
   dismiss(cardId: string): void;
+  recordResolved(card: InboxCard, outcome: string): void;
   dismissBrief(): void;
   markActive(): void;
   /** 本会话内页面转入隐藏：记录隐藏时刻（离开时长的真实来源之一）。 */
@@ -551,6 +560,7 @@ function deriveFromRaw(
 
 export const useInboxStore = create<InboxStore>()((set, get) => ({
   model: EMPTY_MODEL,
+  resolvedHistory: [],
   loading: false,
   error: null,
   brief: null,
@@ -666,13 +676,33 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
   },
 
   dismiss(cardId) {
+    const existingCard = get().model.cards.find((c) => c.id === cardId);
     const next = [...get().dismissed, cardId];
     writeStorage(DISMISSED_KEY, JSON.stringify(next));
-    set({ dismissed: next });
+    set((state) => ({
+      dismissed: next,
+      ...(existingCard !== undefined
+        ? {
+            resolvedHistory: [
+              { card: existingCard, outcome: '已确认忽略', resolvedAt: new Date().toISOString() },
+              ...state.resolvedHistory.filter((entry) => entry.card.id !== cardId),
+            ].slice(0, 50),
+          }
+        : {}),
+    }));
     const raw = rawInputs;
     if (raw !== null) {
       set({ model: deriveFromRaw(raw, next, get().permissionLifecycleById) });
     }
+  },
+
+  recordResolved(card, outcome) {
+    set((state) => ({
+      resolvedHistory: [
+        { card, outcome, resolvedAt: new Date().toISOString() },
+        ...state.resolvedHistory.filter((entry) => entry.card.id !== card.id),
+      ].slice(0, 50),
+    }));
   },
 
   dismissBrief() {
@@ -808,6 +838,13 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
 
     // 提交成功后立即标记已解决并从本地缓存/模型移除，防止紧随的 GET /api/permissions 失败(如 503)复活旧项（B-02）
     set((state) => {
+      const resolvedCard = state.model.cards.find((c) => c.id === `permission:${requestId}`);
+      const outcomeLabel =
+        decision === 'allow_once'
+          ? '已允许本次'
+          : decision === 'allow_session'
+            ? '已在本会话内允许'
+            : '已拒绝';
       const nextLifecycle: Record<string, PermissionLifecycleEntry> = {
         ...state.permissionLifecycleById,
         [requestId]: { status: 'resolved', decision },
@@ -821,12 +858,21 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
       return {
         permissionLifecycleById: nextLifecycle,
         model: pruneResolvedPermissionFromModel(state.model, requestId),
+        ...(resolvedCard !== undefined
+          ? {
+              resolvedHistory: [
+                { card: resolvedCard, outcome: outcomeLabel, resolvedAt: new Date().toISOString() },
+                ...state.resolvedHistory.filter((entry) => entry.card.id !== resolvedCard.id),
+              ].slice(0, 50),
+            }
+          : {}),
       };
     });
     await get().refresh();
   },
 
   async approvePlan(planId, baselineMode) {
+    const targetCard = get().model.cards.find((c) => c.kind === 'plan' && c.planId === planId);
     const outcome = await usePlanStore
       .getState()
       .approvePlan(planId, baselineMode !== undefined ? { baselineMode } : undefined);
@@ -841,6 +887,9 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
       await get().refresh();
       return outcome;
     }
+    if (targetCard !== undefined) {
+      get().recordResolved(targetCard, '已批准执行');
+    }
     useAppStore
       .getState()
       .pushNotification(
@@ -853,7 +902,11 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
   },
 
   async cancelPlan(planId) {
+    const targetCard = get().model.cards.find((c) => c.kind === 'plan' && c.planId === planId);
     await usePlanStore.getState().cancelPlan(planId, { cleanupWorktrees: true });
+    if (targetCard !== undefined) {
+      get().recordResolved(targetCard, '已取消计划');
+    }
     useAppStore
       .getState()
       .pushNotification('info', '计划已取消', '工作树已回收，main 未被改动。');
@@ -880,6 +933,7 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
     await useChatStore.getState().sendMessage(card.channelId, {
       content: `集成工作树与 main 有冲突（${card.conflictFiles.join('、') || '未知文件'}）。请解决冲突后重新提交交付。`,
     });
+    get().recordResolved(card, '已委派 agent 解决冲突');
     useAppStore
       .getState()
       .pushNotification('info', '已让 agent 解冲突', '解完会重新进入待你验收。');
@@ -987,6 +1041,7 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
     sessionHiddenAt = null;
     set({
       model: EMPTY_MODEL,
+      resolvedHistory: [],
       loading: false,
       error: null,
       brief: null,

@@ -10,6 +10,7 @@ import { WorkspaceImportDialog } from './components/layout/WorkspaceImportDialog
 import { MemoryRulesView } from './components/assets/MemoryRulesView.js';
 import { FirstRunView } from './components/firstrun/FirstRunView.js';
 import { AwayLandingBanner } from './components/inbox/AwayLandingBanner.js';
+import { InboxView } from './components/inbox/InboxView.js';
 import { TodoDrawer } from './components/inbox/TodoDrawer.js';
 import { UnsavedChangesDialog } from './components/modals/UnsavedChangesDialog.js';
 import { ReviewDialogs } from './components/review/ReviewDialogs.js';
@@ -402,12 +403,14 @@ export function App(): ReactElement {
     );
   }
 
-  const effectiveView = activeView === 'inbox' ? 'workspaces' : activeView;
+  const effectiveView = activeView;
   const showStageHeader =
-    effectiveView !== 'workspaces' || (isNarrowViewport && splitActivePane === 'diff');
+    effectiveView === 'assets' ||
+    effectiveView === 'settings' ||
+    (effectiveView === 'workspaces' && isNarrowViewport && splitActivePane === 'diff');
 
   return (
-    <div className="app-shell" data-split-pane={splitActivePane}>
+    <div className="app-shell" data-split-pane={splitActivePane} data-active-view={effectiveView}>
       <div className="app-body">
         <div
           id="sidebar-backdrop"
@@ -417,7 +420,7 @@ export function App(): ReactElement {
             setMobileDrawerOpen(false);
             restoreFocusToVisibleTarget(
               null,
-              '#center-header #btn-toggle-sidebar, #stage-header #btn-toggle-sidebar',
+              '#center-header #btn-toggle-sidebar, #stage-header #btn-toggle-sidebar, .desk-head #btn-toggle-sidebar',
             );
           }}
         />
@@ -426,8 +429,10 @@ export function App(): ReactElement {
 
         <main className="main-stage">
           {showStageHeader ? <StageHeader /> : null}
-          <AwayLandingBanner />
-          {effectiveView === 'assets' ? (
+          {effectiveView !== 'inbox' ? <AwayLandingBanner /> : null}
+          {effectiveView === 'inbox' ? (
+            <InboxView />
+          ) : effectiveView === 'assets' ? (
             <MemoryRulesView />
           ) : (
             <>

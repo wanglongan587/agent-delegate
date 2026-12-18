@@ -12,15 +12,26 @@ const THEME_OPTIONS: ReadonlyArray<{ readonly value: ThemePreference; readonly l
 
 const SHORTCUTS: ReadonlyArray<{ readonly keys: string; readonly label: string }> = [
   { keys: '⌘K', label: '命令面板（最近使用置顶）' },
+  { keys: '↑ / ↓', label: '收件箱：在待办队列间上下切换事项' },
   { keys: '⌘\\', label: '证据台' },
   { keys: '⌘⇧\\', label: '全宽审阅（只在有计划的线程可用）' },
   { keys: '⌘B', label: '侧栏' },
-  { keys: '⌘1–4', label: '切换 surface：收件箱 / 线程 / 圆桌 / 记忆与规则' },
+  { keys: '⌘1–4', label: '切换 surface：待办抽屉 / 线程 / 圆桌 / 记忆与规则' },
   { keys: '⌘N', label: '新对话' },
   { keys: 'Esc', label: '逐层关闭（对话框 → 全宽审阅 → 命令面板 → 系统日志 → …）' },
   { keys: 'Enter', label: '输入框：空闲时发送；运行中排队' },
   { keys: '⌘Enter', label: '输入框：运行中插话（steer）' },
 ];
+
+function detectSystemThemeLabel(): string {
+  if (
+    typeof globalThis.window !== 'undefined' &&
+    typeof globalThis.window.matchMedia === 'function'
+  ) {
+    return globalThis.window.matchMedia('(prefers-color-scheme: dark)').matches ? '暗色' : '亮色';
+  }
+  return '亮色';
+}
 
 export function GeneralView(): ReactElement {
   const themePreference = useAppStore((s) => s.themePreference);
@@ -54,7 +65,11 @@ export function GeneralView(): ReactElement {
                   className={`general-theme-option${themePreference === option.value ? ' is-active' : ''}`}
                   onClick={() => setThemePreference(option.value)}
                 >
-                  <span className="general-theme-label">{option.label}</span>
+                  <span className="general-theme-label">
+                    {option.value === 'system'
+                      ? `${option.label}（当前${detectSystemThemeLabel()}）`
+                      : option.label}
+                  </span>
                   <span className="general-theme-hint">{option.hint}</span>
                 </button>
               ))}

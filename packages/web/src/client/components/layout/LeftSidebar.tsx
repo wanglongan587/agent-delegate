@@ -10,7 +10,9 @@ import {
   Folder,
   FolderGit2,
   GitBranch,
+  Inbox,
   MessageSquare,
+  Monitor,
   MoreHorizontal,
   PanelLeftClose,
   Pencil,
@@ -34,7 +36,7 @@ import { useInboxStore } from '../../stores/inbox-store.js';
 import { resolveDefaultPlannerConfig } from '../../stores/channel-actions.js';
 import { usePaletteStore } from '../../stores/palette-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
-import { rememberNavigationOrigin } from '../../stores/ui-actions.js';
+import { rememberNavigationOrigin, switchSurface } from '../../stores/ui-actions.js';
 import { formatModShortcut } from '../../lib/platform.js';
 import { getAgentAvailability } from '../../lib/engine-availability.js';
 import { Button, Modal } from '../ui/index.js';
@@ -193,6 +195,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
   }, [openMenuWsId, openRowActionsId]);
 
   const driversModels = useAppStore((s) => s.driversModels);
+  const doctorReport = useAppStore((s) => s.doctorReport);
   const enabledAgents = useMemo(() => rosterAgents.filter((a) => a.enabled), [rosterAgents]);
   const groupAgentAvailability = useMemo(
     () =>
@@ -235,6 +238,41 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
     () => allChannels.filter((ch) => ch.pinned),
     [allChannels],
   );
+
+  const threadCount = useMemo(
+    () => allChannels.filter((ch) => ch.type !== 'group').length,
+    [allChannels],
+  );
+
+  const roomCount = useMemo(
+    () => allChannels.filter((ch) => ch.type === 'group').length,
+    [allChannels],
+  );
+
+  const activeChannelObj = useMemo(
+    () => allChannels.find((ch) => ch.id === selectedChannelId) ?? null,
+    [allChannels, selectedChannelId],
+  );
+
+  const engineReadiness = useMemo(() => {
+    if (
+      doctorReport !== null &&
+      typeof doctorReport.totalAdapterCount === 'number' &&
+      doctorReport.totalAdapterCount > 0
+    ) {
+      return {
+        ready: doctorReport.readyAdapterCount ?? 0,
+        total: doctorReport.totalAdapterCount,
+      };
+    }
+    if (driversModels !== null && driversModels.engines.length > 0) {
+      const ready = driversModels.engines.filter(
+        (e) => e.installed && e.authStatus === 'authenticated',
+      ).length;
+      return { ready, total: driversModels.engines.length };
+    }
+    return null;
+  }, [doctorReport, driversModels]);
 
   async function handleCreateDirectChannel(
     workspace: Workspace,
@@ -561,6 +599,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                 )}
                 <PresenceMark state={presence} />
                 <span className="thread-title">{ch.title}</span>
+                {ch.type === 'group' ? <span className="thread-room-tag">圆桌</span> : null}
               </span>
             </button>
 
@@ -666,6 +705,23 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
       aria-hidden={isSidebarHidden || undefined}
       inert={isSidebarHidden ? true : undefined}
     >
+      <div className="v6-brand">
+        <svg
+          width="28"
+          height="28"
+          viewBox="0 0 32 32"
+          aria-hidden="true"
+          className="v6-brand-logo"
+        >
+          <rect width="32" height="32" rx="9" fill="currentColor" />
+          <path
+            fill="var(--bg-surface)"
+            d="M5 23 14 8h4L9 23zm7 0 7.5-12.5L27 23h-5l-2.5-4.5L17 23z"
+          />
+        </svg>
+        <span className="v6-brand-name">Agent Delegate</span>
+      </div>
+
       <div id="sidebar-top" className="sidebar-top sidebar-top--row">
         {/* 07 §8.2 #19 / 契约 3.6：侧栏顶部「搜索 + 阻塞待办入口 + 收起侧栏」 */}
         <button
@@ -677,7 +733,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
         >
           <span className="sidebar-action-left">
             <Search size={14} strokeWidth={1.5} />
-            <span>搜索</span>
+            <span>搜索或跳转</span>
           </span>
           <kbd className="kbd">{formatModShortcut('K')}</kbd>
         </button>
@@ -743,25 +799,85 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
       </div>
 
       <div id="sidebar-content" className="sidebar-scroll scroller">
-        <button
-          type="button"
-          id="sidebar-assets"
-          className={`sidebar-nav-item${activeView === 'assets' ? ' is-active' : ''}`}
-          aria-current={activeView === 'assets' ? 'page' : undefined}
-          onClick={() => {
-            if (activeView === 'assets') {
-              setMobileDrawerOpen(false);
-              return;
+        <nav className="v6-surfaces" aria-label="主工作区导航">
+          <button
+            type="button"
+            id="nav-surface-inbox"
+            data-surface-nav="inbox"
+            className={`sidebar-nav-item v6-surface-btn${activeView === 'inbox' ? ' is-active' : ''}`}
+            aria-current={activeView === 'inbox' ? 'page' : undefined}
+            onClick={() => {
+              requestGuardedAction(() => {
+                setActiveView('inbox');
+                setMobileDrawerOpen(false);
+              });
+            }}
+          >
+            <Inbox size={16} strokeWidth={1.6} className="shrink-0" />
+            <span>收件箱</span>
+            {inboxModel.attentionCount > 0 ? (
+              <span className="attend-count" aria-label={`${inboxModel.attentionCount} 项需要你处理`}>
+                {inboxModel.attentionCount}
+              </span>
+            ) : null}
+          </button>
+
+          <button
+            type="button"
+            id="nav-surface-threads"
+            data-surface-nav="threads"
+            className={`sidebar-nav-item v6-surface-btn${activeView === 'workspaces' && activeChannelObj?.type !== 'group' ? ' is-active' : ''}`}
+            aria-current={
+              activeView === 'workspaces' && activeChannelObj?.type !== 'group' ? 'page' : undefined
             }
-            requestGuardedAction(() => {
-              setActiveView('assets');
+            onClick={() => {
               setMobileDrawerOpen(false);
-            });
-          }}
-        >
-          <BookOpen size={14} strokeWidth={1.5} className="shrink-0" />
-          <span>记忆与规则</span>
-        </button>
+              switchSurface(2);
+            }}
+          >
+            <MessageSquare size={16} strokeWidth={1.6} className="shrink-0" />
+            <span>线程</span>
+            <span className="v6-surface-count mono">{threadCount}</span>
+          </button>
+
+          <button
+            type="button"
+            id="nav-surface-rooms"
+            data-surface-nav="rooms"
+            className={`sidebar-nav-item v6-surface-btn${activeView === 'workspaces' && activeChannelObj?.type === 'group' ? ' is-active' : ''}`}
+            aria-current={
+              activeView === 'workspaces' && activeChannelObj?.type === 'group' ? 'page' : undefined
+            }
+            onClick={() => {
+              setMobileDrawerOpen(false);
+              switchSurface(3);
+            }}
+          >
+            <Users size={16} strokeWidth={1.6} className="shrink-0" />
+            <span>圆桌</span>
+            <span className="v6-surface-count mono">{roomCount}</span>
+          </button>
+
+          <button
+            type="button"
+            id="sidebar-assets"
+            className={`sidebar-nav-item v6-surface-btn${activeView === 'assets' ? ' is-active' : ''}`}
+            aria-current={activeView === 'assets' ? 'page' : undefined}
+            onClick={() => {
+              if (activeView === 'assets') {
+                setMobileDrawerOpen(false);
+                return;
+              }
+              requestGuardedAction(() => {
+                setActiveView('assets');
+                setMobileDrawerOpen(false);
+              });
+            }}
+          >
+            <BookOpen size={16} strokeWidth={1.6} className="shrink-0" />
+            <span>记忆与规则</span>
+          </button>
+        </nav>
 
         {pinnedChannels.length > 0 ? (
           <>
@@ -774,8 +890,8 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
           </>
         ) : null}
 
-        <div className="sidebar-section-head">
-          <span>项目工作空间</span>
+        <div className="sidebar-section-head v6-sidebar-divider">
+          <span>工作区</span>
           <button
             type="button"
             className="btn btn--ghost btn--sm"
@@ -826,6 +942,9 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                         <Folder size={14} strokeWidth={1.5} className="shrink-0" />
                       )}
                       <span className="ws-name">{ws.name}</span>
+                      {ws.kind === 'git' && ws.defaultBranch ? (
+                        <span className="ws-branch mono muted">{ws.defaultBranch}</span>
+                      ) : null}
                     </span>
                   </button>
 
@@ -913,8 +1032,8 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
         )}
       </div>
 
-      <footer id="sidebar-footer" className="sidebar-footer">
-        <div className="sidebar-footer-left">
+      <footer id="sidebar-footer" className="sidebar-footer v6-sidebar-footer">
+        <div className="v6-sidebar-footer-row">
           <button
             type="button"
             id="btn-sidebar-settings"
@@ -926,9 +1045,32 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
               });
             }}
           >
-            <Settings size={14} strokeWidth={1.5} />
+            <Settings size={15} strokeWidth={1.6} />
             <span>设置</span>
           </button>
+          {engineReadiness !== null ? (
+            <button
+              type="button"
+              className="v6-engine-pill"
+              title="查看本地引擎状态"
+              onClick={() => {
+                requestGuardedAction(() => {
+                  rememberNavigationOrigin();
+                  openSettings('engines');
+                });
+              }}
+            >
+              <Check size={14} strokeWidth={2} className="v6-engine-pill-ic" aria-hidden="true" />
+              <span className="mono">
+                {engineReadiness.ready}/{engineReadiness.total}
+              </span>
+              <span>引擎可用</span>
+            </button>
+          ) : null}
+        </div>
+        <div className="v6-trust-foot">
+          <Monitor size={13} strokeWidth={1.6} aria-hidden="true" />
+          <span>本地工作区</span>
         </div>
       </footer>
 

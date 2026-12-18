@@ -1,4 +1,5 @@
 import { type ReactElement } from 'react';
+import { useAppStore } from '../../stores/app-store.js';
 import { useInboxStore } from '../../stores/inbox-store.js';
 import { Button } from '../ui/index.js';
 
@@ -41,6 +42,16 @@ export function AwayLandingBanner(): ReactElement | null {
         <Button
           size="sm"
           variant="primary"
+          data-act="away-open-inbox"
+          onClick={() => {
+            dismissAwayBanner();
+            useAppStore.getState().setActiveView('inbox');
+          }}
+        >
+          打开收件箱
+        </Button>
+        <Button
+          size="sm"
           data-act="away-open-todos"
           onClick={() => {
             dismissAwayBanner();
