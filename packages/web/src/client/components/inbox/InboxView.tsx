@@ -50,6 +50,7 @@ import {
 } from '../../lib/inbox-model.js';
 import { getVocab } from '../../lib/vocab.js';
 import { resolveEffectiveTheme, useAppStore } from '../../stores/app-store.js';
+import { resolveChannelQueueKnowledge, useChatStore } from '../../stores/chat-store.js';
 import {
   isExpiredOrStaleError,
   useInboxStore,
@@ -150,8 +151,13 @@ function cardQueueSubject(card: InboxCard): string {
 
 function cardDecisionQuestion(card: InboxCard): string {
   switch (card.kind) {
-    case 'permission':
-      return `允许 ${card.toolName} 执行这项操作吗？`;
+    case 'permission': {
+      const summary = card.what.trim();
+      if (summary.length > 0 && summary.length <= 36) {
+        return `允许${summary}吗？`;
+      }
+      return `允许执行这项${card.categoryLabel}操作吗？`;
+    }
     case 'plan':
       return `批准「${card.title}」执行计划吗？`;
     case 'delivery':
@@ -235,6 +241,14 @@ export function InboxView(): ReactElement {
   const setThemePreference = useAppStore((s) => s.setThemePreference);
   const pushNotification = useAppStore((s) => s.pushNotification);
   const requestGuardedAction = useAppStore((s) => s.requestGuardedAction);
+
+  const queuedCountByChannel = useChatStore((s) => s.queuedCountByChannel);
+  const queuedItemsByChannel = useChatStore((s) => s.queuedItemsByChannel);
+  const pendingSubmissionByChannelId = useChatStore((s) => s.pendingSubmissionByChannelId);
+  const pendingQueueRequestsByChannelId = useChatStore((s) => s.pendingQueueRequestsByChannelId);
+  const queueUnknownAfterReconnectByChannelId = useChatStore(
+    (s) => s.queueUnknownAfterReconnectByChannelId,
+  );
 
   const model = useInboxStore((s) => s.model);
   const resolvedHistory = useInboxStore((s) => s.resolvedHistory);
@@ -358,7 +372,13 @@ export function InboxView(): ReactElement {
         event.ctrlKey ||
         event.metaKey ||
         event.altKey ||
-        event.isComposing
+        event.isComposing ||
+        event.keyCode === 229
+      ) {
+        return;
+      }
+      if (
+        globalThis.document.querySelector('[aria-modal="true"], dialog[open]') !== null
       ) {
         return;
       }
@@ -954,6 +974,8 @@ export function InboxView(): ReactElement {
             <div style={{ marginTop: 12 }}>
               <SteerInline
                 channelId={stalled.channelId}
+                defaultOpen
+                onCancel={() => setStalledSteerOpen(false)}
                 onSteer={async (chId, prompt) => {
                   await steer(chId, prompt);
                   setStalledSteerOpen(false);
@@ -1260,7 +1282,6 @@ export function InboxView(): ReactElement {
                   type="button"
                   role="tab"
                   aria-selected={group === id}
-                  aria-pressed={group === id}
                   data-desk-group={id}
                   className={`desk-group-btn${id === 'now' && count > 0 ? ' is-blocking' : ''}`}
                   onClick={() => {
@@ -1356,7 +1377,6 @@ export function InboxView(): ReactElement {
                       type="button"
                       role="option"
                       aria-selected={selected}
-                      aria-pressed={selected}
                       data-ticket-id={item.id}
                       className={`desk-ticket${selected ? ' is-selected' : ''}${isAttendSelected ? ' inbox-card--attend' : ''}`}
                       onClick={() => setSelectedId(item.id)}
@@ -1469,6 +1489,8 @@ export function InboxView(): ReactElement {
                           <div className="desk-active-steer">
                             <SteerInline
                               channelId={row.channelId}
+                              defaultOpen
+                              onCancel={() => setRunningSteerId(null)}
                               onSteer={async (chId, prompt) => {
                                 await steer(chId, prompt);
                                 setRunningSteerId(null);
@@ -1496,45 +1518,76 @@ export function InboxView(): ReactElement {
           setConfirmAction(null);
         }}
       >
-        {confirmAction !== null ? (
-          <>
-            <h2 id="desk-confirm-title">
-              {confirmAction.kind === 'session'
-                ? '允许本会话的后续同类操作？'
-                : confirmAction.kind === 'cancel-plan'
-                  ? `取消「${confirmAction.card.title}」执行计划？`
-                  : `停止「${confirmAction.title}」这一轮？`}
-            </h2>
-            <p className="desk-confirm-desc">
-              {confirmAction.kind === 'session'
-                ? '本次及当前会话内与该授权范围匹配的同类操作将自动放行，不再逐次询问。会话结束后自动恢复询问，且不会扩大子任务允许路径。'
-                : confirmAction.kind === 'cancel-plan'
-                  ? '待执行的子任务将被取消，隔离工作树将被回收。main 分支不会被改动。'
-                  : '会保留工作树中已经完成的修改，不会自动回滚。尚未完成的步骤将停止执行。'}
-            </p>
-            <div className="desk-confirm-actions">
-              <Button
-                size="sm"
-                autoFocus
-                onClick={() => setConfirmAction(null)}
-              >
-                取消
-              </Button>
-              <Button
-                size="sm"
-                variant={confirmAction.kind === 'session' ? 'primary' : 'danger'}
-                data-act="desk-confirm-accept"
-                onClick={handleConfirmAccept}
-              >
+        {confirmAction !== null ? (() => {
+          const stopQueueKnowledge =
+            confirmAction.kind === 'stop-run'
+              ? resolveChannelQueueKnowledge(
+                  {
+                    queuedCountByChannel,
+                    queuedItemsByChannel,
+                    pendingSubmissionByChannelId,
+                    pendingQueueRequestsByChannelId,
+                    queueUnknownAfterReconnectByChannelId,
+                  },
+                  confirmAction.channelId,
+                )
+              : null;
+          const stopDesc =
+            stopQueueKnowledge?.kind === 'known_count'
+              ? `停止后回合中止，并将清空当前会话的 ${stopQueueKnowledge.count} 条待发排队消息；已产生的改动留在工作树，不会自动回滚。`
+              : stopQueueKnowledge?.kind === 'unknown'
+                ? stopQueueKnowledge.reason === 'pending_queue'
+                  ? `当前有排队请求尚未回执${stopQueueKnowledge.minCount ? `（已确认 ${stopQueueKnowledge.minCount} 条）` : ''}，停止后回合中止并可能清空待发队列中的消息；已产生的改动留在工作树，不会自动回滚。`
+                  : stopQueueKnowledge.reason === 'reconnected'
+                    ? '连接恢复后待发队列数量尚未重新同步，停止后回合中止并可能清空待发队列中的消息；已产生的改动留在工作树，不会自动回滚。'
+                    : '当前待发队列数量尚未确认，停止后回合中止并可能清空待发队列中的消息；已产生的改动留在工作树，不会自动回滚。'
+                : '停止后回合中止；当前无待发排队消息，已产生的改动留在工作树，不会自动回滚。';
+          const stopAcceptLabel =
+            stopQueueKnowledge?.kind === 'known_count'
+              ? `停止并清空 ${stopQueueKnowledge.count} 条待发消息`
+              : stopQueueKnowledge?.kind === 'unknown'
+                ? '停止并可能清空待发队列'
+                : '停止本轮';
+          return (
+            <>
+              <h2 id="desk-confirm-title">
                 {confirmAction.kind === 'session'
-                  ? '本会话允许'
+                  ? '允许本会话的后续同类操作？'
                   : confirmAction.kind === 'cancel-plan'
-                    ? '确认取消计划'
-                    : '停止本轮'}
-              </Button>
-            </div>
-          </>
-        ) : null}
+                    ? `取消「${confirmAction.card.title}」执行计划？`
+                    : `停止「${confirmAction.title}」这一轮？`}
+              </h2>
+              <p className="desk-confirm-desc">
+                {confirmAction.kind === 'session'
+                  ? '本次及当前会话内与该授权范围匹配的同类操作将自动放行，不再逐次询问。会话结束后自动恢复询问，且不会扩大子任务允许路径。'
+                  : confirmAction.kind === 'cancel-plan'
+                    ? '待执行的子任务将被取消，隔离工作树将被回收。main 分支不会被改动。'
+                    : stopDesc}
+              </p>
+              <div className="desk-confirm-actions">
+                <Button
+                  size="sm"
+                  autoFocus
+                  onClick={() => setConfirmAction(null)}
+                >
+                  取消
+                </Button>
+                <Button
+                  size="sm"
+                  variant={confirmAction.kind === 'session' ? 'primary' : 'danger'}
+                  data-act="desk-confirm-accept"
+                  onClick={handleConfirmAccept}
+                >
+                  {confirmAction.kind === 'session'
+                    ? '本会话允许'
+                    : confirmAction.kind === 'cancel-plan'
+                      ? '确认取消计划'
+                      : stopAcceptLabel}
+                </Button>
+              </div>
+            </>
+          );
+        })() : null}
       </dialog>
     </section>
   );

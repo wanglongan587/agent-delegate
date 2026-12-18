@@ -22,7 +22,6 @@ import {
   FolderTree,
   Gauge,
   GitBranch,
-  Hash,
   KeyRound,
   ListOrdered,
   Lock,
@@ -1096,6 +1095,9 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     const el = messageListRef.current;
     if (el !== null) {
       el.scrollTop = 0;
+      const hasMoreBelow = el.scrollHeight - el.clientHeight > AUTO_SCROLL_THRESHOLD_PX;
+      isNearBottomRef.current = !hasMoreBelow;
+      setShowScrollBottom(hasMoreBelow);
     }
   }
 
@@ -1968,9 +1970,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
               <Users size={14} strokeWidth={1.5} className="shrink-0" />
             ) : activeChannel.isolationMode === 'worktree' ? (
               <GitBranch size={14} strokeWidth={1.5} className="shrink-0" />
-            ) : (
-              <Hash size={14} strokeWidth={1.5} className="shrink-0" />
-            )}
+            ) : null}
             <h1 title={activeChannel.title}>{activeChannel.title}</h1>
           </div>
         </div>
@@ -3021,7 +3021,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
       {/* 07 §8.2 #18：输入框上沿的细条提示（放在 center-pane 的布局流里，紧贴输入框上沿） */}
       {showScrollBottom ? (
         <div id="composer-new-messages" className="composer-hint-bar" role="status">
-          <span>上面还有内容</span>
+          <span>下方还有内容</span>
           <button type="button" className="composer-hint-btn" onClick={scrollToBottom}>
             <ArrowDown size={13} strokeWidth={1.5} aria-hidden="true" />
             <span>回到底部</span>
@@ -3048,7 +3048,9 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
           }}
           onOpenSubtask={(subId) => openSubtaskDrawer(subId)}
           onJumpToDelivery={() => {
-            const cardEl = globalThis.document?.querySelector<HTMLElement>('.delivery-card');
+            const cardEl = globalThis.document?.querySelector<HTMLElement>(
+              '.delivery-card, .delivery-receipt',
+            );
             cardEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
           }}
           onJumpToTop={scrollToTop}

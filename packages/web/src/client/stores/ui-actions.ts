@@ -110,6 +110,14 @@ export function toggleEvidencePane(): void {
 export function rememberNavigationOrigin(): void {
   const app = useAppStore.getState();
   const chat = useChatStore.getState();
+  if (app.activeView === 'inbox') {
+    app.setNavigationOrigin({
+      workspaceId: app.selectedWorkspaceId,
+      channelId: null,
+      activeView: 'inbox',
+    });
+    return;
+  }
   if (app.activeView === 'workspaces' && chat.selectedChannelId !== null) {
     const streamEl =
       typeof globalThis.document !== 'undefined'

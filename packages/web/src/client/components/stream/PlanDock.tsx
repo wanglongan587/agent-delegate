@@ -8,7 +8,7 @@ import {
   Expand,
   ListChecks,
 } from 'lucide-react';
-import { type ReactElement, useMemo, useState } from 'react';
+import { type ReactElement, useEffect, useMemo, useState } from 'react';
 import { countVerifyFailures } from '../../lib/merge-gate.js';
 import { planStatusWord } from '../../lib/status-dict.js';
 import { PresenceMark } from '../ui/PresenceMark.js';
@@ -46,6 +46,11 @@ export function PlanDock({
 }: PlanDockProps): ReactElement {
   const [expanded, setExpanded] = useState(false);
   const [jumpedToDelivery, setJumpedToDelivery] = useState(false);
+
+  useEffect(() => {
+    setExpanded(false);
+    setJumpedToDelivery(false);
+  }, [plan.id]);
 
   const subtasks = detail?.subtasks ?? [];
   const runs = detail?.runs ?? [];

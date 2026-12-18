@@ -790,7 +790,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
             }
             restoreFocusToVisibleTarget(
               null,
-              '#center-header #btn-toggle-sidebar, #stage-header #btn-toggle-sidebar',
+              '#center-header #btn-toggle-sidebar, #stage-header #btn-toggle-sidebar, .desk-head #btn-toggle-sidebar',
             );
           }}
         >

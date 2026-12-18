@@ -1,5 +1,5 @@
-import { X } from 'lucide-react';
-import { type ReactElement, useEffect, useRef } from 'react';
+import { RefreshCw, WifiOff, X } from 'lucide-react';
+import { type ReactElement, useEffect, useRef, useState } from 'react';
 import { TokenGate } from './components/auth/TokenGate.js';
 import { WorkspaceCommandPalette } from './components/command/WorkspaceCommandPalette.js';
 import { CenterStream } from './components/layout/CenterStream.js';
@@ -18,7 +18,7 @@ import { Badge, Button } from './components/ui/index.js';
 import { SettingsView } from './components/views/SettingsView.js';
 import { restoreFocusToVisibleTarget, useStudioNavigation } from './hooks/useStudioNavigation.js';
 import { bootstrapTokenFromLocation, extractTokenFromHash } from './lib/auth.js';
-import { applyThemePreferenceToDocument, useAppStore } from './stores/app-store.js';
+import { applyThemePreferenceToDocument, getSharedWsClient, useAppStore } from './stores/app-store.js';
 import { useChatStore } from './stores/chat-store.js';
 import { useInboxStore } from './stores/inbox-store.js';
 import { usePlanStore } from './stores/plan-store.js';
@@ -40,6 +40,8 @@ function notificationLevelLabel(level: 'info' | 'success' | 'warning' | 'error')
 
 export function App(): ReactElement {
   const authStatus = useAppStore((s) => s.authStatus);
+  const token = useAppStore((s) => s.token);
+  const wsStatus = useAppStore((s) => s.wsStatus);
   const themePreference = useAppStore((s) => s.themePreference);
   const activeView = useAppStore((s) => s.activeView);
   const mobileDrawerOpen = useAppStore((s) => s.mobileDrawerOpen);
@@ -82,6 +84,35 @@ export function App(): ReactElement {
   const loadedWorkspacesRef = useRef<Set<string>>(new Set());
   const lastAttemptedWorkspaceRef = useRef<string | null>(null);
   const lastChannelIdRef = useRef<string | null>(null);
+  const autoExpandedDeliveryRef = useRef<Set<string>>(new Set());
+  const [wsEverConnected, setWsEverConnected] = useState(false);
+  const [browserOffline, setBrowserOffline] = useState<boolean>(
+    () => typeof globalThis.navigator !== 'undefined' && globalThis.navigator.onLine === false,
+  );
+
+  useEffect(() => {
+    if (authStatus !== 'authenticated') {
+      setWsEverConnected(false);
+      return;
+    }
+    if (wsStatus === 'LIVE' || wsStatus === 'REPLAYING') {
+      setWsEverConnected(true);
+    }
+  }, [authStatus, wsStatus]);
+
+  useEffect(() => {
+    if (typeof globalThis.window === 'undefined') {
+      return;
+    }
+    const onOffline = (): void => setBrowserOffline(true);
+    const onOnline = (): void => setBrowserOffline(false);
+    globalThis.window.addEventListener('offline', onOffline);
+    globalThis.window.addEventListener('online', onOnline);
+    return () => {
+      globalThis.window.removeEventListener('offline', onOffline);
+      globalThis.window.removeEventListener('online', onOnline);
+    };
+  }, []);
 
   useEffect(() => {
     applyThemePreferenceToDocument(themePreference);
@@ -335,10 +366,33 @@ export function App(): ReactElement {
         );
       });
     }
+
+    // 宽屏 (>=1660px) 待验收交付线程：未手动折叠过证据台时自动展开到计划变更（07 §2 / v6 README）
+    if (
+      !isNarrowViewport &&
+      activeChannel.type === 'planner' &&
+      activeChannel.activePlanId !== null &&
+      typeof globalThis.window !== 'undefined' &&
+      globalThis.window.innerWidth >= 1660 &&
+      !autoExpandedDeliveryRef.current.has(activeChannel.id)
+    ) {
+      const wsPlans = plansByWorkspace[selectedWorkspaceId] ?? [];
+      const activePlan = wsPlans.find((p) => p.id === activeChannel.activePlanId);
+      const wb = useWorkbenchStore.getState();
+      if (
+        activePlan?.status === 'ready_to_merge' &&
+        wb.channels[activeChannel.id] === undefined
+      ) {
+        autoExpandedDeliveryRef.current.add(activeChannel.id);
+        useAppStore.getState().setActiveDiffScope('all_plan');
+        wb.openAllChangesTab(activeChannel.id);
+      }
+    }
   }, [
     authStatus,
     selectedWorkspaceId,
     channelsByWorkspace,
+    plansByWorkspace,
     selectedChannelId,
     selectedPlanId,
     isNarrowViewport,
@@ -404,6 +458,17 @@ export function App(): ReactElement {
   }
 
   const effectiveView = activeView;
+  const showConnectionBanner =
+    browserOffline ||
+    wsStatus === 'AUTH_ERROR' ||
+    (wsEverConnected && (wsStatus === 'DISCONNECTED' || wsStatus === 'CONNECTING'));
+  const connectionBannerText = browserOffline
+    ? '当前处于离线状态，实时事件同步已暂停；恢复网络后将自动重连。'
+    : wsStatus === 'AUTH_ERROR'
+      ? '实时连接认证失效，请重新验证访问令牌或刷新页面。'
+      : wsStatus === 'CONNECTING'
+        ? '正在重新连接本地守护进程以恢复实时同步…'
+        : '与本地守护进程的实时连接已断开，页面仍可浏览已加载内容。';
   const showStageHeader =
     effectiveView === 'assets' ||
     effectiveView === 'settings' ||
@@ -429,6 +494,35 @@ export function App(): ReactElement {
 
         <main className="main-stage">
           {showStageHeader ? <StageHeader /> : null}
+          {showConnectionBanner ? (
+            <div
+              className="connection-status-banner"
+              data-testid="connection-status-banner"
+              data-ws-status={browserOffline ? 'OFFLINE' : wsStatus}
+              role="status"
+              aria-live="polite"
+            >
+              <span className="connection-status-text">
+                <WifiOff size={14} strokeWidth={1.6} aria-hidden="true" />
+                <span>{connectionBannerText}</span>
+              </span>
+              <Button
+                size="sm"
+                variant="ghost"
+                data-act="reconnect-daemon"
+                onClick={() => {
+                  if (token !== null) {
+                    getSharedWsClient().connect(token);
+                  }
+                  void loadInitialData().catch(() => {});
+                  void useInboxStore.getState().refresh().catch(() => {});
+                }}
+              >
+                <RefreshCw size={13} strokeWidth={1.6} aria-hidden="true" />
+                <span>重新连接</span>
+              </Button>
+            </div>
+          ) : null}
           {effectiveView !== 'inbox' ? <AwayLandingBanner /> : null}
           {effectiveView === 'inbox' ? (
             <InboxView />

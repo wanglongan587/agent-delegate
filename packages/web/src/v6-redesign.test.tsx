@@ -561,11 +561,40 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
 
       // First item (permission) is selected in detail panel with command shell & primary 仅允许本次
       assert.match(dom.container.querySelector('.desk-shell code')?.textContent ?? '', /git push origin main/);
+      assert.match(
+        dom.container.querySelector('.desk-decision h2')?.textContent ?? '',
+        /允许推送变更到远程 main 分支吗？/,
+        '权限审批标题应使用可读中文而非内部工具名 bash',
+      );
       assert.ok(dom.container.querySelector('[data-act="desk-perm-allow-once"]'));
+
+      // ARIA contract: role="tab" and role="option" must not carry invalid aria-pressed
+      for (const tab of dom.container.querySelectorAll('[role="tab"]')) {
+        assert.equal(tab.getAttribute('aria-pressed'), null, 'role="tab" 不应带 aria-pressed');
+      }
+      for (const opt of dom.container.querySelectorAll('[role="option"]')) {
+        assert.equal(opt.getAttribute('aria-pressed'), null, 'role="option" 不应带 aria-pressed');
+      }
 
       // Keyboard ArrowDown moves selection to the 2nd blocking item (plan approval)
       await dom.key(dom.window.document, 'ArrowDown');
       assert.match(dom.container.querySelector('.desk-decision h2')?.textContent ?? '', /升级 Vitest 到 3\.x/);
+
+      // While a modal ([aria-modal="true"]) is open, ArrowUp must NOT leak to Inbox selection
+      await act(async () => {
+        useInboxStore.getState().openTodoDrawer(null);
+        await flushMicrotasks();
+      });
+      await dom.key(dom.window.document, 'ArrowUp');
+      assert.match(
+        dom.container.querySelector('.desk-decision h2')?.textContent ?? '',
+        /升级 Vitest 到 3\.x/,
+        '模态抽屉打开时上下方向键不能穿透改写收件箱选中项',
+      );
+      await act(async () => {
+        useInboxStore.getState().closeTodoDrawer();
+        await flushMicrotasks();
+      });
 
       // Keyboard ArrowUp returns to the 1st item (permission)
       await dom.key(dom.window.document, 'ArrowUp');
@@ -591,9 +620,44 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
       await dom.click(historyTab);
       assert.match(dom.container.querySelector('.desk-outcome-bar')?.textContent ?? '', /已允许本次/);
 
-      // Running strip shows live agent row
+      // Running strip shows live agent row; single-click 插话 immediately reveals input (no double-click!)
       assert.match(dom.container.querySelector('.desk-activity')?.textContent ?? '', /正在运行.*1/);
       assert.match(dom.container.querySelector('.desk-active-row')?.textContent ?? '', /Architect/);
+      const interruptBtn = dom.container.querySelector('.desk-interrupt')!;
+      await dom.click(interruptBtn);
+      assert.ok(
+        dom.container.querySelector('.desk-active-steer [data-act="steer-input"]'),
+        '单击插话应立即展开输入框，不需要点两次',
+      );
+      await dom.click(dom.container.querySelector('.desk-active-steer [data-act="steer-cancel"]')!);
+      assert.equal(dom.container.querySelector('.desk-active-steer'), null, '点击取消应收起整条插话区');
+
+      // Stop dialog on running row warns honestly about queued messages (Contract B-05)
+      await act(async () => {
+        useChatStore.setState({ queuedCountByChannel: { ch_room: 3 } });
+        await flushMicrotasks();
+      });
+      await dom.click(dom.container.querySelector('.desk-halt')!);
+      const stopDialog = dom.container.querySelector('dialog.desk-confirm-dialog')!;
+      assert.ok(stopDialog.hasAttribute('open'));
+      assert.match(
+        stopDialog.textContent ?? '',
+        /清空当前会话的 3 条待发排队消息/,
+        '停止确认框必须诚实提示将被清空的排队消息数量',
+      );
+      const stopCancel = [...stopDialog.querySelectorAll('button')].find((b) =>
+        b.textContent?.includes('取消'),
+      )!;
+      await dom.click(stopCancel);
+
+      // Jumping from InboxView to a thread preserves inbox origin -> "返回收件箱" returns cleanly
+      await dom.click(dom.container.querySelector('.desk-active-source')!);
+      assert.equal(useAppStore.getState().activeView, 'workspaces');
+      const returnInboxBtn = dom.container.querySelector('#btn-return-origin-session')!;
+      assert.ok(returnInboxBtn, '从收件箱跳转线程后应显示返回收件箱入口');
+      assert.match(returnInboxBtn.textContent ?? '', /返回收件箱/);
+      await dom.click(returnInboxBtn);
+      assert.equal(useAppStore.getState().activeView, 'inbox');
     } finally {
       await dom.cleanup();
     }
@@ -797,6 +861,123 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
       // Clicking a subtask step opens SubtaskDetailDrawer
       await dom.click(steps[0]!);
       assert.equal(useChatStore.getState().subtaskDrawerId, 'st_1');
+
+      // Connection status banner: transitions LIVE -> DISCONNECTED show calm offline banner, LIVE hides it
+      assert.equal(dom.container.querySelector('[data-testid="connection-status-banner"]'), null);
+      await act(async () => {
+        useAppStore.setState({ wsStatus: 'LIVE' });
+        await flushMicrotasks();
+      });
+      await act(async () => {
+        useAppStore.setState({ wsStatus: 'DISCONNECTED' });
+        await flushMicrotasks();
+      });
+      const offlineBanner = dom.container.querySelector('[data-testid="connection-status-banner"]')!;
+      assert.ok(offlineBanner, 'WS 连接从 LIVE 断开后必须展示离线/断连状态条');
+      assert.match(offlineBanner.textContent ?? '', /实时连接已断开/);
+      await act(async () => {
+        useAppStore.setState({ wsStatus: 'LIVE' });
+        await flushMicrotasks();
+      });
+      assert.equal(dom.container.querySelector('[data-testid="connection-status-banner"]'), null);
+    } finally {
+      await dom.cleanup();
+    }
+  });
+
+  it('auto-expands evidence bench on wide screens (>=1660px) for ready_to_merge threads', async () => {
+    resetStores();
+    const api = new ApiClient({
+      baseUrl: 'http://127.0.0.1:4123',
+      getToken: () => 'tok_v6',
+      fetchImpl: async (url) => {
+        if (url.endsWith('/api/health')) {
+          return makeJsonResponse(200, {
+            ok: true,
+            pid: 1,
+            version: '0.1.0',
+            uptimeMs: 1000,
+            sqliteWal: true,
+            supervisorBackend: 'process_group',
+            latestSeqId: 1,
+          });
+        }
+        if (url.endsWith('/api/doctor')) return makeJsonResponse(200, sampleDoctor);
+        if (url.endsWith('/api/workspaces')) return makeJsonResponse(200, { workspaces: [sampleWs] });
+        if (url.endsWith('/api/roster-agents')) return makeJsonResponse(200, { agents: [mpAgent] });
+        if (url.endsWith('/api/skills')) return makeJsonResponse(200, { skills: [] });
+        if (url.endsWith('/api/room-templates')) return makeJsonResponse(200, { templates: [] });
+        if (url.endsWith('/api/scenarios')) return makeJsonResponse(200, { scenarios: [] });
+        if (url.includes('/api/channels/ch_thread/messages')) return makeJsonResponse(200, { messages: [] });
+        if (url.endsWith('/api/channels/ch_thread')) {
+          return makeJsonResponse(200, { channel: threadCh, members: [], sessions: [] });
+        }
+        if (url.includes('/api/workspaces/ws_v6/channels')) return makeJsonResponse(200, { channels: [threadCh] });
+        if (url.includes('/api/workspaces/ws_v6/plans')) return makeJsonResponse(200, { plans: [samplePlan] });
+        if (url.endsWith('/api/plans/plan_v6')) {
+          return makeJsonResponse(200, {
+            plan: samplePlan,
+            subtasks: sampleSubtasks,
+            runs: [],
+            integrationWorktree: null,
+            subtaskWorktrees: [],
+          });
+        }
+        if (url.includes('/api/permissions')) return makeJsonResponse(200, { requests: [] });
+        if (url.includes('/api/events')) return makeJsonResponse(200, { events: [] });
+        if (url.includes('/api/drivers/models')) {
+          return makeJsonResponse(200, { probedAt: '2026-12-17T00:00:00.000Z', cached: true, engines: [], readonlyIntegrations: [] });
+        }
+        if (url.includes('/api/runtime/status')) {
+          return makeJsonResponse(200, {
+            activeRuns: 0,
+            globalMaxParallel: 4,
+            perAdapterActive: { 'claude-code': 0, codex: 0, opencode: 0, pi: 0 },
+            codexQuota: null,
+            usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, turns: 0 },
+            latestSeqId: 1,
+            activePlanRuns: 0,
+          });
+        }
+        return makeJsonResponse(200, {});
+      },
+    });
+    setSharedApiClient(api);
+
+    useAppStore.setState({
+      token: 'tok_v6',
+      authStatus: 'authenticated',
+      initialDataLoaded: true,
+      activeView: 'workspaces',
+      workspaces: [sampleWs],
+      selectedWorkspaceId: 'ws_v6',
+      rosterAgents: [mpAgent],
+      doctorReport: sampleDoctor,
+      sidebarCollapsed: false,
+      diffPaneCollapsed: true,
+    });
+    useChatStore.setState({
+      channelsByWorkspace: { ws_v6: [threadCh] },
+      selectedChannelId: 'ch_thread',
+      messagesByChannel: { ch_thread: [] },
+    });
+    usePlanStore.setState({
+      plansByWorkspace: { ws_v6: [samplePlan] },
+      selectedPlanId: 'plan_v6',
+    });
+
+    const dom = await createDomCtx(1920, 1080);
+    try {
+      await dom.render(createElement(App));
+      await act(async () => {
+        await flushMicrotasks();
+      });
+      assert.equal(
+        useAppStore.getState().diffPaneCollapsed,
+        false,
+        '宽屏 (>=1660px) 打开待验收线程应自动展开证据台',
+      );
+      assert.equal(useAppStore.getState().activeDiffScope, 'all_plan');
     } finally {
       await dom.cleanup();
     }

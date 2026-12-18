@@ -339,7 +339,7 @@ dialog::backdrop {
   color: var(--text-primary);
 }
 
-.desk-group-btn[aria-pressed='true'] {
+.desk-group-btn[aria-selected='true'] {
   color: var(--text-primary);
   font-weight: 600;
   background: var(--bg-surface);
@@ -429,6 +429,8 @@ dialog::backdrop {
   height: 36px;
   padding: 0;
   border: none;
+  background: var(--sig-attend-soft);
+  color: var(--sig-attend-ink);
 }
 
 .desk-ticket-text {
@@ -579,9 +581,15 @@ dialog::backdrop {
   min-height: 52px;
   padding: 8px 12px 8px 16px;
   border-radius: var(--r-md);
+  border: 1px solid var(--border-hairline);
   background: #1E222B;
   color: #F4F6FA;
   margin-bottom: 20px;
+}
+
+:root[data-theme='dark'] .desk-shell {
+  background: #0E1015;
+  border-color: var(--border-subtle-emphasis);
 }
 
 .desk-shell-icon {
@@ -1043,6 +1051,7 @@ dialog::backdrop {
 
 /* User message: right-aligned calm soft bubble matching output.png & night6.png */
 .center-stream .turn-entry--user {
+  position: relative;
   align-self: flex-end;
   width: auto;
   max-width: min(82%, 620px);
@@ -1065,15 +1074,29 @@ dialog::backdrop {
 }
 
 .center-stream .turn-entry--user .turn-hover-toolbar {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 4px;
   justify-content: flex-end;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.center-stream .turn-entry--user:hover .turn-hover-toolbar,
+.center-stream .turn-entry--user:focus-within .turn-hover-toolbar {
+  pointer-events: auto;
 }
 
 /* Agent reply: laid cleanly on reading surface, subdued byline */
+.center-stream .turn-entry:not(.turn-entry--user) {
+  gap: 6px;
+}
+
 .v6-agent-byline {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 4px;
+  margin-bottom: 0;
   color: var(--text-secondary);
 }
 
@@ -1238,11 +1261,42 @@ dialog::backdrop {
 }
 
 /* Quiet collapsed tool / thinking lines */
+.center-stream .turn-thinking-wrap {
+  gap: 2px;
+}
+
 .center-stream .turn-tool-group-toggle,
 .center-stream .turn-thinking-header {
-  padding: 3px 6px;
+  min-height: 24px;
+  padding: 2px 4px;
   color: var(--text-muted);
   font-size: var(--fs-code);
+}
+
+.center-stream .turn-body {
+  margin-top: 4px;
+}
+
+/* Offline / reconnecting banner */
+.connection-status-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 20px;
+  background: var(--bg-sidebar);
+  border-bottom: 1px solid var(--border-subtle-emphasis);
+  color: var(--text-primary);
+  font-size: var(--fs-code);
+  flex-shrink: 0;
+}
+
+.connection-status-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
 }
 
 /* ==========================================================================
@@ -1273,21 +1327,6 @@ dialog::backdrop {
   font-weight: 500;
   max-width: 240px;
   min-width: 0;
-}
-
-@container reading (max-width: 560px) {
-  .v6-plan-dock {
-    width: calc(100% - 24px);
-  }
-  .v6-plan-dock-head {
-    gap: 4px 8px;
-  }
-  .v6-plan-dock-title {
-    max-width: 150px;
-  }
-  .v6-plan-dock-jump {
-    display: none;
-  }
 }
 
 .v6-plan-dock-stat {
@@ -1411,6 +1450,11 @@ dialog::backdrop {
   font-size: var(--fs-body);
 }
 
+.center-stream .room-routing-spine {
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
 .center-stream .room-queue-wrap {
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border-hairline);
@@ -1420,6 +1464,17 @@ dialog::backdrop {
   max-width: calc(var(--v6-reading-max) + 2 * var(--v6-reading-gutter));
   margin: 0 auto;
   padding: 10px var(--v6-reading-gutter);
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.center-stream .room-queue__why {
+  flex: 1 1 200px;
+}
+
+.center-stream .room-queue__note {
+  margin-left: auto;
+  white-space: nowrap;
 }
 
 /* Cobalt blue verify CTA (higher specificity than primitives.css .btn) */
@@ -1560,6 +1615,19 @@ dialog::backdrop {
   .center-stream .md-table th,
   .center-stream .md-table td {
     padding: 9px 10px 9px 0;
+  }
+  .v6-plan-dock {
+    width: calc(100% - 24px);
+  }
+  .v6-plan-dock-head {
+    gap: 4px 8px;
+  }
+  .v6-plan-dock-jump {
+    display: none;
+  }
+  .center-stream .room-queue__note {
+    white-space: normal;
+    margin-left: 0;
   }
 }
 

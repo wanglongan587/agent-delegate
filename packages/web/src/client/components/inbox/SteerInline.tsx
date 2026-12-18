@@ -127,11 +127,19 @@ export interface SteerInlineProps {
   readonly channelId: string;
   readonly onSteer: (channelId: string, prompt: string) => Promise<void>;
   readonly label?: string;
+  readonly defaultOpen?: boolean;
+  readonly onCancel?: () => void;
 }
 
-export function SteerInline({ channelId, onSteer, label = '插话' }: SteerInlineProps): ReactElement {
+export function SteerInline({
+  channelId,
+  onSteer,
+  label = '插话',
+  defaultOpen = false,
+  onCancel,
+}: SteerInlineProps): ReactElement {
   const inFlightRef = useRef(false);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -191,6 +199,18 @@ export function SteerInline({ channelId, onSteer, label = '插话' }: SteerInlin
             setError(null);
           }
         }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (e.nativeEvent.isComposing || e.keyCode === 229)) {
+            e.preventDefault();
+          } else if (e.key === 'Escape' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+            e.preventDefault();
+            e.stopPropagation();
+            setError(null);
+            setOpen(false);
+            setDraft('');
+            onCancel?.();
+          }
+        }}
       />
       <button type="submit" className="btn btn-sm btn-primary" data-act="steer-send" disabled={busy || draft.trim().length === 0}>
         <Send size={13} strokeWidth={1.6} aria-hidden="true" />
@@ -205,6 +225,7 @@ export function SteerInline({ channelId, onSteer, label = '插话' }: SteerInlin
           setError(null);
           setOpen(false);
           setDraft('');
+          onCancel?.();
         }}
       >
         取消

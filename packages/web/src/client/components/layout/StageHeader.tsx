@@ -150,23 +150,26 @@ export function HeaderReturnOriginButton(): ReactElement | null {
   }
   if (
     activeView === navigationOrigin.activeView &&
-    selectedChannelId === navigationOrigin.channelId
+    (navigationOrigin.activeView === 'inbox' || selectedChannelId === navigationOrigin.channelId)
   ) {
     return null;
   }
+
+  const label = navigationOrigin.activeView === 'inbox' ? '返回收件箱' : '回原会话';
+  const title = navigationOrigin.activeView === 'inbox' ? '返回收件箱' : '返回跳转前的原会话';
 
   return (
     <button
       type="button"
       id="btn-return-origin-session"
       className="btn btn--ghost btn--sm stage-return-btn"
-      title="返回跳转前的原会话"
+      title={title}
       onClick={() => {
         returnToNavigationOrigin();
       }}
     >
       <ArrowLeft size={14} strokeWidth={1.5} />
-      <span>回原会话</span>
+      <span>{label}</span>
     </button>
   );
 }

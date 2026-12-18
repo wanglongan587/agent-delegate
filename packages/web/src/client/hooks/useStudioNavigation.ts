@@ -97,7 +97,7 @@ function isFocusableVisible(el: HTMLElement | null): el is HTMLElement {
 
 export function restoreFocusToVisibleTarget(
   preferred: HTMLElement | null,
-  fallbackSelector = '#center-header #btn-toggle-sidebar, #stage-header #btn-toggle-sidebar, #btn-sidebar-search',
+  fallbackSelector = '#center-header #btn-toggle-sidebar, #stage-header #btn-toggle-sidebar, .desk-head #btn-toggle-sidebar, #btn-sidebar-search',
 ): void {
   if (typeof globalThis.document === 'undefined') {
     return;
@@ -168,7 +168,7 @@ function captureActiveElement(): HTMLElement | null {
 function restoreLayerFocus(trigger: HTMLElement | null): void {
   restoreFocusToVisibleTarget(
     trigger,
-    '#center-header #btn-toggle-sidebar, #stage-header #btn-toggle-sidebar, #btn-sidebar-search',
+    '#center-header #btn-toggle-sidebar, #stage-header #btn-toggle-sidebar, .desk-head #btn-toggle-sidebar, #btn-sidebar-search',
   );
 }
 
