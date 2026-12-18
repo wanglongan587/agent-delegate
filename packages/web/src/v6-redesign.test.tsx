@@ -1163,6 +1163,122 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
       assert.ok(secondToolToggle);
       assert.match(secondToolToggle.textContent ?? '', /已读取 1 个文件/);
       assert.equal((secondToolToggle.textContent ?? '').includes('用时'), false);
+
+      // Expanding both thinking and tool group keeps both toggles and both expanded bodies inside .v6-agent-turn-head
+      await dom.click(secondThink);
+      await dom.click(secondToolToggle);
+      assert.ok(secondHead.querySelector('.turn-thinking-body'));
+      assert.ok(secondHead.querySelector('.turn-tool-group-body'));
+      assert.equal(secondThink.getAttribute('aria-expanded'), 'true');
+      assert.equal(secondToolToggle.getAttribute('aria-expanded'), 'true');
+    } finally {
+      await dom.cleanup();
+    }
+  });
+
+  it('syncs InboxView theme toggle icon and store.theme when OS prefers-color-scheme changes in system mode', async () => {
+    resetStores();
+    const api = new ApiClient({
+      baseUrl: 'http://127.0.0.1:4123',
+      getToken: () => 'tok_v6',
+      fetchImpl: async (url) => {
+        if (url.endsWith('/api/health')) {
+          return makeJsonResponse(200, {
+            ok: true,
+            pid: 1,
+            version: '0.1.0',
+            uptimeMs: 1000,
+            sqliteWal: true,
+            supervisorBackend: 'process_group',
+            latestSeqId: 1,
+          });
+        }
+        if (url.endsWith('/api/doctor')) return makeJsonResponse(200, sampleDoctor);
+        if (url.endsWith('/api/workspaces')) return makeJsonResponse(200, { workspaces: [sampleWs] });
+        if (url.endsWith('/api/roster-agents')) return makeJsonResponse(200, { agents: [mpAgent] });
+        if (url.endsWith('/api/skills')) return makeJsonResponse(200, { skills: [] });
+        if (url.endsWith('/api/room-templates')) return makeJsonResponse(200, { templates: [] });
+        if (url.endsWith('/api/scenarios')) return makeJsonResponse(200, { scenarios: [] });
+        if (url.includes('/api/workspaces/ws_v6/channels') || url.includes('/api/channels')) {
+          return makeJsonResponse(200, { channels: [threadCh] });
+        }
+        if (url.includes('/api/plans')) return makeJsonResponse(200, { plans: [] });
+        if (url.includes('/api/permissions')) return makeJsonResponse(200, { requests: [] });
+        if (url.includes('/api/events')) return makeJsonResponse(200, { events: [] });
+        if (url.includes('/api/drivers/models')) {
+          return makeJsonResponse(200, { probedAt: '2026-12-17T00:00:00.000Z', cached: true, engines: [], readonlyIntegrations: [] });
+        }
+        if (url.includes('/api/runtime/status')) {
+          return makeJsonResponse(200, {
+            activeRuns: 0,
+            globalMaxParallel: 4,
+            perAdapterActive: { 'claude-code': 0, codex: 0, opencode: 0, pi: 0 },
+            codexQuota: null,
+            usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, turns: 0 },
+            latestSeqId: 1,
+            activePlanRuns: 0,
+          });
+        }
+        return makeJsonResponse(200, {});
+      },
+    });
+    setSharedApiClient(api);
+
+    useAppStore.setState({
+      token: 'tok_v6',
+      authStatus: 'authenticated',
+      initialDataLoaded: true,
+      activeView: 'inbox',
+      themePreference: 'system',
+      theme: 'light',
+      workspaces: [sampleWs],
+      selectedWorkspaceId: 'ws_v6',
+      rosterAgents: [mpAgent],
+      doctorReport: sampleDoctor,
+    });
+    useChatStore.setState({ channelsByWorkspace: { ws_v6: [threadCh] } });
+    useInboxStore.setState({ model: makeV6InboxModel() });
+
+    const dom = await createDomCtx(1440, 900);
+    try {
+      let darkMatches = false;
+      const listeners = new Set<() => void>();
+      const origMatchMedia = dom.window.matchMedia.bind(dom.window);
+      Object.defineProperty(dom.window, 'matchMedia', {
+        configurable: true,
+        writable: true,
+        value: (query: string) => {
+          if (query.includes('prefers-color-scheme: dark')) {
+            return {
+              matches: darkMatches,
+              media: query,
+              addEventListener: (_ev: string, fn: () => void) => listeners.add(fn),
+              removeEventListener: (_ev: string, fn: () => void) => listeners.delete(fn),
+            };
+          }
+          return origMatchMedia(query);
+        },
+      });
+
+      await dom.render(createElement(App));
+      const initialBtn = dom.container.querySelector('.desk-head-actions .btn--icon')!;
+      assert.equal(initialBtn.getAttribute('aria-label'), '切换到深色主题');
+
+      // Simulate OS switching to dark mode while preference stays 'system'
+      await act(async () => {
+        darkMatches = true;
+        for (const fn of listeners) fn();
+        await flushMicrotasks();
+      });
+
+      assert.equal(useAppStore.getState().themePreference, 'system');
+      assert.equal(useAppStore.getState().theme, 'dark');
+      const updatedBtn = dom.container.querySelector('.desk-head-actions .btn--icon')!;
+      assert.equal(
+        updatedBtn.getAttribute('aria-label'),
+        '切换到浅色主题',
+        '系统暗色切换时收件箱主题按钮必须同步切换为浅色提示图标',
+      );
     } finally {
       await dom.cleanup();
     }

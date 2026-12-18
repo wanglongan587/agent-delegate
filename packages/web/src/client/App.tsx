@@ -136,7 +136,7 @@ export function App(): ReactElement {
         : null;
     const onSystemChange = (): void => {
       if (useAppStore.getState().themePreference === 'system') {
-        applyThemePreferenceToDocument('system');
+        setThemePreference('system');
       }
     };
     mql?.addEventListener?.('change', onSystemChange);

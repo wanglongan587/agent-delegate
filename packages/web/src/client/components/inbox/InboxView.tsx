@@ -24,7 +24,7 @@ import type {
   PlanInboxCard,
 } from '../../lib/inbox-model.js';
 import { getVocab } from '../../lib/vocab.js';
-import { resolveEffectiveTheme, useAppStore } from '../../stores/app-store.js';
+import { useAppStore } from '../../stores/app-store.js';
 import {
   isExpiredOrStaleError,
   useInboxStore,
@@ -56,7 +56,7 @@ export function InboxView(): ReactElement {
   const workspaces = useAppStore((s) => s.workspaces);
   const selectedWorkspaceId = useAppStore((s) => s.selectedWorkspaceId);
   const rosterAgents = useAppStore((s) => s.rosterAgents);
-  const themePreference = useAppStore((s) => s.themePreference);
+  const effectiveTheme = useAppStore((s) => s.theme);
   const setThemePreference = useAppStore((s) => s.setThemePreference);
   const pushNotification = useAppStore((s) => s.pushNotification);
   const requestGuardedAction = useAppStore((s) => s.requestGuardedAction);
@@ -211,8 +211,7 @@ export function InboxView(): ReactElement {
   );
 
   function handleToggleTheme(): void {
-    const rendered = resolveEffectiveTheme(themePreference);
-    const target = rendered === 'dark' ? 'light' : 'dark';
+    const target = effectiveTheme === 'dark' ? 'light' : 'dark';
     const systemIsDark =
       typeof globalThis.window !== 'undefined' &&
       typeof globalThis.window.matchMedia === 'function' &&
@@ -220,8 +219,6 @@ export function InboxView(): ReactElement {
     const systemTheme = systemIsDark ? 'dark' : 'light';
     setThemePreference(target === systemTheme ? 'system' : target);
   }
-
-  const effectiveTheme = resolveEffectiveTheme(themePreference);
 
   function navigateToThread(card: InboxCard): void {
     if (card.channelId === null) {

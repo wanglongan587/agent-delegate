@@ -17,23 +17,23 @@
 
 ## 2. 样式架构（按职责拆分）
 
-主入口 `packages/web/src/client/styles/workbench.css` 按固定层叠顺序导入各领域样式表：
+客户端入口 `packages/web/src/client/main.tsx` 依次导入 `workbench.css`（内部按固定层叠顺序 `@import` 各领域样式表）与 `primitives.css`：
 
-| 样式文件 | 职责 |
-| --- | --- |
-| `tokens.css` | 全局 Design Tokens：明暗双主题色阶、边框、字阶、同心圆角、间距、阴影、层级、语法高亮令牌 |
-| `primitives.css` | 基础交互原语样式（`Button`、`Badge`、`Modal`、`Drawer`、`Popover`、`SegmentedTabs`、`PresenceMark` 等） |
-| `components.css` | 通用组件与 Markdown / 代码块 / Shell 卡片基础样式 |
-| `review.css` | 全宽代码审阅与 Diff（统一视图 / 双栏视图 / 文件列表 / 审阅进条） |
-| `inbox.css` | 兼容层与历史收件箱辅助样式（`TodoDrawer`、`AwayLandingBanner`、`SteerInline`） |
-| `room.css` | 圆桌讨论、成员标签、未回应标记、共识与需求卡样式 |
-| `assets.css` | 记忆与规则页面样式 |
-| `palette.css` | 搜索与命令面板（`Ctrl/⌘K`）样式 |
-| `presence-shell.css` | v6 共享阅读/阴影令牌、`<dialog>` 滚动隔离、左侧导航栏品牌/表面导航/工作区树/引擎底栏、断连/离线状态条 |
-| `presence-inbox-layout.css` | v6 方案 A 收件箱外壳、顶栏、分类标签栏、双栏队列网格、左侧待办票据与空状态 |
-| `presence-inbox-detail.css` | v6 收件箱右侧单事项决策卡片、命令预览盒、风险清单、计划步骤、底部运行中智能体条、原生确认 `<dialog>` 与 `@starting-style` 入场 |
-| `presence-output.css` | v6 Agent 输出阅读画布（810px / 15.5px / 1.78）、紧凑单行回合头、Codex 无竖线表格、可折叠 `PlanDock`、810px 对齐输入框与 `@container reading` 响应式 |
-| `presence-surfaces.css` | v6 圆桌队列优化、钴蓝验收主按钮（`.btn.btn--verify`）、交付卡片、首启/认证/空状态/设置统一视觉收口 |
+| 样式文件 | 加载方式 | 职责 |
+| --- | --- | --- |
+| `tokens.css` | `workbench.css` `@import` | 全局 Design Tokens：明暗双主题色阶、边框、字阶、同心圆角、间距、阴影、层级、语法高亮令牌 |
+| `components.css` | `workbench.css` `@import` | 通用组件与 Markdown / 代码块 / Shell 卡片基础样式 |
+| `review.css` | `workbench.css` `@import` | 全宽代码审阅与 Diff（统一视图 / 双栏视图 / 文件列表 / 审阅进条） |
+| `inbox.css` | `workbench.css` `@import` | 兼容层与历史收件箱辅助样式（`TodoDrawer`、`AwayLandingBanner`、`SteerInline`） |
+| `room.css` | `workbench.css` `@import` | 圆桌讨论、成员标签、未回应标记、共识与需求卡样式 |
+| `assets.css` | `workbench.css` `@import` | 记忆与规则页面样式 |
+| `palette.css` | `workbench.css` `@import` | 搜索与命令面板（`Ctrl/⌘K`）样式 |
+| `presence-shell.css` | `workbench.css` `@import` | v6 共享阅读/阴影令牌、`<dialog>` 滚动隔离、左侧导航栏品牌/表面导航/工作区树/引擎底栏、断连/离线状态条 |
+| `presence-inbox-layout.css` | `workbench.css` `@import` | v6 方案 A 收件箱外壳、顶栏、分类标签栏、双栏队列网格、左侧待办票据与空状态 |
+| `presence-inbox-detail.css` | `workbench.css` `@import` | v6 收件箱右侧单事项决策卡片、命令预览盒、风险清单、计划步骤、底部运行中智能体条、原生确认 `<dialog>` 与 `@starting-style` 入场 |
+| `presence-output.css` | `workbench.css` `@import` | v6 Agent 输出阅读画布（810px / 15.5px / 1.78）、紧凑单行回合头、Codex 无竖线表格、可折叠 `PlanDock`、810px 对齐输入框与 `@container reading` 响应式 |
+| `presence-surfaces.css` | `workbench.css` `@import` | v6 圆桌队列优化、钴蓝验收主按钮（`.btn.btn--verify`）、交付卡片、首启/认证/空状态/设置统一视觉收口 |
+| `primitives.css` | `main.tsx` 直接导入 | 基础交互原语样式（`Button`、`Badge`、`Modal`、`Drawer`、`Popover`、`SegmentedTabs`、`PresenceMark` 等） |
 
 ---
 
