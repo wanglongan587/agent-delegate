@@ -19,14 +19,15 @@ import {
   CircleAlert,
   Copy,
   ExternalLink,
-  FolderTree,
   Gauge,
   GitBranch,
   KeyRound,
   ListOrdered,
   Lock,
+  PanelRight,
   RotateCcw,
   ShieldAlert,
+  Terminal,
   Timer,
   Users,
   WifiOff,
@@ -91,6 +92,7 @@ import {
   formatTrustModeLabel,
 } from '../../lib/inbox-model.js';
 import { getVocab } from '../../lib/vocab.js';
+import { formatModShortcut } from '../../lib/platform.js';
 import { classifyInternalText } from '../../lib/internal-text.js';
 import { getSharedApiClient, makeScopedDiffKey, useAppStore } from '../../stores/app-store.js';
 import { resolveChannelQueueKnowledge, useChatStore } from '../../stores/chat-store.js';
@@ -126,6 +128,7 @@ import {
 } from '../../lib/room-model.js';
 import { useRoomCardsStore } from '../../stores/room-store.js';
 import { Badge, Button, MarkdownView } from '../ui/index.js';
+import { PresenceMark } from '../ui/PresenceMark.js';
 import type { MarkdownLocalImageRenderProps } from '../ui/MarkdownView.js';
 import { type ChangedFileItem, ChangedFilesStrip } from './ChangedFilesStrip.js';
 import { DelegationList } from './DelegationList.js';
@@ -303,6 +306,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   const findOrCreatePlannerAgent = useAppStore((s) => s.findOrCreatePlannerAgent);
   const targetStreamCard = useInboxStore((s) => s.targetStreamCard);
   const focusStreamCard = useInboxStore((s) => s.focusStreamCard);
+  const inboxModel = useInboxStore((s) => s.model);
   const permissionLifecycleById = useInboxStore((s) => s.permissionLifecycleById);
   const resolveInboxPermission = useInboxStore((s) => s.resolvePermission);
 
@@ -1931,6 +1935,21 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
       (typeof activePlannerPlan.prUrl === 'string' && activePlannerPlan.prUrl.length > 0));
 
   const centerPaneInert = workbenchMaximized && !diffPaneCollapsed;
+  const derivedChannelPresence = inboxModel.presenceByChannelId[activeChannel.id];
+  const channelPresence: 'attend' | 'run' | 'done' =
+    derivedChannelPresence === 'attend' ||
+    channelPendingPermissions.length > 0 ||
+    awaitingPlan !== null ||
+    activePlannerPlan?.status === 'ready_to_merge'
+      ? 'attend'
+      : hasActiveChannelRun ||
+          activeSubtaskStreamCount > 0 ||
+          activePlannerPlan?.status === 'running' ||
+          derivedChannelPresence === 'run'
+        ? 'run'
+        : 'done';
+  const channelStatusWord =
+    channelPresence === 'attend' ? '需要你' : channelPresence === 'run' ? '进行中' : '已完成';
 
   return (
     <main
@@ -1948,34 +1967,44 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
           <HeaderReturnOriginButton />
           <div id="topbar-breadcrumb" className="center-header-context">
             {channelWorkspace !== null ? (
-              <span
-                className="center-header-repo mono"
-                title={`${channelWorkspace.name} / ${
-                  activeChannel.type === 'planner' && activeChannel.isolationMode === 'worktree'
-                    ? `工作树 · ${vocab.envMeta}`
-                    : vocab.envMeta
-                }`}
-              >
-                {channelWorkspace.name} /{' '}
-                {activeChannel.type === 'planner' && activeChannel.isolationMode === 'worktree'
-                  ? `工作树 · ${vocab.envMeta}`
-                  : vocab.envMeta}
-              </span>
+              <>
+                <span
+                  className="center-header-repo"
+                  title={`${channelWorkspace.name} / ${
+                    activeChannel.type === 'planner' && activeChannel.isolationMode === 'worktree'
+                      ? `工作树 · ${vocab.envMeta}`
+                      : vocab.envMeta
+                  }`}
+                >
+                  {channelWorkspace.name}
+                </span>
+                <span className="center-header-sep" aria-hidden="true">
+                  /
+                </span>
+              </>
             ) : activeChannel.type === 'planner' && activeChannel.isolationMode === 'worktree' ? (
-              <span className="center-header-repo mono" title="工作树">
-                工作树
-              </span>
-            ) : null}
-            {activeChannel.type === 'group' ? (
-              <Users size={14} strokeWidth={1.5} className="shrink-0" />
-            ) : activeChannel.isolationMode === 'worktree' ? (
-              <GitBranch size={14} strokeWidth={1.5} className="shrink-0" />
+              <>
+                <span className="center-header-repo" title="工作树">
+                  工作树
+                </span>
+                <span className="center-header-sep" aria-hidden="true">
+                  /
+                </span>
+              </>
             ) : null}
             <h1 title={activeChannel.title}>{activeChannel.title}</h1>
           </div>
         </div>
 
         <div className="center-header-actions">
+          <span className="v6-header-status" aria-label={`当前状态：${channelStatusWord}`}>
+            <PresenceMark state={channelPresence} showDone />
+            <span
+              className={`chip${channelPresence === 'attend' ? ' chip--attend' : ''}`}
+            >
+              {channelStatusWord}
+            </span>
+          </span>
           <NarrowSplitSwitch
             channelId={activeChannel.id}
             workspaceKind={channelWorkspace?.kind ?? null}
@@ -1983,65 +2012,77 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
             changedFileCount={changedFileCount}
           />
           {activeChannel.type === 'group' ? (
-            <div className="group-header-menu-anchor">
-              <Button
-                id="btn-group-menu"
-                size="sm"
-                variant="ghost"
-                aria-haspopup="menu"
-                aria-expanded={groupMenuOpen}
-                onClick={() => setGroupMenuOpen((v) => !v)}
+            <>
+              <button
+                id="room-req-create"
+                type="button"
+                className="btn btn--sm"
+                disabled={creatingCard}
+                onClick={() => {
+                  void createRoomCard(activeChannel.id);
+                }}
               >
-                <Users size={14} strokeWidth={1.5} />
-                <span>群聊 ({members.length})</span>
-                <ChevronDown size={13} strokeWidth={1.5} />
-              </Button>
-              {groupMenuOpen ? (
-                <div
-                  id="group-header-menu"
-                  className="studio-popover group-header-menu"
-                  role="menu"
-                  aria-label="群聊菜单"
+                <FileText size={14} strokeWidth={1.6} aria-hidden="true" />
+                <span>{creatingCard ? '正在提炼…' : '收敛提炼'}</span>
+              </button>
+              <div className="group-header-menu-anchor">
+                <Button
+                  id="btn-group-menu"
+                  size="sm"
+                  variant="ghost"
+                  aria-haspopup="menu"
+                  aria-expanded={groupMenuOpen}
+                  onClick={() => setGroupMenuOpen((v) => !v)}
                 >
-                  <button
-                    id="menu-item-group-members"
-                    type="button"
-                    role="menuitem"
-                    className="pop-item"
-                    onClick={() => {
-                      setGroupMenuOpen(false);
-                      setMembersModalOpen(true);
-                    }}
+                  <Users size={14} strokeWidth={1.5} />
+                  <span>群聊 ({members.length})</span>
+                  <ChevronDown size={13} strokeWidth={1.5} />
+                </Button>
+                {groupMenuOpen ? (
+                  <div
+                    id="group-header-menu"
+                    className="studio-popover group-header-menu"
+                    role="menu"
+                    aria-label="群聊菜单"
                   >
-                    <Users size={14} strokeWidth={1.5} />
-                    <span>群成员与默认回复 ({members.length})</span>
-                  </button>
-                  <button
-                    id="room-req-create"
-                    type="button"
-                    role="menuitem"
-                    className="pop-item"
-                    disabled={creatingCard}
-                    onClick={() => {
-                      setGroupMenuOpen(false);
-                      void createRoomCard(activeChannel.id);
-                    }}
-                  >
-                    <FileText size={14} strokeWidth={1.5} />
-                    <span>{creatingCard ? '正在收敛提炼…' : '收敛提炼需求卡'}</span>
-                  </button>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
+                    <button
+                      id="menu-item-group-members"
+                      type="button"
+                      role="menuitem"
+                      className="pop-item"
+                      onClick={() => {
+                        setGroupMenuOpen(false);
+                        setMembersModalOpen(true);
+                      }}
+                    >
+                      <Users size={14} strokeWidth={1.5} />
+                      <span>群成员与默认回复 ({members.length})</span>
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            </>
+          ) : (
+            <button
+              id="btn-toggle-syslog"
+              type="button"
+              className={`btn btn--sm btn--icon btn--ghost${dockOpen ? ' is-active' : ''}`}
+              aria-label="系统日志"
+              aria-pressed={dockOpen}
+              title="系统日志（内部事件，不进对话流）"
+              onClick={toggleSystemLogDock}
+            >
+              <Terminal size={15} strokeWidth={1.6} aria-hidden="true" />
+            </button>
+          )}
           {changedFileCount > 0 ? (
             <button
               id="btn-toggle-diff"
               type="button"
-              className="btn btn--sm hide-split header-diff-btn"
-              aria-label={diffPaneCollapsed ? '查看变更' : '收起变更'}
+              className={`btn btn--sm hide-split header-diff-btn v6-ev-toggle-btn${diffPaneCollapsed ? ' is-closed' : ''}`}
+              aria-label={diffPaneCollapsed ? '打开证据台' : '收起证据台'}
               aria-pressed={!diffPaneCollapsed}
-              title={diffPaneCollapsed ? '查看代码变更面板' : '收起代码变更面板'}
+              title={diffPaneCollapsed ? `打开证据台 (${formatModShortcut('\\')})` : `收起证据台 (${formatModShortcut('\\')})`}
               onClick={() => {
                 if (diffPaneCollapsed) {
                   if (useAppStore.getState().activeDiffScope !== headerDiffScope) {
@@ -2057,25 +2098,26 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                 }
               }}
             >
+              <PanelRight size={14} strokeWidth={1.6} aria-hidden="true" />
+              <span>{diffPaneCollapsed ? '证据台' : '收起证据台'}</span>
+              <span className="sr-only"> 查看变更</span>
               <span className="diff-stat-add">+{totalAdditions}</span>
               <span className="diff-stat-del">−{totalDeletions}</span>
-              <span className="muted">·</span>
-              <span className="mono">{changedFileCount}</span>
-              <span>{diffPaneCollapsed ? '查看变更' : '收起变更'}</span>
+              <kbd className="kbd">{formatModShortcut('\\')}</kbd>
             </button>
           ) : channelWorkspace?.kind !== 'virtual' || !diffPaneCollapsed ? (
-            <Button
+            <button
               id="btn-toggle-workbench"
-              size="sm"
-              className="hide-split"
-              variant={!diffPaneCollapsed ? 'default' : 'ghost'}
+              type="button"
+              className={`btn btn--sm hide-split v6-ev-toggle-btn${diffPaneCollapsed ? ' is-closed' : ''}`}
               aria-pressed={!diffPaneCollapsed}
-              title={diffPaneCollapsed ? '打开工作区文件与代码工作台' : '收起右侧文件与代码工作台'}
+              title={diffPaneCollapsed ? `打开证据台 (${formatModShortcut('\\')})` : `收起证据台 (${formatModShortcut('\\')})`}
               onClick={() => toggleWorkbenchForChannel(activeChannel.id)}
             >
-              <FolderTree size={14} strokeWidth={1.5} />
-              <span>文件</span>
-            </Button>
+              <PanelRight size={14} strokeWidth={1.6} aria-hidden="true" />
+              <span>{diffPaneCollapsed ? '证据台' : '收起证据台'}</span>
+              <kbd className="kbd">{formatModShortcut('\\')}</kbd>
+            </button>
           ) : null}
         </div>
       </div>
@@ -2319,6 +2361,18 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                           {(agent?.monogram ?? (agent?.displayName ?? msg.senderAgentId ?? 'AG').slice(0, 2)).toUpperCase()}
                         </span>
                         <span>{agent?.displayName ?? msg.senderAgentId ?? '智能体'}</span>
+                        {agent?.defaultStance !== undefined ? (
+                          <span
+                            className="v6-speech-stance"
+                            data-stance={agent.defaultStance}
+                          >
+                            {agent.defaultStance === 'pro'
+                              ? '正方'
+                              : agent.defaultStance === 'con'
+                                ? '反方'
+                                : '中立'}
+                          </span>
+                        ) : null}
                       </span>
                     </div>
                   ) : isSoloAgentTurn ? (
@@ -3094,6 +3148,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
           plan={activePlannerPlan}
           detail={activePlannerPlanDetail}
           rosterMap={rosterMap}
+          streamContainerRef={messageListRef}
           onOpenReview={() => {
             void useReviewStore
               .getState()
@@ -3117,6 +3172,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
 
       <UnifiedComposer
         channel={activeChannel}
+        branchLabel={channelWorkspace?.defaultBranch ?? vocab.envMeta}
         activeRole={activeRole}
         rosterAgents={rosterAgents}
         members={members}

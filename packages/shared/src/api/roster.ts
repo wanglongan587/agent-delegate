@@ -8,6 +8,8 @@ import {
 import {
   AdapterIdSchema,
   AgentDomainSchema,
+  AgentStanceSchema,
+  DEFAULT_AGENT_STANCE,
   DEFAULT_TRUST_MODE,
   ReasoningEffortSchema,
   TrustModeSchema,
@@ -34,6 +36,7 @@ export const CreateRosterAgentRequestSchema = z.object({
   skillIds: z.array(EntityIdSchema).default([]),
   mcpRefs: z.array(McpServerRefSchema).default([]),
   defaultTrustMode: TrustModeSchema.default(DEFAULT_TRUST_MODE),
+  defaultStance: AgentStanceSchema.default(DEFAULT_AGENT_STANCE),
   enabled: z.boolean().default(true),
 });
 export type CreateRosterAgentRequest = z.infer<typeof CreateRosterAgentRequestSchema>;
@@ -53,6 +56,7 @@ export const UpdateRosterAgentRequestSchema = z
     skillIds: z.array(EntityIdSchema).optional(),
     mcpRefs: z.array(McpServerRefSchema).optional(),
     defaultTrustMode: TrustModeSchema.optional(),
+    defaultStance: AgentStanceSchema.optional(),
     enabled: z.boolean().optional(),
   })
   .refine((patch) => Object.values(patch).some((v) => v !== undefined), {

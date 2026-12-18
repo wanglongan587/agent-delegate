@@ -8,7 +8,7 @@ import {
   Expand,
   ListChecks,
 } from 'lucide-react';
-import { type ReactElement, useEffect, useMemo, useState } from 'react';
+import { type ReactElement, type RefObject, useEffect, useMemo, useState } from 'react';
 import { countVerifyFailures } from '../../lib/merge-gate.js';
 import { planStatusWord } from '../../lib/status-dict.js';
 import { PresenceMark } from '../ui/PresenceMark.js';
@@ -17,6 +17,7 @@ export interface PlanDockProps {
   readonly plan: ExecutionPlan;
   readonly detail: PlanDetailResponse | undefined;
   readonly rosterMap: ReadonlyMap<string, RosterAgent>;
+  readonly streamContainerRef?: RefObject<HTMLDivElement | null>;
   readonly onOpenReview: () => void;
   readonly onOpenSubtask: (subtaskId: string) => void;
   readonly onJumpToDelivery?: () => void;
@@ -39,6 +40,7 @@ export function PlanDock({
   plan,
   detail,
   rosterMap,
+  streamContainerRef,
   onOpenReview,
   onOpenSubtask,
   onJumpToDelivery,
@@ -51,6 +53,28 @@ export function PlanDock({
     setExpanded(false);
     setJumpedToDelivery(false);
   }, [plan.id]);
+
+  // Sync「查看交付 / 回到分析」button dynamically with stream scroll position (Prototype syncJump)
+  useEffect(() => {
+    const sc = streamContainerRef?.current;
+    if (sc === null || sc === undefined) {
+      return;
+    }
+    const syncJump = (): void => {
+      const delivery = sc.querySelector<HTMLElement>('.delivery-card, .delivery-receipt');
+      if (delivery === null) {
+        return;
+      }
+      const offset = delivery.getBoundingClientRect().top - sc.getBoundingClientRect().top;
+      const back = offset < sc.clientHeight / 2 || sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 1;
+      setJumpedToDelivery((prev) => (prev === back ? prev : back));
+    };
+    syncJump();
+    sc.addEventListener('scroll', syncJump, { passive: true });
+    return () => {
+      sc.removeEventListener('scroll', syncJump);
+    };
+  }, [streamContainerRef, plan.id, plan.status]);
 
   const subtasks = detail?.subtasks ?? [];
   const runs = detail?.runs ?? [];
@@ -139,42 +163,49 @@ export function PlanDock({
         ) : null}
       </div>
 
-      {expanded && subtasks.length > 0 ? (
-        <div className="v6-plan-dock-steps" role="list">
-          {subtasks.map((st) => {
-            const agent = st.assigneeRosterId ? rosterMap.get(st.assigneeRosterId) : undefined;
-            const isFailed = st.status === 'failed' || st.status === 'merge_conflict';
-            const isRunning = st.status === 'running';
-            const isDone = st.status === 'merged';
-            return (
-              <button
-                key={st.id}
-                type="button"
-                role="listitem"
-                className="v6-plan-dock-step"
-                onClick={() => onOpenSubtask(st.id)}
-              >
-                <span className="v6-plan-dock-step-ic" aria-hidden="true">
-                  {isDone ? (
-                    <CheckCircle2 size={14} strokeWidth={1.7} className="text-success" />
-                  ) : isFailed ? (
-                    <CircleAlert size={14} strokeWidth={1.7} className="text-danger" />
-                  ) : isRunning ? (
-                    <PresenceMark state="run" />
-                  ) : (
-                    <Clock size={14} strokeWidth={1.6} className="muted" />
-                  )}
-                </span>
-                <span className="desk-mono-badge v6-plan-dock-mono">
-                  {monogramOf(agent, st.ephemeralSpec?.displayName ?? st.id)}
-                </span>
-                <span className="v6-plan-dock-step-title truncate">{st.title}</span>
-                <span className="v6-plan-dock-step-meta mono muted truncate">
-                  {st.allowPaths.length > 0 ? st.allowPaths.join(' · ') : '未限定路径'}
-                </span>
-              </button>
-            );
-          })}
+      {subtasks.length > 0 ? (
+        <div className="v6-fold" data-open={expanded ? 'true' : 'false'}>
+          <div className="v6-fold-inner">
+            {expanded ? (
+              <div className="v6-plan-dock-steps" role="list">
+                {subtasks.map((st) => {
+                  const agent = st.assigneeRosterId ? rosterMap.get(st.assigneeRosterId) : undefined;
+                  const isFailed = st.status === 'failed' || st.status === 'merge_conflict';
+                  const isRunning = st.status === 'running';
+                  const isDone = st.status === 'merged';
+                  return (
+                    <button
+                      key={st.id}
+                      type="button"
+                      role="listitem"
+                      className="v6-plan-dock-step"
+                      data-state={isDone ? 'done' : isFailed ? 'failed' : isRunning ? 'running' : 'pending'}
+                      onClick={() => onOpenSubtask(st.id)}
+                    >
+                      <span className="v6-plan-dock-step-ic" aria-hidden="true">
+                        {isDone ? (
+                          <CheckCircle2 size={14} strokeWidth={1.7} className="text-success" />
+                        ) : isFailed ? (
+                          <CircleAlert size={14} strokeWidth={1.7} className="text-danger" />
+                        ) : isRunning ? (
+                          <PresenceMark state="run" />
+                        ) : (
+                          <Clock size={14} strokeWidth={1.6} className="muted" />
+                        )}
+                      </span>
+                      <span className="desk-mono-badge v6-plan-dock-mono">
+                        {monogramOf(agent, st.ephemeralSpec?.displayName ?? st.id)}
+                      </span>
+                      <span className="v6-plan-dock-step-title truncate">{st.title}</span>
+                      <span className="v6-plan-dock-step-meta mono muted truncate">
+                        {st.allowPaths.length > 0 ? st.allowPaths.join(' · ') : '未限定路径'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
         </div>
       ) : null}
     </section>

@@ -1,22 +1,70 @@
 /* ==========================================================================
    Agent Delegate · Presence v6 Shell & Sidebar Styles
-   Shared tokens, dialog containment, Left Sidebar brand/surfaces/tree/footer,
-   and offline/reconnecting status banner.
+   Exact Prototype v6 neutral ramp, sidebar brand/surfaces/tree/footer,
+   PresenceMark done/run/attend dots, centered toasts, and offline banner.
    ========================================================================== */
 
 :root {
-  --v6-paper-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
+  --v6-paper-shadow: 0 1px 2px rgba(28, 36, 48, 0.04), 0 4px 14px rgba(28, 36, 48, 0.02);
+  --v6-composer-shadow: 0 2px 12px rgba(20, 27, 36, 0.04);
   --v6-reading-max: 810px;
-  --v6-reading-gutter: clamp(24px, 4vw, 56px);
+  --v6-reading-gutter: clamp(28px, 4vw, 56px);
   --v6-reading-fs: 15.5px;
   --v6-reading-lh: 1.78;
+  --sidebar-w: clamp(226px, 17.6vw, 268px);
+}
+
+:root[data-theme='light'] {
+  --bg-canvas: #f9fafb;
+  --bg-sidebar: #f2f4f6;
+  --bg-sunken: #f2f4f6;
+  --bg-surface: #ffffff;
+  --bg-intent-hover: #e8ebef;
+  --bg-hover: #e8ebef;
+  --text-primary: #1b2029;
+  --text-secondary: #48505d;
+  --text-muted: #68717f;
+  --border-hairline: #e4e7eb;
+  --border-subtle-emphasis: #d7dbe1;
+  --sig-attend: #a5570c;
+  --sig-attend-ink: #a5570c;
+  --sig-attend-soft: #fff0d7;
+  --sig-verify: #2f6bff;
+  --sig-verify-solid: #2f6bff;
+  --sig-verify-soft: rgba(47, 107, 255, 0.1);
+  --sig-add: #15803d;
+  --sig-add-soft: rgba(21, 128, 61, 0.1);
+  --sig-del: #b42318;
+  --sig-del-soft: rgba(180, 35, 24, 0.08);
 }
 
 :root[data-theme='dark'] {
   --v6-paper-shadow: 0 1px 2px rgba(0, 0, 0, 0.24), 0 4px 14px rgba(0, 0, 0, 0.16);
+  --v6-composer-shadow: 0 2px 12px rgba(0, 0, 0, 0.28);
+  --bg-canvas: #111317;
+  --bg-sidebar: #17191e;
+  --bg-sunken: #17191e;
+  --bg-surface: #1e2127;
+  --bg-intent-hover: #2a2e35;
+  --bg-hover: #2a2e35;
+  --text-primary: #f3f5f8;
+  --text-secondary: #a6aebc;
+  --text-muted: #a0a8b5;
+  --border-hairline: rgba(255, 255, 255, 0.08);
+  --border-subtle-emphasis: rgba(255, 255, 255, 0.18);
+  --sig-verify: #6e9bff;
+  --sig-verify-solid: #2f6bff;
+  --sig-verify-soft: rgba(110, 155, 255, 0.16);
+  --sig-attend: #f0a34b;
+  --sig-attend-ink: #f0a34b;
+  --sig-attend-soft: rgba(240, 163, 75, 0.16);
+  --sig-add: #4ade80;
+  --sig-add-soft: rgba(74, 222, 128, 0.14);
+  --sig-del: #f87171;
+  --sig-del-soft: rgba(248, 113, 113, 0.14);
 }
 
-/* Native <dialog> scroll containment (modern-web-guidance dialog guide) */
+/* Native <dialog> scroll containment */
 dialog:modal {
   overscroll-behavior: contain;
 }
@@ -26,15 +74,68 @@ dialog::backdrop {
   overscroll-behavior: contain;
 }
 
+/* Tactile button press matching Prototype */
+.btn:active {
+  transform: scale(0.985);
+}
+
+/* Presence marks (calm 8px dots matching Prototype Screenshots 3 & 4) */
+.mark--done {
+  background: var(--text-muted);
+  opacity: 0.52;
+}
+
+.mark--idle {
+  border: 1.5px dashed var(--text-muted);
+  background: transparent;
+}
+
+.left-sidebar .thread-item .mark {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+}
+
+.left-sidebar .mark--attend {
+  background: #df8b2e;
+  box-shadow: none;
+}
+
+.left-sidebar .mark--attend::after {
+  display: none;
+}
+
+/* Full-width review shell mode hides sidebar cleanly */
+.app-shell--review-full .main-stage,
+.app-shell--review-full #view-workspaces {
+  width: 100%;
+  max-width: none;
+}
+
 /* ==========================================================================
    Left Sidebar · Presence v6 Brand, Surfaces, Tree & Engine Footer
    ========================================================================== */
+
+.left-sidebar {
+  width: var(--sidebar-w);
+  min-width: var(--sidebar-w);
+  padding: 0 5px;
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--border-hairline);
+}
+
+.left-sidebar.is-collapsed {
+  width: 0;
+  min-width: 0;
+  padding: 0;
+  border-right: 0;
+}
 
 .v6-brand {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 16px 12px 12px 16px;
+  padding: 24px 16px 22px;
   flex-shrink: 0;
 }
 
@@ -45,9 +146,9 @@ dialog::backdrop {
 
 .v6-brand-name {
   font-family: var(--font-display);
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 680;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.03em;
   color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
@@ -56,24 +157,36 @@ dialog::backdrop {
 
 .v6-brand .sidebar-collapse-btn {
   margin-left: auto;
+  opacity: 0;
+  transition: opacity 120ms var(--ease-studio), background-color 120ms var(--ease-studio);
+}
+
+.v6-brand:hover .sidebar-collapse-btn,
+.v6-brand:focus-within .sidebar-collapse-btn {
+  opacity: 1;
 }
 
 .left-sidebar .sidebar-top {
-  padding: 0 10px 12px;
+  padding: 0 10px 16px;
 }
 
 .left-sidebar .sidebar-action-btn {
   flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
-  gap: 6px;
-  height: 36px;
+  gap: 8px;
+  height: 37px;
   padding: 0 9px;
   border-radius: var(--r-sm);
   border-color: var(--border-subtle-emphasis);
   background: var(--bg-surface);
   box-shadow: var(--v6-paper-shadow);
-  font-size: var(--fs-ui);
+  font-size: var(--fs-code);
+  color: var(--text-muted);
+}
+
+.left-sidebar .sidebar-action-btn:hover {
+  color: var(--text-primary);
 }
 
 .left-sidebar .sidebar-action-left {
@@ -87,7 +200,6 @@ dialog::backdrop {
   white-space: nowrap;
 }
 
-/* Hide shortcut badge whenever an attend/activity pill shares the fixed-width sidebar row */
 .left-sidebar .sidebar-top:has(#btn-sidebar-attend, #btn-sidebar-activity) .sidebar-action-btn .kbd {
   display: none;
 }
@@ -95,15 +207,15 @@ dialog::backdrop {
 .v6-surfaces {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 0 2px 10px;
+  gap: 4px;
+  padding: 0 6px 6px;
 }
 
 .v6-surface-btn {
-  height: 38px;
-  padding: 0 11px;
+  height: 40px;
+  padding: 0 13px;
   margin-bottom: 0;
-  gap: 11px;
+  gap: 12px;
   border-radius: var(--r-sm);
   color: var(--text-secondary);
   font-size: var(--fs-ui);
@@ -120,8 +232,22 @@ dialog::backdrop {
   background: var(--bg-surface);
   color: var(--text-primary);
   font-weight: 600;
-  border-color: var(--border-hairline);
-  box-shadow: var(--v6-paper-shadow);
+  box-shadow: var(--v6-paper-shadow), inset 0 0 0 1px var(--border-hairline);
+}
+
+.v6-surface-btn .attend-count {
+  margin-left: auto;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: var(--r-xs);
+  background: var(--sig-attend-soft);
+  color: var(--sig-attend-ink);
+  display: inline-grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: var(--fs-code);
+  font-weight: 600;
 }
 
 .v6-surface-count {
@@ -131,22 +257,83 @@ dialog::backdrop {
 }
 
 .v6-sidebar-divider {
-  margin-top: 8px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border-hairline);
+  margin: 13px 14px 4px;
+  padding: 20px 0 4px;
+  border-top: 1px solid var(--border-subtle-emphasis);
 }
 
-.ws-branch {
+/* Fix workspace header branch wrapping & keep clean single-line layout */
+.left-sidebar .ws-header-row {
+  padding: 0 6px;
+}
+
+.left-sidebar .ws-header {
+  height: 36px;
+  padding: 0 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.left-sidebar .ws-header-main {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  width: 100%;
+  flex-wrap: nowrap;
+}
+
+.left-sidebar .ws-name {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.left-sidebar .ws-branch {
   margin-left: auto;
+  flex-shrink: 0;
+  max-width: 88px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: var(--fs-code);
   font-weight: 400;
   padding-left: 6px;
+}
+
+/* Clean Presence thread rows (8px dot + title + right tag) */
+.left-sidebar .thread-row {
+  padding: 0 6px;
+}
+
+.left-sidebar .thread-item {
+  min-height: 38px;
+  padding: 4px 10px 4px 17px;
+  border-radius: var(--r-sm);
+}
+
+.left-sidebar .thread-row.is-active .thread-item {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: inset 0 0 0 1px var(--border-hairline);
+}
+
+.left-sidebar .thread-item-left {
+  gap: 12px;
 }
 
 .thread-room-tag {
   margin-left: auto;
   flex-shrink: 0;
   font-size: var(--fs-code);
+  color: var(--text-muted);
+}
+
+.thread-wt-tag {
+  margin-left: auto;
   color: var(--text-muted);
 }
 
@@ -157,9 +344,10 @@ dialog::backdrop {
   justify-content: flex-start;
   height: auto;
   min-height: auto;
-  gap: 8px;
-  padding: 12px 14px 14px;
-  border-top: 1px solid var(--border-hairline);
+  gap: 10px;
+  margin: 0 10px;
+  padding: 13px 0 18px;
+  border-top: 1px solid var(--border-subtle-emphasis);
 }
 
 .v6-sidebar-footer-row {
@@ -197,7 +385,45 @@ dialog::backdrop {
   gap: 7px;
   font-size: var(--fs-code);
   color: var(--text-muted);
-  padding: 0 2px;
+  padding: 0 10px;
+}
+
+/* Centered top toasts matching Prototype */
+.v6-toasts {
+  left: 50%;
+  top: 8px;
+  right: auto;
+  bottom: auto;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 32px);
+  pointer-events: none;
+}
+
+.v6-toast {
+  width: min(360px, 100%);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  pointer-events: auto;
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-overlay);
+  transition: opacity 160ms var(--ease-studio), transform 160ms var(--ease-studio);
+}
+
+.v6-toast .mark {
+  margin-top: 4px;
+}
+
+.toast[data-level='attend'] {
+  box-shadow: inset 3px 0 0 0 var(--sig-attend), var(--shadow-overlay);
+}
+
+@starting-style {
+  .v6-toast {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
 }
 
 /* Offline / reconnecting banner */
@@ -220,4 +446,20 @@ dialog::backdrop {
   align-items: center;
   gap: 8px;
   color: var(--text-secondary);
+}
+
+@media (max-width: 767px) {
+  .v6-toasts {
+    top: auto;
+    bottom: 8px;
+    width: calc(100vw - 20px);
+    max-width: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v6-toast {
+    transition: opacity 100ms linear;
+    transform: none;
+  }
 }

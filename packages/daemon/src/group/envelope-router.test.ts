@@ -71,6 +71,7 @@ function makeRosterAgent(overrides: Partial<RosterAgent> & { id: string; display
     skillIds: overrides.skillIds ?? [],
     mcpRefs: overrides.mcpRefs ?? [],
     defaultTrustMode: overrides.defaultTrustMode ?? 'sandbox_smart',
+    ...(overrides.defaultStance !== undefined ? { defaultStance: overrides.defaultStance } : {}),
     memoPath: overrides.memoPath ?? null,
     isBuiltinPreset: overrides.isBuiltinPreset ?? false,
     enabled: overrides.enabled ?? true,
@@ -228,6 +229,26 @@ describe('W2-M4 Delta Envelope & Group Router', { timeout: 60_000 }, () => {
       participants,
     }).join('\n');
     assert.match(toolless, /toolless|tools disabled|no filesystem|virtual/i);
+
+    const proAgent = makeRosterAgent({ id: 'ag_pro', displayName: 'Pro Lead', defaultStance: 'pro' });
+    const conAgent = makeRosterAgent({ id: 'ag_con', displayName: 'Con Critic', defaultStance: 'con' });
+    const proPrompt = buildRoomSystemInstructions({
+      room: makeRoom({ title: 'Debate' }),
+      workspace: makeWorkspace({ kind: 'virtual', repoPath: null }),
+      agent: proAgent,
+      roleInRoom: null,
+      participants: [{ agent: proAgent, roleInRoom: null }],
+    }).join('\n');
+    assert.match(proPrompt, /Default roundtable stance: pro/i);
+
+    const conPrompt = buildRoomSystemInstructions({
+      room: makeRoom({ title: 'Debate' }),
+      workspace: makeWorkspace({ kind: 'virtual', repoPath: null }),
+      agent: conAgent,
+      roleInRoom: null,
+      participants: [{ agent: conAgent, roleInRoom: null }],
+    }).join('\n');
+    assert.match(conPrompt, /Default roundtable stance: con/i);
   });
 
   it('buildDeltaTranscript formats all sender types and extractInspectedFiles collapses read/search paths normalized to repoPath', () => {

@@ -2,6 +2,7 @@ import { z } from 'zod/v4';
 import {
   AdapterIdSchema,
   AgentDomainSchema,
+  AgentStanceSchema,
   DEFAULT_TRUST_MODE,
   ReasoningEffortSchema,
   SkillSourceSchema,
@@ -54,6 +55,7 @@ export const RosterAgentSchema = z.object({
   skillIds: z.array(EntityIdSchema).default([]),
   mcpRefs: z.array(McpServerRefSchema).default([]),
   defaultTrustMode: TrustModeSchema.default(DEFAULT_TRUST_MODE),
+  defaultStance: AgentStanceSchema.optional(),
   memoPath: NonEmptyStringSchema.nullable(),
   isBuiltinPreset: z.boolean().default(false),
   enabled: z.boolean().default(true),

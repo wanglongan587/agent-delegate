@@ -1177,5 +1177,25 @@ describe('W2-M3: MemoryFiles, WorkspaceService & RosterService', () => {
         payload: memoEvents[0]!.payload,
       });
     });
+
+    it('persists and updates defaultStance (pro/con/neutral) on roster agents via V11 migration', () => {
+      const neutralAgent = rosterService.createAgent({
+        displayName: 'Neutral Advisor',
+        adapterId: 'codex',
+      });
+      assert.equal(neutralAgent.defaultStance, 'neutral');
+
+      const proAgent = rosterService.createAgent({
+        displayName: 'Pro Advocate',
+        adapterId: 'codex',
+        defaultStance: 'pro',
+      });
+      assert.equal(proAgent.defaultStance, 'pro');
+      assert.equal(store.repos.rosterAgents.findById(proAgent.id)?.defaultStance, 'pro');
+
+      const flipped = rosterService.updateAgent(proAgent.id, { defaultStance: 'con' });
+      assert.equal(flipped.defaultStance, 'con');
+      assert.equal(store.repos.rosterAgents.findById(proAgent.id)?.defaultStance, 'con');
+    });
   });
 });

@@ -573,7 +573,7 @@ export function InboxDecisionPanel({
       data-card-id={card.id}
       aria-label={cardKindLabel(card.kind)}
     >
-      <div className="desk-decision-top">
+      <div key={`top:${item.id}`} className="desk-decision-top">
         <div className="desk-decision-title">
           <div className="desk-eyebrow">
             <span
@@ -619,7 +619,7 @@ export function InboxDecisionPanel({
         ) : null}
       </div>
 
-      <div className="desk-decision-body">
+      <div key={`body:${item.id}`} className="desk-decision-body">
         {body}
         {detailError !== null ? (
           <div className="fail-line" role="alert" style={{ marginTop: 12 }}>

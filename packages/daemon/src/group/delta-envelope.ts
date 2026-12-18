@@ -248,6 +248,16 @@ export function buildRoomSystemInstructions(input: BuildRoomSystemInstructionsIn
   // M5 ④：调性分支（无 roomMode → 不加块，零行为变化）。
   instructions.push(...buildRoomModeInstructions(room.roomMode));
 
+  if (agent.defaultStance === 'pro') {
+    instructions.push(
+      'Default roundtable stance: pro (constructive advocate). Focus on concrete viable proposals, clarify trade-offs, and defend practical paths forward.',
+    );
+  } else if (agent.defaultStance === 'con') {
+    instructions.push(
+      'Default roundtable stance: con (critical challenger). Scrutinize assumptions, boundary flaws, security risks, and failure modes before agreeing.',
+    );
+  }
+
   return instructions;
 }
 

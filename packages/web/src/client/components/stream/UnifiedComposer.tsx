@@ -14,16 +14,17 @@ import {
 } from '@agent-delegate/shared';
 import {
   ArrowRight,
-  AtSign,
+  ArrowUp,
   Check,
   ChevronDown,
   CircleAlert,
   CornerDownLeft,
+  GitBranch,
   ImagePlus,
   ListPlus,
-  Send,
   SlidersHorizontal,
   Square,
+  Users,
   X,
 } from 'lucide-react';
 import {
@@ -140,6 +141,7 @@ function revokeSafePreviewUrl(url: string): void {
 
 export interface UnifiedComposerProps {
   readonly channel: Channel;
+  readonly branchLabel?: string;
   readonly activeRole: RosterAgent | undefined;
   readonly rosterAgents: readonly RosterAgent[];
   readonly members: readonly ChannelMember[];
@@ -178,15 +180,9 @@ export interface UnifiedComposerProps {
   readonly onAbort: () => Promise<boolean | void>;
 }
 
-const EFFORT_LABELS: Readonly<Record<ReasoningEffort, string>> = {
-  low: '低',
-  medium: '中',
-  high: '高',
-  xhigh: '极高',
-};
-
 export function UnifiedComposer({
   channel,
+  branchLabel = 'main',
   activeRole,
   rosterAgents,
   members,
@@ -896,11 +892,11 @@ export function UnifiedComposer({
   const placeholder =
     channel.type === 'group'
       ? hasActiveRun
-        ? `运行中：Enter 排队，${modEnterLabel} 插话（@ 提及成员，Shift+Enter 换行）…`
-        : '发送消息（@ 提及成员或 @所有人，Enter 发送，Shift+Enter 换行）…'
+        ? `运行中：Enter 排队，${modEnterLabel} 插话…`
+        : '补充观点，或提出新的问题…'
       : hasActiveRun
-        ? `运行中：Enter 排队，${modEnterLabel} 插话（Shift+Enter 换行）…`
-        : `向 ${activeRole?.displayName ?? '智能体'} 发送指令（Enter 发送，Shift+Enter 换行）…`;
+        ? `运行中：Enter 排队，${modEnterLabel} 插话…`
+        : '描述任务，或继续追问…';
 
   const autocompleteOverlay =
     autocompleteItems.length > 0 && trigger !== null ? (
@@ -1204,10 +1200,22 @@ export function UnifiedComposer({
 
   const footerActions: ComposerActionItem[] = [];
 
-  // Slot 1: 角色与模型 (single/planner channel)
+  // Auto-resize textarea height to match Prototype resizeComposer()
+  useEffect(() => {
+    const el = composerRef.current;
+    if (el === null) {
+      return;
+    }
+    el.style.height = 'auto';
+    if (el.scrollHeight > 0) {
+      el.style.height = `${Math.min(el.scrollHeight, 170)}px`;
+    }
+  }, [draft, channel.id, composerRef]);
+
+  // Slot 1: 角色与模型 (single/planner channel) — Presence v6 compact branch · role trigger
   if (channel.type !== 'group' && activeRole !== undefined) {
     const engineLabel = adapterDisplayName(activeAdapterId ?? activeRole.adapterId);
-    const fullRoleTitle = `${activeRole.displayName} · ${engineLabel}${shortModel ? ` · ${shortModel}` : ''}`;
+    const fullRoleTitle = `工作树 · ${branchLabel} · ${activeRole.displayName} · ${engineLabel}${shortModel ? ` · ${shortModel}` : ''}${effectiveEffort ? ` · ${effectiveEffort}` : ''}`;
     footerActions.push({
       id: 'role-model',
       label: activeRole.displayName,
@@ -1216,7 +1224,7 @@ export function UnifiedComposer({
         <button
           ref={roleTriggerRef}
           type="button"
-          className="capsule-btn composer-role-trigger"
+          className="capsule-btn composer-context-trigger composer-role-trigger"
           aria-haspopup="menu"
           aria-expanded={rolePopOpen}
           title={fullRoleTitle}
@@ -1232,48 +1240,19 @@ export function UnifiedComposer({
             setRolePopOpen((p) => !p);
           }}
         >
-          <span className="capsule-role-label">{activeRole.displayName}</span>
-          <span className="capsule-model-label">
-            {shortModel ? `${engineLabel} · ${shortModel}` : engineLabel}
+          <GitBranch size={14} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
+          <span className="composer-context-branch">{branchLabel}</span>
+          <span className="composer-context-dot" aria-hidden="true">
+            ·
           </span>
-          <ChevronDown size={14} strokeWidth={1.5} className="shrink-0" />
+          <span className="capsule-role-label">{activeRole.displayName}</span>
+          <ChevronDown size={13} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
         </button>
-      ),
-    });
-  }
-
-  // Slot 2: 推理强度 (single) OR 群聊点名 (group)
-  if (channel.type !== 'group' && activeRole !== undefined && supportedEfforts.length > 0) {
-    const effortOptions = supportedEfforts.map((ef) => ({
-      value: ef,
-      label: `推理 ${EFFORT_LABELS[ef]}`,
-      meta: ef,
-    }));
-    const currentEffortValue =
-      effectiveEffort !== null && supportedEfforts.includes(effectiveEffort)
-        ? effectiveEffort
-        : supportedEfforts[0]!;
-    footerActions.push({
-      id: 'effort',
-      label: '推理强度',
-      priority: 'normal',
-      renderInline: () => (
-        <PillSelect
-          ariaLabel="选择推理强度"
-          value={currentEffortValue}
-          options={effortOptions}
-          disabled={configurationSaving}
-          onChange={(nextEffort) => {
-            void updateConfiguration({
-              sessionEffortOverride: nextEffort as ReasoningEffort,
-            });
-          }}
-        />
       ),
     });
   } else if (channel.type === 'group' && mentionCandidates.length > 0) {
     const groupMentionOptions = [
-      { value: '__pick__', label: '点名成员', disabled: true },
+      { value: '__pick__', label: '圆桌成员', disabled: true },
       { value: '__everyone__', label: '@所有人', meta: '通知全部成员' },
       ...mentionCandidates.map((a) => ({
         value: a.id,
@@ -1283,13 +1262,13 @@ export function UnifiedComposer({
     ];
     footerActions.push({
       id: 'group-mention',
-      label: '点名成员',
+      label: '圆桌成员',
       priority: 'high',
       renderInline: () => (
         <PillSelect
           ariaLabel="群聊点名"
           value="__pick__"
-          prefixIcon={<AtSign size={13} strokeWidth={1.5} />}
+          prefixIcon={<Users size={13} strokeWidth={1.6} />}
           options={groupMentionOptions}
           onChange={(picked) => {
             if (picked !== '__pick__') {
@@ -1332,8 +1311,8 @@ export function UnifiedComposer({
         }
         onClick={openImagePicker}
       >
-        <ImagePlus size={14} strokeWidth={1.5} />
-        <span>{pendingImages.length > 0 ? `图片 ${pendingImages.length}` : '图片'}</span>
+        <ImagePlus size={15} strokeWidth={1.6} />
+        {pendingImages.length > 0 ? <span className="mono">{pendingImages.length}</span> : null}
       </button>
     ),
   });
@@ -1448,10 +1427,11 @@ export function UnifiedComposer({
       className="composer-primary-cta composer-stop-cta"
       loading={aborting}
       title={stopButtonTitle}
+      aria-label="停止"
       onClick={handleStopButtonClick}
     >
-      <Square size={14} strokeWidth={1.5} />
-      <span>停止</span>
+      <Square size={14} strokeWidth={1.8} />
+      <span className="sr-only">停止</span>
     </Button>
   ) : (
     <Button
@@ -1460,6 +1440,7 @@ export function UnifiedComposer({
       className="composer-primary-cta"
       loading={submitting}
       disabled={!hasSubmittableInput || engineUnavailable}
+      aria-label="发送"
       title={
         engineUnavailable
           ? '当前引擎不可用，请先切换引擎'
@@ -1471,9 +1452,15 @@ export function UnifiedComposer({
         void handlePrimarySubmit();
       }}
     >
-      <Send size={14} strokeWidth={1.5} />
-      <span>发送</span>
+      <ArrowUp size={16} strokeWidth={2} />
+      <span className="sr-only">发送</span>
     </Button>
+  );
+
+  const composerHintNode = (
+    <span className="composer-key-hint">
+      {hasActiveRun ? `Enter 排队 · ${modEnterLabel} 插话` : 'Enter 发送'}
+    </span>
   );
 
   return (
@@ -1507,6 +1494,7 @@ export function UnifiedComposer({
             ) : undefined
           }
           actions={footerActions}
+          readonlyMeta={composerHintNode}
           primaryAction={primaryCta}
           maxPersistentActions={4}
           streaming={hasActiveRun}
@@ -1547,7 +1535,7 @@ export function UnifiedComposer({
             ref={composerRef}
             aria-label="消息输入框"
             className="composer-textarea"
-            rows={2}
+            rows={1}
             placeholder={placeholder}
             value={draft}
             onChange={(e) => {

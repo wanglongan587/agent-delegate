@@ -738,6 +738,17 @@ export const V10_REQUIREMENT_CARD_UNRESOLVED_MIGRATION: SqliteMigration = {
   sql: V10_REQUIREMENT_CARD_UNRESOLVED_SQL,
 };
 
+export const V11_ROSTER_DEFAULT_STANCE_SQL = `
+ALTER TABLE roster_agents ADD COLUMN default_stance TEXT NOT NULL DEFAULT 'neutral'
+  CHECK (default_stance IN ('pro', 'con', 'neutral'));
+`;
+
+export const V11_ROSTER_DEFAULT_STANCE_MIGRATION: SqliteMigration = {
+  version: 11,
+  name: '0011_roster_default_stance',
+  sql: V11_ROSTER_DEFAULT_STANCE_SQL,
+};
+
 export const DEFAULT_MIGRATIONS: readonly SqliteMigration[] = [
   V1_INITIAL_SCHEMA_MIGRATION,
   V2_EXECUTION_PLAN_PR_FIELDS_MIGRATION,
@@ -749,6 +760,7 @@ export const DEFAULT_MIGRATIONS: readonly SqliteMigration[] = [
   V8_PLAN_HUNK_DECISIONS_MIGRATION,
   V9_PLAN_HUNK_DECISIONS_VIA_BULK_MIGRATION,
   V10_REQUIREMENT_CARD_UNRESOLVED_MIGRATION,
+  V11_ROSTER_DEFAULT_STANCE_MIGRATION,
 ];
 
 function hasSchemaMigrationsTable(store: SqliteStoreLike): boolean {

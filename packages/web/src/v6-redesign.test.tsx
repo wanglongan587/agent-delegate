@@ -1283,4 +1283,286 @@ describe('Presence v6 Redesign · Scheme A Inbox, Sidebar Surfaces & Agent Outpu
       await dom.cleanup();
     }
   });
+
+  it('replicates Presence v6 prototype interactions: 5-tab Evidence Bench, DAG/Terminal/Artifacts tabs, Full-Width Review, compact composer, room stance & RosterView stance', async () => {
+    resetStores();
+    const patchedAgents: Array<{ id: string; body: unknown }> = [];
+    const proAgent: RosterAgent = { ...mpAgent, defaultStance: 'pro' };
+    const conAgent: RosterAgent = {
+      ...mpAgent,
+      id: 'ag_sec',
+      displayName: 'Security Reviewer',
+      monogram: 'SR',
+      defaultStance: 'con',
+    };
+    const activePlanForTest: ExecutionPlan = {
+      ...samplePlan,
+      integrationWorktreePath: '/tmp/wt/plan_v6',
+    };
+    const planWithRun = {
+      plan: activePlanForTest,
+      subtasks: sampleSubtasks,
+      runs: [
+        {
+          id: 'run_v6_1',
+          subtaskId: 'st_1',
+          processRunId: 'dr_1',
+          attemptNumber: 1,
+          adapterId: 'codex' as const,
+          cliSessionId: null,
+          status: 'completed' as const,
+          summary: 'Parser tests passed',
+          verifyExitCode: 0,
+          verifyOutputTail: 'ok 12/12 parser tests',
+          outOfScopePaths: [],
+          reviewerFeedback: null,
+          failureReason: null,
+          errorMessage: null,
+          startedAt: '2026-12-17T00:02:00.000Z',
+          finishedAt: '2026-12-17T00:02:30.000Z',
+        },
+      ],
+      integrationWorktree: null,
+      subtaskWorktrees: [],
+    };
+    const api = new ApiClient({
+      baseUrl: 'http://127.0.0.1:4123',
+      getToken: () => 'tok_v6',
+      fetchImpl: async (url, init) => {
+        if (url.endsWith('/api/health')) {
+          return makeJsonResponse(200, {
+            ok: true,
+            pid: 1,
+            version: '0.1.0',
+            uptimeMs: 1000,
+            sqliteWal: true,
+            supervisorBackend: 'process_group',
+            latestSeqId: 1,
+          });
+        }
+        if (url.endsWith('/api/doctor')) return makeJsonResponse(200, sampleDoctor);
+        if (url.endsWith('/api/workspaces')) return makeJsonResponse(200, { workspaces: [sampleWs] });
+        if (url.endsWith('/api/roster-agents')) {
+          return makeJsonResponse(200, { agents: [proAgent, conAgent] });
+        }
+        if (url.includes('/api/roster-agents/') && init?.method === 'PATCH') {
+          const id = url.split('/api/roster-agents/')[1] ?? '';
+          const body = JSON.parse(String(init.body ?? '{}')) as Record<string, unknown>;
+          patchedAgents.push({ id, body });
+          return makeJsonResponse(200, { agent: { ...proAgent, ...body } });
+        }
+        if (url.endsWith('/api/skills')) return makeJsonResponse(200, { skills: [] });
+        if (url.endsWith('/api/room-templates')) return makeJsonResponse(200, { templates: [] });
+        if (url.endsWith('/api/scenarios')) return makeJsonResponse(200, { scenarios: [] });
+        if (url.includes('/api/drivers/models')) {
+          return makeJsonResponse(200, {
+            probedAt: '2026-12-17T00:00:00.000Z',
+            cached: true,
+            engines: [],
+            readonlyIntegrations: [],
+          });
+        }
+        if (url.includes('/api/channels/ch_thread/messages')) return makeJsonResponse(200, { messages: [] });
+        if (url.includes('/api/channels/ch_room/messages')) {
+          return makeJsonResponse(200, {
+            messages: [
+              {
+                id: 10,
+                channelId: 'ch_room',
+                senderType: 'agent',
+                senderAgentId: 'ag_sec',
+                content: '这里存在路径越权风险，需要加白名单。',
+                metadata: {},
+                createdAt: '2026-12-17T00:05:00.000Z',
+              },
+            ],
+          });
+        }
+        if (url.endsWith('/api/channels/ch_thread')) {
+          return makeJsonResponse(200, { channel: threadCh, members: [], sessions: [] });
+        }
+        if (url.endsWith('/api/channels/ch_room')) {
+          return makeJsonResponse(200, { channel: roomCh, members: [], sessions: [] });
+        }
+        if (url.includes('/api/workspaces/ws_v6/channels')) {
+          return makeJsonResponse(200, { channels: [threadCh, roomCh] });
+        }
+        if (url.includes('/api/workspaces/ws_v6/plans')) {
+          return makeJsonResponse(200, { plans: [activePlanForTest] });
+        }
+        if (url.endsWith('/api/plans/plan_v6')) return makeJsonResponse(200, planWithRun);
+        if (url.includes('/api/plans/plan_v6/diff')) {
+          return makeJsonResponse(200, {
+            planId: 'plan_v6',
+            subtaskId: null,
+            baseRef: 'HEAD',
+            headRef: 'HEAD',
+            dirtySnapshotCommit: null,
+            files: [
+              { path: 'src/parser.ts', status: 'modified', additions: 3, deletions: 1, previousPath: null },
+            ],
+            unifiedDiff:
+              'diff --git a/src/parser.ts b/src/parser.ts\n--- a/src/parser.ts\n+++ b/src/parser.ts\n@@ -1,2 +1,4 @@\n const a = 1;\n-const b = 2;\n+const b = 3;\n+const c = 4;\n+const d = 5;\n',
+            truncated: false,
+          });
+        }
+        if (url.includes('/api/plans/plan_v6/readiness')) {
+          return makeJsonResponse(200, {
+            conflictCheckSupported: true,
+            conflictFiles: [],
+            mainAhead: 0,
+            checkedAt: '2026-12-17T00:05:00.000Z',
+          });
+        }
+        if (url.includes('/api/plans/plan_v6/review-decisions')) {
+          return makeJsonResponse(200, { decisions: {} });
+        }
+        if (url.includes('/api/plans/plan_v6/comments')) {
+          return makeJsonResponse(200, { comments: [] });
+        }
+        if (url.includes('/api/permissions')) return makeJsonResponse(200, { requests: [] });
+        if (url.includes('/api/events')) return makeJsonResponse(200, { events: [] });
+        if (url.includes('/api/runtime/status')) {
+          return makeJsonResponse(200, {
+            activeRuns: 0,
+            globalMaxParallel: 4,
+            perAdapterActive: { 'claude-code': 0, codex: 0, opencode: 0, pi: 0 },
+            codexQuota: null,
+            usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, turns: 0 },
+            latestSeqId: 1,
+            activePlanRuns: 0,
+          });
+        }
+        return makeJsonResponse(200, {});
+      },
+    });
+    setSharedApiClient(api);
+
+    useAppStore.setState({
+      token: 'tok_v6',
+      authStatus: 'authenticated',
+      initialDataLoaded: true,
+      activeView: 'workspaces',
+      workspaces: [sampleWs],
+      selectedWorkspaceId: 'ws_v6',
+      rosterAgents: [proAgent, conAgent],
+      doctorReport: sampleDoctor,
+      sidebarCollapsed: false,
+      diffPaneCollapsed: false,
+      activeDiffScope: 'all_plan',
+    });
+    useChatStore.setState({
+      channelsByWorkspace: { ws_v6: [threadCh, roomCh] },
+      selectedChannelId: 'ch_thread',
+      messagesByChannel: {
+        ch_thread: [],
+        ch_room: [
+          {
+            id: 10,
+            channelId: 'ch_room',
+            senderType: 'agent',
+            senderAgentId: 'ag_sec',
+            content: '这里存在路径越权风险，需要加白名单。',
+            metadata: {},
+            createdAt: '2026-12-17T00:05:00.000Z',
+          },
+        ],
+      },
+    });
+    usePlanStore.setState({
+      plansByWorkspace: { ws_v6: [activePlanForTest] },
+      selectedPlanId: 'plan_v6',
+      planDetailsById: { plan_v6: planWithRun },
+    });
+    useWorkbenchStore.getState().openAllChangesTab('ch_thread');
+
+    const dom = await createDomCtx(1440, 900);
+    try {
+      await dom.render(createElement(App));
+      await act(async () => {
+        await flushMicrotasks(12);
+      });
+
+      // 1. Thread header shows PresenceMark status chip, system log icon button, and 证据台 toggle
+      assert.ok(dom.container.querySelector('.v6-header-status .mark'));
+      assert.ok(dom.container.querySelector('#btn-toggle-syslog'));
+      assert.ok(dom.container.querySelector('.v6-ev-toggle-btn'));
+
+      // 2. Composer renders compact branch · role trigger, Enter 发送 hint, and circular primary CTA
+      const ctxTrigger = dom.container.querySelector('.composer-context-trigger')!;
+      assert.ok(ctxTrigger);
+      assert.match(ctxTrigger.textContent ?? '', /main/);
+      assert.match(ctxTrigger.textContent ?? '', /Main Planner/);
+      assert.match(dom.container.querySelector('.composer-key-hint')?.textContent ?? '', /Enter 发送/);
+
+      // 3. 5-tab Evidence Bench: 计划 | 变更 | 文件 | 终端 | 产物
+      const evTabs = Array.from(dom.container.querySelectorAll('.v6-ev-tab')).map((b) =>
+        b.textContent?.trim(),
+      );
+      assert.deepEqual(evTabs, ['计划', '变更', '文件', '终端', '产物']);
+
+      // Compact sidebar Changes tab exposes 全宽审阅 button
+      const fullReviewBtn = dom.container.querySelector('.v6-ev-full-review-btn') as HTMLButtonElement;
+      assert.ok(fullReviewBtn, '侧栏变更摘要底部应渲染「全宽审阅」按钮');
+
+      // Plan tab renders visual DAG
+      await dom.click(dom.container.querySelector('[data-ev-tab="plan"]')!);
+      assert.ok(dom.container.querySelector('.v6-dag'));
+      assert.match(dom.container.querySelector('.v6-dag')?.textContent ?? '', /parser/);
+
+      // Terminal tab renders verify command & output
+      await dom.click(dom.container.querySelector('[data-ev-tab="terminal"]')!);
+      assert.match(dom.container.querySelector('.v6-term')?.textContent ?? '', /ok 12\/12 parser tests/);
+
+      // Artifacts tab renders verification summary
+      await dom.click(dom.container.querySelector('[data-ev-tab="artifacts"]')!);
+      assert.ok(dom.container.querySelector('.v6-artifact'));
+
+      // Return to Changes & enter Full-Width Review -> hides LeftSidebar, shows 返回对话 + <progress>
+      await dom.click(dom.container.querySelector('[data-ev-tab="changes"]')!);
+      await dom.click(dom.container.querySelector('.v6-ev-full-review-btn')!);
+      await flushMicrotasks(12);
+      assert.ok(dom.container.querySelector('.app-shell--review-full'));
+      assert.equal(dom.container.querySelector('#left-sidebar'), null, '全宽审阅应隐藏左侧栏');
+      assert.match(dom.container.querySelector('.v6-ev-full-head')?.textContent ?? '', /返回对话/);
+      assert.ok(dom.container.querySelector('.v6-ev-full-progress progress'));
+
+      // Exit Full-Width Review
+      await dom.click(dom.container.querySelector('#btn-wb-maximize')!);
+      await flushMicrotasks(8);
+      assert.ok(dom.container.querySelector('#left-sidebar'));
+
+      // 4. Switch to Roundtable room -> direct 收敛提炼 button + 反方 stance label
+      await act(async () => {
+        useChatStore.setState({ selectedChannelId: 'ch_room' });
+        await flushMicrotasks(8);
+      });
+      assert.ok(dom.container.querySelector('#room-req-create'));
+      assert.match(dom.container.querySelector('.v6-speech-stance')?.textContent ?? '', /反方/);
+
+      // 5. Open Settings -> Roster -> change 圆桌默认立场 to 反方 -> PATCH includes defaultStance: 'con'
+      await act(async () => {
+        useAppStore.getState().openSettings('roster');
+        await flushMicrotasks(8);
+      });
+      const conBtn = Array.from(
+        dom.container.querySelectorAll('[aria-label="圆桌默认立场"] button'),
+      ).find((b) => b.textContent?.includes('反方'));
+      assert.ok(conBtn, '智能体编辑页应提供「圆桌默认立场」分段控件');
+      await dom.click(conBtn);
+      const saveBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('保存修改'),
+      );
+      assert.ok(saveBtn);
+      await dom.click(saveBtn);
+      assert.ok(
+        patchedAgents.some(
+          (p) => p.id === 'ag_mp' && (p.body as { defaultStance?: string }).defaultStance === 'con',
+        ),
+        '保存智能体配置应提交 defaultStance 到后端 PATCH 契约',
+      );
+    } finally {
+      await dom.cleanup();
+    }
+  });
 });

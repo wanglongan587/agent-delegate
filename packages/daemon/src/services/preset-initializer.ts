@@ -458,6 +458,7 @@ export class PresetInitializer {
         skillIds: resolvedSkillIds,
         mcpRefs: [],
         defaultTrustMode: preset.defaultTrustMode,
+        ...(preset.defaultStance !== undefined ? { defaultStance: preset.defaultStance } : {}),
         enabled: binding.enabled,
       },
       {

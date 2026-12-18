@@ -12,10 +12,12 @@ import {
   Check,
   ChevronDown,
   Copy,
+  Expand,
   Eye,
   ExternalLink,
   FileCode,
   FileDiff,
+  FileText,
   FolderOpen,
   History,
   RefreshCw,
@@ -92,6 +94,8 @@ export interface FileWorkbenchViewerProps {
   readonly vocab: WorkspaceVocab;
   readonly activeTab: WorkbenchTab | null;
   readonly forceEmptyQuickOpen: boolean;
+  readonly isCompactSidebar?: boolean;
+  readonly onEnterFullReview?: (focusFilePath?: string) => void;
   readonly recentFiles: readonly string[];
   readonly knownFiles: ReadonlySet<string>;
   readonly knownTopLevelDirs: ReadonlySet<string>;
@@ -858,6 +862,8 @@ export function FileWorkbenchViewer({
   vocab,
   activeTab,
   forceEmptyQuickOpen,
+  isCompactSidebar = false,
+  onEnterFullReview,
   recentFiles,
   knownFiles,
   knownTopLevelDirs,
@@ -1176,7 +1182,7 @@ export function FileWorkbenchViewer({
 
   return (
     <div
-      className="wb-all-changes-pane"
+      className={`wb-all-changes-pane${isCompactSidebar ? ' v6-ev-compact' : ' v6-ev-full'}`}
       data-diff-scope={activeSubtaskId !== null ? 'subtask' : activeSnapshotId !== null ? 'snapshot' : activeDiffScope}
       data-subtask-id={activeSubtaskId ?? undefined}
       data-snapshot-id={activeSnapshotId ?? undefined}
@@ -1361,12 +1367,18 @@ export function FileWorkbenchViewer({
                 type="button"
                 id="btn-review-accept-all"
                 className="btn btn--ghost btn--sm"
-                disabled={planReviewTotals.pending === 0 || reviewBulkAccepting || reviewApplying}
+                disabled={
+                  planReviewTotals.pending === 0 ||
+                  reviewBulkAccepting ||
+                  reviewApplying ||
+                  activeSubtaskId !== null ||
+                  diffFileFilter.trim().length > 0
+                }
                 onClick={() => {
                   void reviewAcceptAllPending().catch(() => {});
                 }}
               >
-                {reviewBulkAccepting ? '批量接受中…' : '未看的全部接受'}
+                {reviewBulkAccepting ? '批量接受中…' : '接受全部未审改动'}
               </button>
             ) : null
           ) : !hasActivePlan && isWorktreeChannel && activeSnapshotId === null ? (
@@ -1558,54 +1570,123 @@ export function FileWorkbenchViewer({
             </Button>
           </div>
         ) : (
-          visibleFiles.map((entry) => {
-            const normPath = normalizePath(entry.filePath);
-            const isFocused = normalizedFocusedPath === normPath;
-            return (
-              <DiffFileBlock
-                key={entry.filePath}
-                entry={entry}
-                vocab={vocab}
-                viewMode={diffViewMode}
-                isFocused={isFocused}
-                pendingKey={pendingMarkKey}
-                readOnlyActions={isReadOnlyDiffScope}
-                canWriteWorkspaceDiff={canWriteWorkspaceDiff}
-                planReview={
-                  isPlanReviewMode
-                    ? {
-                        decisions: activeReviewDecisions,
-                        readOnly: planReviewReadOnly,
-                        pendingHunkKeys:
-                          reviewPlanId === activePlanId ? reviewPendingHunkKeys : {},
-                        comments:
-                          reviewPlanId === activePlanId
-                            ? (reviewCommentsByFile[entry.filePath] ?? [])
-                            : [],
-                        onHunkDecision: (hunkKey, decision) => {
-                          void reviewSetHunkDecision(hunkKey, decision).catch(() => {});
-                        },
-                        onAddComment: (text) => {
-                          void reviewAddComment(entry.filePath, text).catch(() => {});
-                        },
-                      }
-                    : undefined
-                }
-                onOpenFile={onOpenDiffFile}
-                blockRef={(el) => {
-                  if (el !== null) {
-                    diffFileRefs.current.set(normPath, el);
-                  } else {
-                    diffFileRefs.current.delete(normPath);
+          <div className={isCompactSidebar ? 'v6-ev-compact-list' : 'v6-ev-full-grid'}>
+            {!isCompactSidebar && visibleFiles.length > 0 ? (
+              <nav className="v6-ev-outline" aria-label="变更文件目录">
+                {visibleFiles.map((entry) => {
+                  const normPath = normalizePath(entry.filePath);
+                  const basename = entry.filePath.split('/').pop() ?? entry.filePath;
+                  let fileStatusLabel = '未看';
+                  let chipMod = '';
+                  if (isPlanReviewMode && entry.hunks.length > 0) {
+                    const states: Array<'accepted' | 'rejected' | 'pending'> = entry.hunks.map(
+                      (h) =>
+                        (activeReviewDecisions[h.hunkKey] as 'accepted' | 'rejected' | undefined) ??
+                        'pending',
+                    );
+                    if (states.every((s) => s === 'accepted')) {
+                      fileStatusLabel = '接受';
+                      chipMod = ' chip--add';
+                    } else if (states.every((s) => s === 'rejected')) {
+                      fileStatusLabel = '拒绝';
+                      chipMod = ' chip--del';
+                    } else if (states.some((s) => s !== 'pending')) {
+                      fileStatusLabel = '部分';
+                    }
                   }
-                }}
-                onRevertFile={onRevertFile}
-                onUndoFile={onUndoFile}
-                onRevertHunk={onRevertHunk}
-                onUndoHunk={onUndoHunk}
-              />
-            );
-          })
+                  return (
+                    <button
+                      key={entry.filePath}
+                      type="button"
+                      className={`v6-outline-item${normalizedFocusedPath === normPath ? ' is-focused' : ''}`}
+                      title={entry.filePath}
+                      onClick={() => {
+                        const target = diffFileRefs.current.get(normPath);
+                        target?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+                      }}
+                    >
+                      <FileText size={13} strokeWidth={1.6} className="shrink-0 muted" aria-hidden="true" />
+                      <span className="truncate">{basename}</span>
+                      {isPlanReviewMode ? (
+                        <span className={`chip${chipMod}`}>{fileStatusLabel}</span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </nav>
+            ) : null}
+
+            <div className="v6-ev-files-col">
+              {visibleFiles.map((entry) => {
+                const normPath = normalizePath(entry.filePath);
+                const isFocused = normalizedFocusedPath === normPath;
+                return (
+                  <DiffFileBlock
+                    key={entry.filePath}
+                    entry={entry}
+                    vocab={vocab}
+                    viewMode={diffViewMode}
+                    isFocused={isFocused}
+                    pendingKey={pendingMarkKey}
+                    readOnlyActions={isReadOnlyDiffScope}
+                    canWriteWorkspaceDiff={canWriteWorkspaceDiff}
+                    planReview={
+                      isPlanReviewMode
+                        ? {
+                            decisions: activeReviewDecisions,
+                            readOnly: planReviewReadOnly,
+                            pendingHunkKeys:
+                              reviewPlanId === activePlanId ? reviewPendingHunkKeys : {},
+                            comments:
+                              reviewPlanId === activePlanId
+                                ? (reviewCommentsByFile[entry.filePath] ?? [])
+                                : [],
+                            onHunkDecision: (hunkKey, decision) => {
+                              void reviewSetHunkDecision(hunkKey, decision).catch(() => {});
+                            },
+                            onAddComment: (text) => {
+                              void reviewAddComment(entry.filePath, text).catch(() => {});
+                            },
+                          }
+                        : undefined
+                    }
+                    onOpenFile={
+                      isCompactSidebar && onEnterFullReview !== undefined
+                        ? (fp) => onEnterFullReview(fp)
+                        : onOpenDiffFile
+                    }
+                    blockRef={(el) => {
+                      if (el !== null) {
+                        diffFileRefs.current.set(normPath, el);
+                      } else {
+                        diffFileRefs.current.delete(normPath);
+                      }
+                    }}
+                    onRevertFile={onRevertFile}
+                    onUndoFile={onUndoFile}
+                    onRevertHunk={onRevertHunk}
+                    onUndoHunk={onUndoHunk}
+                  />
+                );
+              })}
+
+              {isCompactSidebar && onEnterFullReview !== undefined && visibleFiles.length > 0 ? (
+                <div className="v6-compact-review-cta">
+                  <p className="v6-compact-review-note">
+                    侧栏只做摘要与跳转。逐 hunk 决定必须在「全宽审阅」里做（代码行不折行）。
+                  </p>
+                  <button
+                    type="button"
+                    className="btn btn--verify v6-ev-full-review-btn"
+                    onClick={() => onEnterFullReview()}
+                  >
+                    <Expand size={14} strokeWidth={1.7} aria-hidden="true" />
+                    <span>全宽审阅</span>
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          </div>
         )}
       </div>
 

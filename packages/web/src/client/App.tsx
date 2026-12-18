@@ -412,9 +412,18 @@ export function App(): ReactElement {
 
   const notificationStack =
     notifications.length > 0 ? (
-      <aside aria-label="Notifications" className="toast-stack">
+      <aside aria-label="Notifications" className="toast-stack v6-toasts">
         {notifications.slice(-4).map((item) => (
-          <div key={item.id} role="status" className="toast-card">
+          <div
+            key={item.id}
+            role="status"
+            className="toast toast-card v6-toast"
+            data-level={item.level === 'warning' || item.level === 'error' ? 'attend' : 'info'}
+          >
+            <span
+              className={`mark ${item.level === 'warning' || item.level === 'error' ? 'mark--attend' : 'mark--done'}`}
+              aria-hidden="true"
+            />
             <div className="stack-xs min-w-0">
               <div className="row-sm">
                 <Badge
@@ -474,8 +483,15 @@ export function App(): ReactElement {
     effectiveView === 'settings' ||
     (effectiveView === 'workspaces' && isNarrowViewport && splitActivePane === 'diff');
 
+  const isFullWidthReview =
+    effectiveView === 'workspaces' && workbenchMaximized && !diffPaneCollapsed;
+
   return (
-    <div className="app-shell" data-split-pane={splitActivePane} data-active-view={effectiveView}>
+    <div
+      className={`app-shell${isFullWidthReview ? ' app-shell--review-full' : ''}`}
+      data-split-pane={splitActivePane}
+      data-active-view={effectiveView}
+    >
       <div className="app-body">
         <div
           id="sidebar-backdrop"
@@ -490,7 +506,7 @@ export function App(): ReactElement {
           }}
         />
 
-        {effectiveView !== 'settings' ? <LeftSidebar /> : null}
+        {effectiveView !== 'settings' && !isFullWidthReview ? <LeftSidebar /> : null}
 
         <main className="main-stage">
           {showStageHeader ? <StageHeader /> : null}

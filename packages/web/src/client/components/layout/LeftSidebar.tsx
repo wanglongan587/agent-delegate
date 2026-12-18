@@ -585,21 +585,18 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
               }}
             >
               <span className="thread-item-left">
+                <PresenceMark state={presence} showDone />
+                <span className="thread-title">{ch.title}</span>
                 {ch.type === 'group' ? (
-                  <Users size={14} strokeWidth={1.5} className="shrink-0" />
+                  <span className="thread-room-tag">圆桌</span>
                 ) : isWorktreeThread ? (
                   <GitBranch
-                    size={14}
-                    strokeWidth={1.5}
-                    className="shrink-0"
+                    size={13}
+                    strokeWidth={1.6}
+                    className="thread-wt-tag shrink-0"
                     aria-label="工作树对话"
                   />
-                ) : (
-                  <MessageSquare size={14} strokeWidth={1.5} className="shrink-0" />
-                )}
-                <PresenceMark state={presence} />
-                <span className="thread-title">{ch.title}</span>
-                {ch.type === 'group' ? <span className="thread-room-tag">圆桌</span> : null}
+                ) : null}
               </span>
             </button>
 
@@ -707,8 +704,8 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
     >
       <div className="v6-brand">
         <svg
-          width="28"
-          height="28"
+          width="32"
+          height="32"
           viewBox="0 0 32 32"
           aria-hidden="true"
           className="v6-brand-logo"

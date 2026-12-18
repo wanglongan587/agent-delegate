@@ -5,6 +5,7 @@ import type {
   AddChannelMemberRequest,
   AgentDomain,
   AgentMemoResponse,
+  AgentStance,
   ApprovePlanRequest,
   ApprovePlanResponse,
   CancelPlanRequestInput,
@@ -152,6 +153,7 @@ export interface CreateRosterAgentInput {
   readonly skillIds?: readonly string[];
   readonly mcpRefs?: readonly McpServerRef[];
   readonly defaultTrustMode?: TrustMode;
+  readonly defaultStance?: AgentStance;
   readonly enabled?: boolean;
 }
 

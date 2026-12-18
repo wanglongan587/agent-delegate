@@ -2,6 +2,7 @@ import {
   type AdapterDoctorStatus,
   type AdapterId,
   type AgentDomain,
+  type AgentStance,
   type DoctorReport,
   getEngineAvailability,
   supportsPlannerMcp,
@@ -25,6 +26,7 @@ export interface BuiltinRosterPresetSpec {
   readonly preferredAdapters: readonly [AdapterId, ...AdapterId[]];
   readonly defaultSkillIds: readonly string[];
   readonly defaultTrustMode: TrustMode;
+  readonly defaultStance?: AgentStance;
   readonly personaPrompt: string;
 }
 
@@ -116,6 +118,7 @@ export const BUILTIN_ROSTER_PRESETS: readonly BuiltinRosterPresetSpec[] = [
     preferredAdapters: ['claude-code', 'codex', 'opencode'],
     defaultSkillIds: ['builtin_skill_grilling', 'builtin_skill_code_review'],
     defaultTrustMode: 'sandbox_smart',
+    defaultStance: 'pro',
     personaPrompt:
       'You are the Main Planner. Clarify requirements thoroughly, decompose work into minimal non-overlapping DAG subtasks with explicit allowPaths and verification commands, and review every completed subtask rigorously before final delivery.',
   },
@@ -129,6 +132,7 @@ export const BUILTIN_ROSTER_PRESETS: readonly BuiltinRosterPresetSpec[] = [
     preferredAdapters: ['claude-code', 'codex', 'opencode', 'pi'],
     defaultSkillIds: ['builtin_skill_grilling', 'builtin_skill_code_review'],
     defaultTrustMode: 'strict',
+    defaultStance: 'con',
     personaPrompt:
       'You are the Architect. Evaluate system boundaries, schema contracts, concurrency invariants, and failure modes critically before implementation begins.',
   },
@@ -168,6 +172,7 @@ export const BUILTIN_ROSTER_PRESETS: readonly BuiltinRosterPresetSpec[] = [
     preferredAdapters: ['claude-code', 'codex', 'pi', 'opencode'],
     defaultSkillIds: ['builtin_skill_code_review', 'builtin_skill_grilling'],
     defaultTrustMode: 'strict',
+    defaultStance: 'con',
     personaPrompt:
       'You are the Security Reviewer. Scrutinize diffs for specification gaps, security vulnerabilities, race conditions, strict typing violations, and missing regression tests.',
   },

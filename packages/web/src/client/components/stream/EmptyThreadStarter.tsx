@@ -91,46 +91,71 @@ export function EmptyThreadStarter({
     );
   }
 
-  const starterPrompts =
-    channel.type === 'group'
+  const isRoom = channel.type === 'group';
+  const starterPrompts = isRoom
+    ? [
+        {
+          title: '讨论当前项目架构与重构方案',
+          prompt: '请各位结合当前项目代码，给出结构优化与潜在风险建议。',
+        },
+        {
+          title: '@所有人 协同评审技术方案',
+          prompt: '@所有人 请各自从擅长视角评估当前方案的可行性与边界问题。',
+        },
+      ]
+    : workspace.kind === 'git'
       ? [
           {
-            title: '分析当前项目模块结构与改进方向',
-            prompt: '请各位结合当前项目代码，给出结构优化与潜在风险建议。',
+            title: '概览当前仓库结构与核心入口',
+            prompt: '请阅读当前目录的关键模块与入口文件，总结整体结构并指出潜在风险。',
           },
           {
-            title: '@所有人 协同评审技术方案',
-            prompt: '@所有人 请各自从擅长视角评估当前方案的可行性与边界问题。',
+            title: '把需求拆成可并行的执行计划',
+            prompt: '请阅读当前目录的关键模块与入口文件，把改动拆成独立子任务，先给我看执行计划。',
           },
         ]
       : [
           {
-            title: '概览当前仓库结构与核心入口',
-            prompt: '请阅读当前目录的关键模块与入口文件，简要总结架构与运行方式。',
+            title: '整理当前目录的核心文件与主题',
+            prompt: '请先梳理当前工作目录的核心文档与文件结构，帮我总结重点与待办事项。',
           },
           {
-            title: '定位并修复指定模块的边界缺陷',
-            prompt: '请检查相关实现并补齐单元测试，保持改动范围收敛与类型安全。',
+            title: '把目标拆成清晰的执行计划',
+            prompt: '请根据当前目录内容把本次任务拆成可并行推进的步骤，先给我看执行计划。',
           },
         ];
 
   return (
     <section
-      className="empty-composer-state empty-composer-state--docked"
-      aria-label={channel.type === 'group' ? '群聊快速示例' : '空会话快速示例'}
+      className="empty-composer-state v6-start-state"
+      aria-label={isRoom ? '群聊快速示例' : '空会话快速示例'}
     >
-      <div className="empty-composer-heading">
-        <span className="empty-composer-kicker muted">
-          {channel.type === 'group' ? '选一条示例填入草稿，或直接开始群聊' : '选一条示例填入草稿，或直接输入指令'}
-        </span>
-      </div>
+      <svg
+        width="46"
+        height="46"
+        viewBox="0 0 32 32"
+        aria-hidden="true"
+        className="v6-start-logo"
+      >
+        <rect width="32" height="32" rx="9" fill="currentColor" />
+        <path
+          fill="var(--bg-surface)"
+          d="M5 23 14 8h4L9 23zm7 0 7.5-12.5L27 23h-5l-2.5-4.5L17 23z"
+        />
+      </svg>
+      <h2>{isRoom ? '这次圆桌要讨论什么？' : '想把什么任务交给团队？'}</h2>
+      <p className="v6-start-desc">
+        {isRoom
+          ? '规划者、架构师和安全评审员将参与讨论。提炼需求卡后，可转交给新的规划线程。'
+          : '描述目标、可修改的范围和验收方式。先审阅执行计划，批准后再动文件。'}
+      </p>
 
-      <div className="starter-grid starter-grid--compact">
+      <div className="v6-start-actions">
         {starterPrompts.map((st) => (
           <button
             key={st.title}
             type="button"
-            className="starter-item starter-item--light"
+            className="btn starter-item v6-start-btn"
             title={
               hasExistingDraft
                 ? '草稿已有内容，点击不会覆盖现有草稿'
@@ -139,7 +164,7 @@ export function EmptyThreadStarter({
             onClick={() => onSelectStarterPrompt(st.prompt)}
           >
             <span>{st.title}</span>
-            <ArrowRight size={14} strokeWidth={1.5} className="muted shrink-0" />
+            <ArrowRight size={14} strokeWidth={1.6} className="v6-start-arrow shrink-0" />
           </button>
         ))}
       </div>

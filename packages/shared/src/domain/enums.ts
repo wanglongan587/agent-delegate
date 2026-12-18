@@ -233,6 +233,11 @@ export const AGENT_DOMAINS = ['engineering', 'office'] as const;
 export const AgentDomainSchema = z.enum(AGENT_DOMAINS);
 export type AgentDomain = z.infer<typeof AgentDomainSchema>;
 
+export const AGENT_STANCES = ['pro', 'con', 'neutral'] as const;
+export const AgentStanceSchema = z.enum(AGENT_STANCES);
+export type AgentStance = z.infer<typeof AgentStanceSchema>;
+export const DEFAULT_AGENT_STANCE: AgentStance = 'neutral';
+
 export const REASONING_EFFORTS = ['low', 'medium', 'high', 'xhigh'] as const;
 export const ReasoningEffortSchema = z.enum(REASONING_EFFORTS);
 export type ReasoningEffort = z.infer<typeof ReasoningEffortSchema>;

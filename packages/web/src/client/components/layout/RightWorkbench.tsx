@@ -1,11 +1,11 @@
 import type { DiffScope, ScopedDiffResponse, WorktreeSnapshot } from '@agent-delegate/shared';
 import {
+  ChevronLeft,
   FileCode,
   FileDiff,
   FileText,
   Layers,
   Maximize2,
-  Minimize2,
   PanelRight,
   Plus,
   X,
@@ -41,12 +41,20 @@ import { makeScopedDiffKey, useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
 import { useReviewStore } from '../../stores/review-store.js';
+import { useRoomCardsStore } from '../../stores/room-store.js';
 import { useSystemLogStore } from '../../stores/system-log-store.js';
+import { planStatusWord } from '../../lib/status-dict.js';
 import {
   EMPTY_CHANNEL_WORKBENCH,
   useWorkbenchStore,
 } from '../../stores/workbench-store.js';
 import { RoomProductsPanel } from '../room/RoomProductsPanel.js';
+import {
+  EvidenceArtifactsTab,
+  EvidencePlanTab,
+  EvidenceTerminalTab,
+  type EvidenceTabId,
+} from '../workbench/EvidenceTabsBody.js';
 import { FileExplorerSidebar } from '../workbench/FileExplorerSidebar.js';
 import { FileWorkbenchViewer } from '../workbench/FileWorkbenchViewer.js';
 import { QuickFilePickerPopover } from '../workbench/QuickFilePickerPopover.js';
@@ -138,6 +146,10 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
   const reviewChannelId = useReviewStore((s) => s.channelId);
   const reviewDiff = useReviewStore((s) => s.diff);
   const reviewDecisions = useReviewStore((s) => s.decisions);
+  const reviewReadiness = useReviewStore((s) => s.readiness);
+  const rosterAgents = useAppStore((s) => s.rosterAgents);
+  const openSubtaskDrawer = useChatStore((s) => s.openSubtaskDrawer);
+  const roomCardsByChannelId = useRoomCardsStore((s) => s.cardsByChannelId);
 
   const channelWbMap = useWorkbenchStore((s) => s.channels);
   const explorerOpen = useWorkbenchStore((s) => s.explorerOpen);
@@ -183,6 +195,7 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
   const [draggingOuter, setDraggingOuter] = useState(false);
   const [draggingInner, setDraggingInner] = useState(false);
   const [hasCustomWidth, setHasCustomWidth] = useState(false);
+  const [evidenceTab, setEvidenceTab] = useState<EvidenceTabId>('changes');
   const [viewportWidth, setViewportWidth] = useState<number>(() =>
     typeof globalThis.window !== 'undefined' ? globalThis.window.innerWidth : 1440,
   );
@@ -266,13 +279,35 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
     [channelWb.tabs],
   );
 
-  // Scroll newly selected tab into view inside horizontal tablist
+  // Scroll newly selected tab into view inside horizontal tablist & sync v6 Evidence Tab
   useEffect(() => {
     const el = activeTabBtnRef.current;
     if (el !== null && typeof el.scrollIntoView === 'function') {
       el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
-  }, [activeTab?.id]);
+    if (activeTab?.kind === 'file') {
+      setEvidenceTab('files');
+    } else if (activeTab?.kind === 'all_changes') {
+      setEvidenceTab('changes');
+    }
+  }, [activeTab?.id, activeTab?.kind]);
+
+  // Reset evidence tab when switching between room and planner threads
+  useEffect(() => {
+    if (activeChannel?.type === 'group') {
+      setEvidenceTab('artifacts');
+    } else {
+      setEvidenceTab((prev) => (prev === 'artifacts' ? 'changes' : prev));
+    }
+  }, [activeChannel?.id, activeChannel?.type]);
+
+  const rosterMap = useMemo(() => {
+    const map = new Map<string, (typeof rosterAgents)[number]>();
+    for (const agent of rosterAgents) {
+      map.set(agent.id, agent);
+    }
+    return map;
+  }, [rosterAgents]);
 
   const workspacePlans =
     selectedWorkspaceId !== null ? (plansByWorkspace[selectedWorkspaceId] ?? []) : [];
@@ -1175,171 +1210,309 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
         }
         aria-label="右侧文件与代码审阅工作台"
       >
-        {/* Independent Workbench Topbar */}
-        <div className="wb-topbar">
-          <div className="wb-tabs-strip">
-            <div className="wb-tablist" role="tablist" aria-label="已打开的工作台标签">
-              {channelWb.tabs.map((tab) => {
-                const isSelected = activeTab?.id === tab.id;
-                const isPreview = tab.kind === 'file' && !tab.pinned;
-                const label =
-                  tab.kind === 'all_changes'
-                    ? scopeTabMeta.label
-                    : (disambiguatedTabLabels.get(tab.id) ?? tab.displayPath);
-                const tooltip = tab.kind === 'all_changes' ? scopeTabMeta.title : tab.displayPath;
-                return (
-                  <div
-                    key={tab.id}
-                    className={`wb-tab-shell${isSelected ? ' is-selected' : ''}${isPreview ? ' is-preview' : ''}`}
+        {/* Presence v6 Evidence Header (Full-Width Review Head OR 5-Tab Evidence Bench) */}
+        <div className={workbenchMaximized ? 'v6-ev-full-head' : 'v6-ev-head'}>
+          {workbenchMaximized ? (
+            <>
+              <strong className="truncate">
+                {activePlan?.title ?? selectedWorkspace?.name ?? vocab.paneTitle}
+              </strong>
+              {activePlan !== null ? (
+                <span
+                  className={`chip${
+                    activePlan.status === 'ready_to_merge'
+                      ? ' chip--attend'
+                      : activePlan.status === 'merged'
+                        ? ' chip--add'
+                        : ''
+                  }`}
+                >
+                  {planStatusWord(activePlan.status)}
+                </span>
+              ) : null}
+              <span className="v6-ev-head-spacer" />
+              {isPlanReviewMode && planReviewTotals !== null ? (
+                <span className="v6-ev-full-progress muted">
+                  <span>
+                    全计划已审 {planReviewTotals.all - planReviewTotals.pending} /{' '}
+                    {planReviewTotals.all}
+                  </span>
+                  <progress
+                    aria-label="审阅进度"
+                    value={planReviewTotals.all - planReviewTotals.pending}
+                    max={Math.max(1, planReviewTotals.all)}
+                  />
+                </span>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <div className="v6-ev-tabs" role="tablist" aria-label="证据台视图">
+                {(activeChannel?.type === 'group'
+                  ? ([['artifacts', '产物']] as const)
+                  : ([
+                      ['plan', '计划'],
+                      ['changes', '变更'],
+                      ['files', '文件'],
+                      ['terminal', '终端'],
+                      ['artifacts', '产物'],
+                    ] as const)
+                ).map(([tabId, label]) => (
+                  <button
+                    key={tabId}
+                    type="button"
+                    role="tab"
+                    className="v6-ev-tab"
+                    aria-selected={evidenceTab === tabId}
+                    data-ev-tab={tabId}
+                    onClick={() => {
+                      setEvidenceTab(tabId);
+                      if (tabId === 'changes' && effectiveChannelId !== null) {
+                        openAllChangesTab(effectiveChannelId);
+                      }
+                    }}
                   >
-                    <button
-                      ref={isSelected ? activeTabBtnRef : null}
-                      type="button"
-                      role="tab"
-                      aria-selected={isSelected}
-                      className="wb-tab-btn"
-                      title={tooltip}
-                      data-tab-path={tab.kind === 'file' ? tab.path : undefined}
-                      onClick={() => activateTab(channelKey, tab.id)}
-                      onDoubleClick={() => {
-                        if (tab.kind === 'file' && !tab.pinned) {
-                          pinTab(channelKey, tab.id);
-                        }
-                      }}
-                      onAuxClick={(ev: ReactMouseEvent<HTMLButtonElement>) => {
-                        if (ev.button === 1) {
-                          ev.preventDefault();
-                          closeTab(channelKey, tab.id);
-                        }
-                      }}
-                    >
-                      {tab.kind === 'all_changes' ? (
-                        <Layers size={13} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
-                      ) : tab.mode === 'diff' ? (
-                        <FileDiff size={13} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
-                      ) : isMarkdownFilePath(tab.path) ? (
-                        <FileText size={13} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
-                      ) : (
-                        <FileCode size={13} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
-                      )}
-                      <span className="wb-tab-label">{label}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="wb-tab-close"
-                      aria-label={`关闭标签 ${label}`}
-                      title="关闭标签"
-                      onClick={(ev) => {
-                        ev.stopPropagation();
-                        closeTab(channelKey, tab.id);
-                      }}
-                    >
-                      <X size={12} strokeWidth={1.6} />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="wb-quick-open-anchor">
-              <button
-                id="btn-wb-quick-open"
-                type="button"
-                className={`wb-icon-btn${quickOpenPopoverOpen ? ' is-active' : ''}`}
-                title="快速打开文件"
-                aria-label="快速打开文件"
-                aria-expanded={quickOpenPopoverOpen}
-                onClick={() => setQuickOpenPopoverOpen(!quickOpenPopoverOpen)}
-              >
-                <Plus size={14} strokeWidth={1.7} />
-              </button>
-
-              {quickOpenPopoverOpen ? (
-                <QuickFilePickerPopover
-                  workspaceId={selectedWorkspaceId}
-                  channelId={selectedChannelId}
-                  workspaceKind={selectedWorkspace?.kind ?? null}
-                  recentFiles={recentFiles}
-                  onSelectFile={(filePath) => {
-                    openFileTab({
-                      channelId: channelKey,
-                      workspaceId: selectedWorkspaceId ?? undefined,
-                      path: filePath,
-                      intent: 'content',
-                      source: 'quick_open',
-                      pin: true,
-                      effectiveRoot,
-                    });
-                  }}
-                  onClose={() => setQuickOpenPopoverOpen(false)}
-                />
-              ) : null}
-            </div>
-          </div>
-
-          <div className="wb-window-controls">
-            <button
-              id="btn-wb-toggle-explorer"
-              type="button"
-              className={`wb-explorer-toggle-btn${explorerOpen ? ' is-active' : ''}`}
-              title={explorerOpen ? '收起文件树侧栏' : '按需展开文件树侧栏'}
-              aria-label={explorerOpen ? '收起文件树侧栏' : '展开文件树侧栏'}
-              aria-pressed={explorerOpen}
-              onClick={() => setExplorerOpen(!explorerOpen)}
-            >
-              <PanelRight size={14} strokeWidth={1.6} />
-              {workingTreeFiles.length > 0 ? (
-                <span className="wb-explorer-count mono">{workingTreeFiles.length}</span>
-              ) : null}
-            </button>
-
-            <button
-              id="btn-wb-maximize"
-              type="button"
-              className={`wb-icon-btn${workbenchMaximized ? ' is-active' : ''}`}
-              title={workbenchMaximized ? '还原查看器 (Esc)' : '最大化查看器'}
-              aria-label={workbenchMaximized ? '还原查看器' : '最大化查看器'}
-              aria-pressed={workbenchMaximized}
-              onClick={() => {
-                if (workbenchMaximized && useReviewStore.getState().open) {
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <span className="v6-ev-head-spacer" />
+            </>
+          )}
+          <button
+            id="btn-wb-maximize"
+            type="button"
+            className={workbenchMaximized ? 'btn btn--sm v6-ev-back-btn' : 'wb-icon-btn'}
+            title={workbenchMaximized ? '返回对话 (Esc)' : '全宽审阅'}
+            aria-label={workbenchMaximized ? '返回对话' : '最大化查看器'}
+            aria-pressed={workbenchMaximized}
+            onClick={() => {
+              if (workbenchMaximized) {
+                if (useReviewStore.getState().open) {
                   useReviewStore.getState().closeReview();
                 } else {
-                  setWorkbenchMaximized(!workbenchMaximized);
+                  setWorkbenchMaximized(false);
                 }
-              }}
-            >
-              {workbenchMaximized ? (
-                <Minimize2 size={14} strokeWidth={1.6} />
-              ) : (
-                <Maximize2 size={14} strokeWidth={1.6} />
-              )}
-            </button>
-
-            <button
-              id="btn-wb-close"
-              type="button"
-              className="wb-icon-btn"
-              title="收起文件工作台"
-              aria-label="收起代码变更面板"
-              onClick={handleCollapseWorkbench}
-            >
-              <X size={14} strokeWidth={1.6} />
-            </button>
-          </div>
+              } else if (
+                hasChannelPlan &&
+                effectivePlanId !== null &&
+                selectedWorkspaceId !== null
+              ) {
+                void useReviewStore
+                  .getState()
+                  .openReview(effectivePlanId, selectedWorkspaceId, effectiveChannelId, {
+                    maximize: true,
+                  });
+              } else {
+                setWorkbenchMaximized(true);
+              }
+            }}
+          >
+            {workbenchMaximized ? (
+              <>
+                <ChevronLeft size={14} strokeWidth={1.7} aria-hidden="true" />
+                <span>返回对话</span>
+              </>
+            ) : (
+              <Maximize2 size={14} strokeWidth={1.6} />
+            )}
+          </button>
+          <button
+            id="btn-wb-close"
+            type="button"
+            className={workbenchMaximized ? 'btn btn--sm btn--ghost' : 'wb-icon-btn'}
+            title={workbenchMaximized ? '退出全宽审阅 (Esc)' : '收起证据台'}
+            aria-label={workbenchMaximized ? '退出全宽审阅' : '收起代码变更面板'}
+            onClick={() => {
+              if (workbenchMaximized) {
+                if (useReviewStore.getState().open) {
+                  useReviewStore.getState().closeReview();
+                } else {
+                  setWorkbenchMaximized(false);
+                }
+              } else {
+                handleCollapseWorkbench();
+              }
+            }}
+          >
+            {workbenchMaximized ? 'Esc' : <X size={14} strokeWidth={1.6} />}
+          </button>
         </div>
 
-        {/* Dual-Column Body: Main Viewer + On-Demand File Explorer Sidebar */}
+        {/* Scope & file tabs sub-bar shown for Changes and Files views */}
+        {!workbenchMaximized && (evidenceTab === 'changes' || evidenceTab === 'files') ? (
+          <div className={`wb-topbar wb-topbar--files${evidenceTab === 'changes' ? ' wb-topbar--changes' : ''}`}>
+            <div className="wb-tabs-strip">
+              <div className="wb-tablist" role="tablist" aria-label="已打开的工作台标签">
+                {channelWb.tabs.map((tab) => {
+                  const isSelected = activeTab?.id === tab.id;
+                  const isPreview = tab.kind === 'file' && !tab.pinned;
+                  const label =
+                    tab.kind === 'all_changes'
+                      ? scopeTabMeta.label
+                      : (disambiguatedTabLabels.get(tab.id) ?? tab.displayPath);
+                  const tooltip = tab.kind === 'all_changes' ? scopeTabMeta.title : tab.displayPath;
+                  return (
+                    <div
+                      key={tab.id}
+                      className={`wb-tab-shell${isSelected ? ' is-selected' : ''}${isPreview ? ' is-preview' : ''}`}
+                    >
+                      <button
+                        ref={isSelected ? activeTabBtnRef : null}
+                        type="button"
+                        role="tab"
+                        aria-selected={isSelected}
+                        className="wb-tab-btn"
+                        title={tooltip}
+                        data-tab-path={tab.kind === 'file' ? tab.path : undefined}
+                        onClick={() => activateTab(channelKey, tab.id)}
+                        onDoubleClick={() => {
+                          if (tab.kind === 'file' && !tab.pinned) {
+                            pinTab(channelKey, tab.id);
+                          }
+                        }}
+                        onAuxClick={(ev: ReactMouseEvent<HTMLButtonElement>) => {
+                          if (ev.button === 1) {
+                            ev.preventDefault();
+                            closeTab(channelKey, tab.id);
+                          }
+                        }}
+                      >
+                        {tab.kind === 'all_changes' ? (
+                          <Layers size={13} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
+                        ) : tab.mode === 'diff' ? (
+                          <FileDiff size={13} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
+                        ) : isMarkdownFilePath(tab.path) ? (
+                          <FileText size={13} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
+                        ) : (
+                          <FileCode size={13} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
+                        )}
+                        <span className="wb-tab-label">{label}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="wb-tab-close"
+                        aria-label={`关闭标签 ${label}`}
+                        title="关闭标签"
+                        onClick={(ev) => {
+                          ev.stopPropagation();
+                          closeTab(channelKey, tab.id);
+                        }}
+                      >
+                        <X size={12} strokeWidth={1.6} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="wb-quick-open-anchor">
+                <button
+                  id="btn-wb-quick-open"
+                  type="button"
+                  className={`wb-icon-btn${quickOpenPopoverOpen ? ' is-active' : ''}`}
+                  title="快速打开文件"
+                  aria-label="快速打开文件"
+                  aria-expanded={quickOpenPopoverOpen}
+                  onClick={() => setQuickOpenPopoverOpen(!quickOpenPopoverOpen)}
+                >
+                  <Plus size={14} strokeWidth={1.7} />
+                </button>
+
+                {quickOpenPopoverOpen ? (
+                  <QuickFilePickerPopover
+                    workspaceId={selectedWorkspaceId}
+                    channelId={selectedChannelId}
+                    workspaceKind={selectedWorkspace?.kind ?? null}
+                    recentFiles={recentFiles}
+                    onSelectFile={(filePath) => {
+                      openFileTab({
+                        channelId: channelKey,
+                        workspaceId: selectedWorkspaceId ?? undefined,
+                        path: filePath,
+                        intent: 'content',
+                        source: 'quick_open',
+                        pin: true,
+                        effectiveRoot,
+                      });
+                    }}
+                    onClose={() => setQuickOpenPopoverOpen(false)}
+                  />
+                ) : null}
+              </div>
+            </div>
+
+            <div className="wb-window-controls">
+              <button
+                id="btn-wb-toggle-explorer"
+                type="button"
+                className={`wb-explorer-toggle-btn${explorerOpen ? ' is-active' : ''}`}
+                title={explorerOpen ? '收起文件树侧栏' : '按需展开文件树侧栏'}
+                aria-label={explorerOpen ? '收起文件树侧栏' : '展开文件树侧栏'}
+                aria-pressed={explorerOpen}
+                onClick={() => setExplorerOpen(!explorerOpen)}
+              >
+                <PanelRight size={14} strokeWidth={1.6} />
+                {workingTreeFiles.length > 0 ? (
+                  <span className="wb-explorer-count mono">{workingTreeFiles.length}</span>
+                ) : null}
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {/* Dual-Column Body: Evidence Tab Content / Full-Width Review + File Explorer */}
         <div className="wb-body">
           <div className="wb-viewer-col">
-            {activeChannel?.type === 'group' ? (
-              <RoomProductsPanel channelId={activeChannel.id} />
-            ) : null}
+            {!workbenchMaximized && evidenceTab === 'plan' ? (
+              <EvidencePlanTab
+                plan={activePlan}
+                detail={activeDetail}
+                rosterMap={rosterMap}
+                scopedDiff={effectiveScopedDiff}
+                readiness={reviewPlanId === effectivePlanId ? reviewReadiness : null}
+                onOpenSubtask={(subId) => openSubtaskDrawer(subId)}
+              />
+            ) : !workbenchMaximized && evidenceTab === 'terminal' ? (
+              <EvidenceTerminalTab
+                detail={activeDetail}
+                messages={selectedChannelId !== null ? (messagesByChannel[selectedChannelId] ?? []) : []}
+              />
+            ) : !workbenchMaximized && evidenceTab === 'artifacts' ? (
+              <>
+                {activeChannel?.type === 'group' ? (
+                  <RoomProductsPanel channelId={activeChannel.id} />
+                ) : null}
+                <EvidenceArtifactsTab
+                  isRoom={activeChannel?.type === 'group'}
+                  cards={effectiveChannelId !== null ? (roomCardsByChannelId[effectiveChannelId] ?? []) : []}
+                  plan={activePlan}
+                  detail={activeDetail}
+                />
+              </>
+            ) : (
             <FileWorkbenchViewer
               workspace={selectedWorkspace}
               channelId={effectiveChannelId}
               vocab={vocab}
-              activeTab={activeTab}
-              forceEmptyQuickOpen={forceEmptyQuickOpen}
+              activeTab={!workbenchMaximized && evidenceTab === 'changes' ? null : activeTab}
+              forceEmptyQuickOpen={!workbenchMaximized && evidenceTab === 'files' ? (activeTab === null || activeTab.kind === 'all_changes') : forceEmptyQuickOpen}
+              isCompactSidebar={!workbenchMaximized && evidenceTab === 'changes'}
+              onEnterFullReview={(focusFilePath) => {
+                if (hasChannelPlan && effectivePlanId !== null && selectedWorkspaceId !== null) {
+                  void useReviewStore
+                    .getState()
+                    .openReview(effectivePlanId, selectedWorkspaceId, effectiveChannelId, {
+                      focusFilePath: focusFilePath ?? null,
+                      maximize: true,
+                    });
+                } else {
+                  if (focusFilePath) {
+                    useAppStore.getState().setFocusedDiffFilePath(focusFilePath);
+                  }
+                  setWorkbenchMaximized(true);
+                }
+              }}
               recentFiles={recentFiles}
               knownFiles={knownFiles}
               knownTopLevelDirs={knownTopLevelDirs}
@@ -1447,9 +1620,12 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
               }}
               onNotify={pushNotification}
             />
+            )}
           </div>
 
-          {explorerOpen ? (
+          {!workbenchMaximized &&
+          (evidenceTab === 'files' || evidenceTab === 'changes') &&
+          explorerOpen ? (
             <>
               <div
                 id="explorer-resizer"

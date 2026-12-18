@@ -1,6 +1,8 @@
 import {
   ADAPTER_IDS,
   type AdapterId,
+  type AgentStance,
+  DEFAULT_AGENT_STANCE,
   type ReasoningEffort,
   type RosterAgent,
   TRUST_MODES,
@@ -136,6 +138,7 @@ export function RosterView(): ReactElement {
   const [rosterEffort, setRosterEffort] = useState<ReasoningEffort>('medium');
   const [rosterPrompt, setRosterPrompt] = useState('');
   const [rosterTrustMode, setRosterTrustMode] = useState<TrustMode>('sandbox_smart');
+  const [rosterStance, setRosterStance] = useState<AgentStance>(DEFAULT_AGENT_STANCE);
   const [rosterSkillIds, setRosterSkillIds] = useState<readonly string[]>([]);
   const [rosterMemo, setRosterMemo] = useState('');
   const [memoOriginal, setMemoOriginal] = useState('');
@@ -249,6 +252,7 @@ export function RosterView(): ReactElement {
     setRosterEffort(agent.reasoningEffort ?? 'medium');
     setRosterPrompt(agent.personaPrompt);
     setRosterTrustMode(agent.defaultTrustMode);
+    setRosterStance(agent.defaultStance ?? DEFAULT_AGENT_STANCE);
     setRosterSkillIds([...agent.skillIds]);
     setRosterEnabled(agent.enabled);
     setConfirmDeleteRosterId(null);
@@ -345,6 +349,7 @@ export function RosterView(): ReactElement {
       rosterEffort !== (selectedAgent.reasoningEffort ?? 'medium') ||
       rosterPrompt !== selectedAgent.personaPrompt ||
       rosterTrustMode !== selectedAgent.defaultTrustMode ||
+      rosterStance !== (selectedAgent.defaultStance ?? DEFAULT_AGENT_STANCE) ||
       rosterEnabled !== selectedAgent.enabled ||
       !sameStringList(rosterSkillIds, selectedAgent.skillIds) ||
       rosterMemo !== memoOriginal
@@ -359,6 +364,7 @@ export function RosterView(): ReactElement {
     rosterEffort,
     rosterPrompt,
     rosterTrustMode,
+    rosterStance,
     rosterEnabled,
     rosterSkillIds,
     rosterMemo,
@@ -393,6 +399,7 @@ export function RosterView(): ReactElement {
     setRosterEffort('medium');
     setRosterPrompt('');
     setRosterTrustMode('sandbox_smart');
+    setRosterStance(DEFAULT_AGENT_STANCE);
     setRosterSkillIds([]);
     setRosterMemo('');
     setMemoOriginal('');
@@ -498,6 +505,7 @@ export function RosterView(): ReactElement {
           specialtySummary: derivedSummary,
           canDelegate: rosterCanDelegate,
           defaultTrustMode: rosterTrustMode,
+          defaultStance: rosterStance,
           domain: 'engineering',
           skillIds: [...rosterSkillIds],
           enabled: rosterEnabled,
@@ -524,6 +532,7 @@ export function RosterView(): ReactElement {
           specialtySummary: derivedSummary || selectedAgent.specialtySummary,
           canDelegate: rosterCanDelegate,
           defaultTrustMode: rosterTrustMode,
+          defaultStance: rosterStance,
           domain: selectedAgent.domain,
           skillIds: [...rosterSkillIds],
           enabled: rosterEnabled,
@@ -908,6 +917,35 @@ export function RosterView(): ReactElement {
                           onClick={() => setRosterEffort(ef)}
                         >
                           {ef}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  {/* 4b. 圆桌默认立场 */}
+                  <div className="field">
+                    <label>圆桌默认立场</label>
+                    <div
+                      className="segmented"
+                      role="group"
+                      aria-label="圆桌默认立场"
+                      style={{ justifySelf: 'start' }}
+                    >
+                      {(
+                        [
+                          ['pro', '正方'],
+                          ['con', '反方'],
+                          ['neutral', '中立'],
+                        ] as const
+                      ).map(([stanceValue, label]) => (
+                        <button
+                          key={stanceValue}
+                          type="button"
+                          className="segmented-btn"
+                          data-stance-option={stanceValue}
+                          aria-pressed={rosterStance === stanceValue}
+                          onClick={() => setRosterStance(stanceValue)}
+                        >
+                          {label}
                         </button>
                       ))}
                     </div>

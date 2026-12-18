@@ -221,6 +221,7 @@ export class RosterService {
         skillIds,
         mcpRefs: input.mcpRefs,
         defaultTrustMode: input.defaultTrustMode,
+        defaultStance: input.defaultStance,
         memoPath,
         isBuiltinPreset: opts?.isBuiltinPreset ?? false,
         enabled: input.enabled,
@@ -298,6 +299,7 @@ export class RosterService {
       ...(skillIds !== undefined ? { skillIds } : {}),
       ...(patch.mcpRefs !== undefined ? { mcpRefs: patch.mcpRefs } : {}),
       ...(patch.defaultTrustMode !== undefined ? { defaultTrustMode: patch.defaultTrustMode } : {}),
+      ...(patch.defaultStance !== undefined ? { defaultStance: patch.defaultStance } : {}),
       ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
       updatedAt,
     });
