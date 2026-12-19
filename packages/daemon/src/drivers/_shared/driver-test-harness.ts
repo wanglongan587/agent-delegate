@@ -289,7 +289,7 @@ export async function createHarness(prefix: string, opts: HarnessOptions = {}): 
     async cleanup() {
       await inner.shutdownAll();
       store.close();
-      fs.rmSync(tmp, { recursive: true, force: true });
+      fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 30, retryDelay: 100 });
     },
   };
 }

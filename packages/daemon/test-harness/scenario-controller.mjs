@@ -533,7 +533,9 @@ export function spawnOrphanGrandchild(opts = {}) {
     ].join(' ');
 
     const child = spawn(process.execPath, ['--input-type=commonjs', '-e', script], {
+      cwd: os.tmpdir(),
       detached: true,
+      windowsHide: true,
       stdio: ['ignore', 'ignore', 'ignore', 'pipe'],
       env: { ...process.env, FAKE_CLI_ORPHAN_TTL_MS: String(orphanTtlMs) },
     });

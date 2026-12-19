@@ -145,8 +145,9 @@ function canonicalizeAbsolutePathForGrant(rawAbsPath: string): string {
   }
 
   const root = path.parse(fallbackLexical).root;
+  const rawRoot = path.parse(rawAbsPath).root;
   const queue = rawAbsPath
-    .slice(root.length)
+    .slice(rawRoot.length)
     .split(/[\\/]+/)
     .filter((seg) => seg.length > 0);
 
@@ -198,9 +199,25 @@ function canonicalizeAbsolutePathForGrant(rawAbsPath: string): string {
       } catch {
         return fallbackLexical;
       }
-      const targetParts = target.split(/[\\/]+/).filter((part) => part.length > 0);
-      if (path.isAbsolute(target)) {
-        resolved = path.parse(target).root;
+      const cleanTarget =
+        process.platform === 'win32' && target.startsWith('\\\\?\\')
+          ? target.startsWith('\\\\?\\UNC\\')
+            ? `\\\\${target.slice(8)}`
+            : target.slice(4)
+          : target;
+      let targetParts: string[];
+      if (path.isAbsolute(cleanTarget)) {
+        const targetRoot = path.parse(cleanTarget).root;
+        resolved =
+          process.platform === 'win32' && (targetRoot === '\\' || targetRoot === '/')
+            ? root
+            : targetRoot;
+        targetParts = cleanTarget
+          .slice(targetRoot.length)
+          .split(/[\\/]+/)
+          .filter((part) => part.length > 0);
+      } else {
+        targetParts = cleanTarget.split(/[\\/]+/).filter((part) => part.length > 0);
       }
       // `resolved` is already the physical realpath of `path.dirname(candidate)`.
       queue.unshift(...targetParts);

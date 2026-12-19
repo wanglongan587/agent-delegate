@@ -138,7 +138,7 @@ async function killAndWaitOrphans(pids: readonly number[]): Promise<void> {
 }
 
 function removeDirWithRetry(dirPath: string): void {
-  fs.rmSync(dirPath, { recursive: true, force: true, maxRetries: 15, retryDelay: 50 });
+  fs.rmSync(dirPath, { recursive: true, force: true, maxRetries: 40, retryDelay: 100 });
 }
 
 describe('F15 Pure-Node Fake CLI Simulation Harness (4 CLIs × 11 Scenarios + Live MCP & ProcessSupervisor)', () => {

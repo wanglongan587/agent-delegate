@@ -258,6 +258,37 @@ export function openExistingRegularFileNoFollow(
   options?: { repairMode?: number },
 ): OpenPrivateFileResult | null {
   const resolved = path.resolve(filePath);
+  const supportsNoFollow =
+    typeof fs.constants.O_NOFOLLOW === 'number' && fs.constants.O_NOFOLLOW !== 0;
+
+  // Windows lacks POSIX O_NOFOLLOW, so fs.openSync would silently follow symlinks
+  // or fail with EPERM on directories; explicitly reject them via lstatSync first.
+  if (!supportsNoFollow) {
+    let lst: fs.Stats;
+    try {
+      lst = fs.lstatSync(resolved);
+    } catch (err) {
+      if (getErrnoCode(err) === 'ENOENT') {
+        return null;
+      }
+      throw err;
+    }
+    if (lst.isSymbolicLink()) {
+      throw new StateRootSecurityError(
+        'SYMLINK_REJECTED',
+        `Refusing symlink where private file is required: ${resolved}`,
+        { targetPath: resolved },
+      );
+    }
+    if (!lst.isFile()) {
+      throw new StateRootSecurityError(
+        'NOT_A_REGULAR_FILE',
+        `Expected regular file but found non-file: ${resolved}`,
+        { targetPath: resolved },
+      );
+    }
+  }
+
   const openFlags =
     fs.constants.O_RDONLY |
     (fs.constants.O_NOFOLLOW ?? 0) |
