@@ -2450,20 +2450,25 @@ describe('F14 AgentDriver Core, Tool Categorizer, Trust Guard, PermissionBroker 
       );
 
       // (b) POSIX symlink-before-`..` semantics (`link_dir/../passwd` & `link_dir/../brand_new.txt`)
+      const altEtcRoot = path.join(g6Base, 'alt_etc');
+      const altEtcSub = path.join(altEtcRoot, 'cron.d');
+      const altEtcPasswd = path.join(altEtcRoot, 'passwd');
+      fs.mkdirSync(altEtcSub, { recursive: true });
+      fs.writeFileSync(altEtcPasswd, 'alt-passwd\n', 'utf8');
       const g6LinkDir = path.join(g6Base, 'link_dir');
       fs.symlinkSync(realSub, g6LinkDir);
       const beforeDotDotExisting = canonicalizeCwdPathForGrant(`${g6LinkDir}/../passwd`);
       const beforeDotDotNew = canonicalizeCwdPathForGrant(`${g6LinkDir}/../brand_new.txt`);
       fs.unlinkSync(g6LinkDir);
-      fs.symlinkSync('/etc/cron.d', g6LinkDir);
+      fs.symlinkSync(altEtcSub, g6LinkDir);
       const afterDotDotExisting = canonicalizeCwdPathForGrant(`${g6LinkDir}/../passwd`);
       const afterDotDotNew = canonicalizeCwdPathForGrant(`${g6LinkDir}/../brand_new.txt`);
       assert.notEqual(beforeDotDotExisting, afterDotDotExisting);
       assert.notEqual(beforeDotDotNew, afterDotDotNew);
-      assert.equal(afterDotDotExisting, fs.realpathSync('/etc/passwd'));
+      assert.equal(afterDotDotExisting, fs.realpathSync(altEtcPasswd));
 
       // (c) baseDir canonicalized before resolving relative `../passwd`
-      assert.equal(canonicalizeCwdPathForGrant('../passwd', g6LinkDir), fs.realpathSync('/etc/passwd'));
+      assert.equal(canonicalizeCwdPathForGrant('../passwd', g6LinkDir), fs.realpathSync(altEtcPasswd));
 
       // (d) ENOTDIR symlink-to-regular-file + child distinguishes targets before/after retarget
       const g6FileA = path.join(g6Base, 'file_a.txt');
