@@ -7,8 +7,8 @@
 - **核心理念**：「活儿都在场，只有需要你的时候才叫你。」
 - **风格基调**：克制、安静、清晰、轻量、舒适（参考 Codex 的阅读体验、Linear 的信息组织方式与已定稿 v6 原型）。
 - **静态纪律守卫**：由 `packages/web/src/m4-polish-lint.test.ts` 与 `packages/web/src/step1-tokens-responsive.test.ts` 在每次测试中自动校验以下红线：
-  - 禁止线性/径向/锥形渐变（zero `linear-gradient` / `radial-gradient` / `conic-gradient`）。
-  - 禁止裸 `px` 圆角（仅允许 5 级同心圆角令牌、`0` 或 `50%`）。
+  - 禁止线性/径向/锥形渐变（zero `linear-gradient` / `radial-gradient` / `conic-gradient`）。因此原型里的滚动渐隐遮罩（`mask-image`）**故意未实现**——它属于被明令禁止的渐变。
+  - 禁止裸 `px` 圆角（只允许圆角 token、`0` 或 `50%`）。token 共 9 档：前 5 档是 v4 起的同心阶梯（4/6/8/10/12），后 4 档是 v6 原型确认的大圆角（14/16/18/20）。
   - 禁止 UI 文本 `< 13px`。
   - 禁止 `font-smoothing` 覆盖、禁止源码中出现 emoji、禁止引入 Tailwind / Vite 等外部大型 UI 框架。
   - 禁止引用未定义的 CSS 自定义属性。
@@ -17,7 +17,7 @@
 
 ## 2. 样式架构（按职责拆分）
 
-客户端入口 `packages/web/src/client/main.tsx` 依次导入 `workbench.css`（内部按固定层叠顺序 `@import` 各领域样式表）与 `primitives.css`：
+客户端入口 `packages/web/src/client/main.tsx` 依次导入 `workbench.css`（内部按固定层叠顺序 `@import` 旧版领域样式表）、`primitives.css`、以及 5 个 v6 样式表（**顺序即优先级**，v6 层最后加载）：
 
 | 样式文件 | 加载方式 | 职责 |
 | --- | --- | --- |
@@ -27,13 +27,14 @@
 | `inbox.css` | `workbench.css` `@import` | 兼容层与历史收件箱辅助样式（`TodoDrawer`、`AwayLandingBanner`、`SteerInline`） |
 | `room.css` | `workbench.css` `@import` | 圆桌讨论、成员标签、未回应标记、共识与需求卡样式 |
 | `assets.css` | `workbench.css` `@import` | 记忆与规则页面样式 |
-| `palette.css` | `workbench.css` `@import` | 搜索与命令面板（`Ctrl/⌘K`）样式 |
-| `presence-shell.css` | `workbench.css` `@import` | v6 共享阅读/阴影令牌、`<dialog>` 滚动隔离、左侧导航栏品牌/表面导航/工作区树/引擎底栏、断连/离线状态条 |
-| `presence-inbox-layout.css` | `workbench.css` `@import` | v6 方案 A 收件箱外壳、顶栏、分类标签栏、双栏队列网格、左侧待办票据与空状态 |
-| `presence-inbox-detail.css` | `workbench.css` `@import` | v6 收件箱右侧单事项决策卡片、命令预览盒、风险清单、计划步骤、底部运行中智能体条、原生确认 `<dialog>` 与 `@starting-style` 入场 |
-| `presence-output.css` | `workbench.css` `@import` | v6 Agent 输出阅读画布（810px / 15.5px / 1.78）、紧凑单行回合头、Codex 无竖线表格、可折叠 `PlanDock`、810px 对齐输入框与 `@container reading` 响应式 |
-| `presence-surfaces.css` | `workbench.css` `@import` | v6 圆桌队列优化、钴蓝验收主按钮（`.btn.btn--verify`）、交付卡片、首启/认证/空状态/设置统一视觉收口 |
-| `primitives.css` | `main.tsx` 直接导入 | 基础交互原语样式（`Button`、`Badge`、`Modal`、`Drawer`、`Popover`、`SegmentedTabs`、`PresenceMark` 等） |
+| `presence-shell.css` | `main.tsx` 直接导入 | v6 主题令牌覆盖（明暗双主题）、阅读/阴影令牌、`<dialog>` 滚动隔离、左侧导航栏品牌/表面导航/工作区树/引擎底栏、断连/离线状态条、居中 toast |
+| `presence-inbox-layout.css` | `main.tsx` 直接导入 | v6 方案 A 收件箱外壳、顶栏、分类标签栏、双栏队列网格、左侧待办票据与空状态 |
+| `presence-inbox-detail.css` | `main.tsx` 直接导入 | v6 收件箱右侧单事项决策卡片、命令预览盒、风险清单、计划步骤、底部运行中智能体条、原生确认 `<dialog>` 与 `@starting-style` 入场 |
+| `presence-output.css` | `main.tsx` 直接导入 | v6 Agent 输出阅读画布（810px / 15.5px / 1.78）、紧凑单行回合头、Codex 无竖线表格、可折叠 `PlanDock`、810px 对齐输入框与 `@container reading` 响应式 |
+| `presence-surfaces.css` | `main.tsx` 直接导入 | v6 证据台与全宽审阅外框、圆桌下一位单行路由条、钴蓝验收主按钮（`.btn.btn--verify`）、交付卡片、首启/认证/空状态/设置统一视觉收口 |
+| `primitives.css` | `main.tsx` 直接导入 | 基础交互原语样式（`Button`、`Badge`、`Modal`、`Drawer`、`Popover`、`SegmentedTabs`、`PresenceMark`、命令面板等） |
+
+> `palette.css` 已在本次重构中删除（它的 `.palette-overlay/.palette` 与 `primitives.css` 重复且被覆盖）；命令面板样式现在只在 `primitives.css` 一处。`review.css` 中 43 个已无 TSX 引用的旧选择器也已删除。
 
 ---
 
@@ -43,16 +44,18 @@
 
 | Token | 浅色 (`[data-theme='light']`) | 深色 (`[data-theme='dark']` / 默认) | 用途 |
 | --- | --- | --- | --- |
-| `--bg-canvas` | `#FAFAFB` | `#0B0C0E` | 应用主画布 / 收件箱背景 |
-| `--bg-sidebar` | `#F3F4F6` | `#111215` | 侧栏、用户消息浅气泡、辅助信息槽位 |
-| `--bg-surface` | `#FFFFFF` | `#17181C` | 卡片、阅读画布、顶栏、决策主卡 |
-| `--bg-overlay` | `#FFFFFF` | `#1E2025` | 浮层、弹窗、抽屉、命令面板 |
-| `--scrim-backdrop` | `rgba(15, 17, 21, 0.24)` | `rgba(0, 0, 0, 0.45)` | 模态遮罩 |
-| `--border-hairline` | `rgba(0, 0, 0, 0.06)` | `rgba(255, 255, 255, 0.07)` | 1px 光学细分割线 |
-| `--border-subtle-emphasis` | `rgba(0, 0, 0, 0.12)` | `rgba(255, 255, 255, 0.14)` | 交互控件、输入框、悬停描边 |
+| `--bg-canvas` | `#f9fafb` | `#111317` | 应用主画布 / 收件箱背景 |
+| `--bg-sidebar` / `--bg-sunken` | `#f2f4f6` | `#17191e` | 侧栏、用户消息浅气泡、辅助信息槽位 |
+| `--bg-surface` | `#ffffff` | `#1e2127` | 卡片、阅读画布、顶栏、决策主卡 |
+| `--bg-overlay` | `#ffffff` | `#1e2127` | 浮层、弹窗、抽屉、命令面板 |
+| `--scrim-backdrop` | `rgba(15, 17, 21, 0.24)` | `rgba(0, 0, 0, 0.45)` | 模态遮罩（命令面板另用 `color-mix(ink 28%)`，对齐原型） |
+| `--border-hairline` | `#e4e7eb` | `rgba(255, 255, 255, 0.08)` | 1px 光学细分割线 |
+| `--border-subtle-emphasis` | `#d7dbe1` | `rgba(255, 255, 255, 0.18)` | 交互控件、输入框、悬停描边 |
 | `--border-focus` | `rgba(15, 17, 21, 0.62)` | `rgba(255, 255, 255, 0.56)` | 键盘焦点环 |
-| `--bg-intent-hover` | `rgba(0, 0, 0, 0.04)` | `rgba(255, 255, 255, 0.04)` | 轻量悬停反馈 |
+| `--bg-intent-hover` / `--bg-hover` | `#e8ebef` | `#2a2e35` | 轻量悬停反馈 |
 | `--bg-intent-active` | `rgba(0, 0, 0, 0.07)` | `rgba(255, 255, 255, 0.07)` | 激活/按压反馈 |
+
+> 上表是 **v6 生效值**（由 `presence-shell.css` 的主题块覆盖 `tokens.css` 基线）。基线仍保留 v4 的中性色阶，仅在未被 v6 覆盖的旧组件上生效。
 
 主题切换遵循 `system` / `light` / `dark` 三态持久化（`localStorage['color-scheme']`），并同步响应 `prefers-color-scheme` 与跨标签页 `storage` 事件。
 
@@ -60,21 +63,22 @@
 
 | Token | 浅色 | 深色 | 用途 |
 | --- | --- | --- | --- |
-| `--text-primary` | `rgba(15, 17, 21, 0.94)` | `rgba(255, 255, 255, 0.94)` | 正文、标题、主操作 |
-| `--text-secondary` | `rgba(15, 17, 21, 0.76)` | `rgba(255, 255, 255, 0.72)` | 副标题、说明文案、Agent 署名 |
-| `--text-muted` | `rgba(15, 17, 21, 0.60)` | `rgba(255, 255, 255, 0.51)` | 时间戳、折叠摘要、次要元信息 |
+| `--text-primary` | `#1b2029` | `#f3f5f8` | 正文、标题、主操作 |
+| `--text-secondary` | `#48505d` | `#a6aebc` | 副标题、说明文案、Agent 署名 |
+| `--text-muted` | `#68717f` | `#a0a8b5` | 时间戳、折叠摘要、次要元信息 |
 | `--text-disabled` | `rgba(15, 17, 21, 0.36)` | `rgba(255, 255, 255, 0.34)` | 禁用态 |
 
 ### 3.3 严格语义色（白名单管控）
 
 | 语义 | Token | 浅色 / 深色 | 严格用途 |
 | --- | --- | --- | --- |
-| 主要操作 | `--accent-ink-invert-bg` / `--accent-ink-invert-fg` | `#141518` on `#FAFAFB` / `#F4F4F6` on `#0B0C0E` | 深色/反色实心主按钮（如「仅允许本次」「批准执行」「新对话」） |
-| 审阅与验收 | `--sig-verify-solid` | `#2B63F2`（白字对比度 5.04:1） | 全宽审阅、验证、合入主入口（`.btn.btn--verify`） |
-| 需要你介入 | `--semantic-warn-fg` / `--sig-attend-ink` / `--sig-attend-soft` | `#9A4A06` / `#E5A93B` | **仅限白名单选择器**（收件箱待处理标记、权限/计划审批卡、路径警告、未解决项、合入门禁原因） |
-| 成功与新增 | `--semantic-success-fg` / `--sig-add` / `--diff-add-bg` | `#186A2B` / `#3FB950` | 验证通过、已合入、引擎就绪、Diff 新增行 |
-| 失败与危险 | `--semantic-danger-fg` / `--sig-del` / `--diff-del-bg` | `#B91C1C` / `#F06A63` | 执行失败、危险操作确认、Diff 删除行 |
-| 运行中 | `--sig-run`（中性前景色 + 轻微呼吸动效） | 继承 `--text-primary` | 正在执行的智能体与子任务（不滥用彩色） |
+| 主要操作 | `.btn--primary`（墨色实心） | `#1b2029` on `#ffffff` / `#f3f5f8` on `#111317` | 深色实心主按钮（如「仅允许本次」「批准执行」「新对话」） |
+| 审阅与验收 | `--sig-verify` / `--sig-verify-solid` / `--sig-verify-soft` | `#2f6bff` / `#2f6bff` / `rgba(47,107,255,.1)`；深色 `#6e9bff` / `#2f6bff` / `rgba(110,155,255,.16)` | 全宽审阅、验证、合入、文件路径链接（`--link-file`） |
+| 需要你介入 | `--sig-attend` / `--sig-attend-soft`（同时映射 `--semantic-warn-*`） | `#a5570c` / `#fff0d7`；深色 `#f0a34b` / `rgba(240,163,75,.16)` | 收件箱待处理标记、权限/计划审批卡、路径警告、未解决项、合入门禁原因 |
+| 成功与新增 | `--sig-add` / `--sig-add-soft`（映射 `--semantic-success-*`、`--diff-add-bg`） | `#15803d` / `rgba(21,128,61,.1)`；深色 `#4ade80` / `rgba(74,222,128,.14)` | 验证通过、已合入、引擎就绪、Diff 新增行 |
+| 失败与危险 | `--sig-del` / `--sig-del-soft`（映射 `--semantic-danger-*`、`--diff-del-bg`） | `#b42318` / `rgba(180,35,24,.08)`；深色 `#f87171` / `rgba(248,113,113,.14)` | 执行失败、危险操作确认、Diff 删除行 |
+| 运行中 | 中性前景色 + 轻微呼吸动效（`presence-pulse` / `dot-pulse`） | 继承 `--text-primary` | 正在执行的智能体与子任务（不滥用彩色） |
+| 语法高亮 | `--tok-kw` / `--tok-str` / `--tok-cmt` / `--tok-num,type,fn,attr` | 蓝 / 绿 / 弱化文字 / 次级文字 | 代码块只用语义色（无紫、无霓虹） |
 
 ### 3.4 字体与排版基准
 
@@ -93,11 +97,13 @@
 ### 3.5 间距、同心圆角、阴影与层级
 
 - **间距阶梯（4px 基准）**：`--space-1: 4px`、`--space-2: 8px`、`--space-3: 12px`、`--space-4: 16px`、`--space-5: 20px`、`--space-6: 24px`
-- **同心圆角阶梯（5 级）**：`--r-2xs: 4px`、`--r-xs: 6px`、`--r-sm: 8px`、`--r-md: 10px`、`--r-lg: 12px`
-- **阴影（仅 2 级克制阴影）**：
-  - `--v6-paper-shadow`：轻纸面托举，用于侧栏活动项、收件箱队列/决策卡、输入框
-  - `--shadow-overlay`：浮层/模态/抽屉
-- **层级 (`z-index`)**：`--z-popover: 45`、`--z-modal: 50`、`--z-drawer: 60`、`--z-floating: 70`、`--z-command: 80`
+- **圆角 token（9 档，裸 px 一律禁止）**：`--r-2xs: 4px`、`--r-xs: 6px`、`--r-sm: 8px`、`--r-md: 10px`、`--r-lg: 12px`、`--r-xl: 14px`、`--r-2xl: 16px`、`--r-3xl: 18px`、`--r-4xl: 20px`。典型映射：按钮 8、票据 12、决策卡/确认弹窗 16、活动卡 14、输入框外壳 18、命令面板/合入回执 20。
+- **阴影（克制 3 级）**：
+  - `--v6-paper-shadow`：轻纸面托举，用于侧栏活动项、收件箱队列/决策卡
+  - `--v6-composer-shadow`：输入框
+  - `--shadow-raised` / `--shadow-overlay`：原型两层阴影（卡片托举 / 浮层）
+  - `--shadow-btn`：按钮 1px 托举
+- **层级 (`z-index`)**：`--z-popover: 45`、`--z-modal: 50`、`--z-drawer: 60`、`--z-floating: 70`、`--z-command: 80`（居中 toast 使用 60）
 
 ### 3.6 动效纪律
 

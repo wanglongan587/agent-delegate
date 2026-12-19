@@ -46,7 +46,7 @@
 | Codex 舒适排版与 Markdown 渲染 | 线程主内容区（`810px` / `15.5px` / `1.78`） | `stream/CenterEditorialStream.tsx`、`ui/MarkdownView.tsx` | 已覆盖 | 安全 Markdown 渲染（不信任原始 HTML）、多级标题、嵌套列表、语法高亮代码块+复制、Codex 无竖线横向可滚动表格、工作区文件路径链接与本地图片渲染 |
 | 紧凑单行回合头与默认折叠工具过程 | 每条 Agent 回复顶部 `.v6-agent-turn-head` | `stream/CenterEditorialStream.tsx`、`stream/TurnToolGroup.tsx`、`stream/TurnThinkingHeader.tsx` | 已覆盖 | 无思考文本时将用时并入工具摘要单行显示；点击展开完整工具/Shell 卡片（含 410 `OUTPUT_EVICTED` 降级）与思考过程 |
 | 实时流式输出与插话分段 | 运行中线程自动展示实时脊柱与流式块 | `stream/LiveTurnExecutionSpine.tsx`、`stream/CenterEditorialStream.tsx` | 已覆盖 | 支持运行中插话分段、落库中（`settling`）状态与落库失败保留可复制输出 |
-| 历史阅读滚动保护与回到最新 | 上滚查看历史时保持位置，不强制拉回底部 | `stream/CenterEditorialStream.tsx` | 已覆盖 | 仅在用户主动回到底部或发送消息时恢复跟随 |
+| 历史阅读滚动保护与回到最新 | 上滚查看历史时保持位置，不强制拉回底部；出现单一「回到最新」入口 | `stream/CenterEditorialStream.tsx` | 部分覆盖（原型无此控件，任务书要求） | 仅在用户主动回到底部、点击「回到最新」或发送消息时恢复跟随 |
 | 计划底栏（PlanDock） | 有活动计划的线程底部（输入框上方） | `stream/PlanDock.tsx` | 已覆盖 | 默认单行折叠展示标题、完成/失败计数与「全宽审阅」；展开可点击任意子任务打开 `SubtaskDetailDrawer` |
 | 子任务详情与实时日志抽屉 | 点击 PlanDock / DelegationList 子任务项 | `stream/SubtaskDetailDrawer.tsx` | 生产保留 | 展示子任务日志、验证输出、暂停/继续/重试/改派成员等完整操控 |
 | 流内计划审批 / 拒绝 / 交付卡 | 线程消息流内对应计划节点 | `stream/PlanApprovalCard.tsx`、`stream/PlanProposalRejectedCard.tsx`、`stream/PlanDeliveryCard.tsx` | 已覆盖 | 保留自动批准开关、`DIRTY_WORKING_TREE` 基线恢复、修改建议回填与验证状态 |
@@ -66,7 +66,7 @@
 | 证据台（计划 / 变更 / 文件 / 终端 / 产物） | 线程顶栏「查看变更」切换；宽屏 (`≥1660px`) 待验收线程自动展开 | `layout/RightWorkbench.tsx`、`workbench/FileExplorerSidebar.tsx`、`workbench/FileWorkbenchViewer.tsx` | 已覆盖 | 严格绑定当前 `workspaceId` / `channelId` / `planId` / `subtaskId` 作用域，不串数据 |
 | 快速文件选择器 | 证据台内 `QuickFilePickerPopover` | `workbench/QuickFilePickerPopover.tsx` | 未覆盖（生产独有） | 快速打开工作区与工作树文件 |
 | 脏工作树快照恢复 | 证据台/计划基线快照入口 | `workbench/SnapshotRestoreDialog.tsx` | 未覆盖（生产独有） | 保留高危恢复确认与后端校验 |
-| 独立全宽代码审阅视图 | PlanDock「全宽审阅」/ 交付卡「全宽审阅」/ 证据台最大化 | `layout/RightWorkbench.tsx`、`diff/DiffFileBlock.tsx`、`diff/UnifiedDiffTable.tsx`、`diff/SplitDiffGrid.tsx` | 已覆盖 | 文件列表、筛选、范围切换（`all_plan` / 单子任务 / 工作树）、统一与双栏 Diff、语法高亮、代码行不折行横向滚动、文件级与 hunk 级审阅、评论反馈、审阅进度、冲突门禁 |
+| 独立全宽代码审阅视图 | PlanDock「全宽审阅」/ 交付卡「全宽审阅」/ 证据台最大化 | `layout/RightWorkbench.tsx`、`diff/DiffFileBlock.tsx`、`diff/UnifiedDiffTable.tsx`、`diff/SplitDiffGrid.tsx` | 已覆盖 | 文件列表、筛选、范围切换（`all_plan` / 单子任务 / 工作树）、统一与双栏 Diff、语法高亮、**代码行永不折行（统一与双栏都在代码容器内横向滚动）**、文件级与 hunk 级审阅、评论反馈、审阅进度、冲突门禁 |
 | 安全合入、放弃交付与回执 | 全宽审阅底栏操作触发 | `review/ReviewDialogs.tsx`、`review/MergeReceiptDialog.tsx`、`review/DropDeliveryDialog.tsx`、`lib/merge-gate.ts` | 已覆盖 | 严格遵守后端合入条件与 `expectedSha` / `409 REVERT_CONFLICT` 校验；展示最终处理回执 |
 
 ---
@@ -76,7 +76,7 @@
 | 原有功能 | 新版入口 | 核心组件 / 状态 | 原型是否覆盖 | 备注与安全边界 |
 | --- | --- | --- | --- | --- |
 | 多 Agent 讨论流 | 左栏「圆桌」或各工作区圆桌线程 | `stream/CenterEditorialStream.tsx` (`data-channel-type="group"`) | 已覆盖 | 810px 舒适阅读排版，字母徽标 + 名称区分参与者，无聊天气泡卡片堆砌 |
-| 路由与下一位发言者说明 | 圆桌顶部路由脊柱与队列条 | `room/RoomRoutingSpine.tsx`、`room/RoomQueueBar.tsx` | 已覆盖 | 展示下一位发言者、选择理由与用户点名/介入入口 |
+| 路由与下一位发言者说明 | 圆桌顶部单行路由条 | `room/RoomRoutingSpine.tsx` | 已覆盖 | 宽屏单行展示「下一位 + 选择理由 + 预测标记 + 点名」；预测如实标注为预测，不伪造排队（`RoomQueueBar.tsx` 已删除，无引用） |
 | 未回应问题追踪 | 发言下方 `.room-unanswered` 标记 | `stream/CenterEditorialStream.tsx`、`lib/room-model.ts` | 已覆盖 | 自动标出尚未得到回应的质疑点 |
 | 成员管理与默认回复策略 | 圆桌顶栏成员入口 | `modals/RoomMembersModal.tsx` | 生产保留 | 管理成员列表、角色分工与自动/指定回复策略 |
 | 共识提炼、需求卡与转交规划 | 圆桌产物面板与流内需求卡 | `room/RoomProductsPanel.tsx`、`room/RoomRequirementCard.tsx` | 已覆盖 | 生成结构化需求卡（目标/共识/排除范围/未决问题/关联路径），转交规划时创建独立新规划线程并保留来源链接 |
@@ -91,3 +91,16 @@
 | 通用设置（主题与偏好） | 左栏底栏「设置」→ 通用 | `views/SettingsView.tsx`、`settings/GeneralView.tsx` | 已覆盖 | 明/暗/跟随系统主题切换与全局偏好 |
 | 引擎管理与诊断 | 左栏底栏「设置 / 引擎状态」→ 引擎 | `settings/EnginesView.tsx` | 已覆盖 | Claude Code / Codex / OpenCode / Pi 安装与鉴权诊断、模型探测、能力矩阵（如实展示各引擎交互审批与限制） |
 | 角色名册与权限/信任配置 | 设置 → 角色与权限 | `settings/RosterView.tsx` | 已覆盖 | 创建/编辑/启停角色、绑定引擎/模型/推理强度、配置默认信任边界、技能与 MCP 引用 |
+
+---
+
+## 7. 如实展示的能力边界（不模拟、不伪造）
+
+| 原型/任务书里的能力 | 产品现状 | 处理方式 |
+| --- | --- | --- |
+| 「计划需修订」收件箱卡（批准修订 / 看修订 diff / 中止计划） | 后端**没有**计划级修订状态：`ExecutionPlan.status` 只有 `draft / awaiting_approval / running / paused / ready_to_merge / merged / failed / cancelled`，也没有 revise 接口；`propose_plan` 只能覆盖未开始的待批准计划 | 不实现假卡片；现有「要求调整」回填线程输入框，由规划者重新提案（真实流程）。已在 `lib/inbox-kinds.ts` 注释说明 |
+| 圆桌「反驳 / 立场」语义 | 只有角色级 `defaultStance`（正方/反方/中立）来自真实后端契约；逐条发言的反驳关系没有后端概念 | 仅在有真实立场数据时上屏；不伪造反驳链 |
+| 记忆与规则的「新增 / 停用 / 删除」 | 没有规则实体契约 | 不画按钮；页面只展示真实记忆/备忘/仓库文档 |
+| 滚动渐隐遮罩 | 07-FINAL-DESIGN 明令禁止渐变（lint 强制） | 故意不实现 |
+| 原型里的布局切换器、演示场景按钮、模拟控制台、固定数据 | 不属于产品 | 一律不实现（生产代码中无原型数据引用） |
+| 合入、冲突处理、拒绝改动 | 真实后端能力 | 全部走真实接口与门禁，不模拟成功 |
