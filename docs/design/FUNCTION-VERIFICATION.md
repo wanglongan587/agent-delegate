@@ -19,7 +19,7 @@
 |优先检查|静态依据与复核方法|
 |---|---|
 |安装包来源|[桌面配置](../../packages/desktop/src-tauri/tauri.conf.json)同时出现产品版本 0.1.0、v4 窗口标题，并指向编译后的 Web 目录。版本文字无法证明加载了当前 TSX。核对原包哈希与同批发布记录，在原包和新构建分别执行 D01、R03、F02。|
-|历史完成声明|[README](../../README.md) 的 Onboarding Guide 和[旧审计](ADR-AND-SPEC-GAP-AUDIT.md)的三栏组件与当前入口不同。当前设置由 [SettingsView](../../packages/web/src/client/components/views/SettingsView.tsx)分派到场景、资产、角色和引擎。按用户实际可达路径取证。[原型](../../prototype/DESIGN.md)仅用于对照视觉和设计意图。|
+|历史完成声明|[README](../../README.md) 的 Onboarding Guide 和[旧审计](ADR-AND-SPEC-GAP-AUDIT.md)的三栏组件与当前入口不同。当前设置由 [SettingsView](../../packages/web/src/client/components/views/SettingsView.tsx)分派到场景、资产、角色和引擎。按用户实际可达路径取证。[原型](../2026-experience-redesign/prototype/index.html)仅用于对照视觉和设计意图。|
 |错误的空差异|[RightWorkbench](../../packages/web/src/client/components/layout/RightWorkbench.tsx)在收到无效 scoped diff 返回值时会尝试使用旧计划数据，缺少旧数据时可构造零文件结果。准备 A/B 两个产生不同文件的回合，执行 F02；对比同一时刻响应、面板和磁盘。该分支存在不等于真实部署必然触发。|
 |“恢复成功”的含义|[safe-fork-service](../../packages/daemon/src/sessions/safe-fork-service.ts)将建频道、准备续接、实际触发运行分别记录。Antigravity 分支返回外部命令和启动标记，内部 run 可为空；Codex 分支在 overlay 中复用原生 ID。必须用历史独有标记追问并比对原历史哈希，见 S04。|
 |后台重启失败反馈|[托盘实现](../../packages/desktop/src-tauri/src/tray.rs)的重启处理仅在 restart 成功分支刷新。对照实际后台 PID 和下一次请求；点了菜单或窗口还在不能证明成功。|

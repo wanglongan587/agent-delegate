@@ -1,6 +1,6 @@
 # v4 原生 Windows 桌面工作台、去沙箱化叠加层与统一协同架构决策
 
-本 ADR 在严格保持 [ADR 0001](./0001-typescript-isomorphic-monorepo-with-builtin-sqlite.md)–[ADR 0006](./0006-zero-native-workbench-and-runtime-refinements.md) 原文只读不变的前提下，正式记录 **Agent-Delegate v4** 架构演进的全部关键拍板、对历史决策的覆盖/细化边界、兼容契约与依赖红线。完整产品与技术规格见 [V4-MASTER-PLAN.md](../design/V4-MASTER-PLAN.md)，分阶段实施路线图见 [V4-ROADMAP.md](../design/V4-ROADMAP.md)，视觉与交互唯一权威标准见 [prototype/DESIGN.md](../../prototype/DESIGN.md)。
+本 ADR 在严格保持 [ADR 0001](./0001-typescript-isomorphic-monorepo-with-builtin-sqlite.md)–[ADR 0006](./0006-zero-native-workbench-and-runtime-refinements.md) 原文只读不变的前提下，正式记录 **Agent-Delegate v4** 架构演进的全部关键拍板、对历史决策的覆盖/细化边界、兼容契约与依赖红线。完整产品与技术规格见 [V4-MASTER-PLAN.md](../design/V4-MASTER-PLAN.md)，分阶段实施路线图见 [V4-ROADMAP.md](../design/V4-ROADMAP.md)，视觉与交互唯一权威标准见 [V6-DESIGN-SYSTEM.md](../design/2026-experience-redesign/V6-DESIGN-SYSTEM.md)。
 
 ---
 

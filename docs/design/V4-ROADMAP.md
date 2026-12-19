@@ -1,7 +1,7 @@
 # Agent-Delegate v4 分阶段实施路线图（V4-ROADMAP）
 
 > **权威架构依据**：[V4-MASTER-PLAN.md](./V4-MASTER-PLAN.md) · [ADR 0007](../adr/0007-v4-windows-desktop-unified-workbench.md)  
-> **唯一视觉与交互标准**：[prototype/DESIGN.md](../../prototype/DESIGN.md) · `prototype/`（`http://127.0.0.1:4174/`）  
+> **唯一视觉与交互标准**：[V6-DESIGN-SYSTEM.md](../2026-experience-redesign/V6-DESIGN-SYSTEM.md) · 主原型 v6 `docs/design/2026-experience-redesign/prototype/`  
 > **实施原则**：六阶段（**M0 → M5**）增量交付，每个里程碑均可独立构建、独立验收、零破坏既有 276 条 Wave 1 E2E 与 11 条薄 CLI 契约。
 
 ---
@@ -32,7 +32,7 @@ flowchart TD
 1. **Node 零原生二进制**：`pnpm-workspace.yaml` 永久保持 `onlyBuiltDependencies: []`、`allowBuilds: {}`、`dangerouslyAllowAllBuilds: false`；全仓库 `node_modules` 中 `*.node` 与 `binding.gyp` 数量恒为 **0**。
 2. **`@agent-delegate/shared` 纯净性**：仅依赖 `zod`，`lib: ["ES2023"]`、`types: []`，禁止 `node:*` / DOM 导入、禁止 TypeScript `enum` 关键字、禁止 `GLOSSARY.md` `_Avoid_` 禁用词。
 3. **原地向后兼容**：所有新增路由沿用 `/api/*` + `/ws`；不篡改 `docs/adr/0001–0006` 原文；Wave 1 E2E（276 条）、Wave 2 Daemon E2E 与 11 条薄 CLI 命令持续全绿。
-4. **视觉与术语一致性**：所有新增 UI 必须 100% 遵循 [prototype/DESIGN.md](../../prototype/DESIGN.md)（`17/15/14/13px`、禁 `<13px` 界面字、禁全局 `-webkit-font-smoothing: antialiased`、禁 Emoji、禁渐变与嵌套卡片、去“沙箱”命名）。
+4. **视觉与术语一致性**：所有新增 UI 必须 100% 遵循 [V6-DESIGN-SYSTEM.md](../2026-experience-redesign/V6-DESIGN-SYSTEM.md)（`17/15/14/13px`、禁 `<13px` 界面字、禁全局 `-webkit-font-smoothing: antialiased`、禁 Emoji、禁渐变与嵌套卡片、去“沙箱”命名）。
 
 ---
 
@@ -93,7 +93,7 @@ node --disable-warning=ExperimentalWarning tests/e2e-wave2/run-e2e-wave2.mjs
 ## M1 — Tauri 2 Windows 桌面壳（`packages/desktop`）与 v4 Studio UI 骨架
 
 ### 目标与价值
-交付可双击运行的 **Windows 原生桌面端（Tauri 2）**，自动托管本地 Node Daemon 并静默完成鉴权（彻底告别浏览器标签页与 `TokenGate`），将前端全面焕新为 [prototype/DESIGN.md](../../prototype/DESIGN.md) 定义的 Codex-Calm Architectural Studio 两层导航界面，并落地零配置本地目录导入与 7 角色预置阵容。
+交付可双击运行的 **Windows 原生桌面端（Tauri 2）**，自动托管本地 Node Daemon 并静默完成鉴权（彻底告别浏览器标签页与 `TokenGate`），将前端全面焕新为 [V6-DESIGN-SYSTEM.md](../2026-experience-redesign/V6-DESIGN-SYSTEM.md) 定义的 Codex-Calm Architectural Studio 两层导航界面，并落地零配置本地目录导入与 7 角色预置阵容。
 
 ### 前置依赖
 - **M0** 全部通过。
@@ -116,7 +116,7 @@ node --disable-warning=ExperimentalWarning tests/e2e-wave2/run-e2e-wave2.mjs
    - `[MODIFY]` `packages/web/package.json`：**移除 `@xyflow/react` 与 `@git-diff-view/react`**；保留 `react 19`、`react-dom`、`zustand 5`、`lucide-react`、`esbuild-wasm`、`happy-dom`。
    - `[MODIFY]` `packages/web/scripts/build-client.mjs`：输出 `<meta name="color-scheme" content="light dark">` 与防主题闪烁的 pre-paint 内联 `<script>`。
    - `[MODIFY/REPLACE]` `packages/web/src/client/styles/{tokens,components,workbench}.css`（删除冗余 `left-center.css`）：
-     - 100% 移植 [prototype/styles.css](../../prototype/styles.css) 与 [prototype/DESIGN.md](../../prototype/DESIGN.md) 的双模语义色阶（`light-dark()` + `[data-theme]`）、Windows ClearType 字体栈（禁 `-webkit-font-smoothing: antialiased`）、`17/15/14/13px` 舒朗字阶、`@container composer`、原生 `[popover]` / `<dialog closedby="any">` / `<details>` 动画及 3 档桌面响应式断点（`>=1320px`、`1024–1319px`、`<=1023px`）。
+     - 100% 移植 `docs/design/2026-experience-redesign/prototype/styles.css` 与 [V6-DESIGN-SYSTEM.md](../2026-experience-redesign/V6-DESIGN-SYSTEM.md) 的双模语义色阶（`light-dark()` + `[data-theme]`）、Windows ClearType 字体栈（禁 `-webkit-font-smoothing: antialiased`）、`17/15/14/13px` 舒朗字阶、`@container composer`、原生 `[popover]` / `<dialog closedby="any">` / `<details>` 动画及 3 档桌面响应式断点（`>=1320px`、`1024–1319px`、`<=1023px`）。
 3. **两层导航壳层、桌面自动鉴权与旧重型组件清理**
    - `[NEW]` `packages/web/src/client/lib/desktop-bridge.ts`：检测 Tauri 运行时，自动通过 `invoke('get_daemon_connection')` 获取端口与 Token 直通工作台；非 Tauri 自动化测试环境平滑回退 `#token=` / `TokenGate`。
    - `[NEW]` `packages/web/src/client/lib/vocab.ts`：实现办公去 Git 化双词表映射 `getVocab(workspace)`。

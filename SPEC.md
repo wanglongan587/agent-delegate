@@ -9,7 +9,7 @@
 - **Architecture Decision Redlines**: [docs/adr/0007-v4-windows-desktop-unified-workbench.md](./docs/adr/0007-v4-windows-desktop-unified-workbench.md) (alongside read-only historical `docs/adr/0001-*.md`–`0006-*.md`)
 - **Final Product & Technical Architecture**: [docs/design/V4-MASTER-PLAN.md](./docs/design/V4-MASTER-PLAN.md)
 - **Phased Implementation Blueprint (M0 → M5)**: [docs/design/V4-ROADMAP.md](./docs/design/V4-ROADMAP.md)
-- **Visual & Interaction Standard**: [prototype/DESIGN.md](./prototype/DESIGN.md)
+- **Visual & Interaction Standard**: [docs/design/2026-experience-redesign/V6-DESIGN-SYSTEM.md](./docs/design/2026-experience-redesign/V6-DESIGN-SYSTEM.md)（当前主原型 v6：`docs/design/2026-experience-redesign/prototype/`）
 
 ---
 

@@ -15,14 +15,16 @@
 | `06-REVIEW-ROUND-2.md` | **对抗评审 R2**（有条件通过）+ 我的逐条回应与决议（含我承认的四处不实陈述） |
 | `07-FINAL-DESIGN.md` | **最终设计方案（v4 定稿）**：6 原则、IA、视觉 token、8 个界面规格、交互语法、失败态 8 行、后端契约、保留/移除、决策记录、迁移路线、44 条验收断言、定稿声明 |
 | `08-REVIEW-ROUND-3.md` | **对抗评审 R3（终审）**：有条件定稿 + 5 条必做项 + 我的逐条回应（含我又犯的证据覆盖错误） |
-| `prototype/` | 可交互原型 v4（双击 `index.html` 即用），见 `prototype/README.md` |
+| `prototype/` | **当前主原型 v6「在场（Presence）」**（双击 `index.html` 即用），见 `prototype/README.md`；`prototype/dist/` 为独立单文件导出 |
+| `V6-DESIGN-SYSTEM.md` | Presence v6 设计系统（视觉 token、排版、布局与交互规范） |
+| `V6-FEATURE-MAPPING.md` | Presence v6 功能映射 |
 | `evidence/current/` | 现状 44 张截图（真机跑通） |
-| `evidence/README.md` | **证据目录说明 + 三次证据丢失的如实记录**（必读） |
-| `evidence/prototype/` | 当前原型（v4）截图 + `evidence/prototype-v4/MANIFEST.json` + `evidence/prototype-v4/ASSERTIONS.json`（44 条自动断言） |
-| `evidence/prototype-v4/` | R3 必做项修复后的冻结快照（27 张 + `evidence/prototype-v4/MANIFEST.json` + `evidence/prototype-v4/ASSERTIONS.json` 44/44） |
-| `evidence/prototype-v1/` | R1 评审的原型 v1 截图（**不完整：15/16，3 张关键图被覆盖**） |
-| `evidence/prototype-v2-partial/` | R2 评审的原型 v2 截图（**严重不完整：仅剩 2 张**） |
-| `evidence/scripts/` | 复现脚本：现状走查、计划 Diff 诊断、原型截图 |
+| `evidence/README.md` | 证据目录说明 |
+| `evidence/prototype-v5/` | 收件箱三种备选布局（A/B/C）截图 |
+| `evidence/prototype-v6/` | Presence v6 原型截图（6 张） |
+| `evidence/scripts/` | 复现脚本：现状走查、计划 Diff 诊断 |
+
+> 旧版原型（v4 架构工作室，仓库根目录 `prototype/`）及其历史证据快照已删除，历史记录见 git 历史。
 
 ## 复现现状走查
 
@@ -30,7 +32,6 @@
 node evidence/scripts/ui-tour.mjs        # 首启 → 线程 → 群聊 → 设置（截图到 .scratch/shots）
 node evidence/scripts/ui-tour3.mjs       # 流式 → 计划 → 审批 → 权限 → 限流 → 主题
 node evidence/scripts/plan-ui-diag.mjs   # P0 证据：UI 从不请求 /api/plans/:id/diff
-node evidence/scripts/proto-shots.mjs    # 原型截图
 ```
 
 （走查脚本用隔离 stateDir + 4 个 fake CLI，不触碰你的真实 `~/.local/state/agent-delegate-v2`。）
