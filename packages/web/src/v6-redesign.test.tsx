@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import type {
   Channel,
   DoctorReport,
@@ -27,6 +29,7 @@ import { useInboxStore } from './client/stores/inbox-store.js';
 import { usePaletteStore } from './client/stores/palette-store.js';
 import { usePlanStore } from './client/stores/plan-store.js';
 import { useReviewStore } from './client/stores/review-store.js';
+import { useRoomCardsStore } from './client/stores/room-store.js';
 import { useSystemLogStore } from './client/stores/system-log-store.js';
 import { useWorkbenchStore } from './client/stores/workbench-store.js';
 
@@ -58,6 +61,64 @@ interface DomCtx {
   cleanup(): Promise<void>;
 }
 
+// Force a major GC between tests when the runtime allows it (no-op otherwise): the v6 suite renders
+// six full App trees; without collection V8 lets ~200MB of collectible Window/React garbage pile up
+// until the OS refuses to commit a new semi-space under concurrent workspace test runs.
+function forceCollectGarbage(): void {
+  try {
+    let gc = (globalThis as unknown as { gc?: () => void }).gc;
+    if (typeof gc !== 'function') {
+      // Allow `node --test file.js` runs without `--expose-gc` to collect deterministically too.
+      setFlagsFromString('--expose_gc');
+      gc = runInNewContext('gc') as () => void;
+    }
+    if (typeof gc === 'function') {
+      gc();
+    }
+  } catch {
+    // GC is best-effort; never fail a test on teardown.
+  }
+}
+
+// The real browser WebSocket must never be dialled from happy-dom tests (Node ships a native
+// WebSocket that would open ws://127.0.0.1:0/ws and schedule reconnect timers inside the test).
+// This stub fails the handshake asynchronously, matching a refused loopback connection without
+// touching the network.
+class StubWebSocket {
+  static readonly CONNECTING = 0;
+  static readonly OPEN = 1;
+  static readonly CLOSING = 2;
+  static readonly CLOSED = 3;
+  readonly CONNECTING = 0;
+  readonly OPEN = 1;
+  readonly CLOSING = 2;
+  readonly CLOSED = 3;
+  readonly readyState = 3;
+  readonly url: string;
+  onopen: ((ev: unknown) => void) | null = null;
+  onmessage: ((ev: { data: unknown }) => void) | null = null;
+  onerror: ((ev: unknown) => void) | null = null;
+  onclose: ((ev: { readonly code?: number; readonly reason?: string }) => void) | null = null;
+  private handshakeFailed = false;
+  constructor(url: string) {
+    this.url = url;
+    globalThis.setTimeout(() => {
+      this.handshakeFailed = true;
+      this.onerror?.({});
+      this.onclose?.({ code: 1006, reason: 'stubbed loopback refusal' });
+    }, 0);
+  }
+  send(): void {}
+  close(): void {
+    if (!this.handshakeFailed) {
+      this.handshakeFailed = true;
+      this.onclose?.({ code: 1000, reason: 'Client closed' });
+    }
+  }
+  addEventListener(): void {}
+  removeEventListener(): void {}
+}
+
 async function createDomCtx(width = 1440, height = 900): Promise<DomCtx> {
   const win = new Window({ url: 'http://127.0.0.1:4123/', width, height });
   const keys = [
@@ -80,6 +141,7 @@ async function createDomCtx(width = 1440, height = 900): Promise<DomCtx> {
     'ResizeObserver',
     'requestAnimationFrame',
     'cancelAnimationFrame',
+    'WebSocket',
   ] as const;
 
   const prev = new Map<string, PropertyDescriptor | undefined>();
@@ -115,6 +177,7 @@ async function createDomCtx(width = 1440, height = 900): Promise<DomCtx> {
     cancelAnimationFrame: (id: ReturnType<typeof setTimeout>) => {
       globalThis.clearTimeout(id);
     },
+    WebSocket: StubWebSocket,
   };
 
   for (const key of keys) {
@@ -176,6 +239,15 @@ async function createDomCtx(width = 1440, height = 900): Promise<DomCtx> {
         root = null;
         await flushMicrotasks(4);
       });
+      // Drop any reconnect timers / sockets created during the test before tearing the window down.
+      try {
+        getSharedWsClient().close();
+      } catch {
+        // The client may be mid-connect during teardown.
+      }
+      container.replaceChildren();
+      (container as unknown as { remove(): void }).remove();
+      win.document.body.replaceChildren();
       await win.happyDOM.close();
       for (const key of keys) {
         const d = prev.get(key);
@@ -185,6 +257,7 @@ async function createDomCtx(width = 1440, height = 900): Promise<DomCtx> {
           Reflect.deleteProperty(globalThis, key);
         }
       }
+      forceCollectGarbage();
     },
   };
 }
@@ -433,7 +506,12 @@ function makeV6InboxModel(): InboxModel {
 }
 
 function resetStores(): void {
-  getSharedWsClient().close();
+  try {
+    getSharedWsClient().close();
+  } catch {
+    // The client may be mid-connect during teardown.
+  }
+  setSharedApiClient(null);
   useAppStore.getState().reset();
   useChatStore.getState().reset();
   usePlanStore.getState().reset();
@@ -441,6 +519,7 @@ function resetStores(): void {
   useWorkbenchStore.getState().reset();
   useInboxStore.getState().reset();
   useSystemLogStore.getState().reset();
+  useRoomCardsStore.getState().reset();
   usePaletteStore.setState({ open: false, query: '', activeIndex: 0, recentIds: [] });
 }
 

@@ -239,6 +239,12 @@
   margin-top: 6px;
 }
 
+/* 实时回合与已落定回合共用同一套头部语法：byline + 执行脊同一行，展开的思考/日志另起一行 */
+.v6-agent-turn-head > .live-turn-spine-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .v6-agent-byline {
   display: inline-flex;
   align-items: center;
@@ -328,16 +334,12 @@
 
 .center-stream .markdown-view ul,
 .center-stream .markdown-view ol {
-  margin: 0 0 16px;
-  padding-left: 22px;
+  margin: 0 0 12px;
+  padding-left: 20px;
 }
 
 .center-stream .markdown-view li {
-  margin-bottom: 6px;
-}
-
-.center-stream .markdown-view li:last-child {
-  margin-bottom: 0;
+  margin: 4px 0;
 }
 
 .center-stream .markdown-view blockquote {
@@ -348,12 +350,41 @@
   color: var(--text-secondary);
 }
 
-.center-stream .markdown-view code {
+/* 只有真正的行内代码才带胶囊底；代码卡（pre > code）是一整块平面，不逐行上底色 */
+.center-stream .markdown-view :not(pre) > code {
   font-size: 14px;
   line-height: 1.5;
-  padding: 2px 6px;
+  padding: 2px 5px;
   border-radius: var(--r-2xs);
   background: var(--bg-sidebar);
+}
+
+.center-stream .markdown-view pre code {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: inherit;
+}
+
+/* File / cite refs in prose: verify-blue via --link-file, no pill background (Prototype .prose .cite) */
+.center-stream .markdown-view .codex-file-link {
+  color: var(--link-file);
+  text-decoration: none;
+}
+
+.center-stream .markdown-view .md-file-chip {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--link-file);
+  text-decoration: none;
+}
+
+.center-stream .markdown-view .md-file-chip:hover {
+  background: transparent;
+  color: var(--link-file-hover);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 /* Codex Borderless Tables (Prototype Screenshot 3) */
@@ -362,6 +393,8 @@
   border: none;
   border-radius: 0;
   background: transparent;
+  /* workbench.css caps the legacy scroll box at min(520px, 70vh); reading tables are uncapped */
+  max-block-size: none;
 }
 
 .center-stream .md-table {
@@ -375,6 +408,8 @@
   border-bottom: 1px solid var(--border-subtle-emphasis);
   color: var(--text-primary);
   font-weight: 600;
+  /* workbench.css pins th to nowrap; the prototype wraps long headers */
+  white-space: normal;
 }
 
 .center-stream .md-table td {
@@ -385,6 +420,15 @@
 
 .center-stream .md-table :is(th, td):last-child {
   padding-right: 0;
+}
+
+/* Prototype column width hints (presence.css :is(th,td):first-child / :nth-child(2)) */
+.center-stream .md-table :is(th, td):first-child {
+  width: 25%;
+}
+
+.center-stream .md-table :is(th, td):nth-child(2) {
+  width: 37%;
 }
 
 .center-stream .md-table tbody tr:last-child td {
@@ -411,13 +455,18 @@
 
 .center-stream .md-code-card pre {
   padding: 14px 16px;
-  font-size: 13.5px;
+  font-size: var(--fs-code);
   line-height: 1.6;
 }
 
 /* Quiet collapsed tool / thinking toggles */
 .center-stream .turn-thinking-wrap {
   gap: 2px;
+}
+
+/* 计时紧贴活动文案（原型 .byline .progress-row），不再被 flex-grow 推到整栏右缘 */
+.center-stream .ui-execution-spine__headline {
+  flex: 0 1 auto;
 }
 
 .center-stream .turn-tool-group-toggle,
@@ -523,6 +572,8 @@
   background: var(--bg-surface);
   border: 1px solid var(--border-hairline);
   box-shadow: none;
+  font-size: var(--v6-reading-fs);
+  line-height: var(--v6-reading-lh);
 }
 
 .center-stream .delivery-title {
@@ -551,6 +602,12 @@
 
 .center-stream .delivery-subtask-chip:hover {
   background: var(--bg-intent-hover);
+}
+
+/* 终态下仪式计数是重复信息（证据行已有「子任务 2/2 完成」），只在仪式播放期保留 */
+.center-stream .delivery-card[data-ceremony='done'] .delivery-ceremony-count,
+.center-stream .delivery-card[data-ceremony='static'] .delivery-ceremony-count {
+  display: none;
 }
 
 /* Smooth CSS accordion fold (grid-template-rows: 0fr -> 1fr) */
@@ -713,7 +770,7 @@
 }
 
 .center-stream .composer-shell-main {
-  border-radius: var(--r-lg);
+  border-radius: var(--r-3xl);
   border: 1px solid var(--border-subtle-emphasis);
   background: var(--bg-surface);
   box-shadow: var(--v6-composer-shadow);
@@ -727,7 +784,7 @@
 
 .center-stream .composer-textarea {
   display: block;
-  padding: 14px 18px 6px;
+  padding: 14px 18px 5px;
   font-size: 15px;
   min-height: 48px;
   max-height: min(22dvh, 170px);
@@ -735,7 +792,7 @@
 }
 
 .center-stream .ui-composer-shell__footer {
-  padding: 4px 12px 10px 16px;
+  padding: 4px 12px 10px 17px;
   border-top: none;
   gap: 8px;
 }
@@ -747,20 +804,20 @@
   gap: 6px;
 }
 
-/* Quiet prototype context trigger: branch-icon main · Main Planner v */
+/* Light chip context trigger (Prototype .chip): branch-icon main · Main Planner v */
 .center-stream .capsule-btn.composer-context-trigger,
 .center-stream .composer-context-trigger {
   display: inline-flex;
   align-items: center;
-  height: 28px;
-  min-height: 28px;
-  padding: 3px 7px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0 8px;
   gap: 6px;
   border: none;
-  background: transparent;
+  background: var(--bg-sunken);
   box-shadow: none;
   border-radius: var(--r-xs);
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font-size: var(--fs-code);
   font-weight: 400;
   transition: color 120ms var(--ease-studio), background-color 120ms var(--ease-studio);
@@ -797,6 +854,13 @@
   font-size: var(--fs-code);
   white-space: nowrap;
   margin-right: 6px;
+}
+
+/* 尾部有富余空间时不再把角色 chip 截成「Main P…」（覆盖 workbench.css 的 150px 上限） */
+@container composer (max-width: 520px) {
+  .center-stream .composer-role-trigger {
+    max-width: min(260px, 100%);
+  }
 }
 
 /* Circular 34x34px Prototype .send-btn */
@@ -844,7 +908,7 @@
     padding: 26px 22px 42px;
   }
   .center-stream .composer-wrap {
-    padding: 8px 18px 14px;
+    padding: 8px 22px 14px;
   }
   .v6-plan-dock {
     width: calc(100% - 44px);
@@ -896,6 +960,9 @@
     padding: 10px 9px 10px 0;
     vertical-align: top;
   }
+  .center-stream .md-table :is(th, td):first-child {
+    width: 27%;
+  }
   .v6-plan-dock {
     width: calc(100% - 24px);
   }
@@ -914,5 +981,18 @@
 @media (prefers-reduced-motion: reduce) {
   .v6-fold {
     transition: none;
+  }
+}
+
+/* Short-viewport reading rhythm (Prototype presence.css max-height:820px block) */
+@media (max-height: 820px) and (min-width: 768px) {
+  .center-stream .stream-scroll {
+    padding-top: 24px;
+  }
+  .center-stream .stream-inner {
+    gap: 27px;
+  }
+  .center-stream .composer-wrap {
+    padding-block: 8px 12px;
   }
 }

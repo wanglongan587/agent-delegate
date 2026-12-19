@@ -1,9 +1,11 @@
 import { Clock, FileWarning, GitBranch, ListChecks, Package, ShieldAlert } from 'lucide-react';
 import type { ReactElement } from 'react';
-import type {
-  InboxCard,
-  PermissionInboxCard,
-  PlanInboxCard,
+import {
+  describePermissionCommand,
+  permissionWhatRepeatsCommand,
+  type InboxCard,
+  type PermissionInboxCard,
+  type PlanInboxCard,
 } from '../../lib/inbox-model.js';
 
 export type DeskGroup = 'now' | 'later' | 'history';
@@ -92,14 +94,43 @@ export function cardQueueSubject(card: InboxCard): string {
   }
 }
 
+/** 中西文混排只在 CJK 与拉丁/数字相邻处补空格；已有空格与纯中文边界不动。 */
+function spaceCjkLatin(text: string): string {
+  return text
+    .replace(/([\u3400-\u9FFF\uF900-\uFAFF])([A-Za-z0-9])/g, '$1 $2')
+    .replace(/([A-Za-z0-9])([\u3400-\u9FFF\uF900-\uFAFF])/g, '$1 $2');
+}
+
+/** 权限类别 → 人话动作短语（避免「执行这项命令执行操作」这类重复）。 */
+function permissionActionNoun(categoryLabel: string): string {
+  switch (categoryLabel) {
+    case '命令执行':
+      return '执行这条命令';
+    case '文件编辑':
+      return '修改这些文件';
+    case '文件写入':
+      return '写入这些文件';
+    case '文件读取':
+      return '读取这些文件';
+    case '网络访问':
+      return '访问网络';
+    case '外部工具':
+      return '调用外部工具';
+    default:
+      return '执行这项操作';
+  }
+}
+
 export function cardDecisionQuestion(card: InboxCard): string {
   switch (card.kind) {
     case 'permission': {
-      const summary = (card.what ?? '').trim();
-      if (summary.length > 0 && summary.length <= 36) {
-        return `允许${summary}吗？`;
-      }
-      return `允许执行这项${card.categoryLabel}操作吗？`;
+      const what = (card.what ?? '').trim();
+      const repeatsCommand = permissionWhatRepeatsCommand(what, card.command);
+      const summary =
+        !repeatsCommand && what.length > 0 && what.length <= 36
+          ? what
+          : (describePermissionCommand(card.command) ?? permissionActionNoun(card.categoryLabel));
+      return spaceCjkLatin(`允许${summary}吗？`);
     }
     case 'plan':
       return `批准「${card.title}」执行计划吗？`;

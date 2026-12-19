@@ -349,12 +349,18 @@ async function main() {
       return {
         who,
         reason,
+        // 完整推导句现在挂在 title 上（可见文案是短句「被点名，尚未发言」），两处都断言。
+        reasonTitle: el?.getAttribute('title') ?? '',
         scrollWidth: el?.scrollWidth ?? -1,
         clientWidth: el?.clientWidth ?? -1,
       };
     });
     check('圆桌 · 下一位 ≠ 最后发言者', queue.who === 'Security Reviewer' && queue.who !== 'Architect', JSON.stringify(queue));
-    check('圆桌 · 理由来自真实未回应推导', /点名了Security Reviewer/.test(queue.reason) && /还没有发言/.test(queue.reason), queue.reason);
+    check(
+      '圆桌 · 理由来自真实未回应推导',
+      /被点名/.test(queue.reason) && /尚未发言/.test(queue.reason) && /点名了Security Reviewer/.test(queue.reasonTitle) && /还没有发言/.test(queue.reasonTitle),
+      JSON.stringify({ reason: queue.reason, title: queue.reasonTitle }),
+    );
     check('圆桌 · 理由可完整阅读（scrollWidth ≤ clientWidth）', queue.scrollWidth <= queue.clientWidth + 1, JSON.stringify(queue));
     await page.screenshot({ path: path.join(OUT, '01-room-queue.png') });
 
@@ -595,8 +601,11 @@ async function main() {
         out[adapterId] = root === null
           ? null
           : {
+              // 卡面是短 chip；完整诚实句子在 title（悬停/读屏可得）与「详情」里，两处都读。
               canSuspend: root.querySelector('[data-chip="can-suspend"]')?.textContent?.trim() ?? '',
+              canSuspendTitle: root.querySelector('[data-chip="can-suspend"]')?.getAttribute('title') ?? '',
               onEscape: root.querySelector('[data-chip="on-escape"]')?.textContent?.trim() ?? '',
+              onEscapeTitle: root.querySelector('[data-chip="on-escape"]')?.getAttribute('title') ?? '',
             };
       }
       return out;
@@ -611,11 +620,19 @@ async function main() {
       if (interactive === true) {
         check(`引擎 · ${adapterId} chip1 如实写「能挂起」`, /能挂起/.test(chips.canSuspend), chips.canSuspend);
       } else if (interactive === false) {
-        check(`引擎 · ${adapterId} chip1 如实写「不能挂起」`, /不能挂起/.test(chips.canSuspend) && /不会停下来问你/.test(chips.canSuspend), chips.canSuspend);
-        check(`引擎 · ${adapterId} chip2 如实标注没有执行前裁决`, /没有执行前裁决/.test(chips.onEscape), chips.onEscape);
+        check(
+          `引擎 · ${adapterId} chip1 如实写「不能挂起」`,
+          /不能挂起/.test(chips.canSuspend) && /不会停下来问你/.test(chips.canSuspendTitle),
+          JSON.stringify({ text: chips.canSuspend, title: chips.canSuspendTitle }),
+        );
+        check(`引擎 · ${adapterId} chip2 如实标注没有执行前裁决`, /没有执行前裁决/.test(chips.onEscapeTitle), chips.onEscapeTitle);
       }
-      check(`引擎 · ${adapterId} chip2 写明越界不会在执行前被拦 + 回合后校验判失败`, /不会在执行前被拦/.test(chips.onEscape) && /回合结束后校验/.test(chips.onEscape) && /判该子任务失败/.test(chips.onEscape), chips.onEscape);
-      check(`引擎 · ${adapterId} 不上屏与事实不符的「越界时停下来问你」`, !/越界时停下来问你/.test(chips.onEscape), chips.onEscape);
+      check(
+        `引擎 · ${adapterId} chip2 写明越界不会在执行前被拦 + 回合后校验判失败`,
+        /越界不事前拦/.test(chips.onEscape) && /回合后校验/.test(chips.onEscape) && /不会在执行前被拦/.test(chips.onEscapeTitle) && /回合结束后校验/.test(chips.onEscapeTitle) && /判该子任务失败/.test(chips.onEscapeTitle),
+        JSON.stringify({ text: chips.onEscape, title: chips.onEscapeTitle }),
+      );
+      check(`引擎 · ${adapterId} 不上屏与事实不符的「越界时停下来问你」`, !/越界时停下来问你/.test(chips.onEscape) && !/越界时停下来问你/.test(chips.onEscapeTitle), chips.onEscape);
     }
     const chipGeometry = await page.evaluate(() => {
       const out = [];

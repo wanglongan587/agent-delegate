@@ -5,11 +5,6 @@
    理由必须可完整阅读：允许换行，禁止 nowrap / ellipsis / overflow hidden。
    ========================================================================== */
 
-.room-queue-wrap {
-  border-bottom: 1px solid var(--border-hairline);
-  background: var(--bg-surface);
-}
-
 .room-queue {
   display: flex;
   align-items: baseline;
@@ -91,14 +86,14 @@
   overflow-wrap: anywhere;
 }
 
-/* 需求卡（交接单） */
+/* 需求卡（交接单）：与交付卡同一套卡片规格（--r-lg + 20/24 内边距），不再各写一套。 */
 .room-card {
   display: grid;
   gap: var(--space-2);
   margin: var(--space-3) 0;
-  padding: var(--space-4);
+  padding: var(--space-5) var(--space-6);
   border: 1px solid var(--border-hairline);
-  border-radius: var(--r-sm);
+  border-radius: var(--r-lg);
   background: var(--bg-surface);
 }
 

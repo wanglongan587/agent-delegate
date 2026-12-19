@@ -5,6 +5,11 @@
 // 裁决落点（M2-WORKNOTES §5）：
 // - D1=A：没有「计划需修订」——后端无 revising 状态，propose_plan 也不允许对已启动计划提修订，
 //   因此不画假入口；需要时按 M5 最小契约补。
+//   复核（原型 inbox.js 的「批准修订 / 看修订 diff / 中止计划」卡）：仍无数据源——计划级状态只有
+//   draft/awaiting_approval/running/paused/ready_to_merge/merged/failed/cancelled（shared/domain/enums.ts），
+//   计划路由没有 revise 端点（daemon/server/m5-plan-routes.ts）；previousPlanId 只记「取代一份
+//   尚未开跑的待批准计划」（daemon/planner/planner-mcp-tools.ts），不是原型里「执行中被现实推翻的
+//   修订」，而收件箱不读已取消计划的详情，也拿不到修订 diff。
 // - D3=A：「越界已放行」只对 pi（该引擎永不挂起，见 pi-driver「Pi never suspends on permissions」）。
 
 export const INBOX_KINDS = [

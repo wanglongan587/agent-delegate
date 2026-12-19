@@ -58,89 +58,13 @@
   color: var(--text-muted);
 }
 
-/* Tactile Studio Buttons */
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 11px;
-  border-radius: var(--r-xs);
-  font-size: var(--fs-ui);
-  font-weight: 500;
-  border: 1px solid var(--border-hairline);
-  background: var(--bg-canvas);
-  color: var(--text-primary);
-  white-space: nowrap;
-  transition: background-color 140ms var(--ease-studio), border-color 140ms var(--ease-studio), transform 120ms var(--ease-studio), color 140ms var(--ease-studio);
-}
-
-.btn:hover:not(:disabled) {
-  background: var(--bg-subtle);
-  border-color: var(--border-strong);
-}
-
-.btn:active:not(:disabled) {
-  transform: scale(0.98);
-}
-
-.btn:disabled {
-  opacity: 0.42;
-  cursor: not-allowed;
-}
-
-.btn--ghost,
-.btn-ghost {
-  background: transparent;
-  border-color: transparent;
-  color: var(--text-secondary);
-}
-
-.btn--ghost:hover:not(:disabled),
-.btn-ghost:hover:not(:disabled) {
-  background: var(--bg-hover);
-  border-color: transparent;
-  color: var(--text-primary);
-}
-
+/* Tactile Studio Buttons — base + variant layers live in primitives.css (single source,
+   loaded later and therefore already the effective layer). Only icon-only sizing is local. */
 .btn--icon,
 .btn-icon {
   width: 30px;
   height: 30px;
   padding: 0;
-}
-
-.btn--primary,
-.btn-primary {
-  background: var(--action-primary-bg);
-  color: var(--action-primary-fg);
-  border-color: var(--action-primary-bg);
-}
-
-.btn--primary:hover:not(:disabled),
-.btn-primary:hover:not(:disabled) {
-  background: var(--action-primary-hover);
-  border-color: var(--action-primary-hover);
-}
-
-.btn--danger,
-.btn-danger {
-  background: var(--diff-del-bg);
-  color: var(--diff-del-fg);
-  border-color: rgba(185, 28, 28, 0.28);
-}
-
-.btn--danger:hover:not(:disabled),
-.btn-danger:hover:not(:disabled) {
-  border-color: var(--dot-err);
-}
-
-.btn--sm,
-.btn-sm {
-  height: 28px;
-  padding: 0 9px;
-  font-size: var(--fs-ui);
 }
 
 .kbd {

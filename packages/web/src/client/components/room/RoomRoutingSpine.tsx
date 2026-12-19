@@ -45,6 +45,15 @@ function monogramOf(agentId: string, members: readonly RoomMemberLike[]): string
 }
 
 /**
+ * 队列条理由：未回应的点名只写派生出的事实短句（「被点名，尚未发言」），
+ * 完整句子（谁点名了谁）已经由未决区块与需求卡「未决」栏承担，同屏不重复四遍；
+ * 完整原句保留在 `title` 里，可悬停查看。
+ */
+function queueReasonText(next: NextSpeaker): string {
+  return next.reasonCode === 'unanswered_mention' ? '被点名，尚未发言' : next.reasonText;
+}
+
+/**
  * Compact single-axis room routing spine combining the last real routing decision,
  * next-speaker prediction (honestly labeled as prediction), and on-demand @点名 picker.
  */
@@ -94,8 +103,8 @@ export function RoomRoutingSpine({
             <span className="room-queue__who" id="room-next-who">
               {next.agentName}
             </span>
-            <span className="room-queue__why" id="room-next-reason">
-              理由：{next.reasonText}
+            <span className="room-queue__why" id="room-next-reason" title={next.reasonText}>
+              理由：{queueReasonText(next)}
             </span>
           </>
         ) : (
@@ -104,8 +113,14 @@ export function RoomRoutingSpine({
           </span>
         )}
         <span className="room-queue__spacer" />
-        <span className="room-queue__note" id="room-next-prediction">
-          预测 · 实际由默认回复策略或路由模型决定
+        {/* 复核 P3-1：这是预测，不是已决定的下一位——如实标注。宽屏只留「预测」标记，完整说明在 title 与窄屏文本里。 */}
+        <span
+          className="room-queue__note"
+          id="room-next-prediction"
+          title="预测 · 实际由默认回复策略或路由模型决定"
+        >
+          预测
+          <span className="room-queue__note-detail"> · 实际由默认回复策略或路由模型决定</span>
         </span>
         <Button size="sm" variant="ghost" id="room-pick-open" onClick={onTogglePick}>
           <UserCheck size={14} strokeWidth={1.5} />

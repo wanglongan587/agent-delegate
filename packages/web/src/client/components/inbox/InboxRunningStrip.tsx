@@ -1,4 +1,4 @@
-import { Activity, ChevronDown, ExternalLink, MessageSquare, Square } from 'lucide-react';
+import { Activity, ChevronDown, ExternalLink, MessageCircle, Square } from 'lucide-react';
 import type { ReactElement } from 'react';
 import type { RunningRow } from '../../lib/inbox-model.js';
 import { PresenceMark } from '../ui/PresenceMark.js';
@@ -62,7 +62,12 @@ export function InboxRunningStrip({
           {rows.map((row: RunningRow) => {
             const isSteering = steeringRowId === row.id;
             return (
-              <div key={row.id} className="desk-active-row" data-running-id={row.id}>
+              <div
+                key={row.id}
+                className="desk-active-row"
+                data-running-id={row.id}
+                data-awaiting={row.awaitingPermission === true ? 'true' : undefined}
+              >
                 <span className="desk-mono-badge">
                   {monogramFor(row.agentLabel, monogramByName)}
                 </span>
@@ -91,7 +96,7 @@ export function InboxRunningStrip({
                       className="btn btn--ghost btn--sm desk-interrupt"
                       onClick={() => onToggleSteerRow(row.id)}
                     >
-                      <MessageSquare size={13} strokeWidth={1.6} aria-hidden="true" />
+                      <MessageCircle size={14} strokeWidth={1.6} aria-hidden="true" />
                       <span>插话</span>
                     </button>
                     <button
@@ -107,7 +112,7 @@ export function InboxRunningStrip({
                         })
                       }
                     >
-                      <Square size={13} strokeWidth={1.7} />
+                      <Square size={13} strokeWidth={1.7} fill="currentColor" aria-hidden="true" />
                     </button>
                   </>
                 ) : null}

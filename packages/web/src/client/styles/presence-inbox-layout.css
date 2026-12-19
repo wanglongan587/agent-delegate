@@ -4,7 +4,11 @@
    empty state, and layout container breakpoints.
    ========================================================================== */
 
+/* 局部颜色：镜像已确认的原型取值（prototype presence.css:65-69），不进入全局 token 体系。 */
 .inbox-desk-shell {
+  --desk-attend-border: #e8a145;
+  --desk-attend-halo: #e8a14514;
+
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -74,11 +78,11 @@
 .desk-scroll {
   flex: 1;
   min-height: 0;
-  padding: clamp(24px, 3.8vh, 44px) clamp(20px, 3.2vw, 56px) 72px;
+  padding: clamp(24px, 4vh, 48px) clamp(22px, 3.2vw, 62px) 90px;
 }
 
 .desk {
-  max-width: 1180px;
+  max-width: 1190px;
   margin: 0 auto;
   container-type: inline-size;
   container-name: desk;
@@ -102,18 +106,18 @@
 .desk-bar {
   display: flex;
   align-items: center;
-  gap: 24px;
-  margin-bottom: 22px;
+  gap: 28px;
+  margin-bottom: 24px;
   flex-wrap: wrap;
 }
 
 .desk-bar h1 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 26px;
-  font-weight: 680;
+  font-size: 27px;
+  font-weight: 650;
   letter-spacing: -0.03em;
-  line-height: 1.3;
+  line-height: 1.4;
   color: var(--text-primary);
 }
 
@@ -167,8 +171,8 @@
 /* Split Queue + Decision Detail */
 .desk-split {
   display: grid;
-  grid-template-columns: minmax(290px, 34%) minmax(0, 1fr);
-  gap: clamp(18px, 2cqw, 28px);
+  grid-template-columns: minmax(295px, 33%) minmax(0, 1fr);
+  gap: clamp(18px, 2cqw, 30px);
   align-items: start;
 }
 
@@ -190,8 +194,8 @@
   align-items: center;
   gap: 13px;
   padding: 14px 16px;
-  min-height: 78px;
-  border-radius: var(--r-md);
+  min-height: 80px;
+  border-radius: var(--r-lg);
   background: var(--bg-surface);
   border: 1px solid var(--border-hairline);
   box-shadow: var(--v6-paper-shadow);
@@ -207,19 +211,20 @@
 }
 
 .desk-ticket.is-selected {
-  border-color: var(--border-subtle-emphasis);
+  border-color: color-mix(in srgb, var(--text-muted) 60%, var(--bg-surface));
   background: var(--bg-sidebar);
 }
 
 .desk-ticket.inbox-card--attend {
-  border-color: color-mix(in oklab, var(--sig-attend) 65%, var(--bg-surface));
-  background: color-mix(in oklab, var(--sig-attend-soft) 55%, var(--bg-surface));
+  border-color: color-mix(in srgb, var(--desk-attend-border) 82%, var(--bg-surface));
+  background: color-mix(in srgb, var(--sig-attend-soft) 45%, var(--bg-surface));
+  box-shadow: 0 0 0 2px var(--desk-attend-halo);
 }
 
 .desk-ticket-symbol {
   width: 36px;
   height: 36px;
-  border-radius: var(--r-sm);
+  border-radius: var(--r-md);
   background: var(--bg-sidebar);
   color: var(--text-secondary);
   display: grid;
@@ -269,12 +274,12 @@
 
 /* Clear / Empty state */
 .desk-clear {
-  padding: 48px 24px;
+  padding: 50px 20px;
   text-align: center;
   display: grid;
   justify-items: center;
-  gap: 14px;
-  border-radius: var(--r-lg);
+  gap: 22px;
+  border-radius: var(--r-2xl);
   background: var(--bg-surface);
   border: 1px solid var(--border-hairline);
   box-shadow: var(--v6-paper-shadow);
@@ -363,17 +368,25 @@
 @media (max-width: 767px) {
   .desk-head {
     padding: 8px 12px;
-    min-height: 54px;
+    min-height: 56px;
     flex-wrap: wrap;
   }
   .desk-repo {
     display: none;
   }
   .desk-scroll {
-    padding: 16px 12px 64px;
+    padding: 18px 12px 85px;
   }
   .desk-head-actions .btn {
     height: 36px;
     padding: 0 10px;
+  }
+  .desk-active-row {
+    gap: 8px;
+  }
+  .desk-interrupt,
+  .desk-halt {
+    min-height: 44px;
+    min-width: 44px;
   }
 }

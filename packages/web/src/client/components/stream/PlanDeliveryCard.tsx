@@ -7,7 +7,6 @@ import {
   computeReviewTotals,
   countVerifyFailures,
   resolveFullMergeGate,
-  verifySummaryLabel,
 } from '../../lib/merge-gate.js';
 import { useReviewStore } from '../../stores/review-store.js';
 
@@ -222,8 +221,18 @@ export function PlanDeliveryCard({
     }
   }
 
-  // 与收件箱交付卡同源（merge-gate.verifySummaryLabel）：没跑过验证就不写「验证通过」。
-  const verifyLabel = verifySummaryLabel(subtasks, runs);
+  // 证据行只写结果，不重复「验证」二字（完整句式见 merge-gate.verifySummaryLabel，收件箱卡在用）。
+  const verifyRan = subtasks.some((st) =>
+    runs.some((r) => r.subtaskId === st.id && r.verifyExitCode !== null),
+  );
+  const verifyValue =
+    verifyFailedCount > 0
+      ? `${verifyFailedCount} 个子任务失败`
+      : subtasks.length === 0
+        ? '无命令'
+        : verifyRan
+          ? '通过'
+          : '未运行';
 
   return (
     <section
@@ -264,7 +273,7 @@ export function PlanDeliveryCard({
           <b>改动</b> {diff !== null ? `+${totals.add} −${totals.del}` : '读取中…'}
         </span>
         <span className="delivery-evidence-item"><b>子任务</b> {doneCount}/{subtasks.length} 完成</span>
-        <span className="delivery-evidence-item"><b>验证</b> {verifyLabel}</span>
+        <span className="delivery-evidence-item"><b>验证</b> {verifyValue}</span>
       </div>
 
       {subtasks.length > 0 ? (
@@ -404,7 +413,7 @@ export function PlanDeliveryCard({
           title={gate.canMerge ? undefined : gate.reason ?? undefined}
           onClick={openMergeDialog}
         >
-          合入 main…
+          合入到 main
         </button>
         <span className="gate-why">{gate.canMerge ? '' : `不能合入：${gate.reason}`}</span>
       </div>
