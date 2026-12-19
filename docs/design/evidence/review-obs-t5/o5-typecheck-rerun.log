@@ -1,4 +1,0 @@
-# command=node scripts/run-pnpm-command.mjs --filter @agent-delegate/web run typecheck
-# exitCode=0
-# note=independent review rerun; raw output had no embedded timestamp
-$ tsc -b tsconfig.json && tsc -b tsconfig.client.json && tsc -b tsconfig.test.json

@@ -2,17 +2,17 @@
 // 对应 07-FINAL-DESIGN §4 S3/S4、§5.3/§5.4、§6、§7（hunk 决定 / 冲突前置检测）、
 // §8.2 #6/#7/#9/#12/#13、§8.4 A3/A7/A13/A17、§11.1 #1/#2/#3/#4/#6/#7/#8/#17/#19/#20/#21。
 // 断言查用户真正看到的 DOM/几何与真实网络请求，不查数据源。
-// 截图输出目录可用 AD_SHOT_DIR 指定（默认 evidence/m1-after）；冻结目录只增不改。
+// 截图输出目录可用 AD_SHOT_DIR 指定（默认写入系统临时目录，避免污染仓库）。
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { startWave2Daemon } from './harness/wave2-client.mjs';
 import { launchChromium } from './harness/browser.mjs';
 
-const REPO_ROOT = path.resolve(import.meta.dirname, '../..');
 const OUT = process.env.AD_SHOT_DIR
   ? path.resolve(process.env.AD_SHOT_DIR)
-  : path.join(REPO_ROOT, 'docs/design/2026-experience-redesign/evidence/m1-after');
+  : path.join(os.tmpdir(), 'agent-delegate-e2e-wave2', 'm1-after');
 fs.mkdirSync(OUT, { recursive: true });
 
 const results = [];

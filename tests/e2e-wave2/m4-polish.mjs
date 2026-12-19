@@ -2,17 +2,17 @@
 // 对应 07-FINAL-DESIGN §3.2 动效 / §4 S2 系统日志 / §5.1 输入框三态 / §5.7 键盘 /
 // §8.2 #10 #11 #17 #18 #19 #20 / §11.1 #19 #21 / §11.2 #16，以及 M4 完成定义。
 // 断言查用户真正看到的 DOM / 几何 / 剪贴板 / 计算样式，不查数据源。
-// 截图输出目录可用 AD_SHOT_DIR 指定（默认 evidence/m4-after）；冻结目录只增不改。
+// 截图输出目录可用 AD_SHOT_DIR 指定（默认写入系统临时目录，避免污染仓库）。
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { startWave2Daemon } from './harness/wave2-client.mjs';
 import { launchChromium } from './harness/browser.mjs';
 
-const REPO_ROOT = path.resolve(import.meta.dirname, '../..');
 const OUT = process.env.AD_SHOT_DIR
   ? path.resolve(process.env.AD_SHOT_DIR)
-  : path.join(REPO_ROOT, 'docs/design/2026-experience-redesign/evidence/m4-after');
+  : path.join(os.tmpdir(), 'agent-delegate-e2e-wave2', 'm4-after');
 fs.mkdirSync(OUT, { recursive: true });
 
 const results = [];

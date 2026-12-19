@@ -1,19 +1,18 @@
-# Agent Delegate v4 规格入口与 v2/v0.1 历史架构归档
+# Agent Delegate 架构入口与 v0.1 / v2 历史规格归档
 
-> **[Historical Archive — v0.1 / v2]** Superseded for v4 Desktop Workbench by [ADR 0007](./docs/adr/0007-v4-windows-desktop-unified-workbench.md) and [V4-MASTER-PLAN.md](./docs/design/V4-MASTER-PLAN.md).
+> **[Historical Archive — v0.1 / v2]** 桌面工作台架构演进见 [ADR 0007](./docs/adr/0007-v4-windows-desktop-unified-workbench.md)，前端视觉与交互标准见 [Presence v6 设计系统](./docs/design/2026-experience-redesign/V6-DESIGN-SYSTEM.md)。
 >
 > 相关领域术语见 [GLOSSARY.md](./GLOSSARY.md)，关键架构决策记录见 [docs/adr/](./docs/adr/)。
 
-## v4 Architecture & Authoritative References
+## Authoritative References
 
 - **Architecture Decision Redlines**: [docs/adr/0007-v4-windows-desktop-unified-workbench.md](./docs/adr/0007-v4-windows-desktop-unified-workbench.md) (alongside read-only historical `docs/adr/0001-*.md`–`0006-*.md`)
-- **Final Product & Technical Architecture**: [docs/design/V4-MASTER-PLAN.md](./docs/design/V4-MASTER-PLAN.md)
-- **Phased Implementation Blueprint (M0 → M5)**: [docs/design/V4-ROADMAP.md](./docs/design/V4-ROADMAP.md)
-- **Visual & Interaction Standard**: [docs/design/2026-experience-redesign/V6-DESIGN-SYSTEM.md](./docs/design/2026-experience-redesign/V6-DESIGN-SYSTEM.md)（当前主原型 v6：`docs/design/2026-experience-redesign/prototype/`）
+- **Visual & Interaction Standard (Presence v6)**: [docs/design/2026-experience-redesign/V6-DESIGN-SYSTEM.md](./docs/design/2026-experience-redesign/V6-DESIGN-SYSTEM.md) · [V6-FEATURE-MAPPING.md](./docs/design/2026-experience-redesign/V6-FEATURE-MAPPING.md)（当前主原型 v6：`docs/design/2026-experience-redesign/prototype/`）
+- **Mobile Minimal Surface Security Review**: [docs/design/2026-experience-redesign/M5-MOBILE-SECURITY-REVIEW.md](./docs/design/2026-experience-redesign/M5-MOBILE-SECURITY-REVIEW.md)
 
 ---
 
-> **[Historical Archive — v0.1 / v2]** 以下章节为 v0.1/v2 早期产品蓝图与系统架构归档，保留以供向后兼容契约溯源（`/api/*`、`/ws`、`11` 条薄 CLI 与 Wave 1/2 兼容基线）；v4 桌面端、运行态叠加（`SessionOverlay`）、双模态委派路由、15 槽位 Worktree GC、四作用域 Diff、6 类外部会话只读索引、资产同步中心与 Delegate MCP Hub 均以上述 v4 权威文档为准。
+> **[Historical Archive — v0.1 / v2]** 以下章节为 v0.1/v2 早期产品蓝图与系统架构归档，保留以供向后兼容契约溯源（`/api/*`、`/ws`、`11` 条薄 CLI 与 Wave 1/2 兼容基线）；桌面端（Tauri 2）、运行态叠加（`SessionOverlay`）、双模态委派路由、15 槽位 Worktree GC、四作用域 Diff、6 类外部会话只读索引、资产同步中心、Delegate MCP Hub 与 Presence v6 交互体验均以上述权威文档与当前实现为准。
 
 ---
 

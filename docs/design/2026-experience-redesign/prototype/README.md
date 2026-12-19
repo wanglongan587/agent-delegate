@@ -22,5 +22,5 @@
 
 - index.html 加载 data.js、inbox.js、app.js 和两份样式表。inbox.js 管理收件箱布局、决策详情与演示操作，presence.css 负责新版视觉和响应式布局。
 - 用 Node.js 执行同目录的 `node export.mjs` 可生成两个独立 HTML 文件。dist/Agent-Delegate.html 从收件箱开始，dist/Agent-Output.html 从输出示例开始。
-- [新版示例截图](../evidence/prototype-v6/) 和 [三种备选布局](../evidence/prototype-v5/) 分开存放。旧截图脚本的选择器和断言针对旧版页面。
+- 历史过程截图与旧版截图脚本已从仓库清理，如需查看历史快照请检索 Git 历史。
 - 本版用于比较交互方案。处理历史只记录当前演示中每个事项的最后一次决定。重跑测试和部分设置仍是演示占位。合入、冲突处理和拒绝改动的行为不代表真实后端能力。

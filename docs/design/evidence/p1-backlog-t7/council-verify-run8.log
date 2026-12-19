@@ -1,7 +1,0 @@
-[council:verify] verify-green (calls 0)
-[council:verify] verify-review-spec (calls 1)
-[council:verify] verify-review-risk (calls 2)
-[council:verify] verify-mutations (calls 3)
-[council:verify] verify-mutations (calls 4)
-{"error":"Edit exceeded ownership or duplicated path: packages/daemon/src/services/builtin-presets.ts"}
-[council:verify] verify-review-spec (calls 5)

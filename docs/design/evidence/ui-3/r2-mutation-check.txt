@@ -1,4 +1,0 @@
-current CSS: dark-1024 = 232px | light-1024 = 232px | dark-1320 = 260px
-mutated CSS (C-01 structure): dark-1024 = 260px | light-1024 = 232px
-static guard would flag mutation: true
-MUTATION CHECK PASSED: test discriminates C-01 (green now, red on mutation)

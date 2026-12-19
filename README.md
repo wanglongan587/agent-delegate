@@ -95,13 +95,16 @@ For each ready adapter, the suite validates 5 end-to-end loops:
 
 ```text
 agent-delegate/
-├── SPEC.md                     # Product & v0.1 architecture specification
+├── SPEC.md                     # Architecture index & v0.1/v2 compatibility baseline
 ├── GLOSSARY.md                 # Ubiquitous domain language (17 core concepts)
 ├── docs/
-│   ├── adr/                    # Architecture Decision Records (0001..0006)
-│   └── design/                 # Archived blueprint, closeout logs & gap audit
+│   ├── adr/                    # Architecture Decision Records (0001..0007)
+│   └── design/
+│       └── 2026-experience-redesign/  # Presence v6 design system, feature mapping & prototype
 ├── scripts/
-│   └── real-cli-smoke.mjs      # Standalone real-CLI end-to-end verification suite
+│   ├── real-cli-smoke.mjs      # Standalone real-CLI end-to-end verification suite
+│   ├── run-tests.mjs           # Compiled Node test runner
+│   └── verify-execution-resilience.mjs # Execution resilience gate runner
 ├── pnpm-workspace.yaml         # Workspace packages & zero-build security policy
 ├── tsconfig.base.json          # Shared TypeScript (~5.9.3, ES2023, NodeNext) config
 ├── tests/
@@ -110,7 +113,8 @@ agent-delegate/
 └── packages/
     ├── shared/                 # @agent-delegate/shared isomorphic Zod contracts
     ├── daemon/                 # @agent-delegate/daemon local daemon & CLI drivers
-    └── web/                    # @agent-delegate/web browser workspace (esbuild-wasm SPA)
+    ├── web/                    # @agent-delegate/web browser workspace (esbuild-wasm SPA)
+    └── desktop/                # @agent-delegate/desktop Tauri 2 native desktop shell
 ```
 
 ## CLI Usage (`agent-delegate`)

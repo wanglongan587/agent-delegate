@@ -187,21 +187,20 @@ describe('M5 ④ 房间调性 · 提示词分支可区分性（07 §4 S5 判据�
 });
 
 /**
- * 07 §4 S5 / §7 的**硬门禁**：同一输入 × 三种调性 × 各 5 次，对抗模式「同意」率 < 30%。
- * 真实模型调用不能进 CI，所以测量产物冻结在
- * docs/design/2026-experience-redesign/evidence/m5-room-mode-distinguishability/，
- * 由 evidence/scripts/m5-room-mode-{prompts,measure}.mjs 可重放；这里把它变成**会失败的断言**——
- * 测量缺失或不过关时本测试变红，「不上屏」的结论就不会被静默覆盖。
+ * 房间调性可区分性硬门禁：同一输入 × 三种调性 × 各 5 次，对抗模式「同意」率 < 30%。
+ * 真实模型调用不能进 CI，所以测量产物冻结在同目录夹具
+ * packages/daemon/src/group/__fixtures__/m5-room-mode-distinguishability.results.json；
+ * 这里把它变成**会失败的断言**——测量缺失或不过关时本测试变红，「不上屏」的结论就不会被静默覆盖。
  */
 describe('M5 ④ 房间调性 · 可区分性硬门禁（07 §4 S5）', () => {
   it('冻结测量：对抗模式「同意」率 < 30%，且三种调性可区分', () => {
     const evidenceFile = path.resolve(
       import.meta.dirname,
-      '../../../../docs/design/2026-experience-redesign/evidence/m5-room-mode-distinguishability/results.json',
+      '../../src/group/__fixtures__/m5-room-mode-distinguishability.results.json',
     );
     assert.ok(
       fs.existsSync(evidenceFile),
-      `缺少可区分性测量产物（${evidenceFile}）：先跑 evidence/scripts/m5-room-mode-prompts.mjs + m5-room-mode-measure.mjs`,
+      `缺少可区分性测量产物（${evidenceFile}）`,
     );
     const measured = JSON.parse(fs.readFileSync(evidenceFile, 'utf8')) as {
       results: Record<string, { agreementRate: number; total: number }>;

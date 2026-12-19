@@ -1,6 +1,0 @@
-fd83627572840531995eedfea47eabcf971ec1653c0ba80c42b493680b3a2fb5 *docs/design/evidence/ui-obs-t6/r2-quota-blocked/f11-claude-code-01-stop-queue-confirm.png
-ab97e2963278907fc9d2942731e9e1fe667aa7f966eb3ccd6088f08c1f77e23a *docs/design/evidence/ui-obs-t6/r2-quota-blocked/f11-claude-code-02-after-steer.png
-694c5ea91c1631ff494c8684775bdf2ef6b2af45940fb657b258d351ee2e0cf4 *docs/design/evidence/ui-obs-t6/r2-quota-blocked/f11-claude-code-03-real-permission-card.png
-60d4d84b7a0320da22b300b470d5ed4a040987da2b4c2c7682eae9ded4a23eea *docs/design/evidence/ui-obs-t6/r2-quota-blocked/f11-ui-real-engines-result.json
-050102227c139926198576fe6a017c42b33469649f34ee306fafc1b407685b94 *docs/design/evidence/ui-obs-t6/r2-quota-blocked/o4-f11-ui-real-engines.log
-90ac80c14d8aa099238867227058d9b092cef596356ce71efc9ead087aefb18e *docs/design/evidence/ui-obs-t6/r2-quota-blocked/probe-f11-ui-real-engines.mjs
