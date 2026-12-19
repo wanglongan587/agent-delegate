@@ -2,17 +2,17 @@
 // 对应 07-FINAL-DESIGN §6 失败态（计划期拦）/ §7 最小契约（plan 事件带 mainAhead、conflictFiles）
 // / §11.1 #6（同一交付在各处显示同一组数字）/ §4 S5（调性、导演本轮不上屏）/ P5（内部文本不上屏）。
 // 断言查用户真正看到的 DOM 与真实网络请求，不查数据源。
-// 截图输出目录可用 AD_SHOT_DIR 指定（默认 evidence/m5-after）；冻结目录只增不改。
+// 截图输出目录可用 AD_SHOT_DIR 指定（默认写入系统临时目录，避免污染仓库）。
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { startWave2Daemon } from './harness/wave2-client.mjs';
 import { launchChromium } from './harness/browser.mjs';
 
-const REPO_ROOT = path.resolve(import.meta.dirname, '../..');
 const OUT = process.env.AD_SHOT_DIR
   ? path.resolve(process.env.AD_SHOT_DIR)
-  : path.join(REPO_ROOT, 'docs/design/2026-experience-redesign/evidence/m5-after');
+  : path.join(os.tmpdir(), 'agent-delegate-e2e-wave2', 'm5-after');
 fs.mkdirSync(OUT, { recursive: true });
 
 const results = [];

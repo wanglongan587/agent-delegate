@@ -1,17 +1,17 @@
 // M0 止血验收 E2E（红→绿→变异 的载体）
 // 对应 07-FINAL-DESIGN §7（计划作用域 diff 仅前端接入 / P0）、§8.2 #8/#14、§10 M0、§11.1 #11/#21、P5。
 // 断言查用户真正看到的 DOM/几何与真实网络请求，不查数据源。
-// 截图输出目录可用 AD_SHOT_DIR 指定（默认 evidence/m0-after）；冻结目录只增不改。
+// 截图输出目录可用 AD_SHOT_DIR 指定（默认写入系统临时目录，避免污染仓库）。
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { startWave2Daemon } from './harness/wave2-client.mjs';
 import { launchChromium } from './harness/browser.mjs';
 
-const REPO_ROOT = path.resolve(import.meta.dirname, '../..');
 const OUT = process.env.AD_SHOT_DIR
   ? path.resolve(process.env.AD_SHOT_DIR)
-  : path.join(REPO_ROOT, 'docs/design/2026-experience-redesign/evidence/m0-after');
+  : path.join(os.tmpdir(), 'agent-delegate-e2e-wave2', 'm0-after');
 fs.mkdirSync(OUT, { recursive: true });
 
 const results = [];
