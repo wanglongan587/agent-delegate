@@ -2095,6 +2095,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                   }
                   useWorkbenchStore.getState().setChannelOpen(activeChannel.id, false);
                   setDiffPaneCollapsed(true);
+                  useAppStore.getState().setSplitActivePane('stream');
                 }
               }}
             >

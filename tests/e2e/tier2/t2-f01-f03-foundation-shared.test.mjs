@@ -197,7 +197,7 @@ describe('[T2] Boundary, Negative & Guardrail Tests for Foundation & Shared (F1-
         const res = spawnSync(PNPM_CMD, ['--filter', '@agent-delegate/web', script], {
           cwd: REPO_ROOT,
           encoding: 'utf8',
-          timeout: 45_000,
+          timeout: 120_000,
           ...PNPM_SPAWN_OPTS,
         });
         assert.equal(

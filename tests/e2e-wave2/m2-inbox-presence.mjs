@@ -281,7 +281,7 @@ async function main() {
       await apiJson('POST', '/api/roster-agents', { displayName: 'Codex 执行者', adapterId: 'codex' })
     ).agent;
     const piWorker = (
-      await apiJson('POST', '/api/roster-agents', { displayName: 'Pi 执行者', adapterId: 'pi' })
+      await apiJson('POST', '/api/roster-agents', { displayName: 'Pi 执行者', adapterId: 'pi', canDelegate: false })
     ).agent;
 
     // ── 计划 P1：待你批准（演示数据一致性：待批准计划没有执行动作与权限请求） ────────

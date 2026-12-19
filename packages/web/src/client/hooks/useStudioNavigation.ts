@@ -392,6 +392,7 @@ export function useStudioNavigation(): UseStudioNavigationResult {
         if (!prevNarrow && nextNarrow) {
           savedDesktopCollapsedRef.current = useAppStore.getState().diffPaneCollapsed;
           setDiffPaneCollapsed(true);
+          setSplitActivePane('stream');
         } else if (prevNarrow && !nextNarrow) {
           const chId = useChatStore.getState().selectedChannelId;
           const savedForChannel =

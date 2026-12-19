@@ -431,7 +431,13 @@ describe('EventEnvelope, WsClientFrame & WsServerFrame cursor bus contracts', ()
       nested: Object.freeze([1, 'two', Object.freeze({ ok: true })]),
     });
 
-    // Deeply nested acyclic chain (2000 levels) must not stack-overflow
+    // Deeply nested acyclic chain (250 levels) must serialize cleanly even on Windows 1MB stacks
+    let nestedChain: Record<string, unknown> = { leaf: 'ok' };
+    for (let i = 0; i < 250; i += 1) {
+      nestedChain = { next: nestedChain };
+    }
+
+    // Extra-deep acyclic chain (2000 levels) must not stack-overflow iterative validation
     let deepChain: Record<string, unknown> = { leaf: 'ok' };
     for (let i = 0; i < 2000; i += 1) {
       deepChain = { next: deepChain };
@@ -451,7 +457,7 @@ describe('EventEnvelope, WsClientFrame & WsServerFrame cursor bus contracts', ()
       ['shared non-circular DAG', diamondDag],
       ['null-prototype object', nullProtoObj],
       ['recursively frozen object', frozenObj],
-      ['deeply nested 2000-level object', deepChain],
+      ['deeply nested 250-level object', nestedChain],
     ];
 
     for (const [label, payload] of validPayloads) {
@@ -465,6 +471,17 @@ describe('EventEnvelope, WsClientFrame & WsServerFrame cursor bus contracts', ()
       // Every accepted envelope MUST serialize cleanly via JSON.stringify
       assert.doesNotThrow(() => JSON.stringify(parsed.success ? parsed.data : null));
     }
+
+    assert.equal(
+      isJsonSerializableValue(deepChain),
+      true,
+      'Expected iterative isJsonSerializableValue to accept 2000-level object without stack overflow',
+    );
+    assert.equal(
+      EventEnvelopeSchema.safeParse({ ...baseEnv, payload: deepChain }).success,
+      true,
+      'Expected EventEnvelopeSchema to accept 2000-level object without stack overflow',
+    );
   });
 
   it('validates all WsClientFrame and WsServerFrame variants including cursor bounds and truncation invariants', () => {

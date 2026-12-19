@@ -47,6 +47,7 @@ describe('Wave 2 M5: Planner MCP, Dirty Snapshot 409/Approve, Parallel Subtasks,
         await d.api('POST', '/api/roster-agents', {
           displayName: 'Pi Worker',
           adapterId: 'pi',
+          canDelegate: false,
         })
       ).json.agent;
 
@@ -265,6 +266,7 @@ describe('Wave 2 M5: Planner MCP, Dirty Snapshot 409/Approve, Parallel Subtasks,
         await d.api('POST', '/api/roster-agents', {
           displayName: 'Neg Pi',
           adapterId: 'pi',
+          canDelegate: false,
         })
       ).json.agent;
       const agCodex = (

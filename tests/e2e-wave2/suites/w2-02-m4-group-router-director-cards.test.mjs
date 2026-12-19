@@ -40,6 +40,7 @@ describe('Wave 2 M4: OpenMaus Group Chat (L0 @mention/@所有人, member/auto mo
         displayName: 'Critic',
         specialtySummary: 'Code inspection and edge-case review',
         adapterId: 'pi',
+        canDelegate: false,
       });
       assert.equal(criticRes.status, 201);
       const critic = criticRes.json.agent;

@@ -60,6 +60,7 @@ describe('Wave 2 M5 Expansion: Mid-Flight update_plan_dag, User Steering, merge_
         await d.api('POST', '/api/roster-agents', {
           displayName: 'Worker Pi',
           adapterId: 'pi',
+          canDelegate: false,
         })
       ).json.agent;
 
@@ -274,6 +275,7 @@ describe('Wave 2 M5 Expansion: Mid-Flight update_plan_dag, User Steering, merge_
         await d.api('POST', '/api/roster-agents', {
           displayName: 'Pi Reassigned',
           adapterId: 'pi',
+          canDelegate: false,
         })
       ).json.agent;
 
@@ -434,6 +436,7 @@ describe('Wave 2 M5 Expansion: Mid-Flight update_plan_dag, User Steering, merge_
         await d.api('POST', '/api/roster-agents', {
           displayName: 'Pi Other',
           adapterId: 'pi',
+          canDelegate: false,
         })
       ).json.agent;
       const agCodex = (

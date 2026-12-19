@@ -4,6 +4,11 @@ import { closeSync, fstatSync, openSync, readSync, statSync } from 'node:fs';
 import { type RawLogPointer } from '@agent-delegate/shared';
 import type { ExtractedToolTargets } from '../core/tool-categorizer.js';
 import type { StdoutLineFrame } from '../../supervisor/byte-offset-streamer.js';
+import {
+  listProcDescendants,
+  readCurrentProcessPgid,
+  readProcStat,
+} from '../../supervisor/proc-identity.js';
 import { stopWin32ProcessTree } from '../../supervisor/process-supervisor.js';
 import { resolveSpawnTarget } from '../../supervisor/win32-spawn.js';
 
@@ -391,6 +396,49 @@ export async function runProbeCommand(opts: RunProbeCommandOptions): Promise<Run
           if (process.platform === 'win32') {
             await stopWin32ProcessTree(pid, 0, childClosedPromise);
           } else {
+            const currentPgid = readCurrentProcessPgid();
+            const trackedDescendants = new Map<
+              number,
+              { readonly startTicks: string; readonly pgrp: number }
+            >();
+            if (process.platform === 'linux' && pid > 1) {
+              for (const descPid of listProcDescendants(pid)) {
+                if (descPid <= 1 || descPid === process.pid || trackedDescendants.has(descPid)) {
+                  continue;
+                }
+                const stat = readProcStat(descPid);
+                if (
+                  stat !== null &&
+                  stat.state !== 'Z' &&
+                  stat.state !== 'X' &&
+                  stat.state !== 'x'
+                ) {
+                  trackedDescendants.set(descPid, { startTicks: stat.startTicks, pgrp: stat.pgrp });
+                }
+              }
+            }
+
+            // Kill detached descendants first (snapshot taken before leader exits and reparents them).
+            for (const [descPid, entry] of trackedDescendants) {
+              if (
+                entry.pgrp === descPid &&
+                entry.pgrp > 1 &&
+                entry.pgrp !== currentPgid &&
+                entry.pgrp !== pid
+              ) {
+                try {
+                  process.kill(-entry.pgrp, 'SIGKILL');
+                } catch {
+                  // Ignore ESRCH / EPERM.
+                }
+              }
+              try {
+                process.kill(descPid, 'SIGKILL');
+              } catch {
+                // Ignore ESRCH / EPERM.
+              }
+            }
+
             let pgidKilled = false;
             try {
               process.kill(-pid, 'SIGKILL');
@@ -405,18 +453,44 @@ export async function runProbeCommand(opts: RunProbeCommandOptions): Promise<Run
                 // Process already exited.
               }
             }
+
+            const posixDeadline = Date.now() + 500;
             let posixTimer: ReturnType<typeof setTimeout> | undefined;
             try {
               await Promise.race([
                 childClosedPromise,
                 new Promise<void>((res) => {
-                  posixTimer = setTimeout(res, 500);
+                  posixTimer = setTimeout(res, Math.max(0, posixDeadline - Date.now()));
                   posixTimer.unref?.();
                 }),
               ]);
             } finally {
               if (posixTimer !== undefined) {
                 clearTimeout(posixTimer);
+              }
+            }
+
+            if (process.platform === 'linux' && trackedDescendants.size > 0) {
+              while (trackedDescendants.size > 0 && Date.now() < posixDeadline) {
+                for (const [descPid, entry] of trackedDescendants) {
+                  const stat = readProcStat(descPid);
+                  if (
+                    stat === null ||
+                    stat.startTicks !== entry.startTicks ||
+                    stat.state === 'Z' ||
+                    stat.state === 'X' ||
+                    stat.state === 'x'
+                  ) {
+                    trackedDescendants.delete(descPid);
+                  }
+                }
+                if (trackedDescendants.size === 0) {
+                  break;
+                }
+                await new Promise<void>((res) => {
+                  const t = setTimeout(res, Math.min(Math.max(1, posixDeadline - Date.now()), 10));
+                  t.unref?.();
+                });
               }
             }
           }

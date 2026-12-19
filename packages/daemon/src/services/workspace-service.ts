@@ -98,8 +98,15 @@ function isSameOrContained(parentDir: string, candidatePath: string): boolean {
 
 function formatRedactedPathLabel(targetPath: string): string {
   const trimmed = targetPath.trim().replace(/[\\/]+$/, '');
-  const base = path.basename(trimmed);
-  return base.length > 0 ? base : '<redacted>';
+  if (trimmed.length === 0) {
+    return '<redacted>';
+  }
+  const segments = trimmed.split(/[\\/]+/).filter((segment) => segment.length > 0);
+  const base = segments.length > 0 ? segments[segments.length - 1]! : '';
+  if (base.length === 0 || /^[A-Za-z]:$/.test(base)) {
+    return '<redacted>';
+  }
+  return base;
 }
 
 function createRedactedRepoPathError(

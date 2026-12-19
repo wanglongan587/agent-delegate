@@ -560,6 +560,7 @@ export function createWorkbenchStore() {
           },
         }));
         appState.setDiffPaneCollapsed(true);
+        appState.setSplitActivePane('stream');
       } else {
         set((state) => {
           const prev = state.channels[channelId] ?? EMPTY_CHANNEL_WORKBENCH;

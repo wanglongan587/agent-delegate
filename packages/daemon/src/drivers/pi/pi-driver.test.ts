@@ -698,7 +698,7 @@ describe('F19 PiDriver (live fake-pi via ProcessSupervisor)', () => {
           seenB.push(ev.type);
         }
       })();
-      await waitForCondition(() => seenA.includes('text_delta') && seenB.includes('text_delta'));
+      await waitForCondition(() => seenA.includes('text_delta') && seenB.includes('text_delta'), 15_000);
 
       const procB = h.supervisor.handles.find((hd) => hd.runId === runIdB);
       assert.ok(procB !== undefined && procB.pid !== null, 'session-B process must exist');

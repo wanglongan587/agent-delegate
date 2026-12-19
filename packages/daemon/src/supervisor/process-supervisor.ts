@@ -264,22 +264,80 @@ async function stopProcessGroupTree(
   const hasLiveGroupMembers = (): boolean =>
     canUsePgid && hasLiveProcessGroupMembers(pgid!);
 
-  const sendSignal = (sig: NodeJS.Signals): void => {
-    if (canUsePgid) {
-      safeKill(-pgid!, sig);
-    } else if (pid > 1) {
-      safeKill(pid, sig);
+  const trackedDescendants = new Map<number, { readonly startTicks: string; readonly pgrp: number }>();
+
+  const captureLinuxDescendants = (): void => {
+    if (process.platform !== 'linux' || pid <= 1) {
+      return;
     }
-    if (process.platform === 'linux' && pid > 1 && !childExited) {
-      for (const descPid of listProcDescendants(pid)) {
-        if (descPid > 1 && descPid !== process.pid) {
-          safeKill(descPid, sig);
-        }
+    for (const descPid of listProcDescendants(pid)) {
+      if (descPid <= 1 || descPid === process.pid || trackedDescendants.has(descPid)) {
+        continue;
+      }
+      const stat = readProcStat(descPid);
+      if (stat !== null && stat.state !== 'Z' && stat.state !== 'X' && stat.state !== 'x') {
+        trackedDescendants.set(descPid, { startTicks: stat.startTicks, pgrp: stat.pgrp });
       }
     }
   };
 
-  sendSignal('SIGTERM');
+  const isTrackedDescendantAlive = (
+    descPid: number,
+    entry: { readonly startTicks: string; readonly pgrp: number },
+  ): boolean => {
+    const stat = readProcStat(descPid);
+    return (
+      stat !== null &&
+      stat.startTicks === entry.startTicks &&
+      stat.state !== 'Z' &&
+      stat.state !== 'X' &&
+      stat.state !== 'x'
+    );
+  };
+
+  const hasLiveTrackedDescendants = (): boolean => {
+    if (process.platform !== 'linux' || trackedDescendants.size === 0) {
+      return false;
+    }
+    for (const [descPid, entry] of trackedDescendants) {
+      if (isTrackedDescendantAlive(descPid, entry)) {
+        return true;
+      }
+      trackedDescendants.delete(descPid);
+    }
+    return false;
+  };
+
+  const signalTrackedDescendants = (sig: NodeJS.Signals): void => {
+    if (process.platform !== 'linux' || trackedDescendants.size === 0) {
+      return;
+    }
+    for (const [descPid, entry] of trackedDescendants) {
+      if (!isTrackedDescendantAlive(descPid, entry)) {
+        trackedDescendants.delete(descPid);
+        continue;
+      }
+      if (
+        entry.pgrp === descPid &&
+        entry.pgrp > 1 &&
+        entry.pgrp !== currentPgid &&
+        entry.pgrp !== pgid
+      ) {
+        safeKill(-entry.pgrp, sig);
+      }
+      safeKill(descPid, sig);
+    }
+  };
+
+  // Snapshot descendants BEFORE signaling the leader so detached grandchildren are recorded
+  // before a fast leader exit reparents them to PID 1.
+  captureLinuxDescendants();
+  signalTrackedDescendants('SIGTERM');
+  if (canUsePgid) {
+    safeKill(-pgid!, 'SIGTERM');
+  } else if (pid > 1) {
+    safeKill(pid, 'SIGTERM');
+  }
 
   const deadline = Date.now() + safeGraceMs;
   if (!childExited) {
@@ -299,9 +357,9 @@ async function stopProcessGroupTree(
     }
   }
 
-  // If the group leader exited on SIGTERM while SIGTERM-ignoring subchildren remain in -pgid,
-  // poll until -pgid empties or the grace deadline expires.
-  while (childExited && hasLiveGroupMembers()) {
+  // If the group leader exited on SIGTERM while subchildren remain in -pgid or detached
+  // tracked descendants are still draining, poll until empty or the grace deadline expires.
+  while (childExited && (hasLiveGroupMembers() || hasLiveTrackedDescendants())) {
     const remaining = deadline - Date.now();
     if (remaining <= 0) {
       break;
@@ -310,22 +368,20 @@ async function stopProcessGroupTree(
   }
 
   const groupStillAlive = hasLiveGroupMembers();
-  if (!childExited || groupStillAlive) {
+  const descendantsStillAlive = hasLiveTrackedDescendants();
+  if (!childExited || groupStillAlive || descendantsStillAlive) {
+    if (!childExited) {
+      captureLinuxDescendants();
+    }
+    signalTrackedDescendants('SIGKILL');
     if (canUsePgid) {
       safeKill(-pgid!, 'SIGKILL');
     }
     if (!childExited && pid > 1) {
-      if (process.platform === 'linux') {
-        for (const descPid of listProcDescendants(pid)) {
-          if (descPid > 1 && descPid !== process.pid) {
-            safeKill(descPid, 'SIGKILL');
-          }
-        }
-      }
       safeKill(pid, 'SIGKILL');
     }
 
-    // Bounded failsafe wait (500ms) until both childClosed and -pgid members settle after SIGKILL.
+    // Bounded failsafe wait (500ms) until childClosed, -pgid, and tracked descendants settle after SIGKILL.
     const killDeadline = Date.now() + 500;
     if (!childExited) {
       let killTimer: ReturnType<typeof setTimeout> | undefined;
@@ -344,7 +400,9 @@ async function stopProcessGroupTree(
       }
     }
     while (
-      (hasLiveGroupMembers() || (canUsePgid && hasProcessGroupEntry(pgid!))) &&
+      (hasLiveGroupMembers() ||
+        (canUsePgid && hasProcessGroupEntry(pgid!)) ||
+        hasLiveTrackedDescendants()) &&
       Date.now() < killDeadline
     ) {
       await sleepMs(Math.min(Math.max(1, killDeadline - Date.now()), 10));
@@ -470,7 +528,7 @@ export class ProcessSupervisor {
     const naturalExitGraceMs =
       spec.naturalExitGraceMs !== undefined
         ? Math.max(0, Math.floor(assertFiniteNumber(spec.naturalExitGraceMs, 'naturalExitGraceMs')))
-        : Math.min(graceMs, 500);
+        : Math.min(graceMs, 1500);
     const maxLineBytes = spec.maxLineBytes ?? DEFAULT_MAX_LINE_BYTES;
     assertFiniteNumber(maxLineBytes, 'maxLineBytes');
     PositiveSafeIntSchema.parse(maxLineBytes);
