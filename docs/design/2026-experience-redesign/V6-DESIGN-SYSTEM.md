@@ -80,6 +80,8 @@
 | 运行中 | 中性前景色 + 轻微呼吸动效（`presence-pulse` / `dot-pulse`） | 继承 `--text-primary` | 正在执行的智能体与子任务（不滥用彩色） |
 | 语法高亮 | `--tok-kw` / `--tok-str` / `--tok-cmt` / `--tok-num,type,fn,attr` | 蓝 / 绿 / 弱化文字 / 次级文字 | 代码块只用语义色（无紫、无霓虹） |
 
+品牌标记使用独立的恒极性纸墨 token（`--brand-ink: #1b2029`、`--brand-paper: #f9fafb`、`--brand-rim: #68717f`），不随明暗主题反相，也不得占用 verify 蓝或 needs-you 琥珀。图标议会决策、业界证据与最终图形规范见 [ICON-COUNCIL.md](./ICON-COUNCIL.md)。
+
 ### 3.4 字体与排版基准
 
 - **界面无衬线字体 (`--font-sans`)**：`"Segoe UI Variable Text", "Segoe UI Variable", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", "Inter", sans-serif`

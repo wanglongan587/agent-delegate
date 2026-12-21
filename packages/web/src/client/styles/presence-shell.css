@@ -7,6 +7,10 @@
 :root {
   --v6-paper-shadow: 0 1px 2px rgba(28, 36, 48, 0.04), 0 4px 14px rgba(28, 36, 48, 0.02);
   --v6-composer-shadow: 0 2px 12px rgba(20, 27, 36, 0.04);
+  /* Resting brand seal tokens: constant ink/paper polarity + achromatic rim for dark shells. */
+  --brand-ink: #1b2029;
+  --brand-paper: #f9fafb;
+  --brand-rim: #68717f;
   --v6-reading-max: 810px;
   --v6-reading-gutter: clamp(28px, 4vw, 56px);
   --v6-reading-fs: 15.5px;
@@ -207,7 +211,7 @@ dialog::backdrop {
 
 .v6-brand-logo {
   flex-shrink: 0;
-  color: var(--text-primary);
+  display: block;
 }
 
 .v6-brand-name {

@@ -42,7 +42,7 @@ import { rememberNavigationOrigin, switchSurface } from '../../stores/ui-actions
 import { formatModShortcut } from '../../lib/platform.js';
 import { resolveChannelPlan } from '../../lib/plan-selector.js';
 import { adapterDisplayName, getAgentAvailability } from '../../lib/engine-availability.js';
-import { Button, Modal } from '../ui/index.js';
+import { BrandMark, Button, Modal } from '../ui/index.js';
 import { PresenceMark } from '../ui/PresenceMark.js';
 
 export interface LeftSidebarProps {
@@ -815,19 +815,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
       inert={isSidebarHidden ? true : undefined}
     >
       <div className="v6-brand">
-        <svg
-          width="32"
-          height="32"
-          viewBox="0 0 32 32"
-          aria-hidden="true"
-          className="v6-brand-logo"
-        >
-          <rect width="32" height="32" rx="9" fill="currentColor" />
-          <path
-            fill="var(--bg-surface)"
-            d="M5 23 14 8h4L9 23zm7 0 7.5-12.5L27 23h-5l-2.5-4.5L17 23z"
-          />
-        </svg>
+        <BrandMark size={32} className="v6-brand-logo" />
         <span className="v6-brand-name">Agent Delegate</span>
         <button
           type="button"

@@ -3,7 +3,7 @@ import { ArrowRight, FolderOpen } from 'lucide-react';
 import type { ReactElement } from 'react';
 import { getThreadStarterPrompts } from '../../lib/starter-intents.js';
 import { getVocab } from '../../lib/vocab.js';
-import { Button } from '../ui/index.js';
+import { BrandMark, Button } from '../ui/index.js';
 
 export interface EmptyThreadStarterProps {
   readonly workspace: Workspace | null;
@@ -100,19 +100,7 @@ export function EmptyThreadStarter({
       className="empty-composer-state v6-start-state"
       aria-label={isRoom ? '群聊快速示例' : '空会话快速示例'}
     >
-      <svg
-        width="46"
-        height="46"
-        viewBox="0 0 32 32"
-        aria-hidden="true"
-        className="v6-start-logo"
-      >
-        <rect width="32" height="32" rx="9" fill="currentColor" />
-        <path
-          fill="var(--bg-surface)"
-          d="M5 23 14 8h4L9 23zm7 0 7.5-12.5L27 23h-5l-2.5-4.5L17 23z"
-        />
-      </svg>
+      <BrandMark size={46} className="v6-start-logo" />
       <h2>{isRoom ? '这次圆桌要讨论什么？' : '想把什么任务交给团队？'}</h2>
       <p className="v6-start-desc">
         {isRoom

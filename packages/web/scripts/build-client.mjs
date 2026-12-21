@@ -16,6 +16,15 @@ function escapeHtmlAttr(value) {
   return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
+const BRAND_FAVICON_SVG = [
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">',
+  '<rect x="2" y="2" width="28" height="28" rx="7" fill="#1B2029"/>',
+  '<rect x="2.5" y="2.5" width="27" height="27" rx="6.5" fill="none" stroke="#68717F" stroke-width="1"/>',
+  '<path fill="#F9FAFB" transform="translate(2 2) scale(.875)" d="M5 23 14 8h4L9 23zm7 0 7.5-12.5L27 23h-5l-2.5-4.5L17 23z"/>',
+  '</svg>',
+].join('');
+const BRAND_FAVICON_HREF = `data:image/svg+xml,${encodeURIComponent(BRAND_FAVICON_SVG)}`;
+
 const PRE_PAINT_THEME_SCRIPT = [
   '(function(){try{',
   'var s=localStorage.getItem("color-scheme");',
@@ -94,7 +103,7 @@ async function buildClient() {
     '    <meta name="viewport" content="width=device-width, initial-scale=1.0" />',
     '    <meta name="color-scheme" content="light dark" />',
     `    <script>${PRE_PAINT_THEME_SCRIPT}</script>`,
-    '    <link rel="icon" href="data:," />',
+    `    <link rel="icon" type="image/svg+xml" href="${escapeHtmlAttr(BRAND_FAVICON_HREF)}" />`,
     '    <title>Agent Delegate · 本地多智能体协同工作台</title>',
   ];
   if (cssLinks.length > 0) {

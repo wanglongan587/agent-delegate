@@ -14,6 +14,7 @@ import { getVocab } from '../../lib/vocab.js';
 import { useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { useInboxStore } from '../../stores/inbox-store.js';
+import { BrandMark } from '../ui/index.js';
 
 type Stage = 'pick' | 'found';
 type Intent = StarterIntentKind;
@@ -310,7 +311,7 @@ export function FirstRunView(): ReactElement {
     <div id="first-run" className="firstrun">
       <div className="firstrun-card">
         <div className="brand-mark">
-          <span className="brand-square">AD</span>
+          <BrandMark size={36} />
         </div>
         <h1>把一个项目交给你的 AI 团队</h1>
 

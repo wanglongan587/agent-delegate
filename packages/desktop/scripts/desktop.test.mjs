@@ -6,8 +6,12 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { bundlePortableNode } from './bundle-portable-node.mjs';
-import { generateIcons } from './generate-icons.mjs';
-import { verifyDesktopManifest } from './verify-desktop-manifest.mjs';
+import { BRAND_COLORS, ICON_SIZES, generateIcons, renderIconRgba } from './generate-icons.mjs';
+import {
+  EXPECTED_ICO_SIZES,
+  parseIcoDirectory,
+  verifyDesktopManifest,
+} from './verify-desktop-manifest.mjs';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DESKTOP_ROOT = path.resolve(SCRIPT_DIR, '..');
@@ -110,14 +114,68 @@ describe('packages/desktop manifest & portable node staging', () => {
     }
   });
 
-  it('generates valid RGBA PNG and ICO icons in a temp directory', () => {
+  it('generates the Delegate Seal palette, full Windows ICO ladder, and dedicated tray master', () => {
     const tmpIcons = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-desktop-icons-'));
     try {
       const out = generateIcons(tmpIcons);
-      assert.deepEqual(out.files, ['32x32.png', '128x128.png', 'icon.png', 'icon.ico']);
+      assert.deepEqual(out.files, [
+        '32x32.png',
+        '128x128.png',
+        'icon.png',
+        'icon.ico',
+        'tray.png',
+        'tray.rgba',
+      ]);
+      assert.deepEqual(out.icoSizes, [...EXPECTED_ICO_SIZES]);
+      assert.deepEqual([...ICON_SIZES], [...EXPECTED_ICO_SIZES]);
+
       for (const file of out.files) {
         const stat = fs.statSync(path.join(tmpIcons, file));
         assert.ok(stat.size > 100, `Expected non-empty icon ${file}`);
+      }
+      assert.equal(fs.statSync(path.join(tmpIcons, 'tray.rgba')).size, 32 * 32 * 4);
+
+      const icoEntries = parseIcoDirectory(path.join(tmpIcons, 'icon.ico'));
+      assert.deepEqual(
+        icoEntries.map((entry) => entry.width).sort((a, b) => a - b),
+        [...EXPECTED_ICO_SIZES],
+      );
+
+      // Resting assets use Presence v6 ink/paper only; amber/verify blue/cobalt are absent.
+      for (const size of ICON_SIZES) {
+        const rgba = renderIconRgba(size);
+        const pixelCount = size * size;
+        let opaque = 0;
+        let cobaltLike = 0;
+        for (let i = 0; i < pixelCount; i += 1) {
+          const r = rgba[i * 4];
+          const g = rgba[i * 4 + 1];
+          const b = rgba[i * 4 + 2];
+          const a = rgba[i * 4 + 3];
+          if (a < 128) continue;
+          opaque += 1;
+          if (b > 180 && b - r > 80) cobaltLike += 1;
+        }
+        assert.ok(opaque > pixelCount * 0.7, `Expected filled tile at ${size}px`);
+        assert.equal(cobaltLike, 0, `Unexpected cobalt/blue accent at ${size}px`);
+      }
+
+      // The micro cut (<=24) must be a genuinely different optical master, not the
+      // canonical two-piece glyph merely scaled down.
+      assert.notDeepEqual(renderIconRgba(16), renderIconRgba(16, { micro: false }));
+      assert.ok(
+        BRAND_COLORS.ink[0] < BRAND_COLORS.rim[0] && BRAND_COLORS.rim[0] < BRAND_COLORS.paper[0],
+        'Expected ink < rim < paper luminance hierarchy',
+      );
+
+      // Committed icon assets must be byte-identical to fresh generator output.
+      const committedDir = path.join(DESKTOP_ROOT, 'src-tauri', 'icons');
+      for (const file of out.files) {
+        assert.deepEqual(
+          fs.readFileSync(path.join(tmpIcons, file)),
+          fs.readFileSync(path.join(committedDir, file)),
+          `Committed ${file} is stale; run node packages/desktop/scripts/generate-icons.mjs`,
+        );
       }
     } finally {
       fs.rmSync(tmpIcons, { recursive: true, force: true });
