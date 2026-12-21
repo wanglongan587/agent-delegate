@@ -1,0 +1,936 @@
+{
+  "generatedAt": "2026-12-21T12:46:51.973Z",
+  "failures": [],
+  "checks": {
+    "initial": {
+      "dataTheme": "light",
+      "threadRows": 11,
+      "composerVersion": true
+    },
+    "composerPopover": {
+      "before": {
+        "summary": false,
+        "chips": 1
+      },
+      "open1": {
+        "text": "位置Aurora Notes · 工作区 · main边界当前工作区引擎Claude Code · sonnet-4-5",
+        "visible": true,
+        "labels": [
+          "位置",
+          "边界",
+          "引擎"
+        ],
+        "values": [
+          "Aurora Notes · 工作区 · main",
+          "当前工作区",
+          "Claude Code · sonnet-4-5"
+        ],
+        "engineOptions": 4
+      },
+      "closedEsc": true,
+      "openKeyboard": true,
+      "closedClick": true
+    },
+    "seededRunningThread": {
+      "running": false,
+      "text": "你[scenario:midflight-steer] 先输出阶段进度，然后等待我的插话。复制刚刚"
+    },
+    "afterStop": {
+      "modalOpen": null,
+      "runningBefore": {
+        "hint": "Enter 排队 · Ctrl+Enter 插话",
+        "hintDisplay": "block",
+        "stopBtn": true,
+        "stopAria": "停止",
+        "queueStripCount": 0,
+        "composerFrameH": 98
+      },
+      "steer": {
+        "hasBubble": true,
+        "text": "你请分阶段输出进度，并等待我的插话。复制刚刚MPMain Planner正在保存Initial claude progress before steer.你请立即收尾并总结。复制刚刚Steered response: 请立即收尾并总结。"
+      },
+      "afterStop": {
+        "failureCards": 0,
+        "stoppedNotices": 1,
+        "settleWarnings": 0,
+        "noticeText": "已停止已保留当前输出，可在右侧「变更」核对文件改动",
+        "hasFailureWords": false,
+        "stopFeedback": "已停止当前运行 · 当前无待发排队消息已执行 0 次工具调用；完整文件改动尚未采集，请在右侧「变更」面板核对真实改动。知道了",
+        "toastText": [
+          "已停止已保留当前输出，可在右侧「变更」核对文件改动",
+          "已停止当前运行 · 当前无待发排队消息已执行 0 次工具调用；完整文件改动尚未采集，请在右侧「变更」面板核对真实改动。知道了",
+          "已停止当前运行活动进程已停止。"
+        ],
+        "modalAppeared": false
+      }
+    },
+    "errorState": {
+      "text": "Claude Code 额度已用完或触发限流这条消息未能执行成功。你可以直接使用其他可用引擎重试，无需重新输入。查看原始错误[system] Planner (Main Planner / claude-code) failed: 429 Too Many Requests: rate_limit_error - usage limit exceeded, retry after 60s",
+      "hasRawDetails": true,
+      "detailsOpen": false,
+      "rawText": "查看原始错误[system] Planner (Main Planner / claude-code) failed: 429 Too Many Requests: rate_limit_error - usage limit exceeded, retry after 60s",
+      "buttons": [
+        "复制",
+        "使用 OpenCode 重试",
+        "重试",
+        "复制"
+      ],
+      "has429": true
+    },
+    "settings1440": {
+      "rows": [
+        {
+          "adapter": "claude-code",
+          "h": 194.2,
+          "w": 381,
+          "hasMeta": false,
+          "hasCardWarning": false,
+          "hasSecondaryQuotaOnCard": false,
+          "details": true,
+          "detailsOpen": false,
+          "detailsText": "详情版本2.1.0 (Fake Claude Code)当前并发当前并发 3 个回合模型已探测 3 个 · 默认 claude-sonnet-4-5推理强度low / medium / high凭证来源~/AppData/Local/Temp/ad-w2-r2app-GPBBlK/home/.claude路径D:\\project\\ad-worktrees\\refactor-presence-v6-visual-align\\packages\\daemon\\test-harness\\fake-claude探测时间202",
+          "text": "CCClaude Code可接受新任务 · 已认证就绪 · 运行中 3该引擎不提供额度窗口能挂起等你裁决越界不事前拦 · 回合后校验详情版本2.1.0 (Fake Claude Code)当前并发当前并发 3 个回合模型已探测 3 个 · 默认 claude-sonnet-4-5推理强度low / medium / high凭证来源~/AppData/Loc"
+        },
+        {
+          "adapter": "codex",
+          "h": 308.2,
+          "w": 381,
+          "hasMeta": false,
+          "hasCardWarning": false,
+          "hasSecondaryQuotaOnCard": false,
+          "details": true,
+          "detailsOpen": false,
+          "detailsText": "详情周窗口已用 98% · 重置 12-25 20:42版本0.42.0当前并发当前并发 0 个回合模型已探测 4 个 · 默认 gpt-5-codex推理强度low / medium / high / xhigh凭证来源~/.codex/auth.json路径D:\\project\\ad-worktrees\\refactor-presence-v6-visual-align\\packages\\daemon\\test-harness\\fake-codex探测时间2026-12-21T12:42:57.701Z后果能挂",
+          "text": "CXOpenAI Codex额度耗尽 · 已认证就绪5 小时窗口已用 100% · 重置 22:42能挂起等你裁决越界不事前拦 · 回合后校验订阅额度已用完或触发限流，请等待重置或选择其他引擎重新探测详情周窗口已用 98% · 重置 12-25 20:42版本0.42.0当前并发当前并发 0 个回合模型已探测 4 个 · 默认 gpt-5-codex推理强度"
+        },
+        {
+          "adapter": "opencode",
+          "h": 194.2,
+          "w": 381,
+          "hasMeta": false,
+          "hasCardWarning": false,
+          "hasSecondaryQuotaOnCard": false,
+          "details": true,
+          "detailsOpen": false,
+          "detailsText": "详情版本1.2.0当前并发当前并发 0 个回合模型已探测 2 个 · 默认 anthropic/claude-sonnet-4-5推理强度low / medium / high凭证来源~/.local/share/opencode/auth.json路径D:\\project\\ad-worktrees\\refactor-presence-v6-visual-align\\packages\\daemon\\test-harness\\fake-opencode模型来源变体 2 组 · Ollama 0 · LM Studio",
+          "text": "OCOpenCode可接受新任务 · 已认证就绪该引擎不提供额度窗口能挂起等你裁决越界不事前拦 · 回合后校验详情版本1.2.0当前并发当前并发 0 个回合模型已探测 2 个 · 默认 anthropic/claude-sonnet-4-5推理强度low / medium / high凭证来源~/.local/share/opencode/auth.json"
+        },
+        {
+          "adapter": "pi",
+          "h": 226.4,
+          "w": 381,
+          "hasMeta": false,
+          "hasCardWarning": false,
+          "hasSecondaryQuotaOnCard": false,
+          "details": true,
+          "detailsOpen": false,
+          "detailsText": "详情风险提示：该引擎无执行前裁决，无法在运行前挂起等你批准高危操作。版本0.35.0 (fake-pi)当前并发当前并发 0 个回合模型已探测 3 个 · 默认 anthropic/claude-sonnet-4-5推理强度low / medium / high / xhigh凭证来源~/AppData/Local/Temp/ad-w2-r2app-GPBBlK/home/.pi/agent路径D:\\project\\ad-worktrees\\refactor-presence-v6-visual-align\\pac",
+          "text": "PIPi Coding Agent可接受新任务 · 已认证就绪该引擎不提供额度窗口不能挂起（无执行前裁决）越界不事前拦 · 回合后校验详情风险提示：该引擎无执行前裁决，无法在运行前挂起等你批准高危操作。版本0.35.0 (fake-pi)当前并发当前并发 0 个回合模型已探测 3 个 · 默认 anthropic/claude-sonnet-4-5推理强度l"
+        }
+      ],
+      "buttons": [
+        "刷新运行态",
+        "重新扫描本地环境",
+        "重新探测"
+      ],
+      "shell": {
+        "w": 1440,
+        "h": 840,
+        "x": 0
+      },
+      "nav": {
+        "w": 200
+      },
+      "body": {
+        "w": 772
+      },
+      "afterOpenDetails": {
+        "open": true,
+        "h": 721.7
+      },
+      "afterArrowDown": {
+        "active": "settings-tab-roster",
+        "panel": "settings-panel-roster"
+      },
+      "afterArrowUp": {
+        "active": "settings-tab-engines",
+        "panel": "settings-panel-engines"
+      },
+      "refreshClicked": true
+    },
+    "autoExpand1920": {
+      "diffCollapsed": false,
+      "diffW": 460,
+      "streamInnerW": 810,
+      "scope": "all_plan",
+      "tab": "changes"
+    },
+    "evidenceBench": {
+      "benchState": {
+        "diffW": 460,
+        "streamInnerW": 671,
+        "filterW": 0,
+        "tab": "changes"
+      }
+    },
+    "fullReviewSplit": {
+      "cells": 16,
+      "whiteSpace": "pre",
+      "wordBreak": "normal",
+      "overflowX": "auto"
+    },
+    "fullReviewWidths": {
+      "1920__light": {
+        "diffW": 1920,
+        "expected": 1920,
+        "overflow": 0
+      },
+      "1440__light": {
+        "diffW": 1440,
+        "expected": 1440,
+        "overflow": 0
+      },
+      "1280__light": {
+        "diffW": 1280,
+        "expected": 1280,
+        "overflow": 0
+      },
+      "1024__light": {
+        "diffW": 1024,
+        "expected": 1024,
+        "overflow": 0
+      },
+      "900__light": {
+        "diffW": 900,
+        "expected": 900,
+        "overflow": 0
+      },
+      "390__light": {
+        "diffW": 390,
+        "expected": 390,
+        "overflow": 0
+      },
+      "1920__dark": {
+        "diffW": 1920,
+        "expected": 1920,
+        "overflow": 0
+      },
+      "1440__dark": {
+        "diffW": 1440,
+        "expected": 1440,
+        "overflow": 0
+      },
+      "1280__dark": {
+        "diffW": 1280,
+        "expected": 1280,
+        "overflow": 0
+      },
+      "1024__dark": {
+        "diffW": 1024,
+        "expected": 1024,
+        "overflow": 0
+      },
+      "900__dark": {
+        "diffW": 900,
+        "expected": 900,
+        "overflow": 0
+      },
+      "390__dark": {
+        "diffW": 390,
+        "expected": 390,
+        "overflow": 0
+      }
+    },
+    "roundtable1440": {
+      "nextWho": "Security Reviewer",
+      "reason": "理由：被点名，尚未发言",
+      "reasonTitle": "你点名了 Security Reviewer，Security Reviewer 此后还没有发言",
+      "reasonExpanded": "false",
+      "prediction": "预测 · 实际由默认回复策略或路由模型决定",
+      "pickBtn": true,
+      "reqCreate": true,
+      "stances": [
+        "正方",
+        "反方"
+      ],
+      "unresolved": "未决：你点名了 Security Reviewer，Security Reviewer 此后还没有发言",
+      "speechBodyW": 768,
+      "streamInnerW": 810,
+      "articles": 5,
+      "memberMenuBtn": true
+    },
+    "roundtable390": {
+      "headerH": 48,
+      "queueH": 55.5,
+      "combinedH": 103.5,
+      "composerFrameH": 96,
+      "reasonText": "理由：被点名，尚未发言",
+      "reasonExpandedBefore": "false",
+      "reasonExpandedAfter": "true",
+      "reasonFullAfterExpand": {
+        "text": "理由：被点名，尚未发言",
+        "title": "你点名了 Security Reviewer，Security Reviewer 此后还没有发言",
+        "h": 19.546875
+      },
+      "mobileMore": {
+        "open": true,
+        "items": [
+          "待办与运行（待处理 4 · 运行 3 · 稍后 1）",
+          "群成员与默认回复 (3)"
+        ]
+      },
+      "pickBarOpens": true,
+      "controls": {
+        "reqCreate": {
+          "w": 68,
+          "h": 28,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "pick": {
+          "w": 60,
+          "h": 24,
+          "display": "flex",
+          "visibility": "visible"
+        },
+        "prediction": {
+          "w": 26,
+          "h": 19.5,
+          "display": "block",
+          "visibility": "visible"
+        },
+        "more": {
+          "w": 30,
+          "h": 30,
+          "display": "flex",
+          "visibility": "visible"
+        }
+      }
+    },
+    "reqCard": {
+      "reqCard": {
+        "text": "需求卡：架构红蓝评审：归一化归属交接单背景目标@\"Main Planner\" 请先给出正方立场：把归一化留在 parser 的三个理由。已敲定决策本轮未能从对话中确定排除范围本轮未能从对话中确定未决你点名了Security Reviewer，Security Reviewer此后还没有发言相关路径本轮没有记录到相关路径「已敲定决策」「排除范围」尚未从本轮讨论中自动提取（当前服务端按确定性规则生成，不会编造内容）。可继续讨论明确结论，或重新提炼更新。重新提炼继续讨论转交规划（新建干净频道）转交会新建一条只带这张卡的规划频道，不会塞进已有线程。",
+        "fields": [
+          {
+            "dt": "背景目标",
+            "dd": "@\"Main Planner\" 请先给出正方立场：把归一化留在 parser 的三个理由。"
+          },
+          {
+            "dt": "已敲定决策",
+            "dd": "本轮未能从对话中确定"
+          },
+          {
+            "dt": "排除范围",
+            "dd": "本轮未能从对话中确定"
+          },
+          {
+            "dt": "未决",
+            "dd": "你点名了Security Reviewer，Security Reviewer此后还没有发言"
+          },
+          {
+            "dt": "相关路径",
+            "dd": "本轮没有记录到相关路径"
+          }
+        ],
+        "incomplete": true,
+        "incompleteText": "「已敲定决策」「排除范围」尚未从本轮讨论中自动提取（当前服务端按确定性规则生成，不会编造内容）。可继续讨论明确结论，或重新提炼更新。重新提炼继续讨论",
+        "reextract": true,
+        "continueBtn": true,
+        "handoff": true
+      },
+      "reextractResult": {
+        "hasCard": true,
+        "error": "",
+        "stillIncomplete": true,
+        "btnText": "重新提炼"
+      },
+      "continueFocus": "composer-input",
+      "handoff": {
+        "headerTitle": "待处理4运行3稍后1回原会话Aurora Notes/需求：架构红蓝评审：归一化归属已完成对话变更证据台Ctrl+\\",
+        "h1": "需求：架构红蓝评审：归一化归属",
+        "rows": [
+          "需求：架构红蓝评审：归一化归属规划",
+          "限流失败演示",
+          "流式实时演示",
+          "流式长跑线程",
+          "架构红蓝评审：归一化归属圆桌",
+          "权限审批：清理缓存",
+          "权限审批：推送远端",
+          "工具调用演示",
+          "Markdown 阅读样例",
+          "越界事实：Pi 写入范围外文件",
+          "交付验收：行尾归一化重构",
+          "待批准：渲染管线统一化"
+        ],
+        "rowsCount": 12,
+        "duplicateRoomRows": 1,
+        "fields": [
+          {
+            "dt": "背景目标",
+            "dd": "@\"Main Planner\" 请先给出正方立场：把归一化留在 parser 的三个理由。"
+          },
+          {
+            "dt": "已敲定决策",
+            "dd": "本轮未能从对话中确定"
+          },
+          {
+            "dt": "排除范围",
+            "dd": "本轮未能从对话中确定"
+          },
+          {
+            "dt": "未决",
+            "dd": "你点名了Security Reviewer，Security Reviewer此后还没有发言"
+          },
+          {
+            "dt": "相关路径",
+            "dd": "本轮没有记录到相关路径"
+          }
+        ],
+        "incomplete": true,
+        "backBtn": true,
+        "openTargetInRoom": false,
+        "hrefLinks": []
+      },
+      "channelsTitles": [
+        "待批准：渲染管线统一化",
+        "交付验收：行尾归一化重构",
+        "越界事实：Pi 写入范围外文件",
+        "Markdown 阅读样例",
+        "工具调用演示",
+        "权限审批：推送远端",
+        "权限审批：清理缓存",
+        "架构红蓝评审：归一化归属",
+        "流式长跑线程",
+        "流式实时演示",
+        "限流失败演示",
+        "需求：架构红蓝评审：归一化归属"
+      ],
+      "prefixedTitle": "需求：架构红蓝评审：归一化归属",
+      "prefixedId": "ch_98af326f-4904-4917-a8c2-a8c6b1813ce3",
+      "rowCountBefore": 11,
+      "backResult": {
+        "hasRoomQueue": true,
+        "hasOpenTarget": true,
+        "title": "待处理4运行3稍后1Aurora Notes/架构红蓝评审：归一化归属已完成对话变更收敛提炼群聊 (3)证据台"
+      },
+      "openTargetResult": {
+        "headerTitle": "待处理4运行3稍后1回原会话Aurora Notes/需求：架构红蓝评审：归一化归属已完成对话变更证据台Ctrl+\\",
+        "hasHandoffCard": true
+      }
+    },
+    "permissions": {
+      "denyResult": {
+        "tickets": [
+          "rm -rf /tmp/ad-cache /tmp/ad-tmp权限请求 · 权限审批：清理缓存"
+        ],
+        "historyText": "Aurora Notes/main新圆桌新对话收件箱需要你3稍后查看1已处理11 / 1 · 权限请求 · rm -rf /tmp/ad-cache /tmp/ad-tmprm -rf /tmp/ad-cache /tmp/ad-tmp权限请求 · 权限审批：清理缓存权限请求已处理 · 20:46允许删除 /tmp/ad-cache 吗？MPMain Planner/Aurora Notes · 权限审批：清理缓存已拒绝rm -rf /tmp/ad-cache /tmp/ad-tmp打开线程正在运行2MPMain Planner等待授权：git push origin main权限审批：推送远端3 分钟插话MPMain Planner正在启动回合流式长跑线程3 分钟插话",
+        "apiStatus": "denied",
+        "allPerms": [
+          {
+            "id": "perm_b58c416fccc848d1429771ab",
+            "status": "pending",
+            "channelId": "ch_23c1a895-e50f-4e1a-8645-13390f296d11"
+          },
+          {
+            "id": "perm_e2e38febd28f31c0b1e9f423",
+            "status": "denied",
+            "channelId": "ch_3095b08c-106b-4a47-9694-c6cf16989c61"
+          }
+        ]
+      },
+      "allowOnceResult": {
+        "allPerms": [
+          {
+            "id": "perm_b58c416fccc848d1429771ab",
+            "status": "approved",
+            "channelId": "ch_23c1a895-e50f-4e1a-8645-13390f296d11"
+          },
+          {
+            "id": "perm_e2e38febd28f31c0b1e9f423",
+            "status": "denied",
+            "channelId": "ch_3095b08c-106b-4a47-9694-c6cf16989c61"
+          }
+        ],
+        "remainingTickets": [
+          "渲染管线统一化（待批准）计划待你批准 · 待批准：渲染管线统一化3 分钟前",
+          "行尾归一化重构交付交付待你验收 · 交付验收：行尾归一化重构3 分钟前"
+        ]
+      }
+    },
+    "plan": {
+      "planAdjust": {
+        "header": "待处理2运行1稍后1返回收件箱Aurora Notes/待批准：渲染管线统一化需要你对话变更证据台Ctrl+\\",
+        "composer": "请调整执行计划「渲染管线统一化（待批准）」：",
+        "activeView": null
+      },
+      "planApprove": {
+        "queueTickets": [
+          "行尾归一化重构交付交付待你验收 · 交付验收：行尾归一化重构3 分钟前"
+        ],
+        "plan": "running"
+      }
+    },
+    "fullReview": {
+      "scopeBefore": "all_plan",
+      "c0": {
+        "total": 2,
+        "pending": 2,
+        "accepted": 0,
+        "rejected": 0,
+        "countsText": "· 0 接受 · 0 拒绝 · 2 未看",
+        "gateReason": "不能合入：还有 2 个 hunk 未决定",
+        "mergeDisabled": true,
+        "mergeTitle": "还有 2 个 hunk 未决定",
+        "acceptAllDisabled": false
+      },
+      "rejectInfo": {
+        "total": 2,
+        "pending": 1,
+        "accepted": 0,
+        "rejected": 1,
+        "countsText": "· 0 接受 · 1 拒绝 · 1 未看",
+        "gateReason": "不能合入：还有 1 个 hunk 未决定",
+        "mergeDisabled": true,
+        "mergeTitle": "还有 1 个 hunk 未决定",
+        "acceptAllDisabled": false
+      },
+      "acceptAllClicked": true,
+      "cAfterAcceptAll": {
+        "total": 2,
+        "pending": 0,
+        "accepted": 1,
+        "rejected": 1,
+        "countsText": "· 1 接受 · 1 拒绝 · 0 未看",
+        "gateReason": "不能合入：有批量接受的 hunk，需要你确认",
+        "mergeDisabled": true,
+        "mergeTitle": "有批量接受的 hunk，需要你确认",
+        "acceptAllDisabled": true
+      },
+      "bulkAckPresent": 1,
+      "cAfterBulkAck": {
+        "total": 2,
+        "pending": 0,
+        "accepted": 1,
+        "rejected": 1,
+        "countsText": "· 1 接受 · 1 拒绝 · 0 未看",
+        "gateReason": "",
+        "mergeDisabled": false,
+        "mergeTitle": null,
+        "acceptAllDisabled": true
+      },
+      "mergeEnabled": true,
+      "dialogText": "将发生什么目标main ← integration/plan_9c5d2c37-44ce-4ca2-b326-04427acd1ba0方式1 个 merge commit（保留 2 个子任务记录）内容1 个 hunk 合入，1 个已拒绝（仍留在工作树，不会合入） · 预计 +4 −3（原始 +8 −6）冲突与 main 无冲突批量有 hunk 是批量接受的，你已确认撤销只能整批 git revert -m 1；不能单独撤掉某个子任务被拒绝的 hunk 仍留在集成工作树（工作树保留、未回收），下一轮可再处理。再看一遍合入 main",
+      "dialogRows": [
+        "目标main ← integration/plan_9c5d2c37-44ce-4ca2-b326-04427acd1ba0",
+        "方式1 个 merge commit（保留 2 个子任务记录）",
+        "内容1 个 hunk 合入，1 个已拒绝（仍留在工作树，不会合入） · 预计 +4 −3（原始 +8 −6）",
+        "冲突与 main 无冲突",
+        "批量有 hunk 是批量接受的，你已确认",
+        "撤销只能整批 git revert -m 1；不能单独撤掉某个子任务"
+      ],
+      "mergeResult": {
+        "foot": "已合入 main（1 个 merge commit · 跳过 1 个被拒 hunk）。要撤销只能整批 git revert -m 1，不能单独撤掉某个子任务。被拒 hunk 仍留在集成工作树。",
+        "dialogOpen": false,
+        "toast": [
+          "计划已合入 main，工作树已回收。",
+          "已合入 main1 个被拒 hunk 已跳过 · 提交 1ae2cf3 已合入 main"
+        ]
+      },
+      "apiPlanStatus": "merged",
+      "mergedAt": "2026-12-21T12:46:39.589Z"
+    },
+    "firstRun": {
+      "fr1440": {
+        "scene": "first-run",
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "theme": "light",
+        "dataTheme": "light",
+        "overflow": {
+          "docScrollW": 1440,
+          "docClientW": 1440,
+          "bodyScrollW": 1440,
+          "delta": 0
+        },
+        "boxes": {
+          "firstRunCard": {
+            "x": 400,
+            "y": 236,
+            "w": 640,
+            "h": 428.1
+          },
+          "firstRunActionRows": 2,
+          "firstRunActions": 4,
+          "firstRun": {
+            "x": 400,
+            "y": 236,
+            "w": 640,
+            "h": 428.1
+          },
+          "found": null
+        },
+        "actions": [
+          {
+            "act": "firstrun-pick",
+            "text": "选择项目文件夹",
+            "disabled": false
+          },
+          {
+            "act": "firstrun-paste",
+            "text": "或粘贴路径",
+            "disabled": false
+          },
+          {
+            "act": "firstrun-virtual",
+            "text": "新建自由空间",
+            "disabled": false
+          },
+          {
+            "act": "firstrun-skip",
+            "text": "先进入工作台",
+            "disabled": false
+          }
+        ],
+        "promises": 3,
+        "summaryText": "权限请求、计划待你批准、交付待你验收、有冲突等 4 类阻塞需你裁决；无进展、越界已放行等 2 类仅稍后提醒。",
+        "detailsSummary": "查看全部 6 类详情",
+        "detailsOpen": false,
+        "hasGridSvg": true,
+        "hasFound": false
+      },
+      "fr390": {
+        "scene": "first-run",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "theme": "light",
+        "dataTheme": "light",
+        "overflow": {
+          "docScrollW": 390,
+          "docClientW": 390,
+          "bodyScrollW": 390,
+          "delta": 0
+        },
+        "boxes": {
+          "firstRunCard": {
+            "x": 24,
+            "y": 165.7,
+            "w": 342,
+            "h": 512.7
+          },
+          "firstRunActionRows": 2,
+          "firstRunActions": 4,
+          "firstRun": {
+            "x": 24,
+            "y": 165.7,
+            "w": 342,
+            "h": 512.7
+          },
+          "found": null
+        },
+        "actions": [
+          {
+            "act": "firstrun-pick",
+            "text": "选择项目文件夹",
+            "disabled": false
+          },
+          {
+            "act": "firstrun-paste",
+            "text": "或粘贴路径",
+            "disabled": false
+          },
+          {
+            "act": "firstrun-virtual",
+            "text": "新建自由空间",
+            "disabled": false
+          },
+          {
+            "act": "firstrun-skip",
+            "text": "先进入工作台",
+            "disabled": false
+          }
+        ],
+        "promises": 3,
+        "summaryText": "权限请求、计划待你批准、交付待你验收、有冲突等 4 类阻塞需你裁决；无进展、越界已放行等 2 类仅稍后提醒。",
+        "detailsSummary": "查看全部 6 类详情",
+        "detailsOpen": false,
+        "hasGridSvg": true,
+        "hasFound": false
+      },
+      "frDark1440": {
+        "scene": "first-run",
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "theme": "dark",
+        "dataTheme": "dark",
+        "overflow": {
+          "docScrollW": 1440,
+          "docClientW": 1440,
+          "bodyScrollW": 1440,
+          "delta": 0
+        },
+        "boxes": {
+          "firstRunCard": {
+            "x": 400,
+            "y": 236,
+            "w": 640,
+            "h": 428.1
+          },
+          "firstRunActionRows": 2,
+          "firstRunActions": 4,
+          "firstRun": {
+            "x": 400,
+            "y": 236,
+            "w": 640,
+            "h": 428.1
+          },
+          "found": null
+        },
+        "actions": [
+          {
+            "act": "firstrun-pick",
+            "text": "选择项目文件夹",
+            "disabled": false
+          },
+          {
+            "act": "firstrun-paste",
+            "text": "或粘贴路径",
+            "disabled": false
+          },
+          {
+            "act": "firstrun-virtual",
+            "text": "新建自由空间",
+            "disabled": false
+          },
+          {
+            "act": "firstrun-skip",
+            "text": "先进入工作台",
+            "disabled": false
+          }
+        ],
+        "promises": 3,
+        "summaryText": "权限请求、计划待你批准、交付待你验收、有冲突等 4 类阻塞需你裁决；无进展、越界已放行等 2 类仅稍后提醒。",
+        "detailsSummary": "查看全部 6 类详情",
+        "detailsOpen": false,
+        "hasGridSvg": true,
+        "hasFound": false
+      },
+      "frDark390": {
+        "scene": "first-run",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "theme": "dark",
+        "dataTheme": "dark",
+        "overflow": {
+          "docScrollW": 390,
+          "docClientW": 390,
+          "bodyScrollW": 390,
+          "delta": 0
+        },
+        "boxes": {
+          "firstRunCard": {
+            "x": 24,
+            "y": 165.7,
+            "w": 342,
+            "h": 512.7
+          },
+          "firstRunActionRows": 2,
+          "firstRunActions": 4,
+          "firstRun": {
+            "x": 24,
+            "y": 165.7,
+            "w": 342,
+            "h": 512.7
+          },
+          "found": null
+        },
+        "actions": [
+          {
+            "act": "firstrun-pick",
+            "text": "选择项目文件夹",
+            "disabled": false
+          },
+          {
+            "act": "firstrun-paste",
+            "text": "或粘贴路径",
+            "disabled": false
+          },
+          {
+            "act": "firstrun-virtual",
+            "text": "新建自由空间",
+            "disabled": false
+          },
+          {
+            "act": "firstrun-skip",
+            "text": "先进入工作台",
+            "disabled": false
+          }
+        ],
+        "promises": 3,
+        "summaryText": "权限请求、计划待你批准、交付待你验收、有冲突等 4 类阻塞需你裁决；无进展、越界已放行等 2 类仅稍后提醒。",
+        "detailsSummary": "查看全部 6 类详情",
+        "detailsOpen": false,
+        "hasGridSvg": true,
+        "hasFound": false
+      },
+      "detailsOpen": {
+        "open": true,
+        "items": 6,
+        "cardH": 576.640625
+      },
+      "pasteInput": true,
+      "pasteSelector": {
+        "btns": [
+          {
+            "act": "firstrun-pick",
+            "text": "选择项目文件夹"
+          },
+          {
+            "act": "firstrun-paste",
+            "text": "或粘贴路径"
+          },
+          {
+            "act": "firstrun-virtual",
+            "text": "新建自由空间"
+          },
+          {
+            "act": "firstrun-skip",
+            "text": "先进入工作台"
+          },
+          {
+            "act": "firstrun-import",
+            "text": "导入"
+          },
+          {
+            "act": "firstrun-paste-cancel",
+            "text": "取消"
+          }
+        ],
+        "inputs": [
+          {
+            "id": "firstrun-path",
+            "act": null,
+            "placeholder": "例如：D:\\project\\my-repo",
+            "cls": "input mono"
+          }
+        ]
+      },
+      "found": {
+        "foundText": "我们发现了什么更换目录Git 仓库（支持分支隔离工作树与按块审阅合入） · main 分支未发现 AGENTS.md / CLAUDE.md（可在「记忆与规则」中补充）已加载 3 个技能发现 4 个可用引擎（均已登录，可接受新任务）7 个角色可用让团队评审一个方案开一个圆桌，让几位角色各自表态。把改动拆成并行任务规划者出计划，你批准后才会派工、才会动文件。问一个问题规划者先回答；要改文件仍然需要你批准。先进入工作台",
+        "cardH": 695.1875,
+        "w": 640,
+        "intents": [
+          "让团队评审一个方案开一个圆桌，让几位角色各自表态。",
+          "把改动拆成并行任务规划者出计划，你批准后才会派工、才会动文件。",
+          "问一个问题规划者先回答；要改文件仍然需要你批准。"
+        ],
+        "retryDoctor": false,
+        "openEngines": false,
+        "repick": true,
+        "skip": true,
+        "foundList": "Git 仓库（支持分支隔离工作树与按块审阅合入） · main 分支未发现 AGENTS.md / CLAUDE.md（可在「记忆与规则」中补充）已加载 3 个技能发现 4 个可用引擎（均已登录，可接受新任务）7 个角色可用"
+      },
+      "freshPageErrors": []
+    },
+    "themeRefresh": {
+      "beforeReload": {
+        "theme": "dark",
+        "rows": 2,
+        "ls": {
+          "color-scheme": "dark",
+          "ad:last-active-at": "2026-12-21T12:51:19.416Z"
+        },
+        "ss": {
+          "agent_delegate_daemon_token": "[redacted]"
+        },
+        "colorScheme": "dark"
+      },
+      "afterReload": {
+        "theme": "dark",
+        "rows": 2,
+        "ls": {
+          "color-scheme": "dark",
+          "ad:last-active-at": "2026-12-21T12:51:25.454Z"
+        },
+        "ss": {
+          "agent_delegate_daemon_token": "[redacted]"
+        },
+        "colorScheme": "dark"
+      },
+      "afterReloadMsg": {
+        "hasMarkdown": true,
+        "theme": "dark",
+        "bubbleCount": 2
+      }
+    },
+    "p3": {
+      "sidebar1440": {
+        "w": 260,
+        "token": "260px"
+      },
+      "sidebar1120": {
+        "w": 232,
+        "token": "232px"
+      },
+      "settings900": {
+        "dir": "column",
+        "barW": 200,
+        "nav": true
+      },
+      "settings860": {
+        "dir": "row",
+        "barW": 417
+      },
+      "codeCard": {
+        "cardBg": "rgb(249, 250, 251)",
+        "canvasVar": "#f9fafb",
+        "resolvedCanvas": "rgb(249, 250, 251)",
+        "match": true,
+        "tiny": [],
+        "smallEls": []
+      }
+    },
+    "firstRunNoEngine": {
+      "text": "我们发现了什么更换目录Git 仓库（支持分支隔离工作树与按块审阅合入） · main 分支未发现 AGENTS.md / CLAUDE.md（可在「记忆与规则」中补充）已加载 3 个技能发现 4 个 CLI（均未登录，请前往设置完成登录）0 个角色可用当前没有已登录的本地 CLI 引擎，请先前往「设置 → 引擎管理」完成安装或登录。前往引擎设置让团队评审一个方案需要至少 2 个可用角色（且引擎已就绪）才能开圆桌。把改动拆成并行任务需至少 1 个已登录引擎后可用。问一个问题需至少 1 个已登录引擎后可用。先进入工作台",
+      "retryDoctor": false,
+      "openEngines": true,
+      "buttons": [
+        "更换目录",
+        "前往引擎设置",
+        "让团队评审一个方案需要至少 2 个可用角色（且引擎已就绪）才能开圆桌。",
+        "把改动拆成并行任务需至少 1 个已登录引擎后可用。",
+        "问一个问题需至少 1 个已登录引擎后可用。",
+        "先进入工作台"
+      ],
+      "intents": 3
+    },
+    "planDock810": {
+      "planDock": {
+        "x": 445,
+        "y": 739,
+        "w": 810,
+        "h": 43
+      },
+      "planDockHead": {
+        "x": 445,
+        "y": 739,
+        "w": 810,
+        "h": 43
+      },
+      "streamInner": {
+        "x": 445,
+        "y": 100,
+        "w": 810,
+        "h": 612.5
+      },
+      "diffCollapsed": true
+    }
+  }
+}
