@@ -1,6 +1,7 @@
 // 设置 · 通用（07 §4 S7 / §8.2 #10：主题开关从顶栏移到这里；快捷键与版本同页）
 // 诚实边界：快捷键是只读清单（不是可编辑的假开关）；版本取 /api/health 的真实值。
-import { type ReactElement } from 'react';
+import { type KeyboardEvent as ReactKeyboardEvent, type ReactElement } from 'react';
+import { getStudioShortcuts } from '../../lib/platform.js';
 import { useAppStore } from '../../stores/app-store.js';
 import type { ThemePreference } from '../../stores/types.js';
 
@@ -8,19 +9,6 @@ const THEME_OPTIONS: ReadonlyArray<{ readonly value: ThemePreference; readonly l
   { value: 'system', label: '跟随系统', hint: '随系统外观切换' },
   { value: 'light', label: '亮色', hint: '始终使用亮色' },
   { value: 'dark', label: '暗色', hint: '始终使用暗色' },
-];
-
-const SHORTCUTS: ReadonlyArray<{ readonly keys: string; readonly label: string }> = [
-  { keys: '⌘K', label: '命令面板（最近使用置顶）' },
-  { keys: '↑ / ↓', label: '收件箱：在待办队列间上下切换事项' },
-  { keys: '⌘\\', label: '证据台' },
-  { keys: '⌘⇧\\', label: '全宽审阅（只在有计划的线程可用）' },
-  { keys: '⌘B', label: '侧栏' },
-  { keys: '⌘1–4', label: '切换 surface：待办抽屉 / 线程 / 圆桌 / 记忆与规则' },
-  { keys: '⌘N', label: '新对话' },
-  { keys: 'Esc', label: '逐层关闭（对话框 → 全宽审阅 → 命令面板 → 系统日志 → …）' },
-  { keys: 'Enter', label: '输入框：空闲时发送；运行中排队' },
-  { keys: '⌘Enter', label: '输入框：运行中插话（steer）' },
 ];
 
 function detectSystemThemeLabel(): string {
@@ -37,6 +25,24 @@ export function GeneralView(): ReactElement {
   const themePreference = useAppStore((s) => s.themePreference);
   const setThemePreference = useAppStore((s) => s.setThemePreference);
   const health = useAppStore((s) => s.health);
+  const loading = useAppStore((s) => s.loading);
+  const error = useAppStore((s) => s.error);
+
+  const shortcuts = getStudioShortcuts().map((row) =>
+    row.id === 'escape'
+      ? {
+          ...row,
+          label: '逐层关闭（对话框/抽屉 → 命令面板 → 快速打开 → 系统日志 → 全宽审阅，按打开逆序）',
+        }
+      : row,
+  );
+
+  const versionText =
+    typeof health?.version === 'string' && health.version.trim().length > 0
+      ? health.version
+      : loading
+        ? '正在读取…'
+        : '未知（未获取到守护进程版本）';
 
   return (
     <div className="full-view">
@@ -55,15 +61,36 @@ export function GeneralView(): ReactElement {
               <span className="muted text-xs">明暗双主题；语义色只承担语义，不承担身份</span>
             </div>
             <div className="general-theme-group" role="radiogroup" aria-label="主题">
-              {THEME_OPTIONS.map((option) => (
+              {THEME_OPTIONS.map((option, idx) => {
+                const isSelected = themePreference === option.value;
+                return (
                 <button
                   key={option.value}
                   type="button"
                   role="radio"
-                  aria-checked={themePreference === option.value}
+                  aria-checked={isSelected}
+                  tabIndex={isSelected ? 0 : -1}
                   data-theme-option={option.value}
-                  className={`general-theme-option${themePreference === option.value ? ' is-active' : ''}`}
+                  className={`general-theme-option${isSelected ? ' is-active' : ''}`}
                   onClick={() => setThemePreference(option.value)}
+                  onKeyDown={(ev: ReactKeyboardEvent<HTMLButtonElement>) => {
+                    let nextIdx: number | null = null;
+                    if (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') {
+                      nextIdx = (idx + 1) % THEME_OPTIONS.length;
+                    } else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') {
+                      nextIdx = (idx - 1 + THEME_OPTIONS.length) % THEME_OPTIONS.length;
+                    } else if (ev.key === 'Home') {
+                      nextIdx = 0;
+                    } else if (ev.key === 'End') {
+                      nextIdx = THEME_OPTIONS.length - 1;
+                    }
+                    if (nextIdx === null) return;
+                    ev.preventDefault();
+                    const nextOpt = THEME_OPTIONS[nextIdx]!;
+                    setThemePreference(nextOpt.value);
+                    const group = ev.currentTarget.closest('[role="radiogroup"]');
+                    group?.querySelector<HTMLButtonElement>(`[data-theme-option="${nextOpt.value}"]`)?.focus();
+                  }}
                 >
                   <span className="general-theme-label">
                     {option.value === 'system'
@@ -72,7 +99,8 @@ export function GeneralView(): ReactElement {
                   </span>
                   <span className="general-theme-hint">{option.hint}</span>
                 </button>
-              ))}
+                );
+              })}
             </div>
           </section>
 
@@ -82,8 +110,8 @@ export function GeneralView(): ReactElement {
               <span className="muted text-xs">只读清单：本轮不支持自定义</span>
             </div>
             <ul className="general-shortcuts">
-              {SHORTCUTS.map((row) => (
-                <li key={row.keys} className="general-shortcut-row" data-shortcut={row.keys}>
+              {shortcuts.map((row) => (
+                <li key={row.id} className="general-shortcut-row" data-shortcut={row.keys}>
                   <kbd className="kbd">{row.keys}</kbd>
                   <span>{row.label}</span>
                 </li>
@@ -94,11 +122,11 @@ export function GeneralView(): ReactElement {
           <section className="studio-section" aria-label="版本">
             <div className="studio-section-head">
               <h3>版本</h3>
-              <span className="muted text-xs">来自守护进程 /api/health</span>
+              <span className="muted text-xs">来自本地守护进程</span>
             </div>
             <div className="general-version">
-              <span className="mono" data-version>
-                {health?.version ?? '正在读取…'}
+              <span className="mono" data-version title={error ?? undefined}>
+                {versionText}
               </span>
               <span className="muted text-xs">本地运行 · 零云端上传</span>
             </div>

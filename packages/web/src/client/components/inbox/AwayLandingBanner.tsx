@@ -10,6 +10,7 @@ import { Button } from '../ui/index.js';
 export function AwayLandingBanner(): ReactElement | null {
   const awayBannerOpen = useInboxStore((s) => s.awayBannerOpen);
   const attentionCount = useInboxStore((s) => s.model.attentionCount);
+  const awaySince = useInboxStore((s) => s.awaySince);
   const brief = useInboxStore((s) => s.brief);
   const openTodoDrawer = useInboxStore((s) => s.openTodoDrawer);
   const dismissAwayBanner = useInboxStore((s) => s.dismissAwayBanner);
@@ -19,10 +20,14 @@ export function AwayLandingBanner(): ReactElement | null {
     return null;
   }
 
-  const summaryText =
-    brief !== null && brief.lines.length > 0
-      ? brief.lines.map((line) => line.text).join(' · ')
-      : `有 ${attentionCount} 项阻塞待办正在等你处理`;
+  const hasNewBrief = brief !== null && brief.lines.length > 0;
+  const headingText =
+    brief !== null ? `离开 ${brief.awayMinutes} 分钟后返回` : '仍有待处理的阻塞事项';
+  const summaryText = hasNewBrief
+    ? brief.lines.map((line) => line.text).join(' · ')
+    : awaySince !== null
+      ? `离开期间没有新增变化，当前仍有 ${attentionCount} 项阻塞待办正在等你处理`
+      : `当前有 ${attentionCount} 项阻塞待办正在等你处理`;
 
   return (
     <section
@@ -33,9 +38,7 @@ export function AwayLandingBanner(): ReactElement | null {
     >
       <div className="away-landing-banner__body">
         <span className="mark mark--attend" aria-hidden="true" />
-        <strong>
-          {brief !== null ? `离开 ${brief.awayMinutes} 分钟后返回` : '你离开期间有新待办'}
-        </strong>
+        <strong>{headingText}</strong>
         <span className="muted">{summaryText}</span>
       </div>
       <div className="away-landing-banner__actions">
@@ -44,8 +47,10 @@ export function AwayLandingBanner(): ReactElement | null {
           variant="primary"
           data-act="away-open-inbox"
           onClick={() => {
-            dismissAwayBanner();
-            useAppStore.getState().setActiveView('inbox');
+            useAppStore.getState().requestGuardedAction(() => {
+              dismissAwayBanner();
+              useAppStore.getState().setActiveView('inbox');
+            });
           }}
         >
           打开收件箱

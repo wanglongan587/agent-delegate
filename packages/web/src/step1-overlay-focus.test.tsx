@@ -9,6 +9,7 @@ import {
   PillSelect,
   Popover,
 } from './client/components/ui/index.js';
+import { isElementFocusable } from './client/components/ui/dialog-a11y.js';
 
 async function flushMicrotasks(ticks = 5): Promise<void> {
   for (let i = 0; i < ticks; i += 1) {
@@ -509,6 +510,222 @@ describe('Step 1F Shared Overlay Stack Edge Cases (StrictMode, Z-Order, 3-Layer,
       const active = globalThis.document.activeElement as HTMLElement | null;
       assert.ok(active !== null && active !== globalThis.document.body);
       assert.ok(globalThis.document.querySelector('.drawer-slide')?.contains(active));
+    } finally {
+      await dom.cleanup();
+    }
+  });
+
+  it('excludes [hidden], display:none, visibility:hidden, and [inert] in isElementFocusable (M17-009)', async () => {
+    const dom = await createDomCtx();
+    try {
+      await dom.render(
+        createElement(
+          'div',
+          null,
+          createElement('button', { id: 'vis-ok', type: 'button' }, 'OK'),
+          createElement('button', { id: 'hid-attr', type: 'button', hidden: true }, 'Hidden'),
+          createElement(
+            'div',
+            { hidden: true },
+            createElement('button', { id: 'hid-anc', type: 'button' }, 'Hidden Ancestor'),
+          ),
+          createElement(
+            'div',
+            { style: { display: 'none' } },
+            createElement('button', { id: 'disp-none', type: 'button' }, 'Display None'),
+          ),
+          createElement(
+            'button',
+            { id: 'vis-hid', type: 'button', style: { visibility: 'hidden' } },
+            'Vis Hidden',
+          ),
+          createElement(
+            'div',
+            { inert: true },
+            createElement('button', { id: 'inert-btn', type: 'button' }, 'Inert'),
+          ),
+        ),
+      );
+
+      assert.equal(isElementFocusable(globalThis.document.getElementById('vis-ok')), true);
+      assert.equal(isElementFocusable(globalThis.document.getElementById('hid-attr')), false);
+      assert.equal(isElementFocusable(globalThis.document.getElementById('hid-anc')), false);
+      assert.equal(isElementFocusable(globalThis.document.getElementById('disp-none')), false);
+      assert.equal(isElementFocusable(globalThis.document.getElementById('vis-hid')), false);
+      assert.equal(isElementFocusable(globalThis.document.getElementById('inert-btn')), false);
+    } finally {
+      await dom.cleanup();
+    }
+  });
+
+  it('places initial focus on form/safe primary action instead of close X, blocks non-topmost backdrop click, and recovers focus when trigger unmounts (M17-010/011, M18-014)', async () => {
+    const dom = await createDomCtx();
+    try {
+      let modalCloseCount = 0;
+
+      function FocusAndBackdropHarness() {
+        const [showTrigger, setShowTrigger] = useState(true);
+        const [modalOpen, setModalOpen] = useState(false);
+        const [cmdOpen, setCmdOpen] = useState(false);
+
+        return (
+          <div>
+            <button id="fallback-main-btn" type="button">
+              Fallback Main
+            </button>
+            {showTrigger ? (
+              <button
+                id="ephemeral-trigger"
+                type="button"
+                onClick={() => {
+                  setModalOpen(true);
+                  setShowTrigger(false);
+                }}
+              >
+                Open Ephemeral Modal
+              </button>
+            ) : null}
+            <Modal
+              open={modalOpen}
+              onClose={() => {
+                modalCloseCount += 1;
+                setModalOpen(false);
+              }}
+              title="Import Form"
+              footer={
+                <>
+                  <button
+                    id="modal-open-cmd"
+                    type="button"
+                    className="ui-btn ui-btn--primary"
+                    onClick={() => setCmdOpen(true)}
+                  >
+                    继续编辑
+                  </button>
+                  <button id="modal-danger" type="button" className="ui-btn ui-btn--danger">
+                    放弃
+                  </button>
+                </>
+              }
+            >
+              <input id="modal-form-input" type="text" defaultValue="" />
+            </Modal>
+            <CommandDialog
+              open={cmdOpen}
+              query=""
+              activeItemId="c1"
+              groups={[{ id: 'g', heading: 'G', items: [{ id: 'c1', label: 'C1' }] }]}
+              onQueryChange={() => {}}
+              onActiveItemChange={() => {}}
+              onSelectItem={() => setCmdOpen(false)}
+              onClose={() => setCmdOpen(false)}
+            />
+          </div>
+        );
+      }
+
+      await dom.render(createElement(FocusAndBackdropHarness));
+      const trigger = globalThis.document.getElementById('ephemeral-trigger') as HTMLButtonElement;
+      trigger.focus();
+      await dom.click(trigger);
+
+      // Initial focus lands on form input inside modal-body, NOT top-right close X
+      const input = globalThis.document.getElementById('modal-form-input') as HTMLInputElement;
+      const closeX = globalThis.document.querySelector('button[aria-label="关闭弹窗"]');
+      assert.equal(globalThis.document.activeElement, input);
+      assert.notEqual(globalThis.document.activeElement, closeX);
+
+      // Open CommandDialog on top -> clicking underlying Modal backdrop must NOT close Modal
+      await dom.click(globalThis.document.getElementById('modal-open-cmd')!);
+      assert.ok(globalThis.document.getElementById('cmd-palette-input'));
+      const modalBackdrop = globalThis.document.querySelector('.modal-backdrop')!;
+      await dom.mousedown(modalBackdrop);
+      await dom.click(modalBackdrop);
+      assert.equal(modalCloseCount, 0, 'Non-topmost Modal backdrop click must be ignored');
+
+      // Esc closes CommandDialog -> Esc closes Modal -> trigger is unmounted, focus recovers to fallback button (not BODY)
+      await dom.key(globalThis.document.activeElement!, 'Escape');
+      assert.equal(globalThis.document.getElementById('cmd-palette-input'), null);
+      await dom.key(globalThis.document.activeElement!, 'Escape');
+      assert.equal(globalThis.document.querySelector('.modal-backdrop'), null);
+      assert.equal(
+        globalThis.document.activeElement?.id,
+        'fallback-main-btn',
+      );
+    } finally {
+      await dom.cleanup();
+    }
+  });
+
+  it('closes Popover on Shift+Tab exit and keeps PillSelect hover free of keyboard focus highlight (M17-023, M02-013)', async () => {
+    const dom = await createDomCtx();
+    try {
+      let popOpenState = false;
+      function PopAndPillHarness() {
+        const [popOpen, setPopOpen] = useState(false);
+        const [pillVal, setPillVal] = useState('a');
+        popOpenState = popOpen;
+        return (
+          <div>
+            <Popover
+              open={popOpen}
+              onOpenChange={setPopOpen}
+              trigger={
+                <button id="pp-trigger" type="button" onClick={() => setPopOpen((v) => !v)}>
+                  Toggle
+                </button>
+              }
+            >
+              <div>
+                <button id="pp-first" type="button">
+                  First
+                </button>
+                <button id="pp-last" type="button">
+                  Last
+                </button>
+              </div>
+            </Popover>
+            <PillSelect
+              ariaLabel="悬停测试"
+              value={pillVal}
+              options={[
+                { value: 'a', label: 'Opt A' },
+                { value: 'b', label: 'Opt B' },
+              ]}
+              onChange={setPillVal}
+            />
+          </div>
+        );
+      }
+
+      await dom.render(createElement(PopAndPillHarness));
+      const popTrigger = globalThis.document.getElementById('pp-trigger') as HTMLButtonElement;
+      popTrigger.focus();
+      await dom.click(popTrigger);
+      const popFirst = globalThis.document.getElementById('pp-first') as HTMLButtonElement;
+      popFirst.focus();
+      await dom.key(popFirst, 'Tab', { shiftKey: true });
+      assert.equal(popOpenState, false, 'Shift+Tab from first Popover control must close Popover');
+      assert.equal(globalThis.document.activeElement, popTrigger);
+
+      // PillSelect: mouse open & hover uses .is-hovered, NOT .is-highlighted
+      const pillBtn = dom.container.querySelector<HTMLButtonElement>('.ui-pill-select__trigger')!;
+      await dom.click(pillBtn);
+      const opts = [...globalThis.document.body.querySelectorAll<HTMLButtonElement>('.ui-pill-select__option')];
+      assert.equal(opts.length, 2);
+      await act(async () => {
+        opts[1]!.dispatchEvent(new globalThis.MouseEvent('mouseover', { bubbles: true }));
+        await flushMicrotasks();
+      });
+      assert.equal(opts[1]!.classList.contains('is-hovered'), true);
+      assert.equal(opts[1]!.classList.contains('is-highlighted'), false);
+
+      // Keyboard ArrowDown switches back to .is-highlighted
+      await dom.key(pillBtn, 'ArrowDown');
+      assert.equal(
+        globalThis.document.body.querySelectorAll('.ui-pill-select__option.is-highlighted').length,
+        1,
+      );
     } finally {
       await dom.cleanup();
     }

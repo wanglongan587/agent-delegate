@@ -250,6 +250,7 @@ export class ApiClient {
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     path: string,
     body?: unknown,
+    options?: { readonly signal?: AbortSignal },
   ): Promise<T> {
     const headers: Record<string, string> = {
       Accept: 'application/json',
@@ -262,6 +263,7 @@ export class ApiClient {
     const init: RequestInit = {
       method,
       headers,
+      ...(options?.signal !== undefined ? { signal: options.signal } : {}),
     };
 
     if (body !== undefined) {
@@ -1007,6 +1009,7 @@ export class ApiClient {
   searchWorkspaceFiles(
     workspaceId: string,
     query?: SearchWorkspaceFilesQueryInput,
+    options?: { readonly signal?: AbortSignal },
   ): Promise<FileSearchResponse> {
     const qs = buildQueryString({
       channelId: query?.channelId,
@@ -1016,6 +1019,8 @@ export class ApiClient {
     return this.request<FileSearchResponse>(
       'GET',
       `/api/workspaces/${encodeURIComponent(workspaceId)}/files/search${qs}`,
+      undefined,
+      options,
     );
   }
 

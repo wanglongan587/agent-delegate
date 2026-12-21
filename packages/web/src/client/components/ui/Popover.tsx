@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  getFocusableElements,
   isElementFocusable,
   isNodeLike,
   registerOverlayLayer,
@@ -29,16 +30,11 @@ export interface PopoverProps {
   readonly children: ReactNode;
 }
 
-const POPOVER_FOCUSABLE_SELECTOR =
-  'button:not([disabled]), a[href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
 function getPopoverFocusables(root: HTMLElement | null): HTMLElement[] {
   if (root === null) {
     return [];
   }
-  return Array.from(root.querySelectorAll<HTMLElement>(POPOVER_FOCUSABLE_SELECTOR)).filter(
-    (el) => !el.hasAttribute('disabled') && el.getAttribute('aria-hidden') !== 'true',
-  );
+  return getFocusableElements(root);
 }
 
 interface PopoverCoords {
@@ -83,14 +79,12 @@ export function Popover({
     const margin = 8;
 
     const panelEl = panelRef.current;
-    const naturalHeight =
-      panelEl !== null
-        ? Math.max(panelEl.offsetHeight, panelEl.scrollHeight)
-        : 180;
-    const effectiveWidth = Math.min(
-      panelEl?.offsetWidth ?? safeWidth,
-      Math.max(120, vw - margin * 2),
-    );
+    const measuredHeight =
+      panelEl !== null ? Math.max(panelEl.offsetHeight, panelEl.scrollHeight) : 0;
+    const naturalHeight = measuredHeight > 0 ? measuredHeight : 180;
+    const measuredWidth =
+      panelEl !== null && panelEl.offsetWidth > 0 ? panelEl.offsetWidth : safeWidth;
+    const effectiveWidth = Math.min(measuredWidth, Math.max(120, vw - margin * 2));
 
     const spaceBelow = Math.max(0, vh - margin - (rect.bottom + gap));
     const spaceAbove = Math.max(0, rect.top - gap - margin);
@@ -180,6 +174,7 @@ export function Popover({
       baseZIndex: 70,
     });
 
+    let lastDismissTarget: EventTarget | null = null;
     const handlePointerDown = (ev: MouseEvent | PointerEvent): void => {
       if (!layer.isTopmost()) {
         return;
@@ -191,11 +186,22 @@ export function Popover({
       if (panelRef.current?.contains(target) || anchorRef.current?.contains(target)) {
         return;
       }
+      if (lastDismissTarget === target) {
+        return;
+      }
+      lastDismissTarget = target;
+      if (typeof globalThis.queueMicrotask === 'function') {
+        globalThis.queueMicrotask(() => {
+          if (lastDismissTarget === target) {
+            lastDismissTarget = null;
+          }
+        });
+      }
       onOpenChangeRef.current(false);
     };
 
     const handleKeyDown = (ev: KeyboardEvent): void => {
-      if (ev.isComposing || ev.keyCode === 229) {
+      if (ev.defaultPrevented || ev.isComposing || ev.keyCode === 229) {
         return;
       }
       if (!layer.isTopmost()) {
@@ -206,10 +212,17 @@ export function Popover({
       if (ev.key === 'Tab') {
         const panelFocusables = getPopoverFocusables(panelRef.current);
         if (panelFocusables.length === 0) {
+          if (ev.shiftKey && anchorRef.current?.contains(doc.activeElement)) {
+            onOpenChangeRef.current(false);
+          }
           return;
         }
         const active = doc.activeElement;
-        if (!ev.shiftKey && anchorRef.current?.contains(active)) {
+        if (anchorRef.current?.contains(active)) {
+          if (ev.shiftKey) {
+            onOpenChangeRef.current(false);
+            return;
+          }
           ev.preventDefault();
           panelFocusables[0]?.focus();
           return;
@@ -219,6 +232,7 @@ export function Popover({
           const last = panelFocusables[panelFocusables.length - 1];
           if (ev.shiftKey && active === first) {
             ev.preventDefault();
+            onOpenChangeRef.current(false);
             if (isElementFocusable(focusTrigger)) {
               focusTrigger.focus();
             }
@@ -248,10 +262,12 @@ export function Popover({
       }
     };
 
+    doc.addEventListener('pointerdown', handlePointerDown);
     doc.addEventListener('mousedown', handlePointerDown);
     doc.addEventListener('keydown', handleKeyDown, true);
 
     return () => {
+      doc.removeEventListener('pointerdown', handlePointerDown);
       doc.removeEventListener('mousedown', handlePointerDown);
       doc.removeEventListener('keydown', handleKeyDown, true);
       layer.dispose();

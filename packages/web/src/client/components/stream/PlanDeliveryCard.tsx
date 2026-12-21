@@ -1,12 +1,16 @@
-import { AlertTriangle, CheckCircle2, Expand, RefreshCw } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Expand, RefreshCw, X } from 'lucide-react';
 import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import type { ExecutionPlan, PlanDetailResponse } from '@agent-delegate/shared';
-import { getSharedApiClient } from '../../stores/app-store.js';
+import { getSharedApiClient, useAppStore } from '../../stores/app-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
 import {
+  computeRawDiffTotals,
   computeReviewTotals,
   countVerifyFailures,
+  getLatestSubtaskRun,
+  isSubtaskVerifyFailed,
   resolveFullMergeGate,
+  verifyStatusSummary,
 } from '../../lib/merge-gate.js';
 import { useReviewStore } from '../../stores/review-store.js';
 
@@ -33,10 +37,15 @@ function ceremonyFlagKey(planId: string): string {
 }
 
 /**
- * 交付仪式（07 §3.2）：子任务 chip 依次落位 + 计数滚动 + 勾选依次点亮，**只播一次**。
- * reduced-motion 下退化为静态（不播）；已播过（sessionStorage 记忆）直接静态。
+ * 交付仪式（07 §3.2）：子任务 chip 依次落位 + 勾选依次点亮，**只播一次**。
+ * reduced-motion（含系统设置动态切换）下退化为静态（不播）；已播过（sessionStorage 记忆，
+ * 仅在 rAF 实际开播时落盘）直接静态。
  */
-function useDeliveryCeremony(planId: string, armed: boolean): CeremonyState {
+function useDeliveryCeremony(
+  planId: string,
+  armed: boolean,
+  subtaskCount: number,
+): CeremonyState {
   const [state, setState] = useState<CeremonyState>(() => {
     if (!armed || prefersReducedMotion()) {
       return 'static';
@@ -51,60 +60,76 @@ function useDeliveryCeremony(planId: string, armed: boolean): CeremonyState {
     return 'idle';
   });
 
-  // idle → playing（首帧起始态 → 错峰落位）。与 done 定时器分成两个 effect，
-  // 否则 state 变化会触发 cleanup 取消 done 定时器（复核 P3-1）。
+  // 监听系统 prefers-reduced-motion 动态变化（M02-039）
+  useEffect(() => {
+    if (typeof globalThis.window === 'undefined' || typeof globalThis.window.matchMedia !== 'function') {
+      return;
+    }
+    const mql = globalThis.window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (mql.matches) {
+      setState('static');
+      return;
+    }
+    const onChange = (event: MediaQueryListEvent): void => {
+      if (event.matches) {
+        setState('static');
+      }
+    };
+    if (typeof mql.addEventListener === 'function') {
+      mql.addEventListener('change', onChange);
+      return () => mql.removeEventListener('change', onChange);
+    }
+    return undefined;
+  }, []);
+
+  // idle → playing（首帧起始态 → 错峰落位）。仅在 rAF 实际开播时再写入 sessionStorage（M02-006）。
   useEffect(() => {
     if (state !== 'idle') {
       return;
     }
-    try {
-      globalThis.sessionStorage?.setItem(ceremonyFlagKey(planId), '1');
-    } catch {
-      // ignore
+    if (prefersReducedMotion()) {
+      setState('static');
+      return;
     }
-    const raf = globalThis.requestAnimationFrame?.(() => setState('playing'));
-    return () => {
-      if (typeof raf === 'number') {
-        globalThis.cancelAnimationFrame?.(raf);
+    let cancelled = false;
+    const raf = globalThis.requestAnimationFrame?.(() => {
+      if (cancelled) {
+        return;
       }
+      try {
+        globalThis.sessionStorage?.setItem(ceremonyFlagKey(planId), '1');
+      } catch {
+        // ignore
+      }
+      setState('playing');
+    });
+    if (raf === undefined) {
+      try {
+        globalThis.sessionStorage?.setItem(ceremonyFlagKey(planId), '1');
+      } catch {
+        // ignore
+      }
+      setState('playing');
+      return undefined;
+    }
+    return () => {
+      cancelled = true;
+      globalThis.cancelAnimationFrame?.(raf);
     };
   }, [state, planId]);
 
-  // playing → done（仪式收尾；之后就是终态，不再重播）
+  // playing → done（按子任务数伸缩时长，>18 项不截断，见 M02-006）
+  const maxStaggerIndex = subtaskCount <= 13 ? Math.max(0, subtaskCount - 1) : 12;
+  const doneDelayMs = Math.max(900, maxStaggerIndex * 60 + 480);
   useEffect(() => {
     if (state !== 'playing') {
       return;
     }
-    const timer = setTimeout(() => setState('done'), 1400);
+    const timer = setTimeout(() => setState('done'), doneDelayMs);
     return () => clearTimeout(timer);
-  }, [state]);
+  }, [state, doneDelayMs]);
 
   return state;
-}
-
-/** 计数滚动：只在仪式播放期间从 0 滚到真实值；其余状态直接给真实值（不假装）。 */
-function useRolledCount(target: number, state: CeremonyState): number {
-  const [value, setValue] = useState(target);
-  useEffect(() => {
-    if (state !== 'playing') {
-      setValue(target);
-      return;
-    }
-    if (target <= 0) {
-      setValue(0);
-      return;
-    }
-    setValue(0);
-    const steps = Math.min(target, 6);
-    const interval = setInterval(() => {
-      setValue((prev) => {
-        const next = prev + Math.max(1, Math.ceil(target / steps));
-        return next >= target ? target : next;
-      });
-    }, 70);
-    return () => clearInterval(interval);
-  }, [target, state]);
-  return value;
 }
 
 /** 线程交付卡（07 §4 S2）：证据三件套 + 失败行动 + gate + 全宽审阅 + 合入…；交付三态回执。 */
@@ -117,19 +142,44 @@ export function PlanDeliveryCard({
   onOpenSubtaskDrawer,
 }: PlanDeliveryCardProps): ReactElement {
   const prepare = useReviewStore((s) => s.prepare);
-  const diff = useReviewStore((s) => s.diff);
-  const decisions = useReviewStore((s) => s.decisions);
-  const readiness = useReviewStore((s) => s.readiness);
-  const readinessKnown = useReviewStore((s) => s.readinessKnown);
-  const bulkAccepted = useReviewStore((s) => s.bulkAccepted);
-  const bulkAck = useReviewStore((s) => s.bulkAck);
-  const forceMerge = useReviewStore((s) => s.forceMerge);
-  const applying = useReviewStore((s) => s.applying);
+  const rawDiff = useReviewStore((s) => s.diff);
+  const rawDecisions = useReviewStore((s) => s.decisions);
+  const rawReadiness = useReviewStore((s) => s.readiness);
+  const rawReadinessKnown = useReviewStore((s) => s.readinessKnown);
+  const rawBulkAccepted = useReviewStore((s) => s.bulkAccepted);
+  const rawBulkAck = useReviewStore((s) => s.bulkAck);
+  const rawDecisionFingerprint = useReviewStore((s) => s.decisionFingerprint);
+  const rawBulkAckFingerprint = useReviewStore((s) => s.bulkAckFingerprint);
+  const rawForceMerge = useReviewStore((s) => s.forceMerge);
+  const rawApplying = useReviewStore((s) => s.applying);
   const setForceMerge = useReviewStore((s) => s.setForceMerge);
   const openMergeDialog = useReviewStore((s) => s.openMergeDialog);
   const openDropDialog = useReviewStore((s) => s.openDropDialog);
   const refreshReadiness = useReviewStore((s) => s.refreshReadiness);
   const lastMergeResult = useReviewStore((s) => s.lastMergeResult);
+  const reviewPlanId = useReviewStore((s) => s.planId);
+  const reviewWorkspaceId = useReviewStore((s) => s.workspaceId);
+  const reviewChannelId = useReviewStore((s) => s.channelId);
+  const reviewBulkAccepting = useReviewStore((s) => s.bulkAccepting);
+  const reviewPendingHunkKeys = useReviewStore((s) => s.pendingHunkKeys);
+  const pendingPermissions = useAppStore((s) => s.pendingPermissions);
+  const planReceipts = usePlanStore((s) => s.deliveryReceiptsByPlanId);
+  const worktreeCleanedByPlanId = usePlanStore((s) => s.worktreeCleanedByPlanId);
+
+  const reviewMatchesThisPlan =
+    reviewPlanId === plan.id &&
+    reviewWorkspaceId === workspaceId &&
+    reviewChannelId === channelId;
+  const diff = reviewMatchesThisPlan ? rawDiff : null;
+  const decisions = reviewMatchesThisPlan ? rawDecisions : {};
+  const readiness = reviewMatchesThisPlan ? rawReadiness : null;
+  const readinessKnown = reviewMatchesThisPlan ? rawReadinessKnown : false;
+  const bulkAccepted = reviewMatchesThisPlan ? rawBulkAccepted : false;
+  const bulkAck = reviewMatchesThisPlan ? rawBulkAck : false;
+  const decisionFingerprint = reviewMatchesThisPlan ? rawDecisionFingerprint : null;
+  const bulkAckFingerprint = reviewMatchesThisPlan ? rawBulkAckFingerprint : null;
+  const forceMerge = reviewMatchesThisPlan ? rawForceMerge : false;
+  const applying = reviewMatchesThisPlan ? rawApplying : false;
 
   const conflictInFlightRef = useRef(false);
   const retryingSubtaskRef = useRef<Set<string>>(new Set());
@@ -138,25 +188,73 @@ export function PlanDeliveryCard({
   const [retryingSubtaskId, setRetryingSubtaskId] = useState<string | null>(null);
 
   useEffect(() => {
+    if (plan.status !== 'ready_to_merge') {
+      return;
+    }
     void prepare(plan.id, workspaceId, channelId);
-  }, [plan.id, workspaceId, channelId, prepare]);
+  }, [plan.id, plan.status, workspaceId, channelId, prepare]);
+
+  const handleOpenMergeDialogGuarded = (): void => {
+    const s = useReviewStore.getState();
+    if (s.planId === plan.id && s.workspaceId === workspaceId && s.channelId === channelId) {
+      openMergeDialog();
+      return;
+    }
+    void prepare(plan.id, workspaceId, channelId).then(() => {
+      const latest = useReviewStore.getState();
+      if (
+        latest.planId === plan.id &&
+        latest.workspaceId === workspaceId &&
+        latest.channelId === channelId
+      ) {
+        latest.openMergeDialog();
+      }
+    });
+  };
+
+  const handleOpenDropDialogGuarded = (): void => {
+    const s = useReviewStore.getState();
+    if (s.planId === plan.id && s.workspaceId === workspaceId && s.channelId === channelId) {
+      openDropDialog();
+      return;
+    }
+    void prepare(plan.id, workspaceId, channelId).then(() => {
+      const latest = useReviewStore.getState();
+      if (
+        latest.planId === plan.id &&
+        latest.workspaceId === workspaceId &&
+        latest.channelId === channelId
+      ) {
+        latest.openDropDialog();
+      }
+    });
+  };
 
   const totals = useMemo(() => computeReviewTotals(diff?.files ?? [], decisions), [diff, decisions]);
+  const rawTotals = useMemo(
+    () => (diff !== null ? computeRawDiffTotals(diff.files) : null),
+    [diff],
+  );
   const subtasks = detail?.subtasks ?? [];
   const runs = detail?.runs ?? [];
   const verifyFailedCount = useMemo(() => countVerifyFailures(subtasks, runs), [subtasks, runs]);
+  const verifySummary = useMemo(() => verifyStatusSummary(subtasks, runs), [subtasks, runs]);
   const doneCount = subtasks.filter((s) => s.status === 'merged').length;
-  // C6：只在「待你验收」时播；已合入/已取消的历史交付卡不播仪式
-  const ceremony = useDeliveryCeremony(plan.id, plan.status === 'ready_to_merge');
-  const rolledDone = useRolledCount(doneCount, ceremony);
+  // C6：只在「待你验收」时播；已合入/已取消的历史交付卡不播仪式（M02-009：计数始终立即显示真实值）
+  const ceremony = useDeliveryCeremony(plan.id, plan.status === 'ready_to_merge', subtasks.length);
+  const calledCount = useMemo(() => {
+    const subtaskIds = new Set(subtasks.map((s) => s.id));
+    const permissionCalls = pendingPermissions.filter(
+      (p) => p.subtaskId !== null && p.subtaskId !== undefined && subtaskIds.has(p.subtaskId),
+    ).length;
+    return (plan.approvedAt !== null ? 1 : 0) + permissionCalls + 1;
+  }, [subtasks, pendingPermissions, plan.approvedAt]);
 
   const failedSubtasks = useMemo(() => {
     const out: { id: string; title: string }[] = [];
     for (const st of subtasks) {
-      if (st.status === 'merged') continue;
-      const stRuns = runs.filter((r) => r.subtaskId === st.id).sort((a, b) => a.startedAt.localeCompare(b.startedAt));
-      const latest = stRuns[stRuns.length - 1];
-      if (latest !== undefined && latest.verifyExitCode !== null && latest.verifyExitCode !== 0) {
+      const latest = getLatestSubtaskRun(runs, st.id);
+      if (isSubtaskVerifyFailed(st, latest)) {
         out.push({ id: st.id, title: st.title });
       }
     }
@@ -164,6 +262,10 @@ export function PlanDeliveryCard({
   }, [subtasks, runs]);
 
   const conflictFiles = readiness?.conflictFiles ?? [];
+  const pendingWriteCount = reviewMatchesThisPlan
+    ? Object.keys(reviewPendingHunkKeys).length + (reviewBulkAccepting ? 1 : 0)
+    : 0;
+  const targetBranch = plan.targetBranch ?? 'main';
   const gate = resolveFullMergeGate({
     delivery: plan.status === 'merged' ? 'merged' : plan.status === 'cancelled' ? 'dropped' : 'pending',
     planStatus: plan.status,
@@ -176,27 +278,121 @@ export function PlanDeliveryCard({
     forceMerge,
     bulkAccepted,
     bulkAck,
+    decisionFingerprint,
+    bulkAckFingerprint,
     truncated: diff?.truncated === true,
+    pendingWriteCount,
+    baselineMode: plan.baselineMode,
+    dirtySnapshotCommit: plan.dirtySnapshotCommit,
+    targetBranch,
   });
+
+  const receipt = planReceipts[plan.id];
+  const displayTarget = receipt?.targetBranch ?? plan.targetBranch ?? null;
+  const displayIntegration = receipt?.integrationBranch ?? plan.integrationBranch ?? null;
+  const isFolderDelivery = displayTarget === 'local';
 
   // 交付三态回执
   if (plan.status === 'merged') {
+    const mergeMeta =
+      receipt !== undefined && receipt.kind === 'merged'
+        ? receipt
+        : reviewMatchesThisPlan && lastMergeResult !== null
+          ? {
+              mergedCommit: lastMergeResult.mergedCommit,
+              skippedHunkCount: lastMergeResult.skippedHunkCount,
+              retainedIntegrationWorktreePath: lastMergeResult.retainedIntegrationWorktreePath,
+              rawTotals: null,
+              plannedTotals: null,
+            }
+          : null;
+    const commitSha =
+      mergeMeta?.mergedCommit && mergeMeta.mergedCommit !== 'local'
+        ? mergeMeta.mergedCommit.slice(0, 7)
+        : null;
+    const branchPair = isFolderDelivery
+      ? '本地目录 · 就地交付'
+      : `${displayTarget ?? 'main'} ← ${displayIntegration ?? '集成工作树（分支名未知）'}`;
+    const statsLabel =
+      mergeMeta?.plannedTotals !== null && mergeMeta?.plannedTotals !== undefined
+        ? mergeMeta.rawTotals !== null &&
+          mergeMeta.plannedTotals.rejected > 0 &&
+          (mergeMeta.rawTotals.add !== mergeMeta.plannedTotals.add ||
+            mergeMeta.rawTotals.del !== mergeMeta.plannedTotals.del)
+          ? ` · 原始 +${mergeMeta.rawTotals.add} −${mergeMeta.rawTotals.del} / 合入 +${mergeMeta.plannedTotals.add} −${mergeMeta.plannedTotals.del}`
+          : ` · +${mergeMeta.plannedTotals.add} −${mergeMeta.plannedTotals.del}`
+        : '';
     return (
       <div className="delivery-receipt delivery-receipt--merged" role="status">
         <CheckCircle2 size={14} strokeWidth={1.6} aria-hidden="true" />
-        <span className="mono">main ← {plan.integrationBranch ?? 'integration'}</span>
+        <span className="mono">{branchPair}</span>
         <span>
-          · 已合入 main{lastMergeResult && lastMergeResult.skippedHunkCount > 0 ? ` · 跳过 ${lastMergeResult.skippedHunkCount} 个被拒 hunk` : ''} · merge commit
-          {lastMergeResult ? ` ${lastMergeResult.mergedCommit.slice(0, 7)}` : ''}
+          {isFolderDelivery ? ' · 已完成本地目录交付' : ` · 已合入 ${displayTarget ?? 'main'}`}
+          {mergeMeta && mergeMeta.skippedHunkCount > 0
+            ? ` · 跳过 ${mergeMeta.skippedHunkCount} 个被拒 hunk`
+            : ''}
+          {statsLabel}
+          {!isFolderDelivery
+            ? commitSha !== null
+              ? ` · merge commit ${commitSha}`
+              : ' · commit SHA 未知'
+            : ''}
+          {mergeMeta?.retainedIntegrationWorktreePath
+            ? ' · 被拒 hunk 仍留在集成工作树'
+            : ''}
         </span>
       </div>
     );
   }
   if (plan.status === 'cancelled') {
+    const isPreApprovalCancel =
+      receipt?.kind === 'cancelled_pre_approval' ||
+      (plan.approvedAt === null &&
+        displayIntegration === null &&
+        plan.integrationWorktreePath === null &&
+        detail?.integrationWorktree == null &&
+        worktreeCleanedByPlanId[plan.id] === undefined);
+    if (isPreApprovalCancel) {
+      return (
+        <div className="delivery-receipt delivery-receipt--dropped" role="status">
+          <X size={14} strokeWidth={2} aria-hidden="true" />
+          <span className="mono">批准前已取消</span>
+          <span>
+            · 未创建工作树 · {isFolderDelivery ? '本地目录' : (displayTarget ?? 'main')} 未被改动
+          </span>
+        </div>
+      );
+    }
+    const cleanupConfirmed =
+      (receipt?.cleanedWorktreePaths !== null &&
+        receipt?.cleanedWorktreePaths !== undefined &&
+        receipt.cleanedWorktreePaths.length > 0) ||
+      receipt?.worktreeCleanedAt !== null && receipt?.worktreeCleanedAt !== undefined ||
+      worktreeCleanedByPlanId[plan.id] !== undefined ||
+      detail?.integrationWorktree?.status === 'cleaned';
+    const explicitUncleaned =
+      receipt !== undefined &&
+      receipt.cleanedWorktreePaths !== null &&
+      receipt.cleanedWorktreePaths.length === 0 &&
+      receipt.worktreeCleanedAt === null &&
+      worktreeCleanedByPlanId[plan.id] === undefined;
+    const rawStats = receipt?.rawTotals ?? receipt?.plannedTotals;
+    const statsNote =
+      rawStats !== null && rawStats !== undefined
+        ? `（+${rawStats.add} −${rawStats.del}）`
+        : '';
     return (
       <div className="delivery-receipt delivery-receipt--dropped" role="status">
-        <span className="mono">{plan.integrationBranch ?? 'integration'} 已删除</span>
-        <span>· 改动已丢弃 · main 未被改动</span>
+        <X size={14} strokeWidth={2} aria-hidden="true" />
+        <span className="mono">
+          {displayIntegration ?? '集成工作树'}
+          {cleanupConfirmed ? ' 已删除' : ' 已放弃交付'}
+        </span>
+        <span>
+          {explicitUncleaned
+            ? ` · 改动已丢弃（工作树清理未确认）${statsNote} · ${isFolderDelivery ? '本地目录' : (displayTarget ?? 'main')} 未被改动`
+            : ` · 改动已丢弃${statsNote} · ${isFolderDelivery ? '本地目录' : (displayTarget ?? 'main')} 未被改动`}
+        </span>
         <span className="muted">· 不可恢复（除非让 agent 重做）</span>
       </div>
     );
@@ -222,17 +418,7 @@ export function PlanDeliveryCard({
   }
 
   // 证据行只写结果，不重复「验证」二字（完整句式见 merge-gate.verifySummaryLabel，收件箱卡在用）。
-  const verifyRan = subtasks.some((st) =>
-    runs.some((r) => r.subtaskId === st.id && r.verifyExitCode !== null),
-  );
-  const verifyValue =
-    verifyFailedCount > 0
-      ? `${verifyFailedCount} 个子任务失败`
-      : subtasks.length === 0
-        ? '无命令'
-        : verifyRan
-          ? '通过'
-          : '未运行';
+  const verifyValue = verifySummary.shortLabel;
 
   return (
     <section
@@ -250,7 +436,7 @@ export function PlanDeliveryCard({
           {diff !== null ? (
             <>
               <span className="diff-stat-add">+{totals.add}</span>
-              <span className="diff-stat-del">-{totals.del}</span>
+              <span className="diff-stat-del">−{totals.del}</span>
             </>
           ) : (
             <span className="muted">证据读取中…</span>
@@ -270,10 +456,21 @@ export function PlanDeliveryCard({
 
       <div className="delivery-evidence">
         <span className="delivery-evidence-item">
-          <b>改动</b> {diff !== null ? `+${totals.add} −${totals.del}` : '读取中…'}
+          <b>改动</b>{' '}
+          {diff !== null ? (
+            <>
+              +{totals.add} −{totals.del}
+              {totals.rejected > 0 && rawTotals !== null ? (
+                <span className="muted">（原始 +{rawTotals.add} −{rawTotals.del}）</span>
+              ) : null}
+            </>
+          ) : (
+            '读取中…'
+          )}
         </span>
         <span className="delivery-evidence-item"><b>子任务</b> {doneCount}/{subtasks.length} 完成</span>
         <span className="delivery-evidence-item"><b>验证</b> {verifyValue}</span>
+        <span className="delivery-evidence-item">本次共叫你 {calledCount} 次</span>
       </div>
 
       {subtasks.length > 0 ? (
@@ -286,12 +483,16 @@ export function PlanDeliveryCard({
               st.status === 'merge_conflict' ||
               st.status === 'changes_requested' ||
               st.status === 'awaiting_review';
+            const staggerIndex =
+              subtasks.length <= 13
+                ? index
+                : Math.round((index / Math.max(1, subtasks.length - 1)) * 12);
             return (
               <button
                 key={st.id}
                 type="button"
                 className="delivery-subtask-chip"
-                style={{ ['--ceremony-index' as string]: index }}
+                style={{ ['--ceremony-index' as string]: staggerIndex }}
                 data-status={done ? 'done' : needsYou ? 'attention' : 'neutral'}
                 onClick={() => onOpenSubtaskDrawer(st.id)}
                 title="打开子任务抽屉（暂停 / 续跑 / 换人）"
@@ -310,7 +511,7 @@ export function PlanDeliveryCard({
             );
           })}
           <span className="delivery-ceremony-count mono">
-            {rolledDone}/{subtasks.length}
+            {doneCount}/{subtasks.length}
           </span>
         </div>
       ) : null}
@@ -383,7 +584,7 @@ export function PlanDeliveryCard({
               {askingConflict ? '发送中…' : '让 agent 解冲突'}
             </button>
             <button type="button" className="btn btn-sm" onClick={onOpenReview}>看冲突</button>
-            <button type="button" className="btn btn-sm btn-danger" onClick={openDropDialog}>放弃这次交付</button>
+            <button type="button" className="btn btn-sm btn-danger" onClick={handleOpenDropDialogGuarded}>放弃这次交付</button>
           </span>
         </div>
       ) : null}
@@ -411,15 +612,21 @@ export function PlanDeliveryCard({
           className={`btn${gate.canMerge ? ' btn--verify' : ''}`}
           disabled={!gate.canMerge || applying}
           title={gate.canMerge ? undefined : gate.reason ?? undefined}
-          onClick={openMergeDialog}
+          onClick={handleOpenMergeDialogGuarded}
         >
-          合入到 main
+          {isFolderDelivery ? '确认交付' : `合入到 ${targetBranch}`}
         </button>
         <span className="gate-why">{gate.canMerge ? '' : `不能合入：${gate.reason}`}</span>
       </div>
 
       <div className="delivery-note muted">
-        合入 = 在 main 上生成 1 个 merge commit。<b>合入前</b>可按 hunk 接受/拒绝（部分合入）；<b>合入后</b>只能整批 <span className="mono">git revert -m 1</span>，不能单独撤掉某个子任务。
+        {isFolderDelivery ? (
+          <>本地目录工作区无 Git 分支回滚；确认后将把本次计划标记为已完成交付。</>
+        ) : (
+          <>
+            合入 = 在 {targetBranch} 上生成 1 个 merge commit。<b>合入前</b>可按 hunk 接受/拒绝（部分合入）；<b>合入后</b>只能整批 <span className="mono">git revert -m 1</span>，不能单独撤掉某个子任务。
+          </>
+        )}
       </div>
     </section>
   );

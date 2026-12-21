@@ -1,5 +1,6 @@
 import {
   type AdapterId,
+  type AgentMemo,
   type CanonicalAgentEvent,
   type Channel,
   type CreateRosterAgentRequest,
@@ -67,6 +68,7 @@ import {
   getTauriDaemonConnection,
   listenDaemonReconnected,
 } from '../lib/desktop-bridge.js';
+import { adapterDisplayName } from '../lib/engine-availability.js';
 import { DaemonWsClient, type WsConnectionStatus } from '../lib/ws-client.js';
 import type {
   AgentLiveStatus,
@@ -183,6 +185,7 @@ export interface AppStoreActions {
     message: string,
   ): void;
   dismissNotification(id: string): void;
+  tickClock(nowMs?: number): void;
   handleDomainEvent(event: EventEnvelope): void;
   handleReplayTruncated(): Promise<void>;
   reset(): void;
@@ -365,7 +368,11 @@ function toInitialAppSnapshot(): AppStoreSnapshot {
     workspaces: [],
     selectedWorkspaceId: null,
     workspaceMemories: {},
+    workspaceMemoryRevisionByWorkspaceId: {},
     rosterAgents: [],
+    agentMemosByAgentId: {},
+    memoRevisionByAgentId: {},
+    clockNowMs: Date.now(),
     skills: [],
     skillDetails: {},
     scannedSkills: [],
@@ -435,6 +442,12 @@ export function createAppStore(deps: AppStoreDeps) {
   const trackedRuntimeRunIds = new Set<string>();
   const finishedRuntimeRunIds = new Set<string>();
   const diffRequestSeqByKey = new Map<string, number>();
+  const workspaceMemoryReqSeq = new Map<string, number>();
+  const bumpWorkspaceMemorySeq = (workspaceId: string): number => {
+    const next = (workspaceMemoryReqSeq.get(workspaceId) ?? 0) + 1;
+    workspaceMemoryReqSeq.set(workspaceId, next);
+    return next;
+  };
   let activeSnapshotRequestSeq = 0;
 
   function recordHealthAndDetectRestart(health: HealthResponse): boolean {
@@ -486,6 +499,10 @@ export function createAppStore(deps: AppStoreDeps) {
 
     setToken(token) {
       set({ token });
+    },
+
+    tickClock(nowMs) {
+      set({ clockNowMs: nowMs ?? Date.now() });
     },
 
     async bootstrapAuth() {
@@ -802,18 +819,6 @@ export function createAppStore(deps: AppStoreDeps) {
         let resolvedDiff: ScopedDiffResponse;
         if (isValidScopedDiffResponse(rawDiff)) {
           resolvedDiff = rawDiff;
-        } else if (
-          isEmptyStubObject(rawDiff) &&
-          legacyFallbackPlanDiff !== undefined &&
-          isValidPlanDiffPayload(legacyFallbackPlanDiff)
-        ) {
-          const wsKind = get().workspaces.find((w) => w.id === workspaceId)?.kind ?? 'git';
-          resolvedDiff = adaptPlanDiffToScopedDiff(
-            workspaceId,
-            wsKind,
-            scope,
-            legacyFallbackPlanDiff,
-          );
         } else {
           if (diffRequestSeqByKey.get(inFlightKey) === seq) {
             set((state) => {
@@ -1195,23 +1200,28 @@ export function createAppStore(deps: AppStoreDeps) {
           api.listPermissions({ status: 'pending' }),
         ]);
 
+        const safeWorkspaces = Array.isArray(wsRes?.workspaces) ? wsRes.workspaces : [];
+        const safeAgents = Array.isArray(rosterRes?.agents) ? rosterRes.agents : [];
+        const safeSkills = Array.isArray(skillsRes?.skills) ? skillsRes.skills : [];
+        const safePermissions = Array.isArray(permsRes?.requests) ? permsRes.requests : [];
+
         const currentSelected = get().selectedWorkspaceId;
         const selectedStillExists =
-          currentSelected !== null && wsRes.workspaces.some((w) => w.id === currentSelected);
+          currentSelected !== null && safeWorkspaces.some((w) => w.id === currentSelected);
         const nextSelected = selectedStillExists
           ? currentSelected
-          : (wsRes.workspaces[0]?.id ?? null);
+          : (safeWorkspaces[0]?.id ?? null);
 
         const daemonRestarted = recordHealthAndDetectRestart(health);
         set((state) => ({
           health,
           runtimeStatus,
           runtimeStatusBaselineSeqId: runtimeStatus.latestSeqId,
-          workspaces: wsRes.workspaces,
+          workspaces: safeWorkspaces,
           selectedWorkspaceId: nextSelected,
-          rosterAgents: rosterRes.agents,
-          skills: skillsRes.skills,
-          pendingPermissions: permsRes.requests,
+          rosterAgents: safeAgents,
+          skills: safeSkills,
+          pendingPermissions: safePermissions,
           latestSeqId: Math.max(state.latestSeqId, health.latestSeqId, runtimeStatus.latestSeqId),
           loading: false,
           initialDataLoaded: true,
@@ -1295,7 +1305,8 @@ export function createAppStore(deps: AppStoreDeps) {
           if (existingEnabled !== undefined) {
             return existingEnabled;
           }
-          const readyAdapters = report.adapters.filter(
+          const adapters = Array.isArray(report?.adapters) ? report.adapters : [];
+          const readyAdapters = adapters.filter(
             (adapter) => adapter.installed && adapter.authStatus === 'authenticated',
           );
           const adapter = readyAdapters[0];
@@ -1305,7 +1316,7 @@ export function createAppStore(deps: AppStoreDeps) {
             );
           }
           return get().createRosterAgent({
-            displayName: `默认智能体 (${adapter.adapterId})`,
+            displayName: `默认智能体 (${adapterDisplayName(adapter.adapterId)})`,
             adapterId: adapter.adapterId,
             canDelegate: true,
             defaultTrustMode: 'sandbox_smart',
@@ -1345,7 +1356,11 @@ export function createAppStore(deps: AppStoreDeps) {
     },
 
     async loadWorkspaceMemory(id) {
+      const seq = bumpWorkspaceMemorySeq(id);
       const res = await deps.getApiClient().getWorkspaceMemory(id);
+      if (workspaceMemoryReqSeq.get(id) !== seq) {
+        return get().workspaceMemories[id] ?? res.memory;
+      }
       set((state) => ({
         workspaceMemories: { ...state.workspaceMemories, [id]: res.memory },
       }));
@@ -1353,17 +1368,27 @@ export function createAppStore(deps: AppStoreDeps) {
     },
 
     async saveWorkspaceMemory(id, body) {
+      bumpWorkspaceMemorySeq(id);
       const res = await deps.getApiClient().updateWorkspaceMemory(id, body);
       set((state) => ({
         workspaceMemories: { ...state.workspaceMemories, [id]: res.memory },
+        workspaceMemoryRevisionByWorkspaceId: {
+          ...state.workspaceMemoryRevisionByWorkspaceId,
+          [id]: (state.workspaceMemoryRevisionByWorkspaceId[id] ?? 0) + 1,
+        },
       }));
       return res.memory;
     },
 
     async syncWorkspaceMemory(id, body) {
+      bumpWorkspaceMemorySeq(id);
       const res = await deps.getApiClient().syncWorkspaceMemory(id, body);
       set((state) => ({
         workspaceMemories: { ...state.workspaceMemories, [id]: res.memory },
+        workspaceMemoryRevisionByWorkspaceId: {
+          ...state.workspaceMemoryRevisionByWorkspaceId,
+          [id]: (state.workspaceMemoryRevisionByWorkspaceId[id] ?? 0) + 1,
+        },
         workspaces: upsertById(state.workspaces, res.workspace),
       }));
       return res.memory;
@@ -1453,7 +1478,7 @@ export function createAppStore(deps: AppStoreDeps) {
 
     async refreshPendingPermissions() {
       const res = await deps.getApiClient().listPermissions({ status: 'pending' });
-      set({ pendingPermissions: res.requests });
+      set({ pendingPermissions: Array.isArray(res?.requests) ? res.requests : [] });
     },
 
     async resolvePermission(requestId, decision, reason) {
@@ -1476,15 +1501,27 @@ export function createAppStore(deps: AppStoreDeps) {
         createdAt: new Date().toISOString(),
       };
       const prevNotifications = get().notifications;
-      if (prevNotifications.length >= 20) {
-        const evicted = prevNotifications.slice(0, prevNotifications.length - 19);
+      const duplicates = prevNotifications.filter(
+        (n) => n.level === level && n.title === title && n.message === message,
+      );
+      for (const dup of duplicates) {
+        clearNotificationTimer(dup.id);
+      }
+      const deduped =
+        duplicates.length > 0
+          ? prevNotifications.filter(
+              (n) => !(n.level === level && n.title === title && n.message === message),
+            )
+          : prevNotifications;
+      if (deduped.length >= 20) {
+        const evicted = deduped.slice(0, deduped.length - 19);
         for (const old of evicted) {
           clearNotificationTimer(old.id);
         }
       }
-      set((state) => ({
-        notifications: [...state.notifications.slice(-19), entry],
-      }));
+      set({
+        notifications: [...deduped.slice(-19), entry],
+      });
       if ((level === 'success' || level === 'info') && autoDismissMs > 0) {
         const timer = setTimeout(() => {
           notificationTimers.delete(id);
@@ -1539,9 +1576,30 @@ export function createAppStore(deps: AppStoreDeps) {
         case 'workspace.memory_updated': {
           if (isObjectRecord(payload) && isObjectRecord(payload['memory'])) {
             const memory = payload['memory'] as WorkspaceMemory;
+            bumpWorkspaceMemorySeq(memory.workspaceId);
             set((state) => ({
               workspaceMemories: { ...state.workspaceMemories, [memory.workspaceId]: memory },
+              workspaceMemoryRevisionByWorkspaceId: {
+                ...state.workspaceMemoryRevisionByWorkspaceId,
+                [memory.workspaceId]:
+                  (state.workspaceMemoryRevisionByWorkspaceId[memory.workspaceId] ?? 0) + 1,
+              },
             }));
+          }
+          break;
+        }
+        case 'roster_agent.memo_updated': {
+          if (isObjectRecord(payload) && isObjectRecord(payload['memo'])) {
+            const memo = payload['memo'] as AgentMemo;
+            if (typeof memo.rosterAgentId === 'string') {
+              set((state) => ({
+                agentMemosByAgentId: { ...state.agentMemosByAgentId, [memo.rosterAgentId]: memo },
+                memoRevisionByAgentId: {
+                  ...state.memoRevisionByAgentId,
+                  [memo.rosterAgentId]: (state.memoRevisionByAgentId[memo.rosterAgentId] ?? 0) + 1,
+                },
+              }));
+            }
           }
           break;
         }
@@ -2111,7 +2169,7 @@ export function getSharedWsClient(): DaemonWsClient {
         useAppStore.getState().logout(reason);
       },
       onError: (err) => {
-        useAppStore.getState().pushNotification('warning', 'WebSocket 连接提示', err.message);
+        useAppStore.getState().pushNotification('warning', '实时连接提示', err.message);
       },
     });
   }

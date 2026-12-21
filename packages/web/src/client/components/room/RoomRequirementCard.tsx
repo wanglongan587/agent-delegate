@@ -1,5 +1,5 @@
 import type { RequirementCard } from '@agent-delegate/shared';
-import { AlertTriangle, FileText, Undo2 } from 'lucide-react';
+import { AlertTriangle, CircleAlert, FileText, RefreshCw, Undo2 } from 'lucide-react';
 import { type ReactElement } from 'react';
 import { Button } from '../ui/index.js';
 
@@ -16,9 +16,11 @@ export interface RoomRequirementCardProps {
   readonly card: RequirementCard;
   readonly variant: 'room' | 'handoff';
   readonly busy?: boolean;
+  readonly error?: string | null;
   readonly onHandoff?: () => void;
   readonly onOpenTargetChannel?: (channelId: string) => void;
   readonly onBackToRoom?: () => void;
+  readonly onDismissError?: () => void;
 }
 
 function listOrFallback(items: readonly string[], emptyText: string): string {
@@ -29,11 +31,18 @@ export function RoomRequirementCard({
   card,
   variant,
   busy = false,
+  error = null,
   onHandoff,
   onOpenTargetChannel,
   onBackToRoom,
+  onDismissError,
 }: RoomRequirementCardProps): ReactElement {
   const handedOff = card.status === 'handed_off';
+  const canHandoff = !handedOff && !busy;
+  const hasTargetChannel =
+    handedOff && card.targetPlannerChannelId !== null && card.targetPlannerChannelId.trim().length > 0;
+  const hasSourceRoom = card.sourceGroupRoomId.trim().length > 0;
+
   return (
     <section
       className="room-card"
@@ -45,7 +54,7 @@ export function RoomRequirementCard({
         <span className="room-card__title">
           {variant === 'room' ? `需求卡：${card.title}` : `需求卡（来自圆桌「${card.title}」）`}
         </span>
-        <span className="chip">交接单</span>
+        <span className="chip">{handedOff && variant === 'room' ? '已转交' : '交接单'}</span>
       </header>
 
       <dl className="room-card__fields">
@@ -71,18 +80,37 @@ export function RoomRequirementCard({
         </div>
       </dl>
 
+      {error !== null ? (
+        <div className="room-card-error" role="alert" id="room-card-inline-error">
+          <div className="room-card-error__content">
+            <CircleAlert size={14} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
+            <span>{error}</span>
+          </div>
+          {onDismissError !== undefined ? (
+            <Button size="sm" variant="ghost" onClick={onDismissError}>
+              关闭
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+
       {variant === 'room' ? (
         <footer className="room-card__foot">
           <Button
             size="sm"
             variant="primary"
             id="room-req-handoff"
-            disabled={handedOff || busy}
-            onClick={() => onHandoff?.()}
+            disabled={!canHandoff}
+            loading={busy}
+            onClick={() => {
+              if (canHandoff) {
+                onHandoff?.();
+              }
+            }}
           >
             {handedOff ? '已转交' : busy ? '正在转交…' : '转交规划（新建干净频道）'}
           </Button>
-          {handedOff && card.targetPlannerChannelId !== null && onOpenTargetChannel !== undefined ? (
+          {hasTargetChannel && onOpenTargetChannel !== undefined ? (
             <Button
               size="sm"
               variant="ghost"
@@ -98,7 +126,17 @@ export function RoomRequirementCard({
         </footer>
       ) : (
         <footer className="room-card__foot">
-          <Button size="sm" variant="ghost" id="handoff-back-to-room" onClick={() => onBackToRoom?.()}>
+          <Button
+            size="sm"
+            variant="ghost"
+            id="handoff-back-to-room"
+            disabled={!hasSourceRoom || onBackToRoom === undefined}
+            onClick={() => {
+              if (hasSourceRoom) {
+                onBackToRoom?.();
+              }
+            }}
+          >
             <Undo2 size={14} strokeWidth={1.5} />
             <span>回到圆桌原发言</span>
           </Button>
@@ -107,6 +145,110 @@ export function RoomRequirementCard({
           </span>
         </footer>
       )}
+    </section>
+  );
+}
+
+export interface RoomCardErrorBannerProps {
+  readonly error: string | null;
+  readonly loading?: boolean;
+  readonly onRetry?: () => void;
+  readonly onDismiss?: () => void;
+}
+
+/** 需求卡操作/加载错误横幅（M14-024：使用语义告警样式与图标，不再用弱灰注脚）。 */
+export function RoomCardErrorBanner({
+  error,
+  loading = false,
+  onRetry,
+  onDismiss,
+}: RoomCardErrorBannerProps): ReactElement | null {
+  if (error === null || error.trim().length === 0) {
+    return null;
+  }
+  return (
+    <div className="room-card-error" role="alert" id="room-card-error">
+      <div className="room-card-error__content">
+        <CircleAlert size={14} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
+        <span>{error}</span>
+      </div>
+      <div className="room-card-error__actions">
+        {onRetry !== undefined ? (
+          <Button size="sm" variant="ghost" disabled={loading} loading={loading} onClick={onRetry}>
+            <RefreshCw size={13} strokeWidth={1.6} aria-hidden="true" />
+            <span>{loading ? '正在重试…' : '重试'}</span>
+          </Button>
+        ) : null}
+        {onDismiss !== undefined ? (
+          <Button size="sm" variant="ghost" onClick={onDismiss}>
+            关闭
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+export interface RoomHandoffCardStatusProps {
+  readonly loading: boolean;
+  readonly error: string | null;
+  readonly fallbackContent?: string | null;
+  readonly onRetry: () => void;
+}
+
+/**
+ * 交接规划频道尚未拉到需求卡时的兜底态（M14-003 / M14-007）：
+ * 避免载体消息被跳过后页面呈现完全空白。
+ */
+export function RoomHandoffCardStatus({
+  loading,
+  error,
+  fallbackContent,
+  onRetry,
+}: RoomHandoffCardStatusProps): ReactElement {
+  if (loading) {
+    return (
+      <section className="room-card room-card--status" id="handoff-req-card-loading" aria-label="正在读取交接需求卡">
+        <header className="room-card__head">
+          <FileText size={14} strokeWidth={1.5} />
+          <span className="room-card__title">正在读取需求卡…</span>
+        </header>
+        <div className="room-card__note">正在加载来自圆桌的交接单详情，请稍候。</div>
+      </section>
+    );
+  }
+  if (error !== null) {
+    return (
+      <div className="room-card-error" role="alert" id="handoff-req-card-error">
+        <div className="room-card-error__content">
+          <CircleAlert size={14} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
+          <span>读取交接需求卡失败：{error}</span>
+        </div>
+        <div className="room-card-error__actions">
+          <Button size="sm" variant="ghost" onClick={onRetry}>
+            <RefreshCw size={13} strokeWidth={1.6} aria-hidden="true" />
+            <span>重试</span>
+          </Button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <section className="room-card room-card--status" id="handoff-req-card-missing" aria-label="交接需求卡缺失">
+      <header className="room-card__head">
+        <FileText size={14} strokeWidth={1.5} />
+        <span className="room-card__title">未读取到关联需求卡</span>
+      </header>
+      {fallbackContent !== undefined && fallbackContent !== null && fallbackContent.trim().length > 0 ? (
+        <div className="room-card__fallback">{fallbackContent}</div>
+      ) : null}
+      <footer className="room-card__foot">
+        <Button size="sm" variant="ghost" onClick={onRetry}>
+          <RefreshCw size={13} strokeWidth={1.6} aria-hidden="true" />
+          <span>重新读取</span>
+        </Button>
+        <span className="room-card__note">关联需求卡可能尚未同步或已被清理。</span>
+      </footer>
     </section>
   );
 }

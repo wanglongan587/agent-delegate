@@ -590,7 +590,18 @@ describe('2C-1a Diff Reading, Scope Isolation, Deduplication & File Navigation',
       assert.equal(useWorkbenchStore.getState().explorerOpen, false, 'file explorer must default collapsed at 1440px');
       assert.match(pane.textContent ?? '', /计划变更 \(\+1 -0\)/);
       assert.match(pane.textContent ?? '', /packages\/a\/index\.ts/);
-      assert.ok(pane.querySelector('#btn-review-merge'), 'unified plan review footer is active after 2C-1b migration');
+      // D2-A / M11-008: compact sidebar omits merge footer and exposes full-review CTA; full-width review hosts #btn-review-merge
+      assert.equal(pane.querySelector('#btn-review-merge'), null, 'compact sidebar omits merge footer per D2-A');
+      const fullReviewBtn = pane.querySelector('.v6-ev-full-review-btn') as HTMLButtonElement | null;
+      assert.ok(fullReviewBtn, 'compact sidebar exposes full-width review CTA');
+      await dom.click(fullReviewBtn);
+      await flushMicrotasks(12);
+      assert.ok(pane.querySelector('#btn-review-merge'), 'unified plan review footer is active in full-width review after D2-A');
+      const exitMaxBtn = pane.querySelector('#btn-wb-maximize') as HTMLButtonElement | null;
+      if (exitMaxBtn !== null) {
+        await dom.click(exitMaxBtn);
+        await flushMicrotasks(12);
+      }
 
       // Select subtask st_beta via subtask filter dropdown -> loads /api/subtasks/st_beta/diff & updates tab label
       const subtaskSelect = pane.querySelector('select.wb-subtask-select') as HTMLSelectElement;
@@ -750,8 +761,11 @@ describe('2C-1a Diff Reading, Scope Isolation, Deduplication & File Navigation',
       // Both tabs open and disambiguated (a/index.ts vs b/index.ts)
       const tabs = useWorkbenchStore.getState().getChannelState('ch_reg').tabs;
       const labels = disambiguateFileTabLabels(tabs);
-      assert.equal(labels.get('file:packages/a/index.ts'), 'a/index.ts');
-      assert.equal(labels.get('file:packages/b/index.ts'), 'b/index.ts');
+      const tabA = tabs.find((t) => t.kind === 'file' && t.path === 'packages/a/index.ts');
+      const tabB = tabs.find((t) => t.kind === 'file' && t.path === 'packages/b/index.ts');
+      assert.ok(tabA && tabB);
+      assert.equal(labels.get(tabA.id), 'a/index.ts');
+      assert.equal(labels.get(tabB.id), 'b/index.ts');
 
       const tabButtons = Array.from(dom.container.querySelectorAll('.wb-tab-btn'));
       assert.ok(tabButtons.some((b) => b.textContent?.includes('a/index.ts')));

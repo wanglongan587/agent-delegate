@@ -1,5 +1,6 @@
 import { Clock, FileWarning, GitBranch, ListChecks, Package, ShieldAlert } from 'lucide-react';
 import type { ReactElement } from 'react';
+import { INBOX_KIND_SPECS } from '../../lib/inbox-kinds.js';
 import {
   describePermissionCommand,
   permissionWhatRepeatsCommand,
@@ -59,20 +60,7 @@ export function formatElapsedCompact(ms: number): string {
 }
 
 export function cardKindLabel(kind: InboxCard['kind']): string {
-  switch (kind) {
-    case 'permission':
-      return '权限请求';
-    case 'plan':
-      return '计划审批';
-    case 'delivery':
-      return '交付验收';
-    case 'conflict':
-      return '合并冲突';
-    case 'stalled':
-      return '长时间无进展';
-    case 'escape':
-      return '越界已放行';
-  }
+  return INBOX_KIND_SPECS[kind].cardTitle;
 }
 
 export function cardQueueSubject(card: InboxCard): string {

@@ -23,7 +23,7 @@ const PRE_PAINT_THEME_SCRIPT = [
   'var t=(s==="light"||s==="dark")?s:(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");',
   'if(m){m.content=(s==="light"||s==="dark")?s:"light dark";}',
   'document.documentElement.setAttribute("data-theme",t);',
-  '}catch(e){}})();',
+  '}catch(e){try{document.documentElement.setAttribute("data-theme","light")}catch(_){}}})();',
 ].join('');
 
 async function buildClient() {

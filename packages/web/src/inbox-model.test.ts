@@ -817,3 +817,376 @@ describe('独立复核修复（P2-2 / P2-4 / P3-1）', () => {
     assert.equal(card.blockedReason, null);
   });
 });
+
+describe('Wave B2 · 收件箱模型事实加固（M06-006 / M06-025 / M06-046 / M06-050 / M09-044）', () => {
+  it('M06-006 & M06-025: 未知请求方不回退裸 agentId，权限卡保留 planTitle', () => {
+    const runningPlan = makePlan({ status: 'running', approvedAt: isoMinus(20), title: '支付模块重构' });
+    const detail = makeDetail(runningPlan, [makeSubtask()], []);
+    const model = deriveInbox(
+      baseInput({
+        plans: [runningPlan],
+        planDetails: { plan_1: detail },
+        permissions: [makePerm({ agentId: 'unknown_uuid_agent_999' })],
+      }),
+    );
+    const card = model.cards.find((c) => c.kind === 'permission');
+    assert.ok(card && card.kind === 'permission');
+    assert.equal(card.agentLabel, null, '花名册未命中时不得暴露原始 agentId');
+    assert.equal(card.planTitle, '支付模块重构');
+    assert.equal(card.planStatusWord, '进行中');
+  });
+
+  it('M06-046 & M06-050 & M09-044: 越界卡带引擎可读名、运行行带 workspaceId、计划卡带 autoApprovePlans', () => {
+    const awaitPlan = makePlan({ id: 'plan_await', status: 'awaiting_approval' });
+    const runningPlan = makePlan({ id: 'plan_run', status: 'running', approvedAt: isoMinus(60) });
+    const failedSubtask = makeSubtask({ planId: 'plan_run', status: 'failed', assigneeRosterId: 'agent_pi' });
+    const detailRun = makeDetail(runningPlan, [failedSubtask], [
+      makeRun({ adapterId: 'pi', status: 'failed', outOfScopePaths: ['src/secret.ts'] }),
+    ]);
+    const model = deriveInbox(
+      baseInput({
+        channels: [makeChannel({ autoApprovePlans: true })],
+        plans: [awaitPlan, runningPlan],
+        planDetails: {
+          plan_await: makeDetail(awaitPlan, [makeSubtask({ planId: 'plan_await' })], []),
+          plan_run: detailRun,
+        },
+        rosterAgents: [makeAgent({ id: 'agent_pi', displayName: 'Pi 执行者', adapterId: 'pi' })],
+        activeRuns: [makeActiveRun({ planId: 'plan_run' })],
+        interactiveApprovalByAdapter: { pi: false },
+      }),
+    );
+    const planCard = model.cards.find((c) => c.kind === 'plan');
+    assert.ok(planCard && planCard.kind === 'plan');
+    assert.equal(planCard.autoApprovePlans, true);
+
+    const escapeCard = model.cards.find((c) => c.kind === 'escape');
+    assert.ok(escapeCard && escapeCard.kind === 'escape');
+    assert.equal(escapeCard.adapterLabel, 'Pi');
+
+    assert.equal(model.running[0]?.workspaceId, 'ws_1');
+  });
+});
+
+describe('R3/P1 · 权限卡计划归属防旁路（deriveInbox 实测）', () => {
+  const foreignPlan = makePlan({
+    id: 'p_foreign',
+    workspaceId: 'ws_1',
+    plannerChannelId: 'owner',
+    title: 'SECRET',
+    status: 'ready_to_merge',
+    approvedAt: isoMinus(20),
+  });
+  const otherWsPlan = makePlan({
+    id: 'p_ws2',
+    workspaceId: 'ws_2',
+    plannerChannelId: 'spoof',
+    title: 'OTHER WS SECRET',
+    status: 'ready_to_merge',
+    approvedAt: isoMinus(20),
+  });
+
+  function getPermCard(model: ReturnType<typeof deriveInbox>, requestId: string) {
+    const card = model.cards.find((c) => c.kind === 'permission' && c.requestId === requestId);
+    assert.ok(card && card.kind === 'permission', `Expected permission card ${requestId}`);
+    return card;
+  }
+
+  it('same-workspace foreign planner: activePlanId 指向其他频道计划时不得泄露 planId/planTitle/planStatusWord 或借用 workspaceId', () => {
+    const ownerCh = makeChannel({ id: 'owner', workspaceId: 'ws_1', type: 'planner', activePlanId: 'p_foreign' });
+    const spoofCh = makeChannel({ id: 'spoof', workspaceId: 'ws_1', type: 'planner', activePlanId: 'p_foreign' });
+
+    const model = deriveInbox(
+      baseInput({
+        channels: [ownerCh, spoofCh],
+        plans: [foreignPlan],
+        permissions: [
+          makePerm({ requestId: 'req_spoof_ws1', workspaceId: 'ws_1', channelId: 'spoof', subtaskId: null }),
+          makePerm({ requestId: 'req_spoof_nows', workspaceId: null as unknown as string, channelId: 'spoof', subtaskId: null }),
+        ],
+      }),
+    );
+
+    const cardWithWs = getPermCard(model, 'req_spoof_ws1');
+    assert.equal(cardWithWs.planId, null);
+    assert.equal(cardWithWs.planTitle, null);
+    assert.equal(cardWithWs.planStatusWord, null);
+    assert.equal(cardWithWs.channelId, 'spoof');
+    assert.equal(cardWithWs.workspaceId, 'ws_1');
+
+    const cardNoWs = getPermCard(model, 'req_spoof_nows');
+    assert.equal(cardNoWs.planId, null);
+    assert.equal(cardNoWs.planTitle, null);
+    assert.equal(cardNoWs.planStatusWord, null);
+    assert.equal(cardNoWs.channelId, 'spoof');
+    assert.equal(cardNoWs.workspaceId, null);
+  });
+
+  it('cross-workspace foreign plan: 即使 plannerChannelId 相同但 workspaceId 不同也必须拒绝', () => {
+    const spoofCh = makeChannel({ id: 'spoof', workspaceId: 'ws_1', type: 'planner', activePlanId: 'p_ws2' });
+    const model = deriveInbox(
+      baseInput({
+        workspaces: [
+          { id: 'ws_1', name: 'repo-1', kind: 'git' },
+          { id: 'ws_2', name: 'repo-2', kind: 'git' },
+        ],
+        channels: [spoofCh],
+        plans: [otherWsPlan],
+        permissions: [
+          makePerm({ requestId: 'req_cross_ws', workspaceId: 'ws_1', channelId: 'spoof', subtaskId: null }),
+        ],
+      }),
+    );
+
+    const card = getPermCard(model, 'req_cross_ws');
+    assert.equal(card.planId, null);
+    assert.equal(card.planTitle, null);
+    assert.equal(card.planStatusWord, null);
+    assert.equal(card.workspaceId, 'ws_1');
+    assert.equal(card.channelId, 'spoof');
+  });
+
+  it('unknown activePlanId、unbound planner 与非 planner (group) 频道均输出 null 计划字段', () => {
+    const unknownCh = makeChannel({ id: 'ch_unknown', workspaceId: 'ws_1', type: 'planner', activePlanId: 'p_unknown' });
+    const unboundCh = makeChannel({ id: 'ch_unbound', workspaceId: 'ws_1', type: 'planner', activePlanId: null });
+    const groupCh = makeChannel({
+      id: 'ch_group',
+      workspaceId: 'ws_1',
+      type: 'group',
+      activePlanId: 'p_foreign',
+    } as Partial<Channel>);
+
+    const model = deriveInbox(
+      baseInput({
+        channels: [unknownCh, unboundCh, groupCh],
+        plans: [foreignPlan],
+        permissions: [
+          makePerm({ requestId: 'req_unknown', workspaceId: 'ws_1', channelId: 'ch_unknown', subtaskId: null }),
+          makePerm({ requestId: 'req_unbound', workspaceId: 'ws_1', channelId: 'ch_unbound', subtaskId: null }),
+          makePerm({ requestId: 'req_group', workspaceId: 'ws_1', channelId: 'ch_group', subtaskId: null }),
+        ],
+      }),
+    );
+
+    for (const [reqId, chId] of [
+      ['req_unknown', 'ch_unknown'],
+      ['req_unbound', 'ch_unbound'],
+      ['req_group', 'ch_group'],
+    ] as const) {
+      const card = getPermCard(model, reqId);
+      assert.equal(card.planId, null, `${reqId} planId must be null`);
+      assert.equal(card.planTitle, null, `${reqId} planTitle must be null`);
+      assert.equal(card.planStatusWord, null, `${reqId} planStatusWord must be null`);
+      assert.equal(card.workspaceId, 'ws_1');
+      assert.equal(card.channelId, chId);
+    }
+  });
+
+  it('legitimate owner 保持现有行为，且无 channelId 的合法 linked subtask 保留归属、跨归属 subtask 被拦截', () => {
+    const ownerCh = makeChannel({ id: 'owner', workspaceId: 'ws_1', type: 'planner', activePlanId: 'p_foreign' });
+    const spoofCh = makeChannel({ id: 'spoof', workspaceId: 'ws_1', type: 'planner', activePlanId: null });
+    const ownerSubtask = makeSubtask({ id: 'st_owner', planId: 'p_foreign', allowPaths: ['src/owned.ts'] });
+    const ownerDetail = makeDetail(foreignPlan, [ownerSubtask], []);
+
+    const model = deriveInbox(
+      baseInput({
+        channels: [ownerCh, spoofCh],
+        plans: [foreignPlan],
+        planDetails: { p_foreign: ownerDetail },
+        permissions: [
+          makePerm({ requestId: 'req_owner', workspaceId: 'ws_1', channelId: 'owner', subtaskId: null }),
+          makePerm({ requestId: 'req_linked_no_ch', workspaceId: 'ws_1', channelId: null, subtaskId: 'st_owner' }),
+          makePerm({ requestId: 'req_linked_cross_ch', workspaceId: 'ws_1', channelId: 'spoof', subtaskId: 'st_owner' }),
+          makePerm({ requestId: 'req_linked_cross_ws', workspaceId: 'ws_2', channelId: null, subtaskId: 'st_owner' }),
+        ],
+      }),
+    );
+
+    const ownerCard = getPermCard(model, 'req_owner');
+    assert.equal(ownerCard.planId, 'p_foreign');
+    assert.equal(ownerCard.planTitle, 'SECRET');
+    assert.equal(ownerCard.planStatusWord, '待你验收');
+
+    const linkedNoChCard = getPermCard(model, 'req_linked_no_ch');
+    assert.equal(linkedNoChCard.planId, 'p_foreign');
+    assert.equal(linkedNoChCard.planTitle, 'SECRET');
+    assert.equal(linkedNoChCard.planStatusWord, '待你验收');
+    assert.equal(linkedNoChCard.workspaceId, 'ws_1');
+    assert.equal(linkedNoChCard.channelId, 'owner');
+    assert.deepEqual([...linkedNoChCard.allowPaths!], ['src/owned.ts']);
+
+    const crossChCard = getPermCard(model, 'req_linked_cross_ch');
+    assert.equal(crossChCard.planId, null);
+    assert.equal(crossChCard.planTitle, null);
+    assert.equal(crossChCard.planStatusWord, null);
+    assert.equal(crossChCard.allowPaths, null);
+    assert.equal(crossChCard.channelId, 'spoof');
+
+    const crossWsCard = getPermCard(model, 'req_linked_cross_ws');
+    assert.equal(crossWsCard.planId, null);
+    assert.equal(crossWsCard.planTitle, null);
+    assert.equal(crossWsCard.planStatusWord, null);
+    assert.equal(crossWsCard.allowPaths, null);
+    assert.equal(crossWsCard.workspaceId, 'ws_2');
+    assert.equal(crossWsCard.channelId, null);
+  });
+
+  it('unknown channel + linked subtask 必须 fail-closed（空 channels 与未命中非空 channels 均返回 null 计划字段）', () => {
+    const linkedPlan = makePlan({
+      id: 'p_linked',
+      workspaceId: 'ws1',
+      plannerChannelId: 'unknown',
+      title: 'SECRET-LINKED',
+      status: 'ready_to_merge',
+      approvedAt: isoMinus(20),
+    });
+    const linkedSubtask = makeSubtask({
+      id: 'st',
+      planId: 'p_linked',
+      allowPaths: ['src/secret.ts'],
+    });
+    const linkedDetail = makeDetail(linkedPlan, [linkedSubtask], []);
+    const perm = makePerm({
+      requestId: 'req_unknown_linked',
+      workspaceId: 'ws1',
+      channelId: 'unknown',
+      subtaskId: 'st',
+    });
+
+    const emptyChannelsModel = deriveInbox(
+      baseInput({
+        workspaces: [{ id: 'ws1', name: 'repo', kind: 'git' }],
+        channels: [],
+        plans: [linkedPlan],
+        planDetails: { p_linked: linkedDetail },
+        permissions: [perm],
+      }),
+    );
+    const emptyCard = getPermCard(emptyChannelsModel, 'req_unknown_linked');
+    assert.equal(emptyCard.planId, null);
+    assert.equal(emptyCard.planTitle, null);
+    assert.equal(emptyCard.planStatusWord, null);
+    assert.equal(emptyCard.allowPaths, null);
+    assert.equal(emptyCard.blockedReason, null);
+    assert.equal(emptyCard.workspaceId, 'ws1');
+    assert.equal(emptyCard.channelId, 'unknown');
+
+    const nonEmptyChannelsModel = deriveInbox(
+      baseInput({
+        workspaces: [{ id: 'ws1', name: 'repo', kind: 'git' }],
+        channels: [makeChannel({ id: 'other_ch', workspaceId: 'ws1', type: 'planner', activePlanId: null })],
+        plans: [linkedPlan],
+        planDetails: { p_linked: linkedDetail },
+        permissions: [perm],
+      }),
+    );
+    const nonEmptyCard = getPermCard(nonEmptyChannelsModel, 'req_unknown_linked');
+    assert.equal(nonEmptyCard.planId, null);
+    assert.equal(nonEmptyCard.planTitle, null);
+    assert.equal(nonEmptyCard.planStatusWord, null);
+    assert.equal(nonEmptyCard.allowPaths, null);
+    assert.equal(nonEmptyCard.blockedReason, null);
+    assert.equal(nonEmptyCard.workspaceId, 'ws1');
+    assert.equal(nonEmptyCard.channelId, 'unknown');
+  });
+
+  it('linked subtask 归属闭环矩阵：合法 owner 与无 channelId 保留，group / 跨 channel / 跨 workspace 全部拒绝', () => {
+    const ownerCh = makeChannel({ id: 'owner', workspaceId: 'ws_1', type: 'planner', activePlanId: null });
+    const spoofCh = makeChannel({ id: 'spoof', workspaceId: 'ws_1', type: 'planner', activePlanId: null });
+    const groupCh = makeChannel({
+      id: 'ch_group',
+      workspaceId: 'ws_1',
+      type: 'group',
+      activePlanId: null,
+    } as Partial<Channel>);
+    const ws2OwnerCh = makeChannel({ id: 'ch_ws2_owner', workspaceId: 'ws_2', type: 'planner', activePlanId: null });
+
+    const ownerSubtask = makeSubtask({ id: 'st_owner', planId: 'p_foreign', allowPaths: ['src/owned.ts'] });
+    const groupPlan = makePlan({
+      id: 'p_group',
+      workspaceId: 'ws_1',
+      plannerChannelId: 'ch_group',
+      title: 'GROUP-SECRET',
+      status: 'ready_to_merge',
+      approvedAt: isoMinus(20),
+    });
+    const groupSubtask = makeSubtask({ id: 'st_group', planId: 'p_group', allowPaths: ['src/group.ts'] });
+    const ws2Subtask = makeSubtask({ id: 'st_ws2', planId: 'p_ws2', allowPaths: ['src/ws2.ts'] });
+    const chWsMismatchPlan = makePlan({
+      id: 'p_ws1_chws2',
+      workspaceId: 'ws_1',
+      plannerChannelId: 'ch_ws2_owner',
+      title: 'CH-WS-MISMATCH',
+      status: 'ready_to_merge',
+      approvedAt: isoMinus(20),
+    });
+    const chWsMismatchSubtask = makeSubtask({
+      id: 'st_ws1_chws2',
+      planId: 'p_ws1_chws2',
+      allowPaths: ['src/mismatch.ts'],
+    });
+
+    const model = deriveInbox(
+      baseInput({
+        workspaces: [
+          { id: 'ws_1', name: 'repo-1', kind: 'git' },
+          { id: 'ws_2', name: 'repo-2', kind: 'git' },
+        ],
+        channels: [ownerCh, spoofCh, groupCh, ws2OwnerCh],
+        plans: [foreignPlan, groupPlan, otherWsPlan, chWsMismatchPlan],
+        planDetails: {
+          p_foreign: makeDetail(foreignPlan, [ownerSubtask], []),
+          p_group: makeDetail(groupPlan, [groupSubtask], []),
+          p_ws2: makeDetail(otherWsPlan, [ws2Subtask], []),
+          p_ws1_chws2: makeDetail(chWsMismatchPlan, [chWsMismatchSubtask], []),
+        },
+        permissions: [
+          makePerm({ requestId: 'req_linked_known_owner', workspaceId: 'ws_1', channelId: 'owner', subtaskId: 'st_owner' }),
+          makePerm({ requestId: 'req_linked_null_ch_ws1', workspaceId: 'ws_1', channelId: null, subtaskId: 'st_owner' }),
+          makePerm({ requestId: 'req_linked_null_ch_nows', workspaceId: null as unknown as string, channelId: null, subtaskId: 'st_owner' }),
+          makePerm({ requestId: 'req_linked_group', workspaceId: 'ws_1', channelId: 'ch_group', subtaskId: 'st_group' }),
+          makePerm({ requestId: 'req_linked_foreign_ch', workspaceId: 'ws_1', channelId: 'spoof', subtaskId: 'st_owner' }),
+          makePerm({ requestId: 'req_linked_foreign_perm_ws', workspaceId: 'ws_2', channelId: 'owner', subtaskId: 'st_owner' }),
+          makePerm({ requestId: 'req_linked_foreign_plan_ws', workspaceId: 'ws_1', channelId: 'spoof', subtaskId: 'st_ws2' }),
+          makePerm({ requestId: 'req_linked_foreign_ch_ws', workspaceId: 'ws_1', channelId: 'ch_ws2_owner', subtaskId: 'st_ws1_chws2' }),
+          makePerm({ requestId: 'req_linked_null_ch_foreign_ws', workspaceId: 'ws_2', channelId: null, subtaskId: 'st_owner' }),
+        ],
+      }),
+    );
+
+    const knownOwner = getPermCard(model, 'req_linked_known_owner');
+    assert.equal(knownOwner.planId, 'p_foreign');
+    assert.equal(knownOwner.planTitle, 'SECRET');
+    assert.equal(knownOwner.planStatusWord, '待你验收');
+    assert.equal(knownOwner.workspaceId, 'ws_1');
+    assert.equal(knownOwner.channelId, 'owner');
+    assert.deepEqual([...knownOwner.allowPaths!], ['src/owned.ts']);
+
+    for (const reqId of ['req_linked_null_ch_ws1', 'req_linked_null_ch_nows'] as const) {
+      const card = getPermCard(model, reqId);
+      assert.equal(card.planId, 'p_foreign', `${reqId} planId`);
+      assert.equal(card.planTitle, 'SECRET', `${reqId} planTitle`);
+      assert.equal(card.planStatusWord, '待你验收', `${reqId} planStatusWord`);
+      assert.equal(card.workspaceId, 'ws_1', `${reqId} workspaceId`);
+      assert.equal(card.channelId, 'owner', `${reqId} channelId`);
+      assert.deepEqual([...card.allowPaths!], ['src/owned.ts'], `${reqId} allowPaths`);
+    }
+
+    for (const [reqId, expectedWs, expectedCh] of [
+      ['req_linked_group', 'ws_1', 'ch_group'],
+      ['req_linked_foreign_ch', 'ws_1', 'spoof'],
+      ['req_linked_foreign_perm_ws', 'ws_2', 'owner'],
+      ['req_linked_foreign_plan_ws', 'ws_1', 'spoof'],
+      ['req_linked_foreign_ch_ws', 'ws_1', 'ch_ws2_owner'],
+      ['req_linked_null_ch_foreign_ws', 'ws_2', null],
+    ] as const) {
+      const card = getPermCard(model, reqId);
+      assert.equal(card.planId, null, `${reqId} planId must be null`);
+      assert.equal(card.planTitle, null, `${reqId} planTitle must be null`);
+      assert.equal(card.planStatusWord, null, `${reqId} planStatusWord must be null`);
+      assert.equal(card.allowPaths, null, `${reqId} allowPaths must be null`);
+      assert.equal(card.workspaceId, expectedWs, `${reqId} workspaceId`);
+      assert.equal(card.channelId, expectedCh, `${reqId} channelId`);
+    }
+  });
+});

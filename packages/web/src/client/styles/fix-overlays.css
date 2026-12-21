@@ -1,0 +1,131 @@
+/* ==========================================================================
+   Wave B8 · Palette, System Log, Overlays & Toast Refinements
+   Loaded last in deterministic cascade after presence-surfaces.css
+   ========================================================================== */
+
+:root {
+  --z-toast: 90;
+}
+
+/* M17-002 / M17-003 / M04-016: Command palette backdrop, surface separation & non-shrinking single-border input */
+.ui-command-backdrop,
+.palette-overlay {
+  z-index: var(--z-command);
+  background-color: var(--scrim-backdrop);
+}
+
+.ui-command-dialog,
+.palette {
+  background-color: var(--bg-overlay);
+  border: 1px solid var(--border-subtle-emphasis);
+  box-shadow: var(--shadow-overlay);
+}
+
+.ui-command-input,
+.palette-input {
+  flex-shrink: 0;
+  min-height: 46px;
+}
+
+.ui-command-input:focus-visible,
+.palette-input:focus-visible {
+  outline: 1.5px solid var(--border-focus);
+  outline-offset: -2px;
+  border-bottom-color: transparent;
+  border-top-left-radius: var(--r-4xl);
+  border-top-right-radius: var(--r-4xl);
+}
+
+/* M17-017 / M17-027: AA >= 4.5:1 contrast for disabled palette items, shortcuts & visible disable reason */
+.ui-command-item.is-disabled,
+.palette-item.is-disabled,
+.ui-command-item.is-disabled .ui-command-item__label,
+.palette-item.is-disabled .palette-item__label,
+.ui-command-item.is-disabled .ui-command-shortcut,
+.ui-command-item.is-disabled .ui-command-item__reason,
+.palette-item.is-disabled .palette-item__reason {
+  color: var(--text-muted);
+}
+
+/* M02-013: Distinguish pointer hover from keyboard focus-visible outline in PillSelect */
+.ui-pill-select__option[data-highlight-mode='pointer']:not(:focus-visible) {
+  outline: none;
+}
+
+.ui-pill-select__option.is-hovered:not(.is-disabled) {
+  background-color: var(--bg-intent-hover);
+}
+
+/* M04-005 / M04-019: Unified floating overlay stacking & .studio-popover elevation */
+.ui-popover,
+.ui-pill-select__menu {
+  z-index: var(--z-floating);
+}
+
+.studio-popover {
+  z-index: var(--z-popover);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--r-md);
+  background-color: var(--bg-overlay);
+  box-shadow: var(--shadow-overlay);
+}
+
+/* M17-008 / M17-015 / M17-026: Bottom-right toast stack above CommandPalette + overlay elevation + attend amber bar */
+.toast-stack,
+.toast-stack.v6-toasts {
+  top: auto;
+  left: auto;
+  right: 16px;
+  bottom: 64px;
+  transform: none;
+  z-index: var(--z-toast);
+  max-width: min(360px, calc(100vw - 32px));
+}
+
+.toast-card,
+.toast,
+.v6-toast {
+  background-color: var(--bg-overlay);
+  border: 1px solid var(--border-subtle-emphasis);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-overlay);
+}
+
+.toast[data-level='attend'] {
+  border-left: 3px solid var(--sig-attend);
+  box-shadow: inset 3px 0 0 0 var(--sig-attend), var(--shadow-overlay);
+}
+
+@media (max-width: 767px) {
+  .toast-stack,
+  .toast-stack.v6-toasts {
+    top: auto;
+    left: auto;
+    right: 10px;
+    bottom: 16px;
+    width: calc(100vw - 20px);
+    max-width: none;
+    transform: none;
+  }
+}
+
+/* M17-025: Forced-colors high-contrast support for receipts, toasts, popovers & log dock */
+@media (forced-colors: active) {
+  .receipt-dialog,
+  .toast-card,
+  .toast,
+  .v6-toast,
+  .studio-popover,
+  .system-log-dock {
+    border: 1px solid CanvasText;
+  }
+
+  .toast[data-level='attend'] {
+    border-left: 3px solid Highlight;
+  }
+
+  .ui-command-item.is-disabled,
+  .palette-item.is-disabled {
+    color: GrayText;
+  }
+}

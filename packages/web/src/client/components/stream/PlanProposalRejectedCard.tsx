@@ -98,7 +98,7 @@ export function PlanProposalRejectedCard({
         <div className="row-sm">
           <AlertTriangle size={15} strokeWidth={1.5} aria-hidden="true" />
           <strong>提案被拦</strong>
-          {superseded ? <Badge>历史记录</Badge> : <Badge variant="warning">需要你</Badge>}
+          {superseded ? <Badge>历史记录</Badge> : <span className="chip chip--attend">需要你</span>}
         </div>
       </div>
 

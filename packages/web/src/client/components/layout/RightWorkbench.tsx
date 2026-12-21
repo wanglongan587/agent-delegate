@@ -34,21 +34,21 @@ import {
   isValidScopedDiffPayload,
 } from '../../lib/diff-adapter.js';
 import { resolveDefaultDiffScope, resolvePlanMergeGate } from '../../lib/diff-scope.js';
-import { computeReviewTotals } from '../../lib/merge-gate.js';
+import { computeRawDiffTotals, computeReviewTotals } from '../../lib/merge-gate.js';
 import { isMarkdownFilePath } from '../../lib/path-linkifier.js';
+import { resolveChannelPlan } from '../../lib/plan-selector.js';
 import { getVocab } from '../../lib/vocab.js';
 import { makeScopedDiffKey, useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
 import { useReviewStore } from '../../stores/review-store.js';
 import { useRoomCardsStore } from '../../stores/room-store.js';
-import { useSystemLogStore } from '../../stores/system-log-store.js';
+import { openSystemLogDock } from '../../stores/ui-actions.js';
 import { planStatusWord } from '../../lib/status-dict.js';
 import {
   EMPTY_CHANNEL_WORKBENCH,
   useWorkbenchStore,
 } from '../../stores/workbench-store.js';
-import { RoomProductsPanel } from '../room/RoomProductsPanel.js';
 import {
   EvidenceArtifactsTab,
   EvidencePlanTab,
@@ -57,8 +57,10 @@ import {
 } from '../workbench/EvidenceTabsBody.js';
 import { FileExplorerSidebar } from '../workbench/FileExplorerSidebar.js';
 import { FileWorkbenchViewer } from '../workbench/FileWorkbenchViewer.js';
+import { Popover } from '../ui/Popover.js';
 import { QuickFilePickerPopover } from '../workbench/QuickFilePickerPopover.js';
 import { SnapshotRestoreDialog } from '../workbench/SnapshotRestoreDialog.js';
+import { WorktreeActionDialog } from '../workbench/WorktreeActionDialog.js';
 
 export interface RightWorkbenchProps {
   readonly className?: string;
@@ -77,6 +79,10 @@ function cleanedPlanNotice(status: string | undefined): string {
 const MIN_DIFF_PANE_W = 340;
 const MAX_DIFF_PANE_W = 680;
 const OUTER_RESIZER_W = 5;
+
+function defaultDiffPaneWidthForViewport(viewportWidth: number): number {
+  return Number.isFinite(viewportWidth) && viewportWidth > 0 && viewportWidth <= 1319 ? 390 : 460;
+}
 
 export function computeMaxDiffPaneWidth(
   viewportWidth: number,
@@ -131,10 +137,8 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
 
   const plansByWorkspace = usePlanStore((s) => s.plansByWorkspace);
   const planDetailsById = usePlanStore((s) => s.planDetailsById);
-  const selectedPlanId = usePlanStore((s) => s.selectedPlanId);
   const selectedSubtaskId = usePlanStore((s) => s.selectedSubtaskId);
   const selectSubtask = usePlanStore((s) => s.selectSubtask);
-  const planDiffsByKey = usePlanStore((s) => s.planDiffsByKey);
   const mutatingPlan = usePlanStore((s) => s.mutatingPlan);
   const pauseSubtask = usePlanStore((s) => s.pauseSubtask);
   const continueSubtask = usePlanStore((s) => s.continueSubtask);
@@ -143,6 +147,7 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
 
   const reviewOpen = useReviewStore((s) => s.open);
   const reviewPlanId = useReviewStore((s) => s.planId);
+  const reviewWorkspaceId = useReviewStore((s) => s.workspaceId);
   const reviewChannelId = useReviewStore((s) => s.channelId);
   const reviewDiff = useReviewStore((s) => s.diff);
   const reviewDecisions = useReviewStore((s) => s.decisions);
@@ -150,6 +155,11 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
   const rosterAgents = useAppStore((s) => s.rosterAgents);
   const openSubtaskDrawer = useChatStore((s) => s.openSubtaskDrawer);
   const roomCardsByChannelId = useRoomCardsStore((s) => s.cardsByChannelId);
+  const roomCardsLoadingByChannelId = useRoomCardsStore((s) => s.loadingByChannelId);
+  const roomCardsErrorByChannelId = useRoomCardsStore((s) => s.errorByChannelId);
+  const roomCardsCreatingByChannelId = useRoomCardsStore((s) => s.creatingByChannelId);
+  const loadRoomCards = useRoomCardsStore((s) => s.loadCards);
+  const createRoomCard = useRoomCardsStore((s) => s.createCard);
 
   const channelWbMap = useWorkbenchStore((s) => s.channels);
   const explorerOpen = useWorkbenchStore((s) => s.explorerOpen);
@@ -179,6 +189,21 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
   const [restoreTargetSnapshot, setRestoreTargetSnapshot] = useState<WorktreeSnapshot | null>(null);
   const [restoringSnapshot, setRestoringSnapshot] = useState(false);
   const [restoreSnapshotError, setRestoreSnapshotError] = useState<string | null>(null);
+  const [pendingWorktreeAction, setPendingWorktreeAction] = useState<{
+    readonly kind: 'merge' | 'discard';
+    readonly workspaceId: string;
+    readonly channelId: string;
+  } | null>(null);
+  const [worktreeActionError, setWorktreeActionError] = useState<string | null>(null);
+  const standaloneActionLockRef = useRef(false);
+  const [lastRevertUndo, setLastRevertUndo] = useState<{
+    readonly workspaceId: string;
+    readonly channelId: string | null;
+    readonly diffScope: DiffScope;
+    readonly filePath: string;
+    readonly hunkKey: string;
+    readonly label: string;
+  } | null>(null);
   const [loadingDiff, setLoadingDiff] = useState(false);
   const [diffError, setDiffError] = useState<string | null>(null);
   const [planDiffNotice, setPlanDiffNotice] = useState<string | null>(null);
@@ -287,10 +312,17 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
     }
     if (activeTab?.kind === 'file') {
       setEvidenceTab('files');
-    } else if (activeTab?.kind === 'all_changes') {
+    } else if (activeTab?.kind === 'all_changes' && activeChannel?.type !== 'group') {
       setEvidenceTab('changes');
     }
-  }, [activeTab?.id, activeTab?.kind]);
+  }, [activeTab?.id, activeTab?.kind, activeChannel?.type]);
+
+  useEffect(() => {
+    setPendingWorktreeAction(null);
+    setWorktreeActionError(null);
+    setLastRevertUndo(null);
+    standaloneActionLockRef.current = false;
+  }, [selectedWorkspaceId, selectedChannelId]);
 
   // Reset evidence tab when switching between room and planner threads
   useEffect(() => {
@@ -301,6 +333,29 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
     }
   }, [activeChannel?.id, activeChannel?.type]);
 
+  // Load requirement cards when viewing Artifacts tab (source for group rooms, target for planner threads)
+  useEffect(() => {
+    if (activeChannel === null || !isWorkbenchVisible || evidenceTab !== 'artifacts') {
+      return;
+    }
+    const chId = activeChannel.id;
+    const role = activeChannel.type === 'group' ? 'source' : 'target';
+    const cards = roomCardsByChannelId[chId];
+    const loading = roomCardsLoadingByChannelId[chId] ?? false;
+    const error = roomCardsErrorByChannelId[chId] ?? null;
+    if (cards === undefined && !loading && error === null) {
+      void loadRoomCards(chId, role);
+    }
+  }, [
+    activeChannel,
+    isWorkbenchVisible,
+    evidenceTab,
+    roomCardsByChannelId,
+    roomCardsLoadingByChannelId,
+    roomCardsErrorByChannelId,
+    loadRoomCards,
+  ]);
+
   const rosterMap = useMemo(() => {
     const map = new Map<string, (typeof rosterAgents)[number]>();
     for (const agent of rosterAgents) {
@@ -309,35 +364,26 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
     return map;
   }, [rosterAgents]);
 
-  const workspacePlans =
-    selectedWorkspaceId !== null ? (plansByWorkspace[selectedWorkspaceId] ?? []) : [];
-  const channelOwnedPlan =
-    activeChannel !== null && activeChannel.type === 'planner'
-      ? (() => {
-          const owned = workspacePlans.filter((p) => p.plannerChannelId === activeChannel.id);
-          return owned[owned.length - 1] ?? null;
-        })()
-      : null;
-  const reviewMatchesChannel =
-    reviewOpen &&
-    reviewPlanId !== null &&
-    (reviewChannelId === null || activeChannel === null || reviewChannelId === activeChannel.id);
-  const effectivePlanId =
-    activeChannel !== null && activeChannel.type === 'planner'
-      ? (activeChannel.activePlanId ?? channelOwnedPlan?.id ?? (reviewMatchesChannel ? reviewPlanId : null))
-      : reviewMatchesChannel
-        ? reviewPlanId
-        : null;
-  const activeDetail = effectivePlanId !== null ? planDetailsById[effectivePlanId] : undefined;
-  const activePlan =
-    effectivePlanId !== null
-      ? (activeDetail?.plan ??
-        workspacePlans.find((p) => p.id === effectivePlanId) ??
-        channelOwnedPlan)
-      : null;
+  const resolvedPlan = useMemo(
+    () =>
+      resolveChannelPlan({
+        workspaceId: selectedWorkspaceId,
+        channelId: activeChannel?.id ?? null,
+        channelsByWorkspace,
+        plansByWorkspace,
+        planDetailsById,
+      }),
+    [selectedWorkspaceId, activeChannel?.id, channelsByWorkspace, plansByWorkspace, planDetailsById],
+  );
+  const effectivePlanId = resolvedPlan.planId;
+  const activeDetail = resolvedPlan.detail;
+  const activePlan = resolvedPlan.plan;
 
   const hasChannelPlan =
     effectivePlanId !== null && activePlan !== null && activePlan.status !== 'cancelled';
+  const channelHasAnyPlanRef =
+    effectivePlanId !== null ||
+    (activeChannel?.type === 'planner' && activeChannel.activePlanId !== null);
 
   // Restore per-channel default/explicit scope when switching channels
   useEffect(() => {
@@ -354,12 +400,16 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
     }
   }, [selectedChannelId, hasChannelPlan, setActiveDiffScope]);
 
+  const isRoleScope =
+    typeof activeDiffScope === 'string' && /^role:[A-Za-z0-9_-]{1,16}$/.test(activeDiffScope);
   const effectiveScope: DiffScope =
     activeDiffScope === 'last_turn'
       ? 'last_turn'
-      : activeDiffScope === 'all_plan' && hasChannelPlan
-        ? 'all_plan'
-        : 'working_tree';
+      : isRoleScope
+        ? activeDiffScope
+        : activeDiffScope === 'all_plan' && hasChannelPlan
+          ? 'all_plan'
+          : 'working_tree';
 
   const workspaceSnapshots = useMemo(() => {
     if (selectedWorkspaceId === null || selectedWorkspace?.kind !== 'git') {
@@ -432,20 +482,6 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
 
   const focusedSubtaskTitleRef = useRef<string | null>(null);
   focusedSubtaskTitleRef.current = focusedSubtask?.title ?? null;
-
-  const legacyPlanId = effectivePlanId ?? selectedPlanId ?? workspacePlans[0]?.id ?? null;
-  const legacyPlanDiffKey =
-    legacyPlanId !== null
-      ? selectedSubtaskId !== null
-        ? `${legacyPlanId}:${selectedSubtaskId}`
-        : legacyPlanId
-      : null;
-  const legacyFallbackPlanDiff =
-    legacyPlanDiffKey !== null && isValidPlanDiffPayload(planDiffsByKey[legacyPlanDiffKey])
-      ? planDiffsByKey[legacyPlanDiffKey]
-      : legacyPlanId !== null && isValidPlanDiffPayload(planDiffsByKey[legacyPlanId])
-        ? planDiffsByKey[legacyPlanId]
-        : undefined;
 
   // Load target subtask diff whenever a subtask filter is active
   useEffect(() => {
@@ -529,16 +565,20 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
     reloadNonce,
   ]);
 
+  const reviewBindsCurrentPlan =
+    reviewOpen &&
+    effectivePlanId !== null &&
+    reviewPlanId === effectivePlanId &&
+    reviewWorkspaceId === selectedWorkspaceId &&
+    reviewChannelId !== null &&
+    reviewChannelId === effectiveChannelId;
   const effectiveScopedDiff =
     activeSubtaskDiffId !== null
       ? subtaskDiffState.subtaskId === activeSubtaskDiffId
         ? (subtaskDiffState.diff ?? undefined)
         : undefined
       : currentScopedDiff ??
-        (effectiveScope === 'all_plan' &&
-        effectivePlanId !== null &&
-        reviewPlanId === effectivePlanId &&
-        reviewDiff !== null
+        (effectiveScope === 'all_plan' && reviewBindsCurrentPlan && reviewDiff !== null
           ? reviewDiff
           : undefined);
   const effectiveLoadingDiff =
@@ -649,7 +689,6 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
         ...(targetChannelId !== null ? { channelId: targetChannelId } : {}),
         ...(targetSnapshotId !== null ? { snapshotId: targetSnapshotId } : {}),
         statOnly: false,
-        ...(legacyFallbackPlanDiff !== undefined ? { legacyFallbackPlanDiff } : {}),
       })
         .catch((err) => {
           if (!cancelled && diffReqTokenRef.current === reqToken) {
@@ -706,10 +745,85 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
   }, [selectedWorkspace?.kind, activeChannel?.isolationMode, activePlan]);
 
   const files = effectiveScopedDiff?.files ?? [];
+  const planDiffCacheKey =
+    selectedWorkspaceId !== null && hasChannelPlan && effectivePlanId !== null
+      ? makeScopedDiffKey(selectedWorkspaceId, 'all_plan', selectedChannelId ?? '', {
+          planId: effectivePlanId,
+        })
+      : null;
+  const planTouchedFiles = useMemo(() => {
+    if (!hasChannelPlan) {
+      return [];
+    }
+    const planFull = resolveFullScopedDiff(planDiffCacheKey);
+    if (planFull !== undefined) {
+      return planFull.files;
+    }
+    if (effectiveScope === 'all_plan' && activeSubtaskDiffId === null) {
+      return files;
+    }
+    return reviewBindsCurrentPlan && reviewDiff !== null ? reviewDiff.files : [];
+  }, [
+    hasChannelPlan,
+    planDiffCacheKey,
+    scopedDiffFullByKey,
+    scopedDiffsByKey,
+    scopedDiffStatOnlyByKey,
+    effectiveScope,
+    activeSubtaskDiffId,
+    files,
+    reviewBindsCurrentPlan,
+    reviewDiff,
+  ]);
   const workingTreeFiles =
     effectiveScope === 'all_plan' || effectiveSnapshotId !== null
       ? files
       : (workingTreeDiff?.files ?? files);
+
+  const availableRoleCodes = useMemo(() => {
+    const codes = new Set<string>();
+    const collect = (diff: ScopedDiffResponse | undefined): void => {
+      if (diff?.availableRoleCodes) {
+        for (const c of diff.availableRoleCodes) {
+          if (typeof c === 'string' && /^[A-Za-z0-9_-]{1,16}$/.test(c)) {
+            codes.add(c);
+          }
+        }
+      }
+    };
+    collect(effectiveScopedDiff);
+    collect(workingTreeDiff);
+    if (selectedWorkspaceId !== null) {
+      const prefix = `${selectedWorkspaceId}:`;
+      for (const [key, diff] of Object.entries(scopedDiffFullByKey)) {
+        if (key.startsWith(prefix)) collect(diff);
+      }
+      for (const [key, diff] of Object.entries(scopedDiffsByKey)) {
+        if (key.startsWith(prefix)) collect(diff);
+      }
+    }
+    if (typeof effectiveScope === 'string' && effectiveScope.startsWith('role:')) {
+      codes.add(effectiveScope.slice('role:'.length));
+    }
+    return [...codes];
+  }, [
+    effectiveScopedDiff,
+    workingTreeDiff,
+    selectedWorkspaceId,
+    scopedDiffFullByKey,
+    scopedDiffsByKey,
+    effectiveScope,
+  ]);
+
+  const rosterRoleNamesByCode = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const agent of rosterAgents) {
+      if (agent.monogram) {
+        map.set(agent.monogram, agent.displayName);
+      }
+    }
+    return map;
+  }, [rosterAgents]);
   const effectiveRoot = effectiveScopedDiff?.targetPath ?? selectedWorkspace?.repoPath ?? null;
 
   // Session files for Quick Open & virtual workspace external files list & backtick chip knownFiles
@@ -806,7 +920,10 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
   const canMergeWorktree =
     isWorktreeChannel &&
     !hasChannelPlan &&
+    !channelHasAnyPlanRef &&
     effectiveSnapshotId === null &&
+    activeChannel !== null &&
+    selectedWorkspace !== null &&
     !applying &&
     !discarding &&
     !mutatingPlan &&
@@ -814,8 +931,10 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
   const canDiscardWorktree =
     isWorktreeChannel &&
     !hasChannelPlan &&
+    !channelHasAnyPlanRef &&
     effectiveSnapshotId === null &&
     activeChannel !== null &&
+    selectedWorkspace !== null &&
     !applying &&
     !discarding &&
     !mutatingPlan &&
@@ -861,7 +980,7 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
     } else if (event.key === 'Enter') {
       event.preventDefault();
       setHasCustomWidth(false);
-      setDiffPaneWidth(460);
+      setDiffPaneWidth(defaultDiffPaneWidthForViewport(viewportWidth));
     }
   }
 
@@ -922,54 +1041,130 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
     }
   }
 
-  async function handleMergeWorktree(): Promise<void> {
-    if (selectedWorkspaceId === null || applying || discarding) {
+  function handleMergeWorktree(): void {
+    if (!canMergeWorktree || selectedWorkspaceId === null || activeChannel === null) {
       return;
     }
-    setApplying(true);
-    setDiffError(null);
-    try {
-      const res = await applyWorkspace(selectedWorkspaceId, {
-        mode: 'merge_commit',
-        ...(effectivePlanId !== null ? { planId: effectivePlanId } : {}),
-        ...(selectedChannelId !== null ? { channelId: selectedChannelId } : {}),
-        cleanupWorktrees: true,
-      });
-      if (selectedChannelId !== null) {
-        migrateTabsAfterWorktreeMerge(selectedChannelId);
-      }
-      pushNotification(
-        'success',
-        vocab.applyDone,
-        res.mergedCommit
-          ? `提交 ${res.mergedCommit.slice(0, 7)} 已合入 ${res.targetBranch ?? 'main'}`
-          : '已合入主分支。',
-      );
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '合入主分支失败。';
-      setDiffError(msg);
-      pushNotification('error', '合入主分支失败', msg);
-    } finally {
-      setApplying(false);
-    }
+    setWorktreeActionError(null);
+    setPendingWorktreeAction({
+      kind: 'merge',
+      workspaceId: selectedWorkspaceId,
+      channelId: activeChannel.id,
+    });
   }
 
-  async function handleDiscardWorktree(): Promise<void> {
-    if (activeChannel === null || selectedWorkspaceId === null || discarding || applying) {
+  function handleDiscardWorktree(): void {
+    if (!canDiscardWorktree || selectedWorkspaceId === null || activeChannel === null) {
       return;
     }
-    setDiscarding(true);
+    setWorktreeActionError(null);
+    setPendingWorktreeAction({
+      kind: 'discard',
+      workspaceId: selectedWorkspaceId,
+      channelId: activeChannel.id,
+    });
+  }
+
+  async function handleConfirmWorktreeAction(): Promise<void> {
+    const target = pendingWorktreeAction;
+    if (
+      target === null ||
+      standaloneActionLockRef.current ||
+      applying ||
+      discarding ||
+      mutatingPlan
+    ) {
+      return;
+    }
+    if (
+      selectedWorkspaceId !== target.workspaceId ||
+      activeChannel === null ||
+      activeChannel.id !== target.channelId ||
+      hasChannelPlan ||
+      !isWorktreeChannel ||
+      selectedWorkspace === null
+    ) {
+      setWorktreeActionError('当前频道或工作区已变更，已取消本次操作。');
+      return;
+    }
+    if (target.kind === 'merge' && !vocab.isFolder && !selectedWorkspace.defaultBranch) {
+      setWorktreeActionError('工作区目标分支未知，拒绝执行合入。');
+      return;
+    }
+
+    standaloneActionLockRef.current = true;
+    setWorktreeActionError(null);
     setDiffError(null);
+
+    if (target.kind === 'merge') {
+      setApplying(true);
+      try {
+        const res = await applyWorkspace(target.workspaceId, {
+          mode: 'merge_commit',
+          channelId: target.channelId,
+          cleanupWorktrees: true,
+        });
+        if (!res.applied) {
+          throw new Error('未能完成工作树合入，请检查冲突或运行状态后重试。');
+        }
+        const stillSameChannel =
+          useAppStore.getState().selectedWorkspaceId === target.workspaceId &&
+          useChatStore.getState().selectedChannelId === target.channelId;
+        if (stillSameChannel) {
+          migrateTabsAfterWorktreeMerge(target.channelId);
+          setPendingWorktreeAction(null);
+        }
+        const targetBranchLabel = res.targetBranch ?? vocab.standaloneTargetLabel;
+        pushNotification(
+          'success',
+          vocab.standaloneApplyDone,
+          vocab.isFolder
+            ? '已保存目录快照。'
+            : res.mergedCommit
+              ? `提交 ${res.mergedCommit.slice(0, 7)} 已合入 ${targetBranchLabel}`
+              : `已合入 ${targetBranchLabel}。`,
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : `${vocab.standaloneApplyCta}失败。`;
+        const stillSameChannel =
+          useAppStore.getState().selectedWorkspaceId === target.workspaceId &&
+          useChatStore.getState().selectedChannelId === target.channelId;
+        if (stillSameChannel) {
+          setWorktreeActionError(msg);
+          setDiffError(msg);
+        }
+        pushNotification('error', `${vocab.standaloneApplyCta}失败`, msg);
+      } finally {
+        setApplying(false);
+        standaloneActionLockRef.current = false;
+      }
+      return;
+    }
+
+    setDiscarding(true);
     try {
-      await discardChannelWorktree(activeChannel.id);
-      await reconcileTabsAfterWorktreeDiscard(activeChannel.id, selectedWorkspaceId);
+      await discardChannelWorktree(target.channelId);
+      const stillSameChannel =
+        useAppStore.getState().selectedWorkspaceId === target.workspaceId &&
+        useChatStore.getState().selectedChannelId === target.channelId;
+      if (stillSameChannel) {
+        await reconcileTabsAfterWorktreeDiscard(target.channelId, target.workspaceId);
+        setPendingWorktreeAction(null);
+      }
       pushNotification('info', '已丢弃变更', '工作树修改已重置为初始基线。');
     } catch (err) {
       const msg = err instanceof Error ? err.message : '丢弃工作树变更失败。';
-      setDiffError(msg);
+      const stillSameChannel =
+        useAppStore.getState().selectedWorkspaceId === target.workspaceId &&
+        useChatStore.getState().selectedChannelId === target.channelId;
+      if (stillSameChannel) {
+        setWorktreeActionError(msg);
+        setDiffError(msg);
+      }
       pushNotification('error', '丢弃变更失败', msg);
     } finally {
       setDiscarding(false);
+      standaloneActionLockRef.current = false;
     }
   }
 
@@ -1026,15 +1221,21 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
       } else {
         useWorkbenchStore.getState().bumpRefreshNonce();
       }
-      pushNotification(
-        'info',
-        trimmedKey === '__file__' ? `已${vocab.revertLabel}` : `已${vocab.revertLabel}变更块`,
+      const revertTitle = trimmedKey === '__file__' ? `已${vocab.revertLabel}` : `已${vocab.revertLabel}变更块`;
+      setLastRevertUndo({
+        workspaceId: selectedWorkspaceId,
+        channelId: selectedChannelId,
+        diffScope: effectiveScope,
         filePath,
-      );
+        hunkKey: trimmedKey,
+        label: revertTitle,
+      });
+      pushNotification('info', revertTitle, filePath);
     } catch (err) {
       const isRevertConflict =
         err instanceof ApiClientError && (err.code === 'REVERT_CONFLICT' || err.status === 409);
       if (isRevertConflict) {
+        setLastRevertUndo(null);
         const conflictMsg =
           err.message && err.message.trim().length > 0
             ? `文件已在外部修改，${vocab.revertLabel}冲突（已刷新最新差异）：${err.message}`
@@ -1056,16 +1257,21 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
     }
   }
 
-  async function handleUndo(filePath: string, hunkKey: string = '__file__'): Promise<void> {
+  async function handleUndo(
+    filePath: string,
+    hunkKey: string = '__file__',
+    explicitScope?: DiffScope,
+  ): Promise<void> {
     if (
       selectedWorkspaceId === null ||
       selectedWorkspace?.kind === 'virtual' ||
       pendingMarkKey !== null ||
       effectiveSnapshotId !== null ||
-      (hasChannelPlan && effectiveScope === 'all_plan')
+      (hasChannelPlan && (explicitScope ?? effectiveScope) === 'all_plan')
     ) {
       return;
     }
+    const targetScope = explicitScope ?? effectiveScope;
     const trimmedKey = hunkKey.trim();
     if (trimmedKey.length === 0) {
       return;
@@ -1075,12 +1281,15 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
     setDiffError(null);
     try {
       await undoDiff(selectedWorkspaceId, {
-        diffScope: effectiveScope,
+        diffScope: targetScope,
         filePath,
         hunkKey: trimmedKey,
         ...(selectedChannelId !== null ? { channelId: selectedChannelId } : {}),
         ...(effectivePlanId !== null ? { planId: effectivePlanId } : {}),
       });
+      setLastRevertUndo((prev) =>
+        prev !== null && prev.filePath === filePath && prev.hunkKey === trimmedKey ? null : prev,
+      );
       useWorkbenchStore.getState().bumpRefreshNonce();
       pushNotification(
         'info',
@@ -1136,7 +1345,12 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
     effectiveScope === 'all_plan' &&
     activeSubtaskDiffId === null;
   const activeReviewDecisions =
-    isPlanReviewMode && reviewPlanId === effectivePlanId ? reviewDecisions : {};
+    isPlanReviewMode &&
+    reviewPlanId === effectivePlanId &&
+    reviewWorkspaceId === selectedWorkspaceId &&
+    reviewChannelId === effectiveChannelId
+      ? reviewDecisions
+      : {};
   const planReviewTotals = useMemo(
     () => (isPlanReviewMode ? computeReviewTotals(files, activeReviewDecisions) : null),
     [isPlanReviewMode, files, activeReviewDecisions],
@@ -1192,7 +1406,7 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
         onPointerUp={handleOuterPointerUp}
         onDoubleClick={() => {
           setHasCustomWidth(false);
-          setDiffPaneWidth(460);
+          setDiffPaneWidth(defaultDiffPaneWidthForViewport(viewportWidth));
         }}
         onKeyDown={handleOuterKeyDown}
       />
@@ -1201,10 +1415,10 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
         id="diff-pane"
         className={`diff-pane right-workbench${diffPaneCollapsed ? ' is-collapsed' : ''}${workbenchMaximized ? ' is-maximized' : ''}${explorerOpen ? ' has-explorer' : ''}${className ? ` ${className}` : ''}`}
         style={
-          hasCustomWidth && !workbenchMaximized
+          hasCustomWidth && !workbenchMaximized && !explorerOpen
             ? ({
                 width: `${effectiveDiffPaneWidth}px`,
-                '--diff-pane-w': `${effectiveDiffPaneWidth}px`,
+                '--diffpane-w': `${effectiveDiffPaneWidth}px`,
               } as Record<string, string>)
             : undefined
         }
@@ -1248,28 +1462,44 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
           ) : (
             <>
               <div className="v6-ev-tabs" role="tablist" aria-label="证据台视图">
-                {(activeChannel?.type === 'group'
-                  ? ([['artifacts', '产物']] as const)
-                  : ([
-                      ['plan', '计划'],
-                      ['changes', '变更'],
-                      ['files', '文件'],
-                      ['terminal', '终端'],
-                      ['artifacts', '产物'],
-                    ] as const)
-                ).map(([tabId, label]) => (
+                {(
+                  [
+                    ['plan', '计划'],
+                    ['changes', '变更'],
+                    ['files', '文件'],
+                    ['terminal', '终端'],
+                    ['artifacts', '产物'],
+                  ] as const
+                ).map(([tabId, label], tabIndex, allTabs) => (
                   <button
                     key={tabId}
                     type="button"
                     role="tab"
                     className="v6-ev-tab"
                     aria-selected={evidenceTab === tabId}
+                    tabIndex={evidenceTab === tabId ? 0 : -1}
                     data-ev-tab={tabId}
                     onClick={() => {
                       setEvidenceTab(tabId);
                       if (tabId === 'changes' && effectiveChannelId !== null) {
                         openAllChangesTab(effectiveChannelId);
                       }
+                    }}
+                    onKeyDown={(ev: ReactKeyboardEvent<HTMLButtonElement>) => {
+                      let nextIdx: number | null = null;
+                      if (ev.key === 'ArrowRight') nextIdx = (tabIndex + 1) % allTabs.length;
+                      else if (ev.key === 'ArrowLeft') nextIdx = (tabIndex - 1 + allTabs.length) % allTabs.length;
+                      else if (ev.key === 'Home') nextIdx = 0;
+                      else if (ev.key === 'End') nextIdx = allTabs.length - 1;
+                      if (nextIdx === null) return;
+                      ev.preventDefault();
+                      const nextTab = allTabs[nextIdx]![0];
+                      setEvidenceTab(nextTab);
+                      if (nextTab === 'changes' && effectiveChannelId !== null) {
+                        openAllChangesTab(effectiveChannelId);
+                      }
+                      const tablist = ev.currentTarget.closest('[role="tablist"]');
+                      tablist?.querySelector<HTMLButtonElement>(`[data-ev-tab="${nextTab}"]`)?.focus();
                     }}
                   >
                     {label}
@@ -1293,6 +1523,14 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
                 } else {
                   setWorkbenchMaximized(false);
                 }
+                if (isNarrowViewportNow()) {
+                  setDiffPaneCollapsed(true, { explicit: false });
+                  useAppStore.getState().setSplitActivePane('stream');
+                }
+                restoreFocusToVisibleTarget(
+                  null,
+                  '#center-pane textarea, #center-header #btn-toggle-sidebar, #btn-sidebar-search',
+                );
               } else if (
                 hasChannelPlan &&
                 effectivePlanId !== null &&
@@ -1304,6 +1542,10 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
                     maximize: true,
                   });
               } else {
+                setDiffPaneCollapsed(false, { explicit: false });
+                if (isNarrowViewportNow()) {
+                  useAppStore.getState().setSplitActivePane('diff');
+                }
                 setWorkbenchMaximized(true);
               }
             }}
@@ -1330,6 +1572,14 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
                 } else {
                   setWorkbenchMaximized(false);
                 }
+                if (isNarrowViewportNow()) {
+                  setDiffPaneCollapsed(true, { explicit: false });
+                  useAppStore.getState().setSplitActivePane('stream');
+                }
+                restoreFocusToVisibleTarget(
+                  null,
+                  '#center-pane textarea, #center-header #btn-toggle-sidebar, #btn-sidebar-search',
+                );
               } else {
                 handleCollapseWorkbench();
               }
@@ -1352,7 +1602,7 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
           >
             <div className="wb-tabs-strip">
               <div className="wb-tablist" role="tablist" aria-label="已打开的工作台标签">
-                {channelWb.tabs.map((tab) => {
+                {channelWb.tabs.map((tab, tabIdx) => {
                   const isSelected = activeTab?.id === tab.id;
                   const isPreview = tab.kind === 'file' && !tab.pinned;
                   const label =
@@ -1370,10 +1620,27 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
                         type="button"
                         role="tab"
                         aria-selected={isSelected}
+                        tabIndex={isSelected ? 0 : -1}
                         className="wb-tab-btn"
                         title={tooltip}
+                        data-tab-id={tab.id}
                         data-tab-path={tab.kind === 'file' ? tab.path : undefined}
                         onClick={() => activateTab(channelKey, tab.id)}
+                        onKeyDown={(ev: ReactKeyboardEvent<HTMLButtonElement>) => {
+                          if (channelWb.tabs.length === 0) return;
+                          let nextIdx: number | null = null;
+                          if (ev.key === 'ArrowRight') nextIdx = (tabIdx + 1) % channelWb.tabs.length;
+                          else if (ev.key === 'ArrowLeft') nextIdx = (tabIdx - 1 + channelWb.tabs.length) % channelWb.tabs.length;
+                          else if (ev.key === 'Home') nextIdx = 0;
+                          else if (ev.key === 'End') nextIdx = channelWb.tabs.length - 1;
+                          if (nextIdx === null) return;
+                          ev.preventDefault();
+                          const nextTab = channelWb.tabs[nextIdx]!;
+                          activateTab(channelKey, nextTab.id);
+                          const tablist = ev.currentTarget.closest('[role="tablist"]');
+                          const buttons = tablist?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+                          buttons?.[nextIdx]?.focus();
+                        }}
                         onDoubleClick={() => {
                           if (tab.kind === 'file' && !tab.pinned) {
                             pinTab(channelKey, tab.id);
@@ -1415,19 +1682,27 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
               </div>
 
               <div className="wb-quick-open-anchor">
-                <button
-                  id="btn-wb-quick-open"
-                  type="button"
-                  className={`wb-icon-btn${quickOpenPopoverOpen ? ' is-active' : ''}`}
-                  title="快速打开文件"
-                  aria-label="快速打开文件"
-                  aria-expanded={quickOpenPopoverOpen}
-                  onClick={() => setQuickOpenPopoverOpen(!quickOpenPopoverOpen)}
+                <Popover
+                  open={quickOpenPopoverOpen}
+                  align="end"
+                  side="bottom"
+                  width={380}
+                  className="quick-open-popover-portal"
+                  onOpenChange={(open) => setQuickOpenPopoverOpen(open)}
+                  trigger={
+                    <button
+                      id="btn-wb-quick-open"
+                      type="button"
+                      className={`wb-icon-btn${quickOpenPopoverOpen ? ' is-active' : ''}`}
+                      title="快速打开文件"
+                      aria-label="快速打开文件"
+                      aria-expanded={quickOpenPopoverOpen}
+                      onClick={() => setQuickOpenPopoverOpen(!quickOpenPopoverOpen)}
+                    >
+                      <Plus size={14} strokeWidth={1.7} />
+                    </button>
+                  }
                 >
-                  <Plus size={14} strokeWidth={1.7} />
-                </button>
-
-                {quickOpenPopoverOpen ? (
                   <QuickFilePickerPopover
                     workspaceId={selectedWorkspaceId}
                     channelId={selectedChannelId}
@@ -1444,9 +1719,12 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
                         effectiveRoot,
                       });
                     }}
-                    onClose={() => setQuickOpenPopoverOpen(false)}
+                    onClose={() => {
+                      setQuickOpenPopoverOpen(false);
+                      globalThis.document.getElementById('btn-wb-quick-open')?.focus();
+                    }}
                   />
-                ) : null}
+                </Popover>
               </div>
             </div>
 
@@ -1480,6 +1758,29 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
                 scopedDiff={effectiveScopedDiff}
                 readiness={reviewPlanId === effectivePlanId ? reviewReadiness : null}
                 onOpenSubtask={(subId) => openSubtaskDrawer(subId)}
+                onViewSubtaskDiff={(subId) => {
+                  setActiveDiffScope('all_plan');
+                  selectSubtask(subId);
+                  setEvidenceTab('changes');
+                  if (effectiveChannelId !== null) {
+                    openAllChangesTab(effectiveChannelId);
+                  }
+                }}
+                onJumpToChanges={() => {
+                  setEvidenceTab('changes');
+                  if (effectiveChannelId !== null) {
+                    openAllChangesTab(effectiveChannelId);
+                  }
+                }}
+                onEnterFullReview={() => {
+                  if (hasChannelPlan && effectivePlanId !== null && selectedWorkspaceId !== null) {
+                    void useReviewStore
+                      .getState()
+                      .openReview(effectivePlanId, selectedWorkspaceId, effectiveChannelId, {
+                        maximize: true,
+                      });
+                  }
+                }}
               />
             ) : !workbenchMaximized && evidenceTab === 'terminal' ? (
               <EvidenceTerminalTab
@@ -1487,17 +1788,60 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
                 messages={selectedChannelId !== null ? (messagesByChannel[selectedChannelId] ?? []) : []}
               />
             ) : !workbenchMaximized && evidenceTab === 'artifacts' ? (
-              <>
-                {activeChannel?.type === 'group' ? (
-                  <RoomProductsPanel channelId={activeChannel.id} />
-                ) : null}
-                <EvidenceArtifactsTab
-                  isRoom={activeChannel?.type === 'group'}
-                  cards={effectiveChannelId !== null ? (roomCardsByChannelId[effectiveChannelId] ?? []) : []}
-                  plan={activePlan}
-                  detail={activeDetail}
-                />
-              </>
+              <EvidenceArtifactsTab
+                isRoom={activeChannel?.type === 'group'}
+                workspaceId={selectedWorkspaceId}
+                channelId={effectiveChannelId}
+                cards={effectiveChannelId !== null ? (roomCardsByChannelId[effectiveChannelId] ?? []) : []}
+                cardsLoading={
+                  effectiveChannelId !== null
+                    ? (roomCardsLoadingByChannelId[effectiveChannelId] ?? false)
+                    : false
+                }
+                cardsError={
+                  effectiveChannelId !== null
+                    ? (roomCardsErrorByChannelId[effectiveChannelId] ?? null)
+                    : null
+                }
+                canCreateCard={
+                  activeChannel !== null &&
+                  (messagesByChannel[activeChannel.id] ?? []).some((m) => m.senderType === 'user')
+                }
+                creatingCard={
+                  effectiveChannelId !== null
+                    ? (roomCardsCreatingByChannelId[effectiveChannelId] ?? false)
+                    : false
+                }
+                onRetryLoadCards={() => {
+                  if (activeChannel !== null) {
+                    void loadRoomCards(
+                      activeChannel.id,
+                      activeChannel.type === 'group' ? 'source' : 'target',
+                    );
+                  }
+                }}
+                onCreateCard={() => {
+                  if (activeChannel !== null) {
+                    void createRoomCard(activeChannel.id);
+                  }
+                }}
+                onOpenTargetChannel={(targetChannelId) => {
+                  useAppStore.getState().requestGuardedAction(() => {
+                    void useChatStore
+                      .getState()
+                      .selectChannel(targetChannelId)
+                      .catch((err) => {
+                        pushNotification(
+                          'warning',
+                          '无法打开转交后的频道',
+                          err instanceof Error ? err.message : '目标频道可能已被删除或暂不可用。',
+                        );
+                      });
+                  });
+                }}
+                plan={activePlan}
+                detail={activeDetail}
+              />
             ) : (
             <FileWorkbenchViewer
               workspace={selectedWorkspace}
@@ -1517,6 +1861,10 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
                 } else {
                   if (focusFilePath) {
                     useAppStore.getState().setFocusedDiffFilePath(focusFilePath);
+                  }
+                  setDiffPaneCollapsed(false, { explicit: false });
+                  if (isNarrowViewportNow()) {
+                    useAppStore.getState().setSplitActivePane('diff');
                   }
                   setWorkbenchMaximized(true);
                 }
@@ -1539,10 +1887,24 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
                 activeSubtaskDiffId !== null ? null : (planDiffNotice ?? planLifecycleNotice)
               }
               mergeGateReason={planMergeGate?.reason ?? null}
-              onOpenSystemLog={() => useSystemLogStore.getState().openDock()}
+              onOpenSystemLog={openSystemLogDock}
               pendingMarkKey={pendingMarkKey}
               activePlanDetail={activeDetail}
+              activePlan={activePlan}
               activePlanId={effectivePlanId}
+              availableRoleCodes={availableRoleCodes}
+              rosterRoleNamesByCode={rosterRoleNamesByCode}
+              revertUndoToast={
+                lastRevertUndo !== null &&
+                lastRevertUndo.workspaceId === selectedWorkspaceId &&
+                lastRevertUndo.channelId === selectedChannelId
+                  ? {
+                      filePath: lastRevertUndo.filePath,
+                      hunkKey: lastRevertUndo.hunkKey,
+                      label: lastRevertUndo.label,
+                    }
+                  : null
+              }
               isWorktreeChannel={isWorktreeChannel}
               canMergeWorktree={canMergeWorktree}
               canDiscardWorktree={canDiscardWorktree}
@@ -1583,6 +1945,32 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
                   effectiveRoot,
                 });
               }}
+              onFocusOutlineFile={(fp) => {
+                useAppStore.getState().setFocusedDiffFilePath(fp);
+                if (reviewBindsCurrentPlan) {
+                  useReviewStore.getState().setFocusedFilePath(fp);
+                }
+              }}
+              onReturnToPlanReview={(fp) => {
+                selectSubtask(null);
+                setActiveDiffScope('all_plan');
+                if (fp) {
+                  useAppStore.getState().setFocusedDiffFilePath(fp);
+                }
+                if (effectiveChannelId !== null) {
+                  openAllChangesTab(effectiveChannelId);
+                }
+              }}
+              onUndoRevertToast={() => {
+                if (lastRevertUndo !== null) {
+                  void handleUndo(
+                    lastRevertUndo.filePath,
+                    lastRevertUndo.hunkKey,
+                    lastRevertUndo.diffScope,
+                  );
+                }
+              }}
+              onDismissRevertToast={() => setLastRevertUndo(null)}
               onChangeDiffViewMode={(nextMode) => setDiffViewMode(nextMode)}
               onRetryLoadDiff={handleRetryLoadDiff}
               onRevertFile={(fp) => {
@@ -1597,12 +1985,8 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
               onUndoHunk={(fp, hunkKey) => {
                 void handleUndo(fp, hunkKey);
               }}
-              onMergeWorktree={() => {
-                void handleMergeWorktree();
-              }}
-              onDiscardWorktree={() => {
-                void handleDiscardWorktree();
-              }}
+              onMergeWorktree={handleMergeWorktree}
+              onDiscardWorktree={handleDiscardWorktree}
               onPauseSubtask={(subId) => {
                 void pauseSubtask(subId).catch(() => {});
               }}
@@ -1635,6 +2019,17 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
           (evidenceTab === 'files' || evidenceTab === 'changes') &&
           explorerOpen ? (
             <>
+              {viewportWidth <= 1279 ? (
+                <button
+                  type="button"
+                  className="fe-overlay-backdrop"
+                  aria-label="关闭文件树覆层"
+                  onClick={() => {
+                    setExplorerOpen(false);
+                    globalThis.document.getElementById('btn-wb-toggle-explorer')?.focus();
+                  }}
+                />
+              ) : null}
               <div
                 id="explorer-resizer"
                 className={`wb-inner-resizer${draggingInner ? ' is-dragging' : ''}`}
@@ -1655,15 +2050,42 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
                 workspaceId={selectedWorkspaceId}
                 workspaceKind={selectedWorkspace?.kind ?? null}
                 channelId={effectiveChannelId}
+                hasActivePlan={hasChannelPlan}
                 changedFiles={workingTreeFiles}
+                planTouchedFiles={planTouchedFiles}
                 activeTabId={activeTab?.id ?? null}
                 activeFilePath={activeFilePath}
                 externalSessionFiles={externalSessionFiles}
                 width={explorerWidth}
                 overviewLabel={explorerOverviewLabel}
                 overviewTitle={scopeTabMeta.title}
+                isOverlayMode={viewportWidth <= 1279}
+                onCloseOverlay={() => {
+                  setExplorerOpen(false);
+                  globalThis.document.getElementById('btn-wb-toggle-explorer')?.focus();
+                }}
                 onOpenAllChanges={() => openAllChangesTab(channelKey)}
                 onSelectChangedFile={(fp, isDoubleClick, isDeleted) => {
+                  openFileTab({
+                    channelId: channelKey,
+                    workspaceId: selectedWorkspaceId ?? undefined,
+                    ...(activeSubtaskDiffId !== null ? { subtaskId: activeSubtaskDiffId } : {}),
+                    path: fp,
+                    intent: 'diff',
+                    source: 'tree',
+                    pin: isDoubleClick,
+                    effectiveRoot,
+                    isDeleted,
+                  });
+                }}
+                onSelectPlanTouchedFile={(fp, isDoubleClick, isDeleted) => {
+                  if (workbenchMaximized && isPlanReviewMode) {
+                    useAppStore.getState().setFocusedDiffFilePath(fp);
+                    if (reviewBindsCurrentPlan) {
+                      useReviewStore.getState().setFocusedFilePath(fp);
+                    }
+                    return;
+                  }
                   openFileTab({
                     channelId: channelKey,
                     workspaceId: selectedWorkspaceId ?? undefined,
@@ -1709,6 +2131,33 @@ export function RightWorkbench({ className }: RightWorkbenchProps): ReactElement
           void handleConfirmRestoreSnapshot();
         }}
       />
+
+      {(() => {
+        const rawStats = computeRawDiffTotals(workingTreeFiles);
+        return (
+          <WorktreeActionDialog
+            open={pendingWorktreeAction !== null}
+            kind={pendingWorktreeAction?.kind ?? 'merge'}
+            busy={applying || discarding}
+            channelTitle={activeChannel?.title ?? '当前频道'}
+            targetLabel={vocab.standaloneTargetLabel}
+            isFolder={vocab.isFolder}
+            fileCount={workingTreeFiles.length}
+            additions={rawStats.add}
+            deletions={rawStats.del}
+            error={worktreeActionError}
+            onClose={() => {
+              if (!applying && !discarding) {
+                setPendingWorktreeAction(null);
+                setWorktreeActionError(null);
+              }
+            }}
+            onConfirm={() => {
+              void handleConfirmWorktreeAction();
+            }}
+          />
+        );
+      })()}
     </>
   );
 }

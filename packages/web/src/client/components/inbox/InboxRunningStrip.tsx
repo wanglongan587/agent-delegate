@@ -1,6 +1,7 @@
-import { Activity, ChevronDown, ExternalLink, MessageCircle, Square } from 'lucide-react';
+import { Activity, AlertTriangle, ChevronDown, ExternalLink, MessageCircle, Square } from 'lucide-react';
 import type { ReactElement } from 'react';
 import type { RunningRow } from '../../lib/inbox-model.js';
+import type { ActiveRunsCoverage } from '../../stores/inbox-store.js';
 import { PresenceMark } from '../ui/PresenceMark.js';
 import { SteerInline } from './SteerInline.js';
 import {
@@ -14,8 +15,9 @@ export interface InboxRunningStripProps {
   readonly folded: boolean;
   readonly steeringRowId: string | null;
   readonly monogramByName: ReadonlyMap<string, string>;
+  readonly coverage?: ActiveRunsCoverage | null;
   readonly onToggleFold: () => void;
-  readonly onOpenThread: (channelId: string) => void;
+  readonly onOpenThread: (channelId: string, workspaceId: string | null) => void;
   readonly onToggleSteerRow: (rowId: string) => void;
   readonly onCancelSteerRow: () => void;
   readonly onSteerRow: (channelId: string, prompt: string) => Promise<void>;
@@ -27,6 +29,7 @@ export function InboxRunningStrip({
   folded,
   steeringRowId,
   monogramByName,
+  coverage = null,
   onToggleFold,
   onOpenThread,
   onToggleSteerRow,
@@ -34,7 +37,9 @@ export function InboxRunningStrip({
   onSteerRow,
   onRequestStop,
 }: InboxRunningStripProps): ReactElement | null {
-  if (rows.length === 0) {
+  const showCoverageNotice =
+    coverage !== null && !coverage.complete && coverage.reason !== null;
+  if (rows.length === 0 && !showCoverageNotice) {
     return null;
   }
 
@@ -59,6 +64,16 @@ export function InboxRunningStrip({
 
       {!folded ? (
         <div className="desk-activity-list">
+          {showCoverageNotice ? (
+            <div
+              className="inbox-coverage-note"
+              role="status"
+              data-testid="inbox-runs-coverage-notice"
+            >
+              <AlertTriangle size={14} strokeWidth={1.6} aria-hidden="true" />
+              <span>{coverage.reason}</span>
+            </div>
+          ) : null}
           {rows.map((row: RunningRow) => {
             const isSteering = steeringRowId === row.id;
             return (
@@ -77,7 +92,7 @@ export function InboxRunningStrip({
                   <button
                     type="button"
                     className="desk-active-source"
-                    onClick={() => onOpenThread(row.channelId!)}
+                    onClick={() => onOpenThread(row.channelId!, row.workspaceId ?? null)}
                   >
                     <span>{row.threadTitle}</span>
                     <ExternalLink size={13} strokeWidth={1.6} aria-hidden="true" />

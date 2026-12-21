@@ -584,12 +584,21 @@ describe('M3 Diff Review, File Revert/Undo, Merge/Discard Worktree & Unified Cod
       await dom.click(splitBtn);
       assert.ok(authBlock.querySelector('.diff-split-grid'));
 
-      // 合入主分支 -> merge_commit
+      // 合入主分支 -> 先开二次确认弹窗（0 请求），确认后再发 merge_commit
       const mergeBtn = Array.from(pane.querySelectorAll('button')).find((b) =>
         b.textContent?.includes('合入主分支'),
       )!;
       assert.ok(mergeBtn);
       await dom.click(mergeBtn);
+      assert.equal(
+        calls.some((c) => c.url.endsWith('/api/workspaces/ws_git/apply')),
+        false,
+        'First click on 合入主分支 must open confirmation dialog without firing apply',
+      );
+      const confirmBtn = dom.container.querySelector('#btn-worktree-confirm') as HTMLButtonElement | null;
+      assert.ok(confirmBtn, 'Worktree confirmation button must appear');
+      await dom.click(confirmBtn);
+      await flushMicrotasks(4);
       assert.ok(
         calls.some(
           (c) =>
@@ -935,10 +944,15 @@ describe('M3 Diff Review, File Revert/Undo, Merge/Discard Worktree & Unified Cod
         useChatStore.setState({ selectedChannelId: 'ch_wt_plan' });
         await flushMicrotasks();
       });
-      // 2C-1b：拥有计划的通道右栏统一承载计划作用域代码 Diff 与审阅交付闸门，仍不渲染裸工作树「合入主分支 / 丢弃变更」。
+      // D2-A / M11-008：拥有计划的通道紧凑侧栏不挂载合入页脚，合入 gate 位于全宽审阅页脚，绝不渲染裸工作树「合入主分支 / 丢弃变更」。
       assert.ok(dom.container.querySelector('.wb-all-changes-pane[data-diff-scope="all_plan"]'), 'Owning plan channel renders all_plan diff view');
-      assert.ok(dom.container.querySelector('#btn-review-merge'), 'Plan channel exposes plan merge gate button in unified workbench');
-      assert.equal((dom.container.textContent ?? '').includes('合入主分支'), false, 'Plan channel sidebar must not render raw worktree 合入主分支');
+      assert.equal(dom.container.querySelector('#btn-review-merge'), null, 'Compact sidebar omits merge footer per D2-A');
+      const maxBtn = dom.container.querySelector('#btn-wb-maximize') as HTMLButtonElement | null;
+      assert.ok(maxBtn, 'Plan channel compact sidebar exposes maximize button to enter full-width review');
+      await dom.click(maxBtn);
+      await flushMicrotasks();
+      assert.ok(dom.container.querySelector('#btn-review-merge'), 'Plan channel exposes plan merge gate button in full-width review');
+      assert.equal((dom.container.textContent ?? '').includes('合入主分支'), false, 'Plan channel must not render raw worktree 合入主分支');
     } finally {
       await dom.cleanup();
     }

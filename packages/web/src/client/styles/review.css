@@ -52,14 +52,15 @@
 .btn--verify {
   background: var(--sig-verify-solid);
   border-color: var(--sig-verify-solid);
-  color: #FFFFFF;
+  color: var(--sig-verify-solid-fg);
 }
 .btn--verify:hover:not(:disabled) {
-  background: color-mix(in oklab, var(--sig-verify-solid) 88%, black);
-  border-color: color-mix(in oklab, var(--sig-verify-solid) 88%, black);
-  color: #FFFFFF;
+  background: var(--sig-verify-solid-hover);
+  border-color: var(--sig-verify-solid-hover);
+  color: var(--sig-verify-solid-fg);
 }
 .btn--verify:disabled {
+  opacity: 1;
   background: var(--bg-subtle);
   border-color: var(--border-hairline);
   color: var(--text-muted);
@@ -75,36 +76,32 @@
 /* 只保留仍在生产 TSX 里出现的类；旧 v4 全宽审阅骨架（review-full / review-head / review-scope /
    review-filter / review-body / review-diff / review-split）已无任何引用，真实 UI 走 v6-ev-* 与 diff-*。 */
 .review-head-spacer { flex: 1; }
-.review-totals { display: inline-flex; gap: 6px; }
-
-.review-outline-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
-  border: 1px solid transparent;
-  border-radius: var(--r-xs);
-  background: transparent;
-  cursor: pointer;
-  text-align: left;
-  font-size: var(--fs-code);
-  color: var(--text-secondary);
-}
-.review-outline-item:hover { background: var(--bg-hover); }
 
 .review-file {
   border: 1px solid var(--border-hairline);
   border-radius: var(--r-sm);
   background: var(--bg-surface);
-  overflow: hidden;
+}
+.review-file > .diff-file-head {
+  border-top-left-radius: calc(var(--r-sm) - 1px);
+  border-top-right-radius: calc(var(--r-sm) - 1px);
 }
 .review-file[data-state='accepted'] {
   border-color: color-mix(in oklab, var(--sig-add) 40%, var(--border-hairline));
 }
-.review-file[data-state='rejected'] { opacity: 0.72; }
+.review-file[data-state='rejected'] {
+  border-color: var(--border-hairline);
+  background: var(--bg-sidebar);
+}
 .review-hunk { border-top: 1px solid var(--border-hairline); }
 .review-hunk:first-of-type { border-top: none; }
-.review-hunk[data-state='rejected'] { opacity: 0.6; }
+.review-hunk[data-state='rejected'] {
+  background: var(--bg-sidebar);
+}
+.review-hunk[data-state='rejected'] .diff-line-code,
+.review-hunk[data-state='rejected'] .diff-line-text {
+  color: var(--text-muted);
+}
 .review-hunk-actions { display: inline-flex; gap: 6px; flex: none; }
 
 .review-comment {
@@ -204,7 +201,7 @@
 /* ── 回执弹窗 ─────────────────────────────────────────────── */
 .receipt-dialog {
   width: min(560px, calc(100vw - 48px));
-  max-height: calc(100vh - 96px);
+  max-height: calc(100dvh - 96px);
   overflow-y: auto;
   background-color: var(--bg-overlay);
   border: 1px solid var(--border-strong);

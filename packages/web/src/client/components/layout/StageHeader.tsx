@@ -61,69 +61,75 @@ export function HeaderAttendPill({
   const runningCount = useInboxStore((s) => s.model.running.length);
   const laterCount = useInboxStore((s) => s.model.later.length);
   const brief = useInboxStore((s) => s.brief);
-  const openPalette = usePaletteStore((s) => s.openPalette);
   const openTodoDrawer = useInboxStore((s) => s.openTodoDrawer);
 
-  if (attentionCount <= 0) {
-    if (runningCount <= 0 && laterCount <= 0 && brief === null) {
-      return null;
-    }
-    const activityClass =
-      forceVisible || sidebarCollapsed
-        ? 'header-activity-pill'
-        : 'header-activity-pill split-only';
-    return (
-      <button
-        type="button"
-        className={activityClass}
-        data-testid="header-activity-pill"
-        aria-label="打开后台运行与待办详情"
-        title={`后台运行 ${runningCount} · 稍后查看 ${laterCount} (${formatModShortcut('1')})`}
-        onClick={() => openTodoDrawer(null)}
-      >
-        {runningCount > 0 ? (
-          <>
-            <span className="mark mark--run" aria-hidden="true" />
-            <span>运行</span>
-            <span className="mono">{runningCount}</span>
-          </>
-        ) : brief !== null ? (
-          <span>简报</span>
-        ) : (
-          <>
-            <span>稍后</span>
-            <span className="mono">{laterCount}</span>
-          </>
-        )}
-      </button>
-    );
+  const hasAttend = attentionCount > 0;
+  const hasActivity = runningCount > 0 || laterCount > 0 || brief !== null;
+
+  if (!hasAttend && !hasActivity) {
+    return null;
   }
 
-  // Visible on desktop when sidebar is collapsed, and always on narrow <=1023px via CSS
-  const visibilityClass =
+  // Visible on desktop when sidebar is collapsed or forced (e.g. settings), and always on narrow <=1023px via CSS
+  const attendClass =
     forceVisible || sidebarCollapsed ? 'header-attend-pill' : 'header-attend-pill split-only';
+  const activityClass =
+    forceVisible || sidebarCollapsed ? 'header-activity-pill' : 'header-activity-pill split-only';
 
   return (
-    <button
-      type="button"
-      className={visibilityClass}
-      data-testid="header-attend-pill"
-      aria-label={`待你处理 ${attentionCount} 项，打开搜索面板`}
-      title={`查看待你处理的 ${attentionCount} 项阻塞待办 (${formatModShortcut('K')})`}
-      onClick={() => openPalette()}
-    >
-      <span className="mark mark--attend" aria-hidden="true" />
-      <span>待处理</span>
-      <span className="mono">{attentionCount}</span>
-    </button>
+    <>
+      {hasAttend ? (
+        <button
+          type="button"
+          className={attendClass}
+          data-testid="header-attend-pill"
+          aria-label={`待你处理 ${attentionCount} 项，打开待办详情`}
+          title={`查看待你处理的 ${attentionCount} 项阻塞待办`}
+          onClick={() => openTodoDrawer(null)}
+        >
+          <span className="mark mark--attend" aria-hidden="true" />
+          <span>待处理</span>
+          <span className="mono">{attentionCount}</span>
+        </button>
+      ) : null}
+      {hasActivity ? (
+        <button
+          type="button"
+          className={activityClass}
+          data-testid="header-activity-pill"
+          aria-label="打开后台运行与待办详情"
+          title={`后台运行 ${runningCount} · 稍后查看 ${laterCount}${brief !== null ? ' · 有返回简报' : ''}`}
+          onClick={() => openTodoDrawer(null)}
+        >
+          {runningCount > 0 ? (
+            <span className="header-activity-seg">
+              <span className="mark mark--run" aria-hidden="true" />
+              <span>运行</span>
+              <span className="mono">{runningCount}</span>
+            </span>
+          ) : null}
+          {brief !== null ? <span className="header-activity-seg">简报</span> : null}
+          {laterCount > 0 ? (
+            <span className="header-activity-seg">
+              <span>稍后</span>
+              <span className="mono">{laterCount}</span>
+            </span>
+          ) : null}
+        </button>
+      ) : null}
+    </>
   );
 }
 
-export function HeaderSearchCompactButton(): ReactElement | null {
+export function HeaderSearchCompactButton({
+  forceVisible = false,
+}: {
+  readonly forceVisible?: boolean;
+}): ReactElement | null {
   const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed);
   const openPalette = usePaletteStore((s) => s.openPalette);
 
-  if (!sidebarCollapsed) {
+  if (!forceVisible && !sidebarCollapsed) {
     return null;
   }
 
@@ -309,8 +315,10 @@ export function StageHeader({ mode = 'auto' }: StageHeaderProps): ReactElement {
     <header id="stage-header" className="stage-header" aria-label="工作台视图标题栏">
       <div className="stage-header__left">
         {activeView !== 'settings' ? <SidebarToggleButton /> : null}
-        {activeView !== 'settings' ? <HeaderSearchCompactButton /> : null}
-        <HeaderAttendPill forceVisible={mode === 'standalone' ? false : undefined} />
+        <HeaderSearchCompactButton forceVisible={activeView === 'settings'} />
+        <HeaderAttendPill
+          forceVisible={activeView === 'settings' ? true : mode === 'standalone' ? false : undefined}
+        />
 
         <div id="topbar-breadcrumb" className="stage-header__crumb">
           {activeView === 'assets' ? (
@@ -323,7 +331,7 @@ export function StageHeader({ mode = 'auto' }: StageHeaderProps): ReactElement {
           ) : activeView === 'settings' ? (
             <>
               <span className="muted">设置</span>
-              <span className="muted">/</span>
+              <span className="muted" aria-hidden="true">/</span>
               <strong>{SETTINGS_LABELS[settingsSection]}</strong>
             </>
           ) : selectedWorkspace !== null ? (
@@ -335,9 +343,14 @@ export function StageHeader({ mode = 'auto' }: StageHeaderProps): ReactElement {
                 {selectedWorkspace.name} / {vocab.envMeta}
               </span>
               {activeChannel !== null ? (
-                <strong className="truncate" title={activeChannel.title}>
-                  {activeChannel.title}
-                </strong>
+                <>
+                  <span className="center-header-sep muted" aria-hidden="true">
+                    /
+                  </span>
+                  <strong className="truncate" title={activeChannel.title}>
+                    {activeChannel.title}
+                  </strong>
+                </>
               ) : null}
             </>
           ) : (

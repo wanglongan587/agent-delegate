@@ -895,12 +895,12 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
         '同会话另一条权限请求必须保留',
       );
 
-      // 恢复六类 model 并用 Mod+1 打开全局待办抽屉验证六类卡片渲染、后台插话/停止与越界事后事实
+      // 恢复六类 model 并用 #btn-sidebar-attend 打开全局待办抽屉验证六类卡片渲染、后台插话/停止与越界事后事实
       await act(async () => {
         useInboxStore.setState({ model });
         await flushMicrotasks();
       });
-      await dom.key(dom.window, '1', { ctrlKey: true });
+      await dom.click(dom.container.querySelector('#btn-sidebar-attend')!);
       assert.equal(useInboxStore.getState().drawerOpen, true);
 
       const drawer = dom.container.querySelector('#todo-drawer-content')!;
@@ -1005,7 +1005,7 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
       streamEl.scrollTop = 340;
 
       // 1) 从命令面板点选跨区 delivery 卡（ws_b / ch_b1）
-      await dom.click(dom.container.querySelector('#btn-sidebar-attend')!);
+      await dom.click(dom.container.querySelector('#btn-sidebar-search')!);
       const delivOption = [...dom.container.querySelectorAll('.palette-item')].find((el) =>
         el.textContent?.includes('交付验收 · 补齐跨区缓存清理'),
       )!;
@@ -1035,7 +1035,7 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
         useInboxStore.setState({ model });
         await flushMicrotasks();
       });
-      await dom.click(dom.container.querySelector('#btn-sidebar-attend')!);
+      await dom.click(dom.container.querySelector('#btn-sidebar-search')!);
       const orphanOption = [...dom.container.querySelectorAll('.palette-item')].find((el) =>
         el.textContent?.includes('孤立后台权限请求'),
       )!;
@@ -1280,7 +1280,7 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
 
       // 脏工作树基线选择
       await dom.render(renderApproval(true));
-      assert.match(dom.container.textContent ?? '', /DIRTY_WORKING_TREE/);
+      assert.match(dom.container.textContent ?? '', /工作区存在未提交改动/);
       const dirtySnapBtn = [...dom.container.querySelectorAll('button')].find((b) =>
         b.textContent?.includes('使用当前改动快照基线'),
       )!;
@@ -1595,7 +1595,7 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
       });
       const streamEl = dom.container.querySelector('#center-stream') as HTMLElement;
       streamEl.scrollTop = 280;
-      await dom.click(dom.container.querySelector('#btn-sidebar-attend')!);
+      await dom.click(dom.container.querySelector('#btn-sidebar-search')!);
       const delivOption = [...dom.container.querySelectorAll('.palette-item')].find((el) =>
         el.textContent?.includes('交付验收 · 补齐跨区缓存清理'),
       )!;
@@ -2120,7 +2120,7 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
       }
 
       // 1) 从搜索面板点选同会话第一条权限 perm_ch_1 -> 精准滚动、聚焦并标记 data-targeted="true"
-      await dom.click(dom.container.querySelector('#btn-sidebar-attend')!);
+      await dom.click(dom.container.querySelector('#btn-sidebar-search')!);
       const opt1 = [...globalThis.document.querySelectorAll('.palette-item')].find((el) =>
         el.textContent?.includes('写入第一条目标文件'),
       )!;
@@ -2132,7 +2132,7 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
       assert.equal(scrolledIds.at(-1), 'perm_ch_1');
 
       // 2) 同会话重复选择第二条 -> 再次精准滚动与聚焦
-      await dom.click(dom.container.querySelector('#btn-sidebar-attend')!);
+      await dom.click(dom.container.querySelector('#btn-sidebar-search')!);
       const opt2 = [...globalThis.document.querySelectorAll('.palette-item')].find((el) =>
         el.textContent?.includes('执行第二条迁移脚本'),
       )!;
@@ -2143,7 +2143,7 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
       assert.equal(scrolledIds.at(-1), 'perm_ch_2');
 
       // 3) 跨区首次加载：点击 ws_b 的 crossPerm（最初不在 pendingPermissions），刷新后定位到该卡并保留回原会话
-      await dom.click(dom.container.querySelector('#btn-sidebar-attend')!);
+      await dom.click(dom.container.querySelector('#btn-sidebar-search')!);
       const optCross = [...globalThis.document.querySelectorAll('.palette-item')].find((el) =>
         el.textContent?.includes('跨工作区权限请求'),
       )!;
@@ -2157,7 +2157,7 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
       // 4) 已过期兜底：点击服务端已不存在的 expiredCrossPerm -> 刷新后自动打开抽屉定位该 ID（失效兜底）
       await dom.click(dom.container.querySelector('#btn-return-origin-session')!);
       assert.equal(useChatStore.getState().selectedChannelId, 'ch_a1');
-      await dom.click(dom.container.querySelector('#btn-sidebar-attend')!);
+      await dom.click(dom.container.querySelector('#btn-sidebar-search')!);
       const optExpired = [...globalThis.document.querySelectorAll('.palette-item')].find((el) =>
         el.textContent?.includes('已过期跨区权限'),
       )!;
@@ -2440,7 +2440,7 @@ describe('Step 2B-3: 审批与全局待办迁移', () => {
         useAppStore.setState({ pendingPermissions: [] });
         await flushMicrotasks(10);
       });
-      await dom.click(dom.container.querySelector('#btn-sidebar-attend')!);
+      await dom.click(dom.container.querySelector('#btn-sidebar-search')!);
       const opt = Array.from(globalThis.document.querySelectorAll('.palette-item')).find((el) =>
         el.textContent?.includes('already gone perm'),
       );

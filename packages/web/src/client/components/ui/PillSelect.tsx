@@ -92,6 +92,7 @@ export function PillSelect({
 
   const [open, setOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState<number>(-1);
+  const [highlightMode, setHighlightMode] = useState<'keyboard' | 'pointer'>('pointer');
   const [menuPlacement, setMenuPlacement] = useState<{
     readonly top: number;
     readonly left: number;
@@ -143,6 +144,7 @@ export function PillSelect({
           ? selectedIndex
           : findBoundaryEnabledIndex(options, 'first');
       lastNavKeyboardRef.current = viaKeyboard;
+      setHighlightMode(viaKeyboard ? 'keyboard' : 'pointer');
       setHighlightedIndex(initialHighlight !== undefined ? initialHighlight : fallback);
       setOpen(true);
     },
@@ -214,7 +216,8 @@ export function PillSelect({
     });
     layerRef.current = layer;
 
-    const onOutsidePointer = (ev: MouseEvent): void => {
+    let lastDismissTarget: EventTarget | null = null;
+    const onOutsidePointer = (ev: MouseEvent | PointerEvent): void => {
       if (!layer.isTopmost()) {
         return;
       }
@@ -225,11 +228,22 @@ export function PillSelect({
       if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) {
         return;
       }
+      if (lastDismissTarget === target) {
+        return;
+      }
+      lastDismissTarget = target;
+      if (typeof globalThis.queueMicrotask === 'function') {
+        globalThis.queueMicrotask(() => {
+          if (lastDismissTarget === target) {
+            lastDismissTarget = null;
+          }
+        });
+      }
       closeMenu(false);
     };
 
     const onGlobalKeyDown = (ev: KeyboardEvent): void => {
-      if (ev.isComposing || ev.keyCode === 229 || ev.key !== 'Escape') {
+      if (ev.defaultPrevented || ev.isComposing || ev.keyCode === 229 || ev.key !== 'Escape') {
         return;
       }
       if (!layer.isTopmost()) {
@@ -241,10 +255,12 @@ export function PillSelect({
       closeMenu(true);
     };
 
+    doc.addEventListener('pointerdown', onOutsidePointer);
     doc.addEventListener('mousedown', onOutsidePointer);
     doc.addEventListener('keydown', onGlobalKeyDown, true);
 
     return () => {
+      doc.removeEventListener('pointerdown', onOutsidePointer);
       doc.removeEventListener('mousedown', onOutsidePointer);
       doc.removeEventListener('keydown', onGlobalKeyDown, true);
       layer.dispose();
@@ -308,6 +324,7 @@ export function PillSelect({
       const next = findNextEnabledIndex(options, highlightedIndex, 1);
       if (next >= 0) {
         lastNavKeyboardRef.current = true;
+        setHighlightMode('keyboard');
         setHighlightedIndex(next);
       }
     } else if (ev.key === 'ArrowUp') {
@@ -315,6 +332,7 @@ export function PillSelect({
       const prev = findNextEnabledIndex(options, highlightedIndex, -1);
       if (prev >= 0) {
         lastNavKeyboardRef.current = true;
+        setHighlightMode('keyboard');
         setHighlightedIndex(prev);
       }
     } else if (ev.key === 'Home') {
@@ -322,6 +340,7 @@ export function PillSelect({
       const first = findBoundaryEnabledIndex(options, 'first');
       if (first >= 0) {
         lastNavKeyboardRef.current = true;
+        setHighlightMode('keyboard');
         setHighlightedIndex(first);
       }
     } else if (ev.key === 'End') {
@@ -329,6 +348,7 @@ export function PillSelect({
       const last = findBoundaryEnabledIndex(options, 'last');
       if (last >= 0) {
         lastNavKeyboardRef.current = true;
+        setHighlightMode('keyboard');
         setHighlightedIndex(last);
       }
     } else if (ev.key === 'Enter' || ev.key === ' ') {
@@ -385,8 +405,11 @@ export function PillSelect({
         if (isSelected) {
           optClasses.push('is-selected');
         }
-        if (isHighlighted) {
+        if (isHighlighted && highlightMode === 'keyboard') {
           optClasses.push('is-highlighted');
+        }
+        if (isHighlighted && highlightMode === 'pointer') {
+          optClasses.push('is-hovered');
         }
         if (opt.disabled) {
           optClasses.push('is-disabled');
@@ -402,10 +425,12 @@ export function PillSelect({
             aria-selected={isSelected}
             aria-disabled={opt.disabled || undefined}
             disabled={opt.disabled}
+            data-highlight-mode={isHighlighted ? highlightMode : undefined}
             className={optClasses.join(' ')}
             title={opt.label}
             onMouseEnter={() => {
               if (!opt.disabled) {
+                setHighlightMode('pointer');
                 setHighlightedIndex(idx);
               }
             }}

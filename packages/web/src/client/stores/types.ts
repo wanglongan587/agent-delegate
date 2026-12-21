@@ -1,5 +1,6 @@
 import type {
   AdapterId,
+  AgentMemo,
   CanonicalAgentEvent,
   Channel,
   ChannelMember,
@@ -105,7 +106,7 @@ export interface RunUsageWatermark {
 
 export interface ClientNotification {
   readonly id: string;
-  readonly level: 'info' | 'warning' | 'error' | 'success';
+  readonly level: 'info' | 'warning' | 'error' | 'success' | 'attend';
   readonly title: string;
   readonly message: string;
   readonly createdAt: string;
@@ -178,7 +179,11 @@ export interface AppStoreSnapshot {
   readonly workspaces: readonly Workspace[];
   readonly selectedWorkspaceId: string | null;
   readonly workspaceMemories: Readonly<Record<string, WorkspaceMemory>>;
+  readonly workspaceMemoryRevisionByWorkspaceId: Readonly<Record<string, number>>;
   readonly rosterAgents: readonly RosterAgent[];
+  readonly agentMemosByAgentId: Readonly<Record<string, AgentMemo>>;
+  readonly memoRevisionByAgentId: Readonly<Record<string, number>>;
+  readonly clockNowMs: number;
   readonly skills: readonly Skill[];
   readonly skillDetails: Readonly<Record<string, SkillDetail>>;
   readonly scannedSkills: readonly DiscoveredLocalSkill[];

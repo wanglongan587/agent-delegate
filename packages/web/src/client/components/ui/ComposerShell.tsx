@@ -68,6 +68,8 @@ export interface ComposerShellProps extends HTMLAttributes<HTMLDivElement> {
   readonly overflowAriaLabel?: string;
   /** Contract notification fired when caller-supplied persistent actions exceed the budget. */
   readonly onBudgetOverflow?: (report: ComposerOverflowReport) => void;
+  readonly overflowOpen?: boolean;
+  readonly onOverflowOpenChange?: (open: boolean) => void;
   readonly streaming?: boolean;
   readonly disabled?: boolean;
   readonly className?: string;
@@ -294,6 +296,8 @@ export function ComposerShell({
   overflowLabel = '更多',
   overflowAriaLabel = '更多操作',
   onBudgetOverflow,
+  overflowOpen: controlledOverflowOpen,
+  onOverflowOpenChange,
   streaming = false,
   disabled = false,
   className,
@@ -301,12 +305,26 @@ export function ComposerShell({
   ...rest
 }: ComposerShellProps): ReactElement {
   const menuId = useId();
-  const [overflowOpen, setOverflowOpen] = useState(false);
+  const [uncontrolledOverflowOpen, setUncontrolledOverflowOpen] = useState(false);
   const overflowTriggerRef = useRef<HTMLButtonElement | null>(null);
   const overflowMenuRef = useRef<HTMLDivElement | null>(null);
   const pendingFocusEdgeRef = useRef<'first' | 'last' | null>(null);
   const onBudgetOverflowRef = useRef(onBudgetOverflow);
   onBudgetOverflowRef.current = onBudgetOverflow;
+  const onOverflowOpenChangeRef = useRef(onOverflowOpenChange);
+  onOverflowOpenChangeRef.current = onOverflowOpenChange;
+  const isControlledOverflow = controlledOverflowOpen !== undefined;
+  const overflowOpen = isControlledOverflow ? controlledOverflowOpen : uncontrolledOverflowOpen;
+  const setOverflowOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)): void => {
+      const resolved = typeof next === 'function' ? next(overflowOpen) : next;
+      if (!isControlledOverflow) {
+        setUncontrolledOverflowOpen(resolved);
+      }
+      onOverflowOpenChangeRef.current?.(resolved);
+    },
+    [isControlledOverflow, overflowOpen],
+  );
 
   const budget = Number.isFinite(maxPersistentActions)
     ? Math.max(2, Math.floor(maxPersistentActions))
@@ -605,7 +623,7 @@ export function ComposerShell({
     if ((!hasOverflow || disabled) && overflowOpen) {
       setOverflowOpen(false);
     }
-  }, [disabled, hasOverflow, overflowOpen]);
+  }, [disabled, hasOverflow, overflowOpen, setOverflowOpen]);
 
   const overflowedIdsRef = useRef<readonly string[]>(layout.overflowedIds);
   overflowedIdsRef.current = layout.overflowedIds;
@@ -631,9 +649,19 @@ export function ComposerShell({
       overflowedIds: [...overflowedIdsRef.current],
       mode: layout.mode,
     };
+    const runtimeProcess = (
+      globalThis as {
+        readonly process?: { readonly env?: Readonly<Record<string, string | undefined>> };
+      }
+    ).process;
     if (onBudgetOverflowRef.current !== undefined) {
       onBudgetOverflowRef.current(report);
-    } else if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+    } else if (
+      runtimeProcess !== undefined &&
+      runtimeProcess.env?.NODE_ENV !== 'production' &&
+      typeof console !== 'undefined' &&
+      typeof console.warn === 'function'
+    ) {
       console.warn(
         `[ComposerShell] Persistent action budget (${budget}) exceeded (${layout.totalActions} actions); moved ${layout.demotedOverflowCount} action(s) into the overflow menu.`,
       );
@@ -662,17 +690,20 @@ export function ComposerShell({
     target?.focus();
   }, [overflowOpen]);
 
-  const closeOverflow = useCallback((preferRestoreTrigger = false): void => {
-    setOverflowOpen(false);
-    if (!preferRestoreTrigger || typeof globalThis.document === 'undefined') {
-      return;
-    }
-    const active = globalThis.document.activeElement;
-    const insideMenu = active !== null && overflowMenuRef.current?.contains(active);
-    if (insideMenu || active === globalThis.document.body || active === null) {
-      overflowTriggerRef.current?.focus();
-    }
-  }, []);
+  const closeOverflow = useCallback(
+    (preferRestoreTrigger = false): void => {
+      setOverflowOpen(false);
+      if (!preferRestoreTrigger || typeof globalThis.document === 'undefined') {
+        return;
+      }
+      const active = globalThis.document.activeElement;
+      const insideMenu = active !== null && overflowMenuRef.current?.contains(active);
+      if (insideMenu || active === globalThis.document.body || active === null) {
+        overflowTriggerRef.current?.focus();
+      }
+    },
+    [setOverflowOpen],
+  );
 
   const activateStructuredOverflowItem = useCallback(
     (item: ComposerActionItem, restoreFocus: boolean): void => {

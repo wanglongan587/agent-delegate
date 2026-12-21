@@ -1,4 +1,4 @@
-import { type ReactElement, useMemo } from 'react';
+import { type ReactElement, useEffect, useMemo } from 'react';
 import { adapterDisplayName } from '../../lib/engine-availability.js';
 import type { InboxCard } from '../../lib/inbox-model.js';
 import {
@@ -13,6 +13,7 @@ import {
   type PaletteSource,
 } from '../../lib/palette-model.js';
 import { isMacPlatform } from '../../lib/platform.js';
+import { resolveChannelPlan } from '../../lib/plan-selector.js';
 import { makeScopedDiffKey, useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { useInboxStore } from '../../stores/inbox-store.js';
@@ -26,8 +27,9 @@ import {
   createNewRoom,
   createNewThread,
   openFullReview,
+  openSystemLogDock,
   rememberNavigationOrigin,
-  resolveCurrentPlan,
+  switchSurface,
   toggleEvidencePane,
 } from '../../stores/ui-actions.js';
 import { CommandDialog, type CommandGroup } from '../ui/CommandDialog.js';
@@ -73,9 +75,11 @@ export function WorkspaceCommandPalette(): ReactElement | null {
   const recentIds = usePaletteStore((s) => s.recentIds);
   const setQuery = usePaletteStore((s) => s.setQuery);
   const setActiveIndex = usePaletteStore((s) => s.setActiveIndex);
+  const clampActiveIndex = usePaletteStore((s) => s.clampActiveIndex);
   const closePalette = usePaletteStore((s) => s.closePalette);
   const pushRecent = usePaletteStore((s) => s.pushRecent);
 
+  const activeView = useAppStore((s) => s.activeView);
   const workspaces = useAppStore((s) => s.workspaces);
   const selectedWorkspaceId = useAppStore((s) => s.selectedWorkspaceId);
   const rosterAgents = useAppStore((s) => s.rosterAgents);
@@ -85,14 +89,25 @@ export function WorkspaceCommandPalette(): ReactElement | null {
   const scopedDiffFullByKey = useAppStore((s) => s.scopedDiffFullByKey);
   const channelsByWorkspace = useChatStore((s) => s.channelsByWorkspace);
   const selectedChannelId = useChatStore((s) => s.selectedChannelId);
+  const plansByWorkspace = usePlanStore((s) => s.plansByWorkspace);
+  const planDetailsById = usePlanStore((s) => s.planDetailsById);
   const reviewPlanId = useReviewStore((s) => s.planId);
+  const reviewWorkspaceId = useReviewStore((s) => s.workspaceId);
+  const reviewChannelId = useReviewStore((s) => s.channelId);
   const reviewDiff = useReviewStore((s) => s.diff);
 
   const inboxModel = useInboxStore((s) => s.model);
   const brief = useInboxStore((s) => s.brief);
 
   const source = useMemo<PaletteSource>(() => {
-    const { planId, workspaceId, channelId } = resolveCurrentPlan();
+    const resolved = resolveChannelPlan({
+      workspaceId: selectedWorkspaceId,
+      channelId: selectedChannelId,
+      channelsByWorkspace,
+      plansByWorkspace,
+      planDetailsById,
+    });
+    const { planId, workspaceId, channelId } = resolved;
     const workspaceNameById = new Map(workspaces.map((ws) => [ws.id, ws.name]));
 
     const channels =
@@ -102,7 +117,13 @@ export function WorkspaceCommandPalette(): ReactElement | null {
 
     const planFiles: string[] = [];
     if (planId !== null) {
-      if (reviewPlanId === planId && reviewDiff !== null) {
+      if (
+        reviewPlanId === planId &&
+        reviewWorkspaceId === workspaceId &&
+        reviewChannelId !== null &&
+        reviewChannelId === channelId &&
+        reviewDiff !== null
+      ) {
         for (const file of reviewDiff.files) {
           planFiles.push(file.filePath);
         }
@@ -174,10 +195,12 @@ export function WorkspaceCommandPalette(): ReactElement | null {
         ? channels.find((c) => c.id === selectedChannelId) ?? null
         : null;
 
+    const inWorkspaceView = activeView === 'workspaces';
+
     return {
-      hasPlan: planId !== null,
-      planFiles,
-      channelFiles,
+      hasPlan: inWorkspaceView && planId !== null,
+      planFiles: inWorkspaceView ? planFiles : [],
+      channelFiles: inWorkspaceView ? channelFiles : [],
       threads: channels
         .filter((c) => c.type !== 'group')
         .map((c) => ({ id: c.id, title: c.title })),
@@ -190,8 +213,10 @@ export function WorkspaceCommandPalette(): ReactElement | null {
         engine: adapterDisplayName(a.adapterId),
       })),
       evidenceOpen: !diffPaneCollapsed,
-      canCreateThread: selectedWorkspaceId !== null || workspaces.length > 0,
-      isGroupChannel: activeChannel?.type === 'group',
+      canCreateThread: selectedWorkspaceId !== null,
+      hasWorkspaces: workspaces.length > 0,
+      inWorkspaceView,
+      isGroupChannel: inWorkspaceView && activeChannel?.type === 'group',
       blockingItems,
       laterItems,
       runningItems,
@@ -202,12 +227,17 @@ export function WorkspaceCommandPalette(): ReactElement | null {
     };
   }, [
     activeDiffScope,
+    activeView,
     brief,
     channelsByWorkspace,
     diffPaneCollapsed,
     inboxModel,
+    planDetailsById,
+    plansByWorkspace,
+    reviewChannelId,
     reviewDiff,
     reviewPlanId,
+    reviewWorkspaceId,
     rosterAgents,
     scopedDiffFullByKey,
     scopedDiffsByKey,
@@ -290,9 +320,6 @@ export function WorkspaceCommandPalette(): ReactElement | null {
     app.requestGuardedAction(() => {
       rememberNavigationOrigin();
       inbox.openThread(targetChannelId, card.workspaceId);
-      if (card.planId !== null) {
-        void usePlanStore.getState().selectPlan(card.planId).catch(() => {});
-      }
       if (card.kind === 'permission') {
         inbox.focusStreamCard({
           cardId: card.id,
@@ -381,16 +408,13 @@ export function WorkspaceCommandPalette(): ReactElement | null {
         openFullReview();
         return;
       case 'toggle-syslog':
-        app.requestGuardedAction(() => {
-          app.setActiveView('workspaces');
-          useSystemLogStore.getState().toggleDock();
-        });
+        openSystemLogDock();
         return;
       case 'toggle-theme':
         app.cycleThemePreference();
         return;
       case 'open-inbox':
-        useInboxStore.getState().openTodoDrawer(null);
+        switchSurface(1);
         return;
       case 'open-assets':
         if (app.activeView === 'assets') {
@@ -477,7 +501,15 @@ export function WorkspaceCommandPalette(): ReactElement | null {
     }
   }
 
-  const activeItemId = compositeIds[activeIndex] ?? compositeIds[0] ?? null;
+  useEffect(() => {
+    if (open) {
+      clampActiveIndex(compositeIds.length);
+    }
+  }, [open, compositeIds.length, clampActiveIndex]);
+
+  const clampedIndex =
+    compositeIds.length === 0 ? 0 : Math.min(Math.max(0, activeIndex), compositeIds.length - 1);
+  const activeItemId = compositeIds[clampedIndex] ?? null;
 
   return (
     <CommandDialog

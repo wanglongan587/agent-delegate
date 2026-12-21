@@ -1,3 +1,5 @@
+import type { AdapterId } from '@agent-delegate/shared';
+
 // M3 引擎后果 chip（07 §4 S7；M3-WORKNOTES §4 C6-A）。
 //
 // 事实来源（全部真实，禁止照抄设计原文）：
@@ -10,11 +12,25 @@
 
 export interface EngineCapabilityFacts {
   readonly interactiveApproval: boolean;
+  readonly adapterId?: AdapterId;
 }
 
 export interface EngineConsequenceChips {
   readonly canSuspend: string;
   readonly onEscape: string;
+}
+
+export function engineDisplayName(adapterId: AdapterId): string {
+  switch (adapterId) {
+    case 'claude-code':
+      return 'Claude Code';
+    case 'codex':
+      return 'OpenAI Codex';
+    case 'opencode':
+      return 'OpenCode';
+    case 'pi':
+      return 'Pi Coding Agent';
+  }
 }
 
 const ESCAPE_BASE =
@@ -36,20 +52,36 @@ export function engineConsequenceChips(
   return { canSuspend, onEscape };
 }
 
+export function engineConsequenceShortChips(
+  capabilities: EngineCapabilityFacts,
+): EngineConsequenceChips {
+  return {
+    canSuspend: capabilities.interactiveApproval ? '能挂起等你裁决' : '不能挂起（无执行前裁决）',
+    onEscape: '越界不事前拦 · 回合后校验',
+  };
+}
+
 export function engineConsequenceDetailLines(
   capabilities: EngineCapabilityFacts,
 ): readonly string[] {
   const lines: string[] = [];
+  const isOpenCode = capabilities.adapterId === 'opencode';
   if (capabilities.interactiveApproval) {
     lines.push('严格档：每个工具都要你批准');
-    lines.push('工作区内放行：工作区内的读写直接放行；工作区之外、敏感文件、OpenCode 外部目录会停下来问你');
     lines.push(
-      '完全信任：除硬性禁止项（.git 元数据写入、歧义路径参数）外全部放行；OpenCode 外部目录仍会停下来问你；守护进程令牌文件在这一档不再特殊保护',
+      isOpenCode
+        ? '工作区内放行：工作区内的读写直接放行；工作区之外、敏感文件、OpenCode 外部目录会停下来问你'
+        : '工作区内放行：工作区内的读写直接放行；工作区之外、敏感文件会停下来问你',
+    );
+    lines.push(
+      isOpenCode
+        ? '完全信任：除硬性禁止项（.git 元数据写入、歧义路径参数）外全部放行；OpenCode 外部目录仍会停下来问你；守护进程令牌文件在这一档不再特殊保护'
+        : '完全信任：除硬性禁止项（.git 元数据写入、歧义路径参数）外全部放行；守护进程令牌文件在这一档不再特殊保护',
     );
   } else {
     lines.push('该引擎以隔离模式启动（不挂载权限服务），没有执行前权限裁决');
     lines.push('需要你裁决的操作不会挂起，也不会自动放行成提问');
   }
-  lines.push('四个引擎都在回合结束后校验子任务允许路径');
+  lines.push('四个引擎都在回合结束后校验子任务允许路径，越界判该子任务失败并保留在工作树未合入');
   return lines;
 }

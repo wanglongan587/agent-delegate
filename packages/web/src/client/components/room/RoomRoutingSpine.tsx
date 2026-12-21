@@ -1,12 +1,14 @@
 import type { GroupRoutingReasonCode } from '@agent-delegate/shared';
 import { Sparkles, UserCheck } from 'lucide-react';
-import type { ReactElement } from 'react';
+import { type ReactElement, useEffect, useRef } from 'react';
 import {
+  isSpeakableMember,
   memberDisplayName,
   type NextSpeaker,
   type RoomMemberLike,
   routingReasonWord,
 } from '../../lib/room-model.js';
+import { registerOverlayLayer } from '../ui/dialog-a11y.js';
 import { Button } from '../ui/index.js';
 
 export interface LastRealRoutingSummary {
@@ -25,6 +27,7 @@ export interface RoomRoutingSpineProps {
   readonly onTogglePick: () => void;
   readonly onPick: (agentId: string) => void;
   readonly onCancelPick: () => void;
+  readonly onClosePick?: () => void;
 }
 
 function monogram(member: RoomMemberLike): string {
@@ -54,8 +57,8 @@ function queueReasonText(next: NextSpeaker): string {
 }
 
 /**
- * Compact single-axis room routing spine combining the last real routing decision,
- * next-speaker prediction (honestly labeled as prediction), and on-demand @点名 picker.
+ * Compact room routing spine separating real routing facts (`#room-routing`),
+ * next-speaker prediction (`#room-queue`, honestly labeled as prediction), and on-demand @点名 picker.
  */
 export function RoomRoutingSpine({
   lastRealRouting,
@@ -67,14 +70,112 @@ export function RoomRoutingSpine({
   onTogglePick,
   onPick,
   onCancelPick,
+  onClosePick,
 }: RoomRoutingSpineProps): ReactElement {
   const enabledMembers = members.filter((m) => m.enabled);
+  const availableMembers = enabledMembers.filter(isSpeakableMember);
+  const pickDisabled = membersLoading || availableMembers.length === 0;
+  const pickBarRef = useRef<HTMLDivElement | null>(null);
+  const closePickRef = useRef<() => void>(() => {});
+  closePickRef.current = onClosePick ?? onTogglePick;
+
+  useEffect(() => {
+    if (!pickOpen || typeof globalThis.document === 'undefined') {
+      return;
+    }
+    const doc = pickBarRef.current?.ownerDocument ?? globalThis.document;
+    const layer = registerOverlayLayer(doc, {
+      kind: 'popover',
+      getRootElement: () => pickBarRef.current,
+      baseZIndex: 45,
+    });
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.isComposing || event.keyCode === 229) {
+        return;
+      }
+      if (!layer.isTopmost()) {
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        closePickRef.current();
+        doc.getElementById('room-pick-open')?.focus();
+      }
+    };
+    doc.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      doc.removeEventListener('keydown', onKeyDown, true);
+      layer.dispose();
+    };
+  }, [pickOpen]);
+
+  const reasonLabel = membersLoading
+    ? '正在读取房间成员…'
+    : next !== null
+      ? queueReasonText(next)
+      : '房间里没有可以轮到的下一位（只有一位成员，或没有可用成员）';
 
   return (
     <div className="room-routing-spine">
       <div className="room-queue" id="room-queue">
+        <div className="room-queue__lead">
+          <Sparkles size={14} strokeWidth={1.5} className="shrink-0" aria-hidden="true" />
+          <span className="room-queue__label">下一位：</span>
+          {!membersLoading && next !== null ? (
+            <>
+              <span className="monogram monogram--sm monogram--specialist room-queue__badge">
+                {monogramOf(next.agentId, members)}
+              </span>
+              <span className="room-queue__who" id="room-next-who">
+                {next.agentName}
+              </span>
+            </>
+          ) : null}
+        </div>
+
+        <div className="room-queue__actions">
+          {/* 复核 P3-1：这是预测，不是已决定的下一位——如实标注。 */}
+          <span
+            className="room-queue__note"
+            id="room-next-prediction"
+            title="预测 · 实际由默认回复策略或路由模型决定"
+          >
+            预测
+            <span className="room-queue__note-detail"> · 实际由默认回复策略或路由模型决定</span>
+          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            id="room-pick-open"
+            disabled={pickDisabled}
+            aria-expanded={pickOpen}
+            aria-controls="room-pick-bar"
+            title={
+              membersLoading
+                ? '正在读取房间成员…'
+                : availableMembers.length === 0
+                  ? '当前没有可用成员可点名'
+                  : '点名下一位先说的成员'
+            }
+            onClick={onTogglePick}
+          >
+            <UserCheck size={14} strokeWidth={1.5} />
+            <span>点名</span>
+          </Button>
+        </div>
+
+        <div
+          className="room-queue__why"
+          id="room-next-reason"
+          title={next?.reasonText}
+        >
+          理由：{reasonLabel}
+        </div>
+
         {lastRealRouting !== null ? (
-          <span className="room-routing-inline" id="room-routing">
+          <div className="room-routing-inline" id="room-routing">
             <span className="room-routing__label">上次路由：</span>
             <span className="room-routing__who">
               {memberDisplayName(members, lastRealRouting.speakerId)}
@@ -82,67 +183,51 @@ export function RoomRoutingSpine({
             <span className="room-routing__why" id="room-routing-why">
               {routingReasonWord(lastRealRouting.reasonCode)}
             </span>
-            {lastRealRouting.reason !== null && lastRealRouting.reason.length > 0 ? (
-              <span className="room-routing__raw mono" title="路由器原话">
-                {lastRealRouting.reason}
-              </span>
+            {lastRealRouting.reason !== null && lastRealRouting.reason.trim().length > 0 ? (
+              <details className="room-routing__details">
+                <summary className="room-routing__details-toggle">查看原话</summary>
+                <span className="room-routing__raw mono">原话：{lastRealRouting.reason}</span>
+              </details>
             ) : null}
-            <span className="room-routing-sep" aria-hidden="true">·</span>
-          </span>
+          </div>
         ) : null}
-
-        <Sparkles size={14} strokeWidth={1.5} className="shrink-0" />
-        <span className="room-queue__label">下一位：</span>
-        {membersLoading ? (
-          <span className="room-queue__why" id="room-next-reason">
-            理由：正在读取房间成员…
-          </span>
-        ) : next !== null ? (
-          <>
-            <span className="mono room-queue__badge">{monogramOf(next.agentId, members)}</span>
-            <span className="room-queue__who" id="room-next-who">
-              {next.agentName}
-            </span>
-            <span className="room-queue__why" id="room-next-reason" title={next.reasonText}>
-              理由：{queueReasonText(next)}
-            </span>
-          </>
-        ) : (
-          <span className="room-queue__why" id="room-next-reason">
-            理由：房间里没有可以轮到的下一位（只有一位成员，或没有可用成员）
-          </span>
-        )}
-        <span className="room-queue__spacer" />
-        {/* 复核 P3-1：这是预测，不是已决定的下一位——如实标注。宽屏只留「预测」标记，完整说明在 title 与窄屏文本里。 */}
-        <span
-          className="room-queue__note"
-          id="room-next-prediction"
-          title="预测 · 实际由默认回复策略或路由模型决定"
-        >
-          预测
-          <span className="room-queue__note-detail"> · 实际由默认回复策略或路由模型决定</span>
-        </span>
-        <Button size="sm" variant="ghost" id="room-pick-open" onClick={onTogglePick}>
-          <UserCheck size={14} strokeWidth={1.5} />
-          <span>点名</span>
-        </Button>
       </div>
 
       {pickOpen ? (
-        <div className="room-pick" id="room-pick-bar">
+        <div
+          ref={pickBarRef}
+          className="room-pick"
+          id="room-pick-bar"
+          role="region"
+          aria-label="点名成员"
+        >
           <span>点名谁先说：</span>
-          {enabledMembers.map((member) => (
-            <Button
-              key={member.id}
-              size="sm"
-              variant={pickedAgentId === member.id ? 'primary' : 'default'}
-              data-pick-agent={member.id}
-              onClick={() => onPick(member.id)}
-            >
-              <span className="mono">{monogram(member)}</span>
-              <span>{member.displayName}</span>
-            </Button>
-          ))}
+          {enabledMembers.map((member) => {
+            const unavailable = !isSpeakableMember(member);
+            return (
+              <Button
+                key={member.id}
+                size="sm"
+                variant={pickedAgentId === member.id ? 'primary' : 'default'}
+                data-pick-agent={member.id}
+                disabled={unavailable}
+                title={
+                  unavailable
+                    ? `${member.displayName} 当前不可用（${member.unavailableLabel ?? '引擎不可用'}）`
+                    : `点名 ${member.displayName}`
+                }
+                onClick={() => onPick(member.id)}
+              >
+                <span className="mono">{monogram(member)}</span>
+                <span>{member.displayName}</span>
+                {unavailable ? (
+                  <span className="room-pick__unavail">
+                    （{member.unavailableLabel ?? '不可用'}）
+                  </span>
+                ) : null}
+              </Button>
+            );
+          })}
           <Button size="sm" variant="ghost" id="room-pick-cancel" onClick={onCancelPick}>
             取消
           </Button>

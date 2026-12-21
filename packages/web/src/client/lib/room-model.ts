@@ -6,16 +6,23 @@
 // - 生产 transcript 里没有「反驳」概念，因此不引入「被反驳」语义，也不上屏立场标签。
 // - 「下一位」是**预测**（下一次有人发言时由真实路由决定）；理由只复述派生到的事实。
 import {
+  type ChannelMember,
+  type DriversModelsResponse,
   type GroupRoutingReasonCode,
   type Message,
   parseAgentMentions,
   type RosterAgent,
 } from '@agent-delegate/shared';
+import { getAgentAvailability } from './engine-availability.js';
 
 export interface RoomMemberLike {
   readonly id: string;
   readonly displayName: string;
   readonly enabled: boolean;
+  /** 可选引擎可用性标记；未提供时（例如旧单测）按可用处理。 */
+  readonly available?: boolean;
+  /** `available === false` 时的简短不可用原因（例如「未登录」「额度耗尽」）。 */
+  readonly unavailableLabel?: string;
 }
 
 export interface UnansweredMention {
@@ -43,22 +50,57 @@ export interface DeriveNextSpeakerInput {
   readonly pickedAgentId?: string | null;
 }
 
-function enabledMembers(members: readonly RoomMemberLike[]): readonly RoomMemberLike[] {
-  return members.filter((m) => m.enabled);
+export interface DefaultRoomMembersSelection {
+  readonly members: readonly RosterAgent[];
+  readonly unavailableEnabled: readonly RosterAgent[];
 }
 
-/** 被点名、且此后没有发过言的成员（按时间顺序）。 */
+export function isSpeakableMember(member: RoomMemberLike): boolean {
+  return member.enabled && member.available !== false;
+}
+
+function speakableMembers(members: readonly RoomMemberLike[]): readonly RoomMemberLike[] {
+  return members.filter(isSpeakableMember);
+}
+
+/** 中英文混排边界自动补空格，避免出现「轮到Main Planner补充」。 */
+function joinSpaced(left: string, right: string): string {
+  if (left.length === 0) {
+    return right;
+  }
+  if (right.length === 0) {
+    return left;
+  }
+  const leftTail = left[left.length - 1]!;
+  const rightHead = right[0]!;
+  const needsSpace =
+    (/[A-Za-z0-9_)"']/.test(leftTail) && /[\u4e00-\u9fff]/.test(rightHead)) ||
+    (/[\u4e00-\u9fff]/.test(leftTail) && /[A-Za-z0-9_("']/.test(rightHead)) ||
+    (/[A-Za-z0-9]/.test(leftTail) && /[A-Za-z0-9]/.test(rightHead));
+  return needsSpace ? `${left} ${right}` : `${left}${right}`;
+}
+
+function formatMentionSentence(byLabel: string, targetName: string): string {
+  const actorVerb = byLabel === '你' ? '你点名了' : joinSpaced(byLabel, '点名了');
+  const head = joinSpaced(actorVerb, targetName);
+  const tail = joinSpaced(targetName, '此后还没有发言');
+  return `${head}，${tail}`;
+}
+
+/** 被点名、且此后没有发过言的可用成员（按时间顺序）。 */
 export function deriveUnansweredMentions(
   members: readonly RoomMemberLike[],
   messages: readonly Message[],
 ): UnansweredMention[] {
-  const enabled = enabledMembers(members);
-  const byId = new Map(enabled.map((m) => [m.id, m]));
-  const nameOf = (agentId: string): string => byId.get(agentId)?.displayName ?? agentId;
-  const mentionables = enabled.map((m) => ({
+  const speakable = speakableMembers(members);
+  const byId = new Map(speakable.map((m) => [m.id, m]));
+  const allById = new Map(members.map((m) => [m.id, m]));
+  const nameOf = (agentId: string): string =>
+    byId.get(agentId)?.displayName ?? allById.get(agentId)?.displayName ?? agentId;
+  const mentionables = speakable.map((m) => ({
     rosterAgentId: m.id,
     displayName: m.displayName,
-    enabled: m.enabled,
+    enabled: true,
   }));
 
   const out: UnansweredMention[] = [];
@@ -127,19 +169,19 @@ export function deriveUnresolvedLines(unanswered: readonly UnansweredMention[]):
       continue;
     }
     seenTargets.add(item.targetAgentId);
-    lines.push(`${item.byLabel}点名了${item.targetName}，${item.targetName}此后还没有发言`);
+    lines.push(formatMentionSentence(item.byLabel, item.targetName));
   }
   return lines;
 }
 
 export function deriveNextSpeaker(input: DeriveNextSpeakerInput): NextSpeaker | null {
-  const enabled = enabledMembers(input.members);
-  if (enabled.length === 0) {
+  const speakable = speakableMembers(input.members);
+  if (speakable.length === 0) {
     return null;
   }
 
   if (input.pickedAgentId !== undefined && input.pickedAgentId !== null) {
-    const picked = enabled.find((m) => m.id === input.pickedAgentId);
+    const picked = speakable.find((m) => m.id === input.pickedAgentId);
     if (picked !== undefined) {
       return {
         agentId: picked.id,
@@ -151,7 +193,7 @@ export function deriveNextSpeaker(input: DeriveNextSpeakerInput): NextSpeaker | 
   }
 
   if (input.messages.length === 0) {
-    const opener = enabled[0]!;
+    const opener = speakable[0]!;
     return {
       agentId: opener.id,
       agentName: opener.displayName,
@@ -169,7 +211,7 @@ export function deriveNextSpeaker(input: DeriveNextSpeakerInput): NextSpeaker | 
     }
   }
 
-  const candidates = enabled.filter((m) => m.id !== lastSpeakerId);
+  const candidates = speakable.filter((m) => m.id !== lastSpeakerId);
   if (candidates.length === 0) {
     return null;
   }
@@ -183,7 +225,7 @@ export function deriveNextSpeaker(input: DeriveNextSpeakerInput): NextSpeaker | 
       agentId: unanswered.targetAgentId,
       agentName: unanswered.targetName,
       reasonCode: 'unanswered_mention',
-      reasonText: `${unanswered.byLabel}点名了${unanswered.targetName}，${unanswered.targetName}此后还没有发言`,
+      reasonText: formatMentionSentence(unanswered.byLabel, unanswered.targetName),
     };
   }
 
@@ -192,7 +234,149 @@ export function deriveNextSpeaker(input: DeriveNextSpeakerInput): NextSpeaker | 
     agentId: next.id,
     agentName: next.displayName,
     reasonCode: 'rotation',
-    reasonText: `房间里没有未回应的点名，轮到${next.displayName}补充`,
+    reasonText: `房间里没有未回应的点名，${joinSpaced(joinSpaced('轮到', next.displayName), '补充')}`,
+  };
+}
+
+/** 统一格式化群聊点名 token（含空格时使用引号，避免截断或歧义）。 */
+export function formatRoomMentionToken(displayName: string): string {
+  const trimmed = displayName.trim();
+  return /\s/.test(trimmed) ? `@"${trimmed}"` : `@${trimmed}`;
+}
+
+/** 从草稿文本中派生当前被点名的首位可用成员 ID（与 daemon 同算法，支持带/不带引号）。 */
+export function derivePickedAgentFromDraft(
+  draft: string,
+  members: readonly RoomMemberLike[],
+): string | null {
+  if (draft.trim().length === 0) {
+    return null;
+  }
+  const speakable = speakableMembers(members);
+  if (speakable.length === 0) {
+    return null;
+  }
+  const mentionables = speakable.map((m) => ({
+    rosterAgentId: m.id,
+    displayName: m.displayName,
+    enabled: true,
+  }));
+  const matched = parseAgentMentions(draft, mentionables);
+  return matched[0] ?? null;
+}
+
+/**
+ * 仅替换或移除点名栏自动插入的 token，保留用户已输入的前后草稿内容。
+ * - `nextToken === null`：取消点名时仅移除先前自动插入的 token（及紧邻的多余空白）。
+ * - `nextToken !== null`：切换点名成员时仅将先前自动插入的 token 替换为新 token。
+ * - 若用户已手动删改 `prevToken`，不误删用户输入。
+ */
+export function replaceOrRemoveAutoMentionToken(
+  draft: string,
+  prevToken: string | null,
+  nextToken: string | null,
+): { readonly nextDraft: string; readonly replaced: boolean } {
+  const prevTrimmed = prevToken?.trim() ?? '';
+  const nextTrimmed = nextToken?.trim() ?? '';
+  if (prevTrimmed.length === 0) {
+    return { nextDraft: draft, replaced: false };
+  }
+  const idx = draft.indexOf(prevTrimmed);
+  if (idx === -1) {
+    return { nextDraft: draft, replaced: false };
+  }
+  const before = draft.slice(0, idx);
+  const after = draft.slice(idx + prevTrimmed.length);
+
+  if (nextTrimmed.length > 0) {
+    const needTrailSpace = after.length > 0 && !/^\s/.test(after) ? ' ' : '';
+    const needLeadSpace = before.length > 0 && !/\s$/.test(before) ? ' ' : '';
+    return {
+      nextDraft: `${before}${needLeadSpace}${nextTrimmed}${needTrailSpace}${after}`,
+      replaced: true,
+    };
+  }
+
+  let cleanBefore = before;
+  let cleanAfter = after;
+  if (cleanAfter.startsWith(' ')) {
+    cleanAfter = cleanAfter.slice(1);
+  } else if (cleanBefore.endsWith(' ')) {
+    cleanBefore = cleanBefore.slice(0, -1);
+  }
+  if (cleanBefore.length > 0 && cleanAfter.length > 0 && !/\s$/.test(cleanBefore) && !/^\s/.test(cleanAfter)) {
+    cleanBefore = `${cleanBefore} `;
+  }
+  return {
+    nextDraft: `${cleanBefore}${cleanAfter}`,
+    replaced: true,
+  };
+}
+
+/** 将频道成员 + 花名册 + 引擎探测结果映射为带可用性状态的 RoomMemberLike 列表。 */
+export function toRoomMembers(
+  members: readonly ChannelMember[],
+  rosterAgents: readonly RosterAgent[],
+  driversModels: DriversModelsResponse | null,
+): RoomMemberLike[] {
+  const rosterMap = new Map(rosterAgents.map((a) => [a.id, a]));
+  return members.map((member) => {
+    const agent = rosterMap.get(member.rosterAgentId);
+    if (agent === undefined) {
+      return {
+        id: member.rosterAgentId,
+        displayName: member.rosterAgentId,
+        enabled: false,
+        available: false,
+        unavailableLabel: '角色已移除',
+      };
+    }
+    const availability = getAgentAvailability(agent, driversModels);
+    return {
+      id: member.rosterAgentId,
+      displayName: agent.displayName,
+      enabled: agent.enabled,
+      available: availability.available,
+      ...(!availability.available ? { unavailableLabel: availability.label } : {}),
+    };
+  });
+}
+
+function isPreferredRoomLead(agent: RosterAgent): number {
+  if (!agent.canDelegate) {
+    return 0;
+  }
+  if (agent.isBuiltinPreset || /main\s*planner|主规划/i.test(agent.displayName)) {
+    return 2;
+  }
+  return 1;
+}
+
+/**
+ * 统一挑选新建圆桌的默认成员：
+ * 1) 过滤掉停用或当前引擎不可用的角色；
+ * 2) 稳定地将 Main Planner / `canDelegate` 角色置为首位开场成员（Lead）；
+ * 3) 同时返回因引擎不可用被过滤的已启用角色，便于诚实提示。
+ */
+export function pickDefaultRoomMembers(
+  rosterAgents: readonly RosterAgent[],
+  driversModels: DriversModelsResponse | null,
+  limit = 3,
+): DefaultRoomMembersSelection {
+  const enabled = rosterAgents.filter((a) => a.enabled);
+  const available: RosterAgent[] = [];
+  const unavailableEnabled: RosterAgent[] = [];
+  for (const agent of enabled) {
+    if (getAgentAvailability(agent, driversModels).available) {
+      available.push(agent);
+    } else {
+      unavailableEnabled.push(agent);
+    }
+  }
+  const ordered = [...available].sort((a, b) => isPreferredRoomLead(b) - isPreferredRoomLead(a));
+  return {
+    members: ordered.slice(0, Math.max(0, limit)),
+    unavailableEnabled,
   };
 }
 

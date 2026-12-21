@@ -101,6 +101,14 @@ export const INBOX_PROMISES: readonly InboxPromise[] = INBOX_KINDS.map((kind) =>
   text: INBOX_KIND_SPECS[kind].promise,
 }));
 
+export const INBOX_BLOCKING_PROMISES: readonly InboxPromise[] = INBOX_PROMISES.filter(
+  (p) => INBOX_KIND_SPECS[p.kind].blocking,
+);
+
+export const INBOX_LATER_PROMISES: readonly InboxPromise[] = INBOX_PROMISES.filter(
+  (p) => !INBOX_KIND_SPECS[p.kind].blocking,
+);
+
 export function inboxKindSpec(kind: InboxKind): InboxKindSpec {
   return INBOX_KIND_SPECS[kind];
 }

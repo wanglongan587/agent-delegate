@@ -20,18 +20,6 @@
   box-shadow: inset 0 0 0 1.5px var(--text-muted);
 }
 
-@keyframes presence-pulse {
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.45;
-    transform: scale(0.86);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .mark.mark--run {
     animation: none;
@@ -74,11 +62,27 @@
   text-align: center;
 }
 
-/* ── 全局待办抽屉与返回摘要（2B-3 替代独立整页收件箱） ────────────────── */
+/* ── 全局待办抽屉与返回摘要（与主舞台收件箱共用数据源与动作） ────────────────── */
+.drawer-slide:has(#todo-drawer-content) {
+  width: min(var(--drawer-width, 560px), 100vw);
+}
+@media (min-width: 768px) and (max-width: 1279px) {
+  .drawer-slide:has(#todo-drawer-content) {
+    width: min(560px, 78vw);
+  }
+}
+@media (max-width: 767px) {
+  .drawer-slide:has(#todo-drawer-content) {
+    width: 100vw;
+    border-left: none;
+  }
+}
 .todo-drawer {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
+  max-width: 100%;
 }
 .todo-drawer-toolbar {
   display: flex;
@@ -179,6 +183,7 @@
   flex-direction: column;
   gap: 8px;
   padding: 16px;
+  min-width: 0;
   border: 1px solid var(--border-hairline);
   border-radius: var(--r-sm);
   background: var(--bg-surface);
@@ -241,11 +246,38 @@
   line-height: var(--lh-body);
 }
 .why {
-  padding: 8px 12px;
-  border: 1px solid color-mix(in oklab, var(--sig-attend) 30%, var(--border-hairline));
+  padding: 10px 12px;
+  border: 1px solid var(--border-hairline);
   border-radius: var(--r-xs);
+  background: var(--bg-sidebar);
+  color: var(--text-secondary);
+  font-size: var(--fs-ui);
+}
+.why[data-outside='true'] {
+  border: none;
   background: var(--sig-attend-soft);
   color: var(--text-primary);
+}
+.cmd {
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  background: var(--bg-sidebar);
+  color: var(--text-primary);
+  font-size: var(--fs-code);
+  overflow-x: auto;
+  white-space: pre;
+  max-width: 100%;
+}
+.inbox-coverage-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--r-xs);
+  background: var(--bg-sidebar);
+  color: var(--text-secondary);
   font-size: var(--fs-code);
 }
 .plan-mini {
@@ -306,12 +338,15 @@
   font-size: var(--fs-code);
 }
 .inbox-steer {
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
+  max-width: 100%;
 }
 .inbox-steer .input {
-  min-width: 240px;
+  flex: 1 1 180px;
+  min-width: 0;
 }
 
 /* ── 「正在跑」单行条（不是卡片网格） ─────────────────────────────────── */
@@ -421,7 +456,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 100vh;
+  min-height: 100dvh;
   padding: 24px;
   background: var(--bg-canvas);
 }
@@ -432,11 +467,12 @@
 .firstrun-card {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 24px;
+  gap: 20px;
+  padding: 32px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--r-md);
-  background: var(--bg-canvas);
+  border-radius: var(--r-4xl);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-raised);
 }
 .firstrun-card h1 {
   margin: 0;
@@ -480,18 +516,28 @@
 .firstrun-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
+}
+.firstrun-actions [data-act='firstrun-skip'] {
+  margin-left: auto;
 }
 .firstrun-paste {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .firstrun-paste .input {
-  flex: 1 1 auto;
+  flex: 1 1 220px;
   min-width: 0;
 }
 .firstrun-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
   padding: 8px 12px;
   border: 1px solid var(--border-hairline);
   border-radius: var(--r-xs);
@@ -505,6 +551,12 @@
   padding-top: 16px;
   border-top: 1px solid var(--border-hairline);
 }
+.firstrun-found-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
 .firstrun-found h2 {
   margin: 0;
   font-size: var(--fs-body);
@@ -513,11 +565,16 @@
 .firstrun-found-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   margin: 0;
-  padding-left: 20px;
+  padding: 12px 16px 12px 28px;
+  border-radius: var(--r-sm);
+  background: var(--bg-sidebar);
   color: var(--text-secondary);
   font-size: var(--fs-ui);
+}
+.firstrun-found-list > li {
+  display: list-item;
 }
 .firstrun-intents {
   display: grid;

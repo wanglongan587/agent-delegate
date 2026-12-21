@@ -692,6 +692,15 @@ describe('Presence v6 restore · theme, roundtable handover and session remount'
         addedAt: '2026-12-17T00:00:00.000Z',
       },
     ];
+    const userRoomMessage: Message = {
+      id: 9,
+      channelId: 'ch_room',
+      senderType: 'user',
+      senderAgentId: null,
+      content: '请讨论行尾归一化方案。',
+      metadata: {},
+      createdAt: '2026-12-17T00:04:00.000Z',
+    };
     const proMessage: Message = {
       id: 10,
       channelId: 'ch_room',
@@ -770,7 +779,7 @@ describe('Presence v6 restore · theme, roundtable handover and session remount'
         return makeJsonResponse(200, { channel: roomCh, members, sessions: [] });
       }
       if (url.includes('/api/channels/ch_room/messages')) {
-        return makeJsonResponse(200, { messages: [proMessage, conMessage] });
+        return makeJsonResponse(200, { messages: [userRoomMessage, proMessage, conMessage] });
       }
       if (method === 'POST' && url.endsWith('/api/channels/ch_room/requirement-cards')) {
         roomCards = [createdCard];
@@ -823,7 +832,7 @@ describe('Presence v6 restore · theme, roundtable handover and session remount'
     useChatStore.setState({
       channelsByWorkspace: { ws_v6: [threadCh, roomCh] },
       selectedChannelId: 'ch_room',
-      messagesByChannel: { ch_room: [proMessage, conMessage], ch_handoff: [] },
+      messagesByChannel: { ch_room: [userRoomMessage, proMessage, conMessage], ch_handoff: [] },
       channelMembers: { ch_room: members },
       draftByChannelId: {},
     });
@@ -861,7 +870,7 @@ describe('Presence v6 restore · theme, roundtable handover and session remount'
 
       await dom.click(dom.container.querySelector('#room-req-handoff')!);
       await act(async () => {
-        await flushMicrotasks(22);
+        await flushMicrotasks(26);
       });
       const handoffCall = recorded.find(
         (c) =>
@@ -878,12 +887,8 @@ describe('Presence v6 restore · theme, roundtable handover and session remount'
       assert.equal(cardsAfterHandoff['ch_room']?.[0]?.status, 'handed_off');
       assert.equal(cardsAfterHandoff['ch_room']?.[0]?.targetPlannerChannelId, 'ch_handoff');
       assert.equal(cardsAfterHandoff['ch_room']?.[0]?.sourceGroupRoomId, 'ch_room');
-      assert.ok(dom.container.querySelector('#room-req-open-target'), '已转交卡应提供打开新频道入口');
 
-      await dom.click(dom.container.querySelector('#room-req-open-target')!);
-      await act(async () => {
-        await flushMicrotasks(26);
-      });
+      // Auto-navigates to the newly handed-off planner channel & updates channelsByWorkspace
       assert.equal(useChatStore.getState().selectedChannelId, 'ch_handoff');
       const channels = useChatStore.getState().channelsByWorkspace['ws_v6'] ?? [];
       const createdChannel = channels.find((c) => c.id === 'ch_handoff');
@@ -898,7 +903,7 @@ describe('Presence v6 restore · theme, roundtable handover and session remount'
       assert.ok(handoffCardEl, '新规划频道应渲染交接单需求卡');
       assert.match(handoffCardEl.textContent ?? '', /需求卡（来自圆桌「行尾归一化收敛」）/);
 
-      // Return to the original room: the handed-off card is still shown there.
+      // Return to the original room: the handed-off card and manual open button are still shown there.
       await dom.click(dom.container.querySelector('#handoff-back-to-room')!);
       await act(async () => {
         await flushMicrotasks(26);
@@ -907,6 +912,21 @@ describe('Presence v6 restore · theme, roundtable handover and session remount'
       const returnedCard = dom.container.querySelector('#room-req-card');
       assert.ok(returnedCard, '返回圆桌后需求卡仍应显示');
       assert.match(returnedCard.textContent ?? '', /已转交/);
+      const openTargetBtn = dom.container.querySelector('#room-req-open-target');
+      assert.ok(openTargetBtn, '已转交卡应保留打开新频道入口（供守卫拦截或返回后再次打开）');
+
+      // Manual open button navigates back to ch_handoff, and #handoff-back-to-room returns cleanly
+      await dom.click(openTargetBtn);
+      await act(async () => {
+        await flushMicrotasks(26);
+      });
+      assert.equal(useChatStore.getState().selectedChannelId, 'ch_handoff');
+      assert.ok(dom.container.querySelector('#handoff-req-card'));
+      await dom.click(dom.container.querySelector('#handoff-back-to-room')!);
+      await act(async () => {
+        await flushMicrotasks(26);
+      });
+      assert.equal(useChatStore.getState().selectedChannelId, 'ch_room');
       assert.equal(useRoomCardsStore.getState().cardsByChannelId['ch_room']?.[0]?.id, 'card_room_1');
     } finally {
       await dom.cleanup();

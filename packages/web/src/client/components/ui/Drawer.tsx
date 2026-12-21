@@ -26,7 +26,7 @@ export function Drawer({
   const drawerRef = useRef<HTMLElement | null>(null);
   const pressedOnBackdropRef = useRef<boolean | null>(null);
 
-  useDialogAccessibility(open, drawerRef, onClose);
+  const { isTopmost } = useDialogAccessibility(open, drawerRef, onClose);
 
   if (!open) {
     return null;
@@ -39,12 +39,16 @@ export function Drawer({
     <div
       className="drawer-backdrop"
       onMouseDown={(event) => {
+        if (!isTopmost()) {
+          pressedOnBackdropRef.current = false;
+          return;
+        }
         pressedOnBackdropRef.current = event.target === event.currentTarget;
       }}
       onClick={(event) => {
         const startedOnBackdrop = pressedOnBackdropRef.current !== false;
         pressedOnBackdropRef.current = null;
-        if (startedOnBackdrop && event.target === event.currentTarget) {
+        if (isTopmost() && startedOnBackdrop && event.target === event.currentTarget) {
           onClose();
         }
       }}
@@ -66,7 +70,13 @@ export function Drawer({
             </h2>
             {subtitle ? <span className="modal-subtitle">{subtitle}</span> : null}
           </div>
-          <Button variant="ghost" size="sm" aria-label="关闭抽屉" onClick={onClose}>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label="关闭抽屉"
+            data-dialog-close="true"
+            onClick={onClose}
+          >
             <X size={16} strokeWidth={1.6} />
           </Button>
         </div>

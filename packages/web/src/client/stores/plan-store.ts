@@ -58,10 +58,45 @@ import type { ApprovePlanOutcome, PlanStoreSnapshot } from './types.js';
 
 export type SubtaskActionKind = 'pause' | 'continue';
 
+export interface PlanDeliveryReceipt {
+  readonly planId: string;
+  readonly kind: 'merged' | 'dropped' | 'cancelled_pre_approval';
+  readonly targetBranch: string | null;
+  readonly integrationBranch: string | null;
+  readonly rawTotals: { readonly add: number; readonly del: number } | null;
+  readonly plannedTotals: {
+    readonly add: number;
+    readonly del: number;
+    readonly accepted: number;
+    readonly rejected: number;
+  } | null;
+  readonly mergedCommit: string | null;
+  readonly skippedHunkCount: number;
+  readonly retainedIntegrationWorktreePath: string | null;
+  readonly cleanedWorktreePaths: readonly string[] | null;
+  readonly subtaskCount: number | null;
+  readonly worktreeCleanedAt: string | null;
+}
+
+export interface PlanExecutionReceiptHint {
+  readonly targetBranch?: string | null;
+  readonly integrationBranch?: string | null;
+  readonly rawTotals?: { readonly add: number; readonly del: number } | null;
+  readonly plannedTotals?: {
+    readonly add: number;
+    readonly del: number;
+    readonly accepted: number;
+    readonly rejected: number;
+  } | null;
+  readonly subtaskCount?: number | null;
+}
+
 export interface PlanStoreExtendedSnapshot extends PlanStoreSnapshot {
   readonly planDiffStatsByKey: Readonly<Record<string, PlanDiffResponse>>;
   readonly pendingSubtaskActionById: Readonly<Record<string, SubtaskActionKind>>;
   readonly subtaskActionErrorById: Readonly<Record<string, string | null>>;
+  readonly worktreeCleanedByPlanId: Readonly<Record<string, string>>;
+  readonly deliveryReceiptsByPlanId: Readonly<Record<string, PlanDeliveryReceipt>>;
 }
 
 export interface PlanStoreActions {
@@ -73,9 +108,17 @@ export interface PlanStoreActions {
   clearDirtyTreeConflict(): void;
   pausePlan(planId: string, body?: PausePlanRequestInput): Promise<void>;
   resumePlan(planId: string, body?: ResumePlanRequest): Promise<void>;
-  cancelPlan(planId: string, body?: CancelPlanRequestInput): Promise<CancelPlanResponse>;
+  cancelPlan(
+    planId: string,
+    body?: CancelPlanRequestInput,
+    receiptHint?: PlanExecutionReceiptHint,
+  ): Promise<CancelPlanResponse>;
   loadPlanDiff(planId: string, query?: GetPlanDiffQueryInput): Promise<PlanDiffResponse | null>;
-  mergePlan(planId: string, body?: MergePlanRequestInput): Promise<MergePlanResponse>;
+  mergePlan(
+    planId: string,
+    body?: MergePlanRequestInput,
+    receiptHint?: PlanExecutionReceiptHint,
+  ): Promise<MergePlanResponse>;
   createPlanPr(planId: string, body?: CreatePlanPrRequestInput): Promise<CreatePlanPrResponse>;
   pauseSubtask(subtaskId: string, body?: PauseSubtaskRequest): Promise<void>;
   continueSubtask(subtaskId: string, body?: ContinueSubtaskRequest): Promise<void>;
@@ -173,8 +216,10 @@ function makePlanDiffKey(planId: string, subtaskId?: string): string {
 function isWorktreeCleanedState(
   plan: ExecutionPlan | null | undefined,
   detail: PlanDetailResponse | undefined,
+  worktreeCleanedByPlanId?: Readonly<Record<string, string>>,
 ): boolean {
   return (
+    (plan !== null && plan !== undefined && worktreeCleanedByPlanId?.[plan.id] !== undefined) ||
     detail?.integrationWorktree?.status === 'cleaned' ||
     (plan !== null &&
       plan !== undefined &&
@@ -184,13 +229,49 @@ function isWorktreeCleanedState(
   );
 }
 
+function stabilizeCleanedPlan(
+  plan: ExecutionPlan,
+  cleanedByPlanId: Readonly<Record<string, string>>,
+  prevPlan?: ExecutionPlan | null,
+): ExecutionPlan {
+  const preservedBranch = plan.integrationBranch ?? prevPlan?.integrationBranch ?? null;
+  if (cleanedByPlanId[plan.id] !== undefined) {
+    return {
+      ...plan,
+      integrationWorktreePath: null,
+      integrationBranch: preservedBranch,
+    };
+  }
+  return preservedBranch !== plan.integrationBranch
+    ? { ...plan, integrationBranch: preservedBranch }
+    : plan;
+}
+
 function markPlanWorktreeCleaned(
-  state: PlanStoreSnapshot,
+  state: Pick<
+    PlanStoreExtendedSnapshot,
+    'plansByWorkspace' | 'planDetailsById' | 'worktreeCleanedByPlanId' | 'deliveryReceiptsByPlanId'
+  >,
   planId: string,
   cleanedAt?: string,
-): Partial<PlanStoreSnapshot> {
+): Partial<PlanStoreExtendedSnapshot> {
   const ts = cleanedAt ?? new Date().toISOString();
   const prevDetail = state.planDetailsById[planId];
+  const existingPlan = findPlanById(state.plansByWorkspace, state.planDetailsById, planId);
+  const prevReceipt = state.deliveryReceiptsByPlanId[planId];
+  const preservedIntegrationBranch =
+    prevDetail?.plan.integrationBranch ??
+    existingPlan?.integrationBranch ??
+    prevReceipt?.integrationBranch ??
+    prevDetail?.integrationWorktree?.branchName ??
+    null;
+  const preservedTargetBranch =
+    prevDetail?.plan.targetBranch ??
+    existingPlan?.targetBranch ??
+    prevReceipt?.targetBranch ??
+    prevDetail?.integrationWorktree?.targetBranch ??
+    null;
+
   const nextPlanDetailsById =
     prevDetail !== undefined
       ? {
@@ -200,7 +281,7 @@ function markPlanWorktreeCleaned(
             plan: {
               ...prevDetail.plan,
               integrationWorktreePath: null,
-              integrationBranch: null,
+              integrationBranch: preservedIntegrationBranch,
             },
             integrationWorktree:
               prevDetail.integrationWorktree !== null
@@ -226,16 +307,62 @@ function markPlanWorktreeCleaned(
         ...nextPlansByWorkspace,
         [wsId]: plans.map((p) =>
           p.id === planId
-            ? { ...p, integrationWorktreePath: null, integrationBranch: null }
+            ? {
+                ...p,
+                integrationWorktreePath: null,
+                integrationBranch: p.integrationBranch ?? preservedIntegrationBranch,
+              }
             : p,
         ),
       };
     }
   }
 
+  const nextReceipt: PlanDeliveryReceipt | undefined =
+    prevReceipt !== undefined
+      ? {
+          ...prevReceipt,
+          targetBranch: prevReceipt.targetBranch ?? preservedTargetBranch,
+          integrationBranch: prevReceipt.integrationBranch ?? preservedIntegrationBranch,
+          worktreeCleanedAt: prevReceipt.worktreeCleanedAt ?? ts,
+        }
+      : existingPlan?.status === 'merged' || existingPlan?.status === 'cancelled'
+        ? {
+            planId,
+            kind:
+              existingPlan.status === 'merged'
+                ? 'merged'
+                : existingPlan.approvedAt === null && preservedIntegrationBranch === null
+                  ? 'cancelled_pre_approval'
+                  : 'dropped',
+            targetBranch: preservedTargetBranch,
+            integrationBranch: preservedIntegrationBranch,
+            rawTotals: null,
+            plannedTotals: null,
+            mergedCommit: null,
+            skippedHunkCount: 0,
+            retainedIntegrationWorktreePath: null,
+            cleanedWorktreePaths: null,
+            subtaskCount: prevDetail?.subtasks.length ?? null,
+            worktreeCleanedAt: ts,
+          }
+        : undefined;
+
   return {
     plansByWorkspace: nextPlansByWorkspace,
     planDetailsById: nextPlanDetailsById,
+    worktreeCleanedByPlanId: {
+      ...state.worktreeCleanedByPlanId,
+      [planId]: state.worktreeCleanedByPlanId[planId] ?? ts,
+    },
+    ...(nextReceipt !== undefined
+      ? {
+          deliveryReceiptsByPlanId: {
+            ...state.deliveryReceiptsByPlanId,
+            [planId]: nextReceipt,
+          },
+        }
+      : {}),
   };
 }
 
@@ -253,6 +380,8 @@ function toInitialPlanSnapshot(): PlanStoreExtendedSnapshot {
     mergeConflictsByPlanId: {},
     pendingSubtaskActionById: {},
     subtaskActionErrorById: {},
+    worktreeCleanedByPlanId: {},
+    deliveryReceiptsByPlanId: {},
     loadingPlans: false,
     loadingPlanDetail: false,
     mutatingPlan: false,
@@ -271,7 +400,13 @@ export function createPlanStore(deps: PlanStoreDeps) {
         set((state) => ({
           plansByWorkspace: {
             ...state.plansByWorkspace,
-            [workspaceId]: res.plans,
+            [workspaceId]: res.plans.map((p) =>
+              stabilizeCleanedPlan(
+                p,
+                state.worktreeCleanedByPlanId,
+                state.plansByWorkspace[workspaceId]?.find((prev) => prev.id === p.id),
+              ),
+            ),
           },
           loadingPlans: false,
         }));
@@ -287,19 +422,48 @@ export function createPlanStore(deps: PlanStoreDeps) {
 
     async loadPlanDetail(planId) {
       const detail = await deps.getApiClient().getPlan(planId);
-      set((state) => ({
-        plansByWorkspace: {
-          ...state.plansByWorkspace,
-          [detail.plan.workspaceId]: upsertPlan(
-            state.plansByWorkspace[detail.plan.workspaceId] ?? [],
-            detail.plan,
-          ),
-        },
-        planDetailsById: {
-          ...state.planDetailsById,
-          [planId]: detail,
-        },
-      }));
+      set((state) => {
+        const cleanedAt = state.worktreeCleanedByPlanId[planId];
+        const prevDetail = state.planDetailsById[planId];
+        const stabilizedPlan = stabilizeCleanedPlan(
+          detail.plan,
+          state.worktreeCleanedByPlanId,
+          prevDetail?.plan,
+        );
+        const stabilizedDetail: PlanDetailResponse =
+          cleanedAt !== undefined
+            ? {
+                ...detail,
+                plan: stabilizedPlan,
+                integrationWorktree:
+                  detail.integrationWorktree !== null
+                    ? {
+                        ...detail.integrationWorktree,
+                        status: 'cleaned' as const,
+                        cleanedAt: detail.integrationWorktree.cleanedAt ?? cleanedAt,
+                      }
+                    : null,
+                subtaskWorktrees: detail.subtaskWorktrees.map((wt) => ({
+                  ...wt,
+                  status: 'cleaned' as const,
+                  cleanedAt: wt.cleanedAt ?? cleanedAt,
+                })),
+              }
+            : { ...detail, plan: stabilizedPlan };
+        return {
+          plansByWorkspace: {
+            ...state.plansByWorkspace,
+            [stabilizedPlan.workspaceId]: upsertPlan(
+              state.plansByWorkspace[stabilizedPlan.workspaceId] ?? [],
+              stabilizedPlan,
+            ),
+          },
+          planDetailsById: {
+            ...state.planDetailsById,
+            [planId]: stabilizedDetail,
+          },
+        };
+      });
       return detail;
     },
 
@@ -311,20 +475,41 @@ export function createPlanStore(deps: PlanStoreDeps) {
       set({ loadingPlanDetail: true, error: null });
       try {
         const detail = await deps.getApiClient().getPlan(planId);
-        set((state) => ({
-          plansByWorkspace: {
-            ...state.plansByWorkspace,
-            [detail.plan.workspaceId]: upsertPlan(
-              state.plansByWorkspace[detail.plan.workspaceId] ?? [],
-              detail.plan,
-            ),
-          },
-          planDetailsById: {
-            ...state.planDetailsById,
-            [planId]: detail,
-          },
-          loadingPlanDetail: false,
-        }));
+        set((state) => {
+          const prevPlan = findPlanById(state.plansByWorkspace, state.planDetailsById, planId);
+          const stabilizedPlan = stabilizeCleanedPlan(
+            detail.plan,
+            state.worktreeCleanedByPlanId,
+            prevPlan,
+          );
+          const stabilizedDetail =
+            state.worktreeCleanedByPlanId[planId] !== undefined && detail.integrationWorktree !== null
+              ? {
+                  ...detail,
+                  plan: stabilizedPlan,
+                  integrationWorktree: {
+                    ...detail.integrationWorktree,
+                    status: 'cleaned' as const,
+                    cleanedAt:
+                      detail.integrationWorktree.cleanedAt ?? state.worktreeCleanedByPlanId[planId]!,
+                  },
+                }
+              : { ...detail, plan: stabilizedPlan };
+          return {
+            plansByWorkspace: {
+              ...state.plansByWorkspace,
+              [stabilizedPlan.workspaceId]: upsertPlan(
+                state.plansByWorkspace[stabilizedPlan.workspaceId] ?? [],
+                stabilizedPlan,
+              ),
+            },
+            planDetailsById: {
+              ...state.planDetailsById,
+              [planId]: stabilizedDetail,
+            },
+            loadingPlanDetail: false,
+          };
+        });
         return detail;
       } catch (err) {
         set({
@@ -458,28 +643,108 @@ export function createPlanStore(deps: PlanStoreDeps) {
       }
     },
 
-    async cancelPlan(planId, body) {
+    async cancelPlan(planId, body, receiptHint) {
       set({ mutatingPlan: true, error: null });
+      const snapState = get();
+      const snapDetail = snapState.planDetailsById[planId];
+      const snapPlan = findPlanById(snapState.plansByWorkspace, snapState.planDetailsById, planId);
+      const snapIntegrationBranch =
+        receiptHint?.integrationBranch ??
+        snapPlan?.integrationBranch ??
+        snapDetail?.integrationWorktree?.branchName ??
+        null;
+      const snapTargetBranch =
+        receiptHint?.targetBranch ??
+        snapPlan?.targetBranch ??
+        snapDetail?.integrationWorktree?.targetBranch ??
+        null;
+      const hadLiveWorktreeBeforeCancel =
+        (snapPlan?.approvedAt ?? null) !== null ||
+        (snapPlan?.integrationWorktreePath ?? null) !== null ||
+        snapIntegrationBranch !== null ||
+        (snapDetail?.integrationWorktree ?? null) !== null;
       try {
         const res = await deps.getApiClient().cancelPlan(planId, body);
+        const ts = new Date().toISOString();
+        const cleanedPaths = Array.isArray(res.cleanedWorktreePaths) ? res.cleanedWorktreePaths : [];
+        const resSubtasks = Array.isArray(res.subtasks) ? res.subtasks : undefined;
+        const cleanedSet = new Set(cleanedPaths);
+        const cleanedAny = cleanedPaths.length > 0;
+        const wasPreApproval = !hadLiveWorktreeBeforeCancel && !cleanedAny;
         set((state) => {
           const prev = state.planDetailsById[planId];
+          const nextPlan: ExecutionPlan = {
+            ...res.plan,
+            integrationBranch: res.plan.integrationBranch ?? snapIntegrationBranch,
+            integrationWorktreePath: cleanedAny ? null : res.plan.integrationWorktreePath,
+          };
+          const integrationCleaned =
+            cleanedAny &&
+            (prev?.integrationWorktree?.worktreePath === undefined ||
+              cleanedSet.has(prev.integrationWorktree.worktreePath) ||
+              res.plan.integrationWorktreePath === null);
+          const nextReceipt: PlanDeliveryReceipt = {
+            planId,
+            kind: wasPreApproval ? 'cancelled_pre_approval' : 'dropped',
+            targetBranch: nextPlan.targetBranch ?? snapTargetBranch,
+            integrationBranch: nextPlan.integrationBranch,
+            rawTotals: receiptHint?.rawTotals ?? null,
+            plannedTotals: receiptHint?.plannedTotals ?? null,
+            mergedCommit: null,
+            skippedHunkCount: 0,
+            retainedIntegrationWorktreePath: null,
+            cleanedWorktreePaths: [...cleanedPaths],
+            subtaskCount:
+              receiptHint?.subtaskCount ?? prev?.subtasks.length ?? resSubtasks?.length ?? null,
+            worktreeCleanedAt: cleanedAny ? ts : null,
+          };
           return {
             plansByWorkspace: {
               ...state.plansByWorkspace,
-              [res.plan.workspaceId]: upsertPlan(
-                state.plansByWorkspace[res.plan.workspaceId] ?? [],
-                res.plan,
+              [nextPlan.workspaceId]: upsertPlan(
+                state.plansByWorkspace[nextPlan.workspaceId] ?? [],
+                nextPlan,
               ),
             },
             ...(prev !== undefined
               ? {
                   planDetailsById: {
                     ...state.planDetailsById,
-                    [planId]: { ...prev, plan: res.plan, subtasks: res.subtasks },
+                    [planId]: {
+                      ...prev,
+                      plan: nextPlan,
+                      subtasks: resSubtasks ?? prev.subtasks,
+                      integrationWorktree:
+                        prev.integrationWorktree !== null && integrationCleaned
+                          ? {
+                              ...prev.integrationWorktree,
+                              status: 'cleaned' as const,
+                              cleanedAt: prev.integrationWorktree.cleanedAt ?? ts,
+                            }
+                          : prev.integrationWorktree,
+                      subtaskWorktrees: cleanedAny
+                        ? prev.subtaskWorktrees.map((wt) =>
+                            cleanedSet.has(wt.worktreePath)
+                              ? { ...wt, status: 'cleaned' as const, cleanedAt: wt.cleanedAt ?? ts }
+                              : wt,
+                          )
+                        : prev.subtaskWorktrees,
+                    },
                   },
                 }
               : {}),
+            ...(integrationCleaned
+              ? {
+                  worktreeCleanedByPlanId: {
+                    ...state.worktreeCleanedByPlanId,
+                    [planId]: state.worktreeCleanedByPlanId[planId] ?? ts,
+                  },
+                }
+              : {}),
+            deliveryReceiptsByPlanId: {
+              ...state.deliveryReceiptsByPlanId,
+              [planId]: nextReceipt,
+            },
             mutatingPlan: false,
           };
         });
@@ -497,7 +762,7 @@ export function createPlanStore(deps: PlanStoreDeps) {
       if (
         plan?.status === 'merged' ||
         plan?.status === 'cancelled' ||
-        isWorktreeCleanedState(plan, detail)
+        isWorktreeCleanedState(plan, detail, state.worktreeCleanedByPlanId)
       ) {
         return null;
       }
@@ -542,28 +807,95 @@ export function createPlanStore(deps: PlanStoreDeps) {
       });
     },
 
-    async mergePlan(planId, body) {
+    async mergePlan(planId, body, receiptHint) {
       set({ mutatingPlan: true, error: null });
+      const snapState = get();
+      const snapDetail = snapState.planDetailsById[planId];
+      const snapPlan = findPlanById(snapState.plansByWorkspace, snapState.planDetailsById, planId);
+      const snapIntegrationBranch =
+        receiptHint?.integrationBranch ??
+        snapPlan?.integrationBranch ??
+        snapDetail?.integrationWorktree?.branchName ??
+        null;
       try {
         const res = await deps.getApiClient().mergePlan(planId, body);
+        const ts = new Date().toISOString();
+        const cleanedPaths = Array.isArray(res.cleanedWorktreePaths) ? res.cleanedWorktreePaths : [];
+        const cleanedSet = new Set(cleanedPaths);
+        const retainedPath = res.retainedIntegrationWorktreePath ?? null;
+        const integrationCleaned =
+          retainedPath === null &&
+          (cleanedPaths.length > 0 || res.plan.integrationWorktreePath === null);
         set((state) => {
           const prev = state.planDetailsById[planId];
+          const nextPlan: ExecutionPlan = {
+            ...res.plan,
+            integrationBranch: res.plan.integrationBranch ?? snapIntegrationBranch,
+          };
+          const nextReceipt: PlanDeliveryReceipt = {
+            planId,
+            kind: 'merged',
+            targetBranch: res.targetBranch,
+            integrationBranch: nextPlan.integrationBranch,
+            rawTotals: receiptHint?.rawTotals ?? null,
+            plannedTotals: receiptHint?.plannedTotals ?? null,
+            mergedCommit: res.mergedCommit,
+            skippedHunkCount: res.skippedHunkCount ?? 0,
+            retainedIntegrationWorktreePath: retainedPath,
+            cleanedWorktreePaths: [...cleanedPaths],
+            subtaskCount: receiptHint?.subtaskCount ?? prev?.subtasks.length ?? null,
+            worktreeCleanedAt: integrationCleaned ? ts : null,
+          };
           return {
             plansByWorkspace: {
               ...state.plansByWorkspace,
-              [res.plan.workspaceId]: upsertPlan(
-                state.plansByWorkspace[res.plan.workspaceId] ?? [],
-                res.plan,
+              [nextPlan.workspaceId]: upsertPlan(
+                state.plansByWorkspace[nextPlan.workspaceId] ?? [],
+                nextPlan,
               ),
             },
             ...(prev !== undefined
               ? {
                   planDetailsById: {
                     ...state.planDetailsById,
-                    [planId]: { ...prev, plan: res.plan },
+                    [planId]: {
+                      ...prev,
+                      plan: nextPlan,
+                      integrationWorktree:
+                        prev.integrationWorktree !== null && integrationCleaned
+                          ? {
+                              ...prev.integrationWorktree,
+                              status: 'cleaned' as const,
+                              cleanedAt: prev.integrationWorktree.cleanedAt ?? ts,
+                            }
+                          : prev.integrationWorktree,
+                      subtaskWorktrees: prev.subtaskWorktrees.map((wt) =>
+                        cleanedSet.has(wt.worktreePath)
+                          ? { ...wt, status: 'cleaned' as const, cleanedAt: wt.cleanedAt ?? ts }
+                          : wt,
+                      ),
+                    },
                   },
                 }
               : {}),
+            ...(integrationCleaned
+              ? {
+                  worktreeCleanedByPlanId: {
+                    ...state.worktreeCleanedByPlanId,
+                    [planId]: state.worktreeCleanedByPlanId[planId] ?? ts,
+                  },
+                }
+              : retainedPath !== null && state.worktreeCleanedByPlanId[planId] !== undefined
+                ? (() => {
+                    const nextCleaned = { ...state.worktreeCleanedByPlanId };
+                    delete nextCleaned[planId];
+                    return { worktreeCleanedByPlanId: nextCleaned };
+                  })()
+                : {}),
+            deliveryReceiptsByPlanId: {
+              ...state.deliveryReceiptsByPlanId,
+              [planId]: nextReceipt,
+            },
             mutatingPlan: false,
           };
         });
@@ -593,9 +925,13 @@ export function createPlanStore(deps: PlanStoreDeps) {
         set((state) => {
           const prev = state.planDetailsById[planId];
           const normalizedPlan: ExecutionPlan = shouldMarkCleaned
-            ? { ...res.plan, integrationWorktreePath: null, integrationBranch: null }
+            ? {
+                ...res.plan,
+                integrationWorktreePath: null,
+                integrationBranch: res.plan.integrationBranch ?? prev?.plan.integrationBranch ?? null,
+              }
             : res.plan;
-          const baseUpdate: PlanStoreSnapshot = {
+          const baseUpdate: PlanStoreExtendedSnapshot = {
             ...state,
             plansByWorkspace: {
               ...state.plansByWorkspace,
@@ -826,14 +1162,8 @@ export function createPlanStore(deps: PlanStoreDeps) {
       }
       set((state) => {
         const wsPlans = state.plansByWorkspace[res.workspaceId] ?? [];
-        const candidatePlanId =
-          req?.planId ??
-          res.diff.activePlanId ??
-          (state.selectedPlanId !== null && wsPlans.some((p) => p.id === state.selectedPlanId)
-            ? state.selectedPlanId
-            : null) ??
-          wsPlans.find((p) => p.status === 'ready_to_merge')?.id ??
-          null;
+        // H3: Never fall back to selectedPlanId or an arbitrary ready_to_merge plan on standalone worktree apply.
+        const candidatePlanId = req?.planId ?? res.diff.activePlanId ?? null;
         if (candidatePlanId === null) {
           return state;
         }
@@ -865,7 +1195,7 @@ export function createPlanStore(deps: PlanStoreDeps) {
             };
 
         const prevDetail = state.planDetailsById[candidatePlanId];
-        const nextState: PlanStoreSnapshot = {
+        const nextState: PlanStoreExtendedSnapshot = {
           ...state,
           plansByWorkspace: {
             ...state.plansByWorkspace,
@@ -909,12 +1239,18 @@ export function createPlanStore(deps: PlanStoreDeps) {
             .listPlans(targetWorkspaceId)
             .then((res) => {
               if (Array.isArray(res?.plans)) {
-                set((s) => ({
-                  plansByWorkspace: {
-                    ...s.plansByWorkspace,
-                    [targetWorkspaceId]: res.plans,
-                  },
-                }));
+                set((s) => {
+                  const prevPlans = s.plansByWorkspace[targetWorkspaceId] ?? [];
+                  const prevById = new Map(prevPlans.map((p) => [p.id, p]));
+                  return {
+                    plansByWorkspace: {
+                      ...s.plansByWorkspace,
+                      [targetWorkspaceId]: res.plans.map((p) =>
+                        stabilizeCleanedPlan(p, s.worktreeCleanedByPlanId, prevById.get(p.id) ?? null),
+                      ),
+                    },
+                  };
+                });
               }
             })
             .catch(() => {}),
@@ -937,19 +1273,40 @@ export function createPlanStore(deps: PlanStoreDeps) {
             .getPlan(planId)
             .then((detail) => {
               if (isObjectRecord(detail) && isObjectRecord(detail.plan)) {
-                set((s) => ({
-                  plansByWorkspace: {
-                    ...s.plansByWorkspace,
-                    [detail.plan.workspaceId]: upsertPlan(
-                      s.plansByWorkspace[detail.plan.workspaceId] ?? [],
-                      detail.plan,
-                    ),
-                  },
-                  planDetailsById: {
-                    ...s.planDetailsById,
-                    [planId]: detail,
-                  },
-                }));
+                set((s) => {
+                  const prevPlan = findPlanById(s.plansByWorkspace, s.planDetailsById, planId);
+                  const stabilizedPlan = stabilizeCleanedPlan(
+                    detail.plan,
+                    s.worktreeCleanedByPlanId,
+                    prevPlan,
+                  );
+                  const stabilizedDetail =
+                    s.worktreeCleanedByPlanId[planId] !== undefined && detail.integrationWorktree !== null
+                      ? {
+                          ...detail,
+                          plan: stabilizedPlan,
+                          integrationWorktree: {
+                            ...detail.integrationWorktree,
+                            status: 'cleaned' as const,
+                            cleanedAt:
+                              detail.integrationWorktree.cleanedAt ?? s.worktreeCleanedByPlanId[planId]!,
+                          },
+                        }
+                      : { ...detail, plan: stabilizedPlan };
+                  return {
+                    plansByWorkspace: {
+                      ...s.plansByWorkspace,
+                      [stabilizedPlan.workspaceId]: upsertPlan(
+                        s.plansByWorkspace[stabilizedPlan.workspaceId] ?? [],
+                        stabilizedPlan,
+                      ),
+                    },
+                    planDetailsById: {
+                      ...s.planDetailsById,
+                      [planId]: stabilizedDetail,
+                    },
+                  };
+                });
               }
             })
             .catch(() => {}),
@@ -993,15 +1350,23 @@ export function createPlanStore(deps: PlanStoreDeps) {
           if (isObjectRecord(payload) && isObjectRecord(payload['plan'])) {
             const updated = payload as PlanUpdatedPayload;
             const plan = updated.plan;
-            set((state) => ({
-              plansByWorkspace: {
-                ...state.plansByWorkspace,
-                [plan.workspaceId]: upsertPlan(
-                  state.plansByWorkspace[plan.workspaceId] ?? [],
-                  plan,
-                ),
-              },
-            }));
+            set((state) => {
+              const prevPlan = findPlanById(state.plansByWorkspace, state.planDetailsById, plan.id);
+              const stabilizedPlan = stabilizeCleanedPlan(
+                plan,
+                state.worktreeCleanedByPlanId,
+                prevPlan,
+              );
+              return {
+                plansByWorkspace: {
+                  ...state.plansByWorkspace,
+                  [stabilizedPlan.workspaceId]: upsertPlan(
+                    state.plansByWorkspace[stabilizedPlan.workspaceId] ?? [],
+                    stabilizedPlan,
+                  ),
+                },
+              };
+            });
             if (get().planDetailsById[plan.id] !== undefined) {
               void get().selectPlan(plan.id).catch(() => {
                 // Keep previous detail if background refresh fails transiently.
@@ -1048,22 +1413,46 @@ export function createPlanStore(deps: PlanStoreDeps) {
             const merged = payload as PlanMergedPayload;
             set((state) => {
               const prevDetail = state.planDetailsById[merged.plan.id];
+              const prevReceipt = state.deliveryReceiptsByPlanId[merged.plan.id];
+              const nextPlan = stabilizeCleanedPlan(
+                merged.plan,
+                state.worktreeCleanedByPlanId,
+                prevDetail?.plan,
+              );
+              const nextReceipt: PlanDeliveryReceipt = {
+                planId: nextPlan.id,
+                kind: 'merged',
+                targetBranch: merged.targetBranch ?? prevReceipt?.targetBranch ?? nextPlan.targetBranch,
+                integrationBranch: nextPlan.integrationBranch ?? prevReceipt?.integrationBranch ?? null,
+                rawTotals: prevReceipt?.rawTotals ?? null,
+                plannedTotals: prevReceipt?.plannedTotals ?? null,
+                mergedCommit: merged.mergedCommit ?? prevReceipt?.mergedCommit ?? null,
+                skippedHunkCount: prevReceipt?.skippedHunkCount ?? 0,
+                retainedIntegrationWorktreePath: prevReceipt?.retainedIntegrationWorktreePath ?? null,
+                cleanedWorktreePaths: prevReceipt?.cleanedWorktreePaths ?? null,
+                subtaskCount: prevReceipt?.subtaskCount ?? prevDetail?.subtasks.length ?? null,
+                worktreeCleanedAt: prevReceipt?.worktreeCleanedAt ?? state.worktreeCleanedByPlanId[nextPlan.id] ?? null,
+              };
               return {
                 plansByWorkspace: {
                   ...state.plansByWorkspace,
-                  [merged.plan.workspaceId]: upsertPlan(
-                    state.plansByWorkspace[merged.plan.workspaceId] ?? [],
-                    merged.plan,
+                  [nextPlan.workspaceId]: upsertPlan(
+                    state.plansByWorkspace[nextPlan.workspaceId] ?? [],
+                    nextPlan,
                   ),
                 },
                 ...(prevDetail !== undefined
                   ? {
                       planDetailsById: {
                         ...state.planDetailsById,
-                        [merged.plan.id]: { ...prevDetail, plan: merged.plan },
+                        [nextPlan.id]: { ...prevDetail, plan: nextPlan },
                       },
                     }
                   : {}),
+                deliveryReceiptsByPlanId: {
+                  ...state.deliveryReceiptsByPlanId,
+                  [nextPlan.id]: nextReceipt,
+                },
               };
             });
           }
@@ -1185,6 +1574,9 @@ export function createPlanStore(deps: PlanStoreDeps) {
             const typed = payload as WorktreeIntegrationCreatedPayload;
             const wt: IntegrationWorktree = typed.integrationWorktree;
             set((state) => {
+              if (state.worktreeCleanedByPlanId[wt.planId] !== undefined) {
+                return state;
+              }
               const prev = state.planDetailsById[wt.planId];
               if (prev === undefined) return state;
               return {
@@ -1235,12 +1627,52 @@ export function createPlanStore(deps: PlanStoreDeps) {
         case 'worktree.cleaned': {
           if (isObjectRecord(payload) && typeof payload['planId'] === 'string') {
             const typed = payload as WorktreeCleanedPayload;
+            const cleanedPath =
+              typeof typed.worktreePath === 'string' && typed.worktreePath.length > 0
+                ? typed.worktreePath
+                : null;
             set((state) => {
-              const prev = state.planDetailsById[typed.planId];
-              if (prev === undefined) return state;
               if (typed.subtaskId === null) {
+                const existingPlan = findPlanById(
+                  state.plansByWorkspace,
+                  state.planDetailsById,
+                  typed.planId,
+                );
+                const prevReceipt = state.deliveryReceiptsByPlanId[typed.planId];
+                const prevDetail = state.planDetailsById[typed.planId];
+                const knownIntPath =
+                  prevReceipt?.retainedIntegrationWorktreePath ??
+                  existingPlan?.integrationWorktreePath ??
+                  prevDetail?.integrationWorktree?.worktreePath ??
+                  null;
+                const isForeignSubtaskCleanup =
+                  (prevReceipt?.retainedIntegrationWorktreePath != null &&
+                    cleanedPath !== prevReceipt.retainedIntegrationWorktreePath) ||
+                  (knownIntPath !== null &&
+                    cleanedPath !== null &&
+                    cleanedPath !== knownIntPath);
+                if (isForeignSubtaskCleanup) {
+                  if (prevDetail === undefined || cleanedPath === null) {
+                    return state;
+                  }
+                  return {
+                    planDetailsById: {
+                      ...state.planDetailsById,
+                      [typed.planId]: {
+                        ...prevDetail,
+                        subtaskWorktrees: prevDetail.subtaskWorktrees.map((wt) =>
+                          wt.worktreePath === cleanedPath
+                            ? { ...wt, status: 'cleaned' as const, cleanedAt: wt.cleanedAt ?? event.created_at }
+                            : wt,
+                        ),
+                      },
+                    },
+                  };
+                }
                 return markPlanWorktreeCleaned(state, typed.planId, event.created_at);
               }
+              const prev = state.planDetailsById[typed.planId];
+              if (prev === undefined) return state;
               return {
                 planDetailsById: {
                   ...state.planDetailsById,

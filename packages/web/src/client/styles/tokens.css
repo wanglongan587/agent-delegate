@@ -176,6 +176,8 @@
   --sig-verify: var(--text-primary);
   --sig-verify-soft: var(--bg-intent-hover);
   --sig-verify-solid: #2B63F2;
+  --sig-verify-solid-fg: #FFFFFF;
+  --sig-verify-solid-hover: #2152D4;
   --sig-attend: var(--semantic-warn-fg);
   --sig-attend-ink: var(--semantic-warn-fg);
   --sig-attend-ink-light: #9A4A06;

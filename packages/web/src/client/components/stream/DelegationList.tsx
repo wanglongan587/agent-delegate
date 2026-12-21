@@ -2,6 +2,7 @@ import type { ExecutionPlan, RosterAgent, Subtask, SubtaskRun } from '@agent-del
 import { Pause, Play, ScrollText } from 'lucide-react';
 import { type ReactElement, useEffect, useState } from 'react';
 import { shortModelLabel } from '../../lib/composer-parser.js';
+import { sortSubtaskRunsAsc } from '../../lib/merge-gate.js';
 import { subtaskStatusWord } from '../../lib/status-dict.js';
 import { derivePlanExecutionSpine } from '../../lib/stream-model.js';
 import type { SubtaskActionKind } from '../../stores/plan-store.js';
@@ -81,7 +82,7 @@ export function DelegationList({
 
   const spine = derivePlanExecutionSpine(plan, subtasks);
   const latestRunBySubtask = new Map<string, SubtaskRun>();
-  for (const run of runs) {
+  for (const run of sortSubtaskRunsAsc(runs)) {
     latestRunBySubtask.set(run.subtaskId, run);
   }
   const subtaskById = new Map<string, Subtask>();

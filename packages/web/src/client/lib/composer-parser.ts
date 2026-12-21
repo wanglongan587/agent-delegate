@@ -131,6 +131,7 @@ export function resolveMentionsFromText(
   if (allowEveryone) {
     tokens.push({ kind: 'everyone', tokenLower: '所有人' });
     tokens.push({ kind: 'everyone', tokenLower: 'everyone' });
+    tokens.push({ kind: 'everyone', tokenLower: 'all' });
   }
   for (const agent of candidates) {
     const nameLower = agent.displayName.trim().toLowerCase();
@@ -274,6 +275,45 @@ export function resolveSkillsFromText(
   }
 
   return resolved;
+}
+
+export function insertMentionToken(
+  draft: string,
+  selectionStart: number,
+  selectionEnd: number,
+  rawToken: string,
+): { readonly nextText: string; readonly nextCursor: number } {
+  const token = rawToken.trim();
+  const safeStart = Math.max(0, Math.min(selectionStart, draft.length));
+  const safeEnd = Math.max(safeStart, Math.min(selectionEnd, draft.length));
+  if (token.length === 0) {
+    return { nextText: draft, nextCursor: safeStart };
+  }
+
+  if (safeStart === safeEnd) {
+    const activeTrigger = detectAutocompleteTrigger(draft, safeStart);
+    if (activeTrigger !== null && activeTrigger.kind === 'mention') {
+      const before = draft.slice(0, activeTrigger.startIndex);
+      const after = draft.slice(activeTrigger.endIndex);
+      const trailSpace = after.length === 0 || !/^\s/.test(after) ? ' ' : '';
+      const nextText = `${before}${token}${trailSpace}${after}`;
+      const nextCursor = before.length + token.length + (trailSpace.length > 0 ? 1 : 0);
+      return { nextText, nextCursor };
+    }
+  }
+
+  if (safeStart === 0 && safeEnd === 0 && draft.startsWith(`${token} `)) {
+    return { nextText: draft, nextCursor: token.length + 1 };
+  }
+
+  const before = draft.slice(0, safeStart);
+  const after = draft.slice(safeEnd);
+  const leadSpace = before.length > 0 && !/\s$/.test(before) ? ' ' : '';
+  const trailSpace = after.length === 0 || !/^\s/.test(after) ? ' ' : '';
+  const inserted = `${leadSpace}${token}${trailSpace}`;
+  const nextText = `${before}${inserted}${after}`;
+  const nextCursor = before.length + inserted.length;
+  return { nextText, nextCursor };
 }
 
 export function shortModelLabel(rawModel: string | null | undefined): string | null {

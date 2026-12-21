@@ -40,6 +40,7 @@ export interface PaletteStore {
   togglePalette(): void;
   setQuery(query: string): void;
   setActiveIndex(index: number): void;
+  clampActiveIndex(itemCount: number): void;
   pushRecent(id: string): void;
 }
 
@@ -65,7 +66,16 @@ export const usePaletteStore = create<PaletteStore>()((set, get) => ({
     set({ query, activeIndex: 0 });
   },
   setActiveIndex(index) {
-    set({ activeIndex: index });
+    const normalized = Number.isFinite(index) ? Math.max(0, Math.trunc(index)) : 0;
+    set({ activeIndex: normalized });
+  },
+  clampActiveIndex(itemCount) {
+    const maxIndex = itemCount > 0 ? itemCount - 1 : 0;
+    const current = get().activeIndex;
+    const clamped = Math.max(0, Math.min(maxIndex, current));
+    if (clamped !== current) {
+      set({ activeIndex: clamped });
+    }
   },
   pushRecent(id) {
     const next = pushRecent(get().recentIds, id, RECENTS_LIMIT);

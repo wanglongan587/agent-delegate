@@ -265,7 +265,7 @@ describe('M4 打磨 · 静态纪律 lint', () => {
     const files = readCssFiles();
     const defined = new Set<string>();
     for (const file of files) {
-      for (const m of file.text.matchAll(/(--[a-z0-9-]+)\s*:/gi)) {
+      for (const m of file.text.matchAll(/(?:^|[;\s{])(--[a-z0-9-]+)\s*:/gi)) {
         defined.add(m[1] ?? '');
       }
     }
@@ -308,7 +308,13 @@ describe('M4 打磨 · 静态纪律 lint', () => {
         const selector = (m[1] ?? '').trim();
         if (selector.length === 0 || /^:root/.test(selector) || selector.startsWith('@')) continue;
         const body = m[2] ?? '';
-        if (!/var\(--sig-attend(-ink)?[),]/.test(body)) continue;
+        if (
+          !/var\(--(sig-attend(-ink|-soft)?|semantic-warn-(fg|bg|border)|dot-warn|status-warning(-bg|-border)?)[),]/.test(
+            body,
+          )
+        ) {
+          continue;
+        }
         if (!allowed.some((prefix) => selector.includes(prefix))) {
           offenders.push(`${file.name}: ${selector.slice(0, 60)}`);
         }
@@ -324,7 +330,7 @@ describe('M4 打磨 · 静态纪律 lint', () => {
     for (const file of readCssFiles()) {
       for (const m of file.text.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
         const body = m[2] ?? '';
-        if (/(^|[\s;{])color:\s*var\(--sig-attend\)/.test(body)) {
+        if (/(^|[\s;{])color:\s*var\(--(sig-attend|semantic-warn-fg|dot-warn|status-warning)\)/.test(body)) {
           assert.fail(`${file.name}: ${(m[1] ?? '').trim().slice(0, 50)} 文字色仍在用 --sig-attend（应使用 --sig-attend-ink）`);
         }
       }

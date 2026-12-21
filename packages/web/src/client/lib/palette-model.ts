@@ -1,6 +1,6 @@
 // M4 / 2A-1 命令面板 · 纯模型（07 §5.7 / 契约 3.3、3.6）
 // 只负责「有哪些项、怎么过滤、怎么分组、键盘怎么走」；不碰 store、不碰 DOM。
-// 诚实边界：文件组只列**当前线程计划**触碰的文件；无计划时不渲染该组（不列别的线程文件）。
+// 诚实边界：文件组仅列当前计划或当前线程自身已改动文件；无计划或非工作区视图时不渲染其他线程文件。
 import type { InboxKind } from './inbox-kinds.js';
 
 export type PaletteGroup =
@@ -89,6 +89,8 @@ export interface PaletteSource {
   readonly includeNavigationActions?: boolean;
   /** 平台快捷键前缀，默认 ⌘ 保持既有单测语义，UI 层按平台传入。 */
   readonly modPrefix?: '⌘' | 'Ctrl+';
+  readonly hasWorkspaces?: boolean;
+  readonly inWorkspaceView?: boolean;
 }
 
 const GROUP_ORDER: readonly PaletteGroup[] = [
@@ -108,7 +110,16 @@ export function buildPaletteItems(src: PaletteSource): PaletteItem[] {
   const mod = src.modPrefix ?? '⌘';
   const createDisabled = src.canCreateThread
     ? {}
-    : { disabled: true, disabledReason: '还没有工作区：先导入一个项目文件夹。' };
+    : {
+        disabled: true,
+        disabledReason:
+          src.hasWorkspaces === true
+            ? '尚未选中工作区：先在左侧选择一个工作区。'
+            : '还没有工作区：先导入一个项目文件夹。',
+      };
+  const inWorkspaceView = src.inWorkspaceView !== false;
+  const effectiveHasPlan = inWorkspaceView && src.hasPlan;
+  const effectiveIsGroup = inWorkspaceView && src.isGroupChannel === true;
 
   const items: PaletteItem[] = [];
 
@@ -184,7 +195,14 @@ export function buildPaletteItems(src: PaletteSource): PaletteItem[] {
       label: '全宽审阅',
       shortcut: mod === '⌘' ? '⌘⇧\\' : 'Ctrl+Shift+\\',
       action: 'open-review',
-      ...(src.hasPlan ? {} : { disabled: true, disabledReason: '这个线程还没有计划' }),
+      ...(effectiveHasPlan
+        ? {}
+        : {
+            disabled: true,
+            disabledReason: inWorkspaceView
+              ? '这个线程还没有计划'
+              : '请先切回有计划的工作区线程',
+          }),
     },
     { id: 'action:syslog', group: '动作', label: '系统日志', action: 'toggle-syslog' },
     { id: 'action:theme', group: '动作', label: '切换主题', action: 'toggle-theme' },
@@ -196,8 +214,8 @@ export function buildPaletteItems(src: PaletteSource): PaletteItem[] {
       {
         id: 'action:open-inbox',
         group: '动作',
-        label: '待办与后台运行',
-        meta: attention > 0 ? `待你处理 ${attention}` : '后台运行 / 稍后查看 / 返回简报',
+        label: '收件箱',
+        meta: attention > 0 ? `待你处理 ${attention}` : '待办与后台运行 / 返回简报',
         shortcut: `${mod}1`,
         action: 'open-inbox',
       },
@@ -244,9 +262,14 @@ export function buildPaletteItems(src: PaletteSource): PaletteItem[] {
         label: '管理群成员与回复策略',
         meta: '群聊',
         action: 'open-room-members',
-        ...(src.isGroupChannel === true
+        ...(effectiveIsGroup
           ? {}
-          : { disabled: true, disabledReason: '请先进入一个群聊会话' }),
+          : {
+              disabled: true,
+              disabledReason: inWorkspaceView
+                ? '请先进入一个群聊会话'
+                : '请先回到工作区并进入一个群聊会话',
+            }),
       },
     );
   }
@@ -286,13 +309,15 @@ export function buildPaletteItems(src: PaletteSource): PaletteItem[] {
       arg: filePath,
     });
   };
-  if (src.hasPlan && src.planFiles.length > 0) {
+  if (effectiveHasPlan && src.planFiles.length > 0) {
     for (const filePath of src.planFiles) {
       addFileItem(filePath, '计划变更');
     }
   }
-  for (const filePath of src.channelFiles ?? []) {
-    addFileItem(filePath, '当前线程变更');
+  if (inWorkspaceView) {
+    for (const filePath of src.channelFiles ?? []) {
+      addFileItem(filePath, '当前线程变更');
+    }
   }
 
   for (const role of src.roles) {
@@ -321,13 +346,15 @@ export function filterPaletteItems(items: readonly PaletteItem[], query: string)
   );
 }
 
-/** 最近使用置顶（仅在无查询时由调用方使用）；只保留仍存在的项，且不复制待办类瞬时项。 */
+/** 最近使用置顶（仅在无查询时由调用方使用）；按动作与目标从原分组去重，不保留重复项，且不复制待办类瞬时项。 */
 export function applyRecents(
   items: readonly PaletteItem[],
   recentIds: readonly string[],
   limit = 5,
 ): PaletteItem[] {
   const recents: PaletteItem[] = [];
+  const seenActionTargets = new Set<string>();
+  const seenIds = new Set<string>();
   for (const id of recentIds) {
     if (recents.length >= limit) break;
     const found = items.find((item) => item.id === id);
@@ -336,14 +363,29 @@ export function applyRecents(
       found.group === '待你处理' ||
       found.group === '返回简报' ||
       found.group === '后台运行' ||
-      found.group === '稍后查看' ||
-      recents.some((r) => r.id === found.id)
+      found.group === '稍后查看'
     ) {
       continue;
     }
+    const targetKey = `${found.action}::${found.arg ?? ''}`;
+    if (seenIds.has(found.id) || seenActionTargets.has(targetKey)) {
+      continue;
+    }
+    seenIds.add(found.id);
+    seenActionTargets.add(targetKey);
     recents.push({ ...found, group: '最近' });
   }
-  return [...recents, ...items];
+  if (recents.length === 0) {
+    return [...items];
+  }
+  const remaining = items.filter((item) => {
+    if (seenIds.has(item.id)) {
+      return false;
+    }
+    const targetKey = `${item.action}::${item.arg ?? ''}`;
+    return !seenActionTargets.has(targetKey);
+  });
+  return [...recents, ...remaining];
 }
 
 export function pushRecent(recentIds: readonly string[], id: string, limit = 5): string[] {

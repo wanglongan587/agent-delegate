@@ -118,17 +118,19 @@ describe('M4 命令面板 · 模型', () => {
     assert.equal(filterPaletteItems(items, 'zzz-不存在').length, 0);
   });
 
-  it('最近使用：置顶、去重、只保留仍存在的项、上限 5（07 §5.7）', () => {
+  it('最近使用：置顶、按动作与目标去重、只保留仍存在的项、上限 5（07 §5.7 / M17-018）', () => {
     const items = buildPaletteItems(baseSource());
-    const withRecents = applyRecents(items, ['thread:ch_2', 'action:theme', 'ghost:已删除']);
+    const withRecents = applyRecents(items, ['thread:ch_2', 'action:theme', 'action:syslog', 'ghost:已删除']);
     const first = withRecents[0];
     assert.equal(first?.group, '最近');
     assert.deepEqual(
       withRecents.filter((i) => i.group === '最近').map((i) => i.label),
-      ['登录跳转修复', '切换主题'],
+      ['登录跳转修复', '切换主题', '系统日志'],
     );
-    // 置顶项仍保留在原分组里（可再次找到）
-    assert.ok(withRecents.some((i) => i.group === '线程' && i.label === '登录跳转修复'));
+    // 已置顶到「最近」的条目不再在原分组重复出现（如「系统日志」只出现 1 次）
+    assert.equal(withRecents.some((i) => i.group === '线程' && i.label === '登录跳转修复'), false);
+    assert.equal(withRecents.some((i) => i.group === '动作' && i.label === '切换主题'), false);
+    assert.equal(withRecents.filter((i) => i.id === 'action:syslog').length, 1);
 
     const ids = Array.from({ length: 8 }, (_, i) => `thread:ch_${i}`);
     const capped = applyRecents(items, ids);

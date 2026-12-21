@@ -1461,7 +1461,7 @@ describe('CenterStream message stream, approval cards & composer', () => {
       await dom.click(approveBtn);
 
       assert.equal(usePlanStore.getState().dirtyTreeConflictPlanId, 'plan_1');
-      assert.match(dom.container.textContent ?? '', /工作区存在未提交改动（DIRTY_WORKING_TREE）/);
+      assert.match(dom.container.textContent ?? '', /工作区存在未提交改动/);
 
       const dirtyBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
         b.textContent?.includes('使用当前改动快照基线'),

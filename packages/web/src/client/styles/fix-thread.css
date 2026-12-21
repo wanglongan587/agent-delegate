@@ -1,0 +1,231 @@
+/* Wave B3 — Thread stream, plan cards & inline permissions overrides.
+ * Loaded after presence-surfaces.css and workbench.css in main.tsx.
+ */
+
+/* M08-002: System failure card */
+.execution-failure-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--semantic-danger-border, var(--border-subtle));
+  border-left: 3px solid var(--semantic-danger-fg, var(--sig-del));
+  background: var(--semantic-danger-bg, var(--bg-sunken));
+}
+
+.execution-failure-card p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm, 13px);
+  line-height: 1.5;
+}
+
+.execution-failure-card strong {
+  color: var(--semantic-danger-fg, var(--sig-del));
+  font-weight: 600;
+}
+
+/* M08-011 / M08-034: Speaker byline, thinking chevron rotation, tabular-nums */
+.v6-byline-mono {
+  width: 22px;
+  height: 22px;
+  font-size: 13px;
+}
+
+.turn-thinking-chev {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition: transform 180ms var(--ease-studio);
+}
+
+.turn-thinking-header[data-open='true'] .turn-thinking-chev {
+  transform: rotate(90deg);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* M08-027: Keep message hover toolbar accessible on touch / coarse pointers */
+@media (hover: none), (pointer: coarse) {
+  .turn-hover-toolbar {
+    opacity: 0.85;
+    pointer-events: auto;
+  }
+}
+
+/* M09-016 / M09-017: Plan approval card surface, subtask rows & quiet cancel */
+.plan-approval-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle-emphasis, var(--border-subtle));
+  border-radius: var(--r-lg);
+  padding: 16px 20px;
+}
+
+.plan-approval-card .delegation-list {
+  border-left: 0;
+  padding-left: 0;
+  margin-left: 0;
+}
+
+.plan-approval-subtasks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  border-left: 0;
+  padding-left: 0;
+}
+
+.plan-approval-subtask-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: var(--r-md);
+  background: var(--bg-sunken);
+  border: 1px solid var(--border-subtle);
+  font-size: var(--text-sm, 13px);
+}
+
+.plan-approval-readonly-foot {
+  margin-top: 10px;
+  color: var(--text-muted);
+  font-size: var(--text-sm, 13px);
+}
+
+.plan-cancel-trigger {
+  opacity: 0.72;
+  color: var(--text-muted);
+  transition: opacity 150ms var(--ease-studio), color 150ms var(--ease-studio);
+}
+
+.plan-cancel-trigger:hover,
+.plan-cancel-trigger:focus-visible {
+  opacity: 1;
+  color: var(--semantic-danger-fg, var(--sig-del));
+}
+
+/* M09-012 / M09-034 / M09-048: Inline permission surface */
+.center-stream .perm-surface {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle-emphasis, var(--border-subtle));
+  border-radius: var(--r-md);
+  padding: 14px 16px;
+}
+
+.center-stream .perm-surface.is-targeted {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px var(--sig-attend-soft);
+}
+
+.center-stream .perm-surface .why[data-outside='false'] {
+  color: var(--text-secondary);
+  background: var(--bg-sunken);
+}
+
+.center-stream .perm-surface .why[data-outside='true'] {
+  color: var(--sig-attend-ink);
+  background: var(--sig-attend-soft);
+}
+
+.center-stream .perm-cmd {
+  white-space: pre;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+}
+
+.center-stream .perm-cmd::before {
+  content: '$ ';
+  color: var(--text-muted);
+}
+
+/* M09-018 / M02-027: Delivery receipt & ceremony transitions (no @keyframes) */
+.center-stream .delivery-receipt {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--r-md);
+  border: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm, 13px);
+  white-space: nowrap;
+}
+
+.center-stream .delivery-receipt--merged {
+  background: var(--sig-add-soft);
+  color: var(--text-primary);
+}
+
+.center-stream .delivery-receipt--dropped {
+  background: var(--bg-sunken);
+  color: var(--text-secondary);
+}
+
+.center-stream .delivery-receipt--dropped svg {
+  color: var(--sig-del);
+  flex-shrink: 0;
+}
+
+.delivery-subtask-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform: scale(1);
+  transition: transform 220ms var(--ease-studio), opacity 220ms var(--ease-studio);
+}
+
+@starting-style {
+  .delivery-subtask-check {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+.delivery-evidence,
+.delivery-foot {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 220ms var(--ease-studio), transform 220ms var(--ease-studio);
+}
+
+@starting-style {
+  .delivery-evidence,
+  .delivery-foot {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .delivery-subtask-check,
+  .delivery-evidence,
+  .delivery-foot,
+  .turn-thinking-chev,
+  .plan-cancel-trigger {
+    transition: none;
+  }
+}
+
+/* M10-035: Scroll-to-latest banner bar above composer */
+.composer-hint-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 4px 12px;
+}
+
+.composer-hint-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 12px;
+  border-radius: var(--r-md);
+  font-size: var(--text-sm, 13px);
+}

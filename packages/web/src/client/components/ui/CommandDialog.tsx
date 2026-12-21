@@ -85,7 +85,11 @@ export function CommandDialog({
     const dialogEl = dialogRef.current;
     const doc = dialogEl?.ownerDocument ?? globalThis.document;
     const win = doc.defaultView ?? globalThis.window;
-    const previouslyFocused = isHtmlElementLike(doc.activeElement) ? doc.activeElement : null;
+    const rawActive = doc.activeElement;
+    const previouslyFocused =
+      isHtmlElementLike(rawActive) && rawActive !== doc.body && rawActive !== doc.documentElement
+        ? rawActive
+        : null;
 
     const layer = registerOverlayLayer(doc, {
       kind: 'command',
@@ -98,7 +102,7 @@ export function CommandDialog({
     inputRef.current?.focus();
 
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.isComposing || event.keyCode === 229) {
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) {
         return;
       }
       if (!layer.isTopmost()) {
@@ -322,7 +326,7 @@ export function CommandDialog({
                           </span>
                         </span>
                         <span className="ui-command-item__meta palette-item__meta">
-                          {disabled && active && item.disabledReason ? (
+                          {disabled && item.disabledReason ? (
                             <span className="ui-command-item__reason palette-item__reason">
                               {item.disabledReason}
                             </span>

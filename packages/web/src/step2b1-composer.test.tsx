@@ -398,6 +398,14 @@ describe('Step 2B-1 · 输入解析、空态草稿、运行控制与并发防误
       resolveMentionsFromText('@Alpha Architect 请审阅', [agent1, agent2], [], false),
       ['ag_1'],
     );
+    assert.deepEqual(
+      resolveMentionsFromText('@all 请大家一起看', [agent1, agent2], [], true),
+      ['ag_1', 'ag_2'],
+    );
+    assert.deepEqual(
+      resolveMentionsFromText('@all 请单人看', [agent1, agent2], [], false),
+      [],
+    );
   });
 
   it('空态示例只填草稿不发送，且已有草稿时绝不覆盖；ComposerShell 常驻交互目标 <= 4', async () => {

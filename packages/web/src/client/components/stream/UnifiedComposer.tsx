@@ -15,14 +15,18 @@ import {
 import {
   ArrowRight,
   ArrowUp,
+  AtSign,
   Check,
   ChevronDown,
   CircleAlert,
   CornerDownLeft,
   GitBranch,
   ImagePlus,
+  ListOrdered,
   ListPlus,
+  Loader2,
   SlidersHorizontal,
+  Sparkles,
   Square,
   Users,
   X,
@@ -34,8 +38,10 @@ import {
   type KeyboardEvent,
   type ReactElement,
   type RefObject,
+  useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -45,6 +51,7 @@ import {
   applyAutocompleteReplacement,
   defaultEffortsForAdapter,
   detectAutocompleteTrigger,
+  insertMentionToken,
   resolveMentionsFromText,
   resolveSkillsFromText,
   shortModelLabel,
@@ -58,8 +65,10 @@ import {
   selectAvailableEngine,
 } from '../../lib/engine-availability.js';
 import { formatModShortcut } from '../../lib/platform.js';
-import type { ChannelQueueKnowledge } from '../../stores/chat-store.js';
-import type { SettingsSection } from '../../stores/types.js';
+import { getVocab } from '../../lib/vocab.js';
+import { makeScopedDiffKey, useAppStore } from '../../stores/app-store.js';
+import { type ChannelQueueKnowledge, useChatStore } from '../../stores/chat-store.js';
+import type { QueuedMessageItem, SettingsSection } from '../../stores/types.js';
 import type { ComposerActionItem } from '../ui/ComposerShell.js';
 import {
   isElementFocusable,
@@ -90,6 +99,102 @@ export interface PendingComposerImage {
 
 const ALLOWED_IMAGE_MIME_SET: ReadonlySet<string> = new Set(ALLOWED_IMAGE_MIME_TYPES);
 const IMAGE_FILE_ACCEPT = ALLOWED_IMAGE_MIME_TYPES.join(',');
+const EMPTY_QUEUED_ITEMS: readonly QueuedMessageItem[] = [];
+const MAX_ATTACHMENTS_ERROR = `单条消息最多附加 ${MAX_MESSAGE_ATTACHMENTS} 张图片。`;
+const useIsomorphicLayoutEffect =
+  typeof globalThis.window !== 'undefined' ? useLayoutEffect : useEffect;
+
+function effortDisplayLabel(effort: ReasoningEffort | null | undefined): string {
+  switch (effort) {
+    case 'low':
+      return '低';
+    case 'medium':
+      return '中';
+    case 'high':
+      return '高';
+    case 'xhigh':
+      return '极高';
+    default:
+      return '';
+  }
+}
+
+interface StopProgressSnapshot {
+  readonly toolCallCount: number;
+  readonly inspectedFiles: readonly string[];
+  readonly editedFiles: readonly string[];
+  readonly hasTextOutput: boolean;
+}
+
+interface PostStopFeedback {
+  readonly queueSummary: string;
+  readonly progressSummary: string;
+}
+
+function collectChannelStopProgress(channelId: string, workspaceId: string): StopProgressSnapshot {
+  const chatState = useChatStore.getState();
+  const appState = useAppStore.getState();
+  let toolCallCount = 0;
+  let hasTextOutput = false;
+  const inspectedSet = new Set<string>();
+  const editedSet = new Set<string>();
+
+  for (const stream of Object.values(chatState.liveStreamsByRunId)) {
+    if (
+      stream.channelId !== channelId ||
+      (stream.status !== 'running' && stream.status !== 'completed_pending_persist')
+    ) {
+      continue;
+    }
+    toolCallCount += stream.toolCalls.length;
+    if (stream.text.trim().length > 0) {
+      hasTextOutput = true;
+    }
+    for (const f of stream.inspectedFiles) {
+      inspectedSet.add(f);
+    }
+    for (const f of stream.editedFiles ?? []) {
+      editedSet.add(f);
+    }
+  }
+
+  const scopedKey = makeScopedDiffKey(workspaceId, 'working_tree', channelId);
+  const scopedDiff = appState.scopedDiffsByKey[scopedKey] ?? appState.scopedDiffStatsByKey[scopedKey];
+  if (scopedDiff !== undefined) {
+    for (const f of scopedDiff.files) {
+      if (f.filePath) {
+        editedSet.add(f.filePath);
+      }
+    }
+  }
+
+  return {
+    toolCallCount,
+    inspectedFiles: Array.from(inspectedSet),
+    editedFiles: Array.from(editedSet),
+    hasTextOutput,
+  };
+}
+
+function formatStopProgressCopy(snapshot: StopProgressSnapshot, mode: 'confirm' | 'post'): string {
+  if (snapshot.editedFiles.length > 0) {
+    const sample = snapshot.editedFiles.slice(0, 3).join('、');
+    const suffix = snapshot.editedFiles.length > 3 ? ` 等 ${snapshot.editedFiles.length} 个文件` : '';
+    return mode === 'confirm'
+      ? `已观察到 ${snapshot.editedFiles.length} 个文件改动（${sample}${suffix}）；停止不会自动回滚已写入的改动。`
+      : `已观察到 ${snapshot.editedFiles.length} 个文件改动（${sample}${suffix}）。`;
+  }
+  if (snapshot.toolCallCount > 0 || snapshot.hasTextOutput) {
+    const inspectedPart =
+      snapshot.inspectedFiles.length > 0 ? `，查阅 ${snapshot.inspectedFiles.length} 个文件` : '';
+    return mode === 'confirm'
+      ? `当前回合已执行 ${snapshot.toolCallCount} 次工具调用${inspectedPart}；本地文件改动尚未完成采集，停止后请在右侧「变更」面板核对。`
+      : `已执行 ${snapshot.toolCallCount} 次工具调用${inspectedPart}；完整文件改动尚未采集，请在右侧「变更」面板核对真实改动。`;
+  }
+  return mode === 'confirm'
+    ? '当前回合尚未采集到文件改动记录（未采集不代表无磁盘改动，停止后请以右侧「变更」面板为准）。'
+    : '尚未采集到文件变更记录（不代表未修改磁盘文件，请以右侧「变更」面板为准）。';
+}
 
 function inferImageMimeType(file: File): AllowedImageMimeType | null {
   const rawType = file.type.toLowerCase().trim();
@@ -182,7 +287,7 @@ export interface UnifiedComposerProps {
 
 export function UnifiedComposer({
   channel,
-  branchLabel = 'main',
+  branchLabel,
   activeRole,
   rosterAgents,
   members,
@@ -206,32 +311,63 @@ export function UnifiedComposer({
   onSteer,
   onAbort,
 }: UnifiedComposerProps): ReactElement {
+  const workspace = useAppStore(
+    (s) => s.workspaces.find((w) => w.id === channel.workspaceId) ?? null,
+  );
+  const vocab = useMemo(() => getVocab(workspace), [workspace]);
+  const resolvedBranchLabel = branchLabel ?? (workspace !== null ? vocab.branchBadgeLabel : 'main');
+  const queuedItems = useChatStore(
+    (s) => s.queuedItemsByChannel[channel.id] ?? EMPTY_QUEUED_ITEMS,
+  );
+  const pendingRoomMentionDraft = useChatStore(
+    (s) => s.roomMentionDraftByChannelId[channel.id] ?? null,
+  );
+
   const [cursorPosition, setCursorPosition] = useState(0);
+  const [dismissedTriggerKey, setDismissedTriggerKey] = useState<string | null>(null);
   const [mentionedIds, setMentionedIds] = useState<readonly string[]>([]);
   const [mentionedSkillIds, setMentionedSkillIds] = useState<readonly string[]>([]);
   const [activeAutocompleteIndex, setActiveAutocompleteIndex] = useState(0);
   const [rolePopOpen, setRolePopOpen] = useState(false);
   const [runActionsOpen, setRunActionsOpen] = useState(false);
+  const [overflowMenuOpen, setOverflowMenuOpen] = useState(false);
   const [stopConfirmOpen, setStopConfirmOpen] = useState(false);
   const [stopAttemptedInModal, setStopAttemptedInModal] = useState(false);
+  const [postStopFeedback, setPostStopFeedback] = useState<PostStopFeedback | null>(null);
   const [configurationSaving, setConfigurationSaving] = useState(false);
   const [configurationError, setConfigurationError] = useState<string | null>(null);
   const [pendingImages, setPendingImages] = useState<readonly PendingComposerImage[]>([]);
-  const [imageError, setImageError] = useState<string | null>(null);
+  const [imageErrors, setImageErrors] = useState<readonly string[]>([]);
+  const [steerGuidanceError, setSteerGuidanceError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [overlayPlacement, setOverlayPlacement] = useState<{
+    readonly side: 'top' | 'bottom';
+    readonly offsetX: number;
+    readonly maxHeight: number;
+  }>({ side: 'top', offsetX: 0, maxHeight: 320 });
+  const frameRef = useRef<HTMLDivElement | null>(null);
   const roleTriggerRef = useRef<HTMLButtonElement | null>(null);
   const roleMenuRef = useRef<HTMLDivElement | null>(null);
+  const autocompleteRef = useRef<HTMLDivElement | null>(null);
   const roleOpenFromKeyboardRef = useRef(false);
   const autocompleteOpenRef = useRef(false);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const pendingImagesRef = useRef<readonly PendingComposerImage[]>([]);
   const dragCounterRef = useRef(0);
+  const selectionRef = useRef<{ start: number; end: number }>({ start: 0, end: 0 });
+  const mountedRef = useRef(true);
+  const channelIdRef = useRef(channel.id);
+  const userEditSeqRef = useRef(0);
   const imageInputId = useId();
+  const autocompleteListboxId = useId();
 
   pendingImagesRef.current = pendingImages;
+  channelIdRef.current = channel.id;
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       for (const img of pendingImagesRef.current) {
         revokeSafePreviewUrl(img.previewUrl);
       }
@@ -252,14 +388,20 @@ export function UnifiedComposer({
   }, [queueKnowledge, queuedCount, queuedCountUnknown]);
 
   useEffect(() => {
+    userEditSeqRef.current += 1;
     setRolePopOpen(false);
     setRunActionsOpen(false);
+    setOverflowMenuOpen(false);
     setStopConfirmOpen(false);
     setStopAttemptedInModal(false);
+    setPostStopFeedback(null);
     setMentionedIds([]);
     setMentionedSkillIds([]);
     setCursorPosition(0);
-    setImageError(null);
+    setDismissedTriggerKey(null);
+    selectionRef.current = { start: 0, end: 0 };
+    setImageErrors([]);
+    setSteerGuidanceError(null);
     setDragOver(false);
     dragCounterRef.current = 0;
     setPendingImages((prev) => {
@@ -275,6 +417,7 @@ export function UnifiedComposer({
       setRunActionsOpen(false);
       setStopConfirmOpen(false);
       setStopAttemptedInModal(false);
+      setSteerGuidanceError(null);
     }
   }, [hasActiveRun]);
 
@@ -393,6 +536,13 @@ export function UnifiedComposer({
   }, [draft, mentionCandidates, enabledSkills, channel.type]);
 
   const trigger = detectAutocompleteTrigger(draft, cursorPosition);
+  const triggerKey = trigger !== null ? `${trigger.kind}:${trigger.startIndex}:${trigger.query}` : null;
+
+  useEffect(() => {
+    if (triggerKey === null && dismissedTriggerKey !== null) {
+      setDismissedTriggerKey(null);
+    }
+  }, [triggerKey, dismissedTriggerKey]);
 
   const autocompleteItems: readonly AutocompleteItem[] = useMemo(() => {
     if (trigger === null) {
@@ -424,11 +574,144 @@ export function UnifiedComposer({
       .map((skill) => ({ kind: 'skill' as const, skill }));
   }, [trigger, mentionCandidates, skills, channel.type]);
 
-  autocompleteOpenRef.current = autocompleteItems.length > 0;
+  const autocompleteOpen =
+    trigger !== null && triggerKey !== dismissedTriggerKey && autocompleteItems.length > 0;
+
+  autocompleteOpenRef.current = autocompleteOpen;
+
+  useEffect(() => {
+    if (autocompleteOpen) {
+      setRolePopOpen(false);
+      setRunActionsOpen(false);
+      setOverflowMenuOpen(false);
+    }
+  }, [autocompleteOpen]);
+
+  useEffect(() => {
+    if (stopConfirmOpen) {
+      setRolePopOpen(false);
+      setRunActionsOpen(false);
+      setOverflowMenuOpen(false);
+      if (triggerKey !== null) {
+        setDismissedTriggerKey(triggerKey);
+      }
+    }
+  }, [stopConfirmOpen, triggerKey]);
 
   useEffect(() => {
     setActiveAutocompleteIndex(0);
   }, [trigger?.kind, trigger?.query]);
+
+  const setRoleMenuOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)): void => {
+      setRolePopOpen((prev) => {
+        const resolved = typeof next === 'function' ? next(prev) : next;
+        if (resolved) {
+          setRunActionsOpen(false);
+          setOverflowMenuOpen(false);
+          if (triggerKey !== null) {
+            setDismissedTriggerKey(triggerKey);
+          }
+        }
+        return resolved;
+      });
+    },
+    [triggerKey],
+  );
+
+  const handleRunActionsOpenChange = useCallback(
+    (nextOpen: boolean): void => {
+      if (nextOpen) {
+        setRolePopOpen(false);
+        setOverflowMenuOpen(false);
+        if (triggerKey !== null) {
+          setDismissedTriggerKey(triggerKey);
+        }
+      }
+      setRunActionsOpen(nextOpen);
+    },
+    [triggerKey],
+  );
+
+  const handleOverflowOpenChange = useCallback(
+    (nextOpen: boolean): void => {
+      if (nextOpen) {
+        setRolePopOpen(false);
+        setRunActionsOpen(false);
+        if (triggerKey !== null) {
+          setDismissedTriggerKey(triggerKey);
+        }
+      }
+      setOverflowMenuOpen(nextOpen);
+    },
+    [triggerKey],
+  );
+
+  const activeInlineOverlayOpen = autocompleteOpen || (rolePopOpen && channel.type !== 'group');
+
+  const updateInlineOverlayPlacement = useCallback((): void => {
+    if (!activeInlineOverlayOpen || typeof globalThis.window === 'undefined') {
+      return;
+    }
+    const anchorEl = frameRef.current;
+    const menuEl = autocompleteOpen ? autocompleteRef.current : roleMenuRef.current;
+    if (anchorEl === null || menuEl === null) {
+      return;
+    }
+    const anchorRect = anchorEl.getBoundingClientRect();
+    const menuRect = menuEl.getBoundingClientRect();
+    if (
+      anchorRect.width === 0 &&
+      anchorRect.height === 0 &&
+      anchorRect.top === 0 &&
+      anchorRect.bottom === 0
+    ) {
+      return;
+    }
+    const vw = globalThis.window.innerWidth || 1440;
+    const vh = globalThis.window.innerHeight || 900;
+    const margin = 8;
+    const gap = 6;
+    const defaultCap = rolePopOpen ? 360 : 220;
+    const spaceAbove = Math.max(0, anchorRect.top - gap - margin);
+    const spaceBelow = Math.max(0, vh - margin - (anchorRect.bottom + gap));
+    const naturalHeight = Math.max(menuEl.scrollHeight, menuRect.height, rolePopOpen ? 240 : 160);
+    const side: 'top' | 'bottom' =
+      naturalHeight > spaceAbove && spaceBelow > spaceAbove ? 'bottom' : 'top';
+    const availableHeight = side === 'top' ? spaceAbove : spaceBelow;
+    const maxHeight = Math.max(120, Math.min(defaultCap, Math.floor(availableHeight)));
+
+    const measuredWidth = menuRect.width > 0 ? menuRect.width : rolePopOpen ? 400 : 360;
+    const effectiveWidth = Math.min(measuredWidth, Math.max(160, vw - margin * 2));
+    let offsetX = 0;
+    if (anchorRect.left + effectiveWidth > vw - margin) {
+      offsetX = Math.round(
+        Math.max(margin - anchorRect.left, vw - margin - (anchorRect.left + effectiveWidth)),
+      );
+    } else if (anchorRect.left < margin) {
+      offsetX = Math.round(margin - anchorRect.left);
+    }
+
+    setOverlayPlacement((prev) =>
+      prev.side === side && prev.offsetX === offsetX && prev.maxHeight === maxHeight
+        ? prev
+        : { side, offsetX, maxHeight },
+    );
+  }, [activeInlineOverlayOpen, autocompleteOpen, rolePopOpen]);
+
+  useIsomorphicLayoutEffect(() => {
+    if (!activeInlineOverlayOpen || typeof globalThis.window === 'undefined') {
+      return;
+    }
+    updateInlineOverlayPlacement();
+    const win = globalThis.window;
+    win.addEventListener('resize', updateInlineOverlayPlacement);
+    win.addEventListener('scroll', updateInlineOverlayPlacement, true);
+    return () => {
+      win.removeEventListener('resize', updateInlineOverlayPlacement);
+      win.removeEventListener('scroll', updateInlineOverlayPlacement, true);
+    };
+  }, [activeInlineOverlayOpen, updateInlineOverlayPlacement, autocompleteItems.length]);
 
   const activeAdapterId = channel.sessionAdapterOverride ?? activeRole?.adapterId ?? null;
   const activeEngineProbe = useMemo(() => {
@@ -439,7 +722,13 @@ export function UnifiedComposer({
   }, [activeAdapterId, driversModels]);
   const activeAvailability =
     activeEngineProbe !== undefined ? getEngineAvailability(activeEngineProbe) : null;
-  const engineUnavailable = activeAvailability !== null && !activeAvailability.usable;
+  const allEnginesUnavailable =
+    activeAdapterId === null &&
+    driversModels !== null &&
+    driversModels.engines.length > 0 &&
+    driversModels.engines.every((e) => !getEngineAvailability(e).usable);
+  const engineUnavailable =
+    (activeAvailability !== null && !activeAvailability.usable) || allEnginesUnavailable;
   const recoveryEngine =
     engineUnavailable && driversModels !== null
       ? selectAvailableEngine(driversModels.engines, activeAdapterId)
@@ -475,12 +764,23 @@ export function UnifiedComposer({
     return ['low', 'medium', 'high'];
   }, [activeEngineProbe, activeRole, activeAdapterId]);
 
+  function syncSelectionFromTextarea(el: HTMLTextAreaElement): void {
+    const start = el.selectionStart ?? el.value.length;
+    const end = el.selectionEnd ?? start;
+    selectionRef.current = { start, end };
+    setCursorPosition(start);
+  }
+
   function applyAutocomplete(item: AutocompleteItem): void {
     if (trigger === null) {
       return;
     }
+    userEditSeqRef.current += 1;
+    setSteerGuidanceError(null);
+    setDismissedTriggerKey(null);
     const { nextText, nextCursor } = applyAutocompleteReplacement(draft, trigger, item);
     onChangeDraft(nextText);
+    selectionRef.current = { start: nextCursor, end: nextCursor };
     setCursorPosition(nextCursor);
     if (item.kind === 'everyone') {
       const allIds = mentionCandidates.map((a) => a.id);
@@ -503,28 +803,108 @@ export function UnifiedComposer({
     });
   }
 
+  const insertMentionAtSelection = useCallback(
+    (rawToken: string): void => {
+      const trimmedToken = rawToken.trim();
+      if (trimmedToken.length === 0) {
+        return;
+      }
+      userEditSeqRef.current += 1;
+      setSteerGuidanceError(null);
+      setDismissedTriggerKey(null);
+      const { nextText, nextCursor } = insertMentionToken(
+        draft,
+        selectionRef.current.start,
+        selectionRef.current.end,
+        trimmedToken,
+      );
+      onChangeDraft(nextText);
+      selectionRef.current = { start: nextCursor, end: nextCursor };
+      setCursorPosition(nextCursor);
+      const nextResolved = resolveMentionsFromText(
+        nextText.trim(),
+        mentionCandidates,
+        mentionedIds,
+        channel.type === 'group',
+      );
+      if (nextResolved.length > 0) {
+        setMentionedIds((prev) => Array.from(new Set([...prev, ...nextResolved])));
+      }
+      globalThis.queueMicrotask?.(() => {
+        const el = composerRef.current;
+        if (el !== null) {
+          el.focus();
+          try {
+            el.setSelectionRange(nextCursor, nextCursor);
+          } catch {
+            // ignore selection errors in non-visual DOMs
+          }
+        }
+      });
+    },
+    [draft, mentionCandidates, mentionedIds, channel.type, onChangeDraft, composerRef],
+  );
+
+  const insertMentionAtSelectionRef = useRef(insertMentionAtSelection);
+  insertMentionAtSelectionRef.current = insertMentionAtSelection;
+
+  useEffect(() => {
+    if (pendingRoomMentionDraft === null) {
+      return;
+    }
+    const token = useChatStore.getState().consumeRoomMentionDraft(channel.id);
+    if (token === null || token.trim().length === 0) {
+      return;
+    }
+    insertMentionAtSelectionRef.current(token);
+  }, [channel.id, pendingRoomMentionDraft]);
+
+  function insertAutocompleteToken(symbol: '@' | '/'): void {
+    userEditSeqRef.current += 1;
+    setSteerGuidanceError(null);
+    setDismissedTriggerKey(null);
+    setRolePopOpen(false);
+    setRunActionsOpen(false);
+    setOverflowMenuOpen(false);
+
+    const start = Math.max(0, Math.min(selectionRef.current.start, draft.length));
+    const end = Math.max(start, Math.min(selectionRef.current.end, draft.length));
+    const before = draft.slice(0, start);
+    const after = draft.slice(end);
+    const leadSpace = before.length > 0 && !/\s$/.test(before) ? ' ' : '';
+    const inserted = `${leadSpace}${symbol}`;
+    const nextText = `${before}${inserted}${after}`;
+    const nextCursor = before.length + inserted.length;
+
+    onChangeDraft(nextText);
+    selectionRef.current = { start: nextCursor, end: nextCursor };
+    setCursorPosition(nextCursor);
+    globalThis.queueMicrotask?.(() => {
+      const el = composerRef.current;
+      if (el !== null) {
+        el.focus();
+        try {
+          el.setSelectionRange(nextCursor, nextCursor);
+        } catch {
+          // ignore selection errors in non-visual DOMs
+        }
+      }
+    });
+  }
+
   function insertGroupMention(agentId: string): void {
     if (agentId === '__everyone__') {
-      const prefix = '@所有人 ';
-      const next = draft.startsWith(prefix) ? draft : `${prefix}${draft}`;
-      onChangeDraft(next);
-      setCursorPosition(next.length);
-      setMentionedIds((prev) =>
-        Array.from(new Set([...prev, ...mentionCandidates.map((a) => a.id)])),
-      );
-      composerRef.current?.focus();
+      insertMentionAtSelection('@所有人');
       return;
     }
     const agent = mentionCandidates.find((a) => a.id === agentId);
     if (agent === undefined) {
       return;
     }
-    const prefix = `@${agent.displayName} `;
-    const next = draft.startsWith(prefix) ? draft : `${prefix}${draft}`;
-    onChangeDraft(next);
-    setCursorPosition(next.length);
-    setMentionedIds((prev) => (prev.includes(agent.id) ? prev : [...prev, agent.id]));
-    composerRef.current?.focus();
+    const token = agent.displayName.includes(' ')
+      ? `@"${agent.displayName}"`
+      : `@${agent.displayName}`;
+    insertMentionAtSelection(token);
   }
 
   function appendImageFiles(rawFiles: Iterable<File>): void {
@@ -536,6 +916,7 @@ export function UnifiedComposer({
     const accepted: PendingComposerImage[] = [];
     const currentCount = pendingImagesRef.current.length;
     let remainingSlots = MAX_MESSAGE_ATTACHMENTS - currentCount;
+    let recordedLimitError = false;
 
     for (const file of incoming) {
       const mimeType = inferImageMimeType(file);
@@ -554,8 +935,11 @@ export function UnifiedComposer({
         continue;
       }
       if (remainingSlots <= 0) {
-        errors.push(`单条消息最多附加 ${MAX_MESSAGE_ATTACHMENTS} 张图片。`);
-        break;
+        if (!recordedLimitError) {
+          errors.push(MAX_ATTACHMENTS_ERROR);
+          recordedLimitError = true;
+        }
+        continue;
       }
       remainingSlots -= 1;
       const ext = mimeType === 'image/jpeg' ? 'jpg' : mimeType.split('/')[1] ?? 'png';
@@ -571,12 +955,21 @@ export function UnifiedComposer({
     }
 
     if (accepted.length > 0) {
+      userEditSeqRef.current += 1;
+      setSteerGuidanceError(null);
       setPendingImages((prev) => [...prev, ...accepted]);
     }
-    setImageError(errors.length > 0 ? errors[0]! : null);
+    if (errors.length > 0) {
+      setImageErrors((prev) => Array.from(new Set([...prev, ...errors])));
+    } else if (accepted.length > 0) {
+      setImageErrors([]);
+    }
   }
 
   function handleRemovePendingImage(imageId: string): void {
+    userEditSeqRef.current += 1;
+    setSteerGuidanceError(null);
+    const nextCount = pendingImagesRef.current.filter((img) => img.id !== imageId).length;
     setPendingImages((prev) => {
       const target = prev.find((img) => img.id === imageId);
       if (target !== undefined) {
@@ -584,7 +977,12 @@ export function UnifiedComposer({
       }
       return prev.filter((img) => img.id !== imageId);
     });
-    setImageError(null);
+    if (nextCount < MAX_MESSAGE_ATTACHMENTS) {
+      setImageErrors((prev) => {
+        const filtered = prev.filter((msg) => msg !== MAX_ATTACHMENTS_ERROR);
+        return filtered.length === prev.length ? prev : filtered;
+      });
+    }
   }
 
   function handleImageInputChange(event: ChangeEvent<HTMLInputElement>): void {
@@ -702,7 +1100,10 @@ export function UnifiedComposer({
       setMentionedIds([]);
       setMentionedSkillIds([]);
       setCursorPosition(0);
-      setImageError(null);
+      setDismissedTriggerKey(null);
+      selectionRef.current = { start: 0, end: 0 };
+      setImageErrors([]);
+      setSteerGuidanceError(null);
       setPendingImages((prev) => {
         for (const img of prev) {
           revokeSafePreviewUrl(img.previewUrl);
@@ -711,6 +1112,48 @@ export function UnifiedComposer({
       });
     }
   }
+
+  const trimmedDraft = draft.trim();
+  const hasDraftText = trimmedDraft.length > 0;
+  const hasPendingImages = pendingImages.length > 0;
+  const hasSubmittableInput = hasDraftText || hasPendingImages;
+  const resolvedDraftMentionIds = useMemo(
+    () =>
+      resolveMentionsFromText(
+        trimmedDraft,
+        mentionCandidates,
+        mentionedIds,
+        channel.type === 'group',
+      ),
+    [trimmedDraft, mentionCandidates, mentionedIds, channel.type],
+  );
+  const resolvedDraftSkillIds = useMemo(
+    () => resolveSkillsFromText(trimmedDraft, enabledSkills, mentionedSkillIds),
+    [trimmedDraft, enabledSkills, mentionedSkillIds],
+  );
+  const hasStructuredRefs =
+    resolvedDraftMentionIds.length > 0 || resolvedDraftSkillIds.length > 0;
+
+  const primaryBlockedReason = engineUnavailable
+    ? '当前引擎不可用，请先切换引擎'
+    : submitting
+      ? '正在提交上一条操作'
+      : !hasSubmittableInput
+        ? '请输入指令内容或添加图片'
+        : null;
+  const steerBlockedReason = engineUnavailable
+    ? '当前引擎不可用，请先切换引擎'
+    : submitting
+      ? '正在提交上一条操作'
+      : hasPendingImages
+        ? '插话仅支持纯文本，当前包含图片附件；请按 Enter 或使用「排队」发送。'
+        : hasStructuredRefs
+          ? '插话仅支持纯文本，当前包含 @成员 或 /技能 引用；请按 Enter 或使用「排队」发送。'
+          : !hasDraftText
+            ? '请先输入插话内容'
+            : null;
+  const canSubmitRunAction = primaryBlockedReason === null;
+  const canSteerRunAction = hasActiveRun && steerBlockedReason === null;
 
   async function updateConfiguration(patch: UpdateChannelRequest): Promise<boolean> {
     if (configurationSaving) {
@@ -731,13 +1174,17 @@ export function UnifiedComposer({
   }
 
   async function handlePrimarySubmit(): Promise<void> {
-    if (submitting || engineUnavailable) {
+    if (primaryBlockedReason !== null) {
       return;
     }
     const payload = buildFinalPayloadText();
     if (payload === null) {
       return;
     }
+    setSteerGuidanceError(null);
+    setPostStopFeedback(null);
+    const submitChannelId = channel.id;
+    const submitEditSeq = userEditSeqRef.current;
     try {
       const outcome = hasActiveRun
         ? await onQueue(
@@ -752,9 +1199,15 @@ export function UnifiedComposer({
             payload.resolvedSkillIds,
             payload.images.length > 0 ? payload.images : undefined,
           );
-      applyPostSubmitCleanup(outcome);
+      if (
+        mountedRef.current &&
+        channelIdRef.current === submitChannelId &&
+        userEditSeqRef.current === submitEditSeq
+      ) {
+        applyPostSubmitCleanup(outcome);
+      }
     } catch {
-      // Preserve draft & references on failure
+      // Preserve draft, previews & references on failure
     }
   }
 
@@ -766,28 +1219,49 @@ export function UnifiedComposer({
       await handlePrimarySubmit();
       return;
     }
-    const payload = buildFinalPayloadText();
-    if (payload === null) {
+    if (steerBlockedReason !== null) {
+      if (hasPendingImages || hasStructuredRefs) {
+        setSteerGuidanceError(steerBlockedReason);
+      }
+      setRunActionsOpen(false);
       return;
     }
+    const payload = buildFinalPayloadText();
+    if (payload === null || payload.images.length > 0 || payload.resolvedMentionIds.length > 0 || payload.resolvedSkillIds.length > 0) {
+      return;
+    }
+    setSteerGuidanceError(null);
+    setPostStopFeedback(null);
     setRunActionsOpen(false);
+    const submitChannelId = channel.id;
+    const submitEditSeq = userEditSeqRef.current;
     try {
       const outcome = await onSteer(payload.content);
-      applyPostSubmitCleanup(outcome);
+      if (
+        mountedRef.current &&
+        channelIdRef.current === submitChannelId &&
+        userEditSeqRef.current === submitEditSeq
+      ) {
+        applyPostSubmitCleanup(outcome);
+      }
     } catch {
       // Preserve draft & references on failure
     }
   }
 
   async function handleQueueClick(): Promise<void> {
-    if (submitting || engineUnavailable) {
+    if (primaryBlockedReason !== null) {
       return;
     }
     const payload = buildFinalPayloadText();
     if (payload === null) {
       return;
     }
+    setSteerGuidanceError(null);
+    setPostStopFeedback(null);
     setRunActionsOpen(false);
+    const submitChannelId = channel.id;
+    const submitEditSeq = userEditSeqRef.current;
     try {
       const outcome = await onQueue(
         payload.content,
@@ -795,9 +1269,66 @@ export function UnifiedComposer({
         payload.resolvedSkillIds,
         payload.images.length > 0 ? payload.images : undefined,
       );
-      applyPostSubmitCleanup(outcome);
+      if (
+        mountedRef.current &&
+        channelIdRef.current === submitChannelId &&
+        userEditSeqRef.current === submitEditSeq
+      ) {
+        applyPostSubmitCleanup(outcome);
+      }
     } catch {
-      // Preserve draft & references on failure
+      // Preserve draft, previews & references on failure
+    }
+  }
+
+  function finalizeStopFeedback(
+    stopChannelId: string,
+    stopWorkspaceId: string,
+    queueBeforeStop: ChannelQueueKnowledge,
+    preStopProgress: StopProgressSnapshot,
+  ): void {
+    if (!mountedRef.current || channelIdRef.current !== stopChannelId) {
+      return;
+    }
+    const postProgress = collectChannelStopProgress(stopChannelId, stopWorkspaceId);
+    const mergedEdited = Array.from(
+      new Set([...preStopProgress.editedFiles, ...postProgress.editedFiles]),
+    );
+    const mergedInspected = Array.from(
+      new Set([...preStopProgress.inspectedFiles, ...postProgress.inspectedFiles]),
+    );
+    const mergedSnapshot: StopProgressSnapshot = {
+      toolCallCount: Math.max(preStopProgress.toolCallCount, postProgress.toolCallCount),
+      inspectedFiles: mergedInspected,
+      editedFiles: mergedEdited,
+      hasTextOutput: preStopProgress.hasTextOutput || postProgress.hasTextOutput,
+    };
+    const queueSummary =
+      queueBeforeStop.kind === 'known_count'
+        ? `已请求清空 ${queueBeforeStop.count} 条待发消息`
+        : queueBeforeStop.kind === 'unknown'
+          ? '待发队列已按服务端状态一并中止清空'
+          : '当前无待发排队消息';
+    setPostStopFeedback({
+      queueSummary,
+      progressSummary: formatStopProgressCopy(mergedSnapshot, 'post'),
+    });
+  }
+
+  async function executeStopAbort(): Promise<boolean> {
+    const stopChannelId = channel.id;
+    const stopWorkspaceId = channel.workspaceId;
+    const queueBeforeStop = resolvedQueueKnowledge;
+    const preStopProgress = collectChannelStopProgress(stopChannelId, stopWorkspaceId);
+    try {
+      const result = await onAbort();
+      if (result === false) {
+        return false;
+      }
+      finalizeStopFeedback(stopChannelId, stopWorkspaceId, queueBeforeStop, preStopProgress);
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -805,12 +1336,15 @@ export function UnifiedComposer({
     if (aborting) {
       return;
     }
+    setRolePopOpen(false);
+    setRunActionsOpen(false);
+    setOverflowMenuOpen(false);
     if (resolvedQueueKnowledge.kind !== 'known_zero') {
       setStopAttemptedInModal(false);
       setStopConfirmOpen(true);
       return;
     }
-    void onAbort();
+    void executeStopAbort();
   }
 
   async function handleConfirmStop(): Promise<void> {
@@ -818,18 +1352,22 @@ export function UnifiedComposer({
       return;
     }
     setStopAttemptedInModal(true);
-    const result = await onAbort();
-    if (result !== false) {
+    const ok = await executeStopAbort();
+    if (ok && mountedRef.current) {
       setStopConfirmOpen(false);
       setStopAttemptedInModal(false);
     }
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>): void {
-    if (event.nativeEvent.isComposing || event.keyCode === 229) {
+    if (event.nativeEvent.isComposing || event.keyCode === 229 || event.key === 'Process') {
       return;
     }
-    if (autocompleteItems.length > 0) {
+    const hasMod = event.ctrlKey || event.metaKey;
+    const hasPlainEnterModifiers = !hasMod && !event.shiftKey && !event.altKey;
+    const hasModEnterOnly = hasMod && !event.shiftKey && !event.altKey;
+
+    if (autocompleteOpen) {
       if (event.key === 'ArrowDown') {
         event.preventDefault();
         event.stopPropagation();
@@ -844,7 +1382,10 @@ export function UnifiedComposer({
         );
         return;
       }
-      if (event.key === 'Enter' || event.key === 'Tab') {
+      if (
+        (event.key === 'Enter' && hasPlainEnterModifiers) ||
+        (event.key === 'Tab' && !hasMod && !event.altKey)
+      ) {
         event.preventDefault();
         event.stopPropagation();
         const picked = autocompleteItems[activeAutocompleteIndex];
@@ -853,21 +1394,28 @@ export function UnifiedComposer({
         }
         return;
       }
+      if (event.key === 'Enter' && (hasMod || event.altKey)) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
-        setCursorPosition(0);
+        if (triggerKey !== null) {
+          setDismissedTriggerKey(triggerKey);
+        }
         return;
       }
     }
 
-    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+    if (event.key === 'Enter' && hasModEnterOnly) {
       event.preventDefault();
       void handleSteerSubmit();
       return;
     }
 
-    if (event.key === 'Enter' && !event.shiftKey) {
+    if (event.key === 'Enter' && hasPlainEnterModifiers) {
       event.preventDefault();
       void handlePrimarySubmit();
     }
@@ -884,9 +1432,6 @@ export function UnifiedComposer({
       ? activeRole.reasoningEffort
       : (activeEngineProbe?.defaultEffort ?? null));
   const shortModel = shortModelLabel(effectiveModel);
-  const hasDraftText = draft.trim().length > 0;
-  const hasPendingImages = pendingImages.length > 0;
-  const hasSubmittableInput = hasDraftText || hasPendingImages;
   const modEnterLabel = formatModShortcut('Enter');
 
   const placeholder =
@@ -898,19 +1443,37 @@ export function UnifiedComposer({
         ? `运行中：Enter 排队，${modEnterLabel} 插话…`
         : '描述任务，或继续追问…';
 
+  const activeOptionId =
+    autocompleteOpen && activeAutocompleteIndex >= 0 && activeAutocompleteIndex < autocompleteItems.length
+      ? `${autocompleteListboxId}-opt-${activeAutocompleteIndex}`
+      : undefined;
+
+  const inlineOverlayStyle = {
+    maxHeight: `${overlayPlacement.maxHeight}px`,
+    ...(overlayPlacement.offsetX !== 0
+      ? { transform: `translateX(${overlayPlacement.offsetX}px)` }
+      : {}),
+  };
+
   const autocompleteOverlay =
-    autocompleteItems.length > 0 && trigger !== null ? (
+    autocompleteOpen && trigger !== null ? (
       <div
+        ref={autocompleteRef}
+        id={autocompleteListboxId}
         className="mention-popover"
         role="listbox"
         aria-label={trigger.kind === 'mention' ? '提及成员' : '插入技能'}
+        data-side={overlayPlacement.side}
+        style={inlineOverlayStyle}
       >
         {autocompleteItems.map((item, index) => {
           const isActive = index === activeAutocompleteIndex;
+          const optionId = `${autocompleteListboxId}-opt-${index}`;
           if (item.kind === 'everyone') {
             return (
               <button
                 key="__everyone__"
+                id={optionId}
                 type="button"
                 role="option"
                 aria-selected={isActive}
@@ -926,6 +1489,7 @@ export function UnifiedComposer({
             return (
               <button
                 key={item.agent.id}
+                id={optionId}
                 type="button"
                 role="option"
                 aria-selected={isActive}
@@ -940,6 +1504,7 @@ export function UnifiedComposer({
           return (
             <button
               key={item.skill.id}
+              id={optionId}
               type="button"
               role="option"
               aria-selected={isActive}
@@ -955,12 +1520,14 @@ export function UnifiedComposer({
     ) : null;
 
   const roleMenuOverlay =
-    rolePopOpen && channel.type !== 'group' ? (
+    rolePopOpen && channel.type !== 'group' && !autocompleteOpen ? (
       <div
         ref={roleMenuRef}
         className="mention-popover composer-role-menu"
         role="menu"
         aria-label="选择智能体与本会话模型"
+        data-side={overlayPlacement.side}
+        style={inlineOverlayStyle}
         onKeyDown={(event) => {
           if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
             return;
@@ -998,7 +1565,6 @@ export function UnifiedComposer({
                 data-adapter-id={engine.adapterId}
                 role="menuitemradio"
                 aria-checked={selected}
-                aria-pressed={selected}
                 disabled={!availability.usable || configurationSaving}
                 title={engineAvailabilityDetail(engine)}
                 onClick={() => {
@@ -1024,44 +1590,56 @@ export function UnifiedComposer({
 
         <div className="pop-divider" />
         <div className="pop-section-title">选择智能体</div>
-        {enabledAgents.map((agent) => {
-          const selected = activeRole?.id === agent.id;
-          return (
-            <button
-              key={agent.id}
-              type="button"
-              role="menuitem"
-              className={`pop-item${selected ? ' is-selected' : ''}`}
-              disabled={configurationSaving}
-              onClick={() => {
-                void updateConfiguration({
-                  defaultRoleId: agent.id,
-                  plannerAgentId: agent.id,
-                  sessionAdapterOverride: null,
-                  sessionModelOverride: null,
-                  sessionEffortOverride: null,
-                });
-              }}
-            >
-              <span className="flex-row">
-                <span>
-                  <div>{agent.displayName}</div>
-                  <div className="muted mono">
-                    {agent.adapterId}
-                    {agent.model ? ` · ${agent.model}` : ''}
-                  </div>
+        {enabledAgents.length === 0 ? (
+          <div className="composer-role-menu__empty muted">
+            当前没有已启用的智能体，请先在设置中启用或创建角色。
+          </div>
+        ) : (
+          enabledAgents.map((agent) => {
+            const selected = activeRole?.id === agent.id;
+            return (
+              <button
+                key={agent.id}
+                type="button"
+                role="menuitem"
+                className={`pop-item${selected ? ' is-selected' : ''}`}
+                disabled={configurationSaving}
+                onClick={() => {
+                  void updateConfiguration({
+                    defaultRoleId: agent.id,
+                    plannerAgentId: agent.id,
+                    sessionAdapterOverride: null,
+                    sessionModelOverride: null,
+                    sessionEffortOverride: null,
+                  });
+                }}
+              >
+                <span className="flex-row">
+                  <span>
+                    <div>{agent.displayName}</div>
+                    <div className="muted mono">
+                      {adapterDisplayName(agent.adapterId)}
+                      {agent.model ? ` · ${agent.model}` : ''}
+                    </div>
+                  </span>
                 </span>
-              </span>
-              {selected ? <Check size={14} strokeWidth={1.5} /> : null}
-            </button>
-          );
-        })}
+                {selected ? <Check size={14} strokeWidth={1.5} /> : null}
+              </button>
+            );
+          })
+        )}
 
-        {activeRole !== undefined ? (
+        {activeAdapterId !== null || activeRole !== undefined ? (
           <>
             <div className="pop-divider" />
             <div className="pop-section-title">
-              本会话模型与推理强度（{adapterDisplayName(activeAdapterId ?? activeRole.adapterId)}）
+              本会话模型与推理强度（
+              {activeAdapterId !== null
+                ? adapterDisplayName(activeAdapterId)
+                : activeRole !== undefined
+                  ? adapterDisplayName(activeRole.adapterId)
+                  : '默认引擎'}
+              ）
             </div>
             <div className="stack-sm composer-role-menu__fields">
               <select
@@ -1079,7 +1657,7 @@ export function UnifiedComposer({
               >
                 <option value="">
                   跟随当前引擎默认 (
-                  {defaultModelForEngine(activeEngineProbe) ?? activeRole.model ?? '引擎默认'})
+                  {defaultModelForEngine(activeEngineProbe) ?? activeRole?.model ?? '引擎默认'})
                 </option>
                 {availableModels.map((modelId) => (
                   <option key={modelId} value={modelId}>
@@ -1097,6 +1675,8 @@ export function UnifiedComposer({
                       type="button"
                       className={`composer-effort-btn${effectiveEffort === ef ? ' is-active' : ''}`}
                       aria-pressed={effectiveEffort === ef}
+                      aria-label={`推理强度 ${effortDisplayLabel(ef)}`}
+                      title={`推理强度：${effortDisplayLabel(ef)}`}
                       disabled={configurationSaving}
                       onClick={() => {
                         void updateConfiguration({
@@ -1136,9 +1716,11 @@ export function UnifiedComposer({
 
   const bannerNode =
     composerError !== null ||
-    imageError !== null ||
+    imageErrors.length > 0 ||
+    steerGuidanceError !== null ||
     composerNotice !== null ||
-    (engineUnavailable && activeEngineProbe !== undefined) ? (
+    postStopFeedback !== null ||
+    (engineUnavailable && (activeEngineProbe !== undefined || allEnginesUnavailable)) ? (
       <div className="composer-banner-stack">
         {composerError !== null ? (
           <div role="alert" className="form-error">
@@ -1146,15 +1728,40 @@ export function UnifiedComposer({
           </div>
         ) : null}
 
-        {imageError !== null ? (
+        {imageErrors.length > 0 ? (
+          <div role="alert" className="form-error composer-image-errors">
+            {imageErrors.map((errMsg) => (
+              <div key={errMsg}>{errMsg}</div>
+            ))}
+          </div>
+        ) : null}
+
+        {steerGuidanceError !== null ? (
           <div role="alert" className="form-error">
-            {imageError}
+            {steerGuidanceError}
           </div>
         ) : null}
 
         {composerNotice !== null ? (
           <div role="status" className="composer-notice-bar">
             {composerNotice}
+          </div>
+        ) : null}
+
+        {postStopFeedback !== null ? (
+          <div role="status" className="composer-notice-bar composer-stop-feedback">
+            <div className="composer-stop-feedback__copy">
+              <strong>已停止当前运行 · {postStopFeedback.queueSummary}</strong>
+              <span>{postStopFeedback.progressSummary}</span>
+            </div>
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label="关闭停止回执"
+              onClick={() => setPostStopFeedback(null)}
+            >
+              知道了
+            </Button>
           </div>
         ) : null}
 
@@ -1194,11 +1801,30 @@ export function UnifiedComposer({
               </Button>
             </div>
           </section>
+        ) : engineUnavailable && allEnginesUnavailable ? (
+          <section className="engine-recovery-banner" aria-label="执行引擎恢复" role="alert">
+            <CircleAlert size={18} strokeWidth={1.5} className="shrink-0" />
+            <div className="engine-recovery-copy">
+              <strong>当前没有可用的执行引擎</strong>
+              <span>所有本地 CLI 引擎均未就绪。草稿已保留，请检查引擎安装与登录状态。</span>
+            </div>
+            <div className="row-xs shrink-0">
+              <Button
+                id="btn-composer-open-engines"
+                size="sm"
+                variant="default"
+                onClick={() => onOpenSettings('engines')}
+              >
+                检查引擎
+              </Button>
+            </div>
+          </section>
         ) : null}
       </div>
     ) : null;
 
   const footerActions: ComposerActionItem[] = [];
+  const overflowActions: ComposerActionItem[] = [];
 
   // Auto-resize textarea height to match Prototype resizeComposer()
   useEffect(() => {
@@ -1212,13 +1838,30 @@ export function UnifiedComposer({
     }
   }, [draft, channel.id, composerRef]);
 
-  // Slot 1: 角色与模型 (single/planner channel) — Presence v6 compact branch · role trigger
-  if (channel.type !== 'group' && activeRole !== undefined) {
-    const engineLabel = adapterDisplayName(activeAdapterId ?? activeRole.adapterId);
-    const fullRoleTitle = `工作树 · ${branchLabel} · ${activeRole.displayName} · ${engineLabel}${shortModel ? ` · ${shortModel}` : ''}${effectiveEffort ? ` · ${effectiveEffort}` : ''}`;
+  // Slot 1: 角色与模型 (single/planner channel) — always accessible even when activeRole is absent
+  if (channel.type !== 'group') {
+    const roleLabel =
+      activeRole?.displayName ??
+      (activeAdapterId !== null ? adapterDisplayName(activeAdapterId) : '选择智能体');
+    const engineLabel =
+      activeAdapterId !== null
+        ? adapterDisplayName(activeAdapterId)
+        : activeRole !== undefined
+          ? adapterDisplayName(activeRole.adapterId)
+          : '未绑定引擎';
+    const contextKindPrefix =
+      channel.isolationMode === 'worktree'
+        ? '工作树'
+        : vocab.isVirtual
+          ? '自由空间'
+          : vocab.isFolder
+            ? '本地目录'
+            : '工作区';
+    const effortText = effortDisplayLabel(effectiveEffort);
+    const fullRoleTitle = `${contextKindPrefix} · ${resolvedBranchLabel} · ${roleLabel} · ${engineLabel}${shortModel ? ` · ${shortModel}` : ''}${effortText ? ` · 推理强度:${effortText}` : ''}`;
     footerActions.push({
       id: 'role-model',
-      label: activeRole.displayName,
+      label: roleLabel,
       priority: 'high',
       renderInline: () => (
         <button
@@ -1232,25 +1875,28 @@ export function UnifiedComposer({
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
               event.preventDefault();
               roleOpenFromKeyboardRef.current = true;
-              setRolePopOpen(true);
+              setRoleMenuOpen(true);
             }
           }}
           onClick={(event) => {
             roleOpenFromKeyboardRef.current = event.detail === 0;
-            setRolePopOpen((p) => !p);
+            setRoleMenuOpen((p) => !p);
           }}
         >
           <GitBranch size={14} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
-          <span className="composer-context-branch">{branchLabel}</span>
+          <span className="composer-context-branch">{resolvedBranchLabel}</span>
           <span className="composer-context-dot" aria-hidden="true">
             ·
           </span>
-          <span className="capsule-role-label">{activeRole.displayName}</span>
+          <span className="capsule-role-label">{roleLabel}</span>
+          {shortModel ? (
+            <span className="capsule-model-label">· {shortModel}</span>
+          ) : null}
           <ChevronDown size={13} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
         </button>
       ),
     });
-  } else if (channel.type === 'group' && mentionCandidates.length > 0) {
+  } else if (mentionCandidates.length > 0) {
     const groupMentionOptions = [
       { value: '__pick__', label: '圆桌成员', disabled: true },
       { value: '__everyone__', label: '@所有人', meta: '通知全部成员' },
@@ -1265,26 +1911,38 @@ export function UnifiedComposer({
       label: '圆桌成员',
       priority: 'high',
       renderInline: () => (
-        <PillSelect
-          ariaLabel="群聊点名"
-          value="__pick__"
-          prefixIcon={<Users size={13} strokeWidth={1.6} />}
-          options={groupMentionOptions}
-          onChange={(picked) => {
-            if (picked !== '__pick__') {
-              insertGroupMention(picked);
+        <div
+          className="composer-pill-wrap"
+          onMouseDown={() => {
+            setRolePopOpen(false);
+            setRunActionsOpen(false);
+            setOverflowMenuOpen(false);
+            if (triggerKey !== null) {
+              setDismissedTriggerKey(triggerKey);
             }
           }}
-        />
+        >
+          <PillSelect
+            ariaLabel="群聊点名"
+            value="__pick__"
+            prefixIcon={<Users size={13} strokeWidth={1.6} />}
+            options={groupMentionOptions}
+            onChange={(picked) => {
+              if (picked !== '__pick__') {
+                insertGroupMention(picked);
+              }
+            }}
+          />
+        </div>
       ),
     });
   }
 
-  // Slot: 添加图片（支持选择文件、粘贴截图或拖拽图片）
-  footerActions.push({
+  // Slot: 添加图片（空闲时常驻，运行中收入溢出菜单以保持 4 目标预算内零警告）
+  const attachImageAction: ComposerActionItem = {
     id: 'attach-image',
-    label: pendingImages.length > 0 ? `图片 (${pendingImages.length})` : '图片',
-    priority: hasActiveRun ? 'low' : 'normal',
+    label: pendingImages.length > 0 ? `添加图片 (${pendingImages.length})` : '添加图片',
+    priority: hasActiveRun ? 'overflow' : 'normal',
     icon: <ImagePlus size={14} strokeWidth={1.5} />,
     disabled: submitting || pendingImages.length >= MAX_MESSAGE_ATTACHMENTS,
     title:
@@ -1315,17 +1973,40 @@ export function UnifiedComposer({
         {pendingImages.length > 0 ? <span className="mono">{pendingImages.length}</span> : null}
       </button>
     ),
-  });
+  };
 
-  // Slot 3 (when running): 运行操作 Popover -> mouse-accessible 排队 & 插话 without shifting CTA
   if (hasActiveRun) {
-    const canSubmitRunAction = hasSubmittableInput && !submitting && !engineUnavailable;
-    const canSteerRunAction = hasDraftText && !submitting && !engineUnavailable;
-    const disabledHint = engineUnavailable
-      ? '当前引擎不可用，请先切换引擎'
-      : submitting
-        ? '正在提交上一条操作'
-        : '请先输入指令内容';
+    overflowActions.push(attachImageAction);
+  } else {
+    footerActions.push(attachImageAction);
+  }
+
+  // Always keep / skill and @ mention triggers reachable without exceeding the 4-action budget
+  overflowActions.push(
+    {
+      id: 'trigger-skill',
+      label: '插入技能',
+      meta: '/',
+      icon: <Sparkles size={14} strokeWidth={1.5} />,
+      disabled: submitting,
+      title: '插入技能命令 (/)',
+      ariaLabel: '插入技能命令',
+      onSelect: () => insertAutocompleteToken('/'),
+    },
+    {
+      id: 'trigger-mention',
+      label: '提及成员',
+      meta: '@',
+      icon: <AtSign size={14} strokeWidth={1.5} />,
+      disabled: submitting,
+      title: '提及智能体成员 (@)',
+      ariaLabel: '提及成员',
+      onSelect: () => insertAutocompleteToken('@'),
+    },
+  );
+
+  // Slot 2 (when running): 运行操作 Popover -> mouse-accessible 排队 & 插话 without shifting CTA
+  if (hasActiveRun) {
     footerActions.push({
       id: 'run-actions',
       label: '运行操作',
@@ -1333,9 +2014,10 @@ export function UnifiedComposer({
       renderInline: () => (
         <Popover
           open={runActionsOpen}
-          onOpenChange={setRunActionsOpen}
+          onOpenChange={handleRunActionsOpenChange}
           side="top"
           align="end"
+          className="composer-run-popover"
           trigger={
             <button
               type="button"
@@ -1344,7 +2026,7 @@ export function UnifiedComposer({
               aria-haspopup="menu"
               aria-expanded={runActionsOpen}
               title={`排队（Enter）或插话（${modEnterLabel}）`}
-              onClick={() => setRunActionsOpen((prev) => !prev)}
+              onClick={() => handleRunActionsOpenChange(!runActionsOpen)}
             >
               <SlidersHorizontal size={14} strokeWidth={1.5} />
               <span>运行操作</span>
@@ -1357,7 +2039,7 @@ export function UnifiedComposer({
               role="menuitem"
               className="pop-item"
               disabled={!canSubmitRunAction}
-              title={canSubmitRunAction ? '本轮结束后顺序执行 (Enter)' : disabledHint}
+              title={canSubmitRunAction ? '本轮结束后顺序执行 (Enter)' : (primaryBlockedReason ?? '请输入指令内容或添加图片')}
               onClick={() => {
                 void handleQueueClick();
               }}
@@ -1379,7 +2061,7 @@ export function UnifiedComposer({
               title={
                 canSteerRunAction
                   ? `立即向当前回合插话 (${modEnterLabel})`
-                  : disabledHint
+                  : (steerBlockedReason ?? '请先输入插话内容')
               }
               onClick={() => {
                 void handleSteerSubmit();
@@ -1389,7 +2071,9 @@ export function UnifiedComposer({
                 <CornerDownLeft size={14} strokeWidth={1.5} />
                 <span>
                   <span className="composer-run-menu__label">插话</span>
-                  <span className="composer-run-menu__meta muted">立即插入当前回合</span>
+                  <span className="composer-run-menu__meta muted">
+                    {hasPendingImages || hasStructuredRefs ? '纯文本可用，当前请用排队' : '立即插入当前回合'}
+                  </span>
                 </span>
               </span>
               <span className="kbd">{modEnterLabel}</span>
@@ -1401,8 +2085,9 @@ export function UnifiedComposer({
   }
 
   // Slot 4 (pinned Primary CTA): fixed width 发送 <-> 停止 for Zero-CLS
-  const stopButtonTitle =
-    resolvedQueueKnowledge.kind === 'known_count'
+  const stopButtonTitle = aborting
+    ? '正在停止当前运行…'
+    : resolvedQueueKnowledge.kind === 'known_count'
       ? `停止当前运行（将确认清空 ${resolvedQueueKnowledge.count} 条待发消息）`
       : resolvedQueueKnowledge.kind === 'unknown'
         ? '停止当前运行（待发队列状态未确认，将先确认）'
@@ -1419,6 +2104,9 @@ export function UnifiedComposer({
     resolvedQueueKnowledge.kind === 'known_count'
       ? `停止并清空 ${resolvedQueueKnowledge.count} 条待发消息`
       : '停止并可能清空待发队列';
+  const stopConfirmProgressCopy = stopConfirmOpen
+    ? formatStopProgressCopy(collectChannelStopProgress(channel.id, channel.workspaceId), 'confirm')
+    : '';
 
   const primaryCta = hasActiveRun ? (
     <Button
@@ -1430,7 +2118,11 @@ export function UnifiedComposer({
       aria-label="停止"
       onClick={handleStopButtonClick}
     >
-      <Square size={14} strokeWidth={1.8} />
+      {aborting ? (
+        <Loader2 size={15} strokeWidth={2} className="composer-cta-spinner" aria-hidden="true" />
+      ) : (
+        <Square size={14} strokeWidth={1.8} aria-hidden="true" />
+      )}
       <span className="sr-only">停止</span>
     </Button>
   ) : (
@@ -1442,36 +2134,82 @@ export function UnifiedComposer({
       disabled={!hasSubmittableInput || engineUnavailable}
       aria-label="发送"
       title={
-        engineUnavailable
-          ? '当前引擎不可用，请先切换引擎'
-          : !hasSubmittableInput
-            ? '请输入指令内容或添加图片'
-            : '发送消息 (Enter)'
+        submitting
+          ? '正在发送…'
+          : engineUnavailable
+            ? '当前引擎不可用，请先切换引擎'
+            : !hasSubmittableInput
+              ? '请输入指令内容或添加图片'
+              : '发送消息 (Enter)'
       }
       onClick={() => {
         void handlePrimarySubmit();
       }}
     >
-      <ArrowUp size={16} strokeWidth={2} />
+      {submitting ? (
+        <Loader2 size={15} strokeWidth={2} className="composer-cta-spinner" aria-hidden="true" />
+      ) : (
+        <ArrowUp size={16} strokeWidth={2} aria-hidden="true" />
+      )}
       <span className="sr-only">发送</span>
     </Button>
   );
 
   const composerHintNode = (
     <span className="composer-key-hint">
-      {hasActiveRun ? `Enter 排队 · ${modEnterLabel} 插话` : 'Enter 发送'}
+      {aborting
+        ? '正在停止当前运行…'
+        : submitting
+          ? '正在发送…'
+          : hasActiveRun
+            ? `Enter 排队 · ${modEnterLabel} 插话`
+            : 'Enter 发送'}
     </span>
   );
+
+  const latestQueuedPreview = queuedItems[queuedItems.length - 1]?.preview;
+  const queueStripText =
+    resolvedQueueKnowledge.kind === 'known_count'
+      ? `已排队指令 (${resolvedQueueKnowledge.count})${latestQueuedPreview ? `：${latestQueuedPreview}` : ''}`
+      : resolvedQueueKnowledge.kind === 'unknown' && resolvedQueueKnowledge.reason === 'pending_queue'
+        ? `正在同步排队指令${resolvedQueueKnowledge.minCount ? `（已确认 ${resolvedQueueKnowledge.minCount} 条）` : ''}…`
+        : resolvedQueueKnowledge.kind === 'unknown' && resolvedQueueKnowledge.reason === 'reconnected'
+          ? `连接已恢复，正在同步待发队列状态${resolvedQueueKnowledge.minCount ? `（断线前 ${resolvedQueueKnowledge.minCount} 条）` : ''}…`
+          : resolvedQueueKnowledge.kind === 'unknown'
+            ? `待发队列状态未确认${resolvedQueueKnowledge.minCount ? `（本地可见 ${resolvedQueueKnowledge.minCount} 条）` : ''}，停止前将确认`
+            : null;
+
+  const boundaryChipLabel =
+    channel.type === 'group'
+      ? vocab.isVirtual
+        ? '纯讨论 · 无文件工具'
+        : '群聊只读 · 禁改文件'
+      : vocab.isVirtual
+        ? '纯对话 · 无本地目录'
+        : vocab.isFolder
+          ? '本地目录 · 变更可对比'
+          : channel.isolationMode === 'worktree'
+            ? '工作树隔离'
+            : '当前工作区';
 
   return (
     <div id="composer-mount" className="composer-wrap">
       <div
+        ref={frameRef}
         className={`composer-frame${dragOver ? ' is-drag-over' : ''}`}
         onDragEnter={handleDragEnter}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
       >
+        {queueStripText !== null ? (
+          <div className="rfc-strip queue-strip" role="status" aria-label="排队消息状态">
+            <span className="flex-row text-xs">
+              <ListOrdered size={14} strokeWidth={1.5} aria-hidden="true" />
+              <span>{queueStripText}</span>
+            </span>
+          </div>
+        ) : null}
         <input
           ref={imageInputRef}
           id={imageInputId}
@@ -1485,21 +2223,36 @@ export function UnifiedComposer({
         />
         <ComposerShell
           banner={bannerNode}
-          autocomplete={
-            autocompleteOverlay !== null || roleMenuOverlay !== null ? (
-              <>
-                {autocompleteOverlay}
-                {roleMenuOverlay}
-              </>
-            ) : undefined
-          }
+          autocomplete={autocompleteOverlay ?? roleMenuOverlay ?? undefined}
           actions={footerActions}
+          overflowActions={overflowActions}
+          overflowOpen={overflowMenuOpen}
+          onOverflowOpenChange={handleOverflowOpenChange}
           readonlyMeta={composerHintNode}
           primaryAction={primaryCta}
           maxPersistentActions={4}
           streaming={hasActiveRun}
           className="composer-shell-main"
         >
+          <div
+            className="composer-context-chips"
+            data-composer-readonly="true"
+            aria-label="当前会话上下文"
+          >
+            {workspace !== null ? (
+              <span className="composer-context-chip" title={`工作空间：${workspace.name}`}>
+                {workspace.name}
+              </span>
+            ) : null}
+            {channel.type === 'group' ? (
+              <span className="composer-context-chip" title={`环境：${resolvedBranchLabel}`}>
+                {resolvedBranchLabel}
+              </span>
+            ) : null}
+            <span className="composer-context-chip composer-context-chip--boundary">
+              {boundaryChipLabel}
+            </span>
+          </div>
           {pendingImages.length > 0 ? (
             <div className="composer-attachments" role="list" aria-label="待发送的图片">
               {pendingImages.map((img) => (
@@ -1533,17 +2286,34 @@ export function UnifiedComposer({
           <textarea
             id="composer-input"
             ref={composerRef}
+            role="combobox"
             aria-label="消息输入框"
+            aria-autocomplete="list"
+            aria-haspopup="listbox"
+            aria-expanded={autocompleteOpen}
+            aria-controls={autocompleteOpen ? autocompleteListboxId : undefined}
+            aria-activedescendant={activeOptionId}
+            aria-multiline="true"
             className="composer-textarea"
             rows={1}
             placeholder={placeholder}
             value={draft}
             onChange={(e) => {
+              userEditSeqRef.current += 1;
+              setSteerGuidanceError(null);
               onChangeDraft(e.target.value);
-              setCursorPosition(e.target.selectionStart ?? e.target.value.length);
+              syncSelectionFromTextarea(e.currentTarget);
             }}
             onClick={(e) => {
-              setCursorPosition(e.currentTarget.selectionStart ?? e.currentTarget.value.length);
+              syncSelectionFromTextarea(e.currentTarget);
+            }}
+            onKeyUp={(e) => {
+              if (!e.nativeEvent.isComposing && e.keyCode !== 229) {
+                syncSelectionFromTextarea(e.currentTarget);
+              }
+            }}
+            onSelect={(e) => {
+              syncSelectionFromTextarea(e.currentTarget);
             }}
             onPaste={handleComposerPaste}
             onKeyDown={handleKeyDown}
@@ -1581,12 +2351,13 @@ export function UnifiedComposer({
                 void handleConfirmStop();
               }}
             >
-              {stopConfirmActionLabel}
+              {aborting ? '正在停止…' : stopConfirmActionLabel}
             </Button>
           </>
         }
       >
         <p className="composer-stop-confirm-copy">{stopConfirmCopy}</p>
+        <p className="composer-stop-progress">{stopConfirmProgressCopy}</p>
         {stopAttemptedInModal && composerError !== null ? (
           <div role="alert" className="form-error">
             {composerError}

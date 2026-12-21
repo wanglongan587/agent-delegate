@@ -1,5 +1,5 @@
 import { AlertTriangle, Send } from 'lucide-react';
-import { type ReactElement, useRef, useState } from 'react';
+import { type ReactElement, useEffect, useRef, useState } from 'react';
 import { resolveChannelQueueKnowledge, useChatStore } from '../../stores/chat-store.js';
 
 /** 就地停止（破坏性操作必须说明后果，07 §5.6；按目标会话区分已知零 / 已知 N / 未知队列态，B-05）。 */
@@ -139,6 +139,15 @@ export function SteerInline({
   onCancel,
 }: SteerInlineProps): ReactElement {
   const inFlightRef = useRef(false);
+  const channelIdRef = useRef(channelId);
+  const mountedRef = useRef(true);
+  channelIdRef.current = channelId;
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const [open, setOpen] = useState(defaultOpen);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
@@ -169,20 +178,30 @@ export function SteerInline({
         if (draft.trim().length === 0 || inFlightRef.current || busy) {
           return;
         }
+        const targetChannelId = channelId;
+        const submittedDraft = draft;
         inFlightRef.current = true;
         setBusy(true);
         setError(null);
-        void onSteer(channelId, draft)
+        void onSteer(targetChannelId, submittedDraft)
           .then(() => {
-            setDraft('');
+            if (!mountedRef.current || channelIdRef.current !== targetChannelId) {
+              return;
+            }
+            setDraft((cur) => (cur === submittedDraft ? '' : cur));
             setOpen(false);
           })
           .catch((err) => {
+            if (!mountedRef.current || channelIdRef.current !== targetChannelId) {
+              return;
+            }
             setError(err instanceof Error ? err.message : '插话发送失败，草稿已保留，请重试。');
           })
           .finally(() => {
             inFlightRef.current = false;
-            setBusy(false);
+            if (mountedRef.current) {
+              setBusy(false);
+            }
           });
       }}
     >
@@ -192,6 +211,7 @@ export function SteerInline({
         aria-label="插话内容"
         placeholder="补充指令（回合内插话或中止后带着说明续跑）"
         value={draft}
+        disabled={busy}
         autoFocus
         onChange={(e) => {
           setDraft(e.target.value);

@@ -269,14 +269,21 @@ function classifySemanticKind(item: TurnToolItem): SemanticKind {
   return 'mcp';
 }
 
+function normalizeToolPath(p: string): string {
+  return p.trim().replace(/\\/g, '/').replace(/^\.\//, '');
+}
+
 function countUniqueFilesForItems(items: readonly TurnToolItem[]): number {
   const paths = new Set<string>();
   for (const item of items) {
     for (const p of item.targetPaths ?? []) {
-      paths.add(p);
+      const normalized = normalizeToolPath(p);
+      if (normalized.length > 0) {
+        paths.add(normalized);
+      }
     }
   }
-  return Math.max(items.length, paths.size);
+  return paths.size > 0 ? paths.size : items.length;
 }
 
 function buildGroupMeta(
@@ -315,22 +322,33 @@ function buildGroupMeta(
     byKind.get(sk)!.push(item);
   }
 
+  const anyItemExplicitRunning = items.some((item) => item.status === 'running');
   const labelForKind = (sk: SemanticKind, kindItems: readonly TurnToolItem[]): string => {
+    const kindRunning =
+      kindItems.some((item) => item.status === 'running') ||
+      (isGroupRunning && !anyItemExplicitRunning);
+    const fileCount = countUniqueFilesForItems(kindItems);
     switch (sk) {
       case 'bash':
-        return '运行了命令';
+        return kindRunning ? '正在运行命令…' : '运行了命令';
       case 'read':
-        return isGroupRunning
-          ? '正在读取文件…'
-          : `已读取 ${countUniqueFilesForItems(kindItems)} 个文件`;
+        return kindRunning
+          ? fileCount > 0
+            ? `正在读取 ${fileCount} 个文件…`
+            : '正在读取文件…'
+          : `已读取 ${fileCount} 个文件`;
       case 'search':
-        return '已搜索代码';
+        return kindRunning ? '正在搜索代码…' : '已搜索代码';
       case 'web':
-        return '已搜索网页';
+        return kindRunning ? '正在搜索网页…' : '已搜索网页';
       case 'mcp':
-        return '已调用工具';
+        return kindRunning ? '正在调用工具…' : '已调用工具';
       case 'edit':
-        return `已编辑 ${countUniqueFilesForItems(kindItems)} 个文件`;
+        return kindRunning
+          ? fileCount > 0
+            ? `正在编辑 ${fileCount} 个文件…`
+            : '正在编辑文件…'
+          : `已编辑 ${fileCount} 个文件`;
     }
   };
 
@@ -356,9 +374,7 @@ function buildGroupMeta(
     };
   }
 
-  const parts = kindsInOrder
-    .slice(0, 2)
-    .map((sk) => labelForKind(sk, byKind.get(sk)!));
+  const parts = kindsInOrder.map((sk) => labelForKind(sk, byKind.get(sk)!));
   return {
     icon: <Wrench size={14} strokeWidth={1.5} />,
     label: parts.join(' · '),

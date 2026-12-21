@@ -1,16 +1,24 @@
-import type { ModelProbeEngineEntry, ReadonlyEngineProbe } from '@agent-delegate/shared';
+import type {
+  AdapterId,
+  ModelProbeEngineEntry,
+  QuotaSnapshot,
+  QuotaWindow,
+  ReadonlyEngineProbe,
+} from '@agent-delegate/shared';
 import { getEngineAvailability } from '@agent-delegate/shared';
-import { Check, RefreshCw, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, Check, RefreshCw, ShieldCheck } from 'lucide-react';
 import { type ReactElement, useEffect, useRef, useState } from 'react';
 import {
   engineConsequenceChips,
   engineConsequenceDetailLines,
+  engineConsequenceShortChips,
+  engineDisplayName,
 } from '../../lib/engine-consequences.js';
 import {
-  adapterDisplayName,
   engineAvailabilityDetail,
   engineAvailabilityLabel,
 } from '../../lib/engine-availability.js';
+import { formatFullTimestamp, formatRelativeTime } from '../../lib/format-time.js';
 import { useAppStore } from '../../stores/app-store.js';
 import { Button } from '../ui/index.js';
 
@@ -41,6 +49,120 @@ function authLabel(status: ModelProbeEngineEntry['authStatus']): string {
   }
 }
 
+function formatCredentialSource(raw: string): string {
+  const normalized = raw.replace(/\\/g, '/');
+  const homeMatch = /^(?:\/Users\/[^/]+|\/home\/[^/]+|[A-Za-z]:\/Users\/[^/]+)(\/.*)$/.exec(
+    normalized,
+  );
+  if (homeMatch !== null && homeMatch[1] !== undefined) {
+    return `~${homeMatch[1]}`;
+  }
+  return raw;
+}
+
+function isValidQuotaSnapshot(quota: QuotaSnapshot | null | undefined): quota is QuotaSnapshot {
+  return (
+    quota !== null &&
+    quota !== undefined &&
+    quota.primary !== null &&
+    typeof quota.primary.usedPercent === 'number' &&
+    Number.isFinite(quota.primary.usedPercent)
+  );
+}
+
+function selectLatestValidQuota(
+  adapterId: AdapterId,
+  engineQuota: QuotaSnapshot | null | undefined,
+  runtimeCodexQuota: QuotaSnapshot | null | undefined,
+  lastValidCodexQuota: QuotaSnapshot | null,
+  quotaRefreshFailed: boolean,
+): { readonly quota: QuotaSnapshot | null; readonly stale: boolean } {
+  const engineValid = isValidQuotaSnapshot(engineQuota) ? engineQuota : null;
+  if (adapterId !== 'codex') {
+    return { quota: engineValid, stale: false };
+  }
+  const runtimeValid = isValidQuotaSnapshot(runtimeCodexQuota) ? runtimeCodexQuota : null;
+
+  let chosen: QuotaSnapshot | null = null;
+  if (engineValid !== null && runtimeValid !== null) {
+    const engineMs = Date.parse(engineValid.fetchedAt);
+    const runtimeMs = Date.parse(runtimeValid.fetchedAt);
+    if (Number.isFinite(runtimeMs) && Number.isFinite(engineMs)) {
+      chosen = runtimeMs >= engineMs ? runtimeValid : engineValid;
+    } else {
+      chosen = runtimeValid;
+    }
+  } else {
+    chosen = runtimeValid ?? engineValid;
+  }
+
+  if (chosen === null && quotaRefreshFailed && lastValidCodexQuota !== null) {
+    return { quota: lastValidCodexQuota, stale: true };
+  }
+  return { quota: chosen, stale: quotaRefreshFailed && chosen !== null };
+}
+
+function formatQuotaWindowLabel(mins: number | null, fallback: string): string {
+  if (mins === null || !Number.isFinite(mins) || mins <= 0) {
+    return fallback;
+  }
+  if (mins === 300) {
+    return '5 小时窗口';
+  }
+  if (mins === 10080) {
+    return '周窗口';
+  }
+  if (mins % 1440 === 0) {
+    return `${mins / 1440} 天窗口`;
+  }
+  if (mins % 60 === 0) {
+    return `${mins / 60} 小时窗口`;
+  }
+  return `${mins} 分钟窗口`;
+}
+
+function formatQuotaResetLabel(resetsAt: string | null): string | null {
+  if (resetsAt === null || resetsAt.trim().length === 0) {
+    return null;
+  }
+  return formatRelativeTime(resetsAt);
+}
+
+function clampPercent(usedPercent: number): number {
+  if (!Number.isFinite(usedPercent)) {
+    return 0;
+  }
+  return Math.max(0, Math.min(100, Math.round(usedPercent)));
+}
+
+function renderQuotaWindowRow(
+  win: QuotaWindow,
+  kind: 'primary' | 'secondary',
+  fallbackLabel: string,
+): ReactElement {
+  const pct = clampPercent(win.usedPercent);
+  const windowLabel = formatQuotaWindowLabel(win.windowDurationMins, fallbackLabel);
+  const resetLabel = formatQuotaResetLabel(win.resetsAt);
+  return (
+    <div key={kind} className="engine-quota" data-quota={kind}>
+      <div className="engine-quota__bar">
+        <i style={{ width: `${pct}%` }} />
+      </div>
+      <div className="engine-quota__label tabular-nums">
+        <span>{windowLabel}</span>
+        <span className="mono">
+          已用 {pct}%
+          {resetLabel !== null ? (
+            <span title={win.resetsAt ? formatFullTimestamp(win.resetsAt) : undefined}>
+              {` · 重置 ${resetLabel}`}
+            </span>
+          ) : null}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export function EnginesView(): ReactElement {
   const authStatus = useAppStore((s) => s.authStatus);
   const doctorReport = useAppStore((s) => s.doctorReport);
@@ -57,6 +179,8 @@ export function EnginesView(): ReactElement {
   const pushNotification = useAppStore((s) => s.pushNotification);
 
   const [quotaRefreshing, setQuotaRefreshing] = useState(false);
+  const [quotaRefreshFailed, setQuotaRefreshFailed] = useState(false);
+  const lastValidCodexQuotaRef = useRef<QuotaSnapshot | null>(null);
   const [highlightedAdapter, setHighlightedAdapter] = useState<string | null>(
     () => pendingEngineAdapterId,
   );
@@ -86,6 +210,7 @@ export function EnginesView(): ReactElement {
       loadDriversModels(true),
     ]);
     if (doctorResult.status === 'fulfilled' || modelsResult.status === 'fulfilled') {
+      setQuotaRefreshFailed(false);
       pushNotification('success', '环境与模型探测已刷新', '本地 CLI 驱动与模型目录已更新。');
     } else {
       const err = doctorResult.reason ?? modelsResult.reason;
@@ -101,7 +226,9 @@ export function EnginesView(): ReactElement {
     setQuotaRefreshing(true);
     try {
       await refreshRuntimeStatus(true);
+      setQuotaRefreshFailed(false);
     } catch (err) {
+      setQuotaRefreshFailed(true);
       pushNotification(
         'warning',
         '刷新状态失败',
@@ -119,7 +246,7 @@ export function EnginesView(): ReactElement {
     driversModels?.engines ??
     (doctorReport?.adapters ?? []).map((a) => ({
       adapterId: a.adapterId,
-      displayName: adapterDisplayName(a.adapterId),
+      displayName: engineDisplayName(a.adapterId),
       executable: true as const,
       installed: a.installed,
       executablePath: a.executablePath,
@@ -140,6 +267,18 @@ export function EnginesView(): ReactElement {
       probedAt: doctorReport?.scannedAt ?? new Date().toISOString(),
       error: a.error ?? null,
     }));
+
+  const codexEngineEntry = probedEngines.find((e) => e.adapterId === 'codex');
+  const codexQuotaResolution = selectLatestValidQuota(
+    'codex',
+    codexEngineEntry?.quota,
+    runtimeStatus?.codexQuota,
+    lastValidCodexQuotaRef.current,
+    quotaRefreshFailed,
+  );
+  if (codexQuotaResolution.quota !== null && !codexQuotaResolution.stale) {
+    lastValidCodexQuotaRef.current = codexQuotaResolution.quota;
+  }
 
   const readonlyIntegrations: readonly ReadonlyEngineProbe[] =
     driversModels?.readonlyIntegrations ?? [
@@ -181,7 +320,7 @@ export function EnginesView(): ReactElement {
         <div>
           <h2>引擎管理</h2>
           <div className="view-subtitle">
-            复用本机已有订阅（BYOS/BYOK），查看本地 CLI 引擎连接状态、配额、并发与异常恢复
+            复用本机已登录的订阅与 CLI。只有「可接受新任务」的引擎会被派活；四个 CLI 的权限模型与边界能力不同。
           </div>
         </div>
         <div className="row-sm">
@@ -214,7 +353,7 @@ export function EnginesView(): ReactElement {
           <section className="studio-section" aria-label="本地 CLI 引擎与模型探测">
             <div className="studio-section-head">
               <h3>本地 CLI 引擎与模型探测</h3>
-              <span className="muted mono text-xs">Claude Code · Codex · OpenCode · Pi</span>
+              <span className="muted mono text-xs">Claude Code · OpenAI Codex · OpenCode · Pi Coding Agent</span>
             </div>
 
             <div className="engine-list">
@@ -239,10 +378,32 @@ export function EnginesView(): ReactElement {
                   );
                   const capabilities =
                     doctorAdapter !== undefined ? doctorAdapter.capabilities : null;
-                  const chips = capabilities !== null ? engineConsequenceChips(capabilities) : null;
+                  const capabilityFacts =
+                    capabilities !== null
+                      ? { interactiveApproval: capabilities.interactiveApproval, adapterId: engine.adapterId }
+                      : null;
+                  const chips = capabilityFacts !== null ? engineConsequenceChips(capabilityFacts) : null;
+                  const shortChips =
+                    capabilityFacts !== null ? engineConsequenceShortChips(capabilityFacts) : null;
+                  const isNoSuspend = capabilities !== null && !capabilities.interactiveApproval;
                   const isHighlighted = highlightedAdapter === engine.adapterId;
                   const displayName =
-                    engine.displayName || adapterDisplayName(engine.adapterId) || engine.adapterId;
+                    engine.displayName || engineDisplayName(engine.adapterId) || engine.adapterId;
+                  const quotaResolution =
+                    engine.adapterId === 'codex'
+                      ? codexQuotaResolution
+                      : selectLatestValidQuota(
+                          engine.adapterId,
+                          engine.quota,
+                          null,
+                          null,
+                          false,
+                        );
+                  const effectiveQuota = quotaResolution.quota;
+                  const recoverySummary =
+                    availability.reason === 'probe_error'
+                      ? '本地引擎探测失败，请展开下方「详情」查看诊断信息或重新探测'
+                      : engineAvailabilityDetail(engine);
 
                   return (
                     <div
@@ -255,7 +416,7 @@ export function EnginesView(): ReactElement {
                         }
                       }}
                       data-engine-row={engine.adapterId}
-                      className={`engine-row v6-engine-card${isHighlighted ? ' is-highlighted' : ''}`}
+                      className={`engine-row v6-engine-card${isHighlighted ? ' is-highlighted' : ''}${isNoSuspend ? ' v6-engine-card--no-suspend' : ''}`}
                     >
                       <div className="engine-row__head v6-engine-card-top">
                         <div className="row-sm min-w-0">
@@ -281,10 +442,7 @@ export function EnginesView(): ReactElement {
                           {ready ? '可接受新任务' : engineAvailabilityLabel(availability.reason)}
                         </span>
                         <span className="muted"> · </span>
-                        <span>
-                          {authLabel(engine.authStatus)}
-                          {engine.credentialSource ? ` (${engine.credentialSource})` : ''}
-                        </span>
+                        <span>{authLabel(engine.authStatus)}</span>
                       </div>
 
                       <div className="engine-row__meta secondary text-xs mono tabular-nums">
@@ -295,42 +453,53 @@ export function EnginesView(): ReactElement {
                         {engine.defaultModel ? <span>{engine.defaultModel}</span> : null}
                       </div>
 
-                      {engine.quota?.primary ? (
-                        <div className="engine-quota" data-quota="primary">
-                          <div className="engine-quota__bar">
-                            <i style={{ width: `${Math.round(engine.quota.primary.usedPercent)}%` }} />
-                          </div>
-                          <div className="engine-quota__label tabular-nums">
-                            <span>额度窗口</span>
-                            <span className="mono">
-                              已用 {Math.round(engine.quota.primary.usedPercent)}%
-                              {engine.quota.secondary
-                                ? ` · 次窗口 ${Math.round(engine.quota.secondary.usedPercent)}%`
-                                : ''}
-                            </span>
-                          </div>
+                      {effectiveQuota?.primary ? (
+                        <div className="engine-quota-group">
+                          {renderQuotaWindowRow(effectiveQuota.primary, 'primary', '主额度窗口')}
+                          {effectiveQuota.secondary
+                            ? renderQuotaWindowRow(effectiveQuota.secondary, 'secondary', '次额度窗口')
+                            : null}
+                          {quotaResolution.stale ? (
+                            <div className="muted text-xs" data-quota-stale="true">
+                              最近一次刷新失败，当前显示 {formatRelativeTime(effectiveQuota.fetchedAt)} 的有效读数
+                            </div>
+                          ) : null}
                         </div>
                       ) : (
-                        <div className="muted text-xs">该引擎不提供额度窗口</div>
+                        <div className="muted text-xs">
+                          {quotaResolution.stale
+                            ? '最近一次刷新失败，尚未获取到可用的额度快照'
+                            : '该引擎不提供额度窗口'}
+                        </div>
                       )}
 
                       {capabilities !== null ? (
-                        <div className="engine-consequence-list v6-cap-chips" id={`engine-chips-${engine.adapterId}`}>
-                          {/* 卡面只放短 chip：完整诚实句子在 title 与下方「详情」里，避免四条卡面各重复一遍长句。 */}
-                          <span
-                            className="chip engine-consequence-item"
-                            data-chip="can-suspend"
-                            title={chips!.canSuspend}
-                          >
-                            {capabilities.interactiveApproval ? '能挂起等你裁决' : '不能挂起'}
-                          </span>
-                          <span
-                            className="chip engine-consequence-item"
-                            data-chip="on-escape"
-                            title={chips!.onEscape}
-                          >
-                            越界不事前拦 · 回合后校验
-                          </span>
+                        <div className="stack-xs">
+                          <div className="engine-consequence-list engine-chips v6-cap-chips" id={`engine-chips-${engine.adapterId}`}>
+                            {/* 卡面只放短 chip：完整诚实句子在 title 与下方「详情」里，避免四条卡面各重复一遍长句。 */}
+                            <span
+                              className={`chip engine-consequence-item${isNoSuspend ? ' engine-consequence-item--warn-neutral' : ''}`}
+                              data-chip="can-suspend"
+                              title={chips!.canSuspend}
+                            >
+                              {isNoSuspend ? (
+                                <AlertTriangle size={13} strokeWidth={1.7} aria-hidden="true" />
+                              ) : null}
+                              <span>{shortChips!.canSuspend}</span>
+                            </span>
+                            <span
+                              className="chip engine-consequence-item"
+                              data-chip="on-escape"
+                              title={chips!.onEscape}
+                            >
+                              {shortChips!.onEscape}
+                            </span>
+                          </div>
+                          {isNoSuspend ? (
+                            <div className="engine-nosuspend-note text-xs" data-nosuspend-warning={engine.adapterId}>
+                              风险提示：该引擎无执行前裁决，无法在运行前挂起等你批准高危操作。
+                            </div>
+                          ) : null}
                         </div>
                       ) : (
                         <div className="muted text-xs" data-chip="unknown">
@@ -340,9 +509,7 @@ export function EnginesView(): ReactElement {
 
                       {!ready ? (
                         <div className="engine-recovery-row" role="status">
-                          <span className="text-danger text-xs">
-                            {engineAvailabilityDetail(engine)}
-                          </span>
+                          <span className="text-danger text-xs">{recoverySummary}</span>
                           <Button
                             size="sm"
                             variant="ghost"
@@ -354,10 +521,6 @@ export function EnginesView(): ReactElement {
                             重新探测
                           </Button>
                         </div>
-                      ) : null}
-
-                      {engine.error ? (
-                        <div className="text-danger text-xs">{engine.error}</div>
                       ) : null}
 
                       <details className="engine-details">
@@ -372,6 +535,14 @@ export function EnginesView(): ReactElement {
                           </dd>
                           <dt>推理强度</dt>
                           <dd className="mono">{engine.supportedEfforts.join(' / ')}</dd>
+                          {engine.credentialSource ? (
+                            <>
+                              <dt>凭证来源</dt>
+                              <dd className="mono" title={engine.credentialSource}>
+                                {formatCredentialSource(engine.credentialSource)}
+                              </dd>
+                            </>
+                          ) : null}
                           <dt>路径</dt>
                           <dd className="mono">{engine.executablePath ?? '未检测到可执行文件'}</dd>
                           {engine.adapterId === 'opencode' &&
@@ -385,6 +556,12 @@ export function EnginesView(): ReactElement {
                           ) : null}
                           <dt>探测时间</dt>
                           <dd className="mono">{engine.probedAt}</dd>
+                          {engine.error ? (
+                            <>
+                              <dt>诊断信息</dt>
+                              <dd className="mono text-danger">{engine.error}</dd>
+                            </>
+                          ) : null}
                           {capabilities !== null ? (
                             <>
                               <dt>后果</dt>
@@ -394,7 +571,7 @@ export function EnginesView(): ReactElement {
                               </dd>
                               <dt>备注</dt>
                               <dd>
-                                {engineConsequenceDetailLines(capabilities).map((line) => (
+                                {engineConsequenceDetailLines(capabilityFacts!).map((line) => (
                                   <div key={line}>{line}</div>
                                 ))}
                               </dd>

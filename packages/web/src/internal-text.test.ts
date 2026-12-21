@@ -107,4 +107,17 @@ describe('internal text classifier (07 §8.2 #14 / P5 · M0 内部文本收口)'
       assert.ok(/[\u4e00-\u9fff]/.test(label), `label must contain Chinese: ${label}`);
     }
   });
+
+  it('handles ### Proposed Execution Plan, indented [rebuttal:...], fenced ```json, and false-positive prose (M08-023)', () => {
+    assert.equal(
+      classifyInternalText('### Proposed Execution Plan:\n1. task'),
+      'plan_receipt',
+    );
+    assert.equal(classifyInternalText('  [rebuttal:round=2] 保留意见'), 'router_marker');
+    assert.equal(classifyInternalText('```json\n{"ok":true}\n```'), 'json_payload');
+    assert.equal(
+      classifyInternalText('Approved (looks good in PR review) with follow-up notes.'),
+      null,
+    );
+  });
 });

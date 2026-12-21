@@ -1,0 +1,190 @@
+/* ==========================================================================
+   Wave B1 · Navigation & Shell Refinements
+   Loaded after presence-surfaces.css in main.tsx
+   ========================================================================== */
+
+/* M05-001 / M05-018 / M05-024: Keep search input readable (never 119px/120px) and
+   let attend + running/brief/later pills coexist cleanly without overlap */
+.left-sidebar .sidebar-top--row {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.left-sidebar .sidebar-action-btn {
+  flex: 1 1 156px;
+  min-width: 148px;
+}
+
+.sidebar-activity-seg,
+.header-activity-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sidebar-activity-seg + .sidebar-activity-seg::before,
+.header-activity-seg + .header-activity-seg::before {
+  content: '·';
+  color: var(--text-muted);
+  margin-right: 2px;
+}
+
+.v6-surface-run {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 5px;
+  height: 20px;
+  border-radius: var(--r-xs);
+  background: var(--bg-intent-hover);
+  color: var(--text-secondary);
+  font-size: var(--fs-code);
+  font-weight: 500;
+}
+
+.v6-surface-run + .attend-count {
+  margin-left: 4px;
+}
+
+@media (max-width: 1319px) {
+  .left-sidebar .sidebar-top--row:has(#btn-sidebar-attend:focus-visible) .sidebar-action-btn .kbd,
+  .left-sidebar .sidebar-top--row:has(#btn-sidebar-activity:focus-visible) .sidebar-action-btn .kbd {
+    display: none;
+  }
+}
+
+/* M05-003: Exact 3-button action clearance (~80px) on hover / keyboard focus / open menu,
+   zero dead space at rest, and clean touch-mode clearance for .thread-more-btn */
+.left-sidebar .thread-row:not(:hover):not(:has(:focus-visible)):not(.is-actions-open) .thread-row-actions {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.left-sidebar .thread-row:is(:hover, :has(:focus-visible), .is-actions-open) .thread-item-left {
+  padding-right: 78px;
+}
+
+.left-sidebar .thread-row--pinned:is(:hover, :has(:focus-visible), .is-actions-open) .thread-item-left {
+  padding-right: 32px;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .left-sidebar .thread-row:not(.is-actions-open) .thread-item-left {
+    padding-right: 30px;
+  }
+}
+
+/* M05-009: Inline channel rename input never collapses inside 232px sidebar */
+.left-sidebar .thread-inline-edit .input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* M05-016: Stacked channel delete confirmation prevents 232px truncation & discloses consequences */
+.left-sidebar .thread-confirm-strip {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  margin: 4px 6px 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--semantic-danger-border);
+  border-radius: var(--r-sm);
+  background: var(--semantic-danger-bg);
+  font-size: var(--fs-code);
+}
+
+.thread-confirm-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.thread-confirm-title {
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.thread-confirm-note {
+  color: var(--text-secondary);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.thread-confirm-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* M05-002: Explicit unloaded/loading/retry state under secondary expanded workspaces */
+.ws-empty-state {
+  display: block;
+  width: 100%;
+  padding: 6px 12px 6px 26px;
+  text-align: left;
+  line-height: 1.45;
+}
+
+.ws-retry-btn {
+  color: var(--text-secondary);
+  border-radius: var(--r-xs);
+  transition: background-color 120ms var(--ease-studio), color 120ms var(--ease-studio);
+}
+
+.ws-retry-btn:hover {
+  background: var(--bg-intent-hover);
+  color: var(--text-primary);
+}
+
+/* M05-005: Engine readiness capsule non-zero vs zero state */
+.v6-engine-pill-ic.is-none {
+  color: var(--sig-del);
+}
+
+/* M17-022: Long paths inside notification toasts wrap cleanly */
+.v6-toast-desc {
+  overflow-wrap: anywhere;
+}
+
+/* M03-021 / M03-022 / M03-023: Header alignment & <=720px narrow responsive guard */
+.stage-header,
+.center-header {
+  padding: 0 16px;
+}
+
+.stage-header__crumb strong {
+  font-family: var(--font-display);
+  font-size: var(--fs-ui);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+@media (max-width: 1023px) {
+  .left-sidebar {
+    width: min(264px, calc(100vw - 48px));
+  }
+}
+
+@media (max-width: 720px) {
+  .stage-header,
+  .center-header {
+    padding: 0 10px;
+    gap: 6px;
+  }
+
+  .stage-header__left,
+  .stage-header__right,
+  .center-header-title,
+  .center-header-actions {
+    gap: 6px;
+  }
+
+  .stage-header__repo,
+  .center-header-repo {
+    max-width: 32%;
+  }
+}

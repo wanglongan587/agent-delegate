@@ -84,6 +84,20 @@ async function lintSemanticColors(page, label) {
   const report = await page.evaluate(() => {
     const attendSelectors = [];
     const addSelectors = [];
+    const visitRules = (rules) => {
+      for (const rule of rules) {
+        if (rule.cssRules) {
+          visitRules(rule.cssRules);
+          continue;
+        }
+        if (!rule.selectorText || !rule.cssText) continue;
+        if (/^:root/.test(rule.selectorText.trim())) continue;
+        if (/var\(--(sig-attend(-ink|-soft)?|semantic-warn-(fg|bg|border)|dot-warn|status-warning(-bg|-border)?)[),]/.test(rule.cssText)) {
+          attendSelectors.push(rule.selectorText);
+        }
+        if (/var\(--sig-add[),]/.test(rule.cssText)) addSelectors.push(rule.selectorText);
+      }
+    };
     for (const sheet of document.styleSheets) {
       let rules;
       try {
@@ -91,24 +105,19 @@ async function lintSemanticColors(page, label) {
       } catch {
         continue;
       }
-      for (const rule of rules) {
-        if (!rule.selectorText || !rule.cssText) continue;
-        if (/^:root/.test(rule.selectorText.trim())) continue;
-        if (/var\(--sig-attend[),]/.test(rule.cssText)) attendSelectors.push(rule.selectorText);
-        if (/var\(--sig-add[),]/.test(rule.cssText)) addSelectors.push(rule.selectorText);
-      }
+      visitRules(rules);
     }
     return { attendSelectors, addSelectors };
   });
   const attendOk = report.attendSelectors.every((sel) =>
-    /(attend|delivery|fail|gate|unresolved|perm-|\.why|dag-node--failed|chip--attend|needs-you)/.test(sel),
+    /(attend|delivery|fail|gate|unresolved|perm-|\.why\[data-outside=['"]true['"]\]|dag-node--failed|chip--attend|needs-you|away-landing|toast\[data-level=['"]attend['"]\])/.test(sel),
   );
   check(`语义色 · --sig-attend 白名单 · ${label}`, attendOk, report.attendSelectors.join(' | '));
   const addGroups = new Set();
   for (const sel of report.addSelectors) {
     if (/diff-line--add|diff-stat-add|diff-add|\.add\b/.test(sel)) addGroups.add('diff-add');
     else if (/accepted|accept/.test(sel)) addGroups.add('accepted');
-    else if (/merged|success|status-dot--ok|chip--add|badge--success|verify/.test(sel)) addGroups.add('merged-success');
+    else if (/merged|success|status-dot--ok|chip--add|badge--success|verify|v6-engine-pill-ic|desk-outcome-bar--done/.test(sel)) addGroups.add('merged-success');
     else addGroups.add(`other:${sel}`);
   }
   check(`语义色 · --sig-add 语义 ≤3 种 · ${label}`, addGroups.size <= 3, [...addGroups].join(' | '));
@@ -267,6 +276,7 @@ async function main() {
           displayName,
           specialtySummary: `${displayName} 负责评审`,
           adapterId,
+          canDelegate: adapterId !== 'pi',
         })
       ).agent;
 
@@ -336,7 +346,7 @@ async function main() {
     await page.locator('#left-sidebar').waitFor({ timeout: 20_000 });
 
     // 选中圆桌
-    await page.locator('#left-sidebar .thread-row', { hasText: '架构红蓝评审' }).first().click();
+    await page.locator('#left-sidebar .thread-row', { hasText: '架构红蓝评审' }).filter({ has: page.locator('.thread-room-tag') }).first().click();
     await page.locator('#room-queue').waitFor({ timeout: 15_000 });
     // 成员列表加载完成后队列条才会给出真实的「下一位」；加载期显示的是「正在读取房间成员…」。
     await page.locator('#room-next-who').waitFor({ timeout: 15_000 });
@@ -358,7 +368,7 @@ async function main() {
     check('圆桌 · 下一位 ≠ 最后发言者', queue.who === 'Security Reviewer' && queue.who !== 'Architect', JSON.stringify(queue));
     check(
       '圆桌 · 理由来自真实未回应推导',
-      /被点名/.test(queue.reason) && /尚未发言/.test(queue.reason) && /点名了Security Reviewer/.test(queue.reasonTitle) && /还没有发言/.test(queue.reasonTitle),
+      /被点名/.test(queue.reason) && /尚未发言/.test(queue.reason) && /点名了\s*Security Reviewer/.test(queue.reasonTitle) && /还没有发言/.test(queue.reasonTitle),
       JSON.stringify({ reason: queue.reason, title: queue.reasonTitle }),
     );
     check('圆桌 · 理由可完整阅读（scrollWidth ≤ clientWidth）', queue.scrollWidth <= queue.clientWidth + 1, JSON.stringify(queue));
@@ -440,7 +450,12 @@ async function main() {
     check('契约 · turn_state started 带 speakerId + reasonCode + reason', startedStates.every((e) => typeof e.payload?.speakerId === 'string' && typeof e.payload?.reasonCode === 'string' && typeof e.payload?.reason === 'string'), JSON.stringify(startedStates.map((e) => e.payload)));
 
     // ── ③ 需求卡：收敛提炼 → 五栏 + 未决 + 相关路径；证据台不再写「未生成」───────
-    const productsBefore = await page.evaluate(() => document.querySelector('#room-products')?.textContent ?? '');
+    const collapsedBefore = await page.evaluate(() => document.querySelector('#diff-pane')?.classList.contains('is-collapsed') ?? true);
+    if (collapsedBefore) {
+      await page.locator('#btn-toggle-workbench, #btn-toggle-diff').first().click();
+    }
+    await page.locator('#diff-pane [data-ev-tab="artifacts"]').click();
+    const productsBefore = await page.evaluate(() => document.querySelector('#diff-pane')?.textContent ?? '');
     check('需求卡 · 生成前证据台如实写「未生成」', /未生成/.test(productsBefore), productsBefore.slice(0, 120));
 
     await page.locator('#room-req-create').click();
@@ -464,25 +479,19 @@ async function main() {
     check('需求卡 · 状态为草稿且可转交', cardApi.status === 'draft', cardApi.status);
     await page.screenshot({ path: path.join(OUT, '03-room-req-card.png') });
 
-    const productsAfter = await page.evaluate(() => document.querySelector('#room-products')?.textContent ?? '');
+    await page.locator('#diff-pane [data-ev-tab="artifacts"]').click();
+    const productsAfter = await page.evaluate(() => document.querySelector('#diff-pane')?.textContent ?? '');
     check('需求卡 · 生成后证据台不再写「未生成」', !/未生成/.test(productsAfter), productsAfter.slice(0, 160));
     check('需求卡 · 证据台显示同一张卡', productsAfter.includes(cardApi.title) && productsAfter.includes(cardApi.backgroundGoal), productsAfter.slice(0, 200));
 
-    // ── ④ 转交：新建干净频道（只有卡）+ 可回到圆桌 ───────────────────────────────
+    // ── ④ 转交：自动跳到新建干净频道（只有卡）+ 回到圆桌保留手动跳转入口 ───────────────────
     await page.locator('#room-req-handoff').click();
-    await page.locator('#room-req-open-target').waitFor({ timeout: 15_000 });
-    const handoffState = await page.evaluate(() => ({
-      button: document.querySelector('#room-req-handoff')?.textContent?.trim() ?? '',
-      text: (document.querySelector('#room-req-card')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
-    }));
-    check('转交 · 按钮变为「已转交」', handoffState.button === '已转交', handoffState.button);
+    await page.locator('#handoff-req-card').waitFor({ timeout: 15_000 });
 
     const targetCards = (await apiJson('GET', `/api/channels/${room.id}/requirement-cards?role=source`)).cards;
     const targetChannelId = targetCards[0].targetPlannerChannelId;
     check('转交 · 卡片状态 handed_off 且指向新频道', targetCards[0].status === 'handed_off' && typeof targetChannelId === 'string', JSON.stringify(targetCards[0]));
 
-    await page.locator('#room-req-open-target').click();
-    await page.locator('#handoff-req-card').waitFor({ timeout: 15_000 });
     const newChannelMessages = (await apiJson('GET', `/api/channels/${targetChannelId}/messages`)).messages;
     check('转交 · 新频道只有一条消息（就是这张卡）', newChannelMessages.length === 1, JSON.stringify(newChannelMessages.map((m) => m.content.slice(0, 40))));
     check('转交 · 载体消息带 requirementCardId', newChannelMessages[0].metadata?.requirementCardId === cardApi.id, JSON.stringify(newChannelMessages[0].metadata));
@@ -506,11 +515,22 @@ async function main() {
     await page.locator('#room-queue').waitFor({ timeout: 15_000 });
     const backInRoom = await page.evaluate(() => document.querySelector('#center-header h1')?.textContent?.trim() ?? '');
     check('转交 · 可回到圆桌原发言', backInRoom === '架构红蓝评审', backInRoom);
+    await page.locator('#room-req-open-target').waitFor({ timeout: 15_000 });
+    const handoffState = await page.evaluate(() => ({
+      button: document.querySelector('#room-req-handoff')?.textContent?.trim() ?? '',
+    }));
+    check('转交 · 按钮变为「已转交」且保留手动打开入口', handoffState.button === '已转交', handoffState.button);
+    await page.locator('#room-req-open-target').click();
+    await page.locator('#handoff-req-card').waitFor({ timeout: 15_000 });
+    await page.locator('#handoff-back-to-room').click();
+    await page.locator('#room-queue').waitFor({ timeout: 15_000 });
 
     // ── ⑤ A2：头部无 Auto 胶囊；成员管理弹窗内含默认回复策略 ─────────────────────
     const headerText = await page.evaluate(() => document.querySelector('#center-header')?.textContent ?? '');
     check('A2 · 头部不再渲染 Auto 胶囊', !/\bAuto\b/.test(headerText), headerText.slice(0, 160));
-    await page.locator('#center-header button', { hasText: '成员' }).first().click();
+    await page.locator('#btn-group-menu').click();
+    await page.locator('#menu-item-group-members').waitFor({ state: 'visible', timeout: 5_000 });
+    await page.locator('#menu-item-group-members').click();
     const modalText = await page.evaluate(() => document.body.innerText ?? '');
     check('A2 · 成员管理弹窗保留默认回复策略', /默认回复/.test(modalText), modalText.slice(0, 200));
     await page.keyboard.press('Escape');
@@ -569,7 +589,7 @@ async function main() {
       return { updatedAt: el?.getAttribute('data-updated-at') ?? null, text: el?.textContent?.trim() ?? '' };
     });
     await page.locator('[data-edit-key^="ws:"]').first().click();
-    const editor = page.locator('[id^="assets-editor-ws:"]');
+    const editor = page.locator('[id^="assets-editor-ws-"]');
     await editor.waitFor({ timeout: 5000 });
     const prevContent = await editor.inputValue();
     await editor.fill(`${prevContent}\n\n## M3 E2E 追加\n\n- 归一化只在 parser 做一次。\n`);
@@ -593,7 +613,7 @@ async function main() {
 
     // ── ⑦ 引擎两条后果 chip（C6-A，按事实）───────────────────────────────────────
     await page.locator('.sidebar-settings-trigger').click();
-    await page.locator('.settings-nav-item', { hasText: '引擎管理' }).waitFor({ timeout: 10_000 });
+    await page.locator('.settings-category-tab', { hasText: '引擎管理' }).waitFor({ timeout: 10_000 });
     const enginesUi = await page.evaluate(() => {
       const out = {};
       for (const adapterId of ['claude-code', 'codex', 'opencode', 'pi']) {
@@ -654,7 +674,7 @@ async function main() {
     await page.screenshot({ path: path.join(OUT, '06-engines-chips.png') });
 
     // ── ⑧ 角色工坊：信任档 3 档 radio + 备忘字段（C7-A / C8-A）───────────────────
-    await page.locator('.settings-nav-item', { hasText: '智能体角色' }).click();
+    await page.locator('.settings-category-tab', { hasText: '智能体角色' }).click();
     await page.locator('.trust-radios').waitFor({ timeout: 10_000 });
     // 选中本轮创建的角色（列表默认选第一个，且预设里也有同名角色 → 按 id 选）
     await page.locator(`.list-column .session-row[data-agent-id="${mp.id}"]`).click();
@@ -692,11 +712,53 @@ async function main() {
     await page.screenshot({ path: path.join(OUT, '07-roster-trust-memo.png') });
 
     // ── ⑨ Lint / 四档视口 / console ─────────────────────────────────────────────
-    await page.locator('.sidebar-back-btn').click();
-    await page.locator('#left-sidebar .thread-row', { hasText: '架构红蓝评审' }).first().click();
+    await page.locator('#btn-stage-back').click();
+    await page.locator('#left-sidebar .thread-row', { hasText: '架构红蓝评审' }).filter({ has: page.locator('.thread-room-tag') }).first().click();
     await page.locator('#room-queue').waitFor({ timeout: 15_000 });
-    const roomText = await page.evaluate(() => (document.querySelector('#center-pane')?.textContent ?? '').replace(/\s+/g, ' ').trim());
-    check('圆桌 · 不上屏立场标签（无后端字段）', !/正方|反方|中立/.test(roomText), roomText.slice(0, 200));
+    const rosterAgentsRes = await apiJson('GET', '/api/roster-agents');
+    const agentById = new Map((rosterAgentsRes.agents ?? []).map((a) => [a.id, a]));
+    const roomMemberIds = new Set([mp.id, ar.id, sr.id]);
+    const expectedStanceByName = new Map(
+      (rosterAgentsRes.agents ?? [])
+        .filter((a) => roomMemberIds.has(a.id))
+        .map((a) => [a.displayName, a.defaultStance]),
+    );
+    const stanceAudit = await page.evaluate(() => {
+      const stream = document.querySelector('#center-stream');
+      const stances = [...(stream?.querySelectorAll('.v6-speech-stance') ?? [])].map((el) => {
+        const author = el.closest('.turn-author');
+        const nameEl = author?.querySelector('span:not(.v6-byline-mono):not(.v6-speech-stance)');
+        return {
+          speaker: nameEl?.textContent?.trim() ?? '',
+          dataStance: el.getAttribute('data-stance') ?? '',
+          text: el.textContent?.trim() ?? '',
+        };
+      });
+      const fakeRebuttalNodes = stream?.querySelectorAll('[data-rebuttal], .v6-speech-rebuttal').length ?? 0;
+      const roomText = (document.querySelector('#center-pane')?.textContent ?? '').replace(/\s+/g, ' ').trim();
+      return {
+        stances,
+        fakeRebuttalNodes,
+        hasFakeRebuttalText: /反驳链/.test(roomText),
+      };
+    });
+    const stanceLabelMap = { pro: '正方', con: '反方', neutral: '中立' };
+    const stancesMatchApi =
+      stanceAudit.stances.length >= 1 &&
+      stanceAudit.stances.every((s) => {
+        const expected = expectedStanceByName.get(s.speaker);
+        return expected !== undefined && s.dataStance === expected && s.text === stanceLabelMap[expected];
+      });
+    check(
+      '圆桌 · 立场标签仅基于后端 defaultStance 真实渲染且不伪造反驳链',
+      stancesMatchApi && stanceAudit.fakeRebuttalNodes === 0 && !stanceAudit.hasFakeRebuttalText,
+      JSON.stringify({
+        stances: stanceAudit.stances,
+        fakeRebuttalNodes: stanceAudit.fakeRebuttalNodes,
+        hasFakeRebuttalText: stanceAudit.hasFakeRebuttalText,
+        apiCount: agentById.size,
+      }),
+    );
     await lintVisibleText(page, '圆桌');
     await lintFontSizes(page, '#center-pane', '圆桌');
     await lintSemanticColors(page, '圆桌');
@@ -727,7 +789,7 @@ async function main() {
     });
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.locator('#left-sidebar').waitFor({ timeout: 20_000 });
-    await page.locator('#left-sidebar .thread-row', { hasText: '架构红蓝评审' }).first().click();
+    await page.locator('#left-sidebar .thread-row', { hasText: '架构红蓝评审' }).filter({ has: page.locator('.thread-room-tag') }).first().click();
     await page.locator('#room-queue').waitFor({ timeout: 15_000 });
     await page.locator('#room-next-who').waitFor({ timeout: 15_000 });
     const darkTheme = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
@@ -751,6 +813,7 @@ async function main() {
     fs.writeFileSync(path.join(OUT, 'network-log.txt'), apiLog.join('\n'));
     console.log(`M3 E2E PASS: ${results.length} assertions`);
   } finally {
+    await browser.close().catch(() => {});
     await d.dispose?.();
   }
 }

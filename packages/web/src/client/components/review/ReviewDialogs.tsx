@@ -1,5 +1,9 @@
 import { type ReactElement, useMemo } from 'react';
-import { computeReviewTotals, countVerifyFailures } from '../../lib/merge-gate.js';
+import {
+  computeRawDiffTotals,
+  computeReviewTotals,
+  countVerifyFailures,
+} from '../../lib/merge-gate.js';
 import { useAppStore } from '../../stores/app-store.js';
 import { useInboxStore } from '../../stores/inbox-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
@@ -15,7 +19,13 @@ export function ReviewDialogs(): ReactElement | null {
   const readiness = useReviewStore((s) => s.readiness);
   const readinessKnown = useReviewStore((s) => s.readinessKnown);
   const bulkAccepted = useReviewStore((s) => s.bulkAccepted);
+  const bulkAck = useReviewStore((s) => s.bulkAck);
+  const decisionFingerprint = useReviewStore((s) => s.decisionFingerprint);
+  const bulkAckFingerprint = useReviewStore((s) => s.bulkAckFingerprint);
+  const bulkAccepting = useReviewStore((s) => s.bulkAccepting);
+  const pendingHunkKeys = useReviewStore((s) => s.pendingHunkKeys);
   const forceMerge = useReviewStore((s) => s.forceMerge);
+  const delivery = useReviewStore((s) => s.delivery);
   const mergeDialogOpen = useReviewStore((s) => s.mergeDialogOpen);
   const dropDialogOpen = useReviewStore((s) => s.dropDialogOpen);
   const applying = useReviewStore((s) => s.applying);
@@ -31,10 +41,15 @@ export function ReviewDialogs(): ReactElement | null {
   const detail = planId !== null ? planDetailsById[planId] : undefined;
   const plan = detail?.plan;
   const totals = useMemo(() => computeReviewTotals(diff?.files ?? [], decisions), [diff, decisions]);
+  const rawTotals = useMemo(
+    () => (diff !== null ? computeRawDiffTotals(diff.files) : null),
+    [diff],
+  );
   const verifyFailedCount = useMemo(
     () => (detail !== undefined ? countVerifyFailures(detail.subtasks, detail.runs) : 0),
     [detail],
   );
+  const pendingWriteCount = Object.keys(pendingHunkKeys).length + (bulkAccepting ? 1 : 0);
 
   async function handleConfirmMerge(): Promise<void> {
     try {
@@ -46,14 +61,26 @@ export function ReviewDialogs(): ReactElement | null {
             )
           : undefined;
       const res = await confirmMerge();
+      const isFolder = res.targetBranch === 'local';
+      const commitLabel =
+        typeof res.mergedCommit === 'string' && res.mergedCommit.length > 0 && res.mergedCommit !== 'local'
+          ? res.mergedCommit.slice(0, 7)
+          : null;
       if (matchingCard !== undefined) {
-        inbox.recordResolved(matchingCard, `已合入 ${res.targetBranch} (${res.mergedCommit.slice(0, 7)})`);
+        inbox.recordResolved(
+          matchingCard,
+          isFolder
+            ? '已交付到本地目录'
+            : `已合入 ${res.targetBranch}${commitLabel ? ` (${commitLabel})` : ''}`,
+        );
       }
       void inbox.refresh().catch(() => {});
       pushNotification(
         'success',
-        '已合入 main',
-        `${res.skippedHunkCount > 0 ? `${res.skippedHunkCount} 个被拒 hunk 已跳过 · ` : ''}提交 ${res.mergedCommit.slice(0, 7)} 已合入 ${res.targetBranch}`,
+        isFolder ? '已交付到本地目录' : `已合入 ${res.targetBranch}`,
+        isFolder
+          ? '计划交付已完成（本地目录工作区）。'
+          : `${res.skippedHunkCount > 0 ? `${res.skippedHunkCount} 个被拒 hunk 已跳过 · ` : ''}${commitLabel ? `提交 ${commitLabel} ` : ''}已合入 ${res.targetBranch}`,
       );
     } catch {
       // error 已写入 store.error
@@ -63,18 +90,29 @@ export function ReviewDialogs(): ReactElement | null {
   async function handleConfirmDrop(): Promise<void> {
     try {
       const inbox = useInboxStore.getState();
+      const targetPlanId = planId;
       const matchingCard =
-        planId !== null
+        targetPlanId !== null
           ? inbox.model.cards.find(
-              (c) => (c.kind === 'delivery' || c.kind === 'conflict') && c.planId === planId,
+              (c) => (c.kind === 'delivery' || c.kind === 'conflict') && c.planId === targetPlanId,
             )
           : undefined;
       await confirmDrop();
+      const receipt =
+        targetPlanId !== null ? usePlanStore.getState().deliveryReceiptsByPlanId[targetPlanId] : undefined;
+      const cleanedCount = receipt?.cleanedWorktreePaths?.length ?? 0;
+      const targetLabel = receipt?.targetBranch ?? plan?.targetBranch ?? 'main';
       if (matchingCard !== undefined) {
         inbox.recordResolved(matchingCard, '已放弃这次交付');
       }
       void inbox.refresh().catch(() => {});
-      pushNotification('info', '已放弃这次交付', '集成工作树已删除；main 未被改动。');
+      pushNotification(
+        'info',
+        '已放弃这次交付',
+        cleanedCount > 0
+          ? `已清理 ${cleanedCount} 个工作树；${targetLabel === 'local' ? '本地目录' : targetLabel} 未被改动。`
+          : `交付已取消；${targetLabel === 'local' ? '本地目录' : targetLabel} 未被改动。`,
+      );
     } catch {
       // error 已写入 store.error
     }
@@ -89,12 +127,23 @@ export function ReviewDialogs(): ReactElement | null {
         integrationBranch={plan?.integrationBranch ?? 'integration'}
         subtaskCount={detail?.subtasks.length ?? 0}
         totals={totals}
+        rawTotals={rawTotals}
         conflictFiles={readiness?.conflictFiles ?? []}
         conflictCheckSupported={readiness?.conflictCheckSupported ?? false}
         readinessKnown={readinessKnown}
+        {...(readiness?.mainAhead !== undefined ? { mainAhead: readiness.mainAhead } : {})}
         verifyFailedCount={verifyFailedCount}
         forceMerge={forceMerge}
         bulkAccepted={bulkAccepted}
+        bulkAck={bulkAck}
+        decisionFingerprint={decisionFingerprint}
+        bulkAckFingerprint={bulkAckFingerprint}
+        truncated={diff?.truncated === true}
+        pendingWriteCount={pendingWriteCount}
+        delivery={delivery}
+        planStatus={plan?.status ?? null}
+        baselineMode={plan?.baselineMode ?? null}
+        dirtySnapshotCommit={plan?.dirtySnapshotCommit ?? null}
         error={error}
         onClose={closeMergeDialog}
         onConfirm={() => { void handleConfirmMerge(); }}
@@ -103,8 +152,14 @@ export function ReviewDialogs(): ReactElement | null {
         open={dropDialogOpen}
         applying={applying}
         integrationBranch={plan?.integrationBranch ?? 'integration'}
+        targetBranch={plan?.targetBranch ?? 'main'}
         subtaskCount={detail?.subtasks.length ?? 0}
         totals={totals}
+        rawTotals={rawTotals}
+        hasActiveWorktree={
+          (plan?.integrationWorktreePath ?? null) !== null ||
+          (detail?.integrationWorktree ?? null) !== null
+        }
         error={error}
         onClose={closeDropDialog}
         onConfirm={() => { void handleConfirmDrop(); }}

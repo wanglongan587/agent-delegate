@@ -1,11 +1,61 @@
 // 全局 UI 动作（⌘⇧\ 全宽审阅 / ⌘\ 证据台 / ⌘1–4 surface / ⌘N）——键盘与命令面板同源，不各写一份。
+import type { Channel } from '@agent-delegate/shared';
+import { resolveChannelPlan } from '../lib/plan-selector.js';
+import { isNarrowViewportNow, restoreFocusToVisibleTarget } from '../hooks/useStudioNavigation.js';
 import { useAppStore, makeScopedDiffKey } from './app-store.js';
 import { useChatStore } from './chat-store.js';
-import { useInboxStore } from './inbox-store.js';
 import { usePlanStore } from './plan-store.js';
 import { useReviewStore } from './review-store.js';
+import { useSystemLogStore } from './system-log-store.js';
 import { useWorkbenchStore } from './workbench-store.js';
 import { createPlannerChannel, createRoomChannel } from './channel-actions.js';
+
+const recentThreadByWorkspace = new Map<string, string>();
+const recentRoomByWorkspace = new Map<string, string>();
+
+function syncRecentChannelFromChatState(state: {
+  readonly channelsByWorkspace: Readonly<Record<string, readonly Channel[]>>;
+  readonly selectedChannelId: string | null;
+}): void {
+  const entries = Object.entries(state.channelsByWorkspace);
+  if (entries.length === 0 && state.selectedChannelId === null) {
+    recentThreadByWorkspace.clear();
+    recentRoomByWorkspace.clear();
+    return;
+  }
+  if (state.selectedChannelId === null) {
+    return;
+  }
+  for (const [wsId, list] of entries) {
+    const match = list.find((c) => c.id === state.selectedChannelId);
+    if (match !== undefined) {
+      if (match.type === 'group') {
+        recentRoomByWorkspace.set(wsId, match.id);
+      } else {
+        recentThreadByWorkspace.set(wsId, match.id);
+      }
+      return;
+    }
+  }
+}
+
+syncRecentChannelFromChatState(useChatStore.getState());
+useChatStore.subscribe((state) => {
+  syncRecentChannelFromChatState(state);
+});
+
+function pickMostRecentFallbackChannel(list: readonly Channel[]): Channel | undefined {
+  if (list.length === 0) {
+    return undefined;
+  }
+  let best = list[list.length - 1]!;
+  for (const ch of list) {
+    if (ch.updatedAt > best.updatedAt) {
+      best = ch;
+    }
+  }
+  return best;
+}
 
 let pendingScrollRestore: { readonly channelId: string; readonly scrollTop: number } | null = null;
 
@@ -18,25 +68,31 @@ export function consumePendingScrollRestore(channelId: string): number | null {
   return null;
 }
 
-/** 当前线程的活跃计划（与线程视图一致：频道 activePlanId → 否则按 plannerChannelId 找）。 */
+/** 当前线程的活跃计划（统一走 resolveChannelPlan：(workspaceId, channelId, planId) 严格归属）。 */
 export function resolveCurrentPlan(): {
   readonly planId: string | null;
   readonly workspaceId: string | null;
   readonly channelId: string | null;
+  readonly isPlanReviewable: boolean;
+  readonly planReviewReadOnly: boolean;
 } {
   const app = useAppStore.getState();
   const chat = useChatStore.getState();
   const plans = usePlanStore.getState();
-  const wsId = app.selectedWorkspaceId;
-  const chId = chat.selectedChannelId;
-  const channels = wsId !== null ? (chat.channelsByWorkspace[wsId] ?? []) : [];
-  const channel = channels.find((c) => c.id === chId);
-  const wsPlans = wsId !== null ? (plans.plansByWorkspace[wsId] ?? []) : [];
-  const planId =
-    channel !== undefined && channel.type === 'planner'
-      ? (channel.activePlanId ?? wsPlans.find((p) => p.plannerChannelId === channel.id)?.id ?? null)
-      : null;
-  return { planId, workspaceId: wsId, channelId: chId };
+  const resolved = resolveChannelPlan({
+    workspaceId: app.selectedWorkspaceId,
+    channelId: chat.selectedChannelId,
+    channelsByWorkspace: chat.channelsByWorkspace,
+    plansByWorkspace: plans.plansByWorkspace,
+    planDetailsById: plans.planDetailsById,
+  });
+  return {
+    planId: resolved.planId,
+    workspaceId: resolved.workspaceId,
+    channelId: resolved.channelId,
+    isPlanReviewable: resolved.isPlanReviewable,
+    planReviewReadOnly: resolved.planReviewReadOnly,
+  };
 }
 
 /** 审阅最大化切换（Mod+Shift+\：统一进入 RightWorkbench 计划审阅最大化，有计划时可用）。 */
@@ -47,6 +103,14 @@ export function openFullReview(): void {
   if (review.open || (wb.workbenchMaximized && !app.diffPaneCollapsed)) {
     review.closeReview();
     wb.setWorkbenchMaximized(false);
+    if (isNarrowViewportNow()) {
+      app.setDiffPaneCollapsed(true, { explicit: false });
+      app.setSplitActivePane('stream');
+    }
+    restoreFocusToVisibleTarget(
+      null,
+      '#center-pane textarea, #center-header #btn-toggle-sidebar, #btn-sidebar-search',
+    );
     return;
   }
   const { planId, workspaceId, channelId } = resolveCurrentPlan();
@@ -56,6 +120,56 @@ export function openFullReview(): void {
   }
   app.requestGuardedAction(() => {
     void review.openReview(planId, workspaceId, channelId, { maximize: true });
+  });
+}
+
+/** 显式打开系统日志停靠面板（若处于全宽审阅 / settings / assets，则退出全宽并切回目标工作区线程）。 */
+export function openSystemLogDock(): void {
+  const app = useAppStore.getState();
+  const chat = useChatStore.getState();
+  const wb = useWorkbenchStore.getState();
+  const review = useReviewStore.getState();
+
+  const wsId = app.selectedWorkspaceId ?? app.workspaces[0]?.id ?? null;
+  if (wsId === null) {
+    app.pushNotification(
+      'warning',
+      '还没有工作区',
+      '先导入一个项目文件夹并选择对话后，才能查看系统日志。',
+    );
+    return;
+  }
+  const channels = chat.channelsByWorkspace[wsId] ?? [];
+  const targetChannelId = chat.selectedChannelId ?? channels[0]?.id ?? null;
+  if (targetChannelId === null) {
+    app.pushNotification(
+      'warning',
+      '当前工作区还没有对话',
+      '新建或打开一条对话后，才能查看系统日志。',
+    );
+    return;
+  }
+
+  app.requestGuardedAction(() => {
+    if (app.selectedWorkspaceId !== wsId) {
+      app.selectWorkspace(wsId);
+    }
+    if (chat.selectedChannelId !== targetChannelId) {
+      void chat.selectChannel(targetChannelId).catch(() => {});
+    }
+    if (app.activeView !== 'workspaces') {
+      app.setActiveView('workspaces');
+    }
+    if (review.open) {
+      review.closeReview();
+    }
+    if (wb.workbenchMaximized) {
+      wb.setWorkbenchMaximized(false);
+    }
+    if (app.splitActivePane === 'diff') {
+      app.setSplitActivePane('stream');
+    }
+    useSystemLogStore.getState().openDock();
   });
 }
 
@@ -155,12 +269,19 @@ export function returnToNavigationOrigin(): boolean {
   });
 }
 
-/** Mod+1–4：待办与后台运行 / 线程 / 圆桌 / 记忆与规则（契约 3.6）。 */
+/** Mod+1–4：收件箱 / 线程 / 圆桌 / 记忆与规则（D1-A + 契约 3.6 + M18-007）。 */
 export function switchSurface(index: 1 | 2 | 3 | 4): void {
   const app = useAppStore.getState();
   const chat = useChatStore.getState();
+  syncRecentChannelFromChatState(chat);
+
   if (index === 1) {
-    useInboxStore.getState().openTodoDrawer(null);
+    if (app.activeView === 'inbox') {
+      return;
+    }
+    app.requestGuardedAction(() => {
+      app.setActiveView('inbox');
+    });
     return;
   }
   if (index === 4) {
@@ -177,47 +298,63 @@ export function switchSurface(index: 1 | 2 | 3 | 4): void {
   const current = channels.find((c) => c.id === chat.selectedChannelId);
 
   if (index === 2) {
+    const threads = channels.filter((c) => c.type !== 'group');
+    const recentId = wsId !== null ? recentThreadByWorkspace.get(wsId) : undefined;
+    const recentThread =
+      recentId !== undefined ? threads.find((c) => c.id === recentId) : undefined;
+    const targetThread =
+      current !== undefined && current.type !== 'group'
+        ? current
+        : (recentThread ?? pickMostRecentFallbackChannel(threads));
+
     app.requestGuardedAction(() => {
-      // Mod+2 线程：当前已是线程就只切视图；当前在圆桌则切到最近一条线程。
       app.setActiveView('workspaces');
-      if (current !== undefined && current.type !== 'group') {
-        return;
-      }
-      const threads = channels.filter((c) => c.type !== 'group');
-      const thread = threads[threads.length - 1];
-      if (thread !== undefined) {
-        void chat.selectChannel(thread.id).catch(() => {});
+      if (targetThread !== undefined && targetThread.id !== chat.selectedChannelId) {
+        void chat.selectChannel(targetThread.id).catch(() => {});
       }
     });
     return;
   }
 
-  // Mod+3 圆桌：切到当前工作区最近一条圆桌；没有就如实说明，不替用户新建。
+  // Mod+3 圆桌：切到当前工作区最近访问的圆桌（含回退）；没有就如实说明，不替用户新建。
+  const rooms = channels.filter((c) => c.type === 'group');
+  const recentRoomId = wsId !== null ? recentRoomByWorkspace.get(wsId) : undefined;
+  const recentRoom =
+    recentRoomId !== undefined ? rooms.find((c) => c.id === recentRoomId) : undefined;
+  const targetRoom =
+    current !== undefined && current.type === 'group'
+      ? current
+      : (recentRoom ?? pickMostRecentFallbackChannel(rooms));
+
+  if (targetRoom === undefined) {
+    app.pushNotification(
+      'warning',
+      '这个工作区还没有圆桌',
+      '用命令面板的「新圆桌」或待办面板入口开一个。',
+    );
+    return;
+  }
+
   app.requestGuardedAction(() => {
     app.setActiveView('workspaces');
-    if (current !== undefined && current.type === 'group') {
-      return;
+    if (targetRoom.id !== chat.selectedChannelId) {
+      void chat.selectChannel(targetRoom.id).catch(() => {});
     }
-    const rooms = channels.filter((c) => c.type === 'group');
-    const room = rooms[rooms.length - 1];
-    if (room === undefined) {
-      app.pushNotification(
-        'warning',
-        '这个工作区还没有圆桌',
-        '用命令面板的「新圆桌」或待办面板入口开一个。',
-      );
-      return;
-    }
-    void chat.selectChannel(room.id).catch(() => {});
   });
 }
 
-/** ⌘N：新对话（没有工作区时如实提示）。 */
+/** ⌘N：新对话（显式校验已选中工作区，不静默回退到首个工作区）。 */
 export function createNewThread(): void {
   const app = useAppStore.getState();
-  const wsId = app.selectedWorkspaceId ?? app.workspaces[0]?.id ?? null;
+  const wsId = app.selectedWorkspaceId;
   if (wsId === null) {
-    app.pushNotification('warning', '还没有工作区', '先导入一个项目文件夹，才能新建对话。');
+    app.pushNotification(
+      'warning',
+      app.workspaces.length === 0 ? '还没有工作区' : '尚未选择工作区',
+      app.workspaces.length === 0
+        ? '先导入一个项目文件夹，才能新建对话。'
+        : '先在左侧选择一个工作区，才能新建对话。',
+    );
     return;
   }
   app.requestGuardedAction(() => {
@@ -227,9 +364,15 @@ export function createNewThread(): void {
 
 export function createNewRoom(): void {
   const app = useAppStore.getState();
-  const wsId = app.selectedWorkspaceId ?? app.workspaces[0]?.id ?? null;
+  const wsId = app.selectedWorkspaceId;
   if (wsId === null) {
-    app.pushNotification('warning', '还没有工作区', '先导入一个项目文件夹，才能开圆桌。');
+    app.pushNotification(
+      'warning',
+      app.workspaces.length === 0 ? '还没有工作区' : '尚未选择工作区',
+      app.workspaces.length === 0
+        ? '先导入一个项目文件夹，才能开圆桌。'
+        : '先在左侧选择一个工作区，才能开圆桌。',
+    );
     return;
   }
   app.requestGuardedAction(() => {

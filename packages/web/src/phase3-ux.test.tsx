@@ -766,7 +766,7 @@ describe('Phase 3 v4: CenterStream Thinking Persistence, Subtask Isolation, Rout
           method: 'POST',
           path: '/api/roster-agents',
           body: {
-            displayName: '默认智能体 (codex)',
+            displayName: '默认智能体 (Codex)',
             adapterId: 'codex',
             canDelegate: true,
             defaultTrustMode: 'sandbox_smart',

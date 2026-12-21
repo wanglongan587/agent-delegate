@@ -18,6 +18,7 @@ import { Button } from './components/ui/index.js';
 import { SettingsView } from './components/views/SettingsView.js';
 import { restoreFocusToVisibleTarget, useStudioNavigation } from './hooks/useStudioNavigation.js';
 import { bootstrapTokenFromLocation, extractTokenFromHash } from './lib/auth.js';
+import { resolveChannelPlan } from './lib/plan-selector.js';
 import { applyThemePreferenceToDocument, getSharedWsClient, useAppStore } from './stores/app-store.js';
 import { useChatStore } from './stores/chat-store.js';
 import { useInboxStore } from './stores/inbox-store.js';
@@ -58,6 +59,7 @@ export function App(): ReactElement {
   const loadWorkspaceChannels = useChatStore((s) => s.loadWorkspaceChannels);
 
   const plansByWorkspace = usePlanStore((s) => s.plansByWorkspace);
+  const planDetailsById = usePlanStore((s) => s.planDetailsById);
   const selectedPlanId = usePlanStore((s) => s.selectedPlanId);
   const loadWorkspacePlans = usePlanStore((s) => s.loadWorkspacePlans);
   const selectPlan = usePlanStore((s) => s.selectPlan);
@@ -69,6 +71,7 @@ export function App(): ReactElement {
   const bootStartedRef = useRef(false);
   const initialLoadTriggeredRef = useRef(false);
   const loadedWorkspacesRef = useRef<Set<string>>(new Set());
+  const bgLoadedWorkspacesRef = useRef<Set<string>>(new Set());
   const lastAttemptedWorkspaceRef = useRef<string | null>(null);
   const lastChannelIdRef = useRef<string | null>(null);
   const autoExpandedDeliveryRef = useRef<Set<string>>(new Set());
@@ -186,15 +189,20 @@ export function App(): ReactElement {
     }
     const inbox = useInboxStore.getState();
     inbox.noteReturnFromAway();
+    useAppStore.getState().tickClock();
     const onVisibility = (): void => {
+      useAppStore.getState().tickClock();
       if (globalThis.document.visibilityState === 'visible') {
         inbox.noteReturnFromAway();
+        inbox.tick();
       } else {
         inbox.noteHidden();
       }
     };
     globalThis.document.addEventListener('visibilitychange', onVisibility);
     const timer = setInterval(() => {
+      useAppStore.getState().tickClock();
+      inbox.tick();
       if (globalThis.document.visibilityState === 'visible') {
         inbox.markActive();
       }
@@ -209,6 +217,7 @@ export function App(): ReactElement {
     if (authStatus !== 'authenticated') {
       initialLoadTriggeredRef.current = false;
       loadedWorkspacesRef.current.clear();
+      bgLoadedWorkspacesRef.current.clear();
       lastAttemptedWorkspaceRef.current = null;
       return;
     }
@@ -241,13 +250,25 @@ export function App(): ReactElement {
     if (lastAttemptedWorkspaceRef.current === selectedWorkspaceId) {
       return;
     }
-    lastAttemptedWorkspaceRef.current = selectedWorkspaceId;
-    loadedWorkspacesRef.current.add(selectedWorkspaceId);
+    const targetWorkspaceId = selectedWorkspaceId;
+    lastAttemptedWorkspaceRef.current = targetWorkspaceId;
+    loadedWorkspacesRef.current.add(targetWorkspaceId);
     void Promise.all([
-      loadWorkspaceChannels(selectedWorkspaceId),
-      loadWorkspacePlans(selectedWorkspaceId),
+      loadWorkspaceChannels(targetWorkspaceId).then((channels) => {
+        if (
+          channels.length > 0 &&
+          useChatStore.getState().selectedChannelId === null &&
+          useAppStore.getState().selectedWorkspaceId === targetWorkspaceId &&
+          useAppStore.getState().activeView === 'workspaces' &&
+          useReviewStore.getState().pendingNavTarget === null
+        ) {
+          void useChatStore.getState().selectChannel(channels[0]!.id).catch(() => {});
+        }
+        return channels;
+      }),
+      loadWorkspacePlans(targetWorkspaceId),
     ]).catch((err) => {
-      loadedWorkspacesRef.current.delete(selectedWorkspaceId);
+      loadedWorkspacesRef.current.delete(targetWorkspaceId);
       pushNotification(
         'warning',
         '工作空间加载警告',
@@ -262,6 +283,44 @@ export function App(): ReactElement {
     loadWorkspaceChannels,
     loadWorkspacePlans,
     pushNotification,
+  ]);
+
+  // Preload secondary workspaces' channels & plans on boot so cross-workspace pinned items and
+  // expanded workspace lists are populated on first open instead of looking blank (M05-002).
+  useEffect(() => {
+    if (authStatus !== 'authenticated' || !initialDataLoaded || workspaces.length === 0) {
+      return;
+    }
+    for (const ws of workspaces) {
+      if (ws.id === selectedWorkspaceId) {
+        continue;
+      }
+      const alreadyLoaded =
+        channelsByWorkspace[ws.id] !== undefined && plansByWorkspace[ws.id] !== undefined;
+      if (alreadyLoaded) {
+        bgLoadedWorkspacesRef.current.add(ws.id);
+        continue;
+      }
+      if (bgLoadedWorkspacesRef.current.has(ws.id)) {
+        continue;
+      }
+      bgLoadedWorkspacesRef.current.add(ws.id);
+      void Promise.all([
+        loadWorkspaceChannels(ws.id),
+        loadWorkspacePlans(ws.id),
+      ]).catch(() => {
+        // Silent for background prefetch; explicit workspace click / retry surfaces errors.
+      });
+    }
+  }, [
+    authStatus,
+    initialDataLoaded,
+    workspaces,
+    selectedWorkspaceId,
+    channelsByWorkspace,
+    plansByWorkspace,
+    loadWorkspaceChannels,
+    loadWorkspacePlans,
   ]);
 
   const selectedWorkspaceKind =
@@ -298,14 +357,29 @@ export function App(): ReactElement {
     if (authStatus !== 'authenticated' || selectedWorkspaceId === null) {
       return;
     }
+    const reviewState = useReviewStore.getState();
+    const pendingNav = reviewState.pendingNavTarget;
+    const pendingIntentMatches =
+      reviewState.open &&
+      pendingNav !== null &&
+      pendingNav.workspaceId === selectedWorkspaceId &&
+      (pendingNav.channelId === null || pendingNav.channelId === selectedChannelId);
+    const committedIntentMatches = (chId: string): boolean =>
+      reviewState.open &&
+      reviewState.workspaceId === selectedWorkspaceId &&
+      reviewState.channelId === chId;
+
     const channels = channelsByWorkspace[selectedWorkspaceId] ?? [];
     const activeChannel = channels.find((c) => c.id === selectedChannelId);
     if (activeChannel === undefined) {
       lastChannelIdRef.current = null;
+      if (pendingIntentMatches) {
+        return;
+      }
       const wb = useWorkbenchStore.getState();
       wb.setWorkbenchMaximized(false);
       wb.setQuickOpenPopoverOpen(false);
-      setDiffPaneCollapsed(true);
+      setDiffPaneCollapsed(true, { explicit: false });
       setSplitActivePane('stream');
       return;
     }
@@ -314,38 +388,56 @@ export function App(): ReactElement {
       const prevChannelId = lastChannelIdRef.current;
       lastChannelIdRef.current = activeChannel.id;
       const wb = useWorkbenchStore.getState();
-      wb.setWorkbenchMaximized(false);
-      wb.setQuickOpenPopoverOpen(false);
-      if (prevChannelId !== null) {
-        if (usePlanStore.getState().selectedSubtaskId !== null) {
-          usePlanStore.getState().selectSubtask(null);
+      const preserveReviewTarget =
+        pendingIntentMatches || committedIntentMatches(activeChannel.id);
+
+      if (preserveReviewTarget) {
+        wb.setQuickOpenPopoverOpen(false);
+        setDiffPaneCollapsed(false, { explicit: false });
+        if (isNarrowViewport) {
+          setSplitActivePane('diff');
         }
-        if (useAppStore.getState().activeDiffSnapshotId !== null) {
-          useAppStore.getState().setActiveDiffSnapshotId(null);
+      } else {
+        wb.setWorkbenchMaximized(false);
+        wb.setQuickOpenPopoverOpen(false);
+        if (prevChannelId !== null) {
+          if (usePlanStore.getState().selectedSubtaskId !== null) {
+            usePlanStore.getState().selectSubtask(null);
+          }
+          if (useAppStore.getState().activeDiffSnapshotId !== null) {
+            useAppStore.getState().setActiveDiffSnapshotId(null);
+          }
         }
-        const reviewState = useReviewStore.getState();
-        if (reviewState.open && reviewState.channelId !== activeChannel.id) {
+        if (
+          reviewState.open &&
+          (reviewState.channelId !== activeChannel.id ||
+            reviewState.workspaceId !== selectedWorkspaceId)
+        ) {
           reviewState.closeReview();
         }
-      }
-      const savedOpen = wb.getChannelState(activeChannel.id).open;
-      if (isNarrowViewport) {
-        setDiffPaneCollapsed(true);
-        setSplitActivePane('stream');
-      } else {
-        setDiffPaneCollapsed(!savedOpen);
-        if (!savedOpen) {
+        const savedOpen = wb.getChannelState(activeChannel.id).open;
+        if (isNarrowViewport) {
+          setDiffPaneCollapsed(true, { explicit: false });
           setSplitActivePane('stream');
+        } else {
+          setDiffPaneCollapsed(!savedOpen, { explicit: false });
+          if (!savedOpen) {
+            setSplitActivePane('stream');
+          }
         }
       }
     }
 
-    if (
-      activeChannel.type === 'planner' &&
-      activeChannel.activePlanId !== null &&
-      selectedPlanId !== activeChannel.activePlanId
-    ) {
-      void selectPlan(activeChannel.activePlanId).catch((err) => {
+    const resolved = resolveChannelPlan({
+      workspaceId: selectedWorkspaceId,
+      channelId: activeChannel.id,
+      channelsByWorkspace,
+      plansByWorkspace,
+      planDetailsById,
+    });
+
+    if (resolved.planId !== null && selectedPlanId !== resolved.planId) {
+      void selectPlan(resolved.planId).catch((err) => {
         pushNotification(
           'warning',
           '执行计划加载警告',
@@ -354,20 +446,23 @@ export function App(): ReactElement {
       });
     }
 
-    // 宽屏 (>=1660px) 待验收交付线程：未手动折叠过证据台时自动展开到计划变更（07 §2 / v6 README）
+    // 宽屏 (>=1660px) 待验收交付线程：未手动折叠过证据台时自动展开到计划变更（07 §2 / D3-A）
     if (
       !isNarrowViewport &&
       activeChannel.type === 'planner' &&
-      activeChannel.activePlanId !== null &&
       typeof globalThis.window !== 'undefined' &&
       globalThis.window.innerWidth >= 1660 &&
       !autoExpandedDeliveryRef.current.has(activeChannel.id)
     ) {
-      const wsPlans = plansByWorkspace[selectedWorkspaceId] ?? [];
-      const activePlan = wsPlans.find((p) => p.id === activeChannel.activePlanId);
       const wb = useWorkbenchStore.getState();
+      const explicitlyCollapsed =
+        useAppStore.getState().diffPaneExplicitlyCollapsed ||
+        wb.channels[activeChannel.id]?.open === false;
+      const userFullReviewActive = wb.workbenchMaximized || useReviewStore.getState().open;
       if (
-        activePlan?.status === 'ready_to_merge' &&
+        resolved.plan?.status === 'ready_to_merge' &&
+        !explicitlyCollapsed &&
+        !userFullReviewActive &&
         wb.channels[activeChannel.id] === undefined
       ) {
         autoExpandedDeliveryRef.current.add(activeChannel.id);
@@ -380,6 +475,7 @@ export function App(): ReactElement {
     selectedWorkspaceId,
     channelsByWorkspace,
     plansByWorkspace,
+    planDetailsById,
     selectedChannelId,
     selectedPlanId,
     isNarrowViewport,
@@ -399,16 +495,19 @@ export function App(): ReactElement {
 
   const notificationStack =
     notifications.length > 0 ? (
-      <aside aria-label="Notifications" className="toast-stack v6-toasts">
-        {notifications.slice(-4).map((item) => (
+      <aside aria-label="通知" className="toast-stack v6-toasts">
+        {notifications.slice(-4).map((item) => {
+          const isAttendOrError = item.level === 'attend' || item.level === 'error';
+          const dataLevel = isAttendOrError ? 'attend' : item.level;
+          return (
           <div
             key={item.id}
-            role="status"
+            role={isAttendOrError ? 'alert' : 'status'}
             className="toast toast-card v6-toast"
-            data-level={item.level === 'warning' || item.level === 'error' ? 'attend' : 'info'}
+            data-level={dataLevel}
           >
             <span
-              className={`mark ${item.level === 'warning' || item.level === 'error' ? 'mark--attend' : 'mark--done'}`}
+              className={`mark ${isAttendOrError ? 'mark--attend' : 'mark--done'}`}
               aria-hidden="true"
             />
             <div className="stack-xs min-w-0">
@@ -424,7 +523,8 @@ export function App(): ReactElement {
               <X size={14} strokeWidth={1.5} />
             </Button>
           </div>
-        ))}
+          );
+        })}
       </aside>
     ) : null;
 
@@ -450,13 +550,16 @@ export function App(): ReactElement {
       : wsStatus === 'CONNECTING'
         ? '正在重新连接本地守护进程以恢复实时同步…'
         : '与本地守护进程的实时连接已断开，页面仍可浏览已加载内容。';
+  const isFullWidthReview =
+    effectiveView === 'workspaces' && workbenchMaximized && !diffPaneCollapsed;
+
   const showStageHeader =
     effectiveView === 'assets' ||
     effectiveView === 'settings' ||
-    (effectiveView === 'workspaces' && isNarrowViewport && splitActivePane === 'diff');
-
-  const isFullWidthReview =
-    effectiveView === 'workspaces' && workbenchMaximized && !diffPaneCollapsed;
+    (!isFullWidthReview &&
+      effectiveView === 'workspaces' &&
+      isNarrowViewport &&
+      splitActivePane === 'diff');
 
   return (
     <div
@@ -522,6 +625,8 @@ export function App(): ReactElement {
                 id="view-workspaces"
                 className={`view-panel${effectiveView !== 'workspaces' ? ' is-inactive' : ''}${workbenchMaximized && !diffPaneCollapsed ? ' is-workbench-maximized' : ''}`}
                 aria-label="工作区对话与实时审阅"
+                aria-hidden={effectiveView !== 'workspaces' ? 'true' : undefined}
+                inert={effectiveView !== 'workspaces' ? true : undefined}
               >
                 <CenterStream />
                 <RightWorkbench />

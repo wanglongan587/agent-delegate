@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { isElementFocusable } from '../components/ui/dialog-a11y.js';
 import { useAppStore } from '../stores/app-store.js';
 import { useChatStore } from '../stores/chat-store.js';
+import { useInboxStore } from '../stores/inbox-store.js';
 import { usePaletteStore } from '../stores/palette-store.js';
 import { useReviewStore } from '../stores/review-store.js';
 import { useSystemLogStore } from '../stores/system-log-store.js';
@@ -21,6 +23,7 @@ export type NavigationLayerId =
   | 'workbench-maximized'
   | 'mobile-drawer'
   | 'narrow-diff'
+  | 'inbox'
   | 'assets'
   | 'settings'
   | 'file-explorer'
@@ -78,19 +81,14 @@ export function useIsNarrowViewport(): boolean {
 }
 
 function isFocusableVisible(el: HTMLElement | null): el is HTMLElement {
-  if (
-    el === null ||
-    !el.isConnected ||
-    el.hasAttribute('disabled') ||
-    el.closest('[aria-hidden="true"], [inert], .is-collapsed, .is-inactive') !== null
-  ) {
+  if (!isElementFocusable(el)) {
     return false;
   }
-  if (typeof globalThis.window !== 'undefined' && typeof globalThis.window.getComputedStyle === 'function') {
-    const style = globalThis.window.getComputedStyle(el);
-    if (style.display === 'none' || style.visibility === 'hidden') {
-      return false;
-    }
+  if (
+    typeof el.closest === 'function' &&
+    el.closest('.is-collapsed, .is-inactive') !== null
+  ) {
+    return false;
   }
   return true;
 }
@@ -182,6 +180,19 @@ function hasOpenModalDialog(): boolean {
   );
 }
 
+function hasOpenNonPaletteModalDialog(): boolean {
+  if (typeof globalThis.document === 'undefined') {
+    return false;
+  }
+  const modals = globalThis.document.querySelectorAll('[aria-modal="true"], dialog[open]');
+  for (const el of modals) {
+    if (el.id !== 'cmd-palette' && !el.classList.contains('ui-command-dialog')) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function isLayerStateActive(id: NavigationLayerId, isNarrowViewport: boolean): boolean {
   const app = useAppStore.getState();
   const wb = useWorkbenchStore.getState();
@@ -201,6 +212,8 @@ function isLayerStateActive(id: NavigationLayerId, isNarrowViewport: boolean): b
       return app.mobileDrawerOpen;
     case 'narrow-diff':
       return isNarrowViewport && app.splitActivePane === 'diff';
+    case 'inbox':
+      return app.activeView === 'inbox';
     case 'assets':
       return app.activeView === 'assets';
     case 'settings':
@@ -214,10 +227,33 @@ function isLayerStateActive(id: NavigationLayerId, isNarrowViewport: boolean): b
 
 function isLayerCurrentlyOpen(id: NavigationLayerId, isNarrowViewport: boolean): boolean {
   const app = useAppStore.getState();
+  const wb = useWorkbenchStore.getState();
+  const review = useReviewStore.getState();
   if (!isLayerStateActive(id, isNarrowViewport)) {
     return false;
   }
-  if (id === 'narrow-diff' || id === 'file-explorer' || id === 'diff-pane') {
+  const inFullReviewShell = review.open || (wb.workbenchMaximized && !app.diffPaneCollapsed);
+  if (id === 'system-log') {
+    return (
+      app.activeView === 'workspaces' &&
+      !inFullReviewShell &&
+      !(isNarrowViewport && app.splitActivePane === 'diff')
+    );
+  }
+  if (id === 'quick-open') {
+    return (
+      app.activeView === 'workspaces' &&
+      (isNarrowViewport ? app.splitActivePane === 'diff' : !app.diffPaneCollapsed)
+    );
+  }
+  if (id === 'narrow-diff' || id === 'diff-pane') {
+    return app.activeView === 'workspaces' && !inFullReviewShell;
+  }
+  if (
+    id === 'full-review' ||
+    id === 'workbench-maximized' ||
+    id === 'file-explorer'
+  ) {
     return app.activeView === 'workspaces';
   }
   return true;
@@ -231,6 +267,10 @@ function closeLayer(id: NavigationLayerId): void {
   switch (id) {
     case 'full-review':
       useReviewStore.getState().closeReview();
+      if (isNarrowViewportNow()) {
+        app.setDiffPaneCollapsed(true, { explicit: false });
+        app.setSplitActivePane('stream');
+      }
       return;
     case 'system-log':
       useSystemLogStore.getState().closeDock();
@@ -244,12 +284,21 @@ function closeLayer(id: NavigationLayerId): void {
       } else {
         wb.setWorkbenchMaximized(false);
       }
+      if (isNarrowViewportNow()) {
+        app.setDiffPaneCollapsed(true, { explicit: false });
+        app.setSplitActivePane('stream');
+      }
       return;
     case 'mobile-drawer':
       app.setMobileDrawerOpen(false);
       return;
     case 'narrow-diff':
       app.setSplitActivePane('stream');
+      return;
+    case 'inbox':
+      app.requestGuardedAction(() => {
+        app.setActiveView('workspaces');
+      });
       return;
     case 'assets':
       app.requestGuardedAction(() => {
@@ -274,11 +323,12 @@ function closeLayer(id: NavigationLayerId): void {
 }
 
 const FALLBACK_ESC_ORDER: readonly NavigationLayerId[] = [
-  'full-review',
-  'system-log',
   'quick-open',
+  'system-log',
+  'full-review',
   'workbench-maximized',
   'mobile-drawer',
+  'inbox',
   'assets',
   'settings',
   'narrow-diff',
@@ -296,6 +346,7 @@ export interface UseStudioNavigationResult {
  */
 export function useStudioNavigation(): UseStudioNavigationResult {
   const authStatus = useAppStore((s) => s.authStatus);
+  const firstRunActive = useInboxStore((s) => s.firstRunActive);
   const activeView = useAppStore((s) => s.activeView);
   const mobileDrawerOpen = useAppStore((s) => s.mobileDrawerOpen);
   const splitActivePane = useAppStore((s) => s.splitActivePane);
@@ -330,6 +381,7 @@ export function useStudioNavigation(): UseStudioNavigationResult {
       'workbench-maximized': workbenchMaximized && !diffPaneCollapsed,
       'mobile-drawer': mobileDrawerOpen,
       'narrow-diff': isNarrowViewport && splitActivePane === 'diff',
+      inbox: activeView === 'inbox',
       assets: activeView === 'assets',
       settings: activeView === 'settings',
       'file-explorer': !isNarrowViewport && !diffPaneCollapsed && explorerOpen,
@@ -378,26 +430,51 @@ export function useStudioNavigation(): UseStudioNavigationResult {
     if (mql === null) {
       return;
     }
+    const isActiveFullWidthReview = (): boolean => {
+      const appState = useAppStore.getState();
+      return (
+        useWorkbenchStore.getState().workbenchMaximized &&
+        !appState.diffPaneCollapsed &&
+        appState.activeView === 'workspaces'
+      );
+    };
     if (prevNarrowRef.current === null) {
       prevNarrowRef.current = mql.matches;
       setIsNarrowViewport(mql.matches);
       if (mql.matches) {
         savedDesktopCollapsedRef.current = useAppStore.getState().diffPaneCollapsed;
-        setDiffPaneCollapsed(true);
+        if (isActiveFullWidthReview()) {
+          setDiffPaneCollapsed(false, { explicit: false });
+          setSplitActivePane('diff');
+        } else {
+          setDiffPaneCollapsed(true, { explicit: false });
+        }
       }
     }
     const syncNarrowState = (nextNarrow: boolean): void => {
       const prevNarrow = prevNarrowRef.current;
       if (prevNarrow !== nextNarrow) {
+        const activeFullReview = isActiveFullWidthReview();
         if (!prevNarrow && nextNarrow) {
           savedDesktopCollapsedRef.current = useAppStore.getState().diffPaneCollapsed;
-          setDiffPaneCollapsed(true);
-          setSplitActivePane('stream');
+          if (activeFullReview) {
+            setDiffPaneCollapsed(false, { explicit: false });
+            setSplitActivePane('diff');
+          } else {
+            if (useReviewStore.getState().open) {
+              useReviewStore.getState().closeReview();
+            }
+            if (useWorkbenchStore.getState().workbenchMaximized) {
+              useWorkbenchStore.getState().setWorkbenchMaximized(false);
+            }
+            setDiffPaneCollapsed(true, { explicit: false });
+            setSplitActivePane('stream');
+          }
         } else if (prevNarrow && !nextNarrow) {
           const chId = useChatStore.getState().selectedChannelId;
           const savedForChannel =
             chId !== null ? !useWorkbenchStore.getState().getChannelState(chId).open : savedDesktopCollapsedRef.current;
-          setDiffPaneCollapsed(savedForChannel);
+          setDiffPaneCollapsed(activeFullReview ? false : savedForChannel, { explicit: false });
           setMobileDrawerOpen(false);
           setSplitActivePane('stream');
         }
@@ -429,12 +506,22 @@ export function useStudioNavigation(): UseStudioNavigationResult {
 
   // Global Studio Keyboard Shortcuts & LIFO Escape
   useEffect(() => {
-    if (authStatus !== 'authenticated' || typeof globalThis.window === 'undefined') {
+    if (
+      authStatus !== 'authenticated' ||
+      firstRunActive ||
+      typeof globalThis.window === 'undefined'
+    ) {
       return;
     }
 
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.defaultPrevented || event.isComposing || event.keyCode === 229) {
+        return;
+      }
+      if (
+        useAppStore.getState().authStatus !== 'authenticated' ||
+        useInboxStore.getState().firstRunActive
+      ) {
         return;
       }
 
@@ -502,9 +589,11 @@ export function useStudioNavigation(): UseStudioNavigationResult {
 
       const key = event.key.toLowerCase();
 
-      // Mod+K toggles command palette (allowed even over non-modal views; blocked only if a non-palette modal is active?
-      // Actually allow Mod+K to toggle palette cleanly, matching Step 1 overlay stacking.)
+      // Mod+K toggles command palette over non-modal surfaces/popovers, but must NOT pierce an open Modal/Drawer (M17-006)
       if (key === 'k' && !event.shiftKey && !event.altKey) {
+        if (!paletteOpen && hasOpenNonPaletteModalDialog()) {
+          return;
+        }
         event.preventDefault();
         usePaletteStore.getState().togglePalette();
         return;
@@ -515,14 +604,14 @@ export function useStudioNavigation(): UseStudioNavigationResult {
         return;
       }
 
+      if (event.altKey) {
+        return;
+      }
+
       // Mod+Shift+\ full review (also handles '|' on some keyboard layouts)
       if (event.shiftKey && (event.key === '\\' || event.key === '|' || event.code === 'Backslash')) {
         event.preventDefault();
         openFullReview();
-        return;
-      }
-
-      if (event.altKey) {
         return;
       }
 
@@ -544,16 +633,25 @@ export function useStudioNavigation(): UseStudioNavigationResult {
           return;
         }
         event.preventDefault();
+        const doc = typeof globalThis.document !== 'undefined' ? globalThis.document : null;
+        const activeEl = doc?.activeElement ?? null;
+        const sidebarEl = doc?.getElementById('left-sidebar') ?? null;
+        const focusInsideSidebar =
+          activeEl === null ||
+          activeEl === doc?.body ||
+          activeEl === doc?.documentElement ||
+          (sidebarEl !== null && sidebarEl.contains(activeEl));
+
         if (isNarrowViewportNow()) {
           const nextOpen = !useAppStore.getState().mobileDrawerOpen;
           setMobileDrawerOpen(nextOpen);
-          if (!nextOpen) {
+          if (!nextOpen && focusInsideSidebar) {
             restoreLayerFocus(null);
           }
         } else {
           const nextCollapsed = !useAppStore.getState().sidebarCollapsed;
           setSidebarCollapsed(nextCollapsed);
-          if (nextCollapsed) {
+          if (nextCollapsed && focusInsideSidebar) {
             restoreLayerFocus(null);
           }
         }
@@ -570,7 +668,7 @@ export function useStudioNavigation(): UseStudioNavigationResult {
     return () => {
       globalThis.window.removeEventListener('keydown', onKeyDown);
     };
-  }, [authStatus, isNarrowViewport, setMobileDrawerOpen, setSidebarCollapsed]);
+  }, [authStatus, firstRunActive, isNarrowViewport, setMobileDrawerOpen, setSidebarCollapsed]);
 
   return { isNarrowViewport };
 }

@@ -1,16 +1,19 @@
 import type { ExecutionPlan, RosterAgent, Subtask } from '@agent-delegate/shared';
-import { AlertTriangle, Expand, Pencil, Square } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Expand, Pencil, Square } from 'lucide-react';
 import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
+import { planStatusWord, STATUS_DICT } from '../../lib/status-dict.js';
 import { Button } from '../ui/index.js';
-import { Badge } from '../ui/index.js';
 
 export interface PlanApprovalCardProps {
   readonly plan: ExecutionPlan;
   readonly subtasks: readonly Subtask[];
   readonly rosterMap: ReadonlyMap<string, RosterAgent>;
   readonly autoApprovePlans: boolean;
+  readonly autoApproveSaving?: boolean;
+  readonly autoApproveError?: string | null;
   readonly isDirtyTreeConflict: boolean;
   readonly mutating: boolean;
+  readonly readOnly?: boolean;
   readonly onToggleAutoApprove: (enabled: boolean) => void;
   readonly onApprove: (planId: string, baselineMode?: 'clean_head' | 'dirty_snapshot') => void;
   readonly onRequestAdjust: (plan: ExecutionPlan) => void;
@@ -24,8 +27,11 @@ export function PlanApprovalCard({
   subtasks,
   rosterMap,
   autoApprovePlans,
+  autoApproveSaving = false,
+  autoApproveError = null,
   isDirtyTreeConflict,
   mutating,
+  readOnly = false,
   onToggleAutoApprove,
   onApprove,
   onRequestAdjust,
@@ -37,9 +43,11 @@ export function PlanApprovalCard({
   const dirtyAlertRef = useRef<HTMLDivElement | null>(null);
   const prevDirtyRef = useRef(false);
 
+  const isReadOnly = readOnly || plan.status !== 'awaiting_approval';
+
   useEffect(() => {
     setConfirmCancel(false);
-  }, [plan.id]);
+  }, [plan.id, isReadOnly]);
 
   useEffect(() => {
     if (isDirtyTreeConflict && !prevDirtyRef.current) {
@@ -59,12 +67,35 @@ export function PlanApprovalCard({
     return map;
   }, [subtasks]);
 
+  const statusBadge = (() => {
+    if (!isReadOnly) {
+      return <span className="chip chip--attend">{STATUS_DICT.await_approval!.word}</span>;
+    }
+    if (plan.status === 'cancelled') {
+      return <span className="chip">{planStatusWord(plan.status)}</span>;
+    }
+    if (plan.status === 'failed') {
+      return <span className="chip chip--del">{planStatusWord(plan.status)}</span>;
+    }
+    return (
+      <span className="chip chip--add">
+        <CheckCircle2 size={13} strokeWidth={1.7} aria-hidden="true" />
+        <span>已批准</span>
+      </span>
+    );
+  })();
+
   return (
-    <section className="flat-section" aria-label={`执行计划审批：${plan.title}`}>
+    <section
+      className={`flat-section plan-approval-card${isReadOnly ? ' is-readonly' : ''}`}
+      data-plan-id={plan.id}
+      data-plan-status={plan.status}
+      aria-label={isReadOnly ? `执行计划记录：${plan.title}` : `执行计划审批：${plan.title}`}
+    >
       <div className="flat-section-head">
         <div className="row-sm">
           <strong>执行计划：{plan.title}</strong>
-          <Badge variant="warning">待批准</Badge>
+          {statusBadge}
         </div>
         <Button size="sm" variant="ghost" onClick={() => onInspectRight(plan.id)}>
           <Expand size={14} strokeWidth={1.5} />
@@ -75,7 +106,7 @@ export function PlanApprovalCard({
       <div className="secondary text-base">{plan.summary}</div>
 
       {subtasks.length > 0 ? (
-        <div className="delegation-list">
+        <div className={isReadOnly ? 'plan-approval-subtasks' : 'delegation-list'}>
           {subtasks.map((st) => {
             const assignee =
               st.assigneeRosterId !== null ? rosterMap.get(st.assigneeRosterId) : undefined;
@@ -85,7 +116,7 @@ export function PlanApprovalCard({
                 .slice(0, 2)
                 .toUpperCase();
             return (
-              <div key={st.id} className="delegation-row">
+              <div key={st.id} className={isReadOnly ? 'plan-approval-subtask-row' : 'delegation-row'}>
                 <div className="delegation-row-main">
                   <span className="monogram monogram--specialist monogram--sm">{mono}</span>
                   <span className="delegation-row-title">{st.title}</span>
@@ -110,108 +141,129 @@ export function PlanApprovalCard({
         </div>
       ) : null}
 
-      <div className="inbox-note">
-        批准后将创建隔离工作树并按上述分工与允许路径派工；取消会回收工作树，main 不会被改动。
-      </div>
-
-      <label className="checkbox-label text-xs">
-        <input
-          className="matrix-check"
-          type="checkbox"
-          checked={autoApprovePlans}
-          disabled={mutating}
-          onChange={(e) => onToggleAutoApprove(e.target.checked)}
-        />
-        <span>本会话后续计划自动批准执行</span>
-      </label>
-
-      {isDirtyTreeConflict ? (
-        <div ref={dirtyAlertRef} role="alert" className="surface-card warning">
-          <div className="row-sm font-semibold">
-            <AlertTriangle size={14} strokeWidth={1.5} />
-            <span>工作区存在未提交改动（DIRTY_WORKING_TREE）</span>
-          </div>
-          <div className="secondary text-xs">
-            请选择从纯净 HEAD 基线（<code>clean_head</code>）创建集成工作树，或将当前未提交改动捕获为隔离快照基线（<code>dirty_snapshot</code>）。
-          </div>
-          <div className="row-wrap">
-            <Button
-              size="sm"
-              loading={mutating}
-              onClick={() => onApprove(plan.id, 'clean_head')}
-            >
-              使用纯净 HEAD 基线
-            </Button>
-            <Button
-              size="sm"
-              variant="primary"
-              loading={mutating}
-              onClick={() => onApprove(plan.id, 'dirty_snapshot')}
-            >
-              使用当前改动快照基线
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={mutating}
-              onClick={onClearDirtyConflict}
-            >
-              取消
-            </Button>
-          </div>
+      {isReadOnly ? (
+        <div className="plan-approval-readonly-foot muted">
+          {plan.status === 'cancelled'
+            ? '已取消 · 未合入主分支'
+            : plan.status === 'failed'
+              ? '执行失败 · 查看子任务日志或重试'
+              : plan.status === 'merged'
+                ? '已批准 · 已完成合入'
+                : `已批准 · 子任务已派工（${planStatusWord(plan.status)}）`}
         </div>
       ) : (
-        <div className="row-between-wrap">
-          <div className="row-sm">
-            {confirmCancel ? (
-              <>
-                <span className="text-danger text-xs font-semibold">确认取消？</span>
+        <>
+          <div className="inbox-note">
+            批准后将创建隔离工作树并按上述分工与允许路径派工；取消会回收工作树，main 不会被改动。
+          </div>
+
+          <label
+            className="checkbox-label"
+            title="开启后，仅在本对话线程内自动批准后续新提出的执行计划；可随时取消勾选。"
+          >
+            <input
+              className="matrix-check"
+              type="checkbox"
+              checked={autoApprovePlans}
+              disabled={mutating || autoApproveSaving}
+              onChange={(e) => onToggleAutoApprove(e.target.checked)}
+            />
+            <span>本会话后续计划自动批准执行</span>
+          </label>
+          {autoApproveError ? (
+            <div role="alert" className="fail-line">
+              {autoApproveError}
+            </div>
+          ) : null}
+
+          {isDirtyTreeConflict ? (
+            <div ref={dirtyAlertRef} role="alert" className="surface-card warning">
+              <div className="row-sm font-semibold">
+                <AlertTriangle size={14} strokeWidth={1.5} />
+                <span>工作区存在未提交改动</span>
+              </div>
+              <div className="secondary text-xs">
+                请选择从「纯净提交基线」（仅包含已提交 HEAD，隔离更干净）创建工作树，或将当前未提交改动捕获为「当前改动快照基线」（主工作区保持不动）。
+              </div>
+              <div className="row-wrap">
+                <Button
+                  size="sm"
+                  loading={mutating}
+                  onClick={() => onApprove(plan.id, 'clean_head')}
+                >
+                  使用纯净 HEAD 基线
+                </Button>
+                <Button
+                  size="sm"
+                  loading={mutating}
+                  onClick={() => onApprove(plan.id, 'dirty_snapshot')}
+                >
+                  使用当前改动快照基线
+                </Button>
                 <Button
                   size="sm"
                   variant="ghost"
                   disabled={mutating}
-                  onClick={() => setConfirmCancel(false)}
+                  onClick={onClearDirtyConflict}
                 >
-                  保留
+                  取消
                 </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="plan-approval-actions row-wrap">
+              <Button
+                variant="primary"
+                loading={mutating}
+                onClick={() => onApprove(plan.id)}
+              >
+                批准执行计划
+              </Button>
+              <Button
+                size="sm"
+                disabled={mutating}
+                onClick={() => onRequestAdjust(plan)}
+              >
+                <Pencil size={14} strokeWidth={1.5} />
+                <span>要求调整</span>
+              </Button>
+              {confirmCancel ? (
+                <div className="plan-cancel-confirm row-wrap" role="group" aria-label="确认取消执行计划">
+                  <span className="text-danger text-xs">
+                    取消后将回收工作树，main 不受影响。
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={mutating}
+                    onClick={() => setConfirmCancel(false)}
+                  >
+                    保留
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    loading={mutating}
+                    onClick={() => onCancel(plan)}
+                  >
+                    确认取消
+                  </Button>
+                </div>
+              ) : (
                 <Button
                   size="sm"
                   variant="danger"
-                  loading={mutating}
-                  onClick={() => onCancel(plan)}
+                  className="plan-cancel-trigger"
+                  disabled={mutating}
+                  onClick={() => setConfirmCancel(true)}
                 >
-                  确认取消
+                  <Square size={14} strokeWidth={1.5} />
+                  <span>取消计划</span>
                 </Button>
-              </>
-            ) : (
-              <Button
-                size="sm"
-                variant="danger"
-                disabled={mutating}
-                onClick={() => setConfirmCancel(true)}
-              >
-                <Square size={14} strokeWidth={1.5} />
-                <span>取消计划</span>
-              </Button>
-            )}
-            <Button
-              size="sm"
-              disabled={mutating}
-              onClick={() => onRequestAdjust(plan)}
-            >
-              <Pencil size={14} strokeWidth={1.5} />
-              <span>要求调整</span>
-            </Button>
-          </div>
-
-          <Button
-            variant="primary"
-            loading={mutating}
-            onClick={() => onApprove(plan.id)}
-          >
-            批准执行计划
-          </Button>
-        </div>
+              )}
+            </div>
+          )}
+        </>
       )}
     </section>
   );

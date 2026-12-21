@@ -646,7 +646,7 @@ describe('v4 RightWorkbench (Unified/Split Diff, Vocab, Role Scope, Apply & Taur
       assert.match(folderText, /统一视图/);
       assert.match(folderText, /双栏对比/);
 
-      // Switch back to Git workspace and click 合入主分支
+      // Switch back to Git workspace and verify confirmation dialog before 合入主分支 (M12-003)
       await act(async () => {
         useAppStore.getState().selectWorkspace('ws_1');
         await flushMicrotasks();
@@ -656,6 +656,19 @@ describe('v4 RightWorkbench (Unified/Split Diff, Vocab, Role Scope, Apply & Taur
       );
       assert.ok(applyBtn);
       await dom.click(applyBtn);
+      assert.equal(appliedCount, 0, 'First click must open confirmation dialog with 0 API calls');
+      const cancelConfirmBtn = Array.from(
+        dom.container.querySelectorAll('#worktree-action-dialog button'),
+      ).find((b) => b.textContent?.trim() === '取消') as HTMLButtonElement | undefined;
+      assert.ok(cancelConfirmBtn, 'Confirmation dialog must offer cancel');
+      await dom.click(cancelConfirmBtn);
+      assert.equal(appliedCount, 0, 'Cancel must fire 0 API calls');
+
+      await dom.click(applyBtn);
+      const confirmWorktreeBtn = dom.container.querySelector('#btn-worktree-confirm') as HTMLButtonElement | null;
+      assert.ok(confirmWorktreeBtn, 'Confirmation button must render');
+      await dom.click(confirmWorktreeBtn);
+      await flushMicrotasks(4);
       assert.equal(appliedCount, 1);
       // M1：非计划通道合入走 applyWorkspace；合入后无改动，空态说真话
       assert.match(dom.container.textContent ?? '', /这个线程还没有计划，也没有改动|暂无改动文件/);
@@ -904,7 +917,7 @@ describe('Full v4 Studio App composition (TokenGate, Tauri silent bypass, Shortc
         useAppStore.getState().pushNotification('info', 'Top-Right Toast', 'Studio toast');
         await flushMicrotasks();
       });
-      const toastAside = dom.container.querySelector('aside[aria-label="Notifications"]') as HTMLElement | null;
+      const toastAside = dom.container.querySelector('aside[aria-label="通知"]') as HTMLElement | null;
       assert.ok(toastAside);
       assert.equal(toastAside.classList.contains('toast-stack'), true);
     } finally {
@@ -1344,11 +1357,21 @@ describe('M0 hemostasis regressions (review F1/F3: gate scope-decoupled, honest 
       await dom.render(createElement(RightWorkbench));
       await flushMicrotasks(8);
       const pane = dom.container.querySelector('#diff-pane')!;
-      // 2C-1b：计划通道右栏统一承载计划审阅与合入 gate（执行中禁用 #btn-review-merge），
+      // D2-A / M11-008：紧凑侧栏不挂载合入页脚；进入全宽审阅后承载计划审阅与合入 gate（执行中禁用 #btn-review-merge），
       // 即使切换到 working_tree 作用域也绝不暴露裸工作树「合入主分支」，防止绕过计划合入 gate。
       assert.ok(pane.querySelector('.wb-all-changes-pane[data-diff-scope="all_plan"]'), 'plan channel renders all_plan diff view');
+      assert.equal(pane.querySelector('#btn-review-merge'), null, 'compact sidebar omits merge footer per D2-A');
+      const maxBtn = pane.querySelector('#btn-wb-maximize') as HTMLButtonElement | null;
+      assert.ok(maxBtn, 'compact sidebar exposes maximize button to enter full-width review');
+      await dom.click(maxBtn);
+      await flushMicrotasks(8);
       const planMergeBtn = pane.querySelector('#btn-review-merge') as HTMLButtonElement | null;
       assert.ok(planMergeBtn && planMergeBtn.disabled, 'plan merge button stays disabled while plan is running');
+      const exitMaxBtn = pane.querySelector('#btn-wb-maximize') as HTMLButtonElement | null;
+      if (exitMaxBtn !== null) {
+        await dom.click(exitMaxBtn);
+        await flushMicrotasks(8);
+      }
       const scopeSel = pane.querySelector('select.wb-scope-select') as HTMLSelectElement;
       assert.ok(scopeSel, 'scope selector visible for scope inspection');
       assert.equal(scopeSel.value, 'all_plan');

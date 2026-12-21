@@ -3,6 +3,7 @@ import {
   type Workspace,
 } from '@agent-delegate/shared';
 import {
+  AlertCircle,
   BookOpen,
   Check,
   ChevronDown,
@@ -39,7 +40,8 @@ import { usePlanStore } from '../../stores/plan-store.js';
 import { useRoomCardsStore } from '../../stores/room-store.js';
 import { rememberNavigationOrigin, switchSurface } from '../../stores/ui-actions.js';
 import { formatModShortcut } from '../../lib/platform.js';
-import { getAgentAvailability } from '../../lib/engine-availability.js';
+import { resolveChannelPlan } from '../../lib/plan-selector.js';
+import { adapterDisplayName, getAgentAvailability } from '../../lib/engine-availability.js';
 import { Button, Modal } from '../ui/index.js';
 import { PresenceMark } from '../ui/PresenceMark.js';
 
@@ -59,52 +61,6 @@ function byRecency(a: Channel, b: Channel): number {
     return 0;
   }
   return bt - at;
-}
-
-function subtaskDotClass(status: string): string {
-  if (status === 'merged') {
-    return 'status-dot--ok';
-  }
-  if (status === 'running') {
-    return 'status-dot--run status-dot--pulse';
-  }
-  if (status === 'failed' || status === 'merge_conflict' || status === 'cancelled') {
-    return 'status-dot--err';
-  }
-  if (
-    status === 'paused' ||
-    status === 'rate_limited' ||
-    status === 'awaiting_review' ||
-    status === 'changes_requested'
-  ) {
-    return 'status-dot--warn';
-  }
-  return 'status-dot--muted';
-}
-
-function subtaskStatusText(status: string): string {
-  switch (status) {
-    case 'merged':
-      return '完成';
-    case 'running':
-      return '运行中';
-    case 'paused':
-      return '暂停';
-    case 'awaiting_review':
-      return '待验收';
-    case 'changes_requested':
-      return '需返工';
-    case 'rate_limited':
-      return '限流';
-    case 'failed':
-      return '失败';
-    case 'merge_conflict':
-      return '冲突';
-    case 'cancelled':
-      return '已取消';
-    default:
-      return '排队';
-  }
 }
 
 export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
@@ -135,6 +91,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
   const updateChannel = useChatStore((s) => s.updateChannel);
   const deleteChannel = useChatStore((s) => s.deleteChannel);
 
+  const plansByWorkspace = usePlanStore((s) => s.plansByWorkspace);
   const planDetailsById = usePlanStore((s) => s.planDetailsById);
   const selectedSubtaskId = usePlanStore((s) => s.selectedSubtaskId);
   const loadWorkspacePlans = usePlanStore((s) => s.loadWorkspacePlans);
@@ -169,8 +126,12 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
   }, [selectedChannelId, activeView]);
 
   const [collapsedWsIds, setCollapsedWsIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [loadingWsIds, setLoadingWsIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [failedWsIds, setFailedWsIds] = useState<ReadonlySet<string>>(() => new Set());
   const [renamingChannelId, setRenamingChannelId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
+  const [renamingBusy, setRenamingBusy] = useState(false);
+  const renameInputRef = useRef<HTMLInputElement | null>(null);
   const [confirmDeleteChannelId, setConfirmDeleteChannelId] = useState<string | null>(null);
   const [deletingChannelId, setDeletingChannelId] = useState<string | null>(null);
   const [openMenuWsId, setOpenMenuWsId] = useState<string | null>(null);
@@ -182,6 +143,26 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
   const [groupTitle, setGroupTitle] = useState('群聊');
   const [selectedGroupAgentIds, setSelectedGroupAgentIds] = useState<readonly string[]>([]);
   const [creatingGroup, setCreatingGroup] = useState(false);
+
+  // Reset transient inline rename / delete confirmation when switching channels (M05-009)
+  useEffect(() => {
+    setRenamingChannelId(null);
+    setRenamingBusy(false);
+    setConfirmDeleteChannelId(null);
+  }, [selectedChannelId]);
+
+  useEffect(() => {
+    if (renamingChannelId === null) {
+      return;
+    }
+    const input = renameInputRef.current;
+    if (input !== null) {
+      input.focus();
+      if (typeof input.select === 'function') {
+        input.select();
+      }
+    }
+  }, [renamingChannelId]);
 
   useEffect(() => {
     if ((openMenuWsId === null && openRowActionsId === null) || typeof globalThis.window === 'undefined') {
@@ -252,6 +233,25 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
     () => groupAgentAvailability.filter((entry) => !entry.availability.available),
     [groupAgentAvailability],
   );
+  const availableGroupAgentIdSet = useMemo(
+    () => new Set(availableGroupAgents.map((entry) => entry.agent.id)),
+    [availableGroupAgents],
+  );
+  const effectiveSelectedGroupAgentIds = useMemo(
+    () => selectedGroupAgentIds.filter((id) => availableGroupAgentIdSet.has(id)),
+    [selectedGroupAgentIds, availableGroupAgentIdSet],
+  );
+
+  // Sync checked group members immediately if an engine becomes unavailable while modal is open (M05-012)
+  useEffect(() => {
+    if (groupModalWs === null) {
+      return;
+    }
+    setSelectedGroupAgentIds((prev) => {
+      const next = prev.filter((id) => availableGroupAgentIdSet.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [groupModalWs, availableGroupAgentIdSet]);
 
   const rosterMap = useMemo(() => {
     const map = new Map<string, (typeof rosterAgents)[number]>();
@@ -304,7 +304,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
         total: doctorReport.totalAdapterCount,
       };
     }
-    if (driversModels !== null && driversModels.engines.length > 0) {
+    if (driversModels !== null && Array.isArray(driversModels.engines) && driversModels.engines.length > 0) {
       const ready = driversModels.engines.filter(
         (e) => e.installed && e.authStatus === 'authenticated',
       ).length;
@@ -374,11 +374,10 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
 
   async function handleCreateGroupSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    if (groupModalWs === null || selectedGroupAgentIds.length < 2 || creatingGroup) {
+    if (groupModalWs === null || effectiveSelectedGroupAgentIds.length < 2 || creatingGroup) {
       return;
     }
-    const availableIds = new Set(availableGroupAgents.map((entry) => entry.agent.id));
-    const selectedAvailableIds = selectedGroupAgentIds.filter((id) => availableIds.has(id));
+    const selectedAvailableIds = effectiveSelectedGroupAgentIds;
     if (selectedAvailableIds.length < 2) {
       pushNotification(
         'warning',
@@ -425,6 +424,50 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
     }
   }
 
+  async function loadWorkspaceData(workspaceId: string, notifyOnError: boolean): Promise<void> {
+    setLoadingWsIds((prev) => {
+      const next = new Set(prev);
+      next.add(workspaceId);
+      return next;
+    });
+    setFailedWsIds((prev) => {
+      if (!prev.has(workspaceId)) {
+        return prev;
+      }
+      const next = new Set(prev);
+      next.delete(workspaceId);
+      return next;
+    });
+    try {
+      await Promise.all([
+        loadWorkspaceChannels(workspaceId),
+        loadWorkspacePlans(workspaceId),
+      ]);
+    } catch (err) {
+      setFailedWsIds((prev) => {
+        const next = new Set(prev);
+        next.add(workspaceId);
+        return next;
+      });
+      if (notifyOnError) {
+        pushNotification(
+          'warning',
+          '工作空间加载警告',
+          err instanceof Error ? err.message : '无法加载工作空间数据。',
+        );
+      }
+    } finally {
+      setLoadingWsIds((prev) => {
+        if (!prev.has(workspaceId)) {
+          return prev;
+        }
+        const next = new Set(prev);
+        next.delete(workspaceId);
+        return next;
+      });
+    }
+  }
+
   function handleToggleWorkspace(workspaceId: string): void {
     requestGuardedAction(() => {
       selectWorkspace(workspaceId);
@@ -444,16 +487,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
       });
 
       if (channelsByWorkspace[workspaceId] === undefined) {
-        void Promise.all([
-          loadWorkspaceChannels(workspaceId),
-          loadWorkspacePlans(workspaceId),
-        ]).catch((err) => {
-          pushNotification(
-            'warning',
-            '工作空间加载警告',
-            err instanceof Error ? err.message : '无法加载工作空间数据。',
-          );
-        });
+        void loadWorkspaceData(workspaceId, true);
       }
     });
   }
@@ -479,18 +513,31 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
           err instanceof Error ? err.message : '无法打开该对话。',
         );
       });
-      if (ch.type === 'planner' && ch.activePlanId !== null) {
-        void selectPlan(ch.activePlanId).catch(() => {});
+      const resolved = resolveChannelPlan({
+        workspaceId: ch.workspaceId,
+        channelId: ch.id,
+        channelsByWorkspace,
+        plansByWorkspace,
+        planDetailsById,
+      });
+      if (resolved.planId !== null) {
+        void selectPlan(resolved.planId).catch(() => {});
+      } else {
+        void selectPlan(null);
       }
     });
   }
 
   async function handleSaveRename(ch: Channel): Promise<void> {
+    if (renamingBusy) {
+      return;
+    }
     const trimmed = renameDraft.trim();
     if (trimmed.length === 0 || trimmed === ch.title) {
       setRenamingChannelId(null);
       return;
     }
+    setRenamingBusy(true);
     try {
       await updateChannel(ch.id, { title: trimmed });
       setRenamingChannelId(null);
@@ -500,6 +547,8 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
         '重命名失败',
         err instanceof Error ? err.message : '无法更新对话标题。',
       );
+    } finally {
+      setRenamingBusy(false);
     }
   }
 
@@ -552,10 +601,14 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
     const isRenaming = !isPinnedSection && renamingChannelId === ch.id;
     const isConfirming = !isPinnedSection && confirmDeleteChannelId === ch.id;
     const activeRunsForChannel = activeRunIdsByChannel[ch.id] ?? [];
-    const planDetail =
-      ch.type === 'planner' && ch.activePlanId !== null
-        ? planDetailsById[ch.activePlanId]
-        : undefined;
+    const resolvedRowPlan = resolveChannelPlan({
+      workspaceId: ch.workspaceId,
+      channelId: ch.id,
+      channelsByWorkspace,
+      plansByWorkspace,
+      planDetailsById,
+    });
+    const planDetail = resolvedRowPlan.detail;
     const subtasks = planDetail?.subtasks ?? [];
     const hasRunning =
       activeRunsForChannel.length > 0 || subtasks.some((s) => s.status === 'running');
@@ -575,11 +628,17 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
         {isRenaming ? (
           <div className="thread-inline-edit">
             <input
+              ref={renameInputRef}
+              autoFocus
               aria-label={`重命名对话 ${ch.title}`}
               className="input"
               value={renameDraft}
+              disabled={renamingBusy}
               onChange={(e) => setRenameDraft(e.target.value)}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) {
+                  return;
+                }
                 if (e.key === 'Enter') {
                   e.preventDefault();
                   void handleSaveRename(ch);
@@ -594,6 +653,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
               type="button"
               className="ws-mini-btn"
               aria-label="保存对话标题"
+              disabled={renamingBusy}
               onClick={() => {
                 void handleSaveRename(ch);
               }}
@@ -604,6 +664,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
               type="button"
               className="ws-mini-btn"
               aria-label="取消重命名"
+              disabled={renamingBusy}
               onClick={() => setRenamingChannelId(null)}
             >
               <X size={14} strokeWidth={1.5} />
@@ -707,8 +768,17 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
 
         {isConfirming ? (
           <div className="thread-confirm-strip" role="alert">
-            <span className="text-danger truncate">删除「{ch.title}」？</span>
-            <div className="row-xs shrink-0">
+            <div className="thread-confirm-copy">
+              <strong className="thread-confirm-title text-danger">删除「{ch.title}」？</strong>
+              <span className="thread-confirm-note">
+                {ch.type === 'group'
+                  ? '将永久清除该圆桌的对话记录与成员配置，此操作不可撤销。'
+                  : isWorktreeThread
+                    ? '将永久清除该对话记录并清理关联工作树，此操作不可撤销。'
+                    : '将永久清除该对话的消息与执行记录，此操作不可撤销。'}
+              </span>
+            </div>
+            <div className="thread-confirm-actions">
               <button
                 type="button"
                 className="btn btn--ghost btn--sm"
@@ -726,7 +796,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                   void handleConfirmDeleteChannel(ch);
                 }}
               >
-                确认
+                确认删除
               </button>
             </div>
           </div>
@@ -801,38 +871,39 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
             id="btn-sidebar-attend"
             className="sidebar-attend-pill"
             data-testid="sidebar-attend-pill"
-            aria-label={`待你处理 ${inboxModel.attentionCount} 项，打开搜索面板`}
+            aria-label={`待你处理 ${inboxModel.attentionCount} 项，打开待办详情`}
             title={`查看待你处理的 ${inboxModel.attentionCount} 项阻塞待办`}
-            onClick={() => usePaletteStore.getState().openPalette()}
+            onClick={() => useInboxStore.getState().openTodoDrawer(null)}
           >
             <span className="mark mark--attend" aria-hidden="true" />
             <span>待处理</span>
             <span className="mono">{inboxModel.attentionCount}</span>
           </button>
-        ) : inboxModel.running.length > 0 || inboxModel.later.length > 0 || inboxBrief !== null ? (
+        ) : null}
+        {inboxModel.running.length > 0 || inboxModel.later.length > 0 || inboxBrief !== null ? (
           <button
             type="button"
             id="btn-sidebar-activity"
             className="sidebar-activity-pill"
             data-testid="sidebar-activity-pill"
             aria-label="打开后台运行与待办详情"
-            title={`后台运行 ${inboxModel.running.length} · 稍后查看 ${inboxModel.later.length} (${formatModShortcut('1')})`}
+            title={`后台运行 ${inboxModel.running.length} · 稍后查看 ${inboxModel.later.length}${inboxBrief !== null ? ' · 有返回简报' : ''}`}
             onClick={() => useInboxStore.getState().openTodoDrawer(null)}
           >
             {inboxModel.running.length > 0 ? (
-              <>
+              <span className="sidebar-activity-seg">
                 <PresenceMark state="run" />
                 <span>运行</span>
                 <span className="mono">{inboxModel.running.length}</span>
-              </>
-            ) : inboxBrief !== null ? (
-              <span>简报</span>
-            ) : (
-              <>
+              </span>
+            ) : null}
+            {inboxBrief !== null ? <span className="sidebar-activity-seg">简报</span> : null}
+            {inboxModel.later.length > 0 ? (
+              <span className="sidebar-activity-seg">
                 <span>稍后</span>
                 <span className="mono">{inboxModel.later.length}</span>
-              </>
-            )}
+              </span>
+            ) : null}
           </button>
         ) : null}
       </div>
@@ -854,6 +925,16 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
           >
             <Inbox size={16} strokeWidth={1.6} className="shrink-0" />
             <span>收件箱</span>
+            {inboxModel.running.length > 0 ? (
+              <span
+                className="v6-surface-run"
+                title={`后台运行 ${inboxModel.running.length} 项`}
+                aria-label={`后台运行 ${inboxModel.running.length} 项`}
+              >
+                <PresenceMark state="run" />
+                <span className="mono">{inboxModel.running.length}</span>
+              </span>
+            ) : null}
             {inboxModel.attentionCount > 0 ? (
               <span className="attend-count" aria-label={`${inboxModel.attentionCount} 项需要你处理`}>
                 {inboxModel.attentionCount}
@@ -908,6 +989,7 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                 return;
               }
               requestGuardedAction(() => {
+                rememberNavigationOrigin();
                 setActiveView('assets');
                 setMobileDrawerOpen(false);
               });
@@ -982,7 +1064,9 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                       )}
                       <span className="ws-name">{ws.name}</span>
                       {ws.kind === 'git' && ws.defaultBranch ? (
-                        <span className="ws-branch mono muted">{ws.defaultBranch}</span>
+                        <span className="ws-branch mono muted" title={ws.defaultBranch}>
+                          {ws.defaultBranch}
+                        </span>
                       ) : null}
                     </span>
                   </button>
@@ -1064,7 +1148,28 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                   </div>
                 ) : null}
 
-                {isExpanded ? wsChannels.map((ch) => renderChannelRow(ch, false)) : null}
+                {isExpanded ? (
+                  channelsByWorkspace[ws.id] === undefined ? (
+                    failedWsIds.has(ws.id) ? (
+                      <button
+                        type="button"
+                        className="ws-empty-state ws-retry-btn text-xs"
+                        data-ws-unloaded={ws.id}
+                        onClick={() => {
+                          void loadWorkspaceData(ws.id, true);
+                        }}
+                      >
+                        频道未加载，点击重试
+                      </button>
+                    ) : (
+                      <div className="ws-empty-state muted text-xs" data-ws-unloaded={ws.id}>
+                        {loadingWsIds.has(ws.id) ? '正在加载频道…' : '正在同步频道…'}
+                      </div>
+                    )
+                  ) : (
+                    wsChannels.map((ch) => renderChannelRow(ch, false))
+                  )
+                ) : null}
               </div>
             );
           })
@@ -1091,7 +1196,14 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
             <button
               type="button"
               className="v6-engine-pill"
-              title="查看本地引擎状态"
+              data-ready={
+                engineReadiness.ready === 0
+                  ? 'none'
+                  : engineReadiness.ready < engineReadiness.total
+                    ? 'partial'
+                    : 'all'
+              }
+              title={`已就绪 ${engineReadiness.ready}/${engineReadiness.total} 个本地引擎，点击检查引擎状态`}
               onClick={() => {
                 requestGuardedAction(() => {
                   rememberNavigationOrigin();
@@ -1099,7 +1211,16 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                 });
               }}
             >
-              <Check size={14} strokeWidth={2} className="v6-engine-pill-ic" aria-hidden="true" />
+              {engineReadiness.ready === 0 ? (
+                <AlertCircle
+                  size={14}
+                  strokeWidth={1.8}
+                  className="v6-engine-pill-ic is-none"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Check size={14} strokeWidth={2} className="v6-engine-pill-ic" aria-hidden="true" />
+              )}
               <span className="mono">
                 {engineReadiness.ready}/{engineReadiness.total}
               </span>
@@ -1107,9 +1228,12 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
             </button>
           ) : null}
         </div>
-        <div className="v6-trust-foot">
+        <div
+          className="v6-trust-foot"
+          title="工作区文件、会话与状态均保存在本机；仅在向外部 CLI 引擎发起推理时由对应 CLI 联网处理"
+        >
           <Monitor size={13} strokeWidth={1.6} aria-hidden="true" />
-          <span>本地工作区</span>
+          <span>本地工作区 · 状态存本机</span>
         </div>
       </footer>
 
@@ -1137,9 +1261,9 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
               form="sidebar-create-group-form"
               variant="primary"
               loading={creatingGroup}
-              disabled={creatingGroup || selectedGroupAgentIds.length < 2}
+              disabled={creatingGroup || effectiveSelectedGroupAgentIds.length < 2}
             >
-              创建群聊（{selectedGroupAgentIds.length}）
+              创建群聊（{effectiveSelectedGroupAgentIds.length}）
             </Button>
           </>
         }
@@ -1186,8 +1310,8 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                 ) : null}
                 <div className="stack-xs">
                   {groupAgentAvailability.map(({ agent, availability }) => {
-                    const checked = selectedGroupAgentIds.includes(agent.id);
                     const unavailable = !availability.available;
+                    const checked = !unavailable && effectiveSelectedGroupAgentIds.includes(agent.id);
                     return (
                       <label key={agent.id} className="check-row" aria-disabled={unavailable}>
                         <span className="row-sm min-w-0">
@@ -1197,6 +1321,9 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                             checked={checked}
                             disabled={creatingGroup || unavailable}
                             onChange={() => {
+                              if (unavailable) {
+                                return;
+                              }
                               setSelectedGroupAgentIds((prev) =>
                                 prev.includes(agent.id)
                                   ? prev.filter((id) => id !== agent.id)
@@ -1207,8 +1334,8 @@ export function LeftSidebar({ className }: LeftSidebarProps): ReactElement {
                           <span className="font-semibold truncate">{agent.displayName}</span>
                           {unavailable ? <span className="chip">{availability.label}</span> : null}
                         </span>
-                        <span className="muted mono text-xs">
-                          {agent.adapterId}
+                        <span className="muted text-xs">
+                          {adapterDisplayName(agent.adapterId)}
                           {unavailable ? ` · ${availability.detail}` : ''}
                         </span>
                       </label>

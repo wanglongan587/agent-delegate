@@ -4,8 +4,8 @@ import type {
   GroupRoom,
   RosterAgent,
 } from '@agent-delegate/shared';
-import { Plus, Trash2 } from 'lucide-react';
-import { type ReactElement, useEffect, useMemo, useState } from 'react';
+import { Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import { adapterDisplayName, getAgentAvailability } from '../../lib/engine-availability.js';
 import { useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
@@ -25,6 +25,7 @@ export function RoomMembersModal({
   channelTitle,
 }: RoomMembersModalProps): ReactElement | null {
   const rosterAgents = useAppStore((s) => s.rosterAgents);
+  const initialDataLoaded = useAppStore((s) => s.initialDataLoaded);
   const driversModels = useAppStore((s) => s.driversModels);
   const pushNotification = useAppStore((s) => s.pushNotification);
   const channelsByWorkspace = useChatStore((s) => s.channelsByWorkspace);
@@ -47,8 +48,10 @@ export function RoomMembersModal({
     return null;
   }, [channelsByWorkspace, channelId]);
 
-  const members: readonly ChannelMember[] =
-    channelId !== null ? (channelMembers[channelId] ?? []) : [];
+  const membersRecord = channelId !== null ? channelMembers[channelId] : undefined;
+  const membersLoading = channelId !== null && membersRecord === undefined;
+  const members: readonly ChannelMember[] = membersRecord ?? [];
+  const rosterLoading = !initialDataLoaded && rosterAgents.length === 0;
 
   const rosterMap = useMemo(() => {
     const map = new Map<string, RosterAgent>();
@@ -63,12 +66,21 @@ export function RoomMembersModal({
     () => rosterAgents.filter((a) => a.enabled && !memberIds.has(a.id)),
     [rosterAgents, memberIds],
   );
+  const hasEnabledRosterAgents = useMemo(
+    () => rosterAgents.some((a) => a.enabled),
+    [rosterAgents],
+  );
 
   const [roleDrafts, setRoleDrafts] = useState<Readonly<Record<string, string>>>({});
   const [newRoleDrafts, setNewRoleDrafts] = useState<Readonly<Record<string, string>>>({});
   const [busyAgentId, setBusyAgentId] = useState<string | null>(null);
   const [savingStrategy, setSavingStrategy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [strategyResetFailed, setStrategyResetFailed] = useState(false);
+
+  const syncedServerRolesRef = useRef<Record<string, string>>({});
+  const latestMembersRef = useRef<readonly ChannelMember[]>(members);
+  latestMembersRef.current = members;
 
   const currentMode: DefaultResponderMode = activeGroupChannel?.defaultResponderMode ?? 'auto';
   const currentMemberId = activeGroupChannel?.defaultResponderMemberId ?? null;
@@ -79,20 +91,63 @@ export function RoomMembersModal({
   const leadAvailability =
     leadAgent !== undefined ? getAgentAvailability(leadAgent, driversModels) : null;
 
+  // M14-013: 仅在弹窗打开或切换频道时全量初始化草稿；后续 members 刷新只做增量合并，绝不擦除未保存编辑。
   useEffect(() => {
     if (!open) {
       return;
     }
     const nextDrafts: Record<string, string> = {};
-    for (const member of members) {
-      nextDrafts[member.rosterAgentId] = member.roleInRoom ?? '';
+    const nextServerRoles: Record<string, string> = {};
+    for (const member of latestMembersRef.current) {
+      const role = member.roleInRoom ?? '';
+      nextDrafts[member.rosterAgentId] = role;
+      nextServerRoles[member.rosterAgentId] = role;
     }
+    syncedServerRolesRef.current = nextServerRoles;
     setRoleDrafts(nextDrafts);
     setNewRoleDrafts({});
     setError(null);
+    setStrategyResetFailed(false);
     setBusyAgentId(null);
     setSavingStrategy(false);
-  }, [open, channelId, members]);
+  }, [open, channelId]);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const prevServerRoles = syncedServerRolesRef.current;
+    const nextServerRoles: Record<string, string> = {};
+    for (const member of members) {
+      nextServerRoles[member.rosterAgentId] = member.roleInRoom ?? '';
+    }
+    setRoleDrafts((prev) => {
+      const next: Record<string, string> = {};
+      let changed = false;
+      for (const member of members) {
+        const id = member.rosterAgentId;
+        const serverRole = nextServerRoles[id] ?? '';
+        const prevServerRole = prevServerRoles[id];
+        const prevDraft = prev[id];
+        if (prevDraft === undefined) {
+          next[id] = serverRole;
+          changed = true;
+        } else if (prevServerRole !== undefined && prevDraft === prevServerRole && serverRole !== prevServerRole) {
+          // 未被用户编辑过的行跟随服务端最新值同步
+          next[id] = serverRole;
+          changed = true;
+        } else {
+          // 用户已有未保存改动，完整保留
+          next[id] = prevDraft;
+        }
+      }
+      if (!changed && Object.keys(prev).length === members.length) {
+        return prev;
+      }
+      return next;
+    });
+    syncedServerRolesRef.current = nextServerRoles;
+  }, [open, members]);
 
   async function handleStrategyChange(
     mode: DefaultResponderMode,
@@ -103,6 +158,7 @@ export function RoomMembersModal({
     }
     setSavingStrategy(true);
     setError(null);
+    setStrategyResetFailed(false);
     try {
       const nextMemberId =
         mode === 'member'
@@ -127,9 +183,15 @@ export function RoomMembersModal({
     setError(null);
     try {
       const nextRole = (roleDrafts[agentId] ?? '').trim();
-      await updateChannelMember(channelId, agentId, {
+      const updated = await updateChannelMember(channelId, agentId, {
         roleInRoom: nextRole.length > 0 ? nextRole : null,
       });
+      const savedRole = updated.roleInRoom ?? '';
+      syncedServerRolesRef.current[agentId] = savedRole;
+      setRoleDrafts((prev) => ({
+        ...prev,
+        [agentId]: savedRole,
+      }));
       pushNotification('success', '成员分工已更新', '群聊成员分工已实时生效。');
     } catch (err) {
       setError(err instanceof Error ? err.message : '更新成员分工失败。');
@@ -144,20 +206,37 @@ export function RoomMembersModal({
     }
     setBusyAgentId(agentId);
     setError(null);
+    setStrategyResetFailed(false);
     try {
       await removeChannelMember(channelId, agentId);
-      if (currentMode === 'member' && currentMemberId === agentId) {
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '移除成员失败。');
+      setBusyAgentId(null);
+      return;
+    }
+
+    if (currentMode === 'member' && currentMemberId === agentId) {
+      try {
         await updateChannel(channelId, {
           defaultResponderMode: 'auto',
           defaultResponderMemberId: null,
-        }).catch(() => {});
+        });
+      } catch (err) {
+        const msg = err instanceof Error && err.message.trim().length > 0 ? err.message : '更新默认回复策略失败。';
+        setStrategyResetFailed(true);
+        setError(`成员已从群聊移出，但重置默认回复策略失败（${msg}）。请重试切回 Auto 智能路由。`);
+        pushNotification(
+          'warning',
+          '默认回复策略未重置',
+          '成员已移出，但默认回复策略未能切回智能路由，请重试或手动调整。',
+        );
+        setBusyAgentId(null);
+        return;
       }
-      pushNotification('info', '已移除群聊成员', '成员已从当前群聊移出。');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '移除成员失败。');
-    } finally {
-      setBusyAgentId(null);
     }
+
+    pushNotification('info', '已移除群聊成员', '成员已从当前群聊移出。');
+    setBusyAgentId(null);
   }
 
   async function handleAddMember(agentId: string): Promise<void> {
@@ -190,7 +269,7 @@ export function RoomMembersModal({
       open={open}
       onClose={onClose}
       title={`群成员与默认回复 · ${channelTitle}`}
-      subtitle="管理群成员、默认回复策略与成员职责分工（第 1 位成员为 Auto 兜底 Lead）。"
+      subtitle="管理群成员、默认回复策略与成员职责分工（第 1 位成员为自动路由兜底主责人 Lead）。"
       maxWidth={680}
       footer={
         <Button variant="primary" onClick={onClose}>
@@ -200,7 +279,22 @@ export function RoomMembersModal({
     >
       {error !== null ? (
         <div role="alert" className="form-error">
-          {error}
+          <span className="min-w-0 flex-1">{error}</span>
+          {strategyResetFailed ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              id="btn-retry-reset-strategy"
+              loading={savingStrategy}
+              disabled={savingStrategy}
+              onClick={() => {
+                void handleStrategyChange('auto', null);
+              }}
+            >
+              <RefreshCw size={13} strokeWidth={1.6} aria-hidden="true" />
+              <span>重试切回 Auto 智能路由</span>
+            </Button>
+          ) : null}
         </div>
       ) : null}
 
@@ -208,13 +302,15 @@ export function RoomMembersModal({
         <div className="row-between">
           <strong className="text-sm">默认回复策略（未 @ 提及成员时）</strong>
           <span className="form-hint">
-            {leadName !== null
-              ? `当前 Lead：${leadName}${
-                  leadAvailability !== null && !leadAvailability.available
-                    ? `（当前不可用：${leadAvailability.label}；发言前将自动降级到首位可用成员）`
-                    : ''
-                }`
-              : '还没有成员：加入成员后这里会显示 Lead'}
+            {membersLoading
+              ? '正在读取群成员…'
+              : leadName !== null
+                ? `当前 Lead：${leadName}${
+                    leadAvailability !== null && !leadAvailability.available
+                      ? `（当前不可用：${leadAvailability.label}；发言前将自动降级到首位可用成员）`
+                      : ''
+                  }`
+                : '还没有成员：加入成员后这里会显示 Lead'}
           </span>
         </div>
 
@@ -286,11 +382,17 @@ export function RoomMembersModal({
 
       <section className="stack-md section-divider" aria-label="当前群成员">
         <div className="row-between">
-          <strong className="text-sm">当前群成员（{members.length}）</strong>
+          <strong className="text-sm">
+            {membersLoading ? '当前群成员（读取中…）' : `当前群成员（${members.length}）`}
+          </strong>
           <span className="form-hint">修改分工后点击「保存分工」生效</span>
         </div>
 
-        {members.length === 0 ? (
+        {membersLoading ? (
+          <div className="form-hint" role="status">
+            正在读取当前群聊成员与分工…
+          </div>
+        ) : members.length === 0 ? (
           <div className="form-hint">
             这里会出现这个圆桌的成员与分工。现在还没有成员：从下方「可用角色」里添加至少 2 个，圆桌才能开场。
           </div>
@@ -313,9 +415,9 @@ export function RoomMembersModal({
                         <span className="font-semibold truncate">
                           {agent?.displayName ?? member.rosterAgentId}
                         </span>
-                        {isLead ? <Badge variant="info">Lead</Badge> : null}
+                        {isLead ? <Badge variant="info">主责 Lead</Badge> : null}
                         {unavailable ? (
-                          <Badge variant="warning">{availability.label}</Badge>
+                          <Badge variant="danger">{availability.label}</Badge>
                         ) : null}
                       </span>
                       {agent ? (
@@ -373,11 +475,25 @@ export function RoomMembersModal({
 
       <section className="stack-md section-divider" aria-label="可添加的智能体角色">
         <div className="row-between">
-          <strong className="text-sm">可添加的角色（{availableAgents.length}）</strong>
+          <strong className="text-sm">
+            {rosterLoading ? '可添加的角色（读取中…）' : `可添加的角色（${availableAgents.length}）`}
+          </strong>
           <span className="form-hint">仅展示已启用角色；当前不可用角色会标注原因并禁止添加</span>
         </div>
 
-        {availableAgents.length === 0 ? (
+        {rosterLoading ? (
+          <div className="form-hint" role="status">
+            正在读取角色花名册…
+          </div>
+        ) : rosterAgents.length === 0 ? (
+          <div className="form-hint">
+            花名册里还没有智能体角色，请先前往「设置 → 角色」创建或启用角色。
+          </div>
+        ) : !hasEnabledRosterAgents ? (
+          <div className="form-hint">
+            花名册里没有已启用的智能体角色，请先到「设置 → 角色」启用角色后再添加。
+          </div>
+        ) : availableAgents.length === 0 ? (
           <div className="form-hint">所有已启用的智能体角色均已在此群聊中。</div>
         ) : (
           <div className="stack-sm">
@@ -392,7 +508,7 @@ export function RoomMembersModal({
                       <span className="row-xs">
                         <span className="font-semibold truncate">{agent.displayName}</span>
                         {unavailable ? (
-                          <Badge variant="warning">{availability.label}</Badge>
+                          <Badge variant="danger">{availability.label}</Badge>
                         ) : null}
                       </span>
                       <span className="muted mono text-xs">

@@ -1,0 +1,190 @@
+/* ==========================================================================
+   Wave B4 · Composer, Popovers, Context Chips & Stop Feedback
+   Loaded in deterministic cascade after presence-surfaces.css.
+   ========================================================================== */
+
+/* 1. Single positioning anchor (no ghost box) + z-index below Modal (50) & Drawer (60) */
+.ui-composer-shell__autocomplete {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: var(--z-popover);
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none;
+  pointer-events: none;
+}
+
+.ui-composer-shell__autocomplete:has([data-side='bottom']) {
+  top: calc(100% + 6px);
+  bottom: auto;
+}
+
+.ui-composer-shell__autocomplete > * {
+  pointer-events: auto;
+}
+
+.ui-composer-shell__autocomplete .mention-popover {
+  position: static;
+  bottom: auto;
+  left: auto;
+  margin-bottom: 0;
+  z-index: var(--z-popover);
+  max-width: min(400px, calc(100vw - 16px));
+  background-color: var(--bg-overlay);
+  border-color: var(--border-subtle-emphasis);
+  box-shadow: var(--shadow-overlay);
+}
+
+.ui-composer-shell__autocomplete .mention-popover:not(.composer-role-menu) {
+  max-width: min(360px, calc(100vw - 16px));
+}
+
+.ui-popover.ui-composer-shell__overflow-popover,
+.ui-popover.composer-run-popover {
+  z-index: var(--z-popover);
+}
+
+.composer-pill-wrap {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+/* 2. Truthful read-only context chips (workspace / env / boundary) */
+.composer-context-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px 0;
+}
+
+.composer-context-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 22px;
+  padding: 1px 8px;
+  border-radius: var(--r-xs);
+  border: 1px solid var(--border-hairline);
+  background-color: var(--bg-sidebar);
+  color: var(--text-secondary);
+  font-size: var(--fs-code);
+  line-height: 1.35;
+}
+
+.composer-context-chip--boundary {
+  color: var(--text-muted);
+}
+
+/* 3. Prevent awkward role/model truncation on desktop & composer narrow container */
+.center-stream .composer-role-trigger {
+  max-width: min(420px, 100%);
+}
+
+.center-stream .composer-role-trigger .capsule-model-label {
+  display: inline;
+  max-width: 180px;
+}
+
+.composer-role-menu .pop-item {
+  align-items: flex-start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.composer-role-menu__empty {
+  padding: 8px 10px;
+  font-size: var(--fs-code);
+  line-height: 1.5;
+}
+
+@container composer (max-width: 520px) {
+  .center-stream .composer-role-trigger {
+    max-width: min(280px, 100%);
+  }
+
+  .center-stream .composer-role-trigger .capsule-model-label {
+    display: inline;
+    max-width: 110px;
+  }
+}
+
+/* 4. Persistent shortcut hint (never vanishes on typing or narrow viewport) */
+.center-stream .ui-composer-shell__readonly-meta {
+  max-width: none;
+}
+
+@container reading (max-width: 580px) {
+  .center-stream .composer-key-hint {
+    display: inline-flex;
+    white-space: normal;
+  }
+}
+
+/* 5. Queue strip, batch image errors & post-stop feedback */
+.composer-frame > .queue-strip {
+  margin: 0;
+}
+
+.composer-image-errors {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.composer-stop-progress {
+  margin: 8px 0 0;
+  font-size: var(--fs-code);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.composer-stop-feedback {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.composer-stop-feedback__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* 6. Standard button surface ladder & Track2 secondary outlined Stop CTA */
+.center-stream .ui-btn.composer-primary-cta:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.center-stream .ui-btn.composer-primary-cta.composer-stop-cta {
+  background-color: var(--bg-canvas);
+  border-color: var(--border-subtle-emphasis);
+  color: var(--text-primary);
+}
+
+.center-stream .ui-btn.composer-primary-cta.composer-stop-cta:hover:not(:disabled) {
+  background-color: var(--bg-intent-hover);
+  border-color: var(--border-focus);
+  color: var(--semantic-danger-fg);
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .composer-cta-spinner {
+    animation: presence-pulse 1.2s var(--ease-out-rapid) infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .composer-cta-spinner {
+    animation: none;
+  }
+}

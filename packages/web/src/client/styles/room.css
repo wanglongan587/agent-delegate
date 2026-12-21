@@ -5,14 +5,42 @@
    理由必须可完整阅读：允许换行，禁止 nowrap / ellipsis / overflow hidden。
    ========================================================================== */
 
-.room-queue {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-4);
+.room-routing-spine,
+.center-stream .room-routing-spine.room-routing-spine {
+  border-bottom: 1px solid var(--border-hairline);
+  background: var(--bg-sidebar);
+}
+
+/* 清晰栅格层级：第 1 行左「下一位：头像 名字」+ 右「预测 + 点名（永不掉行）」；
+   第 2 行圆角「理由：…」完整换行不截断；有上次路由事实时占第 3 行弱化事实条。 */
+.room-queue,
+#room-queue.room-queue,
+.center-stream #room-queue.room-queue {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  max-width: none;
+  margin: 0;
+  padding: var(--space-2) var(--space-5);
   font-size: var(--fs-ui);
   color: var(--text-primary);
+}
+
+.room-queue__lead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.room-queue__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .room-queue__label {
@@ -21,28 +49,47 @@
 }
 
 .room-queue__badge {
+  min-width: 22px;
+  height: 22px;
   padding: 0 var(--space-1);
-  border: 1px solid var(--border-hairline);
+  border: 1px solid var(--border-subtle-emphasis);
   border-radius: var(--r-xs);
+  background: var(--bg-surface);
   font-size: var(--fs-code);
-  color: var(--text-secondary);
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
 .room-queue__who {
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
-.room-queue__why {
-  flex: 1 1 320px;
+.room-queue__why,
+#room-queue .room-queue__why {
+  grid-column: 1 / -1;
   min-width: 0;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--r-sm);
+  background: var(--bg-surface);
+  font-size: var(--fs-code);
   color: var(--text-secondary);
   white-space: normal;
   overflow: visible;
   overflow-wrap: anywhere;
 }
 
-.room-queue__spacer {
-  flex: 0 0 var(--space-2);
+.room-queue__note,
+#room-queue .room-queue__note {
+  font-size: var(--fs-code);
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.room-queue__note-detail {
+  display: none;
 }
 
 .room-pick {
@@ -50,10 +97,61 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-5);
   border-top: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
   font-size: var(--fs-ui);
   color: var(--text-secondary);
+}
+
+.room-pick__unavail {
+  font-size: var(--fs-code);
+  color: var(--text-muted);
+}
+
+/* 真实路由事实（M14-006）：中文词典词常驻，路由器原话默认折叠、点开附明确「原话：」标签 */
+.room-routing-inline,
+#room-routing.room-routing-inline {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-size: var(--fs-code);
+  color: var(--text-muted);
+}
+
+.room-routing__who {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.room-routing__why {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.room-routing__details {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.room-routing__details-toggle {
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: var(--fs-code);
+  user-select: none;
+}
+
+.room-routing__details-toggle:hover {
+  color: var(--text-primary);
+}
+
+.room-routing__raw {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
 }
 
 /* 未回应：中性 chip + 斜体（不琥珀，不打断） */
@@ -86,15 +184,21 @@
   overflow-wrap: anywhere;
 }
 
-/* 需求卡（交接单）：与交付卡同一套卡片规格（--r-lg + 20/24 内边距），不再各写一套。 */
+/* 需求卡（交接单）：大圆角 + 轻抬升阴影 + 结构化字段（M14-027） */
 .room-card {
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-3);
   margin: var(--space-3) 0;
   padding: var(--space-5) var(--space-6);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--r-lg);
+  border: 1px solid var(--border-subtle-emphasis);
+  border-radius: var(--r-xl);
   background: var(--bg-surface);
+  box-shadow: var(--shadow-raised);
+}
+
+.room-card--status {
+  box-shadow: none;
+  border-color: var(--border-hairline);
 }
 
 .room-card__head {
@@ -125,6 +229,7 @@
 
 .room-card__field dt {
   color: var(--text-secondary);
+  font-weight: 500;
 }
 
 .room-card__field dd {
@@ -133,18 +238,56 @@
   overflow-wrap: anywhere;
 }
 
+.room-card__fallback {
+  font-size: var(--fs-ui);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
 .room-card__foot {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-2);
-  padding-top: var(--space-2);
+  padding-top: var(--space-3);
   border-top: 1px solid var(--border-hairline);
 }
 
 .room-card__note {
   font-size: var(--fs-code);
   color: var(--text-muted);
+}
+
+/* 需求卡错误告警横幅（M14-024）：语义危险色 + 图标 + 重试操作 */
+.room-card-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--semantic-danger-border);
+  border-radius: var(--r-sm);
+  background: var(--semantic-danger-bg);
+  color: var(--semantic-danger-fg);
+  font-size: var(--fs-ui);
+}
+
+.room-card-error__content {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  flex: 1 1 200px;
+  overflow-wrap: anywhere;
+}
+
+.room-card-error__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
 }
 
 @media (max-width: 900px) {
@@ -190,53 +333,34 @@
   color: var(--text-muted);
 }
 
-/* 真实路由理由（复核 P2-1）：中文词典词 + 路由器原话（英文，mono，明确标注来源） */
-.room-routing-spine {
-  border-bottom: 1px solid var(--border-hairline);
-  background: var(--bg-surface);
+.room-products__loading,
+.room-products__card,
+.room-products__empty {
+  display: grid;
+  gap: var(--space-2);
 }
 
-.room-routing-inline {
-  display: inline-flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 6px;
+.room-products__error {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--semantic-danger-border);
+  border-radius: var(--r-sm);
+  background: var(--semantic-danger-bg);
+  color: var(--semantic-danger-fg);
   font-size: var(--fs-code);
-  color: var(--text-muted);
 }
 
-.room-routing-sep {
-  color: var(--text-muted);
-}
-
-.room-routing {
+.room-products__error-row {
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.room-products__actions {
+  display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--border-hairline);
-  background: var(--bg-surface);
-  font-size: var(--fs-code);
-  color: var(--text-muted);
-}
-
-.room-routing__who {
-  color: var(--text-secondary);
-  font-weight: 600;
-}
-
-.room-routing__why {
-  color: var(--text-secondary);
-  overflow-wrap: anywhere;
-}
-
-.room-routing__raw {
-  overflow-wrap: anywhere;
-}
-
-.room-queue__note {
-  font-size: var(--fs-code);
-  color: var(--text-muted);
-  overflow-wrap: anywhere;
 }

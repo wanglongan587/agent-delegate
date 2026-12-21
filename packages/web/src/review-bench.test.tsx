@@ -192,6 +192,7 @@ function seedReview(overrides: Partial<ReturnType<typeof useReviewStore.getState
     messagesByChannel: { ch_1: [] },
   });
   useWorkbenchStore.getState().openAllChangesTab('ch_1');
+  useWorkbenchStore.getState().setWorkbenchMaximized(true);
   useReviewStore.setState({
     open: true,
     planId: 'plan_1',

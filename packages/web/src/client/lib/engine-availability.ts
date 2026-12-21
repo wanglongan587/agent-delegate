@@ -22,6 +22,19 @@ export function adapterDisplayName(adapterId: AdapterId): string {
   }
 }
 
+/** 面向任意字符串的引擎显示名收口（禁止在主 UI 直接裸露 raw adapterId）。 */
+export function formatEngineDisplayName(adapterId: string): string {
+  switch (adapterId) {
+    case 'claude-code':
+    case 'codex':
+    case 'opencode':
+    case 'pi':
+      return adapterDisplayName(adapterId);
+    default:
+      return '执行引擎';
+  }
+}
+
 export function engineAvailabilityLabel(reason: EngineAvailabilityReason): string {
   switch (reason) {
     case 'ready':

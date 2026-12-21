@@ -1,11 +1,14 @@
 import type { PermissionDecision } from '@agent-delegate/shared';
 import {
   ArrowUpDown,
+  Folder,
   FolderGit2,
   GitBranch,
+  Globe,
   Moon,
   Plus,
   RefreshCw,
+  RotateCcw,
   Sun,
   Users,
 } from 'lucide-react';
@@ -17,14 +20,17 @@ import {
   useRef,
   useState,
 } from 'react';
+import { formatFullTimestamp, formatRelativeTime } from '../../lib/format-time.js';
 import type {
   ConflictInboxCard,
+  DeliveryInboxCard,
   InboxCard,
   PermissionInboxCard,
   PlanInboxCard,
 } from '../../lib/inbox-model.js';
 import { getVocab } from '../../lib/vocab.js';
 import { useAppStore } from '../../stores/app-store.js';
+import { useChatStore } from '../../stores/chat-store.js';
 import {
   isExpiredOrStaleError,
   useInboxStore,
@@ -57,19 +63,28 @@ export function InboxView(): ReactElement {
   const selectedWorkspaceId = useAppStore((s) => s.selectedWorkspaceId);
   const rosterAgents = useAppStore((s) => s.rosterAgents);
   const effectiveTheme = useAppStore((s) => s.theme);
+  const clockNowMs = useAppStore((s) => s.clockNowMs);
   const setThemePreference = useAppStore((s) => s.setThemePreference);
   const pushNotification = useAppStore((s) => s.pushNotification);
   const requestGuardedAction = useAppStore((s) => s.requestGuardedAction);
+  const channelsByWorkspace = useChatStore((s) => s.channelsByWorkspace);
+  const updateChannel = useChatStore((s) => s.updateChannel);
 
   const model = useInboxStore((s) => s.model);
   const resolvedHistory = useInboxStore((s) => s.resolvedHistory);
   const loading = useInboxStore((s) => s.loading);
   const error = useInboxStore((s) => s.error);
+  const activeRunsCoverage = useInboxStore((s) => s.activeRunsCoverage);
+  const hasStaleData = useInboxStore((s) => s.hasStaleData);
+  const lastRefreshedAt = useInboxStore((s) => s.lastRefreshedAt);
+  const activeSnoozedCardIds = useInboxStore((s) => s.activeSnoozedCardIds);
   const brief = useInboxStore((s) => s.brief);
+  const awayBannerOpen = useInboxStore((s) => s.awayBannerOpen);
+  const awaySince = useInboxStore((s) => s.awaySince);
   const permissionLifecycleById = useInboxStore((s) => s.permissionLifecycleById);
   const refresh = useInboxStore((s) => s.refresh);
-  const tick = useInboxStore((s) => s.tick);
   const dismiss = useInboxStore((s) => s.dismiss);
+  const restoreSnoozed = useInboxStore((s) => s.restoreSnoozed);
   const dismissBrief = useInboxStore((s) => s.dismissBrief);
   const resolvePermission = useInboxStore((s) => s.resolvePermission);
   const approvePlan = useInboxStore((s) => s.approvePlan);
@@ -116,12 +131,20 @@ export function InboxView(): ReactElement {
     return map;
   }, [rosterAgents]);
 
-  useEffect(() => {
-    const timer = setInterval(() => {
-      tick();
-    }, 30_000);
-    return () => clearInterval(timer);
-  }, [tick]);
+  const clockDate = useMemo(() => {
+    const wall = Date.now();
+    return new Date(Math.abs(clockNowMs - wall) > 5000 ? clockNowMs : wall);
+  }, [clockNowMs]);
+
+  const autoApproveByChannelId = useMemo(() => {
+    const map: Record<string, boolean> = {};
+    for (const list of Object.values(channelsByWorkspace)) {
+      for (const ch of list) {
+        map[ch.id] = Boolean(ch.autoApprovePlans);
+      }
+    }
+    return map;
+  }, [channelsByWorkspace]);
 
   const visibleItems: readonly DeskQueueItem[] = useMemo(() => {
     if (group === 'history') {
@@ -332,6 +355,64 @@ export function InboxView(): ReactElement {
     }
   }
 
+  async function runOpenReview(card: DeliveryInboxCard | ConflictInboxCard): Promise<void> {
+    if (inFlightRef.current) {
+      return;
+    }
+    inFlightRef.current = true;
+    setBusyId(card.id);
+    setDetailError(null);
+    try {
+      rememberNavigationOrigin();
+      await openReview(card);
+    } catch (err) {
+      setDetailError(
+        isExpiredOrStaleError(err)
+          ? '该交付目标已不存在或状态已变化，请刷新同步最新状态。'
+          : err instanceof Error
+            ? err.message
+            : '无法打开全宽审阅，请刷新后重试。',
+      );
+    } finally {
+      inFlightRef.current = false;
+      setBusyId(null);
+    }
+  }
+
+  async function runOpenDropDialog(card: DeliveryInboxCard | ConflictInboxCard): Promise<void> {
+    if (inFlightRef.current) {
+      return;
+    }
+    inFlightRef.current = true;
+    setBusyId(card.id);
+    setDetailError(null);
+    try {
+      await openDropDialog(card);
+    } catch (err) {
+      setDetailError(
+        isExpiredOrStaleError(err)
+          ? '该交付目标已不存在或状态已变化，请刷新同步最新状态。'
+          : err instanceof Error
+            ? err.message
+            : '无法打开放弃确认，请刷新后重试。',
+      );
+    } finally {
+      inFlightRef.current = false;
+      setBusyId(null);
+    }
+  }
+
+  async function runToggleAutoApprove(channelId: string, enabled: boolean): Promise<void> {
+    setDetailError(null);
+    try {
+      await updateChannel(channelId, { autoApprovePlans: enabled });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '更新自动批准设置失败，请重试。';
+      setDetailError(msg);
+      pushNotification('error', '更新自动批准失败', msg);
+    }
+  }
+
   async function runStopChannel(channelId: string): Promise<void> {
     if (inFlightRef.current) {
       return;
@@ -392,18 +473,26 @@ export function InboxView(): ReactElement {
         <div className="desk-head-left">
           <SidebarToggleButton />
           {activeWorkspace !== null ? (
-            <span
-              className="desk-repo"
-              title={`${activeWorkspace.name} / ${vocab.envMeta}`}
-            >
-              <FolderGit2 size={15} strokeWidth={1.6} aria-hidden="true" />
-              <span>{activeWorkspace.name}</span>
-              <span className="desk-sep" aria-hidden="true">
-                /
+              <span
+                className="desk-repo"
+                title={`${activeWorkspace.name} / ${vocab.envMeta}`}
+              >
+                {activeWorkspace.kind === 'virtual' ? (
+                  <Globe size={15} strokeWidth={1.6} aria-hidden="true" />
+                ) : vocab.isFolder ? (
+                  <Folder size={15} strokeWidth={1.6} aria-hidden="true" />
+                ) : (
+                  <FolderGit2 size={15} strokeWidth={1.6} aria-hidden="true" />
+                )}
+                <span>{activeWorkspace.name}</span>
+                <span className="desk-sep" aria-hidden="true">
+                  /
+                </span>
+                {!vocab.isFolder && activeWorkspace.kind !== 'virtual' ? (
+                  <GitBranch size={14} strokeWidth={1.6} aria-hidden="true" />
+                ) : null}
+                <span>{vocab.isFolder || activeWorkspace.kind === 'virtual' ? vocab.envMeta : (activeWorkspace.defaultBranch ?? vocab.envMeta)}</span>
               </span>
-              <GitBranch size={14} strokeWidth={1.6} aria-hidden="true" />
-              <span>{activeWorkspace.defaultBranch ?? vocab.envMeta}</span>
-            </span>
           ) : null}
         </div>
 
@@ -439,10 +528,17 @@ export function InboxView(): ReactElement {
 
       <div className="desk-scroll scroller">
         <div className="desk">
-          {brief !== null && brief.waitingCount > 0 ? (
+          {(brief !== null && (brief.lines.length > 0 || brief.waitingCount > 0)) ||
+          (awayBannerOpen && model.attentionCount > 0) ? (
             <div className="desk-brief" role="status">
               <strong>
-                离开 {brief.awayMinutes} 分钟，{brief.waitingCount} 件事等你处理
+                {brief !== null && brief.lines.length > 0
+                  ? `离开 ${brief.awayMinutes} 分钟，${brief.lines.map((l) => l.text).join(' · ')}`
+                  : brief !== null
+                    ? `离开 ${brief.awayMinutes} 分钟，${brief.waitingCount} 件事等你处理`
+                    : awaySince !== null
+                      ? `离开期间没有新增变化，当前仍有 ${model.attentionCount} 项阻塞待办`
+                      : `当前有 ${model.attentionCount} 项阻塞待办正在等你处理`}
               </strong>
               <Button size="sm" variant="ghost" onClick={dismissBrief}>
                 知道了
@@ -450,12 +546,21 @@ export function InboxView(): ReactElement {
             </div>
           ) : null}
 
-          {error !== null ? (
-            <div className="inbox-error" role="alert" style={{ marginBottom: 16 }}>
-              <span>{error}</span>
+          {error !== null || hasStaleData ? (
+            <div className="inbox-error" role="alert" data-testid="inbox-error-bar" style={{ marginBottom: 16 }}>
+              <span>
+                {error ?? '部分数据源上次刷新未完成，当前展示的是上次已知快照。'}
+                {lastRefreshedAt !== null ? (
+                  <span className="muted" title={formatFullTimestamp(lastRefreshedAt)}>
+                    {' '}
+                    · 上次同步 {formatRelativeTime(lastRefreshedAt, clockDate)}
+                  </span>
+                ) : null}
+              </span>
               <Button
                 size="sm"
                 variant="ghost"
+                data-act="inbox-retry"
                 loading={loading}
                 onClick={() => {
                   void refresh();
@@ -499,6 +604,18 @@ export function InboxView(): ReactElement {
               ))}
             </div>
 
+            {group === 'later' && activeSnoozedCardIds.length > 0 ? (
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                data-act="restore-snoozed"
+                onClick={() => restoreSnoozed()}
+              >
+                <RotateCcw size={13} strokeWidth={1.6} aria-hidden="true" />
+                <span>已暂缓 {activeSnoozedCardIds.length} 项 · 恢复</span>
+              </button>
+            ) : null}
+
             {group !== 'history' ? (
               <button
                 type="button"
@@ -516,10 +633,12 @@ export function InboxView(): ReactElement {
             <InboxEmptyState
               group={group}
               resolvedHistoryCount={resolvedHistory.length}
+              activeSnoozedCount={activeSnoozedCardIds.length}
               onSelectGroup={(next) => {
                 setGroup(next);
                 setSelectedId(null);
               }}
+              onRestoreSnoozed={() => restoreSnoozed()}
               onNewThread={() => createNewThread()}
             />
           ) : (
@@ -528,6 +647,7 @@ export function InboxView(): ReactElement {
                 items={visibleItems}
                 activeItemId={activeItem.id}
                 group={group}
+                clockDate={clockDate}
                 onSelectItem={setSelectedId}
               />
 
@@ -538,6 +658,8 @@ export function InboxView(): ReactElement {
                 monogramByName={monogramByName}
                 blockingCards={model.blocking}
                 permissionLifecycleById={permissionLifecycleById}
+                clockDate={clockDate}
+                autoApproveByChannelId={autoApproveByChannelId}
                 isBusy={busyId === activeItem.card.id}
                 detailError={detailError}
                 dirtyConflictPlanId={dirtyConflictPlanId}
@@ -559,16 +681,22 @@ export function InboxView(): ReactElement {
                   void runPlanApprove(card, baselineMode);
                 }}
                 onPlanAdjust={(card) => {
-                  rememberNavigationOrigin();
-                  requestPlanAdjust(card);
+                  requestGuardedAction(() => {
+                    rememberNavigationOrigin();
+                    requestPlanAdjust(card);
+                  });
+                }}
+                onToggleAutoApprove={(channelId, enabled) => {
+                  void runToggleAutoApprove(channelId, enabled);
                 }}
                 onSelectItem={setSelectedId}
                 onOpenReview={(card) => {
-                  rememberNavigationOrigin();
-                  void openReview(card);
+                  requestGuardedAction(() => {
+                    void runOpenReview(card);
+                  });
                 }}
                 onOpenDropDialog={(card) => {
-                  void openDropDialog(card);
+                  void runOpenDropDialog(card);
                 }}
                 onConflictDelegate={(card) => {
                   void runConflictDelegate(card);
@@ -592,10 +720,13 @@ export function InboxView(): ReactElement {
             folded={activityFolded}
             steeringRowId={runningSteerId}
             monogramByName={monogramByName}
+            coverage={activeRunsCoverage}
             onToggleFold={() => setActivityFolded((prev) => !prev)}
-            onOpenThread={(channelId) => {
-              rememberNavigationOrigin();
-              openThread(channelId, null);
+            onOpenThread={(channelId, workspaceId) => {
+              requestGuardedAction(() => {
+                rememberNavigationOrigin();
+                openThread(channelId, workspaceId);
+              });
             }}
             onToggleSteerRow={(rowId) =>
               setRunningSteerId((prev) => (prev === rowId ? null : rowId))

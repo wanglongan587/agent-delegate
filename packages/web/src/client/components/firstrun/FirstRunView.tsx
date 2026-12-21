@@ -1,25 +1,22 @@
-import { FolderOpen, Inbox, ListChecks, Shield, Users } from 'lucide-react';
-import { type ReactElement, useEffect, useState } from 'react';
+import { FolderOpen, Inbox, ListChecks, RefreshCw, Shield, Users } from 'lucide-react';
+import { type ReactElement, useCallback, useEffect, useMemo, useState } from 'react';
 import { isTauriDesktop, pickLocalFolder } from '../../lib/desktop-bridge.js';
-import { getAgentAvailability } from '../../lib/engine-availability.js';
-import { INBOX_PROMISES } from '../../lib/inbox-kinds.js';
+import { adapterDisplayName, getAgentAvailability } from '../../lib/engine-availability.js';
+import { pickDefaultRoomMembers } from '../../lib/room-model.js';
+import {
+  INBOX_BLOCKING_PROMISES,
+  INBOX_KIND_SPECS,
+  INBOX_LATER_PROMISES,
+  INBOX_PROMISES,
+} from '../../lib/inbox-kinds.js';
+import { FIRST_RUN_INTENTS, type StarterIntentKind } from '../../lib/starter-intents.js';
+import { getVocab } from '../../lib/vocab.js';
 import { useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
 import { useInboxStore } from '../../stores/inbox-store.js';
 
 type Stage = 'pick' | 'found';
-type Intent = 'review' | 'plan' | 'ask';
-
-const INTENT_DRAFTS: Readonly<Record<Exclude<Intent, 'review'>, { readonly title: string; readonly draft: string }>> = {
-  plan: {
-    title: '新任务',
-    draft: '把这次改动拆成可并行的子任务，出一份执行计划。',
-  },
-  ask: {
-    title: '新问题',
-    draft: '先只读探查并回答这个问题，不要改文件。',
-  },
-};
+type Intent = StarterIntentKind;
 
 /**
  * 真首启（07 §4 S8）：无侧栏、无仓库、无引擎数。
@@ -31,9 +28,12 @@ export function FirstRunView(): ReactElement {
   const rosterAgents = useAppStore((s) => s.rosterAgents);
   const doctorReport = useAppStore((s) => s.doctorReport);
   const driversModels = useAppStore((s) => s.driversModels);
+  const skills = useAppStore((s) => s.skills);
+  const scannedSkills = useAppStore((s) => s.scannedSkills);
   const importWorkspace = useAppStore((s) => s.importWorkspace);
   const refreshDoctor = useAppStore((s) => s.refreshDoctor);
-  const findOrCreatePlannerAgent = useAppStore((s) => s.findOrCreatePlannerAgent);
+  const createRosterAgent = useAppStore((s) => s.createRosterAgent);
+  const openSettings = useAppStore((s) => s.openSettings);
   const pushNotification = useAppStore((s) => s.pushNotification);
   const setActiveView = useAppStore((s) => s.setActiveView);
   const selectWorkspace = useAppStore((s) => s.selectWorkspace);
@@ -43,18 +43,51 @@ export function FirstRunView(): ReactElement {
   const exitFirstRun = useInboxStore((s) => s.exitFirstRun);
 
   const [stage, setStage] = useState<Stage>(workspaces.length > 0 ? 'found' : 'pick');
+  const [importedWorkspaceId, setImportedWorkspaceId] = useState<string | null>(
+    workspaces[workspaces.length - 1]?.id ?? null,
+  );
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pathDraft, setPathDraft] = useState('');
   const [pickNote, setPickNote] = useState<string | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [doctorLoading, setDoctorLoading] = useState(false);
+  const [doctorError, setDoctorError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const importedWorkspace = workspaces[workspaces.length - 1] ?? null;
+  const importedWorkspace = useMemo(() => {
+    if (importedWorkspaceId !== null) {
+      const matched = workspaces.find((w) => w.id === importedWorkspaceId);
+      if (matched !== undefined) {
+        return matched;
+      }
+    }
+    return workspaces[workspaces.length - 1] ?? null;
+  }, [importedWorkspaceId, workspaces]);
+
+  const effectiveStage: Stage =
+    stage === 'found' && importedWorkspace !== null ? 'found' : 'pick';
+
+  const runDoctorProbe = useCallback(async (): Promise<void> => {
+    setDoctorLoading(true);
+    setDoctorError(null);
+    try {
+      await refreshDoctor();
+    } catch (err) {
+      setDoctorError(err instanceof Error ? err.message : '本机引擎探测失败，请检查守护进程连接。');
+    } finally {
+      setDoctorLoading(false);
+    }
+  }, [refreshDoctor]);
 
   useEffect(() => {
-    if (stage === 'found') {
-      void refreshDoctor().catch(() => {});
+    if (effectiveStage === 'found') {
+      void runDoctorProbe();
+      if (!Array.isArray(useAppStore.getState().driversModels?.engines)) {
+        void useAppStore.getState().loadDriversModels(false).catch(() => {});
+      }
+      void useAppStore.getState().scanLocalSkills().catch(() => {});
     }
-  }, [stage, refreshDoctor]);
+  }, [effectiveStage, runDoctorProbe]);
 
   async function handleImport(path: string): Promise<void> {
     const trimmed = path.trim();
@@ -62,14 +95,19 @@ export function FirstRunView(): ReactElement {
       return;
     }
     setBusy(true);
+    setImportError(null);
     try {
-      await importWorkspace({ path: trimmed });
+      const workspace = await importWorkspace({ path: trimmed });
+      setImportedWorkspaceId(workspace.id);
       setStage('found');
       setPasteOpen(false);
       setPathDraft('');
       setPickNote(null);
+      setImportError(null);
     } catch (err) {
-      pushNotification('error', '导入失败', err instanceof Error ? err.message : '无法导入该路径。');
+      const msg = err instanceof Error ? err.message : '无法导入该路径。';
+      setImportError(msg);
+      pushNotification('error', '导入失败', msg);
     } finally {
       setBusy(false);
     }
@@ -82,10 +120,12 @@ export function FirstRunView(): ReactElement {
     if (!isTauriDesktop()) {
       // 浏览器里没有系统文件夹选择器：如实说明并打开粘贴路径，不假装选到了目录。
       setPickNote('当前环境无法打开系统文件夹选择器，请粘贴项目路径。');
+      setImportError(null);
       setPasteOpen(true);
       return;
     }
     setPickNote(null);
+    setImportError(null);
     let picked: string | null;
     try {
       picked = await pickLocalFolder();
@@ -115,14 +155,72 @@ export function FirstRunView(): ReactElement {
       return;
     }
     setBusy(true);
+    setImportError(null);
     try {
-      await importWorkspace({ kind: 'virtual', name: '自由空间' });
+      const workspace = await importWorkspace({ kind: 'virtual', name: '自由空间' });
+      setImportedWorkspaceId(workspace.id);
       setStage('found');
+      setPasteOpen(false);
+      setPathDraft('');
+      setPickNote(null);
+      setImportError(null);
     } catch (err) {
-      pushNotification('error', '创建自由空间失败', err instanceof Error ? err.message : '无法创建自由空间。');
+      const msg = err instanceof Error ? err.message : '无法创建自由空间。';
+      setPickNote(msg);
+      pushNotification('error', '创建自由空间失败', msg);
     } finally {
       setBusy(false);
     }
+  }
+
+  const validDriversModels = Array.isArray(driversModels?.engines) ? driversModels : null;
+  const enabledAgents = useMemo(
+    () => rosterAgents.filter((a) => a.enabled),
+    [rosterAgents],
+  );
+  const availableAgents = useMemo(
+    () => enabledAgents.filter((a) => getAgentAvailability(a, validDriversModels).available),
+    [enabledAgents, validDriversModels],
+  );
+
+  const totalAdapters =
+    doctorReport?.totalAdapterCount ??
+    (Array.isArray(doctorReport?.adapters) ? doctorReport.adapters.length : 0);
+  const readyAdaptersList = useMemo(
+    () =>
+      Array.isArray(doctorReport?.adapters)
+        ? doctorReport.adapters.filter((a) => a.installed && a.authStatus === 'authenticated')
+        : [],
+    [doctorReport],
+  );
+  const readyAdapters = doctorReport?.readyAdapterCount ?? readyAdaptersList.length;
+  const noEngineReady =
+    doctorReport !== null && readyAdapters === 0 && availableAgents.length === 0;
+
+  async function resolvePlannerForFirstRun() {
+    const existing =
+      availableAgents.find((a) => a.canDelegate) ??
+      availableAgents[0] ??
+      enabledAgents.find((a) => a.canDelegate) ??
+      enabledAgents[0];
+    if (existing !== undefined) {
+      return existing;
+    }
+    const report = doctorReport ?? (await refreshDoctor());
+    const adapters = Array.isArray(report?.adapters) ? report.adapters : [];
+    const ready = adapters.filter(
+      (adapter) => adapter.installed && adapter.authStatus === 'authenticated',
+    );
+    const adapter = ready[0];
+    if (adapter === undefined) {
+      throw new Error('未检测到已登录的本地 CLI 引擎。请在「设置 → 引擎管理」检查连接状态。');
+    }
+    return createRosterAgent({
+      displayName: `主规划者（${adapterDisplayName(adapter.adapterId)}）`,
+      adapterId: adapter.adapterId,
+      canDelegate: true,
+      defaultTrustMode: 'sandbox_smart',
+    });
   }
 
   async function handleIntent(intent: Intent): Promise<void> {
@@ -132,20 +230,18 @@ export function FirstRunView(): ReactElement {
     setBusy(true);
     try {
       if (intent === 'review') {
-        const enabled = rosterAgents.filter((a) => a.enabled);
-        const members = enabled
-          .filter((a) => getAgentAvailability(a, driversModels).available)
-          .slice(0, 3);
+        const { members, unavailableEnabled: unavailable } = pickDefaultRoomMembers(
+          rosterAgents,
+          validDriversModels,
+          3,
+        );
         if (members.length < 2) {
-          const unavailable = enabled.filter(
-            (a) => !getAgentAvailability(a, driversModels).available,
-          );
           pushNotification(
             'warning',
             '还不能开圆桌',
             unavailable.length > 0
               ? `圆桌至少需要 2 个可用角色；当前不可用：${unavailable
-                  .map((a) => `${a.displayName}（${getAgentAvailability(a, driversModels).label}）`)
+                  .map((a) => `${a.displayName}（${getAgentAvailability(a, validDriversModels).label}）`)
                   .join('、')}。`
               : '圆桌至少需要 2 个可用角色，请先到设置里启用角色。',
           );
@@ -153,31 +249,31 @@ export function FirstRunView(): ReactElement {
         }
         const channel = await createChannel(importedWorkspace.id, {
           type: 'group',
-          title: '新圆桌',
+          title: FIRST_RUN_INTENTS.review.channelTitle,
           isolationMode: 'local',
           defaultResponderMode: 'auto',
           members: members.map((a) => ({ rosterAgentId: a.id })),
         });
         selectWorkspace(importedWorkspace.id);
+        await selectChannel(channel.id);
         exitFirstRun();
         setActiveView('workspaces');
-        await selectChannel(channel.id);
         return;
       }
 
-      const planner = await findOrCreatePlannerAgent();
-      const spec = INTENT_DRAFTS[intent];
+      const planner = await resolvePlannerForFirstRun();
+      const spec = FIRST_RUN_INTENTS[intent];
       const channel = await createChannel(importedWorkspace.id, {
         type: 'planner',
-        title: spec.title,
+        title: spec.channelTitle,
         isolationMode: 'local',
         plannerAgentId: planner.id,
       });
       selectWorkspace(importedWorkspace.id);
+      setChannelDraft(channel.id, spec.draftPrompt);
+      await selectChannel(channel.id);
       exitFirstRun();
       setActiveView('workspaces');
-      await selectChannel(channel.id);
-      setChannelDraft(channel.id, spec.draft);
     } catch (err) {
       pushNotification('error', '创建失败', err instanceof Error ? err.message : '无法创建对话。');
     } finally {
@@ -185,12 +281,30 @@ export function FirstRunView(): ReactElement {
     }
   }
 
-  const totalAdapters = doctorReport?.totalAdapterCount ?? doctorReport?.adapters.length ?? 0;
-  const readyAdapters =
-    doctorReport?.readyAdapterCount ??
-    doctorReport?.adapters.filter((a) => a.installed && a.authStatus === 'authenticated').length ??
-    0;
-  const enabledAgents = rosterAgents.filter((a) => a.enabled).length;
+  const linkedDocs = Array.isArray(importedWorkspace?.linkedRepoDocPaths)
+    ? importedWorkspace.linkedRepoDocPaths
+    : [];
+  const loadedSkillCount = Array.isArray(skills) ? skills.length : 0;
+  const scannedSkillCount = Array.isArray(scannedSkills) ? scannedSkills.length : 0;
+
+  const cliSummaryText = (() => {
+    if (doctorReport === null) {
+      if (doctorError !== null) {
+        return `本机引擎探测失败：${doctorError}`;
+      }
+      return doctorLoading ? '正在读取本机引擎状态…' : '等待探测本机引擎状态…';
+    }
+    if (totalAdapters === 0) {
+      return '未检测到本机 CLI 引擎，请先安装或前往设置检查。';
+    }
+    if (readyAdapters === 0) {
+      return `发现 ${totalAdapters} 个 CLI（均未登录，请前往设置完成登录）`;
+    }
+    if (readyAdapters === totalAdapters) {
+      return `发现 ${totalAdapters} 个可用引擎（均已登录，可接受新任务）`;
+    }
+    return `发现 ${totalAdapters} 个 CLI（其中 ${readyAdapters} 个已登录，可接受新任务）`;
+  })();
 
   return (
     <div id="first-run" className="firstrun">
@@ -219,9 +333,16 @@ export function FirstRunView(): ReactElement {
             <Inbox size={16} strokeWidth={1.5} aria-hidden="true" />
             <div>
               <b>只在这些时候叫你</b>
+              <span className="muted">
+                （{INBOX_BLOCKING_PROMISES.length} 类阻塞需你裁决，{INBOX_LATER_PROMISES.length} 类非阻塞仅稍后提醒）
+              </span>
               <ul className="firstrun-promise-kinds">
                 {INBOX_PROMISES.map((promise) => (
-                  <li key={promise.kind} data-promise-kind={promise.kind}>
+                  <li
+                    key={promise.kind}
+                    data-promise-kind={promise.kind}
+                    data-blocking={INBOX_KIND_SPECS[promise.kind].blocking ? 'true' : 'false'}
+                  >
                     {promise.text}
                   </li>
                 ))}
@@ -230,7 +351,7 @@ export function FirstRunView(): ReactElement {
           </li>
         </ul>
 
-        {stage === 'pick' ? (
+        {effectiveStage === 'pick' ? (
           <div className="firstrun-actions">
             <button
               type="button"
@@ -238,7 +359,9 @@ export function FirstRunView(): ReactElement {
               className="btn btn-primary"
               data-act="firstrun-pick"
               disabled={busy}
-              onClick={() => { void handlePickFolder(); }}
+              onClick={() => {
+                void handlePickFolder();
+              }}
             >
               <FolderOpen size={14} strokeWidth={1.5} aria-hidden="true" />
               <span>选择项目文件夹</span>
@@ -249,7 +372,10 @@ export function FirstRunView(): ReactElement {
               className="btn btn-ghost"
               data-act="firstrun-paste"
               disabled={busy}
-              onClick={() => setPasteOpen(true)}
+              onClick={() => {
+                setImportError(null);
+                setPasteOpen(true);
+              }}
             >
               或粘贴路径
             </button>
@@ -259,7 +385,9 @@ export function FirstRunView(): ReactElement {
               className="btn btn-ghost"
               data-act="firstrun-virtual"
               disabled={busy}
-              onClick={() => { void handleCreateVirtual(); }}
+              onClick={() => {
+                void handleCreateVirtual();
+              }}
             >
               新建自由空间
             </button>
@@ -280,88 +408,200 @@ export function FirstRunView(): ReactElement {
           </div>
         ) : null}
 
-        {stage === 'pick' && pasteOpen ? (
-          <form
-            id="firstrun-paste-form"
-            className="firstrun-paste"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void handleImport(pathDraft);
-            }}
-          >
-            <input
-              id="firstrun-path"
-              className="input mono"
-              aria-label="项目路径"
-              placeholder="例如 D:\\project\\my-repo"
-              value={pathDraft}
-              autoFocus
-              onChange={(e) => setPathDraft(e.target.value)}
-            />
-            <button type="submit" className="btn btn-primary" data-act="firstrun-import" disabled={busy || pathDraft.trim().length === 0}>
-              {busy ? '导入中…' : '导入'}
-            </button>
-          </form>
+        {effectiveStage === 'pick' && pasteOpen ? (
+          <div className="stack-xs">
+            <form
+              id="firstrun-paste-form"
+              className="firstrun-paste"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleImport(pathDraft);
+              }}
+            >
+              <input
+                id="firstrun-path"
+                className="input mono"
+                aria-label="项目路径"
+                placeholder="例如：D:\project\my-repo"
+                value={pathDraft}
+                autoFocus
+                onChange={(e) => {
+                  setPathDraft(e.target.value);
+                  if (importError !== null) {
+                    setImportError(null);
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setPasteOpen(false);
+                    setImportError(null);
+                  }
+                }}
+              />
+              <button
+                type="submit"
+                className="btn btn-primary"
+                data-act="firstrun-import"
+                disabled={busy || pathDraft.trim().length === 0}
+              >
+                {busy ? '导入中…' : '导入'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                data-act="firstrun-paste-cancel"
+                disabled={busy}
+                onClick={() => {
+                  setPasteOpen(false);
+                  setImportError(null);
+                }}
+              >
+                取消
+              </button>
+            </form>
+            {importError !== null ? (
+              <div className="form-error" role="alert" data-testid="firstrun-import-error">
+                {importError}
+              </div>
+            ) : null}
+          </div>
         ) : null}
 
-        {stage === 'found' && importedWorkspace !== null ? (
+        {effectiveStage === 'found' && importedWorkspace !== null ? (
           <div id="firstrun-found" className="firstrun-found">
-            <h2>我们发现了什么</h2>
+            <div className="firstrun-found-head">
+              <h2>我们发现了什么</h2>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                data-act="firstrun-repick"
+                disabled={busy}
+                onClick={() => {
+                  setStage('pick');
+                  setPickNote(null);
+                  setImportError(null);
+                }}
+              >
+                更换目录
+              </button>
+            </div>
             <ul className="firstrun-found-list">
               <li>
                 {importedWorkspace.kind === 'git'
-                  ? `git 仓库 · ${importedWorkspace.defaultBranch ?? '未知分支'} 分支`
-                  : importedWorkspace.kind === 'folder'
-                    ? '非 Git 目录（folder 模式：文档修订对比 / 保留 / 还原）'
-                    : '自由空间（无目录）'}
+                  ? `${getVocab(importedWorkspace).workspaceModeLabel} · ${importedWorkspace.defaultBranch ?? '未知分支'} 分支`
+                  : getVocab(importedWorkspace).workspaceModeLabel}
               </li>
+              {importedWorkspace.kind !== 'virtual' ? (
+                <li>
+                  {linkedDocs.length > 0
+                    ? `${linkedDocs.join(' / ')}（已识别并关联为规则文档）`
+                    : '未发现 AGENTS.md / CLAUDE.md（可在「记忆与规则」中补充）'}
+                </li>
+              ) : null}
+              {scannedSkillCount > 0 || loadedSkillCount > 0 ? (
+                <li>
+                  {scannedSkillCount > 0 && loadedSkillCount > 0
+                    ? `已加载 ${loadedSkillCount} 个技能，另有 ${scannedSkillCount} 个本机技能可导入`
+                    : scannedSkillCount > 0
+                      ? `${scannedSkillCount} 个本机技能可导入`
+                      : `已加载 ${loadedSkillCount} 个技能`}
+                </li>
+              ) : null}
               <li>
-                {doctorReport === null
-                  ? '正在读取本机 CLI…'
-                  : `发现 ${totalAdapters} 个 CLI（${readyAdapters} 个已登录，可接受新任务）`}
+                <span>{cliSummaryText}</span>
+                {doctorReport === null && doctorError !== null ? (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    data-act="firstrun-retry-doctor"
+                    disabled={doctorLoading}
+                    onClick={() => {
+                      void runDoctorProbe();
+                    }}
+                  >
+                    <RefreshCw size={13} strokeWidth={1.6} aria-hidden="true" />
+                    <span>重试探测</span>
+                  </button>
+                ) : null}
               </li>
-              <li>{`${enabledAgents} 个角色可用`}</li>
+              <li>{`${availableAgents.length} 个角色可用`}</li>
             </ul>
+
+            {noEngineReady ? (
+              <div className="firstrun-note" role="alert" data-testid="firstrun-no-engine-note">
+                <span>当前没有已登录的本地 CLI 引擎，请先前往「设置 → 引擎管理」完成安装或登录。</span>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  data-act="firstrun-open-engines"
+                  onClick={() => {
+                    exitFirstRun();
+                    openSettings('engines');
+                  }}
+                >
+                  前往引擎设置
+                </button>
+              </div>
+            ) : null}
 
             <div className="firstrun-intents">
               <button
                 type="button"
                 className="intent"
                 data-intent="review"
-                disabled={busy || enabledAgents < 2}
-                onClick={() => { void handleIntent('review'); }}
+                disabled={busy || availableAgents.length < 2 || noEngineReady}
+                onClick={() => {
+                  void handleIntent('review');
+                }}
               >
                 <Users size={16} strokeWidth={1.5} aria-hidden="true" />
-                <span className="intent-title">让团队评审一个方案</span>
+                <span className="intent-title">{FIRST_RUN_INTENTS.review.title}</span>
                 <span className="intent-desc">
-                  {enabledAgents >= 2 ? '开一个圆桌，让几位角色各自表态。' : '需要至少 2 个可用角色才能开圆桌。'}
+                  {availableAgents.length >= 2 && !noEngineReady
+                    ? FIRST_RUN_INTENTS.review.description
+                    : '需要至少 2 个可用角色（且引擎已就绪）才能开圆桌。'}
                 </span>
               </button>
               <button
                 type="button"
                 className="intent"
                 data-intent="plan"
-                disabled={busy}
-                onClick={() => { void handleIntent('plan'); }}
+                disabled={busy || noEngineReady}
+                onClick={() => {
+                  void handleIntent('plan');
+                }}
               >
                 <ListChecks size={16} strokeWidth={1.5} aria-hidden="true" />
-                <span className="intent-title">把改动拆成并行任务</span>
-                <span className="intent-desc">规划者出计划，你批准后才会派工、才会动文件。</span>
+                <span className="intent-title">{FIRST_RUN_INTENTS.plan.title}</span>
+                <span className="intent-desc">
+                  {noEngineReady ? '需至少 1 个已登录引擎后可用。' : FIRST_RUN_INTENTS.plan.description}
+                </span>
               </button>
               <button
                 type="button"
                 className="intent"
                 data-intent="ask"
-                disabled={busy}
-                onClick={() => { void handleIntent('ask'); }}
+                disabled={busy || noEngineReady}
+                onClick={() => {
+                  void handleIntent('ask');
+                }}
               >
                 <Inbox size={16} strokeWidth={1.5} aria-hidden="true" />
-                <span className="intent-title">问一个问题</span>
-                <span className="intent-desc">规划者先回答；要改文件仍然需要你批准。</span>
+                <span className="intent-title">{FIRST_RUN_INTENTS.ask.title}</span>
+                <span className="intent-desc">
+                  {noEngineReady ? '需至少 1 个已登录引擎后可用。' : FIRST_RUN_INTENTS.ask.description}
+                </span>
               </button>
             </div>
 
-            <button type="button" className="btn btn-ghost btn-sm" data-act="firstrun-skip" onClick={exitFirstRun}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              data-act="firstrun-skip"
+              onClick={exitFirstRun}
+            >
               先进入工作台
             </button>
           </div>

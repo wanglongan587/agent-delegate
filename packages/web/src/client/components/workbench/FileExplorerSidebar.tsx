@@ -35,6 +35,7 @@ export interface FileExplorerSidebarProps {
   readonly workspaceKind: 'git' | 'folder' | 'virtual' | null;
   readonly channelId: string | null;
   readonly changedFiles: readonly DiffFileEntry[];
+  readonly planTouchedFiles?: readonly DiffFileEntry[];
   readonly activeTabId: string | null;
   readonly activeFilePath: string | null;
   readonly externalSessionFiles: readonly string[];
@@ -44,8 +45,11 @@ export interface FileExplorerSidebarProps {
   readonly canDiscardWorktree?: boolean;
   readonly applyingWorktree?: boolean;
   readonly discardingWorktree?: boolean;
+  readonly isOverlayMode?: boolean;
+  readonly onCloseOverlay?: () => void;
   readonly onOpenAllChanges: () => void;
   readonly onSelectChangedFile: (filePath: string, isDoubleClick: boolean, isDeleted: boolean) => void;
+  readonly onSelectPlanTouchedFile?: (filePath: string, isDoubleClick: boolean, isDeleted: boolean) => void;
   readonly onSelectWorkspaceFile: (filePath: string, isDoubleClick: boolean) => void;
   readonly onMergeWorktree?: () => void;
   readonly onDiscardWorktree?: () => void;
@@ -186,11 +190,16 @@ export function FileExplorerSidebar({
   workspaceKind,
   channelId,
   changedFiles,
+  planTouchedFiles,
   activeTabId,
   activeFilePath,
   externalSessionFiles,
+  hasActivePlan = false,
+  isOverlayMode = false,
+  onCloseOverlay,
   onOpenAllChanges,
   onSelectChangedFile,
+  onSelectPlanTouchedFile,
   onSelectWorkspaceFile,
   width,
   overviewLabel,
@@ -206,6 +215,7 @@ export function FileExplorerSidebar({
 
   const [filterText, setFilterText] = useState('');
   const [debouncedFilter, setDebouncedFilter] = useState('');
+  const [planTouchedSectionOpen, setPlanTouchedSectionOpen] = useState(true);
   const [changedSectionOpen, setChangedSectionOpen] = useState(true);
   const [allFilesSectionOpen, setAllFilesSectionOpen] = useState(true);
   const [collapsedChangedDirs, setCollapsedChangedDirs] = useState<ReadonlySet<string>>(new Set());
@@ -215,12 +225,26 @@ export function FileExplorerSidebar({
   const [treeError, setTreeError] = useState<string | null>(null);
   const [searchEntries, setSearchEntries] = useState<readonly FileSearchEntry[]>([]);
   const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [searchRetryNonce, setSearchRetryNonce] = useState(0);
   const [highlightedDirPath, setHighlightedDirPath] = useState<string | null>(null);
 
   const nodeRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const filterInputRef = useRef<HTMLInputElement | null>(null);
+  const revealScrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const searchSeqRef = useRef(0);
   const expandedDirsRef = useRef(expandedDirs);
   expandedDirsRef.current = expandedDirs;
   const lastRefreshNonceRef = useRef(refreshNonce);
+
+  useEffect(() => {
+    return () => {
+      if (revealScrollTimerRef.current !== null) {
+        clearTimeout(revealScrollTimerRef.current);
+        revealScrollTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // 150ms debounce for filter input
   useEffect(() => {
@@ -298,40 +322,53 @@ export function FileExplorerSidebar({
     }
   }, [refreshNonce, workspaceId, workspaceKind, loadDirectory]);
 
-  // Filter search API when debouncedFilter is non-empty
+  // Filter search API when debouncedFilter is non-empty (abortable + explicit error state)
   useEffect(() => {
     if (debouncedFilter.length === 0 || workspaceId === null || workspaceKind === 'virtual') {
       setSearchEntries([]);
       setSearching(false);
+      setSearchError(null);
       return;
     }
-    let cancelled = false;
+    const controller = new AbortController();
+    const seq = ++searchSeqRef.current;
     setSearching(true);
+    setSearchError(null);
     void getSharedApiClient()
-      .searchWorkspaceFiles(workspaceId, {
-        ...(channelId !== null ? { channelId } : {}),
-        q: debouncedFilter,
-        limit: 100,
-      })
+      .searchWorkspaceFiles(
+        workspaceId,
+        {
+          ...(channelId !== null ? { channelId } : {}),
+          q: debouncedFilter,
+          limit: 100,
+        },
+        { signal: controller.signal },
+      )
       .then((res) => {
-        if (!cancelled) {
-          setSearchEntries(res.entries);
+        if (!controller.signal.aborted && searchSeqRef.current === seq) {
+          setSearchEntries(Array.isArray(res?.entries) ? res.entries : []);
+          setSearchError(null);
         }
       })
-      .catch(() => {
-        if (!cancelled) {
+      .catch((err) => {
+        if (!controller.signal.aborted && searchSeqRef.current === seq) {
           setSearchEntries([]);
+          setSearchError(
+            err instanceof Error && err.message.trim().length > 0
+              ? err.message
+              : '搜索文件失败，请重试。',
+          );
         }
       })
       .finally(() => {
-        if (!cancelled) {
+        if (!controller.signal.aborted && searchSeqRef.current === seq) {
           setSearching(false);
         }
       });
     return () => {
-      cancelled = true;
+      controller.abort();
     };
-  }, [debouncedFilter, workspaceId, workspaceKind, channelId]);
+  }, [debouncedFilter, workspaceId, workspaceKind, channelId, searchRetryNonce]);
 
   const revealAncestors = useCallback(
     async (targetPath: string, isDir: boolean): Promise<void> => {
@@ -362,7 +399,11 @@ export function FileExplorerSidebar({
         setHighlightedDirPath(null);
       }
       await Promise.all(['', ...ancestorDirs].map((d) => loadDirectory(d)));
-      setTimeout(() => {
+      if (revealScrollTimerRef.current !== null) {
+        clearTimeout(revealScrollTimerRef.current);
+      }
+      revealScrollTimerRef.current = setTimeout(() => {
+        revealScrollTimerRef.current = null;
         const el = nodeRefs.current.get(clean);
         if (el !== undefined && typeof el.scrollIntoView === 'function') {
           el.scrollIntoView({ block: 'center', inline: 'nearest' });
@@ -381,6 +422,19 @@ export function FileExplorerSidebar({
     void revealAncestors(revealTargetPath, revealTargetIsDir);
   }, [revealNonce, consumedRevealNonce, revealTargetPath, revealTargetIsDir, markRevealConsumed, revealAncestors]);
 
+  const effectivePlanTouched = useMemo(
+    () => (planTouchedFiles !== undefined ? planTouchedFiles : hasActivePlan ? changedFiles : []),
+    [planTouchedFiles, hasActivePlan, changedFiles],
+  );
+
+  const filteredPlanTouched = useMemo(() => {
+    if (debouncedFilter.length === 0) {
+      return effectivePlanTouched;
+    }
+    const q = debouncedFilter.toLowerCase();
+    return effectivePlanTouched.filter((f) => f.filePath.toLowerCase().includes(q));
+  }, [effectivePlanTouched, debouncedFilter]);
+
   const filteredChangedFiles = useMemo(() => {
     if (debouncedFilter.length === 0) {
       return changedFiles;
@@ -393,6 +447,12 @@ export function FileExplorerSidebar({
     () => buildChangedFilesTree(filteredChangedFiles),
     [filteredChangedFiles],
   );
+
+  function handleClearFilter(): void {
+    setFilterText('');
+    setDebouncedFilter('');
+    filterInputRef.current?.focus();
+  }
 
   function toggleDir(dirPath: string): void {
     setExpandedDirs((prev) => {
@@ -583,25 +643,49 @@ export function FileExplorerSidebar({
       className="file-explorer-sidebar"
       style={width !== undefined ? { width: `${width}px` } : undefined}
       aria-label="文件管理器"
+      onKeyDown={(ev) => {
+        if (
+          isOverlayMode &&
+          ev.key === 'Escape' &&
+          !ev.defaultPrevented &&
+          !ev.nativeEvent.isComposing &&
+          ev.keyCode !== 229
+        ) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          onCloseOverlay?.();
+        }
+      }}
     >
       {/* 1. Top filter & locate bar */}
       <div className="fe-filter-bar">
         <div className="fe-filter-box">
           <Search size={13} strokeWidth={1.6} className="muted shrink-0" aria-hidden="true" />
           <input
+            ref={filterInputRef}
             type="text"
             className="fe-filter-input"
             placeholder="筛选文件…"
             aria-label="筛选文件"
             value={filterText}
             onChange={(ev) => setFilterText(ev.target.value)}
+            onKeyDown={(ev) => {
+              if (ev.nativeEvent.isComposing || ev.keyCode === 229) {
+                return;
+              }
+              if (ev.key === 'Escape' && filterText.length > 0) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                handleClearFilter();
+              }
+            }}
           />
           {filterText.length > 0 ? (
             <button
               type="button"
               className="wb-icon-btn"
               aria-label="清空筛选"
-              onClick={() => setFilterText('')}
+              onClick={handleClearFilter}
             >
               <X size={12} strokeWidth={1.6} />
             </button>
@@ -619,7 +703,7 @@ export function FileExplorerSidebar({
       </div>
 
       <div className="fe-scroll scroller">
-        {/* 2. Overview clickable row: ≡ 所有更改 */}
+        {/* 2. Overview clickable row (no duplicate zero-count badge per §8.2 #21) */}
         {workspaceKind !== 'virtual' ? (
           <div className="fe-section">
             <button
@@ -632,13 +716,78 @@ export function FileExplorerSidebar({
                 <Layers size={14} strokeWidth={1.6} className="shrink-0" aria-hidden="true" />
                 <span>{overviewLabel ?? '所有更改'}</span>
               </span>
-              <span className="fe-count-badge mono">{changedFiles.length}</span>
             </button>
           </div>
         ) : null}
 
-        {/* 3. Upper collapsible tree: ⌄ 已更改的文件 */}
-        {workspaceKind !== 'virtual' ? (
+        {/* 2b. Pinned section: 本计划触碰的文件 (§8.4 A17, without replacing full directory tree) */}
+        {workspaceKind !== 'virtual' && hasActivePlan ? (
+          <div className="fe-section" data-fe-group="plan-touched">
+            <button
+              type="button"
+              className="fe-section-head"
+              aria-expanded={planTouchedSectionOpen}
+              onClick={() => setPlanTouchedSectionOpen((v) => !v)}
+            >
+              {planTouchedSectionOpen ? (
+                <ChevronDown size={13} strokeWidth={1.6} />
+              ) : (
+                <ChevronRight size={13} strokeWidth={1.6} />
+              )}
+              <span>本计划触碰的文件</span>
+              {effectivePlanTouched.length > 0 ? (
+                <span className="fe-count-badge mono ml-auto">
+                  {debouncedFilter.length > 0 && filteredPlanTouched.length !== effectivePlanTouched.length
+                    ? `${filteredPlanTouched.length}/${effectivePlanTouched.length}`
+                    : effectivePlanTouched.length}
+                </span>
+              ) : null}
+            </button>
+
+            {planTouchedSectionOpen ? (
+              effectivePlanTouched.length === 0 ? (
+                <div className="fe-empty-row">这里会列出本轮改动过的文件；本计划还没有触碰文件。</div>
+              ) : filteredPlanTouched.length === 0 ? (
+                <div className="fe-empty-row fe-empty-row--filter">
+                  <span>没有匹配「{debouncedFilter}」的计划文件；清空筛选条件再看。</span>
+                  <button type="button" className="btn btn--ghost btn--sm" onClick={handleClearFilter}>
+                    清空筛选
+                  </button>
+                </div>
+              ) : (
+                <div className="fe-tree-group" data-fe-section="plan-touched">
+                  {filteredPlanTouched.map((entry) => {
+                    const clean = entry.filePath.replace(/\\/g, '/').replace(/^\.\//, '');
+                    const name = clean.slice(clean.lastIndexOf('/') + 1) || clean;
+                    const isActive = activeFilePath === clean;
+                    const clickHandler = onSelectPlanTouchedFile ?? onSelectChangedFile;
+                    return (
+                      <button
+                        key={`plan-touched:${clean}`}
+                        type="button"
+                        data-plan-touched-file={clean}
+                        className={`fe-row fe-row--file${isActive ? ' is-selected' : ''}`}
+                        style={{ paddingLeft: '14px' }}
+                        title={clean}
+                        onClick={() => clickHandler(clean, false, entry.status === 'deleted')}
+                        onDoubleClick={() => clickHandler(clean, true, entry.status === 'deleted')}
+                      >
+                        <span className={`fe-row-left ${statusTextClass(entry.status)}`}>
+                          {renderFileTypeIcon(clean)}
+                          <span className="truncate">{name}</span>
+                        </span>
+                        {renderStatusLetter(entry.status)}
+                      </button>
+                    );
+                  })}
+                </div>
+              )
+            ) : null}
+          </div>
+        ) : null}
+
+        {/* 3. Upper collapsible tree: 已更改的文件 (omitted if identical to pinned plan-touched section) */}
+        {workspaceKind !== 'virtual' && !hasActivePlan ? (
           <div className="fe-section">
             <button
               type="button"
@@ -652,12 +801,25 @@ export function FileExplorerSidebar({
                 <ChevronRight size={13} strokeWidth={1.6} />
               )}
               <span>已更改的文件</span>
-              <span className="muted mono text-xs ml-auto">{filteredChangedFiles.length}</span>
+              {changedFiles.length > 0 ? (
+                <span className="fe-count-badge mono ml-auto">
+                  {debouncedFilter.length > 0 && filteredChangedFiles.length !== changedFiles.length
+                    ? `${filteredChangedFiles.length}/${changedFiles.length}`
+                    : changedFiles.length}
+                </span>
+              ) : null}
             </button>
 
             {changedSectionOpen ? (
-              filteredChangedFiles.length === 0 ? (
+              changedFiles.length === 0 ? (
                 <div className="fe-empty-row">这里会列出本轮改动过的文件；现在没有改动。</div>
+              ) : filteredChangedFiles.length === 0 ? (
+                <div className="fe-empty-row fe-empty-row--filter">
+                  <span>没有匹配「{debouncedFilter}」的改动文件；清空筛选条件再看。</span>
+                  <button type="button" className="btn btn--ghost btn--sm" onClick={handleClearFilter}>
+                    清空筛选
+                  </button>
+                </div>
               ) : (
                 <div className="fe-tree-group" data-fe-section="changed">
                   {renderChangedNodes(changedTree, 0)}
@@ -723,8 +885,24 @@ export function FileExplorerSidebar({
             ) : debouncedFilter.length > 0 ? (
               searching ? (
                 <div className="fe-empty-row">搜索中…</div>
+              ) : searchError !== null ? (
+                <div className="fe-empty-row fe-empty-row--filter" role="alert">
+                  <span className="text-danger">{searchError}</span>
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--sm"
+                    onClick={() => setSearchRetryNonce((n) => n + 1)}
+                  >
+                    重试
+                  </button>
+                </div>
               ) : searchEntries.length === 0 ? (
-                <div className="fe-empty-row">没有匹配的文件：换个关键词，或清空搜索框看全部。</div>
+                <div className="fe-empty-row fe-empty-row--filter">
+                  <span>没有匹配的文件：换个关键词，或清空搜索框看全部。</span>
+                  <button type="button" className="btn btn--ghost btn--sm" onClick={handleClearFilter}>
+                    清空筛选
+                  </button>
+                </div>
               ) : (
                 <div className="fe-tree-group">
                   {searchEntries.map((entry) => {

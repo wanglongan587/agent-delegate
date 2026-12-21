@@ -1,5 +1,5 @@
 import { FolderOpen } from 'lucide-react';
-import { type FormEvent, type ReactElement, useEffect, useState } from 'react';
+import { type ReactElement, useEffect, useState } from 'react';
 import { isTauriDesktop, pickLocalFolder } from '../../lib/desktop-bridge.js';
 import { useAppStore } from '../../stores/app-store.js';
 import { useChatStore } from '../../stores/chat-store.js';
@@ -46,8 +46,10 @@ export function WorkspaceImportDialog(): ReactElement | null {
     }
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
-    event.preventDefault();
+  async function submitImport(): Promise<void> {
+    if (busy) {
+      return;
+    }
     setError(null);
 
     if (mode === 'local') {
@@ -111,7 +113,12 @@ export function WorkspaceImportDialog(): ReactElement | null {
   return (
     <Modal
       open={open}
-      onClose={() => setWorkspaceImportOpen(false)}
+      onClose={() => {
+        if (!busy) {
+          setWorkspaceImportOpen(false);
+        }
+      }}
+      closeOnBackdrop={!busy}
       title={mode === 'local' ? '导入本地工作目录' : '新建无目录自由空间'}
       subtitle={
         mode === 'local'
@@ -124,7 +131,16 @@ export function WorkspaceImportDialog(): ReactElement | null {
           <Button variant="ghost" onClick={() => setWorkspaceImportOpen(false)} disabled={busy}>
             取消
           </Button>
-          <Button type="submit" form="workspace-import-form" variant="primary" loading={busy}>
+          <Button
+            type="submit"
+            form="workspace-import-form"
+            variant="primary"
+            loading={busy}
+            onClick={(e) => {
+              e.preventDefault();
+              void submitImport();
+            }}
+          >
             {mode === 'local' ? '自动探测并导入' : '创建自由空间'}
           </Button>
         </>
@@ -134,7 +150,8 @@ export function WorkspaceImportDialog(): ReactElement | null {
         id="workspace-import-form"
         className="stack-md"
         onSubmit={(e) => {
-          void handleSubmit(e);
+          e.preventDefault();
+          void submitImport();
         }}
       >
         {error !== null ? (
@@ -190,6 +207,7 @@ export function WorkspaceImportDialog(): ReactElement | null {
               <button
                 type="button"
                 className="btn btn--ghost btn--sm accent-text"
+                disabled={busy}
                 onClick={() => {
                   setMode('virtual');
                   setError(null);
@@ -219,6 +237,7 @@ export function WorkspaceImportDialog(): ReactElement | null {
               <button
                 type="button"
                 className="btn btn--ghost btn--sm accent-text"
+                disabled={busy}
                 onClick={() => {
                   setMode('local');
                   setError(null);

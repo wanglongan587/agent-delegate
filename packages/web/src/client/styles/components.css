@@ -36,7 +36,7 @@
 .text-muted { color: var(--text-muted); }
 .text-danger { color: var(--dot-err); }
 .text-success { color: var(--dot-ok); }
-.text-warning { color: var(--dot-warn); }
+.text-warning { color: var(--text-secondary); }
 .text-accent { color: var(--accent); }
 .font-semibold { font-weight: 600; }
 
@@ -91,7 +91,7 @@
 }
 .status-dot--ok { background: var(--dot-ok); }
 .status-dot--run { background: var(--dot-run); }
-.status-dot--warn { background: var(--dot-warn); }
+.status-dot--warn { background: var(--text-muted); }
 .status-dot--err { background: var(--dot-err); }
 .status-dot--muted,
 .status-dot--idle { background: var(--text-muted); }
@@ -187,21 +187,21 @@
 .badge-success {
   background: var(--diff-add-bg);
   color: var(--diff-add-fg);
-  border-color: rgba(21, 128, 61, 0.25);
+  border-color: var(--semantic-success-border);
 }
 
 .badge-warning,
 .alert-pill--warn {
-  background: rgba(180, 83, 9, 0.08);
-  color: var(--dot-warn);
-  border-color: rgba(180, 83, 9, 0.25);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  border-color: var(--border-subtle-emphasis);
 }
 
 .badge-danger,
 .alert-pill--err {
   background: var(--diff-del-bg);
   color: var(--diff-del-fg);
-  border-color: rgba(185, 28, 28, 0.24);
+  border-color: var(--semantic-danger-border);
 }
 
 .badge-purple {
@@ -252,7 +252,7 @@
   gap: 8px;
   padding: 9px 12px;
   border-radius: var(--r-xs);
-  border: 1px solid rgba(185, 28, 28, 0.28);
+  border: 1px solid var(--semantic-danger-border);
   background: var(--diff-del-bg);
   color: var(--diff-del-fg);
   font-size: var(--fs-ui);
@@ -325,7 +325,7 @@
 }
 
 .surface-card.warning {
-  border-left: 3px solid var(--dot-warn);
+  border-left: 3px solid var(--border-subtle-emphasis);
 }
 
 .status-banner {
@@ -341,7 +341,7 @@
 }
 
 .status-banner.warning {
-  border-left: 3px solid var(--dot-warn);
+  border-left: 3px solid var(--border-subtle-emphasis);
 }
 
 .status-banner.success {
@@ -508,7 +508,7 @@
   position: fixed;
   inset: 0;
   z-index: var(--z-modal);
-  background: rgba(9, 9, 11, 0.42);
+  background: var(--scrim-backdrop);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -522,7 +522,7 @@
 }
 
 .modal-dialog {
-  width: min(var(--modal-max-width, 580px), calc(100vw - 32px));
+  width: min(var(--modal-max-width, 680px), calc(100vw - 32px));
   max-height: calc(100dvh - 48px);
   border: 1px solid var(--border-strong);
   border-radius: var(--r-sm);
@@ -596,7 +596,7 @@
 /* Native Top-Layer Popovers */
 .studio-popover {
   position: fixed;
-  z-index: 45;
+  z-index: var(--z-popover);
   min-width: 240px;
   max-width: 390px;
   border: 1px solid var(--border-strong);
@@ -734,9 +734,9 @@
 }
 
 .matrix-pill--drifted {
-  background: var(--status-warning-bg);
-  color: var(--dot-warn);
-  border-color: var(--status-warning-border);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  border-color: var(--border-subtle-emphasis);
 }
 
 .matrix-pill--error {
@@ -786,9 +786,9 @@
 }
 
 .receipt-chip--warn {
-  border-color: var(--status-warning-border);
-  background: var(--status-warning-bg);
-  color: var(--dot-warn);
+  border-color: var(--border-subtle-emphasis);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
 }
 
 .ws-create-menu {

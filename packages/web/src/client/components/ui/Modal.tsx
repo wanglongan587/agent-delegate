@@ -28,27 +28,33 @@ export function Modal({
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const pressedOnBackdropRef = useRef<boolean | null>(null);
 
-  useDialogAccessibility(open, dialogRef, onClose);
+  const { isTopmost } = useDialogAccessibility(open, dialogRef, onClose);
 
   if (!open) {
     return null;
   }
 
-  const widthStyle =
-    maxWidth !== 680
-      ? ({ '--modal-max-width': `${maxWidth}px` } as CSSProperties)
-      : undefined;
+  const widthStyle = { '--modal-max-width': `${maxWidth}px` } as CSSProperties;
 
   return (
     <div
       className="modal-backdrop"
       onMouseDown={(event) => {
+        if (!isTopmost()) {
+          pressedOnBackdropRef.current = false;
+          return;
+        }
         pressedOnBackdropRef.current = event.target === event.currentTarget;
       }}
       onClick={(event) => {
         const startedOnBackdrop = pressedOnBackdropRef.current !== false;
         pressedOnBackdropRef.current = null;
-        if (closeOnBackdrop && startedOnBackdrop && event.target === event.currentTarget) {
+        if (
+          closeOnBackdrop &&
+          isTopmost() &&
+          startedOnBackdrop &&
+          event.target === event.currentTarget
+        ) {
           onClose();
         }
       }}
@@ -70,7 +76,13 @@ export function Modal({
             </h2>
             {subtitle ? <span className="modal-subtitle">{subtitle}</span> : null}
           </div>
-          <Button variant="ghost" size="sm" aria-label="关闭弹窗" onClick={onClose}>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label="关闭弹窗"
+            data-dialog-close="true"
+            onClick={onClose}
+          >
             <X size={16} strokeWidth={1.6} />
           </Button>
         </div>

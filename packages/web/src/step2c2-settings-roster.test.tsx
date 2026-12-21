@@ -1012,7 +1012,7 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
       const wsEditBtn = dom.container.querySelector('button[data-edit-key="ws:ws_2c2"]');
       assert.ok(wsEditBtn, 'Workspace memory edit button should render');
       await dom.click(wsEditBtn);
-      const wsEditor = dom.container.querySelector('#assets-editor-ws\\:ws_2c2') as HTMLTextAreaElement;
+      const wsEditor = dom.container.querySelector('#assets-editor-ws-ws_2c2') as HTMLTextAreaElement;
       assert.ok(wsEditor);
       await dom.setInputValue(wsEditor, '# Unsaved memory draft\n');
       assert.equal(useAppStore.getState().unsavedDraftSource, 'assets');
@@ -1032,7 +1032,7 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
       assert.ok(dom.container.querySelector('#unsaved-changes-dialog'));
       await dom.click(dom.container.querySelector('#btn-unsaved-stay')!);
       assert.equal(
-        (dom.container.querySelector('#assets-editor-ws\\:ws_2c2') as HTMLTextAreaElement).value,
+        (dom.container.querySelector('#assets-editor-ws-ws_2c2') as HTMLTextAreaElement).value,
         '# Unsaved memory draft\n',
         'Staying must preserve doc 1 unsaved draft',
       );
@@ -1185,8 +1185,8 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
       await dom.setInputValue(nameInput, '待办跳转前未保存角色');
       assert.equal(useAppStore.getState().unsavedDraftSource, 'roster');
 
-      // Open TodoDrawer via Mod+1 and click "前往会话" -> drawer closes and UnsavedChangesDialog opens
-      await dom.key('1', { ctrlKey: true });
+      // Open TodoDrawer via header-attend-pill (D1-A) and click "前往会话" -> drawer closes and UnsavedChangesDialog opens
+      await dom.click(dom.container.querySelector('[data-testid="header-attend-pill"]')!);
       const openThreadBtn = dom.container.querySelector('[data-act="open-thread"]');
       assert.ok(openThreadBtn, 'TodoDrawer permission card must render open-thread action');
       await dom.click(openThreadBtn);
@@ -1200,7 +1200,7 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
       assert.equal((dom.container.querySelector('#roster-name-input') as HTMLInputElement).value, '待办跳转前未保存角色');
 
       // Retry TodoDrawer jump and confirm discard -> navigates to target thread cleanly
-      await dom.key('1', { ctrlKey: true });
+      await dom.click(dom.container.querySelector('[data-testid="header-attend-pill"]')!);
       await dom.click(dom.container.querySelector('[data-act="open-thread"]')!);
       await dom.click(dom.container.querySelector('#btn-unsaved-discard')!);
       assert.equal(useAppStore.getState().activeView, 'workspaces');
@@ -1212,7 +1212,7 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
       assert.equal(useAppStore.getState().activeView, 'assets');
 
       await dom.click(dom.container.querySelector('button[data-edit-key="ws:ws_2c2"]')!);
-      const wsEditor = dom.container.querySelector('#assets-editor-ws\\:ws_2c2') as HTMLTextAreaElement;
+      const wsEditor = dom.container.querySelector('#assets-editor-ws-ws_2c2') as HTMLTextAreaElement;
       await dom.setInputValue(wsEditor, '# Discarded Workspace A draft\n');
       assert.equal(useAppStore.getState().unsavedDraftSource, 'assets');
 
@@ -1239,7 +1239,7 @@ describe('2C-2 Settings, Roster, Skills Binding, Unsaved Guard, Engine Recovery 
       });
       assert.equal(useAppStore.getState().selectedWorkspaceId, 'ws_2c2');
       assert.equal(
-        dom.container.querySelector('#assets-editor-ws\\:ws_2c2'),
+        dom.container.querySelector('#assets-editor-ws-ws_2c2'),
         null,
         'Discarded workspace memory draft must not resurrect on switch-back',
       );

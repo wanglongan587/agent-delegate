@@ -1,6 +1,7 @@
 import type {
   DiffFileEntry,
   DiffScope,
+  ExecutionPlan,
   FileContentFileResponse,
   PlanDetailResponse,
   ScopedDiffResponse,
@@ -13,7 +14,6 @@ import {
   ChevronDown,
   Copy,
   Expand,
-  Eye,
   ExternalLink,
   FileCode,
   FileDiff,
@@ -41,6 +41,7 @@ import {
   openExternalEditor,
   revealInFileExplorer,
 } from '../../lib/desktop-bridge.js';
+import { isValidScopedDiffPayload } from '../../lib/diff-adapter.js';
 import {
   isImageFilePath,
   isMarkdownFilePath,
@@ -48,11 +49,14 @@ import {
 } from '../../lib/path-linkifier.js';
 import {
   MAX_HIGHLIGHT_TOTAL_LINES,
-  renderHighlightedLine,
+  renderTokensForLine,
+  tokenizeCodeBlock,
 } from '../../lib/syntax-highlight.js';
 import {
   computeReviewTotals,
   countVerifyFailures,
+  fileDecisionState,
+  isBulkAckSatisfied,
   resolveFullMergeGate,
 } from '../../lib/merge-gate.js';
 import type { WorkspaceVocab } from '../../lib/vocab.js';
@@ -115,7 +119,15 @@ export interface FileWorkbenchViewerProps {
   readonly onOpenSystemLog: () => void;
   readonly pendingMarkKey: string | null;
   readonly activePlanDetail: PlanDetailResponse | undefined;
+  readonly activePlan?: ExecutionPlan | null;
   readonly activePlanId?: string | null;
+  readonly availableRoleCodes?: readonly string[];
+  readonly rosterRoleNamesByCode?: ReadonlyMap<string, string>;
+  readonly revertUndoToast?: {
+    readonly filePath: string;
+    readonly hunkKey: string;
+    readonly label: string;
+  } | null;
   readonly isWorktreeChannel: boolean;
   readonly canMergeWorktree: boolean;
   readonly canDiscardWorktree: boolean;
@@ -127,6 +139,10 @@ export interface FileWorkbenchViewerProps {
   readonly onSelectSnapshot?: (snapshotId: string | null) => void;
   readonly onRequestRestoreSnapshot?: (snapshot: WorktreeSnapshot) => void;
   readonly onOpenDiffFile?: (filePath: string) => void;
+  readonly onFocusOutlineFile?: (filePath: string) => void;
+  readonly onReturnToPlanReview?: (focusFilePath?: string) => void;
+  readonly onUndoRevertToast?: () => void;
+  readonly onDismissRevertToast?: () => void;
   readonly onChangeDiffViewMode: (mode: DiffViewMode) => void;
   readonly onRetryLoadDiff: () => void;
   readonly onRevertFile: (filePath: string) => void;
@@ -179,9 +195,11 @@ interface SingleFilePaneProps {
   readonly pendingMarkKey: string | null;
   readonly readOnlyDiffActions?: boolean;
   readonly canWriteWorkspaceDiff?: boolean;
+  readonly hasActivePlan?: boolean;
   readonly knownFiles: ReadonlySet<string>;
   readonly knownTopLevelDirs: ReadonlySet<string>;
   readonly onChangeDiffViewMode: (mode: DiffViewMode) => void;
+  readonly onReturnToPlanReview?: (focusFilePath?: string) => void;
   readonly onRevertFile: (filePath: string) => void;
   readonly onUndoFile: (filePath: string) => void;
   readonly onRevertHunk?: (filePath: string, hunkKey: string) => void;
@@ -200,9 +218,11 @@ function SingleFileViewerPane({
   pendingMarkKey,
   readOnlyDiffActions = false,
   canWriteWorkspaceDiff = true,
+  hasActivePlan = false,
   knownFiles,
   knownTopLevelDirs,
   onChangeDiffViewMode,
+  onReturnToPlanReview,
   onRevertFile,
   onUndoFile,
   onRevertHunk,
@@ -223,12 +243,24 @@ function SingleFileViewerPane({
 
   const shaRef = useRef<string | null>(null);
   const fetchSeqRef = useRef(0);
+  const tabModeRef = useRef(tab.mode);
+  tabModeRef.current = tab.mode;
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lineRefs = useRef<Map<number, HTMLTableRowElement>>(new Map());
   const diffBlockRef = useRef<HTMLDivElement | null>(null);
   const lastRefreshNonceRef = useRef(refreshNonce);
   const isTauriEnv = isTauriDesktop();
   const isMd = isMarkdownFilePath(tab.path);
   const isImg = isImageFilePath(tab.path) || (fileData?.mimeType?.startsWith('image/') ?? false);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) {
+        clearTimeout(copiedTimerRef.current);
+        copiedTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const fetchFileContent = useCallback(
     async (silent: boolean): Promise<void> => {
@@ -261,7 +293,7 @@ function SingleFileViewerPane({
         setFileData(res);
         setError(null);
         // If deleted file was opened in content mode, auto-switch to diff view
-        if (res.isDeleted && tab.mode !== 'diff' && channelId !== null) {
+        if (res.isDeleted && tabModeRef.current !== 'diff' && channelId !== null) {
           setTabMode(channelId, tab.id, 'diff');
         }
       } catch (err) {
@@ -282,7 +314,6 @@ function SingleFileViewerPane({
       channelId,
       tab.path,
       tab.id,
-      tab.mode,
       tab.subtaskId,
       tab.runId,
       handleDirectoryTarget,
@@ -296,7 +327,7 @@ function SingleFileViewerPane({
     setViewMenuOpen(false);
     setOpenMenuOpen(false);
     void fetchFileContent(false);
-  }, [workspace.id, channelId, tab.path, tab.subtaskId, tab.runId]);
+  }, [fetchFileContent]);
 
   useEffect(() => {
     if (refreshNonce === lastRefreshNonceRef.current) {
@@ -364,7 +395,13 @@ function SingleFileViewerPane({
     const ok = await copyTextToClipboard(fileData.content);
     if (ok) {
       setCopiedFull(true);
-      setTimeout(() => setCopiedFull(false), 1800);
+      if (copiedTimerRef.current !== null) {
+        clearTimeout(copiedTimerRef.current);
+      }
+      copiedTimerRef.current = setTimeout(() => {
+        copiedTimerRef.current = null;
+        setCopiedFull(false);
+      }, 1800);
     } else {
       onNotify('warning', '复制失败', '当前环境不支持剪贴板写入。');
     }
@@ -443,6 +480,10 @@ function SingleFileViewerPane({
   }, [fileData?.content]);
 
   const highlightEnabled = sourceLines.length <= MAX_HIGHLIGHT_TOTAL_LINES;
+  const sourceTokens = useMemo(
+    () => (highlightEnabled ? tokenizeCodeBlock(sourceLines, tab.path) : []),
+    [highlightEnabled, sourceLines, tab.path],
+  );
 
   return (
     <div className="wb-file-pane">
@@ -450,7 +491,7 @@ function SingleFileViewerPane({
       <div className="wb-file-toolbar">
         <div className="wb-breadcrumb" title={fileData?.displayPath ?? tab.displayPath}>
           {tab.isExternal || fileData?.isExternal ? (
-            <span className="badge badge-warning wb-ext-badge">外部只读</span>
+            <span className="badge wb-ext-badge">外部只读</span>
           ) : null}
           {breadcrumbSegments.map((seg, idx) => {
             const isLast = idx === breadcrumbSegments.length - 1;
@@ -464,43 +505,26 @@ function SingleFileViewerPane({
         </div>
 
         <div className="wb-file-controls">
-          {/* Control 1: Primary mode switch (显示更改 <-> 预览渲染 / 查看文件) */}
+          {/* Control 1: Segmented unified/split in diff mode, or 显示更改 in content mode */}
           {tab.mode === 'diff' ? (
-            <>
-              <span className="badge badge-info wb-diff-mode-badge">{vocab.paneTitle}</span>
-              {!isDeleted ? (
-                <button
-                  type="button"
-                  className="wb-pill-btn"
-                  onClick={() => {
-                    if (channelId !== null) {
-                      setTabMode(channelId, tab.id, defaultContentMode);
-                    }
-                  }}
-                >
-                  {isMd ? <Eye size={13} strokeWidth={1.6} /> : <FileCode size={13} strokeWidth={1.6} />}
-                  <span>{isMd ? '预览渲染' : '查看文件'}</span>
-                </button>
-              ) : null}
-              <div className="segmented" role="group" aria-label="对比视图模式">
-                <button
-                  type="button"
-                  className="segmented-btn"
-                  aria-pressed={diffViewMode === 'unified'}
-                  onClick={() => onChangeDiffViewMode('unified')}
-                >
-                  {vocab.viewUnified}
-                </button>
-                <button
-                  type="button"
-                  className="segmented-btn"
-                  aria-pressed={diffViewMode === 'split'}
-                  onClick={() => onChangeDiffViewMode('split')}
-                >
-                  {vocab.viewSplit}
-                </button>
-              </div>
-            </>
+            <div className="segmented" role="group" aria-label="对比视图模式">
+              <button
+                type="button"
+                className="segmented-btn"
+                aria-pressed={diffViewMode === 'unified'}
+                onClick={() => onChangeDiffViewMode('unified')}
+              >
+                {vocab.viewUnified}
+              </button>
+              <button
+                type="button"
+                className="segmented-btn"
+                aria-pressed={diffViewMode === 'split'}
+                onClick={() => onChangeDiffViewMode('split')}
+              >
+                {vocab.viewSplit}
+              </button>
+            </div>
           ) : hasDiff ? (
             <button
               type="button"
@@ -516,7 +540,7 @@ function SingleFileViewerPane({
             </button>
           ) : null}
 
-          {/* Control 2: View mode dropdown (查看源代码 ▾ / 渲染视图 ▾) */}
+          {/* Control 2: Content / View switch (single control: direct button for non-md diff, or dropdown for md) */}
           {isMd && !isDeleted ? (
             <div className="wb-menu-anchor">
               <button
@@ -529,7 +553,7 @@ function SingleFileViewerPane({
                   setOpenMenuOpen(false);
                 }}
               >
-                <span>{tab.mode === 'source' ? '查看渲染' : '查看源代码'}</span>
+                <span>{tab.mode === 'diff' ? '预览渲染' : tab.mode === 'source' ? '查看渲染' : '查看源代码'}</span>
                 <ChevronDown size={13} strokeWidth={1.6} />
               </button>
               {viewMenuOpen ? (
@@ -588,6 +612,19 @@ function SingleFileViewerPane({
                 </div>
               ) : null}
             </div>
+          ) : tab.mode === 'diff' && !isDeleted ? (
+            <button
+              type="button"
+              className="wb-pill-btn"
+              onClick={() => {
+                if (channelId !== null) {
+                  setTabMode(channelId, tab.id, defaultContentMode);
+                }
+              }}
+            >
+              <FileCode size={13} strokeWidth={1.6} />
+              <span>查看文件</span>
+            </button>
           ) : null}
 
           {/* Control 3: External open dropdown */}
@@ -680,6 +717,21 @@ function SingleFileViewerPane({
       </div>
 
       {/* Contextual Notice Banners */}
+      {tab.mode === 'diff' && readOnlyDiffActions && hasActivePlan ? (
+        <div className="wb-inline-banner wb-inline-banner--info wb-inline-banner--between" role="status">
+          <span>当前为单文件只读对比视图；hunk 接受/拒绝与评论请在「计划总计」进行。</span>
+          {onReturnToPlanReview !== undefined ? (
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              onClick={() => onReturnToPlanReview(tab.path)}
+            >
+              返回计划总计
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       {fileData?.degraded === true ? (
         <div className="wb-inline-banner wb-inline-banner--info" role="status">
           <span>原隔离工作树已清理，当前展示主工作区文件</span>
@@ -840,7 +892,7 @@ function SingleFileViewerPane({
                         <td className="wb-source-ln mono">{lineNo}</td>
                         <td className="wb-source-code mono">
                           {highlightEnabled
-                            ? renderHighlightedLine(line, tab.path, `sl-${lineNo}`)
+                            ? renderTokensForLine(sourceTokens[idx], line, `sl-${lineNo}`)
                             : line}
                         </td>
                       </tr>
@@ -883,7 +935,11 @@ export function FileWorkbenchViewer({
   onOpenSystemLog,
   pendingMarkKey,
   activePlanDetail,
+  activePlan: activePlanProp = null,
   activePlanId = null,
+  availableRoleCodes = [],
+  rosterRoleNamesByCode,
+  revertUndoToast = null,
   isWorktreeChannel,
   canMergeWorktree,
   canDiscardWorktree,
@@ -895,6 +951,10 @@ export function FileWorkbenchViewer({
   onSelectSnapshot,
   onRequestRestoreSnapshot,
   onOpenDiffFile,
+  onFocusOutlineFile,
+  onReturnToPlanReview,
+  onUndoRevertToast,
+  onDismissRevertToast,
   onChangeDiffViewMode,
   onRetryLoadDiff,
   onRevertFile,
@@ -911,14 +971,20 @@ export function FileWorkbenchViewer({
   const diffFileRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const isTauriEnv = isTauriDesktop();
   const loadPlanDetail = usePlanStore((s) => s.loadPlanDetail);
+  const planReceipts = usePlanStore((s) => s.deliveryReceiptsByPlanId);
+  const worktreeCleanedByPlanId = usePlanStore((s) => s.worktreeCleanedByPlanId);
 
   // Plan review store integration (2C-1b: unified in-workbench hunk decisions, comments, merge/drop gate)
   const reviewPlanId = useReviewStore((s) => s.planId);
+  const reviewWorkspaceId = useReviewStore((s) => s.workspaceId);
+  const reviewChannelId = useReviewStore((s) => s.channelId);
   const reviewDecisions = useReviewStore((s) => s.decisions);
   const reviewReadiness = useReviewStore((s) => s.readiness);
   const reviewReadinessKnown = useReviewStore((s) => s.readinessKnown);
   const reviewBulkAccepted = useReviewStore((s) => s.bulkAccepted);
   const reviewBulkAck = useReviewStore((s) => s.bulkAck);
+  const reviewDecisionFingerprint = useReviewStore((s) => s.decisionFingerprint);
+  const reviewBulkAckFingerprint = useReviewStore((s) => s.bulkAckFingerprint);
   const reviewForceMerge = useReviewStore((s) => s.forceMerge);
   const reviewCommentsByFile = useReviewStore((s) => s.commentsByFile);
   const reviewApplying = useReviewStore((s) => s.applying);
@@ -947,10 +1013,23 @@ export function FileWorkbenchViewer({
     if (!isPlanReviewMode || activePlanId === null || workspace === null) {
       return;
     }
-    if (reviewPlanId !== activePlanId) {
+    if (
+      reviewPlanId !== activePlanId ||
+      reviewWorkspaceId !== workspace.id ||
+      reviewChannelId !== channelId
+    ) {
       void reviewPrepare(activePlanId, workspace.id, channelId);
     }
-  }, [isPlanReviewMode, activePlanId, workspace, channelId, reviewPlanId, reviewPrepare]);
+  }, [
+    isPlanReviewMode,
+    activePlanId,
+    workspace,
+    channelId,
+    reviewPlanId,
+    reviewWorkspaceId,
+    reviewChannelId,
+    reviewPrepare,
+  ]);
 
   const needsPlanDetail = hasActivePlan && activePlanDetail === undefined && activePlanId !== null;
   useEffect(() => {
@@ -959,8 +1038,18 @@ export function FileWorkbenchViewer({
   }, [needsPlanDetail, activePlanId, loadPlanDetail]);
 
   const files = scopedDiff?.files ?? [];
+  const totalDiffLines = useMemo(
+    () => files.reduce((sum, f) => sum + f.hunks.reduce((hs, h) => hs + h.lines.length, 0), 0),
+    [files],
+  );
+  const reviewBindsActivePlan =
+    activePlanId !== null &&
+    reviewPlanId === activePlanId &&
+    reviewWorkspaceId === workspace?.id &&
+    reviewChannelId !== null &&
+    reviewChannelId === channelId;
   const activeReviewDecisions =
-    isPlanReviewMode && reviewPlanId === activePlanId ? reviewDecisions : {};
+    isPlanReviewMode && reviewBindsActivePlan ? reviewDecisions : {};
   const planReviewTotals = useMemo(
     () => (isPlanReviewMode ? computeReviewTotals(files, activeReviewDecisions) : null),
     [isPlanReviewMode, files, activeReviewDecisions],
@@ -1008,16 +1097,20 @@ export function FileWorkbenchViewer({
     activeSubtaskId === null &&
     !hasActivePlan;
 
-  const activePlan = activePlanDetail?.plan ?? null;
-  const planReviewReadOnly = activePlan?.status !== 'ready_to_merge';
+  const activePlan = activePlanDetail?.plan ?? activePlanProp ?? null;
+  const planReviewReadOnly =
+    activePlan?.status !== 'ready_to_merge' ||
+    !isValidScopedDiffPayload(scopedDiff) ||
+    files.length === 0;
   const planDelivery =
     activePlan?.status === 'merged'
       ? 'merged'
       : activePlan?.status === 'cancelled'
         ? 'dropped'
-        : reviewPlanId === activePlanId
+        : reviewBindsActivePlan
           ? reviewDeliveryState
           : 'pending';
+  const isCompactPlanSidebar = isCompactSidebar && isPlanReviewMode;
   const verifyFailedCount = useMemo(
     () =>
       activePlanDetail !== undefined
@@ -1025,11 +1118,14 @@ export function FileWorkbenchViewer({
         : 0,
     [activePlanDetail],
   );
+  const reviewPendingWriteCount = reviewBindsActivePlan
+    ? Object.keys(reviewPendingHunkKeys).length + (reviewBulkAccepting ? 1 : 0)
+    : 0;
   const planMergeGate = useMemo(() => {
     if (!isPlanReviewMode || planReviewTotals === null) {
       return null;
     }
-    const samePlan = reviewPlanId === activePlanId;
+    const samePlan = reviewBindsActivePlan;
     return resolveFullMergeGate({
       delivery: planDelivery,
       planStatus: activePlan?.status ?? null,
@@ -1044,22 +1140,33 @@ export function FileWorkbenchViewer({
       forceMerge: samePlan ? reviewForceMerge : false,
       bulkAccepted: samePlan ? reviewBulkAccepted : false,
       bulkAck: samePlan ? reviewBulkAck : false,
+      decisionFingerprint: samePlan ? reviewDecisionFingerprint : null,
+      bulkAckFingerprint: samePlan ? reviewBulkAckFingerprint : null,
       truncated: scopedDiff?.truncated === true,
+      pendingWriteCount: reviewPendingWriteCount,
+      baselineMode: activePlan?.baselineMode ?? null,
+      dirtySnapshotCommit: activePlan?.dirtySnapshotCommit ?? null,
+      targetBranch: activePlan?.targetBranch ?? null,
     });
   }, [
     isPlanReviewMode,
     planReviewTotals,
-    reviewPlanId,
-    activePlanId,
+    reviewBindsActivePlan,
     planDelivery,
     activePlan?.status,
+    activePlan?.baselineMode,
+    activePlan?.dirtySnapshotCommit,
+    activePlan?.targetBranch,
     reviewReadinessKnown,
     reviewReadiness,
     verifyFailedCount,
     reviewForceMerge,
     reviewBulkAccepted,
     reviewBulkAck,
+    reviewDecisionFingerprint,
+    reviewBulkAckFingerprint,
     scopedDiff?.truncated,
+    reviewPendingWriteCount,
   ]);
 
   // Empty-tab Quick Open guidance page when user explicitly opens clean workbench
@@ -1100,9 +1207,11 @@ export function FileWorkbenchViewer({
         pendingMarkKey={pendingMarkKey}
         readOnlyDiffActions={isReadOnlyDiffScope}
         canWriteWorkspaceDiff={canWriteWorkspaceDiff}
+        hasActivePlan={hasActivePlan}
         knownFiles={knownFiles}
         knownTopLevelDirs={knownTopLevelDirs}
         onChangeDiffViewMode={onChangeDiffViewMode}
+        onReturnToPlanReview={onReturnToPlanReview}
         onRevertFile={onRevertFile}
         onUndoFile={onUndoFile}
         onRevertHunk={onRevertHunk}
@@ -1166,11 +1275,24 @@ export function FileWorkbenchViewer({
       const srcBranch = activePlan?.integrationBranch ?? 'integration';
       return `${srcBranch} → ${targetBranch}`;
     }
+    if (typeof activeDiffScope === 'string' && activeDiffScope.startsWith('role:')) {
+      const code = activeDiffScope.slice('role:'.length);
+      return `${vocab.scopeRolePrefix}${code} → ${targetBranch}`;
+    }
     if (isWorktreeChannel) {
       return `worktree → ${targetBranch}`;
     }
     return workspace?.name ?? vocab.paneTitle;
   })();
+
+  const scopeReadOnlyLabel =
+    activeDiffScope === 'working_tree'
+      ? '所有更改'
+      : activeDiffScope === 'last_turn'
+        ? '上一轮更改'
+        : typeof activeDiffScope === 'string' && activeDiffScope.startsWith('role:')
+          ? `${vocab.scopeRolePrefix}${activeDiffScope.slice('role:'.length)}`
+          : activeDiffScope;
 
   const showPlanLoadingPlaceholder =
     hasActivePlan &&
@@ -1182,7 +1304,7 @@ export function FileWorkbenchViewer({
 
   return (
     <div
-      className={`wb-all-changes-pane${isCompactSidebar ? ' v6-ev-compact' : ' v6-ev-full'}`}
+      className={`wb-all-changes-pane${isCompactPlanSidebar ? ' v6-ev-compact' : ' v6-ev-full'}`}
       data-diff-scope={activeSubtaskId !== null ? 'subtask' : activeSnapshotId !== null ? 'snapshot' : activeDiffScope}
       data-subtask-id={activeSubtaskId ?? undefined}
       data-snapshot-id={activeSnapshotId ?? undefined}
@@ -1192,7 +1314,11 @@ export function FileWorkbenchViewer({
           <span className="wb-review-bar__title" title={`${vocab.paneTitle} · ${scopeRouteText}`}>
             {vocab.paneTitle}
           </span>
+          <label className="wb-scope-label muted text-xs" htmlFor="wb-scope-select">
+            作用域
+          </label>
           <select
+            id="wb-scope-select"
             className="select select-compact wb-scope-select"
             aria-label="变更作用域"
             value={activeDiffScope}
@@ -1201,6 +1327,16 @@ export function FileWorkbenchViewer({
             {hasActivePlan ? <option value="all_plan">计划总计</option> : null}
             <option value="working_tree">所有更改</option>
             <option value="last_turn">上一轮更改</option>
+            {availableRoleCodes.map((code) => {
+              const roleName = rosterRoleNamesByCode?.get(code);
+              return (
+                <option key={code} value={`role:${code}`}>
+                  {vocab.scopeRolePrefix}
+                  {code}
+                  {roleName ? `（${roleName}）` : ''}
+                </option>
+              );
+            })}
           </select>
 
           {hasActivePlan && subtasks.length > 0 && onSelectSubtaskFilter !== undefined ? (
@@ -1376,6 +1512,16 @@ export function FileWorkbenchViewer({
             placeholder="筛选文件…"
             value={diffFileFilter}
             onChange={(ev) => setDiffFileFilter(ev.target.value)}
+            onKeyDown={(ev) => {
+              if (ev.nativeEvent.isComposing || ev.keyCode === 229) {
+                return;
+              }
+              if (ev.key === 'Escape' && diffFileFilter.length > 0) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                setDiffFileFilter('');
+              }
+            }}
           />
           {diffFileFilter.length > 0 ? (
             <button
@@ -1389,7 +1535,11 @@ export function FileWorkbenchViewer({
           ) : null}
         </div>
         <span className="v6-ev-head-spacer" />
-        {isPlanReviewMode && !planReviewReadOnly && planReviewTotals !== null ? (
+        {isPlanReviewMode &&
+        !isCompactSidebar &&
+        !planReviewReadOnly &&
+        reviewBindsActivePlan &&
+        planReviewTotals !== null ? (
           <button
             type="button"
             id="btn-review-accept-all"
@@ -1478,6 +1628,54 @@ export function FileWorkbenchViewer({
         </div>
       ) : null}
 
+      {hasActivePlan && !isCompactSidebar && activeDiffScope !== 'all_plan' && activeSubtaskId === null ? (
+        <div
+          className="wb-subtask-scope-bar wb-scope-readonly-bar"
+          role="status"
+          aria-label="只读筛选作用域提示"
+        >
+          <span className="wb-subtask-scope-bar__label">
+            当前范围「{scopeReadOnlyLabel}」仅用于只读筛选查看，已退出计划 hunk 审阅写态。
+          </span>
+          <div className="wb-subtask-scope-bar__actions">
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              onClick={() => onChangeDiffScope('all_plan')}
+            >
+              返回计划总计
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {revertUndoToast !== null && revertUndoToast !== undefined ? (
+        <div className="wb-revert-toast" role="status">
+          <span className="wb-revert-toast__text truncate">
+            {revertUndoToast.label}：{revertUndoToast.filePath}
+          </span>
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            data-act="toast-undo-revert"
+            disabled={pendingMarkKey !== null}
+            onClick={onUndoRevertToast}
+          >
+            撤销还原
+          </button>
+          {onDismissRevertToast !== undefined ? (
+            <button
+              type="button"
+              className="wb-icon-btn"
+              aria-label="关闭还原提示"
+              onClick={onDismissRevertToast}
+            >
+              <X size={12} strokeWidth={1.6} />
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       <div className={`diff-body scroller-xy${activeSubtaskId !== null ? ' wb-subtask-diff-panel' : ''}`}>
         {mergeGateReason !== null && !hasActivePlan ? (
           <div className="merge-gate-reason" role="status">
@@ -1491,7 +1689,7 @@ export function FileWorkbenchViewer({
         ) : null}
 
         {isPlanReviewMode &&
-        reviewPlanId === activePlanId &&
+        reviewBindsActivePlan &&
         reviewReadiness !== null &&
         reviewReadiness.conflictCheckSupported &&
         reviewReadiness.conflictFiles.length > 0 ? (
@@ -1504,7 +1702,7 @@ export function FileWorkbenchViewer({
           </div>
         ) : null}
 
-        {isPlanReviewMode && reviewPlanId === activePlanId && reviewError !== null ? (
+        {isPlanReviewMode && reviewBindsActivePlan && reviewError !== null ? (
           <div className="form-error row-between" role="alert">
             <span className="row-sm min-w-0">
               <AlertTriangle size={14} strokeWidth={1.5} />
@@ -1600,9 +1798,12 @@ export function FileWorkbenchViewer({
                     <button
                       key={entry.filePath}
                       type="button"
+                      data-act="jump-file"
+                      data-outline-path={entry.filePath}
                       className={`v6-outline-item${normalizedFocusedPath === normPath ? ' is-focused' : ''}`}
                       title={entry.filePath}
                       onClick={() => {
+                        onFocusOutlineFile?.(entry.filePath);
                         const target = diffFileRefs.current.get(normPath);
                         target?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
                       }}
@@ -1630,30 +1831,34 @@ export function FileWorkbenchViewer({
                     viewMode={diffViewMode}
                     isFocused={isFocused}
                     pendingKey={pendingMarkKey}
+                    totalDiffLines={totalDiffLines}
                     readOnlyActions={isReadOnlyDiffScope}
                     canWriteWorkspaceDiff={canWriteWorkspaceDiff}
+                    compactSummaryOnly={isCompactSidebar && isPlanReviewMode}
+                    compactPlanFileState={
+                      isCompactSidebar && isPlanReviewMode
+                        ? fileDecisionState(entry, activeReviewDecisions)
+                        : undefined
+                    }
                     planReview={
-                      isPlanReviewMode
+                      isPlanReviewMode && !isCompactSidebar
                         ? {
                             decisions: activeReviewDecisions,
                             readOnly: planReviewReadOnly,
-                            pendingHunkKeys:
-                              reviewPlanId === activePlanId ? reviewPendingHunkKeys : {},
-                            comments:
-                              reviewPlanId === activePlanId
-                                ? (reviewCommentsByFile[entry.filePath] ?? [])
-                                : [],
+                            canComment: channelId !== null,
+                            pendingHunkKeys: reviewBindsActivePlan ? reviewPendingHunkKeys : {},
+                            comments: reviewBindsActivePlan
+                              ? (reviewCommentsByFile[entry.filePath] ?? [])
+                              : [],
                             onHunkDecision: (hunkKey, decision) => {
                               void reviewSetHunkDecision(hunkKey, decision).catch(() => {});
                             },
-                            onAddComment: (text) => {
-                              void reviewAddComment(entry.filePath, text).catch(() => {});
-                            },
+                            onAddComment: (text) => reviewAddComment(entry.filePath, text),
                           }
                         : undefined
                     }
                     onOpenFile={
-                      isCompactSidebar && onEnterFullReview !== undefined
+                      isCompactPlanSidebar && onEnterFullReview !== undefined
                         ? (fp) => onEnterFullReview(fp)
                         : onOpenDiffFile
                     }
@@ -1672,7 +1877,7 @@ export function FileWorkbenchViewer({
                 );
               })}
 
-              {isCompactSidebar && onEnterFullReview !== undefined && visibleFiles.length > 0 ? (
+              {isCompactPlanSidebar && onEnterFullReview !== undefined && visibleFiles.length > 0 ? (
                 <div className="v6-compact-review-cta">
                   <p className="v6-compact-review-note">
                     侧栏只做摘要与跳转。逐 hunk 决定必须在「全宽审阅」里做（代码行不折行）。
@@ -1692,24 +1897,52 @@ export function FileWorkbenchViewer({
         )}
       </div>
 
-      {isPlanReviewMode && planMergeGate !== null ? (
+      {isPlanReviewMode && !isCompactSidebar && planMergeGate !== null ? (
         <div className="wb-plan-review-foot" role="region" aria-label="计划审阅与交付动作">
-          {planDelivery === 'merged' ? (
-            <div className="review-foot-note muted">
-              已合入 {activePlan?.targetBranch ?? 'main'}（1 个 merge commit
-              {reviewLastMergeResult && reviewLastMergeResult.skippedHunkCount > 0
-                ? ` · 跳过 ${reviewLastMergeResult.skippedHunkCount} 个被拒 hunk`
-                : ''}
-              ）。要撤销只能整批 <span className="mono">git revert -m 1</span>，不能单独撤掉某个子任务。
-              {reviewLastMergeResult?.retainedIntegrationWorktreePath
-                ? '被拒 hunk 仍留在集成工作树。'
-                : ''}
-            </div>
-          ) : planDelivery === 'dropped' ? (
-            <div className="review-foot-note muted">
-              这次交付已放弃，工作树已回收，{activePlan?.targetBranch ?? 'main'} 未被改动。
-            </div>
-          ) : (
+          {planDelivery === 'merged' ? (() => {
+            const receipt = activePlanId !== null ? planReceipts[activePlanId] : undefined;
+            const mergeInfo =
+              receipt !== undefined && receipt.kind === 'merged'
+                ? receipt
+                : reviewBindsActivePlan && reviewLastMergeResult !== null
+                  ? reviewLastMergeResult
+                  : null;
+            const targetLabel = receipt?.targetBranch ?? activePlan?.targetBranch ?? 'main';
+            const isFolder = targetLabel === 'local';
+            return (
+              <div className="review-foot-note muted">
+                {isFolder
+                  ? '已完成本地目录交付。'
+                  : <>已合入 {targetLabel}（1 个 merge commit{mergeInfo && mergeInfo.skippedHunkCount > 0 ? ` · 跳过 ${mergeInfo.skippedHunkCount} 个被拒 hunk` : ''}）。要撤销只能整批 <span className="mono">git revert -m 1</span>，不能单独撤掉某个子任务。</>}
+                {mergeInfo?.retainedIntegrationWorktreePath
+                  ? '被拒 hunk 仍留在集成工作树。'
+                  : ''}
+              </div>
+            );
+          })() : planDelivery === 'dropped' ? (() => {
+            const receipt = activePlanId !== null ? planReceipts[activePlanId] : undefined;
+            const targetLabel = receipt?.targetBranch ?? activePlan?.targetBranch ?? 'main';
+            const isPreApproval =
+              receipt?.kind === 'cancelled_pre_approval' ||
+              (activePlan?.approvedAt === null &&
+                activePlan?.integrationBranch === null &&
+                activePlan?.integrationWorktreePath === null &&
+                worktreeCleanedByPlanId[activePlan?.id ?? ''] === undefined);
+            const cleanedConfirmed =
+              (receipt?.cleanedWorktreePaths?.length ?? 0) > 0 ||
+              receipt?.worktreeCleanedAt != null ||
+              (activePlanId !== null && worktreeCleanedByPlanId[activePlanId] !== undefined) ||
+              activePlanDetail?.integrationWorktree?.status === 'cleaned';
+            return (
+              <div className="review-foot-note muted">
+                {isPreApproval
+                  ? `该计划在批准前已取消，未创建工作树，${targetLabel === 'local' ? '本地目录' : targetLabel} 未被改动。`
+                  : cleanedConfirmed
+                    ? `这次交付已放弃，工作树已回收，${targetLabel === 'local' ? '本地目录' : targetLabel} 未被改动。`
+                    : `这次交付已放弃，工作树清理状态未知或尚未清理，${targetLabel === 'local' ? '本地目录' : targetLabel} 未被改动。`}
+              </div>
+            );
+          })() : (
             <>
               <div className="review-foot-row">
                 <button
@@ -1743,18 +1976,31 @@ export function FileWorkbenchViewer({
                   <input
                     id="review-override-verify"
                     type="checkbox"
-                    checked={reviewPlanId === activePlanId ? reviewForceMerge : false}
+                    checked={reviewBindsActivePlan ? reviewForceMerge : false}
                     onChange={(ev) => reviewSetForceMerge(ev.target.checked)}
                   />
                   我知道有 {verifyFailedCount} 个子任务验证失败，仍要合入
                 </label>
               ) : null}
-              {reviewPlanId === activePlanId && reviewBulkAccepted ? (
-                <label className="review-check muted">
+              {reviewBindsActivePlan && reviewBulkAccepted ? (
+                <label
+                  className="review-check muted"
+                  title={
+                    reviewPendingWriteCount > 0
+                      ? '审阅决定正在保存，请等待保存完成后再确认'
+                      : undefined
+                  }
+                >
                   <input
                     id="review-bulk-ack"
                     type="checkbox"
-                    checked={reviewBulkAck}
+                    disabled={reviewPendingWriteCount > 0 || reviewApplying}
+                    checked={isBulkAckSatisfied({
+                      bulkAccepted: reviewBulkAccepted,
+                      bulkAck: reviewBulkAck,
+                      decisionFingerprint: reviewDecisionFingerprint,
+                      bulkAckFingerprint: reviewBulkAckFingerprint,
+                    })}
                     onChange={(ev) => reviewSetBulkAck(ev.target.checked)}
                   />
                   有 hunk 是批量接受的，我没有逐个看过

@@ -204,9 +204,9 @@
 
 .ui-badge--warning,
 .badge-warning {
-  background-color: var(--semantic-warn-bg);
-  color: var(--semantic-warn-fg);
-  border-color: var(--semantic-warn-border);
+  background-color: var(--bg-subtle);
+  color: var(--text-secondary);
+  border-color: var(--border-subtle-emphasis);
 }
 
 .ui-badge--danger,
@@ -242,11 +242,12 @@
 }
 
 .mark--attend {
-  background-color: var(--semantic-warn-fg);
+  background-color: var(--sig-attend);
 }
 
 .mark--run {
-  background-color: var(--text-primary);
+  background-color: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--text-primary);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -655,7 +656,8 @@ button.ui-execution-spine:focus-visible {
 }
 
 .ui-execution-spine__dot--blocked {
-  background-color: var(--semantic-warn-fg);
+  background-color: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--text-primary);
 }
 
 .ui-execution-spine__dot--failed {
@@ -682,7 +684,7 @@ button.ui-execution-spine:focus-visible {
 }
 
 .ui-execution-spine--blocked .ui-execution-spine__headline {
-  color: var(--semantic-warn-fg);
+  color: var(--text-primary);
 }
 
 .ui-execution-spine__metrics {

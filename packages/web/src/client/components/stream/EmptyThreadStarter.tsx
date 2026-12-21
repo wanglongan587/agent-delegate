@@ -1,6 +1,7 @@
 import type { Channel, Workspace } from '@agent-delegate/shared';
 import { ArrowRight, FolderOpen } from 'lucide-react';
 import type { ReactElement } from 'react';
+import { getThreadStarterPrompts } from '../../lib/starter-intents.js';
 import { getVocab } from '../../lib/vocab.js';
 import { Button } from '../ui/index.js';
 
@@ -92,38 +93,7 @@ export function EmptyThreadStarter({
   }
 
   const isRoom = channel.type === 'group';
-  const starterPrompts = isRoom
-    ? [
-        {
-          title: '讨论当前项目架构与重构方案',
-          prompt: '请各位结合当前项目代码，给出结构优化与潜在风险建议。',
-        },
-        {
-          title: '@所有人 协同评审技术方案',
-          prompt: '@所有人 请各自从擅长视角评估当前方案的可行性与边界问题。',
-        },
-      ]
-    : workspace.kind === 'git'
-      ? [
-          {
-            title: '概览当前仓库结构与核心入口',
-            prompt: '请阅读当前目录的关键模块与入口文件，总结整体结构并指出潜在风险。',
-          },
-          {
-            title: '把需求拆成可并行的执行计划',
-            prompt: '请阅读当前目录的关键模块与入口文件，把改动拆成独立子任务，先给我看执行计划。',
-          },
-        ]
-      : [
-          {
-            title: '整理当前目录的核心文件与主题',
-            prompt: '请先梳理当前工作目录的核心文档与文件结构，帮我总结重点与待办事项。',
-          },
-          {
-            title: '把目标拆成清晰的执行计划',
-            prompt: '请根据当前目录内容把本次任务拆成可并行推进的步骤，先给我看执行计划。',
-          },
-        ];
+  const starterPrompts = getThreadStarterPrompts(isRoom, workspace.kind);
 
   return (
     <section

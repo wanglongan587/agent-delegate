@@ -103,7 +103,7 @@ function safeDecode(raw: string): string {
 
 export function codexMarkdownUrlTransform(rawHref: string): string {
   const trimmed = rawHref.trim();
-  if (trimmed.length === 0 || /[\x00-\x20]/.test(trimmed)) {
+  if (trimmed.length === 0 || /[\x00-\x1F\x7F]/.test(trimmed)) {
     return '';
   }
   const decoded = safeDecode(trimmed);
@@ -424,15 +424,14 @@ export function MarkdownView({
         if (parsed.lineStart !== undefined) {
           const lineStr = String(parsed.lineStart);
           const hasLineInLabel =
-            labelText.includes(`:${lineStr}`) ||
-            labelText.includes(`#L${lineStr}`) ||
-            labelText.includes(`#l${lineStr}`) ||
-            new RegExp(`\\blines?\\s+${lineStr}\\b`, 'i').test(labelText);
+            new RegExp(`(?::|#L)${lineStr}(?!\\d)`, 'i').test(labelText) ||
+            new RegExp(`\\blines?\\s+${lineStr}(?!\\d)`, 'i').test(labelText);
           if (!hasLineInLabel) {
+            const colSuffix = parsed.column !== undefined ? `, col ${parsed.column}` : '';
             lineSuffix =
               parsed.lineEnd !== undefined && parsed.lineEnd !== parsed.lineStart
-                ? ` (lines ${parsed.lineStart}–${parsed.lineEnd})`
-                : ` (line ${parsed.lineStart})`;
+                ? ` (lines ${parsed.lineStart}–${parsed.lineEnd}${colSuffix})`
+                : ` (line ${parsed.lineStart}${colSuffix})`;
           }
         }
         return (

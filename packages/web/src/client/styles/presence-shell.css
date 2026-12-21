@@ -11,13 +11,19 @@
   --v6-reading-gutter: clamp(28px, 4vw, 56px);
   --v6-reading-fs: 15.5px;
   --v6-reading-lh: 1.78;
-  --sidebar-w: clamp(226px, 17.6vw, 268px);
+  --sidebar-w: 260px;
+}
+
+@media (max-width: 1319px) {
+  :root {
+    --sidebar-w: 232px;
+  }
 }
 
 :root[data-theme='light'] {
   --bg-canvas: #f9fafb;
   --bg-sidebar: #f2f4f6;
-  --bg-sunken: #f2f4f6;
+  --bg-sunken: #f2f4f7;
   --bg-surface: #ffffff;
   --bg-intent-hover: #e8ebef;
   --bg-hover: #e8ebef;
@@ -26,11 +32,13 @@
   --text-muted: #68717f;
   --border-hairline: #e4e7eb;
   --border-subtle-emphasis: #d7dbe1;
-  --sig-attend: #a5570c;
-  --sig-attend-ink: #a5570c;
+  --sig-attend: #9A4A06;
+  --sig-attend-ink: #9A4A06;
   --sig-attend-soft: #fff0d7;
   --sig-verify: #2f6bff;
-  --sig-verify-solid: #2f6bff;
+  --sig-verify-solid: #2B63F2;
+  --sig-verify-solid-fg: #FFFFFF;
+  --sig-verify-solid-hover: #2152D4;
   --sig-verify-soft: rgba(47, 107, 255, 0.1);
   --sig-add: #15803d;
   --sig-add-soft: rgba(21, 128, 61, 0.1);
@@ -70,8 +78,8 @@
   --v6-paper-shadow: 0 1px 2px rgba(0, 0, 0, 0.24), 0 4px 14px rgba(0, 0, 0, 0.16);
   --v6-composer-shadow: 0 2px 12px rgba(0, 0, 0, 0.28);
   --bg-canvas: #111317;
-  --bg-sidebar: #17191e;
-  --bg-sunken: #17191e;
+  --bg-sidebar: #0c0e12;
+  --bg-sunken: #090a0c;
   --bg-surface: #1e2127;
   --bg-intent-hover: #2a2e35;
   --bg-hover: #2a2e35;
@@ -81,7 +89,9 @@
   --border-hairline: rgba(255, 255, 255, 0.08);
   --border-subtle-emphasis: rgba(255, 255, 255, 0.18);
   --sig-verify: #6e9bff;
-  --sig-verify-solid: #2f6bff;
+  --sig-verify-solid: #2B63F2;
+  --sig-verify-solid-fg: #FFFFFF;
+  --sig-verify-solid-hover: #2152D4;
   --sig-verify-soft: rgba(110, 155, 255, 0.16);
   --sig-attend: #f0a34b;
   --sig-attend-ink: #f0a34b;
@@ -131,7 +141,7 @@ dialog::backdrop {
 }
 
 /* Tactile button press matching Prototype */
-.btn:active {
+.btn:active:not(:disabled) {
   transform: scale(0.985);
 }
 
@@ -153,7 +163,7 @@ dialog::backdrop {
 }
 
 .left-sidebar .mark--attend {
-  background: #df8b2e;
+  background: var(--sig-attend);
   box-shadow: none;
 }
 
@@ -417,30 +427,30 @@ dialog::backdrop {
   transition: opacity 120ms var(--ease-studio);
 }
 
-/* Keep active row crisp like Prototype: show row actions only on hover/focus and hide right tag so they never collide */
-.left-sidebar .thread-row.is-active:not(:hover):not(:focus-within):not(.is-actions-open) .thread-row-actions {
+/* Keep active row crisp like Prototype: show row actions only on hover/keyboard-focus and hide right tag so they never collide */
+.left-sidebar .thread-row.is-active:not(:hover):not(:has(:focus-visible)):not(.is-actions-open) .thread-row-actions {
   opacity: 0;
   pointer-events: none;
 }
 
-.left-sidebar .thread-row:is(:hover, :focus-within, .is-actions-open) .thread-room-tag,
-.left-sidebar .thread-row:is(:hover, :focus-within, .is-actions-open) .thread-plan-tag,
-.left-sidebar .thread-row:is(:hover, :focus-within, .is-actions-open) .thread-wt-tag {
+.left-sidebar .thread-row:is(:hover, :has(:focus-visible), .is-actions-open) .thread-room-tag,
+.left-sidebar .thread-row:is(:hover, :has(:focus-visible), .is-actions-open) .thread-plan-tag,
+.left-sidebar .thread-row:is(:hover, :has(:focus-visible), .is-actions-open) .thread-wt-tag {
   display: none;
 }
 
 /* 悬停/聚焦/展开操作簇时为它预留宽度：标题靠自身的 ellipsis 截断，而不是被绝对定位的操作簇盖住。
    操作簇 = 3×24px 按钮 + 2×2px 间距 + 6px 左内边距 + 4px 右偏移，减去 .thread-item 自身的 10px 右内边距。 */
-.left-sidebar .thread-row:is(:hover, :focus-within, .is-actions-open) .thread-item-left {
+.left-sidebar .thread-row:is(:hover, :has(:focus-visible), .is-actions-open) .thread-item-left {
   padding-right: 76px;
 }
 
-.left-sidebar .thread-row--pinned:is(:hover, :focus-within, .is-actions-open) .thread-item-left {
+.left-sidebar .thread-row--pinned:is(:hover, :has(:focus-visible), .is-actions-open) .thread-item-left {
   padding-right: 30px;
 }
 
 .left-sidebar .thread-row:hover .thread-row-actions,
-.left-sidebar .thread-row:focus-within .thread-row-actions,
+.left-sidebar .thread-row:has(:focus-visible) .thread-row-actions,
 .left-sidebar .thread-row.is-actions-open .thread-row-actions {
   background: var(--bg-hover);
   padding-left: 6px;
@@ -448,7 +458,7 @@ dialog::backdrop {
 }
 
 .left-sidebar .thread-row.is-active:hover .thread-row-actions,
-.left-sidebar .thread-row.is-active:focus-within .thread-row-actions,
+.left-sidebar .thread-row.is-active:has(:focus-visible) .thread-row-actions,
 .left-sidebar .thread-row.is-active.is-actions-open .thread-row-actions {
   background: var(--bg-surface);
 }
@@ -510,7 +520,7 @@ dialog::backdrop {
   top: 8px;
   right: auto;
   bottom: auto;
-  z-index: 60;
+  z-index: var(--z-drawer);
   transform: translateX(-50%);
   max-width: calc(100vw - 32px);
   pointer-events: none;

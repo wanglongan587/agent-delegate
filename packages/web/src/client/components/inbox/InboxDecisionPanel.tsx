@@ -50,6 +50,8 @@ export interface InboxDecisionPanelProps {
   readonly monogramByName: ReadonlyMap<string, string>;
   readonly blockingCards: readonly InboxCard[];
   readonly permissionLifecycleById: Readonly<Record<string, PermissionLifecycleEntry>>;
+  readonly clockDate?: Date;
+  readonly autoApproveByChannelId?: Readonly<Record<string, boolean>>;
   readonly isBusy: boolean;
   readonly detailError: string | null;
   readonly dirtyConflictPlanId: string | null;
@@ -65,9 +67,10 @@ export interface InboxDecisionPanelProps {
     baselineMode?: 'clean_head' | 'dirty_snapshot',
   ) => void;
   readonly onPlanAdjust: (card: PlanInboxCard) => void;
+  readonly onToggleAutoApprove?: (channelId: string, enabled: boolean) => void;
   readonly onSelectItem: (id: string) => void;
   readonly onOpenReview: (card: DeliveryInboxCard | ConflictInboxCard) => void;
-  readonly onOpenDropDialog: (card: ConflictInboxCard) => void;
+  readonly onOpenDropDialog: (card: DeliveryInboxCard | ConflictInboxCard) => void;
   readonly onConflictDelegate: (card: ConflictInboxCard) => void;
   readonly onToggleStalledSteer: () => void;
   readonly onCancelStalledSteer: () => void;
@@ -82,6 +85,8 @@ export function InboxDecisionPanel({
   monogramByName,
   blockingCards,
   permissionLifecycleById,
+  clockDate,
+  autoApproveByChannelId,
   isBusy,
   detailError,
   dirtyConflictPlanId,
@@ -94,6 +99,7 @@ export function InboxDecisionPanel({
   onPermissionDecision,
   onPlanApprove,
   onPlanAdjust,
+  onToggleAutoApprove,
   onSelectItem,
   onOpenReview,
   onOpenDropDialog,
@@ -113,7 +119,8 @@ export function InboxDecisionPanel({
     const lifecycle = permissionLifecycleById[perm.requestId];
     const expired = lifecycle?.status === 'expired';
     const resolved = lifecycle?.status === 'resolved';
-    const disabled = isBusy || expired || resolved;
+    const pendingSubmit = lifecycle?.status === 'pending_submit';
+    const disabled = isBusy || expired || resolved || pendingSubmit;
     const linkedWs = workspaces.find((w) => w.id === perm.workspaceId) ?? null;
     const trustLabel = perm.trustModeLabel ?? formatTrustModeLabel(linkedWs?.defaultTrustMode);
     const pathCheck = derivePermissionPathCheck(
@@ -224,12 +231,19 @@ export function InboxDecisionPanel({
           </dl>
 
           {pathCheck !== null ? (
-            <div className="why desk-path-why" role="note">
+            <div
+              className="why desk-path-why"
+              data-outside={pathCheck.relation === 'outside_allow_paths' ? 'true' : 'false'}
+              role="note"
+            >
               路径检查：{pathCheck.summary}
             </div>
           ) : null}
 
           <p className="desk-consequence">
+            {perm.planStatusWord !== null
+              ? `所属计划${perm.planTitle ? `「${perm.planTitle}」` : ''}当前状态：${perm.planStatusWord}。`
+              : ''}
             本次只批准这一项；本会话允许则同类不再询问。
           </p>
         </>
@@ -274,6 +288,10 @@ export function InboxDecisionPanel({
   ): { body: ReactElement; footer: ReactElement } => {
     const hasDirtyConflict =
       planCard.planId !== null && dirtyConflictPlanId === planCard.planId;
+    const autoApproveChecked =
+      planCard.channelId !== null && autoApproveByChannelId !== undefined && planCard.channelId in autoApproveByChannelId
+        ? Boolean(autoApproveByChannelId[planCard.channelId])
+        : Boolean(planCard.autoApprovePlans);
     return {
       body: (
         <>
@@ -298,15 +316,30 @@ export function InboxDecisionPanel({
               ))}
             </div>
           ) : null}
+          {planCard.channelId !== null && onToggleAutoApprove !== undefined ? (
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                checked={autoApproveChecked}
+                disabled={isBusy}
+                onChange={(e) => onToggleAutoApprove(planCard.channelId!, e.target.checked)}
+              />
+              <span>本会话后续计划自动批准执行</span>
+            </label>
+          ) : null}
           <p className="desk-consequence">
             批准后才会按分工创建隔离工作树并派发子任务；取消会回收工作树，main 不会被改动。
           </p>
           {hasDirtyConflict ? (
             <div className="why desk-path-why" role="alert">
-              <div>工作区存在未提交改动，请选择工作树基线：</div>
+              <div>工作区存在未提交改动，请选择工作树基线（原工作区不会改动）：</div>
+              <p className="desk-consequence">
+                纯净 HEAD 基线不带入本地未提交改动；快照基线会将未提交改动复制进集成工作树。
+              </p>
               <div className="row-wrap" style={{ marginTop: 8 }}>
                 <Button
                   size="sm"
+                  data-act="desk-plan-baseline-clean"
                   disabled={isBusy}
                   onClick={() => onPlanApprove(planCard, 'clean_head')}
                 >
@@ -314,11 +347,11 @@ export function InboxDecisionPanel({
                 </Button>
                 <Button
                   size="sm"
-                  variant="primary"
+                  data-act="desk-plan-baseline-dirty"
                   disabled={isBusy}
                   onClick={() => onPlanApprove(planCard, 'dirty_snapshot')}
                 >
-                  继承未提交改动快照
+                  使用当前改动快照基线
                 </Button>
               </div>
             </div>
@@ -399,6 +432,15 @@ export function InboxDecisionPanel({
       ),
       footer: (
         <>
+          <button
+            type="button"
+            className="btn btn--ghost desk-minor"
+            data-act="desk-delivery-drop"
+            disabled={isBusy || deliv.planId === null || deliv.workspaceId === null}
+            onClick={() => onOpenDropDialog(deliv)}
+          >
+            放弃交付…
+          </button>
           {matchingConflict !== undefined ? (
             <Button size="sm" onClick={() => onSelectItem(matchingConflict.id)}>
               处理冲突
@@ -408,7 +450,7 @@ export function InboxDecisionPanel({
             type="button"
             className="btn btn--verify"
             data-act="desk-delivery-review"
-            disabled={isBusy}
+            disabled={isBusy || deliv.planId === null || deliv.workspaceId === null}
             onClick={() => onOpenReview(deliv)}
           >
             <Expand size={14} strokeWidth={1.7} />
@@ -513,8 +555,8 @@ export function InboxDecisionPanel({
             停止…
           </button>
         ) : null}
-        <Button size="sm" onClick={() => onDismissCard(stalled.id)}>
-          知道了
+        <Button size="sm" data-act="stalled-dismiss" onClick={() => onDismissCard(stalled.id)}>
+          暂缓 30 分钟
         </Button>
         {stalled.channelId !== null ? (
           <Button size="sm" variant="primary" onClick={onToggleStalledSteer}>
@@ -531,7 +573,7 @@ export function InboxDecisionPanel({
     body: (
       <>
         <p className="desk-lead">
-          事后事实：当前引擎不支持运行期挂起等待审批，越界写入已经发生。请在交付验收时重点核查以下文件。
+          事后事实：{esc.adapterLabel ?? '当前引擎'}不支持在越界写入前挂起等待批准，以下越界写入已经发生。该子任务已判失败，改动未合入主分支。
         </p>
         <div className="desk-changes-box">
           {esc.paths.map((p) => (
@@ -642,8 +684,8 @@ export function InboxDecisionPanel({
             </span>
             <span className="muted text-xs">
               {outcome !== undefined
-                ? `已处理 · ${formatRelativeTime(item.resolvedAt ?? card.createdAt)}`
-                : formatRelativeTime(card.createdAt)}
+                ? `已处理 · ${formatRelativeTime(item.resolvedAt ?? card.createdAt, clockDate)}`
+                : formatRelativeTime(card.createdAt, clockDate)}
             </span>
           </div>
           <h2>{cardDecisionQuestion(card)}</h2>
@@ -679,6 +721,21 @@ export function InboxDecisionPanel({
 
       <div key={`body:${item.id}`} className="desk-decision-body">
         {body}
+        {card.kind === 'permission' &&
+        permissionLifecycleById[card.requestId]?.status === 'expired' &&
+        detailError === null ? (
+          <div className="fail-line" role="status" style={{ marginTop: 12 }}>
+            <AlertTriangle size={14} strokeWidth={1.6} aria-hidden="true" />
+            <span>
+              {permissionLifecycleById[card.requestId]?.message ??
+                '该权限请求已过期或已处理，请刷新列表。'}
+            </span>
+            <Button size="sm" variant="ghost" onClick={onClearDetailErrorAndRefresh}>
+              <RefreshCw size={13} strokeWidth={1.6} />
+              <span>刷新</span>
+            </Button>
+          </div>
+        ) : null}
         {detailError !== null ? (
           <div className="fail-line" role="alert" style={{ marginTop: 12 }}>
             <AlertTriangle size={14} strokeWidth={1.6} aria-hidden="true" />

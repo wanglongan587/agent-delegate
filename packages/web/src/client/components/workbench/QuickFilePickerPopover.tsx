@@ -36,8 +36,11 @@ export function QuickFilePickerPopover({
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<readonly FileSearchEntry[]>([]);
   const [loading, setLoading] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [searchRetryNonce, setSearchRetryNonce] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const searchSeqRef = useRef(0);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -47,40 +50,56 @@ export function QuickFilePickerPopover({
     if (workspaceId === null || workspaceKind === 'virtual') {
       setResults([]);
       setLoading(false);
+      setSearchError(null);
       return;
     }
-    let cancelled = false;
+    const controller = new AbortController();
+    const seq = ++searchSeqRef.current;
     const timer = setTimeout(() => {
+      if (controller.signal.aborted || searchSeqRef.current !== seq) {
+        return;
+      }
       setLoading(true);
+      setSearchError(null);
       void getSharedApiClient()
-        .searchWorkspaceFiles(workspaceId, {
-          ...(channelId !== null ? { channelId } : {}),
-          q: query.trim(),
-          limit: 50,
-        })
+        .searchWorkspaceFiles(
+          workspaceId,
+          {
+            ...(channelId !== null ? { channelId } : {}),
+            q: query.trim(),
+            limit: 50,
+          },
+          { signal: controller.signal },
+        )
         .then((res) => {
-          if (!cancelled) {
+          if (!controller.signal.aborted && searchSeqRef.current === seq) {
             setResults(Array.isArray(res?.entries) ? res.entries : []);
+            setSearchError(null);
             setActiveIndex(0);
           }
         })
-        .catch(() => {
-          if (!cancelled) {
+        .catch((err) => {
+          if (!controller.signal.aborted && searchSeqRef.current === seq) {
             setResults([]);
+            setSearchError(
+              err instanceof Error && err.message.trim().length > 0
+                ? err.message
+                : '文件检索失败，请重试。',
+            );
           }
         })
         .finally(() => {
-          if (!cancelled) {
+          if (!controller.signal.aborted && searchSeqRef.current === seq) {
             setLoading(false);
           }
         });
     }, query.trim().length === 0 ? 0 : 120);
 
     return () => {
-      cancelled = true;
+      controller.abort();
       clearTimeout(timer);
     };
-  }, [workspaceId, channelId, workspaceKind, query]);
+  }, [workspaceId, channelId, workspaceKind, query, searchRetryNonce]);
 
   const items = useMemo<readonly { readonly path: string; readonly label: string; readonly hint?: string; readonly status?: string | null }[]>(() => {
     const trimmed = query.trim().toLowerCase();
@@ -135,8 +154,20 @@ export function QuickFilePickerPopover({
   }, [query, results, recentFiles, workspaceKind]);
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
+    if (event.nativeEvent.isComposing || event.keyCode === 229) {
+      return;
+    }
     if (event.key === 'Escape') {
+      if (inline) {
+        if (query.length > 0) {
+          event.preventDefault();
+          event.stopPropagation();
+          setQuery('');
+        }
+        return;
+      }
       event.preventDefault();
+      event.stopPropagation();
       onClose?.();
       return;
     }
@@ -182,7 +213,10 @@ export function QuickFilePickerPopover({
             type="button"
             className="wb-icon-btn"
             aria-label="清空搜索"
-            onClick={() => setQuery('')}
+            onClick={() => {
+              setQuery('');
+              inputRef.current?.focus();
+            }}
           >
             <X size={13} strokeWidth={1.5} />
           </button>
@@ -202,6 +236,17 @@ export function QuickFilePickerPopover({
       <div className="quick-open-list scroller" role="listbox" aria-label="匹配文件列表">
         {loading && items.length === 0 ? (
           <div className="quick-open-empty">正在检索文件…</div>
+        ) : searchError !== null && items.length === 0 ? (
+          <div className="quick-open-empty" role="alert">
+            <div>{searchError}</div>
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              onClick={() => setSearchRetryNonce((n) => n + 1)}
+            >
+              重试
+            </button>
+          </div>
         ) : items.length === 0 ? (
           <div className="quick-open-empty">
             {query.trim().length > 0

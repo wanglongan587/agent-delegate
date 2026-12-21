@@ -1,8 +1,10 @@
 import type { RosterAgent, Subtask } from '@agent-delegate/shared';
 import { RefreshCw } from 'lucide-react';
-import { type FormEvent, type ReactElement, useEffect, useMemo, useState } from 'react';
+import { type FormEvent, type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
+import { adapterDisplayName } from '../../lib/engine-availability.js';
 import { useAppStore } from '../../stores/app-store.js';
 import { usePlanStore } from '../../stores/plan-store.js';
+import { useWorkbenchStore } from '../../stores/workbench-store.js';
 import { subtaskRunStatusWord, subtaskStatusWord } from '../../lib/status-dict.js';
 import { Badge, Button, Drawer } from '../ui/index.js';
 
@@ -42,7 +44,11 @@ export function SubtaskDetailDrawer({
   onClose,
 }: SubtaskDetailDrawerProps): ReactElement | null {
   const rosterAgents = useAppStore((s) => s.rosterAgents);
+  const doctorReport = useAppStore((s) => s.doctorReport);
+  const workspaces = useAppStore((s) => s.workspaces);
+  const selectedWorkspaceId = useAppStore((s) => s.selectedWorkspaceId);
   const pushNotification = useAppStore((s) => s.pushNotification);
+  const setFocusedDiffFilePath = useAppStore((s) => s.setFocusedDiffFilePath);
 
   const planDetailsById = usePlanStore((s) => s.planDetailsById);
   const subtaskLogsById = usePlanStore((s) => s.subtaskLogsById);
@@ -50,31 +56,39 @@ export function SubtaskDetailDrawer({
   const pauseSubtask = usePlanStore((s) => s.pauseSubtask);
   const continueSubtask = usePlanStore((s) => s.continueSubtask);
   const reassignSubtask = usePlanStore((s) => s.reassignSubtask);
+  const openFileTab = useWorkbenchStore((s) => s.openFileTab);
 
   const [loadingLogs, setLoadingLogs] = useState(false);
   const [followUpPrompt, setFollowUpPrompt] = useState('');
   const [reassignAgentId, setReassignAgentId] = useState('');
   const [mutating, setMutating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const activeSubtaskIdRef = useRef<string | null>(subtaskId);
+  const logReqGenRef = useRef(0);
+  activeSubtaskIdRef.current = subtaskId;
 
-  const subtask = useMemo(() => {
+  const matchedEntry = useMemo(() => {
     if (subtaskId === null) {
       return null;
     }
     if (planId !== null) {
-      const found = planDetailsById[planId]?.subtasks.find((s) => s.id === subtaskId);
-      if (found !== undefined) {
-        return found;
+      const detail = planDetailsById[planId];
+      const found = detail?.subtasks.find((s) => s.id === subtaskId);
+      if (found !== undefined && detail !== undefined) {
+        return { subtask: found, plan: detail.plan };
       }
     }
     for (const detail of Object.values(planDetailsById)) {
       const found = detail.subtasks.find((s) => s.id === subtaskId);
       if (found !== undefined) {
-        return found;
+        return { subtask: found, plan: detail.plan };
       }
     }
     return null;
   }, [planDetailsById, planId, subtaskId]);
+
+  const subtask = matchedEntry?.subtask ?? null;
+  const matchedPlan = matchedEntry?.plan ?? null;
 
   const assignee: RosterAgent | undefined = useMemo(() => {
     if (subtask?.assigneeRosterId == null) {
@@ -91,6 +105,7 @@ export function SubtaskDetailDrawer({
     if (!open) {
       return;
     }
+    setError(null);
     setFollowUpPrompt('');
     setReassignAgentId(subtask?.assigneeRosterId ?? defaultFallbackAgentId);
   }, [open, subtask?.id, subtask?.assigneeRosterId, defaultFallbackAgentId]);
@@ -99,29 +114,41 @@ export function SubtaskDetailDrawer({
     if (!open || subtaskId === null) {
       return;
     }
+    const targetSubtaskId = subtaskId;
+    const gen = ++logReqGenRef.current;
     setError(null);
     setLoadingLogs(true);
-    void loadSubtaskLogs(subtaskId, { tailLines: 200 })
+    void loadSubtaskLogs(targetSubtaskId, { tailLines: 200 })
       .catch((err) => {
-        setError(err instanceof Error ? err.message : '加载子任务日志失败。');
+        if (logReqGenRef.current === gen && activeSubtaskIdRef.current === targetSubtaskId) {
+          setError(err instanceof Error ? err.message : '加载子任务日志失败。');
+        }
       })
       .finally(() => {
-        setLoadingLogs(false);
+        if (logReqGenRef.current === gen && activeSubtaskIdRef.current === targetSubtaskId) {
+          setLoadingLogs(false);
+        }
       });
   }, [open, subtaskId, subtask?.id, subtask?.status, loadSubtaskLogs]);
 
   async function handlePauseSubtask(): Promise<void> {
-    if (subtask === null) {
+    if (subtask === null || mutating) {
       return;
     }
+    const targetId = subtask.id;
+    const targetTitle = subtask.title;
     setMutating(true);
     setError(null);
     try {
-      await pauseSubtask(subtask.id);
-      pushNotification('info', '子任务已暂停', `已暂停子任务「${subtask.title}」。`);
+      await pauseSubtask(targetId);
+      if (activeSubtaskIdRef.current === targetId) {
+        pushNotification('info', '子任务已暂停', `已暂停子任务「${targetTitle}」。`);
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : '暂停子任务失败。';
-      setError(message);
+      if (activeSubtaskIdRef.current === targetId) {
+        setError(message);
+      }
       pushNotification('error', '暂停子任务失败', message);
     } finally {
       setMutating(false);
@@ -129,17 +156,23 @@ export function SubtaskDetailDrawer({
   }
 
   async function handleContinueSubtask(): Promise<void> {
-    if (subtask === null) {
+    if (subtask === null || mutating) {
       return;
     }
+    const targetId = subtask.id;
+    const targetTitle = subtask.title;
     setMutating(true);
     setError(null);
     try {
-      await continueSubtask(subtask.id);
-      pushNotification('success', '子任务已继续执行', `已恢复子任务「${subtask.title}」。`);
+      await continueSubtask(targetId);
+      if (activeSubtaskIdRef.current === targetId) {
+        pushNotification('success', '子任务已继续执行', `已恢复子任务「${targetTitle}」。`);
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : '继续执行子任务失败。';
-      setError(message);
+      if (activeSubtaskIdRef.current === targetId) {
+        setError(message);
+      }
       pushNotification('error', '继续执行子任务失败', message);
     } finally {
       setMutating(false);
@@ -150,50 +183,96 @@ export function SubtaskDetailDrawer({
     if (subtaskId === null) {
       return;
     }
+    const targetSubtaskId = subtaskId;
+    const gen = ++logReqGenRef.current;
     setLoadingLogs(true);
     setError(null);
     try {
-      await loadSubtaskLogs(subtaskId, { tailLines: 200 });
+      await loadSubtaskLogs(targetSubtaskId, { tailLines: 200 });
     } catch (err) {
-      setError(err instanceof Error ? err.message : '刷新子任务日志失败。');
+      if (logReqGenRef.current === gen && activeSubtaskIdRef.current === targetSubtaskId) {
+        setError(err instanceof Error ? err.message : '刷新子任务日志失败。');
+      }
     } finally {
-      setLoadingLogs(false);
+      if (logReqGenRef.current === gen && activeSubtaskIdRef.current === targetSubtaskId) {
+        setLoadingLogs(false);
+      }
     }
   }
 
   async function handleContinueWithPrompt(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    if (subtask === null || followUpPrompt.trim().length === 0) {
+    if (subtask === null || mutating || followUpPrompt.trim().length === 0) {
       return;
     }
+    const targetId = subtask.id;
+    const targetTitle = subtask.title;
     setMutating(true);
     setError(null);
     try {
       const trimmed = followUpPrompt.trim();
-      await continueSubtask(subtask.id, { prompt: trimmed, feedback: trimmed });
-      setFollowUpPrompt('');
-      pushNotification('success', '已下发续跑指令', `子任务「${subtask.title}」已继续执行。`);
+      await continueSubtask(targetId, { prompt: trimmed, feedback: trimmed });
+      if (activeSubtaskIdRef.current === targetId) {
+        setFollowUpPrompt('');
+      }
+      pushNotification('success', '已下发续跑指令', `子任务「${targetTitle}」已继续执行。`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '续跑子任务失败。');
+      if (activeSubtaskIdRef.current === targetId) {
+        setError(err instanceof Error ? err.message : '续跑子任务失败。');
+      }
     } finally {
       setMutating(false);
     }
   }
 
   async function handleReassign(): Promise<void> {
-    if (subtask === null || reassignAgentId.trim().length === 0) {
+    if (subtask === null || mutating || reassignAgentId.trim().length === 0) {
       return;
     }
+    const targetId = subtask.id;
+    const targetTitle = subtask.title;
     setMutating(true);
     setError(null);
     try {
-      await reassignSubtask(subtask.id, { assigneeRosterId: reassignAgentId });
-      pushNotification('success', '已改派执行角色', `子任务「${subtask.title}」已重新指派。`);
+      await reassignSubtask(targetId, { assigneeRosterId: reassignAgentId });
+      pushNotification('success', '已改派执行角色', `子任务「${targetTitle}」已重新指派。`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '改派角色失败。');
+      if (activeSubtaskIdRef.current === targetId) {
+        setError(err instanceof Error ? err.message : '改派角色失败。');
+      }
     } finally {
       setMutating(false);
     }
+  }
+
+  const effectiveAdapterId = assignee?.adapterId ?? subtask?.ephemeralSpec?.adapterId ?? logs?.run?.adapterId;
+  const adapterDoctor = effectiveAdapterId
+    ? doctorReport?.adapters.find((a) => a.adapterId === effectiveAdapterId)
+    : undefined;
+  const nonInteractiveEscape =
+    (logs?.run?.outOfScopePaths.length ?? 0) > 0 &&
+    adapterDoctor?.capabilities?.interactiveApproval === false;
+
+  function handleOpenOutOfScopeFile(filePath: string): void {
+    if (subtask === null) {
+      return;
+    }
+    setFocusedDiffFilePath(filePath);
+    const channelId = matchedPlan?.plannerChannelId ?? '__default__';
+    const wsId = matchedPlan?.workspaceId ?? selectedWorkspaceId ?? undefined;
+    const wsRepoPath =
+      wsId !== undefined ? (workspaces.find((w) => w.id === wsId)?.repoPath ?? null) : null;
+    openFileTab({
+      channelId,
+      ...(wsId !== undefined ? { workspaceId: wsId } : {}),
+      path: filePath,
+      intent: 'diff',
+      source: 'chat',
+      pin: true,
+      effectiveRoot: subtask.subtaskWorktreePath ?? wsRepoPath,
+      subtaskId: subtask.id,
+      ...(logs?.run?.id ? { runId: logs.run.id } : {}),
+    });
   }
 
   return (
@@ -203,7 +282,9 @@ export function SubtaskDetailDrawer({
       title={subtask?.title ?? '子任务详情'}
       subtitle={
         subtask
-          ? `${assignee?.displayName ?? subtask.ephemeralSpec?.displayName ?? '执行者'} · ${subtask.id}`
+          ? `${assignee?.displayName ?? subtask.ephemeralSpec?.displayName ?? '执行者'}${
+              effectiveAdapterId ? ` · ${adapterDisplayName(effectiveAdapterId)}` : ''
+            }`
           : undefined
       }
       width={620}
@@ -219,7 +300,7 @@ export function SubtaskDetailDrawer({
           <div className="row-between-wrap">
             <div className="row-sm">
               <Badge variant={subtaskStatusVariant(subtask.status)}>{subtaskStatusWord(subtask.status)}</Badge>
-              {assignee ? <Badge adapterId={assignee.adapterId}>{assignee.adapterId}</Badge> : null}
+              {assignee ? <Badge adapterId={assignee.adapterId}>{adapterDisplayName(assignee.adapterId)}</Badge> : null}
             </div>
             <div className="row-xs">
               {subtask.status === 'running' ? (
@@ -263,16 +344,9 @@ export function SubtaskDetailDrawer({
             <div className="form-label">任务说明与隔离范围</div>
             <div className="surface-card text-base">
               <div>{subtask.prompt}</div>
-              <div className="muted mono text-xs">
-                工作目录：{subtask.subtaskWorktreePath ?? '原地工作目录'}
-                {subtask.subtaskBranch ? ` (${subtask.subtaskBranch})` : ''}
-              </div>
-              <div className="muted mono text-xs">
+              <div className="muted text-xs">
                 允许路径：{subtask.allowPaths.length > 0 ? subtask.allowPaths.join(', ') : '未限制'}
               </div>
-              {subtask.verifyCommand ? (
-                <div className="muted mono text-xs">校验命令：{subtask.verifyCommand}</div>
-              ) : null}
               {subtask.latestSummary ? (
                 <div className="secondary text-xs">最新摘要：{subtask.latestSummary}</div>
               ) : null}
@@ -294,7 +368,7 @@ export function SubtaskDetailDrawer({
               >
                 {enabledAgents.map((agent) => (
                   <option key={agent.id} value={agent.id}>
-                    {agent.displayName} ({agent.adapterId})
+                    {agent.displayName}（{adapterDisplayName(agent.adapterId)}）
                   </option>
                 ))}
               </select>
@@ -342,9 +416,9 @@ export function SubtaskDetailDrawer({
 
           <section className="stack-sm">
             <div className="row-between">
-              <span className="form-label">运行日志尾部</span>
+              <span className="form-label">运行状态与日志</span>
               {logs?.run ? (
-                <span className="muted mono text-xs">
+                <span className="muted text-xs">
                   第 {logs.run.attemptNumber} 次尝试 · {subtaskRunStatusWord(logs.run.status)}
                   {logs.run.verifyExitCode !== null ? ` · 退出码 ${logs.run.verifyExitCode}` : ''}
                 </span>
@@ -360,11 +434,42 @@ export function SubtaskDetailDrawer({
             ) : (
               <div className="stack-sm">
                 {logs.run && logs.run.outOfScopePaths.length > 0 ? (
-                  <div className="form-error text-xs">
-                    越界路径：{logs.run.outOfScopePaths.join(', ')}
+                  <div className="form-error text-xs stack-xs">
+                    <div>
+                      {nonInteractiveEscape
+                        ? `越界已放行（${adapterDisplayName(effectiveAdapterId!)} 不支持运行中挂起，事后已拦截且未合入主分支）：`
+                        : '越界路径：'}
+                      {logs.run.outOfScopePaths.join(', ')}
+                    </div>
+                    <div className="row-wrap">
+                      {logs.run.outOfScopePaths.map((p) => (
+                        <Button
+                          key={p}
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => handleOpenOutOfScopeFile(p)}
+                        >
+                          查看变更：{p}
+                        </Button>
+                      ))}
+                    </div>
                   </div>
                 ) : null}
-                {logs.verifyOutputTail ? (
+              </div>
+            )}
+
+            <details className="subtask-tech-details">
+              <summary className="text-xs secondary">技术详情与原始日志</summary>
+              <div className="stack-sm" style={{ marginTop: '8px' }}>
+                <div className="muted mono text-xs">任务标识：{subtask.id}</div>
+                <div className="muted mono text-xs">
+                  工作目录：{subtask.subtaskWorktreePath ?? '原地工作目录'}
+                  {subtask.subtaskBranch ? ` (${subtask.subtaskBranch})` : ''}
+                </div>
+                {subtask.verifyCommand ? (
+                  <div className="muted mono text-xs">校验命令：{subtask.verifyCommand}</div>
+                ) : null}
+                {logs?.verifyOutputTail ? (
                   <div>
                     <div className="muted mono text-xs" style={{ marginBottom: '4px' }}>
                       verify 输出
@@ -372,37 +477,47 @@ export function SubtaskDetailDrawer({
                     <pre className="code-block">{logs.verifyOutputTail}</pre>
                   </div>
                 ) : null}
-                {(() => {
-                  const stderrEntries = logs.entries.filter((e) => e.stream === 'stderr');
-                  if (stderrEntries.length === 0) {
-                    return null;
-                  }
-                  return (
-                    <div>
-                      <div className="muted mono text-xs" style={{ marginBottom: '4px' }}>
-                        stderr
+                {logs !== undefined
+                  ? (() => {
+                      const entries = Array.isArray(logs.entries) ? logs.entries : [];
+                      const stderrEntries = entries.filter((e) => e.stream === 'stderr');
+                      if (stderrEntries.length === 0) {
+                        return null;
+                      }
+                      return (
+                        <div>
+                          <div className="muted mono text-xs" style={{ marginBottom: '4px' }}>
+                            stderr
+                          </div>
+                          <pre className="code-block">
+                            {stderrEntries.map((e) => e.text).join('\n')}
+                          </pre>
+                        </div>
+                      );
+                    })()
+                  : null}
+                {logs !== undefined ? (
+                  (() => {
+                    const entries = Array.isArray(logs.entries) ? logs.entries : [];
+                    return (
+                      <div>
+                        <div className="muted mono text-xs" style={{ marginBottom: '4px' }}>
+                          标准事件与输出流（{entries.length} 条）
+                        </div>
+                        <pre className="code-block">
+                          {entries.length > 0
+                            ? entries
+                                .filter((e) => e.stream !== 'stderr')
+                                .map((e) => `[${e.stream}] ${e.text}`)
+                                .join('\n') || '（仅包含 stderr 输出）'
+                            : '（这次运行没有标准输出；stderr 里可能有内容）'}
+                        </pre>
                       </div>
-                      <pre className="code-block">
-                        {stderrEntries.map((e) => e.text).join('\n')}
-                      </pre>
-                    </div>
-                  );
-                })()}
-                <div>
-                  <div className="muted mono text-xs" style={{ marginBottom: '4px' }}>
-                    标准事件与输出流（{logs.entries.length} 条）
-                  </div>
-                  <pre className="code-block">
-                    {logs.entries.length > 0
-                      ? logs.entries
-                          .filter((e) => e.stream !== 'stderr')
-                          .map((e) => `[${e.stream}] ${e.text}`)
-                          .join('\n') || '（仅包含 stderr 输出）'
-                      : '（这次运行没有标准输出；stderr 里可能有内容）'}
-                  </pre>
-                </div>
+                    );
+                  })()
+                ) : null}
               </div>
-            )}
+            </details>
           </section>
         </div>
       )}

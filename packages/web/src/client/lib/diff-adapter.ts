@@ -221,6 +221,10 @@ export function formatScopeTabTitle(params: {
   } else if (scope === 'last_turn') {
     scopeName = '本轮变更';
     baseTitle = '上一轮变更';
+  } else if (scope.startsWith('role:')) {
+    const roleCode = scope.slice('role:'.length);
+    scopeName = `角色 ${roleCode} 变更`;
+    baseTitle = `角色「${roleCode}」变更`;
   } else {
     scopeName = '全部更改';
     baseTitle = '工作区全部更改汇总';
@@ -287,25 +291,40 @@ export function disambiguateFileTabLabels(
     const segLists = group.map((tab) => ({
       id: tab.id,
       displayPath: tab.displayPath,
+      subtaskId: tab.subtaskId,
+      runId: tab.runId,
+      workspaceId: tab.workspaceId,
       segs: splitSegments(tab.displayPath),
     }));
-    const maxDepth = Math.max(...segLists.map((item) => item.segs.length));
-    let depth = 2;
-    while (depth <= maxDepth) {
-      const candidateLabels = segLists.map((item) =>
-        item.segs.slice(Math.max(0, item.segs.length - depth)).join('/'),
-      );
-      if (new Set(candidateLabels).size === segLists.length) {
-        segLists.forEach((item, idx) => {
-          result.set(item.id, candidateLabels[idx]!);
-        });
-        break;
+    const uniquePaths = new Set(segLists.map((item) => item.displayPath));
+    if (uniquePaths.size === segLists.length) {
+      const maxDepth = Math.max(...segLists.map((item) => item.segs.length));
+      let depth = 2;
+      while (depth <= maxDepth) {
+        const candidateLabels = segLists.map((item) =>
+          item.segs.slice(Math.max(0, item.segs.length - depth)).join('/'),
+        );
+        if (new Set(candidateLabels).size === segLists.length) {
+          segLists.forEach((item, idx) => {
+            result.set(item.id, candidateLabels[idx]!);
+          });
+          break;
+        }
+        depth += 1;
       }
-      depth += 1;
-    }
-    for (const item of segLists) {
-      if (!result.has(item.id)) {
-        result.set(item.id, item.displayPath);
+      for (const item of segLists) {
+        if (!result.has(item.id)) {
+          result.set(item.id, item.displayPath);
+        }
+      }
+    } else {
+      // Cross-subtask / cross-run tabs sharing the exact same relative path
+      for (const item of segLists) {
+        const scopeBits = [item.subtaskId, item.runId, item.workspaceId].filter(
+          (v): v is string => typeof v === 'string' && v.length > 0,
+        );
+        const suffix = scopeBits.length > 0 ? ` (${scopeBits.join('·')})` : '';
+        result.set(item.id, `${base}${suffix}`);
       }
     }
   }

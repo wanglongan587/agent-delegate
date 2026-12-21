@@ -21,6 +21,26 @@ function loadBundledWorkbenchCss(): string {
   );
 }
 
+function loadFullClientCssCascade(): string {
+  const ordered = [
+    loadBundledWorkbenchCss(),
+    ...[
+      'primitives.css',
+      'presence-shell.css',
+      'presence-inbox-layout.css',
+      'presence-inbox-detail.css',
+      'presence-output.css',
+      'presence-surfaces.css',
+      'fix-navigation.css',
+      'fix-thread.css',
+      'fix-composer.css',
+      'fix-evidence.css',
+      'fix-overlays.css',
+    ].map((file) => readFileSync(path.join(stylesDir, file), 'utf8')),
+  ];
+  return ordered.join('\n');
+}
+
 interface RootRule {
   readonly selectorList: readonly string[];
   readonly maxWidth: number | null;
@@ -249,6 +269,66 @@ describe('Step 1B-2 C-01 regression: responsive layout tokens under dark & light
           false,
           `${varName} must not be declared inside theme-qualified selector "${selector}" (specificity 0,2,0 breaks @media :root overrides)`,
         );
+      }
+    }
+  });
+
+  it('verifies full main.tsx CSS cascade across D3-A breakpoints (720/1023/1024/1319/1320/1440/1659/1660)', async () => {
+    const css = loadFullClientCssCascade();
+    const rules = parseRootRules(css);
+
+    for (const theme of ['dark', 'light', null] as const) {
+      for (const width of [720, 1023, 1024, 1319]) {
+        assert.equal(
+          resolveCascadeVar(rules, '--sidebar-w', theme, width),
+          '232px',
+          `Full cascade: theme=${String(theme)} width=${width}px --sidebar-w must be 232px`,
+        );
+        assert.equal(
+          resolveCascadeVar(rules, '--diffpane-w', theme, width),
+          '390px',
+          `Full cascade: theme=${String(theme)} width=${width}px --diffpane-w must be 390px`,
+        );
+      }
+      for (const width of [1320, 1440, 1659, 1660]) {
+        assert.equal(
+          resolveCascadeVar(rules, '--sidebar-w', theme, width),
+          '260px',
+          `Full cascade: theme=${String(theme)} width=${width}px --sidebar-w must be 260px`,
+        );
+        assert.equal(
+          resolveCascadeVar(rules, '--diffpane-w', theme, width),
+          '460px',
+          `Full cascade: theme=${String(theme)} width=${width}px --diffpane-w must be 460px`,
+        );
+      }
+    }
+
+    const domCases = [
+      { width: 720, expectedSidebar: '232px', expectedDiffpane: '390px' },
+      { width: 1023, expectedSidebar: '232px', expectedDiffpane: '390px' },
+      { width: 1024, expectedSidebar: '232px', expectedDiffpane: '390px' },
+      { width: 1319, expectedSidebar: '232px', expectedDiffpane: '390px' },
+      { width: 1320, expectedSidebar: '260px', expectedDiffpane: '460px' },
+      { width: 1659, expectedSidebar: '260px', expectedDiffpane: '460px' },
+      { width: 1660, expectedSidebar: '260px', expectedDiffpane: '460px' },
+    ] as const;
+
+    for (const theme of ['dark', 'light'] as const) {
+      for (const tc of domCases) {
+        const win = new Window({ url: 'http://127.0.0.1:4123/', width: tc.width, height: 800 });
+        try {
+          win.document.documentElement.setAttribute('data-theme', theme);
+          const style = win.document.createElement('style');
+          style.textContent = css;
+          win.document.head.appendChild(style);
+          const computed = win.getComputedStyle(win.document.documentElement);
+          assert.equal(computed.getPropertyValue('--sidebar-w').trim(), tc.expectedSidebar);
+          assert.equal(computed.getPropertyValue('--diffpane-w').trim(), tc.expectedDiffpane);
+          assert.equal(computed.getPropertyValue('--topbar-h').trim(), '44px');
+        } finally {
+          await win.happyDOM.close();
+        }
       }
     }
   });

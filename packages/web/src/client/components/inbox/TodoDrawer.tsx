@@ -9,11 +9,19 @@ import {
   GitMerge,
   MessageSquarePlus,
   RefreshCw,
+  RotateCcw,
   ShieldAlert,
   Users,
 } from 'lucide-react';
-import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
-import { INBOX_PROMISES } from '../../lib/inbox-kinds.js';
+import { type ReactElement, useMemo, useRef, useState } from 'react';
+import { formatFullTimestamp, formatRelativeTime } from '../../lib/format-time.js';
+import {
+  INBOX_BLOCKING_PROMISES,
+  INBOX_KIND_SPECS,
+  INBOX_LATER_PROMISES,
+  INBOX_PROMISES,
+  isInboxKind,
+} from '../../lib/inbox-kinds.js';
 import {
   derivePermissionPathCheck,
   formatTrustModeLabel,
@@ -27,6 +35,7 @@ import {
   type StalledInboxCard,
 } from '../../lib/inbox-model.js';
 import { useAppStore } from '../../stores/app-store.js';
+import { useChatStore } from '../../stores/chat-store.js';
 import { isExpiredOrStaleError, useInboxStore } from '../../stores/inbox-store.js';
 import {
   createNewRoom,
@@ -61,6 +70,15 @@ function formatClock(iso: string): string {
   return `${hh}:${mm}`;
 }
 
+function describeStaleCardId(cardId: string): string {
+  const colonIdx = cardId.indexOf(':');
+  const prefix = colonIdx > 0 ? cardId.slice(0, colonIdx) : '';
+  if (isInboxKind(prefix)) {
+    return `该${INBOX_KIND_SPECS[prefix].cardTitle}已不在当前待处理列表中`;
+  }
+  return '该待办事项已不在当前待处理列表中';
+}
+
 function formatTargetContext(
   card: InboxCard,
   workspaceNameById: ReadonlyMap<string, string>,
@@ -81,6 +99,20 @@ function formatTargetContext(
     parts.push(card.agentLabel);
   }
   return parts.join(' · ');
+}
+
+function runGuardedFromDrawer(action: () => void): void {
+  const app = useAppStore.getState();
+  const inbox = useInboxStore.getState();
+  if (app.unsavedDraftSource !== null) {
+    inbox.suspendDrawerForGuard();
+    app.requestGuardedAction(action);
+    return;
+  }
+  app.requestGuardedAction(() => {
+    inbox.closeTodoDrawer();
+    action();
+  });
 }
 
 interface CardItemProps {
@@ -108,7 +140,11 @@ function PermissionTodoCard({
   const busy = localBusy || lifecycle?.status === 'pending_submit';
   const resolved = lifecycle?.status === 'resolved';
   const expired = lifecycle?.status === 'expired';
-  const error = localError ?? (expired ? (lifecycle?.message ?? '该权限请求已过期或已在其他位置处理，不可重复操作。请刷新同步状态。') : null);
+  const error =
+    localError ??
+    (expired
+      ? (lifecycle?.message ?? '该权限请求已过期或已在其他位置处理，不可重复操作。请刷新同步状态。')
+      : null);
   const disabledActions = busy || expired || resolved;
 
   const meta = formatTargetContext(card, workspaceNameById);
@@ -120,6 +156,10 @@ function PermissionTodoCard({
   const effectiveTrustModeLabel =
     card.trustModeLabel ?? formatTrustModeLabel(linkedWorkspace?.defaultTrustMode);
   const pathCheck = derivePermissionPathCheck(card.targetPaths, card.allowPaths, repoPath);
+  const redundantImpactText =
+    card.targetPaths.length > 0 ? `目标路径：${card.targetPaths.join('、')}` : null;
+  const showImpactRow =
+    card.targetPaths.length === 0 || card.impact !== redundantImpactText;
 
   async function decide(decision: PermissionDecision): Promise<void> {
     if (inFlightRef.current || disabledActions) {
@@ -151,7 +191,9 @@ function PermissionTodoCard({
       <div className="inbox-card-head">
         <span className="mark mark--attend" aria-label="阻塞需要你" />
         <ShieldAlert size={14} strokeWidth={1.6} aria-hidden="true" />
-        <span className="inbox-card-title">权限审批 · {card.toolName}</span>
+        <span className="inbox-card-title">
+          {INBOX_KIND_SPECS.permission.cardTitle} · {card.toolName}
+        </span>
         <span className="chip chip--attend">{card.categoryLabel}</span>
         {resolved ? <span className="chip">已处理</span> : null}
         {expired ? <span className="chip">已失效</span> : null}
@@ -181,9 +223,8 @@ function PermissionTodoCard({
           </b>
         </div>
         {card.command !== null ? (
-          <div className="inbox-kv">
-            <span>执行命令</span>
-            <b className="mono">{card.command}</b>
+          <div className="cmd mono" data-testid="todo-perm-cmd">
+            $ {card.command}
           </div>
         ) : null}
         {card.targetPaths.length > 0 ? (
@@ -198,16 +239,25 @@ function PermissionTodoCard({
             <b className="mono">{card.allowPaths.join('、')}</b>
           </div>
         ) : null}
-        <div className="inbox-kv">
-          <span>影响范围</span>
-          <b>{card.impact}</b>
-        </div>
+        {showImpactRow ? (
+          <div className="inbox-kv">
+            <span>影响范围</span>
+            <b>{card.impact}</b>
+          </div>
+        ) : null}
         {pathCheck !== null ? (
-          <div className="why" role="note">
+          <div
+            className="why"
+            data-outside={pathCheck.relation === 'outside_allow_paths' ? 'true' : 'false'}
+            role="note"
+          >
             路径检查：{pathCheck.summary}
           </div>
         ) : null}
         <div className="inbox-note">
+          {card.planStatusWord !== null
+            ? `所属计划${card.planTitle ? `「${card.planTitle}」` : ''}当前状态：${card.planStatusWord}。`
+            : ''}
           授权后果：「仅允许本次」只批准当前这一项请求；「本会话允许」在本会话内可复用与本次授权范围匹配的请求，其他文件或操作仍可能需要确认，且不扩大子任务允许路径。
         </div>
         {error !== null ? (
@@ -262,7 +312,7 @@ function PermissionTodoCard({
             void decide('allow_session');
           }}
         >
-          本会话允许
+          本会话允许<small>（匹配范围不再问）</small>
         </Button>
         {card.channelId !== null ? (
           <Button
@@ -270,12 +320,15 @@ function PermissionTodoCard({
             variant="ghost"
             data-act="open-thread"
             onClick={() => {
-              focusStreamCard({
-                cardId: card.id,
-                requestId: card.requestId,
-                channelId: card.channelId!,
+              runGuardedFromDrawer(() => {
+                rememberNavigationOrigin();
+                focusStreamCard({
+                  cardId: card.id,
+                  requestId: card.requestId,
+                  channelId: card.channelId!,
+                });
+                useInboxStore.getState().openThread(card.channelId!, card.workspaceId);
               });
-              onNavigateThread(card.channelId!, card.workspaceId);
             }}
           >
             <ArrowUpRight size={13} strokeWidth={1.6} />
@@ -291,20 +344,49 @@ function PlanTodoCard({
   card,
   workspaceNameById,
   onNavigateThread,
-  onCloseDrawer,
 }: CardItemProps & { readonly card: PlanInboxCard }): ReactElement {
   const approvePlan = useInboxStore((s) => s.approvePlan);
   const cancelPlan = useInboxStore((s) => s.cancelPlan);
   const requestPlanAdjust = useInboxStore((s) => s.requestPlanAdjust);
   const refresh = useInboxStore((s) => s.refresh);
+  const channelsByWorkspace = useChatStore((s) => s.channelsByWorkspace);
+  const updateChannel = useChatStore((s) => s.updateChannel);
+  const pushNotification = useAppStore((s) => s.pushNotification);
   const inFlightRef = useRef(false);
   const [busy, setBusy] = useState(false);
+  const [autoApproveBusy, setAutoApproveBusy] = useState(false);
   const [expired, setExpired] = useState(false);
   const [dirtyConflict, setDirtyConflict] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const meta = formatTargetContext(card, workspaceNameById);
+  const linkedChannel =
+    card.channelId !== null
+      ? Object.values(channelsByWorkspace)
+          .flat()
+          .find((c) => c.id === card.channelId)
+      : undefined;
+  const autoApproveEnabled = Boolean(
+    linkedChannel?.autoApprovePlans ?? card.autoApprovePlans ?? false,
+  );
+
+  async function toggleAutoApprove(enabled: boolean): Promise<void> {
+    if (card.channelId === null || autoApproveBusy || busy || expired) {
+      return;
+    }
+    setAutoApproveBusy(true);
+    setError(null);
+    try {
+      await updateChannel(card.channelId, { autoApprovePlans: enabled });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '更新自动批准设置失败，请重试。';
+      setError(msg);
+      pushNotification('error', '更新自动批准失败', msg);
+    } finally {
+      setAutoApproveBusy(false);
+    }
+  }
 
   async function runApprove(baselineMode?: 'clean_head' | 'dirty_snapshot'): Promise<void> {
     if (card.planId === null || inFlightRef.current || busy || expired) {
@@ -361,8 +443,10 @@ function PlanTodoCard({
     <article className="inbox-card inbox-card--attend" data-card-id={card.id} data-card-kind="plan">
       <div className="inbox-card-head">
         <span className="mark mark--attend" aria-label="阻塞需要你" />
-        <span className="inbox-card-title">计划审批 · {card.title}</span>
-        <span className="chip chip--attend">待批准</span>
+        <span className="inbox-card-title">
+          {INBOX_KIND_SPECS.plan.cardTitle} · {card.title}
+        </span>
+        <span className="chip chip--attend">{INBOX_KIND_SPECS.plan.statusWord}</span>
         {meta ? <span className="meta-line muted">{meta}</span> : null}
       </div>
 
@@ -382,12 +466,29 @@ function PlanTodoCard({
             ))}
           </div>
         ) : null}
+        {card.channelId !== null ? (
+          <label className="checkbox-label">
+            <input
+              type="checkbox"
+              data-act="plan-auto-approve"
+              checked={autoApproveEnabled}
+              disabled={busy || autoApproveBusy || expired}
+              onChange={(e) => {
+                void toggleAutoApprove(e.target.checked);
+              }}
+            />
+            <span>本会话后续计划自动批准执行</span>
+          </label>
+        ) : null}
         <div className="inbox-note">
           批准后将按分工创建隔离工作树并派发子任务；取消会回收工作树，main 不会被改动。
         </div>
         {dirtyConflict ? (
           <div className="why" role="alert">
-            <div>工作区存在未提交改动，请选择工作树基线：</div>
+            <div>工作区存在未提交改动，请选择工作树基线（原工作区不会改动）：</div>
+            <div className="inbox-note">
+              纯净 HEAD 基线不带入未提交改动；快照基线会复制当前未提交改动进入集成工作树。
+            </div>
             <div className="inbox-card-foot">
               <Button
                 size="sm"
@@ -401,7 +502,6 @@ function PlanTodoCard({
               </Button>
               <Button
                 size="sm"
-                variant="primary"
                 data-act="plan-baseline-dirty"
                 disabled={busy}
                 onClick={() => {
@@ -462,8 +562,7 @@ function PlanTodoCard({
               data-act="plan-adjust"
               disabled={busy}
               onClick={() => {
-                onCloseDrawer();
-                useAppStore.getState().requestGuardedAction(() => {
+                runGuardedFromDrawer(() => {
                   rememberNavigationOrigin();
                   requestPlanAdjust(card);
                 });
@@ -477,6 +576,15 @@ function PlanTodoCard({
               <span>取消后将回收工作树，main 不受影响。</span>
               <Button
                 size="sm"
+                variant="ghost"
+                data-act="plan-cancel-abort"
+                disabled={busy}
+                onClick={() => setConfirmCancel(false)}
+              >
+                保留
+              </Button>
+              <Button
+                size="sm"
                 variant="danger"
                 data-act="plan-cancel-confirm"
                 disabled={busy}
@@ -486,20 +594,11 @@ function PlanTodoCard({
               >
                 确认取消
               </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                data-act="plan-cancel-abort"
-                disabled={busy}
-                onClick={() => setConfirmCancel(false)}
-              >
-                保留
-              </Button>
             </span>
           ) : (
             <Button
               size="sm"
-              variant="ghost"
+              variant="danger"
               data-act="plan-cancel-open"
               disabled={busy || expired || card.planId === null}
               onClick={() => setConfirmCancel(true)}
@@ -546,8 +645,10 @@ function DeliveryTodoCard({
       <div className="inbox-card-head">
         <span className="mark mark--attend" aria-label="阻塞需要你" />
         <GitMerge size={14} strokeWidth={1.6} aria-hidden="true" />
-        <span className="inbox-card-title">交付验收 · {card.title}</span>
-        <span className="chip chip--attend">待验收</span>
+        <span className="inbox-card-title">
+          {INBOX_KIND_SPECS.delivery.cardTitle} · {card.title}
+        </span>
+        <span className="chip chip--attend">{INBOX_KIND_SPECS.delivery.statusWord}</span>
         {meta ? <span className="meta-line muted">{meta}</span> : null}
       </div>
 
@@ -613,9 +714,10 @@ function DeliveryTodoCard({
           loading={busy}
           onClick={() => {
             if (inFlightRef.current || busy) return;
-            if (useAppStore.getState().unsavedDraftSource !== null) {
-              onCloseDrawer();
-              useAppStore.getState().requestGuardedAction(() => {
+            const app = useAppStore.getState();
+            if (app.unsavedDraftSource !== null) {
+              useInboxStore.getState().suspendDrawerForGuard();
+              app.requestGuardedAction(() => {
                 rememberNavigationOrigin();
                 void openReview(card).catch((err) => {
                   useAppStore.getState().pushNotification(
@@ -707,8 +809,10 @@ function ConflictTodoCard({
       <div className="inbox-card-head">
         <span className="mark mark--attend" aria-label="阻塞需要你" />
         <AlertTriangle size={14} strokeWidth={1.6} aria-hidden="true" />
-        <span className="inbox-card-title">合入冲突 · {card.title}</span>
-        <span className="chip chip--attend">有冲突</span>
+        <span className="inbox-card-title">
+          {INBOX_KIND_SPECS.conflict.cardTitle} · {card.title}
+        </span>
+        <span className="chip chip--attend">{INBOX_KIND_SPECS.conflict.statusWord}</span>
         {meta ? <span className="meta-line muted">{meta}</span> : null}
       </div>
 
@@ -767,9 +871,10 @@ function ConflictTodoCard({
           disabled={busy || card.planId === null || card.workspaceId === null}
           onClick={() => {
             if (inFlightRef.current || busy) return;
-            if (useAppStore.getState().unsavedDraftSource !== null) {
-              onCloseDrawer();
-              useAppStore.getState().requestGuardedAction(() => {
+            const app = useAppStore.getState();
+            if (app.unsavedDraftSource !== null) {
+              useInboxStore.getState().suspendDrawerForGuard();
+              app.requestGuardedAction(() => {
                 rememberNavigationOrigin();
                 void openReview(card).catch((err) => {
                   useAppStore.getState().pushNotification(
@@ -854,13 +959,14 @@ function StalledTodoCard({
       className="inbox-card inbox-card--later"
       data-card-id={card.id}
       data-card-kind="stalled"
+      data-run-id={card.runId}
     >
       <div className="inbox-card-head">
         <Clock size={14} strokeWidth={1.6} aria-hidden="true" />
         <span className="inbox-card-title">
-          无进展 · 已 {card.idleMinutes} 分钟没有输出
+          {INBOX_KIND_SPECS.stalled.cardTitle} · 已 {card.idleMinutes} 分钟没有输出
         </span>
-        <span className="chip">稍后查看</span>
+        <span className="chip">{INBOX_KIND_SPECS.stalled.statusWord}</span>
         {meta ? <span className="meta-line muted">{meta}</span> : null}
       </div>
 
@@ -869,17 +975,13 @@ function StalledTodoCard({
           <span>最后输出</span>
           <b className="mono">{formatClock(card.lastOutputAt)}</b>
         </div>
-        <div className="inbox-kv">
-          <span>运行标识</span>
-          <b className="mono">{card.runId}</b>
-        </div>
         {card.channelId === null ? (
           <div className="inbox-note" data-testid="stalled-no-channel-note">
             该运行没有关联可操作会话，无法直接插话或停止；可刷新状态或查看关联子任务。
           </div>
         ) : (
           <div className="inbox-note">
-            非阻塞提醒：可向当前回合插话补充指令、确认停止或稍后查看。
+            非阻塞提醒：可向当前回合插话补充指令、确认停止，或暂缓 30 分钟（运行结束或恢复输出会自动解除）。
           </div>
         )}
       </div>
@@ -929,7 +1031,7 @@ function StalledTodoCard({
           data-act="stalled-dismiss"
           onClick={() => dismiss(card.id)}
         >
-          稍后
+          暂缓 30 分钟
         </Button>
       </div>
     </article>
@@ -953,14 +1055,16 @@ function EscapeTodoCard({
     >
       <div className="inbox-card-head">
         <AlertTriangle size={14} strokeWidth={1.6} aria-hidden="true" />
-        <span className="inbox-card-title">越界已放行 · {card.subtaskTitle}</span>
-        <span className="chip">事后事实</span>
+        <span className="inbox-card-title">
+          {INBOX_KIND_SPECS.escape.cardTitle} · {card.subtaskTitle}
+        </span>
+        <span className="chip">{INBOX_KIND_SPECS.escape.statusWord}</span>
         {meta ? <span className="meta-line muted">{meta}</span> : null}
       </div>
 
       <div className="inbox-card-body">
         <div>
-          该引擎不支持在越界写入前挂起等待批准，以下路径改动<strong>已经发生</strong>。该子任务已判失败，改动未合入主分支。
+          事后事实：{card.adapterLabel ?? '该引擎'}不支持在越界写入前挂起等待批准，以下路径改动<strong>已经发生</strong>。该子任务已判失败，改动未合入主分支。
         </div>
         <div className="inbox-kv">
           <span>所属计划</span>
@@ -1029,11 +1133,15 @@ export function TodoDrawer(): ReactElement | null {
   const model = useInboxStore((s) => s.model);
   const loading = useInboxStore((s) => s.loading);
   const error = useInboxStore((s) => s.error);
+  const activeRunsCoverage = useInboxStore((s) => s.activeRunsCoverage);
+  const hasStaleData = useInboxStore((s) => s.hasStaleData);
+  const lastRefreshedAt = useInboxStore((s) => s.lastRefreshedAt);
+  const activeSnoozedCardIds = useInboxStore((s) => s.activeSnoozedCardIds);
   const brief = useInboxStore((s) => s.brief);
   const closeTodoDrawer = useInboxStore((s) => s.closeTodoDrawer);
   const openTodoDrawer = useInboxStore((s) => s.openTodoDrawer);
   const refresh = useInboxStore((s) => s.refresh);
-  const tick = useInboxStore((s) => s.tick);
+  const restoreSnoozed = useInboxStore((s) => s.restoreSnoozed);
   const dismissBrief = useInboxStore((s) => s.dismissBrief);
   const steer = useInboxStore((s) => s.steer);
   const stop = useInboxStore((s) => s.stop);
@@ -1041,22 +1149,18 @@ export function TodoDrawer(): ReactElement | null {
   const openSubtask = useInboxStore((s) => s.openSubtask);
 
   const workspaces = useAppStore((s) => s.workspaces);
+  const clockNowMs = useAppStore((s) => s.clockNowMs);
   const canCreate = workspaces.length > 0;
+
+  const clockDate = useMemo(() => {
+    const wall = Date.now();
+    return new Date(Math.abs(clockNowMs - wall) > 5000 ? clockNowMs : wall);
+  }, [clockNowMs]);
 
   const workspaceNameById = useMemo(
     () => new Map(workspaces.map((ws) => [ws.id, ws.name])),
     [workspaces],
   );
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    const timer = setInterval(() => {
-      tick();
-    }, 30_000);
-    return () => clearInterval(timer);
-  }, [open, tick]);
 
   const focusedCard = useMemo(
     () =>
@@ -1067,16 +1171,14 @@ export function TodoDrawer(): ReactElement | null {
   );
 
   function handleNavigateThread(channelId: string, workspaceId: string | null): void {
-    closeTodoDrawer();
-    useAppStore.getState().requestGuardedAction(() => {
+    runGuardedFromDrawer(() => {
       rememberNavigationOrigin();
       openThread(channelId, workspaceId);
     });
   }
 
   function handleNavigateSubtask(subtaskId: string, planId?: string | null): void {
-    closeTodoDrawer();
-    useAppStore.getState().requestGuardedAction(() => {
+    runGuardedFromDrawer(() => {
       openSubtask(subtaskId, planId);
     });
   }
@@ -1103,7 +1205,7 @@ export function TodoDrawer(): ReactElement | null {
                 size="sm"
                 variant="ghost"
                 data-act="running-open-thread"
-                onClick={() => handleNavigateThread(row.channelId!, null)}
+                onClick={() => handleNavigateThread(row.channelId!, row.workspaceId ?? null)}
               >
                 前往会话
               </Button>
@@ -1138,13 +1240,20 @@ export function TodoDrawer(): ReactElement | null {
           ? `后台运行 ${model.running.length} 项 · 稍后查看 ${model.later.length} 项`
           : '只有需要你的事会打断你';
 
+  const showCoverageNotice =
+    activeRunsCoverage !== null &&
+    !activeRunsCoverage.complete &&
+    activeRunsCoverage.reason !== null;
+  const showLaterSection = model.later.length > 0 || activeSnoozedCardIds.length > 0;
+  const showRunningSection = model.running.length > 0 || showCoverageNotice;
+
   return (
     <Drawer
       open={open}
       onClose={closeTodoDrawer}
       title={title}
       subtitle={subtitle}
-      width={680}
+      width={560}
     >
       <div id="todo-drawer-content" className="todo-drawer">
         <div className="todo-drawer-toolbar">
@@ -1180,8 +1289,9 @@ export function TodoDrawer(): ReactElement | null {
               data-act="todo-new-thread"
               disabled={!canCreate}
               onClick={() => {
-                closeTodoDrawer();
-                createNewThread();
+                runGuardedFromDrawer(() => {
+                  createNewThread();
+                });
               }}
             >
               <MessageSquarePlus size={13} strokeWidth={1.6} />
@@ -1193,8 +1303,9 @@ export function TodoDrawer(): ReactElement | null {
               data-act="todo-new-room"
               disabled={!canCreate}
               onClick={() => {
-                closeTodoDrawer();
-                createNewRoom();
+                runGuardedFromDrawer(() => {
+                  createNewRoom();
+                });
               }}
             >
               <Users size={13} strokeWidth={1.6} />
@@ -1203,9 +1314,17 @@ export function TodoDrawer(): ReactElement | null {
           </div>
         </div>
 
-        {error !== null ? (
+        {error !== null || hasStaleData ? (
           <div className="inbox-error" role="alert" data-testid="todo-error-bar">
-            <span>加载待办失败：{error}</span>
+            <span>
+              {error ?? '部分数据源上次刷新未完成，当前展示的是上次已知状态。'}
+              {lastRefreshedAt !== null ? (
+                <span className="muted" title={formatFullTimestamp(lastRefreshedAt)}>
+                  {' '}
+                  · 上次同步 {formatRelativeTime(lastRefreshedAt, clockDate)}
+                </span>
+              ) : null}
+            </span>
             <Button
               size="sm"
               data-act="todo-retry"
@@ -1255,10 +1374,15 @@ export function TodoDrawer(): ReactElement | null {
               </div>
             </section>
           ) : (
-            <section className="inbox-empty" role="status" data-testid="todo-stale-state">
+            <section
+              className="inbox-empty"
+              role="status"
+              data-testid="todo-stale-state"
+              data-focused-card-id={focusedCardId}
+            >
               <h2>该事项已失效或已处理</h2>
               <p className="muted">
-                目标编号 <span className="mono">{focusedCardId}</span> 不在当前待处理列表中，可能已经过期、完成或被其他操作关闭。不会借用当前会话代为处理。
+                {describeStaleCardId(focusedCardId)}，可能已经过期、完成或被其他操作关闭。不会借用当前会话代为处理。
               </p>
               <div className="inbox-card-foot">
                 <Button
@@ -1304,56 +1428,93 @@ export function TodoDrawer(): ReactElement | null {
                     </div>
                   ))}
                 </div>
-              ) : (
+              ) : model.later.length === 0 ? (
                 <div className="inbox-empty" data-testid="todo-empty-blocking">
                   <h2>当前没有阻塞你的事项</h2>
-                  <p className="muted">只在以下六类情况出现时才会通知你：</p>
+                  <p className="muted">
+                    只在以下 {INBOX_BLOCKING_PROMISES.length} 类需要你裁决时才会打断你：
+                  </p>
                   <ul className="inbox-promises">
-                    {INBOX_PROMISES.map((p) => (
+                    {INBOX_BLOCKING_PROMISES.map((p) => (
+                      <li key={p.kind} data-promise-kind={p.kind}>
+                        {p.text}
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="muted">
+                    以下 {INBOX_LATER_PROMISES.length} 类不打断你，仅在「稍后查看」提示（共 {INBOX_PROMISES.length} 类）：
+                  </p>
+                  <ul className="inbox-promises">
+                    {INBOX_LATER_PROMISES.map((p) => (
                       <li key={p.kind} data-promise-kind={p.kind}>
                         {p.text}
                       </li>
                     ))}
                   </ul>
                 </div>
-              )}
-            </section>
-
-            <section className="inbox-section" aria-label="后台运行" data-section="running">
-              <div className="inbox-section-head">
-                <h2>后台运行</h2>
-                <span className="muted mono">{model.running.length}</span>
-              </div>
-              {model.running.length > 0 ? (
-                <div className="run-strip">{model.running.map(renderRunningRow)}</div>
               ) : (
-                <div className="inbox-running-empty">当前没有正在后台运行的回合。</div>
-              )}
-            </section>
-
-            <section className="inbox-section" aria-label="稍后查看" data-section="later">
-              <div className="inbox-section-head">
-                <h2>稍后查看</h2>
-                <span className="muted mono">{model.later.length}</span>
-              </div>
-              {model.later.length > 0 ? (
-                <div className="inbox-list">
-                  {model.later.map((card) => (
-                    <div key={card.id}>
-                      {renderTodoCard({
-                        card,
-                        workspaceNameById,
-                        onNavigateThread: handleNavigateThread,
-                        onNavigateSubtask: handleNavigateSubtask,
-                        onCloseDrawer: closeTodoDrawer,
-                      })}
-                    </div>
-                  ))}
+                <div className="inbox-running-empty" data-testid="todo-empty-blocking">
+                  当前没有需要立即裁决的阻塞事项，其余提醒见下方「稍后查看」。
                 </div>
-              ) : (
-                <div className="inbox-running-empty">当前没有非阻塞提醒事项。</div>
               )}
             </section>
+
+            {showLaterSection ? (
+              <section className="inbox-section" aria-label="稍后查看" data-section="later">
+                <div className="inbox-section-head">
+                  <h2>稍后查看</h2>
+                  <span className="muted mono">{model.later.length}</span>
+                  {activeSnoozedCardIds.length > 0 ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      data-act="restore-snoozed"
+                      onClick={() => restoreSnoozed()}
+                    >
+                      <RotateCcw size={13} strokeWidth={1.6} />
+                      <span>已暂缓 {activeSnoozedCardIds.length} 项 · 恢复</span>
+                    </Button>
+                  ) : null}
+                </div>
+                {model.later.length > 0 ? (
+                  <div className="inbox-list">
+                    {model.later.map((card) => (
+                      <div key={card.id}>
+                        {renderTodoCard({
+                          card,
+                          workspaceNameById,
+                          onNavigateThread: handleNavigateThread,
+                          onNavigateSubtask: handleNavigateSubtask,
+                          onCloseDrawer: closeTodoDrawer,
+                        })}
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </section>
+            ) : null}
+
+            {showRunningSection ? (
+              <section className="inbox-section" aria-label="后台运行" data-section="running">
+                <div className="inbox-section-head">
+                  <h2>后台运行</h2>
+                  <span className="muted mono">{model.running.length}</span>
+                </div>
+                {showCoverageNotice ? (
+                  <div
+                    className="inbox-coverage-note"
+                    role="status"
+                    data-testid="todo-runs-coverage-notice"
+                  >
+                    <AlertTriangle size={14} strokeWidth={1.6} aria-hidden="true" />
+                    <span>{activeRunsCoverage.reason}</span>
+                  </div>
+                ) : null}
+                {model.running.length > 0 ? (
+                  <div className="run-strip">{model.running.map(renderRunningRow)}</div>
+                ) : null}
+              </section>
+            ) : null}
           </>
         )}
       </div>

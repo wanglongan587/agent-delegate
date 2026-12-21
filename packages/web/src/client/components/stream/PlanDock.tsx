@@ -9,9 +9,10 @@ import {
   ListChecks,
 } from 'lucide-react';
 import { type ReactElement, type RefObject, useEffect, useMemo, useState } from 'react';
-import { countVerifyFailures } from '../../lib/merge-gate.js';
+import { countVerifyFailures, getLatestSubtaskRun } from '../../lib/merge-gate.js';
 import { planStatusWord } from '../../lib/status-dict.js';
 import { PresenceMark } from '../ui/PresenceMark.js';
+import { formatThinkingDuration } from './TurnThinkingHeader.js';
 
 export interface PlanDockProps {
   readonly plan: ExecutionPlan;
@@ -139,6 +140,9 @@ export function PlanDock({
         {verifyFailedCount > 0 ? (
           <span className="v6-plan-dock-fail mono">· {verifyFailedCount} 失败</span>
         ) : null}
+        {subtasks.length > 0 && plan.status !== 'running' ? (
+          <span className="v6-plan-dock-stat">· {planStatusWord(plan.status)}</span>
+        ) : null}
 
         {hasDeliverySection && onJumpToDelivery !== undefined ? (
           <button
@@ -194,9 +198,19 @@ export function PlanDock({
               <div className="v6-plan-dock-steps" role="list">
                 {subtasks.map((st) => {
                   const agent = st.assigneeRosterId ? rosterMap.get(st.assigneeRosterId) : undefined;
+                  const latestRun = getLatestSubtaskRun(runs, st.id);
+                  const runDurationMs =
+                    latestRun?.finishedAt && latestRun.startedAt
+                      ? Math.max(0, Date.parse(latestRun.finishedAt) - Date.parse(latestRun.startedAt))
+                      : null;
                   const isFailed = st.status === 'failed' || st.status === 'merge_conflict';
                   const isRunning = st.status === 'running';
                   const isDone = st.status === 'merged';
+                  const allowText = st.allowPaths.length > 0 ? st.allowPaths.join(' · ') : '未限定路径';
+                  const metaText =
+                    runDurationMs !== null && Number.isFinite(runDurationMs)
+                      ? `${allowText} · ${formatThinkingDuration(runDurationMs, false)}`
+                      : allowText;
                   return (
                     <button
                       key={st.id}
@@ -223,7 +237,7 @@ export function PlanDock({
                       </span>
                       <span className="v6-plan-dock-step-title truncate">{st.title}</span>
                       <span className="v6-plan-dock-step-meta mono muted truncate">
-                        {st.allowPaths.length > 0 ? st.allowPaths.join(' · ') : '未限定路径'}
+                        {metaText}
                       </span>
                     </button>
                   );

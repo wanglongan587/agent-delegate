@@ -26,6 +26,7 @@ export function ChannelAttachmentImage({
   const [lightboxOpen, setLightboxOpen] = useState(false);
 
   useEffect(() => {
+    setLightboxOpen(false);
     const cached = getCachedBlobObjectUrl(cacheKey);
     if (cached !== undefined) {
       setSrcUrl(cached);
@@ -33,6 +34,7 @@ export function ChannelAttachmentImage({
       return;
     }
     let cancelled = false;
+    setSrcUrl(null);
     setErrorMsg(null);
     void getSharedApiClient()
       .getChannelAttachmentBlob(channelId, attachment.id)
@@ -78,6 +80,10 @@ export function ChannelAttachmentImage({
           src={srcUrl}
           alt={attachment.name}
           loading="lazy"
+          onError={() => {
+            setLightboxOpen(false);
+            setErrorMsg('图片无法显示');
+          }}
         />
       </button>
 
@@ -97,6 +103,10 @@ export function ChannelAttachmentImage({
             className="attachment-lightbox-img"
             src={srcUrl}
             alt={attachment.name}
+            onError={() => {
+              setLightboxOpen(false);
+              setErrorMsg('图片无法显示');
+            }}
           />
         </div>
       </Modal>

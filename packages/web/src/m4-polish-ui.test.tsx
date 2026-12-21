@@ -8,6 +8,7 @@ import type { Channel, RosterAgent, Workspace } from '@agent-delegate/shared';
 import { WorkspaceCommandPalette as CommandPalette } from './client/components/command/WorkspaceCommandPalette.js';
 import { SystemLogDock } from './client/components/stream/SystemLogDock.js';
 import { SettingsView } from './client/components/views/SettingsView.js';
+import { formatModShortcut, isMacPlatform } from './client/lib/platform.js';
 import { useAppStore } from './client/stores/app-store.js';
 import { useChatStore } from './client/stores/chat-store.js';
 import { usePaletteStore } from './client/stores/palette-store.js';
@@ -255,6 +256,7 @@ describe('M4 命令面板 · 组件', () => {
       assert.ok(review);
       assert.equal(review.getAttribute('aria-disabled'), 'true');
       assert.match(review.getAttribute('title') ?? '', /还没有计划/);
+      assert.match(review.querySelector('.palette-item__reason')?.textContent ?? '', /还没有计划/);
     } finally {
       await dom.cleanup();
     }
@@ -375,7 +377,15 @@ describe('M4 设置 · 通用', () => {
       assert.equal(useAppStore.getState().themePreference, 'dark');
 
       const shortcuts = [...dom.container.querySelectorAll('[data-shortcut]')].map((el) => el.textContent ?? '');
-      for (const key of ['⌘K', '⌘\\', '⌘⇧\\', '⌘B', '⌘N', 'Esc']) {
+      const expectedShortcuts = [
+        formatModShortcut('K'),
+        formatModShortcut('\\'),
+        isMacPlatform() ? '⌘⇧\\' : 'Ctrl+Shift+\\',
+        formatModShortcut('B'),
+        formatModShortcut('N'),
+        'Esc',
+      ];
+      for (const key of expectedShortcuts) {
         assert.ok(shortcuts.some((t) => t.includes(key)), `快捷键清单缺少 ${key}`);
       }
       assert.equal(dom.container.querySelector('[data-version]')?.textContent, '0.1.0');
@@ -404,11 +414,22 @@ describe('M4 系统日志停靠面板', () => {
       assert.match(dom.container.querySelector('#btn-system-log-copy')?.textContent ?? '', /复制全部/);
 
       const search = dom.container.querySelector('.system-log-search') as HTMLInputElement;
+      await dom.setInputValue(search, '计划回执');
+      assert.match(dom.container.querySelector('#system-log-count')?.textContent ?? '', /显示 1 \/ 共 2 条/);
       await dom.setInputValue(search, '回执 B');
       assert.match(dom.container.querySelector('#system-log-count')?.textContent ?? '', /显示 1 \/ 共 2 条/);
       assert.match(dom.container.querySelector('#btn-system-log-copy')?.textContent ?? '', /复制当前 1 条/);
+      assert.equal(
+        (dom.container.querySelector('#btn-system-log-copy') as HTMLButtonElement).disabled,
+        false,
+      );
 
       await dom.setInputValue(search, 'zzz-没有');
+      assert.equal(
+        (dom.container.querySelector('#btn-system-log-copy') as HTMLButtonElement).disabled,
+        true,
+        '0 条匹配结果时必须禁用复制按钮',
+      );
       const empty = dom.container.querySelector('.system-log-empty');
       assert.ok(empty);
       assert.match(empty.textContent ?? '', /会出现/);

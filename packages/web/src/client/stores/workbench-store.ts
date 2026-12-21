@@ -33,6 +33,8 @@ export interface FileWorkbenchTab {
   readonly lineStart?: number;
   readonly lineEnd?: number;
   readonly column?: number;
+  readonly workspaceId?: string;
+  readonly channelId?: string;
   readonly subtaskId?: string;
   readonly runId?: string;
   readonly notice?: string | null;
@@ -156,9 +158,29 @@ export function defaultContentModeForPath(filePath: string, isDeleted?: boolean)
   return 'source';
 }
 
-export function makeFileTabId(normalizedPath: string): string {
+export interface FileTabIdentityScope {
+  readonly workspaceId?: string;
+  readonly channelId?: string;
+  readonly subtaskId?: string;
+  readonly runId?: string;
+}
+
+export function makeFileTabId(
+  normalizedPath: string,
+  scope?: FileTabIdentityScope,
+): string {
   const key = toPosixSlashes(normalizedPath.trim()).replace(/^\.\//, '');
-  return `file:${key}`;
+  if (
+    scope === undefined ||
+    (!scope.workspaceId && !scope.channelId && !scope.subtaskId && !scope.runId)
+  ) {
+    return `file:${key}`;
+  }
+  const wsPart = scope.workspaceId ?? '';
+  const chPart = scope.channelId ?? '';
+  const subPart = scope.subtaskId ?? '';
+  const runPart = scope.runId ?? '';
+  return `file:${wsPart}:${chPart}:${subPart}:${runPart}:${key}`;
 }
 
 function toInitialWorkbenchSnapshot(): WorkbenchStoreSnapshot {
@@ -200,7 +222,12 @@ export function createWorkbenchStore() {
       const column = req.column ?? parsed.column;
       const hasLineAnchor = lineStart !== undefined;
       const isExternal = isAbsoluteFilePath(cleanPath);
-      const tabId = makeFileTabId(cleanPath);
+      const tabId = makeFileTabId(cleanPath, {
+        ...(req.workspaceId !== undefined ? { workspaceId: req.workspaceId } : {}),
+        channelId: req.channelId,
+        ...(req.subtaskId !== undefined ? { subtaskId: req.subtaskId } : {}),
+        ...(req.runId !== undefined ? { runId: req.runId } : {}),
+      });
       const shouldPin = req.pin ?? req.source !== 'tree';
 
       set((state) => {
@@ -230,6 +257,7 @@ export function createWorkbenchStore() {
           }
 
           const nextPinned = existing.pinned || shouldPin;
+          const nextWorkspaceId = req.workspaceId ?? existing.workspaceId;
           const nextSubtaskId = req.subtaskId ?? existing.subtaskId;
           const nextRunId = req.runId ?? existing.runId;
           const updatedTab: FileWorkbenchTab = {
@@ -239,6 +267,8 @@ export function createWorkbenchStore() {
             lineStart: nextLineStart,
             lineEnd: nextLineEnd,
             column: nextColumn,
+            channelId: req.channelId,
+            ...(nextWorkspaceId !== undefined ? { workspaceId: nextWorkspaceId } : {}),
             ...(nextSubtaskId !== undefined ? { subtaskId: nextSubtaskId } : {}),
             ...(nextRunId !== undefined ? { runId: nextRunId } : {}),
             notice: null,
@@ -281,9 +311,11 @@ export function createWorkbenchStore() {
           pinned: shouldPin,
           mode: initialMode,
           isExternal,
+          channelId: req.channelId,
           ...(lineStart !== undefined ? { lineStart } : {}),
           ...(lineEnd !== undefined ? { lineEnd } : {}),
           ...(column !== undefined ? { column } : {}),
+          ...(req.workspaceId !== undefined ? { workspaceId: req.workspaceId } : {}),
           ...(req.subtaskId !== undefined ? { subtaskId: req.subtaskId } : {}),
           ...(req.runId !== undefined ? { runId: req.runId } : {}),
           notice: null,
@@ -683,6 +715,8 @@ export function createWorkbenchStore() {
           try {
             const res = await api.getWorkspaceFileContent(workspaceId, {
               channelId,
+              ...(tab.subtaskId !== undefined ? { subtaskId: tab.subtaskId } : {}),
+              ...(tab.runId !== undefined ? { runId: tab.runId } : {}),
               path: tab.path,
             });
             if (res.kind === 'file' && res.exists) {

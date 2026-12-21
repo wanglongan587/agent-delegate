@@ -60,11 +60,46 @@ export function isElementFocusable(el: HTMLElement | null): el is HTMLElement {
   if (el === null || !el.isConnected) {
     return false;
   }
-  if (el.hasAttribute('disabled') || el.getAttribute('aria-hidden') === 'true') {
+  const ownerDoc = el.ownerDocument;
+  if (ownerDoc !== null && (el === ownerDoc.body || el === ownerDoc.documentElement)) {
     return false;
   }
-  if (typeof el.closest === 'function' && el.closest('[aria-hidden="true"], [inert]') !== null) {
+  if (
+    el.hasAttribute('disabled') ||
+    (el as HTMLButtonElement).disabled === true ||
+    el.getAttribute('aria-hidden') === 'true' ||
+    el.hasAttribute('hidden')
+  ) {
     return false;
+  }
+  if (el.tagName === 'INPUT' && (el as HTMLInputElement).type === 'hidden') {
+    return false;
+  }
+  if (
+    typeof el.closest === 'function' &&
+    el.closest('[hidden], [aria-hidden="true"], [inert]') !== null
+  ) {
+    return false;
+  }
+  const win = el.ownerDocument?.defaultView ?? globalThis.window;
+  const getStyle = typeof win?.getComputedStyle === 'function' ? win.getComputedStyle.bind(win) : null;
+  if (getStyle !== null) {
+    const ownStyle = getStyle(el);
+    if (ownStyle.visibility === 'hidden' || ownStyle.visibility === 'collapse') {
+      return false;
+    }
+  } else if (el.style?.visibility === 'hidden' || el.style?.visibility === 'collapse') {
+    return false;
+  }
+  let cur: HTMLElement | null = el;
+  while (cur !== null) {
+    if (cur.hasAttribute('hidden') || cur.style?.display === 'none') {
+      return false;
+    }
+    if (getStyle !== null && getStyle(cur).display === 'none') {
+      return false;
+    }
+    cur = cur.parentElement;
   }
   return typeof el.focus === 'function';
 }
@@ -73,6 +108,82 @@ export function getFocusableElements(container: HTMLElement): HTMLElement[] {
   return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
     (el) => isElementFocusable(el),
   );
+}
+
+function isFormControl(el: HTMLElement): boolean {
+  const tag = el.tagName.toUpperCase();
+  return (
+    tag === 'INPUT' ||
+    tag === 'TEXTAREA' ||
+    tag === 'SELECT' ||
+    el.isContentEditable === true
+  );
+}
+
+function isDangerAction(el: HTMLElement): boolean {
+  return (
+    el.classList.contains('ui-btn--danger') ||
+    el.classList.contains('btn--danger') ||
+    el.classList.contains('btn-danger')
+  );
+}
+
+function isPrimarySafeAction(el: HTMLElement): boolean {
+  return (
+    !isDangerAction(el) &&
+    (el.classList.contains('ui-btn--primary') ||
+      el.classList.contains('btn--primary') ||
+      el.classList.contains('btn-primary') ||
+      el.classList.contains('btn--verify'))
+  );
+}
+
+export function pickInitialFocusTarget(container: HTMLElement): HTMLElement {
+  const focusables = getFocusableElements(container);
+  if (focusables.length === 0) {
+    return container;
+  }
+
+  const explicitAutoFocus = focusables.find(
+    (el) => el.hasAttribute('data-autofocus') || el.hasAttribute('autofocus'),
+  );
+  if (explicitAutoFocus !== undefined) {
+    return explicitAutoFocus;
+  }
+
+  const nonCloseFocusables = focusables.filter((el) => !el.hasAttribute('data-dialog-close'));
+
+  const formControl = nonCloseFocusables.find((el) => isFormControl(el));
+  if (formControl !== undefined) {
+    return formControl;
+  }
+
+  const bodyEl = container.querySelector('.modal-body');
+  if (bodyEl !== null) {
+    const bodyControl = nonCloseFocusables.find((el) => bodyEl.contains(el));
+    if (bodyControl !== undefined) {
+      return bodyControl;
+    }
+  }
+
+  const footerEl = container.querySelector('.modal-footer');
+  if (footerEl !== null) {
+    const footerPrimarySafe = nonCloseFocusables.find(
+      (el) => footerEl.contains(el) && isPrimarySafeAction(el),
+    );
+    if (footerPrimarySafe !== undefined) {
+      return footerPrimarySafe;
+    }
+    const footerSafe = nonCloseFocusables.find(
+      (el) => footerEl.contains(el) && !isDangerAction(el),
+    );
+    if (footerSafe !== undefined) {
+      return footerSafe;
+    }
+  }
+
+  const firstSafeNonClose = nonCloseFocusables.find((el) => !isDangerAction(el));
+  return firstSafeNonClose ?? nonCloseFocusables[0] ?? focusables[0] ?? container;
 }
 
 function getStackForDocument(doc: Document): OverlayLayerRecord[] {
@@ -191,6 +302,24 @@ export function registerOverlayLayer(
   };
 }
 
+export function hasRegisteredOverlayLayer(doc: Document): boolean {
+  return pruneDisconnectedLayers(doc).length > 0;
+}
+
+const FALLBACK_DOCUMENT_FOCUS_SELECTOR = [
+  '#center-pane textarea',
+  '#center-header #btn-toggle-sidebar',
+  '#stage-header #btn-toggle-sidebar',
+  '.desk-head #btn-toggle-sidebar',
+  '#btn-sidebar-search',
+  'main button:not([disabled])',
+  'main a[href]',
+  'main input:not([disabled]):not([type="hidden"])',
+  'main textarea:not([disabled])',
+  'button:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(', ');
+
 export function restoreFocusAfterOverlayClose(
   doc: Document,
   closingRootEl: HTMLElement | null,
@@ -218,8 +347,24 @@ export function restoreFocusAfterOverlayClose(
   const nextRoot = nextTop?.getRootElement() ?? null;
   if (nextRoot !== null) {
     const focusables = getFocusableElements(nextRoot);
-    const fallbackTarget = focusables[0] ?? (isElementFocusable(nextRoot) ? nextRoot : null);
+    const nonClose = focusables.find((el) => !el.hasAttribute('data-dialog-close'));
+    const fallbackTarget = nonClose ?? focusables[0] ?? (isElementFocusable(nextRoot) ? nextRoot : null);
     fallbackTarget?.focus();
+    return;
+  }
+
+  // No remaining overlay layer and original trigger is gone/unfocusable: avoid stranding focus on BODY
+  if (typeof doc.querySelectorAll === 'function') {
+    const candidates = doc.querySelectorAll<HTMLElement>(FALLBACK_DOCUMENT_FOCUS_SELECTOR);
+    for (const candidate of candidates) {
+      if (
+        (closingRootEl === null || !closingRootEl.contains(candidate)) &&
+        isElementFocusable(candidate)
+      ) {
+        candidate.focus();
+        return;
+      }
+    }
   }
 }
 
@@ -245,6 +390,10 @@ function resolveDialogBaseZIndex(dialogEl: HTMLElement | null): number {
   return 50;
 }
 
+export interface DialogAccessibilityHandle {
+  readonly isTopmost: () => boolean;
+}
+
 /**
  * Provides Escape-to-close, focus trapping (Tab / Shift+Tab cycling), initial focus placement,
  * open-order overlay stacking, and focus restoration when a Modal or Drawer closes.
@@ -253,9 +402,10 @@ export function useDialogAccessibility(
   open: boolean,
   containerRef: RefObject<HTMLElement | null>,
   onClose: () => void,
-): void {
+): DialogAccessibilityHandle {
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const layerRef = useRef<OverlayLayerHandle | null>(null);
 
   useEffect(() => {
     if (!open || typeof globalThis.document === 'undefined') {
@@ -264,7 +414,11 @@ export function useDialogAccessibility(
 
     const container = containerRef.current;
     const doc = container?.ownerDocument ?? globalThis.document;
-    const previouslyFocused = isHtmlElementLike(doc.activeElement) ? doc.activeElement : null;
+    const rawActive = doc.activeElement;
+    const previouslyFocused =
+      isHtmlElementLike(rawActive) && rawActive !== doc.body && rawActive !== doc.documentElement
+        ? rawActive
+        : null;
 
     const layer = registerOverlayLayer(doc, {
       kind: 'dialog',
@@ -272,17 +426,17 @@ export function useDialogAccessibility(
       getStackElement: () => resolveDialogStackElement(containerRef.current),
       baseZIndex: resolveDialogBaseZIndex(container),
     });
+    layerRef.current = layer;
 
     if (container !== null) {
-      const focusables = getFocusableElements(container);
-      const initialTarget = focusables[0] ?? container;
+      const initialTarget = pickInitialFocusTarget(container);
       if (typeof initialTarget.focus === 'function') {
         initialTarget.focus();
       }
     }
 
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.isComposing || event.keyCode === 229) {
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) {
         return;
       }
       if (!layer.isTopmost()) {
@@ -332,7 +486,12 @@ export function useDialogAccessibility(
     return () => {
       doc.removeEventListener('keydown', onKeyDown);
       layer.dispose();
+      layerRef.current = null;
       restoreFocusAfterOverlayClose(doc, container, previouslyFocused);
     };
   }, [open, containerRef]);
+
+  return {
+    isTopmost: () => layerRef.current?.isTopmost() ?? false,
+  };
 }

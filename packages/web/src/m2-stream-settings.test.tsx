@@ -1078,7 +1078,7 @@ describe('M2 Stream & Settings Components', () => {
       );
       assert.ok(approveBtn);
       await dom.click(approveBtn);
-      assert.match(dom.container.textContent ?? '', /DIRTY_WORKING_TREE/);
+      assert.match(dom.container.textContent ?? '', /工作区存在未提交改动/);
 
       const cleanHeadBtn = Array.from(dom.container.querySelectorAll('button')).find((b) =>
         b.textContent?.includes('使用纯净 HEAD 基线'),

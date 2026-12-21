@@ -2,13 +2,18 @@
 // 只测「真实状态 → 用户看到的字」这条推导链；断言查推导结果，不查数据源形状。
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { Message, RosterAgent } from '@agent-delegate/shared';
+import type { DriversModelsResponse, Message, RosterAgent } from '@agent-delegate/shared';
 import {
   deriveNextSpeaker,
+  derivePickedAgentFromDraft,
   deriveUnansweredMentions,
   deriveUnresolvedLines,
+  formatRoomMentionToken,
+  pickDefaultRoomMembers,
+  replaceOrRemoveAutoMentionToken,
   ROUTING_REASON_WORDS,
   routingReasonWord,
+  toRoomMembers,
 } from './client/lib/room-model.js';
 import {
   engineConsequenceChips,
@@ -239,5 +244,153 @@ describe('M3 C6-A · 引擎两条后果 chip（按事实）', () => {
     assert.ok(lines.some((l) => l.includes('工作区之外')));
     const joined = lines.join(' ');
     assert.ok(!/tool_use|app-server|SSE/.test(joined));
+  });
+});
+
+describe('Wave B6 · 圆桌可用性过滤、混排空格、草稿点名同步与默认成员排序', () => {
+  it('M14-017: 引擎不可用的成员（available=false）不进入 deriveNextSpeaker 与未回应候选', () => {
+    const members = [
+      { id: 'ag_mp', displayName: 'Main Planner', enabled: true, available: false, unavailableLabel: '额度耗尽' },
+      { id: 'ag_ar', displayName: 'Architect', enabled: true, available: true },
+      { id: 'ag_sr', displayName: 'Security Reviewer', enabled: true, available: true },
+    ];
+    const messages = [
+      makeMessage(1, { senderType: 'user', content: '@Main Planner 先看下', mentionedAgentIds: ['ag_mp'] }),
+      makeMessage(2, { senderType: 'agent', senderAgentId: 'ag_ar', content: '我先补充' }),
+    ];
+    assert.deepEqual(deriveUnansweredMentions(members, messages), []);
+    const next = deriveNextSpeaker({ members, messages, pickedAgentId: 'ag_mp' });
+    assert.ok(next !== null);
+    assert.equal(next!.agentId, 'ag_sr');
+    assert.equal(next!.reasonCode, 'rotation');
+  });
+
+  it('M14-039: 中英文混排文案补齐空格（如「轮到 Main Planner 补充」）', () => {
+    const next = deriveNextSpeaker({
+      members: MEMBERS,
+      messages: [makeMessage(1, { senderType: 'agent', senderAgentId: 'ag_ar', content: '我先说' })],
+    });
+    assert.ok(next !== null);
+    assert.equal(next!.agentName, 'Main Planner');
+    assert.equal(next!.reasonText, '房间里没有未回应的点名，轮到 Main Planner 补充');
+
+    const lines = deriveUnresolvedLines(
+      deriveUnansweredMentions(MEMBERS, [
+        makeMessage(1, { senderType: 'agent', senderAgentId: 'ag_sr', content: '@Architect 怎么看' }),
+      ]),
+    );
+    assert.equal(lines[0], 'Security Reviewer 点名了 Architect，Architect 此后还没有发言');
+  });
+
+  it('M14-009 / M14-010 / M14-031: 草稿点名与带空格名字双向同步，且仅替换/移除自动插入的 token', () => {
+    assert.equal(formatRoomMentionToken('Main Planner'), '@"Main Planner"');
+    assert.equal(formatRoomMentionToken('Architect'), '@Architect');
+
+    const members = MEMBERS.map((m) => ({ id: m.id, displayName: m.displayName, enabled: m.enabled }));
+    assert.equal(derivePickedAgentFromDraft('@"Main Planner" 看下接口', members), 'ag_mp');
+    assert.equal(derivePickedAgentFromDraft('@Main Planner 看下接口', members), 'ag_mp');
+    assert.equal(derivePickedAgentFromDraft('普通提问', members), null);
+
+    const switched = replaceOrRemoveAutoMentionToken(
+      '前面背景 @"Main Planner" 后面补充',
+      '@"Main Planner"',
+      '@Architect',
+    );
+    assert.equal(switched.replaced, true);
+    assert.equal(switched.nextDraft, '前面背景 @Architect 后面补充');
+
+    const cancelled = replaceOrRemoveAutoMentionToken(
+      '前面背景 @Architect 后面补充',
+      '@Architect',
+      null,
+    );
+    assert.equal(cancelled.replaced, true);
+    assert.equal(cancelled.nextDraft, '前面背景 后面补充');
+
+    const userEdited = replaceOrRemoveAutoMentionToken(
+      '用户已手动改写的句子',
+      '@Architect',
+      null,
+    );
+    assert.equal(userEdited.replaced, false);
+    assert.equal(userEdited.nextDraft, '用户已手动改写的句子');
+  });
+
+  it('M14-014: pickDefaultRoomMembers 过滤不可用引擎并稳定将 Main Planner / canDelegate 置顶', () => {
+    const drivers: DriversModelsResponse = {
+      probedAt: '2026-12-19T00:00:00.000Z',
+      cached: true,
+      engines: [
+        {
+          adapterId: 'codex',
+          displayName: 'Codex',
+          executable: true,
+          installed: true,
+          executablePath: '/usr/bin/codex',
+          version: '0.42.0',
+          authStatus: 'authenticated',
+          credentialSource: '~/.codex/auth.json',
+          models: ['gpt-5.4'],
+          defaultModel: 'gpt-5.4',
+          modelVariants: {},
+          supportedEfforts: ['medium'],
+          defaultEffort: 'medium',
+          supportsManualModel: true,
+          configSources: [],
+          quota: null,
+          probedAt: '2026-12-19T00:00:00.000Z',
+          error: null,
+        },
+        {
+          adapterId: 'claude-code',
+          displayName: 'Claude Code',
+          executable: true,
+          installed: true,
+          executablePath: '/usr/bin/claude',
+          version: '2.1.0',
+          authStatus: 'unauthenticated',
+          credentialSource: null,
+          models: ['sonnet'],
+          defaultModel: 'sonnet',
+          modelVariants: {},
+          supportedEfforts: ['medium'],
+          defaultEffort: 'medium',
+          supportsManualModel: true,
+          configSources: [],
+          quota: null,
+          probedAt: '2026-12-19T00:00:00.000Z',
+          error: null,
+        },
+      ],
+      readonlyIntegrations: [],
+    };
+    const agents: RosterAgent[] = [
+      { ...makeMember('ag_ar', 'Architect'), adapterId: 'codex', canDelegate: false },
+      { ...makeMember('ag_unavail', 'Claude Reviewer'), adapterId: 'claude-code', canDelegate: false },
+      { ...makeMember('ag_mp', 'Main Planner'), adapterId: 'codex', canDelegate: true, isBuiltinPreset: true },
+      { ...makeMember('ag_qa', 'QA Specialist'), adapterId: 'codex', canDelegate: false },
+    ];
+
+    const picked = pickDefaultRoomMembers(agents, drivers, 3);
+    assert.deepEqual(
+      picked.members.map((a) => a.id),
+      ['ag_mp', 'ag_ar', 'ag_qa'],
+    );
+    assert.deepEqual(
+      picked.unavailableEnabled.map((a) => a.id),
+      ['ag_unavail'],
+    );
+
+    const mapped = toRoomMembers(
+      [
+        { channelId: 'ch_1', rosterAgentId: 'ag_unavail', roleInRoom: null, addedAt: '2026-12-19T00:00:00.000Z' },
+        { channelId: 'ch_1', rosterAgentId: 'ag_mp', roleInRoom: null, addedAt: '2026-12-19T00:00:00.000Z' },
+      ],
+      agents,
+      drivers,
+    );
+    assert.equal(mapped[0]!.available, false);
+    assert.equal(mapped[0]!.unavailableLabel, '未登录');
+    assert.equal(mapped[1]!.available, true);
   });
 });

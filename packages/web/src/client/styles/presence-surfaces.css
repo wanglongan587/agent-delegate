@@ -8,16 +8,17 @@
 .btn.btn--verify {
   background-color: var(--sig-verify-solid);
   border-color: var(--sig-verify-solid);
-  color: #ffffff;
+  color: var(--sig-verify-solid-fg);
 }
 
 .btn.btn--verify:hover:not(:disabled) {
-  background-color: color-mix(in oklab, var(--sig-verify-solid) 88%, black);
-  border-color: color-mix(in oklab, var(--sig-verify-solid) 88%, black);
-  color: #ffffff;
+  background-color: var(--sig-verify-solid-hover);
+  border-color: var(--sig-verify-solid-hover);
+  color: var(--sig-verify-solid-fg);
 }
 
 .btn.btn--verify:disabled {
+  opacity: 1;
   background-color: var(--bg-subtle);
   border-color: var(--border-hairline);
   color: var(--text-muted);
@@ -180,6 +181,12 @@
   border: 1px solid var(--border-subtle-emphasis);
   border-radius: var(--r-sm);
   background: var(--bg-canvas);
+}
+
+.v6-ev-filter-box:focus-within {
+  border-color: var(--border-focus);
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
 }
 
 .v6-ev-filter-box .wb-diff-filter-input {
@@ -918,13 +925,13 @@
   }
 }
 
-/* 证据台宽度：原型 460px，≤1180px 降到 400px（覆盖 workbench.css ≤1319 的 390px） */
+/* 证据台宽度（D3-A）：≥1320px 用 460px，1024–1319px 用 390px */
 :root {
   --diffpane-w: 460px;
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 1319px) {
   :root {
-    --diffpane-w: 400px;
+    --diffpane-w: 390px;
   }
 }

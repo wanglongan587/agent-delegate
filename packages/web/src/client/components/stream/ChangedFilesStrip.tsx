@@ -34,7 +34,27 @@ export function ChangedFilesStrip({
   focusedPath = null,
   onSelectFile,
 }: ChangedFilesStripProps): ReactElement | null {
-  if (files.length === 0) {
+  const dedupedFiles: ChangedFileItem[] = [];
+  const indexByNormalizedPath = new Map<string, number>();
+  for (const file of files) {
+    const key = normalizePath(file.path);
+    const existingIndex = indexByNormalizedPath.get(key);
+    if (existingIndex === undefined) {
+      indexByNormalizedPath.set(key, dedupedFiles.length);
+      dedupedFiles.push(file);
+    } else {
+      const prev = dedupedFiles[existingIndex]!;
+      dedupedFiles[existingIndex] = {
+        ...prev,
+        ...file,
+        added: Number.isFinite(file.added) ? file.added : prev.added,
+        removed: Number.isFinite(file.removed) ? file.removed : prev.removed,
+        status: file.status !== 'unknown' ? file.status : prev.status,
+      };
+    }
+  }
+
+  if (dedupedFiles.length === 0) {
     return null;
   }
 
@@ -42,15 +62,15 @@ export function ChangedFilesStrip({
 
   return (
     <section className="v6-inline-filecards" aria-label="已变更文件列表">
-      {files.map((file) => {
-        const isFocused =
-          normalizedFocused !== null && normalizedFocused === normalizePath(file.path);
+      {dedupedFiles.map((file) => {
+        const normPath = normalizePath(file.path);
+        const isFocused = normalizedFocused !== null && normalizedFocused === normPath;
         const isReverted = file.fileDecision === 'reverted';
         const added = Number.isFinite(file.added) ? file.added : 0;
         const removed = Number.isFinite(file.removed) ? file.removed : 0;
         return (
           <button
-            key={file.path}
+            key={normPath}
             type="button"
             className={`changed-file-row v6-filecard${isFocused ? ' is-focused' : ''}`}
             style={isReverted ? { opacity: 0.55 } : undefined}

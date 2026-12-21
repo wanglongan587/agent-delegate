@@ -1,0 +1,167 @@
+/* ==========================================================================
+   Wave B5 · Evidence Panel & Full-Width Review Refinements
+   Loaded after presence-surfaces.css in main.tsx
+   ========================================================================== */
+
+/* M11-012: Align hunk actions next to @@ header and layer dark hunk bar via --bg-sunken */
+.diff-hunk-bar {
+  justify-content: flex-start;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.review-file .diff-hunk-bar {
+  background: var(--bg-sunken);
+}
+
+.diff-hunk-bar .diff-hunk-toggle {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* M11-022 / M11-025: Scrollable sticky left outline for long file lists */
+.v6-ev-outline {
+  max-height: calc(100dvh - 180px);
+  overflow-y: auto;
+}
+
+/* M11-034: Scope label & clean compact selectors */
+.wb-scope-label {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.wb-scope-select,
+.wb-subtask-select,
+.wb-snapshot-select {
+  border-radius: var(--r-xs);
+  border: 1px solid var(--border-subtle-emphasis);
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+}
+
+/* M11-011 / M11-028 / M13-017: Read-only banners & revert undo toast */
+.wb-inline-banner--between {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.wb-scope-readonly-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--border-hairline);
+  background: var(--bg-subtle);
+  font-size: var(--fs-code);
+}
+
+.wb-revert-toast {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border-subtle-emphasis);
+  background: var(--bg-surface);
+  font-size: var(--fs-code);
+  flex-shrink: 0;
+}
+
+.wb-revert-toast__text {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-primary);
+}
+
+/* M13-012 / M13-013 / M13-018: Plan DAG card wrapper & non-nested action row */
+.v6-dag-node-card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--r-sm);
+  background: var(--bg-canvas);
+  transition: border-color 120ms var(--ease-studio);
+}
+
+.v6-dag-node-card:hover {
+  border-color: var(--border-subtle-emphasis);
+}
+
+.v6-dag-node-card > .v6-dag-node {
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+}
+
+.v6-dag-node-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 0 10px 8px;
+}
+
+/* M13-010: SingleFileViewerPane toolbar wraps cleanly at 340-460px */
+.wb-file-toolbar {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+.wb-breadcrumb {
+  min-width: 120px;
+}
+
+.wb-file-controls {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+/* M13-006 / M13-027: Filter-empty action row, explorer overlay backdrop & active toggle state */
+.fe-empty-row--filter {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.wb-explorer-toggle-btn:hover {
+  background: var(--bg-intent-hover);
+  color: var(--text-primary);
+}
+
+.wb-explorer-toggle-btn.is-active {
+  background: var(--bg-intent-active);
+  border-color: var(--border-subtle-emphasis);
+  color: var(--text-primary);
+}
+
+.fe-overlay-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 24;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: var(--scrim-backdrop);
+  cursor: pointer;
+}
+
+/* M03-003: Compact RightWorkbench chrome <=1023px when StageHeader sits above it */
+@media (max-width: 1023px) {
+  .v6-ev-head {
+    padding: 4px 8px 0;
+  }
+
+  .v6-ev-tab {
+    height: 32px;
+    padding: 0 8px;
+  }
+
+  .wb-topbar--files {
+    height: 38px;
+    min-height: 38px;
+  }
+}

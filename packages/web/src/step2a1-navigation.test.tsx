@@ -636,8 +636,13 @@ describe('Step 2A-1 · 工作台导航、待办搜索接入与叠放 Esc 返回'
       assert.ok(headerAttend, '收起侧栏后标题栏必须承接阻塞待办入口');
       assert.match(headerAttend.textContent ?? '', /待处理.*2/);
 
-      // Click header attend pill -> opens CommandPalette with 待你处理 pinned at top
+      // Click header attend pill -> opens TodoDrawer (D1-A); Esc closes it; Mod+K opens CommandPalette with 待你处理 pinned at top
       await dom.click(headerAttend);
+      assert.equal(useInboxStore.getState().drawerOpen, true);
+      await dom.key(dom.window.document, 'Escape');
+      assert.equal(useInboxStore.getState().drawerOpen, false);
+
+      await dom.key(dom.window, 'k', { ctrlKey: true });
       assert.equal(usePaletteStore.getState().open, true);
       const headings = [...dom.container.querySelectorAll('.palette-group')].map((g) => g.textContent?.trim());
       assert.match(headings[0] ?? '', /^待你处理 2/);
@@ -773,9 +778,9 @@ describe('Step 2A-1 · 工作台导航、待办搜索接入与叠放 Esc 返回'
 
       // Mod+1..4, Mod+B, Mod+Shift+\, Mod+N
       await dom.key(dom.window, '1', { ctrlKey: true });
-      assert.equal(useInboxStore.getState().drawerOpen, true);
+      assert.equal(useAppStore.getState().activeView, 'inbox');
       await dom.key(dom.window.document, 'Escape');
-      assert.equal(useInboxStore.getState().drawerOpen, false);
+      assert.equal(useAppStore.getState().activeView, 'workspaces');
       await dom.key(dom.window, '4', { ctrlKey: true });
       assert.equal(useAppStore.getState().activeView, 'assets');
       // Esc closes assets view!

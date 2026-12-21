@@ -16,6 +16,9 @@ export const MAX_HIGHLIGHT_TOTAL_LINES = 5_000;
 export type LanguageFamily =
   | 'typescript'
   | 'javascript'
+  | 'java'
+  | 'c'
+  | 'cpp'
   | 'xml'
   | 'css'
   | 'json'
@@ -48,13 +51,18 @@ export function detectLanguageFromPathOrHint(hintOrPath: string): LanguageFamily
     case 'mts':
     case 'cts':
     case 'typescript':
+      return 'typescript';
     case 'java':
+      return 'java';
     case 'c':
+      return 'c';
     case 'cpp':
     case 'cc':
+    case 'cxx':
     case 'h':
     case 'hpp':
-      return 'typescript';
+    case 'hh':
+      return 'cpp';
     case 'js':
     case 'jsx':
     case 'mjs':
@@ -130,6 +138,25 @@ export const KEYWORDS_BY_LANG: Readonly<Record<LanguageFamily, ReadonlySet<strin
     'function', 'async', 'await', 'return', 'if', 'else', 'switch', 'case', 'break', 'continue',
     'for', 'of', 'in', 'while', 'do', 'try', 'catch', 'finally', 'throw', 'new', 'typeof',
     'true', 'false', 'null', 'undefined', 'void', 'super', 'this',
+  ]),
+  java: new Set([
+    'package', 'import', 'public', 'private', 'protected', 'class', 'interface', 'enum', 'extends',
+    'implements', 'static', 'final', 'void', 'return', 'if', 'else', 'switch', 'case', 'default',
+    'break', 'continue', 'for', 'while', 'do', 'try', 'catch', 'finally', 'throw', 'throws', 'new',
+    'this', 'super', 'true', 'false', 'null', 'int', 'long', 'double', 'float', 'boolean', 'char',
+  ]),
+  c: new Set([
+    'include', 'define', 'struct', 'union', 'enum', 'typedef', 'static', 'extern', 'const', 'volatile',
+    'void', 'int', 'long', 'short', 'char', 'float', 'double', 'unsigned', 'signed', 'sizeof',
+    'return', 'if', 'else', 'switch', 'case', 'default', 'break', 'continue', 'for', 'while', 'do',
+    'goto', 'NULL',
+  ]),
+  cpp: new Set([
+    'include', 'define', 'namespace', 'using', 'class', 'struct', 'union', 'enum', 'template', 'typename',
+    'public', 'private', 'protected', 'virtual', 'override', 'final', 'static', 'const', 'constexpr',
+    'auto', 'void', 'int', 'long', 'bool', 'char', 'float', 'double', 'return', 'if', 'else', 'switch',
+    'case', 'default', 'break', 'continue', 'for', 'while', 'do', 'try', 'catch', 'throw', 'new',
+    'delete', 'nullptr', 'true', 'false', 'this',
   ]),
   xml: new Set([]),
   css: new Set([
@@ -283,6 +310,46 @@ function collectHastTokens(
   }
 }
 
+function pushBlockToken(lineArr: SyntaxToken[], kind: SyntaxTokenKind, text: string): void {
+  if (text.length === 0) return;
+  const last = lineArr[lineArr.length - 1];
+  if (last && last.kind === kind) {
+    lineArr[lineArr.length - 1] = { kind, text: last.text + text };
+  } else {
+    lineArr.push({ kind, text });
+  }
+}
+
+function collectHastBlockTokens(
+  nodes: readonly HastNode[] | undefined,
+  inheritedKind: SyntaxTokenKind,
+  linesOut: SyntaxToken[][],
+): void {
+  if (!nodes) {
+    return;
+  }
+  for (const node of nodes) {
+    if (node.type === 'text' && typeof node.value === 'string') {
+      const parts = node.value.split('\n');
+      for (let i = 0; i < parts.length; i += 1) {
+        const part = parts[i]!;
+        if (part.length > 0) {
+          pushBlockToken(linesOut[linesOut.length - 1]!, inheritedKind, part);
+        }
+        if (i < parts.length - 1) {
+          linesOut.push([]);
+        }
+      }
+    } else if (node.type === 'element') {
+      const el = node as HastElementNode;
+      const mapped = mapHljsClassToKind(el.properties?.className);
+      collectHastBlockTokens(el.children, mapped ?? inheritedKind, linesOut);
+    } else if ('children' in node && Array.isArray(node.children)) {
+      collectHastBlockTokens(node.children, inheritedKind, linesOut);
+    }
+  }
+}
+
 function tokenizeLineInternal(line: string, lang: LanguageFamily): SyntaxToken[] {
   if (line.length === 0 || lang === 'plain' || line.length > MAX_HIGHLIGHT_LINE_LENGTH) {
     return [{ kind: 'plain', text: line }];
@@ -303,13 +370,56 @@ export function tokenizeCodeLine(line: string, langOrPath: string): readonly Syn
   return tokenizeLineInternal(line, lang);
 }
 
-export function renderHighlightedLine(
-  line: string,
+/**
+ * Multi-line block tokenizer preserving lexical state (block comments, template literals, etc.)
+ * across lines while guaranteeing 1:1 correspondence with each input line.
+ */
+export function tokenizeCodeBlock(
+  lines: readonly string[],
   langOrPath: string,
+  options?: { readonly totalLines?: number },
+): readonly (readonly SyntaxToken[])[] {
+  if (lines.length === 0) {
+    return [];
+  }
+  const lang = detectLanguageFromPathOrHint(langOrPath);
+  const effectiveTotal = options?.totalLines ?? lines.length;
+  if (lang === 'plain' || effectiveTotal > MAX_HIGHLIGHT_TOTAL_LINES) {
+    return lines.map((line) => [{ kind: 'plain', text: line }]);
+  }
+
+  const sanitizedLines = lines.map((line) =>
+    line.length > MAX_HIGHLIGHT_LINE_LENGTH ? ' ' : line,
+  );
+  try {
+    const root = lowlight.highlight(lang, sanitizedLines.join('\n'));
+    const linesOut: SyntaxToken[][] = [[]];
+    collectHastBlockTokens(root.children as readonly HastNode[], 'plain', linesOut);
+    return lines.map((origLine, idx) => {
+      if (origLine.length > MAX_HIGHLIGHT_LINE_LENGTH || origLine.length === 0) {
+        return [{ kind: 'plain', text: origLine }];
+      }
+      const rowTokens = linesOut[idx];
+      if (!rowTokens || rowTokens.length === 0) {
+        return [{ kind: 'plain', text: origLine }];
+      }
+      const joined = rowTokens.map((t) => t.text).join('');
+      if (joined !== origLine) {
+        return [{ kind: 'plain', text: origLine }];
+      }
+      return rowTokens;
+    });
+  } catch {
+    return lines.map((line) => [{ kind: 'plain', text: line }]);
+  }
+}
+
+export function renderTokensForLine(
+  tokens: readonly SyntaxToken[] | undefined,
+  line: string,
   keyPrefix: string,
 ): ReactNode {
-  const tokens = tokenizeCodeLine(line, langOrPath);
-  if (tokens.length === 1 && tokens[0]?.kind === 'plain') {
+  if (!tokens || (tokens.length === 1 && tokens[0]?.kind === 'plain')) {
     return line;
   }
   return tokens.map((tok, idx) =>
@@ -317,4 +427,13 @@ export function renderHighlightedLine(
       ? tok.text
       : createElement('span', { key: `${keyPrefix}-${idx}`, className: `tok-${tok.kind}` }, tok.text),
   );
+}
+
+export function renderHighlightedLine(
+  line: string,
+  langOrPath: string,
+  keyPrefix: string,
+): ReactNode {
+  const tokens = tokenizeCodeLine(line, langOrPath);
+  return renderTokensForLine(tokens, line, keyPrefix);
 }

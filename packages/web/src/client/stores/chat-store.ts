@@ -138,6 +138,7 @@ export interface ChatStoreActions {
   loadWorkspaceChannels(workspaceId: string): Promise<readonly Channel[]>;
   selectChannel(channelId: string | null): Promise<void>;
   createChannel(workspaceId: string, body: CreateChannelRequestInput): Promise<Channel>;
+  upsertChannelRecord(channel: Channel): void;
   updateChannel(channelId: string, patch: UpdateChannelRequest): Promise<Channel>;
   updateGroupRoom(channelId: string, patch: UpdateGroupRoomRequest): Promise<Channel>;
   deleteChannel(channelId: string): Promise<void>;
@@ -164,6 +165,8 @@ export interface ChatStoreActions {
   setChannelDraft(channelId: string, draft: string): void;
   clearChannelDraft(channelId: string): void;
   clearChannelDraftIfVersion(channelId: string, expectedVersion: number): boolean;
+  setRoomMentionDraft(channelId: string, mentionPrefix: string): void;
+  consumeRoomMentionDraft(channelId: string): string | null;
   beginChannelSubmission(
     channelId: string,
     kind: ChannelSubmissionKind,
@@ -191,6 +194,7 @@ export interface ChatStoreActions {
 export interface ChatStoreExtendedSnapshot extends ChatStoreSnapshot {
   readonly draftByChannelId: Readonly<Record<string, string>>;
   readonly draftVersionByChannelId: Readonly<Record<string, number>>;
+  readonly roomMentionDraftByChannelId: Readonly<Record<string, string>>;
   readonly pendingSubmissionByChannelId: Readonly<Record<string, PendingChannelSubmission>>;
   readonly pendingQueueRequestsByChannelId: Readonly<Record<string, number>>;
   readonly queueUnknownAfterReconnectByChannelId: Readonly<Record<string, boolean>>;
@@ -413,6 +417,7 @@ function toInitialChatSnapshot(): ChatStoreExtendedSnapshot {
     messagesByChannel: {},
     draftByChannelId: {},
     draftVersionByChannelId: {},
+    roomMentionDraftByChannelId: {},
     pendingSubmissionByChannelId: {},
     pendingQueueRequestsByChannelId: {},
     queueUnknownAfterReconnectByChannelId: {},
@@ -516,6 +521,18 @@ export function createChatStore(deps: ChatStoreDeps) {
         selectedChannelId: res.channel.id,
       }));
       return res.channel;
+    },
+
+    upsertChannelRecord(channel) {
+      set((state) => ({
+        channelsByWorkspace: {
+          ...state.channelsByWorkspace,
+          [channel.workspaceId]: upsertChannel(
+            state.channelsByWorkspace[channel.workspaceId] ?? [],
+            channel,
+          ),
+        },
+      }));
     },
 
     async updateChannel(channelId, patch) {
@@ -845,6 +862,26 @@ export function createChatStore(deps: ChatStoreDeps) {
         useAppStore.getState().setComposerDraft('');
       }
       return true;
+    },
+
+    setRoomMentionDraft(channelId, mentionPrefix) {
+      set((state) => ({
+        roomMentionDraftByChannelId: {
+          ...state.roomMentionDraftByChannelId,
+          [channelId]: mentionPrefix,
+        },
+      }));
+    },
+
+    consumeRoomMentionDraft(channelId) {
+      const current = get().roomMentionDraftByChannelId[channelId] ?? null;
+      if (current !== null) {
+        set((state) => {
+          const { [channelId]: _removed, ...rest } = state.roomMentionDraftByChannelId;
+          return { roomMentionDraftByChannelId: rest };
+        });
+      }
+      return current;
     },
 
     beginChannelSubmission(channelId, kind) {

@@ -2,9 +2,9 @@
 // 只做三件事：① 跨工作区拉真实状态；② 用纯函数 inbox-model 推导卡 / 排序 / 在场；③ 提供就地完成的真实动作。
 // 不缓存假数据、不引入可调阈值开关；「无进展」只用权威 run 详情里的真实事件时间推导。
 import type {
-  AdapterId,
   Channel,
   DiffFileEntry,
+  EventEnvelope,
   ExecutionPlan,
   PermissionDecision,
   PermissionRequestRecord,
@@ -16,10 +16,10 @@ import type {
 import { parsePlanDiffToScopedDiff } from '@agent-delegate/shared';
 import { create } from 'zustand';
 import { ApiClient, ApiClientError } from '../lib/api-client.js';
-import type { ApprovePlanOutcome } from './types.js';
 import {
   deriveBrief,
   deriveInbox,
+  isStalled,
   isTerminalRunStatus,
   type ActiveRunFact,
   type BriefFact,
@@ -30,17 +30,23 @@ import {
   type PlanInboxCard,
 } from '../lib/inbox-model.js';
 import { getSharedApiClient, registerDomainEventListener, useAppStore } from './app-store.js';
+import { resolveChannelPlan } from '../lib/plan-selector.js';
 import { useChatStore } from './chat-store.js';
 import { usePlanStore } from './plan-store.js';
 import { useReviewStore } from './review-store.js';
+import type { ApprovePlanOutcome } from './types.js';
 
-const EVENTS_TAIL_WINDOW = 5000;
+const EVENTS_PAGE_SIZE = 5000;
+const MAX_EVENT_PAGES = 4;
 const MAX_RUN_PROBES = 12;
 const REFRESH_DEBOUNCE_MS = 1200;
+const TICK_INTERVAL_MS = 30_000;
+const SNOOZE_DURATION_MS = 30 * 60_000;
 const EMPTY_DIFF_RETRY_ATTEMPTS = 5;
 const EMPTY_DIFF_RETRY_MS = 400;
 const LAST_ACTIVE_KEY = 'ad:last-active-at';
 const DISMISSED_KEY = 'ad:inbox-dismissed';
+const SNOOZED_KEY = 'ad:inbox-snoozed';
 const AWAY_MINUTES_FOR_LANDING = 30;
 
 /** 高频流式事件不触发整表刷新（进行时一句话由 tool_call_started/finished 与 30s tick 推进）。 */
@@ -52,6 +58,30 @@ const NON_REFRESH_EVENT_TYPES: ReadonlySet<string> = new Set([
   'subtask_run.output',
 ]);
 
+const ACTIVE_RUN_SIGNAL_EVENT_TYPES: ReadonlySet<string> = new Set([
+  'agent.turn_started',
+  'agent.text_delta',
+  'agent.thinking_delta',
+  'agent.tool_call_started',
+  'agent.tool_call_updated',
+  'agent.tool_call_finished',
+  'agent.usage_updated',
+  'subtask_run.output',
+  'permission.requested',
+  'permission.resolved',
+  'driver_run.started',
+]);
+
+const TERMINAL_RUN_EVENT_TYPES: ReadonlySet<string> = new Set([
+  'agent.turn_completed',
+  'agent.turn_failed',
+  'driver_run.completed',
+  'driver_run.failed',
+  'driver_run.aborted',
+  'driver_run.stopped',
+  'driver_run.timed_out',
+]);
+
 const DETAIL_WORTHY_STATUSES: ReadonlySet<string> = new Set([
   'awaiting_approval',
   'running',
@@ -59,6 +89,35 @@ const DETAIL_WORTHY_STATUSES: ReadonlySet<string> = new Set([
   'ready_to_merge',
   'failed',
 ]);
+
+export type InboxSourceKey =
+  | 'channels'
+  | 'plans'
+  | 'permissions'
+  | 'planDetails'
+  | 'review'
+  | 'diff'
+  | 'activeRuns';
+
+export interface InboxSourceStatus {
+  readonly loading: boolean;
+  readonly error: string | null;
+  readonly lastSuccessAt: string | null;
+  readonly stale: boolean;
+}
+
+export interface ActiveRunsCoverage {
+  readonly complete: boolean;
+  readonly truncatedByWindow: boolean;
+  readonly truncatedByProbeCap: boolean;
+  readonly probeLimit: number;
+  readonly candidateCount: number;
+  readonly probedCount: number;
+  readonly daemonActiveRunCount: number | null;
+  readonly failedProbeCount: number;
+  readonly scannedEvents: number;
+  readonly reason: string | null;
+}
 
 interface RawInputs {
   readonly now: string;
@@ -82,6 +141,24 @@ const EMPTY_MODEL: InboxModel = {
   presenceByChannelId: {},
   attentionCount: 0,
 };
+
+function createInitialSourceStatuses(): Record<InboxSourceKey, InboxSourceStatus> {
+  const empty: InboxSourceStatus = {
+    loading: false,
+    error: null,
+    lastSuccessAt: null,
+    stale: false,
+  };
+  return {
+    channels: { ...empty },
+    plans: { ...empty },
+    permissions: { ...empty },
+    planDetails: { ...empty },
+    review: { ...empty },
+    diff: { ...empty },
+    activeRuns: { ...empty },
+  };
+}
 
 function readStorage(key: string): string | null {
   try {
@@ -112,6 +189,28 @@ function readDismissed(): string[] {
   }
 }
 
+function readSnoozed(): Record<string, number> {
+  const raw = readStorage(SNOOZED_KEY);
+  if (raw === null) {
+    return {};
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      return {};
+    }
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === 'number' && Number.isFinite(v)) {
+        out[k] = v;
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
 function truncateOneLine(value: string): string {
   const oneLine = value.replace(/\s+/g, ' ').trim();
   return oneLine.length > 80 ? `${oneLine.slice(0, 79)}…` : oneLine;
@@ -138,26 +237,36 @@ function extractToolTarget(input: unknown): string | null {
 
 interface RunCandidate {
   started: boolean;
+  hasNonTerminalActivity: boolean;
   terminal: boolean;
   channelId: string | null;
   planId: string | null;
   subtaskId: string | null;
 }
 
-async function loadActiveRunFacts(api: ApiClient): Promise<ActiveRunFact[]> {
-  const status = await api.getRuntimeStatus();
-  const afterSeq = Math.max(0, status.latestSeqId - EVENTS_TAIL_WINDOW);
-  const page = await api.getEvents({ after_seq: afterSeq, limit: EVENTS_TAIL_WINDOW });
+interface LoadActiveRunsResult {
+  readonly facts: ActiveRunFact[];
+  readonly coverage: ActiveRunsCoverage;
+  readonly probeError: unknown;
+}
 
+function collectRunCandidates(events: readonly EventEnvelope[]): Map<string, RunCandidate> {
   const candidates = new Map<string, RunCandidate>();
-  for (const ev of page.events) {
+  for (const ev of events) {
     const runId = ev.run_id;
     if (runId === null || runId.length === 0) {
       continue;
     }
     let entry = candidates.get(runId);
     if (entry === undefined) {
-      entry = { started: false, terminal: false, channelId: ev.channel_id, planId: null, subtaskId: null };
+      entry = {
+        started: false,
+        hasNonTerminalActivity: false,
+        terminal: false,
+        channelId: ev.channel_id,
+        planId: null,
+        subtaskId: null,
+      };
       candidates.set(runId, entry);
     }
     if (ev.channel_id !== null) {
@@ -166,7 +275,10 @@ async function loadActiveRunFacts(api: ApiClient): Promise<ActiveRunFact[]> {
     if (ev.event_type === 'agent.turn_started') {
       entry.started = true;
     }
-    if (ev.event_type === 'agent.turn_completed' || ev.event_type === 'agent.turn_failed') {
+    if (ACTIVE_RUN_SIGNAL_EVENT_TYPES.has(ev.event_type)) {
+      entry.hasNonTerminalActivity = true;
+    }
+    if (TERMINAL_RUN_EVENT_TYPES.has(ev.event_type)) {
       entry.terminal = true;
     }
     if (ev.event_type === 'subtask_run.output' && typeof ev.payload === 'object' && ev.payload !== null) {
@@ -179,10 +291,112 @@ async function loadActiveRunFacts(api: ApiClient): Promise<ActiveRunFact[]> {
       }
     }
   }
+  return candidates;
+}
 
-  const pending = [...candidates.entries()]
-    .filter(([, entry]) => entry.started && !entry.terminal)
-    .slice(-MAX_RUN_PROBES);
+async function loadActiveRunFacts(
+  api: ApiClient,
+  previousRuns: readonly ActiveRunFact[],
+): Promise<LoadActiveRunsResult> {
+  const status = await api.getRuntimeStatus();
+  const latestSeqId =
+    typeof status.latestSeqId === 'number' && Number.isFinite(status.latestSeqId)
+      ? status.latestSeqId
+      : 0;
+  const daemonActiveRunCount =
+    typeof status.activeRuns === 'number' && Number.isFinite(status.activeRuns)
+      ? status.activeRuns
+      : null;
+
+  const eventsBySeq = new Map<number, EventEnvelope>();
+  const orderedFallbackEvents: EventEnvelope[] = [];
+  let pagesFetched = 0;
+  let windowEndSeq = latestSeqId;
+  let earliestScannedAfterSeq = Math.max(0, latestSeqId - EVENTS_PAGE_SIZE);
+  let sawFullPageOrGap = false;
+
+  while (pagesFetched < MAX_EVENT_PAGES) {
+    const windowAfterSeq = Math.max(0, windowEndSeq - EVENTS_PAGE_SIZE);
+    earliestScannedAfterSeq = Math.min(earliestScannedAfterSeq, windowAfterSeq);
+    let cursor = windowAfterSeq;
+    let innerPages = 0;
+    let pageCountThisWindow = 0;
+
+    while (pagesFetched < MAX_EVENT_PAGES && innerPages < MAX_EVENT_PAGES) {
+      const page = await api.getEvents({ after_seq: cursor, limit: EVENTS_PAGE_SIZE });
+      pagesFetched += 1;
+      innerPages += 1;
+      if (!Array.isArray(page?.events)) {
+        throw new Error('事件列表响应格式无效。');
+      }
+      const events = page.events;
+      pageCountThisWindow += events.length;
+
+      let added = 0;
+      let maxSeqInPage = cursor;
+      for (const ev of events) {
+        if (typeof ev.seq_id === 'number' && Number.isFinite(ev.seq_id)) {
+          if (!eventsBySeq.has(ev.seq_id)) {
+            eventsBySeq.set(ev.seq_id, ev);
+            added += 1;
+          }
+          if (ev.seq_id > maxSeqInPage) {
+            maxSeqInPage = ev.seq_id;
+          }
+        } else {
+          orderedFallbackEvents.push(ev);
+          added += 1;
+        }
+      }
+
+      if (events.length < EVENTS_PAGE_SIZE || added === 0 || maxSeqInPage <= cursor || maxSeqInPage >= windowEndSeq) {
+        if (events.length >= EVENTS_PAGE_SIZE) {
+          sawFullPageOrGap = true;
+        }
+        break;
+      }
+      sawFullPageOrGap = true;
+      cursor = maxSeqInPage;
+    }
+
+    if (windowAfterSeq === 0) {
+      break;
+    }
+
+    const currentEvents =
+      eventsBySeq.size > 0
+        ? [...eventsBySeq.values()].sort((a, b) => a.seq_id - b.seq_id)
+        : orderedFallbackEvents;
+    const partialCandidates = collectRunCandidates(currentEvents);
+    const activeSoFar = [...partialCandidates.values()].filter(
+      (c) => (c.started || c.hasNonTerminalActivity) && !c.terminal,
+    ).length;
+
+    const needEarlierWindow =
+      (daemonActiveRunCount !== null && daemonActiveRunCount > activeSoFar) ||
+      (daemonActiveRunCount === null && (pageCountThisWindow >= EVENTS_PAGE_SIZE || sawFullPageOrGap));
+    if (!needEarlierWindow) {
+      break;
+    }
+    windowEndSeq = windowAfterSeq;
+  }
+
+  const allScannedEvents =
+    eventsBySeq.size > 0
+      ? [...eventsBySeq.values()].sort((a, b) => a.seq_id - b.seq_id)
+      : orderedFallbackEvents;
+
+  const candidates = collectRunCandidates(allScannedEvents);
+  const activeCandidates = [...candidates.entries()].filter(
+    ([, entry]) => (entry.started || entry.hasNonTerminalActivity) && !entry.terminal,
+  );
+  const candidateCount = activeCandidates.length;
+  const pending = activeCandidates.slice(-MAX_RUN_PROBES);
+  const truncatedByProbeCap = candidateCount > MAX_RUN_PROBES;
+
+  let failedProbeCount = 0;
+  let firstProbeError: unknown = null;
+  const prevByRunId = new Map(previousRuns.map((r) => [r.runId, r]));
 
   const facts = await Promise.all(
     pending.map(async ([runId, entry]): Promise<ActiveRunFact | null> => {
@@ -215,30 +429,93 @@ async function loadActiveRunFacts(api: ApiClient): Promise<ActiveRunFact[]> {
           lastToolCategory,
           lastToolTarget,
         };
-      } catch {
-        return null; // 拿不到权威状态就不显示这条 run（不猜）
+      } catch (err) {
+        failedProbeCount += 1;
+        firstProbeError ??= err;
+        // 若此前已知该 run 非终态，保留上次已知快照而非静默消失（M06-010）。
+        return prevByRunId.get(runId) ?? null;
       }
     }),
   );
 
-  return facts.filter((f): f is ActiveRunFact => f !== null);
+  const validFacts = facts.filter((f): f is ActiveRunFact => f !== null);
+  const truncatedByWindow =
+    earliestScannedAfterSeq > 0 &&
+    ((daemonActiveRunCount !== null && daemonActiveRunCount > validFacts.length) ||
+      allScannedEvents.length >= EVENTS_PAGE_SIZE);
+  const missingDaemonRuns =
+    daemonActiveRunCount !== null && daemonActiveRunCount > validFacts.length && !truncatedByProbeCap;
+
+  const complete =
+    !truncatedByProbeCap &&
+    !truncatedByWindow &&
+    failedProbeCount === 0 &&
+    !missingDaemonRuns;
+
+  const reasons: string[] = [];
+  if (truncatedByProbeCap) {
+    reasons.push(
+      `发现 ${candidateCount} 条活跃运行，当前仅核验并展示最近 ${MAX_RUN_PROBES} 条`,
+    );
+  }
+  if (missingDaemonRuns) {
+    reasons.push(
+      `守护进程报告 ${daemonActiveRunCount} 条活跃运行，当前事件窗口仅定位到 ${validFacts.length} 条`,
+    );
+  } else if (truncatedByWindow) {
+    reasons.push(
+      `事件历史超出单次分页上限（已扫描 ${allScannedEvents.length} 条），较早开启的长回合可能未覆盖`,
+    );
+  }
+  if (failedProbeCount > 0) {
+    reasons.push(`有 ${failedProbeCount} 条运行详情刷新失败（已尽可能保留上次已知状态）`);
+  }
+
+  return {
+    facts: validFacts,
+    coverage: {
+      complete,
+      truncatedByWindow,
+      truncatedByProbeCap,
+      probeLimit: MAX_RUN_PROBES,
+      candidateCount,
+      probedCount: pending.length,
+      daemonActiveRunCount,
+      failedProbeCount,
+      scannedEvents: allScannedEvents.length,
+      reason: reasons.length > 0 ? `${reasons.join('；')}。` : null,
+    },
+    probeError: firstProbeError,
+  };
 }
 
 interface LoadRawInputsResult {
   readonly raw: RawInputs;
   readonly partialError: string | null;
+  readonly sourceStatuses: Readonly<Record<InboxSourceKey, InboxSourceStatus>>;
+  readonly activeRunsCoverage: ActiveRunsCoverage | null;
+  readonly activeRunsFresh: boolean;
+}
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
 }
 
 async function loadRawInputs(
   api: ApiClient,
   previous: RawInputs | null,
+  prevStatuses: Readonly<Record<InboxSourceKey, InboxSourceStatus>>,
+  prevCoverage: ActiveRunsCoverage | null,
+  nowIso: string,
 ): Promise<LoadRawInputsResult> {
   const app = useAppStore.getState();
   const workspaces = app.workspaces;
 
   let firstCoreError: unknown = null;
   let coreSuccessCount = 0;
-  let coreFailureCount = 0;
+  let channelsError: unknown = null;
+  let plansError: unknown = null;
+  let permissionsError: unknown = null;
 
   const [channelsPerWs, plansPerWs, permissions] = await Promise.all([
     Promise.all(
@@ -246,11 +523,14 @@ async function loadRawInputs(
         api
           .listChannels(ws.id)
           .then((r) => {
+            if (!Array.isArray(r?.channels)) {
+              throw new Error('频道列表响应格式无效。');
+            }
             coreSuccessCount += 1;
             return r.channels;
           })
           .catch((err) => {
-            coreFailureCount += 1;
+            channelsError ??= err;
             firstCoreError ??= err;
             return previous !== null
               ? previous.channels.filter((c) => c.workspaceId === ws.id)
@@ -263,11 +543,14 @@ async function loadRawInputs(
         api
           .listPlans(ws.id)
           .then((r) => {
+            if (!Array.isArray(r?.plans)) {
+              throw new Error('计划列表响应格式无效。');
+            }
             coreSuccessCount += 1;
             return r.plans;
           })
           .catch((err) => {
-            coreFailureCount += 1;
+            plansError ??= err;
             firstCoreError ??= err;
             return previous !== null
               ? previous.plans.filter((p) => p.workspaceId === ws.id)
@@ -278,11 +561,14 @@ async function loadRawInputs(
     api
       .listPermissions()
       .then((r) => {
+        if (!Array.isArray(r?.requests)) {
+          throw new Error('权限列表响应格式无效。');
+        }
         coreSuccessCount += 1;
         return r.requests;
       })
       .catch((err) => {
-        coreFailureCount += 1;
+        permissionsError ??= err;
         firstCoreError ??= err;
         return previous !== null ? [...previous.permissions] : ([] as PermissionRequestRecord[]);
       }),
@@ -292,59 +578,174 @@ async function loadRawInputs(
     throw firstCoreError;
   }
 
-  const partialError =
-    coreFailureCount > 0 && firstCoreError !== null
-      ? `部分待办数据刷新失败（已保留上次已知状态）：${firstCoreError instanceof Error ? firstCoreError.message : String(firstCoreError)}`
-      : null;
-
   const channels = channelsPerWs.flat();
   const plans = plansPerWs.flat();
   const workspaceKindById = new Map(workspaces.map((ws) => [ws.id, ws.kind]));
 
+  let planDetailsError: unknown = null;
   const detailPlans = plans.filter((p) => DETAIL_WORTHY_STATUSES.has(p.status));
   const planDetails: Record<string, PlanDetailResponse> = {};
   await Promise.all(
     detailPlans.map(async (plan) => {
       try {
-        planDetails[plan.id] = await api.getPlan(plan.id);
-      } catch {
-        // 详情读不到就不推导该计划的子任务事实（不假装）。
+        const detail = await api.getPlan(plan.id);
+        if (!Array.isArray(detail?.subtasks) || !Array.isArray(detail?.runs)) {
+          throw new Error('计划详情响应格式无效。');
+        }
+        planDetails[plan.id] = detail;
+      } catch (err) {
+        planDetailsError ??= err;
+        const cached = previous?.planDetails[plan.id];
+        if (cached !== undefined) {
+          planDetails[plan.id] = cached;
+        }
       }
     }),
   );
 
+  let reviewError: unknown = null;
+  let diffError: unknown = null;
   const reviewByPlanId: Record<string, PlanReviewStateResponse> = {};
   const diffFilesByPlanId: Record<string, readonly DiffFileEntry[]> = {};
   const deliverablePlans = plans.filter((p) => p.status === 'ready_to_merge');
   await Promise.all(
     deliverablePlans.map(async (plan) => {
-      const review = await api.getPlanReviewState(plan.id).catch(() => null);
-      if (review !== null) {
-        reviewByPlanId[plan.id] = review;
+      try {
+        reviewByPlanId[plan.id] = await api.getPlanReviewState(plan.id);
+      } catch (err) {
+        reviewError ??= err;
+        const cachedReview = previous?.reviewByPlanId[plan.id];
+        if (cachedReview !== undefined) {
+          reviewByPlanId[plan.id] = cachedReview;
+        }
       }
+
       const kind = (workspaceKindById.get(plan.workspaceId) ?? 'git') as WorkspaceKind;
-      const loadDiff = async (): Promise<readonly DiffFileEntry[] | null> => {
-        const diff = await api.getPlanDiff(plan.id).catch(() => null);
-        return diff === null ? null : parsePlanDiffToScopedDiff(plan.workspaceId, kind, 'all_plan', diff).files;
+      const loadDiff = async (): Promise<readonly DiffFileEntry[]> => {
+        const diff = await api.getPlanDiff(plan.id);
+        return parsePlanDiffToScopedDiff(plan.workspaceId, kind, 'all_plan', diff).files;
       };
-      let files = await loadDiff();
-      // M1 复核 P2：待验收计划的集成工作树 HEAD 可能短暂落后 ref（子任务合入用 update-ref），
-      // diff 会瞬时为空；收件箱与交付卡同源，必须做同样的有界重试，否则会闪现 +0 −0 假数字。
-      for (let attempt = 0; attempt < EMPTY_DIFF_RETRY_ATTEMPTS && (files === null || files.length === 0); attempt += 1) {
-        await new Promise((r) => setTimeout(r, EMPTY_DIFF_RETRY_MS));
-        files = await loadDiff();
-      }
-      if (files !== null) {
+      try {
+        let files = await loadDiff();
+        // M1 复核 P2：待验收计划的集成工作树 HEAD 可能短暂落后 ref（子任务合入用 update-ref），
+        // diff 会瞬时为空；收件箱与交付卡同源，必须做同样的有界重试，否则会闪现 +0 −0 假数字。
+        for (let attempt = 0; attempt < EMPTY_DIFF_RETRY_ATTEMPTS && files.length === 0; attempt += 1) {
+          await new Promise((r) => setTimeout(r, EMPTY_DIFF_RETRY_MS));
+          files = await loadDiff();
+        }
         diffFilesByPlanId[plan.id] = files;
+      } catch (err) {
+        diffError ??= err;
+        const cachedDiff = previous?.diffFilesByPlanId[plan.id];
+        if (cachedDiff !== undefined) {
+          diffFilesByPlanId[plan.id] = cachedDiff;
+        }
       }
     }),
   );
 
-  const activeRuns = await loadActiveRunFacts(api).catch(() => [] as ActiveRunFact[]);
+  let activeRunsError: unknown = null;
+  let activeRuns: readonly ActiveRunFact[] = previous?.activeRuns ?? [];
+  let activeRunsCoverage: ActiveRunsCoverage | null = prevCoverage;
+  let activeRunsFresh = false;
+  try {
+    const runsResult = await loadActiveRunFacts(api, previous?.activeRuns ?? []);
+    activeRuns = runsResult.facts;
+    activeRunsCoverage = runsResult.coverage;
+    if (runsResult.probeError !== null) {
+      activeRunsError = runsResult.probeError;
+    } else {
+      activeRunsFresh = true;
+    }
+  } catch (err) {
+    activeRunsError = err;
+    activeRuns = previous?.activeRuns ?? [];
+  }
+
+  const nextStatuses: Record<InboxSourceKey, InboxSourceStatus> = {
+    channels:
+      channelsError !== null
+        ? {
+            loading: false,
+            error: errorMessage(channelsError),
+            lastSuccessAt: prevStatuses.channels.lastSuccessAt,
+            stale: previous !== null,
+          }
+        : { loading: false, error: null, lastSuccessAt: nowIso, stale: false },
+    plans:
+      plansError !== null
+        ? {
+            loading: false,
+            error: errorMessage(plansError),
+            lastSuccessAt: prevStatuses.plans.lastSuccessAt,
+            stale: previous !== null,
+          }
+        : { loading: false, error: null, lastSuccessAt: nowIso, stale: false },
+    permissions:
+      permissionsError !== null
+        ? {
+            loading: false,
+            error: errorMessage(permissionsError),
+            lastSuccessAt: prevStatuses.permissions.lastSuccessAt,
+            stale: previous !== null,
+          }
+        : { loading: false, error: null, lastSuccessAt: nowIso, stale: false },
+    planDetails:
+      planDetailsError !== null
+        ? {
+            loading: false,
+            error: errorMessage(planDetailsError),
+            lastSuccessAt: prevStatuses.planDetails.lastSuccessAt,
+            stale: previous !== null,
+          }
+        : { loading: false, error: null, lastSuccessAt: nowIso, stale: false },
+    review:
+      reviewError !== null
+        ? {
+            loading: false,
+            error: errorMessage(reviewError),
+            lastSuccessAt: prevStatuses.review.lastSuccessAt,
+            stale: previous !== null,
+          }
+        : { loading: false, error: null, lastSuccessAt: nowIso, stale: false },
+    diff:
+      diffError !== null
+        ? {
+            loading: false,
+            error: errorMessage(diffError),
+            lastSuccessAt: prevStatuses.diff.lastSuccessAt,
+            stale: previous !== null,
+          }
+        : { loading: false, error: null, lastSuccessAt: nowIso, stale: false },
+    activeRuns:
+      activeRunsError !== null
+        ? {
+            loading: false,
+            error: errorMessage(activeRunsError),
+            lastSuccessAt: prevStatuses.activeRuns.lastSuccessAt,
+            stale: previous !== null,
+          }
+        : { loading: false, error: null, lastSuccessAt: nowIso, stale: false },
+  };
+
+  const firstAnyError =
+    firstCoreError ?? planDetailsError ?? reviewError ?? diffError ?? activeRunsError;
+  if (
+    previous === null &&
+    firstAnyError !== null &&
+    useInboxStore.getState().lastRefreshedAt === null &&
+    useInboxStore.getState().model.cards.length > 0
+  ) {
+    throw firstAnyError;
+  }
+  const partialError =
+    firstAnyError !== null
+      ? `部分待办数据刷新失败（已保留上次已知状态）：${errorMessage(firstAnyError)}`
+      : null;
 
   return {
     raw: {
-      now: new Date().toISOString(),
+      now: nowIso,
       workspaces: workspaces.map((ws) => ({ id: ws.id, name: ws.name, kind: ws.kind })),
       repoPathByWorkspaceId: Object.fromEntries(workspaces.map((ws) => [ws.id, ws.repoPath])),
       channels,
@@ -357,6 +758,9 @@ async function loadRawInputs(
       activeRuns,
     },
     partialError,
+    sourceStatuses: nextStatuses,
+    activeRunsCoverage,
+    activeRunsFresh,
   };
 }
 
@@ -384,13 +788,18 @@ export interface InboxStore {
   readonly resolvedHistory: readonly ResolvedInboxEntry[];
   readonly loading: boolean;
   readonly error: string | null;
+  readonly sourceStatusByKey: Readonly<Record<InboxSourceKey, InboxSourceStatus>>;
+  readonly activeRunsCoverage: ActiveRunsCoverage | null;
+  readonly hasStaleData: boolean;
   readonly brief: BriefFact | null;
   readonly dismissed: readonly string[];
+  readonly snoozedUntilByCardId: Readonly<Record<string, number>>;
+  readonly activeSnoozedCardIds: readonly string[];
   readonly awaySince: string | null;
   /** 记录已关闭简报对应的离开起点，防止同一离开周期刷新后复现（B-11） */
   readonly dismissedBriefAwaySince: string | null;
   readonly lastRefreshedAt: string | null;
-  /** 2B-3 全局待办抽屉开关（替代独立整页 InboxView） */
+  /** 2B-3 全局待办抽屉开关（与 Scheme A 主舞台共用数据源与生命周期） */
   readonly drawerOpen: boolean;
   /** 聚焦的单条待办 card.id（用于无 channelId、失效说明、stalled/escape 详情） */
   readonly focusedCardId: string | null;
@@ -406,6 +815,7 @@ export interface InboxStore {
   exitFirstRun(): void;
   openTodoDrawer(focusCardId?: string | null): void;
   closeTodoDrawer(): void;
+  suspendDrawerForGuard(): void;
   focusStreamCard(
     target: {
       readonly cardId: string;
@@ -416,9 +826,10 @@ export interface InboxStore {
   dismissAwayBanner(): void;
   hasKnownChannel(channelId: string): boolean;
   refresh(): Promise<void>;
-  /** 时间驱动的重推导（无进展阈值、「正在跑」计时），不重新拉数据。 */
+  /** 时间驱动的重推导（无进展阈值、「正在跑」计时、暂缓到期），不重新拉数据。 */
   tick(): void;
   dismiss(cardId: string): void;
+  restoreSnoozed(cardId?: string): void;
   recordResolved(card: InboxCard, outcome: string): void;
   dismissBrief(): void;
   markActive(): void;
@@ -468,12 +879,50 @@ export function isExpiredOrStaleError(err: unknown): boolean {
 
 let rawInputs: RawInputs | null = null;
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+let backgroundTickTimer: ReturnType<typeof setInterval> | null = null;
 let refreshing: Promise<void> | null = null;
 let refreshQueued = false;
 let landingApplied = false;
 let bootAwayEvaluated = false;
 let sessionHiddenAt: string | null = null;
 let nextStreamCardTargetNonce = 1;
+let suspendedDrawerSnapshot: { readonly focusedCardId: string | null } | null = null;
+let customClockSnapshot: { readonly clockMs: number; readonly wallMsAtSet: number } | null = null;
+
+function getEffectiveNowMs(): number {
+  if (customClockSnapshot !== null) {
+    if (Math.abs(customClockSnapshot.clockMs - customClockSnapshot.wallMsAtSet) > 5000) {
+      return customClockSnapshot.clockMs;
+    }
+  }
+  return Date.now();
+}
+
+function syncBackgroundTickTimer(model: InboxModel, activeSnoozedCount: number): void {
+  const needsTick = model.running.length > 0 || activeSnoozedCount > 0;
+  if (!needsTick) {
+    if (backgroundTickTimer !== null) {
+      clearInterval(backgroundTickTimer);
+      backgroundTickTimer = null;
+    }
+    return;
+  }
+  if (backgroundTickTimer !== null) {
+    return;
+  }
+  backgroundTickTimer = setInterval(() => {
+    if (
+      typeof globalThis.document !== 'undefined' &&
+      globalThis.document.visibilityState === 'hidden'
+    ) {
+      return;
+    }
+    useInboxStore.getState().tick();
+  }, TICK_INTERVAL_MS);
+  if (typeof (backgroundTickTimer as unknown as { unref?: () => void }).unref === 'function') {
+    (backgroundTickTimer as unknown as { unref: () => void }).unref();
+  }
+}
 
 /** 落地页规则（契约 3.6）：有「需要你」且离开 ≥30 分钟 → 自动显示摘要条，不抢正在编辑的焦点。只在首次判定一次。 */
 function maybeApplyLanding(
@@ -485,7 +934,7 @@ function maybeApplyLanding(
     return;
   }
   landingApplied = true;
-  const awayMs = Date.now() - Date.parse(awaySince);
+  const awayMs = getEffectiveNowMs() - Date.parse(awaySince);
   if (Number.isNaN(awayMs)) {
     return;
   }
@@ -530,13 +979,82 @@ function pruneResolvedPermissionFromModel(model: InboxModel, requestId: string):
   };
 }
 
+function reconcileSnoozedAndDismissed(args: {
+  readonly raw: RawInputs;
+  readonly dismissed: readonly string[];
+  readonly snoozedUntilByCardId: Readonly<Record<string, number>>;
+  readonly nowMs: number;
+  readonly activeRunsFresh: boolean;
+}): {
+  readonly dismissed: readonly string[];
+  readonly snoozedUntilByCardId: Readonly<Record<string, number>>;
+  readonly activeSnoozedCardIds: readonly string[];
+  readonly changed: boolean;
+} {
+  const nowIso = new Date(args.nowMs).toISOString();
+  const activeStalledCardIds = new Set(
+    args.raw.activeRuns
+      .filter((r) => !isTerminalRunStatus(r.status) && isStalled(r, nowIso))
+      .map((r) => `stalled:${r.runId}`),
+  );
+
+  let changed = false;
+  const nextSnoozed: Record<string, number> = {};
+  for (const [cardId, until] of Object.entries(args.snoozedUntilByCardId)) {
+    if (args.nowMs >= until) {
+      changed = true;
+      continue;
+    }
+    if (args.activeRunsFresh && cardId.startsWith('stalled:') && !activeStalledCardIds.has(cardId)) {
+      changed = true;
+      continue;
+    }
+    nextSnoozed[cardId] = until;
+  }
+
+  let nextDismissed = args.dismissed;
+  if (args.activeRunsFresh) {
+    const filtered = args.dismissed.filter((cardId) => {
+      if (cardId.startsWith('stalled:')) {
+        return activeStalledCardIds.has(cardId);
+      }
+      return true;
+    });
+    if (filtered.length !== args.dismissed.length) {
+      nextDismissed = filtered;
+      changed = true;
+    }
+  }
+
+  const activeSnoozedCardIds = Object.keys(nextSnoozed).filter((cardId) =>
+    activeStalledCardIds.has(cardId),
+  );
+
+  if (changed) {
+    writeStorage(SNOOZED_KEY, JSON.stringify(nextSnoozed));
+    writeStorage(DISMISSED_KEY, JSON.stringify(nextDismissed));
+  }
+
+  return {
+    dismissed: nextDismissed,
+    snoozedUntilByCardId: nextSnoozed,
+    activeSnoozedCardIds,
+    changed,
+  };
+}
+
 function deriveFromRaw(
   raw: RawInputs,
   dismissed: readonly string[],
+  snoozedUntilByCardId: Readonly<Record<string, number>>,
   lifecycleById: Readonly<Record<string, PermissionLifecycleEntry>> = {},
+  nowMs: number = getEffectiveNowMs(),
 ): InboxModel {
+  const effectiveDismissed = [
+    ...new Set([...dismissed, ...Object.keys(snoozedUntilByCardId)]),
+  ];
   return deriveInbox({
-    now: new Date(Date.now()).toISOString(),
+    now: new Date(nowMs).toISOString(),
     workspaces: raw.workspaces,
     repoPathByWorkspaceId: raw.repoPathByWorkspaceId,
     channels: raw.channels,
@@ -554,7 +1072,7 @@ function deriveFromRaw(
         a.capabilities?.interactiveApproval,
       ]),
     ),
-    dismissed,
+    dismissed: effectiveDismissed,
   });
 }
 
@@ -563,8 +1081,13 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
   resolvedHistory: [],
   loading: false,
   error: null,
+  sourceStatusByKey: createInitialSourceStatuses(),
+  activeRunsCoverage: null,
+  hasStaleData: false,
   brief: null,
   dismissed: readDismissed(),
+  snoozedUntilByCardId: readSnoozed(),
+  activeSnoozedCardIds: [],
   awaySince: null,
   dismissedBriefAwaySince: null,
   lastRefreshedAt: null,
@@ -584,10 +1107,21 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
   },
 
   openTodoDrawer(focusCardId = null) {
+    suspendedDrawerSnapshot = null;
     set({ drawerOpen: true, focusedCardId: focusCardId });
   },
 
   closeTodoDrawer() {
+    suspendedDrawerSnapshot = null;
+    set({ drawerOpen: false, focusedCardId: null });
+  },
+
+  suspendDrawerForGuard() {
+    const state = get();
+    if (!state.drawerOpen) {
+      return;
+    }
+    suspendedDrawerSnapshot = { focusedCardId: state.focusedCardId };
     set({ drawerOpen: false, focusedCardId: null });
   },
 
@@ -630,33 +1164,90 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
       return;
     }
     const run = (async () => {
-      set({ loading: true, error: null });
+      set((state) => ({
+        loading: true,
+        error: null,
+        sourceStatusByKey: Object.fromEntries(
+          (Object.entries(state.sourceStatusByKey) as Array<[InboxSourceKey, InboxSourceStatus]>).map(
+            ([k, v]) => [k, { ...v, loading: true }],
+          ),
+        ) as Record<InboxSourceKey, InboxSourceStatus>,
+      }));
       try {
-        const { raw, partialError } = await loadRawInputs(getSharedApiClient(), rawInputs);
+        const nowMs = getEffectiveNowMs();
+        const nowIso = new Date(nowMs).toISOString();
+        const {
+          raw,
+          partialError,
+          sourceStatuses,
+          activeRunsCoverage,
+          activeRunsFresh,
+        } = await loadRawInputs(
+          getSharedApiClient(),
+          rawInputs,
+          get().sourceStatusByKey,
+          get().activeRunsCoverage,
+          nowIso,
+        );
         const lifecycleById = get().permissionLifecycleById;
         const filteredRaw: RawInputs = {
           ...raw,
           permissions: filterResolvedPermissions(raw.permissions, lifecycleById),
         };
         rawInputs = filteredRaw;
-        const dismissed = get().dismissed;
-        const model = deriveFromRaw(filteredRaw, dismissed, lifecycleById);
-        set({ model, loading: false, error: partialError, lastRefreshedAt: filteredRaw.now });
+
+        const reconciled = reconcileSnoozedAndDismissed({
+          raw: filteredRaw,
+          dismissed: get().dismissed,
+          snoozedUntilByCardId: get().snoozedUntilByCardId,
+          nowMs,
+          activeRunsFresh,
+        });
+        const model = deriveFromRaw(
+          filteredRaw,
+          reconciled.dismissed,
+          reconciled.snoozedUntilByCardId,
+          lifecycleById,
+          nowMs,
+        );
+        const hasStaleData = Object.values(sourceStatuses).some((s) => s.stale);
+        set({
+          model,
+          dismissed: reconciled.dismissed,
+          snoozedUntilByCardId: reconciled.snoozedUntilByCardId,
+          activeSnoozedCardIds: reconciled.activeSnoozedCardIds,
+          loading: false,
+          error: partialError,
+          sourceStatusByKey: sourceStatuses,
+          activeRunsCoverage,
+          hasStaleData,
+          lastRefreshedAt: filteredRaw.now,
+        });
+        syncBackgroundTickTimer(model, reconciled.activeSnoozedCardIds.length);
+
         const { awaySince, dismissedBriefAwaySince } = get();
         if (awaySince !== null) {
           if (dismissedBriefAwaySince === awaySince) {
             set({ brief: null, awayBannerOpen: false });
           } else {
-            const brief = deriveBrief({ now: new Date(Date.now()).toISOString(), awaySince, model });
+            const brief = deriveBrief({ now: nowIso, awaySince, model });
             set({ brief });
             maybeApplyLanding(model, awaySince, () => set({ awayBannerOpen: true }));
           }
         }
       } catch (err) {
-        set({
+        const msg = err instanceof Error ? err.message : '无法加载待办列表。';
+        const fullError = msg.startsWith('加载待办失败：') ? msg : `加载待办失败：${msg}`;
+        set((state) => ({
           loading: false,
-          error: err instanceof Error ? err.message : '无法加载待办列表。',
-        });
+          error: fullError,
+          hasStaleData: rawInputs !== null,
+          sourceStatusByKey: Object.fromEntries(
+            (Object.entries(state.sourceStatusByKey) as Array<[InboxSourceKey, InboxSourceStatus]>).map(
+              ([k, v]) => [k, { ...v, loading: false, error: msg, stale: rawInputs !== null }],
+            ),
+          ) as Record<InboxSourceKey, InboxSourceStatus>,
+        }));
       }
     })();
     refreshing = run;
@@ -672,19 +1263,75 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
     if (raw === null) {
       return;
     }
-    set({ model: deriveFromRaw(raw, get().dismissed, get().permissionLifecycleById) });
+    const nowMs = getEffectiveNowMs();
+    const reconciled = reconcileSnoozedAndDismissed({
+      raw,
+      dismissed: get().dismissed,
+      snoozedUntilByCardId: get().snoozedUntilByCardId,
+      nowMs,
+      activeRunsFresh: false,
+    });
+    const model = deriveFromRaw(
+      raw,
+      reconciled.dismissed,
+      reconciled.snoozedUntilByCardId,
+      get().permissionLifecycleById,
+      nowMs,
+    );
+    set({
+      model,
+      dismissed: reconciled.dismissed,
+      snoozedUntilByCardId: reconciled.snoozedUntilByCardId,
+      activeSnoozedCardIds: reconciled.activeSnoozedCardIds,
+    });
+    syncBackgroundTickTimer(model, reconciled.activeSnoozedCardIds.length);
   },
 
   dismiss(cardId) {
     const existingCard = get().model.cards.find((c) => c.id === cardId);
-    const next = [...get().dismissed, cardId];
+    const nowMs = getEffectiveNowMs();
+    const nowIso = new Date(nowMs).toISOString();
+
+    if (cardId.startsWith('stalled:')) {
+      const nextSnoozed = {
+        ...get().snoozedUntilByCardId,
+        [cardId]: nowMs + SNOOZE_DURATION_MS,
+      };
+      writeStorage(SNOOZED_KEY, JSON.stringify(nextSnoozed));
+      const nextActiveSnoozed = Object.keys(nextSnoozed).filter((id) =>
+        rawInputs?.activeRuns.some(
+          (r) => !isTerminalRunStatus(r.status) && `stalled:${r.runId}` === id && isStalled(r, nowIso),
+        ) ?? id === cardId,
+      );
+      set((state) => ({
+        snoozedUntilByCardId: nextSnoozed,
+        activeSnoozedCardIds: nextActiveSnoozed,
+        ...(existingCard !== undefined
+          ? {
+              resolvedHistory: [
+                { card: existingCard, outcome: '已暂缓提醒（30 分钟）', resolvedAt: nowIso },
+                ...state.resolvedHistory.filter((entry) => entry.card.id !== cardId),
+              ].slice(0, 50),
+            }
+          : {}),
+      }));
+      const raw = rawInputs;
+      if (raw !== null) {
+        const model = deriveFromRaw(raw, get().dismissed, nextSnoozed, get().permissionLifecycleById, nowMs);
+        set({ model });
+        syncBackgroundTickTimer(model, nextActiveSnoozed.length);
+      }
+      return;
+    }
+
+    const next = [...new Set([...get().dismissed, cardId])];
     writeStorage(DISMISSED_KEY, JSON.stringify(next));
     set((state) => ({
       dismissed: next,
       ...(existingCard !== undefined
         ? {
             resolvedHistory: [
-              { card: existingCard, outcome: '已确认忽略', resolvedAt: new Date().toISOString() },
+              { card: existingCard, outcome: '已确认忽略', resolvedAt: nowIso },
               ...state.resolvedHistory.filter((entry) => entry.card.id !== cardId),
             ].slice(0, 50),
           }
@@ -692,14 +1339,70 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
     }));
     const raw = rawInputs;
     if (raw !== null) {
-      set({ model: deriveFromRaw(raw, next, get().permissionLifecycleById) });
+      const model = deriveFromRaw(
+        raw,
+        next,
+        get().snoozedUntilByCardId,
+        get().permissionLifecycleById,
+        nowMs,
+      );
+      set({ model });
+    }
+  },
+
+  restoreSnoozed(cardId) {
+    const prevSnoozed = get().snoozedUntilByCardId;
+    const prevDismissed = get().dismissed;
+    let nextSnoozed: Record<string, number>;
+    let nextDismissed: string[];
+    if (cardId !== undefined) {
+      nextSnoozed = { ...prevSnoozed };
+      delete nextSnoozed[cardId];
+      nextDismissed = prevDismissed.filter((id) => id !== cardId);
+    } else {
+      nextSnoozed = {};
+      nextDismissed = prevDismissed.filter((id) => !id.startsWith('stalled:'));
+    }
+    writeStorage(SNOOZED_KEY, JSON.stringify(nextSnoozed));
+    writeStorage(DISMISSED_KEY, JSON.stringify(nextDismissed));
+    const nowMs = getEffectiveNowMs();
+    const raw = rawInputs;
+    if (raw !== null) {
+      const reconciled = reconcileSnoozedAndDismissed({
+        raw,
+        dismissed: nextDismissed,
+        snoozedUntilByCardId: nextSnoozed,
+        nowMs,
+        activeRunsFresh: false,
+      });
+      const model = deriveFromRaw(
+        raw,
+        reconciled.dismissed,
+        reconciled.snoozedUntilByCardId,
+        get().permissionLifecycleById,
+        nowMs,
+      );
+      set({
+        dismissed: reconciled.dismissed,
+        snoozedUntilByCardId: reconciled.snoozedUntilByCardId,
+        activeSnoozedCardIds: reconciled.activeSnoozedCardIds,
+        model,
+      });
+      syncBackgroundTickTimer(model, reconciled.activeSnoozedCardIds.length);
+    } else {
+      set({
+        dismissed: nextDismissed,
+        snoozedUntilByCardId: nextSnoozed,
+        activeSnoozedCardIds: [],
+      });
     }
   },
 
   recordResolved(card, outcome) {
+    const nowIso = new Date(getEffectiveNowMs()).toISOString();
     set((state) => ({
       resolvedHistory: [
-        { card, outcome, resolvedAt: new Date().toISOString() },
+        { card, outcome, resolvedAt: nowIso },
         ...state.resolvedHistory.filter((entry) => entry.card.id !== card.id),
       ].slice(0, 50),
     }));
@@ -714,11 +1417,11 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
   },
 
   markActive() {
-    writeStorage(LAST_ACTIVE_KEY, new Date(Date.now()).toISOString());
+    writeStorage(LAST_ACTIVE_KEY, new Date(getEffectiveNowMs()).toISOString());
   },
 
   noteHidden() {
-    sessionHiddenAt = new Date(Date.now()).toISOString();
+    sessionHiddenAt = new Date(getEffectiveNowMs()).toISOString();
     get().markActive();
   },
 
@@ -727,7 +1430,7 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
     // 不用「再读一次存储」——markActive 已经把存储刷新成现在，重复调用会把离开时长抹成 0。
     // 没有新信息时保留已有判定（不把已判定的离开时长清空，也不复活已关掉的简报）；
     // 若新一次返回离开不足 30 分钟，必须清空 awaySince，避免后续活跃 30 分钟后误生假简报（B-11）。
-    const now = Date.now();
+    const now = getEffectiveNowMs();
     const prev = get().awaySince;
     let candidateAwaySince: string | null = null;
     let hasNewSource = false;
@@ -767,7 +1470,13 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
     get().markActive();
     const raw = rawInputs;
     if (raw !== null) {
-      const model = deriveFromRaw(raw, get().dismissed, get().permissionLifecycleById);
+      const model = deriveFromRaw(
+        raw,
+        get().dismissed,
+        get().snoozedUntilByCardId,
+        get().permissionLifecycleById,
+        now,
+      );
       set({ model });
       if (awaySince !== null && get().dismissedBriefAwaySince !== awaySince) {
         set({
@@ -837,6 +1546,7 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
     }
 
     // 提交成功后立即标记已解决并从本地缓存/模型移除，防止紧随的 GET /api/permissions 失败(如 503)复活旧项（B-02）
+    const resolvedAt = new Date(getEffectiveNowMs()).toISOString();
     set((state) => {
       const resolvedCard = state.model.cards.find((c) => c.id === `permission:${requestId}`);
       const outcomeLabel =
@@ -861,7 +1571,7 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
         ...(resolvedCard !== undefined
           ? {
               resolvedHistory: [
-                { card: resolvedCard, outcome: outcomeLabel, resolvedAt: new Date().toISOString() },
+                { card: resolvedCard, outcome: outcomeLabel, resolvedAt },
                 ...state.resolvedHistory.filter((entry) => entry.card.id !== resolvedCard.id),
               ].slice(0, 50),
             }
@@ -907,9 +1617,17 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
     if (targetCard !== undefined) {
       get().recordResolved(targetCard, '已取消计划');
     }
+    const receipt = usePlanStore.getState().deliveryReceiptsByPlanId[planId];
+    const targetLabel = receipt?.targetBranch === 'local' ? '本地目录' : (receipt?.targetBranch ?? 'main');
+    const body =
+      receipt?.kind === 'cancelled_pre_approval'
+        ? '计划在批准前已取消，未创建工作树。'
+        : (receipt?.cleanedWorktreePaths?.length ?? 0) > 0
+          ? `工作树已回收，${targetLabel} 未被改动。`
+          : `计划已取消；工作树清理状态未知或尚未清理，${targetLabel} 未被改动。`;
     useAppStore
       .getState()
-      .pushNotification('info', '计划已取消', '工作树已回收，main 未被改动。');
+      .pushNotification('info', '计划已取消', body);
     await get().refresh();
   },
 
@@ -1006,9 +1724,25 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
       app.selectWorkspace(targetWorkspaceId);
     }
     app.setActiveView('workspaces');
-    void chat.selectChannel(channelId).catch(() => {});
-    if (channel !== undefined && channel.type === 'planner' && channel.activePlanId !== null) {
-      void usePlanStore.getState().selectPlan(channel.activePlanId).catch(() => {});
+    void chat.selectChannel(channelId).catch((err) => {
+      app.pushNotification(
+        'warning',
+        '目标会话不可用',
+        err instanceof Error ? err.message : '无法打开目标会话，可能已被删除或已归档。',
+      );
+    });
+    const planState = usePlanStore.getState();
+    const resolved = resolveChannelPlan({
+      workspaceId: targetWorkspaceId,
+      channelId,
+      channelsByWorkspace: chat.channelsByWorkspace,
+      plansByWorkspace: planState.plansByWorkspace,
+      planDetailsById: planState.planDetailsById,
+    });
+    if (resolved.planId !== null) {
+      void planState.selectPlan(resolved.planId).catch(() => {});
+    } else {
+      void planState.selectPlan(null);
     }
   },
 
@@ -1034,17 +1768,29 @@ export const useInboxStore = create<InboxStore>()((set, get) => ({
       clearTimeout(refreshTimer);
       refreshTimer = null;
     }
+    if (backgroundTickTimer !== null) {
+      clearInterval(backgroundTickTimer);
+      backgroundTickTimer = null;
+    }
     refreshQueued = false;
     rawInputs = null;
     landingApplied = false;
     bootAwayEvaluated = false;
     sessionHiddenAt = null;
+    suspendedDrawerSnapshot = null;
+    customClockSnapshot = null;
     set({
       model: EMPTY_MODEL,
       resolvedHistory: [],
       loading: false,
       error: null,
+      sourceStatusByKey: createInitialSourceStatuses(),
+      activeRunsCoverage: null,
+      hasStaleData: false,
       brief: null,
+      dismissed: readDismissed(),
+      snoozedUntilByCardId: readSnoozed(),
+      activeSnoozedCardIds: [],
       awaySince: null,
       dismissedBriefAwaySince: null,
       lastRefreshedAt: null,
@@ -1074,4 +1820,31 @@ registerDomainEventListener((event) => {
     return;
   }
   scheduleRefresh();
+});
+
+// 同步全局时钟、doctorReport 变更重推导，以及未保存草稿弹窗取消后的 TodoDrawer 上下文恢复（M06-003 / M06-008 / M06-009）。
+useAppStore.subscribe((state, prevState) => {
+  if (state.clockNowMs !== prevState.clockNowMs) {
+    customClockSnapshot = { clockMs: state.clockNowMs, wallMsAtSet: Date.now() };
+    if (rawInputs !== null && state.authStatus === 'authenticated') {
+      useInboxStore.getState().tick();
+    }
+  }
+  if (
+    state.doctorReport !== prevState.doctorReport &&
+    rawInputs !== null &&
+    state.authStatus === 'authenticated'
+  ) {
+    useInboxStore.getState().tick();
+  }
+  if (prevState.pendingGuardAction !== null && state.pendingGuardAction === null) {
+    const snap = suspendedDrawerSnapshot;
+    suspendedDrawerSnapshot = null;
+    if (snap !== null && state.unsavedDraftSource !== null) {
+      useInboxStore.setState({
+        drawerOpen: true,
+        focusedCardId: snap.focusedCardId,
+      });
+    }
+  }
 });

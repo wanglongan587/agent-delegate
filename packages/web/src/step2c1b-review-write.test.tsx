@@ -5,6 +5,7 @@ import { afterEach, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Window } from 'happy-dom';
 import { act, createElement } from 'react';
+import { parsePlanDiffToScopedDiff } from '@agent-delegate/shared';
 import type {
   Channel,
   DiffRevertResponse,
@@ -829,6 +830,10 @@ describe('2C-1b Review Decisions, Hunk Revert/Undo, Snapshot Restore & Legacy Cl
       truncated: false,
     };
 
+    const realPlanHunkKey = parsePlanDiffToScopedDiff('ws_2c1b', 'git', 'all_plan', {
+      ...planDiffPayload,
+      files: [{ path: 'src/plan-a.ts', status: 'modified' as const, additions: 1, deletions: 0, previousPath: null }],
+    }).files[0]!.hunks[0]!.hunkKey;
     let releaseFailingMerge!: () => void;
     const api = new ApiClient({
       baseUrl: 'http://127.0.0.1:4123',
@@ -840,7 +845,7 @@ describe('2C-1b Review Decisions, Hunk Revert/Undo, Snapshot Restore & Legacy Cl
         if (url.includes('/api/plans/plan_2c1b/review')) {
           return makeJsonResponse(200, {
             planId: 'plan_2c1b',
-            decisions: [{ hunkKey: 'hk_1', decision: 'accepted', updatedAt: '2026-12-14T00:01:00.000Z' }],
+            decisions: [{ hunkKey: realPlanHunkKey, decision: 'accepted', updatedAt: '2026-12-14T00:01:00.000Z' }],
             bulkAccepted: false,
             mergeReadiness: {
               mainAhead: 0,
@@ -947,5 +952,277 @@ describe('2C-1b Review Decisions, Hunk Revert/Undo, Snapshot Restore & Legacy Cl
     } finally {
       await dom.cleanup();
     }
+  });
+
+  it('A4/A5: isolates A->B->A hunkKey races, dedupes in-flight prepare, stops bulk accept on switch, preserves optimistic siblings on 503, and aborts confirmMerge on pre-submit degradation', async () => {
+    resetStores();
+    const planA: ExecutionPlan = {
+      id: 'plan_race_a',
+      workspaceId: 'ws_race',
+      plannerChannelId: 'ch_race_a',
+      requirementCardId: null,
+      plannerAgentId: 'ag_1',
+      title: 'Race Plan A',
+      summary: 'A',
+      status: 'ready_to_merge',
+      targetBranch: 'main',
+      baseRef: 'HEAD',
+      baselineMode: 'clean_head',
+      dirtySnapshotCommit: null,
+      integrationBranch: 'integration/plan_race_a',
+      integrationWorktreePath: '/tmp/wt/race_a',
+      deliverySummary: null,
+      verificationNotes: null,
+      approvedAt: '2026-12-19T00:00:00.000Z',
+      mergedAt: null,
+      createdAt: '2026-12-19T00:00:00.000Z',
+      updatedAt: '2026-12-19T00:00:00.000Z',
+    };
+    const planB: ExecutionPlan = {
+      ...planA,
+      id: 'plan_race_b',
+      plannerChannelId: 'ch_race_b',
+      title: 'Race Plan B',
+      integrationBranch: 'integration/plan_race_b',
+      integrationWorktreePath: '/tmp/wt/race_b',
+    };
+    const twoHunkDiff = (planId: string) => ({
+      planId,
+      subtaskId: null,
+      baseRef: 'HEAD',
+      headRef: `integration/${planId}`,
+      dirtySnapshotCommit: null,
+      files: [{ path: 'src/shared.ts', status: 'modified', additions: 2, deletions: 0, previousPath: null }],
+      unifiedDiff: [
+        'diff --git a/src/shared.ts b/src/shared.ts',
+        '--- a/src/shared.ts',
+        '+++ b/src/shared.ts',
+        '@@ -1,1 +1,2 @@',
+        ' ctx1',
+        '+lineA',
+        '@@ -10,1 +11,2 @@',
+        ' ctx2',
+        '+lineB',
+      ].join('\n'),
+      truncated: false,
+    });
+
+    let releaseReq1!: () => void;
+    let releaseReq2!: () => void;
+    const req1Gate = new Promise<void>((r) => {
+      releaseReq1 = r;
+    });
+    const req2Gate = new Promise<void>((r) => {
+      releaseReq2 = r;
+    });
+    let releaseBulkFirst!: () => void;
+    const bulkGate = new Promise<void>((r) => {
+      releaseBulkFirst = r;
+    });
+    let releaseLate503!: () => void;
+    const lateGate = new Promise<void>((r) => {
+      releaseLate503 = r;
+    });
+    let mode: 'aba' | 'late503' | 'bulk_switch' | 'bulk_partial' | 'degraded_merge' = 'aba';
+    const decisionPosts: Array<{ planId: string; hunkKey: string }> = [];
+    let reviewLoads = 0;
+    let mergePosts = 0;
+    let conflictOnMergeVerify = false;
+    const serverDecisionsByPlan = new Map<string, Map<string, 'accepted' | 'rejected'>>();
+
+    const api = new ApiClient({
+      baseUrl: 'http://127.0.0.1:4123',
+      getToken: () => 'tok_a4_test',
+      fetchImpl: async (url, init) => {
+        if (url.endsWith('/api/plans/plan_race_a')) {
+          return makeJsonResponse(200, {
+            plan: planA,
+            subtasks: [],
+            runs: [],
+            integrationWorktree: null,
+            subtaskWorktrees: [],
+          });
+        }
+        if (url.endsWith('/api/plans/plan_race_b')) {
+          return makeJsonResponse(200, {
+            plan: planB,
+            subtasks: [],
+            runs: [],
+            integrationWorktree: null,
+            subtaskWorktrees: [],
+          });
+        }
+        if (url.includes('/api/plans/plan_race_a/diff')) {
+          return makeJsonResponse(200, twoHunkDiff('plan_race_a'));
+        }
+        if (url.includes('/api/plans/plan_race_b/diff')) {
+          return makeJsonResponse(200, twoHunkDiff('plan_race_b'));
+        }
+        if (url.includes('/review')) {
+          reviewLoads += 1;
+          const pId = url.includes('plan_race_b') ? 'plan_race_b' : 'plan_race_a';
+          const savedMap = serverDecisionsByPlan.get(pId) ?? new Map<string, 'accepted' | 'rejected'>();
+          return makeJsonResponse(200, {
+            planId: pId,
+            decisions: Array.from(savedMap.entries()).map(([hunkKey, decision]) => ({
+              hunkKey,
+              decision,
+              updatedAt: '2026-12-19T00:00:00.000Z',
+            })),
+            bulkAccepted: false,
+            mergeReadiness: {
+              mainAhead: 0,
+              conflictFiles: conflictOnMergeVerify ? ['src/shared.ts'] : [],
+              conflictCheckSupported: true,
+              checkedAt: '2026-12-19T00:00:00.000Z',
+            },
+          });
+        }
+        if (url.includes('/decision') && init?.method === 'POST') {
+          const m = /\/api\/plans\/([^/]+)\/hunks\/([^/]+)\/decision/.exec(url)!;
+          const pId = m[1]!;
+          const hk = Buffer.from(decodeURIComponent(m[2]!), 'base64url').toString('utf8');
+          const parsedBody =
+            typeof init?.body === 'string'
+              ? (JSON.parse(init.body) as { decision?: 'accepted' | 'rejected' | null })
+              : {};
+          decisionPosts.push({ planId: pId, hunkKey: hk });
+          const idx = decisionPosts.length;
+          const saveDecision = (dec: 'accepted' | 'rejected' | null) => {
+            const map = serverDecisionsByPlan.get(pId) ?? new Map<string, 'accepted' | 'rejected'>();
+            if (dec === null) map.delete(hk);
+            else map.set(hk, dec);
+            serverDecisionsByPlan.set(pId, map);
+            return Array.from(map.entries()).map(([k, v]) => ({
+              hunkKey: k,
+              decision: v,
+              updatedAt: '2026-12-19T00:00:00.000Z',
+            }));
+          };
+          if (mode === 'aba') {
+            if (idx === 1) await req1Gate;
+            else if (idx === 2) await req2Gate;
+            return makeJsonResponse(200, {
+              decisions: saveDecision(parsedBody.decision ?? (idx === 1 ? 'accepted' : 'rejected')),
+            });
+          }
+          if (mode === 'late503') {
+            if (idx === 1) {
+              await lateGate;
+              return makeJsonResponse(503, { message: 'Service Unavailable' });
+            }
+            return makeJsonResponse(200, {
+              decisions: saveDecision(parsedBody.decision ?? 'accepted'),
+            });
+          }
+          if (mode === 'bulk_switch') {
+            if (idx === 1) await bulkGate;
+            return makeJsonResponse(200, {
+              decisions: saveDecision(parsedBody.decision ?? 'accepted'),
+            });
+          }
+          if (mode === 'bulk_partial') {
+            if (idx === 2) {
+              return makeJsonResponse(503, { message: 'Transient 503' });
+            }
+            return makeJsonResponse(200, {
+              decisions: saveDecision(parsedBody.decision ?? 'accepted'),
+            });
+          }
+        }
+        if (url.includes('/merge') && init?.method === 'POST') {
+          mergePosts += 1;
+          return makeJsonResponse(200, {
+            plan: { ...planA, status: 'merged' },
+            mergedCommit: 'abc1234',
+            targetBranch: 'main',
+            skippedHunkCount: 0,
+            retainedIntegrationWorktreePath: null,
+            cleanedWorktreePaths: [],
+          });
+        }
+        return makeJsonResponse(200, {});
+      },
+    });
+    setSharedApiClient(api);
+
+    // 1. In-flight prepare deduplication for same planId
+    await Promise.all([
+      useReviewStore.getState().prepare('plan_race_a', 'ws_race', 'ch_race_a'),
+      useReviewStore.getState().prepare('plan_race_a', 'ws_race', 'ch_race_a'),
+    ]);
+    assert.equal(reviewLoads, 1, 'Concurrent prepare for same planId must deduplicate');
+    const hk0 = useReviewStore.getState().diff!.files[0]!.hunks[0]!.hunkKey;
+    const hk1 = useReviewStore.getState().diff!.files[0]!.hunks[1]!.hunkKey;
+
+    // 2. A -> B -> A same hunkKey race: stale req1 resolution must NOT clear req2 pendingHunkKeys
+    const p1 = useReviewStore.getState().setHunkDecision(hk0, 'accepted');
+    await useReviewStore.getState().prepare('plan_race_b', 'ws_race', 'ch_race_b');
+    await useReviewStore.getState().prepare('plan_race_a', 'ws_race', 'ch_race_a');
+    const p2 = useReviewStore.getState().setHunkDecision(hk0, 'rejected');
+    releaseReq1();
+    await p1;
+    assert.equal(useReviewStore.getState().pendingHunkKeys[hk0], true, 'Stale req1 must not clear req2 pending flag');
+    releaseReq2();
+    await p2;
+    assert.equal(useReviewStore.getState().pendingHunkKeys[hk0], undefined);
+    assert.equal(useReviewStore.getState().decisions[hk0], 'rejected');
+
+    // 3. Single-key rollback preserves sibling optimistic decision + late 503 never pollutes new plan
+    mode = 'late503';
+    decisionPosts.length = 0;
+    useReviewStore.getState().reset();
+    await useReviewStore.getState().prepare('plan_race_a', 'ws_race', 'ch_race_a');
+    const pSlow503 = useReviewStore.getState().setHunkDecision(hk0, 'accepted').catch(() => 'rejected');
+    const pFastOk = useReviewStore.getState().setHunkDecision(hk1, 'accepted');
+    await pFastOk;
+    await useReviewStore.getState().prepare('plan_race_b', 'ws_race', 'ch_race_b');
+    releaseLate503();
+    assert.equal(await pSlow503, 'rejected');
+    assert.equal(useReviewStore.getState().planId, 'plan_race_b');
+    assert.equal(useReviewStore.getState().error, null, 'Late 503 from plan_a must not set error on plan_b');
+
+    // 4. acceptAllPending mid-loop plan switch stops submitting remaining hunks
+    mode = 'bulk_switch';
+    decisionPosts.length = 0;
+    serverDecisionsByPlan.clear();
+    useReviewStore.getState().reset();
+    await useReviewStore.getState().prepare('plan_race_a', 'ws_race', 'ch_race_a');
+    const bulkPromise = useReviewStore.getState().acceptAllPending();
+    await flush(2);
+    await useReviewStore.getState().prepare('plan_race_b', 'ws_race', 'ch_race_b');
+    releaseBulkFirst();
+    await bulkPromise;
+    assert.equal(decisionPosts.length, 1, 'Mid-loop plan switch must abort remaining bulk posts');
+    assert.equal(useReviewStore.getState().bulkAccepting, false);
+
+    // 5. Partial bulk failure reports remaining failed count & keeps succeeded decision
+    mode = 'bulk_partial';
+    decisionPosts.length = 0;
+    serverDecisionsByPlan.clear();
+    useReviewStore.getState().reset();
+    await useReviewStore.getState().prepare('plan_race_a', 'ws_race', 'ch_race_a');
+    await useReviewStore.getState().acceptAllPending();
+    assert.match(useReviewStore.getState().error ?? '', /1 项已保存，1 项失败/);
+
+    // 6. confirmMerge re-fetches readiness before submitting and aborts with 0 POSTs if conflict appeared
+    serverDecisionsByPlan.set(
+      'plan_race_a',
+      new Map([
+        [hk0, 'accepted'],
+        [hk1, 'accepted'],
+      ]),
+    );
+    useReviewStore.setState({ decisions: { [hk0]: 'accepted', [hk1]: 'accepted' }, error: null });
+    conflictOnMergeVerify = true;
+    await assert.rejects(() => useReviewStore.getState().confirmMerge());
+    assert.equal(mergePosts, 0, 'confirmMerge must fire 0 POSTs when pre-submit readiness shows new conflict');
+
+    // 7. C1: confirmMerge fails closed when authoritative server returns decisions: []
+    conflictOnMergeVerify = false;
+    serverDecisionsByPlan.set('plan_race_a', new Map());
+    useReviewStore.setState({ decisions: { [hk0]: 'accepted', [hk1]: 'accepted' }, error: null });
+    await assert.rejects(() => useReviewStore.getState().confirmMerge());
+    assert.equal(mergePosts, 0, 'confirmMerge must not trust stale client decisions when server returns []');
   });
 });

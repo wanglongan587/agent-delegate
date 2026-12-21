@@ -23,10 +23,12 @@ import { adapterDisplayName } from './engine-availability.js';
 import {
   computeReviewTotals,
   countVerifyFailures,
+  getLatestSubtaskRun,
   verifySummaryLabel,
   type ReviewTotals,
 } from './merge-gate.js';
-import { planStatusWord } from './status-dict.js';
+import { permissionCategoryLabel, planStatusWord } from './status-dict.js';
+export { permissionCategoryLabel };
 import { INBOX_KIND_SPECS, type InboxKind, type PresenceState } from './inbox-kinds.js';
 
 /** 「无进展」阈值：20 分钟没有任何输出（07 §6 失败态表）。 */
@@ -107,6 +109,7 @@ export interface PermissionInboxCard extends InboxCardBase {
   /** 已知请求方或工作区的信任档位事实说明（未知则为 null，不猜测）。 */
   readonly trustModeLabel?: string | null;
   readonly impact: string;
+  readonly planTitle?: string | null;
   readonly planStatusWord: string | null;
 }
 
@@ -122,6 +125,7 @@ export interface PlanInboxCard extends InboxCardBase {
   readonly kind: 'plan';
   readonly title: string;
   readonly summary: string;
+  readonly autoApprovePlans?: boolean;
   readonly steps: readonly PlanStepFact[];
 }
 
@@ -158,6 +162,7 @@ export interface StalledInboxCard extends InboxCardBase {
 export interface EscapeInboxCard extends InboxCardBase {
   readonly kind: 'escape';
   readonly runId: string;
+  readonly adapterLabel?: string | null;
   readonly planTitle: string;
   readonly subtaskTitle: string;
   readonly paths: readonly string[];
@@ -174,6 +179,7 @@ export type InboxCard =
 export interface RunningRow {
   readonly id: string;
   readonly runId: string;
+  readonly workspaceId?: string | null;
   readonly channelId: string | null;
   readonly planId: string | null;
   readonly subtaskId: string | null;
@@ -254,26 +260,6 @@ function toolCategoryVerb(category: string | null): string | null {
       return '处理';
     default:
       return null;
-  }
-}
-
-export function permissionCategoryLabel(category: string): string {
-  switch (category) {
-    case 'bash':
-    case 'shell':
-      return '命令执行';
-    case 'edit':
-      return '文件编辑';
-    case 'write':
-      return '文件写入';
-    case 'read':
-      return '文件读取';
-    case 'network':
-      return '网络访问';
-    case 'mcp':
-      return '外部工具';
-    default:
-      return '其他操作';
   }
 }
 
@@ -362,6 +348,7 @@ export function formatTrustModeLabel(mode: string | null | undefined): string | 
       return '严格模式（写入与命令需确认）';
     case 'sandbox_smart':
       return '工作区内放行（越出工作区需确认）';
+    case 'full_trust':
     case 'full_auto':
       return '完全信任';
     default:
@@ -654,7 +641,8 @@ export function deriveInbox(input: InboxModelInput): InboxModel {
 
   const subtaskById = new Map<string, { subtask: Subtask; plan: ExecutionPlan }>();
   for (const detail of Object.values(input.planDetails)) {
-    for (const subtask of detail.subtasks) {
+    const subtasks = Array.isArray(detail?.subtasks) ? detail.subtasks : [];
+    for (const subtask of subtasks) {
       subtaskById.set(subtask.id, { subtask, plan: detail.plan });
     }
   }
@@ -666,13 +654,40 @@ export function deriveInbox(input: InboxModelInput): InboxModel {
     if (perm.status !== 'pending') {
       continue;
     }
-    const linked = perm.subtaskId !== null && perm.subtaskId !== undefined ? subtaskById.get(perm.subtaskId) : undefined;
-    const channel = perm.channelId !== null && perm.channelId !== undefined ? channelsById.get(perm.channelId) : undefined;
-    const plan =
-      linked?.plan ??
-      (channel !== undefined && channel.type === 'planner' && channel.activePlanId !== null
+    const rawLinked =
+      perm.subtaskId !== null && perm.subtaskId !== undefined
+        ? subtaskById.get(perm.subtaskId)
+        : undefined;
+    const permChannelId = perm.channelId ?? null;
+    const permWorkspaceId = perm.workspaceId ?? null;
+    const channel = permChannelId !== null ? channelsById.get(permChannelId) : undefined;
+    const linked =
+      rawLinked !== undefined &&
+      (permWorkspaceId === null || rawLinked.plan.workspaceId === permWorkspaceId) &&
+      (permChannelId === null ||
+        (channel !== undefined &&
+          channel.type === 'planner' &&
+          channel.id === permChannelId &&
+          rawLinked.plan.plannerChannelId === channel.id &&
+          rawLinked.plan.workspaceId === channel.workspaceId &&
+          (permWorkspaceId === null || channel.workspaceId === permWorkspaceId)))
+        ? rawLinked
+        : undefined;
+    const fallbackCandidate =
+      channel !== undefined && channel.type === 'planner' && channel.activePlanId !== null
         ? plansById.get(channel.activePlanId)
-        : undefined);
+        : undefined;
+    const fallbackPlan =
+      fallbackCandidate !== undefined &&
+      channel !== undefined &&
+      fallbackCandidate.workspaceId === channel.workspaceId &&
+      fallbackCandidate.plannerChannelId === channel.id &&
+      (perm.workspaceId === null ||
+        perm.workspaceId === undefined ||
+        fallbackCandidate.workspaceId === perm.workspaceId)
+        ? fallbackCandidate
+        : undefined;
+    const plan = linked?.plan ?? fallbackPlan;
     const allowPaths = linked !== undefined ? linked.subtask.allowPaths : null;
     const targetPaths = perm.targetPaths ?? [];
     const workspaceIdForPath = perm.workspaceId ?? plan?.workspaceId ?? null;
@@ -695,7 +710,7 @@ export function deriveInbox(input: InboxModelInput): InboxModel {
       channelId: perm.channelId ?? plan?.plannerChannelId ?? null,
       planId: plan?.id ?? null,
       subtaskId: perm.subtaskId ?? null,
-      agentLabel: linkedAgent?.displayName ?? perm.agentId ?? null,
+      agentLabel: linkedAgent?.displayName ?? null,
       threadTitle: channel?.title ?? null,
       requestId: perm.requestId,
       what: perm.description,
@@ -707,6 +722,7 @@ export function deriveInbox(input: InboxModelInput): InboxModel {
       blockedReason,
       trustModeLabel: formatTrustModeLabel(linkedAgent?.defaultTrustMode),
       impact,
+      planTitle: plan?.title ?? null,
       planStatusWord: plan !== undefined ? planStatusWord(plan.status) : null,
     });
   }
@@ -715,8 +731,8 @@ export function deriveInbox(input: InboxModelInput): InboxModel {
   for (const plan of input.plans) {
     const detail = input.planDetails[plan.id];
     const channel = channelsById.get(plan.plannerChannelId);
-    const subtasks = detail?.subtasks ?? [];
-    const runs = detail?.runs ?? [];
+    const subtasks = Array.isArray(detail?.subtasks) ? detail.subtasks : [];
+    const runs = Array.isArray(detail?.runs) ? detail.runs : [];
     const base = {
       createdAt: plan.createdAt,
       workspaceId: plan.workspaceId,
@@ -735,6 +751,7 @@ export function deriveInbox(input: InboxModelInput): InboxModel {
         blocking: INBOX_KIND_SPECS.plan.blocking,
         title: plan.title,
         summary: plan.summary,
+        autoApprovePlans: channel?.autoApprovePlans ?? false,
         steps: subtasks.map((st) => ({
           subtaskId: st.id,
           title: st.title,
@@ -848,6 +865,7 @@ export function deriveInbox(input: InboxModelInput): InboxModel {
     running.push({
       id: `run:${fact.runId}`,
       runId: fact.runId,
+      workspaceId: linked?.plan.workspaceId ?? channel?.workspaceId ?? null,
       channelId: fact.channelId,
       planId: fact.planId ?? linked?.plan.id ?? null,
       subtaskId: fact.subtaskId,
@@ -882,7 +900,9 @@ export function deriveInbox(input: InboxModelInput): InboxModel {
 
   // ── 越界已放行卡（只对 pi；且只在该 run 仍是最新一次、子任务仍为失败时说真话） ───────
   for (const detail of Object.values(input.planDetails)) {
-    for (const run of detail.runs) {
+    const detailRuns = Array.isArray(detail?.runs) ? detail.runs : [];
+    const detailSubtasks = Array.isArray(detail?.subtasks) ? detail.subtasks : [];
+    for (const run of detailRuns) {
       if (run.adapterId !== 'pi' || run.outOfScopePaths.length === 0) {
         continue;
       }
@@ -890,15 +910,12 @@ export function deriveInbox(input: InboxModelInput): InboxModel {
       if (input.interactiveApprovalByAdapter?.[run.adapterId] !== false) {
         continue;
       }
-      const subtask = detail.subtasks.find((s) => s.id === run.subtaskId);
+      const subtask = detailSubtasks.find((s) => s.id === run.subtaskId);
       if (subtask === undefined) {
         continue;
       }
       // 续跑 / 换人成功后旧 run 仍在 runs 里：不再声称「已判失败 / 未合入」。
-      const runsForSubtask = detail.runs
-        .filter((r) => r.subtaskId === run.subtaskId)
-        .sort((a, b) => a.startedAt.localeCompare(b.startedAt));
-      const latestRun = runsForSubtask[runsForSubtask.length - 1];
+      const latestRun = getLatestSubtaskRun(detailRuns, run.subtaskId);
       if (latestRun?.id !== run.id || subtask.status !== 'failed') {
         continue;
       }
@@ -915,6 +932,7 @@ export function deriveInbox(input: InboxModelInput): InboxModel {
         agentLabel: subtask !== undefined ? agentLabelOfSubtask(subtask, rosterById) : null,
         threadTitle: channel?.title ?? null,
         runId: run.id,
+        adapterLabel: adapterDisplayName(run.adapterId),
         planTitle: detail.plan.title,
         subtaskTitle: subtask.title,
         paths: run.outOfScopePaths,

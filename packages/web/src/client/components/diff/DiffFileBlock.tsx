@@ -1,6 +1,6 @@
 import type { DiffFileEntry } from '@agent-delegate/shared';
 import { ChevronDown, ChevronRight, MessageSquare, RotateCcw, Undo2 } from 'lucide-react';
-import { type ReactElement, useState } from 'react';
+import { type ReactElement, useEffect, useMemo, useState } from 'react';
 import {
   type HunkDecisions,
   computeReviewTotals,
@@ -16,10 +16,11 @@ import { UnifiedDiffTable } from './UnifiedDiffTable.js';
 export interface DiffFilePlanReviewProps {
   readonly decisions: HunkDecisions;
   readonly readOnly: boolean;
+  readonly canComment?: boolean;
   readonly pendingHunkKeys: Readonly<Record<string, boolean>>;
   readonly comments: readonly string[];
   readonly onHunkDecision: (hunkKey: string, decision: 'accepted' | 'rejected' | null) => void;
-  readonly onAddComment: (text: string) => void;
+  readonly onAddComment: (text: string) => Promise<void> | void;
 }
 
 export interface DiffFileBlockProps {
@@ -28,8 +29,11 @@ export interface DiffFileBlockProps {
   readonly viewMode: DiffViewMode;
   readonly isFocused: boolean;
   readonly pendingKey: string | null;
+  readonly totalDiffLines?: number;
   readonly readOnlyActions?: boolean;
   readonly canWriteWorkspaceDiff?: boolean;
+  readonly compactSummaryOnly?: boolean;
+  readonly compactPlanFileState?: 'accepted' | 'rejected' | 'partial' | 'pending';
   readonly planReview?: DiffFilePlanReviewProps;
   readonly blockRef?: (el: HTMLDivElement | null) => void;
   readonly onOpenFile?: (filePath: string) => void;
@@ -65,8 +69,11 @@ export function DiffFileBlock({
   viewMode,
   isFocused,
   pendingKey,
+  totalDiffLines,
   readOnlyActions = false,
   canWriteWorkspaceDiff = true,
+  compactSummaryOnly = false,
+  compactPlanFileState,
   planReview,
   blockRef,
   onOpenFile,
@@ -88,9 +95,23 @@ export function DiffFileBlock({
     Readonly<Record<string, boolean>>
   >({});
   const [commentDraft, setCommentDraft] = useState('');
+  const [commentSubmitting, setCommentSubmitting] = useState(false);
+  const [commentError, setCommentError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setCommentError(null);
+  }, [entry.filePath]);
+
+  const fileTotalLines = useMemo(
+    () => entry.hunks.reduce((sum, h) => sum + h.lines.length, 0),
+    [entry.hunks],
+  );
+  const effectiveHighlightTotalLines = Math.max(fileTotalLines, totalDiffLines ?? 0);
 
   const planFileState =
-    planReview !== undefined ? fileDecisionState(entry, planReview.decisions) : null;
+    planReview !== undefined
+      ? fileDecisionState(entry, planReview.decisions)
+      : (compactPlanFileState ?? null);
   const planFileTotals =
     planReview !== undefined ? computeReviewTotals([entry], planReview.decisions) : null;
   const displayAdd = planFileTotals !== null ? planFileTotals.add : entry.additions;
@@ -110,12 +131,26 @@ export function DiffFileBlock({
     planReview.onHunkDecision(hunkKey, current === target ? null : target);
   }
 
-  function submitPlanComment(): void {
-    if (planReview === undefined || planReview.readOnly) return;
+  async function submitPlanComment(): Promise<void> {
+    if (planReview === undefined || planReview.readOnly || planReview.canComment === false || commentSubmitting) {
+      return;
+    }
     const trimmed = commentDraft.trim();
     if (trimmed.length === 0) return;
-    planReview.onAddComment(trimmed);
-    setCommentDraft('');
+    setCommentSubmitting(true);
+    setCommentError(null);
+    try {
+      await Promise.resolve(planReview.onAddComment(trimmed));
+      setCommentDraft('');
+    } catch (err) {
+      setCommentError(
+        err instanceof Error && err.message.trim().length > 0
+          ? err.message
+          : '发送审阅意见失败，草稿已保留，请重试。',
+      );
+    } finally {
+      setCommentSubmitting(false);
+    }
   }
 
   return (
@@ -147,9 +182,9 @@ export function DiffFileBlock({
           {entry.status === 'renamed' && entry.oldPath ? (
             <span className="muted mono text-xs truncate">← {entry.oldPath}</span>
           ) : null}
-          {isBinaryFile ? <Badge variant="warning">二进制文件</Badge> : null}
-          {isTooLargeSkip ? <Badge variant="warning">&gt; 2 MiB 已跳过正文</Badge> : null}
-          {isTruncatedSkip ? <Badge variant="warning">已截断</Badge> : null}
+          {isBinaryFile ? <Badge>二进制文件</Badge> : null}
+          {isTooLargeSkip ? <Badge>&gt; 2 MiB 已跳过正文</Badge> : null}
+          {isTruncatedSkip ? <Badge>已截断</Badge> : null}
         </div>
 
         <div className="row-xs shrink-0">
@@ -189,7 +224,8 @@ export function DiffFileBlock({
         </div>
       </div>
 
-      <div className="diff-file-body">
+      {compactSummaryOnly ? null : (
+        <div className="diff-file-body">
         {entry.hunks.length === 0 ? (
           <div className="diff-skipped-notice">
             {isTruncatedSkip
@@ -291,13 +327,13 @@ export function DiffFileBlock({
                       </Button>
                     ) : null}
 
-                    {planReview !== undefined ? (
+                    {planReview !== undefined && !planReview.readOnly ? (
                       <span className="review-hunk-actions">
                         <button
                           type="button"
                           className={`btn btn-sm${planHunkState === 'accepted' ? ' btn--verify' : ' btn-ghost'}`}
                           data-decision="accepted"
-                          disabled={planReview.readOnly || !hasRealKey || planHunkBusy}
+                          disabled={!hasRealKey || planHunkBusy}
                           aria-pressed={planHunkState === 'accepted'}
                           title={!hasRealKey ? '缺少真实块键' : undefined}
                           onClick={() => {
@@ -310,7 +346,7 @@ export function DiffFileBlock({
                           type="button"
                           className={`btn btn-sm${planHunkState === 'rejected' ? ' btn-danger' : ' btn-ghost'}`}
                           data-decision="rejected"
-                          disabled={planReview.readOnly || !hasRealKey || planHunkBusy}
+                          disabled={!hasRealKey || planHunkBusy}
                           aria-pressed={planHunkState === 'rejected'}
                           title={!hasRealKey ? '缺少真实块键' : undefined}
                           onClick={() => {
@@ -319,6 +355,12 @@ export function DiffFileBlock({
                         >
                           {planHunkState === 'rejected' ? '已拒绝' : '拒绝'}
                         </button>
+                      </span>
+                    ) : planReview !== undefined && planHunkState !== null ? (
+                      <span
+                        className={`chip${planHunkState === 'accepted' ? ' chip--add' : ' chip--del'}`}
+                      >
+                        {planHunkState === 'accepted' ? '已接受' : '已拒绝'}
                       </span>
                     ) : readOnlyActions ? null : onRevertHunk !== undefined && onUndoHunk !== undefined ? (
                       isHunkReverted ? (
@@ -364,16 +406,25 @@ export function DiffFileBlock({
                 </div>
 
                 {isHunkCollapsed ? null : viewMode === 'unified' ? (
-                  <UnifiedDiffTable lines={visibleLines} filePath={entry.filePath} />
+                  <UnifiedDiffTable
+                    lines={visibleLines}
+                    filePath={entry.filePath}
+                    totalDiffLines={effectiveHighlightTotalLines}
+                  />
                 ) : (
-                  <SplitDiffGrid lines={visibleLines} filePath={entry.filePath} />
+                  <SplitDiffGrid
+                    lines={visibleLines}
+                    filePath={entry.filePath}
+                    totalDiffLines={effectiveHighlightTotalLines}
+                  />
                 )}
               </div>
             );
           })
         )}
 
-        {planReview !== undefined ? (
+        {planReview !== undefined &&
+        (!planReview.readOnly || planReview.comments.length > 0) ? (
           <div className="review-comment">
             {planReview.comments.map((c, idx) => (
               <div className="review-comment-item" key={idx}>
@@ -381,34 +432,62 @@ export function DiffFileBlock({
                 <span>{c}</span>
               </div>
             ))}
-            <div className="review-comment-row">
-              <input
-                className="review-comment-input"
-                type="text"
-                placeholder="对整个文件写一句意见（会作为下一轮 steer 的输入）…"
-                aria-label={`评论 ${entry.filePath}`}
-                value={commentDraft}
-                disabled={planReview.readOnly}
-                onChange={(ev) => setCommentDraft(ev.target.value)}
-                onKeyDown={(ev) => {
-                  if (ev.key === 'Enter') {
-                    ev.preventDefault();
-                    submitPlanComment();
-                  }
-                }}
-              />
-              <button
-                type="button"
-                className="btn btn-sm"
-                disabled={planReview.readOnly || commentDraft.trim().length === 0}
-                onClick={submitPlanComment}
-              >
-                评论
-              </button>
-            </div>
+            {!planReview.readOnly ? (
+              <>
+                {commentError !== null ? (
+                  <div className="form-error text-xs" role="alert">
+                    {commentError}
+                  </div>
+                ) : null}
+                <div className="review-comment-row">
+                  <input
+                    className="review-comment-input"
+                    type="text"
+                    disabled={planReview.canComment === false || commentSubmitting}
+                    placeholder={
+                      planReview.canComment === false
+                        ? '当前审阅未绑定频道，无法发送审阅意见'
+                        : '对整个文件写一句意见（会作为下一轮 steer 的输入）…'
+                    }
+                    aria-label={`评论 ${entry.filePath}`}
+                    value={commentDraft}
+                    onChange={(ev) => {
+                      setCommentDraft(ev.target.value);
+                      if (commentError !== null) {
+                        setCommentError(null);
+                      }
+                    }}
+                    onKeyDown={(ev) => {
+                      if (ev.nativeEvent.isComposing || ev.keyCode === 229) {
+                        return;
+                      }
+                      if (ev.key === 'Enter') {
+                        ev.preventDefault();
+                        void submitPlanComment();
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={
+                      planReview.canComment === false ||
+                      commentSubmitting ||
+                      commentDraft.trim().length === 0
+                    }
+                    onClick={() => {
+                      void submitPlanComment();
+                    }}
+                  >
+                    {commentSubmitting ? '发送中…' : '评论'}
+                  </button>
+                </div>
+              </>
+            ) : null}
           </div>
         ) : null}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

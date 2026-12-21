@@ -158,14 +158,14 @@
   border-radius: var(--r-xs);
   display: grid;
   place-items: center;
-  color: #C2C9D6;
+  color: var(--desk-terminal-icon);
   flex-shrink: 0;
   transition: background-color 120ms var(--ease-studio), color 120ms var(--ease-studio);
 }
 
 .desk-shell-copy:hover {
-  background: rgba(255, 255, 255, 0.12);
-  color: #FFFFFF;
+  background: color-mix(in oklab, var(--desk-terminal-fg) 14%, transparent);
+  color: var(--desk-terminal-fg);
 }
 
 .desk-risks {

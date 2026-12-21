@@ -369,4 +369,50 @@ describe('Composer image input & message image rendering', () => {
       await dom.cleanup();
     }
   });
+
+  it('M10-026: accumulates batch invalid image errors and keeps unrelated imageError when removing an attached image', async () => {
+    const dom = await createDomCtx();
+    seedStores();
+    setSharedApiClient(
+      new ApiClient({
+        baseUrl: 'http://127.0.0.1:4123',
+        getToken: () => 'tok_img_test',
+        fetchImpl: async () => makeJsonResponse(200, {}),
+      }),
+    );
+
+    try {
+      await dom.render(createElement(CenterStream));
+      const fileInput = dom.container.querySelector('input[type="file"]') as HTMLInputElement;
+      assert.ok(fileInput);
+
+      const validPng = new File([TINY_PNG_BYTES], 'ok.png', { type: 'image/png' });
+      const badTxt = new File([new Uint8Array([1, 2])], 'bad.txt', { type: 'text/plain' });
+      const emptyPng = new File([], 'empty.png', { type: 'image/png' });
+      Object.defineProperty(fileInput, 'files', {
+        configurable: true,
+        value: [validPng, badTxt, emptyPng],
+      });
+      await act(async () => {
+        fileInput.dispatchEvent(new globalThis.Event('change', { bubbles: true }));
+        await flushMicrotasks();
+      });
+
+      assert.equal(dom.container.querySelectorAll('.composer-attachment-item').length, 1);
+      const alertText = dom.container.querySelector('[role="alert"]')?.textContent ?? '';
+      assert.match(alertText, /bad\.txt.*格式不支持/);
+      assert.match(alertText, /empty\.png.*内容为空/);
+
+      // Removing the valid image must NOT clear unrelated format/empty errors.
+      const removeBtn = dom.container.querySelector('.composer-attachment-remove') as HTMLButtonElement;
+      assert.ok(removeBtn);
+      await dom.click(removeBtn);
+      assert.equal(dom.container.querySelectorAll('.composer-attachment-item').length, 0);
+      const alertAfterRemove = dom.container.querySelector('[role="alert"]')?.textContent ?? '';
+      assert.match(alertAfterRemove, /bad\.txt.*格式不支持/);
+      assert.match(alertAfterRemove, /empty\.png.*内容为空/);
+    } finally {
+      await dom.cleanup();
+    }
+  });
 });

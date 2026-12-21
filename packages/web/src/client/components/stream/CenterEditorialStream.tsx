@@ -1,4 +1,5 @@
 import {
+  type AdapterId,
   type Channel,
   type ChannelMember,
   type ExecutionPlan,
@@ -10,20 +11,18 @@ import {
   type TurnTimelineItem,
 } from '@agent-delegate/shared';
 import {
-  FileText,
-  ArrowDown,
-  ArrowRight,
   Check,
   CheckCircle2,
   ChevronDown,
   CircleAlert,
   Copy,
   ExternalLink,
+  FileCode2,
+  FileText,
   Gauge,
-  GitBranch,
   KeyRound,
-  ListOrdered,
   Lock,
+  PanelLeft,
   PanelRight,
   RotateCcw,
   ShieldAlert,
@@ -31,6 +30,8 @@ import {
   Timer,
   Users,
   WifiOff,
+  ArrowDown,
+  ArrowRight,
 } from 'lucide-react';
 import { Fragment, type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import { formatFullTimestamp, formatRelativeTime } from '../../lib/format-time.js';
@@ -38,10 +39,23 @@ import {
   type ExecutionFailurePresentation,
   adapterDisplayName,
   defaultModelForEngine,
+  formatEngineDisplayName,
   presentExecutionFailure,
   selectAlternativeEngine,
   selectAvailableEngine,
 } from '../../lib/engine-availability.js';
+
+function toKnownAdapterId(id: string | null | undefined): AdapterId | null {
+  switch (id) {
+    case 'claude-code':
+    case 'codex':
+    case 'opencode':
+    case 'pi':
+      return id;
+    default:
+      return null;
+  }
+}
 
 function FailureDiagnosticIcon({
   icon,
@@ -88,11 +102,14 @@ function FailureDiagnosticCard({
   );
 }
 import {
+  derivePermissionImpact,
   derivePermissionPathCheck,
   formatTrustModeLabel,
 } from '../../lib/inbox-model.js';
 import { getVocab } from '../../lib/vocab.js';
+import { isTauriDesktop, openExternalEditor } from '../../lib/desktop-bridge.js';
 import { formatModShortcut } from '../../lib/platform.js';
+import { permissionCategoryLabel, planStatusWord } from '../../lib/status-dict.js';
 import { classifyInternalText } from '../../lib/internal-text.js';
 import { getSharedApiClient, makeScopedDiffKey, useAppStore } from '../../stores/app-store.js';
 import { resolveChannelQueueKnowledge, useChatStore } from '../../stores/chat-store.js';
@@ -103,12 +120,12 @@ import { useSystemLogStore, type SystemLogEntry } from '../../stores/system-log-
 import type { RunStreamBuffer } from '../../stores/types.js';
 import { consumePendingScrollRestore, rememberNavigationOrigin } from '../../stores/ui-actions.js';
 import { useWorkbenchStore } from '../../stores/workbench-store.js';
+import { resolveChannelPlan } from '../../lib/plan-selector.js';
+import { isNarrowViewportNow, useIsNarrowViewport } from '../../hooks/useStudioNavigation.js';
 import {
   HeaderAttendPill,
   HeaderReturnOriginButton,
   HeaderSearchCompactButton,
-  NarrowSplitSwitch,
-  SidebarToggleButton,
 } from '../layout/StageHeader.js';
 import {
   buildLiveStreamSegments,
@@ -119,15 +136,27 @@ import {
 } from '../../lib/stream-model.js';
 import { RoomMembersModal } from '../modals/RoomMembersModal.js';
 import { RoomRoutingSpine } from '../room/RoomRoutingSpine.js';
-import { RoomRequirementCard, RoomUnresolvedBlock } from '../room/RoomRequirementCard.js';
+import {
+  RoomCardErrorBanner,
+  RoomHandoffCardStatus,
+  RoomRequirementCard,
+  RoomUnresolvedBlock,
+} from '../room/RoomRequirementCard.js';
 import {
   deriveNextSpeaker,
+  derivePickedAgentFromDraft,
   deriveUnansweredMentions,
   deriveUnresolvedLines,
+  formatRoomMentionToken,
+  isSpeakableMember,
+  pickDefaultRoomMembers,
+  replaceOrRemoveAutoMentionToken,
+  toRoomMembers,
   type RoomMemberLike,
 } from '../../lib/room-model.js';
 import { useRoomCardsStore } from '../../stores/room-store.js';
 import { Badge, Button, MarkdownView } from '../ui/index.js';
+import { isNodeLike, registerOverlayLayer } from '../ui/dialog-a11y.js';
 import { PresenceMark } from '../ui/PresenceMark.js';
 import type { MarkdownLocalImageRenderProps } from '../ui/MarkdownView.js';
 import { type ChangedFileItem, ChangedFilesStrip } from './ChangedFilesStrip.js';
@@ -217,26 +246,6 @@ function resolveSenderClass(senderType: Message['senderType']): string {
   }
 }
 
-function permissionCategoryLabel(category: string): string {
-  switch (category) {
-    case 'bash':
-    case 'shell':
-      return '命令执行';
-    case 'edit':
-      return '文件编辑';
-    case 'write':
-      return '文件写入';
-    case 'read':
-      return '文件读取';
-    case 'network':
-      return '网络访问';
-    case 'mcp':
-      return 'MCP 工具';
-    default:
-      return category;
-  }
-}
-
 function isSafeHttpUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);
@@ -244,6 +253,28 @@ function isSafeHttpUrl(rawUrl: string): boolean {
   } catch {
     return false;
   }
+}
+
+function isSystemFailureMessage(msg: Message): boolean {
+  const meta = msg.metadata as Readonly<Record<string, unknown>>;
+  if (
+    msg.metadata.failureReason !== undefined ||
+    meta['isError'] === true ||
+    meta['failed'] === true
+  ) {
+    return true;
+  }
+  if (msg.senderType !== 'system') {
+    return false;
+  }
+  if (
+    /(?:无|没有|未发现|已修复|已解决|已恢复)(?:任何)?(?:失败|错误|异常)/.test(msg.content)
+  ) {
+    return false;
+  }
+  return /^(?:Error|Failed|Aborted|Timeout|执行失败|运行失败|请求失败|连接失败|权限被拒|超时)[:：\s]|(?:Driver\s+reported\s+a\s+failed|timed\s+out|Unauthorized|rate[_ ]?limit|ECONNREFUSED|status\s+[45]\d\d|(?:^|\s)(?:failed|aborted|error)\b(?!\s+(?:free|resolved|fixed)))/i.test(
+    msg.content,
+  );
 }
 
 function TurnCopyButton({ text }: { readonly text: string }): ReactElement {
@@ -280,6 +311,105 @@ function TurnCopyButton({ text }: { readonly text: string }): ReactElement {
 
 const AUTO_SCROLL_THRESHOLD_PX = 64;
 
+function CenterSidebarToggleButton({ id }: { readonly id?: string }): ReactElement {
+  const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed);
+  const mobileDrawerOpen = useAppStore((s) => s.mobileDrawerOpen);
+  const setSidebarCollapsed = useAppStore((s) => s.setSidebarCollapsed);
+  const setMobileDrawerOpen = useAppStore((s) => s.setMobileDrawerOpen);
+  const isNarrow = useIsNarrowViewport();
+
+  function handleToggleSidebar(): void {
+    if (isNarrowViewportNow()) {
+      setMobileDrawerOpen(!mobileDrawerOpen);
+    } else {
+      setSidebarCollapsed(!sidebarCollapsed);
+    }
+  }
+
+  const isExpanded = isNarrow ? mobileDrawerOpen : !sidebarCollapsed;
+  const label = isExpanded ? '切换左侧导航栏' : '展开左侧导航栏';
+
+  return (
+    <button
+      id={id}
+      type="button"
+      className="btn btn--ghost btn--icon stage-nav-toggle"
+      title={`${label} (${formatModShortcut('B')})`}
+      aria-label={label}
+      aria-controls="left-sidebar"
+      aria-expanded={isExpanded}
+      onClick={handleToggleSidebar}
+    >
+      <PanelLeft size={14} strokeWidth={1.5} />
+    </button>
+  );
+}
+
+function CenterNarrowSplitSwitch({
+  id,
+  channelId,
+  workspaceKind,
+  splitTabLabel,
+  changedFileCount,
+}: {
+  readonly id?: string;
+  readonly channelId: string | null;
+  readonly workspaceKind: string | null;
+  readonly splitTabLabel: string;
+  readonly changedFileCount: number;
+}): ReactElement | null {
+  const splitActivePane = useAppStore((s) => s.splitActivePane);
+  const setSplitActivePane = useAppStore((s) => s.setSplitActivePane);
+
+  if (channelId === null || workspaceKind === 'virtual') {
+    return null;
+  }
+
+  function handleSelectDiffPane(): void {
+    if (channelId !== null) {
+      const wb = useWorkbenchStore.getState();
+      const chState = wb.getChannelState(channelId);
+      if (changedFileCount > 0 && chState.tabs.length === 0) {
+        wb.openAllChangesTab(channelId);
+      } else {
+        wb.setChannelOpen(channelId, true);
+      }
+    }
+    setSplitActivePane('diff');
+  }
+
+  return (
+    <div
+      id={id}
+      className="segmented split-only"
+      role="group"
+      aria-label="窄窗视图切换"
+    >
+      <button
+        type="button"
+        className="segmented-btn"
+        aria-pressed={splitActivePane === 'stream'}
+        onClick={() => setSplitActivePane('stream')}
+      >
+        对话
+      </button>
+      <button
+        type="button"
+        className="segmented-btn"
+        aria-pressed={splitActivePane === 'diff'}
+        title={
+          changedFileCount > 0
+            ? `${splitTabLabel}（${changedFileCount} 个改动文件）`
+            : `打开文件与${splitTabLabel}面板`
+        }
+        onClick={handleSelectDiffPane}
+      >
+        {splitTabLabel}
+      </button>
+    </div>
+  );
+}
+
 export function CenterEditorialStream({ className }: CenterEditorialStreamProps): ReactElement {
   const selectedWorkspaceId = useAppStore((s) => s.selectedWorkspaceId);
   const workspaces = useAppStore((s) => s.workspaces);
@@ -296,6 +426,12 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   const scopedDiffFullByKey = useAppStore((s) => s.scopedDiffFullByKey);
   const pendingPermissions = useAppStore((s) => s.pendingPermissions);
 
+  const activeView = useAppStore((s) => s.activeView);
+  const splitActivePane = useAppStore((s) => s.splitActivePane);
+  const isNarrowViewport = useIsNarrowViewport();
+  const stageHeaderActive =
+    activeView !== 'workspaces' || (isNarrowViewport && splitActivePane === 'diff');
+
   const setComposerDraft = useAppStore((s) => s.setComposerDraft);
   const setFocusedDiffFilePath = useAppStore((s) => s.setFocusedDiffFilePath);
   const setWorkspaceImportOpen = useAppStore((s) => s.setWorkspaceImportOpen);
@@ -303,6 +439,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   const membersModalOpen = useAppStore((s) => s.roomMembersModalOpen);
   const setMembersModalOpen = useAppStore((s) => s.setRoomMembersModalOpen);
   const pushNotification = useAppStore((s) => s.pushNotification);
+  const requestGuardedAction = useAppStore((s) => s.requestGuardedAction);
   const findOrCreatePlannerAgent = useAppStore((s) => s.findOrCreatePlannerAgent);
   const targetStreamCard = useInboxStore((s) => s.targetStreamCard);
   const focusStreamCard = useInboxStore((s) => s.focusStreamCard);
@@ -366,31 +503,54 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   const continueSubtask = usePlanStore((s) => s.continueSubtask);
 
   const [groupMenuOpen, setGroupMenuOpen] = useState(false);
+  const groupMenuAnchorRef = useRef<HTMLDivElement | null>(null);
+  const groupMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!groupMenuOpen || typeof globalThis.window === 'undefined') {
+    if (!groupMenuOpen || typeof globalThis.document === 'undefined') {
       return;
     }
+    const doc = groupMenuRef.current?.ownerDocument ?? globalThis.document;
+    const layer = registerOverlayLayer(doc, {
+      kind: 'popover',
+      getRootElement: () => groupMenuRef.current,
+      baseZIndex: 45,
+    });
     const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.isComposing || event.keyCode === 229) {
+        return;
+      }
+      if (!layer.isTopmost()) {
+        return;
+      }
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
+        event.stopImmediatePropagation();
         setGroupMenuOpen(false);
-        const btn = globalThis.document?.getElementById('btn-group-menu');
+        const btn = doc.getElementById('btn-group-menu');
         btn?.focus();
       }
     };
-    const onPointerDown = (event: PointerEvent): void => {
-      const target = event.target as HTMLElement | null;
-      if (target?.closest('.group-header-menu-anchor') === null) {
-        setGroupMenuOpen(false);
+    const onPointerDown = (event: PointerEvent | MouseEvent): void => {
+      if (!layer.isTopmost()) {
+        return;
       }
+      const target = isNodeLike(event.target) ? event.target : null;
+      if (target === null) {
+        return;
+      }
+      if (groupMenuAnchorRef.current?.contains(target)) {
+        return;
+      }
+      setGroupMenuOpen(false);
     };
-    globalThis.window.addEventListener('keydown', onKeyDown, true);
-    globalThis.window.addEventListener('pointerdown', onPointerDown);
+    doc.addEventListener('keydown', onKeyDown, true);
+    doc.addEventListener('mousedown', onPointerDown);
     return () => {
-      globalThis.window.removeEventListener('keydown', onKeyDown, true);
-      globalThis.window.removeEventListener('pointerdown', onPointerDown);
+      doc.removeEventListener('keydown', onKeyDown, true);
+      doc.removeEventListener('mousedown', onPointerDown);
+      layer.dispose();
     };
   }, [groupMenuOpen]);
   const [resolvingPermIds, setResolvingPermIds] = useState<ReadonlySet<string>>(new Set());
@@ -400,6 +560,10 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   const [highlightedPermissionId, setHighlightedPermissionId] = useState<string | null>(null);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [creatingStarterChannel, setCreatingStarterChannel] = useState(false);
+  const [autoApproveSaving, setAutoApproveSaving] = useState(false);
+  const [autoApproveErrorByChannel, setAutoApproveErrorByChannel] = useState<
+    Readonly<Record<string, string | null>>
+  >({});
 
   const messageListRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
@@ -569,7 +733,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
       if (thinking !== null && thinkingKind !== null) {
         suppressedThinking.add(m.id);
         // 内容与 thinking 同文时不重复入 dock（复核 N3/N5：trim 对称比较）
-        if (thinking !== m.content.trim()) {
+        if (thinking.trim() !== m.content.trim()) {
           internal.push({
             id: `thinking:msg:${m.id}`,
             channelId: m.channelId,
@@ -577,6 +741,24 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
             text: thinking,
             createdAt: m.createdAt,
           });
+        }
+      }
+      // timeline 内的 text 切片也要过内部文本分类器（M08-023），避免混杂消息漏出内部切片
+      if (kind === null && Array.isArray(m.metadata.timeline)) {
+        for (let idx = 0; idx < m.metadata.timeline.length; idx += 1) {
+          const item = m.metadata.timeline[idx];
+          if (item?.kind === 'text') {
+            const sliceKind = classifyInternalText(item.text);
+            if (sliceKind !== null && item.text.trim() !== m.content.trim()) {
+              internal.push({
+                id: `timeline:msg:${m.id}:${idx}`,
+                channelId: m.channelId,
+                kind: sliceKind,
+                text: item.text,
+                createdAt: m.createdAt,
+              });
+            }
+          }
         }
       }
     }
@@ -601,47 +783,27 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     if (!isGroupRoom) {
       return [];
     }
-    return members.map((member) => {
-      const agent = rosterMap.get(member.rosterAgentId);
-      return {
-        id: member.rosterAgentId,
-        displayName: agent?.displayName ?? member.rosterAgentId,
-        enabled: agent?.enabled ?? false,
-      };
-    });
-  }, [isGroupRoom, members, rosterMap]);
+    return toRoomMembers(members, rosterAgents, driversModels);
+  }, [isGroupRoom, members, rosterAgents, driversModels]);
 
-  const [pickedAgentId, setPickedAgentId] = useState<string | null>(null);
   const [pickOpen, setPickOpen] = useState(false);
-  const prevMessageCountRef = useRef<number>(messages.length);
+  const autoPickedTokenRef = useRef<string | null>(null);
   useEffect(() => {
-    setPickedAgentId(null);
     setPickOpen(false);
+    autoPickedTokenRef.current = null;
   }, [activeChannel?.id]);
-  // 点名在消息发出后即失效（真实路由已生效），避免留下假的「已点名」状态。
-  useEffect(() => {
-    if (messages.length !== prevMessageCountRef.current) {
-      prevMessageCountRef.current = messages.length;
-      setPickedAgentId(null);
-    }
-  }, [messages.length]);
-  // 复核 P3-2：草稿里已经没有那个 @成员 时，点名状态必须失效（否则队列条会继续说「你点名了 X」）。
+
+  // M14-009 / M14-010：从草稿内容派生已点名成员，收到任意新消息不擦除草稿里的有效点名意图；
+  // 发送消息清空草稿后自动归零。
+  const pickedAgentId = useMemo(
+    () => (isGroupRoom ? derivePickedAgentFromDraft(activeChannelDraft, roomMembers) : null),
+    [isGroupRoom, activeChannelDraft, roomMembers],
+  );
   useEffect(() => {
     if (pickedAgentId === null) {
-      return;
+      autoPickedTokenRef.current = null;
     }
-    const member = roomMembers.find((m) => m.id === pickedAgentId);
-    if (member === undefined) {
-      setPickedAgentId(null);
-      return;
-    }
-    const token = member.displayName.includes(' ')
-      ? `@"${member.displayName}"`
-      : `@${member.displayName}`;
-    if (!activeChannelDraft.includes(token)) {
-      setPickedAgentId(null);
-    }
-  }, [pickedAgentId, roomMembers, activeChannelDraft]);
+  }, [pickedAgentId]);
 
   const roomUnanswered = useMemo(
     () => (isGroupRoom ? deriveUnansweredMentions(roomMembers, messages) : []),
@@ -666,12 +828,14 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   );
 
   const cardsByChannelId = useRoomCardsStore((s) => s.cardsByChannelId);
+  const cardsLoadingByChannelId = useRoomCardsStore((s) => s.loadingByChannelId);
   const cardsErrorByChannelId = useRoomCardsStore((s) => s.errorByChannelId);
   const creatingCardByChannelId = useRoomCardsStore((s) => s.creatingByChannelId);
   const handingOffCardId = useRoomCardsStore((s) => s.handingOffCardId);
   const loadRoomCards = useRoomCardsStore((s) => s.loadCards);
   const createRoomCard = useRoomCardsStore((s) => s.createCard);
   const handoffRoomCard = useRoomCardsStore((s) => s.handoffCard);
+  const clearRoomCardError = useRoomCardsStore((s) => s.clearError);
 
   const activeChannelId = activeChannel?.id ?? null;
   // M3 C2-A：真实路由理由上屏（复核 P2-1）。数据来自 daemon 的 group.turn_state /
@@ -704,11 +868,11 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   }, [isGroupRoom, activeChannelId, routingStatusByChannel]);
 
   const activeChannelType = activeChannel?.type ?? null;
-  // 规划频道只有在真的收到过「转交卡」载体消息时才去查卡；否则不发多余请求。
-  const hasHandoffCardMessage = useMemo(
-    () => allMessages.some((m) => m.metadata.requirementCardId !== undefined),
+  const handoffCardMessage = useMemo(
+    () => allMessages.find((m) => m.metadata.requirementCardId !== undefined) ?? null,
     [allMessages],
   );
+  const hasHandoffCardMessage = handoffCardMessage !== null;
   useEffect(() => {
     if (activeChannelId === null || activeChannelType === null) {
       return;
@@ -728,20 +892,67 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     activeChannelType === 'planner' && channelCards.length > 0
       ? channelCards[channelCards.length - 1]!
       : null;
+  const cardsLoading = activeChannelId !== null ? (cardsLoadingByChannelId[activeChannelId] ?? false) : false;
   const cardError = activeChannelId !== null ? (cardsErrorByChannelId[activeChannelId] ?? null) : null;
   const creatingCard = activeChannelId !== null ? (creatingCardByChannelId[activeChannelId] ?? false) : false;
+  const hasUserRoomMessage = useMemo(
+    () => messages.some((m) => m.senderType === 'user'),
+    [messages],
+  );
+
+  function navigateToChannelSafely(targetChannelId: string, failureTitle: string): void {
+    requestGuardedAction(() => {
+      void selectChannel(targetChannelId).catch((err) => {
+        pushNotification(
+          'warning',
+          failureTitle,
+          err instanceof Error ? err.message : '目标频道可能已被删除或暂不可用。',
+        );
+      });
+    });
+  }
+
+  async function handleHandoffRoomCard(cardId: string): Promise<void> {
+    const result = await handoffRoomCard(cardId);
+    if (result === null) {
+      return;
+    }
+    pushNotification(
+      'success',
+      '已转交规划',
+      '新建了一条干净的规划频道，只带这张需求卡。',
+    );
+    navigateToChannelSafely(result.channel.id, '无法自动打开转交后的频道');
+  }
 
   function handlePickAgent(agentId: string): void {
     const member = roomMembers.find((m) => m.id === agentId);
-    if (member === undefined || activeChannel === null) {
+    if (member === undefined || !isSpeakableMember(member) || activeChannel === null) {
       return;
     }
-    setPickedAgentId(agentId);
     setPickOpen(false);
-    const token = member.displayName.includes(' ')
-      ? `@"${member.displayName}" `
-      : `@${member.displayName} `;
-    handleChangeChannelDraft(`${token}${activeChannelDraft}`);
+    const nextToken = formatRoomMentionToken(member.displayName);
+    let nextDraft = activeChannelDraft;
+    if (autoPickedTokenRef.current !== null) {
+      const { nextDraft: replacedDraft, replaced } = replaceOrRemoveAutoMentionToken(
+        activeChannelDraft,
+        autoPickedTokenRef.current,
+        nextToken,
+      );
+      if (replaced) {
+        nextDraft = replacedDraft;
+      } else if (derivePickedAgentFromDraft(activeChannelDraft, roomMembers) !== agentId) {
+        nextDraft =
+          activeChannelDraft.length > 0 ? `${nextToken} ${activeChannelDraft}` : `${nextToken} `;
+      }
+    } else if (derivePickedAgentFromDraft(activeChannelDraft, roomMembers) !== agentId) {
+      nextDraft =
+        activeChannelDraft.length > 0 ? `${nextToken} ${activeChannelDraft}` : `${nextToken} `;
+    }
+    autoPickedTokenRef.current = nextToken;
+    if (nextDraft !== activeChannelDraft) {
+      handleChangeChannelDraft(nextDraft);
+    }
     composerRef.current?.focus();
   }
 
@@ -785,7 +996,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
               m.createdAt > stream.startedAt) ||
             (m.senderType === 'system' &&
               m.createdAt >= stream.startedAt &&
-              /失败|中断|错误|异常|超时|不可用|failed|aborted|error/i.test(m.content)),
+              isSystemFailureMessage(m)),
         );
         if (!superseded) {
           candidateStreams.push(stream);
@@ -845,83 +1056,41 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
   }, [channelLiveStreams]);
 
   const dockOpen = useSystemLogStore((s) => s.dockOpen);
+  const openSystemLogDockFromStream = useSystemLogStore((s) => s.openDock);
   const toggleSystemLogDock = useSystemLogStore((s) => s.toggleDock);
   const syncSystemLogEntries = useSystemLogStore((s) => s.syncEntries);
-  const combinedInternalEntries = useMemo(() => {
-    const persistedTexts = new Set(internalMessageEntries.map((e) => e.text));
-    const streamEntries: SystemLogEntry[] = [];
-    for (const stream of channelLiveStreams) {
-      const kind = classifyInternalText(stream.text);
-      if (kind === null || persistedTexts.has(stream.text)) {
-        continue;
-      }
-      streamEntries.push({
-        id: `stream:${stream.runId}`,
-        channelId: stream.channelId ?? '',
-        kind,
-        text: stream.text,
-        createdAt: stream.startedAt,
-      });
-    }
-    for (const stream of channelLiveStreams) {
-      const thinkingKind =
-        stream.thinking.length > 0 ? classifyInternalText(stream.thinking) : null;
-      if (thinkingKind === null || persistedTexts.has(stream.thinking)) {
-        continue;
-      }
-      streamEntries.push({
-        id: `thinking:stream:${stream.runId}`,
-        channelId: stream.channelId ?? '',
-        kind: thinkingKind,
-        text: stream.thinking,
-        createdAt: stream.startedAt,
-      });
-    }
-    return [...internalMessageEntries, ...streamEntries].sort((a, b) =>
-      a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0,
-    );
-  }, [internalMessageEntries, channelLiveStreams]);
-  useEffect(() => {
-    if (activeChannel !== null) {
-      syncSystemLogEntries(activeChannel.id, combinedInternalEntries);
-    }
-  }, [activeChannel?.id, combinedInternalEntries, syncSystemLogEntries]);
 
-  const activePlannerPlan: ExecutionPlan | null = useMemo(() => {
-    if (activeChannel === null || activeChannel.type !== 'planner') {
-      return null;
-    }
-    const plans = plansByWorkspace[activeChannel.workspaceId] ?? [];
-    if (activeChannel.activePlanId !== null) {
-      const found = plans.find((p) => p.id === activeChannel.activePlanId);
-      if (found !== undefined) {
-        return found;
-      }
-    }
-    const channelPlans = plans.filter((p) => p.plannerChannelId === activeChannel.id);
-    return channelPlans[channelPlans.length - 1] ?? null;
-  }, [activeChannel, plansByWorkspace]);
+  const resolvedPlannerPlan = useMemo(
+    () =>
+      resolveChannelPlan({
+        workspaceId: activeChannel?.workspaceId ?? null,
+        channelId: activeChannel?.id ?? null,
+        channelsByWorkspace,
+        plansByWorkspace,
+        planDetailsById,
+      }),
+    [activeChannel?.workspaceId, activeChannel?.id, channelsByWorkspace, plansByWorkspace, planDetailsById],
+  );
 
-  const activePlannerPlanDetail =
-    activePlannerPlan !== null ? planDetailsById[activePlannerPlan.id] : undefined;
+  const activePlannerPlan: ExecutionPlan | null = resolvedPlannerPlan.plan;
+  const activePlannerPlanDetail = resolvedPlannerPlan.detail;
 
   const awaitingPlan: ExecutionPlan | null = useMemo(() => {
     if (activeChannel === null || activeChannel.type !== 'planner') {
       return null;
     }
-    const plans = plansByWorkspace[activeChannel.workspaceId] ?? [];
-    if (activeChannel.activePlanId !== null) {
-      const active = plans.find((p) => p.id === activeChannel.activePlanId);
-      if (active?.status === 'awaiting_approval') {
-        return active;
-      }
+    if (activePlannerPlan?.status === 'awaiting_approval') {
+      return activePlannerPlan;
     }
-    return (
-      plans.find(
-        (p) => p.plannerChannelId === activeChannel.id && p.status === 'awaiting_approval',
-      ) ?? null
+    const plans = plansByWorkspace[activeChannel.workspaceId] ?? [];
+    const ownedAwaiting = plans.filter(
+      (p) =>
+        p.workspaceId === activeChannel.workspaceId &&
+        p.plannerChannelId === activeChannel.id &&
+        p.status === 'awaiting_approval',
     );
-  }, [activeChannel, plansByWorkspace]);
+    return ownedAwaiting[ownedAwaiting.length - 1] ?? null;
+  }, [activeChannel, activePlannerPlan, plansByWorkspace]);
 
   const awaitingPlanDetail =
     awaitingPlan !== null ? planDetailsById[awaitingPlan.id] : undefined;
@@ -942,42 +1111,135 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     }
   }, [activePlannerPlan?.id, activePlannerPlan?.status, activePlannerPlanDetail, selectPlan]);
 
-  const channelPendingPermissions: readonly PermissionRequestRecord[] = useMemo(() => {
+  const { channelPendingPermissions, awaitingPermissionAnomalies } = useMemo(() => {
     if (activeChannel === null) {
-      return [];
+      return {
+        channelPendingPermissions: [] as readonly PermissionRequestRecord[],
+        awaitingPermissionAnomalies: [] as SystemLogEntry[],
+      };
     }
-    const activeSubtaskIds = new Set<string>([
-      ...(awaitingPlanDetail?.subtasks.map((s) => s.id) ?? []),
-      ...(activePlannerPlanDetail?.subtasks.map((s) => s.id) ?? []),
-      ...(activeChannel.type === 'planner' && activeChannel.activePlanId !== null
-        ? (planDetailsById[activeChannel.activePlanId]?.subtasks.map((s) => s.id) ?? [])
-        : []),
-    ]);
-    return pendingPermissions.filter((perm) => {
-      if (permissionLifecycleById[perm.requestId]?.status === 'resolved') {
-        return false;
-      }
-      if (perm.channelId === activeChannel.id) {
-        return true;
-      }
+    const awaitingSubtaskIds = new Set<string>(
+      awaitingPlanDetail?.subtasks.map((s) => s.id) ?? [],
+    );
+    for (const detail of Object.values(planDetailsById)) {
       if (
+        detail.plan.workspaceId === activeChannel.workspaceId &&
+        detail.plan.plannerChannelId === activeChannel.id &&
+        detail.plan.status === 'awaiting_approval'
+      ) {
+        for (const st of detail.subtasks) {
+          awaitingSubtaskIds.add(st.id);
+        }
+      }
+    }
+    const activeSubtaskIds = new Set<string>();
+    if (activePlannerPlanDetail !== undefined && activePlannerPlanDetail.plan.status !== 'awaiting_approval') {
+      for (const st of activePlannerPlanDetail.subtasks) {
+        activeSubtaskIds.add(st.id);
+      }
+    }
+    for (const detail of Object.values(planDetailsById)) {
+      if (
+        detail.plan.workspaceId === activeChannel.workspaceId &&
+        detail.plan.plannerChannelId === activeChannel.id &&
+        detail.plan.status !== 'awaiting_approval'
+      ) {
+        for (const st of detail.subtasks) {
+          activeSubtaskIds.add(st.id);
+        }
+      }
+    }
+
+    const visiblePerms: PermissionRequestRecord[] = [];
+    const anomalies: SystemLogEntry[] = [];
+    for (const perm of pendingPermissions ?? []) {
+      if (permissionLifecycleById[perm.requestId]?.status === 'resolved') {
+        continue;
+      }
+      const belongsByChannel = perm.channelId === activeChannel.id;
+      const belongsBySubtask =
         perm.subtaskId !== null &&
         perm.subtaskId !== undefined &&
-        activeSubtaskIds.has(perm.subtaskId)
-      ) {
-        return true;
+        activeSubtaskIds.has(perm.subtaskId);
+      const belongsToAwaitingSubtask =
+        perm.subtaskId !== null &&
+        perm.subtaskId !== undefined &&
+        awaitingSubtaskIds.has(perm.subtaskId);
+      if (!belongsByChannel && !belongsBySubtask) {
+        if (belongsToAwaitingSubtask) {
+          anomalies.push({
+            id: `perm-awaiting:${perm.requestId}`,
+            channelId: activeChannel.id,
+            kind: 'permission_receipt',
+            text: `异常：未批准计划子任务 ${perm.subtaskId} 收到跨频道/无频道权限请求 (${perm.toolName})`,
+            createdAt: perm.createdAt,
+          });
+        }
+        // 契约 3.6 & M09-005：无 channelId 的孤立或仅绑定未批准子任务的权限请求严禁借用当前会话。
+        continue;
       }
-      // 契约 3.6：无 channelId 的孤立权限请求严禁借用当前会话，统一由全局待办详情抽屉承接。
-      return false;
-    });
+      visiblePerms.push(perm);
+    }
+    return {
+      channelPendingPermissions: visiblePerms,
+      awaitingPermissionAnomalies: anomalies,
+    };
   }, [
     activeChannel,
     pendingPermissions,
     permissionLifecycleById,
+    awaitingPlan,
     awaitingPlanDetail,
+    activePlannerPlan?.id,
     activePlannerPlanDetail,
     planDetailsById,
   ]);
+
+  const combinedInternalEntries = useMemo(() => {
+    const persistedTexts = new Set(internalMessageEntries.map((e) => e.text.trim()));
+    const streamEntries: SystemLogEntry[] = [];
+    for (const stream of channelLiveStreams) {
+      const kind = classifyInternalText(stream.text);
+      const trimmedText = stream.text.trim();
+      if (kind === null || persistedTexts.has(trimmedText)) {
+        continue;
+      }
+      streamEntries.push({
+        id: `stream:${stream.runId}`,
+        channelId: stream.channelId ?? '',
+        kind,
+        text: stream.text,
+        createdAt: stream.startedAt,
+      });
+    }
+    for (const stream of channelLiveStreams) {
+      const thinkingKind =
+        stream.thinking.length > 0 ? classifyInternalText(stream.thinking) : null;
+      const trimmedThinking = stream.thinking.trim();
+      if (thinkingKind === null || persistedTexts.has(trimmedThinking)) {
+        continue;
+      }
+      streamEntries.push({
+        id: `thinking:stream:${stream.runId}`,
+        channelId: stream.channelId ?? '',
+        kind: thinkingKind,
+        text: stream.thinking,
+        createdAt: stream.startedAt,
+      });
+    }
+    return [
+      ...internalMessageEntries,
+      ...streamEntries,
+      ...awaitingPermissionAnomalies,
+    ].sort((a, b) =>
+      a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0,
+    );
+  }, [internalMessageEntries, channelLiveStreams, awaitingPermissionAnomalies]);
+  useEffect(() => {
+    if (activeChannel !== null) {
+      syncSystemLogEntries(activeChannel.id, combinedInternalEntries);
+    }
+  }, [activeChannel?.id, combinedInternalEntries, syncSystemLogEntries]);
 
   useEffect(() => {
     setHighlightedPermissionId(null);
@@ -1072,7 +1334,26 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     if (isNearBottomRef.current) {
       el.scrollTop = el.scrollHeight;
     }
-  }, [activeChannel?.id, messages.length, liveStreamSignature, awaitingPlan?.id]);
+  }, [activeChannel?.id, messages.length, liveStreamSignature, awaitingPlan?.id, latestRoomCard?.id]);
+
+  const prevRevealedCardIdRef = useRef<string | null>(latestRoomCard?.id ?? null);
+  useEffect(() => {
+    const currentId = latestRoomCard?.id ?? null;
+    if (currentId !== null && currentId !== prevRevealedCardIdRef.current) {
+      prevRevealedCardIdRef.current = currentId;
+      const el = messageListRef.current;
+      if (el !== null) {
+        const cardEl = el.querySelector<HTMLElement>('#room-req-card');
+        if (cardEl !== null && typeof cardEl.scrollIntoView === 'function') {
+          cardEl.scrollIntoView({ block: 'nearest' });
+        } else {
+          el.scrollTop = el.scrollHeight;
+        }
+      }
+      return;
+    }
+    prevRevealedCardIdRef.current = currentId;
+  }, [latestRoomCard?.id]);
 
   function handleMessageListScroll(): void {
     const el = messageListRef.current;
@@ -1676,7 +1957,9 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
               title,
               isolationMode: 'local',
               defaultResponderMode: 'auto',
-              members: enabled.slice(0, 2).map((a) => ({ rosterAgentId: a.id })),
+              members: pickDefaultRoomMembers(rosterAgents, driversModels, 3).members.map((a) => ({
+                rosterAgentId: a.id,
+              })),
             }
           : {
               type: 'planner',
@@ -1818,19 +2101,26 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     }
   }
 
+  const centerPaneInert = workbenchMaximized && !diffPaneCollapsed;
+
   if (workspaces.length === 0 || activeChannel === null) {
     return (
       <main
         id="center-pane"
         className={className ? `center-pane center-stream ${className}` : 'center-pane center-stream'}
+        aria-hidden={centerPaneInert ? 'true' : undefined}
+        inert={centerPaneInert ? true : undefined}
       >
-        <div id="center-header" className="center-header">
+        <header id="center-header" className="center-header" aria-label="频道页头">
           <div className="center-header-title">
-            <SidebarToggleButton />
+            <CenterSidebarToggleButton id={stageHeaderActive ? undefined : 'btn-toggle-sidebar'} />
             <HeaderSearchCompactButton />
             <HeaderAttendPill />
             <HeaderReturnOriginButton />
-            <div id="topbar-breadcrumb" className="center-header-context">
+            <div
+              id={stageHeaderActive ? undefined : 'topbar-breadcrumb'}
+              className="center-header-context"
+            >
               {channelWorkspace !== null ? (
                 <span
                   className="center-header-repo mono"
@@ -1848,7 +2138,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
               </h1>
             </div>
           </div>
-        </div>
+        </header>
         <div id="center-stream" className="stream-scroll scroller">
           <div className="stream-inner">
             {workspaces.length === 0 && !initialDataLoaded ? (
@@ -1934,7 +2224,6 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
     (activePlannerPlan.status === 'ready_to_merge' ||
       (typeof activePlannerPlan.prUrl === 'string' && activePlannerPlan.prUrl.length > 0));
 
-  const centerPaneInert = workbenchMaximized && !diffPaneCollapsed;
   const derivedChannelPresence = inboxModel.presenceByChannelId[activeChannel.id];
   const channelPresence: 'attend' | 'run' | 'done' =
     derivedChannelPresence === 'attend' ||
@@ -1956,16 +2245,19 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
       id="center-pane"
       className={className ? `center-pane center-stream ${className}` : 'center-pane center-stream'}
       data-channel-type={activeChannel.type}
-      aria-hidden={centerPaneInert || undefined}
+      aria-hidden={centerPaneInert ? 'true' : undefined}
       inert={centerPaneInert ? true : undefined}
     >
-      <div id="center-header" className="center-header">
+      <header id="center-header" className="center-header" aria-label="频道页头">
         <div className="center-header-title">
-          <SidebarToggleButton />
+          <CenterSidebarToggleButton id={stageHeaderActive ? undefined : 'btn-toggle-sidebar'} />
           <HeaderSearchCompactButton />
           <HeaderAttendPill />
           <HeaderReturnOriginButton />
-          <div id="topbar-breadcrumb" className="center-header-context">
+          <div
+            id={stageHeaderActive ? undefined : 'topbar-breadcrumb'}
+            className="center-header-context"
+          >
             {channelWorkspace !== null ? (
               <>
                 <span
@@ -2005,27 +2297,56 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
               {channelStatusWord}
             </span>
           </span>
-          <NarrowSplitSwitch
+          <CenterNarrowSplitSwitch
+            id={stageHeaderActive ? undefined : 'split-pane-switch'}
             channelId={activeChannel.id}
             workspaceKind={channelWorkspace?.kind ?? null}
             splitTabLabel={vocab.splitTabLabel}
             changedFileCount={changedFileCount}
           />
+          {isTauriDesktop() &&
+          channelWorkspace?.kind !== 'virtual' &&
+          channelEffectiveRoot !== null ? (
+            <button
+              id="btn-header-open-editor"
+              type="button"
+              className="btn btn--sm btn--icon btn--ghost"
+              aria-label="在编辑器打开工作目录"
+              title="在编辑器打开工作目录"
+              onClick={() => {
+                void openExternalEditor('cursor', channelEffectiveRoot).catch((err) => {
+                  pushNotification(
+                    'error',
+                    '打开外部编辑器失败',
+                    err instanceof Error ? err.message : '无法唤起外部编辑器。',
+                  );
+                });
+              }}
+            >
+              <FileCode2 size={14} strokeWidth={1.6} aria-hidden="true" />
+            </button>
+          ) : null}
           {activeChannel.type === 'group' ? (
             <>
               <button
                 id="room-req-create"
                 type="button"
                 className="btn btn--sm"
-                disabled={creatingCard}
+                disabled={creatingCard || !hasUserRoomMessage}
+                title={
+                  !hasUserRoomMessage
+                    ? '请先发送至少一条用户讨论消息后再提炼需求卡'
+                    : '从本房间讨论提炼结构化需求卡'
+                }
                 onClick={() => {
+                  isNearBottomRef.current = true;
                   void createRoomCard(activeChannel.id);
                 }}
               >
                 <FileText size={14} strokeWidth={1.6} aria-hidden="true" />
                 <span>{creatingCard ? '正在提炼…' : '收敛提炼'}</span>
               </button>
-              <div className="group-header-menu-anchor">
+              <div ref={groupMenuAnchorRef} className="group-header-menu-anchor">
                 <Button
                   id="btn-group-menu"
                   size="sm"
@@ -2040,6 +2361,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                 </Button>
                 {groupMenuOpen ? (
                   <div
+                    ref={groupMenuRef}
                     id="group-header-menu"
                     className="studio-popover group-header-menu"
                     role="menu"
@@ -2124,13 +2446,13 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
             </button>
           ) : null}
         </div>
-      </div>
+      </header>
 
       {isGroupChannel ? (
         <RoomRoutingSpine
           lastRealRouting={lastRealRouting}
           next={nextSpeaker}
-          membersLoading={channelMembers[activeChannel.id] === undefined || rosterAgents.length === 0}
+          membersLoading={channelMembers[activeChannel.id] === undefined || (!initialDataLoaded && rosterAgents.length === 0)}
           members={roomMembers}
           pickedAgentId={pickedAgentId}
           pickOpen={pickOpen}
@@ -2138,8 +2460,19 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
           onPick={handlePickAgent}
           onCancelPick={() => {
             setPickOpen(false);
-            setPickedAgentId(null);
+            if (autoPickedTokenRef.current !== null) {
+              const { nextDraft, replaced } = replaceOrRemoveAutoMentionToken(
+                activeChannelDraft,
+                autoPickedTokenRef.current,
+                null,
+              );
+              if (replaced && nextDraft !== activeChannelDraft) {
+                handleChangeChannelDraft(nextDraft);
+              }
+              autoPickedTokenRef.current = null;
+            }
           }}
+          onClosePick={() => setPickOpen(false)}
         />
       ) : null}
 
@@ -2195,7 +2528,10 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
           <div
             className={`stream-inner${messages.length === 0 && channelLiveStreams.length === 0 ? ' stream-inner--empty' : ''}`}
           >
-            {messages.length === 0 && channelLiveStreams.length === 0 ? (
+            {messages.length === 0 &&
+            channelLiveStreams.length === 0 &&
+            latestHandoffCard === null &&
+            !(activeChannel.type === 'planner' && hasHandoffCardMessage) ? (
               <EmptyThreadStarter
                 workspace={channelWorkspace}
                 channel={activeChannel}
@@ -2215,7 +2551,19 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                 card={latestHandoffCard}
                 variant="handoff"
                 onBackToRoom={() => {
-                  void selectChannel(latestHandoffCard.sourceGroupRoomId);
+                  navigateToChannelSafely(
+                    latestHandoffCard.sourceGroupRoomId,
+                    '无法回到原圆桌频道',
+                  );
+                }}
+              />
+            ) : activeChannel.type === 'planner' && hasHandoffCardMessage ? (
+              <RoomHandoffCardStatus
+                loading={cardsLoading}
+                error={cardError}
+                fallbackContent={handoffCardMessage?.content ?? null}
+                onRetry={() => {
+                  void loadRoomCards(activeChannel.id, 'target');
                 }}
               />
             ) : null}
@@ -2288,11 +2636,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                   roleCode: f.roleCode,
                 }),
               );
-              const isFailureCard =
-                (msg.senderType === 'system' &&
-                  /失败|中断|错误|异常|超时|不可用|failed|aborted|error/i.test(msg.content)) ||
-                (msg.metadata as Readonly<Record<string, unknown>>)['isError'] === true ||
-                (msg.metadata as Readonly<Record<string, unknown>>)['failed'] === true;
+              const isFailureCard = isSystemFailureMessage(msg);
 
               let prevUserMessage: Message | null = null;
               const failurePresentation = isFailureCard
@@ -2323,8 +2667,12 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
               const hasToolCalls = hasTimeline
                 ? timeline.some((t) => t.kind === 'tool_call')
                 : traceSteps.length > 0 || inspectedFiles.length > 0;
-              const bodyMarkdown = parsed.body || msg.content;
-              const modelLabel = [msg.metadata.adapterId, msg.metadata.model, msg.metadata.effort]
+              const bodyMarkdown =
+                parsed.thinking !== null ? parsed.body : parsed.body || msg.content;
+              const engineLabel = msg.metadata.adapterId
+                ? adapterDisplayName(msg.metadata.adapterId)
+                : null;
+              const modelLabel = [engineLabel, msg.metadata.model, msg.metadata.effort]
                 .filter(Boolean)
                 .join(' · ');
 
@@ -2403,7 +2751,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                           turnKey={`msg-${msg.id}-tg-0`}
                           items={leadingTimelineToolsChunk.items}
                           isRunning={false}
-                          hasError={isFailureCard}
+                          hasError={leadingTimelineToolsChunk.items.some((i) => i.isError)}
                           durationMs={mergeDurationIntoLeadingTools ? msg.metadata.durationMs : undefined}
                           channelId={activeChannel.id}
                           workspaceId={workspaceId}
@@ -2456,27 +2804,33 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                     <>
                       {remainingTimelineChunks.map((chunk, idx) => {
                         const chunkIdx = leadingTimelineToolsChunk !== null ? idx + 1 : idx;
-                        return chunk.kind === 'text' ? (
-                          <div key={`tl-txt-${chunkIdx}`} className="turn-body">
-                            <MarkdownView
-                              content={chunk.text}
-                              workspaceId={workspaceId}
-                              channelId={activeChannel.id}
-                              subtaskId={msg.metadata.subtaskId}
-                              runId={msg.metadata.runId}
-                              knownFiles={knownFiles}
-                              knownTopLevelDirs={knownTopLevelDirs}
-                              renderImage={renderWorkspaceMarkdownImage}
-                              onOpenFilePath={handleOpenContentFile}
-                            />
-                          </div>
-                        ) : (
+                        if (chunk.kind === 'text') {
+                          if (classifyInternalText(chunk.text) !== null) {
+                            return null;
+                          }
+                          return (
+                            <div key={`tl-txt-${chunkIdx}`} className="turn-body">
+                              <MarkdownView
+                                content={chunk.text}
+                                workspaceId={workspaceId}
+                                channelId={activeChannel.id}
+                                subtaskId={msg.metadata.subtaskId}
+                                runId={msg.metadata.runId}
+                                knownFiles={knownFiles}
+                                knownTopLevelDirs={knownTopLevelDirs}
+                                renderImage={renderWorkspaceMarkdownImage}
+                                onOpenFilePath={handleOpenContentFile}
+                              />
+                            </div>
+                          );
+                        }
+                        return (
                           <TurnToolGroup
                             key={`tl-tools-${chunkIdx}`}
                             turnKey={`msg-${msg.id}-tg-${chunkIdx}`}
                             items={chunk.items}
                             isRunning={false}
-                            hasError={isFailureCard}
+                            hasError={chunk.items.some((i) => i.isError)}
                             channelId={activeChannel.id}
                             workspaceId={workspaceId}
                             effectiveRoot={channelEffectiveRoot}
@@ -2487,7 +2841,9 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                           />
                         );
                       })}
-                      {!timelineChunks.some((c) => c.kind === 'text') &&
+                      {!timelineChunks.some(
+                        (c) => c.kind === 'text' && classifyInternalText(c.text) === null,
+                      ) &&
                       msg.metadata.toolOnlyTurn !== true &&
                       bodyMarkdown.trim().length > 0 ? (
                         <div className="turn-body">
@@ -2523,7 +2879,9 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                           onOpenFilePath={handleOpenContentFile}
                         />
                       ) : null}
-                      {msg.metadata.toolOnlyTurn !== true ? (
+                      {msg.metadata.toolOnlyTurn !== true &&
+                      (bodyMarkdown.trim().length > 0 ||
+                        (isFailureCard && failurePresentation !== null)) ? (
                         <div className="turn-body">
                           {isFailureCard && failurePresentation !== null ? (
                             <FailureDiagnosticCard
@@ -2600,7 +2958,10 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                   ) : null}
 
                   <div className="turn-hover-toolbar">
-                    <TurnCopyButton text={bodyMarkdown} />
+                    {bodyMarkdown.trim().length > 0 ? <TurnCopyButton text={bodyMarkdown} /> : null}
+                    {msg.senderType === 'agent' && modelLabel.length > 0 ? (
+                      <span className="muted mono">{modelLabel}</span>
+                    ) : null}
                     <time
                       className="muted mono"
                       dateTime={msg.createdAt}
@@ -2672,6 +3033,25 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                 activeRole?.monogram ?? liveBylineName.slice(0, 2)
               ).toUpperCase();
 
+              const turnState = isGroupChannel
+                ? routingStatusByChannel[activeChannel.id]?.turnState
+                : undefined;
+              const matchedTurnSpeakerId =
+                turnState !== undefined &&
+                (turnState.runId === undefined || turnState.runId === stream.runId)
+                  ? (turnState.speakerId ?? turnState.rosterAgentId ?? null)
+                  : null;
+              const liveGroupSpeaker =
+                matchedTurnSpeakerId !== null ? rosterMap.get(matchedTurnSpeakerId) : undefined;
+              const liveGroupSpeakerName = liveGroupSpeaker?.displayName ?? '待确认';
+              const liveGroupSpeakerMono = liveGroupSpeaker
+                ? (liveGroupSpeaker.monogram ?? liveGroupSpeaker.displayName.slice(0, 2)).toUpperCase()
+                : '??';
+              const streamRecoveryEngine =
+                stream.status === 'failed' && driversModels !== null
+                  ? selectAlternativeEngine(driversModels.engines, toKnownAdapterId(stream.adapterId))
+                  : null;
+
               const liveSpine = (
                 <LiveTurnExecutionSpine
                   stream={stream}
@@ -2682,7 +3062,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                         ? stream.thinking
                         : null
                   }
-                  onOpenSystemLog={toggleSystemLogDock}
+                  onOpenSystemLog={openSystemLogDockFromStream}
                 />
               );
 
@@ -2712,10 +3092,16 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                                 <>
                                   <div className="turn-header turn-header--group">
                                     <span className="turn-author">
-                                      <span className={`status-dot ${dotClass}`} />
-                                      <span>{phaseLabel}</span>
+                                      <span className="desk-mono-badge v6-byline-mono" aria-hidden="true">
+                                        {liveGroupSpeakerMono}
+                                      </span>
+                                      <span>{liveGroupSpeakerName}</span>
+                                      <span className={`status-dot ${dotClass}`} aria-hidden="true" />
+                                      <span className="muted">{phaseLabel}</span>
                                       {stream.adapterId ? (
-                                        <span className="turn-meta mono">{stream.adapterId}</span>
+                                        <span className="turn-meta">
+                                          {formatEngineDisplayName(stream.adapterId)}
+                                        </span>
                                       ) : null}
                                     </span>
                                   </div>
@@ -2748,7 +3134,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                                   <button
               type="button"
               className="muted internal-stream-note"
-              onClick={toggleSystemLogDock}
+              onClick={openSystemLogDockFromStream}
             >
               内部过程输出已记录到系统日志（点击查看）。
             </button>
@@ -2770,20 +3156,43 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                               </div>
                               )
                             ) : (
-                              <TurnToolGroup
-                                key={`live-tools-${segIdx}-${chunkIdx}`}
-                                turnKey={`run-${stream.runId}-s${segIdx}-tg${chunkIdx}`}
-                                items={chunk.items}
-                                isRunning={stream.status === 'running'}
-                                hasError={stream.status === 'failed'}
-                                hasPendingPermission={channelPendingPermissions.length > 0}
-                                channelId={activeChannel.id}
-                                workspaceId={workspaceId}
-                                effectiveRoot={channelEffectiveRoot}
-                                subtaskId={stream.subtaskId}
-                                runId={stream.runId}
-                                onOpenFilePath={handleOpenContentFile}
-                              />
+                              (() => {
+                                const chunkHasRunning =
+                                  chunk.items.some((i) => i.status === 'running') ||
+                                  (isLast &&
+                                    chunkIdx === seg.chunks.length - 1 &&
+                                    stream.status === 'running' &&
+                                    !seg.chunks.some(
+                                      (c) =>
+                                        c.kind === 'tools' &&
+                                        c.items.some((i) => i.status === 'running'),
+                                    ));
+                                const chunkHasError = chunk.items.some((i) => i.isError);
+                                const chunkHasPerm =
+                                  chunkHasRunning &&
+                                  channelPendingPermissions.some(
+                                    (p) =>
+                                      p.runId === stream.runId ||
+                                      (stream.subtaskId !== undefined &&
+                                        p.subtaskId === stream.subtaskId),
+                                  );
+                                return (
+                                  <TurnToolGroup
+                                    key={`live-tools-${segIdx}-${chunkIdx}`}
+                                    turnKey={`run-${stream.runId}-s${segIdx}-tg${chunkIdx}`}
+                                    items={chunk.items}
+                                    isRunning={chunkHasRunning}
+                                    hasError={chunkHasError}
+                                    hasPendingPermission={chunkHasPerm}
+                                    channelId={activeChannel.id}
+                                    workspaceId={workspaceId}
+                                    effectiveRoot={channelEffectiveRoot}
+                                    subtaskId={stream.subtaskId}
+                                    runId={stream.runId}
+                                    onOpenFilePath={handleOpenContentFile}
+                                  />
+                                );
+                              })()
                             ),
                           )}
 
@@ -2815,8 +3224,28 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
 
                           {isLast && stream.status === 'failed' ? (
                             <div className="row-end">
-                              {stream.text.length > 0 ? (
+                              {stream.text.trim().length > 0 && !internalStreamRunIds.has(stream.runId) ? (
                                 <TurnCopyButton text={stream.text} />
+                              ) : null}
+                              {latestUserMsg !== null && streamRecoveryEngine !== null ? (
+                                <Button
+                                  size="sm"
+                                  variant="primary"
+                                  disabled={activeComposerSubmitting || hasActiveChannelRun}
+                                  onClick={() => {
+                                    if (latestUserMsg !== null) {
+                                      void handleRetryWithEngine(
+                                        latestUserMsg,
+                                        streamRecoveryEngine.adapterId,
+                                      );
+                                    }
+                                  }}
+                                >
+                                  <RotateCcw size={14} strokeWidth={1.5} />
+                                  <span>
+                                    使用 {adapterDisplayName(streamRecoveryEngine.adapterId)} 重试
+                                  </span>
+                                </Button>
                               ) : null}
                               {latestUserMsg !== null ? (
                                 <Button
@@ -2854,9 +3283,33 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
               );
             })}
 
+            {activePlannerPlan !== null && activePlannerPlan.status !== 'awaiting_approval' ? (
+              <PlanApprovalCard
+                plan={activePlannerPlan}
+                subtasks={activePlannerPlanDetail?.subtasks ?? []}
+                rosterMap={rosterMap}
+                autoApprovePlans={activeChannel.autoApprovePlans}
+                isDirtyTreeConflict={false}
+                mutating={false}
+                readOnly
+                onToggleAutoApprove={() => {}}
+                onApprove={() => {}}
+                onRequestAdjust={() => {}}
+                onCancel={() => {}}
+                onClearDirtyConflict={() => {}}
+                onInspectRight={(planId) => {
+                  void useReviewStore
+                    .getState()
+                    .openReview(planId, activeChannel.workspaceId, activeChannel.id);
+                }}
+              />
+            ) : null}
+
             {activePlannerPlan !== null &&
             activePlannerPlan.status !== 'awaiting_approval' &&
             activePlannerPlan.status !== 'cancelled' &&
+            activePlannerPlan.status !== 'ready_to_merge' &&
+            activePlannerPlan.status !== 'merged' &&
             activePlannerPlanDetail !== undefined &&
             activePlannerPlanDetail.subtasks.length > 0 ? (
               <DelegationList
@@ -2865,12 +3318,6 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                 runs={activePlannerPlanDetail.runs}
                 rosterMap={rosterMap}
                 selectedSubtaskId={selectedSubtaskId}
-                defaultExpanded={
-                  activePlannerPlan.status === 'ready_to_merge' ||
-                  activePlannerPlan.status === 'merged'
-                    ? false
-                    : undefined
-                }
                 pendingSubtaskActionById={pendingSubtaskActionById}
                 subtaskActionErrorById={subtaskActionErrorById}
                 onPauseSubtask={async (subId) => {
@@ -2895,6 +3342,8 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                 onOpenSubtaskDrawer={(subId) => openSubtaskDrawer(subId)}
               />
             ) : activeChannel.type === 'planner' &&
+              activePlannerPlan?.status !== 'ready_to_merge' &&
+              activePlannerPlan?.status !== 'merged' &&
               Math.max(
                 activePlannerPlanDetail?.subtasks.filter((st) => st.status === 'running').length ?? 0,
                 activeSubtaskStreamCount,
@@ -2952,10 +3401,29 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                 subtasks={awaitingPlanDetail?.subtasks ?? []}
                 rosterMap={rosterMap}
                 autoApprovePlans={activeChannel.autoApprovePlans}
+                autoApproveSaving={autoApproveSaving}
+                autoApproveError={autoApproveErrorByChannel[activeChannel.id] ?? null}
                 isDirtyTreeConflict={dirtyTreeConflictPlanId === awaitingPlan.id}
                 mutating={mutatingPlan}
                 onToggleAutoApprove={(enabled) => {
-                  void updateChannel(activeChannel.id, { autoApprovePlans: enabled });
+                  if (autoApproveSaving) {
+                    return;
+                  }
+                  const targetChannelId = activeChannel.id;
+                  setAutoApproveSaving(true);
+                  setAutoApproveErrorByChannel((prev) => ({ ...prev, [targetChannelId]: null }));
+                  void updateChannel(targetChannelId, { autoApprovePlans: enabled })
+                    .catch((err) => {
+                      const msg =
+                        err instanceof Error && err.message.trim().length > 0
+                          ? err.message
+                          : '更新自动批准设置失败，请重试。';
+                      setAutoApproveErrorByChannel((prev) => ({ ...prev, [targetChannelId]: msg }));
+                      pushNotification('error', '更新自动批准设置失败', msg);
+                    })
+                    .finally(() => {
+                      setAutoApproveSaving(false);
+                    });
                 }}
                 onApprove={(planId, baselineMode) => {
                   void handleApprovePlan(planId, baselineMode);
@@ -2999,11 +3467,28 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
               const trustModeLabel = formatTrustModeLabel(
                 linkedAgent?.defaultTrustMode ?? channelWorkspace?.defaultTrustMode,
               );
-              const linkedSubtask =
+              let linkedSubtask =
                 req.subtaskId !== null && req.subtaskId !== undefined
-                  ? (activePlannerPlanDetail?.subtasks.find((s) => s.id === req.subtaskId) ??
-                    awaitingPlanDetail?.subtasks.find((s) => s.id === req.subtaskId))
+                  ? activePlannerPlanDetail?.subtasks.find((s) => s.id === req.subtaskId)
                   : undefined;
+              let linkedPlan: ExecutionPlan | undefined =
+                linkedSubtask !== undefined && activePlannerPlan !== null
+                  ? activePlannerPlan
+                  : undefined;
+              if (
+                linkedSubtask === undefined &&
+                req.subtaskId !== null &&
+                req.subtaskId !== undefined
+              ) {
+                for (const detail of Object.values(planDetailsById)) {
+                  const found = detail.subtasks.find((s) => s.id === req.subtaskId);
+                  if (found !== undefined) {
+                    linkedSubtask = found;
+                    linkedPlan = detail.plan;
+                    break;
+                  }
+                }
+              }
               const targetPaths = req.targetPaths ?? [];
               const allowPaths = linkedSubtask !== undefined ? linkedSubtask.allowPaths : null;
               const pathCheck = derivePermissionPathCheck(
@@ -3011,6 +3496,11 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                 allowPaths,
                 channelWorkspace?.repoPath ?? null,
               );
+              const impactText = derivePermissionImpact({
+                targetPaths,
+                command: req.command ?? null,
+                repoPath: channelWorkspace?.repoPath ?? null,
+              });
               const isTargeted = highlightedPermissionId === req.requestId;
               const disabledActions = isResolving || isExpired || isResolved;
               return (
@@ -3032,6 +3522,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                 >
                   <div className="row-between-wrap">
                     <div className="row-wrap">
+                      <PresenceMark state="attend" />
                       <ShieldAlert size={14} strokeWidth={1.5} className="text-warning" />
                       <strong>需要权限审批：{req.toolName}</strong>
                       <Badge variant="warning">{permissionCategoryLabel(req.category)}</Badge>
@@ -3039,6 +3530,13 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                       {isResolved ? <Badge>已处理</Badge> : null}
                       {isExpired ? <Badge>已失效</Badge> : null}
                     </div>
+                    <time
+                      className="muted mono text-xs"
+                      dateTime={req.createdAt}
+                      title={formatFullTimestamp(req.createdAt)}
+                    >
+                      {formatRelativeTime(req.createdAt)}
+                    </time>
                   </div>
                   <div className="inbox-kv">
                     <span>实际请求</span>
@@ -3063,6 +3561,10 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                       <b className="mono">{targetPaths.join('、')}</b>
                     </div>
                   ) : null}
+                  <div className="inbox-kv">
+                    <span>影响范围</span>
+                    <b>{impactText}</b>
+                  </div>
                   {allowPaths !== null && allowPaths.length > 0 ? (
                     <div className="inbox-kv">
                       <span>子任务允许范围</span>
@@ -3070,8 +3572,17 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                     </div>
                   ) : null}
                   {pathCheck !== null ? (
-                    <div className="why" role="note">
+                    <div
+                      className="why"
+                      role="note"
+                      data-outside={pathCheck.relation === 'outside_allow_paths' ? 'true' : 'false'}
+                    >
                       路径检查：{pathCheck.summary}
+                    </div>
+                  ) : null}
+                  {linkedPlan !== undefined ? (
+                    <div className="inbox-note">
+                      所属计划「{linkedPlan.title}」· {planStatusWord(linkedPlan.status)}
                     </div>
                   ) : null}
                   <div className="inbox-note">
@@ -3124,7 +3635,7 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                         void handleResolvePermission(req.requestId, 'allow_session');
                       }}
                     >
-                      本会话允许
+                      本会话允许（后续同类不再问）
                     </Button>
                   </div>
                 </section>
@@ -3134,11 +3645,16 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
             {isGroupChannel ? (
               <>
                 <RoomUnresolvedBlock lines={unresolvedLines} />
-                {cardError !== null ? (
-                  <div className="room-card__note" role="alert" id="room-card-error">
-                    {cardError}
-                  </div>
-                ) : null}
+                <RoomCardErrorBanner
+                  error={cardError}
+                  loading={cardsLoading}
+                  onRetry={() => {
+                    void loadRoomCards(activeChannel.id, 'source');
+                  }}
+                  onDismiss={() => {
+                    clearRoomCardError(activeChannel.id);
+                  }}
+                />
                 {latestRoomCard !== null ? (
                   <>
                     <RoomRequirementCard
@@ -3146,10 +3662,10 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                       variant="room"
                       busy={handingOffCardId === latestRoomCard.id}
                       onHandoff={() => {
-                        void handoffRoomCard(latestRoomCard.id);
+                        void handleHandoffRoomCard(latestRoomCard.id);
                       }}
                       onOpenTargetChannel={(channelId) => {
-                        void selectChannel(channelId);
+                        navigateToChannelSafely(channelId, '无法打开转交后的频道');
                       }}
                     />
                     {channelCards.length > 1 ? (
@@ -3161,34 +3677,10 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
                 ) : null}
               </>
             ) : null}
-
-            {queuedCount > 0 ? (
-              <div className="rfc-strip" role="status" aria-label="排队消息状态">
-                <span className="flex-row text-xs">
-                  <ListOrdered size={14} strokeWidth={1.5} />
-                  <span>
-                    已排队指令 ({queuedCount})
-                    {queuedItems[queuedItems.length - 1]?.preview
-                      ? `：${queuedItems[queuedItems.length - 1]?.preview}`
-                      : ''}
-                  </span>
-                </span>
-              </div>
-            ) : null}
           </div>
         </div>
 
       </div>
-
-      {/* 07 §8.2 #18：输入框上沿的细条提示（放在 center-pane 的布局流里，紧贴输入框上沿） */}
-      {showScrollBottom ? (
-        <div id="composer-new-messages" className="composer-hint-bar" role="status">
-          <button type="button" className="composer-hint-btn" onClick={scrollToBottom}>
-            <ArrowDown size={13} strokeWidth={1.5} aria-hidden="true" />
-            <span>回到最新</span>
-          </button>
-        </div>
-      ) : null}
 
       {dockOpen ? <SystemLogDock channelId={activeChannel.id} /> : null}
 
@@ -3219,9 +3711,19 @@ export function CenterEditorialStream({ className }: CenterEditorialStreamProps)
         />
       ) : null}
 
+      {/* 07 §8.2 #18：输入框上沿的细条提示（放在 center-pane 的布局流里，紧贴输入框/排队条上沿） */}
+      {showScrollBottom ? (
+        <div id="composer-new-messages" className="composer-hint-bar" role="status">
+          <button type="button" className="composer-hint-btn" onClick={scrollToBottom}>
+            <ArrowDown size={13} strokeWidth={1.5} aria-hidden="true" />
+            <span>下方有新内容 · 回到最新</span>
+          </button>
+        </div>
+      ) : null}
+
       <UnifiedComposer
         channel={activeChannel}
-        branchLabel={channelWorkspace?.defaultBranch ?? vocab.envMeta}
+        branchLabel={vocab.branchBadgeLabel}
         activeRole={activeRole}
         rosterAgents={rosterAgents}
         members={members}

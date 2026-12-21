@@ -1,5 +1,5 @@
-import { ChevronDown } from 'lucide-react';
-import { type ReactElement, useEffect, useState } from 'react';
+import { ChevronRight } from 'lucide-react';
+import { type ReactElement, useEffect, useRef, useState } from 'react';
 
 export interface TurnThinkingHeaderProps {
   readonly turnKey?: string | number;
@@ -11,7 +11,7 @@ export interface TurnThinkingHeaderProps {
   readonly defaultOpen?: boolean;
 }
 
-function parseStartTimestamp(startedAt?: string | number): number {
+function parseExplicitTimestamp(startedAt?: string | number): number | null {
   if (typeof startedAt === 'number' && Number.isFinite(startedAt)) {
     return startedAt;
   }
@@ -21,7 +21,7 @@ function parseStartTimestamp(startedAt?: string | number): number {
       return parsed;
     }
   }
-  return Date.now();
+  return null;
 }
 
 export function formatThinkingDuration(ms: number, isRunning: boolean): string {
@@ -53,8 +53,20 @@ export function TurnThinkingHeader({
   defaultOpen = false,
 }: TurnThinkingHeaderProps): ReactElement | null {
   const [open, setOpen] = useState(defaultOpen);
+  const fallbackStartTsRef = useRef<{ readonly key: string | number | undefined; readonly ts: number }>({
+    key: turnKey,
+    ts: parseExplicitTimestamp(startedAt) ?? Date.now(),
+  });
+  if (fallbackStartTsRef.current.key !== turnKey) {
+    fallbackStartTsRef.current = {
+      key: turnKey,
+      ts: parseExplicitTimestamp(startedAt) ?? Date.now(),
+    };
+  }
   const [elapsedMs, setElapsedMs] = useState<number>(() =>
-    durationMs !== undefined ? durationMs : Math.max(0, Date.now() - parseStartTimestamp(startedAt)),
+    durationMs !== undefined
+      ? durationMs
+      : Math.max(0, Date.now() - (parseExplicitTimestamp(startedAt) ?? fallbackStartTsRef.current.ts)),
   );
 
   useEffect(() => {
@@ -68,7 +80,7 @@ export function TurnThinkingHeader({
       }
       return;
     }
-    const startTs = parseStartTimestamp(startedAt);
+    const startTs = parseExplicitTimestamp(startedAt) ?? fallbackStartTsRef.current.ts;
     setElapsedMs(Math.max(0, Date.now() - startTs));
     const timer = setInterval(() => {
       setElapsedMs(Math.max(0, Date.now() - startTs));
@@ -76,7 +88,13 @@ export function TurnThinkingHeader({
     return () => {
       clearInterval(timer);
     };
-  }, [isRunning, startedAt, durationMs]);
+  }, [isRunning, startedAt, turnKey]);
+
+  useEffect(() => {
+    if (!isRunning && durationMs !== undefined) {
+      setElapsedMs(durationMs);
+    }
+  }, [isRunning, durationMs]);
 
   const trimmedThinking = thinkingText?.trim() ?? '';
   const hasThinking = trimmedThinking.length > 0;
@@ -89,33 +107,39 @@ export function TurnThinkingHeader({
   const formatted = formatThinkingDuration(resolvedDurationMs, isRunning);
 
   if (isRunning) {
-    const label = hasThinking ? `思考中 · ${formatted}` : `执行中 · ${formatted}`;
+    const prefix = hasThinking ? '思考中 · ' : '执行中 · ';
     return (
       <div className="turn-thinking-wrap">
         <button
           type="button"
           className="turn-thinking-header"
           aria-expanded={open}
+          data-open={open ? 'true' : 'false'}
           onClick={() => setOpen((v) => !v)}
         >
-          <span>{label}</span>
-          <ChevronDown
+          <ChevronRight
             size={14}
             strokeWidth={1.5}
-            style={open ? undefined : { transform: 'rotate(-90deg)' }}
+            className="turn-thinking-chev"
+            aria-hidden="true"
           />
+          <span>
+            {prefix}
+            <span className="mono tabular-nums">{formatted}</span>
+          </span>
         </button>
         {open && hasThinking ? <div className="turn-thinking-body">{trimmedThinking}</div> : null}
       </div>
     );
   }
 
-  const completedLabel = `用时 ${formatted}`;
   if (!hasThinking) {
     return (
       <div className="turn-thinking-wrap">
         <div className="turn-thinking-header">
-          <span>{completedLabel}</span>
+          <span>
+            用时 <span className="mono tabular-nums">{formatted}</span>
+          </span>
         </div>
       </div>
     );
@@ -127,14 +151,18 @@ export function TurnThinkingHeader({
         type="button"
         className="turn-thinking-header"
         aria-expanded={open}
+        data-open={open ? 'true' : 'false'}
         onClick={() => setOpen((v) => !v)}
       >
-        <span>{completedLabel}</span>
-        <ChevronDown
+        <ChevronRight
           size={14}
           strokeWidth={1.5}
-          style={open ? undefined : { transform: 'rotate(-90deg)' }}
+          className="turn-thinking-chev"
+          aria-hidden="true"
         />
+        <span>
+          用时 <span className="mono tabular-nums">{formatted}</span>
+        </span>
       </button>
       {open ? <div className="turn-thinking-body">{trimmedThinking}</div> : null}
     </div>

@@ -5,6 +5,7 @@ import {
   getAgentAvailability,
   selectAvailableEngine,
 } from '../lib/engine-availability.js';
+import { pickDefaultRoomMembers } from '../lib/room-model.js';
 import { useAppStore } from './app-store.js';
 import { useChatStore } from './chat-store.js';
 
@@ -80,14 +81,11 @@ export async function createPlannerChannel(workspaceId: string): Promise<void> {
 export async function createRoomChannel(workspaceId: string): Promise<void> {
   const app = useAppStore.getState();
   const chat = useChatStore.getState();
-  const enabled = app.rosterAgents.filter((a) => a.enabled);
-  const available = enabled.filter(
-    (a) => getAgentAvailability(a, app.driversModels).available,
+  const { members, unavailableEnabled: unavailable } = pickDefaultRoomMembers(
+    app.rosterAgents,
+    app.driversModels,
+    3,
   );
-  const unavailable = enabled.filter(
-    (a) => !getAgentAvailability(a, app.driversModels).available,
-  );
-  const members = available.slice(0, 3);
   if (members.length < 2) {
     app.pushNotification(
       'warning',

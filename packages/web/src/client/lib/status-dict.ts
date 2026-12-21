@@ -86,6 +86,32 @@ export function subtaskRunStatusWord(status: SubtaskRunStatus): string {
   return SUBTASK_RUN_STATUS_WORDS[status] ?? '未知状态';
 }
 
+/** 返回某状态的下一步引导说明（STATUS_DICT.todo，唯一来源）。 */
+export function statusNextStep(key: string): string {
+  return STATUS_DICT[key]?.todo ?? '';
+}
+
+/** 权限分类中文标签（P5 去英文化与去生硬术语：不渲染 `MCP 工具` 或裸枚举）。 */
+export function permissionCategoryLabel(category: string): string {
+  switch (category) {
+    case 'bash':
+    case 'shell':
+      return '命令执行';
+    case 'edit':
+      return '文件编辑';
+    case 'write':
+      return '文件写入';
+    case 'read':
+      return '文件读取';
+    case 'network':
+      return '网络访问';
+    case 'mcp':
+      return '外部工具';
+    default:
+      return '其他操作';
+  }
+}
+
 /** 文件变更状态的中文标签（aria-label / 读屏友好，07 P5）。 */
 export function fileChangeStatusLabel(status: string): string {
   switch (status) {

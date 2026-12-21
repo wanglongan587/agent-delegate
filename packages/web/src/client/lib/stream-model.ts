@@ -352,6 +352,39 @@ export interface LiveTurnSpineSummary {
   readonly toolCallCount: number;
 }
 
+function liveToolActionLabel(
+  tool: Pick<RunStreamBuffer['toolCalls'][number], 'category' | 'toolName'>,
+  mode: 'running' | 'failed',
+): string {
+  const isWeb = tool.category !== 'bash' && tool.category !== 'read' && tool.category !== 'edit' && tool.category !== 'search' && /web|fetch/i.test(tool.toolName);
+  if (mode === 'running') {
+    switch (tool.category) {
+      case 'bash':
+        return '正在运行命令';
+      case 'read':
+        return '正在读取文件';
+      case 'edit':
+        return '正在编辑文件';
+      case 'search':
+        return '正在搜索代码';
+      default:
+        return isWeb ? '正在搜索网页' : '正在调用工具';
+    }
+  }
+  switch (tool.category) {
+    case 'bash':
+      return '运行命令失败';
+    case 'read':
+      return '读取文件失败';
+    case 'edit':
+      return '编辑文件失败';
+    case 'search':
+      return '搜索代码失败';
+    default:
+      return isWeb ? '搜索网页失败' : '调用工具失败';
+  }
+}
+
 export function deriveLiveTurnSpine(
   stream: RunStreamBuffer,
   thinkingText: string | null,
@@ -377,7 +410,7 @@ export function deriveLiveTurnSpine(
   if (stream.status === 'failed') {
     const reason =
       stream.errorMessage?.trim() ||
-      (failedTool ? `${failedTool.toolName} 执行失败` : '执行失败 · 查看日志');
+      (failedTool ? liveToolActionLabel(failedTool, 'failed') : '执行失败 · 查看日志');
     return {
       hasProcess,
       status: 'failed',
@@ -391,7 +424,7 @@ export function deriveLiveTurnSpine(
     return {
       hasProcess,
       status: 'failed',
-      headline: `${failedTool.toolName} 失败`,
+      headline: liveToolActionLabel(failedTool, 'failed'),
       elapsedSeconds,
       toolCallCount,
     };
@@ -399,7 +432,7 @@ export function deriveLiveTurnSpine(
 
   if (stream.status === 'running') {
     const headline = runningTool
-      ? runningTool.toolName
+      ? liveToolActionLabel(runningTool, 'running')
       : hasThinking
         ? '思考中'
         : '执行中';

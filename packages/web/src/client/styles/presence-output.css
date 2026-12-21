@@ -92,7 +92,7 @@
 
 .v6-ev-toggle-btn.is-closed .kbd {
   background: transparent;
-  border-color: rgba(255, 255, 255, 0.25);
+  border-color: color-mix(in oklab, currentColor 25%, transparent);
   color: inherit;
 }
 
@@ -893,7 +893,7 @@
 .center-stream .ui-btn.composer-primary-cta.composer-stop-cta {
   background-color: var(--sig-del);
   border-color: var(--sig-del);
-  color: #ffffff;
+  color: var(--sig-verify-solid-fg);
 }
 
 .center-stream .ui-btn.composer-primary-cta.composer-stop-cta:hover:not(:disabled) {

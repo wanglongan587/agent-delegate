@@ -1029,6 +1029,8 @@ async function main() {
 
     await step('31-roundtable-handoff', async () => {
       await page.locator('#room-req-handoff').click();
+      await page.locator('#handoff-req-card').waitFor({ timeout: 20_000 });
+      await page.locator('#handoff-back-to-room').click();
       await page.locator('#room-req-open-target').waitFor({ timeout: 20_000 });
       await page.waitForTimeout(600);
       await page.evaluate(() => {
