@@ -150,22 +150,6 @@ pre,
   flex-shrink: 0;
 }
 
-.brand-square {
-  min-width: 24px;
-  height: 22px;
-  padding: 0 4px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--action-primary-bg);
-  color: var(--action-primary-fg);
-  border-radius: var(--r-xs);
-  font-family: var(--font-mono);
-  font-size: var(--fs-code);
-  font-weight: 600;
-  line-height: 1;
-}
-
 .brand-wordmark {
   font-size: var(--fs-body);
   font-weight: 600;

@@ -7,6 +7,57 @@ import zlib from 'node:zlib';
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ICONS_DIR = path.resolve(SCRIPT_DIR, '../src-tauri/icons');
 
+/** Resting "Delegate Seal" palette — all values are Presence v6 tokens. */
+export const BRAND_COLORS = Object.freeze({
+  ink: [0x1b, 0x20, 0x29], // Presence v6 light --text-primary
+  paper: [0xf9, 0xfa, 0xfb], // Presence v6 light --bg-canvas
+  rim: [0x68, 0x71, 0x7f], // Presence v6 light --text-muted (achromatic dark-shell keyline)
+});
+
+/** Full Windows shell ladder: micro <=24, canonical two-piece >=32. */
+export const ICON_SIZES = Object.freeze([16, 20, 24, 32, 40, 48, 64, 128, 256]);
+export const TRAY_SIZE = 32;
+
+const MICRO_MAX_SIZE = 24;
+const GRID = 32;
+const AA_FEATHER_PX = 0.8;
+
+/**
+ * Canonical two-piece arrow-A from the sidebar. Coordinates are the production
+ * 32-grid path translated into the inset tile (+2) and scaled by the 87.5% tile
+ * ratio (0.875): x' = 2 + x * 0.875, y' = 2 + y * 0.875.
+ */
+const MAIN_POLYGONS = Object.freeze([
+  Object.freeze([
+    Object.freeze([6.375, 22.125]),
+    Object.freeze([14.25, 9.0]),
+    Object.freeze([17.75, 9.0]),
+    Object.freeze([9.875, 22.125]),
+  ]),
+  Object.freeze([
+    Object.freeze([12.5, 22.125]),
+    Object.freeze([19.0625, 11.1875]),
+    Object.freeze([25.625, 22.125]),
+    Object.freeze([21.25, 22.125]),
+    Object.freeze([19.0625, 18.1875]),
+    Object.freeze([16.875, 22.125]),
+  ]),
+]);
+
+/**
+ * Optical micro master (16/20/24/tray): one connected chevron-A with a clear
+ * bottom notch. No hairline seam and no interior slit survive at those sizes.
+ */
+const MICRO_POLYGON = Object.freeze([
+  Object.freeze([5.2, 23.2]),
+  Object.freeze([14.9, 7.6]),
+  Object.freeze([17.1, 7.6]),
+  Object.freeze([26.8, 23.2]),
+  Object.freeze([21.6, 23.2]),
+  Object.freeze([16.0, 15.6]),
+  Object.freeze([10.4, 23.2]),
+]);
+
 // CRC-32 lookup table for PNG chunks
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -38,7 +89,7 @@ function makePngChunk(type, data) {
   return Buffer.concat([lenBuf, typeBuf, data, crcBuf]);
 }
 
-function encodeRgbaPng(width, height, rgba) {
+export function encodeRgbaPng(width, height, rgba) {
   const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
@@ -70,9 +121,9 @@ function clamp01(v) {
   return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 
-function signedDistRoundedBox(px, py, halfW, halfH, radius) {
-  const qx = Math.abs(px) - (halfW - radius);
-  const qy = Math.abs(py) - (halfH - radius);
+function signedDistRoundedBox(px, py, cx, cy, halfW, halfH, radius) {
+  const qx = Math.abs(px - cx) - (halfW - radius);
+  const qy = Math.abs(py - cy) - (halfH - radius);
   const outX = Math.max(qx, 0);
   const outY = Math.max(qy, 0);
   return Math.hypot(outX, outY) + Math.min(Math.max(qx, qy), 0) - radius;
@@ -88,73 +139,124 @@ function signedDistSegment(px, py, ax, ay, bx, by) {
   return Math.hypot(pax - bax * h, pay - bay * h);
 }
 
+function pointInPolygon(px, py, polygon) {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i, i += 1) {
+    const [xi, yi] = polygon[i];
+    const [xj, yj] = polygon[j];
+    const intersects =
+      yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi;
+    if (intersects) inside = !inside;
+  }
+  return inside;
+}
+
+function signedDistPolygon(px, py, polygon) {
+  let minDist = Infinity;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i, i += 1) {
+    const [ax, ay] = polygon[j];
+    const [bx, by] = polygon[i];
+    const d = signedDistSegment(px, py, ax, ay, bx, by);
+    if (d < minDist) minDist = d;
+  }
+  return pointInPolygon(px, py, polygon) ? -minDist : minDist;
+}
+
+function signedDistPolygons(px, py, polygons) {
+  let minDist = Infinity;
+  for (const polygon of polygons) {
+    const d = signedDistPolygon(px, py, polygon);
+    if (d < minDist) minDist = d;
+  }
+  return minDist;
+}
+
+/** Standard straight-alpha "source over" compositing of one opaque flat color. */
+function paintOver(dst, color, coverage) {
+  if (coverage <= 0) return;
+  const sa = coverage;
+  const da = dst[3];
+  const outA = sa + da * (1 - sa);
+  if (outA <= 0) {
+    dst[0] = 0;
+    dst[1] = 0;
+    dst[2] = 0;
+    dst[3] = 0;
+    return;
+  }
+  for (let c = 0; c < 3; c += 1) {
+    dst[c] = (color[c] * sa + dst[c] * da * (1 - sa)) / outA;
+  }
+  dst[3] = outA;
+}
+
 /**
- * Renders a crisp Studio Cobalt (#2563EB) rounded-square badge with an inner
- * subtle architectural border and clean geometric white "AD" monogram.
- * Normalized coordinates in [-1, 1] x [-1, 1].
+ * Renders one icon size analytically (no raster downscaling) with straight RGBA.
+ * `micro: true` forces the solid chevron optical master (used by the 32px tray
+ * bitmap, which Windows/WebView display around 16–24 logical px).
  */
-function renderIconRgba(size) {
+export function renderIconRgba(size, options = {}) {
+  const micro =
+    options.micro === true || (options.micro !== false && size <= MICRO_MAX_SIZE);
   const buf = Buffer.alloc(size * size * 4);
-  const aa = 1.5 / size; // ~0.75px antialiasing feather
+  const pxPerUnit = size / GRID;
+  const rimPx = options.rimPx ?? Math.max(1, Math.round(size * 0.0078));
+  const rimUnits = rimPx / pxPerUnit;
 
-  // Colors: Cobalt Studio (#2563EB) with subtle highlight top-left (#3B82F6)
+  const tile = micro
+    ? { cx: 16, cy: 16, halfW: 16, halfH: 16, radius: 8 }
+    : { cx: 16, cy: 16, halfW: 14, halfH: 14, radius: 7 };
+  const innerTile = {
+    cx: tile.cx,
+    cy: tile.cy,
+    halfW: Math.max(0.5, tile.halfW - rimUnits),
+    halfH: Math.max(0.5, tile.halfH - rimUnits),
+    radius: Math.max(0.5, tile.radius - rimUnits),
+  };
+  const polygons = micro ? [MICRO_POLYGON] : MAIN_POLYGONS;
+
   for (let y = 0; y < size; y += 1) {
-    const ny = ((y + 0.5) / size) * 2 - 1;
+    const py = ((y + 0.5) / size) * GRID;
     for (let x = 0; x < size; x += 1) {
-      const nx = ((x + 0.5) / size) * 2 - 1;
+      const px = ((x + 0.5) / size) * GRID;
 
-      const boxDist = signedDistRoundedBox(nx, ny, 0.88, 0.88, 0.28);
-      const outerAlpha = clamp01(0.5 - boxDist / aa);
-      if (outerAlpha <= 0) {
-        continue;
-      }
+      const dTile = signedDistRoundedBox(
+        px,
+        py,
+        tile.cx,
+        tile.cy,
+        tile.halfW,
+        tile.halfH,
+        tile.radius,
+      );
+      const tileCoverage = clamp01(0.5 - (dTile * pxPerUnit) / AA_FEATHER_PX);
+      if (tileCoverage <= 0) continue;
 
-      // Base Cobalt fill with very slight directional studio depth (no flashy gradient)
-      const shade = clamp01((0.5 - (nx * 0.15 + ny * 0.25)) * 0.2);
-      let r = Math.round(37 + shade * 18); // ~#2563EB
-      let g = Math.round(99 + shade * 20);
-      let b = Math.round(235 + shade * 10);
+      const dInner = signedDistRoundedBox(
+        px,
+        py,
+        innerTile.cx,
+        innerTile.cy,
+        innerTile.halfW,
+        innerTile.halfH,
+        innerTile.radius,
+      );
+      const dRim = Math.max(dTile, -dInner);
+      const rimCoverage = clamp01(0.5 - (dRim * pxPerUnit) / AA_FEATHER_PX);
 
-      // Subtle inner hairline frame
-      const frameDist = Math.abs(signedDistRoundedBox(nx, ny, 0.82, 0.82, 0.23)) - 0.015;
-      const frameMix = clamp01(0.5 - frameDist / aa) * 0.22;
-      r = Math.round(r * (1 - frameMix) + 255 * frameMix);
-      g = Math.round(g * (1 - frameMix) + 255 * frameMix);
-      b = Math.round(b * (1 - frameMix) + 255 * frameMix);
+      const dGlyph = signedDistPolygons(px, py, polygons);
+      const glyphCoverage = clamp01(0.5 - (dGlyph * pxPerUnit) / AA_FEATHER_PX);
 
-      // Geometric "A" on left (-0.54 .. -0.06), "D" on right (0.08 .. 0.56)
-      const strokeRadius = 0.068;
-      const dALeft = signedDistSegment(nx, ny, -0.52, 0.36, -0.30, -0.36);
-      const dARight = signedDistSegment(nx, ny, -0.30, -0.36, -0.08, 0.36);
-      const dABar = signedDistSegment(nx, ny, -0.44, 0.10, -0.16, 0.10);
-
-      const dDVBar = signedDistSegment(nx, ny, 0.12, -0.36, 0.12, 0.36);
-      const dDTop = signedDistSegment(nx, ny, 0.12, -0.36, 0.30, -0.36);
-      const dDBot = signedDistSegment(nx, ny, 0.12, 0.36, 0.30, 0.36);
-      // Right arc of D centered at (0.30, 0) with radius 0.36 for x >= 0.30
-      let dDArc;
-      if (nx >= 0.30) {
-        dDArc = Math.abs(Math.hypot(nx - 0.30, ny) - 0.36);
-      } else {
-        dDArc = Math.min(
-          Math.hypot(nx - 0.30, ny + 0.36),
-          Math.hypot(nx - 0.30, ny - 0.36),
-        );
-      }
-
-      const minGlyphDist =
-        Math.min(dALeft, dARight, dABar, dDVBar, dDTop, dDBot, dDArc) - strokeRadius;
-      const glyphMix = clamp01(0.5 - minGlyphDist / aa);
-
-      r = Math.round(r * (1 - glyphMix) + 255 * glyphMix);
-      g = Math.round(g * (1 - glyphMix) + 255 * glyphMix);
-      b = Math.round(b * (1 - glyphMix) + 255 * glyphMix);
+      const rgba = [0, 0, 0, 0];
+      paintOver(rgba, BRAND_COLORS.ink, tileCoverage);
+      paintOver(rgba, BRAND_COLORS.rim, rimCoverage);
+      paintOver(rgba, BRAND_COLORS.paper, glyphCoverage);
 
       const offset = (y * size + x) * 4;
-      buf[offset] = r;
-      buf[offset + 1] = g;
-      buf[offset + 2] = b;
-      buf[offset + 3] = Math.round(outerAlpha * 255);
+      buf[offset] = Math.round(rgba[0]);
+      buf[offset + 1] = Math.round(rgba[1]);
+      buf[offset + 2] = Math.round(rgba[2]);
+      buf[offset + 3] = Math.round(rgba[3] * 255);
     }
   }
   return buf;
@@ -223,33 +325,42 @@ function encodeIco(entries) {
 export function generateIcons(targetDir = ICONS_DIR) {
   fs.mkdirSync(targetDir, { recursive: true });
 
-  const rgba32 = renderIconRgba(32);
-  const rgba48 = renderIconRgba(48);
-  const rgba128 = renderIconRgba(128);
-  const rgba256 = renderIconRgba(256);
+  const rendered = new Map();
+  for (const size of ICON_SIZES) {
+    rendered.set(size, renderIconRgba(size));
+  }
 
-  const png32 = encodeRgbaPng(32, 32, rgba32);
-  const png128 = encodeRgbaPng(128, 128, rgba128);
-  const png256 = encodeRgbaPng(256, 256, rgba256);
+  const png32 = encodeRgbaPng(32, 32, rendered.get(32));
+  const png128 = encodeRgbaPng(128, 128, rendered.get(128));
+  const png256 = encodeRgbaPng(256, 256, rendered.get(256));
 
-  const icoBuf = encodeIco([
-    { size: 32, data: encodeBmpIcoEntry(32, rgba32) },
-    { size: 48, data: encodeBmpIcoEntry(48, rgba48) },
-    { size: 256, data: png256 },
-  ]);
+  const icoBuf = encodeIco(
+    ICON_SIZES.map((size) => ({
+      size,
+      data: size === 256 ? png256 : encodeBmpIcoEntry(size, rendered.get(size)),
+    })),
+  );
+
+  // The 32px tray master is shown around 16–24 logical px, so keep a 2px rim
+  // (≈1px after shell downscaling) and the solid micro glyph.
+  const trayRgba = renderIconRgba(TRAY_SIZE, { micro: true, rimPx: 2 });
+  const trayPng = encodeRgbaPng(TRAY_SIZE, TRAY_SIZE, trayRgba);
 
   fs.writeFileSync(path.join(targetDir, '32x32.png'), png32);
   fs.writeFileSync(path.join(targetDir, '128x128.png'), png128);
   fs.writeFileSync(path.join(targetDir, 'icon.png'), png256);
   fs.writeFileSync(path.join(targetDir, 'icon.ico'), icoBuf);
+  fs.writeFileSync(path.join(targetDir, 'tray.png'), trayPng);
+  fs.writeFileSync(path.join(targetDir, 'tray.rgba'), trayRgba);
 
   return {
     targetDir,
-    files: ['32x32.png', '128x128.png', 'icon.png', 'icon.ico'],
+    files: ['32x32.png', '128x128.png', 'icon.png', 'icon.ico', 'tray.png', 'tray.rgba'],
+    icoSizes: [...ICON_SIZES],
   };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
   const result = generateIcons();
   process.stdout.write(`Generated icons in ${result.targetDir}: ${result.files.join(', ')}\n`);
 }

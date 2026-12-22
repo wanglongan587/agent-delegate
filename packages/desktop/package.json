@@ -9,6 +9,7 @@
   "scripts": {
     "clean": "node --input-type=module -e \"import { rmSync } from 'node:fs'; rmSync('staging', { recursive: true, force: true });\"",
     "build": "node scripts/verify-desktop-manifest.mjs",
+    "icons:generate": "node scripts/generate-icons.mjs",
     "typecheck": "node scripts/verify-desktop-manifest.mjs",
     "test": "node --disable-warning=ExperimentalWarning --test scripts/*.test.mjs",
     "desktop:check": "cargo check --manifest-path src-tauri/Cargo.toml",

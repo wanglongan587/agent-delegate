@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_DESKTOP_ROOT = path.resolve(SCRIPT_DIR, '..');
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const TRAY_SIZE = 32;
 
 function readJson(filePath) {
   const raw = fs.readFileSync(filePath, 'utf8');
@@ -15,8 +17,7 @@ function readJson(filePath) {
 function validateRgbaPng(filePath, minSize, exactSize = null) {
   assert.equal(fs.existsSync(filePath), true, `Missing PNG icon: ${filePath}`);
   const buf = fs.readFileSync(filePath);
-  const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-  assert.equal(buf.subarray(0, 8).equals(sig), true, `Invalid PNG signature: ${filePath}`);
+  assert.equal(buf.subarray(0, 8).equals(PNG_SIGNATURE), true, `Invalid PNG signature: ${filePath}`);
   const chunkType = buf.subarray(12, 16).toString('ascii');
   assert.equal(chunkType, 'IHDR', `First PNG chunk must be IHDR: ${filePath}`);
   const width = buf.readUInt32BE(16);
@@ -33,7 +34,9 @@ function validateRgbaPng(filePath, minSize, exactSize = null) {
   }
 }
 
-function validateIco(filePath) {
+export const EXPECTED_ICO_SIZES = Object.freeze([16, 20, 24, 32, 40, 48, 64, 128, 256]);
+
+export function parseIcoDirectory(filePath) {
   assert.equal(fs.existsSync(filePath), true, `Missing ICO icon: ${filePath}`);
   const buf = fs.readFileSync(filePath);
   assert.ok(buf.length >= 22, `Invalid ICO file size: ${filePath}`);
@@ -41,6 +44,38 @@ function validateIco(filePath) {
   assert.equal(buf.readUInt16LE(2), 1, `ICO type must be 1: ${filePath}`);
   const count = buf.readUInt16LE(4);
   assert.ok(count >= 1, `ICO must contain at least 1 image: ${filePath}`);
+  assert.ok(6 + count * 16 <= buf.length, `ICO directory truncated: ${filePath}`);
+  const entries = [];
+  for (let i = 0; i < count; i += 1) {
+    const base = 6 + i * 16;
+    const width = buf[base] === 0 ? 256 : buf[base];
+    const height = buf[base + 1] === 0 ? 256 : buf[base + 1];
+    const bitsPerPixel = buf.readUInt16LE(base + 6);
+    const byteLength = buf.readUInt32LE(base + 8);
+    const offset = buf.readUInt32LE(base + 12);
+    assert.equal(width, height, `ICO entry must be square: ${filePath}`);
+    assert.equal(bitsPerPixel, 32, `ICO entry must be 32-bit: ${filePath}`);
+    assert.ok(offset + byteLength <= buf.length, `ICO entry exceeds file bounds: ${filePath}`);
+    const payload = buf.subarray(offset, offset + byteLength);
+    const isPng = payload.length >= 8 && payload.subarray(0, 8).equals(PNG_SIGNATURE);
+    if (width === 256) {
+      assert.equal(isPng, true, `256px ICO entry must be PNG-compressed: ${filePath}`);
+    } else {
+      assert.equal(isPng, false, `${width}px ICO entry must be a 32-bit DIB: ${filePath}`);
+      assert.ok(payload.length >= 40, `DIB payload truncated: ${filePath}`);
+      assert.equal(payload.readUInt32LE(0), 40, `DIB header must be BITMAPINFOHEADER: ${filePath}`);
+      assert.equal(payload.readInt32LE(4), width, `DIB width mismatch: ${filePath}`);
+      assert.equal(payload.readInt32LE(8), height * 2, `DIB height mismatch: ${filePath}`);
+    }
+    entries.push({ width, height, bitsPerPixel, byteLength, offset });
+  }
+  return entries;
+}
+
+function validateIco(filePath) {
+  const entries = parseIcoDirectory(filePath);
+  const sizes = entries.map((entry) => entry.width).sort((a, b) => a - b);
+  assert.deepEqual(sizes, EXPECTED_ICO_SIZES);
 }
 
 export function verifyDesktopManifest(options = {}) {
@@ -115,6 +150,16 @@ export function verifyDesktopManifest(options = {}) {
     'icons/icon.ico',
   ];
   assert.deepEqual(tauriConf.bundle?.icon, expectedIcons);
+  assert.equal(
+    tauriConf.bundle?.windows?.nsis?.installerIcon,
+    'icons/icon.ico',
+    'NSIS installer must use the branded icon.ico',
+  );
+  assert.equal(
+    tauriConf.bundle?.windows?.nsis?.uninstallerIcon,
+    'icons/icon.ico',
+    'NSIS uninstaller must use the branded icon.ico',
+  );
 
   // 4. Validate tauri.bundle.conf.json
   const bundleConfPath = path.join(srcTauriDir, 'tauri.bundle.conf.json');
@@ -134,11 +179,21 @@ export function verifyDesktopManifest(options = {}) {
   assert.deepEqual(cap.windows, ['main']);
   assert.deepEqual(cap.permissions, ['core:default', 'dialog:default']);
 
-  // 6. Validate generated icons
+  // 6. Validate generated icons (full Windows ladder + dedicated tray master)
   validateRgbaPng(path.join(srcTauriDir, 'icons/32x32.png'), 32, 32);
   validateRgbaPng(path.join(srcTauriDir, 'icons/128x128.png'), 128, 128);
-  validateRgbaPng(path.join(srcTauriDir, 'icons/icon.png'), 128);
+  validateRgbaPng(path.join(srcTauriDir, 'icons/icon.png'), 256, 256);
   validateIco(path.join(srcTauriDir, 'icons/icon.ico'));
+  validateRgbaPng(path.join(srcTauriDir, 'icons/tray.png'), TRAY_SIZE, TRAY_SIZE);
+  const trayRgbaPath = path.join(srcTauriDir, 'icons/tray.rgba');
+  assert.equal(fs.existsSync(trayRgbaPath), true, `Missing tray RGBA payload: ${trayRgbaPath}`);
+  const trayRgba = fs.readFileSync(trayRgbaPath);
+  assert.equal(
+    trayRgba.length,
+    TRAY_SIZE * TRAY_SIZE * 4,
+    `tray.rgba must be ${TRAY_SIZE}x${TRAY_SIZE} RGBA`,
+  );
+  assert.ok(trayRgba.some((byte) => byte !== 0), 'tray.rgba must not be empty');
 
   // 7. Validate frontendDist path & contents when built/required
   const frontendDistDir = path.resolve(srcTauriDir, tauriConf.build.frontendDist);

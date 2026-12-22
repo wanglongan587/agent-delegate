@@ -52,9 +52,15 @@ pub fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
             }
         });
 
-    if let Some(icon) = app.default_window_icon().cloned() {
-        builder = builder.icon(icon);
-    }
+    // Dedicated 32×32 micro-seal (full-bleed ink tile + 2px achromatic rim + solid
+    // chevron-A). The raw RGBA payload avoids the PNG decoder feature and keeps
+    // the tray legible on both light and dark Windows taskbars.
+    let tray_icon = tauri::image::Image::new(
+        include_bytes!("../icons/tray.rgba"),
+        32,
+        32,
+    );
+    builder = builder.icon(tray_icon);
 
     builder.build(app)?;
     Ok(())
