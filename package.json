@@ -7,10 +7,12 @@
     "node": ">=22.19.0"
   },
   "scripts": {
+    "worktree": "node scripts/worktree.mjs",
     "clean": "pnpm -r clean",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
+    "test:worktree": "node --test scripts/worktree.test.mjs",
     "test:resilience": "node --disable-warning=ExperimentalWarning scripts/verify-execution-resilience.mjs",
     "desktop:check": "pnpm --filter @agent-delegate/web run build && pnpm --filter @agent-delegate/desktop run desktop:check",
     "desktop:dev": "pnpm -r build && pnpm --filter @agent-delegate/desktop run desktop:dev",

@@ -36,6 +36,8 @@ jobs:
         run: pnpm -r typecheck
       - name: Run unit & compliance tests
         run: pnpm -r test
+      - name: Run worktree helper tests
+        run: pnpm run test:worktree
       - name: Run real-CLI smoke script self-test
         run: node --disable-warning=ExperimentalWarning scripts/real-cli-smoke.mjs --self-test
       - name: Run Wave 1 E2E suites
@@ -81,6 +83,8 @@ jobs:
         run: pnpm -r typecheck
       - name: Run unit & compliance tests
         run: pnpm -r test
+      - name: Run worktree helper tests
+        run: pnpm run test:worktree
       - name: Run real-CLI smoke script self-test
         run: node --disable-warning=ExperimentalWarning scripts/real-cli-smoke.mjs --self-test
       - name: Run Wave 2 E2E suites
