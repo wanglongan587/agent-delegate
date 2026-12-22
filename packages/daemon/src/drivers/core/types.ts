@@ -313,6 +313,6 @@ export interface AgentDriver {
   ): Promise<void>;
   disposeSession(sessionId: string): Promise<void>;
   disposeAll?(): Promise<void>;
-  /** Optional: true only while equestId is a live, still-answerable approval dialog (Pi RPC). */
+  /** Optional: true only while `requestId` is a live, still-answerable approval dialog (Pi RPC). */
   isPermissionRequestLive?(requestId: string): boolean;
 }

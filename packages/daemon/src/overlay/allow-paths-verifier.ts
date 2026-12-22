@@ -28,7 +28,7 @@ import {
 const execFileAsync = promisify(execFile);
 
 const GIT_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
-const GIT_EXEC_TIMEOUT_MS = 15_000;
+const GIT_EXEC_TIMEOUT_MS = 45_000;
 const DEFAULT_MAX_SNAPSHOT_FILES = 20_000;
 const DEFAULT_MAX_SNAPSHOT_DEPTH = 32;
 const DEFAULT_MAX_NESTED_GIT_SCAN_DIRS = 100_000;

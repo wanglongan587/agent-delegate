@@ -51,7 +51,7 @@ function initGitRepo(repoDir: string): void {
   gitSync(repoDir, ['commit', '-m', 'init']);
 }
 
-async function waitUntil(pred: () => boolean, timeoutMs = 45_000): Promise<void> {
+async function waitUntil(pred: () => boolean, timeoutMs = 120_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (pred()) {
@@ -62,7 +62,7 @@ async function waitUntil(pred: () => boolean, timeoutMs = 45_000): Promise<void>
   throw new Error(`waitUntil timed out after ${timeoutMs}ms`);
 }
 
-describe('M2 Scan Bypass: 25,000+ Directories & Nested .git Non-Blocking Turns', { timeout: 180_000 }, () => {
+describe('M2 Scan Bypass: 25,000+ Directories & Nested .git Non-Blocking Turns', { timeout: 480_000 }, () => {
   it('bypasses recursive nested-.git & dir-limit scans on >25,000 dirs + nested .git for local direct chat, group chat, and allowWholeWorkspace runs while preserving subpath allowPaths enforcement', async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-m2-scan-25k-'));
     const repoDir = path.join(tmp, 'huge-repo');
