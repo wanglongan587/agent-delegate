@@ -882,6 +882,49 @@ describe('Wave B6 · 圆桌产物面板、需求卡、路由条与成员弹窗�
     }
   });
 
+  it('RoomRequirementCard 在降级提炼时诚实显示原因，正常/无元信息时不渲染降级提示', async () => {
+    const dom = await createDomCtx();
+    try {
+      await dom.render(
+        createElement(RoomRequirementCard, {
+          card: makeCard({
+            agreedDecisions: [],
+            excludedScope: [],
+            extraction: {
+              mode: 'fallback',
+              adapterId: 'claude-code',
+              reasonCode: 'timeout',
+              error: '需求卡提取超过 5000ms 超时上限。',
+              extractedAt: '2026-12-21T10:00:00.000Z',
+            },
+          }),
+          variant: 'room',
+        }),
+      );
+      const fallbackNote = dom.container.querySelector('#room-card-extraction-fallback');
+      assert.ok(fallbackNote, 'fallback 模式应显示诚实降级说明');
+      assert.match(fallbackNote.textContent ?? '', /提取超时/);
+
+      await dom.render(
+        createElement(RoomRequirementCard, {
+          card: makeCard({
+            agreedDecisions: ['采用 Zod 校验'],
+            excludedScope: ['不改 UI 样式'],
+            extraction: {
+              mode: 'llm',
+              adapterId: 'claude-code',
+              extractedAt: '2026-12-21T10:00:00.000Z',
+            },
+          }),
+          variant: 'room',
+        }),
+      );
+      assert.equal(dom.container.querySelector('#room-card-extraction-fallback'), null);
+    } finally {
+      await dom.cleanup();
+    }
+  });
+
   it('CSS 纪律校验: room.css 保持 Grid 单轴布局、理由不截断、不使用 --sig-attend 且通过字号/圆角校验', () => {
     const roomCss = readFileSync(path.join(stylesDir, 'room.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     assert.match(roomCss, /grid-template-columns\s*:/);

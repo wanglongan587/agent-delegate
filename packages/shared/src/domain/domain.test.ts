@@ -48,6 +48,8 @@ import {
   ReasoningEffortSchema,
   RelativeAllowPathSchema,
   RepoRelativeAllowPathSchema,
+  RequirementCardExtractionMetaSchema,
+  RequirementCardSchema,
   RoomAgentSessionSchema,
   RosterAgentSchema,
   SafeCliSessionIdSchema,
@@ -1343,6 +1345,58 @@ describe('v4 Unified Workbench Domain Contracts & Enums', () => {
     );
     assert.equal(
       ScopedDiffResponseSchema.safeParse({ ...enrichedResp, planStatus: 'invalid_status' }).success,
+      false,
+    );
+  });
+
+  it('validates RequirementCardSchema with optional extraction metadata (backward-compatible)', () => {
+    const base = {
+      id: 'card_1',
+      workspaceId: 'ws_1',
+      sourceGroupRoomId: 'ch_room_1',
+      targetPlannerChannelId: null,
+      sourceMessageIds: [1, 2],
+      title: 'Requirement Card Extraction',
+      backgroundGoal: 'Extract structured consensus decisions cleanly.',
+      agreedDecisions: ['Use Zod validation'],
+      excludedScope: ['Skip visual redesign'],
+      unresolved: [],
+      relatedCodePaths: ['packages/daemon/src/group/requirement-card-service.ts'],
+      status: 'draft',
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+
+    assert.equal(RequirementCardSchema.parse(base).extraction, undefined);
+
+    const withLlm = RequirementCardSchema.parse({
+      ...base,
+      extraction: {
+        mode: 'llm',
+        adapterId: 'claude-code',
+        model: 'claude-haiku-4-5',
+        extractedAt: NOW,
+      },
+    });
+    assert.equal(withLlm.extraction?.mode, 'llm');
+    assert.equal(withLlm.extraction?.adapterId, 'claude-code');
+
+    const withFallback = RequirementCardExtractionMetaSchema.parse({
+      mode: 'fallback',
+      adapterId: null,
+      reasonCode: 'timeout',
+      error: 'Timed out after 60000ms',
+      extractedAt: NOW,
+    });
+    assert.equal(withFallback.mode, 'fallback');
+    assert.equal(withFallback.reasonCode, 'timeout');
+
+    assert.equal(
+      RequirementCardExtractionMetaSchema.safeParse({
+        mode: 'fallback',
+        reasonCode: 'made_up_reason',
+        extractedAt: NOW,
+      }).success,
       false,
     );
   });

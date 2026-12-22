@@ -1176,7 +1176,13 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
     channelMembersRepo: ctx.store.repos.channelMembers,
     messagesRepo: ctx.store.repos.messages,
     rosterAgentsRepo: ctx.store.repos.rosterAgents,
+    workspacesRepo: ctx.store.repos.workspaces,
+    driverRunService: runs,
+    doctorService: doctor,
     groups,
+    ...(l1EnvConfig.extractionTimeoutMs !== undefined
+      ? { extractionTimeoutMs: l1EnvConfig.extractionTimeoutMs }
+      : {}),
     isStoreOpen: () => ctx.store.isOpen,
   });
   for (const route of createM4Routes({ groups, requirementCards, channelAttachments })) {
@@ -1293,9 +1299,15 @@ export function configureM5Server(ctx: ConfigureM5ServerContext): M5RuntimeBundl
       channelQueue.pauseForShutdown();
       channelQueue.dispose();
       groups.abortAll();
+      requirementCards.abortAll();
       orchestrator.abortAll();
       await runs.disposeAll();
-      await Promise.allSettled([groups.whenIdle(), orchestrator.whenIdle(), presets.whenIdle()]);
+      await Promise.allSettled([
+        groups.whenIdle(),
+        requirementCards.whenIdle(),
+        orchestrator.whenIdle(),
+        presets.whenIdle(),
+      ]);
       mcpServer.close();
       permissionBroker.disposeAll();
     })();

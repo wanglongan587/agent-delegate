@@ -1,6 +1,7 @@
 import {
   EntityIdSchema,
   type RequirementCard,
+  type RequirementCardExtractionMeta,
   RequirementCardSchema,
 } from '@agent-delegate/shared';
 import {
@@ -21,6 +22,7 @@ export interface CreateRequirementCardInput {
   readonly excludedScope: readonly string[];
   readonly unresolved: readonly string[];
   readonly relatedCodePaths: readonly string[];
+  readonly extraction?: RequirementCardExtractionMeta;
   readonly createdAt: string;
   readonly updatedAt?: string;
 }
@@ -28,10 +30,15 @@ export interface CreateRequirementCardInput {
 const SELECT_COLUMNS = `
   id, workspace_id, source_group_room_id, target_planner_channel_id, source_message_ids_json,
   title, background_goal, agreed_decisions_json, excluded_scope_json, unresolved_json,
-  related_code_paths_json, status, created_at, updated_at
+  related_code_paths_json, status, extraction_meta_json, created_at, updated_at
 `;
 
 function mapRow(row: Record<string, unknown>): RequirementCard {
+  const rawExtraction = row['extraction_meta_json'];
+  const extraction =
+    rawExtraction === null || rawExtraction === undefined
+      ? undefined
+      : parseJsonColumn<unknown>(rawExtraction, 'extraction_meta_json');
   return RequirementCardSchema.parse({
     id: expectString(row['id'], 'id'),
     workspaceId: expectString(row['workspace_id'], 'workspace_id'),
@@ -57,6 +64,7 @@ function mapRow(row: Record<string, unknown>): RequirementCard {
       'related_code_paths_json',
     ),
     status: expectString(row['status'], 'status'),
+    ...(extraction !== undefined ? { extraction } : {}),
     createdAt: expectString(row['created_at'], 'created_at'),
     updatedAt: expectString(row['updated_at'], 'updated_at'),
   });
@@ -81,6 +89,7 @@ export class RequirementCardsRepository {
       unresolved: [...input.unresolved],
       relatedCodePaths: [...input.relatedCodePaths],
       status: 'draft',
+      ...(input.extraction !== undefined ? { extraction: input.extraction } : {}),
       createdAt,
       updatedAt,
     });
@@ -89,8 +98,8 @@ export class RequirementCardsRepository {
       `INSERT INTO requirement_cards (
          id, workspace_id, source_group_room_id, target_planner_channel_id, source_message_ids_json,
          title, background_goal, agreed_decisions_json, excluded_scope_json, unresolved_json,
-         related_code_paths_json, status, created_at, updated_at
-       ) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)`,
+         related_code_paths_json, status, extraction_meta_json, created_at, updated_at
+       ) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?)`,
       validated.id,
       validated.workspaceId,
       validated.sourceGroupRoomId,
@@ -101,6 +110,7 @@ export class RequirementCardsRepository {
       JSON.stringify(validated.excludedScope),
       JSON.stringify(validated.unresolved),
       JSON.stringify(validated.relatedCodePaths),
+      validated.extraction !== undefined ? JSON.stringify(validated.extraction) : null,
       validated.createdAt,
       validated.updatedAt,
     );

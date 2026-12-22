@@ -409,13 +409,15 @@ describe('M3 C4-A · 需求卡服务（daemon）', { timeout: 60_000 }, () => {
       });
       await harness.groupService.whenIdle();
 
-      const card: RequirementCard = harness.requirementCards.createFromRoom(room.id, {});
+      const card: RequirementCard = await harness.requirementCards.createFromRoom(room.id, {});
       assert.equal(card.title, '架构红蓝评审');
       assert.equal(card.backgroundGoal, '@Bob 路径穿越那条谁来校验？');
       assert.deepEqual(card.agreedDecisions, []);
       assert.deepEqual(card.excludedScope, []);
       assert.deepEqual(card.relatedCodePaths, ['src/engine/parser.ts', 'src/engine/render.ts']);
       assert.equal(card.status, 'draft');
+      assert.equal(card.extraction?.mode, 'fallback');
+      assert.equal(card.extraction?.reasonCode, 'no_engine');
       assert.equal(card.sourceGroupRoomId, room.id);
       assert.equal(card.targetPlannerChannelId, null);
       assert.ok(card.sourceMessageIds.length >= 1);
@@ -434,7 +436,7 @@ describe('M3 C4-A · 需求卡服务（daemon）', { timeout: 60_000 }, () => {
     const harness = setupHarness();
     try {
       const { ws, room } = await seedRoom(harness);
-      assert.throws(() => harness.requirementCards.createFromRoom(room.id, {}), {
+      await assert.rejects(() => harness.requirementCards.createFromRoom(room.id, {}), {
         code: 'ROOM_HAS_NO_MESSAGES',
       });
 
@@ -442,7 +444,7 @@ describe('M3 C4-A · 需求卡服务（daemon）', { timeout: 60_000 }, () => {
         type: 'planner',
         title: '规划',
       }) as PlannerChannel;
-      assert.throws(() => harness.requirementCards.createFromRoom(planner.id, {}), {
+      await assert.rejects(() => harness.requirementCards.createFromRoom(planner.id, {}), {
         code: 'NOT_A_GROUP_ROOM',
       });
     } finally {
@@ -456,7 +458,7 @@ describe('M3 C4-A · 需求卡服务（daemon）', { timeout: 60_000 }, () => {
       const { room, alice } = await seedRoom(harness);
       await harness.groupService.postMessage(room.id, { content: '@Alice 你怎么看' });
       await harness.groupService.whenIdle();
-      const card = harness.requirementCards.createFromRoom(room.id, {});
+      const card = await harness.requirementCards.createFromRoom(room.id, {});
 
       const handoff = await harness.requirementCards.handoff(card.id);
       assert.equal(handoff.card.status, 'handed_off');

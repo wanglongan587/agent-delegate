@@ -749,6 +749,20 @@ export const V11_ROSTER_DEFAULT_STANCE_MIGRATION: SqliteMigration = {
   sql: V11_ROSTER_DEFAULT_STANCE_SQL,
 };
 
+// 需求卡真实结构化提取元信息（模式、引擎、失败降级原因与时间；可空以兼容旧数据）。
+export const V12_REQUIREMENT_CARD_EXTRACTION_META_SQL = `
+ALTER TABLE requirement_cards ADD COLUMN extraction_meta_json TEXT CHECK (
+  extraction_meta_json IS NULL
+  OR (json_valid(extraction_meta_json) AND json_type(extraction_meta_json) = 'object')
+);
+`;
+
+export const V12_REQUIREMENT_CARD_EXTRACTION_META_MIGRATION: SqliteMigration = {
+  version: 12,
+  name: '0012_requirement_card_extraction_meta',
+  sql: V12_REQUIREMENT_CARD_EXTRACTION_META_SQL,
+};
+
 export const DEFAULT_MIGRATIONS: readonly SqliteMigration[] = [
   V1_INITIAL_SCHEMA_MIGRATION,
   V2_EXECUTION_PLAN_PR_FIELDS_MIGRATION,
@@ -761,6 +775,7 @@ export const DEFAULT_MIGRATIONS: readonly SqliteMigration[] = [
   V9_PLAN_HUNK_DECISIONS_VIA_BULK_MIGRATION,
   V10_REQUIREMENT_CARD_UNRESOLVED_MIGRATION,
   V11_ROSTER_DEFAULT_STANCE_MIGRATION,
+  V12_REQUIREMENT_CARD_EXTRACTION_META_MIGRATION,
 ];
 
 function hasSchemaMigrationsTable(store: SqliteStoreLike): boolean {

@@ -27,6 +27,23 @@ function listOrFallback(items: readonly string[], emptyText: string): string {
   return items.length > 0 ? items.join('；') : emptyText;
 }
 
+function fallbackReasonLabel(reasonCode: NonNullable<RequirementCard['extraction']>['reasonCode']): string {
+  switch (reasonCode) {
+    case 'no_engine':
+      return '本机无可用 CLI 引擎';
+    case 'timeout':
+      return '提取超时';
+    case 'aborted':
+      return '提取已中断';
+    case 'invalid_output':
+      return '模型输出未通过结构化校验';
+    case 'cli_error':
+      return 'CLI 引擎执行失败';
+    default:
+      return '未完成智能提炼';
+  }
+}
+
 export function RoomRequirementCard({
   card,
   variant,
@@ -79,6 +96,12 @@ export function RoomRequirementCard({
           <dd className="mono">{listOrFallback(card.relatedCodePaths, '本轮没有记录到相关路径')}</dd>
         </div>
       </dl>
+
+      {card.extraction?.mode === 'fallback' ? (
+        <div className="room-card__note" id="room-card-extraction-fallback" role="status">
+          未完成智能提炼（{fallbackReasonLabel(card.extraction.reasonCode)}），已保留确定性基线。
+        </div>
+      ) : null}
 
       {error !== null ? (
         <div className="room-card-error" role="alert" id="room-card-inline-error">
