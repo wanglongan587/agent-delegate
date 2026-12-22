@@ -63,6 +63,13 @@ export interface ApprovalOutcome {
   readonly fromSessionCache: boolean;
   readonly reason?: string;
   readonly request?: PermissionRequest;
+  /** Grant key this request was evaluated under (cache hit or `allow_session` creation). */
+  readonly grantKey?: string;
+  /**
+   * `true` only when THIS request's `allow_session` decision created a brand-new grant (cache
+   * miss). Drivers use it to revoke exactly that key if delivering the decision fails.
+   */
+  readonly grantCreated?: boolean;
 }
 
 export type BrokerResolveResult =
@@ -685,6 +692,27 @@ export class PermissionBroker {
     return grants !== undefined && grants.has(grantKey);
   }
 
+  /** Read-only: is there an in-memory waiter for `requestId` (works with a closed DB). */
+  hasPending(requestId: string): boolean {
+    return this.pending.has(requestId);
+  }
+
+  /**
+   * Targeted rollback of ONE `allow_session` grant. Never touches other keys or sessions.
+   * Returns whether a grant was actually removed.
+   */
+  revokeSessionGrant(sessionId: string, grantKey: string): boolean {
+    const grants = this.sessionGrants.get(sessionId);
+    if (grants === undefined) {
+      return false;
+    }
+    const removed = grants.delete(grantKey);
+    if (grants.size === 0) {
+      this.sessionGrants.delete(sessionId);
+    }
+    return removed;
+  }
+
   get(requestId: string): PermissionRequest | null {
     if (!EntityIdSchema.safeParse(requestId).success) {
       return null;
@@ -800,6 +828,8 @@ export class PermissionBroker {
         expired: false,
         fromSessionCache: true,
         reason: 'Matched active session allow_session grant.',
+        grantKey,
+        grantCreated: false,
       });
     }
 
@@ -919,6 +949,8 @@ export class PermissionBroker {
       waiter.cleanupAbort();
     }
 
+    let grantCreated = false;
+    let resolvedGrantKey: string | undefined;
     if (validDecision === 'allow_session' && (waiter !== undefined || !corruptedEnvelope)) {
       const grantKey =
         waiter?.grantKey ??
@@ -930,6 +962,8 @@ export class PermissionBroker {
           command: resolvedRequest.command,
           ...(resolvedRequest.rawInput !== undefined ? { rawInput: resolvedRequest.rawInput } : {}),
         });
+      grantCreated = !this.hasSessionGrant(resolvedRequest.sessionId, grantKey);
+      resolvedGrantKey = grantKey;
       this.addSessionGrant(resolvedRequest.sessionId, grantKey);
     }
 
@@ -953,6 +987,7 @@ export class PermissionBroker {
           ? { reason: resolvedRequest.resolutionReason }
           : {}),
         request: resolvedRequest,
+        ...(resolvedGrantKey !== undefined ? { grantKey: resolvedGrantKey, grantCreated } : {}),
       });
     }
 

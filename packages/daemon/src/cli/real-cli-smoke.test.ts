@@ -55,6 +55,7 @@ describe('Phase 4 — scripts/real-cli-smoke.mjs regression suite', () => {
           detail: string;
           pid1?: number;
           pid2?: number;
+          recalled?: boolean;
         }>;
       }>;
     };
@@ -66,8 +67,8 @@ describe('Phase 4 — scripts/real-cli-smoke.mjs regression suite', () => {
     assert.equal(report.doctorSummary.totalAdapterCount, 4);
     assert.equal(report.doctorSummary.sqliteWal, true);
     assert.equal(report.totals.fail, 0);
-    assert.equal(report.totals.pass, 8); // 5 for claude-code + 3 for pi
-    assert.equal(report.totals.skip, 2); // 2 capability skips for pi
+    assert.equal(report.totals.pass, 9); // 5 for claude-code + 4 for pi (RPC approval certified)
+    assert.equal(report.totals.skip, 1); // 1 capability skip for pi (5.planner_worktree — no MCP)
 
     const claude = report.adapters.find((a) => a.adapterId === 'claude-code');
     assert.ok(claude);
@@ -77,15 +78,37 @@ describe('Phase 4 — scripts/real-cli-smoke.mjs regression suite', () => {
 
     const pi = report.adapters.find((a) => a.adapterId === 'pi');
     assert.ok(pi);
+    const piPool = pi.checks.find((c) => c.name === '3.persistent_pool');
     const piPerm = pi.checks.find((c) => c.name === '4.sandbox_permission');
     const piPlan = pi.checks.find((c) => c.name === '5.planner_worktree');
-    assert.equal(piPerm?.status, 'SKIP');
-    assert.match(piPerm?.detail ?? '', /by capability/i);
+    assert.equal(piPool?.status, 'PASS');
+    assert.ok(piPool && typeof piPool.pid1 === 'number' && piPool.pid1 === piPool.pid2, 'pi reuses warm OS PID');
+    assert.equal(piPool.recalled, true, 'pi recalls session memory across pooled turns');
+    assert.equal(piPerm?.status, 'PASS');
+    assert.match(piPerm?.detail ?? '', /rpc-hook/i);
     assert.equal(piPlan?.status, 'SKIP');
     assert.match(piPlan?.detail ?? '', /by capability/i);
 
     // Isolated temporary directory must be cleaned up automatically when --keep-state is omitted.
     assert.equal(fs.existsSync(report.tempRoot), false);
+  });
+
+  it('reports FAIL (never static SKIP) on 4.sandbox_permission when Pi RPC approval is not certified', { timeout: 90_000 }, () => {
+    const res = runSmoke(
+      ['--self-test', '--adapter', 'pi', '--json'],
+      { ...process.env, FAKE_PI_RPC: '0' },
+    );
+    assert.equal(res.status, 1, `Expected exit 1 for uncertified Pi, got ${res.status}:\n${res.stdout}`);
+    const report = JSON.parse(res.stdout) as {
+      ok: boolean;
+      totals: { pass: number; fail: number; skip: number };
+      adapters: Array<{ adapterId: string; checks: Array<{ name: string; status: string; detail: string }> }>;
+    };
+    assert.equal(report.ok, false);
+    assert.equal(report.totals.fail, 1);
+    const piPerm = report.adapters[0]?.checks.find((c) => c.name === '4.sandbox_permission');
+    assert.equal(piPerm?.status, 'FAIL');
+    assert.match(piPerm?.detail ?? '', /not certified/i);
   });
 
   it('preserves tempRoot when --keep-state is specified and cleanly SKIPs uninstalled real adapters', { timeout: 60_000 }, () => {

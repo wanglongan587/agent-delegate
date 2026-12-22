@@ -74,6 +74,8 @@ export function makeIsolatedEnv(prefix: string, extra: NodeJS.ProcessEnv = {}): 
     AGENT_DELEGATE_CODEX_BIN: FAKE_BINS.codex,
     AGENT_DELEGATE_OPENCODE_BIN: FAKE_BINS.opencode,
     AGENT_DELEGATE_PI_BIN: FAKE_BINS.pi,
+    // Existing M3/M4/M5 route tests exercise fake-pi in non-strict JSON legacy mode.
+    AGENT_DELEGATE_PI_ALLOW_LEGACY_WRITABLE: '1',
     AGENT_DELEGATE_SUPERVISOR_BACKEND: 'process_group',
   };
   for (const key of HOST_LEAKING_ENV_KEYS) {

@@ -119,7 +119,17 @@ function makeDriver(h: Harness, extra: Partial<PiDriverOptions> = {}): PiDriver 
   // SandboxMounter, whose `captureWorkspaceBaseline` is the real pre-spawn await that lets an
   // abort land before `spawnManaged`. The race regressions must model that shape; the explicit
   // no-mounter case below pins the honest contract for the optional-seam configuration.
-  return new PiDriver({ supervisor: h.supervisor, broker: h.broker, env: h.env, mounter: h.mounter, ...extra });
+  // Legacy JSON regression coverage: the certifier answers instantly (uncertified) so the spawn-window
+  // timing these races model is not shifted by the (real) offline RPC self-test latency.
+  const instantUncertified = async () => ({
+    certified: false,
+    reasons: ['legacy json regression coverage'],
+    key: null,
+    flags: { noContextFiles: false, noApprove: false },
+    version: null,
+    durationMs: 0,
+  });
+  return new PiDriver({ supervisor: h.supervisor, broker: h.broker, env: h.env, mounter: h.mounter, rpcCertifier: instantUncertified, ...extra });
 }
 
 /** The turn ended `aborted` with exactly one terminal event. */
@@ -303,10 +313,13 @@ describe('M5 PiDriver abort/spawn race (abort must always terminate the turn)', 
     try {
       const runId = h.runId('run_pi_nomount');
       // Without the optional `mounter` seam there is no await between `startTurn` and
-      // `spawnManaged`, so a same-tick `abort()` legitimately lands after the spawn was issued.
+      // `spawnManaged` once the certification cache is warm (populated by startup doctor probe),
+      // so a same-tick `abort()` legitimately lands after the spawn was issued.
       // The contract for that configuration is: exactly one child, stopped through the grace path,
       // reaped, and exactly one terminal `aborted` — never a dangling turn.
-      const handle = makeDriver(h, { mounter: undefined }).startTurn(baseRequest(h, { runId }));
+      const driver = makeDriver(h, { mounter: undefined });
+      await driver.probe({ env: h.env, userHomeDir: path.join(h.tmp, 'home'), cwd: h.tmp });
+      const handle = driver.startTurn(baseRequest(h, { runId }));
       void handle.abort();
       const result = await bounded(handle.result, ABORT_BUDGET_MS, 'no-mounter result');
       const events = await bounded(collect(handle), ABORT_BUDGET_MS, 'no-mounter events');

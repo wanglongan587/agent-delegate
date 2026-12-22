@@ -391,6 +391,7 @@ describe('W2-M5 Fake CLI Additive Scenarios & /mcp Client Support', { timeout: 9
       AGENT_DELEGATE_CODEX_BIN: FAKE_BINS.codex,
       AGENT_DELEGATE_OPENCODE_BIN: FAKE_BINS.opencode,
       AGENT_DELEGATE_PI_BIN: FAKE_BINS.pi,
+      AGENT_DELEGATE_PI_ALLOW_LEGACY_WRITABLE: '1',
     };
 
     const drivers: ReadonlyArray<{ id: 'claude-code' | 'codex' | 'opencode'; driver: AgentDriver }> = [
@@ -549,6 +550,7 @@ describe('W2-M5 Fake CLI Additive Scenarios & /mcp Client Support', { timeout: 9
       AGENT_DELEGATE_CODEX_BIN: FAKE_BINS.codex,
       AGENT_DELEGATE_OPENCODE_BIN: FAKE_BINS.opencode,
       AGENT_DELEGATE_PI_BIN: FAKE_BINS.pi,
+      AGENT_DELEGATE_PI_ALLOW_LEGACY_WRITABLE: '1',
     };
 
     const registry = new DriverRegistry();

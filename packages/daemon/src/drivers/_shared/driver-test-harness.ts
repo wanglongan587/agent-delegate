@@ -170,6 +170,9 @@ export function buildIsolatedEnv(tmp: string): NodeJS.ProcessEnv {
     AGENT_DELEGATE_CODEX_BIN: FAKE_CODEX,
     AGENT_DELEGATE_OPENCODE_BIN: FAKE_OPENCODE,
     AGENT_DELEGATE_PI_BIN: FAKE_PI,
+    // Legacy JSON regression coverage for Pi runs under the explicit daemon-startup compat switch
+    // (writable Pi turns otherwise REQUIRE a certified RPC approval hook). RPC tests use their own env.
+    AGENT_DELEGATE_PI_ALLOW_LEGACY_WRITABLE: '1',
   };
   // The drivers must never inherit a stale Pi agent dir or Claude config dir from the host.
   delete env['PI_CODING_AGENT_DIR'];

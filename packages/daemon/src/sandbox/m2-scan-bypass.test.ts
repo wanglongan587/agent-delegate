@@ -166,6 +166,7 @@ describe('M2 Scan Bypass: 25,000+ Directories & Nested .git Non-Blocking Turns',
         HOME: tmp,
         AGENT_DELEGATE_CLAUDE_BIN: FAKE_CLAUDE_BIN,
         AGENT_DELEGATE_PI_BIN: FAKE_PI_BIN,
+        AGENT_DELEGATE_PI_ALLOW_LEGACY_WRITABLE: '1',
       };
       const registry = new DriverRegistry();
       registry.register(

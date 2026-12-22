@@ -22,7 +22,7 @@
   },
   "scripts": {
     "clean": "node --input-type=module -e \"import { rmSync } from 'node:fs'; rmSync('dist', { recursive: true, force: true });\"",
-    "build": "tsc -b tsconfig.json && node --input-type=module -e \"import { copyFileSync, mkdirSync } from 'node:fs'; mkdirSync('dist/drivers/core', { recursive: true }); copyFileSync('src/drivers/core/mcp-stdio-bridge.mjs', 'dist/drivers/core/mcp-stdio-bridge.mjs');\"",
+    "build": "tsc -b tsconfig.json && node --input-type=module -e \"import { copyFileSync, mkdirSync } from 'node:fs'; mkdirSync('dist/drivers/core', { recursive: true }); copyFileSync('src/drivers/core/mcp-stdio-bridge.mjs', 'dist/drivers/core/mcp-stdio-bridge.mjs'); mkdirSync('dist/drivers/pi', { recursive: true }); for (const f of ['approval-hook.mjs', 'selftest-extension.mjs']) { copyFileSync('src/drivers/pi/' + f, 'dist/drivers/pi/' + f); }\"",
     "typecheck": "tsc -b tsconfig.json",
     "test": "pnpm run build && node ../../scripts/run-tests.mjs"
   },
