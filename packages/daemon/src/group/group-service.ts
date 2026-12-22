@@ -1188,6 +1188,27 @@ export class GroupService {
     return messages.map(trimMessageTimelineOutputForList);
   }
 
+  /**
+   * Validates attachment ids against the target channel before a queued turn is accepted, so
+   * cross-channel or unknown attachments fail at enqueue time instead of during drain.
+   */
+  validateMessageAttachments(
+    channelId: string,
+    attachmentIds: readonly string[] | undefined,
+  ): void {
+    if (attachmentIds === undefined || attachmentIds.length === 0) {
+      return;
+    }
+    if (this.channelAttachments === undefined) {
+      throw new DaemonServiceError(
+        503,
+        'ATTACHMENTS_UNAVAILABLE',
+        'Channel attachment service is not wired in this daemon build.',
+      );
+    }
+    this.channelAttachments.resolveAttachments(channelId, attachmentIds);
+  }
+
   async postMessage(
     channelId: string,
     rawInput: unknown,

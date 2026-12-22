@@ -14,7 +14,7 @@ import {
   type ReasoningEffort,
 } from '@agent-delegate/shared';
 import { EventBus } from '../bus/event-bus.js';
-import { initializeStateRoot } from '../config/index.js';
+import { initializeStateRoot, type StatePaths } from '../config/index.js';
 import { SqliteStore } from '../db/sqlite-store.js';
 import { CodexQuotaClient } from '../doctor/codex-quota-client.js';
 import { DoctorService } from '../doctor/doctor-service.js';
@@ -25,6 +25,7 @@ import { PermissionBroker } from '../drivers/core/permission-broker.js';
 import type { AgentDriver, DriverTurnHandle, DriverTurnRequest, DriverTurnResult } from '../drivers/core/types.js';
 import { SandboxMounter } from '../sandbox/sandbox-mounter.js';
 import { DriverRunService } from '../server/driver-run-service.js';
+import { ChannelAttachmentService } from '../services/channel-attachment-service.js';
 import { DaemonServiceError } from '../services/service-errors.js';
 import { DeltaEnvelopeRunner, buildDeltaTranscript, buildGroupSessionId } from './delta-envelope.js';
 import { GroupRouter } from './group-router.js';
@@ -226,11 +227,20 @@ function makeControllableDriver(adapterId: AdapterId = 'claude-code'): {
 
 function setupHarness(
   onPlannerMessage?: GroupServiceOptions['onPlannerMessage'],
-  extraOptions: Partial<GroupServiceOptions> = {},
+  extraOptionsOrFactory:
+    | Partial<GroupServiceOptions>
+    | ((ctx: {
+        readonly statePaths: StatePaths;
+        readonly store: SqliteStore;
+      }) => Partial<GroupServiceOptions>) = {},
 ) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-group-svc-'));
   const { paths: statePaths, daemonToken } = initializeStateRoot(path.join(tmp, 'state'));
   const store = new SqliteStore({ dbPath: ':memory:' });
+  const extraOptions =
+    typeof extraOptionsOrFactory === 'function'
+      ? extraOptionsOrFactory({ statePaths, store })
+      : extraOptionsOrFactory;
   const eventBus = new EventBus({ eventsLog: store.repos.eventsLog, isStoreOpen: () => store.isOpen });
   const permissionBroker = new PermissionBroker({ repository: store.repos.permissionRequests });
   const mcpServer = new McpPermissionServer({ permissionBroker, daemonToken });
@@ -1783,6 +1793,79 @@ describe('W2-M4 GroupService unit & integration suite', { timeout: 60_000 }, () 
       assert.match(notice!.content, /Alice Disabled/);
       assert.match(notice!.content, /已停用/);
       assert.equal(messages.some((m) => m.senderType === 'agent'), false);
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it('validateMessageAttachments accepts own-channel image ids and rejects cross-channel, unknown, invalid, and oversized lists without posting', async () => {
+    const tinyPng = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      'base64',
+    );
+    let attachments!: ChannelAttachmentService;
+    const { store, groupService, cleanup } = setupHarness(
+      undefined,
+      ({ statePaths, store: harnessStore }) => {
+        attachments = new ChannelAttachmentService({
+          statePaths,
+          channelsRepo: harnessStore.repos.channels,
+        });
+        return { channelAttachments: attachments };
+      },
+    );
+    try {
+      const ws = store.repos.workspaces.create({ id: 'ws_attach_validate', name: 'Attach WS' });
+      const channelA = groupService.createChannel(ws.id, { type: 'planner', title: 'A' });
+      const channelB = groupService.createChannel(ws.id, { type: 'planner', title: 'B' });
+      const saved = attachments.saveAttachment(channelA.id, {
+        name: 'shot.png',
+        mimeType: 'image/png',
+        dataBase64: tinyPng.toString('base64'),
+      });
+
+      assert.doesNotThrow(() => groupService.validateMessageAttachments(channelA.id, [saved.id]));
+      assert.doesNotThrow(() => groupService.validateMessageAttachments(channelB.id, undefined));
+      assert.doesNotThrow(() => groupService.validateMessageAttachments(channelB.id, []));
+
+      assert.throws(
+        () => groupService.validateMessageAttachments(channelB.id, [saved.id]),
+        (err: unknown) => {
+          assert.ok(err instanceof DaemonServiceError);
+          assert.equal(err.statusCode, 404);
+          assert.equal(err.code, 'ATTACHMENT_NOT_FOUND');
+          assert.equal(err.message.includes(channelA.id), false);
+          assert.equal(err.message.includes(channelB.id), true);
+          return true;
+        },
+      );
+      assert.throws(
+        () =>
+          groupService.validateMessageAttachments(channelB.id, [
+            'att_00000000-0000-4000-8000-000000000000',
+          ]),
+        (err: unknown) =>
+          err instanceof DaemonServiceError &&
+          err.statusCode === 404 &&
+          err.code === 'ATTACHMENT_NOT_FOUND',
+      );
+      assert.throws(
+        () => groupService.validateMessageAttachments(channelB.id, ['bad id']),
+        (err: unknown) =>
+          err instanceof DaemonServiceError && err.statusCode === 400 && err.code === 'INVALID_ID',
+      );
+      assert.throws(
+        () =>
+          groupService.validateMessageAttachments(
+            channelA.id,
+            Array.from({ length: 9 }, () => saved.id),
+          ),
+        (err: unknown) =>
+          err instanceof DaemonServiceError &&
+          err.statusCode === 400 &&
+          err.code === 'TOO_MANY_ATTACHMENTS',
+      );
+      assert.equal(store.repos.messages.listByChannel(channelB.id).length, 0);
     } finally {
       await cleanup();
     }

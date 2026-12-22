@@ -39,7 +39,11 @@ export interface V4RuntimeRouteDeps {
   >;
   readonly groups: Pick<
     GroupService,
-    'updateChannel' | 'postMessage' | 'abortChannelTurn' | 'resumeGroupFromSteer'
+    | 'updateChannel'
+    | 'postMessage'
+    | 'abortChannelTurn'
+    | 'resumeGroupFromSteer'
+    | 'validateMessageAttachments'
   >;
   readonly dagOrchestrator: Pick<DagOrchestrator, 'abortPlannerChannel'>;
   readonly workspacesRepo: Pick<WorkspacesRepository, 'findById'>;
@@ -488,6 +492,8 @@ export function createV4RuntimeRoutes(
           }
         }
 
+        deps.groups.validateMessageAttachments(channel.id, body.attachmentIds);
+
         const enqueued = deps.channelQueue.enqueue({
           workspaceId: channel.workspaceId,
           channelId: channel.id,
@@ -577,6 +583,34 @@ export function createV4RuntimeRoutes(
             clearedQueueCount,
             status: abortedRunIds.length > 0 ? 'aborted' : 'idle',
           }),
+        );
+      }),
+    },
+
+    // 5. RFC Synthesis (explicitly not implemented in this build)
+    {
+      method: 'POST',
+      path: '/api/channels/:id/rfc-synthesize',
+      auth: 'daemon_bearer',
+      handler: wrapHandler(() => {
+        throw new HttpRequestError(
+          404,
+          'FEATURE_NOT_IMPLEMENTED',
+          'RFC synthesis is not implemented in this build.',
+        );
+      }),
+    },
+
+    // 6. Plan From RFC (explicitly not implemented in this build)
+    {
+      method: 'POST',
+      path: '/api/plans/from-rfc',
+      auth: 'daemon_bearer',
+      handler: wrapHandler(() => {
+        throw new HttpRequestError(
+          404,
+          'FEATURE_NOT_IMPLEMENTED',
+          'Creating plans from RFC (from-rfc) is not implemented in this build.',
         );
       }),
     },

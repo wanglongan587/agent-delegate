@@ -1225,4 +1225,123 @@ describe('2C-1b Review Decisions, Hunk Revert/Undo, Snapshot Restore & Legacy Cl
     await assert.rejects(() => useReviewStore.getState().confirmMerge());
     assert.equal(mergePosts, 0, 'confirmMerge must not trust stale client decisions when server returns []');
   });
+
+  it('refreshes review totals and merge gate immediately after a single hunk accept (no reload) [O-2/CU-10]', async () => {
+    const planDiffPayload = {
+      planId: 'plan_2c1b',
+      subtaskId: null,
+      baseRef: 'HEAD',
+      headRef: 'integration/plan_2c1b',
+      dirtySnapshotCommit: null,
+      files: [{ path: 'src/plan-a.ts', status: 'modified', additions: 1, deletions: 0, previousPath: null }],
+      unifiedDiff: [
+        'diff --git a/src/plan-a.ts b/src/plan-a.ts',
+        '--- a/src/plan-a.ts',
+        '+++ b/src/plan-a.ts',
+        '@@ -1,1 +1,2 @@',
+        ' ctx1',
+        '+lineA',
+      ].join('\n'),
+      truncated: false,
+    };
+
+    const decisionsMap: Record<string, 'accepted' | 'rejected'> = {};
+    const api = new ApiClient({
+      baseUrl: 'http://127.0.0.1:4123',
+      getToken: () => 'tok_o2',
+      fetchImpl: async (url, init) => {
+        if (url.includes('/api/plans/plan_2c1b/diff')) {
+          return makeJsonResponse(200, planDiffPayload);
+        }
+        if (url.includes('/api/plans/plan_2c1b/review')) {
+          return makeJsonResponse(200, {
+            planId: 'plan_2c1b',
+            decisions: Object.entries(decisionsMap).map(([hunkKey, decision]) => ({
+              hunkKey,
+              decision,
+              updatedAt: '2026-12-14T00:01:00.000Z',
+            })),
+            bulkAccepted: false,
+            mergeReadiness: {
+              mainAhead: 0,
+              conflictFiles: [],
+              conflictCheckSupported: true,
+              checkedAt: '2026-12-14T00:01:00.000Z',
+            },
+          });
+        }
+        if (url.includes('/hunks/') && url.endsWith('/decision')) {
+          const encodedKey = url.split('/hunks/')[1]!.split('/decision')[0]!;
+          const rawKey = Buffer.from(decodeURIComponent(encodedKey), 'base64url').toString('utf8');
+          const body = typeof init?.body === 'string' ? JSON.parse(init.body) : {};
+          const decision = body.decision as 'accepted' | 'rejected' | null;
+          if (decision === null) delete decisionsMap[rawKey];
+          else decisionsMap[rawKey] = decision;
+          return makeJsonResponse(200, {
+            planId: 'plan_2c1b',
+            hunkKey: rawKey,
+            decision,
+            decisions: Object.entries(decisionsMap).map(([hunkKey, d]) => ({
+              hunkKey,
+              decision: d,
+              updatedAt: '2026-12-14T00:01:00.000Z',
+            })),
+          });
+        }
+        if (url.endsWith('/api/plans/plan_2c1b')) {
+          return makeJsonResponse(200, samplePlanDetail);
+        }
+        return makeJsonResponse(200, {});
+      },
+    });
+    setSharedApiClient(api);
+
+    useAppStore.setState({
+      workspaces: [sampleWs],
+      selectedWorkspaceId: 'ws_2c1b',
+      diffPaneCollapsed: true,
+    });
+    useChatStore.setState({
+      channelsByWorkspace: { ws_2c1b: [chPlan] },
+      selectedChannelId: 'ch_plan_b',
+      messagesByChannel: { ch_plan_b: [] },
+    });
+    usePlanStore.setState({
+      plansByWorkspace: { ws_2c1b: [samplePlan] },
+      selectedPlanId: 'plan_2c1b',
+      planDetailsById: { plan_2c1b: samplePlanDetail },
+    });
+
+    const dom = await createDomCtx();
+    try {
+      await dom.render(createElement('div', null, createElement(RightWorkbench), createElement(ReviewDialogs)));
+
+      await act(async () => {
+        openFullReview();
+        await flush(12);
+      });
+
+      const counts = () => dom.container.querySelector('#review-decision-counts')?.textContent ?? '';
+      const gateWhy = () => dom.container.querySelector('#review-gate-why')?.textContent ?? '';
+      const mergeBtn = () => dom.container.querySelector('#btn-review-merge') as HTMLButtonElement | null;
+
+      assert.match(counts(), /0 接受/);
+      assert.match(counts(), /1 未看/);
+      assert.equal(mergeBtn()?.disabled, true, 'merge button must be disabled before the hunk is decided');
+      assert.match(gateWhy(), /还有 1 个 hunk 未决定/);
+
+      const acceptBtn = dom.container.querySelector('.review-hunk button[data-decision="accepted"]') as HTMLButtonElement;
+      assert.ok(acceptBtn, 'accept button must exist');
+      await dom.click(acceptBtn);
+      await flush(6);
+
+      assert.match(counts(), /1 接受/);
+      assert.match(counts(), /0 未看/);
+      assert.equal(mergeBtn()?.disabled, false, 'merge button must unlock immediately after the single hunk accept');
+      assert.equal(gateWhy(), '', 'merge gate reason must clear without reload');
+      assert.deepEqual(useReviewStore.getState().decisions, { 'legacy-src/plan-a.ts-0': 'accepted' });
+    } finally {
+      await dom.cleanup();
+    }
+  });
 });

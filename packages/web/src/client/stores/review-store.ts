@@ -284,6 +284,10 @@ let prevWorkbenchSnapshot: {
   readonly activeTabId: string | null;
 } | null = null;
 
+// O-2/CU-10: monotonic revision bumped on every optimistic hunk decision write, response merge,
+// or rollback so in-flight loadReview/refreshReadiness snapshots cannot clobber fresher decisions.
+let hunkDecisionRevision = 0;
+
 export const useReviewStore = create<ReviewStore>()((set, get) => {
   const matchesContext = (
     gen: number,
@@ -472,6 +476,7 @@ export const useReviewStore = create<ReviewStore>()((set, get) => {
     if (!matchesContext(gen, planId, workspaceId, channelId)) {
       return;
     }
+    const revisionAtStart = hunkDecisionRevision;
     set({ loading: true, error: null });
     try {
       // 先加载 detail（会 upsert 最新 plan 到 plansByWorkspace，刷新 integrationWorktreePath），
@@ -511,28 +516,8 @@ export const useReviewStore = create<ReviewStore>()((set, get) => {
       if (!matchesContext(gen, planId, workspaceId, channelId)) {
         return;
       }
-      const prevEntriesForPlan =
-        get().planId === planId ? get().decisionEntries : [];
       const nextBulkAccepted = review.bulkAccepted === true;
       const nextReadiness = review.mergeReadiness ?? null;
-      const { decisions, decisionEntries } = buildDecisionEntriesFromServer(
-        Array.isArray(review.decisions) ? review.decisions : [],
-        prevEntriesForPlan,
-      );
-      const nextFingerprint = computeDecisionSetFingerprint({
-        planId,
-        bulkAccepted: nextBulkAccepted,
-        decisions: decisionEntries,
-      });
-      const prevAckFp = get().bulkAckFingerprint;
-      const nextBulkAck =
-        nextBulkAccepted &&
-        isBulkAckSatisfied({
-          bulkAccepted: nextBulkAccepted,
-          bulkAck: get().bulkAck,
-          decisionFingerprint: nextFingerprint,
-          bulkAckFingerprint: prevAckFp,
-        });
       const hydratedComments: Record<string, string[]> = {};
       if (channelId !== null) {
         const msgs = useChatStore.getState().messagesByChannel[channelId] ?? [];
@@ -550,19 +535,58 @@ export const useReviewStore = create<ReviewStore>()((set, get) => {
           }
         }
       }
-      set({
-        diff,
-        decisions,
-        decisionEntries,
-        decisionFingerprint: nextFingerprint,
-        commentsByFile: hydratedComments,
-        bulkAccepted: nextBulkAccepted,
-        bulkAck: nextBulkAck,
-        bulkAckFingerprint: nextBulkAck ? prevAckFp : null,
-        readiness: nextReadiness,
-        readinessKnown: nextReadiness !== null,
-        delivery: deliveryFromStatus(detail.plan.status),
-        loading: false,
+      set((s) => {
+        if (!matchesContext(gen, planId, workspaceId, channelId)) {
+          return s;
+        }
+        if (hunkDecisionRevision !== revisionAtStart) {
+          // O-2/CU-10: preserve fresher in-flight or completed hunk decisions made during loadReview.
+          return {
+            diff,
+            commentsByFile: hydratedComments,
+            readiness: nextReadiness,
+            readinessKnown: nextReadiness !== null,
+            delivery: deliveryFromStatus(detail.plan.status),
+            loading: false,
+          };
+        }
+        const prevEntriesForPlan = s.planId === planId ? s.decisionEntries : [];
+        const { decisions, decisionEntries } = buildDecisionEntriesFromServer(
+          Array.isArray(review.decisions) ? review.decisions : [],
+          prevEntriesForPlan,
+          {
+            pendingHunkKeys: s.pendingHunkKeys,
+            optimisticDecisions: s.decisions,
+          },
+        );
+        const nextFingerprint = computeDecisionSetFingerprint({
+          planId,
+          bulkAccepted: nextBulkAccepted,
+          decisions: decisionEntries,
+        });
+        const prevAckFp = s.bulkAckFingerprint;
+        const nextBulkAck =
+          nextBulkAccepted &&
+          isBulkAckSatisfied({
+            bulkAccepted: nextBulkAccepted,
+            bulkAck: s.bulkAck,
+            decisionFingerprint: nextFingerprint,
+            bulkAckFingerprint: prevAckFp,
+          });
+        return {
+          diff,
+          decisions,
+          decisionEntries,
+          decisionFingerprint: nextFingerprint,
+          commentsByFile: hydratedComments,
+          bulkAccepted: nextBulkAccepted,
+          bulkAck: nextBulkAck,
+          bulkAckFingerprint: nextBulkAck ? prevAckFp : null,
+          readiness: nextReadiness,
+          readinessKnown: nextReadiness !== null,
+          delivery: deliveryFromStatus(detail.plan.status),
+          loading: false,
+        };
       });
     } catch (err) {
       if (!matchesContext(gen, planId, workspaceId, channelId)) return;
@@ -579,6 +603,7 @@ export const useReviewStore = create<ReviewStore>()((set, get) => {
     const { planId, workspaceId, channelId } = snap;
     if (planId === null) return;
     if (!matchesContext(gen, planId, workspaceId, channelId)) return;
+    const revisionAtStart = hunkDecisionRevision;
     try {
       const review = await getSharedApiClient().getPlanReviewState(planId);
       if (!matchesContext(gen, planId, workspaceId, channelId)) return;
@@ -586,9 +611,16 @@ export const useReviewStore = create<ReviewStore>()((set, get) => {
         if (!matchesContext(gen, planId, workspaceId, channelId)) {
           return s;
         }
+        const nextReadiness = review.mergeReadiness ?? null;
+        if (hunkDecisionRevision !== revisionAtStart) {
+          // O-2/CU-10: do not let a stale review snapshot overwrite fresher hunk decisions.
+          return {
+            readiness: nextReadiness,
+            readinessKnown: nextReadiness !== null,
+          };
+        }
         const serverList = Array.isArray(review.decisions) ? review.decisions : [];
         const nextBulkAccepted = review.bulkAccepted === true;
-        const nextReadiness = review.mergeReadiness ?? null;
         const { decisions: nextDecisions, decisionEntries: nextDecisionEntries } =
           buildDecisionEntriesFromServer(serverList, s.decisionEntries, {
             pendingHunkKeys: s.pendingHunkKeys,
@@ -656,6 +688,7 @@ export const useReviewStore = create<ReviewStore>()((set, get) => {
         entryMap.set(hunkKey, { hunkKey, decision, viaBulk, updatedAt: null });
       }
       const nextEntries = [...entryMap.values()].sort((a, b) => compareUtf16(a.hunkKey, b.hunkKey));
+      hunkDecisionRevision += 1;
       return {
         decisions: nextDecisions,
         decisionEntries: nextEntries,
@@ -688,6 +721,7 @@ export const useReviewStore = create<ReviewStore>()((set, get) => {
           },
         );
         const nextBulkAccepted = s.bulkAccepted || (decision === 'accepted' && viaBulk);
+        hunkDecisionRevision += 1;
         return {
           decisions: next,
           decisionEntries: nextEntries,
@@ -701,6 +735,11 @@ export const useReviewStore = create<ReviewStore>()((set, get) => {
           bulkAckFingerprint: null,
         };
       });
+      if (!viaBulk) {
+        // Re-fetch authoritative review state + mergeReadiness for single-hunk updates;
+        // acceptAllPending calls refreshReadiness once after the bulk loop completes.
+        await get().refreshReadiness(gen);
+      }
     } catch (err) {
       if (matchesContext(gen, planId, workspaceId, channelId)) {
         set((s) => {
@@ -725,6 +764,7 @@ export const useReviewStore = create<ReviewStore>()((set, get) => {
           const rolledBackEntries = [...entryMap.values()].sort((a, b) =>
             compareUtf16(a.hunkKey, b.hunkKey),
           );
+          hunkDecisionRevision += 1;
           return {
             decisions: rolledBack,
             decisionEntries: rolledBackEntries,

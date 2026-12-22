@@ -178,6 +178,31 @@ export class ChannelQueueService {
     }
   }
 
+  private safePublishDispatchFailed(item: QueuedChannelTurn, error: unknown): void {
+    if (this.disposed || !this.isStoreOpen()) {
+      return;
+    }
+    try {
+      const reason =
+        error instanceof Error && error.message.trim().length > 0
+          ? error.message
+          : String(error);
+      this.eventBus.publish({
+        event_type: 'channel.queue_item_failed',
+        workspace_id: item.workspaceId,
+        channel_id: item.channelId,
+        payload: {
+          workspaceId: item.workspaceId,
+          channelId: item.channelId,
+          queueItemId: item.queueItemId,
+          reason,
+        },
+      });
+    } catch {
+      // EventBus or SQLite store may be closed during shutdown.
+    }
+  }
+
   private async withChannelDrainLock<T>(channelId: string, fn: () => Promise<T>): Promise<T> {
     const prev = this.drainLocks.get(channelId) ?? Promise.resolve();
     let release!: () => void;
@@ -560,6 +585,7 @@ export class ChannelQueueService {
         }
       } catch (err) {
         dispatchFailed = true;
+        this.safePublishDispatchFailed(nextItem, err);
         if (
           !this.pausedForShutdown &&
           !this.disposed &&

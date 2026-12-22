@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
+import { ADAPTER_IDS } from '@agent-delegate/shared';
 import { EventBus } from '../bus/event-bus.js';
 import { ensureStateDirectories, resolveStatePaths, type StatePaths } from '../config/index.js';
 import { SqliteStore } from '../db/index.js';
@@ -46,26 +47,66 @@ describe('RosterService planner binding guard', () => {
     fs.rmSync(rootDir, { recursive: true, force: true });
   });
 
-  function assertPlannerBindingRejected(fn: () => unknown): void {
-    assert.throws(
-      fn,
-      (err: unknown) =>
-        err instanceof DaemonServiceError &&
-        err.statusCode === 400 &&
-        err.code === 'UNSUPPORTED_PLANNER_ADAPTER',
+  interface PlannerBindingRejectionExpectation {
+    readonly rosterAgentId?: string;
+    readonly adapterId: 'pi';
+    readonly canDelegate: boolean;
+  }
+
+  function expectPlannerBindingRejection(
+    fn: () => unknown,
+    expected: PlannerBindingRejectionExpectation,
+  ): DaemonServiceError {
+    let caught: unknown;
+    try {
+      fn();
+    } catch (err) {
+      caught = err;
+    }
+    assert.ok(
+      caught instanceof DaemonServiceError,
+      'expected a DaemonServiceError from the Planner binding guard',
     );
+    assert.equal(caught.statusCode, 400);
+    assert.equal(caught.code, 'UNSUPPORTED_PLANNER_ADAPTER');
+
+    const details = caught.details as Record<string, unknown> | undefined;
+    assert.ok(details !== undefined, 'rejection must carry structured details');
+    assert.deepEqual(Object.keys(details).sort(), ['adapterId', 'canDelegate', 'rosterAgentId']);
+    assert.equal(details['adapterId'], expected.adapterId);
+    assert.equal(details['canDelegate'], expected.canDelegate);
+    if (expected.rosterAgentId !== undefined) {
+      assert.equal(details['rosterAgentId'], expected.rosterAgentId);
+    } else {
+      assert.match(String(details['rosterAgentId']), /^agent_guard_\d+$/);
+    }
+
+    const rosterAgentId = String(details['rosterAgentId']);
+    assert.match(caught.message, new RegExp(`RosterAgent "${rosterAgentId}"`));
+    assert.match(caught.message, new RegExp(`adapter "${expected.adapterId}"`));
+    assert.match(caught.message, /\(claude-code, codex or opencode\)/);
+    assert.match(caught.message, /turn off canDelegate/i);
+    assert.match(caught.message, /specialist/i);
+    return caught;
   }
 
   it('rejects creating a delegating agent on an adapter without Planner MCP tools', () => {
     // canDelegate defaults to true, so a plain create on pi is exactly the shape that used to
     // leave a Planner silently unable to host the Planner role.
-    assertPlannerBindingRejected(() =>
-      rosterService.createAgent({ displayName: 'Pi Planner', adapterId: 'pi' }),
+    expectPlannerBindingRejection(
+      () => rosterService.createAgent({ displayName: 'Pi Planner', adapterId: 'pi' }),
+      { adapterId: 'pi', canDelegate: true },
     );
     assert.equal(rosterService.listAgents().length, 0);
 
-    assertPlannerBindingRejected(() =>
-      rosterService.createAgent({ displayName: 'Pi Planner', adapterId: 'pi', canDelegate: true }),
+    expectPlannerBindingRejection(
+      () =>
+        rosterService.createAgent({
+          displayName: 'Pi Planner',
+          adapterId: 'pi',
+          canDelegate: true,
+        }),
+      { adapterId: 'pi', canDelegate: true },
     );
     assert.equal(rosterService.listAgents().length, 0);
 
@@ -79,14 +120,88 @@ describe('RosterService planner binding guard', () => {
     assert.equal(specialist.canDelegate, false);
   });
 
+  it('rejects a disabled delegating pi agent and still allows a disabled pi specialist', () => {
+    // Disabling an agent must not relax the binding guard: `enabled: false` with the default
+    // canDelegate=true on pi is still a delegating binding, so it must be rejected with the same
+    // code/details as an enabled one.
+    expectPlannerBindingRejection(
+      () =>
+        rosterService.createAgent({
+          displayName: 'Pi Planner (disabled)',
+          adapterId: 'pi',
+          enabled: false,
+        }),
+      { adapterId: 'pi', canDelegate: true },
+    );
+    assert.equal(rosterService.listAgents().length, 0);
+
+    // A disabled pi specialist (canDelegate: false) remains a legal binding.
+    const disabledSpecialist = rosterService.createAgent({
+      displayName: 'Pi Specialist (disabled)',
+      adapterId: 'pi',
+      canDelegate: false,
+      enabled: false,
+    });
+    assert.equal(disabledSpecialist.adapterId, 'pi');
+    assert.equal(disabledSpecialist.canDelegate, false);
+    assert.equal(disabledSpecialist.enabled, false);
+    assert.equal(rosterService.listAgents().length, 1);
+  });
+
+  it('allows delegation on every Planner-compatible adapter and specialist bindings on every adapter', () => {
+    for (const adapterId of ADAPTER_IDS) {
+      const specialist = rosterService.createAgent({
+        displayName: `Specialist ${adapterId}`,
+        adapterId,
+        canDelegate: false,
+      });
+      assert.equal(specialist.adapterId, adapterId);
+      assert.equal(specialist.canDelegate, false);
+
+      if (adapterId === 'pi') {
+        expectPlannerBindingRejection(
+          () => rosterService.createAgent({ displayName: 'Pi Planner', adapterId }),
+          { adapterId: 'pi', canDelegate: true },
+        );
+        continue;
+      }
+
+      const delegating = rosterService.createAgent({
+        displayName: `Planner ${adapterId}`,
+        adapterId,
+      });
+      assert.equal(delegating.adapterId, adapterId);
+      assert.equal(delegating.canDelegate, true);
+    }
+  });
+
+  it('allows promoting a pi specialist after switching to a Planner-compatible adapter, then turning delegation off', () => {
+    const specialist = rosterService.createAgent({
+      displayName: 'Pi Specialist',
+      adapterId: 'pi',
+      canDelegate: false,
+    });
+    const promoted = rosterService.updateAgent(specialist.id, {
+      adapterId: 'claude-code',
+      canDelegate: true,
+    });
+    assert.equal(promoted.adapterId, 'claude-code');
+    assert.equal(promoted.canDelegate, true);
+
+    const demoted = rosterService.updateAgent(promoted.id, { canDelegate: false });
+    assert.equal(demoted.adapterId, 'claude-code');
+    assert.equal(demoted.canDelegate, false);
+  });
+
   it('rejects rebinding an existing delegating agent onto pi and rejects promoting a pi specialist', () => {
     const planner = rosterService.createAgent({
       displayName: 'Planner',
       adapterId: 'claude-code',
       canDelegate: true,
     });
-    assertPlannerBindingRejected(() =>
-      rosterService.updateAgent(planner.id, { adapterId: 'pi' }),
+    expectPlannerBindingRejection(
+      () => rosterService.updateAgent(planner.id, { adapterId: 'pi' }),
+      { rosterAgentId: planner.id, adapterId: 'pi', canDelegate: true },
     );
     const unchanged = rosterService.getAgent(planner.id);
     assert.equal(unchanged.adapterId, 'claude-code');
@@ -97,8 +212,9 @@ describe('RosterService planner binding guard', () => {
       adapterId: 'pi',
       canDelegate: false,
     });
-    assertPlannerBindingRejected(() =>
-      rosterService.updateAgent(specialist.id, { canDelegate: true }),
+    expectPlannerBindingRejection(
+      () => rosterService.updateAgent(specialist.id, { canDelegate: true }),
+      { rosterAgentId: specialist.id, adapterId: 'pi', canDelegate: true },
     );
     assert.equal(rosterService.getAgent(specialist.id).canDelegate, false);
 
@@ -140,11 +256,13 @@ describe('RosterService planner binding guard', () => {
       adapterId: 'pi',
       canDelegate: true,
     });
-    assertPlannerBindingRejected(() =>
-      rosterService.updateAgent(legacyAgain.id, { adapterId: 'pi' }),
+    expectPlannerBindingRejection(
+      () => rosterService.updateAgent(legacyAgain.id, { adapterId: 'pi' }),
+      { rosterAgentId: legacyAgain.id, adapterId: 'pi', canDelegate: true },
     );
-    assertPlannerBindingRejected(() =>
-      rosterService.updateAgent(legacyAgain.id, { canDelegate: true }),
+    expectPlannerBindingRejection(
+      () => rosterService.updateAgent(legacyAgain.id, { canDelegate: true }),
+      { rosterAgentId: legacyAgain.id, adapterId: 'pi', canDelegate: true },
     );
   });
 
@@ -170,12 +288,14 @@ describe('RosterService planner binding guard', () => {
       adapterId: 'codex',
       canDelegate: true,
     });
-    assertPlannerBindingRejected(() =>
-      rosterService.updateAgent(
-        custom.id,
-        { adapterId: 'pi' },
-        { allowPlannerIncompatibleAdapter: true },
-      ),
+    expectPlannerBindingRejection(
+      () =>
+        rosterService.updateAgent(
+          custom.id,
+          { adapterId: 'pi' },
+          { allowPlannerIncompatibleAdapter: true },
+        ),
+      { rosterAgentId: custom.id, adapterId: 'pi', canDelegate: true },
     );
   });
 });

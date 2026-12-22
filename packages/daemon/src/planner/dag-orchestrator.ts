@@ -97,6 +97,9 @@ export const DEFAULT_QUOTA_CACHE_TTL_MS = 20_000;
 export const DEFAULT_VERIFY_TIMEOUT_MS = 120_000;
 export const MAX_AUTO_VERIFY_FAILURES = 5;
 export const TIER1_PLAN_SUMMARY_PREFIX = '[tier1] ';
+export const PLANNER_NO_REPO_NOTICE_CODE = 'PLANNER_NO_REPO_WORKSPACE' as const;
+export const PLANNER_NO_REPO_NOTICE_CONTENT =
+  '当前工作空间未绑定 Git 仓库（免仓库空间），无法使用 DAG 规划创建执行计划。请在工作空间设置中绑定 Git 仓库路径，或切换到已绑定 Git 仓库的工作空间后重试（DAG planning requires a Git repository workspace）。本次未创建任何计划。';
 const MAX_VERIFY_CAPTURE_BYTES = 64 * 1024;
 const VERIFY_OUTPUT_TAIL_CHARS = 8192;
 const MAX_SUBTASK_SUMMARY_CHARS = 2000;
@@ -3135,6 +3138,34 @@ export class DagOrchestrator {
           model: null,
           reasoningEffort: null,
         };
+    if (workspace.repoPath === null) {
+      // No-repo (virtual) workspaces cannot mount Planner MCP / DAG execution tools.
+      // Short-circuit before any CLI run or plan creation and leave a product-level notice.
+      const latestMessage = this.messagesRepo.listRecent(rawChannel.id, 1)[0] ?? null;
+      if (latestMessage?.metadata.noticeCode === PLANNER_NO_REPO_NOTICE_CODE) {
+        return;
+      }
+      const notice = this.messagesRepo.create({
+        channelId: rawChannel.id,
+        senderType: 'system',
+        senderAgentId: null,
+        content: PLANNER_NO_REPO_NOTICE_CONTENT,
+        metadata: {
+          adapterId: plannerAgent.adapterId,
+          noticeCode: PLANNER_NO_REPO_NOTICE_CODE,
+        },
+        createdAt: this.now(),
+      });
+      this.safePublish({
+        event_type: 'message.created',
+        workspace_id: rawChannel.workspaceId,
+        channel_id: rawChannel.id,
+        created_at: notice.createdAt,
+        payload: { message: notice },
+      });
+      return;
+    }
+
     const hasPlannerMcp =
       this.isPlannerCompatibleAdapter(plannerAgent.adapterId) && plannerAgent.canDelegate;
 

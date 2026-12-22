@@ -16,6 +16,7 @@ import {
 } from '@agent-delegate/shared';
 import { startDaemonRuntime } from '../cli/daemon-serve-runtime.js';
 import { m5ConfigureServer, type M5RuntimeBundle } from '../cli/m5-serve-config.js';
+import type { SqliteStore } from '../db/sqlite-store.js';
 import {
   cleanupDir,
   collectWsFrames,
@@ -95,6 +96,37 @@ describe('M2-C2 v4-runtime-routes end-to-end suite', { timeout: 180_000 }, () =>
         },
       });
       assert.equal(badOrigin.status, 403);
+    } finally {
+      await handle.shutdown();
+      await cleanupDir(iso.tmp);
+    }
+  });
+
+  it('returns explicit 404 FEATURE_NOT_IMPLEMENTED for rfc-synthesize and plans/from-rfc after auth', async () => {
+    const iso = makeIsolatedEnv('ad-v4routes-rfc-');
+    const handle = await startM5Daemon(iso);
+    try {
+      const synth = await m3Api<{ code: string; message: string }>(
+        handle,
+        'POST',
+        '/api/channels/ch_1/rfc-synthesize',
+        {},
+      );
+      assert.equal(synth.status, 404);
+      assert.equal(synth.body.code, 'FEATURE_NOT_IMPLEMENTED');
+      assert.match(synth.body.message, /RFC synthesis/i);
+      assert.match(synth.body.message, /not implemented in this build/i);
+
+      const fromRfc = await m3Api<{ code: string; message: string }>(
+        handle,
+        'POST',
+        '/api/plans/from-rfc',
+        { channelId: 'ch_1' },
+      );
+      assert.equal(fromRfc.status, 404);
+      assert.equal(fromRfc.body.code, 'FEATURE_NOT_IMPLEMENTED');
+      assert.match(fromRfc.body.message, /from-rfc/i);
+      assert.match(fromRfc.body.message, /not implemented in this build/i);
     } finally {
       await handle.shutdown();
       await cleanupDir(iso.tmp);
@@ -601,6 +633,264 @@ describe('M2-C2 v4-runtime-routes end-to-end suite', { timeout: 180_000 }, () =>
     }
   });
 
+  it('POST /api/channels/:id/queue validates attachment ownership at enqueue time and still delivers image-only turns', async () => {
+    const iso = makeCanonicalIsolatedEnv('ad-v4routes-queue-att-');
+    let bundle: M5RuntimeBundle | undefined;
+    const handle = await startDaemonRuntime({
+      stateDir: path.join(iso.tmp, 'state'),
+      host: '127.0.0.1',
+      port: 0,
+      env: iso.env,
+      configureServer: (ctx) => {
+        const configured = m5ConfigureServer({
+          env: iso.env,
+          userHomeDir: iso.home,
+          wakeupDebounceMs: 10,
+        })(ctx);
+        bundle = configured.bundle;
+        return configured;
+      },
+    });
+
+    try {
+      assert.ok(bundle !== undefined);
+      await bundle.presets.waitForStartup(5000);
+
+      const repoDir = createTempGitRepo(iso.tmp, 'queue-att-repo', 'main');
+      const wsRes = await m3Api<{ workspace: { id: string } }>(handle, 'POST', '/api/workspaces', {
+        name: 'Queue Att WS',
+        repoPath: repoDir,
+      });
+      const workspaceId = wsRes.body.workspace.id;
+
+      const channelARes = await m3Api<{ channel: GroupRoom }>(
+        handle,
+        'POST',
+        `/api/workspaces/${workspaceId}/channels`,
+        { type: 'group', title: 'Attachment A', isolationMode: 'local' },
+      );
+      const channelBRes = await m3Api<{ channel: GroupRoom }>(
+        handle,
+        'POST',
+        `/api/workspaces/${workspaceId}/channels`,
+        { type: 'group', title: 'Attachment B', isolationMode: 'local' },
+      );
+      const channelA = channelARes.body.channel;
+      const channelB = channelBRes.body.channel;
+
+      const tinyPng =
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+      const uploadRes = await m3Api<{ attachment: { id: string } }>(
+        handle,
+        'POST',
+        `/api/channels/${channelA.id}/attachments`,
+        { name: 'shot.png', mimeType: 'image/png', dataBase64: tinyPng },
+      );
+      assert.equal(uploadRes.status, 201);
+      const attachmentId = uploadRes.body.attachment.id;
+
+      const cross = await m3Api<{ code: string; message: string }>(
+        handle,
+        'POST',
+        `/api/channels/${channelB.id}/queue`,
+        { attachmentIds: [attachmentId] },
+      );
+      assert.equal(cross.status, 404);
+      assert.equal(cross.body.code, 'ATTACHMENT_NOT_FOUND');
+      assert.equal(cross.body.message.includes(channelA.id), false);
+
+      const unknown = await m3Api<{ code: string }>(
+        handle,
+        'POST',
+        `/api/channels/${channelB.id}/queue`,
+        { attachmentIds: ['att_00000000-0000-4000-8000-000000000000'] },
+      );
+      assert.equal(unknown.status, 404);
+      assert.equal(unknown.body.code, 'ATTACHMENT_NOT_FOUND');
+
+      const invalid = await m3Api<{ code: string }>(
+        handle,
+        'POST',
+        `/api/channels/${channelB.id}/queue`,
+        { attachmentIds: ['bad id with space'] },
+      );
+      assert.equal(invalid.status, 400);
+
+      const tooMany = await m3Api<{ code: string }>(
+        handle,
+        'POST',
+        `/api/channels/${channelB.id}/queue`,
+        { attachmentIds: Array.from({ length: 9 }, () => attachmentId) },
+      );
+      assert.equal(tooMany.status, 400);
+
+      assert.equal(bundle.channelQueue.getState(channelB.id).queuedCount, 0);
+
+      const imageOnly = await m3Api<unknown>(
+        handle,
+        'POST',
+        `/api/channels/${channelA.id}/queue`,
+        { content: '', attachmentIds: [attachmentId] },
+      );
+      assert.equal(imageOnly.status, 201);
+
+      const msgs = await m3Api<{ messages: Message[] }>(
+        handle,
+        'GET',
+        `/api/channels/${channelA.id}/messages`,
+      );
+      const delivered = msgs.body.messages.find(
+        (m) =>
+          m.senderType === 'user' &&
+          (m.metadata.attachments ?? []).some((a) => a.id === attachmentId),
+      );
+      assert.ok(delivered !== undefined);
+    } finally {
+      await handle.shutdown();
+      await cleanupDir(iso.tmp);
+    }
+  });
+
+  it('POST /api/channels/:id/queue dedupes duplicate attachment ids and delivers a single attachment', async () => {
+    const iso = makeCanonicalIsolatedEnv('ad-v4routes-queue-dedupe-');
+    let bundle: M5RuntimeBundle | undefined;
+    const handle = await startDaemonRuntime({
+      stateDir: path.join(iso.tmp, 'state'),
+      host: '127.0.0.1',
+      port: 0,
+      env: iso.env,
+      configureServer: (ctx) => {
+        const configured = m5ConfigureServer({
+          env: iso.env,
+          userHomeDir: iso.home,
+          wakeupDebounceMs: 10,
+        })(ctx);
+        bundle = configured.bundle;
+        return configured;
+      },
+    });
+
+    try {
+      assert.ok(bundle !== undefined);
+      await bundle.presets.waitForStartup(5000);
+
+      const repoDir = createTempGitRepo(iso.tmp, 'queue-dedupe-repo', 'main');
+      const wsRes = await m3Api<{ workspace: { id: string } }>(handle, 'POST', '/api/workspaces', {
+        name: 'Queue Dedupe WS',
+        repoPath: repoDir,
+      });
+      const workspaceId = wsRes.body.workspace.id;
+
+      const channelRes = await m3Api<{ channel: GroupRoom }>(
+        handle,
+        'POST',
+        `/api/workspaces/${workspaceId}/channels`,
+        { type: 'group', title: 'Dedupe', isolationMode: 'local' },
+      );
+      const channel = channelRes.body.channel;
+
+      const tinyPng = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+      const uploadRes = await m3Api<{ attachment: { id: string } }>(
+        handle,
+        'POST',
+        `/api/channels/${channel.id}/attachments`,
+        { name: 'shot.png', mimeType: 'image/png', dataBase64: tinyPng },
+      );
+      assert.equal(uploadRes.status, 201);
+      const attachmentId = uploadRes.body.attachment.id;
+
+      const dup = await m3Api<{ code: string }>(
+        handle,
+        'POST',
+        `/api/channels/${channel.id}/queue`,
+        { attachmentIds: [attachmentId, attachmentId, attachmentId] },
+      );
+      assert.equal(dup.status, 201);
+
+      const msgs = await m3Api<{ messages: Message[] }>(
+        handle,
+        'GET',
+        `/api/channels/${channel.id}/messages`,
+      );
+      const delivered = msgs.body.messages.find(
+        (m) => m.senderType === 'user' && (m.metadata.attachments ?? []).length > 0,
+      );
+      assert.ok(delivered !== undefined);
+      assert.equal((delivered.metadata.attachments ?? []).length, 1);
+      assert.equal((delivered.metadata.attachments ?? [])[0]!.id, attachmentId);
+    } finally {
+      await handle.shutdown();
+      await cleanupDir(iso.tmp);
+    }
+  });
+
+  it('publishes channel.queue_item_failed when a queued turn dispatches to a now-missing channel', async () => {
+    const iso = makeCanonicalIsolatedEnv('ad-v4routes-queue-ghost-');
+    let bundle: M5RuntimeBundle | undefined;
+    let store: SqliteStore | undefined;
+    const handle = await startDaemonRuntime({
+      stateDir: path.join(iso.tmp, 'state'),
+      host: '127.0.0.1',
+      port: 0,
+      env: iso.env,
+      configureServer: (ctx) => {
+        store = ctx.store;
+        const configured = m5ConfigureServer({
+          env: iso.env,
+          userHomeDir: iso.home,
+          wakeupDebounceMs: 10,
+        })(ctx);
+        bundle = configured.bundle;
+        return configured;
+      },
+    });
+
+    try {
+      assert.ok(bundle !== undefined);
+      assert.ok(store !== undefined);
+      await bundle.presets.waitForStartup(5000);
+
+      const repoDir = createTempGitRepo(iso.tmp, 'queue-ghost-repo', 'main');
+      const wsRes = await m3Api<{ workspace: { id: string } }>(handle, 'POST', '/api/workspaces', {
+        name: 'Queue Ghost WS',
+        repoPath: repoDir,
+      });
+      const workspaceId = wsRes.body.workspace.id;
+
+      const channelRes = await m3Api<{ channel: GroupRoom }>(
+        handle,
+        'POST',
+        `/api/workspaces/${workspaceId}/channels`,
+        { type: 'group', title: 'Ghost', isolationMode: 'local' },
+      );
+      const channel = channelRes.body.channel;
+
+      bundle.channelQueue.enqueue({
+        workspaceId,
+        channelId: channel.id,
+        content: 'turn racing channel deletion',
+      });
+
+      // Simulate the narrow dispatch race: the channel disappears after enqueue but before drain.
+      assert.equal(store.repos.channels.delete(channel.id), true);
+
+      assert.equal(await bundle.channelQueue.drainNextIfIdle(channel.id), true);
+
+      const events = await listEvents(handle);
+      const failures = events.filter((e) => e.event_type === 'channel.queue_item_failed');
+      assert.equal(failures.length, 1);
+      const failed = failures[0]!;
+      assert.equal(failed.channel_id, channel.id);
+      const payload = failed.payload as { channelId?: string; reason?: string };
+      assert.equal(payload.channelId, channel.id);
+      assert.match(payload.reason ?? '', /not found/i);
+      assert.equal(bundle.channelQueue.list(channel.id).length, 0);
+    } finally {
+      await handle.shutdown();
+      await cleanupDir(iso.tmp);
+    }
+  });
+
   it('POST /api/channels/:id/abort clears queue and aborts both primary planner turn and active subtasks', async () => {
     const iso = makeCanonicalIsolatedEnv('ad-v4routes-abort-');
     let bundle: M5RuntimeBundle | undefined;
@@ -708,7 +998,7 @@ describe('M2-C2 v4-runtime-routes end-to-end suite', { timeout: 180_000 }, () =>
     }
   });
 
-  it('POST /api/channels/:id/rfc-synthesize + POST /api/plans/from-rfc executes full RFC debate -> consensus lock -> new planner handoff inheriting scenario & isolation', async () => {
+  it('group channel turn with multiple members produces an agent reply observable via message.created over WS', async () => {
     const iso = makeCanonicalIsolatedEnv('ad-v4routes-rfc-');
     let bundle: M5RuntimeBundle | undefined;
     const handle = await startDaemonRuntime({

@@ -8,6 +8,8 @@ import { resolveStatePaths, type StatePaths } from '../config/state-paths.js';
 import { stopWin32ProcessTree } from '../supervisor/process-supervisor.js';
 import { DagOrchestrator, type DagOrchestratorOptions } from './dag-orchestrator.js';
 import {
+  buildScrubbedEnv,
+  type PrCommandInvocation,
   type PrCommandRunner,
   WorktreeManager,
   WorktreeManagerError,
@@ -1735,7 +1737,7 @@ describe('WorktreeManager', () => {
       }
     });
 
-    it('WorktreeManager.createPullRequest resolves gh.cmd shim via resolveSpawnTarget on win32', async (t) => {
+    it('WorktreeManager.createPullRequest real git push + gh.cmd shim succeeds on win32 with MSYSTEM set and Git usr\\bin off PATH (B-18)', async (t) => {
       if (process.platform !== 'win32') {
         t.skip('win32-only gh.cmd shim resolution test');
         return;
@@ -1772,7 +1774,13 @@ describe('WorktreeManager', () => {
       });
 
       const prevPath = process.env['PATH'] ?? '';
-      process.env['PATH'] = `${binDir}${path.delimiter}${prevPath}`;
+      const prevMsystem = process.env['MSYSTEM'];
+      const pathWithoutGitUsrBin = prevPath
+        .split(path.delimiter)
+        .filter((entry) => !/[\\/]Git[\\/]usr[\\/]bin$/i.test(entry))
+        .join(path.delimiter);
+      process.env['PATH'] = `${binDir}${path.delimiter}${pathWithoutGitUsrBin}`;
+      process.env['MSYSTEM'] = 'MINGW64';
       try {
         const prRes = await manager.createPullRequest({
           planId: 'plan_win32_gh',
@@ -1785,9 +1793,244 @@ describe('WorktreeManager', () => {
         });
         assert.equal(prRes.prUrl, 'https://github.com/acme/agent-delegate/pull/777');
         assert.equal(prRes.prNumber, 777);
+        assert.match(
+          gitSync(bareRemote, ['branch', '--list', 'delegate/plan_win32_gh']),
+          /delegate\/plan_win32_gh/,
+        );
       } finally {
         process.env['PATH'] = prevPath;
+        if (prevMsystem === undefined) {
+          delete process.env['MSYSTEM'];
+        } else {
+          process.env['MSYSTEM'] = prevMsystem;
+        }
       }
+    });
+
+    it('buildScrubbedEnv strips MSYSTEM inherited from Git Bash while preserving PATH (B-18)', () => {
+      const prevMsystem = process.env['MSYSTEM'];
+      process.env['MSYSTEM'] = 'MINGW64';
+      try {
+        const env = buildScrubbedEnv();
+        assert.equal(Object.keys(env).some((key) => key.toUpperCase() === 'MSYSTEM'), false);
+        assert.equal(env['GIT_TERMINAL_PROMPT'], '0');
+        const pathKey = Object.keys(env).find((key) => key.toUpperCase() === 'PATH');
+        assert.ok(pathKey !== undefined && (env[pathKey] ?? '').length > 0);
+      } finally {
+        if (prevMsystem === undefined) {
+          delete process.env['MSYSTEM'];
+        } else {
+          process.env['MSYSTEM'] = prevMsystem;
+        }
+      }
+    });
+
+    it('buildScrubbedEnv strips lowercase "msystem" case-insensitively (B-18)', () => {
+      const prevMsystem = process.env['MSYSTEM'];
+      delete process.env['MSYSTEM'];
+      process.env['msystem'] = 'MINGW64';
+      try {
+        const env = buildScrubbedEnv();
+        assert.equal(Object.keys(env).some((key) => key.toUpperCase() === 'MSYSTEM'), false);
+      } finally {
+        delete process.env['msystem'];
+        if (prevMsystem === undefined) {
+          delete process.env['MSYSTEM'];
+        } else {
+          process.env['MSYSTEM'] = prevMsystem;
+        }
+      }
+    });
+
+    it('createPullRequest pushes through runner with MSYSTEM-scrubbed env and invokes gh (B-18 regression)', async () => {
+      const root = createTempDir('wt-pr-push-ok-');
+      const statePaths = createState(root);
+      const { repoPath } = createGitRepo(root);
+      const manager = new WorktreeManager({ statePaths });
+      const integration = await manager.createIntegrationWorktree({
+        planId: 'plan-push-ok',
+        repoPath,
+      });
+      const invocations: PrCommandInvocation[] = [];
+      const runner: PrCommandRunner = async (invocation) => {
+        invocations.push(invocation);
+        if (invocation.command === 'git') {
+          return { exitCode: 0, stdout: '', stderr: '' };
+        }
+        return { exitCode: 0, stdout: 'https://example.test/acme/repo/pull/42\n', stderr: '' };
+      };
+      const prevMsystem = process.env['MSYSTEM'];
+      process.env['MSYSTEM'] = 'MINGW64';
+      try {
+        const prRes = await manager.createPullRequest({
+          planId: 'plan-push-ok',
+          repoPath,
+          integrationBranch: integration.integrationBranch,
+          baseBranch: 'main',
+          title: 'Successful push',
+          body: 'Body',
+          commandRunner: runner,
+        });
+        assert.equal(prRes.prUrl, 'https://example.test/acme/repo/pull/42');
+        assert.equal(prRes.prNumber, 42);
+        assert.equal(prRes.headBranch, 'delegate/plan-push-ok');
+      } finally {
+        if (prevMsystem === undefined) {
+          delete process.env['MSYSTEM'];
+        } else {
+          process.env['MSYSTEM'] = prevMsystem;
+        }
+      }
+      assert.equal(invocations.length, 2);
+      const [pushInvocation, ghInvocation] = invocations;
+      assert.equal(pushInvocation?.command, 'git');
+      assert.deepEqual(pushInvocation?.args, [
+        '--no-optional-locks',
+        '-c',
+        'core.quotepath=false',
+        '-C',
+        repoPath,
+        'push',
+        '-u',
+        'origin',
+        'delegate/plan-push-ok',
+      ]);
+      assert.equal(
+        Object.keys(pushInvocation?.env ?? {}).some((key) => key.toUpperCase() === 'MSYSTEM'),
+        false,
+      );
+      assert.equal(ghInvocation?.command, 'gh');
+      assert.ok(ghInvocation?.args.includes('delegate/plan-push-ok'));
+    });
+
+    it('createPullRequest reports structured secret-redacted git push failures (B-18)', async () => {
+      const root = createTempDir('wt-pr-push-fail-');
+      const statePaths = createState(root);
+      const { repoPath } = createGitRepo(root);
+      const manager = new WorktreeManager({ statePaths });
+      const integration = await manager.createIntegrationWorktree({
+        planId: 'plan-push-fail',
+        repoPath,
+      });
+      const calls: PrCommandInvocation[] = [];
+      const failingPushRunner: PrCommandRunner = async (invocation) => {
+        calls.push(invocation);
+        if (invocation.command === 'git') {
+          return {
+            exitCode: 3221225477,
+            stdout: '',
+            stderr:
+              'fatal: unable to access https://git:{{PASSWORD_0d81mz79}}@example.test/acme/repo.git/',
+          };
+        }
+        return { exitCode: 0, stdout: 'https://example.test/acme/repo/pull/1\n', stderr: '' };
+      };
+      await assert.rejects(
+        () =>
+          manager.createPullRequest({
+            planId: 'plan-push-fail',
+            repoPath,
+            integrationBranch: integration.integrationBranch,
+            baseBranch: 'main',
+            title: 'Push failure',
+            body: '',
+            commandRunner: failingPushRunner,
+          }),
+        (err: unknown) => {
+          if (!(err instanceof WorktreeManagerError)) {
+            return false;
+          }
+          assert.equal(err.statusCode, 502);
+          assert.equal(err.code, 'PR_CREATION_FAILED');
+          assert.match(err.message, /exit 3221225477 \(0xC0000005\)/);
+          assert.doesNotMatch(err.message, /{{PASSWORD_0d81mz79}}/);
+          const details = err.details as Record<string, unknown>;
+          assert.equal(details['stage'], 'git_push');
+          assert.equal(details['exitCode'], 3221225477);
+          assert.equal(details['exitCodeHex'], '0xC0000005');
+          assert.equal(details['remote'], 'origin');
+          assert.equal(details['headBranch'], 'delegate/plan-push-fail');
+          assert.match(
+            String(details['command']),
+            /git --no-optional-locks -c core\.quotepath=false -C .* push -u origin delegate\/plan-push-fail/,
+          );
+          assert.equal(details['stdout'], '');
+          assert.match(String(details['stderr']), /\[REDACTED\]@example\.test/);
+          assert.doesNotMatch(String(details['stderr']), /{{PASSWORD_0d81mz79}}/);
+          return true;
+        },
+      );
+      assert.equal(calls.length, 1);
+      assert.equal(calls[0]?.command, 'git');
+    });
+
+    it('createDirectChannelPr reports structured secret-redacted push failures (B-18)', async () => {
+      const root = createTempDir('wt-dc-pr-fail-');
+      const statePaths = createState(root);
+      const manager = new WorktreeManager({ statePaths });
+
+      const folderDir = path.join(root, 'plain-docs');
+      fs.mkdirSync(folderDir, { recursive: true });
+      fs.writeFileSync(path.join(folderDir, 'doc.md'), '# Doc\n', 'utf8');
+      await manager.silentGitInit({ dirPath: folderDir, defaultBranch: 'main' });
+
+      const direct = await manager.ensureDirectChannelWorktree({
+        workspaceId: 'ws_dc_fail',
+        channelId: 'ch_dc_fail',
+        repoPath: folderDir,
+      });
+
+      const calls: PrCommandInvocation[] = [];
+      const failingRunner: PrCommandRunner = async (invocation) => {
+        calls.push(invocation);
+        if (invocation.command === 'git') {
+          return {
+            exitCode: 3221225477,
+            stdout: '',
+            stderr: 'fatal: unable to access https://git:p@ssw0rd@example.test/acme/repo.git/',
+          };
+        }
+        return { exitCode: 0, stdout: 'https://example.test/acme/repo/pull/1\n', stderr: '' };
+      };
+
+      await assert.rejects(
+        () =>
+          manager.createDirectChannelPr({
+            workspaceId: 'ws_dc_fail',
+            channelId: 'ch_dc_fail',
+            repoPath: folderDir,
+            worktreePath: direct.worktreePath,
+            baseBranch: 'main',
+            title: 'Direct PR failure',
+            body: '',
+            commandRunner: failingRunner,
+          }),
+        (err: unknown) => {
+          if (!(err instanceof WorktreeManagerError)) {
+            return false;
+          }
+          assert.equal(err.statusCode, 502);
+          assert.equal(err.code, 'PR_CREATION_FAILED');
+          assert.match(err.message, /exit 3221225477 \(0xC0000005\)/);
+          assert.doesNotMatch(err.message, /p@ssw0rd/);
+          const details = err.details as Record<string, unknown>;
+          assert.equal(details['stage'], 'git_push');
+          assert.equal(details['exitCode'], 3221225477);
+          assert.equal(details['exitCodeHex'], '0xC0000005');
+          assert.equal(details['remote'], 'origin');
+          assert.equal(details['headBranch'], 'delegate/ch-ch_dc_fail');
+          assert.match(
+            String(details['command']),
+            /git --no-optional-locks -c core\.quotepath=false -C .* push -u origin delegate\/ch-ch_dc_fail/,
+          );
+          assert.equal(details['stdout'], '');
+          assert.match(String(details['stderr']), /\[REDACTED\]@example\.test/);
+          assert.doesNotMatch(String(details['stderr']), /p@ssw0rd/);
+          return true;
+        },
+      );
+      assert.equal(calls.length, 1);
+      assert.equal(calls[0]?.command, 'git');
     });
   });
 

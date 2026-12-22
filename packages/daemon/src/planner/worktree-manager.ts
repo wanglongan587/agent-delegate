@@ -58,6 +58,18 @@ const SENSITIVE_TOKEN_ENV_KEYS = new Set<string>([
   'SESSION_MCP_TOKEN',
 ]);
 
+/**
+ * Shell-session markers inherited from Git Bash / MSYS2. Git for Windows' real binary under
+ * `mingw64\bin` crashes with 0xC0000005 (access violation) when it spawns a child shell (local
+ * `git push` runs `sh -c "git-receive-pack ..."`, as do hooks and aliases) while `MSYSTEM` is set
+ * and `<Git>\usr\bin` is absent from PATH (B-18). The daemon always invokes git as an external CLI,
+ * never inside an MSYS shell, so the marker must not leak into git subprocess environments.
+ */
+const MSYS_SHELL_ENV_KEYS = new Set<string>(['MSYSTEM']);
+
+const PR_ERROR_OUTPUT_MAX_CHARS = 4096;
+const WINDOWS_NTSTATUS_MIN = 0xc0000000;
+
 const FALLBACK_GIT_IDENTITY_ARGS = [
   '-c',
   'user.name=agent-delegate',
@@ -492,6 +504,9 @@ export function buildScrubbedEnv(
     if (GIT_OVERRIDE_ENV_KEYS.has(upperKey)) {
       continue;
     }
+    if (MSYS_SHELL_ENV_KEYS.has(upperKey)) {
+      continue;
+    }
     cleanEnv[key] = value;
   }
 
@@ -508,6 +523,36 @@ export function buildScrubbedEnv(
   }
 
   return cleanEnv;
+}
+
+/**
+ * Masks URL userinfo (`https://user:secret@host`) in command output so tokens embedded in remote
+ * URLs never reach API error details.
+ */
+function redactUrlUserinfo(text: string): string {
+  return text.replace(
+    /\b([a-z][a-z0-9+.-]*:\/\/)([^\s"'/]+)@/gi,
+    (_match, scheme: string) => `${scheme}[REDACTED]@`,
+  );
+}
+
+function sanitizePrCommandOutput(text: string): string {
+  const redacted = redactUrlUserinfo(text).trim();
+  return redacted.length > PR_ERROR_OUTPUT_MAX_CHARS
+    ? `${redacted.slice(0, PR_ERROR_OUTPUT_MAX_CHARS)}…`
+    : redacted;
+}
+
+function ntStatusHex(exitCode: number): string | null {
+  if (exitCode >= WINDOWS_NTSTATUS_MIN && exitCode <= 0xffffffff) {
+    return `0x${(exitCode >>> 0).toString(16).toUpperCase().padStart(8, '0')}`;
+  }
+  return null;
+}
+
+function formatPrExitCode(exitCode: number): string {
+  const hex = ntStatusHex(exitCode);
+  return hex === null ? String(exitCode) : `${exitCode} (${hex})`;
 }
 
 function validateSafeEntityId(rawId: string, label: string): string {
@@ -3868,6 +3913,7 @@ export class WorktreeManager {
         remote,
         prHeadBranch,
       ];
+      const pushCommand = `git ${pushArgs.join(' ')}`;
       let pushRes: PrCommandResult;
       try {
         pushRes = await runner({
@@ -3882,20 +3928,32 @@ export class WorktreeManager {
           errno === 'ENOENT' ? 400 : 502,
           'PR_CREATION_FAILED',
           `Failed to invoke git push: ${err instanceof Error ? err.message : String(err)}`,
-          { remote, headBranch: prHeadBranch },
+          { stage: 'git_push', command: pushCommand, remote, headBranch: prHeadBranch, errno },
           { cause: err },
         );
       }
 
       if (pushRes.exitCode !== 0) {
-        const combined = `${pushRes.stderr}\n${pushRes.stdout}`.trim();
+        const stdoutText = sanitizePrCommandOutput(pushRes.stdout);
+        const stderrText = sanitizePrCommandOutput(pushRes.stderr);
+        const combined = [stderrText, stdoutText].filter((part) => part.length > 0).join('\n');
         const isMissingRemote =
           /does not appear to be a git repository|No configured push destination/i.test(combined);
+        const exitCodeHex = ntStatusHex(pushRes.exitCode);
         throw new WorktreeManagerError(
           isMissingRemote ? 400 : 502,
           'PR_CREATION_FAILED',
-          `git push to "${remote}" failed (exit ${pushRes.exitCode})${combined.length > 0 ? `: ${combined}` : ''}`,
-          { remote, headBranch: prHeadBranch, exitCode: pushRes.exitCode, stderr: pushRes.stderr.trim() },
+          `git push to "${remote}" failed (exit ${formatPrExitCode(pushRes.exitCode)})${combined.length > 0 ? `: ${combined}` : ''}`,
+          {
+            stage: 'git_push',
+            command: pushCommand,
+            remote,
+            headBranch: prHeadBranch,
+            exitCode: pushRes.exitCode,
+            ...(exitCodeHex !== null ? { exitCodeHex } : {}),
+            stdout: stdoutText,
+            stderr: stderrText,
+          },
         );
       }
 
@@ -3931,18 +3989,28 @@ export class WorktreeManager {
           errno === 'ENOENT'
             ? 'GitHub CLI ("gh") is not installed or not found on PATH.'
             : `Failed to execute gh CLI: ${err instanceof Error ? err.message : String(err)}`,
-          { commandRan, errno },
+          { stage: 'gh_pr_create', commandRan, errno },
           { cause: err },
         );
       }
 
       if (ghRes.exitCode !== 0) {
-        const combined = `${ghRes.stderr}\n${ghRes.stdout}`.trim();
+        const stdoutText = sanitizePrCommandOutput(ghRes.stdout);
+        const stderrText = sanitizePrCommandOutput(ghRes.stderr);
+        const combined = [stderrText, stdoutText].filter((part) => part.length > 0).join('\n');
+        const exitCodeHex = ntStatusHex(ghRes.exitCode);
         throw new WorktreeManagerError(
           502,
           'PR_CREATION_FAILED',
-          `gh pr create failed (exit ${ghRes.exitCode})${combined.length > 0 ? `: ${combined}` : ''}`,
-          { commandRan, exitCode: ghRes.exitCode, stderr: ghRes.stderr.trim() },
+          `gh pr create failed (exit ${formatPrExitCode(ghRes.exitCode)})${combined.length > 0 ? `: ${combined}` : ''}`,
+          {
+            stage: 'gh_pr_create',
+            command: commandRan,
+            exitCode: ghRes.exitCode,
+            ...(exitCodeHex !== null ? { exitCodeHex } : {}),
+            stdout: stdoutText,
+            stderr: stderrText,
+          },
         );
       }
 
@@ -4802,16 +4870,41 @@ export class WorktreeManager {
         remote,
         prHeadBranch,
       ];
-      const pushRes = await runner({ command: 'git', args: pushArgs, cwd: gitTopLevel, env: scrubbedEnv });
+      const pushCommand = `git ${pushArgs.join(' ')}`;
+      let pushRes: PrCommandResult;
+      try {
+        pushRes = await runner({ command: 'git', args: pushArgs, cwd: gitTopLevel, env: scrubbedEnv });
+      } catch (err) {
+        const errno = getErrnoCode(err);
+        throw new WorktreeManagerError(
+          errno === 'ENOENT' ? 400 : 502,
+          'PR_CREATION_FAILED',
+          `Failed to invoke git push: ${err instanceof Error ? err.message : String(err)}`,
+          { stage: 'git_push', command: pushCommand, remote, headBranch: prHeadBranch, errno },
+          { cause: err },
+        );
+      }
       if (pushRes.exitCode !== 0) {
-        const combined = `${pushRes.stderr}\n${pushRes.stdout}`.trim();
+        const stdoutText = sanitizePrCommandOutput(pushRes.stdout);
+        const stderrText = sanitizePrCommandOutput(pushRes.stderr);
+        const combined = [stderrText, stdoutText].filter((part) => part.length > 0).join('\n');
         const isMissingRemote =
           /does not appear to be a git repository|No configured push destination/i.test(combined);
+        const exitCodeHex = ntStatusHex(pushRes.exitCode);
         throw new WorktreeManagerError(
           isMissingRemote ? 400 : 502,
           'PR_CREATION_FAILED',
-          `git push to "${remote}" failed (exit ${pushRes.exitCode})${combined.length > 0 ? `: ${combined}` : ''}`,
-          { remote, headBranch: prHeadBranch, exitCode: pushRes.exitCode, stderr: pushRes.stderr.trim() },
+          `git push to "${remote}" failed (exit ${formatPrExitCode(pushRes.exitCode)})${combined.length > 0 ? `: ${combined}` : ''}`,
+          {
+            stage: 'git_push',
+            command: pushCommand,
+            remote,
+            headBranch: prHeadBranch,
+            exitCode: pushRes.exitCode,
+            ...(exitCodeHex !== null ? { exitCodeHex } : {}),
+            stdout: stdoutText,
+            stderr: stderrText,
+          },
         );
       }
 
@@ -4840,17 +4933,27 @@ export class WorktreeManager {
           errno === 'ENOENT'
             ? 'GitHub CLI ("gh") is not installed or not found on PATH.'
             : `Failed to execute gh CLI: ${err instanceof Error ? err.message : String(err)}`,
-          { commandRan, errno },
+          { stage: 'gh_pr_create', commandRan, errno },
           { cause: err },
         );
       }
       if (ghRes.exitCode !== 0) {
-        const combined = `${ghRes.stderr}\n${ghRes.stdout}`.trim();
+        const stdoutText = sanitizePrCommandOutput(ghRes.stdout);
+        const stderrText = sanitizePrCommandOutput(ghRes.stderr);
+        const combined = [stderrText, stdoutText].filter((part) => part.length > 0).join('\n');
+        const exitCodeHex = ntStatusHex(ghRes.exitCode);
         throw new WorktreeManagerError(
           502,
           'PR_CREATION_FAILED',
-          `gh pr create failed (exit ${ghRes.exitCode})${combined.length > 0 ? `: ${combined}` : ''}`,
-          { commandRan, exitCode: ghRes.exitCode, stderr: ghRes.stderr.trim() },
+          `gh pr create failed (exit ${formatPrExitCode(ghRes.exitCode)})${combined.length > 0 ? `: ${combined}` : ''}`,
+          {
+            stage: 'gh_pr_create',
+            command: commandRan,
+            exitCode: ghRes.exitCode,
+            ...(exitCodeHex !== null ? { exitCodeHex } : {}),
+            stdout: stdoutText,
+            stderr: stderrText,
+          },
         );
       }
 
