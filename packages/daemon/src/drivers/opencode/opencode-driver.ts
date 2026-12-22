@@ -173,6 +173,7 @@ export function parseOpenCodeVersion(stdout: string): string | null {
 }
 
 const OPENCODE_CONFIG_FILENAMES = ['opencode.jsonc', 'opencode.json'] as const;
+const MAX_KEY_FILE_BYTES = 64 * 1024;
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -183,39 +184,76 @@ function readNonEmptyString(value: unknown): string | null {
 }
 
 /**
- * Config files OpenCode would load for this probe, as one pinned source: `OPENCODE_CONFIG` names an
- * explicit file, `OPENCODE_CONFIG_DIR` replaces the global config directory, and otherwise the
- * global directory is `$XDG_CONFIG_HOME/opencode` (or `~/.config/opencode`). Evidence is never
- * merged from a directory OpenCode itself would not read.
+ * Every config OpenCode 1.19.x merges for the current user, in override order: the
+ * `OPENCODE_CONFIG` file (a file path, not a directory), then `$OPENCODE_CONFIG_DIR`, then the
+ * global directory `$XDG_CONFIG_HOME/opencode` (or `~/.config/opencode`). All of them can supply a
+ * provider credential — verified against the CLI: a provider from the global dir still loads when
+ * OPENCODE_CONFIG/OPENCODE_CONFIG_DIR are set. Project-local configs are out of scope for this
+ * probe because it has no project context.
  */
 function openCodeConfigCandidates(env: NodeJS.ProcessEnv, home: string): string[] {
+  const candidates: string[] = [];
   const envConfig = readNonEmptyString(env['OPENCODE_CONFIG']);
   if (envConfig !== null) {
-    return [envConfig];
+    candidates.push(envConfig);
   }
+  const dirs: string[] = [];
   const envConfigDir = readNonEmptyString(env['OPENCODE_CONFIG_DIR']);
+  if (envConfigDir !== null) {
+    dirs.push(envConfigDir);
+  }
   const xdgConfig = readNonEmptyString(env['XDG_CONFIG_HOME']) ?? path.join(home, '.config');
-  const dir = envConfigDir ?? path.join(xdgConfig, 'opencode');
-  return OPENCODE_CONFIG_FILENAMES.map((name) => path.join(dir, name));
+  dirs.push(path.join(xdgConfig, 'opencode'));
+  for (const dir of dirs) {
+    for (const name of OPENCODE_CONFIG_FILENAMES) {
+      candidates.push(path.join(dir, name));
+    }
+  }
+  return candidates;
 }
 
-function fileHasContent(filePath: string): boolean {
+/**
+ * `{file:path}` keys are read from a regular, non-empty file of bounded size. A directory, FIFO or
+ * oversized file never counts as a credential and is never read into memory unbounded.
+ */
+function keyFileHasContent(filePath: string): boolean {
+  let fd: number | null = null;
   try {
-    return fs.readFileSync(filePath, 'utf8').trim().length > 0;
+    // Open first, then fstat/read the same descriptor: no separate stat-then-open window where the
+    // path could be swapped for a FIFO or a larger file. O_NONBLOCK keeps a POSIX FIFO from blocking
+    // the probe (ignored on Windows) and the fstat check then rejects anything that is not a regular
+    // file before a single bounded read.
+    const flags = fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0);
+    fd = fs.openSync(filePath, flags);
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile() || stat.size === 0 || stat.size > MAX_KEY_FILE_BYTES) {
+      return false;
+    }
+    const buffer = Buffer.alloc(stat.size);
+    const bytesRead = fs.readSync(fd, buffer, 0, stat.size, 0);
+    return buffer.subarray(0, bytesRead).toString('utf8').trim().length > 0;
   } catch {
     return false;
+  } finally {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        // best-effort close
+      }
+    }
   }
 }
 
 /**
  * A provider whose key is configured in `opencode.jsonc` needs no `opencode auth login` (this is
  * how local gateways such as a `127.0.0.1` proxy provider are wired). OpenCode substitutes
- * `{env:NAME}` and `{file:path}` placeholders inside config strings, so a key is only credential
- * evidence when every placeholder it contains resolves to non-empty content; a literal key with no
- * placeholder is evidence as written. Blank values, unresolved placeholders and unknown placeholder
- * kinds never count.
+ * `{env:NAME}` and `{file:path}` placeholders inside config strings (exact names, unresolved
+ * placeholders become empty), so a key is credential evidence only when every placeholder it
+ * contains resolves to non-empty content; a literal key with no placeholder is evidence as written.
+ * Blank values, unresolved or unknown placeholders and leftover braces never count.
  */
-function apiKeyResolves(value: unknown, env: NodeJS.ProcessEnv, configDir: string): boolean {
+function apiKeyResolves(value: unknown, env: NodeJS.ProcessEnv, configDir: string, home: string): boolean {
   const raw = readNonEmptyString(value);
   if (raw === null) {
     return false;
@@ -225,15 +263,22 @@ function apiKeyResolves(value: unknown, env: NodeJS.ProcessEnv, configDir: strin
   const literal = raw.replace(/\{([^{}]*)\}/g, (_whole, token: string) => {
     sawPlaceholder = true;
     const separator = token.indexOf(':');
-    const kind = separator < 0 ? '' : token.slice(0, separator).trim();
-    const argument = separator < 0 ? '' : token.slice(separator + 1).trim();
+    const kind = separator < 0 ? '' : token.slice(0, separator);
+    const argument = separator < 0 ? '' : token.slice(separator + 1);
     if (kind === 'env') {
-      if (readNonEmptyString(env[argument]) === null) {
+      if (argument.length === 0 || readNonEmptyString(env[argument]) === null) {
         allResolved = false;
       }
     } else if (kind === 'file') {
-      if (argument.length === 0 || !fileHasContent(path.resolve(configDir, argument))) {
+      if (argument.length === 0) {
         allResolved = false;
+      } else {
+        const target = argument.startsWith('~/')
+          ? path.join(home, argument.slice(2))
+          : path.resolve(configDir, argument);
+        if (!keyFileHasContent(target)) {
+          allResolved = false;
+        }
       }
     } else {
       allResolved = false;
@@ -250,7 +295,7 @@ function apiKeyResolves(value: unknown, env: NodeJS.ProcessEnv, configDir: strin
   return sawPlaceholder || literal.trim().length > 0;
 }
 
-function findInlineProviderApiKey(config: Record<string, unknown>, configPath: string, env: NodeJS.ProcessEnv): string | null {
+function findInlineProviderApiKey(config: Record<string, unknown>, configPath: string, env: NodeJS.ProcessEnv, home: string): string | null {
   const providerMap = config['provider'];
   if (!isPlainRecord(providerMap)) {
     return null;
@@ -261,7 +306,7 @@ function findInlineProviderApiKey(config: Record<string, unknown>, configPath: s
       continue;
     }
     const options = providerVal['options'];
-    if (isPlainRecord(options) && apiKeyResolves(options['apiKey'], env, configDir)) {
+    if (isPlainRecord(options) && apiKeyResolves(options['apiKey'], env, configDir, home)) {
       return `${configPath}#provider:${providerId}.options.apiKey`;
     }
   }
@@ -289,8 +334,12 @@ function readOpenCodeConfigEvidence(env: NodeJS.ProcessEnv, home: string): OpenC
     if (!isPlainRecord(parsed)) {
       continue;
     }
-    configuredModel ??= readNonEmptyString(parsed['model']);
-    inlineApiKeySource ??= findInlineProviderApiKey(parsed, resolved, env);
+    if (configuredModel === null) {
+      configuredModel = readNonEmptyString(parsed['model']);
+    }
+    if (inlineApiKeySource === null) {
+      inlineApiKeySource = findInlineProviderApiKey(parsed, resolved, env, home);
+    }
   }
   return { configuredModel, inlineApiKeySource };
 }
