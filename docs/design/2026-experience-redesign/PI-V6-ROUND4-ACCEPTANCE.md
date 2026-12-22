@@ -136,3 +136,48 @@
 2. 建议在合入前后顺手补齐 **P3-R4-1**（`m5-serve-config.ts` 向 `RequirementCardService` 传入 `extractionTimeoutMs` 与 `extractionModel`，并补一条 env 接线测试）；该项不阻断本次合入。
 3. **P3-R4-2** 属安全 fail-closed 的低概率组合边界，可随后续样式/解析器维护一并收窄；不阻断。
 4. 按本轮只读复审指示，**未清理 worktree**；如需清理，由用户决定后运行 `pnpm worktree --remove refactor/presence-v6-visual-align`。
+
+---
+
+## 6. Round 4 补修记录
+
+- 补修日期：2026-12-22
+- 提交记录：代码与证据提交 `dafe30b`（`dafe30b4753646dad399db573f3c527cdbec6ae2`）；合并 `origin/main`（`dc36401`）提交 `bc23242`（`bc23242d0dddcfa98aa9ac1d086c9cdc0d6c181e`，`git merge -s ours origin/main`）。
+
+### 6.1 两项 P3 修复与回归结果
+
+1. **P3-R4-1（生产装配透传提炼超时与模型 env）**
+   - 修改 `packages/daemon/src/cli/m5-serve-config.ts:1173-1189`：在构造 `RequirementCardService` 时，按需条件展开传入 `l1EnvConfig.extractionTimeoutMs` 与 `l1EnvConfig.l1Model`（作为 `extractionModel`）。
+   - 回归验证（`packages/daemon/src/group/requirement-card-extraction.test.ts`，原 10 项断言完整保留并新增本用例）：
+     - `resolveL1ConfigFromEnv({ AGENT_DELEGATE_EXTRACTION_TIMEOUT_MS: '1500', AGENT_DELEGATE_L1_MODEL: 'claude-custom-l1-test' })` 返回 `{ l1Model: 'claude-custom-l1-test', extractionTimeoutMs: 1500 }`；
+     - 以相同环境变量启动真实 daemon（`startDaemonRuntime` + `m5ConfigureServer` + `fake-claude`），向 `[scenario:hang]` 房间发起真实 HTTP `POST /api/channels/:id/requirement-cards`；
+     - 实测返回 HTTP **201**（基线确定性兜底卡片，未挂满 25s），单测独立运行耗时 **`elapsedMs=1590`**、`pnpm -r test` 全量运行耗时 **`elapsedMs=1591`**；
+     - 断言 `DriverRunService.create` 真实收到 `timeoutMs=1500` 与 `model='claude-custom-l1-test'`。
+
+2. **P3-R4-2（多 fence / 多 inline + sentinel 组合边界加固）**
+   - 修改 `packages/daemon/src/group/requirement-card-service.ts:424-536`：新增 `textOutsideSpans` 辅助函数并重构 `collectJsonObjectCandidates`，仅对已解析纯 JSON 对象 span 之外的文本（fence 外 prose / 非 JSON fence）执行 sentinel 整包拒绝，并保留重复 JSON span 记录与外层对象跳过逻辑。
+   - 回归验证（`packages/daemon/src/group/requirement-card-extraction.test.ts` 新增用例）：
+     - 正序/反序多 markdown fence（一 fence 含 sentinel 条目、另一 fence 为无关对象）与多 inline JSON 均返回有效对象，仅过滤 sentinel 条目并保留合法栏位；
+     - 完整 prompt 回显拒绝、无定界符部分回显拒绝、fence 前/中/后 prose 含 sentinel 拒绝、非 JSON fence 含 sentinel 拒绝、外层包装对象不钻入以及纯坏类型对象跳过均通过。
+
+### 6.2 `origin/main` 合入说明
+
+- 推送前检测到 `origin/main` 存在并行提交 `dc36401`（`fix(daemon): extract structured requirement cards via read-only CLI`，来自并行 worktree `feat/worktree-sync-review`），与本分支需求卡提炼方案冲突（含 4 个已跟踪文件与 `requirement-card-extraction.test.ts`）。
+- 只读核实本机 `C:\Users\wanglongan\.local\state\agent-delegate-v2\state.sqlite` 的 `schema_migrations` 仍停留在 V11（`0011_roster_default_stance`），尚未升至 `dc36401` 的 V12。
+- 经用户确认采用方案 A：保留本 worktree 的 Presence v6 视觉对齐与 Round 4 加固方案，执行 `git merge -s ours origin/main` 合入历史（`bc23242`），避免回退 Round 3/4 修复并保证 `origin/main` 可快进推送。
+
+### 6.3 补修及合并后门禁退出码与通过统计
+
+> 以下全部命令均在 `merge -s ours` 后的 `bc23242` 工作区干净执行。
+
+| 命令 | 退出码 | 耗时 | 通过 / 失败 / 跳过与说明 |
+| --- | --- | --- | --- |
+| `pnpm -r build` | **0** | 26.4s | shared / desktop / daemon / web 全部 Done |
+| `pnpm -r typecheck` | **0** | 35.3s | shared / desktop / daemon / web 全部 Done |
+| `pnpm --filter @agent-delegate/web exec tsc -b tsconfig.test.json` | **0** | 26.1s | 类型检查通过，无输出 |
+| `AD_SHOT_DIR=<TEMP>/m3-r4 node tests/e2e-wave2/m3-roundtable-assets.mjs` | **0** | 21.0s | **128/128 断言通过**（临时目录已清理） |
+| `node --test packages/daemon/dist/group/requirement-card-extraction.test.js` | **0** | 6.9s | **12 项 / 12 通过 / 0 失败 / 0 跳过**（原 10 项全保 + 新增 P3-R4-1/2；`elapsedMs=1590 status=201`） |
+| `node --test packages/daemon/dist/group/m3-room-contracts.test.js` | **0** | 1.9s | **9 项 / 9 通过 / 0 失败 / 0 跳过** |
+| `node --test packages/web/dist/v6-visual-align.test.js` | **0** | 5.1s | **7 项 / 7 通过 / 0 失败 / 0 跳过** |
+| `node --test packages/web/dist/step2b3-inbox-approvals.test.js` | **0** | 10.4s | **11 项 / 11 通过 / 0 失败 / 0 跳过** |
+| `pnpm -r test` | **0** | 439.7s | shared **102/102**（1.2s）；desktop **5/5**（10.7s）；web **471/471**（93.1s）；daemon **931 项 / 929 通过 / 0 失败 / 2 跳过**（426.9s；`elapsedMs=1591 status=201`）；合计 **1509 项 / 1507 通过 / 0 失败 / 2 跳过** |
